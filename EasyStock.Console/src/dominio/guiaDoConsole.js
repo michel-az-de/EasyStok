@@ -34,9 +34,9 @@ export const GUIA_POR_MODULO = {
     passos: Object.values(PASSOS_POR_TELA.cadastros),
   },
   atendimento: {
-    faz: 'Conversas com os clientes, a ficha de cada um e o pedido, tudo na tela Conversas.',
+    faz: 'Conversas com os clientes, a ficha de cada um e o pedido, tudo na tela Atendimento.',
     passos: [
-      'Em Conversas, escolha o cliente na lista. As conversas que precisam de você aparecem marcadas e tocam um som.',
+      'No Atendimento, escolha o cliente na lista. As conversas que precisam de você aparecem marcadas e tocam um som.',
       'Responda no campo da mensagem; / busca uma resposta pronta. Confira o texto antes de enviar.',
       'No sino de Avisos, use Ativar avisos neste aparelho para saber de contato novo, pagamento e etapa do pedido mesmo com o console fechado.',
     ],

@@ -101,7 +101,7 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
               {/* #1474: quem veio da barra lateral do Balcão volta para ele num toque. */}
               {modulo.id !== MODULO_DO_BALCAO && permite(MODULO_DO_BALCAO) && (
                 <a className={css.voltar} href={HASH_BALCAO}>
-                  <MarcaIcone nome="mensagem" tamanho={24} /> <span>Conversas</span>
+                  <MarcaIcone nome="mensagem" tamanho={24} /> <span>Atendimento</span>
                 </a>
               )}
             </>

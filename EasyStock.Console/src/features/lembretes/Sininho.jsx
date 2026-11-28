@@ -263,7 +263,7 @@ export function Sininho({ comRotulo = false }) {
       <Botao
         ref={sinoRef}
         variante="texto"
-        className={`${css.sino} ${balancar ? css.balanca : ''}`}
+        className={`${css.sino} ${comRotulo ? css.comRotulo : ''} ${balancar ? css.balanca : ''}`}
         aria-label={rotuloSino}
         title={rotuloSino}
         aria-expanded={aberto}

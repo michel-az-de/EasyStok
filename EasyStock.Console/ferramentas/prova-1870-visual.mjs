@@ -107,7 +107,7 @@ confere('3  o item do Balcão no trilho tem o nome e o ícone do módulo, como n
   // #3004: o item vem de `itensDoTrilho` (módulo + nome) e o `TrilhoDoConsole` desenha o ícone do módulo e o rótulo.
   const trilho = fonte('features/hall/TrilhoDoConsole.jsx')
   assert.match(trilho, /<IconeDoModulo modulo=\{item\.modulo\} telaId=\{item\.telaId\} tamanho=\{24\} \/>/)
-  assert.match(trilho, /\{icone\}<span>\{item\.rotulo\}<\/span>/)
+  assert.match(trilho, /tamanho=\{24\} \/><span>\{item\.rotulo\}<\/span>/)
   assert.match(fonte('dominio/trilhoDoConsole.js'), /id: modulo\.id, rotulo: ROTULO_CURTO\[modulo\.id\] \?\? modulo\.nome, nome: modulo\.nome, modulo,/)
   assert.doesNotMatch(fonte('app/Moldura.jsx'), /<span>Balcão<\/span>/)
 })
