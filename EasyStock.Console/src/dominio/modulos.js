@@ -90,7 +90,8 @@ export const MODULOS = [
     numero: 3, id: 'atendimento', nome: 'Atendimento', icone: 'conversa',
     resumo: 'Conversas, pedidos e clientes',
     telas: [
-      { id: 'balcao', rotulo: 'Conversas', tipo: TELA_OPERACAO },
+      // #3419: o lugar se chama Atendimento (título da aba, link de volta e menu do módulo).
+      { id: 'balcao', rotulo: 'Atendimento', tipo: TELA_OPERACAO },
       { id: 'horarios', rotulo: 'Horários e mensagens', tipo: TELA_AJUSTE, aba: 'atendimento', soApi: true },
       // #2096: o que chama a dona e o gerente (aparelho, e-mail e sino); mesma permissão do módulo.
       { id: 'avisos', rotulo: NOME_REGRAS_DE_AVISO, tipo: TELA_AJUSTE, aba: 'avisos', soApi: true },

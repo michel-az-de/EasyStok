@@ -84,7 +84,7 @@ confere('L1  o controle diz "Loja aberta" / "Loja fechada" por escrito, com pont
 // respostas automáticas viram itens do menu Mais, com o estado escrito, e a conversa ganha a seta de voltar.
 confere('N1  celular: Loja e Respostas automáticas saem do topo e viram itens do menu Mais com o estado', () => {
   assert.match(moldura, /\{!celular && <ControleLoja /, 'a loja ainda ocupa o topo do celular')
-  assert.match(moldura, /\{!celular && <Botao className=\{css\.automaticas\}/, 'o Auto ainda ocupa o topo do celular')
+  assert.match(moldura, /\{!celular && !noTrilho && <a className=\{classeDeBotao\('secundario', css\.automaticas\)\}/, 'o Auto ainda ocupa o topo do celular')
   const base = { tema: 'light', permite: () => true, aoSair: () => {}, celular: true, atendente: 'Thatiane', casa: 'Casa da Baba' }
   const itens = (args) => menu.gruposDoMenuMais(args).flatMap((g) => g.itens)
   const aberta = itens({ ...base, lojaAberta: true, estadoAuto: 'ligadas' })
@@ -133,7 +133,7 @@ confere('L2  Cozinha, que no celular era só ícone, vira item com nome no menu 
   const grupos = menu.gruposDoMenuMais?.({ tema: 'light', permite: () => true, celular: true })
   const itens = (grupos ?? []).flatMap((g) => g.itens)
   assert.ok(itens.some((i) => i.chave === '__cozinha' && i.titulo === 'Cozinha'), 'falta Cozinha no menu')
-  assert.match(moldura, /!celular && permite\('cozinha'\)|celular \? null/, 'o botão só de ícone da Cozinha continua no topo do celular')
+  assert.match(moldura, /!celular && !noTrilho && permite\('cozinha'\)/, 'o botão só de ícone da Cozinha continua no topo do celular')
 })
 
 confere('L3  "Auto" diz o estado por escrito: ligadas ou desligadas; sem regras (API), sem estado nem número', () => {

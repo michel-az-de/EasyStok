@@ -58,7 +58,8 @@ await confere('1  os dois trilhos compõem do mesmo módulo: trilho, início, it
   // Os itens que o Balcão desenha por conta própria (loja, Entregas, Lembretes) compõem o mesmo item e os mesmos filhos.
   const balcaoCss = fonte('app/moldura.module.css')
   const balcao = usos(balcaoCss)
-  for (const classe of ['item', 'filhos']) assert.ok(balcao.includes(classe), `o Balcão não compõe ${classe}`)
+  // #3419: o Balcão não desenha mais itens próprios no trilho (só lugares, do TrilhoDoConsole); nada a compor.
+  for (const classe of ['item', 'filhos']) assert.ok(!balcao.includes(classe), `o Balcão voltou a compor ${classe}`)
   for (const morta of ['trilho', 'inicioTrilho', 'itemAtual', 'espacoTrilho']) {
     assert.doesNotMatch(balcaoCss, new RegExp(String.raw`^\.${morta}[ ,:{]`, 'm'), `app/moldura.module.css ainda declara .${morta}, que nenhum JSX usa`)
   }

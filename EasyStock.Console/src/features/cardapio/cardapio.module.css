@@ -117,7 +117,7 @@
    ancorado à Ficha, sem cortina, com a própria alça de largura à esquerda.
    --------------------------------------------------------------------------- */
 .painel {
-  position: absolute; top: 0; bottom: 0; z-index: 45;
+  position: absolute; top: var(--topo-do-palco, 0px); bottom: 0; z-index: 45;
   display: flex; align-items: stretch;
   background: var(--papel); box-shadow: var(--sombra-alta);
   border-left: var(--b-1) solid var(--linha);

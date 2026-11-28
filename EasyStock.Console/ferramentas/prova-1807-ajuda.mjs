@@ -114,9 +114,9 @@ await confere('D4. ajuda da tela de entregas não orienta abrir janelas sem aces
   assert.doesNotMatch(hallDaCozinha.passos.join(' '), /Atendimento|Conversas|Balcão/)
 })
 
-await confere('D5. guia e instruções usam o nome Conversas que existe no menu', () => {
+await confere('D5. guia e instruções usam o nome Atendimento que existe no menu (#3419)', () => {
   const atendimento = guia.guiaDoConsole({ rota: rotaBalcao, fonteApi: true, permite: todos }).find((m) => m.id === 'atendimento')
-  assert.match([atendimento.faz, ...atendimento.passos].join(' '), /Conversas/)
+  assert.match([atendimento.faz, ...atendimento.passos].join(' '), /Atendimento/)
   assert.doesNotMatch([atendimento.faz, ...atendimento.passos].join(' '), /Balcão/)
   assert.doesNotMatch(contextoDaAjuda({ tipo: 'hall' }, true).passos.join(' '), /Balcão/)
 })
@@ -128,7 +128,7 @@ await confere('E. o Atendimento ensina a ligar os avisos com o console fechado',
 
 await confere('F. diagnóstico segue o mesmo', () => {
   const texto = diagnosticoDoConsole({ rota: rotaBalcao, fonteApi: true, versao: 'abc1234', onLine: true })
-  assert.match(texto, /^Diagnóstico do Console EasyStok\nTela: Atendimento · Conversas\nVersão: abc1234/)
+  assert.match(texto, /^Diagnóstico do Console EasyStok\nTela: Atendimento\nVersão: abc1234/)
 })
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)

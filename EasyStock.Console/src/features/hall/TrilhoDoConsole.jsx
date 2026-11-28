@@ -1,49 +1,33 @@
-// Trilho lateral do desktop (#3004): o mesmo no Início, no Balcão e nos módulos. A lista e a ordem vêm
-// de `dominio/trilhoDoConsole.js`; aqui só o desenho. O que o Balcão desenha por conta própria (estado
-// da loja, Entregas com resumo, Lembretes, Disposição) chega em `balcao.itens`, por id; fora do Balcão
-// esses itens são links para o Balcão ("<rótulo>, abre no Balcão"). A conta (Tema, Ajuda e Sair) fecha o
-// trilho, fora da rolagem, para ficar sempre à vista.
-import { Fragment } from 'react'
+// Trilho lateral do desktop (#3004): o mesmo no Início, no Atendimento e nos módulos. A lista e a ordem vêm
+// de `dominio/trilhoDoConsole.js`; aqui só o desenho. #3419: só lugares, e todo item é link que navega (o atual
+// também, marcado como a página atual). A conta (Tema, Ajuda e Sair) fecha o trilho, fora da rolagem, para ficar sempre à vista.
 import { Icone } from '../../componentes/Icone'
 import { Marca } from '../../componentes/Marca'
 import { MenuDaConta } from '../../componentes/MenuDaConta'
 import { rotuloDoSair } from '../../componentes/contaDoMenu'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
-import { simularEscondido } from '../../aplicacao/simularEscondido'
 import { NOME_INICIO } from '../../dominio/modulos'
 import { itensDoTrilho } from '../../dominio/trilhoDoConsole'
 import { IconeDoModulo } from './IconeDoModulo'
 import css from './trilhoDoConsole.module.css'
 
-const ICONE_DO_ITEM = { loja: 'house', gestao: 'painel', lembretes: 'relogio', disposicao: 'modelo', simular: 'flask-conical' }
-
-function ItemParaOBalcao({ item, aoNavegar }) {
+// #3419: o lugar atual segue link, marcado como página atual, mas sai da ordem de Tab: quem está nele não precisa parar ali a
+// caminho da fila (S1a da #3363, no máximo 25 paradas até o campo). `selo` (opcional) é o estado do lugar, como a
+// contagem de Respostas automáticas ligadas, com o nome acessível que o leva.
+function ItemDeLink({ item, selo, aoNavegar }) {
   return (
-    <a href={item.href} onClick={aoNavegar} className={css.item} aria-label={item.nome} title={item.nome}>
-      <Icone nome={ICONE_DO_ITEM[item.id]} tamanho={24} /><span>{item.rotulo}</span>
-    </a>
-  )
-}
-
-function ItemDeLink({ item, aoNavegar }) {
-  const classe = `${css.item} ${item.atual ? css.atual : ''}`
-  const icone = <IconeDoModulo modulo={item.modulo} telaId={item.telaId} tamanho={24} />
-  if (item.atual && item.noBalcao) {
-    return <span className={classe} aria-current="page" title={item.nome}>{icone}<span>{item.rotulo}</span></span>
-  }
-  return (
-    <a href={item.href} onClick={aoNavegar} className={classe} aria-current={item.atual ? 'page' : undefined} title={item.nome}>
-      {icone}<span>{item.rotulo}</span>
+    <a href={item.href} onClick={aoNavegar} className={`${css.item} ${item.atual ? css.atual : ''}`} aria-current={item.atual ? 'page' : undefined}
+      tabIndex={item.atual ? -1 : undefined} title={item.nome} aria-label={selo?.nome}>
+      <IconeDoModulo modulo={item.modulo} telaId={item.telaId} tamanho={24} /><span>{item.rotulo}</span>{selo?.no}
     </a>
   )
 }
 
 export function TrilhoDoConsole({
-  onde, fonteApi = false, rotuloNav = 'Navegação', aoNavegar, aoAbrirAjuda, balcao = null, atendente = null, emModal = false,
+  onde, fonteApi = false, rotuloNav = 'Navegação', aoNavegar, aoAbrirAjuda, atendente = null, emModal = false, selos = {},
 }) {
   const { permite, acoes, aoSair, sessaoPersistente, conta } = useAcessoModulos()
-  const itens = itensDoTrilho({ permite, acoes, fonteApi, simulacoes: !fonteApi && !simularEscondido(), onde })
-  const desenhado = balcao?.itens ?? {}
+  const itens = itensDoTrilho({ permite, acoes, fonteApi, onde })
   return (
     <nav className={`${css.trilho} ${emModal ? css.emModal : ''}`} aria-label={rotuloNav}>
       <div className={css.itens}>
@@ -53,11 +37,7 @@ export function TrilhoDoConsole({
               <Marca compacta /><span>{NOME_INICIO}</span>
             </a>
           }
-          if (balcao && desenhado[item.id]) return <Fragment key={item.id}>{desenhado[item.id]}</Fragment>
-          if (item.soNoBalcao) return <ItemParaOBalcao key={item.id} item={item} aoNavegar={aoNavegar} />
-          // #3417: no Menu do tablet do Balcão os comandos (Loja, Gestão...) moram no topo; sem destino, ficam fora.
-          if (!item.href && !(item.atual && onde === 'balcao')) return null
-          return <ItemDeLink key={item.id} item={{ ...item, noBalcao: onde === 'balcao' }} aoNavegar={aoNavegar} />
+          return <ItemDeLink key={item.id} item={item} selo={selos[item.id]} aoNavegar={aoNavegar} />
         })}
       </div>
       <div className={css.conta}>

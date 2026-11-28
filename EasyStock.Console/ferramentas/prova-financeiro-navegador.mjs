@@ -101,7 +101,7 @@ const acoes = Object.fromEntries(['visualizarContasPagar', 'visualizarContasRece
 // #2813: fechamento do aparelho antigo como a API manda (chaves reais de `totals`), com valores inventados.
 const fechamentoDoAparelho = { id: 'fch-prova-1', importId: '00000000-0000-0000-0000-000000000001', dateKey: '2026-03-02', closedAt: '2026-03-02T21:30:00Z', closedBy: 'Operadora de teste', notes: null, origem: 'aparelho-legado', totals: { sold: 1234.5, in: 200, out: 50.25, balance: 1384.25, conferredBalance: null, entriesCount: 12, ordersCount: 9 } }
 let leiturasDosFechamentos = 0
-const linksDoTrilho = (moduloId, telaId) => itensDoTrilho({ permite: (id) => modulosPermitidos.has(id), acoes, fonteApi: true, simulacoes: false, onde: { moduloId, telaId } }).filter((item) => item.href).length
+const linksDoTrilho = (moduloId, telaId) => itensDoTrilho({ permite: (id) => modulosPermitidos.has(id), acoes, fonteApi: true, onde: { moduloId, telaId } }).filter((item) => item.href).length
 let modulosPermitidos = new Set(MODULOS.map(modulo => modulo.id))
 const escritas = []
 const erros = []
