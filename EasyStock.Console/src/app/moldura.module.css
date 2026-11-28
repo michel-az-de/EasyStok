@@ -157,7 +157,7 @@
 .peDaFila > .botaoSimular { position: static; }
 /* #3419: no pé da fila a pílula é um botão do fluxo, sem o vidro de quem flutua sobre a tela. */
 .peDaFila > .botaoSimular { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-/* Com a pílula fixa na tela (tablet e celular), a fila ganha folga no fim para a última linha rolar para fora dela. */
+/* Com a pílula fixa na tela (celular; no tablet e no desktop ela mora no pé da fila), a fila ganha folga no fim para a última linha rolar para fora dela. */
 .app:has(> .botaoSimular) { --folga-rolagem: calc(var(--e-3) + var(--e-5) + var(--toque)); }
 /* Celular: a pílula só aparece na aba Balcão; na conversa e na ficha ela
    caía em cima do Enviar. F2 continua abrindo de qualquer aba. */

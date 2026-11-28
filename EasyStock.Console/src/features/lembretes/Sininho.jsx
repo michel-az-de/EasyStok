@@ -185,12 +185,15 @@ export function Sininho({ comRotulo = false }) {
       if (evento?.type === 'scroll' && painel.contains(evento.target)) return
       painel.style.top = ''
       painel.style.maxHeight = ''
-      // O trilho rola em telas baixas; a camada fixa escapa do recorte e segue o sino.
-      if (comRotulo) {
-        const ancora = sinoRef.current.getBoundingClientRect()
-        Object.assign(painel.style, { position: 'fixed', top: `${Math.max(12, ancora.top)}px`, left: `${ancora.right + 10}px`, right: 'auto' })
-      }
-      const topoDaAncora = painel.offsetParent?.getBoundingClientRect().top ?? 0
+      painel.style.left = ''
+      painel.style.right = ''
+      // #3419 (review da #3430): o sino saiu do trilho; com ou sem rótulo ele mora no topo e o painel
+      // desce ancorado abaixo dele (`.painel`), sem a camada fixa ao lado que cobria a barra. Preso à
+      // direita do sino por padrão; se assim passaria da borda esquerda (sino no começo do topo, no
+      // tablet), prende à esquerda do sino.
+      const ancoraDoPainel = painel.offsetParent?.getBoundingClientRect()
+      if (ancoraDoPainel && ancoraDoPainel.left + painel.offsetLeft < 8) Object.assign(painel.style, { left: '0px', right: 'auto' })
+      const topoDaAncora = ancoraDoPainel?.top ?? 0
       const encaixe = encaixeNaJanela({ topo: topoDaAncora + painel.offsetTop, altura: painel.offsetHeight, janela: window.innerHeight })
       if (!encaixe) return
       painel.style.top = `${painel.offsetTop - encaixe.sobe}px`
@@ -203,7 +206,7 @@ export function Sininho({ comRotulo = false }) {
       window.removeEventListener('resize', encaixar)
       document.removeEventListener('scroll', encaixar, true)
     }
-  }, [aberto, tamanhoDaLista, comRotulo])
+  }, [aberto, tamanhoDaLista])
 
   const alternarPainel = () => {
     if (aberto) { fecharPainel(); return }

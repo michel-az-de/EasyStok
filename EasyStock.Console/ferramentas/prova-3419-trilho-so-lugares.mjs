@@ -51,7 +51,23 @@ const comando = (p, padrao) => p.evaluate((fonte) => {
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
 }, padrao.source)
 
-const camadas = (p) => p.evaluate(() => document.querySelectorAll('dialog[open], [role=dialog], section[aria-label="Lembretes"], aside[aria-label="Entregas de hoje"], [role=menu], [aria-expanded=true]').length)
+// Review da #3430: a camada de cada comando, pelo nome, à vista e inteira dentro da janela (não basta o próprio botão
+// virar aria-expanded). Lembretes e Disposição são menus suspensos: abrem abaixo do botão que os abriu, sem cobri-lo.
+const CAMADAS = {
+  Lembretes: 'section[aria-label="Lembretes"]',
+  'Entregas de hoje': 'aside[aria-label="Entregas de hoje"]',
+  'Gestão': 'dialog[open], [role=dialog]:not([aria-label="Disposição das conversas"])',
+  'Disposição': '[role=dialog][aria-label="Disposição das conversas"]',
+  Loja: 'dialog[open], [role=dialog], [role=alertdialog]',
+}
+const camadaAberta = (p, seletor) => p.evaluate((sel) => {
+  const topo = document.querySelector('[data-prova-3419]')?.getBoundingClientRect().bottom ?? 0
+  return [...document.querySelectorAll(sel)].map((el) => {
+    const r = el.getBoundingClientRect()
+    return { visivel: r.width > 0 && r.height > 0, dentro: r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, abaixoDoTopo: r.top >= topo - 0.5,
+      caixa: [r.left, r.top, r.right, r.bottom].map(Math.round), topo: Math.round(topo) }
+  }).find((c) => c.visivel) ?? null
+}, seletor)
 
 try {
   // 1. Desktop: o trilho é o mesmo em toda rota e todo item é link.
@@ -80,13 +96,18 @@ try {
       const alvo = await comando(p, padrao)
       cobrar(alvo !== null, `1280 px, Atendimento: ${nome} à vista fora do trilho`)
       if (alvo) {
-        const antes = await camadas(p)
+        const antes = await camadaAberta(p, CAMADAS[nome])
         const pressionadoAntes = await p.locator('[data-prova-3419]').getAttribute('aria-pressed')
         await p.locator('[data-prova-3419]').click()
         await p.waitForTimeout(500)
-        const depois = await camadas(p)
+        const depois = await camadaAberta(p, CAMADAS[nome])
         const pressionadoDepois = await p.locator('[data-prova-3419]').getAttribute('aria-pressed').catch(() => pressionadoAntes)
-        cobrar(depois > antes || pressionadoDepois !== pressionadoAntes, `1280 px, Atendimento: ${nome} abre o que abria (camadas ${antes} → ${depois})`)
+        if (nome === 'Loja') {
+          cobrar(pressionadoDepois !== pressionadoAntes || (!antes && depois), `1280 px, Atendimento: Loja alterna ou pede confirmação`)
+        } else {
+          const suspenso = nome === 'Lembretes' || nome === 'Disposição'
+          cobrar(!antes && depois?.dentro && (!suspenso || depois.abaixoDoTopo), `1280 px, Atendimento: ${nome} abre a camada dele, inteira na janela${suspenso ? ' e abaixo do botão' : ''} (${JSON.stringify(depois)})`)
+        }
       }
       await p.close()
     }
@@ -134,7 +155,19 @@ try {
       return { cozinha: descrever(achar(/^Cozinha$/)), respostas: descrever(achar(/^Respostas automáticas/)) }
     })
     for (const [nome, el] of Object.entries(doTopo)) {
-      cobrar(el === null || (el.tag === 'a' && el.href?.startsWith('#/m/')), `1024 px, topo do Atendimento: ${nome} navega (${JSON.stringify(el)})`)
+      cobrar(el?.tag === 'a' && el.href?.startsWith('#/m/'), `1024 px, topo do Atendimento: ${nome} à vista e navega (${JSON.stringify(el)})`)
+    }
+    // Review da #3430: no tablet o painel de Lembretes também desce abaixo do sino, sem cobrir o topo.
+    const sino = await comando(p, /^Lembretes/)
+    cobrar(sino !== null, '1024 px, topo do Atendimento: Lembretes à vista')
+    if (sino) {
+      await p.locator('[data-prova-3419]').click()
+      await p.waitForTimeout(500)
+      const painel = await camadaAberta(p, CAMADAS.Lembretes)
+      cobrar(painel?.dentro && painel?.abaixoDoTopo, `1024 px, Atendimento: Lembretes abre abaixo do sino, inteiro na janela (${JSON.stringify(painel)})`)
+      await p.keyboard.press('Escape')
+      await p.locator('[data-prova-3419]').evaluate((el) => el.removeAttribute('data-prova-3419'))
+      await p.waitForTimeout(300)
     }
     await p.getByRole('button', { name: 'Menu' }).click()
     await p.waitForTimeout(400)
