@@ -64,7 +64,7 @@ const camadaAberta = (p, seletor) => p.evaluate((sel) => {
   const topo = document.querySelector('[data-prova-3419]')?.getBoundingClientRect().bottom ?? 0
   return [...document.querySelectorAll(sel)].map((el) => {
     const r = el.getBoundingClientRect()
-    return { visivel: r.width > 0 && r.height > 0, dentro: r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, abaixoDoTopo: r.top >= topo - 0.5,
+    return { visivel: r.width > 0 && r.height > 0, dentro: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, abaixoDoTopo: r.top >= topo - 0.5,
       caixa: [r.left, r.top, r.right, r.bottom].map(Math.round), topo: Math.round(topo) }
   }).find((c) => c.visivel) ?? null
 }, seletor)

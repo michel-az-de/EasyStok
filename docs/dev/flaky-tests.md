@@ -316,8 +316,9 @@ passou, e localmente a prova passou 4 de 4 vezes nesse head. A PR não toca `fea
 - **Quando promover a "corrigir":** na segunda falha em qualquer branch, ou se reproduzir com CPU
   limitada.
 - **28/11/2026:** reapareceu localmente na mesma linha (agora `:171`): master `c783b0345` falhou 1 em 15
-  rodadas isoladas, a branch da PR #3430 falhou 2 em 12 e 1 vez no `npm run qualidade`. O critério de
-  promoção foi atingido; a correção segue na #3431.
+  rodadas isoladas, a branch da PR #3430 (que toca `features/hall`: trilho e moldura do módulo, não o arrasto
+  dos módulos) falhou 2 em 12 e 1 vez no `npm run qualidade`. Como o master também falha, a causa não é a PR. O
+  critério de promoção foi atingido; a correção segue na #3431, e a entrada fica TOLERADO até ela.
 
 ---
 
