@@ -11422,7 +11422,7 @@ function etiquetaTermica(et) {
   const T = window.cdbEtiquetaTermica;
   if (!T) return null;
   try {
-    return T.gerar(Object.assign({}, et, { empresa: et.empresa || getEmpresaName() }), {
+    return T.gerar(Object.assign({}, et, { empresa: et.empresa || getEmpresaName(), lote: loteImpresso(et.lote) }), {
       formatar: { data: fmtDateBR, peso: fmtPesoG },
       codigos: getProdScanMode(),
       code128: code128TermicaLegivel,
