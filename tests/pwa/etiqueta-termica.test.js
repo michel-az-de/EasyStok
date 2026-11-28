@@ -153,7 +153,7 @@ module.exports = function ({ test, assert }) {
 
   test('Etiqueta térmica: index.html carrega o gerador e a impressão de produção usa a imagem', () => {
     const gerado = [];
-    const { html, context } = fromIndex(['etiquetaTermica', 'code128TermicaLegivel', 'escPosEtiquetaProducao'], {
+    const { html, context } = fromIndex(['etiquetaTermica', 'loteImpresso', 'code128TermicaLegivel', 'escPosEtiquetaProducao'], {
       console, document: {}, fmtDateBR: String, fmtPesoG: String, getProdScanMode: () => 'qr', drawCode128OnCanvas() {},
       getEmpresaName: () => 'Casa da Baba', escPosLabelProducao: () => Uint8Array.of(0x54),
       window: { cdbEtiquetaTermica: { gerar: (et, opts) => { gerado.push({ et, opts }); return { bytes: () => Uint8Array.of(0x1D, 0x76, 0x30) }; } } },
@@ -168,7 +168,7 @@ module.exports = function ({ test, assert }) {
   });
 
   test('Etiqueta térmica: se a imagem falhar, imprime o texto antigo em vez de não imprimir', () => {
-    const { context } = fromIndex(['etiquetaTermica', 'code128TermicaLegivel', 'escPosEtiquetaProducao'], {
+    const { context } = fromIndex(['etiquetaTermica', 'loteImpresso', 'code128TermicaLegivel', 'escPosEtiquetaProducao'], {
       console: { warn() {} }, document: {}, fmtDateBR: String, fmtPesoG: String, getProdScanMode: () => 'both', drawCode128OnCanvas() {},
       getEmpresaName: () => 'Casa da Baba', escPosLabelProducao: () => Uint8Array.of(0x54),
       window: { cdbEtiquetaTermica: { gerar() { throw new Error('canvas indisponível'); } } },
