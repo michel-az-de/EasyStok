@@ -299,26 +299,45 @@ falha não foi guardada. Isolado, o teste passou 3 de 3.
 
 ---
 
-## ⚠️ TOLERADO: prova do hub não vê a troca de ordem depois do arrasto por toque
+## ✅ CORRIGIDO (#3431): prova do hub não via a troca de ordem depois do arrasto por toque
 
-Visto em `EasyStock.Console/ferramentas/prova-hub-navegador.mjs:161`, no job `qualidade` da PR #2616
-(run 43667676409, head `276a3b392`). A tentativa 1 falhou com `page.waitForFunction: Timeout 30000ms
-exceeded`, logo depois do log "Produção movido para a posição 2 de 6". O rerun do mesmo job no mesmo SHA
-passou, e localmente a prova passou 4 de 4 vezes nesse head. A PR não toca `features/hall`.
+Visto em `EasyStock.Console/ferramentas/prova-hub-navegador.mjs:161`, no job `qualidade` da PR #2616 (run
+43667676409, head `276a3b392`): `page.waitForFunction: Timeout 30000ms exceeded`, logo depois do log "Produção movido
+para a posição 2 de 6". Em 28/11/2026 reapareceu na mesma espera (`:171`): master `c783b0345` 1 em 15 rodadas
+isoladas, branch da PR #3430 2 em 12 e 1 vez no `npm run qualidade`.
 
-- **Por que é flaky:** causa não confirmada. A prova usa `page.clock` falso, e o arrasto por toque
-  depende de timers e quadros. A suspeita é que, com o runner carregado, a reordenação só aplique depois
-  de um `runFor` que vem depois da espera da linha 161.
-- **Como confirmar:** rerun do job no mesmo SHA. Para reproduzir, rodar a prova com CPU limitada
-  (`cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })`) e ver se a espera expira.
-- **Por que não foi corrigido:** apareceu uma vez, numa PR fora do hall. Corrigir sem reproduzir
-  seria chute.
-- **Quando promover a "corrigir":** na segunda falha em qualquer branch, ou se reproduzir com CPU
-  limitada.
-- **28/11/2026:** reapareceu localmente na mesma linha (agora `:171`): master `c783b0345` falhou 1 em 15
-  rodadas isoladas, a branch da PR #3430 (que toca `features/hall`: trilho e moldura do módulo, não o arrasto
-  dos módulos) falhou 2 em 12 e 1 vez no `npm run qualidade`. Como o master também falha, a causa não é a PR. O
-  critério de promoção foi atingido; a correção segue na #3431, e a entrada fica TOLERADO até ela.
+- **Causa:** a falha não estava no toque, e sim no segundo passo de teclado, 13 linhas antes. O `KeyboardSensor` do
+  dnd-kit 6.3.1 só liga o ouvinte de teclas num `setTimeout` depois de pegar o item (`attach` em `core.esm.js`). A prova
+  usa `page.clock` falso. Com a máquina carregada, o `ArrowDown` e o `Escape` chegavam antes desse timer e se perdiam.
+  O arrasto de teclado ficava preso, e o dnd-kit não começa outro arrasto com um ativo, então o toque era ignorado. A
+  `assert.deepEqual(ordem, teclado)` passava sem provar nada, porque nada tinha mudado.
+- **Hipótese refutada:** a suspeita era que a reordenação só aplicasse depois de um `runFor` posterior à espera. Na
+  falha, um `runFor(60)` extra não muda a ordem. Só limitar a CPU da página (`Emulation.setCPUThrottlingRate` com rate
+  6, 20 e 40) também não reproduz: deu 9 ok em 9. Hipótese, sem medição: a página lenta atrasa o timer e as teclas
+  por igual.
+- **Como foi reproduzido:**
+  - Com 14 processos `node -e "for(;;){}"` numa máquina de 12 núcleos, a prova original falhou 1 vez em 12. O
+    diagnóstico mostrou o anúncio "Cozinha sobre a posição 1 de 6" e `aria-pressed="true"` 8 s depois do `touchEnd`.
+  - Com o relógio falso parado nesse passo, a falha sai com a mesma assinatura: 2 falhas em 7. Para repetir, ponha
+    `await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1))` logo depois de `const teclado = await
+    ordem(page)` e `await page.clock.resume()` logo antes de `assert.deepEqual(await ordem(page), teclado)`.
+  - Mandar os 12 `touchMove` sem esperar cada um mostrou uma segunda corrida: 2 falhas em 3, com "Cozinha solto na
+    posição 1". O `touchEnd` chegava antes do render do `over`, e o dnd-kit soltava o cartão sobre ele mesmo.
+- **Correção (só na prova):**
+  - `pegarPeloTeclado` espera o `aria-pressed` e roda `clock.runFor(1)`, que solta o timer do sensor.
+  - O segundo passo espera "sobre a posição 2" antes do Escape e espera o arrasto terminar antes de comparar a ordem.
+    Agora prova que o Escape desfaz um movimento de fato.
+  - O toque espera "sobre a posição 2" antes do `touchEnd`.
+  - `PROVA_CPU_LENTA=6` limita a CPU da página. Não reproduz a falha (ver acima); serve só para conferir que a
+    prova aguenta a página lenta.
+- **Prova:**
+  - A que conta: com a correção, a prova passou 10 de 10 nas duas condições de Red (relógio parado e toques em
+    rajada). Sem o `runFor(1)`, ela volta a travar em "sobre a posição 1".
+  - Indício, não prova (com 1 falha em 12, a antiga passaria 12 de 12 em cerca de 35% das vezes): sob a mesma carga
+    de 14 processos, 12 de 12. Em rodadas isoladas, 20 de 20 sem limite e 20 de 20 com `PROVA_CPU_LENTA=6`.
+- **Quando reabrir:** se uma espera de anúncio do hub estourar, confira primeiro se o `aria-pressed` sobrou de outro
+  arrasto. Na troca de versão do dnd-kit, confira se o `KeyboardSensor` ainda liga o ouvinte num `setTimeout`. Se
+  deixou de ligar, o `runFor(1)` sobra, mas não quebra nada.
 
 ---
 
