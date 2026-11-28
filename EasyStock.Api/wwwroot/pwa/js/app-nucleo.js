@@ -6000,6 +6000,13 @@ function codigoDoLote(batch) {
   return sufixo ? base + '-' + sufixo : base;
 }
 
+// Hotfix: o código b2 tem 32 caracteres e ocupa duas linhas da etiqueta. O papel mostra os
+// 8 últimos; QR, barras e ERP seguem com o código inteiro. Legado curto sai igual.
+function loteImpresso(codigo) {
+  const c = String(codigo || '');
+  return /^[0-9A-F]{32}$/.test(c) ? c.slice(-8) : c;
+}
+
 // SKU pra etiqueta (prefixo do código de barras). Lê do produto se cadastrado;
 // senão deriva do id (slug uppercase, max 8 caracteres).
 function getProductSku(product) {
@@ -11387,7 +11394,7 @@ function etiquetaProducaoHtml(et, nota) {
   const infoBlock = `<div class="et-info">
     <div class="et-info-row"><span class="et-lbl">FAB:</span><span class="et-val">${fmtDateBR(et.productionDate)}</span></div>
     <div class="et-info-row"><span class="et-lbl">VAL:</span><span class="et-val">${escapeHtml(venc)}</span></div>
-    <div class="et-info-row"><span class="et-lbl">LOTE:</span><span class="et-val">${escapeHtml(et.lote)}</span></div>
+    <div class="et-info-row"><span class="et-lbl">LOTE:</span><span class="et-val">${escapeHtml(loteImpresso(et.lote))}</span></div>
     ${et.weightG ? `<div class="et-info-row"><span class="et-lbl">PESO:</span><span class="et-val">${fmtPesoG(et.weightG)}</span></div>` : ''}
   </div>`;
   const scanBlock = hasCodes ? `<div class="et-scan">
@@ -11451,7 +11458,7 @@ function camposDaEtiqueta(et, nota) {
     nome: et.productName + (et.unit ? ' (' + et.unit + ')' : ''),
     validade: et.expiresAt ? fmtDateBR(et.expiresAt) : '',
     fabricacao: et.productionDate ? fmtDateBR(et.productionDate) : '',
-    lote: et.lote || '',
+    lote: loteImpresso(et.lote),
     peso: et.weightG ? 'PESO ' + fmtPesoG(et.weightG) : '',
     nota: nota || '',
     qr: et.codigoBarras,
@@ -11617,7 +11624,7 @@ function escPosLabelProducao(et) {
   if (et.weightG) b.line(padLine('Peso',     fmtPesoG(et.weightG)));
   b.line(padLine('Producao', fmtDateBR(et.productionDate)));
   b.line(padLine('Validade', et.expiresAt ? fmtDateBR(et.expiresAt) : '-'));
-  b.line(padLine('Lote',     et.lote));
+  b.line(padLine('Lote',     loteImpresso(et.lote)));
   if (et._nota) {
     b.line(divider());
     b.bold().line('* NOTA: ' + asciiNorm(String(et._nota)).slice(0, PRINT_COLS - 8)).boldOff();
@@ -11786,7 +11793,7 @@ function drawProducaoEtiquetaCanvas(ctx, et, W, y0, H, photoImg, nota) {
     ctx.fillStyle = '#1A2E5A'; ctx.font = '800 12px JetBrains Mono, Courier New, monospace';
     ctx.fillText('LOTE:', lx, y);
     ctx.fillStyle = '#000'; ctx.font = '600 13px Inter, Arial, sans-serif';
-    ctx.fillText(et.lote, infoX, y); y += 18;
+    ctx.fillText(loteImpresso(et.lote), infoX, y); y += 18;
 
     if (et.weightG) {
       ctx.fillStyle = '#1A2E5A'; ctx.font = '800 12px JetBrains Mono, Courier New, monospace';
@@ -11883,7 +11890,7 @@ function drawProducaoEtiquetaCanvas(ctx, et, W, y0, H, photoImg, nota) {
   ctx.fillStyle = '#1A2E5A'; ctx.font = '800 13px JetBrains Mono, Courier New, monospace';
   ctx.fillText('LOTE:', lx, y);
   ctx.fillStyle = '#000'; ctx.font = '600 14px Inter, Arial, sans-serif';
-  ctx.fillText(et.lote, infoX, y); y += 20;
+  ctx.fillText(loteImpresso(et.lote), infoX, y); y += 20;
   if (et.weightG) {
     ctx.fillStyle = '#1A2E5A'; ctx.font = '800 13px JetBrains Mono, Courier New, monospace';
     ctx.fillText('PESO:', lx, y);
