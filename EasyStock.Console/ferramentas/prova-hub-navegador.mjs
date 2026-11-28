@@ -62,7 +62,8 @@ async function preparar({ permitidos = catalogo, modo = 'normal', segura = false
   })
   const page = await context.newPage()
   await page.clock.install()
-  // #3431: PROVA_CPU_LENTA=6 roda a página com a CPU limitada, para reproduzir a máquina carregada do CI.
+  // #3431: PROVA_CPU_LENTA=6 roda a página com a CPU limitada. Não reproduz a falha da #3431, que pede carga na
+  // máquina toda; só confere que a prova aguenta a página lenta.
   if (process.env.PROVA_CPU_LENTA) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.PROVA_CPU_LENTA) })
   ultimaPagina = page
   const erros = []
