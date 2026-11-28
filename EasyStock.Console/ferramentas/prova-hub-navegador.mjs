@@ -62,6 +62,8 @@ async function preparar({ permitidos = catalogo, modo = 'normal', segura = false
   })
   const page = await context.newPage()
   await page.clock.install()
+  // #3431: PROVA_CPU_LENTA=6 roda a página com a CPU limitada, para reproduzir a máquina carregada do CI.
+  if (process.env.PROVA_CPU_LENTA) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.PROVA_CPU_LENTA) })
   ultimaPagina = page
   const erros = []
   page.on('pageerror', (erro) => { erros.push(erro.message); console.error('Erro de página:', erro.message) })
@@ -71,6 +73,16 @@ async function preparar({ permitidos = catalogo, modo = 'normal', segura = false
 }
 const ordem = (page) => page.locator('[data-modulo]').evaluateAll((itens) => itens.map((item) => item.dataset.modulo))
 const ordemIndicadores = (page) => page.locator('[data-indicador]').evaluateAll((itens) => itens.map((item) => item.dataset.indicador))
+const anunciou = (page, texto) => page.waitForFunction((texto) => [...document.querySelectorAll('[role="status"]')].some((el) => el.textContent.includes(texto)), texto)
+const pressionada = '[data-alca-modulo][aria-pressed="true"]'
+// #3431: o KeyboardSensor do dnd-kit só passa a ouvir as teclas num setTimeout depois de pegar o item, e o relógio da
+// prova é falso. Com a máquina carregada, a seta e o Escape chegavam antes do timer e se perdiam: o arrasto de teclado
+// ficava preso ("sobre a posição 1"), o toque seguinte era ignorado e a espera da troca de ordem estourava 30 s.
+async function pegarPeloTeclado(page) {
+  await page.keyboard.press('Space')
+  await page.waitForFunction((seletor) => document.querySelector(seletor), pressionada)
+  await page.clock.runFor(1)
+}
 async function conferirDobra(page) {
   await page.evaluate(() => { document.querySelector('main').parentElement.scrollTop = 0 })
   const primeiraAcao = await page.locator('a[data-indicador]').first().boundingBox()
@@ -146,16 +158,17 @@ try {
   const alca = page.locator('[data-alca-modulo]').first()
   await alca.scrollIntoViewIfNeeded(); await alca.focus()
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  await page.keyboard.press('Space')
-  await page.waitForFunction(() => document.querySelector('[data-alca-modulo][aria-pressed="true"]'))
+  await pegarPeloTeclado(page)
   await page.keyboard.press('ArrowDown')
-  await page.waitForFunction(() => [...document.querySelectorAll('[role="status"]')].some((el) => el.textContent.includes('sobre a posição 2')))
+  await anunciou(page, 'sobre a posição 2')
   await page.keyboard.press('Space')
   await page.waitForFunction((primeiro) => document.querySelector('[data-modulo]')?.dataset.modulo !== primeiro, antes[0])
   const teclado = await ordem(page)
-  await page.locator('[data-alca-modulo]').first().focus(); await page.keyboard.press('Space')
-  await page.waitForFunction(() => document.querySelector('[data-alca-modulo][aria-pressed="true"]'))
-  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape')
+  await page.locator('[data-alca-modulo]').first().focus(); await pegarPeloTeclado(page)
+  // O Escape precisa cancelar um movimento de fato, e o toque abaixo só vale se este arrasto terminou.
+  await page.keyboard.press('ArrowDown'); await anunciou(page, 'sobre a posição 2')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction((seletor) => !document.querySelector(seletor), pressionada)
   assert.deepEqual(await ordem(page), teclado)
   const touchOrigem = page.locator('[data-alca-modulo]').nth(0), touchDestino = page.locator('[data-alca-modulo]').nth(1)
   await touchOrigem.evaluate((el) => el.scrollIntoView({ block: 'center' }))
@@ -165,8 +178,10 @@ try {
   const pontoA = { x: toqueA.x + toqueA.width / 2, y: toqueA.y + toqueA.height / 2 }
   const pontoB = { x: toqueB.x + toqueB.width / 2, y: toqueB.y + toqueB.height / 2 }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pontoA] })
-  await page.waitForFunction(() => document.querySelector('[data-alca-modulo][aria-pressed="true"]'))
+  await page.waitForFunction((seletor) => document.querySelector(seletor), pressionada)
   for (let passo = 1; passo <= 12; passo++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: pontoA.x + (pontoB.x - pontoA.x) * passo / 12, y: pontoA.y + (pontoB.y - pontoA.y) * passo / 12 }] })
+  // #3431: o dnd-kit solta sobre o `over` já renderizado; um touchEnd antes desse render soltava o cartão sobre ele mesmo.
+  await anunciou(page, 'sobre a posição 2')
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await page.waitForFunction((primeiro) => document.querySelector('[data-modulo]')?.dataset.modulo !== primeiro, teclado[0])
   await page.clock.runFor(60)
