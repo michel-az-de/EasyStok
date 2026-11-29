@@ -167,7 +167,7 @@ const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
 const NOME_SOLTO = new RegExp(NOME, 'g')
 // Risco declarado, sem a flag g (test não guarda lastIndex). Falso negativo fica como no master (âmbar, sem
 // subir); falso positivo seria regressão. Por isso o vermelho exige a palavra de saúde dita pela cliente (alergia,
-// intolerância, celíaca, APLV, anafilaxia, diabetes, gravidez, amamentação; #1613) ou um substantivo de risco com
+// intolerância, celíaca, APLV, diabetes, gravidez, amamentação; #1613), "anafilático" ou um substantivo de risco com
 // item da lista fechada logo depois ("restrição a X", "reação a X", "traço de X", "contaminação com X"). Verbo não
 // basta ("não pode comer/ter X", "não come X", "X faz mal", "passa mal com X"): pergunta e declaração usam as mesmas
 // palavras ("vocês não podem ter peixe na sexta?", "almoço fora, não posso comer" + "o peixe fica pra janta?"), e
@@ -180,23 +180,25 @@ const RISCO_SEM_PISTA = '\\banafila\\w*|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|a
 const GATILHO_SEM_PISTA = new RegExp(RISCO_SEM_PISTA)
 const SAUDE = '(?:(?:alergi|alergic|intoleran|aplv|celiac|diabet|gestant|amament)\\w*|gravid(?:[ao]s?|ez)\\b)'
 const GATILHO_FORTE = new RegExp('\\b' + SAUDE + '|' + RISCO_SEM_PISTA)
-// Palavra de saúde negada não é risco: "não, nenhuma alergia", "não é alergia, só não gosto", "não sou celíaca",
-// "nunca tive alergia", "ninguém aqui tem alergia", "nada de alergia", "não tenho nenhum tipo de alergia",
-// "alergia não", "sem alergia", "zero alergia", e em série: "não tenho alergia nem intolerância" (revisões 9 e 10).
-// Entre o negador e o ser/ter só cabem palavras de quem ("aqui", "em casa", "de nós", "ela"); entre o ser/ter e a
-// palavra de saúde, só as de quantidade ("nenhum tipo de", "ninguém com"). Verbo, alimento e "porque" no meio
-// desfazem a negação: "ela não pode é alérgica", "não quero leite sou alérgica", "não é frescura é alergia" e "não
-// come ovo por alergia" continuam risco. Só o trecho negado sai; o resto ainda conta ("não é alérgica, é celíaca").
-const SER_TER = '(?:sou|somos|tenho|tem|temos|tive|teve|tivemos|e|eh|sao|era|foi|ha|seja|possuo|possui|existe)'
-const QUEM = '(?:aqui|em|casa|de|nos|ninguem|eu|ele|ela|eles|elas|a|gente|la|minha|meu|minhas|meus|familia|filho|filha'
-  + '|filhos|gracas|deus|ainda|tambem)\\s+'
-const QUANTO = '(?:nenhum\\w*|ninguem|com|tipo|de|a|um|uma|qualquer|algum\\w*|problema|historico|caso|restric\\w*|ou|nem)\\s+'
-const SAUDE_EM_SERIE = SAUDE + '(?:\\s*,?\\s*(?:e\\s+)?(?:nem|ou)\\s+(?:a\\s+|de\\s+)?' + SAUDE + ')*'
-const NEGACAO = new RegExp('\\b(?:nao|nunca|jamais|ninguem|nenhum\\w*)\\s+(?:' + QUEM + '){0,3}' + SER_TER
-  + '\\s+(?:' + QUANTO + '){0,3}' + SAUDE_EM_SERIE
-  + '|\\b(?:nenhum\\w*|nada\\s+de)\\s+(?:' + QUANTO + '){0,3}' + SAUDE_EM_SERIE
-  + '|\\b' + SAUDE + '\\s+(?:nenhum\\w*\\b|nao(?=\\s*(?:[.,;!?]|$)))'
-  + '|\\b(?:sem|zero)\\s+(?:' + QUANTO + '){0,2}' + SAUDE_EM_SERIE, 'g')
+// A negação vale para a oração (entre pontuações, ou cortada por "porque/pois/por/mas"), sem lista de palavras
+// aceitas, que deixava escapar uma a cada rodada (revisões 9 a 11). A oração não declara risco quando:
+//  1. um negador vem antes do termo ("não, nenhuma alergia", "ninguém na família tem alergia", "nunca fui alérgica",
+//     "não tenho alergia/intolerância", "nem intolerância", "sem alergia", "zero", "nada de alergia");
+//  2. depois do termo só vem a negação ("alergia não tenho", "alergia nenhuma", "intolerância também não"), ou a
+//     oração seguinte é só ela ("alergia, não.");
+//  3. o termo é pergunta ("Alergia? Nenhuma"); traço, contaminação e anafilaxia já indicam alergia mesmo perguntados.
+// Falso negativo aceito (fica âmbar, como no master): "não quero leite sou alérgica" e "ela não pode é alérgica", sem
+// pontuação. Continuam risco: "ela não é alérgica, é celíaca", "não come ovo por alergia", "sou alérgica não posso
+// comer camarão", "alergia não é frescura". O pedaço da oração é linear: um `exec` por termo.
+const NEGADOR = /\b(?:nao|nunca|jamais|ninguem|nenhum\w*|nada|sem|zero|nem)\b/
+const SO_NEGACAO = /^\s*(?:\w+\s+)?(?:nao|nenhum\w*)(?:\s+(?:tenho|temos|tem|sou))?\s*$/
+const TERMO_DE_RISCO = new RegExp('\\b(' + SAUDE + ')|' + RISCO_SEM_PISTA)
+function oracaoDeclara(oracao, pergunta, seguinte) {
+  const achado = TERMO_DE_RISCO.exec(oracao)
+  if (!achado || NEGADOR.test(oracao.slice(0, achado.index))) return false
+  if (SO_NEGACAO.test(oracao.slice(achado.index + achado[0].length)) || SO_NEGACAO.test(seguinte)) return false
+  return !(pergunta && (achado[1] || /^(?:reacao|restricao)/.test(achado[0].trim())))
+}
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.
@@ -222,7 +224,14 @@ export function itemDaRestricao(conversa) {
 // ("leva queijo?", "opção vegana?", "sem cebola") e verbo sozinho ("não pode comer glúten") são restrição para o
 // classificador, mas não sobem nem ficam vermelhos.
 export function restricaoForte(conversa) {
-  return GATILHO_FORTE.test(textoDoCliente(conversa).replace(NEGACAO, ' '))
+  const texto = textoDoCliente(conversa)
+  if (!GATILHO_FORTE.test(texto)) return false
+  const oracoes = []
+  for (const [trecho, fim] of texto.matchAll(/[^.,;!?]+([.,;!?]*)/g)) {
+    const partes = trecho.slice(0, trecho.length - fim.length).split(/\b(?:porque|pois|por|mas)\b/)
+    partes.forEach((parte, i) => oracoes.push({ parte, pergunta: i === partes.length - 1 && fim.includes('?') }))
+  }
+  return oracoes.some(({ parte, pergunta }, i) => oracaoDeclara(parte, pergunta, oracoes[i + 1]?.parte ?? ''))
 }
 
 // Itens do cardápio citados nas últimas falas do cliente e que estão sem

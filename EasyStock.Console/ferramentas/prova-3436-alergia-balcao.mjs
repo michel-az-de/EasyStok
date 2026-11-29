@@ -159,7 +159,13 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['nada de alergia, pode mandar'], ['não tenho nenhum tipo de alergia, pode mandar com leite'],
     [{ dir: 'out', texto: 'Alguma alergia ou intolerância?' }, 'nenhuma alergia ou intolerância'],
     ['não tenho alergia nem intolerância'], ['sem alergia nem intolerância'],
-    ['não sou alérgica nem intolerante, só não gosto de cebola'], ['não tenho nenhuma restrição ou alergia']]) {
+    ['não sou alérgica nem intolerante, só não gosto de cebola'], ['não tenho nenhuma restrição ou alergia'],
+    // Revisão 11: a negação vale para a oração inteira, sem lista de palavras aceitas.
+    ['não, nenhuma restrição alimentar ou alergia'], ['não temos restrição alimentar nem alergia'], ['não tenho problemas com alergia'],
+    ['ninguém na família tem alergia'], ['ninguém daqui tem alergia'], ['nunca fui alérgica a nada'], ['Alergia? Nenhuma'],
+    ['alergia, não. só sem cebola'], ['alergia não tenho'], ['alergia eu não tenho'], ['ninguém alérgico'], ['ninguém com alergia aqui'],
+    ['não tenho alergia e intolerância'], ['não tenho alergia/intolerância'], ['não tenho alergia a nada, nem intolerância'],
+    ['alergia não, intolerância também não'], ['não tenho restrição a glúten']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -178,11 +184,10 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
     ['tenho restrição a soja', 'tem algo hoje?'], ['sou alérgica a camarão', 'o que tem hoje?'],
     // Revisão 9: a negação de uma palavra não apaga a outra, nem o "não" de outro verbo.
     ['ela não é alérgica, é celíaca'], ['ela não come ovo por alergia'], ['não posso comer glúten, sou celíaca'],
-    ['ela não pode, é alérgica'], ['não quero leite sou alérgica'], ['não é frescura é alergia'],
-    ['não gosto disso porque sou alérgica'], ['alergia não é frescura, me manda sem amendoim'],
-    // Revisão 10: sem pontuação, o "não" de outro verbo não nega a alergia que vem depois.
-    ['sou alérgica não posso comer camarão'], ['ela não pode é alérgica'], ['não esquece sou alérgica a camarão'],
-    ['não quero sou celíaca']]) {
+    ['ela não pode, é alérgica'], ['não gosto disso porque sou alérgica'], ['alergia não é frescura, me manda sem amendoim'],
+    // Revisões 10 e 11: o "não" depois do termo, com verbo, não nega; a oração seguinte também conta.
+    ['sou alérgica não posso comer camarão'], ['sou alérgica, não pode ter camarão'], ['tem algo sem glúten?', 'sou celíaca'],
+    ['nenhuma reclamação, mas sou alérgica a amendoim']]) {
     const c = conversa('risco', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), true, falas.join(' / '))
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'perigo', falas.join(' / '))
@@ -194,7 +199,9 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
 confere('declaração só por verbo fica como no master: âmbar, sem subir', () => {
   for (const falas of [['ela não pode consumir glúten'], ['meu filho não pode ter leite'], ['não posso com lactose'],
     ['minha filha passa mal com leite'], ['leite me faz mal, o bolo leva?'], ['ela não consome lactose'],
-    ['meu filho não pode comer', 'glúten']]) {
+    ['meu filho não pode comer', 'glúten'],
+    // Revisão 11: "não" antes do termo, na mesma oração e sem pontuação, nega (falso negativo aceito).
+    ['não quero leite sou alérgica'], ['ela não pode é alérgica'], ['não é frescura é alergia'], ['não quero sou celíaca']]) {
     const c = conversa('verbo', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, falas.join(' / '))
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'aviso', falas.join(' / '))
