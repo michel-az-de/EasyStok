@@ -76,7 +76,7 @@ public class CardapioItemVariacao
     /// </summary>
     /// <param name="cardapioItemId">Item de cardápio dono da opção.</param>
     /// <param name="rotulo">Rótulo exibido (ex.: "300g"). Obrigatório, max 60. Preserva a caixa.</param>
-    /// <param name="precoEmReais">Preço absoluto em R$ (&gt;= 0).</param>
+    /// <param name="precoEmReais">Preço absoluto em R$ (&gt; 0).</param>
     /// <param name="ordemExibicao">Ordem no card (&gt;= 0).</param>
     /// <param name="ehPadrao">Marca como pré-selecionada (use o agregado para garantir ≤1 por item).</param>
     /// <param name="pesoExibicao">Peso/porção opcional para exibição.</param>
@@ -96,10 +96,7 @@ public class CardapioItemVariacao
             throw new RegraDeDominioVioladaException("CardapioItemId é obrigatório.");
 
         var rotuloLimpo = NormalizarRotulo(rotulo);
-
-        if (precoEmReais < 0m)
-            throw new RegraDeDominioVioladaException(
-                $"Preço da opção não pode ser negativo (recebido: {precoEmReais:0.00}).");
+        var preco = NormalizarPreco(precoEmReais, rotuloLimpo);
 
         if (ordemExibicao < 0)
             throw new RegraDeDominioVioladaException(
@@ -113,7 +110,7 @@ public class CardapioItemVariacao
             Id = Guid.NewGuid(),
             CardapioItemId = cardapioItemId,
             Rotulo = rotuloLimpo,
-            PrecoStorefront = decimal.Round(precoEmReais, 2, MidpointRounding.AwayFromZero),
+            PrecoStorefront = preco,
             Sku = sku,
             ProdutoVariacaoId = produtoVariacaoId,
             PesoExibicao = pesoLimpo,
@@ -135,17 +132,14 @@ public class CardapioItemVariacao
         Guid? produtoVariacaoId = null)
     {
         var rotuloLimpo = NormalizarRotulo(rotulo);
-
-        if (precoEmReais < 0m)
-            throw new RegraDeDominioVioladaException(
-                $"Preço da opção não pode ser negativo (recebido: {precoEmReais:0.00}).");
+        var preco = NormalizarPreco(precoEmReais, rotuloLimpo);
 
         if (ordemExibicao < 0)
             throw new RegraDeDominioVioladaException(
                 $"Ordem de exibição não pode ser negativa (recebido: {ordemExibicao}).");
 
         Rotulo = rotuloLimpo;
-        PrecoStorefront = decimal.Round(precoEmReais, 2, MidpointRounding.AwayFromZero);
+        PrecoStorefront = preco;
         OrdemExibicao = ordemExibicao;
         PesoExibicao = NormalizarPeso(pesoExibicao);
         Sku = sku;
@@ -204,6 +198,19 @@ public class CardapioItemVariacao
             throw new RegraDeDominioVioladaException(
                 $"Rótulo da opção não pode exceder 60 caracteres (recebido: {limpo.Length}).");
         return limpo;
+    }
+
+    /// <summary>
+    /// #3477: preço com 2 casas, como a coluna grava, e maior que zero. Porção a R$ 0 nunca vendeu (o checkout recusa)
+    /// e o site anunciava R$ 0,00.
+    /// </summary>
+    private static decimal NormalizarPreco(decimal precoEmReais, string rotulo)
+    {
+        var preco = decimal.Round(precoEmReais, 2, MidpointRounding.AwayFromZero);
+        if (preco <= 0m)
+            throw new RegraDeDominioVioladaException(
+                $"Preço da opção \"{rotulo}\" precisa ser maior que zero, não pode ser negativo (recebido: {precoEmReais:0.00}).");
+        return preco;
     }
 
     private static string? NormalizarPeso(string? pesoExibicao)

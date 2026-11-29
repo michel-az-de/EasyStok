@@ -291,6 +291,10 @@ public class CardapioItem
 
         ValidarTamanho(nome, max: LimiteNome, nome: "Nome do item");
 
+        // BUG-010: moeda com no máximo 2 casas (a coluna decimal(10,2) arredonda; tornamos explícito).
+        // #3477: arredonda antes de validar; senão 0,001 passava e era gravado como R$ 0,00.
+        precoEmReais = Math.Round(precoEmReais, 2, MidpointRounding.AwayFromZero);
+
         if (precoEmReais <= 0m)
             throw new RegraDeDominioVioladaException(
                 // BUG-011: :C com cultura invariante imprime '¤'/formato contábil EN — usa R$ + número simples.
@@ -300,9 +304,6 @@ public class CardapioItem
         if (precoEmReais > 999_999.99m)
             throw new RegraDeDominioVioladaException(
                 "Preço acima do limite permitido (máximo R$ 999.999,99).");
-
-        // BUG-010: moeda com no máximo 2 casas (a coluna decimal(10,2) arredonda; tornamos explícito).
-        precoEmReais = Math.Round(precoEmReais, 2, MidpointRounding.AwayFromZero);
 
         if (categoria is not null)
             ValidarTamanho(categoria, max: 100, nome: "Categoria");
@@ -522,12 +523,14 @@ public class CardapioItem
                     // BUG-011: evita '¤'/formato contábil EN do :C com cultura invariante.
                     $"Preço do storefront não pode ser negativo (recebido: R$ {precoStorefront.Value:0.00}).");
             // #2002 comanda-05: como no cadastro (CriarAvulso), o preço gravado vale mais que zero.
-            if (precoStorefront.Value == 0m)
+            // #3477: o que vale é o arredondado, o que a coluna grava.
+            var preco = Math.Round(precoStorefront.Value, 2, MidpointRounding.AwayFromZero);
+            if (preco == 0m)
                 throw new RegraDeDominioVioladaException("Preço do storefront deve ser maior que zero.");
-            if (precoStorefront.Value > 999_999.99m)
+            if (preco > 999_999.99m)
                 throw new RegraDeDominioVioladaException(
                     "Preço acima do limite permitido (máximo R$ 999.999,99).");
-            PrecoStorefront = precoStorefront.Value;
+            PrecoStorefront = preco;
         }
 
         // null = "não tocar" (consistente com outros params). Use LimparTag() para remover.
