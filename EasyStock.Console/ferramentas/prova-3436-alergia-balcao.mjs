@@ -111,7 +111,12 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
   assert.equal(restricaoSemResposta(conversa('a', 3, ['Sou alérgica a pimenta, tem algo sem?'], { slaMinutos: 30 })), true)
   // Revisão 3 da PR #3448: "não pode/consigo" sem o verbo de comer, prato com alérgeno e "gravidade" não são risco.
   for (const texto of ['não pode demorar, leva queijo?', 'não posso pagar no pix, sem cebola ok?',
-    'quero o risoto de frutos do mar', 'qual a gravidade disso? leva queijo?']) {
+    'quero o risoto de frutos do mar', 'qual a gravidade disso? leva queijo?',
+    // Revisão 4: verbo sem item da lista não é declaração.
+    'não faz mal, manda sem cebola mesmo', 'é pra festa, não pode ter atraso. o bolo leva leite?',
+    'não posso com a entrega hoje, leva cebola?', 'não consigo com esse valor, sem cebola sai mais barato?',
+    'eu não como muito, a porção pequena serve? leva queijo?', 'meu filho não come nada, manda meia porção sem cebola?',
+    'não tolero atraso, a lasanha leva queijo?']) {
     const c = conversa('falso', 3, [texto], { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, texto)
     assert.notEqual(sinalUrgente(c, AGORA)?.tom, 'perigo', texto)
@@ -125,7 +130,7 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
 // Revisão do delta da PR #3448: risco declarado sem "alergia" também sobe e fica vermelho.
 confere('risco dito de outro jeito sobe e fica vermelho', () => {
   for (const texto of ['ela não pode consumir glúten', 'meu filho não pode ter leite', 'não posso com lactose',
-    'não posso nada com leite', 'não pode comer gergelim', 'sou diabética, o bolo leva açúcar?',
+    'não posso nada com leite', 'APLV, tem algo?', 'sou diabética, o bolo leva açúcar?',
     'estou grávida, o queijo é pasteurizado?', 'tem traço de amendoim?', 'contaminação cruzada com amendoim?',
     'minha filha passa mal com leite', 'leite me faz mal, o bolo leva?', 'meu filho tem APLV, o bolo leva leite?',
     'tenho restrição a glúten']) {

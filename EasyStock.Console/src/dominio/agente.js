@@ -49,7 +49,9 @@ const PISTAS = [
   [INTENCOES.RESTRICAO, ['glúten', 'gluten', 'lactose', 'laticínio', 'leite', 'vegan', 'vegetarian',
     'alergia', 'alérgic', 'alergic', 'celíac', 'celiac', 'ingrediente', 'composição', 'composicao', 'intoler',
     // #1613: condição de saúde e alérgeno que a cliente cita sem dizer "alergia".
-    'diabet', 'gravid', 'gestant', 'amament', 'amendoim', 'castanha', 'crustace', 'frutos do mar']],
+    'diabet', 'gravid', 'gestant', 'amament', 'amendoim', 'castanha', 'crustace', 'frutos do mar',
+    // #3436 (revisão da PR #3448): alergia à proteína do leite pela sigla.
+    'aplv']],
   [INTENCOES.PERGUNTA_ENTREGA, ['entrega', 'entregam', 'chega', 'região', 'regiao', 'cep', 'bairro', 'frete']],
   [INTENCOES.ACOMPANHAR, ['quanto tempo', 'já saiu', 'ja saiu', 'previsão', 'previsao', 'cadê', 'cade', 'demora']],
   // Antes de "quero": "quero pagar no pix" pergunta como pagar, não fecha pedido.
@@ -153,21 +155,24 @@ const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
 // O item pode vir na fala seguinte ao gatilho ("sou alérgica a" + "camarão"); a lista, não (revisão da PR #3448).
 const LISTA_DEPOIS = '(?:\\.\\s+)?' + LISTA
 const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*' + LISTA_DEPOIS
-  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer\\s+|beber\\s+|tomar\\s+|ingerir\\s+|consumir\\s+|ter\\s+|nada\\s+com\\s+|com\\s+)?' + LISTA
+  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer|beber|tomar|ingerir|consumir|ter|nada\\s+com|com)\\s+' + LISTA_DEPOIS
+  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+' + LISTA
   + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+' + LISTA
   + '|\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+' + LISTA
   + '|\\b(celiac)\\w*', 'g')
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
 const NOME_SOLTO = new RegExp(NOME, 'g')
 // Risco declarado, sem a flag g (test não guarda lastIndex). Falso negativo fica como no master (âmbar, sem
-// subir); falso positivo seria regressão. Por isso só a declaração: palavra de alergia ou de saúde (#1613), o verbo
-// ligado ao comer ("não pode comer/ter/com", "não come"), "passa mal com", "faz mal", "reação a", "restrição a",
-// traço e contaminação. Prato com alérgeno ("risoto de frutos do mar") e "não pode demorar" não bastam.
+// subir); falso positivo seria regressão. Sozinha, só a palavra de alergia ou de saúde (#1613). Todo verbo exige um
+// item da lista fechada logo depois: "não pode comer/ter/com X", "não come X" (PADRAO_FORTE), "passa mal com X",
+// "X me faz mal", "reação a X", "restrição a X", "traço de X", "contaminação com X". "Não pode ter atraso", "não
+// faz mal" e prato com alérgeno ("risoto de frutos do mar") não bastam.
 const GATILHO_FORTE = new RegExp(PADRAO_FORTE.source
-  + '|\\bnao\\s+(?:pode|posso|podem|podemos|consigo|consegue)\\s+(?:comer|beber|tomar|ingerir|consumir|ter|nada\\s+com|com)\\b'
-  + '|\\bnao\\s+(?:come|como|comem|consome|consumo|tolera|tolero)\\b'
-  + '|\\b(?:alergi|alergic|intoleran|anafila|aplv|diabet|gestant|amament|traco|contaminac)\\w*|\\bgravid[ao]s?\\b'
-  + '|\\b(?:passa\\s+mal|passam\\s+mal|faz\\s+mal|fazem\\s+mal|reacao\\s+a|restricao\\s+a)')
+  + '|\\b(?:alergi|alergic|intoleran|anafila|aplv|diabet|gestant|amament)\\w*|\\bgravid(?:[ao]s?|ez)\\b'
+  + '|\\bpassam?\\s+mal\\s+com\\s+' + LISTA
+  + '|' + LISTA + '\\s+(?:me\\s+|lhe\\s+|te\\s+|nos\\s+)?faz(?:em)?\\s+mal\\b'
+  + '|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + LISTA
+  + '|\\btracos?\\s+(?:de\\s+)?' + LISTA + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + LISTA)
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.
