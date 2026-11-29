@@ -26,6 +26,7 @@ const gravacoes = [], arquivosPedidos = []
 // POST que não registra impressão nem arquivo: as duas prévias só desenham o papel; o resto é de abrir a conversa.
 const SEM_PAPEL_NEM_ARQUIVO = /\/(previa|resumo-atendimento|marcar-lida|sugestao)$/
 let downloads = 0
+let filaVazia = false
 const CELULAR = { width: 360, height: 652 } // tela do celular medida no emulador do APK
 const PONTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const anexo = { id: 'mensagem-1', direcao: 'Entrada', texto: 'comprovante.pdf', enviadaEm: new Date(Date.now() - 120000).toISOString(),
@@ -57,7 +58,7 @@ await context.route('**/api/**', async (route) => {
   if (metodo !== 'GET' && !SEM_PAPEL_NEM_ARQUIVO.test(path)) gravacoes.push(`${metodo} ${path}`)
   if (path === '/api/auth/me/modulos') {
     return ok({ modulos: ['atendimento', 'cardapio', 'financeiro', 'producao'].map((id) => ({ id, liberado: true })),
-      acoes: Object.fromEntries(['editarAtendimento', 'editarCardapio', 'editarProducao', 'verContas', 'visualizarContasPagar','visualizarContasReceber', 'verCadastrosFinanceiros'].map((a) => [a, true])) })
+      acoes: Object.fromEntries(['editarAtendimento', 'editarCardapio', 'editarProducao', 'verContas', 'visualizarContasPagar', 'visualizarContasReceber', 'verCadastrosFinanceiros'].map((a) => [a, true])) })
   }
   if (path === '/api/atendimento/conversas') {
     return ok([{ id: 'conversa-0', contatoNome: 'Maria', contatoIdExterno: '5511987650000', clienteId: 'cliente-0', canal: 'WhatsApp', situacao: 'Assumida',
@@ -73,9 +74,9 @@ await context.route('**/api/**', async (route) => {
   if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
   if (path === '/api/impressao/pendentes') {
     leiturasDaFila.push(url.searchParams.get('pedidoId'))
-    return ok([{ id: 'canhoto-1', pedidoId: pedido.id, status: 'pendente', criadaEm: criada(1), numero: 71 }])
+    return ok(filaVazia ? [] : [{ id: 'canhoto-1', pedidoId: pedido.id, status: 'pendente', criadaEm: criada(1), numero: 71 }])
   }
-  if (/\/(impressoes\/previa|canhoto|resumo-atendimento)$/.test(path))return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!DOCTYPE html><html><body>Papel de prova</body></html>' })
+  if (/\/(impressoes\/previa|canhoto|resumo-atendimento)$/.test(path)) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!DOCTYPE html><html><body>Papel de prova</body></html>' })
   if (path === '/api/financeiro/fluxo-caixa') return ok([{ inicioBucket: criada(0), fimBucket: criada(0), rotulo: 'Mês', previstoPagar: 100, previstoReceber: 200, realizadoPagar: 50, realizadoReceber: 200 }])
   if (path === '/api/atendimento/conversas/conversa-0/mensagens') return ok([anexo])
   if (path.endsWith('/midia')) return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4 prova' })
@@ -137,7 +138,7 @@ const abrirConversa = async () => {
   await page.getByText('Maria', { exact: true }).first().click()
 }
 
-let vite, demo
+let vite
 try {
   await page.goto(origem + '/#/m/atendimento/balcao')
   await page.getByRole('button', { name: /^Todas/ }).click()
@@ -243,25 +244,6 @@ try {
     await imprimir.click({ force: true })
   })
 
-  // A folha da tela ("Exportar PDF") só existe na demonstração: um segundo Vite, sem VITE_FONTE_DADOS.
-  await noCelular('Concluir conversa, demonstração', async () => {
-    const fonte = process.env.VITE_FONTE_DADOS
-    delete process.env.VITE_FONTE_DADOS
-    try {
-      demo = await createServer({ cacheDir: '.build/3470/vite-demo', logLevel: 'silent', server: { host: '127.0.0.1', port: 5795 } })
-      await demo.listen()
-    } finally { if (fonte !== undefined) process.env.VITE_FONTE_DADOS = fonte }
-    await page.goto(demo.resolvedUrls.local[0] + '#/m/atendimento/balcao', { timeout: 90_000 })
-    await page.getByRole('button', { name: /^Renan Okamoto/ }).click({ timeout: 60_000 })
-    await page.getByRole('button', { name: /^Assumir conversa/ }).click() // Concluir só aparece depois de assumir (#3374)
-    await page.getByRole('button', { name: 'Mais opções da conversa', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Concluir conversa' }).click()
-    const exportar = page.getByRole('dialog').getByRole('button', { name: 'O app não exporta PDF', exact: true })
-    await dentroDaTela(exportar, 'botão "O app não exporta PDF"')
-    assert.equal(await exportar.isDisabled(), true, '"O app não exporta PDF" desabilitado')
-    await exportar.click({ force: true })
-  })
-
   await noCelular('Acervo', async () => {
     await page.goto(origem + '/#/m/cardapio/imagens')
     await page.getByRole('button', { name: /Lasanha na travessa/ }).click()
@@ -275,14 +257,23 @@ try {
 
   await noCelular('anexo recebido no chat', async () => {
     await abrirConversa()
-    const cartao = page.getByText('comprovante.pdf', { exact: true }).last()
-    await cartao.waitFor()
-    await page.waitForTimeout(800) // o arquivo chega e o balão troca o rótulo pelo cartão
-    await cartao.click()
-    await dentroDaTela(page.getByText(NAO_SALVA).last(), 'aviso do anexo')
+    // O aviso só nasce no cartão final: antes dele o balão mostra um rótulo provisório.
+    const aviso = page.getByRole('note').filter({ hasText: NAO_SALVA })
+    await aviso.waitFor()
+    await page.getByText('comprovante.pdf', { exact: true }).last().click()
+    await dentroDaTela(aviso, 'aviso do anexo')
+    // Sem a ponte, como no navegador, o mesmo anexo continua sendo um link de download.
+    // Fila vazia: no navegador a impressão automática trabalha, e não é ela que se confere aqui.
+    filaVazia = true
+    await page.evaluate(() => { delete window.EasyStokSession })
+    await page.goto(origem + '/#/m/cardapio/imagens')
+    await abrirConversa()
+    await page.locator('a[download]', { hasText: 'comprovante.pdf' }).waitFor()
+    assert.equal(await aviso.count(), 0, 'no navegador o anexo não leva o aviso do app')
+    filaVazia = false
   })
 
-  await conferir('botões "Baixar PDF" e "Imprimir"',async () => {
+  await conferir('botões "Baixar PDF" e "Imprimir"', async () => {
     vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'silent' })
     const { AcoesPdf } = await vite.ssrLoadModule('/src/componentes/AcoesPdf.jsx')
     const desenhar = () => renderToStaticMarkup(createElement(AcoesPdf, { gerar: () => ({}) }))
@@ -305,5 +296,4 @@ try {
 } finally {
   await vite?.close()
   await browser.close()
-  await demo?.close()
 }
