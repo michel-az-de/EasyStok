@@ -433,7 +433,7 @@ public class AutomacaoBancaTests
         // outra (22h): nada saiu para o cliente.
         var nova = ConversaNovaSemNome();
 
-        (await UseCase().DispararPrimeiraEntradaAsync(_empresaId, nova.Id)).Should().Be(ResultadoAutomacao.SemRegra);
+        (await UseCase().DispararPrimeiraEntradaAsync(_empresaId, nova.Id)).Should().Be(ResultadoAutomacao.Desligada);
 
         await _whats.Received(1).EnviarTextoAsync(nova.ContatoIdExterno, Arg.Is<string>(t => t.StartsWith(ConfiguracaoAtendimento.SaudacaoPrimeiroContatoPadrao)), Arg.Any<CancellationToken>());
     }
@@ -444,7 +444,7 @@ public class AutomacaoBancaTests
         var nova = ConversaNovaSemNome();
         nova.RegistrarSaida(Agora.AddSeconds(-20)); // a saudação direta do webhook
 
-        (await UseCase().DispararPrimeiraEntradaAsync(_empresaId, nova.Id)).Should().Be(ResultadoAutomacao.SemRegra);
+        (await UseCase().DispararPrimeiraEntradaAsync(_empresaId, nova.Id)).Should().Be(ResultadoAutomacao.Desligada);
 
         await _whats.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default);
     }
