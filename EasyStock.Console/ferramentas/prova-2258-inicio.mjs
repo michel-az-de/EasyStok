@@ -139,7 +139,7 @@ caso('H5: cartões da mesma linha têm a mesma altura, sem esticar até o maior 
   assert.doesNotMatch(corpo('.indicador', css), /height:\s*100%/)
 })
 
-caso('H7/A4: o atalho do rodapé usa o nome único "Respostas automáticas"', () => {
+caso('H7/A4: o atalho do trilho usa o nome único "Respostas automáticas" (#3457: saiu do rodapé)', () => {
   assert.equal(modulos.NOME_RESPOSTAS_AUTOMATICAS, 'Respostas automáticas')
   const html = renderToStaticMarkup(h(ContextoAcessoModulos.Provider, { value: { permite: () => true, acoes: {}, aoSair: () => {} } },
     h(HallDeModulos, { fonteApi: true, sessao: null, agora: Date.parse('2026-11-04T18:00:00Z') })))

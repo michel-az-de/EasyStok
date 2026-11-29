@@ -455,6 +455,16 @@ try {
     await page.evaluate(() => { location.hash = '#/m/cadastros/pedidos' })
     await rodape.filter({ hasText: /^4 pedidos$/ }).waitFor()
     assert.equal(await pedidos.getByRole('combobox', { name: 'Situação' }).inputValue(), 'Em aberto')
+    // Com Pedidos já aberta (favorito ou URL colada), a hash do recorte troca o filtro da tela sem remontar a lista.
+    const buscaDaLista = pedidos.getByRole('searchbox', { name: 'Buscar pedido' })
+    await buscaDaLista.fill('Maria')
+    await rodape.filter({ hasText: /^9 pedidos$/ }).waitFor()
+    await buscaDaLista.evaluate((el) => { el.dataset.prova = 'mesma' })
+    await page.evaluate(() => { location.hash = '#/m/cadastros/pedidos/abertos-de-dias-anteriores' })
+    await rodape.filter({ hasText: /^4 pedidos$/ }).waitFor()
+    await page.waitForFunction(() => location.hash === '#/m/cadastros/pedidos')
+    assert.equal(await buscaDaLista.inputValue(), '', 'a hash do recorte limpa a busca')
+    assert.equal(await buscaDaLista.getAttribute('data-prova'), 'mesma', 'a lista não remontou: quem aplicou foi o hashchange')
     await context.close()
     console.log(`ok navegador: o link do radar abre Pedidos com 4 pedidos, o mesmo número do radar (${daLista.length} leituras, todas no recorte)`)
   }
@@ -537,6 +547,15 @@ try {
     await mesa.getByRole('button', { name: 'Tentar de novo' }).click()
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'O que merece atenção', 'o foco vai para o título do radar')
     await aviso(mesa).waitFor()
+    // #3457: foco no link e depois fora dele: o radar fica calmo e o foco segue no body.
+    await aviso(mesa).getByRole('link').focus()
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    estado.pedidos = 'vazio'
+    await releituraAte(mesa.getByText('Nada ficou de dias anteriores.'))
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'quem saiu do link não é puxado para o radar')
+    estado.pedidos = 'sinais'
+    await releituraAte(aviso(mesa))
     // #3457: o link com foco some na releitura (o radar ficou calmo): o foco vai para o título, não cai no body.
     await aviso(mesa).getByRole('link').focus()
     estado.pedidos = 'vazio'

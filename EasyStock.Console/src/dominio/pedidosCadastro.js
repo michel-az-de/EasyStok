@@ -4,6 +4,7 @@
 import { nomeDoMetodoCaixa, normalizarMetodoCaixa } from './caixa'
 import { dataIsoNoFuso, diaMes, horaCurta, idadeDoAviso, moeda, somarDiasIso } from './formato'
 import { COLUNAS_KDS } from './kds'
+import { hashDoModulo } from './modulos'
 import { numeroDoDiaNaTela } from './pedido'
 
 export const PAGINA_PEDIDOS = 20
@@ -130,7 +131,7 @@ export const ENTREGAS_PEDIDO = [
 const RECORTES_PEDIDO = {
   'abertos-de-dias-anteriores': { busca: '', pagina: 1, situacao: SITUACAO_EM_ABERTO.valor, periodo: 'tudo', entrega: 'ate-ontem', ordem: 'entrega', posicao: 0 },
 }
-export const hashDoRecorteDePedidos = (id) => `#/m/cadastros/pedidos/${id}`
+export const hashDoRecorteDePedidos = (id) => `${hashDoModulo('cadastros', 'pedidos')}/${id}`
 export function recorteDaHash(hash) {
   const [, raiz, modulo, tela, id] = String(hash ?? '').split('/')
   if (raiz !== 'm' || modulo !== 'cadastros' || tela !== 'pedidos' || !Object.hasOwn(RECORTES_PEDIDO, id ?? '')) return null
