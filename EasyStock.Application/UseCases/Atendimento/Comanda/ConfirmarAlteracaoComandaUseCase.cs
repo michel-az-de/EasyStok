@@ -96,7 +96,8 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             if (!ComandaClienteUseCase.PodeAlterar(pedido) || pedido.AlteradoEm != dados.PedidoAtualizadoEm
                 && (dados.PedidoResumoHash is null || dados.PedidoResumoHash != ComandaClienteUseCase.ResumoHash(pedido)))
                 throw new ComandaClienteConflitoException("O pedido mudou desde a solicitação. Gere um novo link para o cliente conferir.");
-            var selecao = await comanda.SelecionarAsync(input.EmpresaId, dados.Itens, pedido, t);
+            var selecao = await comanda.SelecionarAsync(input.EmpresaId, dados.Itens, pedido, t,
+                teto: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe);
             // #2002 comanda-02: lidas antes de trocar as linhas do pedido.
             var pratosMantidos = ComandaClienteUseCase.PratosMantidos(dados.Itens, pedido);
             var linhasMantidas = ComandaClienteUseCase.LinhasMantidas(dados.Itens, pedido);

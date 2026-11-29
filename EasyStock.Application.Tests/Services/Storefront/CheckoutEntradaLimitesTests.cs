@@ -91,6 +91,34 @@ public class CheckoutEntradaLimitesTests
         porcoesDiferentes.Should().NotThrow();
     }
 
+    // #3499: o teto técnico da equipe vale na linha e na soma; o teto de 50 linhas não muda.
+    [Fact]
+    public void Teto_da_equipe_vale_na_linha_e_na_soma_sem_mudar_o_de_linhas()
+    {
+        const int teto = CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe;
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var menu = new Dictionary<Guid, CardapioItem> { [c.CardapioItemId] = c.CardapioItem };
+        teto.Should().Be(9_999);
+
+        var noTeto = () => CheckoutCoreService.ValidarEntrada("01310100", [(Guid.NewGuid(), teto)], teto);
+        var acimaNaLinha = () => CheckoutCoreService.ValidarEntrada("01310100", [(Guid.NewGuid(), teto + 1)], teto);
+        var muitasLinhas = () => CheckoutCoreService.ValidarEntrada("01310100",
+            Enumerable.Repeat((Guid.NewGuid(), 1), CheckoutCoreService.MaximoPratosDistintos + 1).ToList(), teto);
+        var somaNoTeto = () => CheckoutCoreService.ValidarItens(
+            [new(c.CardapioItemId, 5_000), new(c.CardapioItemId, 4_999)], menu, teto);
+        var somaAcima = () => CheckoutCoreService.ValidarItens(
+            [new(c.CardapioItemId, 5_000), new(c.CardapioItemId, 5_000)], menu, teto);
+        var padrao = () => CheckoutCoreService.ValidarItens(
+            [new(c.CardapioItemId, 60), new(c.CardapioItemId, 60)], menu);
+
+        noTeto.Should().NotThrow();
+        acimaNaLinha.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*até 9999.*");
+        muitasLinhas.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*50 linhas*");
+        somaNoTeto.Should().NotThrow();
+        somaAcima.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*até 9999.*");
+        padrao.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*até 99.*");
+    }
+
     [Fact]
     public void Quantidade_no_teto_passa()
     {
