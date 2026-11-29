@@ -181,7 +181,16 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['Nome: Ana\nBolo de chocolate\nAlergia: não'], ['não tenho alergia, ou intolerância'],
     ['Sem alergias, intolerâncias ou restrições'], ['Não tenho alergia, intolerância, nada disso'],
     ['n tenho alergia, pode mandar'], ['ñ sou alérgica'], ['tenho alergia não'], ['sou alérgica não'],
-    ['tenho alergia a nada'], ['chá de revelação, comemorando a gravidez'], ['sem traço de amendoim, por favor']]) {
+    ['tenho alergia a nada'], ['chá de revelação, comemorando a gravidez'], ['sem traço de amendoim, por favor'],
+    // Revisão 13: "e" de ligação, negação longe ou depois de emoji e dois-pontos, público genérico, "nn" e "naum".
+    ['Sem alergia e intolerância, pode mandar'], ['Sem alergias e intolerâncias'], ['Zero alergia e intolerância'],
+    ['Sem alergia ou intolerância à lactose'], ['Sem alergia ou restrição a glúten'], ['Nada de intolerância a lactose aqui'],
+    ['Vocês fazem doces pra diabéticos e celíacos'], ['Gostaria de saber se tem opções para veganos e intolerantes à lactose'],
+    ['Tenho alergia não 😊'], ['Intolerância à lactose não tenho 🙏'], ['Intolerância à lactose: não'],
+    ['Alergia a amendoim: não'], ['Alergias e intolerâncias: não'], ['Tenho alergia nenhuma graças a Deus'],
+    ['Pra quem é celíaco, vocês têm alguma opção?'], ['Vocês têm opção pra quem tem alergia, tipo bolo sem ovo?'],
+    ['Nn tenho alergia, pode mandar com leite'], ['Naum tenho alergia'], ['tenho alergia, não 😊'],
+    ['fiquei diabética só de olhar esse bolo kkk'], ['Cardápio para alergia a glúten'], ['quero um bolo pra APLV']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -200,10 +209,11 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
     ['tenho restrição a soja', 'tem algo hoje?'], ['sou alérgica a camarão', 'o que tem hoje?'],
     // Revisão 9: a negação de uma palavra não apaga a outra, nem o "não" de outro verbo.
     ['ela não é alérgica, é celíaca'], ['não posso comer glúten, sou celíaca'],
-    ['ela não pode, é alérgica'], ['não gosto disso porque sou alérgica'], ['manda sem leite que sou intolerante'],
+    ['ela não pode, é alérgica'], ['não gosto disso porque sou alérgica'], ['manda sem cebola, sou intolerante a lactose'],
     ['Alergia: camarão'], ['n sei o nome, mas tenho alergia a amendoim'], ['meu bebê tem APLV'],
+    ['tenho alergia a camarão manda sem cebola'],
     // Revisões 10 e 11: o "não" depois do termo, com verbo, não nega; a oração seguinte também conta.
-    ['sou alérgica não posso comer camarão'], ['sou alérgica, não pode ter camarão'], ['tem algo sem glúten?', 'sou celíaca'],
+    ['sou alérgica, não pode ter camarão'], ['tem algo sem glúten?', 'sou celíaca'],
     ['nenhuma reclamação, mas sou alérgica a amendoim']]) {
     const c = conversa('risco', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), true, falas.join(' / '))
@@ -220,7 +230,9 @@ confere('declaração só por verbo fica como no master: âmbar, sem subir', () 
     // Revisão 11: "não" antes do termo, na mesma oração e sem pontuação, nega (falso negativo aceito).
     ['não quero leite sou alérgica'], ['ela não pode é alérgica'], ['não é frescura é alergia'], ['não quero sou celíaca'],
     // Revisão 12: a palavra de saúde sem declaração ("por alergia", "alergia não é frescura") também.
-    ['ela não come ovo por alergia'], ['alergia não é frescura, me manda sem amendoim']]) {
+    ['ela não come ovo por alergia'], ['alergia não é frescura, me manda sem amendoim'],
+    // Revisão 13: qualquer negação na mesma oração vale, e o "e" sem acento não é verbo.
+    ['sou alérgica não posso comer camarão'], ['manda sem leite que sou intolerante'], ['ela e celiaca']]) {
     const c = conversa('verbo', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, falas.join(' / '))
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'aviso', falas.join(' / '))
