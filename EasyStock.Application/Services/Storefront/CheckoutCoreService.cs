@@ -36,7 +36,8 @@ public sealed record CheckoutCoreInput(
     PrazoPreparoCheckout? Prazo = null,
     string? Numero = null,
     DadosEnderecoEntrega? EnderecoEntrega = null, decimal? FreteCombinado = null,
-    CampanhaInput? Campanha = null, OrigemAnuncio? OrigemDaConversa = null);
+    CampanhaInput? Campanha = null, OrigemAnuncio? OrigemDaConversa = null,
+    decimal? SubtotalItensVisto = null);
 
 /// <summary>
 /// Parâmetros do prazo mínimo (S16, RN-21): com eles o núcleo recusa a janela cujo início seja antes de
@@ -187,6 +188,7 @@ public sealed class CheckoutCoreService(
             storefront.Id, input.Itens!.Select(i => i.CardapioItemId), ct);
         // M1.4b (#1531): porção de outro prato ou esgotada recusa antes de criar o pedido e ocupar a vaga.
         ValidarItens(input.Itens!, cardapioItens);
+        ExigirSubtotalVisto(input.SubtotalItensVisto, input.Itens!, cardapioItens);
 
         ValidarEncerramentoEPrazo(janela, input.DataEntrega, input.Prazo, cardapioItens);
 
@@ -347,6 +349,19 @@ public sealed class CheckoutCoreService(
     /// <summary>Soma dos itens com o preço de cada linha (o da porção quando há), a conta que grava o pedido.</summary>
     public static decimal SubtotalDosItens(IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens) =>
         itens.Sum(i => i.Qtd * PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId).Preco);
+
+    /// <summary>
+    /// #3479: com o subtotal que o cliente viu, recusa antes de criar o pedido quando o cardápio já cobra outro.
+    /// Sem ele (site antigo, atendimento) nada muda. O frete fica fora da conta.
+    /// </summary>
+    public static void ExigirSubtotalVisto(
+        decimal? visto, IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens)
+    {
+        if (visto is null) return;
+        var atual = SubtotalDosItens(itens, cardapioItens);
+        if (decimal.Round(visto.Value, 2) != decimal.Round(atual, 2))
+            throw new PrecoAlteradoCheckoutException(atual);
+    }
 
     /// <summary>
     /// Simulação do pedido (#1884): as mesmas validações e a mesma conta de <see cref="CriarPedidoComReservaAsync"/>

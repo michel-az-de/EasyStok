@@ -22,4 +22,5 @@ public sealed record IniciarCheckoutGuestInput(
     Guid? ConversaId = null,
     EasyStock.Application.Services.Pedidos.DadosEnderecoEntrega? EnderecoEntrega = null,
     EasyStock.Application.UseCases.Common.CampanhaInput? Campanha = null,
-    EasyStock.Domain.ValueObjects.OrigemAnuncio? OrigemDaConversa = null);
+    EasyStock.Domain.ValueObjects.OrigemAnuncio? OrigemDaConversa = null,
+    decimal? SubtotalItensVisto = null);
