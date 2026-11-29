@@ -147,18 +147,21 @@ const ROTULO_DO_ITEM = {
 // fica com camarão.
 // #3436: todos os itens, não só o último. Um gatilho vale para a lista ligada por vírgula, "e", "ou" e "nem"
 // ("alérgica a camarão e amendoim"), e "parei com" e "cortei" também são gatilho. A lista para no primeiro termo de fora.
-const NOME = '(?:lactose|laticinio\\w*|leite|gluten|ovos?|amendoim|castanhas?|nozes|noz|frutos\\s+do\\s+mar|crustace\\w*|camar(?:ao|oes)|peixes?|soja|trigo|carne)\\b'
+// Itens da lista fechada. Carne é escolha (vegetariana, sexta-feira santa), não alérgeno: entra no rótulo, não no risco.
+const ITENS = 'lactose|laticinio\\w*|leite|gluten|ovos?|amendoim|castanhas?|nozes|noz|frutos\\s+do\\s+mar|crustace\\w*|camar(?:ao|oes)|peixes?|soja|trigo'
+const NOME = `(?:${ITENS}|carne)\\b`
 const ARTIGO = '(?:(?:o|a|os|as|de|do|da|dos|das)\\s+)?'
 // Revisão da PR #3448: ", nem" e "e nem" também ligam ("não pode glúten, nem lactose").
 const SEPARADOR = '(?:\\s*,\\s*(?:(?:e|ou|nem)\\s+)?|\\s+(?:e|ou|nem)\\s+(?:nem\\s+)?)'
 const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
 // O item pode vir na fala seguinte ao gatilho ("sou alérgica a" + "camarão"); a lista, não (revisão da PR #3448).
 const LISTA_DEPOIS = '(?:\\.\\s+)?' + LISTA
+const PODE = '\\bnao\\s+(?:pode|posso|podem|podemos|consigo|consegue)\\s+'
+const VERBO = '(?:comer|beber|tomar|ingerir|consumir|ter|nada\\s+com|com)\\s+'
+const COME = '\\bnao\\s+(?:come|como|comem|consome|consumo|tolera|tolero)\\s+'
+const PAREI = '\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+'
 const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*' + LISTA_DEPOIS
-  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer|beber|tomar|ingerir|consumir|ter|nada\\s+com|com)\\s+' + LISTA_DEPOIS
-  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+' + LISTA
-  + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+' + LISTA
-  + '|\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+' + LISTA
+  + '|' + PODE + VERBO + LISTA_DEPOIS + '|' + PODE + LISTA + '|' + COME + LISTA + '|' + PAREI + LISTA
   + '|\\b(celiac)\\w*', 'g')
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
 const NOME_SOLTO = new RegExp(NOME, 'g')
@@ -166,13 +169,15 @@ const NOME_SOLTO = new RegExp(NOME, 'g')
 // subir); falso positivo seria regressão. Sozinha, só a palavra de alergia ou de saúde (#1613). Todo verbo exige um
 // item da lista fechada logo depois: "não pode comer/ter/com X", "não come X" (PADRAO_FORTE), "passa mal com X",
 // "X me faz mal", "reação a X", "restrição a X", "traço de X", "contaminação com X". "Não pode ter atraso", "não
-// faz mal" e prato com alérgeno ("risoto de frutos do mar") não bastam.
-const GATILHO_FORTE = new RegExp(PADRAO_FORTE.source
-  + '|\\b(?:alergi|alergic|intoleran|anafila|aplv|diabet|gestant|amament)\\w*|\\bgravid(?:[ao]s?|ez)\\b'
-  + '|\\bpassam?\\s+mal\\s+com\\s+' + LISTA
-  + '|' + LISTA + '\\s+(?:me\\s+|lhe\\s+|te\\s+|nos\\s+)?faz(?:em)?\\s+mal\\b'
-  + '|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + LISTA
-  + '|\\btracos?\\s+(?:de\\s+)?' + LISTA + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + LISTA)
+// faz mal", "não como carne" e prato com alérgeno ("risoto de frutos do mar") não bastam. O gatilho só precisa do
+// primeiro alérgeno (um item, não a lista): tempo linear em texto enorme (revisão 5).
+const ITEM_RISCO = `(?:\\.\\s+)?${ARTIGO}(?:${ITENS})\\b`
+const GATILHO_FORTE = new RegExp('\\b(?:alergi|alergic|intoleran|anafila|aplv|celiac|diabet|gestant|amament)\\w*|\\bgravid(?:[ao]s?|ez)\\b'
+  + '|' + PODE + '(?:' + VERBO + ')?' + ITEM_RISCO + '|' + COME + ITEM_RISCO + '|' + PAREI + ITEM_RISCO
+  + '|\\bpassam?\\s+mal\\s+com\\s+' + ITEM_RISCO
+  + '|\\b(?:' + ITENS + ')\\s+(?:me\\s+|lhe\\s+|te\\s+|nos\\s+)?faz(?:em)?\\s+mal\\b'
+  + '|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + ITEM_RISCO
+  + '|\\btracos?\\s+(?:de\\s+)?' + ITEM_RISCO + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + ITEM_RISCO)
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.
@@ -383,7 +388,8 @@ export function classificarIntencao(conversa) {
   // não pode perder para um casamento de palavra menos específico. Só a
   // pista de RESTRICAO propriamente dita ou uma frase marcada como segura
   // furam esta checagem primeiro.
-  if (pareceComposicao(texto)) return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
+  // #3436 (revisão 5 da PR #3448): o risco declarado ("choque anafilático", "restrição a soja") também é restrição.
+  if (pareceComposicao(texto) || GATILHO_FORTE.test(texto)) return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
   // #1613: restrição (por pista) antes do pedido especial: "sou celíaca, posso
   // retirar aí?" tem dois assuntos, e o que fere a cliente é o alimento.

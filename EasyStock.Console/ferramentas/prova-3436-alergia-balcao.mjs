@@ -64,6 +64,12 @@ confere('", nem" e "e nem" seguem a lista; outra fala não entra nela', () => {
   assert.equal(itemDaRestricao(fala('Sou alérgica a camarão', 'e peixe, tem hoje?')), 'camarão')
 })
 
+confere('texto enorme não trava o gatilho', () => {
+  const inicio = performance.now()
+  avisoDeRestricao(null, restricaoSemResposta(conversa('longo', 3, ['leite, '.repeat(8000) + 'leva?'], { slaMinutos: 30 })))
+  assert.ok(performance.now() - inicio < 300, `levou ${Math.round(performance.now() - inicio)} ms`)
+})
+
 confere('o pior caso cabe na parte essencial da barra (antes dos dois-pontos)', () => {
   const texto = avisoDeRestricao(itemDaRestricao(fala('alérgico a frutos do mar, laticínio, amendoim e castanhas'))).texto
   assert.equal(texto, 'Sem frutos do mar, laticínio e mais 2: confira os ingredientes')
@@ -116,7 +122,10 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     'não faz mal, manda sem cebola mesmo', 'é pra festa, não pode ter atraso. o bolo leva leite?',
     'não posso com a entrega hoje, leva cebola?', 'não consigo com esse valor, sem cebola sai mais barato?',
     'eu não como muito, a porção pequena serve? leva queijo?', 'meu filho não come nada, manda meia porção sem cebola?',
-    'não tolero atraso, a lasanha leva queijo?']) {
+    'não tolero atraso, a lasanha leva queijo?',
+    // Revisão 5: "ovo" dentro de "novo" e carne (escolha, não alérgeno) não são risco.
+    'esquentar de novo faz mal? leva cebola?', 'não consigo comer carne sem farofa, leva farofa?',
+    'sexta-feira santa, não posso comer carne, tem peixe?', 'sou vegetariana, não como carne. a lasanha leva cebola?']) {
     const c = conversa('falso', 3, [texto], { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, texto)
     assert.notEqual(sinalUrgente(c, AGORA)?.tom, 'perigo', texto)
@@ -133,7 +142,10 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
     'não posso nada com leite', 'APLV, tem algo?', 'sou diabética, o bolo leva açúcar?',
     'estou grávida, o queijo é pasteurizado?', 'tem traço de amendoim?', 'contaminação cruzada com amendoim?',
     'minha filha passa mal com leite', 'leite me faz mal, o bolo leva?', 'meu filho tem APLV, o bolo leva leite?',
-    'tenho restrição a glúten']) {
+    'tenho restrição a glúten',
+    // Revisão 5: o classificador também marca o risco declarado sem palavra da pista.
+    'meu filho tem choque anafilático, o que tem hoje?', 'tenho restrição a soja, tem algo?', 'não posso com ovo, tem marmita?',
+    'não podemos comer glúten', 'ela não consome lactose']) {
     const c = conversa('risco', 3, [texto], { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), true, texto)
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'perigo', texto)
