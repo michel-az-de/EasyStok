@@ -65,7 +65,7 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
         {/* #3384 (r4 P1-3): a restrição alimentar é o que não pode escapar; a frase ganha o tom de aviso, não só a pílula. */}
         {!faixa && (
           <p
-            className={!mostrarLinha ? 'sr' : resumo.motivo === 'restricao' ? `${css.modoTexto} ${css.modoTextoAviso}` : css.modoTexto}
+            className={!mostrarLinha ? 'sr' : resumo.motivo === 'restricao' ? `${css.modoTexto} ${css.modoTextoAviso}${resumo.tom === 'perigo' ? ` ${css.modoTextoRisco}` : ''}` : css.modoTexto}
             title={(linha === resumo.linha && resumo.detalhe) || linha}
           >
             {mostrarLinha && resumo.motivo === 'restricao'

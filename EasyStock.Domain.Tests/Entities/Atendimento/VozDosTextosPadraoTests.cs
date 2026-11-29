@@ -34,6 +34,8 @@ public class VozDosTextosPadraoTests
             { "pagamento confirmado", RegraAutomatica.TextoPadraoPagamentoConfirmado },
             { "cobrança vencendo", RegraAutomatica.TextoPadraoCobrancaVencendo },
             { "saudação solta", RegraAutomatica.TextoPadraoSaudacaoSolta },
+            { "primeiro contato", RegraAutomatica.TextoPadraoPrimeiroContato },
+            { "fora do horário (automática)", RegraAutomatica.TextoPadraoForaDoHorario },
         };
     }
 
@@ -52,5 +54,7 @@ public class VozDosTextosPadraoTests
         RegraAutomatica.TextoPadraoPagamentoConfirmado.Should().Contain("{nome}").And.Contain("{faixa}");
         RegraAutomatica.TextoPadraoCobrancaVencendo.Should().Contain("{pedido}").And.NotContain("{nome}");
         RegraAutomatica.Padrao(Empresa, GatilhoAutomacao.SaudacaoSolta, Agora)!.Ligada.Should().BeFalse();
+        RegraAutomatica.Padrao(Empresa, GatilhoAutomacao.PrimeiroContato, Agora)!.Ligada.Should().BeFalse();
+        RegraAutomatica.Padrao(Empresa, GatilhoAutomacao.ForaDoHorario, Agora)!.Ligada.Should().BeFalse();
     }
 }

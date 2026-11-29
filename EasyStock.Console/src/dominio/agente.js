@@ -49,7 +49,9 @@ const PISTAS = [
   [INTENCOES.RESTRICAO, ['glúten', 'gluten', 'lactose', 'laticínio', 'leite', 'vegan', 'vegetarian',
     'alergia', 'alérgic', 'alergic', 'celíac', 'celiac', 'ingrediente', 'composição', 'composicao', 'intoler',
     // #1613: condição de saúde e alérgeno que a cliente cita sem dizer "alergia".
-    'diabet', 'gravid', 'gestant', 'amament', 'amendoim', 'castanha', 'crustace', 'frutos do mar']],
+    'diabet', 'gravid', 'gestant', 'amament', 'amendoim', 'castanha', 'crustace', 'frutos do mar',
+    // #3436 (revisão da PR #3448): alergia à proteína do leite pela sigla.
+    'aplv']],
   [INTENCOES.PERGUNTA_ENTREGA, ['entrega', 'entregam', 'chega', 'região', 'regiao', 'cep', 'bairro', 'frete']],
   [INTENCOES.ACOMPANHAR, ['quanto tempo', 'já saiu', 'ja saiu', 'previsão', 'previsao', 'cadê', 'cade', 'demora']],
   // Antes de "quero": "quero pagar no pix" pergunta como pagar, não fecha pedido.
@@ -135,33 +137,205 @@ const mensagemComPista = (conversa, teste, quantas = 3) => [...conversa.mensagen
 const falaRecenteDoCliente = (conversa, quantas = 3) => conversa.mensagens
   .filter((m) => m.dir === 'in').slice(-quantas).map((m) => normalizar(m.texto)).join(' ')
 
-// #3381: o que evitar, dito pela cliente, para o aviso dizer "Sem lactose" em vez de só "Restrição alimentar". Vale o item
-// dito por último nas falas recentes: "massa sem leite?" e depois "ela não pode lactose" fica com lactose. Sem item, null.
+// #3381: o que evitar, dito pela cliente, para o aviso dizer "Sem lactose" em vez de só "Restrição alimentar". Sem item, null.
 const ROTULO_DO_ITEM = {
   gluten: 'glúten', celiac: 'glúten', laticinio: 'laticínio', crustace: 'crustáceo', camaro: 'camarão', camara: 'camarão',
   castanha: 'castanha', noz: 'nozes', noze: 'nozes', frutos: 'frutos do mar', ovo: 'ovo', peixe: 'peixe',
 }
 // Revisão da #3381: só itens de uma lista fechada (palavra livre depois de "não posso" virava "Sem abrir"). A alergia,
 // a intolerância e o "não pode" valem mais que um "sem X" de pergunta: "alérgica a camarão" e depois "suco sem leite?"
-// fica com camarão. Entre os do mesmo peso, vale o dito por último.
-const ITEM = '(lactose|laticinio\\w*|leite|gluten|ovos?|amendoim|castanhas?|nozes|noz|frutos\\s+do\\s+mar|crustace\\w*|camar(?:ao|oes)|peixes?|soja|trigo|carne)\\b'
-const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*(?:o\\s+|a\\s+)?' + ITEM
-  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer\\s+|beber\\s+|tomar\\s+|ingerir\\s+)?(?:o\\s+|a\\s+)?' + ITEM
-  + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+(?:o\\s+|a\\s+)?' + ITEM, 'g')
-const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+(?:o\\s+|a\\s+)?' + ITEM, 'g')
-const ultimoItem = (texto, padrao) => {
-  let achado = null
-  for (const m of texto.matchAll(padrao)) achado = m.slice(1).find(Boolean) ?? achado
-  return achado
+// fica com camarão.
+// #3436: todos os itens, não só o último. Um gatilho vale para a lista ligada por vírgula, "e", "ou" e "nem"
+// ("alérgica a camarão e amendoim"), e "parei com" e "cortei" também são gatilho. A lista para no primeiro termo de fora.
+// Itens da lista fechada. Carne é escolha (vegetariana, sexta-feira santa), não alérgeno: entra no rótulo, não no risco.
+const ITENS = 'lactose|laticinio\\w*|leite|gluten|ovos?|amendoim|castanhas?|nozes|noz|frutos\\s+do\\s+mar|crustace\\w*|camar(?:ao|oes)|peixes?|soja|trigo'
+const NOME = `(?:${ITENS}|carne)\\b`
+const ARTIGO = '(?:(?:o|a|os|as|de|do|da|dos|das)\\s+)?'
+// Revisão da PR #3448: ", nem" e "e nem" também ligam ("não pode glúten, nem lactose").
+const SEPARADOR = '(?:\\s*,\\s*(?:(?:e|ou|nem)\\s+)?|\\s+(?:e|ou|nem)\\s+(?:nem\\s+)?)'
+const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
+// O item pode vir na fala seguinte ao gatilho ("sou alérgica a" + "camarão"); a lista, não (revisão da PR #3448).
+const LISTA_DEPOIS = '(?:\\.\\s+)?' + LISTA
+const PODE = '\\bnao\\s+(?:pode|posso|podem|podemos|consigo|consegue)\\s+'
+const VERBO = '(?:comer|beber|tomar|ingerir|consumir|ter|nada\\s+com|com)\\s+'
+const COME = '\\bnao\\s+(?:come|como|comem|consome|consumo|tolera|tolero)\\s+'
+const PAREI = '\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+'
+const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*' + LISTA_DEPOIS
+  + '|' + PODE + VERBO + LISTA_DEPOIS + '|' + PODE + LISTA + '|' + COME + LISTA + '|' + PAREI + LISTA
+  + '|\\b(celiac)\\w*', 'g')
+const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
+const NOME_SOLTO = new RegExp(NOME, 'g')
+// Risco declarado, sem a flag g (test não guarda lastIndex). Falso negativo fica como no master (âmbar, sem
+// subir); falso positivo seria regressão. Por isso o vermelho exige a declaração de alergia da cliente (alergia,
+// intolerância, celíaca, APLV) ou "anafilático". Diabetes e gravidez ficam na pista do
+// classificador (#1613), em âmbar como no master: a brincadeira com doce é comum ("tô diabética só de olhar"). Verbo não
+// basta ("não pode comer/ter X", "não come X", "X faz mal", "passa mal com X"): pergunta e declaração usam as mesmas
+// palavras ("vocês não podem ter peixe na sexta?", "almoço fora, não posso comer" + "o peixe fica pra janta?"), e
+// oito rodadas de revisão da PR #3448 acharam sempre outra forma. Essas frases seguem no rótulo (PADRAO_FORTE) e
+// no âmbar, como no master. Um item só, sem lista: tempo linear em texto enorme (revisão 5).
+const ITEM_RISCO = `${ARTIGO}(?:${ITENS})\\b`
+// No classificador, os substantivos de risco marcam a restrição que nenhuma pista pega ("anafilático", "restrição a
+// soja"). No vermelho, só a anafilaxia (ANAFILAXIA): traço, contaminação e "restrição a X" sem verbo ficam em âmbar,
+// porque "traço de X" também é a resposta ao "pode conter traços" ("pode mandar com traço de amendoim", revisão 17).
+const RESTRICAO_A = '\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + ITEM_RISCO
+const RISCO_MESMO_PERGUNTADO = '\\banafila\\w*|\\btracos?\\s+(?:de\\s+)?' + ITEM_RISCO
+  + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + ITEM_RISCO
+const RISCO_SEM_PISTA = RESTRICAO_A + '|' + RISCO_MESMO_PERGUNTADO
+const GATILHO_SEM_PISTA = new RegExp(RISCO_SEM_PISTA)
+// Revisões 12 a 17: a palavra de saúde solta não basta, porque a negação dela tem formas sem fim ("Alergia: não",
+// "alergia nenhuma graças a Deus", "n tenho alergia") e o público aparece sem risco ("Alérgico a amendoim pode
+// comer?", "muita gente tem alergia a glúten"). Vale a declaração com verbo: ser ou estar com o adjetivo ("sou
+// alérgica", "ela é celíaca"; o "é" só com acento, ver restricaoForte, porque o "e" de ligação não declara) e ter
+// com o nome ("tenho alergia", "meu filho tem APLV", "tenho restrição a soja"). Na primeira pessoa o verbo diz quem
+// é; na terceira, só com "ele/ela" ou "meu/minha + pessoa" (SUJEITO), porque sem eles é pergunta ou público ("tem
+// restrição de glúten, lactose?", "o povo tem alergia a tudo", "uma amiga que é celíaca me indicou"). Sem verbo, só
+// o nome com item depois de "minha/meu" ou de dois-pontos ("minha alergia a camarão", "Alergia: camarão"). Risco
+// aceito: alergia declarada a algo fora do cardápio ("sou alérgica a dipirona") sobe.
+const QUANTO = '(?:(?:muito|bem|super|bastante|extremamente|meio|tao|uma|um|muita|forte|grave|severa|leve)\\s+)?'
+// Revisão 16: "tem muita alergia" é comentário genérico ("hoje em dia tem muita intolerância né"), não declaração.
+const QUANTO_TER = '(?:(?:uma|um|forte|grave|severa|leve)\\s+)?'
+// "intolerante" só com o "a X" depois: sozinho é jeito de ser ("minha sogra é intolerante").
+const ADJETIVO = '(?:(?:alergic|celiac)\\w*|intoleran\\w*\\s+(?:a|ao|aos|as|de|com)\\b)'
+const NOME_DE_SAUDE = '(?:alergi\\w*|intoleranci\\w*|aplv\\b|doenca\\s+celiaca|(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+'
+  + ITEM_RISCO + ')'
+const DECLARA_EU = '\\b(?:sou|somos|estou|to|tou|estamos)\\s+' + QUANTO + ADJETIVO
+  + '|\\b(?:tenho|temos|possuo)\\s+' + QUANTO_TER + NOME_DE_SAUDE
+const DECLARA_OUTRO = '\\b(?:eh|sao|esta|estao|ta)\\s+' + QUANTO + ADJETIVO
+  + '|\\b(?:tem|possui)\\s+' + QUANTO_TER + NOME_DE_SAUDE
+const NOME_COM_ITEM = '\\b(?:alergias?|intolerancias?)(?:\\s+(?:a|ao|aos|as|de|com)\\s+|\\s*:\\s*)' + ITEM_RISCO
+const ANAFILAXIA = '\\banafila\\w*'
+const GATILHO_FORTE = new RegExp([DECLARA_EU, DECLARA_OUTRO, NOME_COM_ITEM, ANAFILAXIA].join('|'))
+// A negação vale para a oração da mesma fala (entre pontuações ou quebras de linha, ou cortada por
+// "porque/pois/mas"). A oração não declara risco quando:
+//  1. antes da declaração vem um negador ("não tenho alergia", "n/nãoo/naum/num tenho alergia", "ninguém por aqui
+//     tem alergia", "nem sou celíaca", "sem alergia ou intolerância à lactose", "nada de intolerância a lactose"), o
+//     passado ou a cura ("já tive alergia a camarão", "ela já superou a alergia a leite") ou o público genérico ("pra
+//     quem é celíaco, vocês têm opção?", "alguém aí tem alergia", "cardápio para alergia a glúten");
+//  2. depois dela, na mesma oração, vem negação, passado, cura ou risada ("tenho alergia não 😊", "intolerância à lactose:
+//     não", "tenho alergia nenhuma graças a Deus", "sou intolerante a gente chata kkk"); a oração seguinte da mesma
+//     fala é um negador e no máximo mais uma palavra ("tenho alergia, não", "sou celíaca, não esquece"); ou uma
+//     oração seguinte da fala, ou fala seguinte da cliente, diz cura, ri, desmente ou põe no passado ("ela é alérgica a
+//     leite, mas já passou", "é alérgica a camarão rs", "sou celíaca" + "mentira", "quer dizer, era");
+//  3. é pergunta: a declaração com verbo, quando a própria oração termina em "?" ("vocês têm algo pra quem tem alergia
+//     a ovo?"); o nome com item, quando a frase inteira termina em "?". A anafilaxia indica alergia mesmo perguntada.
+// Falso negativo aceito (fica âmbar, como no master): "não quero leite sou alérgica", "sou alérgica não posso comer
+// camarão", "manda sem leite que sou intolerante", "ela não come ovo por alergia". A negação de uma fala não nega a
+// outra: o "não" dito a "quer bebida?" não apaga "sou alérgica". Linear: um `exec` por oração e um teste por pedaço.
+const NEGA = 'n+a+o+|n+|na+u+m|num|nunca|nunk|jamais|nenhum\\w*|nem|nada|nda|nd'
+// "já" sozinho não é passado: "já aviso que sou alérgica a camarão" é declaração.
+const PASSADO = 'era|eram|foi|fui|foram|tinha|tinham|tive|teve|tivemos|superou|superei|superamos|curou|curei|sarou'
+// Revisão 15: condição ou pergunta indireta ("vou confirmar se alguma criança tem alergia") e outro sujeito
+// ("vocês têm restrição de glúten, lactose?", "todo mundo tem alergia a glúten né", "bolo para pessoas com
+// intolerância à lactose") também não declaram; a cura depois do termo nega ("minha alergia a camarão já passou").
+const GENERICO = 'ninguem|ngm|quem|alguem|algum\\w*|se|caso|voces|voce|vcs|vc|todo\\s+mundo|pessoas?|clientes?'
+// Revisão 16: cura, exame negativo e alergia descartada, antes ou depois ("o pediatra descartou a alergia a leite",
+// "o exame de intolerância à lactose deu negativo"); risada curta, "mentira" e "zero" depois.
+const CURA = 'passou|sumiu|acabou|saiu|melhor(?:ou|ei|amos)|descart\\w*|negativ\\w*|liberou|liberad\\w*|curad\\w*'
+// Revisão 17: em outra oração da fala, só a cura dita por inteiro desfaz ("mas já passou", "a pediatra já liberou");
+// "saiu" e "acabou" soltos ali são do pedido ("sou celíaca, o pedido já saiu?").
+const CURA_DITA = 'ja\\s+passou|passou\\s+(?:a|da)|saiu\\s+da|curou|curad\\w*|sarou|superou|melhorou|liberou|liberad\\w*'
+  + '|descart\\w*|deu\\s+negativ\\w*'
+// Risada do WhatsApp: "kk", "kkkj", "rs", "haha", "ahaha", "ksksks", "sksksk", "kakaka", "huehue", "huahua",
+// "ashuashu" (e o emoji, ver restricaoForte). Um quantificador por classe e alternativas que começam por letras
+// diferentes: "k{2,}[kj]*" era quadrático numa fila de "k" (revisão 18).
+const RISO = 'k[kj]+|rs|a?(?:ha|he|hi|hu|rs|ks|sk|ka){2,}[hks]?|(?:hue){2,}|[ashu]{6,}'
+// Revisões 18 e 19: desmentido, gíria e passado, na mesma oração ou depois ("é mentira", "tô brincando", "brinks",
+// "só que não", "quer dizer, era", "mas não é mais"). Falso negativo aceito: "sou celíaca, não é brincadeira" fica
+// âmbar, como no master.
+const DESMENTIDO = 'mentira+|brincadeir\\w*|brinks|brincando|zoando|zuando|zoeira|zuera|so\\s+que\\s+nao|era|eram'
+  + '|(?:nao|n)\\s+(?:\\w+\\s+)?mais'
+const RISADA = RISO + '|' + DESMENTIDO
+const NEGADOR = new RegExp(`\\b(?:${NEGA}|${PASSADO}|${CURA}|${GENERICO}|sem|zero)\\b`)
+const NEGA_DEPOIS = new RegExp(`\\b(?:${NEGA}|${PASSADO}|${CURA}|${RISADA}|zero)\\b`)
+const SO_NEGACAO = new RegExp(`^(?:${NEGA}|${RISADA})(?: \\w+)?$`)
+const DESFAZ = new RegExp(`\\b(?:${CURA_DITA}|${RISO}|${DESMENTIDO})\\b`)
+// Sem verbo, o nome com item só declara no começo da oração e depois de "minha/meu" ou de dois-pontos ("Alergia:
+// camarão", "minha alergia a ovo"); fora disso fala do produto ou do público ("tem algo com restrição de glúten",
+// "alergia a glúten virou moda", "convidados com alergia a amendoim").
+const ABERTURA = /^\s*(?:(?:e|obs|ah|oi|ola|tambem|so|minha|meu|minhas|meus)\s+){0,2}$/
+const POSSE = /\b(?:minha|meu|minhas|meus)\s+$/
+// Quem declara na terceira pessoa: "ela", "meu filho", "minha filha mais nova", logo antes do verbo ou no começo da
+// frase ("ela não pode, é alérgica"). "Que" ou "q" corta: "minha amiga que é celíaca me indicou" fala de outra
+// pessoa. Revisão 18: "nossa", "meu Deus" e "minha nossa" são interjeição ("Nossa, tem alergia pra tudo hoje em dia"),
+// por isso "nosso/nossa" ficam de fora (falso negativo aceito: "nosso filho é celíaco").
+const POSSESSIVO = 'meu|minha|meus|minhas'
+// Revisão 19: a interjeição com letra repetida e o vocativo ("Meu Deuuus,", "Minha nossaaa,", "Meu amor,", "Minha mãe
+// do céu,") também não são sujeito.
+const NAO_SUJEITO = '(?:deu+s|nossa+|senhora|senhor|jesus|ceus?|amor|vida|flor|querid[ao]|lind[ao]|mae\\s+do\\s+ceu|que|q)\\b'
+const SUJEITO = new RegExp(`\\b(?:ele|ela|eles|elas|(?:${POSSESSIVO})\\s+(?!${NAO_SUJEITO})\\w+(?:\\s+(?!q(?:ue)?\\b)\\w+){0,3})`
+  + '\\s+(?:tambem\\s+|ja\\s+)?$')
+const INICIA_SUJEITO = new RegExp(`^\\s*(?:(?:ele|ela|eles|elas)\\b|(?:${POSSESSIVO})\\s+(?!${NAO_SUJEITO})\\w)`)
+const TERMO_DE_RISCO = new RegExp(`(${DECLARA_EU})|(${DECLARA_OUTRO})|(${NOME_COM_ITEM})|${ANAFILAXIA}`)
+function oracaoDeclara({ parte, pergunta, frasePergunta, sujeitoNaFrase, desfeita }, seguinte) {
+  const achado = TERMO_DE_RISCO.exec(parte)
+  if (!achado || desfeita) return false
+  const antes = parte.slice(0, achado.index)
+  if (NEGADOR.test(antes) || /\b(?:pra|para|p)\s+$/.test(antes)) return false
+  if (NEGA_DEPOIS.test(parte.slice(achado.index + achado[0].length))) return false
+  if (SO_NEGACAO.test((seguinte.match(/\w+/g) ?? []).join(' '))) return false
+  if (achado[2] && !SUJEITO.test(antes) && !(sujeitoNaFrase && antes.trim() === '')) return false
+  if (achado[1] || achado[2]) return !pergunta
+  if (achado[3] && !(ABERTURA.test(antes) && (achado[3].includes(':') || POSSE.test(antes)))) return false
+  return !(achado[3] && frasePergunta)
+}
+const falasDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto))
+// Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
+const textoDoCliente = (conversa) => falasDoCliente(conversa).join(' . ')
+// Cada nome achado, na ordem em que foi dito.
+const nomesDitos = (texto, padrao) => [...texto.matchAll(padrao)].flatMap((m) => {
+  const lista = m.slice(1).find(Boolean)
+  return lista === 'celiac' ? [lista] : (lista.match(NOME_SOLTO) ?? [])
+})
+const rotuloDoItem = (nome) => {
+  const chave = Object.keys(ROTULO_DO_ITEM).find((k) => nome.startsWith(k))
+  return chave ? ROTULO_DO_ITEM[chave] : nome.replace(/s$/, '')
 }
 export function itemDaRestricao(conversa) {
   // Todas as falas do cliente recebidas (o chamador já corta na reabertura): "alérgica a camarão" lá atrás ainda vale.
-  const texto = (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' ')
-  const celiaca = /celiac\w*/.test(texto) ? 'celiac' : null
-  const achado = ultimoItem(texto, PADRAO_FORTE) ?? celiaca ?? ultimoItem(texto, PADRAO_FRACO)
-  if (!achado) return null
-  const chave = Object.keys(ROTULO_DO_ITEM).find((k) => achado.startsWith(k))
-  return chave ? ROTULO_DO_ITEM[chave] : achado.replace(/s$/, '')
+  const texto = textoDoCliente(conversa)
+  const fortes = nomesDitos(texto, PADRAO_FORTE)
+  const rotulos = [...new Set((fortes.length > 0 ? fortes : nomesDitos(texto, PADRAO_FRACO)).map(rotuloDoItem))]
+  if (rotulos.length === 0) return null
+  // Até 2 itens inteiros: a parte essencial da barra ("Sem camarão e amendoim") cabe numa linha (#3386).
+  return rotulos.length <= 2 ? rotulos.join(' e ') : `${rotulos[0]}, ${rotulos[1]} e mais ${rotulos.length - 2}`
+}
+
+// Revisão da PR #3448: a cliente disse que é risco (alergia, intolerância, "restrição a X"). Pergunta de ingrediente
+// ("leva queijo?", "opção vegana?", "sem cebola") e verbo sozinho ("não pode comer glúten") são restrição para o
+// classificador, mas não sobem nem ficam vermelhos.
+function falaDeclara(fala) {
+  if (!GATILHO_FORTE.test(fala)) return false
+  const oracoes = []
+  for (const [frase, fim] of fala.matchAll(/[^.!?\n]+([.!?\n]*)/g)) {
+    const partes = frase.slice(0, frase.length - fim.length).split(/[,;]|\b(?:porque|pois|mas)\b/)
+    const frasePergunta = fim.includes('?')
+    const sujeitoNaFrase = INICIA_SUJEITO.test(partes[0])
+    partes.forEach((parte, i) => oracoes.push({ parte, pergunta: frasePergunta && i === partes.length - 1, frasePergunta,
+      sujeitoNaFrase }))
+  }
+  // De trás para frente: cada oração sabe se alguma seguinte da fala desfaz a declaração, sem rever o resto (linear).
+  let desfeita = false
+  for (let i = oracoes.length - 1; i >= 0; i--) {
+    oracoes[i].desfeita = desfeita
+    desfeita ||= DESFAZ.test(oracoes[i].parte)
+  }
+  return oracoes.some((oracao, i) => oracaoDeclara(oracao, oracoes[i + 1]?.parte ?? ''))
+}
+// "é" sozinho vira "eh" antes de tirar o acento, para não se confundir com o "e" de ligação (revisão 13), e o emoji
+// de risada vira "kk" (revisão 17).
+const E_ACENTUADO = /(?<!\p{L})[éÉ](?!\p{L})/gu
+const EMOJI_DE_RISO = /[\u{1F602}\u{1F923}\u{1F606}\u{1F639}\u{1F61D}\u{1F61C}\u{1F92A}\u{1F92D}]/gu
+export function restricaoForte(conversa) {
+  const falas = (conversa.mensagens ?? []).filter((m) => m.dir === 'in')
+    .map((m) => normalizar((m.texto ?? '').replace(E_ACENTUADO, 'eh').replace(EMOJI_DE_RISO, ' kk ')))
+  // Revisão 19: o desmentido, a risada ou a cura numa fala seguinte desfazem ("sou celíaca" + "mentira"). De trás
+  // para frente, como nas orações: linear no número de falas.
+  let desfeita = false
+  for (let i = falas.length - 1; i >= 0; i--) {
+    if (!desfeita && falaDeclara(falas[i])) return true
+    desfeita ||= DESFAZ.test(falas[i])
+  }
+  return false
 }
 
 // Itens do cardápio citados nas últimas falas do cliente e que estão sem
@@ -347,7 +521,9 @@ export function classificarIntencao(conversa) {
   // não pode perder para um casamento de palavra menos específico. Só a
   // pista de RESTRICAO propriamente dita ou uma frase marcada como segura
   // furam esta checagem primeiro.
-  if (pareceComposicao(texto)) return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
+  // #3436 (revisões 5 a 8 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
+  // também é restrição; verbo nenhum decide sozinho.
+  if (pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
   // #1613: restrição (por pista) antes do pedido especial: "sou celíaca, posso
   // retirar aí?" tem dois assuntos, e o que fere a cliente é o alimento.

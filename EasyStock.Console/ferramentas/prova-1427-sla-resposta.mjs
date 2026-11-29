@@ -176,7 +176,8 @@ confere('prazo vencido mantém destaque estático sem piscar sobre a seleção',
   const folha = readFileSync(new URL('../src/features/caixa-de-entrada/caixa.module.css', import.meta.url), 'utf8')
   // #2420: sem traço lateral no cartão; o prazo vencido é o ícone de relógio em erro ao lado da hora.
   assert.doesNotMatch(folha, /\.cartao[^{}]*::before/)
-  assert.match(folha, /\.sinalPrazo\s*\{[^}]*color:\s*var\(--erro\)/)
+  // #3436: o prazo estourado é atenção (âmbar); o vermelho ficou para o risco (restrição, problema no pedido).
+  assert.match(folha, /\.sinalPrazo\s*\{[^}]*color:\s*var\(--alerta\)/)
   const cartao = readFileSync(new URL('../src/features/caixa-de-entrada/CartaoConversa.jsx', import.meta.url), 'utf8')
   // #2232 (X1): o prazo vai no nome acessível composto do cartão.
   assert.match(cartao, /atrasada: slaEstourado/)
