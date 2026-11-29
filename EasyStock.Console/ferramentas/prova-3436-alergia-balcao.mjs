@@ -205,7 +205,15 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['Vou ver se tem alergia e te falo'], ['Vocês têm restrição de glúten, lactose?'],
     ['Minha alergia a camarão já passou, pode mandar o risoto'], ['A intolerância à lactose dele já passou'],
     ['Hoje em dia todo mundo tem alergia a glúten né'], ['Vcs fazem bolo para pessoas com intolerância à lactose'],
-    ['Vcs atendem pessoas com restrição a glúten']]) {
+    ['Vcs atendem pessoas com restrição a glúten'],
+    // Revisão 16: "ngm", "tem muita" genérico, cura e exame, produto, "alguma criança", risada curta e "zero".
+    ['Aqui ngm tem alergia, pode mandar'], ['Graças a Deus aqui em casa ngm é alérgico'],
+    ['Que bom, hoje em dia tem muita intolerância né'], ['Hoje em dia tem muita alergia a glúten né'],
+    ['O exame de intolerância à lactose dele deu negativo'], ['O pediatra descartou a alergia a leite'],
+    ['Ele melhorou da alergia a leite, pode mandar normal'], ['Graças a Deus ele já saiu da alergia a leite'],
+    ['Tem algo com restrição de glúten'], ['Vi que tem linha de intolerância à lactose'],
+    ['Alguma criança que tem APLV, pode comer o bolo?'], ['Ela é alérgica a camarão kk'], ['Ela tem alergia a camarão hehe'],
+    ['Sou intolerante a lactose, kkkk'], ['Ela é alérgica a camarão, mentira'], ['Tenho alergia zero']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -216,7 +224,7 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
 // Revisão do delta da PR #3448: risco dito por palavra de saúde ou substantivo de risco sobe e fica vermelho.
 confere('risco dito de outro jeito sobe e fica vermelho', () => {
   for (const falas of [['tenho APLV, tem algo?'], ['sou celíaca, o bolo leva farinha de trigo?'],
-    ['Já aviso que sou alérgica a camarão'], ['Teremos convidados com alergia a amendoim'],
+    ['Já aviso que sou alérgica a camarão'], ['minha alergia a camarão é forte'],
     ['tem traço de amendoim?'], ['contaminação cruzada com amendoim?'], ['meu filho tem APLV, o bolo leva leite?'],
     ['tenho restrição a glúten'], ['sou intolerante à lactose'], ['ela é celíaca, tem pão?'],
     // Revisão 5: o classificador também marca o risco que nenhuma pista pega.
@@ -239,7 +247,7 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
 
 // Revisão 8 da PR #3448: verbo sem palavra de saúde fica como no master (âmbar, sem subir). Pergunta e declaração
 // usam as mesmas palavras, e cada rodada achou outra forma de pergunta que subia vermelha (ver agente.js).
-confere('restrição sem declaração de alergia com verbo: aviso âmbar, sem subir', () => {
+confere('restrição sem declaração afirmativa de alergia: aviso âmbar, sem subir', () => {
   for (const falas of [['ela não pode consumir glúten'], ['meu filho não pode ter leite'], ['não posso com lactose'],
     ['minha filha passa mal com leite'], ['leite me faz mal, o bolo leva?'], ['ela não consome lactose'],
     ['meu filho não pode comer', 'glúten'],
@@ -250,7 +258,9 @@ confere('restrição sem declaração de alergia com verbo: aviso âmbar, sem su
     // Revisão 13: qualquer negação na mesma oração vale, e o "e" sem acento não é verbo.
     ['sou alérgica não posso comer camarão'], ['manda sem leite que sou intolerante'], ['ela e celiaca'],
     // Revisão 14: diabetes e gravidez ficam na pista do classificador, sem o vermelho; a sigla sozinha também.
-    ['sou diabética, o bolo leva açúcar?'], ['estou grávida, o queijo é pasteurizado?'], ['APLV, tem algo?']]) {
+    ['sou diabética, o bolo leva açúcar?'], ['estou grávida, o queijo é pasteurizado?'], ['APLV, tem algo?'],
+    // Revisão 16: sem verbo, o nome com item no meio da oração fala do produto ou do público.
+    ['Teremos convidados com alergia a amendoim']]) {
     const c = conversa('verbo', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, falas.join(' / '))
     // Revisão 15: o aviso é o da restrição, não outro sinal âmbar qualquer.
