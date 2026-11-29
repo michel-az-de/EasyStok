@@ -21,25 +21,18 @@
 p.apoio { margin: 0; }
 .texto { display: flex; flex-direction: column; gap: var(--e-1); min-width: 0; }
 
-/* Radar: lista, não cartões. A linha inteira é o link (um controle só). */
+/* Radar: lista, não cartões. A linha é aviso, sem link: a lista de Pedidos ainda não abre filtrada. */
 .radar { display: grid; gap: var(--e-1); margin: 0; padding: 0; list-style: none; }
 .linha {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--e-3);
-  min-height: calc(var(--e-6) + var(--e-5)); padding: var(--e-2) var(--e-3); margin-inline: calc(-1 * var(--e-3));
-  border-radius: var(--r-2); color: var(--tinta); text-decoration: none;
-  transition: background-color var(--dur-curta) var(--ease-padrao);
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--e-3);
+  min-height: calc(var(--e-6) + var(--e-5)); padding-block: var(--e-2); color: var(--tinta);
 }
-.linha:hover { background: var(--preenchimento); }
-.linha:active { background: var(--preenchimento-forte); }
-.linha:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
 .frase { font-size: var(--t-corpo); line-height: var(--lh-compacto); color: var(--tinta); }
 .numero {
   margin-inline-end: var(--e-1);
   font-family: var(--f-dado); font-size: var(--t-valor); font-weight: 700; line-height: 1;
   font-variant-numeric: tabular-nums; color: var(--tinta);
 }
-.revisar { display: inline-flex; align-items: center; gap: var(--e-1); font-size: var(--t-apoio); font-weight: 600; color: var(--tinta-2); }
-.linha:hover .revisar { color: var(--tinta); }
 
 .selo {
   display: inline-grid; place-items: center; flex: none;
@@ -82,5 +75,4 @@ p.apoio { margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .revelar { animation: none; }
-  .linha { transition: none; }
 }

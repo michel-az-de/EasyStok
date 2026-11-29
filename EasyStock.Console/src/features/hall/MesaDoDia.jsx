@@ -10,8 +10,9 @@ import { itensDoRadar, LIMITE_PEDIDO_DA_CASA, retratoDoDia, SUGESTOES_DA_CASA } 
 import css from './mesaDoDia.module.css'
 
 // #3435: Mesa do dia, abaixo da grade do Início. Um painel só com duas colunas: o Radar da casa (o que ficou de dias
-// anteriores) e o Assistente da casa. Na primeira vista soma no máximo a linha do radar (link inteiro) e o botão
-// Perguntar à casa; campo, sugestões e resposta só existem depois de aberto. Sem sinal nem assistente, some.
+// anteriores) e o Assistente da casa. Na primeira vista soma só o botão Perguntar à casa (o radar é aviso, sem link,
+// e o Início fica no teto de 20 controles); campo, sugestões e resposta só existem depois de aberto. Sem sinal nem
+// assistente, some.
 export function MesaDoDia({ fontes, idsDoPulso = [], verPedidos = false, assistente = false, movimentos = true, aoTentarDeNovo }) {
   if (!verPedidos && !assistente) return null
   const radar = verPedidos ? itensDoRadar({ parados: fontes?.parados }) : null
@@ -30,9 +31,11 @@ function Selo({ severidade, icone }) {
 }
 
 function RadarDaCasa({ radar, aoTentarDeNovo }) {
+  // O botão some quando a leitura recomeça: o foco vai para o título da coluna, não cai no body.
+  const titulo = useRef(null)
   return (
     <div className={css.coluna}>
-      <h2 className={css.titulo}>O que merece atenção</h2>
+      <h2 ref={titulo} tabIndex={-1} className={css.titulo}>O que merece atenção</h2>
       {radar.estado === 'carregando' && (
         <output className={css.linhaEsqueleto} aria-busy="true">
           <Esqueleto forma="circulo" largura="calc(var(--e-6) + var(--e-2))" altura="calc(var(--e-6) + var(--e-2))" />
@@ -43,24 +46,21 @@ function RadarDaCasa({ radar, aoTentarDeNovo }) {
       {radar.itens.length > 0 && (
         <ul className={css.radar}>
           {radar.itens.map((item) => (
-            <li key={item.id}>
-              <a className={css.linha} href={item.href}>
-                <Selo severidade={item.severidade} icone="atencao" />
-                <span className={css.texto}>
-                  <span className={css.frase}><strong className={css.numero}>{item.numero}</strong> {item.frase}</span>
-                  <span className={css.apoio}>{item.apoio}</span>
-                </span>
-                <span className={css.revisar}>Revisar<MarcaIcone nome="proximo" tamanho={16} /></span>
-              </a>
+            <li key={item.id} className={css.linha}>
+              <Selo severidade={item.severidade} icone="atencao" />
+              <span className={css.texto}>
+                <span className={css.frase}><strong className={css.numero}>{item.numero}</strong> {item.frase}</span>
+                <span className={css.apoio}>{item.apoio}</span>
+              </span>
             </li>
           ))}
         </ul>
       )}
-      {radar.estado === 'calmo' && <p className={css.aviso}><Selo severidade="ok" icone="confirmar" />Nada pendente fora do turno.</p>}
+      {radar.estado === 'calmo' && <p className={css.aviso}><Selo severidade="ok" icone="confirmar" />Nada ficou de dias anteriores.</p>}
       {radar.estado === 'falhou' && (
         <div className={css.falha}>
           <p className={css.aviso}><Selo severidade="erro" icone="informacao" />O radar não carregou.</p>
-          <Botao variante="texto" className={css.alvo} onClick={aoTentarDeNovo}>Tentar de novo</Botao>
+          <Botao variante="texto" className={css.alvo} onClick={() => { titulo.current?.focus(); aoTentarDeNovo?.() }}>Tentar de novo</Botao>
         </div>
       )}
     </div>
@@ -72,6 +72,8 @@ function AssistenteDaCasa({ retrato, movimentos }) {
   const [texto, setTexto] = useState('')
   const [copia, setCopia] = useState('')
   const campo = useRef(null)
+  // Botão que some ou fica desabilitado no clique leva o foco junto: ele vai para o campo ou para a resposta.
+  const resposta = useRef(null)
   const casa = useAssistenteDaCasa()
   const pensando = casa.fase === 'pensando'
   useEffect(() => { if (aberto) campo.current?.focus() }, [aberto])
@@ -84,6 +86,7 @@ function AssistenteDaCasa({ retrato, movimentos }) {
     if (!texto.trim() || texto.length > LIMITE_PEDIDO_DA_CASA) { campo.current?.focus(); return }
     enviar(texto.trim(), texto)
     setTexto('')
+    campo.current?.focus()
   }
   const copiar = async () => {
     try { await navigator.clipboard.writeText(casa.resposta); setCopia('Resposta copiada.') } catch { setCopia('Não deu para copiar. Selecione o texto e copie.') }
@@ -112,10 +115,10 @@ function AssistenteDaCasa({ retrato, movimentos }) {
           <div className={css.sugestoes}>
             {SUGESTOES_DA_CASA.map((sugestao) => (
               <Botao key={sugestao.id} variante="secundario" className={[css.alvo, css.sugestao].join(' ')} disabled={pensando}
-                onClick={() => enviar(sugestao.rotulo, sugestao.pedido)}>{sugestao.rotulo}</Botao>
+                onClick={() => { resposta.current?.focus(); enviar(sugestao.rotulo, sugestao.pedido) }}>{sugestao.rotulo}</Botao>
             ))}
           </div>
-          <div className={css.resposta} aria-live="polite">
+          <div ref={resposta} tabIndex={-1} className={css.resposta} aria-live="polite">
             {casa.fase === 'ocioso' && <p className={css.dica}>Escreva um pedido ou toque numa sugestão.</p>}
             {pensando && (
               <div className={css.pensando} aria-busy="true">
@@ -123,7 +126,7 @@ function AssistenteDaCasa({ retrato, movimentos }) {
                 <Esqueleto forma="linha" largura="64%" />
                 <div className={css.acoes}>
                   <p className={css.dica}>Pensando…</p>
-                  <Botao variante="texto" className={css.alvo} onClick={casa.cancelar}>Cancelar</Botao>
+                  <Botao variante="texto" className={css.alvo} onClick={() => { casa.cancelar(); campo.current?.focus() }}>Cancelar</Botao>
                 </div>
               </div>
             )}
@@ -141,7 +144,7 @@ function AssistenteDaCasa({ retrato, movimentos }) {
             {casa.fase === 'erro' && (
               <div className={css.falha}>
                 <p className={css.aviso}><Selo severidade="erro" icone="informacao" />{casa.erro}</p>
-                <Botao variante="texto" className={css.alvo} onClick={() => casa.tentarDeNovo(retrato())}>Tentar de novo</Botao>
+                <Botao variante="texto" className={css.alvo} onClick={() => { resposta.current?.focus(); casa.tentarDeNovo(retrato()) }}>Tentar de novo</Botao>
               </div>
             )}
           </div>

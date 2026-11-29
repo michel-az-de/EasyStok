@@ -8,7 +8,6 @@ import { dataHora, dataIsoNoFuso, diaMes, moeda, somarDiasIso } from './formato'
 export const STATUS_ABERTOS = Object.freeze([
   'aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando', 'aprovado_baba', 'preparando', 'pronto', 'saiu_para_entrega',
 ])
-export const HASH_PEDIDOS = '#/m/cadastros/pedidos'
 // O backend recusa pergunta acima de 2000 caracteres (AssistenteDonaUseCase); o pedido da dona tem teto próprio.
 export const LIMITE_PERGUNTA_DA_CASA = 2000
 export const LIMITE_PEDIDO_DA_CASA = 400
@@ -26,6 +25,8 @@ export const consultaDePedidosParados = (agoraMs) => ({
 // nem o da leitura anterior; total zero não vira linha.
 export function itensDoRadar({ parados } = {}) {
   if (parados?.estado === 'erro') return { estado: 'falhou', itens: [] }
+  // Depois de uma falha, a leitura nova mostra o esqueleto: o total de antes da falha não volta como se fosse atual.
+  if (parados?.erro) return { estado: 'carregando', itens: [] }
   const total = parados?.dados?.total
   if (!Number.isInteger(total)) return { estado: 'carregando', itens: [] }
   if (total === 0) return { estado: 'calmo', itens: [] }
@@ -37,8 +38,9 @@ export function itensDoRadar({ parados } = {}) {
       severidade: 'alerta',
       numero: total,
       frase: total === 1 ? 'pedido aberto de dias anteriores' : 'pedidos abertos de dias anteriores',
-      apoio: desde ? `O mais antigo é de ${desde}. Confira se já saiu.` : 'Confira se já saíram.',
-      href: HASH_PEDIDOS,
+      // Sem link: a lista de Pedidos ainda não abre filtrada (o atalho Pedidos da grade já leva a ela). Um link
+      // para a mesma lista sem filtro seria um controle a mais na primeira vista (teto 20) sem levar aos 4.
+      apoio: desde ? `O mais antigo é de ${desde}. Confira em Pedidos se já saiu.` : 'Confira em Pedidos se já saíram.',
     }],
   }
 }
@@ -90,6 +92,7 @@ export function mensagemDaAssistente(erro, { demorou = false } = {}) {
   if (demorou) return 'A assistente demorou demais para responder. Tente de novo.'
   if (erro?.status === 503) return 'A assistente está desligada nesta loja ou a cota do mês acabou. Quem cuida do sistema consegue ligar de novo.'
   if (erro?.status === 429) return 'Foram muitas perguntas seguidas. Espere um minuto e tente de novo.'
+  // Só o 400 traz frase escrita para a dona (o teto da pergunta); 5xx e 404 trazem texto técnico do servidor.
   if (erro?.status === 400 && erro.message) return erro.message
-  return erro?.message || 'A assistente não respondeu. Tente de novo.'
+  return 'A assistente não respondeu. Tente de novo.'
 }

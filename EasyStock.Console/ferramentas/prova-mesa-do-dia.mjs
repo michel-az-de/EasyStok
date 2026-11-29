@@ -36,7 +36,7 @@ registerHooks({
 })
 
 const {
-  STATUS_ABERTOS, SUGESTOES_DA_CASA, LIMITE_PERGUNTA_DA_CASA, LIMITE_PEDIDO_DA_CASA, HASH_PEDIDOS,
+  STATUS_ABERTOS, SUGESTOES_DA_CASA, LIMITE_PERGUNTA_DA_CASA, LIMITE_PEDIDO_DA_CASA,
   consultaDePedidosParados, itensDoRadar, mensagemDaAssistente, ontemNaLoja, perguntaDaCasa, retratoDoDia,
 } = await import('../src/dominio/radarDoHall.js')
 const { indicadoresDoHall } = await import('../src/dominio/pulsoDoHall.js')
@@ -65,12 +65,14 @@ const TELEFONE = '+5511987654321'
   assert.deepEqual(itensDoRadar({ parados: { estado: 'ok', dados: { total: 0, maisAntigoEm: null } } }), { estado: 'calmo', itens: [] })
   // Leitura que falhou não vira número, nem o da leitura anterior.
   assert.deepEqual(itensDoRadar({ parados: { estado: 'erro', dados: { total: 7 } } }), { estado: 'falhou', itens: [] })
+  // A releitura depois de uma falha guarda o `dados` velho (usePulsoDoHall); o radar mostra o esqueleto, não o 7.
+  assert.deepEqual(itensDoRadar({ parados: { estado: 'carregando', dados: { total: 7 }, erro: 'falhou' } }), { estado: 'carregando', itens: [] })
   const { estado, itens } = itensDoRadar({ parados: { estado: 'ok', dados: { total: 4, maisAntigoEm: '2026-11-25T13:00:00Z' } } })
   assert.equal(estado, 'pronto')
   assert.equal(itens.length, 1)
   assert.equal(itens[0].numero, 4)
-  assert.equal(itens[0].href, HASH_PEDIDOS)
-  assert.equal(HASH_PEDIDOS, '#/m/cadastros/pedidos')
+  assert.equal('href' in itens[0], false, 'sem link: a lista de Pedidos ainda não abre filtrada')
+  assert.match(itens[0].apoio, /Confira em Pedidos/)
   assert.match(itens[0].frase, /^pedidos abertos de dias anteriores$/)
   assert.match(itens[0].apoio, /25\/11/)
   assert.match(itensDoRadar({ parados: { estado: 'ok', dados: { total: 1, maisAntigoEm: null } } }).itens[0].frase, /^pedido aberto/)
@@ -116,6 +118,7 @@ const TELEFONE = '+5511987654321'
   assert.match(mensagemDaAssistente({ status: 429 }), /Espere um minuto/)
   assert.match(mensagemDaAssistente({ status: 0, code: 'SEM_CONEXAO' }, { demorou: true }), /demorou/)
   assert.equal(mensagemDaAssistente({ status: 400, message: 'A pergunta não pode passar de 2000 caracteres.' }), 'A pergunta não pode passar de 2000 caracteres.')
+  assert.equal(mensagemDaAssistente({ status: 500, message: 'NullReferenceException at AssistenteDonaUseCase' }), 'A assistente não respondeu. Tente de novo.')
   assert.deepEqual(SUGESTOES_DA_CASA.map((s) => s.rotulo), ['Resuma meu dia', 'O que faço primeiro?', 'Convite para quem sumiu'])
   for (const s of SUGESTOES_DA_CASA) assert.ok(s.pedido.length <= LIMITE_PEDIDO_DA_CASA)
   console.log('ok domínio: erros legíveis (503 sem chave ou cota, 429) e as 3 sugestões')
@@ -133,8 +136,8 @@ const TELEFONE = '+5511987654321'
   const mesa = renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: true, assistente: true, movimentos: true, aoTentarDeNovo: () => {} }))
   const controles = (mesa.match(/<(a|button|input|summary|select|textarea)[\s>]/g) ?? []).length
   assert.ok(controles <= 3, `${controles} controles na primeira vista da Mesa (teto 3)`)
-  assert.equal(controles, 2, 'a linha do radar (link inteiro) e o botão Perguntar à casa')
-  assert.match(mesa, /href="#\/m\/cadastros\/pedidos"/)
+  assert.equal(controles, 1, 'só o botão Perguntar à casa: o radar é aviso')
+  assert.match(mesa, /4<\/strong> pedidos abertos de dias anteriores/)
   assert.doesNotMatch(mesa, /Atualizado às|Peça algo à casa/)
   assert.equal(renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: false, assistente: false })), '', 'sem sinal nem assistente, a Mesa some')
   const semRadar = renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: false, assistente: true }))
@@ -144,7 +147,7 @@ const TELEFONE = '+5511987654321'
   assert.doesNotMatch(demonstracao, /Mesa do dia|Assistente da casa/, 'no modo demonstração a Mesa não existe (nem leitura)')
   const fonteHall = readFileSync(new URL('../src/features/hall/HallDeModulos.jsx', import.meta.url), 'utf8')
   assert.match(fonteHall, /usePulsoDoHall\(\{\s*ativo: fonteApi,/, 'o leitor do radar mora no ciclo do Pulso, que só liga com a API')
-  console.log('ok vista: Mesa soma 2 controles na primeira vista e some sem API')
+  console.log('ok vista: Mesa soma 1 controle na primeira vista e some sem API')
 }
 
 // --- Navegador ----------------------------------------------------------------------------------------------------
@@ -181,6 +184,7 @@ async function abrir({ largura = 1440, altura = 900, tema = 'light', acoes = { v
       estado.escritas.push({ path: url.pathname, corpo: request.postDataJSON() })
       assert.equal(url.pathname, '/api/atendimento/assistente', `escrita fora do Assistente: ${metodo} ${url.pathname}`)
       if (estado.assistente === 'lento') await new Promise((resolve) => { estado.soltar = resolve })
+      if (estado.assistente === '429') return route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMIT', message: 'Too Many Requests' } } }).catch(() => {})
       if (estado.assistente === '503') return route.fulfill({ status: 503, json: { error: { code: 'ASSISTENTE_INDISPONIVEL', message: 'Assistente indisponível: configure Anthropic:Enabled=true e Anthropic:ApiKey no servidor.' } } }).catch(() => {})
       return ok({ resposta: RESPOSTA, acoes: [] }).catch(() => {})
     }
@@ -208,15 +212,15 @@ const foto = async (page, nome, inteira = false) => {
   await page.evaluate(async () => { await document.fonts.ready; await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))) })
   await page.screenshot({ path: join(evidencias, nome + '.png'), fullPage: inteira })
 }
+const aviso = (mesa, numero = 4) => mesa.getByRole('listitem').filter({ hasText: new RegExp(`${numero} pedidos abertos de dias anteriores`) })
 const controlesDa = (local) => local.locator('a, button, input, select, textarea, summary').count()
 const semRolagemLateral = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 
 try {
   {
     const { context, page, estado, mesa } = await abrir()
-    const linha = mesa.getByRole('link', { name: /4 pedidos abertos de dias anteriores/ })
+    const linha = aviso(mesa)
     await linha.waitFor()
-    assert.equal(await linha.getAttribute('href'), '#/m/cadastros/pedidos')
     // Valor: o número do radar é o meta.totalCount da mesma consulta.
     const consulta = estado.chamadas.find((c) => c.path === '/api/pedidos')
     assert.equal(consulta.busca.entregaAte, ontemNaLoja(Date.now()))
@@ -226,7 +230,15 @@ try {
     assert.equal(`${consulta.busca.sort}:${consulta.busca.order}`, 'criadoem:asc')
     assert.equal(consulta.busca.empresaId, empresa)
     assert.match(await linha.innerText(), /25\/11/)
-    assert.equal(await controlesDa(mesa), 2, 'primeira vista: a linha do radar e Perguntar à casa')
+    assert.equal(await controlesDa(mesa), 1, 'primeira vista: só Perguntar à casa (o radar é aviso)')
+    // Teto de 20 da prova-premium-hall medido com o radar aceso: o Início inteiro (topo e conteúdo), sem o trilho
+    // (igual em toda rota) e sem a faixa de atalhos do celular, só o que aparece.
+    const noInicio = await page.evaluate(() => {
+      const hall = document.querySelector('h1').closest('main').parentElement
+      return [...hall.querySelectorAll('a, button, input, select, textarea, summary')]
+        .filter((el) => !el.closest('nav[aria-label="Navegação"], nav[aria-label="Atalhos dos módulos"]') && el.getClientRects().length > 0).length
+    })
+    assert.ok(noInicio <= 20, `${noInicio} controles no Início com o radar aceso (teto 20)`)
     assert.equal(await page.getByText(/Atualizado às/).count(), 0)
     assert.equal(estado.escritas.length, 0, 'nada sai para a assistente sem clique')
     assert.ok(await semRolagemLateral(page))
@@ -270,23 +282,32 @@ try {
     assert.equal(estado.escritas.length, 2)
     await foto(page, 'mesa-assistente-erro', true)
 
+    // 429 (limite de perguntas): frase legível, sem o texto do servidor.
+    estado.assistente = '429'
+    await mesa.getByRole('button', { name: 'Tentar de novo' }).click()
+    await viva.getByText(/Foram muitas perguntas seguidas/).waitFor()
+    assert.equal(await mesa.getByText(/Too Many/).count(), 0)
+    assert.equal(estado.escritas.length, 3)
+    assert.ok(await page.evaluate(() => document.activeElement !== document.body), 'Tentar de novo leva o foco para a resposta')
+
     // Cancelar: a espera para, nada aparece depois.
     estado.assistente = 'lento'
     await mesa.getByRole('button', { name: 'Tentar de novo' }).click()
     await viva.getByText('Pensando…').waitFor()
     await mesa.getByRole('button', { name: 'Cancelar' }).click()
     await mesa.getByRole('button', { name: 'Cancelar' }).waitFor({ state: 'detached' })
+    assert.equal(await campo.evaluate((el) => el === document.activeElement), true, 'Cancelar devolve o foco ao campo')
     estado.assistente = 'ok'
     estado.soltar?.()
     await page.waitForTimeout(300)
     assert.equal(await viva.getByText(/Comece pelos 4 pedidos/).count(), 0, 'a resposta cancelada não aparece')
-    assert.equal(estado.escritas.length, 3)
+    assert.equal(estado.escritas.length, 4)
     await context.close()
-    console.log('ok navegador: radar = totalCount, 2 controles, assistente ok, 503 legível e cancelar')
+    console.log(`ok navegador: radar = totalCount, 1 controle na Mesa e ${noInicio} no Início, assistente ok, 503 e 429 legíveis, cancelar com foco`)
   }
   {
     const { context, page, mesa } = await abrir({ tema: 'dark' })
-    await mesa.getByRole('link', { name: /4 pedidos abertos/ }).waitFor()
+    await aviso(mesa).waitFor()
     await mesa.getByRole('button', { name: 'Perguntar à casa' }).click()
     await mesa.getByRole('textbox', { name: 'Peça algo à casa' }).fill('Resuma meu dia')
     await mesa.getByRole('textbox', { name: 'Peça algo à casa' }).press('Enter')
@@ -297,7 +318,7 @@ try {
   {
     // Dobra em 1366x768: a Mesa começa visível na primeira tela.
     const { context, page, mesa } = await abrir({ largura: 1366, altura: 768 })
-    await mesa.getByRole('link', { name: /4 pedidos abertos/ }).waitFor()
+    await aviso(mesa).waitFor()
     const caixa = await mesa.boundingBox()
     assert.ok(caixa.y < 768, `a Mesa começa em ${Math.round(caixa.y)} px (dobra em 768)`)
     await foto(page, 'mesa-1366')
@@ -306,7 +327,7 @@ try {
   }
   {
     const { context, page, mesa } = await abrir({ largura: 390, altura: 844 })
-    await mesa.getByRole('link', { name: /4 pedidos abertos/ }).waitFor()
+    await aviso(mesa).waitFor()
     assert.ok(await semRolagemLateral(page), 'sem rolagem lateral a 390 px')
     const alvo = await mesa.getByRole('button', { name: 'Perguntar à casa' }).boundingBox()
     assert.ok(alvo.height >= 44, `alvo de ${alvo.height} px`)
@@ -317,17 +338,18 @@ try {
     const { context, page, estado, mesa } = await abrir()
     estado.pedidos = 'vazio'
     await page.reload()
-    await mesa.getByText('Nada pendente fora do turno.').waitFor()
+    await mesa.getByText('Nada ficou de dias anteriores.').waitFor()
     assert.equal(await controlesDa(mesa), 1)
     await foto(page, 'mesa-radar-vazio', true)
     estado.pedidos = 'falha'
     await page.reload()
     await mesa.getByText('O radar não carregou.').waitFor()
-    assert.equal(await mesa.getByRole('link', { name: /pedidos abertos/ }).count(), 0, 'falha não vira número')
+    assert.equal(await mesa.getByRole('listitem').filter({ hasText: /pedidos abertos/ }).count(), 0, 'falha não vira número')
     await foto(page, 'mesa-radar-falha', true)
     estado.pedidos = 'sinais'
     await mesa.getByRole('button', { name: 'Tentar de novo' }).click()
-    await mesa.getByRole('link', { name: /4 pedidos abertos/ }).waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'O que merece atenção', 'o foco vai para o título do radar')
+    await aviso(mesa).waitFor()
     await context.close()
     console.log('ok navegador: radar vazio (calmo), falha sem número e Tentar de novo')
   }
@@ -340,6 +362,45 @@ try {
     assert.equal(await mesa.getByText('O que merece atenção').count(), 0)
     await context.close()
     console.log('ok navegador: sem o atalho Pedidos, o radar não lê nem aparece')
+  }
+  {
+    // Teto de 15 s: a assistente não responde e a Mesa diz que demorou, sem ficar pensando para sempre.
+    const { context, page, estado, mesa } = await abrir()
+    estado.assistente = 'lento'
+    await mesa.getByRole('button', { name: 'Perguntar à casa' }).click()
+    await mesa.getByRole('button', { name: 'Resuma meu dia' }).click()
+    assert.ok(await page.evaluate(() => document.activeElement !== document.body), 'a sugestão leva o foco para a resposta')
+    const inicio = Date.now()
+    await mesa.getByText('A assistente demorou demais para responder. Tente de novo.').waitFor({ timeout: 25_000 })
+    const espera = Date.now() - inicio
+    assert.ok(espera >= 14_000 && espera < 22_000, `desistiu em ${espera} ms (teto 15 s)`)
+    assert.equal(await mesa.getByText('Pensando…').count(), 0)
+    estado.soltar?.()
+    await context.close()
+    console.log(`ok navegador: teto de 15 s (desistiu em ${Math.round(espera / 1000)} s)`)
+  }
+  {
+    // Modo demonstração no navegador: o Vite sem VITE_FONTE_DADOS=api. A Mesa não existe e nada novo vai à rede.
+    delete process.env.VITE_FONTE_DADOS
+    const { createServer } = await import('vite')
+    const demo = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', server: { host: '127.0.0.1', port: 0, strictPort: false } })
+    await demo.listen()
+    try {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+      const chamadas = []
+      // Só caminhos /api/ (o glob **/api/** pegaria também os módulos do Vite em src/infra/api/).
+      await context.route((url) => url.pathname.startsWith('/api/'), (route) => { chamadas.push(new URL(route.request().url()).pathname); return route.fulfill({ json: { data: [] } }) })
+      const page = await context.newPage()
+      ultimaPagina = page
+      // O Vite frio otimiza dependências na primeira carga (#2437).
+      await page.goto(demo.resolvedUrls.local[0].replace(/\/$/, '') + '/#/', { waitUntil: 'networkidle', timeout: 120_000 })
+      await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 60_000 })
+      await page.waitForTimeout(1_500)
+      assert.equal(await page.getByRole('region', { name: 'Mesa do dia' }).count(), 0, 'a Mesa não existe na demonstração')
+      assert.deepEqual(chamadas.filter((c) => c === '/api/pedidos' || c === '/api/atendimento/assistente'), [], 'nenhuma leitura nem pergunta nova na demonstração')
+      await context.close()
+      console.log(`ok navegador: demonstração sem Mesa e sem chamada nova (${chamadas.length} chamadas /api no total)`)
+    } finally { await demo.close() }
   }
   assert.deepEqual(erros, [], 'erros no console')
   console.log('prova-mesa-do-dia: ok')
