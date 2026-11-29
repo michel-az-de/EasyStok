@@ -31,9 +31,17 @@ import { PulsoDoHall } from './PulsoDoHall'
 import { ResumoDoDia } from './ResumoDoDia'
 import { PersonalizarHall } from './PersonalizarHall'
 import { MesaDoDia } from './MesaDoDia'
+import { RostosDaFila } from './RostosDaFila'
+import { resumoDoAtalho, rostosDoAtendimento } from '../../dominio/pulsoDoHall'
 import css from './hall.module.css'
 
-function CartaoModulo({ modulo, favorito, organizar, arrastavel, movimentos, indice, total, pendencia, aoFavoritar, aoMover }) {
+// #3459: o número da linha sai maior; o texto lido continua o mesmo ("6 conversas precisam de você").
+function LinhaComNumero({ linha }) {
+  if (!linha.numero || !linha.texto.startsWith(linha.numero)) return linha.texto
+  return <><strong className={css.numero}>{linha.numero}</strong>{linha.texto.slice(linha.numero.length)}</>
+}
+
+function CartaoModulo({ modulo, favorito, organizar, arrastavel, movimentos, indice, total, pendencia, rostos, aoFavoritar, aoMover }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: modulo.id, disabled: !arrastavel,
     transition: movimentos ? transicaoDoArrasto() : null,
@@ -66,7 +74,8 @@ function CartaoModulo({ modulo, favorito, organizar, arrastavel, movimentos, ind
           <span className={css.nome}>{modulo.nome}</span>
         </a>
         {/* #2232 (H7): o cartão inteiro é o link, então não leva seta. (H8): todo cartão tem linha de estado. */}
-        {pendencia && <span className={css.pendencia} data-atencao={pendencia.atencao || undefined}>{pendencia.texto}</span>}
+        {pendencia && <span className={css.pendencia} data-atencao={pendencia.atencao || undefined}><LinhaComNumero linha={pendencia} /></span>}
+        {rostos && !organizar && <RostosDaFila rostos={rostos} />}
         {/* #1810: as telas de cada área ficam na busca e no menu do módulo; o cartão só leva à área. */}
       </> : <>
         <span className={css.nome}>{modulo.nome}</span>
@@ -89,12 +98,14 @@ function CartaoModulo({ modulo, favorito, organizar, arrastavel, movimentos, ind
 }
 
 // #2870: atalho para uma tela (Clientes, Pedidos), com o mesmo desenho do cartão de área e a linha do que ela tem.
-function CartaoAtalho({ atalho }) {
+function CartaoAtalho({ atalho, resumo }) {
   return (
     <li data-atalho={atalho.id} className={css.cartao}>
       <span className={css.iconeCartao} aria-hidden="true"><IconeDoModulo modulo={atalho.modulo} telaId={atalho.telaId} tamanho={24} /></span>
       <a className={css.abrir} href={atalho.href} draggable={false}><span className={css.nome}>{atalho.nome}</span></a>
-      <span className={css.pendencia}>{atalho.resumo}</span>
+      {/* #3459: com a leitura, o número da tela de destino; sem ela (demonstração, falha, 403), o resumo de sempre. */}
+      <span className={css.pendencia}>{resumo ? <LinhaComNumero linha={resumo} /> : atalho.resumo}</span>
+      {resumo?.apoio && <span className={css.apoioAtalho}>{resumo.apoio}</span>}
     </li>
   )
 }
@@ -151,9 +162,12 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
   const permitido = (id) => modulosPermitidos.some((modulo) => modulo.id === id)
   // #3435: o Radar da Mesa do dia lê pedidos só onde o atalho Pedidos aparece (mesma regra, mesmo perfil).
   const verPedidos = fonteApi && atalhosDiretos({ fonteApi, acoes, permite }).some((atalho) => atalho.id === 'pedidos')
+  // #3459: os números do atalho Clientes só para quem vê o atalho (mesma regra do Radar com Pedidos).
+  const verClientes = fonteApi && atalhosDiretos({ fonteApi, acoes, permite }).some((atalho) => atalho.id === 'clientes')
   const { fontes, atualizar: atualizarPulso } = usePulsoDoHall({
     ativo: fonteApi, atendimento: permitido('atendimento'), pedidos: permitido('cozinha') || permitido('entregas'),
     financeiro: permitido('financeiro'), cardapio: permitido('cardapio'), producao: permitido('producao'), parados: verPedidos,
+    clientes: verClientes, vendas: verPedidos,
   })
   const gravar = (proxima, texto, guardarAnterior = true) => {
     if (guardarAnterior && JSON.stringify(proxima) !== JSON.stringify(preferencia)) setAnterior(preferencia)
@@ -290,8 +304,9 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
               {modulos.map((modulo, indice) => <CartaoModulo key={modulo.id} modulo={modulo}
                 favorito={preferencia.favoritos.includes(modulo.id)} organizar={podeOrganizar} arrastavel={!buscando} movimentos={preferencia.movimentos}
                 indice={indice} total={modulos.length} pendencia={estadoDoCartao(modulo.id, fontes)}
+                rostos={modulo.id === 'atendimento' ? rostosDoAtendimento(fontes) : null}
                 aoFavoritar={favoritar} aoMover={moverPorBotao} />)}
-              {atalhos.map((atalho) => <CartaoAtalho key={`atalho-${atalho.id}`} atalho={atalho} />)}
+              {atalhos.map((atalho) => <CartaoAtalho key={`atalho-${atalho.id}`} atalho={atalho} resumo={resumoDoAtalho(atalho.id, fontes)} />)}
             </ul>
           </SortableContext>
           <DragOverlay dropAnimation={null}>

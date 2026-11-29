@@ -105,11 +105,11 @@ const cardapio = { estado: 'ok', dados: { itens: [
 const fontes = { atendimento: conversas, pedidos, financeiro: { estado: 'ok', dados: { saldoEsperado: 10, saldoInicial: 10, aberto: true } }, cardapio }
 
 provar('cada módulo com fonte diz o que pede atenção, com o mesmo número de cima', () => {
-  assert.deepEqual(pendenciaDoModulo('atendimento', fontes), { texto: '2 conversas precisam de você', atencao: true }) // #2258 (auditoria H2/H3): o nome do cartão de número
-  assert.deepEqual(pendenciaDoModulo('cozinha', fontes), { texto: '2 pedidos no preparo', atencao: true })
-  assert.deepEqual(pendenciaDoModulo('entregas', fontes), { texto: '1 pedido pronto para sair', atencao: true })
+  assert.deepEqual(pendenciaDoModulo('atendimento', fontes), { texto: '2 conversas precisam de você', atencao: true, numero: '2' }) // #2258 (auditoria H2/H3): o nome do cartão de número
+  assert.deepEqual(pendenciaDoModulo('cozinha', fontes), { texto: '2 pedidos no preparo', atencao: true, numero: '2' })
+  assert.deepEqual(pendenciaDoModulo('entregas', fontes), { texto: '1 pedido pronto para sair', atencao: true, numero: '1' })
   assert.deepEqual(pendenciaDoModulo('financeiro', fontes), { texto: 'Caixa aberto', atencao: false })
-  assert.deepEqual(pendenciaDoModulo('cardapio', fontes), { texto: '1 prato com pendência', atencao: true, href: '#/m/cardapio/itens/pendencia' }) // #2258 (auditoria C1)
+  assert.deepEqual(pendenciaDoModulo('cardapio', fontes), { texto: '1 prato com pendência', atencao: true, href: '#/m/cardapio/itens/pendencia', numero: '1' }) // #2258 (auditoria C1)
   assert.deepEqual(indicadoresDoHall(fontes, PAINEIS).map((i) => i.valor), [2, 2, 1, 10])
 })
 
@@ -118,7 +118,7 @@ provar('sem pendência a linha acalma; caixa de outro dia aberto pede atenção'
   assert.deepEqual(pendenciaDoModulo('atendimento', { atendimento: vazio }), { texto: 'Nenhuma conversa esperando', atencao: false })
   assert.deepEqual(pendenciaDoModulo('cozinha', { pedidos: vazio }), { texto: 'Fila de preparo vazia', atencao: false })
   assert.deepEqual(pendenciaDoModulo('entregas', { pedidos: vazio }), { texto: 'Nada pronto para sair', atencao: false })
-  assert.deepEqual(pendenciaDoModulo('cardapio', { cardapio: { estado: 'ok', dados: { itens: [{ hoje: true, pendencias: [] }] } } }), { texto: '1 prato no cardápio de hoje', atencao: false })
+  assert.deepEqual(pendenciaDoModulo('cardapio', { cardapio: { estado: 'ok', dados: { itens: [{ hoje: true, pendencias: [] }] } } }), { texto: '1 prato no cardápio de hoje', atencao: false, numero: '1' })
   assert.deepEqual(pendenciaDoModulo('financeiro', { financeiro: { estado: 'ok', dados: { esquecidoAberto: true } } }), { texto: 'Caixa de outro dia aberto', atencao: true })
 })
 
@@ -131,9 +131,9 @@ provar('zero numa leitura parcial não declara fila vazia', () => {
 
 provar('contagens positivas parciais preservam o aviso de mais itens', () => {
   const parciais = Object.fromEntries(Object.entries(fontes).map(([id, fonte]) => [id, { ...fonte, dados: { ...fonte.dados, parcial: true } }]))
-  assert.deepEqual(pendenciaDoModulo('atendimento', parciais), { texto: '2+ conversas precisam de você', atencao: true })
-  assert.deepEqual(pendenciaDoModulo('cozinha', parciais), { texto: '2+ pedidos no preparo', atencao: true })
-  assert.deepEqual(pendenciaDoModulo('entregas', parciais), { texto: '1+ pedido pronto para sair', atencao: true })
+  assert.deepEqual(pendenciaDoModulo('atendimento', parciais), { texto: '2+ conversas precisam de você', atencao: true, numero: '2+' })
+  assert.deepEqual(pendenciaDoModulo('cozinha', parciais), { texto: '2+ pedidos no preparo', atencao: true, numero: '2+' })
+  assert.deepEqual(pendenciaDoModulo('entregas', parciais), { texto: '1+ pedido pronto para sair', atencao: true, numero: '1+' })
 })
 
 provar('leitura falha, ausente ou módulo sem fonte não inventa linha', () => {
