@@ -88,7 +88,8 @@ public sealed class IniciarCheckoutUseCase(
                     Origem: OrigemPedido.Storefront,
                     Slug: input.Slug,
                     Observacoes: input.Observacoes, Numero: input.Numero, EnderecoEntrega: input.EnderecoEntrega,
-                    Campanha: input.Campanha, OrigemDaConversa: input.OrigemDaConversa),
+                    Campanha: input.Campanha, OrigemDaConversa: input.OrigemDaConversa,
+                    SubtotalItensVisto: input.SubtotalItensVisto),
                 ct);
             var pedidoNovo = criado.Pedido;
             var loja = criado.Storefront;

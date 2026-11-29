@@ -121,7 +121,8 @@ public sealed class IniciarCheckoutGuestUseCase(
                     Observacoes: MontarObservacoes(input.Observacoes, cep, input.Numero),
                     Numero: input.Numero,
                     EnderecoEntrega: input.EnderecoEntrega,
-                    Campanha: input.Campanha, OrigemDaConversa: input.OrigemDaConversa),
+                    Campanha: input.Campanha, OrigemDaConversa: input.OrigemDaConversa,
+                    SubtotalItensVisto: input.SubtotalItensVisto),
                 ct);
 
             var pedidoNovo = reservaNova.Pedido;
@@ -173,6 +174,7 @@ public sealed class IniciarCheckoutGuestUseCase(
         var cardapioItens = await checkoutCore.CarregarItensCardapioAsync(
             storefrontId, itensPedidos.Select(i => i.CardapioItemId), ct);
         CheckoutCoreService.ValidarItens(itensPedidos, cardapioItens);
+        CheckoutCoreService.ExigirSubtotalVisto(input.SubtotalItensVisto, itensPedidos, cardapioItens);
 
         var pedido = DomainPedido.Criar(
             empresaId: empresaId, cliente: cliente, origem: OrigemPedido.StorefrontGuest,

@@ -262,6 +262,18 @@ public class IniciarCheckoutUseCaseTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_SubtotalVistoDiferente_RecusaSemCriarPedido()
+    {
+        var f = BuildFakes();
+
+        var act = () => BuildUseCase(f).ExecuteAsync(InputValido() with { SubtotalItensVisto = 0.01m });
+
+        (await act.Should().ThrowAsync<EasyStock.Application.Services.Storefront.PrecoAlteradoCheckoutException>())
+            .Which.SubtotalItens.Should().BeGreaterThan(0.01m);
+        await f.PedidoRepo.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ForaDoHorarioSemPausaManual_NaoBloqueia()
     {
         var f = BuildFakes();

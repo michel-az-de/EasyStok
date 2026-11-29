@@ -24,7 +24,8 @@ public sealed record CriarPedidoPeloCardapioConversaInput(
     string? Forma = null,
     string? Observacoes = null,
     EnderecoCheckout? Endereco = null,
-    bool SemCobranca = false);
+    bool SemCobranca = false,
+    decimal? SubtotalItensVisto = null);
 
 /// <param name="LinkPagamento">Nulo na entrega. Mercado Pago fora: <see cref="MercadoPagoIndisponivelException"/> com o pedido desfeito e o link do cardápio devolvido (#1301).</param>
 public sealed record PedidoPeloCardapioConversaResult(
@@ -115,7 +116,8 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
                         ?? throw new RegraDeDominioVioladaException("Não foi possível confirmar o endereço de entrega.");
                 var criado = await criarPedido.ExecuteAsync(new CriarPedidoAtendimentoInput(
                     link.EmpresaId, conversa.Id, clienteId, input.Itens, input.JanelaId, input.DataEntrega, enderecoId!.Value,
-                    endereco?.Snapshot(input.Observacoes) ?? input.Observacoes, FreteCombinado: freteCombinado), token);
+                    endereco?.Snapshot(input.Observacoes) ?? input.Observacoes, FreteCombinado: freteCombinado,
+                    SubtotalItensVisto: input.SubtotalItensVisto), token);
 
                 conversa.RegistrarSaida(agora);
                 resumo = Mensagem.Saida(link.EmpresaId, conversa.Id, AutorMensagem.Sistema, agora, TipoConteudoMensagem.Texto,

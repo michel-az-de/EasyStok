@@ -413,6 +413,19 @@ public class IniciarCheckoutGuestUseCaseTests
         await f.Uow.Received().CommitAsync();
     }
 
+    [Fact]
+    public async Task SemJanela_SubtotalVistoDiferenteRecusaSemCriarPedido()
+    {
+        var f = new Fixture();
+
+        var act = () => f.UseCase().ExecuteAsync(
+            Input() with { JanelaId = null, DataEntrega = null, SubtotalItensVisto = 0.01m });
+
+        (await act.Should().ThrowAsync<EasyStock.Application.Services.Storefront.PrecoAlteradoCheckoutException>())
+            .Which.SubtotalItens.Should().BeGreaterThan(0.01m);
+        f.Pedidos.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
