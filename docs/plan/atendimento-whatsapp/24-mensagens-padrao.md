@@ -1,6 +1,6 @@
 # 24. Mensagens padrão do Assistente: o código escreve, envia e confere (#3454)
 
-Spec curta, 29/11/2026. Parte da #3449. Status: **Proposto**. Aguarda aprovação do dono; nada de código antes.
+Spec curta, 29/11/2026. Parte da #3449. Status: **Aprovado pelo dono em 29/11/2026 00:39 (BRT)**, com a opção a nas decisões P1 a P5 (marcadas na tabela de decisões). A emenda de 29/11 (banca) vale sobre o texto das fatias. O código entra só pelas fatias, cada uma na sua PR.
 Origem: pedido da dona por padrão profissional e o estudo de 28/11 (`docs/dev/modelo-ideal-atendimento-2026-11-28.md`,
 seções 2, 4 e 7; `docs/dev/anexos-diagnostico-harness-2026-11-28/P1-padroes-cliente.md`). Em 29/11 o dono confirmou que
 "etiqueta com a comanda resumida" é o **resumo do pedido enviado ao cliente no WhatsApp**.
@@ -39,17 +39,17 @@ salvo indicação.
 | 7 | Pedido de confirmação | logo após o resumo | C | parte da legenda do resumo (linha 6) | resumo enviado | `Ferramentas/EnviarLinkPagamentoFerramenta.cs:52-54`: qualquer entrada depois do resumo conta como ok | resposta afirmativa de verdade (1, "sim", "pode") | "e o prazo?" depois do resumo não libera o link; "1" libera |
 | 8 | Link de pagamento | ok do cliente | C | "Aqui está o link do pagamento do pedido {pedido}: {link}. Vale até {validade}." | ok afirmativo; pedido não pago nem finalizado | `Ferramentas/EnviarLinkPagamentoFerramenta.cs:52-54`; texto exato do link: não conferido | só depende da linha 7 | link vencido gera novo; pago não gera |
 | 9 | Pagamento confirmado e recibo | pagamento confirmado | C | "Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total}, {forma_pagamento} em {data}. Pronto para {faixa}." | evento de pagamento | `Domain/Entities/Atendimento/RegraAutomatica.cs:55-56`, `Events/Atendimento/AutomacoesAtendimentoHandlers.cs:114`; imagem do canhoto pelo app: plano 22, `CanhotoPedidoCliente.cs` (linha não conferida) | itens, total, forma e data no texto; pós-merge da #3190 | texto traz os 5 campos; pago duas vezes envia 1 |
-| 10 | Em preparo | status Preparando | C | "Seu pedido {pedido} entrou em preparo." | aviso ligado pelo cliente | `Events/Pedidos/Handlers/NotificarClienteStatusPedidoHandler.cs:56` | texto padrão no catálogo | status gera 1 aviso |
-| 11 | Saiu para entrega | status SaiuParaEntrega | C | "Seu pedido {pedido} saiu para entrega. Previsão: {previsao}." | idem | `...StatusPedidoHandler.cs:57` | `{previsao}`: não conferido | idem |
+| 10 | Em preparo | status Preparando | C | "Seu pedido nº {{ numero }} entrou em preparo." | aviso ligado pelo cliente | `Events/Pedidos/Handlers/NotificarClienteStatusPedidoHandler.cs:56` | template do seed (S95): texto novo na sintaxe do seed | status gera 1 aviso |
+| 11 | Saiu para entrega | status SaiuParaEntrega | C | "Seu pedido nº {{ numero }} saiu para entrega. Previsão: {{ previsao }}." | idem | `...StatusPedidoHandler.cs:57` | template do seed (S95); `{{ previsao }}` não existe no modelo da Meta, ver aceite da S95 | idem |
 | 12 | Pronto para retirada | status Pronto, pedido de retirada | C | "Seu pedido {pedido} está pronto para retirar na {loja}." | pedido de retirada | `...StatusPedidoHandler.cs:59,66` ("Seu pedido está pronto." para todos) | texto próprio para retirada; como saber que é retirada: não conferido | retirada e entrega geram textos diferentes |
 | 13 | Atraso | prazo estourado | C | "Oi, {nome}. Seu pedido {pedido} vai atrasar. Nova previsão: {previsao}. Desculpe!" (a previsão só existe depois da S90) | dentro da janela de 24 h | issue #2217 aberta; `Services/Notifications/PrazoEstouradoEvento.cs` existe, uso não conferido | ligar o evento ao cliente | prazo estourado gera 1 aviso, sem repetir |
-| 14 | Entregue | status Entregue | C | "Seu pedido {pedido} foi entregue. Bom proveito!" | sempre (sem checar preferência) | `...StatusPedidoHandler.cs:58,31`; pós-entrega `AutomacoesAtendimentoHandlers.cs:159` | texto no catálogo | 1 aviso por entrega |
+| 14 | Entregue | status Entregue | C | "Seu pedido nº {{ numero }} foi entregue. Bom proveito!" | sempre (sem checar preferência) | `...StatusPedidoHandler.cs:58,31`; pós-entrega `AutomacoesAtendimentoHandlers.cs:159` | template do seed (S95): texto novo na sintaxe do seed | 1 aviso por entrega |
 | 15 | Cancelado | status Cancelado | F | "Seu pedido {pedido} foi cancelado. Fale com a loja se precisar de ajuda." | sempre | `...StatusPedidoHandler.cs:59,67` | texto no catálogo | 1 aviso |
 | 16 | Agradecimento e despedida | "obrigada"; conversa encerrada | C | "Por nada, {nome}! Qualquer coisa é só chamar." | última saída não termina em "?" | o valor existe no enum, o classificador ainda não devolve (`ClassificadorDeMensagemCurta.cs:12-14`); encerramento em `AutomacoesAtendimentoHandlers.cs:71` | gatilho de agradecimento (S76, adiada) | ver S76 |
 | 17 | Encaminhamento para a equipe | escalada | C | "{nome}, vou passar você para a equipe. Já te respondem por aqui." (a promessa só vale depois da S91) | escalada feita | `UseCases/Atendimento/EscalarConversaUseCase.cs:63-65` grava a mensagem como saída com autor Sistema; se chega ao cliente: não conferido | mensagem ao cliente, uma por escalada | escalar gera 1 aviso ao cliente |
 
 Os textos 10, 11, 14 e 15 já existem como modelos S13 e como a linha única de `MensagemDaComanda` (`...StatusPedidoHandler.cs:64-68`);
-o texto dos modelos S13 no banco não foi medido (P1). A tabela acima propõe o texto padrão; o que a dona editar na tela Respostas automáticas vence.
+o texto dos modelos S13 no banco não foi medido (P1). A tabela acima propõe o texto padrão; a regra de quem vence é a do ponto 4 da emenda (a dona edita `RegraAutomatica` na tela Respostas automáticas; o template do seed é protegido por `AtualizadoPor`; `MensagemDaComanda` é texto fixo no código, sem edição pela dona).
 
 ## Emenda à S73 do plano 20: quem dispara o resumo
 
@@ -69,7 +69,7 @@ resposta afirmativa, não qualquer mensagem (linha 7). A troca fica nas decisõe
 | Plano 23 (S79 a S86) | Mensagem padrão local, lista no botão Respostas, edição em Gestão | Mensagem **automática** por evento; o 23 é só ação humana, 7 dias (`23-atendimento-coerente.md:37`) |
 | Plano 20 (S73, S74) | Resumo em imagem, link só depois do resumo | Código envia o resumo; ok afirmativo; foto e cardápio disparados por código |
 
-Não duplica: tabela `modelos_mensagem` e modelo local ficam no plano 23; aqui o catálogo é em código e as regras já existentes.
+Não duplica: tabela `modelos_mensagem` e modelo local ficam no plano 23; aqui o catálogo é em código, salvo os textos 10, 11 e 14 (seed, S95), e as regras já existentes.
 
 ## Fatias (a partir de S87)
 
@@ -78,16 +78,32 @@ Fatia que mexe em prompt ou guarda só entra depois de o eval rodar de verdade (
 
 | Fatia | Escopo | Aceite (teste) | Tier | Ordem |
 |---|---|---|---|---|
-| S87 | Catálogo em código: chaves, texto padrão e campos das linhas 1, 2, 10, 11, 14 e 15, lidos pelos avisos atuais; sem mudar gatilho Amplia as chaves aceitas (`ModeloTextoAtendimento.Variaveis` e `ChavesDesconhecidas`, hoje `{nome}`, `{pedido}`, `{faixa}`, em `EasyStock.Domain/Entities/Atendimento/ModeloTextoAtendimento.cs:6-12`) para as que o catálogo usa: `{loja}`, `{itens}`, `{total}`, `{forma_pagamento}`, `{data}`, `{previsao}`, `{proximo_horario}`, `{link}`, `{validade}`. | snapshot de cada texto; a edição da dona vence o padrão; chave nova é aceita ao salvar e renderiza com valor | baixo | 1 |
-| S88 | Pronto para retirada com texto próprio (linha 12) | retirada e entrega geram textos diferentes | baixo | 2 |
-| S89 | Recibo em texto com itens, total, forma e data (linha 9); fecha o pós-merge da #3190 com 1 pedido real Amplia as chaves aceitas (`ModeloTextoAtendimento.Variaveis` e `ChavesDesconhecidas`, hoje `{nome}`, `{pedido}`, `{faixa}`, em `EasyStock.Domain/Entities/Atendimento/ModeloTextoAtendimento.cs:6-12`) para as que o catálogo usa: `{loja}`, `{itens}`, `{total}`, `{forma_pagamento}`, `{data}`, `{previsao}`, `{proximo_horario}`, `{link}`, `{validade}`. | texto traz os 5 campos; pago duas vezes envia 1; chave nova é aceita ao salvar e renderiza com valor | baixo | 3 |
+| S87 | Catálogo em código das linhas 1, 2 e 15: chaves, texto padrão e campos, lidos pelos avisos de `RegraAutomatica` e pela `MensagemDaComanda` (`EasyStock.Application/Events/Pedidos/Handlers/NotificarClienteStatusPedidoHandler.cs:64-68`). Os textos 10, 11 e 14 saem daqui e viram a S95. Amplia as chaves aceitas (`ModeloTextoAtendimento.Variaveis`, hoje `{nome}`, `{pedido}`, `{faixa}`, em `EasyStock.Domain/Entities/Atendimento/ModeloTextoAtendimento.cs:6-12`) para as que o catálogo usa, POR GATILHO: `{loja}`, `{itens}`, `{total}`, `{forma_pagamento}`, `{data}`, `{previsao}`, `{proximo_horario}`, `{link}`, `{validade}`. O padrão de PrimeiroContato e ForaDoHorario, que hoje é nulo (`RegraAutomatica.cs:72`), nasce DESLIGADO, com texto sugerido. | snapshot de cada texto; padrão novo de PrimeiroContato e ForaDoHorario desligado, provado por teste de `RegraAutomatica.Padrao`; chave fora do gatilho é recusada ao salvar (ex.: `{itens}` em PrimeiroContato); chave nova renderiza com valor no gatilho certo; as respostas prontas seguem com as 3 chaves atuais; a edição da dona vence pelo mecanismo da regra: a regra salva substitui o padrão, que não é gravado (`RegraAutomatica.cs:61-66`); texto de `MensagemDaComanda` em uma linha (emenda, ponto 5) | baixo | 1 |
+| S88 | Pronto para retirada com texto próprio (linha 12), lido pela `MensagemDaComanda`. O evento não traz a modalidade (`EasyStock.Application/Events/Pedidos/PedidoMudouStatusEvent.cs:24-33`): a fatia lê a modalidade do pedido, sem mudar o contrato do outbox | retirada e entrega geram textos diferentes; texto de uma linha; contrato do evento intacto; molde em `EasyStock.Application.Tests/Events/Pedidos/NotificarClienteStatusPedidoHandlerTests.cs` | baixo | 2 |
+| S89 | Recibo em texto com itens, total, forma e data (linha 9), no aviso de pagamento. Amplia as chaves aceitas no gatilho PagamentoConfirmado: `{itens}`, `{total}`, `{forma_pagamento}`, `{data}` | texto traz os 5 campos; pago duas vezes envia 1; chave fora do gatilho é recusada ao salvar; chave nova renderiza com valor; "Pagamento confirmado" nasce ligado para a loja que nunca gravou a regra (`RegraAutomatica.cs:69`), então: Red com campo vazio provando que o aviso ainda sai (ou cai no texto atual), e teste de que a regra gravada pela loja mantém o texto dela (a regra salva vence, `RegraAutomatica.cs:61-66`). Item de pós-merge, exige GO do dono (pagamento real e mensagem a cliente real): fechar o pós-merge da #3190 com 1 pedido real | baixo | 3 |
 | S90 | Aviso de atraso ao cliente, dentro da janela (#2217, linha 13) | prazo estourado gera 1 aviso, sem repetir; fora da janela não envia | alto (aviso automático novo, ADR-0062) | 4 |
 | S91 | Mensagem ao cliente ao encaminhar para a equipe (linha 17) | escalar gera 1 aviso ao cliente | alto (aviso novo) | 5 |
 | S92 | Resumo enviado pelo código depois de `criar_pedido` (emenda à S73) | pedido sem chamada do modelo gera 1 resumo; reenvio não duplica | alto (fluxo do turno), só depois do eval | 6 |
 | S93 | Ok afirmativo no link de pagamento (linhas 7 e 8) | "e o prazo?" não libera; "1" e "sim" liberam | alto (guarda), só depois do eval | 7 |
 | S94 | Foto do item e cardápio disparados pelo código quando o cliente pergunta (linhas 3 e 5) | pergunta de item com foto gera a foto; sem foto, não | alto (fluxo do turno), só depois do eval | 8 |
+| S95 | Textos 10, 11 e 14 (em preparo, saiu para entrega, entregue): templates globais gravados no banco pelo seed (`EasyStock.Api/Data/NotificacoesGlobaisSeed.cs`: em preparo 717-724, saiu para entrega 751-758, entregue 760-767; sintaxe `{{ numero }}`). Sobe a versão do seed, que roda no startup (`EasyStock.Api/Startup/StartupMigrationsAndSeed.cs:288`) | snapshot dos 3 textos na PR; coerência com o modelo da Meta: o `pedido_saiu` só tem os parâmetros `{{ nome }}` e `{{ numero }}` (`NotificacoesGlobaisSeed.cs:758`), então `{{ previsao }}` no texto livre não pode ser exigido no modelo, ou a fatia ajusta o modelo, e o teste prova que o corpo e os parâmetros combinam; template editado pela dona não é sobrescrito (`AtualizadoPor != AutorSistema`, `NotificacoesGlobaisSeed.cs:100`); só troca se a versão subir (`NotificacoesGlobaisSeed.cs:108`); depois do deploy, saúde do serviço, erros recentes e log do seed | alto (subida de versão do seed, escrita em banco no deploy), fora deste incremento | 9 |
 
-S87 a S89 não dependem do eval e vão primeiro. S92 a S94 formam um pacote de turno e só entram juntos com casos de regressão no eval.
+S87 a S89 não dependem do eval e vão primeiro. S95 é tier alto e fica fora deste incremento: só entra depois da aprovação do tier alto. S92 a S94 formam um pacote de turno e só entram juntos com casos de regressão no eval.
+
+## Emenda de 29/11 (banca)
+
+A banca de 29/11 conferiu S87 a S89 contra o `origin/master` (`e2378bef9`). Cada `arquivo:linha` abaixo foi lido nesse commit.
+
+1. **Os textos 10, 11 e 14 não são código.** São templates globais gravados no banco pelo seed (`EasyStock.Api/Data/NotificacoesGlobaisSeed.cs`: 717-724, 751-758 e 760-767; sintaxe `{{ numero }}`), que roda no startup (`EasyStock.Api/Startup/StartupMigrationsAndSeed.cs:288`) e só troca o template se a versão subir (`NotificacoesGlobaisSeed.cs:108`; as linhas `StartupMigrationsAndSeed.cs:108-111` citadas no pedido são o erro de migração fora de ordem, outro assunto). Saem da S87 e viram a **S95**, tier alto (subida de versão do seed, escrita em banco no deploy). A S87 fica com os textos de `RegraAutomatica` e de `MensagemDaComanda`.
+2. **Padrão desligado.** Hoje `RegraAutomatica.Padrao` devolve nulo para PrimeiroContato e ForaDoHorario (`RegraAutomatica.cs:72`). O padrão novo dessas duas nasce DESLIGADO, com teste, para nenhuma loja passar a enviar mensagem só por causa do deploy.
+3. **Chaves por gatilho.** Chave conhecida sem valor faz `Renderizar` lançar `VariavelSemValorException` (`ModeloTextoAtendimento.cs:25`). As chaves novas são aceitas POR GATILHO, na S87 e na S89. Testes: chave fora do gatilho é recusada ao salvar (ex.: `{itens}` em PrimeiroContato); chave nova renderiza com valor no gatilho certo. Quem chama `ChavesDesconhecidas` hoje: `RegraAutomatica.cs:36` e `RespostaPronta.cs:43`. Antes de mudar, rever os dois. As respostas prontas seguem com as 3 chaves atuais.
+4. **A edição da dona vence, por dois mecanismos.** Em `RegraAutomatica`, o padrão não é gravado e a regra salva o substitui (`RegraAutomatica.cs:61-66`). Nos templates, a proteção é `AtualizadoPor != AutorSistema` (`NotificacoesGlobaisSeed.cs:100`). O aceite de S87 e S89 vale pelo primeiro; o da S95, pelo segundo.
+5. **Uma linha só.** Todo texto de `MensagemDaComanda` (inclusive Cancelado e retirada) fica em UMA linha, porque passa como `{{ mensagem }}` do modelo `pedido_atualizado` (`NotificacoesGlobaisSeed.cs:734-737`).
+6. **S88 e a retirada.** O evento não diz se o pedido é de retirada (`PedidoMudouStatusEvent.cs:24-33`). A fatia lê a modalidade sem mudar o contrato do outbox. Molde de teste: `EasyStock.Application.Tests/Events/Pedidos/NotificarClienteStatusPedidoHandlerTests.cs`.
+7. **S89 e o pagamento confirmado.** O aviso nasce ligado para a loja que nunca gravou a regra (`RegraAutomatica.cs:69`). Aceite: Red com campo vazio provando que o aviso ainda sai (ou cai no texto atual), e teste de que a regra gravada pela loja mantém o texto dela. Fechar o pós-merge da #3190 com 1 pedido real vira item de pós-merge que pede GO do dono (pagamento real e mensagem a cliente real).
+8. **Validação.** Snapshot do texto na PR; depois do deploy, saúde do serviço, erros recentes e log do seed. Ver o texto novo sem escrever não prova nada.
+
+Não conferido: como a S88 lê a modalidade do pedido (o código dela ainda não existe) e quais gatilhos cada chave nova atende (o catálogo manda; a validação por gatilho ainda não existe).
 
 ## Medida de resultado (fim)
 
@@ -105,13 +121,23 @@ código reabrem a decisão P1.
 
 ## Decisões do dono (a = recomendada)
 
-| # | Pergunta | Opções |
-|---|---|---|
-| P1 | Quem dispara o resumo do pedido | a) o código envia depois de `criar_pedido` (emenda à S73) · b) segue o LLM, como hoje · c) o LLM envia e o código reenvia se faltar em 1 min |
-| P2 | O que vale como ok depois do resumo | a) resposta afirmativa ("1", "sim", "pode"), com "2" para alterar · b) qualquer mensagem, como hoje · c) o LLM decide |
-| P3 | S76 (agradecimento) e S77 (cardápio por palavra) | a) seguem adiadas até a aba Uso medir · b) entram agora |
-| P4 | Atraso e pronto para retirada | a) entram agora, dentro da janela de 24 h · b) só retirada |
-| P5 | Recibo | a) texto com campos no aviso de pagamento · b) só a imagem do canhoto do plano 22 |
+| # | Pergunta | Opções | Escolha (29/11, 00:39) |
+|---|---|---|---|
+| P1 | Quem dispara o resumo do pedido | a) o código envia depois de `criar_pedido` (emenda à S73) · b) segue o LLM, como hoje · c) o LLM envia e o código reenvia se faltar em 1 min | **a** |
+| P2 | O que vale como ok depois do resumo | a) resposta afirmativa ("1", "sim", "pode"), com "2" para alterar · b) qualquer mensagem, como hoje · c) o LLM decide | **a** |
+| P3 | S76 (agradecimento) e S77 (cardápio por palavra) | a) seguem adiadas até a aba Uso medir · b) entram agora | **a** |
+| P4 | Atraso e pronto para retirada | a) entram agora, dentro da janela de 24 h · b) só retirada | **a** |
+| P5 | Recibo | a) texto com campos no aviso de pagamento · b) só a imagem do canhoto do plano 22 | **a** |
+
+**Decidido pelo dono em 29/11/2026 às 00:39 (BRT): opção a nas cinco.**
+
+| # | Vale |
+|---|---|
+| P1 | O código envia o resumo depois de `criar_pedido` com sucesso (S92); o LLM segue só para a gentileza e a dúvida |
+| P2 | Só resposta afirmativa ("1", "sim", "pode") libera o link; "2" altera (S93) |
+| P3 | S76 e S77 seguem adiadas até a aba Uso medir |
+| P4 | Atraso (S90) e pronto para retirada (S88) entram, dentro da janela de 24 h |
+| P5 | Recibo em texto com campos no aviso de pagamento (S89) |
 
 ## Prova
 
