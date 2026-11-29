@@ -145,10 +145,18 @@ try {
 
   await conferir('Exportar CSV do Financeiro', async () => {
     downloads = 0
-    await page.goto(origem + '/#/m/financeiro/relatorios')
-    await page.getByRole('button', { name: 'Exportar CSV', exact: true }).click()
-    await page.getByText(NAO_SALVA).waitFor()
-    assert.equal(downloads, 0)
+    // Tela do celular medida no emulador: o aviso nascia no fim do relatório, fora dela.
+    await page.setViewportSize({ width: 360, height: 652 })
+    try {
+      await page.goto(origem + '/#/m/financeiro/relatorios')
+      await page.getByRole('button', { name: 'Exportar CSV', exact: true }).click()
+      const aviso = page.getByText(NAO_SALVA)
+      await aviso.waitFor()
+      await page.waitForTimeout(300)
+      const { y, height } = await aviso.boundingBox()
+      assert.ok(y >= 0 && y + height <= 652, `aviso fora da tela do celular: y=${Math.round(y)}`)
+      assert.equal(downloads, 0)
+    } finally { await page.setViewportSize({ width: 1280, height: 720 }) }
   })
 
   await conferir('botões "Baixar PDF" e "Imprimir"', async () => {
