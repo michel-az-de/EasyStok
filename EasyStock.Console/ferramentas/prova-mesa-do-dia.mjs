@@ -331,6 +331,19 @@ try {
     await viva.getByText(/Comece pelos 4 pedidos/).waitFor()
     assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'quem saiu do Cancelar não é puxado para a resposta')
     assert.equal(estado.escritas.length, 6)
+    // Só a janela perde o foco (Alt+Tab): o Cancelar recebe blur mas segue ativo; a resposta chega e o foco vai para ela.
+    estado.assistente = 'lento'
+    await mesa.getByRole('button', { name: 'Nova pergunta' }).click()
+    await mesa.getByRole('button', { name: 'Resuma meu dia' }).click()
+    await viva.getByText('Pensando…').waitFor()
+    await mesa.getByRole('button', { name: 'Cancelar' }).focus()
+    await page.evaluate(() => document.activeElement.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    estado.assistente = 'ok'
+    estado.soltar?.()
+    await viva.getByText(/Comece pelos 4 pedidos/).waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-live')), 'polite', 'janela fora e volta: o foco segue para a resposta')
+    assert.equal(estado.escritas.length, 7)
     await context.close()
     console.log(`ok navegador: radar = totalCount, 1 controle na Mesa e ${noInicio} no Início, assistente ok, 503 e 429 legíveis, cancelar com foco`)
   }

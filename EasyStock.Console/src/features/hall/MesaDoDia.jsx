@@ -26,11 +26,12 @@ export function MesaDoDia({ fontes, idsDoPulso = [], verPedidos = false, assiste
   )
 }
 
-// O foco saiu do controle: se ele ainda está na página, a pessoa foi para outro lugar (Tab, clique numa área vazia) e a
-// trava desarma; se ele foi removido (o botão sumiu), a trava fica armada para o efeito levar o foco adiante.
+// O foco saiu do controle: se ele ainda está na página e não é mais o ativo, a pessoa foi para outro lugar (Tab, clique
+// numa área vazia) e a trava desarma. Se ele foi removido (o botão sumiu), ou continua ativo porque só a janela perdeu o
+// foco (Alt+Tab), a trava fica armada para o efeito levar o foco adiante.
 const desarmarSeFicou = (trava) => (evento) => {
   const controle = evento.currentTarget
-  requestAnimationFrame(() => { if (controle.isConnected) trava.current = false })
+  requestAnimationFrame(() => { if (controle.isConnected && !controle.contains(document.activeElement)) trava.current = false })
 }
 
 function Selo({ severidade, icone }) {
