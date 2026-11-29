@@ -125,4 +125,4 @@ dos outros blocos `*.92.113.33.60.sslip.io` do Caddyfile. O `MCP_HOSTS` aceita o
 - **Gatilho de volta:** quando o registro A `mcp` → VPS existir em `easystok.online`: rodar `descer` com o
   `DOMINIO` atual (tira o bloco sslip.io do Caddy), trocar `DOMINIO` no `mcp-deploy.sh`, tirar o nome
   sslip.io do `MCP_HOSTS` no compose e do padrão em `http.mjs`, rodar `subir` e `caddy` e reenviar o
-  comando de instalação. Não precisa de rebuild da lógica, só do compose.
+  comando de instalação. O `descer` deixa o MCP fora do ar até o `subir`, que refaz a imagem.
