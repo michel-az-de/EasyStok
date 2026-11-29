@@ -11,6 +11,23 @@ namespace EasyStock.Application.Tests.Services.Storefront;
 public class CheckoutEntradaLimitesTests
 {
     [Theory]
+    [InlineData(null, true)]
+    [InlineData("24.00", true)]
+    [InlineData("24.000000000000004", true)] // soma em ponto flutuante no navegador
+    [InlineData("23.99", false)]
+    public void Subtotal_visto_confere_em_centavos(string? visto, bool aceita)
+    {
+        var item = CardapioItem.CriarAvulso(Guid.NewGuid(), "Brigadeiro", 12m);
+        decimal? subtotal = visto is null ? null : decimal.Parse(visto, System.Globalization.CultureInfo.InvariantCulture);
+
+        var agir = () => CheckoutCoreService.ExigirSubtotalVisto(
+            subtotal, [new ItemPedidoCheckout(item.Id, 2)], new Dictionary<Guid, CardapioItem> { [item.Id] = item });
+
+        if (aceita) agir.Should().NotThrow();
+        else agir.Should().Throw<PrecoAlteradoCheckoutException>().Which.SubtotalItens.Should().Be(24m);
+    }
+
+    [Theory]
     [InlineData(100)]
     [InlineData(int.MaxValue)]
     public void Quantidade_acima_do_teto_e_recusada(int qtd)

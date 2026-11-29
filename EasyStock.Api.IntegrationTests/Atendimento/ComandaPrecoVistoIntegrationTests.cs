@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
@@ -123,6 +124,53 @@ public sealed partial class PedidoConversaConcorrenciaTests
         corpo.Should().Contain("Coxinha").And.Contain("8,00").And.NotContain("Brigadeiro");
         var depois = await Estado(client, ajuste);
         (await Enviar(client, ajuste, depois.Revisao)).Total.Should().Be(33m, "2 × 10 do pedido + 8 + frete 5");
+    }
+
+    [SkippableFact]
+    public async Task Comanda_AtendenteConfirmaComPrecoNovo_RecusaEMantemOFreteCombinado()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory(Provedor(new()));
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory);
+        var token = await Link(factory, c.ConversaId);
+        var combinado = await FreteCombinadoSemHorario(client, token, c.ConversaId, c.CardapioItemId);
+        await Salvar(client, token, combinado,
+            RascunhoSemHorario(c.CardapioItemId) with { JanelaId = c.JanelaId, DataEntrega = c.DataEntrega });
+        await MudarPreco<CardapioItem>(factory, c.CardapioItemId, 12m);
+        var estado = await Estado(client, token);
+        var rota = $"/api/atendimento/conversas/{c.ConversaId}/comandas-cliente/{estado.LinkId}/confirmar-pedido";
+
+        var recusa = await client.PostAsJsonAsync(rota, new { estado.Revisao });
+
+        recusa.StatusCode.Should().Be(HttpStatusCode.Conflict, await recusa.Content.ReadAsStringAsync());
+        var depois = await Estado(client, token);
+        depois.FreteCombinado.Should().Be(13.5m);
+        var aceito = await client.PostAsJsonAsync(rota, new { depois.Revisao });
+        aceito.StatusCode.Should().Be(HttpStatusCode.OK, await aceito.Content.ReadAsStringAsync());
+        using var json = JsonDocument.Parse(await aceito.Content.ReadAsStringAsync());
+        json.RootElement.GetProperty("data").GetProperty("total").GetDecimal().Should().Be(37.5m, "2 × 12 + frete combinado 13,50");
+    }
+
+    [SkippableFact]
+    public async Task Comanda_RecusaPorPreco_MantemAEntregaACombinar()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory(Provedor(new()));
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory);
+        var token = await Link(factory, c.ConversaId);
+        var estado = await Estado(client, token);
+        await Salvar(client, token, estado,
+            RascunhoSemHorario(c.CardapioItemId) with { JanelaId = c.JanelaId, DataEntrega = c.DataEntrega });
+        estado = await Estado(client, token);
+        (await client.PostAsJsonAsync($"{Rota(token)}/encaminhar-entrega", new { estado.Revisao })).StatusCode.Should().Be(HttpStatusCode.OK);
+        await MudarPreco<CardapioItem>(factory, c.CardapioItemId, 12m);
+
+        var recusa = await client.PostAsJsonAsync($"{Rota(token)}/confirmar", new { estado.Revisao });
+
+        recusa.StatusCode.Should().Be(HttpStatusCode.Conflict, await recusa.Content.ReadAsStringAsync());
+        (await Estado(client, token)).EntregaACombinar.Should().BeTrue();
     }
 
     private static async Task MudarPreco<T>(WebApplicationFactory<Program> factory, Guid id, decimal preco) where T : class

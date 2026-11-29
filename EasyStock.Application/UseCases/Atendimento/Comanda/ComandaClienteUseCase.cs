@@ -490,10 +490,22 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         if (salvo?.Itens is not { } itens || PrecosVistosDaComanda.AvisoDeMudanca(itens, selecao, salvo.PrecosVistos) is not { } aviso)
             return null;
         var atualizado = salvo with { PrecosVistos = PrecosVistosDaComanda.Guardar(itens, selecao) };
-        link.SalvarRascunho(link.Revisao, JsonSerializer.Serialize(atualizado, Json), agora);
+        var revisaoRecusada = link.Revisao;
+        link.SalvarRascunho(revisaoRecusada, JsonSerializer.Serialize(atualizado, Json), agora);
         if (freteCombinado is { } frete) await GravarFreteCombinadoAsync(link, frete, ct);
+        await ManterEntregaACombinarAsync(link, revisaoRecusada, ct);
         await uow.CommitAsync();
         return aviso;
+    }
+
+    /// <summary>A marca "entrega a combinar" vale para uma revisão; a recusa não muda a seleção, então ela acompanha.</summary>
+    private async Task ManterEntregaACombinarAsync(LinkCardapioConversa link, int revisaoRecusada, CancellationToken ct)
+    {
+        var conversa = await conversas.ObterPorIdAsync(link.EmpresaId, link.ConversaId, ct)
+            ?? throw new LinkCardapioConversaIndisponivelException();
+        if (ContextoConversaJson.Ler<EntregaACombinarComanda>(conversa, RevisaoEntregaACombinar)
+            == new EntregaACombinarComanda(link.Id, revisaoRecusada))
+            ContextoConversaJson.Gravar(conversa, RevisaoEntregaACombinar, new EntregaACombinarComanda(link.Id, link.Revisao));
     }
 
     /// <summary>A revisão do rascunho subiu sem mudar o frete: o valor combinado passa a valer para a revisão nova.</summary>
