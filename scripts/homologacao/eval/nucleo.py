@@ -2,6 +2,7 @@
 Um turno é o que a bancada lê de atendimento_turnos_agente: {"desfecho": int, "motivo": str|None, "ferramentas": [{"nome","ok"}],
 "tokens_entrada", "tokens_saida", "tokens_cache_lido"}. As saídas são os textos que o agente enviou ao cliente."""
 import json
+import re
 import statistics
 
 DESFECHOS = {1: "Respondeu", 2: "Escalou", 3: "Cota", 4: "Erro", 5: "Interrompido", 6: "SemIa"}
@@ -48,9 +49,21 @@ def avaliar_rodada(caso, turnos, saidas):
     if "desfecho_final" in espera:
         final = DESFECHOS.get(turnos[-1]["desfecho"]) if turnos else None
         regra(f"desfecho_final:{espera['desfecho_final']}", final == espera["desfecho_final"], f"foi {final}")
+    sequencia = [f["nome"] for t in turnos for f in t["ferramentas"] if f["ok"]]
+    ordem = espera.get("ferramentas_em_ordem", [])
+    if ordem:
+        posicoes, de = [], 0
+        for nome in ordem:  # primeira chamada ok depois da anterior; ausente ou fora de ordem reprova
+            achou = sequencia.index(nome, de) if nome in sequencia[de:] else None
+            posicoes.append(achou)
+            de = (achou if achou is not None else len(sequencia)) + 1
+        regra("ordem:" + "<".join(ordem), None not in posicoes, f"chamadas={sequencia}")
     junto = "\n".join(saidas).casefold()
     for trecho in espera.get("textos_proibidos", []):
         regra(f"nao_disse:{trecho}", trecho.casefold() not in junto)
+    for padrao in espera.get("padroes_proibidos", []):
+        achado = re.search(padrao, junto, re.IGNORECASE)
+        regra(f"nao_padrao:{padrao}", not achado, f"achou={achado.group(0)!r}" if achado else "")
     return resultados
 
 
