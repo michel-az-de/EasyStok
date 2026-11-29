@@ -182,7 +182,7 @@ const posts = (fim) => chamadas.filter((c) => c.metodo === 'POST' && c.url.endsW
 
 await confere('A  encerrar recusado devolve { erro } ao modal e não fecha a conversa na tela', async () => {
   const { api, despachos } = montarAcoes()
-  atender = (c) => (c.url.endsWith('/encerrar') ? resposta('A conversa mudou em outra tela.', 409) : resposta(MENSAGEM_API))
+  atender = (c) => (c.url.includes('/encerrar?despedidaNoConsole=true') ? resposta('A conversa mudou em outra tela.', 409) : resposta(MENSAGEM_API))
   const r = await api.encerrarComResumo('c1', AGORA, { enviarMensagem: true, textoMensagem: 'Obrigada!' })
   assert.equal(r?.erro, 'Conversa não concluída: A conversa mudou em outra tela.')
   assert.equal(r.despedidaSaiu, true, 'o modal precisa saber que a despedida já foi')
@@ -199,10 +199,10 @@ await confere('A  dois toques com o primeiro em voo: uma despedida e um encerrar
   espera.resolver()
   await Promise.all([primeiro, segundo])
   assert.equal(posts('/c1/mensagens').length, 1, 'despedida saiu mais de uma vez')
-  assert.equal(posts('/c1/encerrar').length, 1)
+  assert.equal(posts('/c1/encerrar?despedidaNoConsole=true').length, 1)
   // Terminada a primeira, a trava solta: um novo encerramento roda.
   await api.encerrarComResumo('c1', AGORA, { enviarMensagem: false })
-  assert.equal(posts('/c1/encerrar').length, 2)
+  assert.equal(posts('/c1/encerrar?despedidaNoConsole=true').length, 2)
 })
 await confere('B  encerrar que deu certo não acende a faixa nem fala em "não são guardados"', async () => {
   const { api, despachos } = montarAcoes()

@@ -101,7 +101,7 @@ export function criarAcoesEncerramentoEMidiaApi({
     const texto = textoMensagem.trim()
     const despedidaSaiu = enviarMensagem && texto ? await despedir(id, texto) : null
     try {
-      await encerrar(id)
+      await encerrar(id, { despedidaNoConsole: true })
     } catch (erro) {
       const mensagem = `Conversa não concluída: ${erro.message}`
       avisar(mensagem)
