@@ -145,8 +145,11 @@ public class PedidosController(
 
     [HttpPost("/pedidos/json")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CriarJson([FromBody] CriarPedidoWebRequest req)
+    public async Task<IActionResult> CriarJson([FromBody] CriarPedidoWebRequest? req)
     {
+        // Sem [ApiController], corpo ou data que o desserializador não lê chega como nulo.
+        if (req is null) return PedidoIlegivel();
+
         if (req.ClienteId == null && string.IsNullOrWhiteSpace(req.NomeAdHoc))
             return BadRequest(new
             {
@@ -154,8 +157,12 @@ public class PedidosController(
                 error = new { code = "VALIDATION_ERROR", message = "Informe um cliente OU um nome ad-hoc." }
             });
 
+        // #3475: a tela manda a hora digitada (sem fuso, Brasília). Script antigo em cache manda UTC com Z, que passa igual.
+        DateTime? agendadoUtc;
+        try { agendadoUtc = req.AgendadoParaEm.HasValue ? BrazilTime.DeBrasiliaParaUtc(req.AgendadoParaEm.Value) : null; }
+        catch (ArgumentException) { return PedidoIlegivel(); } // hora que não existiu (virada do antigo horário de verão)
         var result = await svc.CriarAsync(req.ClienteId, req.NomeAdHoc, req.AptAdHoc, req.TelefoneAdHoc,
-            req.Observacoes, req.Itens, req.AgendadoParaEm);
+            req.Observacoes, req.Itens, agendadoUtc);
         if (!result.Success)
             return StatusCode(result.HttpStatus > 0 ? result.HttpStatus : 400, new
             {
@@ -169,6 +176,12 @@ public class PedidosController(
 
         return Ok(new { success = true, id = result.Data?.Id });
     }
+
+    private BadRequestObjectResult PedidoIlegivel() => BadRequest(new
+    {
+        success = false,
+        error = new { code = "VALIDATION_ERROR", message = "Não foi possível ler o pedido. Confira a data e a hora do agendamento e tente de novo." }
+    });
 
     [HttpPost("/pedidos/balcao.json")]
     [ValidateAntiForgeryToken]
