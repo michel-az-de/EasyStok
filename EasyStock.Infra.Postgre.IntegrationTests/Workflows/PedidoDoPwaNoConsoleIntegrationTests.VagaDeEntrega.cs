@@ -45,23 +45,31 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         await AparelhoManda(provider, s, "aguardando");
         await OcuparVagaAsync(s, await SemearJanelaAsync(s), DiaDaEntrega);
 
-        await RecusarGravacaoDeVagaAsync(recusar: true);
-        await EnviarEVincularComContextoLimpo(provider, s, "cancelado");
-        (await StatusNoErp(s)).Should().Be("cancelado");
-        (await VagasDoPedido(s)).Single().LiberadoEm.Should().BeNull();
+        var pedidoId = await PedidoDoErp(s);
+        try
+        {
+            await RecusarGravacaoDeVagaAsync(pedidoId, recusar: true);
+            await EnviarEVincularComContextoLimpo(provider, s, "cancelado");
+            (await StatusNoErp(s)).Should().Be("cancelado");
+            (await VagasDoPedido(s)).Single().LiberadoEm.Should().BeNull();
 
-        await RecusarGravacaoDeVagaAsync(recusar: false);
-        await AparelhoManda(provider, s, "cancelado");
-        (await VagasDoPedido(s)).Single().LiberadoEm.Should().NotBeNull("o status já estava cancelado, e o envio seguinte retoma");
+            await RecusarGravacaoDeVagaAsync(pedidoId, recusar: false);
+            await AparelhoManda(provider, s, "cancelado");
+            (await VagasDoPedido(s)).Single().LiberadoEm.Should().NotBeNull("o status já estava cancelado, e o envio seguinte retoma");
 
-        await RecusarGravacaoDeVagaAsync(recusar: true);
-        await EnviarEVincularComContextoLimpo(provider, s, "entregue");
-        (await VagasDoPedido(s)).Single().LiberadoEm.Should().NotBeNull();
-        (await Saldo(s)).Should().Be(8m, "a falha na vaga não impede a baixa que vem depois");
+            await RecusarGravacaoDeVagaAsync(pedidoId, recusar: true);
+            await EnviarEVincularComContextoLimpo(provider, s, "entregue");
+            (await VagasDoPedido(s)).Single().LiberadoEm.Should().NotBeNull();
+            (await Saldo(s)).Should().Be(8m, "a falha na vaga não impede a baixa que vem depois");
 
-        await RecusarGravacaoDeVagaAsync(recusar: false);
-        await AparelhoManda(provider, s, "entregue");
-        (await VagasDoPedido(s)).Single().LiberadoEm.Should().BeNull();
+            await RecusarGravacaoDeVagaAsync(pedidoId, recusar: false);
+            await AparelhoManda(provider, s, "entregue");
+            (await VagasDoPedido(s)).Single().LiberadoEm.Should().BeNull();
+        }
+        finally
+        {
+            await RecusarGravacaoDeVagaAsync(pedidoId, recusar: false);
+        }
     }
 
     [SkippableFact]
@@ -173,14 +181,21 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         return await db.VagasOcupadas.IgnoreQueryFilters().AsNoTracking().Where(v => v.PedidoId == pedidoId).ToListAsync();
     }
 
-    private async Task RecusarGravacaoDeVagaAsync(bool recusar)
+    /// <summary>
+    /// O banco do fixture é dividido com outras classes que rodam em paralelo: o gatilho vale só para as vagas
+    /// deste pedido.
+    /// </summary>
+    private async Task RecusarGravacaoDeVagaAsync(Guid pedidoId, bool recusar)
     {
-        await using var db = fixture.CreateDbContext();
-        await db.Database.ExecuteSqlRawAsync(recusar
-            ? """
+        var gatilho = $"recusa_vaga_{pedidoId:N}";
+        var sql = recusar
+            ? $"""
               CREATE OR REPLACE FUNCTION recusa_vaga() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'falha provocada'; END $$;
-              CREATE TRIGGER recusa_vaga BEFORE UPDATE ON vaga_ocupada FOR EACH ROW EXECUTE FUNCTION recusa_vaga();
+              CREATE TRIGGER {gatilho} BEFORE UPDATE ON vaga_ocupada FOR EACH ROW
+                  WHEN (to_jsonb(OLD)::text LIKE '%{pedidoId}%') EXECUTE FUNCTION recusa_vaga();
               """
-            : "DROP TRIGGER recusa_vaga ON vaga_ocupada;");
+            : $"DROP TRIGGER IF EXISTS {gatilho} ON vaga_ocupada;";
+        await using var db = fixture.CreateDbContext();
+        await db.Database.ExecuteSqlRawAsync(sql);
     }
 }
