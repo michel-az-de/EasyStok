@@ -2,12 +2,13 @@
    container; abaixo disso cada prato vira um bloco compacto. Filtros e links sem caixa; âmbar só no
    que está ativo ou pede atenção. */
 .aba {
-  --colunas: 72px minmax(0, 1fr) 7rem 4.5rem 4.5rem minmax(8rem, 12rem) 6rem;
-  display: grid; gap: var(--e-16); min-width: 0; container-type: inline-size;
+  --colunas: var(--toque) minmax(0, 1fr) 7rem 4.5rem 4.5rem minmax(8rem, 12rem) 6rem;
+  display: grid; gap: var(--e-2); min-width: 0; container-type: inline-size;
 }
-.cabecalho { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); flex-wrap: wrap; }
 .descricao { margin: 0; font-size: var(--t-apoio); line-height: var(--lh-corpo); color: var(--tinta-2); }
-.ferramentas { display: grid; gap: var(--e-3); }
+.ferramentas { display: grid; gap: var(--e-2); }
+/* #3490: filtros, contagem e ajuda na mesma linha. O balão de ajuda ancora nela. */
+.linhaFiltros { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-1) var(--e-3); min-width: 0; }
 
 .busca { display: flex; align-items: flex-end; gap: var(--e-3); }
 .campoBusca { position: relative; flex: 1; min-width: 0; }
@@ -23,12 +24,11 @@
 .filtro[aria-pressed='true'] { color: var(--marca-forte); background: var(--marca-claro); font-weight: 700; }
 .contagem { display: inline-grid; place-items: center; min-width: 20px; font-family: var(--f-dado); font-variant-numeric: tabular-nums; }
 
-.leitura { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2) var(--e-3); flex-wrap: wrap; font-size: var(--t-apoio); color: var(--tinta-2); }
+.leitura { flex: 1 1 18rem; display: flex; align-items: center; justify-content: space-between; gap: var(--e-2) var(--e-3); flex-wrap: wrap; font-size: var(--t-apoio); color: var(--tinta-2); }
 .contador { display: flex; align-items: center; gap: var(--e-3); flex-wrap: wrap; }
 .contador .link { min-height: 0; padding: 0 0 0 var(--e-3); border-left: var(--b-1) solid var(--linha-forte); border-radius: 0; background: transparent; color: var(--tinta-2); font-size: var(--t-apoio); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
 .contador .link:hover { color: var(--tinta); background: transparent; }
 /* O balão ancora na linha inteira, não no link: assim não vaza da tela quando a linha quebra. */
-.leitura { position: relative; }
 .ajuda { position: static; }
 .ajuda summary { list-style: none; cursor: pointer; min-height: var(--toque); align-content: center; text-decoration: underline; text-underline-offset: 3px; }
 .ajuda summary::-webkit-details-marker { display: none; }
@@ -44,7 +44,7 @@
 .colunas { display: none; }
 .lista { list-style: none; margin: 0; padding: 0; }
 .prato {
-  display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; column-gap: var(--e-3); align-items: center; min-width: 0; padding: var(--e-3) 0;
+  display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; column-gap: var(--e-3); align-items: center; min-width: 0; padding: var(--e-2) 0;
   grid-template-areas: 'foto resumo preco' 'foto pend pend' 'chaves chaves acoes' 'dica dica dica';
 }
 /* #2762: o prato responde ao ponteiro e ao foco por cor (o duplo clique abre o editor; a dica fica no nome). */
@@ -104,8 +104,14 @@ button.abrirFoto:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--marca-claro)
   .colunas > .colunaPrato { grid-column: 1 / span 2; text-align: left; }
   .colunas > .colunaPreco, .colunas > .colunaAcoes { text-align: right; }
   .colunas > span:nth-child(5) { text-align: left; }
-  .prato { grid-template-areas: none; padding: var(--e-2) 0; }
-  .abrirFoto { grid-area: auto; grid-column: 1; grid-row: 1; align-self: center; width: 72px; height: 60px; }
+  .prato { grid-template-areas: none; padding: var(--e-1) 0; }
+  /* #3490: linha de 49 px: foto do tamanho do alvo de toque, categoria e situação corridas, rótulo da categoria ao lado. */
+  .campoCategoria div:has(> label) { display: flex; align-items: center; gap: var(--e-2); }
+  .campoCategoria label { margin: 0; white-space: nowrap; }
+  .campoCategoria select { flex: 1; min-width: 0; }
+  .detalhe, .situacao { display: inline; margin: 0; }
+  .detalhe + .situacao::before { content: ' · '; }
+  .abrirFoto { grid-area: auto; grid-column: 1; grid-row: 1; align-self: center; width: var(--toque); height: var(--toque); }
   .resumo { grid-area: auto; grid-column: 2; grid-row: 1; }
   .preco { grid-area: auto; grid-column: 3; grid-row: 1; }
   .interruptores { display: contents; }

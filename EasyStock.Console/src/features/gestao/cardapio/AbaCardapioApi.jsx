@@ -116,11 +116,6 @@ export function AbaCardapioApi({ renderizarEditor }) {
 
   return (
     <div className={css.aba}>
-      <header className={css.cabecalho}>
-        <p className={css.descricao}>Fotos, preços e disponibilidade dos pratos.</p>
-        {temEditor && <Botao variante="primario" onClick={() => abrirEditor()}><MarcaIcone nome="adicionar" tamanho={20} />Novo prato</Botao>}
-      </header>
-
       <div className={css.ferramentas}>
         <div className={css.busca}>
           <div className={css.campoBusca}>
@@ -134,7 +129,9 @@ export function AbaCardapioApi({ renderizarEditor }) {
               { valor: '', rotulo: `Todas (${contagens.todas})` },
               ...contagens.categorias.map((c) => ({ valor: c.nome, rotulo: `${rotuloDaCategoria(c.nome)} (${c.total})` })),
             ]} /></div>}
+          {temEditor && <Botao variante="primario" onClick={() => abrirEditor()}><MarcaIcone nome="adicionar" tamanho={20} />Novo prato</Botao>}
         </div>
+        <div className={css.linhaFiltros}>
         <fieldset className={css.filtros}>
           <legend className="sr">Filtrar pratos</legend>
           {FILTROS_DO_CARDAPIO.map((f) => (
@@ -150,8 +147,9 @@ export function AbaCardapioApi({ renderizarEditor }) {
           </div>
           <details className={css.ajuda}>
             <summary>Entenda os controles</summary>
-            <p><strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. Um prato em validação só é oferecido pelo assistente depois de validado.</p>
+            <p>Fotos, preços e disponibilidade dos pratos. <strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. Um prato em validação só é oferecido pelo assistente depois de validado.</p>
           </details>
+        </div>
         </div>
       </div>
 

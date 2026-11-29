@@ -67,7 +67,7 @@ export function AbaPerdasApi() {
         {' '}<Botao variante="texto" icone="refresh-cw" disabled={enviando} onClick={gestao.recarregar}>Recarregar perdas</Botao>
       </p>}
       {/* #2081 (E11): a ação principal fica no topo, do tamanho do texto, como "Lançamento" no Caixa. */}
-      <div className={css.topo}>
+      <div className={`${css.topo} ${producao.topoDasPerdas}`}>
         {/* #2235 (banca B1): uma linha de resumo; as regras da loja ficam em "Saiba mais". */}
         <div className={css.resumo}>
           <p className={css.descricao}>O que se perdeu e por quê.</p>
@@ -85,7 +85,7 @@ export function AbaPerdasApi() {
       {gestao.vencidos.length > 0 && (
         <section className={css.aba} aria-label="Lotes vencidos">
           <span className={css.nome}>Vencidos com saldo</span>
-          <ul className={css.lista}>
+          <ul className={`${css.lista} ${producao.listaDasPerdas}`}>
             {gestao.vencidos.map((v) => (
               <li key={v.itemEstoqueId} className={css.linha}>
                 <div className={css.resumo}>
@@ -159,7 +159,7 @@ export function AbaPerdasApi() {
         {(resumo?.lancamentos ?? []).length === 0 ? (
           <Vazio variante="linha" titulo="Nenhuma perda no período. Use Lançar perda, no topo, para registrar a primeira." />
         ) : (
-          <ul className={css.lista}>
+          <ul className={`${css.lista} ${producao.listaDasPerdas}`}>
             {resumo.lancamentos.map((l) => (
               <li key={l.id} className={`${css.linha} ${css.linhaPerda}`}>
                 <div className={css.resumo}>
