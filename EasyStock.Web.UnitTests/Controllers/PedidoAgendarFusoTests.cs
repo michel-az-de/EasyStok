@@ -7,6 +7,8 @@ using EasyStock.Web.Services;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Formatters;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -97,5 +99,71 @@ public class PedidoAgendarFusoTests
 
         using var corpo = JsonDocument.Parse(captura.Corpo!);
         corpo.RootElement.GetProperty("agendadoParaEm").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    // #3475: criação pela tela. O corpo passa pelo desserializador do MVC, que decide o Kind da data;
+    // corpo que ele não lê chega ao controller como nulo.
+    private static async Task<CriarPedidoWebRequest?> LerComoOMvc(string json)
+    {
+        var http = new DefaultHttpContext();
+        http.Request.ContentType = "application/json";
+        http.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        var formatter = new SystemTextJsonInputFormatter(new JsonOptions(), NullLogger<SystemTextJsonInputFormatter>.Instance);
+        var contexto = new InputFormatterContext(http, "", new ModelStateDictionary(),
+            new EmptyModelMetadataProvider().GetMetadataForType(typeof(CriarPedidoWebRequest)),
+            (corpo, encoding) => new StreamReader(corpo, encoding));
+        var lido = await formatter.ReadAsync(contexto);
+        return lido.HasError ? null : (CriarPedidoWebRequest?)lido.Model;
+    }
+
+    [Theory]
+    [InlineData("2026-12-05T10:00")]          // a tela manda a hora digitada, de Brasília
+    [InlineData("2026-12-05T13:00:00.000Z")]  // script antigo em cache: já vem em UTC
+    [InlineData("2026-12-05T10:00:00-03:00")]
+    public async Task Criar_pela_tela_manda_a_API_o_instante_em_UTC(string enviadoPelaTela)
+    {
+        var captura = new Captura();
+        var controller = Montar(captura);
+        var req = await LerComoOMvc($$"""{"nomeAdHoc":"Cliente","agendadoParaEm":"{{enviadoPelaTela}}"}""");
+
+        var resposta = await controller.CriarJson(req!);
+
+        resposta.Should().BeOfType<OkObjectResult>();
+        using var corpo = JsonDocument.Parse(captura.Corpo!);
+        corpo.RootElement.GetProperty("agendadoParaEm").GetString().Should().Be("2026-12-05T13:00:00Z");
+    }
+
+    [Fact]
+    public async Task Criar_sem_agendamento_segue_mandando_nulo()
+    {
+        var captura = new Captura();
+        var controller = Montar(captura);
+        var req = await LerComoOMvc("""{"nomeAdHoc":"Cliente","agendadoParaEm":null}""");
+
+        await controller.CriarJson(req!);
+
+        using var corpo = JsonDocument.Parse(captura.Corpo!);
+        corpo.RootElement.GetProperty("agendadoParaEm").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Theory]
+    [InlineData("""{"nomeAdHoc":"Cliente","agendadoParaEm":"20266-12-05T10:00"}""")]
+    [InlineData("""{"nomeAdHoc":"Cliente","agendadoParaEm":""}""")]
+    [InlineData("{")]
+    [InlineData("null")]
+    [InlineData("""{"nomeAdHoc":"Cliente","agendadoParaEm":"2018-11-04T00:30"}""")] // hora que não existiu (horário de verão)
+    public async Task Criar_com_corpo_invalido_responde_400_no_formato_da_tela_sem_chamar_a_API(string json)
+    {
+        var captura = new Captura();
+        var controller = Montar(captura);
+        var req = await LerComoOMvc(json);
+
+        var resposta = await controller.CriarJson(req!);
+
+        var erro = resposta.Should().BeOfType<BadRequestObjectResult>().Subject;
+        using var corpo = JsonDocument.Parse(JsonSerializer.Serialize(erro.Value));
+        corpo.RootElement.GetProperty("success").GetBoolean().Should().BeFalse();
+        corpo.RootElement.GetProperty("error").GetProperty("message").GetString().Should().NotBeNullOrWhiteSpace();
+        captura.Corpo.Should().BeNull();
     }
 }
