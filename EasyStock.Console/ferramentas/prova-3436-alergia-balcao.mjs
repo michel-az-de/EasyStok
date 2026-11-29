@@ -148,7 +148,11 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     // Revisão 8: a pergunta muda de forma (", pode ser?", ", né?", sem "?", longa) e o verbo continua sem declarar nada.
     ['almoço fora, não posso comer', 'o peixe fica pra janta, pode ser?'], ['hoje não consigo comer', 'o peixe pode ficar pra amanhã'],
     ['a massa não pode ter ovo, né?', 'o molho leva creme de leite?'], ['comer muito ovo faz mal, né?'],
-    ['vocês não podem ter peixe na sexta pra eu buscar depois do trabalho?', 'e o bolo leva leite?']]) {
+    ['vocês não podem ter peixe na sexta pra eu buscar depois do trabalho?', 'e o bolo leva leite?'],
+    // Revisão 9: a palavra de saúde negada não é risco ("alguma alergia?" + "não, nenhuma alergia").
+    [{ dir: 'out', texto: 'Alguma alergia?' }, 'não, nenhuma alergia'], ['tira a cebola? não é alergia, só não gosto'],
+    ['não sou celíaca, é só dieta. tem pão?'], ['não tenho alergia nenhuma, pode mandar com leite?'],
+    [{ dir: 'out', texto: 'Tem alguma restrição?' }, 'alergia não, só não curto cebola'], ['sem alergia, manda o de sempre']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -164,7 +168,9 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
     // Revisão 5: o classificador também marca o risco que nenhuma pista pega.
     ['meu filho tem choque anafilático, o que tem hoje?'], ['tenho restrição a soja, tem algo?'],
     // Revisão 8: a pergunta na fala seguinte não apaga a declaração.
-    ['tenho restrição a soja', 'tem algo hoje?'], ['sou alérgica a camarão', 'o que tem hoje?']]) {
+    ['tenho restrição a soja', 'tem algo hoje?'], ['sou alérgica a camarão', 'o que tem hoje?'],
+    // Revisão 9: a negação de uma palavra não apaga a outra, nem o "não" de outro verbo.
+    ['ela não é alérgica, é celíaca'], ['ela não come ovo por alergia'], ['não posso comer glúten, sou celíaca']]) {
     const c = conversa('risco', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), true, falas.join(' / '))
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'perigo', falas.join(' / '))

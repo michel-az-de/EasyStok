@@ -178,8 +178,14 @@ const ITEM_RISCO = `${ARTIGO}(?:${ITENS})\\b`
 const RISCO_SEM_PISTA = '\\banafila\\w*|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + ITEM_RISCO
   + '|\\btracos?\\s+(?:de\\s+)?' + ITEM_RISCO + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + ITEM_RISCO
 const GATILHO_SEM_PISTA = new RegExp(RISCO_SEM_PISTA)
-const GATILHO_FORTE = new RegExp('\\b(?:alergi|alergic|intoleran|aplv|celiac|diabet|gestant|amament)\\w*|\\bgravid(?:[ao]s?|ez)\\b'
-  + '|' + RISCO_SEM_PISTA)
+const SAUDE = '(?:(?:alergi|alergic|intoleran|aplv|celiac|diabet|gestant|amament|anafila)\\w*|gravid(?:[ao]s?|ez)\\b)'
+const GATILHO_FORTE = new RegExp('\\b' + SAUDE + '|' + RISCO_SEM_PISTA)
+// Palavra de saúde negada não é risco: "não, nenhuma alergia", "não é alergia, só não gosto", "não sou celíaca",
+// "alergia não", "sem alergia" (revisão 9). Só o trecho negado sai; o resto da fala ainda conta ("ela não é
+// alérgica, é celíaca"). O "não" de outro verbo não nega ("ela não come ovo por alergia").
+const NEGACAO = new RegExp('\\bnenhum\\w*\\s+(?:\\w+\\s+)?' + SAUDE + '|\\b' + SAUDE + '\\s+(?:nao|nenhum\\w*)\\b'
+  + '|\\bsem\\s+(?:nenhum\\w*\\s+)?' + SAUDE
+  + '|\\bnao\\s+(?:\\w+\\s+)?(?:sou|tenho|tem|temos|e|eh|era|foi|ha|seja)\\s+(?:\\w+\\s+)?' + SAUDE, 'g')
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.
@@ -201,10 +207,11 @@ export function itemDaRestricao(conversa) {
   return rotulos.length <= 2 ? rotulos.join(' e ') : `${rotulos[0]}, ${rotulos[1]} e mais ${rotulos.length - 2}`
 }
 
-// Revisão da PR #3448: a cliente disse que é risco (alergia, intolerância, "não pode X"). Pergunta de ingrediente
-// ("leva queijo?", "opção vegana?", "sem cebola") é restrição para o classificador, mas não sobe nem fica vermelha.
+// Revisão da PR #3448: a cliente disse que é risco (alergia, intolerância, "restrição a X"). Pergunta de ingrediente
+// ("leva queijo?", "opção vegana?", "sem cebola") e verbo sozinho ("não pode comer glúten") são restrição para o
+// classificador, mas não sobem nem ficam vermelhos.
 export function restricaoForte(conversa) {
-  return GATILHO_FORTE.test(textoDoCliente(conversa))
+  return GATILHO_FORTE.test(textoDoCliente(conversa).replace(NEGACAO, ' '))
 }
 
 // Itens do cardápio citados nas últimas falas do cliente e que estão sem

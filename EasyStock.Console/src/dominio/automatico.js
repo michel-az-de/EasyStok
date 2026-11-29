@@ -422,8 +422,8 @@ const COBRANCA_SEM_PAGAMENTO = ['aguardando', 'expirada']
 
 // #3381: o aviso diz o que evitar ("Sem lactose: confira os ingredientes"), curto para caber sem corte no cabeçalho;
 // o motivo inteiro fica em `detalhe` (title e leitor de tela). Sem item reconhecido, o texto genérico de sempre.
-// #3436: é risco à saúde, então `perigo` (vermelho), acima da espera em âmbar. Pergunta de ingrediente sem
-// alergia nem "não pode" (revisão da PR #3448) fica em `aviso`.
+// #3436: é risco à saúde, então `perigo` (vermelho), acima da espera em âmbar. Pergunta de ingrediente e verbo
+// sem palavra de saúde ("não pode comer glúten"; revisão da PR #3448) ficam em `aviso`.
 export function avisoDeRestricao(item, forte = true) {
   const base = { chave: 'restricao', rotulo: 'Restrição alimentar', tom: forte ? 'perigo' : 'aviso' }
   if (!item) return { ...base, texto: MOTIVO_POR_INTENCAO.restricao }
@@ -431,8 +431,8 @@ export function avisoDeRestricao(item, forte = true) {
 }
 
 // #3436: a restrição alimentar está nas falas do cliente ainda sem resposta real. É o que sobe acima do
-// prazo estourado na fila; um "ok, obrigada" depois da resposta não conta, nem pergunta de ingrediente sem
-// alergia ou "não pode" (revisão da PR #3448). O risco se lê desde a reabertura, como o tom: a alérgica já
+// prazo estourado na fila; um "ok, obrigada" depois da resposta não conta, nem pergunta de ingrediente ou verbo
+// sem palavra de saúde (revisão da PR #3448). O risco se lê desde a reabertura, como o tom: a alérgica já
 // respondida que pergunta "o risoto leva?" sobe de novo.
 // #3374 (r2): a restrição vale para o pedido depois da resposta; fica com a conversa aberta, lida desde a última reabertura (#1600).
 const falasDesdeReabertura = (conversa) => {
