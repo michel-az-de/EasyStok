@@ -359,6 +359,8 @@ confere('a restrição dita vence a passagem do servidor; pergunta comum e respo
   assert.equal(motivo.tom, 'perigo')
   assert.equal(motivo.texto, 'Sem camarão: confira os ingredientes')
   assert.equal(motivoDePrecisar(doSite('Qual o horário de vocês?'), AGORA, false)?.chave, 'passagem')
+  // Restrição só de aviso (terceira pessoa, sem declarar) não vence a passagem.
+  assert.equal(motivoDePrecisar(doSite('A Ana é celíaca, tem pão?'), AGORA, false)?.chave, 'passagem')
   const respondida = doSite('Sou alérgica a camarão, tem prato sem?')
   respondida.mensagens.push({ id: 'r', dir: 'out', texto: 'Tem sim, o ravióli de queijo.', em: minutosAtras(1) })
   assert.equal(motivoDePrecisar(respondida, AGORA, false)?.chave, 'passagem')

@@ -522,12 +522,13 @@ export function motivoDePrecisar(conversa, agora, pausado = true, aberta = true,
   if (!conversa) return null
   if (foraDeAlcance(conversa)) return null
   // #3339 (R2F-03): o motivo genérico "Pergunta fora do roteiro" não vence um sinal específico
-  // (cobrança, devolução, valor). Só cede a eles; qualquer outro motivo da passagem segue na frente.
+  // (cobrança, devolução, valor). Só cede a eles; outro motivo da passagem segue na frente, salvo a
+  // restrição declarada e sem resposta (#3486).
   const passagem = passagemPendente(conversa)
     ? { chave: 'passagem', rotulo: 'Precisa de você', tom: 'aviso', texto: conversa.passagem.motivo ?? MOTIVO_PADRAO }
     : null
   if (passagem && passagem.texto !== MOTIVO_PERGUNTA_FORA_DO_ROTEIRO) {
-    return restricaoSemResposta(conversa) ? sinalUrgente(conversa, agora) : passagem
+    return (restricaoSemResposta(conversa) && sinalUrgente(conversa, agora)) || passagem
   }
   return aguardandoAbertura(conversa, aberta)
     ?? ocorrenciaPendente(conversa)
