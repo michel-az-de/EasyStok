@@ -242,3 +242,20 @@
   .grade:has(.organizando) { grid-template-columns: 1fr; }
   .nome { font-size: var(--t-forte); overflow-wrap: anywhere; }
 }
+
+/* #3459: o número da linha viva, maior, e os rostos da fila do Atendimento. Nada aqui recebe clique: o cartão é o link. */
+.numero { font-size: var(--t-titulo); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--tinta); }
+.pendencia[data-atencao] .numero { color: var(--alerta); }
+.apoioAtalho { grid-column: 2; font-size: var(--t-apoio); color: var(--tinta-2); overflow-wrap: anywhere; }
+.rostos { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); }
+.grupoRostos { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); min-width: 0; }
+.pilhaRostos { display: inline-flex; align-items: center; }
+.pilhaRostos > * { border-radius: var(--r-pilula); box-shadow: 0 0 0 2px var(--papel); }
+.pilhaRostos > * + * { margin-left: -4px; }
+.maisRostos {
+  display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 var(--e-1);
+  background: var(--preenchimento-forte); font-size: var(--t-apoio); font-weight: 700; color: var(--tinta);
+}
+.rotuloRostos, .leads { font-size: var(--t-apoio); color: var(--tinta-2); }
+/* Celular: o cartão tem duas colunas estreitas; os rostos usam a largura toda (sob o ícone) e o rótulo desce. */
+@media (max-width: 480px) { .rostos { grid-column: 1 / -1; } }
