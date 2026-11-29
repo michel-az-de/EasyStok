@@ -90,7 +90,11 @@ confere('no cartão e na barra, vermelho só para risco', () => {
   assert.match(caixa, /\.sinalPrazo\s*\{[^}]*color:\s*var\(--alerta\)/, 'relógio do prazo em âmbar')
   assert.match(caixa, /\.topo time\.horaAtrasada\s*\{[^}]*color:\s*var\(--alerta\)/, 'hora do prazo em âmbar')
   const atendimento = readFileSync(new URL('../src/features/atendimento/atendimento.module.css', import.meta.url), 'utf8')
-  assert.match(atendimento, /\.modoTextoAviso\s*\{[^}]*color:\s*var\(--erro\)/, 'frase da restrição em vermelho')
+  // Revisão da PR #3448: a frase acompanha o tom; pergunta de ingrediente fica no âmbar de sempre (#3384).
+  assert.match(atendimento, /\.modoTextoAviso\s*\{[^}]*color:\s*var\(--alerta\)/, 'frase da restrição em âmbar por padrão')
+  assert.match(atendimento, /\.modoTextoRisco\s*\{[^}]*color:\s*var\(--erro\)/, 'frase do risco em vermelho')
+  const barra = readFileSync(new URL('../src/features/atendimento/BarraModo.jsx', import.meta.url), 'utf8')
+  assert.match(barra, /resumo\.tom === 'perigo'[^\n]*modoTextoRisco/, 'a frase só fica vermelha no tom perigo')
 })
 
 const elogio = () => conversa('elogio', 40, ['Ficou lindo! Posso postar no story?'], { slaMinutos: 5 })
@@ -105,6 +109,26 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     assert.equal(ids(ordenarBalcao([c, elogio()], AGORA, { aba: 'precisa', ordenacao: 'urgencia' }))[0], 'elogio', texto)
   }
   assert.equal(restricaoSemResposta(conversa('a', 3, ['Sou alérgica a pimenta, tem algo sem?'], { slaMinutos: 30 })), true)
+})
+
+// Revisão do delta da PR #3448: risco declarado sem "alergia" também sobe e fica vermelho.
+confere('risco dito de outro jeito sobe e fica vermelho', () => {
+  for (const texto of ['ela não pode consumir glúten', 'meu filho não pode ter leite', 'não posso com lactose',
+    'não posso nada com leite', 'não pode comer gergelim', 'sou diabética, o bolo leva açúcar?',
+    'estou grávida, o queijo é pasteurizado?', 'tem traço de amendoim?', 'contaminação cruzada com amendoim?']) {
+    const c = conversa('risco', 3, [texto], { slaMinutos: 30 })
+    assert.equal(restricaoSemResposta(c), true, texto)
+    assert.equal(sinalUrgente(c, AGORA)?.tom, 'perigo', texto)
+  }
+})
+
+confere('gatilho numa fala e item na seguinte; alérgica já respondida que pergunta de novo', () => {
+  assert.equal(restricaoSemResposta(conversa('a', 3, ['meu filho não pode comer', 'glúten'], { slaMinutos: 30 })), true)
+  assert.equal(itemDaRestricao(fala('sou alérgica a', 'camarão')), 'camarão')
+  const deNovo = conversa('denovo', 2, ['Sou alérgica a camarão', { dir: 'out', texto: 'Anotado!' }, 'o risoto leva?'],
+    { slaMinutos: 30 })
+  assert.equal(restricaoSemResposta(deNovo), true)
+  assert.equal(sinalUrgente(deNovo, AGORA)?.tom, 'perigo')
 })
 
 confere('restrição sem resposta sobe acima do prazo estourado, em qualquer ordem', () => {

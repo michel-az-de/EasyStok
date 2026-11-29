@@ -432,19 +432,22 @@ export function avisoDeRestricao(item, forte = true) {
 
 // #3436: a restrição alimentar está nas falas do cliente ainda sem resposta real. É o que sobe acima do
 // prazo estourado na fila; um "ok, obrigada" depois da resposta não conta, nem pergunta de ingrediente sem
-// alergia ou "não pode" (revisão da PR #3448).
+// alergia ou "não pode" (revisão da PR #3448). O risco se lê desde a reabertura, como o tom: a alérgica já
+// respondida que pergunta "o risoto leva?" sobe de novo.
+// #3374 (r2): a restrição vale para o pedido depois da resposta; fica com a conversa aberta, lida desde a última reabertura (#1600).
+const falasDesdeReabertura = (conversa) => {
+  const todas = conversa.mensagens ?? []
+  return todas.slice(todas.findLastIndex((m) => m.reabertura) + 1).filter((m) => m.texto)
+}
 export function restricaoSemResposta(conversa) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
-  return pendentes.length > 0 && restricaoForte({ mensagens: pendentes })
-    && sinalDoCliente({ ...conversa, mensagens: pendentes }).paraDona === 'restricao'
+  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }).paraDona === 'restricao'
+    && restricaoForte({ mensagens: falasDesdeReabertura(conversa) })
 }
 
 export function sinalUrgente(conversa, agora) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
-  // #3374 (r2): a restrição vale para o pedido depois da resposta; fica com a conversa aberta, lida desde a última reabertura (#1600).
-  const todas = conversa.mensagens ?? []
-  const desde = todas.findLastIndex((m) => m.reabertura) + 1
-  const comTexto = todas.slice(desde).filter((m) => m.texto)
+  const comTexto = falasDesdeReabertura(conversa)
   const restricaoDita = comTexto.length > 0 && sinalDoCliente({ ...conversa, mensagens: comTexto }).paraDona === 'restricao'
   const restricao = avisoDeRestricao(restricaoDita ? itemDaRestricao({ mensagens: comTexto }) : null,
     restricaoForte({ mensagens: comTexto }))

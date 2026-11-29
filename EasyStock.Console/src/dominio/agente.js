@@ -150,15 +150,22 @@ const ARTIGO = '(?:(?:o|a|os|as|de|do|da|dos|das)\\s+)?'
 // Revisão da PR #3448: ", nem" e "e nem" também ligam ("não pode glúten, nem lactose").
 const SEPARADOR = '(?:\\s*,\\s*(?:(?:e|ou|nem)\\s+)?|\\s+(?:e|ou|nem)\\s+(?:nem\\s+)?)'
 const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
-const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*' + LISTA
-  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer\\s+|beber\\s+|tomar\\s+|ingerir\\s+)?' + LISTA
-  + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+' + LISTA
-  + '|\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+' + LISTA
+// O item pode vir na fala seguinte ao gatilho ("sou alérgica a" + "camarão"); a lista, não (revisão da PR #3448).
+const LISTA_DEPOIS = '(?:\\.\\s+)?' + LISTA
+const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*' + LISTA_DEPOIS
+  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer\\s+|beber\\s+|tomar\\s+|ingerir\\s+)?' + LISTA_DEPOIS
+  + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+' + LISTA_DEPOIS
+  + '|\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+' + LISTA_DEPOIS
   + '|\\b(celiac)\\w*', 'g')
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
 const NOME_SOLTO = new RegExp(NOME, 'g')
-// Gatilho forte sem a flag g (test não guarda lastIndex): alergia, intolerância, celíaco, anafilaxia ou "não pode X".
-const GATILHO_FORTE = new RegExp(PADRAO_FORTE.source + '|\\b(?:alergi|alergic|intoleran|anafila)\\w*')
+// Risco declarado, sem a flag g (test não guarda lastIndex). Tudo o que o classificador chama de restrição, menos a
+// pergunta de ingrediente solta: alergia, intolerância, condição de saúde e alérgeno do #1613, "não pode/não come",
+// traço e contaminação, "parei com X".
+const GATILHO_FORTE = new RegExp(PADRAO_FORTE.source + '|' + PADRAO_NAO_PODE_COMER.source
+  + '|\\bnao\\s+(?:pode|posso|podem|podemos|consigo|consegue)\\b'
+  + '|\\b(?:alergi|alergic|intoleran|anafila|diabet|gravid|gestant|amament|traco|contaminac)\\w*'
+  + '|\\b(?:amendoim|castanha|crustace|frutos\\s+do\\s+mar)')
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.

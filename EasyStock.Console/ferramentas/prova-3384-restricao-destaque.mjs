@@ -25,6 +25,6 @@ assert.match(barra, /motivo === 'restricao'/, 'a barra destaca a frase da restri
 const estilo = readFileSync(new URL('../src/features/atendimento/atendimento.module.css', import.meta.url), 'utf8')
 const regra = estilo.match(/\.modoTextoAviso\s*\{([^}]*)\}/)
 assert.ok(regra, 'existe o tom de aviso da frase')
-assert.match(regra[1], /var\(--erro\)/, 'cor de risco (#3436), não laranja de ação')
+assert.match(regra[1], /var\(--alerta\)/, 'cor de aviso, não laranja de ação')
 assert.doesNotMatch(regra[1], /border-left|--marca/, 'sem borda só à esquerda e sem a cor de ação')
 console.log('prova-3384-restricao-destaque: ok')

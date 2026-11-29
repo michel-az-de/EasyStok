@@ -45,7 +45,8 @@ async function abrirComTexto() {
   const pagina = await contexto.newPage()
   await pagina.goto(`${origem}/#/m/atendimento/balcao`, { waitUntil: 'networkidle', timeout: 120_000 })
   await pagina.waitForSelector('[class*=contextoLinha]', { timeout: 30_000 })
-  await pagina.locator('[class*=contextoLinha]').nth(2).click()
+  // #3436: a restrição sobe na fila e a 3ª posição mudou; a prova abre a mesma conversa de antes pelo motivo.
+  await pagina.locator('[class*=contextoLinha]').filter({ hasText: 'Problema no pedido' }).first().click()
   await pagina.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
   await pagina.waitForTimeout(400)
   const campo = pagina.getByRole('textbox', { name: 'Mensagem para o cliente' })
