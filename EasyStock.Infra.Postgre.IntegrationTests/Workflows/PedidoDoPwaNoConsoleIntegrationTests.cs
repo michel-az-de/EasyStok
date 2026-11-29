@@ -759,7 +759,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
         await acao(scope.ServiceProvider);
     }
 
-    private ServiceProvider BuildProductionProvider()
+    private ServiceProvider BuildProductionProvider(string? conexao = null)
     {
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
@@ -769,7 +769,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
         services.AddSingleton(Substitute.For<ICurrentUserAccessor>());
         services.AddMemoryCache();
         services.AddSingleton(Substitute.For<EasyStock.Application.Ports.Output.ICacheService>());
-        services.AddEasyStockPostgreInfrastructure(fixture.ConnectionString, config);
+        services.AddEasyStockPostgreInfrastructure(conexao ?? fixture.ConnectionString, config);
         services.AddEasyStockApplication();
         // Criar pedido registra o endereço de entrega; CEP e geocoding são registrados pela API (#1560).
         services.AddSingleton(Substitute.For<ICepLookupClient>());
