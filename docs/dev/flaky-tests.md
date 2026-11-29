@@ -10,6 +10,19 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ⚠️ TOLERADO (#3488): provas 3339-envio-duplo e 3381-medida falharam 1 vez no job qualidade
+
+Duas provas falharam na mesma execução do job `qualidade` (workflow `console`), em 29/11/2026. Na reexecução do mesmo commit, as duas passaram. A causa não foi investigada.
+
+- **Quando promover a corrigir:** segunda falha de qualquer das duas provas abre correção.
+
+| Execução | Commit | Prova e linha | Erro |
+|---|---|---|---|
+| run 46235436889, 1ª tentativa | `936fbdc06` | `prova-3339-envio-duplo.mjs` (linha não aparece no log) | `b. o duplo clique em Enviar não pede o microfone`: "o microfone foi pedido 1 vez(es)  1 !== 0" |
+| run 46235436889, 1ª tentativa | `936fbdc06` | `prova-3381-medida.mjs` (linha não aparece no log) | `FALHA prova-3381-medida.mjs (código 1)`; a linha do erro não aparece no log |
+
+---
+
 ## ✅ CORRIGIDO (#3413): o prazo do Ctrl+clique da prova do sino contava antes do clique
 
 A `prova-3394-avisos-no-sino.mjs` caiu 1 vez no passo 9c (linha 449 naquele commit), com "o Ctrl+clique não abriu
@@ -473,14 +486,3 @@ Não é teste flaky, é bloqueio da máquina local. Fica aqui porque aparece com
 - **Não marcar teste como flaky sem documentar aqui.** Sem entrada neste arquivo + comment no próprio teste, o "sabe-se que é flaky" não é compartilhável (e some quando a memória do dev some).
 - **`[Trait("Category","Flaky")]`** não é usado intencionalmente — flaky deve ser visível em qualquer run, não escondido em categoria opcional.
 - **Re-run automático em CI:** não há. Teste desta lista que voltar a falhar é corrigido, não repetido.
-
----
-
-## EM OBSERVAÇÃO (#3488): provas 3339-envio-duplo e 3381-medida falharam 1 vez no job qualidade
-
-Uma falha em uma execução do job `qualidade` (workflow `console`), em 29/11/2026. Na reexecução do mesmo commit, as duas provas passaram. A causa não foi investigada.
-
-| Execução | Commit | Prova e linha | Erro |
-|---|---|---|---|
-| run 46235436889, 1ª tentativa | `936fbdc06` | `prova-3339-envio-duplo.mjs` (linha não aparece no log) | `b. o duplo clique em Enviar não pede o microfone`: "o microfone foi pedido 1 vez(es)  1 !== 0" |
-| run 46235436889, 1ª tentativa | `936fbdc06` | `prova-3381-medida.mjs` (linha não aparece no log) | `FALHA prova-3381-medida.mjs (código 1)`; a linha do erro não aparece no log |
