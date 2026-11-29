@@ -1,6 +1,6 @@
 # mcp-baba
 
-Servidores MCP da Casa da Baba. Spec: [docs/plan/mcp-casa-da-baba](../../docs/plan/mcp-casa-da-baba/README.md). Roda na maquina de quem usa. Excecao: o `baba-diag` tambem esta publicado em `https://mcp.easystok.online/diag`, com token por pessoa ([ADR-0069](../../docs/adr/0069-mcp-baba-diag-remoto-com-token.md), #3062).
+Servidores MCP da Casa da Baba. Spec: [docs/plan/mcp-casa-da-baba](../../docs/plan/mcp-casa-da-baba/README.md). Roda na maquina de quem usa. Excecao: o `baba-diag` tambem esta publicado em `https://mcp.92.113.33.60.sslip.io/diag`, com token por pessoa ([ADR-0069](../../docs/adr/0069-mcp-baba-diag-remoto-com-token.md), #3062).
 
 ## Usar o baba-diag remoto (outro computador, so Claude Code)
 
@@ -8,7 +8,7 @@ Servidores MCP da Casa da Baba. Spec: [docs/plan/mcp-casa-da-baba](../../docs/pl
 2. Na maquina da pessoa:
 
 ```bash
-claude mcp add --transport http --scope user baba-diag https://mcp.easystok.online/diag --header "Authorization: Bearer <token>"
+claude mcp add --transport http --scope user baba-diag https://mcp.92.113.33.60.sslip.io/diag --header "Authorization: Bearer <token>"
 claude mcp list   # baba-diag: ... Connected
 ```
 

@@ -24,6 +24,8 @@ registerHooks({
 const { itemDaRestricao, restricaoForte } = await import('../src/dominio/agente.js')
 const { avisoDeRestricao, motivoDePrecisar, restricaoSemResposta, sinalUrgente } = await import('../src/dominio/automatico.js')
 const { ordenarBalcao, proximaDaFila } = await import('../src/dominio/conversa.js')
+const { MOTIVO_PERGUNTA_FORA_DO_ROTEIRO } = await import('../src/dominio/mensagem.js')
+const { mensagemDaApi } = await import('../src/infra/api/traducaoConversas.js')
 
 let passou = 0
 const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + descricao) }
@@ -337,6 +339,34 @@ confere('"ok, obrigada" depois da resposta não devolve a conversa ao topo', () 
     'Sou alérgica a ovo', { dir: 'out', texto: 'Anotado, vai sem ovo.' }, 'ok, obrigada',
   ], { slaMinutos: 30, passagem: { motivo: 'z', assumida: false } })
   assert.deepEqual(ids(ordenarBalcao([respondida, elogio()], AGORA, { aba: 'precisa' })), ['elogio', 'respondida'])
+})
+
+// #3486: a passagem do servidor (telefone do chat do site já cadastrado) escondia a restrição até alguém assumir.
+// Mesma sequência da conversa 32 de produção (29/11), traduzida como a API traduz.
+const PASSAGEM_DO_SITE = 'Telefone do formulário do site já tem cadastro: confira a pessoa antes de atender.'
+const daApi = (direcao, autor, texto, extra = {}) => mensagemDaApi({ id: texto, direcao, autor, texto, enviadaEm: minutosAtras(3), tipoConteudo: 'Texto', ...extra })
+const doSite = (fala, extra = {}) => conversa('site', 3, [
+  daApi('Saida', 'Sistema', 'escalado para a dona: ' + PASSAGEM_DO_SITE, { status: 'Pendente', externoId: null }),
+  daApi('Entrada', 'Cliente', fala),
+  daApi('Saida', 'Sistema', 'Recebemos sua mensagem. A equipe da loja responde por aqui.', { status: 'Enviada', externoId: 'chatsite:recepcao:6e' }),
+], { passagem: { motivo: PASSAGEM_DO_SITE, origem: 'chat-site', assumida: false }, ...extra })
+
+confere('a restrição dita vence a passagem do servidor; pergunta comum e resposta dada seguem como passagem', () => {
+  const alergica = doSite('Sou alérgica a camarão, tem prato sem?')
+  assert.deepEqual(alergica.mensagens.map((m) => m.dir), ['sistema', 'in', 'sistema'])
+  const motivo = motivoDePrecisar(alergica, AGORA, false)
+  assert.equal(motivo?.chave, 'restricao')
+  assert.equal(motivo.tom, 'perigo')
+  assert.equal(motivo.texto, 'Sem camarão: confira os ingredientes')
+  assert.equal(motivoDePrecisar(doSite('Qual o horário de vocês?'), AGORA, false)?.chave, 'passagem')
+  // Restrição só de aviso (terceira pessoa, sem declarar) não vence a passagem.
+  assert.equal(motivoDePrecisar(doSite('A Ana é celíaca, tem pão?'), AGORA, false)?.chave, 'passagem')
+  const respondida = doSite('Sou alérgica a camarão, tem prato sem?')
+  respondida.mensagens.push({ id: 'r', dir: 'out', texto: 'Tem sim, o ravióli de queijo.', em: minutosAtras(1) })
+  assert.equal(motivoDePrecisar(respondida, AGORA, false)?.chave, 'passagem')
+  // A passagem genérica já cedia à restrição (#3339); segue igual.
+  const generica = doSite('Sou alérgica a camarão, tem prato sem?', { passagem: { motivo: MOTIVO_PERGUNTA_FORA_DO_ROTEIRO, assumida: false } })
+  assert.equal(motivoDePrecisar(generica, AGORA, false)?.chave, 'restricao')
 })
 
 console.log(`prova-3436-alergia-balcao: ${passou} ok`)
