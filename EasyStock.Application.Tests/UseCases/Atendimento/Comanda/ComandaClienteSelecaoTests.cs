@@ -118,6 +118,20 @@ public class ComandaClienteSelecaoTests
         await nova.Should().ThrowAsync<RegraDeDominioVioladaException>();
     }
 
+    // #3478: "sem porção" e a porção padrão são a mesma; na comanda passavam como linhas diferentes e somavam 198.
+    [Fact]
+    public async Task SemPorcaoEPorcaoPadrao_SomandoMaisDe99_SaoRecusadas()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var p300 = CardapioItemVariacao.Criar(c.CardapioItem.Id, "300 g", 28m, ordemExibicao: 0, ehPadrao: true);
+        c.CardapioItem.AdicionarVariacao(p300);
+
+        var agir = () => Sut(c).SelecionarAsync(c.Storefront.EmpresaId,
+            [new(c.CardapioItemId, 99), new(c.CardapioItemId, 99, null, p300.Id)], null, CancellationToken.None);
+
+        await agir.Should().ThrowAsync<RegraDeDominioVioladaException>().WithMessage("*99*");
+    }
+
     // ── comanda-07: o rascunho valida o que o envio valida, sem deixar o JSON crescer até o limite do servidor ──
 
     private static RascunhoComandaCliente Rascunho(string? nome = null, string? telefone = null, EnderecoCheckout? endereco = null) =>

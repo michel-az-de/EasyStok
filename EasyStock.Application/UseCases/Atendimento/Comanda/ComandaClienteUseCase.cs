@@ -823,7 +823,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         IReadOnlyDictionary<Guid, CardapioItem> menu, bool validar)
     {
         var mantidas = validar ? LinhasMantidas(itens, pedido) : new HashSet<(Guid, Guid?)>();
-        return itens.Select(i =>
+        var selecao = itens.Select(i =>
         {
             if (!menu.TryGetValue(i.CardapioItemId, out var prato))
             {
@@ -836,6 +836,9 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             return new ItemSelecionadoComanda(i.CardapioItemId, porcao?.Id, prato.NomeEfetivo() ?? "", i.Qtd,
                 anterior?.PrecoUnitario ?? porcao?.PrecoStorefront ?? prato.PrecoEfetivo(), i.Observacao?.Trim());
         }).ToList();
+        // #3478: "sem porção" e a porção padrão chegam aqui como a mesma; a soma delas respeita o teto.
+        if (validar) CheckoutCoreService.ExigirTetoPorPorcao(selecao.Select(s => (s.CardapioItemId, s.VariacaoId, s.Qtd)));
+        return selecao;
     }
 
     // O ChatSite entrega a saída persistida pelo GET/SSE. O lock da conversa/link e a chave do marco

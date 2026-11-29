@@ -47,8 +47,9 @@ public sealed class CheckoutSiteUseCase(
                 Observacoes = endereco?.Snapshot(input.Observacoes) ?? input.Observacoes }, ct,
                 (id, token) => CheckpointAsync(sessao, conversa, key, hash, id, token),
                 TravaIdentidade(sessao, conversa));
-            await RegistrarAsync(key, hash, result.PedidoId, result.InitPointUrl, ct);
-            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, ct);
+            // #3478: o pedido já tem cobrança; a página fechada não pode impedir a resposta de ficar gravada.
+            await RegistrarAsync(key, hash, result.PedidoId, result.InitPointUrl, CancellationToken.None);
+            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, CancellationToken.None);
             return result;
         }
         catch (Exception ex) when (FalhaRecuperavel(ex))
@@ -86,8 +87,8 @@ public sealed class CheckoutSiteUseCase(
                 Observacoes = endereco?.Snapshot(input.Observacoes) ?? input.Observacoes }, ct,
                 (id, token) => CheckpointAsync(sessao, conversa, key, hash, id, token),
                 TravaIdentidade(sessao, conversa));
-            await RegistrarAsync(key, hash, result.PedidoId, result.LinkPagamento ?? "sem-cobranca", ct);
-            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, ct);
+            await RegistrarAsync(key, hash, result.PedidoId, result.LinkPagamento ?? "sem-cobranca", CancellationToken.None);
+            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, CancellationToken.None);
             return result;
         }
         catch (Exception ex) when (FalhaRecuperavel(ex))
@@ -139,7 +140,7 @@ public sealed class CheckoutSiteUseCase(
                 .LastOrDefault(c => c.EmpresaId == empresaId && c.PedidoId == pedidoId && c.EstaPendente
                     && c.ExpiraEm > relogio.GetUtcNow().UtcDateTime && c.LinkPagamento is not null);
             if (cobranca is null) throw;
-            await RegistrarAsync(chave, hash, pedidoId, cobranca.LinkPagamento!, ct);
+            await RegistrarAsync(chave, hash, pedidoId, cobranca.LinkPagamento!, CancellationToken.None);
             return new CheckoutCriadoDto(pedidoId, cobranca.LinkPagamento!,
                 (int)(cobranca.ExpiraEm!.Value - relogio.GetUtcNow().UtcDateTime).TotalSeconds);
         }

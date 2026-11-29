@@ -79,7 +79,7 @@ public sealed class DesfazerReservaIntegrationTests(PostgreSqlDatabaseFixture fi
         await ocupar.Should().NotThrowAsync();
     }
 
-    private static CheckoutCoreService Nucleo(EasyStockDbContext db)
+    internal static CheckoutCoreService Nucleo(EasyStockDbContext db)
     {
         var storefronts = Substitute.For<IStorefrontRepository>();
         return new CheckoutCoreService(

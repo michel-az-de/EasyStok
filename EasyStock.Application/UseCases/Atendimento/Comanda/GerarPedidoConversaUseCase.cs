@@ -96,7 +96,7 @@ public sealed class GerarPedidoConversaUseCase(
             input.Observacoes, input.FreteCombinado, VinculoRevisaoEsperada: input.VinculoRevisao), ct);
 
         var cobranca = await CobrancaDoPedidoReservado.CobrarAsync(gerarCobranca, trocarForma, reservado, conversa.Id, forma,
-            QuemCobra.Atendente, input.UsuarioNome ?? "console", ct);
+            QuemCobra.Atendente, input.UsuarioNome ?? "console");
         var texto = TextoAoCliente(reservado, input.DataEntrega, forma, cobranca);
         var agora = relogio.GetUtcNow().UtcDateTime;
         var naFila = input.EnviarAoCliente && foraDaJanela is not null && ResumoPedidoForaDaJanela.Atende(conversa, agora)

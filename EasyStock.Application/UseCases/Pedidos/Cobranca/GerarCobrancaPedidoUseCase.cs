@@ -75,7 +75,8 @@ public sealed record CobrancaPedidoResult(
 /// <para>
 /// Falha ou timeout (5 s) do Mercado Pago: <see cref="MercadoPagoIndisponivelException"/>, nenhuma cobrança
 /// gravada. No pedido recém-reservado, a reserva é desfeita antes de relançar (#1301): pedido cancelado com
-/// motivo <c>mercado_pago_indisponivel</c> e vaga liberada, porque sem cobrança nenhum job o alcança.
+/// motivo <c>mercado_pago_indisponivel</c> e vaga liberada, porque sem cobrança nenhum job o alcança. Outra falha
+/// com o pedido recém-reservado desfaz do mesmo modo, com motivo <c>cobranca_falhou</c> (#3478).
 /// </para>
 /// </summary>
 public sealed class GerarCobrancaPedidoUseCase(
@@ -98,10 +99,11 @@ public sealed class GerarCobrancaPedidoUseCase(
     private static readonly TimeSpan MpTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// Pedido recém-criado pelo núcleo do checkout (site ou conversa). Se o Mercado Pago não responde, desfaz a
-    /// reserva e relança <see cref="MercadoPagoIndisponivelException"/> (#1301).
+    /// Pedido recém-criado pelo núcleo do checkout (site ou conversa). Cobrança que não sai, seja porque o Mercado
+    /// Pago não responde (#1301) ou porque a gravação falhou (#3478), desfaz a reserva e relança o erro. Não recebe o
+    /// token da requisição: o pedido já existe, e a página fechada no meio da chamada não pode deixá-lo sem cobrança.
     /// </summary>
-    public async Task<CobrancaPedidoResult> ExecuteAsync(PedidoReservado reservado, Guid? conversaId, CancellationToken ct = default)
+    public async Task<CobrancaPedidoResult> ExecuteAsync(PedidoReservado reservado, Guid? conversaId)
     {
         ArgumentNullException.ThrowIfNull(reservado);
         var itens = reservado.Itens.Append(reservado.ItemFrete).ToList();
@@ -111,11 +113,17 @@ public sealed class GerarCobrancaPedidoUseCase(
             RetornoWhatsApp: reservado.Storefront.LinkWhatsAppPedidos());
         try
         {
-            return await CobrarAsync(dados, conversaId, tentativa: 1, ct);
+            return await CobrarAsync(dados, conversaId, tentativa: 1, CancellationToken.None);
         }
         catch (MercadoPagoIndisponivelException)
         {
             await DesfazerReservaAsync(reservado);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Cobranca nao-gravada pedidoId={PedidoId}", reservado.Pedido.Id);
+            await DesfazerSemCobrancaAsync(reservado);
             throw;
         }
     }
@@ -131,10 +139,55 @@ public sealed class GerarCobrancaPedidoUseCase(
         {
             await checkoutCore.DesfazerReservaAsync(
                 reservado, CheckoutCoreService.MotivoMercadoPagoIndisponivel, CancellationToken.None);
+            reservado.ReservaDesfeita = true;
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Cobranca reserva-nao-desfeita pedidoId={PedidoId}", reservado.Pedido.Id);
+        }
+    }
+
+    /// <summary>
+    /// #3478: "na entrega" que falhou. Com alguma cobrança gravada o erro veio depois do commit e o pedido fica; sem
+    /// nenhuma, desfaz a reserva.
+    /// </summary>
+    public Task DesfazerSeNadaFoiCobradoAsync(PedidoReservado reservado, Exception falha)
+    {
+        ArgumentNullException.ThrowIfNull(reservado);
+        logger.LogError(falha, "Cobranca na-entrega-falhou pedidoId={PedidoId}", reservado.Pedido.Id);
+        return DesfazerSemCobrancaAsync(reservado, manterSeHouverCobranca: true);
+    }
+
+    /// <summary>
+    /// #3478: a falha veio com o pedido já reservado, fora do Mercado Pago. Descarta o que não gravou, relê o pedido
+    /// sob trava e só desfaz o que ainda espera pagamento; link já gravado é cancelado junto. O mesmo da comanda.
+    /// </summary>
+    private async Task DesfazerSemCobrancaAsync(PedidoReservado reservado, bool manterSeHouverCobranca = false)
+    {
+        var (empresaId, pedidoId) = (reservado.Pedido.EmpresaId, reservado.Pedido.Id);
+        try
+        {
+            // O que falhou de gravar não pode voltar no commit da compensação.
+            unitOfWork.DescartarAlteracoesPendentes();
+            reservado.ReservaDesfeita = await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+            {
+                await pedidoRepository.TravarAsync(empresaId, pedidoId, token);
+                var pedido = await pedidoRepository.GetByIdWithDetailsAsync(empresaId, pedidoId);
+                if (pedido is null || pedido.StatusEnum != StatusPedido.AguardandoPagamento || pedido.TotalPago > 0)
+                    return false;
+                var cobrancas = await cobrancaRepository.ListarDoPedidoAsync(empresaId, pedidoId, token);
+                if (manterSeHouverCobranca && cobrancas.Count > 0) return false;
+                const string motivo = CheckoutCoreService.MotivoCobrancaFalhou;
+                await checkoutCore.DesfazerReservaDoPedidoAsync(pedido, motivo, token);
+                foreach (var pendente in cobrancas.Where(c => c.EstaPendente))
+                    pendente.Cancelar(motivo, relogio.GetUtcNow().UtcDateTime);
+                await unitOfWork.CommitAsync();
+                return true;
+            }, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Cobranca reserva-nao-desfeita pedidoId={PedidoId}", pedidoId);
         }
     }
 

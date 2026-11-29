@@ -60,7 +60,11 @@ public sealed record PedidoReservado(
     IReadOnlyList<DomainPedidoItem> Itens,
     DomainPedidoItem ItemFrete,
     decimal Total,
-    JanelaEntrega? Janela = null);
+    JanelaEntrega? Janela = null)
+{
+    /// <summary>#3478: só vira verdadeiro quando o cancelamento por cobrança que falhou ficou gravado.</summary>
+    public bool ReservaDesfeita { get; set; }
+}
 
 /// <summary>
 /// Núcleo do checkout compartilhado (S10): fases 1 e 2 do ADR-0014, as mesmas para o site
@@ -108,12 +112,15 @@ public sealed class CheckoutCoreService(
     /// <summary>Motivo do cancelamento quando a primeira cobrança do pedido não sai (#1301).</summary>
     public const string MotivoMercadoPagoIndisponivel = "mercado_pago_indisponivel";
 
-    /// <summary>Teto por item, o mesmo da comanda do cliente (<c>ComandaClienteUseCase.Validar</c>).</summary>
+    /// <summary>Motivo do cancelamento quando o link saiu e a cobrança não pôde ser gravada (#3478).</summary>
+    public const string MotivoCobrancaFalhou = "cobranca_falhou";
+
+    /// <summary>Teto por prato e porção, somando as linhas (#3478); o mesmo da comanda do cliente.</summary>
     public const int QuantidadeMaximaPorItem = 99;
 
     /// <summary>
-    /// Teto de pratos distintos por pedido, o mesmo da comanda e das janelas (50). Os pratos são lidos numa consulta
-    /// só (#1725-8): sem o teto, uma lista enorme de ids inventados viraria uma consulta enorme.
+    /// Teto de pratos distintos e de linhas por pedido, o mesmo da comanda e das janelas (50). Os pratos são lidos numa
+    /// consulta só (#1725-8): sem o teto, uma lista enorme de ids inventados viraria uma consulta enorme.
     /// </summary>
     public const int MaximoPratosDistintos = 50;
 
@@ -128,6 +135,8 @@ public sealed class CheckoutCoreService(
 
         if (itens is null || itens.Count == 0)
             throw new RegraDeDominioVioladaException("Carrinho vazio — informe ao menos 1 item.");
+        if (itens.Count > MaximoPratosDistintos)
+            throw new RegraDeDominioVioladaException($"O pedido aceita até {MaximoPratosDistintos} linhas de itens.");
 
         foreach (var (cardapioItemId, qtd) in itens)
         {
@@ -463,13 +472,22 @@ public sealed class CheckoutCoreService(
     }
 
     /// <summary>
-    /// Recusa, antes de criar o pedido e ocupar a vaga, porção de outro prato ou esgotada (M1.4b, #1531)
-    /// e item sem preço (#1615).
+    /// Recusa, antes de criar o pedido e ocupar a vaga, porção de outro prato ou esgotada (M1.4b, #1531),
+    /// item sem preço (#1615) e quantidade acima do teto (#3478).
     /// </summary>
-    public static void ValidarItens(IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens)
+    public static void ValidarItens(IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens) =>
+        ExigirTetoPorPorcao(itens.Select(i =>
+            (i.CardapioItemId, PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId).Porcao?.Id, i.Qtd)));
+
+    /// <summary>
+    /// #3478: o teto vale para a soma das linhas do mesmo prato e porção. A porção chega resolvida, para "sem porção" e
+    /// a porção padrão contarem juntas.
+    /// </summary>
+    public static void ExigirTetoPorPorcao(IEnumerable<(Guid CardapioItemId, Guid? PorcaoId, int Qtd)> linhas)
     {
-        foreach (var i in itens)
-            PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId);
+        if (linhas.GroupBy(l => (l.CardapioItemId, l.PorcaoId))
+            .Any(g => g.Sum(l => (long)l.Qtd) > QuantidadeMaximaPorItem))
+            throw new RegraDeDominioVioladaException($"A quantidade de cada item vai até {QuantidadeMaximaPorItem}.");
     }
 
     /// <summary>

@@ -134,7 +134,8 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
             throw;
         }
 
-        if (!input.SemCobranca) await AvisarConsoleAsync(reservado, resumo!, ct);
+        // #3478: daqui em diante o pedido já existe; a página fechada não interrompe o aviso nem a cobrança.
+        if (!input.SemCobranca) await AvisarConsoleAsync(reservado, resumo!);
 
         if (input.SemCobranca)
             return new PedidoPeloCardapioConversaResult(reservado.Pedido.Id, reservado.Total, forma, null, null);
@@ -143,11 +144,12 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
         try
         {
             cobranca = await CobrancaDoPedidoReservado.CobrarAsync(gerarCobranca, trocarForma, reservado, conversa.Id, forma,
-                QuemCobra.ClientePeloLink, "cardápio da conversa", ct);
+                QuemCobra.ClientePeloLink, "cardápio da conversa");
         }
-        catch (MercadoPagoIndisponivelException ex)
+        catch (Exception ex) when (reservado.ReservaDesfeita)
         {
-            // #1301: a cobrança desfez o pedido e a vaga; o cliente reenvia o carrinho pelo mesmo link.
+            // #1301 e #3478: com o pedido e a vaga desfeitos, o cliente reenvia o carrinho pelo mesmo link. Se o desfazer
+            // falhou, o pedido segue vivo e o link fica usado: devolvê-lo deixaria nascer um segundo.
             logger.LogWarning(ex, "Cardapio da conversa: pedido {PedidoId} desfeito sem link de pagamento.", reservado.Pedido.Id);
             await linkService.LiberarAsync(link, CancellationToken.None);
             throw;
@@ -157,18 +159,18 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
     }
 
     /// <summary>Evento de UI depois do commit: se o aviso falhar, o pedido já gravado segue (a inbox vê ao recarregar).</summary>
-    private async Task AvisarConsoleAsync(PedidoReservado reservado, Mensagem resumo, CancellationToken ct)
+    private async Task AvisarConsoleAsync(PedidoReservado reservado, Mensagem resumo)
     {
         var pedido = reservado.Pedido;
         try
         {
             await eventPublisher.PublicarAsync(EventosOperacao.ConversaPedidoPelaPagina, pedido.EmpresaId,
                 new ConversaPedidoPelaPaginaOperacao(resumo.ConversaId, pedido.Id,
-                    CodigoCurto.De(pedido.Id), reservado.Total), ct);
+                    CodigoCurto.De(pedido.Id), reservado.Total), CancellationToken.None);
             await eventPublisher.PublicarAsync(EventosOperacao.ConversaMensagemRecebida, pedido.EmpresaId,
-                new { conversaId = resumo.ConversaId, mensagemId = resumo.Id }, ct);
+                new { conversaId = resumo.ConversaId, mensagemId = resumo.Id }, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             logger.LogWarning(ex, "Cardapio da conversa: pedido {PedidoId} gravado, aviso ao console falhou.", pedido.Id);
         }
