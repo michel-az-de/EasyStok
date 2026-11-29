@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Entrada remota do baba-diag (ADR-0069): Streamable HTTP sem sessao, atras do Caddy em mcp.easystok.online/diag.
+// Entrada remota do baba-diag (ADR-0069): Streamable HTTP sem sessao, atras do Caddy em mcp.92.113.33.60.sslip.io/diag.
 // Token Bearer por pessoa, arquivo "pessoa:sha256:validade" relido a cada pedido (revogar = apagar a linha).
 // Host conferido, limite por token e por IP, auditoria em stdout sem o token e sem a saida das ferramentas.
 import { createHash, timingSafeEqual } from 'node:crypto';

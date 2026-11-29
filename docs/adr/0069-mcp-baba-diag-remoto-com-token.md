@@ -111,3 +111,16 @@ tempo todo.
 - A implementação é tier alto (Dockerfile, compose, script de deploy, `gate.sh`): #3062.
 - A spec e o `tools/mcp-baba/README.md` apontam para esta ADR na decisão 2.
 - Ficam fora: OAuth para claude.ai e Desktop; `baba-db` remoto depois da migração da policy.
+
+## Atualização (2026-11-29, #3500)
+
+O registro DNS de `mcp.easystok.online` não foi criado. O endereço publicado passa a ser
+`https://mcp.92.113.33.60.sslip.io/diag`, que resolve para a VPS sem registro próprio, no mesmo padrão
+dos outros blocos `*.92.113.33.60.sslip.io` do Caddyfile. O `MCP_HOSTS` aceita os dois nomes.
+
+- **Risco:** o nome depende do DNS do sslip.io, um terceiro. Quem controlar esse DNS consegue apontar o
+  nome para outro servidor, tirar certificado válido e capturar tokens. Atenuação: o diag é somente
+  leitura e com redação de dados pessoais; tokens remotos com validade curta (`token-emitir <pessoa> 30`);
+  revogação sem reinício.
+- **Gatilho de volta:** quando o registro A `mcp` → VPS existir em `easystok.online`, trocar `DOMINIO` no
+  `mcp-deploy.sh`, rodar `caddy` e reenviar o comando de instalação. Não precisa de rebuild.

@@ -33,7 +33,7 @@
 set -euo pipefail
 
 VPS_HOST="${VPS_HOST:-hostinger}"
-ENVS="STACK=/opt/stacks/mcp BUILD_ROOT=${BUILD_ROOT:-/home/felipe/build} DOMINIO=mcp.easystok.online IP_VPS=92.113.33.60"
+ENVS="STACK=/opt/stacks/mcp BUILD_ROOT=${BUILD_ROOT:-/home/felipe/build} DOMINIO=mcp.92.113.33.60.sslip.io IP_VPS=92.113.33.60"
 ENVS="$ENVS CADDYFILE=/opt/stacks/shared/Caddyfile REDE=mcp SUBNET=172.16.8.0/24 GW=172.16.8.1"
 
 uso() { echo "ERRO: $*" >&2; sed -n '/^# Uso:/,/^# Saidas:/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
