@@ -257,6 +257,28 @@ public class ImpressaoPendenteRepositoryIntegrationTests(PostgreSqlDatabaseFixtu
         (await repo.GetByIdAsync(empresa, impressa.Id))!.ImpressaEm.Should().Be(Agora);
     }
 
+    /// <summary>#3473: o filtro por pedido vale antes do limite, senão o acumulado esconde o canhoto procurado.</summary>
+    [SkippableFact]
+    public async Task PendentesDeUmPedidoFiltramAntesDoLimite()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = Guid.NewGuid();
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa);
+        var antigo = await CriarPedidoAsync(db, empresa);
+        var procurado = Pedido.Criar(empresa, origem: "whatsapp");
+        db.Pedidos.Add(procurado);
+        var repo = new ImpressaoPendenteRepository(db);
+        await repo.AddAsync(ImpressaoPendente.CriarCanhoto(empresa, null, antigo.Id, Agora.AddHours(-1)));
+        var doPedido = ImpressaoPendente.CriarCanhoto(empresa, null, procurado.Id, Agora);
+        await repo.AddAsync(doPedido);
+        await db.SaveChangesAsync();
+
+        var pendentes = await repo.ListarPendentesAsync(empresa, 1, pedidoId: procurado.Id);
+
+        pendentes.Select(p => p.Id).Should().Equal(doPedido.Id);
+    }
+
     [SkippableFact]
     public async Task IsolamentoDeTenant()
     {
