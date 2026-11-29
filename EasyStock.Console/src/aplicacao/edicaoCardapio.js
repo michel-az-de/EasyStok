@@ -1,10 +1,12 @@
-import { detalheDaApi, editarItem, enviarFotoDoPrato, incluirItem, obterItem } from '../infra/api/cardapioApi'
+import { detalheDaApi, editarItem, enviarFotoDoPrato, incluirItem, obterItem, obterProdutoDoPrato } from '../infra/api/cardapioApi'
+import { lerFichaDeAlergenos } from '../dominio/alergenos'
 import { listarSecoes, secaoDaApi } from '../infra/api/secoesApi'
 import { lerInsumos } from './insumos'
 import { listarImagens, publicarImagem } from '../infra/api/acervoApi'
 
 // O editor mantém o erro junto do rascunho e recebe o id criado antes de enviar fotos.
 export const lerFichaDoPrato = async (id) => detalheDaApi(await obterItem(id))
+export const lerFichaDeAlergenosDoProduto = async (produtoId) => lerFichaDeAlergenos((await obterProdutoDoPrato(produtoId))?.atributosJson)
 export const lerCategoriasDoPrato = async () => ((await listarSecoes()) ?? []).map(secaoDaApi)
 export const lerFotosDoAcervo = (pagina, busca) => listarImagens(pagina, { busca, natureza: 'Produto' })
 export const salvarFotoDoAcervo = (itemId, foto, galeria = false) => publicarImagem(foto.id, {

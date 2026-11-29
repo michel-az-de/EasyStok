@@ -17,6 +17,8 @@ import { corpoDasPorcoes, erroDasPorcoes, porcoesMudaram, rascunhoDasPorcoes, re
 import { EditorPorcoes } from './EditorPorcoes'
 import { porcoesPassamDoLimite } from './limitesDaPorcao'
 import { EscolherFotoDoAcervo } from './EscolherFotoDoAcervo'
+import { SugestoesDeAlergenos } from './SugestoesDeAlergenos'
+import { acrescentarAlergeno } from '../../dominio/alergenos'
 import css from './editorItem.module.css'
 
 const VAZIA = { descricao: '', ingredientes: '', alergenos: '', preparo: '', instrucao: '' }
@@ -118,6 +120,11 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
   const fotoPendente = arquivo || imagemAcervo
   const fechar = () => { if (salvando) return; if (alterado || fotoPendente) setConfirmaSaida(true); else aoFechar() }
   const mudarFicha = (campo) => (e) => setFicha((atual) => ({ ...atual, [campo]: e.target.value }))
+  // #3508: o selo só acrescenta ao que está no campo; gravar continua sendo do Salvar.
+  function acrescentarAoCampo(termo) {
+    setFicha((atual) => { const novo = acrescentarAlergeno(atual.alergenos, termo); return novo == null ? atual : { ...atual, alergenos: novo } })
+    setAlterado(true)
+  }
   const resumo = porcoes.length ? resumoDoItem(porcoes) : null
   const foto = preview ?? previaAcervo.url ?? detalhe?.foto ?? fotoDoItem(item ?? {})
   const fotosDoPrato = detalhe?.fotos?.length ? detalhe.fotos : detalhe?.foto ? [detalhe.foto] : []
@@ -302,6 +309,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
               <p className={css.ajuda}>Use estes detalhes para responder às dúvidas do cliente.</p>
               <CampoDaFicha rotulo="Ingredientes" limite={500}><textarea rows={2} value={ficha.ingredientes} onChange={mudarFicha('ingredientes')} /></CampoDaFicha>
               <CampoDaFicha rotulo="Alérgenos" dica="Informe os ingredientes e riscos de contato cruzado confirmados pela cozinha." limite={200}><input value={ficha.alergenos} onChange={mudarFicha('alergenos')} placeholder="Ex.: trigo, leite e ovos" /></CampoDaFicha>
+              <SugestoesDeAlergenos produtoId={fonteApi ? detalhe?.produtoId : null} ingredientes={ficha.ingredientes} texto={ficha.alergenos} aoAcrescentar={acrescentarAoCampo} />
               <CampoDaFicha rotulo="Tempo de preparo, em minutos"><input type="number" min={1} max={1440} step={1} required={detalhe?.tempoPreparoMinutos != null} value={ficha.preparo} onChange={mudarFicha('preparo')} placeholder="Usa o tempo padrão da loja" /></CampoDaFicha>
               {linha === 'casa' && <CampoDaFicha rotulo="Como finalizar em casa" limite={500}><textarea rows={3} value={ficha.instrucao} onChange={mudarFicha('instrucao')} placeholder="Tempo, temperatura e modo de preparo." /></CampoDaFicha>}
             </section>

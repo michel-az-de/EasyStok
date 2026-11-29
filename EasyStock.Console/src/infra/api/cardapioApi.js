@@ -1,4 +1,5 @@
 import { chamarApi, lerDaLoja } from './cliente'
+import { lerSessao } from './sessao'
 import { API_BASE } from '../fonteDados'
 import { urlDeExibicaoDaFoto } from '../../dominio/vitrineCardapio'
 
@@ -48,6 +49,9 @@ export const enviarFotoDoPrato = (id, arquivo, galeria = false) => {
   formulario.append('file', arquivo)
   return chamarApi(`${ITEM(id)}/foto?galeria=${galeria}`, { metodo: 'POST', formulario })
 }
+
+// #3508: o produto ligado ao prato, só para ler a ficha técnica (AtributosJson).
+export const obterProdutoDoPrato = (produtoId) => chamarApi(`/api/produtos/${produtoId}?empresaId=${lerSessao()?.empresa?.id}`)
 
 // Detalhe → valores do formulário (a comanda não traz a ficha: ingredientes e alérgenos).
 export const detalheDaApi = (d) => ({
