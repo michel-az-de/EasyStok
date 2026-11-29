@@ -151,7 +151,9 @@ export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, sa
   function digitarQuantidade(indice, chave, qtd, texto) {
     if (!/^\d{0,4}$/.test(texto)) return
     const nova = Number(texto)
-    setDigitacao({ chave, qtd, texto: nova ? null : texto, antes: digitacao?.chave === chave ? digitacao.antes : qtd })
+    // A digitação só continua se a quantidade é a que a tecla anterior deixou; servidor ou botão recomeçam o `antes`.
+    const segue = digitacao?.chave === chave && digitacao.qtd === qtd
+    setDigitacao({ chave, qtd: nova || qtd, texto: nova ? null : texto, antes: segue ? digitacao.antes : qtd })
     if (nova && nova !== qtd) mudarItem(indice, { qtd: nova })
   }
   function sairDaQuantidade(indice, chave, qtd) {

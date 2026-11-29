@@ -121,6 +121,13 @@ assert.equal(contexto.estados[0], null)
   await render().find(e => e.props.children === 'Salvar itens').props.onClick()
   assert.equal(contexto.salvo[1].itens[0].qtd, 150, 'Salvar envia o digitado')
   assert.equal(quantidade().props.value, 3, 'depois de salvar vale o que o servidor devolve')
+  // Atualização do servidor com o campo vazio em foco: "antes" passa a ser o que ele trouxe, não o do primeiro toque.
+  digitar('')
+  comanda.rascunho.itens[0].qtd = 5
+  digitar('7'); digitar(''); sair()
+  assert.equal(quantidade().props.value, 5, 'apagar não desfaz a atualização do servidor')
+  render().find(e => e.props.children === 'Descartar minha edição').props.onClick()
+  comanda.rascunho.itens[0].qtd = 3
 }
 arvore = render()
 arvore.find(e => e.type === 'textarea').props.onChange({ target: { value: 'Sem queijo' } })
