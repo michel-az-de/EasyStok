@@ -70,7 +70,10 @@ confere('texto enorme não trava o gatilho', () => {
   assert.ok(performance.now() - inicio < 300, `levou ${Math.round(performance.now() - inicio)} ms`)
   // Revisão 12: a frase longa com declaração passa pelo laço das orações, não só pelo gatilho.
   for (const texto of ['não tenho alergia, '.repeat(20000), 'tenho alergia?'.repeat(20000),
-    'sou alérgica não '.repeat(20000), 'é' + ' '.repeat(50000) + 'x']) {
+    'sou alérgica não '.repeat(20000), 'é' + ' '.repeat(50000) + 'x',
+    // Revisão 18: fila de risada sem fim de palavra, sujeito longo e possessivo repetido.
+    'sou alérgica a camarão ' + 'k'.repeat(40000) + 'a', 'sou celíaca, ' + 'haha'.repeat(20000) + 'x',
+    'minha filha '.repeat(30000) + 'é celíaca', 'ela é alérgica, ' + 'ashu'.repeat(40000) + 'x']) {
     const antes = performance.now()
     restricaoForte(fala(texto))
     assert.ok(performance.now() - antes < 300, `levou ${Math.round(performance.now() - antes)} ms em ${texto.slice(0, 20)}`)
@@ -223,7 +226,16 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['Ela é alérgica a camarão rs'], ['Ela é alérgica a camarão 😂'], ['Ela é alérgica a camarão kkkj'],
     ['Ela é alérgica a camarão ashuashuas'], ['Uma amiga que é celíaca me indicou vocês'],
     ['Minha amiga que é celíaca me indicou vocês'], ['Tem muita alergia kkk tem traço de amendoim'],
-    ['Alergia a glúten virou moda né'], ['nunk tive alergia'], ['tenho alergia nd'], ['tenho alergia nda, pode mandar']]) {
+    ['Alergia a glúten virou moda né'], ['nunk tive alergia'], ['tenho alergia nd'], ['tenho alergia nda, pode mandar'],
+    // Revisão 18: interjeição como sujeito, passado e desmentido em outra oração, risadas e o "q" do WhatsApp.
+    ['Nossa alergia a camarão é muito comum né'], ['Nossa intolerância à lactose tá em todo lugar hoje'],
+    ['Nossa, tem alergia pra tudo hoje em dia'], ['Meu Deus, tem alergia a tudo hoje em dia'],
+    ['Nossa hoje em dia é alérgico a tudo né'], ['Minha nossa, é alérgico a tudo hoje em dia'],
+    ['Ela é alérgica a leite, quer dizer, era'], ['Meu filho tem APLV, mas agora não tem mais'],
+    ['Ela é alérgica a leite, mas não é mais'], ['Ela é celíaca, é mentira'],
+    ['Sou alérgica a camarão. É brincadeira, pode mandar'], ['Sou celíaca, tô brincando, pode mandar normal'],
+    ['Ela é alérgica a camarão ahaha'], ['Ela é alérgica a camarão ksksks'], ['Ela é alérgica a camarão kakaka'],
+    ['Minha amiga q é celíaca me indicou vcs']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -235,9 +247,10 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
 confere('risco dito de outro jeito sobe e fica vermelho', () => {
   for (const falas of [['tenho APLV, tem algo?'], ['sou celíaca, o bolo leva farinha de trigo?'],
     ['Já aviso que sou alérgica a camarão'], ['minha alergia a camarão é forte'], ['meu filho tem APLV, o bolo leva leite?'],
-    // Revisão 17: o sujeito no começo da frase vale para a oração seguinte; "saiu" do pedido e o "não é brincadeira" não desfazem.
+    // Revisão 17: o sujeito no começo da frase vale para a oração seguinte; "saiu" do pedido não desfaz.
     ['minha filha não come glúten, é celíaca'], ['meu filho de 3 anos tem APLV'], ['Sou alérgica a camarão, o pedido já saiu?'],
-    ['sou celíaca, não é brincadeira'],
+    // Revisão 18: "tão", "estão" e "meu pai" (não é interjeição) também declaram.
+    ['ela é tão alérgica a camarão'], ['eles estão alérgicos a camarão, tem outro prato?'], ['meu pai tem alergia a camarão'],
     ['tenho restrição a glúten'], ['sou intolerante à lactose'], ['ela é celíaca, tem pão?'],
     // Revisão 5: o classificador também marca o risco que nenhuma pista pega.
     ['meu filho tem choque anafilático, o que tem hoje?'], ['tenho restrição a soja, tem algo?'],
@@ -274,7 +287,9 @@ confere('restrição sem declaração afirmativa de alergia: aviso âmbar, sem s
     // Revisão 16: sem verbo, o nome com item no meio da oração fala do produto ou do público.
     ['Teremos convidados com alergia a amendoim'],
     // Revisão 17: traço e contaminação ficam no classificador, e a terceira pessoa sem "ela" ou "meu/minha" não declara.
-    ['tem traço de amendoim?'], ['contaminação cruzada com amendoim?'], ['A Ana é celíaca, tem pão?']]) {
+    ['tem traço de amendoim?'], ['contaminação cruzada com amendoim?'], ['A Ana é celíaca, tem pão?'],
+    // Revisão 18: o desmentido em outra oração desfaz, e "nosso/nossa" ficam fora do sujeito por causa da interjeição.
+    ['sou celíaca, não é brincadeira'], ['nosso filho é celíaco, tem pão?']]) {
     const c = conversa('verbo', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, falas.join(' / '))
     // Revisão 15: o aviso é o da restrição, não outro sinal âmbar qualquer.

@@ -174,8 +174,9 @@ const NOME_SOLTO = new RegExp(NOME, 'g')
 // oito rodadas de revisão da PR #3448 acharam sempre outra forma. Essas frases seguem no rótulo (PADRAO_FORTE) e
 // no âmbar, como no master. Um item só, sem lista: tempo linear em texto enorme (revisão 5).
 const ITEM_RISCO = `${ARTIGO}(?:${ITENS})\\b`
-// Os substantivos de risco valem só no classificador, em âmbar: nenhuma pista pega "anafilático" nem "restrição a
-// soja", e "traço de X" também é a resposta ao "pode conter traços" ("pode mandar com traço de amendoim", revisão 17).
+// No classificador, os substantivos de risco marcam a restrição que nenhuma pista pega ("anafilático", "restrição a
+// soja"). No vermelho, só a anafilaxia (ANAFILAXIA): traço, contaminação e "restrição a X" sem verbo ficam em âmbar,
+// porque "traço de X" também é a resposta ao "pode conter traços" ("pode mandar com traço de amendoim", revisão 17).
 const RESTRICAO_A = '\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + ITEM_RISCO
 const RISCO_MESMO_PERGUNTADO = '\\banafila\\w*|\\btracos?\\s+(?:de\\s+)?' + ITEM_RISCO
   + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + ITEM_RISCO
@@ -233,23 +234,31 @@ const CURA = 'passou|sumiu|acabou|saiu|melhor(?:ou|ei|amos)|descart\\w*|negativ\
 // "saiu" e "acabou" soltos ali são do pedido ("sou celíaca, o pedido já saiu?").
 const CURA_DITA = 'ja\\s+passou|passou\\s+(?:a|da)|saiu\\s+da|curou|curad\\w*|sarou|superou|melhorou|liberou|liberad\\w*'
   + '|descart\\w*|deu\\s+negativ\\w*'
-// Risada do WhatsApp: "kk", "kkkj", "rs", "haha", "huahua", "ashuashu" (e o emoji, ver restricaoForte).
-const RISO = 'k{2,}[kj]*|kj[kj]*|rs|(?:ha|he|hi|hu|rs){2,}h?|[ashu]{6,}'
+// Risada do WhatsApp: "kk", "kkkj", "rs", "haha", "ahaha", "ksksks", "kakaka", "huahua", "ashuashu" (e o emoji, ver
+// restricaoForte). Um quantificador por classe: "k{2,}[kj]*" era quadrático numa fila de "k" (revisão 18).
+const RISO = 'k[kj]+|rs|a?(?:ha|he|hi|hu|rs|ks|ka){2,}[hk]?|[ashu]{6,}'
 const RISADA = RISO + '|mentira|brincadeira'
+// Revisão 18: desmentido e passado também em outra oração ("é mentira", "tô brincando", "quer dizer, era", "mas não
+// é mais"). Falso negativo aceito: "sou celíaca, não é brincadeira" fica âmbar, como no master.
+const DESMENTIDO = 'mentira|brincadeira|brincando|zoando|zoeira|era|eram|(?:nao|n)\\s+(?:\\w+\\s+)?mais'
 const NEGADOR = new RegExp(`\\b(?:${NEGA}|${PASSADO}|${CURA}|${GENERICO}|sem|zero)\\b`)
 const NEGA_DEPOIS = new RegExp(`\\b(?:${NEGA}|${PASSADO}|${CURA}|${RISADA}|zero)\\b`)
 const SO_NEGACAO = new RegExp(`^(?:${NEGA}|${RISADA})(?: \\w+)?$`)
-const DESFAZ = new RegExp(`\\b(?:${CURA_DITA}|${RISO})\\b`)
+const DESFAZ = new RegExp(`\\b(?:${CURA_DITA}|${RISO}|${DESMENTIDO})\\b`)
 // Sem verbo, o nome com item só declara no começo da oração e depois de "minha/meu" ou de dois-pontos ("Alergia:
 // camarão", "minha alergia a ovo"); fora disso fala do produto ou do público ("tem algo com restrição de glúten",
 // "alergia a glúten virou moda", "convidados com alergia a amendoim").
-const ABERTURA = /^\s*(?:(?:e|obs|ah|oi|ola|tambem|so|minha|meu|minhas|meus|nossa|nosso)\s+){0,2}$/
-const POSSE = /\b(?:minha|meu|minhas|meus|nossa|nosso)\s+$/
+const ABERTURA = /^\s*(?:(?:e|obs|ah|oi|ola|tambem|so|minha|meu|minhas|meus)\s+){0,2}$/
+const POSSE = /\b(?:minha|meu|minhas|meus)\s+$/
 // Quem declara na terceira pessoa: "ela", "meu filho", "minha filha mais nova", logo antes do verbo ou no começo da
-// frase ("ela não pode, é alérgica"). "Que" corta: "minha amiga que é celíaca me indicou" fala de outra pessoa.
-const POSSESSIVO = 'meu|minha|meus|minhas|nosso|nossa|nossos|nossas'
-const SUJEITO = new RegExp(`\\b(?:ele|ela|eles|elas|(?:${POSSESSIVO})(?:\\s+(?!que\\b)\\w+){1,4})\\s+(?:tambem\\s+|ja\\s+)?$`)
-const INICIA_SUJEITO = new RegExp(`^\\s*(?:ele|ela|eles|elas|${POSSESSIVO})\\b`)
+// frase ("ela não pode, é alérgica"). "Que" ou "q" corta: "minha amiga que é celíaca me indicou" fala de outra
+// pessoa. Revisão 18: "nossa", "meu Deus" e "minha nossa" são interjeição ("Nossa, tem alergia pra tudo hoje em dia"),
+// por isso "nosso/nossa" ficam de fora (falso negativo aceito: "nosso filho é celíaco").
+const POSSESSIVO = 'meu|minha|meus|minhas'
+const NAO_SUJEITO = '(?:deus|nossa|senhora|senhor|jesus|ceus?|que|q)\\b'
+const SUJEITO = new RegExp(`\\b(?:ele|ela|eles|elas|(?:${POSSESSIVO})\\s+(?!${NAO_SUJEITO})\\w+(?:\\s+(?!q(?:ue)?\\b)\\w+){0,3})`
+  + '\\s+(?:tambem\\s+|ja\\s+)?$')
+const INICIA_SUJEITO = new RegExp(`^\\s*(?:ele|ela|eles|elas|(?:${POSSESSIVO})\\s+(?!${NAO_SUJEITO})\\w)`)
 const TERMO_DE_RISCO = new RegExp(`(${DECLARA_EU})|(${DECLARA_OUTRO})|(${NOME_COM_ITEM})|${ANAFILAXIA}`)
 function oracaoDeclara({ parte, pergunta, frasePergunta, sujeitoNaFrase, desfeita }, seguinte) {
   const achado = TERMO_DE_RISCO.exec(parte)
