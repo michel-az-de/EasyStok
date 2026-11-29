@@ -146,6 +146,7 @@ export function exemploDaPrevia({ agora, funcionamento, origem = '' } = {}) {
     // Sem próxima abertura a frase de aviso do funcionamento não cabe dentro do texto do cliente: usa o horário-exemplo.
     abre: agora && proximaAbertura(agora, funcionamento) ? descreverProximaAbertura(agora, funcionamento) : 'amanhã às 11:00',
     linkCardapio: origem + rotaDoCardapioLink('exemplo'),
+    ...EXEMPLOS_DO_RECIBO,
   }
 }
 
@@ -236,6 +237,18 @@ export const VARIAVEIS_DA_API = [
   { chave: 'faixa', descricao: 'dia e hora agendados da entrega' },
 ]
 
+// #3461: só no gatilho de pagamento confirmado o EasyStok preenche também as chaves do recibo
+// (RegraAutomatica / ModeloTextoAtendimento); nos outros gatilhos elas saem escritas.
+export const VARIAVEIS_DO_RECIBO = [
+  { chave: 'itens', descricao: 'itens do pedido pago' },
+  { chave: 'total', descricao: 'valor total pago' },
+  { chave: 'forma_pagamento', descricao: 'como o cliente pagou' },
+  { chave: 'data', descricao: 'dia do pagamento' },
+]
+export const EXEMPLOS_DO_RECIBO = { itens: '2x Pizza', total: 'R$ 80,00', forma_pagamento: 'Pix', data: '29/11/2026' }
+export const variaveisDaApi = (gatilho) =>
+  gatilho === GATILHOS.PAGAMENTO_CONFIRMADO ? [...VARIAVEIS_DA_API, ...VARIAVEIS_DO_RECIBO] : VARIAVEIS_DA_API
+
 // #2734 (T2): o EasyStok só troca {nome}, {pedido} e {faixa}, em minúsculas e sem espaço
 // (ModeloTextoAtendimento.cs, regex `\{([a-z]+)\}`). {Nome}, {nome_cliente}, { nome } e {endereço} saem
 // escritos assim para o cliente. A busca é larga de propósito: acha tudo o que parece variável.
@@ -249,8 +262,8 @@ export function sugestaoDeVariavel(chave) {
   return chaves.includes(limpa) ? limpa : limpa.split('_').find((parte) => chaves.includes(parte)) ?? null
 }
 
-export function variaveisForaDaApi(texto) {
-  const conhecidas = new Set(VARIAVEIS_DA_API.map((v) => v.chave))
+export function variaveisForaDaApi(texto, gatilho) {
+  const conhecidas = new Set(variaveisDaApi(gatilho).map((v) => v.chave))
   const chaves = [...String(texto ?? '').matchAll(MARCADOR_LIVRE)].map((m) => m[1])
   return [...new Set(chaves.filter((c) => !conhecidas.has(c)))]
 }
@@ -258,8 +271,8 @@ export function variaveisForaDaApi(texto) {
 // #2476 (U8): a automática sai sozinha, sem ninguém revisar. Com variável que o EasyStok não preenche, o cliente
 // leria "{linkCardapio}"; por isso ela não liga nem salva assim. Devolve o motivo, ou null quando pode. Quem não
 // edita (Operador) não recebe a ordem de trocar o texto, só o porquê.
-export function bloqueioDaAutomatica(texto, editavel = true) {
-  const fora = variaveisForaDaApi(texto)
+export function bloqueioDaAutomatica(texto, editavel = true, gatilho) {
+  const fora = variaveisForaDaApi(texto, gatilho)
   const soltas = fora.map((v) => `{${v}}`).join(', ')
   if (!soltas) return null
   if (!editavel) return `Tem ${soltas}, que o EasyStok não preenche: assim ela não liga.`
@@ -323,10 +336,10 @@ export const enviosAutomaticos = (mensagens) => (mensagens ?? [])
 // cinco variáveis como a conversa de verdade. Devolve as variáveis aceitas, o que impede salvar (`bloqueio`), os
 // avisos e a prévia em partes (`tipo: 'erro'` é a chave que o servidor deixaria escrita).
 export function analisarAutomatica({ regra, texto, fonteApi, editavel, valores, contexto = null }) {
-  const variaveis = fonteApi ? VARIAVEIS_DA_API : VARIAVEIS
+  const variaveis = fonteApi ? variaveisDaApi(regra.gatilho) : VARIAVEIS
   return {
     variaveis,
-    bloqueio: fonteApi ? bloqueioDaAutomatica(texto, editavel) : null,
+    bloqueio: fonteApi ? bloqueioDaAutomatica(texto, editavel, regra.gatilho) : null,
     semValor: fonteApi ? avisoDeValorFaltando(regra.gatilho, texto) : null,
     avisoEntrada: fonteApi ? avisoDaAutomaticaDeEntrada(regra) : null,
     partes: !fonteApi && contexto

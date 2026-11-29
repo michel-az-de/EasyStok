@@ -6,7 +6,7 @@ import { Pilula } from '../../componentes/Pilula'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { automacoesEditaveis } from '../../dominio/acessoModulos'
-import { analisarAutomatica, bloqueioDaAutomatica, contextoDePrevia } from '../../dominio/automacao'
+import { EXEMPLOS_DO_RECIBO, analisarAutomatica, bloqueioDaAutomatica, contextoDePrevia } from '../../dominio/automacao'
 import { NOME_RESPOSTAS_AUTOMATICAS } from '../../dominio/modulos'
 import { ROTULO_DO_SOM, listaDeEventosDeSom } from '../../dominio/automatico'
 import { canalDaConversa } from '../../dominio/canal'
@@ -26,13 +26,14 @@ const valoresDaPreviaApi = (conversa, faixa) => ({
   nome: conversa?.nome ? conversa.nome.split(' ')[0] : EXEMPLOS_DA_API.nome,
   pedido: conversa?.pedido?.numero ? String(conversa.pedido.numero) : EXEMPLOS_DA_API.pedido,
   faixa: faixa ?? EXEMPLOS_DA_API.faixa,
+  ...EXEMPLOS_DO_RECIBO,
 })
 
 function Regra({
   regra, contexto, valoresApi, aoAlternar, aoEditar, nomeConversa, podeEnviar, aoEnviar, fonteApi, avisoApi, editavel,
 }) {
   const idBloqueio = useId()
-  const naoLiga = !regra.ativa && fonteApi && Boolean(bloqueioDaAutomatica(regra.texto))
+  const naoLiga = !regra.ativa && fonteApi && Boolean(bloqueioDaAutomatica(regra.texto, true, regra.gatilho))
 
   return (
     <li className={`${css.regra} ${regra.ativa ? '' : css.desligada}`}>

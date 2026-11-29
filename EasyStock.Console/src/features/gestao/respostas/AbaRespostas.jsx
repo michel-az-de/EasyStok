@@ -7,7 +7,7 @@ import { useAcoes, useAtendimento, useCatalogo } from '../../../aplicacao/contex
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { automacoesEditaveis, respostasEditaveis } from '../../../dominio/acessoModulos'
 import {
-  VARIAVEIS, VARIAVEIS_DA_API, analisarAutomatica, avisoDaAutomaticaDeEntrada, bloqueioDaAutomatica, exemploDaPrevia, previaDoServidor,
+  VARIAVEIS, analisarAutomatica, avisoDaAutomaticaDeEntrada, bloqueioDaAutomatica, exemploDaPrevia, previaDoServidor, variaveisDaApi,
 } from '../../../dominio/automacao'
 import { EditorDeAutomatica, SelosDeVariaveis, TextoDaPrevia } from '../../../componentes/EditorDeAutomatica'
 import { plural } from '../../../dominio/formato'
@@ -24,8 +24,8 @@ const depois = (resultado, fechar) => Promise.resolve(resultado).then((ok) => { 
 
 // #2783: o editor da automática e as peças da prévia vivem em componentes/EditorDeAutomatica; daqui saem como sempre.
 export { SelosDeVariaveis }
-export function TextoPreenchido({ texto, exemplo, fonteApi, ...resto }) {
-  return <TextoDaPrevia partes={previaDoServidor(texto, exemplo, fonteApi ? VARIAVEIS_DA_API : VARIAVEIS)} {...resto} />
+export function TextoPreenchido({ texto, exemplo, fonteApi, gatilho, ...resto }) {
+  return <TextoDaPrevia partes={previaDoServidor(texto, exemplo, fonteApi ? variaveisDaApi(gatilho) : VARIAVEIS)} {...resto} />
 }
 
 function SecaoRespostas() {
@@ -171,10 +171,10 @@ function LinhaAutomatica({ regra, fonteApi, emFoco, editavel, exemplo }) {
   const [salvando, setSalvando] = useState(false)
   const editando = rascunho !== null
   // #2476 (U8): variável que o EasyStok não preenche sairia escrita para o cliente: não salva nem liga.
-  const bloqueio = fonteApi && !editando ? bloqueioDaAutomatica(regra.texto, editavel) : null
+  const bloqueio = fonteApi && !editando ? bloqueioDaAutomatica(regra.texto, editavel, regra.gatilho) : null
   const idBloqueio = useId()
   const idExemplo = useId()
-  const naoLiga = !regra.ativa && fonteApi && Boolean(bloqueioDaAutomatica(regra.texto))
+  const naoLiga = !regra.ativa && fonteApi && Boolean(bloqueioDaAutomatica(regra.texto, true, regra.gatilho))
   // #1474: no modo API a saudação de Horários e mensagens sai sempre na primeira mensagem.
   const avisoEntrada = fonteApi ? avisoDaAutomaticaDeEntrada(regra) : null
 
@@ -215,7 +215,7 @@ function LinhaAutomatica({ regra, fonteApi, emFoco, editavel, exemplo }) {
             ? (
               <span className={css.textoDaLinha}>
                 <span id={idExemplo} className={css.rotuloPrevia}>Exemplo de como o cliente lê</span>
-                <TextoPreenchido texto={regra.texto} exemplo={exemplo} fonteApi={fonteApi} className={css.textoInteiro} rotuloId={idExemplo} />
+                <TextoPreenchido texto={regra.texto} exemplo={exemplo} fonteApi={fonteApi} gatilho={regra.gatilho} className={css.textoInteiro} rotuloId={idExemplo} />
               </span>
             )
             : !avisoEntrada && <span className={css.semTexto}>Sem texto: não sai nada para o cliente.</span>
