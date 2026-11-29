@@ -114,7 +114,7 @@ public sealed class IniciarCheckoutUseCase(
 
         // S11: a cobrança passa pelo mesmo use case da conversa e grava a CobrancaPedido. Falha ou timeout
         // do MP → a cobrança desfaz pedido e vaga e relança MercadoPagoIndisponivelException (503, #1301).
-        var cobranca = await gerarCobranca.ExecuteAsync(reservado, conversaId: input.ConversaId, ct);
+        var cobranca = await gerarCobranca.ExecuteAsync(reservado, conversaId: input.ConversaId);
         var initPointUrl = cobranca.LinkPagamento!;
 
         // Registrar resposta de idempotência
@@ -122,7 +122,7 @@ public sealed class IniciarCheckoutUseCase(
         {
             await idempotencyService.RegistrarRespostaAsync(
                 input.IdempotencyKey.Value, input.ContentHash,
-                pedido.Id, initPointUrl, ct);
+                pedido.Id, initPointUrl, CancellationToken.None);
             // #1291: o UpdateAsync do repositório só marca a entidade; sem este commit o retry com a mesma
             // chave não encontra a resposta e recria pedido, vaga e link.
             await unitOfWork.CommitAsync();

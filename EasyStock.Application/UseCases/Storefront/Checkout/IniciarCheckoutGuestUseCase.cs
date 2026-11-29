@@ -146,7 +146,7 @@ public sealed class IniciarCheckoutGuestUseCase(
         var pedido = reservado.Pedido;
 
         // ── Fase 3: cobranca do Mercado Pago (S11) ─────────────────────────
-        var cobranca = await gerarCobranca.ExecuteAsync(reservado, conversaId: input.ConversaId, ct);
+        var cobranca = await gerarCobranca.ExecuteAsync(reservado, conversaId: input.ConversaId);
 
         var token = tokenService.Gerar(pedido.Id);
         var numeroCurto = CodigoCurto.De(pedido.Id);

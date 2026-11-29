@@ -44,6 +44,7 @@ public class CheckoutSiteUseCaseTests
         public AcessoChatSite Acesso { get; }
         public ISessaoChatSiteRepository Sessoes { get; } = Substitute.For<ISessaoChatSiteRepository>();
         public ITenantFeatureFlagRepository Flags { get; } = Substitute.For<ITenantFeatureFlagRepository>();
+        public ICheckoutIdempotencyRepository Repo { get; } = Substitute.For<ICheckoutIdempotencyRepository>();
         public Guid Empresa => Core.Storefront.EmpresaId;
 
         public Cenario()
@@ -80,7 +81,7 @@ public class CheckoutSiteUseCaseTests
             });
             Core.PedidoRepo.GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
                 .Returns(ci => Core.PedidosAdicionados.FirstOrDefault(p => p.Id == ci.Arg<Guid>()));
-            var repo = Substitute.For<ICheckoutIdempotencyRepository>();
+            var repo = Repo;
             repo.GetByKeyAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
                 .Returns(ci => Registros.TryGetValue(ci.Arg<Guid>(), out var r) ? new List<CheckoutIdempotency> { r } : []);
             repo.GetByKeyHashAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -116,6 +117,32 @@ public class CheckoutSiteUseCaseTests
             [new(Core.CardapioItemId, 2)], Core.JanelaId, Core.DataEntrega);
         public IniciarCheckoutInput Logado(Guid id) => new("casa-da-baba", id, [new(Core.CardapioItemId, 2)],
             Core.JanelaId, Core.DataEntrega, "01310100", Numero: "120");
+    }
+
+    // #3478: o cliente fechava a página com o Mercado Pago respondendo; o pedido ficava sem cobrança e o reenvio com a
+    // mesma chave recebia "em andamento".
+    [Fact]
+    public async Task Pagina_fechada_durante_o_Mercado_Pago_grava_a_cobranca_e_o_reenvio_recupera_o_pedido()
+    {
+        var c = new Cenario();
+        using var pagina = new CancellationTokenSource();
+        c.Mp.CriarPreferenceAsync(Arg.Any<CriarPreferenceCommand>(), Arg.Any<CancellationToken>()).Returns(ci =>
+        {
+            pagina.Cancel();
+            ci.Arg<CancellationToken>().ThrowIfCancellationRequested();
+            return new PreferenceCriadaResult("pref", "https://mp.test/preferencia");
+        });
+        c.Repo.When(r => r.UpdateAsync(Arg.Any<CheckoutIdempotency>(), Arg.Any<CancellationToken>()))
+            .Do(ci => ci.Arg<CancellationToken>().ThrowIfCancellationRequested());
+        var chave = Guid.NewGuid();
+
+        try { await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, chave, pagina.Token); }
+        catch (OperationCanceledException) { /* a resposta se perde com a página; o que importa é o reenvio */ }
+        var reenvio = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, chave);
+
+        reenvio.LinkPagamento.Should().Be("https://mp.test/preferencia");
+        c.Core.PedidosAdicionados.Should().ContainSingle().Which.Id.Should().Be(reenvio.PedidoId);
+        c.Cobrancas.Should().ContainSingle().Which.PedidoId.Should().Be(reenvio.PedidoId);
     }
 
     [Theory]

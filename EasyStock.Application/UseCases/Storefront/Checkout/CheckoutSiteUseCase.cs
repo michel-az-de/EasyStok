@@ -47,8 +47,9 @@ public sealed class CheckoutSiteUseCase(
                 Observacoes = endereco?.Snapshot(input.Observacoes) ?? input.Observacoes }, ct,
                 (id, token) => CheckpointAsync(sessao, conversa, key, hash, id, token),
                 TravaIdentidade(sessao, conversa));
-            await RegistrarAsync(key, hash, result.PedidoId, result.InitPointUrl, ct);
-            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, ct);
+            // #3478: o pedido já tem cobrança; a página fechada não pode impedir a resposta de ficar gravada.
+            await RegistrarAsync(key, hash, result.PedidoId, result.InitPointUrl, CancellationToken.None);
+            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, CancellationToken.None);
             return result;
         }
         catch (Exception ex) when (FalhaRecuperavel(ex))
@@ -86,8 +87,8 @@ public sealed class CheckoutSiteUseCase(
                 Observacoes = endereco?.Snapshot(input.Observacoes) ?? input.Observacoes }, ct,
                 (id, token) => CheckpointAsync(sessao, conversa, key, hash, id, token),
                 TravaIdentidade(sessao, conversa));
-            await RegistrarAsync(key, hash, result.PedidoId, result.LinkPagamento ?? "sem-cobranca", ct);
-            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, ct);
+            await RegistrarAsync(key, hash, result.PedidoId, result.LinkPagamento ?? "sem-cobranca", CancellationToken.None);
+            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, CancellationToken.None);
             return result;
         }
         catch (Exception ex) when (FalhaRecuperavel(ex))

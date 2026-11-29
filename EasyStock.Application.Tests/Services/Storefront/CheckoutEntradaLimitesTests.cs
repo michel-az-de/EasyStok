@@ -1,5 +1,6 @@
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
+using EasyStock.Domain.Entities.Storefront;
 
 namespace EasyStock.Application.Tests.Services.Storefront;
 
@@ -29,6 +30,48 @@ public class CheckoutEntradaLimitesTests
 
         await agir.Should().ThrowAsync<RegraDeDominioVioladaException>().WithMessage("*50 pratos*");
         await c.CardapioRepo.DidNotReceiveWithAnyArgs().ListarPorIdsAsync(default, default!, default);
+    }
+
+    // #3478: o teto de 99 valia por linha e não havia teto de linhas.
+    [Fact]
+    public void Linhas_acima_do_teto_sao_recusadas_mesmo_repetindo_o_prato()
+    {
+        var linhas = Enumerable.Repeat((Guid.NewGuid(), 1), CheckoutCoreService.MaximoPratosDistintos + 1).ToList();
+
+        var agir = () => CheckoutCoreService.ValidarEntrada("01310100", linhas);
+
+        agir.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*50 linhas*");
+    }
+
+    [Fact]
+    public void Soma_das_linhas_do_mesmo_prato_acima_do_teto_e_recusada()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var menu = new Dictionary<Guid, CardapioItem> { [c.CardapioItemId] = c.CardapioItem };
+
+        var agir = () => CheckoutCoreService.ValidarItens(
+            [new(c.CardapioItemId, 99), new(c.CardapioItemId, 99), new(c.CardapioItemId, 99)], menu);
+
+        agir.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*99*");
+    }
+
+    [Fact]
+    public void Sem_porcao_e_porcao_padrao_somam_juntas_e_porcoes_diferentes_nao()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var p300 = CardapioItemVariacao.Criar(c.CardapioItem.Id, "300 g", 28m, ordemExibicao: 0, ehPadrao: true);
+        var p800 = CardapioItemVariacao.Criar(c.CardapioItem.Id, "800 g", 62m, ordemExibicao: 1);
+        c.CardapioItem.AdicionarVariacao(p300);
+        c.CardapioItem.AdicionarVariacao(p800);
+        var menu = new Dictionary<Guid, CardapioItem> { [c.CardapioItemId] = c.CardapioItem };
+
+        var mesmaPorcao = () => CheckoutCoreService.ValidarItens(
+            [new(c.CardapioItemId, 99), new(c.CardapioItemId, 1, null, p300.Id)], menu);
+        var porcoesDiferentes = () => CheckoutCoreService.ValidarItens(
+            [new(c.CardapioItemId, 99, null, p300.Id), new(c.CardapioItemId, 99, null, p800.Id)], menu);
+
+        mesmaPorcao.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*99*");
+        porcoesDiferentes.Should().NotThrow();
     }
 
     [Fact]
