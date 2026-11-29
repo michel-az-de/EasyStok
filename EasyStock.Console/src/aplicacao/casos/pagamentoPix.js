@@ -1,4 +1,4 @@
-import { contextoDePrevia, GATILHOS, regraDoGatilho, textoDaRegra } from '../../dominio/automacao'
+import { contextoDePrevia, GATILHOS, reciboDoPedido, regraDoGatilho, textoDaRegra } from '../../dominio/automacao'
 import {
   aceitarDivergencia, aplicarPagamento, cancelarCobranca, criarCobranca, estornarCobranca, liberaEsteira,
   codigoDaCobranca, marcarComprovante, reemitirCobranca, TEXTO_DE_CONFERENCIA, textoDaCobranca,
@@ -60,7 +60,7 @@ function comPagamentoReconhecido(estado, id, cobranca, { agora, mensagemId }) {
     // própria. `cobranca.valor` é o que o cliente pagou de fato (já líquido
     // de cupom, se teve).
     const pontos = pontosGanhosNoPedido(cobranca.valor, estado.fidelidade.config)
-    const textoRecibo = textoDaRegra(recibo, contexto)
+    const textoRecibo = textoDaRegra(recibo, { ...contexto, ...reciboDoPedido(comCobranca.pedido, estado.catalogo.cardapio, agora) })
     const texto = pontos > 0 ? `${textoRecibo}\n\nVocê ganhou ${pontos} pontos de fidelidade.` : textoRecibo
     return comMensagem(comCobranca, {
       dir: 'out', status: 'lida', automatica: true, regra: recibo.id, texto,
