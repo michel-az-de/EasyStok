@@ -69,6 +69,20 @@ public class CardapioConversaControllerTests
     }
 
     [Fact]
+    public async Task JanelaRecusada_Segue422ComOMotivo()
+    {
+        // #3476: o tipo próprio da janela continua tratado como regra de domínio nesta página.
+        _links.ObterPorTokenHashAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<LinkCardapioConversa?>(_ => throw new EasyStock.Domain.Exceptions.Storefront.JanelaIndisponivelException("janela recusada"));
+
+        var result = await _controller.EnviarPedido("token-do-link", Corpo(), default);
+
+        var objeto = result.Should().BeOfType<ObjectResult>().Subject;
+        objeto.StatusCode.Should().Be(StatusCodes.Status422UnprocessableEntity);
+        objeto.Value.Should().BeOfType<ProblemDetails>().Which.Detail.Should().Be("janela recusada");
+    }
+
+    [Fact]
     public async Task CarrinhoVazio_400()
     {
         var result = await _controller.EnviarPedido("qualquer", Corpo() with { Itens = [] }, default);

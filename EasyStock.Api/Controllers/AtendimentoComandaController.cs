@@ -148,6 +148,7 @@ public class AtendimentoComandaController(
     {
         LojaFechadaException => ("LOJA_FECHADA", MensagemLojaFechada),
         JanelaSemVagasException => ("JANELA_ESGOTADA", ex.Message),
+        JanelaIndisponivelException => ("JANELA_INDISPONIVEL", ex.Message),
         CepSemCoberturaException => ("CEP_SEM_COBERTURA", ex.Message),
         ClienteBloqueadoException => ("CLIENTE_BLOQUEADO", MensagemClienteBloqueado),
         PedidoEmAndamentoException => ("PEDIDO_EM_ANDAMENTO", ex.Message),
