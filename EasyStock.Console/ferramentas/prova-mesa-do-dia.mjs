@@ -318,6 +318,19 @@ try {
     await viva.getByText(/Comece pelos 4 pedidos/).waitFor()
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-live')), 'polite', 'a resposta tira o Cancelar e o foco vai para ela')
     assert.equal(estado.escritas.length, 5)
+    // Foco no Cancelar e depois fora dele (clique numa área vazia): a resposta chega e o foco não é puxado.
+    estado.assistente = 'lento'
+    await mesa.getByRole('button', { name: 'Nova pergunta' }).click()
+    await mesa.getByRole('button', { name: 'Resuma meu dia' }).click()
+    await viva.getByText('Pensando…').waitFor()
+    await mesa.getByRole('button', { name: 'Cancelar' }).focus()
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    estado.assistente = 'ok'
+    estado.soltar?.()
+    await viva.getByText(/Comece pelos 4 pedidos/).waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'quem saiu do Cancelar não é puxado para a resposta')
+    assert.equal(estado.escritas.length, 6)
     await context.close()
     console.log(`ok navegador: radar = totalCount, 1 controle na Mesa e ${noInicio} no Início, assistente ok, 503 e 429 legíveis, cancelar com foco`)
   }
@@ -362,26 +375,38 @@ try {
     await mesa.getByText('O radar não carregou.').waitFor()
     assert.equal(await mesa.getByRole('listitem').filter({ hasText: /pedidos abertos/ }).count(), 0, 'falha não vira número')
     await foto(page, 'mesa-radar-falha', true)
-    // A releitura sozinha (volta à janela) espera a leitura anterior terminar, como o ciclo do Pulso.
-    const releitura = async () => { await page.waitForTimeout(250); await page.evaluate(() => window.dispatchEvent(new Event('focus'))) }
+    // A releitura sozinha (volta à janela) é ignorada enquanto a anterior lê (trava do Pulso): repete até o estado chegar.
+    const releituraAte = async (alvo) => {
+      for (let tentativa = 0; tentativa < 40; tentativa++) {
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        if (await alvo.waitFor({ timeout: 500 }).then(() => true, () => false)) return
+      }
+      throw new Error('a releitura não chegou ao estado esperado')
+    }
+    const falhou = mesa.getByText('O radar não carregou.')
     // Nada focado: a releitura troca a falha pelo número sem puxar o foco para o radar.
     estado.pedidos = 'sinais'
-    await releitura()
-    await aviso(mesa).waitFor()
+    await releituraAte(aviso(mesa))
     assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'sem foco antes, sem foco depois')
+    // Foco em Tentar de novo e depois fora dele: a releitura não puxa o foco.
+    estado.pedidos = 'falha'
+    await releituraAte(falhou)
+    await mesa.getByRole('button', { name: 'Tentar de novo' }).focus()
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    estado.pedidos = 'sinais'
+    await releituraAte(aviso(mesa))
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'quem saiu do botão não é puxado para o radar')
     // Foco em Tentar de novo: a releitura sozinha tira o botão e o foco vai para o título do radar.
     estado.pedidos = 'falha'
-    await releitura()
-    await mesa.getByText('O radar não carregou.').waitFor()
+    await releituraAte(falhou)
     await mesa.getByRole('button', { name: 'Tentar de novo' }).focus()
     estado.pedidos = 'sinais'
-    await releitura()
-    await aviso(mesa).waitFor()
+    await releituraAte(aviso(mesa))
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'O que merece atenção', 'a releitura tira o botão e o foco vai para o título')
     // Clique em Tentar de novo: o foco vai para o título na hora.
     estado.pedidos = 'falha'
-    await releitura()
-    await mesa.getByText('O radar não carregou.').waitFor()
+    await releituraAte(falhou)
     estado.pedidos = 'sinais'
     await mesa.getByRole('button', { name: 'Tentar de novo' }).click()
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'O que merece atenção', 'o foco vai para o título do radar')

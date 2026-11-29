@@ -26,6 +26,13 @@ export function MesaDoDia({ fontes, idsDoPulso = [], verPedidos = false, assiste
   )
 }
 
+// O foco saiu do controle: se ele ainda está na página, a pessoa foi para outro lugar (Tab, clique numa área vazia) e a
+// trava desarma; se ele foi removido (o botão sumiu), a trava fica armada para o efeito levar o foco adiante.
+const desarmarSeFicou = (trava) => (evento) => {
+  const controle = evento.currentTarget
+  requestAnimationFrame(() => { if (controle.isConnected) trava.current = false })
+}
+
 function Selo({ severidade, icone }) {
   return <span className={css.selo} data-severidade={severidade} aria-hidden="true"><MarcaIcone nome={icone} tamanho={20} /></span>
 }
@@ -70,7 +77,7 @@ function RadarDaCasa({ radar, aoTentarDeNovo }) {
         <div className={css.falha}>
           <p className={css.aviso}><Selo severidade="erro" icone="informacao" />O radar não carregou.</p>
           <Botao variante="texto" className={css.alvo} onFocus={() => { focoNoBotao.current = true }}
-            onBlur={(evento) => { if (evento.relatedTarget) focoNoBotao.current = false }}
+            onBlur={desarmarSeFicou(focoNoBotao)}
             onClick={() => { titulo.current?.focus(); aoTentarDeNovo?.() }}>Tentar de novo</Botao>
         </div>
       )}
@@ -139,7 +146,7 @@ function AssistenteDaCasa({ retrato, movimentos }) {
             {casa.fase === 'ocioso' && <p className={css.dica}>Escreva um pedido ou toque numa sugestão.</p>}
             {pensando && (
               <div className={css.pensando} aria-busy="true" onFocus={() => { focoNaEspera.current = true }}
-                onBlur={(evento) => { if (evento.relatedTarget) focoNaEspera.current = false }}>
+                onBlur={desarmarSeFicou(focoNaEspera)}>
                 <Esqueleto forma="linha" largura="92%" />
                 <Esqueleto forma="linha" largura="64%" />
                 <div className={css.acoes}>
