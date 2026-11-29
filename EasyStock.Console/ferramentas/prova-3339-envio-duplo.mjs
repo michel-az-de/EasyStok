@@ -1,6 +1,7 @@
 // #3339 (R1D-09): duplo clique em Enviar manda uma mensagem e não pede o microfone.
 // a 2 cliques seguidos no Enviar (dblclick) com texto no campo: 1 balão no fio;
-// b nenhum pedido de microfone (getUserMedia) em nenhum dos cliques.
+// b nenhum pedido de microfone (getUserMedia) em nenhum dos cliques;
+// c o mesmo quando o envio segura a tela por 800 ms entre os dois cliques (#3456, runner lento no CI).
 // Antes: o 1º clique envia e o botão vira "Gravar áudio" no mesmo lugar; o 2º clique o aciona e pede o microfone.
 // Demonstração local em 1440x900, tema claro. PLAYWRIGHT_MODULE aponta para o runtime externo; sem ele usa o do node_modules.
 import assert from 'node:assert/strict'
@@ -29,8 +30,8 @@ const confere = async (descricao, fn) => {
 const navegador = await chromium.launch({ headless: true })
 const TEXTO = 'Teste dbl 3339'
 
-// Abre a 3ª conversa da demonstração (atendida pelo Assistente), assume e digita o texto.
-async function abrirComTexto() {
+// Abre a conversa da demonstração com o motivo pedido (atendida pelo Assistente), assume e digita o texto.
+async function abrirComTexto(motivo) {
   const contexto = await navegador.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', reducedMotion: 'reduce' })
   // Conta os pedidos de microfone sem abrir microfone nenhum: a prova só precisa saber se o gesto chegou até ali.
   await contexto.addInitScript(() => {
@@ -46,7 +47,7 @@ async function abrirComTexto() {
   await pagina.goto(`${origem}/#/m/atendimento/balcao`, { waitUntil: 'networkidle', timeout: 120_000 })
   await pagina.waitForSelector('[class*=contextoLinha]', { timeout: 30_000 })
   // #3436: a restrição sobe na fila e a 3ª posição mudou; a prova abre a mesma conversa de antes pelo motivo.
-  await pagina.locator('[class*=contextoLinha]').filter({ hasText: 'Problema no pedido' }).first().click()
+  await pagina.locator('[class*=contextoLinha]').filter({ hasText: motivo }).first().click()
   await pagina.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
   await pagina.waitForTimeout(400)
   const campo = pagina.getByRole('textbox', { name: 'Mensagem para o cliente' })
@@ -55,20 +56,43 @@ async function abrirComTexto() {
   return { contexto, pagina }
 }
 
-// --- a e b. duplo clique em Enviar ---------------------------------------------------------------------------------------
-{
-  const { contexto, pagina } = await abrirComTexto()
+// --- a, b e c. duplo clique em Enviar -------------------------------------------------------------------------------------
+// #3456: a trava contava o tempo no handler; passados 600 ms de render, o 2º clique pedia o microfone.
+const RENDER_LENTO_MS = 800
+async function duploClique(motivo, segurarMs) {
+  const { contexto, pagina } = await abrirComTexto(motivo)
+  // O ouvinte da janela roda depois do handler do React: segura a thread como o render lento do envio.
+  await pagina.evaluate((ms) => {
+    window.__cliques = []
+    window.addEventListener('click', () => {
+      window.__cliques.push(Date.now())
+      if (window.__cliques.length === 1) { const fim = Date.now() + ms; while (Date.now() < fim); }
+    })
+  }, segurarMs)
   await pagina.getByRole('button', { name: 'Enviar mensagem', exact: true }).dblclick()
   await pagina.waitForTimeout(600)
-  const balões = await pagina.getByText(TEXTO, { exact: true }).count()
-  const pedidos = await pagina.evaluate(() => window.__pedidosDeMicrofone)
-  await confere('a. dois cliques seguidos em Enviar mandam 1 mensagem', () => {
-    assert.equal(balões, 1, `o fio tem ${balões} balão(ões) com o texto`)
-  })
-  await confere('b. o duplo clique em Enviar não pede o microfone', () => {
-    assert.equal(pedidos, 0, `o microfone foi pedido ${pedidos} vez(es)`)
-  })
+  const baloes = await pagina.getByText(TEXTO, { exact: true }).count()
+  const { pedidos, cliques } = await pagina.evaluate(() => ({ pedidos: window.__pedidosDeMicrofone, cliques: window.__cliques }))
   await contexto.close()
+  return { baloes, pedidos, cliques }
+}
+
+for (const motivo of ['Problema no pedido', 'Esperando você']) {
+  const rapido = await duploClique(motivo, 0)
+  await confere(`a. dois cliques seguidos em Enviar mandam 1 mensagem (${motivo})`, () => {
+    assert.equal(rapido.baloes, 1, `o fio tem ${rapido.baloes} balão(ões) com o texto`)
+  })
+  await confere(`b. o duplo clique em Enviar não pede o microfone (${motivo})`, () => {
+    assert.equal(rapido.pedidos, 0, `o microfone foi pedido ${rapido.pedidos} vez(es)`)
+  })
+  const lento = await duploClique(motivo, RENDER_LENTO_MS)
+  await confere(`c. com o envio segurando a tela, o duplo clique não pede o microfone (${motivo})`, () => {
+    assert.equal(lento.cliques.length, 2, `chegaram ${lento.cliques.length} clique(s)`)
+    const intervalo = lento.cliques[1] - lento.cliques[0]
+    assert.ok(intervalo >= RENDER_LENTO_MS, `o 2º clique chegou em ${intervalo} ms e não testa o render lento`)
+    assert.equal(lento.baloes, 1, `o fio tem ${lento.baloes} balão(ões) com o texto`)
+    assert.equal(lento.pedidos, 0, `o microfone foi pedido ${lento.pedidos} vez(es), 2º clique ${intervalo} ms depois`)
+  })
 }
 
 await navegador.close()

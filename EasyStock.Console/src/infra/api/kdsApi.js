@@ -25,6 +25,10 @@ export const reimprimirCanhoto = (id) => chamarApi(`/api/pedidos/${id}/reimprimi
 export const listarImpressoesPendentes = (desde) =>
   chamarApi(`/api/impressao/pendentes?limite=20${desde ? `&desde=${encodeURIComponent(desde)}` : ''}`)
 
+// #3473: os canhotos pendentes de um pedido só (a gaveta do Balcão não tem o identificador deles).
+export const listarCanhotosPendentesDoPedido = (pedidoId) =>
+  chamarApi(`/api/impressao/pendentes?limite=50&pedidoId=${encodeURIComponent(pedidoId)}`)
+
 export const confirmarImpressao = (id) => chamarApi(`/api/impressao/${id}/impressa`, { metodo: 'POST' })
 
 // #2096: a impressão automática não conseguiu imprimir; a dona reimprime pelo console.

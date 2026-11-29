@@ -193,6 +193,40 @@ public class GerarPedidoConversaUseCaseTests
         await c.Canal.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default);
     }
 
+    // #3499: a comanda da equipe tem só o teto técnico, na linha e na soma do mesmo prato.
+    [Theory]
+    [InlineData(new[] { 120 })]
+    [InlineData(new[] { 60, 60 })]
+    public async Task EquipeGeraPedidoAcimaDe99PorPrato(int[] quantidades)
+    {
+        var c = new Cenario();
+
+        var resultado = await c.UseCase.ExecuteAsync(c.Input() with
+        {
+            Itens = quantidades.Select(q => new ItemPedidoCheckout(c.Checkout.CardapioItemId, q)).ToList(),
+        });
+
+        c.Checkout.PedidosAdicionados.Should().ContainSingle(p => p.Id == resultado.PedidoId);
+        c.Checkout.ItensAdicionados.Where(i => i.CardapioItemId == c.Checkout.CardapioItemId)
+            .Sum(i => i.Quantidade).Should().Be(120);
+    }
+
+    [Theory]
+    [InlineData(new[] { 10_000 })]
+    [InlineData(new[] { 5_000, 5_000 })]
+    public async Task EquipeNaoPassaDoTetoTecnico(int[] quantidades)
+    {
+        var c = new Cenario();
+
+        var agir = () => c.UseCase.ExecuteAsync(c.Input() with
+        {
+            Itens = quantidades.Select(q => new ItemPedidoCheckout(c.Checkout.CardapioItemId, q)).ToList(),
+        });
+
+        await agir.Should().ThrowAsync<EasyStock.Domain.Exceptions.RegraDeDominioVioladaException>().WithMessage("*até 9999.*");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task CriaPedidoCobraEEnviaOLinkAoCliente()
     {

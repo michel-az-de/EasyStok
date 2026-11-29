@@ -27,12 +27,17 @@
 .falha p { margin: 0; }
 .detalhes { min-width: 0; }
 .resumoMovel { display: none; }
-@media (max-width: 700px) {
+/* No celular e em tela baixa (#3490) a faixa começa recolhida numa linha. */
+@media (max-width: 700px), (max-height: 760px) {
   .resumoMovel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-1) var(--e-3); min-height: var(--toque); padding: var(--e-2) var(--e-3); border: 1px solid var(--linha); border-radius: var(--r-2); background: var(--elevado); font-size: var(--t-apoio); font-variant-numeric: tabular-nums; cursor: pointer; }
   .resumoMovel .perigo { color: var(--erro); font-weight: 600; }
   .abrir { display: inline-flex; align-items: center; gap: var(--e-1); margin-left: auto; color: var(--marca); font-weight: 600; }
   .detalhes[open] .resumoMovel { margin-bottom: var(--e-2); }
   .faixa:has(.detalhes:not([open])) .legenda { display: none; }
+}
+/* #3490: em tela baixa, recolhida, a linha do resumo é a faixa inteira: a lista começa até y=260 em 1366 x 700. */
+@media (max-height: 760px) {
+  .faixa:has(.detalhes:not([open])) { padding-block: 0 var(--e-1); }
 }
 .legenda { margin: 0; color: var(--tinta-2); font-size: var(--t-micro); line-height: var(--lh-compacto); }
 @media (pointer: coarse) { .filtro, .acao li { min-height: var(--toque); } }

@@ -9,26 +9,28 @@ import { clientesQueVoltaram, textoDoItem, variacaoDoVendido } from '../../../do
 import css from './faixaDePedidos.module.css'
 
 const ROTULO = 'Indicadores dos pedidos'
-const LARGA = '(min-width: 701px)'
+const BAIXA = '(max-height: 760px)'
+const FOLGADA = '(min-width: 701px) and (min-height: 761px)'
 
-// No celular a faixa começa recolhida numa linha (vendido, a receber, atrasados) para a lista aparecer sem rolar; na mesa
-// fica aberta. Quem abre ou fecha manda até trocar de largura.
-function useLarga() {
-  const [larga, definir] = useState(() => globalThis.matchMedia?.(LARGA).matches ?? true)
+// No celular e em tela baixa (#3490) a faixa começa recolhida numa linha (vendido, a receber, atrasados) para a lista
+// aparecer sem rolar; com folga fica aberta. Quem abre ou fecha manda até a tela cruzar um desses limites.
+function useMidia(consulta, semMidia) {
+  const [vale, definir] = useState(() => globalThis.matchMedia?.(consulta).matches ?? semMidia)
   useEffect(() => {
-    const midia = globalThis.matchMedia?.(LARGA)
+    const midia = globalThis.matchMedia?.(consulta)
     if (!midia) return undefined
     const mudar = () => definir(midia.matches)
     midia.addEventListener('change', mudar)
     return () => midia.removeEventListener('change', mudar)
-  }, [])
-  return larga
+  }, [consulta])
+  return vale
 }
 
 export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, situacao, aoFiltrar, aoTentar }) {
-  const larga = useLarga()
-  const [escolha, escolher] = useState({ larga, aberta: larga })
-  const aberta = escolha.larga === larga ? escolha.aberta : larga
+  const folgada = useMidia(FOLGADA, true)
+  const baixa = useMidia(BAIXA, false)
+  const [escolha, escolher] = useState({ folgada, aberta: folgada })
+  const aberta = escolha.folgada === folgada ? escolha.aberta : folgada
   if (!resumo) {
     return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>
       {erro ? <div className={css.falha} role="alert"><p>Os indicadores não carregaram. A lista abaixo continua valendo.</p><Botao onClick={aoTentar}>Tentar de novo</Botao></div>
@@ -41,12 +43,16 @@ export function FaixaDePedidos({ resumo, carregando, erro, recorte, periodo, sit
   const aReceber = resumo.aReceber ?? { valor: 0, pedidos: 0 }
   const cancelados = resumo.cancelados ?? { valor: 0, pedidos: 0 }
   const filtro = { situacao, aoFiltrar }
+  // Em tela baixa, recolhida, o recorte vai na própria linha do resumo em vez de gastar uma só dele.
+  const recorteNaLinha = baixa && !aberta
+  const doRecorte = <>{recorte} · <strong>{plural(resumo.pedidos, 'pedido', 'pedidos')}</strong></>
   return <section className={css.faixa} aria-label={ROTULO} aria-busy={carregando}>
-    <p className={css.recorte}>{recorte} · <strong>{plural(resumo.pedidos, 'pedido', 'pedidos')}</strong></p>
-    <details className={css.detalhes} open={aberta} onToggle={(e) => { if (e.currentTarget.open !== aberta) escolher({ larga, aberta: e.currentTarget.open }) }}>
+    {!recorteNaLinha && <p className={css.recorte}>{doRecorte}</p>}
+    <details className={css.detalhes} open={aberta} onToggle={(e) => { if (e.currentTarget.open !== aberta) escolher({ folgada, aberta: e.currentTarget.open }) }}>
     <summary className={css.resumoMovel}>
       <span>Indicadores: {moeda(resumo.vendido)} vendido · {moeda(aReceber.valor)} a receber</span>
       {resumo.atrasados > 0 && <span className={css.perigo}>{resumo.atrasados === 1 ? '1 atrasado' : `${resumo.atrasados} atrasados`}</span>}
+      {recorteNaLinha && <span className={css.recorte}>{doRecorte}</span>}
       <span className={css.abrir}>{aberta ? 'Fechar' : 'Ver tudo'}<Icone nome={aberta ? 'chevron-up' : 'chevron-down'} tamanho={16} /></span>
     </summary>
     <div className={css.grupos}>

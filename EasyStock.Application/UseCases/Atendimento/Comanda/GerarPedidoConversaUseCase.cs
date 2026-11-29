@@ -93,7 +93,8 @@ public sealed class GerarPedidoConversaUseCase(
 
         var reservado = await criarPedido.ExecuteAsync(new CriarPedidoAtendimentoInput(
             input.EmpresaId, conversa.Id, input.ClienteId, input.Itens, input.JanelaId, input.DataEntrega, enderecoId,
-            input.Observacoes, input.FreteCombinado, VinculoRevisaoEsperada: input.VinculoRevisao), ct);
+            input.Observacoes, input.FreteCombinado, VinculoRevisaoEsperada: input.VinculoRevisao,
+            TetoPorItem: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe), ct);
 
         var cobranca = await CobrancaDoPedidoReservado.CobrarAsync(gerarCobranca, trocarForma, reservado, conversa.Id, forma,
             QuemCobra.Atendente, input.UsuarioNome ?? "console");

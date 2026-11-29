@@ -111,6 +111,31 @@ public class CriarPedidoFerramentaTests
         await cloud.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
     }
 
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(60, 60)]
+    public async Task Teto_do_assistente_continua_em_99(int primeira, int segunda)
+    {
+        // #3499: liberar a equipe no console não libera o assistente.
+        var c = new Cenario();
+        var itens = new[] { primeira, segunda }.Where(q => q > 0)
+            .Select(q => new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = q }).ToArray();
+
+        var chamada = () => c.ExecutarAsync(new
+        {
+            itens,
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"),
+            janela_id = c.Checkout.JanelaId,
+        });
+
+        string recusa;
+        try { recusa = await chamada(); }
+        catch (Exception ex) { recusa = ex.Message; }
+
+        recusa.Should().Contain("99");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task JanelaRecusada_DevolvePedidoRecusadoComOMotivo()
     {

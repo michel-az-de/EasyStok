@@ -3,6 +3,8 @@
 /* #3490: rótulo miúdo colado no campo, para a lista começar mais alto. */
 .filtros label { margin: 0; font-size: var(--t-micro); }
 .filtros > div { gap: 0; }
+/* Tela baixa: o respiro sob os filtros iguala o de baixo da faixa recolhida. */
+@media (max-height: 760px) and (min-width: 701px) { .filtros { padding-bottom: var(--e-1); } }
 .tabela table { table-layout: fixed; }
 /* #3294: 7 colunas (Pedido, Cliente, Itens, Situação, Entrega, Total, Ações), somando 100%: sem rolagem lateral em 1440. */
 /* Seletor com `table` para vencer o `.lista th:first-child` da base, que vale para Clientes. */

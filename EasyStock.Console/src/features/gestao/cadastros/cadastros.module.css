@@ -1,7 +1,7 @@
 .painel { display: grid; gap: var(--e-2); min-width: 0; color: var(--tinta); }
 .cabecalho { display: flex; align-items: center; justify-content: space-between; gap: var(--e-4); }
 /* #3490: título e descrição na mesma linha; o cabeçalho tem a altura do botão. */
-.cabecalho > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-3); min-width: 0; }
+.cabecalho > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-3); min-width: 0; }
 .cabecalho h2 { margin: 0; font-size: var(--t-display); font-weight: 700; }
 .cabecalho p { margin: 0; color: var(--tinta-2); }
 .contexto { display: flex; flex-wrap: wrap; gap: var(--e-3); align-items: center; padding: var(--e-3) var(--e-4); border-radius: var(--r-2); background: var(--marca-claro); }
@@ -176,7 +176,7 @@
 .lista .comRelacao .acoes button, .lista .comRelacao .acoes .chamar { min-height: var(--toque); padding-inline: var(--e-2); }
 /* #3281: o nome é o botão da ficha. Parece o nome (peso, cor), sublinha no hover e tem foco visível. */
 .nomeDaLinha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); }
-.nomeFicha { padding: 0; border: 0; background: none; color: var(--tinta); font: inherit; font-weight: 700; text-align: start; overflow-wrap: anywhere; cursor: pointer; text-underline-offset: 3px; }
+.nomeFicha { padding: 0; border: 0; background: none; color: var(--tinta); font: inherit; font-weight: 700; line-height: var(--lh-corpo); text-align: start; overflow-wrap: anywhere; cursor: pointer; text-underline-offset: 3px; }
 .nomeFicha:hover:not(:disabled) { text-decoration: underline; }
 .nomeFicha:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; border-radius: var(--r-1); }
 .nomeFicha:disabled { color: var(--tinta-2); cursor: progress; }
@@ -241,8 +241,9 @@
   .filtros div:has(> label) { display: flex; align-items: center; gap: var(--e-2); }
   .filtros div:has(> label) > label { margin: 0; white-space: nowrap; }
   .filtros div:has(> label) > :not(label, ul, p) { flex: 1; min-width: 0; }
-  .lista .comRelacao td:first-child small { display: inline; }
-  .lista .comRelacao td:first-child small:not(:empty) ~ small:not(:empty)::before { content: ' · '; }
+  /* inline-block: o texto que quebra fica na própria caixa, sem cruzar a do vizinho. */
+  .lista .comRelacao td:first-child small { display: inline-block; max-width: 100%; }
+  .lista .comRelacao td:first-child small:not(:empty) ~ small:not(:empty)::before { content: ' · '; white-space: pre; }
   .lista .comRelacao .situacaoNoNome { display: inline-block; margin: 0 0 0 var(--e-2); }
   .lista .comRelacao .gasto { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--e-2); }
   .lista .comRelacao .trilhoGasto { flex: 0 1 64px; }
