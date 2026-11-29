@@ -78,7 +78,6 @@
   .nomeNoMenu { display: block; font-size: var(--t-micro); font-weight: 400; }
   .acoes { gap: var(--e-1); }
   .acoes > :global([data-ajuda-console]) { font-size: 0; gap: 0; width: var(--toque); padding: 0; }
-  .ajuste { padding: 0 var(--e-2) var(--e-2); }
   .folha { padding: var(--e-1) var(--e-3) var(--e-3); }
 
   /* #2762 (VI15): no celular, só no escuro, a folha tem borda: ali o papel e o fundo quase se igualam e o cartão
