@@ -15,7 +15,7 @@ services:
     mem_limit: 256m
     pids_limit: 128
     environment:
-      MCP_HOSTS: mcp.easystok.online
+      MCP_HOSTS: mcp.92.113.33.60.sslip.io,mcp.easystok.online
       MCP_TOKENS: /run/mcp/tokens
       BABA_SSH_TARGET: baba-mcp
     volumes:

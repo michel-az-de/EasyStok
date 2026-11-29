@@ -33,7 +33,7 @@
 set -euo pipefail
 
 VPS_HOST="${VPS_HOST:-hostinger}"
-ENVS="STACK=/opt/stacks/mcp BUILD_ROOT=${BUILD_ROOT:-/home/felipe/build} DOMINIO=mcp.easystok.online IP_VPS=92.113.33.60"
+ENVS="STACK=/opt/stacks/mcp BUILD_ROOT=${BUILD_ROOT:-/home/felipe/build} DOMINIO=mcp.92.113.33.60.sslip.io IP_VPS=92.113.33.60"
 ENVS="$ENVS CADDYFILE=/opt/stacks/shared/Caddyfile REDE=mcp SUBNET=172.16.8.0/24 GW=172.16.8.1"
 
 uso() { echo "ERRO: $*" >&2; sed -n '/^# Uso:/,/^# Saidas:/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
@@ -144,7 +144,7 @@ EOF
 read -r -d '' CADDY <<'EOF' || true
 ip="$( (command -v dig >/dev/null 2>&1 && dig +short A "$DOMINIO" @1.1.1.1 | tail -1) || true)"
 [ -n "$ip" ] || ip="$(getent ahostsv4 "$DOMINIO" | awk 'NR==1{print $1}' || true)"
-[ "$ip" = "$IP_VPS" ] || { echo "ERRO: $DOMINIO resolve para '${ip:-nada}', esperado $IP_VPS. Crie o registro A e espere propagar." >&2; exit 9; }
+[ "$ip" = "$IP_VPS" ] || { echo "ERRO: $DOMINIO resolve para '${ip:-nada}', esperado $IP_VPS. Confira o DNS do nome (registro A proprio ou sslip.io)." >&2; exit 9; }
 docker inspect ez-mcp >/dev/null 2>&1 || { echo "ERRO: ez-mcp nao existe; rode subir antes" >&2; exit 9; }
 trava
 conecta
