@@ -1,5 +1,6 @@
 import { prepararGeometriaImpresso } from './geometriaImpresso.js'
 import { medirPrint } from './medirPrint.js'
+import { AVISO_APP_NAO_IMPRIME, estaNoApp } from './aplicativo.js'
 
 // Manda imprimir uma página HTML pronta (#1632, impressos servidos pela API). A página já traz
 // o `@page` da folha; a bobina recebe aqui o comprimento medido (#1756), então o diálogo abre no
@@ -35,6 +36,7 @@ function removerQuadro(quadro) {
 // `semAbaNova` (#2096): a impressão automática não tem clique; sem diálogo, falha em vez de abrir aba.
 export function imprimirHtml(html, { sinal, semAbaNova = false } = {}) {
   if (typeof html !== 'string' || !html.trim()) return Promise.reject(new Error('O impresso veio vazio.'))
+  if (estaNoApp()) return Promise.reject(new Error(AVISO_APP_NAO_IMPRIME))
   return new Promise((resolve, reject) => {
     const abortado = () => { if (sinal?.aborted) throw new DOMException('Impressão cancelada.', 'AbortError') }
     const concluir = (destino) => { sinal?.removeEventListener('abort', cancelar); resolve(destino) }

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AVISO_APP_NAO_IMPRIME, estaNoApp } from './aplicativo'
 import { Botao } from './Botao'
 import { CampoSelecao } from './Campo'
 import { Modal } from './Modal'
@@ -177,6 +178,8 @@ export function ImprimirPedido({
     } finally { if (operacao.current === controle) operacao.current = null }
   }
 
+  // #3470: no app nada é preparado nem registrado; a prévia segue para conferir.
+  const noApp = estaNoApp()
   const ocupado = ['imprimindo', 'confirmando', 'carregando'].includes(situacao.estado)
   const conferir = ['aguardando', 'confirmando'].includes(situacao.estado)
   const papelNaTela = reimpressao ? reimpressao.html ? { html: reimpressao.html, modelo: reimpressao.modelo } : null : previaAtual?.estado === 'pronta' ? previaAtual : null
@@ -186,6 +189,7 @@ export function ImprimirPedido({
       {aberto && <Modal titulo={contexto ? `${titulo} ${contexto}` : titulo} descricao={clienteNome ? `Cliente: ${clienteNome}` : undefined} aoFechar={fechar} largura="min(1060px, calc(100vw - 24px))" rodape={(
         <div className={css.rodapeImpressao}>
           <div aria-live="polite">
+            {noApp && <p className={css.erro}>{AVISO_APP_NAO_IMPRIME}</p>}
             {conferir && <div className={css.conferir}>
               <p ref={focoEstado} tabIndex={-1} className={situacao.erroConfirmacao || situacao.semRegistro ? css.erro : css.dica}>
                 {situacao.estado === 'confirmando' ? 'Registrando…' : situacao.mensagem
@@ -201,7 +205,7 @@ export function ImprimirPedido({
           </div>
           <div className={css.acoesRodape}>
             <Botao variante="texto" onClick={fechar}>Fechar</Botao>
-            <Botao variante="primario" icone="printer" disabled={!papelNaTela || ocupado} onClick={imprimir}>
+            <Botao variante="primario" icone="printer" disabled={noApp || !papelNaTela || ocupado} onClick={imprimir}>
               {situacao.estado === 'imprimindo' ? 'Abrindo…' : conferir || situacao.estado === 'confirmada' ? 'Imprimir de novo' : 'Imprimir'}
             </Botao>
           </div>
@@ -219,8 +223,10 @@ export function ImprimirPedido({
               <CampoSelecao rotulo="Papel" opcoes={papeis.filter((p) => perfilDe(perfil).papeis.includes(p.valor))} value={papel ?? ''} disabled={ocupado} onChange={(e) => { limpar(); setPapel(e.target.value) }} />
               {!semCodigo && <CampoSelecao rotulo="Código" opcoes={CODIGOS} value={codigo} disabled={ocupado} onChange={(e) => { limpar(); setCodigo(e.target.value) }} />}
             </>}
-            <p className={css.dica}>{orientacao?.(papelNaTela?.modelo ?? papel) ?? 'No diálogo, escolha a impressora, escala 100% e desligue cabeçalhos e rodapés.'}</p>
-            <p className={css.dica}>Para guardar em PDF, escolha "Salvar como PDF" no diálogo.</p>
+            {!noApp && <>
+              <p className={css.dica}>{orientacao?.(papelNaTela?.modelo ?? papel) ?? 'No diálogo, escolha a impressora, escala 100% e desligue cabeçalhos e rodapés.'}</p>
+              <p className={css.dica}>Para guardar em PDF, escolha "Salvar como PDF" no diálogo.</p>
+            </>}
           </div>
           <section className={css.previa} aria-label="Prévia do documento" aria-busy={!papelNaTela && previaAtual?.estado !== 'erro'}>
             {papelNaTela ? <PreviaImpresso html={papelNaTela.html} modelo={papelNaTela.modelo} />
@@ -240,7 +246,7 @@ export function ImprimirPedido({
             {!carregandoHistorico && !lista.length && !erroHistorico && <p className={css.dica}>Nada impresso deste pedido ainda.</p>}
             <ul className={css.registros}>{lista.map((i, indice) => <li key={i.id}>
               <div><strong>{rotuloDe(documentos, i.documento)} · {rotuloDe(papeis, i.modelo)}</strong><span>{data(i.criadaEm)} · {estadoRegistro(i.status)}{i.originalId ? ' · reimpressão' : ''}</span></div>
-              <Botao variante="secundario" aria-label={`Reimprimir original: ${rotuloDe(documentos, i.documento)} de ${data(i.criadaEm)}, registro ${(pagina - 1) * 20 + indice + 1}`} disabled={ocupado} onClick={() => reimprimirOriginal(i)}>Reimprimir original</Botao>
+              <Botao variante="secundario" aria-label={`Reimprimir original: ${rotuloDe(documentos, i.documento)} de ${data(i.criadaEm)}, registro ${(pagina - 1) * 20 + indice + 1}`} disabled={noApp || ocupado} onClick={() => reimprimirOriginal(i)}>Reimprimir original</Botao>
             </li>)}</ul>
             <div className={css.paginas}><Botao variante="texto" disabled={pagina === 1 || ocupado} onClick={() => setPagina((p) => p - 1)}>Anterior</Botao><span>Página {pagina}</span><Botao variante="texto" disabled={lista.length < 20 || ocupado} onClick={() => setPagina((p) => p + 1)}>Próxima</Botao></div>
           </div>

@@ -1,3 +1,4 @@
+import { AVISO_APP_NAO_IMPRIME, estaNoApp } from '../../../../componentes/aplicativo'
 import { Botao } from '../../../../componentes/Botao'
 import { FolhaImpressao } from '../../../../componentes/FolhaImpressao'
 import { Modal } from '../../../../componentes/Modal'
@@ -17,6 +18,7 @@ export function PreviaDasEtiquetas({ loteId, codigo, quantas, impressao, aoFecha
   const primeira = folha?.etiquetas[0] ?? null
   const desenho = useEtiquetaDoMotor(primeira, folha?.empresa)
   const pronta = Boolean(primeira) && !desenho.carregando && !desenho.recusa
+  const noApp = estaNoApp()
   const rotulo = `Imprimir ${total} ${total === 1 ? 'etiqueta' : 'etiquetas'}`
   return (
     <>
@@ -24,8 +26,9 @@ export function PreviaDasEtiquetas({ loteId, codigo, quantas, impressao, aoFecha
         descricao="Uma etiqueta por porção, no papel de 80 x 40 mm. A prévia é o que a impressora recebe."
         rodape={<>
           <Botao variante="texto" onClick={aoFechar}>Fechar</Botao>
-          <Botao variante="primario" icone="printer" disabled={!pronta} onClick={imprimirFolha}>{rotulo}</Botao>
+          <Botao variante="primario" icone="printer" disabled={!pronta || noApp} onClick={imprimirFolha}>{rotulo}</Botao>
         </>}>
+        {noApp && <p className={css.recusa} role="note">{AVISO_APP_NAO_IMPRIME}</p>}
         {erro ? <p className={css.recusa} role="alert">Não foi possível carregar as etiquetas deste lote. {erro}</p>
           : !folha ? <p className={css.situacao}>Buscando as etiquetas…</p>
             : !primeira ? <p className={css.situacao}>Este lote não tem etiquetas para imprimir.</p>
