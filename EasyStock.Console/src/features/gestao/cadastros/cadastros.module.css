@@ -1,7 +1,7 @@
 .painel { display: grid; gap: var(--e-2); min-width: 0; color: var(--tinta); }
 .cabecalho { display: flex; align-items: center; justify-content: space-between; gap: var(--e-4); }
 /* #3490: título e descrição na mesma linha; o cabeçalho tem a altura do botão. */
-.cabecalho > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-3); min-width: 0; }
+.cabecalho > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-3); min-width: 0; }
 .cabecalho h2 { margin: 0; font-size: var(--t-display); font-weight: 700; }
 .cabecalho p { margin: 0; color: var(--tinta-2); }
 .contexto { display: flex; flex-wrap: wrap; gap: var(--e-3); align-items: center; padding: var(--e-3) var(--e-4); border-radius: var(--r-2); background: var(--marca-claro); }

@@ -194,9 +194,9 @@ export function AbaReceitasApi() {
         {' '}<Botao variante="texto" icone="refresh-cw" onClick={gestao.recarregar}>Recarregar receitas</Botao>
       </p>}
       {/* #3490: contagem e explicação na mesma linha: a lista começa mais alto. */}
-      <p className={css.descricao}>
+      <p className={`${css.descricao} ${css.comContagem}`}>
         {progresso.total > 0 && <strong aria-live="polite">{textoDoProgresso(progresso)} </strong>}
-        Monte a receita (rendimento e insumos) para calcular o custo por porção e poder baixar os insumos ao produzir.
+        Monte a receita de cada prato do cardápio (rendimento e insumos) para calcular o custo por porção e poder baixar os insumos ao produzir.
       </p>
       {!podeEditar && <p className={css.descricao}>Seu perfil permite apenas consultar as receitas.</p>}
       {gestao.aviso && !avisoNoEditor && (
