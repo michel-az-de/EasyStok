@@ -22,3 +22,13 @@ button.ajuda { background: none; border: 0; font: inherit; color: inherit; }
 .conta { composes: avatar from '../../componentes/Trilho.module.css'; flex: none; }
 /* No menu do celular a lista cabe em 60% da altura e rola dentro dele; a conta continua no pé. */
 .emModal { max-height: 60dvh; }
+/* #3487: em notebook de 768 px sobram 650 a 700 px para o trilho e a lista voltava a rolar sem barra (91 px a
+   1366x700). Só no trilho do desktop, o selo e os ícones encolhem e o item fica no alvo mínimo, sem respiro próprio. */
+@media (max-height: 760px) and (min-width: 1180px) {
+  .trilho { padding: calc(var(--e-1) + env(safe-area-inset-top, 0px)) 0 var(--e-1); }
+  .itens .inicio { margin-bottom: 0; }
+  .itens .inicio img { width: 48px; height: 32px; }
+  .trilho .item { padding: 0; }
+  .trilho .item > svg { width: 20px; height: 20px; }
+  .trilho .conta { margin-top: 0; }
+}

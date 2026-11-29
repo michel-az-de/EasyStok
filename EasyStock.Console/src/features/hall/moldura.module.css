@@ -20,7 +20,7 @@
    coluna de ícones e a de lado punha o ícone para fora da margem do conteúdo. */
 :is(.item, .nomeMenu) > svg:is([width="32"], [width="32px"]) { margin: calc(-1 * var(--e-1)); }
 :is(.modulo, .titulo) > svg:is([width="32"], [width="32px"]) { margin-block: calc(-1 * var(--e-1)); }
-.barra { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); padding: var(--e-2) var(--e-3); flex: none; }
+.barra { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); padding: var(--e-1) var(--e-3); flex: none; }
 .contexto, .acoes { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); min-width: 0; }
 .acoes { margin-left: auto; }
 .avisos { display: flex; }
@@ -29,9 +29,11 @@
 .voltar:hover { background: var(--preenchimento); }
 .modulo { display: inline-flex; align-items: center; gap: var(--e-2); font-size: var(--t-forte); font-weight: 700; }
 .operacao { flex: 1; min-height: 0; min-width: 0; }
-.ajuste { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; padding: 0 var(--e-3) var(--e-3); }
-.folha { min-height: 100%; padding: var(--e-4); border: 0; border-radius: var(--r-2); box-shadow: none; background: var(--papel); }
-.titulo { display: flex; align-items: center; gap: var(--e-2); margin: 0 0 var(--e-4); font-size: var(--t-titulo); font-weight: 700; line-height: var(--lh-compacto); }
+/* #3487: `position: relative` prende na própria rolagem o que é absoluto sem ancestral (o `.sr` do leitor de tela);
+   sem isso o documento ganhava uma segunda rolagem, do tamanho da lista. */
+.ajuste { position: relative; flex: 1; min-height: 0; min-width: 0; overflow-y: auto; padding: 0 var(--e-2) var(--e-2); }
+.folha { min-height: 100%; padding: var(--e-2) var(--e-3) var(--e-3); border: 0; border-radius: var(--r-2); box-shadow: none; background: var(--papel); }
+.titulo { display: flex; align-items: center; gap: var(--e-2); margin: 0 0 var(--e-2); font-size: var(--t-titulo); font-weight: 700; line-height: var(--lh-compacto); }
 .tituloGrande { font-size: var(--t-display); line-height: 1.15; }
 @media (max-width: 700px) { .tituloGrande { font-size: var(--t-valor); } }
 .conteudo { min-width: 0; }
@@ -67,7 +69,7 @@
 }
 @media (max-width: 759px) {
   .lateral { display: none; }
-  .barra { gap: var(--e-1); padding: var(--e-2); }
+  .barra { gap: var(--e-1); padding: var(--e-1) var(--e-2); }
   .modulo, .contexto > a { display: none; }
   /* #2258 (auditoria G3, F6): o botão Menu só existe onde o menu lateral some (celular). Com ele à vista o
      Menu abria um modal que repetia o que já estava na tela. */
@@ -77,7 +79,7 @@
   .acoes { gap: var(--e-1); }
   .acoes > :global([data-ajuda-console]) { font-size: 0; gap: 0; width: var(--toque); padding: 0; }
   .ajuste { padding: 0 var(--e-2) var(--e-2); }
-  .folha { padding: var(--e-3); }
+  .folha { padding: var(--e-1) var(--e-3) var(--e-3); }
 
   /* #2762 (VI15): no celular, só no escuro, a folha tem borda: ali o papel e o fundo quase se igualam e o cartão
      perdia o limite. No claro o contraste do papel basta e a borda viraria uma linha a mais. */
