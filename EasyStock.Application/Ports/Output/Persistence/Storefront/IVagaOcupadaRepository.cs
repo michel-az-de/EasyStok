@@ -29,6 +29,12 @@ public interface IVagaOcupadaRepository
     Task<bool> LiberarPorPedidoAsync(Guid pedidoId, string motivo, CancellationToken ct = default);
 
     /// <summary>
+    /// Sem vaga ativa no pedido, reativa a liberada mais recente com <paramref name="motivoLiberacao"/>.
+    /// Como em <see cref="LiberarPorPedidoAsync"/>, só marca: quem chama salva. Retorna true se reativou.
+    /// </summary>
+    Task<bool> ReativarPorPedidoAsync(Guid pedidoId, string motivoLiberacao, CancellationToken ct = default);
+
+    /// <summary>
     /// Conta as vagas que ocupam (vagas não liberadas e de pedido que ainda não foi entregue, #2003) agrupadas por (janelaId, data) para
     /// um conjunto de janelas num período. Retorna apenas combinações com COUNT ≥ 1 —
     /// ausentes têm contagem implícita de zero. Anti-N+1: uma query para o período
