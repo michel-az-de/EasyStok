@@ -153,19 +153,21 @@ const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
 // O item pode vir na fala seguinte ao gatilho ("sou alérgica a" + "camarão"); a lista, não (revisão da PR #3448).
 const LISTA_DEPOIS = '(?:\\.\\s+)?' + LISTA
 const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*' + LISTA_DEPOIS
-  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer\\s+|beber\\s+|tomar\\s+|ingerir\\s+)?' + LISTA_DEPOIS
-  + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+' + LISTA_DEPOIS
-  + '|\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+' + LISTA_DEPOIS
+  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer\\s+|beber\\s+|tomar\\s+|ingerir\\s+|consumir\\s+|ter\\s+|nada\\s+com\\s+|com\\s+)?' + LISTA
+  + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+' + LISTA
+  + '|\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+' + LISTA
   + '|\\b(celiac)\\w*', 'g')
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
 const NOME_SOLTO = new RegExp(NOME, 'g')
-// Risco declarado, sem a flag g (test não guarda lastIndex). Tudo o que o classificador chama de restrição, menos a
-// pergunta de ingrediente solta: alergia, intolerância, condição de saúde e alérgeno do #1613, "não pode/não come",
-// traço e contaminação, "parei com X".
-const GATILHO_FORTE = new RegExp(PADRAO_FORTE.source + '|' + PADRAO_NAO_PODE_COMER.source
-  + '|\\bnao\\s+(?:pode|posso|podem|podemos|consigo|consegue)\\b'
-  + '|\\b(?:alergi|alergic|intoleran|anafila|diabet|gravid|gestant|amament|traco|contaminac)\\w*'
-  + '|\\b(?:amendoim|castanha|crustace|frutos\\s+do\\s+mar)')
+// Risco declarado, sem a flag g (test não guarda lastIndex). Falso negativo fica como no master (âmbar, sem
+// subir); falso positivo seria regressão. Por isso só a declaração: palavra de alergia ou de saúde (#1613), o verbo
+// ligado ao comer ("não pode comer/ter/com", "não come"), "passa mal com", "faz mal", "reação a", "restrição a",
+// traço e contaminação. Prato com alérgeno ("risoto de frutos do mar") e "não pode demorar" não bastam.
+const GATILHO_FORTE = new RegExp(PADRAO_FORTE.source
+  + '|\\bnao\\s+(?:pode|posso|podem|podemos|consigo|consegue)\\s+(?:comer|beber|tomar|ingerir|consumir|ter|nada\\s+com|com)\\b'
+  + '|\\bnao\\s+(?:come|como|comem|consome|consumo|tolera|tolero)\\b'
+  + '|\\b(?:alergi|alergic|intoleran|anafila|aplv|diabet|gestant|amament|traco|contaminac)\\w*|\\bgravid[ao]s?\\b'
+  + '|\\b(?:passa\\s+mal|passam\\s+mal|faz\\s+mal|fazem\\s+mal|reacao\\s+a|restricao\\s+a)')
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.

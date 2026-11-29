@@ -109,13 +109,26 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     assert.equal(ids(ordenarBalcao([c, elogio()], AGORA, { aba: 'precisa', ordenacao: 'urgencia' }))[0], 'elogio', texto)
   }
   assert.equal(restricaoSemResposta(conversa('a', 3, ['Sou alérgica a pimenta, tem algo sem?'], { slaMinutos: 30 })), true)
+  // Revisão 3 da PR #3448: "não pode/consigo" sem o verbo de comer, prato com alérgeno e "gravidade" não são risco.
+  for (const texto of ['não pode demorar, leva queijo?', 'não posso pagar no pix, sem cebola ok?',
+    'quero o risoto de frutos do mar', 'qual a gravidade disso? leva queijo?']) {
+    const c = conversa('falso', 3, [texto], { slaMinutos: 30 })
+    assert.equal(restricaoSemResposta(c), false, texto)
+    assert.notEqual(sinalUrgente(c, AGORA)?.tom, 'perigo', texto)
+  }
+  const link = conversa('link', 2, ['não consigo abrir o link', { dir: 'out', texto: 'Mando de novo' }, 'leva cebola?'],
+    { slaMinutos: 30 })
+  assert.equal(restricaoSemResposta(link), false, 'não consigo abrir o link')
+  assert.equal(itemDaRestricao(fala('não consigo', 'carne de sol tem?')), null)
 })
 
 // Revisão do delta da PR #3448: risco declarado sem "alergia" também sobe e fica vermelho.
 confere('risco dito de outro jeito sobe e fica vermelho', () => {
   for (const texto of ['ela não pode consumir glúten', 'meu filho não pode ter leite', 'não posso com lactose',
     'não posso nada com leite', 'não pode comer gergelim', 'sou diabética, o bolo leva açúcar?',
-    'estou grávida, o queijo é pasteurizado?', 'tem traço de amendoim?', 'contaminação cruzada com amendoim?']) {
+    'estou grávida, o queijo é pasteurizado?', 'tem traço de amendoim?', 'contaminação cruzada com amendoim?',
+    'minha filha passa mal com leite', 'leite me faz mal, o bolo leva?', 'meu filho tem APLV, o bolo leva leite?',
+    'tenho restrição a glúten']) {
     const c = conversa('risco', 3, [texto], { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), true, texto)
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'perigo', texto)
