@@ -63,7 +63,19 @@ const inbox = (itens, extra = {}) => ({ atendimento: { estado: 'ok', dados: { it
   assert.equal(rostos.rotulo, ROTULO_PRECISA_DE_VOCE)
   assert.equal(rostosDoAtendimento({ atendimento: { estado: 'erro', dados: { itens } } }), null, 'falha não mostra rosto velho')
   assert.equal(rostosDoAtendimento({}), null)
-  assert.equal(rostosDoAtendimento(inbox(itens, { parcial: true })).parcial, true)
+  assert.equal(rostos.precisa.resto, '+1')
+  assert.equal(rostos.precisa.totalTexto, '5')
+  assert.equal(rostos.ia.resto, '')
+  assert.equal(rostos.leadsTexto, '2 leads sem cadastro')
+  assert.equal(rostosDoAtendimento(inbox([conversa('u', { clienteId: null })])).leadsTexto, '1 lead sem cadastro')
+  // Leitura parcial (mais de 1000 conversas): nenhum total dos rostos se diz exato, como a linha "N+ conversas".
+  const parcial = rostosDoAtendimento(inbox(itens, { parcial: true }))
+  assert.equal(parcial.precisa.resto, '+1+')
+  assert.equal(parcial.precisa.totalTexto, '5+')
+  assert.equal(parcial.leadsTexto, '2+ leads sem cadastro')
+  // Identidade em revisão (o vínculo com o cadastro não está confirmado): o rosto não mostra a inicial do nome.
+  const revisao = rostosDoAtendimento(inbox([conversa('r', { aguardaResposta: true, clienteId: null, vinculoEmRevisao: true, contatoNome: 'Nome Provável' })]))
+  assert.equal(revisao.precisa.rostos[0].nome, '')
   console.log('ok domínio: rostos de quem precisa de você e de quem está com a IA, leads sem cadastro')
 }
 {
@@ -112,8 +124,9 @@ const browser = await chromium.launch({ headless: true })
 const erros = []
 let ultimaPagina
 
-async function abrir({ largura = 1440, altura = 900, tema = 'light', clientes = 'ok' } = {}) {
+async function abrir({ largura = 1440, altura = 900, tema = 'light', clientes = 'ok', relogio = false } = {}) {
   const context = await browser.newContext({ viewport: { width: largura, height: altura }, colorScheme: tema })
+  if (relogio) await context.clock.install()
   const chamadas = []
   await context.addInitScript((empresa) => {
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000, empresa: { id: empresa }, usuario: { id: 'u1', nome: 'Dona da casa' } }))
@@ -215,6 +228,39 @@ try {
   }
   console.log('ok navegador: 1440 claro e escuro, 1366 e 390 sem rolagem lateral nem vazamento')
   {
+    // Ciclo com o relógio da página: o foco relê Clientes e Pedidos só depois de 1 min, o relógio de 5 min relê
+    // sozinho e, com a aba oculta, nenhum dos dois ciclos lê.
+    const { context, page, chamadas } = await abrir({ relogio: true })
+    await page.locator('li[data-atalho="clientes"]').getByText('38 clientes').waitFor()
+    const conta = (path) => chamadas.filter((c) => c.path === path).length
+    const espera = async (path, n, porque) => {
+      for (let i = 0; i < 50 && conta(path) < n; i += 1) await page.waitForTimeout(100)
+      assert.equal(conta(path), n, porque)
+    }
+    const inicio = { clientes: conta('/api/clientes'), vendas: conta('/api/pedidos/resumo') }
+    assert.deepEqual(inicio, { clientes: 3, vendas: 1 })
+    await page.clock.fastForward(61_000)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await espera('/api/clientes', 6, 'passado 1 min, o foco relê Clientes')
+    await espera('/api/pedidos/resumo', 2, 'e Pedidos')
+    const visivel = (estado) => page.evaluate((estado) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => estado })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, estado)
+    await visivel('hidden')
+    const inbox = conta('/api/atendimento/conversas')
+    await page.clock.fastForward(300_000)
+    await page.waitForTimeout(500)
+    assert.equal(conta('/api/clientes'), 6, 'aba oculta: o relógio de 5 min não lê')
+    assert.equal(conta('/api/atendimento/conversas'), inbox, 'aba oculta: o ciclo de 60 s também não')
+    await visivel('visible')
+    await espera('/api/clientes', 9, 'a aba volta a aparecer e relê')
+    await page.clock.fastForward(300_000)
+    await espera('/api/clientes', 12, 'o relógio de 5 min relê sozinho')
+    await context.close()
+    console.log('ok navegador: ciclo de 5 min, foco depois de 1 min e pausa com a aba oculta')
+  }
+  {
     // 403 em Clientes: o cartão volta ao resumo de sempre e o de Pedidos continua com o número.
     const { context, page } = await abrir({ clientes: '403' })
     await page.locator('li[data-atalho="pedidos"]').getByText('3 pedidos hoje').waitFor()
@@ -239,6 +285,7 @@ try {
       await page.goto(demo.resolvedUrls.local[0].replace(/\/$/, '') + '/#/', { waitUntil: 'networkidle', timeout: 120_000 })
       await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 60_000 })
       await page.waitForTimeout(1_500)
+      assert.ok(await page.locator('li[data-modulo]').count() > 0, 'a demonstração mostra os cartões (não caiu no login)')
       assert.deepEqual(chamadas.filter((c) => c === '/api/clientes' || c === '/api/pedidos/resumo'), [], 'nenhuma contagem na demonstração')
       assert.equal(await page.locator('[data-rostos]').count(), 0)
       await context.close()

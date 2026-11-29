@@ -10,15 +10,14 @@ function Rosto({ rosto }) {
 
 function Grupo({ rotulo, fila }) {
   if (!fila.total) return null
-  const resto = fila.total - fila.rostos.length
   return (
     <span className={css.grupoRostos}>
       {/* Os rostos são para quem olha; o leitor de tela ouve o rótulo e o total. */}
       <span className={css.pilhaRostos} aria-hidden="true">
         {fila.rostos.map((rosto) => <Rosto key={rosto.id} rosto={rosto} />)}
-        {resto > 0 && <span className={css.maisRostos}>+{resto}</span>}
+        {fila.resto && <span className={css.maisRostos}>{fila.resto}</span>}
       </span>
-      <span className={css.rotuloRostos}>{rotulo}<span className="sr">: {fila.total}</span></span>
+      <span className={css.rotuloRostos}>{rotulo}<span className="sr">: {fila.totalTexto}</span></span>
     </span>
   )
 }
@@ -31,7 +30,7 @@ export function RostosDaFila({ rostos }) {
     <div className={css.rostos} data-rostos="">
       <Grupo rotulo={rostos.rotulo} fila={rostos.precisa} />
       <Grupo rotulo="Com a IA" fila={rostos.ia} />
-      {rostos.leads > 0 && <span className={css.leads}>{rostos.leads} {rostos.leads === 1 ? 'lead' : 'leads'} sem cadastro</span>}
+      {rostos.leadsTexto && <span className={css.leads}>{rostos.leadsTexto}</span>}
     </div>
   )
 }

@@ -72,17 +72,25 @@ export function pendenciaDoModulo(id, fontes) {
 // a conversa automática; lead é a conversa aberta de quem ainda não tem cadastro (o sentido do Atendimento). Sem nome,
 // fica a inicial vazia: o telefone do contato nunca vira rótulo. Falha não mostra rosto velho.
 const MAX_ROSTOS = 4
-const rosto = (c) => ({ id: c.id, nome: c.contatoNome || '', foto: c.fotoUrl || null })
-const fila = (itens) => ({ rostos: itens.slice(0, MAX_ROSTOS).map(rosto), total: itens.length })
+// Identidade em revisão (vínculo com o cadastro não confirmado): sem nome, como no Atendimento; nunca o telefone.
+const rosto = (c) => ({ id: c.id, nome: c.vinculoEmRevisao && !c.clienteId ? '' : c.contatoNome || '', foto: c.fotoUrl || null })
+// Leitura parcial (mais de 1000 conversas): os totais levam "+", como a linha "N+ conversas".
+const fila = (itens, mais) => {
+  const resto = itens.length - MAX_ROSTOS
+  return { rostos: itens.slice(0, MAX_ROSTOS).map(rosto), total: itens.length, totalTexto: `${itens.length}${mais}`, resto: resto > 0 ? `+${resto}${mais}` : '' }
+}
 export function rostosDoAtendimento(fontes) {
   const fonte = fontes?.atendimento
   if (!fonte || fonte.estado === 'erro' || !Array.isArray(fonte.dados?.itens)) return null
   const { itens } = fonte.dados
+  const mais = fonte.dados.parcial ? '+' : ''
+  const leads = itens.filter((c) => c.situacao !== 'Encerrada' && !c.clienteId).length
   return {
     rotulo: ROTULO_PRECISA_DE_VOCE,
-    precisa: fila(itens.filter(precisaDeResposta)),
-    ia: fila(itens.filter((c) => c.situacao === 'Automatica')),
-    leads: itens.filter((c) => c.situacao !== 'Encerrada' && !c.clienteId).length,
+    precisa: fila(itens.filter(precisaDeResposta), mais),
+    ia: fila(itens.filter((c) => c.situacao === 'Automatica'), mais),
+    leads,
+    leadsTexto: leads ? `${leads}${mais} ${leads === 1 && !mais ? 'lead' : 'leads'} sem cadastro` : '',
     parcial: Boolean(fonte.dados.parcial),
   }
 }
