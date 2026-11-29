@@ -18,7 +18,7 @@ import { horaCurta, moeda } from '../../../dominio/formato'
 import { hashDoModulo } from '../../../dominio/modulos'
 import {
   compraDoClienteNaLinha, ENTREGAS_PEDIDO, ERRO_MOTIVO_CANCELAMENTO, itensDaLinha, MOTIVO_CANCELAMENTO_MAXIMO, motivoDoCancelamentoValido, motivoParaNaoCancelarPedido, numeroDoPedido, ORDENS_PEDIDO, PAGINA_PEDIDOS, PERIODOS_PEDIDO,
-  quandoEntregar, rotuloDaSituacao, rotuloDoCanal, rotuloDoRecorte, situacaoDoPagamento, situacaoPedeAcao, SITUACOES_PEDIDO, tempoNaSituacao, tituloDoPedido,
+  quandoEntregar, recorteDaHash, rotuloDaSituacao, rotuloDoCanal, rotuloDoRecorte, situacaoDoPagamento, situacaoPedeAcao, SITUACAO_EM_ABERTO, SITUACOES_PEDIDO, tempoNaSituacao, tituloDoPedido,
 } from '../../../dominio/pedidosCadastro'
 import { DetalhePedido } from './DetalhePedido'
 import { FaixaDePedidos } from './FaixaDePedidos'
@@ -27,7 +27,7 @@ import { useRolagemDaLista } from './rolagemDaLista'
 import base from './cadastros.module.css'
 import css from './pedidos.module.css'
 
-const SITUACOES = [{ valor: '', rotulo: 'Todas' }, ...SITUACOES_PEDIDO]
+const SITUACOES = [{ valor: '', rotulo: 'Todas' }, SITUACAO_EM_ABERTO, ...SITUACOES_PEDIDO]
 const INICIAL = { busca: '', pagina: 1, situacao: '', periodo: 'tudo', entrega: 'tudo', ordem: 'mais-recentes', posicao: 0 }
 const FILTROS = ['busca', 'situacao', 'periodo', 'entrega', 'ordem']
 
@@ -41,7 +41,23 @@ export function PainelPedidos({ aoAbrirConversa }) {
 }
 
 function ListaPedidos({ contexto, aoAbrirConversa }) {
-  const [memoria, guardar] = useContextoVisualCadastro('pedidos', contexto.identidade, INICIAL)
+  const [guardada, guardar] = useContextoVisualCadastro('pedidos', contexto.identidade, INICIAL)
+  // #3457: o Radar do Início abre `#/m/cadastros/pedidos/abertos-de-dias-anteriores`. O recorte vale já na primeira
+  // leitura (lido no inicializador, sem consulta com os filtros que sobraram), fica guardado como filtro escolhido à
+  // mão e sai do endereço depois de aplicado (mesmo desenho de `#/m/cadastros/clientes/<id>`).
+  const [daRota, pedirDaRota] = useState(() => recorteDaHash(window.location.hash))
+  const memoria = daRota ? { ...guardada, ...daRota } : guardada
+  useEffect(() => {
+    const ler = () => { const recorte = recorteDaHash(window.location.hash); if (recorte) pedirDaRota(recorte) }
+    window.addEventListener('hashchange', ler)
+    return () => window.removeEventListener('hashchange', ler)
+  }, [])
+  useEffect(() => {
+    if (!daRota) return
+    guardar(memoria)
+    pedirDaRota(null)
+    window.history.replaceState(null, '', hashDoModulo('cadastros', 'pedidos'))
+  }, [daRota])
   const { busca, pagina, situacao, periodo, ordem } = memoria
   const entrega = memoria.entrega ?? INICIAL.entrega
   const definir = (valores) => guardar({ ...memoria, ...valores })
