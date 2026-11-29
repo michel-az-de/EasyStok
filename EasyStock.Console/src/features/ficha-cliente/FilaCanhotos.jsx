@@ -5,7 +5,7 @@ import { Botao } from '../../componentes/Botao'
 import { FolhaImpressao } from '../../componentes/FolhaImpressao'
 import { Icone } from '../../componentes/Icone'
 import { ImprimirPedido } from '../../componentes/ImprimirPedido'
-import { impressaoDoPedido } from '../../aplicacao/impressos'
+import { impressaoDaGaveta } from '../../aplicacao/impressos'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { faixaDoPedido } from '../../dominio/entrega'
 import { pdfDoCanhoto } from '../../dominio/impressao'
@@ -81,18 +81,21 @@ export function FilaCanhotos() {
     endereco: conversaAtual.cliente?.endereco ?? null,
     faixa: faixaDoPedido(janelas, conversaAtual.pedido),
   }
-  const concluir = () => {
-    marcarCanhotoImpresso(numeroAtual)
-    setFila((atual) => atual.slice(1))
+  const tirarDaFila = (numero) => {
+    marcarCanhotoImpresso(numero)
+    setFila((atual) => atual.filter((outro) => outro !== numero))
   }
   const imprimir = () => {
     if (!numeroAtual) return
     if (dadosDoPapel) imprimirPdf(pdfDoCanhoto(dadosDoPapel), { planoB: () => window.print() })
-    concluir()
+    tirarDaFila(numeroAtual)
   }
   // #1632: no modo API, com o pedido já no EasyStok, o topo da fila também sai pelo impresso
   // em HTML da API (documento e papel à escolha). O PDF de 80 mm segue no botão de sempre.
   const pedidoIdApi = fonteApi ? conversaAtual?.pedido?.pedidoId ?? null : null
+  // #3473: o modal fica fora da gaveta, que troca de lugar com o arranjo da tela; remontado, ele
+  // perderia o "Saiu certo?". Guarda o pedido de quando abriu.
+  const [imprimindo, setImprimindo] = useState(null)
 
   // Lugar reservado em cada arranjo, sem cobrir a navegação nem a Cobrança.
   // Redimensionar troca esse nó; a fila global continua montada e conserva os canhotos.
@@ -117,24 +120,28 @@ export function FilaCanhotos() {
         </span>
       </span>
       {/* #1761 (L5): o primário da coluna é o próximo passo do pedido; imprimir é apoio.
-          #1839: com o pedido no EasyStok, um botão só, o impresso da API no canhoto de cozinha;
-          a fila anda quando o diálogo abre, como andava com o PDF. */}
-      {pedidoIdApi ? (
-        <ImprimirPedido
-          key={pedidoIdApi} {...impressaoDoPedido(pedidoIdApi)} documentoInicial="cozinha" className={css.botaoImprimir}
-          aoAbrirImpressao={(documento) => { if (documento === 'pedido' || documento === 'cozinha') concluir() }}
-        />
-      ) : (
-        <Botao variante="secundario" icone="printer" className={css.botaoImprimir} onClick={imprimir}>
-          Imprimir
-        </Botao>
-      )}
+          #1839: com o pedido no EasyStok, um botão só, o impresso da API no canhoto de cozinha.
+          #3473: a fila só anda depois do "Sim, saiu" do canhoto. */}
+      <Botao
+        variante="secundario" icone="printer" className={css.botaoImprimir}
+        onClick={pedidoIdApi ? () => setImprimindo({ numero: numeroAtual, pedidoId: pedidoIdApi }) : imprimir}
+      >
+        Imprimir
+      </Botao>
     </output>
   )
 
   return (
     <>
       {gaveta && peDaFicha ? createPortal(gaveta, peDaFicha) : gaveta}
+
+      {imprimindo && (
+        <ImprimirPedido
+          key={imprimindo.pedidoId} {...impressaoDaGaveta(imprimindo.pedidoId)} documentoInicial="cozinha" semGatilho
+          aoImprimir={(documento) => { if (documento === 'cozinha') tirarDaFila(imprimindo.numero) }}
+          aoFechar={() => setImprimindo(null)}
+        />
+      )}
 
       {/* Portal de impressão do topo da fila, sempre montado enquanto ela
           existir: é o que deixa o botão "Imprimir" da gaveta sair sem abrir

@@ -1,5 +1,6 @@
 import { DOCUMENTOS, PAPEIS, PERFIS_IMPRESSAO, orientacaoDoPapel } from '../dominio/impressos'
 import { confirmarDocumentoImpresso, enviarLogoDaLoja, historicoDoPedido, obterOriginalImpresso, obterLojaDaEmpresa, prepararImpresso, previaDoImpresso, resumoDoAtendimentoImpresso } from '../infra/api/impressosApi'
+import { confirmarImpressao, listarCanhotosPendentesDoPedido } from '../infra/api/kdsApi'
 import { gravarPreferenciasImpressao, lerPreferenciasImpressao } from '../infra/preferenciasImpressao'
 
 // Impressos em HTML da API (#1632) para as telas: preferências do aparelho, o logo da loja e
@@ -25,7 +26,25 @@ export const impressaoDoPedido = (pedidoId, canhotoId = null, clienteNome = null
   },
   obterPrevia: (opcoes, sinal) => previaDoImpresso(pedidoId, { ...opcoes, logoTermica: lerPreferenciasImpressao().logoTermica }, sinal),
   historico: (pagina, sinal) => historicoDoPedido(pedidoId, pagina, sinal),
-  confirmar: (registro) => confirmarDocumentoImpresso(registro.id, registro.originalId || registro.documento !== 'cozinha' ? null : canhotoId),
+  confirmar: (registro) => confirmarDocumentoImpresso(registro.id, saiuOCanhoto(registro) ? canhotoId : null),
+})
+
+// Reimpressão de original e os outros documentos não são o canhoto da fila.
+const saiuOCanhoto = (registro) => !registro.originalId && registro.documento === 'cozinha'
+
+// #3473: a gaveta do Balcão só conhece o pedido, então o canhoto da fila é lido na hora de confirmar.
+// O mais antigo vai junto do documento e os repetidos do mesmo pedido são baixados em seguida; se algo
+// falhar, "Registrar novamente" repete sem duplicar. O filtro vale também aqui: a API anterior ignora o parâmetro.
+export const impressaoDaGaveta = (pedidoId) => ({
+  ...impressaoDoPedido(pedidoId),
+  confirmar: async (registro) => {
+    const daFila = saiuOCanhoto(registro)
+      ? (await listarCanhotosPendentesDoPedido(pedidoId)).filter((canhoto) => canhoto.pedidoId === pedidoId)
+      : []
+    const [primeiro, ...repetidos] = daFila
+    await confirmarDocumentoImpresso(registro.id, primeiro?.id ?? null)
+    for (const canhoto of repetidos) await confirmarImpressao(canhoto.id)
+  },
 })
 
 // #1839: o resumo do atendimento pelo mesmo modal, papel e prévia dos impressos do pedido.

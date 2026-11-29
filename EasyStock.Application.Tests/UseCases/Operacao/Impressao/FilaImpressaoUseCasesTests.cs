@@ -120,4 +120,16 @@ public class FilaImpressaoUseCasesTests
 
         await _repo.Received(1).ListarPendentesAsync(_empresaId, ListarImpressoesPendentesUseCase.LimiteMaximo, Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task PendentesDeUmPedidoLevamOFiltroAoRepositorio()
+    {
+        var pedidoId = Guid.NewGuid();
+        _repo.ListarPendentesAsync(_empresaId, 50, Arg.Any<CancellationToken>(), null, pedidoId).Returns(Array.Empty<ImpressaoPendente>());
+
+        await new ListarImpressoesPendentesUseCase(_repo)
+            .ExecuteAsync(new ListarImpressoesPendentesInput(_empresaId, 50, PedidoId: pedidoId));
+
+        await _repo.Received(1).ListarPendentesAsync(_empresaId, 50, Arg.Any<CancellationToken>(), null, pedidoId);
+    }
 }
