@@ -42,7 +42,7 @@ const RESUMO_NA_FILA = 'O resumo sai pelo WhatsApp em instantes (conversa fora d
 
 // #1942 (#1923): 409 que o EasyStok recusou antes de criar o pedido. Mostra o motivo, sem reler. O resto dos
 // 409 (PEDIDO_EM_ANDAMENTO, a corrida do clique duplo, e código desconhecido) pode ter criado: relê.
-const RECUSA_DEFINITIVA = new Set(['LOJA_FECHADA', 'JANELA_ESGOTADA', 'CEP_SEM_COBERTURA', 'CLIENTE_BLOQUEADO', 'VINCULO_CLIENTE_ALTERADO'])
+const RECUSA_DEFINITIVA = new Set(['LOJA_FECHADA', 'JANELA_ESGOTADA', 'JANELA_INDISPONIVEL', 'CEP_SEM_COBERTURA', 'CLIENTE_BLOQUEADO', 'VINCULO_CLIENTE_ALTERADO'])
 
 const EDITA_COMANDA = ['adicionarItem', 'removerItem', 'ajustarQuantidade', 'ajustarObservacao', 'forcarEncaixe']
 

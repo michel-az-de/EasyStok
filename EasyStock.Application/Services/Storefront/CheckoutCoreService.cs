@@ -408,7 +408,7 @@ public sealed class CheckoutCoreService(
     {
         var janela = await janelaEntregaRepository.GetByIdAsync(janelaId, ct);
         if (janela is null || janela.StorefrontId != storefront.Id)
-            throw new RegraDeDominioVioladaException(JanelaIndisponivel);
+            throw new JanelaIndisponivelException(JanelaIndisponivel);
 
         var bloqueios = await bloqueioEntregaRepository.GetByStorefrontPeriodoAsync(
             storefront.Id, dataEntrega, dataEntrega, ct);
@@ -416,12 +416,12 @@ public sealed class CheckoutCoreService(
         switch (janela.MotivoEstruturalEm(dataEntrega, bloqueios))
         {
             case DisponibilidadeDaJanela.Inativa:
-                throw new RegraDeDominioVioladaException(JanelaIndisponivel);
+                throw new JanelaIndisponivelException(JanelaIndisponivel);
             case DisponibilidadeDaJanela.OutroDiaDaSemana:
-                throw new RegraDeDominioVioladaException(
+                throw new JanelaIndisponivelException(
                     $"A janela {janela.Label} não atende o dia {dataEntrega.ToString("dd/MM/yyyy", PtBr)}. Escolha outro horário.");
             case DisponibilidadeDaJanela.DiaBloqueado or DisponibilidadeDaJanela.JanelaBloqueada:
-                throw new RegraDeDominioVioladaException(
+                throw new JanelaIndisponivelException(
                     $"Não há entrega no dia {dataEntrega.ToString("dd/MM/yyyy", PtBr)}. Escolha outra data.");
         }
         return janela;
@@ -451,10 +451,10 @@ public sealed class CheckoutCoreService(
         {
             // #1506: janela já encerrada (ou data passada) nunca vale, com ou sem prazo mínimo.
             case DisponibilidadeDaJanela.JaPassou:
-                throw new RegraDeDominioVioladaException(
+                throw new JanelaIndisponivelException(
                     $"A janela {janela.Label} de {dataEntrega.ToString("dd/MM/yyyy", PtBr)} já passou. Escolha outro horário.");
             case DisponibilidadeDaJanela.AbaixoDoPrazo:
-                throw new RegraDeDominioVioladaException(JanelaAbaixoDoPrazo);
+                throw new JanelaIndisponivelException(JanelaAbaixoDoPrazo);
         }
     }
 

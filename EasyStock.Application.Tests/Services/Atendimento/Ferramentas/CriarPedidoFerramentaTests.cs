@@ -112,6 +112,25 @@ public class CriarPedidoFerramentaTests
     }
 
     [Fact]
+    public async Task JanelaRecusada_DevolvePedidoRecusadoComOMotivo()
+    {
+        // #3476: o tipo próprio da janela não muda o que o assistente recebe.
+        var c = new Cenario();
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 1 } },
+            data_entrega = c.Checkout.DataEntrega.AddDays(1).ToString("yyyy-MM-dd"),
+            janela_id = c.Checkout.JanelaId,
+        });
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("erro").GetString().Should().Be("pedido_recusado");
+        json.RootElement.GetProperty("motivo").GetString().Should().Contain("não atende o dia 03/06/2026");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task CriaPedidoSemLink_EOrientaOResumoAntesDoPagamento()
     {
         // #2544 (S73): o link só sai depois do ok ao resumo, por enviar_link_pagamento.

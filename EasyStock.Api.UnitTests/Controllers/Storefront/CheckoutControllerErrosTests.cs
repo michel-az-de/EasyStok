@@ -48,6 +48,7 @@ public class CheckoutControllerErrosTests
         { new StorefrontNaoEncontradoException("loja"), 404 },
         { new LojaFechadaException("fechada"), 409 },
         { new JanelaSemVagasException("esgotada"), 409 },
+        { new JanelaIndisponivelException("janela recusada"), 422 },
         { new CepSemCoberturaException("sem cobertura"), 422 },
         { new MercadoPagoIndisponivelException("mp fora"), 503 },
         { new TelefoneInvalidoException(), 400 },
