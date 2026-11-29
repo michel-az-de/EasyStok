@@ -70,7 +70,7 @@ const inbox = (itens, extra = {}) => ({ atendimento: { estado: 'ok', dados: { it
   assert.equal(rostosDoAtendimento(inbox([conversa('u', { clienteId: null })])).leadsTexto, '1 lead sem cadastro')
   // Leitura parcial (mais de 1000 conversas): nenhum total dos rostos se diz exato, como a linha "N+ conversas".
   const parcial = rostosDoAtendimento(inbox(itens, { parcial: true }))
-  assert.equal(parcial.precisa.resto, '+1+')
+  assert.equal(parcial.precisa.resto, '1+', 'parcial: "1 ou mais" além dos rostos')
   assert.equal(parcial.precisa.totalTexto, '5+')
   assert.equal(parcial.leadsTexto, '2+ leads sem cadastro')
   // Identidade em revisão (o vínculo com o cadastro não está confirmado): o rosto não mostra a inicial do nome.
@@ -237,9 +237,12 @@ try {
       for (let i = 0; i < 50 && conta(path) < n; i += 1) await page.waitForTimeout(100)
       assert.equal(conta(path), n, porque)
     }
-    const inicio = { clientes: conta('/api/clientes'), vendas: conta('/api/pedidos/resumo') }
-    assert.deepEqual(inicio, { clientes: 3, vendas: 1 })
+    const inicio = { clientes: conta('/api/clientes'), vendas: conta('/api/pedidos/resumo'), inbox: conta('/api/atendimento/conversas') }
+    assert.deepEqual({ ...inicio, inbox: undefined }, { clientes: 3, vendas: 1, inbox: undefined })
+    // O ciclo de 60 s (fila, cozinha, caixa) relê sozinho, sem foco; Clientes espera o seu relógio de 5 min.
     await page.clock.fastForward(61_000)
+    await espera('/api/atendimento/conversas', inicio.inbox + 1, 'o relógio de 60 s relê a fila sozinho')
+    assert.equal(conta('/api/clientes'), 3, 'sem foco, Clientes não relê no relógio de 60 s')
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await espera('/api/clientes', 6, 'passado 1 min, o foco relê Clientes')
     await espera('/api/pedidos/resumo', 2, 'e Pedidos')

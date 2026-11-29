@@ -3,7 +3,7 @@ import { chamarApi } from './cliente'
 import { contextoCadastro } from './cadastrosApi'
 import { obterResumoDePedidos } from './pedidosCadastroApi'
 
-// Só resumos, sem mensagens, clientes ou alterações. Teto da inbox é explícito.
+// Só resumos e contagens, sem mensagens nem alterações (da fila vêm nome e foto, para os rostos do cartão). Teto da inbox é explícito.
 export async function lerInboxDoHub(sinal) {
   const vistas = new Map()
   for (let pagina = 1; pagina <= 10; pagina += 1) {

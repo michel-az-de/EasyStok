@@ -77,7 +77,7 @@ const rosto = (c) => ({ id: c.id, nome: c.vinculoEmRevisao && !c.clienteId ? '' 
 // Leitura parcial (mais de 1000 conversas): os totais levam "+", como a linha "N+ conversas".
 const fila = (itens, mais) => {
   const resto = itens.length - MAX_ROSTOS
-  return { rostos: itens.slice(0, MAX_ROSTOS).map(rosto), total: itens.length, totalTexto: `${itens.length}${mais}`, resto: resto > 0 ? `+${resto}${mais}` : '' }
+  return { rostos: itens.slice(0, MAX_ROSTOS).map(rosto), total: itens.length, totalTexto: `${itens.length}${mais}`, resto: resto > 0 ? (mais ? `${resto}+` : `+${resto}`) : '' }
 }
 export function rostosDoAtendimento(fontes) {
   const fonte = fontes?.atendimento
