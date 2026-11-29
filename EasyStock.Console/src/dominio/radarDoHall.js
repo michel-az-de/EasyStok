@@ -15,10 +15,10 @@ export const LIMITE_PEDIDO_DA_CASA = 400
 // "Ontem" é o dia anterior da loja (São Paulo), nunca o do UTC: às 22h de SP o UTC já está no dia seguinte.
 export const ontemNaLoja = (agoraMs) => somarDiasIso(dataIsoNoFuso(agoraMs), -1)
 
-// Pedidos abertos com entrega (agendada ou, sem agenda, a criação) até o fim de ontem. Uma linha só, a mais antiga:
-// o número é o `meta.totalCount` da API, nunca a página que veio.
+// Pedidos abertos com entrega (agendada ou, sem agenda, a criação) até o fim de ontem. Uma linha só, a de entrega mais
+// antiga (a mesma régua da contagem): o número é o `meta.totalCount` da API, nunca a página que veio.
 export const consultaDePedidosParados = (agoraMs) => ({
-  page: 1, pageSize: 1, status: STATUS_ABERTOS.join(','), entregaAte: ontemNaLoja(agoraMs), sort: 'criadoem', order: 'asc',
+  page: 1, pageSize: 1, status: STATUS_ABERTOS.join(','), entregaAte: ontemNaLoja(agoraMs), sort: 'entrega', order: 'asc',
 })
 
 // `parados` é a fonte do Pulso ({ estado, dados: { total, maisAntigoEm } }). Leitura que falhou não vira número,

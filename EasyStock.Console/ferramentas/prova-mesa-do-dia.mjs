@@ -53,7 +53,7 @@ const TELEFONE = '+5511987654321'
   assert.equal(ontemNaLoja(Date.parse('2026-03-01T02:30:00Z')), '2026-02-27')
   const consulta = consultaDePedidosParados(Date.parse('2026-11-29T01:00:00Z'))
   assert.deepEqual(consulta, {
-    page: 1, pageSize: 1, status: STATUS_ABERTOS.join(','), entregaAte: '2026-11-27', sort: 'criadoem', order: 'asc',
+    page: 1, pageSize: 1, status: STATUS_ABERTOS.join(','), entregaAte: '2026-11-27', sort: 'entrega', order: 'asc',
   })
   assert.ok(!('ate' in consulta), 'o corte é pela entrega (agendada ou criação), não pela criação')
   assert.deepEqual([...STATUS_ABERTOS], ['aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando', 'aprovado_baba', 'preparando', 'pronto', 'saiu_para_entrega'])
@@ -197,7 +197,7 @@ async function abrir({ largura = 1440, altura = 900, tema = 'light', acoes = { v
     if (url.pathname === '/api/pedidos') {
       if (estado.pedidos === 'falha') return route.fulfill({ status: 503, json: { error: { message: 'Leitura indisponível na prova' } } })
       if (estado.pedidos === 'vazio') return route.fulfill({ json: { data: [], meta: { totalCount: 0 } } })
-      return route.fulfill({ json: { data: [{ id: 'p-velho', criadoEm: '2026-11-25T13:00:00Z', status: 'preparando', clienteNome: NOME, clienteTelefone: TELEFONE }], meta: { totalCount: 4 } } })
+      return route.fulfill({ json: { data: [{ id: 'p-velho', criadoEm: '2026-11-10T13:00:00Z', agendadoParaEm: '2026-11-25T13:00:00Z', status: 'preparando', clienteNome: NOME, clienteTelefone: TELEFONE }], meta: { totalCount: 4 } } })
     }
     if (url.pathname === '/api/atendimento/conversas') return ok([{ id: 'h1', situacao: 'Assumida', aguardaResposta: true, clienteNome: NOME }])
     if (url.pathname === '/api/kds/pedidos') return ok([{ id: 'a', status: 'aguardando' }, { id: 'b', status: 'pronto' }])
@@ -232,7 +232,8 @@ try {
     assert.equal(consulta.busca.ate, undefined)
     assert.equal(consulta.busca.status, STATUS_ABERTOS.join(','))
     assert.equal(consulta.busca.pageSize, '1')
-    assert.equal(`${consulta.busca.sort}:${consulta.busca.order}`, 'criadoem:asc')
+    // A data do mais antigo é a da entrega (25/11), a mesma régua da contagem, não a da criação (10/11).
+    assert.equal(`${consulta.busca.sort}:${consulta.busca.order}`, 'entrega:asc')
     assert.equal(consulta.busca.empresaId, empresa)
     assert.match(await linha.innerText(), /25\/11/)
     assert.equal(await controlesDa(mesa), 1, 'primeira vista: só Perguntar à casa (o radar é aviso)')

@@ -40,8 +40,10 @@ export async function lerPedidosParados(consulta, contexto, sinal) {
   const r = await chamarApi(`/api/pedidos?${parametros}`, { ...opcoes(contexto, sinal), envelope: true })
   const total = r?.meta?.totalCount ?? r?.meta?.total
   if (!Number.isInteger(total)) throw new Error('A contagem dos pedidos parados não foi recebida.')
-  const criadoEm = Array.isArray(r?.data) ? r.data[0]?.criadoEm : null
-  return { total, maisAntigoEm: typeof criadoEm === 'string' ? criadoEm : null }
+  // A data é a da entrega (agendada ou, sem agenda, a criação), a mesma régua do `entregaAte` da contagem.
+  const linha = Array.isArray(r?.data) ? r.data[0] : null
+  const entrega = linha?.agendadoParaEm ?? linha?.criadoEm
+  return { total, maisAntigoEm: typeof entrega === 'string' ? entrega : null }
 }
 
 // #3294: os indicadores da tela Pedidos, calculados pela API sobre os filtros da lista (sem situação nem página).
