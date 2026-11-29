@@ -144,7 +144,7 @@ EOF
 read -r -d '' CADDY <<'EOF' || true
 ip="$( (command -v dig >/dev/null 2>&1 && dig +short A "$DOMINIO" @1.1.1.1 | tail -1) || true)"
 [ -n "$ip" ] || ip="$(getent ahostsv4 "$DOMINIO" | awk 'NR==1{print $1}' || true)"
-[ "$ip" = "$IP_VPS" ] || { echo "ERRO: $DOMINIO resolve para '${ip:-nada}', esperado $IP_VPS. Crie o registro A e espere propagar." >&2; exit 9; }
+[ "$ip" = "$IP_VPS" ] || { echo "ERRO: $DOMINIO resolve para '${ip:-nada}', esperado $IP_VPS. Confira o DNS do nome (registro A proprio ou sslip.io)." >&2; exit 9; }
 docker inspect ez-mcp >/dev/null 2>&1 || { echo "ERRO: ez-mcp nao existe; rode subir antes" >&2; exit 9; }
 trava
 conecta

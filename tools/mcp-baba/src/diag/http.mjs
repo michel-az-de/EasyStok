@@ -65,7 +65,7 @@ function lerCorpo(req, max) {
 }
 
 export function criarApp({
-  hosts = ['mcp.easystok.online'], origens = [], tokens = '/run/mcp/tokens', criarServidor = criarServidorDiag,
+  hosts = ['mcp.92.113.33.60.sslip.io', 'mcp.easystok.online'], origens = [], tokens = '/run/mcp/tokens', criarServidor = criarServidorDiag,
   limitePorMinuto = 60, falhasPorIp = 10, bloqueioMs = 15 * 60_000, maxCorpo = 64 * 1024, agora = Date.now,
   auditar = l => console.log(JSON.stringify(l)),
 } = {}) {
@@ -114,7 +114,7 @@ export function criarApp({
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const porta = Number(process.env.PORT ?? 8080);
-  const hosts = (process.env.MCP_HOSTS ?? 'mcp.easystok.online').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  const hosts = (process.env.MCP_HOSTS ?? 'mcp.92.113.33.60.sslip.io,mcp.easystok.online').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   const app = criarApp({ hosts, tokens: process.env.MCP_TOKENS ?? '/run/mcp/tokens' });
   createServer({ requestTimeout: 60_000, headersTimeout: 15_000 }, app)
     .listen(porta, '0.0.0.0', () => console.log(JSON.stringify({ evento: 'no-ar', porta, hosts, commit: process.env.GIT_SHA ?? 'desconhecido' })));
