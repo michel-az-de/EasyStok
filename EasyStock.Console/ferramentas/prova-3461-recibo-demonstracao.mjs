@@ -27,7 +27,7 @@ const conversa = {
 // Pedido simulado com dados: recibo preenchido.
 const comDados = textoDaRegra(recibo, { ...contextoDePrevia(conversa, '14:00 às 15:00', AGORA), ...reciboDoPedido(conversa.pedido, cardapio, AGORA) }).replace(/ /g, ' ')
 assert.doesNotMatch(comDados, CRU, 'pedido simulado: nenhuma {chave} crua')
-for (const parte of ['pedido 12', '2x Pizza', 'R$ 80,00', 'Pix', '29/11/2026']) assert.ok(comDados.includes(parte), `pedido simulado leva "${parte}": ${comDados}`)
+for (const parte of ['pedido 12', '2x Pizza', 'R$ 80,00', 'Pix', '29/11 às 12:00']) assert.ok(comDados.includes(parte), `pedido simulado leva "${parte}": ${comDados}`)
 
 // Prévia: com os exemplos.
 const previa = textoDaRegra(recibo, { ...contextoDePrevia(null, null), ...EXEMPLOS_DO_RECIBO })
@@ -38,9 +38,73 @@ const semDados = textoDaRegra(recibo, { nome: 'Maria', pedido: '12', faixa: '14:
 assert.equal(semDados, 'Oi, Maria! Pagamento recebido. Seu pedido está confirmado para 14:00.', 'sem dado: texto antigo')
 assert.deepEqual(reciboDoPedido({ numero: '1', itens: [], cobranca: null }, cardapio, AGORA), {}, 'pedido sem itens ou cobrança: nada')
 
-// Texto da dona com chave do recibo e sem dado também cai no antigo; outros gatilhos não mudam.
-assert.doesNotMatch(textoDaRegra({ ...recibo, texto: 'Total {total}.' }, { nome: 'Maria', pedido: '1', faixa: 'x' }), CRU)
+// Achado 2: texto da loja nunca vira o texto padrão; sem valor, segue o padrão do Console (a chave fica escrita).
+const propria = textoDaRegra({ ...recibo, texto: 'Total {total}.' }, { nome: 'Maria', pedido: '1', faixa: 'x' })
+assert.equal(propria, 'Total {total}.', 'texto próprio sem valor: sai como a loja escreveu')
+assert.doesNotMatch(propria, /Pagamento recebido/, 'texto próprio nunca vira o padrão')
 assert.equal(textoDaRegra({ gatilho: GATILHOS.POS_ENTREGA, texto: 'Total {total}.' }, {}), 'Total {total}.', 'outro gatilho: sai escrito')
+
+// Achado 1: a prévia do editor (analisarAutomatica) mostra o que ela digitou, com os exemplos do recibo.
+const TEXTO_DONA = 'Obrigada {nome}! Total {total}'
+const { analisarAutomatica } = automacao
+const faixaPrevia = '14:00 às 15:00'
+const partesDaPrevia = (texto, regra = recibo) => analisarAutomatica({
+  regra, texto, fonteApi: false, editavel: true, valores: {}, contexto: contextoDePrevia(conversa, faixaPrevia),
+}).partes.map((p) => p.texto).join('').replace(/ /g, ' ')
+assert.equal(partesDaPrevia(TEXTO_DONA), 'Obrigada Maria! Total R$ 80,00', 'prévia: o que ela digitou, preenchido')
+assert.doesNotMatch(partesDaPrevia(recibo.texto), CRU, 'prévia do padrão: nenhuma {chave} crua')
+assert.match(partesDaPrevia(recibo.texto), /2x Pizza/, 'prévia do padrão: itens de exemplo')
+
+// Achado 3: os três caminhos reais da simulação, pelas funções públicas.
+const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
+const acao = await import('../src/aplicacao/acoes.js')
+const catalogo = await import('../src/infra/catalogo.js')
+const { respostaParaMensagemDeCliente } = await import('../src/dominio/simulacoes.js')
+const brl = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v).replace(/ /g, ' ')
+const T0 = Date.parse('2026-11-29T12:00:00-03:00')
+const EMISSAO = { identificador: 'tx-pix', copiaECola: 'copia', link: 'https://pix.exemplo/1', meio: 'pix' }
+const conversaSim = {
+  id: 'c1', cadastroId: 'cad-1', nome: 'Maria Souza', canal: 'WhatsApp', estado: 'Em atendimento',
+  conta: 'cliente', responsavel: 'Thatiane', mensagens: [], bloqueio: null, cliente: { notas: [], tags: [] },
+  pedido: {
+    numero: '2026-0902', estado: 'aguardando', janela: 'j3', entregador: null, meio: null,
+    itens: [{ sku: 'LAS-CLA', qtd: 2, obs: '' }], agradecimentoEnviado: false, pagamentos: [], cobranca: null,
+  },
+}
+const catalogoSim = { canais: catalogo.CANAIS, cardapio: catalogo.CARDAPIO, janelas: catalogo.JANELAS_ENTREGA, linhas: catalogo.LINHAS_PRODUTO }
+const comRegras = (regras) => {
+  const inicio = estadoInicial({ conversas: [conversaSim], catalogo: catalogoSim, regras, modoAgente: 'sugerir' })
+  return reducer(inicio, { tipo: acao.GERAR_PEDIDO, id: 'c1', agora: T0, mensagemId: 'g1', cobrancaId: 'g2', emissao: EMISSAO })
+}
+const textoDoRecibo = (estado) => estado.conversas[0].mensagens.filter((m) => m.automatica && m.regra === 'recibo').at(-1)?.texto.replace(/ /g, ' ')
+const exigeRecibo = (texto, rotulo) => {
+  assert.ok(texto, `${rotulo}: saiu o recibo`)
+  assert.doesNotMatch(texto, CRU, `${rotulo}: sem {chave} crua`)
+  assert.doesNotMatch(texto, /Pagamento recebido\. Seu pedido/, `${rotulo}: não caiu no texto antigo`)
+}
+const REGRAS = REGRAS_PADRAO
+const regrasDaDona = REGRAS.map((r) => (r.id === 'recibo' ? { ...r, texto: TEXTO_DONA } : r))
+for (const [rotulo, regras, esperado] of [['padrão', REGRAS, null], ['da dona', regrasDaDona, 'Total']]) {
+  const gerado = comRegras(regras)
+  const valor = gerado.conversas[0].pedido.cobranca.valor
+  const nomeProduto = catalogo.CARDAPIO.find((p) => p.sku === 'LAS-CLA').nome
+  const confere = (texto, via) => {
+    exigeRecibo(texto, `${via} (${rotulo})`)
+    assert.ok(texto.includes(brl(valor)), `${via} (${rotulo}) traz o total ${brl(valor)}: ${texto}`)
+    if (esperado == null) assert.ok(texto.includes(`2x ${nomeProduto}`), `${via} (${rotulo}) traz os itens: ${texto}`)
+    else assert.ok(texto.startsWith('Obrigada Maria! Total'), `${via} (${rotulo}) mantém o texto da dona: ${texto}`)
+  }
+  // pagamentoPix.js: CONFIRMAR_PAGAMENTO
+  confere(textoDoRecibo(reducer(gerado, { tipo: acao.CONFIRMAR_PAGAMENTO, id: 'c1', agora: T0 + 60000, mensagemId: 'p1', valorPago: null })), 'CONFIRMAR_PAGAMENTO')
+  // casos/simulacao.js: SIMULAR_PAGAMENTO
+  confere(textoDoRecibo(reducer(gerado, { tipo: acao.SIMULAR_PAGAMENTO, id: 'c1', agora: T0 + 60000, mensagemId: 'p2' })), 'SIMULAR_PAGAMENTO')
+  // dominio/simulacoes.js: comprovante do cliente com cobrança pendente
+  const resposta = respostaParaMensagemDeCliente({
+    conversaComMensagem: gerado.conversas[0], primeiraMensagemDoCliente: false, cadastroConhecido: true,
+    comprovante: true, catalogo: catalogoSim, regras, agora: T0 + 60000,
+  })
+  confere(resposta.respostaAutomatica?.texto.replace(/ /g, ' '), 'comprovante do cliente')
+}
 
 // Todo texto padrão renderizado com o contexto da prévia da demonstração não deixa {chave} crua.
 for (const regra of REGRAS_PADRAO) {

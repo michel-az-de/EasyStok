@@ -109,7 +109,9 @@ const TEXTO_SEM_RECIBO = 'Oi, {nome}! Pagamento recebido. Seu pedido está confi
 
 export function textoDaRegra(regra, contexto = {}) {
   if (!regra) return null
+  // Só o texto padrão cai no antigo; o texto da loja nunca é trocado (sem valor, a chave fica escrita).
   const semRecibo = regra.gatilho === GATILHOS.PAGAMENTO_CONFIRMADO
+    && regra.texto === REGRAS_PADRAO.find((r) => r.id === regra.id)?.texto
     && VARIAVEIS_DO_RECIBO.some(({ chave }) => regra.texto.includes(`{${chave}}`) && contexto[chave] == null)
   const base = semRecibo ? TEXTO_SEM_RECIBO : regra.texto
   const texto = contexto.faixa != null ? preencherFaixa(base, contexto.faixa) : base
@@ -254,7 +256,7 @@ export const VARIAVEIS_DO_RECIBO = [
   { chave: 'forma_pagamento', descricao: 'como o cliente pagou' },
   { chave: 'data', descricao: 'dia do pagamento' },
 ]
-export const EXEMPLOS_DO_RECIBO = { itens: '2x Pizza', total: 'R$ 80,00', forma_pagamento: 'Pix', data: '29/11/2026' }
+export const EXEMPLOS_DO_RECIBO = { itens: '2x Pizza', total: 'R$ 80,00', forma_pagamento: 'Pix', data: '29/11 às 09:30' }
 
 // #3461: o recibo do pedido simulado (demonstração): itens, total, forma e data. Pedido sem itens ou sem
 // cobrança não tem recibo: devolve {} e o texto cai no antigo.
@@ -265,7 +267,7 @@ export function reciboDoPedido(pedido, cardapio, agora) {
     itens: itensDetalhados(pedido, cardapio).map((l) => `${l.qtd}x ${l.produto?.nome ?? l.sku}`).join(', '),
     total: moeda(cobranca.valor),
     forma_pagamento: nomeDoMeio(cobranca.metodoRecebido ?? cobranca.meio),
-    data: new Date(agora).toLocaleDateString('pt-BR', { timeZone: FUSO }),
+    data: `${new Date(agora).toLocaleDateString('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit' })} às ${new Date(agora).toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' })}`,
   }
 }
 export const variaveisDaApi = (gatilho) =>
@@ -367,7 +369,7 @@ export function analisarAutomatica({ regra, texto, fonteApi, editavel, valores, 
     semValor: fonteApi ? avisoDeValorFaltando(regra.gatilho, texto) : null,
     avisoEntrada: fonteApi ? avisoDaAutomaticaDeEntrada(regra) : null,
     partes: !fonteApi && contexto
-      ? [{ texto: textoDaRegra({ ...regra, texto }, contexto), tipo: 'texto' }]
+      ? [{ texto: textoDaRegra({ ...regra, texto }, regra.gatilho === GATILHOS.PAGAMENTO_CONFIRMADO ? { ...contexto, ...EXEMPLOS_DO_RECIBO } : contexto), tipo: 'texto' }]
       : previaDoServidor(texto, valores, variaveis),
   }
 }
