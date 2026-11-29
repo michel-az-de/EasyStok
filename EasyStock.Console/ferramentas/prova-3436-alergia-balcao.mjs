@@ -199,7 +199,13 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['Intolerante a lactose pode comer o pão de queijo de vocês'], ['Meu filho tinha APLV, mas já passou'],
     ['Minha filha era alérgica a ovo mas agora come de tudo'], ['Já tive alergia a camarão, hoje não tenho mais'],
     ['Ela já superou a alergia a leite'], ['Nãoo tenho alergia, pode mandar'], ['Nãooo tenho alergia'], ['Num tenho alergia'],
-    ['Minha sogra é intolerante, faz o bolo de sempre']]) {
+    ['Minha sogra é intolerante, faz o bolo de sempre'],
+    // Revisão 15: condição ou pergunta indireta, outro sujeito e a cura dita depois.
+    ['Vou confirmar se alguma criança tem alergia e te aviso'], ['Não sei, vou perguntar se ela tem alergia'],
+    ['Vou ver se tem alergia e te falo'], ['Vocês têm restrição de glúten, lactose?'],
+    ['Minha alergia a camarão já passou, pode mandar o risoto'], ['A intolerância à lactose dele já passou'],
+    ['Hoje em dia todo mundo tem alergia a glúten né'], ['Vcs fazem bolo para pessoas com intolerância à lactose'],
+    ['Vcs atendem pessoas com restrição a glúten']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -233,7 +239,7 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
 
 // Revisão 8 da PR #3448: verbo sem palavra de saúde fica como no master (âmbar, sem subir). Pergunta e declaração
 // usam as mesmas palavras, e cada rodada achou outra forma de pergunta que subia vermelha (ver agente.js).
-confere('declaração só por verbo fica como no master: âmbar, sem subir', () => {
+confere('restrição sem declaração de alergia com verbo: aviso âmbar, sem subir', () => {
   for (const falas of [['ela não pode consumir glúten'], ['meu filho não pode ter leite'], ['não posso com lactose'],
     ['minha filha passa mal com leite'], ['leite me faz mal, o bolo leva?'], ['ela não consome lactose'],
     ['meu filho não pode comer', 'glúten'],
@@ -247,7 +253,8 @@ confere('declaração só por verbo fica como no master: âmbar, sem subir', () 
     ['sou diabética, o bolo leva açúcar?'], ['estou grávida, o queijo é pasteurizado?'], ['APLV, tem algo?']]) {
     const c = conversa('verbo', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, falas.join(' / '))
-    assert.equal(sinalUrgente(c, AGORA)?.tom, 'aviso', falas.join(' / '))
+    // Revisão 15: o aviso é o da restrição, não outro sinal âmbar qualquer.
+    assert.deepEqual([sinalUrgente(c, AGORA)?.chave, sinalUrgente(c, AGORA)?.tom], ['restricao', 'aviso'], falas.join(' / '))
   }
 })
 

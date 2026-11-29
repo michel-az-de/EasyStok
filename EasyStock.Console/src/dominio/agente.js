@@ -214,8 +214,12 @@ const GATILHO_FORTE = new RegExp(DECLARA + '|' + NOME_COM_ITEM + '|' + RISCO_SEM
 const NEGA = 'n+a+o+|n+|na+u+m|num|nunca|jamais|nenhum\\w*|nem|nada'
 // "já" sozinho não é passado: "já aviso que sou alérgica a camarão" é declaração.
 const PASSADO = 'era|eram|foi|fui|foram|tinha|tinham|tive|teve|tivemos|superou|superei|superamos|curou|curei|sarou'
-const NEGADOR = new RegExp(`\\b(?:${NEGA}|${PASSADO}|ninguem|quem|alguem|sem|zero)\\b`)
-const NEGA_DEPOIS = new RegExp(`\\b(?:${NEGA}|k{3,}|(?:ha){2,}|(?:rs){2,})\\b`)
+// Revisão 15: condição ou pergunta indireta ("vou confirmar se alguma criança tem alergia") e outro sujeito
+// ("vocês têm restrição de glúten, lactose?", "todo mundo tem alergia a glúten né", "bolo para pessoas com
+// intolerância à lactose") também não declaram; a cura depois do termo nega ("minha alergia a camarão já passou").
+const GENERICO = 'ninguem|quem|alguem|se|caso|voces|voce|vcs|vc|todo\\s+mundo|pessoas?|clientes?'
+const NEGADOR = new RegExp(`\\b(?:${NEGA}|${PASSADO}|${GENERICO}|sem|zero)\\b`)
+const NEGA_DEPOIS = new RegExp(`\\b(?:${NEGA}|${PASSADO}|passou|sumiu|acabou|k{3,}|(?:ha){2,}|(?:rs){2,})\\b`)
 const SO_NEGACAO = new RegExp(`^(?:${NEGA})(?: \\w+)?$`)
 const TERMO_DE_RISCO = new RegExp(`(${DECLARA})|(${NOME_COM_ITEM}|${RESTRICAO_A})|${RISCO_MESMO_PERGUNTADO}`)
 function oracaoDeclara({ parte, pergunta, frasePergunta }, seguinte) {
