@@ -187,6 +187,19 @@ await confere('3  409 JANELA_ESGOTADA e CLIENTE_BLOQUEADO também não relêem',
   }
 })
 
+// #3476: a janela que deixou de valer é recusada antes de criar o pedido.
+await confere('3  409 JANELA_INDISPONIVEL mostra o motivo, sem reler nem reenviar', async () => {
+  for (const mensagem of ['Não há entrega no dia 13/10/2026. Escolha outra data.',
+    'Essa janela começa antes do prazo mínimo de preparo. Escolha outro horário.']) {
+    const t = montar(rascunho(), recusaPost('JANELA_INDISPONIVEL', mensagem))
+    const resultado = await t.acoes.gerarCobranca('conversa', null, 'pix')
+    assert.equal(resultado?.erro, `Pedido não criado: ${mensagem}`)
+    assert.deepEqual(t.avisos(), [resultado.erro])
+    assert.equal(t.posts().length, 1)
+    assert.equal(leituras(t).length, 0, 'releu a conversa numa recusa de janela')
+  }
+})
+
 await confere('3  409 PEDIDO_EM_ANDAMENTO relê e acha o pedido criado pelo outro clique', async () => {
   const t = montar(rascunho(), recusaPost('PEDIDO_EM_ANDAMENTO', 'Esta conversa já tem um pedido em andamento.', doServidor()))
   const resultado = await t.acoes.gerarCobranca('conversa', null, 'pix')
