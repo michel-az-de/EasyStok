@@ -1,4 +1,4 @@
-import { precisaDeVoce, respostaAtrasada } from './automatico'
+import { precisaDeVoce, respostaAtrasada, restricaoSemResposta } from './automatico'
 import { inicioDoPedidoAtivo } from './entrega'
 import { pedidoEncerrado } from './pedido'
 import { normalizarBuscaCadastro, termoBuscaCadastro, telefoneCadastro } from './cadastros'
@@ -182,6 +182,8 @@ export function contarPorCanal(conversas, canais, agora, automaticoPausado = {},
 // #1427: na aba "Precisa de você" o SLA de resposta estourado vai para o topo
 // em qualquer das três ordens (a ordem escolhida vale dentro de cada grupo);
 // em "Urgência" ele já é o primeiro degrau de prioridade em qualquer aba.
+// #3436: acima dele, a conversa que precisa de você com a restrição alimentar nas falas ainda sem
+// resposta: risco à saúde passa na frente de atraso. Respondida, ela volta à regra do #1427.
 export function ordenarBalcao(conversas, agora, {
   ordenacao = 'urgencia', automaticoPausado = {}, janelas = [], aberta = true, expediente = null, aba = null,
 } = {}) {
@@ -190,12 +192,21 @@ export function ordenarBalcao(conversas, agora, {
   const atrasadas = new Set(conversas
     .filter((c) => respostaAtrasada(c, agora, automaticoPausado[c.id] ?? false, expediente)).map((c) => c.id))
   const atrasada = (c) => atrasadas.has(c.id)
-  const ordenada = ordenarSemSla([...conversas], agora, { ordenacao, automaticoPausado, janelas, aberta, expediente, atrasada })
+  const restritas = new Set(conversas.filter((c) => restricaoSemResposta(c)
+    && precisaDeVoce(c, agora, automaticoPausado[c.id] ?? false, aberta, janelas, expediente)).map((c) => c.id))
+  const restrita = (c) => restritas.has(c.id)
+  const ordenada = ordenarSemSla([...conversas], agora, {
+    ordenacao, automaticoPausado, janelas, aberta, expediente, atrasada, restrita,
+  })
   if (aba !== 'precisa' || ordenacao === 'urgencia') return ordenada
-  return [...ordenada.filter(atrasada), ...ordenada.filter((c) => !atrasada(c))]
+  return [
+    ...ordenada.filter(restrita),
+    ...ordenada.filter((c) => !restrita(c) && atrasada(c)),
+    ...ordenada.filter((c) => !restrita(c) && !atrasada(c)),
+  ]
 }
 
-function ordenarSemSla(lista, agora, { ordenacao, automaticoPausado, janelas, aberta, expediente, atrasada }) {
+function ordenarSemSla(lista, agora, { ordenacao, automaticoPausado, janelas, aberta, expediente, atrasada, restrita }) {
   if (ordenacao === 'recentes') {
     return lista.sort((a, b) => new Date(b.ultimaEm).getTime() - new Date(a.ultimaEm).getTime())
   }
@@ -207,9 +218,9 @@ function ordenarSemSla(lista, agora, { ordenacao, automaticoPausado, janelas, ab
       return new Date(a.ultimaEm).getTime() - new Date(b.ultimaEm).getTime()
     })
   }
-  // Padrão "Urgência": SLA de resposta estourado no topo (#1427), depois quem
-  // precisa dela, e dentro de cada grupo quem espera há mais tempo sobe.
-  const prioridades = new Map(lista.map((c) => [c.id, atrasada(c) ? 2
+  // Padrão "Urgência": restrição alimentar sem resposta (#3436), SLA de resposta estourado (#1427),
+  // depois quem precisa dela, e dentro de cada grupo quem espera há mais tempo sobe.
+  const prioridades = new Map(lista.map((c) => [c.id, restrita(c) ? 3 : atrasada(c) ? 2
     : precisaDeVoce(c, agora, automaticoPausado[c.id] ?? false, aberta, janelas, expediente) ? 1 : 0]))
   return lista.sort((a, b) => {
     const prioridadeA = prioridades.get(a.id)

@@ -135,33 +135,43 @@ const mensagemComPista = (conversa, teste, quantas = 3) => [...conversa.mensagen
 const falaRecenteDoCliente = (conversa, quantas = 3) => conversa.mensagens
   .filter((m) => m.dir === 'in').slice(-quantas).map((m) => normalizar(m.texto)).join(' ')
 
-// #3381: o que evitar, dito pela cliente, para o aviso dizer "Sem lactose" em vez de só "Restrição alimentar". Vale o item
-// dito por último nas falas recentes: "massa sem leite?" e depois "ela não pode lactose" fica com lactose. Sem item, null.
+// #3381: o que evitar, dito pela cliente, para o aviso dizer "Sem lactose" em vez de só "Restrição alimentar". Sem item, null.
 const ROTULO_DO_ITEM = {
   gluten: 'glúten', celiac: 'glúten', laticinio: 'laticínio', crustace: 'crustáceo', camaro: 'camarão', camara: 'camarão',
   castanha: 'castanha', noz: 'nozes', noze: 'nozes', frutos: 'frutos do mar', ovo: 'ovo', peixe: 'peixe',
 }
 // Revisão da #3381: só itens de uma lista fechada (palavra livre depois de "não posso" virava "Sem abrir"). A alergia,
 // a intolerância e o "não pode" valem mais que um "sem X" de pergunta: "alérgica a camarão" e depois "suco sem leite?"
-// fica com camarão. Entre os do mesmo peso, vale o dito por último.
-const ITEM = '(lactose|laticinio\\w*|leite|gluten|ovos?|amendoim|castanhas?|nozes|noz|frutos\\s+do\\s+mar|crustace\\w*|camar(?:ao|oes)|peixes?|soja|trigo|carne)\\b'
-const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*(?:o\\s+|a\\s+)?' + ITEM
-  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer\\s+|beber\\s+|tomar\\s+|ingerir\\s+)?(?:o\\s+|a\\s+)?' + ITEM
-  + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+(?:o\\s+|a\\s+)?' + ITEM, 'g')
-const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+(?:o\\s+|a\\s+)?' + ITEM, 'g')
-const ultimoItem = (texto, padrao) => {
-  let achado = null
-  for (const m of texto.matchAll(padrao)) achado = m.slice(1).find(Boolean) ?? achado
-  return achado
+// fica com camarão.
+// #3436: todos os itens, não só o último. Um gatilho vale para a lista ligada por vírgula, "e", "ou" e "nem"
+// ("alérgica a camarão e amendoim"), e "parei com" e "cortei" também são gatilho. A lista para no primeiro termo de fora.
+const NOME = '(?:lactose|laticinio\\w*|leite|gluten|ovos?|amendoim|castanhas?|nozes|noz|frutos\\s+do\\s+mar|crustace\\w*|camar(?:ao|oes)|peixes?|soja|trigo|carne)\\b'
+const ARTIGO = '(?:(?:o|a|os|as|de|do|da|dos|das)\\s+)?'
+const LISTA = `(${ARTIGO}${NOME}(?:(?:\\s*,\\s*|\\s+(?:e|ou|nem)\\s+)${ARTIGO}${NOME})*)`
+const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*' + LISTA
+  + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer\\s+|beber\\s+|tomar\\s+|ingerir\\s+)?' + LISTA
+  + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+' + LISTA
+  + '|\\b(?:parei\\s+(?:com|de\\s+comer|de\\s+tomar)|cortei)\\s+' + LISTA
+  + '|\\b(celiac)\\w*', 'g')
+const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
+const NOME_SOLTO = new RegExp(NOME, 'g')
+// Cada nome achado, na ordem em que foi dito.
+const nomesDitos = (texto, padrao) => [...texto.matchAll(padrao)].flatMap((m) => {
+  const lista = m.slice(1).find(Boolean)
+  return lista === 'celiac' ? [lista] : (lista.match(NOME_SOLTO) ?? [])
+})
+const rotuloDoItem = (nome) => {
+  const chave = Object.keys(ROTULO_DO_ITEM).find((k) => nome.startsWith(k))
+  return chave ? ROTULO_DO_ITEM[chave] : nome.replace(/s$/, '')
 }
 export function itemDaRestricao(conversa) {
   // Todas as falas do cliente recebidas (o chamador já corta na reabertura): "alérgica a camarão" lá atrás ainda vale.
   const texto = (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' ')
-  const celiaca = /celiac\w*/.test(texto) ? 'celiac' : null
-  const achado = ultimoItem(texto, PADRAO_FORTE) ?? celiaca ?? ultimoItem(texto, PADRAO_FRACO)
-  if (!achado) return null
-  const chave = Object.keys(ROTULO_DO_ITEM).find((k) => achado.startsWith(k))
-  return chave ? ROTULO_DO_ITEM[chave] : achado.replace(/s$/, '')
+  const fortes = nomesDitos(texto, PADRAO_FORTE)
+  const rotulos = [...new Set((fortes.length > 0 ? fortes : nomesDitos(texto, PADRAO_FRACO)).map(rotuloDoItem))]
+  if (rotulos.length === 0) return null
+  // Até 2 itens inteiros: a parte essencial da barra ("Sem camarão e amendoim") cabe numa linha (#3386).
+  return rotulos.length <= 2 ? rotulos.join(' e ') : `${rotulos[0]}, ${rotulos[1]} e mais ${rotulos.length - 2}`
 }
 
 // Itens do cardápio citados nas últimas falas do cliente e que estão sem

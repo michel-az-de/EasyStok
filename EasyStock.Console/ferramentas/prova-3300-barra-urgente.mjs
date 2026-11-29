@@ -20,7 +20,7 @@ const restricao = conversa([
 await caso('restrição sem passagem: a barra diz "Precisa de você", não "Assistente respondendo"', () => {
   const r = resumoDoModo(restricao, false, false, { agora })
   assert.equal(r.rotulo, 'Precisa de você')
-  assert.equal(r.tom, 'aviso')
+  assert.equal(r.tom, 'perigo') // #3436: restrição alimentar é risco (vermelho)
 })
 
 await caso('a linha da barra é o mesmo motivo do cartão da lista', () => {

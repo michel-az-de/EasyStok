@@ -1,0 +1,111 @@
+/* eslint-disable no-console */
+// #3436: a restrição alimentar fica acima de tudo no Balcão.
+//   1. O aviso diz os itens ditos (até 2 e depois "e mais N"), não só o último.
+//   2. Vermelho só para risco: a restrição em `perigo`; a espera e o prazo estourado em `aviso` (âmbar).
+//   3. A conversa com a restrição nas falas ainda sem resposta sobe acima do prazo estourado, e o Ctrl+Enter vai até ela.
+//
+//   node ferramentas/prova-3436-alergia-balcao.mjs
+
+process.env.TZ = 'America/Sao_Paulo'
+
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+
+registerHooks({
+  resolve(spec, contexto, proximo) {
+    if (spec.startsWith('.') && !/\.[a-z]+$/i.test(spec)) {
+      try { return proximo(spec + '.js', contexto) } catch { /* resolução normal */ }
+    }
+    return proximo(spec, contexto)
+  },
+})
+
+const { itemDaRestricao } = await import('../src/dominio/agente.js')
+const { avisoDeRestricao, motivoDePrecisar, sinalUrgente } = await import('../src/dominio/automatico.js')
+const { ordenarBalcao, proximaDaFila } = await import('../src/dominio/conversa.js')
+
+let passou = 0
+const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + descricao) }
+
+const AGORA = Date.parse('2026-10-07T12:00:00-03:00')
+const minutosAtras = (m) => new Date(AGORA - m * 60000).toISOString()
+const fala = (...textos) => ({ mensagens: textos.map((texto) => ({ dir: 'in', texto })) })
+const conversa = (id, minutos, mensagens, extra = {}) => ({
+  id, nome: id, estado: 'Em atendimento', bloqueio: null, pedido: null, ultimaEm: minutosAtras(minutos),
+  mensagens: mensagens.map((m, i) => ({ id: `${id}-${i}`, em: minutosAtras(minutos), ...(typeof m === 'string' ? { dir: 'in', texto: m } : m) })),
+  ...extra,
+})
+const ids = (lista) => lista.map((c) => c.id)
+
+confere('o aviso guarda os itens ditos, na ordem e sem repetir', () => {
+  assert.equal(itemDaRestricao(fala('Sou alérgica a camarão e amendoim')), 'camarão e amendoim')
+  assert.equal(itemDaRestricao(fala('sou alergica a amendoim e camarao')), 'amendoim e camarão')
+  assert.equal(itemDaRestricao(fala('ela não pode lactose nem glúten')), 'lactose e glúten')
+  assert.equal(itemDaRestricao(fala('tenho alergia a camarão', 'meu filho não pode comer amendoim')), 'camarão e amendoim')
+  assert.equal(itemDaRestricao(fala('alergia a camarão e camarões')), 'camarão')
+  assert.equal(itemDaRestricao(fala('alergia a camarão, amendoim, nozes e soja')), 'camarão, amendoim e mais 2')
+})
+
+confere('"parei com" e "cortei" dizem o item; a lista para no primeiro termo de fora', () => {
+  assert.equal(itemDaRestricao(fala('Parei com laticínio e ovo')), 'laticínio e ovo')
+  assert.equal(itemDaRestricao(fala('cortei glúten')), 'glúten')
+  assert.equal(itemDaRestricao(fala('parei com o pedido de ontem')), null)
+  assert.equal(itemDaRestricao(fala('alergia a camarão e quero 2 lasanhas')), 'camarão')
+  // A alergia ainda vale mais que um "sem X" de pergunta (#3381).
+  assert.equal(itemDaRestricao(fala('alergia a camarão', 'ok', 'tem suco sem leite?')), 'camarão')
+})
+
+confere('o pior caso cabe na parte essencial da barra (antes dos dois-pontos)', () => {
+  const texto = avisoDeRestricao(itemDaRestricao(fala('alérgico a frutos do mar, laticínio, amendoim e castanhas'))).texto
+  assert.equal(texto, 'Sem frutos do mar, laticínio e mais 2: confira os ingredientes')
+  assert.ok(texto.split(':')[0].length <= 40, 'a parte essencial não corta')
+})
+
+confere('a restrição é risco: vermelho, com os itens, na conversa', () => {
+  assert.equal(avisoDeRestricao(null).tom, 'perigo')
+  assert.equal(avisoDeRestricao('ovo').tom, 'perigo')
+  const sinal = sinalUrgente(conversa('renan', 5, ['Oi! Vocês têm alguma opção vegana?', 'Sou alérgico a camarão e amendoim']), AGORA)
+  assert.equal(sinal?.chave, 'restricao')
+  assert.equal(sinal.tom, 'perigo')
+  assert.equal(sinal.texto, 'Sem camarão e amendoim: confira os ingredientes')
+})
+
+confere('a espera estourada é atenção (âmbar), não risco', () => {
+  const motivo = motivoDePrecisar(conversa('bianca', 40, ['Posso postar no story? Ficou lindo!'], { slaMinutos: 5 }), AGORA, true)
+  assert.equal(motivo?.chave, 'esperando')
+  assert.equal(motivo.tom, 'aviso')
+})
+
+confere('no cartão e na barra, vermelho só para risco', () => {
+  const caixa = readFileSync(new URL('../src/features/caixa-de-entrada/caixa.module.css', import.meta.url), 'utf8')
+  assert.match(caixa, /\.sinalPrazo\s*\{[^}]*color:\s*var\(--alerta\)/, 'relógio do prazo em âmbar')
+  assert.match(caixa, /\.topo time\.horaAtrasada\s*\{[^}]*color:\s*var\(--alerta\)/, 'hora do prazo em âmbar')
+  const atendimento = readFileSync(new URL('../src/features/atendimento/atendimento.module.css', import.meta.url), 'utf8')
+  assert.match(atendimento, /\.modoTextoAviso\s*\{[^}]*color:\s*var\(--erro\)/, 'frase da restrição em vermelho')
+})
+
+const elogio = () => conversa('elogio', 40, ['Ficou lindo! Posso postar no story?'], { slaMinutos: 5 })
+const alergia = () => conversa('alergia', 3, ['O ravióli leva ovo? Sou alérgica a ovo'], { slaMinutos: 30 })
+const outra = () => conversa('outra', 20, ['Tem ravióli hoje?'], { slaMinutos: 30, passagem: { motivo: 'y', assumida: false } })
+
+confere('restrição sem resposta sobe acima do prazo estourado, em qualquer ordem', () => {
+  for (const ordenacao of ['urgencia', 'recentes', 'entrega']) {
+    assert.deepEqual(ids(ordenarBalcao([elogio(), outra(), alergia()], AGORA, { aba: 'precisa', ordenacao })).slice(0, 2),
+      ['alergia', 'elogio'], ordenacao)
+  }
+  assert.equal(ids(ordenarBalcao([elogio(), outra(), alergia()], AGORA, { aba: 'todas' }))[0], 'alergia')
+})
+
+confere('Ctrl+Enter vai à restrição antes do prazo estourado', () => {
+  assert.equal(proximaDaFila([elogio(), outra(), alergia()], 'outra', { ordenacao: 'urgencia' }, AGORA), 'alergia')
+})
+
+confere('"ok, obrigada" depois da resposta não devolve a conversa ao topo', () => {
+  const respondida = conversa('respondida', 2, [
+    'Sou alérgica a ovo', { dir: 'out', texto: 'Anotado, vai sem ovo.' }, 'ok, obrigada',
+  ], { slaMinutos: 30, passagem: { motivo: 'z', assumida: false } })
+  assert.deepEqual(ids(ordenarBalcao([respondida, elogio()], AGORA, { aba: 'precisa' })), ['elogio', 'respondida'])
+})
+
+console.log(`prova-3436-alergia-balcao: ${passou} ok`)

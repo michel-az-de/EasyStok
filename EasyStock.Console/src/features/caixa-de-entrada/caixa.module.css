@@ -66,8 +66,9 @@
   font-family: var(--f-dado); font-size: var(--t-micro); font-weight: 400;
   color: var(--tinta-3); font-variant-numeric: tabular-nums;
 }
-/* #2232 (L8): a hora é neutra; só o prazo de resposta estourado pede a cor de alerta. */
-.topo time.horaAtrasada { color: var(--erro); font-weight: 600; }
+/* #2232 (L8): a hora é neutra; só o prazo de resposta estourado pede a cor de alerta.
+   #3436: âmbar e peso, não vermelho: o vermelho fica para o risco (restrição alimentar, problema no pedido). */
+.topo time.horaAtrasada { color: var(--alerta); font-weight: 600; }
 
 /* Linha 2: prévia em largura cheia e o número de mensagens sem resposta. */
 .linhaPrevia { display: flex; align-items: center; gap: var(--e-2); min-width: 0; }
@@ -247,8 +248,8 @@
 /* #3374 (C4): contador em tinta da marca sobre o claro da marca, com contorno (o cartão aberto também pinta `--marca-claro`); sem laranja cheio. */
 .cartao .naoLidas { background: var(--marca-claro); color: var(--marca-forte); box-shadow: inset 0 0 0 var(--b-1) var(--marca-forte); }
 /* #2258 (T7): ícone ao lado da hora, com nome acessível: a cor não é o único sinal do prazo
-   estourado (vermelho) nem da vez da equipe (âmbar). */
-.sinalPrazo { flex-shrink: 0; display: inline-grid; place-items: center; color: var(--erro); line-height: 0; }
+   estourado nem da vez da equipe. #3436: o prazo estourado passou a âmbar; vermelho só no motivo `perigo`. */
+.sinalPrazo { flex-shrink: 0; display: inline-grid; place-items: center; color: var(--alerta); line-height: 0; }
 .sinalAtencao { color: var(--alerta); }
 /* #2427: o motivo `perigo` era o traço vermelho; sem o traço, a gravidade fica no ícone. */
 .cartao.atrasada .sinalAtencao { color: var(--erro); }

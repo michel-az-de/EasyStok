@@ -307,7 +307,8 @@ function esperaDoCliente(conversa, agora, pausado = true, expediente = null) {
     chave: 'esperando',
     estourado: true,
     rotulo: 'Esperando você',
-    tom: 'perigo',
+    // #3436: esperar é atenção (âmbar), não risco; o vermelho fica para a restrição e o problema no pedido.
+    tom: 'aviso',
     // Minuto cru acima de uma hora nunca mais (seção 1): "duracao" já sabe
     // virar "1 h 12", "23 h" ou "2 d".
     texto: `Cliente falou por último e espera ${duracao(agora - new Date(ultima.em).getTime())}`,
@@ -421,10 +422,18 @@ const COBRANCA_SEM_PAGAMENTO = ['aguardando', 'expirada']
 
 // #3381: o aviso diz o que evitar ("Sem lactose: confira os ingredientes"), curto para caber sem corte no cabeçalho;
 // o motivo inteiro fica em `detalhe` (title e leitor de tela). Sem item reconhecido, o texto genérico de sempre.
+// #3436: é risco à saúde, então `perigo` (vermelho), acima da espera em âmbar.
 export function avisoDeRestricao(item) {
-  const base = { chave: 'restricao', rotulo: 'Restrição alimentar', tom: 'aviso' }
+  const base = { chave: 'restricao', rotulo: 'Restrição alimentar', tom: 'perigo' }
   if (!item) return { ...base, texto: MOTIVO_POR_INTENCAO.restricao }
   return { ...base, texto: `Sem ${item}: confira os ingredientes`, detalhe: MOTIVO_POR_INTENCAO.restricao }
+}
+
+// #3436: a restrição alimentar está nas falas do cliente ainda sem resposta real. É o que sobe acima do
+// prazo estourado na fila; um "ok, obrigada" depois da resposta não conta.
+export function restricaoSemResposta(conversa) {
+  const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
+  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }).paraDona === 'restricao'
 }
 
 export function sinalUrgente(conversa, agora) {
