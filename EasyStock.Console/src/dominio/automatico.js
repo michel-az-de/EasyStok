@@ -516,7 +516,8 @@ function leituraDaPergunta(mensagem) {
 // e bloqueada saem antes de tudo (a lista de cima nunca as mostra, então o chip não pode contá-las). No
 // modo API o servidor manda primeiro: a passagem que ele gravou vence, e a pausa vem da situação da
 // conversa (`pausaDaConversa`), não do que o chamador supõe. A leitura de texto do navegador
-// (`sinalUrgente`, o classificador do agente) só entra depois, onde o servidor não escalou.
+// (`sinalUrgente`, o classificador do agente) só entra depois, onde o servidor não escalou. A exceção é a
+// restrição alimentar declarada e sem resposta (#3486): ela vence a passagem, cujo motivo segue na faixa da conversa.
 export function motivoDePrecisar(conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) {
   if (!conversa) return null
   if (foraDeAlcance(conversa)) return null
@@ -525,7 +526,9 @@ export function motivoDePrecisar(conversa, agora, pausado = true, aberta = true,
   const passagem = passagemPendente(conversa)
     ? { chave: 'passagem', rotulo: 'Precisa de você', tom: 'aviso', texto: conversa.passagem.motivo ?? MOTIVO_PADRAO }
     : null
-  if (passagem && passagem.texto !== MOTIVO_PERGUNTA_FORA_DO_ROTEIRO) return passagem
+  if (passagem && passagem.texto !== MOTIVO_PERGUNTA_FORA_DO_ROTEIRO) {
+    return restricaoSemResposta(conversa) ? sinalUrgente(conversa, agora) : passagem
+  }
   return aguardandoAbertura(conversa, aberta)
     ?? ocorrenciaPendente(conversa)
     ?? sinalUrgente(conversa, agora)
