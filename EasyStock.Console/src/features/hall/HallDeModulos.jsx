@@ -31,6 +31,7 @@ import { FaixaDeAtalhos } from './FaixaDeAtalhos'
 import { PulsoDoHall } from './PulsoDoHall'
 import { ResumoDoDia } from './ResumoDoDia'
 import { PersonalizarHall } from './PersonalizarHall'
+import { MesaDoDia } from './MesaDoDia'
 import css from './hall.module.css'
 
 function CartaoModulo({ modulo, favorito, organizar, arrastavel, movimentos, indice, total, pendencia, aoFavoritar, aoMover }) {
@@ -149,9 +150,11 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
   const clique = useCliqueAposArrasto()
   // #1839 D: uma leitura só alimenta os números de cima e a linha viva de cada cartão.
   const permitido = (id) => modulosPermitidos.some((modulo) => modulo.id === id)
-  const { fontes } = usePulsoDoHall({
+  // #3435: o Radar da Mesa do dia lê pedidos só onde o atalho Pedidos aparece (mesma regra, mesmo perfil).
+  const verPedidos = fonteApi && atalhosDiretos({ fonteApi, acoes, permite }).some((atalho) => atalho.id === 'pedidos')
+  const { fontes, atualizar: atualizarPulso } = usePulsoDoHall({
     ativo: fonteApi, atendimento: permitido('atendimento'), pedidos: permitido('cozinha') || permitido('entregas'),
-    financeiro: permitido('financeiro'), cardapio: permitido('cardapio'), producao: permitido('producao'),
+    financeiro: permitido('financeiro'), cardapio: permitido('cardapio'), producao: permitido('producao'), parados: verPedidos,
   })
   const gravar = (proxima, texto, guardarAnterior = true) => {
     if (guardarAnterior && JSON.stringify(proxima) !== JSON.stringify(preferencia)) setAnterior(preferencia)
@@ -300,6 +303,8 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
             </div>}
           </DragOverlay>
         </DndContext>}
+        {!buscando && !organizar && fonteApi && <MesaDoDia fontes={fontes} idsDoPulso={idsDoPulso} verPedidos={verPedidos}
+          assistente={permite('atendimento')} movimentos={preferencia.movimentos} aoTentarDeNovo={atualizarPulso} />}
         {!buscando && !organizar && todos.length > 0 && <div className={css.rodapeHall}>
           {anterior && <Botao variante="texto" onClick={() => desfazer(ajustarRef)}>Desfazer</Botao>}
           <Botao ref={ajustarRef} variante="texto" onClick={() => setPersonalizando(true)}><MarcaIcone nome="configuracoes" tamanho={20} />Ajustar tela inicial</Botao>

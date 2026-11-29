@@ -1,0 +1,86 @@
+/* #3435: Mesa do dia. Um painel composto, não cartões lado a lado: papel, contorno de 1px e raio grande. A partir de
+   1024px são duas colunas com um divisor neutro de 1px feito pelo vão da grade; abaixo disso, empilham. Cor só onde
+   significa algo (o selo da severidade); destaque por contorno, fundo tingido e peso, nunca por barra lateral. */
+.mesa {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px;
+  margin-top: var(--e-5);
+  border: 1px solid var(--linha); border-radius: var(--r-3);
+  background: var(--linha); overflow: hidden;
+}
+@media (min-width: 1024px) {
+  .mesa[data-colunas='2'] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+.coluna {
+  display: flex; flex-direction: column; gap: var(--e-3);
+  min-width: 0; padding: var(--e-4) var(--e-5) var(--e-5);
+  background: var(--papel); color: var(--tinta);
+}
+.titulo { margin: 0; font-size: var(--t-forte); font-weight: 700; line-height: var(--lh-compacto); color: var(--tinta); }
+.apoio { font-size: var(--t-apoio); color: var(--tinta-2); }
+p.apoio { margin: 0; }
+.texto { display: flex; flex-direction: column; gap: var(--e-1); min-width: 0; }
+
+/* Radar: lista, não cartões. A linha inteira é o link (um controle só). */
+.radar { display: grid; gap: var(--e-1); margin: 0; padding: 0; list-style: none; }
+.linha {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--e-3);
+  min-height: calc(var(--e-6) + var(--e-5)); padding: var(--e-2) var(--e-3); margin-inline: calc(-1 * var(--e-3));
+  border-radius: var(--r-2); color: var(--tinta); text-decoration: none;
+  transition: background-color var(--dur-curta) var(--ease-padrao);
+}
+.linha:hover { background: var(--preenchimento); }
+.linha:active { background: var(--preenchimento-forte); }
+.linha:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.frase { font-size: var(--t-corpo); line-height: var(--lh-compacto); color: var(--tinta); }
+.numero {
+  margin-inline-end: var(--e-1);
+  font-family: var(--f-dado); font-size: var(--t-valor); font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums; color: var(--tinta);
+}
+.revisar { display: inline-flex; align-items: center; gap: var(--e-1); font-size: var(--t-apoio); font-weight: 600; color: var(--tinta-2); }
+.linha:hover .revisar { color: var(--tinta); }
+
+.selo {
+  display: inline-grid; place-items: center; flex: none;
+  inline-size: calc(var(--e-6) + var(--e-2)); block-size: calc(var(--e-6) + var(--e-2));
+  border-radius: var(--r-pilula); background: var(--preenchimento); color: var(--tinta-2);
+}
+.selo[data-severidade='alerta'] { background: var(--alerta-pastel); color: var(--alerta); }
+.selo[data-severidade='info'] { background: var(--info-pastel); color: var(--info); }
+.selo[data-severidade='ok'] { background: var(--sucesso-pastel); color: var(--sucesso); }
+.selo[data-severidade='erro'] { background: var(--erro-pastel); color: var(--erro); }
+
+.aviso { display: flex; align-items: center; gap: var(--e-3); margin: 0; font-size: var(--t-corpo); color: var(--tinta); }
+.falha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2); }
+.linhaEsqueleto { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--e-3); padding-block: var(--e-2); }
+
+/* Assistente: fechado, só o convite; aberto, campo, sugestões e a resposta numa região viva. */
+.cabecaAssistente { display: flex; align-items: center; gap: var(--e-3); }
+.alvo { min-height: calc(var(--e-6) + var(--e-3)); }
+.abrir { align-self: flex-start; }
+.pergunta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--e-2); }
+.sugestoes { display: flex; flex-wrap: wrap; gap: var(--e-2); }
+.sugestao { border-radius: var(--r-pilula); }
+.resposta { min-height: calc(var(--e-6) + var(--e-3)); }
+.dica { margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); }
+.pensando { display: grid; gap: var(--e-2); }
+.acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); }
+.pronto { display: grid; gap: var(--e-2); padding: var(--e-3) var(--e-4); border-radius: var(--r-2); background: var(--preenchimento); }
+.pedido { margin: 0; font-size: var(--t-micro); color: var(--tinta-2); overflow-wrap: anywhere; }
+.textoResposta {
+  margin: 0; max-width: 68ch;
+  font-size: var(--t-corpo); line-height: var(--lh-corpo); color: var(--tinta);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.rodape { margin: auto 0 0; padding-top: var(--e-2); font-size: var(--t-micro); color: var(--tinta-2); }
+
+/* O único movimento da Mesa: a resposta entra. Some com prefers-reduced-motion e com movimentos desligados. */
+.revelar { animation: revelar var(--dur-media) var(--ease-saida) both; }
+@keyframes revelar {
+  from { opacity: 0; filter: blur(4px); transform: translateY(var(--e-1)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .revelar { animation: none; }
+  .linha { transition: none; }
+}

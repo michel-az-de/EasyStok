@@ -32,6 +32,18 @@ export async function contarPedidos({ status = null, desde }, contexto, sinal) {
   return total
 }
 
+// #3435: irmã de `contarPedidos` para o Radar do Início. `consulta` vem pronta do domínio (situações abertas,
+// `entregaAte` = ontem da loja, a mais antiga primeiro). Devolve só o total e a data da mais antiga: nada da linha
+// (cliente, telefone, endereço) sai daqui.
+export async function lerPedidosParados(consulta, contexto, sinal) {
+  const parametros = new URLSearchParams({ empresaId: contexto.empresaId, ...consulta })
+  const r = await chamarApi(`/api/pedidos?${parametros}`, { ...opcoes(contexto, sinal), envelope: true })
+  const total = r?.meta?.totalCount ?? r?.meta?.total
+  if (!Number.isInteger(total)) throw new Error('A contagem dos pedidos parados não foi recebida.')
+  const criadoEm = Array.isArray(r?.data) ? r.data[0]?.criadoEm : null
+  return { total, maisAntigoEm: typeof criadoEm === 'string' ? criadoEm : null }
+}
+
 // #3294: os indicadores da tela Pedidos, calculados pela API sobre os filtros da lista (sem situação nem página).
 export async function obterResumoDePedidos(filtros, contexto, sinal, agoraMs = Date.now()) {
   const parametros = new URLSearchParams({ empresaId: contexto.empresaId, ...consultaDoResumo(filtros, agoraMs) })

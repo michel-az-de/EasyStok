@@ -2,11 +2,16 @@ import { useEffect, useState } from 'react'
 import { lerCaixaDoHub, lerCardapioDoHub, lerInboxDoHub, lerPedidosDoHub } from '../infra/api/hubApi'
 import { obterVencidos } from '../infra/api/producaoApi'
 import { combinarSinais } from '../infra/api/sinais'
+import { contextoCadastro } from '../infra/api/cadastrosApi'
+import { lerPedidosParados } from '../infra/api/pedidosCadastroApi'
+import { consultaDePedidosParados } from '../dominio/radarDoHall'
 
 // #2258 (P1): a Produção é medida pelos lotes vencidos; sem essa leitura o cartão não afirma nada.
 const lerProducaoDoHub = async () => ({ vencidos: (await obterVencidos()) ?? [] })
+// #3435: o Radar da Mesa do dia lê no mesmo ciclo (pausa com a aba oculta); o "ontem" é calculado a cada leitura.
+const lerParadosDoHub = (sinal) => lerPedidosParados(consultaDePedidosParados(Date.now()), contextoCadastro(), sinal)
 
-export function usePulsoDoHall({ ativo, atendimento, pedidos, financeiro, cardapio = false, producao = false }) {
+export function usePulsoDoHall({ ativo, atendimento, pedidos, financeiro, cardapio = false, producao = false, parados = false }) {
   const [fontes, setFontes] = useState({})
   const [tentativa, setTentativa] = useState(0)
   useEffect(() => {
@@ -14,7 +19,7 @@ export function usePulsoDoHall({ ativo, atendimento, pedidos, financeiro, cardap
     let encerrado = false
     let lendo = false
     let controle
-    const leitores = [atendimento && ['atendimento', lerInboxDoHub], pedidos && ['pedidos', lerPedidosDoHub], financeiro && ['financeiro', lerCaixaDoHub], cardapio && ['cardapio', lerCardapioDoHub], producao && ['producao', lerProducaoDoHub]].filter(Boolean)
+    const leitores = [atendimento && ['atendimento', lerInboxDoHub], pedidos && ['pedidos', lerPedidosDoHub], financeiro && ['financeiro', lerCaixaDoHub], cardapio && ['cardapio', lerCardapioDoHub], producao && ['producao', lerProducaoDoHub], parados && ['parados', lerParadosDoHub]].filter(Boolean)
     const atualizar = async () => {
       if (encerrado || lendo || document.visibilityState === 'hidden') return
       lendo = true
@@ -43,6 +48,6 @@ export function usePulsoDoHall({ ativo, atendimento, pedidos, financeiro, cardap
       window.removeEventListener('focus', aoVoltar)
       document.removeEventListener('visibilitychange', aoVoltar)
     }
-  }, [ativo, atendimento, pedidos, financeiro, cardapio, producao, tentativa])
+  }, [ativo, atendimento, pedidos, financeiro, cardapio, producao, parados, tentativa])
   return { fontes, atualizar: () => setTentativa((valor) => valor + 1) }
 }
