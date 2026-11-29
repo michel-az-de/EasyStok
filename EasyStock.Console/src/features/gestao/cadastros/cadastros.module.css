@@ -1,6 +1,6 @@
-.painel { display: grid; gap: var(--e-5); min-width: 0; color: var(--tinta); }
+.painel { display: grid; gap: var(--e-3); min-width: 0; color: var(--tinta); }
 .cabecalho { display: flex; align-items: center; justify-content: space-between; gap: var(--e-4); }
-.cabecalho h2 { margin: 0 0 var(--e-2); font-size: var(--t-display); font-weight: 700; }
+.cabecalho h2 { margin: 0 0 var(--e-1); font-size: var(--t-display); font-weight: 700; }
 .cabecalho p { margin: 0; color: var(--tinta-2); }
 .contexto { display: flex; flex-wrap: wrap; gap: var(--e-3); align-items: center; padding: var(--e-3) var(--e-4); border-radius: var(--r-2); background: var(--marca-claro); }
 .contexto > span { flex: 1; min-width: 160px; }
