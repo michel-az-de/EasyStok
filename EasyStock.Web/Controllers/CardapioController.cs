@@ -171,6 +171,8 @@ public class CardapioController(
         // BUG-005: modo 'vinculado' sem produto caía em 'avulso' ("Nome obrigatório") em vez de pedir o produto.
         if (string.Equals(vm.Modo, "vinculado", StringComparison.OrdinalIgnoreCase) && !vm.ProdutoId.HasValue)
             return JsonFail("Selecione um produto do estoque para vincular.");
+        if (OpcaoSemPreco(vm) is { } erro)
+            return JsonFail(erro);
 
         var r = await svc.CriarAsync(MapToFormApi(vm));
         if (!r.Success || r.Data is null)
@@ -195,6 +197,9 @@ public class CardapioController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Atualizar(Guid id, [FromForm] CardapioItemFormViewModel vm)
     {
+        if (OpcaoSemPreco(vm) is { } erro)
+            return JsonFail(erro);
+
         var r = await svc.EditarAsync(id, MapToFormApi(vm));
         if (!r.Success)
             return JsonFail(MensagemErro(r.ErrorMessage, r.ErrorCode));
@@ -287,6 +292,12 @@ public class CardapioController(
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
+
+    // #3477: preço vazio ou ilegível ("R$ 49,90") chega nulo do binder; seguir mandaria R$ 0.
+    private static string? OpcaoSemPreco(CardapioItemFormViewModel vm) =>
+        vm.Opcoes.FirstOrDefault(o => !string.IsNullOrWhiteSpace(o.Rotulo) && o.PrecoStorefront is not > 0m) is { } opcao
+            ? $"Informe o preço da opção \"{opcao.Rotulo!.Trim()}\" maior que zero, só com números (ex.: 49,90)."
+            : null;
 
     // Contrato null/"" do backend: NomePublico vazio vira null (vinculado herda; avulso é validado
     // no form). Demais opcionais vão como vêm — "" limpa o campo. Tag/Filtros: null = preserva (sem
