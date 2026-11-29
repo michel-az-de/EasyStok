@@ -131,6 +131,7 @@ export function Composer({
   const assumindoRef = useRef(false)
   // #3339 (R1D-09): o Enviar vira Gravar no mesmo lugar quando o campo esvazia; o 2º clique de um duplo clique
   // cairia nele e pediria o microfone. Gravar logo depois de um envio não começa a gravação.
+  // #3456: com a tela lenta passam mais de 600 ms entre os dois; `detail` diz que o clique é o 2º, sem relógio.
   const ultimoEnvioEm = useRef(0)
   const [assumindo, setAssumindo] = useState(false)
   const [assumiu, setAssumiu] = useState(false)
@@ -522,7 +523,7 @@ export function Composer({
                     aria-label="Gravar áudio"
                     icone="mic"
                     disabled={!podeEscrever || !podeAudio}
-                    onClick={() => { if (Date.now() - ultimoEnvioEm.current >= 600) gravador.iniciar() }}
+                    onClick={(evento) => { if (evento.detail < 2 && Date.now() - ultimoEnvioEm.current >= 600) gravador.iniciar() }}
                   >Gravar</Botao>
                 </Tooltip>
               )}

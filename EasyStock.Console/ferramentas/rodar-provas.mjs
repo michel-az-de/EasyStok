@@ -115,7 +115,9 @@ await Promise.all(Array.from({ length: paralelo }, async () => {
 }))
 
 await vite?.fechar()
-for (const falha of falhas) console.log(`\n--- ${falha.nome} ---\n${falha.saida.split('\n').slice(-25).join('\n')}`)
+// #3456: a linha FALHA anterior às últimas 25 também sai; sem ela o log do CI não diz qual item caiu.
+const trecho = (saida) => { const linhas = saida.split('\n'); return [...linhas.slice(0, -25).filter((linha) => linha.startsWith('FALHA')), ...linhas.slice(-25)].join('\n') }
+for (const falha of falhas) console.log(`\n--- ${falha.nome} ---\n${trecho(falha.saida)}`)
 console.log(`\nprovas: ${descobertas.length} descobertas, ${aRodar.length - puladas.length - falhas.length} ok, ${falhas.length} falharam, ${excetuadas.length} excetuadas, ${puladas.length} puladas sem Chromium, ${((Date.now() - inicio) / 1000).toFixed(0)}s`)
 for (const nome of excetuadas) console.log(`  exceção ${nome}: ${EXCECOES.get(nome)}`)
 if (puladas.length > 0) console.log(`\nAVISO: ${puladas.length} provas de navegador puladas porque o Chromium não está instalado. Rode \`npx playwright install chromium\`.`)
