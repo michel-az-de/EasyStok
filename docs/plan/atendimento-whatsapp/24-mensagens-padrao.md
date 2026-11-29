@@ -1,0 +1,119 @@
+# 24. Mensagens padrão do Assistente: o código escreve, envia e confere (#3454)
+
+Spec curta, 29/11/2026. Parte da #3449. Status: **Proposto**. Aguarda aprovação do dono; nada de código antes.
+Origem: pedido da dona por padrão profissional e o estudo de 28/11 (`docs/dev/modelo-ideal-atendimento-2026-11-28.md`,
+seções 2, 4 e 7; `docs/dev/anexos-diagnostico-harness-2026-11-28/P1-padroes-cliente.md`). Em 29/11 o dono confirmou que
+"etiqueta com a comanda resumida" é o **resumo do pedido enviado ao cliente no WhatsApp**.
+
+## Problema e objetivo
+
+Quase tudo o que a dona pediu já existe no código. O que falha é o gatilho: a mensagem só sai quando o LLM decide chamar a
+ferramenta. Medido no estudo de 28/11:
+
+| Medida | Valor |
+|---|---|
+| Padrões pedidos que dependem do LLM para sair (resumo, foto, cardápio) | 3 dos 11 tipos de mensagem mapeados |
+| Itens do cardápio visível com foto | 26 de 26 (o dado existe, o gatilho falha) |
+| Ferramentas oferecidas ao modelo | 23 |
+| Resumo no fluxo hoje | o link de pagamento só exige que alguma mensagem do cliente venha depois do resumo |
+| Mensagens padrão locais enviadas até 22/11 (plano 23) | 0 |
+| Recibo que chegou a cliente real até 22/11 (plano 22) | 0 |
+
+**Objetivo:** um catálogo único de mensagens padrão, com a mesma voz e os mesmos campos, em que o LLM entende e escolhe e o
+código escreve, envia e confere. Texto livre do modelo fica para gentileza e dúvida sem fato.
+
+## Catálogo único
+
+Quem escreve: **F** código fixo, **C** código com campos, **L** LLM. Campos entre chaves vêm do banco, nunca do modelo.
+Toda saída vale só dentro da janela de 24 h (ponte WPPConnect, ver Limites). `arq` abaixo é relativo a `EasyStock.Application/Services/Atendimento/`
+salvo indicação.
+
+| # | Mensagem | Gatilho | Quem | Texto modelo | Envia se | Hoje | Falta | Teste |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Saudação | primeira entrada da conversa; entrada só de "oi" em conversa parada | F/C | "Oi, {nome}! Aqui é a {loja}. O que você gostaria hoje?" | loja aberta; portões liberam | `SaudacaoAtendimento.cs:38` (Montar), `UseCases/Atendimento/Automacoes/DispararAutomacaoUseCase.cs:81`; solta nasce desligada em `Domain/Entities/Atendimento/RegraAutomatica.cs:59,71` | decisão de ligar a solta (D3 de 19/11 do plano 21) | snapshot do texto; "oi" em conversa parada gera 1 saída e 0 turno |
+| 2 | Fora de horário | primeira entrada com loja fechada | C | "Oi, {nome}! Já fechamos por hoje. Abrimos {proximo_horario}. Pode deixar seu pedido aqui." | loja fechada | `Domain/Enums/Atendimento/GatilhoAutomacao.cs:10` (ForaDoHorario), `RegraAutomatica.cs:82-85` | campo `{proximo_horario}`: não conferido se existe | caso de loja fechada com horário preenchido |
+| 3 | Cardápio em imagem | pedido de cardápio dito pelo cliente | C | legenda: o link do cardápio | imagem cadastrada; senão texto com link | `Ferramentas/EnviarCardapioImagemFerramenta.cs:11`; recusa repetir em `:54,62` | gatilho pelo código; some sem `CardapioImagemUrl` | cliente pede cardápio: 1 imagem; sem imagem: texto com link |
+| 4 | Cardápio por palavra | entrada só "cardápio" | C | "Aqui está nosso cardápio: {link}" | link configurado | o valor existe no enum, o classificador ainda não devolve (`ClassificadorDeMensagemCurta.cs:12-14`); o gatilho não existe (`Domain/Enums/Atendimento/GatilhoAutomacao.cs:25` termina em 8) | S77 do plano 21, adiada (D1 de 19/11) | ver S77 |
+| 5 | Foto de produto | cliente pergunta de um item | C | legenda: "{item}, {preco}" | item com foto; até 3 por turno | `Ferramentas/EnviarFotoProdutoFerramenta.cs:25,55` | gatilho pelo código; hoje o modelo oferece e o cliente aceita | pergunta de item com foto gera a foto; item sem foto não gera |
+| 6 | **Resumo do pedido** | pedido criado e conferido | C | imagem com itens, total, entrega e janela; legenda: "Pedido {pedido}. Está tudo certo? Responda 1 para confirmar ou 2 para alterar." | pedido do cliente da conversa; ainda sem resumo | `ResumoPedidoAtendimento.cs:34-35` (legenda), `Ferramentas/EnviarResumoPedidoFerramenta.cs:29`; quem chama é o LLM (`RoteiroAtendimento.cs:78`) | o código enviar na etapa (emenda à S73, abaixo) | pedido criado sem chamada do modelo: resumo sai 1 vez; reenvio não duplica |
+| 7 | Pedido de confirmação | logo após o resumo | C | parte da legenda do resumo (linha 6) | resumo enviado | `Ferramentas/EnviarLinkPagamentoFerramenta.cs:52-54`: qualquer entrada depois do resumo conta como ok | resposta afirmativa de verdade (1, "sim", "pode") | "e o prazo?" depois do resumo não libera o link; "1" libera |
+| 8 | Link de pagamento | ok do cliente | C | "Aqui está o link do pagamento do pedido {pedido}: {link}. Vale até {validade}." | ok afirmativo; pedido não pago nem finalizado | `Ferramentas/EnviarLinkPagamentoFerramenta.cs:52-54`; texto exato do link: não conferido | só depende da linha 7 | link vencido gera novo; pago não gera |
+| 9 | Pagamento confirmado e recibo | pagamento confirmado | C | "Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total}, {forma_pagamento} em {data}. Pronto para {faixa}." | evento de pagamento | `Domain/Entities/Atendimento/RegraAutomatica.cs:55-56`, `Events/Atendimento/AutomacoesAtendimentoHandlers.cs:114`; imagem do canhoto pelo app: plano 22, `CanhotoPedidoCliente.cs` (linha não conferida) | itens, total, forma e data no texto; pós-merge da #3190 | texto traz os 5 campos; pago duas vezes envia 1 |
+| 10 | Em preparo | status Preparando | C | "Seu pedido {pedido} entrou em preparo." | aviso ligado pelo cliente | `Events/Pedidos/Handlers/NotificarClienteStatusPedidoHandler.cs:56` | texto padrão no catálogo | status gera 1 aviso |
+| 11 | Saiu para entrega | status SaiuParaEntrega | C | "Seu pedido {pedido} saiu para entrega. Previsão: {previsao}." | idem | `...StatusPedidoHandler.cs:57` | `{previsao}`: não conferido | idem |
+| 12 | Pronto para retirada | status Pronto, pedido de retirada | C | "Seu pedido {pedido} está pronto para retirar na {loja}." | pedido de retirada | `...StatusPedidoHandler.cs:59,66` ("Seu pedido está pronto." para todos) | texto próprio para retirada; como saber que é retirada: não conferido | retirada e entrega geram textos diferentes |
+| 13 | Atraso | prazo estourado | C | "Oi, {nome}. Seu pedido {pedido} vai atrasar. Nova previsão: {previsao}. Desculpe!" (a previsão só existe depois da S90) | dentro da janela de 24 h | issue #2217 aberta; `Services/Notifications/PrazoEstouradoEvento.cs` existe, uso não conferido | ligar o evento ao cliente | prazo estourado gera 1 aviso, sem repetir |
+| 14 | Entregue | status Entregue | C | "Seu pedido {pedido} foi entregue. Bom proveito!" | sempre (sem checar preferência) | `...StatusPedidoHandler.cs:58,31`; pós-entrega `AutomacoesAtendimentoHandlers.cs:159` | texto no catálogo | 1 aviso por entrega |
+| 15 | Cancelado | status Cancelado | F | "Seu pedido {pedido} foi cancelado. Fale com a loja se precisar de ajuda." | sempre | `...StatusPedidoHandler.cs:59,67` | texto no catálogo | 1 aviso |
+| 16 | Agradecimento e despedida | "obrigada"; conversa encerrada | C | "Por nada, {nome}! Qualquer coisa é só chamar." | última saída não termina em "?" | o valor existe no enum, o classificador ainda não devolve (`ClassificadorDeMensagemCurta.cs:12-14`); encerramento em `AutomacoesAtendimentoHandlers.cs:71` | gatilho de agradecimento (S76, adiada) | ver S76 |
+| 17 | Encaminhamento para a equipe | escalada | C | "{nome}, vou passar você para a equipe. Já te respondem por aqui." (a promessa só vale depois da S91) | escalada feita | `UseCases/Atendimento/EscalarConversaUseCase.cs:63-65` grava a mensagem como saída com autor Sistema; se chega ao cliente: não conferido | mensagem ao cliente, uma por escalada | escalar gera 1 aviso ao cliente |
+
+Os textos 10, 11, 14 e 15 já existem como modelos S13 e como a linha única de `MensagemDaComanda` (`...StatusPedidoHandler.cs:64-68`);
+o texto dos modelos S13 no banco não foi medido (P1). A tabela acima propõe o texto padrão; o que a dona editar na tela Respostas automáticas vence.
+
+## Emenda à S73 do plano 20: quem dispara o resumo
+
+**Hoje (S73):** `criar_pedido` cria o pedido e a ferramenta `enviar_resumo_pedido` é chamada pelo LLM (`20-processo-de-atendimento.md:74-79`).
+**Proposta:** depois de `criar_pedido` com sucesso, o **código** envia o resumo (imagem, D2 = a, sem mudança) e a ferramenta fica como
+reenvio ("manda de novo"). O LLM continua entendendo o pedido e escolhendo `criar_pedido`; o código escreve, envia e confere.
+A emenda **não toca** em D1 (saudação sem link), D2 (imagem) nem D3 (comanda só se pedir) do plano 20. A S74 passa a exigir
+resposta afirmativa, não qualquer mensagem (linha 7). A troca fica nas decisões P1 e P2; sem ela, vale a S73 como está.
+
+## O que reaproveita e o que acrescenta
+
+| Vem de | O que reaproveita | O que o 24 acrescenta |
+|---|---|---|
+| Plano 15 e 16 (avisos, automações) | `RegraAutomatica` por gatilho, tela Respostas automáticas, `NotificarClienteStatusPedidoHandler` | Um catálogo único com os textos padrão e campos, em vez de espalhados |
+| Plano 21 (S75, S78) | Saudação solta, `ClassificadorDeMensagemCurta`, medidor | Nada novo; S76 e S77 seguem adiadas |
+| Plano 22 (canhoto) | Imagem do canhoto pelo celular da dona | Recibo em texto com campos dentro da janela (linha 9) |
+| Plano 23 (S79 a S86) | Mensagem padrão local, lista no botão Respostas, edição em Gestão | Mensagem **automática** por evento; o 23 é só ação humana, 7 dias (`23-atendimento-coerente.md:37`) |
+| Plano 20 (S73, S74) | Resumo em imagem, link só depois do resumo | Código envia o resumo; ok afirmativo; foto e cardápio disparados por código |
+
+Não duplica: tabela `modelos_mensagem` e modelo local ficam no plano 23; aqui o catálogo é em código e as regras já existentes.
+
+## Fatias (a partir de S87)
+
+Tier pela regra do CLAUDE.md: baixo só para spec S ou P de plano aprovado; migração, prompt, guarda e fluxo do turno são alto.
+Fatia que mexe em prompt ou guarda só entra depois de o eval rodar de verdade (fatia 0 da #3449, depende da chave do modelo).
+
+| Fatia | Escopo | Aceite (teste) | Tier | Ordem |
+|---|---|---|---|---|
+| S87 | Catálogo em código: chaves, texto padrão e campos das linhas 1, 2, 10, 11, 14 e 15, lidos pelos avisos atuais; sem mudar gatilho Amplia as chaves aceitas (`ModeloTextoAtendimento.Variaveis` e `ChavesDesconhecidas`, hoje `{nome}`, `{pedido}`, `{faixa}`, em `EasyStock.Domain/Entities/Atendimento/ModeloTextoAtendimento.cs:6-12`) para as que o catálogo usa: `{loja}`, `{itens}`, `{total}`, `{forma_pagamento}`, `{data}`, `{previsao}`, `{proximo_horario}`, `{link}`, `{validade}`. | snapshot de cada texto; a edição da dona vence o padrão; chave nova é aceita ao salvar e renderiza com valor | baixo | 1 |
+| S88 | Pronto para retirada com texto próprio (linha 12) | retirada e entrega geram textos diferentes | baixo | 2 |
+| S89 | Recibo em texto com itens, total, forma e data (linha 9); fecha o pós-merge da #3190 com 1 pedido real Amplia as chaves aceitas (`ModeloTextoAtendimento.Variaveis` e `ChavesDesconhecidas`, hoje `{nome}`, `{pedido}`, `{faixa}`, em `EasyStock.Domain/Entities/Atendimento/ModeloTextoAtendimento.cs:6-12`) para as que o catálogo usa: `{loja}`, `{itens}`, `{total}`, `{forma_pagamento}`, `{data}`, `{previsao}`, `{proximo_horario}`, `{link}`, `{validade}`. | texto traz os 5 campos; pago duas vezes envia 1; chave nova é aceita ao salvar e renderiza com valor | baixo | 3 |
+| S90 | Aviso de atraso ao cliente, dentro da janela (#2217, linha 13) | prazo estourado gera 1 aviso, sem repetir; fora da janela não envia | alto (aviso automático novo, ADR-0062) | 4 |
+| S91 | Mensagem ao cliente ao encaminhar para a equipe (linha 17) | escalar gera 1 aviso ao cliente | alto (aviso novo) | 5 |
+| S92 | Resumo enviado pelo código depois de `criar_pedido` (emenda à S73) | pedido sem chamada do modelo gera 1 resumo; reenvio não duplica | alto (fluxo do turno), só depois do eval | 6 |
+| S93 | Ok afirmativo no link de pagamento (linhas 7 e 8) | "e o prazo?" não libera; "1" e "sim" liberam | alto (guarda), só depois do eval | 7 |
+| S94 | Foto do item e cardápio disparados pelo código quando o cliente pergunta (linhas 3 e 5) | pergunta de item com foto gera a foto; sem foto, não | alto (fluxo do turno), só depois do eval | 8 |
+
+S87 a S89 não dependem do eval e vão primeiro. S92 a S94 formam um pacote de turno e só entram juntos com casos de regressão no eval.
+
+## Medida de resultado (fim)
+
+Em 14 dias, por loja: resumos enviados pelo código sobre pedidos criados (meta: todos), links liberados sem ok afirmativo (meta: 0),
+recibos enviados sobre pagamentos confirmados e avisos de atraso enviados. Parada: duas semanas sem nenhum resumo enviado pelo
+código reabrem a decisão P1.
+
+## Fora do escopo e limites
+
+- **S76 e S77** seguem adiadas pela D1 de 19/11 do plano 21 (decididas com o número da aba Uso). Aqui só aparecem como decisão pendente (P3).
+- **Aviso fora da janela de 24 h** e **recursos nativos da Meta** (botões, lista, pedido com Pix, modelos aprovados) ficam fora
+  enquanto a loja usa a ponte WPPConnect (ADR-0062, emendas de 26/10 e 22/11). Confirmação por "1 ou 2" usa opções numeradas.
+- Criar ou submeter modelo na Meta, disparo em massa, alérgenos e ingredientes (cadastro da dona; só 1 de 26 itens tem alérgeno).
+- Etiqueta colada na embalagem (leitura "c" do estudo, não localizada no código).
+
+## Decisões do dono (a = recomendada)
+
+| # | Pergunta | Opções |
+|---|---|---|
+| P1 | Quem dispara o resumo do pedido | a) o código envia depois de `criar_pedido` (emenda à S73) · b) segue o LLM, como hoje · c) o LLM envia e o código reenvia se faltar em 1 min |
+| P2 | O que vale como ok depois do resumo | a) resposta afirmativa ("1", "sim", "pode"), com "2" para alterar · b) qualquer mensagem, como hoje · c) o LLM decide |
+| P3 | S76 (agradecimento) e S77 (cardápio por palavra) | a) seguem adiadas até a aba Uso medir · b) entram agora |
+| P4 | Atraso e pronto para retirada | a) entram agora, dentro da janela de 24 h · b) só retirada |
+| P5 | Recibo | a) texto com campos no aviso de pagamento · b) só a imagem do canhoto do plano 22 |
+
+## Prova
+
+Para cada fatia: Red que falha pelo motivo esperado, Green, gate do commit. As fatias S92 a S94 também precisam de caso novo no eval
+com a chave real. Depois do deploy: um pedido de teste e um `SELECT` em `atendimento_mensagens` mostrando resumo, ok, link e recibo na ordem.
