@@ -342,16 +342,23 @@ public class GerarPedidoConversaUseCaseTests
     }
 
     // #3478: com a cobrança gravada o erro veio depois do commit; cancelar apagaria um pedido que vale.
-    [Fact]
-    public async Task NaEntregaGravada_ErroDepois_PedidoSegue()
+    // A encomenda com sinal continua esperando pagamento depois de gravada: ali só a cobrança gravada a segura.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NaEntregaGravada_ErroDepois_PedidoSegue(bool encomenda)
     {
         var c = new Cenario();
         c.PrepararCompensacao();
         c.Uow.ExecuteInTransactionSemRetryAsync(
                 Arg.Any<Func<CancellationToken, Task<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>>>(),
                 Arg.Any<CancellationToken>())
-            .Returns(ci => GravarEFalhar(
-                ci.Arg<Func<CancellationToken, Task<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>>>()));
+            .Returns(ci =>
+            {
+                if (encomenda) c.Checkout.PedidosAdicionados.Single().AgendadoParaEm = c.Checkout.PedidosAdicionados.Single().CriadoEm.AddDays(5);
+                return GravarEFalhar(
+                    ci.Arg<Func<CancellationToken, Task<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>>>());
+            });
 
         var act = () => c.UseCase.ExecuteAsync(c.Input(forma: "na_entrega"));
 

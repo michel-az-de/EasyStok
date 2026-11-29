@@ -154,7 +154,7 @@ public sealed class GerarCobrancaPedidoUseCase(
     public Task DesfazerSeNadaFoiCobradoAsync(PedidoReservado reservado, Exception falha)
     {
         ArgumentNullException.ThrowIfNull(reservado);
-        logger.LogError(falha, "Cobranca nao-gravada pedidoId={PedidoId}", reservado.Pedido.Id);
+        logger.LogError(falha, "Cobranca na-entrega-falhou pedidoId={PedidoId}", reservado.Pedido.Id);
         return DesfazerSemCobrancaAsync(reservado, manterSeHouverCobranca: true);
     }
 
