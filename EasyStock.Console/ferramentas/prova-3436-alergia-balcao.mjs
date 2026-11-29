@@ -235,7 +235,16 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['Ela é alérgica a leite, mas não é mais'], ['Ela é celíaca, é mentira'],
     ['Sou alérgica a camarão. É brincadeira, pode mandar'], ['Sou celíaca, tô brincando, pode mandar normal'],
     ['Ela é alérgica a camarão ahaha'], ['Ela é alérgica a camarão ksksks'], ['Ela é alérgica a camarão kakaka'],
-    ['Minha amiga q é celíaca me indicou vcs']]) {
+    ['Minha amiga q é celíaca me indicou vcs'],
+    // Revisão 19: interjeição alongada e vocativo, desmentido sem vírgula, gíria, nome que começa por "ele/ela" e a
+    // fala seguinte que desmente.
+    ['Meu Deuuus, tem alergia a tudo hoje em dia'], ['Minha nossaaa, tem alergia a tudo hoje em dia'],
+    ['Meu amor, tem alergia a tudo hoje em dia'], ['Minha mãe do céu, tem alergia a tudo hoje em dia'],
+    ['Sou celíaca tô brincando pode mandar normal'], ['Sou alérgica a camarão tô zoando'],
+    ['Sou alérgica a camarão, brinks'], ['Sou celíaca, só que não'], ['Sou celíaca... Mentiraaa'],
+    ['Sou alérgica a camarão, brincadeirinha'], ['Sou celíaca, tô zuando'], ['Ela é alérgica a camarão huehue'],
+    ['Ela é alérgica a camarão sksksk'], ['Elaine não pode, é celíaca'], ['Eletricista tá aqui, é alérgico a camarão'],
+    ['Sou alérgica a camarão', 'brincadeira kkk'], ['Sou celíaca', 'mentira']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)

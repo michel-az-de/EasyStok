@@ -214,12 +214,13 @@ const GATILHO_FORTE = new RegExp([DECLARA_EU, DECLARA_OUTRO, NOME_COM_ITEM, ANAF
 //  2. depois dela, na mesma oração, vem negação, passado, cura ou risada ("tenho alergia não 😊", "intolerância à lactose:
 //     não", "tenho alergia nenhuma graças a Deus", "sou intolerante a gente chata kkk"); a oração seguinte da mesma
 //     fala é um negador e no máximo mais uma palavra ("tenho alergia, não", "sou celíaca, não esquece"); ou uma
-//     oração seguinte da mesma fala diz cura ou ri ("ela é alérgica a leite, mas já passou", "é alérgica a camarão rs");
+//     oração seguinte da fala, ou fala seguinte da cliente, diz cura, ri, desmente ou põe no passado ("ela é alérgica a
+//     leite, mas já passou", "é alérgica a camarão rs", "sou celíaca" + "mentira", "quer dizer, era");
 //  3. é pergunta: a declaração com verbo, quando a própria oração termina em "?" ("vocês têm algo pra quem tem alergia
 //     a ovo?"); o nome com item, quando a frase inteira termina em "?". A anafilaxia indica alergia mesmo perguntada.
 // Falso negativo aceito (fica âmbar, como no master): "não quero leite sou alérgica", "sou alérgica não posso comer
-// camarão", "manda sem leite que sou intolerante", "ela não come ovo por alergia". Uma fala não nega a outra: o
-// "não" dito a "quer bebida?" não apaga "sou alérgica". Linear: um `exec` por oração e um teste por pedaço.
+// camarão", "manda sem leite que sou intolerante", "ela não come ovo por alergia". A negação de uma fala não nega a
+// outra: o "não" dito a "quer bebida?" não apaga "sou alérgica". Linear: um `exec` por oração e um teste por pedaço.
 const NEGA = 'n+a+o+|n+|na+u+m|num|nunca|nunk|jamais|nenhum\\w*|nem|nada|nda|nd'
 // "já" sozinho não é passado: "já aviso que sou alérgica a camarão" é declaração.
 const PASSADO = 'era|eram|foi|fui|foram|tinha|tinham|tive|teve|tivemos|superou|superei|superamos|curou|curei|sarou'
@@ -234,13 +235,16 @@ const CURA = 'passou|sumiu|acabou|saiu|melhor(?:ou|ei|amos)|descart\\w*|negativ\
 // "saiu" e "acabou" soltos ali são do pedido ("sou celíaca, o pedido já saiu?").
 const CURA_DITA = 'ja\\s+passou|passou\\s+(?:a|da)|saiu\\s+da|curou|curad\\w*|sarou|superou|melhorou|liberou|liberad\\w*'
   + '|descart\\w*|deu\\s+negativ\\w*'
-// Risada do WhatsApp: "kk", "kkkj", "rs", "haha", "ahaha", "ksksks", "kakaka", "huahua", "ashuashu" (e o emoji, ver
-// restricaoForte). Um quantificador por classe: "k{2,}[kj]*" era quadrático numa fila de "k" (revisão 18).
-const RISO = 'k[kj]+|rs|a?(?:ha|he|hi|hu|rs|ks|ka){2,}[hk]?|[ashu]{6,}'
-const RISADA = RISO + '|mentira|brincadeira'
-// Revisão 18: desmentido e passado também em outra oração ("é mentira", "tô brincando", "quer dizer, era", "mas não
-// é mais"). Falso negativo aceito: "sou celíaca, não é brincadeira" fica âmbar, como no master.
-const DESMENTIDO = 'mentira|brincadeira|brincando|zoando|zoeira|era|eram|(?:nao|n)\\s+(?:\\w+\\s+)?mais'
+// Risada do WhatsApp: "kk", "kkkj", "rs", "haha", "ahaha", "ksksks", "sksksk", "kakaka", "huehue", "huahua",
+// "ashuashu" (e o emoji, ver restricaoForte). Um quantificador por classe e alternativas que começam por letras
+// diferentes: "k{2,}[kj]*" era quadrático numa fila de "k" (revisão 18).
+const RISO = 'k[kj]+|rs|a?(?:ha|he|hi|hu|rs|ks|sk|ka){2,}[hks]?|(?:hue){2,}|[ashu]{6,}'
+// Revisões 18 e 19: desmentido, gíria e passado, na mesma oração ou depois ("é mentira", "tô brincando", "brinks",
+// "só que não", "quer dizer, era", "mas não é mais"). Falso negativo aceito: "sou celíaca, não é brincadeira" fica
+// âmbar, como no master.
+const DESMENTIDO = 'mentira+|brincadeir\\w*|brinks|brincando|zoando|zuando|zoeira|zuera|so\\s+que\\s+nao|era|eram'
+  + '|(?:nao|n)\\s+(?:\\w+\\s+)?mais'
+const RISADA = RISO + '|' + DESMENTIDO
 const NEGADOR = new RegExp(`\\b(?:${NEGA}|${PASSADO}|${CURA}|${GENERICO}|sem|zero)\\b`)
 const NEGA_DEPOIS = new RegExp(`\\b(?:${NEGA}|${PASSADO}|${CURA}|${RISADA}|zero)\\b`)
 const SO_NEGACAO = new RegExp(`^(?:${NEGA}|${RISADA})(?: \\w+)?$`)
@@ -255,10 +259,12 @@ const POSSE = /\b(?:minha|meu|minhas|meus)\s+$/
 // pessoa. Revisão 18: "nossa", "meu Deus" e "minha nossa" são interjeição ("Nossa, tem alergia pra tudo hoje em dia"),
 // por isso "nosso/nossa" ficam de fora (falso negativo aceito: "nosso filho é celíaco").
 const POSSESSIVO = 'meu|minha|meus|minhas'
-const NAO_SUJEITO = '(?:deus|nossa|senhora|senhor|jesus|ceus?|que|q)\\b'
+// Revisão 19: a interjeição com letra repetida e o vocativo ("Meu Deuuus,", "Minha nossaaa,", "Meu amor,", "Minha mãe
+// do céu,") também não são sujeito.
+const NAO_SUJEITO = '(?:deu+s|nossa+|senhora|senhor|jesus|ceus?|amor|vida|flor|querid[ao]|lind[ao]|mae\\s+do\\s+ceu|que|q)\\b'
 const SUJEITO = new RegExp(`\\b(?:ele|ela|eles|elas|(?:${POSSESSIVO})\\s+(?!${NAO_SUJEITO})\\w+(?:\\s+(?!q(?:ue)?\\b)\\w+){0,3})`
   + '\\s+(?:tambem\\s+|ja\\s+)?$')
-const INICIA_SUJEITO = new RegExp(`^\\s*(?:ele|ela|eles|elas|(?:${POSSESSIVO})\\s+(?!${NAO_SUJEITO})\\w)`)
+const INICIA_SUJEITO = new RegExp(`^\\s*(?:(?:ele|ela|eles|elas)\\b|(?:${POSSESSIVO})\\s+(?!${NAO_SUJEITO})\\w)`)
 const TERMO_DE_RISCO = new RegExp(`(${DECLARA_EU})|(${DECLARA_OUTRO})|(${NOME_COM_ITEM})|${ANAFILAXIA}`)
 function oracaoDeclara({ parte, pergunta, frasePergunta, sujeitoNaFrase, desfeita }, seguinte) {
   const achado = TERMO_DE_RISCO.exec(parte)
@@ -320,8 +326,16 @@ function falaDeclara(fala) {
 const E_ACENTUADO = /(?<!\p{L})[éÉ](?!\p{L})/gu
 const EMOJI_DE_RISO = /[\u{1F602}\u{1F923}\u{1F606}\u{1F639}\u{1F61D}\u{1F61C}\u{1F92A}\u{1F92D}]/gu
 export function restricaoForte(conversa) {
-  return (conversa.mensagens ?? []).filter((m) => m.dir === 'in')
-    .some((m) => falaDeclara(normalizar((m.texto ?? '').replace(E_ACENTUADO, 'eh').replace(EMOJI_DE_RISO, ' kk '))))
+  const falas = (conversa.mensagens ?? []).filter((m) => m.dir === 'in')
+    .map((m) => normalizar((m.texto ?? '').replace(E_ACENTUADO, 'eh').replace(EMOJI_DE_RISO, ' kk ')))
+  // Revisão 19: o desmentido, a risada ou a cura numa fala seguinte desfazem ("sou celíaca" + "mentira"). De trás
+  // para frente, como nas orações: linear no número de falas.
+  let desfeita = false
+  for (let i = falas.length - 1; i >= 0; i--) {
+    if (!desfeita && falaDeclara(falas[i])) return true
+    desfeita ||= DESFAZ.test(falas[i])
+  }
+  return false
 }
 
 // Itens do cardápio citados nas últimas falas do cliente e que estão sem
