@@ -15,7 +15,7 @@ public sealed record SalvarAutomacaoCommand(Guid EmpresaId, GatilhoAutomacao Gat
 /// S42: cadastro das mensagens automáticas. A lista traz todos os gatilhos do enum; o que ainda não tem
 /// regra aparece com o padrão (<see cref="RegraAutomatica.Padrao"/>: "Pagamento confirmado" e o lembrete do link
 /// (#1610) ligados; a saudação solta, o primeiro contato e o fora do horário desligados com texto sugerido; as demais
-    /// desligadas e sem texto). Salvar cria ou altera a regra do gatilho.
+/// desligadas e sem texto). Salvar cria ou altera a regra do gatilho.
 /// </summary>
 public sealed class AutomacoesUseCases(IRegraAutomaticaRepository repository, IUnitOfWork unitOfWork, TimeProvider relogio)
 {

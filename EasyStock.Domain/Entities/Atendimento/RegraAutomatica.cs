@@ -83,7 +83,8 @@ public class RegraAutomatica
     /// <summary>
     /// Regra que vale enquanto a empresa não gravou a do gatilho (não é persistida). Nascem ligadas "Pagamento
     /// confirmado" (decisão do Felipe, 23/10, #1765-4) e o lembrete do link (#1610); a saudação solta (#2885), o
-    /// primeiro contato e o fora do horário (S87) nascem desligados com texto sugerido; as demais nascem desligadas (nulo). Salvar a regra, ligada ou desligada, substitui o padrão.
+    /// primeiro contato e o fora do horário (S87) nascem desligados com texto sugerido; as demais nascem desligadas (nulo).
+    /// Salvar a regra, ligada ou desligada, substitui o padrão.
     /// </summary>
     public static RegraAutomatica? Padrao(Guid empresaId, GatilhoAutomacao gatilho, DateTime agora) =>
         gatilho switch

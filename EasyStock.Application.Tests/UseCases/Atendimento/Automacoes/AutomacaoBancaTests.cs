@@ -10,6 +10,7 @@ using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Automacoes;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Storefront;
+using EasyStock.Domain.Enums.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Integration;
@@ -482,6 +483,20 @@ public class AutomacaoBancaTests
         _conversas.ObterPorIdAsync(_empresaId, nova.Id, Arg.Any<CancellationToken>()).Returns(nova);
 
         await UseCase().DispararPrimeiraEntradaAsync(_empresaId, nova.Id);
+
+        await _whats.Received(1).EnviarTextoAsync(nova.ContatoIdExterno,
+            expediente.MensagemParaCliente(_relogio.GetUtcNow().UtcDateTime)!, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PrimeiraEntrada_LojaFechadaNaMaoSemRegraGravada_SemRegraEOAvisoDoExpedienteSai()
+    {
+        var expediente = ExpedienteLoja.CriarPadrao(_empresaId);
+        expediente.DefinirControle(ControleManualLoja.ForcarFechada, Guid.NewGuid(), _relogio.GetUtcNow().UtcDateTime);
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(expediente);
+        var nova = ConversaNovaSemNome();
+
+        (await UseCase().DispararPrimeiraEntradaAsync(_empresaId, nova.Id)).Should().Be(ResultadoAutomacao.SemRegra);
 
         await _whats.Received(1).EnviarTextoAsync(nova.ContatoIdExterno,
             expediente.MensagemParaCliente(_relogio.GetUtcNow().UtcDateTime)!, Arg.Any<CancellationToken>());

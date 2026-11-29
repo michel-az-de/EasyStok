@@ -29,6 +29,7 @@ const daApi = [
   {gatilho:'ForaDoHorario',ligada:false,texto:${JSON.stringify(FORA)},alteradaEm:null},
 ];
 window.regrasTraduzidas = daApi.map(regraDaApi);
+window.regraSemTexto = regraDaApi({gatilho:'PagamentoConfirmado',ligada:false,texto:null,alteradaEm:null});
 window.chamadas = [];
 function Cena(){
   const [regras,setRegras]=useState(window.regrasTraduzidas);
@@ -63,6 +64,11 @@ try {
   await chave('Primeira resposta').waitFor()
   const sugestoes = await pagina.evaluate(() => window.regrasTraduzidas.map(r => r.sugestao))
   assert.deepEqual(sugestoes, [null, null], 'texto do servidor presente: nenhuma sugestão da demonstração')
+  // Contraprova: sem o texto do servidor (texto nulo, como era antes da S87) a sugestão da demonstração aparece; então o
+  // null acima vem do texto do servidor, não de a sugestão estar sempre vazia.
+  const semTexto = await pagina.evaluate(() => window.regraSemTexto)
+  assert.ok(semTexto.sugestao, 'sem texto do servidor a sugestão da demonstração aparece')
+  assert.equal(semTexto.texto, '', 'e o texto da regra vem vazio')
   for (const [nome, texto] of [['Primeira resposta', PRIMEIRO], ['Fora do horário', FORA]]) {
     assert.equal(await chave(nome).isChecked(), false, `${nome}: aparece desligada`)
     assert.equal(await pagina.getByRole('button', { name: 'Escrever texto' }).count(), 0, 'ninguém abre vazio')
