@@ -143,3 +143,8 @@
   .acoes > button { padding-inline: var(--e-2); }
 }
 .linkBotao { text-decoration: none; }
+
+/* #3491: categorias em cartões lado a lado, cada um com a própria altura. */
+.lista:has(> .linhaCategoria) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--e-2); align-items: start; background: transparent; overflow: visible; }
+.lista > .linhaCategoria { border: var(--b-1) solid var(--linha); border-radius: var(--r-2); }
+.lista > .linhaCategoria:not(:focus-within) { background: var(--papel); }

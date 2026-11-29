@@ -30,3 +30,13 @@
 .erro { color: var(--erro); font-size: var(--t-apoio); margin: 0; }
 
 .campos { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+
+/* #3491: Loja agora e Painel lado a lado; os campos dos formulários em colunas, na mesma ordem do Tab. */
+.aba { gap: var(--e-3) var(--e-5); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.secao { padding: var(--e-2) 0; }
+form.secao { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); align-items: start; column-gap: var(--e-4); }
+form.secao :is(h3, .topo, .descricao, .pendencia, .acoes, .numeros, .retorno) { grid-column: 1 / -1; }
+@media (min-width: 1024px) {
+  .aba { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .aba > form, .aba > p { grid-column: 1 / -1; }
+}

@@ -247,3 +247,8 @@
   .lista .comRelacao .gasto { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--e-2); }
   .lista .comRelacao .trilhoGasto { flex: 0 1 64px; }
 }
+
+/* #3491: categorias de produto em grade densa, sem esticar a altura dos cartões. */
+.cartoes.cartoesDeCategoria { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); align-items: start; gap: var(--e-2); }
+.cartoesDeCategoria > li { gap: var(--e-2); padding: var(--e-3); }
+.cartoesDeCategoria h3 { margin: 0 0 var(--e-1); }

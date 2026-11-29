@@ -86,3 +86,10 @@ p.apoio { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .revelar { animation: none; }
 }
+
+/* #3491: Mesa mais justa no computador. */
+@media (min-width: 1001px) {
+  .mesa { margin-top: var(--e-3); }
+  .coluna { gap: var(--e-2); padding: var(--e-3) var(--e-4); }
+  .rodape { padding-top: 0; }
+}

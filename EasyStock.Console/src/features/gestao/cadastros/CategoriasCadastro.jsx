@@ -81,7 +81,7 @@ export function CategoriasCadastro({ contexto }) {
     {consulta.erro && <div className={css.erro} role="alert"><p>{consulta.erro}</p><Botao onClick={consulta.recarregar}>Tentar de novo</Botao></div>}
     {consulta.carregando && arvore.length === 0 ? <Vazio titulo="Carregando categorias">Aguarde um instante.</Vazio>
       : !consulta.erro && arvore.length === 0 ? <Vazio titulo="Nenhuma categoria cadastrada" acao={podeEditar ? <Botao variante="primario" icone="mais" onClick={() => abrir('criar')}>Nova categoria</Botao> : undefined}>{podeEditar ? 'Crie a primeira para organizar os produtos.' : 'Peça à gerência para cadastrar categorias.'}</Vazio>
-      : <ul className={css.cartoes}>{arvore.map(raiz => <li key={raiz.id}>
+      : <ul className={`${css.cartoes} ${css.cartoesDeCategoria}`}>{arvore.map(raiz => <li key={raiz.id}>
         <div>
           <h3>{raiz.nome}</h3>
           <span className={css.situacao}>{raiz.subCategorias.length === 0 ? 'Sem subcategorias' : raiz.subCategorias.length === 1 ? '1 subcategoria' : `${raiz.subCategorias.length} subcategorias`}</span>

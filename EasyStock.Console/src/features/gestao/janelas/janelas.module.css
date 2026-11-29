@@ -88,3 +88,7 @@
 
 .acoesEdicao { display: flex; gap: var(--e-2); flex-wrap: wrap; margin-top: var(--e-2); }
 .grupoDias { border: 0; padding: 0; margin: 0; min-width: 0; }
+
+/* #3491: janelas em grade; a nova e a que está em edição tomam a largura toda. */
+.lista { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.itemNovo, .item:has(.edicao) { grid-column: 1 / -1; }

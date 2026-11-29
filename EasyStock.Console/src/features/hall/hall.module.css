@@ -259,3 +259,25 @@
 .rotuloRostos, .leads { font-size: var(--t-apoio); color: var(--tinta-2); }
 /* Celular: o cartão tem duas colunas estreitas; os rostos usam a largura toda (sob o ícone) e o rótulo desce. */
 @media (max-width: 480px) { .rostos { grid-column: 1 / -1; } }
+
+/* #3491: no computador o Início cabe em pouco mais de uma tela. Moldura e cartões mais justos; o indicador com ação
+   (caixa) ocupa duas colunas e põe o aviso e o botão ao lado do número, que segue em cima do rótulo. */
+@media (min-width: 1001px) {
+  .topo { padding-block: var(--e-1); }
+  .conteudo { padding-block: var(--e-2); }
+  .abertura { margin-bottom: var(--e-3); padding-bottom: 0; }
+  .pulso { margin-block: 0 var(--e-3); }
+  .indicador { padding: var(--e-2) var(--e-3); }
+  .indicadores[data-total='4']:has(.acaoIndicador) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .indicadores[data-total='4'] > li:has(.acaoIndicador) { grid-column: span 2; }
+  .indicador:has(.acaoIndicador) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; align-content: start; column-gap: var(--e-4); }
+  .indicador:has(.acaoIndicador) > .valor { grid-area: 1 / 1; }
+  .indicador:has(.acaoIndicador) > .cabecaIndicador { grid-area: 2 / 1; align-self: start; }
+  .indicador:has(.acaoIndicador) > .frescor { grid-area: 1 / 2; }
+  .indicador:has(.acaoIndicador) > .acaoIndicador { grid-area: 2 / 2; margin-top: 0; }
+  .grade { gap: var(--e-2); }
+  .cartao { padding: var(--e-2) var(--e-3); row-gap: 0; }
+  .pendencia { line-height: var(--lh-compacto); }
+  .rostos { row-gap: 0; }
+  .rodapeHall { margin-top: 0; }
+}

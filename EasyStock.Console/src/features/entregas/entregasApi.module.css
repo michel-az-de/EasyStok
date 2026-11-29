@@ -193,3 +193,8 @@
   .formEntregador { grid-template-columns: minmax(0, 1fr); }
   .formEntregador > button { justify-self: stretch; }
 }
+
+/* #3491: os dias da semana em grade; o dia em edição toma a largura toda. A ordem de leitura segue a da semana. */
+.secao:has(> .diaDaSemana) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); align-items: start; column-gap: var(--e-5); }
+.secao:has(> .diaDaSemana) > :not(.diaDaSemana) { grid-column: 1 / -1; }
+.diaDaSemana:has(form) { grid-column: 1 / -1; }
