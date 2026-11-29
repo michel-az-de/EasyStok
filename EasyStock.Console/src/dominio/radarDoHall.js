@@ -1,13 +1,11 @@
 import { dataHora, dataIsoNoFuso, diaMes, moeda, somarDiasIso } from './formato'
+import { hashDoRecorteDePedidos, STATUS_ABERTOS } from './pedidosCadastro'
 
 // #3435: Mesa do dia no Início. O Radar da casa aponta o que ficou de dias anteriores e o Assistente da casa
 // responde com um retrato de contagens da tela. Tudo aqui é puro: a leitura mora no ciclo do Pulso.
 
-// Situações em que o pedido ainda não terminou (nem entregue, nem cancelado). Lista explícita: situação nova na API
-// só entra no radar quando alguém decidir que ela é "aberta".
-export const STATUS_ABERTOS = Object.freeze([
-  'aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando', 'aprovado_baba', 'preparando', 'pronto', 'saiu_para_entrega',
-])
+// #3457: as situações abertas moram no domínio de Pedidos, a mesma régua do filtro "Em aberto" da lista.
+export { STATUS_ABERTOS }
 // O backend recusa pergunta acima de 2000 caracteres (AssistenteDonaUseCase); o pedido da dona tem teto próprio.
 export const LIMITE_PERGUNTA_DA_CASA = 2000
 export const LIMITE_PEDIDO_DA_CASA = 400
@@ -38,9 +36,11 @@ export function itensDoRadar({ parados } = {}) {
       severidade: 'alerta',
       numero: total,
       frase: total === 1 ? 'pedido aberto de dias anteriores' : 'pedidos abertos de dias anteriores',
-      // Sem link: a lista de Pedidos ainda não abre filtrada (o atalho Pedidos da grade já leva a ela). Um link
-      // para a mesma lista sem filtro seria um controle a mais na primeira vista (teto 20) sem levar aos 4.
-      apoio: desde ? `O mais antigo é de ${desde}. Confira em Pedidos se já saiu.` : 'Confira em Pedidos se já saíram.',
+      // #3457: a linha leva à lista de Pedidos já filtrada no mesmo recorte (Em aberto, entrega até ontem), que
+      // conta o mesmo número. Um controle só na primeira vista (teto 20 do Início).
+      apoio: desde ? `O mais antigo é de ${desde}.` : 'Confira se já saíram.',
+      acao: 'Ver na lista de Pedidos',
+      href: hashDoRecorteDePedidos('abertos-de-dias-anteriores'),
     }],
   }
 }
@@ -53,15 +53,27 @@ const NOME_DO_NUMERO = {
 }
 const comMaiuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1)
 
+// O número de uma linha do retrato. #3457 (nit da #3443): leitura parcial (a fonte não trouxe tudo) não vira número
+// fechado: "pelo menos N", e parcial com zero não diz zero.
+function numeroNoRetrato({ id, valor, parcial }) {
+  if (id === 'financeiro') return moeda(valor)
+  if (!parcial) return String(valor)
+  return valor > 0 ? `pelo menos ${valor} (leitura parcial)` : 'sem leitura completa agora'
+}
+
 // O retrato que vai à assistente: data e hora da loja, os números do Pulso e o radar. Só contagens e valores
 // agregados, escolhidos campo a campo: nome, telefone, endereço ou id de cliente nunca entram.
+// #3457: o caixa leva o estado dele (aberto, fechado hoje, ainda não aberto, de outro dia aberto), o mesmo `detalhe`
+// do cartão do Início, para a assistente não ler a gaveta de um caixa fechado como se estivesse aberto.
 export function retratoDoDia(indicadores = [], radar = null, agoraMs = Date.now()) {
   const linhas = [`Data e hora da loja: ${dataHora(agoraMs)}.`]
-  for (const { id, valor, atual } of indicadores) {
+  for (const indicador of indicadores) {
+    const { id, valor, atual, detalhe } = indicador
     const nome = NOME_DO_NUMERO[id]
     if (!nome) continue
     const lido = atual === true && Number.isFinite(valor)
-    linhas.push(`${nome}: ${!lido ? 'sem leitura agora' : id === 'financeiro' ? moeda(valor) : valor}.`)
+    const estadoDoCaixa = lido && id === 'financeiro' && detalhe ? ` ${detalhe}` : ''
+    linhas.push(`${nome}: ${!lido ? 'sem leitura agora' : numeroNoRetrato(indicador)}.${estadoDoCaixa}`)
   }
   if (radar?.estado === 'falhou') linhas.push('Pedidos abertos de dias anteriores: sem leitura agora.')
   if (radar?.estado === 'calmo') linhas.push('Pedidos abertos de dias anteriores: nenhum.')

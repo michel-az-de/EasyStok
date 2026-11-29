@@ -21,12 +21,22 @@
 p.apoio { margin: 0; }
 .texto { display: flex; flex-direction: column; gap: var(--e-1); min-width: 0; }
 
-/* Radar: lista, não cartões. A linha é aviso, sem link: a lista de Pedidos ainda não abre filtrada. */
+/* Radar: lista, não cartões. #3457: a linha inteira é o link para a lista de Pedidos já filtrada; o destaque do
+   foco e do hover é fundo tingido e contorno uniforme, nunca barra lateral. */
 .radar { display: grid; gap: var(--e-1); margin: 0; padding: 0; list-style: none; }
 .linha {
   display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--e-3);
-  min-height: calc(var(--e-6) + var(--e-5)); padding-block: var(--e-2); color: var(--tinta);
+  min-height: calc(var(--e-6) + var(--e-5)); padding: var(--e-2) var(--e-3); margin-inline: calc(-1 * var(--e-3));
+  border-radius: var(--r-2); color: var(--tinta); text-decoration: none;
 }
+.linha:hover { background: var(--preenchimento); }
+.linha:hover .acao { text-decoration: underline; }
+.linha:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.acao {
+  display: inline-flex; align-items: center; gap: var(--e-1);
+  font-size: var(--t-apoio); font-weight: 700; color: var(--marca-forte);
+}
+.acao > svg { flex: none; }
 .frase { font-size: var(--t-corpo); line-height: var(--lh-compacto); color: var(--tinta); }
 .numero {
   margin-inline-end: var(--e-1);

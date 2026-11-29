@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { DndContext, DragOverlay } from '@dnd-kit/core'
 import { rectSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Icone } from '../../componentes/Icone'
 import { MarcaIcone } from '../../componentes/MarcaIcone'
 import { Marca } from '../../componentes/Marca'
 import { CampoTexto } from '../../componentes/Campo'
@@ -15,7 +14,7 @@ import { pedirAjuda } from '../../aplicacao/pedirAjuda'
 import { TrilhoDoConsole } from './TrilhoDoConsole'
 import { MenuDoTrilho } from './MenuDoTrilho'
 import { Vazio } from '../../componentes/Vazio'
-import { atalhosDiretos, buscarDestinosDoConsole, filtrarModulos, hashDoModulo, modulosDoHall, NOME_RESPOSTAS_AUTOMATICAS, tituloDoHall } from '../../dominio/modulos'
+import { atalhosDiretos, buscarDestinosDoConsole, filtrarModulos, modulosDoHall, tituloDoHall } from '../../dominio/modulos'
 import {
   alternarFavoritoDoHall, favoritosDoHall, moverModuloDoHall, moverPainelDoHall,
   ordenarModulosDoHall, ordenarPaineisDoHall, FOCOS_DO_HALL,
@@ -308,10 +307,8 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
         {!buscando && !organizar && todos.length > 0 && <div className={css.rodapeHall}>
           {anterior && <Botao variante="texto" onClick={() => desfazer(ajustarRef)}>Desfazer</Botao>}
           <Botao ref={ajustarRef} variante="texto" onClick={() => setPersonalizando(true)}><MarcaIcone nome="configuracoes" tamanho={20} />Ajustar tela inicial</Botao>
-          {/* #1839 (F1): as automáticas só abriam pelo trilho do Balcão; fora da grade arrastável. */}
-          {permite('atendimento') && <Botao variante="texto" onClick={() => { window.location.hash = hashDoModulo('atendimento', 'respostas') }}>
-            <Icone nome="raio" tamanho={20} />{NOME_RESPOSTAS_AUTOMATICAS}
-          </Botao>}
+          {/* #3457: Respostas automáticas saiu daqui. Desde o trilho único (#3004) ela é item do trilho, com a mesma
+              regra de acesso, no desktop e no menu do celular; a vaga foi para o link do Radar (teto de 20 controles). */}
           {/* #2232 (H10): Configurações é link de rodapé. */}
           {linksDoRodape.map((modulo) => <a key={modulo.id} className={css.linkRodape} href={modulo.href}>
             <IconeDoModulo modulo={modulo} tamanho={20} />{modulo.nome}

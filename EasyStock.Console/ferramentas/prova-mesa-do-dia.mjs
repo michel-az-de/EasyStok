@@ -71,12 +71,63 @@ const TELEFONE = '+5511987654321'
   assert.equal(estado, 'pronto')
   assert.equal(itens.length, 1)
   assert.equal(itens[0].numero, 4)
-  assert.equal('href' in itens[0], false, 'sem link: a lista de Pedidos ainda não abre filtrada')
-  assert.match(itens[0].apoio, /Confira em Pedidos/)
+  // #3457: o aviso leva à lista de Pedidos já filtrada no mesmo recorte.
+  assert.equal(itens[0].href, '#/m/cadastros/pedidos/abertos-de-dias-anteriores')
+  assert.equal(itens[0].acao, 'Ver na lista de Pedidos')
+  assert.doesNotMatch(itens[0].apoio, /Confira em Pedidos/)
   assert.match(itens[0].frase, /^pedidos abertos de dias anteriores$/)
   assert.match(itens[0].apoio, /25\/11/)
   assert.match(itensDoRadar({ parados: { estado: 'ok', dados: { total: 1, maisAntigoEm: null } } }).itens[0].frase, /^pedido aberto/)
   console.log('ok domínio: radar com sinal, calmo, carregando e falha (sem chute)')
+}
+{
+  // #3457: o link do radar abre Pedidos no mesmo recorte. A régua das situações é uma só e a data não vai na URL.
+  const pedidosCadastro = await import('../src/dominio/pedidosCadastro.js')
+  const { rotaDaHash } = await import('../src/dominio/rota.js')
+  const { consultaDePedidos, consultaDoResumo, hashDoRecorteDePedidos, recorteDaHash, rotuloDoRecorte, rotuloDaSituacao, ENTREGAS_PEDIDO, SITUACOES_PEDIDO, SITUACAO_EM_ABERTO } = pedidosCadastro
+  assert.equal(pedidosCadastro.STATUS_ABERTOS, STATUS_ABERTOS, 'o radar e a lista usam a mesma lista de situações abertas')
+  const hash = hashDoRecorteDePedidos('abertos-de-dias-anteriores')
+  assert.equal(hash, '#/m/cadastros/pedidos/abertos-de-dias-anteriores')
+  assert.deepEqual(rotaDaHash(hash, { fonteApi: true }), { tipo: 'modulo', modulo: 'cadastros', tela: 'pedidos', aba: 'cadastros-pedidos' })
+  const recorte = recorteDaHash(hash)
+  assert.deepEqual(recorte, { busca: '', pagina: 1, situacao: STATUS_ABERTOS.join(','), periodo: 'tudo', entrega: 'ate-ontem', ordem: 'entrega', posicao: 0 })
+  for (const outra of ['#/m/cadastros/pedidos', '#/m/cadastros/pedidos/', '#/m/cadastros/pedidos/qualquer', '#/m/cadastros/clientes/abertos-de-dias-anteriores', '', null]) {
+    assert.equal(recorteDaHash(outra), null, `${outra} não é recorte`)
+  }
+  // Mesma contagem: as mesmas situações e o mesmo corte do radar, sem outro filtro, às 22h de SP (01h UTC).
+  const agora = Date.parse('2026-11-29T01:00:00Z')
+  const lista = consultaDePedidos(recorte, agora)
+  const radar = consultaDePedidosParados(agora)
+  assert.equal(lista.status, radar.status)
+  assert.equal(lista.entregaAte, radar.entregaAte)
+  assert.equal(lista.entregaAte, '2026-11-27')
+  for (const campo of ['search', 'desde', 'ate', 'entregaDesde']) assert.ok(!(campo in lista), `${campo} não entra no recorte`)
+  assert.equal(`${lista.sort}:${lista.order}`, 'entrega:asc')
+  // A faixa mede o recorte sem a situação e diz qual é.
+  const resumo = consultaDoResumo(recorte, agora)
+  assert.equal(resumo.entregaAte, '2026-11-27')
+  assert.ok(!('status' in resumo))
+  assert.equal(rotuloDoRecorte(recorte), 'Em todo o período · entrega até ontem')
+  assert.deepEqual(ENTREGAS_PEDIDO.find((e) => e.valor === 'ate-ontem'), { valor: 'ate-ontem', rotulo: 'Até ontem' })
+  // "Em aberto" é opção do filtro, não rótulo de linha: cada pedido segue com a situação dele.
+  assert.deepEqual(SITUACAO_EM_ABERTO, { valor: STATUS_ABERTOS.join(','), rotulo: 'Em aberto' })
+  assert.equal(SITUACOES_PEDIDO.some((s) => s.valor === SITUACAO_EM_ABERTO.valor), false)
+  for (const status of STATUS_ABERTOS) assert.notEqual(rotuloDaSituacao(status), 'Em aberto', status)
+  console.log('ok domínio: o link do radar abre Pedidos no mesmo recorte (status e entregaAte iguais, sem outro filtro)')
+}
+{
+  // #3457 (nit da #3443): o retrato diz o estado do caixa e não chama leitura parcial de número fechado.
+  const caixa = (dados) => indicadoresDoHall({ financeiro: { estado: 'ok', dados: { saldoEsperado: 300, saldoInicial: 300, linhasExtras: [], ...dados } } }, ['financeiro'])
+  assert.match(retratoDoDia(caixa({ aberto: true, fechado: false }), null, 0), /Dinheiro na gaveta: [^\n]*\. Dinheiro na gaveta agora\./)
+  assert.match(retratoDoDia(caixa({ aberto: true, fechado: true }), null, 0), /Dinheiro na gaveta: [^\n]*\. Caixa fechado hoje\./)
+  assert.match(retratoDoDia(caixa({ aberto: false, fechado: false }), null, 0), /Dinheiro na gaveta: [^\n]*\. Caixa do dia ainda não aberto\./)
+  assert.match(retratoDoDia(caixa({ aberto: true, fechado: false, esquecidoAberto: true }), null, 0), /Dinheiro na gaveta: [^\n]*\. Caixa de outro dia ainda aberto\./)
+  assert.match(retratoDoDia(indicadoresDoHall({ financeiro: { estado: 'erro', erro: 'x' } }, ['financeiro']), null, 0), /Dinheiro na gaveta: sem leitura agora\.$/m)
+  const pedidos = (parcial, itens) => indicadoresDoHall({ pedidos: { estado: 'ok', dados: { parcial, itens } } }, ['entregas'])
+  assert.match(retratoDoDia(pedidos(true, [{ id: 'p', status: 'pronto' }]), null, 0), /Pedidos prontos para sair: pelo menos 1 \(leitura parcial\)\./)
+  assert.match(retratoDoDia(pedidos(true, []), null, 0), /Pedidos prontos para sair: sem leitura completa agora\./)
+  assert.match(retratoDoDia(pedidos(false, []), null, 0), /Pedidos prontos para sair: 0\./)
+  console.log('ok domínio: retrato com os 4 estados do caixa e leitura parcial marcada')
 }
 {
   // Fontes com nome e telefone de cliente: o retrato leva só contagens.
@@ -141,7 +192,8 @@ const TELEFONE = '+5511987654321'
   const mesa = renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: true, assistente: true, movimentos: true, aoTentarDeNovo: () => {} }))
   const controles = (mesa.match(/<(a|button|input|summary|select|textarea)[\s>]/g) ?? []).length
   assert.ok(controles <= 3, `${controles} controles na primeira vista da Mesa (teto 3)`)
-  assert.equal(controles, 1, 'só o botão Perguntar à casa: o radar é aviso')
+  assert.equal(controles, 2, 'o link do radar e o botão Perguntar à casa')
+  assert.match(mesa, /<a [^>]*href="#\/m\/cadastros\/pedidos\/abertos-de-dias-anteriores"/)
   assert.match(mesa, /4<\/strong> pedidos abertos de dias anteriores/)
   assert.doesNotMatch(mesa, /Atualizado às|Peça algo à casa/)
   assert.equal(renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: false, assistente: false })), '', 'sem sinal nem assistente, a Mesa some')
@@ -152,7 +204,7 @@ const TELEFONE = '+5511987654321'
   assert.doesNotMatch(demonstracao, /Mesa do dia|Assistente da casa/, 'no modo demonstração a Mesa não existe (nem leitura)')
   const fonteHall = readFileSync(new URL('../src/features/hall/HallDeModulos.jsx', import.meta.url), 'utf8')
   assert.match(fonteHall, /usePulsoDoHall\(\{\s*ativo: fonteApi,/, 'o leitor do radar mora no ciclo do Pulso, que só liga com a API')
-  console.log('ok vista: Mesa soma 1 controle na primeira vista e some sem API')
+  console.log('ok vista: Mesa soma 2 controles na primeira vista (link do radar e Perguntar) e some sem API')
 }
 
 // --- Navegador ----------------------------------------------------------------------------------------------------
@@ -197,8 +249,18 @@ async function abrir({ largura = 1440, altura = 900, tema = 'light', acoes = { v
     if (url.pathname === '/api/pedidos') {
       if (estado.pedidos === 'falha') return route.fulfill({ status: 503, json: { error: { message: 'Leitura indisponível na prova' } } })
       if (estado.pedidos === 'vazio') return route.fulfill({ json: { data: [], meta: { totalCount: 0 } } })
-      return route.fulfill({ json: { data: [{ id: 'p-velho', criadoEm: '2026-11-10T13:00:00Z', agendadoParaEm: '2026-11-25T13:00:00Z', status: 'preparando', clienteNome: NOME, clienteTelefone: TELEFONE }], meta: { totalCount: 4 } } })
+      // #3457: o total do radar (4) só volta para o recorte exato (situações abertas e entrega até ontem, sem outro
+      // filtro). Qualquer outra consulta recebe 9: a lista com filtro errado não bate com o radar por acaso.
+      const p = url.searchParams
+      const recorte = p.get('status') === STATUS_ABERTOS.join(',') && p.get('entregaAte') === ontemNaLoja(Date.now())
+        && !['search', 'desde', 'ate', 'entregaDesde'].some((campo) => p.has(campo))
+      // Sem agenda, a data do mais antigo é a da criação (a régua `AgendadoParaEm ?? CriadoEm` da API).
+      const velho = estado.pedidos === 'semAgenda'
+        ? { id: 'p-velho', numeroDoDia: 7, criadoEm: '2026-11-20T13:00:00Z', status: 'aguardando', clienteNome: NOME, clienteTelefone: TELEFONE, total: 50 }
+        : { id: 'p-velho', numeroDoDia: 7, criadoEm: '2026-11-10T13:00:00Z', agendadoParaEm: '2026-11-25T13:00:00Z', status: 'preparando', clienteNome: NOME, clienteTelefone: TELEFONE, total: 50 }
+      return route.fulfill({ json: { data: [velho], meta: { totalCount: recorte ? 4 : 9 } } })
     }
+    if (url.pathname === '/api/pedidos/resumo') return route.fulfill({ json: { data: { pedidos: 12, vendido: 600, aReceber: { valor: 0, pedidos: 0 }, cancelados: { valor: 0, pedidos: 0 }, aguardandoPagamento: 0, aguardandoAprovacao: 0 } } })
     if (url.pathname === '/api/atendimento/conversas') return ok([{ id: 'h1', situacao: 'Assumida', aguardaResposta: true, clienteNome: NOME }])
     if (url.pathname === '/api/kds/pedidos') return ok([{ id: 'a', status: 'aguardando' }, { id: 'b', status: 'pronto' }])
     if (url.pathname === '/api/caixa/dia') return ok({ saldoEsperado: 300, saldoInicial: 300, aberto: true, fechado: false, linhasExtras: [] })
@@ -236,15 +298,20 @@ try {
     assert.equal(`${consulta.busca.sort}:${consulta.busca.order}`, 'entrega:asc')
     assert.equal(consulta.busca.empresaId, empresa)
     assert.match(await linha.innerText(), /25\/11/)
-    assert.equal(await controlesDa(mesa), 1, 'primeira vista: só Perguntar à casa (o radar é aviso)')
+    assert.equal(await controlesDa(mesa), 2, 'primeira vista: o link do radar e Perguntar à casa')
     // Teto de 20 da prova-premium-hall medido com o radar aceso: o Início inteiro (topo e conteúdo), sem o trilho
     // (igual em toda rota) e sem a faixa de atalhos do celular, só o que aparece.
-    const noInicio = await page.evaluate(() => {
+    const nomesNoInicio = await page.evaluate(() => {
       const hall = document.querySelector('h1').closest('main').parentElement
       return [...hall.querySelectorAll('a, button, input, select, textarea, summary')]
-        .filter((el) => !el.closest('nav[aria-label="Navegação"], nav[aria-label="Atalhos dos módulos"]') && el.getClientRects().length > 0).length
+        .filter((el) => !el.closest('nav[aria-label="Navegação"], nav[aria-label="Atalhos dos módulos"]') && el.getClientRects().length > 0)
+        .map((el) => (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 40))
     })
-    assert.ok(noInicio <= 20, `${noInicio} controles no Início com o radar aceso (teto 20)`)
+    const noInicio = nomesNoInicio.length
+    assert.ok(noInicio <= 20, `${noInicio} controles no Início com o radar aceso (teto 20): ${nomesNoInicio.join(' | ')}`)
+    // #3457: a vaga do link veio do botão Respostas automáticas do rodapé, que repetia o item do trilho.
+    assert.equal(nomesNoInicio.filter((nome) => nome.startsWith('Respostas automáticas')).length, 0, 'o rodapé do Início não repete o trilho')
+    assert.equal(await page.getByRole('navigation', { name: 'Navegação' }).getByRole('link', { name: /^Respostas automáticas/ }).count(), 1, 'Respostas automáticas segue no trilho')
     assert.equal(await page.getByText(/Atualizado às/).count(), 0)
     assert.equal(estado.escritas.length, 0, 'nada sai para a assistente sem clique')
     assert.ok(await semRolagemLateral(page))
@@ -346,7 +413,50 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-live')), 'polite', 'janela fora e volta: o foco segue para a resposta')
     assert.equal(estado.escritas.length, 7)
     await context.close()
-    console.log(`ok navegador: radar = totalCount, 1 controle na Mesa e ${noInicio} no Início, assistente ok, 503 e 429 legíveis, cancelar com foco`)
+    console.log(`ok navegador: radar = totalCount, 2 controles na Mesa e ${noInicio} no Início, assistente ok, 503 e 429 legíveis, cancelar com foco`)
+  }
+  {
+    // #3457: o link do radar abre Pedidos no mesmo recorte e a lista conta o mesmo número que o radar.
+    const { context, page, estado, mesa } = await abrir()
+    const pedidos = page.getByRole('region', { name: 'Pedidos' })
+    const rodape = pedidos.getByRole('status')
+    // A lista lembra busca e filtros (#2478): o link não herda a busca que ficou da visita anterior.
+    await page.evaluate(() => { location.hash = '#/m/cadastros/pedidos' })
+    await pedidos.getByRole('searchbox', { name: 'Buscar pedido' }).fill('Maria')
+    await rodape.filter({ hasText: /^9 pedidos$/ }).waitFor()
+    await page.evaluate(() => { location.hash = '#/' })
+    const link = aviso(mesa).getByRole('link')
+    await link.waitFor()
+    assert.equal(await link.getAttribute('href'), '#/m/cadastros/pedidos/abertos-de-dias-anteriores')
+    assert.match(await link.innerText(), /Ver na lista de Pedidos/)
+    const desde = estado.chamadas.length
+    await link.click()
+    await rodape.filter({ hasText: /^4 pedidos$/ }).waitFor()
+    await page.waitForFunction(() => location.hash === '#/m/cadastros/pedidos')
+    assert.equal(await pedidos.getByRole('searchbox', { name: 'Buscar pedido' }).inputValue(), '')
+    assert.equal(await pedidos.getByRole('combobox', { name: 'Situação' }).inputValue(), 'Em aberto')
+    assert.equal(await pedidos.getByRole('combobox', { name: 'Entrega' }).inputValue(), 'Até ontem')
+    assert.equal(await pedidos.getByRole('combobox', { name: 'Feito em' }).inputValue(), 'Qualquer data')
+    assert.equal(await pedidos.getByRole('combobox', { name: 'Ordem' }).inputValue(), 'Entrega (mais cedo)')
+    await pedidos.getByText(/entrega até ontem/).first().waitFor()
+    // Toda leitura da lista depois do clique já é o recorte: nenhuma sai com a busca ou o filtro que sobraram.
+    const daLista = estado.chamadas.slice(desde).filter((c) => c.path === '/api/pedidos' && c.busca.sinais === 'true')
+    assert.ok(daLista.length >= 1, 'a lista leu os pedidos')
+    for (const { busca } of daLista) {
+      assert.equal(busca.status, STATUS_ABERTOS.join(','))
+      assert.equal(busca.entregaAte, ontemNaLoja(Date.now()))
+      assert.equal(`${busca.sort}:${busca.order}`, 'entrega:asc')
+      for (const campo of ['search', 'desde', 'ate', 'entregaDesde']) assert.equal(busca[campo], undefined, `${campo} fora do recorte`)
+    }
+    await foto(page, 'pedidos-pelo-radar')
+    // O recorte fica guardado como um filtro escolhido à mão: o atalho Pedidos volta à mesma lista.
+    await page.evaluate(() => { location.hash = '#/' })
+    await aviso(mesa).waitFor()
+    await page.evaluate(() => { location.hash = '#/m/cadastros/pedidos' })
+    await rodape.filter({ hasText: /^4 pedidos$/ }).waitFor()
+    assert.equal(await pedidos.getByRole('combobox', { name: 'Situação' }).inputValue(), 'Em aberto')
+    await context.close()
+    console.log(`ok navegador: o link do radar abre Pedidos com 4 pedidos, o mesmo número do radar (${daLista.length} leituras, todas no recorte)`)
   }
   {
     const { context, page, mesa } = await abrir({ tema: 'dark' })
@@ -374,6 +484,8 @@ try {
     assert.ok(await semRolagemLateral(page), 'sem rolagem lateral a 390 px')
     const alvo = await mesa.getByRole('button', { name: 'Perguntar à casa' }).boundingBox()
     assert.ok(alvo.height >= 44, `alvo de ${alvo.height} px`)
+    const doLink = await aviso(mesa).getByRole('link').boundingBox()
+    assert.ok(doLink.height >= 44, `link do radar com ${doLink.height} px`)
     await foto(page, 'mesa-390', true)
     await context.close()
   }
@@ -425,8 +537,18 @@ try {
     await mesa.getByRole('button', { name: 'Tentar de novo' }).click()
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'O que merece atenção', 'o foco vai para o título do radar')
     await aviso(mesa).waitFor()
+    // #3457: o link com foco some na releitura (o radar ficou calmo): o foco vai para o título, não cai no body.
+    await aviso(mesa).getByRole('link').focus()
+    estado.pedidos = 'vazio'
+    await releituraAte(mesa.getByText('Nada ficou de dias anteriores.'))
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'O que merece atenção', 'o link some e o foco vai para o título')
+    // #3457 (nit da #3443): pedido sem agenda, a data do mais antigo é a da criação (20/11).
+    estado.pedidos = 'semAgenda'
+    await page.reload()
+    await aviso(mesa).waitFor()
+    assert.match(await aviso(mesa).innerText(), /O mais antigo é de 20\/11/)
     await context.close()
-    console.log('ok navegador: radar vazio (calmo), falha sem número e Tentar de novo')
+    console.log('ok navegador: radar vazio (calmo), falha sem número, Tentar de novo, foco do link e pedido sem agenda')
   }
   {
     // Sem o atalho Pedidos (sem verPedidos), nenhuma chamada a /api/pedidos e o radar não aparece.

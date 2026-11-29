@@ -10,9 +10,9 @@ import { itensDoRadar, LIMITE_PEDIDO_DA_CASA, retratoDoDia, SUGESTOES_DA_CASA } 
 import css from './mesaDoDia.module.css'
 
 // #3435: Mesa do dia, abaixo da grade do Início. Um painel só com duas colunas: o Radar da casa (o que ficou de dias
-// anteriores) e o Assistente da casa. Na primeira vista soma só o botão Perguntar à casa (o radar é aviso, sem link,
-// e o Início fica no teto de 20 controles); campo, sugestões e resposta só existem depois de aberto. Sem sinal nem
-// assistente, some.
+// anteriores) e o Assistente da casa. Na primeira vista soma o link do radar (#3457, a lista de Pedidos já filtrada)
+// e o botão Perguntar à casa, e o Início fica no teto de 20 controles; campo, sugestões e resposta só existem depois
+// de aberto. Sem sinal nem assistente, some.
 export function MesaDoDia({ fontes, idsDoPulso = [], verPedidos = false, assistente = false, movimentos = true, aoTentarDeNovo }) {
   if (!verPedidos && !assistente) return null
   const radar = verPedidos ? itensDoRadar({ parados: fontes?.parados }) : null
@@ -41,15 +41,20 @@ function Selo({ severidade, icone }) {
 function RadarDaCasa({ radar, aoTentarDeNovo }) {
   // O botão some quando a leitura recomeça: o foco vai para o título da coluna, não cai no body.
   const titulo = useRef(null)
-  // Quando a releitura sozinha (ciclo de 60 s ou volta à janela) tira o botão que tinha o foco, o foco vai para o
-  // título. Só se estava no botão: quem não focou nada (ou lê com leitor de tela) não é puxado para o radar.
-  const focoNoBotao = useRef(false)
+  // Quando a releitura sozinha (ciclo de 60 s ou volta à janela) tira o controle que tinha o foco (o Tentar de novo
+  // ou, #3457, o link do aviso quando o radar fica calmo), o foco vai para o título. Só se estava nele: quem não
+  // focou nada (ou lê com leitor de tela) não é puxado para o radar.
+  const focoNoControle = useRef(false)
   const anterior = useRef(radar.estado)
   useEffect(() => {
-    if (anterior.current === 'falhou' && radar.estado !== 'falhou' && focoNoBotao.current && document.activeElement === document.body) titulo.current?.focus({ preventScroll: true })
-    if (radar.estado !== 'falhou') focoNoBotao.current = false
+    if (anterior.current !== radar.estado) {
+      if (focoNoControle.current && document.activeElement === document.body) titulo.current?.focus({ preventScroll: true })
+      focoNoControle.current = false
+    }
     anterior.current = radar.estado
   }, [radar.estado])
+  const armar = () => { focoNoControle.current = true }
+  const desarmar = desarmarSeFicou(focoNoControle)
   return (
     <div className={css.coluna}>
       <h2 ref={titulo} tabIndex={-1} className={css.titulo}>O que merece atenção</h2>
@@ -63,12 +68,15 @@ function RadarDaCasa({ radar, aoTentarDeNovo }) {
       {radar.itens.length > 0 && (
         <ul className={css.radar}>
           {radar.itens.map((item) => (
-            <li key={item.id} className={css.linha}>
-              <Selo severidade={item.severidade} icone="atencao" />
-              <span className={css.texto}>
-                <span className={css.frase}><strong className={css.numero}>{item.numero}</strong> {item.frase}</span>
-                <span className={css.apoio}>{item.apoio}</span>
-              </span>
+            <li key={item.id}>
+              <a className={css.linha} href={item.href} onFocus={armar} onBlur={desarmar}>
+                <Selo severidade={item.severidade} icone="atencao" />
+                <span className={css.texto}>
+                  <span className={css.frase}><strong className={css.numero}>{item.numero}</strong> {item.frase}</span>
+                  <span className={css.apoio}>{item.apoio}</span>
+                  <span className={css.acao}>{item.acao}<MarcaIcone nome="proximo" tamanho={16} /></span>
+                </span>
+              </a>
             </li>
           ))}
         </ul>
@@ -77,8 +85,7 @@ function RadarDaCasa({ radar, aoTentarDeNovo }) {
       {radar.estado === 'falhou' && (
         <div className={css.falha}>
           <p className={css.aviso}><Selo severidade="erro" icone="informacao" />O radar não carregou.</p>
-          <Botao variante="texto" className={css.alvo} onFocus={() => { focoNoBotao.current = true }}
-            onBlur={desarmarSeFicou(focoNoBotao)}
+          <Botao variante="texto" className={css.alvo} onFocus={armar} onBlur={desarmar}
             onClick={() => { titulo.current?.focus(); aoTentarDeNovo?.() }}>Tentar de novo</Botao>
         </div>
       )}
