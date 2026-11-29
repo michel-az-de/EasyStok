@@ -37,7 +37,8 @@ public sealed record CheckoutCoreInput(
     string? Numero = null,
     DadosEnderecoEntrega? EnderecoEntrega = null, decimal? FreteCombinado = null,
     CampanhaInput? Campanha = null, OrigemAnuncio? OrigemDaConversa = null,
-    decimal? SubtotalItensVisto = null);
+    decimal? SubtotalItensVisto = null,
+    int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem);
 
 /// <summary>
 /// Parâmetros do prazo mínimo (S16, RN-21): com eles o núcleo recusa a janela cujo início seja antes de
@@ -116,8 +117,11 @@ public sealed class CheckoutCoreService(
     /// <summary>Motivo do cancelamento quando o link saiu e a cobrança não pôde ser gravada (#3478).</summary>
     public const string MotivoCobrancaFalhou = "cobranca_falhou";
 
-    /// <summary>Teto por prato e porção, somando as linhas (#3478); o mesmo da comanda do cliente.</summary>
+    /// <summary>Teto das entradas do cliente por prato e porção, somando as linhas (#3478).</summary>
     public const int QuantidadeMaximaPorItem = 99;
+
+    /// <summary>#3499: o pedido lançado pela equipe no console tem só o teto técnico, na linha e na mesma soma.</summary>
+    public const int QuantidadeMaximaPorItemDaEquipe = 9_999;
 
     /// <summary>
     /// Teto de pratos distintos e de linhas por pedido, o mesmo da comanda e das janelas (50). Os pratos são lidos numa
@@ -128,7 +132,8 @@ public sealed class CheckoutCoreService(
     /// <summary>
     /// Valida CEP e carrinho antes de qualquer consulta. Devolve o CEP só com dígitos.
     /// </summary>
-    public static string ValidarEntrada(string? cep, IReadOnlyCollection<(Guid CardapioItemId, int Qtd)>? itens)
+    public static string ValidarEntrada(string? cep, IReadOnlyCollection<(Guid CardapioItemId, int Qtd)>? itens,
+        int teto = QuantidadeMaximaPorItem)
     {
         var cepNormalizado = EnderecoBr.NormalizarCep(cep);
         if (!CepDigitosRegex.IsMatch(cepNormalizado))
@@ -144,9 +149,8 @@ public sealed class CheckoutCoreService(
             if (qtd <= 0)
                 throw new RegraDeDominioVioladaException(
                     "A quantidade de cada item precisa ser maior que zero.");
-            if (qtd > QuantidadeMaximaPorItem)
-                throw new RegraDeDominioVioladaException(
-                    $"A quantidade de cada item vai até {QuantidadeMaximaPorItem}.");
+            if (qtd > teto)
+                throw new RegraDeDominioVioladaException($"A quantidade de cada item vai até {teto}.");
         }
 
         return cepNormalizado;
@@ -164,7 +168,7 @@ public sealed class CheckoutCoreService(
 
         var sw = Stopwatch.StartNew();
 
-        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList());
+        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList(), input.TetoPorItem);
         HorizonteAgendamento.Validar(input.DataEntrega, HorarioBrasil.DataOperacional(timeProvider.GetUtcNow().UtcDateTime));
 
         // ── Resolver storefront ───────────────────────────────────────────
@@ -187,7 +191,7 @@ public sealed class CheckoutCoreService(
         var cardapioItens = await CarregarItensCardapioAsync(
             storefront.Id, input.Itens!.Select(i => i.CardapioItemId), ct);
         // M1.4b (#1531): porção de outro prato ou esgotada recusa antes de criar o pedido e ocupar a vaga.
-        ValidarItens(input.Itens!, cardapioItens);
+        ValidarItens(input.Itens!, cardapioItens, input.TetoPorItem);
         ExigirSubtotalVisto(input.SubtotalItensVisto, input.Itens!, cardapioItens);
 
         ValidarEncerramentoEPrazo(janela, input.DataEntrega, input.Prazo, cardapioItens);
@@ -372,7 +376,7 @@ public sealed class CheckoutCoreService(
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList());
+        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList(), input.TetoPorItem);
         HorizonteAgendamento.Validar(input.DataEntrega, HorarioBrasil.DataOperacional(timeProvider.GetUtcNow().UtcDateTime));
         var storefront = await ResolverStorefrontAsync(input, ct);
 
@@ -390,7 +394,7 @@ public sealed class CheckoutCoreService(
         var janela = await ValidarJanelaAsync(storefront, input.JanelaId, input.DataEntrega, ct);
         var cardapioItens = await CarregarItensCardapioAsync(
             storefront.Id, input.Itens!.Select(i => i.CardapioItemId), ct);
-        ValidarItens(input.Itens!, cardapioItens);
+        ValidarItens(input.Itens!, cardapioItens, input.TetoPorItem);
         ValidarEncerramentoEPrazo(janela, input.DataEntrega, input.Prazo, cardapioItens);
 
         return new SimulacaoCheckout(
@@ -490,19 +494,21 @@ public sealed class CheckoutCoreService(
     /// Recusa, antes de criar o pedido e ocupar a vaga, porção de outro prato ou esgotada (M1.4b, #1531),
     /// item sem preço (#1615) e quantidade acima do teto (#3478).
     /// </summary>
-    public static void ValidarItens(IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens) =>
+    public static void ValidarItens(IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens,
+        int teto = QuantidadeMaximaPorItem) =>
         ExigirTetoPorPorcao(itens.Select(i =>
-            (i.CardapioItemId, PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId).Porcao?.Id, i.Qtd)));
+            (i.CardapioItemId, PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId).Porcao?.Id, i.Qtd)), teto);
 
     /// <summary>
     /// #3478: o teto vale para a soma das linhas do mesmo prato e porção. A porção chega resolvida, para "sem porção" e
     /// a porção padrão contarem juntas.
     /// </summary>
-    public static void ExigirTetoPorPorcao(IEnumerable<(Guid CardapioItemId, Guid? PorcaoId, int Qtd)> linhas)
+    public static void ExigirTetoPorPorcao(IEnumerable<(Guid CardapioItemId, Guid? PorcaoId, int Qtd)> linhas,
+        int teto = QuantidadeMaximaPorItem)
     {
         if (linhas.GroupBy(l => (l.CardapioItemId, l.PorcaoId))
-            .Any(g => g.Sum(l => (long)l.Qtd) > QuantidadeMaximaPorItem))
-            throw new RegraDeDominioVioladaException($"A quantidade de cada item vai até {QuantidadeMaximaPorItem}.");
+            .Any(g => g.Sum(l => (long)l.Qtd) > teto))
+            throw new RegraDeDominioVioladaException($"A quantidade de cada item vai até {teto}.");
     }
 
     /// <summary>

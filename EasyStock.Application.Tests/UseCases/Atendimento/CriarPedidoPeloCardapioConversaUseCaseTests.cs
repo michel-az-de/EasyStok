@@ -168,6 +168,38 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
     }
 
     [Fact]
+    public async Task TetoDaEquipeInformadoNaEntrada_ChegaAoNucleo()
+    {
+        var c = new Cenario();
+        var token = await c.GerarTokenAsync();
+
+        var r = await c.UseCase.ExecuteAsync(c.Input(token, quantidade: 120) with
+        {
+            TetoPorItem = EasyStock.Application.Services.Storefront.CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe,
+        });
+
+        c.Conversa.PedidoEmAndamentoId.Should().Be(r.PedidoId);
+    }
+
+    // #3499: o link do cliente segue em 99, na linha e na soma do mesmo prato.
+    [Theory]
+    [InlineData(new[] { 100 })]
+    [InlineData(new[] { 60, 60 })]
+    public async Task ClienteSegueComTetoDe99(int[] quantidades)
+    {
+        var c = new Cenario();
+        var token = await c.GerarTokenAsync();
+
+        var act = () => c.UseCase.ExecuteAsync(c.Input(token) with
+        {
+            Itens = quantidades.Select(q => new ItemPedidoCheckout(c.Checkout.CardapioItemId, q)).ToList(),
+        });
+
+        await act.Should().ThrowAsync<EasyStock.Domain.Exceptions.RegraDeDominioVioladaException>().WithMessage("*até 99.*");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ConversaEncerrada_Recusa()
     {
         var c = new Cenario();

@@ -24,6 +24,8 @@ import css from './comanda.module.css'
 // #2792: limites que espelham o servidor; sem `maxLength`, o texto colado fica inteiro, o aviso aparece e o Salvar trava.
 const LIMITE_OBSERVACAO_ITEM = 500
 const LIMITE_OBSERVACAO_PEDIDO = 2000
+// #3499: teto técnico da equipe, o mesmo do servidor; o cliente segue em 99.
+const LIMITE_UNIDADES_DA_EQUIPE = 9999
 
 // #2007 (item 4): a data e a janela que o cliente pediu pelo link aparecem ao lado dos itens, para aprovar sabendo.
 function MudancaDeData({ comanda: c }) {
@@ -149,7 +151,7 @@ export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, sa
     const { itemSku, variacaoId } = partesDoSku(prato)
     if (!itemSku) return
     const indice = rascunho.itens.findIndex(i => i.cardapioItemId === itemSku && (i.variacaoId ?? null) === variacaoId)
-    if (indice >= 0) mudarItem(indice, { qtd: Math.min(99, rascunho.itens[indice].qtd + 1) })
+    if (indice >= 0) mudarItem(indice, { qtd: Math.min(LIMITE_UNIDADES_DA_EQUIPE, rascunho.itens[indice].qtd + 1) })
     else editar({ ...rascunho, itens: [...rascunho.itens, { cardapioItemId: itemSku, variacaoId, qtd: 1 }] })
     setPrato('')
   }
@@ -206,7 +208,7 @@ export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, sa
           <span className={css.contador}>
             <button type="button" disabled={ocupado} aria-label={'Tirar uma unidade de ' + nome} onClick={() => mudarItem(n, { qtd: i.qtd - 1 })}>−</button>
             <b aria-label={'Quantidade de ' + nome}>{i.qtd}</b>
-            <button type="button" disabled={ocupado || i.qtd >= 99} aria-label={'Adicionar uma unidade de ' + nome} onClick={() => mudarItem(n, { qtd: i.qtd + 1 })}>+</button>
+            <button type="button" disabled={ocupado || i.qtd >= LIMITE_UNIDADES_DA_EQUIPE} aria-label={'Adicionar uma unidade de ' + nome} onClick={() => mudarItem(n, { qtd: i.qtd + 1 })}>+</button>
           </span>
         </> : <b>{i.qtd}×</b>}
         </div>

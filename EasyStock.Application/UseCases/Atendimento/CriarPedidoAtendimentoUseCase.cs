@@ -22,7 +22,8 @@ public sealed record CriarPedidoAtendimentoInput(
     Guid EnderecoId,
     string? Observacoes = null, decimal? FreteCombinado = null,
     long? VinculoRevisaoEsperada = null, SituacaoConversa? SituacaoEsperada = null,
-    decimal? SubtotalItensVisto = null);
+    decimal? SubtotalItensVisto = null,
+    int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem);
 
 public sealed class ContextoPedidoAtendimentoAlteradoException(string message) : RegraDeDominioVioladaException(message);
 
@@ -134,7 +135,8 @@ public sealed class CriarPedidoAtendimentoUseCase(
                 Numero: endereco.Numero,
                 EnderecoEntrega: EasyStock.Application.Services.Pedidos.DadosEnderecoEntrega.De(endereco), FreteCombinado: input.FreteCombinado,
                 OrigemDaConversa: conversa.OrigemAnuncio, // #2928: o pedido leva o anúncio que valia na conversa
-                SubtotalItensVisto: input.SubtotalItensVisto),
+                SubtotalItensVisto: input.SubtotalItensVisto,
+                TetoPorItem: input.TetoPorItem),
             ct);
 
         // Retrato do cliente, como o Pedido.Criar e o checkout guest gravam: sem ele o KDS e as Entregas
