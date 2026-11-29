@@ -38,10 +38,21 @@ const semDados = textoDaRegra(recibo, { nome: 'Maria', pedido: '12', faixa: '14:
 assert.equal(semDados, 'Oi, Maria! Pagamento recebido. Seu pedido está confirmado para 14:00.', 'sem dado: texto antigo')
 assert.deepEqual(reciboDoPedido({ numero: '1', itens: [], cobranca: null }, cardapio, AGORA), {}, 'pedido sem itens ou cobrança: nada')
 
-// Achado 2: texto da loja nunca vira o texto padrão; sem valor, segue o padrão do Console (a chave fica escrita).
-const propria = textoDaRegra({ ...recibo, texto: 'Total {total}.' }, { nome: 'Maria', pedido: '1', faixa: 'x' })
-assert.equal(propria, 'Total {total}.', 'texto próprio sem valor: sai como a loja escreveu')
-assert.doesNotMatch(propria, /Pagamento recebido/, 'texto próprio nunca vira o padrão')
+// Contrato do servidor (RegraAutomatica.Renderizar): texto com chave do recibo e recibo incompleto cai no texto sem
+// recibo, seja o padrão ou o da loja; só o padrão sem a forma usa o texto sem a forma. Nunca chave crua.
+const SEM_RECIBO = 'Oi, Maria! Pagamento recebido. Seu pedido está confirmado para 14:00.'
+const ctxSemRecibo = { nome: 'Maria', pedido: '12', faixa: '14:00' }
+const propria = textoDaRegra({ ...recibo, texto: 'Total {total}.' }, ctxSemRecibo)
+assert.equal(propria, SEM_RECIBO, 'texto da loja com chave do recibo e sem valor cai no texto sem recibo')
+assert.doesNotMatch(propria, CRU, 'texto da loja sem valor: nenhuma {chave} crua')
+const completo = { ...ctxSemRecibo, itens: '2x Pizza', total: 'R$ 80,00', forma_pagamento: 'Pix', data: '29/11 às 09:30' }
+assert.equal(textoDaRegra({ ...recibo, texto: 'Obrigada {nome}! Total {total}' }, completo), 'Obrigada Maria! Total R$ 80,00', 'texto da loja com os valores sai como ela escreveu')
+const { forma_pagamento: _f, ...semForma } = completo
+assert.equal(textoDaRegra(recibo, semForma), 'Oi, Maria! Pagamento recebido do pedido 12: 2x Pizza, total R$ 80,00 em 29/11 às 09:30. Pronto para 14:00.', 'padrão sem a forma sai sem a forma')
+assert.equal(textoDaRegra({ ...recibo, texto: 'Total {total} em {forma_pagamento}.' }, semForma), SEM_RECIBO, 'texto da loja sem a forma cai no texto sem recibo')
+const { pedido: _p, ...semPedido } = completo
+assert.equal(textoDaRegra(recibo, semPedido), SEM_RECIBO, 'sem {pedido} cai no texto sem recibo')
+assert.equal(textoDaRegra({ ...recibo, texto: 'Oi {nome}!' }, { nome: 'Maria' }), 'Oi Maria!', 'texto sem chave do recibo não cai')
 assert.equal(textoDaRegra({ gatilho: GATILHOS.POS_ENTREGA, texto: 'Total {total}.' }, {}), 'Total {total}.', 'outro gatilho: sai escrito')
 
 // Achado 1: a prévia do editor (analisarAutomatica) mostra o que ela digitou, com os exemplos do recibo.

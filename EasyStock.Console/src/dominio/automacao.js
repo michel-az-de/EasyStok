@@ -107,13 +107,19 @@ export const regraDoGatilho = (regras, gatilho) =>
 // #3461: o texto de antes do recibo. Sem dado do pedido o servidor cai nele; a demonstração faz o mesmo.
 const TEXTO_SEM_RECIBO = 'Oi, {nome}! Pagamento recebido. Seu pedido está confirmado para {faixa}.'
 
+// Espelha RegraAutomatica.Renderizar: com chave do recibo e recibo incompleto (ou sem {pedido}) cai no texto sem recibo,
+// seja o padrão ou o da loja; só o padrão sem a forma de pagamento usa o texto sem a forma.
+const TEXTO_SEM_FORMA = 'Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total} em {data}. Pronto para {faixa}.'
+const falta = (contexto, chave) => String(contexto[chave] ?? '').trim() === ''
+
 export function textoDaRegra(regra, contexto = {}) {
   if (!regra) return null
-  // Só o texto padrão cai no antigo; o texto da loja nunca é trocado (sem valor, a chave fica escrita).
-  const semRecibo = regra.gatilho === GATILHOS.PAGAMENTO_CONFIRMADO
-    && regra.texto === REGRAS_PADRAO.find((r) => r.id === regra.id)?.texto
-    && VARIAVEIS_DO_RECIBO.some(({ chave }) => regra.texto.includes(`{${chave}}`) && contexto[chave] == null)
-  const base = semRecibo ? TEXTO_SEM_RECIBO : regra.texto
+  const incompleto = regra.gatilho === GATILHOS.PAGAMENTO_CONFIRMADO
+    && VARIAVEIS_DO_RECIBO.some(({ chave }) => regra.texto.includes(`{${chave}}`))
+    && [...VARIAVEIS_DO_RECIBO.map((v) => v.chave), 'pedido'].some((chave) => falta(contexto, chave))
+  const padrao = regra.texto === REGRAS_PADRAO.find((r) => r.id === regra.id)?.texto
+  const soFaltaAForma = padrao && ['itens', 'total', 'data', 'pedido'].every((chave) => !falta(contexto, chave))
+  const base = !incompleto ? regra.texto : soFaltaAForma ? TEXTO_SEM_FORMA : TEXTO_SEM_RECIBO
   const texto = contexto.faixa != null ? preencherFaixa(base, contexto.faixa) : base
   return texto.replace(/\{(\w+)\}/g, (todo, chave) => contexto[chave] ?? todo)
 }
@@ -369,7 +375,7 @@ export function analisarAutomatica({ regra, texto, fonteApi, editavel, valores, 
     semValor: fonteApi ? avisoDeValorFaltando(regra.gatilho, texto) : null,
     avisoEntrada: fonteApi ? avisoDaAutomaticaDeEntrada(regra) : null,
     partes: !fonteApi && contexto
-      ? [{ texto: textoDaRegra({ ...regra, texto }, regra.gatilho === GATILHOS.PAGAMENTO_CONFIRMADO ? { ...contexto, ...EXEMPLOS_DO_RECIBO } : contexto), tipo: 'texto' }]
+      ? [{ texto: textoDaRegra({ ...regra, texto }, regra.gatilho === GATILHOS.PAGAMENTO_CONFIRMADO ? { ...EXEMPLOS_DO_RECIBO, ...contexto } : contexto), tipo: 'texto' }]
       : previaDoServidor(texto, valores, variaveis),
   }
 }

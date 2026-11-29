@@ -23,4 +23,11 @@ public class TextoPadraoDoConsoleTests
     {
         AutomacaoJs().Should().Contain($"texto: '{RegraAutomatica.TextoPadraoPagamentoConfirmado}'");
     }
+
+    [Fact]
+    public void ConsoleTemOsTextosDeQuedaDoReciboDoServidor()
+    {
+        AutomacaoJs().Should().Contain($"'{RegraAutomatica.TextoPadraoPagamentoConfirmadoSemRecibo}'")
+            .And.Contain($"'{RegraAutomatica.TextoPadraoPagamentoConfirmadoSemForma}'");
+    }
 }
