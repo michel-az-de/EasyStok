@@ -252,7 +252,8 @@ public sealed class DispararAutomacaoUseCase(
 
         try
         {
-            var valores = await variaveis.ResolverAsync(disparo.EmpresaId, conversa, clienteId, disparo.PedidoId, ct);
+            var valores = await variaveis.ResolverAsync(disparo.EmpresaId, conversa, clienteId, disparo.PedidoId, ct,
+                recibo: disparo.Gatilho == GatilhoAutomacao.PagamentoConfirmado);
             return new Pronta(conversa, regra.Renderizar(valores));
         }
         catch (VariavelSemValorException ex)

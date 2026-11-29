@@ -33,7 +33,7 @@ public class RegraAutomatica
     {
         var novo = RespostaPronta.Obrigatorio(texto, "Texto", TextoTamanhoMaximo);
         // Só valida o que muda: desligar uma regra antiga manda o texto já gravado e não pode voltar 400.
-        if (novo != Texto && ModeloTextoAtendimento.ChavesDesconhecidas(novo) is { } desconhecidas)
+        if (novo != Texto && ModeloTextoAtendimento.ChavesDesconhecidas(novo, Gatilho) is { } desconhecidas)
             throw new RegraDeDominioVioladaException(desconhecidas);
         Texto = novo;
         Ligada = ligada;
@@ -52,8 +52,15 @@ public class RegraAutomatica
     /// Texto de "Pagamento confirmado" enquanto a dona não grava o dela, com o que o aviso S13 de pago diz (nome e
     /// entrega). Pedido sem horário agendado não tem <c>{faixa}</c>: a automática não sai e o aviso S13 avisa.
     /// </summary>
-    public const string TextoPadraoPagamentoConfirmado =
+    public const string TextoPadraoPagamentoConfirmadoSemRecibo =
         "Oi, {nome}! Pagamento recebido. Seu pedido está confirmado para {faixa}.";
+
+    /// <summary>
+    /// S89 (plano 24, P5): o padrão de "Pagamento confirmado" leva o recibo em texto. Se algum campo do recibo faltar, sai
+    /// <see cref="TextoPadraoPagamentoConfirmadoSemRecibo"/> (<see cref="Renderizar"/>): o aviso nunca some por falta de recibo.
+    /// </summary>
+    public const string TextoPadraoPagamentoConfirmado =
+        "Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total}, {forma_pagamento} em {data}. Pronto para {faixa}.";
 
     /// <summary>#2885 (S75, D3): texto sugerido da saudação solta. A regra nasce desligada.</summary>
     public const string TextoPadraoSaudacaoSolta = "Oi! Como a Casa pode ajudar?";
@@ -72,8 +79,16 @@ public class RegraAutomatica
             _ => null
         };
 
-    public string Renderizar(IReadOnlyDictionary<string, string?> valores) =>
-        ModeloTextoAtendimento.Renderizar(Texto, valores);
+    public string Renderizar(IReadOnlyDictionary<string, string?> valores)
+    {
+        // S89: recibo incompleto (campo vazio, pedido não achado) cai no texto sem recibo em vez de impedir o aviso.
+        var reciboIncompleto = Gatilho == GatilhoAutomacao.PagamentoConfirmado && ModeloTextoAtendimento.UsaRecibo(Texto)
+            && (ModeloTextoAtendimento.VariaveisRecibo.Append("pedido")
+                .Any(k => !valores.TryGetValue(k, out var v) || string.IsNullOrWhiteSpace(v)));
+        return reciboIncompleto
+            ? ModeloTextoAtendimento.Renderizar(TextoPadraoPagamentoConfirmadoSemRecibo, valores)
+            : ModeloTextoAtendimento.Renderizar(Texto, valores, Gatilho);
+    }
 
     /// <summary>
     /// Na primeira mensagem de uma conversa sai só uma automática: loja fechada na mão vence fora do
