@@ -1,8 +1,9 @@
 // Redacao local: segunda camada, aplicada a todo texto vindo da VPS antes de ir ao contexto do modelo.
 // LGPD (ADR-0069): chaves de nome, endereco e CEP. A chave composta nomeProduto nao casa; "Nome" solto e redigido.
-const PESSOAL = String.raw`\b(?:nome(?:[_-]?(?:cliente|completo|destinatario|contato|pessoa|usuario))?|cliente(?:[_-]?nome)?|destinatario|endere(?:c|ç)o\w*|logradouro|bairro|complemento|cep)\\?["']?\s*[=:]\s*`;
+// nomeSolto=false (#3444): a chave "nome" sozinha passa (prato e insumo no baba-producao); nome_cliente e afins seguem redigidos.
+const pessoal = nomeSolto => String.raw`\b(?:nome(?:[_-]?(?:cliente|completo|destinatario|contato|pessoa|usuario))${nomeSolto ? '?' : ''}|cliente(?:[_-]?nome)?|destinatario|endere(?:c|ç)o\w*|logradouro|bairro|complemento|cep)\\?["']?\s*[=:]\s*`;
 const SEGREDO = String.raw`(?:password|pwd|senha|secret|apikey|api[_-]?key|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|authorization)`;
-const REGRAS = [
+const regras = PESSOAL => [
   [/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDIGIDO]'],
   [/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g, '[JWT-REDIGIDO]'],
   // Authorization com qualquer esquema (Basic, Token, AWS4...): o valor inteiro, ate a aspa ou o fim da linha (#3078)
@@ -23,15 +24,16 @@ const REGRAS = [
   [new RegExp(String.raw`(${PESSOAL})(?![\\"'\s])(?:(?!\s+[\w.-]+\s*[=:])[^"'\n,;|&{}[\]\\])+`, 'gi'), '$1[REDIGIDO]'],
   [/\b\d{5}-\d{3}\b/g, '[CEP]'],
 ];
+const REGRAS = regras(pessoal(true)), REGRAS_SEM_NOME = regras(pessoal(false));
 
 const MAX_LINHA = 4096;
 
-/** Corta linhas gigantes antes das regex (evita custo quadratico) e redige. */
-export function redigir(texto) {
+/** Corta linhas gigantes antes das regex (evita custo quadratico) e redige. `nomes: false` so onde nome nao e de pessoa. */
+export function redigir(texto, { nomes = true } = {}) {
   let t = String(texto ?? '')
     .split('\n')
     .map(l => (l.length > MAX_LINHA ? l.slice(0, MAX_LINHA) + ' [LINHA-CORTADA]' : l))
     .join('\n');
-  for (const [re, sub] of REGRAS) t = t.replace(re, sub);
+  for (const [re, sub] of (nomes ? REGRAS : REGRAS_SEM_NOME)) t = t.replace(re, sub);
   return t;
 }

@@ -14,19 +14,23 @@ export function argvSsh(comando, alvo = ALVO) {
   return ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-T', alvo, comando];
 }
 
-export function executarRemoto(comando, { timeoutMs = 30_000, ssh = 'ssh', stdin = null } = {}) {
+/** `ssh` e `argv` existem para teste (#3444): o padrao e sempre argvSsh(comando). */
+export function executarRemoto(comando, { timeoutMs = 30_000, ssh = 'ssh', stdin = null, argv = argvSsh(comando), maxSaida = 4_000_000 } = {}) {
   return new Promise((resolve, reject) => {
-    const p = spawn(ssh, argvSsh(comando), { stdio: [stdin == null ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true });
+    const p = spawn(ssh, argv, { stdio: [stdin == null ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true });
     // ssh que sai antes de ler (chave recusada, host fora) da EPIPE no stdin; o 'close' ja rejeita com o codigo (#3078)
     if (stdin != null) { p.stdin.on('error', () => {}); p.stdin.end(stdin); }
-    let out = '', err = '';
+    let out = '', err = '', cortado = false;
     const t = setTimeout(() => { p.kill(); reject(new Error(`timeout de ${timeoutMs} ms`)); }, timeoutMs);
-    p.stdout.on('data', d => { out += d; if (out.length > 4_000_000) p.kill(); });
-    p.stderr.on('data', d => { err += d; });
+    // decodifica na fronteira certa: caractere UTF-8 dividido entre pedacos nao vira lixo (#3444)
+    p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8');
+    // passou do teto: guarda so o fim (o mais recente em log), sem matar o ssh (#3444)
+    p.stdout.on('data', d => { out += d; if (out.length > maxSaida) { out = out.slice(-maxSaida); cortado = true; } });
+    p.stderr.on('data', d => { if (err.length < 10_000) err += d; });
     p.on('error', e => { clearTimeout(t); reject(e); });
     p.on('close', code => {
       clearTimeout(t);
-      code === 0 ? resolve(out) : reject(new Error(`ssh saiu com ${code}: ${err.trim().slice(0, 300)}`));
+      code === 0 ? resolve(cortado ? `[SAIDA-CORTADA]\n${out}` : out) : reject(new Error(`ssh saiu com ${code}: ${err.trim().slice(0, 300)}`));
     });
   });
 }
