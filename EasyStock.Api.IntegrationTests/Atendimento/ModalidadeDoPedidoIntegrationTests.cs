@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EasyStock.Api.IntegrationTests.Atendimento;
 
+// Classe parcial de PedidoConversaConcorrenciaTests: reaproveita a fábrica, o Postgres e o semeador dela.
 public sealed partial class PedidoConversaConcorrenciaTests
 {
     /// <summary>
@@ -35,6 +36,18 @@ public sealed partial class PedidoConversaConcorrenciaTests
         retirada.Modalidade = ModalidadeDoPedido.Retirada;
         db.Pedidos.AddRange(antigo, retirada);
         await db.SaveChangesAsync();
+
+        // Imagem antiga depois de um rollback: INSERT sem a coluna Modalidade lê Entrega (default do banco).
+        var cru = Guid.NewGuid();
+        await db.Database.ExecuteSqlRawAsync($$"""
+            DO $do$ DECLARE c text; BEGIN
+              SELECT string_agg(quote_ident(column_name), ',') INTO c FROM information_schema.columns
+               WHERE table_schema = current_schema() AND table_name = 'pedidos' AND column_name NOT IN ('Id', 'Modalidade');
+              EXECUTE format('INSERT INTO pedidos ("Id", %s) SELECT %L::uuid, %s FROM pedidos WHERE "Id" = %L', c, '{{cru}}', c, '{{antigo.Id}}');
+            END $do$;
+            """);
+        (await db.Pedidos.IgnoreQueryFilters().AsNoTracking().SingleAsync(p => p.Id == cru)).Modalidade
+            .Should().Be(ModalidadeDoPedido.Entrega);
 
         var lidos = await db.Pedidos.IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.Id == antigo.Id || p.Id == retirada.Id).ToDictionaryAsync(p => p.Id, p => p.Modalidade);
