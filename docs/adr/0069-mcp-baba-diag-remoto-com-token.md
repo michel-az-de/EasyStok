@@ -31,7 +31,7 @@
    oficial (já presente na versão fixada 1.32.2). O servidor vira fábrica (`criarServidorDiag()`),
    usada pelo stdio local e pelo HTTP, que cria um servidor por requisição (sem sessão). O modo stdio continua igual. O
    SHA chega por build-arg `GIT_SHA`, como nos outros serviços.
-3. **Endereço:** `https://mcp.easystok.online/diag`, num bloco próprio do Caddyfile compartilhado,
+3. **Endereço:** `https://mcp.easystok.online/diag` (ver Atualização de 2026-11-29), num bloco próprio do Caddyfile compartilhado,
    aplicado por script versionado no padrão do `console-cache.sh`: backup do arquivo, `caddy validate`,
    `caddy reload` e restauração do backup se algo falhar. Registro DNS A apontando para a VPS.
 4. **Acesso ao host continua pelo `gate.sh`.** O container faz SSH para `baba-mcp` no host com uma
@@ -111,3 +111,18 @@ tempo todo.
 - A implementação é tier alto (Dockerfile, compose, script de deploy, `gate.sh`): #3062.
 - A spec e o `tools/mcp-baba/README.md` apontam para esta ADR na decisão 2.
 - Ficam fora: OAuth para claude.ai e Desktop; `baba-db` remoto depois da migração da policy.
+
+## Atualização (2026-11-29, #3500)
+
+O registro DNS de `mcp.easystok.online` não foi criado. O endereço publicado passa a ser
+`https://mcp.92.113.33.60.sslip.io/diag`, que resolve para a VPS sem registro próprio, no mesmo padrão
+dos outros blocos `*.92.113.33.60.sslip.io` do Caddyfile. O `MCP_HOSTS` aceita os dois nomes.
+
+- **Risco:** o nome depende do DNS do sslip.io, um terceiro. Quem controlar esse DNS consegue apontar o
+  nome para outro servidor, tirar certificado válido e capturar tokens. Atenuação: o diag é somente
+  leitura e com redação de dados pessoais; tokens remotos com validade curta (`token-emitir <pessoa> 30`);
+  revogação sem reinício.
+- **Gatilho de volta:** quando o registro A `mcp` → VPS existir em `easystok.online`: rodar `descer` com o
+  `DOMINIO` atual (tira o bloco sslip.io do Caddy), trocar `DOMINIO` no `mcp-deploy.sh`, tirar o nome
+  sslip.io do `MCP_HOSTS` no compose e do padrão em `http.mjs`, rodar `subir` e `caddy` e reenviar o
+  comando de instalação. O `descer` deixa o MCP fora do ar até o `subir`, que refaz a imagem.
