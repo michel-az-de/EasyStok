@@ -62,6 +62,13 @@ public class RegraAutomatica
     public const string TextoPadraoPagamentoConfirmado =
         "Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total}, {forma_pagamento} em {data}. Pronto para {faixa}.";
 
+    /// <summary>
+    /// S89: o mesmo padrão quando só a forma de pagamento falta (método que o recibo não nomeia, como "outro"): itens, total
+    /// e data seguem, sem a forma e sem vírgula solta.
+    /// </summary>
+    public const string TextoPadraoPagamentoConfirmadoSemForma =
+        "Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total} em {data}. Pronto para {faixa}.";
+
     /// <summary>#2885 (S75, D3): texto sugerido da saudação solta. A regra nasce desligada.</summary>
     public const string TextoPadraoSaudacaoSolta = "Oi! Como a Casa pode ajudar?";
 
@@ -85,10 +92,16 @@ public class RegraAutomatica
         var reciboIncompleto = Gatilho == GatilhoAutomacao.PagamentoConfirmado && ModeloTextoAtendimento.UsaRecibo(Texto)
             && (ModeloTextoAtendimento.VariaveisRecibo.Append("pedido")
                 .Any(k => !valores.TryGetValue(k, out var v) || string.IsNullOrWhiteSpace(v)));
+        if (reciboIncompleto && Texto == TextoPadraoPagamentoConfirmado && SoFaltaAForma(valores))
+            return ModeloTextoAtendimento.Renderizar(TextoPadraoPagamentoConfirmadoSemForma, valores, Gatilho);
         return reciboIncompleto
             ? ModeloTextoAtendimento.Renderizar(TextoPadraoPagamentoConfirmadoSemRecibo, valores)
             : ModeloTextoAtendimento.Renderizar(Texto, valores, Gatilho);
     }
+
+    private static bool SoFaltaAForma(IReadOnlyDictionary<string, string?> valores) =>
+        ModeloTextoAtendimento.VariaveisRecibo.Append("pedido").Where(k => k != "forma_pagamento")
+            .All(k => valores.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v));
 
     /// <summary>
     /// Na primeira mensagem de uma conversa sai só uma automática: loja fechada na mão vence fora do

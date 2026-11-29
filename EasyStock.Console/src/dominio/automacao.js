@@ -78,7 +78,7 @@ export const REGRAS_PADRAO = [
     ativa: true,
     // #2734 (T8): o mesmo texto que o EasyStok usa enquanto a dona não grava o dela
     // (RegraAutomatica.TextoPadraoPagamentoConfirmado). Copiar, não reescrever.
-    texto: 'Oi, {nome}! Pagamento recebido. Seu pedido está confirmado para {faixa}.',
+    texto: 'Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total}, {forma_pagamento} em {data}. Pronto para {faixa}.',
   },
   {
     id: 'agradecimento',

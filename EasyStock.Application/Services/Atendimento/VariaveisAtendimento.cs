@@ -16,7 +16,7 @@ namespace EasyStock.Application.Services.Atendimento;
 /// no banco. Falha ao ler ou campo sem dado deixa a chave nula e o aviso cai no texto sem recibo.</item>
 /// </list>
 /// </summary>
-public sealed class VariaveisAtendimento(IClienteRepository clientes, IPedidoRepository pedidos)
+public sealed class VariaveisAtendimento(IClienteRepository clientes, IPedidoRepository pedidos, ILogger<VariaveisAtendimento>? logger = null)
 {
     /// <summary>Brasil sem horário de verão desde 2019: offset fixo, sem depender do banco de fusos do SO.</summary>
     private static readonly TimeSpan FusoSaoPaulo = TimeSpan.FromHours(-3);
@@ -33,9 +33,12 @@ public sealed class VariaveisAtendimento(IClienteRepository clientes, IPedidoRep
 
         var idPedido = pedidoId ?? conversa.PedidoEmAndamentoId;
         string? faixa = null;
+        Pedido? pedidoDoRecibo = null;
         if (idPedido is { } p)
         {
-            var pedido = await pedidos.GetByIdAsync(empresaId, p);
+            // S89: recibo lê o pedido uma vez, com os detalhes; sem eles (falha ou nulo) a faixa segue pela leitura simples.
+            if (recibo) pedidoDoRecibo = await LerComDetalhesAsync(empresaId, p);
+            var pedido = pedidoDoRecibo ?? await pedidos.GetByIdAsync(empresaId, p);
             if (pedido?.AgendadoParaEm is { } agendado)
                 faixa = DateTime.SpecifyKind(agendado, DateTimeKind.Utc).Add(FusoSaoPaulo)
                     .ToString("dd/MM 'às' HH:mm", CultureInfo.InvariantCulture);
@@ -47,41 +50,60 @@ public sealed class VariaveisAtendimento(IClienteRepository clientes, IPedidoRep
             ["pedido"] = idPedido is { } id ? NumeroDoPedido(id, conversa) : null,
             ["faixa"] = faixa,
         };
-        if (recibo && idPedido is { } pedidoDoRecibo) await PreencherReciboAsync(valores, empresaId, pedidoDoRecibo);
+        if (recibo && idPedido is not null) PreencherRecibo(valores, pedidoDoRecibo);
         return valores;
     }
 
-    private async Task PreencherReciboAsync(Dictionary<string, string?> valores, Guid empresaId, Guid pedidoId)
+    private async Task<Pedido?> LerComDetalhesAsync(Guid empresaId, Guid pedidoId)
     {
-        try
-        {
-            var pedido = await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId);
-            if (pedido is null) return;
-
-            var linhas = pedido.Itens.Where(i => !string.IsNullOrWhiteSpace(i.Nome) && i.Quantidade > 0).Take(10)
-                .Select(i => $"{Decimal(i.Quantidade, "0.###")}x {i.Nome.Trim()}").ToList();
-            if (pedido.Itens.Count > linhas.Count && linhas.Count > 0) linhas.Add("e mais itens");
-            valores["itens"] = linhas.Count == 0 ? null : string.Join(", ", linhas);
-
-            decimal total = pedido.Total;
-            valores["total"] = total > 0 ? $"R$ {Decimal(total, "F2")}" : null;
-
-            var pagamento = pedido.Pagamentos.OrderByDescending(p => p.PagoEm).FirstOrDefault();
-            valores["forma_pagamento"] = pagamento is null ? null : FormaDePagamento(pagamento.Metodo);
-            valores["data"] = pagamento is null ? null : DateTime.SpecifyKind(pagamento.PagoEm, DateTimeKind.Utc).Add(FusoSaoPaulo)
-                .ToString("dd/MM 'às' HH:mm", CultureInfo.InvariantCulture);
-        }
+        try { return await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // O recibo é um extra: sem ele o aviso de pagamento sai com o texto sem recibo.
-            foreach (var chave in ModeloTextoAtendimento.VariaveisRecibo) valores[chave] = null;
+            logger?.LogWarning(ex, "Recibo S89 sem detalhes do pedido {PedidoId}: o aviso sai sem recibo.", pedidoId);
+            return null;
         }
     }
 
-    private static string Decimal(decimal valor, string formato) =>
-        valor.ToString(formato, CultureInfo.InvariantCulture).Replace('.', ',');
+    private void PreencherRecibo(Dictionary<string, string?> valores, Pedido? pedido)
+    {
+        foreach (var chave in ModeloTextoAtendimento.VariaveisRecibo) valores[chave] = null;
+        if (pedido is null) return;
 
-    private static string? FormaDePagamento(string? metodo) => metodo?.Trim().ToLowerInvariant() switch
+        // O recibo é um extra: sem ele o aviso de pagamento sai com o texto sem recibo.
+        var produtos = pedido.Itens.Where(i => !i.EhLinhaDeFrete).ToList();
+        var linhas = produtos.Where(i => !string.IsNullOrWhiteSpace(i.Nome) && i.Quantidade > 0).Take(10)
+            .Select(i => $"{i.Quantidade.ToString("0.###", Cultura.PtBr)}x {i.Nome.Trim()}").ToList();
+        if (produtos.Count > linhas.Count && linhas.Count > 0) linhas.Add("e mais itens");
+        valores["itens"] = linhas.Count == 0 ? null : string.Join(", ", linhas);
+
+        decimal total = pedido.Total;
+        valores["total"] = total > 0 ? $"R$ {total.ToString("N2", Cultura.PtBr)}" : null;
+
+        var pagamentos = pedido.Pagamentos.OrderByDescending(p => p.PagoEm).ToList();
+        if (pagamentos.Count > 0)
+        {
+            valores["forma_pagamento"] = FormasDoPagamento(pagamentos);
+            valores["data"] = DateTime.SpecifyKind(pagamentos[0].PagoEm, DateTimeKind.Utc).Add(FusoSaoPaulo)
+                .ToString("dd/MM 'às' HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        var faltam = ModeloTextoAtendimento.VariaveisRecibo.Where(k => valores[k] is null).ToList();
+        if (faltam.Count > 0)
+            logger?.LogWarning("Recibo S89 incompleto no pedido {PedidoId} (faltou {Chaves}; método {Metodos}): sai o texto sem recibo ou sem a forma.",
+                pedido.Id, string.Join(", ", faltam), string.Join(", ", pagamentos.Select(p => p.Metodo)));
+    }
+
+    /// <summary>Formas distintas ("Pix e dinheiro"); com alguma não nomeada no meio, "pagamento misto"; só uma não nomeada, nulo.</summary>
+    private static string? FormasDoPagamento(List<PedidoPagamento> pagamentos)
+    {
+        var metodos = pagamentos.Select(p => p.Metodo?.Trim().ToLowerInvariant()).Distinct().ToList();
+        var nomes = metodos.Select(FormaDePagamento).ToList();
+        if (metodos.Count == 1) return nomes[0];
+        if (nomes.Any(n => n is null)) return "pagamento misto";
+        return nomes.Count == 2 ? $"{nomes[0]} e {nomes[1]}" : $"{string.Join(", ", nomes.Take(nomes.Count - 1))} e {nomes[^1]}";
+    }
+
+    private static string? FormaDePagamento(string? metodo) => metodo switch
     {
         "pix" => "Pix",
         "dinheiro" => "dinheiro",

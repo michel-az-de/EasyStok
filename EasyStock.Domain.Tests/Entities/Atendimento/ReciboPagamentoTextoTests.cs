@@ -36,7 +36,6 @@ public class ReciboPagamentoTextoTests
     [Theory]
     [InlineData("itens")]
     [InlineData("total")]
-    [InlineData("forma_pagamento")]
     [InlineData("data")]
     public void CampoDoReciboVazioCaiNoTextoAtualENaoLanca(string vazio)
     {
@@ -92,5 +91,28 @@ public class ReciboPagamentoTextoTests
         var act = () => RespostaPronta.Criar(Empresa, "T", "/p", "Total {total}", Agora);
 
         act.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*{total}*");
+    }
+
+    // S89: forma de pagamento não reconhecida (ex.: "outro") não derruba o recibo: sai sem a forma, sem vírgula solta.
+    [Fact]
+    public void PadraoSemFormaDePagamentoSaiComReciboSemAForma()
+    {
+        var padrao = RegraAutomatica.Padrao(Empresa, GatilhoAutomacao.PagamentoConfirmado, Agora)!;
+        var valores = Valores();
+        valores["forma_pagamento"] = null;
+
+        padrao.Renderizar(valores).Should().Be(
+            "Oi, Ana! Pagamento recebido do pedido 12: 2x Pão, 1x Bolo, total R$ 35,50 em 29/11 às 09:30. Pronto para 30/11 às 10:00.");
+    }
+
+    [Fact]
+    public void TextoDaLojaComFormaSemFormaContinuaCaindoNoTextoSemRecibo()
+    {
+        var regra = RegraAutomatica.Criar(Empresa, GatilhoAutomacao.PagamentoConfirmado, "Recebido: {forma_pagamento}.", true, Agora);
+        var valores = Valores();
+        valores["forma_pagamento"] = null;
+
+        regra.Renderizar(valores).Should().Be(RegraAutomatica.TextoPadraoPagamentoConfirmadoSemRecibo
+            .Replace("{nome}", "Ana").Replace("{faixa}", "30/11 às 10:00"));
     }
 }

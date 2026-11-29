@@ -331,6 +331,85 @@ public class AutomacoesHandlerTests
             Arg.Any<CancellationToken>());
     }
 
+    private async Task<string> ReciboEnviado(Action<EasyStock.Domain.Entities.Pedido> ajusta)
+    {
+        var id = PedidoPagoComRecibo();
+        ajusta(_pedidos.GetByIdWithDetailsAsync(_empresaId, id).Result!);
+        (await UseCase().ExecuteAsync(new DisparoAutomacao(_empresaId, GatilhoAutomacao.PagamentoConfirmado, _conversa.Id, _cliente.Id, id)))
+            .Should().Be(ResultadoAutomacao.Enviada);
+        var chamada = _whats.ReceivedCalls().Single(c => c.GetMethodInfo().Name == nameof(ICanalMensageria.EnviarTextoAsync));
+        return (string)chamada.GetArguments()[1]!;
+    }
+
+    // S89: "outro" é o método padrão do pedido: o recibo sai sem a forma, sem vírgula solta.
+    [Fact]
+    public async Task FormaOutro_ReciboSaiSemAForma()
+    {
+        var texto = await ReciboEnviado(p => p.Pagamentos.First().Metodo = "outro");
+
+        texto.Should().EndWith(": 2x Pão, 1x Bolo, total R$ 35,50 em 30/09 às 09:30. Pronto para 01/10 às 14:00.");
+    }
+
+    [Fact]
+    public async Task PagamentoDividido_ListaAsFormasDistintas()
+    {
+        var texto = await ReciboEnviado(p => p.Pagamentos.Add(new EasyStock.Domain.Entities.PedidoPagamento
+        {
+            Metodo = "dinheiro", Valor = 10m, PagoEm = new DateTime(2026, 9, 30, 11, 0, 0, DateTimeKind.Utc),
+        }));
+
+        texto.Should().Contain("total R$ 35,50, Pix e dinheiro em 30/09 às 09:30.");
+    }
+
+    [Fact]
+    public async Task PagamentoDivididoComFormaDesconhecida_DizPagamentoMisto()
+    {
+        var texto = await ReciboEnviado(p => p.Pagamentos.Add(new EasyStock.Domain.Entities.PedidoPagamento
+        {
+            Metodo = "outro", Valor = 10m, PagoEm = new DateTime(2026, 9, 30, 11, 0, 0, DateTimeKind.Utc),
+        }));
+
+        texto.Should().Contain("total R$ 35,50, pagamento misto em 30/09 às 09:30.");
+    }
+
+    [Fact]
+    public async Task ValorAcimaDeMil_UsaMilharEVirgulaDoBrasil()
+    {
+        var texto = await ReciboEnviado(p =>
+        {
+            p.Itens.Add(new EasyStock.Domain.Entities.PedidoItem { Nome = "Festa", Quantidade = 1, PrecoUnitario = 1200m, Subtotal = 1200m });
+            p.RecalcularTotal();
+        });
+
+        texto.Should().Contain("total R$ 1.235,50, Pix");
+    }
+
+    [Fact]
+    public async Task LinhaDeFrete_NaoEntraNosItensENemTemTravessao()
+    {
+        var texto = await ReciboEnviado(p =>
+        {
+            p.Itens.Add(new EasyStock.Domain.Entities.PedidoItem { Nome = "Entrega — Centro", Quantidade = 1, PrecoUnitario = 5m, Subtotal = 5m });
+            p.RecalcularTotal();
+        });
+
+        texto.Should().Contain(": 2x Pão, 1x Bolo, total R$ 40,50").And.NotContain("Entrega").And.NotContain("—");
+    }
+
+    [Fact]
+    public async Task Recibo_LeOPedidoUmaVezSoComOsDetalhes()
+    {
+        var id = PedidoPagoComRecibo();
+        _pedidos.ClearReceivedCalls();
+
+        var valores = await new VariaveisAtendimento(_clientes, _pedidos)
+            .ResolverAsync(_empresaId, _conversa, _cliente.Id, id, recibo: true);
+
+        valores["faixa"].Should().Be("01/10 às 14:00");
+        await _pedidos.DidNotReceive().GetByIdAsync(_empresaId, Arg.Any<Guid>());
+        await _pedidos.Received(1).GetByIdWithDetailsAsync(_empresaId, Arg.Any<Guid>());
+    }
+
     // Falha ao ler o recibo nunca some com o aviso: sai o texto atual.
     [Fact]
     public async Task SemRegraGravada_FalhaAoLerOReciboAindaEnviaOTextoAtual()
