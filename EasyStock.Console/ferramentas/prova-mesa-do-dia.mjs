@@ -119,6 +119,8 @@ const TELEFONE = '+5511987654321'
   assert.match(mensagemDaAssistente({ status: 0, code: 'SEM_CONEXAO' }, { demorou: true }), /demorou/)
   assert.equal(mensagemDaAssistente({ status: 400, message: 'A pergunta não pode passar de 2000 caracteres.' }), 'A pergunta não pode passar de 2000 caracteres.')
   assert.equal(mensagemDaAssistente({ status: 500, message: 'NullReferenceException at AssistenteDonaUseCase' }), 'A assistente não respondeu. Tente de novo.')
+  assert.equal(mensagemDaAssistente({ status: 404, message: 'Cannot POST /api/atendimento/assistente' }), 'A assistente não respondeu. Tente de novo.')
+  assert.equal(mensagemDaAssistente({ status: 0, code: 'SEM_CONEXAO', message: 'Sem conexão com o EasyStok.' }), 'Sem conexão com o EasyStok.')
   assert.deepEqual(SUGESTOES_DA_CASA.map((s) => s.rotulo), ['Resuma meu dia', 'O que faço primeiro?', 'Convite para quem sumiu'])
   for (const s of SUGESTOES_DA_CASA) assert.ok(s.pedido.length <= LIMITE_PEDIDO_DA_CASA)
   console.log('ok domínio: erros legíveis (503 sem chave ou cota, 429) e as 3 sugestões')
@@ -288,7 +290,7 @@ try {
     await viva.getByText(/Foram muitas perguntas seguidas/).waitFor()
     assert.equal(await mesa.getByText(/Too Many/).count(), 0)
     assert.equal(estado.escritas.length, 3)
-    assert.ok(await page.evaluate(() => document.activeElement !== document.body), 'Tentar de novo leva o foco para a resposta')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-live')), 'polite', 'Tentar de novo leva o foco para a resposta')
 
     // Cancelar: a espera para, nada aparece depois.
     estado.assistente = 'lento'
@@ -369,12 +371,15 @@ try {
     estado.assistente = 'lento'
     await mesa.getByRole('button', { name: 'Perguntar à casa' }).click()
     await mesa.getByRole('button', { name: 'Resuma meu dia' }).click()
-    assert.ok(await page.evaluate(() => document.activeElement !== document.body), 'a sugestão leva o foco para a resposta')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-live')), 'polite', 'a sugestão leva o foco para a resposta')
+    // Quem usa teclado vai até Cancelar e espera: quando o teto estoura e o botão some, o foco não cai no body.
+    await mesa.getByRole('button', { name: 'Cancelar' }).focus()
     const inicio = Date.now()
     await mesa.getByText('A assistente demorou demais para responder. Tente de novo.').waitFor({ timeout: 25_000 })
     const espera = Date.now() - inicio
     assert.ok(espera >= 14_000 && espera < 22_000, `desistiu em ${espera} ms (teto 15 s)`)
     assert.equal(await mesa.getByText('Pensando…').count(), 0)
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-live')), 'polite', 'o Cancelar some sozinho e o foco vai para a resposta')
     estado.soltar?.()
     await context.close()
     console.log(`ok navegador: teto de 15 s (desistiu em ${Math.round(espera / 1000)} s)`)

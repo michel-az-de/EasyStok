@@ -33,6 +33,12 @@ function Selo({ severidade, icone }) {
 function RadarDaCasa({ radar, aoTentarDeNovo }) {
   // O botão some quando a leitura recomeça: o foco vai para o título da coluna, não cai no body.
   const titulo = useRef(null)
+  // Quando a releitura sozinha (ciclo de 60 s ou volta à janela) tira o botão de foco, o foco não fica no body.
+  const anterior = useRef(radar.estado)
+  useEffect(() => {
+    if (anterior.current === 'falhou' && radar.estado !== 'falhou' && document.activeElement === document.body) titulo.current?.focus({ preventScroll: true })
+    anterior.current = radar.estado
+  }, [radar.estado])
   return (
     <div className={css.coluna}>
       <h2 ref={titulo} tabIndex={-1} className={css.titulo}>O que merece atenção</h2>
@@ -77,6 +83,10 @@ function AssistenteDaCasa({ retrato, movimentos }) {
   const casa = useAssistenteDaCasa()
   const pensando = casa.fase === 'pensando'
   useEffect(() => { if (aberto) campo.current?.focus() }, [aberto])
+  // A resposta, o erro ou o teto de 15 s chegam sozinhos e tiram o Cancelar: o foco vai para a resposta.
+  useEffect(() => {
+    if ((casa.fase === 'pronto' || casa.fase === 'erro') && document.activeElement === document.body) resposta.current?.focus({ preventScroll: true })
+  }, [casa.fase])
 
   const enviar = (rotulo, pedido) => { setCopia(''); casa.perguntar(rotulo, pedido, retrato()) }
   const aoEnviar = (evento) => {
