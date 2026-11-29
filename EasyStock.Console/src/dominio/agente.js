@@ -178,19 +178,25 @@ const ITEM_RISCO = `${ARTIGO}(?:${ITENS})\\b`
 const RISCO_SEM_PISTA = '\\banafila\\w*|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + ITEM_RISCO
   + '|\\btracos?\\s+(?:de\\s+)?' + ITEM_RISCO + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + ITEM_RISCO
 const GATILHO_SEM_PISTA = new RegExp(RISCO_SEM_PISTA)
-const SAUDE = '(?:(?:alergi|alergic|intoleran|aplv|celiac|diabet|gestant|amament|anafila)\\w*|gravid(?:[ao]s?|ez)\\b)'
+const SAUDE = '(?:(?:alergi|alergic|intoleran|aplv|celiac|diabet|gestant|amament)\\w*|gravid(?:[ao]s?|ez)\\b)'
 const GATILHO_FORTE = new RegExp('\\b' + SAUDE + '|' + RISCO_SEM_PISTA)
 // Palavra de saúde negada não é risco: "não, nenhuma alergia", "não é alergia, só não gosto", "não sou celíaca",
-// "nunca tive alergia", "ninguém aqui tem alergia", "alergia não", "sem alergia", "zero alergia" (revisões 9 e 10).
-// O negador vem até 3 palavras antes do ser/ter; nessa janela não entra alimento, outro ser/ter nem "porque/por/mas"
-// ("não quero leite sou alérgica", "não é frescura é alergia", "não come ovo por alergia" continuam risco). Só o
-// trecho negado sai; o resto da fala ainda conta ("ela não é alérgica, é celíaca").
+// "nunca tive alergia", "ninguém aqui tem alergia", "nada de alergia", "não tenho nenhum tipo de alergia",
+// "alergia não", "sem alergia", "zero alergia", e em série: "não tenho alergia nem intolerância" (revisões 9 e 10).
+// Entre o negador e o ser/ter só cabem palavras de quem ("aqui", "em casa", "de nós", "ela"); entre o ser/ter e a
+// palavra de saúde, só as de quantidade ("nenhum tipo de", "ninguém com"). Verbo, alimento e "porque" no meio
+// desfazem a negação: "ela não pode é alérgica", "não quero leite sou alérgica", "não é frescura é alergia" e "não
+// come ovo por alergia" continuam risco. Só o trecho negado sai; o resto ainda conta ("não é alérgica, é celíaca").
 const SER_TER = '(?:sou|somos|tenho|tem|temos|tive|teve|tivemos|e|eh|sao|era|foi|ha|seja|possuo|possui|existe)'
-const LIVRE = `(?:(?!(?:${ITENS}|${SER_TER}|porque|pois|por|mas|que)\\b)\\w+\\s+)`
-const NEGACAO = new RegExp('\\b(?:nao|nunca|jamais|ninguem|nenhum\\w*)\\s+' + LIVRE + '{0,3}' + SER_TER
-  + '\\s+(?:(?!(?:' + ITENS + '|' + SER_TER + ')\\b)\\w+\\s+){0,2}' + SAUDE
-  + '|\\bnenhum\\w*\\s+(?:\\w+\\s+)?' + SAUDE + '|\\b' + SAUDE + '\\s+(?:nenhum\\w*\\b|nao(?=\\s*(?:[.,;!?]|$)))'
-  + '|\\b(?:sem|zero)\\s+(?:nenhum\\w*\\s+)?' + SAUDE, 'g')
+const QUEM = '(?:aqui|em|casa|de|nos|ninguem|eu|ele|ela|eles|elas|a|gente|la|minha|meu|minhas|meus|familia|filho|filha'
+  + '|filhos|gracas|deus|ainda|tambem)\\s+'
+const QUANTO = '(?:nenhum\\w*|ninguem|com|tipo|de|a|um|uma|qualquer|algum\\w*|problema|historico|caso|restric\\w*|ou|nem)\\s+'
+const SAUDE_EM_SERIE = SAUDE + '(?:\\s*,?\\s*(?:e\\s+)?(?:nem|ou)\\s+(?:a\\s+|de\\s+)?' + SAUDE + ')*'
+const NEGACAO = new RegExp('\\b(?:nao|nunca|jamais|ninguem|nenhum\\w*)\\s+(?:' + QUEM + '){0,3}' + SER_TER
+  + '\\s+(?:' + QUANTO + '){0,3}' + SAUDE_EM_SERIE
+  + '|\\b(?:nenhum\\w*|nada\\s+de)\\s+(?:' + QUANTO + '){0,3}' + SAUDE_EM_SERIE
+  + '|\\b' + SAUDE + '\\s+(?:nenhum\\w*\\b|nao(?=\\s*(?:[.,;!?]|$)))'
+  + '|\\b(?:sem|zero)\\s+(?:' + QUANTO + '){0,2}' + SAUDE_EM_SERIE, 'g')
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.

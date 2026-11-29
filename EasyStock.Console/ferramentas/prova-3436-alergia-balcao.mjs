@@ -154,7 +154,12 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['não sou celíaca, é só dieta. tem pão?'], ['não tenho alergia nenhuma, pode mandar com leite?'],
     [{ dir: 'out', texto: 'Tem alguma restrição?' }, 'alergia não, só não curto cebola'], ['sem alergia, manda o de sempre'],
     ['nunca tive alergia'], ['não, ninguém aqui tem alergia'], ['zero alergia'], ['ninguém é alérgico'], ['não possuo alergia'],
-    ['nenhum de nós tem alergia'], ['não tem ninguém com alergia']]) {
+    ['nenhum de nós tem alergia'], ['não tem ninguém com alergia'],
+    // Revisão 10: "nada de", "nenhum tipo de" e a negação em série com "nem"/"ou".
+    ['nada de alergia, pode mandar'], ['não tenho nenhum tipo de alergia, pode mandar com leite'],
+    [{ dir: 'out', texto: 'Alguma alergia ou intolerância?' }, 'nenhuma alergia ou intolerância'],
+    ['não tenho alergia nem intolerância'], ['sem alergia nem intolerância'],
+    ['não sou alérgica nem intolerante, só não gosto de cebola'], ['não tenho nenhuma restrição ou alergia']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -174,7 +179,10 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
     // Revisão 9: a negação de uma palavra não apaga a outra, nem o "não" de outro verbo.
     ['ela não é alérgica, é celíaca'], ['ela não come ovo por alergia'], ['não posso comer glúten, sou celíaca'],
     ['ela não pode, é alérgica'], ['não quero leite sou alérgica'], ['não é frescura é alergia'],
-    ['não gosto disso porque sou alérgica'], ['alergia não é frescura, me manda sem amendoim']]) {
+    ['não gosto disso porque sou alérgica'], ['alergia não é frescura, me manda sem amendoim'],
+    // Revisão 10: sem pontuação, o "não" de outro verbo não nega a alergia que vem depois.
+    ['sou alérgica não posso comer camarão'], ['ela não pode é alérgica'], ['não esquece sou alérgica a camarão'],
+    ['não quero sou celíaca']]) {
     const c = conversa('risco', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), true, falas.join(' / '))
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'perigo', falas.join(' / '))
