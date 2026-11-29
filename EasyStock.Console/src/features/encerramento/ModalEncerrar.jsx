@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { estaNoApp } from '../../componentes/aplicativo'
+import { estaNoApp, imprimirTela } from '../../componentes/aplicativo'
 import { Botao } from '../../componentes/Botao'
 import { CampoArea } from '../../componentes/Campo'
 import { Modal } from '../../componentes/Modal'
@@ -198,7 +198,7 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
             {fonteApi
               ? <ImprimirPedido {...impressaoDoResumo(resumoParaImpresso({ ...propsDaFolha, comAvaliacaoEAnotacao: guardaAvaliacaoEAnotacao }))} rotulo="Imprimir resumo" />
               : (
-                <Botao variante="secundario" icone="printer" disabled={estaNoApp()} onClick={() => window.print()}>
+                <Botao variante="secundario" icone="printer" disabled={estaNoApp()} onClick={imprimirTela}>
                   {estaNoApp() ? 'O app não exporta PDF' : 'Exportar PDF'}
                 </Botao>
               )}

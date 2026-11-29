@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAcervo, useMiniaturaAcervo } from '../../../aplicacao/useAcervo'
 import { AVISO_APP_NAO_BAIXA, estaNoApp } from '../../../componentes/aplicativo'
+import { salvarImagem } from '../../../componentes/salvarImagem'
 import { Botao } from '../../../componentes/Botao'
 import { Vazio } from '../../../componentes/Vazio'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
@@ -170,7 +171,7 @@ export function AbaAcervo() {
     <div className={css.acoes}><Botao disabled={!a.pagina || a.carregando || a.ocupado} onClick={() => a.setPagina(a.pagina - 1)}>Anterior</Botao><span>Página {a.pagina + 1}</span><Botao disabled={a.imagens.length < 60 || a.carregando || a.ocupado} onClick={() => a.setPagina(a.pagina + 1)}>Próxima</Botao></div>
     {imagem && <section ref={detalhe} tabIndex={-1} className={css.detalhe} aria-label="Ficha da imagem">
       <div><h3>{imagem.titulo}</h3><p>{imagem.origem === 'IA' ? 'Imagem ilustrativa gerada por IA.' : imagem.origem} Original preservado. Uma edição deve ser adicionada como nova versão.</p>
-      <div className={css.acoes}><Botao disabled={a.ocupado || estaNoApp()} onClick={() => a.baixar(imagem.id, imagem.titulo)}>Baixar original para Canva</Botao>
+      <div className={css.acoes}><Botao disabled={a.ocupado || estaNoApp()} onClick={() => a.baixar(imagem.id, (blob) => salvarImagem(blob, imagem.titulo))}>Baixar original para Canva</Botao>
         <Botao onClick={() => setDialogo('canva')}>Vincular design Canva</Botao>
         {imagem.canvaUrl && <><a href={imagem.canvaUrl} target="_blank" rel="noopener noreferrer">Abrir design no Canva</a><Botao onClick={() => setDialogo('retorno')}>Adicionar versão do Canva</Botao></>}
         {!imagem.aprovadoEm && <Botao variante="primario" disabled={!previa.url || a.ocupado} onClick={() => setDialogo('aprovar')}>Revisar e aprovar</Botao>}

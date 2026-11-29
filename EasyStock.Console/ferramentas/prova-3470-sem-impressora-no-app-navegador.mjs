@@ -113,6 +113,8 @@ try {
       const pdf = await import('/src/componentes/pdfNoNavegador.js')
       const html = await import('/src/componentes/htmlNoNavegador.js')
       const csv = await import('/src/componentes/baixarCsv.js')
+      const app = await import('/src/componentes/aplicativo.js')
+      const imagem = await import('/src/componentes/salvarImagem.js')
       const bytes = new Uint8Array([37, 80, 68, 70])
       const motivo = (f) => { try { f(); return 'passou' } catch (e) { return e.message } }
       const antes = location.href
@@ -123,6 +125,8 @@ try {
         comPlanoB: pdf.imprimirPdf({ bytes }, { planoB: () => window.print() }),
         baixarPdf: motivo(() => pdf.baixarPdf({ bytes, nomeArquivo: 'prova.pdf' })),
         baixarCsv: motivo(() => csv.baixarCsv('prova.csv', ['a'], [['1']])),
+        salvarImagem: motivo(() => imagem.salvarImagem(new Blob(['x'], { type: 'image/png' }), 'prova')),
+        imprimirTela: motivo(() => app.imprimirTela()),
         imprimirHtml: await html.imprimirHtml('<p>papel</p>').then(() => 'passou', (e) => e.message),
       }
       await new Promise((ok) => setTimeout(ok, 500))
@@ -133,6 +137,8 @@ try {
     assert.equal(r.comPlanoB, false)
     assert.match(r.baixarPdf, NAO_SALVA)
     assert.match(r.baixarCsv, NAO_SALVA)
+    assert.match(r.salvarImagem, NAO_SALVA)
+    assert.equal(r.imprimirTela, 'passou', 'não imprime e não quebra')
     assert.match(r.imprimirHtml, NAO_IMPRIME)
     assert.deepEqual({ impressoes: r.impressoes, abas: r.abas, navegou: r.navegou, quadros: r.quadros }, { impressoes: 0, abas: 0, navegou: false, quadros: 0 })
   })

@@ -1,4 +1,4 @@
-import { AVISO_APP_NAO_IMPRIME, estaNoApp } from '../../../../componentes/aplicativo'
+import { AVISO_APP_NAO_IMPRIME, estaNoApp, imprimirTela } from '../../../../componentes/aplicativo'
 import { Botao } from '../../../../componentes/Botao'
 import { FolhaImpressao } from '../../../../componentes/FolhaImpressao'
 import { Modal } from '../../../../componentes/Modal'
@@ -54,5 +54,5 @@ export function PreviaDasEtiquetas({ loteId, codigo, quantas, impressao, aoFecha
 async function imprimirFolha() {
   const imagens = [...(globalThis.document?.querySelectorAll('[data-imprimir] img') ?? [])]
   await Promise.all(imagens.map((i) => i.decode?.().catch(() => {})))
-  window.print()
+  imprimirTela()
 }

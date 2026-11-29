@@ -6,6 +6,11 @@ export const estaNoApp = () => typeof globalThis.window?.EasyStokSession?.postMe
 export const AVISO_APP_NAO_IMPRIME = 'O app ainda não imprime. Abra o EasyStok no navegador para imprimir.'
 export const AVISO_APP_NAO_BAIXA = 'O app ainda não salva arquivos. Abra o EasyStok no navegador para baixar.'
 
+// A guarda mora na ação, não só no `disabled` do botão: um chamador novo não reabre o falso "imprimiu".
+export function imprimirTela() {
+  if (!estaNoApp()) window.print()
+}
+
 export function recusarArquivoNoApp() {
   if (estaNoApp()) throw new Error(AVISO_APP_NAO_BAIXA)
 }
