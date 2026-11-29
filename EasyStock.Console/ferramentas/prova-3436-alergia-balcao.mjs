@@ -213,7 +213,17 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['Ele melhorou da alergia a leite, pode mandar normal'], ['Graças a Deus ele já saiu da alergia a leite'],
     ['Tem algo com restrição de glúten'], ['Vi que tem linha de intolerância à lactose'],
     ['Alguma criança que tem APLV, pode comer o bolo?'], ['Ela é alérgica a camarão kk'], ['Ela tem alergia a camarão hehe'],
-    ['Sou intolerante a lactose, kkkk'], ['Ela é alérgica a camarão, mentira'], ['Tenho alergia zero']]) {
+    ['Sou intolerante a lactose, kkkk'], ['Ela é alérgica a camarão, mentira'], ['Tenho alergia zero'],
+    // Revisão 17: terceira pessoa sem "ela" ou "meu/minha", traço com a negação depois, cura e risada em outra oração.
+    ['Muita gente tem alergia a glúten hoje em dia né'], ['Hoje em dia muita gente é intolerante a lactose né'],
+    ['O povo hoje em dia tem alergia a tudo né'], ['Tanta gente tem alergia hj em dia'],
+    ['Tem restrição de glúten, lactose?'], ['Quando é celíaco, vocês têm alguma opção?'],
+    ['Pode mandar com traço de amendoim, aqui ngm tem alergia'], ['Pode ter traço de amendoim, ninguém aqui é alérgico'],
+    ['Ela é alérgica a leite, mas já passou'], ['Meu filho tem APLV, mas a pediatra já liberou'],
+    ['Ela é alérgica a camarão rs'], ['Ela é alérgica a camarão 😂'], ['Ela é alérgica a camarão kkkj'],
+    ['Ela é alérgica a camarão ashuashuas'], ['Uma amiga que é celíaca me indicou vocês'],
+    ['Minha amiga que é celíaca me indicou vocês'], ['Tem muita alergia kkk tem traço de amendoim'],
+    ['Alergia a glúten virou moda né'], ['nunk tive alergia'], ['tenho alergia nd'], ['tenho alergia nda, pode mandar']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -224,8 +234,10 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
 // Revisão do delta da PR #3448: risco dito por palavra de saúde ou substantivo de risco sobe e fica vermelho.
 confere('risco dito de outro jeito sobe e fica vermelho', () => {
   for (const falas of [['tenho APLV, tem algo?'], ['sou celíaca, o bolo leva farinha de trigo?'],
-    ['Já aviso que sou alérgica a camarão'], ['minha alergia a camarão é forte'],
-    ['tem traço de amendoim?'], ['contaminação cruzada com amendoim?'], ['meu filho tem APLV, o bolo leva leite?'],
+    ['Já aviso que sou alérgica a camarão'], ['minha alergia a camarão é forte'], ['meu filho tem APLV, o bolo leva leite?'],
+    // Revisão 17: o sujeito no começo da frase vale para a oração seguinte; "saiu" do pedido e o "não é brincadeira" não desfazem.
+    ['minha filha não come glúten, é celíaca'], ['meu filho de 3 anos tem APLV'], ['Sou alérgica a camarão, o pedido já saiu?'],
+    ['sou celíaca, não é brincadeira'],
     ['tenho restrição a glúten'], ['sou intolerante à lactose'], ['ela é celíaca, tem pão?'],
     // Revisão 5: o classificador também marca o risco que nenhuma pista pega.
     ['meu filho tem choque anafilático, o que tem hoje?'], ['tenho restrição a soja, tem algo?'],
@@ -260,7 +272,9 @@ confere('restrição sem declaração afirmativa de alergia: aviso âmbar, sem s
     // Revisão 14: diabetes e gravidez ficam na pista do classificador, sem o vermelho; a sigla sozinha também.
     ['sou diabética, o bolo leva açúcar?'], ['estou grávida, o queijo é pasteurizado?'], ['APLV, tem algo?'],
     // Revisão 16: sem verbo, o nome com item no meio da oração fala do produto ou do público.
-    ['Teremos convidados com alergia a amendoim']]) {
+    ['Teremos convidados com alergia a amendoim'],
+    // Revisão 17: traço e contaminação ficam no classificador, e a terceira pessoa sem "ela" ou "meu/minha" não declara.
+    ['tem traço de amendoim?'], ['contaminação cruzada com amendoim?'], ['A Ana é celíaca, tem pão?']]) {
     const c = conversa('verbo', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, falas.join(' / '))
     // Revisão 15: o aviso é o da restrição, não outro sinal âmbar qualquer.
