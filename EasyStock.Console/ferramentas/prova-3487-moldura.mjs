@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 // #3487 (densidade, moldura): o documento não ganha segunda rolagem quando há texto de leitor de tela no fim de uma tela
-// longa, e o trilho lateral cabe sem rolar em notebook a 1366 x 700, com a faixa de aviso embaixo e com mouse.
+// longa, e o trilho lateral cabe sem rolar em notebook a 1366 x 700, usando mouse. A faixa de aviso não entra na medida.
 // A demonstração tem menos lugares que a produção: o trilho é completado até o teto antes de medir.
 // Uso: node ferramentas/prova-3487-moldura.mjs
 import { readFileSync } from 'node:fs'
