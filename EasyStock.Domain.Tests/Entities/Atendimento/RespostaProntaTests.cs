@@ -182,7 +182,7 @@ public class RegraAutomaticaTests
         // "Pagamento confirmado" também nasce ligada (#1765-4); os demais seguem desligados.
         foreach (var antigo in Enum.GetValues<GatilhoAutomacao>()
                      .Where(g => g is not (GatilhoAutomacao.CobrancaVencendo or GatilhoAutomacao.PagamentoConfirmado
-                         or GatilhoAutomacao.SaudacaoSolta)))
+                         or GatilhoAutomacao.SaudacaoSolta or GatilhoAutomacao.PrimeiroContato or GatilhoAutomacao.ForaDoHorario)))
             RegraAutomatica.Padrao(Empresa, antigo, Agora).Should().BeNull();
     }
 
@@ -217,9 +217,34 @@ public class RegraAutomaticaTests
             .Should().Be("Oi, Ana! Pagamento recebido. Seu pedido está confirmado para 01/10 às 14:00.");
     }
 
+    /// <summary>S87 (plano 24): Primeiro contato e Fora do horário nascem desligados, com texto sugerido e sem chave.</summary>
+    [Theory]
+    [InlineData(GatilhoAutomacao.PrimeiroContato, "Oi! Aqui é a Casa. Conta o que você procura que a Casa já responde por aqui.")]
+    [InlineData(GatilhoAutomacao.ForaDoHorario, "Oi! A Casa não está atendendo agora. Pode deixar seu pedido por aqui, e a Casa responde quando abrir.")]
+    public void PrimeiroContatoEForaDoHorarioNascemDesligadosComTextoSugerido(GatilhoAutomacao gatilho, string texto)
+    {
+        var padrao = RegraAutomatica.Padrao(Empresa, gatilho, Agora);
+
+        padrao.Should().NotBeNull();
+        padrao!.Ligada.Should().BeFalse();
+        padrao.Gatilho.Should().Be(gatilho);
+        padrao.Texto.Should().Be(texto);
+    }
+
+    /// <summary>S87: sem chave, a automática sai mesmo sem nome, loja ou horário (variável conhecida sem valor lançaria).</summary>
     [Theory]
     [InlineData(GatilhoAutomacao.PrimeiroContato)]
     [InlineData(GatilhoAutomacao.ForaDoHorario)]
+    public void TextosPadraoDeEntradaNaoTemChave(GatilhoAutomacao gatilho)
+    {
+        var padrao = RegraAutomatica.Padrao(Empresa, gatilho, Agora);
+
+        padrao.Should().NotBeNull();
+        ModeloTextoAtendimento.ChavesDesconhecidas(padrao!.Texto, gatilho).Should().BeNull();
+        padrao.Renderizar(new Dictionary<string, string?>()).Should().Be(padrao.Texto);
+    }
+
+    [Theory]
     [InlineData(GatilhoAutomacao.LojaFechada)]
     [InlineData(GatilhoAutomacao.PosEntrega)]
     [InlineData(GatilhoAutomacao.Encerramento)]

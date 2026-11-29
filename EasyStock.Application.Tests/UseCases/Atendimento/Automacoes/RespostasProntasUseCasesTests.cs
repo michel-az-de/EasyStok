@@ -187,7 +187,8 @@ public class RespostasProntasUseCasesTests
         var lembrete = lista.Should().ContainSingle(r => r.Gatilho == GatilhoAutomacao.CobrancaVencendo).Subject;
         lembrete.Ligada.Should().BeTrue();
         lembrete.Texto.Should().Contain("{pedido}");
-        lista.Where(r => r.Gatilho is not (GatilhoAutomacao.CobrancaVencendo or GatilhoAutomacao.PagamentoConfirmado or GatilhoAutomacao.SaudacaoSolta))
+        lista.Where(r => r.Gatilho is not (GatilhoAutomacao.CobrancaVencendo or GatilhoAutomacao.PagamentoConfirmado or GatilhoAutomacao.SaudacaoSolta
+            or GatilhoAutomacao.PrimeiroContato or GatilhoAutomacao.ForaDoHorario))
             .Should().OnlyContain(r => !r.Ligada && r.Texto == null);
     }
 
@@ -221,8 +222,27 @@ public class RespostasProntasUseCasesTests
         pago.Ligada.Should().BeTrue();
         pago.Texto.Should().Be(RegraAutomatica.TextoPadraoPagamentoConfirmado);
         pago.AlteradaEm.Should().BeNull("o padrão não foi gravado por ninguém");
-        lista.Where(r => r.Gatilho is not (GatilhoAutomacao.PagamentoConfirmado or GatilhoAutomacao.CobrancaVencendo or GatilhoAutomacao.SaudacaoSolta))
+        lista.Where(r => r.Gatilho is not (GatilhoAutomacao.PagamentoConfirmado or GatilhoAutomacao.CobrancaVencendo or GatilhoAutomacao.SaudacaoSolta
+            or GatilhoAutomacao.PrimeiroContato or GatilhoAutomacao.ForaDoHorario))
             .Should().OnlyContain(r => !r.Ligada && r.Texto == null);
+    }
+
+    /// <summary>S87: sem regra gravada, Primeiro contato e Fora do horário vêm desligados com o texto sugerido; a regra gravada vence.</summary>
+    [Fact]
+    public async Task ListarSemRegraGravada_PrimeiroContatoEForaDoHorarioVemDesligadosComTextoSugerido()
+    {
+        var gravada = RegraAutomatica.Criar(_empresaId, GatilhoAutomacao.ForaDoHorario, "Texto da loja.", true, Agora);
+        _regras.ListarAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(new List<RegraAutomatica> { gravada });
+
+        var lista = await new AutomacoesUseCases(_regras, _uow, _relogio).ListarAsync(_empresaId);
+
+        var primeiro = lista.Single(r => r.Gatilho == GatilhoAutomacao.PrimeiroContato);
+        primeiro.Ligada.Should().BeFalse();
+        primeiro.Texto.Should().Be(RegraAutomatica.TextoPadraoPrimeiroContato);
+        primeiro.AlteradaEm.Should().BeNull("o padrão não foi gravado por ninguém");
+        var fora = lista.Single(r => r.Gatilho == GatilhoAutomacao.ForaDoHorario);
+        fora.Ligada.Should().BeTrue();
+        fora.Texto.Should().Be("Texto da loja.");
     }
 
     [Fact]
