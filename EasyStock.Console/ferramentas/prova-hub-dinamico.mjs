@@ -52,7 +52,7 @@ assert.deepEqual(indicadoresDoHall(fontes, ids).map((item) => item.valor), [2, 2
 // #2055: o pedido fora da área pago e aprovado pela dona (aprovado_baba) está em Na fila na Cozinha; o Hall conta igual.
 const comAprovado = { pedidos: { estado: 'ok', dados: { itens: [{ status: 'aprovado_baba' }], parcial: false } } }
 assert.equal(indicadoresDoHall(comAprovado, ['cozinha'])[0].valor, 1)
-assert.deepEqual(pendenciaDoModulo('cozinha', comAprovado), { texto: '1 pedido no preparo', atencao: true })
+assert.deepEqual(pendenciaDoModulo('cozinha', comAprovado), { texto: '1 pedido no preparo', atencao: true, numero: '1' })
 // #1810: no hall enxuto só o caixa de outro dia vira alerta escrito; o resto fica no título.
 assert.deepEqual(indicadoresDoHall(fontes, ids).map((item) => item.alerta), [null, null, null, null])
 assert.equal(indicadoresDoHall({ financeiro: { estado: 'ok', dados: { saldoEsperado: 10, esquecidoAberto: true } } }, ['financeiro'])[0].alerta,

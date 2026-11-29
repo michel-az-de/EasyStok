@@ -173,7 +173,7 @@ confere('H8  cartão sem leitura não afirma "Tudo em dia"; o medido mostra o qu
   assert.equal(estado.estadoDoCartao('atendimento', {}), null, 'leitura que não chegou não vira "Tudo em dia"')
   const lido = { atendimento: { estado: 'ok', dados: { itens: [{ situacao: 'Assumida', aguardaResposta: true, assumidaPorUsuarioId: 'u' }] } } }
   // #2258 (auditoria H2/H3): o mesmo nome do cartão de número, no plural certo.
-  assert.deepEqual(estado.estadoDoCartao('atendimento', lido), { texto: '1 conversa precisa de você', atencao: true })
+  assert.deepEqual(estado.estadoDoCartao('atendimento', lido), { texto: '1 conversa precisa de você', atencao: true, numero: '1' })
   assert.doesNotMatch(html, /Tudo em dia/)
 })
 

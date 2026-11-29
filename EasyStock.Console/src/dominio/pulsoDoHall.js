@@ -1,8 +1,11 @@
 import { gavetaDoDia } from './caixa'
 import { colunaDoStatusKds } from './kds'
+import { moeda } from './formato'
+import { variacaoDoVendido } from './pedidosCadastro'
 
 // Contagens da leitura atual. Não interpreta SLA sem o expediente da loja.
-const aguardandoResposta = (dados) => dados.itens.filter((c) => c.situacao === 'Assumida' && (c.aguardaResposta || !c.assumidaPorUsuarioId)).length
+const precisaDeResposta = (c) => c.situacao === 'Assumida' && (c.aguardaResposta || !c.assumidaPorUsuarioId)
+const aguardandoResposta = (dados) => dados.itens.filter(precisaDeResposta).length
 // #2055: `colunaDoStatusKds` põe o aprovado pela dona (`aprovado_baba`) em Na fila, como a Cozinha.
 const naFila = (dados) => dados.itens.filter((p) => ['aguardando', 'preparando'].includes(colunaDoStatusKds(p.status))).length
 const prontos = (dados) => dados.itens.filter((p) => p.status === 'pronto').length
@@ -13,6 +16,9 @@ const plural = (n, um, varios, mais = '') => `${n}${mais} ${n === 1 ? um : vario
 export const ROTULO_PRECISA_DE_VOCE = 'Precisa de você'
 export const precisaDeVoce = (n, mais = '') => `${n}${mais} ${n === 1 ? 'precisa' : 'precisam'} de você`
 export { plural }
+
+// #3459: o número da linha viva sai à parte, para o cartão mostrar maior; o texto inteiro não muda.
+const comNumero = (linha, n, mais = '') => (n ? { ...linha, numero: `${n}${mais}` } : linha)
 
 // #2258 (P1): `href` leva o alerta ao ponto exato do módulo; sem ele o cartão abre o módulo.
 // #2677 (H1): os lotes vencidos com saldo estão em Perdas, que lê a mesma fonte (`/perdas/vencidos`); Estoque do
@@ -30,17 +36,17 @@ export function pendenciaDoModulo(id, fontes) {
   if (id === 'atendimento') {
     const n = aguardandoResposta(dados)
     if (!n && dados.parcial) return null
-    return n ? { texto: `${plural(n, 'conversa', 'conversas', mais)} ${n === 1 ? 'precisa' : 'precisam'} de você`, atencao: true } : { texto: 'Nenhuma conversa esperando', atencao: false }
+    return n ? comNumero({ texto: `${plural(n, 'conversa', 'conversas', mais)} ${n === 1 ? 'precisa' : 'precisam'} de você`, atencao: true }, n, mais) : { texto: 'Nenhuma conversa esperando', atencao: false }
   }
   if (id === 'cozinha') {
     const n = naFila(dados)
     if (!n && dados.parcial) return null
-    return n ? { texto: `${plural(n, 'pedido', 'pedidos', mais)} no preparo`, atencao: true } : { texto: 'Fila de preparo vazia', atencao: false }
+    return n ? comNumero({ texto: `${plural(n, 'pedido', 'pedidos', mais)} no preparo`, atencao: true }, n, mais) : { texto: 'Fila de preparo vazia', atencao: false }
   }
   if (id === 'entregas') {
     const n = prontos(dados)
     if (!n && dados.parcial) return null
-    return n ? { texto: `${plural(n, 'pedido pronto', 'pedidos prontos', mais)} para sair`, atencao: true } : { texto: 'Nada pronto para sair', atencao: false }
+    return n ? comNumero({ texto: `${plural(n, 'pedido pronto', 'pedidos prontos', mais)} para sair`, atencao: true }, n, mais) : { texto: 'Nada pronto para sair', atencao: false }
   }
   if (id === 'financeiro') {
     if (dados.esquecidoAberto) return { texto: 'Caixa de outro dia aberto', atencao: true }
@@ -50,13 +56,61 @@ export function pendenciaDoModulo(id, fontes) {
   if (id === 'cardapio' && Array.isArray(dados.itens)) {
     const ativos = dados.itens.filter((item) => !item.arquivado)
     const pendentes = ativos.filter((item) => item.pendencias?.length).length
-    if (pendentes) return { texto: `${plural(pendentes, 'prato', 'pratos')} com pendência`, atencao: true, href: HASH_PRATOS_COM_PENDENCIA }
-    return { texto: `${plural(ativos.filter((item) => item.hoje).length, 'prato', 'pratos')} no cardápio de hoje`, atencao: false }
+    if (pendentes) return comNumero({ texto: `${plural(pendentes, 'prato', 'pratos')} com pendência`, atencao: true, href: HASH_PRATOS_COM_PENDENCIA }, pendentes)
+    const hoje = ativos.filter((item) => item.hoje).length
+    return comNumero({ texto: `${plural(hoje, 'prato', 'pratos')} no cardápio de hoje`, atencao: false }, hoje)
   }
   // #2258 (P1): lotes vencidos são o que a dona precisa tirar do estoque; sem a leitura não há linha.
   if (id === 'producao' && Array.isArray(dados.vencidos)) {
     const n = dados.vencidos.length
-    return n ? { texto: plural(n, 'lote vencido', 'lotes vencidos'), atencao: true, href: HASH_LOTES_VENCIDOS } : { texto: 'Nenhum lote vencido', atencao: false }
+    return n ? comNumero({ texto: plural(n, 'lote vencido', 'lotes vencidos'), atencao: true, href: HASH_LOTES_VENCIDOS }, n) : { texto: 'Nenhum lote vencido', atencao: false }
+  }
+  return null
+}
+
+// #3459: rostos da fila do Atendimento, da mesma leitura do número. "Precisa de você" usa a regra do cartão; "com a IA" é
+// a conversa automática; lead é a conversa aberta de quem ainda não tem cadastro (o sentido do Atendimento). Sem nome,
+// fica a inicial vazia: o telefone do contato nunca vira rótulo. Falha não mostra rosto velho.
+const MAX_ROSTOS = 4
+// Identidade em revisão (vínculo com o cadastro não confirmado): sem nome, como no Atendimento; nunca o telefone.
+const rosto = (c) => ({ id: c.id, nome: c.vinculoEmRevisao && !c.clienteId ? '' : c.contatoNome || '', foto: c.fotoUrl || null })
+// Leitura parcial (mais de 1000 conversas): os totais levam "+", como a linha "N+ conversas".
+const fila = (itens, mais) => {
+  const resto = itens.length - MAX_ROSTOS
+  return { rostos: itens.slice(0, MAX_ROSTOS).map(rosto), total: itens.length, totalTexto: `${itens.length}${mais}`, resto: resto > 0 ? (mais ? `${resto}+` : `+${resto}`) : '' }
+}
+export function rostosDoAtendimento(fontes) {
+  const fonte = fontes?.atendimento
+  if (!fonte || fonte.estado === 'erro' || !Array.isArray(fonte.dados?.itens)) return null
+  const { itens } = fonte.dados
+  const mais = fonte.dados.parcial ? '+' : ''
+  const leads = itens.filter((c) => c.situacao !== 'Encerrada' && !c.clienteId).length
+  return {
+    rotulo: ROTULO_PRECISA_DE_VOCE,
+    precisa: fila(itens.filter(precisaDeResposta), mais),
+    ia: fila(itens.filter((c) => c.situacao === 'Automatica'), mais),
+    leads,
+    leadsTexto: leads ? `${leads}${mais} ${leads === 1 && !mais ? 'lead' : 'leads'} sem cadastro` : '',
+    parcial: Boolean(fonte.dados.parcial),
+  }
+}
+
+// #3459: os atalhos Clientes e Pedidos com o número da tela de destino. Clientes: o total da aba Todas e as abas
+// "Sem pedido" e "Recompra". Pedidos: o resumo do período Hoje da tela Pedidos (`/api/pedidos/resumo`). Falha ou 403:
+// sem número, o cartão volta ao resumo de sempre.
+export function resumoDoAtalho(id, fontes) {
+  const fonte = fontes?.[id === 'pedidos' ? 'vendas' : id]
+  const dados = fonte?.estado === 'erro' ? null : fonte?.dados
+  if (!dados) return null
+  if (id === 'clientes' && Number.isInteger(dados.total)) {
+    const apoio = [Number.isInteger(dados.semPedido) && `${dados.semPedido} sem pedido`, Number.isInteger(dados.recompra) && `${dados.recompra} recompra`].filter(Boolean).join(' · ')
+    return { numero: String(dados.total), texto: plural(dados.total, 'cliente', 'clientes'), apoio }
+  }
+  if (id === 'pedidos' && Number.isInteger(dados.pedidos)) {
+    // Resumo rápido: a variação sem o valor de ontem entre parênteses, que fica na faixa da tela Pedidos.
+    const variacao = variacaoDoVendido(dados, 'hoje')?.texto.replace(/ \([^)]*\)$/, '')
+    const apoio = dados.pedidos ? [`${moeda(dados.vendido ?? 0)} vendidos`, variacao].filter(Boolean).join(' · ') : (variacao ?? '')
+    return { numero: String(dados.pedidos), texto: dados.pedidos ? `${plural(dados.pedidos, 'pedido', 'pedidos')} hoje` : 'Nenhum pedido hoje', apoio }
   }
   return null
 }
