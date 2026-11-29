@@ -30,7 +30,8 @@ public sealed class NotificarClienteStatusPedidoHandler(AvisoStatusPedidoCliente
 
         await aviso.EnfileirarAsync(tipo, evento.EmpresaId, mudanca.PedidoId, mudanca.StatusNovo, ct,
             respeitaPreferenciaAvisos: tipo != TipoEventoNotificacao.PedidoEntregue && mudanca.StatusNovo != StatusPedidoMapper.Cancelado,
-            mensagem: MensagemDaComanda(mudanca.StatusNovo));
+            mensagem: MensagemDaComanda(mudanca.StatusNovo),
+            mensagemSeRetirada: mudanca.StatusNovo == StatusPedidoMapper.Pronto ? MensagemProntoRetirada : null);
 
         // S26: pedido de avaliação em dois botões 30 min após a entrega. É pós-venda: respeita os avisos
         // desligados pelo cliente (o agradecimento acima é incondicional).
@@ -38,6 +39,9 @@ public sealed class NotificarClienteStatusPedidoHandler(AvisoStatusPedidoCliente
             await aviso.EnfileirarAsync(TipoEventoNotificacao.AvaliacaoSolicitada, evento.EmpresaId, mudanca.PedidoId,
                 MarcoAvaliacao, ct, EntregueEm(mudanca).Add(AtrasoAvaliacao), respeitaPreferenciaAvisos: true);
     }
+
+    /// <summary>#3466 (S88): aviso de Pronto de pedido de retirada (sem variável: o corpo já leva nome e comanda).</summary>
+    public const string MensagemProntoRetirada = "Seu pedido está pronto para retirar na loja.";
 
     /// <summary>Marco da chave de idempotência do pedido de avaliação (um por pedido).</summary>
     public const string MarcoAvaliacao = "avaliacao";

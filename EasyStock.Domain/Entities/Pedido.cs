@@ -94,6 +94,9 @@ namespace EasyStock.Domain.Entities
         /// </summary>
         public string? Canal { get; set; }
 
+        /// <summary>#3466 (S88, E2-01 da #2944): entrega ou retirada na loja. Pedido anterior à coluna lê <see cref="ModalidadeDoPedido.Entrega"/>.</summary>
+        public ModalidadeDoPedido Modalidade { get; set; }
+
         /// <summary>#2928: anúncio que valia quando o pedido nasceu; não muda depois. Nula sem anúncio.</summary>
         public OrigemAnuncio? OrigemAnuncio { get; private set; }
 

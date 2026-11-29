@@ -1,4 +1,5 @@
-﻿using EasyStock.Domain.ValueObjects;
+﻿using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Infra.Postgre.Data.Configurations
 {
@@ -37,6 +38,7 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
             b.Property(p => p.Observacoes).HasColumnType("text");
             b.Property(p => p.Origem).HasMaxLength(20);
             b.Property(p => p.Canal).HasMaxLength(20);
+            b.Property(p => p.Modalidade).HasDefaultValue(ModalidadeDoPedido.Entrega); // #3466: default no banco, linha antiga lê Entrega
             b.OwnsOne(p => p.OrigemAnuncio, OrigemAnuncioMapeamento.Mapear); // #2928
             b.Property(p => p.MobileOrderId).HasMaxLength(64);
             b.Property(p => p.AvaliacaoSolicitadaEm)

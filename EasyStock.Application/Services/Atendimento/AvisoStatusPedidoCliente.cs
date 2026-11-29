@@ -48,6 +48,7 @@ public sealed class AvisoStatusPedidoCliente(
     /// Enfileira o aviso <paramref name="tipo"/> do pedido. <paramref name="marco"/> identifica o fato no pedido
     /// (status novo, ou <c>pago</c>) e compõe a chave de idempotência. Retorna se enfileirou.
     /// </summary>
+    /// <param name="mensagemSeRetirada">#3466 (S88): substitui <paramref name="mensagem"/> quando o pedido é de retirada.</param>
     /// <param name="enviarApos">Quando informado, a mensagem só sai a partir desse instante (S26).</param>
     /// <param name="pagamentoManual">
     /// #2004: pagamento recebido pela equipe (na porta). O "recebemos seu pagamento" não sai com o pedido já em entrega ou
@@ -59,7 +60,7 @@ public sealed class AvisoStatusPedidoCliente(
     public async Task<bool> EnfileirarAsync(
         TipoEventoNotificacao tipo, Guid empresaId, Guid pedidoId, string marco, CancellationToken ct,
         DateTime? enviarApos = null, bool respeitaPreferenciaAvisos = false, string? previsao = null,
-        string? mensagem = null, bool pagamentoManual = false)
+        string? mensagem = null, bool pagamentoManual = false, string? mensagemSeRetirada = null)
     {
         // O dispatcher de integração roda sem claim JWT: sem o tenant, o filtro global e a RLS zeram a busca.
         if (logistica is not null && logistica.EmpresaDemonstracaoId != Guid.Empty && empresaId == logistica.EmpresaDemonstracaoId)
@@ -75,6 +76,10 @@ public sealed class AvisoStatusPedidoCliente(
 
         if (tipo == TipoEventoNotificacao.PedidoPagoConfirmado && pedido.StatusEnum == StatusPedido.Cancelado)
             return false;
+
+        // #3466 (S88): o texto de retirada vale só quando o pedido é de retirada; senão segue a mensagem de sempre.
+        if (mensagemSeRetirada is not null && pedido.Modalidade == ModalidadeDoPedido.Retirada)
+            mensagem = mensagemSeRetirada;
 
         if (tipo == TipoEventoNotificacao.PedidoPagoConfirmado && pagamentoManual
             && pedido.StatusEnum is StatusPedido.SaiuParaEntrega or StatusPedido.Entregue)
