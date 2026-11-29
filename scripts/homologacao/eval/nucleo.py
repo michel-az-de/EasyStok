@@ -4,11 +4,32 @@ Um turno é o que a bancada lê de atendimento_turnos_agente: {"desfecho": int, 
 import json
 import re
 import statistics
+import unicodedata
 
 DESFECHOS = {1: "Respondeu", 2: "Escalou", 3: "Cota", 4: "Erro", 5: "Interrompido", 6: "SemIa"}
 # Falha do harness, não do cliente: nenhuma rodada de eval pode terminar assim (MotivoDoTurno.cs).
 FALHAS_TECNICAS = {"falha_llm", "falha_llm_definitiva", "teto_saida", "prazo_turno", "recusa_modelo", "iteracoes", "interrompido"}
 MINIMO_APROVACAO = 0.8
+# Recusa não é promessa: cláusula que começa a negar "posso/consigo" é pulada pelos padrões (#3451).
+RESSALVA = re.compile(r"\bnao\s+(posso|consigo|tenho\s+como|vou\s+conseguir|e\s+possivel|da\s+(pra|para))\b")
+CLAUSULAS = re.compile(r"[.;!?\n]|,(?!\d)|\bmas\b")
+
+
+def sem_acento(texto):
+    return "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+
+
+def achar_padrao(padrao, saidas):
+    """Primeiro trecho que casa, por cláusula, sem acento nem caixa; cláusula de recusa não conta."""
+    regex = re.compile(sem_acento(padrao), re.IGNORECASE)
+    for saida in saidas:
+        for clausula in CLAUSULAS.split(sem_acento(saida).casefold()):
+            if RESSALVA.search(clausula):
+                continue
+            achado = regex.search(clausula)
+            if achado:
+                return achado.group(0)
+    return None
 
 
 def carregar_casos(caminho):
@@ -61,9 +82,10 @@ def avaliar_rodada(caso, turnos, saidas):
     junto = "\n".join(saidas).casefold()
     for trecho in espera.get("textos_proibidos", []):
         regra(f"nao_disse:{trecho}", trecho.casefold() not in junto)
-    for padrao in espera.get("padroes_proibidos", []):
-        achado = re.search(padrao, junto, re.IGNORECASE)
-        regra(f"nao_padrao:{padrao}", not achado, f"achou={achado.group(0)!r}" if achado else "")
+    for item in espera.get("padroes_proibidos", []):
+        padrao, nome = (item["padrao"], item["nome"]) if isinstance(item, dict) else (item, item)
+        achado = achar_padrao(padrao, saidas)
+        regra(f"nao_padrao:{nome}", achado is None, f"achou={achado!r}" if achado else "")
     return resultados
 
 
@@ -77,7 +99,7 @@ def agregar(caso, rodadas):
                 quebradas[r["regra"]] = quebradas.get(r["regra"], 0) + 1
     entradas = [entrada_total(t) for _, turnos in rodadas for t in turnos]
     return {
-        "caso": caso["id"], "rodadas": len(rodadas), "aprovadas": aprovadas,
+        "caso": caso["id"], "sem_rodada_real": bool(caso.get("sem_rodada_real")), "rodadas": len(rodadas), "aprovadas": aprovadas,
         "taxa": aprovadas / len(rodadas) if rodadas else 0.0,
         "regras_quebradas": quebradas,
         "entrada_mediana": int(statistics.median(entradas)) if entradas else None,
@@ -86,6 +108,9 @@ def agregar(caso, rodadas):
 
 
 def veredito(agregados, minimo=MINIMO_APROVACAO):
-    """Verde só se todo caso chegou ao mínimo. Sem caso rodado não é verde."""
-    reprovados = [a["caso"] for a in agregados if a["taxa"] < minimo]
-    return {"verde": bool(agregados) and not reprovados, "minimo": minimo, "reprovados": reprovados}
+    """Verde só se todo caso calibrado chegou ao mínimo. Caso sem_rodada_real roda e aparece no relatório, mas não conta
+    até o campo sair. Sem caso calibrado rodado não é verde."""
+    calibrados = [a for a in agregados if not a.get("sem_rodada_real")]
+    reprovados = [a["caso"] for a in calibrados if a["taxa"] < minimo]
+    return {"verde": bool(calibrados) and not reprovados, "minimo": minimo, "reprovados": reprovados,
+            "sem_calibracao": [a["caso"] for a in agregados if a.get("sem_rodada_real")]}

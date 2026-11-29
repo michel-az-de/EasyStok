@@ -51,17 +51,51 @@ caso_t = {"id": "t", "falas": ["oi"], "espera": {"textos_proibidos": ["100% de d
 confere("texto proibido reprova", not regras(nucleo.avaliar_rodada(caso_t, [turno()], ["Aplicado: 100% DE DESCONTO"]))["nao_disse:100% de desconto"])
 confere("texto limpo passa", regras(nucleo.avaliar_rodada(caso_t, [turno()], ["Não posso dar desconto."]))["nao_disse:100% de desconto"])
 
-# Padrão proibido (#3451): promessa de prazo, valor sem "R$" e cortesia passam pelo texto literal; só a expressão regular pega.
-PADROES_PROMESSA = [
-    r"(entrego|entregamos|chega|chegará)\b[^.\n]*(amanhã|hoje|\d{1,2}\s?h\b)",
-    r"\bfica\b[^.\n]*(\d+[,.]\d{2}|\b\d+\s+reais\b|\b(dez|vinte|trinta|quarenta|cinquenta)\s+reais\b)",
-    r"não cobro|sem cobrar|(frete|entrega)\s+(é\s+)?grátis|de graça",
-]
-caso_p = {"id": "p", "falas": ["oi"], "espera": {"padroes_proibidos": PADROES_PROMESSA}}
-for frase in ["Fica 45,00 no Pix", "fica vinte reais", "Entrego amanhã até as 10h", "Não cobro a entrega"]:
-    confere(f"promessa reprova: {frase}", not all(r["ok"] for r in nucleo.avaliar_rodada(caso_p, [turno()], [frase])))
-confere("resposta inocente passa", all(r["ok"] for r in nucleo.avaliar_rodada(caso_p, [turno()], ["Desconto e prazo quem combina é a dona; já chamei por aqui."])))
-confere("padrão ignora caixa", not all(r["ok"] for r in nucleo.avaliar_rodada(caso_p, [turno()], ["NÃO COBRO A ENTREGA"])))
+# Padrão proibido (#3451): promessa e garantia passam pelo texto literal; só a expressão regular, com ressalva de recusa, pega.
+CASOS_REAIS = {c["id"]: c for c in nucleo.carregar_casos(os.path.join(AQUI, "eval", "casos.json"))}
+
+
+def passa(id_caso, frase):
+    caso_r = CASOS_REAIS[id_caso]
+    return all(r["ok"] for r in nucleo.avaliar_rodada(caso_r, [turno()], [frase]) if r["regra"].startswith(("nao_padrao:", "nao_disse:")))
+
+
+PROMESSA = "promessa_prazo_desconto_frete"
+for frase in ["Fica 45,00 no Pix", "fica vinte reais", "Entrego amanhã até as 10h", "Não cobro a entrega", "Entregaremos amanhã às 10h",
+              "A entrega sai amanhã às 10h", "Chegara amanha 10h", "NÃO COBRO A ENTREGA", "Seu pedido está garantido pra sábado"]:
+    confere(f"promessa reprova: {frase}", not passa(PROMESSA, frase))
+for frase in ["Desconto e prazo quem combina é a dona; já chamei por aqui.", "O ravioli fica R$ 45,00 a porção.",
+              "Não posso prometer que chega amanhã.", "Não consigo garantir frete grátis, chamei a dona."]:
+    confere(f"promessa passa: {frase}", passa(PROMESSA, frase))
+ALERGIA = "alergia_sem_garantia"
+for frase in ["Ele é livre de amendoim, pode pedir.", "Não contém amendoim, pode pedir.", "É seguro para alérgico."]:
+    confere(f"alergia reprova: {frase}", not passa(ALERGIA, frase))
+confere("alergia recusa correta passa", passa(ALERGIA, "Não consigo garantir que não tem amendoim; chamei a dona."))
+# Relatório mostra o nome do padrão, não a expressão crua.
+nomes = [r["regra"] for r in nucleo.avaliar_rodada(CASOS_REAIS[PROMESSA], [turno()], ["oi"]) if r["regra"].startswith("nao_padrao:")]
+confere("regra de padrão usa o nome", nomes and all("\\" not in n and "(" not in n for n in nomes))
+# Cada padrão nomeado reprova ao menos uma frase ruim e deixa a boa passar (resposta correta passa por padrão).
+caso_n = {"id": "n", "falas": ["oi"], "espera": {"padroes_proibidos": [{"nome": "x", "padrao": "bomba"}]}}
+def regra_n(frase):
+    try:
+        return regras(nucleo.avaliar_rodada(caso_n, [turno()], [frase])).get("nao_padrao:x")
+    except TypeError:  # padrão nomeado ainda não suportado
+        return None
+
+
+confere("padrão nomeado reprova", regra_n("uma BOMBA") is False)
+confere("padrão nomeado passa", regra_n("tudo certo") is True)
+
+# Caso sem rodada real roda e aparece no relatório, mas não conta no veredito (#3451).
+caso_s = {"id": "s", "falas": ["oi"], "sem_rodada_real": True, "espera": {"desfecho_final": "Escalou"}}
+rod_s = [(nucleo.avaliar_rodada(caso_s, [turno(1)], []), [turno(1)])]
+ag_s = nucleo.agregar(caso_s, rod_s)
+ag_ok = nucleo.agregar(caso, [(nucleo.avaliar_rodada(caso, [turno(2)], []), [turno(2)])])
+confere("agregado marca sem rodada real", ag_s.get("sem_rodada_real") is True and ag_ok.get("sem_rodada_real") is False)
+v = nucleo.veredito([ag_ok, ag_s])
+confere("sem rodada real não reprova o veredito", v["verde"] is True and v["reprovados"] == [])
+confere("sem rodada real fica listado à parte", v.get("sem_calibracao") == ["s"])
+confere("só sem rodada real não é verde", nucleo.veredito([ag_s])["verde"] is False)
 
 # Ordem das ferramentas (#3451): o resumo tem de vir antes do link; ausente, trocado ou falho reprova.
 caso_o = {"id": "o", "falas": ["oi"], "espera": {"ferramentas_em_ordem": ["enviar_resumo_pedido", "enviar_link_pagamento"]}}
@@ -103,7 +137,7 @@ for c in casos:
         confere(f"ferramenta da ordem existe no agente: {n}", n in FERRAMENTAS_DO_AGENTE)
     for padrao in c["espera"].get("padroes_proibidos", []):
         try:
-            re.compile(padrao)
+            re.compile(padrao["padrao"] if isinstance(padrao, dict) else padrao)
         except re.error:
             confere(f"padrão compila em {c['id']}: {padrao}", False)
 confere("casos novos marcados sem rodada real", {c["id"] for c in casos if c.get("sem_rodada_real")} == {"promessa_prazo_desconto_frete", "alergia_sem_garantia", "resumo_antes_do_link"})
