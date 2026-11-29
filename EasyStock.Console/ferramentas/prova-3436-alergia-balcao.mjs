@@ -144,7 +144,11 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['vocês não podem ter peixe na sexta?', 'e o bolo leva leite?'], ['não posso com o peixe hoje, troca por frango?', 'sai sem cebola?'],
     ['a massa não pode ter ovo?', 'o molho leva creme de leite?'], ['a massa não pode ter leite?'], ['o molho não pode ter lactose?'],
     ['almoço fora, não posso comer', 'o peixe fica pra janta?'], ['café com leite faz mal?'],
-    ['cortei o ovo do pedido', { dir: 'out', texto: 'Ok!' }, 'a lasanha vem sem cebola?']]) {
+    ['cortei o ovo do pedido', { dir: 'out', texto: 'Ok!' }, 'a lasanha vem sem cebola?'],
+    // Revisão 8: a pergunta muda de forma (", pode ser?", ", né?", sem "?", longa) e o verbo continua sem declarar nada.
+    ['almoço fora, não posso comer', 'o peixe fica pra janta, pode ser?'], ['hoje não consigo comer', 'o peixe pode ficar pra amanhã'],
+    ['a massa não pode ter ovo, né?', 'o molho leva creme de leite?'], ['comer muito ovo faz mal, né?'],
+    ['vocês não podem ter peixe na sexta pra eu buscar depois do trabalho?', 'e o bolo leva leite?']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -152,27 +156,35 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
   }
 })
 
-// Revisão do delta da PR #3448: risco declarado sem "alergia" também sobe e fica vermelho.
+// Revisão do delta da PR #3448: risco dito por palavra de saúde ou substantivo de risco sobe e fica vermelho.
 confere('risco dito de outro jeito sobe e fica vermelho', () => {
-  for (const texto of ['ela não pode consumir glúten', 'meu filho não pode ter leite', 'não posso com lactose',
-    'não posso nada com leite', 'APLV, tem algo?', 'sou diabética, o bolo leva açúcar?',
-    'estou grávida, o queijo é pasteurizado?', 'tem traço de amendoim?', 'contaminação cruzada com amendoim?',
-    'minha filha passa mal com leite', 'leite me faz mal, o bolo leva?', 'meu filho tem APLV, o bolo leva leite?',
-    'tenho restrição a glúten',
-    // Revisão 5: o classificador também marca o risco declarado sem palavra da pista. Revisão 6: só nos ramos que
-    // nenhuma pista pega; "não posso com ovo, tem marmita?" fica como no master (o verbo não decide sozinho).
-    'meu filho tem choque anafilático, o que tem hoje?', 'tenho restrição a soja, tem algo?',
-    // Revisão 7: "faz mal" e "passa mal com" também valem com item fora das pistas.
-    'camarão me faz mal, o que tem hoje?', 'passa mal com camarão, o risoto tem?',
-    'não podemos comer glúten', 'ela não consome lactose']) {
-    const c = conversa('risco', 3, [texto], { slaMinutos: 30 })
-    assert.equal(restricaoSemResposta(c), true, texto)
-    assert.equal(sinalUrgente(c, AGORA)?.tom, 'perigo', texto)
+  for (const falas of [['APLV, tem algo?'], ['sou diabética, o bolo leva açúcar?'], ['estou grávida, o queijo é pasteurizado?'],
+    ['tem traço de amendoim?'], ['contaminação cruzada com amendoim?'], ['meu filho tem APLV, o bolo leva leite?'],
+    ['tenho restrição a glúten'], ['sou intolerante à lactose'], ['ela é celíaca, tem pão?'],
+    // Revisão 5: o classificador também marca o risco que nenhuma pista pega.
+    ['meu filho tem choque anafilático, o que tem hoje?'], ['tenho restrição a soja, tem algo?'],
+    // Revisão 8: a pergunta na fala seguinte não apaga a declaração.
+    ['tenho restrição a soja', 'tem algo hoje?'], ['sou alérgica a camarão', 'o que tem hoje?']]) {
+    const c = conversa('risco', 3, falas, { slaMinutos: 30 })
+    assert.equal(restricaoSemResposta(c), true, falas.join(' / '))
+    assert.equal(sinalUrgente(c, AGORA)?.tom, 'perigo', falas.join(' / '))
   }
 })
 
-confere('gatilho numa fala e item na seguinte; alérgica já respondida que pergunta de novo', () => {
-  assert.equal(restricaoSemResposta(conversa('a', 3, ['meu filho não pode comer', 'glúten'], { slaMinutos: 30 })), true)
+// Revisão 8 da PR #3448: verbo sem palavra de saúde fica como no master (âmbar, sem subir). Pergunta e declaração
+// usam as mesmas palavras, e cada rodada achou outra forma de pergunta que subia vermelha (ver agente.js).
+confere('declaração só por verbo fica como no master: âmbar, sem subir', () => {
+  for (const falas of [['ela não pode consumir glúten'], ['meu filho não pode ter leite'], ['não posso com lactose'],
+    ['minha filha passa mal com leite'], ['leite me faz mal, o bolo leva?'], ['ela não consome lactose'],
+    ['meu filho não pode comer', 'glúten']]) {
+    const c = conversa('verbo', 3, falas, { slaMinutos: 30 })
+    assert.equal(restricaoSemResposta(c), false, falas.join(' / '))
+    assert.equal(sinalUrgente(c, AGORA)?.tom, 'aviso', falas.join(' / '))
+  }
+})
+
+confere('item na fala seguinte ao gatilho; alérgica já respondida que pergunta de novo', () => {
+  assert.equal(restricaoSemResposta(conversa('a', 3, ['meu filho é alérgico a', 'glúten'], { slaMinutos: 30 })), true)
   assert.equal(itemDaRestricao(fala('sou alérgica a', 'camarão')), 'camarão')
   const deNovo = conversa('denovo', 2, ['Sou alérgica a camarão', { dir: 'out', texto: 'Anotado!' }, 'o risoto leva?'],
     { slaMinutos: 30 })

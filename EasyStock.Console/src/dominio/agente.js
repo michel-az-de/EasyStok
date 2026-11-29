@@ -166,30 +166,19 @@ const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
 const NOME_SOLTO = new RegExp(NOME, 'g')
 // Risco declarado, sem a flag g (test não guarda lastIndex). Falso negativo fica como no master (âmbar, sem
-// subir); falso positivo seria regressão. Sozinha, só a palavra de alergia ou de saúde (#1613). Todo verbo exige um
-// item da lista fechada logo depois: "não pode comer/ter/com X", "não come X" (PADRAO_FORTE), "passa mal com X",
-// "X me faz mal", "reação a X", "restrição a X", "traço de X", "contaminação com X". "Não pode ter atraso", "não
-// faz mal", "não como carne" e prato com alérgeno ("risoto de frutos do mar") não bastam. O gatilho só precisa do
-// primeiro alérgeno (um item, não a lista): tempo linear em texto enorme (revisão 5). Só depois de um verbo de comer
-// o item pode vir na fala seguinte ("não pode comer" + "glúten"); "hoje não consigo" + "os ovos de páscoa…" não é
-// declaração (revisão 6). Pergunta não é declaração: com "?" até 40 letras depois do item, sem vírgula ou ponto no
-// meio, o verbo não conta ("vocês não podem ter peixe na sexta?", "a massa não pode ter leite?"); a janela fixa
-// mantém o tempo linear. "Com" só vale sem artigo ("não posso com lactose"; "com o peixe hoje" é o prato), e
-// "cortei" fica só no rótulo ("cortei o ovo do pedido") (revisão 7).
+// subir); falso positivo seria regressão. Por isso o vermelho exige a palavra de saúde dita pela cliente (alergia,
+// intolerância, celíaca, APLV, anafilaxia, diabetes, gravidez, amamentação; #1613) ou um substantivo de risco com
+// item da lista fechada logo depois ("restrição a X", "reação a X", "traço de X", "contaminação com X"). Verbo não
+// basta ("não pode comer/ter X", "não come X", "X faz mal", "passa mal com X"): pergunta e declaração usam as mesmas
+// palavras ("vocês não podem ter peixe na sexta?", "almoço fora, não posso comer" + "o peixe fica pra janta?"), e
+// oito rodadas de revisão da PR #3448 acharam sempre outra forma. Essas frases seguem no rótulo (PADRAO_FORTE) e
+// no âmbar, como no master. Um item só, sem lista: tempo linear em texto enorme (revisão 5).
 const ITEM_RISCO = `${ARTIGO}(?:${ITENS})\\b`
-const NAO_PERGUNTA = '(?![^.,;!?]{0,40}\\?)'
-const DECLARADO = ITEM_RISCO + NAO_PERGUNTA
-const INGERIR = '(?:comer|beber|tomar|ingerir|consumir)\\s+'
-// Ramos que nenhuma pista do classificador pega: só eles marcam a restrição por conta própria (revisões 6 e 7).
-const RISCO_SEM_PISTA = '\\banafila\\w*|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + DECLARADO
-  + '|\\bpassam?\\s+mal\\s+com\\s+' + DECLARADO
-  + '|\\b(?:' + ITENS + ')\\s+(?:me\\s+|lhe\\s+|te\\s+|nos\\s+)?faz(?:em)?\\s+mal\\b' + NAO_PERGUNTA
+// Os mesmos ramos de substantivo valem no classificador: nenhuma pista pega "anafilático" nem "restrição a soja".
+const RISCO_SEM_PISTA = '\\banafila\\w*|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + ITEM_RISCO
   + '|\\btracos?\\s+(?:de\\s+)?' + ITEM_RISCO + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + ITEM_RISCO
 const GATILHO_SEM_PISTA = new RegExp(RISCO_SEM_PISTA)
 const GATILHO_FORTE = new RegExp('\\b(?:alergi|alergic|intoleran|aplv|celiac|diabet|gestant|amament)\\w*|\\bgravid(?:[ao]s?|ez)\\b'
-  + '|' + PODE + INGERIR + '(?:\\.\\s+)?' + DECLARADO + '|' + PODE + '(?:ter|nada\\s+com)\\s+' + DECLARADO
-  + '|\\bnao\\s+(?:pode|posso|podem|podemos)\\s+(?:com\\s+)?(?:' + ITENS + ')\\b' + NAO_PERGUNTA
-  + '|' + COME + DECLARADO + '|\\bparei\\s+(?:com|de\\s+comer|de\\s+tomar)\\s+' + DECLARADO
   + '|' + RISCO_SEM_PISTA)
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
@@ -401,8 +390,8 @@ export function classificarIntencao(conversa) {
   // não pode perder para um casamento de palavra menos específico. Só a
   // pista de RESTRICAO propriamente dita ou uma frase marcada como segura
   // furam esta checagem primeiro.
-  // #3436 (revisões 5 e 6 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
-  // também é restrição; o verbo ("não pode ter ovo?") não decide sozinho, a pista e o gatilho conferem juntos.
+  // #3436 (revisões 5 a 8 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
+  // também é restrição; verbo nenhum decide sozinho.
   if (pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
   // #1613: restrição (por pista) antes do pedido especial: "sou celíaca, posso
