@@ -169,8 +169,12 @@ public sealed partial class PedidoConversaConcorrenciaTests
 
         var recusa = await client.PostAsJsonAsync($"{Rota(token)}/confirmar", new { estado.Revisao });
 
-        recusa.StatusCode.Should().Be(HttpStatusCode.Conflict, await recusa.Content.ReadAsStringAsync());
-        (await Estado(client, token)).EntregaACombinar.Should().BeTrue();
+        var corpo = await recusa.Content.ReadAsStringAsync();
+        recusa.StatusCode.Should().Be(HttpStatusCode.Conflict, corpo);
+        corpo.Should().Contain("12,00");
+        var depois = await Estado(client, token);
+        depois.Revisao.Should().BeGreaterThan(estado.Revisao);
+        depois.EntregaACombinar.Should().BeTrue();
     }
 
     private static async Task MudarPreco<T>(WebApplicationFactory<Program> factory, Guid id, decimal preco) where T : class
