@@ -9,7 +9,7 @@
 // apareciam funcionando. Este arquivo decide O QUE fazer quando a mensagem
 // chega; quem aplica a decisão no estado é `aplicacao/casos/simulacao.js`.
 
-import { GATILHOS, regraDoGatilho, textoDaRegra } from './automacao'
+import { GATILHOS, reciboDoPedido, regraDoGatilho, textoDaRegra } from './automacao'
 import { motivoDaPassagem } from './automatico'
 import {
   ACOES, INTENCOES, acaoSugerida, classificarIntencao, itensSemSaldoCitados,
@@ -140,7 +140,12 @@ export function respostaParaMensagemDeCliente({
     const faixa = janelaBruta ? faixaParaCliente(janelaBruta, agora) : 'o horário combinado'
     return {
       respostaAutomatica: recibo
-        ? { texto: textoDaRegra(recibo, { nome: primeiroNome(conversaComMensagem.nome), faixa }), regraId: recibo.id }
+        ? { texto: textoDaRegra(recibo, {
+          nome: primeiroNome(conversaComMensagem.nome),
+          faixa,
+          pedido: conversaComMensagem.pedido?.numero,
+          ...reciboDoPedido(conversaComMensagem.pedido, catalogo.cardapio, agora),
+        }), regraId: recibo.id }
         : null,
       passarParaDona: null,
       concilia: true,

@@ -18,7 +18,7 @@ registerHooks({
   },
 })
 const base = process.env.PROVA_SRC ? pathToFileURL(process.env.PROVA_SRC.replace(/[\\/]?$/, '/')) : new URL('../src/', import.meta.url)
-const { GATILHOS_DA_API, REGRAS_PADRAO, bloqueioDaAutomatica } = await import(new URL('dominio/automacao.js', base).href)
+const { GATILHOS, GATILHOS_DA_API, REGRAS_PADRAO, bloqueioDaAutomatica } = await import(new URL('dominio/automacao.js', base).href)
 const { regraDaApi } = await import(new URL('infra/api/traducaoRespostas.js', base).href)
 
 let falhas = 0
@@ -27,11 +27,20 @@ const caso = (nome, fn) => { try { fn(); console.log(`ok   ${nome}`) } catch (e)
 const semRegra = Object.keys(GATILHOS_DA_API).map((gatilho) => regraDaApi({ gatilho, ligada: false, texto: null }))
 
 caso('A1: nenhuma sugestão nasce bloqueada pelo Salvar', () => {
-  for (const r of semRegra) assert.equal(bloqueioDaAutomatica(r.sugestao ?? ''), null, `${r.nome}: sugestão ${JSON.stringify(r.sugestao)}`)
+  for (const r of semRegra) assert.equal(bloqueioDaAutomatica(r.sugestao ?? '', true, r.gatilho), null, `${r.nome}: sugestão ${JSON.stringify(r.sugestao)}`)
+})
+
+// Só estas duas nascem bloqueadas, por marcador de demonstração ({linkCardapio}, {abre}). Qualquer outro padrão
+// bloqueado (ex.: o recibo, #3461, com chaves que a tela não conhecia) não pode sumir calado da prova.
+const COM_MARCADOR_DE_DEMO = [GATILHOS.PRIMEIRO_CONTATO, GATILHOS.FORA_DO_HORARIO]
+caso('A1: nenhum texto padrão fora Primeira resposta e Fora do horário nasce bloqueado', () => {
+  for (const p of REGRAS_PADRAO.filter((p) => p.texto && !COM_MARCADOR_DE_DEMO.includes(p.gatilho))) {
+    assert.equal(bloqueioDaAutomatica(p.texto, true, p.gatilho), null, `${p.nome}: texto padrão bloqueado`)
+  }
 })
 
 caso('A1: as regras com texto de demonstração preenchível seguem com a sugestão', () => {
-  const preenchiveis = REGRAS_PADRAO.filter((p) => p.texto && !bloqueioDaAutomatica(p.texto)).map((p) => p.gatilho)
+  const preenchiveis = REGRAS_PADRAO.filter((p) => p.texto && !bloqueioDaAutomatica(p.texto, true, p.gatilho)).map((p) => p.gatilho)
   assert.ok(preenchiveis.length >= 4, 'pelo menos as 4 regras sem marcador solto')
   for (const r of semRegra.filter((r) => preenchiveis.includes(r.gatilho))) {
     assert.equal(r.sugestao, REGRAS_PADRAO.find((p) => p.gatilho === r.gatilho).texto, `${r.nome} mantém a sugestão`)

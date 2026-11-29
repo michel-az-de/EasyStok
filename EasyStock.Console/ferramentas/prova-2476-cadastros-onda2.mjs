@@ -74,7 +74,7 @@ assert.equal(bloqueioDaAutomatica('Abrimos {abre}. {linkCardapio}'), 'Troque ou 
 assert.equal(bloqueioDaAutomatica('Cardápio: {linkCardapio}', false), 'Tem {linkCardapio}, que o EasyStok não preenche: assim ela não liga.', 'Quem não edita não recebe ordem de editar')
 // A trava no componente (o Chromium da prova-2476-automaticas-navegador cobre a Aba; o modal segue a mesma regra).
 const modalAutomacoes = ler('features/automacoes/ModalAutomacoes.jsx')
-assert.match(modalAutomacoes, /const naoLiga = !regra\.ativa && fonteApi && Boolean\(bloqueioDaAutomatica\(regra\.texto\)\)/, 'Só trava ligar; desligar segue livre')
+assert.match(modalAutomacoes, /const naoLiga = !regra\.ativa && fonteApi && Boolean\(bloqueioDaAutomatica\(regra\.texto, true, regra\.gatilho\)\)/, 'Só trava ligar; desligar segue livre')
 assert.match(modalAutomacoes, /disabled=\{!editavel \|\| naoLiga\}/, 'Chave travada com variável solta')
 assert.match(ler('componentes/EditorDeAutomatica.jsx'), /disabled=\{!alterado \|\| !rascunho\.trim\(\) \|\| salvando \|\| Boolean\(bloqueio\)\}/, 'Salvar travado com variável solta')
 assert.match(modalAutomacoes, /aria-describedby=\{naoLiga \? idBloqueio : undefined\}/, 'A chave travada aponta o motivo')

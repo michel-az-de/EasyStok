@@ -22,7 +22,7 @@
 // auditoria/decisoes/24-f7-simulacoes.md).
 import * as acao from '../acoes'
 import { respostaParaMensagemDeCliente } from '../../dominio/simulacoes'
-import { GATILHOS, contextoDePrevia, regraDoGatilho, textoDaRegra } from '../../dominio/automacao'
+import { GATILHOS, contextoDePrevia, reciboDoPedido, regraDoGatilho, textoDaRegra } from '../../dominio/automacao'
 import { aplicarPagamento, liberaEsteira } from '../../dominio/cobranca'
 import { indiceDoPasso } from '../../dominio/esteira'
 import { janelaPorId } from '../../dominio/entrega'
@@ -451,7 +451,10 @@ export const casosSimulacao = {
     const janela = janelaPorId(estado.catalogo.janelas, conversa.pedido.janela)
     // `agora` aplica o respiro (RN-06, RN-22, US-028) dentro de contextoDePrevia.
     const resposta = recibo
-      ? { texto: textoDaRegra(recibo, contextoDePrevia(conversa, janela?.faixa, agora)), regraId: recibo.id }
+      ? { texto: textoDaRegra(recibo, {
+        ...contextoDePrevia(conversa, janela?.faixa, agora),
+        ...reciboDoPedido({ ...conversa.pedido, cobranca }, estado.catalogo.cardapio, agora),
+      }), regraId: recibo.id }
       : null
     return comPagamentoReconhecidoLocal(estado, id, cobranca, resposta, { agora, mensagemId })
   },

@@ -38,7 +38,7 @@ export function regraDaApi(r) {
     gatilhoApi: r.gatilho,
     ativa: Boolean(r.ligada),
     texto: r.texto ?? '',
-    sugestao: r.texto || !padrao?.texto || bloqueioDaAutomatica(padrao.texto) ? null : padrao.texto,
+    sugestao: r.texto || !padrao?.texto || bloqueioDaAutomatica(padrao.texto, true, padrao.gatilho) ? null : padrao.texto,
     alteradaEm: r.alteradaEm ?? null,
   }
 }

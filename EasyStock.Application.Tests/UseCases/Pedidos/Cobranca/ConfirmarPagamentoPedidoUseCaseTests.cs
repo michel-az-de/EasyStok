@@ -558,6 +558,22 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         await f.ConversaRepo.Received(1).ObterPorIdAsync(f.EmpresaId, conversaId, Arg.Any<CancellationToken>());
     }
 
+    // S89 (plano 24, aceite): pago duas vezes publica o PedidoPagoEvent uma vez só; é ele que dispara o recibo no WhatsApp.
+    [Fact]
+    public async Task PagoDuasVezes_PublicaOEventoDePagoUmaVez()
+    {
+        var f = new CobrancaPedidoFixture();
+        f.AdicionarOnline(conversaId: Guid.NewGuid());
+        var uc = f.Confirmar();
+
+        await uc.ExecuteAsync(Aprovado(f.Pedido.Id));
+        await uc.ExecuteAsync(Aprovado(f.Pedido.Id) with { PagamentoExternoId = "pay-10" });
+
+        await f.Publicador.Received(1).PublicarAsync(
+            f.EmpresaId, PedidoPagoEvent.TipoEvento, "pedido", f.Pedido.Id,
+            Arg.Any<PedidoPagoEvent>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task SegundoPagamento_NaCobrancaCanceladaComPedidoPago_EstornaENaoRegistra()
     {

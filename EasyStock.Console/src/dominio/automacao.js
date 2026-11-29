@@ -7,6 +7,9 @@
 import { faixaParaCliente, preencherFaixa } from './entrega'
 import { rotaDoCardapioLink } from './cardapioLink'
 import { descreverProximaAbertura, proximaAbertura } from './funcionamento'
+import { nomeDoMeio } from './cobranca'
+import { FUSO, moeda } from './formato'
+import { itensDetalhados } from './pedido'
 
 export const GATILHOS = {
   PRIMEIRO_CONTATO: 'primeiro-contato',
@@ -78,7 +81,7 @@ export const REGRAS_PADRAO = [
     ativa: true,
     // #2734 (T8): o mesmo texto que o EasyStok usa enquanto a dona não grava o dela
     // (RegraAutomatica.TextoPadraoPagamentoConfirmado). Copiar, não reescrever.
-    texto: 'Oi, {nome}! Pagamento recebido. Seu pedido está confirmado para {faixa}.',
+    texto: 'Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total}, {forma_pagamento} em {data}. Pronto para {faixa}.',
   },
   {
     id: 'agradecimento',
@@ -101,9 +104,23 @@ export const REGRAS_PADRAO = [
 export const regraDoGatilho = (regras, gatilho) =>
   regras.find((r) => r.gatilho === gatilho && r.ativa) ?? null
 
+// #3461: o texto de antes do recibo. Sem dado do pedido o servidor cai nele; a demonstração faz o mesmo.
+const TEXTO_SEM_RECIBO = 'Oi, {nome}! Pagamento recebido. Seu pedido está confirmado para {faixa}.'
+
+// Espelha RegraAutomatica.Renderizar: com chave do recibo e recibo incompleto (ou sem {pedido}) cai no texto sem recibo,
+// seja o padrão ou o da loja; só o padrão sem a forma de pagamento usa o texto sem a forma.
+const TEXTO_SEM_FORMA = 'Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total} em {data}. Pronto para {faixa}.'
+const falta = (contexto, chave) => String(contexto[chave] ?? '').trim() === ''
+
 export function textoDaRegra(regra, contexto = {}) {
   if (!regra) return null
-  const texto = contexto.faixa != null ? preencherFaixa(regra.texto, contexto.faixa) : regra.texto
+  const incompleto = regra.gatilho === GATILHOS.PAGAMENTO_CONFIRMADO
+    && VARIAVEIS_DO_RECIBO.some(({ chave }) => regra.texto.includes(`{${chave}}`))
+    && [...VARIAVEIS_DO_RECIBO.map((v) => v.chave), 'pedido'].some((chave) => falta(contexto, chave))
+  const padrao = regra.texto === REGRAS_PADRAO.find((r) => r.id === regra.id)?.texto
+  const soFaltaAForma = padrao && ['itens', 'total', 'data', 'pedido'].every((chave) => !falta(contexto, chave))
+  const base = !incompleto ? regra.texto : soFaltaAForma ? TEXTO_SEM_FORMA : TEXTO_SEM_RECIBO
+  const texto = contexto.faixa != null ? preencherFaixa(base, contexto.faixa) : base
   return texto.replace(/\{(\w+)\}/g, (todo, chave) => contexto[chave] ?? todo)
 }
 
@@ -146,6 +163,7 @@ export function exemploDaPrevia({ agora, funcionamento, origem = '' } = {}) {
     // Sem próxima abertura a frase de aviso do funcionamento não cabe dentro do texto do cliente: usa o horário-exemplo.
     abre: agora && proximaAbertura(agora, funcionamento) ? descreverProximaAbertura(agora, funcionamento) : 'amanhã às 11:00',
     linkCardapio: origem + rotaDoCardapioLink('exemplo'),
+    ...EXEMPLOS_DO_RECIBO,
   }
 }
 
@@ -236,6 +254,31 @@ export const VARIAVEIS_DA_API = [
   { chave: 'faixa', descricao: 'dia e hora agendados da entrega' },
 ]
 
+// #3461: só no gatilho de pagamento confirmado o EasyStok preenche também as chaves do recibo
+// (RegraAutomatica / ModeloTextoAtendimento); nos outros gatilhos elas saem escritas.
+export const VARIAVEIS_DO_RECIBO = [
+  { chave: 'itens', descricao: 'itens do pedido pago' },
+  { chave: 'total', descricao: 'valor total pago' },
+  { chave: 'forma_pagamento', descricao: 'como o cliente pagou' },
+  { chave: 'data', descricao: 'dia do pagamento' },
+]
+export const EXEMPLOS_DO_RECIBO = { itens: '2x Pizza', total: 'R$ 80,00', forma_pagamento: 'Pix', data: '29/11 às 09:30' }
+
+// #3461: o recibo do pedido simulado (demonstração): itens, total, forma e data. Pedido sem itens ou sem
+// cobrança não tem recibo: devolve {} e o texto cai no antigo.
+export function reciboDoPedido(pedido, cardapio, agora) {
+  const cobranca = pedido?.cobranca
+  if (!pedido?.itens?.length || cobranca?.valor == null) return {}
+  return {
+    itens: itensDetalhados(pedido, cardapio).map((l) => `${l.qtd}x ${l.produto?.nome ?? l.sku}`).join(', '),
+    total: moeda(cobranca.valor),
+    forma_pagamento: nomeDoMeio(cobranca.metodoRecebido ?? cobranca.meio),
+    data: `${new Date(agora).toLocaleDateString('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit' })} às ${new Date(agora).toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' })}`,
+  }
+}
+export const variaveisDaApi = (gatilho) =>
+  gatilho === GATILHOS.PAGAMENTO_CONFIRMADO ? [...VARIAVEIS_DA_API, ...VARIAVEIS_DO_RECIBO] : VARIAVEIS_DA_API
+
 // #2734 (T2): o EasyStok só troca {nome}, {pedido} e {faixa}, em minúsculas e sem espaço
 // (ModeloTextoAtendimento.cs, regex `\{([a-z]+)\}`). {Nome}, {nome_cliente}, { nome } e {endereço} saem
 // escritos assim para o cliente. A busca é larga de propósito: acha tudo o que parece variável.
@@ -243,14 +286,14 @@ const MARCADOR_LIVRE = /\{(\s*[\p{L}\p{N}_]+\s*)\}/gu
 const semAcentoNemCaixa = (texto) => String(texto).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 // A variável que o EasyStok preenche e que a grafia escrita quis dizer ({Nome} e {nome_cliente} querem {nome}), ou null.
-export function sugestaoDeVariavel(chave) {
-  const chaves = VARIAVEIS_DA_API.map((v) => v.chave)
+export function sugestaoDeVariavel(chave, gatilho) {
+  const chaves = variaveisDaApi(gatilho).map((v) => v.chave)
   const limpa = semAcentoNemCaixa(String(chave).trim())
   return chaves.includes(limpa) ? limpa : limpa.split('_').find((parte) => chaves.includes(parte)) ?? null
 }
 
-export function variaveisForaDaApi(texto) {
-  const conhecidas = new Set(VARIAVEIS_DA_API.map((v) => v.chave))
+export function variaveisForaDaApi(texto, gatilho) {
+  const conhecidas = new Set(variaveisDaApi(gatilho).map((v) => v.chave))
   const chaves = [...String(texto ?? '').matchAll(MARCADOR_LIVRE)].map((m) => m[1])
   return [...new Set(chaves.filter((c) => !conhecidas.has(c)))]
 }
@@ -258,14 +301,16 @@ export function variaveisForaDaApi(texto) {
 // #2476 (U8): a automática sai sozinha, sem ninguém revisar. Com variável que o EasyStok não preenche, o cliente
 // leria "{linkCardapio}"; por isso ela não liga nem salva assim. Devolve o motivo, ou null quando pode. Quem não
 // edita (Operador) não recebe a ordem de trocar o texto, só o porquê.
-export function bloqueioDaAutomatica(texto, editavel = true) {
-  const fora = variaveisForaDaApi(texto)
+export function bloqueioDaAutomatica(texto, editavel = true, gatilho) {
+  const fora = variaveisForaDaApi(texto, gatilho)
   const soltas = fora.map((v) => `{${v}}`).join(', ')
   if (!soltas) return null
   if (!editavel) return `Tem ${soltas}, que o EasyStok não preenche: assim ela não liga.`
-  const trocas = fora.map((v) => [v, sugestaoDeVariavel(v)])
+  const trocas = fora.map((v) => [v, sugestaoDeVariavel(v, gatilho)])
   if (trocas.every(([, certa]) => certa)) {
-    return `Escreva ${trocas.map(([v, certa]) => `{${certa}} no lugar de {${v}}`).join(', ')}: o EasyStok só preenche {nome}, {pedido} e {faixa}.`
+    const chaves = variaveisDaApi(gatilho).map((v) => `{${v.chave}}`)
+    const preenche = `${chaves.slice(0, -1).join(', ')} e ${chaves.at(-1)}`
+    return `Escreva ${trocas.map(([v, certa]) => `{${certa}} no lugar de {${v}}`).join(', ')}: o EasyStok só preenche ${preenche}.`
   }
   return `Troque ou apague ${soltas}: o EasyStok não preenche e o cliente leria assim.`
 }
@@ -323,14 +368,14 @@ export const enviosAutomaticos = (mensagens) => (mensagens ?? [])
 // cinco variáveis como a conversa de verdade. Devolve as variáveis aceitas, o que impede salvar (`bloqueio`), os
 // avisos e a prévia em partes (`tipo: 'erro'` é a chave que o servidor deixaria escrita).
 export function analisarAutomatica({ regra, texto, fonteApi, editavel, valores, contexto = null }) {
-  const variaveis = fonteApi ? VARIAVEIS_DA_API : VARIAVEIS
+  const variaveis = fonteApi ? variaveisDaApi(regra.gatilho) : VARIAVEIS
   return {
     variaveis,
-    bloqueio: fonteApi ? bloqueioDaAutomatica(texto, editavel) : null,
+    bloqueio: fonteApi ? bloqueioDaAutomatica(texto, editavel, regra.gatilho) : null,
     semValor: fonteApi ? avisoDeValorFaltando(regra.gatilho, texto) : null,
     avisoEntrada: fonteApi ? avisoDaAutomaticaDeEntrada(regra) : null,
     partes: !fonteApi && contexto
-      ? [{ texto: textoDaRegra({ ...regra, texto }, contexto), tipo: 'texto' }]
+      ? [{ texto: textoDaRegra({ ...regra, texto }, regra.gatilho === GATILHOS.PAGAMENTO_CONFIRMADO ? { ...EXEMPLOS_DO_RECIBO, ...contexto } : contexto), tipo: 'texto' }]
       : previaDoServidor(texto, valores, variaveis),
   }
 }
