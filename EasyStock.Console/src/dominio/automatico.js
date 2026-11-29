@@ -20,7 +20,7 @@ import { numeroCurto, pedidoEncerrado } from './pedido.js'
 import { rotuloDoPedido } from './rotulos.js'
 import { MOTIVO_PERGUNTA_FORA_DO_ROTEIRO, ehPerguntaSemResposta, mensagensSemRespostaReal, ultimaFala } from './mensagem.js'
 import { minutosAbertos } from './funcionamento.js'
-import { INTENCOES, classificarIntencao, itemDaRestricao, sinalDoCliente } from './agente.js'
+import { INTENCOES, classificarIntencao, itemDaRestricao, restricaoForte, sinalDoCliente } from './agente.js'
 
 export const MODOS = {
   LIGADO: 'ligado',
@@ -422,18 +422,21 @@ const COBRANCA_SEM_PAGAMENTO = ['aguardando', 'expirada']
 
 // #3381: o aviso diz o que evitar ("Sem lactose: confira os ingredientes"), curto para caber sem corte no cabeçalho;
 // o motivo inteiro fica em `detalhe` (title e leitor de tela). Sem item reconhecido, o texto genérico de sempre.
-// #3436: é risco à saúde, então `perigo` (vermelho), acima da espera em âmbar.
-export function avisoDeRestricao(item) {
-  const base = { chave: 'restricao', rotulo: 'Restrição alimentar', tom: 'perigo' }
+// #3436: é risco à saúde, então `perigo` (vermelho), acima da espera em âmbar. Pergunta de ingrediente sem
+// alergia nem "não pode" (revisão da PR #3448) fica em `aviso`.
+export function avisoDeRestricao(item, forte = true) {
+  const base = { chave: 'restricao', rotulo: 'Restrição alimentar', tom: forte ? 'perigo' : 'aviso' }
   if (!item) return { ...base, texto: MOTIVO_POR_INTENCAO.restricao }
   return { ...base, texto: `Sem ${item}: confira os ingredientes`, detalhe: MOTIVO_POR_INTENCAO.restricao }
 }
 
 // #3436: a restrição alimentar está nas falas do cliente ainda sem resposta real. É o que sobe acima do
-// prazo estourado na fila; um "ok, obrigada" depois da resposta não conta.
+// prazo estourado na fila; um "ok, obrigada" depois da resposta não conta, nem pergunta de ingrediente sem
+// alergia ou "não pode" (revisão da PR #3448).
 export function restricaoSemResposta(conversa) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
-  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }).paraDona === 'restricao'
+  return pendentes.length > 0 && restricaoForte({ mensagens: pendentes })
+    && sinalDoCliente({ ...conversa, mensagens: pendentes }).paraDona === 'restricao'
 }
 
 export function sinalUrgente(conversa, agora) {
@@ -443,7 +446,8 @@ export function sinalUrgente(conversa, agora) {
   const desde = todas.findLastIndex((m) => m.reabertura) + 1
   const comTexto = todas.slice(desde).filter((m) => m.texto)
   const restricaoDita = comTexto.length > 0 && sinalDoCliente({ ...conversa, mensagens: comTexto }).paraDona === 'restricao'
-  const restricao = avisoDeRestricao(restricaoDita ? itemDaRestricao({ mensagens: comTexto }) : null)
+  const restricao = avisoDeRestricao(restricaoDita ? itemDaRestricao({ mensagens: comTexto }) : null,
+    restricaoForte({ mensagens: comTexto }))
   if (pendentes.length === 0) return restricaoDita ? restricao : null
   const pedido = conversa.pedido
   const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes })

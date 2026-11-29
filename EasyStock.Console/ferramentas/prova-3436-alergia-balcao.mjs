@@ -22,7 +22,7 @@ registerHooks({
 })
 
 const { itemDaRestricao } = await import('../src/dominio/agente.js')
-const { avisoDeRestricao, motivoDePrecisar, sinalUrgente } = await import('../src/dominio/automatico.js')
+const { avisoDeRestricao, motivoDePrecisar, restricaoSemResposta, sinalUrgente } = await import('../src/dominio/automatico.js')
 const { ordenarBalcao, proximaDaFila } = await import('../src/dominio/conversa.js')
 
 let passou = 0
@@ -54,6 +54,14 @@ confere('"parei com" e "cortei" dizem o item; a lista para no primeiro termo de 
   assert.equal(itemDaRestricao(fala('alergia a camarão e quero 2 lasanhas')), 'camarão')
   // A alergia ainda vale mais que um "sem X" de pergunta (#3381).
   assert.equal(itemDaRestricao(fala('alergia a camarão', 'ok', 'tem suco sem leite?')), 'camarão')
+})
+
+// Revisão da PR #3448: ", nem" e "e nem" ligam a lista; a lista não atravessa a fronteira entre duas falas.
+confere('", nem" e "e nem" seguem a lista; outra fala não entra nela', () => {
+  assert.equal(itemDaRestricao(fala('ela não pode glúten, nem lactose')), 'glúten e lactose')
+  assert.equal(itemDaRestricao(fala('não como carne e nem peixe')), 'carne e peixe')
+  assert.equal(itemDaRestricao(fala('não pode glúten nem lactose nem ovo, nem soja')), 'glúten, lactose e mais 2')
+  assert.equal(itemDaRestricao(fala('Sou alérgica a camarão', 'e peixe, tem hoje?')), 'camarão')
 })
 
 confere('o pior caso cabe na parte essencial da barra (antes dos dois-pontos)', () => {
@@ -88,6 +96,16 @@ confere('no cartão e na barra, vermelho só para risco', () => {
 const elogio = () => conversa('elogio', 40, ['Ficou lindo! Posso postar no story?'], { slaMinutos: 5 })
 const alergia = () => conversa('alergia', 3, ['O ravióli leva ovo? Sou alérgica a ovo'], { slaMinutos: 30 })
 const outra = () => conversa('outra', 20, ['Tem ravióli hoje?'], { slaMinutos: 30, passagem: { motivo: 'y', assumida: false } })
+
+confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () => {
+  for (const texto of ['Tem opção vegana?', 'A lasanha leva queijo?', 'quero a lasanha sem cebola']) {
+    const c = conversa('pergunta', 3, [texto], { slaMinutos: 30 })
+    assert.equal(restricaoSemResposta(c), false, texto)
+    assert.notEqual(sinalUrgente(c, AGORA)?.tom, 'perigo', texto)
+    assert.equal(ids(ordenarBalcao([c, elogio()], AGORA, { aba: 'precisa', ordenacao: 'urgencia' }))[0], 'elogio', texto)
+  }
+  assert.equal(restricaoSemResposta(conversa('a', 3, ['Sou alérgica a pimenta, tem algo sem?'], { slaMinutos: 30 })), true)
+})
 
 confere('restrição sem resposta sobe acima do prazo estourado, em qualquer ordem', () => {
   for (const ordenacao of ['urgencia', 'recentes', 'entrega']) {

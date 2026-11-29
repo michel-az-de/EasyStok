@@ -147,7 +147,9 @@ const ROTULO_DO_ITEM = {
 // ("alérgica a camarão e amendoim"), e "parei com" e "cortei" também são gatilho. A lista para no primeiro termo de fora.
 const NOME = '(?:lactose|laticinio\\w*|leite|gluten|ovos?|amendoim|castanhas?|nozes|noz|frutos\\s+do\\s+mar|crustace\\w*|camar(?:ao|oes)|peixes?|soja|trigo|carne)\\b'
 const ARTIGO = '(?:(?:o|a|os|as|de|do|da|dos|das)\\s+)?'
-const LISTA = `(${ARTIGO}${NOME}(?:(?:\\s*,\\s*|\\s+(?:e|ou|nem)\\s+)${ARTIGO}${NOME})*)`
+// Revisão da PR #3448: ", nem" e "e nem" também ligam ("não pode glúten, nem lactose").
+const SEPARADOR = '(?:\\s*,\\s*(?:(?:e|ou|nem)\\s+)?|\\s+(?:e|ou|nem)\\s+(?:nem\\s+)?)'
+const LISTA = `(${ARTIGO}${NOME}(?:${SEPARADOR}${ARTIGO}${NOME})*)`
 const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+(?:a|ao|aos|as|de)?\\s*' + LISTA
   + '|\\bnao\\s+(?:pode|posso|podem|consigo|consegue)\\s+(?:comer\\s+|beber\\s+|tomar\\s+|ingerir\\s+)?' + LISTA
   + '|\\bnao\\s+(?:come|como|comem|tolera|tolero)\\s+' + LISTA
@@ -155,6 +157,10 @@ const PADRAO_FORTE = new RegExp('\\b(?:alergi\\w*|alergic\\w*|intoleran\\w*)\\s+
   + '|\\b(celiac)\\w*', 'g')
 const PADRAO_FRACO = new RegExp('\\b(?:sem|zero)\\s+' + LISTA, 'g')
 const NOME_SOLTO = new RegExp(NOME, 'g')
+// Gatilho forte sem a flag g (test não guarda lastIndex): alergia, intolerância, celíaco, anafilaxia ou "não pode X".
+const GATILHO_FORTE = new RegExp(PADRAO_FORTE.source + '|\\b(?:alergi|alergic|intoleran|anafila)\\w*')
+// Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
+const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.
 const nomesDitos = (texto, padrao) => [...texto.matchAll(padrao)].flatMap((m) => {
   const lista = m.slice(1).find(Boolean)
@@ -166,12 +172,18 @@ const rotuloDoItem = (nome) => {
 }
 export function itemDaRestricao(conversa) {
   // Todas as falas do cliente recebidas (o chamador já corta na reabertura): "alérgica a camarão" lá atrás ainda vale.
-  const texto = (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' ')
+  const texto = textoDoCliente(conversa)
   const fortes = nomesDitos(texto, PADRAO_FORTE)
   const rotulos = [...new Set((fortes.length > 0 ? fortes : nomesDitos(texto, PADRAO_FRACO)).map(rotuloDoItem))]
   if (rotulos.length === 0) return null
   // Até 2 itens inteiros: a parte essencial da barra ("Sem camarão e amendoim") cabe numa linha (#3386).
   return rotulos.length <= 2 ? rotulos.join(' e ') : `${rotulos[0]}, ${rotulos[1]} e mais ${rotulos.length - 2}`
+}
+
+// Revisão da PR #3448: a cliente disse que é risco (alergia, intolerância, "não pode X"). Pergunta de ingrediente
+// ("leva queijo?", "opção vegana?", "sem cebola") é restrição para o classificador, mas não sobe nem fica vermelha.
+export function restricaoForte(conversa) {
+  return GATILHO_FORTE.test(textoDoCliente(conversa))
 }
 
 // Itens do cardápio citados nas últimas falas do cliente e que estão sem
