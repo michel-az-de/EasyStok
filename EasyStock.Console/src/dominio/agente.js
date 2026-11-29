@@ -172,18 +172,24 @@ const NOME_SOLTO = new RegExp(NOME, 'g')
 // faz mal", "não como carne" e prato com alérgeno ("risoto de frutos do mar") não bastam. O gatilho só precisa do
 // primeiro alérgeno (um item, não a lista): tempo linear em texto enorme (revisão 5). Só depois de um verbo de comer
 // o item pode vir na fala seguinte ("não pode comer" + "glúten"); "hoje não consigo" + "os ovos de páscoa…" não é
-// declaração (revisão 6).
+// declaração (revisão 6). Pergunta não é declaração: com "?" até 40 letras depois do item, sem vírgula ou ponto no
+// meio, o verbo não conta ("vocês não podem ter peixe na sexta?", "a massa não pode ter leite?"); a janela fixa
+// mantém o tempo linear. "Com" só vale sem artigo ("não posso com lactose"; "com o peixe hoje" é o prato), e
+// "cortei" fica só no rótulo ("cortei o ovo do pedido") (revisão 7).
 const ITEM_RISCO = `${ARTIGO}(?:${ITENS})\\b`
+const NAO_PERGUNTA = '(?![^.,;!?]{0,40}\\?)'
+const DECLARADO = ITEM_RISCO + NAO_PERGUNTA
 const INGERIR = '(?:comer|beber|tomar|ingerir|consumir)\\s+'
-// Ramos que nenhuma pista do classificador pega: só eles marcam a restrição por conta própria (revisão 6).
-const RISCO_SEM_PISTA = '\\banafila\\w*|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + ITEM_RISCO
+// Ramos que nenhuma pista do classificador pega: só eles marcam a restrição por conta própria (revisões 6 e 7).
+const RISCO_SEM_PISTA = '\\banafila\\w*|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + DECLARADO
+  + '|\\bpassam?\\s+mal\\s+com\\s+' + DECLARADO
+  + '|\\b(?:' + ITENS + ')\\s+(?:me\\s+|lhe\\s+|te\\s+|nos\\s+)?faz(?:em)?\\s+mal\\b' + NAO_PERGUNTA
   + '|\\btracos?\\s+(?:de\\s+)?' + ITEM_RISCO + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + ITEM_RISCO
 const GATILHO_SEM_PISTA = new RegExp(RISCO_SEM_PISTA)
 const GATILHO_FORTE = new RegExp('\\b(?:alergi|alergic|intoleran|aplv|celiac|diabet|gestant|amament)\\w*|\\bgravid(?:[ao]s?|ez)\\b'
-  + '|' + PODE + INGERIR + '(?:\\.\\s+)?' + ITEM_RISCO
-  + '|' + PODE + '(?:' + VERBO + ')?' + ITEM_RISCO + '|' + COME + ITEM_RISCO + '|' + PAREI + ITEM_RISCO
-  + '|\\bpassam?\\s+mal\\s+com\\s+' + ITEM_RISCO
-  + '|\\b(?:' + ITENS + ')\\s+(?:me\\s+|lhe\\s+|te\\s+|nos\\s+)?faz(?:em)?\\s+mal\\b'
+  + '|' + PODE + INGERIR + '(?:\\.\\s+)?' + DECLARADO + '|' + PODE + '(?:ter|nada\\s+com)\\s+' + DECLARADO
+  + '|\\bnao\\s+(?:pode|posso|podem|podemos)\\s+(?:com\\s+)?(?:' + ITENS + ')\\b' + NAO_PERGUNTA
+  + '|' + COME + DECLARADO + '|\\bparei\\s+(?:com|de\\s+comer|de\\s+tomar)\\s+' + DECLARADO
   + '|' + RISCO_SEM_PISTA)
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')

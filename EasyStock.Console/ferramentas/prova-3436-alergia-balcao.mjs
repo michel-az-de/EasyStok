@@ -138,7 +138,13 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
   for (const falas of [['hoje não consigo', 'os ovos de páscoa estão prontos?'], ['amanhã não consigo', 'peixe frito sai que horas?'],
     ['sábado eu não posso', 'o peixe de sexta ainda tem?'],
     ['hoje não consigo', 'os ovos de páscoa ficam pra amanhã', { dir: 'out', texto: 'Combinado!' }, 'o bolo leva leite?'],
-    ['você não consegue ter peixe na sexta?'], ['a massa não pode ter ovo?'], ['não posso com o peixe hoje, troca por frango?']]) {
+    ['você não consegue ter peixe na sexta?'], ['a massa não pode ter ovo?'], ['não posso com o peixe hoje, troca por frango?'],
+    // Revisão 7: pergunta não é declaração, nem contamina a pergunta de ingrediente que vem depois; "com o peixe" é o prato.
+    ['você não consegue ter peixe na sexta?', { dir: 'out', texto: 'Consigo sim!' }, 'a lasanha vem sem cebola?'],
+    ['vocês não podem ter peixe na sexta?', 'e o bolo leva leite?'], ['não posso com o peixe hoje, troca por frango?', 'sai sem cebola?'],
+    ['a massa não pode ter ovo?', 'o molho leva creme de leite?'], ['a massa não pode ter leite?'], ['o molho não pode ter lactose?'],
+    ['almoço fora, não posso comer', 'o peixe fica pra janta?'], ['café com leite faz mal?'],
+    ['cortei o ovo do pedido', { dir: 'out', texto: 'Ok!' }, 'a lasanha vem sem cebola?']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -156,6 +162,8 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
     // Revisão 5: o classificador também marca o risco declarado sem palavra da pista. Revisão 6: só nos ramos que
     // nenhuma pista pega; "não posso com ovo, tem marmita?" fica como no master (o verbo não decide sozinho).
     'meu filho tem choque anafilático, o que tem hoje?', 'tenho restrição a soja, tem algo?',
+    // Revisão 7: "faz mal" e "passa mal com" também valem com item fora das pistas.
+    'camarão me faz mal, o que tem hoje?', 'passa mal com camarão, o risoto tem?',
     'não podemos comer glúten', 'ela não consome lactose']) {
     const c = conversa('risco', 3, [texto], { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), true, texto)
