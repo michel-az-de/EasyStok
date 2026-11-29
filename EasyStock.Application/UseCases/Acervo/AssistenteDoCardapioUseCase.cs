@@ -39,7 +39,7 @@ public sealed class AssistenteDoCardapioUseCase(IAcervoRepository repo, IAgenteL
 
     public async Task<DicaDoPrato> DicaAsync(Guid empresa, Guid itemId, CancellationToken ct)
     {
-        var item = await repo.ItemAsync(Empresa(empresa), itemId, ct) ?? throw new KeyNotFoundException("Item não encontrado.");
+        var item = await repo.ItemParaDicaAsync(Empresa(empresa), itemId, ct) ?? throw new KeyNotFoundException("Item não encontrado.");
         var pendencias = item.PendenciasDeApresentacao();
         var estatica = new DicaDoPrato(item.Id, pendencias, DicaEstatica(pendencias), false);
         if (!await llm.DisponivelAsync(empresa, ct)) return estatica;

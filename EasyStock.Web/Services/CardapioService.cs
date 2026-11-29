@@ -57,24 +57,26 @@ public class CardapioService(ApiClient api)
 
     /// <summary>
     /// Edição completa (PUT). Contrato do backend: <c>""</c> limpa o campo, <c>null</c> mantém.
-    /// FotoUrl segue null aqui (a foto só muda via <see cref="UploadFotoAsync"/>); FiltrosJson
-    /// também null pois não há controle no formulário v1 (null preserva o valor existente).
+    /// #3507: o binder do MVC entrega texto apagado como null, então os textos que o formulário
+    /// mostra seguem como <c>""</c>. Nome e preço ficam como vêm: apagados não voltam a herdar do
+    /// produto. FotoUrl segue null aqui (a foto só muda via <see cref="UploadFotoAsync"/>);
+    /// FiltrosJson também null pois não há controle no formulário v1 (null preserva o valor existente).
     /// </summary>
     public Task<ApiResult<object>> EditarAsync(Guid itemId, CardapioItemFormApi f) =>
         api.PutAsync<object>($"minha-vitrine/cardapio/{itemId}", new
         {
             opcoes = MapOpcoes(f.Opcoes),
             nomePublico = f.NomePublico,
-            categoriaTexto = f.CategoriaTexto,
-            descricaoPublica = f.DescricaoPublica,
-            ingredientes = f.Ingredientes,
-            alergenos = f.Alergenos,
-            sugestaoMolho = f.SugestaoMolho,
-            tempoPreparo = f.TempoPreparo,
+            categoriaTexto = f.CategoriaTexto ?? "",
+            descricaoPublica = f.DescricaoPublica ?? "",
+            ingredientes = f.Ingredientes ?? "",
+            alergenos = f.Alergenos ?? "",
+            sugestaoMolho = f.SugestaoMolho ?? "",
+            tempoPreparo = f.TempoPreparo ?? "",
             fotoUrl = (string?)null,
             precoStorefront = f.PrecoStorefront,
             tag = f.Tag,
-            pesoExibicao = f.PesoExibicao,
+            pesoExibicao = f.PesoExibicao ?? "",
             filtrosJson = (string?)null,
         });
 

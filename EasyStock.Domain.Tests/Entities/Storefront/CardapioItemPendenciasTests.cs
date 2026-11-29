@@ -35,4 +35,17 @@ public class CardapioItemPendenciasTests
 
         prato.PendenciasDeApresentacao().Should().BeEmpty();
     }
+
+    [Fact]
+    public void Texto_apagado_com_vazio_conta_como_nao_informado()
+    {
+        var prato = Prato("massas");
+        prato.AtualizarMetadata(descricaoPublica: "Massa fresca em camadas com ragu de carne e molho branco.");
+
+        prato.AtualizarMetadata(categoriaTexto: "", descricaoPublica: "");
+
+        prato.CategoriaEfetiva().Should().BeNull();
+        prato.PendenciasDeApresentacao().Should().Equal(
+            CardapioItem.PendenciaSemFoto, CardapioItem.PendenciaSemCategoria, CardapioItem.PendenciaSemDescricao);
+    }
 }
