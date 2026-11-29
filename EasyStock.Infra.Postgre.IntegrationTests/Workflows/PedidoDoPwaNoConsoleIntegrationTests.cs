@@ -37,7 +37,7 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
 /// (<see cref="SyncMutationDispatcher"/>), o vínculo (<see cref="OrderLinker"/>) e os casos de uso do
 /// console resolvidos pelo DI.
 /// </summary>
-public class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixture fixture)
+public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixture fixture)
     : IClassFixture<PostgreSqlDatabaseFixture>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
