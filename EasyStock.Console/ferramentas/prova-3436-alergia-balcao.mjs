@@ -190,7 +190,16 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['Alergia a amendoim: não'], ['Alergias e intolerâncias: não'], ['Tenho alergia nenhuma graças a Deus'],
     ['Pra quem é celíaco, vocês têm alguma opção?'], ['Vocês têm opção pra quem tem alergia, tipo bolo sem ovo?'],
     ['Nn tenho alergia, pode mandar com leite'], ['Naum tenho alergia'], ['tenho alergia, não 😊'],
-    ['fiquei diabética só de olhar esse bolo kkk'], ['Cardápio para alergia a glúten'], ['quero um bolo pra APLV']]) {
+    ['fiquei diabética só de olhar esse bolo kkk'], ['Cardápio para alergia a glúten'], ['quero um bolo pra APLV'],
+    // Revisão 14: brincadeira, pergunta com vírgula, público sem verbo, passado ou cura, "nãoo" e "num".
+    ['Tô diabética só de olhar esse bolo kkk'], ['Já tô diabética só de ver o cardápio kkkk'], ['Tô grávida desse bolo kkk'],
+    ['sou intolerante a gente chata kkk'], ['Vocês fazem bolo com restrição de glúten, lactose?'],
+    ['Vocês atendem restrição de glúten, lactose, essas coisas?'], ['Se a criança for alérgica a ovo, tem bolo sem ovo?'],
+    ['Alérgico a amendoim pode comer esse brownie, ou leva amendoim?'],
+    ['Intolerante a lactose pode comer o pão de queijo de vocês'], ['Meu filho tinha APLV, mas já passou'],
+    ['Minha filha era alérgica a ovo mas agora come de tudo'], ['Já tive alergia a camarão, hoje não tenho mais'],
+    ['Ela já superou a alergia a leite'], ['Nãoo tenho alergia, pode mandar'], ['Nãooo tenho alergia'], ['Num tenho alergia'],
+    ['Minha sogra é intolerante, faz o bolo de sempre']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -200,7 +209,8 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
 
 // Revisão do delta da PR #3448: risco dito por palavra de saúde ou substantivo de risco sobe e fica vermelho.
 confere('risco dito de outro jeito sobe e fica vermelho', () => {
-  for (const falas of [['APLV, tem algo?'], ['sou diabética, o bolo leva açúcar?'], ['estou grávida, o queijo é pasteurizado?'],
+  for (const falas of [['tenho APLV, tem algo?'], ['sou celíaca, o bolo leva farinha de trigo?'],
+    ['Já aviso que sou alérgica a camarão'], ['Teremos convidados com alergia a amendoim'],
     ['tem traço de amendoim?'], ['contaminação cruzada com amendoim?'], ['meu filho tem APLV, o bolo leva leite?'],
     ['tenho restrição a glúten'], ['sou intolerante à lactose'], ['ela é celíaca, tem pão?'],
     // Revisão 5: o classificador também marca o risco que nenhuma pista pega.
@@ -232,7 +242,9 @@ confere('declaração só por verbo fica como no master: âmbar, sem subir', () 
     // Revisão 12: a palavra de saúde sem declaração ("por alergia", "alergia não é frescura") também.
     ['ela não come ovo por alergia'], ['alergia não é frescura, me manda sem amendoim'],
     // Revisão 13: qualquer negação na mesma oração vale, e o "e" sem acento não é verbo.
-    ['sou alérgica não posso comer camarão'], ['manda sem leite que sou intolerante'], ['ela e celiaca']]) {
+    ['sou alérgica não posso comer camarão'], ['manda sem leite que sou intolerante'], ['ela e celiaca'],
+    // Revisão 14: diabetes e gravidez ficam na pista do classificador, sem o vermelho; a sigla sozinha também.
+    ['sou diabética, o bolo leva açúcar?'], ['estou grávida, o queijo é pasteurizado?'], ['APLV, tem algo?']]) {
     const c = conversa('verbo', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, falas.join(' / '))
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'aviso', falas.join(' / '))
