@@ -21,7 +21,7 @@ registerHooks({
   },
 })
 
-const { itemDaRestricao } = await import('../src/dominio/agente.js')
+const { itemDaRestricao, restricaoForte } = await import('../src/dominio/agente.js')
 const { avisoDeRestricao, motivoDePrecisar, restricaoSemResposta, sinalUrgente } = await import('../src/dominio/automatico.js')
 const { ordenarBalcao, proximaDaFila } = await import('../src/dominio/conversa.js')
 
@@ -68,6 +68,13 @@ confere('texto enorme não trava o gatilho', () => {
   const inicio = performance.now()
   avisoDeRestricao(null, restricaoSemResposta(conversa('longo', 3, ['leite, '.repeat(8000) + 'leva?'], { slaMinutos: 30 })))
   assert.ok(performance.now() - inicio < 300, `levou ${Math.round(performance.now() - inicio)} ms`)
+  // Revisão 12: a frase longa com declaração passa pelo laço das orações, não só pelo gatilho.
+  for (const texto of ['não tenho alergia, '.repeat(20000), 'tenho alergia?'.repeat(20000),
+    'sou alérgica não '.repeat(20000), 'é' + ' '.repeat(50000) + 'x']) {
+    const antes = performance.now()
+    restricaoForte(fala(texto))
+    assert.ok(performance.now() - antes < 300, `levou ${Math.round(performance.now() - antes)} ms em ${texto.slice(0, 20)}`)
+  }
 })
 
 confere('o pior caso cabe na parte essencial da barra (antes dos dois-pontos)', () => {
@@ -165,7 +172,16 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     ['ninguém na família tem alergia'], ['ninguém daqui tem alergia'], ['nunca fui alérgica a nada'], ['Alergia? Nenhuma'],
     ['alergia, não. só sem cebola'], ['alergia não tenho'], ['alergia eu não tenho'], ['ninguém alérgico'], ['ninguém com alergia aqui'],
     ['não tenho alergia e intolerância'], ['não tenho alergia/intolerância'], ['não tenho alergia a nada, nem intolerância'],
-    ['alergia não, intolerância também não'], ['não tenho restrição a glúten']]) {
+    ['alergia não, intolerância também não'], ['não tenho restrição a glúten'],
+    // Revisão 12: vale a declaração, não a palavra solta; "por", dois-pontos, quebra de linha, lista e "n" do WhatsApp.
+    ['Tira a cebola, não é por alergia, só não gosto'], ['Não, não é por alergia'], ['Ninguém por aqui tem alergia'],
+    ['alergia nenhuma graças a Deus'], ['alergia nenhuma pode mandar'], ['Alergia nenhuma aqui em casa'],
+    ['alergia não tenho nenhuma'], ['alergia nunca tive'], ['intolerância a lactose não tenho, pode ser com leite'],
+    ['Alergia: não'], ['Alergias: nenhuma'], ['alergia - nenhuma'], ['Alergias/intolerâncias: não'],
+    ['Nome: Ana\nBolo de chocolate\nAlergia: não'], ['não tenho alergia, ou intolerância'],
+    ['Sem alergias, intolerâncias ou restrições'], ['Não tenho alergia, intolerância, nada disso'],
+    ['n tenho alergia, pode mandar'], ['ñ sou alérgica'], ['tenho alergia não'], ['sou alérgica não'],
+    ['tenho alergia a nada'], ['chá de revelação, comemorando a gravidez'], ['sem traço de amendoim, por favor']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -183,8 +199,9 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
     // Revisão 8: a pergunta na fala seguinte não apaga a declaração.
     ['tenho restrição a soja', 'tem algo hoje?'], ['sou alérgica a camarão', 'o que tem hoje?'],
     // Revisão 9: a negação de uma palavra não apaga a outra, nem o "não" de outro verbo.
-    ['ela não é alérgica, é celíaca'], ['ela não come ovo por alergia'], ['não posso comer glúten, sou celíaca'],
-    ['ela não pode, é alérgica'], ['não gosto disso porque sou alérgica'], ['alergia não é frescura, me manda sem amendoim'],
+    ['ela não é alérgica, é celíaca'], ['não posso comer glúten, sou celíaca'],
+    ['ela não pode, é alérgica'], ['não gosto disso porque sou alérgica'], ['manda sem leite que sou intolerante'],
+    ['Alergia: camarão'], ['n sei o nome, mas tenho alergia a amendoim'], ['meu bebê tem APLV'],
     // Revisões 10 e 11: o "não" depois do termo, com verbo, não nega; a oração seguinte também conta.
     ['sou alérgica não posso comer camarão'], ['sou alérgica, não pode ter camarão'], ['tem algo sem glúten?', 'sou celíaca'],
     ['nenhuma reclamação, mas sou alérgica a amendoim']]) {
@@ -201,7 +218,9 @@ confere('declaração só por verbo fica como no master: âmbar, sem subir', () 
     ['minha filha passa mal com leite'], ['leite me faz mal, o bolo leva?'], ['ela não consome lactose'],
     ['meu filho não pode comer', 'glúten'],
     // Revisão 11: "não" antes do termo, na mesma oração e sem pontuação, nega (falso negativo aceito).
-    ['não quero leite sou alérgica'], ['ela não pode é alérgica'], ['não é frescura é alergia'], ['não quero sou celíaca']]) {
+    ['não quero leite sou alérgica'], ['ela não pode é alérgica'], ['não é frescura é alergia'], ['não quero sou celíaca'],
+    // Revisão 12: a palavra de saúde sem declaração ("por alergia", "alergia não é frescura") também.
+    ['ela não come ovo por alergia'], ['alergia não é frescura, me manda sem amendoim']]) {
     const c = conversa('verbo', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), false, falas.join(' / '))
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'aviso', falas.join(' / '))
@@ -215,6 +234,11 @@ confere('item na fala seguinte ao gatilho; alérgica já respondida que pergunta
     { slaMinutos: 30 })
   assert.equal(restricaoSemResposta(deNovo), true)
   assert.equal(sinalUrgente(deNovo, AGORA)?.tom, 'perigo')
+  // Revisão 12: o "não" dito a outra pergunta, em outra fala, não apaga a alergia.
+  const bebida = conversa('bebida', 2, ['Sou alérgica a camarão', { dir: 'out', texto: 'Quer bebida?' }, 'não', 'o risoto leva?'],
+    { slaMinutos: 30 })
+  assert.equal(restricaoSemResposta(bebida), true)
+  assert.equal(sinalUrgente(bebida, AGORA)?.tom, 'perigo')
 })
 
 confere('restrição sem resposta sobe acima do prazo estourado, em qualquer ordem', () => {
