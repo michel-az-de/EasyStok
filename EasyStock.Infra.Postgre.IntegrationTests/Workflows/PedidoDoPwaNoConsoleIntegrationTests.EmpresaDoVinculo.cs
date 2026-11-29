@@ -5,6 +5,7 @@ using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
 
@@ -47,10 +48,12 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         var antes = await Retratar(pedidoId, dona.EmpresaId, outra.EmpresaId);
 
         // O superuser ignora a RLS; o login rls_test_client é o que passa pelas policies do banco.
-        await using var doVinculo = BuildProductionProvider(sobRls ? fixture.RlsClientConnectionString : null);
+        var avisos = new List<string>();
+        await using var doVinculo = BuildProductionProvider(sobRls ? fixture.RlsClientConnectionString : null, avisos);
         await VincularSemDeixarPendencia(doVinculo, outra.EmpresaId);
 
         (await Retratar(pedidoId, dona.EmpresaId, outra.EmpresaId)).Should().BeEquivalentTo(antes);
+        ATravaAtuou(avisos, pedidoId);
     }
 
     [SkippableFact]
@@ -62,9 +65,12 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         await SemearEntregaNoAparelhoAsync(s.EmpresaId, inexistente, Lasanha);
         var antes = await Retratar(inexistente, s.EmpresaId);
 
-        await VincularSemDeixarPendencia(provider, s.EmpresaId);
+        var avisos = new List<string>();
+        await using var doVinculo = BuildProductionProvider(avisos: avisos);
+        await VincularSemDeixarPendencia(doVinculo, s.EmpresaId);
 
         (await Retratar(inexistente, s.EmpresaId)).Should().BeEquivalentTo(antes);
+        ATravaAtuou(avisos, inexistente);
     }
 
     private async Task SemearEntregaNoAparelhoAsync(Guid empresaId, Guid erpPedidoId, string prato)
@@ -88,6 +94,23 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             await sp.GetRequiredService<OrderLinker>().ExecuteAsync([PedidoComOutroVinculo], empresaId);
             sp.GetRequiredService<EasyStockDbContext>().ChangeTracker.HasChanges().Should().BeFalse();
         });
+
+    /// <summary>Sem o aviso, "nada mudou" também valeria para um vínculo que nem chegou à conferência.</summary>
+    private static void ATravaAtuou(List<string> avisos, Guid pedidoId) =>
+        avisos.Should().ContainSingle(a => a.Contains("não encontrado na empresa") && a.Contains(pedidoId.ToString()));
+
+    private sealed class CapturaDeAvisos(List<string> avisos) : ILoggerProvider, ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel)) lock (avisos) avisos.Add(formatter(state, exception));
+        }
+        public void Dispose() { }
+    }
 
     private sealed record RetratoDoVinculo(
         string? Status, Guid? ClienteId, Guid? VendaId, int Pagamentos, int VagasOcupadas,
