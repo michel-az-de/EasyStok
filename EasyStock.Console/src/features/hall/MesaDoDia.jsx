@@ -33,10 +33,13 @@ function Selo({ severidade, icone }) {
 function RadarDaCasa({ radar, aoTentarDeNovo }) {
   // O botão some quando a leitura recomeça: o foco vai para o título da coluna, não cai no body.
   const titulo = useRef(null)
-  // Quando a releitura sozinha (ciclo de 60 s ou volta à janela) tira o botão de foco, o foco não fica no body.
+  // Quando a releitura sozinha (ciclo de 60 s ou volta à janela) tira o botão que tinha o foco, o foco vai para o
+  // título. Só se estava no botão: quem não focou nada (ou lê com leitor de tela) não é puxado para o radar.
+  const focoNoBotao = useRef(false)
   const anterior = useRef(radar.estado)
   useEffect(() => {
-    if (anterior.current === 'falhou' && radar.estado !== 'falhou' && document.activeElement === document.body) titulo.current?.focus({ preventScroll: true })
+    if (anterior.current === 'falhou' && radar.estado !== 'falhou' && focoNoBotao.current && document.activeElement === document.body) titulo.current?.focus({ preventScroll: true })
+    if (radar.estado !== 'falhou') focoNoBotao.current = false
     anterior.current = radar.estado
   }, [radar.estado])
   return (
@@ -66,7 +69,9 @@ function RadarDaCasa({ radar, aoTentarDeNovo }) {
       {radar.estado === 'falhou' && (
         <div className={css.falha}>
           <p className={css.aviso}><Selo severidade="erro" icone="informacao" />O radar não carregou.</p>
-          <Botao variante="texto" className={css.alvo} onClick={() => { titulo.current?.focus(); aoTentarDeNovo?.() }}>Tentar de novo</Botao>
+          <Botao variante="texto" className={css.alvo} onFocus={() => { focoNoBotao.current = true }}
+            onBlur={(evento) => { if (evento.relatedTarget) focoNoBotao.current = false }}
+            onClick={() => { titulo.current?.focus(); aoTentarDeNovo?.() }}>Tentar de novo</Botao>
         </div>
       )}
     </div>
@@ -83,9 +88,11 @@ function AssistenteDaCasa({ retrato, movimentos }) {
   const casa = useAssistenteDaCasa()
   const pensando = casa.fase === 'pensando'
   useEffect(() => { if (aberto) campo.current?.focus() }, [aberto])
-  // A resposta, o erro ou o teto de 15 s chegam sozinhos e tiram o Cancelar: o foco vai para a resposta.
+  // A resposta, o erro ou o teto de 15 s chegam sozinhos e tiram o Cancelar: se o foco estava nele, vai para a resposta.
+  const focoNaEspera = useRef(false)
   useEffect(() => {
-    if ((casa.fase === 'pronto' || casa.fase === 'erro') && document.activeElement === document.body) resposta.current?.focus({ preventScroll: true })
+    if ((casa.fase === 'pronto' || casa.fase === 'erro') && focoNaEspera.current && document.activeElement === document.body) resposta.current?.focus({ preventScroll: true })
+    if (casa.fase !== 'pensando') focoNaEspera.current = false
   }, [casa.fase])
 
   const enviar = (rotulo, pedido) => { setCopia(''); casa.perguntar(rotulo, pedido, retrato()) }
@@ -131,7 +138,8 @@ function AssistenteDaCasa({ retrato, movimentos }) {
           <div ref={resposta} tabIndex={-1} className={css.resposta} aria-live="polite">
             {casa.fase === 'ocioso' && <p className={css.dica}>Escreva um pedido ou toque numa sugestão.</p>}
             {pensando && (
-              <div className={css.pensando} aria-busy="true">
+              <div className={css.pensando} aria-busy="true" onFocus={() => { focoNaEspera.current = true }}
+                onBlur={(evento) => { if (evento.relatedTarget) focoNaEspera.current = false }}>
                 <Esqueleto forma="linha" largura="92%" />
                 <Esqueleto forma="linha" largura="64%" />
                 <div className={css.acoes}>

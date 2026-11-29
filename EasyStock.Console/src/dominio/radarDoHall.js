@@ -93,6 +93,6 @@ export function mensagemDaAssistente(erro, { demorou = false } = {}) {
   if (erro?.status === 503) return 'A assistente está desligada nesta loja ou a cota do mês acabou. Quem cuida do sistema consegue ligar de novo.'
   if (erro?.status === 429) return 'Foram muitas perguntas seguidas. Espere um minuto e tente de novo.'
   // 5xx e 404 trazem texto técnico do servidor; o resto (400 do teto, sem conexão, conta reconectada) já vem em frase.
-  if (erro?.message && erro.status !== 404 && !(erro.status >= 500)) return erro.message
+  if (erro?.message && Number.isInteger(erro.status) && erro.status !== 404 && erro.status < 500) return erro.message
   return 'A assistente não respondeu. Tente de novo.'
 }
