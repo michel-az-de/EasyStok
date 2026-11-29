@@ -201,6 +201,41 @@ public class NotificarClienteStatusPedidoHandlerTests
     }
 
     [Fact]
+    public async Task ProntoDePedidoDeRetirada_AvisaParaRetirarNaLoja()
+    {
+        // #3466 (S88): só o texto muda; mesma comanda atualizada, mesma idempotência.
+        Configurar(TipoEventoNotificacao.ComandaAtualizada, "comanda_atualizada_whatsapp_v1", "{{ mensagem }}");
+        _pedido.Modalidade = ModalidadeDoPedido.Retirada;
+
+        await MudarStatusAsync(StatusPedidoMapper.Preparando, StatusPedidoMapper.Pronto);
+        await MudarStatusAsync(StatusPedidoMapper.Preparando, StatusPedidoMapper.Pronto);
+
+        _outbox.Should().ContainSingle().Which.CorpoRenderizado.Should().Be("Seu pedido está pronto para retirar na loja.");
+    }
+
+    [Fact]
+    public async Task Guarda_ProntoDePedidoDeEntrega_MantemOTextoAtual()
+    {
+        Configurar(TipoEventoNotificacao.ComandaAtualizada, "comanda_atualizada_whatsapp_v1", "{{ mensagem }}");
+        _pedido.Modalidade = ModalidadeDoPedido.Entrega;
+
+        await MudarStatusAsync(StatusPedidoMapper.Preparando, StatusPedidoMapper.Pronto);
+
+        _outbox.Should().ContainSingle().Which.CorpoRenderizado.Should().Be("Seu pedido está pronto.");
+    }
+
+    [Fact]
+    public async Task Guarda_CanceladoDePedidoDeRetirada_MantemOTextoAtual()
+    {
+        Configurar(TipoEventoNotificacao.ComandaAtualizada, "comanda_atualizada_whatsapp_v1", "{{ mensagem }}");
+        _pedido.Modalidade = ModalidadeDoPedido.Retirada;
+
+        await MudarStatusAsync(StatusPedidoMapper.Pronto, StatusPedidoMapper.Cancelado);
+
+        _outbox.Should().ContainSingle().Which.CorpoRenderizado.Should().Be("Seu pedido foi cancelado. Fale com a loja se precisar de ajuda.");
+    }
+
+    [Fact]
     public async Task ProntoRespeitaAvisosDesligados()
     {
         Configurar(TipoEventoNotificacao.ComandaAtualizada, "comanda_atualizada_whatsapp_v1", "{{ mensagem }}");
