@@ -93,7 +93,8 @@ public sealed class ListarCardapioPublicoUseCase(
                 // exibição na vitrine (title-case pt-BR); nomes de Produto (vinculado, já
                 // capitalizados) são preservados pelo guard de NomeCardapio.Exibicao.
                 Nome: NomeCardapio.Exibicao(i.NomeEfetivo()) ?? string.Empty,
-                Descricao: i.DescricaoPublica,
+                // #3507: apagar um texto na edição grava ""; para o site é campo não informado.
+                Descricao: Informado(i.DescricaoPublica),
                 // #1784: com porções o checkout cobra a porção padrão (PorcaoParaVenda); mostrar o preço do
                 // item fazia o site anunciar R$ 38 e o pagamento cobrar R$ 45.
                 PrecoCentavos: (long)Math.Round(i.PrecoAPartirDe() * 100m, MidpointRounding.AwayFromZero),
@@ -108,7 +109,7 @@ public sealed class ListarCardapioPublicoUseCase(
                 // Porções todas esgotadas: o checkout recusa, então o site não oferece o prato.
                 Disponivel: i.EstaOfertado(),
                 Tag: i.Tag,
-                PesoExibicao: i.PesoExibicao,
+                PesoExibicao: Informado(i.PesoExibicao),
                 Linha: i.Linha.ParaContrato(),
                 TempoPreparoMinutos: i.TempoPreparoMinutos,
                 Fotos: i.ObterFotosGaleria(),
@@ -118,6 +119,8 @@ public sealed class ListarCardapioPublicoUseCase(
 
         return (new ListarCardapioPublicoResult(dtos, storefront.TituloPublico, storefront.Slug), itens);
     }
+
+    private static string? Informado(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto;
 
     /// <summary>
     /// Uma consulta de saldos para todos os itens vinculados (sem N+1). Sem item vinculado,
