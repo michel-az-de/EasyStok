@@ -93,6 +93,7 @@ function medir() {
     sobra: Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth),
     alvo: Math.round(Math.min(...alvos.map((e) => caixa(e).height))),
     fonte: Math.min(...textos.map((e) => parseFloat(getComputedStyle(e).fontSize))), micro,
+    nome: Math.round(main.querySelector('button[class*="nomeFicha"]')?.getBoundingClientRect().height ?? 0),
   }
 }
 
@@ -134,6 +135,7 @@ try {
       cobrar(m.fonte >= m.micro - 0.01, `${onde}: menor fonte ${m.fonte} px (mínimo ${m.micro})`)
       if (largura === 1912) cobrar(m.linha <= 52, `${onde}: linha mediana de ${m.linha} px (teto 52)`)
       if (largura === 1366) cobrar(m.primeiro <= 260, `${onde}x700: primeiro dado em y=${m.primeiro} (teto 260)`)
+      if (tela === 'clientes') cobrar(m.nome >= 20, `${onde}: o nome (botão da ficha) não encolhe: ${m.nome} px (antes 20)`)
       if (tela === 'pedidos') await cobrarRecolhida(p, largura)
       await p.close()
     }
