@@ -22,7 +22,18 @@ const conta = { autenticado: true, versao: 1, sessaoId: carga.sid, usuario: { id
 const pedido = { id: 'aaaaaaaa-0000-4000-8000-000000000001', status: 'aguardando_pagamento', numero: 71 }
 const criada = (minutos) => new Date(Date.now() - minutos * 60000).toISOString()
 const escritas = [], leiturasDaFila = [], erros = [], falhas = []
+const gravacoes = [], arquivosPedidos = []
+// POST que não registra impressão nem arquivo: as duas prévias só desenham o papel; o resto é de abrir a conversa.
+const SEM_PAPEL_NEM_ARQUIVO = /\/(previa|resumo-atendimento|marcar-lida|sugestao)$/
 let downloads = 0
+const CELULAR = { width: 360, height: 652 } // tela do celular medida no emulador do APK
+const PONTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const anexo = { id: 'mensagem-1', direcao: 'Entrada', texto: 'comprovante.pdf', enviadaEm: new Date(Date.now() - 120000).toISOString(),
+  midiaChave: 'anexo-1', midiaMime: 'application/pdf' }
+const imagemDoAcervo = { id: 'imagem-1', titulo: 'Lasanha na travessa', origem: 'Upload', natureza: 'Produto', itensJson: '[]', aprovadoEm: null,
+  largura: 800, altura: 600, sha256: 'controlado', prompt: '', referencias: '' }
+const etiquetas = [1, 2].map((n) => ({ id: `et-${n}`, sequencial: n, produto: { nome: 'Lasanha', pesoG: 500, fichaAlergenos: [] }, loteCodigo: 'LOT-PROVA-001',
+  loteCriadoEm: '2026-11-28T12:00:00Z', loteValidadeEm: '2026-12-03T12:00:00Z', codigo: `ET-${n}` }))
 
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' })
@@ -43,9 +54,10 @@ await context.route('**/api/**', async (route) => {
   if (!path.startsWith('/api/')) return route.continue()
   const ok = (data) => route.fulfill({ json: { data } })
   if (metodo !== 'GET' && /impress/.test(path) && !path.endsWith('/previa')) escritas.push(path)
+  if (metodo !== 'GET' && !SEM_PAPEL_NEM_ARQUIVO.test(path)) gravacoes.push(`${metodo} ${path}`)
   if (path === '/api/auth/me/modulos') {
-    return ok({ modulos: ['atendimento', 'cardapio', 'financeiro'].map((id) => ({ id, liberado: true })),
-      acoes: Object.fromEntries(['editarAtendimento', 'verContas', 'visualizarContasPagar', 'visualizarContasReceber', 'verCadastrosFinanceiros'].map((a) => [a, true])) })
+    return ok({ modulos: ['atendimento', 'cardapio', 'financeiro', 'producao'].map((id) => ({ id, liberado: true })),
+      acoes: Object.fromEntries(['editarAtendimento', 'editarCardapio', 'editarProducao', 'verContas', 'visualizarContasPagar','visualizarContasReceber', 'verCadastrosFinanceiros'].map((a) => [a, true])) })
   }
   if (path === '/api/atendimento/conversas') {
     return ok([{ id: 'conversa-0', contatoNome: 'Maria', contatoIdExterno: '5511987650000', clienteId: 'cliente-0', canal: 'WhatsApp', situacao: 'Assumida',
@@ -63,9 +75,19 @@ await context.route('**/api/**', async (route) => {
     leiturasDaFila.push(url.searchParams.get('pedidoId'))
     return ok([{ id: 'canhoto-1', pedidoId: pedido.id, status: 'pendente', criadaEm: criada(1), numero: 71 }])
   }
-  if (/\/impressoes\/previa$/.test(path) || /\/canhoto$/.test(path)) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!DOCTYPE html><html><body>Papel de prova</body></html>' })
+  if (/\/(impressoes\/previa|canhoto|resumo-atendimento)$/.test(path))return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!DOCTYPE html><html><body>Papel de prova</body></html>' })
   if (path === '/api/financeiro/fluxo-caixa') return ok([{ inicioBucket: criada(0), fimBucket: criada(0), rotulo: 'Mês', previstoPagar: 100, previstoReceber: 200, realizadoPagar: 50, realizadoReceber: 200 }])
-  if (path.endsWith('/mensagens')) return ok([])
+  if (path === '/api/atendimento/conversas/conversa-0/mensagens') return ok([anexo])
+  if (path.endsWith('/midia')) return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4 prova' })
+  if (path === '/api/atendimento/producao/estoque-do-dia') {
+    return ok({ pratos: [{ cardapioItemId: 'item-1', produtoId: 'produto-1', nome: 'Lasanha', saldo: 2, fisico: 2, descoberto: 0, porcoes: [],
+      lotes: [{ codigo: 'LOT-PROVA-001', quantidade: 2, validadeEm: '2026-12-03T12:00:00Z', diasParaVencer: 5, vencendo: false, vencido: false }] }], alertas: [] })
+  }
+  if (path === '/api/lotes') return ok([{ id: 'lote-1', codigo: 'LOT-PROVA-001', origem: 'producao', operadorNome: null, operadorUserId: usuario, dataProducao: '2026-11-28T12:00:00Z' }])
+  if (path === '/api/lotes/lote-1/etiquetas/render') return ok({ etiquetas })
+  if (path === '/api/acervo/imagens') return ok([imagemDoAcervo])
+  if (path.endsWith('/miniatura')) return route.fulfill({ contentType: 'image/png', body: PONTO })
+  if (path.endsWith('/arquivo')) { arquivosPedidos.push(path); return route.fulfill({ contentType: 'image/png', body: PONTO }) }
   if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
   return ok([])
 })
@@ -80,7 +102,42 @@ const conferir = async (nome, passo) => {
   try { await passo() } catch (erro) { falhas.push(`${nome}: ${String(erro.message).split('\n').filter(Boolean).slice(0, 2).join(' ')}`) }
 }
 
-let vite
+// "Dentro da tela": inteiro na janela do celular e sem nada por cima do centro.
+const dentroDaTela = async (alvo, nome) => {
+  await alvo.waitFor()
+  await page.waitForTimeout(300)
+  const { x, y, width, height } = await alvo.boundingBox()
+  assert.ok(x >= 0 && y >= 0 && x + width <= CELULAR.width && y + height <= CELULAR.height,
+    `${nome} fora da tela do celular: x=${Math.round(x)} y=${Math.round(y)} ${Math.round(width)}x${Math.round(height)}`)
+  assert.equal(await alvo.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), { x: x + width / 2, y: y + height / 2 }), true, `${nome} coberto`)
+}
+// Cada tela no celular começa do zero e termina sem impressão, aba, quadro, download nem gravação.
+const noCelular = (nome, passo) => conferir(nome, async () => {
+  await page.setViewportSize(CELULAR)
+  try {
+    await page.goto(origem + '/#/')
+    await page.reload()
+    downloads = 0
+    gravacoes.length = 0
+    arquivosPedidos.length = 0
+    await passo()
+    await page.waitForTimeout(500)
+    const papel = await page.evaluate(() => ({ impressoes: window.__impressoes, abas: window.__abas,
+      quadrosDeImpressao: document.querySelectorAll('iframe[title="Impressão"]').length }))
+    assert.deepEqual({ ...papel, downloads, gravacoes, arquivosPedidos },
+      { impressoes: 0, abas: 0, quadrosDeImpressao: 0, downloads: 0, gravacoes: [], arquivosPedidos: [] }, 'nada impresso, baixado nem registrado')
+  } finally {
+    if (process.env.EVIDENCIAS_3470) await page.screenshot({ path: `${process.env.EVIDENCIAS_3470}/${nome.replace(/\W+/g, '-')}.png` })
+    await page.setViewportSize({ width: 1280, height: 720 })
+  }
+})
+const abrirConversa = async () => {
+  await page.goto(origem + '/#/m/atendimento/balcao')
+  await page.getByRole('button', { name: /^Todas/ }).click()
+  await page.getByText('Maria', { exact: true }).first().click()
+}
+
+let vite, demo
 try {
   await page.goto(origem + '/#/m/atendimento/balcao')
   await page.getByRole('button', { name: /^Todas/ }).click()
@@ -159,7 +216,73 @@ try {
     } finally { await page.setViewportSize({ width: 1280, height: 720 }) }
   })
 
-  await conferir('botões "Baixar PDF" e "Imprimir"', async () => {
+  await noCelular('Etiquetas do lote', async () => {
+    await page.goto(origem + '/#/m/producao/estoque')
+    await page.getByRole('button', { name: /^Etiquetas do lote LOT-PROVA-001/ }).click()
+    const janela = page.getByRole('dialog', { name: 'Etiquetas do lote LOT-PROVA-001', exact: true })
+    // A folha só existe com a etiqueta desenhada: o botão desabilitado não é "ainda carregando".
+    await page.locator('[data-imprimir] img').first().waitFor({ state: 'attached' })
+    const imprimir = janela.getByRole('button', { name: 'Imprimir 2 etiquetas', exact: true })
+    await dentroDaTela(janela.getByText(NAO_IMPRIME), 'aviso das etiquetas')
+    await dentroDaTela(imprimir, 'botão das etiquetas')
+    assert.equal(await imprimir.isDisabled(), true, '"Imprimir 2 etiquetas" desabilitado')
+    await imprimir.click({ force: true })
+  })
+
+  await noCelular('Concluir conversa, resumo', async () => {
+    await abrirConversa()
+    await page.getByRole('button', { name: 'Mais opções da conversa', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Concluir conversa' }).click()
+    await page.getByRole('button', { name: 'Imprimir resumo', exact: true }).click()
+    const janela = page.getByRole('dialog').filter({ hasText: NAO_IMPRIME }).last()
+    await janela.locator('iframe').first().waitFor() // o papel chegou: não é "ainda carregando"
+    const imprimir = janela.getByRole('button', { name: 'Imprimir', exact: true })
+    await dentroDaTela(janela.getByText(NAO_IMPRIME), 'aviso do resumo')
+    await dentroDaTela(imprimir, 'botão do resumo')
+    assert.equal(await imprimir.isDisabled(), true, '"Imprimir" do resumo desabilitado')
+    await imprimir.click({ force: true })
+  })
+
+  // A folha da tela ("Exportar PDF") só existe na demonstração: um segundo Vite, sem VITE_FONTE_DADOS.
+  await noCelular('Concluir conversa, demonstração', async () => {
+    const fonte = process.env.VITE_FONTE_DADOS
+    delete process.env.VITE_FONTE_DADOS
+    try {
+      demo = await createServer({ cacheDir: '.build/3470/vite-demo', logLevel: 'silent', server: { host: '127.0.0.1', port: 5795 } })
+      await demo.listen()
+    } finally { if (fonte !== undefined) process.env.VITE_FONTE_DADOS = fonte }
+    await page.goto(demo.resolvedUrls.local[0] + '#/m/atendimento/balcao', { timeout: 90_000 })
+    await page.getByRole('button', { name: /^Renan Okamoto/ }).click({ timeout: 60_000 })
+    await page.getByRole('button', { name: /^Assumir conversa/ }).click() // Concluir só aparece depois de assumir (#3374)
+    await page.getByRole('button', { name: 'Mais opções da conversa', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Concluir conversa' }).click()
+    const exportar = page.getByRole('dialog').getByRole('button', { name: 'O app não exporta PDF', exact: true })
+    await dentroDaTela(exportar, 'botão "O app não exporta PDF"')
+    assert.equal(await exportar.isDisabled(), true, '"O app não exporta PDF" desabilitado')
+    await exportar.click({ force: true })
+  })
+
+  await noCelular('Acervo', async () => {
+    await page.goto(origem + '/#/m/cardapio/imagens')
+    await page.getByRole('button', { name: /Lasanha na travessa/ }).click()
+    const baixar = page.getByRole('button', { name: 'Baixar original para Canva', exact: true })
+    // Sem rolar à mão: escolher a imagem já deixa o botão e o motivo à vista.
+    await dentroDaTela(page.getByText(NAO_SALVA), 'aviso do acervo')
+    await dentroDaTela(baixar, 'botão do acervo')
+    assert.equal(await baixar.isDisabled(), true, '"Baixar original para Canva" desabilitado')
+    await baixar.click({ force: true })
+  })
+
+  await noCelular('anexo recebido no chat', async () => {
+    await abrirConversa()
+    const cartao = page.getByText('comprovante.pdf', { exact: true }).last()
+    await cartao.waitFor()
+    await page.waitForTimeout(800) // o arquivo chega e o balão troca o rótulo pelo cartão
+    await cartao.click()
+    await dentroDaTela(page.getByText(NAO_SALVA).last(), 'aviso do anexo')
+  })
+
+  await conferir('botões "Baixar PDF" e "Imprimir"',async () => {
     vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'silent' })
     const { AcoesPdf } = await vite.ssrLoadModule('/src/componentes/AcoesPdf.jsx')
     const desenhar = () => renderToStaticMarkup(createElement(AcoesPdf, { gerar: () => ({}) }))
@@ -182,4 +305,5 @@ try {
 } finally {
   await vite?.close()
   await browser.close()
+  await demo?.close()
 }
