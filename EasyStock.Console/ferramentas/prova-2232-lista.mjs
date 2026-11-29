@@ -92,7 +92,8 @@ confere('L8  hora da lista: "21:48" hoje, "ontem", "26 out"', () => {
 })
 confere('L8  hora neutra; alerta só com o prazo estourado', () => {
   assert.doesNotMatch(css, /horaNova/)
-  assert.match(regra('.topo time.horaAtrasada'), /color:\s*var\(--erro\)/)
+  // #3436: âmbar e peso no prazo estourado; vermelho só para risco.
+  assert.match(regra('.topo time.horaAtrasada'), /color:\s*var\(--alerta\)/)
 })
 
 confere('L9  chip curto do motivo, sem a frase do automático', () => {
