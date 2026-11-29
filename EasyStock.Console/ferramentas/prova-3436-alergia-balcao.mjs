@@ -152,7 +152,9 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     // Revisão 9: a palavra de saúde negada não é risco ("alguma alergia?" + "não, nenhuma alergia").
     [{ dir: 'out', texto: 'Alguma alergia?' }, 'não, nenhuma alergia'], ['tira a cebola? não é alergia, só não gosto'],
     ['não sou celíaca, é só dieta. tem pão?'], ['não tenho alergia nenhuma, pode mandar com leite?'],
-    [{ dir: 'out', texto: 'Tem alguma restrição?' }, 'alergia não, só não curto cebola'], ['sem alergia, manda o de sempre']]) {
+    [{ dir: 'out', texto: 'Tem alguma restrição?' }, 'alergia não, só não curto cebola'], ['sem alergia, manda o de sempre'],
+    ['nunca tive alergia'], ['não, ninguém aqui tem alergia'], ['zero alergia'], ['ninguém é alérgico'], ['não possuo alergia'],
+    ['nenhum de nós tem alergia'], ['não tem ninguém com alergia']]) {
     const c = conversa('falso', 3, falas, { slaMinutos: 30 })
     const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
     assert.equal(restricaoSemResposta(c), false, rotulo)
@@ -170,7 +172,9 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
     // Revisão 8: a pergunta na fala seguinte não apaga a declaração.
     ['tenho restrição a soja', 'tem algo hoje?'], ['sou alérgica a camarão', 'o que tem hoje?'],
     // Revisão 9: a negação de uma palavra não apaga a outra, nem o "não" de outro verbo.
-    ['ela não é alérgica, é celíaca'], ['ela não come ovo por alergia'], ['não posso comer glúten, sou celíaca']]) {
+    ['ela não é alérgica, é celíaca'], ['ela não come ovo por alergia'], ['não posso comer glúten, sou celíaca'],
+    ['ela não pode, é alérgica'], ['não quero leite sou alérgica'], ['não é frescura é alergia'],
+    ['não gosto disso porque sou alérgica'], ['alergia não é frescura, me manda sem amendoim']]) {
     const c = conversa('risco', 3, falas, { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), true, falas.join(' / '))
     assert.equal(sinalUrgente(c, AGORA)?.tom, 'perigo', falas.join(' / '))

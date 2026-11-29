@@ -181,11 +181,16 @@ const GATILHO_SEM_PISTA = new RegExp(RISCO_SEM_PISTA)
 const SAUDE = '(?:(?:alergi|alergic|intoleran|aplv|celiac|diabet|gestant|amament|anafila)\\w*|gravid(?:[ao]s?|ez)\\b)'
 const GATILHO_FORTE = new RegExp('\\b' + SAUDE + '|' + RISCO_SEM_PISTA)
 // Palavra de saúde negada não é risco: "não, nenhuma alergia", "não é alergia, só não gosto", "não sou celíaca",
-// "alergia não", "sem alergia" (revisão 9). Só o trecho negado sai; o resto da fala ainda conta ("ela não é
-// alérgica, é celíaca"). O "não" de outro verbo não nega ("ela não come ovo por alergia").
-const NEGACAO = new RegExp('\\bnenhum\\w*\\s+(?:\\w+\\s+)?' + SAUDE + '|\\b' + SAUDE + '\\s+(?:nao|nenhum\\w*)\\b'
-  + '|\\bsem\\s+(?:nenhum\\w*\\s+)?' + SAUDE
-  + '|\\bnao\\s+(?:\\w+\\s+)?(?:sou|tenho|tem|temos|e|eh|era|foi|ha|seja)\\s+(?:\\w+\\s+)?' + SAUDE, 'g')
+// "nunca tive alergia", "ninguém aqui tem alergia", "alergia não", "sem alergia", "zero alergia" (revisões 9 e 10).
+// O negador vem até 3 palavras antes do ser/ter; nessa janela não entra alimento, outro ser/ter nem "porque/por/mas"
+// ("não quero leite sou alérgica", "não é frescura é alergia", "não come ovo por alergia" continuam risco). Só o
+// trecho negado sai; o resto da fala ainda conta ("ela não é alérgica, é celíaca").
+const SER_TER = '(?:sou|somos|tenho|tem|temos|tive|teve|tivemos|e|eh|sao|era|foi|ha|seja|possuo|possui|existe)'
+const LIVRE = `(?:(?!(?:${ITENS}|${SER_TER}|porque|pois|por|mas|que)\\b)\\w+\\s+)`
+const NEGACAO = new RegExp('\\b(?:nao|nunca|jamais|ninguem|nenhum\\w*)\\s+' + LIVRE + '{0,3}' + SER_TER
+  + '\\s+(?:(?!(?:' + ITENS + '|' + SER_TER + ')\\b)\\w+\\s+){0,2}' + SAUDE
+  + '|\\bnenhum\\w*\\s+(?:\\w+\\s+)?' + SAUDE + '|\\b' + SAUDE + '\\s+(?:nenhum\\w*\\b|nao(?=\\s*(?:[.,;!?]|$)))'
+  + '|\\b(?:sem|zero)\\s+(?:nenhum\\w*\\s+)?' + SAUDE, 'g')
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.
