@@ -82,7 +82,7 @@ export function criarServidorDiag({ executar = executarRemoto, aoChamar } = {}) 
   }, async ({ alvo, since: s, tail: n }) => {
     try {
       const bruto = await executar(`logs ez-${alvo} ${s} ${n}`);
-      return texto(JSON.stringify(agruparErros(bruto), null, 1));
+      return texto(AVISO + JSON.stringify(agruparErros(bruto), null, 1));
     } catch (e) { return falha(e); }
   });
 

@@ -2,9 +2,11 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
+// encodeURIComponent deixa ! ' ( ) * ~ crus, e a lista de caminhos da API os recusa (#3444): codifica tambem
+const cod = v => encodeURIComponent(v).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 export const qs = obj => {
   const p = Object.entries(obj).filter(([, v]) => v !== undefined && v !== null && v !== '');
-  return p.length ? '?' + p.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&') : '';
+  return p.length ? '?' + p.map(([k, v]) => `${k}=${cod(v)}`).join('&') : '';
 };
 
 export function data(v, nome) { if (v !== undefined && !DATA.test(v)) throw new Error(`${nome} deve ser AAAA-MM-DD.`); return v; }
