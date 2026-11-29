@@ -27,6 +27,7 @@ async function montar(tela) {
   const us = await css(`${g}/usuarios/usuarios`), card = await css(`${g}/cardapio/abaCardapio`), cad = await css(`${g}/cadastros/cadastros`)
   const ent = await css('features/entregas/entregasApi')
   const botao = await css('componentes/Botao'), campo = await css('componentes/Campo')
+  const pa = await css(`${g}/atendimento/painelAssistente`)
   const vezes = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('')
   const btn = (t, extra = '') => `<button type="button" class="${botao.botao} ${extra}">${t}</button>`
   const texto = (r, v = '') => `<div class="${campo.campo}"><label class="${campo.rotulo}">${r}</label><input class="${campo.controle}" value="${v}"></div>`
@@ -40,9 +41,9 @@ async function montar(tela) {
       <div class="${hall.rodapeHall}">${btn('Ajustar tela inicial')}${btn('Configurações')}</div></main></div>`,
     avisos: () => `<form class="${av.formulario}"><fieldset class="${av.grupo}"><legend class="${av.tituloGrupo}">Pedidos e cozinha</legend><ul class="${av.lista}">${vezes(6, () => `<li class="${av.linha}" data-item><label class="${av.interruptor}"><input type="checkbox" checked><span class="${av.rotulo}">Pedido pronto sem entregador</span></label><p class="${av.dica}">Avisa quando o pedido fica pronto esse tempo sem ninguém para levar.</p></li>`)}</ul></fieldset></form>`,
     respostas: () => `<div class="${re.aba}"><ul class="${re.lista}">${vezes(6, () => `<li class="${re.linha}" data-item><div class="${re.resumo}"><span class="${re.titulo}">Primeira resposta</span><span class="${re.quando}">Primeira mensagem de uma conversa nova, com a loja aberta no horário.</span></div><div class="${re.acoesLinha}">${btn('Editar texto')}</div></li>`)}</ul></div>`,
-    horarios: () => `<div class="${at.aba}"><section class="${at.secao}"><h3>Loja agora</h3><div class="${at.acoes}">${btn('Fechar loja agora', at.toque)}</div></section><section class="${at.secao}"><h3>Painel do Assistente</h3><p class="${at.descricao}">0 tokens usados no mês</p></section><form class="${at.secao}"><fieldset class="${at.campos}"><div class="${at.topo}"><h3>Como o Assistente atende</h3></div>${vezes(8, () => `<div class="${campo.campo}" data-item><label class="${campo.rotulo}">Saudação</label><textarea class="${campo.controle}" rows="3">Oi!</textarea></div>`)}<div class="${at.acoes}">${btn('Salvar configuração', at.toque)}</div></fieldset></form></div>`,
+    horarios: () => `<div class="${at.aba}"><section class="${at.secao}"><h3>Loja agora</h3><div class="${at.acoes}">${btn('Fechar loja agora', at.toque)}</div></section><section class="${pa.painel}" data-contexto="pagina"><h3>Painel do Assistente</h3><div class="${pa.conteudo}" data-painel><div class="${pa.fluxo}"><ol class="${pa.mapa}"><li class="${pa.no}"><button type="button" class="${pa.noBotao}">Saudação</button></li></ol><aside class="${pa.detalhe}">Toque num nó para ajustar</aside></div></div></section><form class="${at.secao}"><fieldset class="${at.campos}"><div class="${at.topo}"><h3>Como o Assistente atende</h3></div>${vezes(8, () => `<div class="${campo.campo}" data-item><label class="${campo.rotulo}">Saudação</label><textarea class="${campo.controle}" rows="3">Oi!</textarea></div>`)}<div class="${at.acoes}">${btn('Salvar configuração', at.toque)}</div></fieldset></form><div class="${at.secao}" role="alert"><p class="${at.erro}">A configuração não carregou.</p></div></div>`,
     janelas: () => `<section class="${ent.secao}"><h3>Horários da semana</h3>${vezes(6, () => `<div class="${ent.diaDaSemana}" data-item><h4>Terça</h4><ul class="${ent.lista}">${vezes(2, () => `<li class="${ent.linha}"><span><strong>9h00 às 12h00</strong><br>Manhã</span><span>3 vagas · Ativa</span>${btn('Editar')}${btn('Pausar')}${btn('Excluir')}</li>`)}</ul></div>`)}</section>`,
-    imagens: () => `<section class="${ac.raiz}"><section class="${ac.producao}"><div class="${ac.grade}">${vezes(24, () => `<article class="${ac.cobertura}" data-item><h4>Pesto de Manjericão 500 ml</h4><strong>Instagram</strong><p>0 com uso confirmado · 0 candidatos com formato e resolução</p><p>0 fotos reais · 0 imagens IA · 0 peças de comunicação. 0 versões vinculadas.</p><p>Falta confirmar: 4:5, 9:16</p>${btn('Preparar briefing')}</article>`)}</div></section></section>`,
+    imagens: () => `<section class="${ac.raiz}"><section class="${ac.producao}"><div class="${ac.grade}">${vezes(24, () => `<article class="${ac.cobertura}" data-item><h4>Pesto de Manjericão 500 ml</h4><strong>Instagram</strong><small>Adequação à medida cadastrada e 300 dpi.</small><p>0 com uso confirmado · 0 candidatos com formato e resolução</p><p>0 fotos reais · 0 imagens IA · 0 peças de comunicação. 0 versões vinculadas.</p><p>Falta confirmar: 4:5, 9:16</p>${btn('Preparar briefing')}</article>`)}</div></section></section>`,
     producao: () => `<ul class="${pd.grade}">${vezes(24, () => `<li class="${pd.cartao}" data-item><button type="button" class="${pd.tocar}"></button><span class="${pd.linhaDoNome}"><strong class="${pd.nomeDoPrato}">Ravioli de limão</strong></span><span class="${pd.tamanho}">500 g</span><span class="${pd.saldo}">Ainda sem estoque</span></li>`)}</ul>`,
     usuarios: () => `<div class="${us.aba}"><ul class="${us.pessoas}">${vezes(4, () => `<li class="${us.pessoa}" data-item><div class="${us.quem}"><strong class="${us.nome}">Pessoa Fictícia da Silva</strong><span class="${us.email}">pessoa.ficticia@exemplo.test</span></div><div class="${us.perfil}"><select><option>Operador</option></select></div><div class="${us.situacao}"><span class="${us.acesso}">Último acesso há 14 d</span></div><div class="${us.acoes}">${btn('Desativar')}${btn('Reativar')}${btn('Gerar código de acesso')}</div></li>`)}</ul></div>`,
     auditoria: () => `<div class="${us.aba}"><ul class="${us.historico}">${vezes(8, () => `<li class="${us.linha}" data-item><time class="${us.hora}">09:30</time><span class="${us.fato}"><strong>Pessoa Fictícia</strong> entrou no sistema</span></li>`)}</ul></div>`,
@@ -73,17 +74,23 @@ function medir() {
     sobra: Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth),
     alvo: Math.round(Math.min(48, ...alvos.map((e) => caixa(e).height))),
     fonte: Math.min(...textos.map((e) => parseFloat(getComputedStyle(e).fontSize))), micro,
+    painel: main.querySelector('[data-painel] > div') && getComputedStyle(main.querySelector('[data-painel] > div')).gridTemplateColumns.split(' ').length,
+    alerta: main.querySelector('[role="alert"]') && Math.round(caixa(main.querySelector('[role="alert"]')).width),
   }
 }
 
 // Itens montados e mínimo de colunas na mesa de 1912 px.
+// Larguras do meio: o Painel do Assistente e a lista de pessoas mudam de arranjo entre as quatro principais.
+const DO_MEIO = { horarios: [1280, 1440, 1600, 1700], usuarios: [1280, 1440] }
 const TELAS = { inicio: [9, 3], avisos: [6, 3], respostas: [6, 3], horarios: [8, 3], janelas: [6, 3], imagens: [24, 7], producao: [24, 9], usuarios: [4, 2], auditoria: [8, 2], categorias: [6, 3], cadastros: [8, 5] }
 try {
-  for (const largura of [1912, 1366, 1024, 390]) {
+  for (const largura of [1912, 1700, 1600, 1440, 1366, 1280, 1024, 390]) {
+    // Uma página por largura: abrir o app a cada tela estourava o teto de 180 s do rodar-provas.
+    const p = await navegador.newPage({ viewport: { width: largura, height: 700 } })
+    await p.goto(`${origem}/#/`, { timeout: 90000 })
+    await p.locator('#conteudo-principal').waitFor({ timeout: 30000 })
     for (const [tela, [itens, colunas]] of Object.entries(TELAS)) {
-      const p = await navegador.newPage({ viewport: { width: largura, height: 700 } })
-      await p.goto(`${origem}/#/`, { timeout: 90000 })
-      await p.locator('#conteudo-principal').waitFor({ timeout: 30000 })
+      if (![1912, 1366, 1024, 390].includes(largura) && !DO_MEIO[tela]?.includes(largura)) continue
       await p.waitForTimeout(300)
       await p.evaluate(montar, tela)
       await p.waitForTimeout(300)
@@ -93,12 +100,16 @@ try {
       cobrar(m.n === itens, `${onde}: os ${itens} itens na tela (${m.n})`)
       cobrar(m.alvo >= (largura <= 759 ? 48 : 40), `${onde}: menor alvo ${m.alvo} px`)
       cobrar(m.fonte >= m.micro - 0.01, `${onde}: menor fonte ${m.fonte} px (mínimo ${m.micro})`)
+      // #3491: com 920 px de aba o ajuste do nó fica ao lado do desenho, como antes das colunas.
+      if (tela === 'horarios' && m.disponivel >= 920) cobrar(m.painel === 2, `${onde}: ajuste do Assistente ao lado do desenho (${m.painel} coluna)`)
+      if (tela === 'horarios') cobrar(m.alerta >= m.largura - 1, `${onde}: falha de carga na linha inteira (${m.alerta} de ${m.largura} px)`)
+      if (tela === 'usuarios' && largura < 1600) cobrar(m.largura <= 1080, `${onde}: pessoas até 1080 px (${m.largura})`)
       if (largura === 1912) cobrar(m.colunas >= colunas, `${onde}: ${m.colunas} coluna(s) (mínimo ${colunas})`)
       if (largura === 1912 && tela === 'usuarios') cobrar(m.largura >= m.disponivel - 1, `${onde}: usa a largura (${m.largura} de ${m.disponivel} px)`)
       if (largura === 1912 && tela === 'cadastros') cobrar(m.alturas[0] > m.alturas[1] + 40, `${onde}: cartão baixo não estica (${m.alturas[0]} e ${m.alturas[1]} px)`)
       if (largura === 1366 && tela === 'inicio') cobrar(m.telas <= 1.15, `${onde}x700: Início em ${m.telas} tela (teto 1,15)`)
-      await p.close()
     }
+    await p.close()
   }
 } finally {
   await navegador.close()

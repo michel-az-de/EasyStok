@@ -84,3 +84,4 @@ img.foto { animation: global(esmaecer) var(--dur-media) var(--ease-saida) both; 
 .filtros { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); margin-bottom: var(--e-3); }
 .cobertura { display: grid; align-content: start; justify-items: start; gap: var(--e-1); padding: var(--e-2); font-size: var(--t-apoio); }
 .cobertura :is(h4, p) { margin: 0; }
+.raiz small { font-size: var(--t-micro); }
