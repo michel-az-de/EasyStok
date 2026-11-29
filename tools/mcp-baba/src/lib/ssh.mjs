@@ -30,7 +30,8 @@ export function executarRemoto(comando, { timeoutMs = 30_000, ssh = 'ssh', stdin
     p.on('error', e => { clearTimeout(t); reject(e); });
     p.on('close', code => {
       clearTimeout(t);
-      code === 0 ? resolve(cortado ? `[SAIDA-CORTADA]\n${out}` : out) : reject(new Error(`ssh saiu com ${code}: ${err.trim().slice(0, 300)}`));
+      // cortado: descarta a 1a linha parcial, senao um valor sem a chave escapa da redacao (review #3445)
+      code === 0 ? resolve(cortado ? `[SAIDA-CORTADA]\n${out.includes('\n') ? out.slice(out.indexOf('\n') + 1) : ''}` : out) : reject(new Error(`ssh saiu com ${code}: ${err.trim().slice(0, 300)}`));
     });
   });
 }
