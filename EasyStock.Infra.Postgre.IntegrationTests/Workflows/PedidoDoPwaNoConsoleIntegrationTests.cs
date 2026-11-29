@@ -25,6 +25,7 @@ using FluentAssertions.Execution;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
@@ -759,17 +760,18 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
         await acao(scope.ServiceProvider);
     }
 
-    private ServiceProvider BuildProductionProvider()
+    private ServiceProvider BuildProductionProvider(string? conexao = null, List<string>? avisos = null)
     {
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(config);
         services.AddLogging();
+        if (avisos is not null) services.AddSingleton<ILoggerProvider>(new CapturaDeAvisos(avisos));
         services.AddHttpContextAccessor();
         services.AddSingleton(Substitute.For<ICurrentUserAccessor>());
         services.AddMemoryCache();
         services.AddSingleton(Substitute.For<EasyStock.Application.Ports.Output.ICacheService>());
-        services.AddEasyStockPostgreInfrastructure(fixture.ConnectionString, config);
+        services.AddEasyStockPostgreInfrastructure(conexao ?? fixture.ConnectionString, config);
         services.AddEasyStockApplication();
         // Criar pedido registra o endereço de entrega; CEP e geocoding são registrados pela API (#1560).
         services.AddSingleton(Substitute.For<ICepLookupClient>());
