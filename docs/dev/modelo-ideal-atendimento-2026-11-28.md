@@ -16,7 +16,7 @@ Quase tudo que a cliente pediu já existe no código. Não chega até ela porque
 |---|---|---|
 | Comanda de cozinha em etiqueta ou cupom | Entregue (S52) | #1632 aberta. Ver pergunta da seção 8 |
 | Resumo do pedido na conversa | Entregue; imagem e legenda são do código | O link de pagamento já é recusado sem resumo (`EnviarLinkPagamentoFerramenta.cs:47-54`), mas quem envia o resumo é o LLM, e qualquer mensagem do cliente depois dele conta como "ok" |
-| Foto de produto | Parcial; legenda é do código | Só sai se o LLM oferecer e o cliente aceitar. **Os 26 itens visíveis do cardápio têm foto (26 de 26, produção)**: o dado existe, o gatilho é que falha |
+| Foto de produto | Parcial; legenda é do código | Só sai se o LLM oferecer e o cliente aceitar. **Os 26 itens visíveis do cardápio têm foto (26 de 26, produção)** (consulta no anexo F3, seção Cardápio): o dado existe, o gatilho é que falha |
 | Cardápio em imagem | Parcial | Depende do LLM; some se a imagem não estiver cadastrada |
 | Recibo | Falta para a cliente | Plano 22 mediu em 22/11 que nenhum chegou a cliente real; pós-merge da #3190 pendente |
 | Avisos | Parcial; já são do código, por evento | Faltam "pronto para retirada" e atraso para a cliente (#2217) |
@@ -111,5 +111,5 @@ Ordem corrigida pela banca: 0; depois a parte mínima da 5 (casos de regressão,
 
 - A contagem de quem escreve cada mensagem é parcial (11 tipos; despedida e encaminhamento não conferidos).
 - Preços de OpenAI e Google vêm de site de terceiro. Latência e benchmark de atendimento dos modelos atuais não foram verificados.
-- O que a ponte WAHA aceita além de texto e imagem não foi testado nesta sessão.
+- O que a ponte WPPConnect aceita além de texto e imagem não foi testado nesta sessão.
 - Tamanho de cada fatia não foi estimado: depende do plano de cada uma.

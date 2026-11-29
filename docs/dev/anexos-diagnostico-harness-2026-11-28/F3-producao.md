@@ -21,6 +21,8 @@ Falha de envio (status 5): 4 msgs da Dona, regime A, todas com Erro preenchido. 
 ## Item 7 (aproximacao por mensagem, nao por turno)
 Autor Agente (modelo): 32; Autor Sistema (sem IA): 30. Por regime: A Agente 21 / Sistema 15; B 3 / 3(+); C 8 / 9. Nao distingue turno com modelo de resposta por regra dentro do Agente.
 
+A soma por regime dá 27 e o total do período é 30; a diferença de 3 não foi reconciliada.
+
 ## Item 8
 - Entradas sem NENHUMA resposta (Agente, Dona ou Atendente) depois: 0 de 37; sem resposta >10 min: 0.
 - Entradas respondidas depois de >10 min (qualquer autor): 6 de 37.
@@ -37,3 +39,7 @@ Todos so agregados, sem texto nem telefone.
 
 ## Para destravar
 Conceder SELECT ao papel de leitura em atendimento_turnos_agente, chamada_ia e uso_ia (so colunas sem texto), ou rodar as consultas de F3 itens 2-7 por um papel com acesso. Sem isso, a prova dos consertos de 25/11 (item 5) fica em aberto.
+
+## Cardápio (consulta de 28/11, papel de leitura)
+
+Tabela `cardapio_item`, itens visíveis e não arquivados: 26 itens; 26 com `FotoUrl`; 1 com `Alergenos`; 10 com `Ingredientes`; 19 com `DescricaoPublica`. É a fonte dos números de foto, alérgeno e ingrediente citados no modelo ideal.
