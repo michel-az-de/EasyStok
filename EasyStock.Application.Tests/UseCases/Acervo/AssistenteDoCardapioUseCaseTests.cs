@@ -26,7 +26,7 @@ public class AssistenteDoCardapioUseCaseTests
 
     public AssistenteDoCardapioUseCaseTests()
     {
-        _repo.ItemAsync(Empresa, _lasanha.Id, Arg.Any<CancellationToken>()).Returns(_lasanha);
+        _repo.ItemParaDicaAsync(Empresa, _lasanha.Id, Arg.Any<CancellationToken>()).Returns(_lasanha);
         _repo.ItensAsync(Empresa, Arg.Any<CancellationToken>()).Returns([_lasanha, _ravioli]);
         _repo.MapaImagensAsync(Empresa, Arg.Any<CancellationToken>()).Returns([_fotoLasanha, _fotoRavioli, _naoAprovada, _peca]);
     }

@@ -166,6 +166,21 @@ public class ListarCardapioPublicoUseCaseTests
         dto.EstoqueAtual.Should().Be(0, "vinculado sem lote com saldo retorna 0; avulsos retornariam null");
     }
 
+    /// <summary>#3507: a edição grava "" ao apagar um texto; para o site isso é campo não informado.</summary>
+    [Fact]
+    public async Task ExecuteAsync_TextoApagado_SaiComoNaoInformado()
+    {
+        var f = BuildFakes();
+        var item = CriarItem(f.Storefront.Id, f.EmpresaId, "Lasanha", 40m, descricao: "Massa fresca com molho da casa");
+        item.AtualizarMetadata(categoriaTexto: "", descricaoPublica: "", pesoExibicao: "");
+        f.CardapioItemRepository.GetVisiveisDoStorefrontAsync(f.Storefront.Id, Arg.Any<CancellationToken>())
+            .Returns(new[] { item });
+
+        var dto = (await BuildUseCase(f).ExecuteAsync(new ListarCardapioPublicoInput(SlugValido))).Itens.Single();
+
+        (dto.Descricao, dto.PesoExibicao, dto.Categoria).Should().Be(((string?)null, (string?)null, (string?)null));
+    }
+
     // ── Storefront inexistente / inativo ───────────────────────────────
 
     [Fact]
