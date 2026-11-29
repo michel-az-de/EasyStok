@@ -24,7 +24,7 @@ const pendentes = [
   { id: 'canhoto-joana', pedidoId: joana.id, status: 'pendente', criadaEm: criada(5) },
 ]
 const baixas = [], consultas = [], erros = []
-let filaForaDoAr = false, sequencia = 0
+let filaForaDoAr = false, repetidoFalha = false, sequencia = 0
 const preparados = new Map()
 
 const browser = await chromium.launch({ headless: true })
@@ -69,7 +69,15 @@ await context.route('**/api/**', async (route) => {
   }
   const confirmar = path.match(/^\/api\/impressao\/([^/]+)\/(confirmar-documento|impressa)$/)
   if (confirmar && metodo === 'POST') {
-    baixas.push({ rota: confirmar[2], id: confirmar[1], canhotoId: confirmar[2] === 'impressa' ? undefined : route.request().postDataJSON().canhotoId })
+    if (repetidoFalha && confirmar[2] === 'impressa') {
+      repetidoFalha = false
+      return route.fulfill({ status: 503, json: { error: { message: 'Baixa fora do ar.' } } })
+    }
+    const canhotoId = confirmar[2] === 'impressa' ? undefined : route.request().postDataJSON().canhotoId
+    baixas.push({ rota: confirmar[2], id: confirmar[1], canhotoId })
+    // Como o servidor: o que foi baixado sai da lista de pendentes.
+    const saiu = pendentes.findIndex((canhoto) => canhoto.id === (canhotoId ?? confirmar[1]))
+    if (saiu >= 0) pendentes.splice(saiu, 1)
     return ok(preparados.get(confirmar[1]) ?? { id: confirmar[1], status: 'impressa' })
   }
   if (path.endsWith('/mensagens')) return ok([])
@@ -104,8 +112,10 @@ try {
   await abrirEImprimir()
   assert.equal(await naFila(1).count(), 1, 'a fila não anda antes da resposta')
   assert.deepEqual(baixas, [], 'nada confirmado antes do "Sim, saiu"')
+  await page.evaluate(() => { window.__peAnterior = document.querySelector('[data-fila-canhotos]') })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(800)
+  assert.equal(await page.evaluate(() => document.querySelector('[data-fila-canhotos]') !== window.__peAnterior), true, 'o lugar da gaveta mudou de fato')
   assert.equal(await pergunta.isVisible(), true, '"Saiu certo?" sobrevive à troca de arranjo')
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.waitForTimeout(500)
@@ -118,19 +128,24 @@ try {
   assert.equal(await naFila(1).count(), 1)
   filaForaDoAr = false
 
-  // 3. "Sim, saiu": o mais antigo do pedido vai junto do documento, o repetido é baixado, o alheio não.
+  // 3. "Sim, saiu": o mais antigo do pedido vai junto do documento. A baixa do repetido falha no meio.
+  repetidoFalha = true
+  await janela.getByRole('button', { name: 'Registrar novamente' }).click()
+  await janela.getByText('Baixa fora do ar.').waitFor()
+  assert.deepEqual(baixas, [{ rota: 'confirmar-documento', id: 'doc-1', canhotoId: 'canhoto-antigo' }])
+  assert.equal(await naFila(1).count(), 1, 'com baixa pela metade o pedido continua na gaveta')
+
+  // 4. Repetir leva o que sobrou do pedido, sem tocar no alheio.
   await janela.getByRole('button', { name: 'Registrar novamente' }).click()
   await janela.getByText(/Saída registrada no histórico/).waitFor()
-  assert.deepEqual(baixas, [
-    { rota: 'confirmar-documento', id: 'doc-1', canhotoId: 'canhoto-antigo' },
-    { rota: 'impressa', id: 'canhoto-novo', canhotoId: undefined },
-  ])
+  assert.deepEqual(baixas.slice(1), [{ rota: 'confirmar-documento', id: 'doc-1', canhotoId: 'canhoto-novo' }])
+  assert.deepEqual(pendentes.map((canhoto) => canhoto.id), ['canhoto-alheio', 'canhoto-joana'])
   assert.equal(consultas.at(-1), maria.id, 'a consulta pede só o pedido')
   await naFila(1).waitFor({ state: 'detached' })
   await janela.getByRole('button', { name: 'Fechar', exact: true }).last().click()
   await janela.waitFor({ state: 'detached' })
 
-  // 4. "Não saiu" e "Fechar" mantêm o pedido na fila.
+  // 5. "Não saiu" e "Fechar" mantêm o pedido na fila.
   baixas.length = 0
   joana.status = 'aguardando'
   await naFila(1).waitFor()
@@ -141,7 +156,7 @@ try {
   assert.equal(await naFila(1).count(), 1)
   assert.deepEqual(baixas, [])
 
-  // 5. Imprimir o documento "Pedido" não é o canhoto: confirma sem baixar a fila.
+  // 6. Imprimir o documento "Pedido" não é o canhoto: confirma sem baixar a fila.
   await abrirEImprimir('pedido')
   await janela.getByRole('button', { name: 'Sim, saiu' }).click()
   await janela.getByText(/Saída registrada no histórico/).waitFor()
