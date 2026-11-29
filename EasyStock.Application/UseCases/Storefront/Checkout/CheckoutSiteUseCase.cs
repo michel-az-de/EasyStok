@@ -140,7 +140,7 @@ public sealed class CheckoutSiteUseCase(
                 .LastOrDefault(c => c.EmpresaId == empresaId && c.PedidoId == pedidoId && c.EstaPendente
                     && c.ExpiraEm > relogio.GetUtcNow().UtcDateTime && c.LinkPagamento is not null);
             if (cobranca is null) throw;
-            await RegistrarAsync(chave, hash, pedidoId, cobranca.LinkPagamento!, ct);
+            await RegistrarAsync(chave, hash, pedidoId, cobranca.LinkPagamento!, CancellationToken.None);
             return new CheckoutCriadoDto(pedidoId, cobranca.LinkPagamento!,
                 (int)(cobranca.ExpiraEm!.Value - relogio.GetUtcNow().UtcDateTime).TotalSeconds);
         }

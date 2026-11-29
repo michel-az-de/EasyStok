@@ -48,6 +48,7 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
         public IUnitOfWork Uow { get; } = Substitute.For<IUnitOfWork>();
         public IOperacaoEventPublisher Eventos { get; } = Substitute.For<IOperacaoEventPublisher>();
         public IMercadoPagoClient Mp { get; } = Substitute.For<IMercadoPagoClient>();
+        public IPedidoRepository Pedidos { get; } = Substitute.For<IPedidoRepository>();
 
         /// <summary>Ordem observada: "mensagem" (resumo gravado), "commit" e "evento:&lt;nome&gt;".</summary>
         public List<string> Linha { get; } = new();
@@ -87,7 +88,7 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
             Mp.CriarPreferenceAsync(Arg.Any<CriarPreferenceCommand>(), Arg.Any<CancellationToken>())
                 .Returns(new PreferenceCriadaResult("pref-1", "https://mp.test/pref-1"));
 
-            var gerar = new GerarCobrancaPedidoUseCase(Substitute.For<IPedidoRepository>(), Checkout.StorefrontRepo,
+            var gerar = new GerarCobrancaPedidoUseCase(Pedidos, Checkout.StorefrontRepo,
                 cobrancaRepo, Mp, Checkout.Servico(), Uow, TimeProvider.System, NullLogger<GerarCobrancaPedidoUseCase>.Instance);
             var trocar = new TrocarFormaPagamentoPedidoUseCase(Checkout.PedidoRepo, cobrancaRepo, gerar,
                 new AvisoCobrancaConversa(ConversaRepo, new ResolvedorCanal([]), Uow, NullLogger<AvisoCobrancaConversa>.Instance),
@@ -312,6 +313,28 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
         pedido.Status.Should().Be(StatusPedidoMapper.Cancelado);
         await c.Checkout.VagaRepo.Received(1).LiberarPorPedidoAsync(
             pedido.Id, Arg.Is<string>(m => m.Contains("mercado_pago_indisponivel")), Arg.Any<CancellationToken>());
+        c.Links.Links.Single().UsadoEm.Should().BeNull("o cliente reenvia o carrinho pelo mesmo link");
+    }
+
+    // #3478: na entrega, a cobrança que não grava deixava o link gasto e a vaga presa.
+    [Fact]
+    public async Task NaEntregaQueNaoGrava_DesfazPedidoEDevolveOLink()
+    {
+        var c = new Cenario();
+        var token = await c.GerarTokenAsync();
+        c.Uow.SetupExecuteInTransactionSemRetry<bool>();
+        c.Pedidos.GetByIdWithDetailsAsync(c.EmpresaId, Arg.Any<Guid>())
+            .Returns(ci => c.Checkout.PedidosAdicionados.FirstOrDefault(p => p.Id == ci.ArgAt<Guid>(1)));
+        c.Uow.ExecuteInTransactionSemRetryAsync(
+                Arg.Any<Func<CancellationToken, Task<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>(
+                new InvalidOperationException("banco caiu")));
+
+        var act = () => c.UseCase.ExecuteAsync(c.Input(token) with { Forma = TrocarFormaPagamentoPedidoUseCase.FormaNaEntrega });
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("banco caiu");
+        c.Checkout.PedidosAdicionados.Should().ContainSingle().Which.Status.Should().Be(StatusPedidoMapper.Cancelado);
         c.Links.Links.Single().UsadoEm.Should().BeNull("o cliente reenvia o carrinho pelo mesmo link");
     }
 

@@ -113,6 +113,14 @@ public class GerarPedidoConversaUseCaseTests
                 gerar, trocar, aviso, TimeProvider.System, new ResumoPedidoForaDaJanela(avisoStatus, Uow));
         }
 
+        /// <summary>#3478: o desfazer relê o pedido numa transação própria.</summary>
+        public void PrepararCompensacao()
+        {
+            Uow.SetupExecuteInTransactionSemRetry<bool>();
+            Pedidos.GetByIdWithDetailsAsync(EmpresaId, Arg.Any<Guid>())
+                .Returns(ci => Checkout.PedidosAdicionados.FirstOrDefault(p => p.Id == ci.ArgAt<Guid>(1)));
+        }
+
         public GerarPedidoConversaInput Input(Guid? empresaId = null, string? forma = null) => new(
             EmpresaId: empresaId ?? EmpresaId,
             ConversaId: Conversa.Id,
@@ -310,6 +318,77 @@ public class GerarPedidoConversaUseCaseTests
         resultado.Cobranca!.LinkPagamento.Should().BeNull();
         await c.Mp.DidNotReceiveWithAnyArgs().CriarPreferenceAsync(default!, default);
         await c.Canal.Received(1).EnviarTextoAsync(WaId, Arg.Is<string>(t => t.Contains("na entrega")), Arg.Any<CancellationToken>());
+    }
+
+    // #3478: na entrega, a cobrança que não grava deixava o pedido esperando pagamento sem cobrança.
+    [Fact]
+    public async Task NaEntregaQueNaoGrava_DesfazOPedidoEAVaga()
+    {
+        var c = new Cenario();
+        c.PrepararCompensacao();
+        c.Uow.ExecuteInTransactionSemRetryAsync(
+                Arg.Any<Func<CancellationToken, Task<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>(
+                new InvalidOperationException("banco caiu")));
+
+        var act = () => c.UseCase.ExecuteAsync(c.Input(forma: "na_entrega"));
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        var pedido = c.Checkout.PedidosAdicionados.Should().ContainSingle().Subject;
+        pedido.Status.Should().Be(StatusPedidoMapper.Cancelado);
+        await c.Checkout.VagaRepo.Received(1).LiberarPorPedidoAsync(
+            pedido.Id, Arg.Is<string>(m => m.Contains("cobranca_falhou")), Arg.Any<CancellationToken>());
+    }
+
+    // #3478: com a cobrança gravada o erro veio depois do commit; cancelar apagaria um pedido que vale.
+    [Fact]
+    public async Task NaEntregaGravada_ErroDepois_PedidoSegue()
+    {
+        var c = new Cenario();
+        c.PrepararCompensacao();
+        c.Uow.ExecuteInTransactionSemRetryAsync(
+                Arg.Any<Func<CancellationToken, Task<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(ci => GravarEFalhar(
+                ci.Arg<Func<CancellationToken, Task<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>>>()));
+
+        var act = () => c.UseCase.ExecuteAsync(c.Input(forma: "na_entrega"));
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        c.Checkout.PedidosAdicionados.Should().ContainSingle().Which.Status.Should().NotBe(StatusPedidoMapper.Cancelado);
+        c.Cobrancas.Should().ContainSingle().Which.EstaPendente.Should().BeTrue();
+        await c.Checkout.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default!, default);
+    }
+
+    // #3478: o desfazer relê o pedido sob trava e só alcança o que ainda espera pagamento.
+    [Fact]
+    public async Task PedidoQueJaAndou_NaoEDesfeito()
+    {
+        var c = new Cenario();
+        c.PrepararCompensacao();
+        c.Pedidos.GetByIdWithDetailsAsync(c.EmpresaId, Arg.Any<Guid>()).Returns(ci =>
+        {
+            var andou = c.Checkout.PedidosAdicionados.Single(p => p.Id == ci.ArgAt<Guid>(1));
+            andou.MudarStatus(StatusPedido.Aguardando);
+            return andou;
+        });
+        c.Uow.ExecuteInTransactionSemRetryAsync(
+                Arg.Any<Func<CancellationToken, Task<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<(CobrancaPedidoResult, Guid?, string?, PedidoMudouStatusOperacao?, ImpressaoPendenteOperacao?)>(
+                new InvalidOperationException("banco caiu")));
+
+        var act = () => c.UseCase.ExecuteAsync(c.Input(forma: "na_entrega"));
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        await c.Checkout.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default!, default);
+    }
+
+    private static async Task<T> GravarEFalhar<T>(Func<CancellationToken, Task<T>> gravar)
+    {
+        await gravar(CancellationToken.None);
+        throw new InvalidOperationException("caiu depois do commit");
     }
 
     [Fact]

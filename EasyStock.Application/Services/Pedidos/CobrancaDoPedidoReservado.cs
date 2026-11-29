@@ -55,18 +55,27 @@ public static class CobrancaDoPedidoReservado
     }
 
     /// <summary>
-    /// Cobra o pedido recém-reservado pela <see cref="FormaEfetiva"/>. Mercado Pago fora propaga: a cobrança já desfez o pedido
-    /// e a vaga, e quem chamou tenta de novo (#1301). Sem o token da requisição: o pedido já existe (#3478).
+    /// Cobra o pedido recém-reservado pela <see cref="FormaEfetiva"/>. Cobrança que não sai propaga o erro com o pedido e a
+    /// vaga já desfeitos, nas duas formas, e quem chamou tenta de novo (#1301, #3478). Sem o token da requisição: o pedido
+    /// já existe.
     /// </summary>
     public static async Task<CobrancaPedidoResult?> CobrarAsync(
         GerarCobrancaPedidoUseCase gerarCobranca, TrocarFormaPagamentoPedidoUseCase trocarForma,
         PedidoReservado reservado, Guid conversaId, string forma, QuemCobra quem, string usuarioNome)
     {
         ArgumentNullException.ThrowIfNull(reservado);
-        if (FormaEfetiva(forma, reservado.Pedido, quem) == TrocarFormaPagamentoPedidoUseCase.FormaNaEntrega)
+        if (FormaEfetiva(forma, reservado.Pedido, quem) != TrocarFormaPagamentoPedidoUseCase.FormaNaEntrega)
+            return await gerarCobranca.ExecuteAsync(reservado, conversaId);
+        try
+        {
             return (await trocarForma.ExecuteAsync(new TrocarFormaPagamentoPedidoInput(
                 reservado.Pedido.EmpresaId, reservado.Pedido.Id, forma, UsuarioNome: usuarioNome),
                 CancellationToken.None)).Cobranca;
-        return await gerarCobranca.ExecuteAsync(reservado, conversaId);
+        }
+        catch (Exception ex)
+        {
+            await gerarCobranca.DesfazerSeNadaFoiCobradoAsync(reservado, ex);
+            throw;
+        }
     }
 }

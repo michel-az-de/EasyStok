@@ -148,10 +148,21 @@ public sealed class GerarCobrancaPedidoUseCase(
     }
 
     /// <summary>
+    /// #3478: "na entrega" que falhou. Com alguma cobrança gravada o erro veio depois do commit e o pedido fica; sem
+    /// nenhuma, desfaz a reserva.
+    /// </summary>
+    public Task DesfazerSeNadaFoiCobradoAsync(PedidoReservado reservado, Exception falha)
+    {
+        ArgumentNullException.ThrowIfNull(reservado);
+        logger.LogError(falha, "Cobranca nao-gravada pedidoId={PedidoId}", reservado.Pedido.Id);
+        return DesfazerSemCobrancaAsync(reservado, manterSeHouverCobranca: true);
+    }
+
+    /// <summary>
     /// #3478: a falha veio com o pedido já reservado, fora do Mercado Pago. Descarta o que não gravou, relê o pedido
     /// sob trava e só desfaz o que ainda espera pagamento; link já gravado é cancelado junto. O mesmo da comanda.
     /// </summary>
-    private async Task DesfazerSemCobrancaAsync(PedidoReservado reservado)
+    private async Task DesfazerSemCobrancaAsync(PedidoReservado reservado, bool manterSeHouverCobranca = false)
     {
         var (empresaId, pedidoId) = (reservado.Pedido.EmpresaId, reservado.Pedido.Id);
         try
@@ -164,9 +175,10 @@ public sealed class GerarCobrancaPedidoUseCase(
                 var pedido = await pedidoRepository.GetByIdWithDetailsAsync(empresaId, pedidoId);
                 if (pedido is null || pedido.StatusEnum != StatusPedido.AguardandoPagamento || pedido.TotalPago > 0)
                     return false;
+                var cobrancas = await cobrancaRepository.ListarDoPedidoAsync(empresaId, pedidoId, token);
+                if (manterSeHouverCobranca && cobrancas.Count > 0) return false;
                 const string motivo = CheckoutCoreService.MotivoCobrancaFalhou;
                 await checkoutCore.DesfazerReservaDoPedidoAsync(pedido, motivo, token);
-                var cobrancas = await cobrancaRepository.ListarDoPedidoAsync(empresaId, pedidoId, token);
                 foreach (var pendente in cobrancas.Where(c => c.EstaPendente))
                     pendente.Cancelar(motivo, relogio.GetUtcNow().UtcDateTime);
                 await unitOfWork.CommitAsync();
