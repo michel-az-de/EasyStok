@@ -134,6 +134,16 @@ confere('pergunta de ingrediente sem alergia não sobe nem fica vermelha', () =>
     { slaMinutos: 30 })
   assert.equal(restricaoSemResposta(link), false, 'não consigo abrir o link')
   assert.equal(itemDaRestricao(fala('não consigo', 'carne de sol tem?')), null)
+  // Revisão 6: sem verbo de comer o gatilho não atravessa a fronteira entre falas, e o classificador não decide só pelo verbo.
+  for (const falas of [['hoje não consigo', 'os ovos de páscoa estão prontos?'], ['amanhã não consigo', 'peixe frito sai que horas?'],
+    ['sábado eu não posso', 'o peixe de sexta ainda tem?'],
+    ['hoje não consigo', 'os ovos de páscoa ficam pra amanhã', { dir: 'out', texto: 'Combinado!' }, 'o bolo leva leite?'],
+    ['você não consegue ter peixe na sexta?'], ['a massa não pode ter ovo?'], ['não posso com o peixe hoje, troca por frango?']]) {
+    const c = conversa('falso', 3, falas, { slaMinutos: 30 })
+    const rotulo = falas.map((f) => f.texto ?? f).join(' / ')
+    assert.equal(restricaoSemResposta(c), false, rotulo)
+    assert.notEqual(sinalUrgente(c, AGORA)?.tom, 'perigo', rotulo)
+  }
 })
 
 // Revisão do delta da PR #3448: risco declarado sem "alergia" também sobe e fica vermelho.
@@ -143,8 +153,9 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
     'estou grávida, o queijo é pasteurizado?', 'tem traço de amendoim?', 'contaminação cruzada com amendoim?',
     'minha filha passa mal com leite', 'leite me faz mal, o bolo leva?', 'meu filho tem APLV, o bolo leva leite?',
     'tenho restrição a glúten',
-    // Revisão 5: o classificador também marca o risco declarado sem palavra da pista.
-    'meu filho tem choque anafilático, o que tem hoje?', 'tenho restrição a soja, tem algo?', 'não posso com ovo, tem marmita?',
+    // Revisão 5: o classificador também marca o risco declarado sem palavra da pista. Revisão 6: só nos ramos que
+    // nenhuma pista pega; "não posso com ovo, tem marmita?" fica como no master (o verbo não decide sozinho).
+    'meu filho tem choque anafilático, o que tem hoje?', 'tenho restrição a soja, tem algo?',
     'não podemos comer glúten', 'ela não consome lactose']) {
     const c = conversa('risco', 3, [texto], { slaMinutos: 30 })
     assert.equal(restricaoSemResposta(c), true, texto)

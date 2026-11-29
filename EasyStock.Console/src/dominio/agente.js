@@ -170,14 +170,21 @@ const NOME_SOLTO = new RegExp(NOME, 'g')
 // item da lista fechada logo depois: "não pode comer/ter/com X", "não come X" (PADRAO_FORTE), "passa mal com X",
 // "X me faz mal", "reação a X", "restrição a X", "traço de X", "contaminação com X". "Não pode ter atraso", "não
 // faz mal", "não como carne" e prato com alérgeno ("risoto de frutos do mar") não bastam. O gatilho só precisa do
-// primeiro alérgeno (um item, não a lista): tempo linear em texto enorme (revisão 5).
-const ITEM_RISCO = `(?:\\.\\s+)?${ARTIGO}(?:${ITENS})\\b`
-const GATILHO_FORTE = new RegExp('\\b(?:alergi|alergic|intoleran|anafila|aplv|celiac|diabet|gestant|amament)\\w*|\\bgravid(?:[ao]s?|ez)\\b'
+// primeiro alérgeno (um item, não a lista): tempo linear em texto enorme (revisão 5). Só depois de um verbo de comer
+// o item pode vir na fala seguinte ("não pode comer" + "glúten"); "hoje não consigo" + "os ovos de páscoa…" não é
+// declaração (revisão 6).
+const ITEM_RISCO = `${ARTIGO}(?:${ITENS})\\b`
+const INGERIR = '(?:comer|beber|tomar|ingerir|consumir)\\s+'
+// Ramos que nenhuma pista do classificador pega: só eles marcam a restrição por conta própria (revisão 6).
+const RISCO_SEM_PISTA = '\\banafila\\w*|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + ITEM_RISCO
+  + '|\\btracos?\\s+(?:de\\s+)?' + ITEM_RISCO + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + ITEM_RISCO
+const GATILHO_SEM_PISTA = new RegExp(RISCO_SEM_PISTA)
+const GATILHO_FORTE = new RegExp('\\b(?:alergi|alergic|intoleran|aplv|celiac|diabet|gestant|amament)\\w*|\\bgravid(?:[ao]s?|ez)\\b'
+  + '|' + PODE + INGERIR + '(?:\\.\\s+)?' + ITEM_RISCO
   + '|' + PODE + '(?:' + VERBO + ')?' + ITEM_RISCO + '|' + COME + ITEM_RISCO + '|' + PAREI + ITEM_RISCO
   + '|\\bpassam?\\s+mal\\s+com\\s+' + ITEM_RISCO
   + '|\\b(?:' + ITENS + ')\\s+(?:me\\s+|lhe\\s+|te\\s+|nos\\s+)?faz(?:em)?\\s+mal\\b'
-  + '|\\b(?:reacao|restricao)\\s+(?:a|ao|aos|as|de)\\s+' + ITEM_RISCO
-  + '|\\btracos?\\s+(?:de\\s+)?' + ITEM_RISCO + '|\\bcontaminac\\w*(?:\\s+cruzada)?\\s+(?:com|de|por)\\s+' + ITEM_RISCO)
+  + '|' + RISCO_SEM_PISTA)
 // Ponto entre as falas: a lista de uma fala não continua na seguinte ("alérgica a camarão" + "e peixe, tem hoje?").
 const textoDoCliente = (conversa) => (conversa.mensagens ?? []).filter((m) => m.dir === 'in').map((m) => normalizar(m.texto)).join(' . ')
 // Cada nome achado, na ordem em que foi dito.
@@ -388,8 +395,9 @@ export function classificarIntencao(conversa) {
   // não pode perder para um casamento de palavra menos específico. Só a
   // pista de RESTRICAO propriamente dita ou uma frase marcada como segura
   // furam esta checagem primeiro.
-  // #3436 (revisão 5 da PR #3448): o risco declarado ("choque anafilático", "restrição a soja") também é restrição.
-  if (pareceComposicao(texto) || GATILHO_FORTE.test(texto)) return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
+  // #3436 (revisões 5 e 6 da PR #3448): o risco que nenhuma pista pega ("choque anafilático", "restrição a soja")
+  // também é restrição; o verbo ("não pode ter ovo?") não decide sozinho, a pista e o gatilho conferem juntos.
+  if (pareceComposicao(texto) || GATILHO_SEM_PISTA.test(texto)) return { intencao: INTENCOES.RESTRICAO, trecho: ultima.texto, reclamacaoDeProduto: false }
   const achada = PISTAS.find(([, pistas]) => pistas.some((p) => texto.includes(normalizar(p))))
   // #1613: restrição (por pista) antes do pedido especial: "sou celíaca, posso
   // retirar aí?" tem dois assuntos, e o que fere a cliente é o alimento.
