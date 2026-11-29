@@ -227,6 +227,15 @@ public sealed class OrderLinker(
                 }
 
                 if (!pedidoIdResolvido.HasValue) continue;
+                // #3492: daqui para baixo grava no pedido; ele tem de existir na empresa do aparelho.
+                if (!await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+                        .AnyAsync(p => p.Id == pedidoIdResolvido.Value && p.EmpresaId == empresaId))
+                {
+                    log.LogWarning(
+                        "AutoLink Pedido ignorado: pedido do ERP {ErpId} não encontrado na empresa {EmpresaId} (mobile={MobileId})",
+                        pedidoIdResolvido.Value, empresaId, oid);
+                    continue;
+                }
                 // Historico da primeira carga nao recria pagamento, venda ou baixa no backfill.
                 if (await db.Set<Pedido>().AnyAsync(p => p.Id == pedidoIdResolvido.Value && p.Origem == LegacySnapshotImportService.HistoryOrigin))
                 {
