@@ -264,6 +264,11 @@ public class ImpressaoControllerTests
         var ids = corpo.GetProperty("data").EnumerateArray().Select(e => e.GetProperty("id").GetGuid()).ToList();
         ids.Should().Equal(daEmpresa.Id);
         await f.Impressoes.DidNotReceive().ListarPendentesAsync(outraEmpresa, Arg.Any<int>(), Arg.Any<CancellationToken>());
+
+        // #3473: o pedidoId da consulta chega ao repositório.
+        var pedidoId = Guid.NewGuid();
+        await http.SendAsync(ComChave($"api/impressao/pendentes?pedidoId={pedidoId}", "chave-do-bridge-de-teste"));
+        await f.Impressoes.Received(1).ListarPendentesAsync(f.EmpresaId, Arg.Any<int>(), Arg.Any<CancellationToken>(), null, pedidoId);
         await app.StopAsync();
     }
 
