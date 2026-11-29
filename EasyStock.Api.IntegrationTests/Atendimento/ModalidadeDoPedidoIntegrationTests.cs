@@ -39,13 +39,12 @@ public sealed partial class PedidoConversaConcorrenciaTests
 
         // Imagem antiga depois de um rollback: INSERT sem a coluna Modalidade lê Entrega (default do banco).
         var cru = Guid.NewGuid();
-        await db.Database.ExecuteSqlRawAsync($$"""
-            DO $do$ DECLARE c text; BEGIN
-              SELECT string_agg(quote_ident(column_name), ',') INTO c FROM information_schema.columns
-               WHERE table_schema = current_schema() AND table_name = 'pedidos' AND column_name NOT IN ('Id', 'Modalidade');
-              EXECUTE format('INSERT INTO pedidos ("Id", %s) SELECT %L::uuid, %s FROM pedidos WHERE "Id" = %L', c, '{{cru}}', c, '{{antigo.Id}}');
-            END $do$;
-            """);
+        var colunas = string.Join(", ", await db.Database.SqlQuery<string>(
+            $"SELECT quote_ident(column_name) AS \"Value\" FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'pedidos' AND column_name NOT IN ('Id', 'Modalidade')")
+            .ToListAsync());
+        // Só Guid e nomes de coluna do próprio catálogo entram no texto: não há entrada externa.
+        var insertSemModalidade = $"INSERT INTO pedidos (\"Id\", {colunas}) SELECT '{cru}', {colunas} FROM pedidos WHERE \"Id\" = '{antigo.Id}'";
+        await db.Database.ExecuteSqlRawAsync(insertSemModalidade);
         (await db.Pedidos.IgnoreQueryFilters().AsNoTracking().SingleAsync(p => p.Id == cru)).Modalidade
             .Should().Be(ModalidadeDoPedido.Entrega);
 
