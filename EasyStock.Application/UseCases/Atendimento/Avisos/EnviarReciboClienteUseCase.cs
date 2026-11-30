@@ -39,6 +39,7 @@ public sealed class EnviarReciboClienteUseCase(
     ICobrancaPedidoRepository cobrancas,
     IVagaOcupadaRepository vagas,
     IStorefrontRepository storefronts,
+    IEmpresaRepository empresas,
     IConversaRepository conversas,
     SaldoFinanceiroPedido saldos,
     PoliticaEnvioCliente politica,
@@ -72,6 +73,8 @@ public sealed class EnviarReciboClienteUseCase(
         if (pedido is null || pedido.EmpresaId != empresaId) return null;
         if (pedido.StatusEnum == StatusPedido.Cancelado)
             throw Recusa("pedido_cancelado", "Pedido cancelado não tem recibo.");
+        if (pedido.StatusEnum == StatusPedido.Rascunho)
+            throw Recusa("pedido_rascunho", "Pedido em rascunho não tem recibo. Conclua o pedido antes de enviar.");
 
         var cliente = pedido.ClienteId is { } clienteId ? await clientes.GetByIdAsync(empresaId, clienteId) : null;
         // Antes das demais conferências: o clique repetido só ouve o que já aconteceu e não abre conversa.
@@ -201,8 +204,8 @@ public sealed class EnviarReciboClienteUseCase(
 
     private async Task<ResumoPedidoDto> ResumoAsync(Domain.Entities.Pedido pedido, decimal aReceber, CancellationToken ct)
     {
-        var storefront = await storefronts.GetByEmpresaAsync(pedido.EmpresaId, ct);
-        var resumo = ResumoPedidoAtendimento.Montar(pedido, storefront?.TituloPublico, pago: aReceber <= 0m)
+        var loja = await NomeDaLojaAsync(pedido.EmpresaId, ct);
+        var resumo = ResumoPedidoAtendimento.Montar(pedido, loja, pago: aReceber <= 0m)
             with { SituacaoPagamento = new SituacaoPagamentoDto(aReceber) };
         var ocupadas = await vagas.GetByPedidoIdsAsync([pedido.Id], ct);
         return ocupadas.TryGetValue(pedido.Id, out var ocupada)
@@ -211,6 +214,16 @@ public sealed class EnviarReciboClienteUseCase(
                 Entrega = $"{ocupada.Vaga.DataEntrega.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}, {ocupada.Janela.Label}",
             }
             : resumo;
+    }
+
+    /// <summary>Quem assina o recibo, com a reserva dos impressos: vitrine, nome fantasia, nome da empresa.</summary>
+    private async Task<string?> NomeDaLojaAsync(Guid empresaId, CancellationToken ct)
+    {
+        var vitrine = (await storefronts.GetByEmpresaAsync(empresaId, ct))?.TituloPublico;
+        if (!string.IsNullOrWhiteSpace(vitrine)) return vitrine.Trim();
+        var empresa = await empresas.GetByIdAsync(empresaId);
+        var nome = string.IsNullOrWhiteSpace(empresa?.NomeFantasia) ? empresa?.Nome : empresa.NomeFantasia;
+        return nome?.Trim();
     }
 
     private async Task<DocumentoPublicado?> PublicarPdfAsync(Guid empresaId, ResumoPedidoDto resumo, CancellationToken ct)
@@ -243,15 +256,21 @@ public sealed class EnviarReciboClienteUseCase(
 
     private static string Legenda(string? nome, ResumoPedidoDto resumo) => string.Join('\n',
     [
-        $"{(nome is null ? "Olá" : $"Olá, {nome}")}! Aqui é da Baba. Este é o recibo do seu pedido {resumo.Codigo}.",
+        $"{(nome is null ? "Olá" : $"Olá, {nome}")}! {Apresentacao(resumo)}Este é o recibo do seu pedido {resumo.Codigo}.",
         .. Dados(resumo),
         "Obrigada pelo pedido!",
     ]);
 
+    // "da loja" serve a qualquer nome; sem nome, a mensagem não assina por ninguém.
+    private static string Apresentacao(ResumoPedidoDto resumo) =>
+        string.IsNullOrWhiteSpace(resumo.NomeLoja) ? string.Empty : $"Aqui é da loja {resumo.NomeLoja}. ";
+
     // O modelo aprovado já abre com o nome e o número; o parâmetro da Meta não aceita quebra de linha.
     private static string EmUmaLinha(ResumoPedidoDto resumo) => ResumoPedidoConversa.EmUmaLinha(string.Join('\n',
     [
-        $"Aqui é da Baba, com o recibo do pedido {resumo.Codigo}.",
+        string.IsNullOrWhiteSpace(resumo.NomeLoja)
+            ? $"Segue o recibo do pedido {resumo.Codigo}."
+            : $"Aqui é da loja {resumo.NomeLoja}, com o recibo do pedido {resumo.Codigo}.",
         .. Dados(resumo),
         "Obrigada pelo pedido!",
     ]));

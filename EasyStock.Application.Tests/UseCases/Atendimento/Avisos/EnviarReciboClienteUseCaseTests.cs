@@ -18,6 +18,7 @@ using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Enums.Notifications;
+using EasyStock.Domain.Sales;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using StorefrontEntity = EasyStock.Domain.Entities.Storefront.Storefront;
@@ -49,12 +50,14 @@ public sealed class EnviarReciboClienteUseCaseTests
         public List<Mensagem> Gravadas { get; } = [];
         public List<CobrancaPedido> Cobrancas { get; } = [];
         public List<ConsentimentoContato> Consentimentos { get; } = [];
+        public IEmpresaRepository Empresas { get; } = Substitute.For<IEmpresaRepository>();
         public ResumoPedidoDto? Resumo { get; private set; }
         public Func<Task<string>> Envio { get; set; } = () => Task.FromResult("wamid.pdf");
         public string Codigo => ResumoPedidoAtendimento.Codigo(Pedido.Id);
         private readonly EnviarReciboClienteUseCase _useCase;
 
-        public Cenario(DateTime? ultimaEntrada = null, bool semModelo = false, Guid? donoDaConversa = null)
+        public Cenario(DateTime? ultimaEntrada = null, bool semModelo = false, Guid? donoDaConversa = null,
+            string? vitrine = "Casa da Baba")
         {
             Cliente = Cliente.Criar(EmpresaId, "Maria Souza");
             Cliente.Telefone = "11999998888";
@@ -106,7 +109,7 @@ public sealed class EnviarReciboClienteUseCaseTests
                 .Returns(new Dictionary<Guid, (VagaOcupada Vaga, JanelaEntrega Janela)> { [Pedido.Id] = (vaga, janela) });
             var storefronts = Substitute.For<IStorefrontRepository>();
             storefronts.GetByEmpresaAsync(EmpresaId, Arg.Any<CancellationToken>())
-                .Returns(StorefrontEntity.Criar(EmpresaId, "loja", "Casa da Baba", 0m));
+                .Returns(vitrine is null ? null : StorefrontEntity.Criar(EmpresaId, "loja", vitrine, 0m));
 
             var renderizador = Substitute.For<IRenderizadorPdfPedido>();
             renderizador.RenderizarComprovanteAsync(Arg.Do<ResumoPedidoDto>(r => Resumo = r), Arg.Any<DateTime?>(), Arg.Any<CancellationToken>())
@@ -122,7 +125,7 @@ public sealed class EnviarReciboClienteUseCaseTests
                 Substitute.For<ICreditoClienteComandaRepository>());
             var avisos = new AvisoStatusPedidoCliente(pedidos, clientes, vagas, storefronts, politica, Notificador,
                 Substitute.For<ITenantContextAccessor>(), NullLogger<AvisoStatusPedidoCliente>.Instance);
-            _useCase = new EnviarReciboClienteUseCase(pedidos, trava, clientes, cobrancas, vagas, storefronts, conversas, saldos,
+            _useCase = new EnviarReciboClienteUseCase(pedidos, trava, clientes, cobrancas, vagas, storefronts, Empresas, conversas, saldos,
                 politica, new ConversaWhatsAppDoCliente(conversas, unitOfWork, Relogio), new ResolvedorCanal([Canal]), avisos,
                 unitOfWork, config, Relogio, NullLogger<EnviarReciboClienteUseCase>.Instance,
                 new PublicadorDocumentoPedido(renderizador, armazenamento, config), Remetente);
@@ -135,6 +138,19 @@ public sealed class EnviarReciboClienteUseCaseTests
             "https://pagamento.exemplo/1", Agora.AddMinutes(30), 1, Agora));
 
         public Task<ReciboClienteResult?> EnviarAsync() => _useCase.ExecuteAsync(EmpresaId, Pedido.Id, Guid.NewGuid());
+
+        public Cenario ComEmpresa(string? fantasia)
+        {
+            Empresas.GetByIdAsync(EmpresaId)
+                .Returns(new Empresa { Id = EmpresaId, Nome = "Razão Social Ltda", NomeFantasia = fantasia });
+            return this;
+        }
+
+        public string TextoDaFila()
+        {
+            using var payload = JsonDocument.Parse((string)Notificador.ReceivedCalls().Single().GetArguments()[2]!);
+            return payload.RootElement.GetProperty("mensagem").GetString()!;
+        }
 
         public int Envios() => Canal.ReceivedCalls().Count(c => c.GetMethodInfo().Name.StartsWith("Enviar", StringComparison.Ordinal));
     }
@@ -204,6 +220,7 @@ public sealed class EnviarReciboClienteUseCaseTests
     [InlineData("cliente_bloqueado")]
     [InlineData("whatsapp_revogado")]
     [InlineData("pedido_cancelado")]
+    [InlineData("pedido_rascunho")]
     [InlineData("celular_de_outro_cliente")]
     public async Task Recusa_NaoEnviaNemReserva(string codigo)
     {
@@ -211,6 +228,11 @@ public sealed class EnviarReciboClienteUseCaseTests
         if (codigo == "sem_celular") c.Cliente.Telefone = "1133334444";
         if (codigo == "cliente_bloqueado") c.Cliente.Bloquear("teste", Agora);
         if (codigo == "pedido_cancelado") c.Pedido.Cancelar();
+        if (codigo == "pedido_rascunho")
+        {
+            c.Pedido.Status = StatusPedidoMapper.Rascunho;
+            c.Pagar(60m); // pago ou não, rascunho não tem recibo
+        }
         if (codigo == "whatsapp_revogado")
             c.Consentimentos.Add(ConsentimentoContato.Registrar(c.EmpresaId, c.Cliente.Id, CanalConversa.WhatsApp,
                 FinalidadeContato.Transacional, SituacaoConsentimento.Revogado, "teste", Agora));
@@ -219,6 +241,42 @@ public sealed class EnviarReciboClienteUseCaseTests
 
         c.Envios().Should().Be(0);
         c.Eventos.Should().BeEmpty();
+    }
+
+    /// <summary>#3538: quem assina é a loja do pedido; sem vitrine, vale o nome da empresa, como nos impressos.</summary>
+    [Theory]
+    [InlineData("Empório Teste", null, "Empório Teste")]
+    [InlineData(null, "Cantina da Praça", "Cantina da Praça")]
+    [InlineData(null, "  ", "Razão Social Ltda")]
+    public async Task Mensagem_AssinaComONomeDaLoja(string? vitrine, string? fantasia, string esperado)
+    {
+        var c = new Cenario(vitrine: vitrine).ComEmpresa(fantasia);
+
+        await c.EnviarAsync();
+
+        c.Gravadas.Single().Texto.Should().Contain($"Aqui é da loja {esperado}.").And.NotContain("Baba");
+        c.Resumo!.NomeLoja.Should().Be(esperado);
+    }
+
+    [Fact]
+    public async Task MensagemDaFila_AssinaComONomeDaLoja()
+    {
+        var c = new Cenario(ultimaEntrada: Agora.AddHours(-30), vitrine: "Empório Teste");
+
+        await c.EnviarAsync();
+
+        c.TextoDaFila().Should().StartWith($"Aqui é da loja Empório Teste, com o recibo do pedido {c.Codigo}.")
+            .And.NotContain("Baba");
+    }
+
+    [Fact]
+    public async Task SemNomeDeLoja_AMensagemNaoAssinaPorNinguem()
+    {
+        var c = new Cenario(vitrine: null);
+
+        await c.EnviarAsync();
+
+        c.Gravadas.Single().Texto.Should().StartWith("Olá, Maria! Este é o recibo do seu pedido").And.NotContain("Aqui é");
     }
 
     [Fact]

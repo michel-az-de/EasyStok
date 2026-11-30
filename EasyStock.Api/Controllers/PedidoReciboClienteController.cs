@@ -12,8 +12,8 @@ public sealed class PedidoReciboClienteController(
 {
     /// <summary>
     /// 200 com <c>situacao</c>, <c>pdfEnviado</c> e <c>conversaId</c>; 409 com o motivo no <c>code</c>
-    /// (sem_celular, cliente_bloqueado, whatsapp_revogado, pedido_cancelado, celular_de_outro_cliente,
-    /// pagamento_pendente); 503 canal_indisponivel.
+    /// (sem_celular, cliente_bloqueado, whatsapp_revogado, pedido_cancelado, pedido_rascunho,
+    /// celular_de_outro_cliente, pagamento_pendente); 503 canal_indisponivel.
     /// </summary>
     [HttpPost("{pedidoId:guid}/recibo-cliente")]
     [ProducesResponseType(StatusCodes.Status200OK)]

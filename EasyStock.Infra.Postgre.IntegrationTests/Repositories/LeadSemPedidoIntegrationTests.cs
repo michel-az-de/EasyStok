@@ -12,6 +12,7 @@ using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
@@ -113,8 +114,15 @@ public sealed class LeadSemPedidoIntegrationTests(PostgreSqlDatabaseFixture fixt
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
         var c = await SemearAsync();
-        await SemearPedidoAsync(c, c.LeadId, StatusPedidoMapper.AguardandoPagamento);
-        await SemearPedidoAsync(c, c.SoCanceladoId, StatusPedidoMapper.Rascunho);
+        var comCompra = c.DoCliente.ClienteId!.Value;
+        await SemearPedidoAsync(c, comCompra, StatusPedidoMapper.Entregue, 80m);
+        var antes = await ComprasEGastoAsync(c);
+        antes[comCompra].Should().Be((2, 80m));
+        antes[c.LeadId].Should().Be((0, 0m));
+        await SemearPedidoAsync(c, c.LeadId, StatusPedidoMapper.AguardandoPagamento, 50m);
+        await SemearPedidoAsync(c, comCompra, StatusPedidoMapper.AguardandoPagamento, 50m);
+        await SemearPedidoAsync(c, c.SoCanceladoId, StatusPedidoMapper.Rascunho, 50m);
+        (await ComprasEGastoAsync(c)).Should().Equal(antes, "pedido que ainda não é compra não mexe em compras nem em gasto");
         const string telefone = "+5511987653538";
 
         await using var db = Contexto(c.EmpresaId);
@@ -149,11 +157,20 @@ public sealed class LeadSemPedidoIntegrationTests(PostgreSqlDatabaseFixture fixt
         candidato.QuantidadePedidos.Should().Be(0);
     }
 
-    private async Task SemearPedidoAsync(Cenario c, Guid clienteId, string status)
+    private async Task<Dictionary<Guid, (int Compras, decimal Gasto)>> ComprasEGastoAsync(Cenario c)
+    {
+        await using var db = Contexto(c.EmpresaId);
+        var lista = await new ListarClientesUseCase(new ClienteRepository(db))
+            .ExecuteAsync(new ListarClientesQuery(c.EmpresaId, 1, 20));
+        return lista.Items.ToDictionary(x => x.Id, x => (x.Compras, x.GastoTotal));
+    }
+
+    private async Task SemearPedidoAsync(Cenario c, Guid clienteId, string status, decimal total)
     {
         var pedido = Pedido.Criar(c.EmpresaId);
         pedido.ClienteId = clienteId;
         pedido.Status = status;
+        pedido.Total = Dinheiro.FromDecimal(total);
         await using var seed = fixture.CreateDbContext();
         using var bypass = seed.UseRowLevelSecurityBypass();
         seed.Pedidos.Add(pedido);
