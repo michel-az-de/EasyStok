@@ -27,9 +27,11 @@ Os dois defeitos eram das provas. O produto não mudou.
 - **Não reproduzida só com lentidão:** a prova antiga passou 20 de 20 com a CPU 4 e 6 vezes mais lenta. Ela caiu com a
   mensagem exata do CI, nas duas telas, com o `scrollBy` da fila atrasado em 1,5 s (fora do commit). O atraso do CI não
   foi medido lá.
-- **Correção:** espera a conversa abrir (até 30 s) e o cartão ficar inteiro (até 5 s), deixa assentar 500 ms e só então
+- **Correção:** espera o cartão clicado ficar aberto (até 30 s) e inteiro (até 5 s), deixa assentar 500 ms e só então
   mede. A exigência é a mesma (`topo >= 0` e `fundo >= 0`). Com o atraso em 1,5 s e 4 s passa; em 6 s ou sem rolagem
   nenhuma, reprova com a mensagem de antes.
+- **O que a prova deixou de cobrar:** o prazo implícito de 900 ms para abrir e rolar. Abertura lenta não reprova mais;
+  aparece em `abriuEm`.
 - **Depois:** com a CPU 6 vezes mais lenta, 10 de 10 execuções passaram (20 medidas); a conversa abriu entre 1,7 e 12,3 s
   e o cartão já estava inteiro até 8 ms depois.
 - **Quando reabrir:** se cair de novo, olhe `abriuEm` e `inteiroEm` na linha `B2`. `inteiroEm` perto de 5000 é cartão que

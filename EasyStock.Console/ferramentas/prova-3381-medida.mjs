@@ -79,7 +79,8 @@ if (quer('B2')) for (const [w, h] of [[1280, 560], [1440, 640]]) {
     // #3497: a rolagem só é pedida depois de o React desenhar a conversa, e anda quadros depois; num runner lento um
     // prazo fixo contado do clique media a posição de antes dela. Espera abrir, dá até 5 s para o cartão ficar inteiro,
     // deixa assentar e só então mede. Cartão que não rola, ou que sai de novo, continua reprovado.
-    const aberto = () => document.querySelector('button[data-conversa-id][aria-current="true"]')
+    const clicado = CSS.escape(emPonto.dataset.conversaId)
+    const aberto = () => document.querySelector(`button[data-conversa-id="${clicado}"][aria-current="true"]`)
     const medir = () => {
       const at = aberto(); const c2 = rolavelDe(at) ?? cont
       const a = at.getBoundingClientRect(); const k = c2.getBoundingClientRect()
