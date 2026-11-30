@@ -41,6 +41,10 @@ public sealed class ObterDossieClienteUseCase(
         return await MontarAsync(query.EmpresaId, cliente, recentes, pedidoDaConversa, ct);
     }
 
+    /// <summary>#3538: lead ou cliente pela <c>RegraDeCliente</c> (pedido gerado basta); contagem e gasto seguem a de compra.</summary>
+    public async Task<bool> EhClienteAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default) =>
+        (await clientes.ListarQuemEhClienteAsync(empresaId, [clienteId], ct)).Contains(clienteId);
+
     /// <summary>
     /// Mesma projeção resolvida pela conversa. Null só quando a conversa não é da empresa; conversa de
     /// lead (sem cliente) devolve o dossiê mínimo.

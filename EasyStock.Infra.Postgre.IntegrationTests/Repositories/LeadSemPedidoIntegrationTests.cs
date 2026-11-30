@@ -5,14 +5,19 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.UseCases.Atendimento.ClienteDaConversa;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
+using EasyStock.Application.UseCases.BuscarCliente;
+using EasyStock.Application.UseCases.ListarClientes;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 
@@ -21,7 +26,7 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 /// <summary>
 /// #2461: a conversa informa se a pessoa do cadastro já fez pedido (<c>temPedido</c>), na lista e no estado do
 /// vínculo. A regra é a das abas de Cadastros (<c>ClienteRepository.GetByEmpresaAsync</c>): qualquer pedido do
-/// cliente na empresa que seja compra conta (#2777: cancelado não); pedido de outra empresa não conta.
+/// cliente na empresa conta, mesmo aguardando pagamento (#3538; cancelado e rascunho não); o de outra empresa não.
 /// </summary>
 [Collection("PostgreSqlTestCollection")]
 public sealed class LeadSemPedidoIntegrationTests(PostgreSqlDatabaseFixture fixture)
@@ -101,6 +106,75 @@ public sealed class LeadSemPedidoIntegrationTests(PostgreSqlDatabaseFixture fixt
         var deVoltaAoLead = await caso.ExecuteAsync(new(c.EmpresaId, c.SemCadastro.Id, Guid.NewGuid(), 0,
             null, "vincular", c.LeadId, "Pessoa confirmada no atendimento"));
         deVoltaAoLead.TemPedido.Should().BeFalse();
+    }
+
+    /// <summary>#3538: o lead vira cliente ao gerar o pedido. A contagem de compras continua na RegraDeCompra.</summary>
+    [SkippableFact]
+    public async Task PedidoAguardandoPagamento_FazClienteNoSeloENoFiltro_SemContarCompra_ERascunhoNao()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var c = await SemearAsync();
+        var comCompra = c.DoCliente.ClienteId!.Value;
+        await SemearPedidoAsync(c, comCompra, StatusPedidoMapper.Entregue, 80m);
+        var antes = await ComprasEGastoAsync(c);
+        antes[comCompra].Should().Be((2, 80m));
+        antes[c.LeadId].Should().Be((0, 0m));
+        await SemearPedidoAsync(c, c.LeadId, StatusPedidoMapper.AguardandoPagamento, 50m);
+        await SemearPedidoAsync(c, comCompra, StatusPedidoMapper.AguardandoPagamento, 50m);
+        await SemearPedidoAsync(c, c.SoCanceladoId, StatusPedidoMapper.Rascunho, 50m);
+        (await ComprasEGastoAsync(c)).Should().Equal(antes, "pedido que ainda não é compra não mexe em compras nem em gasto");
+        const string telefone = "+5511987653538";
+
+        await using var db = Contexto(c.EmpresaId);
+        (await db.Clientes.SingleAsync(x => x.Id == c.LeadId)).Telefone = telefone;
+        await db.SaveChangesAsync();
+
+        var resumos = await Inbox(db).ExecuteAsync(new ListarConversasAtendimentoQuery(c.EmpresaId, null, null, 1, 10));
+        resumos.Single(r => r.Id == c.DoLead.Id).TemPedido.Should().BeTrue("gerar o pedido já faz o cliente");
+        resumos.Single(r => r.Id == c.DoSoCancelado.Id).TemPedido.Should().BeFalse("rascunho e cancelado não contam");
+        (await Vinculo(db, c.EmpresaId).ObterAsync(c.EmpresaId, c.DoLead.Id)).TemPedido.Should().BeTrue();
+
+        var repo = new ClienteRepository(db);
+        var lista = new ListarClientesUseCase(repo);
+        var abaClientes = (await lista.ExecuteAsync(new ListarClientesQuery(c.EmpresaId, 1, 20, null, null, "nome", "asc", "cliente"))).Items;
+        abaClientes.Should().HaveCount(2).And.OnlyContain(x => x.EhCliente == true);
+        var antesLead = abaClientes.Single(x => x.Id == c.LeadId);
+        antesLead.Compras.Should().Be(0, "a métrica de compra não muda");
+        antesLead.OrderCount.Should().Be(0);
+        var abaLeads = (await lista.ExecuteAsync(new ListarClientesQuery(c.EmpresaId, 1, 20, null, null, "nome", "asc", "lead"))).Items;
+        var soRascunho = abaLeads.Should().ContainSingle().Which;
+        soRascunho.Id.Should().Be(c.SoCanceladoId);
+        soRascunho.EhCliente.Should().BeFalse();
+
+        var buscados = await new BuscarClienteUseCase(repo).ExecuteAsync(new BuscarClienteQuery(c.EmpresaId, "Cadastro"));
+        buscados.Single(x => x.Id == c.LeadId).EhCliente.Should().BeTrue();
+        buscados.Single(x => x.Id == c.SoCanceladoId).EhCliente.Should().BeFalse();
+        (await repo.ListarQuemEhClienteAsync(c.OutraEmpresaId, [c.LeadId])).Should().BeEmpty("pedido de outra empresa não conta");
+
+        var candidato = (await new VinculoClienteConversaRepository(db).ListarCandidatosAsync(c.EmpresaId, [telefone], [], default))
+            .Should().ContainSingle().Which;
+        candidato.EhLead.Should().BeFalse();
+        candidato.QuantidadePedidos.Should().Be(0);
+    }
+
+    private async Task<Dictionary<Guid, (int Compras, decimal Gasto)>> ComprasEGastoAsync(Cenario c)
+    {
+        await using var db = Contexto(c.EmpresaId);
+        var lista = await new ListarClientesUseCase(new ClienteRepository(db))
+            .ExecuteAsync(new ListarClientesQuery(c.EmpresaId, 1, 20));
+        return lista.Items.ToDictionary(x => x.Id, x => (x.Compras, x.GastoTotal));
+    }
+
+    private async Task SemearPedidoAsync(Cenario c, Guid clienteId, string status, decimal total)
+    {
+        var pedido = Pedido.Criar(c.EmpresaId);
+        pedido.ClienteId = clienteId;
+        pedido.Status = status;
+        pedido.Total = Dinheiro.FromDecimal(total);
+        await using var seed = fixture.CreateDbContext();
+        using var bypass = seed.UseRowLevelSecurityBypass();
+        seed.Pedidos.Add(pedido);
+        await seed.SaveChangesAsync();
     }
 
     private EasyStockDbContext Contexto(Guid empresaId)

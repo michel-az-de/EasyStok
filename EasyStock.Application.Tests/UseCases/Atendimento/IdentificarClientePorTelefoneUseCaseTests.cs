@@ -54,7 +54,10 @@ public class IdentificarClientePorTelefoneUseCaseTests
     public async Task ConhecidoRetornaExistente()
     {
         var existente = ClienteEntity.Criar(_empresaId, "Maria Silva");
-        existente.RegistrarPedido(DateTime.UtcNow);
+        // #3538: o pedido gerado faz o cliente, mesmo aguardando pagamento (o contador de compras segue em zero).
+        _clienteRepository.ListarQuemEhClienteAsync(_empresaId,
+                Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(existente.Id)), Arg.Any<CancellationToken>())
+            .Returns(new HashSet<Guid> { existente.Id });
         _clienteStorefrontRepository
             .GetByTelefoneHashAsync(_empresaId, ClienteOtp.CalcularTelefoneHash(TelefoneE164), Arg.Any<CancellationToken>())
             .Returns(existente);
@@ -80,7 +83,7 @@ public class IdentificarClientePorTelefoneUseCaseTests
 
         resultado.Cliente!.Id.Should().Be(existente.Id);
         resultado.EhNovo.Should().BeFalse();
-        resultado.EhLead.Should().BeTrue("OrderCount == 0 define lead");
+        resultado.EhLead.Should().BeTrue("sem pedido que o faça cliente é lead");
     }
 
     [Fact]

@@ -108,7 +108,9 @@ public static class GeracaoAgenteAtendimento
         var estavel = PromptAtendimento.Montar(configuracao)
             + (blocoCaderno.Length > 0 ? "\n\n" + blocoCaderno : string.Empty);
 
-        var volatil = "\n\n" + MontarDossie(conversa, cliente, historico, agora);
+        // #3538: o pedido gerado já faz o cliente; o contador de compras só diz quantas foram.
+        var ehCliente = cliente is not null && await dossieUseCase.EhClienteAsync(empresaId, cliente.Id, ct);
+        var volatil = "\n\n" + MontarDossie(conversa, cliente, ehCliente, historico, agora);
         if (cliente is not null
             && await dossieUseCase.ExecuteAsync(new ObterDossieClienteQuery(empresaId, cliente.Id), ct) is { } dossie)
             volatil += "\n\n" + ResumoDossieParaAgente.Montar(dossie);
@@ -508,7 +510,8 @@ public static class GeracaoAgenteAtendimento
     /// Dossiê do turno, depois do prompt fixo. Mensagem do sistema sem <c>wamid</c> nunca saiu para o
     /// cliente: é nota interna e entra marcada <see cref="PromptAtendimento.MarcadorInterno"/> (RN-08).
     /// </summary>
-    private static string MontarDossie(Conversa conversa, Cliente? cliente, IReadOnlyList<Mensagem> historico, DateTime agora)
+    private static string MontarDossie(
+        Conversa conversa, Cliente? cliente, bool ehCliente, IReadOnlyList<Mensagem> historico, DateTime agora)
     {
         var interno = PromptAtendimento.MarcadorInterno;
         var sb = new StringBuilder();
@@ -519,9 +522,11 @@ public static class GeracaoAgenteAtendimento
         var nome = TextoExternoPrompt.Linha(
             cliente?.Nome is { } n && n != IdentificarClientePorTelefoneUseCase.NomePadraoLead ? n : conversa.ContatoNome);
         sb.AppendLine($"- Nome: {(nome.Length == 0 ? "não informado" : nome)}.");
-        sb.AppendLine(cliente is null || cliente.OrderCount == 0
+        sb.AppendLine(cliente is null || !ehCliente
             ? "- Situação: lead (ainda não comprou)."
-            : $"- Situação: cliente com {cliente.OrderCount} pedido(s).");
+            : cliente.OrderCount > 0
+                ? $"- Situação: cliente com {cliente.OrderCount} pedido(s)."
+                : "- Situação: cliente (pedido gerado, ainda sem compra registrada).");
         sb.AppendLine(conversa.PedidoEmAndamentoId is { } pedidoId
             ? $"- Pedido vinculado à conversa: {pedidoId}. Consulte consultar_pedido para saber a situação atual; o vínculo não comprova pedido em andamento."
             : "- Pedido em andamento: nenhum registrado nesta conversa.");

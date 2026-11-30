@@ -14,7 +14,9 @@ public class BuscarClienteUseCase(IClienteRepository repo)
         if (string.IsNullOrWhiteSpace(q.Termo)) return [];
 
         var max = Math.Clamp(q.Max, 1, 100);
-        var items = await repo.SearchAsync(q.EmpresaId, q.Termo, max, q.IncluirInativos);
-        return items.Select(CriarClienteUseCase.Map).ToList();
+        var items = (await repo.SearchAsync(q.EmpresaId, q.Termo, max, q.IncluirInativos)).ToList();
+        // #3538: o selo lead ou cliente em uma consulta para o resultado inteiro.
+        var jaClientes = await repo.ListarQuemEhClienteAsync(q.EmpresaId, items.Select(c => c.Id).ToList());
+        return items.Select(c => CriarClienteUseCase.Map(c) with { EhCliente = jaClientes.Contains(c.Id) }).ToList();
     }
 }

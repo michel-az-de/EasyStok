@@ -17,6 +17,11 @@ namespace EasyStock.Application.Ports.Output.Persistence
 
         Task<(int OrderCount, DateTime? LastOrderAt)> ObterMetricasPedidosAsync(Guid empresaId, Guid clienteId);
 
+        /// <summary>
+        /// #3538: quais destes cadastros já são cliente (<c>RegraDeCliente</c>), em uma consulta. Sem pedido da empresa, o id não volta.
+        /// </summary>
+        Task<IReadOnlySet<Guid>> ListarQuemEhClienteAsync(Guid empresaId, IReadOnlyCollection<Guid> clienteIds, CancellationToken ct = default);
+
         Task<(IEnumerable<Cliente> items, int total)> GetByEmpresaAsync(
             Guid empresaId,
             int page,
@@ -75,7 +80,8 @@ namespace EasyStock.Application.Ports.Output.Persistence
         int NotasTotal,
         string? UltimaNota,
         IReadOnlyList<string> Tags,
-        bool EmRisco)
+        bool EmRisco,
+        bool EhCliente = false)
     {
         public const int TamanhoDaNotaCurta = 80;
         public const int MaximoDeTags = 3;
