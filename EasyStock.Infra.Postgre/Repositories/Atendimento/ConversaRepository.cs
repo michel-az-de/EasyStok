@@ -219,9 +219,9 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
                 PedidoStatus = db.Pedidos
                     .Where(p => p.EmpresaId == empresaId && p.Id == c.PedidoEmAndamentoId)
                     .Select(p => p.Status).FirstOrDefault(),
-                // #2461 e #2777: mesma regra de lead do ClienteRepository (só compra conta); nulo para contato sem cadastro.
+                // #2461 e #3538: mesma regra de lead do ClienteRepository (pedido gerado já faz cliente); nulo sem cadastro.
                 TemPedido = c.ClienteId == null ? (bool?)null
-                    : db.Pedidos.Where(RegraDeCompra.Pedido).Any(p => p.EmpresaId == empresaId && p.ClienteId == c.ClienteId),
+                    : db.Pedidos.Where(RegraDeCliente.Pedido).Any(p => p.EmpresaId == empresaId && p.ClienteId == c.ClienteId),
             })
             .ToListAsync(ct);
 

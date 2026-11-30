@@ -48,7 +48,8 @@ public sealed record ClienteListaResult(
     string? UltimaNota,
     IReadOnlyList<string> Tags,
     string Estagio,
-    bool EmRisco)
+    bool EmRisco,
+    bool? EhCliente = null)
 {
     public uint Revisao { get; init; }
 }
@@ -90,7 +91,7 @@ public class ListarClientesUseCase(IClienteRepository repo)
             r.Gasto, r.Compras, r.Compras == 0 ? 0m : Dinheiro.Arredondar(r.Gasto / r.Compras),
             r.PrimeiraCompraEm, r.UltimaCompraEm,
             r.OcorrenciasAbertas, r.OcorrenciasTotal, r.NotasTotal, r.UltimaNota,
-            r.Tags, RegraDeEstagio.De(r.Compras), r.EmRisco)
+            r.Tags, RegraDeEstagio.De(r.Compras), r.EmRisco, r.EhCliente)
         { Revisao = c.Revisao };
     }
 }

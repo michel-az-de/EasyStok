@@ -21,7 +21,9 @@ public sealed record ClienteResult(
     string TipoPessoa = "fisica",
     string? NomeFantasia = null,
     string? InscricaoEstadual = null,
-    string? FotoUrl = null
+    string? FotoUrl = null,
+    // #3538: só a busca calcula; nulo nas demais respostas.
+    bool? EhCliente = null
 )
 {
     public uint Revisao { get; init; }

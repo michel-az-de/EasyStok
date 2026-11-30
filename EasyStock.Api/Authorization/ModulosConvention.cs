@@ -113,7 +113,7 @@ public sealed class ModulosConvention : IApplicationModelConvention
             "AtendimentoAvisos", "AtendimentoComanda", "AtendimentoComandasCliente", "AtendimentoConfiguracao", "AtendimentoConsentimentos", "AtendimentoConversas",
             "AtendimentoAutomacoes", "AtendimentoEsteira", "AtendimentoExpediente", "AtendimentoMensagensProgramadas",
             "AtendimentoLembretes", "AtendimentoModelosLocais", "AtendimentoRespostasProntas","Clientes", "ClientesFoto", "ClientesFrete", "ClientesViagem", "ClientesCrm", "ClienteInteresses",
-            "Ocorrencias", "Pedidos", "PedidosCobranca", "PedidosResumo");
+            "Ocorrencias", "Pedidos", "PedidosCobranca", "PedidosResumo", "PedidoReciboCliente");
         Associar(Modulo.Atendimento, "AtendimentoVinculoCliente");
         Associar(Modulo.Caixa, "CadastrosFinanceiros");
         Associar(Modulo.Cozinha, "Kds");
