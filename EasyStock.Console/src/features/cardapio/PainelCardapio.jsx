@@ -24,7 +24,7 @@ import {
 } from '../../dominio/vitrineCardapio'
 import { moeda } from '../../dominio/formato'
 import {
-  agruparPorLinha, comandaTravada, itensDetalhados, numeroDaComanda,
+  agruparPorLinha, chaveDaLinha, comandaTravada, itensDetalhados, numeroDaComanda, quantidadeNoPedido,
 } from '../../dominio/pedido'
 import { totalDaVenda } from '../../dominio/resumoAtendimento'
 import { diferencaAposPagamento } from '../../dominio/pagamento'
@@ -302,7 +302,7 @@ function PorCategoria({ itens, children }) {
 function Escolher({
   cardapio, visiveis, linhas, adicionais, pedido, agora, aoEscolher, aoAjustar, envioDeFoto, podeGerir, aoEditar, travada,
 }) {
-  const naComanda = (sku) => pedido?.itens.find((l) => l.sku === sku)?.qtd ?? 0
+  const naComanda = (sku) => quantidadeNoPedido(pedido, sku)
   const mostrar = (item, compacto = false) => {
     const situacao = situacaoDoItem(item)
     return <ItemEscolher key={item.sku} item={item} situacao={situacao}
@@ -523,7 +523,7 @@ function RodapeComanda({ pedido, cardapio, linhas, nomeCliente }) {
               <span>{grupo.rotulo}</span>
               <ul>
                 {grupo.itens.map((linha) => (
-                  <li key={linha.sku}>
+                  <li key={chaveDaLinha(linha)}>
                     <span>{linha.qtd}× {linha.produto?.nome}</span>
                     <span>{moeda((linha.produto?.preco ?? 0) * linha.qtd)}</span>
                     {linha.obs && <span className={css.rodapeObs}>{linha.obs}</span>}

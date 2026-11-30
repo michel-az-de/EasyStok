@@ -368,8 +368,8 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
           acaoAlterarPeloLink={fonteApi ? acaoCompartilhar : null}
           aoCancelarParaRefazer={() => { setSecao(null); setPedidoDeCancelar((n) => n + 1) }}
           aoAbrirCardapio={abrirCardapio}
-          aoAjustar={(sku, delta) => ajustarQuantidade(selecionada.id, sku, delta)}
-          aoAjustarObservacao={(sku, texto) => ajustarObservacao(selecionada.id, sku, texto)}
+          aoAjustar={(chave, delta) => ajustarQuantidade(selecionada.id, chave, delta)}
+          aoAjustarObservacao={(chave, texto) => ajustarObservacao(selecionada.id, chave, texto)}
           foraDaJanela={foraDaJanela}
           aoGerarPedido={(meio) => { escolherMeioPagamento(selecionada.id, meio); return gerarPedido(selecionada.id, meio) }}
           nomeCliente={selecionada.nome}
