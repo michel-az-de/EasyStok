@@ -78,9 +78,12 @@ public class EditarStorefrontAdminUseCase(
         if (command.FreteGratisAcima.HasValue)
             s.DefinirFreteGratisAcima(command.FreteGratisAcima.Value);
 
-        // #3545: nulo não muda; percentual 0 desliga a promoção (e limpa a data).
+        // #3545: nulo não muda; percentual 0 desliga a promoção (e limpa a data). A data sozinha troca o prazo
+        // com a promoção ligada e não tem efeito com ela desligada.
         if (command.DescontoPrimeiroPedidoPercentual is { } desconto)
             s.DefinirDescontoPrimeiroPedido(desconto == 0m ? null : desconto, command.DescontoPrimeiroPedidoAte);
+        else if (command.DescontoPrimeiroPedidoAte is { } ate && s.DescontoPrimeiroPedidoPercentual is { } ligado)
+            s.DefinirDescontoPrimeiroPedido(ligado, ate);
 
         if (command.DominioCustom is not null)
             s.DefinirDominioCustom(command.DominioCustom);

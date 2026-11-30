@@ -67,7 +67,13 @@ public sealed class IniciarCheckoutUseCase(
             var cached = await idempotencyService.TentarReservarAsync(
                 input.IdempotencyKey.Value, input.ContentHash, ct);
             if (cached is not null)
-                return cached;
+            {
+                // #3545: a repetição devolve o desconto lido do pedido; sem o tenant da loja o filtro e a RLS escondem a linha.
+                var lojaDoPedido = await storefrontRepository.GetBySlugAsync(input.Slug, ct);
+                if (lojaDoPedido is null) return cached;
+                tenantContext.SetCurrentTenant(lojaDoPedido.EmpresaId);
+                return cached with { Desconto = await checkoutCore.DescontoDoPedidoAsync(cached.PedidoId, ct) };
+            }
         }
 
         var (lojaAtiva, clienteDaLoja) = await RecusarClienteBloqueadoAsync(input, ct);

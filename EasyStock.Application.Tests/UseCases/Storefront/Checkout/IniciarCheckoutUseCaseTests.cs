@@ -682,6 +682,34 @@ public class IniciarCheckoutUseCaseTests
         await f.VagaRepo.Received(1).OcuparAsync(JanelaId, DataEntrega, Arg.Any<Guid>(), Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(125, 12.50)]
+    [InlineData(0, 0)]
+    public async Task ExecuteAsync_RepeticaoComAMesmaChave_DevolveODescontoLidoDoPedidoComOTenantDaLoja(double subtotal, double esperado)
+    {
+        // #3545: o replay devolvia Desconto 0. O valor vem do pedido, lido com o tenant da loja (filtro e RLS).
+        var f = BuildFakes();
+        var pedido = new EasyStock.Domain.Entities.Pedido { Id = Guid.NewGuid() };
+        if (subtotal > 0) pedido.AplicarDescontoPrimeiroPedido((decimal)subtotal, 10m, "hash");
+        var ordem = new List<string>();
+        f.Tenant.When(t => t.SetCurrentTenant(f.Storefront.EmpresaId)).Do(_ => ordem.Add("tenant"));
+        f.PedidoRepo.GetByIdAsync(pedido.Id, Arg.Any<CancellationToken>())
+            .Returns(_ => { ordem.Add("leitura"); return pedido; });
+        var key = Guid.NewGuid();
+        var hash = new string('a', 64);
+        var registro = CheckoutIdempotency.Criar(key, hash);
+        registro.VincularFatura(pedido.Id, "https://mp.com/checkout/pref-123");
+        var repo = Substitute.For<ICheckoutIdempotencyRepository>();
+        repo.GetByKeyAsync(key, Arg.Any<CancellationToken>()).Returns(new List<CheckoutIdempotency> { registro });
+        f = f with { IdempotencyService = new CheckoutIdempotencyService(repo, NullLogger<CheckoutIdempotencyService>.Instance) };
+
+        var repetido = await BuildUseCase(f).ExecuteAsync(InputValido() with { IdempotencyKey = key, ContentHash = hash });
+
+        repetido.PedidoId.Should().Be(pedido.Id);
+        repetido.Desconto.Should().Be((decimal)esperado);
+        ordem.Should().Equal("tenant", "leitura");
+    }
+
     [Fact]
     public async Task ExecuteAsync_ClienteBloqueado_RecusaSemPedidoNemVaga()
     {

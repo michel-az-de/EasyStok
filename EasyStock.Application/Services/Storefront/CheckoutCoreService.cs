@@ -157,6 +157,10 @@ public sealed class CheckoutCoreService(
         return cepNormalizado;
     }
 
+    /// <summary>#3545: o desconto gravado no pedido, para a repetição do checkout; o tenant da loja já deve estar definido.</summary>
+    public async Task<decimal> DescontoDoPedidoAsync(Guid pedidoId, CancellationToken ct) =>
+        (await pedidoRepository.GetByIdAsync(pedidoId, ct))?.Desconto ?? 0m;
+
     /// <summary>#2928: a campanha do site, se útil, senão a origem da conversa; o pedido guarda a de quando nasceu.</summary>
     public OrigemAnuncio? OrigemDoPedido(CampanhaInput? campanha, OrigemAnuncio? daConversa) =>
         CampanhaInput.Resolver(campanha, daConversa, OrigemAnuncio.ViaSite, timeProvider.GetUtcNow());
