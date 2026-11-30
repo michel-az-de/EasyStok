@@ -60,3 +60,8 @@
   .prazo { padding-left: 0; }
   .linha { padding: var(--e-2); }
 }
+
+/* #3491: em tela larga os avisos fecham em colunas; a leitura e o Tab seguem linha a linha. */
+.aba, .formulario { gap: var(--e-3); }
+.grupo { padding-top: var(--e-2); }
+.lista { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); align-items: start; }

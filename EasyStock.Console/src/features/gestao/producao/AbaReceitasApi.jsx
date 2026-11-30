@@ -193,10 +193,11 @@ export function AbaReceitasApi() {
         As receitas não foram atualizadas. A lista abaixo pode estar desatualizada. {gestao.erro}
         {' '}<Botao variante="texto" icone="refresh-cw" onClick={gestao.recarregar}>Recarregar receitas</Botao>
       </p>}
-      <p className={css.descricao}>
-        Monte a receita de cada prato do cardápio: quanto rende e os insumos. Com ela, o sistema calcula o custo por porção e pode baixar os insumos ao produzir.
+      {/* #3490: contagem e explicação na mesma linha: a lista começa mais alto. */}
+      <p className={`${css.descricao} ${css.comContagem}`}>
+        {progresso.total > 0 && <strong aria-live="polite">{textoDoProgresso(progresso)} </strong>}
+        Monte a receita de cada prato do cardápio (rendimento e insumos) para calcular o custo por porção e poder baixar os insumos ao produzir.
       </p>
-      {progresso.total > 0 && <p className={css.nome} aria-live="polite">{textoDoProgresso(progresso)}</p>}
       {!podeEditar && <p className={css.descricao}>Seu perfil permite apenas consultar as receitas.</p>}
       {gestao.aviso && !avisoNoEditor && (
         <p className={css.aviso} role="alert">

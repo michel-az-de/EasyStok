@@ -306,9 +306,6 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
         {!soLeads && !emRecompra && ORDENS_CADASTRO[tela] && <Combobox rotulo="Ordem" valor={ordem} opcoes={ordensDaTela(tela, comDesempenho)} disabled={!ordenavel} aoMudar={ordenar} />}
         <Botao icone="refresh-cw" disabled={consulta.carregando || soLeads} motivo={consulta.carregando ? 'Atualizando…' : 'Esta lista não recarrega'} onClick={consulta.recarregar}>Atualizar</Botao>
       </div>
-      {/* #3281: o que o estágio e a barra do gasto querem dizer, em texto (o title não chega ao teclado nem ao toque).
-          Os limites são os da API (spec 3237, seção 4, item 1); mudou lá, muda aqui. */}
-      {comRelacao && lista.length > 0 && <p className={`${css.legenda} ${css.legendaDaLista}`}>Estágio pelas compras: Sem pedido: nenhuma · Primeira compra: 1 · Recorrente: 2 a 4 · Fiel: 5 compras ou mais. A barra do gasto é a parte da pessoa no gasto de todos os clientes (% da carteira).</p>}
       {leitura === 'carregando' && lista.length === 0 ? <EsqueletoDeLista linhas={6}>Carregando cadastros…</EsqueletoDeLista> : leitura === 'falhou' ? null : lista.length === 0 ? <Vazio titulo={busca ? 'Nenhum resultado para esta busca' : emRecompra ? 'Ninguém para chamar agora' : soLeads ? 'Nenhum contato sem cadastro nesta lista de conversas' : comFiltro ? 'Nenhum cadastro com estes filtros' : TEXTOS_CADASTRO[tela].semItens}
         acao={busca ? <Botao onClick={() => definir({ busca: '', pagina: 1, posicao: 0 })}>Limpar busca</Botao> : comFiltro && !soLeads && !emRecompra ? <Botao onClick={() => definir({ busca: '', filtro: '', tipo: 'todos', atencao: '', pagina: 1, posicao: 0 })}>Limpar filtros</Botao> : undefined}>
         {busca ? 'Tente outro nome ou contato.' : emRecompra ? 'Aparece aqui quem já comprou 2 vezes ou mais e está há 30 dias sem pedir.' : soLeads ? 'As pessoas que ainda não têm cadastro aparecem aqui ao chegar no Atendimento.' : comFiltro ? (tela === 'clientes' ? 'Tente outra aba ou situação.' : atencao ? 'Nenhum produto com este sinal agora.' : 'Tente outra situação.') : TEXTOS_CADASTRO[tela].vazio}</Vazio> : <div ref={tabela} className={css.lista} aria-busy={leitura === 'carregando'}>
@@ -333,6 +330,9 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
           </tr>
         })}</tbody></table>
       </div>}
+      {/* #3281: o que o estágio e a barra do gasto querem dizer, em texto (o title não chega ao teclado nem ao toque).
+          Os limites são os da API (spec 3237, seção 4, item 1); mudou lá, muda aqui. */}
+      {comRelacao && lista.length > 0 && <p className={`${css.legenda} ${css.legendaDaLista}`}>Estágio pelas compras: Sem pedido: nenhuma · Primeira compra: 1 · Recorrente: 2 a 4 · Fiel: 5 compras ou mais. A barra do gasto é a parte da pessoa no gasto de todos os clientes (% da carteira).</p>}
       <footer className={css.rodape}><span>{leitura === 'falhou' ? 'Lista não carregada' : soLeads ? `${leads.length} contatos sem cadastro nas conversas carregadas` : consulta.pesquisaLimitada ? `${lista.length} resultados, até 100 por busca` : `${consulta.total} ${consulta.total === 1 ? TEXTOS_CADASTRO[tela].itens.replace(/s$/, '') : TEXTOS_CADASTRO[tela].itens}`}</span>{leitura !== 'falhou' && !soLeads && !consulta.pesquisaLimitada && tela !== 'bancos' && (pagina > 1 || temProximaPagina(pagina, consulta.total)) && <div className={css.acoes}><Botao disabled={pagina <= 1 || consulta.carregando} onClick={() => definir({ pagina: pagina - 1, posicao: 0 })}>Anterior</Botao><span>Página {pagina}</span><Botao disabled={!temProximaPagina(pagina, consulta.total) || consulta.carregando} onClick={() => definir({ pagina: pagina + 1, posicao: 0 })}>Próxima</Botao></div>}</footer>
       </div>
     </div>

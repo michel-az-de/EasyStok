@@ -161,9 +161,9 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
                 {/* O menu abre num portal: o clique nele sobe pela árvore do React até aqui, mas não está dentro da linha. */}
                 <td><strong>{numeroDoPedido(item)}</strong><small>{[item.criadoEm && horaCurta(item.criadoEm), canal].filter(Boolean).join(' · ')}</small>
                   <span className={css.soCelular}><small className={css.cliente}>{nome}{seloDaCompra}</small><small className={css.situacao}>{situacaoNaLinha}{atrasado}</small><small>Entrega: {quandoEntregar(item)}</small></span></td>
-                <td><span className={css.cliente}><span>{nome}</span>{seloDaCompra}</span>{(telefone || item.clienteApt) && <small>{[telefone, item.clienteApt && `Apto ${item.clienteApt}`].filter(Boolean).join(' · ')}</small>}</td>
+                <td><span className={css.cliente}><span>{nome}</span></span>{(seloDaCompra || telefone || item.clienteApt) && <small className={css.contato}>{seloDaCompra}{(telefone || item.clienteApt) && <span>{[telefone, item.clienteApt && `Apto ${item.clienteApt}`].filter(Boolean).join(' · ')}</span>}</small>}</td>
                 <td>{itens ? <span className={css.itensDaLinha} title={itens.texto}><span>{itens.texto}</span>{itens.resto && <span className={`${base.selo} ${css.restoDosItens}`}>{itens.resto}</span>}</span> : <small>Sem itens</small>}</td>
-                <td><span className={css.situacao}>{situacaoNaLinha}{atrasado}</span>{tempo && <small>{tempo}</small>}</td>
+                <td><span className={css.situacao}>{situacaoNaLinha}{atrasado}{tempo && <small>{tempo}</small>}</span></td>
                 <td className={css.entrega}>{quandoEntregar(item)}</td>
                 <td className={css.valor}><span>{moeda(item.total)}</span>{(pagamento?.falta > 0 || pagamento?.sobra > 0) && <small className={css.falta}>{pagamento.texto}</small>}</td>
                 <td><div className={css.acoes}><Botao disabled={Boolean(abrindo)} onClick={() => verPedido(item)} aria-label={`Abrir ${tituloDoPedido(item)}, ${nome}`}>{abrindo === item.id ? 'Abrindo…' : 'Abrir'}</Botao>

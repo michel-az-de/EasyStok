@@ -7,12 +7,12 @@
   padding: var(--e-2) var(--e-3); background: var(--preenchimento); color: var(--tinta-2);
   font-size: var(--t-micro); font-weight: 700; text-align: left; white-space: nowrap;
 }
-.tabela td { padding: var(--e-3); border-top: var(--b-1) solid var(--linha); vertical-align: middle; }
+.tabela td { padding: var(--e-1) var(--e-3); border-top: var(--b-1) solid var(--linha); vertical-align: middle; }
 .tabela .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tabela .colunaAcoes { text-align: right; }
 .valor { font-size: var(--t-corpo); font-weight: 700; }
 .nome { display: block; color: var(--tinta); font-size: var(--t-corpo); font-weight: 700; line-height: var(--lh-compacto); overflow-wrap: anywhere; }
-.apoio { display: block; margin-top: var(--e-1); color: var(--tinta-3); font-size: var(--t-micro); line-height: var(--lh-corpo); overflow-wrap: anywhere; }
+.apoio { display: block; color: var(--tinta-3); font-size: var(--t-micro); line-height: var(--lh-compacto); overflow-wrap: anywhere; }
 .acoes { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--e-2); flex-wrap: wrap; }
 .acoes > button { font-size: var(--t-micro); }
 /* #2762: com dois botões na linha (Editar + baixa de insumos), o segundo tem largura fixa: o Editar não muda de coluna
