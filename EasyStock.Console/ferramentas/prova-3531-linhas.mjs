@@ -14,7 +14,7 @@ const j = await import('../src/aplicacao/janelaDoPedido.js')
 const { casosRascunhoDaComanda: casos } = await import('../src/aplicacao/casos/rascunhoDaComanda.js')
 const { criarAcoesLocais } = await import('../src/aplicacao/criarAcoes.js')
 const { itemPorSku } = await import('../src/dominio/cardapio.js')
-const { corpoDoPedido } = await import('../src/infra/api/comandaApi.js')
+const { corpoDoPedido, pedidoDaApi } = await import('../src/infra/api/comandaApi.js')
 const { gravarVisita, lerVisita } = await import('../src/infra/api/visitaDaSessao.js')
 
 // Antes da correção a linha era o sku: a prova roda lá e falha pelo comportamento.
@@ -182,6 +182,13 @@ caso('comanda guardada antes, sem identidade, volta com linhas distintas', () =>
     assert.deepEqual(volta.map((l) => l.qtd), [1, 2, 3])
     chavesUnicas(volta)
   }
+})
+
+caso('o pedido lido do servidor volta com linhas distintas', () => {
+  const item = (quantidade, observacao) => ({ cardapioItemId: 'bolo', quantidade, observacao, nome: 'Bolo de pote', precoUnitario: 12 })
+  const lido = pedidoDaApi({ pedidoId: '11111111-2222', status: 'Rascunho', total: 60, itens: [item(2, 'sem coco'), item(3, null)] })
+  assert.deepEqual(lido.itens.map((l) => [l.qtd, l.obs]), [[2, 'sem coco'], [3, '']])
+  chavesUnicas(lido.itens)
 })
 
 caso('o pedido enviado à API continua uma linha por item, sem a identidade local', () => {
