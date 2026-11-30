@@ -10,6 +10,19 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#3054): a prova-1743 perdia o clique logo depois de arrastar um prato
+
+A `prova-1743-tamanhos-navegador.mjs` caía no job `qualidade` esperando a linha de 1 kg. O produto não mudou.
+
+- **Causa:** ao fim de um arrasto, o `@dnd-kit/core` mantém no `document`, por 50 ms, um ouvinte em captura que para a
+  propagação de todo `click`. A prova clicava em "Somar 1 kg" dentro dessa janela quando o executor era rápido, o
+  clique sumia e a linha nunca aparecia. É a causa da linha da 1743 na tabela do #3221, mais abaixo.
+- **Correção:** depois de soltar, a prova espera um clique de sonda voltar a chegar antes de seguir.
+- **Prova:** com a janela forçada para 800 ms, a prova antiga falha na mesma linha e mensagem, e a nova passa.
+- **Lição:** depois de um arrasto com dnd-kit, o próximo clique da prova precisa esperar o ouvinte sair.
+
+---
+
 ## ✅ CORRIGIDO (#3497): a prova do sino perdia a aba do Ctrl+clique e o grupo Hoje na virada do dia
 
 A `prova-3394-avisos-no-sino.mjs` caía no job `qualidade` por dois motivos, ambos da prova. O produto não mudou.
