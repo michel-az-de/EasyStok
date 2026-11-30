@@ -7,7 +7,7 @@ import css from './abaAvisos.module.css'
 
 const AVISOS_DA_EQUIPE = [
   { campo: 'atencao', rotulo: 'Atenção no atendimento' },
-  { campo: 'pedido', rotulo: 'Pedido registrado e pago' },
+  { campo: 'pedido', rotulo: 'Avisos de pedido' },
   { campo: 'pagamento', rotulo: 'Problema no pagamento' },
 ]
 

@@ -60,7 +60,10 @@ export const GRUPOS_DE_AVISOS = [
     id: 'equipe', titulo: 'WhatsApp da equipe',
     avisos: [
       ligado('equipeAtencao', 'Atendimento precisa de atenção', 'Quando o Assistente tem dúvida ou chama uma pessoa.'),
-      ligado('equipePedido', 'Pedido registrado e pago', 'Manda o pedido com o link da cozinha ao registrar, inclusive aguardando pagamento, e avisa quando ele é pago.'),
+      // #3539: só o pedido gerado pela equipe avisa no registro; os outros, quando a via da cozinha nasce ou na quitação.
+      ligado('equipePedido', 'Avisos de pedido',
+        'Pedido gerado pela equipe na conversa ou em Novo pedido: avisa no registro, com o link da cozinha, mesmo aguardando pagamento, e quando é pago. '
+        + 'Do cardápio ou da loja: avisa quando vai direto para a fila a receber ou quando é quitado.'),
       ligado('equipePagamento', 'Problema no pagamento', 'Pagamento recusado, estornado, em disputa ou vencido.'),
     ],
   },

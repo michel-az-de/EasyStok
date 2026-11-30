@@ -12,6 +12,7 @@ using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Tests.Services.Storefront;
+using EasyStock.Application.Tests.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
@@ -386,6 +387,43 @@ public class GerarPedidoConversaUseCaseTests
         if (aguardando) aviso["aReceber"].Should().Be(aviso["total"]);
         // Na entrega o canhoto continua nascendo, agora sem o aviso antigo junto.
         await c.Impressoes.Received(aguardando ? 0 : 1).AddAsync(Arg.Any<ImpressaoPendente>(), Arg.Any<CancellationToken>());
+    }
+
+    // #3539: o caminho pelos casos de uso reais: a comanda registra o pedido online, o webhook do Mercado Pago o quita
+    // pela QuitacaoPedido, e nem a reentrega do webhook nem uma baixa manual a mais repetem o aviso de "pago".
+    [Fact]
+    public async Task RegistroOnline_AoPagarSaiUmAvisoDePago_EQuitarDeNovoNaoRepete()
+    {
+        var c = new Cenario();
+        var gerado = await c.UseCase.ExecuteAsync(c.Input(forma: "online"));
+        c.AvisosEquipe.Should().ContainSingle().Which["chaveIdempotencia"]
+            .Should().Be($"aviso-equipe-registro:{gerado.PedidoId:N}");
+
+        var f = new CobrancaPedidoFixture(pedido: c.Checkout.PedidosAdicionados.Single());
+        f.Cobrancas.AddRange(c.Cobrancas);
+        // O marco e o canhoto gravados no pagamento valem nas tentativas seguintes, como no banco.
+        const string marco = EasyStock.Application.Services.Pedidos.QuitacaoPedido.Marco;
+        var temCanhoto = false;
+        f.ImpressaoRepo.ExisteCanhotoAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>()).Returns(_ => temCanhoto);
+        f.ImpressaoRepo.When(r => r.AddAsync(Arg.Any<ImpressaoPendente>(), Arg.Any<CancellationToken>()))
+            .Do(_ => temCanhoto = true);
+        f.PedidoRepo.ExisteEventoAsync(f.EmpresaId, f.Pedido.Id, marco, Arg.Any<CancellationToken>())
+            .Returns(_ => f.Eventos.Any(e => e.Tipo == marco));
+        var webhook = new ConfirmarPagamentoPedidoInput(f.Pedido.Id, "20359978", "approved", f.Pedido.Total.Valor,
+            "visa", "credit_card", CobrancaPedidoFixture.Agora);
+
+        (await f.Confirmar().ExecuteAsync(webhook)).Confirmado.Should().BeTrue();
+        await f.Confirmar().ExecuteAsync(webhook);
+        await f.RegistrarManual().ExecuteAsync(new(f.EmpresaId, f.Pedido.Id, "pix", f.Pedido.Total.Valor, PermitirExcedente: true));
+
+        var pago = f.Notificador.ReceivedCalls()
+            .Where(x => x.GetArguments()[0] is TipoEventoNotificacao.AvisoEquipePedidoComCanhoto)
+            .Select(x => JsonSerializer.Deserialize<Dictionary<string, string?>>((string)x.GetArguments()[2]!)!)
+            .Should().ContainSingle().Subject;
+        pago["chaveIdempotencia"].Should().Be($"aviso-equipe-canhoto:{f.Pedido.Id:N}");
+        pago.Should().NotContainKey("registrado").And.NotContainKey("aguardando").And.NotContainKey("aReceber");
+        c.AvisosEquipe.Should().ContainSingle("o pagamento não repete o aviso do registro");
+        f.Eventos.Should().ContainSingle(e => e.Tipo == marco);
     }
 
     [Fact]
