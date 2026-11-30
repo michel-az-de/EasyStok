@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lojaDesligada } from './planoDeSincronizacao'
 import { criarGestaoCardapio, lerAlergenos, lerGestao, pedirDicaDoPrato } from './gestaoCardapio'
 
@@ -21,16 +21,25 @@ export function useGestaoCardapioApi() {
     return () => { vivo = false }
   }, [])
 
-  // #3510: os alérgenos são relidos a cada lista nova; o valor anterior fica na tela até a releitura acabar.
+  // #3510: o que foi lido vale enquanto a tela está aberta; o valor anterior fica na tela até a leitura acabar.
+  const guardados = useRef(new Map())
+  const [esquecidos, setEsquecidos] = useState(0)
   const [leitura, setLeitura] = useState({ lista: null, alergenos: {}, erro: null })
   useEffect(() => {
     let vivo = true
     const lista = carga.itens
-    lerAlergenos(lista, { vivo: () => vivo })
+    lerAlergenos(lista, { guardados: guardados.current, vivo: () => vivo })
       .then((alergenos) => { if (vivo) setLeitura({ lista, alergenos, erro: null }) })
       .catch((erro) => { if (vivo) setLeitura({ lista, alergenos: {}, erro: erro.message }) })
     return () => { vivo = false }
-  }, [carga.itens])
+  }, [carga.itens, esquecidos])
+
+  // Prato gravado no editor: o valor antigo sai da tela na hora ("…") e só ele é lido de novo.
+  const esquecerAlergenos = useCallback((sku) => {
+    guardados.current.delete(sku)
+    setLeitura((atual) => ({ lista: null, erro: null, alergenos: { ...atual.alergenos, [sku]: undefined } }))
+    setEsquecidos((n) => n + 1)
+  }, [])
 
   const itens = useMemo(() => carga.itens.map((i) => (i.sku in leitura.alergenos ? { ...i, alergenos: leitura.alergenos[i.sku] } : i)),
     [carga.itens, leitura.alergenos])
@@ -42,5 +51,5 @@ export function useGestaoCardapioApi() {
   }), [itens, recarregar])
 
   const fecharAviso = useCallback(() => setCarga((atual) => ({ ...atual, aviso: null })), [])
-  return { ...carga, itens, erroDosAlergenos, recarregar, fecharAviso, dicaDoPrato: pedirDicaDoPrato, ...acoes }
+  return { ...carga, itens, erroDosAlergenos, esquecerAlergenos, recarregar, fecharAviso, dicaDoPrato: pedirDicaDoPrato, ...acoes }
 }

@@ -268,7 +268,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
       {/* #3518: um editor por prato. Sem a chave, trocar de prato reaproveitava o editor e o id do anterior. */}
       {editor && (
         <Fragment key={editor.item?.sku ?? 'novo'}>
-          {renderizarEditor?.({ ...editor, aoFechar: () => setEditor(null), aoSalvar: gestao.recarregar })}
+          {renderizarEditor?.({ ...editor, aoFechar: () => setEditor(null), aoSalvar: gestao.recarregar, aoGravar: gestao.esquecerAlergenos })}
         </Fragment>
       )}
     </div>

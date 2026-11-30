@@ -26,9 +26,9 @@ async function abrir(hash, { largura = 1280, presa = false, quebrada = null } = 
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
   const pratos = PRATOS.map((p) => ({ visivel: true, arquivado: false, ...p }))
-  const estado = { quebrada, leituras: [] }
   let soltar = () => {}
   const trava = presa ? new Promise((ok) => { soltar = ok }) : Promise.resolve()
+  const estado = { quebrada, trava, leituras: [], listas: 0, acoes: [] }
   await contexto.route('**/api/**', async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname
     if (!path.startsWith('/api/')) return route.continue()
@@ -38,15 +38,24 @@ async function abrir(hash, { largura = 1280, presa = false, quebrada = null } = 
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
     const prato = pratos.find((p) => path === `${CARDAPIO}/${p.id}`)
     if (prato && req.method() === 'PUT') { prato.alergenos = req.postDataJSON().alergenos; return ok({ id: prato.id }) }
+    const [, alvo, acao] = path.match(/\/cardapio\/([^/]+)\/(disponivel|arquivar|mover)$/) ?? []
+    if (acao && req.method() === 'POST') {
+      const corpo = req.postDataJSON(), mudado = pratos.find((p) => p.id === alvo)
+      if (acao === 'disponivel') mudado.disponivel = corpo.disponivel
+      if (acao === 'arquivar') mudado.arquivado = corpo.arquivado
+      estado.acoes.push(acao)
+      return ok({})
+    }
     if (req.method() !== 'GET') return ok({})
     if (prato) {
       estado.leituras.push(prato.id)
-      await trava
+      await estado.trava
       if (estado.quebrada === prato.id) return route.fulfill({ status: 500, json: { error: { message: 'Falha de teste.' } } })
       return ok({ ...prato, cardapioItemId: prato.id, produtoId: null, preco: 30, linha: 'ParaServir', porcao: '500 g', descricao: '', ingredientes: '', fotoUrl: null, fotos: [], secaoId: 'sec-1', porcoes: [] })
     }
     if (path === CARDAPIO) return ok({ itens: [] })
-    if (path === `${CARDAPIO}/gestao`) return ok(pratos.map((p, i) => ({ cardapioItemId: p.id, nome: p.nome, preco: 30, linha: 'ParaServir', porcao: '500 g', categoria: p.categoria, fotoUrl: null, visivel: p.visivel, arquivado: p.arquivado, disponivel: true, ordem: i + 1, pendencias: [] })))
+    if (path === `${CARDAPIO}/gestao`) estado.listas++
+    if (path === `${CARDAPIO}/gestao`) return ok(pratos.map((p, i) => ({ cardapioItemId: p.id, nome: p.nome, preco: 30, linha: 'ParaServir', porcao: '500 g', categoria: p.categoria, fotoUrl: null, visivel: p.visivel, arquivado: p.arquivado, disponivel: p.disponivel ?? true, ordem: i + 1, pendencias: [] })))
     if (path === `${CARDAPIO}/secoes`) return ok([{ secaoId: 'sec-1', nome: 'Massas', ordem: 1, visivel: true, itens: 5 }])
     if (path === `${CARDAPIO}/secoes/migrar-categorias/previa`) return ok({ pratos: 0, categorias: [] })
     return ok([])
@@ -138,6 +147,61 @@ try {
     await page.getByRole('button', { name: 'Tentar de novo' }).click()
     await chipCom(2)
     assert.deepEqual(await lista(), FILA)
+  })
+
+  await caso('cada prato é lido uma vez; hoje, mover, arquivar e repor não releem; reabrir lê tudo', async () => {
+    const { page, chipCom, estado } = await abrir('#/m/cardapio/itens')
+    const lidas = () => estado.leituras.splice(0).sort()
+    const agir = async (gesto) => {
+      const antes = estado.listas
+      await gesto()
+      for (let i = 0; i < 80 && estado.listas === antes; i++) await page.waitForTimeout(100)
+      assert.ok(estado.listas > antes, 'a lista foi recarregada')
+      await page.waitForTimeout(400)
+    }
+    const menu = async (nome, opcao) => {
+      await page.getByRole('button', { name: `Mais opções de ${nome}` }).click()
+      await page.getByRole('menuitem', { name: opcao }).or(page.getByRole('button', { name: opcao })).first().click()
+    }
+    await chipCom(2)
+    await page.waitForTimeout(400)
+    assert.deepEqual(lidas(), ['prato-a', 'prato-b', 'prato-c'])
+    await agir(() => page.getByRole('checkbox', { name: 'Disponível hoje: Nhoque ao pesto' }).dispatchEvent('click'))
+    await agir(() => menu('Lasanha da casa', /^Descer na ordem/))
+    await agir(() => menu('Caldo de abóbora', /^Arquivar/))
+    await chipCom(1)
+    await agir(() => menu('Caldo de abóbora', /^Repor no cardápio/))
+    await chipCom(2)
+    assert.deepEqual(estado.acoes, ['disponivel', 'mover', 'arquivar', 'arquivar'])
+    assert.deepEqual(lidas(), [], 'nenhum detalhe relido')
+    await page.evaluate(() => { location.hash = '#/m/cardapio/categorias' })
+    await page.getByRole('group', { name: 'Filtrar pratos' }).waitFor({ state: 'detached' })
+    await page.evaluate(() => { location.hash = '#/m/cardapio/itens' })
+    await chipCom(2)
+    await page.waitForTimeout(400)
+    assert.deepEqual(lidas(), ['prato-a', 'prato-b', 'prato-c'], 'tela reaberta lê tudo')
+  })
+
+  await caso('alérgeno apagado: "…" até reler, e só o prato salvo é relido', async () => {
+    const { page, chipCom, estado } = await abrir('#/m/cardapio/itens')
+    await chipCom(2)
+    await page.getByRole('button', { name: 'Editar prato Lasanha da casa' }).click()
+    const editor = page.locator('dialog').filter({ has: page.locator(':scope > h2', { hasText: /^Editar prato$/ }) })
+    const salvar = editor.getByRole('button', { name: 'Salvar prato' })
+    await salvar.and(page.locator(':enabled')).waitFor()
+    await editor.getByRole('textbox', { name: 'Alérgenos', exact: true }).fill('')
+    await page.waitForTimeout(400)
+    estado.leituras.splice(0)
+    let liberar
+    estado.trava = new Promise((ok) => { liberar = ok })
+    await salvar.click()
+    await page.locator('button[aria-pressed]', { hasText: 'Alérgenos a informar …' }).waitFor({ state: 'attached' })
+    liberar()
+    await editor.waitFor({ state: 'detached' })
+    await chipCom(3)
+    await page.waitForTimeout(400)
+    // Uma leitura é a ficha que o editor confere depois de gravar; a outra é a fila.
+    assert.deepEqual(estado.leituras, ['prato-c', 'prato-c'])
   })
 
   await caso('360 px', async () => {

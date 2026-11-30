@@ -12,7 +12,7 @@ registerHooks({
     return proximo(especificador, contexto)
   },
 })
-const { acrescentarAlergeno, sugerirPelosIngredientes } = await import('../src/dominio/alergenos.js')
+const { acrescentarAlergeno, montarSugestoes, sugerirPelosIngredientes } = await import('../src/dominio/alergenos.js')
 const filtros = await import('../src/dominio/filtroDoCardapio.js')
 const gestao = await import('../src/aplicacao/gestaoCardapio.js')
 
@@ -74,9 +74,67 @@ test('uma leitura que falha derruba o conjunto e para a fila', async () => {
   assert.ok(leituras < 30, `leituras ${leituras}`)
 })
 
+// Cada recarga da lista só lê o que pode ter mudado; "guardados" vale enquanto a tela está aberta.
+function contando(falhas = {}) {
+  const lidos = []
+  const ler = async (sku) => { lidos.push(sku); if (falhas[sku]) throw new Error('caiu'); return { alergenos: '' } }
+  return { ler, falhas, novas: () => lidos.splice(0).sort() }
+}
+
+test('hoje, ordem, arquivar e repor não releem prato já lido', async () => {
+  const guardados = new Map(), { ler, novas } = contando()
+  const lista = [prato('a'), prato('b'), prato('c', undefined, { arquivado: true })]
+  const reler = (itens) => gestao.lerAlergenos(itens, { guardados, ler })
+  await reler(lista)
+  assert.deepEqual(novas(), ['a', 'b'])
+  await reler([{ ...lista[1], hoje: false }, { ...lista[0], arquivado: true }, lista[2]])
+  assert.deepEqual(novas(), [])
+  assert.deepEqual(await reler(lista.map((i) => ({ ...i, arquivado: false }))), { a: '', b: '', c: '' })
+  assert.deepEqual(novas(), ['c'], 'só quem nunca foi lido')
+})
+
+test('relê só o que falhou, o esquecido e o que é novo', async () => {
+  const guardados = new Map(), { ler, falhas, novas } = contando({ b: true })
+  const lista = [prato('a'), prato('b'), prato('c')]
+  await assert.rejects(gestao.lerAlergenos(lista, { guardados, ler, juntas: 1 }), /caiu/)
+  assert.deepEqual(novas(), ['a', 'b'])
+  delete falhas.b
+  await gestao.lerAlergenos(lista, { guardados, ler })
+  assert.deepEqual(novas(), ['b', 'c'])
+  guardados.delete('a')
+  await gestao.lerAlergenos([...lista, prato('d')], { guardados, ler })
+  assert.deepEqual(novas(), ['a', 'd'])
+})
+
+test('outra loja lê tudo, e voltar à primeira também', async () => {
+  const guardados = new Map(), { ler, novas } = contando()
+  for (const loja of [['a', 'b'], ['x'], ['a', 'b']]) {
+    await gestao.lerAlergenos(loja.map((sku) => prato(sku)), { guardados, ler })
+    assert.deepEqual(novas(), loja)
+  }
+})
+
+test('leitura em andamento não se repete quando a lista chega de novo', async () => {
+  const guardados = new Map()
+  let leituras = 0, soltar
+  const trava = new Promise((ok) => { soltar = ok })
+  const ler = async () => { leituras++; await trava; return { alergenos: 'Contém leite' } }
+  const lista = [prato('a'), prato('b')]
+  const primeira = gestao.lerAlergenos(lista, { guardados, ler })
+  const segunda = gestao.lerAlergenos([...lista], { guardados, ler })
+  soltar()
+  assert.deepEqual(await segunda, await primeira)
+  assert.equal(leituras, 2)
+})
+
+test('completar "Pode conter:" não declara que contém', () => {
+  const [selo] = montarSugestoes({ ingredientes: 'ovo', texto: acrescentarAlergeno('Pode conter:', 'ovos'), ficha: null })
+  assert.equal(selo.noCampo, false)
+})
+
 const chaves = (texto) => sugerirPelosIngredientes(texto).sugestoes.map((s) => s.chave)
 
-for (const texto of ['70% cacao', 'Chocolate meio amargo 70% cacao', '50 % de cacao', 'cacao em pó', 'Cacao em po', 'pimentão pintado', 'pimentões pintados', 'uva passa clara', 'uva-passa clara', 'uvas passas claras']) {
+for (const texto of ['70% cacao', 'Chocolate meio amargo 70% cacao', '50 % de cacao', 'cacao em pó', 'Cacao em po', 'uva passa clara', 'uva-passa clara', 'uvas passas claras']) {
   test(`"${texto}" não sugere peixes nem ovos`, () => {
     assert.deepEqual(chaves(texto).filter((c) => c === 'peixes' || c === 'ovos'), [])
   })
@@ -85,6 +143,8 @@ for (const texto of ['70% cacao', 'Chocolate meio amargo 70% cacao', '50 % de ca
 for (const [texto, chave] of [
   ['cação', 'peixes'], ['Filé de cação', 'peixes'], ['filé de cacao', 'peixes'], ['100% cação', 'peixes'], ['cação em posta', 'peixes'], ['posta de cacao', 'peixes'],
   ['pintado', 'peixes'], ['Filé de pintado', 'peixes'], ['pimentão, pintado', 'peixes'],
+  // De propósito: o falso negativo é pior que o falso positivo.
+  ['pimentão pintado', 'peixes'], ['escabeche de pimentão pintado', 'peixes'],
   ['clara de ovo', 'ovos'], ['claras em neve', 'ovos'], ['uva passa e clara', 'ovos'],
 ]) {
   test(`"${texto}" continua sugerindo ${chave}`, () => {
@@ -98,6 +158,9 @@ for (const [atual, esperado] of [
   ['Sem glúten,', 'Sem glúten. Contém ovos'],
   ['Contém leite. Sem glúten, e', 'Contém leite. Sem glúten. Contém ovos'],
   ['Sem glúten e sem leite', 'Sem glúten e sem leite. Contém ovos'],
+  ['Pode conter:', 'Pode conter: ovos'],
+  ['Contém leite. Pode conter: ', 'Contém leite. Pode conter: ovos'],
+  ['Sem glúten. PODE CONTER', 'Sem glúten. PODE CONTER ovos'],
 ]) {
   test(`aplicar sugestão em "${atual}" não entorta a frase`, () => {
     assert.equal(acrescentarAlergeno(atual, 'ovos'), esperado)

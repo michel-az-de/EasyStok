@@ -46,7 +46,6 @@ const normalizar = (texto) => String(texto ?? '').normalize('NFC').toLowerCase()
 // Nome que engana: o que vale é a base ("leite de coco" é coco, "farinha de arroz" é arroz).
 const TROCAS = [
   [/\b(cervejas?|passas|uvas?(?: passas?)?|mostarda) claras?\b/g, '$1'],
-  [/\b(pimentao|pimentoes) pintados?\b/g, '$1'],
   [/\b(sem|zero|livre de|isent[oa]s? de) lactose\b/g, ''],
   [/\btrigo sarraceno\b/g, 'sarraceno'],
   [/\b(noz|nozes) moscada\b/g, 'moscada'],
@@ -182,13 +181,15 @@ export function divergenciaDaFicha(ficha, texto) {
 
 // Só acrescenta no fim: o que a pessoa escreveu fica como está. Depois de "sem", "não" ou "pode conter",
 // emendar com vírgula inverteria ou enfraqueceria a frase, então abre outra, sem o "e" ou a vírgula que
-// ficou solto no fim (#3510). `null`: não cabe.
+// ficou solto no fim (#3510). Só o "pode conter" ainda sem lista é completado pelo termo, que fica como
+// ressalva e não vira "contém". `null`: não cabe.
 export function acrescentarAlergeno(atual, termo) {
   const base = String(atual ?? '').trimEnd()
   const ultima = normalizar(base.split(/[.;!?\n]/).at(-1))
   let novo
   if (!base) novo = termo.charAt(0).toUpperCase() + termo.slice(1)
   else if (/[.;!?]$/.test(base)) novo = `${base} Contém ${termo}`
+  else if (/\bpode\s+conter\s*:?$/i.test(base)) novo = `${base} ${termo}`
   else if (RESSALVA.test(ultima)) novo = `${base.replace(/(\s+e|\s*[,:])+$/i, '')}. Contém ${termo}`
   else if (/([,:]|(^|\s)(e|cont[eé]m))$/i.test(base)) novo = `${base} ${termo}`
   else novo = `${base}, ${termo}`
