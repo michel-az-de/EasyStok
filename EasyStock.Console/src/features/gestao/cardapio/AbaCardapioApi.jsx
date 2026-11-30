@@ -62,6 +62,14 @@ function DicaDoPrato({ item, pedirDica }) {
   )
 }
 
+// #2424: cabeçalho visual das colunas; cada controle da linha já tem o nome completo.
+// #3540: no monitor grande há um por coluna de pratos.
+const CabecalhoDeColunas = ({ className }) => (
+  <div className={className} aria-hidden="true">
+    <span className={css.colunaPrato}>Prato</span><span className={css.colunaPreco}>Preço</span><span>Hoje</span><span>No site</span><span>Pendência</span><span className={css.colunaAcoes}>Ações</span>
+  </div>
+)
+
 // O editor vem do App: a lista e o Balcão usam a mesma ficha sem importar outra feature.
 export function AbaCardapioApi({ renderizarEditor }) {
   const { acoes } = useAcessoModulos()
@@ -123,7 +131,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
               placeholder="Buscar prato, categoria ou porção" value={busca} onChange={(e) => setBusca(e.target.value)} />
             <Icone nome="busca" tamanho={20} className={css.lupa} />
           </div>
-          {contagens.categorias.length > 0 && <div className={css.campoCategoria}><CampoSelecao rotulo="Categoria" value={categoria ?? ''}
+          {contagens.categorias.length > 0 && <div className={categoria ? `${css.campoCategoria} ${css.escolhida}` : css.campoCategoria}><CampoSelecao rotulo="Categoria" value={categoria ?? ''}
             onChange={(e) => setCategoria(e.target.value || null)}
             opcoes={[
               { valor: '', rotulo: `Todas (${contagens.todas})` },
@@ -164,11 +172,9 @@ export function AbaCardapioApi({ renderizarEditor }) {
           {gestao.itens.length ? 'Busque outro nome ou limpe os filtros.' : podeEditar ? 'Adicione o primeiro prato ao cardápio.' : 'Peça à gerência para cadastrar os pratos.'}
         </Vazio>
       ) : (
-        <div className={css.tabela}>
-          {/* #2424: cabeçalho visual das colunas; cada controle da linha já tem o nome completo. */}
-          <div className={css.colunas} aria-hidden="true">
-            <span className={css.colunaPrato}>Prato</span><span className={css.colunaPreco}>Preço</span><span>Hoje</span><span>No site</span><span>Pendência</span><span className={css.colunaAcoes}>Ações</span>
-          </div>
+        <div className={itens.length > 1 ? `${css.tabela} ${css.emDuas}` : css.tabela} style={{ '--linhas': Math.ceil(itens.length / 2) }}>
+          <CabecalhoDeColunas className={css.colunas} />
+          {itens.length > 1 && <CabecalhoDeColunas className={`${css.colunas} ${css.segunda}`} />}
           <ol className={css.lista}>
             {itens.map((item, indice) => (
               // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Atalho opcional; o botão Editar mantém o acesso por teclado.
