@@ -1,9 +1,12 @@
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Storefront;
+using EasyStock.Application.UseCases.Storefront.Checkout;
+using EasyStock.Application.UseCases.Storefront.Checkout.Idempotency;
 using EasyStock.Application.UseCases.Storefront.Frete;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Infra.Postgre.Data;
+using EasyStock.Infra.Postgre.Data.Interceptors;
 using EasyStock.Infra.Postgre.Repositories.Storefront;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -87,6 +90,8 @@ public sealed class DescontoPrimeiroPedidoCheckoutIntegrationTests(PostgreSqlDat
         }));
 
         resultados.Count(r => r.Sucesso).Should().Be(1);
+        // O filtro que o use case usa para virar recusa (EhViolacaoDeUnicidade e EhViolacaoDoIndice) é provado com a
+        // exceção real, sem corrida, em DescontoPrimeiroPedidoIntegrationTests (o segundo pedido viola o índice único).
         var erro = resultados.Single(r => !r.Sucesso).Erro;
         (erro is DescontoPrimeiroPedidoIndisponivelException || DescontoPrimeiroPedido.EhViolacaoDoIndice(erro))
             .Should().BeTrue($"o perdedor falha por recusa ou pelo índice (veio {erro})");
@@ -100,7 +105,7 @@ public sealed class DescontoPrimeiroPedidoCheckoutIntegrationTests(PostgreSqlDat
     public async Task LeituraDoDescontoNaRepeticao_DevolveDaLoja_EZeroParaOutraEmpresa()
     {
         // Nível da prova: CheckoutCoreService.DescontoDoPedidoAsync real sobre o PostgreSQL com RLS (login sem BYPASSRLS).
-        // A repetição inteira pelo IniciarCheckoutUseCase com idempotência real não é montada neste arquivo.
+        // A repetição inteira pelo IniciarCheckoutUseCase com idempotência real está no teste abaixo.
         var m = await MontarAsync();
         var reservado = await CheckoutAsync(m, Hash);
         var outraEmpresa = Guid.NewGuid();
@@ -109,6 +114,47 @@ public sealed class DescontoPrimeiroPedidoCheckoutIntegrationTests(PostgreSqlDat
         (await LerDescontoAsync(m, tenant: outraEmpresa, empresaDoPedido: outraEmpresa, reservado.Pedido.Id)).Should().Be(0m);
         (await LerDescontoAsync(m, tenant: m.EmpresaId, empresaDoPedido: outraEmpresa, reservado.Pedido.Id)).Should().Be(0m);
     }
+
+    [SkippableFact]
+    public async Task RepeticaoPelaIdempotenciaReal_DevolveOMesmoPedidoComODesconto_SemCriarOutro()
+    {
+        var m = await MontarAsync();
+        var reservado = await CheckoutAsync(m, Hash);
+        var chave = Guid.NewGuid();
+        const string conteudo = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+        // Registro da resposta como o use case faz no fim do checkout: reserva a chave, vincula pedido e link, commit.
+        await using (var registro = AbrirComoCliente())
+        {
+            var servico = Idempotencia(registro);
+            (await servico.TentarReservarAsync(chave, conteudo)).Should().BeNull();
+            await servico.RegistrarRespostaAsync(chave, conteudo, reservado.Pedido.Id, "https://mp.exemplo/checkout/pref", CancellationToken.None);
+            await registro.CommitAsync();
+        }
+        var pedidosAntes = await ContarPedidosAsync(m.EmpresaId);
+
+        // Requisição nova do site: contexto sujeito à RLS, sem tenant; o use case define o da loja (SetCurrentTenant).
+        // Cobrança, campanha: nulas, porque a repetição retorna antes de usá-las.
+        await using var db = AbrirComoCliente();
+        var casoDeUso = new IniciarCheckoutUseCase(
+            Nucleo(db, m), new StorefrontRepository(db), new ClienteStorefrontRepository(db), Idempotencia(db),
+            null!, null!, new TenantContextAccessor(db), db, NullLogger<IniciarCheckoutUseCase>.Instance);
+        var input = new IniciarCheckoutInput(
+            m.Loja.Slug, m.ClienteId, [new CheckoutItemInput(m.Prato.Id, 2)], m.Janela.Id, DataEntrega, "01001000",
+            IdempotencyKey: chave, ContentHash: conteudo, DescontoPrimeiroPedido: true, DescontoVisto: 12.50m);
+
+        var repetido = await casoDeUso.ExecuteAsync(input);
+
+        repetido.PedidoId.Should().Be(reservado.Pedido.Id);
+        repetido.Desconto.Should().Be(12.50m);
+        (await ContarPedidosAsync(m.EmpresaId)).Should().Be(pedidosAntes);
+    }
+
+    /// <summary>Contexto do login sujeito à RLS com o interceptor de produção: o tenant vai para a conexão ao abri-la.</summary>
+    private EasyStockDbContext AbrirComoCliente() => new(new DbContextOptionsBuilder<EasyStockDbContext>()
+        .UseNpgsql(fixture.RlsClientConnectionString).AddInterceptors(new SetTenantOnConnectionInterceptor()).Options);
+
+    private static CheckoutIdempotencyService Idempotencia(EasyStockDbContext db) =>
+        new(new CheckoutIdempotencyRepository(db), NullLogger<CheckoutIdempotencyService>.Instance);
 
     private async Task<decimal> LerDescontoAsync(Montagem m, Guid tenant, Guid empresaDoPedido, Guid pedidoId)
     {
