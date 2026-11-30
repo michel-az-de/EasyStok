@@ -100,7 +100,10 @@ export const liberarAutomatico = (id) => chamarApi(`${BASE}/${id}/liberar-automa
 // #1239 (S41): passa a conversa para outro atendente da empresa.
 export const transferir = (id, paraUsuarioId) => comConfirmacaoDeOutra((confirmar) =>
   chamarApi(`${BASE}/${id}/transferir`, { metodo: 'POST', corpo: confirmar ? { paraUsuarioId, confirmar } : { paraUsuarioId } }))
-export const encerrar = (id) => chamarApi(`${BASE}/${id}/encerrar`, { metodo: 'POST' })
+// #3513: `despedidaNoConsole` avisa que o modal já decidiu a despedida (mandou o texto ou a caixa ficou desmarcada);
+// sem ele o servidor manda a automática de encerramento.
+export const encerrar = (id, { despedidaNoConsole = false } = {}) =>
+  chamarApi(`${BASE}/${id}/encerrar${despedidaNoConsole ? '?despedidaNoConsole=true' : ''}`, { metodo: 'POST' })
 export const reabrir = (id) => chamarApi(`${BASE}/${id}/reabrir`, { metodo: 'POST' })
 export const marcarLida = (id) => chamarApi(`${BASE}/${id}/marcar-lida`, { metodo: 'POST' })
 // #2871: "Novo pedido" do cliente que pediu pelo WhatsApp pessoal da dona. Abre (ou reaproveita) a conversa do WhatsApp

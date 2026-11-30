@@ -370,8 +370,8 @@ public class AtendimentoConversasController(
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [HttpPost("{id:guid}/encerrar")]
-    public Task<IActionResult> Encerrar(Guid id, CancellationToken ct = default)
-        => Atendendo(async () => DataOk(await gerenciarUseCase.EncerrarAsync(Acao(id), ct)));
+    public Task<IActionResult> Encerrar(Guid id, [FromQuery] bool despedidaNoConsole = false, CancellationToken ct = default)
+        => Atendendo(async () => DataOk(await gerenciarUseCase.EncerrarAsync(Acao(id) with { DespedidaNoConsole = despedidaNoConsole }, ct)));
 
     [SwaggerOperation(Summary = "Mark the conversation as read (NaoLidas = 0)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
