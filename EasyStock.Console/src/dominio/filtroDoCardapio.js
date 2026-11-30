@@ -1,6 +1,10 @@
 // Recorte dos Itens do cardápio (gestão): disponibilidade, categoria (#1808) e busca, combinados.
 import { categoriasComContagem, daCategoria } from './categorias.js'
 
+// #3510: só prato no site e não arquivado entra na fila de alérgenos. "alergenos" ausente: ainda não lido.
+export const podeEstarNaFilaDeAlergenos = (item) => item.noSite === true && !item.arquivado
+const alergenoAInformar = (item) => podeEstarNaFilaDeAlergenos(item) && item.alergenos?.trim() === ''
+
 export const FILTROS_DO_CARDAPIO = [
   { id: 'todos', rotulo: 'Todos', aceita: () => true },
   { id: 'hoje', rotulo: 'Disponíveis hoje', aceita: (item) => item.hoje && !item.arquivado },
@@ -8,6 +12,8 @@ export const FILTROS_DO_CARDAPIO = [
   { id: 'sem-foto', rotulo: 'Sem foto', aceita: (item) => !item.foto },
   // #2258 (auditoria C1): é o número "pratos com pendência" da home; o link dela cai neste filtro.
   { id: 'pendencia', rotulo: 'Com pendência', aceita: (item) => !item.arquivado && item.pendencias?.length > 0 },
+  // #3510: fila própria, fora das pendências e do alerta do Início.
+  { id: 'alergenos', rotulo: 'Alérgenos a informar', aceita: alergenoAInformar },
 ]
 
 // #2258 (auditoria C1): o filtro vai no terceiro segmento da rota, `#/m/cardapio/itens/pendencia`. O
@@ -40,15 +46,24 @@ export function filtrarCardapio(itens, { filtro = 'todos', categoria = null, bus
   return naBusca(itens, busca).filter((item) => aceita(item) && daCategoria(item, categoria))
 }
 
-// Cada contagem aplica os outros recortes: o número do chip é o que a lista mostra ao tocá-lo. As
-// categorias vêm da lista inteira, para os chips não sumirem nem trocarem de lugar com o recorte.
+// #3510: o número da fila é conferido contra o banco, então ignora busca e categoria; nulo enquanto falta ler.
+const totalDaFilaDeAlergenos = (itens) => itens.some((i) => podeEstarNaFilaDeAlergenos(i) && i.alergenos === undefined)
+  ? null
+  : itens.filter(alergenoAInformar).length
+
+// Cada contagem aplica os outros recortes: o número do chip é o que a lista mostra ao tocá-lo (a fila de
+// alérgenos chega lá porque a tela limpa busca e categoria ao abri-la). As categorias vêm da lista inteira,
+// para os chips não sumirem nem trocarem de lugar com o recorte.
 export function contagensDoCardapio(itens, { filtro = 'todos', categoria = null, busca = '' } = {}) {
   const buscados = naBusca(itens, busca)
   const daCategoriaEscolhida = buscados.filter((item) => daCategoria(item, categoria))
   const doFiltro = buscados.filter(aceitaDoFiltro(filtro))
   const totais = new Map(categoriasComContagem(doFiltro).map((c) => [c.nome, c.total]))
   return {
-    filtros: Object.fromEntries(FILTROS_DO_CARDAPIO.map((f) => [f.id, daCategoriaEscolhida.filter(f.aceita).length])),
+    filtros: {
+      ...Object.fromEntries(FILTROS_DO_CARDAPIO.map((f) => [f.id, daCategoriaEscolhida.filter(f.aceita).length])),
+      alergenos: totalDaFilaDeAlergenos(itens ?? []),
+    },
     categorias: categoriasComContagem(itens).map(({ nome }) => ({ nome, total: totais.get(nome) ?? 0 })),
     todas: doFiltro.length,
   }
