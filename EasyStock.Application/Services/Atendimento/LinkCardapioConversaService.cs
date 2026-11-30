@@ -63,8 +63,12 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
     {
         var links = await repository.ListarDaConversaAsync(empresaId, conversaId, agora.AddDays(-1), ct);
         if (links.Count == 0) return 0;
+        // O turno do agente grava todas as saídas com o mesmo EnviadaEm: a comanda da ferramenta e a resposta do modelo
+        // que repete o endereço são um envio só. Turnos diferentes e envios da atendente têm instantes próprios.
         var envios = (await SaidasDesdeOLinkAsync(mensagens, links.MinBy(l => l.CriadoEm)!, ct))
-            .Count(m => links.Any(l => LevaOLink(m.Texto, l)));
+            .Where(m => links.Any(l => LevaOLink(m.Texto, l)))
+            .DistinctBy(m => m.EnviadaEm)
+            .Count();
         return Math.Max(links.Count, envios);
     }
 

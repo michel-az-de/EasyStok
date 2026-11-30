@@ -247,6 +247,22 @@ public class EnviarCardapioImagemFerramentaTests
         await AssertSegundoReenvioEscalaAsync(c, linksNaConversa: 1);
     }
 
+    /// <summary>#3509: o modelo repete o endereço na resposta do mesmo turno (mesmo instante); é um envio só.</summary>
+    [Fact]
+    public async Task RespostaDoModeloRepetindoOLinkNoTurno_NaoGastaOReenvio()
+    {
+        var c = new Cenario(null);
+        void RepetirNaResposta(JsonElement json, DateTime turno) => c.Mensagens.Add(Mensagem.Saida(c.Storefront.EmpresaId, c.Conversa.Id,
+            AutorMensagem.Agente, turno, TipoConteudoMensagem.Texto, $"Aqui está: {json.GetProperty("link").GetString()}"));
+        RepetirNaResposta(await c.ExecutarAsync(), Agora);
+
+        var primeiroReenvio = await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(15)));
+
+        primeiroReenvio.GetProperty("enviado").GetBoolean().Should().BeTrue();
+        RepetirNaResposta(primeiroReenvio, Agora.AddMinutes(15));
+        await AssertSegundoReenvioEscalaAsync(c, linksNaConversa: 1);
+    }
+
     /// <summary>#3340: dois links na janela (o atual deixou de servir ou foi gerado outro) também esgotam o reenvio.</summary>
     [Fact]
     public async Task ReenvioComDoisLinksNaJanela_NaoGeraLinkEEscala()
