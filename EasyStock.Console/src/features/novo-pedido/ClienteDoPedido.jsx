@@ -48,7 +48,8 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
         )}
         {novoPedido.erro && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert">{novoPedido.erro}</p>}
       </div>
-      <div className={css.dados}>
+      {/* #3537 F8b: sem cliente nada é lido, então não há cadastro "carregando". */}
+      {clienteId && <div className={css.dados}>
         {cadastro.erro && <p className={css.erro} role="alert">{cadastro.erro}</p>}
         {!tela ? !cadastro.erro && <p className={css.apoio} role="status">Carregando o cadastro…</p> : CAMPOS.map(({ campo, rotulo, ...entrada }) => (
           <CampoTexto key={campo} {...entrada} rotulo={rotulo} autoComplete="off" value={tela[campo]} disabled={ocupado}
@@ -65,7 +66,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
             ))}
           </fieldset>
         )}
-      </div>
+      </div>}
     </section>
   )
 }

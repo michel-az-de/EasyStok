@@ -29,7 +29,7 @@ const css = ler('app/novoPedidoJanela.module.css')
   assert.match(vazio[3].valor, /combinar/i)
   assert.match(linhasDaRevisao({ pedido: { ...pedido, freteCombinado: 0 } })[3].valor, /combinado/)
   assert.match(jsx, /linhasDaRevisao\(/)
-  assert.ok(jsx.includes('entregaRef.current?.scrollIntoView'), 'cada linha leva à seção Entrega e pagamento (F4a)')
+  assert.ok(jsx.includes('onClick={() => irAoCampo(l.chave)}'), 'cada linha leva ao seu campo (F8b; na F4a ia sempre à seção Entrega e pagamento)')
 }
 
 // 2. Sem endereço válido o Revisar não registra, e diz o motivo.

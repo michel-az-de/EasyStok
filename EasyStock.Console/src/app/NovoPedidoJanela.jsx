@@ -46,6 +46,17 @@ import css from './novoPedidoJanela.module.css'
 // sai pelo `enviarAoCliente` do próprio pedido.
 // #3537: formulário de tela cheia, que abre pelo cliente (combo, cadastro e endereços).
 const AVISO_PEDIDO_EM_ANDAMENTO = 'Esta cliente já tem um pedido em andamento nesta conversa. Veja e ajuste o pedido em Pedidos ou no Atendimento; um novo pedido só pode ser montado depois que ele for concluído.'
+// #3537 F8b: onde está cada coisa no formulário, para o "Alterar" da conferência e para o Registrar parado. Vale o
+// primeiro seletor que achar: o endereço salvo marcado antes do digitado e, no Pago agora, "Como recebeu".
+const CAMPOS_NA_TELA = {
+  janela: ['[data-campo-ficha="janela"] :is(input, button):not(:disabled)'],
+  endereco: ['input[name="endereco-do-pedido"]:checked', 'input[name="endereco-do-pedido"]', '[data-campo="endereco"] input'],
+  pagamento: ['[data-campo="pagamento"] select', '[aria-label="Meio de pagamento"] [tabindex="0"]'],
+  frete: ['[data-campo="frete"] input'],
+  comanda: ['[data-campo="comanda"]'],
+  cardapio: ['[data-campo="cardapio"]'],
+  itens: ['[data-campo="itens"]'],
+}
 
 export function NovoPedidoJanela() {
   const { janelaDoPedido, conversas } = useAtendimento()
@@ -136,7 +147,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const restaurado = useRef(false)
   const entregaRef = useRef(null)
   const itensRef = useRef(null)
-  const recebeuRef = useRef(null)
+  const formularioRef = useRef(null)
   const manter = useRef(null)
   // #2941: a montagem da própria janela não é "comanda de fora"; a de fora é reavaliada a cada render.
   const montouNaJanela = useRef(false)
@@ -306,14 +317,26 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   // botão desabilitado); ele mantém o invólucro do Botao estável para o foco não se perder ao habilitar.
   const comandaPendente = comandas.some((c) => !decididas.includes(c.linkId))
   const faltaForma = recebeAgora && !metodoDaBaixaValido(formas, formaRecebida) ? 'Escolha como recebeu o pagamento' : null
-  const motivoAvancar = comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura, foraDeHoje: nomesForaDeHoje(itens, cardapio) }) || faltaForma
+  // #3537 F8b: no Pago agora a forma de pagamento sai da tela; o bloqueio olha o meio que vai para a API.
+  const pedidoDoBloqueio = { ...pedido, meio: meioDoPedido(pedido.meio, recebeAgora) }
+  const motivoAvancar = comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido: pedidoDoBloqueio, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura, foraDeHoje: nomesForaDeHoje(itens, cardapio) }) || faltaForma
   const motivoRegistrando = 'Registrando o pedido'
+  const comoRecebeu = recebeAgora && !faltaForma ? formas.opcoes.find((o) => o.valor === formaRecebida)?.rotulo ?? null : null
+  // #2974/#3537 F8b: o campo do frete só existe fora da área (a combinar) ou já combinado.
+  const temCampoDeFrete = Boolean(simulacao?.freteACombinar) || pedido.freteCombinado !== undefined
   // #3537 F8a: a faixa é o atalho até as linhas, que ficam depois do cardápio (acima dele a tela pularia a cada "+").
   const irAosItens = () => { itensRef.current?.scrollIntoView?.({ block: 'start' }); itensRef.current?.focus({ preventScroll: true }) }
-  // O botão bloqueado leva ao campo que falta; "Como recebeu" mora no formulário, longe do botão.
+  // #3537 F8b: rola até o campo e o foca; sem o campo na tela, vai para a seção "Entrega e pagamento".
+  const irAoCampo = (campo) => {
+    const alvo = CAMPOS_NA_TELA[campo].map((s) => formularioRef.current?.querySelector(s)).find(Boolean) ?? entregaRef.current
+    alvo?.scrollIntoView?.({ block: alvo.matches?.('input, select, button') ? 'center' : 'start' })
+    alvo?.focus({ preventScroll: true })
+  }
+  // O botão bloqueado leva ao que falta: as escolhas de entrega, à seção delas; o resto, ao próprio destino.
   const irAoQueFalta = () => {
-    if (motivoAvancar === faltaForma) recebeuRef.current?.querySelector('select')?.focus()
-    else if (campoDoBloqueio(motivoAvancar)) entregaRef.current?.focus()
+    const campo = campoDoBloqueio(motivoAvancar)
+    if (campo === 'entrega') entregaRef.current?.focus()
+    else if (campo) irAoCampo(campo)
   }
   // #3537 F8a: o rodapé da janela leva só a faixa, o erro, o motivo e o botão; as escolhas ficam no formulário.
   const rodape = <>
@@ -347,12 +370,12 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
 
   return (
     <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={registrando ? undefined : fechar} segurarFechamento={registrando} rodape={rodape}>
-      <div className={css.formulario}>
+      <div ref={formularioRef} className={css.formulario}>
         <div className={css.principal}>
         {topo}
       {calculando && <p className={css.vazio} role="status">Calculando frete…</p>}
       {comandas.filter((c) => !decididas.includes(c.linkId)).map((c) => (
-        <section key={c.linkId} className={css.comanda} aria-label="Comanda aberta do cliente">
+        <section key={c.linkId} className={css.comanda} aria-label="Comanda aberta do cliente" tabIndex={-1} data-campo="comanda">
           <p role="status">A cliente tem uma comanda aberta: {c.nome ?? 'sem nome'}, {c.selecao.reduce((soma, i) => soma + i.qtd, 0)} itens, {moeda(c.selecao.reduce((soma, i) => soma + i.qtd * i.preco, 0))}.</p>
           <div>
             <Botao variante="primario" disabled={!cardapioPronto(cardapio)} motivo="Aguarde o cardápio carregar" onClick={() => usarComanda(c)}>Usar esta comanda</Botao>
@@ -365,13 +388,13 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
       {avisos.map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
       <section className={css.secao} aria-label="Itens do pedido">
         <div className={css.colunas}>
-          <section aria-label="Cardápio do dia">
+          <section aria-label="Cardápio do dia" tabIndex={-1} data-campo="cardapio">
             {leitura.tipo === 'carregando' ? <EsqueletoDeLista linhas={4}>Carregando o cardápio…</EsqueletoDeLista>
               : leitura.tipo === 'falhou' ? <output className={css.aviso}>{leitura.mensagem}</output>
                 : <EscolhaDoCardapio pedido={pedido} aoEscolher={somarDoCardapio} aoAjustar={ajustarDoCardapio} />}
           </section>
           <section aria-label="Pedido">
-            <h3 ref={itensRef} tabIndex={-1} className={css.tituloDosItens}>Itens do pedido</h3>
+            <h3 ref={itensRef} tabIndex={-1} className={css.tituloDosItens} data-campo="itens">Itens do pedido</h3>
             <Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} editavel />
           </section>
         </div>
@@ -383,38 +406,44 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
           <h3 className={css.subtitulo}>Endereço de entrega</h3>
           {/* #3537: com endereço salvo marcado no topo não há o que digitar; "Outro endereço" traz o campo. */}
           {salvo ? <p className={css.aviso} role="status">Entrega no endereço salvo: {enderecoDaEntrega}</p> : <>
-            <CampoTexto rotulo="Endereço de entrega" value={enderecoTexto} erro={erroEndereco} onChange={(e) => { setEnderecoTexto(e.target.value); setErroEndereco(null) }} />
+            <div data-campo="endereco"><CampoTexto rotulo="Endereço de entrega" value={enderecoTexto} erro={erroEndereco} onChange={(e) => { setEnderecoTexto(e.target.value); setErroEndereco(null) }} /></div>
             <Botao disabled={cadastrando || !enderecoTexto.trim() || enderecoValido} motivo={cadastrando ? 'Cadastrando…' : enderecoValido ? 'Este já é o endereço do cadastro' : 'Escreva o endereço de entrega'} onClick={cadastrarEndereco}>{cadastrando ? 'Cadastrando…' : 'Cadastrar endereço'}</Botao>
             {enderecoValido && <p className={css.aviso} role="status">Entrega no endereço do cadastro: {enderecoDoPedido}</p>}
           </>}
           {erroDaSimulacaoNaEntrega(erroSimulacao, erroEndereco) && <p className={css.erro} role="alert">{textoDoErro(erroSimulacao, { noPassoDaEntrega: true })}</p>}
           {/* #2974: fora da área o frete é combinado com a cliente, como na comanda do Atendimento (#2219). */}
-          {(simulacao?.freteACombinar || pedido.freteCombinado !== undefined) && (
-            <CampoReais
-              rotulo="Frete combinado"
-              dica="CEP fora da área de entrega. Digite o frete que você combinou com a cliente; zero é frete grátis."
-              placeholder="A combinar"
-              mostrarZero
-              centavos={pedido.freteCombinado != null ? Math.round(pedido.freteCombinado * 100) : null}
-              ler={lerMoeda}
-              aoMudar={(centavos) => acoes.definirFreteCombinado(janela.conversaId, centavos == null ? null : centavos / 100)}
-            />
+          {temCampoDeFrete && (
+            <div data-campo="frete">
+              <CampoReais
+                rotulo="Frete combinado"
+                dica="CEP fora da área de entrega. Digite o frete que você combinou com a cliente; zero é frete grátis."
+                placeholder="A combinar"
+                mostrarZero
+                centavos={pedido.freteCombinado != null ? Math.round(pedido.freteCombinado * 100) : null}
+                ler={lerMoeda}
+                aoMudar={(centavos) => acoes.definirFreteCombinado(janela.conversaId, centavos == null ? null : centavos / 100)}
+              />
+            </div>
           )}
-          <h3 className={css.subtitulo}>Forma de pagamento</h3>
-          <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => acoes.escolherMeioPagamento(janela.conversaId, meio)} />
-          <div className={css.opcoes}>
+          {/* #3537 F8b: no Pago agora "Como recebeu" toma o lugar da forma de pagamento; juntos se contradiziam. */}
+          <h3 className={css.subtitulo}>{recebeAgora ? 'Pagamento' : 'Forma de pagamento'}</h3>
+          <div className={css.pagamento} data-campo="pagamento">
             <label className={css.enviar}>
               <input type="checkbox" checked={recebeAgora} disabled={registrando} onChange={(e) => setRecebeAgora(e.target.checked)} />
               Pago agora: lança o pagamento no caixa ao gerar
             </label>
-            {recebeAgora && <div ref={recebeuRef}><CampoComoRecebeu formas={formas} value={formaRecebida} onChange={setFormaEscolhida} disabled={registrando} /></div>}
+            {recebeAgora
+              ? <CampoComoRecebeu formas={formas} value={formaRecebida} onChange={setFormaEscolhida} disabled={registrando} />
+              : <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => acoes.escolherMeioPagamento(janela.conversaId, meio)} />}
+          </div>
+          <div className={css.opcoes}>
             <label className={css.enviar}>
               <input type="checkbox" checked={enviar} disabled={semCelular} onChange={(e) => setEnviar(e.target.checked)} />
               {semCelular ? 'Avisar a cliente pelo WhatsApp (precisa do celular)' : `Avisar ${nome} pelo WhatsApp`}
             </label>
             {!semCelular && aviso.motivo && <p className={css.motivo} role="status">{aviso.motivo}</p>}
-            {avisoSemCelular(conversa, enviarAoCliente) && <>
-              <p className={css.aviso} role="status">{avisoSemCelular(conversa, enviarAoCliente)}</p>
+            {avisoSemCelular(conversaDoAviso, enviarAoCliente) && <>
+              <p className={css.aviso} role="status">{avisoSemCelular(conversaDoAviso, enviarAoCliente)}</p>
               <CampoTexto rotulo="Celular com DDD" tipo="tel" inputMode="tel" autoComplete="off" placeholder="(11) 98888-7777" value={celular.texto} erro={celular.erro}
                 dica="Fica gravado no cadastro da cliente." onChange={(e) => setCelular({ texto: e.target.value, erro: null, gravando: false })} />
               <Botao disabled={celular.gravando || !celular.texto.trim()} motivo={celular.gravando ? 'Gravando…' : 'Digite o celular com DDD'} onClick={cadastrarCelular}>{celular.gravando ? 'Gravando…' : 'Salvar celular'}</Botao>
@@ -433,10 +462,11 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
       <aside className={css.resumoFixo} aria-label="Resumo do pedido">
         <div className={css.listaDoResumo}><Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} /></div>
         <dl className={css.resumo}>
-          {linhasDaRevisao({ pedido, simulacao, endereco: enderecoDaEntrega, rotuloDaJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo }).map((l) => (
+          {linhasDaRevisao({ pedido, simulacao, endereco: enderecoDaEntrega, rotuloDaJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo, calculando, pagoAgora: recebeAgora, comoRecebeu }).map((l) => (
             <div key={l.chave} className={css.linhaRevisao}>
               <dt>{l.rotulo}</dt><dd className={l.pendente ? css.pendente : undefined}>{l.valor}</dd>
-              <Botao variante="texto" aria-label={`Alterar ${l.rotulo.toLowerCase()}`} onClick={() => entregaRef.current?.scrollIntoView?.({ block: 'start' })}>Alterar</Botao>
+              {/* Frete sem campo não tem o que alterar; o botão só guarda o lugar, fora do foco e da leitura. */}
+              <Botao variante="texto" className={l.chave === 'frete' && !temCampoDeFrete ? css.semCampo : undefined} aria-label={`Alterar ${l.rotulo.toLowerCase()}`} onClick={() => irAoCampo(l.chave)}>Alterar</Botao>
             </div>
           ))}
           <div className={css.linhaRevisao}><dt>Total</dt><dd aria-busy={calculando}>{moeda(total)}</dd></div>

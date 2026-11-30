@@ -139,7 +139,9 @@ await caso('21b. o cadastro do celular valida e grava como a Ficha', async () =>
 })
 await caso('21c. o passo Revisar mostra a linha e o atalho para informar o número', () => {
   const jsx = fonte('app/NovoPedidoJanela.jsx')
-  assert.match(jsx, /avisoSemCelular\(conversa, enviarAoCliente\)/)
+  // #3537 F8b: o aviso usa a conversa com o celular da tela, a mesma da caixa e do envio.
+  assert.match(jsx, /avisoSemCelular\(conversaDoAviso, enviarAoCliente\)/)
+  assert.doesNotMatch(jsx, /avisoSemCelular\(conversa, /)
   assert.match(jsx, /cadastrarCelularDaJanela\(/)
   assert.match(jsx, /Celular com DDD/)
 })

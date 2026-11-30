@@ -203,11 +203,16 @@ export function motivoDeBloqueio({ passo, itens = [], pedido = null, entrega = '
   return null
 }
 
-// #3537 F4a2: a mensagem de bloqueio leva o foco à seção de entrega, onde estão janela, pagamento, endereço e frete.
-// Cálculo do frete e ausência de bloqueio não têm campo para focar.
-export function campoDoBloqueio(motivo) {
-  return /^(Escolha a |Falta o endereço|Cadastre o endereço|Informe o frete)/.test(motivo ?? '') ? 'entrega' : null
-}
+// #3537 F4a2 e F8b: o bloqueio leva ao que falta. Janela, forma de pagamento, endereço e frete vão para a seção de
+// entrega; comanda, cardápio, itens e "Como recebeu" têm destino próprio. Cálculo do frete e sem bloqueio, nenhum.
+const DESTINOS_DO_BLOQUEIO = [
+  [/^(Escolha a |Falta o endereço|Cadastre o endereço|Informe o frete)/, 'entrega'],
+  [/^Decida sobre a comanda/, 'comanda'],
+  [/^(Some ao menos um item|Carregando o cardápio|O cardápio não carregou|Loja online desligada)/, 'cardapio'],
+  [/^Tire do pedido/, 'itens'],
+  [/^Escolha como recebeu/, 'pagamento'],
+]
+export const campoDoBloqueio = (motivo) => DESTINOS_DO_BLOQUEIO.find(([padrao]) => padrao.test(motivo ?? ''))?.[1] ?? null
 
 // #2944 (E1-03): faixa fixa do rodapé da janela, em todos os passos. `total` já vem formatado.
 export function textoDaFaixa(itens, total) {

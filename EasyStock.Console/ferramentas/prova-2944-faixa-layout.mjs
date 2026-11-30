@@ -14,7 +14,10 @@ await caso('03a. textoDaFaixa conta itens e mostra o total', () => {
   assert.equal(j.textoDaFaixa([], 'R$ 0,00'), 'Nenhum item ainda')
 })
 await caso('03b. faixa com aria-live em todos os passos e quantidade no cardápio', () => {
-  assert.match(jsx, /<p[^>]*aria-live="polite"[^>]*>\{textoDaFaixa\(/)
+  // #3537 F8a/F8b: com itens o texto é o rótulo do atalho até as linhas; sem itens, texto solto. Os dois na região viva.
+  const faixa = /<p[^>]*aria-live="polite"[^>]*>([\s\S]*?)<\/p>/.exec(jsx)?.[1] ?? ''
+  assert.match(faixa, /<Botao[^>]*>\{textoDaFaixa\(/, 'com itens, o texto está no atalho dentro da região viva')
+  assert.match(faixa, /: textoDaFaixa\(/, 'sem itens, o texto fica direto na região viva')
   // #3537 F4c: a quantidade no cardápio é a do cardápio de escolha (#3536), lida do rascunho da janela.
   assert.match(jsx, /<EscolhaDoCardapio pedido=\{pedido\}/)
   assert.match(fonte('features/cardapio/EscolhaDoCardapio.jsx'), /\{quantos\} no pedido/)

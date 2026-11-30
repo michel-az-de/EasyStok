@@ -22,4 +22,13 @@ await caso('03. a tela move o foco ao tocar o Registrar bloqueado', () => {
   assert.match(tela, /entregaRef\.current\?\.focus\(/, 'o foco vai para a seção de entrega')
 })
 
+await caso('04. comanda, cardápio, itens e "Como recebeu" têm destino próprio (F8b)', () => {
+  for (const [motivo, destino] of [
+    ['Decida sobre a comanda aberta antes de gerar', 'comanda'],
+    ['Some ao menos um item', 'cardapio'], ['O cardápio não carregou', 'cardapio'], ['Loja online desligada', 'cardapio'],
+    ['Tire do pedido o que está fora do cardápio de hoje: Nhoque', 'itens'],
+    ['Escolha como recebeu o pagamento', 'pagamento'],
+  ]) assert.equal(j.campoDoBloqueio(motivo), destino, motivo)
+})
+
 await fim()

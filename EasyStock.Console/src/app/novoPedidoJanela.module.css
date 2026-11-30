@@ -21,6 +21,8 @@
 .tituloDosItens { margin: 0 0 var(--e-2); font-size: var(--t-forte); scroll-margin-top: var(--e-3); }
 .opcoes { display: grid; gap: var(--e-2); margin-top: var(--e-3); }
 .opcoes > :is(button, span) { justify-self: start; }
+.pagamento { display: grid; gap: var(--e-2); }
+.semCampo { visibility: hidden; }
 .enviar { display: flex; gap: var(--e-2); align-items: center; margin-right: auto; min-height: var(--toque); }
 .linhaRevisao dd { margin: 0; text-align: right; }
 .enviar input { width: 20px; height: 20px; accent-color: var(--marca); }
