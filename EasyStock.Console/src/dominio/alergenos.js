@@ -117,6 +117,10 @@ function alergenosDeclarados(texto) {
   return { chaves, contem: (trecho) => lido.includes(normalizar(trecho)) }
 }
 
+// "Pode conter" e "traços" avisam contaminação, não declaram o alérgeno. A ressalva vai até o fim da frase
+// ou até ela voltar a afirmar com "contém".
+const declaradosSemRessalva = (texto) => alergenosDeclarados(String(texto ?? '').replace(/(pode\s+conter|tra[cç]os)(?:(?!\bcont[eé]m\b)[^.;!?\n])*/gi, ''))
+
 // Cada código da ficha técnica no vocabulário do cardápio.
 const DA_FICHA = {
   gluten: { chave: 'gluten', termo: 'glúten', nota: 'Glúten não diz o cereal: escreva também trigo, centeio, cevada ou aveia.' },
@@ -156,7 +160,8 @@ export function lerFichaDeAlergenos(atributosJson) {
 export function divergenciaDaFicha(ficha, texto) {
   if (!ficha?.alergenos.length) return null
   const declarados = alergenosDeclarados(texto)
-  const cobre = (item) => declarado(declarados, item) || ALERGENOS_RDC.some((a) => a.etiqueta === item.codigo && item.codigo !== 'outros' && declarados.chaves.has(a.chave))
+  const certos = declaradosSemRessalva(texto)
+  const cobre = (item) => declarado(certos, item) || ALERGENOS_RDC.some((a) => a.etiqueta === item.codigo && item.codigo !== 'outros' && certos.chaves.has(a.chave))
   const faltamNoTexto = itensDaFicha(ficha).filter((item) => !cobre(item)).map((item) => item.termo)
   const outros = normalizar(ficha.outros)
   const doTexto = [...ALERGENOS_RDC, { chave: 'gluten', termo: 'glúten', etiqueta: 'gluten' }]
@@ -181,7 +186,7 @@ export function acrescentarAlergeno(atual, termo) {
 }
 
 // "glúten" e "castanhas" são genéricos: com o cereal ou a castanha afirmados no texto, o selo da ficha
-// sobra. "Pode conter" e "traços" não detalham. E ele fica se os ingredientes pedem o próprio termo ("castanhas" sem
+// sobra. E ele fica se os ingredientes pedem o próprio termo ("castanhas" sem
 // qualificar é o item 17 da RDC).
 const GENERICOS = ['gluten', 'castanhas']
 
@@ -189,7 +194,7 @@ const GENERICOS = ['gluten', 'castanhas']
 export function montarSugestoes({ ingredientes, texto, ficha }) {
   const declarados = alergenosDeclarados(texto)
   const pelosIngredientes = sugerirPelosIngredientes(ingredientes).sugestoes
-  const certos = alergenosDeclarados(String(texto ?? '').replace(/(pode\s+conter|tra[cç]os)[^.;!?\n]*/gi, ''))
+  const certos = declaradosSemRessalva(texto)
   const sobra = (item) => GENERICOS.includes(item.codigo) && !declarados.chaves.has(item.chave)
     && !pelosIngredientes.some((s) => s.chave === item.chave)
     && ALERGENOS_RDC.some((a) => a.etiqueta === item.codigo && certos.chaves.has(a.chave))
@@ -203,7 +208,7 @@ export function montarSugestoes({ ingredientes, texto, ficha }) {
     .map((s) => ({ chave: s.chave, termo: s.termo, origem: s.provavel ? 'provavel' : 'ingredientes' }))
   return [...daFicha, ...demais].map(({ codigo, ...selo }) => ({
     ...selo,
-    noCampo: declarado(declarados, { ...selo, codigo }),
+    noCampo: declarado(certos, { ...selo, codigo }),
     cabe: acrescentarAlergeno(texto, selo.termo) != null,
   }))
 }

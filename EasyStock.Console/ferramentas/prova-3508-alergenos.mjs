@@ -100,6 +100,17 @@ test('selos: marca o que já está no texto e o que não cabe nos 200 caracteres
   assert.equal(selo('x'.repeat(198)).cabe, false)
 })
 
+test('selos: "pode conter" e "traços" não contam como já declarado', () => {
+  const sugestoes = (texto) => montarSugestoes({ ingredientes: 'queijo', texto, ficha: ficha(['lactose']) })
+  for (const texto of ['Pode conter leite', 'Contém traços de leite', 'ALÉRGICOS: PODE CONTER LEITE.']) {
+    assert.equal(sugestoes(texto)[0].noCampo, false, texto)
+    assert.deepEqual(divergenciaDaFicha(ficha(['lactose']), texto)?.faltamNoTexto, ['leite'], texto)
+  }
+  // A ressalva acaba onde a frase volta a afirmar.
+  assert.equal(sugestoes('Pode conter nozes, contém leite')[0].noCampo, true)
+  assert.equal(sugestoes('Contém leite. Pode conter nozes')[0].noCampo, true)
+})
+
 test('selos: termo específico no texto dispensa o genérico da ficha', () => {
   const termos = (texto, alergenos, ingredientes = '') => montarSugestoes({ ingredientes, texto, ficha: ficha(alergenos) }).map((s) => s.termo)
   assert.deepEqual(termos('Contém castanha de caju', ['castanhas']), [])
