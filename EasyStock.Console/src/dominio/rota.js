@@ -16,6 +16,7 @@
 import { PREFIXO_ROTA as PREFIXO_CARDAPIO_LINK } from './cardapioLink'
 import { moduloCongelado, telaCongelada } from './congelados'
 import { TELA_OPERACAO, moduloPorId, telasDoMenu } from './modulos'
+import { idDoPedidoNoLink } from './pedidoDoLink'
 
 export const ROTA_HALL = 'hall'
 export const ROTA_MODULO = 'modulo'
@@ -74,6 +75,9 @@ export function rotaDaHash(hash, { fonteApi = false } = {}) {
   const valor = hash ?? ''
   if (valor === HASH_ENTREGAS) return { tipo: ROTA_ENTREGAS }
   if (valor === HASH_COZINHA) return { tipo: ROTA_COZINHA }
+  // #3539: o link do aviso à equipe abre a Cozinha já com o pedido.
+  const pedidoId = idDoPedidoNoLink(valor)
+  if (pedidoId) return { tipo: ROTA_COZINHA, pedidoId }
   if (valor.startsWith(PREFIXO_CARDAPIO_LINK)) {
     return { tipo: ROTA_CARDAPIO_LINK, conversaId: valor.slice(PREFIXO_CARDAPIO_LINK.length) }
   }

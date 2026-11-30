@@ -741,6 +741,28 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         return await EstadoAsync(link, ct);
     }
 
+    /// <summary>
+    /// #3538: descarta a comanda do link, que vence na hora. A já enviada fica, porque é o comprovante do pedido.
+    /// Falso quando o link não é desta conversa.
+    /// </summary>
+    public async Task<bool> DescartarDoAtendimentoAsync(Guid empresaId, Guid conversaId, Guid linkId, CancellationToken ct)
+    {
+        var descartada = await uow.ExecuteInTransactionSemRetryAsync(async t =>
+        {
+            // Mesma ordem de trava do envio: conversa e depois link.
+            await conversas.TravarParaPedidoAsync(empresaId, conversaId, t);
+            var link = await links.ObterComLockAsync(empresaId, linkId, t);
+            if (link is null || link.ConversaId != conversaId) return false;
+            if (link.UsadoEm is not null)
+                throw new ComandaClienteConflitoException("Esta comanda já foi enviada e não pode ser descartada.");
+            link.Expirar(relogio.GetUtcNow().UtcDateTime);
+            await uow.CommitAsync();
+            return true;
+        }, ct);
+        if (descartada) await AvisarAsync(empresaId, conversaId, ct);
+        return descartada;
+    }
+
     public async Task<ComandaClienteResult> EncaminharEntregaAsync(string token, int revisao, CancellationToken ct)
     {
         var acesso = await AcessoAsync(token, ct);

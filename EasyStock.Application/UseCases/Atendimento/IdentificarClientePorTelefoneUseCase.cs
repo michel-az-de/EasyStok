@@ -13,7 +13,7 @@ namespace EasyStock.Application.UseCases.Atendimento;
 public sealed record IdentificarClientePorTelefoneInput(Guid EmpresaId, string WaId, string? NomePerfil,
     bool ReutilizarCadastro = true, bool HonrarDecisaoDaEquipe = false);
 
-/// <param name="EhLead">Ainda não comprou (<c>OrderCount == 0</c>), RN-03.</param>
+/// <param name="EhLead">Ainda não gerou pedido que faça dele cliente (<c>RegraDeCliente</c>, #3538), RN-03.</param>
 /// <param name="EhNovo">O cadastro foi criado agora, nesta identificação.</param>
 public sealed record IdentificacaoCliente(ClienteEntity? Cliente, bool EhLead, bool EhNovo)
 {
@@ -59,7 +59,7 @@ public sealed class IdentificarClientePorTelefoneUseCase(
         if (decisao?.ClienteEscolhidoId is { } escolhidoId
             && await clienteRepository.GetByIdAsync(input.EmpresaId, escolhidoId) is { Ativo: true } escolhido
             && escolhido.EmpresaId == input.EmpresaId)
-            return new IdentificacaoCliente(escolhido, EhLead: escolhido.OrderCount == 0, EhNovo: false);
+            return await ConhecidoAsync(input.EmpresaId, escolhido, ct);
 
         if (await clienteRepository.TemTelefoneCompartilhadoAsync(input.EmpresaId, telefones, hashes, ct))
             return new IdentificacaoCliente(null, EhLead: false, EhNovo: false);
@@ -69,7 +69,7 @@ public sealed class IdentificarClientePorTelefoneUseCase(
         if (existente is not null && !input.ReutilizarCadastro)
             throw new TelefoneExigeVerificacaoException();
         if (existente is not null)
-            return new IdentificacaoCliente(existente, EhLead: existente.OrderCount == 0, EhNovo: false);
+            return await ConhecidoAsync(input.EmpresaId, existente, ct);
 
         // #2492 D1: só sobrou quem a equipe recusou. Um lead novo repetiria o telefone dele e deixaria o
         // número compartilhado; a conversa fica sem cliente, com a identidade a conferir.
@@ -84,6 +84,13 @@ public sealed class IdentificarClientePorTelefoneUseCase(
             input.EmpresaId, novo.Id);
 
         return new IdentificacaoCliente(novo, EhLead: true, EhNovo: true);
+    }
+
+    // #3538: quem gerou pedido é cliente, mesmo antes de pagar; o contador de compras do cadastro não decide.
+    private async Task<IdentificacaoCliente> ConhecidoAsync(Guid empresaId, ClienteEntity cliente, CancellationToken ct)
+    {
+        var jaClientes = await clienteRepository.ListarQuemEhClienteAsync(empresaId, [cliente.Id], ct);
+        return new IdentificacaoCliente(cliente, EhLead: !jaClientes.Contains(cliente.Id), EhNovo: false);
     }
 
     private async Task<ClienteEntity?> ProcurarAsync(Guid empresaId, IReadOnlyList<string> candidatos, bool preencherHash,

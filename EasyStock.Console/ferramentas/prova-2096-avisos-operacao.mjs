@@ -9,6 +9,7 @@ process.env.TZ = 'America/Sao_Paulo'
 
 import { registerHooks } from 'node:module'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 registerHooks({
   resolve(especificador, contexto, proximo) {
@@ -51,6 +52,16 @@ confere('aba Avisos: seis grupos na ordem pedida, quinze avisos, só no modo API
   const atendimento = moduloPorId('atendimento')
   assert.ok(telasDoMenu(atendimento, { fonteApi: true }).some((t) => t.id === 'avisos' && t.aba === 'avisos'))
   assert.ok(!telasDoMenu(atendimento, { fonteApi: false }).some((t) => t.id === 'avisos'))
+})
+
+// #3539: só o pedido gerado pela equipe avisa no registro; os do cardápio e da loja avisam na fila a receber ou na quitação.
+confere('WhatsApp da equipe: o aviso de pedido diz quando cada pedido avisa', () => {
+  const aviso = AVISOS.find((a) => a.campo === 'equipePedido')
+  assert.equal(aviso.rotulo, 'Avisos de pedido')
+  assert.match(aviso.dica, /^Pedido gerado pela equipe na conversa ou em Novo pedido: avisa no registro, com o link da cozinha/)
+  assert.match(aviso.dica, /Do cardápio ou da loja: avisa quando vai direto para a fila a receber ou quando é quitado\.$/)
+  const porPessoa = readFileSync(new URL('../src/features/gestao/avisos/EquipeNoWhatsApp.jsx', import.meta.url), 'utf8')
+  assert.ok(porPessoa.includes(`{ campo: 'pedido', rotulo: '${aviso.rotulo}' }`), 'a marcação por pessoa usa o mesmo rótulo')
 })
 
 confere('normaliza o que a API devolve e o SLA vira texto', () => {

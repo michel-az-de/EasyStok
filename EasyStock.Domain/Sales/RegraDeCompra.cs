@@ -4,7 +4,8 @@ namespace EasyStock.Domain.Sales;
 
 /// <summary>
 /// O que conta como compra do cliente (#2777): cancelado, rascunho e reserva ainda sem pagamento não são.
-/// Uma regra só para o dossiê (Ficha), a lista de Cadastros, o filtro lead ou cliente e a ordenação.
+/// Uma regra só para o dossiê (Ficha), a contagem, o gasto e a ordenação de Cadastros.
+/// Quem é lead ou cliente é a <see cref="RegraDeCliente"/> (#3538).
 /// </summary>
 public static class RegraDeCompra
 {

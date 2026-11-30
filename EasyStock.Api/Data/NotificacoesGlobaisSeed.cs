@@ -1020,7 +1020,8 @@ public static class NotificacoesGlobaisSeed
         // ===== #2074: contas a pagar e a receber. O ContaFinanceiraVencimentoJob publicava e nenhuma rotina existia, então
         // o evento fechava em silêncio. Sino e e-mail dos donos; o payload já leva os textos prontos. Interno. =====
         // ===== #2211: avisos da equipe pelo WhatsApp da loja. Texto livre dentro da janela de 24 h; fora dela, o modelo
-        // aprovado na Meta com o mesmo nome. Só o primeiro nome do cliente; nada de telefone ou endereço. =====
+        // aprovado na Meta com o mesmo nome. Só o primeiro nome do cliente; nada de telefone ou endereço. Exceção (#3539,
+        // pedido da dona): o aviso do registro do pedido leva cliente, telefone, endereço e o link do Console. =====
         yield return TemplateNotificacao.Criar(
             codigo: AvisosDaEquipe.AtencaoNoAtendimento.TemplateCodigo,
             nome: "Atendimento Precisa de Atenção · WhatsApp",
@@ -1037,10 +1038,24 @@ public static class NotificacoesGlobaisSeed
             canal: CanalNotificacao.WhatsApp,
             tipoEvento: AvisosDaEquipe.PedidoComCanhoto.Tipo,
             assuntoTemplate: "",
-            corpoTemplate: "Pedido {{ numero }} {{ if aReceber }}na fila, a receber {{ aReceber }}{{ else }}pago{{ end }}: {{ cliente ?? \"cliente\" }}, {{ total }}. O canhoto segue na imagem.")
+            corpoTemplate: """
+                {{ if registrado }}Pedido {{ numero }} registrado: {{ if aguardando }}aguardando pagamento{{ else if aReceber }}na fila, a receber {{ aReceber }}{{ else }}na fila, pago{{ end }}.
+                Cliente: {{ cliente ?? "cliente" }}{{ if telefone }}
+                Telefone: {{ telefone }}{{ end }}
+                Itens:
+                {{ itens }}
+                Frete: {{ frete }}
+                Total: {{ total }}
+                Entrega: {{ entrega }}{{ if endereco }}
+                Endereço: {{ endereco }}{{ end }}
+                Pagamento: {{ pagamento }}{{ if observacoes }}
+                Observações: {{ observacoes }}{{ end }}
+                Abrir na cozinha: {{ link }}{{ else }}Pedido {{ numero }} {{ if aReceber }}na fila, a receber {{ aReceber }}{{ else }}pago{{ end }}: {{ cliente ?? "cliente" }}, {{ total }}. O canhoto segue na imagem.{{ end }}
+                """)
+            // Aguardando pagamento sai no modelo de atenção, de duas variáveis e sem canhoto.
             .ComMetadados(
-                """{"template":"{{ aReceber ? \"aviso_equipe_pedido_a_receber\" : \"aviso_equipe_pedido\" }}","idioma":"pt_BR","param1":"{{ numero }}","param2":"{{ cliente ?? \"cliente\" }}","param3":"{{ aReceber ?? total }}","anexo":"canhoto","anexoFormato":"png"}""")
-            .ComVersao(2); // #3002: só diz "pago" quando nada falta receber; a receber usa outro modelo da Meta.
+                """{"template":"{{ if aguardando }}aviso_equipe_atencao{{ else if aReceber }}aviso_equipe_pedido_a_receber{{ else }}aviso_equipe_pedido{{ end }}","idioma":"pt_BR","param1":"{{ if aguardando }}{{ cliente ?? \"cliente\" }}{{ else }}{{ numero }}{{ end }}","param2":"{{ if aguardando }}pedido {{ numero }} de {{ total }} aguardando pagamento, abra {{ link }}{{ else }}{{ cliente ?? \"cliente\" }}{{ end }}","param3":"{{ if !aguardando }}{{ aReceber ?? total }}{{ end }}","anexo":"{{ if !aguardando }}canhoto{{ end }}","anexoFormato":"png"}""")
+            .ComVersao(3); // #3002: só diz "pago" quando nada falta receber. #3539: ramo do registro, com o pedido completo e o link.
 
         yield return TemplateNotificacao.Criar(
             codigo: AvisosDaEquipe.ProblemaNoPagamento.TemplateCodigo,

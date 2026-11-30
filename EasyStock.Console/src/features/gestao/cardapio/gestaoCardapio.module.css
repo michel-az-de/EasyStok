@@ -1,6 +1,6 @@
 /* #2424: lista em colunas (Prato, Preço, Hoje, No site, Pendência, Ações) a partir de 860 px de
    container; abaixo disso cada prato vira um bloco compacto. Filtros e links sem caixa; âmbar só no
-   que está ativo ou pede atenção. */
+   que está ativo ou pede atenção. #3540: a partir de 1400 px, duas colunas de pratos. */
 .aba {
   --colunas: var(--toque) minmax(0, 1fr) 7rem 4.5rem 4.5rem minmax(8rem, 12rem) 6rem;
   display: grid; gap: var(--e-2); min-width: 0; container-type: inline-size;
@@ -42,10 +42,12 @@
 
 .tabela { display: grid; min-width: 0; }
 .colunas { display: none; }
+.colunas.segunda { display: none; }
 .lista { list-style: none; margin: 0; padding: 0; }
 .prato {
-  display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; column-gap: var(--e-3); align-items: center; min-width: 0; padding: var(--e-2) 0;
-  grid-template-areas: 'foto resumo preco' 'foto pend pend' 'chaves chaves acoes' 'dica dica dica';
+  /* #3540: nome na largura toda; pendência e preço juntos; chaves, dica, editar e menu numa linha só. */
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto auto; column-gap: var(--e-2); align-items: center; min-width: 0; padding: var(--e-1) 0;
+  grid-template-areas: 'foto resumo resumo resumo' 'foto pend pend preco' 'chaves chaves pede acoes' 'dica dica dica dica';
 }
 /* #2762: o prato responde ao ponteiro e ao foco por cor (o duplo clique abre o editor; a dica fica no nome). */
 .prato { transition: background var(--dur-curta) var(--ease-padrao), opacity var(--dur-curta) var(--ease-padrao); }
@@ -55,7 +57,7 @@
 .prato[aria-busy='true'] { opacity: .7; }
 .cabecalhoPrato, .valor { display: contents; }
 
-.abrirFoto { grid-area: foto; align-self: start; display: block; width: 60px; height: 52px; padding: 0; border: 0; background: var(--elevado); border-radius: var(--r-1); overflow: hidden; }
+.abrirFoto { grid-area: foto; align-self: start; display: block; width: 48px; height: 48px; padding: 0; border: 0; background: var(--elevado); border-radius: var(--r-1); overflow: hidden; }
 button.abrirFoto { transition: box-shadow var(--dur-micro) var(--ease-padrao); }
 button.abrirFoto:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--marca-claro), var(--sombra); }
 .foto { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
@@ -63,15 +65,17 @@ button.abrirFoto:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--marca-claro)
 
 .resumo { grid-area: resumo; min-width: 0; }
 .nome { margin: 0; color: var(--tinta); font-size: var(--t-corpo); letter-spacing: var(--ls-titulo); line-height: var(--lh-compacto); font-weight: 750; overflow-wrap: anywhere; }
-.detalhe { margin: var(--e-1) 0 0; color: var(--tinta-2); font-size: var(--t-micro); line-height: var(--lh-corpo); overflow-wrap: anywhere; }
+.detalhe { display: inline; margin: 0; color: var(--tinta-2); font-size: var(--t-micro); line-height: var(--lh-corpo); overflow-wrap: anywhere; }
 .categoria { color: inherit; }
-.situacao { margin: var(--e-1) 0 0; color: var(--tinta-3); font-size: var(--t-micro); line-height: var(--lh-corpo); overflow-wrap: anywhere; }
+.situacao { display: inline; margin: 0; color: var(--tinta-3); font-size: var(--t-micro); line-height: var(--lh-corpo); overflow-wrap: anywhere; }
 
-.preco { grid-area: preco; display: grid; justify-self: end; text-align: right; font-family: var(--f-dado); font-size: var(--t-corpo); font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--tinta); }
+.detalhe + .situacao::before { content: ' · '; }
+
+.preco { grid-area: preco; display: flex; align-items: baseline; gap: var(--e-1); justify-self: end; text-align: right; font-family: var(--f-dado); font-size: var(--t-corpo); font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--tinta); }
 .preco small { font-family: var(--f-corpo); font-size: var(--t-micro); font-weight: 400; color: var(--tinta-2); }
 
-.interruptores { grid-area: chaves; display: flex; align-items: center; gap: var(--e-1) var(--e-4); flex-wrap: wrap; margin-top: var(--e-1); }
-.hoje { display: inline-flex; align-items: center; gap: var(--e-2); min-height: var(--toque); font-size: var(--t-micro); color: var(--tinta-2); cursor: pointer; }
+.interruptores { grid-area: chaves; display: flex; align-items: center; gap: var(--e-1) var(--e-3); flex-wrap: wrap; }
+.hoje { display: inline-flex; align-items: center; gap: var(--e-2); min-width: var(--toque); min-height: var(--toque); font-size: var(--t-micro); color: var(--tinta-2); cursor: pointer; }
 .hoje input { appearance: none; width: 34px; height: 20px; margin: 0; border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-pilula); background: var(--preenchimento); flex: none; cursor: pointer; transition: background var(--dur-micro) var(--ease-padrao), border-color var(--dur-micro) var(--ease-padrao); }
 .hoje input::before { content: ''; display: block; width: 14px; height: 14px; margin: 2px; border-radius: var(--r-pilula); background: var(--tinta-2); transition: transform var(--dur-micro) var(--ease-padrao), background var(--dur-micro) var(--ease-padrao); }
 .hoje input:checked { border-color: var(--marca); background: var(--marca); }
@@ -83,16 +87,17 @@ button.abrirFoto:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--marca-claro)
 .prato[aria-busy='true'] .hoje input:disabled { cursor: wait; }
 
 /* #1808/#2424: pendência curta em âmbar; a dica completa fica no title e no texto para leitor de tela. */
-.pendencia { grid-area: pend; display: flex; align-items: center; gap: var(--e-1); min-width: 0; margin-top: var(--e-1); }
-.rotuloPendencia { color: var(--marca-forte); font-size: var(--t-apoio); font-weight: 600; line-height: var(--lh-compacto); }
-.pedirDica { color: var(--tinta-3); }
+/* #3540: no estreito o rótulo e o pedido de dica ocupam casas próprias da grade do prato; a ordem do Tab não muda. */
+.pendencia { display: contents; }
+.rotuloPendencia { grid-area: pend; min-width: 0; color: var(--marca-forte); font-size: var(--t-apoio); font-weight: 600; line-height: var(--lh-compacto); }
+.pedirDica { grid-area: pede; color: var(--tinta-3); }
 .dica { grid-area: dica; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2); margin: var(--e-2) 0 0; color: var(--tinta-2); font-size: var(--t-micro); line-height: var(--lh-corpo); overflow-wrap: anywhere; }
 /* Vazia, a região viva sai do fluxo sem sumir da árvore de acessibilidade, para a dica ser anunciada. */
 .dica:empty { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .dica small { color: var(--tinta-3); }
 
 /* #2258 (auditoria C5): lápis e ⋮ juntos à direita, não um em cada ponta da linha. */
-.rodapePrato { grid-area: acoes; display: flex; align-items: center; justify-content: flex-end; gap: var(--e-1); flex-wrap: nowrap; margin-top: var(--e-1); }
+.rodapePrato { grid-area: acoes; display: flex; align-items: center; justify-content: flex-end; gap: var(--e-1); flex-wrap: nowrap; }
 .acoesCadastro { display: flex; gap: var(--e-1); }
 .nota { display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-4); margin: 0; padding-top: var(--e-3); border-top: var(--b-1) solid var(--linha); color: var(--tinta-2); font-size: var(--t-micro); line-height: var(--lh-corpo); }
 .nota strong { color: var(--marca-forte); font-weight: 600; }
@@ -109,28 +114,63 @@ button.abrirFoto:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--marca-claro)
   .campoCategoria div:has(> label) { display: flex; align-items: center; gap: var(--e-2); }
   .campoCategoria label { margin: 0; white-space: nowrap; }
   .campoCategoria select { flex: 1; min-width: 0; }
-  .detalhe, .situacao { display: inline; margin: 0; }
-  .detalhe + .situacao::before { content: ' · '; }
   .abrirFoto { grid-area: auto; grid-column: 1; grid-row: 1; align-self: center; width: var(--toque); height: var(--toque); }
   .resumo { grid-area: auto; grid-column: 2; grid-row: 1; }
-  .preco { grid-area: auto; grid-column: 3; grid-row: 1; }
+  .preco { grid-area: auto; grid-column: 3; grid-row: 1; display: grid; gap: 0; }
   .interruptores { display: contents; }
+  .hoje { min-width: 0; }
   .chaveHoje { grid-column: 4; grid-row: 1; justify-self: center; }
   .chaveSite { grid-column: 5; grid-row: 1; justify-self: center; }
   .rotuloChave { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .pendencia { grid-area: auto; grid-column: 6; grid-row: 1; margin-top: 0; }
-  .rodapePrato { grid-area: auto; grid-column: 7; grid-row: 1; margin-top: 0; }
+  .pendencia { display: flex; align-items: center; gap: var(--e-1); min-width: 0; grid-column: 6; grid-row: 1; }
+  .rotuloPendencia, .pedirDica { grid-area: auto; }
+  .rodapePrato { grid-area: auto; grid-column: 7; grid-row: 1; }
   .dica { grid-area: auto; grid-column: 2 / -1; grid-row: 2; }
 }
 
+/* #3540: duas colunas lidas de cima para baixo (--linhas vem da tela: metade dos pratos), cada uma com o cabeçalho.
+   A dica aberta engorda a linha, sem levar prato para a outra coluna. */
+@container (min-width: 1400px) {
+  .emDuas { --colunas: var(--toque) minmax(0, 1fr) 6rem 3rem 3rem calc(4.5rem + var(--toque)) calc(var(--toque) * 2 + var(--e-1)); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--e-4); }
+  .emDuas > :not(.colunas) { grid-column: 1 / -1; }
+  .emDuas > .segunda { display: grid; }
+  .emDuas .colunas, .emDuas .prato { column-gap: var(--e-1); }
+  .emDuas .resumo { padding-left: var(--e-1); }
+  /* Monitor de toque: a chave e os botões de ícone têm a largura do alvo, sem estreitar o rótulo da pendência. */
+  .emDuas .hoje { min-width: var(--toque); justify-content: center; }
+  .emDuas .lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--linhas), auto); grid-auto-flow: column; column-gap: var(--e-4); }
+  .emDuas .prato { border-top: 0; border-bottom: var(--b-1) solid var(--linha); }
+  .emDuas > .nota { border-top: 0; }
+}
+
 @container (max-width: 620px) {
-  .busca { flex-wrap: wrap; }
-  .campoBusca, .campoCategoria { flex-basis: 100%; }
+  /* #3540: com os seis filtros (#3510), vãos curtos para o primeiro prato aparecer cedo; os alvos não encolhem. */
+  .ferramentas { gap: var(--e-1); }
+  .linhaFiltros { row-gap: 0; }
+  .busca { flex-wrap: wrap; gap: var(--e-1) var(--e-2); }
+  .campoBusca { flex-basis: 100%; }
+  /* #3540: categoria (rótulo ao lado) e Novo prato dividem a linha. */
+  .campoCategoria { flex: 1 1 0; }
+  /* Categoria escolhida ganha a linha inteira: o nome dela não é cortado. */
+  .campoCategoria.escolhida { flex-basis: 100%; }
+  .campoCategoria div:has(> label) { display: flex; align-items: center; gap: var(--e-2); }
+  .campoCategoria label { margin: 0; white-space: nowrap; }
+  .campoCategoria select { flex: 1; min-width: 0; }
   /* #2762: em tela estreita os filtros viram pílulas com alvo de toque inteiro. Seguem quebrando linha: em
      fileira rolável o "Com pendência" ficava fora da tela, e é a contagem que o dono procura. */
-  .filtros { gap: var(--e-2); }
-  .filtro { flex: none; white-space: nowrap; padding-inline: var(--e-3); border: var(--b-1) solid var(--linha); border-radius: var(--r-pilula); }
+  .filtros { gap: var(--e-1); }
+  .filtro { flex: none; white-space: nowrap; padding-inline: var(--e-2); font-size: var(--t-micro); border: var(--b-1) solid var(--linha); border-radius: var(--r-pilula); }
   .filtro[aria-pressed='true'] { border-color: var(--marca); }
+}
+
+/* #3540: no telefone mais estreito o nome da chave vai para baixo do interruptor, e a linha de controles segue uma só. */
+@container (max-width: 340px) {
+  .campoCategoria div:has(> label) { gap: var(--e-1); }
+  .campoCategoria label { font-size: var(--t-micro); }
+  .campoCategoria select { padding-left: var(--e-2); }
+  .busca > button { padding-inline: var(--e-2); }
+  .interruptores { gap: var(--e-1); }
+  .hoje { flex-direction: column; justify-content: center; gap: 0; }
 }
 
 @media (forced-colors: active) {

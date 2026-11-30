@@ -42,7 +42,7 @@ public class AvisosDaEquipeSeedTests
     {
         var templates = NotificacoesGlobaisSeed.BuildDefaultTemplates().ToList();
         var pedido = templates.Single(t => t.Codigo == AvisosDaEquipe.PedidoComCanhoto.TemplateCodigo);
-        pedido.MetadadosJson.Should().Contain($"\"{AnexadorMensagem.ChaveAnexo}\":\"{ModeloAnexoCanhoto.CodigoModelo}\"")
+        pedido.MetadadosJson.Should().Contain($"\"{AnexadorMensagem.ChaveAnexo}\":").And.Contain(ModeloAnexoCanhoto.CodigoModelo)
             .And.Contain($"\"{AnexadorMensagem.ChaveFormato}\":\"png\"");
 
         templates.Where(t => t.Codigo is "aviso_equipe_atencao_atendimento_whatsapp_v1" or "aviso_equipe_problema_pagamento_whatsapp_v1")
@@ -91,6 +91,78 @@ public class AvisosDaEquipeSeedTests
         if (aReceber is not null) corpo.Should().NotContain("pago");
         (await renderer.RenderizarAsync(metadados["template"], vars)).Should().Be(modelo);
         (await renderer.RenderizarAsync(metadados["param3"], vars)).Should().Be(param3);
+        (await renderer.RenderizarAsync(metadados[AnexadorMensagem.ChaveAnexo], vars)).Should().Be(ModeloAnexoCanhoto.CodigoModelo);
         template.Versao.Should().BeGreaterThan(1, "o seed só republica o template quando a versão sobe");
+    }
+
+    [Theory]
+    [InlineData(false, "na fila, a receber R$ 27,00", "aviso_equipe_pedido_a_receber", "canhoto")]
+    [InlineData(true, "aguardando pagamento", "aviso_equipe_atencao", "")]
+    public async Task AvisoDoRegistroLevaOPedidoCompletoEOLink(bool aguardando, string situacao, string modelo, string anexo)
+    {
+        // #3539: a equipe recebe o pedido inteiro no registro; aguardando pagamento sai sem canhoto e no modelo de atenção.
+        var template = NotificacoesGlobaisSeed.BuildDefaultTemplates()
+            .Single(t => t.Codigo == AvisosDaEquipe.PedidoComCanhoto.TemplateCodigo);
+        const string link = "https://app.easystok.online/#/cozinha/pedido/abc";
+        var vars = new Dictionary<string, object?>
+        {
+            ["registrado"] = "sim", ["numero"] = "AB12CD34", ["cliente"] = "Marina Souza", ["telefone"] = "(11) 99999-8888",
+            ["itens"] = "- 2x Brigadeiro (sem granulado): R$ 20,00", ["frete"] = "R$ 7,00", ["total"] = "R$ 27,00",
+            ["entrega"] = "sex 09/10, das 12:00 às 14:00", ["endereco"] = "Rua das Flores, 10", ["pagamento"] = "na entrega",
+            ["observacoes"] = "Interfone 12", ["link"] = link,
+        };
+        if (aguardando) vars["aguardando"] = "sim"; else vars["aReceber"] = "R$ 27,00";
+        IRendererTemplate renderer = new ScribanRenderer(NullLogger<ScribanRenderer>.Instance);
+        var metadados = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(template.MetadadosJson!)!;
+
+        var corpo = await renderer.RenderizarAsync(template.CorpoTemplate, vars);
+
+        corpo.Should().ContainAll("AB12CD34", situacao, "Marina Souza", "(11) 99999-8888", "2x Brigadeiro (sem granulado)",
+            "Frete: R$ 7,00", "Total: R$ 27,00", "Rua das Flores, 10", "sex 09/10, das 12:00 às 14:00", "Pagamento: na entrega",
+            "Interfone 12", link);
+        corpo.Should().NotContain("{{").And.NotContain("canhoto");
+        (await renderer.RenderizarAsync(metadados["template"], vars)).Should().Be(modelo);
+        (await renderer.RenderizarAsync(metadados[AnexadorMensagem.ChaveAnexo], vars)).Should().Be(anexo);
+        var param2 = await renderer.RenderizarAsync(metadados["param2"], vars);
+        var param3 = await renderer.RenderizarAsync(metadados["param3"], vars);
+        if (aguardando)
+        {
+            param2.Should().ContainAll("AB12CD34", "aguardando pagamento", link).And.NotContain("\n");
+            param3.Should().BeEmpty("o modelo de atenção só tem duas variáveis");
+        }
+        else
+        {
+            param2.Should().Be("Marina Souza");
+            param3.Should().Be("R$ 27,00");
+        }
+
+        // Campo sem valor não vai no payload e a linha dele some.
+        vars.Remove("telefone");
+        vars.Remove("endereco");
+        vars.Remove("observacoes");
+        (await renderer.RenderizarAsync(template.CorpoTemplate, vars)).Should()
+            .NotContain("Telefone").And.NotContain("Endereço").And.NotContain("Observações");
+        template.Versao.Should().Be(3);
+    }
+
+    // Corpo da versão 2, a que já estava no ar: sem o ramo do registro, então o "pago" dele vale para tudo sem aReceber.
+    private const string CorpoCanhotoV2 =
+        "Pedido {{ numero }} {{ if aReceber }}na fila, a receber {{ aReceber }}{{ else }}pago{{ end }}: {{ cliente ?? \"cliente\" }}, {{ total }}. O canhoto segue na imagem.";
+
+    [Fact]
+    public async Task ModeloV2AntigoNaoDizPagoParaPedidoAguardandoPagamento()
+    {
+        // #3539: o registro manda o total como a receber também para pedido aguardando pagamento; o modelo antigo não pode dizer "pago".
+        var vars = new Dictionary<string, object?>
+        {
+            ["registrado"] = "sim", ["aguardando"] = "sim", ["numero"] = "AB12CD34", ["cliente"] = "Marina Souza",
+            ["total"] = "R$ 27,00", ["aReceber"] = "R$ 27,00",
+        };
+        IRendererTemplate renderer = new ScribanRenderer(NullLogger<ScribanRenderer>.Instance);
+
+        var corpo = await renderer.RenderizarAsync(CorpoCanhotoV2, vars);
+
+        corpo.Should().Be("Pedido AB12CD34 na fila, a receber R$ 27,00: Marina Souza, R$ 27,00. O canhoto segue na imagem.");
+        System.Text.RegularExpressions.Regex.IsMatch(corpo, @"\bpago\b").Should().BeFalse();
     }
 }

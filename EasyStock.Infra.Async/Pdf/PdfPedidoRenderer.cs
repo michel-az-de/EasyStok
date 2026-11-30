@@ -47,7 +47,7 @@ public sealed class PdfPedidoRenderer : IRenderizadorPdfPedido
                 col.Item().AlignCenter().Text(r.NomeLoja).FontFamily(MarcaDaCasa.FonteTitulo).FontSize(22).Bold().FontColor(MarcaDaCasa.Marca);
             col.Item().AlignCenter().Text($"Comprovante do pedido {r.Codigo}")
                 .FontSize(15).SemiBold().FontColor(MarcaDaCasa.CacauSuave);
-            Selo(col, pagoEm);
+            Selo(col, r, pagoEm);
             Divisor(col);
 
             foreach (var item in r.Itens)
@@ -77,10 +77,20 @@ public sealed class PdfPedidoRenderer : IRenderizadorPdfPedido
         });
     }
 
-    private static void Selo(ColumnDescriptor col, DateTime? pagoEm) =>
-        col.Item().AlignCenter().Background(MarcaDaCasa.Marca).PaddingVertical(4).PaddingHorizontal(16)
-            .Text(pagoEm is { } quando ? $"Pago · {quando.ToString("dd/MM/yyyy 'às' HH:mm", PtBr)}" : "Pago")
-            .FontSize(16).Bold().FontColor(MarcaDaCasa.Papel);
+    private static void Selo(ColumnDescriptor col, ResumoPedidoDto r, DateTime? pagoEm)
+    {
+        var devendo = r.SituacaoPagamento is { Quitado: false };
+        col.Item().AlignCenter().Background(devendo ? MarcaDaCasa.MarcaClaro : MarcaDaCasa.Marca)
+            .PaddingVertical(4).PaddingHorizontal(16)
+            .Text(TextoDoSelo(r, pagoEm))
+            .FontSize(16).Bold().FontColor(devendo ? MarcaDaCasa.MarcaForte : MarcaDaCasa.Papel);
+    }
+
+    // #3538: quem ainda deve lê o saldo; "Pago" só com tudo quitado (ou no comprovante, que não manda a situação).
+    internal static string TextoDoSelo(ResumoPedidoDto r, DateTime? pagoEm) =>
+        r.SituacaoPagamento is { Quitado: false } saldo ? $"A pagar na entrega · {Reais(saldo.AReceber)}"
+        : pagoEm is { } quando ? $"Pago · {quando.ToString("dd/MM/yyyy 'às' HH:mm", PtBr)}"
+        : "Pago";
 
     private static void Divisor(ColumnDescriptor col) =>
         col.Item().PaddingVertical(4).LineHorizontal(1f).LineColor(MarcaDaCasa.Linha);

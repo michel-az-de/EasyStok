@@ -61,7 +61,8 @@ public static class CobrancaDoPedidoReservado
     /// </summary>
     public static async Task<CobrancaPedidoResult?> CobrarAsync(
         GerarCobrancaPedidoUseCase gerarCobranca, TrocarFormaPagamentoPedidoUseCase trocarForma,
-        PedidoReservado reservado, Guid conversaId, string forma, QuemCobra quem, string usuarioNome)
+        PedidoReservado reservado, Guid conversaId, string forma, QuemCobra quem, string usuarioNome,
+        bool avisarEquipeNoCanhoto = true)
     {
         ArgumentNullException.ThrowIfNull(reservado);
         if (FormaEfetiva(forma, reservado.Pedido, quem) != TrocarFormaPagamentoPedidoUseCase.FormaNaEntrega)
@@ -69,7 +70,8 @@ public static class CobrancaDoPedidoReservado
         try
         {
             return (await trocarForma.ExecuteAsync(new TrocarFormaPagamentoPedidoInput(
-                reservado.Pedido.EmpresaId, reservado.Pedido.Id, forma, UsuarioNome: usuarioNome),
+                reservado.Pedido.EmpresaId, reservado.Pedido.Id, forma, UsuarioNome: usuarioNome,
+                AvisarEquipeNoCanhoto: avisarEquipeNoCanhoto),
                 CancellationToken.None)).Cobranca;
         }
         catch (Exception ex)
