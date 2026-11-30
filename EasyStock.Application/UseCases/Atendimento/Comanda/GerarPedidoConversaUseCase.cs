@@ -118,15 +118,18 @@ public sealed class GerarPedidoConversaUseCase(
         return new PedidoConversaGeradoResult(reservado.Pedido.Id, reservado.Total, forma, cobranca, enviado, naFila);
     }
 
-    /// <summary>#3539: o pedido já está gravado; o aviso grava à parte e a falha dele fica só no log, sem dado pessoal.</summary>
+    /// <summary>
+    /// #3539: o pedido já está gravado; o aviso grava à parte e a falha dele fica só no log, sem dado pessoal (só a pilha).
+    /// Na entrega o aviso antigo do canhoto foi suprimido; se o do registro não grava, ele sai como reserva.
+    /// </summary>
     private async Task AvisarEquipeDoRegistroAsync(
         PedidoReservado reservado, DateOnly dataEntrega, string forma, CobrancaPedidoResult? cobranca)
     {
         if (notificador is null || unitOfWork is null) return;
         var pedidoId = reservado.Pedido.Id;
+        var naEntrega = cobranca is { Provedor: CobrancaPedido.ProvedorNaEntrega };
         try
         {
-            var naEntrega = cobranca is { Provedor: CobrancaPedido.ProvedorNaEntrega };
             await new PublicadorAvisoEquipe(notificador).PedidoRegistradoAsync(reservado, dataEntrega,
                 naEntrega ? TrocarFormaPagamentoPedidoUseCase.FormaNaEntrega : forma, naEntrega ? cobranca!.Valor : 0m,
                 (prazos?.Value ?? new PrazosOptions()).LinkPedidoNaCozinha(pedidoId), CancellationToken.None);
@@ -135,7 +138,27 @@ public sealed class GerarPedidoConversaUseCase(
         catch (Exception ex)
         {
             unitOfWork.DescartarAlteracoesPendentes();
-            logger?.LogWarning("Aviso da equipe no registro do pedido {PedidoId} falhou ({Erro}).", pedidoId, ex.GetType().Name);
+            logger?.LogWarning("Aviso da equipe no registro do pedido {PedidoId} falhou ({Erro}). Pilha: {Pilha}",
+                pedidoId, ex.GetType().Name, ex.StackTrace);
+            if (naEntrega) await AvisarCanhotoDeReservaAsync(reservado, cobranca!.Valor);
+        }
+    }
+
+    /// <summary>#3539: o aviso antigo do canhoto como reserva, com a chave dele: se o registro gravou, o antigo nunca sai.</summary>
+    private async Task AvisarCanhotoDeReservaAsync(PedidoReservado reservado, decimal aReceber)
+    {
+        var pedido = reservado.Pedido;
+        try
+        {
+            await new PublicadorAvisoEquipe(notificador!).PedidoComCanhotoAsync(
+                pedido.EmpresaId, pedido.Id, pedido.ClienteNome, pedido.Total.Valor, CancellationToken.None, aReceber);
+            await unitOfWork!.CommitAsync();
+        }
+        catch (Exception ex)
+        {
+            unitOfWork!.DescartarAlteracoesPendentes();
+            logger?.LogWarning("Aviso de reserva do canhoto do pedido {PedidoId} falhou ({Erro}). Pilha: {Pilha}",
+                pedido.Id, ex.GetType().Name, ex.StackTrace);
         }
     }
 

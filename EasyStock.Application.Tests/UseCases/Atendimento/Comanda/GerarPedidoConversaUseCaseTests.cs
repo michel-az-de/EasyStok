@@ -381,7 +381,9 @@ public class GerarPedidoConversaUseCaseTests
         aviso["pagamento"].Should().Contain(pagamento);
         aviso["link"].Should().Be($"https://console.teste/#/cozinha/pedido/{resultado.PedidoId}");
         aviso.ContainsKey("aguardando").Should().Be(aguardando);
-        aviso.ContainsKey("aReceber").Should().Be(!aguardando);
+        // Aguardando pagamento também leva o total como a receber: modelo antigo (sem o ramo do registro) diz "a receber", nunca "pago".
+        aviso.Should().ContainKey("aReceber");
+        if (aguardando) aviso["aReceber"].Should().Be(aviso["total"]);
         // Na entrega o canhoto continua nascendo, agora sem o aviso antigo junto.
         await c.Impressoes.Received(aguardando ? 0 : 1).AddAsync(Arg.Any<ImpressaoPendente>(), Arg.Any<CancellationToken>());
     }
@@ -399,6 +401,28 @@ public class GerarPedidoConversaUseCaseTests
         resultado.EnviadoAoCliente.Should().BeTrue();
         c.Cobrancas.Should().ContainSingle();
         c.Uow.Received(1).DescartarAlteracoesPendentes();
+    }
+
+    // #3539: na entrega, o canhoto nasce sem o aviso antigo. Se o aviso do registro não grava, o antigo sai como reserva.
+    [Fact]
+    public async Task NaEntregaSemAvisoDoRegistro_SaiOCanhotoAntigoComoReserva()
+    {
+        var c = new Cenario();
+        var tentativas = 0;
+        c.Notificador.When(n => n.EnfileirarEventoAsync(TipoEventoNotificacao.AvisoEquipePedidoComCanhoto, Arg.Any<Guid>(),
+                Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>()))
+            .Do(_ => { if (++tentativas == 1) throw new InvalidOperationException("fila fora"); });
+
+        var resultado = await c.UseCase.ExecuteAsync(c.Input(forma: "na_entrega"));
+
+        // O cenário grava cada envio da equipe: o do registro (que falhou) e a reserva do canhoto, nessa ordem.
+        tentativas.Should().Be(2);
+        c.AvisosEquipe.Should().HaveCount(2);
+        c.AvisosEquipe[0]["registrado"].Should().Be("sim");
+        var reserva = c.AvisosEquipe[1];
+        reserva["chaveIdempotencia"].Should().Be($"aviso-equipe-canhoto:{resultado.PedidoId:N}");
+        reserva["aReceber"].Should().NotBeNullOrWhiteSpace();
+        c.Uow.Received().DescartarAlteracoesPendentes();
     }
 
     [Fact]

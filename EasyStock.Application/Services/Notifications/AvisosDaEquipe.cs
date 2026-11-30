@@ -83,7 +83,7 @@ public sealed class PublicadorAvisoEquipe(INotificadorService notificador)
     /// do canhoto, com chave própria: o aviso de "pago" que vier depois sai normalmente. Campo sem valor não vai no payload,
     /// porque o Scriban lê texto vazio como verdadeiro.
     /// </summary>
-    /// <param name="aReceber">Quanto falta receber do pedido que já está na fila; ignorado enquanto ele aguarda pagamento.</param>
+    /// <param name="aReceber">Quanto falta receber do pedido que já está na fila; enquanto ele aguarda pagamento, vale o total.</param>
     public Task PedidoRegistradoAsync(
         PedidoReservado reservado, DateOnly dataEntrega, string forma, decimal aReceber, string link, CancellationToken ct = default)
     {
@@ -107,7 +107,12 @@ public sealed class PublicadorAvisoEquipe(INotificadorService notificador)
         ];
         foreach (var (campo, valor) in opcionais)
             if (!string.IsNullOrWhiteSpace(valor)) payload[campo] = valor.Trim();
-        if (pedido.StatusEnum == StatusPedido.AguardandoPagamento) payload["aguardando"] = "sim";
+        // Sem pagamento, o total vai também como a receber: modelo antigo (sem o ramo do registro) diz "a receber", nunca "pago".
+        if (pedido.StatusEnum == StatusPedido.AguardandoPagamento)
+        {
+            payload["aguardando"] = "sim";
+            payload["aReceber"] = reservado.Total.ToString("C", PtBr);
+        }
         else if (aReceber > 0m) payload["aReceber"] = aReceber.ToString("C", PtBr);
         return EnfileirarAsync(AvisosDaEquipe.PedidoComCanhoto, pedido.EmpresaId, pedido.Id, payload,
             chave: $"aviso-equipe-registro:{pedido.Id:N}", ct);

@@ -144,4 +144,25 @@ public class AvisosDaEquipeSeedTests
             .NotContain("Telefone").And.NotContain("Endereço").And.NotContain("Observações");
         template.Versao.Should().Be(3);
     }
+
+    // Corpo da versão 2, a que já estava no ar: sem o ramo do registro, então o "pago" dele vale para tudo sem aReceber.
+    private const string CorpoCanhotoV2 =
+        "Pedido {{ numero }} {{ if aReceber }}na fila, a receber {{ aReceber }}{{ else }}pago{{ end }}: {{ cliente ?? \"cliente\" }}, {{ total }}. O canhoto segue na imagem.";
+
+    [Fact]
+    public async Task ModeloV2AntigoNaoDizPagoParaPedidoAguardandoPagamento()
+    {
+        // #3539: o registro manda o total como a receber também para pedido aguardando pagamento; o modelo antigo não pode dizer "pago".
+        var vars = new Dictionary<string, object?>
+        {
+            ["registrado"] = "sim", ["aguardando"] = "sim", ["numero"] = "AB12CD34", ["cliente"] = "Marina Souza",
+            ["total"] = "R$ 27,00", ["aReceber"] = "R$ 27,00",
+        };
+        IRendererTemplate renderer = new ScribanRenderer(NullLogger<ScribanRenderer>.Instance);
+
+        var corpo = await renderer.RenderizarAsync(CorpoCanhotoV2, vars);
+
+        corpo.Should().Be("Pedido AB12CD34 na fila, a receber R$ 27,00: Marina Souza, R$ 27,00. O canhoto segue na imagem.");
+        System.Text.RegularExpressions.Regex.IsMatch(corpo, @"\bpago\b").Should().BeFalse();
+    }
 }
