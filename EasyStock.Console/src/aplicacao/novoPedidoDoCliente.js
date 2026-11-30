@@ -11,7 +11,7 @@ import { motivoDoNovoPedido, novoPedidoDisponivel, rotuloDoNovoPedido } from './
 // Só no modo API e para quem atende conversas: sem a ação `abrirConversaDoCliente` (demonstração) o botão não aparece, e
 // sem a permissão de atender (`acoes.atenderConversas`, a regra da rota `do-cliente`) a API responderia 403.
 export function useNovoPedidoDoCliente({ aoAbrir } = {}) {
-  const { abrirConversaDoCliente, abrirJanelaDoPedido } = useAcoes()
+  const { abrirConversaDoCliente, abrirJanelaDoPedido, abrirJanelaSemCliente } = useAcoes()
   const { permite, acoes } = useAcessoModulos()
   // Ler a janela refaz o render ao abrir e ao fechar (Registrar e Descartar também fecham): o rótulo acompanha o rascunho.
   useAtendimento()
@@ -49,5 +49,7 @@ export function useNovoPedidoDoCliente({ aoAbrir } = {}) {
     }
   }
   const rotulo = (clienteId) => rotuloDoNovoPedido(lerSessao(), clienteId)
-  return { disponivel, motivo, abrindo, erro, refDoErro, iniciar, rotulo, limparErro: () => falhar(null) }
+  // #3537: abre a janela de tela cheia sem cliente; a escolha no combo segue por `iniciar`.
+  const abrirSemCliente = () => { if (!disponivel || motivo) return; falhar(null); abrirJanelaSemCliente?.() }
+  return { disponivel, motivo, abrindo, erro, refDoErro, iniciar, rotulo, abrirSemCliente, limparErro: () => falhar(null) }
 }

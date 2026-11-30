@@ -27,6 +27,7 @@ import { lerSessao } from '../infra/api/sessao'
 import { lerMoeda, moeda } from '../dominio/formato'
 import { linhasDaRevisao } from '../dominio/resumoPedido'
 import { apagarRascunhoDoPedido, gravarRascunhoDoPedido, lerRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
+import { hashDoModulo } from '../dominio/modulos'
 import css from './novoPedidoJanela.module.css'
 
 // #2921 (fase 1): o "Novo pedido" monta na própria tela (Pedidos, Clientes, Ficha), sem trocar a hash nem selecionar a
@@ -46,9 +47,23 @@ const doToque = (item) => {
 export function NovoPedidoJanela() {
   const { janelaDoPedido, conversas } = useAtendimento()
   if (!janelaDoPedido) return null
+  if (!janelaDoPedido.conversaId) return <NovoPedidoSemCliente />
   const conversa = conversas.find((c) => c.id === janelaDoPedido.conversaId)
   if (!conversa) return null
   return <Janela janela={janelaDoPedido} conversa={conversa} />
+}
+
+// #3537: "Novo pedido" sem cliente: tela cheia só com o combo. Escolhido o cliente, o fluxo de sempre abre a conversa e
+// a janela passa a ter conversaId, e aí a montagem aparece.
+function NovoPedidoSemCliente() {
+  const acoes = useAcoes()
+  const cadastro = useClienteDoNovoPedido(null)
+  return (
+    <Modal titulo="Novo pedido" telaCheia aoFechar={() => acoes.fecharJanelaDoPedido()}>
+      <ClienteDoPedido clienteId={null} nome="" cadastro={cadastro} endereco={null} aoEscolherEndereco={() => {}}
+        campoDoCelular={(clienteId, novoPedido) => <CelularDoPedido clienteId={clienteId} novoPedido={novoPedido} />} />
+    </Modal>
+  )
 }
 
 // #3537: trocar de cliente no combo remonta a montagem. O Voltar do navegador (#2944, E1-18: fecha, com o rascunho já
@@ -105,9 +120,10 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
 
   // Reabrir a mesma cliente: refaz a montagem com o cardápio de hoje e volta ao passo em que parou.
   useEffect(() => {
-    if (restaurado.current) return
     // Pedido anterior já entregue ou cancelado: comanda nova (mesmo caminho do Atendimento) e restaura na volta.
+    // #3537: vem antes da guarda; senão um pedido que encerra com a janela aberta não ganhava comanda nova.
     if (precisaNovaComanda(conversa)) { acoes.novaComanda(janela.conversaId); return }
+    if (restaurado.current) return
     if (deFora || jaTemPedido) { restaurado.current = true; return }
     const guardado = lerRascunhoDoPedido(sessao, janela.clienteId)
     if (guardado && !cardapioPronto(cardapio)) return
@@ -167,6 +183,8 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const enviar = enviarAoCliente && !semCelular
 
   const fechar = () => acoes.fecharJanelaDoPedido()
+  // #3537: caminho para o pedido que já está em andamento: abre a conversa no Atendimento, sem gerar outro.
+  const abrirPedidoEmAndamento = () => { acoes.selecionar(janela.conversaId); acoes.fecharJanelaDoPedido(); window.location.hash = hashDoModulo('atendimento', 'balcao') }
   registrandoRef.current = registrando
   async function registrar() {
     setRegistrando(true); setErro(null)
@@ -234,6 +252,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
       <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={fechar} rodape={<Botao variante="primario" onClick={fechar}>Entendi</Botao>}>
         {topo}
         <p className={css.aviso} role="status">{AVISO_PEDIDO_EM_ANDAMENTO}</p>
+        <Botao variante="primario" onClick={abrirPedidoEmAndamento}>Abrir o pedido em andamento</Botao>
       </Modal>
     )
   }

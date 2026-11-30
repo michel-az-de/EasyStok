@@ -5,6 +5,7 @@ import { CampoTexto } from '../../componentes/Campo'
 import { Icone } from '../../componentes/Icone'
 import { dataIsoNoFuso, somarDiasIso } from '../../dominio/formato'
 import { janelaRecolhidaDePadrao, resumoDaJanela } from '../../dominio/ficha'
+import { dataLimpaAJanela, dataNoCampo } from '../../dominio/novoPedido'
 import { useAcoes } from '../../aplicacao/contextos'
 import { useReagendamentoPedido } from '../../aplicacao/useReagendamentoPedido'
 import { EscolhaJanelaPedido } from '../../componentes/EscolhaJanelaPedido'
@@ -28,7 +29,9 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
   const { carregarJanelasComanda } = useAcoes()
   const [janelas, setJanelas] = useState(null)
   const [erro, setErro] = useState(null)
-  const [data, setData] = useState(dataInicial)
+  // #3537: `null` = o campo mostra a data da janela escolhida; texto digitado (inclusive vazio) fica aqui à parte.
+  const [data, setData] = useState(dataInicial || null)
+  const dataBusca = dataNoCampo(data ?? '', pedido.janela)
   // #1761: "Janelas não carregaram" não tinha como tentar de novo sem mexer no dia.
   const [naoCarregou, setNaoCarregou] = useState(false)
   const [tentativa, setTentativa] = useState(0)
@@ -42,7 +45,7 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
     setErro(null)
     setNaoCarregou(false)
     aoLerJanelas?.([])
-    carregarJanelasComanda(skus ? skus.split(',') : [], data)
+    carregarJanelasComanda(skus ? skus.split(',') : [], dataBusca)
       .then((lidas) => {
         if (!vivo) return
         setJanelas(lidas.janelas)
@@ -51,15 +54,20 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
       })
       .catch((e) => { if (vivo) { setErro(`Janelas não carregaram: ${e.message}`); setNaoCarregou(true) } })
     return () => { vivo = false }
-  }, [skus, data, carregarJanelasComanda, aoLerJanelas, tentativa])
+  }, [skus, dataBusca, carregarJanelasComanda, aoLerJanelas, tentativa])
 
   // #1686 (item 9): o motivo "Escolha a janela" da barra traz o foco para cá (a primeira vaga).
   return (
     <div data-campo-ficha="janela" className={css.contents}>
     <Bloco titulo="Janela de entrega">
-      <CampoTexto rotulo="Ver janelas do dia" tipo="date" value={data} disabled={!editavel}
+      <CampoTexto rotulo="Ver janelas do dia" tipo="date" value={data ?? dataNoCampo('', pedido.janela)} disabled={!editavel}
         min={hoje} max={somarDiasIso(hoje, 14)}
-        onChange={(e) => { setData(e.target.value); aoEscolher(null) }} />
+        onChange={(e) => {
+          const nova = e.target.value
+          setData(nova)
+          // Só outra data completa desfaz a janela escolhida; digitando o ano, a escolha fica.
+          if (dataLimpaAJanela(nova, pedido.janela)) aoEscolher(null)
+        }} />
       {janelas === null && !erro && <p className={css.corpoBloco}>Carregando janelas…</p>}
       {janelas?.length === 0 && !erro && (
         <p className={css.corpoBloco}>Nenhuma janela com vaga no prazo dos itens. Escolha outro dia.</p>
