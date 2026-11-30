@@ -53,8 +53,8 @@ try {
       await page.goto(`${URL_CONSOLE}/#/m/cadastros/pedidos`)
       await tocar(page.getByRole('button', { name: 'Novo pedido', exact: true }))
       const escolha = page.getByRole('dialog', { name: 'Novo pedido', exact: true })
-      await escolha.getByRole('searchbox', { name: 'Cliente' }).fill('ana')
-      await tocar(escolha.getByRole('button', { name: /pedido de Ana Paula$/ }))
+      await escolha.getByRole('combobox', { name: 'Buscar cliente' }).fill('ana')
+      await tocar(escolha.getByRole('option', { name: /Ana Paula/ }))
       await janela.waitFor()
     }
     await abrir()
@@ -64,10 +64,10 @@ try {
     // Tocar seleciona tudo; Continuar logo depois de digitar leva o digitado.
     await tocar(campo); await page.keyboard.type('150')
     assert.equal(await campo.inputValue(), '150', `substitui o valor (${largura})`)
-    await tocar(janela.getByRole('button', { name: 'Continuar', exact: true }))
+    await tocar(janela.getByRole('heading', { name: 'Entrega e pagamento' }))
     await janela.getByText('150 itens', { exact: false }).waitFor()
     await janela.getByRole('heading', { name: 'Endereço de entrega' }).waitFor()
-    await tocar(janela.getByRole('button', { name: 'Voltar', exact: true }))
+    // F4a: sem passos, não há Voltar; o campo segue na tela
     assert.equal(await campo.inputValue(), '150')
 
     // Vazio e zero não removem o prato; o campo volta ao que estava. O Enter grava sem tirar o foco.

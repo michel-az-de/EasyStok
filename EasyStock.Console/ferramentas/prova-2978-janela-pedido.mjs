@@ -38,7 +38,8 @@ const css = ler('app/novoPedidoJanela.module.css')
   assert.equal(j.motivoDeBloqueio({ ...base, enderecoValido: false }), 'Cadastre o endereço de entrega: o pedido usa o do cadastro, não o digitado')
   assert.equal(j.motivoDeBloqueio({ ...base, enderecoValido: true }), null)
   assert.equal(j.motivoDeBloqueio({ ...base, pedido: {} }), 'Escolha a janela de entrega')
-  assert.match(jsx, /disabled=\{registrando \|\| Boolean\(motivoAvancar\)\}/)
+  assert.match(jsx, /disabled=\{registrando\}/)
+  assert.match(jsx, /aria-disabled=\{Boolean\(motivoAvancar\) \|\| undefined\}/)
   assert.match(jsx, /motivoDeBloqueio\(\{[^}]*enderecoValido/)
 }
 

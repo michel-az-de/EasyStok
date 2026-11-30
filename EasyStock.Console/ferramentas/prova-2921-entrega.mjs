@@ -68,7 +68,7 @@ assert.equal(j.podeAvancarDaEntrega({ pedido: { janela: 'j1' }, entrega: 'entreg
   assert.match(hook, /export function useSimulacaoDoPedidoComErro/)
   const jsx = fonte('app/NovoPedidoJanela.jsx')
   assert.match(jsx, /useSimulacaoDoPedidoComErro/)
-  assert.match(jsx, /podeAvancarDaEntrega/)
+  assert.match(jsx, /motivoDeBloqueio\(/)
   assert.match(jsx, /cadastrarEnderecoDaJanela/)
   assert.match(jsx, /role="alert"/)
 }

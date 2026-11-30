@@ -11,7 +11,7 @@ import { useAcoes, useAtendimento, useCatalogo } from '../aplicacao/contextos'
 import { useSimulacaoDoPedidoComErro } from '../aplicacao/useSimulacaoDoPedido'
 import { useClienteDoNovoPedido } from '../aplicacao/clienteDoNovoPedido'
 import {
-  ajustarNaJanela, definirNaJanela, avisoSemCelular, cadastrarCelularDaJanela, cadastrarEnderecoDaJanela, motivoDeBloqueio, remontarNaJanela, textoDaFaixa, cardapioPronto, situacaoDoCardapio, comandaDeFora, enderecoQueChegou, enderecoVigente, mostrarAvisoDePedidoEmAndamento, pedidoJaCriadoNaConversa, faltaEndereco, precisaNovaComanda, rascunhoDaMontagem, registrarDaJanela, somaEhDaJanela,
+  ajustarNaJanela, definirNaJanela, avisoSemCelular, cadastrarCelularDaJanela, cadastrarEnderecoDaJanela, motivoDeBloqueio, campoDoBloqueio, remontarNaJanela, textoDaFaixa, cardapioPronto, situacaoDoCardapio, comandaDeFora, enderecoQueChegou, enderecoVigente, mostrarAvisoDePedidoEmAndamento, pedidoJaCriadoNaConversa, faltaEndereco, precisaNovaComanda, rascunhoDaMontagem, registrarDaJanela, somaEhDaJanela,
   restaurarRascunho, somarNaJanela, textoDoErro, erroDaSimulacaoNaEntrega,
 } from '../aplicacao/janelaDoPedido'
 import { EscolhaDeMeio } from '../features/ficha-cliente/EscolhaDeMeio'
@@ -225,7 +225,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
         <Botao ref={manter} variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => setDescartando(false)}>Manter rascunho</Botao>
       </>
       : <Botao variante="texto" onClick={() => setDescartando(true)}>Descartar rascunho</Botao>)}
-    <Botao variante="primario" disabled={registrando || Boolean(motivoAvancar)} motivo={motivoAvancar ?? motivoRegistrando} onClick={registrar}>{registrando ? 'Registrando…' : 'Registrar pedido'}</Botao>
+    <Botao variante="primario" disabled={registrando} aria-disabled={Boolean(motivoAvancar) || undefined} motivo={motivoAvancar ?? motivoRegistrando} onClick={() => { if (motivoAvancar) { if (campoDoBloqueio(motivoAvancar)) entregaRef.current?.focus(); return } registrar() }}>{registrando ? 'Registrando…' : 'Registrar pedido'}</Botao>
   </>
   const topo = (
     <ClienteDoPedido clienteId={janela.clienteId} nome={nome} cadastro={cadastro} endereco={enderecoId} aoEscolherEndereco={setEscolha} ocupado={registrando}

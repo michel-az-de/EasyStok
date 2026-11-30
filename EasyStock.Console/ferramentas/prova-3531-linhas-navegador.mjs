@@ -66,8 +66,8 @@ try {
       await page.goto(`${URL_CONSOLE}/#/m/cadastros/pedidos`)
       await tocar(page.getByRole('button', { name: /^(Novo|Continuar) pedido$/ }).first())
       const escolha = page.getByRole('dialog', { name: 'Novo pedido', exact: true })
-      await escolha.getByRole('searchbox', { name: 'Cliente' }).fill('ana')
-      await tocar(escolha.getByRole('button', { name: /pedido de Ana Paula$/ }))
+      await escolha.getByRole('combobox', { name: 'Buscar cliente' }).fill('ana')
+      await tocar(escolha.getByRole('option', { name: /Ana Paula/ }))
       await janela.waitFor()
     }
 
