@@ -22,6 +22,40 @@ test('farinha de arroz não sugere trigo', () => {
   assert.deepEqual(chaves('farinha de amêndoas'), ['amendoa'])
 })
 
+// Só farinha e macarrão trocam de base: pão e biscoito "de" alguma coisa costumam levar trigo também.
+for (const nome of ['pão de batata', 'pão de milho', 'pães de fubá', 'pão de mandioca', 'pão de coco', 'biscoito de queijo', 'bolacha de coco', 'macarrão de queijo']) {
+  test(`${nome} sugere trigo como provável`, () => {
+    assert.ok(provaveis(nome).includes('trigo'), `${nome}: ${JSON.stringify(provaveis(nome))}`)
+  })
+}
+
+test('farinha e macarrão com base escrita continuam sem trigo', () => {
+  for (const nome of ['farinha de arroz', 'farinha de mandioca', 'macarrão de arroz', 'massa de tomate']) assert.deepEqual(chaves(nome), [], nome)
+})
+
+test('pão de queijo mantém a regra própria: leite e ovos, sem trigo', () => {
+  for (const nome of ['pão de queijo', 'pães de queijo']) {
+    assert.deepEqual(chaves(nome), ['leite', 'ovos'], nome)
+    assert.deepEqual(provaveis(nome), ['ovos'], nome)
+  }
+  assert.deepEqual(chaves('pão de queijo e pão francês'), ['leite', 'ovos', 'trigo'])
+})
+
+for (const [nome, esperado] of [
+  ['pastel de carne', ['trigo']], ['pastéis', ['trigo']],
+  ['coxinha de frango', ['leite', 'ovos', 'trigo']],
+  ['quibe assado', ['trigo']], ['kibe frito', ['trigo']],
+  ['bolo de cenoura', ['leite', 'ovos', 'trigo']],
+  ['torta de frango', ['leite', 'ovos', 'trigo']],
+  ['panqueca de carne', ['leite', 'ovos', 'trigo']],
+  ['crepes', ['leite', 'ovos', 'trigo']],
+]) {
+  test(`preparo "${nome}" sugere o provável com aviso`, () => {
+    assert.deepEqual(provaveis(nome), esperado)
+    assert.match(avisos(nome), /costuma levar.*Confira no rótulo/)
+  })
+}
+
 test('pesto sugere o provável e avisa sobre castanhas', () => {
   assert.deepEqual(provaveis('molho pesto da casa'), ['leite'])
   assert.match(avisos('molho pesto da casa'), /Pesto.*pinoli/)
@@ -64,6 +98,32 @@ test('selos: marca o que já está no texto e o que não cabe nos 200 caracteres
   assert.equal(selo('Não contém leite').noCampo, false)
   assert.equal(selo('Leite de coco').noCampo, false)
   assert.equal(selo('x'.repeat(198)).cabe, false)
+})
+
+test('selos: termo específico no texto dispensa o genérico da ficha', () => {
+  const termos = (texto, alergenos, ingredientes = '') => montarSugestoes({ ingredientes, texto, ficha: ficha(alergenos) }).map((s) => s.termo)
+  assert.deepEqual(termos('Contém castanha de caju', ['castanhas']), [])
+  assert.deepEqual(termos('Contém trigo', ['gluten']), [])
+  assert.deepEqual(termos('Contém trigo', ['gluten', 'ovo']), ['ovos'])
+})
+
+test('selos: dispensar o genérico não esconde alérgeno que falta', () => {
+  const faltam = (texto, alergenos, ingredientes = '') => montarSugestoes({ ingredientes, texto, ficha: ficha(alergenos) }).filter((s) => !s.noCampo).map((s) => s.termo)
+  // Outro item da mesma família, vindo dos ingredientes.
+  assert.deepEqual(faltam('Contém castanha de caju', ['castanhas'], 'castanha de caju, nozes'), ['nozes'])
+  assert.deepEqual(faltam('Contém trigo', ['gluten'], 'farinha de centeio, farinha de trigo'), ['centeio'])
+  // "Castanhas" sem qualificar nos ingredientes é o item 17 da RDC, não o caju.
+  assert.deepEqual(faltam('Contém castanha de caju', ['castanhas'], 'mix de castanhas'), ['castanhas'])
+  // Ressalva ou negação não detalham o que a ficha afirma.
+  assert.deepEqual(faltam('Pode conter nozes', ['castanhas']), ['castanhas'])
+  assert.deepEqual(faltam('Contém traços de nozes', ['castanhas']), ['castanhas'])
+  assert.deepEqual(faltam('Sem trigo', ['gluten']), ['glúten'])
+  assert.deepEqual(faltam('Contém trigo', ['castanhas']), ['castanhas'])
+})
+
+test('selos: uma chave por selo, mesmo com a ficha repetindo o alérgeno', () => {
+  const selos = montarSugestoes({ ingredientes: 'creme de leite', texto: '', ficha: ficha(['lactose', 'leite', 'lactose']) })
+  assert.deepEqual(selos.map((s) => s.chave), ['leite'])
 })
 
 test('divergência entre a ficha técnica e o texto do cardápio', () => {

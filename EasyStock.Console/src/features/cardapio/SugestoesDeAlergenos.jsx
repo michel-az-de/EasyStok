@@ -61,7 +61,7 @@ export function SugestoesDeAlergenos({ produtoId = null, ingredientes, texto, ao
         {divergencia.faltamNaFicha.length > 0 && <p>Está no texto e falta na ficha: {divergencia.faltamNaFicha.join(', ')}.</p>}
       </div>}
       {selos.length > 0
-        ? <><ul className={css.selos}>{selos.map((s) => <li key={`${s.origem}:${s.chave}`}><Selo selo={s} aoClicar={acrescentar} /></li>)}</ul>
+        ? <><ul className={css.selos}>{selos.map((s) => <li key={s.chave}><Selo selo={s} aoClicar={acrescentar} /></li>)}</ul>
           <small className={css.ajuda}>Cada selo só acrescenta ao campo. Nada é gravado até você salvar o prato.</small></>
         : !produto.carregando && <small className={css.ajuda}>{ingredientes.trim() ? 'Nenhuma sugestão pelos ingredientes. Isso não quer dizer que o prato não tem alérgeno.' : 'Preencha os ingredientes para receber sugestões.'}</small>}
       {notas.length > 0 && <ul className={css.notas}>{notas.map((nota) => <li key={nota}>{nota}</li>)}</ul>}

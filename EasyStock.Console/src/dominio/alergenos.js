@@ -45,7 +45,11 @@ const TROCAS = [
   [/\b(noz|nozes) moscada\b/g, 'moscada'],
   [/\b(leite|manteiga|queijo) vegetal\b/g, 'vegetal'],
   [/\b(leite|manteiga)( condensado| em po)? de (?=(coco|arroz|amendoas?|amendoim|castanhas?|soja|aveia|cacau|karite)\b)/g, ''],
-  [/\b(farinhas?|macarrao|massas?|espaguete|pao|paes|biscoitos?|bolachas?) de (?=(arroz|mandioca|milho|fuba|grao de bico|amendoas?|coco|linhaca|aveia|centeio|cevada|soja|castanhas?|tomate|batata|tapioca|polvilho|queijo)\b)/g, ''],
+  // Só farinha e macarrão trocam de base: pão e biscoito "de" outra coisa costumam levar trigo junto.
+  [/\b(farinhas?|macarrao) de (?=(arroz|mandioca|milho|fuba|grao de bico|amendoas?|coco|linhaca|aveia|centeio|cevada|soja|castanhas?|batata|tapioca|polvilho)\b)/g, ''],
+  [/\bmassas? de (?=tomate\b)/g, ''],
+  // Pão de queijo é de polvilho: fica o queijo, e os ovos vêm do preparo.
+  [/\b(pao|paes) de (?=queijo\b)/g, ''],
   [/\bfarinha d['’ ]?agua\b/g, 'mandioca'],
 ]
 const semEnganos = (texto) => TROCAS.reduce((t, [de, para]) => t.replace(de, para), texto)
@@ -56,7 +60,11 @@ const PREPAROS = [
   { acha: /\bpesto\b/, sugere: ['leite'], aviso: 'Pesto costuma levar queijo e castanha, noz ou pinoli. Confira qual no rótulo.' },
   { acha: /\b(empanad[oa]s?|a milanesa)\b/, sugere: ['trigo', 'ovos'], aviso: 'Empanado costuma levar farinha de trigo e ovo, às vezes leite. Confira no rótulo.' },
   { acha: /\b(molho branco|bechamel)\b/, sugere: ['leite', 'trigo'], aviso: 'Molho branco costuma levar leite e farinha de trigo. Confira no rótulo.' },
-  { acha: /\bpao de queijo\b/, sugere: ['ovos'], bruto: true },
+  { acha: /\b(pao|paes) de queijo\b/, sugere: ['ovos'], bruto: true },
+  { acha: /\b(pastel|pasteis)\b/, sugere: ['trigo'], aviso: 'Pastel costuma levar massa de farinha de trigo, às vezes ovo. Confira no rótulo.' },
+  { acha: /\b(quibes?|kibes?)\b/, sugere: ['trigo'], aviso: 'Quibe costuma levar trigo. Confira no rótulo.' },
+  ...[['Coxinha', /\bcoxinhas?\b/], ['Bolo', /\bbolos?\b/], ['Torta', /\btortas?\b/], ['Panqueca', /\bpanquecas?\b/], ['Crepe', /\bcrepes?\b/]]
+    .map(([nome, acha]) => ({ acha, sugere: ['trigo', 'ovos', 'leite'], aviso: `${nome} costuma levar farinha de trigo, ovo e leite. Confira no rótulo.` })),
   { acha: /\bmaionese\b/, sugere: ['ovos'] },
   { acha: /\b(shoyu|shoyo)\b/, sugere: ['trigo'] },
   { acha: /\b(molho ingles|kani)\b/, sugere: ['peixes'] },
@@ -121,11 +129,11 @@ const DA_FICHA = {
   crustaceos: { chave: 'crustaceos', termo: 'crustáceos', nota: 'Diga também qual crustáceo: camarão, lagosta, caranguejo ou siri.' },
 }
 
-// Código desconhecido aparece como veio: esconder seria pior.
+// Código desconhecido aparece como veio: esconder seria pior. Uma entrada por chave, que identifica o selo.
 const itensDaFicha = (ficha) => (ficha?.alergenos ?? []).flatMap((codigo) => {
   if (codigo === 'outros') return ficha.outros ? [{ codigo, chave: 'outros', termo: ficha.outros }] : []
   return [{ codigo, ...(DA_FICHA[codigo] ?? { chave: codigo, termo: codigo }) }]
-})
+}).filter((item, i, itens) => itens.findIndex((outro) => outro.chave === item.chave) === i)
 
 const declarado = (declarados, item) => declarados.chaves.has(item.chave) || (!DA_FICHA[item.codigo] && item.codigo != null && declarados.contem(item.termo))
 
@@ -172,11 +180,20 @@ export function acrescentarAlergeno(atual, termo) {
   return novo.length <= LIMITE_ALERGENOS ? novo : null
 }
 
+// "glúten" e "castanhas" são genéricos: com o cereal ou a castanha afirmados no texto, o selo da ficha
+// sobra. "Pode conter" e "traços" não detalham. E ele fica se os ingredientes pedem o próprio termo ("castanhas" sem
+// qualificar é o item 17 da RDC).
+const GENERICOS = ['gluten', 'castanhas']
+
 // Os selos do editor: a ficha primeiro, depois os ingredientes, sem repetir.
 export function montarSugestoes({ ingredientes, texto, ficha }) {
   const declarados = alergenosDeclarados(texto)
   const pelosIngredientes = sugerirPelosIngredientes(ingredientes).sugestoes
-  const daFicha = itensDaFicha(ficha).map((item) => {
+  const certos = alergenosDeclarados(String(texto ?? '').replace(/(pode\s+conter|tra[cç]os)[^.;!?\n]*/gi, ''))
+  const sobra = (item) => GENERICOS.includes(item.codigo) && !declarados.chaves.has(item.chave)
+    && !pelosIngredientes.some((s) => s.chave === item.chave)
+    && ALERGENOS_RDC.some((a) => a.etiqueta === item.codigo && certos.chaves.has(a.chave))
+  const daFicha = itensDaFicha(ficha).filter((item) => !sobra(item)).map((item) => {
     // Os ingredientes dizem a espécie do crustáceo, que a ficha não guarda.
     const especie = item.chave === 'crustaceos' && pelosIngredientes.find((s) => s.chave === item.chave && s.termo !== item.termo)
     return { ...item, ...(especie ? { termo: especie.termo, nota: undefined } : {}), origem: 'ficha' }
