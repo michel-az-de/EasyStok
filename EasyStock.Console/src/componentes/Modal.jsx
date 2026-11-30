@@ -36,6 +36,10 @@ import css from './Modal.module.css'
 //   `segurarFechamento` segue para o caso em que nem descartar pode (envio em andamento).
 export const LARGURAS_DO_MODAL = Object.freeze({ sm: 'var(--modal-sm)', md: 'var(--modal-md)', lg: 'var(--modal-lg)', xl: 'var(--modal-xl)' })
 
+// #3518: janelas abertas, na ordem da pilha do navegador (cada uma entra ao chamar showModal()). Depois
+// de uma reabertura um único Esc pode chegar a várias: só a do topo reage, e as de cima voltam para cima.
+const abertas = []
+
 export function Modal({
   titulo, descricao, aoFechar, rodape, largura, className, focarCampo = false, segurarFechamento = false, confirmarDescarte = false, children,
 }) {
@@ -78,15 +82,30 @@ export function Modal({
     const dialogo = dialogoRef.current
     const dialogoPai = dialogo.parentElement?.closest('dialog[open]')
     if (!dialogo.open) dialogo.showModal()
-    // #2857 (V16): sem campo pedido, o foco inicial do showModal() cai no X e abre o tooltip "Fechar (Esc)"; vai para o título.
-    if (!focarCampoRef.current && document.activeElement?.matches?.('[data-fechar-canto]')) {
-      dialogo.querySelector('[data-titulo-do-dialogo]')?.focus({ preventScroll: true })
+    abertas.push(dialogo)
+    const focarNaAbertura = () => {
+      // #2857 (V16): sem campo pedido, o foco inicial do showModal() cai no X e abre o tooltip "Fechar (Esc)"; vai para o título.
+      if (!focarCampoRef.current && document.activeElement?.matches?.('[data-fechar-canto]')) {
+        dialogo.querySelector('[data-titulo-do-dialogo]')?.focus({ preventScroll: true })
+      }
+      if (focarCampoRef.current) {
+        const campo = dialogo.querySelector('[data-foco-inicial]:not(:disabled)')
+          ?? dialogo.querySelector('input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')
+        campo?.focus({ preventScroll: true })
+      }
     }
-    if (focarCampoRef.current) {
-      const campo = dialogo.querySelector('[data-foco-inicial]:not(:disabled)')
-        ?? dialogo.querySelector('input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')
-      campo?.focus({ preventScroll: true })
+    focarNaAbertura()
+    // Onde o foco estava dentro desta janela, para voltar para lá se ela precisar reabrir.
+    let ultimoFoco = null
+    const aoFocar = ({ target }) => { if (target.closest('dialog') === dialogo) ultimoFoco = target }
+    const reabrir = () => {
+      const antes = ultimoFoco
+      dialogo.showModal()
+      focarNaAbertura()
+      if (antes?.isConnected && !antes.matches('[data-fechar-canto]')) antes.focus({ preventScroll: true })
     }
+    const janelasPorCima = () => abertas.slice(abertas.indexOf(dialogo) + 1)
+    const aoSubir = () => { dialogo.close(); reabrir() }
 
     const fecharSeLivre = () => {
       if (segurarRef.current || !aoFecharRef.current) return
@@ -94,28 +113,37 @@ export function Modal({
       if (descarteRef.current) { abrirPergunta(); return }
       aoFecharRef.current()
     }
-    const aoCancelar = (evento) => { evento.preventDefault(); fecharSeLivre() }
+    const aoCancelar = (evento) => { evento.preventDefault(); if (janelasPorCima().length === 0) fecharSeLivre() }
     // Clique no ::backdrop chega no próprio <dialog>, nunca no conteúdo.
     const aoClicar = (evento) => { if (evento.target === dialogo) fecharSeLivre() }
     // #2078 (revisão R2): o Chromium só deixa cancelar o `cancel` com ativação do usuário desde o
     // último; o 2º Esc seguido fecha o dialog sozinho e o React seguia achando que estava aberto (folha
-    // sumida, valor perdido). Se o fechamento estava segurado (ou indisponível), a folha reabre com o
-    // que foi digitado, que é o motivo de segurar; senão o pai fica sabendo e desmonta, como no Esc.
+    // sumida, valor perdido).
+    // #3518: o pai pode recusar o fechamento por conta própria (pergunta de saída, gravação em curso).
+    // Por isso a janela volta a ser modal ANTES de o pai ser avisado; se ele desmontar, a limpeza a
+    // fecha e devolve o foco, como no Esc.
     const aoFecharNativo = () => {
       // O close anterior pode chegar depois da reabertura (inclusive no StrictMode).
       if (dialogo.open) return
-      if (segurarRef.current || descarteRef.current || !aoFecharRef.current) {
-        if (!dialogo.open) dialogo.showModal()
-        if (descarteRef.current && !segurarRef.current) abrirPergunta()
-      } else aoFecharRef.current()
+      const segura = segurarRef.current || descarteRef.current || !aoFecharRef.current
+      if (dialogo.isConnected) reabrir()
+      const porCima = janelasPorCima()
+      if (porCima.length > 0) porCima.forEach((janela) => janela.dispatchEvent(new Event('janela:subir')))
+      else if (!segura) aoFecharRef.current()
+      else if (descarteRef.current && !segurarRef.current) abrirPergunta()
     }
+    dialogo.addEventListener('focusin', aoFocar)
+    dialogo.addEventListener('janela:subir', aoSubir)
     dialogo.addEventListener('cancel', aoCancelar)
     dialogo.addEventListener('click', aoClicar)
     dialogo.addEventListener('close', aoFecharNativo)
 
     return () => {
+      abertas.splice(abertas.indexOf(dialogo), 1)
       // Antes do close() abaixo: fechar ao desmontar não é o navegador fechando sozinho.
       dialogo.removeEventListener('close', aoFecharNativo)
+      dialogo.removeEventListener('focusin', aoFocar)
+      dialogo.removeEventListener('janela:subir', aoSubir)
       dialogo.removeEventListener('cancel', aoCancelar)
       dialogo.removeEventListener('click', aoClicar)
       if (dialogo.open) dialogo.close()
