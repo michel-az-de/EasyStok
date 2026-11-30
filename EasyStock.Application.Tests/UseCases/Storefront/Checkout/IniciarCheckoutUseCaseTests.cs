@@ -683,13 +683,15 @@ public class IniciarCheckoutUseCaseTests
     }
 
     [Theory]
-    [InlineData(125, 12.50)]
-    [InlineData(0, 0)]
-    public async Task ExecuteAsync_RepeticaoComAMesmaChave_DevolveODescontoLidoDoPedidoComOTenantDaLoja(double subtotal, double esperado)
+    [InlineData(125, true, 12.50)]
+    [InlineData(0, true, 0)]
+    [InlineData(125, false, 0)]
+    public async Task ExecuteAsync_RepeticaoComAMesmaChave_DevolveODescontoLidoDoPedidoComOTenantDaLoja(double subtotal, bool daLoja, double esperado)
     {
-        // #3545: o replay devolvia Desconto 0. O valor vem do pedido, lido com o tenant da loja (filtro e RLS).
+        // #3545: o replay devolvia Desconto 0. O valor vem do pedido, lido com o tenant da loja (RLS) e com a empresa
+        // do pedido checada: pedido de outra empresa devolve 0.
         var f = BuildFakes();
-        var pedido = new EasyStock.Domain.Entities.Pedido { Id = Guid.NewGuid() };
+        var pedido = new EasyStock.Domain.Entities.Pedido { Id = Guid.NewGuid(), EmpresaId = daLoja ? f.Storefront.EmpresaId : Guid.NewGuid() };
         if (subtotal > 0) pedido.AplicarDescontoPrimeiroPedido((decimal)subtotal, 10m, "hash");
         var ordem = new List<string>();
         f.Tenant.When(t => t.SetCurrentTenant(f.Storefront.EmpresaId)).Do(_ => ordem.Add("tenant"));

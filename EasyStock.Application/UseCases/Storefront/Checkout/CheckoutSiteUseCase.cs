@@ -39,7 +39,10 @@ public sealed class CheckoutSiteUseCase(
             input.Cep, input.Numero, input.Observacoes, endereco, input.DescontoPrimeiroPedido, input.DescontoVisto });
         var anterior = await ReservarAsync(key, hash, sessao.EmpresaId, ct);
         if (anterior is not null)
-            return anterior with { Desconto = (await pedidos.GetByIdAsync(anterior.PedidoId, ct))?.Desconto ?? 0m };
+        {
+            var anteriorPedido = await pedidos.GetByIdAsync(anterior.PedidoId, ct);
+            return anterior with { Desconto = anteriorPedido is not null && anteriorPedido.EmpresaId == sessao.EmpresaId ? anteriorPedido.Desconto : 0m };
+        }
         try
         {
             var conversa = await conversaChat.ObterOuCriarAsync(sessao, cliente.Id, relogio.GetUtcNow().UtcDateTime, ct);

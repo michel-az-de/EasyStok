@@ -96,6 +96,30 @@ public sealed class DescontoPrimeiroPedidoCheckoutIntegrationTests(PostgreSqlDat
         (await ContarVagasAsync(m.EmpresaId)).Should().Be(1);
     }
 
+    [SkippableFact]
+    public async Task LeituraDoDescontoNaRepeticao_DevolveDaLoja_EZeroParaOutraEmpresa()
+    {
+        // Nível da prova: CheckoutCoreService.DescontoDoPedidoAsync real sobre o PostgreSQL com RLS (login sem BYPASSRLS).
+        // A repetição inteira pelo IniciarCheckoutUseCase com idempotência real não é montada neste arquivo.
+        var m = await MontarAsync();
+        var reservado = await CheckoutAsync(m, Hash);
+        var outraEmpresa = Guid.NewGuid();
+
+        (await LerDescontoAsync(m, tenant: m.EmpresaId, empresaDoPedido: m.EmpresaId, reservado.Pedido.Id)).Should().Be(12.50m);
+        (await LerDescontoAsync(m, tenant: outraEmpresa, empresaDoPedido: outraEmpresa, reservado.Pedido.Id)).Should().Be(0m);
+        (await LerDescontoAsync(m, tenant: m.EmpresaId, empresaDoPedido: outraEmpresa, reservado.Pedido.Id)).Should().Be(0m);
+    }
+
+    private async Task<decimal> LerDescontoAsync(Montagem m, Guid tenant, Guid empresaDoPedido, Guid pedidoId)
+    {
+        await using var db = fixture.CreateRlsClientDbContext();
+        await db.Database.OpenConnectionAsync();
+#pragma warning disable EF1002 // SET não aceita bind param; o valor é um Guid gerado pelo teste.
+        await db.Database.ExecuteSqlRawAsync($"SET app.empresa_id = '{tenant}'; SET app.bypass_rls = 'false';");
+#pragma warning restore EF1002
+        return await Nucleo(db, m).DescontoDoPedidoAsync(pedidoId, empresaDoPedido, CancellationToken.None);
+    }
+
     private sealed record Montagem(
         Guid EmpresaId, Guid ClienteId,
         Domain.Entities.Storefront.Storefront Loja, JanelaEntrega Janela, CardapioItem Prato);

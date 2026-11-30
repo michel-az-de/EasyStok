@@ -313,6 +313,23 @@ public class CheckoutSiteUseCaseTests
     }
 
     [Fact]
+    public async Task Repeticao_com_a_mesma_chave_devolve_o_desconto_do_pedido()
+    {
+        // #3545: o replay do caminho com chat também devolve o desconto gravado no pedido (12,50), não 0.
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = c.Empresa };
+        c.Clientes.GetByIdAsync(cliente.Id, Arg.Any<CancellationToken>()).Returns(cliente);
+        var primeira = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        c.Core.PedidosAdicionados.Single().AplicarDescontoPrimeiroPedido(125m, 10m, "hash");
+
+        var repetida = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(primeira.PedidoId);
+        repetida.Desconto.Should().Be(12.50m);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Mesma_chave_pedindo_o_desconto_de_primeiro_pedido_recusa_sem_novo_pedido()
     {
         var c = new Cenario(); var key = Guid.NewGuid();

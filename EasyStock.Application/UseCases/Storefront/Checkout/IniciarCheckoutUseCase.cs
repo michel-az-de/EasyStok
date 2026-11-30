@@ -68,11 +68,11 @@ public sealed class IniciarCheckoutUseCase(
                 input.IdempotencyKey.Value, input.ContentHash, ct);
             if (cached is not null)
             {
-                // #3545: a repetição devolve o desconto lido do pedido; sem o tenant da loja o filtro e a RLS escondem a linha.
+                // #3545: a repetição devolve o desconto lido do pedido; sem o tenant da loja a RLS esconde a linha, e a empresa do pedido é checada.
                 var lojaDoPedido = await storefrontRepository.GetBySlugAsync(input.Slug, ct);
                 if (lojaDoPedido is null) return cached;
                 tenantContext.SetCurrentTenant(lojaDoPedido.EmpresaId);
-                return cached with { Desconto = await checkoutCore.DescontoDoPedidoAsync(cached.PedidoId, ct) };
+                return cached with { Desconto = await checkoutCore.DescontoDoPedidoAsync(cached.PedidoId, lojaDoPedido.EmpresaId, ct) };
             }
         }
 

@@ -168,6 +168,17 @@ public class StorefrontConfiguracaoControllerTests
     }
 
     [Fact]
+    public async Task Editar_so_com_o_percentual_troca_o_percentual_e_mantem_a_data()
+    {
+        _vitrineA.DefinirDescontoPrimeiroPedido(10m, new DateOnly(2026, 12, 20));
+
+        await _controller.Editar(Pedido() with { DescontoPrimeiroPedidoPercentual = 15m });
+
+        _vitrineA.DescontoPrimeiroPedidoPercentual.Should().Be(15m);
+        _vitrineA.DescontoPrimeiroPedidoAte.Should().Be(new DateOnly(2026, 12, 20));
+    }
+
+    [Fact]
     public async Task Editar_so_com_a_data_troca_a_data_e_mantem_o_percentual_ligado()
     {
         _vitrineA.DefinirDescontoPrimeiroPedido(10m, new DateOnly(2026, 12, 20));
