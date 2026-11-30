@@ -212,9 +212,9 @@ try {
   // O Assistente pede sugestão sozinho ao abrir a conversa: não é escrita do cardápio.
   assert.deepEqual(escritas.filter((e) => !e.endsWith('/sugestao')), [], 'nenhuma escrita além de simulação, foto e marcar-lida')
 
-  // Tolerância explícita e estreita, medida na referência antes: até 37 pixels por foto com variação máxima de
-  // 3 de 255 (antisserrilhado). Fora disso, é diferença de tela.
-  const TOLERANCIA = { pixelsPorFoto: 37, variacao: 3 }
+  // Tolerância zero acima da variação: nenhum pixel pode passar de 3 de 255 (só a variação de antisserrilhado
+  // até 3 é aceita). Um ícone trocado tem variação maior e falha.
+  const TOLERANCIA = { pixelsPorFoto: 0, variacao: 3 }
   // Ids que o useId do React põe no DOM: mudam entre builds sem mudar a tela, então saem antes da comparação.
   const IDS_DO_REACT = /«[^»]*»|:r[0-9a-z]+:|_r_[0-9a-z]+_/g
   const base = join(raiz, 'antes')
