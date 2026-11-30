@@ -55,7 +55,7 @@ const inline = (source) => ({ format: 'module', shortCircuit: true, source })
 
 registerHooks({
   resolve(especificador, contexto, proximo) {
-    if (especificador === 'react') return { url: `data:text/javascript,export const {useState,useRef,useId,useMemo,useCallback,useEffect}=${DE_FORA}.hooks`, shortCircuit: true }
+    if (especificador === 'react') return { url: `data:text/javascript,export const {useState,useRef,useId,useMemo,useCallback,useEffect}=${DE_FORA}.hooks;export const Fragment="fragment"`, shortCircuit: true }
     if (especificador === 'react/jsx-runtime') return { url: 'data:text/javascript,export const jsx=(type,props,key)=>({type,props,key});export const jsxs=jsx;export const Fragment="fragment"', shortCircuit: true }
     if (especificador.startsWith('.') && !/\.[a-z]+$/i.test(especificador)) {
       for (const ext of ['.js', '.jsx']) { try { return proximo(especificador + ext, contexto) } catch { /* próxima extensão */ } }
