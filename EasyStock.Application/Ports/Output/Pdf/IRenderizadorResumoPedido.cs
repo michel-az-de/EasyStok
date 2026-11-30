@@ -17,6 +17,13 @@ public sealed record ResumoPedidoDto(
     string Entrega,
     string? Endereco,
     bool Pago = false,
-    string? Fecho = null);
+    string? Fecho = null,
+    SituacaoPagamentoDto? SituacaoPagamento = null);
+
+/// <summary>#3538: quanto ainda falta pagar, para o selo do PDF. Nulo no resumo vale o comprovante de quem pagou.</summary>
+public sealed record SituacaoPagamentoDto(decimal AReceber)
+{
+    public bool Quitado => AReceber <= 0m;
+}
 
 public sealed record ResumoPedidoItemDto(string Nome, decimal Quantidade, decimal Subtotal, string? Observacao);
