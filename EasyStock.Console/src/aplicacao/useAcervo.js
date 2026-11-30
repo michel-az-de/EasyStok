@@ -49,15 +49,8 @@ export function useAcervo() {
     catch (e) { setErro(e.message); return false }
     finally { trava.current = false; setOcupado(false) }
   }
-  async function baixar(id, nome) {
-    return fazer(async () => {
-      const blob = await api.arquivoImagem(id)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a'); link.href = url
-      link.download = `${nome.replace(/[^a-z0-9-]/gi, '_')}.${blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'}`
-      link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
-    })
-  }
+  // Quem salva o arquivo vem da tela: só ela sabe se o aparelho grava (#3470).
+  const baixar = (id, salvar) => fazer(async () => salvar(await api.arquivoImagem(id)))
   return { imagens, itens, solicitacoes, briefings, cobertura, usos, filtros, setFiltros, pagina, setPagina, erro, setErro, aviso, carregar, carregando, ocupado, fazer, baixar,
     api, obterItem, fotoUrl: (url) => urlDeExibicaoDaFoto(url, API_BASE) }
 }

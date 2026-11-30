@@ -5,6 +5,7 @@
 // #1577: o arquivo só é pedido quando o balão chega a uma tela de distância da área visível;
 // abrir a conversa baixava a mídia do fio inteiro, até a que ninguém ia ver.
 import { useRef } from 'react'
+import { AVISO_APP_NAO_BAIXA, estaNoApp } from '../../componentes/aplicativo'
 import { Icone } from '../../componentes/Icone'
 import { useChegouNaTela } from '../../hooks/useChegouNaTela'
 import { useMidiaDaMensagem } from '../../aplicacao/useMidiaDaMensagem'
@@ -44,10 +45,20 @@ export function BolhaMidiaApi({ mensagem }) {
       </>
     )
   }
-  return (
-    <a className={cssAnexo.arquivo} href={url} download>
+  const cartao = (
+    <>
       <span className={cssAnexo.arquivoIcone} aria-hidden="true"><Icone nome="nota" /></span>
       <span className={cssAnexo.arquivoTexto}><strong>{mensagem.texto}</strong></span>
-    </a>
+    </>
   )
+  // #3470: o WebView do app não grava o download; o anexo diz o motivo em vez de ser um link mudo.
+  if (estaNoApp()) {
+    return (
+      <>
+        <div className={cssAnexo.arquivo}>{cartao}</div>
+        <p role="note" className={css.transcricao}>{AVISO_APP_NAO_BAIXA}</p>
+      </>
+    )
+  }
+  return <a className={cssAnexo.arquivo} href={url} download>{cartao}</a>
 }

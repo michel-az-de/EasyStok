@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { AVISO_APP_NAO_IMPRIME, estaNoApp } from '../../componentes/aplicativo'
 import { imprimirPdf } from '../../componentes/pdfNoNavegador'
 import { Botao } from '../../componentes/Botao'
 import { FolhaImpressao } from '../../componentes/FolhaImpressao'
@@ -87,7 +88,8 @@ export function FilaCanhotos() {
   }
   const imprimir = () => {
     if (!numeroAtual) return
-    if (dadosDoPapel) imprimirPdf(pdfDoCanhoto(dadosDoPapel), { planoB: () => window.print() })
+    // #3470: se o aparelho não imprime, o canhoto continua na fila.
+    if (dadosDoPapel && !imprimirPdf(pdfDoCanhoto(dadosDoPapel), { planoB: () => window.print() })) return
     tirarDaFila(numeroAtual)
   }
   // #1632: no modo API, com o pedido já no EasyStok, o topo da fila também sai pelo impresso
@@ -111,6 +113,8 @@ export function FilaCanhotos() {
     return () => observador.disconnect()
   }, [])
 
+  // Com o pedido na API quem avisa é o modal; sem ele, o aviso vai na própria gaveta.
+  const semImpressora = !pedidoIdApi && estaNoApp()
   const gaveta = fila.length > 0 && (
     <output className={peDaFicha ? css.gavetaNoPe : css.gavetaCanhoto} aria-live="polite">
       <span className={css.gavetaTexto}>
@@ -118,12 +122,13 @@ export function FilaCanhotos() {
         <span className={css.gavetaLabel}>
           {fila.length === 1 ? '1 canhoto na fila' : `${fila.length} canhotos na fila`}
         </span>
+        {semImpressora && <span>{AVISO_APP_NAO_IMPRIME}</span>}
       </span>
       {/* #1761 (L5): o primário da coluna é o próximo passo do pedido; imprimir é apoio.
           #1839: com o pedido no EasyStok, um botão só, o impresso da API no canhoto de cozinha.
           #3473: a fila só anda depois do "Sim, saiu" do canhoto. */}
       <Botao
-        variante="secundario" icone="printer" className={css.botaoImprimir}
+        variante="secundario" icone="printer" className={css.botaoImprimir} disabled={semImpressora}
         onClick={pedidoIdApi ? () => setImprimindo({ numero: numeroAtual, pedidoId: pedidoIdApi }) : imprimir}
       >
         Imprimir

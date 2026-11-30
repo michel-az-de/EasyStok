@@ -12,6 +12,7 @@ import {
 import {
   gravarContagemAutomatica, lerContagemAutomatica, lerPreferenciasImpressao, ouvirPreferenciasImpressao,
 } from '../infra/preferenciasImpressao'
+import { temSessaoNativa } from '../infra/sessaoNativa'
 
 // Impressão automática do canhoto (#2096). Ligada em Configurações › Impressão, NESTE aparelho:
 // a aba que segura a trava lê a fila de impressão da API a cada 10 s, imprime cada pendente nova
@@ -58,7 +59,9 @@ export function useImpressaoAutomatica({ imprimir }) {
     setContagem(lerContagemAutomatica(hoje()))
   }), [])
 
-  const ligada = preferencias.canhotoAutomatico
+  // #3470: no app não há diálogo. Não lê a fila, não confirma e não marca falha: o canhoto fica pendente.
+  const semImpressora = preferencias.canhotoAutomatico && temSessaoNativa()
+  const ligada = preferencias.canhotoAutomatico && !semImpressora
   const desde = preferencias.canhotoAutomaticoDesde
 
   useEffect(() => {
@@ -156,5 +159,5 @@ export function useImpressaoAutomatica({ imprimir }) {
   }, [])
 
   const contagemDeHoje = contagem.dia === hoje() ? contagem.total : 0
-  return { ligada, nestaAba, contagem: contagemDeHoje, falhas, conferir, fila, resolverConferencia }
+  return { ligada, semImpressora, nestaAba, contagem: contagemDeHoje, falhas, conferir, fila, resolverConferencia }
 }

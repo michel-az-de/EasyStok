@@ -11,7 +11,15 @@ import css from './impressaoAutomatica.module.css'
 const imprimirSemClique = (html, { sinal }) => imprimirHtml(html, { sinal, semAbaNova: true })
 
 export function ImpressaoAutomatica() {
-  const { ligada, nestaAba, contagem, falhas, conferir, fila, resolverConferencia } = useImpressaoAutomatica({ imprimir: imprimirSemClique })
+  const { ligada, semImpressora, nestaAba, contagem, falhas, conferir, fila, resolverConferencia } = useImpressaoAutomatica({ imprimir: imprimirSemClique })
+  if (semImpressora) {
+    return (
+      <output className={css.indicador} aria-live="polite">
+        <span className={`${css.ponto} ${css.espera}`} aria-hidden="true" />
+        <span className={css.falhou}>Impressão automática parada: o app não imprime.</span>
+      </output>
+    )
+  }
   if (!ligada) return null
   const parada = fila.falhas > 0
   return (
