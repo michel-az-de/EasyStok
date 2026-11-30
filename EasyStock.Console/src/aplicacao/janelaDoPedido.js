@@ -170,7 +170,8 @@ export function restaurarRascunho(rascunho, cardapio) {
   const avisos = []
   for (const linha of rascunho?.itens ?? []) {
     const prato = itemPorSku(cardapio, linha.sku)
-    if (!prato || prato.removidoEm || !disponivelHoje(prato)) {
+    // #3537 F6c: porção que saiu não vira o prato nem outra porção.
+    if (prato?.sku !== linha.sku || prato.removidoEm || !disponivelHoje(prato)) {
       avisos.push(`${prato?.nome ?? linha.nome ?? 'Um item'} saiu do cardápio e foi tirado do pedido`)
     } else itens.push(linha)
   }
@@ -187,8 +188,10 @@ export const rotuloDoNovoPedido = (sessao, clienteId) => (temRascunhoDoPedido(se
 
 // #2944 (E1-01): por que Continuar/Registrar está parado. `null` quando nada bloqueia (mesma regra de `podeAvancarDaEntrega`).
 // #2978: o Revisar repete as regras da Entrega e ainda exige endereço válido (`enderecoValido`), para não registrar às cegas.
-export function motivoDeBloqueio({ passo, itens = [], pedido = null, entrega = 'entrega', erroSimulacao = null, simulacao = null, enderecoValido = true, calculando = false, cardapio = null }) {
+export function motivoDeBloqueio({ passo, itens = [], pedido = null, entrega = 'entrega', erroSimulacao = null, simulacao = null, enderecoValido = true, calculando = false, cardapio = null, foraDeHoje = [] }) {
   if (itens.length === 0) return motivoSemItens(cardapio)
+  // #3537 F6c: item fora do cardápio de hoje não vai no pedido; a tela diz qual e espera a equipe tirar.
+  if (foraDeHoje.length > 0) return `Tire do pedido o que está fora do cardápio de hoje: ${foraDeHoje.join(', ')}`
   if (passo === 'itens') return null
   if (!pedido?.janela) return 'Escolha a janela de entrega'
   if (!pedido?.meio) return 'Escolha a forma de pagamento'

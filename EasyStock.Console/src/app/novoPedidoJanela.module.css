@@ -35,4 +35,4 @@
 @media (max-width: 759px) { .formulario { grid-template-columns: minmax(0, 1fr); } .resumoFixo { position: sticky; top: auto; bottom: 0; max-height: 40dvh; background: Canvas; } }
 
 /* #3537 F5: comanda aberta do cliente, oferecida antes de gerar. Fundo tingido, sem borda so a esquerda (D14). */
-.comanda { display: grid; gap: 8px; padding: 12px; border: 1px solid currentColor; border-radius: 8px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.comanda { display: grid; gap: 8px; padding: 12px; border: 1px solid currentColor; border-radius: var(--r-1); background: color-mix(in srgb, currentColor 6%, transparent); }

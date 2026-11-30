@@ -5,7 +5,7 @@ import { erroDoCelular } from './celularDoPedido'
 import { linhaDoEndereco } from './fichaCliente'
 import { MEIOS_NA_ENTREGA, MEIO_PIX_DIRETO, MOTIVO_BAIXA_SEM_APROVACAO, baixaEsperaAprovacao } from './cobranca'
 import { saldoApi } from './pagamento'
-import { itemPorSku, itensAtivos, skuDaPorcao } from './cardapio'
+import { disponivelHoje, estaRemovido, itemPorSku, itensAtivos, skuDaPorcao } from './cardapio'
 
 // Cliente (CL) é quem tem pedido que vale; o resto é Lead (LD). Sem `ehCliente` na resposta, conta os pedidos.
 export const seloDoCadastro = (cliente) => ((cliente?.ehCliente ?? cliente?.orderCount > 0) ? 'CL' : 'LD')
@@ -71,6 +71,16 @@ export function avisoAoCliente({ avisar, telefone = null, canal = null, telefone
   return { ...nada, recibo: pagoAgora ? 'depois_de_pagar' : 'depois_de_gerar' }
 }
 
+// #3537 F6c: o celular que vale para o aviso é o que o cadastro terá quando o pedido sair: o digitado nesta tela é salvo
+// antes de gerar (`antesDeGerar`), portanto antes de qualquer envio. Sem digitação, o da conversa ou o do cadastro lido.
+export function conversaComCelularDaTela(conversa, { visto = null, tela = null } = {}) {
+  const digitou = Boolean(visto && tela) && telefoneNaTela(tela.telefone) !== telefoneNaTela(visto.telefone)
+  const telefone = digitou
+    ? (erroDoCelular(tela.telefone) ? null : tela.telefone)
+    : conversa.cliente?.telefone || visto?.telefone || null
+  return { ...conversa, cliente: { ...conversa.cliente, telefone } }
+}
+
 // Pago agora nasce "na entrega": sem link e sem a observação de dinheiro e troco. A baixa vem em seguida, com a forma
 // que a equipe escolheu em "Como recebeu"; este meio só decide como o pedido é gerado.
 export const meioDoPedido = (meio, pagoAgora) => (pagoAgora ? 'maquininha' : meio ?? null)
@@ -91,7 +101,9 @@ export function passoDoPagoAgora(pedido) {
 
 // #3537 F4s: destino na cozinha pela regra atual. Entra na produção o pedido pago agora e o pagamento na entrega
 // para hoje ou amanhã; o resto fica na agenda, aguardando pagamento (o pix por link só conta depois de pago).
-export function destinoNaCozinha({ pagoAgora = false, meio = null, janela = null, hoje, amanha }) {
+// #3537 F6c: Pago agora com a baixa pendente ou falhada não afirma destino (`a_confirmar`).
+export function destinoNaCozinha({ pagoAgora = false, baixaPendente = false, meio = null, janela = null, hoje, amanha }) {
+  if (baixaPendente) return 'a_confirmar'
   if (pagoAgora) return 'producao'
   const data = janelaDoId(janela)?.data ?? null
   return MEIOS_NA_ENTREGA.has(meio) && (data === hoje || data === amanha) ? 'producao' : 'agenda'
@@ -132,19 +144,62 @@ export const linhasDaComanda = (comanda) => (comanda?.selecao ?? []).map((i) => 
   obs: i.observacao ?? '',
 }))
 
-// Só entra o que o cardápio da tela tem igual: o prato sem porções ou a mesma porção. Prato que saiu, porção que saiu ou
-// que não veio na linha vão para `fora`, com o nome da API: nada some calado nem vira outra porção.
+// Só entra o que o cardápio da tela tem igual e vende hoje: o prato sem porções ou a mesma porção. Prato que saiu, porção
+// que saiu ou que não veio na linha e o que está desligado hoje vão para `fora`, com o nome da API: nada some calado nem
+// vira outra porção.
 export function separarLinhasDaComanda(comanda, cardapio) {
   const ativos = itensAtivos(cardapio)
   const dentro = []
   const fora = []
   linhasDaComanda(comanda).forEach((linha, i) => {
     const item = itemPorSku(ativos, linha.sku)
-    if (item?.sku === linha.sku && !item.porcoes?.length) dentro.push(linha)
-    else fora.push({ nome: comanda.selecao[i].nome, qtd: linha.qtd, obs: linha.obs })
+    const igual = item?.sku === linha.sku && !item.porcoes?.length
+    if (igual && disponivelHoje(item)) dentro.push(linha)
+    else fora.push({ nome: comanda.selecao[i].nome, qtd: linha.qtd, obs: linha.obs, indisponivel: igual })
   })
   return { dentro, fora }
 }
 
-export const textoDasLinhasDeFora = (fora) => `Ficou de fora da comanda, sem prato ou porção igual no cardápio: ${
-  fora.map((l) => `${l.qtd}× ${l.nome}${l.obs ? ` (${l.obs})` : ''}`).join(', ')}. Confira com a cliente e some pelo cardápio.`
+const listaDeLinhas = (linhas) => linhas.map((l) => `${l.qtd}× ${l.nome}${l.obs ? ` (${l.obs})` : ''}`).join(', ')
+
+export function textoDasLinhasDeFora(fora) {
+  const semIgual = fora.filter((l) => !l.indisponivel)
+  const deHoje = fora.filter((l) => l.indisponivel)
+  return [
+    semIgual.length > 0 && `Ficou de fora da comanda, sem prato ou porção igual no cardápio: ${listaDeLinhas(semIgual)}.`,
+    deHoje.length > 0 && `Ficou de fora da comanda, fora do cardápio de hoje: ${listaDeLinhas(deHoje)}.`,
+    semIgual.length > 0 ? 'Confira com a cliente e some pelo cardápio.' : 'Confira com a cliente.',
+  ].filter(Boolean).join(' ')
+}
+
+// #3537 F6c: usar a comanda leva a montagem até o que ela pede, nunca além: o que já está no pedido (janela reaberta,
+// rascunho restaurado) não entra de novo. A conta é por prato e porção, casando antes a mesma observação.
+export function repartirComanda(linhas, noPedido, cardapio = []) {
+  const livres = (noPedido ?? []).map((l) => ({ sku: l.sku, obs: l.obs ?? '', qtd: l.qtd }))
+  const falta = linhas.map((l) => l.qtd)
+  const abater = (casa) => linhas.forEach((linha, i) => {
+    for (const livre of livres.filter((l) => l.sku === linha.sku && casa(l, linha))) {
+      const usado = Math.min(falta[i], livre.qtd)
+      falta[i] -= usado
+      livre.qtd -= usado
+    }
+  })
+  abater((livre, linha) => livre.obs === linha.obs)
+  const semAMesmaObs = [...falta]
+  abater(() => true)
+  const jaEstavam = linhas.flatMap((linha, i) => (falta[i] < linha.qtd
+    ? [{ ...linha, qtd: linha.qtd - falta[i], nome: itemPorSku(cardapio, linha.sku)?.nome ?? linha.sku }] : []))
+  const outraObs = falta.some((qtd, i) => qtd < semAMesmaObs[i])
+  return {
+    somar: linhas.flatMap((linha, i) => (falta[i] > 0 ? [{ ...linha, qtd: falta[i] }] : [])),
+    aviso: jaEstavam.length === 0 ? null
+      : `Já estava no pedido e não entrou de novo: ${listaDeLinhas(jaEstavam)}.${outraObs ? ' Confira a observação no pedido.' : ''}`,
+  }
+}
+
+// #3537 F6c: a regra do cardápio (desligado hoje não se vende) vale para o que já está na montagem: prato ou porção que
+// saiu ou foi desligado barra o Registrar, com o nome na tela. Sem cardápio carregado, nada é acusado.
+export const nomesForaDeHoje = (itens, cardapio) => (cardapio?.length ? itens : []).flatMap(({ sku }) => {
+  const item = itemPorSku(cardapio, sku)
+  return item?.sku === sku && !estaRemovido(item) && disponivelHoje(item) ? [] : [item?.nome ?? sku]
+})

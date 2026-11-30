@@ -10,6 +10,7 @@ import css from './pedidoRegistrado.module.css'
 
 const UM_DIA = 86400000
 const diaCurto = (iso) => iso.split('-').reverse().slice(0, 2).join('/')
+const NA_COZINHA = { producao: 'Na produção', agenda: 'Na agenda, aguardando pagamento', a_confirmar: 'Falta confirmar o pagamento' }
 
 // Pagamento "Pago agora": o estado vem da aplicação (`receberAgora`); sem resposta ainda, a tela diz que está lançando.
 function textoDoPagamento(pagamento, total) {
@@ -26,11 +27,12 @@ export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo
   const hoje = dataIsoNoFuso(em)
   const amanha = dataIsoNoFuso(em + UM_DIA)
   const data = janelaDoId(janela)?.data ?? null
-  const destino = destinoNaCozinha({ pagoAgora, meio, janela, hoje, amanha })
+  const pago = pagamento?.estado === 'pago'
+  // #3537 F6c: no Pago agora, o destino na cozinha só é afirmado com a baixa confirmada.
+  const destino = destinoNaCozinha({ pagoAgora, baixaPendente: pagoAgora && !pago, meio, janela, hoje, amanha })
   const quando = !data ? '' : data === hoje ? 'hoje' : data === amanha ? 'amanhã' : diaCurto(data)
   const impressao = impressaoDoPedido(pedidoId, null, cliente)
   const codigo = numero ?? pedidoId.replace(/-/g, '').slice(0, 8).toUpperCase()
-  const pago = pagamento?.estado === 'pago'
   const reciboEnviado = Boolean(recibo?.ok)
   const pedirRecibo = Boolean(avisoRecibo) && !reciboEnviado && (recibo ? recibo.podeTentar : true)
   return (
@@ -49,7 +51,8 @@ export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo
           </ul>
         </section>
         <section aria-label="Destino na cozinha" className={destino === 'producao' ? css.producao : css.agenda}>
-          <h3 className={css.subtitulo}>{destino === 'producao' ? 'Na produção' : 'Na agenda, aguardando pagamento'}</h3>
+          <h3 className={css.subtitulo}>{NA_COZINHA[destino]}</h3>
+          {destino === 'a_confirmar' && pagamento?.estado !== 'parado' && <p className={css.apoio}>Com o pagamento confirmado, o pedido entra na produção.</p>}
           {data && <p className={css.apoio}>Entrega {quando}{rotuloJanela ? ` · ${rotuloJanela}` : ''}</p>}
         </section>
         <section aria-label="Impressos" className={css.acoes}>

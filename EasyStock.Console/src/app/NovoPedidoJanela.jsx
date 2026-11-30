@@ -23,7 +23,10 @@ import { disponivelHoje, itemPorSku, itensAtivos, porcaoDoToque, produtoDaPorcao
 import { simulacaoVale } from '../dominio/simulacaoPedido'
 import { chaveDaLinha, quantidadeNoPedido } from '../dominio/pedido'
 import { filtrarCardapio } from '../dominio/filtroDoCardapio'
-import { avisoAoCliente, comandasAbertas, escolhaDeEndereco, meioDoPedido, separarLinhasDaComanda, textoDasLinhasDeFora, textoDoEnderecoSalvo } from '../dominio/novoPedido'
+import {
+  avisoAoCliente, comandasAbertas, conversaComCelularDaTela, escolhaDeEndereco, meioDoPedido, nomesForaDeHoje,
+  repartirComanda, separarLinhasDaComanda, textoDasLinhasDeFora, textoDoEnderecoSalvo,
+} from '../dominio/novoPedido'
 import { criarRegistroDePagamento } from '../aplicacao/pagamentoDoPedido'
 import { metodoDaBaixaValido, metodoDaCobranca } from '../dominio/cobranca'
 import { useMetodosPagamento } from '../aplicacao/useMetodosPagamento'
@@ -198,7 +201,9 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const enderecoDaEntrega = salvo ? textoDoEnderecoSalvo(salvo) : enderecoDoPedido
   const enderecoValido = Boolean(enderecoDaEntrega) && !faltaEndereco(erroSimulacao)
   // #2978: sem celular a caixa fica desmarcada e desabilitada, e o aviso explica; nunca "vamos enviar" junto de "não será avisada".
-  const semCelular = Boolean(avisoSemCelular(conversa, true))
+  // #3537 F6c: o celular digitado no formulário vale para o aviso; `cadastro.salvar` o grava antes de gerar e de enviar.
+  const conversaDoAviso = conversaComCelularDaTela(conversa, cadastro)
+  const semCelular = Boolean(avisoSemCelular(conversaDoAviso, true))
   const enviar = enviarAoCliente && !semCelular
 
   const fechar = () => acoes.fecharJanelaDoPedido()
@@ -222,11 +227,14 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     setEnviandoRecibo(false)
     return r
   }
+  // #3537 F6c: só entra o que falta (usar de novo não dobra) e o que ficou de fora aparece.
   function usarComanda(c) {
     const { dentro, fora } = separarLinhasDaComanda(c, cardapio)
+    const { somar, aviso: jaEstava } = repartirComanda(dentro, itens, cardapio)
     if (somaEhDaJanela(conversa, montouNaJanela.current)) montouNaJanela.current = true
-    remontarNaJanela(acoes, janela, dentro, cardapio)
-    if (fora.length > 0) setAvisos((a) => [...a, textoDasLinhasDeFora(fora)])
+    remontarNaJanela(acoes, janela, somar, cardapio)
+    const novos = [fora.length > 0 && textoDasLinhasDeFora(fora), jaEstava].filter(Boolean)
+    setAvisos((a) => [...new Set([...a, ...novos])])
     setDecididas((d) => [...d, c.linkId])
   }
   async function descartarDaComanda(c) {
@@ -239,7 +247,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
       setErro(falha.message || 'Não foi possível descartar a comanda. Tente de novo.')
     }
   }
-  const aviso = avisoAoCliente({ avisar: enviarAoCliente, telefone: conversa.cliente?.telefone ?? null, canal: conversa.canal ?? null,
+  const aviso = avisoAoCliente({ avisar: enviarAoCliente, telefone: conversaDoAviso.cliente?.telefone ?? null, canal: conversa.canal ?? null,
     telefoneCanal: conversa.cliente?.telefoneCanal ?? null, meio: pedido.meio, pagoAgora: recebeAgora })
   async function registrar() {
     if (enviandoRef.current) return
@@ -291,7 +299,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   // botão desabilitado); ele mantém o invólucro do Botao estável para o foco não se perder ao habilitar.
   const comandaPendente = comandas.some((c) => !decididas.includes(c.linkId))
   const faltaForma = recebeAgora && !metodoDaBaixaValido(formas, formaRecebida) ? 'Escolha como recebeu o pagamento' : null
-  const motivoAvancar = comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura }) || faltaForma
+  const motivoAvancar = comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura, foraDeHoje: nomesForaDeHoje(itens, cardapio) }) || faltaForma
   const motivoRegistrando = 'Registrando o pedido'
   const rodape = <>
     <AvisoDaAcaoApi />
