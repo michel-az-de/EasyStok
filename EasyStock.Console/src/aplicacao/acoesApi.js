@@ -1,6 +1,6 @@
 import * as acao from './acoes'
 import {
-  CONFIRMACAO_RECUSADA, abrirConversaDoCliente, apagarMensagem, assumir, buscarConversaPorId, encerrar, enviarTexto, gerarLinkCardapio, liberarAutomatico, listarAtendentes,
+  CONFIRMACAO_RECUSADA, abrirConversaDoCliente, apagarMensagem, assumir, buscarConversaPorId, consultarLinkCardapio, encerrar, enviarTexto, gerarLinkCardapio, liberarAutomatico, listarAtendentes,
   listarNaoEntregues, marcarLida, reabrir, reagirMensagem, reenviarMensagem, transferir,
 } from '../infra/api/conversasApi'
 import { conversaDaApi, mensagemDaApi, naoEntregueDaApi, situacaoConversaDaApi } from '../infra/api/traducaoConversas'
@@ -199,12 +199,14 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
     reagir: (id, mensagemId, emoji) => atualizarMensagem(id, reagirMensagem(id, mensagemId, emoji)),
     apagar: (id, mensagemId) => atualizarMensagem(id, apagarMensagem(id, mensagemId)),
     // #1353: a tela do link no console não tem dado no modo API; o link é o da loja.
-    obterLinkCardapio: (id) => gerarLinkCardapio(id)
-      .then((link) => ({ url: link.url, numeroComanda: link.numeroComanda, daLoja: true }))
+    obterLinkCardapio: (id, opcoes) => gerarLinkCardapio(id, opcoes)
+      .then((link) => ({ url: link.url, numeroComanda: link.numeroComanda, reaproveitado: link.reaproveitado, daLoja: true }))
       .catch((erro) => {
         avisar(erro)
         return null
       }),
+    // #3509: só no modo API. O erro sobe para o modal, que mostra o motivo com "Tentar de novo".
+    consultarLinkCardapio,
     // #2871: só no modo API; sem a ação (demonstração) o "Novo pedido" do cliente não aparece.
     abrirConversaDoCliente,
     // #2921: a janela "Novo pedido" prepara a conversa SEM selecioná-la (nada de hash nem anúncio): entra no estado

@@ -512,6 +512,9 @@
 .cardapioEnvio { display: grid; gap: var(--e-2); }
 .cardapioEnvio p { margin: 0; }
 .cardapioRotulo { font-size: var(--t-apoio); font-weight: 600; color: var(--tinta-3); margin-top: var(--e-2) !important; }
+.cardapioAviso { padding: var(--e-3); border: 1px solid var(--linha-media); border-radius: var(--r-1); font-weight: 600; }
+.cardapioItens { margin: 0; padding-left: var(--e-4); }
+.cardapioItens small { display: block; color: var(--tinta-3); }
 .cardapioMensagem {
   padding: var(--e-3); border-radius: var(--r-1); background: var(--marca-claro); color: var(--tinta);
   white-space: pre-wrap; overflow-wrap: anywhere;
