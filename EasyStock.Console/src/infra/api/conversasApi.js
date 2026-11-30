@@ -118,7 +118,11 @@ export const sugerirResposta = (id, { sinal, identidadeEsperada } = {}) =>
   chamarApi(`${BASE}/${id}/sugestao`, { metodo: 'POST', sinal, identidadeEsperada })
 
 // Link do cardápio da loja ligado à conversa, o mesmo que o agente manda (#1353, S48).
-export const gerarLinkCardapio = (id) => chamarApi(`${BASE}/${id}/link-cardapio`, { metodo: 'POST' })
+// #3509: sem `novo`, o servidor devolve o link já enviado que ainda serve; `novo` vence o anterior.
+export const gerarLinkCardapio = (id, { novo = false } = {}) =>
+  chamarApi(`${BASE}/${id}/link-cardapio${novo ? '?novo=true' : ''}`, { metodo: 'POST' })
+// #3509: só lê o link vigente (endereço apenas se já saiu em mensagem), para reenviar o mesmo.
+export const consultarLinkCardapio = (id, sinal) => chamarApi(`${BASE}/${id}/link-cardapio`, { sinal, prazoComCancelamento: true })
 
 // Cliente da conversa (#1276): cadastra ou atualiza (`{ nome, telefone, endereco }`) e o dossiê (S25)
 // que a Ficha relê depois. Conversa sem cliente devolve o dossiê mínimo.

@@ -381,13 +381,29 @@ public class AtendimentoConversasController(
         => Tratar(async () => DataOk(await gerenciarUseCase.MarcarLidaAsync(Acao(id), ct)));
 
     [SwaggerOperation(Summary = "Store menu link tied to the conversation (same link the agent sends)",
-        Description = "#1353: \"Enviar cardápio\" do console. Vale 24 h e um pedido.")]
+        Description = "#1353: \"Enviar cardápio\" do console. Vale 24 h e um pedido. #3509: devolve o link vigente já enviado " +
+                      "(reaproveitado=true) se faltam 2 h ou mais no mesmo dia; novo=true vence o anterior e gera outro.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [HttpPost("{id:guid}/link-cardapio")]
-    public Task<IActionResult> LinkCardapio(Guid id, CancellationToken ct = default)
-        => Atendendo(async () => DataOk(await linkCardapioUseCase.ExecuteAsync(currentUser.EmpresaId, id, ct)));
+    public Task<IActionResult> LinkCardapio(Guid id, [FromQuery] bool novo = false, CancellationToken ct = default)
+        => Atendendo(async () => DataOk(await linkCardapioUseCase.ExecuteAsync(currentUser.EmpresaId, id, novo, ct)));
+
+    [SwaggerOperation(Summary = "Current menu link of the conversation, to send the same one again",
+        Description = "#3509: só lê. url vem apenas se o link já saiu em mensagem; motivo diz por que não dá para reenviar. Sem cache.")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [HttpGet("{id:guid}/link-cardapio")]
+    public Task<IActionResult> LinkCardapioVigente(
+        Guid id, [FromServices] ObterLinkCardapioConversaUseCase useCase, CancellationToken ct = default)
+    {
+        // A resposta leva o endereço com o token: nada de cache.
+        Response.Headers.CacheControl = "no-store";
+        return Atendendo(async () => DataOk(await useCase.ExecuteAsync(currentUser.EmpresaId, id, ct)));
+    }
 
     [SwaggerOperation(Summary = "Agent's suggested reply for the owner (never sent to the customer)",
         Description = "#1420: \"Sugerir\" do painel do agente. Mesmo contexto do agente, só ferramentas de consulta; " +
