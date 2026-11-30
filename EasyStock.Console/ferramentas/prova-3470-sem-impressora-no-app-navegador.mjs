@@ -286,6 +286,14 @@ try {
     } finally { delete globalThis.window }
   })
 
+  await conferir('Baixar PDF da ficha', async () => {
+    const { useBaixarFicha } = await vite.ssrLoadModule('/src/features/ficha-cliente/useBaixarFicha.js')
+    const Motivo = () => createElement('p', null, useBaixarFicha({ clienteId: 'c', fonteApi: true }).motivo ?? 'livre')
+    assert.match(renderToStaticMarkup(createElement(Motivo)), />livre</, 'no navegador a ficha baixa')
+    globalThis.window = { EasyStokSession: { postMessage() {} } }
+    try { assert.match(renderToStaticMarkup(createElement(Motivo)), NAO_SALVA) } finally { delete globalThis.window }
+  })
+
   assert.deepEqual(erros, [])
   assert.deepEqual(falhas, [])
   console.log('ok    app sem impressora: nada vira "impresso", a fila fica, e imprimir ou baixar dizem que não dá')
