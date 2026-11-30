@@ -273,6 +273,42 @@ public class IniciarCheckoutUseCaseTests
         await f.PedidoRepo.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
+    /// <summary>#3545: loja com 10% e número confirmado; a gravação do pedido falha com a exceção dada.</summary>
+    private static Fakes CenarioDeCorridaDoDesconto(Exception falhaAoGravar, bool violacaoDeUnicidade)
+    {
+        var f = BuildFakes();
+        f.Storefront.DefinirDescontoPrimeiroPedido(10m, null);
+        f.ClienteRepo.GetByIdAsync(ClienteId, Arg.Any<CancellationToken>())
+            .Returns(EasyStock.Domain.Entities.Cliente.CriarParaStorefront(f.Storefront.EmpresaId, "hash-do-numero", TimeProvider.System));
+        f.PedidoRepo.AddAsync(Arg.Any<EasyStock.Domain.Entities.Pedido>(), Arg.Any<CancellationToken>()).Throws(falhaAoGravar);
+        f.Uow.EhViolacaoDeUnicidade(falhaAoGravar).Returns(violacaoDeUnicidade);
+        return f;
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CorridaNoIndiceDoDesconto_RecusaComoIndisponivelEDescartaAsAlteracoes()
+    {
+        var f = CenarioDeCorridaDoDesconto(
+            new Exception($"duplicate key value violates unique constraint \"{DescontoPrimeiroPedido.IndiceUnico}\""), true);
+
+        var act = () => BuildUseCase(f).ExecuteAsync(InputValido() with { DescontoPrimeiroPedido = true });
+
+        await act.Should().ThrowAsync<DescontoPrimeiroPedidoIndisponivelException>();
+        f.Uow.Received(1).DescartarAlteracoesPendentes();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ViolacaoDeOutroIndice_PropagaAExcecaoOriginal()
+    {
+        var original = new Exception("duplicate key value violates unique constraint \"ux_pedidos_outro_indice\"");
+        var f = CenarioDeCorridaDoDesconto(original, true);
+
+        var act = () => BuildUseCase(f).ExecuteAsync(InputValido() with { DescontoPrimeiroPedido = true });
+
+        (await act.Should().ThrowAsync<Exception>()).Which.Should().BeSameAs(original);
+        f.Uow.DidNotReceive().DescartarAlteracoesPendentes();
+    }
+
     [Fact]
     public async Task ExecuteAsync_ForaDoHorarioSemPausaManual_NaoBloqueia()
     {

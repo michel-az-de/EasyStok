@@ -217,7 +217,8 @@ public sealed class ListarPedidosClienteUseCase(
             Historico: historicoDto,
             // #2813: o quitado do histórico não tem pagamento. Pago é o total menos o que falta pela regra do domínio
             // (o site calcula o restante por TotalCentavos - PagoCentavos); o excedente deliberado segue valendo.
-            PagoCentavos: ToCentavos(Math.Max(pedido.TotalPago, pedido.Total.Valor - pedido.AReceberPelosPagamentos)));
+            PagoCentavos: ToCentavos(Math.Max(pedido.TotalPago, pedido.Total.Valor - pedido.AReceberPelosPagamentos)),
+            DescontoCentavos: ToCentavos(pedido.Desconto));
     }
 
     /// <summary>

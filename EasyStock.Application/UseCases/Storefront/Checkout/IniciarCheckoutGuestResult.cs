@@ -23,4 +23,8 @@ public sealed record IniciarCheckoutGuestResult(
     decimal? FreteEstimado,
     string? LinkPagamento = null,
     int ExpiresIn = 0,
-    decimal Desconto = 0m);
+    decimal Desconto = 0m)
+{
+    /// <summary>#3545: o desconto de primeiro pedido em centavos, como o site lê.</summary>
+    public int DescontoCentavos => (int)decimal.Round(Desconto * 100m);
+}

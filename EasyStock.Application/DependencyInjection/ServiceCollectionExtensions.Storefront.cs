@@ -47,6 +47,7 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<CheckoutSiteUseCase>();
         services.AddScoped<EasyStock.Application.Services.Storefront.CheckoutCoreService>(); // S10: fases 1-2
         services.AddScoped<IniciarCheckoutUseCase>();
+        services.AddScoped<PreviaDescontoPrimeiroPedidoUseCase>(); // #3545
 
         // S11: cobrança do pedido pelo Mercado Pago (site e conversa), confirmação, expiração, troca de
         // forma e desfazer pagamento manual. ConfirmarPagamentoPedidoUseCase é o ponto de entrada da S32.
