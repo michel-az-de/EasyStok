@@ -10,6 +10,38 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#3497): a prova do sino perdia a aba do Ctrl+clique e o grupo Hoje na virada do dia
+
+A `prova-3394-avisos-no-sino.mjs` caía no job `qualidade` por dois motivos, ambos da prova. O produto não mudou.
+
+### Passo 9c: "o Ctrl+clique chegou ao link, mas nenhuma aba abriu em 10 s"
+
+- **Causa:** corrida no evento `page` do Playwright 1.62.1 (Chromium 151). Na volta que falha, a aba nova responde o
+  primeiro `Page.getFrameTree` com a URL vazia; o Playwright então espera um `Page.frameNavigated`, que não chega
+  naquela sessão. Na volta comparada que passou, a resposta foi `about:blank`, que ele aceita na hora.
+- **Medido:** laço só do passo 9, CPU da página 20 vezes mais lenta, máquina carregada, três execuções: caiu na volta 2
+  (1 em 15), na 11 e na 3. Sem estrangular, 12 de 12 abriram. Nas falhas rastreadas, o navegador pediu a aba
+  (`newTab`, `anchorClick`) e criou o alvo; na última, recebeu 200 e carregou `#/m/producao/perdas`, e o evento
+  `page` não saiu em 25 s. O CI não guarda o protocolo: a corrida foi observada localmente, não lá.
+- **Hipótese refutada:** o React tirar o `<a>` antes da ação padrão não impede a aba. Página mínima, retirada síncrona ou
+  em microtarefa: 10 de 10 abas em cada. No Console, o link já estava fora do DOM na volta que passou e na que falhou.
+- **Como reproduzir (fora do commit):** um `--import` que embrulha `JSON.parse` e, na primeira aba que o Playwright não
+  criou, entrega o `getFrameTree` com URL vazia e descarta o `Page.frameNavigated` dela derruba a prova antiga com a
+  mensagem do CI. Só a URL vazia não basta: numa execução em que a aba respondeu vazio por conta própria, ela passou.
+- **Correção:** o 9c procura nos alvos do DevTools (`Target.getTargets`) uma aba nova com o endereço do link, em até
+  10 s, e a fecha por lá. A asserção agora confere também o endereço.
+- **Isto substitui o "Quando reabrir" da #3413.** Se o 9c cair com "não abriu ... noutra aba", o navegador não abriu a
+  aba: olhe o produto. Outra prova que dependa de `waitForEvent('page')` ou `'popup'` pode sofrer a mesma corrida.
+
+### Passo 1: o grupo "Hoje" não aparece nos primeiros minutos do dia
+
+- **Causa:** os avisos eram datados pelo relógio real (`minutosAtras(3)`). Nos 3 primeiros minutos do dia (UTC no CI,
+  run 46325001310) o mais novo caía em Ontem.
+- **Como reproduzir (fora do commit):** relógio parado em 00:01 no Node e no navegador: a espera do título "Hoje" estoura.
+- **Correção:** relógio parado às 15:00 de hoje nos dois lados; os avisos que chegam durante a prova seguem em ordem.
+
+---
+
 ## ⚠️ TOLERADO (#3488): provas 3339-envio-duplo e 3381-medida falharam 1 vez no job qualidade
 
 Duas provas falharam na mesma execução do job `qualidade` (workflow `console`), em 29/11/2026. Na reexecução do mesmo commit, as duas passaram. A causa não foi investigada.
