@@ -67,3 +67,30 @@
   .numeros dd { font-size: var(--t-titulo); }
   .numeros dt { font-size: var(--t-micro); }
 }
+
+/* #3540: só a tela de Receitas. No telefone o nome, o rendimento e a situação ficam à esquerda e o botão à direita;
+   com a baixa de insumos, os dois botões descem para uma linha própria. */
+@container (max-width: 640px) {
+  .receitas .tabela tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--e-2); padding: var(--e-2) var(--e-3); }
+  .receitas .tabela td { grid-column: 1; width: auto; padding: 0; }
+  .receitas .tabela td[data-rotulo] { justify-content: flex-start; }
+  .receitas .tabela td[data-rotulo='Situação']::before { content: none; }
+  .receitas .tabela td[data-rotulo='Rendimento']:empty { display: none; }
+  .receitas .tabela td.colunaAcoes { grid-column: 2; grid-row: 1 / span 3; }
+  .receitas .tabela tr:has(.acoes > button + button) > td.colunaAcoes { grid-column: 1 / -1; grid-row: auto; }
+  .receitas .acoes { padding-top: 0; }
+  .receitas .acoes > button { padding-inline: var(--e-2); }
+}
+
+/* #3540: no monitor grande a tabela corre em duas colunas, de cima para baixo; o Chromium repete o cabeçalho na
+   segunda só quando a coluna tem altura para isso, por isso valem a partir de 5 receitas. Uma tabela só: a leitura
+   por teclado e por leitor de tela não muda. */
+@container (min-width: 1400px) {
+  .receitas:has(tbody > tr:nth-child(5)) { columns: 2; column-gap: var(--e-3); column-rule: var(--b-1) solid var(--linha); }
+  .receitas thead, .receitas tr { break-inside: avoid; }
+  /* Os dois botões seguem lado a lado, com o segundo ainda de largura fixa (#2762), só mais curta. */
+  .receitas .tabela th, .receitas .tabela td { padding-inline: var(--e-2); }
+  .receitas .acoes { flex-wrap: nowrap; }
+  .receitas .acoes > button { padding-inline: var(--e-2); white-space: nowrap; }
+  .receitas .acoesFixas > button:last-child:not(:first-child) { min-width: 12.5rem; }
+}

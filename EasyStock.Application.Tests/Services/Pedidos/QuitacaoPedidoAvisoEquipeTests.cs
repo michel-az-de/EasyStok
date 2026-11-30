@@ -1,4 +1,9 @@
+using System.Text.Json;
+using EasyStock.Application.Ports.Output.Notifications;
+using EasyStock.Application.Services.Notifications;
+using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.Tests.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Enums.Notifications;
 
@@ -66,6 +71,41 @@ public class QuitacaoPedidoAvisoEquipeTests
         await f.Notificador.Received(avisos).EnfileirarEventoAsync(TipoEventoNotificacao.AvisoEquipePedidoComCanhoto, Arg.Any<Guid>(),
             Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
         await f.ImpressaoRepo.DidNotReceive().AddAsync(Arg.Any<EasyStock.Domain.Entities.Operacao.ImpressaoPendente>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RegistroAguardandoPagamento_DepoisPago_EquipeRecebeDoisAvisosComChavesProprias()
+    {
+        // #3539: o online registra o pedido aguardando pagamento (aviso do registro) e o pagamento depois dispara o aviso antigo de "pago".
+        var f = new CobrancaPedidoFixture();
+        f.Pedido.ClienteNome = "Maria";
+        var reservado = new PedidoReservado(f.Pedido, null!, f.Pedido.Itens.Take(1).ToList(), f.Pedido.Itens.ElementAt(1), f.Pedido.Total.Valor);
+        await new PublicadorAvisoEquipe(f.Notificador).PedidoRegistradoAsync(reservado,
+            DateOnly.FromDateTime(CobrancaPedidoFixture.Agora), "online", 0m, "https://console.teste/#/cozinha/pedido/x");
+
+        // O Mercado Pago confirma o pagamento online pendente, pelo mesmo caminho do webhook.
+        f.AdicionarOnline();
+        await f.Confirmar().ExecuteAsync(new ConfirmarPagamentoPedidoInput(f.Pedido.Id, "20359978", "approved",
+            f.Pedido.Total.Valor, "visa", "credit_card", CobrancaPedidoFixture.Agora));
+
+        var avisos = f.Notificador.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(INotificadorService.EnfileirarEventoAsync))
+            .Select(c => JsonSerializer.Deserialize<Dictionary<string, string?>>((string)c.GetArguments()[2]!)!)
+            .ToList();
+        avisos.Should().HaveCount(2);
+        var registro = avisos[0];
+        var pago = avisos[1];
+        registro.Should().ContainKey("aguardando");
+        registro["aReceber"].Should().Be(registro["total"]);
+        pago.Should().NotContainKey("aReceber");
+        // Mesmo pedido, em segundos: número, cliente e total saem de novo; só "pago" é fato novo. Chaves diferentes evitam o descarte do outbox.
+        pago["numero"].Should().Be(registro["numero"]);
+        pago["cliente"].Should().Be(registro["cliente"]);
+        pago["total"].Should().Be(registro["total"]);
+        await f.Notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.AvisoEquipePedidoComCanhoto, f.EmpresaId,
+            Arg.Any<string>(), f.Pedido.Id, Arg.Any<CancellationToken>(), $"aviso-equipe-registro:{f.Pedido.Id:N}");
+        await f.Notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.AvisoEquipePedidoComCanhoto, f.EmpresaId,
+            Arg.Any<string>(), f.Pedido.Id, Arg.Any<CancellationToken>(), $"aviso-equipe-canhoto:{f.Pedido.Id:N}");
     }
 
     [Fact]

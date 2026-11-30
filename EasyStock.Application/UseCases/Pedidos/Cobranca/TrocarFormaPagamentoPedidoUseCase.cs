@@ -19,8 +19,10 @@ namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 /// <c>online</c> (link do Mercado Pago), <c>na_entrega</c> (maquininha ou dinheiro) ou <c>pix_direto</c> (chave Pix da
 /// loja, #2233, só com a flag <see cref="FeatureCatalogo.PagamentoPixDireto"/>).
 /// </param>
+/// <param name="AvisarEquipeNoCanhoto">#3539: falso quando quem chama avisa a equipe do registro; o canhoto nasce igual.</param>
 public sealed record TrocarFormaPagamentoPedidoInput(
-    Guid EmpresaId, Guid PedidoId, string Forma, Guid? UsuarioId = null, string? UsuarioNome = null);
+    Guid EmpresaId, Guid PedidoId, string Forma, Guid? UsuarioId = null, string? UsuarioNome = null,
+    bool AvisarEquipeNoCanhoto = true);
 
 public sealed record TrocarFormaPagamentoPedidoResult(CobrancaPedidoResult Cobranca, bool EnviadaNaConversa);
 
@@ -230,7 +232,8 @@ public sealed class TrocarFormaPagamentoPedidoUseCase(
                 : PixDireto(input, pedido, valor, recebedor, agora, conversaId, textoPix);
             await cobrancaRepository.AddAsync(manual, ct);
             mudanca = await ColocarNaFilaAsync(pedido, input, agora, ct);
-            if (mudanca is not null) impressao = await quitacao.PrepararCanhotoAsync(pedido, agora, ct, aReceber: valor);
+            if (mudanca is not null) impressao = await quitacao.PrepararCanhotoAsync(
+                pedido, agora, ct, aReceber: valor, avisarEquipe: input.AvisarEquipeNoCanhoto);
             nova = CobrancaPedidoResult.De(manual);
         }
 

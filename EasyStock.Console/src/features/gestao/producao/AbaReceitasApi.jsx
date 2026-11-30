@@ -210,7 +210,7 @@ export function AbaReceitasApi() {
         </Vazio>
       ) : (
         // #2439: tabela com o rendimento, a situação e as ações alinhados em colunas.
-        <div className={tabela.moldura}>
+        <div className={`${tabela.moldura} ${tabela.receitas}`}>
           <table className={tabela.tabela} aria-label="Receitas por prato">
             <thead><tr><th scope="col">Prato</th><th scope="col">Rendimento</th><th scope="col">Situação</th><th scope="col" className={tabela.colunaAcoes}>Ações</th></tr></thead>
             <tbody>
