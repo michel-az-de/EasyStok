@@ -10,6 +10,52 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#3497): a medida da fila (B2) media antes da rolagem e a prova do Assistente móvel travava no `goto`
+
+Os dois defeitos eram das provas. O produto não mudou.
+
+### `prova-3381-medida.mjs`, B2: "cartão aberto inteiro na fila (topo 212, fundo -27)"
+
+- **Runs:** 46328449240 (1440x640) e 46329556111 (1280x560, topo 132). A queda dos runs 46291520462 e 46237159708 não
+  imprimiu o item; não dá para afirmar que era a mesma.
+- **Causa:** a prova clicava no cartão e media 900 ms depois, contados do clique. A fila só pede a rolagem (`scrollBy`
+  suave) depois de o React desenhar a conversa, e a rolagem anda quadros depois. `-27` com topo 132 ou 212 é a posição de
+  antes do clique, medida na própria prova: nada tinha rolado ainda.
+- **Medido:** entre o clique e o `scrollBy`, de 127 ms a 1,2 s (primeira abertura) com a máquina livre e de 1 a 9 s com a CPU da página 6 a 12
+  vezes mais lenta. Em todas as medidas a rolagem aconteceu e o cartão ficou inteiro (`fundo 1`); a ordem e a altura do
+  cartão não mudaram.
+- **Não reproduzida só com lentidão:** a prova antiga passou 20 de 20 com a CPU 4 e 6 vezes mais lenta. Ela caiu com a
+  mensagem exata do CI, nas duas telas, com o `scrollBy` da fila atrasado em 1,5 s (fora do commit). O atraso do CI não
+  foi medido lá.
+- **Correção:** espera o cartão clicado ficar aberto (até 30 s) e inteiro (até 5 s), deixa assentar 500 ms e só então
+  mede. A exigência é a mesma (`topo >= 0` e `fundo >= 0`). Com o atraso em 1,5 s e 4 s passa; em 6 s ou sem rolagem
+  nenhuma, reprova com a mensagem de antes.
+- **O que a prova deixou de cobrar:** o prazo implícito de 900 ms para abrir e rolar. Abertura lenta não reprova mais;
+  aparece em `abriuEm`.
+- **Depois:** com a CPU 6 vezes mais lenta, 10 de 10 execuções passaram (20 medidas); a conversa abriu entre 1,7 e 12,3 s
+  e o cartão já estava inteiro até 8 ms depois.
+- **Quando reabrir:** se cair de novo, olhe `abriuEm` e `inteiroEm` na linha `B2`. `inteiroEm` perto de 5000 é cartão que
+  não rolou: investigue a tela (`PainelConversas.jsx`), não o prazo.
+
+### `prova-assistente-movel.mjs`: "page.goto: Timeout 10000ms exceeded"
+
+- **Run:** 46331020196. Os `ECONNREFUSED 127.0.0.1:5245` do mesmo log aparecem também nas execuções verdes: é o proxy
+  sem a API, não tem relação.
+- **Causa:** a prova grava o `index.html` da cena em `.build/` e abre em seguida. O Vite compartilhado percebe a gravação
+  e manda `full-reload` para a página que está carregando. Os pedidos de módulo da página anterior ficam sem resposta
+  para o Playwright, o `networkidle` não chega e o `goto` estoura, com a tela já desenhada.
+- **Medido:** o aviso chega entre 300 e 440 ms. Local, presa em 2 núcleos, a prova antiga caiu 6 em 30 voltas do
+  `rodar-provas`; nas capturas, de 4 a 19 módulos pendentes, nenhum respondido, e `readyState complete`.
+- **Hipótese refutada:** Vite frio estourando o prazo. A carga normal leva cerca de 1 s e a que cai não termina; prazo
+  maior não resolve.
+- **Correção:** a prova não usa HMR, então o WebSocket do Vite morre no contexto dela (`routeWebSocket` sem
+  `connectToServer`). Prazo e asserções iguais.
+- **Depois:** nas mesmas condições, 30 de 30 voltas passaram, com 120 navegações e nenhum `full-reload` recebido.
+- **Pode repetir em outra prova:** gravar a cena em pasta vigiada e abrir com `networkidle` logo depois tem a mesma
+  corrida.
+
+---
+
 ## ✅ CORRIGIDO (#3497): a prova do sino perdia a aba do Ctrl+clique e o grupo Hoje na virada do dia
 
 A `prova-3394-avisos-no-sino.mjs` caía no job `qualidade` por dois motivos, ambos da prova. O produto não mudou.
@@ -47,6 +93,7 @@ A `prova-3394-avisos-no-sino.mjs` caía no job `qualidade` por dois motivos, amb
 Duas provas falharam na mesma execução do job `qualidade` (workflow `console`), em 29/11/2026. Na reexecução do mesmo commit, as duas passaram. A causa não foi investigada.
 
 - **Quando promover a corrigir:** segunda falha de qualquer das duas provas abre correção.
+- **3381-medida:** promovida e corrigida na #3497 (entrada acima). A 3339 segue tolerada.
 
 | Execução | Commit | Prova e linha | Erro |
 |---|---|---|---|
