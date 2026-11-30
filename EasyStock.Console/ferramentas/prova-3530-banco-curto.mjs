@@ -147,6 +147,11 @@ try {
       cobrar(await aberto(1), `${onde}: resumo abre com Enter`)
       const larguras = await grupo(1).evaluate((e) => [e.getBoundingClientRect().width, e.parentElement.getBoundingClientRect().width])
       cobrar(larguras[0] >= larguras[1] - 1, `${onde}: aberto ocupa a linha inteira (${Math.round(larguras[0])} de ${Math.round(larguras[1])} px)`)
+      const cartoes = await grupo(1).evaluate((e) => {
+        const caixa = e.getBoundingClientRect(), todos = [...e.querySelectorAll('article')].map((a) => a.getBoundingClientRect())
+        return { usado: Math.max(...todos.map((c) => c.right)) - caixa.left, linha: caixa.width, maior: Math.max(...todos.map((c) => c.width)) }
+      })
+      cobrar(cartoes.usado >= cartoes.linha - 8 && cartoes.maior <= 481, `${onde}: cartões do aberto aproveitam a linha (${Math.round(cartoes.usado)} de ${Math.round(cartoes.linha)} px, maior ${Math.round(cartoes.maior)})`)
       const botoes = grupo(1).getByRole('button', { name: 'Preparar briefing' })
       const dados = await grupo(1).innerText()
       cobrar(await botoes.count() === 4 && ['0 com uso confirmado', '0 fotos reais', '1 fotos no cardápio atual', 'Falta confirmar: 4:5, 9:16', 'Prova física'].every((t) => dados.includes(t)), `${onde}: dados e 4 "Preparar briefing" no grupo aberto`)
