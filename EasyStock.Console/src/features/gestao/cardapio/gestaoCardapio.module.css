@@ -142,7 +142,10 @@ button.abrirFoto:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--marca-claro)
 }
 
 @container (max-width: 620px) {
-  .busca { flex-wrap: wrap; gap: var(--e-2); }
+  /* #3540: com os seis filtros (#3510), vãos curtos para o primeiro prato aparecer cedo; os alvos não encolhem. */
+  .ferramentas { gap: var(--e-1); }
+  .linhaFiltros { row-gap: 0; }
+  .busca { flex-wrap: wrap; gap: var(--e-1) var(--e-2); }
   .campoBusca { flex-basis: 100%; }
   /* #3540: categoria (rótulo ao lado) e Novo prato dividem a linha. */
   .campoCategoria { flex: 1 1 0; }

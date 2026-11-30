@@ -20,11 +20,11 @@ const origem = process.env.CONSOLE_URL ?? servidor.resolvedUrls.local[0].replace
 const capturas = resolve(pastaConsole, '.build/3540')
 mkdirSync(capturas, { recursive: true })
 
-// Alturas medidas por esta prova antes da mudança (base f5e5ad2eb).
+// Alturas medidas por esta prova no master 08f7b2ff2, sem esta mudança (já com o filtro de alérgenos da #3510).
 const ANTES = {
   390: { itens: 7875, receitas: 7264, mista: 8796 },
-  360: { itens: 8310, receitas: 7317, mista: 9764 },
-  1366: { itens: 2380, receitas: 2258, mista: 3602 },
+  360: { itens: 8366, receitas: 7317, mista: 9764 },
+  1366: { itens: 2424, receitas: 2258, mista: 3602 },
   1912: { itens: 2325, receitas: 2258, mista: 2262 },
 }
 const TETO = { 390: { itens: 5800, receitas: 3750 }, 1912: { itens: 1441, receitas: 1400 } }
