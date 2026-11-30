@@ -2,10 +2,11 @@ using System.Text.RegularExpressions;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Services.Atendimento;
 
-public sealed record LinkCardapioConversaGerado(string Token, string Url, DateTime ExpiraEm, long NumeroComanda = 0);
+public sealed record LinkCardapioConversaGerado(string Token, string Url, DateTime ExpiraEm, long NumeroComanda = 0, bool Reaproveitado = false);
 
 /// <summary>Link do cardápio inexistente, vencido, já usado ou de conversa encerrada: 410.</summary>
 public sealed class LinkCardapioConversaIndisponivelException() : Exception(Orientacao)
@@ -21,6 +22,9 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
     IUnitOfWork? uow = null, IConversaRepository? conversas = null)
 {
     public const string ParametroToken = "c";
+
+    /// <summary>#3509: tempo mínimo para o cliente abrir a comanda e pedir; com menos que isso o link não é reenviado.</summary>
+    public static readonly TimeSpan TempoMinimoParaReenviar = TimeSpan.FromHours(2);
 
     /// <summary>Cria o link da conversa. Quem chama faz o commit (o turno do agente, na ferramenta).</summary>
     public async Task<LinkCardapioConversaGerado> GerarAsync(
@@ -58,6 +62,39 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
     public async Task<LinkCardapioConversa?> VigenteAsync(Guid empresaId, Guid conversaId, DateTime agora, CancellationToken ct = default) =>
         (await repository.ListarDaConversaAsync(empresaId, conversaId, agora - LinkCardapioConversa.Validade, ct))
             .Where(l => l.EstaValido(agora)).MaxBy(l => l.CriadoEm);
+
+    /// <summary>
+    /// #3509: por que o link não serve para reenviar (<c>perto_de_vencer</c> ou <c>outro_dia</c> em America/Sao_Paulo, o
+    /// mesmo dia que o rascunho acompanha); nulo quando serve.
+    /// </summary>
+    public static string? ImpedimentoDeReenvio(LinkCardapioConversa link, DateTime agora) =>
+        !link.EstaValido(agora) || link.ExpiraEm - agora < TempoMinimoParaReenviar ? "perto_de_vencer"
+        : HorarioBrasil.DataOperacional(link.CriadoEm) != HorarioBrasil.DataOperacional(agora) ? "outro_dia"
+        : null;
+
+    /// <summary>
+    /// #3509: o link vigente que já saiu e ainda serve, sem criar nem vencer nada. Nulo quando só um link novo resolve.
+    /// </summary>
+    public async Task<LinkCardapioConversaGerado?> ReaproveitarAsync(
+        IConversaRepository mensagens, Guid empresaId, Guid conversaId, DateTime agora, CancellationToken ct = default)
+    {
+        if (await VigenteAsync(empresaId, conversaId, agora, ct) is not { } link || ImpedimentoDeReenvio(link, agora) is not null)
+            return null;
+        var url = await UrlEntregueAsync(mensagens, link, ct);
+        return url is null ? null : new(url[(url.IndexOf('=') + 1)..], url, link.ExpiraEm, Reaproveitado: true);
+    }
+
+    /// <summary>
+    /// URL do link que saiu em mensagem sem falha. O banco guarda só o hash: link só gerado ou copiado devolve nulo.
+    /// </summary>
+    public static async Task<string?> UrlEntregueAsync(IConversaRepository mensagens, LinkCardapioConversa link, CancellationToken ct = default) =>
+        UrlEnviada((await SaidasDesdeOLinkAsync(mensagens, link, ct)).Select(m => m.Texto), link);
+
+    /// <summary>Mensagens de saída sem falha desde que o link nasceu; a falha assíncrona só conta depois do webhook.</summary>
+    public static async Task<IReadOnlyList<Mensagem>> SaidasDesdeOLinkAsync(
+        IConversaRepository mensagens, LinkCardapioConversa link, CancellationToken ct = default) =>
+        (await mensagens.ListarMensagensDepoisAsync(link.EmpresaId, link.ConversaId, link.CriadoEm.AddSeconds(-1), 500, ct))
+            .Where(m => m.Direcao == DirecaoMensagem.Saida && m.Status != StatusMensagem.Falhou).ToList();
 
     /// <summary>
     /// O texto leva a URL da comanda deste link (#2516). O banco guarda só o hash, então só a mensagem que saiu com o

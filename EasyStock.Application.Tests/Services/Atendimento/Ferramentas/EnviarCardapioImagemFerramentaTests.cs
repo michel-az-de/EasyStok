@@ -140,16 +140,51 @@ public class EnviarCardapioImagemFerramentaTests
     }
 
     [Fact]
-    public async Task ClientePedeOLinkDeNovo_ReenviaNovaEdicao()
+    public async Task ClientePedeOLinkDeNovo_ReenviaOMesmoLink()
     {
         var c = new Cenario(null);
-        await c.ExecutarAsync();
+        var primeiro = await c.ExecutarAsync();
 
         var json = await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(15)));
 
         json.GetProperty("enviado").GetBoolean().Should().BeTrue();
+        json.GetProperty("link").GetString().Should().Be(primeiro.GetProperty("link").GetString());
         await c.Cloud.Received(2).EnviarTextoAsync(c.Conversa.ContatoIdExterno, Arg.Any<string>(), null, Arg.Any<CancellationToken>());
-        c.Links.Links.Should().HaveCount(2);
+        c.Links.Links.Should().ContainSingle().Which.ExpiraEm.Should().Be(Agora.AddHours(24));
+    }
+
+    /// <summary>#3509: o mesmo link não muda de idade; o intervalo mínimo conta do último envio (#2516).</summary>
+    [Fact]
+    public async Task ReenvioDoMesmoLink_TambemRespeitaOIntervalo()
+    {
+        var c = new Cenario(null);
+        await c.ExecutarAsync();
+        await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(15)));
+
+        var json = await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(17)));
+
+        json.GetProperty("motivo").GetString().Should().Be("comanda_recem_enviada");
+    }
+
+    /// <summary>
+    /// #3509: reaproveita com 2 h ou mais no mesmo dia de America/Sao_Paulo. Casos: restam 2h00, restam 1h59
+    /// (mesmo dia) e restam 23h00 já no dia seguinte.
+    /// </summary>
+    [Theory]
+    [InlineData(3, 22 * 60, true)]
+    [InlineData(3, 22 * 60 + 1, false)]
+    [InlineData(2, 60, false)]
+    public async Task ReenvioReaproveitaSoComFolgaNoMesmoDia(int horaUtc, int minutosDepois, bool reaproveita)
+    {
+        var c = new Cenario(null);
+        var criado = new DateTime(2026, 9, 30, horaUtc, 30, 0, DateTimeKind.Utc);
+        var primeiro = await c.ExecutarAsync(contexto: c.NovoContexto(criado));
+
+        var json = await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(criado.AddMinutes(minutosDepois)));
+
+        json.GetProperty("enviado").GetBoolean().Should().BeTrue();
+        (json.GetProperty("link").GetString() == primeiro.GetProperty("link").GetString()).Should().Be(reaproveita);
+        c.Links.Links.Should().HaveCount(reaproveita ? 1 : 2);
     }
 
     /// <summary>
@@ -203,7 +238,8 @@ public class EnviarCardapioImagemFerramentaTests
     {
         var c = new Cenario(null);
         await c.ExecutarAsync();
-        await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(15)));
+        // #3509: o reenvio reaproveita; o segundo link só nasce por geração explícita.
+        await c.Servico.GerarAsync(c.Storefront.EmpresaId, c.Conversa.Id, Agora.AddMinutes(15));
         c.Cloud.ClearReceivedCalls();
 
         var json = await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(30)));

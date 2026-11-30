@@ -33,7 +33,7 @@ public sealed class EnviarCardapioImagemFerramenta(
 
     public async Task<string> ExecutarAsync(ContextoTurnoAgente contexto, JsonElement entrada, CancellationToken ct = default)
     {
-        // #2516: cada envio gera link novo e vence o anterior; item dito na conversa não é motivo para reenviar.
+        // #2516: item dito na conversa não é motivo para reenviar. #3509: o reenvio usa o mesmo link enquanto ele serve.
         var reenviar = entrada.ValueKind == JsonValueKind.Object
             && entrada.TryGetProperty("reenviar", out var r) && r.ValueKind == JsonValueKind.True;
         // #3340 (R2I-07): o cliente que não consegue usar a comanda recebe um reenvio; o segundo na janela vai para a equipe.
@@ -45,7 +45,7 @@ public sealed class EnviarCardapioImagemFerramenta(
                 motivo = "comanda_nao_funcionou",
                 orientacao = "A comanda já foi reenviada nesta conversa e o cliente segue sem conseguir usar. Use escalar_para_dona agora; não diga que o link vai chegar.",
             });
-        if (await ComandaEntregueAsync(contexto, ct) is { } entregue)
+        if (await UltimoEnvioDaComandaAsync(contexto, ct) is { } ultimoEnvio)
         {
             if (!reenviar)
                 return FerramentaJson.Serializar(new
@@ -55,7 +55,7 @@ public sealed class EnviarCardapioImagemFerramenta(
                     orientacao = "O cliente já recebeu a comanda e ela continua aberta. Responda na conversa ao que ele disse; ele marca os itens no mesmo link. " +
                         "Use reenviar=true só se ele pedir o link de novo ou disser que não abre.",
                 });
-            if (contexto.Agora - entregue.CriadoEm < IntervaloMinimoReenvio)
+            if (contexto.Agora - ultimoEnvio < IntervaloMinimoReenvio)
                 return FerramentaJson.Serializar(new
                 {
                     enviado = false,
@@ -65,7 +65,8 @@ public sealed class EnviarCardapioImagemFerramenta(
                 });
         }
 
-        var link = (await linkCardapio.GerarAsync(contexto.EmpresaId, contexto.Conversa.Id, contexto.Agora, ct)).Url;
+        var link = (await linkCardapio.ReaproveitarAsync(conversaRepository, contexto.EmpresaId, contexto.Conversa.Id, contexto.Agora, ct)
+            ?? await linkCardapio.GerarAsync(contexto.EmpresaId, contexto.Conversa.Id, contexto.Agora, ct)).Url;
         var storefront = await storefrontRepository.GetByEmpresaAsync(contexto.EmpresaId, ct);
         var conversa = contexto.Conversa;
         var titulo = conversa.NumeroComanda > 0 ? $"Comanda #{conversa.NumeroComanda}" : "Sua comanda pessoal";
@@ -94,16 +95,15 @@ public sealed class EnviarCardapioImagemFerramenta(
     }
 
     /// <summary>
-    /// Comanda vigente que chegou ao cliente (#2516): link gerado no inbox para copiar, ou gravado quando o envio ao WhatsApp
-    /// falhou, não conta. Só a mensagem de saída que levou o token, sem falha, prova o envio.
+    /// Quando a comanda vigente chegou ao cliente pela última vez (#2516): link gerado no inbox para copiar, ou gravado
+    /// quando o envio ao WhatsApp falhou, não conta. Só a mensagem de saída que levou o token, sem falha, prova o envio.
     /// </summary>
-    private async Task<LinkCardapioConversa?> ComandaEntregueAsync(ContextoTurnoAgente contexto, CancellationToken ct)
+    private async Task<DateTime?> UltimoEnvioDaComandaAsync(ContextoTurnoAgente contexto, CancellationToken ct)
     {
         if (await linkCardapio.VigenteAsync(contexto.EmpresaId, contexto.Conversa.Id, contexto.Agora, ct) is not { } vigente)
             return null;
-        var mensagens = await conversaRepository.ListarMensagensDepoisAsync(
-            contexto.EmpresaId, contexto.Conversa.Id, vigente.CriadoEm.AddSeconds(-1), 500, ct);
-        return mensagens.Any(m => m.Direcao == DirecaoMensagem.Saida && m.Status != StatusMensagem.Falhou
-            && LinkCardapioConversaService.LevaOLink(m.Texto, vigente)) ? vigente : null;
+        return (await LinkCardapioConversaService.SaidasDesdeOLinkAsync(conversaRepository, vigente, ct))
+            .Where(m => LinkCardapioConversaService.LevaOLink(m.Texto, vigente))
+            .Max(m => (DateTime?)m.EnviadaEm);
     }
 }

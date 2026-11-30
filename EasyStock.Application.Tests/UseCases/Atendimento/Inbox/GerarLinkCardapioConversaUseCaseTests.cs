@@ -5,6 +5,7 @@ using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Tests.Services.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Time.Testing;
 
@@ -47,6 +48,55 @@ public class GerarLinkCardapioConversaUseCaseTests
         _links.Links.Should().ContainSingle(l => l.ConversaId == conversa.Id && l.EmpresaId == EmpresaId);
         await _unitOfWork.Received(1).CommitAsync();
     }
+
+    [Fact]
+    public async Task ConversaEncerrada_RecusaSemGerarLink()
+    {
+        var conversa = Conversa.Abrir(EmpresaId, "5511999998888", Agora, "Maria");
+        conversa.Encerrar(Agora);
+        _conversas.ObterPorIdAsync(EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+
+        var acao = () => _useCase.ExecuteAsync(EmpresaId, conversa.Id);
+
+        await acao.Should().ThrowAsync<RegraDeDominioVioladaException>();
+        _links.Links.Should().BeEmpty();
+        await _unitOfWork.DidNotReceive().CommitAsync();
+    }
+
+    [Fact]
+    public async Task LinkVigenteJaEnviado_DevolveOMesmoSemCriarNemVencer()
+    {
+        var conversa = Conversa.Abrir(EmpresaId, "5511999998888", Agora, "Maria");
+        _conversas.ObterPorIdAsync(EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        var primeiro = await _useCase.ExecuteAsync(EmpresaId, conversa.Id);
+        Enviado(conversa, primeiro.Url);
+
+        var segundo = await _useCase.ExecuteAsync(EmpresaId, conversa.Id);
+
+        segundo.Url.Should().Be(primeiro.Url);
+        segundo.Token.Should().Be(primeiro.Token);
+        _links.Links.Should().ContainSingle().Which.ExpiraEm.Should().Be(Agora.AddHours(24));
+        await _unitOfWork.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task NovoExplicito_VenceOAnteriorEGeraOutro()
+    {
+        var conversa = Conversa.Abrir(EmpresaId, "5511999998888", Agora, "Maria");
+        _conversas.ObterPorIdAsync(EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        var primeiro = await _useCase.ExecuteAsync(EmpresaId, conversa.Id);
+        Enviado(conversa, primeiro.Url);
+
+        var segundo = await _useCase.ExecuteAsync(EmpresaId, conversa.Id, novo: true);
+
+        segundo.Url.Should().NotBe(primeiro.Url);
+        segundo.Reaproveitado.Should().BeFalse();
+        _links.Links.Should().HaveCount(2).And.ContainSingle(l => l.EstaValido(Agora));
+    }
+
+    private void Enviado(Conversa conversa, string url) =>
+        _conversas.ListarMensagensDepoisAsync(EmpresaId, conversa.Id, Arg.Any<DateTime?>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns([Mensagem.Saida(EmpresaId, conversa.Id, AutorMensagem.Agente, Agora, TipoConteudoMensagem.Texto, $"Sua comanda: {url}")]);
 
     [Fact]
     public async Task ConversaDeOutraEmpresa_NaoGravaLink()
