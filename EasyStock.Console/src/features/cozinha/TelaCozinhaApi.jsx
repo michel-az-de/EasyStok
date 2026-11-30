@@ -9,6 +9,8 @@ import {
   respostaAoSoltarKds, textoDaCozinhaVazia,
 } from '../../dominio/kds'
 import { ORDEM_DAS_LINHAS, nomeDoPedido } from '../../dominio/pedido'
+import { estaNaFila } from '../../dominio/pedidoDoLink'
+import { HASH_COZINHA } from '../../dominio/rota'
 import { useCozinhaApi } from '../../aplicacao/useCozinhaApi'
 import { METODOS_NA_PORTA, metodoSugeridoNaPorta } from '../../aplicacao/recebimentoNaEntrega'
 import { trocoDaPorta } from '../../dominio/roteiroDoDia'
@@ -25,6 +27,7 @@ import { CartaoKds, CartaoKdsErguido } from './CartaoKds'
 import { ComandaKds } from './ComandaKds'
 import { FaixaColunas } from './FaixaColunas'
 import { FeedbackArrasto } from './FeedbackArrasto'
+import { PedidoDoLink } from './PedidoDoLink'
 import { colisaoPorColuna, coordenadasEntreColunas } from './arrastoEntreColunas'
 import css from './cozinha.module.css'
 
@@ -66,7 +69,7 @@ const INSTRUCOES = {
     + ' Espaço ou Enter solta e Esc cancela. Só a coluna do próximo passo aceita o pedido.',
 }
 
-export function TelaCozinhaApi({ linhas }) {
+export function TelaCozinhaApi({ linhas, pedidoDoLinkId = null, renderizarPedido }) {
   const agora = useRelogio(ABERTURA, undefined, { real: true })
   // #1474: o pedido pago para amanhã não aparecia em lugar nenhum. Hoje ou Amanhã, como em
   // Entregas do dia; a API recebe a data só quando não é hoje.
@@ -98,6 +101,16 @@ export function TelaCozinhaApi({ linhas }) {
   )
 
   const lista = pedidos ?? []
+  // #3539: o link do aviso decide uma vez, com a fila lida: no quadro abre a comanda; fora dele, o detalhe com o motivo.
+  const [link, setLink] = useState(null)
+  if ((link?.id ?? null) !== pedidoDoLinkId && (!pedidoDoLinkId || pedidos !== null)) {
+    const noQuadro = Boolean(pedidoDoLinkId) && estaNaFila(lista, pedidoDoLinkId)
+    setLink(pedidoDoLinkId ? { id: pedidoDoLinkId, noQuadro } : null)
+    setAbertoId(noQuadro ? pedidoDoLinkId : null)
+  }
+  // Sair do pedido do link tira o id do endereço, sem entrada nova no histórico: recarregar não reabre.
+  const fecharLink = () => window.location.replace(HASH_COZINHA)
+  const fecharComanda = () => { setAbertoId(null); if (abertoId === pedidoDoLinkId) fecharLink() }
   const filaDeCanhotos = impressoesDaCozinha(impressoes, lista)
   // #1632: o topo da fila também sai pelo impresso da API (papel do aparelho); confirma igual ao PDF.
   const topoDaFila = filaDeCanhotos[0] ?? null
@@ -283,7 +296,13 @@ export function TelaCozinhaApi({ linhas }) {
           pedido={aberto} agora={agora} linhas={linhas} movendo={movendo.has(aberto.id)} erro={erro}
           aoAvancar={avancar} aoReimprimir={reimprimir} aoLimparErro={limparErro}
           adiado={adiados.get(aberto.id) ?? null} aoDesfazer={desfazerAvanco}
-          aoFechar={() => setAbertoId(null)}
+          aoFechar={fecharComanda}
+        />
+      )}
+      {link && !link.noQuadro && link.id === pedidoDoLinkId && (
+        <PedidoDoLink
+          key={link.id} id={link.id} naFila={estaNaFila(lista, link.id)} amanha={amanha}
+          aoFechar={fecharLink} aoMudar={recarregar} renderizarPedido={renderizarPedido}
         />
       )}
     </div>
