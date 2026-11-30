@@ -1,0 +1,74 @@
+// #3537: regras do Novo pedido em tela cheia. Puras: a tela exibe e a aplicação lê e grava.
+import { janelaDoId } from './agendaDeEntrega'
+import { CAMPOS_CLIENTE, documentoNaTela, reconferirCadastroCliente, telefoneNaTela } from './cadastros'
+import { erroDoCelular } from './celularDoPedido'
+import { MEIOS_NA_ENTREGA, MEIO_PIX_DIRETO, MOTIVO_BAIXA_SEM_APROVACAO, baixaEsperaAprovacao } from './cobranca'
+import { saldoApi } from './pagamento'
+
+// Cliente (CL) é quem tem pedido que vale; o resto é Lead (LD). Sem `ehCliente` na resposta, conta os pedidos.
+export const seloDoCadastro = (cliente) => ((cliente?.ehCliente ?? cliente?.orderCount > 0) ? 'CL' : 'LD')
+
+// Opção do combo (formato de `BuscaComSugestoes`). A lista de clientes não traz bairro: vai o endereço.
+export const opcaoDoCliente = (cliente) => ({
+  id: cliente.id,
+  rotulo: `${seloDoCadastro(cliente)} · ${cliente.nome}`,
+  descricao: [telefoneNaTela(cliente.telefone), cliente.endereco].filter(Boolean).join(' · '),
+  item: cliente,
+})
+
+const aparado = (valor) => String(valor ?? '').trim()
+const COMO_NA_TELA = { telefone: telefoneNaTela, documento: documentoNaTela }
+
+// O PATCH do cliente troca o cadastro inteiro. `visto` é o detalhe que a tela carregou, `tela` o que ela mostra e
+// `detalhe` o relido antes de salvar: só o campo mudado na tela passa por cima dele. `null` = nada a salvar.
+export function mesclarCadastro({ visto, tela, detalhe }) {
+  const mudados = Object.keys(CAMPOS_CLIENTE).filter((campo) => {
+    const ler = COMO_NA_TELA[campo] ?? aparado
+    return campo in tela && ler(tela[campo]) !== ler(visto[campo])
+  })
+  if (mudados.length === 0) return null
+  const dados = { ...visto, ...Object.fromEntries(mudados.map((campo) => [campo, tela[campo]])) }
+  return reconferirCadastroCliente({ dados, inicial: visto }, detalhe).dados
+}
+
+// Cadastro que não salvou barra o pedido: ele sairia com o dado antigo.
+export const motivoDoCadastroNaoSalvo = (erro) => (erro?.codigo === 'CLIENTE_ALTERADO'
+  ? 'O cadastro mudou em outro lugar e o pedido não foi gerado. Confira os dados e gere de novo.'
+  : `O cadastro não foi salvo e o pedido não foi gerado. ${erro?.message ?? 'Tente de novo.'}`)
+
+// A data é a da janela escolhida, sem pedir de novo; o filtro "Ver janelas do dia" manda enquanto preenchido.
+export const dataNoCampo = (filtro, janela) => filtro || (janelaDoId(janela)?.data ?? '')
+
+// Digitando o ano, o campo emite 0002, 0020 e 0202: só outra data de ano inteiro desfaz a escolha.
+const DATA_COMPLETA = /^20\d{2}-\d{2}-\d{2}$/
+export const dataLimpaAJanela = (data, janela) => Boolean(janela) && DATA_COMPLETA.test(data) && data !== janelaDoId(janela)?.data
+
+export const SEM_CELULAR = 'A cliente não será avisada: falta o celular'
+const pagaPorLink = (meio) => !MEIOS_NA_ENTREGA.has(meio) && meio !== MEIO_PIX_DIRETO
+
+// Por onde o cliente é avisado. Link online: o resumo sai com o pedido (`enviarAoCliente`). Demais: o recibo é
+// pedido à parte, depois de gerar ou, no Pago agora, depois da baixa. Sem celular nem número do WhatsApp, nada sai.
+export function avisoAoCliente({ avisar, telefone = null, canal = null, telefoneCanal = null, meio = null, pagoAgora = false }) {
+  const nada = { enviarAoCliente: false, recibo: null, motivo: null }
+  if (!avisar) return nada
+  if (erroDoCelular(telefone) && !(canal === 'WhatsApp' && telefoneCanal)) return { ...nada, motivo: SEM_CELULAR }
+  if (!pagoAgora && pagaPorLink(meio)) return { ...nada, enviarAoCliente: true }
+  return { ...nada, recibo: pagoAgora ? 'depois_de_pagar' : 'depois_de_gerar' }
+}
+
+// Pago agora nasce "na entrega": sem link e sem a observação de dinheiro e troco. A baixa vem em seguida.
+export const meioDoPedido = (meio, pagoAgora) => (pagoAgora ? 'maquininha' : meio ?? null)
+
+// O que fazer antes de cada tentativa de baixa (a primeira e as repetições), com o pedido relido da API. Só
+// `registrar` lança, e só o saldo: pagamento que a resposta perdida escondeu aparece aqui como `pago`.
+export function passoDoPagoAgora(pedido) {
+  if (!pedido?.pedidoId || typeof pedido.totalApi !== 'number') {
+    return { acao: 'conferir', motivo: 'Não deu para conferir os pagamentos do pedido. Nada foi lançado agora; tente de novo.' }
+  }
+  if (pedido.statusApi === 'cancelado') return { acao: 'parar', motivo: 'O pedido foi cancelado. Nenhum pagamento foi lançado.' }
+  if (pedido.statusDesconhecido) return { acao: 'parar', motivo: 'Situação do pedido desconhecida. Confira em Pedidos antes de receber.' }
+  const valor = saldoApi(pedido)
+  if (valor === 0) return { acao: 'pago' }
+  if (baixaEsperaAprovacao(pedido)) return { acao: 'parar', motivo: MOTIVO_BAIXA_SEM_APROVACAO }
+  return { acao: 'registrar', valor }
+}

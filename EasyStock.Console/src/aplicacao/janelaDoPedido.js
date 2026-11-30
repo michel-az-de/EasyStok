@@ -2,6 +2,7 @@ import { disponivelHoje, itemPorSku } from '../dominio/cardapio'
 import { telefoneNaTela } from '../dominio/cadastros'
 import { erroDoCelular } from '../dominio/celularDoPedido'
 import { identidadeDaEdicao } from '../dominio/identidadeDaEdicao'
+import { SEM_CELULAR } from '../dominio/novoPedido'
 import { pedidoEncerrado } from '../dominio/pedido'
 import { temRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 
@@ -129,7 +130,7 @@ export async function cadastrarEnderecoDaJanela({ acoes, conversa, texto }) {
 export const avisoSemCelular = (conversa, enviarAoCliente) => {
   if (!enviarAoCliente) return null
   const cliente = conversa?.cliente ?? {}
-  return cliente.telefone || (conversa?.canal === 'WhatsApp' && cliente.telefoneCanal) ? null : 'A cliente não será avisada: falta o celular'
+  return cliente.telefone || (conversa?.canal === 'WhatsApp' && cliente.telefoneCanal) ? null : SEM_CELULAR
 }
 
 // Atalho do aviso: grava o celular no cadastro pelo mesmo `editarDadoCliente('telefone')` da Ficha, com a regra do #2930.

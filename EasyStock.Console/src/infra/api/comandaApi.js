@@ -1,4 +1,5 @@
 import { API_BASE } from '../fonteDados'
+import { janelaDoId } from '../../dominio/agendaDeEntrega'
 import { urlDeExibicaoDaFoto } from '../../dominio/vitrineCardapio'
 import { partesDoSku, skuDaPorcao } from '../../dominio/cardapio'
 import { comChavesUnicas } from '../../dominio/pedido'
@@ -51,10 +52,7 @@ function rotuloDoDia(data) {
 
 // A janela da API tem data; o id do console junta os dois para o pedido saber o que reservar.
 export const idDaJanela = (janelaId, data) => `${janelaId}|${data}`
-export function janelaDoId(id) {
-  const [janelaId, data] = String(id ?? '').split('|')
-  return janelaId && data ? { janelaId, data } : null
-}
+export { janelaDoId }
 
 export const janelaDaApi = (j) => ({
   id: idDaJanela(j.janelaId, j.data),
