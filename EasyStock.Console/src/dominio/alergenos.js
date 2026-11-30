@@ -34,16 +34,19 @@ export const ALERGENOS_RDC = [
   { item: 18, chave: 'latex', termo: 'látex natural', etiqueta: 'outros', acha: /\blatex\b/ },
 ]
 
+// "cacao" sem acento é cacau no contexto de chocolate; "cação", com acento, segue peixe (#3510).
+const CACAU_SEM_ACENTO = /((?<![a-zà-ú])(?:nibs|manteiga|liquor|p[oó]|chocolate)[ -]+(?:de[ -]+)?|\d ?% ?(?:de )?)cacao(?![a-zà-ú])|(?<![a-zà-ú])cacao(?=[ -]+(?:em[ -]+)?p[oó](?![a-zà-ú]))/g
+
 const normalizar = (texto) => String(texto ?? '').normalize('NFC').toLowerCase()
-  // Antes de tirar o acento: "peças" não é pecã.
+  // Antes de tirar o acento: "peças" não é pecã e "cação" não é cacau.
   .replace(/pecãs?(?![a-zà-ú])/g, 'pecan')
+  .replace(CACAU_SEM_ACENTO, '$1cacau')
   .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[-–]/g, ' ').replace(/[ \t]+/g, ' ')
 
 // Nome que engana: o que vale é a base ("leite de coco" é coco, "farinha de arroz" é arroz).
 const TROCAS = [
-  // "cacao" também é "cação" sem acento: só vira cacau no contexto de chocolate.
-  [/\b((?:nibs|manteiga|liquor|po|chocolate) (?:de )?|\d ?% ?)cacao\b/g, '$1cacau'],
-  [/\b(cervejas?|passas|uvas?|mostarda) claras?\b/g, '$1'],
+  [/\b(cervejas?|passas|uvas?(?: passas?)?|mostarda) claras?\b/g, '$1'],
+  [/\b(pimentao|pimentoes) pintados?\b/g, '$1'],
   [/\b(sem|zero|livre de|isent[oa]s? de) lactose\b/g, ''],
   [/\btrigo sarraceno\b/g, 'sarraceno'],
   [/\b(noz|nozes) moscada\b/g, 'moscada'],
@@ -178,14 +181,15 @@ export function divergenciaDaFicha(ficha, texto) {
 }
 
 // Só acrescenta no fim: o que a pessoa escreveu fica como está. Depois de "sem", "não" ou "pode conter",
-// emendar com vírgula inverteria ou enfraqueceria a frase, então abre outra. `null`: não cabe.
+// emendar com vírgula inverteria ou enfraqueceria a frase, então abre outra, sem o "e" ou a vírgula que
+// ficou solto no fim (#3510). `null`: não cabe.
 export function acrescentarAlergeno(atual, termo) {
   const base = String(atual ?? '').trimEnd()
   const ultima = normalizar(base.split(/[.;!?\n]/).at(-1))
   let novo
   if (!base) novo = termo.charAt(0).toUpperCase() + termo.slice(1)
   else if (/[.;!?]$/.test(base)) novo = `${base} Contém ${termo}`
-  else if (RESSALVA.test(ultima)) novo = `${base}. Contém ${termo}`
+  else if (RESSALVA.test(ultima)) novo = `${base.replace(/(\s+e|\s*[,:])+$/i, '')}. Contém ${termo}`
   else if (/([,:]|(^|\s)(e|cont[eé]m))$/i.test(base)) novo = `${base} ${termo}`
   else novo = `${base}, ${termo}`
   return novo.length <= LIMITE_ALERGENOS ? novo : null

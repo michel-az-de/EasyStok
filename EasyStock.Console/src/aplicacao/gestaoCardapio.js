@@ -1,6 +1,7 @@
 import { podeMover } from '../dominio/cardapio'
+import { podeEstarNaFilaDeAlergenos } from '../dominio/filtroDoCardapio'
 import {
-  definirArquivado, definirDisponibilidade, definirVisivel, itemGestaoDaApi, listarGestao, moverItem, validarItem,
+  definirArquivado, definirDisponibilidade, definirVisivel, itemGestaoDaApi, listarGestao, moverItem, obterItem, validarItem,
 } from '../infra/api/cardapioApi'
 import { dicaDoPrato } from '../infra/api/acervoApi'
 
@@ -11,6 +12,24 @@ import { dicaDoPrato } from '../infra/api/acervoApi'
 export const pedirDicaDoPrato = (sku) => dicaDoPrato(sku)
 
 export const lerGestao = async () => ((await listarGestao()) ?? []).map(itemGestaoDaApi)
+
+// #3510: a lista da gestão não traz os alérgenos; vêm do detalhe, só de quem pode estar na fila, poucos por
+// vez. Uma leitura que falha derruba o conjunto: número pela metade enganaria.
+export async function lerAlergenos(itens, { ler = obterItem, vivo = () => true, juntas = 6 } = {}) {
+  const restantes = itens.filter(podeEstarNaFilaDeAlergenos)
+  const lidos = {}
+  const trabalhar = async () => {
+    while (restantes.length && vivo()) {
+      const { sku } = restantes.shift()
+      lidos[sku] = (await ler(sku))?.alergenos ?? ''
+    }
+  }
+  await Promise.all(Array.from({ length: juntas }, () => trabalhar().catch((erro) => {
+    restantes.length = 0
+    throw erro
+  })))
+  return lidos
+}
 
 export function criarGestaoCardapio({ obterItens, recarregar, aoErro }) {
   const gravar = async (chamada) => {
