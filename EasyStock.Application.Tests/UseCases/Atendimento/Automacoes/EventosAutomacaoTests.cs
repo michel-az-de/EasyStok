@@ -101,6 +101,25 @@ public class EventosAutomacaoTests
         await pedidos.DidNotReceiveWithAnyArgs().GetByIdAsync(default, default);
     }
 
+    // #3513: o flag do comando chega ao evento publicado (sem ele o handler volta a despedir).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EncerrarPublicaODespedidaNoConsoleDoComando(bool noConsole)
+    {
+        var conversas = Substitute.For<IConversaRepository>();
+        var publicador = Substitute.For<IPublicadorEventoIntegracao>();
+        var aberta = Conversa.Abrir(_empresaId, "5511988887777", DateTime.UtcNow);
+        conversas.ObterPorIdComLockAsync(_empresaId, aberta.Id, Arg.Any<CancellationToken>()).Returns(aberta);
+
+        await new GerenciarConversaAtendimentoUseCase(conversas, new FakeUnitOfWork(), publicador)
+            .EncerrarAsync(new AcaoConversaCommand(_empresaId, Guid.NewGuid(), aberta.Id, DespedidaNoConsole: noConsole));
+
+        await publicador.Received(1).PublicarAsync(_empresaId, ConversaEncerradaEvent.TipoEvento, "Conversa", aberta.Id,
+            Arg.Is<ConversaEncerradaEvent>(e => e.DespedidaNoConsole == noConsole), Arg.Any<int>(), Arg.Any<string?>(),
+            Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
     // #3513: o console decidiu a despedida no modal (mandou o texto ou desmarcou a caixa); o servidor não despede de novo.
     [Fact]
     public async Task EncerramentoDecididoNoConsoleNaoDisparaADespedida()
