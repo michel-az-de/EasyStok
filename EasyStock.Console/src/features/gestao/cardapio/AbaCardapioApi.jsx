@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
 import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
@@ -255,7 +255,12 @@ export function AbaCardapioApi({ renderizarEditor }) {
           {legenda.length > 0 && <p className={css.nota}>{legenda.map((l) => <span key={l.codigo}><strong>{l.rotulo}:</strong> {l.texto}.</span>)}</p>}
         </div>
       )}
-      {editor && renderizarEditor?.({ ...editor, aoFechar: () => setEditor(null), aoSalvar: gestao.recarregar })}
+      {/* #3518: um editor por prato. Sem a chave, trocar de prato reaproveitava o editor e o id do anterior. */}
+      {editor && (
+        <Fragment key={editor.item?.sku ?? 'novo'}>
+          {renderizarEditor?.({ ...editor, aoFechar: () => setEditor(null), aoSalvar: gestao.recarregar })}
+        </Fragment>
+      )}
     </div>
   )
 }

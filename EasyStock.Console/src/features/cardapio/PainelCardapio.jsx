@@ -799,6 +799,8 @@ export function PainelCardapio({
 
       {modal && (
         <EditorItemCardapio
+          // #3518: um editor por prato, para o id nunca ser o de outro.
+          key={modal.modo === 'editar' ? modal.item.sku : 'novo'}
           item={modal.modo === 'editar' ? modal.item : null}
           aoFechar={() => setModal(null)}
         />

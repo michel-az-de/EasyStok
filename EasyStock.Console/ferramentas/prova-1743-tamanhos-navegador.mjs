@@ -119,6 +119,15 @@ try {
     await page.getByText('Soltar aqui', { exact: true }).waitFor()
     await page.mouse.up()
     await page.getByRole('button', { name: 'Anotação para Lasanha Bolonhesa Clássica 800 g', exact: true }).waitFor()
+    // #3054: o dnd-kit engole todo clique por 50 ms depois de soltar; sem esta espera o "Somar 1 kg" se perdia.
+    await page.waitForFunction(() => {
+      const sonda = document.body.appendChild(document.createElement('i'))
+      let chegou = false
+      sonda.addEventListener('click', () => { chegou = true })
+      sonda.click()
+      sonda.remove()
+      return chegou
+    })
     await page.getByRole('button', { name: 'Somar Lasanha Bolonhesa Clássica 1 kg no pedido', exact: true }).click()
     // #2982: `.count()` não espera; a linha de 1 kg precisa existir antes da contagem lá embaixo.
     await page.getByRole('button', { name: 'Anotação para Lasanha Bolonhesa Clássica 1 kg', exact: true }).waitFor()
