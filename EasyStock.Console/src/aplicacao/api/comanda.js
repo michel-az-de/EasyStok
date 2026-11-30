@@ -412,7 +412,11 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     // Janelas com vaga no prazo dos itens da comanda (S16). Promessa direta para a tela.
     carregarJanelasComanda: (itens, data = '') => listarJanelas({ itens, dataInicio: data || null, dataFim: data || null }),
 
-    gerarPedido: (id, meio = null, enviarAoCliente = true) => criarPedido(id, meio, enviarAoCliente),
+    // #3537: o Novo pedido manda o endereço salvo escolhido; ele entra no corpo só deste registro.
+    gerarPedido: (id, meio = null, enviarAoCliente = true, { enderecoId } = {}) => {
+      const pedido = pedidoDe(id)
+      return criarPedido(id, meio, enviarAoCliente, enderecoId && pedido ? { ...pedido, enderecoId } : pedido)
+    },
 
     // Com pedido criado, trocar o meio é a troca de forma da S11: online ↔ na entrega.
     // #1683: entre Pix e cartão por link o EasyStok não faz nada (é o mesmo link); a tela não

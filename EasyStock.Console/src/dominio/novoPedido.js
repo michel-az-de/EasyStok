@@ -2,6 +2,7 @@
 import { janelaDoId } from './agendaDeEntrega'
 import { CAMPOS_CLIENTE, documentoNaTela, reconferirCadastroCliente, telefoneNaTela } from './cadastros'
 import { erroDoCelular } from './celularDoPedido'
+import { linhaDoEndereco } from './fichaCliente'
 import { MEIOS_NA_ENTREGA, MEIO_PIX_DIRETO, MOTIVO_BAIXA_SEM_APROVACAO, baixaEsperaAprovacao } from './cobranca'
 import { saldoApi } from './pagamento'
 
@@ -35,6 +36,16 @@ export function mesclarCadastro({ visto, tela, detalhe }) {
 export const motivoDoCadastroNaoSalvo = (erro) => (erro?.codigo === 'CLIENTE_ALTERADO'
   ? 'O cadastro mudou em outro lugar e o pedido não foi gerado. Confira os dados e gere de novo.'
   : `O cadastro não foi salvo e o pedido não foi gerado. ${erro?.message ?? 'Tente de novo.'}`)
+
+// Endereço do pedido: a escolha feita (`null` = digitado) enquanto estiver no cadastro; senão o padrão salvo.
+export function escolhaDeEndereco(enderecos, escolha) {
+  if (escolha === null || enderecos.some((e) => e.id === escolha)) return escolha
+  return enderecos.find((e) => e.padrao)?.id ?? null
+}
+export function textoDoEnderecoSalvo(endereco) {
+  const { principal, detalhe } = linhaDoEndereco(endereco)
+  return [principal, detalhe].filter(Boolean).join(' · ')
+}
 
 // A data é a da janela escolhida, sem pedir de novo; o filtro "Ver janelas do dia" manda enquanto preenchido.
 export const dataNoCampo = (filtro, janela) => filtro || (janelaDoId(janela)?.data ?? '')

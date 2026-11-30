@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { useBuscaDeClientes } from '../../aplicacao/clienteDoNovoPedido'
+import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
+import { BuscaComSugestoes } from '../../componentes/BuscaComSugestoes'
+import { CampoTexto } from '../../componentes/Campo'
+import { seloDoCadastro, textoDoEnderecoSalvo } from '../../dominio/novoPedido'
+import css from './clienteDoPedido.module.css'
+
+const CAMPOS = [
+  { campo: 'nome', rotulo: 'Nome do cadastro' },
+  { campo: 'telefone', rotulo: 'Telefone do cadastro', type: 'tel', inputMode: 'tel' },
+  { campo: 'email', rotulo: 'E-mail', type: 'email' },
+  { campo: 'documento', rotulo: 'CPF ou CNPJ' },
+]
+
+// #3537: topo do Novo pedido. À esquerda o combo que escolhe (ou troca) o cliente, com selo LD ou CL; ao lado, o
+// cadastro e os endereços dele. `campoDoCelular` vem de quem compõe a janela: cadastro sem telefone pede o celular.
+export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolherEndereco, campoDoCelular, ocupado }) {
+  const novoPedido = useNovoPedidoDoCliente()
+  const [termo, digitar] = useState('')
+  const busca = useBuscaDeClientes(termo)
+  const [semCelular, pedirCelular] = useState(null)
+  const escolher = (cliente) => {
+    digitar('')
+    pedirCelular(null)
+    if (ocupado || cliente.id === clienteId) return
+    if (cliente.telefone) novoPedido.iniciar(cliente.id, { nome: cliente.nome })
+    else pedirCelular(cliente)
+  }
+  const { visto, tela, enderecos } = cadastro
+  // O selo só aparece quando o detalhe diz se há pedido; sem essa resposta, "LD" seria chute.
+  const temSelo = visto && (visto.ehCliente !== undefined || visto.orderCount !== undefined)
+  return (
+    <section className={css.cliente} aria-label="Cliente do pedido">
+      <div className={css.busca}>
+        <BuscaComSugestoes rotulo="Buscar cliente" placeholder="Nome, telefone ou documento" valor={termo} aoMudar={digitar}
+          opcoes={busca.opcoes} carregando={busca.carregando} aoEscolher={escolher} />
+        {busca.vazia && <p className={css.apoio} role="status">Nenhum cliente ativo com esta busca.</p>}
+        {busca.erro && <p className={css.erro} role="alert">{busca.erro}</p>}
+        <p className={css.atual}>{temSelo && <span className={css.selo}>{seloDoCadastro(visto)}</span>}{nome}</p>
+        {semCelular && (
+          <div className={css.semCelular}>
+            <p className={css.apoio} role="status">{semCelular.nome} está sem celular no cadastro.</p>
+            {campoDoCelular(semCelular.id, novoPedido)}
+          </div>
+        )}
+        {novoPedido.erro && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert">{novoPedido.erro}</p>}
+      </div>
+      <div className={css.dados}>
+        {cadastro.erro && <p className={css.erro} role="alert">{cadastro.erro}</p>}
+        {!tela ? !cadastro.erro && <p className={css.apoio} role="status">Carregando o cadastro…</p> : CAMPOS.map(({ campo, rotulo, ...entrada }) => (
+          <CampoTexto key={campo} {...entrada} rotulo={rotulo} autoComplete="off" value={tela[campo]} disabled={ocupado}
+            onChange={(e) => cadastro.mudar(campo, e.target.value)} />
+        ))}
+        {enderecos.length > 0 && (
+          <fieldset className={css.enderecos} disabled={ocupado}>
+            <legend>Endereço da entrega</legend>
+            {[...enderecos, { id: null }].map((e) => (
+              <label key={e.id ?? 'outro'}>
+                <input type="radio" name="endereco-do-pedido" checked={endereco === e.id} onChange={() => aoEscolherEndereco(e.id)} />
+                <span>{e.id ? textoDoEnderecoSalvo(e) : 'Outro endereço'}{e.padrao && <small> (padrão)</small>}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+      </div>
+    </section>
+  )
+}

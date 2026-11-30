@@ -34,9 +34,12 @@ export function remontarNaJanela(acoes, janela, itens, cardapio) {
 }
 
 // Registrar: `gerarPedido` devolve `{ erro }` na recusa. Sucesso fecha a janela e apaga o rascunho; falha mantém tudo.
-export async function registrarDaJanela({ acoes, janela, meio, enviarAoCliente = true, aoRegistrar }) {
+// #3537: `antesDeGerar` salva o cadastro mudado na tela; a recusa dele (inclusive 409) não gera pedido.
+export async function registrarDaJanela({ acoes, janela, meio, enviarAoCliente = true, enderecoId = null, antesDeGerar, aoRegistrar }) {
   if (!janela?.conversaId) return { erro: 'Abra o Novo pedido de novo.' }
-  const resposta = await acoes.gerarPedido(janela.conversaId, meio ?? null, enviarAoCliente)
+  const antes = await antesDeGerar?.()
+  if (antes?.erro) return { erro: antes.erro }
+  const resposta = await acoes.gerarPedido(janela.conversaId, meio ?? null, enviarAoCliente, ...(enderecoId ? [{ enderecoId }] : []))
   // #2978: o erro aparece uma vez, junto do Registrar; o aviso do provedor (e a barra de cima) repetiria o mesmo texto.
   if (resposta?.erro) acoes.fecharAvisoApi?.()
   if (resposta?.erro) return { erro: faltaEndereco({ status: 409, message: resposta.erro }) ? `${resposta.erro} Volte ao passo Entrega e pagamento e cadastre o endereço.` : resposta.erro }
@@ -157,6 +160,7 @@ export function rascunhoDaMontagem(janela, pedido, passo = 'itens', cardapio = [
     entrega: entrega ?? pedido.entrega ?? 'entrega',
     endereco: endereco ?? null,
     enderecoCadastrado: enderecoCadastrado ?? null,
+    ...(pedido.enderecoId !== undefined ? { enderecoId: pedido.enderecoId } : {}),
   }
 }
 
@@ -172,7 +176,7 @@ export function restaurarRascunho(rascunho, cardapio) {
   }
   return { itens, avisos, passo: rascunho?.passo ?? 'itens', janela: rascunho?.janela ?? null, meio: rascunho?.meio ?? null,
     entrega: rascunho?.entrega ?? 'entrega', endereco: rascunho?.endereco ?? null,
-    enderecoCadastrado: rascunho?.enderecoCadastrado ?? null }
+    enderecoCadastrado: rascunho?.enderecoCadastrado ?? null, ...(rascunho?.enderecoId !== undefined ? { enderecoId: rascunho.enderecoId } : {}) }
 }
 
 export const novoPedidoDisponivel = ({ abrirConversaDoCliente, permite, acoes }) =>
