@@ -1,0 +1,18 @@
+/* #3508: contorno uniforme e fundo tingido; sem barra colorida de um lado só. */
+.sugestoes { position: relative; display: flex; flex-direction: column; gap: 8px; color: var(--tinta); font-size: var(--f-corpo); }
+.sugestoes p { margin: 0; }
+.ajuda { color: var(--tinta-3); }
+.aviso, .falha, .divergencia { border: 1px solid var(--alerta); border-radius: var(--r-1); background: var(--alerta-pastel); padding: 8px 10px; }
+.aviso { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.falha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.divergencia { display: flex; flex-direction: column; gap: 4px; }
+.selos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.selo { display: inline-flex; align-items: center; gap: 6px; min-height: var(--toque); padding: 0 12px; border: 1px solid var(--linha-media); border-radius: var(--r-1); background: var(--papel); color: var(--tinta); font: inherit; font-weight: 600; cursor: pointer; }
+.selo small { color: var(--tinta-3); font-weight: 400; }
+.selo[data-origem='ficha'] { border-color: var(--marca); }
+.selo[data-origem='provavel'] { border-style: dashed; }
+.selo:hover { background: var(--elevado); }
+.selo:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.selo[aria-disabled='true'] { background: var(--elevado); cursor: default; }
+.notas { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 18px; color: var(--tinta-3); }
+.anuncio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
