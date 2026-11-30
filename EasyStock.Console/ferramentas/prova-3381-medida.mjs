@@ -76,11 +76,25 @@ if (quer('B2')) for (const [w, h] of [[1280, 560], [1440, 640]]) {
     const b0 = alvo.getBoundingClientRect(); const x = b0.x + 20; const y = Math.min(b0.bottom - 4, cb.bottom - 4)
     const emPonto = document.elementFromPoint(x, y)?.closest('button[data-conversa-id]')
     emPonto.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await new Promise((t) => setTimeout(t, 900))
-    const at = document.querySelector('button[data-conversa-id][aria-current="true"]')
-    const c2 = rolavelDe(at) ?? cont
-    const a = at.getBoundingClientRect(); const k = c2.getBoundingClientRect()
-    return { n: cartoes.length, topo: Math.round(a.top - k.top), fundo: Math.round(k.bottom - a.bottom), altura: Math.round(a.height) }
+    // #3497: a rolagem só é pedida depois de o React desenhar a conversa, e anda quadros depois; num runner lento um
+    // prazo fixo contado do clique media a posição de antes dela. Espera abrir, dá até 5 s para o cartão ficar inteiro,
+    // deixa assentar e só então mede. Cartão que não rola, ou que sai de novo, continua reprovado.
+    const aberto = () => document.querySelector('button[data-conversa-id][aria-current="true"]')
+    const medir = () => {
+      const at = aberto(); const c2 = rolavelDe(at) ?? cont
+      const a = at.getBoundingClientRect(); const k = c2.getBoundingClientRect()
+      return { topo: Math.round(a.top - k.top), fundo: Math.round(k.bottom - a.bottom), altura: Math.round(a.height) }
+    }
+    const esperar = async (pronto, prazo) => {
+      const t0 = performance.now()
+      while (!pronto() && performance.now() - t0 < prazo) await new Promise((t) => setTimeout(t, 50))
+      return Math.round(performance.now() - t0)
+    }
+    const abriuEm = await esperar(aberto, 30000)
+    if (!aberto()) return { n: cartoes.length, abriuEm }
+    const inteiroEm = await esperar(() => { const m = medir(); return m.topo >= 0 && m.fundo >= 0 }, 5000)
+    await new Promise((t) => setTimeout(t, 500))
+    return { n: cartoes.length, ...medir(), abriuEm, inteiroEm }
   }, rolavelDe.toString())
   console.log('B2', w, h, JSON.stringify(r))
   cobrar(r.n > 0 && (r.topo >= 0 && r.fundo >= 0), `B2 ${w}x${h}: cartão aberto inteiro na fila (topo ${r.topo}, fundo ${r.fundo})`)
