@@ -1,6 +1,7 @@
 // #3536: a EscolhaDoCardapio montada fora do Atendimento (sem o painel e sem DndContext), com componente e CSS reais em
 // Chromium. O "+" e o "−" caem na conversa do alvo (`conversaId`); sem a prop, na selecionada, como hoje; com
-// `aoEscolher`, em quem montou. Foto, categorias, porções, esgotado, fora do dia e busca iguais aos do Atendimento.
+// `aoEscolher`, em quem montou. Sem alvo nenhum (conversa que não existe, ou só `pedido`), os controles ficam
+// desligados. Foto, categorias, porções, esgotado, fora do dia e busca iguais aos do Atendimento.
 //   node ferramentas/rodar-provas.mjs 3536-escolha
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -55,9 +56,12 @@ function Cena() {
       mudar(id, (p) => ({ ...p, itens: p.itens.map((l) => (chaveDaLinha(l) === chave ? { ...l, qtd: l.qtd + delta } : l)).filter((l) => l.qtd > 0) }))
     },
   }
-  const props = cena === 'padrao' ? {}
-    : cena === 'retorno' ? { conversaId: 'alvo', aoEscolher: (produto) => window.chamadas.push(['retorno', produto.sku]) }
-      : { conversaId: 'alvo' }
+  const props = {
+    padrao: {},
+    retorno: { conversaId: 'alvo', aoEscolher: (produto) => window.chamadas.push(['retorno', produto.sku]) },
+    semAlvo: { conversaId: 'nao-existe' },
+    'so-pedido': { pedido: { itens: [] } },
+  }[cena] ?? { conversaId: 'alvo' }
   return (
     <ContextoEstado value={{ selecionada: conversas[0], conversas, agora: Date.now(), fonteApi: true }}>
       <ContextoAcoes value={acoes}>
@@ -93,7 +97,8 @@ async function abrir(cena, width = 1920, height = 1080) {
     ? rota.fulfill({ json: { data: { ingredientes: 'batata e farinha' } } })
     : rota.fulfill({ contentType: 'text/html', body: pagina })))
   const p = await ctx.newPage()
-  await p.setViewportSize({ width: 1280, height: 4000 })
+  // A altura alta é para a lista inteira caber na tela (os cliques dos fundos da lista precisam dela); a largura é a declarada.
+  await p.setViewportSize({ width, height: 4000 })
   p.setDefaultTimeout(12000)
   p.on('pageerror', (e) => erros.push(e.message))
   await p.goto(`${ORIGEM}/?cena=${cena}`)
@@ -106,6 +111,7 @@ const chamadas = (p) => p.evaluate(() => window.chamadas)
 try {
   for (const [largura, altura] of [[1920, 1080], [1440, 900]]) {
     const { ctx, p } = await abrir('alvo', largura, altura)
+    assert.equal(await p.evaluate(() => window.innerWidth), largura, 'a largura medida é a declarada')
     const categorias = await p.getByRole('heading', { level: 3 }).allInnerTexts()
     assert.deepEqual(categorias.map((t) => t.replace(/\s+/g, ' ').trim()), ['Lasanhas 2', 'Massas 1', 'Caldos 1', 'Doces 1', 'Outros 1'])
     assert.equal(await linha(p, 'Lasanha 600 g').locator('img').first().getAttribute('src'), FOTO, 'foto do item')
@@ -169,6 +175,21 @@ try {
     assert.equal(await linha(p, 'Pão de queijo').isDisabled(), true, 'pedido criado no alvo trava a soma')
     assert.equal(await p.locator('[role="img"][aria-label^="Somar "]').count(), 0)
     assert.equal(await p.getByRole('button', { name: /^Tirar uma unidade/ }).count(), 0)
+    await ctx.close()
+  }
+  {
+    // conversaId que não existe: não há conversa para somar, então o "+" fica desligado e nada é chamado.
+    const { ctx, p } = await abrir('semAlvo')
+    await linha(p, 'Pão de queijo').waitFor()
+    assert.equal(await linha(p, 'Pão de queijo').isDisabled(), true, 'sem conversa de destino, o "+" não finge somar')
+    await ctx.close()
+  }
+  {
+    // só `pedido`, sem `conversaId` nem ações: contaria no pedido dado e somaria na selecionada. Agora fica desligado.
+    const { ctx, p } = await abrir('so-pedido')
+    await linha(p, 'Pão de queijo').waitFor()
+    assert.equal(await linha(p, 'Pão de queijo').isDisabled(), true, 'só com `pedido`, o "+" não soma na selecionada')
+    assert.deepEqual(await chamadas(p), [])
     await ctx.close()
   }
   assert.deepEqual(erros, [], 'erros de página')

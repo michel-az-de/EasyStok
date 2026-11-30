@@ -111,7 +111,7 @@ function BotaoDaLinha({ arrasto, ...botao }) {
 
 function ItemEscolher({
   item, situacao, quantos, alternativas, linhas, adicionais, cardapio, novidade, aoEscolher, aoAjustar, envioDeFoto,
-  podeGerir, naComanda, aoEditar, travada, arrastavel, compacto = false,
+  podeGerir, naComanda, aoEditar, travada, arrastavel, semDestino, compacto = false,
 }) {
   const [detalheAberto, setDetalheAberto] = useState(false)
   // M1.4b (#1531): prato com porções. O toque (e o arrasto) soma a porção padrão; cada porção tem
@@ -131,11 +131,11 @@ function ItemEscolher({
           arrasto={arrastavel ? {
             id: 'prato-' + item.sku,
             data: { type: 'prato', item: doToque ?? item },
-            disabled: !situacao.vendavel || !doToque || travada,
+            disabled: !situacao.vendavel || !doToque || travada || semDestino,
           } : null}
           className={css.linha}
           aria-label={compacto ? `Somar ${item.nome} no pedido` : undefined}
-          disabled={!situacao.vendavel || !doToque || travada}
+          disabled={!situacao.vendavel || !doToque || travada || semDestino}
           title={travada ? LINHA_COMANDA_TRAVADA : undefined}
           onClick={() => aoEscolher(doToque)}
         >
@@ -169,6 +169,7 @@ function ItemEscolher({
               <button
                 type="button"
                 className={css.botaoMenosCardapio}
+                disabled={semDestino}
                 onClick={() => aoAjustar(item.sku, -1)}
               >
                 <Icone nome="menos" rotulo={'Tirar uma unidade de ' + item.nome} />
@@ -189,7 +190,7 @@ function ItemEscolher({
                 <button
                   type="button"
                   className={css.botaoPorcao}
-                  disabled={!situacao.vendavel || !p.disponivel || travada}
+                  disabled={!situacao.vendavel || !p.disponivel || travada || semDestino}
                   title={travada ? LINHA_COMANDA_TRAVADA : undefined}
                   onClick={() => aoEscolher(produto)}
                 >
@@ -204,7 +205,7 @@ function ItemEscolher({
                   <div className={css.ajusteNaLinha}>
                     <span className={css.contagem}>{qtd} no pedido</span>
                     {!travada && (
-                      <button type="button" className={css.botaoMenosCardapio} onClick={() => aoAjustar(produto.sku, -1)}>
+                      <button type="button" className={css.botaoMenosCardapio} disabled={semDestino} onClick={() => aoAjustar(produto.sku, -1)}>
                         <Icone nome="menos" rotulo={`Tirar uma unidade de ${item.nome} ${p.rotulo}`} />
                       </button>
                     )}
@@ -281,7 +282,7 @@ export function PorCategoria({ itens, children }) {
 // (seção 9); o toque continua somando, e é o caminho mais rápido.
 function Escolher({
   cardapio, visiveis, linhas, adicionais, pedido, agora, aoEscolher, aoAjustar, envioDeFoto, podeGerir, aoEditar,
-  travada, arrastavel,
+  travada, arrastavel, semDestino,
 }) {
   const naComanda = (sku) => quantidadeNoPedido(pedido, sku)
   const mostrar = (item, compacto = false) => {
@@ -291,7 +292,7 @@ function Escolher({
       alternativas={situacao.chave === 'esgotado' || situacao.chave === 'fora-do-dia' ? alternativasPara(cardapio, item.sku) : []}
       linhas={linhas} adicionais={adicionais} cardapio={cardapio} novidade={ehNovidade(item, agora)}
       aoEscolher={aoEscolher} aoAjustar={aoAjustar} envioDeFoto={envioDeFoto} podeGerir={podeGerir}
-      naComanda={naComanda} aoEditar={aoEditar} travada={travada} arrastavel={arrastavel} />
+      naComanda={naComanda} aoEditar={aoEditar} travada={travada} arrastavel={arrastavel} semDestino={semDestino} />
   }
 
   return (
@@ -316,8 +317,9 @@ function Escolher({
 
 /**
  * Cardápio de escolha, dentro ou fora do Atendimento (spec docs/plan/novo-pedido-na-tela-2921.md, seção 7).
- * O "+" soma na conversa de `conversaId`; sem a prop, na conversa aberta. `pedido`, `aoEscolher` e
- * `aoAjustar` trocam esse padrão. `arrastavel` exige um DndContext em volta. `children(visiveis)`
+ * O "+" soma na conversa de `conversaId`; sem a prop, na conversa aberta. `aoEscolher` e `aoAjustar` trocam
+ * esse destino. Sem destino (conversa que não existe, ou só `pedido`), os controles ficam desligados.
+ * `arrastavel` exige um DndContext em volta. `children(visiveis)`
  * troca a lista de escolha por outra visão dos pratos filtrados pela mesma busca.
  */
 export function EscolhaDoCardapio({
@@ -328,10 +330,14 @@ export function EscolhaDoCardapio({
   const { agora, selecionada, conversas, fonteApi } = useAtendimento()
   const { adicionarItem, ajustarQuantidade } = useAcoes()
   const [busca, setBusca] = useState('')
-  const alvo = conversaId ? conversas.find((c) => c.id === conversaId) : selecionada
+  // Destino dos "+" e "−": a conversa de `conversaId`, ou a selecionada quando não há `conversaId` nem `pedido`.
+  // Com `pedido` e sem `conversaId`, não há conversa para somar: só `aoEscolher` e `aoAjustar` dão destino.
+  const alvo = conversaId ? conversas.find((c) => c.id === conversaId) : pedido === undefined ? selecionada : undefined
   const comanda = pedido === undefined ? alvo?.pedido ?? null : pedido
-  const somar = aoEscolher ?? ((produto) => alvo && adicionarItem(alvo.id, produto))
-  const ajustar = aoAjustar ?? ((sku, delta) => alvo && ajustarQuantidade(alvo.id, chaveDoToque(comanda, sku), delta))
+  const somar = aoEscolher ?? (alvo ? (produto) => adicionarItem(alvo.id, produto) : undefined)
+  const ajustar = aoAjustar ?? (alvo ? (sku, delta) => ajustarQuantidade(alvo.id, chaveDoToque(comanda, sku), delta) : undefined)
+  // Sem destino para os dois, os controles ficam desligados em vez de fingir que somam.
+  const semDestino = !somar || !ajustar
   const travada = comandaTravada(comanda, { fonteApi })
   const ativos = itensAtivos(cardapio)
   const visiveis = filtrarCardapio(ativos, busca)
@@ -379,6 +385,7 @@ export function EscolhaDoCardapio({
             aoEditar={aoEditar}
             travada={travada}
             arrastavel={arrastavel}
+            semDestino={semDestino}
           />
         )}
       </div>

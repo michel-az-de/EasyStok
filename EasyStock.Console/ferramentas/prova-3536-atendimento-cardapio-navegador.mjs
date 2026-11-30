@@ -3,8 +3,10 @@
 // arrasto e "−" na conversa aberta, envio da foto e "Gerir o dia". Cada estado grava a foto e o DOM
 // do painel; com a base em .build/3536/antes, a fase seguinte compara pixel a pixel e atributo a atributo.
 //
-//   FASE_3536=antes node ferramentas/rodar-provas.mjs 3536-atendimento   (no código antigo: grava a base)
-//   node ferramentas/rodar-provas.mjs 3536-atendimento                   (compara com a base, se ela existir)
+//   FASE_3536=antes CONSOLE_URL=<vite do código antigo> node ferramentas/prova-3536-atendimento-cardapio-navegador.mjs
+//     (no código antigo: grava a base em .build/3536/antes)
+//   CONSOLE_URL=<vite do código novo> node ferramentas/prova-3536-atendimento-cardapio-navegador.mjs
+//     (compara com a base; sem base, FALHA. Opt-in no rodar-provas: não entra no `npm run provas`)
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -116,8 +118,8 @@ async function registrar(page, painel, nome) {
   })
   await page.waitForTimeout(900)
   writeFileSync(join(pasta, `${nome}.dom.txt`), await painel.evaluate(serializar))
-  await painel.screenshot({ animations: "disabled", path: join(pasta, `${nome}.png`), animations: 'disabled' })
-  await page.screenshot({ animations: "disabled", path: join(pasta, `${nome}-tela.png`), animations: 'disabled' })
+  await painel.screenshot({ animations: 'disabled', path: join(pasta, `${nome}.png`) })
+  await page.screenshot({ animations: 'disabled', path: join(pasta, `${nome}-tela.png`) })
 }
 
 try {
@@ -181,7 +183,7 @@ try {
     await page.mouse.move(de.x + 60, de.y + 30, { steps: 5 })
     await page.mouse.move(ate.x + ate.width / 2, Math.min(Math.max(ate.y + 60, 80), altura - 80), { steps: 12 })
     await page.waitForTimeout(500)
-    await page.screenshot({ animations: "disabled", path: join(pasta, `${largura}-6-arrastando-tela.png`), animations: 'disabled' })
+    await page.screenshot({ animations: 'disabled', path: join(pasta, `${largura}-6-arrastando-tela.png`) })
     await page.mouse.up()
     await painel.getByRole('button', { name: 'Tirar uma unidade de Caldo de abóbora' }).waitFor()
 
@@ -210,9 +212,16 @@ try {
   // O Assistente pede sugestão sozinho ao abrir a conversa: não é escrita do cardápio.
   assert.deepEqual(escritas.filter((e) => !e.endsWith('/sugestao')), [], 'nenhuma escrita além de simulação, foto e marcar-lida')
 
+  // Tolerância explícita e estreita, medida na referência antes: até 37 pixels por foto com variação máxima de
+  // 3 de 255 (antisserrilhado). Fora disso, é diferença de tela.
+  const TOLERANCIA = { pixelsPorFoto: 37, variacao: 3 }
+  // Ids que o useId do React põe no DOM: mudam entre builds sem mudar a tela, então saem antes da comparação.
+  const IDS_DO_REACT = /«[^»]*»|:r[0-9a-z]+:|_r_[0-9a-z]+_/g
   const base = join(raiz, 'antes')
-  if (fase === 'antes' || !existsSync(base)) console.log(`prova-3536-atendimento: ${fase === 'antes' ? 'base gravada em' : 'sem base para comparar; estados em'} ${pasta}`)
+  if (fase === 'antes') console.log(`prova-3536-atendimento: base gravada em ${pasta}`)
   else {
+    // Sem base a comparação não existe: a prova não pode dar verde sem comparar nada.
+    assert.ok(existsSync(base), 'sem base em .build/3536/antes: grave-a com FASE_3536=antes no código antigo antes de comparar')
     const arquivos = readdirSync(base).sort()
     assert.deepEqual(readdirSync(pasta).sort(), arquivos, 'os mesmos estados nas duas fases')
     const pagina = await browser.newPage()
@@ -220,8 +229,12 @@ try {
     for (const nome of arquivos) {
       const [a, b] = [readFileSync(join(base, nome)), readFileSync(join(pasta, nome))]
       if (a.equals(b)) continue
-      if (!nome.endsWith('.png')) { diferencas.push(`${nome}: DOM diferente`); continue }
-      const pixels = await pagina.evaluate(async (urls) => {
+      if (!nome.endsWith('.png')) {
+        const [textoAntes, textoDepois] = [a, b].map((buffer) => buffer.toString('utf8').replace(IDS_DO_REACT, 'ID'))
+        if (textoAntes !== textoDepois) diferencas.push(`${nome}: DOM diferente depois de normalizar os ids do useId`)
+        continue
+      }
+      const medida = await pagina.evaluate(async ({ urls, variacao }) => {
         const [x, y] = await Promise.all(urls.map(async (url) => {
           const img = new Image()
           img.src = url
@@ -230,15 +243,23 @@ try {
           tela.drawImage(img, 0, 0)
           return tela.getImageData(0, 0, img.width, img.height)
         }))
-        if (x.width !== y.width || x.height !== y.height) return -1
-        let total = 0
-        for (let i = 0; i < x.data.length; i += 4) if ([0, 1, 2, 3].some((c) => x.data[i + c] !== y.data[i + c])) total += 1
-        return total
-      }, [a, b].map((buffer) => `data:image/png;base64,${buffer.toString('base64')}`))
-      if (pixels !== 0) diferencas.push(`${nome}: ${pixels === -1 ? 'tamanho diferente' : `${pixels} pixels diferentes`}`)
+        if (x.width !== y.width || x.height !== y.height) return null
+        let qualquer = 0, acima = 0, maior = 0
+        for (let i = 0; i < x.data.length; i += 4) {
+          let delta = 0
+          for (let c = 0; c < 4; c += 1) delta = Math.max(delta, Math.abs(x.data[i + c] - y.data[i + c]))
+          if (delta > 0) qualquer += 1
+          if (delta > variacao) acima += 1
+          maior = Math.max(maior, delta)
+        }
+        return { qualquer, acima, maior }
+      }, { urls: [a, b].map((buffer) => `data:image/png;base64,${buffer.toString('base64')}`), variacao: TOLERANCIA.variacao })
+      if (medida === null) { diferencas.push(`${nome}: tamanho diferente`); continue }
+      console.log(`  ${nome}: ${medida.qualquer} pixels com diferença (máx ${medida.maior} de 255), ${medida.acima} acima de ${TOLERANCIA.variacao}`)
+      if (medida.acima > TOLERANCIA.pixelsPorFoto) diferencas.push(`${nome}: ${medida.acima} pixels acima da tolerância (limite ${TOLERANCIA.pixelsPorFoto})`)
     }
-    assert.deepEqual(diferencas, [], 'o Atendimento ficou igual ao de antes')
-    console.log(`prova-3536-atendimento: ${arquivos.length} arquivos iguais aos de antes (fotos pixel a pixel e DOM do painel)`)
+    assert.deepEqual(diferencas, [], 'o Atendimento ficou igual ao de antes, dentro da tolerância')
+    console.log(`prova-3536-atendimento: ${arquivos.length} estados comparados com o de antes (fotos com tolerância, DOM do painel sem ids do useId)`)
   }
 } finally {
   await browser.close()
