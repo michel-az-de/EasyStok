@@ -5,6 +5,7 @@ import { erroDoCelular } from './celularDoPedido'
 import { linhaDoEndereco } from './fichaCliente'
 import { MEIOS_NA_ENTREGA, MEIO_PIX_DIRETO, MOTIVO_BAIXA_SEM_APROVACAO, baixaEsperaAprovacao } from './cobranca'
 import { saldoApi } from './pagamento'
+import { skuDaPorcao } from './cardapio'
 
 // Cliente (CL) é quem tem pedido que vale; o resto é Lead (LD). Sem `ehCliente` na resposta, conta os pedidos.
 export const seloDoCadastro = (cliente) => ((cliente?.ehCliente ?? cliente?.orderCount > 0) ? 'CL' : 'LD')
@@ -91,3 +92,38 @@ export function destinoNaCozinha({ pagoAgora = false, meio = null, janela = null
   const data = janelaDoId(janela)?.data ?? null
   return MEIOS_NA_ENTREGA.has(meio) && (data === hoje || data === amanha) ? 'producao' : 'agenda'
 }
+
+// #3537 F5: o recibo ao cliente segue a resposta da API. Cada situação diz o que saiu; nada aqui afirma envio que a API
+// não confirmou, e a repetição fica por conta da API (ela não reenvia o que já saiu).
+const SITUACAO_DO_RECIBO = {
+  enviado: (pdf) => (pdf ? 'Recibo enviado ao cliente pelo WhatsApp, com o PDF.' : 'Recibo enviado ao cliente pelo WhatsApp, em texto. O PDF não saiu.'),
+  na_fila: () => 'Recibo na fila de avisos: a janela de 24 h está fechada. Sai em instantes.',
+  ja_enviado: () => 'O recibo já tinha sido enviado. Nada foi repetido.',
+  em_andamento: () => 'O recibo ainda está em envio. Aguarde antes de tentar de novo.',
+  incerto: () => 'Não dá para confirmar se o recibo saiu. Não foi repetido para não duplicar; confira a conversa.',
+}
+export const textoDoRecibo = (resposta) => (SITUACAO_DO_RECIBO[resposta?.situacao]?.(resposta?.pdfEnviado)
+  ?? 'A situação do recibo não foi reconhecida. Confira a conversa antes de tentar de novo.')
+
+const RECUSA_DO_RECIBO = {
+  sem_celular: 'A cliente não tem celular cadastrado. O recibo não saiu.',
+  cliente_bloqueado: 'A cliente está bloqueada para aviso. O recibo não saiu.',
+  whatsapp_revogado: 'A cliente revogou o WhatsApp. O recibo não saiu.',
+  pedido_cancelado: 'O pedido foi cancelado. O recibo não saiu.',
+  celular_de_outro_cliente: 'Este celular pertence a outra cliente. O recibo não saiu.',
+  pagamento_pendente: 'O pagamento ainda está pendente. Receba antes de enviar o recibo.',
+  canal_indisponivel: 'O WhatsApp está fora do ar. O recibo não saiu; tente de novo depois.',
+}
+export const textoDaRecusaDoRecibo = (erro) => RECUSA_DO_RECIBO[erro?.codigo]
+  ?? (erro?.status ? `O recibo não saiu: ${erro.message ?? 'tente de novo.'}` : 'Não foi possível confirmar se o recibo saiu. Confira a conversa antes de tentar de novo.')
+
+// #3537 F5: comanda aberta do cliente que ainda vale. Vencida e sem edição fica de fora do aviso; sem itens também.
+export const comandasAbertas = (comandas, agora) => (comandas ?? []).filter((c) => (c.selecao?.length ?? 0) > 0
+  && (c.podeEditar || Date.parse(c.expiraEm) > agora))
+
+// Linhas da comanda no formato do pedido da janela: prato simples = cardapioItemId; porção = sku~variação.
+export const linhasDaComanda = (comanda) => (comanda?.selecao ?? []).map((i) => ({
+  sku: i.variacaoId ? skuDaPorcao(i.cardapioItemId, i.variacaoId) : i.cardapioItemId,
+  qtd: i.qtd,
+  obs: i.observacao ?? '',
+}))

@@ -14,3 +14,8 @@
 .acoes { display: flex; flex-wrap: wrap; gap: var(--e-2); }
 .status { min-height: 2.5em; margin: 0; padding: var(--e-3); border: var(--b-1) dashed var(--linha-forte); border-radius: var(--r-1); }
 .links { display: flex; flex-wrap: wrap; gap: var(--e-3); align-items: center; margin: 0; }
+
+/* #3537 F5: estado do pagamento e do recibo. Destaque por fundo tingido e texto, nunca borda so a esquerda (D14). */
+.pagamento { display: grid; gap: 8px; }
+.ok { background: color-mix(in srgb, #1f7a3a 14%, transparent); padding: 8px 10px; border-radius: 6px; font-weight: 600; }
+.pendente { background: color-mix(in srgb, #b3261e 12%, transparent); padding: 8px 10px; border-radius: 6px; font-weight: 600; }

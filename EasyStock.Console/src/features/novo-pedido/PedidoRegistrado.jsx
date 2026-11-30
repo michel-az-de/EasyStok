@@ -2,6 +2,7 @@ import { Botao } from '../../componentes/Botao'
 import { ImprimirPedido } from '../../componentes/ImprimirPedido'
 import { Modal } from '../../componentes/Modal'
 import { impressaoDoPedido } from '../../aplicacao/impressos'
+import { TENTAR_DE_NOVO } from '../../aplicacao/novoPedidoAvisos'
 import { janelaDoId } from '../../dominio/agendaDeEntrega'
 import { dataIsoNoFuso, moeda } from '../../dominio/formato'
 import { destinoNaCozinha } from '../../dominio/novoPedido'
@@ -10,17 +11,28 @@ import css from './pedidoRegistrado.module.css'
 const UM_DIA = 86400000
 const diaCurto = (iso) => iso.split('-').reverse().slice(0, 2).join('/')
 
-// #3537 F4s: o Novo pedido fica aberto com o resultado. Recibo e canhoto são os impressos do Console. O aviso ao
-// cliente não sai daqui (é a F5): o campo vazio só marca onde o status vai aparecer.
-export function PedidoRegistrado({ registrado, focoDeVolta, aoFechar, aoAbrirConversa }) {
-  const { pedidoId, numero, cliente, itens, total, meio, janela, rotuloJanela, em } = registrado
+// Pagamento "Pago agora": o estado vem da aplicação (`receberAgora`); sem resposta ainda, a tela diz que está lançando.
+function textoDoPagamento(pagamento, total) {
+  if (pagamento?.estado === 'pago') return `Pagamento de ${moeda(total)} lançado no caixa.`
+  if (pagamento?.estado === 'pendente') return `Pagamento pendente: ${pagamento.mensagem} O pedido segue criado.`
+  if (pagamento?.estado === 'parado') return `Pagamento não lançado: ${pagamento.mensagem}`
+  return 'Lançando o pagamento no caixa…'
+}
+
+// #3537 F5: o aviso ao cliente tem três casos: o resumo com link (online, sai junto com o pedido), o recibo (pedido
+// depois de gerar ou de pagar) e a repetição, que só aparece enquanto o recibo não saiu nem está em envio.
+export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo, focoDeVolta, aoFechar, aoAbrirConversa, aoReceber, aoEnviarRecibo }) {
+  const { pedidoId, numero, cliente, itens, total, meio, janela, rotuloJanela, em, pagoAgora, avisoOnline, avisoRecibo } = registrado
   const hoje = dataIsoNoFuso(em)
   const amanha = dataIsoNoFuso(em + UM_DIA)
   const data = janelaDoId(janela)?.data ?? null
-  const destino = destinoNaCozinha({ meio, janela, hoje, amanha })
+  const destino = destinoNaCozinha({ pagoAgora, meio, janela, hoje, amanha })
   const quando = !data ? '' : data === hoje ? 'hoje' : data === amanha ? 'amanhã' : diaCurto(data)
   const impressao = impressaoDoPedido(pedidoId, null, cliente)
   const codigo = numero ?? pedidoId.replace(/-/g, '').slice(0, 8).toUpperCase()
+  const pago = pagamento?.estado === 'pago'
+  const reciboEnviado = Boolean(recibo?.ok)
+  const pedirRecibo = Boolean(avisoRecibo) && !reciboEnviado && (recibo ? recibo.podeTentar : true)
   return (
     <Modal titulo="Pedido registrado" telaCheia focoDeVolta={focoDeVolta} aoFechar={aoFechar}
       rodape={<Botao variante="primario" onClick={aoFechar}>Concluir</Botao>}>
@@ -46,7 +58,20 @@ export function PedidoRegistrado({ registrado, focoDeVolta, aoFechar, aoAbrirCon
         </section>
         <section aria-label="Aviso ao cliente" className={css.bloco}>
           <p className={css.rotulo}>Aviso ao cliente</p>
-          <p data-aviso-cliente className={css.status} aria-live="polite" />
+          {pagoAgora && (
+            <div className={css.pagamento}>
+              <p role="status" aria-live="polite" className={pago ? css.ok : css.pendente}>{textoDoPagamento(pagamento, total)}</p>
+              {pagamento && !pago && pagamento.estado !== 'parado' && <Botao variante="primario" onClick={aoReceber}>Tentar receber de novo</Botao>}
+            </div>
+          )}
+          {avisoOnline && <p data-aviso-cliente role="status" aria-live="polite" className={css.status}>O resumo com o link de pagamento segue pela conversa junto com o pedido. Se não chegar, veja a conversa no Atendimento.</p>}
+          {!avisoOnline && <p data-aviso-cliente role="status" aria-live="polite" className={css.status}>{reciboEnviado ? recibo.texto : recibo ? recibo.texto : avisoRecibo ? 'O recibo ainda não foi enviado.' : 'A cliente não será avisada.'}</p>}
+          {!avisoOnline && avisoRecibo && pedirRecibo && (
+            <Botao variante="primario" disabled={enviandoRecibo || (pagoAgora && !pago)} aria-disabled={pagoAgora && !pago ? true : undefined}
+              motivo={enviandoRecibo ? 'Enviando o recibo' : 'Receba o pagamento antes de enviar o recibo'} onClick={aoEnviarRecibo}>
+              {enviandoRecibo ? 'Enviando…' : recibo ? TENTAR_DE_NOVO : 'Enviar recibo pelo WhatsApp'}
+            </Botao>
+          )}
         </section>
         <p className={css.links}>
           <a href={`#/cozinha/pedido/${pedidoId}`}>Ver na cozinha</a>
