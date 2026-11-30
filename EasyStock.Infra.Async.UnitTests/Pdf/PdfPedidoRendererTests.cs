@@ -38,4 +38,14 @@ public sealed class PdfPedidoRendererTests
         ComecaComPdf(longo.Conteudo).Should().BeTrue();
         longo.Conteudo.Length.Should().BeGreaterThan(curto.Conteudo.Length);
     }
+
+    [Fact]
+    public void SeloDizPagoSoQuandoQuitado()
+    {
+        // #3538: o comprovante de quem pagou não muda; quem ainda deve lê o saldo, nunca "Pago".
+        PdfPedidoRenderer.TextoDoSelo(Resumo(), PagoEm).Should().StartWith("Pago · 20/11/2026");
+        PdfPedidoRenderer.TextoDoSelo(Resumo() with { SituacaoPagamento = new SituacaoPagamentoDto(0m) }, null).Should().Be("Pago");
+        PdfPedidoRenderer.TextoDoSelo(Resumo() with { SituacaoPagamento = new SituacaoPagamentoDto(70m) }, null)
+            .Should().StartWith("A pagar na entrega").And.Contain("70,00").And.NotContain("Pago");
+    }
 }

@@ -20,6 +20,14 @@ public sealed class AtendimentoComandasClienteController(ComandaClienteUseCase c
         return Ok(new { data = resultado });
     }
 
+    [HttpDelete("{linkId:guid}")]
+    public async Task<IActionResult> Descartar(Guid conversaId, Guid linkId, CancellationToken ct)
+    {
+        if (!usuario.TemPermissao(Permissao.AtenderConversas)) return Forbid();
+        try { return await comanda.DescartarDoAtendimentoAsync(usuario.EmpresaId, conversaId, linkId, ct) ? NoContent() : NotFound(); }
+        catch (ComandaClienteConflitoException e) { return Problem(e.Message, statusCode: 409); }
+    }
+
     [HttpPost("{linkId:guid}/confirmar")]
     public async Task<IActionResult> Confirmar(Guid conversaId, Guid linkId, [FromBody] ConfirmarAlteracaoClienteBody body, CancellationToken ct)
     {
