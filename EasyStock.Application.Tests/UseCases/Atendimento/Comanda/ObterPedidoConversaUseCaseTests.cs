@@ -85,6 +85,30 @@ public class ObterPedidoConversaUseCaseTests
         resultado!.RequerAprovacao.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task PedidoComDescontoDePrimeiroPedido_DevolveODescontoParaOConsole()
+    {
+        // #3545: 10% sobre 25,00 de pratos = 2,50.
+        var conversa = NovaConversa();
+        var pedido = NovoPedido(conversa);
+        pedido.AplicarDescontoPrimeiroPedido(25m, 10m, "chave");
+
+        var resultado = await _useCase.ExecuteAsync(_empresaId, conversa.Id);
+
+        resultado!.Desconto.Should().Be(2.5m);
+    }
+
+    [Fact]
+    public async Task PedidoSemDesconto_DevolveDescontoZero()
+    {
+        var conversa = NovaConversa();
+        NovoPedido(conversa);
+
+        var resultado = await _useCase.ExecuteAsync(_empresaId, conversa.Id);
+
+        resultado!.Desconto.Should().Be(0m);
+    }
+
     // #2002 comanda-12: a alteração da comanda troca só os pratos do cardápio. O que o pedido tem além deles (frete e a linha
     // que a casa lançou à mão pelo PWA) fica no total, então entra na conta do total proposto e na do aceite, a mesma.
     [Fact]

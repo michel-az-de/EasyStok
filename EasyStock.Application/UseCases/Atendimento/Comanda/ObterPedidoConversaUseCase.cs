@@ -28,7 +28,8 @@ public sealed record PedidoConversaResult(
     bool SinalNaReserva = false,
     decimal? Alocado = null,
     long NumeroComanda = 0,
-    string? Observacoes = null);
+    string? Observacoes = null,
+    decimal Desconto = 0m);
 
 public sealed record PagamentoPedidoConversaResult(Guid Id, decimal Valor, string Metodo, DateTime PagoEm,
     string? RegistradoPorNome = null);
@@ -121,6 +122,6 @@ public sealed class ObterPedidoConversaUseCase(
             pedido.RequerAprovacao && pedido.AprovadoEm is null,
             janela.Vaga is { LiberadoEm: null } ? JanelaPedidoResult.De(janela.Vaga, janela.Janela) : null,
             PlanoPagamentoEncomenda.TemSinal(pedido.AgendadoParaEm, pedido.CriadoEm),
-            financeiro?.Alocado, conversa.NumeroComanda, pedido.Observacoes);
+            financeiro?.Alocado, conversa.NumeroComanda, pedido.Observacoes, pedido.Desconto);
     }
 }

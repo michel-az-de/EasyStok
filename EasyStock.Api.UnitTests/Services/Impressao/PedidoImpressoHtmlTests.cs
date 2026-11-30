@@ -105,6 +105,21 @@ public class PedidoImpressoHtmlTests
         Regex.Matches(corpo, "<svg class=\"qr\"").Should().HaveCount(1);
     }
 
+    [Theory]
+    [InlineData(ImpressoHtml.Cupom80)]
+    [InlineData(ImpressoHtml.A5)]
+    public async Task PedidoComDescontoMostraALinhaAntesDoTotal_ESemDescontoNaoMostra(string modelo)
+    {
+        var comDesconto = Exemplo() with { Cobranca = Exemplo().Cobranca with { Desconto = 12.50m } };
+
+        var corpo = SnapshotImpresso.Corpo(await Renderizar(comDesconto, PedidoImpressoHtml.Pedido, modelo));
+        var semDesconto = SnapshotImpresso.Corpo(await Renderizar(Exemplo(), PedidoImpressoHtml.Pedido, modelo));
+
+        corpo.Should().ContainAll("Desconto primeiro pedido", "- R$ 12,50");
+        corpo.IndexOf("Desconto primeiro pedido", StringComparison.Ordinal).Should().BeLessThan(corpo.IndexOf("<span>Total</span>", StringComparison.Ordinal));
+        semDesconto.Should().NotContain("Desconto");
+    }
+
     [Fact]
     public async Task PedidoComPixERestanteMostraOQueFicaParaAEntrega()
     {

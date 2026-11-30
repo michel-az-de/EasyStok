@@ -98,6 +98,7 @@ public sealed class PedidoImpressoHtml(IRendererTemplate renderer, IConfiguratio
             ["observacao"] = T(p.Observacao),
             ["nota"] = T(p.Nota),
             ["alergias"] = opcoes.Alergias is { Count: > 0 } a ? T(string.Join(", ", a).ToLower(PtBr)) : null,
+            ["desconto"] = p.Cobranca.Desconto > 0 ? "- " + Moeda(p.Cobranca.Desconto) : null,
             ["total"] = Moeda(p.Cobranca.Total),
             ["pago"] = p.Cobranca.Pago,
             ["saldo"] = Moeda(p.Cobranca.Saldo),

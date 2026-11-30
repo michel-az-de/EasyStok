@@ -37,7 +37,9 @@ public sealed record PedidoResult(
     int? CompraDoCliente = null,
     DateTime? SituacaoDesde = null,
     bool? Atrasado = null,
-    int? ItensSemFrete = null
+    int? ItensSemFrete = null,
+    // #3545: desconto de primeiro pedido em reais (0 sem desconto); o Total já sai líquido.
+    decimal Desconto = 0m
 );
 
 public sealed record PedidoItemNaLista(string Nome, decimal Quantidade, string? Unidade);

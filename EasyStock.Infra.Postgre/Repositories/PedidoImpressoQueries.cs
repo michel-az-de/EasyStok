@@ -109,6 +109,7 @@ public sealed class PedidoImpressoQueries(EasyStockDbContext db) : IPedidoImpres
                 alergias, p.EnderecoEntrega),
             Observacoes: p.Observacoes,
             Total: p.Total.Valor,
+            Desconto: p.Desconto,
             Pagamentos: p.Pagamentos.Select(g => new PedidoImpressoPagamentoLeitura(g.Valor, g.PagoEm, g.Metodo)).ToList(),
             FormaCobranca: formaCobranca,
             Entrega: entrega,
