@@ -97,6 +97,8 @@ export function AbaCardapioApi({ renderizarEditor }) {
   const contagens = useMemo(() => contagensDoCardapio(gestao.itens, recorte), [gestao.itens, recorte])
   const itens = useMemo(() => filtrarCardapio(gestao.itens, recorte), [gestao.itens, recorte])
   const legenda = useMemo(() => legendaDasPendencias(itens), [itens])
+  // #3510: sem todas as leituras a fila não é mostrada, para não parecer vazia nem completa.
+  const faltaLerAlergenos = filtro === 'alergenos' && contagens.filtros.alergenos === null
 
   const fazer = (sku, acao) => {
     setOcupado(sku)
@@ -105,6 +107,8 @@ export function AbaCardapioApi({ renderizarEditor }) {
   const abrirEditor = (item = null, focoInicial = null) => setEditor({ item, focoInicial })
   // O filtro escolhido volta para a rota só quando ela já é a desta lista; assim o link da home, aberto de novo, reaplica.
   const escolherFiltro = (id) => {
+    // #3510: o número desta fila ignora busca e categoria; ao abri-la, os dois saem para a lista bater com ele.
+    if (id === 'alergenos') { setBusca(''); setCategoria(null) }
     setFiltro(id)
     try { if (window.location.hash.startsWith('#/m/cardapio/itens')) history.replaceState(null, '', hashDoFiltro(id)) } catch { /* a rota segue a mesma */ }
   }
@@ -144,13 +148,13 @@ export function AbaCardapioApi({ renderizarEditor }) {
           <legend className="sr">Filtrar pratos</legend>
           {FILTROS_DO_CARDAPIO.map((f) => (
             <button type="button" key={f.id} aria-pressed={filtro === f.id} className={css.filtro} title={EXPLICA.filtros} onClick={() => escolherFiltro(f.id)}>
-              {f.rotulo}{' '}<span className={css.contagem}>{contagens.filtros[f.id]}</span>
+              {f.rotulo}{' '}<span className={css.contagem}>{contagens.filtros[f.id] ?? (gestao.erroDosAlergenos ? '?' : '…')}</span>
             </button>
           ))}
         </fieldset>
         <div className={css.leitura}>
           <div className={css.contador}>
-            <output>{itens.length} de {gestao.itens.length} {gestao.itens.length === 1 ? 'prato' : 'pratos'}</output>
+            {!faltaLerAlergenos && <output>{itens.length} de {gestao.itens.length} {gestao.itens.length === 1 ? 'prato' : 'pratos'}</output>}
             {!ordenando && <Botao variante="texto" className={css.link} onClick={limpar}>Limpar filtros</Botao>}
           </div>
           <details className={css.ajuda}>
@@ -165,7 +169,13 @@ export function AbaCardapioApi({ renderizarEditor }) {
       {gestao.estado === 'erro' && <div className={css.aviso} role="alert"><span>Não foi possível atualizar o cardápio. {gestao.erro}</span><Botao variante="texto" onClick={gestao.recarregar}>Tentar de novo</Botao></div>}
       {!podeEditar && <p className={css.descricao}>Seu perfil permite consultar pratos e ajustar a disponibilidade de hoje.</p>}
 
-      {itens.length === 0 ? (
+      {faltaLerAlergenos ? (gestao.erroDosAlergenos ? (
+        <Vazio icone="alerta" role="alert" titulo="Não foi possível ler os alérgenos"
+          acao={<Botao icone="refresh-cw" onClick={gestao.recarregar}>Tentar de novo</Botao>}>
+          {gestao.erroDosAlergenos}
+        </Vazio>
+      ) : <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 2)">Lendo os alérgenos dos pratos…</EsqueletoDeLista>
+      ) : itens.length === 0 ? (
         <Vazio icone={gestao.itens.length ? 'search' : 'cardapio'}
           titulo={gestao.itens.length ? 'Nenhum prato encontrado' : 'Nenhum prato cadastrado'}
           acao={gestao.itens.length ? <Botao onClick={limpar}>Ver todos os pratos</Botao> : temEditor ? <Botao variante="primario" onClick={() => abrirEditor()}>Novo prato</Botao> : null}>
@@ -264,7 +274,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
       {/* #3518: um editor por prato. Sem a chave, trocar de prato reaproveitava o editor e o id do anterior. */}
       {editor && (
         <Fragment key={editor.item?.sku ?? 'novo'}>
-          {renderizarEditor?.({ ...editor, aoFechar: () => setEditor(null), aoSalvar: gestao.recarregar })}
+          {renderizarEditor?.({ ...editor, aoFechar: () => setEditor(null), aoSalvar: gestao.recarregar, aoGravar: gestao.esquecerAlergenos })}
         </Fragment>
       )}
     </div>

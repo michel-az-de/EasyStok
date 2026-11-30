@@ -1,6 +1,7 @@
 import { podeMover } from '../dominio/cardapio'
+import { podeEstarNaFilaDeAlergenos } from '../dominio/filtroDoCardapio'
 import {
-  definirArquivado, definirDisponibilidade, definirVisivel, itemGestaoDaApi, listarGestao, moverItem, validarItem,
+  definirArquivado, definirDisponibilidade, definirVisivel, itemGestaoDaApi, listarGestao, moverItem, obterItem, validarItem,
 } from '../infra/api/cardapioApi'
 import { dicaDoPrato } from '../infra/api/acervoApi'
 
@@ -11,6 +12,37 @@ import { dicaDoPrato } from '../infra/api/acervoApi'
 export const pedirDicaDoPrato = (sku) => dicaDoPrato(sku)
 
 export const lerGestao = async () => ((await listarGestao()) ?? []).map(itemGestaoDaApi)
+
+// #3510: a lista da gestão não traz os alérgenos nem carimbo de alteração; vêm do detalhe, só de quem pode
+// estar na fila, poucos por vez. `guardados` (id → leitura) evita reler: só se lê quem falta, quem falhou e
+// quem o editor tirou dali. Uma leitura que falha derruba o conjunto: número pela metade enganaria.
+export async function lerAlergenos(itens, { guardados = new Map(), ler = obterItem, vivo = () => true, juntas = 6 } = {}) {
+  // Quem saiu da lista é esquecido: ao trocar de loja, tudo é lido de novo.
+  const naLista = new Set(itens.map((i) => i.sku))
+  for (const sku of guardados.keys()) if (!naLista.has(sku)) guardados.delete(sku)
+  // Guarda a promessa: a lista que chega no meio de uma leitura espera por ela, sem pedir outra.
+  const pedir = (sku) => {
+    if (!guardados.has(sku)) {
+      const leitura = ler(sku).then((detalhe) => detalhe?.alergenos ?? '')
+      guardados.set(sku, leitura)
+      leitura.catch(() => { if (guardados.get(sku) === leitura) guardados.delete(sku) })
+    }
+    return guardados.get(sku)
+  }
+  const restantes = itens.filter(podeEstarNaFilaDeAlergenos)
+  const lidos = {}
+  const trabalhar = async () => {
+    while (restantes.length && vivo()) {
+      const { sku } = restantes.shift()
+      lidos[sku] = await pedir(sku)
+    }
+  }
+  await Promise.all(Array.from({ length: juntas }, () => trabalhar().catch((erro) => {
+    restantes.length = 0
+    throw erro
+  })))
+  return lidos
+}
 
 export function criarGestaoCardapio({ obterItens, recarregar, aoErro }) {
   const gravar = async (chamada) => {
