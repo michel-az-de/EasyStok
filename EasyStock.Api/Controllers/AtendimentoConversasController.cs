@@ -391,6 +391,20 @@ public class AtendimentoConversasController(
     public Task<IActionResult> LinkCardapio(Guid id, [FromQuery] bool novo = false, CancellationToken ct = default)
         => Atendendo(async () => DataOk(await linkCardapioUseCase.ExecuteAsync(currentUser.EmpresaId, id, novo, ct)));
 
+    [SwaggerOperation(Summary = "Current menu link of the conversation, to send the same one again",
+        Description = "#3509: só lê. url vem apenas se o link já saiu em mensagem; motivo diz por que não dá para reenviar. Sem cache.")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [HttpGet("{id:guid}/link-cardapio")]
+    public Task<IActionResult> LinkCardapioVigente(
+        Guid id, [FromServices] ObterLinkCardapioConversaUseCase useCase, CancellationToken ct = default)
+    {
+        // A resposta leva o endereço com o token: nada de cache.
+        Response.Headers.CacheControl = "no-store";
+        return Atendendo(async () => DataOk(await useCase.ExecuteAsync(currentUser.EmpresaId, id, ct)));
+    }
+
     [SwaggerOperation(Summary = "Agent's suggested reply for the owner (never sent to the customer)",
         Description = "#1420: \"Sugerir\" do painel do agente. Mesmo contexto do agente, só ferramentas de consulta; " +
                       "não grava mensagem nem muda a conversa. Sem Anthropic:Enabled/Anthropic:ApiKey devolve 503.")]
