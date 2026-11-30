@@ -82,6 +82,16 @@ const saldo = (estado) => estado.catalogo.cardapio[0].estoque
   assert.deepEqual(linhas(e).map((l) => [l.qtd, l.obs]), [[2, 'sem coco'], [3, '']])
 }
 
+// 6b. A marca e o aviso saem do saldo de agora, não do item que a tela leu antes da primeira soma.
+{
+  const lido = bolo(3)
+  const somarLido = (estado) => casos[acao.ADICIONAR_ITEM](estado, { id: 'c', item: lido, numeroPedido: '1', alertaId: `a${n += 1}`, agora: 0, qtd: 2 })
+  let e = somarLido(inicio(3))
+  e = somarLido(casos[acao.AJUSTAR_OBSERVACAO](e, { id: 'c', sku: 'bolo', texto: 'sem coco' }))
+  assert.equal(linhas(e)[1].semSaldo, 1)
+  assert.equal(e.alertasEstoque.length, 1, 'a segunda linha passou do saldo e avisa')
+}
+
 // 7. Janela: manda a quantidade desejada; vazio, zero e fração não passam; a restauração soma de uma vez.
 {
   const chamadas = []

@@ -55,7 +55,7 @@ export const casosRascunhoDaComanda = {
       // Rodada 13 (issue #43, RN-50): sku com lote lançado baixa dele; sem
       // lote, `producao` não muda (comBaixaDeProducao é no-op).
       producao: comBaixaDeProducao(estado.producao, item.sku, qtd, agora),
-      alertasEstoque: passaDoSaldo(item, qtd)
+      alertasEstoque: passaDoSaldo(itemPorSku(estado.catalogo.cardapio, item.sku) ?? item, qtd)
         ? [...estado.alertasEstoque, { id: alertaId, texto: textoDoAlerta(item) }]
         : estado.alertasEstoque,
     }
