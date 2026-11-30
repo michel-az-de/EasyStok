@@ -265,12 +265,13 @@ try {
     // Sem a ponte, como no navegador, o mesmo anexo continua sendo um link de download.
     // Fila vazia: no navegador a impressão automática trabalha, e não é ela que se confere aqui.
     filaVazia = true
-    await page.evaluate(() => { delete window.EasyStokSession })
-    await page.goto(origem + '/#/m/cardapio/imagens')
-    await abrirConversa()
-    await page.locator('a[download]', { hasText: 'comprovante.pdf' }).waitFor()
-    assert.equal(await aviso.count(), 0, 'no navegador o anexo não leva o aviso do app')
-    filaVazia = false
+    try {
+      await page.evaluate(() => { delete window.EasyStokSession })
+      await page.goto(origem + '/#/m/cardapio/imagens')
+      await abrirConversa()
+      await page.locator('a[download]', { hasText: 'comprovante.pdf' }).waitFor()
+      assert.equal(await aviso.count(), 0, 'no navegador o anexo não leva o aviso do app')
+    } finally { filaVazia = false }
   })
 
   await conferir('botões "Baixar PDF" e "Imprimir"', async () => {
@@ -292,6 +293,18 @@ try {
     assert.match(renderToStaticMarkup(createElement(Motivo)), />livre</, 'no navegador a ficha baixa')
     globalThis.window = { EasyStokSession: { postMessage() {} } }
     try { assert.match(renderToStaticMarkup(createElement(Motivo)), NAO_SALVA) } finally { delete globalThis.window }
+  })
+
+  await conferir('Exportar PDF da folha', async () => {
+    const { ExportarFolha } = await vite.ssrLoadModule('/src/features/encerramento/ExportarFolha.jsx')
+    const desenhar = () => renderToStaticMarkup(createElement(ExportarFolha))
+    assert.doesNotMatch(desenhar(), /disabled/, 'no navegador a folha exporta')
+    globalThis.window = { EasyStokSession: { postMessage() {} } }
+    try {
+      const noApp = desenhar()
+      assert.match(noApp, /<button[^>]*disabled/)
+      assert.match(noApp, /O app não exporta PDF/)
+    } finally { delete globalThis.window }
   })
 
   assert.deepEqual(erros, [])

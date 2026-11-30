@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { estaNoApp, imprimirTela } from '../../componentes/aplicativo'
+import { ExportarFolha } from './ExportarFolha'
 import { Botao } from '../../componentes/Botao'
 import { CampoArea } from '../../componentes/Campo'
 import { Modal } from '../../componentes/Modal'
@@ -197,11 +197,7 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
                 "Salvar como PDF" fica no diálogo. A demonstração segue com a folha da tela. */}
             {fonteApi
               ? <ImprimirPedido {...impressaoDoResumo(resumoParaImpresso({ ...propsDaFolha, comAvaliacaoEAnotacao: guardaAvaliacaoEAnotacao }))} rotulo="Imprimir resumo" />
-              : (
-                <Botao variante="secundario" icone="printer" disabled={estaNoApp()} onClick={imprimirTela}>
-                  {estaNoApp() ? 'O app não exporta PDF' : 'Exportar PDF'}
-                </Botao>
-              )}
+              : <ExportarFolha />}
             {!encerrada && (
               <Botao variante="primario" icone="circle-check" disabled={encerrandoAgora} onClick={clicarEncerrar}>
                 {encerrandoAgora ? 'Concluindo…' : 'Concluir conversa'}
