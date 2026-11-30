@@ -1,8 +1,14 @@
 using System.Net;
 using System.Text.Json;
 using EasyStock.Api.Services.Operacao;
+using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
+using EasyStock.Domain.Entities;
+using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EasyStock.Api.IntegrationTests.Atendimento;
@@ -38,6 +44,38 @@ public sealed partial class PedidoConversaConcorrenciaTests
         var restante = lista.Should().ContainSingle("o link sem salvamento sai da lista").Which;
         restante.LinkId.Should().Be(comItens.LinkId);
         restante.PodeEditar.Should().BeFalse();
+    }
+
+    [SkippableFact]
+    public async Task Comanda_DescarteNaoAlcancaLinkDeOutraEmpresa()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory(Provedor(new()));
+        using var client = factory.CreateClient();
+        await SemearAsync(factory);
+        var empresa = Empresa.Criar("Descarte de outra empresa", null);
+        var conversa = Conversa.Abrir(empresa.Id, Guid.NewGuid().ToString("N"), DateTime.UtcNow,
+            "Outra loja", canal: CanalConversa.ChatSite);
+        var alheio = LinkCardapioConversa.Gerar(empresa.Id, conversa.Id,
+            AcessoChatSite.HashDoToken(Guid.NewGuid().ToString("N")), DateTime.UtcNow);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var semRls = db.UseRowLevelSecurityBypass();
+            db.AddRange(empresa, conversa, alheio);
+            await db.SaveChangesAsync();
+        }
+
+        using var resposta = await client.DeleteAsync($"/api/atendimento/conversas/{conversa.Id}/comandas-cliente/{alheio.Id}");
+
+        resposta.StatusCode.Should().Be(HttpStatusCode.NotFound, await resposta.Content.ReadAsStringAsync());
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var semRls = db.UseRowLevelSecurityBypass();
+            var intacto = await db.LinksCardapioConversa.IgnoreQueryFilters().SingleAsync(l => l.Id == alheio.Id);
+            intacto.ExpiraEm.Should().BeAfter(DateTime.UtcNow, "o link da outra empresa segue valendo");
+        }
     }
 
     [SkippableFact]
