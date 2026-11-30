@@ -52,8 +52,8 @@ const falhas = [], erros = []
 const cobrar = (ok, msg) => { console.log(ok ? 'ok···' : 'FALHA', msg); if (!ok) falhas.push(msg) }
 const navegador = await chromium.launch({ headless: true })
 
-async function abrir(tela, largura, altura, receitas = semReceita, cardapio = pratos) {
-  const contexto = await navegador.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', hasTouch: largura < 760 })
+async function abrir(tela, largura, altura, receitas = semReceita, cardapio = pratos, toque = largura < 760) {
+  const contexto = await navegador.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', hasTouch: toque })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova', expiraEm: Date.now() + 3600000, empresa: { id: '11111111-1111-4111-8111-111111111111', nome: 'Loja de teste' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })))
   await contexto.route((u) => u.pathname.startsWith('/fotos-prova/'), (r) => r.fulfill({ contentType: 'image/png', body: PNG }))
   await contexto.route((u) => u.pathname.startsWith('/api/'), (r) => {
@@ -307,6 +307,20 @@ for (const [tela, chave, receitas] of [['itens', 'itens'], ['receitas', 'receita
   cobrar(m.areaUtil > 620 && m.areaUtil < 860, `${nome}: mede a faixa do meio (${m.areaUtil} px)`)
   cobrar(m.lateral <= 0 && m.fora.length === 0 && m.cortados.length === 0 && m.sobrepostos.length === 0 && m.precos.length === 0, `${nome}: sem rolagem lateral, corte nem sobreposição${amostra([...m.fora, ...m.cortados, ...m.sobrepostos])}`)
   cobrar(m.alvos.every((a) => a.a >= 40), `${nome}: controles com 40 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 40).map((a) => `${a.nome} ${a.a}`))}`)
+  await contexto.close()
+}
+
+// Monitor grande de toque: o alvo passa a 48 px e as colunas precisam abrir espaço para ele.
+for (const [tela, chave, receitas] of [['itens', 'itens'], ['receitas', 'receitas', semReceita], ['receitas', 'mista', mista]]) {
+  const nome = `${chave} 1912 toque`
+  const { contexto, pagina } = await abrir(tela, 1912, 914, receitas, caros, true)
+  const m = await medir(pagina, tela)
+  console.log(`
+== ${nome}`)
+  cobrar(await pagina.evaluate(() => matchMedia('(pointer: coarse)').matches), `${nome}: mede com ponteiro de toque`)
+  cobrar(new Set(m.linhas.map((l) => Math.round(l.x))).size === 2, `${nome}: duas colunas`)
+  cobrar(m.lateral <= 0 && m.fora.length === 0 && m.cortados.length === 0 && m.sobrepostos.length === 0 && m.precos.length === 0, `${nome}: sem rolagem lateral, corte nem sobreposição${amostra([...m.fora, ...m.cortados, ...m.sobrepostos])}`)
+  cobrar(m.alvos.every((a) => a.l >= 48 && a.a >= 48), `${nome}: alvos de toque com 48 px ou mais${amostra(m.alvos.filter((a) => a.l < 48 || a.a < 48).map((a) => `${a.nome} ${a.l}x${a.a}`))}`)
   await contexto.close()
 }
 
