@@ -37,7 +37,7 @@ public sealed class EnviarCardapioImagemFerramenta(
         var reenviar = entrada.ValueKind == JsonValueKind.Object
             && entrada.TryGetProperty("reenviar", out var r) && r.ValueKind == JsonValueKind.True;
         // #3340 (R2I-07): o cliente que não consegue usar a comanda recebe um reenvio; o segundo na janela vai para a equipe.
-        if (reenviar && await linkCardapio.ContarNaJanelaAsync(contexto.EmpresaId, contexto.Conversa.Id, contexto.Agora, ct) >= 2)
+        if (reenviar && await linkCardapio.ContarNaJanelaAsync(conversaRepository, contexto.EmpresaId, contexto.Conversa.Id, contexto.Agora, ct) >= 2)
             return FerramentaJson.Serializar(new
             {
                 enviado = false,

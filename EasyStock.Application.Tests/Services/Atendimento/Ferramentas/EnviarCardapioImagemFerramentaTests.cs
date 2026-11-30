@@ -5,6 +5,7 @@ using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 using Microsoft.Extensions.Configuration;
 using StorefrontEntity = EasyStock.Domain.Entities.Storefront.Storefront;
 
@@ -153,13 +154,14 @@ public class EnviarCardapioImagemFerramentaTests
         c.Links.Links.Should().ContainSingle().Which.ExpiraEm.Should().Be(Agora.AddHours(24));
     }
 
-    /// <summary>#3509: o mesmo link não muda de idade; o intervalo mínimo conta do último envio (#2516).</summary>
+    /// <summary>#3509: o mesmo link não muda de idade; o intervalo mínimo conta do último envio (#2516), não da criação.</summary>
     [Fact]
     public async Task ReenvioDoMesmoLink_TambemRespeitaOIntervalo()
     {
         var c = new Cenario(null);
-        await c.ExecutarAsync();
-        await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(15)));
+        var link = await c.Servico.GerarAsync(c.Storefront.EmpresaId, c.Conversa.Id, Agora);
+        c.Mensagens.Add(Mensagem.Saida(c.Storefront.EmpresaId, c.Conversa.Id, AutorMensagem.Agente, Agora.AddMinutes(15),
+            TipoConteudoMensagem.Texto, $"Sua comanda: {link.Url}"));
 
         var json = await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(17)));
 
@@ -233,13 +235,31 @@ public class EnviarCardapioImagemFerramentaTests
         c.Links.Links.Should().HaveCount(2);
     }
 
+    /// <summary>#3340: o cliente recebe um reenvio; o segundo na janela vai para a equipe, mesmo sem link novo (#3509).</summary>
     [Fact]
-    public async Task SegundoReenvioNaJanela_NaoGeraLinkEEscala()
+    public async Task SegundoReenvioNaJanela_NaoEnviaEEscala()
     {
         var c = new Cenario(null);
         await c.ExecutarAsync();
-        // #3509: o reenvio reaproveita; o segundo link só nasce por geração explícita.
+        var primeiroReenvio = await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(15)));
+        primeiroReenvio.GetProperty("enviado").GetBoolean().Should().BeTrue();
+
+        await AssertSegundoReenvioEscalaAsync(c, linksNaConversa: 1);
+    }
+
+    /// <summary>#3340: dois links na janela (o atual deixou de servir ou foi gerado outro) também esgotam o reenvio.</summary>
+    [Fact]
+    public async Task ReenvioComDoisLinksNaJanela_NaoGeraLinkEEscala()
+    {
+        var c = new Cenario(null);
+        await c.ExecutarAsync();
         await c.Servico.GerarAsync(c.Storefront.EmpresaId, c.Conversa.Id, Agora.AddMinutes(15));
+
+        await AssertSegundoReenvioEscalaAsync(c, linksNaConversa: 2);
+    }
+
+    private static async Task AssertSegundoReenvioEscalaAsync(Cenario c, int linksNaConversa)
+    {
         c.Cloud.ClearReceivedCalls();
 
         var json = await c.ExecutarAsync(new { reenviar = true }, c.NovoContexto(Agora.AddMinutes(30)));
@@ -248,7 +268,7 @@ public class EnviarCardapioImagemFerramentaTests
         json.GetProperty("linkGerado").GetBoolean().Should().BeFalse();
         json.GetProperty("motivo").GetString().Should().Be("comanda_nao_funcionou");
         json.GetProperty("orientacao").GetString().Should().Contain("escalar_para_dona");
-        c.Links.Links.Should().HaveCount(2);
+        c.Links.Links.Should().HaveCount(linksNaConversa);
         c.Cloud.ReceivedCalls().Should().BeEmpty();
     }
 }

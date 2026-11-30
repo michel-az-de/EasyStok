@@ -54,9 +54,19 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
         return uow is null ? await Gerar(ct) : await uow.ExecuteInTransactionSemRetryAsync(Gerar, ct);
     }
 
-    /// <summary>Quantos links de comanda a conversa gerou na janela de 24 h (#3340: o segundo reenvio para de gerar).</summary>
-    public async Task<int> ContarNaJanelaAsync(Guid empresaId, Guid conversaId, DateTime agora, CancellationToken ct = default) =>
-        (await repository.ListarDaConversaAsync(empresaId, conversaId, agora.AddDays(-1), ct)).Count;
+    /// <summary>
+    /// Quantas vezes a comanda foi oferecida na janela de 24 h (#3340: o segundo reenvio vai para a equipe): o maior
+    /// entre os links gerados e as mensagens sem falha que os levaram, porque o reenvio do mesmo link não cria outro (#3509).
+    /// </summary>
+    public async Task<int> ContarNaJanelaAsync(
+        IConversaRepository mensagens, Guid empresaId, Guid conversaId, DateTime agora, CancellationToken ct = default)
+    {
+        var links = await repository.ListarDaConversaAsync(empresaId, conversaId, agora.AddDays(-1), ct);
+        if (links.Count == 0) return 0;
+        var envios = (await SaidasDesdeOLinkAsync(mensagens, links.MinBy(l => l.CriadoEm)!, ct))
+            .Count(m => links.Any(l => LevaOLink(m.Texto, l)));
+        return Math.Max(links.Count, envios);
+    }
 
     /// <summary>Comanda aberta mais recente da conversa (não usada e não vencida), ou <c>null</c> (#2516).</summary>
     public async Task<LinkCardapioConversa?> VigenteAsync(Guid empresaId, Guid conversaId, DateTime agora, CancellationToken ct = default) =>

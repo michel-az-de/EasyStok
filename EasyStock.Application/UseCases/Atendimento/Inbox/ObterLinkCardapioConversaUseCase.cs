@@ -32,8 +32,8 @@ public sealed class ObterLinkCardapioConversaUseCase(
         var url = await LinkCardapioConversaService.UrlEntregueAsync(conversaRepository, link, ct);
         var estado = await comanda.EstadoAsync(link, ct);
         // Canal sem tag para fora da janela (WhatsApp) não aceita o texto com o link depois dela.
-        var motivo = url is null ? "nao_enviado"
-            : !conversa.EstaAberta ? "conversa_encerrada"
+        var motivo = !conversa.EstaAberta ? "conversa_encerrada"
+            : url is null ? "nao_enviado"
             : LinkCardapioConversaService.ImpedimentoDeReenvio(link, agora)
                 ?? (!conversa.DentroDaJanela(agora) && conversa.Capacidades.TagsForaDaJanela.Count == 0 ? "janela_fechada" : null);
         return new(url, link.ExpiraEm, estado.PodeEditar, estado.Selecao, motivo is null, motivo, conversa.NumeroComanda);

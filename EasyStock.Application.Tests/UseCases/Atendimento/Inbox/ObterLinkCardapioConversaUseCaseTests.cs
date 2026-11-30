@@ -176,6 +176,21 @@ public class ObterLinkCardapioConversaUseCaseTests
         resultado.Motivo.Should().Be("conversa_encerrada");
     }
 
+    /// <summary>#3509: encerrada vale antes de "não enviado": nada se envia nem se gera nela.</summary>
+    [Fact]
+    public async Task ConversaEncerradaComLinkSoCopiado_RespondeEncerrada()
+    {
+        var conversa = NovaConversa();
+        NovoLink(conversa);
+        conversa.Encerrar(Criado);
+
+        var resultado = await Obter(conversa.Id, TimeSpan.FromMinutes(1));
+
+        resultado.Url.Should().BeNull();
+        resultado.PodeReenviar.Should().BeFalse();
+        resultado.Motivo.Should().Be("conversa_encerrada");
+    }
+
     [Fact]
     public async Task ConversaDeOutraEmpresa_NaoEncontrada()
     {
