@@ -10,7 +10,7 @@ import { ligarVoltarDaJanela } from '../aplicacao/historicoDaJanela'
 import { useAcoes, useAtendimento, useCatalogo } from '../aplicacao/contextos'
 import { useSimulacaoDoPedidoComErro } from '../aplicacao/useSimulacaoDoPedido'
 import {
-  ajustarNaJanela, avisoSemCelular, cadastrarCelularDaJanela, cadastrarEnderecoDaJanela, motivoDeBloqueio, textoDaFaixa, cardapioPronto, situacaoDoCardapio, comandaDeFora, enderecoQueChegou, enderecoVigente, mostrarAvisoDePedidoEmAndamento, pedidoJaCriadoNaConversa, faltaEndereco, precisaNovaComanda, podeAvancarDaEntrega, rascunhoDaMontagem, registrarDaJanela, somaEhDaJanela,
+  ajustarNaJanela, definirNaJanela, avisoSemCelular, cadastrarCelularDaJanela, cadastrarEnderecoDaJanela, motivoDeBloqueio, textoDaFaixa, cardapioPronto, situacaoDoCardapio, comandaDeFora, enderecoQueChegou, enderecoVigente, mostrarAvisoDePedidoEmAndamento, pedidoJaCriadoNaConversa, faltaEndereco, precisaNovaComanda, podeAvancarDaEntrega, rascunhoDaMontagem, registrarDaJanela, somaEhDaJanela,
   restaurarRascunho, somarNaJanela, textoDoErro, erroDaSimulacaoNaEntrega,
 } from '../aplicacao/janelaDoPedido'
 import { EscolhaDeMeio } from '../features/ficha-cliente/EscolhaDeMeio'
@@ -92,7 +92,8 @@ function Montagem({ janela, conversa }) {
     const volta = restaurarRascunho(guardado, cardapio)
     for (const linha of volta.itens) {
       const item = itemPorSku(cardapio, linha.sku)
-      for (let i = 0; i < linha.qtd; i += 1) { montouNaJanela.current = true; somarNaJanela(acoes, janela, item) }
+      montouNaJanela.current = true
+      somarNaJanela(acoes, janela, item, linha.qtd)
       if (linha.obs) acoes.ajustarObservacao(janela.conversaId, linha.sku, linha.obs)
     }
     if (volta.endereco) setEnderecoTexto(volta.endereco)
@@ -280,6 +281,24 @@ function Montagem({ janela, conversa }) {
   )
 }
 
+// #3520: o campo guarda a digitação e só a entrega ao sair ou no Enter, porque cada entrega mexe no saldo local.
+// Vazio ou zero não remove o prato: o campo volta a mostrar a quantidade que estava.
+function CampoDeQuantidade({ qtd, nome, aoDefinir }) {
+  const [digitado, setDigitado] = useState(null)
+  const entregar = () => {
+    if (digitado === null) return
+    const nova = Number(digitado)
+    if (nova > 0 && nova !== qtd) aoDefinir(nova)
+    setDigitado(null)
+  }
+  return (
+    <input type="text" inputMode="numeric" autoComplete="off" aria-label={`Unidades de ${nome}`} value={digitado ?? qtd}
+      onChange={(e) => { if (/^\d{0,4}$/.test(e.target.value)) setDigitado(e.target.value) }}
+      onBlur={entregar} onKeyDown={(e) => { if (e.key === 'Enter') entregar() }}
+      onFocus={(e) => e.target.select()} onMouseUp={(e) => e.preventDefault()} />
+  )
+}
+
 function Linhas({ itens, cardapio, janela, acoes, editavel = false }) {
   const nomeDe = (sku) => itemPorSku(cardapio, sku)?.nome ?? sku
   if (itens.length === 0) return <p className={css.vazio}>Some itens do cardápio para montar o pedido.</p>
@@ -292,7 +311,7 @@ function Linhas({ itens, cardapio, janela, acoes, editavel = false }) {
             <>
               <div className={css.contador} role="group" aria-label={`Quantidade de ${nomeDe(l.sku)}`}>
                 <Botao className={css.toque44} aria-label={`Tirar um ${nomeDe(l.sku)}`} onClick={() => ajustarNaJanela(acoes, janela, l.sku, -1)}>−</Botao>
-                <output aria-label={`${l.qtd} no pedido`}>{l.qtd}</output>
+                <CampoDeQuantidade qtd={l.qtd} nome={nomeDe(l.sku)} aoDefinir={(qtd) => definirNaJanela(acoes, janela, l.sku, qtd)} />
                 <Botao className={css.toque44} aria-label={`Somar um ${nomeDe(l.sku)}`} onClick={() => ajustarNaJanela(acoes, janela, l.sku, 1)}>+</Botao>
               </div>
               <div className={css.obs}><CampoTexto rotulo={`Observação de ${nomeDe(l.sku)}`} value={l.obs ?? ''} onChange={(e) => acoes.ajustarObservacao(janela.conversaId, l.sku, e.target.value)} /></div>

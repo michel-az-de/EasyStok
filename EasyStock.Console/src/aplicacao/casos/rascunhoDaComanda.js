@@ -1,9 +1,9 @@
 import {
-  ajustarSaldo, alternarDisponibilidade, baixarSaldo, devolverSaldo, itemPorSku, situacaoDeEstoque,
+  ajustarSaldo, alternarDisponibilidade, baixarSaldo, devolverSaldo, itemPorSku, semControleDeSaldo,
   textoDoAlerta,
 } from '../../dominio/cardapio'
 import { conversaEncerrada } from '../../dominio/conversa'
-import { comItem, comObservacao, novoPedido, pedidoEncerrado, semItem } from '../../dominio/pedido'
+import { comFalta, comItem, comObservacao, novoPedido, pedidoEncerrado, semItem } from '../../dominio/pedido'
 import * as acao from '../acoes'
 import { comBaixaDeProducao, comDevolucaoDeProducao, comMensagem, mapear } from '../reducer/auxiliares'
 
@@ -12,6 +12,14 @@ import { comBaixaDeProducao, comDevolucaoDeProducao, comMensagem, mapear } from 
 const comIdentidadeDaProposta = (pedido, conversa) => ({ ...pedido,
   identidadeProposta: { clienteId: conversa.clienteId ?? null, vinculoRevisao: conversa.vinculoRevisao ?? 0 },
 })
+
+// #3520: quantidade digitada passa longe do saldo. O que passa fica marcado na linha e não volta ao estoque quando
+// ela desce; sem a marca, subir e descer criava saldo. Há excesso, há um aviso por ajuste.
+const passaDoSaldo = (item, quantidade) => Boolean(item) && !semControleDeSaldo(item) && quantidade > item.estoque
+const vendidoSemSaldo = (cardapio, sku, quantidade) => {
+  const item = cardapio.find((i) => i.sku === sku)
+  return passaDoSaldo(item, quantidade) ? quantidade - item.estoque : 0
+}
 
 export const casosRascunhoDaComanda = {
   [acao.RECONFERIR_PESSOA_COMANDA]: (estado, { id, identidade }) => mapear(estado, id, c => (
@@ -28,7 +36,7 @@ export const casosRascunhoDaComanda = {
 
   // Saldo zero avisa, nunca trava a venda.
   [acao.ADICIONAR_ITEM]: (estado, {
-    id, item, numeroPedido, alertaId, agora,
+    id, item, numeroPedido, alertaId, agora, qtd = 1,
   }) => {
     const conversa = estado.conversas.find((c) => c.id === id)
     // Pedido cancelado não edita comanda (dominio/pedido.js, pedidoEncerrado):
@@ -36,18 +44,18 @@ export const casosRascunhoDaComanda = {
     if (pedidoEncerrado(conversa?.pedido)) return estado
     // #2185 (E10): conversa concluída não monta comanda (o painel do cardápio ainda abria nela).
     if (conversaEncerrada(conversa)) return estado
-    const situacao = situacaoDeEstoque(item)
+    const semSaldo = vendidoSemSaldo(estado.catalogo.cardapio, item.sku, qtd)
     const comProduto = mapear(estado, id, (c) => ({
       ...c,
-      pedido: comItem(c.pedido?.identidadeProposta || c.pedido?.itens?.length ? c.pedido : comIdentidadeDaProposta(c.pedido ?? novoPedido(numeroPedido), c), item.sku),
+      pedido: comItem(c.pedido?.identidadeProposta || c.pedido?.itens?.length ? c.pedido : comIdentidadeDaProposta(c.pedido ?? novoPedido(numeroPedido), c), item.sku, { qtd, semSaldo }),
     }))
     return {
       ...comProduto,
-      catalogo: { ...estado.catalogo, cardapio: baixarSaldo(estado.catalogo.cardapio, item.sku) },
+      catalogo: { ...estado.catalogo, cardapio: baixarSaldo(estado.catalogo.cardapio, item.sku, qtd) },
       // Rodada 13 (issue #43, RN-50): sku com lote lançado baixa dele; sem
       // lote, `producao` não muda (comBaixaDeProducao é no-op).
-      producao: comBaixaDeProducao(estado.producao, item.sku, 1, agora),
-      alertasEstoque: situacao.alerta
+      producao: comBaixaDeProducao(estado.producao, item.sku, qtd, agora),
+      alertasEstoque: passaDoSaldo(item, qtd)
         ? [...estado.alertasEstoque, { id: alertaId, texto: textoDoAlerta(item) }]
         : estado.alertasEstoque,
     }
@@ -59,7 +67,7 @@ export const casosRascunhoDaComanda = {
     if (!linha) return estado
     return {
       ...mapear(estado, id, (c) => ({ ...c, pedido: semItem(c.pedido, sku) })),
-      catalogo: { ...estado.catalogo, cardapio: devolverSaldo(estado.catalogo.cardapio, sku, linha.qtd) },
+      catalogo: { ...estado.catalogo, cardapio: devolverSaldo(estado.catalogo.cardapio, sku, linha.qtd - (linha.semSaldo ?? 0)) },
       producao: comDevolucaoDeProducao(estado.producao, sku, linha.qtd),
     }
   },
@@ -67,36 +75,39 @@ export const casosRascunhoDaComanda = {
   // O +/- da comanda soma ou tira saldo igual ao caminho de ADICIONAR_ITEM,
   // então a mesma checagem de saldo zero roda aqui: aumentar quantidade pelo
   // +/- também pode zerar o item, e antes disso não nascia alerta nenhum
-  // (QA2-18).
+  // (QA2-18). #3520: o campo manda `para`, a quantidade desejada; o passo sai da linha de agora.
   [acao.AJUSTAR_QUANTIDADE]: (estado, {
-    id, sku, delta, alertaId, agora,
+    id, sku, delta, para, alertaId, agora,
   }) => {
     const conversa = estado.conversas.find((c) => c.id === id)
     const linha = conversa?.pedido?.itens.find((l) => l.sku === sku)
     if (!linha) return estado
-    const nova = linha.qtd + delta
+    const nova = para ?? linha.qtd + delta
     if (nova <= 0) return casosRascunhoDaComanda[acao.REMOVER_ITEM](estado, { id, sku })
+    const passo = nova - linha.qtd
+    if (passo === 0) return estado
     const item = itemPorSku(estado.catalogo.cardapio, sku)
-    const situacao = delta > 0 && item ? situacaoDeEstoque(item) : null
+    const falta = linha.semSaldo ?? 0
+    const novaFalta = passo > 0 ? falta + vendidoSemSaldo(estado.catalogo.cardapio, sku, passo) : Math.max(falta + passo, 0)
     return {
       ...mapear(estado, id, (c) => ({
         ...c,
         pedido: {
           ...c.pedido,
-          itens: c.pedido.itens.map((l) => (l.sku === sku ? { ...l, qtd: nova } : l)),
+          itens: c.pedido.itens.map((l) => (l.sku === sku ? comFalta({ ...l, qtd: nova }, novaFalta) : l)),
         },
       })),
       catalogo: {
         ...estado.catalogo,
-        cardapio: delta > 0
-          ? baixarSaldo(estado.catalogo.cardapio, sku)
-          : devolverSaldo(estado.catalogo.cardapio, sku),
+        cardapio: passo > 0
+          ? baixarSaldo(estado.catalogo.cardapio, sku, passo)
+          : devolverSaldo(estado.catalogo.cardapio, sku, Math.max(-passo - falta, 0)),
       },
       // Rodada 13 (issue #43): mesmo caminho de ADICIONAR_ITEM/REMOVER_ITEM.
-      producao: delta > 0
-        ? comBaixaDeProducao(estado.producao, sku, Math.abs(delta), agora)
-        : comDevolucaoDeProducao(estado.producao, sku, Math.abs(delta)),
-      alertasEstoque: situacao?.alerta
+      producao: passo > 0
+        ? comBaixaDeProducao(estado.producao, sku, passo, agora)
+        : comDevolucaoDeProducao(estado.producao, sku, -passo),
+      alertasEstoque: passo > 0 && passaDoSaldo(item, passo)
         ? [...estado.alertasEstoque, { id: alertaId, texto: textoDoAlerta(item) }]
         : estado.alertasEstoque,
     }

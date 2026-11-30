@@ -16,6 +16,10 @@ export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotifica
       tipo: acao.AJUSTAR_QUANTIDADE, id, sku, delta, alertaId: proximoId('alerta'),
       agora: agoraRef.current,
     }),
+    definirQuantidade: (id, sku, para) => despachar({
+      tipo: acao.AJUSTAR_QUANTIDADE, id, sku, para, alertaId: proximoId('alerta'),
+      agora: agoraRef.current,
+    }),
     ajustarObservacao: (id, sku, texto) => despachar({ tipo: acao.AJUSTAR_OBSERVACAO, id, sku, texto }),
     mudarFiltro: (chave, valor) => despachar({ tipo: acao.MUDAR_FILTRO, chave, valor }),
     definirRascunho: (id, texto) => despachar({ tipo: acao.DEFINIR_RASCUNHO, id, texto }),
@@ -47,8 +51,8 @@ export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotifica
       despachar({ tipo: acao.RECONFERIR_PESSOA_COMANDA, id, identidade })
       return { ok: true }
     },
-    adicionarItem: (id, item) => despachar({
-      tipo: acao.ADICIONAR_ITEM, id, item, numeroPedido: proximoNumeroPedido(), alertaId: proximoId('alerta'),
+    adicionarItem: (id, item, qtd) => despachar({
+      tipo: acao.ADICIONAR_ITEM, id, item, qtd, numeroPedido: proximoNumeroPedido(), alertaId: proximoId('alerta'),
       agora: agoraRef.current,
     }),
     // Rodada 12 (issue #13): "Alterar forma de pagamento". Emite a cobrança
