@@ -131,12 +131,12 @@ button.abrirFoto:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--marca-claro)
 /* #3540: duas colunas lidas de cima para baixo (--linhas vem da tela: metade dos pratos), cada uma com o cabeçalho.
    A dica aberta engorda a linha, sem levar prato para a outra coluna. */
 @container (min-width: 1400px) {
-  .emDuas { --colunas: var(--toque) minmax(0, 1fr) 5rem 3rem 3.5rem 7rem 5.25rem; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--e-5); }
+  .emDuas { --colunas: var(--toque) minmax(0, 1fr) 6rem 3rem 3rem 7rem 5.25rem; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--e-4); }
   .emDuas > :not(.colunas) { grid-column: 1 / -1; }
   .emDuas > .segunda { display: grid; }
   .emDuas .colunas, .emDuas .prato { column-gap: var(--e-1); }
   .emDuas .resumo { padding-left: var(--e-1); }
-  .emDuas .lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--linhas), auto); grid-auto-flow: column; column-gap: var(--e-5); }
+  .emDuas .lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--linhas), auto); grid-auto-flow: column; column-gap: var(--e-4); }
   .emDuas .prato { border-top: 0; border-bottom: var(--b-1) solid var(--linha); }
   .emDuas > .nota { border-top: 0; }
 }

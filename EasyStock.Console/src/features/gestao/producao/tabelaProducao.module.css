@@ -82,10 +82,11 @@
   .receitas .acoes > button { padding-inline: var(--e-2); }
 }
 
-/* #3540: no monitor grande a tabela corre em duas colunas, de cima para baixo; o cabeçalho se repete na segunda
-   (visto no Chrome). Uma tabela só: a leitura por teclado e por leitor de tela não muda. */
+/* #3540: no monitor grande a tabela corre em duas colunas, de cima para baixo; o Chromium repete o cabeçalho na
+   segunda só quando a coluna tem altura para isso, por isso valem a partir de 5 receitas. Uma tabela só: a leitura
+   por teclado e por leitor de tela não muda. */
 @container (min-width: 1400px) {
-  .receitas { columns: 2; column-gap: var(--e-3); column-rule: var(--b-1) solid var(--linha); }
+  .receitas:has(tbody > tr:nth-child(5)) { columns: 2; column-gap: var(--e-3); column-rule: var(--b-1) solid var(--linha); }
   .receitas thead, .receitas tr { break-inside: avoid; }
   /* Os dois botões seguem lado a lado, com o segundo ainda de largura fixa (#2762), só mais curta. */
   .receitas .tabela th, .receitas .tabela td { padding-inline: var(--e-2); }

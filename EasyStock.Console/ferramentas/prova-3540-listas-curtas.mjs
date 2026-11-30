@@ -52,7 +52,7 @@ const falhas = [], erros = []
 const cobrar = (ok, msg) => { console.log(ok ? 'ok···' : 'FALHA', msg); if (!ok) falhas.push(msg) }
 const navegador = await chromium.launch({ headless: true })
 
-async function abrir(tela, largura, altura, receitas = semReceita) {
+async function abrir(tela, largura, altura, receitas = semReceita, cardapio = pratos) {
   const contexto = await navegador.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', hasTouch: largura < 760 })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova', expiraEm: Date.now() + 3600000, empresa: { id: '11111111-1111-4111-8111-111111111111', nome: 'Loja de teste' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })))
   await contexto.route((u) => u.pathname.startsWith('/fotos-prova/'), (r) => r.fulfill({ contentType: 'image/png', body: PNG }))
@@ -62,7 +62,7 @@ async function abrir(tela, largura, altura, receitas = semReceita) {
     if (caminho === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cardapio', 'producao'].map((id) => ({ id, liberado: true })), acoes: { editarCardapio: true, editarProducao: true } })
     if (caminho.endsWith('/dica')) return ok({ texto: 'Dica de prova: descreva o recheio, o molho e o tempo de preparo do prato.', porIa: true })
     if (r.request().method() !== 'GET') { erros.push(`escrita inesperada em ${caminho}`); return r.abort() }
-    if (caminho.endsWith('/cardapio/gestao')) return ok(pratos)
+    if (caminho.endsWith('/cardapio/gestao')) return ok(cardapio)
     if (caminho.endsWith('/producao/receitas')) return ok(receitas)
     return ok([])
   })
@@ -70,7 +70,7 @@ async function abrir(tela, largura, altura, receitas = semReceita) {
   pagina.setDefaultTimeout(15000)
   pagina.on('pageerror', (e) => erros.push(e.message))
   await pagina.goto(`${origem}/#/m/${TELAS[tela].rota}`, { timeout: 90000 })
-  await pagina.locator(TELAS[tela].linha).nth(41).waitFor({ timeout: 60000 })
+  await pagina.locator(TELAS[tela].linha).nth((tela === 'itens' ? cardapio : receitas).length - 1).waitFor({ timeout: 60000 })
   await pagina.waitForTimeout(600)
   return { contexto, pagina }
 }
@@ -95,7 +95,8 @@ const medir = (pagina, tela) => pagina.evaluate(({ seletor, tela }) => {
     : '[class*="_nome_"], [class*="_apoio_"], [class*="_situacao_"], td[data-rotulo="Rendimento"]:not(:empty)'
   const cortados = [], sobrepostos = []
   linhas.forEach((linha, i) => {
-    const textos = [...linha.querySelectorAll(dados)].filter((e) => !(innerWidth >= 760 && e.matches('[class*="_rotuloChave_"]')))
+    // O nome da chave só some quando a lista vira linha com cabeçalho (área útil de 860 px ou mais).
+    const textos = [...linha.querySelectorAll(dados)].filter((e) => !(aba.clientWidth >= 860 && e.matches('[class*="_rotuloChave_"]')))
     for (const e of textos) {
       const r = cx(e), l = cx(linha)
       if (!naTela(e) || (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) || r.left < l.left - 1 || r.right > l.right + 1 || r.bottom > l.bottom + 1) cortados.push(`${i}: ${rotulo(e)}`)
@@ -117,7 +118,20 @@ const medir = (pagina, tela) => pagina.evaluate(({ seletor, tela }) => {
     const preco = c.querySelector('[class*="_colunaPreco_"]')
     return { x: cx(c).left, d: cx(c).right, y: cx(c).top, preco: preco ? cx(preco).right : null }
   })
+  const pedacos = (e) => [...(e?.getClientRects() ?? [])].map((r) => ({ x: r.left, d: r.right, y: r.top }))
+  // Preço maior que a casa dele na grade invade a coluna vizinha.
+  const precos = tela === 'itens' ? linhas.flatMap((l, i) => {
+    const preco = l.querySelector('[class*="_preco_"]'), grade = preco.parentElement.closest('[class*="_prato_"]') ?? l.querySelector('[class*="_prato_"]') ?? l
+    const colunasDaGrade = getComputedStyle(grade).gridTemplateColumns.split(' ').map(parseFloat)
+    const casa = colunasDaGrade.length >= 7 ? colunasDaGrade[2] : null
+    return casa !== null && preco.scrollWidth > casa + 0.5 ? [`${i}: ${preco.scrollWidth} px em casa de ${casa}`] : []
+  }) : []
+  // O Chromium devolve o cabeçalho repetido na posição do primeiro: quem prova que ele está pintado é o ponto na tela.
+  const alto = aba.querySelector('thead')?.getBoundingClientRect()
+  const cabecalhoNasColunas = alto ? [...new Set(linhas.map((l) => Math.round(cx(l).left)))].sort((a, b) => a - b)
+    .map((x) => !!document.elementFromPoint(x + 20, alto.top + alto.height / 2)?.closest('thead')) : []
   return {
+    areaUtil: aba.clientWidth, thead: pedacos(aba.querySelector('thead')), cabecalhoNasColunas, precos,
     total: rolador.scrollHeight, topo: Math.round(cx(linhas[0]).top - base), n: linhas.length,
     mediana: alturas[alturas.length >> 1], maior: alturas.at(-1), quebrados,
     lateral: Math.max(document.documentElement.scrollWidth - innerWidth, rolador.scrollWidth - rolador.clientWidth), fora, alvos, cortados, sobrepostos, cabecalhos,
@@ -197,6 +211,7 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
       if (chave === 'mista') cobrar(m.total < antes, `${nome}: menor que antes (${m.total} < ${antes})`)
       else cobrar(m.total <= TETO[largura][chave], `${nome}: ${m.total} px <= ${TETO[largura][chave]}`)
       if (tela === 'receitas') {
+        cobrar(m.cabecalhoNasColunas.length === 2 && m.cabecalhoNasColunas.every(Boolean) && lados.every((lado) => lado.every((l) => l.y > m.thead[0].y)), `${nome}: o cabeçalho aparece no topo das duas colunas (${m.cabecalhoNasColunas.join(', ')})`)
         const altos = m.alvos.filter((a) => /receita|baix/i.test(a.nome) && a.a > 44).map((a) => `${a.nome} ${a.a}`)
         cobrar(altos.length === 0, `${nome}: botões da linha em uma linha só${amostra(altos)}`)
       }
@@ -251,6 +266,48 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
     }
     await contexto.close()
   }
+}
+
+// Poucas receitas no monitor grande: sem espaço para repetir o cabeçalho, a tabela fica em uma coluna.
+for (const n of [1, 4, 5]) {
+  const nome = `receitas 1912 com ${n}`
+  const { contexto, pagina } = await abrir('receitas', 1912, 914, semReceita.slice(0, n))
+  const m = await medir(pagina, 'receitas')
+  console.log(`\n== ${nome}`)
+  if (n < 5) {
+    cobrar(m.cabecalhoNasColunas.length === 1 && m.cabecalhoNasColunas[0] && m.linhas.every((l) => l.largura > 1000 && l.y > m.thead[0].y), `${nome}: uma coluna, um cabeçalho em cima das linhas (${m.cabecalhoNasColunas.length} coluna, ${Math.round(m.linhas[0].largura)} px)`)
+  } else {
+    const { lados } = colunas(m, nome, true)
+    cobrar(m.cabecalhoNasColunas.length === 2 && m.cabecalhoNasColunas.every(Boolean) && lados.every((lado) => lado.every((l) => l.y > m.thead[0].y)), `${nome}: cabeçalho nas duas colunas (${m.cabecalhoNasColunas.join(', ')})`)
+  }
+  cobrar(m.lateral <= 0 && m.cortados.length === 0 && m.sobrepostos.length === 0, `${nome}: nada cortado nem sobreposto${amostra([...m.cortados, ...m.sobrepostos])}`)
+  await contexto.close()
+}
+
+// Preço de quatro e cinco dígitos cabe na casa dele, em uma linha.
+const caros = pratos.map((p, i) => (i === 1 ? { ...p, preco: 1250 } : i === 22 ? { ...p, preco: 12500 } : p))
+for (const [largura, altura] of [[390, 800], [360, 800], [1912, 914]]) {
+  const nome = `preço alto ${largura}`
+  const { contexto, pagina } = await abrir('itens', largura, altura, semReceita, caros)
+  const m = await medir(pagina, 'itens')
+  console.log(`\n== ${nome}`)
+  cobrar(m.precos.length === 0, `${nome}: o preço cabe na coluna dele${amostra(m.precos)}`)
+  cobrar(m.lateral <= 0 && m.fora.length === 0 && m.cortados.length === 0 && m.sobrepostos.length === 0, `${nome}: sem rolagem lateral, corte nem sobreposição${amostra([...m.cortados, ...m.sobrepostos])}`)
+  cobrar(m.linhas[22].alturaDoPreco <= 48, `${nome}: preço sem quebrar em várias linhas (${m.linhas[22].alturaDoPreco} px)`)
+  await contexto.close()
+}
+
+// Faixa do meio (área útil entre 620 e 859 px): o desenho compacto também vale ali.
+for (const [tela, chave, receitas] of [['itens', 'itens'], ['receitas', 'receitas', semReceita], ['receitas', 'mista', mista]]) {
+  const nome = `${chave} 800`
+  const { contexto, pagina } = await abrir(tela, 800, 1000, receitas, caros)
+  const m = await medir(pagina, tela)
+  console.log(`\n== ${nome}: área útil ${m.areaUtil} px`)
+  await pagina.screenshot({ path: resolve(capturas, `${chave}-800.png`) })
+  cobrar(m.areaUtil > 620 && m.areaUtil < 860, `${nome}: mede a faixa do meio (${m.areaUtil} px)`)
+  cobrar(m.lateral <= 0 && m.fora.length === 0 && m.cortados.length === 0 && m.sobrepostos.length === 0 && m.precos.length === 0, `${nome}: sem rolagem lateral, corte nem sobreposição${amostra([...m.fora, ...m.cortados, ...m.sobrepostos])}`)
+  cobrar(m.alvos.every((a) => a.a >= 40), `${nome}: controles com 40 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 40).map((a) => `${a.nome} ${a.a}`))}`)
+  await contexto.close()
 }
 
 cobrar(erros.length === 0, `sem erro de página nem escrita${amostra(erros)}`)
