@@ -207,3 +207,25 @@ export const nomesForaDeHoje = (itens, cardapio) => (cardapio?.length ? itens : 
   const item = itemPorSku(cardapio, sku)
   return item?.sku === sku && !estaRemovido(item) && disponivelHoje(item) ? [] : [item?.nome ?? sku]
 })
+
+// #3537 F6b: o descarte que a API da #3538 recusa. 404: a comanda já não existe. 409 (já enviada) e 403 (sem permissão)
+// saem do caminho com o motivo, sem prender o Registrar. O resto fica na tela para tentar de novo.
+export function recusaDoDescarte(erro) {
+  if (erro?.status === 404) return { saiu: true, aviso: null }
+  if (erro?.status === 409) return { saiu: true, aviso: 'A comanda já tinha sido enviada e não foi descartada. Confira em Pedidos antes de registrar outro.' }
+  if (erro?.status === 403) return { saiu: true, aviso: 'Sem permissão para descartar a comanda. Ela segue aberta e não entra neste pedido.' }
+  return { saiu: false, aviso: erro?.message || 'Não foi possível descartar a comanda. Tente de novo.' }
+}
+
+// Comanda usada que não saiu do link depois do pedido registrado: o pedido vale, nada é desfeito nem repetido.
+export function textoDaComandaQueFicou(erro) {
+  if (erro?.status === 409) return 'Pedido registrado. A comanda usada já tinha sido enviada: confira em Pedidos se não saiu pedido em dobro.'
+  const porque = erro?.status === 403 ? ' (sem permissão)' : ''
+  return `Pedido registrado. A comanda usada não foi descartada${porque} e pode aparecer de novo: não registre outro pedido por ela.`
+}
+
+// "Usar" numa comanda reaberta pode trazer de volta o que foi tirado de propósito: o que entrou é dito.
+export function textoDoQueEntrou(linhas, cardapio = []) {
+  const comNome = linhas.map((l) => ({ ...l, nome: itemPorSku(cardapio, l.sku)?.nome ?? l.sku }))
+  return `Entrou agora da comanda: ${listaDeLinhas(comNome)}. Se tinha tirado do pedido, tire de novo.`
+}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useBuscaDeClientes } from '../../aplicacao/clienteDoNovoPedido'
+import { useBuscaDeClientes, useCadastroComSelo } from '../../aplicacao/clienteDoNovoPedido'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
 import { BuscaComSugestoes } from '../../componentes/BuscaComSugestoes'
 import { CampoTexto } from '../../componentes/Campo'
@@ -28,8 +28,9 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
     else pedirCelular(cliente)
   }
   const { visto, tela, enderecos } = cadastro
-  // O selo só aparece quando o detalhe diz se há pedido; sem essa resposta, "LD" seria chute.
-  const temSelo = visto && (visto.ehCliente !== undefined || visto.orderCount !== undefined)
+  // O selo segue a busca (#3538) e só aparece com resposta; sem ela, "LD" seria chute.
+  const doSelo = useCadastroComSelo(visto)
+  const temSelo = doSelo && (doSelo.ehCliente !== undefined || doSelo.orderCount !== undefined)
   return (
     <section className={css.cliente} aria-label="Cliente do pedido">
       <div className={css.busca}>
@@ -38,7 +39,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
         {busca.curta && (!clienteId || termo) && <p className={css.apoio}>Digite ao menos 3 letras do nome ou números do telefone.</p>}
         {busca.vazia && <p className={css.apoio} role="status">Nenhum cliente ativo com esta busca.</p>}
         {busca.erro && <p className={css.erro} role="alert">{busca.erro}</p>}
-        <p className={css.atual}>{temSelo && <span className={css.selo}>{seloDoCadastro(visto)}</span>}{nome}</p>
+        <p className={css.atual}>{temSelo && <span className={css.selo}>{seloDoCadastro(doSelo)}</span>}{nome}</p>
         {semCelular && (
           <div className={css.semCelular}>
             <p className={css.apoio} role="status">{semCelular.nome} está sem celular no cadastro.</p>

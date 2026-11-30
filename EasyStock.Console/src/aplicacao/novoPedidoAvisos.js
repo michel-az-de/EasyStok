@@ -2,8 +2,8 @@
 // estão em `dominio/novoPedido.js`; aqui só a sequência de chamadas, com as dependências por parâmetro (as provas
 // passam versões falsas).
 import { obterPedido } from '../infra/api/comandaApi'
-import { enviarReciboCliente } from '../infra/api/comandasClienteApi'
-import { passoDoPagoAgora, textoDaRecusaDoRecibo, textoDoRecibo } from '../dominio/novoPedido'
+import { descartarComandaCliente, enviarReciboCliente } from '../infra/api/comandasClienteApi'
+import { passoDoPagoAgora, recusaDoDescarte, textoDaComandaQueFicou, textoDaRecusaDoRecibo, textoDoRecibo } from '../dominio/novoPedido'
 
 export const TENTAR_DE_NOVO = 'Tentar de novo'
 
@@ -31,4 +31,28 @@ export async function avisarReciboDoPedido(pedidoId, enviar = enviarReciboClient
   } catch (erro) {
     return { ok: false, texto: textoDaRecusaDoRecibo(erro), podeTentar: true }
   }
+}
+
+// #3537 F6b: descarta a comanda do link. Não lança: quem chama tira da tela (`saiu`) e mostra o aviso.
+export async function descartarDoLink(conversaId, linkId, descartar = descartarComandaCliente) {
+  try { await descartar(conversaId, linkId) } catch (erro) { return recusaDoDescarte(erro) }
+  return { saiu: true, aviso: null }
+}
+
+// Depois do pedido registrado, as comandas usadas saem do link. A falha só vira aviso; 404 é comanda que já saiu.
+export async function descartarComandasUsadas(conversaId, linkIds, descartar = descartarComandaCliente) {
+  const avisos = new Set()
+  for (const linkId of linkIds) {
+    try { await descartar(conversaId, linkId) } catch (erro) { if (erro?.status !== 404) avisos.add(textoDaComandaQueFicou(erro)) }
+  }
+  return [...avisos].join(' ') || null
+}
+
+// Comanda já usada nesta aba, mesmo depois de fechar ou recarregar: reaberta, "Usar" diz o que voltou.
+const USADA = 'easystok.comanda-usada.'
+export function marcarComandaUsada(linkId) {
+  try { globalThis.sessionStorage?.setItem(USADA + linkId, '1') } catch { /* sem armazenamento, vale o que já está no pedido */ }
+}
+export function comandaJaUsada(linkId) {
+  try { return globalThis.sessionStorage?.getItem(USADA + linkId) === '1' } catch { return false }
 }

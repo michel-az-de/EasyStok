@@ -79,3 +79,23 @@ export function useClienteDoNovoPedido(clienteId) {
     },
   }
 }
+
+// #3537 F6b: o selo segue o `ehCliente` da busca (#3538), que o detalhe não traz. Enquanto a busca não volta, sem selo;
+// se ela falha ou não acha o cadastro, vale o que o detalhe diz.
+export function useCadastroComSelo(visto) {
+  const { buscarClientesParaChamar } = useAcoes()
+  const [achado, guardar] = useState({ id: null, ehCliente: undefined })
+  const id = visto?.id
+  const nome = visto?.nome
+  const perguntar = Boolean(buscarClientesParaChamar && id) && typeof visto.ehCliente !== 'boolean'
+  useEffect(() => {
+    if (!perguntar) return undefined
+    let vivo = true
+    const responder = (ehCliente) => { if (vivo) guardar({ id, ehCliente }) }
+    buscarClientesParaChamar(nome).then((lista) => responder(lista.find((c) => c.id === id)?.ehCliente), () => responder(undefined))
+    return () => { vivo = false }
+  }, [perguntar, id, nome, buscarClientesParaChamar])
+  if (!perguntar) return visto
+  if (achado.id !== id) return null
+  return typeof achado.ehCliente === 'boolean' ? { ...visto, ehCliente: achado.ehCliente } : visto
+}

@@ -25,13 +25,13 @@ import { simulacaoVale } from '../dominio/simulacaoPedido'
 import { chaveDaLinha, chaveDoToque } from '../dominio/pedido'
 import {
   avisoAoCliente, comandasAbertas, conversaComCelularDaTela, escolhaDeEndereco, meioDoPedido, nomesForaDeHoje,
-  repartirComanda, separarLinhasDaComanda, textoDasLinhasDeFora, textoDoEnderecoSalvo,
+  repartirComanda, separarLinhasDaComanda, textoDasLinhasDeFora, textoDoEnderecoSalvo, textoDoQueEntrou,
 } from '../dominio/novoPedido'
 import { criarRegistroDePagamento } from '../aplicacao/pagamentoDoPedido'
 import { metodoDaBaixaValido, metodoDaCobranca } from '../dominio/cobranca'
 import { useMetodosPagamento } from '../aplicacao/useMetodosPagamento'
 import { CampoComoRecebeu } from '../features/ficha-cliente/BlocoCobranca'
-import { avisarReciboDoPedido, lerPedidoDaConversa, receberAgora } from '../aplicacao/novoPedidoAvisos'
+import { avisarReciboDoPedido, lerPedidoDaConversa, receberAgora, comandaJaUsada, descartarComandasUsadas, descartarDoLink, marcarComandaUsada } from '../aplicacao/novoPedidoAvisos'
 import { descartarComandaCliente, listarComandasCliente } from '../infra/api/comandasClienteApi'
 import { lerSessao } from '../infra/api/sessao'
 import { lerMoeda, moeda } from '../dominio/formato'
@@ -112,6 +112,9 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const [comandas, setComandas] = useState([])
   const [decididas, setDecididas] = useState([])
   const [descartarComanda, setDescartarComanda] = useState(null)
+  // #3537 F6b: as comandas usadas nesta montagem saem do link depois do pedido registrado.
+  const [usadas, setUsadas] = useState([])
+  const [avisoDaComanda, setAvisoDaComanda] = useState(null)
   useEffect(() => {
     let vivo = true
     listarComandasCliente(conversa.id).then((lista) => { if (vivo) setComandas(comandasAbertas(lista, Date.now())) }, () => {})
@@ -230,19 +233,21 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     const { somar, aviso: jaEstava } = repartirComanda(dentro, itens, cardapio)
     if (somaEhDaJanela(conversa, montouNaJanela.current)) montouNaJanela.current = true
     remontarNaJanela(acoes, janela, somar, cardapio)
-    const novos = [fora.length > 0 && textoDasLinhasDeFora(fora), jaEstava].filter(Boolean)
+    // #3537 F6b: comanda reaberta (já usada, ou em parte no pedido): o que entra agora é dito, nada volta calado.
+    const voltou = somar.length > 0 && (jaEstava || comandaJaUsada(c.linkId)) && textoDoQueEntrou(somar, cardapio)
+    marcarComandaUsada(c.linkId)
+    const novos = [fora.length > 0 && textoDasLinhasDeFora(fora), jaEstava, voltou].filter(Boolean)
     setAvisos((a) => [...new Set([...a, ...novos])])
     setDecididas((d) => [...d, c.linkId])
+    setUsadas((u) => [...u, c.linkId])
   }
   async function descartarDaComanda(c) {
     setErro(null)
-    try {
-      await descartarComandaCliente(conversa.id, c.linkId)
-      setComandas((lista) => lista.filter((x) => x.linkId !== c.linkId))
-      setDescartarComanda(null)
-    } catch (falha) {
-      setErro(falha.message || 'Não foi possível descartar a comanda. Tente de novo.')
-    }
+    const r = await descartarDoLink(conversa.id, c.linkId, descartarComandaCliente)
+    if (!r.saiu) { setErro(r.aviso); return }
+    setComandas((lista) => lista.filter((x) => x.linkId !== c.linkId))
+    setDescartarComanda(null)
+    if (r.aviso) setAvisos((a) => [...new Set([...a, r.aviso])])
   }
   const aviso = avisoAoCliente({ avisar: enviarAoCliente, telefone: conversaDoAviso.cliente?.telefone ?? null, canal: conversa.canal ?? null,
     telefoneCanal: conversa.cliente?.telefoneCanal ?? null, meio: pedido.meio, pagoAgora: recebeAgora })
@@ -254,6 +259,8 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
       acoes, janela, meio: meioDoPedido(pedido.meio, recebeAgora), enviarAoCliente: aviso.enviarAoCliente, enderecoId, antesDeGerar: cadastro.salvar,
       aoRegistrar: (pedidoNovo) => {
         apagarRascunhoDoPedido(sessao, janela.clienteId); anunciarPedidoRegistrado(pedidoNovo)
+        // #3537 F6b: sem esperar, para não segurar a baixa nem o recibo; a falha só vira aviso no sucesso.
+        if (usadas.length > 0) descartarComandasUsadas(conversa.id, usadas, descartarComandaCliente).then(setAvisoDaComanda)
         setRegistrado({
           pedidoId: pedidoNovo.pedidoId, numero: pedidoNovo.numero ?? null, cliente: nome, total, meio: pedido.meio, janela: pedido.janela,
           requerAprovacao: pedidoNovo.requerAprovacao,
@@ -328,7 +335,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   )
 
   if (registrado) return <PedidoRegistrado registrado={registrado} pagamento={pagamento} recibo={recibo} enviandoRecibo={enviandoRecibo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoAbrirConversa={abrirPedidoEmAndamento}
-    aoReceber={() => receberPagoAgora(registrado.pedidoId, registrado.metodoRecebido)} aoEnviarRecibo={() => mandarRecibo(registrado.pedidoId)} />
+    aoReceber={() => receberPagoAgora(registrado.pedidoId, registrado.metodoRecebido)} aoEnviarRecibo={() => mandarRecibo(registrado.pedidoId)} avisoDaComanda={avisoDaComanda} />
 
   if (mostrarAvisoDePedidoEmAndamento({ jaTemPedido, registrando })) {
     return (
@@ -445,6 +452,8 @@ function CampoDeQuantidade({ qtd, nome, aoDefinir }) {
 
 function Linhas({ itens, cardapio, janela, acoes, editavel = false }) {
   const nomeDe = (sku) => itemPorSku(cardapio, sku)?.nome ?? sku
+  // #3537 F6b: prato ou porção fora do cardápio de hoje não ganha unidade; tirar continua valendo.
+  const fora = (l) => nomesForaDeHoje([l], cardapio).length > 0
   if (itens.length === 0) return <p className={css.vazio}>Some itens do cardápio para montar o pedido.</p>
   return (
     <ul className={css.lista}>
@@ -456,7 +465,7 @@ function Linhas({ itens, cardapio, janela, acoes, editavel = false }) {
               <div className={css.contador} role="group" aria-label={`Quantidade de ${nomeDe(l.sku)}`}>
                 <Botao className={css.toque44} aria-label={`Tirar um ${nomeDe(l.sku)}`} onClick={() => ajustarNaJanela(acoes, janela, chaveDaLinha(l), -1)}>−</Botao>
                 <CampoDeQuantidade qtd={l.qtd} nome={nomeDe(l.sku)} aoDefinir={(qtd) => definirNaJanela(acoes, janela, chaveDaLinha(l), qtd)} />
-                <Botao className={css.toque44} aria-label={`Somar um ${nomeDe(l.sku)}`} onClick={() => ajustarNaJanela(acoes, janela, chaveDaLinha(l), 1)}>+</Botao>
+                <Botao className={css.toque44} aria-label={`Somar um ${nomeDe(l.sku)}`} disabled={fora(l)} motivo={fora(l) ? 'Fora do cardápio de hoje' : undefined} onClick={() => ajustarNaJanela(acoes, janela, chaveDaLinha(l), 1)}>+</Botao>
               </div>
               <div className={css.obs}><CampoTexto rotulo={`Observação de ${nomeDe(l.sku)}`} value={l.obs ?? ''} onChange={(e) => acoes.ajustarObservacao(janela.conversaId, chaveDaLinha(l), e.target.value)} /></div>
             </>

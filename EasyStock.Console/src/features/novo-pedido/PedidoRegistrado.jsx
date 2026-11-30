@@ -25,7 +25,7 @@ function textoDoPagamento(pagamento, total) {
 
 // #3537 F5: o aviso ao cliente tem três casos: o resumo com link (online, sai junto com o pedido), o recibo (pedido
 // depois de gerar ou de pagar) e a repetição, que só aparece enquanto o recibo não saiu nem está em envio.
-export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo, focoDeVolta, aoFechar, aoAbrirConversa, aoReceber, aoEnviarRecibo }) {
+export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo, focoDeVolta, aoFechar, aoAbrirConversa, aoReceber, aoEnviarRecibo, avisoDaComanda }) {
   const { pedidoId, numero, cliente, itens, total, meio, janela, rotuloJanela, em, pagoAgora, avisoOnline, avisoRecibo } = registrado
   const hoje = dataIsoNoFuso(em)
   const amanha = dataIsoNoFuso(em + UM_DIA)
@@ -51,6 +51,7 @@ export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo
           <p className={css.cliente}>{cliente}</p>
           <p className={css.total}>{moeda(total)}</p>
         </header>
+        {avisoDaComanda && <p data-aviso-comanda role="status" className={css.pendente}>{avisoDaComanda}</p>}
         <section aria-label="Itens do pedido registrado" className={css.bloco}>
           <ul className={css.lista}>
             {itens.map((l) => <li key={l.chave}>{l.qtd}x {l.nome}</li>)}
