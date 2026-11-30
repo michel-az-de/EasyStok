@@ -17,6 +17,7 @@ import {
 import { EscolhaDeMeio } from '../features/ficha-cliente/EscolhaDeMeio'
 import { SeletorJanelaApi } from '../features/ficha-cliente/SeletorJanelaApi'
 import { ClienteDoPedido } from '../features/novo-pedido/ClienteDoPedido'
+import { PedidoRegistrado } from '../features/novo-pedido/PedidoRegistrado'
 import { CelularDoPedido } from '../features/gestao/cadastros/CelularDoPedido'
 import { disponivelHoje, itemPorSku, itensAtivos, porcaoDoToque, produtoDaPorcao } from '../dominio/cardapio'
 import { simulacaoVale } from '../dominio/simulacaoPedido'
@@ -94,6 +95,8 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const [avisos, setAvisos] = useState([])
   const [enviarAoCliente, setEnviar] = useState(true)
   const [registrando, setRegistrando] = useState(false)
+  const [registrado, setRegistrado] = useState(null)
+  const enviandoRef = useRef(false)
   const [erro, setErro] = useState(null)
   const [descartando, setDescartando] = useState(false)
   // Entrega e endereço como na comanda: a API usa o endereço do cadastro; sem ele, a janela o cadastra aqui.
@@ -176,14 +179,25 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const fechar = () => acoes.fecharJanelaDoPedido()
   // #3537: caminho para o pedido que já está em andamento: abre a conversa no Atendimento, sem gerar outro.
   const abrirPedidoEmAndamento = () => { acoes.selecionar(janela.conversaId); acoes.fecharJanelaDoPedido(); window.location.hash = hashDoModulo('atendimento', 'balcao') }
-  registrandoRef.current = registrando
+  registrandoRef.current = registrando && !registrado
+  // #3537 F4s: o clique duplo não manda o segundo POST; sem sucesso, o Registrar volta a valer.
   async function registrar() {
+    if (enviandoRef.current) return
+    enviandoRef.current = true
     setRegistrando(true); setErro(null)
     const resultado = await registrarDaJanela({
       acoes, janela, meio: pedido.meio, enviarAoCliente: enviar, enderecoId, antesDeGerar: cadastro.salvar,
-      aoRegistrar: (pedidoNovo) => { apagarRascunhoDoPedido(sessao, janela.clienteId); anunciarPedidoRegistrado(pedidoNovo); fechar() },
+      aoRegistrar: (pedidoNovo) => {
+        apagarRascunhoDoPedido(sessao, janela.clienteId); anunciarPedidoRegistrado(pedidoNovo)
+        setRegistrado({
+          pedidoId: pedidoNovo.pedidoId, numero: pedidoNovo.numero ?? null, cliente: nome, total, meio: pedido.meio, janela: pedido.janela,
+          rotuloJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo ?? null,
+          itens: itens.map((l) => ({ chave: chaveDaLinha(l), qtd: l.qtd, nome: itemPorSku(cardapio, l.sku)?.nome ?? l.sku })),
+          em: Date.now(),
+        })
+      },
     })
-    if (resultado.erro) { setErro(resultado.erro); setRegistrando(false) }
+    if (resultado.erro) { enviandoRef.current = false; setErro(resultado.erro); setRegistrando(false) }
   }
   async function cadastrarEndereco() {
     setCadastrando(true); setErroEndereco(null)
@@ -231,6 +245,8 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     <ClienteDoPedido clienteId={janela.clienteId} nome={nome} cadastro={cadastro} endereco={enderecoId} aoEscolherEndereco={setEscolha} ocupado={registrando}
       campoDoCelular={(clienteId, novoPedido) => <CelularDoPedido clienteId={clienteId} novoPedido={novoPedido} />} />
   )
+
+  if (registrado) return <PedidoRegistrado registrado={registrado} focoDeVolta={focoDeVolta} aoFechar={fechar} aoAbrirConversa={abrirPedidoEmAndamento} />
 
   if (mostrarAvisoDePedidoEmAndamento({ jaTemPedido, registrando })) {
     return (

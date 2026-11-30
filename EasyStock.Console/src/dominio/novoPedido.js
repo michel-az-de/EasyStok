@@ -83,3 +83,11 @@ export function passoDoPagoAgora(pedido) {
   if (baixaEsperaAprovacao(pedido)) return { acao: 'parar', motivo: MOTIVO_BAIXA_SEM_APROVACAO }
   return { acao: 'registrar', valor }
 }
+
+// #3537 F4s: destino na cozinha pela regra atual. Entra na produção o pedido pago agora e o pagamento na entrega
+// para hoje ou amanhã; o resto fica na agenda, aguardando pagamento (o pix por link só conta depois de pago).
+export function destinoNaCozinha({ pagoAgora = false, meio = null, janela = null, hoje, amanha }) {
+  if (pagoAgora) return 'producao'
+  const data = janelaDoId(janela)?.data ?? null
+  return MEIOS_NA_ENTREGA.has(meio) && (data === hoje || data === amanha) ? 'producao' : 'agenda'
+}
