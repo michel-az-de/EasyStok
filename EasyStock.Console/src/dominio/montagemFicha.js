@@ -1,4 +1,4 @@
-import { itensDetalhados, numeroDaComanda, totalDoPedido } from './pedido.js'
+import { chaveDaLinha, itensDetalhados, numeroDaComanda, totalDoPedido } from './pedido.js'
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const TIPOS = ['resumo', 'comanda', 'nota', 'frete', 'acao']
@@ -35,7 +35,7 @@ export function comandaDaFichaIa(conversa, cardapio = [], fonteApi = true) {
   const itens = itensDetalhados(pedido, cardapio)
   return {
     numero: numeroDaComanda(pedido, { fonteApi }), nome: conversa.nome,
-    itens: itens.map((linha) => ({ id: linha.sku, nome: linha.produto?.nome ?? linha.nome ?? 'Item fora do cardápio', quantidade: linha.qtd })),
+    itens: itens.map((linha) => ({ id: chaveDaLinha(linha), nome: linha.produto?.nome ?? linha.nome ?? 'Item fora do cardápio', quantidade: linha.qtd })),
     total: fonteApi && pedido.pedidoId ? (Number.isFinite(pedido.totalApi) ? pedido.totalApi : null) : totalDoPedido(pedido, cardapio),
     rotuloTotal: pedido.pedidoId ? 'Total do pedido' : 'Total dos itens',
   }

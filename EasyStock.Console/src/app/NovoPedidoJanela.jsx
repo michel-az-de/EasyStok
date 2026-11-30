@@ -10,13 +10,14 @@ import { ligarVoltarDaJanela } from '../aplicacao/historicoDaJanela'
 import { useAcoes, useAtendimento, useCatalogo } from '../aplicacao/contextos'
 import { useSimulacaoDoPedidoComErro } from '../aplicacao/useSimulacaoDoPedido'
 import {
-  ajustarNaJanela, definirNaJanela, avisoSemCelular, cadastrarCelularDaJanela, cadastrarEnderecoDaJanela, motivoDeBloqueio, textoDaFaixa, cardapioPronto, situacaoDoCardapio, comandaDeFora, enderecoQueChegou, enderecoVigente, mostrarAvisoDePedidoEmAndamento, pedidoJaCriadoNaConversa, faltaEndereco, precisaNovaComanda, podeAvancarDaEntrega, rascunhoDaMontagem, registrarDaJanela, somaEhDaJanela,
+  ajustarNaJanela, definirNaJanela, avisoSemCelular, cadastrarCelularDaJanela, cadastrarEnderecoDaJanela, motivoDeBloqueio, remontarNaJanela, textoDaFaixa, cardapioPronto, situacaoDoCardapio, comandaDeFora, enderecoQueChegou, enderecoVigente, mostrarAvisoDePedidoEmAndamento, pedidoJaCriadoNaConversa, faltaEndereco, precisaNovaComanda, podeAvancarDaEntrega, rascunhoDaMontagem, registrarDaJanela, somaEhDaJanela,
   restaurarRascunho, somarNaJanela, textoDoErro, erroDaSimulacaoNaEntrega,
 } from '../aplicacao/janelaDoPedido'
 import { EscolhaDeMeio } from '../features/ficha-cliente/EscolhaDeMeio'
 import { SeletorJanelaApi } from '../features/ficha-cliente/SeletorJanelaApi'
 import { disponivelHoje, itemPorSku, itensAtivos, porcaoDoToque, produtoDaPorcao } from '../dominio/cardapio'
 import { simulacaoVale } from '../dominio/simulacaoPedido'
+import { chaveDaLinha, quantidadeNoPedido } from '../dominio/pedido'
 import { filtrarCardapio } from '../dominio/filtroDoCardapio'
 import { lerSessao } from '../infra/api/sessao'
 import { lerMoeda, moeda } from '../dominio/formato'
@@ -90,12 +91,8 @@ function Montagem({ janela, conversa }) {
     restaurado.current = true
     if (!guardado) return
     const volta = restaurarRascunho(guardado, cardapio)
-    for (const linha of volta.itens) {
-      const item = itemPorSku(cardapio, linha.sku)
-      montouNaJanela.current = true
-      somarNaJanela(acoes, janela, item, linha.qtd)
-      if (linha.obs) acoes.ajustarObservacao(janela.conversaId, linha.sku, linha.obs)
-    }
+    if (volta.itens.length > 0) montouNaJanela.current = true
+    remontarNaJanela(acoes, janela, volta.itens, cardapio)
     if (volta.endereco) setEnderecoTexto(volta.endereco)
     if (volta.enderecoCadastrado) setEnderecoCadastrado(volta.enderecoCadastrado)
     if (volta.janela) acoes.escolherJanela(janela.conversaId, volta.janela)
@@ -132,7 +129,7 @@ function Montagem({ janela, conversa }) {
   const calculando = passo !== 'itens' && simulacaoVale(pedido) && !simulacao && !erroSimulacao
   const ativos = useMemo(() => filtrarCardapio(itensAtivos(cardapio), { busca }).filter((i) => disponivelHoje(i)), [cardapio, busca])
   const itens = pedido.itens ?? []
-  const qtdDe = (sku) => itens.find((l) => l.sku === sku)?.qtd ?? 0
+  const qtdDe = (sku) => quantidadeNoPedido(pedido, sku)
   const total = simulacao?.total ?? itens.reduce((soma, l) => soma + (itemPorSku(cardapio, l.sku)?.preco ?? 0) * l.qtd, 0)
   const nome = janela.nome || conversa.nome || 'a cliente'
   // #2978: o Revisar só registra com endereço do cadastro (ou cadastrado agora) e igual ao que está digitado.
@@ -169,7 +166,7 @@ function Montagem({ janela, conversa }) {
   }
   function descartar() {
     apagarRascunhoDoPedido(sessao, janela.clienteId)
-    for (const linha of itens) acoes.removerItem(janela.conversaId, linha.sku)
+    for (const linha of itens) acoes.removerItem(janela.conversaId, chaveDaLinha(linha))
     fechar()
   }
   const podeAvancar = passo === 'itens' ? itens.length > 0 : passo === 'entrega' ? podeAvancarDaEntrega({ pedido, entrega, erroSimulacao, simulacao }) : false
@@ -305,16 +302,16 @@ function Linhas({ itens, cardapio, janela, acoes, editavel = false }) {
   return (
     <ul className={css.lista}>
       {itens.map((l) => (
-        <li key={l.sku}>
+        <li key={chaveDaLinha(l)}>
           <span>{editavel ? nomeDe(l.sku) : `${l.qtd}x ${nomeDe(l.sku)}`}</span>
           {editavel && (
             <>
               <div className={css.contador} role="group" aria-label={`Quantidade de ${nomeDe(l.sku)}`}>
-                <Botao className={css.toque44} aria-label={`Tirar um ${nomeDe(l.sku)}`} onClick={() => ajustarNaJanela(acoes, janela, l.sku, -1)}>−</Botao>
-                <CampoDeQuantidade qtd={l.qtd} nome={nomeDe(l.sku)} aoDefinir={(qtd) => definirNaJanela(acoes, janela, l.sku, qtd)} />
-                <Botao className={css.toque44} aria-label={`Somar um ${nomeDe(l.sku)}`} onClick={() => ajustarNaJanela(acoes, janela, l.sku, 1)}>+</Botao>
+                <Botao className={css.toque44} aria-label={`Tirar um ${nomeDe(l.sku)}`} onClick={() => ajustarNaJanela(acoes, janela, chaveDaLinha(l), -1)}>−</Botao>
+                <CampoDeQuantidade qtd={l.qtd} nome={nomeDe(l.sku)} aoDefinir={(qtd) => definirNaJanela(acoes, janela, chaveDaLinha(l), qtd)} />
+                <Botao className={css.toque44} aria-label={`Somar um ${nomeDe(l.sku)}`} onClick={() => ajustarNaJanela(acoes, janela, chaveDaLinha(l), 1)}>+</Botao>
               </div>
-              <div className={css.obs}><CampoTexto rotulo={`Observação de ${nomeDe(l.sku)}`} value={l.obs ?? ''} onChange={(e) => acoes.ajustarObservacao(janela.conversaId, l.sku, e.target.value)} /></div>
+              <div className={css.obs}><CampoTexto rotulo={`Observação de ${nomeDe(l.sku)}`} value={l.obs ?? ''} onChange={(e) => acoes.ajustarObservacao(janela.conversaId, chaveDaLinha(l), e.target.value)} /></div>
             </>
           )}
         </li>

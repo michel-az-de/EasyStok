@@ -8,23 +8,28 @@ import { temRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 // #2921: regras puras da janela "Novo pedido" na tela. A montagem mora em `conversas[].pedido` do Provider (o mesmo
 // lugar da comanda do Balcão), na conversa da janela: o "+" soma sempre nela, qualquer que seja a `selecionada`.
 
-export const somarNaJanela = (acoes, janela, item, qtd = 1) => {
+export const somarNaJanela = (acoes, janela, item, qtd = 1, obs = '') => {
   if (!janela?.conversaId || !item) return false
-  acoes.adicionarItem(janela.conversaId, item, ...(qtd > 1 ? [qtd] : []))
+  acoes.adicionarItem(janela.conversaId, item, ...(obs ? [qtd, obs] : qtd > 1 ? [qtd] : []))
   return true
 }
 
-export const ajustarNaJanela = (acoes, janela, sku, delta) => {
+export const ajustarNaJanela = (acoes, janela, chave, delta) => {
   if (!janela?.conversaId) return false
-  acoes.ajustarQuantidade(janela.conversaId, sku, delta)
+  acoes.ajustarQuantidade(janela.conversaId, chave, delta)
   return true
 }
 
 // #3520: a quantidade digitada vai inteira; vazio, zero e fração não mudam a comanda (tirar o prato é no "−").
-export const definirNaJanela = (acoes, janela, sku, qtd) => {
+export const definirNaJanela = (acoes, janela, chave, qtd) => {
   if (!janela?.conversaId || !Number.isInteger(qtd) || qtd < 1) return false
-  acoes.definirQuantidade(janela.conversaId, sku, qtd)
+  acoes.definirQuantidade(janela.conversaId, chave, qtd)
   return true
+}
+
+// #3531: cada linha guardada volta com a observação já na soma; anotar depois, pelo prato, fundia as linhas.
+export function remontarNaJanela(acoes, janela, itens, cardapio) {
+  for (const linha of itens) somarNaJanela(acoes, janela, itemPorSku(cardapio, linha.sku), linha.qtd, linha.obs)
 }
 
 // Registrar: `gerarPedido` devolve `{ erro }` na recusa. Sucesso fecha a janela e apaga o rascunho; falha mantém tudo.

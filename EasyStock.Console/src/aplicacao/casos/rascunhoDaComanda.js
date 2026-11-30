@@ -3,7 +3,9 @@ import {
   textoDoAlerta,
 } from '../../dominio/cardapio'
 import { conversaEncerrada } from '../../dominio/conversa'
-import { comFalta, comItem, comObservacao, novoPedido, pedidoEncerrado, semItem } from '../../dominio/pedido'
+import {
+  chaveDaLinha, comFalta, comItem, comObservacao, novoPedido, pedidoEncerrado, semItem,
+} from '../../dominio/pedido'
 import * as acao from '../acoes'
 import { comBaixaDeProducao, comDevolucaoDeProducao, comMensagem, mapear } from '../reducer/auxiliares'
 
@@ -36,7 +38,7 @@ export const casosRascunhoDaComanda = {
 
   // Saldo zero avisa, nunca trava a venda.
   [acao.ADICIONAR_ITEM]: (estado, {
-    id, item, numeroPedido, alertaId, agora, qtd = 1,
+    id, item, numeroPedido, alertaId, agora, qtd = 1, obs = '',
   }) => {
     const conversa = estado.conversas.find((c) => c.id === id)
     // Pedido cancelado não edita comanda (dominio/pedido.js, pedidoEncerrado):
@@ -47,7 +49,7 @@ export const casosRascunhoDaComanda = {
     const semSaldo = vendidoSemSaldo(estado.catalogo.cardapio, item.sku, qtd)
     const comProduto = mapear(estado, id, (c) => ({
       ...c,
-      pedido: comItem(c.pedido?.identidadeProposta || c.pedido?.itens?.length ? c.pedido : comIdentidadeDaProposta(c.pedido ?? novoPedido(numeroPedido), c), item.sku, { qtd, semSaldo }),
+      pedido: comItem(c.pedido?.identidadeProposta || c.pedido?.itens?.length ? c.pedido : comIdentidadeDaProposta(c.pedido ?? novoPedido(numeroPedido), c), item.sku, { obs, qtd, semSaldo }),
     }))
     return {
       ...comProduto,
@@ -61,12 +63,13 @@ export const casosRascunhoDaComanda = {
     }
   },
 
-  [acao.REMOVER_ITEM]: (estado, { id, sku }) => {
+  [acao.REMOVER_ITEM]: (estado, { id, chave }) => {
     const conversa = estado.conversas.find((c) => c.id === id)
-    const linha = conversa?.pedido?.itens.find((l) => l.sku === sku)
+    const linha = conversa?.pedido?.itens.find((l) => chaveDaLinha(l) === chave)
     if (!linha) return estado
+    const { sku } = linha
     return {
-      ...mapear(estado, id, (c) => ({ ...c, pedido: semItem(c.pedido, sku) })),
+      ...mapear(estado, id, (c) => ({ ...c, pedido: semItem(c.pedido, chave) })),
       catalogo: { ...estado.catalogo, cardapio: devolverSaldo(estado.catalogo.cardapio, sku, linha.qtd - (linha.semSaldo ?? 0)) },
       producao: comDevolucaoDeProducao(estado.producao, sku, linha.qtd),
     }
@@ -77,13 +80,14 @@ export const casosRascunhoDaComanda = {
   // +/- também pode zerar o item, e antes disso não nascia alerta nenhum
   // (QA2-18). #3520: o campo manda `para`, a quantidade desejada; o passo sai da linha de agora.
   [acao.AJUSTAR_QUANTIDADE]: (estado, {
-    id, sku, delta, para, alertaId, agora,
+    id, chave, delta, para, alertaId, agora,
   }) => {
     const conversa = estado.conversas.find((c) => c.id === id)
-    const linha = conversa?.pedido?.itens.find((l) => l.sku === sku)
+    const linha = conversa?.pedido?.itens.find((l) => chaveDaLinha(l) === chave)
     if (!linha) return estado
+    const { sku } = linha
     const nova = para ?? linha.qtd + delta
-    if (nova <= 0) return casosRascunhoDaComanda[acao.REMOVER_ITEM](estado, { id, sku })
+    if (nova <= 0) return casosRascunhoDaComanda[acao.REMOVER_ITEM](estado, { id, chave })
     const passo = nova - linha.qtd
     if (passo === 0) return estado
     const item = itemPorSku(estado.catalogo.cardapio, sku)
@@ -94,7 +98,7 @@ export const casosRascunhoDaComanda = {
         ...c,
         pedido: {
           ...c.pedido,
-          itens: c.pedido.itens.map((l) => (l.sku === sku ? comFalta({ ...l, qtd: nova }, novaFalta) : l)),
+          itens: c.pedido.itens.map((l) => (chaveDaLinha(l) === chave ? comFalta({ ...l, qtd: nova }, novaFalta) : l)),
         },
       })),
       catalogo: {
@@ -115,8 +119,8 @@ export const casosRascunhoDaComanda = {
 
   // Texto livre por item, sem checagem de saldo nem toque em estoque: é
   // anotação da comanda, não mudança de quantidade (QA2-01).
-  [acao.AJUSTAR_OBSERVACAO]: (estado, { id, sku, texto }) =>
-    mapear(estado, id, (c) => (c.pedido ? { ...c, pedido: comObservacao(c.pedido, sku, texto) } : c)),
+  [acao.AJUSTAR_OBSERVACAO]: (estado, { id, chave, texto }) =>
+    mapear(estado, id, (c) => (c.pedido ? { ...c, pedido: comObservacao(c.pedido, chave, texto) } : c)),
 
   // Ligar e desligar item do dia é a cozinha dizendo o que existe, não venda.
   // O item sai do DIA, nunca da lista (RN-16): quem procura continua achando,

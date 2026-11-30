@@ -17,8 +17,8 @@ let n = 0
 const bolo = (estoque) => ({ sku: 'bolo', nome: 'Bolo de pote', preco: 12, estoque })
 const inicio = (estoque) => ({ conversas: [{ id: 'c', mensagens: [], pedido: null }], catalogo: { cardapio: [bolo(estoque)] }, producao: { lotes: [], descobertos: [] }, alertasEstoque: [] })
 const somar = (estado, qtd) => casos[acao.ADICIONAR_ITEM](estado, { id: 'c', item: itemPorSku(estado.catalogo.cardapio, 'bolo'), numeroPedido: '1', alertaId: `a${n += 1}`, agora: 0, qtd })
-const ajustar = (estado, mudanca) => casos[acao.AJUSTAR_QUANTIDADE](estado, { id: 'c', sku: 'bolo', alertaId: `a${n += 1}`, agora: 0, ...mudanca })
-const remover = (estado) => casos[acao.REMOVER_ITEM](estado, { id: 'c', sku: 'bolo' })
+const ajustar = (estado, mudanca) => casos[acao.AJUSTAR_QUANTIDADE](estado, { id: 'c', chave: 'bolo', alertaId: `a${n += 1}`, agora: 0, ...mudanca })
+const remover = (estado) => casos[acao.REMOVER_ITEM](estado, { id: 'c', chave: 'bolo' })
 const linhas = (estado) => estado.conversas[0].pedido.itens
 const saldo = (estado) => estado.catalogo.cardapio[0].estoque
 
@@ -77,7 +77,7 @@ const saldo = (estado) => estado.catalogo.cardapio[0].estoque
 // 6. O mesmo prato com e sem observação continua em duas linhas quando o rascunho volta.
 {
   let e = somar(inicio(20), 2)
-  e = casos[acao.AJUSTAR_OBSERVACAO](e, { id: 'c', sku: 'bolo', texto: 'sem coco' })
+  e = casos[acao.AJUSTAR_OBSERVACAO](e, { id: 'c', chave: 'bolo', texto: 'sem coco' })
   e = somar(e, 3)
   assert.deepEqual(linhas(e).map((l) => [l.qtd, l.obs]), [[2, 'sem coco'], [3, '']])
 }
@@ -87,7 +87,7 @@ const saldo = (estado) => estado.catalogo.cardapio[0].estoque
   const lido = bolo(3)
   const somarLido = (estado) => casos[acao.ADICIONAR_ITEM](estado, { id: 'c', item: lido, numeroPedido: '1', alertaId: `a${n += 1}`, agora: 0, qtd: 2 })
   let e = somarLido(inicio(3))
-  e = somarLido(casos[acao.AJUSTAR_OBSERVACAO](e, { id: 'c', sku: 'bolo', texto: 'sem coco' }))
+  e = somarLido(casos[acao.AJUSTAR_OBSERVACAO](e, { id: 'c', chave: 'bolo', texto: 'sem coco' }))
   assert.equal(linhas(e)[1].semSaldo, 1)
   assert.equal(e.alertasEstoque.length, 1, 'a segunda linha passou do saldo e avisa')
 }
@@ -103,7 +103,7 @@ const saldo = (estado) => estado.catalogo.cardapio[0].estoque
   assert.equal(j.somarNaJanela(acoes, janela, { sku: 'bolo' }, 1200), true)
   assert.deepEqual(chamadas, [['=', 'c', 'bolo', 150], ['+', 'c', { sku: 'bolo' }, 1200]])
   const jsx = readFileSync(new URL('../src/app/NovoPedidoJanela.jsx', import.meta.url), 'utf8')
-  assert.match(jsx, /somarNaJanela\(acoes, janela, item, linha\.qtd\)/)
+  assert.match(jsx, /remontarNaJanela\(acoes, janela, volta\.itens, cardapio\)/)
   assert.doesNotMatch(jsx, /i < linha\.qtd/, 'a restauração não soma de um em um')
 }
 

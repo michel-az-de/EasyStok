@@ -44,7 +44,7 @@ import { AvisoDaAcaoApi, FaixaApi, LimparAvisoAoNavegar } from './FaixaApi'
 import { contarPrecisaDeVoce, precisaDeVoce } from '../dominio/automatico'
 import { useTituloDaAba } from '../aplicacao/useTituloDaAba'
 import { TITULO_BASE, tituloDaAba } from '../dominio/tituloDaAba'
-import { pedidoAcabouDeNascer } from '../dominio/pedido'
+import { chaveDoToque, pedidoAcabouDeNascer } from '../dominio/pedido'
 import { canalDaConversa } from '../dominio/canal'
 import { permissaoDeEscrita } from '../dominio/janela'
 import { juntarAoRascunho } from '../dominio/rascunho'
@@ -383,7 +383,7 @@ function Composicao({ rota }) {
           aoEscolher={(item) => adicionarItem(selecionada.id, item)}
           // "−" ao lado do "+" no cartão do prato já na comanda (seção 3.1):
           // desfazer um toque errado sem sair do cardápio.
-          aoAjustar={(sku, delta) => ajustarQuantidade(selecionada.id, sku, delta)}
+          aoAjustar={(sku, delta) => ajustarQuantidade(selecionada.id, chaveDoToque(selecionada.pedido, sku), delta)}
         />
       )}
 
