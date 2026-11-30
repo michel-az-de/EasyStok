@@ -8,7 +8,11 @@
 .obs { flex: 1 1 100%; }
 .selo { display: inline-block; min-width: 1.6em; padding: 0 var(--e-2); text-align: center; font-variant-numeric: tabular-nums; color: var(--marca-forte); background: var(--alerta-pastel); border: var(--b-1) solid var(--marca-forte); border-radius: var(--r-1); }
 .contador { display: inline-flex; align-items: center; gap: var(--e-2); font-variant-numeric: tabular-nums; }
-.contador output { min-width: 2ch; text-align: center; font-weight: 700; }
+.contador input {
+  align-self: stretch; width: calc(4ch + 2 * var(--e-2)); min-height: var(--toque); padding: 0 var(--e-1);
+  border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1); text-align: center;
+  font-family: var(--f-dado); font-size: var(--t-forte); font-variant-numeric: tabular-nums;
+}
 .toque44 { min-width: 44px; min-height: 44px; }
 .linhaRevisao { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--e-2); }
 .linhaRevisao dt { color: var(--tinta-2); }

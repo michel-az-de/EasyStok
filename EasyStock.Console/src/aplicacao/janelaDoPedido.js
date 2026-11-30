@@ -8,15 +8,22 @@ import { temRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 // #2921: regras puras da janela "Novo pedido" na tela. A montagem mora em `conversas[].pedido` do Provider (o mesmo
 // lugar da comanda do Balcão), na conversa da janela: o "+" soma sempre nela, qualquer que seja a `selecionada`.
 
-export const somarNaJanela = (acoes, janela, item) => {
+export const somarNaJanela = (acoes, janela, item, qtd = 1) => {
   if (!janela?.conversaId || !item) return false
-  acoes.adicionarItem(janela.conversaId, item)
+  acoes.adicionarItem(janela.conversaId, item, ...(qtd > 1 ? [qtd] : []))
   return true
 }
 
 export const ajustarNaJanela = (acoes, janela, sku, delta) => {
   if (!janela?.conversaId) return false
   acoes.ajustarQuantidade(janela.conversaId, sku, delta)
+  return true
+}
+
+// #3520: a quantidade digitada vai inteira; vazio, zero e fração não mudam a comanda (tirar o prato é no "−").
+export const definirNaJanela = (acoes, janela, sku, qtd) => {
+  if (!janela?.conversaId || !Number.isInteger(qtd) || qtd < 1) return false
+  acoes.definirQuantidade(janela.conversaId, sku, qtd)
   return true
 }
 

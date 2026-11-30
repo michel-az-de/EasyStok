@@ -44,7 +44,7 @@ const RESUMO_NA_FILA = 'O resumo sai pelo WhatsApp em instantes (conversa fora d
 // 409 (PEDIDO_EM_ANDAMENTO, a corrida do clique duplo, e código desconhecido) pode ter criado: relê.
 const RECUSA_DEFINITIVA = new Set(['LOJA_FECHADA', 'JANELA_ESGOTADA', 'JANELA_INDISPONIVEL', 'CEP_SEM_COBERTURA', 'CLIENTE_BLOQUEADO', 'VINCULO_CLIENTE_ALTERADO'])
 
-const EDITA_COMANDA = ['adicionarItem', 'removerItem', 'ajustarQuantidade', 'ajustarObservacao', 'forcarEncaixe']
+const EDITA_COMANDA = ['adicionarItem', 'removerItem', 'ajustarQuantidade', 'definirQuantidade', 'ajustarObservacao', 'forcarEncaixe']
 
 export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnviar = (_id, fazer) => fazer() }) {
   const avisar = (mensagem) => despachar({ tipo: acao.AVISO_API, mensagem })
