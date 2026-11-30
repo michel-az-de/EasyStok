@@ -54,6 +54,9 @@ async function rodar(nome, largura, altura) {
     if (path === '/api/atendimento/conversas/c5/assistente') return route.fulfill({ json: { data: checagem } })
     return route.fulfill({ status: 404, json: { error: { message: 'fora da prova: ' + path } } })
   })
+  // #3497: a cena acabou de ser gravada, e o Vite avisa a recarga (full-reload) com a página no meio da carga; os pedidos
+  // da página anterior ficam sem resposta e o networkidle nunca chega. A prova não usa HMR: o aviso morre aqui.
+  await contexto.routeWebSocket(/./, () => {})
   const pagina = await contexto.newPage()
   pagina.setDefaultTimeout(10000)
   pagina.on('pageerror', e => erros.push(e.message)); 

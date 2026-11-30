@@ -59,17 +59,20 @@ export const novoPedido = (numero) => ({
 // tempero" é o caso real). `acrescimo`/`entrouEm` marcam item que entrou na
 // comanda depois do pagamento (seção 3.2); item normal nasce com os dois
 // vazios.
-export function comItem(pedido, sku, { obs = '', acrescimo = false, entrouEm = null } = {}) {
+// #3520: `semSaldo` são as unidades da linha vendidas sem saldo local; o campo só existe quando há alguma.
+export const comFalta = ({ semSaldo: _antes, ...linha }, falta) => (falta > 0 ? { ...linha, semSaldo: falta } : linha)
+
+export function comItem(pedido, sku, { obs = '', acrescimo = false, entrouEm = null, qtd = 1, semSaldo = 0 } = {}) {
   const existente = pedido.itens.find(
     (linha) => linha.sku === sku && linha.obs === obs && Boolean(linha.acrescimo) === acrescimo,
   )
   if (existente) {
     return {
       ...pedido,
-      itens: pedido.itens.map((l) => (l === existente ? { ...l, qtd: l.qtd + 1 } : l)),
+      itens: pedido.itens.map((l) => (l === existente ? comFalta({ ...l, qtd: l.qtd + qtd }, (l.semSaldo ?? 0) + semSaldo) : l)),
     }
   }
-  return { ...pedido, itens: [...pedido.itens, { sku, qtd: 1, obs, acrescimo, entrouEm }] }
+  return { ...pedido, itens: [...pedido.itens, comFalta({ sku, qtd, obs, acrescimo, entrouEm }, semSaldo)] }
 }
 
 export function semItem(pedido, sku) {
