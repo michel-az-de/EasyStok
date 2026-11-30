@@ -65,7 +65,7 @@ assert.match(fonte('features/ficha-cliente/CartaoDoCliente.jsx'), /Pedido de \$\
 assert.match(fonte('features/ficha-cliente/CartaoDoCliente.jsx'), /clienteSemNome|semNomeDeVerdade|SEM_NOME/)
 
 // Item 5: "Comanda" vira "Pedido" no texto exibido (telas inteiras); a lógica segue com a chave.
-const telas = ['features/cardapio/PainelCardapio.jsx', 'features/ficha-cliente/ComandaDoCliente.jsx', 'features/ficha-cliente/BlocoPedido.jsx', 'features/ficha-cliente/ConferenciaPessoaDaComanda.jsx', 'features/atendimento/ModalEnviarCardapio.jsx', 'features/ficha-cliente/Cabecalho.jsx']
+const telas = ['features/cardapio/PainelCardapio.jsx', 'features/cardapio/EscolhaDoCardapio.jsx', 'features/ficha-cliente/ComandaDoCliente.jsx', 'features/ficha-cliente/BlocoPedido.jsx', 'features/ficha-cliente/ConferenciaPessoaDaComanda.jsx', 'features/atendimento/ModalEnviarCardapio.jsx', 'features/ficha-cliente/Cabecalho.jsx']
 const TEXTO = new RegExp(["'[^'\\n]*'",'"[^"\n]*"', '`[^`\n]*`', '>[^<>{}\n]+<'].join('|'), 'g')
 for (const arquivo of telas) {
   const exibido = [...fonte(arquivo).replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').matchAll(TEXTO)].map((m) => m[0])
