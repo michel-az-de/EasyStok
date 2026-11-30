@@ -22,4 +22,5 @@ public sealed record IniciarCheckoutGuestResult(
     string AcompanhamentoToken,
     decimal? FreteEstimado,
     string? LinkPagamento = null,
-    int ExpiresIn = 0);
+    int ExpiresIn = 0,
+    decimal Desconto = 0m);

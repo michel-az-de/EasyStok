@@ -4,4 +4,5 @@
 public sealed record CheckoutCriadoDto(
     Guid PedidoId,
     string InitPointUrl,
-    int ExpiresIn = 1800);
+    int ExpiresIn = 1800,
+    decimal Desconto = 0m);

@@ -99,6 +99,12 @@ public interface IPedidoStorefrontRepository
         CancellationToken ct = default);
 
     /// <summary>
+    /// #3545: a loja tem pedido não cancelado com <paramref name="chave"/> no desconto de primeiro pedido? A empresa vai no
+    /// <c>WHERE</c>; o tenant da loja precisa estar na conexão (RLS).
+    /// </summary>
+    Task<bool> ExisteDescontoPrimeiroPedidoAsync(Guid empresaId, string chave, CancellationToken ct = default);
+
+    /// <summary>
     /// Varredura do <c>PedidoAtrasoJob</c> (S21), cross-tenant: pedidos <c>aguardando</c> com
     /// <c>InicioPrevistoEm &lt; agora</c> e atraso ainda não notificado, mais antigos primeiro. Devolve só
     /// ids para o chamador ligar o tenant antes de tocar no pedido.

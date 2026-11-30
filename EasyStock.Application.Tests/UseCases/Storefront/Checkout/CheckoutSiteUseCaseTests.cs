@@ -312,6 +312,20 @@ public class CheckoutSiteUseCaseTests
         c.Core.PedidosAdicionados.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task Mesma_chave_pedindo_o_desconto_de_primeiro_pedido_recusa_sem_novo_pedido()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = c.Empresa };
+        c.Clientes.GetByIdAsync(cliente.Id, Arg.Any<CancellationToken>()).Returns(cliente);
+        await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        await c.UseCase.Invoking(x => x.LogadoAsync(c.Logado(cliente.Id) with { DescontoPrimeiroPedido = true }, Endereco, c.Token, key))
+            .Should().ThrowAsync<IdempotencyMismatchException>();
+        await c.UseCase.Invoking(x => x.LogadoAsync(c.Logado(cliente.Id) with { DescontoVisto = 12.5m }, Endereco, c.Token, key))
+            .Should().ThrowAsync<IdempotencyMismatchException>();
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
     /// <summary>#1719: a tentativa que falha sem criar pedido prendia a chave; a repetição ficava em "ainda processando".</summary>
     [Fact]
     public async Task Falha_de_validacao_libera_a_chave_para_a_proxima_tentativa()

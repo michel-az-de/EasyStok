@@ -38,7 +38,8 @@ public sealed record CheckoutCoreInput(
     DadosEnderecoEntrega? EnderecoEntrega = null, decimal? FreteCombinado = null,
     CampanhaInput? Campanha = null, OrigemAnuncio? OrigemDaConversa = null,
     decimal? SubtotalItensVisto = null,
-    int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem);
+    int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem,
+    string? DescontoPrimeiroPedidoChave = null, decimal? DescontoVisto = null);
 
 /// <summary>
 /// Parâmetros do prazo mínimo (S16, RN-21): com eles o núcleo recusa a janela cujo início seja antes de
@@ -194,6 +195,12 @@ public sealed class CheckoutCoreService(
         ValidarItens(input.Itens!, cardapioItens, input.TetoPorItem);
         ExigirSubtotalVisto(input.SubtotalItensVisto, input.Itens!, cardapioItens);
 
+        // #3545: o desconto pedido é validado antes de criar o pedido e ocupar a vaga. A loja já está na conexão (RLS).
+        var subtotalDosPratos = SubtotalDosItens(input.Itens!, cardapioItens);
+        var percentualDesconto = input.DescontoPrimeiroPedidoChave is null ? (decimal?)null
+            : await DescontoPrimeiroPedido.ExigirAsync(storefront, HorarioBrasil.DataOperacional(timeProvider.GetUtcNow().UtcDateTime),
+                input.DescontoPrimeiroPedidoChave, subtotalDosPratos, input.DescontoVisto, pedidoRepository, ct);
+
         ValidarEncerramentoEPrazo(janela, input.DataEntrega, input.Prazo, cardapioItens);
 
         logger.LogInformation(
@@ -219,6 +226,10 @@ public sealed class CheckoutCoreService(
         await enderecoEntrega.RegistrarAsync(pedido,
             input.EnderecoEntrega ?? new DadosEnderecoEntrega(null, input.Numero, null, null, null, null, cep), ct);
 
+        // A chave vai no primeiro INSERT: o índice único recusa o segundo pedido do número sem deixar rascunho.
+        if (percentualDesconto is { } percentual)
+            pedido.AplicarDescontoPrimeiroPedido(subtotalDosPratos, percentual, input.DescontoPrimeiroPedidoChave!);
+
         await pedidoRepository.AddAsync(pedido, ct);
 
         var itens = await AdicionarItensAsync(pedido, input.Itens!, cardapioItens, ct);
@@ -229,7 +240,7 @@ public sealed class CheckoutCoreService(
         // 0 (coleção vazia); por isso atribuímos o Total diretamente. É o mesmo somatório
         // cobrado no MercadoPago (Fase 3), reutilizado aqui.
         // M1.4b (#1531): soma o que foi gravado em cada linha (preço da porção quando há).
-        pedido.Total = Pedido.TotalDe(itens.Select(i => i.Subtotal).Append(itemFrete.Subtotal));
+        pedido.Total = Pedido.TotalLiquidoDe(itens.Sum(i => i.Subtotal), itemFrete.Subtotal, pedido.Desconto);
         var total = pedido.Total.Valor;
         pedido.AlteradoEm = DateTime.UtcNow;
         await pedidoRepository.UpdateAsync(pedido, ct);
