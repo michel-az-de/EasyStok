@@ -56,7 +56,7 @@ try {
     const linhas = janela.getByRole('region', { name: 'Pedido', exact: true }).getByRole('listitem')
     const unidades = (i) => linhas.nth(i).getByRole('textbox', { name: 'Unidades de Bolo de pote' })
     const anotacao = (i) => linhas.nth(i).getByRole('textbox', { name: 'Observação de Bolo de pote' })
-    const somarPrato = () => tocar(janela.getByRole('button', { name: 'Somar Bolo de pote', exact: true }))
+    const somarPrato = () => tocar(janela.getByRole('button', { name: /Somar Bolo de pote no pedido/ }))
     const ler = async () => {
       const lidas = []
       for (let i = 0; i < await linhas.count(); i += 1) lidas.push([await unidades(i).inputValue(), await anotacao(i).inputValue()])
@@ -76,7 +76,7 @@ try {
     await anotacao(0).pressSequentially('sem coco')
     await somarPrato()
     assert.deepEqual(await ler(), [['1', 'sem coco'], ['1', '']], `duas linhas (${largura})`)
-    assert.equal(await janela.getByLabel('2 no pedido').count(), 1, 'o selo do prato soma as linhas')
+    assert.equal(await janela.getByRole('region', { name: 'Cardápio do dia', exact: true }).getByText('2 no pedido', { exact: true }).count(), 1, 'o selo do prato soma as linhas')
     await unidades(0).fill('2'); await unidades(0).press('Enter')
     await unidades(1).fill('3'); await unidades(1).press('Enter')
     await tocar(linhas.nth(1).getByRole('button', { name: 'Somar um Bolo de pote' }))

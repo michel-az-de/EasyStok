@@ -149,11 +149,17 @@ await confere('comanda: prato e porção desligados hoje ficam de fora, com o mo
   assert.match(texto, /fora do cardápio de hoje: 3× Nhoque, 1× Lasanha\./)
   assert.doesNotMatch(texto, /some pelo cardápio|—/)
 })
-await confere('seletor: prato desligado não é listado e o toque só pega porção de hoje', () => {
+const { situacaoDoItem } = await import('../src/dominio/cardapio.js')
+await confere('seletor: prato desligado aparece e não entra, e o toque só pega porção de hoje', () => {
   assert.deepEqual(cardapio.filter((i) => disponivelHoje(i)).map((i) => i.sku), ['bolo', 'lasanha'])
   assert.equal(porcaoDoToque(cardapio[2]).id, 'p500')
   assert.equal(porcaoDoToque({ porcoes: [porcao('p900', '900 g', false, true)] }), null)
-  assert.match(tela, /\.filter\(\(i\) => disponivelHoje\(i\)\)/)
+  // #3537 F4c: o prato fora de hoje fica visível no cardápio de escolha (#3536), com os controles desligados.
+  assert.equal(situacaoDoItem(cardapio.find((i) => i.sku === 'nhoque')).vendavel, false)
+  assert.match(tela, /<EscolhaDoCardapio pedido=\{pedido\} aoEscolher=\{somarDoCardapio\}/)
+  const escolha = ler('features/cardapio/EscolhaDoCardapio.jsx')
+  assert.match(escolha, /disabled=\{!situacao\.vendavel \|\| !doToque \|\| travada \|\| semDestino\}/)
+  assert.match(escolha, /disabled=\{!situacao\.vendavel \|\| !p\.disponivel \|\| travada \|\| semDestino\}/)
 })
 await confere('pedido com item fora de hoje barra o Registrar e diz qual', () => {
   const itens = ['nhoque', 'lasanha~p900', 'lasanha~p300', 'bolo', 'lasanha~p500'].map((sku) => ({ sku, qtd: 1 }))

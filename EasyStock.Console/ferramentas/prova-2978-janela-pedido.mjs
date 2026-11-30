@@ -82,7 +82,8 @@ const css = ler('app/novoPedidoJanela.module.css')
   // #3520: o número virou campo com nome próprio, diferente do nome do grupo.
   assert.match(jsx, /<CampoDeQuantidade qtd=\{l\.qtd\} nome=\{nomeDe\(l\.sku\)\}/)
   assert.match(jsx, /aria-label=\{`Unidades de \$\{nome\}`\} value=\{digitado \?\? qtd\}/)
-  assert.match(jsx, /className=\{css\.selo\}/)
+  // #3537 F4c: o selo do cardápio é a pílula "N no pedido" do cardápio de escolha (#3536).
+  assert.match(ler('features/cardapio/EscolhaDoCardapio.jsx'), /<span className=\{css\.contagem\}>\{quantos\} no pedido<\/span>/)
   assert.doesNotMatch(jsx, /\}x <\/strong>/, 'a quantidade não prefixa mais o nome')
   assert.match(css, /\.toque44\s*\{[^}]*min-width: 44px;[^}]*min-height: 44px/)
   assert.doesNotMatch(css, /border-left/, 'sem borda colorida só de um lado')

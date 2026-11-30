@@ -1,9 +1,10 @@
-.colunas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-4); }
+/* #3537 F4c: cardápio com foto e pedido ficam lado a lado só quando os dois cabem. */
+.colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--e-4); align-items: start; }
+.colunas > * { min-width: 0; }
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
 .lista li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2); }
 .lista small { font-size: var(--t-micro); color: var(--tinta-2); }
 .obs { flex: 1 1 100%; }
-.selo { display: inline-block; min-width: 1.6em; padding: 0 var(--e-2); text-align: center; font-variant-numeric: tabular-nums; color: var(--marca-forte); background: var(--alerta-pastel); border: var(--b-1) solid var(--marca-forte); border-radius: var(--r-1); }
 .contador { display: inline-flex; align-items: center; gap: var(--e-2); font-variant-numeric: tabular-nums; }
 .contador input {
   align-self: stretch; width: calc(4ch + 2 * var(--e-2)); min-height: var(--toque); padding: 0 var(--e-1);
@@ -33,6 +34,8 @@
 .motivo { margin: 0; color: var(--tinta-2); }
 .resumoFixo [aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 759px) { .formulario { grid-template-columns: minmax(0, 1fr); } .resumoFixo { position: sticky; top: auto; bottom: 0; max-height: 40dvh; background: Canvas; } }
+/* #3537 F4c: no celular, o que ganha foco sobe até acima do resumo fixo (os 40dvh dele) em vez de ficar embaixo. */
+@media (max-width: 759px) { .principal :is(button, input, select, textarea) { scroll-margin-bottom: calc(40dvh + var(--e-3)); } }
 
 /* #3537 F5: comanda aberta do cliente, oferecida antes de gerar. Fundo tingido, sem borda so a esquerda (D14). */
 .comanda { display: grid; gap: 8px; padding: 12px; border: 1px solid currentColor; border-radius: var(--r-1); background: color-mix(in srgb, currentColor 6%, transparent); }

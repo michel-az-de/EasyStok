@@ -19,10 +19,10 @@ import { SeletorJanelaApi } from '../features/ficha-cliente/SeletorJanelaApi'
 import { ClienteDoPedido } from '../features/novo-pedido/ClienteDoPedido'
 import { PedidoRegistrado } from '../features/novo-pedido/PedidoRegistrado'
 import { CelularDoPedido } from '../features/gestao/cadastros/CelularDoPedido'
-import { disponivelHoje, itemPorSku, itensAtivos, porcaoDoToque, produtoDaPorcao } from '../dominio/cardapio'
+import { EscolhaDoCardapio } from '../features/cardapio/EscolhaDoCardapio'
+import { itemPorSku } from '../dominio/cardapio'
 import { simulacaoVale } from '../dominio/simulacaoPedido'
-import { chaveDaLinha, quantidadeNoPedido } from '../dominio/pedido'
-import { filtrarCardapio } from '../dominio/filtroDoCardapio'
+import { chaveDaLinha, chaveDoToque } from '../dominio/pedido'
 import {
   avisoAoCliente, comandasAbertas, conversaComCelularDaTela, escolhaDeEndereco, meioDoPedido, nomesForaDeHoje,
   repartirComanda, separarLinhasDaComanda, textoDasLinhasDeFora, textoDoEnderecoSalvo,
@@ -46,12 +46,6 @@ import css from './novoPedidoJanela.module.css'
 // sai pelo `enviarAoCliente` do próprio pedido.
 // #3537: formulário de tela cheia, que abre pelo cliente (combo, cadastro e endereços).
 const AVISO_PEDIDO_EM_ANDAMENTO = 'Esta cliente já tem um pedido em andamento nesta conversa. Veja e ajuste o pedido em Pedidos ou no Atendimento; um novo pedido só pode ser montado depois que ele for concluído.'
-
-const doToque = (item) => {
-  if ((item.porcoes ?? []).length === 0) return item
-  const porcao = porcaoDoToque(item)
-  return porcao ? produtoDaPorcao(item, porcao) : null
-}
 
 export function NovoPedidoJanela() {
   const { janelaDoPedido, conversas } = useAtendimento()
@@ -100,7 +94,6 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     const daConversa = conversa.pedido ?? { itens: [] }
     return enderecoId || escolha === null ? { ...daConversa, enderecoId } : daConversa
   }, [conversa.pedido, enderecoId, escolha])
-  const [busca, setBusca] = useState('')
   const [avisos, setAvisos] = useState([])
   const [enviarAoCliente, setEnviar] = useState(true)
   const [registrando, setRegistrando] = useState(false)
@@ -189,9 +182,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   }, [descartando])
   // #2944 (E1-05): "Calculando frete…" vem da mesma chave de simulação do hook: pedido que vale, sem resposta e sem erro.
   const calculando = simulacaoVale(pedido) && !simulacao && !erroSimulacao
-  const ativos = useMemo(() => filtrarCardapio(itensAtivos(cardapio), { busca }).filter((i) => disponivelHoje(i)), [cardapio, busca])
   const itens = pedido.itens ?? []
-  const qtdDe = (sku) => quantidadeNoPedido(pedido, sku)
   const total = simulacao?.total ?? itens.reduce((soma, l) => soma + (itemPorSku(cardapio, l.sku)?.preco ?? 0) * l.qtd, 0)
   const nome = janela.nome || conversa.nome || 'a cliente'
   // #2978: o Revisar só registra com endereço do cadastro (ou cadastrado agora) e igual ao que está digitado.
@@ -210,6 +201,12 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   // #3537: caminho para o pedido que já está em andamento: abre a conversa no Atendimento, sem gerar outro.
   const abrirPedidoEmAndamento = () => { acoes.selecionar(janela.conversaId); acoes.fecharJanelaDoPedido(); window.location.hash = hashDoModulo('atendimento', 'balcao') }
   registrandoRef.current = registrando && !registrado
+  // #3537 F4c: o "+" e o "−" do cardápio de escolha (#3536) agem no rascunho da janela, nunca na conversa aberta.
+  const somarDoCardapio = (produto) => {
+    if (somaEhDaJanela(conversa, montouNaJanela.current)) montouNaJanela.current = true
+    somarNaJanela(acoes, janela, produto)
+  }
+  const ajustarDoCardapio = (sku, delta) => ajustarNaJanela(acoes, janela, chaveDoToque(pedido, sku), delta)
   // #3537 F4s: o clique duplo não manda o segundo POST; sem sucesso, o Registrar volta a valer.
   // #3537 F5: Pago agora lança no caixa depois de gerar (relendo o pedido a cada tentativa); o recibo sai depois de
   // gerar, ou depois de pagar quando e Pago agora.
@@ -363,14 +360,9 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
       <section className={css.secao} aria-label="Itens do pedido">
         <div className={css.colunas}>
           <section aria-label="Cardápio do dia">
-            <CampoTexto rotulo="Buscar no cardápio" value={busca} onChange={(e) => setBusca(e.target.value)} />
-            {leitura.tipo === 'carregando' ? <EsqueletoDeLista linhas={4}>Carregando o cardápio…</EsqueletoDeLista> : leitura.tipo === 'falhou' ? <output className={css.aviso}>{leitura.mensagem}</output> : ativos.length === 0 ? <p className={css.vazio}>{busca ? `Nada no cardápio com "${busca}".` : cardapioPronto(cardapio) ? 'Nada disponível no cardápio hoje.' : 'O cardápio está vazio. Cadastre os itens em Cardápio para montar pedidos.'}</p> : <ul className={css.lista}>
-              {ativos.map((item) => {
-                const produto = doToque(item)
-                return <li key={item.sku}><span>{item.nome} {qtdDe(item.sku) > 0 && <strong className={css.selo} aria-label={`${qtdDe(item.sku)} no pedido`}>{qtdDe(item.sku)}</strong>} <small>{moeda(produto?.preco ?? item.preco)}</small></span>
-                  <Botao className={css.toque44} disabled={!produto} motivo="Sem porção disponível" aria-label={`Somar ${item.nome}`} onClick={() => { if (somaEhDaJanela(conversa, montouNaJanela.current)) montouNaJanela.current = true; somarNaJanela(acoes, janela, produto) }}>+</Botao></li>
-              })}
-            </ul>}
+            {leitura.tipo === 'carregando' ? <EsqueletoDeLista linhas={4}>Carregando o cardápio…</EsqueletoDeLista>
+              : leitura.tipo === 'falhou' ? <output className={css.aviso}>{leitura.mensagem}</output>
+                : <EscolhaDoCardapio pedido={pedido} aoEscolher={somarDoCardapio} aoAjustar={ajustarDoCardapio} />}
           </section>
           <section aria-label="Pedido">
             <Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} editavel />
