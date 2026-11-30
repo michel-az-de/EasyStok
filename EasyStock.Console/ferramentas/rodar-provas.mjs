@@ -17,6 +17,7 @@ import { cpus } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const EXCECOES = new Map([
+  ['prova-3536-atendimento-cardapio-navegador.mjs', 'opt-in (#3536): compara com a base .build/3536/antes gravada no código antigo (FASE_3536=antes) e CONSOLE_URL; sem base falha, então não roda no npm run provas'],
   ['prova-1693-frete-api-real.mjs', 'manual (#2437): lê .build/logistica-browser.json gerado por outra prova'],
   ['prova-1739-pedido-final.mjs', 'manual (#2437): confere evidência de .build/pedido-final gerada por outra execução'],
   ['prova-1742-chat-recepcao.mjs', 'manual (#2437): precisa de EVIDENCIAS_CHAT_RECEPCAO e do SITE_URL de uma vitrine no ar'],

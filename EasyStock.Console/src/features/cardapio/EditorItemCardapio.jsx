@@ -50,7 +50,7 @@ function CampoDaFicha({ rotulo, dica, limite, children }) {
 }
 
 // Mesmo editor no Balcão e na Gestão, composto pelo App. O rascunho só fecha após a confirmação.
-export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicial }) {
+export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, focoInicial }) {
   const { fonteApi } = useAtendimento()
   const { cardapio, linhas, adicionais } = useCatalogo()
   const acoes = useAcoes()
@@ -221,7 +221,10 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
     setSalvando(true)
     try {
       if (fonteApi) {
-        const salvoId = await salvarFichaDoPrato(id, dados)
+        let salvoId = id
+        // #3510: gravado, ou sem resposta: o que a lista leu deste prato não vale mais.
+        try { salvoId = await salvarFichaDoPrato(id, dados) }
+        finally { if (salvoId) aoGravar?.(salvoId) }
         setId(salvoId)
         // Uma porção nova recebe id no servidor. Nunca reenviar id:null após falha de foto.
         setPrecisaReler(true)
