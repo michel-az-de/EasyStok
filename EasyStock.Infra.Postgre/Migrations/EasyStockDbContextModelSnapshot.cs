@@ -8454,6 +8454,15 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("date")
                         .HasColumnName("data_numero");
 
+                    b.Property<decimal>("Desconto")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("DescontoPrimeiroPedidoChave")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid");
 
@@ -8563,6 +8572,11 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasIndex("LojaId");
 
                     b.HasIndex("VendaId");
+
+                    b.HasIndex("EmpresaId", "DescontoPrimeiroPedidoChave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pedidos_empresa_desconto_primeiro_pedido")
+                        .HasFilter("\"DescontoPrimeiroPedidoChave\" IS NOT NULL AND \"Status\" <> 'cancelado'");
 
                     b.HasIndex("EmpresaId", "DataNumero", "NumeroDoDia")
                         .IsUnique()
@@ -10466,6 +10480,12 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("DescontoPrimeiroPedidoAte")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("DescontoPrimeiroPedidoPercentual")
+                        .HasColumnType("numeric(5,2)");
 
                     b.Property<string>("DominioCustom")
                         .HasMaxLength(100)

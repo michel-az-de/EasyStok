@@ -83,6 +83,18 @@ namespace EasyStock.Domain.Entities
         /// </summary>
         public Dinheiro Total { get; set; } = Dinheiro.Zero;
 
+        /// <summary>
+        /// #3545: desconto do pedido em reais (padrão 0). Fica fixo: não recalcula quando os pratos mudam, só tem teto nas
+        /// linhas que não são frete (<see cref="TotalLiquidoDe"/>).
+        /// </summary>
+        public decimal Desconto { get; private set; }
+
+        /// <summary>
+        /// #3545: hash do telefone que usou o desconto de primeiro pedido. Nula = pedido sem esse desconto. O índice único
+        /// parcial (empresa, chave) onde o pedido não está cancelado garante uma vez por número.
+        /// </summary>
+        public string? DescontoPrimeiroPedidoChave { get; private set; }
+
         public string? Observacoes { get; set; }
 
         /// <summary>"web" | "mobile" | "api". Útil pra filtrar origem.</summary>
@@ -340,9 +352,48 @@ namespace EasyStock.Domain.Entities
 
         public void RecalcularTotal()
         {
-            Total = TotalDe(Itens.Select(i => i.Subtotal));
+            Total = TotalLiquidoDe(Itens.Where(i => !i.EhLinhaDeFrete).Sum(i => i.Subtotal), Frete, Desconto);
             AlteradoEm = DateTime.UtcNow;
         }
+
+        /// <summary>
+        /// #3545: valor do desconto de primeiro pedido: <paramref name="subtotalDosPratos"/> (sem frete) x
+        /// <paramref name="percentual"/> / 100, em centavos, meio centavo para cima.
+        /// </summary>
+        public static decimal DescontoDe(decimal subtotalDosPratos, decimal percentual)
+        {
+            if (percentual <= 0m || percentual > 100m)
+                throw new RegraDeDominioVioladaException($"Percentual do desconto deve estar entre 0 (exclusivo) e 100 (recebido: {percentual}).");
+            if (subtotalDosPratos < 0m)
+                throw new RegraDeDominioVioladaException($"Subtotal dos pratos não pode ser negativo (recebido: {subtotalDosPratos}).");
+            return Math.Round(subtotalDosPratos * percentual / 100m, 2, MidpointRounding.AwayFromZero);
+        }
+
+        /// <summary>
+        /// #3545: aplica o desconto de primeiro pedido. O subtotal vem por parâmetro porque no checkout os itens não estão em
+        /// <see cref="Itens"/>. Só grava <see cref="Desconto"/> e <see cref="DescontoPrimeiroPedidoChave"/>; o total é do chamador.
+        /// </summary>
+        public void AplicarDescontoPrimeiroPedido(decimal subtotalDosPratos, decimal percentual, string chave)
+        {
+            if (string.IsNullOrWhiteSpace(chave))
+                throw new RegraDeDominioVioladaException("A chave do desconto de primeiro pedido é obrigatória.");
+            if (DescontoPrimeiroPedidoChave is not null)
+                throw new RegraDeDominioVioladaException("O pedido já tem o desconto de primeiro pedido.");
+
+            Desconto = DescontoDe(subtotalDosPratos, percentual);
+            DescontoPrimeiroPedidoChave = chave;
+            AlteradoEm = DateTime.UtcNow;
+        }
+
+        /// <summary>
+        /// #3545: a fórmula do total líquido: tudo o que não é frete mais o frete, menos o desconto, que nunca passa do que
+        /// não é frete (o total não cai abaixo do frete). Com desconto 0 é a soma bruta de <see cref="TotalDe"/>.
+        /// </summary>
+        public static Dinheiro TotalLiquidoDe(decimal subtotalSemFrete, decimal frete, decimal desconto) =>
+            Dinheiro.FromDecimal(Liquido(subtotalSemFrete, frete, desconto));
+
+        private static decimal Liquido(decimal subtotalSemFrete, decimal frete, decimal desconto) =>
+            subtotalSemFrete + frete - Math.Min(desconto, Math.Max(0m, subtotalSemFrete));
 
         /// <summary>
         /// #2018: a ÚNICA fórmula do total do pedido: a soma dos subtotais de TODAS as linhas, frete incluído. O checkout, a
@@ -367,7 +418,8 @@ namespace EasyStock.Domain.Entities
         public decimal ValorForaDoCardapio => Itens.Where(i => i.CardapioItemId is null).Sum(i => i.Subtotal);
 
         /// <summary>#2018: o total do pedido se os pratos do cardápio passassem a valer <paramref name="valorDosPratos"/>.</summary>
-        public decimal TotalComPratos(decimal valorDosPratos) => valorDosPratos + ValorForaDoCardapio;
+        public decimal TotalComPratos(decimal valorDosPratos) =>
+            Liquido(valorDosPratos + ValorForaDoCardapio - Frete, Frete, Desconto);
 
         public bool EstaFinalizado => PedidoStateMachine.EstaFinalizado(StatusEnum);
 
