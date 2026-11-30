@@ -35,6 +35,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
       <div className={css.busca}>
         <BuscaComSugestoes autoFocus={focarCombo} rotulo="Buscar cliente" placeholder="Nome, telefone ou documento" valor={termo} aoMudar={digitar}
           opcoes={busca.opcoes} carregando={busca.carregando} aoEscolher={escolher} />
+        {busca.curta && (!clienteId || termo) && <p className={css.apoio}>Digite ao menos 3 letras do nome ou números do telefone.</p>}
         {busca.vazia && <p className={css.apoio} role="status">Nenhum cliente ativo com esta busca.</p>}
         {busca.erro && <p className={css.erro} role="alert">{busca.erro}</p>}
         <p className={css.atual}>{temSelo && <span className={css.selo}>{seloDoCadastro(visto)}</span>}{nome}</p>

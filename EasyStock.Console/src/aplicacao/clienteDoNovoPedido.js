@@ -27,6 +27,7 @@ export function useBuscaDeClientes(termo) {
   }, [ativa, busca, buscarClientesParaChamar])
   const atual = ativa && achados.termo === busca
   return {
+    curta: busca.length < MINIMO_DE_LETRAS,
     carregando: ativa && !atual,
     opcoes: atual ? achados.lista.map(opcaoDoCliente) : [],
     erro: atual ? achados.erro : null,
