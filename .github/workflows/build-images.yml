@@ -84,7 +84,7 @@ jobs:
             dockerfile: EasyStock.Worker/Dockerfile
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # Hash da arvore do commit em build: na PR e o do merge ref (o que o master vai ter se nao andar),
       # no push e o do commit do master.
