@@ -28,7 +28,7 @@ const ler = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
   const janela = ler('app/NovoPedidoJanela.jsx')
   assert.match(janela, /!janelaDoPedido\.conversaId/, 'a janela sem conversa não busca montagem')
   assert.match(janela, /function NovoPedidoSemCliente/, 'a tela sem cliente existe')
-  assert.match(janela, /<ClienteDoPedido clienteId=\{null\}/, 'a tela sem cliente mostra o combo')
+  assert.match(janela, /<ClienteDoPedido (focarCombo )?clienteId=\{null\}/, 'a tela sem cliente mostra o combo')
 }
 
 // 4. Pedido em andamento: o aviso traz o caminho para abrir esse pedido, sem gerar outro.

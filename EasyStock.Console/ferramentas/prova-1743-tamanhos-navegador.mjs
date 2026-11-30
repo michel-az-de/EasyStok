@@ -230,8 +230,13 @@ try {
   assert.deepEqual(erros, [])
   console.log('ok tamanhos: 43 IDs, disponibilidade própria, escolha direta e pedido sem envio fictício; 1280/390')
 } finally {
-  await foto(page, '99-estado-final')
-  writeFileSync(join(pasta, 'estado-final.txt'), await page.locator('body').innerText())
+  // F4a: a foto final roda no finally; se a página já navegou, o erro dela mascarava o primário. Agora só registra.
+  try {
+    await foto(page, '99-estado-final')
+    writeFileSync(join(pasta, 'estado-final.txt'), await page.locator('body').innerText())
+  } catch (erroFinal) {
+    console.error('foto final não gravada (erro primário preservado):', erroFinal.message)
+  }
   writeFileSync(join(pasta, 'indice.json'), JSON.stringify(indice, null, 2))
   writeFileSync(join(pasta, 'diagnostico.json'), JSON.stringify({ chamadas, erros }, null, 2))
   await browser.close()

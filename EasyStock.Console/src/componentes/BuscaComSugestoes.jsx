@@ -3,7 +3,7 @@ import { CampoTexto } from './Campo'
 import css from './Combobox.module.css'
 
 // Os resultados chegam da consulta da tela. Enter escolhe uma entidade; texto livre continua sendo busca.
-export function BuscaComSugestoes({ valor, aoMudar, opcoes, aoEscolher, carregando, placeholder, rotulo = 'Buscar', rotuloLista = 'Cadastros encontrados', textoCarregando = 'Consultando cadastros…', minimo = 3 }) {
+export function BuscaComSugestoes({ valor, aoMudar, opcoes, aoEscolher, carregando, placeholder, rotulo = 'Buscar', rotuloLista = 'Cadastros encontrados', textoCarregando = 'Consultando cadastros…', minimo = 3, autoFocus = false }) {
   const id = useId()
   const [foco, focar] = useState(false)
   const [dispensado, dispensar] = useState(false)
@@ -20,7 +20,7 @@ export function BuscaComSugestoes({ valor, aoMudar, opcoes, aoEscolher, carregan
     if (e.key === 'Enter' && opcoes.length) { e.preventDefault(); escolher(opcoes[ativo]) }
   }
   return <div className={css.campo}>
-    <CampoTexto rotulo={rotulo} value={valor} placeholder={placeholder} role="combobox" aria-autocomplete="list" aria-expanded={aberta}
+    <CampoTexto rotulo={rotulo} value={valor} placeholder={placeholder} autoFocus={autoFocus} role="combobox" aria-autocomplete="list" aria-expanded={aberta}
       aria-controls={`${id}-lista`} aria-activedescendant={aberta && !carregando && opcoes.length ? `${id}-${ativo}` : undefined}
       onFocus={() => { focar(true); dispensar(false) }} onBlur={() => focar(false)} onKeyDown={teclado} onChange={e => { dispensar(false); ativar(0); aoMudar(e.target.value) }} />
     {aberta && <ul id={`${id}-lista`} role="listbox" aria-label={rotuloLista} className={css.lista}>

@@ -21,9 +21,9 @@ await caso('01c. todo Botao desabilitado da janela traz motivo na mesma linha', 
   const soltos = jsx.split('\n').filter((l) => /<Botao\b/.test(l) && /disabled=/.test(l) && !/motivo=/.test(l))
   assert.deepEqual(soltos.map((l) => l.trim().slice(0, 70)), [])
 })
-await caso('02a. troca de passo move o foco para o título do passo', () => {
+await caso('02a. sem passos: o formulário inteiro fica no lugar (F4a)', () => {
   assert.match(jsx, /tabIndex=\{[^}]*-1[^}]*\}/, 'título do passo sem tabIndex -1')
-  assert.match(jsx, /useEffect\(\(\) => \{[\s\S]{0,200}tituloDoPasso\.current\?\.focus\(\)[\s\S]{0,40}\}, \[passo\]\)/)
+  assert.match(jsx, /motivoDeBloqueio/, 'o Registrar usa o bloqueio do formulário inteiro (F4a: sem passos)')
 })
 await caso('02b. descartar devolve o foco ao "Manter rascunho"', () => {
   assert.match(jsx, /useEffect\(\(\) => \{[^}]*manter\.current\?\.focus\(\)[^}]*\}, \[descartando\]\)/s)

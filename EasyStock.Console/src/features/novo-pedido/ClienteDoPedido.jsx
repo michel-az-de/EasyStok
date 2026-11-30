@@ -15,7 +15,7 @@ const CAMPOS = [
 
 // #3537: topo do Novo pedido. À esquerda o combo que escolhe (ou troca) o cliente, com selo LD ou CL; ao lado, o
 // cadastro e os endereços dele. `campoDoCelular` vem de quem compõe a janela: cadastro sem telefone pede o celular.
-export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolherEndereco, campoDoCelular, ocupado }) {
+export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolherEndereco, campoDoCelular, ocupado, focarCombo = false }) {
   const novoPedido = useNovoPedidoDoCliente()
   const [termo, digitar] = useState('')
   const busca = useBuscaDeClientes(termo)
@@ -33,7 +33,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
   return (
     <section className={css.cliente} aria-label="Cliente do pedido">
       <div className={css.busca}>
-        <BuscaComSugestoes rotulo="Buscar cliente" placeholder="Nome, telefone ou documento" valor={termo} aoMudar={digitar}
+        <BuscaComSugestoes autoFocus={focarCombo} rotulo="Buscar cliente" placeholder="Nome, telefone ou documento" valor={termo} aoMudar={digitar}
           opcoes={busca.opcoes} carregando={busca.carregando} aoEscolher={escolher} />
         {busca.vazia && <p className={css.apoio} role="status">Nenhum cliente ativo com esta busca.</p>}
         {busca.erro && <p className={css.erro} role="alert">{busca.erro}</p>}

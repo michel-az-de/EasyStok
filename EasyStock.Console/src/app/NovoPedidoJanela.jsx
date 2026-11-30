@@ -11,7 +11,7 @@ import { useAcoes, useAtendimento, useCatalogo } from '../aplicacao/contextos'
 import { useSimulacaoDoPedidoComErro } from '../aplicacao/useSimulacaoDoPedido'
 import { useClienteDoNovoPedido } from '../aplicacao/clienteDoNovoPedido'
 import {
-  ajustarNaJanela, definirNaJanela, avisoSemCelular, cadastrarCelularDaJanela, cadastrarEnderecoDaJanela, motivoDeBloqueio, remontarNaJanela, textoDaFaixa, cardapioPronto, situacaoDoCardapio, comandaDeFora, enderecoQueChegou, enderecoVigente, mostrarAvisoDePedidoEmAndamento, pedidoJaCriadoNaConversa, faltaEndereco, precisaNovaComanda, podeAvancarDaEntrega, rascunhoDaMontagem, registrarDaJanela, somaEhDaJanela,
+  ajustarNaJanela, definirNaJanela, avisoSemCelular, cadastrarCelularDaJanela, cadastrarEnderecoDaJanela, motivoDeBloqueio, remontarNaJanela, textoDaFaixa, cardapioPronto, situacaoDoCardapio, comandaDeFora, enderecoQueChegou, enderecoVigente, mostrarAvisoDePedidoEmAndamento, pedidoJaCriadoNaConversa, faltaEndereco, precisaNovaComanda, rascunhoDaMontagem, registrarDaJanela, somaEhDaJanela,
   restaurarRascunho, somarNaJanela, textoDoErro, erroDaSimulacaoNaEntrega,
 } from '../aplicacao/janelaDoPedido'
 import { EscolhaDeMeio } from '../features/ficha-cliente/EscolhaDeMeio'
@@ -36,7 +36,6 @@ import css from './novoPedidoJanela.module.css'
 // sai pelo `enviarAoCliente` do próprio pedido.
 // #3537: formulário de tela cheia, que abre pelo cliente (combo, cadastro e endereços).
 const AVISO_PEDIDO_EM_ANDAMENTO = 'Esta cliente já tem um pedido em andamento nesta conversa. Veja e ajuste o pedido em Pedidos ou no Atendimento; um novo pedido só pode ser montado depois que ele for concluído.'
-const PASSOS = [{ id: 'itens', rotulo: 'Itens' }, { id: 'entrega', rotulo: 'Entrega e pagamento' }, { id: 'revisar', rotulo: 'Revisar' }]
 
 const doToque = (item) => {
   if ((item.porcoes ?? []).length === 0) return item
@@ -60,7 +59,7 @@ function NovoPedidoSemCliente() {
   const cadastro = useClienteDoNovoPedido(null)
   return (
     <Modal titulo="Novo pedido" telaCheia aoFechar={() => acoes.fecharJanelaDoPedido()}>
-      <ClienteDoPedido clienteId={null} nome="" cadastro={cadastro} endereco={null} aoEscolherEndereco={() => {}}
+      <ClienteDoPedido focarCombo clienteId={null} nome="" cadastro={cadastro} endereco={null} aoEscolherEndereco={() => {}}
         campoDoCelular={(clienteId, novoPedido) => <CelularDoPedido clienteId={clienteId} novoPedido={novoPedido} />} />
     </Modal>
   )
@@ -91,7 +90,6 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     const daConversa = conversa.pedido ?? { itens: [] }
     return enderecoId || escolha === null ? { ...daConversa, enderecoId } : daConversa
   }, [conversa.pedido, enderecoId, escolha])
-  const [passo, setPasso] = useState('itens')
   const [busca, setBusca] = useState('')
   const [avisos, setAvisos] = useState([])
   const [enviarAoCliente, setEnviar] = useState(true)
@@ -109,9 +107,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const lerJanelas = useCallback((lidas) => { if (lidas.length > 0) setJanelasLidas(lidas) }, [])
   const [celular, setCelular] = useState({ texto: '', erro: null, gravando: false })
   const restaurado = useRef(false)
-  // #2944 (E1-02): a troca de passo remove o botão focado; o foco vai ao título do passo (WCAG 2.4.3).
-  const tituloDoPasso = useRef(null)
-  const primeiroPasso = useRef(true)
+  const entregaRef = useRef(null)
   const manter = useRef(null)
   // #2941: a montagem da própria janela não é "comanda de fora"; a de fora é reavaliada a cada render.
   const montouNaJanela = useRef(false)
@@ -138,17 +134,16 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     if (volta.janela) acoes.escolherJanela(janela.conversaId, volta.janela)
     if (volta.meio) acoes.escolherMeioPagamento?.(janela.conversaId, volta.meio)
     setAvisos(volta.avisos)
-    setPasso(volta.itens.length > 0 ? volta.passo : 'itens')
   }, [cardapio, conversa.pedido])
 
   // Fechar, trocar de tela ou recarregar guarda a montagem (sessionStorage, por cliente).
   useEffect(() => {
     if (!restaurado.current || deFora || jaTemPedido || registrando) return
-    gravarRascunhoDoPedido(sessao, janela.clienteId, rascunhoDaMontagem(janela, pedido, passo, cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado }))
-  }, [pedido, passo, enderecoTexto, enderecoCadastrado, deFora])
+    gravarRascunhoDoPedido(sessao, janela.clienteId, rascunhoDaMontagem(janela, pedido, 'revisar', cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado }))
+  }, [pedido, enderecoTexto, enderecoCadastrado, deFora])
 
   const { simulacao, erro: erroSimulacao } = useSimulacaoDoPedidoComErro({
-    conversaId: janela.conversaId, clienteId: janela.clienteId, endereco: enderecoCadastrado, pedido, ativo: passo !== 'itens',
+    conversaId: janela.conversaId, clienteId: janela.clienteId, endereco: enderecoCadastrado, pedido, ativo: true,
   })
   // #3076: o dossiê chega depois de abrir; o endereço Padrão do cadastro preenche o campo que ninguém digitou.
   const enderecoDoCadastro = conversa.cliente?.endereco ?? null
@@ -159,14 +154,10 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     if (chegou) setEnderecoTexto(chegou)
   }
   useEffect(() => {
-    if (primeiroPasso.current) { primeiroPasso.current = false; return }
-    tituloDoPasso.current?.focus()
-  }, [passo])
-  useEffect(() => {
     if (descartando) manter.current?.focus()
   }, [descartando])
   // #2944 (E1-05): "Calculando frete…" vem da mesma chave de simulação do hook: pedido que vale, sem resposta e sem erro.
-  const calculando = passo !== 'itens' && simulacaoVale(pedido) && !simulacao && !erroSimulacao
+  const calculando = simulacaoVale(pedido) && !simulacao && !erroSimulacao
   const ativos = useMemo(() => filtrarCardapio(itensAtivos(cardapio), { busca }).filter((i) => disponivelHoje(i)), [cardapio, busca])
   const itens = pedido.itens ?? []
   const qtdDe = (sku) => quantidadeNoPedido(pedido, sku)
@@ -214,33 +205,27 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     for (const linha of itens) acoes.removerItem(janela.conversaId, chaveDaLinha(linha))
     fechar()
   }
-  const podeAvancar = passo === 'itens' ? itens.length > 0 : passo === 'entrega' ? podeAvancarDaEntrega({ pedido, entrega, erroSimulacao, simulacao }) : false
-  const anterior = PASSOS[PASSOS.findIndex((p) => p.id === passo) - 1]
-  const proximo = PASSOS[PASSOS.findIndex((p) => p.id === passo) + 1]
 
   // #2944 (E1-01): o motivo do bloqueio fica visível ao lado do botão. O texto "Pode continuar" nunca aparece (só com o
   // botão desabilitado); ele mantém o invólucro do Botao estável para o foco não se perder ao habilitar.
-  const motivoAvancar = motivoDeBloqueio({ passo, itens, pedido, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura })
+  const motivoAvancar = motivoDeBloqueio({ passo: 'revisar', itens, pedido, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura })
   const motivoRegistrando = 'Registrando o pedido'
   const rodape = <>
     <AvisoDaAcaoApi />
     <p className={css.faixa} aria-live="polite" aria-busy={calculando}>{textoDaFaixa(itens, moeda(total))}</p>
     {erro && <p className={css.erro} role="alert">{erro}</p>}
-    {passo === 'revisar' && (
-      <label className={css.enviar}>
+    {motivoAvancar && <p className={css.motivo} role="status">{motivoAvancar}</p>}
+    <label className={css.enviar}>
         <input type="checkbox" checked={enviar} disabled={semCelular} onChange={(e) => setEnviar(e.target.checked)} />
         {semCelular ? 'Enviar o resumo no WhatsApp (precisa do celular)' : `Vamos enviar o resumo para ${nome} no WhatsApp`}
-      </label>
-    )}
+    </label>
     {!deFora && itens.length > 0 && (descartando
       ? <>
         <Botao variante="perigo" disabled={registrando} motivo={motivoRegistrando} onClick={descartar}>Confirmar descarte</Botao>
         <Botao ref={manter} variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => setDescartando(false)}>Manter rascunho</Botao>
       </>
       : <Botao variante="texto" onClick={() => setDescartando(true)}>Descartar rascunho</Botao>)}
-    {anterior && <Botao onClick={() => setPasso(anterior.id)} disabled={registrando} motivo={motivoRegistrando}>Voltar</Botao>}
-    {proximo && <Botao variante="primario" disabled={!podeAvancar} motivo={motivoAvancar ?? 'Pode continuar'} onClick={() => setPasso(proximo.id)}>Continuar</Botao>}
-    {passo === 'revisar' && <Botao variante="primario" disabled={registrando || Boolean(motivoAvancar)} motivo={motivoAvancar ?? motivoRegistrando} onClick={registrar}>{registrando ? 'Registrando…' : 'Registrar pedido'}</Botao>}
+    <Botao variante="primario" disabled={registrando || Boolean(motivoAvancar)} motivo={motivoAvancar ?? motivoRegistrando} onClick={registrar}>{registrando ? 'Registrando…' : 'Registrar pedido'}</Botao>
   </>
   const topo = (
     <ClienteDoPedido clienteId={janela.clienteId} nome={nome} cadastro={cadastro} endereco={enderecoId} aoEscolherEndereco={setEscolha} ocupado={registrando}
@@ -258,14 +243,13 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   }
 
   return (
-    <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={registrando ? undefined : fechar} segurarFechamento={registrando} rodape={rodape}>
-      {topo}
-      <ol className={css.passos} aria-label="Passos do pedido">
-        {PASSOS.map((p) => <li key={p.id} ref={p.id === passo ? tituloDoPasso : undefined} tabIndex={p.id === passo ? -1 : undefined} aria-current={p.id === passo ? 'step' : undefined} className={p.id === passo ? css.atual : undefined}>{p.rotulo}</li>)}
-      </ol>
+    <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={registrando ? undefined : fechar} segurarFechamento={registrando}>
+      <div className={css.formulario}>
+        <div className={css.principal}>
+        {topo}
       {calculando && <p className={css.vazio} role="status">Calculando frete…</p>}
       {avisos.map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
-      {passo === 'itens' && (
+      <section className={css.secao} aria-label="Itens do pedido">
         <div className={css.colunas}>
           <section aria-label="Cardápio do dia">
             <CampoTexto rotulo="Buscar no cardápio" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -281,8 +265,9 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
             <Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} editavel />
           </section>
         </div>
-      )}
-      {passo === 'entrega' && (
+      </section>
+      <section ref={entregaRef} tabIndex={-1} className={css.secao} aria-label="Entrega e pagamento">
+        <h3 className={css.subtitulo}>Entrega e pagamento</h3>
         <>
           <SeletorJanelaApi key={janela.conversaId} pedido={pedido} editavel aoLerJanelas={lerJanelas} aoEscolher={(j, avisar) => acoes.escolherJanela(janela.conversaId, j, avisar)} />
           <h3 className={css.subtitulo}>Endereço de entrega</h3>
@@ -308,8 +293,10 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
           <h3 className={css.subtitulo}>Forma de pagamento</h3>
           <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => acoes.escolherMeioPagamento(janela.conversaId, meio)} />
         </>
-      )}
-      {passo === 'revisar' && (
+      </section>
+    </div>
+      <aside className={css.resumoFixo} aria-label="Resumo do pedido">
+        {rodape}
         <>
           <Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} />
           {avisoSemCelular(conversa, enviarAoCliente) && <>
@@ -322,13 +309,14 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
             {linhasDaRevisao({ pedido, simulacao, endereco: enderecoDaEntrega, rotuloDaJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo }).map((l) => (
               <div key={l.chave} className={css.linhaRevisao}>
                 <dt>{l.rotulo}</dt><dd className={l.pendente ? css.pendente : undefined}>{l.valor}</dd>
-                <Botao variante="texto" aria-label={`Alterar ${l.rotulo.toLowerCase()}`} onClick={() => setPasso('entrega')}>Alterar</Botao>
+                <Botao variante="texto" aria-label={`Alterar ${l.rotulo.toLowerCase()}`} onClick={() => entregaRef.current?.scrollIntoView?.({ block: 'start' })}>Alterar</Botao>
               </div>
             ))}
             <div className={css.linhaRevisao}><dt>Total</dt><dd aria-busy={calculando}>{moeda(total)}</dd></div>
           </dl>
         </>
-      )}
+      </aside>
+    </div>
     </Modal>
   )
 }

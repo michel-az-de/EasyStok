@@ -36,7 +36,7 @@ assert.equal(j.podeAvancarDaEntrega({ pedido: base, simulacao: cotado }), true)
 // 4. A tela usa o mesmo campo do Atendimento e grava pelo mesmo `definirFreteCombinado`.
 assert.match(jsx, /<CampoReais[\s\S]*rotulo="Frete combinado"/)
 assert.match(jsx, /definirFreteCombinado\(janela\.conversaId, centavos == null \? null : centavos \/ 100\)/)
-assert.match(jsx, /podeAvancarDaEntrega\(\{[^}]*simulacao/)
+assert.match(jsx, /motivoDeBloqueio/, 'o frete combinado entra no bloqueio do Registrar (F4a)')
 assert.match(jsx, /motivoDeBloqueio\(\{[^}]*simulacao/)
 
 console.log('prova-2974-frete-combinado-janela: ok')
