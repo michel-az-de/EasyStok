@@ -23,6 +23,11 @@ using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Sales;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute.ExceptionExtensions;
+using PrazosOptions = EasyStock.Application.Services.Notifications.PrazosOptions;
+using EasyStock.Domain.ValueObjects;
+using Microsoft.Extensions.Options;
+using EasyStock.Application.Ports.Output.Persistence.Operacao;
+using EasyStock.Domain.Entities.Operacao;
 
 namespace EasyStock.Application.Tests.UseCases.Atendimento.Comanda;
 
@@ -49,6 +54,8 @@ public class GerarPedidoConversaUseCaseTests
         public IUnitOfWork Uow { get; } = Substitute.For<IUnitOfWork>();
         public INotificadorService Notificador { get; } = Substitute.For<INotificadorService>();
         public List<(TipoEventoNotificacao Tipo, string Payload)> Fila { get; } = new();
+        public List<Dictionary<string, string?>> AvisosEquipe { get; } = new();
+        public IImpressaoPendenteRepository Impressoes { get; } = Substitute.For<IImpressaoPendenteRepository>();
         public GerarPedidoConversaUseCase UseCase { get; }
         public Guid EmpresaId => Checkout.Storefront.EmpresaId;
 
@@ -91,7 +98,8 @@ public class GerarPedidoConversaUseCaseTests
                 TimeProvider.System, NullLogger<GerarCobrancaPedidoUseCase>.Instance);
             var trocar = new TrocarFormaPagamentoPedidoUseCase(Checkout.PedidoRepo, cobrancaRepo, gerar, aviso,
                 Substitute.For<IPublicadorEventoIntegracao>(), Mp, Uow, TimeProvider.System,
-                NullLogger<TrocarFormaPagamentoPedidoUseCase>.Instance, new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), Substitute.For<IOperacaoEventPublisher>(), QuitacaoPedidoTeste.Criar(Substitute.For<IPedidoRepository>()), Substitute.For<IConferenciaPagamentoPedido>());
+                NullLogger<TrocarFormaPagamentoPedidoUseCase>.Instance, new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), Substitute.For<IOperacaoEventPublisher>(), QuitacaoPedidoTeste.Criar(Substitute.For<IPedidoRepository>(), impressoes: Impressoes, notificador: Notificador),
+                Substitute.For<IConferenciaPagamentoPedido>());
 
             // O núcleo lê o pedido em andamento do banco com a conversa travada (#1238).
             ConversaRepo.TravarParaPedidoAsync(EmpresaId, Conversa.Id, Arg.Any<CancellationToken>())
@@ -102,7 +110,14 @@ public class GerarPedidoConversaUseCaseTests
                 .Returns(ci => Checkout.PedidosAdicionados.FirstOrDefault(p => p.Id == ci.ArgAt<Guid>(1)));
             Notificador.When(n => n.EnfileirarEventoAsync(Arg.Any<TipoEventoNotificacao>(), EmpresaId, Arg.Any<string>(),
                     Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>()))
-                .Do(ci => Fila.Add((ci.ArgAt<TipoEventoNotificacao>(0), ci.ArgAt<string>(2))));
+                .Do(ci =>
+                {
+                    // #3539: o aviso da equipe fica à parte dos avisos ao cliente.
+                    var tipo = ci.ArgAt<TipoEventoNotificacao>(0);
+                    if (tipo == TipoEventoNotificacao.AvisoEquipePedidoComCanhoto)
+                        AvisosEquipe.Add(JsonSerializer.Deserialize<Dictionary<string, string?>>(ci.ArgAt<string>(2))!);
+                    else Fila.Add((tipo, ci.ArgAt<string>(2)));
+                });
             var avisoStatus = new AvisoStatusPedidoCliente(Pedidos, ClienteRepo, Substitute.For<IVagaOcupadaRepository>(),
                 Substitute.For<IStorefrontRepository>(), new PoliticaEnvioCliente(Substitute.For<IConsentimentoContatoRepository>()),
                 Notificador, Substitute.For<ITenantContextAccessor>(), NullLogger<AvisoStatusPedidoCliente>.Instance);
@@ -110,7 +125,8 @@ public class GerarPedidoConversaUseCaseTests
             UseCase = new GerarPedidoConversaUseCase(
                 ConversaRepo, ClienteRepo,
                 Checkout.CriarPedidoAtendimento(ConversaRepo, ClienteRepo, Uow, Pedidos),
-                gerar, trocar, aviso, TimeProvider.System, new ResumoPedidoForaDaJanela(avisoStatus, Uow));
+                gerar, trocar, aviso, TimeProvider.System, new ResumoPedidoForaDaJanela(avisoStatus, Uow), Notificador, Uow,
+                Options.Create(new PrazosOptions { ConsoleUrl = "https://console.teste/" }));
         }
 
         /// <summary>#3478: o desfazer relê o pedido numa transação própria.</summary>
@@ -339,6 +355,50 @@ public class GerarPedidoConversaUseCaseTests
         var saida = c.Mensagens.Should().ContainSingle().Subject;
         saida.Autor.Should().Be(AutorMensagem.Sistema);
         saida.EnviadaPorUsuarioId.Should().BeNull();
+    }
+
+    // #3539: o registro avisa a equipe uma vez, com os dados do pedido e o link, também aguardando pagamento.
+    [Theory]
+    [InlineData("online", true, "link online")]
+    [InlineData("na_entrega", false, "na entrega")]
+    public async Task Registro_AvisaAEquipeUmaVezComDadosELink(string forma, bool aguardando, string pagamento)
+    {
+        var c = new Cenario();
+
+        var resultado = await c.UseCase.ExecuteAsync(c.Input(forma: forma) with { Observacoes = "Interfone 12" });
+
+        var aviso = c.AvisosEquipe.Should().ContainSingle().Subject;
+        aviso["chaveIdempotencia"].Should().Be($"aviso-equipe-registro:{resultado.PedidoId:N}");
+        aviso["numero"].Should().Be(CodigoCurto.De(resultado.PedidoId));
+        aviso["cliente"].Should().Be("Maria");
+        aviso["telefone"].Should().Contain("99999");
+        aviso["itens"].Should().Contain("2x Brigadeiro").And.Contain("sem granulado");
+        aviso["frete"].Should().StartWith("R$");
+        aviso["total"].Should().Contain("25,00");
+        aviso["endereco"].Should().NotBeNullOrWhiteSpace();
+        aviso["entrega"].Should().Contain($"{c.Checkout.DataEntrega:dd/MM}").And.Contain(" às ");
+        aviso["observacoes"].Should().Contain("Interfone 12");
+        aviso["pagamento"].Should().Contain(pagamento);
+        aviso["link"].Should().Be($"https://console.teste/#/cozinha/pedido/{resultado.PedidoId}");
+        aviso.ContainsKey("aguardando").Should().Be(aguardando);
+        aviso.ContainsKey("aReceber").Should().Be(!aguardando);
+        // Na entrega o canhoto continua nascendo, agora sem o aviso antigo junto.
+        await c.Impressoes.Received(aguardando ? 0 : 1).AddAsync(Arg.Any<ImpressaoPendente>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task FalhaNoAvisoDaEquipe_NaoDerrubaOPedido()
+    {
+        var c = new Cenario();
+        c.Notificador.When(n => n.EnfileirarEventoAsync(TipoEventoNotificacao.AvisoEquipePedidoComCanhoto, Arg.Any<Guid>(),
+                Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>()))
+            .Do(_ => throw new InvalidOperationException("fila fora"));
+
+        var resultado = await c.UseCase.ExecuteAsync(c.Input());
+
+        resultado.EnviadoAoCliente.Should().BeTrue();
+        c.Cobrancas.Should().ContainSingle();
+        c.Uow.Received(1).DescartarAlteracoesPendentes();
     }
 
     [Fact]

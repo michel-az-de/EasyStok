@@ -209,6 +209,19 @@ public class MetaCloudWhatsAppProviderTests
         await _canal.Received(1).EnviarTextoAsync(Telefone, "Seu pedido #123 foi pago.", Arg.Any<CancellationToken>());
     }
 
+    // #3539: o modelo de atenção tem duas variáveis; no aviso aguardando pagamento o terceiro parâmetro renderiza vazio.
+    [Fact]
+    public async Task ForaDaJanelaTemplateIgnoraParametroVazioNoFim()
+    {
+        ConversaComEntradaHa(TimeSpan.FromHours(25));
+        var metadados = new Dictionary<string, string>(ComTemplate) { ["param3"] = "" };
+
+        await Provider().EnviarAsync(Mensagem(metadados));
+
+        await _canal.Received(1).EnviarModeloAsync(Telefone, "pedido_pago", "pt_BR",
+            Arg.Is<IReadOnlyList<string>>(p => p.SequenceEqual(new[] { "#123", "R$ 45,00" })), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task ForaDaJanelaTemplate()
     {

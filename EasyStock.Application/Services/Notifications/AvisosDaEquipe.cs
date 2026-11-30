@@ -1,5 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using EasyStock.Application.Services.Atendimento;
+using EasyStock.Application.Services.Storefront;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
+using EasyStock.Domain.Sales;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Notifications;
@@ -72,6 +76,41 @@ public sealed class PublicadorAvisoEquipe(INotificadorService notificador)
         if (aReceber > 0m) payload["aReceber"] = aReceber.ToString("C", PtBr);
         return EnfileirarAsync(AvisosDaEquipe.PedidoComCanhoto, empresaId, pedidoId, payload,
             chave: $"aviso-equipe-canhoto{(pagoDepois ? "-pago" : "")}:{pedidoId:N}", ct);
+    }
+
+    /// <summary>
+    /// #3539: o pedido registrado pela equipe, com o que ela precisa para agir e o link para abri-lo na cozinha. Mesma rotina
+    /// do canhoto, com chave própria: o aviso de "pago" que vier depois sai normalmente. Campo sem valor não vai no payload,
+    /// porque o Scriban lê texto vazio como verdadeiro.
+    /// </summary>
+    /// <param name="aReceber">Quanto falta receber do pedido que já está na fila; ignorado enquanto ele aguarda pagamento.</param>
+    public Task PedidoRegistradoAsync(
+        PedidoReservado reservado, DateOnly dataEntrega, string forma, decimal aReceber, string link, CancellationToken ct = default)
+    {
+        var pedido = reservado.Pedido;
+        var payload = new Dictionary<string, string?>
+        {
+            ["registrado"] = "sim",
+            ["pedidoId"] = pedido.Id.ToString(),
+            ["numero"] = CodigoCurto.De(pedido.Id),
+            ["itens"] = string.Join('\n', ResumoPedidoConversa.LinhasDosItens(reservado)),
+            ["frete"] = reservado.ItemFrete.PrecoUnitario.ToString("C", PtBr),
+            ["total"] = reservado.Total.ToString("C", PtBr),
+            ["entrega"] = ResumoPedidoConversa.Entrega(dataEntrega, reservado.Janela),
+            ["pagamento"] = forma == TrocarFormaPagamentoPedidoUseCase.FormaNaEntrega ? "na entrega" : "link online (Pix ou cartão)",
+            ["link"] = link,
+        };
+        (string Campo, string? Valor)[] opcionais =
+        [
+            ("cliente", pedido.ClienteNome), ("telefone", pedido.ClienteTelefone),
+            ("endereco", pedido.EnderecoEntrega), ("observacoes", pedido.Observacoes),
+        ];
+        foreach (var (campo, valor) in opcionais)
+            if (!string.IsNullOrWhiteSpace(valor)) payload[campo] = valor.Trim();
+        if (pedido.StatusEnum == StatusPedido.AguardandoPagamento) payload["aguardando"] = "sim";
+        else if (aReceber > 0m) payload["aReceber"] = aReceber.ToString("C", PtBr);
+        return EnfileirarAsync(AvisosDaEquipe.PedidoComCanhoto, pedido.EmpresaId, pedido.Id, payload,
+            chave: $"aviso-equipe-registro:{pedido.Id:N}", ct);
     }
 
     /// <param name="chave">Identidade do problema (pagamento e desfecho): webhook repetido não repete o aviso.</param>

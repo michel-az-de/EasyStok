@@ -1,4 +1,7 @@
+using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Services.Notifications;
+using Microsoft.Extensions.Options;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.Services.Pedidos;
@@ -62,7 +65,11 @@ public sealed class GerarPedidoConversaUseCase(
     TrocarFormaPagamentoPedidoUseCase trocarForma,
     AvisoCobrancaConversa aviso,
     TimeProvider relogio,
-    ResumoPedidoForaDaJanela? foraDaJanela = null)
+    ResumoPedidoForaDaJanela? foraDaJanela = null,
+    INotificadorService? notificador = null,
+    IUnitOfWork? unitOfWork = null,
+    IOptions<PrazosOptions>? prazos = null,
+    ILogger<GerarPedidoConversaUseCase>? logger = null)
 {
     public const string CabecalhoResumo = "Resumo do seu pedido:";
     public const string Agradecimento = "Obrigado pelo pedido!";
@@ -96,8 +103,10 @@ public sealed class GerarPedidoConversaUseCase(
             input.Observacoes, input.FreteCombinado, VinculoRevisaoEsperada: input.VinculoRevisao,
             TetoPorItem: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe), ct);
 
+        // #3539: com o aviso do registro ligado, o canhoto da entrega nasce sem o aviso antigo, que repetiria os dados.
         var cobranca = await CobrancaDoPedidoReservado.CobrarAsync(gerarCobranca, trocarForma, reservado, conversa.Id, forma,
-            QuemCobra.Atendente, input.UsuarioNome ?? "console");
+            QuemCobra.Atendente, input.UsuarioNome ?? "console", avisarEquipeNoCanhoto: notificador is null || unitOfWork is null);
+        await AvisarEquipeDoRegistroAsync(reservado, input.DataEntrega, forma, cobranca);
         var texto = TextoAoCliente(reservado, input.DataEntrega, forma, cobranca);
         var agora = relogio.GetUtcNow().UtcDateTime;
         var naFila = input.EnviarAoCliente && foraDaJanela is not null && ResumoPedidoForaDaJanela.Atende(conversa, agora)
@@ -107,6 +116,27 @@ public sealed class GerarPedidoConversaUseCase(
             && await aviso.EnviarAsync(input.EmpresaId, conversa.Id, texto, agora, ct, input.UsuarioId);
 
         return new PedidoConversaGeradoResult(reservado.Pedido.Id, reservado.Total, forma, cobranca, enviado, naFila);
+    }
+
+    /// <summary>#3539: o pedido já está gravado; o aviso grava à parte e a falha dele fica só no log, sem dado pessoal.</summary>
+    private async Task AvisarEquipeDoRegistroAsync(
+        PedidoReservado reservado, DateOnly dataEntrega, string forma, CobrancaPedidoResult? cobranca)
+    {
+        if (notificador is null || unitOfWork is null) return;
+        var pedidoId = reservado.Pedido.Id;
+        try
+        {
+            var naEntrega = cobranca is { Provedor: CobrancaPedido.ProvedorNaEntrega };
+            await new PublicadorAvisoEquipe(notificador).PedidoRegistradoAsync(reservado, dataEntrega,
+                naEntrega ? TrocarFormaPagamentoPedidoUseCase.FormaNaEntrega : forma, naEntrega ? cobranca!.Valor : 0m,
+                (prazos?.Value ?? new PrazosOptions()).LinkPedidoNaCozinha(pedidoId), CancellationToken.None);
+            await unitOfWork.CommitAsync();
+        }
+        catch (Exception ex)
+        {
+            unitOfWork.DescartarAlteracoesPendentes();
+            logger?.LogWarning("Aviso da equipe no registro do pedido {PedidoId} falhou ({Erro}).", pedidoId, ex.GetType().Name);
+        }
     }
 
     private static string TextoAoCliente(PedidoReservado reservado, DateOnly dataEntrega, string forma, CobrancaPedidoResult? cobranca)
