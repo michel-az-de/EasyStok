@@ -5,6 +5,9 @@ import { lojaDesligada } from './planoDeSincronizacao'
 import { urlDeExibicaoDaFoto } from '../dominio/vitrineCardapio'
 import { API_BASE } from '../infra/fonteDados'
 
+// Só o filtro preenchido muda o pedido: a API trata vazio como ausente.
+const chaveDosFiltros = (filtros) => JSON.stringify(Object.entries(filtros).filter(([, valor]) => valor).sort())
+
 export function useAcervo() {
   const [imagens, setImagens] = useState([])
   const [itens, setItens] = useState([])
@@ -20,6 +23,7 @@ export function useAcervo() {
   const [aviso, setAviso] = useState('')
   const requisicao = useRef(0)
   const trava = useRef(false)
+  const aplicados = useRef(chaveDosFiltros({}))
   const carregar = useCallback(async (aposOperacao = false) => {
     if (trava.current && !aposOperacao) return
     const atual = ++requisicao.current
@@ -30,7 +34,13 @@ export function useAcervo() {
     } catch (e) { if (atual === requisicao.current) setErro(e.message); throw e }
     finally { if (atual === requisicao.current) setCarregando(false) }
   }, [pagina, filtros])
-  function setFiltros(novo) { setPagina(0); definirFiltros(novo) }
+  // #3546: a aba aplica busca e filtros também ao montar; sem mudança no pedido, não busca de novo nem troca de página.
+  function setFiltros(novo) {
+    const chave = chaveDosFiltros(novo)
+    if (chave === aplicados.current) return
+    aplicados.current = chave
+    setPagina(0); definirFiltros(novo)
+  }
   useEffect(() => {
     carregar().catch(() => {})
     return () => { requisicao.current++ }
