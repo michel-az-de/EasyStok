@@ -321,6 +321,12 @@ public sealed partial class PedidoConversaConcorrenciaTests
             var resposta = await client.PostAsync($"/api/atendimento/conversas/{c.ConversaId}/link-cardapio", null);
             resposta.StatusCode.Should().Be(HttpStatusCode.OK, await resposta.Content.ReadAsStringAsync());
             var json = System.Text.Json.JsonDocument.Parse(await resposta.Content.ReadAsStringAsync());
+            // #3509: a consulta resolve pela composição real, sem cache; link ainda não enviado não devolve endereço.
+            using var consulta = await client.GetAsync($"/api/atendimento/conversas/{c.ConversaId}/link-cardapio");
+            consulta.StatusCode.Should().Be(HttpStatusCode.OK, await consulta.Content.ReadAsStringAsync());
+            consulta.Headers.CacheControl!.NoStore.Should().BeTrue();
+            using var vigente = JsonDocument.Parse(await consulta.Content.ReadAsStringAsync());
+            vigente.RootElement.GetProperty("data").GetProperty("motivo").GetString().Should().Be("nao_enviado");
             return json.RootElement.GetProperty("data").Deserialize<EasyStock.Application.Services.Atendimento.LinkCardapioConversaGerado>(ComandaClienteUseCase.Json)!;
         }
 
