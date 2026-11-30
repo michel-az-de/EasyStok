@@ -35,6 +35,9 @@ public sealed class PrazosOptions
     /// <summary>O Balcão do atendimento, onde a equipe responde a conversa.</summary>
     public string LinkBalcao() => $"{Console()}/#/m/atendimento/balcao";
 
+    /// <summary>#3539: o pedido aberto na cozinha, para o aviso do registro.</summary>
+    public string LinkPedidoNaCozinha(Guid pedidoId) => $"{Console()}/#/cozinha/pedido/{pedidoId}";
+
     private string Console() =>
         (string.IsNullOrWhiteSpace(ConsoleUrl) ? "https://app.easystok.online" : ConsoleUrl.Trim()).TrimEnd('/');
 }

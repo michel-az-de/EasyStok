@@ -41,6 +41,7 @@
 .detalhe { display: grid; gap: var(--e-5); min-width: 0; color: var(--tinta); }
 .detalhe h3 { margin: 0 0 var(--e-3); font-size: var(--t-titulo); }
 .detalhe h3 small { color: var(--tinta-2); font-weight: 400; font-size: var(--t-apoio); }
+.avisoDoPedido { display: block; padding: var(--e-4); border: 1px solid var(--linha); border-radius: var(--r-2); background: var(--elevado); font-weight: 600; }
 .resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--e-4); margin: 0; padding: var(--e-4); border-radius: var(--r-2); background: var(--elevado); }
 .resumo dt { color: var(--tinta-2); font-size: var(--t-micro); font-weight: 600; margin-bottom: var(--e-1); }
 .resumo dd { margin: 0; overflow-wrap: anywhere; }

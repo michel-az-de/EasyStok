@@ -20,7 +20,7 @@ import css from './pedidos.module.css'
 // na comanda da conversa, onde estão o contexto e as travas; daqui a pessoa vai para lá com "Abrir conversa".
 // Usado pela tela Pedidos de Cadastros e pela Busca na Casa (o App injeta, sem import entre features). A Busca
 // abre fora do `AtendimentoProvider`, então o detalhe não lê contexto: quem sabe da conversa passa `abrirConversa`.
-export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar }) {
+export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar, avisoDe }) {
   const id = useId()
   const [dados, atualizar] = useState(inicial)
   const [recebendo, receber] = useState(false)
@@ -48,6 +48,8 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
 
   return <Modal titulo={tituloDoPedido(pedido)} descricao={[pedido.clienteNome || 'Cliente sem nome', canal].filter(Boolean).join(' · ')} aoFechar={aoFechar} largura="lg" rodape={rodape}>
     <div className={css.detalhe}>
+      {/* #3539: quem abre pelo link do aviso diz por que o pedido não está na fila; segue o pedido relido. */}
+      {avisoDe && <output className={css.avisoDoPedido}>{avisoDe(pedido)}</output>}
       <dl className={css.resumo}>
         <div><dt>Situação</dt><dd>{situacaoPedeAcao(pedido.status) ? <Pilula tom="aviso">{rotuloDaSituacao(pedido.status)}</Pilula> : rotuloDaSituacao(pedido.status)}</dd></div>
         <div><dt>Cliente</dt><dd>{pedido.clienteNome || 'Cliente sem nome'}{telefone && <small>{telefone}</small>}{pedido.clienteApt && <small>Apto {pedido.clienteApt}</small>}</dd></div>

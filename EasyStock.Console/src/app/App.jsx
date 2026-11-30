@@ -607,7 +607,8 @@ function AjustarHorariosAtendimento() {
 // Cozinha no modo API (F05): a fila vem do KDS, não do espelho do Balcão. Sem
 // sessão nesta aba, pede o login como a janela principal.
 function CozinhaApi({ rota, sessao }) {
-  return <NoModulo rota={rota}><TelaCozinhaApi key={identidadeDaSessao(sessao)} linhas={LINHAS_PRODUTO} /></NoModulo>
+  return <NoModulo rota={rota}><TelaCozinhaApi key={identidadeDaSessao(sessao)} linhas={LINHAS_PRODUTO}
+    pedidoDoLinkId={rota.pedidoId ?? null} renderizarPedido={(props) => <DetalhePedido {...props} />} /></NoModulo>
 }
 
 // Entregas no modo API (F04): janela própria lê a API, sem espelho do Balcão.
