@@ -135,6 +135,8 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const [celular, setCelular] = useState({ texto: '', erro: null, gravando: false })
   const restaurado = useRef(false)
   const entregaRef = useRef(null)
+  const itensRef = useRef(null)
+  const recebeuRef = useRef(null)
   const manter = useRef(null)
   // #2941: a montagem da própria janela não é "comanda de fora"; a de fora é reavaliada a cada render.
   const montouNaJanela = useRef(false)
@@ -306,28 +308,24 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const faltaForma = recebeAgora && !metodoDaBaixaValido(formas, formaRecebida) ? 'Escolha como recebeu o pagamento' : null
   const motivoAvancar = comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura, foraDeHoje: nomesForaDeHoje(itens, cardapio) }) || faltaForma
   const motivoRegistrando = 'Registrando o pedido'
+  // #3537 F8a: a faixa é o atalho até as linhas, que ficam depois do cardápio (acima dele a tela pularia a cada "+").
+  const irAosItens = () => { itensRef.current?.scrollIntoView?.({ block: 'start' }); itensRef.current?.focus({ preventScroll: true }) }
+  // O botão bloqueado leva ao campo que falta; "Como recebeu" mora no formulário, longe do botão.
+  const irAoQueFalta = () => {
+    if (motivoAvancar === faltaForma) recebeuRef.current?.querySelector('select')?.focus()
+    else if (campoDoBloqueio(motivoAvancar)) entregaRef.current?.focus()
+  }
+  // #3537 F8a: o rodapé da janela leva só a faixa, o erro, o motivo e o botão; as escolhas ficam no formulário.
   const rodape = <>
     <AvisoDaAcaoApi />
-    <p className={css.faixa} aria-live="polite" aria-busy={calculando}>{textoDaFaixa(itens, moeda(total))}</p>
     {erro && <p className={css.erro} role="alert">{erro}</p>}
+    <p className={css.faixa} aria-live="polite" aria-busy={calculando}>
+      {itens.length > 0
+        ? <Botao className={css.atalho} title="Ver os itens do pedido" onClick={irAosItens}>{textoDaFaixa(itens, moeda(total))}</Botao>
+        : textoDaFaixa(itens, moeda(total))}
+    </p>
     {motivoAvancar && <p className={css.motivo} role="status">{motivoAvancar}</p>}
-    <label className={css.enviar}>
-        <input type="checkbox" checked={enviar} disabled={semCelular} onChange={(e) => setEnviar(e.target.checked)} />
-        {semCelular ? 'Avisar a cliente pelo WhatsApp (precisa do celular)' : `Avisar ${nome} pelo WhatsApp`}
-    </label>
-    {!semCelular && aviso.motivo && <p className={css.motivo} role="status">{aviso.motivo}</p>}
-    <label className={css.enviar}>
-        <input type="checkbox" checked={recebeAgora} disabled={registrando} onChange={(e) => setRecebeAgora(e.target.checked)} />
-        Pago agora: lança o pagamento no caixa ao gerar
-    </label>
-    {recebeAgora && <CampoComoRecebeu formas={formas} value={formaRecebida} onChange={setFormaEscolhida} disabled={registrando} />}
-    {!deFora && itens.length > 0 && (descartando
-      ? <>
-        <Botao variante="perigo" disabled={registrando} motivo={motivoRegistrando} onClick={descartar}>Confirmar descarte</Botao>
-        <Botao ref={manter} variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => setDescartando(false)}>Manter rascunho</Botao>
-      </>
-      : <Botao variante="texto" onClick={() => setDescartando(true)}>Descartar rascunho</Botao>)}
-    <Botao variante="primario" disabled={registrando} aria-disabled={Boolean(motivoAvancar) || undefined} motivo={motivoAvancar ?? motivoRegistrando} onClick={() => { if (motivoAvancar) { if (campoDoBloqueio(motivoAvancar)) entregaRef.current?.focus(); return } registrar() }}>{registrando ? 'Registrando…' : recebeAgora ? 'Registrar e receber' : 'Registrar pedido'}</Botao>
+    <Botao variante="primario" className={css.registrar} disabled={registrando} aria-disabled={Boolean(motivoAvancar) || undefined} motivo={motivoAvancar ?? motivoRegistrando} onClick={() => { if (motivoAvancar) { irAoQueFalta(); return } registrar() }}>{registrando ? 'Registrando…' : recebeAgora ? 'Registrar e receber' : 'Registrar pedido'}</Botao>
   </>
   const topo = (
     <ClienteDoPedido clienteId={janela.clienteId} nome={nome} cadastro={cadastro} endereco={enderecoId} aoEscolherEndereco={setEscolha} ocupado={registrando}
@@ -348,7 +346,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   }
 
   return (
-    <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={registrando ? undefined : fechar} segurarFechamento={registrando}>
+    <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={registrando ? undefined : fechar} segurarFechamento={registrando} rodape={rodape}>
       <div className={css.formulario}>
         <div className={css.principal}>
         {topo}
@@ -373,6 +371,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
                 : <EscolhaDoCardapio pedido={pedido} aoEscolher={somarDoCardapio} aoAjustar={ajustarDoCardapio} />}
           </section>
           <section aria-label="Pedido">
+            <h3 ref={itensRef} tabIndex={-1} className={css.tituloDosItens}>Itens do pedido</h3>
             <Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} editavel />
           </section>
         </div>
@@ -403,29 +402,45 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
           )}
           <h3 className={css.subtitulo}>Forma de pagamento</h3>
           <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => acoes.escolherMeioPagamento(janela.conversaId, meio)} />
+          <div className={css.opcoes}>
+            <label className={css.enviar}>
+              <input type="checkbox" checked={recebeAgora} disabled={registrando} onChange={(e) => setRecebeAgora(e.target.checked)} />
+              Pago agora: lança o pagamento no caixa ao gerar
+            </label>
+            {recebeAgora && <div ref={recebeuRef}><CampoComoRecebeu formas={formas} value={formaRecebida} onChange={setFormaEscolhida} disabled={registrando} /></div>}
+            <label className={css.enviar}>
+              <input type="checkbox" checked={enviar} disabled={semCelular} onChange={(e) => setEnviar(e.target.checked)} />
+              {semCelular ? 'Avisar a cliente pelo WhatsApp (precisa do celular)' : `Avisar ${nome} pelo WhatsApp`}
+            </label>
+            {!semCelular && aviso.motivo && <p className={css.motivo} role="status">{aviso.motivo}</p>}
+            {avisoSemCelular(conversa, enviarAoCliente) && <>
+              <p className={css.aviso} role="status">{avisoSemCelular(conversa, enviarAoCliente)}</p>
+              <CampoTexto rotulo="Celular com DDD" tipo="tel" inputMode="tel" autoComplete="off" placeholder="(11) 98888-7777" value={celular.texto} erro={celular.erro}
+                dica="Fica gravado no cadastro da cliente." onChange={(e) => setCelular({ texto: e.target.value, erro: null, gravando: false })} />
+              <Botao disabled={celular.gravando || !celular.texto.trim()} motivo={celular.gravando ? 'Gravando…' : 'Digite o celular com DDD'} onClick={cadastrarCelular}>{celular.gravando ? 'Gravando…' : 'Salvar celular'}</Botao>
+            </>}
+            {!deFora && itens.length > 0 && (descartando
+              ? <>
+                <Botao variante="perigo" disabled={registrando} motivo={motivoRegistrando} onClick={descartar}>Confirmar descarte</Botao>
+                <Botao ref={manter} variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => setDescartando(false)}>Manter rascunho</Botao>
+              </>
+              : <Botao variante="texto" onClick={() => setDescartando(true)}>Descartar rascunho</Botao>)}
+          </div>
         </>
       </section>
     </div>
+      {/* #3537 F8a: painel só de conferência. No computador as linhas editáveis estão ao lado; a lista é do celular. */}
       <aside className={css.resumoFixo} aria-label="Resumo do pedido">
-        {rodape}
-        <>
-          <Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} />
-          {avisoSemCelular(conversa, enviarAoCliente) && <>
-            <p className={css.aviso} role="status">{avisoSemCelular(conversa, enviarAoCliente)}</p>
-            <CampoTexto rotulo="Celular com DDD" tipo="tel" inputMode="tel" autoComplete="off" placeholder="(11) 98888-7777" value={celular.texto} erro={celular.erro}
-              dica="Fica gravado no cadastro da cliente." onChange={(e) => setCelular({ texto: e.target.value, erro: null, gravando: false })} />
-            <Botao disabled={celular.gravando || !celular.texto.trim()} motivo={celular.gravando ? 'Gravando…' : 'Digite o celular com DDD'} onClick={cadastrarCelular}>{celular.gravando ? 'Gravando…' : 'Salvar celular'}</Botao>
-          </>}
-          <dl className={css.resumo}>
-            {linhasDaRevisao({ pedido, simulacao, endereco: enderecoDaEntrega, rotuloDaJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo }).map((l) => (
-              <div key={l.chave} className={css.linhaRevisao}>
-                <dt>{l.rotulo}</dt><dd className={l.pendente ? css.pendente : undefined}>{l.valor}</dd>
-                <Botao variante="texto" aria-label={`Alterar ${l.rotulo.toLowerCase()}`} onClick={() => entregaRef.current?.scrollIntoView?.({ block: 'start' })}>Alterar</Botao>
-              </div>
-            ))}
-            <div className={css.linhaRevisao}><dt>Total</dt><dd aria-busy={calculando}>{moeda(total)}</dd></div>
-          </dl>
-        </>
+        <div className={css.listaDoResumo}><Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} /></div>
+        <dl className={css.resumo}>
+          {linhasDaRevisao({ pedido, simulacao, endereco: enderecoDaEntrega, rotuloDaJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo }).map((l) => (
+            <div key={l.chave} className={css.linhaRevisao}>
+              <dt>{l.rotulo}</dt><dd className={l.pendente ? css.pendente : undefined}>{l.valor}</dd>
+              <Botao variante="texto" aria-label={`Alterar ${l.rotulo.toLowerCase()}`} onClick={() => entregaRef.current?.scrollIntoView?.({ block: 'start' })}>Alterar</Botao>
+            </div>
+          ))}
+          <div className={css.linhaRevisao}><dt>Total</dt><dd aria-busy={calculando}>{moeda(total)}</dd></div>
+        </dl>
       </aside>
     </div>
     </Modal>

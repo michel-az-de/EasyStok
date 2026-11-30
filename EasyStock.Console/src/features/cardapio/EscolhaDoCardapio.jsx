@@ -150,7 +150,8 @@ function ItemEscolher({
               <SituacaoQueMudaAVenda situacao={situacao} separador={compacto ? '' : ' · '} />
             </small>
           </span>
-          <span className={css.preco}>{moeda(item.preco)}</span>
+          {/* #3537 F8a: o preço é o do que o "+" ao lado soma (a porção do toque), não o do prato. */}
+          <span className={css.preco}>{moeda(doToque?.preco ?? item.preco)}</span>
           {!travada && (
             <span className={css.somar}>
               <Icone nome="mais" rotulo={`Somar ${item.nome} no pedido${arrastavel ? ', ou arrastar até o pedido' : ''}`} />
