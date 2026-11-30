@@ -629,7 +629,9 @@ await confere('D  formulário da baixa mostra a recusa e guarda valor e método'
   await enviar()
   tela.renderizar()
   assert.deepEqual(alertas(tela), ['Pagamento não registrado: Falha ao gravar'])
-  assert.equal(doTipo(tela, 'CampoSelecao')[0].props.value, 'pix')
+  // #3537: o "Como recebeu" virou componente próprio (o Novo pedido usa o mesmo); a asserção atravessa essa fronteira.
+  const [campo] = doTipo(tela, 'CampoComoRecebeu')
+  assert.equal(doTipo({ arvore: campo.type(campo.props) }, 'CampoSelecao')[0].props.value, 'pix')
   assert.equal(botao(tela, 'Marcar pago').props.disabled, false)
   devolver = undefined
   await enviar()

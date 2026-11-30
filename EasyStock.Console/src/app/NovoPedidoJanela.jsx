@@ -23,8 +23,11 @@ import { disponivelHoje, itemPorSku, itensAtivos, porcaoDoToque, produtoDaPorcao
 import { simulacaoVale } from '../dominio/simulacaoPedido'
 import { chaveDaLinha, quantidadeNoPedido } from '../dominio/pedido'
 import { filtrarCardapio } from '../dominio/filtroDoCardapio'
-import { avisoAoCliente, comandasAbertas, escolhaDeEndereco, linhasDaComanda, meioDoPedido, textoDoEnderecoSalvo } from '../dominio/novoPedido'
+import { avisoAoCliente, comandasAbertas, escolhaDeEndereco, meioDoPedido, separarLinhasDaComanda, textoDasLinhasDeFora, textoDoEnderecoSalvo } from '../dominio/novoPedido'
 import { criarRegistroDePagamento } from '../aplicacao/pagamentoDoPedido'
+import { metodoDaBaixaValido, metodoDaCobranca } from '../dominio/cobranca'
+import { useMetodosPagamento } from '../aplicacao/useMetodosPagamento'
+import { CampoComoRecebeu } from '../features/ficha-cliente/BlocoCobranca'
 import { avisarReciboDoPedido, lerPedidoDaConversa, receberAgora } from '../aplicacao/novoPedidoAvisos'
 import { descartarComandaCliente, listarComandasCliente } from '../infra/api/comandasClienteApi'
 import { lerSessao } from '../infra/api/sessao'
@@ -103,6 +106,10 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const pagamentoRef = useRef(null)
   if (!pagamentoRef.current) pagamentoRef.current = criarRegistroDePagamento()
   const [recebeAgora, setRecebeAgora] = useState(false)
+  // #3537: "Como recebeu" do "Marcar pago": formas ativas de Cadastros e o mesmo preenchimento pelo meio escolhido.
+  const formas = useMetodosPagamento()
+  const [formaEscolhida, setFormaEscolhida] = useState(null)
+  const formaRecebida = formaEscolhida ?? metodoDaCobranca({ meio: pedido.meio })
   const [pagamento, setPagamento] = useState(null)
   const [recibo, setRecibo] = useState(null)
   const [enviandoRecibo, setEnviandoRecibo] = useState(false)
@@ -202,9 +209,9 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   // #3537 F5: Pago agora lança no caixa depois de gerar (relendo o pedido a cada tentativa); o recibo sai depois de
   // gerar, ou depois de pagar quando e Pago agora.
   const lerPedido = (pedidoId) => lerPedidoDaConversa(janela.conversaId, pedidoId)
-  async function receberPagoAgora(pedidoId) {
+  async function receberPagoAgora(pedidoId, metodo) {
     setPagamento({ estado: 'lancando', mensagem: '' })
-    const r = await receberAgora({ pedidoId, lerPedido, registrar: pagamentoRef.current, metodo: meioDoPedido(null, true) })
+    const r = await receberAgora({ pedidoId, lerPedido, registrar: pagamentoRef.current, metodo })
     setPagamento(r)
     return r
   }
@@ -216,10 +223,10 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     return r
   }
   function usarComanda(c) {
-    const linhas = linhasDaComanda(c)
+    const { dentro, fora } = separarLinhasDaComanda(c, cardapio)
     if (somaEhDaJanela(conversa, montouNaJanela.current)) montouNaJanela.current = true
-    remontarNaJanela(acoes, janela, linhas, cardapio)
-    if (linhas.some((l) => !itemPorSku(cardapio, l.sku))) setAvisos((a) => [...a, 'Algum prato da comanda não está no cardápio de hoje e ficou de fora.'])
+    remontarNaJanela(acoes, janela, dentro, cardapio)
+    if (fora.length > 0) setAvisos((a) => [...a, textoDasLinhasDeFora(fora)])
     setDecididas((d) => [...d, c.linkId])
   }
   async function descartarDaComanda(c) {
@@ -232,12 +239,12 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
       setErro(falha.message || 'Não foi possível descartar a comanda. Tente de novo.')
     }
   }
+  const aviso = avisoAoCliente({ avisar: enviarAoCliente, telefone: conversa.cliente?.telefone ?? null, canal: conversa.canal ?? null,
+    telefoneCanal: conversa.cliente?.telefoneCanal ?? null, meio: pedido.meio, pagoAgora: recebeAgora })
   async function registrar() {
     if (enviandoRef.current) return
     enviandoRef.current = true
     setRegistrando(true); setErro(null)
-    const aviso = avisoAoCliente({ avisar: enviarAoCliente, telefone: conversa.cliente?.telefone ?? null, canal: conversa.canal ?? null,
-      telefoneCanal: conversa.cliente?.telefoneCanal ?? null, meio: pedido.meio, pagoAgora: recebeAgora })
     const resultado = await registrarDaJanela({
       acoes, janela, meio: meioDoPedido(pedido.meio, recebeAgora), enviarAoCliente: aviso.enviarAoCliente, enderecoId, antesDeGerar: cadastro.salvar,
       aoRegistrar: (pedidoNovo) => {
@@ -246,7 +253,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
           pedidoId: pedidoNovo.pedidoId, numero: pedidoNovo.numero ?? null, cliente: nome, total, meio: pedido.meio, janela: pedido.janela,
           rotuloJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo ?? null,
           itens: itens.map((l) => ({ chave: chaveDaLinha(l), qtd: l.qtd, nome: itemPorSku(cardapio, l.sku)?.nome ?? l.sku })),
-          em: Date.now(), pagoAgora: recebeAgora, avisoOnline: aviso.enviarAoCliente, avisoRecibo: aviso.recibo,
+          em: Date.now(), pagoAgora: recebeAgora, avisoOnline: aviso.enviarAoCliente, avisoRecibo: aviso.recibo, motivoDoAviso: aviso.motivo, metodoRecebido: formaRecebida,
         })
       },
     })
@@ -254,7 +261,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     const pedidoId = resultado.pedido?.pedidoId
     if (!pedidoId) return
     if (recebeAgora) {
-      const r = await receberPagoAgora(pedidoId)
+      const r = await receberPagoAgora(pedidoId, formaRecebida)
       if (r.estado === 'pago' && aviso.recibo === 'depois_de_pagar') await mandarRecibo(pedidoId)
     }
     if (aviso.recibo === 'depois_de_gerar') await mandarRecibo(pedidoId)
@@ -283,7 +290,8 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   // #2944 (E1-01): o motivo do bloqueio fica visível ao lado do botão. O texto "Pode continuar" nunca aparece (só com o
   // botão desabilitado); ele mantém o invólucro do Botao estável para o foco não se perder ao habilitar.
   const comandaPendente = comandas.some((c) => !decididas.includes(c.linkId))
-  const motivoAvancar = comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura })
+  const faltaForma = recebeAgora && !metodoDaBaixaValido(formas, formaRecebida) ? 'Escolha como recebeu o pagamento' : null
+  const motivoAvancar = comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura }) || faltaForma
   const motivoRegistrando = 'Registrando o pedido'
   const rodape = <>
     <AvisoDaAcaoApi />
@@ -294,10 +302,12 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
         <input type="checkbox" checked={enviar} disabled={semCelular} onChange={(e) => setEnviar(e.target.checked)} />
         {semCelular ? 'Avisar a cliente pelo WhatsApp (precisa do celular)' : `Avisar ${nome} pelo WhatsApp`}
     </label>
+    {!semCelular && aviso.motivo && <p className={css.motivo} role="status">{aviso.motivo}</p>}
     <label className={css.enviar}>
         <input type="checkbox" checked={recebeAgora} disabled={registrando} onChange={(e) => setRecebeAgora(e.target.checked)} />
         Pago agora: lança o pagamento no caixa ao gerar
     </label>
+    {recebeAgora && <CampoComoRecebeu formas={formas} value={formaRecebida} onChange={setFormaEscolhida} disabled={registrando} />}
     {!deFora && itens.length > 0 && (descartando
       ? <>
         <Botao variante="perigo" disabled={registrando} motivo={motivoRegistrando} onClick={descartar}>Confirmar descarte</Botao>
@@ -312,7 +322,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   )
 
   if (registrado) return <PedidoRegistrado registrado={registrado} pagamento={pagamento} recibo={recibo} enviandoRecibo={enviandoRecibo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoAbrirConversa={abrirPedidoEmAndamento}
-    aoReceber={() => receberPagoAgora(registrado.pedidoId)} aoEnviarRecibo={() => mandarRecibo(registrado.pedidoId)} />
+    aoReceber={() => receberPagoAgora(registrado.pedidoId, registrado.metodoRecebido)} aoEnviarRecibo={() => mandarRecibo(registrado.pedidoId)} />
 
   if (mostrarAvisoDePedidoEmAndamento({ jaTemPedido, registrando })) {
     return (
@@ -334,7 +344,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
         <section key={c.linkId} className={css.comanda} aria-label="Comanda aberta do cliente">
           <p role="status">A cliente tem uma comanda aberta: {c.nome ?? 'sem nome'}, {c.selecao.reduce((soma, i) => soma + i.qtd, 0)} itens, {moeda(c.selecao.reduce((soma, i) => soma + i.qtd * i.preco, 0))}.</p>
           <div>
-            <Botao variante="primario" onClick={() => usarComanda(c)}>Usar esta comanda</Botao>
+            <Botao variante="primario" disabled={!cardapioPronto(cardapio)} motivo="Aguarde o cardápio carregar" onClick={() => usarComanda(c)}>Usar esta comanda</Botao>
             {descartarComanda === c.linkId
               ? <Botao variante="perigo" onClick={() => descartarDaComanda(c)}>Confirmar descarte da comanda</Botao>
               : <Botao variante="texto" onClick={() => setDescartarComanda(c.linkId)}>Descartar comanda</Botao>}

@@ -65,7 +65,7 @@ export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo
             </div>
           )}
           {avisoOnline && <p data-aviso-cliente role="status" aria-live="polite" className={css.status}>O resumo com o link de pagamento segue pela conversa junto com o pedido. Se não chegar, veja a conversa no Atendimento.</p>}
-          {!avisoOnline && <p data-aviso-cliente role="status" aria-live="polite" className={css.status}>{reciboEnviado ? recibo.texto : recibo ? recibo.texto : avisoRecibo ? 'O recibo ainda não foi enviado.' : 'A cliente não será avisada.'}</p>}
+          {!avisoOnline && <p data-aviso-cliente role="status" aria-live="polite" className={css.status}>{reciboEnviado ? recibo.texto : recibo ? recibo.texto : avisoRecibo ? 'O recibo ainda não foi enviado.' : registrado.motivoDoAviso ?? 'A cliente não será avisada.'}</p>}
           {!avisoOnline && avisoRecibo && pedirRecibo && (
             <Botao variante="primario" disabled={enviandoRecibo || (pagoAgora && !pago)} aria-disabled={pagoAgora && !pago ? true : undefined}
               motivo={enviandoRecibo ? 'Enviando o recibo' : 'Receba o pagamento antes de enviar o recibo'} onClick={aoEnviarRecibo}>

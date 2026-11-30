@@ -5,7 +5,7 @@ import { erroDoCelular } from './celularDoPedido'
 import { linhaDoEndereco } from './fichaCliente'
 import { MEIOS_NA_ENTREGA, MEIO_PIX_DIRETO, MOTIVO_BAIXA_SEM_APROVACAO, baixaEsperaAprovacao } from './cobranca'
 import { saldoApi } from './pagamento'
-import { skuDaPorcao } from './cardapio'
+import { itemPorSku, itensAtivos, skuDaPorcao } from './cardapio'
 
 // Cliente (CL) é quem tem pedido que vale; o resto é Lead (LD). Sem `ehCliente` na resposta, conta os pedidos.
 export const seloDoCadastro = (cliente) => ((cliente?.ehCliente ?? cliente?.orderCount > 0) ? 'CL' : 'LD')
@@ -56,19 +56,23 @@ const DATA_COMPLETA = /^20\d{2}-\d{2}-\d{2}$/
 export const dataLimpaAJanela = (data, janela) => Boolean(janela) && DATA_COMPLETA.test(data) && data !== janelaDoId(janela)?.data
 
 export const SEM_CELULAR = 'A cliente não será avisada: falta o celular'
+export const SEM_CELULAR_NO_CADASTRO = 'O recibo não sai: falta o celular no cadastro da cliente'
 const pagaPorLink = (meio) => !MEIOS_NA_ENTREGA.has(meio) && meio !== MEIO_PIX_DIRETO
 
 // Por onde o cliente é avisado. Link online: o resumo sai com o pedido (`enviarAoCliente`). Demais: o recibo é
-// pedido à parte, depois de gerar ou, no Pago agora, depois da baixa. Sem celular nem número do WhatsApp, nada sai.
+// pedido à parte, depois de gerar ou, no Pago agora, depois da baixa, e a API só o aceita com o celular do cadastro
+// (o número do WhatsApp da conversa, sozinho, é recusado com `sem_celular`). Sem nenhum dos dois, nada sai.
 export function avisoAoCliente({ avisar, telefone = null, canal = null, telefoneCanal = null, meio = null, pagoAgora = false }) {
   const nada = { enviarAoCliente: false, recibo: null, motivo: null }
   if (!avisar) return nada
   if (erroDoCelular(telefone) && !(canal === 'WhatsApp' && telefoneCanal)) return { ...nada, motivo: SEM_CELULAR }
   if (!pagoAgora && pagaPorLink(meio)) return { ...nada, enviarAoCliente: true }
+  if (erroDoCelular(telefone)) return { ...nada, motivo: SEM_CELULAR_NO_CADASTRO }
   return { ...nada, recibo: pagoAgora ? 'depois_de_pagar' : 'depois_de_gerar' }
 }
 
-// Pago agora nasce "na entrega": sem link e sem a observação de dinheiro e troco. A baixa vem em seguida.
+// Pago agora nasce "na entrega": sem link e sem a observação de dinheiro e troco. A baixa vem em seguida, com a forma
+// que a equipe escolheu em "Como recebeu"; este meio só decide como o pedido é gerado.
 export const meioDoPedido = (meio, pagoAgora) => (pagoAgora ? 'maquininha' : meio ?? null)
 
 // O que fazer antes de cada tentativa de baixa (a primeira e as repetições), com o pedido relido da API. Só
@@ -127,3 +131,20 @@ export const linhasDaComanda = (comanda) => (comanda?.selecao ?? []).map((i) => 
   qtd: i.qtd,
   obs: i.observacao ?? '',
 }))
+
+// Só entra o que o cardápio da tela tem igual: o prato sem porções ou a mesma porção. Prato que saiu, porção que saiu ou
+// que não veio na linha vão para `fora`, com o nome da API: nada some calado nem vira outra porção.
+export function separarLinhasDaComanda(comanda, cardapio) {
+  const ativos = itensAtivos(cardapio)
+  const dentro = []
+  const fora = []
+  linhasDaComanda(comanda).forEach((linha, i) => {
+    const item = itemPorSku(ativos, linha.sku)
+    if (item?.sku === linha.sku && !item.porcoes?.length) dentro.push(linha)
+    else fora.push({ nome: comanda.selecao[i].nome, qtd: linha.qtd, obs: linha.obs })
+  })
+  return { dentro, fora }
+}
+
+export const textoDasLinhasDeFora = (fora) => `Ficou de fora da comanda, sem prato ou porção igual no cardápio: ${
+  fora.map((l) => `${l.qtd}× ${l.nome}${l.obs ? ` (${l.obs})` : ''}`).join(', ')}. Confira com a cliente e some pelo cardápio.`
