@@ -256,6 +256,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
         apagarRascunhoDoPedido(sessao, janela.clienteId); anunciarPedidoRegistrado(pedidoNovo)
         setRegistrado({
           pedidoId: pedidoNovo.pedidoId, numero: pedidoNovo.numero ?? null, cliente: nome, total, meio: pedido.meio, janela: pedido.janela,
+          requerAprovacao: pedidoNovo.requerAprovacao,
           rotuloJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo ?? null,
           itens: itens.map((l) => ({ chave: chaveDaLinha(l), qtd: l.qtd, nome: itemPorSku(cardapio, l.sku)?.nome ?? l.sku })),
           em: Date.now(), pagoAgora: recebeAgora, avisoOnline: aviso.enviarAoCliente, avisoRecibo: aviso.recibo, motivoDoAviso: aviso.motivo, metodoRecebido: formaRecebida,

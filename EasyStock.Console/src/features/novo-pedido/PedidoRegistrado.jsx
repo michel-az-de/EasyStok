@@ -10,7 +10,10 @@ import css from './pedidoRegistrado.module.css'
 
 const UM_DIA = 86400000
 const diaCurto = (iso) => iso.split('-').reverse().slice(0, 2).join('/')
-const NA_COZINHA = { producao: 'Na produção', agenda: 'Na agenda, aguardando pagamento', a_confirmar: 'Falta confirmar o pagamento' }
+const NA_COZINHA = {
+  producao: 'Na produção', agenda: 'Na agenda, aguardando pagamento', a_confirmar: 'Falta confirmar o pagamento',
+  aprovacao: 'Aguardando aprovação, ainda fora da cozinha',
+}
 
 // Pagamento "Pago agora": o estado vem da aplicação (`receberAgora`); sem resposta ainda, a tela diz que está lançando.
 function textoDoPagamento(pagamento, total) {
@@ -28,8 +31,11 @@ export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo
   const amanha = dataIsoNoFuso(em + UM_DIA)
   const data = janelaDoId(janela)?.data ?? null
   const pago = pagamento?.estado === 'pago'
-  // #3537 F6c: no Pago agora, o destino na cozinha só é afirmado com a baixa confirmada.
-  const destino = destinoNaCozinha({ pagoAgora, baixaPendente: pagoAgora && !pago, meio, janela, hoje, amanha })
+  // #3537 F6d: o destino segue o que a API faz na geração (`destinoNaCozinha`).
+  const destino = destinoNaCozinha({
+    pagoAgora, baixaPendente: pagoAgora && !pago, baixaParada: pagamento?.estado === 'parado',
+    requerAprovacao: registrado.requerAprovacao, meio, janela, hoje, amanha,
+  })
   const quando = !data ? '' : data === hoje ? 'hoje' : data === amanha ? 'amanhã' : diaCurto(data)
   const impressao = impressaoDoPedido(pedidoId, null, cliente)
   const codigo = numero ?? pedidoId.replace(/-/g, '').slice(0, 8).toUpperCase()

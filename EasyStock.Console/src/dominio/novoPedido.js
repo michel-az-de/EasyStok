@@ -101,12 +101,16 @@ export function passoDoPagoAgora(pedido) {
 
 // #3537 F4s: destino na cozinha pela regra atual. Entra na produção o pedido pago agora e o pagamento na entrega
 // para hoje ou amanhã; o resto fica na agenda, aguardando pagamento (o pix por link só conta depois de pago).
-// #3537 F6c: Pago agora com a baixa pendente ou falhada não afirma destino (`a_confirmar`).
-export function destinoNaCozinha({ pagoAgora = false, baixaPendente = false, meio = null, janela = null, hoje, amanha }) {
-  if (baixaPendente) return 'a_confirmar'
-  if (pagoAgora) return 'producao'
+// #3537 F6d: na entrega (o Pago agora é gerado assim) para hoje ou amanhã, a API põe na fila já na geração, com ou
+// sem a baixa. Com 2 dias ou mais há sinal e a baixa pendente não afirma destino (`a_confirmar`); a baixa parada
+// também não. `requerAprovacao` troca a produção pela espera da aprovação, fora da cozinha.
+export function destinoNaCozinha({ pagoAgora = false, baixaPendente = false, baixaParada = false, requerAprovacao = false, meio = null, janela = null, hoje, amanha }) {
   const data = janelaDoId(janela)?.data ?? null
-  return MEIOS_NA_ENTREGA.has(meio) && (data === hoje || data === amanha) ? 'producao' : 'agenda'
+  const naGeracao = (pagoAgora || MEIOS_NA_ENTREGA.has(meio)) && (data === hoje || data === amanha)
+  if (requerAprovacao && (naGeracao || (pagoAgora && !baixaPendente))) return 'aprovacao'
+  if (naGeracao && !baixaParada) return 'producao'
+  if (baixaPendente) return 'a_confirmar'
+  return pagoAgora ? 'producao' : 'agenda'
 }
 
 // #3537 F5: o recibo ao cliente segue a resposta da API. Cada situação diz o que saiu; nada aqui afirma envio que a API
