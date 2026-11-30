@@ -130,7 +130,13 @@ const medir = (pagina, tela) => pagina.evaluate(({ seletor, tela }) => {
   const alto = aba.querySelector('thead')?.getBoundingClientRect()
   const cabecalhoNasColunas = alto ? [...new Set(linhas.map((l) => Math.round(cx(l).left)))].sort((a, b) => a - b)
     .map((x) => !!document.elementFromPoint(x + 20, alto.top + alto.height / 2)?.closest('thead')) : []
+  // Largura que sobra para o rótulo da pendência ao lado do pedido de dica.
+  const casasDoRotulo = linhas.flatMap((l) => {
+    const casa = l.querySelector('[class*="_pendencia_"]'), botao = casa?.querySelector('button')
+    return botao ? [Math.round(cx(casa).width - cx(botao).width - (parseFloat(getComputedStyle(casa).columnGap) || 0))] : []
+  })
   return {
+    casaDoRotulo: casasDoRotulo.length ? Math.min(...casasDoRotulo) : 0,
     areaUtil: aba.clientWidth, thead: pedacos(aba.querySelector('thead')), cabecalhoNasColunas, precos,
     total: rolador.scrollHeight, topo: Math.round(cx(linhas[0]).top - base), n: linhas.length,
     mediana: alturas[alturas.length >> 1], maior: alturas.at(-1), quebrados,
@@ -321,6 +327,8 @@ for (const [tela, chave, receitas] of [['itens', 'itens'], ['receitas', 'receita
   cobrar(new Set(m.linhas.map((l) => Math.round(l.x))).size === 2, `${nome}: duas colunas`)
   cobrar(m.lateral <= 0 && m.fora.length === 0 && m.cortados.length === 0 && m.sobrepostos.length === 0 && m.precos.length === 0, `${nome}: sem rolagem lateral, corte nem sobreposição${amostra([...m.fora, ...m.cortados, ...m.sobrepostos])}`)
   cobrar(m.alvos.every((a) => a.l >= 48 && a.a >= 48), `${nome}: alvos de toque com 48 px ou mais${amostra(m.alvos.filter((a) => a.l < 48 || a.a < 48).map((a) => `${a.nome} ${a.l}x${a.a}`))}`)
+  // O toque não pode estreitar o rótulo: com 60 px "Descrição curta" saía cortada no Linux.
+  if (tela === 'itens') cobrar(m.casaDoRotulo >= 68, `${nome}: o rótulo da pendência tem 68 px ou mais, como no mouse (${m.casaDoRotulo})`)
   await contexto.close()
 }
 
