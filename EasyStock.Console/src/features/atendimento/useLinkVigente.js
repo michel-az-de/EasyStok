@@ -7,6 +7,7 @@ export function useLinkVigente(conversaId, consultar, podeEnviar) {
   const [tentativa, setTentativa] = useState(0)
   const [resposta, setResposta] = useState(null)
   const consultarRef = useRef(consultar)
+  const controleRef = useRef(null)
   const chave = `${conversaId}|${podeEnviar}|${tentativa}`
   const disponivel = Boolean(consultar)
 
@@ -14,6 +15,7 @@ export function useLinkVigente(conversaId, consultar, podeEnviar) {
   useEffect(() => {
     if (!disponivel) return undefined
     const controle = new AbortController()
+    controleRef.current = controle
     const guardar = (dados) => { if (!controle.signal.aborted) setResposta({ chave, ...dados }) }
     Promise.resolve()
       .then(() => consultarRef.current(conversaId, controle.signal))
@@ -22,9 +24,25 @@ export function useLinkVigente(conversaId, consultar, podeEnviar) {
     return () => controle.abort()
   }, [chave, conversaId, disponivel])
 
+  // Antes de copiar ou reenviar: lê de novo e atualiza a tela. Nulo quando falhou ou quando a conversa ou a
+  // janela mudou no meio, e aí nada deve sair.
+  async function revalidar() {
+    const { signal } = controleRef.current
+    let nova
+    try {
+      nova = { estado: 'pronta', dados: await consultarRef.current(conversaId, signal) }
+    } catch (erro) {
+      nova = { estado: 'erro', erro: erro.message }
+    }
+    if (signal.aborted) return null
+    setResposta({ chave, ...nova })
+    return nova.dados ?? null
+  }
+
   if (!disponivel) return undefined
   return {
     ...(resposta?.chave === chave ? resposta : { estado: 'consultando' }),
     tentarDeNovo: () => setTentativa((n) => n + 1),
+    revalidar,
   }
 }

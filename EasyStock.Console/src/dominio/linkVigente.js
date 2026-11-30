@@ -27,3 +27,14 @@ export function situacaoDoLink(dados) {
     aviso: dados.podeReenviar === true ? null : AVISOS[motivo] ?? AVISO_SEM_REGRA,
   }
 }
+
+/**
+ * Antes de copiar ou reenviar `url`: por que a leitura nova não deixa seguir; nulo quando deixa. Com a janela
+ * fechada dá para copiar, não para enviar.
+ */
+export function mudancaDoLink(url, dados, envio) {
+  const { temLink, mesmoLink, janelaFechada, aviso } = situacaoDoLink(dados)
+  if (!temLink) return 'O link que o cliente tinha já foi usado ou venceu.'
+  if (dados.url && dados.url !== url) return 'O link do cliente mudou desde que esta janela abriu.'
+  return mesmoLink && !(envio && janelaFechada) ? null : aviso
+}

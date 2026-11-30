@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
 import { Modal } from '../../componentes/Modal'
 import { dataHora, moeda } from '../../dominio/formato'
-import { situacaoDoLink } from '../../dominio/linkVigente'
+import { mudancaDoLink, situacaoDoLink } from '../../dominio/linkVigente'
 import { primeiroNome } from '../../dominio/mensagem'
 import { rotuloDoPedido } from '../../dominio/rotulos'
 import { devolverFocoAoCampoDepoisDeFechar } from './focoDoComposer'
@@ -39,8 +39,21 @@ export function ModalEnviarCardapio({
   })()
   const escolherTroca = (valor) => { setTrocando(valor); setCopiado(false); setErro('') }
 
-  async function preparar() {
-    if (pronto) return pronto
+  // #3509: o link lido ao abrir pode ter mudado; copiar ou reenviar o mesmo lê de novo antes.
+  async function conferir(envio) {
+    setCopiado(false)
+    const dados = await consulta.revalidar()
+    if (!dados) return null
+    const motivo = mudancaDoLink(atual.link, dados, envio)
+    if (!motivo) return atual
+    setErro(`Nada foi ${envio ? 'enviado' : 'copiado'}. ${motivo}`)
+    return null
+  }
+
+  // Nulo: a conferência barrou e a tela já diz por quê.
+  async function preparar(envio) {
+    if (conteudo) return conteudo
+    if (atual) return conferir(envio)
     // `novo` só quando a tela mostrou que há um link e ela escolheu gerar outro.
     const resultado = await aoGerar({ novo: situacao.temLink })
     if (!resultado?.link) throw new Error('Não foi possível obter o link do pedido. Tente novamente.')
@@ -52,7 +65,8 @@ export function ModalEnviarCardapio({
     if (trava.current) return
     trava.current = true; setCopiando(true); setErro('')
     try {
-      const dados = await preparar()
+      const dados = await preparar(false)
+      if (!dados) return
       try {
         await navigator.clipboard.writeText(dados.link)
         setCopiado(true)
@@ -69,7 +83,8 @@ export function ModalEnviarCardapio({
     trava.current = true
     setEnviando(true); setErro('')
     try {
-      const dados = await preparar()
+      const dados = await preparar(true)
+      if (!dados) return
       if (await aoEnviar(dados.texto) === false) throw new Error('O pedido não foi enviado. Confira o motivo na conversa. O link continua disponível para copiar ou tentar novamente.')
       aoFechar()
       devolverFocoAoCampoDepoisDeFechar()
