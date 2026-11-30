@@ -11,16 +11,16 @@ export const LIMITE_ALERGENOS = 200 // CardapioItem.Alergenos
 
 // `acha` procura nos ingredientes; `declara` (quando é mais estrito) lê o texto do campo de alérgenos.
 export const ALERGENOS_RDC = [
-  { item: 1, chave: 'trigo', termo: 'trigo', etiqueta: 'gluten', acha: /\btrigo\b/ },
+  { item: 1, chave: 'trigo', termo: 'trigo', etiqueta: 'gluten', acha: /\b(trigo|triguilho)\b/, declara: /\btrigo\b/ },
   { item: 1, chave: 'centeio', termo: 'centeio', etiqueta: 'gluten', acha: /\bcenteio\b/ },
   { item: 1, chave: 'cevada', termo: 'cevada', etiqueta: 'gluten', acha: /\bcevada\b/ },
   { item: 1, chave: 'aveia', termo: 'aveia', etiqueta: 'gluten', acha: /\baveia\b/ },
   { item: 2, chave: 'crustaceos', termo: 'crustáceos', etiqueta: 'crustaceos', acha: /\b(crustaceos?|camarao|camaroes|lagostas?|lagostins?|lagostim|caranguejos?|siris?)\b/ },
   { item: 3, chave: 'ovos', termo: 'ovos', etiqueta: 'ovo', acha: /\b(ovos?|gemas?|claras?)\b/ },
-  { item: 4, chave: 'peixes', termo: 'peixes', etiqueta: 'peixe', acha: /\b(peixes?|bacalhau|atum|salmao|tilapia|sardinhas?|anchovas?|aliche|merluza|pescada|robalo|truta|cacao)\b/ },
+  { item: 4, chave: 'peixes', termo: 'peixes', etiqueta: 'peixe', acha: /\b(peixes?|bacalhau|atum|salmao|tilapia|sardinhas?|anchovas?|aliche|merluza|pescada|robalo|truta|cacao|tambaqui|pirarucu|abadejo|badejo|linguado|corvina|tainha|cavala|cavalinha|manjuba|garoupa|cherne|surubim|traira|hadoque|pintado|(file|posta|lombo) de dourado)\b/ },
   { item: 5, chave: 'amendoim', termo: 'amendoim', etiqueta: 'amendoim', acha: /\bamendo(im|ins)\b/ },
   { item: 6, chave: 'soja', termo: 'soja', etiqueta: 'soja', acha: /\b(soja|shoyu|shoyo|tofu|misso|edamame)\b/, declara: /\bsoja\b/ },
-  { item: 7, chave: 'leite', termo: 'leite', etiqueta: 'lactose', acha: /\b(leites?|queijos?|parmesao|mussarela|mucarela|requeijao|catupiry|ricota|provolone|gorgonzola|cheddar|coalho|coalhada|manteiga|iogurte|nata|chantilly|mascarpone)\b/, declara: /\bleites?\b/ },
+  { item: 7, chave: 'leite', termo: 'leite', etiqueta: 'lactose', acha: /\b(leites?|queijos?|parmesao|mussarela|mucarela|requeijao|catupiry|ricota|provolone|gorgonzola|cheddar|coalho|coalhada|manteiga|iogurte|nata|chantill?[yi]|mascarpone|lactose|whey|caseina|caseinato|mozarela|mozzarella|muzarela|cheese|ghee|brie|camembert|burrata)\b/, declara: /\bleites?\b/ },
   { item: 8, chave: 'amendoa', termo: 'amêndoa', etiqueta: 'castanhas', acha: /\bamendoas?\b/ },
   { item: 9, chave: 'avela', termo: 'avelã', etiqueta: 'castanhas', acha: /\bavelas?\b/ },
   { item: 10, chave: 'caju', termo: 'castanha-de-caju', etiqueta: 'castanhas', acha: /\bcastanhas? (de |do )?caju\b/ },
@@ -41,6 +41,10 @@ const normalizar = (texto) => String(texto ?? '').normalize('NFC').toLowerCase()
 
 // Nome que engana: o que vale é a base ("leite de coco" é coco, "farinha de arroz" é arroz).
 const TROCAS = [
+  // "cacao" também é "cação" sem acento: só vira cacau no contexto de chocolate.
+  [/\b((?:nibs|manteiga|liquor|po|chocolate) (?:de )?|\d ?% ?)cacao\b/g, '$1cacau'],
+  [/\b(cervejas?|passas|uvas?|mostarda) claras?\b/g, '$1'],
+  [/\b(sem|zero|livre de|isent[oa]s? de) lactose\b/g, ''],
   [/\btrigo sarraceno\b/g, 'sarraceno'],
   [/\b(noz|nozes) moscada\b/g, 'moscada'],
   [/\b(leite|manteiga|queijo) vegetal\b/g, 'vegetal'],
@@ -63,8 +67,10 @@ const PREPAROS = [
   { acha: /\b(pao|paes) de queijo\b/, sugere: ['ovos'], bruto: true },
   { acha: /\b(pastel|pasteis)\b/, sugere: ['trigo'], aviso: 'Pastel costuma levar massa de farinha de trigo, às vezes ovo. Confira no rótulo.' },
   { acha: /\b(quibes?|kibes?)\b/, sugere: ['trigo'], aviso: 'Quibe costuma levar trigo. Confira no rótulo.' },
-  ...[['Coxinha', /\bcoxinhas?\b/], ['Bolo', /\bbolos?\b/], ['Torta', /\btortas?\b/], ['Panqueca', /\bpanquecas?\b/], ['Crepe', /\bcrepes?\b/]]
+  ...[['Coxinha', /\bcoxinhas?\b/], ['Bolo', /\bbolos?\b/], ['Torta', /\btortas?\b/], ['Panqueca', /\bpanquecas?\b/], ['Crepe', /\bcrepes?\b/],
+    ['Croissant', /\bcroissants?\b/], ['Brownie', /\bbrownies?\b/], ['Cookie', /\bcookies?\b/]]
     .map(([nome, acha]) => ({ acha, sugere: ['trigo', 'ovos', 'leite'], aviso: `${nome} costuma levar farinha de trigo, ovo e leite. Confira no rótulo.` })),
+  { acha: /\bfrutos do mar\b/, sugere: ['crustaceos', 'peixes'], aviso: 'Frutos do mar podem levar camarão ou outro crustáceo e peixe. Confira quais no rótulo.' },
   { acha: /\bmaionese\b/, sugere: ['ovos'] },
   { acha: /\b(shoyu|shoyo)\b/, sugere: ['trigo'] },
   { acha: /\b(molho ingles|kani)\b/, sugere: ['peixes'] },
@@ -180,7 +186,7 @@ export function acrescentarAlergeno(atual, termo) {
   if (!base) novo = termo.charAt(0).toUpperCase() + termo.slice(1)
   else if (/[.;!?]$/.test(base)) novo = `${base} Contém ${termo}`
   else if (RESSALVA.test(ultima)) novo = `${base}. Contém ${termo}`
-  else if (/[,:]$/.test(base)) novo = `${base} ${termo}`
+  else if (/([,:]|(^|\s)(e|cont[eé]m))$/i.test(base)) novo = `${base} ${termo}`
   else novo = `${base}, ${termo}`
   return novo.length <= LIMITE_ALERGENOS ? novo : null
 }

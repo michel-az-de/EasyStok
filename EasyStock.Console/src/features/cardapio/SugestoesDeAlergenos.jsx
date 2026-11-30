@@ -55,7 +55,7 @@ export function SugestoesDeAlergenos({ produtoId = null, ingredientes, texto, ao
       {produto.carregando && <output className={css.ajuda}>Lendo a ficha técnica do produto…</output>}
       {produto.falhou && <div className={css.falha} role="alert"><span>Não consegui ler a ficha técnica do produto. As sugestões abaixo vêm só dos ingredientes.</span><Botao onClick={produto.tentar}>Ler a ficha de novo</Botao></div>}
       {produto.lida && !produto.ficha?.alergenos.length && <p className={css.ajuda}>A ficha técnica do produto não marca alérgenos. Isso não quer dizer que o prato não tem.</p>}
-      {divergencia && <div className={css.divergencia} role="status">
+      {divergencia && <div className={css.divergencia}>
         <strong>A ficha técnica e o texto do cardápio estão diferentes</strong>
         {divergencia.faltamNoTexto.length > 0 && <p>Está na ficha e falta no texto: {divergencia.faltamNoTexto.join(', ')}.</p>}
         {divergencia.faltamNaFicha.length > 0 && <p>Está no texto e falta na ficha: {divergencia.faltamNaFicha.join(', ')}.</p>}

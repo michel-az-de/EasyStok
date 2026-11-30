@@ -100,6 +100,35 @@ test('selos: marca o que já está no texto e o que não cabe nos 200 caracteres
   assert.equal(selo('x'.repeat(198)).cabe, false)
 })
 
+test('vocabulário comum de leite, peixe, trigo e frutos do mar', () => {
+  const chaves = (ingredientes) => sugerirPelosIngredientes(ingredientes).sugestoes.map((s) => s.chave)
+  const esperado = {
+    leite: ['Lactose', 'Whey protein', 'caseína', 'Mozarela, tomate', 'Mozzarella', 'Cream cheese', 'Chantili', 'Ghee', 'Brie', 'Burrata'],
+    peixes: ['Tambaqui assado', 'Pirarucu', 'badejo', 'linguado', 'Filé de dourado', 'Filé de pintado, manteiga', 'Corvina', 'Tainha'],
+    trigo: ['Triguilho', 'Croissant', 'Brownie', 'Cookies'],
+    crustaceos: ['Frutos do mar'],
+  }
+  for (const [chave, textos] of Object.entries(esperado)) {
+    for (const texto of textos) assert.ok(chaves(texto).includes(chave), `${texto} → ${chave}`)
+  }
+})
+
+test('vocabulário: não sugere pelo nome que só parece', () => {
+  const chaves = (ingredientes) => sugerirPelosIngredientes(ingredientes).sugestoes.map((s) => s.chave)
+  assert.deepEqual(chaves('Cerveja clara'), ['cevada'])
+  assert.deepEqual(chaves('Nibs de cacao'), [])
+  assert.deepEqual(chaves('Alho dourado, cebola dourada'), [])
+  assert.deepEqual(chaves('Doce sem lactose'), [])
+  assert.deepEqual(chaves('Leite zero lactose'), ['leite'])
+  assert.deepEqual(chaves('Claras em neve'), ['ovos'])
+  assert.deepEqual(chaves('Cação ensopado'), ['peixes'])
+})
+
+test('o selo completa a frase que terminou em "e" ou em "Contém"', () => {
+  assert.equal(acrescentarAlergeno('Contém leite e', 'ovos'), 'Contém leite e ovos')
+  assert.equal(acrescentarAlergeno('Contém', 'ovos'), 'Contém ovos')
+})
+
 test('selos: "pode conter" e "traços" não contam como já declarado', () => {
   const sugestoes = (texto) => montarSugestoes({ ingredientes: 'queijo', texto, ficha: ficha(['lactose']) })
   for (const texto of ['Pode conter leite', 'Contém traços de leite', 'ALÉRGICOS: PODE CONTER LEITE.']) {
