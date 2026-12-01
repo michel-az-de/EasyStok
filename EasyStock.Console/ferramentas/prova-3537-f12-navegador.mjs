@@ -178,7 +178,8 @@ await conferir('(F) a montagem guardada volta quando o pedido que chegou depois 
   const durante = (await a.rascunhos())['cli-0']
   assert.ok(durante?.itens?.length === 1 && durante.janela, `a montagem não ficou guardada com o pedido aberto: ${JSON.stringify(durante)}`)
   a.mock.status = 'entregue'
-  await a.page.getByText(/já tem um em andamento/).first().waitFor({ state: 'hidden', timeout: 40000 }).catch(() => {})
+  await a.page.getByText(/já tem um em andamento/).first().waitFor({ state: 'hidden', timeout: 40000 })
+  await ana.getByText(/1 item · /).first().waitFor()
   await a.page.waitForTimeout(1500)
   const depois = (await a.rascunhos())['cli-0']
   assert.ok(depois?.itens?.length === 1 && depois.janela, `a montagem guardada foi apagada: ${JSON.stringify(depois)}; escritas: ${a.mock.escritas.join(', ')}; tela: ${(await a.regiaoDoPedido.first().innerText().catch(() => 'sem tela')).replace(/\s+/g, ' ').slice(0, 160)}`)

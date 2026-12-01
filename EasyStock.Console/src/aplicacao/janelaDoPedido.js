@@ -43,10 +43,10 @@ export async function registrarDaJanela({ acoes, janela, meio, enviarAoCliente =
   const resposta = await acoes.gerarPedido(janela.conversaId, meio ?? null, enviarAoCliente, ...(enderecoId ? [{ enderecoId }] : []))
   // #2978: o erro aparece uma vez, junto do Registrar; o aviso do provedor (e a barra de cima) repetiria o mesmo texto.
   if (resposta?.erro) acoes.fecharAvisoApi?.()
-  if (resposta?.erro) return { erro: faltaEndereco({ status: 409, message: resposta.erro }) ? `${resposta.erro} Volte ao passo Entrega e pagamento e cadastre o endereço.` : resposta.erro }
+  if (resposta?.erro) return { erro: faltaEndereco({ status: 409, message: resposta.erro }) ? `${resposta.erro} Volte ao passo Entrega e pagamento e cadastre o endereço.` : resposta.erro, ...(resposta.incerto ? { incerto: true } : {}) }
   // `criarPedido` devolve undefined quando não há pedido a criar ou a conversa já tem um: nada foi registrado.
   // #3537 F12: sem `pedidoId` não há pedido a mostrar nem a receber; a tela seguiria esperando um lançamento que nunca começa.
-  if (!resposta?.pedidoId) return { erro: 'Não consegui confirmar o pedido. Confira em Pedidos antes de tentar de novo; a montagem foi mantida.' }
+  if (!resposta?.pedidoId) return { erro: 'Não consegui confirmar o pedido. Confira em Pedidos antes de tentar de novo; a montagem foi mantida.', incerto: true }
   aoRegistrar?.(resposta)
   return { ok: true, pedido: resposta }
 }

@@ -211,7 +211,7 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       (erro) => {
         if (!erro.status || erro.status >= 500 || (erro.status === 409 && !RECUSA_DEFINITIVA.has(erro.codigo))) {
           const mensagem = 'Não foi possível confirmar se o pedido foi criado. Aguarde a atualização da conversa antes de reenviar.'
-          const incerto = () => { avisar(mensagem); return { erro: mensagem } }
+          const incerto = () => { avisar(mensagem); return { erro: mensagem, incerto: true } }
           return recarregar(id).then((atual) => {
             if (!atual?.pedidoId) return incerto()
             esquecerEscolhas()

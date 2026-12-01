@@ -109,9 +109,9 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
 
   // #1474: o clique em `selecionar` e o efeito da conversa restaurada podem pedir o mesmo
   // dossiê juntos; com um em voo, o segundo recebe a mesma promessa.
-  function carregarClienteDaConversa(id, retentativas = RETENTATIVAS_DO_DOSSIE) {
+  function carregarClienteDaConversa(id, retentativas = RETENTATIVAS_DO_DOSSIE, revisao = undefined) {
     if (!lendoDossie.has(id)) {
-      lendoDossie.set(id, carregar(id).then(() => true, () => {
+      lendoDossie.set(id, carregar(id, revisao).then(() => true, () => {
         // Releitura de uma Ficha que já está na tela (SSE) que falha fica quieta, como antes: nada a avisar.
         if (!precisaLerFicha(conversaDe(id))) return false
         const vaiTentar = retentativas > 0
@@ -134,9 +134,10 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
   // #2734: quem acabou de gravar o cadastro precisa de uma leitura que comece depois da gravação. A que está em voo
   // pode ter saído do servidor antes: espera ela terminar e lê de novo, em vez de receber a mesma promessa.
   // Duas releituras pedidas juntas esperam a mesma leitura e viram uma chamada só.
-  async function relerClienteDaConversa(id) {
+  // #3537: `revisao` é a do vínculo recém-despachado, que `estadoRef` só mostra depois do render.
+  async function relerClienteDaConversa(id, revisao = undefined) {
     await lendoDossie.get(id)
-    return carregarClienteDaConversa(id)
+    return carregarClienteDaConversa(id, RETENTATIVAS_DO_DOSSIE, revisao)
   }
 
   return {

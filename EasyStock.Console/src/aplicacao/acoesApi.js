@@ -225,7 +225,8 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
       }
       despachar({ tipo: acao.ABRIR_JANELA_DO_PEDIDO, janela: { conversaId: resumo.id, clienteId: clienteId ?? resumo.clienteId ?? null, nome: nome ?? resumo.nome ?? '', ...(daMontagem ? { daMontagem: true } : {}) } })
       // #3076: sem seleção ninguém lia o dossiê; a janela ficava sem o endereço Padrão e sem o celular do cadastro.
-      if (precisaLerFicha(conversa)) clienteApi.carregarClienteDaConversa(resumo.id)
+      // #3537: com a revisão desta conversa, e depois da leitura em voo, que pode ser do vínculo antigo.
+      if (precisaLerFicha(conversa)) clienteApi.relerClienteDaConversa(resumo.id, conversa.vinculoRevisao ?? 0)
     },
     // #3537: "Novo pedido" sem cliente: a janela abre na tela cheia com o combo; sem conversa até o cliente ser escolhido.
     abrirJanelaSemCliente: () => despachar({ tipo: acao.ABRIR_JANELA_DO_PEDIDO, janela: { conversaId: null, clienteId: null, nome: '' } }),

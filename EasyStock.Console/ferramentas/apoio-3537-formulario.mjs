@@ -62,7 +62,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1
       abertas.add(cid)
       return ok(conversa(cid))
     }
-    if (metodo === 'POST' && /\/api\/atendimento\/conversas\/conv-cli-\d\/pedido$/.test(path)) { if (mock.falharGerar) return recusa(422, 'Pedido recusado nesta prova'); mock.gerado = true; return ok({ pedidoId: PEDIDO, enviadoAoCliente: false, cobranca: null }) }
+    if (metodo === 'POST' && /\/api\/atendimento\/conversas\/conv-cli-\d\/pedido$/.test(path)) { if (mock.falharGerar) return recusa(422, 'Pedido recusado nesta prova'); mock.gerado = true; if (mock.respostaPerdida) return recusa(500, 'Resposta perdida nesta prova'); return ok({ pedidoId: PEDIDO, enviadoAoCliente: false, cobranca: null }) }
     if (metodo === 'POST' && path === `/api/pedidos/${PEDIDO}/pagamentos`) {
       mock.baixas.push(req.postDataJSON())
       const resposta = mock.respostas.shift() ?? {}
@@ -81,6 +81,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1
     if (path === '/api/atendimento/conversas') return ok([...abertas].map(conversa))
     if (path.endsWith('/mensagens')) return ok([])
     if (path.endsWith('/pedido')) await mock.travas.lerPedido?.espera
+    if (path.endsWith('/pedido') && mock.falharLerPedido) return recusa(500, 'Leitura recusada nesta prova')
     if (path.endsWith('/pedido')) return ok(mock.gerado ? { pedidoId: PEDIDO, numeroComanda: '42', status: mock.status, itens: mock.itensDoPedido, total: 56, totalPago: 0, frete: 8 } : null)
     if (path.endsWith('/dossie')) return ok({ cliente: CLIENTE['cli-0'], enderecos: [endereco], totalPedidos: 0, notas: [], tags: [] })
     if (path === '/api/cadastros/metodos-pagamento') return ok(FORMAS)

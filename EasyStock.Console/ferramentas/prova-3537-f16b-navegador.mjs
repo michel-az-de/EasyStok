@@ -3,7 +3,7 @@
 // Prova de navegador: o Playwright (PLAYWRIGHT_MODULE) abre em apoio-3537-formulario.mjs.
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
-import { encerrar, somarLasanha, CLIENTES, PEDIDOS, amanha, ITENS_DO_PEDIDO, CHAVE, PRINTS, conferir, trava, abrir, guardarDe, ANA_COXINHA, aberta, abrirAnaPelaFicha, dinheiro, tirarLasanha, reabrirAna, rascunhoDaAnaComItem } from './apoio-3537-formulario.mjs'
+import { encerrar, somarLasanha, CLIENTES, PEDIDOS, amanha, ITENS_DO_PEDIDO, escolherSemItens, pagoAgoraDebito, CHAVE, PRINTS, conferir, trava, abrir, guardarDe, ANA_COXINHA, aberta, abrirAnaPelaFicha, dinheiro, tirarLasanha, reabrirAna, rascunhoDaAnaComItem } from './apoio-3537-formulario.mjs'
 
 await conferir('(Z7) o aviso da soma continua depois que um pedido entregue chega', async () => {
   const a = await abrir()
@@ -112,6 +112,39 @@ await conferir('(Z13) soma com rascunho e troco só na comanda: o troco fica e o
   const r = await a.rascunhos()
   assert.ok(r['cli-0']?.trocoPara === 100 && r['cli-0'].itens[0].qtd === 2, `troco ou item perdido: ${JSON.stringify(r['cli-0'])}`)
   assert.ok(!r['sem-cliente'] && !r['escolhas:cli-0'], 'sobrou cópia da montagem')
+  await a.contexto.close()
+})
+
+// Sétima revisão: o aviso de "Ficaram de fora" só aparece para pedido que não é o deste Registrar, e com o que está guardado agora.
+const escolherAnaComDinheiro = async (a) => {
+  await escolherSemItens(a)
+  await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
+  return aberta(a)
+}
+await conferir('(Z14) Registrar sem confirmação: o pedido que chega depois não diz que os itens ficaram de fora', async () => {
+  const a = await abrir()
+  const ana = await escolherAnaComDinheiro(a)
+  const receber = await pagoAgoraDebito(ana, a)
+  a.mock.respostaPerdida = true; a.mock.falharLerPedido = true
+  await receber.click()
+  await a.page.getByText(/Não foi possível confirmar se o pedido foi criado/).first().waitFor({ timeout: 15000 })
+  a.mock.emAndamento = true; a.mock.itensDoPedido = ITENS_DO_PEDIDO; a.mock.falharLerPedido = false
+  await a.page.getByRole('button', { name: 'Abrir o pedido em andamento' }).waitFor({ timeout: 40000 })
+  await a.page.waitForTimeout(500)
+  assert.equal(await a.page.getByText(/Ficaram de fora do pedido/).count(), 0, 'disse que ficou de fora o que pode estar no pedido')
+  await a.contexto.close()
+})
+await conferir('(Z15) recusa clara: outro pedido que chega depois ainda avisa, com o que está guardado agora', async () => {
+  const a = await abrir()
+  const ana = await escolherAnaComDinheiro(a)
+  const receber = await pagoAgoraDebito(ana, a)
+  a.mock.falharGerar = true
+  await receber.click()
+  await a.page.getByText(/Pedido recusado nesta prova/).first().waitFor({ timeout: 15000 })
+  a.mock.gerado = true; a.mock.emAndamento = true; a.mock.itensDoPedido = ITENS_DO_PEDIDO
+  await a.page.getByText(/Ficaram de fora do pedido.*Continuam guardados/).first().waitFor({ timeout: 40000 })
+  const texto = await a.page.getByText(/Ficaram de fora do pedido/).first().innerText()
+  assert.match(texto, /1x Lasanha/, `o aviso não cita o item posto depois: ${texto}`)
   await a.contexto.close()
 })
 

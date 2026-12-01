@@ -182,7 +182,11 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   // #2941: a montagem da própria janela não é "comanda de fora"; a de fora é reavaliada a cada render.
   const montouNaJanela = useRef(false)
   // #3537 F10: o pedido em andamento chega depois da abertura; o que veio do sem cliente fica no rascunho e a tela avisa.
-  const doSemCliente = useRef(null)
+  // O texto sai do que está guardado na hora; some quando a montagem volta.
+  const doSemCliente = useRef(false)
+  const [foraDoPedido, setForaDoPedido] = useState(null)
+  const nomesDe = (itens) => itens.map((l) => `${l.qtd}x ${itemPorSku(cardapio, l.sku)?.nome ?? l.nome ?? l.sku}`).join(', ')
+  const avisarForaDoPedido = (m) => setForaDoPedido(`Ficaram de fora do pedido, porque a cliente já tem um em andamento: ${textoDaMontagem(m, nomesDe(m.itens))}. Continuam guardados.`)
   const deFora = comandaDeFora(conversa, montouNaJanela.current)
   const jaTemPedido = pedidoJaCriadoNaConversa(conversa)
 
@@ -195,7 +199,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   }
   // #3537 F16: a montagem sem cliente passa inteira para quem foi escolhida, sem esperar o cardápio (só os itens esperam), e
   // as escolhas já aparecem. Sem rascunho, a comanda vazia com escolhas vale mais que as guardadas. Devolve as que valem.
-  const adiantarDaCliente = (semCli, textoDela) => {
+  const adiantarDaCliente = (semCli) => {
     if (adiantado.current) return pendentes
     adiantado.current = true
     const rascunho = lerRascunhoDoPedido(sessao, janela.clienteId)
@@ -211,7 +215,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
       } else guardarEscolhas(somado)
       apagarRascunhoDoPedido(sessao, SEM_CLIENTE)
       soma.current = { antes, montado: semCli }
-      doSemCliente.current = textoDela
+      doSemCliente.current = true
       naTela = escolhasDaMontagem(somado)
     } else if (daComanda && proprias) trocadasPelaComanda.current = proprias
     // A comanda vazia de outra pessoa não aparece nem entra no pedido desta.
@@ -233,17 +237,17 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     // #3537 F10: o que foi montado antes de escolher o cliente (sem cliente) é somado ao rascunho dele.
     // #3537 F11: só a janela aberta pelo combo desta montagem a recebe (`daMontagem`); as escolhas dela valem mesmo sem itens.
     const semCli = semCliente || !janelaDaApi.daMontagem ? null : lerRascunhoDoPedido(sessao, SEM_CLIENTE, { semItens: true })
-    const nomesDe = (itens) => itens.map((l) => `${l.qtd}x ${itemPorSku(cardapio, l.sku)?.nome ?? l.nome ?? l.sku}`).join(', ')
     if (deFora || jaTemPedido) {
       marcarRestaurada()
-      if (semCli) setAvisos((a) => [...a, `Ficaram de fora do pedido, porque a cliente já tem um em andamento: ${textoDaMontagem(semCli, nomesDe(semCli.itens))}. Continuam guardados.`])
+      if (semCli) avisarForaDoPedido(semCli)
       return
     }
-    const valem = semCliente ? null : adiantarDaCliente(semCli, semCli && textoDaMontagem(semCli, nomesDe(semCli.itens)))
+    const valem = semCliente ? null : adiantarDaCliente(semCli)
     const guardado = lerRascunhoDoPedido(sessao, chaveDoRascunho, { semItens: semCliente })
       ?? (semCliente ? null : lerRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { semItens: true }))
     if (guardado && !cardapioPronto(cardapio)) return
     marcarRestaurada()
+    setForaDoPedido(null)
     if (!guardado && !valem) return
     const volta = restaurarRascunho(guardado, cardapio)
     if (volta.itens.length > 0) montouNaJanela.current = true
@@ -304,11 +308,11 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const esperaItem = Boolean(pendentes) || (!semCliente && !deFora && !jaTemPedido && !conversa.pedido?.itens?.length)
 
   useEffect(() => {
-    if (!(jaTemPedido || deFora) || !doSemCliente.current) return
-    const itensTexto = doSemCliente.current
-    doSemCliente.current = null
-    setAvisos((a) => [...a, `Ficaram de fora do pedido, porque a cliente já tem um em andamento: ${itensTexto}. Continuam guardados.`])
-  }, [jaTemPedido, deFora])
+    // Durante o Registrar, o pedido que chega pode ser o desta montagem.
+    if (!(jaTemPedido || deFora) || registrando || !doSemCliente.current) return
+    const guardada = lerRascunhoDoPedido(sessao, janela.clienteId) ?? lerRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { semItens: true })
+    if (guardada) avisarForaDoPedido(guardada)
+  }, [jaTemPedido, deFora, registrando])
 
   // Fechar, trocar de tela ou recarregar guarda a montagem (sessionStorage, por cliente).
   useEffect(() => {
@@ -439,6 +443,8 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
         })
       },
     })
+    // Sem confirmação, o pedido que chegar depois pode ser este: dizer que os itens ficaram de fora levaria a lançar duas vezes.
+    if (resultado.incerto) doSemCliente.current = false
     if (resultado.erro) { enviandoRef.current = false; setErro(resultado.erro); setRegistrando(false); return }
     const pedidoId = resultado.pedido?.pedidoId
     if (!pedidoId) return
@@ -538,7 +544,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
       <Casca titulo={titulo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoSair={sair} rodape={<Botao onClick={fechar}>Entendi</Botao>} telaCheia>
         <div className={css.recipiente}>
           {topo}
-          {avisos.map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
+          {[...avisos, foraDoPedido].filter(Boolean).map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
           <p className={css.aviso} role="status">{AVISO_PEDIDO_EM_ANDAMENTO}</p>
           <Botao variante="primario" onClick={abrirPedidoEmAndamento}>Abrir o pedido em andamento</Botao>
         </div>
@@ -566,7 +572,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
               </div>
             </section>
           ))}
-          {avisos.map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
+          {[...avisos, foraDoPedido].filter(Boolean).map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
           <div className={css.tres}>
             <section className={css.cardapio} aria-label="Cardápio do dia" tabIndex={-1} data-campo="cardapio">
               {leitura.tipo === 'carregando' ? <EsqueletoDeLista linhas={4}>Carregando o cardápio…</EsqueletoDeLista>
