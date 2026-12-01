@@ -203,7 +203,11 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
         else if (!enviarAoCliente) avisar(gerado?.cobranca?.linkPagamento
           ? 'Pedido e cobrança criados sem envio. Abra Pagamento para copiar o link ou usar uma mensagem padrão do WhatsApp.'
           : 'Pedido e cobrança criados sem envio. Confira a forma de recebimento em Pagamento.')
-        return recarregar(id).catch(() => {
+        // #3537: a releitura pode ainda trazer o pedido anterior; só vale o id que o POST criou.
+        return recarregar(id).then((atual) => {
+          if (gerado?.pedidoId && atual?.pedidoId !== gerado.pedidoId) throw new Error('releitura de outro pedido')
+          return atual
+        }).catch(() => {
           if (gerado?.pedidoId) criadoSemRecarga.set(id, { pedidoId: gerado.pedidoId, numero: pedido.numero })
           avisar(aviso ? `${aviso} Atualizando a tela…` : 'Pedido criado no EasyStok, atualizando a tela…')
           return gerado?.pedidoId ? { pedidoId: gerado.pedidoId, atualizando: true } : undefined
@@ -216,10 +220,11 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
           return recarregar(id).then((atual) => {
             // #3537: a conversa guarda o último pedido mesmo entregue ou cancelado; ele não é o que acabou de ser pedido.
             if (!atual?.pedidoId || pedidoEncerrado(atual)) return incerto()
-            esquecerEscolhas()
+            // #3537: aberto também pode ser um pedido antigo que a tela não leu. Quem recebe, manda recibo ou apaga
+            // rascunho logo depois (o Novo pedido) não pode tratá-lo como o que acabou de pedir.
             limparAviso()
             avisar('Pedido encontrado. Confira a cobrança e o envio do resumo.')
-            return atual
+            return { ...atual, semConfirmacao: true }
           }).catch(incerto)
         }
         const mensagem = motivoDoPedidoNaoCriado(erro)
@@ -421,8 +426,12 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     carregarJanelasComanda: (itens, data = '') => listarJanelas({ itens, dataInicio: data || null, dataFim: data || null }),
 
     // #3537: o Novo pedido manda o endereço salvo escolhido; ele entra no corpo só deste registro.
-    gerarPedido: (id, meio = null, enviarAoCliente = true, { enderecoId } = {}) => {
+    gerarPedido: (id, meio = null, enviarAoCliente = true, { enderecoId, clienteId } = {}) => {
       const pedido = pedidoDe(id)
+      // A conversa pode passar a outra pessoa com o Novo pedido aberto: o pedido só sai para quem está na tela.
+      if (clienteId && pedido?.identidadeProposta && pedido.identidadeProposta.clienteId !== clienteId) {
+        return Promise.resolve({ erro: 'Esta conversa agora é de outra pessoa. O pedido não foi registrado. Feche e abra o Novo pedido de novo.' })
+      }
       return criarPedido(id, meio, enviarAoCliente, enderecoId && pedido ? { ...pedido, enderecoId } : pedido)
     },
 

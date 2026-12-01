@@ -429,7 +429,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     enviandoRef.current = true
     setRegistrando(true); setErro(null)
     const resultado = await registrarDaJanela({
-      acoes, janela, meio: meioDoPedido(pedido.meio, recebeAgora), enviarAoCliente: aviso.enviarAoCliente, enderecoId, antesDeGerar: cadastro.salvar,
+      acoes, janela, meio: meioDoPedido(pedido.meio, recebeAgora), enviarAoCliente: aviso.enviarAoCliente, enderecoId, clienteId: janela.clienteId, antesDeGerar: cadastro.salvar,
       aoRegistrar: (pedidoNovo) => {
         apagarRascunhoDoPedido(sessao, janela.clienteId); apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId)); anunciarPedidoRegistrado(pedidoNovo)
         // #3537 F6b: sem esperar, para não segurar a baixa nem o recibo; a falha só vira aviso no sucesso.
@@ -541,7 +541,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
 
   if (mostrarAvisoDePedidoEmAndamento({ jaTemPedido, registrando })) {
     return (
-      <Casca titulo={titulo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoSair={sair} rodape={<Botao onClick={fechar}>Entendi</Botao>} telaCheia>
+      <Casca titulo={titulo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoSair={sair} rodape={<>{erro && <p className={css.erro} role="alert">{erro}</p>}<Botao onClick={fechar}>Entendi</Botao></>} telaCheia>
         <div className={css.recipiente}>
           {topo}
           {[...avisos, foraDoPedido].filter(Boolean).map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}

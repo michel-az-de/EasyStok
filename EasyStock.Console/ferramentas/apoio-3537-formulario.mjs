@@ -63,7 +63,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1
       abertas.add(cid)
       return ok(conversa(cid))
     }
-    if (metodo === 'POST' && /\/api\/atendimento\/conversas\/conv-cli-\d\/pedido$/.test(path)) { if (mock.falharGerar) return recusa(422, 'Pedido recusado nesta prova'); mock.gerado = true; if (mock.respostaPerdida) return recusa(500, 'Resposta perdida nesta prova'); return ok({ pedidoId: PEDIDO, enviadoAoCliente: false, cobranca: null }) }
+    if (metodo === 'POST' && /\/api\/atendimento\/conversas\/conv-cli-\d\/pedido$/.test(path)) { if (mock.jaTemPedido) return route.fulfill({ status: 409, json: { error: { code: 'PEDIDO_EM_ANDAMENTO', message: 'Esta conversa já tem um pedido em andamento.' } } }); if (mock.falharGerar) return recusa(422, 'Pedido recusado nesta prova'); mock.gerado = true; if (mock.respostaPerdida) return recusa(500, 'Resposta perdida nesta prova'); return ok({ pedidoId: PEDIDO, enviadoAoCliente: false, cobranca: null }) }
     if (metodo === 'POST' && path === `/api/pedidos/${PEDIDO}/pagamentos`) {
       mock.baixas.push(req.postDataJSON())
       const resposta = mock.respostas.shift() ?? {}
@@ -79,7 +79,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1
     if (path === '/api/pedidos') return ok([], { meta: { total: 0, totalCount: 0 } })
     const doCliente = path.match(/^\/api\/clientes\/(cli-\d)$/)
     if (doCliente) return ok({ cliente: CLIENTE[doCliente[1]], enderecos: [endereco], alteracoes: [] })
-    if (path === '/api/atendimento/conversas') return ok([...abertas].map(conversa))
+    if (path === '/api/atendimento/conversas') return ok([...abertas].map((cid) => conversa(mock.dono ?? cid)))
     if (path.endsWith('/mensagens')) return ok([])
     if (path.endsWith('/pedido')) await mock.travas.lerPedido?.espera
     if (path.endsWith('/pedido') && mock.falharLerPedido) return recusa(500, 'Leitura recusada nesta prova')

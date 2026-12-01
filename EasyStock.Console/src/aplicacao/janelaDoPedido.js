@@ -36,17 +36,23 @@ export function remontarNaJanela(acoes, janela, itens, cardapio) {
 
 // Registrar: `gerarPedido` devolve `{ erro }` na recusa. Sucesso fecha a janela e apaga o rascunho; falha mantém tudo.
 // #3537: `antesDeGerar` salva o cadastro mudado na tela; a recusa dele (inclusive 409) não gera pedido.
-export async function registrarDaJanela({ acoes, janela, meio, enviarAoCliente = true, enderecoId = null, antesDeGerar, aoRegistrar }) {
+export async function registrarDaJanela({ acoes, janela, meio, enviarAoCliente = true, enderecoId = null, clienteId = null, antesDeGerar, aoRegistrar }) {
   if (!janela?.conversaId) return { erro: 'Abra o Novo pedido de novo.' }
   const antes = await antesDeGerar?.()
   if (antes?.erro) return { erro: antes.erro }
-  const resposta = await acoes.gerarPedido(janela.conversaId, meio ?? null, enviarAoCliente, ...(enderecoId ? [{ enderecoId }] : []))
+  const extras = { ...(enderecoId ? { enderecoId } : {}), ...(clienteId ? { clienteId } : {}) }
+  const resposta = await acoes.gerarPedido(janela.conversaId, meio ?? null, enviarAoCliente, ...(enderecoId || clienteId ? [extras] : []))
   // #2978: o erro aparece uma vez, junto do Registrar; o aviso do provedor (e a barra de cima) repetiria o mesmo texto.
   if (resposta?.erro) acoes.fecharAvisoApi?.()
   if (resposta?.erro) return { erro: faltaEndereco({ status: 409, message: resposta.erro }) ? `${resposta.erro} Volte ao passo Entrega e pagamento e cadastre o endereço.` : resposta.erro, ...(resposta.incerto ? { incerto: true } : {}) }
   // `criarPedido` devolve undefined quando não há pedido a criar ou a conversa já tem um: nada foi registrado.
   // #3537 F12: sem `pedidoId` não há pedido a mostrar nem a receber; a tela seguiria esperando um lançamento que nunca começa.
   if (!resposta?.pedidoId) return { erro: 'Não consegui confirmar o pedido. Confira em Pedidos antes de tentar de novo; a montagem foi mantida.', incerto: true }
+  // #3537: sem o id do POST, o pedido aberto que a releitura achou pode ser um antigo: nada é registrado, recebido nem apagado.
+  if (resposta.semConfirmacao) {
+    acoes.fecharAvisoApi?.()
+    return { erro: 'Não foi possível confirmar se este pedido foi criado. Já existe um pedido aberto, que pode ser este ou outro. Confira o número e os itens antes de receber ou registrar de novo.', incerto: true }
+  }
   aoRegistrar?.(resposta)
   return { ok: true, pedido: resposta }
 }

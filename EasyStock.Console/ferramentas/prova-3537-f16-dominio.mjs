@@ -20,6 +20,7 @@ globalThis.sessionStorage = { getItem: (k) => memoria.get(k) ?? null, setItem: (
 const { lerSessao } = await import('../src/infra/api/sessao.js')
 const { gravarRascunhoDoPedido, lerRascunhoDoPedido } = await import('../src/infra/api/rascunhosDoPedido.js')
 const { criarAcoesComandaApi } = await import('../src/aplicacao/api/comanda.js')
+const { registrarDaJanela } = await import('../src/aplicacao/janelaDoPedido.js')
 const montagem = await import('../src/aplicacao/montagemSemCliente.js')
 
 const avisar = (antes, montado, final, itens = '1x Lasanha') => montagem.avisoDaSoma({ nome: 'Ana', antes, montado, final, itens })?.replace(/\s/g, ' ')
@@ -57,7 +58,14 @@ for (const [nome, post, leituras, confere] of [
     assert.ok(lerRascunhoDoPedido(lerSessao(), 'escolhas:c1', { semItens: true }), 'apagou as escolhas')
   }],
   ['resposta perdida e o pedido lido foi cancelado', () => json({ error: { message: 'x' } }, 503), [() => json({ data: { pedidoId: 'velho', status: 'cancelado', itens: [] } })], (rs) => assert.ok(rs[0]?.incerto && !rs[0].pedidoId, JSON.stringify(rs[0]))],
-  ['resposta perdida e o pedido lido está aberto', () => json({ error: { message: 'x' } }, 500), [() => json({ data: { pedidoId: 'novo', status: 'aguardando_pagamento', itens: [] } })], (rs) => assert.equal(rs[0]?.pedidoId, 'novo')],
+  ['resposta perdida e o pedido lido está aberto', () => json({ error: { message: 'x' } }, 500), [() => json({ data: { pedidoId: 'novo', status: 'aguardando_pagamento', itens: [] } })], (rs) => {
+    assert.equal(rs[0]?.pedidoId, 'novo'); assert.equal(rs[0].semConfirmacao, true, 'um pedido aberto sem o id do POST pode ser outro')
+    assert.ok(lerRascunhoDoPedido(lerSessao(), 'escolhas:c1', { semItens: true }), 'apagou as escolhas sem confirmação')
+  }],
+  ['409 com um pedido antigo aberto', () => json({ error: { code: 'PEDIDO_EM_ANDAMENTO', message: 'x' } }, 409), [() => json({ data: { pedidoId: 'velho', status: 'aguardando_pagamento', itens: [] } })], (rs) => assert.equal(rs[0]?.semConfirmacao, true, JSON.stringify(rs[0]))],
+  ['POST confirmado e a primeira releitura traz outro pedido', () => json({ data: { pedidoId: 'p1' } }), [() => json({ data: { pedidoId: 'velho', status: 'entregue', itens: [] } })], (rs) => {
+    assert.equal(rs[0]?.pedidoId, 'p1', JSON.stringify(rs[0])); assert.equal(rs[0].atualizando, true)
+  }],
   ['POST confirmado, recarga falhou e a nova tentativa lê outro pedido', () => json({ data: { pedidoId: 'p1' } }), [() => json({ error: { message: 'x' } }, 500), () => json({ data: { pedidoId: 'velho', status: 'entregue', itens: [] } })], (rs, posts) => {
     assert.equal(rs[1]?.pedidoId, 'p1', JSON.stringify(rs[1])); assert.equal(rs[1].atualizando, true); assert.equal(posts, 1, 'postou de novo')
   }],
@@ -70,6 +78,22 @@ for (const [nome, post, leituras, confere] of [
   const rs = []
   for (let i = 0; i < leituras.length; i += 1) rs.push(await acoes.gerarPedido('conv', 'dinheiro-entrega', false))
   confere(rs, posts)
+})
+// Nona revisão: sem confirmação, a janela não registra; e o pedido só sai para a pessoa da janela.
+await conferir('a janela trata o pedido sem confirmação como incerto', async () => {
+  let registrou = false, fechou = 0
+  const r = await registrarDaJanela({ acoes: { gerarPedido: async () => ({ pedidoId: 'velho', semConfirmacao: true }), fecharAvisoApi: () => { fechou += 1 } }, janela: { conversaId: 'conv' }, aoRegistrar: () => { registrou = true } })
+  assert.equal(registrou, false, 'registrou um pedido que pode ser outro')
+  assert.ok(r.incerto && /pode ser este ou outro/.test(r.erro) && !r.pedido, JSON.stringify(r)); assert.equal(fechou, 1)
+})
+for (const [pessoa, esperados] of [['c1', 1], ['c2', 0]]) await conferir(`conversa de c1 e janela de ${pessoa}: ${esperados} POST`, async () => {
+  let posts = 0
+  globalThis.fetch = async (_url, o = {}) => { if ((o.method ?? 'GET') !== 'GET') posts += 1; return json({ data: { pedidoId: 'p1', itens: [] } }) }
+  const pedido = { numero: 1, itens: [{ sku: 'lasanha', qtd: 1 }], janela: 'jan-1|2030-01-01', meio: 'dinheiro-entrega', identidadeProposta: { clienteId: 'c1', vinculoRevisao: 1 } }
+  const acoes = criarAcoesComandaApi({}, { despachar: () => {}, estadoRef: { current: { conversas: [{ id: 'conv', clienteId: 'c1', vinculoRevisao: 1, pedido }] } } })
+  const r = await registrarDaJanela({ acoes, janela: { conversaId: 'conv' }, meio: 'dinheiro-entrega', enviarAoCliente: false, clienteId: pessoa })
+  assert.equal(posts, esperados, 'POST para a pessoa errada')
+  assert.equal(Boolean(r.erro), esperados === 0, JSON.stringify(r))
 })
 if (falhas.length) { console.error(falhas.map((f) => `FALHA ${f}`).join('\n')); process.exit(1) }
 console.log('ok prova-3537-f16-dominio: aviso da soma e escolhas apagadas com o POST confirmado')

@@ -14,7 +14,7 @@ import {
 } from '../../dominio/cardapio'
 import { cartaDoItem } from '../../dominio/arteCardapio'
 import { agruparApresentacoes } from '../../dominio/apresentacoesDoCardapio'
-import { opcoesDoCartao } from '../../dominio/opcoesDoCartao'
+import { itemDoEstado, opcoesDoCartao } from '../../dominio/opcoesDoCartao'
 import { SEM_CATEGORIA, agruparPorCategoria, filtrarCardapio, fotoDoItem } from '../../dominio/vitrineCardapio'
 import { moeda } from '../../dominio/formato'
 import { chaveDoToque, comandaTravada, quantidadeNoPedido } from '../../dominio/pedido'
@@ -270,7 +270,8 @@ function textoDeDisponibilidade(situacao, item) {
 function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, novidade, aoEscolher, aoAjustar, aoEditar, travada, semDestino }) {
   const [aberto, setAberto] = useState(false)
   const [item] = itens
-  const situacao = situacaoDoItem(item)
+  const doEstado = itemDoEstado(itens)
+  const situacao = situacaoDoItem(doEstado)
   const opcoes = opcoesDoCartao(itens)
   // RN-48: o esgotado avisa e sugere outro prato, mas continua vendendo.
   // Em apresentações agrupadas cada SKU tem o seu saldo: a alternativa vem do SKU que esgotou (#3537 F10d1).
@@ -284,7 +285,7 @@ function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, n
       <FotoDoItem item={item} className={cart.foto} tamanho={56} />
       <div className={cart.corpo}>
         <h4 className={cart.nome}>{nome}{novidade && <Pilula tom="marca" fina>Novidade</Pilula>}</h4>
-        <span className={`${cart.disp} ${css[situacao.tom]}`}>{textoDeDisponibilidade(situacao, item)}</span>
+        <span className={`${cart.disp} ${css[situacao.tom]}`}>{textoDeDisponibilidade(situacao, doEstado)}</span>
       </div>
       <button type="button" className={cart.detalhes} aria-label={`Ingredientes e detalhes de ${nome}`} aria-expanded={aberto} title="Ingredientes e detalhes" onClick={() => setAberto((v) => !v)}>
         <MarcaIcone nome="informacao" tamanho={20} />

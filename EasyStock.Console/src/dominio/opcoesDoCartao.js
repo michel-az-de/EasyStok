@@ -9,6 +9,12 @@ export function avisoDaApresentacao(situacao, item) {
   return null
 }
 
+// O estado do cartão é o do primeiro tamanho com saldo; sem nenhum, o do primeiro que ainda vende (RN-48).
+export function itemDoEstado(itens) {
+  const vendaveis = itens.filter((i) => situacaoDoItem(i).vendavel)
+  return vendaveis.find((i) => situacaoDoItem(i).chave !== 'esgotado') ?? vendaveis[0] ?? itens[0]
+}
+
 // As opções do cartão: cada apresentação do grupo, ou cada porção do prato, ou o prato inteiro.
 export function opcoesDoCartao(itens) {
   const [item] = itens
