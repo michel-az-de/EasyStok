@@ -45,7 +45,8 @@ export async function registrarDaJanela({ acoes, janela, meio, enviarAoCliente =
   if (resposta?.erro) acoes.fecharAvisoApi?.()
   if (resposta?.erro) return { erro: faltaEndereco({ status: 409, message: resposta.erro }) ? `${resposta.erro} Volte ao passo Entrega e pagamento e cadastre o endereço.` : resposta.erro }
   // `criarPedido` devolve undefined quando não há pedido a criar ou a conversa já tem um: nada foi registrado.
-  if (!resposta) return { erro: 'Não consegui confirmar o pedido. Confira em Pedidos antes de tentar de novo; a montagem foi mantida.' }
+  // #3537 F12: sem `pedidoId` não há pedido a mostrar nem a receber; a tela seguiria esperando um lançamento que nunca começa.
+  if (!resposta?.pedidoId) return { erro: 'Não consegui confirmar o pedido. Confira em Pedidos antes de tentar de novo; a montagem foi mantida.' }
   aoRegistrar?.(resposta)
   return { ok: true, pedido: resposta }
 }

@@ -57,12 +57,17 @@ export function useNovoPedidoDoCliente({ aoAbrir, daMontagem = false } = {}) {
     } finally {
       window.removeEventListener('hashchange', sair)
       abertura.cancelar()
-      emVoo.current = false
-      marcarAbrindo(null)
+      // #3537 F12: uma abertura cancelada por fora já liberou a vez; a atrasada não zera a que veio depois.
+      if (aberturaRef.current === abertura) { aberturaRef.current = null; emVoo.current = false; marcarAbrindo(null) }
     }
+  }
+  // #3537 F12: quem começa o Registrar cancela a abertura no ar; a busca volta a valer na hora.
+  const cancelar = () => {
+    if (!aberturaRef.current) return
+    aberturaRef.current.cancelar(); aberturaRef.current = null; emVoo.current = false; marcarAbrindo(null)
   }
   const rotulo = (clienteId) => rotuloDoNovoPedido(lerSessao(), clienteId)
   // #3537: abre a janela de tela cheia sem cliente; a escolha no combo segue por `iniciar`.
   const abrirSemCliente = () => { if (!disponivel || motivo) return; falhar(null); abrirJanelaSemCliente?.() }
-  return { disponivel, motivo, abrindo, erro, refDoErro, iniciar, rotulo, abrirSemCliente, limparErro: () => falhar(null) }
+  return { disponivel, motivo, abrindo, erro, refDoErro, iniciar, cancelar, rotulo, abrirSemCliente, limparErro: () => falhar(null) }
 }

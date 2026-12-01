@@ -33,7 +33,7 @@ function soltarModais(escondidos) {
   return comFoco
 }
 
-export function PaginaDoPedido({ area, titulo, voltarPara, aoFechar, aoSair, rodape, focoDeVolta, registrando = false, focarCombo = false, children }) {
+export function PaginaDoPedido({ area, titulo, voltarPara, aoFechar, aoSair, rodape, focoDeVolta, registrando = false, motivoDaEspera = 'Registrando o pedido', focarCombo = false, children }) {
   const [casca] = useState(() => { const e = document.createElement('div'); e.className = css.casca; return e })
   const tituloRef = useRef(null)
   const sairRef = useRef(aoSair)
@@ -71,7 +71,7 @@ export function PaginaDoPedido({ area, titulo, voltarPara, aoFechar, aoSair, rod
   return createPortal(
     <section className={css.pagina} aria-label={titulo}>
       <header className={css.cabecalho}>
-        <Botao variante="texto" className={css.voltar} disabled={registrando} motivo="Registrando o pedido" onClick={aoFechar}>← Voltar para {voltarPara}</Botao>
+        <Botao variante="texto" className={css.voltar} disabled={registrando} motivo={motivoDaEspera} onClick={aoFechar}>← Voltar para {voltarPara}</Botao>
         <h2 ref={tituloRef} tabIndex={-1} className={css.titulo}>{titulo}</h2>
       </header>
       <div className={css.corpo} data-corpo-da-pagina>{children}</div>

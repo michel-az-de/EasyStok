@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useBuscaDeClientes, useCadastroComSelo } from '../../aplicacao/clienteDoNovoPedido'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
 import { BuscaComSugestoes } from '../../componentes/BuscaComSugestoes'
@@ -28,6 +28,8 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
     if (cliente.telefone) novoPedido.iniciar(cliente.id, { nome: nomeExibido(cliente) })
     else pedirCelular(cliente)
   }
+  // #3537 F12: com o Registrar no ar, a abertura de outro cliente não pode trocar o formulário.
+  useEffect(() => { if (ocupado) novoPedido.cancelar() }, [ocupado])
   const { visto, tela, enderecos } = cadastro
   // O selo segue a busca (#3538) e só aparece com resposta; sem ela, "LD" seria chute.
   const doSelo = useCadastroComSelo(visto)

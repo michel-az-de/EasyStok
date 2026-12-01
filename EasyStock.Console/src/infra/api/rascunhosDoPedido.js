@@ -25,7 +25,8 @@ const gravarTodos = (sessao, todos) => {
 // na chave dela, e quem lê sem a opção (o rótulo "Continuar pedido") nunca a enxerga.
 const CHAVE_SEM_CLIENTE = 'sem-cliente'
 const comEscolhas = (r) => Boolean(r?.janela || r?.meio || r?.trocoPara > 0)
-const vale = (r, clienteId, semItens) => Array.isArray(r?.itens) && (r.itens.length > 0 || (semItens === true && clienteId === CHAVE_SEM_CLIENTE && comEscolhas(r)))
+// #3537 F12: as escolhas feitas já com a cliente, antes do primeiro item, ficam na chave `escolhas:<cliente>`, também só com `semItens`.
+const vale = (r, clienteId, semItens) => Array.isArray(r?.itens) && (r.itens.length > 0 || (semItens === true && (clienteId === CHAVE_SEM_CLIENTE || String(clienteId).startsWith('escolhas:')) && comEscolhas(r)))
 
 export const lerRascunhoDoPedido = (sessao, clienteId, { semItens = false } = {}) => {
   const rascunho = clienteId ? lerTodos(sessao)[clienteId] : null

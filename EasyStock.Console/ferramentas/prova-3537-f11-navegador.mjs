@@ -250,7 +250,10 @@ await conferir('(3b) escolhas sem itens aparecem na Ana, aceitam mudança e sobr
   await a.page.waitForTimeout(300)
   await a.irPara(CLIENTES); await a.irPara(PEDIDOS)
   const guardado = (await a.rascunhos())['sem-cliente']
-  assert.ok(guardado?.janela && guardado?.meio && guardado?.trocoPara === 150, `escolhas perdidas ao sair: ${JSON.stringify(guardado)}`)
+  // #3537 F12: a troca é só esta. O 150 foi escolhido já na Ana: fica na chave dela, e a montagem sem cliente guarda o 100 original.
+  const proprias = (await a.rascunhos())['escolhas:cli-0']
+  assert.ok(guardado?.janela && guardado?.meio && guardado?.trocoPara === 100, `a montagem sem cliente perdeu o valor original: ${JSON.stringify(guardado)}`)
+  assert.ok(proprias?.janela && proprias?.meio && proprias?.trocoPara === 150, `escolhas da Ana perdidas ao sair: ${JSON.stringify(proprias)}`)
   await a.abrirSemCliente()
   await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
   const ana = a.aberto('Novo pedido de Ana Paula')
