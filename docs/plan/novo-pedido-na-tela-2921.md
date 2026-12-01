@@ -156,7 +156,7 @@ O resto desta spec segue como está.
 
 Pedido do Felipe (30/11): Novo pedido em tela cheia. Muda esta spec no que segue; o resto continua valendo, em especial os princípios da seção 3 e a seção 8.
 
-- Um formulário único em diálogo de tela cheia substitui a janela em 5 passos (seções 5 e 6). A hash não muda e o rascunho por cliente continua.
+- Um formulário único substitui a janela em 5 passos (seções 5 e 6). Desde 01/12/2026, em Pedidos e a partir de Clientes ele abre como página dentro do Console, com o menu e o topo à vista, e aparece inteiro antes de escolher o cliente; no Atendimento continua em diálogo de tela cheia. A hash não muda e o rascunho por cliente continua. O que for montado antes do cliente fica guardado à parte e só entra em quem for escolhido no combo dessa montagem.
 - O rodapé fixo leva só a faixa, o erro, o motivo do bloqueio e o botão; as escolhas ficam no formulário. A faixa leva às linhas do pedido e o botão bloqueado, ao que falta. No computador o painel ao lado é só de conferência, sem repetir a lista; no celular ele fecha o formulário. "Alterar" foca o campo da linha.
 - Cliente por palavra-chave (nome, telefone ou documento) no canto superior esquerdo. Cada opção mostra LD (lead, sem pedido) ou CL (cliente). Escolher carrega dados e endereços; o endereço escolhido segue como `enderecoId`.
 - Salvar o cadastro lê o detalhe antes e preserva e-mail, documento e observações. Conflito (409) não gera pedido.
