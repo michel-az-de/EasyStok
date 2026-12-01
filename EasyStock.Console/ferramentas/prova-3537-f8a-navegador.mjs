@@ -87,14 +87,15 @@ async function abrir(largura, altura, { semCelular = false } = {}) {
   await novo.waitFor({ timeout: 90000 })
   const origem = await page.evaluate(() => location.hash)
   await tocar(novo)
-  const escolha = page.getByRole('dialog', { name: 'Novo pedido', exact: true })
+  const escolha = page.getByRole('region', { name: 'Novo pedido', exact: true })
   await escolha.getByRole('combobox', { name: 'Buscar cliente' }).fill('ana')
   await tocar(escolha.getByRole('option', { name: /Ana Paula/ }))
-  const janela = page.getByRole('dialog', { name: 'Novo pedido de Ana Paula' })
+  const janela = page.getByRole('region', { name: 'Novo pedido de Ana Paula', exact: true })
   await janela.waitFor()
   const menu = janela.getByRole('region', { name: 'Cardápio do dia', exact: true })
   await menu.getByRole('searchbox', { name: 'Buscar no cardápio' }).waitFor({ timeout: 30000 })
-  const linhaDoPrato = (nome) => menu.getByRole('button', { name: new RegExp(`^${nome}`) }).first()
+  // #3537 F10b: o prato virou cartão; o toque do "+" é na primeira cápsula vendável (a porção padrão esgotada não conta).
+  const linhaDoPrato = (nome) => menu.locator('li[data-prato]').filter({ has: menu.page().getByRole('heading', { name: nome, exact: true }) }).locator('[data-capsula] button:not([aria-label^="Tirar"]):not([disabled])').first()
   return { contexto, page, janela, menu, linhaDoPrato, tocar, toque, escritas, origem }
 }
 
@@ -112,7 +113,7 @@ const medir = (janela, fracao) => janela.evaluate((dialogo, fracao) => {
   return {
     foraDaArea: rodape !== area, botao: botao.textContent.trim(),
     botaoNaTela: b.height > 0 && b.top >= 0 && b.bottom <= innerHeight + 0.5 && Boolean(noPonto) && botao.contains(noPonto),
-    tela: innerHeight, area: caixa(area), rodape: caixa(rodape), resumo: caixa(aside),
+    tela: innerHeight, pagina: caixa(dialogo), corpoRola: rola(area), area: caixa(area), rodape: caixa(rodape), resumo: caixa(aside),
     posicaoDoResumo: getComputedStyle(aside).position, alturaMaxima: getComputedStyle(aside).maxHeight,
     resumoRola: rola(aside), rodapeRola: rola(rodape),
     lateral: Math.max(document.documentElement.scrollWidth - innerWidth, area.scrollWidth - area.clientWidth, rodape.scrollWidth - rodape.clientWidth),
@@ -213,11 +214,11 @@ try {
         assert.ok(m.lateral <= 0, `rolagem lateral ${m.lateral}`)
         assert.equal(m.resumoRola, false, 'rolagem dentro de rolagem no resumo')
         assert.equal(m.rodapeRola, false, 'rolagem dentro de rolagem no rodapé')
-        assert.ok(m.rodape.base >= m.tela - 1 && Math.abs(m.rodape.topo - m.area.base) <= 1, `rodapé encostado, sem faixa: ${JSON.stringify([m.area, m.rodape])}`)
+        assert.ok(m.rodape.base <= m.tela + 1 && Math.abs(m.rodape.base - m.pagina.base) <= 1 && Math.abs(m.rodape.topo - m.area.base) <= 1, `rodapé encostado, sem faixa: ${JSON.stringify([m.area, m.rodape])}`)
         if (toque) {
           assert.notEqual(m.posicaoDoResumo, 'sticky', 'o resumo ainda é fixo no celular')
           assert.ok(m.rodape.altura <= 200, `rodapé com ${m.rodape.altura} px`)
-          assert.ok(m.area.altura >= 560, `área que rola com ${m.area.altura} px`)
+          assert.ok(m.area.altura >= m.pagina.altura - m.rodape.altura - 140, `área que rola com ${m.area.altura} px`)
         } else {
           assert.ok(m.rodape.altura <= 100, `rodapé com ${m.rodape.altura} px`)
           assert.ok(m.resumo.topo >= m.area.topo - 1 && m.resumo.base <= m.area.base + 1, `a conferência saiu da tela: ${JSON.stringify([m.area, m.resumo])}`)
@@ -239,7 +240,9 @@ try {
         anotar({ largura, altura: 420, posicao: nome, ...m })
         await conferir(onde(`P2-1 tela baixa no ${nome}`), () => {
           assert.notEqual(m.alturaMaxima, 'none', 'o painel não tem altura máxima')
-          assert.ok(m.resumo.topo >= m.area.topo - 1 && m.resumo.base <= m.area.base + 1, `a conferência saiu da tela: ${JSON.stringify([m.area, m.resumo])}`)
+          // #3537 F10c2: com a tela baixa o painel guarda a altura útil (320 px) e a rolagem é a do corpo da página.
+          if (m.resumo.altura <= m.area.altura) assert.ok(m.resumo.topo >= m.area.topo - 1 && m.resumo.base <= m.area.base + 1, `a conferência saiu da tela: ${JSON.stringify([m.area, m.resumo])}`)
+          else { assert.equal(m.corpoRola, true, 'o corpo da página não rola'); assert.ok(m.resumo.altura >= 320 && m.resumo.altura <= 321, `painel com ${m.resumo.altura} px`) }
         })
       }
       await foto('baixa')
@@ -253,15 +256,17 @@ try {
       const titulo = janela.getByRole('heading', { name: 'Itens do pedido', exact: true })
       await page.waitForTimeout(150)
       const m = await titulo.evaluate((h) => {
-        const dialogo = h.closest('dialog')
+        const dialogo = h.closest('section[aria-label^="Novo pedido"]')
         let area = h
         while (area.parentElement !== dialogo) area = area.parentElement
         const a = area.getBoundingClientRect(), r = h.getBoundingClientRect()
         const cardapioDoDia = dialogo.querySelector('[aria-label="Cardápio do dia"]')
-        return { doTopo: Math.round(r.top - a.top), focado: document.activeElement === h, depoisDoCardapio: Boolean(cardapioDoDia.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING) }
+        return { doTopo: Math.round(r.top - a.top), cabeNaArea: r.top >= a.top - 1 && r.bottom <= a.bottom + 1, focado: document.activeElement === h, depoisDoCardapio: Boolean(cardapioDoDia.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING) }
       })
       anotar({ largura, atalho: m })
-      assert.ok(m.doTopo >= 0 && m.doTopo <= 80, `título a ${m.doTopo} px do topo da área`)
+      // No computador as três colunas ficam lado a lado: o título já está à vista e só precisa continuar dentro da área.
+      if (toque) assert.ok(m.doTopo >= 0 && m.doTopo <= 80, `título a ${m.doTopo} px do topo da área`)
+      else assert.ok(m.cabeNaArea && m.doTopo >= 0, `título fora da área: ${m.doTopo} px do topo`)
       assert.equal(m.focado, true, 'o foco vai para o título das linhas')
       assert.equal(m.depoisDoCardapio, true, 'as linhas não subiram para antes do cardápio')
       const primeira = await janela.getByRole('textbox', { name: 'Unidades de Lasanha Bolonhesa · 600 g' }).boundingBox()
@@ -299,7 +304,7 @@ try {
     await page.emulateMedia({ colorScheme: 'dark' })
     await rolar(janela, toque ? 1 : 0)
     await conferir(onde('P2-10 painel no escuro'), async () => {
-      const cores = await janela.evaluate((d) => ({ janela: getComputedStyle(d).backgroundColor, painel: getComputedStyle(d.querySelector('[aria-label="Resumo do pedido"]')).backgroundColor }))
+      const cores = await janela.evaluate((d) => ({ janela: getComputedStyle(d.parentElement).backgroundColor, painel: getComputedStyle(d.querySelector('[aria-label="Resumo do pedido"]')).backgroundColor }))
       anotar({ largura, escuro: cores })
       assert.equal(cores.painel, cores.janela)
       assert.notEqual(cores.painel, 'rgb(18, 18, 18)')
@@ -310,7 +315,7 @@ try {
     // Gerar uma vez só, mesmo com clique duplo, sem mexer na hash da tela de origem.
     const registrar = janela.getByRole('button', { name: 'Registrar pedido', exact: true })
     await registrar.dblclick()
-    const sucesso = page.getByRole('dialog', { name: 'Pedido registrado' })
+    const sucesso = page.getByRole('region', { name: 'Pedido registrado', exact: true })
     await sucesso.waitFor()
     await sucesso.getByText(/Recibo enviado ao cliente/).waitFor()
     await conferir(onde('um pedido só e a mesma hash'), async () => {

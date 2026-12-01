@@ -73,6 +73,7 @@ async function cenario(largura, altura, { comandaAberta, aviso, enderecos }) {
     })
     const m = await medir()
     tabela.push(`${nome} => cardápio ${m.cardapio}, centro ${m.centro}, resumo ${m.resumo}, lateral ${m.lateral}`)
+    if (process.env.F10C_SAIDA && enderecos === 1 && (largura === 1912 || largura === 1440)) await page.screenshot({ path: `${process.env.F10C_SAIDA}/f10c-comanda-${largura}.png` })
     await conferir('altura útil das 3 colunas (>= 320)', async () => { for (const k of ['cardapio', 'centro', 'resumo']) assert.ok(m[k] >= 320, `${k} com ${m[k]} px`) })
     await conferir('sem rolagem lateral', async () => assert.ok(m.lateral <= 0, `${m.lateral} px`))
     await conferir('clicar um prato e tirar um Coxinha', async () => {
