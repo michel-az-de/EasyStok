@@ -86,7 +86,7 @@ async function abrir(largura, altura, { telefoneNaConversa = true, telefoneNoCad
   const novo = page.getByRole('button', { name: 'Novo pedido', exact: true })
   await novo.waitFor({ timeout: 90000 })
   await tocar(novo)
-  const escolha = page.getByRole('dialog', { name: 'Novo pedido', exact: true })
+  const escolha = page.getByRole('region', { name: 'Novo pedido', exact: true })
   const combo = escolha.getByRole('combobox', { name: 'Buscar cliente' })
   await combo.waitFor()
   return { contexto, page, mock, tocar, toque, escolha, combo }
@@ -95,7 +95,7 @@ async function abrir(largura, altura, { telefoneNaConversa = true, telefoneNoCad
 async function escolherAna({ page, tocar, escolha, combo }) {
   await combo.fill('ana')
   await tocar(escolha.getByRole('option', { name: /Ana Paula/ }))
-  const janela = page.getByRole('dialog', { name: 'Novo pedido de Ana Paula' })
+  const janela = page.getByRole('region', { name: 'Novo pedido de Ana Paula', exact: true })
   await janela.waitFor()
   const menu = janela.getByRole('region', { name: 'Cardápio do dia', exact: true })
   await menu.getByRole('searchbox', { name: 'Buscar no cardápio' }).waitFor({ timeout: 30000 })
@@ -242,14 +242,14 @@ try {
     // P2-6: o pedido sai e o link do sucesso segue o padrão da casa.
     await conferir(onde('P1-7 gera sem forma escondida e P2-6'), async () => {
       await tocar(janela.getByRole('button', { name: 'Registrar e receber' }))
-      const sucesso = page.getByRole('dialog', { name: 'Pedido registrado' })
+      const sucesso = page.getByRole('region', { name: 'Pedido registrado', exact: true })
       await sucesso.waitFor()
       corpos[largura] = mock.corpos[0]
       const link = sucesso.getByRole('link', { name: 'Ver na cozinha' })
       await link.scrollIntoViewIfNeeded()
       await foto('sucesso')
       const visto = await link.evaluate((a) => {
-        const amostra = a.closest('dialog').appendChild(document.createElement('span'))
+        const amostra = a.closest('dialog, [data-area-do-pedido]').appendChild(document.createElement('span'))
         amostra.style.color = 'var(--marca)'
         const marca = getComputedStyle(amostra).color
         amostra.remove()
