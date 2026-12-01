@@ -78,10 +78,14 @@ confere('Ml: custo pelo volume e preço por litro', () => {
 confere('L: litro vale 1000 ml', () => {
   perto(uma({ rendimento: 2, unidadeRendimento: 'L', custoTotal: 30 }, { porcao: '500 ml' }).custo, 7.5)
 })
-confere('uma porção só: não é vários tamanhos, custo, margem e preço por kg valem', () => {
-  const a = uma({ rendimento: 2, unidadeRendimento: 'Kg', custoTotal: 40, porcoes: 1 }, { porcoes: 1 })
-  assert.deepEqual([a.custo, a.margem, a.precoPorBase, a.variosTamanhos, a.motivo, a.situacao], [10, 20, { valor: 60, unidade: 'kg' }, false, null, 'comCusto'])
-  assert.equal(uma({ porcoes: 1 }, { porcoes: 1 }).margem, 23)
+confere('uma porção só: em porções a margem vale e não é vários tamanhos', () => {
+  const a = uma({ porcoes: 1 }, { porcoes: 1 })
+  assert.deepEqual([a.custo, a.margem, a.precoPorBase, a.variosTamanhos, a.motivo, a.situacao], [7, 23, null, false, null, 'comCusto'])
+})
+confere('uma porção só: em peso não há custo, porque o tamanho do item pode não ser o da porção', () => {
+  const a = uma({ rendimento: 2, unidadeRendimento: 'Kg', custoTotal: 40, porcoes: 1 }, { porcao: '500 g', porcoes: 1 })
+  assert.deepEqual([a.custo, a.margem, a.precoPorBase, a.variosTamanhos, a.peloPeso], [null, null, null, false, false])
+  assert.equal(a.motivo, 'informe o rendimento em porções')
 })
 confere('porções: em peso não há custo, margem nem preço por kg', () => {
   const a = uma({ rendimento: 2, unidadeRendimento: 'Kg', custoTotal: 40 }, { porcoes: 3 })
