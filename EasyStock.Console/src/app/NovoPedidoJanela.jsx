@@ -72,6 +72,8 @@ export function NovoPedidoJanela() {
 function NovoPedidoSemCliente() {
   const acoes = useAcoes()
   const cadastro = useClienteDoNovoPedido(null)
+  // #3537 F9: o Voltar fecha também a janela sem cliente; sem isso ele trocava a tela por trás dela.
+  useEffect(() => ligarVoltarDaJanela(window, () => acoes.fecharJanelaDoPedido()), [])
   return (
     <Modal titulo="Novo pedido" telaCheia aoFechar={() => acoes.fecharJanelaDoPedido()}>
       <ClienteDoPedido focarCombo clienteId={null} nome="" cadastro={cadastro} endereco={null} aoEscolherEndereco={() => {}}
@@ -123,6 +125,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const [comandas, setComandas] = useState([])
   const [decididas, setDecididas] = useState([])
   const [descartarComanda, setDescartarComanda] = useState(null)
+  const [descartandoComanda, setDescartandoComanda] = useState(false)
   // #3537 F6b: as comandas usadas nesta montagem saem do link depois do pedido registrado.
   const [usadas, setUsadas] = useState([])
   const [avisoDaComanda, setAvisoDaComanda] = useState(null)
@@ -132,6 +135,8 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     return () => { vivo = false }
   }, [conversa.id])
   const enviandoRef = useRef(false)
+  // #3537 F9: um lançamento por vez; a resposta atrasada de um segundo POST dizia "pendente" sobre o já lançado.
+  const recebendoRef = useRef(false)
   const [erro, setErro] = useState(null)
   const [descartando, setDescartando] = useState(false)
   // Entrega e endereço como na comanda: a API usa o endereço do cadastro; sem ele, a janela o cadastra aqui.
@@ -228,8 +233,11 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   // gerar, ou depois de pagar quando e Pago agora.
   const lerPedido = (pedidoId) => lerPedidoDaConversa(janela.conversaId, pedidoId)
   async function receberPagoAgora(pedidoId, metodo) {
+    if (recebendoRef.current) return null
+    recebendoRef.current = true
     setPagamento({ estado: 'lancando', mensagem: '' })
     const r = await receberAgora({ pedidoId, lerPedido, registrar: pagamentoRef.current, metodo })
+    recebendoRef.current = false
     setPagamento(r)
     return r
   }
@@ -255,8 +263,9 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     setUsadas((u) => [...u, c.linkId])
   }
   async function descartarDaComanda(c) {
-    setErro(null)
+    setErro(null); setDescartandoComanda(true)
     const r = await descartarDoLink(conversa.id, c.linkId, descartarComandaCliente)
+    setDescartandoComanda(false)
     if (!r.saiu) { setErro(r.aviso); return }
     setComandas((lista) => lista.filter((x) => x.linkId !== c.linkId))
     setDescartarComanda(null)
@@ -288,7 +297,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     if (!pedidoId) return
     if (recebeAgora) {
       const r = await receberPagoAgora(pedidoId, formaRecebida)
-      if (r.estado === 'pago' && aviso.recibo === 'depois_de_pagar') await mandarRecibo(pedidoId)
+      if (r?.estado === 'pago' && aviso.recibo === 'depois_de_pagar') await mandarRecibo(pedidoId)
     }
     if (aviso.recibo === 'depois_de_gerar') await mandarRecibo(pedidoId)
   }
@@ -379,9 +388,10 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
           <p role="status">A cliente tem uma comanda aberta: {c.nome ?? 'sem nome'}, {textoDasUnidades(c.selecao)}, {moeda(c.selecao.reduce((soma, i) => soma + i.qtd * i.preco, 0))}.</p>
           <div>
             <Botao variante="primario" disabled={!cardapioPronto(cardapio)} motivo="Aguarde o cardápio carregar" onClick={() => usarComanda(c)}>Usar esta comanda</Botao>
+            {/* `motivo` nos dois: o invólucro é o mesmo, o <button> não remonta e o foco fica nele ao pedir a confirmação. */}
             {descartarComanda === c.linkId
-              ? <Botao variante="perigo" onClick={() => descartarDaComanda(c)}>Confirmar descarte da comanda</Botao>
-              : <Botao variante="texto" onClick={() => setDescartarComanda(c.linkId)}>Descartar comanda</Botao>}
+              ? <Botao variante="perigo" disabled={registrando || descartandoComanda} motivo={registrando ? motivoRegistrando : 'Descartando a comanda'} onClick={() => descartarDaComanda(c)}>Confirmar descarte da comanda</Botao>
+              : <Botao variante="texto" motivo="Descartando a comanda" onClick={() => setDescartarComanda(c.linkId)}>Descartar comanda</Botao>}
           </div>
         </section>
       ))}

@@ -16,8 +16,9 @@ const NA_COZINHA = {
 }
 
 // Pagamento "Pago agora": o estado vem da aplicação (`receberAgora`); sem resposta ainda, a tela diz que está lançando.
-function textoDoPagamento(pagamento, total) {
-  if (pagamento?.estado === 'pago') return `Pagamento de ${moeda(total)} lançado no caixa.`
+// #3537 F9: o valor é o lançado (saldo relido da API), nunca o total da tela; já pago na releitura, nada é lançado.
+function textoDoPagamento(pagamento) {
+  if (pagamento?.estado === 'pago') return pagamento.valor == null ? 'O pedido já consta como pago. Nada foi lançado agora.' : `Pagamento de ${moeda(pagamento.valor)} lançado no caixa.`
   if (pagamento?.estado === 'pendente') return `Pagamento pendente: ${pagamento.mensagem} O pedido segue criado.`
   if (pagamento?.estado === 'parado') return `Pagamento não lançado: ${pagamento.mensagem}`
   return 'Lançando o pagamento no caixa…'
@@ -42,7 +43,8 @@ export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo
   const reciboEnviado = Boolean(recibo?.ok)
   const pedirRecibo = Boolean(avisoRecibo) && !reciboEnviado && (recibo ? recibo.podeTentar : true)
   const mostrarRecibo = !avisoOnline && pedirRecibo
-  const podeReceberDeNovo = Boolean(pagoAgora && pagamento && !pago && pagamento.estado !== 'parado')
+  // #3537 F9: com o lançamento no ar não há o que repetir.
+  const podeReceberDeNovo = Boolean(pagoAgora && pagamento && !pago && !['parado', 'lancando'].includes(pagamento.estado))
   // #3537 F8c: uma ação principal por estado. Primeiro receber, depois enviar o recibo, depois concluir.
   const principal = podeReceberDeNovo ? 'receber' : mostrarRecibo && !(pagoAgora && !pago) ? 'recibo' : 'concluir'
   const variante = (acao) => (principal === acao ? 'primario' : 'secundario')
@@ -76,7 +78,7 @@ export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo
         {pagoAgora && (
           <section aria-label="Pagamento" className={css.pagamento}>
             <p className={css.rotulo}>Pagamento</p>
-            <p role="status" aria-live="polite" className={pago ? css.ok : css.pendente}>{textoDoPagamento(pagamento, total)}</p>
+            <p role="status" aria-live="polite" className={pago ? css.ok : css.pendente}>{textoDoPagamento(pagamento)}</p>
             {podeReceberDeNovo && <Botao variante={variante('receber')} onClick={aoReceber}>Tentar receber de novo</Botao>}
           </section>
         )}

@@ -21,7 +21,7 @@ export async function receberAgora({ pedidoId, lerPedido, registrar, metodo }) {
   if (passo.acao === 'parar') return { estado: 'parado', mensagem: passo.motivo }
   if (passo.acao === 'conferir') return { estado: 'pendente', mensagem: passo.motivo }
   const resultado = await registrar({ pedidoId, pedido, valor: passo.valor, metodo })
-  if (resultado.ok) return { estado: 'pago' }
+  if (resultado.ok) return { estado: 'pago', valor: passo.valor }
   return { estado: 'pendente', mensagem: resultado.erro }
 }
 

@@ -36,7 +36,12 @@ assert.equal(j.podeAvancarDaEntrega({ pedido: base, simulacao: cotado }), true)
 // 4. A tela usa o mesmo campo do Atendimento e grava pelo mesmo `definirFreteCombinado`.
 assert.match(jsx, /<CampoReais[\s\S]*rotulo="Frete combinado"/)
 assert.match(jsx, /definirFreteCombinado\(janela\.conversaId, centavos == null \? null : centavos \/ 100\)/)
-assert.match(jsx, /motivoDeBloqueio/, 'o frete combinado entra no bloqueio do Registrar (F4a)')
+// #3537 F9: o Registrar usa o passo `revisar`. Sem a regra do frete nele, ou sem o botão obedecer ao motivo, falha.
+const noRegistrar = { passo: 'revisar', itens: [{ sku: 'a', qtd: 1 }], pedido: base, simulacao: aCombinar }
+assert.equal(j.motivoDeBloqueio(noRegistrar), 'Informe o frete combinado', 'o frete combinado entra no bloqueio do Registrar (F4a)')
+assert.equal(j.motivoDeBloqueio({ ...noRegistrar, pedido: { ...base, freteCombinado: 0 } }), null)
+assert.match(jsx, /const motivoAvancar = [^\n]*motivoDeBloqueio\(\{ passo: 'revisar',[^}]*\bsimulacao\b/, 'o motivo do Registrar passa pela regra, com a simulação')
+assert.match(jsx, /if \(motivoAvancar\) \{ irAoQueFalta\(\); return \} registrar\(\)/, 'com motivo, o Registrar não gera')
 assert.match(jsx, /motivoDeBloqueio\(\{[^}]*simulacao/)
 
 console.log('prova-2974-frete-combinado-janela: ok')
