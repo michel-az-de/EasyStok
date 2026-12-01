@@ -114,8 +114,9 @@ const visto = { id: 'cli1', revisao: 3, nome: 'Ana', telefone: '11988887777', em
 {
   const jsx = ler('app/NovoPedidoJanela.jsx')
   const cliente = ler('features/novo-pedido/ClienteDoPedido.jsx')
-  assert.match(jsx, /<Modal titulo=\{`Novo pedido de \$\{nome\}`\} telaCheia/)
-  assert.ok(jsx.indexOf('<ClienteDoPedido') < jsx.indexOf('aria-label="Itens do pedido"'), 'o cliente abre o formulário')
+  assert.match(jsx, /<Casca titulo=\{titulo\}[^>]*telaCheia>/)
+  assert.match(jsx, /: Modal\), \[area\]\)/, 'sem a área do Console (Balcão) a casca segue o Modal')
+  assert.ok(jsx.indexOf('<ClienteDoPedido') < jsx.indexOf('>Itens do pedido</h3>'), 'o cliente abre o formulário')
   assert.match(jsx, /antesDeGerar: cadastro\.salvar/)
   assert.match(cliente, /<BuscaComSugestoes /)
   assert.match(cliente, /pedirCelular/)

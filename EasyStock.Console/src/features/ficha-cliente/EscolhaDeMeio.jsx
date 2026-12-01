@@ -22,7 +22,7 @@ import css from './ficha.module.css'
 // "Gerar cobrança e enviar" ou bloco Cobrança). O pedido que nasce pela seleção do link (comanda
 // compartilhada) não leva o troco: o meio ali é o que o cliente escolheu. Pedido já criado no
 // EasyStok não regrava as observações: a tela diz o que ficou gravado ou pede para combinar pela conversa.
-export function EscolhaDeMeio({ escolhido, aoEscolher, pergunta = null, excluir = null, pedido = null, geraAoEscolher = false, conversaId = null }) {
+export function EscolhaDeMeio({ escolhido, aoEscolher, pergunta = null, excluir = null, pedido = null, geraAoEscolher = false, conversaId = null, aoDefinirTroco = null }) {
   const { meiosDePagamento } = useCatalogo()
   const { fonteApi, agora, selecionada } = useAtendimento()
   const { definirTroco } = useAcoes()
@@ -72,7 +72,7 @@ export function EscolhaDeMeio({ escolhido, aoEscolher, pergunta = null, excluir 
             placeholder="Sem troco"
             centavos={pedidoAtual.trocoPara > 0 ? Math.round(pedidoAtual.trocoPara * 100) : null}
             ler={lerMoeda}
-            aoMudar={(centavos) => definirTroco(alvo, centavos ? centavos / 100 : null)}
+            aoMudar={(centavos) => { const troco = centavos ? centavos / 100 : null; if (aoDefinirTroco) aoDefinirTroco(troco); else definirTroco(alvo, troco) }}
           />
         )}
         {pedeTroco && !trocoGravavel && (

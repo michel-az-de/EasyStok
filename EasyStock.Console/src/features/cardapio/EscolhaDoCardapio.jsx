@@ -6,6 +6,7 @@ import { MarcaIcone } from '../../componentes/MarcaIcone'
 import { Pilula } from '../../componentes/Pilula'
 import { Vazio } from '../../componentes/Vazio'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { lerFichaDoPrato } from '../../aplicacao/edicaoCardapio'
 import {
@@ -13,12 +14,14 @@ import {
 } from '../../dominio/cardapio'
 import { cartaDoItem } from '../../dominio/arteCardapio'
 import { agruparApresentacoes } from '../../dominio/apresentacoesDoCardapio'
+import { itemDoEstado, opcoesDoCartao } from '../../dominio/opcoesDoCartao'
 import { SEM_CATEGORIA, agruparPorCategoria, filtrarCardapio, fotoDoItem } from '../../dominio/vitrineCardapio'
 import { moeda } from '../../dominio/formato'
 import { chaveDoToque, comandaTravada, quantidadeNoPedido } from '../../dominio/pedido'
 import { FOTO_NAO_ENVIADA } from '../../dominio/anexos'
 import { LINHA_COMANDA_TRAVADA } from '../../dominio/resumoPedido'
 import css from './cardapio.module.css'
+import cart from './cartoes.module.css'
 
 // Dois papéis na mesma janela, porque são a mesma conversa com o cardápio: ela
 // abre para anotar o pedido e descobre ali que acabou, ou abre para acertar o
@@ -255,6 +258,76 @@ function ItemEscolher({
   )
 }
 
+// #3537 F10b: o saldo do prato em palavra curta, só com o dado que a API traz (`estoque`, de `estoqueAtual`).
+function textoDeDisponibilidade(situacao, item) {
+  if (situacao.chave === 'fora-do-dia') return 'Fora do dia'
+  if (situacao.chave === 'esgotado') return 'Esgotado, mas ainda vende'
+  if (item.estoque == null) return 'Disponível'
+  if (situacao.chave === 'pouco') return `Só ${item.estoque} ${item.estoque === 1 ? 'restante' : 'restantes'}`
+  return `Disponível · ${item.estoque}`
+}
+
+function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, novidade, aoEscolher, aoAjustar, aoEditar, travada, semDestino }) {
+  const [aberto, setAberto] = useState(false)
+  const [item] = itens
+  const doEstado = itemDoEstado(itens)
+  const situacao = situacaoDoItem(doEstado)
+  const opcoes = opcoesDoCartao(itens)
+  // RN-48: o esgotado avisa e sugere outro prato, mas continua vendendo.
+  // Em apresentações agrupadas cada SKU tem o seu saldo: a alternativa vem do SKU que esgotou (#3537 F10d1).
+  const alternativas = itens.flatMap((i) => {
+    const s = situacaoDoItem(i)
+    const alt = s.chave === 'esgotado' || s.chave === 'fora-do-dia' ? alternativasPara(cardapio, i.sku) : []
+    return alt.length ? [{ de: itens.length > 1 ? i.porcao : null, alt }] : []
+  })
+  return (
+    <li data-prato className={`${cart.cartao} ${aberto ? cart.aberto : ''} ${situacao.vendavel ? '' : cart.apagado}`}>
+      <FotoDoItem item={item} className={cart.foto} tamanho={56} />
+      <div className={cart.corpo}>
+        <h4 className={cart.nome}>{nome}{novidade && <Pilula tom="marca" fina>Novidade</Pilula>}</h4>
+        <span className={`${cart.disp} ${css[situacao.tom]}`}>{textoDeDisponibilidade(situacao, doEstado)}</span>
+      </div>
+      <button type="button" className={cart.detalhes} aria-label={`Ingredientes e detalhes de ${nome}`} aria-expanded={aberto} title="Ingredientes e detalhes" onClick={() => setAberto((v) => !v)}>
+        <MarcaIcone nome="informacao" tamanho={20} />
+      </button>
+      <div className={cart.capsulas} role="group" aria-label={'Porções de ' + nome}>
+        {opcoes.map((o) => {
+          const qtd = naComanda(o.produto.sku)
+          const fora = !o.situacao.vendavel || !o.livre || travada || semDestino
+          const rotulo = [nome, o.rotulo].filter(Boolean).join(' ')
+          return (
+            <span key={o.chave} data-capsula className={`${cart.capsula} ${qtd > 0 ? cart.comQtd : ''}`}>
+              <button type="button" className={cart.somar} disabled={fora} title={travada ? LINHA_COMANDA_TRAVADA : undefined}
+                aria-label={`Somar ${rotulo}, ${moeda(o.preco)}${o.aviso ? `, ${o.aviso}` : ''}${qtd > 0 ? `, ${qtd} no pedido` : ''}`} onClick={() => aoEscolher(o.produto)}>
+                {o.rotulo && <span>{o.rotulo}</span>}
+                <b>{moeda(o.preco)}</b>
+                {o.aviso && <small>{o.aviso}</small>}
+                {qtd > 0 ? <span className={cart.qtd}>{qtd}</span> : !fora && <span className={cart.mais}><Icone nome="mais" /></span>}
+              </button>
+              {qtd > 0 && !travada && (
+                <BotaoIcone className={cart.tirar} icone="menos" rotulo={`Tirar uma unidade de ${rotulo}`} disabled={semDestino} onClick={(e) => {
+                  // Tirar a última unidade some com este botão: o foco vai ao somar da mesma cápsula (F10d4).
+                  const somar = qtd === 1 ? e.currentTarget.closest('[data-capsula]')?.querySelector('button') : null
+                  aoAjustar(o.produto.sku, -1)
+                  somar?.focus()
+                }} />
+              )}
+            </span>
+          )
+        })}
+      </div>
+      {alternativas.map((a) => <p key={a.de ?? 'prato'} className={cart.alternativa}>{a.de ? `No lugar de ${a.de}: ` : 'No lugar dele: '}{a.alt.map((x) => x.nome).join(' ou ')}.</p>)}
+      {aberto && <div className={cart.ficha}>{itens.map((i) => {
+        const ficha = <FichaDoItem key={i.sku} item={i} linhas={linhas} aoEditar={aoEditar} adicionais={adicionaisDoItem(cardapio, adicionais, i.sku)} />
+        // Agrupado: cada ficha diz de qual tamanho é (#3537 F10d3).
+        return itens.length > 1
+          ? <section key={i.sku} role="group" aria-label={`Ficha de ${i.porcao}`}><h5 className={cart.nome}>{i.porcao}</h5>{ficha}</section>
+          : ficha
+      })}</div>}
+    </li>
+  )
+}
+
 function rotuloDoEnvio(envioDeFoto, item) {
   if (envioDeFoto.enviando === item.sku) return 'Enviando a foto de ' + item.nome
   if (envioDeFoto.enviado === item.sku) return 'Foto de ' + item.nome + ' enviada'
@@ -283,7 +356,7 @@ export function PorCategoria({ itens, children }) {
 // (seção 9); o toque continua somando, e é o caminho mais rápido.
 function Escolher({
   cardapio, visiveis, linhas, adicionais, pedido, agora, aoEscolher, aoAjustar, envioDeFoto, podeGerir, aoEditar,
-  travada, arrastavel, semDestino,
+  travada, arrastavel, semDestino, variante,
 }) {
   const naComanda = (sku) => quantidadeNoPedido(pedido, sku)
   const mostrar = (item, compacto = false) => {
@@ -294,6 +367,22 @@ function Escolher({
       linhas={linhas} adicionais={adicionais} cardapio={cardapio} novidade={ehNovidade(item, agora)}
       aoEscolher={aoEscolher} aoAjustar={aoAjustar} envioDeFoto={envioDeFoto} podeGerir={podeGerir}
       naComanda={naComanda} aoEditar={aoEditar} travada={travada} arrastavel={arrastavel} semDestino={semDestino} />
+  }
+
+  if (variante === 'cartao') {
+    return (
+      <PorCategoria itens={visiveis}>
+        {(itens) => (
+          <ul className={cart.cartoes}>
+            {agruparApresentacoes(itens).map((grupo) => (
+              <CartaoDoPrato key={grupo.itens[0].sku} itens={grupo.itens} nome={grupo.itens.length === 1 ? grupo.itens[0].nome : grupo.nome}
+                cardapio={cardapio} linhas={linhas} adicionais={adicionais} naComanda={naComanda} novidade={ehNovidade(grupo.itens[0], agora)}
+                aoEscolher={aoEscolher} aoAjustar={aoAjustar} aoEditar={aoEditar} travada={travada} semDestino={semDestino} />
+            ))}
+          </ul>
+        )}
+      </PorCategoria>
+    )
   }
 
   return (
@@ -321,11 +410,12 @@ function Escolher({
  * O "+" soma na conversa de `conversaId`; sem a prop, na conversa aberta. `aoEscolher` e `aoAjustar` trocam
  * esse destino. Sem destino (conversa que não existe, ou só `pedido`), os controles ficam desligados.
  * `arrastavel` exige um DndContext em volta. `children(visiveis)`
- * troca a lista de escolha por outra visão dos pratos filtrados pela mesma busca.
+ * troca a lista de escolha por outra visão dos pratos filtrados pela mesma busca. `variante="cartao"` (#3537 F10b,
+ * só a página do Novo pedido) troca as linhas largas por cartões com foto, cápsulas de porção e disponibilidade.
  */
 export function EscolhaDoCardapio({
   conversaId, pedido, aoEscolher, aoAjustar, arrastavel = false, podeGerir = false, aoEditar, envioDeFoto,
-  acaoSemItens, refDaBusca, children,
+  acaoSemItens, refDaBusca, variante = 'lista', children,
 }) {
   const { cardapio, linhas, adicionais } = useCatalogo()
   const { agora, selecionada, conversas, fonteApi } = useAtendimento()
@@ -387,6 +477,7 @@ export function EscolhaDoCardapio({
             travada={travada}
             arrastavel={arrastavel}
             semDestino={semDestino}
+            variante={variante}
           />
         )}
       </div>

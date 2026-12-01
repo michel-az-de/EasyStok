@@ -122,7 +122,7 @@ await confere('só o número do WhatsApp não promete recibo (a API recusa com s
   assert.equal(dominio.avisoAoCliente({ ...base, meio: 'pix' }).enviarAoCliente, true, 'o link segue pela conversa')
 })
 await confere('o motivo aparece antes de gerar e na tela de sucesso', () => {
-  assert.match(tela, /!semCelular && aviso\.motivo &&/)
+  assert.match(tela, /!semCelular && !semCliente && aviso\.motivo &&/)
   assert.match(tela, /motivoDoAviso: aviso\.motivo/)
   assert.match(sucesso, /registrado\.motivoDoAviso \?\? 'A cliente não será avisada\.'/)
 })

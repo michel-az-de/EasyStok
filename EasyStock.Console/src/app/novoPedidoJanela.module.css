@@ -1,6 +1,3 @@
-/* #3537 F4c: cardápio com foto e pedido ficam lado a lado só quando os dois cabem. */
-.colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--e-4); align-items: start; }
-.colunas > * { min-width: 0; }
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
 .lista li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2); }
 .lista small { font-size: var(--t-micro); color: var(--tinta-2); }
@@ -15,19 +12,25 @@
   font-family: var(--f-dado); font-size: var(--t-forte); font-variant-numeric: tabular-nums;
 }
 .toque44 { min-width: 44px; min-height: 44px; }
-.linhaRevisao { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(5.5em, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--e-2); }
-.linhaRevisao dt { color: var(--tinta-2); }
+/* F10b: rótulo em cima e valor embaixo, "Alterar" ao lado nas duas linhas; o valor nunca é espremido pelo rótulo. */
+.linhaRevisao { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--e-2); row-gap: 0; align-items: center; }
+.linhaRevisao dt { grid-column: 1; color: var(--tinta-2); font-size: var(--t-apoio); }
+.linhaRevisao dd { grid-column: 1 / -1; grid-row: 2; }
+.linhaRevisao > button, .linhaRevisao > span { grid-column: 2; grid-row: 1; }
+.linhaTotal dt { font-size: var(--t-forte); color: var(--tinta); }
+.linhaTotal dd { grid-column: 2; grid-row: 1; }
 .pendente { color: var(--erro); }
 .resumo { display: grid; grid-template-columns: 1fr auto; gap: var(--e-2); margin: 0; font-size: var(--t-forte); }
 .resumo dd { margin: 0; font-weight: 700; }
-.subtitulo { margin: var(--e-4) 0 var(--e-2); font-size: var(--t-forte); }
+.subtitulo { margin: var(--e-2) 0 var(--e-1); font-size: var(--t-forte); }
 .tituloDosItens { margin: 0 0 var(--e-2); font-size: var(--t-forte); scroll-margin-top: var(--e-3); }
-.opcoes { display: grid; gap: var(--e-2); margin-top: var(--e-3); }
+.opcoes { display: grid; gap: var(--e-2); margin-top: var(--e-2); }
 .opcoes > :is(button, span) { justify-self: start; }
 .pagamento { display: grid; gap: var(--e-2); }
 .semCampo { visibility: hidden; }
 .enviar { display: flex; gap: var(--e-2); align-items: center; margin-right: auto; min-height: var(--toque); }
-.linhaRevisao dd { margin: 0; text-align: right; }
+.linhaRevisao dd { margin: 0; text-align: left; }
+.linhaTotal dd { text-align: right; }
 .enviar input { width: 20px; height: 20px; accent-color: var(--marca); }
 .faixa { margin: 0 auto 0 0; align-self: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .atalho { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -36,17 +39,44 @@
 .aviso { display: block; padding: var(--e-3); color: var(--tinta); background: var(--alerta-pastel); border: var(--b-1) solid var(--alerta); border-radius: var(--r-1); }
 .erro { color: var(--erro); }
 .vazio { margin: 0; color: var(--tinta-2); }
-@media (max-width: 759px) { .colunas { grid-template-columns: 1fr; } .faixa, .motivo { flex: 1 0 100%; } .atalho { width: 100%; } }
-.formulario { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--e-4); align-items: start; }
-.principal { display: grid; gap: var(--e-4); min-width: 0; }
-.secao { min-width: 0; margin: 0; border: 0; padding: 0; }
-/* #3537 F8a: no computador a conferência acompanha a rolagem sem passar da área visível (a tela menos título e rodapé). */
-.resumoFixo { position: sticky; top: 0; max-height: calc(100dvh - 13rem); display: grid; gap: var(--e-2); align-content: start; min-width: 0; padding: var(--e-3); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1); background: var(--papel); overflow-y: auto; }
 .motivo { margin: 0; color: var(--tinta-2); }
-/* No celular ela fecha o formulário, sem ficar fixa por cima dele: quem fica à mão é o rodapé da janela. */
-@media (max-width: 759px) { .formulario { grid-template-columns: minmax(0, 1fr); } .resumoFixo { position: static; max-height: none; } .listaDoResumo { padding-bottom: var(--e-2); border-bottom: var(--b-1) solid var(--linha); } }
-@media (min-width: 760px) { .listaDoResumo { display: none; } }
+@media (max-width: 759px) { .faixa, .motivo { flex: 1 0 100%; } .atalho { width: 100%; } }
+
+/* #3537 F10: o recipiente é a largura de referência da página (`@container pedido`). Uma coluna no celular; duas na
+   largura média; três na larga, com o cardápio e o centro rolando por conta própria e o resumo fixo. */
+.recipiente { container: pedido / inline-size; flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--e-3); }
+.formulario { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--e-3); }
+/* F11: em coluna, o `flex: 1 0 100%` do aviso viraria altura e ele cobriria a tela. */
+.recipiente > .aviso, .formulario > .aviso, .formulario > .erro { flex: none; margin: 0; }
+.tres { flex: 1 0 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "cardapio" "centro" "resumo"; gap: var(--e-4); align-items: start; }
+.cardapio { grid-area: cardapio; min-width: 0; }
+/* A busca e a lista trazem 16 px de recuo próprio; aqui alinham à margem do formulário. */
+.cardapio > label { margin-inline: 0; }
+.cardapio > label + div { padding-inline: 0; }
+.centro { grid-area: centro; min-width: 0; display: grid; gap: var(--e-3); align-content: start; }
+.resumoFixo { grid-area: resumo; min-width: 0; display: grid; gap: var(--e-2); align-content: start; padding: var(--e-3); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1); background: var(--papel); }
+.entrega { min-width: 0; }
+/* F10b: o bloco da janela alinha à mesma margem dos outros títulos da coluna (o bloco traz 16 px de recuo próprio). */
+.entrega section { padding-inline: 0; }
+.listaDoResumo { padding-bottom: var(--e-2); border-bottom: var(--b-1) solid var(--linha); }
+@container pedido (min-width: 760px) {
+  .tres { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cardapio centro" "cardapio resumo"; grid-template-rows: auto 1fr; }
+  .listaDoResumo { display: none; }
+}
+@container pedido (min-width: 1100px) {
+  .tres { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 380px); grid-template-areas: "cardapio centro resumo"; }
+}
+/* Na página (corpo rolável) as três colunas ocupam o que sobra da altura, nunca menos de 320 px: se o topo (comanda, aviso)
+   crescer, o corpo da página rola e as colunas não encolhem a zero. No Balcão (Modal) a altura é natural e o Modal rola. */
+@container pedido (min-width: 1100px) {
+  [data-corpo-da-pagina] .tres { contain: size; flex: 1 1 auto; min-height: 320px; grid-template-rows: minmax(0, 1fr); }
+  [data-corpo-da-pagina] .cardapio, [data-corpo-da-pagina] .centro { min-height: 0; max-height: 100%; overflow-y: auto; }
+  /* F10d4: o overflow recortava o anel de foco (2 px + 3 px de afastamento) dos controles de largura cheia; a folga dentro e a margem negativa fora se anulam e só valem enquanto há foco por teclado: em repouso nada muda. */
+  [data-corpo-da-pagina] .cardapio:has(:focus-visible), [data-corpo-da-pagina] .centro:has(:focus-visible) { padding-inline: 5px; margin-inline: -5px; }
+  [data-corpo-da-pagina] .resumoFixo { align-self: start; max-height: 100%; overflow-y: auto; }
+}
 
 /* #3537 F5/F8c: comanda aberta do cliente, a decisão que trava o pedido: cores de alerta, sem borda so a esquerda (D14). */
 .comanda { display: grid; gap: var(--e-2); padding: var(--e-3); color: var(--tinta); background: var(--alerta-pastel); border: var(--b-1) solid var(--alerta); border-radius: var(--r-1); }
 .comanda > div { display: flex; flex-wrap: wrap; gap: var(--e-2); }
+.nota { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }

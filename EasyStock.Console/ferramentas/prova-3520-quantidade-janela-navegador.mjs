@@ -47,26 +47,26 @@ try {
     page.setDefaultTimeout(12000)
     page.on('pageerror', (e) => erros.push(e.message))
     const tocar = (alvo) => (toque ? alvo.tap() : alvo.click())
-    const janela = page.getByRole('dialog', { name: 'Novo pedido de Ana Paula' })
+    const janela = page.getByRole('region', { name: 'Novo pedido de Ana Paula', exact: true })
     const campo = janela.getByRole('textbox', { name: 'Unidades de Bolo de pote' })
     async function abrir() {
       await page.goto(`${URL_CONSOLE}/#/m/cadastros/pedidos`)
       await tocar(page.getByRole('button', { name: 'Novo pedido', exact: true }))
-      const escolha = page.getByRole('dialog', { name: 'Novo pedido', exact: true })
+      const escolha = page.getByRole('region', { name: 'Novo pedido', exact: true })
       await escolha.getByRole('combobox', { name: 'Buscar cliente' }).fill('ana')
       await tocar(escolha.getByRole('option', { name: /Ana Paula/ }))
       await janela.waitFor()
     }
     await abrir()
-    await tocar(janela.getByRole('button', { name: /Somar Bolo de pote no pedido/ }))
+    await tocar(janela.getByRole('button', { name: /^Somar Bolo de pote, R\$/ }))
     assert.equal(await campo.inputValue(), '1')
 
     // Tocar seleciona tudo; Continuar logo depois de digitar leva o digitado.
     await tocar(campo); await page.keyboard.type('150')
     assert.equal(await campo.inputValue(), '150', `substitui o valor (${largura})`)
-    await tocar(janela.getByRole('heading', { name: 'Entrega e pagamento' }))
+    await tocar(janela.getByRole('heading', { name: 'Entrega', exact: true }))
     await janela.getByText('150 itens', { exact: false }).waitFor()
-    await janela.getByRole('heading', { name: 'Endereço de entrega' }).waitFor()
+    await janela.getByRole('textbox', { name: 'Endereço de entrega', exact: true }).waitFor()
     // F4a: sem passos, não há Voltar; o campo segue na tela
     assert.equal(await campo.inputValue(), '150')
 

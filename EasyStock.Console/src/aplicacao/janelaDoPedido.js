@@ -5,6 +5,7 @@ import { identidadeDaEdicao } from '../dominio/identidadeDaEdicao'
 import { SEM_CELULAR } from '../dominio/novoPedido'
 import { pedidoEncerrado } from '../dominio/pedido'
 import { temRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
+import { SEM_CLIENTE, temEscolhas } from './montagemSemCliente'
 
 // #2921: regras puras da janela "Novo pedido" na tela. A montagem mora em `conversas[].pedido` do Provider (o mesmo
 // lugar da comanda do Balcão), na conversa da janela: o "+" soma sempre nela, qualquer que seja a `selecionada`.
@@ -35,16 +36,23 @@ export function remontarNaJanela(acoes, janela, itens, cardapio) {
 
 // Registrar: `gerarPedido` devolve `{ erro }` na recusa. Sucesso fecha a janela e apaga o rascunho; falha mantém tudo.
 // #3537: `antesDeGerar` salva o cadastro mudado na tela; a recusa dele (inclusive 409) não gera pedido.
-export async function registrarDaJanela({ acoes, janela, meio, enviarAoCliente = true, enderecoId = null, antesDeGerar, aoRegistrar }) {
+export async function registrarDaJanela({ acoes, janela, meio, enviarAoCliente = true, enderecoId = null, clienteId = null, antesDeGerar, aoRegistrar }) {
   if (!janela?.conversaId) return { erro: 'Abra o Novo pedido de novo.' }
   const antes = await antesDeGerar?.()
   if (antes?.erro) return { erro: antes.erro }
-  const resposta = await acoes.gerarPedido(janela.conversaId, meio ?? null, enviarAoCliente, ...(enderecoId ? [{ enderecoId }] : []))
+  const extras = { ...(enderecoId ? { enderecoId } : {}), ...(clienteId ? { clienteId } : {}) }
+  const resposta = await acoes.gerarPedido(janela.conversaId, meio ?? null, enviarAoCliente, ...(enderecoId || clienteId ? [extras] : []))
   // #2978: o erro aparece uma vez, junto do Registrar; o aviso do provedor (e a barra de cima) repetiria o mesmo texto.
   if (resposta?.erro) acoes.fecharAvisoApi?.()
-  if (resposta?.erro) return { erro: faltaEndereco({ status: 409, message: resposta.erro }) ? `${resposta.erro} Volte ao passo Entrega e pagamento e cadastre o endereço.` : resposta.erro }
+  if (resposta?.erro) return { erro: faltaEndereco({ status: 409, message: resposta.erro }) ? `${resposta.erro} Volte ao passo Entrega e pagamento e cadastre o endereço.` : resposta.erro, ...(resposta.incerto ? { incerto: true } : {}) }
   // `criarPedido` devolve undefined quando não há pedido a criar ou a conversa já tem um: nada foi registrado.
-  if (!resposta) return { erro: 'Não consegui confirmar o pedido. Confira em Pedidos antes de tentar de novo; a montagem foi mantida.' }
+  // #3537 F12: sem `pedidoId` não há pedido a mostrar nem a receber; a tela seguiria esperando um lançamento que nunca começa.
+  if (!resposta?.pedidoId) return { erro: 'Não consegui confirmar o pedido. Confira em Pedidos antes de tentar de novo; a montagem foi mantida.', incerto: true }
+  // #3537: sem o id do POST, o pedido aberto que a releitura achou pode ser um antigo: nada é registrado, recebido nem apagado.
+  if (resposta.semConfirmacao) {
+    acoes.fecharAvisoApi?.()
+    return { erro: 'Não foi possível confirmar se este pedido foi criado. Já existe um pedido aberto, que pode ser este ou outro. Confira o número e os itens antes de receber ou registrar de novo.', incerto: true }
+  }
   aoRegistrar?.(resposta)
   return { ok: true, pedido: resposta }
 }
@@ -149,14 +157,16 @@ export async function cadastrarCelularDaJanela({ acoes, conversa, texto }) {
 }
 
 export function rascunhoDaMontagem(janela, pedido, passo = 'itens', cardapio = [], { entrega, endereco, enderecoCadastrado } = {}) {
-  if (!janela?.clienteId || !pedido?.itens?.length) return null
+  // #3537 F11: só a montagem sem cliente se guarda sem itens, quando já tem escolhas (janela, pagamento, troco).
+  if (!janela?.clienteId || (!pedido?.itens?.length && !(janela.clienteId === SEM_CLIENTE && temEscolhas(pedido)))) return null
   return {
     clienteId: janela.clienteId,
     nome: janela.nome ?? '',
     passo,
-    itens: pedido.itens.map((l) => ({ sku: l.sku, qtd: l.qtd, obs: l.obs ?? '', nome: itemPorSku(cardapio, l.sku)?.nome ?? null })),
+    itens: (pedido.itens ?? []).map((l) => ({ sku: l.sku, qtd: l.qtd, obs: l.obs ?? '', nome: itemPorSku(cardapio, l.sku)?.nome ?? null })),
     janela: pedido.janela ?? null,
     meio: pedido.meio ?? null,
+    ...(pedido.trocoPara > 0 ? { trocoPara: pedido.trocoPara } : {}),
     entrega: entrega ?? pedido.entrega ?? 'entrega',
     endereco: endereco ?? null,
     enderecoCadastrado: enderecoCadastrado ?? null,
@@ -175,7 +185,7 @@ export function restaurarRascunho(rascunho, cardapio) {
       avisos.push(`${prato?.nome ?? linha.nome ?? 'Um item'} saiu do cardápio e foi tirado do pedido`)
     } else itens.push(linha)
   }
-  return { itens, avisos, passo: rascunho?.passo ?? 'itens', janela: rascunho?.janela ?? null, meio: rascunho?.meio ?? null,
+  return { itens, avisos, passo: rascunho?.passo ?? 'itens', janela: rascunho?.janela ?? null, meio: rascunho?.meio ?? null, trocoPara: rascunho?.trocoPara ?? null,
     entrega: rascunho?.entrega ?? 'entrega', endereco: rascunho?.endereco ?? null,
     enderecoCadastrado: rascunho?.enderecoCadastrado ?? null, ...(rascunho?.enderecoId !== undefined ? { enderecoId: rascunho.enderecoId } : {}) }
 }
@@ -211,6 +221,7 @@ const DESTINOS_DO_BLOQUEIO = [
   [/^(Some ao menos um item|Carregando o cardápio|O cardápio não carregou|Loja online desligada)/, 'cardapio'],
   [/^Tire do pedido/, 'itens'],
   [/^Escolha como recebeu/, 'pagamento'],
+  [/^Escolha o cliente/, 'cliente'],
 ]
 export const campoDoBloqueio = (motivo) => DESTINOS_DO_BLOQUEIO.find(([padrao]) => padrao.test(motivo ?? ''))?.[1] ?? null
 

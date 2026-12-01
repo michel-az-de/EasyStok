@@ -131,7 +131,7 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
       {operacao
         ? <main className={css.operacao} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label={tela?.rotulo ?? modulo.nome}><LimiteDeErro parte={tela?.rotulo ?? modulo.nome}>{children}</LimiteDeErro></main>
         : (
-          <main className={css.ajuste} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label={tela?.rotulo ?? modulo.nome}>
+          <main className={css.ajuste} tabIndex={-1} data-inicio-tela id="conteudo-principal" data-area-do-pedido aria-label={tela?.rotulo ?? modulo.nome}>
             <div className={css.folha}>
               {tela ? (
                 <>

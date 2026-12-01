@@ -3,11 +3,13 @@ import {
   FORMA_NA_ENTREGA, FORMA_ONLINE, corpoDoPedido, formaDoMeio, gerarPedido, janelaDoId, listarJanelas, obterPedido, pedidoDaApi,
   reemitirCobranca, conferirPagamentoOnline, trocarFormaPagamento, desfazerPagamentoManual, cancelarPedido, trocarJanelaPedido, STATUS_DO_PASSO,
 } from '../../infra/api/comandaApi'
+import { apagarRascunhoDoPedido, escolhasDe } from '../../infra/api/rascunhosDoPedido'
+import { lerSessao } from '../../infra/api/sessao'
 import { mudarStatusKds } from '../../infra/api/kdsApi'
 import { aprovarPedido as aprovarPedidoApi } from '../../infra/api/entregasApi'
 import { MOTIVO_BAIXA_SEM_APROVACAO, aguardaAprovacao, baixaEsperaAprovacao, situacaoDaCobranca } from '../../dominio/cobranca'
 import { pedeConfirmacaoDoSaldo, ultimoPagamentoApi } from '../../dominio/pagamento'
-import { motivoDoPedidoNaoCriado } from '../../dominio/pedido'
+import { motivoDoPedidoNaoCriado, pedidoEncerrado } from '../../dominio/pedido'
 import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido } from '../../dominio/pedidosCadastro'
 import { criarRegistroDePagamento } from '../pagamentoDoPedido'
 import { SO_NO_EASYSTOK, textoNaoLigado } from './naoLigadas'
@@ -155,7 +157,8 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     if (!pedidoCriado(id) && criadoSemRecarga.has(id)) {
       const { pedidoId } = criadoSemRecarga.get(id)
       return recarregar(id).then((atual) => {
-        if (!atual?.pedidoId) return aindaAtualizando(id, pedidoId)
+        // #3537: o EasyStok ainda pode devolver o pedido anterior; só o id que o POST criou vale.
+        if (atual?.pedidoId !== pedidoId) return aindaAtualizando(id, pedidoId)
         criadoSemRecarga.delete(id)
         limparAviso()
         return atual
@@ -177,8 +180,11 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       return { erro }
     }
     const corpo = { ...corpoDoPedido({ ...pedido, meio: meio ?? pedido.meio }), enviarAoCliente }
+    // #3537 F16: pedido confirmado, aqui ou no Novo pedido: as escolhas guardadas sem itens não voltam no próximo.
+    const esquecerEscolhas = () => apagarRascunhoDoPedido(lerSessao(), escolhasDe(identidade.clienteId))
     return gerarPedido(id, corpo).then(
       (gerado) => {
+        esquecerEscolhas()
         // Mercado Pago fora: o pedido nasce sem link e nada o emite sozinho (#1287).
         const faltas = []
         if (!gerado?.cobranca && corpo.forma === FORMA_ONLINE) {
@@ -197,7 +203,11 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
         else if (!enviarAoCliente) avisar(gerado?.cobranca?.linkPagamento
           ? 'Pedido e cobrança criados sem envio. Abra Pagamento para copiar o link ou usar uma mensagem padrão do WhatsApp.'
           : 'Pedido e cobrança criados sem envio. Confira a forma de recebimento em Pagamento.')
-        return recarregar(id).catch(() => {
+        // #3537: a releitura pode ainda trazer o pedido anterior; só vale o id que o POST criou.
+        return recarregar(id).then((atual) => {
+          if (gerado?.pedidoId && atual?.pedidoId !== gerado.pedidoId) throw new Error('releitura de outro pedido')
+          return atual
+        }).catch(() => {
           if (gerado?.pedidoId) criadoSemRecarga.set(id, { pedidoId: gerado.pedidoId, numero: pedido.numero })
           avisar(aviso ? `${aviso} Atualizando a tela…` : 'Pedido criado no EasyStok, atualizando a tela…')
           return gerado?.pedidoId ? { pedidoId: gerado.pedidoId, atualizando: true } : undefined
@@ -206,12 +216,15 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       (erro) => {
         if (!erro.status || erro.status >= 500 || (erro.status === 409 && !RECUSA_DEFINITIVA.has(erro.codigo))) {
           const mensagem = 'Não foi possível confirmar se o pedido foi criado. Aguarde a atualização da conversa antes de reenviar.'
-          const incerto = () => { avisar(mensagem); return { erro: mensagem } }
+          const incerto = () => { avisar(mensagem); return { erro: mensagem, incerto: true } }
           return recarregar(id).then((atual) => {
-            if (!atual?.pedidoId) return incerto()
+            // #3537: a conversa guarda o último pedido mesmo entregue ou cancelado; ele não é o que acabou de ser pedido.
+            if (!atual?.pedidoId || pedidoEncerrado(atual)) return incerto()
+            // #3537: aberto também pode ser um pedido antigo que a tela não leu. Quem recebe, manda recibo ou apaga
+            // rascunho logo depois (o Novo pedido) não pode tratá-lo como o que acabou de pedir.
             limparAviso()
             avisar('Pedido encontrado. Confira a cobrança e o envio do resumo.')
-            return atual
+            return { ...atual, semConfirmacao: true }
           }).catch(incerto)
         }
         const mensagem = motivoDoPedidoNaoCriado(erro)
@@ -413,8 +426,14 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     carregarJanelasComanda: (itens, data = '') => listarJanelas({ itens, dataInicio: data || null, dataFim: data || null }),
 
     // #3537: o Novo pedido manda o endereço salvo escolhido; ele entra no corpo só deste registro.
-    gerarPedido: (id, meio = null, enviarAoCliente = true, { enderecoId } = {}) => {
+    gerarPedido: (id, meio = null, enviarAoCliente = true, { enderecoId, clienteId } = {}) => {
       const pedido = pedidoDe(id)
+      // A conversa pode passar a outra pessoa com o Novo pedido aberto: o pedido só sai para quem está na tela.
+      // `criarPedido` confere a comanda com a conversa; aqui, a conversa com a tela. As duas juntas fecham as três.
+      const dono = estadoRef.current.conversas.find((c) => c.id === id)?.clienteId
+      if (clienteId && dono !== clienteId) {
+        return Promise.resolve({ erro: 'Esta conversa agora é de outra pessoa. O pedido não foi registrado. Feche e abra o Novo pedido de novo.' })
+      }
       return criarPedido(id, meio, enviarAoCliente, enderecoId && pedido ? { ...pedido, enderecoId } : pedido)
     },
 

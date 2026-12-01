@@ -6,7 +6,7 @@ const jsx = fonte('app/NovoPedidoJanela.jsx')
 
 // #3537 F4c: a busca é a do cardápio de escolha (#3536); a frase mora lá.
 await caso('05a. busca sem resultado diz o que buscou', () => {
-  assert.match(jsx, /<EscolhaDoCardapio pedido=\{pedido\}/)
+  assert.match(jsx, /<EscolhaDoCardapio variante="cartao" pedido=\{pedido\} aoEscolher=\{somarDoCardapio\}/)
   assert.match(fonte('features/cardapio/EscolhaDoCardapio.jsx'), /Nada com &ldquo;\{busca\.trim\(\)\}&rdquo; no cardápio/)
 })
 await caso('05b. cardápio carregando mostra EsqueletoDeLista', () => {
