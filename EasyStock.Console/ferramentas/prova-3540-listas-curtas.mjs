@@ -24,7 +24,8 @@ mkdirSync(capturas, { recursive: true })
 const ANTES = {
   390: { itens: 7875, receitas: 7264, mista: 8796 },
   360: { itens: 8366, receitas: 7317, mista: 9764 },
-  // #3555: em 1366 Receitas ganhou resumo, busca e filtros; a base dela passa a ser a medida desta mudança.
+  // #3555: em 1366 Receitas ganhou resumo, busca e filtros; a base de receitas e a da mista (que as inclui) passam a ser
+  // as medidas desta mudança.
   1366: { itens: 2424, receitas: 2376, mista: 2871 },
   1912: { itens: 2325, receitas: 2258, mista: 2262 },
 }

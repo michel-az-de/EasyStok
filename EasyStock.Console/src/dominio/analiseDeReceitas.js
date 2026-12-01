@@ -18,7 +18,7 @@ const semValor = (motivo) => ({ custo: null, motivo })
 
 // O custo da unidade vendida: em porções, o custo por porção do EasyStok; em peso ou volume, o custo total (e não o
 // por kg, que vem arredondado) na proporção do tamanho do prato.
-function custoDaUnidade(receita, prato, tamanho, tamanhos) {
+function custoDaUnidade(receita, prato, tamanho, variosTamanhos) {
   if (receita.unidadeRendimento === 'Un') {
     return receita.custoPorRendimento == null ? semValor(null) : { custo: Number(receita.custoPorRendimento), motivo: null }
   }
@@ -27,7 +27,7 @@ function custoDaUnidade(receita, prato, tamanho, tamanhos) {
   const rendimento = positivo(receita.rendimento)
   if (!medida || !rendimento) return semValor('confira o rendimento')
   if (!prato) return semValor('sem os dados do cardápio')
-  if (tamanhos > 0) return semValor('vários tamanhos')
+  if (variosTamanhos) return semValor('vários tamanhos')
   if (!tamanho) return semValor('tamanho do prato não lido')
   const [grandeza, fator] = medida
   if (tamanho.grandeza !== grandeza) {
@@ -37,20 +37,22 @@ function custoDaUnidade(receita, prato, tamanho, tamanhos) {
 }
 
 function analisarPrato(receita, prato) {
-  // O preço da gestão é o menor entre os tamanhos: com porções, não há preço por kg nem margem.
+  // O preço da gestão é o menor entre os tamanhos: com mais de um, não há preço por kg nem margem. Com uma porção só,
+  // o preço e o texto do tamanho são os dela.
   const tamanhos = Math.max(Number(receita.porcoes) || 0, Number(prato?.porcoes) || 0)
+  const variosTamanhos = tamanhos > 1
   const preco = positivo(prato?.preco)
   const tamanho = tamanhoDoTexto(prato?.porcao)
-  const precoPorBase = preco != null && tamanho && tamanhos === 0
+  const precoPorBase = preco != null && tamanho && !variosTamanhos
     ? { valor: preco * 1000 / tamanho.valor, unidade: tamanho.grandeza === 'massa' ? 'kg' : 'L' }
     : null
   const com = temReceita(receita)
-  const { custo, motivo: motivoDoCusto } = com ? custoDaUnidade(receita, prato, tamanho, tamanhos) : semValor(null)
+  const { custo, motivo: motivoDoCusto } = com ? custoDaUnidade(receita, prato, tamanho, variosTamanhos) : semValor(null)
   const custoIncompleto = com && (receita.unidadeRendimento === 'Un' ? receita.custoPorRendimento : receita.custoTotal) == null
-  const motivoDaMargem = custo == null ? null : !prato ? 'sem os dados do cardápio' : tamanhos > 0 ? 'vários tamanhos' : preco == null ? 'sem preço' : null
+  const motivoDaMargem = custo == null ? null : !prato ? 'sem os dados do cardápio' : variosTamanhos ? 'vários tamanhos' : preco == null ? 'sem preço' : null
   const margem = custo != null && motivoDaMargem == null ? preco - custo : null
   return {
-    receita, sku: receita.sku, nome: receita.nome, temReceita: com, tamanhos, preco, precoPorBase, custo, custoIncompleto,
+    receita, sku: receita.sku, nome: receita.nome, temReceita: com, tamanhos, variosTamanhos, preco, precoPorBase, custo, custoIncompleto,
     margem, margemPct: margem == null ? null : margem / preco * 100,
     peloPeso: custo != null && receita.unidadeRendimento !== 'Un',
     grandeza: tamanho?.grandeza ?? null,

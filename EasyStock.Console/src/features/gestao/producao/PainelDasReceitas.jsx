@@ -72,7 +72,7 @@ function Custo({ analise, motivo }) {
 }
 
 export function CelulasDaAnalise({ analise, cardapioPendente }) {
-  const { receita: r, temReceita, preco, precoPorBase, tamanhos, custo, margem, margemPct } = analise
+  const { receita: r, temReceita, preco, precoPorBase, variosTamanhos, custo, margem, margemPct } = analise
   const motivo = cardapioPendente ? null : analise.motivo
   const semMargem = custo == null
   return (
@@ -89,7 +89,7 @@ export function CelulasDaAnalise({ analise, cardapioPendente }) {
         <span>
           <span className={tabela.valor}>{preco == null ? '-' : moeda(preco)}</span>
           {precoPorBase && <span className={tabela.porBase}>{`${moeda(precoPorBase.valor)}/${precoPorBase.unidade}`}</span>}
-          {preco != null && tamanhos > 0 && <span className={tabela.porBase}>menor preço</span>}
+          {preco != null && variosTamanhos && <span className={tabela.porBase}>menor preço</span>}
         </span>
       </td>
       <td className={`${tabela.numero} ${tabela.metrica} ${tabela.custo}`} data-rotulo={temReceita && !analise.custoIncompleto ? 'Custo' : undefined}>
