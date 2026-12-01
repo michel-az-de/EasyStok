@@ -29,7 +29,7 @@ assert.equal(clienteSemNome({ nome: 'Cliente WhatsApp', telefone: '+551198888777
 assert.equal(clienteSemNome({ nome: 'Maria', telefone: '+5511988887777' }), false)
 assert.equal(nomeDaConversa({ nome: 'Cliente WhatsApp', contato: '5511988887777' }), '+55 (11) 98888-7777')
 assert.equal(nomeDaConversa({ nome: 'Cliente WhatsApp', contato: 'sem telefone' }), 'Cliente WhatsApp')
-for (const arquivo of ['features/gestao/cadastros/PainelCadastros.jsx', 'features/gestao/cadastros/EscolherClienteDoPedido.jsx', 'features/gestao/cadastros/ResumoDoCliente.jsx']) {
+for (const arquivo of ['features/gestao/cadastros/PainelCadastros.jsx', 'features/novo-pedido/ClienteDoPedido.jsx', 'features/gestao/cadastros/ResumoDoCliente.jsx']) {
   assert.match(fonte(arquivo), /nomeExibido\(/, `${arquivo} usa nomeExibido`)
 }
 assert.match(fonte('features/ficha-cliente/CartaoDoCliente.jsx'), /nomeDaConversa\(conversa\)/)
@@ -40,7 +40,10 @@ assert.match(historico, /Use Novo pedido para começar/)
 assert.match(historico, />Novo pedido<\/Botao>/)
 
 // E1-15
-assert.doesNotMatch(fonte('features/gestao/cadastros/EscolherClienteDoPedido.jsx'), /no Atendimento/)
+assert.doesNotMatch(fonte('features/novo-pedido/ClienteDoPedido.jsx'), /no Atendimento/)
+// #3537 F8c: as opções do combo saem do domínio e seguem a mesma regra de nome.
+const { opcaoDoCliente } = await import('../src/dominio/novoPedido.js')
+assert.equal(opcaoDoCliente({ id: 'c', nome: 'Cliente WhatsApp', telefone: '+5511988887777' }).rotulo, 'LD · +55 (11) 98888-7777')
 
 // E1-16: o rótulo vale para o estado. Com o Assistente desligado, ele não responde.
 const ligado = { id: 'c1', estado: 'Aberto', mensagens: [] }

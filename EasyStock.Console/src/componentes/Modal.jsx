@@ -42,11 +42,13 @@ const abertas = []
 
 export function Modal({
   titulo, descricao, aoFechar, rodape, largura, className, focarCampo = false, segurarFechamento = false, confirmarDescarte = false, children,
+  // #3537: `telaCheia` ocupa a janela inteira; `focoDeVolta` é para quem remonta a janela e quer o foco na origem.
+  telaCheia = false, focoDeVolta,
 }) {
   const id = useId()
   const dialogoRef = useRef(null)
   // Capture antes do commit: um campo com autoFocus já terá foco quando o efeito rodar.
-  const focoAnterior = useRef(typeof document === 'undefined' ? null : document.activeElement)
+  const focoAnterior = useRef(focoDeVolta ?? (typeof document === 'undefined' ? null : document.activeElement))
   const aoFecharRef = useRef(aoFechar)
   const segurarRef = useRef(segurarFechamento)
   const descarteRef = useRef(confirmarDescarte)
@@ -164,7 +166,7 @@ export function Modal({
   return (
     <dialog
       ref={dialogoRef}
-      className={[css.caixa, className].filter(Boolean).join(' ')}
+      className={[css.caixa, telaCheia && css.telaCheia, className].filter(Boolean).join(' ')}
       style={largura ? { width: LARGURAS_DO_MODAL[largura] ?? largura } : undefined}
       aria-labelledby={`${id}-titulo`}
       aria-describedby={descricao ? `${id}-descricao` : undefined}

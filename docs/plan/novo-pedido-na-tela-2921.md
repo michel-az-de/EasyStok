@@ -151,3 +151,21 @@ A spec `docs/plan/relacionamento-cliente-3237.md` (issue mãe #3237) muda uma pe
 - O critério de abandono da seção 9 continua valendo.
 
 O resto desta spec segue como está.
+
+## 15. Emenda (#3537, 30/11/2026)
+
+Pedido do Felipe (30/11): Novo pedido em tela cheia. Muda esta spec no que segue; o resto continua valendo, em especial os princípios da seção 3 e a seção 8.
+
+- Um formulário único em diálogo de tela cheia substitui a janela em 5 passos (seções 5 e 6). A hash não muda e o rascunho por cliente continua.
+- O rodapé fixo leva só a faixa, o erro, o motivo do bloqueio e o botão; as escolhas ficam no formulário. A faixa leva às linhas do pedido e o botão bloqueado, ao que falta. No computador o painel ao lado é só de conferência, sem repetir a lista; no celular ele fecha o formulário. "Alterar" foca o campo da linha.
+- Cliente por palavra-chave (nome, telefone ou documento) no canto superior esquerdo. Cada opção mostra LD (lead, sem pedido) ou CL (cliente). Escolher carrega dados e endereços; o endereço escolhido segue como `enderecoId`.
+- Salvar o cadastro lê o detalhe antes e preserva e-mail, documento e observações. Conflito (409) não gera pedido.
+- Itens no cardápio com foto, porções com preço e disponibilidade (componente da #3536). Item indisponível aparece e não soma; a porção não troca sozinha. O preço do prato é o da porção que o "+" soma, e cada linha mostra o seu valor na conferência e no pedido registrado.
+- Só entrega; retirada fica fora. Escolher a janela preenche a data.
+- A tela só afirma o que é verdade: sem cliente nada fica "carregando", e o frete só diz "Calculando…" com cálculo em curso.
+- Cadastro sem celular pede o celular. Pedido em andamento mostra o motivo e barra o novo.
+- Comanda aberta: a tela avisa e oferece usar ou descartar (descarte pela #3538). A comanda usada é descartada depois do registro.
+- A cozinha mantém a regra de pagamento. "Pago agora" toma o lugar da forma de pagamento, gera o pedido como pago na entrega, com a mesma chave, e lança o recebimento na forma escolhida uma única vez.
+- Aviso ao cliente só com telefone: link de pagamento no online, recibo em PDF nos demais.
+- Ao gerar: recibo e canhoto imprimíveis, com a situação na cozinha e na agenda. O pagamento aparece acima do aviso ao cliente, há uma ação principal por estado e o recibo que falhou fica com cara de pendência. Lead vira cliente ao gerar (regra na API, #3538).
+- O aviso à equipe com o link do pedido é da #3539.

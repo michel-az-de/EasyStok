@@ -100,3 +100,6 @@
 .descarteAcoes { display: flex; gap: var(--e-2); flex-wrap: wrap; }
 
 .titulo:focus { outline: none; }
+
+/* #3537: formulário de tela cheia (Novo pedido). A classe dupla vence a folha do celular. */
+.caixa.telaCheia { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }

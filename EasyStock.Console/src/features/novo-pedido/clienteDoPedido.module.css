@@ -1,0 +1,19 @@
+/* #3537: o cliente abre o formulário; o combo fica no canto superior esquerdo. */
+.cliente {
+  display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: var(--e-4); align-items: start;
+  margin-bottom: var(--e-4); padding-bottom: var(--e-4); border-bottom: var(--b-1) solid var(--linha);
+}
+.busca { display: grid; gap: var(--e-2); }
+.atual { display: flex; gap: var(--e-2); align-items: center; margin: 0; font-weight: 700; }
+.selo { padding: 0 var(--e-2); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-pilula); font-size: var(--t-apoio); }
+.semCelular { display: grid; gap: var(--e-2); }
+.dados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-2) var(--e-3); }
+.dados > p { grid-column: 1 / -1; }
+.enderecos { grid-column: 1 / -1; display: grid; gap: var(--e-1); margin: 0; padding: 0; border: 0; }
+.enderecos legend { padding: 0; font-weight: 600; }
+.enderecos label { display: flex; gap: var(--e-2); align-items: center; min-height: var(--toque); }
+.apoio { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }
+.erro { margin: 0; color: var(--erro); }
+@media (max-width: 759px) {
+  .cliente, .dados { grid-template-columns: minmax(0, 1fr); }
+}

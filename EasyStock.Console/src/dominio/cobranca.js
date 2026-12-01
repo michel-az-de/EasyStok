@@ -515,6 +515,9 @@ export function metodoDaCobranca(cobranca) {
   return METODOS_DA_BAIXA.has(cobranca?.meio) ? cobranca.meio : ''
 }
 
+// "Como recebeu" só vale com uma forma ativa de Cadastros já lida: a mesma regra no "Marcar pago" e no Pago agora.
+export const metodoDaBaixaValido = (formas, metodo) => !formas.carregando && !formas.erro && formas.opcoes.some((o) => o.valor === metodo)
+
 // #1686 (item 10): devolução em dinheiro não tem comprovante; Pix, cartão e transferência têm.
 // A mesma regra do `RegistrarEstornoManualUseCase` da API.
 export const referenciaObrigatoriaNaDevolucao = (metodo) => metodo !== 'dinheiro'

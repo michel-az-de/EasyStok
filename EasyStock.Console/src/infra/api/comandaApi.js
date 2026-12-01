@@ -1,4 +1,5 @@
 import { API_BASE } from '../fonteDados'
+import { janelaDoId } from '../../dominio/agendaDeEntrega'
 import { urlDeExibicaoDaFoto } from '../../dominio/vitrineCardapio'
 import { partesDoSku, skuDaPorcao } from '../../dominio/cardapio'
 import { comChavesUnicas } from '../../dominio/pedido'
@@ -51,10 +52,7 @@ function rotuloDoDia(data) {
 
 // A janela da API tem data; o id do console junta os dois para o pedido saber o que reservar.
 export const idDaJanela = (janelaId, data) => `${janelaId}|${data}`
-export function janelaDoId(id) {
-  const [janelaId, data] = String(id ?? '').split('|')
-  return janelaId && data ? { janelaId, data } : null
-}
+export { janelaDoId }
 
 export const janelaDaApi = (j) => ({
   id: idDaJanela(j.janelaId, j.data),
@@ -248,6 +246,8 @@ export function corpoDoPedido(pedido) {
     forma: formaDoMeio(pedido?.meio),
     // #2219: frete combinado com o cliente (CEP fora da área). Zero é frete grátis combinado.
     ...(pedido?.freteCombinado != null ? { freteCombinado: pedido.freteCombinado } : {}),
+    // #3537: endereço salvo escolhido no cadastro. Sem ele, a API usa o padrão do cliente.
+    ...(pedido?.enderecoId ? { enderecoId: pedido.enderecoId } : {}),
   }
 }
 
@@ -256,8 +256,8 @@ export const gerarPedido = (conversaId, corpo) =>
 
 // #1884 ("Quanto fica?"): o corpo do pedido sem forma de pagamento nem envio.
 export function corpoDaSimulacao(pedido) {
-  const { itens, janelaId, dataEntrega, freteCombinado } = corpoDoPedido(pedido)
-  return { itens, janelaId, dataEntrega, ...(freteCombinado != null ? { freteCombinado } : {}) }
+  const { itens, janelaId, dataEntrega, freteCombinado, enderecoId } = corpoDoPedido(pedido)
+  return { itens, janelaId, dataEntrega, ...(freteCombinado != null ? { freteCombinado } : {}), ...(enderecoId ? { enderecoId } : {}) }
 }
 
 // Só lê: o servidor calcula frete, total, sinal e restante com as regras do pedido e não cria nada.

@@ -59,7 +59,7 @@ await page.getByRole('button', { name: 'Fechar', exact: true }).click()
 
 // T2
 await clicar(page.getByRole('button', { name: `Novo pedido de ${nome}` }).first())
-await clicar(page.getByRole('button', { name: /^Somar Lasanha/ }).first())
+await clicar(page.getByRole('button', { name: /Somar Lasanha/ }).first())
 await clicar(page.getByRole('button', { name: 'Continuar' }))
 await clicar(page.locator('button', { hasText: /\d{2}:\d{2} às \d{2}:\d{2}/ }).first())
 await page.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => /05422-010/.test(i.value)))

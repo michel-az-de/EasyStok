@@ -6,6 +6,12 @@ import { dataIsoNoFuso, partesNoFuso } from './formato'
 
 const hhmm = (hora) => String(hora ?? '').slice(0, 5)
 
+// O id da janela no console junta a janela e o dia (`janelaId|data`).
+export function janelaDoId(id) {
+  const [janelaId, data] = String(id ?? '').split('|')
+  return janelaId && data ? { janelaId, data } : null
+}
+
 // O dia e a hora são os da loja: depois das 21 h o UTC já é amanhã.
 export function janelaEncerrada({ data, fim }, agora) {
   const hoje = dataIsoNoFuso(agora)

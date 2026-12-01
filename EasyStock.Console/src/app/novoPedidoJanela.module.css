@@ -1,12 +1,13 @@
-.passos { display: flex; gap: var(--e-3); list-style: none; margin: 0 0 var(--e-3); padding: 0; font-size: var(--t-corpo); }
-.passos li { color: var(--tinta-2); }
-.atual { color: var(--tinta); font-weight: 700; border-bottom: var(--b-2) solid currentColor; }
-.colunas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-4); }
+/* #3537 F4c: cardápio com foto e pedido ficam lado a lado só quando os dois cabem. */
+.colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--e-4); align-items: start; }
+.colunas > * { min-width: 0; }
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
 .lista li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2); }
 .lista small { font-size: var(--t-micro); color: var(--tinta-2); }
 .obs { flex: 1 1 100%; }
-.selo { display: inline-block; min-width: 1.6em; padding: 0 var(--e-2); text-align: center; font-variant-numeric: tabular-nums; color: var(--marca-forte); background: var(--alerta-pastel); border: var(--b-1) solid var(--marca-forte); border-radius: var(--r-1); }
+/* #3537 F8c: o valor da linha fica ao lado do nome. */
+.item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-2); min-width: 0; }
+.valor { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .contador { display: inline-flex; align-items: center; gap: var(--e-2); font-variant-numeric: tabular-nums; }
 .contador input {
   align-self: stretch; width: calc(4ch + 2 * var(--e-2)); min-height: var(--toque); padding: 0 var(--e-1);
@@ -14,17 +15,38 @@
   font-family: var(--f-dado); font-size: var(--t-forte); font-variant-numeric: tabular-nums;
 }
 .toque44 { min-width: 44px; min-height: 44px; }
-.linhaRevisao { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--e-2); }
+.linhaRevisao { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(5.5em, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--e-2); }
 .linhaRevisao dt { color: var(--tinta-2); }
 .pendente { color: var(--erro); }
-.resumo { display: grid; grid-template-columns: 1fr auto; gap: var(--e-2); margin: var(--e-3) 0 0; font-size: var(--t-forte); }
+.resumo { display: grid; grid-template-columns: 1fr auto; gap: var(--e-2); margin: 0; font-size: var(--t-forte); }
 .resumo dd { margin: 0; font-weight: 700; }
 .subtitulo { margin: var(--e-4) 0 var(--e-2); font-size: var(--t-forte); }
+.tituloDosItens { margin: 0 0 var(--e-2); font-size: var(--t-forte); scroll-margin-top: var(--e-3); }
+.opcoes { display: grid; gap: var(--e-2); margin-top: var(--e-3); }
+.opcoes > :is(button, span) { justify-self: start; }
+.pagamento { display: grid; gap: var(--e-2); }
+.semCampo { visibility: hidden; }
 .enviar { display: flex; gap: var(--e-2); align-items: center; margin-right: auto; min-height: var(--toque); }
+.linhaRevisao dd { margin: 0; text-align: right; }
 .enviar input { width: 20px; height: 20px; accent-color: var(--marca); }
-.faixa { margin: 0 auto 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.faixa { margin: 0 auto 0 0; align-self: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.atalho { font-weight: 700; font-variant-numeric: tabular-nums; }
+.registrar[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .erro, .aviso { margin: 0 0 var(--e-2); flex: 1 0 100%; }
 .aviso { display: block; padding: var(--e-3); color: var(--tinta); background: var(--alerta-pastel); border: var(--b-1) solid var(--alerta); border-radius: var(--r-1); }
 .erro { color: var(--erro); }
 .vazio { margin: 0; color: var(--tinta-2); }
-@media (max-width: 759px) { .colunas { grid-template-columns: 1fr; } .faixa { flex: 1 0 100%; } }
+@media (max-width: 759px) { .colunas { grid-template-columns: 1fr; } .faixa, .motivo { flex: 1 0 100%; } .atalho { width: 100%; } }
+.formulario { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--e-4); align-items: start; }
+.principal { display: grid; gap: var(--e-4); min-width: 0; }
+.secao { min-width: 0; margin: 0; border: 0; padding: 0; }
+/* #3537 F8a: no computador a conferência acompanha a rolagem sem passar da área visível (a tela menos título e rodapé). */
+.resumoFixo { position: sticky; top: 0; max-height: calc(100dvh - 13rem); display: grid; gap: var(--e-2); align-content: start; min-width: 0; padding: var(--e-3); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1); background: var(--papel); overflow-y: auto; }
+.motivo { margin: 0; color: var(--tinta-2); }
+/* No celular ela fecha o formulário, sem ficar fixa por cima dele: quem fica à mão é o rodapé da janela. */
+@media (max-width: 759px) { .formulario { grid-template-columns: minmax(0, 1fr); } .resumoFixo { position: static; max-height: none; } .listaDoResumo { padding-bottom: var(--e-2); border-bottom: var(--b-1) solid var(--linha); } }
+@media (min-width: 760px) { .listaDoResumo { display: none; } }
+
+/* #3537 F5/F8c: comanda aberta do cliente, a decisão que trava o pedido: cores de alerta, sem borda so a esquerda (D14). */
+.comanda { display: grid; gap: var(--e-2); padding: var(--e-3); color: var(--tinta); background: var(--alerta-pastel); border: var(--b-1) solid var(--alerta); border-radius: var(--r-1); }
+.comanda > div { display: flex; flex-wrap: wrap; gap: var(--e-2); }
