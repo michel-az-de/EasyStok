@@ -68,6 +68,33 @@ public sealed class KdsPedidoQueriesPostgresTests(PostgreSqlDatabaseFixture fixt
         bairros.Should().ContainSingle().Which.Bairro.Should().Be("Centro");
     }
 
+    /// <summary>#3545: o desconto de primeiro pedido gravado no pedido chega à leitura da impressão; sem desconto vem zero.</summary>
+    [SkippableFact]
+    public async Task LeituraDaImpressaoTrazODescontoDePrimeiroPedido()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresa = Guid.NewGuid();
+        Guid comDescontoId, semDescontoId;
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresa);
+            db.Empresas.Add(NovaEmpresa(empresa));
+            var comDesconto = NovoPedido(empresa, StatusPedidoMapper.Aguardando);
+            comDesconto.AplicarDescontoPrimeiroPedido(10m, 12.5m, "primeiro-pedido-teste");
+            var semDesconto = NovoPedido(empresa, StatusPedidoMapper.Aguardando);
+            db.Pedidos.AddRange(comDesconto, semDesconto);
+            await db.SaveChangesAsync();
+            comDescontoId = comDesconto.Id;
+            semDescontoId = semDesconto.Id;
+        }
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresa);
+        var queries = new PedidoImpressoQueries(leitura);
+
+        (await queries.ObterAsync(empresa, comDescontoId))!.Desconto.Should().Be(1.25m);
+        (await queries.ObterAsync(empresa, semDescontoId))!.Desconto.Should().Be(0m);
+    }
+
     [SkippableFact]
     public async Task ListaDoDiaPelaVagaOuCriacao_SoDaEmpresa_ComJanela()
     {

@@ -9,7 +9,7 @@ import layout from './cadastroEntrega.module.css'
 // Desconto no primeiro pedido pelo site (#3545): percentual e data limite em `api/minha-vitrine/configuracao`.
 // O formulário espelha o que a API devolveu; percentual vazio ou 0 desliga a promoção.
 export function DescontoPrimeiroPedido() {
-  const { config, erro: erroApi, enviando, salvar } = useDescontoPrimeiroPedidoApi()
+  const { config, erro: erroApi, enviando, indisponivel, salvar } = useDescontoPrimeiroPedidoApi()
   const [edicao, setEdicao] = useState(null)
   const [erro, setErro] = useState(null)
   const titulo = useId()
@@ -25,6 +25,7 @@ export function DescontoPrimeiroPedido() {
     salvar(corpoDesconto(form)).then((ok) => { if (ok) setEdicao(null) })
   }
 
+  if (indisponivel) return null
   const mensagem = erro ?? erroApi
   return (
     <section className={layout.freteRaio} aria-labelledby={titulo}>

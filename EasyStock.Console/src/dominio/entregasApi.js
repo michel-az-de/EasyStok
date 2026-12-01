@@ -298,18 +298,26 @@ export const formularioDoDesconto = (c) => ({
   ate: c?.ate ? String(c.ate).slice(0, 10) : '',
 })
 
-export function erroDoFormularioDesconto(f) {
-  if (!preenchido(f.percentual)) return null
-  if (/[.,]\d{2}\d*[1-9]\d*\s*$/u.test(String(f.percentual))) return 'Use no máximo 2 casas no percentual.'
-  const percentual = numero(f.percentual)
+// O percentual vale pelo TEXTO digitado: só dígitos, com até 2 casas depois de vírgula ou ponto. `Number`
+// aceitaria "1.000" (1), "0x10" (16) e "1e1" (10); aqui isso é recusado antes de virar número.
+const PERCENTUAL_VALIDO = /^\d{1,3}([.,]\d{1,2})?$/u
+const percentualDigitado = (f) => String(f.percentual ?? '').trim()
+
+export function erroDoFormularioDesconto(f, hoje = dataIsoNoFuso(Date.now())) {
+  const texto = percentualDigitado(f)
+  if (texto === '') return null
+  if (!PERCENTUAL_VALIDO.test(texto)) return 'Use um número como 10 ou 7,5, com no máximo 2 casas.'
+  const percentual = numero(texto)
   if (!(percentual >= 0 && percentual <= 100)) return 'O percentual deve ficar entre 0 e 100.'
   if (percentual > 0 && !preenchido(f.ate)) return 'Informe até que data vale o desconto.'
+  if (percentual > 0 && f.ate < hoje) return 'Essa data já passou.'
   return null
 }
 
 // Sempre os dois campos: campo nulo a API não muda, e a data só sai junto com o percentual 0.
 export const corpoDesconto = (f) => {
-  const percentual = preenchido(f.percentual) ? numero(f.percentual) : 0
+  const texto = percentualDigitado(f)
+  const percentual = texto === '' ? 0 : numero(texto)
   return { descontoPrimeiroPedidoPercentual: percentual, descontoPrimeiroPedidoAte: percentual > 0 ? f.ate : null }
 }
 

@@ -12,6 +12,7 @@ mkdirSync(evidencias, { recursive: true })
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, reducedMotion: 'reduce' })
 const erros = [], gravacoes = []
+let statusConfig = 200
 let configuracao = { descontoPrimeiroPedidoPercentual: null, descontoPrimeiroPedidoAte: null }
 await context.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-local', expiraEm: Date.now() + 3600000, empresa: { id: '11111111-1111-4111-8111-111111111111' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona' } })))
 await context.route('**/api/**', async (route) => {
@@ -20,6 +21,7 @@ await context.route('**/api/**', async (route) => {
   const ok = (data) => route.fulfill({ json: { data } })
   if (path === '/api/minha-vitrine/configuracao') {
     if (r.method() === 'PUT') { const corpo = r.postDataJSON(); gravacoes.push(corpo); configuracao = { ...configuracao, ...corpo }; return ok(configuracao) }
+    if (statusConfig !== 200) return route.fulfill({ status: statusConfig, json: { error: { message: 'Sem acesso.' } } })
     return ok(configuracao)
   }
   if (path === '/api/auth/me/modulos') return ok({ modulos: ['entregas', 'atendimento', 'gestao'].map(id => ({ id, liberado: true })), acoes: { ajustarEntrega: true, gerenciarCaixa: true, editarAtendimento: true } })
@@ -56,7 +58,7 @@ try {
 
   // (e) mais de 2 casas no percentual (o banco guarda 2): erro em role=alert e nenhuma gravação.
   await secao.getByLabel('Percentual (%)').fill('0,001')
-  await secao.getByLabel('Vale até').fill('2026-12-20')
+  await secao.getByLabel('Vale até').fill('2099-12-20')
   await secao.getByRole('button', { name: 'Salvar desconto' }).click()
   await secao.getByRole('alert').waitFor()
   assert.match(await secao.getByRole('alert').innerText(), /2 casas/iu)
@@ -65,20 +67,28 @@ try {
 
   // (b) 10% até 20/12/2026: corpo exato.
   await secao.getByLabel('Percentual (%)').fill('10')
-  await secao.getByLabel('Vale até').fill('2026-12-20')
+  await secao.getByLabel('Vale até').fill('2099-12-20')
   await secao.getByRole('button', { name: 'Salvar desconto' }).click()
   await page.waitForFunction(() => !document.querySelector('[role=region][aria-label="Desconto no primeiro pedido"] [role=alert]'))
   await page.waitForTimeout(300)
-  assert.deepEqual(gravacoes, [{ descontoPrimeiroPedidoPercentual: 10, descontoPrimeiroPedidoAte: '2026-12-20' }])
+  assert.deepEqual(gravacoes, [{ descontoPrimeiroPedidoPercentual: 10, descontoPrimeiroPedidoAte: '2099-12-20' }])
   await page.screenshot({ path: `${evidencias}/b-salvo.png`, fullPage: true })
 
   // (c) a API devolve 10 e a data: campos preenchidos.
-  configuracao = { descontoPrimeiroPedidoPercentual: 10, descontoPrimeiroPedidoAte: '2026-12-20' }
+  configuracao = { descontoPrimeiroPedidoPercentual: 10, descontoPrimeiroPedidoAte: '2099-12-20' }
   secao = await abrir()
   await secao.waitFor()
   assert.equal(await secao.getByLabel('Percentual (%)').inputValue(), '10')
-  assert.equal(await secao.getByLabel('Vale até').inputValue(), '2026-12-20')
+  assert.equal(await secao.getByLabel('Vale até').inputValue(), '2099-12-20')
   await page.screenshot({ path: `${evidencias}/c-preenchido.png`, fullPage: true })
+
+  // (e2) texto que o Number aceitaria por engano: "1.000" não vira 1 nem grava.
+  await secao.getByLabel('Percentual (%)').fill('1.000')
+  await secao.getByRole('button', { name: 'Salvar desconto' }).click()
+  await secao.getByRole('alert').waitFor()
+  assert.match(await secao.getByRole('alert').innerText(), /Use um número como 10 ou 7,5/u)
+  assert.equal(gravacoes.length, 1)
+  await secao.getByLabel('Percentual (%)').fill('10')
 
   // Desligar: percentual vazio manda 0 e a data nula.
   await secao.getByLabel('Percentual (%)').fill('')
@@ -86,8 +96,23 @@ try {
   await page.waitForTimeout(300)
   assert.equal(gravacoes.length, 2)
   assert.equal(gravacoes[1].descontoPrimeiroPedidoPercentual, 0)
-  assert.deepEqual(erros, [])
-  console.log('OK: (a) vazio sem inventar; (d) sem data barra a gravação; (b) corpo exato; (c) valores da API; desligar manda 0. HTTP controlado, não a API real.')
+  // (f) sem permissão (403) ou loja sem vitrine (404): a seção não é desenhada e o resto da aba Frete segue normal.
+  for (const status of [403, 404]) {
+    statusConfig = status
+    await abrir()
+    await page.getByRole('heading', { name: 'Zonas de frete' }).waitFor()
+    assert.equal(await page.getByRole('region', { name: 'Desconto no primeiro pedido' }).count(), 0, `${status}: seção ausente`)
+    assert.equal(await page.getByText('O desconto não carregou').count(), 0, `${status}: sem alerta`)
+    await page.screenshot({ path: `${evidencias}/f-${status}-sem-secao.png`, fullPage: true })
+  }
+  // (g) outro erro (500) mantém o alerta.
+  statusConfig = 500
+  await abrir()
+  await page.getByText(/O desconto não carregou/u).waitFor()
+  statusConfig = 200
+
+  assert.deepEqual(erros.filter((e) => !/403|404|500/u.test(e)), [])
+  console.log('OK: (a) vazio sem inventar; (d) sem data barra a gravação; (e) 0,001 e 1.000 recusados; (b) corpo exato; (c) valores da API; desligar manda 0; (f) 403 e 404 sem seção; (g) 500 com alerta. HTTP controlado, não a API real.')
 } catch (erro) {
   console.error(erros); console.error((await page.locator('body').innerText()).slice(0, 1200))
   throw erro

@@ -120,6 +120,21 @@ public class PedidoImpressoHtmlTests
         semDesconto.Should().NotContain("Desconto");
     }
 
+    [Theory]
+    [InlineData(ImpressoHtml.Cupom80)]
+    [InlineData(ImpressoHtml.A5)]
+    public async Task AgendamentoComDescontoMostraALinhaAntesDoTotal_ESemDescontoNaoMostra(string modelo)
+    {
+        var comDesconto = Exemplo() with { Cobranca = Exemplo().Cobranca with { Desconto = 12.50m } };
+
+        var corpo = SnapshotImpresso.Corpo(await Renderizar(comDesconto, PedidoImpressoHtml.Agendamento, modelo));
+        var semDesconto = SnapshotImpresso.Corpo(await Renderizar(Exemplo(), PedidoImpressoHtml.Agendamento, modelo));
+
+        corpo.Should().ContainAll("Desconto primeiro pedido", "- R$ 12,50");
+        corpo.IndexOf("Desconto primeiro pedido", StringComparison.Ordinal).Should().BeLessThan(corpo.IndexOf("<span>Total</span>", StringComparison.Ordinal));
+        semDesconto.Should().NotContain("Desconto");
+    }
+
     [Fact]
     public async Task PedidoComPixERestanteMostraOQueFicaParaAEntrega()
     {
