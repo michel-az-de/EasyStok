@@ -38,6 +38,8 @@ import { lerMoeda, moeda } from '../dominio/formato'
 import { linhasDaRevisao } from '../dominio/resumoPedido'
 import { apagarRascunhoDoPedido, gravarRascunhoDoPedido, lerRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 import { hashDoModulo } from '../dominio/modulos'
+import { PaginaDoPedido, areaDoPedido } from './PaginaDoPedido'
+import { ID_SEM_CLIENTE, JANELA_SEM_CLIENTE, MOTIVO_SEM_CLIENTE, SEM_CLIENTE, somarRascunhos, useAcoesSemCliente } from '../aplicacao/montagemSemCliente'
 import css from './novoPedidoJanela.module.css'
 
 // #2921 (fase 1): o "Novo pedido" monta na própria tela (Pedidos, Clientes, Ficha), sem trocar a hash nem selecionar a
@@ -56,45 +58,44 @@ const CAMPOS_NA_TELA = {
   comanda: ['[data-campo="comanda"]'],
   cardapio: ['[data-campo="cardapio"]'],
   itens: ['[data-campo="itens"]'],
+  cliente: ['input[role="combobox"]'],
 }
 
 export function NovoPedidoJanela() {
   const { janelaDoPedido, conversas } = useAtendimento()
-  if (!janelaDoPedido) return null
-  if (!janelaDoPedido.conversaId) return <NovoPedidoSemCliente />
-  const conversa = conversas.find((c) => c.id === janelaDoPedido.conversaId)
-  if (!conversa) return null
-  return <Janela janela={janelaDoPedido} conversa={conversa} />
-}
-
-// #3537: "Novo pedido" sem cliente: tela cheia só com o combo. Escolhido o cliente, o fluxo de sempre abre a conversa e
-// a janela passa a ter conversaId, e aí a montagem aparece.
-function NovoPedidoSemCliente() {
   const acoes = useAcoes()
-  const cadastro = useClienteDoNovoPedido(null)
-  // #3537 F9: o Voltar fecha também a janela sem cliente; sem isso ele trocava a tela por trás dela.
-  useEffect(() => ligarVoltarDaJanela(window, () => acoes.fecharJanelaDoPedido()), [])
-  return (
-    <Modal titulo="Novo pedido" telaCheia aoFechar={() => acoes.fecharJanelaDoPedido()}>
-      <ClienteDoPedido focarCombo clienteId={null} nome="" cadastro={cadastro} endereco={null} aoEscolherEndereco={() => {}}
-        campoDoCelular={(clienteId, novoPedido) => <CelularDoPedido clienteId={clienteId} novoPedido={novoPedido} />} />
-    </Modal>
-  )
+  const acoesRef = useRef(acoes)
+  acoesRef.current = acoes
+  // #3537 F10: dentro de uma tela do Console o pedido é uma página (menu, trilho e topo à vista); onde não há área
+  // marcada (Balcão) segue o Modal de tela cheia. Quem sai pelo menu fecha o formulário e fica na tela clicada.
+  const area = janelaDoPedido ? areaDoPedido() : null
+  const Casca = useMemo(() => (area
+    ? (props) => <PaginaDoPedido area={area} voltarPara={area.getAttribute('aria-label') ?? 'a tela'} aoSair={() => acoesRef.current.fecharJanelaDoPedido()} {...props} />
+    : Modal), [area])
+  if (!janelaDoPedido) return null
+  const conversa = janelaDoPedido.conversaId ? conversas.find((c) => c.id === janelaDoPedido.conversaId) : null
+  if (janelaDoPedido.conversaId && !conversa) return null
+  return <Janela janela={janelaDoPedido} conversa={conversa} Casca={Casca} />
 }
 
 // #3537: trocar de cliente no combo remonta a montagem. O Voltar do navegador (#2944, E1-18: fecha, com o rascunho já
-// guardado, menos no meio do Registrar) e o foco de volta à origem são da janela aberta, não de cada montagem.
-function Janela({ janela, conversa }) {
+// guardado, menos no meio do Registrar) e o foco de volta à origem são da janela aberta, não de cada montagem. Sem
+// cliente (F10) a janela já mostra o formulário inteiro; a conversa só nasce na escolha do cliente.
+function Janela({ janela, conversa, Casca }) {
   const acoes = useAcoes()
   const registrandoRef = useRef(false)
   const [focoDeVolta] = useState(() => (typeof document === 'undefined' ? null : document.activeElement))
   useEffect(() => ligarVoltarDaJanela(window, () => { if (!registrandoRef.current) acoes.fecharJanelaDoPedido() }), [])
-  return <Montagem key={janela.conversaId} janela={janela} conversa={conversa} registrandoRef={registrandoRef} focoDeVolta={focoDeVolta} />
+  return <Montagem key={janela.conversaId ?? SEM_CLIENTE} janela={janela} conversa={conversa} registrandoRef={registrandoRef} focoDeVolta={focoDeVolta} Casca={Casca} />
 }
 
-function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
+function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef, focoDeVolta, Casca }) {
   const sessao = lerSessao()
-  const acoes = useAcoes()
+  const semCliente = !janelaDaApi.conversaId
+  const [pedidoLocal, acoes] = useAcoesSemCliente(useAcoes(), semCliente)
+  const janela = semCliente ? JANELA_SEM_CLIENTE : janelaDaApi
+  const conversa = semCliente ? { id: ID_SEM_CLIENTE, nome: '', cliente: {}, canal: null, pedido: pedidoLocal } : conversaDaApi
+  const chaveDoRascunho = janela.clienteId ?? SEM_CLIENTE
   const catalogo = useCatalogo()
   const { cardapio } = catalogo
   const leitura = situacaoDoCardapio(catalogo)
@@ -130,6 +131,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const [usadas, setUsadas] = useState([])
   const [avisoDaComanda, setAvisoDaComanda] = useState(null)
   useEffect(() => {
+    if (semCliente) return
     let vivo = true
     listarComandasCliente(conversa.id).then((lista) => { if (vivo) setComandas(comandasAbertas(lista, Date.now())) }, () => {})
     return () => { vivo = false }
@@ -156,6 +158,8 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const manter = useRef(null)
   // #2941: a montagem da própria janela não é "comanda de fora"; a de fora é reavaliada a cada render.
   const montouNaJanela = useRef(false)
+  // #3537 F10: o pedido em andamento chega depois da abertura; o que veio do sem cliente fica no rascunho e a tela avisa.
+  const doSemCliente = useRef(null)
   const deFora = comandaDeFora(conversa, montouNaJanela.current)
   const jaTemPedido = pedidoJaCriadoNaConversa(conversa)
 
@@ -165,10 +169,26 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     // #3537: vem antes da guarda; senão um pedido que encerra com a janela aberta não ganhava comanda nova.
     if (precisaNovaComanda(conversa)) { acoes.novaComanda(janela.conversaId); return }
     if (restaurado.current) return
-    if (deFora || jaTemPedido) { restaurado.current = true; return }
-    const guardado = lerRascunhoDoPedido(sessao, janela.clienteId)
-    if (guardado && !cardapioPronto(cardapio)) return
+    // #3537 F10: o que foi montado antes de escolher o cliente (sem cliente) é somado ao rascunho dele.
+    const semCli = semCliente ? null : lerRascunhoDoPedido(sessao, SEM_CLIENTE)
+    const nomesDe = (itens) => itens.map((l) => `${l.qtd}x ${itemPorSku(cardapio, l.sku)?.nome ?? l.nome ?? l.sku}`).join(', ')
+    if (deFora || jaTemPedido) {
+      restaurado.current = true
+      if (semCli) setAvisos((a) => [...a, `Ficaram de fora do pedido, porque a cliente já tem um em andamento: ${nomesDe(semCli.itens)}. Continuam guardados.`])
+      return
+    }
+    let guardado = lerRascunhoDoPedido(sessao, chaveDoRascunho)
+    if ((guardado || semCli) && !cardapioPronto(cardapio)) return
     restaurado.current = true
+    let avisoDaSoma = null
+    if (semCli) {
+      const somado = somarRascunhos(guardado, semCli, { clienteId: janela.clienteId, nome: janela.nome })
+      if (guardado) avisoDaSoma = `Somei ao rascunho de ${janela.nome || 'a cliente'} o que você já tinha montado: ${nomesDe(semCli.itens)}.`
+      doSemCliente.current = nomesDe(semCli.itens)
+      gravarRascunhoDoPedido(sessao, janela.clienteId, somado)
+      apagarRascunhoDoPedido(sessao, SEM_CLIENTE)
+      guardado = somado
+    }
     if (!guardado) return
     const volta = restaurarRascunho(guardado, cardapio)
     if (volta.itens.length > 0) montouNaJanela.current = true
@@ -178,17 +198,24 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     if (volta.enderecoId !== undefined) setEscolha(volta.enderecoId)
     if (volta.janela) acoes.escolherJanela(janela.conversaId, volta.janela)
     if (volta.meio) acoes.escolherMeioPagamento?.(janela.conversaId, volta.meio)
-    setAvisos(volta.avisos)
+    setAvisos([...volta.avisos, ...(avisoDaSoma ? [avisoDaSoma] : [])])
   }, [cardapio, conversa.pedido])
+
+  useEffect(() => {
+    if (!jaTemPedido || !doSemCliente.current) return
+    const itensTexto = doSemCliente.current
+    doSemCliente.current = null
+    setAvisos((a) => [...a, `Ficaram de fora do pedido, porque a cliente já tem um em andamento: ${itensTexto}. Continuam guardados.`])
+  }, [jaTemPedido])
 
   // Fechar, trocar de tela ou recarregar guarda a montagem (sessionStorage, por cliente).
   useEffect(() => {
     if (!restaurado.current || deFora || jaTemPedido || registrando) return
-    gravarRascunhoDoPedido(sessao, janela.clienteId, rascunhoDaMontagem(janela, pedido, 'revisar', cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado }))
+    gravarRascunhoDoPedido(sessao, chaveDoRascunho, rascunhoDaMontagem({ ...janela, clienteId: chaveDoRascunho }, pedido, 'revisar', cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado }))
   }, [pedido, enderecoTexto, enderecoCadastrado, deFora])
 
   const { simulacao, erro: erroSimulacao } = useSimulacaoDoPedidoComErro({
-    conversaId: janela.conversaId, clienteId: janela.clienteId, endereco: enderecoCadastrado, pedido, ativo: true,
+    conversaId: semCliente ? null : janela.conversaId, clienteId: janela.clienteId, endereco: enderecoCadastrado, pedido, ativo: !semCliente,
   })
   // #3076: o dossiê chega depois de abrir; o endereço Padrão do cadastro preenche o campo que ninguém digitou.
   const enderecoDoCadastro = conversa.cliente?.endereco ?? null
@@ -202,7 +229,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     if (descartando) manter.current?.focus()
   }, [descartando])
   // #2944 (E1-05): "Calculando frete…" vem da mesma chave de simulação do hook: pedido que vale, sem resposta e sem erro.
-  const calculando = simulacaoVale(pedido) && !simulacao && !erroSimulacao
+  const calculando = !semCliente && simulacaoVale(pedido) && !simulacao && !erroSimulacao
   const itens = pedido.itens ?? []
   const total = simulacao?.total ?? itens.reduce((soma, l) => soma + (itemPorSku(cardapio, l.sku)?.preco ?? 0) * l.qtd, 0)
   const nome = janela.nome || conversa.nome || 'a cliente'
@@ -214,8 +241,8 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const enderecoValido = Boolean(enderecoDaEntrega) && !faltaEndereco(erroSimulacao)
   // #2978: sem celular a caixa fica desmarcada e desabilitada, e o aviso explica; nunca "vamos enviar" junto de "não será avisada".
   // #3537 F6c: o celular digitado no formulário vale para o aviso; `cadastro.salvar` o grava antes de gerar e de enviar.
-  const conversaDoAviso = conversaComCelularDaTela(conversa, cadastro)
-  const semCelular = Boolean(avisoSemCelular(conversaDoAviso, true))
+  const conversaDoAviso = semCliente ? conversa : conversaComCelularDaTela(conversa, cadastro)
+  const semCelular = !semCliente && Boolean(avisoSemCelular(conversaDoAviso, true))
   const enviar = enviarAoCliente && !semCelular
 
   const fechar = () => acoes.fecharJanelaDoPedido()
@@ -274,7 +301,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const aviso = avisoAoCliente({ avisar: enviarAoCliente, telefone: conversaDoAviso.cliente?.telefone ?? null, canal: conversa.canal ?? null,
     telefoneCanal: conversa.cliente?.telefoneCanal ?? null, meio: pedido.meio, pagoAgora: recebeAgora })
   async function registrar() {
-    if (enviandoRef.current) return
+    if (enviandoRef.current || semCliente) return
     enviandoRef.current = true
     setRegistrando(true); setErro(null)
     const resultado = await registrarDaJanela({
@@ -317,7 +344,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     if (!r.erro) cadastro.recarregar()
   }
   function descartar() {
-    apagarRascunhoDoPedido(sessao, janela.clienteId)
+    apagarRascunhoDoPedido(sessao, chaveDoRascunho)
     for (const linha of itens) acoes.removerItem(janela.conversaId, chaveDaLinha(linha))
     fechar()
   }
@@ -328,7 +355,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
   const faltaForma = recebeAgora && !metodoDaBaixaValido(formas, formaRecebida) ? 'Escolha como recebeu o pagamento' : null
   // #3537 F8b: no Pago agora a forma de pagamento sai da tela; o bloqueio olha o meio que vai para a API.
   const pedidoDoBloqueio = { ...pedido, meio: meioDoPedido(pedido.meio, recebeAgora) }
-  const motivoAvancar = comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido: pedidoDoBloqueio, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura, foraDeHoje: nomesForaDeHoje(itens, cardapio) }) || faltaForma
+  const motivoAvancar = semCliente ? MOTIVO_SEM_CLIENTE : comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido: pedidoDoBloqueio, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura, foraDeHoje: nomesForaDeHoje(itens, cardapio) }) || faltaForma
   const motivoRegistrando = 'Registrando o pedido'
   const comoRecebeu = recebeAgora && !faltaForma ? formas.opcoes.find((o) => o.valor === formaRecebida)?.rotulo ?? null : null
   // #2974/#3537 F8b: o campo do frete só existe fora da área (a combinar) ou já combinado.
@@ -359,131 +386,140 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
     {motivoAvancar && <p className={css.motivo} role="status">{motivoAvancar}</p>}
     <Botao variante="primario" className={css.registrar} disabled={registrando} aria-disabled={Boolean(motivoAvancar) || undefined} motivo={motivoAvancar ?? motivoRegistrando} onClick={() => { if (motivoAvancar) { irAoQueFalta(); return } registrar() }}>{registrando ? 'Registrando…' : recebeAgora ? 'Registrar e receber' : 'Registrar pedido'}</Botao>
   </>
+  const titulo = semCliente ? 'Novo pedido' : `Novo pedido de ${nome}`
+  // #3537 F10: o endereço mora na faixa de cima, ao lado do cadastro; com endereço salvo marcado não há o que digitar.
+  const blocoDoEndereco = (
+    <>
+      {salvo ? <p className={css.nota} role="status">Entrega no endereço salvo: {enderecoDaEntrega}</p> : <>
+        <div data-campo="endereco"><CampoTexto rotulo="Endereço de entrega" disabled={semCliente} value={enderecoTexto} erro={erroEndereco} onChange={(e) => { setEnderecoTexto(e.target.value); setErroEndereco(null) }} /></div>
+        <Botao disabled={semCliente || cadastrando || !enderecoTexto.trim() || enderecoValido} motivo={semCliente ? MOTIVO_SEM_CLIENTE : cadastrando ? 'Cadastrando…' : enderecoValido ? 'Este já é o endereço do cadastro' : 'Escreva o endereço de entrega'} onClick={cadastrarEndereco}>{cadastrando ? 'Cadastrando…' : 'Cadastrar endereço'}</Botao>
+        {enderecoValido && <p className={css.aviso} role="status">Entrega no endereço do cadastro: {enderecoDoPedido}</p>}
+      </>}
+      {erroDaSimulacaoNaEntrega(erroSimulacao, erroEndereco) && <p className={css.erro} role="alert">{textoDoErro(erroSimulacao, { noPassoDaEntrega: true })}</p>}
+    </>
+  )
   const topo = (
     <ClienteDoPedido clienteId={janela.clienteId} nome={nome} cadastro={cadastro} endereco={enderecoId} aoEscolherEndereco={setEscolha} ocupado={registrando}
+      semCliente={semCliente} focarCombo={semCliente} blocoDoEndereco={blocoDoEndereco}
       campoDoCelular={(clienteId, novoPedido) => <CelularDoPedido clienteId={clienteId} novoPedido={novoPedido} />} />
   )
+  const sair = () => { if (!registrandoRef.current) fechar() }
 
-  if (registrado) return <PedidoRegistrado registrado={registrado} pagamento={pagamento} recibo={recibo} enviandoRecibo={enviandoRecibo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoAbrirConversa={abrirPedidoEmAndamento}
+  if (registrado) return <PedidoRegistrado registrado={registrado} pagamento={pagamento} recibo={recibo} enviandoRecibo={enviandoRecibo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoAbrirConversa={abrirPedidoEmAndamento} casca={Casca}
     aoReceber={() => receberPagoAgora(registrado.pedidoId, registrado.metodoRecebido)} aoEnviarRecibo={() => mandarRecibo(registrado.pedidoId)} avisoDaComanda={avisoDaComanda} />
 
   if (mostrarAvisoDePedidoEmAndamento({ jaTemPedido, registrando })) {
     return (
-      <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={fechar} rodape={<Botao onClick={fechar}>Entendi</Botao>}>
-        {topo}
-        <p className={css.aviso} role="status">{AVISO_PEDIDO_EM_ANDAMENTO}</p>
-        <Botao variante="primario" onClick={abrirPedidoEmAndamento}>Abrir o pedido em andamento</Botao>
-      </Modal>
+      <Casca titulo={titulo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoSair={sair} rodape={<Botao onClick={fechar}>Entendi</Botao>} telaCheia>
+        <div className={css.recipiente}>
+          {topo}
+          {avisos.map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
+          <p className={css.aviso} role="status">{AVISO_PEDIDO_EM_ANDAMENTO}</p>
+          <Botao variante="primario" onClick={abrirPedidoEmAndamento}>Abrir o pedido em andamento</Botao>
+        </div>
+      </Casca>
     )
   }
 
+  const linhasDoResumo = linhasDaRevisao({ pedido, simulacao, endereco: enderecoDaEntrega, rotuloDaJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo, calculando, pagoAgora: recebeAgora, comoRecebeu })
+    .map((l) => (semCliente && (l.chave === 'frete' || l.chave === 'endereco') ? { ...l, valor: 'Depois do cliente', pendente: false } : l))
   return (
-    <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={registrando ? undefined : fechar} segurarFechamento={registrando} rodape={rodape}>
-      <div ref={formularioRef} className={css.formulario}>
-        <div className={css.principal}>
-        {topo}
-      {calculando && <p className={css.vazio} role="status">Calculando frete…</p>}
-      {comandas.filter((c) => !decididas.includes(c.linkId)).map((c) => (
-        <section key={c.linkId} className={css.comanda} aria-label="Comanda aberta do cliente" tabIndex={-1} data-campo="comanda">
-          <p role="status">A cliente tem uma comanda aberta: {c.nome ?? 'sem nome'}, {textoDasUnidades(c.selecao)}, {moeda(c.selecao.reduce((soma, i) => soma + i.qtd * i.preco, 0))}.</p>
-          <div>
-            <Botao variante="primario" disabled={!cardapioPronto(cardapio)} motivo="Aguarde o cardápio carregar" onClick={() => usarComanda(c)}>Usar esta comanda</Botao>
-            {/* `motivo` nos dois: o invólucro é o mesmo, o <button> não remonta e o foco fica nele ao pedir a confirmação. */}
-            {descartarComanda === c.linkId
-              ? <Botao variante="perigo" disabled={registrando || descartandoComanda} motivo={registrando ? motivoRegistrando : 'Descartando a comanda'} onClick={() => descartarDaComanda(c)}>Confirmar descarte da comanda</Botao>
-              : <Botao variante="texto" motivo="Descartando a comanda" onClick={() => setDescartarComanda(c.linkId)}>Descartar comanda</Botao>}
-          </div>
-        </section>
-      ))}
-      {avisos.map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
-      <section className={css.secao} aria-label="Itens do pedido">
-        <div className={css.colunas}>
-          <section aria-label="Cardápio do dia" tabIndex={-1} data-campo="cardapio">
-            {leitura.tipo === 'carregando' ? <EsqueletoDeLista linhas={4}>Carregando o cardápio…</EsqueletoDeLista>
-              : leitura.tipo === 'falhou' ? <output className={css.aviso}>{leitura.mensagem}</output>
-                : <EscolhaDoCardapio pedido={pedido} aoEscolher={somarDoCardapio} aoAjustar={ajustarDoCardapio} />}
-          </section>
-          <section aria-label="Pedido">
-            <h3 ref={itensRef} tabIndex={-1} className={css.tituloDosItens} data-campo="itens">Itens do pedido</h3>
-            <Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} editavel />
-          </section>
-        </div>
-      </section>
-      <section ref={entregaRef} tabIndex={-1} className={css.secao} aria-label="Entrega e pagamento">
-        <h3 className={css.subtitulo}>Entrega e pagamento</h3>
-        <>
-          <SeletorJanelaApi key={janela.conversaId} pedido={pedido} editavel aoLerJanelas={lerJanelas} aoEscolher={(j, avisar) => acoes.escolherJanela(janela.conversaId, j, avisar)} />
-          <h3 className={css.subtitulo}>Endereço de entrega</h3>
-          {/* #3537: com endereço salvo marcado no topo não há o que digitar; "Outro endereço" traz o campo. */}
-          {salvo ? <p className={css.aviso} role="status">Entrega no endereço salvo: {enderecoDaEntrega}</p> : <>
-            <div data-campo="endereco"><CampoTexto rotulo="Endereço de entrega" value={enderecoTexto} erro={erroEndereco} onChange={(e) => { setEnderecoTexto(e.target.value); setErroEndereco(null) }} /></div>
-            <Botao disabled={cadastrando || !enderecoTexto.trim() || enderecoValido} motivo={cadastrando ? 'Cadastrando…' : enderecoValido ? 'Este já é o endereço do cadastro' : 'Escreva o endereço de entrega'} onClick={cadastrarEndereco}>{cadastrando ? 'Cadastrando…' : 'Cadastrar endereço'}</Botao>
-            {enderecoValido && <p className={css.aviso} role="status">Entrega no endereço do cadastro: {enderecoDoPedido}</p>}
-          </>}
-          {erroDaSimulacaoNaEntrega(erroSimulacao, erroEndereco) && <p className={css.erro} role="alert">{textoDoErro(erroSimulacao, { noPassoDaEntrega: true })}</p>}
-          {/* #2974: fora da área o frete é combinado com a cliente, como na comanda do Atendimento (#2219). */}
-          {temCampoDeFrete && (
-            <div data-campo="frete">
-              <CampoReais
-                rotulo="Frete combinado"
-                dica="CEP fora da área de entrega. Digite o frete que você combinou com a cliente; zero é frete grátis."
-                placeholder="A combinar"
-                mostrarZero
-                centavos={pedido.freteCombinado != null ? Math.round(pedido.freteCombinado * 100) : null}
-                ler={lerMoeda}
-                aoMudar={(centavos) => acoes.definirFreteCombinado(janela.conversaId, centavos == null ? null : centavos / 100)}
-              />
-            </div>
-          )}
-          {/* #3537 F8b: no Pago agora "Como recebeu" toma o lugar da forma de pagamento; juntos se contradiziam. */}
-          <h3 className={css.subtitulo}>{recebeAgora ? 'Pagamento' : 'Forma de pagamento'}</h3>
-          <div className={css.pagamento} data-campo="pagamento">
-            <label className={css.enviar}>
-              <input type="checkbox" checked={recebeAgora} disabled={registrando} onChange={(e) => setRecebeAgora(e.target.checked)} />
-              Pago agora: lança o pagamento no caixa ao gerar
-            </label>
-            {recebeAgora
-              ? <CampoComoRecebeu formas={formas} value={formaRecebida} onChange={setFormaEscolhida} disabled={registrando} />
-              : <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => acoes.escolherMeioPagamento(janela.conversaId, meio)} />}
-          </div>
-          <div className={css.opcoes}>
-            <label className={css.enviar}>
-              <input type="checkbox" checked={enviar} disabled={semCelular} onChange={(e) => setEnviar(e.target.checked)} />
-              {semCelular ? 'Avisar a cliente pelo WhatsApp (precisa do celular)' : `Avisar ${nome} pelo WhatsApp`}
-            </label>
-            {!semCelular && aviso.motivo && <p className={css.motivo} role="status">{aviso.motivo}</p>}
-            {avisoSemCelular(conversaDoAviso, enviarAoCliente) && <>
-              <p className={css.aviso} role="status">{avisoSemCelular(conversaDoAviso, enviarAoCliente)}</p>
-              <CampoTexto rotulo="Celular com DDD" tipo="tel" inputMode="tel" autoComplete="off" placeholder="(11) 98888-7777" value={celular.texto} erro={celular.erro}
-                dica="Fica gravado no cadastro da cliente." onChange={(e) => setCelular({ texto: e.target.value, erro: null, gravando: false })} />
-              <Botao disabled={celular.gravando || !celular.texto.trim()} motivo={celular.gravando ? 'Gravando…' : 'Digite o celular com DDD'} onClick={cadastrarCelular}>{celular.gravando ? 'Gravando…' : 'Salvar celular'}</Botao>
-            </>}
-            {!deFora && itens.length > 0 && (descartando
-              ? <>
-                <Botao variante="perigo" disabled={registrando} motivo={motivoRegistrando} onClick={descartar}>Confirmar descarte</Botao>
-                <Botao ref={manter} variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => setDescartando(false)}>Manter rascunho</Botao>
-              </>
-              : <Botao variante="texto" onClick={() => setDescartando(true)}>Descartar rascunho</Botao>)}
-          </div>
-        </>
-      </section>
-    </div>
-      {/* #3537 F8a: painel só de conferência. No computador as linhas editáveis estão ao lado; a lista é do celular. */}
-      <aside className={css.resumoFixo} aria-label="Resumo do pedido">
-        <div className={css.listaDoResumo}><Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} /></div>
-        <dl className={css.resumo}>
-          {linhasDaRevisao({ pedido, simulacao, endereco: enderecoDaEntrega, rotuloDaJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo, calculando, pagoAgora: recebeAgora, comoRecebeu }).map((l) => (
-            <div key={l.chave} className={css.linhaRevisao}>
-              <dt>{l.rotulo}</dt><dd className={l.pendente ? css.pendente : undefined}>{l.valor}</dd>
-              {/* Frete sem campo não tem o que alterar; o botão só guarda o lugar, fora do foco e da leitura. */}
-              <Botao variante="texto" className={l.chave === 'frete' && !temCampoDeFrete ? css.semCampo : undefined} aria-label={`Alterar ${l.rotulo.toLowerCase()}`} onClick={() => irAoCampo(l.chave)}>Alterar</Botao>
-            </div>
+    <Casca titulo={titulo} focoDeVolta={focoDeVolta} aoFechar={registrando ? undefined : fechar} aoSair={sair} segurarFechamento={registrando} registrando={registrando} focarCombo={semCliente} rodape={rodape} telaCheia>
+      <div className={css.recipiente}>
+        <div ref={formularioRef} className={css.formulario}>
+          {topo}
+          {calculando && <p className={css.vazio} role="status">Calculando frete…</p>}
+          {comandas.filter((c) => !decididas.includes(c.linkId)).map((c) => (
+            <section key={c.linkId} className={css.comanda} aria-label="Comanda aberta do cliente" tabIndex={-1} data-campo="comanda">
+              <p role="status">A cliente tem uma comanda aberta: {c.nome ?? 'sem nome'}, {textoDasUnidades(c.selecao)}, {moeda(c.selecao.reduce((soma, i) => soma + i.qtd * i.preco, 0))}.</p>
+              <div>
+                <Botao variante="primario" disabled={!cardapioPronto(cardapio)} motivo="Aguarde o cardápio carregar" onClick={() => usarComanda(c)}>Usar esta comanda</Botao>
+                {/* `motivo` nos dois: o invólucro é o mesmo, o <button> não remonta e o foco fica nele ao pedir a confirmação. */}
+                {descartarComanda === c.linkId
+                  ? <Botao variante="perigo" disabled={registrando || descartandoComanda} motivo={registrando ? motivoRegistrando : 'Descartando a comanda'} onClick={() => descartarDaComanda(c)}>Confirmar descarte da comanda</Botao>
+                  : <Botao variante="texto" motivo="Descartando a comanda" onClick={() => setDescartarComanda(c.linkId)}>Descartar comanda</Botao>}
+              </div>
+            </section>
           ))}
-          <div className={css.linhaRevisao}><dt>Total</dt><dd aria-busy={calculando}>{moeda(total)}</dd></div>
-        </dl>
-      </aside>
-    </div>
-    </Modal>
+          {avisos.map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
+          <div className={css.tres}>
+            <section className={css.cardapio} aria-label="Cardápio do dia" tabIndex={-1} data-campo="cardapio">
+              {leitura.tipo === 'carregando' ? <EsqueletoDeLista linhas={4}>Carregando o cardápio…</EsqueletoDeLista>
+                : leitura.tipo === 'falhou' ? <output className={css.aviso}>{leitura.mensagem}</output>
+                  : <EscolhaDoCardapio pedido={pedido} aoEscolher={somarDoCardapio} aoAjustar={ajustarDoCardapio} />}
+            </section>
+            <div className={css.centro}>
+              <section aria-label="Pedido">
+                <h3 ref={itensRef} tabIndex={-1} className={css.tituloDosItens} data-campo="itens">Itens do pedido</h3>
+                <Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} editavel />
+              </section>
+              <section ref={entregaRef} tabIndex={-1} className={css.entrega} aria-label="Entrega e pagamento">
+                <h3 className={css.tituloDosItens}>Entrega</h3>
+                <SeletorJanelaApi key={janela.conversaId} pedido={pedido} editavel aoLerJanelas={lerJanelas} aoEscolher={(j, avisar) => acoes.escolherJanela(janela.conversaId, j, avisar)} />
+                {/* #2974: fora da área o frete é combinado com a cliente, como na comanda do Atendimento (#2219). */}
+                {temCampoDeFrete && (
+                  <div data-campo="frete">
+                    <CampoReais
+                      rotulo="Frete combinado"
+                      dica="CEP fora da área de entrega. Digite o frete que você combinou com a cliente; zero é frete grátis."
+                      placeholder="A combinar"
+                      mostrarZero
+                      centavos={pedido.freteCombinado != null ? Math.round(pedido.freteCombinado * 100) : null}
+                      ler={lerMoeda}
+                      aoMudar={(centavos) => acoes.definirFreteCombinado(janela.conversaId, centavos == null ? null : centavos / 100)}
+                    />
+                  </div>
+                )}
+                {/* #3537 F8b: no Pago agora "Como recebeu" toma o lugar da forma de pagamento; juntos se contradiziam. */}
+                <h3 className={css.subtitulo}>{recebeAgora ? 'Pagamento' : 'Forma de pagamento'}</h3>
+                <div className={css.pagamento} data-campo="pagamento">
+                  <label className={css.enviar}>
+                    <input type="checkbox" checked={recebeAgora} disabled={registrando || semCliente} onChange={(e) => setRecebeAgora(e.target.checked)} />
+                    Pago agora: lança o pagamento no caixa ao gerar
+                  </label>
+                  {recebeAgora
+                    ? <CampoComoRecebeu formas={formas} value={formaRecebida} onChange={setFormaEscolhida} disabled={registrando} />
+                    : <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => acoes.escolherMeioPagamento(janela.conversaId, meio)} />}
+                </div>
+                <div className={css.opcoes}>
+                  <label className={css.enviar}>
+                    <input type="checkbox" checked={enviar} disabled={semCelular || semCliente} onChange={(e) => setEnviar(e.target.checked)} />
+                    {semCelular ? 'Avisar a cliente pelo WhatsApp (precisa do celular)' : `Avisar ${nome} pelo WhatsApp`}
+                  </label>
+                  {!semCelular && !semCliente && aviso.motivo && <p className={css.motivo} role="status">{aviso.motivo}</p>}
+                  {!semCliente && avisoSemCelular(conversaDoAviso, enviarAoCliente) && <>
+                    <p className={css.aviso} role="status">{avisoSemCelular(conversaDoAviso, enviarAoCliente)}</p>
+                    <CampoTexto rotulo="Celular com DDD" tipo="tel" inputMode="tel" autoComplete="off" placeholder="(11) 98888-7777" value={celular.texto} erro={celular.erro}
+                      dica="Fica gravado no cadastro da cliente." onChange={(e) => setCelular({ texto: e.target.value, erro: null, gravando: false })} />
+                    <Botao disabled={celular.gravando || !celular.texto.trim()} motivo={celular.gravando ? 'Gravando…' : 'Digite o celular com DDD'} onClick={cadastrarCelular}>{celular.gravando ? 'Gravando…' : 'Salvar celular'}</Botao>
+                  </>}
+                  {!deFora && itens.length > 0 && (descartando
+                    ? <>
+                      <Botao variante="perigo" disabled={registrando} motivo={motivoRegistrando} onClick={descartar}>Confirmar descarte</Botao>
+                      <Botao ref={manter} variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => setDescartando(false)}>Manter rascunho</Botao>
+                    </>
+                    : <Botao variante="texto" onClick={() => setDescartando(true)}>Descartar rascunho</Botao>)}
+                </div>
+              </section>
+            </div>
+            {/* #3537 F8a: painel só de conferência. Com as linhas editáveis ao lado, a lista do resumo é só do celular. */}
+            <aside className={css.resumoFixo} aria-label="Resumo do pedido">
+              <div className={css.listaDoResumo}><Linhas itens={itens} cardapio={cardapio} janela={janela} acoes={acoes} /></div>
+              <dl className={css.resumo}>
+                {linhasDoResumo.map((l) => (
+                  <div key={l.chave} className={css.linhaRevisao}>
+                    <dt>{l.rotulo}</dt><dd className={l.pendente ? css.pendente : undefined}>{l.valor}</dd>
+                    {/* Frete sem campo não tem o que alterar; o botão só guarda o lugar, fora do foco e da leitura. */}
+                    <Botao variante="texto" className={l.chave === 'frete' && !temCampoDeFrete ? css.semCampo : undefined} aria-label={`Alterar ${l.rotulo.toLowerCase()}`} onClick={() => irAoCampo(l.chave)}>Alterar</Botao>
+                  </div>
+                ))}
+                <div className={css.linhaRevisao}><dt>Total</dt><dd aria-busy={calculando}>{moeda(total)}</dd></div>
+              </dl>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </Casca>
   )
 }
 

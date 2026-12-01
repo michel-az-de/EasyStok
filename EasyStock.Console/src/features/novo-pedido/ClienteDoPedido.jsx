@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MOTIVO_SEM_CLIENTE } from '../../aplicacao/montagemSemCliente'
 import { useBuscaDeClientes, useCadastroComSelo } from '../../aplicacao/clienteDoNovoPedido'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
 import { BuscaComSugestoes } from '../../componentes/BuscaComSugestoes'
@@ -16,7 +17,7 @@ const CAMPOS = [
 
 // #3537: topo do Novo pedido. À esquerda o combo que escolhe (ou troca) o cliente, com selo LD ou CL; ao lado, o
 // cadastro e os endereços dele. `campoDoCelular` vem de quem compõe a janela: cadastro sem telefone pede o celular.
-export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolherEndereco, campoDoCelular, ocupado, focarCombo = false }) {
+export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolherEndereco, campoDoCelular, ocupado, focarCombo = false, semCliente = false, blocoDoEndereco = null }) {
   const novoPedido = useNovoPedidoDoCliente()
   const [termo, digitar] = useState('')
   const busca = useBuscaDeClientes(termo)
@@ -40,7 +41,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
         {busca.curta && (!clienteId || termo) && <p className={css.apoio}>Digite ao menos 3 letras do nome ou números do telefone.</p>}
         {busca.vazia && <p className={css.apoio} role="status">Nenhum cliente ativo com esta busca.</p>}
         {busca.erro && <p className={css.erro} role="alert">{busca.erro}</p>}
-        <p className={css.atual}>{temSelo && <span className={css.selo}>{seloDoCadastro(doSelo)}</span>}{nome}</p>
+        <p className={css.atual}>{semCliente ? <span className={css.apoio}>{MOTIVO_SEM_CLIENTE}</span> : <>{temSelo && <span className={css.selo}>{seloDoCadastro(doSelo)}</span>}{nome}</>}</p>
         {semCelular && (
           <div className={css.semCelular}>
             <p className={css.apoio} role="status">{nomeExibido(semCelular)} está sem celular no cadastro.</p>
@@ -49,14 +50,16 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
         )}
         {novoPedido.erro && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert">{novoPedido.erro}</p>}
       </div>
-      {/* #3537 F8b: sem cliente nada é lido, então não há cadastro "carregando". */}
-      {clienteId && <div className={css.dados}>
+      {/* #3537 F10: sem cliente o cadastro e o endereço aparecem, desabilitados; o motivo é um só, ao lado do combo. */}
+      <div className={css.dados}>
         {cadastro.erro && <p className={css.erro} role="alert">{cadastro.erro}</p>}
-        {!tela ? !cadastro.erro && <p className={css.apoio} role="status">Carregando o cadastro…</p> : CAMPOS.map(({ campo, rotulo, ...entrada }) => (
-          <CampoTexto key={campo} {...entrada} rotulo={rotulo} autoComplete="off" value={tela[campo]} disabled={ocupado}
+        {clienteId && !tela ? !cadastro.erro && <p className={css.apoio} role="status">Carregando o cadastro…</p> : CAMPOS.map(({ campo, rotulo, ...entrada }) => (
+          <CampoTexto key={campo} {...entrada} rotulo={rotulo} autoComplete="off" value={clienteId ? tela[campo] : ''} disabled={ocupado || !clienteId}
             onChange={(e) => cadastro.mudar(campo, e.target.value)} />
         ))}
-        {enderecos.length > 0 && (
+      </div>
+      <div className={css.colunaEndereco}>
+        {enderecos.length > 0 && clienteId && (
           <fieldset className={css.enderecos} disabled={ocupado}>
             <legend>Endereço da entrega</legend>
             {[...enderecos, { id: null }].map((e) => (
@@ -67,7 +70,8 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
             ))}
           </fieldset>
         )}
-      </div>}
+        {blocoDoEndereco}
+      </div>
     </section>
   )
 }

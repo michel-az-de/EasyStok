@@ -211,6 +211,7 @@ const DESTINOS_DO_BLOQUEIO = [
   [/^(Some ao menos um item|Carregando o cardápio|O cardápio não carregou|Loja online desligada)/, 'cardapio'],
   [/^Tire do pedido/, 'itens'],
   [/^Escolha como recebeu/, 'pagamento'],
+  [/^Escolha o cliente/, 'cliente'],
 ]
 export const campoDoBloqueio = (motivo) => DESTINOS_DO_BLOQUEIO.find(([padrao]) => padrao.test(motivo ?? ''))?.[1] ?? null
 
