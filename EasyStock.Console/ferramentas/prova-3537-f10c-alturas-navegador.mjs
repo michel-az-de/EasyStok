@@ -77,7 +77,7 @@ async function cenario(largura, altura, { comandaAberta, aviso, enderecos }) {
     await conferir('altura útil das 3 colunas (>= 320)', async () => { for (const k of ['cardapio', 'centro', 'resumo']) assert.ok(m[k] >= 320, `${k} com ${m[k]} px`) })
     await conferir('sem rolagem lateral', async () => assert.ok(m.lateral <= 0, `${m.lateral} px`))
     await conferir('clicar um prato e tirar um Coxinha', async () => {
-      await menu.getByRole('button', { name: /^Coxinha/ }).first().click({ timeout: 4000 })
+      await menu.getByRole('button', { name: /^Somar Coxinha/ }).first().click({ timeout: 4000 })
       await pagina.getByRole('button', { name: 'Tirar um Coxinha' }).click({ timeout: 4000 })
     })
     await conferir('último campo do centro alcançável e clicável', async () => {

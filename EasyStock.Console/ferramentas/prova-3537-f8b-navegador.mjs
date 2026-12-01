@@ -103,7 +103,7 @@ async function escolherAna({ page, tocar, escolha, combo }) {
     janela, menu,
     entrega: janela.getByRole('region', { name: 'Entrega e pagamento', exact: true }),
     resumo: janela.getByRole('complementary', { name: 'Resumo do pedido' }),
-    somar: (nome) => tocar(menu.getByRole('button', { name: new RegExp(`^${nome}`) }).first()),
+    somar: (nome) => tocar(menu.getByRole('button', { name: new RegExp(`^Somar ${nome}`) }).first()),
   }
 }
 

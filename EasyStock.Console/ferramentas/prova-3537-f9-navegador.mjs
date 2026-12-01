@@ -124,7 +124,7 @@ async function abrir(largura, altura, { comandas = [], travas = {} } = {}) {
   const montar = async () => {
     const menu = janela.getByRole('region', { name: 'Cardápio do dia', exact: true })
     await menu.getByRole('searchbox', { name: 'Buscar no cardápio' }).waitFor({ timeout: 30000 })
-    await tocar(menu.getByRole('button', { name: /^Lasanha Bolonhesa/ }).first())
+    await tocar(menu.getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first())
     await janela.getByText(/1 item · /).first().waitFor()
     const entrega = janela.getByRole('region', { name: 'Entrega e pagamento', exact: true })
     await tocar(entrega.getByText(/10:00 às 12:00/).first())

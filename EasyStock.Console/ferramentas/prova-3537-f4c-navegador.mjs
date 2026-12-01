@@ -74,7 +74,7 @@ try {
     await busca.waitFor()
     const unidades = (nome) => janela.getByRole('region', { name: 'Pedido', exact: true }).getByRole('textbox', { name: `Unidades de ${nome}`, exact: true })
     const linhasDoPedido = () => janela.getByRole('region', { name: 'Pedido', exact: true }).getByRole('textbox', { name: /^Unidades de / }).count()
-    const prato1 = (nome) => menu.getByRole('button', { name: new RegExp(`^${nome}`) }).first()
+    const prato1 = (nome) => menu.getByRole('button', { name: new RegExp(`^Somar ${nome}`) }).first()
 
     // Categorias, foto, porções com preço.
     const categorias = (await menu.getByRole('heading', { level: 3 }).allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
@@ -87,15 +87,15 @@ try {
     assert.equal(await prato1('Nhoque de batata').isVisible(), true)
     assert.match(await menu.locator('li[data-prato]').filter({ has: page.getByRole('heading', { name: 'Nhoque de batata', exact: true }) }).innerText(), /Fora do dia/)
     assert.equal(await prato1('Nhoque de batata').isDisabled(), true, 'fora do dia não soma')
-    assert.equal(await porcoes.getByRole('button', { name: /^Lasanha Bolonhesa Família/ }).isDisabled(), true, 'porção esgotada não soma')
+    assert.equal(await porcoes.getByRole('button', { name: /^Somar Lasanha Bolonhesa Família/ }).isDisabled(), true, 'porção esgotada não soma')
     await prato1('Nhoque de batata').click({ force: true })
-    await porcoes.getByRole('button', { name: /^Lasanha Bolonhesa Família/ }).click({ force: true })
+    await porcoes.getByRole('button', { name: /^Somar Lasanha Bolonhesa Família/ }).click({ force: true })
     assert.equal(await linhasDoPedido(), 0, 'o indisponível não entrou no rascunho')
     assert.equal(await prato1('Caldo verde').isDisabled(), false, 'esgotado continua vendendo')
 
     // "+" e "−" no rascunho do pedido: porção, prato inteiro (porção padrão) e prato sem porção.
-    await tocar(porcoes.getByRole('button', { name: /^Lasanha Bolonhesa 1 kg/ }))
-    await tocar(porcoes.getByRole('button', { name: /^Lasanha Bolonhesa 1 kg/ }))
+    await tocar(porcoes.getByRole('button', { name: /^Somar Lasanha Bolonhesa 1 kg/ }))
+    await tocar(porcoes.getByRole('button', { name: /^Somar Lasanha Bolonhesa 1 kg/ }))
     assert.equal(await unidades('Lasanha Bolonhesa · 1 kg').inputValue(), '2')
     await tocar(menu.getByRole('button', { name: 'Tirar uma unidade de Lasanha Bolonhesa 1 kg' }))
     assert.equal(await unidades('Lasanha Bolonhesa · 1 kg').inputValue(), '1')

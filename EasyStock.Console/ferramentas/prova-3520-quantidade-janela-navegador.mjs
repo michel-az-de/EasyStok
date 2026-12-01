@@ -58,7 +58,7 @@ try {
       await janela.waitFor()
     }
     await abrir()
-    await tocar(janela.getByRole('button', { name: /^Bolo de pote, R\$/ }))
+    await tocar(janela.getByRole('button', { name: /^Somar Bolo de pote, R\$/ }))
     assert.equal(await campo.inputValue(), '1')
 
     // Tocar seleciona tudo; Continuar logo depois de digitar leva o digitado.

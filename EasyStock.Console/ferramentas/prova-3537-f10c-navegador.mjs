@@ -141,7 +141,7 @@ try {
     assert.equal(await page.getByRole('region', { name: /^Novo pedido/ }).count(), 0, `Balcão ${largura}: é janela, não página`)
     assert.equal(await janela.evaluate((d) => d.closest('[data-area-do-pedido]') === null), true, 'a janela não entra na área de Pedidos')
     await janela.getByRole('textbox', { name: 'Nome do cadastro', exact: true }).waitFor()
-    await janela.getByRole('region', { name: 'Cardápio do dia', exact: true }).getByRole('button', { name: /^Bolo de pote, R\$/ }).click()
+    await janela.getByRole('region', { name: 'Cardápio do dia', exact: true }).getByRole('button', { name: /^Somar Bolo de pote, R\$/ }).click()
     assert.equal(await janela.getByRole('textbox', { name: 'Unidades de Bolo de pote' }).inputValue(), '1', `Balcão ${largura}: o cardápio soma o prato`)
     assert.equal(await janela.evaluate((d) => d.contains(document.activeElement)), true, `Balcão ${largura}: foco dentro da janela`)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `Balcão ${largura}: sem rolagem lateral`)

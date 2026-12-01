@@ -113,7 +113,7 @@ async function montar({ page, tocar, janela }) {
   await menu.getByRole('searchbox', { name: 'Buscar no cardápio' }).waitFor({ timeout: 30000 })
   await tocar(janela.getByRole('button', { name: 'Usar esta comanda' }))
   await janela.getByText(/1 item · /).first().waitFor()
-  const lasanha = menu.getByRole('button', { name: /^Lasanha Bolonhesa/ }).first()
+  const lasanha = menu.getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first()
   await tocar(lasanha)
   await janela.getByText(/2 itens · /).first().waitFor()
   await tocar(lasanha)
