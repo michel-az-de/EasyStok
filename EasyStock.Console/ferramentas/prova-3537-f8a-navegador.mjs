@@ -110,7 +110,14 @@ const medir = (janela, fracao) => janela.evaluate((dialogo, fracao) => {
   const b = botao.getBoundingClientRect()
   const noPonto = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
   const rola = (el) => el.scrollHeight > el.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY)
+  // #3537 F10d2: o espaço útil é o do Console, não o da página: do fim da barra do topo até a base da área de trabalho
+  // (o elemento logo depois da barra, que já desconta a barra de abas do celular). A página guarda 8 px de margem embaixo
+  // (medido: 786 -> 778 em 390 e 850 -> 842 em 1440); sem esse número fixo a prova mediria a página contra ela mesma.
+  const topoDoApp = [...document.querySelectorAll('header')].find((h) => { const r = h.getBoundingClientRect(); return r.height > 0 && r.top <= 1 && r.width >= innerWidth * 0.5 })
+  const trabalho = topoDoApp?.nextElementSibling?.getBoundingClientRect()
+  const moldura = { topo: Math.round(topoDoApp ? topoDoApp.getBoundingClientRect().bottom : 0), baseUtil: Math.round(trabalho ? trabalho.bottom : innerHeight) }
   return {
+    moldura,
     foraDaArea: rodape !== area, botao: botao.textContent.trim(),
     botaoNaTela: b.height > 0 && b.top >= 0 && b.bottom <= innerHeight + 0.5 && Boolean(noPonto) && botao.contains(noPonto),
     tela: innerHeight, pagina: caixa(dialogo), corpoRola: rola(area), area: caixa(area), rodape: caixa(rodape), resumo: caixa(aside),
@@ -214,11 +221,15 @@ try {
         assert.ok(m.lateral <= 0, `rolagem lateral ${m.lateral}`)
         assert.equal(m.resumoRola, false, 'rolagem dentro de rolagem no resumo')
         assert.equal(m.rodapeRola, false, 'rolagem dentro de rolagem no rodapé')
+        // Do fim da barra do topo até a base útil do Console, sem sobra nem corte (medido contra o Console, não contra a página).
+        assert.ok(Math.abs(m.pagina.topo - m.moldura.topo) <= 1 && m.moldura.baseUtil - m.pagina.base >= 7 && m.moldura.baseUtil - m.pagina.base <= 9, `a página não ocupa o espaço útil: ${JSON.stringify([m.moldura, m.pagina])}`)
         assert.ok(m.rodape.base <= m.tela + 1 && Math.abs(m.rodape.base - m.pagina.base) <= 1 && Math.abs(m.rodape.topo - m.area.base) <= 1, `rodapé encostado, sem faixa: ${JSON.stringify([m.area, m.rodape])}`)
         if (toque) {
           assert.notEqual(m.posicaoDoResumo, 'sticky', 'o resumo ainda é fixo no celular')
           assert.ok(m.rodape.altura <= 200, `rodapé com ${m.rodape.altura} px`)
-          assert.ok(m.area.altura >= m.pagina.altura - m.rodape.altura - 140, `área que rola com ${m.area.altura} px`)
+          // Piso FIXO: o layout aprovado mede 475 px em 390x844 (f8a-medidas.jsonl); 471 dá 4 px de folga. Uma fórmula
+          // que depende da própria página passaria mesmo com a página encolhida, por isso o número não depende de nada.
+          assert.ok(m.area.altura >= 471, `área que rola com ${m.area.altura} px`)
         } else {
           assert.ok(m.rodape.altura <= 100, `rodapé com ${m.rodape.altura} px`)
           assert.ok(m.resumo.topo >= m.area.topo - 1 && m.resumo.base <= m.area.base + 1, `a conferência saiu da tela: ${JSON.stringify([m.area, m.resumo])}`)
@@ -235,8 +246,10 @@ try {
     })
     if (!toque) {
       await page.setViewportSize({ width: largura, height: 420 })
+      const vistas = []
       for (const [nome, fracao] of POSICOES) {
         const m = await medir(janela, fracao)
+        vistas.push(m)
         anotar({ largura, altura: 420, posicao: nome, ...m })
         await conferir(onde(`P2-1 tela baixa no ${nome}`), () => {
           assert.notEqual(m.alturaMaxima, 'none', 'o painel não tem altura máxima')
@@ -245,6 +258,14 @@ try {
           else { assert.equal(m.corpoRola, true, 'o corpo da página não rola'); assert.ok(m.resumo.altura >= 320 && m.resumo.altura <= 321, `painel com ${m.resumo.altura} px`) }
         })
       }
+      // #3537 F10d2: "rola" e 320 px não bastam. Rolando o corpo, o topo e a base do resumo precisam passar pela área
+      // visível (senão um pedaço da conferência fica inalcançável) e o Registrar precisa receber o clique (elementFromPoint).
+      await conferir(onde('P2-1 tela baixa: resumo alcançável e Registrar clicável'), () => {
+        assert.ok(vistas.some((m) => m.resumo.topo >= m.area.topo - 1 && m.resumo.topo <= m.area.base), `o topo do resumo nunca fica à vista: ${JSON.stringify(vistas.map((m) => [m.area, m.resumo]))}`)
+        assert.ok(vistas.some((m) => m.resumo.base <= m.area.base + 1 && m.resumo.base >= m.area.topo), `a base do resumo nunca fica à vista: ${JSON.stringify(vistas.map((m) => [m.area, m.resumo]))}`)
+        assert.ok(vistas.every((m) => m.botaoNaTela), 'o Registrar não recebe o clique em alguma posição da rolagem')
+        assert.ok(vistas.every((m) => Math.abs(m.pagina.topo - m.moldura.topo) <= 1 && m.moldura.baseUtil - m.pagina.base >= 7 && m.moldura.baseUtil - m.pagina.base <= 9), `a página não ocupa o espaço útil: ${JSON.stringify(vistas.map((m) => [m.moldura, m.pagina]))}`)
+      })
       await foto('baixa')
       await page.setViewportSize({ width: largura, height: altura })
     }
@@ -261,16 +282,19 @@ try {
         while (area.parentElement !== dialogo) area = area.parentElement
         const a = area.getBoundingClientRect(), r = h.getBoundingClientRect()
         const cardapioDoDia = dialogo.querySelector('[aria-label="Cardápio do dia"]')
-        return { doTopo: Math.round(r.top - a.top), cabeNaArea: r.top >= a.top - 1 && r.bottom <= a.bottom + 1, focado: document.activeElement === h, depoisDoCardapio: Boolean(cardapioDoDia.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING) }
+        return { doTopo: Math.round(r.top - a.top), cabeNaArea: r.top >= a.top - 1 && r.bottom <= a.bottom + 1, area: { topo: a.top, base: a.bottom }, esquerda: r.left, direita: r.right, focado: document.activeElement === h, depoisDoCardapio: Boolean(cardapioDoDia.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING) }
       })
       anotar({ largura, atalho: m })
       // No computador as três colunas ficam lado a lado: o título já está à vista e só precisa continuar dentro da área.
       if (toque) assert.ok(m.doTopo >= 0 && m.doTopo <= 80, `título a ${m.doTopo} px do topo da área`)
-      else assert.ok(m.cabeNaArea && m.doTopo >= 0, `título fora da área: ${m.doTopo} px do topo`)
+      else assert.ok(m.cabeNaArea && m.doTopo >= 0 && m.esquerda >= 0 && m.direita <= largura, `título fora da área: ${JSON.stringify(m)}`)
       assert.equal(m.focado, true, 'o foco vai para o título das linhas')
       assert.equal(m.depoisDoCardapio, true, 'as linhas não subiram para antes do cardápio')
       const primeira = await janela.getByRole('textbox', { name: 'Unidades de Lasanha Bolonhesa · 600 g' }).boundingBox()
       assert.ok(primeira.y > 0 && primeira.y + primeira.height < altura, `primeira linha em y=${primeira.y}`)
+      // #3537 F10d2: no computador as colunas ficam lado a lado e o título já está à vista; então o atalho só vale se título
+      // e 1ª linha estiverem juntos dentro da área visível (e da largura da tela), com o foco no título (asserção acima).
+      if (!toque) assert.ok(primeira.y >= m.area.topo - 1 && primeira.y + primeira.height <= m.area.base + 1 && primeira.x >= 0 && primeira.x + primeira.width <= largura, `a 1ª linha não está visível na coluna: ${JSON.stringify([primeira, m.area])}`)
     })
     await foto('itens')
 
