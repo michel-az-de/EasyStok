@@ -39,7 +39,7 @@ import { linhasDaRevisao } from '../dominio/resumoPedido'
 import { apagarRascunhoDoPedido, gravarRascunhoDoPedido, lerRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 import { hashDoModulo } from '../dominio/modulos'
 import { PaginaDoPedido, areaDoPedido } from './PaginaDoPedido'
-import { ID_SEM_CLIENTE, JANELA_SEM_CLIENTE, MOTIVO_SEM_CLIENTE, SEM_CLIENTE, baseDasEscolhas, comEscolhasDaCliente, doQueEntrou, escolhasDe, somarRascunhos, textoDaMontagem, useAcoesSemCliente } from '../aplicacao/montagemSemCliente'
+import { ID_SEM_CLIENTE, JANELA_SEM_CLIENTE, MOTIVO_SEM_CLIENTE, SEM_CLIENTE, baseDasEscolhas, comEscolhasDaCliente, doQueEntrou, escolhasDe, mesmaBase, somarRascunhos, textoDaMontagem, useAcoesSemCliente } from '../aplicacao/montagemSemCliente'
 import css from './novoPedidoJanela.module.css'
 
 // #2921 (fase 1): o "Novo pedido" monta na própria tela (Pedidos, Clientes, Ficha), sem trocar a hash nem selecionar a
@@ -203,7 +203,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     restaurado.current = true
     let avisoDaSoma = null
     if (semCli) {
-      const somado = somarRascunhos(guardado, comEscolhasDaCliente(semCli, proprias), { clienteId: janela.clienteId, nome: janela.nome })
+      const somado = somarRascunhos(guardado, comEscolhasDaCliente(semCli, proprias), { clienteId: janela.clienteId, nome: janela.nome }) ?? { itens: [] }
       const entrou = textoDaMontagem(doQueEntrou(semCli, somado), nomesDe(semCli.itens))
       if (guardado && entrou) avisoDaSoma = `Somei ao rascunho de ${janela.nome || 'a cliente'} o que você já tinha montado: ${entrou}.`
       doSemCliente.current = textoDaMontagem(semCli, nomesDe(semCli.itens))
@@ -223,8 +223,12 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     if (!semCliente && volta.itens.length === 0 && !conversa.pedido?.itens?.length) {
       // #3537 F13: o que foi escolhido enquanto o cardápio não chegava vale mais. Os itens que saíram do cardápio saem do
       // rascunho, como diz o aviso; as escolhas dele ficam guardadas com a cliente.
-      setPendentes((feitas) => ({ ...escolhas, ...feitas }))
-      if (guardado !== proprias && !guardadaSemCliente.current) guardarEscolhas({ ...escolhas, ...pendentes })
+      // #3537 F15: a comanda vazia, e a cópia quando existe, ficam iguais à tela; senão o valor antigo delas voltaria.
+      const naTela = { ...escolhas, ...pendentes }
+      setPendentes(naTela)
+      // Só reabrir não regrava a cópia: a `base` nova a faria valer mais que a montagem mudada depois dela.
+      if (guardado !== proprias && (proprias || !guardadaSemCliente.current)) guardarEscolhas(naTela)
+      espelharNaComanda(naTela)
     } else {
       aplicarEscolhas(acoes, janela.conversaId, oQueMuda(escolhas, conversa.pedido))
       if (!semCliente) apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
@@ -246,9 +250,15 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     guardadaSemCliente.current = false
   }, [conversa.pedido, pendentes])
   // #3537 F12: o que se escolhe já com a cliente é dela: a montagem sem cliente guarda o valor original e outra pessoa não o recebe.
+  // #3537 F15: antes de a montagem voltar, a mudança entra na cópia que ainda vale, sem apagar o resto dela.
   function guardarEscolhas(escolhas) {
-    const base = baseDasEscolhas(lerRascunhoDoPedido(sessao, SEM_CLIENTE, { semItens: true }))
-    gravarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { clienteId: janela.clienteId, nome: janela.nome, itens: [], ...escolhas, base }, { semItens: true })
+    const semCli = lerRascunhoDoPedido(sessao, SEM_CLIENTE, { semItens: true })
+    const copia = restaurado.current ? null : lerRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { semItens: true })
+    const antes = copia && mesmaBase(copia, semCli) ? copia : { clienteId: janela.clienteId, nome: janela.nome, itens: [] }
+    gravarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { ...antes, ...escolhas, base: baseDasEscolhas(semCli) }, { semItens: true })
+  }
+  function espelharNaComanda(escolhas) {
+    if (conversa.pedido && !conversa.pedido.pedidoId) aplicarEscolhas(acoes, janela.conversaId, oQueMuda(escolhas, conversa.pedido))
   }
   const mudarPendentes = (mudanca) => {
     // #3537 F14: a cópia leva sempre as três escolhas da tela; parcial, ela apagava as outras ao reabrir. Antes de a
@@ -258,7 +268,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     setPendentes(novas)
     guardarEscolhas(novas)
     // #3537 F13: a comanda vazia que já existe acompanha; senão o valor desfeito voltaria dela ao reabrir.
-    if (conversa.pedido && !conversa.pedido.pedidoId) aplicarEscolhas(acoes, janela.conversaId, mudanca)
+    espelharNaComanda(novas)
   }
   // #3537 F13: antes de a montagem guardada voltar (cardápio chegando), a escolha nova entra nela, para não ser trocada pela antiga.
   const escolher = (mudanca) => {
@@ -282,6 +292,8 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     if (!restaurado.current || deFora || jaTemPedido || registrando) return
     const montagem = rascunhoDaMontagem({ ...janela, clienteId: chaveDoRascunho }, pedido, 'revisar', cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado })
     gravarRascunhoDoPedido(sessao, chaveDoRascunho, montagem, { semItens: semCliente })
+    // #3537 F15: com itens, as escolhas já estão na montagem; a cópia que sobrasse voltaria num pedido seguinte.
+    if (!semCliente && pedido.itens?.length) apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
   }, [pedido, enderecoTexto, enderecoCadastrado, deFora])
 
   const { simulacao, erro: erroSimulacao } = useSimulacaoDoPedidoComErro({
@@ -419,6 +431,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   }
   function descartar() {
     apagarRascunhoDoPedido(sessao, chaveDoRascunho)
+    if (!semCliente) apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
     if (!conversa.pedido?.pedidoId) aplicarEscolhas(acoes, janela.conversaId, { janela: null, meio: null, trocoPara: null })
     for (const linha of itens) acoes.removerItem(janela.conversaId, chaveDaLinha(linha))
     fechar()

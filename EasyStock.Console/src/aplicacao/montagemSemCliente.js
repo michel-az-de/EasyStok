@@ -48,22 +48,15 @@ export function textoDaMontagem(m, nomesDosItens) {
   return partes.length > 1 && temEscolhas(m) ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes.join(', ')
 }
 
-// #3537 F12: as escolhas que a cliente já tinha (feitas nela, antes do primeiro item) valem mais que as da montagem sem
-// cliente, enquanto esta for a mesma de quando foram feitas (`base`); mudou depois, vale ela e as da cliente só completam.
+// #3537 F12/F15: as escolhas feitas já com a cliente valem enquanto a montagem sem cliente (itens incluídos) for a mesma de
+// quando foram feitas (`base`), e o vazio delas é "desfeito". Se a montagem mudou depois, ela vale inteira, sem completar.
 export const escolhasDe = (clienteId) => `escolhas:${clienteId}`
-export const baseDasEscolhas = (m) => [m?.janela ?? null, m?.meio ?? null, m?.trocoPara > 0 ? m.trocoPara : 0]
+export const baseDasEscolhas = (m) => [m?.janela ?? null, m?.meio ?? null, m?.trocoPara > 0 ? m.trocoPara : 0, JSON.stringify((m?.itens ?? []).map((l) => [l.sku, l.qtd, l.obs ?? '']))]
+export const mesmaBase = (copia, semCliente) => String(copia?.base) === String(baseDasEscolhas(semCliente))
 export function comEscolhasDaCliente(semCliente, proprias) {
-  if (!temEscolhas(proprias)) return semCliente
-  if (temEscolhas(semCliente) && String(baseDasEscolhas(semCliente)) !== String(proprias.base ?? baseDasEscolhas(null))) {
-    return {
-      ...semCliente, janela: semCliente.janela ?? proprias.janela, meio: semCliente.meio ?? proprias.meio,
-      trocoPara: semCliente.meio ? semCliente.trocoPara : semCliente.trocoPara ?? proprias.trocoPara,
-    }
-  }
-  return {
-    ...semCliente, janela: proprias.janela ?? semCliente.janela, meio: proprias.meio ?? semCliente.meio,
-    trocoPara: proprias.meio ? proprias.trocoPara : (proprias.trocoPara > 0 ? proprias.trocoPara : semCliente.trocoPara),
-  }
+  if (!proprias || !mesmaBase(proprias, semCliente)) return semCliente
+  const { janela = semCliente.janela, meio = semCliente.meio, trocoPara = proprias.meio ? null : semCliente.trocoPara } = proprias
+  return { ...semCliente, janela, meio, trocoPara }
 }
 // O que da montagem sem cliente entrou de fato no rascunho somado (itens sempre; escolha só se o valor somado é o dela).
 export const doQueEntrou = (semCliente, somado) => ({

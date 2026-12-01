@@ -588,6 +588,142 @@ await conferir('(Q) mudar só uma escolha com a comanda vazia mantém as outras 
   }
 })
 
+// ---- Quinta revisão (F15): a comanda vazia e a cópia da cliente são sempre o que a tela mostra ----
+// O primeiro meio que cita Pix grava `cartao-link`.
+const pix = (entrega) => entrega.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByRole('radio', { name: /Pix/i }).first().click()
+const entregaDe = (regiao) => regiao.getByRole('region', { name: 'Entrega e pagamento', exact: true })
+const rascunhoDaAnaComItem = async (a, regiao) => { await somarLasanha(regiao); await a.page.waitForTimeout(500); return (await a.rascunhos())['cli-0'] }
+const semClienteSo = async (a, escolher) => {
+  await a.irPara(PEDIDOS)
+  await a.abrirSemCliente()
+  const form = a.aberto('Novo pedido')
+  await escolher(await a.montar(form, { itens: false, janela: false }), form)
+  await a.page.waitForTimeout(300)
+  await a.escolherCliente(form, 'ana', 'Ana Paula')
+  const ana = await aberta(a)
+  await a.page.waitForTimeout(500)
+  return ana
+}
+
+await conferir('(R) montagem só com escolhas substitui a comanda vazia antiga, também ao reabrir pela Ficha', async () => {
+  const { a, ana } = await abrirAnaPelaFicha()
+  await dinheiro(await a.montar(ana), '100')
+  await tirarLasanha(ana)
+  await semClienteSo(a, pix)
+  await a.irPara(CLIENTES)
+  const r = await rascunhoDaAnaComItem(a, await reabrirAna(a))
+  assert.ok(/cartao-link/.test(r?.meio ?? '') && !r.janela && !(r.trocoPara > 0), `voltou valor antigo: ${JSON.stringify(r)}`)
+  assert.deepEqual(a.mock.escritas.filter((e) => !/do-cliente/.test(e)), [], 'gravou na API')
+  await a.contexto.close()
+})
+
+await conferir('(R2) escolha da montagem desfeita na Ana não volta, pela Ficha nem pelo combo', async () => {
+  for (const porCombo of [false, true]) {
+    const { a, ana } = await abrirAnaPelaFicha()
+    await dinheiro(await a.montar(ana), '100')
+    await tirarLasanha(ana)
+    const outra = await semClienteSo(a, (entrega) => entrega.getByText(/10:00 às 12:00/).first().click())
+    await entregaDe(outra).getByLabel('Ver janelas do dia').fill(depoisDeAmanha)
+    await a.page.waitForTimeout(300)
+    await a.irPara(CLIENTES)
+    let volta
+    if (porCombo) {
+      await a.irPara(PEDIDOS); await a.abrirSemCliente()
+      await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
+      volta = await aberta(a)
+    } else volta = await reabrirAna(a)
+    const r = await rascunhoDaAnaComItem(a, volta)
+    assert.ok(r && !r.janela && !r.meio && !(r.trocoPara > 0), `porCombo=${porCombo}, voltou: ${JSON.stringify(r)}`)
+    await a.contexto.close()
+  }
+})
+
+await conferir('(S) escolhas antigas da cópia não completam a montagem nova com itens', async () => {
+  for (const comMeio of [true, false]) {
+    const { a, ana } = await abrirAnaPelaFicha()
+    const entrega = await a.montar(ana)
+    await dinheiro(entrega, '100')
+    await tirarLasanha(ana)
+    await entrega.getByLabel(/troco/i).fill('50')
+    await a.page.waitForTimeout(300)
+    assert.ok((await a.rascunhos())['escolhas:cli-0']?.janela, 'a cópia antiga não existe no começo')
+    const outra = await semClienteSo(a, async (e, form) => { await somarLasanha(form); if (comMeio) await dinheiro(e) })
+    await outra.getByText(/1 item · /).first().waitFor()
+    await a.page.waitForTimeout(500)
+    const r = (await a.rascunhos())['cli-0']
+    assert.ok(r && !r.janela && !(r.trocoPara > 0) && (comMeio ? /dinheiro/.test(r.meio) : !r.meio), `comMeio=${comMeio}, entrou escolha antiga: ${JSON.stringify(r)}`)
+    await a.contexto.close()
+  }
+})
+
+await conferir('(T) cópia antiga trocada pela montagem só com escolhas não volta pela Ficha', async () => {
+  const { a, ana } = await abrirAnaPelaFicha()
+  await dinheiro(await a.montar(ana, { itens: false }), '70')
+  await a.page.waitForTimeout(300)
+  await semClienteSo(a, pix)
+  await a.irPara(CLIENTES)
+  const r = await rascunhoDaAnaComItem(a, await reabrirAna(a))
+  assert.ok(/cartao-link/.test(r?.meio ?? '') && !r.janela && !(r.trocoPara > 0), `a cópia antiga voltou: ${JSON.stringify(r)}`)
+  await a.contexto.close()
+})
+
+// A cópia que sobra de uma abertura com "comanda de fora" (a restauração sai antes dela) é posta direto no navegador.
+await conferir('(U) cópia que sobrou some quando a montagem tem itens e não volta depois do Descartar', async () => {
+  const { a, ana } = await abrirAnaPelaFicha()
+  await a.montar(ana, { itens: false, janela: false })
+  await guardarDe(a, 'escolhas:cli-0', { clienteId: 'cli-0', nome: 'Ana Paula', itens: [], janela: null, meio: 'pix', trocoPara: null, base: [null, null, 0] })
+  await somarLasanha(ana)
+  await a.page.waitForTimeout(500)
+  assert.equal((await a.rascunhos())['escolhas:cli-0'], undefined, 'a cópia continua com itens na montagem')
+  await ana.getByRole('button', { name: 'Descartar rascunho' }).click()
+  await ana.getByRole('button', { name: 'Confirmar descarte' }).click()
+  await a.page.waitForTimeout(700)
+  const r = await rascunhoDaAnaComItem(a, await reabrirAna(a))
+  assert.ok(r && !r.meio, `a escolha descartada voltou: ${JSON.stringify(r)}`)
+  await a.contexto.close()
+})
+
+await conferir('(V) mudança feita antes de o cardápio chegar não apaga o resto da cópia da cliente', async () => {
+  const a = await abrir()
+  await a.abrirSemCliente()
+  await dinheiro(await a.montar(a.aberto('Novo pedido'), { itens: false, janela: false }), '100')
+  await a.page.waitForTimeout(300)
+  await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
+  await entregaDe(await aberta(a)).getByText(/10:00 às 12:00/).first().click()
+  await a.page.waitForTimeout(300)
+  assert.ok((await a.rascunhos())['escolhas:cli-0']?.janela, 'a cópia não tem a janela no começo')
+  a.mock.travas.cardapio = trava()
+  await a.page.reload()
+  await a.abrirSemCliente()
+  await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
+  const ana = await aberta(a)
+  await pix(entregaDe(ana))
+  await a.page.waitForTimeout(300)
+  a.mock.travas.cardapio.soltar()
+  const r = await rascunhoDaAnaComItem(a, ana)
+  assert.ok(r?.janela && /cartao-link/.test(r.meio ?? ''), `perdeu a janela ou a mudança: ${JSON.stringify(r)}`)
+  await a.contexto.close()
+})
+
+await conferir('(W) só reabrir pela Ficha não faz a cópia antiga valer mais que a montagem mudada depois', async () => {
+  const { a, ana } = await abrirAnaPelaFicha()
+  await dinheiro(await a.montar(ana, { itens: false }), '70')
+  await a.page.waitForTimeout(300)
+  await a.irPara(PEDIDOS)
+  await a.abrirSemCliente()
+  await pix(await a.montar(a.aberto('Novo pedido'), { itens: false, janela: false }))
+  await a.page.waitForTimeout(300)
+  await a.irPara(CLIENTES)
+  await reabrirAna(a)
+  await a.page.waitForTimeout(500)
+  await a.irPara(PEDIDOS)
+  await a.abrirSemCliente()
+  await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
+  const r = await rascunhoDaAnaComItem(a, await aberta(a))
+  assert.ok(/cartao-link/.test(r?.meio ?? '') && !r.janela && !(r.trocoPara > 0), `a cópia antiga venceu: ${JSON.stringify(r)}`)
+  await a.contexto.close()
+})
+
 // ---- (6) resposta com erro ----
 await conferir('(6) Ficha: sair da tela antes de uma resposta com erro não mostra erro em outra tela', async () => {
   const a = await abrir({ tela: CLIENTES, travas: { doCliente: trava() } })
