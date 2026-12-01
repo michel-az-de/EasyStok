@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
@@ -91,8 +91,9 @@ export function EditorReceita({
   const novoDigitado = novo != null && [novo.nome, novo.preco, novo.quantidade, novo.saldo].some((v) => v.trim() !== '')
   const alterado = podeEditar && detalhe != null && (assinatura(rendimento, unidade, linhas) !== original || novoDigitado)
   const ocupado = criando || copiando
-  useEffect(() => { aoMudarRascunho?.(alterado) }, [alterado, aoMudarRascunho])
-  useEffect(() => { aoOcupar?.(ocupado) }, [ocupado, aoOcupar])
+  // Layout, e não efeito comum: o Voltar logo depois de digitar já precisa achar o rascunho, senão fecha sem perguntar.
+  useLayoutEffect(() => { aoMudarRascunho?.(alterado) }, [alterado, aoMudarRascunho])
+  useLayoutEffect(() => { aoOcupar?.(ocupado) }, [ocupado, aoOcupar])
 
   if (erro) return <div className={css.aba} role="alert">
     <p className={css.descricao}>Não foi possível carregar a receita{podeEditar ? ' e os insumos' : ''}. {erro}</p>

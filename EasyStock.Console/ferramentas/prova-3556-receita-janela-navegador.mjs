@@ -36,14 +36,14 @@ function lojaDeProva() {
     { produtoId: 'caixa', nome: 'Caixa', unidade: 'Un', saldo: 10, custo: 1.5, receitas: 1, embalagem: true },
   ]
   const detalhes = { 'produto-0': [{ insumoId: 'farinha', insumo: 'Farinha', quantidade: 200, unidade: 'G', custo: 2 }, { insumoId: 'caixa', insumo: 'Caixa', quantidade: 1, unidade: 'Un', custo: 1.5 }] }
-  return { pratos, receitas, insumos, detalhes, escritas: [], falhaSalvar: false, falhaInsumo: false }
+  return { pratos, receitas, insumos, detalhes, escritas: [], falhaSalvar: false, falhaInsumo: false, portao: null }
 }
 
-async function abrir(navegador, largura, altura, { editar = true } = {}) {
+async function abrir(navegador, largura, altura, { editar = true, direta = false } = {}) {
   const loja = lojaDeProva()
   const contexto = await navegador.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', hasTouch: largura < 760 })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova', expiraEm: Date.now() + 3600000, empresa: { id: '11111111-1111-4111-8111-111111111111', nome: 'Loja de teste' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })))
-  await contexto.route((u) => u.pathname.startsWith('/api/'), (r) => {
+  await contexto.route((u) => u.pathname.startsWith('/api/'), async (r) => {
     const caminho = new URL(r.request().url()).pathname, metodo = r.request().method()
     const ok = (data) => r.fulfill({ json: { data } })
     const falha = (status, message) => r.fulfill({ status, json: { error: { message } } })
@@ -60,6 +60,7 @@ async function abrir(navegador, largura, altura, { editar = true } = {}) {
       if (ligar) return ok({ produtoId: `produto-${ligar[1].slice(6)}` })
       const gravar = caminho.match(/^\/api\/produtos\/produto-(\d+)\/composicao$/)
       if (gravar) {
+        if (loja.portao) await loja.portao
         if (loja.falhaSalvar) return falha(500, 'Falha de prova ao salvar.')
         const receita = loja.receitas[Number(gravar[1])]
         Object.assign(receita, { produtoId: `produto-${gravar[1]}`, linhas: corpo.linhas.length, rendimentoBase: corpo.rendimentoBase, custoTotal: 1, custoPorRendimento: 1 })
@@ -79,11 +80,15 @@ async function abrir(navegador, largura, altura, { editar = true } = {}) {
   const pagina = await contexto.newPage()
   pagina.setDefaultTimeout(8000)
   pagina.on('pageerror', (e) => erros.push(e.message))
-  await pagina.goto(`${origem}/#/m/producao/insumos`, { timeout: 90000 })
-  await pagina.getByText('Farinha').first().waitFor({ timeout: 60000 })
   const t = telaDe(pagina)
-  await t.ir('#/m/producao/receitas')
-  await pagina.locator(LINHAS).nth(casos.length - 1).waitFor({ timeout: 30000 })
+  // `direta`: o endereço de Receitas é a primeira entrada do histórico dentro do Console.
+  if (direta) await pagina.goto(`${origem}/#/m/producao/receitas`, { timeout: 90000 })
+  else {
+    await pagina.goto(`${origem}/#/m/producao/insumos`, { timeout: 90000 })
+    await pagina.getByText('Farinha').first().waitFor({ timeout: 60000 })
+    await t.ir('#/m/producao/receitas')
+  }
+  await pagina.locator(LINHAS).nth(casos.length - 1).waitFor({ timeout: 60000 })
   return { contexto, pagina, loja, ...t }
 }
 
@@ -312,6 +317,22 @@ async function janelaDeReceita(navegador, largura, altura) {
   cobrar(vista.busca === 'prato' && vista.ordem === 'maiorPreco' && vista.filtro.startsWith('Sem receita') && antesDeSair > 0 && Math.abs(vista.rolagem - antesDeSair) <= 2, `${nome}: Voltar traz busca, filtro, ordem e rolagem (${JSON.stringify(vista)})`)
   await s.ir('#/m/producao/insumos'); await s.ir('#/m/producao/receitas'); await pagina.locator(LINHAS).first().waitFor(); await s.pausa()
   cobrar(await busca.inputValue() === '' && await ordem.inputValue() === 'cardapio' && limpo(await marcado()).startsWith('Todas'), `${nome}: entrada nova pelo menu começa limpa`)
+
+  // 14: Voltar com a gravação no ar não fecha, não pergunta nem troca a tela; no fim não sobra entrada fantasma.
+  await s.abrirReceita('Prato 06 300 g')
+  await s.insumo(0).selectOption('farinha'); await s.quantidade(0).fill('10')
+  let soltar
+  loja.portao = new Promise((r) => { soltar = r })
+  await s.botao('Salvar receita').click(); await s.botao('Salvando…').waitFor()
+  for (const vez of ['primeiro', 'segundo']) {
+    await s.voltar()
+    cobrar(await s.janelas() === 1 && !(await s.pergunta()) && await s.hash() === '#/m/producao/receitas' && await s.botao('Salvando…').count() === 1, `${nome}: ${vez} Voltar durante a gravação mantém a janela`)
+  }
+  loja.portao = null; soltar()
+  await pagina.locator('dialog[open]').waitFor({ state: 'detached' }); await s.pausa(600)
+  cobrar(await s.janelas() === 0 && await s.hash() === '#/m/producao/receitas', `${nome}: gravação concluída fecha a janela e fica em Receitas`)
+  await s.voltar()
+  cobrar(await s.hash() === '#/m/producao/insumos', `${nome}: sem entrada fantasma depois da gravação (${await s.hash()})`)
   await s.contexto.close()
 }
 
@@ -319,6 +340,36 @@ const navegador = await chromium.launch({ headless: true })
 for (const [largura, altura] of [[390, 844], [1366, 768], [1912, 914]]) {
   console.log(`\n== janela da receita ${largura}`)
   try { await janelaDeReceita(navegador, largura, altura) } catch (e) { cobrar(false, `${largura}: ${e.message.split('\n').slice(0, 4).join(' ')}`) }
+}
+
+// 15: quem entra direto em Receitas não pode ser jogado para fora do Console pelo Voltar da janela.
+for (const [largura, altura] of [[390, 844], [1366, 768]]) {
+  const nome = `entrada direta ${largura}`
+  console.log(`\n== ${nome}`)
+  try {
+    const s = await abrir(navegador, largura, altura, { direta: true })
+    const emReceitas = async () => await s.hash() === '#/m/producao/receitas' && s.pagina.url().startsWith(origem)
+    await s.abrirReceita(NHOQUE); await s.voltar()
+    cobrar(await s.janelas() === 0 && await emReceitas(), `${nome}: Voltar com a janela limpa só fecha a janela`)
+    // Digitar e fechar na mesma tarefa do navegador: o rascunho já precisa estar valendo.
+    await s.abrirReceita(NHOQUE)
+    await s.pagina.evaluate(() => {
+      const janela = document.querySelector('dialog[open]'), campo = janela.querySelector('li[data-linha] input')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(campo, '5')
+      campo.dispatchEvent(new Event('input', { bubbles: true }))
+      janela.dispatchEvent(new Event('cancel', { cancelable: true }))
+    })
+    await s.pausa()
+    cobrar(await s.pergunta() && await s.janelas() === 1, `${nome}: fechar no mesmo instante da digitação já pergunta`)
+    await s.botao('Descartar').click(); await s.pausa(600)
+    await s.abrirReceita(NHOQUE); await s.quantidade(0).fill('5'); await s.voltar()
+    cobrar(await s.pergunta() && await s.janelas() === 1 && await emReceitas(), `${nome}: Voltar com rascunho pergunta`)
+    await s.voltar()
+    cobrar(!(await s.pergunta()) && await s.janelas() === 1 && await emReceitas(), `${nome}: segundo Voltar volta à edição`)
+    await s.voltar(); await s.botao('Descartar').click(); await s.pausa(600)
+    cobrar(await s.janelas() === 0 && await emReceitas(), `${nome}: descartar fica em Receitas`)
+    await s.contexto.close()
+  } catch (e) { cobrar(false, `${nome}: ${e.message.split('\n').slice(0, 4).join(' ')}`) }
 }
 
 console.log('\n== só consulta')
