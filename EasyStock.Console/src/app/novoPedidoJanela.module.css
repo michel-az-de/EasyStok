@@ -5,6 +5,9 @@
 .lista li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2); }
 .lista small { font-size: var(--t-micro); color: var(--tinta-2); }
 .obs { flex: 1 1 100%; }
+/* #3537 F8c: o valor da linha fica ao lado do nome. */
+.item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-2); min-width: 0; }
+.valor { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .contador { display: inline-flex; align-items: center; gap: var(--e-2); font-variant-numeric: tabular-nums; }
 .contador input {
   align-self: stretch; width: calc(4ch + 2 * var(--e-2)); min-height: var(--toque); padding: 0 var(--e-1);
@@ -44,5 +47,6 @@
 @media (max-width: 759px) { .formulario { grid-template-columns: minmax(0, 1fr); } .resumoFixo { position: static; max-height: none; } .listaDoResumo { padding-bottom: var(--e-2); border-bottom: var(--b-1) solid var(--linha); } }
 @media (min-width: 760px) { .listaDoResumo { display: none; } }
 
-/* #3537 F5: comanda aberta do cliente, oferecida antes de gerar. Fundo tingido, sem borda so a esquerda (D14). */
-.comanda { display: grid; gap: 8px; padding: 12px; border: 1px solid currentColor; border-radius: var(--r-1); background: color-mix(in srgb, currentColor 6%, transparent); }
+/* #3537 F5/F8c: comanda aberta do cliente, a decisão que trava o pedido: cores de alerta, sem borda so a esquerda (D14). */
+.comanda { display: grid; gap: var(--e-2); padding: var(--e-3); color: var(--tinta); background: var(--alerta-pastel); border: var(--b-1) solid var(--alerta); border-radius: var(--r-1); }
+.comanda > div { display: flex; flex-wrap: wrap; gap: var(--e-2); }

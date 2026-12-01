@@ -24,7 +24,7 @@ import { itemPorSku } from '../dominio/cardapio'
 import { simulacaoVale } from '../dominio/simulacaoPedido'
 import { chaveDaLinha, chaveDoToque } from '../dominio/pedido'
 import {
-  avisoAoCliente, comandasAbertas, conversaComCelularDaTela, escolhaDeEndereco, meioDoPedido, nomesForaDeHoje,
+  avisoAoCliente, comandasAbertas, conversaComCelularDaTela, escolhaDeEndereco, meioDoPedido, nomesForaDeHoje, textoDasUnidades, valorNoCardapio,
   repartirComanda, separarLinhasDaComanda, textoDasLinhasDeFora, textoDoEnderecoSalvo, textoDoQueEntrou,
 } from '../dominio/novoPedido'
 import { criarRegistroDePagamento } from '../aplicacao/pagamentoDoPedido'
@@ -278,7 +278,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
           pedidoId: pedidoNovo.pedidoId, numero: pedidoNovo.numero ?? null, cliente: nome, total, meio: pedido.meio, janela: pedido.janela,
           requerAprovacao: pedidoNovo.requerAprovacao,
           rotuloJanela: janelasLidas.find((j) => j.id === pedido.janela)?.rotulo ?? null,
-          itens: itens.map((l) => ({ chave: chaveDaLinha(l), qtd: l.qtd, nome: itemPorSku(cardapio, l.sku)?.nome ?? l.sku })),
+          itens: itens.map((l) => ({ chave: chaveDaLinha(l), qtd: l.qtd, nome: itemPorSku(cardapio, l.sku)?.nome ?? l.sku, valor: valorNoCardapio(cardapio, l) })),
           em: Date.now(), pagoAgora: recebeAgora, avisoOnline: aviso.enviarAoCliente, avisoRecibo: aviso.recibo, motivoDoAviso: aviso.motivo, metodoRecebido: formaRecebida,
         })
       },
@@ -360,7 +360,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
 
   if (mostrarAvisoDePedidoEmAndamento({ jaTemPedido, registrando })) {
     return (
-      <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={fechar} rodape={<Botao variante="primario" onClick={fechar}>Entendi</Botao>}>
+      <Modal titulo={`Novo pedido de ${nome}`} telaCheia focoDeVolta={focoDeVolta} aoFechar={fechar} rodape={<Botao onClick={fechar}>Entendi</Botao>}>
         {topo}
         <p className={css.aviso} role="status">{AVISO_PEDIDO_EM_ANDAMENTO}</p>
         <Botao variante="primario" onClick={abrirPedidoEmAndamento}>Abrir o pedido em andamento</Botao>
@@ -376,7 +376,7 @@ function Montagem({ janela, conversa, registrandoRef, focoDeVolta }) {
       {calculando && <p className={css.vazio} role="status">Calculando frete…</p>}
       {comandas.filter((c) => !decididas.includes(c.linkId)).map((c) => (
         <section key={c.linkId} className={css.comanda} aria-label="Comanda aberta do cliente" tabIndex={-1} data-campo="comanda">
-          <p role="status">A cliente tem uma comanda aberta: {c.nome ?? 'sem nome'}, {c.selecao.reduce((soma, i) => soma + i.qtd, 0)} itens, {moeda(c.selecao.reduce((soma, i) => soma + i.qtd * i.preco, 0))}.</p>
+          <p role="status">A cliente tem uma comanda aberta: {c.nome ?? 'sem nome'}, {textoDasUnidades(c.selecao)}, {moeda(c.selecao.reduce((soma, i) => soma + i.qtd * i.preco, 0))}.</p>
           <div>
             <Botao variante="primario" disabled={!cardapioPronto(cardapio)} motivo="Aguarde o cardápio carregar" onClick={() => usarComanda(c)}>Usar esta comanda</Botao>
             {descartarComanda === c.linkId
@@ -495,6 +495,11 @@ function CampoDeQuantidade({ qtd, nome, aoDefinir }) {
   )
 }
 
+// #3537 F8c: sem preço conhecido não se mostra valor.
+function ValorDaLinha({ valor }) {
+  return valor == null ? null : <span className={css.valor}>{moeda(valor)}</span>
+}
+
 function Linhas({ itens, cardapio, janela, acoes, editavel = false }) {
   const nomeDe = (sku) => itemPorSku(cardapio, sku)?.nome ?? sku
   // #3537 F6b: prato ou porção fora do cardápio de hoje não ganha unidade; tirar continua valendo.
@@ -504,7 +509,10 @@ function Linhas({ itens, cardapio, janela, acoes, editavel = false }) {
     <ul className={css.lista}>
       {itens.map((l) => (
         <li key={chaveDaLinha(l)}>
-          <span>{editavel ? nomeDe(l.sku) : `${l.qtd}x ${nomeDe(l.sku)}`}</span>
+          <span className={css.item}>
+            <span>{editavel ? nomeDe(l.sku) : `${l.qtd}x ${nomeDe(l.sku)}`}</span>
+            <ValorDaLinha valor={valorNoCardapio(cardapio, l)} />
+          </span>
           {editavel && (
             <>
               <div className={css.contador} role="group" aria-label={`Quantidade de ${nomeDe(l.sku)}`}>

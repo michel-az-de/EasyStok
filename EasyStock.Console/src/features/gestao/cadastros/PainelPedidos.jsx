@@ -22,7 +22,6 @@ import {
 } from '../../../dominio/pedidosCadastro'
 import { DetalhePedido } from './DetalhePedido'
 import { FaixaDePedidos } from './FaixaDePedidos'
-import { EscolherClienteDoPedido } from './EscolherClienteDoPedido'
 import { useRolagemDaLista } from './rolagemDaLista'
 import base from './cadastros.module.css'
 import css from './pedidos.module.css'
@@ -76,8 +75,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const tabela = useRef(null)
   const { conversas } = useAtendimento()
   const { selecionar } = useAcoes()
-  const [escolhendoCliente, escolherCliente] = useState(false)
-  const novoPedido = useNovoPedidoDoCliente({ aoAbrir: () => escolherCliente(false) })
+  const novoPedido = useNovoPedidoDoCliente()
   const comFiltro = FILTROS.some((campo) => memoria[campo] !== INICIAL[campo])
   const paginas = Math.max(1, Math.ceil(consulta.total / PAGINA_PEDIDOS))
   useEffect(() => () => leitura.current?.abort(), [])
@@ -183,7 +181,6 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
         </div>}
       </footer>
     </div>
-    {escolhendoCliente && <EscolherClienteDoPedido novoPedido={novoPedido} aoFechar={() => escolherCliente(false)} />}
     {cancelando && <Modal titulo={`Cancelar ${tituloDoPedido(cancelando.item)}?`} descricao="O pedido sai da fila e a cliente deixa de esperar por ele." focarCampo
       aoFechar={cancelando.ocupado ? undefined : () => cancelar(null)} segurarFechamento={cancelando.ocupado}
       rodape={<>

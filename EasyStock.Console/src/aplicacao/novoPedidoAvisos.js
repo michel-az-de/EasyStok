@@ -1,15 +1,16 @@
 // #3537 F5: o que o Novo pedido faz depois de gerar: receber o Pago agora e mandar o recibo ao cliente. As regras
 // estão em `dominio/novoPedido.js`; aqui só a sequência de chamadas, com as dependências por parâmetro (as provas
 // passam versões falsas).
-import { obterPedido } from '../infra/api/comandaApi'
+import { obterPedido, pedidoDaApi } from '../infra/api/comandaApi'
 import { descartarComandaCliente, enviarReciboCliente } from '../infra/api/comandasClienteApi'
 import { passoDoPagoAgora, recusaDoDescarte, textoDaComandaQueFicou, textoDaRecusaDoRecibo, textoDoRecibo } from '../dominio/novoPedido'
 
 export const TENTAR_DE_NOVO = 'Tentar de novo'
 
 // O pedido da conversa só serve se for o mesmo que foi gerado (a conversa pode ter trocado de pedido).
+// #3537 F8c: a leitura vem crua da API; sem `pedidoDaApi` o saldo não era achado e o Pago agora nunca lançava.
 export const lerPedidoDaConversa = (conversaId, pedidoId) => obterPedido(conversaId)
-  .then((pedido) => (pedido?.pedidoId === pedidoId ? pedido : null))
+  .then((lido) => (lido?.pedidoId === pedidoId ? pedidoDaApi(lido) : null))
 
 // Cada tentativa relê o pedido antes de lançar. Só `registrar` mexe no caixa; quem chama guarda o `estado`.
 export async function receberAgora({ pedidoId, lerPedido, registrar, metodo }) {

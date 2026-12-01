@@ -3,6 +3,7 @@ import { useBuscaDeClientes, useCadastroComSelo } from '../../aplicacao/clienteD
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
 import { BuscaComSugestoes } from '../../componentes/BuscaComSugestoes'
 import { CampoTexto } from '../../componentes/Campo'
+import { nomeExibido } from '../../dominio/nomeDoContato'
 import { seloDoCadastro, textoDoEnderecoSalvo } from '../../dominio/novoPedido'
 import css from './clienteDoPedido.module.css'
 
@@ -24,7 +25,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
     digitar('')
     pedirCelular(null)
     if (ocupado || cliente.id === clienteId) return
-    if (cliente.telefone) novoPedido.iniciar(cliente.id, { nome: cliente.nome })
+    if (cliente.telefone) novoPedido.iniciar(cliente.id, { nome: nomeExibido(cliente) })
     else pedirCelular(cliente)
   }
   const { visto, tela, enderecos } = cadastro
@@ -42,7 +43,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
         <p className={css.atual}>{temSelo && <span className={css.selo}>{seloDoCadastro(doSelo)}</span>}{nome}</p>
         {semCelular && (
           <div className={css.semCelular}>
-            <p className={css.apoio} role="status">{semCelular.nome} está sem celular no cadastro.</p>
+            <p className={css.apoio} role="status">{nomeExibido(semCelular)} está sem celular no cadastro.</p>
             {campoDoCelular(semCelular.id, novoPedido)}
           </div>
         )}

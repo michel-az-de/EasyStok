@@ -6,6 +6,7 @@ import { linhaDoEndereco } from './fichaCliente'
 import { MEIOS_NA_ENTREGA, MEIO_PIX_DIRETO, MOTIVO_BAIXA_SEM_APROVACAO, baixaEsperaAprovacao } from './cobranca'
 import { saldoApi } from './pagamento'
 import { disponivelHoje, estaRemovido, itemPorSku, itensAtivos, skuDaPorcao } from './cardapio'
+import { nomeExibido } from './nomeDoContato'
 
 // Cliente (CL) é quem tem pedido que vale; o resto é Lead (LD). Sem `ehCliente` na resposta, conta os pedidos.
 export const seloDoCadastro = (cliente) => ((cliente?.ehCliente ?? cliente?.orderCount > 0) ? 'CL' : 'LD')
@@ -13,7 +14,7 @@ export const seloDoCadastro = (cliente) => ((cliente?.ehCliente ?? cliente?.orde
 // Opção do combo (formato de `BuscaComSugestoes`). A lista de clientes não traz bairro: vai o endereço.
 export const opcaoDoCliente = (cliente) => ({
   id: cliente.id,
-  rotulo: `${seloDoCadastro(cliente)} · ${cliente.nome}`,
+  rotulo: `${seloDoCadastro(cliente)} · ${nomeExibido(cliente)}`,
   descricao: [telefoneNaTela(cliente.telefone), cliente.endereco].filter(Boolean).join(' · '),
   item: cliente,
 })
@@ -151,6 +152,19 @@ export const linhasDaComanda = (comanda) => (comanda?.selecao ?? []).map((i) => 
 // Só entra o que o cardápio da tela tem igual e vende hoje: o prato sem porções ou a mesma porção. Prato que saiu, porção
 // que saiu ou que não veio na linha e o que está desligado hoje vão para `fora`, com o nome da API: nada some calado nem
 // vira outra porção.
+// #3537 F8c: "1 item", "2 itens".
+export const textoDasUnidades = (linhas) => {
+  const qtd = linhas.reduce((soma, l) => soma + l.qtd, 0)
+  return `${qtd} ${qtd === 1 ? 'item' : 'itens'}`
+}
+
+// #3537 F8c: valor da linha pelo preço do cardápio, o mesmo que a faixa soma antes da simulação. Prato ou porção que o
+// cardápio não tem com este sku fica sem valor: mostraria o preço de outra porção.
+export const valorNoCardapio = (cardapio, linha) => {
+  const item = itemPorSku(cardapio, linha.sku)
+  return item?.sku === linha.sku && typeof item.preco === 'number' ? item.preco * linha.qtd : null
+}
+
 export function separarLinhasDaComanda(comanda, cardapio) {
   const ativos = itensAtivos(cardapio)
   const dentro = []
