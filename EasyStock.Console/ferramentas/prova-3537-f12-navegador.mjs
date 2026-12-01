@@ -88,6 +88,7 @@ async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1440, he
     if (path === '/api/cadastros/metodos-pagamento') return ok(FORMAS)
     if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
+    if (path === '/api/atendimento/comanda/cardapio') await mock.travas.cardapio?.espera
     if (path === '/api/atendimento/comanda/cardapio') return ok(cardapio)
     if (path === '/api/atendimento/comanda/janelas') return ok({ lojaDisponivel: true, janelas: [janelaDeEntrega] })
     if (path === '/api/notificacoes/badge') return ok({ count: 0 })
@@ -216,7 +217,7 @@ await conferir('(B2) o 150 da Ana não chega ao Bruno; ele recebe o valor origin
 })
 
 // ---- (C) itens guardados que saíram do cardápio ----
-await conferir('(C) rascunho da Ana só com itens fora do cardápio: nada se perde, nem as escolhas', async () => {
+await conferir('(C) rascunho da Ana só com itens fora do cardápio: o item sai com aviso e as escolhas ficam', async () => {
   const a = await abrir()
   await a.abrirSemCliente()
   await guardarDe(a, 'cli-0', { ...ANA_COXINHA, itens: [{ sku: 'torta-fora', qtd: 1, obs: '', nome: 'Torta de limão' }], janela: 'jan-1', meio: 'dinheiro-entrega', trocoPara: 30 })
@@ -224,14 +225,15 @@ await conferir('(C) rascunho da Ana só com itens fora do cardápio: nada se per
   const ana = await aberta(a)
   await ana.getByRole('region', { name: 'Cardápio do dia', exact: true }).getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first().waitFor({ timeout: 30000 })
   await a.page.waitForTimeout(800)
-  let r = (await a.rascunhos())['cli-0']
-  assert.ok(r?.itens?.some((l) => l.sku === 'torta-fora'), `o item guardado sumiu: ${JSON.stringify(r)}`)
+  await ana.getByText(/Torta de limão saiu do cardápio e foi tirado do pedido/).first().waitFor()
+  assert.equal((await a.rascunhos())['cli-0'], undefined, 'o item tirado segue guardado')
+  let r = (await a.rascunhos())['escolhas:cli-0']
   assert.equal(r?.trocoPara, 30, 'o troco guardado sumiu'); assert.equal(r?.janela, 'jan-1', 'a janela guardada sumiu')
   await somarLasanha(ana)
   assert.match(await ana.getByLabel(/troco/i).inputValue(), /30,00/, 'as escolhas não voltaram à tela')
   await a.page.waitForTimeout(300)
   r = (await a.rascunhos())['cli-0']
-  assert.ok(r?.itens?.some((l) => l.sku === 'torta-fora') && r.itens.some((l) => l.sku.startsWith('lasanha')), `o item fora sumiu ao somar outro: ${JSON.stringify(r?.itens)}`)
+  assert.ok(r?.itens?.length === 1 && r.itens[0].sku.startsWith('lasanha') && r.janela === 'jan-1' && r.trocoPara === 30, `rascunho errado ao somar outro: ${JSON.stringify(r)}`)
   await a.contexto.close()
 })
 
@@ -386,6 +388,129 @@ await conferir('(I) Descartar não deixa voltar o item que saiu do cardápio', a
   await ana.getByRole('button', { name: 'Confirmar descarte' }).click()
   await a.page.waitForTimeout(700)
   assert.equal((await a.rascunhos())['cli-0'], undefined, 'o rascunho descartado voltou')
+  await a.contexto.close()
+})
+
+// ---- Terceira revisão (F13) ----
+const abrirAnaPelaFicha = async (opcoes = {}) => {
+  const a = await abrir({ tela: CLIENTES, ...opcoes })
+  const ficha = await a.abrirFicha('Ana Paula')
+  await ficha.getByRole('button', { name: 'Novo pedido', exact: true }).click()
+  return { a, ana: await aberta(a) }
+}
+const dinheiro = async (entrega, troco) => {
+  await entrega.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByRole('radio', { name: /Dinheiro/i }).first().click()
+  if (troco) await entrega.getByLabel(/troco/i).fill(troco)
+}
+const tirarLasanha = async (ana) => { await ana.getByRole('button', { name: /^Tirar um Lasanha Bolonhesa/ }).first().click(); await ana.getByText(/1 item · /).first().waitFor({ state: 'hidden' }) }
+// Voltar a Clientes pode trazer a Ficha que já estava aberta; aí não há linha livre para clicar.
+const reabrirAna = async (a) => {
+  const ficha = a.page.getByRole('dialog', { name: 'Ficha do cliente', exact: true })
+  await ficha.waitFor({ timeout: 1500 }).catch(() => a.abrirFicha('Ana Paula'))
+  await ficha.getByRole('button', { name: /^(Novo|Continuar) pedido$/ }).click()
+  return aberta(a)
+}
+const depoisDeAmanha = new Date(Date.now() + 2 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+
+await conferir('(K) janela e troco desfeitos com a comanda vazia não voltam com o próximo prato', async () => {
+  const { a, ana } = await abrirAnaPelaFicha()
+  const entrega = await a.montar(ana)
+  await dinheiro(entrega, '100')
+  await a.page.waitForTimeout(300)
+  assert.ok((await a.rascunhos())['cli-0']?.janela, 'a janela não entrou no começo da prova')
+  await tirarLasanha(ana)
+  await entrega.getByLabel('Ver janelas do dia').fill(depoisDeAmanha)
+  await entrega.getByLabel(/troco/i).fill('')
+  await a.page.waitForTimeout(300)
+  await somarLasanha(ana)
+  await a.page.waitForTimeout(500)
+  const r = (await a.rascunhos())['cli-0']
+  assert.equal(r?.janela ?? null, null, `a janela desfeita voltou: ${JSON.stringify(r)}`)
+  assert.ok(!(r?.trocoPara > 0), `o troco apagado voltou: ${JSON.stringify(r)}`)
+  assert.equal(await entrega.getByLabel(/troco/i).inputValue(), '', 'o troco apagado voltou ao campo')
+  await ana.getByText('Escolha a janela', { exact: false }).first().waitFor()
+  assert.deepEqual(a.mock.escritas.filter((e) => !/do-cliente/.test(e)), [], 'gravou na API')
+  await a.contexto.close()
+})
+
+await conferir('(K2) janela desfeita não volta ao fechar e reabrir antes do próximo prato', async () => {
+  const { a, ana } = await abrirAnaPelaFicha()
+  const entrega = await a.montar(ana)
+  await tirarLasanha(ana)
+  await entrega.getByLabel('Ver janelas do dia').fill(depoisDeAmanha)
+  await a.page.waitForTimeout(300)
+  await a.irPara(PEDIDOS); await a.irPara(CLIENTES)
+  const volta = await reabrirAna(a)
+  await somarLasanha(volta)
+  await a.page.waitForTimeout(500)
+  assert.equal((await a.rascunhos())['cli-0']?.janela ?? null, null, 'a janela desfeita voltou ao reabrir')
+  await a.contexto.close()
+})
+
+await conferir('(L) item que saiu do cardápio sai do rascunho: não volta nem dobra quando o prato retorna', async () => {
+  const a = await abrir()
+  await a.abrirSemCliente()
+  await guardarDe(a, 'cli-0', { ...ANA_COXINHA, itens: [...ANA_COXINHA.itens, { sku: 'torta-fora', qtd: 1, obs: '', nome: 'Torta de limão' }] })
+  await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
+  const ana = await aberta(a)
+  await ana.getByText(/Torta de limão saiu do cardápio e foi tirado do pedido/).first().waitFor({ timeout: 30000 })
+  await a.page.waitForTimeout(500)
+  assert.deepEqual((await a.rascunhos())['cli-0']?.itens?.map((l) => l.sku), ['coxinha'], 'o item tirado segue guardado')
+  await a.contexto.close()
+})
+
+await conferir('(M) Descartar apaga também as escolhas guardadas da cliente', async () => {
+  const { a, ana } = await abrirAnaPelaFicha()
+  await dinheiro(await a.montar(ana, { itens: false }), '70')
+  await a.page.waitForTimeout(300)
+  await a.irPara(PEDIDOS)
+  await a.abrirSemCliente()
+  await somarLasanha(a.aberto('Novo pedido'))
+  await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
+  const outra = await aberta(a)
+  await outra.getByText(/1 item · /).first().waitFor()
+  await outra.getByRole('button', { name: 'Descartar rascunho' }).click()
+  await outra.getByRole('button', { name: 'Confirmar descarte' }).click()
+  await a.page.waitForTimeout(700)
+  const r = await a.rascunhos()
+  assert.ok(!r['cli-0'] && !r['escolhas:cli-0'], `sobrou rascunho: ${JSON.stringify(r)}`)
+  await a.irPara(CLIENTES)
+  const volta = await reabrirAna(a)
+  await somarLasanha(volta)
+  await a.page.waitForTimeout(500)
+  const novo = (await a.rascunhos())['cli-0']
+  assert.ok(!novo?.janela && !novo?.meio && !(novo?.trocoPara > 0), `as escolhas descartadas voltaram: ${JSON.stringify(novo)}`)
+  await a.contexto.close()
+})
+
+await conferir('(N) escolha feita antes de o cardápio chegar vale mais que a guardada e fica salva', async () => {
+  const a = await abrir({ travas: { cardapio: trava() } })
+  await a.novoDaLista().waitFor({ timeout: 90000 })
+  await guardarDe(a, 'sem-cliente', { ...ANA_COXINHA, clienteId: 'sem-cliente', nome: '', meio: 'pix' })
+  await a.abrirSemCliente()
+  const form = a.aberto('Novo pedido')
+  await dinheiro(form.getByRole('region', { name: 'Entrega e pagamento', exact: true }))
+  await a.page.waitForTimeout(300)
+  const antes = (await a.rascunhos())['sem-cliente']
+  assert.ok(antes?.itens?.length === 1 && /dinheiro/.test(antes.meio), `a escolha nova não foi guardada: ${JSON.stringify(antes)}`)
+  a.mock.travas.cardapio.soltar()
+  await form.getByText(/2 itens · /).first().waitFor({ timeout: 30000 })
+  await a.page.waitForTimeout(500)
+  assert.match((await a.rascunhos())['sem-cliente']?.meio ?? '', /dinheiro/, 'a restauração trocou a escolha nova')
+  await a.contexto.close()
+})
+
+await conferir('(O) pedido já entregue que chega depois não apaga as escolhas em espera', async () => {
+  const { a, ana } = await abrirAnaPelaFicha()
+  await dinheiro(await a.montar(ana, { itens: false }), '70')
+  await a.page.waitForTimeout(300)
+  a.mock.gerado = true; a.mock.emAndamento = true; a.mock.itensDoPedido = ITENS_DO_PEDIDO; a.mock.status = 'entregue'
+  await a.page.waitForResponse((r) => /conv-cli-0\/pedido$/.test(new URL(r.url()).pathname), { timeout: 40000 })
+  await a.page.waitForTimeout(2500)
+  const r = (await a.rascunhos())['escolhas:cli-0']
+  assert.ok(r?.janela && r.trocoPara === 70, `a cópia das escolhas foi apagada: ${JSON.stringify(r)}`)
+  assert.match(await ana.getByLabel(/troco/i).inputValue(), /70,00/, 'o troco saiu da tela')
+  assert.deepEqual(a.mock.escritas.filter((e) => !/do-cliente/.test(e)), [], 'gravou na API')
   await a.contexto.close()
 })
 
