@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 const saida = resolve(import.meta.dirname, '../.build/3537')
@@ -140,7 +141,7 @@ try {
     await conferir(onde('"Usar" diz o que voltou'), () => diz(/Entrou agora da comanda: 1× Coxinha/))
     assert.equal(await coxinhas.inputValue(), '2')
 
-    await janela.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
+    await escolherJanela(janela)
     await janela.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByText(/Maquininha/i).first().click()
     await janela.getByRole('button', { name: 'Registrar pedido' }).click()
     const sucesso = page.getByRole('region', { name: 'Pedido registrado', exact: true })

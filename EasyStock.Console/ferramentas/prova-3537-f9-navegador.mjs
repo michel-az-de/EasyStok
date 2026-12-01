@@ -3,6 +3,7 @@
 // navegador na janela sem cliente. HTTP controlado, em 390 e 1440. Nada sai para API ou WhatsApp reais.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 
@@ -127,7 +128,7 @@ async function abrir(largura, altura, { comandas = [], travas = {} } = {}) {
     await tocar(menu.getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first())
     await janela.getByText(/1 item · /).first().waitFor()
     const entrega = janela.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-    await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
+    await escolherJanela(entrega)
     await janela.getByText(/1 item · R\$\s56,00/).first().waitFor()
     return entrega
   }

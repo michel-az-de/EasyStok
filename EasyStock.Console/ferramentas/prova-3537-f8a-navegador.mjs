@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { appendFileSync, mkdirSync, rmSync } from 'node:fs'
 import { resolve, join } from 'node:path'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 const saida = resolve(import.meta.dirname, '../.build/3537')
@@ -198,7 +199,7 @@ try {
     await janela.getByText(/8 itens · /).first().waitFor()
     // 48 + 22 + 6 x 18: o total da faixa confere com os preços das linhas.
     await conferir(onde('P1-3 total'), async () => assert.match(await janela.getByText(/8 itens · /).first().innerText(), /178,00/))
-    await janela.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
+    await escolherJanela(janela)
     await tocar(janela.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByText(/Maquininha/i).first())
 
     // P1-1: avisar, Pago agora e descarte moram em "Entrega e pagamento"; o rodapé fica enxuto.

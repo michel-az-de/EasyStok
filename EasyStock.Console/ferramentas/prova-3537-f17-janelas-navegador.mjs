@@ -76,6 +76,36 @@ for (const [width, height] of [[1912, 914], [1912, 867]]) {
   await a.contexto.close()
 }
 
+// Teclado: com o campo fechado, cada seta escolhe; a lista continua com todos os dias (a API de teste filtra por data).
+{
+  const a = await abrir({ janelas: dezJanelas, viewport: { width: 1912, height: 867 } })
+  await a.abrirSemCliente()
+  const campo = a.aberto('Novo pedido').getByRole('combobox', { name: 'Dia e horário' })
+  await conferir('teclado', async () => {
+    await campo.focus()
+    for (let i = 0; i < 10; i += 1) { await a.page.keyboard.press('ArrowDown'); await a.page.waitForTimeout(250) }
+    assert.ok((await campo.inputValue()).includes(dia(5)) && (await campo.locator('option:checked').textContent()).includes('Tarde'), 'a última escolha não é a Tarde do quinto dia')
+    assert.equal(await campo.locator('option:not([disabled])').count(), 10, 'a lista encolheu ao dia escolhido')
+    assert.equal(await a.aberto('Novo pedido').getByLabel('Ver janelas do dia').inputValue(), dia(5))
+  })
+  // Item novo recarrega as janelas: a escolha e os outros dias ficam. Outro dia digitado ainda filtra e desfaz a escolha.
+  await conferir('recarga e outro dia', async () => {
+    const pagina = a.aberto('Novo pedido')
+    await a.montar(pagina, { janela: false })
+    await a.page.waitForTimeout(500)
+    assert.ok((await campo.inputValue()).includes(dia(5)), 'a escolha saiu com o item novo')
+    assert.equal(await campo.locator('option:not([disabled])').count(), 10, 'a lista encolheu com o item novo')
+    await pagina.getByLabel('Ver janelas do dia').fill(dia(2))
+    await campo.locator('option', { hasText: /Manhã/ }).nth(1).waitFor({ state: 'detached' })
+    assert.equal(await campo.locator('option:not([disabled])').count(), 2, 'outro dia não filtrou')
+    assert.equal(await campo.inputValue(), '', 'a escolha antiga ficou')
+    await campo.selectOption(await campo.locator('option').last().getAttribute('value'))
+    assert.ok((await campo.inputValue()).includes(dia(2)))
+    assert.equal(await campo.locator('option:not([disabled])').count(), 2)
+  })
+  await a.contexto.close()
+}
+
 // 1440 e 390: campo inteiro, com altura de toque, sem rolagem lateral.
 for (const [width, height] of [[1440, 900], [390, 844]]) {
   const a = await abrir({ janelas: dezJanelas, viewport: { width, height } })

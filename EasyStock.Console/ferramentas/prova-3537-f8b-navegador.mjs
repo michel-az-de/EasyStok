@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 const saida = resolve(import.meta.dirname, '../.build/3537')
@@ -184,7 +185,7 @@ try {
 
     // P2-2: com o pedido no ar, "Calculando…"; respondido, o valor; recusado, nada de promessa.
     mock.simulacao = 'segurada'
-    await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
+    await escolherJanela(entrega)
     await conferir(onde('P2-2 cálculo no ar'), () => esperarLinha(page, janela, 'Frete', /^Calculando…$/))
     for (let i = 0; i < 50 && !mock.soltar; i++) await page.waitForTimeout(100)
     mock.simulacao = 'ok'

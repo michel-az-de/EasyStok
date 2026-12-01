@@ -4,6 +4,7 @@
 // (5) o menu só libera quando o "Registrar e receber" termina; (6) a abertura atrasada não abre nem substitui formulário.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 const CLIENTES = '#/m/cadastros/clientes'
@@ -103,7 +104,7 @@ async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1440, he
     await menu.getByRole('searchbox', { name: 'Buscar no cardápio' }).waitFor({ timeout: 30000 })
     if (itens) { await menu.getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first().click(); await regiao.getByText(/1 item · /).first().waitFor() }
     const entrega = regiao.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-    if (janela) await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
+    if (janela) await escolherJanela(entrega)
     return entrega
   }
   const escolherCliente = async (regiao, termo, nome) => {

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 const PRINTS = process.env.PRINTS_DIR ?? resolve(import.meta.dirname, '../.build/3537')
@@ -108,7 +109,7 @@ const montarSemCliente = async (a) => {
   await a.tocar(menu.getByRole('button', { name: /^Somar Coxinha/ }).first())
   await a.pagina.getByText(/3 itens · /).first().waitFor()
   const entrega = a.pagina.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-  await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
+  await escolherJanela(entrega)
   await a.tocar(entrega.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByRole('radio', { name: /Maquininha/i }).first())
   return entrega
 }

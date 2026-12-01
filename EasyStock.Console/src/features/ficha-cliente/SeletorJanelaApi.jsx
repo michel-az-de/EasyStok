@@ -34,7 +34,11 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
   const [erro, setErro] = useState(null)
   // #3537: `null` = o campo mostra a data da janela escolhida; texto digitado (inclusive vazio) fica aqui à parte.
   const [data, setData] = useState(dataInicial || null)
-  const dataBusca = dataNoCampo(data ?? '', pedido.janela)
+  // F17: no campo único a seta do teclado já escolhe; a escolha feita nele não troca a busca, senão a lista encolhe ao dia.
+  const [escolhaNoCampo, setEscolhaNoCampo] = useState(null)
+  const dataBusca = !data && escolhaNoCampo && escolhaNoCampo.id === pedido.janela
+    ? escolhaNoCampo.busca
+    : dataNoCampo(data ?? '', pedido.janela)
   // #1761: "Janelas não carregaram" não tinha como tentar de novo sem mexer no dia.
   const [naoCarregou, setNaoCarregou] = useState(false)
   const [tentativa, setTentativa] = useState(0)
@@ -78,7 +82,11 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
           value={janelas.some((j) => j.id === pedido.janela) ? pedido.janela : ''}
           opcoes={[{ valor: '', rotulo: 'Selecione', desabilitada: true },
             ...janelas.map((j) => ({ valor: j.id, rotulo: `${j.rotulo} (${j.vagas} ${j.vagas === 1 ? 'vaga' : 'vagas'})` }))]}
-          onChange={(e) => { if (!lendo) aoEscolher(e.target.value) }} />
+          onChange={(e) => {
+            if (lendo) return
+            setEscolhaNoCampo({ id: e.target.value, busca: dataBusca })
+            aoEscolher(e.target.value)
+          }} />
       )}
       </div>
       {(janelas === null || lendo) && !erro && <p className={css.corpoBloco}>Carregando janelas…</p>}

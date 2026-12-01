@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 export const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 export const CLIENTES = '#/m/cadastros/clientes'
@@ -27,6 +28,7 @@ mkdirSync(PRINTS, { recursive: true })
 export const falhas = []
 export const erros = []
 export const conferir = async (nome, fn) => { try { await fn() } catch (e) { falhas.push(`${nome}: ${e.message.split('\n').slice(0, 4).join(' ').slice(0, 420)}`) } }
+const doDia = (req) => new URL(req.url()).searchParams.get('dataInicio')
 export const trava = () => { let soltar; const espera = new Promise((r) => { soltar = r }); return { espera, soltar } }
 export const ate = async (condicao, nome) => {
   const fim = Date.now() + 8000
@@ -90,7 +92,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, janelas, viewport = {
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
     if (path === '/api/atendimento/comanda/cardapio') await mock.travas.cardapio?.espera
     if (path === '/api/atendimento/comanda/cardapio') return ok(mock.cardapio)
-    if (path === '/api/atendimento/comanda/janelas') return ok({ lojaDisponivel: true, janelas: mock.janelas ?? [janelaDeEntrega] })
+    if (path === '/api/atendimento/comanda/janelas') return ok({ lojaDisponivel: true, janelas: (mock.janelas ?? [janelaDeEntrega]).filter((j) => !mock.janelas || !doDia(req) || j.data === doDia(req)) })
     if (path === '/api/notificacoes/badge') return ok({ count: 0 })
     return ok([])
   })
@@ -108,7 +110,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, janelas, viewport = {
     await menu.getByRole('searchbox', { name: 'Buscar no cardápio' }).waitFor({ timeout: 30000 })
     if (itens) { await menu.getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first().click(); await regiao.getByText(/1 item · /).first().waitFor() }
     const entrega = regiao.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-    if (janela) await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
+    if (janela) await escolherJanela(entrega)
     return entrega
   }
   const escolherCliente = async (regiao, termo, nome) => {

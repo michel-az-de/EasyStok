@@ -3,6 +3,7 @@
 // Prova de navegador: o Playwright (PLAYWRIGHT_MODULE) abre em apoio-3537-formulario.mjs.
 import assert from 'node:assert/strict'
 import { encerrar, CLIENTES, PEDIDOS, conferir, trava, ate, abrir, guardarDe, somarLasanha, aberta, abrirAnaPelaFicha, dinheiro, tirarLasanha, reabrirAna, depoisDeAmanha, pix, entregaDe, rascunhoDaAnaComItem, semClienteSo } from './apoio-3537-formulario.mjs'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 
 // ---- Quarta revisão (F14): a cópia é sempre completa e a montagem que volta vale inteira, inclusive o vazio ----
 await conferir('(P) o que havia na comanda vazia só entra na montagem nova com aviso do que saiu e do que ficou', async () => {
@@ -67,7 +68,7 @@ await conferir('(R2) escolha da montagem desfeita na Ana não volta, pela Ficha 
     const { a, ana } = await abrirAnaPelaFicha()
     await dinheiro(await a.montar(ana), '100')
     await tirarLasanha(ana)
-    const outra = await semClienteSo(a, (entrega) => entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 }))
+    const outra = await semClienteSo(a, (entrega) => escolherJanela(entrega))
     await entregaDe(outra).getByLabel('Ver janelas do dia').fill(depoisDeAmanha)
     await a.page.waitForTimeout(300)
     await a.irPara(CLIENTES)
@@ -135,7 +136,7 @@ await conferir('(V) mudança feita antes de o cardápio chegar não apaga o rest
   await dinheiro(await a.montar(a.aberto('Novo pedido'), { itens: false, janela: false }), '100')
   await a.page.waitForTimeout(300)
   await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
-  await entregaDe(await aberta(a)).getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
+  await escolherJanela(entregaDe(await aberta(a)))
   await a.page.waitForTimeout(300)
   assert.ok((await a.rascunhos())['escolhas:cli-0']?.janela, 'a cópia não tem a janela no começo')
   a.mock.travas.cardapio = trava()
