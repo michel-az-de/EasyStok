@@ -52,8 +52,9 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
       {/* #3537 F10: sem cliente o cadastro e o endereço aparecem, desabilitados; o motivo é um só, ao lado do combo. */}
       <div className={css.dados}>
         {cadastro.erro && <p className={css.erro} role="alert">{cadastro.erro}</p>}
-        {clienteId && !tela ? !cadastro.erro && <p className={css.apoio} role="status">Carregando o cadastro…</p> : CAMPOS.map(({ campo, rotulo, ...entrada }) => (
-          <CampoTexto key={campo} {...entrada} rotulo={rotulo} autoComplete="off" value={clienteId ? tela[campo] : ''} disabled={ocupado || !clienteId}
+        {clienteId && !tela && !cadastro.erro && <p className={css.soLeitor} role="status">Carregando o cadastro…</p>}
+        {CAMPOS.map(({ campo, rotulo, ...entrada }) => (
+          <CampoTexto key={campo} {...entrada} rotulo={rotulo} autoComplete="off" value={clienteId && tela ? tela[campo] : ''} disabled={ocupado || !clienteId || !tela}
             onChange={(e) => cadastro.mudar(campo, e.target.value)} />
         ))}
       </div>

@@ -19,7 +19,7 @@ await caso('03b. faixa com aria-live em todos os passos e quantidade no cardápi
   assert.match(faixa, /<Botao[^>]*>\{textoDaFaixa\(/, 'com itens, o texto está no atalho dentro da região viva')
   assert.match(faixa, /: textoDaFaixa\(/, 'sem itens, o texto fica direto na região viva')
   // #3537 F4c: a quantidade no cardápio é a do cardápio de escolha (#3536), lida do rascunho da janela.
-  assert.match(jsx, /<EscolhaDoCardapio pedido=\{pedido\}/)
+  assert.match(jsx, /<EscolhaDoCardapio variante="cartao" pedido=\{pedido\} aoEscolher=\{somarDoCardapio\}/)
   assert.match(fonte('features/cardapio/EscolhaDoCardapio.jsx'), /\{quantos\} no pedido/)
 })
 await caso('04a. o CSS quebra em 759px, não em 640px', () => {

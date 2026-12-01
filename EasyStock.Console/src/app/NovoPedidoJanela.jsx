@@ -565,7 +565,7 @@ function Linhas({ itens, cardapio, janela, acoes, editavel = false }) {
           {editavel && (
             <>
               <div className={css.contador} role="group" aria-label={`Quantidade de ${nomeDe(l.sku)}`}>
-                <Botao className={css.toque44} aria-label={`Tirar um ${nomeDe(l.sku)}`} onClick={() => ajustarNaJanela(acoes, janela, chaveDaLinha(l), -1)}>−</Botao>
+                <Botao className={css.toque44} aria-label={`Tirar um ${nomeDe(l.sku)}`} onClick={(e) => { const titulo = l.qtd === 1 ? e.currentTarget.closest('section')?.querySelector('[data-campo="itens"]') : null; ajustarNaJanela(acoes, janela, chaveDaLinha(l), -1); titulo?.focus({ preventScroll: true }) }}>−</Botao>
                 <CampoDeQuantidade qtd={l.qtd} nome={nomeDe(l.sku)} aoDefinir={(qtd) => definirNaJanela(acoes, janela, chaveDaLinha(l), qtd)} />
                 <Botao className={css.toque44} aria-label={`Somar um ${nomeDe(l.sku)}`} disabled={fora(l)} motivo={fora(l) ? 'Fora do cardápio de hoje' : undefined} onClick={() => ajustarNaJanela(acoes, janela, chaveDaLinha(l), 1)}>+</Botao>
               </div>

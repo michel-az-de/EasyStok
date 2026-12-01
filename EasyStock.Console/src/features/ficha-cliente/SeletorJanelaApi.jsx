@@ -28,6 +28,8 @@ function ReagendamentoPedido({ pedidoId, aoEscolher }) {
 function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanelas }) {
   const { carregarJanelasComanda } = useAcoes()
   const [janelas, setJanelas] = useState(null)
+  // F10d4: na recarga a lista antiga fica no lugar (aria-busy) para o foco não cair no corpo da página.
+  const [lendo, setLendo] = useState(true)
   const [erro, setErro] = useState(null)
   // #3537: `null` = o campo mostra a data da janela escolhida; texto digitado (inclusive vazio) fica aqui à parte.
   const [data, setData] = useState(dataInicial || null)
@@ -41,18 +43,19 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
 
   useEffect(() => {
     let vivo = true
-    setJanelas(null)
+    setLendo(true)
     setErro(null)
     setNaoCarregou(false)
     aoLerJanelas?.([])
     carregarJanelasComanda(skus ? skus.split(',') : [], dataBusca)
       .then((lidas) => {
         if (!vivo) return
+        setLendo(false)
         setJanelas(lidas.janelas)
         aoLerJanelas?.(lidas.janelas)
         setErro(lidas.lojaDisponivel ? null : 'A empresa não tem vitrine ativa para entrega.')
       })
-      .catch((e) => { if (vivo) { setErro(`Janelas não carregaram: ${e.message}`); setNaoCarregou(true) } })
+      .catch((e) => { if (vivo) { setLendo(false); setJanelas(null); setErro(`Janelas não carregaram: ${e.message}`); setNaoCarregou(true) } })
     return () => { vivo = false }
   }, [skus, dataBusca, carregarJanelasComanda, aoLerJanelas, tentativa])
 
@@ -68,12 +71,12 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
           // Só outra data completa desfaz a janela escolhida; digitando o ano, a escolha fica.
           if (dataLimpaAJanela(nova, pedido.janela)) aoEscolher(null)
         }} />
-      {janelas === null && !erro && <p className={css.corpoBloco}>Carregando janelas…</p>}
-      {janelas?.length === 0 && !erro && (
+      {(janelas === null || lendo) && !erro && <p className={css.corpoBloco}>Carregando janelas…</p>}
+      {janelas?.length === 0 && !erro && !lendo && (
         <p className={css.corpoBloco}>Nenhuma janela com vaga no prazo dos itens. Escolha outro dia.</p>
       )}
       {janelas?.length > 0 && (
-        <ul className={css.janelas} data-foco-preferido>
+        <ul className={css.janelas} data-foco-preferido aria-busy={lendo}>
           {janelas.map((janela) => {
             const escolhida = pedido.janela === janela.id
             return (
@@ -83,7 +86,7 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
                   className={css.escolhaJanela}
                   aria-pressed={escolhida}
                   disabled={!editavel}
-                  onClick={() => aoEscolher(janela.id)}
+                  onClick={() => { if (!lendo) aoEscolher(janela.id) }}
                 >
                   <span className={css.faixaJanela}>
                     {janela.rotulo}

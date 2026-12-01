@@ -304,7 +304,12 @@ function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, n
                 {qtd > 0 ? <span className={cart.qtd}>{qtd}</span> : !fora && <span className={cart.mais}><Icone nome="mais" /></span>}
               </button>
               {qtd > 0 && !travada && (
-                <BotaoIcone className={cart.tirar} icone="menos" rotulo={`Tirar uma unidade de ${rotulo}`} disabled={semDestino} onClick={() => aoAjustar(o.produto.sku, -1)} />
+                <BotaoIcone className={cart.tirar} icone="menos" rotulo={`Tirar uma unidade de ${rotulo}`} disabled={semDestino} onClick={(e) => {
+                  // Tirar a última unidade some com este botão: o foco vai ao somar da mesma cápsula (F10d4).
+                  const somar = qtd === 1 ? e.currentTarget.closest('[data-capsula]')?.querySelector('button') : null
+                  aoAjustar(o.produto.sku, -1)
+                  somar?.focus()
+                }} />
               )}
             </span>
           )
