@@ -9,7 +9,7 @@ import { mudarStatusKds } from '../../infra/api/kdsApi'
 import { aprovarPedido as aprovarPedidoApi } from '../../infra/api/entregasApi'
 import { MOTIVO_BAIXA_SEM_APROVACAO, aguardaAprovacao, baixaEsperaAprovacao, situacaoDaCobranca } from '../../dominio/cobranca'
 import { pedeConfirmacaoDoSaldo, ultimoPagamentoApi } from '../../dominio/pagamento'
-import { motivoDoPedidoNaoCriado } from '../../dominio/pedido'
+import { motivoDoPedidoNaoCriado, pedidoEncerrado } from '../../dominio/pedido'
 import { ERRO_MOTIVO_CANCELAMENTO, motivoDoCancelamentoValido } from '../../dominio/pedidosCadastro'
 import { criarRegistroDePagamento } from '../pagamentoDoPedido'
 import { SO_NO_EASYSTOK, textoNaoLigado } from './naoLigadas'
@@ -157,7 +157,8 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     if (!pedidoCriado(id) && criadoSemRecarga.has(id)) {
       const { pedidoId } = criadoSemRecarga.get(id)
       return recarregar(id).then((atual) => {
-        if (!atual?.pedidoId) return aindaAtualizando(id, pedidoId)
+        // #3537: o EasyStok ainda pode devolver o pedido anterior; só o id que o POST criou vale.
+        if (atual?.pedidoId !== pedidoId) return aindaAtualizando(id, pedidoId)
         criadoSemRecarga.delete(id)
         limparAviso()
         return atual
@@ -213,7 +214,8 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
           const mensagem = 'Não foi possível confirmar se o pedido foi criado. Aguarde a atualização da conversa antes de reenviar.'
           const incerto = () => { avisar(mensagem); return { erro: mensagem, incerto: true } }
           return recarregar(id).then((atual) => {
-            if (!atual?.pedidoId) return incerto()
+            // #3537: a conversa guarda o último pedido mesmo entregue ou cancelado; ele não é o que acabou de ser pedido.
+            if (!atual?.pedidoId || pedidoEncerrado(atual)) return incerto()
             esquecerEscolhas()
             limparAviso()
             avisar('Pedido encontrado. Confira a cobrança e o envio do resumo.')

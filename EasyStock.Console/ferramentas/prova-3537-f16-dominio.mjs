@@ -50,5 +50,26 @@ for (const [nome, post, leitura, fica] of [
   assert.equal(Boolean(lerRascunhoDoPedido(lerSessao(), 'escolhas:c1', { semItens: true })), fica)
   assert.ok(lerRascunhoDoPedido(lerSessao(), 'escolhas:c2', { semItens: true }), 'apagou as escolhas de outra cliente')
 })
+// Oitava revisão: sem confirmação, só um pedido ainda aberto pode ser o novo; e a marca só aceita o id que o POST devolveu.
+for (const [nome, post, leituras, confere] of [
+  ['resposta perdida e o pedido lido já foi entregue', () => json({ error: { message: 'x' } }, 500), [() => json({ data: { pedidoId: 'velho', status: 'entregue', itens: [] } })], (rs, posts) => {
+    assert.ok(rs[0]?.erro && rs[0].incerto && !rs[0].pedidoId, JSON.stringify(rs[0])); assert.equal(posts, 1)
+    assert.ok(lerRascunhoDoPedido(lerSessao(), 'escolhas:c1', { semItens: true }), 'apagou as escolhas')
+  }],
+  ['resposta perdida e o pedido lido foi cancelado', () => json({ error: { message: 'x' } }, 503), [() => json({ data: { pedidoId: 'velho', status: 'cancelado', itens: [] } })], (rs) => assert.ok(rs[0]?.incerto && !rs[0].pedidoId, JSON.stringify(rs[0]))],
+  ['resposta perdida e o pedido lido está aberto', () => json({ error: { message: 'x' } }, 500), [() => json({ data: { pedidoId: 'novo', status: 'aguardando_pagamento', itens: [] } })], (rs) => assert.equal(rs[0]?.pedidoId, 'novo')],
+  ['POST confirmado, recarga falhou e a nova tentativa lê outro pedido', () => json({ data: { pedidoId: 'p1' } }), [() => json({ error: { message: 'x' } }, 500), () => json({ data: { pedidoId: 'velho', status: 'entregue', itens: [] } })], (rs, posts) => {
+    assert.equal(rs[1]?.pedidoId, 'p1', JSON.stringify(rs[1])); assert.equal(rs[1].atualizando, true); assert.equal(posts, 1, 'postou de novo')
+  }],
+]) await conferir(nome, async () => {
+  gravarRascunhoDoPedido(lerSessao(), 'escolhas:c1', so, { semItens: true })
+  let posts = 0, lidos = 0
+  globalThis.fetch = async (_url, o = {}) => { if ((o.method ?? 'GET') === 'GET') return leituras[Math.min(lidos++, leituras.length - 1)](); posts += 1; return post() }
+  const pedido = { numero: 1, itens: [{ sku: 'lasanha', qtd: 1 }], janela: 'jan-1|2030-01-01', meio: 'dinheiro-entrega', identidadeProposta: { clienteId: 'c1', vinculoRevisao: 1 } }
+  const acoes = criarAcoesComandaApi({}, { despachar: () => {}, estadoRef: { current: { conversas: [{ id: 'conv', clienteId: 'c1', vinculoRevisao: 1, pedido }] } } })
+  const rs = []
+  for (let i = 0; i < leituras.length; i += 1) rs.push(await acoes.gerarPedido('conv', 'dinheiro-entrega', false))
+  confere(rs, posts)
+})
 if (falhas.length) { console.error(falhas.map((f) => `FALHA ${f}`).join('\n')); process.exit(1) }
 console.log('ok prova-3537-f16-dominio: aviso da soma e escolhas apagadas com o POST confirmado')

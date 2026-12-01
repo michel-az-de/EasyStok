@@ -41,7 +41,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1
   const contexto = await browser.newContext({ viewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', colorScheme: 'light' })
   await contexto.addInitScript(() => { if (!sessionStorage.getItem('easystok.sessao')) sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja da revisão' }, usuario: { id: 'tatiana', nome: 'Atendente de teste' } })) })
   const abertas = new Set()
-  const conversa = (cid) => ({ id: `conv-${cid}`, contatoNome: CLIENTE[cid].nome, contatoIdExterno: CLIENTE[cid].telefone.slice(1), clienteId: cid, vinculoRevisao: mock.vinculo, canal: 'WhatsApp', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null, ...(mock.emAndamento ? { pedidoEmAndamentoId: PEDIDO, pedidoStatus: mock.status } : {}) })
+  const conversa = (cid) => ({ id: mock.mesmaConversa ? 'conv-cli-0' : `conv-${cid}`, contatoNome: CLIENTE[cid].nome, contatoIdExterno: CLIENTE[cid].telefone.slice(1), clienteId: cid, vinculoRevisao: mock.vinculo, canal: 'WhatsApp', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null, ...(mock.emAndamento ? { pedidoEmAndamentoId: PEDIDO, pedidoStatus: mock.status } : {}) })
   const mock = { cardapio, baixas: [], respostas: [], travas: { ...travas }, aberturas: 0, gerado: false, itensDoPedido: [], escritas: [], emAndamento: false, status: 'aguardando_pagamento', vinculo: 1 }
   await contexto.route('**/api/**', async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname, metodo = req.method()
@@ -59,6 +59,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1
       mock.aberturas += 1
       await mock.travas.doCliente?.espera
       if (mock.erroDoCliente) return recusa(500, 'Falha desta prova')
+      if (mock.mesmaConversa) abertas.clear()
       abertas.add(cid)
       return ok(conversa(cid))
     }
@@ -83,7 +84,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1
     if (path.endsWith('/pedido')) await mock.travas.lerPedido?.espera
     if (path.endsWith('/pedido') && mock.falharLerPedido) return recusa(500, 'Leitura recusada nesta prova')
     if (path.endsWith('/pedido')) return ok(mock.gerado ? { pedidoId: PEDIDO, numeroComanda: '42', status: mock.status, itens: mock.itensDoPedido, total: 56, totalPago: 0, frete: 8 } : null)
-    if (path.endsWith('/dossie')) return ok({ cliente: CLIENTE['cli-0'], enderecos: [endereco], totalPedidos: 0, notas: [], tags: [] })
+    if (path.endsWith('/dossie')) return ok({ cliente: CLIENTE[mock.mesmaConversa ? 'cli-1' : 'cli-0'], enderecos: [endereco], totalPedidos: 0, notas: [], tags: [] })
     if (path === '/api/cadastros/metodos-pagamento') return ok(FORMAS)
     if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })

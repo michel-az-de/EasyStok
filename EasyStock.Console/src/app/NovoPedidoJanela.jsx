@@ -87,7 +87,7 @@ export function NovoPedidoJanela() {
   return <Janela janela={janelaDoPedido} conversa={conversa} Casca={Casca} />
 }
 
-// #3537: trocar de cliente no combo remonta a montagem. O Voltar do navegador (#2944, E1-18: fecha, com o rascunho já
+// #3537: trocar de cliente no combo remonta a montagem, também quando a conversa é a mesma e só o vínculo mudou. O Voltar do navegador (#2944, E1-18: fecha, com o rascunho já
 // guardado, menos no meio do Registrar) e o foco de volta à origem são da janela aberta, não de cada montagem. Sem
 // cliente (F10) a janela já mostra o formulário inteiro; a conversa só nasce na escolha do cliente.
 function Janela({ janela, conversa, Casca }) {
@@ -95,7 +95,7 @@ function Janela({ janela, conversa, Casca }) {
   const registrandoRef = useRef(false)
   const [focoDeVolta] = useState(() => (typeof document === 'undefined' ? null : document.activeElement))
   useEffect(() => ligarVoltarDaJanela(window, () => { if (!registrandoRef.current) acoes.fecharJanelaDoPedido() }), [])
-  return <Montagem key={janela.conversaId ?? SEM_CLIENTE} janela={janela} conversa={conversa} registrandoRef={registrandoRef} focoDeVolta={focoDeVolta} Casca={Casca} />
+  return <Montagem key={janela.conversaId ? `${janela.conversaId}:${janela.clienteId}` : SEM_CLIENTE} janela={janela} conversa={conversa} registrandoRef={registrandoRef} focoDeVolta={focoDeVolta} Casca={Casca} />
 }
 
 function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef, focoDeVolta, Casca }) {

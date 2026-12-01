@@ -148,4 +148,52 @@ await conferir('(Z15) recusa clara: outro pedido que chega depois ainda avisa, c
   await a.contexto.close()
 })
 
+// Oitava revisão: pedido antigo, pedido que pode ser o deste Registrar e troca de pessoa na mesma conversa.
+await conferir('(Z16) resposta perdida com o último pedido entregue: o pedido antigo não vale como o novo', async () => {
+  const a = await abrir()
+  await escolherSemItens(a)
+  a.mock.gerado = true; a.mock.emAndamento = true; a.mock.itensDoPedido = ITENS_DO_PEDIDO; a.mock.status = 'entregue'
+  await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
+  const ana = await aberta(a)
+  await a.page.waitForTimeout(3000)
+  const receber = await pagoAgoraDebito(ana, a)
+  a.mock.respostaPerdida = true
+  await receber.click()
+  await a.page.getByText(/Não foi possível confirmar se o pedido foi criado/).or(a.aberto('Pedido registrado')).first().waitFor({ timeout: 15000 })
+  await a.page.waitForTimeout(800)
+  assert.equal(await a.aberto('Pedido registrado').count(), 0, 'mostrou o pedido antigo como registrado')
+  assert.deepEqual(a.mock.baixas, [], 'lançou o pagamento no pedido antigo')
+  assert.equal((await a.rascunhos())['cli-0']?.itens?.length, 1, 'a montagem foi apagada')
+  await a.contexto.close()
+})
+await conferir('(Z17) Registrar sem confirmação e pedido já entregue: a montagem volta com o aviso de não confirmado', async () => {
+  const a = await abrir()
+  const ana = await escolherAnaComDinheiro(a)
+  const receber = await pagoAgoraDebito(ana, a)
+  a.mock.respostaPerdida = true; a.mock.falharLerPedido = true
+  await receber.click()
+  const naoConfirmado = a.regiaoDoPedido.getByRole('alert').filter({ hasText: /Não foi possível confirmar se o pedido foi criado/ })
+  await naoConfirmado.first().waitFor({ timeout: 15000 })
+  a.mock.emAndamento = true; a.mock.itensDoPedido = ITENS_DO_PEDIDO; a.mock.falharLerPedido = false
+  await a.page.getByRole('button', { name: 'Abrir o pedido em andamento' }).waitFor({ timeout: 40000 })
+  a.mock.status = 'entregue'
+  await ana.getByText(/1 item · /).first().waitFor({ timeout: 40000 })
+  assert.ok(await naoConfirmado.first().isVisible(), 'a montagem voltou sem dizer que o pedido pode já existir')
+  await a.contexto.close()
+})
+await conferir('(Z18) a mesma conversa passa a outra pessoa com a tela aberta: as escolhas não vão para ela', async () => {
+  const a = await abrir()
+  await escolherAnaComDinheiro(a)
+  await a.page.waitForTimeout(500)
+  a.mock.mesmaConversa = true; a.mock.vinculo = 2
+  await a.escolherCliente(a.aberto('Novo pedido de Ana Paula'), 'bruno', 'Bruno')
+  const bruno = a.page.getByRole('region', { name: /^Novo pedido de Bruno/ })
+  await bruno.waitFor()
+  await somarLasanha(bruno)
+  await a.page.waitForTimeout(800)
+  const r = (await a.rascunhos())['cli-1']
+  assert.ok(r?.itens?.length === 1 && !r.janela && !r.meio && !(r.trocoPara > 0), `veio da Ana: ${JSON.stringify(r)}`)
+  await a.contexto.close()
+})
+
 await encerrar('ok prova-3537-f16b-navegador: avisos, Descartar, último item, restauração e comanda mais nova')
