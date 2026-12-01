@@ -10,6 +10,7 @@ import { avisoDeVariaveisNaoResolvidas } from '../dominio/respostas'
 import { FRASE_DA_FALHA, TIPOS_DE_FALHA, textoDaFalhaDeEnvio } from '../dominio/falhaDeEnvio'
 import { envioBloqueado } from '../dominio/janela'
 import { canalDaConversa } from '../dominio/canal'
+import { aplicarVinculoConfirmado } from '../dominio/vinculoCliente'
 import { criarAcoesExpedienteApi } from './api/expediente'
 import { criarAcoesCaixaApi } from './api/caixa'
 import { criarAcoesLembretesApi } from './api/lembretes'
@@ -216,6 +217,11 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
       if (!conversa) {
         conversa = conversaDaApi(resumo, null, lerSessao()?.usuario)
         despachar({ tipo: acao.SINCRONIZAR_CONVERSAS, conversas: [...estadoRef.current.conversas, conversa], semMensagens: [resumo.id] })
+      } else if (resumo.vinculoRevisao > (conversa.vinculoRevisao ?? 0)) {
+        // #3537 F16: o vínculo que acabou de vir vale já; com o antigo, a comanda de antes pareceria desta pessoa.
+        const vinculo = { clienteId: resumo.clienteId, clienteNome: resumo.contatoNome, vinculoRevisao: resumo.vinculoRevisao, temPedido: resumo.temPedido }
+        conversa = aplicarVinculoConfirmado(conversa, vinculo)
+        despachar({ tipo: acao.VINCULO_CLIENTE_DA_API, id: resumo.id, vinculo })
       }
       despachar({ tipo: acao.ABRIR_JANELA_DO_PEDIDO, janela: { conversaId: resumo.id, clienteId: clienteId ?? resumo.clienteId ?? null, nome: nome ?? resumo.nome ?? '', ...(daMontagem ? { daMontagem: true } : {}) } })
       // #3076: sem seleção ninguém lia o dossiê; a janela ficava sem o endereço Padrão e sem o celular do cadastro.

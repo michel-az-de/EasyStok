@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
+import { moeda } from '../dominio/formato'
 import { chaveDaLinha, comItem, comObservacao, semItem } from '../dominio/pedido'
 
 // #3537 F10: o "Novo pedido" abre com o formulário inteiro mesmo sem cliente. Enquanto não há conversa, a montagem
 // (itens, janela e forma de pagamento) mora aqui, com as mesmas funções puras de item da comanda, e nada vai à API.
-// Ao escolher o cliente ela vira o rascunho dele (`somarRascunhos`) e a cópia sem cliente é apagada.
+// Ao escolher o cliente ela passa inteira para ele (`somarRascunhos`), com ou sem itens, e a cópia sem cliente é apagada.
 export const SEM_CLIENTE = 'sem-cliente'
 export const ID_SEM_CLIENTE = '__sem-cliente__'
 export const JANELA_SEM_CLIENTE = { conversaId: ID_SEM_CLIENTE, clienteId: null, nome: '' }
@@ -48,23 +49,48 @@ export function textoDaMontagem(m, nomesDosItens) {
   return partes.length > 1 && temEscolhas(m) ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes.join(', ')
 }
 
-// #3537 F12/F15: as escolhas feitas já com a cliente valem enquanto a montagem sem cliente (itens incluídos) for a mesma de
-// quando foram feitas (`base`), e o vazio delas é "desfeito". Se a montagem mudou depois, ela vale inteira, sem completar.
-export const escolhasDe = (clienteId) => `escolhas:${clienteId}`
-export const baseDasEscolhas = (m) => [m?.janela ?? null, m?.meio ?? null, m?.trocoPara > 0 ? m.trocoPara : 0, JSON.stringify((m?.itens ?? []).map((l) => [l.sku, l.qtd, l.obs ?? '']))]
-export const mesmaBase = (copia, semCliente) => String(copia?.base) === String(baseDasEscolhas(semCliente))
-export function comEscolhasDaCliente(semCliente, proprias) {
-  if (!proprias || !mesmaBase(proprias, semCliente)) return semCliente
-  const { janela = semCliente.janela, meio = semCliente.meio, trocoPara = proprias.meio ? null : semCliente.trocoPara } = proprias
-  return { ...semCliente, janela, meio, trocoPara }
+// #3537 F16: as três escolhas de uma montagem, sempre completas (vazio = null), e só as preenchidas.
+export const escolhasDaMontagem = (m) => ({ janela: m?.janela ?? null, meio: m?.meio ?? null, trocoPara: m?.trocoPara > 0 ? m.trocoPara : null })
+export const soPreenchidas = (m) => Object.fromEntries(Object.entries(escolhasDaMontagem(m)).filter(([, valor]) => valor))
+
+// #3537 F16: a comanda vazia guarda as escolhas de quem a montou. Com outro vínculo, elas não valem para quem está na tela.
+const vazia = (pedido) => Boolean(pedido) && !pedido.pedidoId && !pedido.itens?.length && temEscolhas(pedido)
+export function comandaVaziaDeOutraPessoa(conversa, clienteId) {
+  const dona = conversa.pedido?.identidadeProposta
+  return vazia(conversa.pedido) && Boolean(dona?.clienteId)
+    && (dona.clienteId !== clienteId || dona.clienteId !== conversa.clienteId || dona.vinculoRevisao !== conversa.vinculoRevisao)
 }
-// O que da montagem sem cliente entrou de fato no rascunho somado (itens sempre; escolha só se o valor somado é o dela).
-export const doQueEntrou = (semCliente, somado) => ({
-  itens: semCliente.itens,
-  janela: semCliente.janela && somado.janela === semCliente.janela ? semCliente.janela : null,
-  meio: semCliente.meio && somado.meio === semCliente.meio ? semCliente.meio : null,
-  trocoPara: semCliente.trocoPara > 0 && somado.trocoPara === semCliente.trocoPara ? semCliente.trocoPara : 0,
-})
+export const escolhasDaComandaVazia = (conversa, clienteId) =>
+  (vazia(conversa.pedido) && !comandaVaziaDeOutraPessoa(conversa, clienteId) ? escolhasDaMontagem(conversa.pedido) : null)
+
+const emLista = (partes) => (partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes.join(''))
+// Cada escolha tem um destino só: entrou, foi trocada, saiu ou ficou.
+function destinoDasEscolhas(antes, montado, final) {
+  const [a, m, f] = [antes, montado, final].map(escolhasDaMontagem)
+  const destino = { entrou: [], trocou: [], saiu: [], ficou: [] }
+  for (const [campo, nome] of [['janela', 'janela de entrega'], ['meio', 'forma de pagamento'], ['trocoPara', 'troco']]) {
+    const comValor = (valor) => (campo === 'trocoPara' ? `troco de ${moeda(valor)}` : nome)
+    if (a[campo] && !f[campo]) destino.saiu.push(comValor(a[campo]))
+    else if (a[campo] && a[campo] === f[campo]) destino.ficou.push(comValor(a[campo]))
+    else if (a[campo]) destino.trocou.push(campo === 'trocoPara' ? `${comValor(a[campo])} para ${moeda(f[campo])}` : nome)
+    else if (f[campo] && f[campo] === m[campo]) destino.entrou.push(nome)
+  }
+  return destino
+}
+const frases = (pares) => pares.filter(([, lista]) => lista.length > 0).map(([verbo, lista]) => ` ${verbo}: ${emLista(lista)}.`).join('')
+
+export function avisoDaSoma({ nome, antes, montado, final, itens }) {
+  if (!antes?.itens?.length && !temEscolhas(antes)) return null
+  const { entrou, trocou, saiu, ficou } = destinoDasEscolhas(antes, montado, final)
+  const somou = emLista([itens, ...entrou].filter(Boolean))
+  if (!somou && trocou.length + saiu.length === 0) return null
+  const abertura = antes.itens?.length ? `Somei ao rascunho de ${nome} o que você já tinha montado` : `Juntei ao que já estava escolhido para ${nome} o que você tinha montado`
+  return `${abertura}${somou ? `: ${somou}` : ''}.${frases([['Troquei', trocou], ['Retirei', saiu], ['Ficou', ficou]])}`
+}
+export function avisoDaComandaVazia({ nome, antes, final }) {
+  const { trocou, saiu } = destinoDasEscolhas(antes, null, final)
+  return trocou.length + saiu.length === 0 ? null : `Usei as escolhas que estão na comanda de ${nome}.${frases([['Troquei', trocou], ['Retirei', saiu]])}`
+}
 
 export function somarRascunhos(doCliente, semCliente, { clienteId, nome }) {
   if (!semCliente?.itens?.length && !temEscolhas(semCliente)) return doCliente ?? null

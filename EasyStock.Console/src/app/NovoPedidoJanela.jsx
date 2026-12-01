@@ -36,10 +36,10 @@ import { descartarComandaCliente, listarComandasCliente } from '../infra/api/com
 import { lerSessao } from '../infra/api/sessao'
 import { lerMoeda, moeda } from '../dominio/formato'
 import { linhasDaRevisao } from '../dominio/resumoPedido'
-import { apagarRascunhoDoPedido, gravarRascunhoDoPedido, lerRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
+import { apagarRascunhoDoPedido, escolhasDe, gravarRascunhoDoPedido, lerRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 import { hashDoModulo } from '../dominio/modulos'
 import { PaginaDoPedido, areaDoPedido } from './PaginaDoPedido'
-import { ID_SEM_CLIENTE, JANELA_SEM_CLIENTE, MOTIVO_SEM_CLIENTE, SEM_CLIENTE, baseDasEscolhas, comEscolhasDaCliente, doQueEntrou, escolhasDe, mesmaBase, somarRascunhos, textoDaMontagem, useAcoesSemCliente } from '../aplicacao/montagemSemCliente'
+import { ID_SEM_CLIENTE, JANELA_SEM_CLIENTE, MOTIVO_SEM_CLIENTE, SEM_CLIENTE, somarRascunhos, textoDaMontagem, useAcoesSemCliente, avisoDaComandaVazia, avisoDaSoma, comandaVaziaDeOutraPessoa, escolhasDaComandaVazia, escolhasDaMontagem, soPreenchidas, temEscolhas } from '../aplicacao/montagemSemCliente'
 import css from './novoPedidoJanela.module.css'
 
 // #2921 (fase 1): o "Novo pedido" monta na própria tela (Pedidos, Clientes, Ficha), sem trocar a hash nem selecionar a
@@ -114,9 +114,8 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const [escolha, setEscolha] = useState(undefined)
   const enderecoId = cadastro.visto ? escolhaDeEndereco(cadastro.enderecos, escolha) : escolha ?? null
   // #3537 F11: a conversa só guarda janela, pagamento e troco quando já há pedido; sem itens, as escolhas esperam aqui o
-  // primeiro, à vista, e seguem guardadas na montagem sem cliente até entrarem no pedido.
+  // primeiro, à vista, e ficam guardadas com a cliente (F16).
   const [pendentes, setPendentes] = useState(null)
-  const guardadaSemCliente = useRef(false)
   const pedido = useMemo(() => {
     const daConversa = pendentes && !conversa.pedido?.itens?.length ? { ...conversa.pedido, itens: [], ...pendentes } : conversa.pedido ?? { itens: [] }
     return enderecoId || escolha === null ? { ...daConversa, enderecoId } : daConversa
@@ -167,6 +166,15 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const restaurado = useRef(false)
   const comandaTrocada = useRef(false)
   const [vezDaRestauracao, restaurarDeNovo] = useState(0)
+  // #3537 F16: só grava depois que a tela restaurada foi aplicada; a tela de antes apagaria o rascunho por um instante.
+  const telaEsperada = useRef(0)
+  const [telaRestaurada, setTelaRestaurada] = useState(0)
+  const marcarRestaurada = () => { restaurado.current = true; telaEsperada.current += 1; setTelaRestaurada(telaEsperada.current) }
+  const adiantado = useRef(false)
+  const soma = useRef(null)
+  const trocadasPelaComanda = useRef(null)
+  const tinhaItens = useRef(false)
+  const descartado = useRef(false)
   const entregaRef = useRef(null)
   const itensRef = useRef(null)
   const formularioRef = useRef(null)
@@ -177,6 +185,41 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const doSemCliente = useRef(null)
   const deFora = comandaDeFora(conversa, montouNaJanela.current)
   const jaTemPedido = pedidoJaCriadoNaConversa(conversa)
+
+  // #3537 F16: com a cliente e sem itens, guarda só as três escolhas; com rascunho ainda por restaurar, elas entram nele.
+  const guardarEscolhas = (m) => gravarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { clienteId: janela.clienteId, nome: janela.nome, itens: [], ...escolhasDaMontagem(m) }, { semItens: true })
+  const guardarDaCliente = (m) => {
+    const rascunho = lerRascunhoDoPedido(sessao, janela.clienteId)
+    if (rascunho) gravarRascunhoDoPedido(sessao, janela.clienteId, { ...rascunho, ...escolhasDaMontagem(m) })
+    else guardarEscolhas(m)
+  }
+  // #3537 F16: a montagem sem cliente passa inteira para quem foi escolhida, sem esperar o cardápio (só os itens esperam), e
+  // as escolhas já aparecem. Sem rascunho, a comanda vazia com escolhas vale mais que as guardadas. Devolve as que valem.
+  const adiantarDaCliente = (semCli, textoDela) => {
+    if (adiantado.current) return pendentes
+    adiantado.current = true
+    const rascunho = lerRascunhoDoPedido(sessao, janela.clienteId)
+    const proprias = rascunho ? null : lerRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { semItens: true })
+    const daComanda = escolhasDaComandaVazia(conversa, janela.clienteId)
+    const antes = rascunho ? { ...rascunho, ...soPreenchidas(daComanda), ...soPreenchidas(rascunho) } : daComanda ? { itens: [], ...daComanda } : proprias
+    let naTela = rascunho ? soPreenchidas(rascunho) : antes && escolhasDaMontagem(antes)
+    if (semCli) {
+      const somado = somarRascunhos(antes, semCli, { clienteId: janela.clienteId, nome: janela.nome })
+      if (somado.itens.length > 0) {
+        gravarRascunhoDoPedido(sessao, janela.clienteId, somado)
+        apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
+      } else guardarEscolhas(somado)
+      apagarRascunhoDoPedido(sessao, SEM_CLIENTE)
+      soma.current = { antes, montado: semCli }
+      doSemCliente.current = textoDela
+      naTela = escolhasDaMontagem(somado)
+    } else if (daComanda && proprias) trocadasPelaComanda.current = proprias
+    // A comanda vazia de outra pessoa não aparece nem entra no pedido desta.
+    if (comandaVaziaDeOutraPessoa(conversa, janela.clienteId)) naTela = { ...escolhasDaMontagem(null), ...naTela }
+    const valem = naTela || pendentes ? { ...naTela, ...pendentes } : null
+    setPendentes(valem)
+    return valem
+  }
 
   // Reabrir a mesma cliente: refaz a montagem com o cardápio de hoje e volta ao passo em que parou.
   const restaurarMontagem = () => {
@@ -192,48 +235,42 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     const semCli = semCliente || !janelaDaApi.daMontagem ? null : lerRascunhoDoPedido(sessao, SEM_CLIENTE, { semItens: true })
     const nomesDe = (itens) => itens.map((l) => `${l.qtd}x ${itemPorSku(cardapio, l.sku)?.nome ?? l.nome ?? l.sku}`).join(', ')
     if (deFora || jaTemPedido) {
-      restaurado.current = true
+      marcarRestaurada()
       if (semCli) setAvisos((a) => [...a, `Ficaram de fora do pedido, porque a cliente já tem um em andamento: ${textoDaMontagem(semCli, nomesDe(semCli.itens))}. Continuam guardados.`])
       return
     }
-    let guardado = lerRascunhoDoPedido(sessao, chaveDoRascunho, { semItens: semCliente })
-    // #3537 F12: o que a cliente escolheu nela, antes do primeiro item, vale mais que o da montagem sem cliente.
-    const proprias = semCliente || guardado ? null : lerRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { semItens: true })
-    if ((guardado || semCli) && !cardapioPronto(cardapio)) return
-    restaurado.current = true
-    let avisoDaSoma = null
-    if (semCli) {
-      const somado = somarRascunhos(guardado, comEscolhasDaCliente(semCli, proprias), { clienteId: janela.clienteId, nome: janela.nome }) ?? { itens: [] }
-      const entrou = textoDaMontagem(doQueEntrou(semCli, somado), nomesDe(semCli.itens))
-      if (guardado && entrou) avisoDaSoma = `Somei ao rascunho de ${janela.nome || 'a cliente'} o que você já tinha montado: ${entrou}.`
-      doSemCliente.current = textoDaMontagem(semCli, nomesDe(semCli.itens))
-      gravarRascunhoDoPedido(sessao, janela.clienteId, somado)
-      guardadaSemCliente.current = somado.itens.length === 0
-      if (!guardadaSemCliente.current) apagarRascunhoDoPedido(sessao, SEM_CLIENTE)
-      guardado = somado
-    } else if (proprias) guardado = proprias
-    if (!guardado) return
+    const valem = semCliente ? null : adiantarDaCliente(semCli, semCli && textoDaMontagem(semCli, nomesDe(semCli.itens)))
+    const guardado = lerRascunhoDoPedido(sessao, chaveDoRascunho, { semItens: semCliente })
+      ?? (semCliente ? null : lerRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { semItens: true }))
+    if (guardado && !cardapioPronto(cardapio)) return
+    marcarRestaurada()
+    if (!guardado && !valem) return
     const volta = restaurarRascunho(guardado, cardapio)
     if (volta.itens.length > 0) montouNaJanela.current = true
     remontarNaJanela(acoes, janela, volta.itens, cardapio)
     if (volta.endereco) setEnderecoTexto(volta.endereco)
     if (volta.enderecoCadastrado) setEnderecoCadastrado(volta.enderecoCadastrado)
     if (volta.enderecoId !== undefined) setEscolha(volta.enderecoId)
-    const escolhas = { janela: volta.janela, meio: volta.meio, trocoPara: volta.trocoPara }
+    // Sem soma, o vazio do rascunho não apaga o que a comanda tem (como no master); com soma, `valem` traz as três.
+    const escolhas = semCliente ? { janela: volta.janela, meio: volta.meio, trocoPara: volta.trocoPara } : valem ?? soPreenchidas(volta)
     if (!semCliente && volta.itens.length === 0 && !conversa.pedido?.itens?.length) {
-      // #3537 F13: o que foi escolhido enquanto o cardápio não chegava vale mais. Os itens que saíram do cardápio saem do
-      // rascunho, como diz o aviso; as escolhas dele ficam guardadas com a cliente.
-      // #3537 F15: a comanda vazia, e a cópia quando existe, ficam iguais à tela; senão o valor antigo delas voltaria.
-      const naTela = { ...escolhas, ...pendentes }
-      setPendentes(naTela)
-      // Só reabrir não regrava a cópia: a `base` nova a faria valer mais que a montagem mudada depois dela.
-      if (guardado !== proprias && (proprias || !guardadaSemCliente.current)) guardarEscolhas(naTela)
-      espelharNaComanda(naTela)
-    } else {
-      aplicarEscolhas(acoes, janela.conversaId, oQueMuda(escolhas, conversa.pedido))
-      if (!semCliente) apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
-    }
-    setAvisos([...volta.avisos, ...(avisoDaSoma ? [avisoDaSoma] : [])])
+      setPendentes(escolhas)
+      // Nenhum item do rascunho está no cardápio: eles saem, como diz o aviso, e as escolhas ficam guardadas com a cliente.
+      if (guardado?.itens.length > 0) {
+        guardarEscolhas({ ...escolhasDaComandaVazia(conversa, janela.clienteId), ...escolhas })
+        apagarRascunhoDoPedido(sessao, janela.clienteId)
+      }
+      espelharNaComanda(escolhas)
+    } else aplicarEscolhas(acoes, janela.conversaId, oQueMuda(escolhas, conversa.pedido))
+    const quem = janela.nome || 'a cliente'
+    const final = escolhasDaMontagem(escolhas)
+    const entraram = soma.current && nomesDe(soma.current.montado.itens.filter((l) => volta.itens.some((v) => v.sku === l.sku)))
+    const daSoma = soma.current && avisoDaSoma({ nome: quem, ...soma.current, final, itens: entraram })
+    const daComanda = trocadasPelaComanda.current && avisoDaComandaVazia({ nome: quem, antes: trocadasPelaComanda.current, final })
+    soma.current = null
+    trocadasPelaComanda.current = null
+    // A segunda restauração (comanda nova) soma os avisos: os da primeira continuam valendo.
+    setAvisos((a) => [...new Set([...a, ...volta.avisos, daSoma, daComanda].filter(Boolean))])
   }
   useEffect(() => { restaurarMontagem() }, [cardapio, conversa.pedido])
   useEffect(() => { if (vezDaRestauracao > 0) restaurarMontagem() }, [vezDaRestauracao])
@@ -245,37 +282,23 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     // O pedido (ou a comanda) que chegou depois não é desta montagem: escolher a janela nele trocaria a vaga no servidor.
     if (deFora || jaTemPedido) return
     aplicarEscolhas(acoes, janela.conversaId, pendentes)
-    apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
-    if (guardadaSemCliente.current) apagarRascunhoDoPedido(sessao, SEM_CLIENTE)
-    guardadaSemCliente.current = false
   }, [conversa.pedido, pendentes])
-  // #3537 F12: o que se escolhe já com a cliente é dela: a montagem sem cliente guarda o valor original e outra pessoa não o recebe.
-  // #3537 F15: antes de a montagem voltar, a mudança entra na cópia que ainda vale, sem apagar o resto dela.
-  function guardarEscolhas(escolhas) {
-    const semCli = lerRascunhoDoPedido(sessao, SEM_CLIENTE, { semItens: true })
-    const copia = restaurado.current ? null : lerRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { semItens: true })
-    const antes = copia && mesmaBase(copia, semCli) ? copia : { clienteId: janela.clienteId, nome: janela.nome, itens: [] }
-    gravarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { ...antes, ...escolhas, base: baseDasEscolhas(semCli) }, { semItens: true })
-  }
+  // #3537 F13: a comanda vazia que já existe acompanha a tela; senão o valor desfeito voltaria dela ao reabrir.
   function espelharNaComanda(escolhas) {
     if (conversa.pedido && !conversa.pedido.pedidoId) aplicarEscolhas(acoes, janela.conversaId, oQueMuda(escolhas, conversa.pedido))
   }
-  const mudarPendentes = (mudanca) => {
-    // #3537 F14: a cópia leva sempre as três escolhas da tela; parcial, ela apagava as outras ao reabrir. Antes de a
-    // montagem voltar, a tela ainda não mostra tudo: aí só a mudança conta.
-    const naTela = restaurado.current ? { janela: pedido.janela ?? null, meio: pedido.meio ?? null, trocoPara: pedido.trocoPara ?? null } : pendentes
-    const novas = { ...naTela, ...mudanca }
-    setPendentes(novas)
-    guardarEscolhas(novas)
-    // #3537 F13: a comanda vazia que já existe acompanha; senão o valor desfeito voltaria dela ao reabrir.
-    espelharNaComanda(novas)
-  }
-  // #3537 F13: antes de a montagem guardada voltar (cardápio chegando), a escolha nova entra nela, para não ser trocada pela antiga.
   const escolher = (mudanca) => {
-    const antiga = restaurado.current ? null : lerRascunhoDoPedido(sessao, chaveDoRascunho, { semItens: semCliente })
-    if (antiga) gravarRascunhoDoPedido(sessao, chaveDoRascunho, { ...antiga, ...mudanca }, { semItens: semCliente })
-    if (esperaItem) mudarPendentes(mudanca)
-    else aplicarEscolhas(acoes, janela.conversaId, mudanca)
+    if (esperaItem) {
+      const novas = { ...escolhasDaMontagem(pedido), ...mudanca }
+      setPendentes(novas)
+      guardarDaCliente(novas)
+      espelharNaComanda(novas)
+      return
+    }
+    // #3537 F13: sem cliente, antes de a montagem guardada voltar, a escolha nova entra nela, para não ser trocada pela antiga.
+    const antiga = !semCliente || restaurado.current ? null : lerRascunhoDoPedido(sessao, SEM_CLIENTE, { semItens: true })
+    if (antiga) gravarRascunhoDoPedido(sessao, SEM_CLIENTE, { ...antiga, ...mudanca }, { semItens: true })
+    aplicarEscolhas(acoes, janela.conversaId, mudanca)
   }
   // #3537 F12: com a cliente e sem itens a conversa ignora a escolha; ela espera o primeiro item, como as que vieram antes.
   const esperaItem = Boolean(pendentes) || (!semCliente && !deFora && !jaTemPedido && !conversa.pedido?.itens?.length)
@@ -290,11 +313,22 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   // Fechar, trocar de tela ou recarregar guarda a montagem (sessionStorage, por cliente).
   useEffect(() => {
     if (!restaurado.current || deFora || jaTemPedido || registrando) return
-    const montagem = rascunhoDaMontagem({ ...janela, clienteId: chaveDoRascunho }, pedido, 'revisar', cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado })
-    gravarRascunhoDoPedido(sessao, chaveDoRascunho, montagem, { semItens: semCliente })
-    // #3537 F15: com itens, as escolhas já estão na montagem; a cópia que sobrasse voltaria num pedido seguinte.
-    if (!semCliente && pedido.itens?.length) apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
-  }, [pedido, enderecoTexto, enderecoCadastrado, deFora])
+    if (telaRestaurada !== telaEsperada.current || descartado.current) return
+    // #3537 F16: no primeiro item, as escolhas em espera ainda não chegaram à comanda, mas já são desta montagem.
+    const tela = semCliente || !pendentes ? pedido : { ...pedido, ...pendentes }
+    if (semCliente || tela.itens?.length > 0) {
+      const montagem = rascunhoDaMontagem({ ...janela, clienteId: chaveDoRascunho }, tela, 'revisar', cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado })
+      gravarRascunhoDoPedido(sessao, chaveDoRascunho, montagem, { semItens: semCliente })
+      if (semCliente) return
+      tinhaItens.current = true
+      apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
+    } else if (tinhaItens.current) {
+      // Ficou sem itens: o rascunho sai e as escolhas da tela ficam. Só abrir não grava nada.
+      tinhaItens.current = false
+      guardarEscolhas(tela)
+      apagarRascunhoDoPedido(sessao, janela.clienteId)
+    }
+  }, [pedido, enderecoTexto, enderecoCadastrado, deFora, telaRestaurada])
 
   const { simulacao, erro: erroSimulacao } = useSimulacaoDoPedidoComErro({
     conversaId: semCliente ? null : janela.conversaId, clienteId: janela.clienteId, endereco: enderecoCadastrado, pedido, ativo: !semCliente,
@@ -430,6 +464,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     if (!r.erro) cadastro.recarregar()
   }
   function descartar() {
+    descartado.current = true
     apagarRascunhoDoPedido(sessao, chaveDoRascunho)
     if (!semCliente) apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
     if (!conversa.pedido?.pedidoId) aplicarEscolhas(acoes, janela.conversaId, { janela: null, meio: null, trocoPara: null })
@@ -584,7 +619,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
                       dica="Fica gravado no cadastro da cliente." onChange={(e) => setCelular({ texto: e.target.value, erro: null, gravando: false })} />
                     <Botao disabled={celular.gravando || !celular.texto.trim()} motivo={celular.gravando ? 'Gravando…' : 'Digite o celular com DDD'} onClick={cadastrarCelular}>{celular.gravando ? 'Gravando…' : 'Salvar celular'}</Botao>
                   </>}
-                  {!deFora && itens.length > 0 && (descartando
+                  {((!deFora && itens.length > 0) || (!deFora && temEscolhas(pedido))) && (descartando
                     ? <>
                       <Botao variante="perigo" disabled={registrando} motivo={motivoRegistrando} onClick={descartar}>Confirmar descarte</Botao>
                       <Botao ref={manter} variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => setDescartando(false)}>Manter rascunho</Botao>

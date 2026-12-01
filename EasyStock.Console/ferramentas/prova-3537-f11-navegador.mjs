@@ -250,9 +250,9 @@ await conferir('(3b) escolhas sem itens aparecem na Ana, aceitam mudança e sobr
   await a.page.waitForTimeout(300)
   await a.irPara(CLIENTES); await a.irPara(PEDIDOS)
   const guardado = (await a.rascunhos())['sem-cliente']
-  // #3537 F12: a troca é só esta. O 150 foi escolhido já na Ana: fica na chave dela, e a montagem sem cliente guarda o 100 original.
+  // #3537 F16: a montagem passa inteira para a Ana ao ser escolhida; o 150 fica com ela e nada sobra para outra pessoa.
   const proprias = (await a.rascunhos())['escolhas:cli-0']
-  assert.ok(guardado?.janela && guardado?.meio && guardado?.trocoPara === 100, `a montagem sem cliente perdeu o valor original: ${JSON.stringify(guardado)}`)
+  assert.equal(guardado, undefined, `a montagem entregue à Ana ficou para outra pessoa: ${JSON.stringify(guardado)}`)
   assert.ok(proprias?.janela && proprias?.meio && proprias?.trocoPara === 150, `escolhas da Ana perdidas ao sair: ${JSON.stringify(proprias)}`)
   await a.abrirSemCliente()
   await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
@@ -273,7 +273,9 @@ await conferir('(3c) pedido em andamento: as escolhas sem itens ficam guardadas 
   a.mock.gerado = true; a.mock.emAndamento = true
   await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
   await a.page.getByText(JA_TEM).first().waitFor({ timeout: 5000 })
-  assert.equal((await a.rascunhos())['sem-cliente']?.trocoPara, 100, 'as escolhas não continuaram guardadas')
+  // #3537 F16: a tela só sabe do pedido depois de aberta (como em 3d): as escolhas já são da Ana e continuam guardadas com ela.
+  assert.equal((await a.rascunhos())['escolhas:cli-0']?.trocoPara, 100, 'as escolhas não continuaram guardadas com a Ana')
+  assert.equal((await a.rascunhos())['sem-cliente'], undefined, 'a montagem entregue à Ana ficou para outra pessoa')
   await a.contexto.close()
 })
 await conferir('(3d) pedido em andamento que chega depois, com itens: nada é gravado nele', async () => {
@@ -289,7 +291,7 @@ await conferir('(3d) pedido em andamento que chega depois, com itens: nada é gr
   await a.page.waitForTimeout(2000)
   assert.deepEqual(a.mock.escritas, [], 'gravou no pedido que já existia')
   await a.page.getByText(JA_TEM).first().waitFor({ timeout: 5000 })
-  assert.equal((await a.rascunhos())['sem-cliente']?.trocoPara, 100, 'as escolhas não continuaram guardadas')
+  assert.equal((await a.rascunhos())['escolhas:cli-0']?.trocoPara, 100, 'as escolhas não continuaram guardadas com a Ana')
   await a.contexto.close()
 })
 

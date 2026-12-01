@@ -3,6 +3,8 @@ import {
   FORMA_NA_ENTREGA, FORMA_ONLINE, corpoDoPedido, formaDoMeio, gerarPedido, janelaDoId, listarJanelas, obterPedido, pedidoDaApi,
   reemitirCobranca, conferirPagamentoOnline, trocarFormaPagamento, desfazerPagamentoManual, cancelarPedido, trocarJanelaPedido, STATUS_DO_PASSO,
 } from '../../infra/api/comandaApi'
+import { apagarRascunhoDoPedido, escolhasDe } from '../../infra/api/rascunhosDoPedido'
+import { lerSessao } from '../../infra/api/sessao'
 import { mudarStatusKds } from '../../infra/api/kdsApi'
 import { aprovarPedido as aprovarPedidoApi } from '../../infra/api/entregasApi'
 import { MOTIVO_BAIXA_SEM_APROVACAO, aguardaAprovacao, baixaEsperaAprovacao, situacaoDaCobranca } from '../../dominio/cobranca'
@@ -177,8 +179,11 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       return { erro }
     }
     const corpo = { ...corpoDoPedido({ ...pedido, meio: meio ?? pedido.meio }), enviarAoCliente }
+    // #3537 F16: pedido confirmado, aqui ou no Novo pedido: as escolhas guardadas sem itens não voltam no próximo.
+    const esquecerEscolhas = () => apagarRascunhoDoPedido(lerSessao(), escolhasDe(identidade.clienteId))
     return gerarPedido(id, corpo).then(
       (gerado) => {
+        esquecerEscolhas()
         // Mercado Pago fora: o pedido nasce sem link e nada o emite sozinho (#1287).
         const faltas = []
         if (!gerado?.cobranca && corpo.forma === FORMA_ONLINE) {
@@ -209,6 +214,7 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
           const incerto = () => { avisar(mensagem); return { erro: mensagem } }
           return recarregar(id).then((atual) => {
             if (!atual?.pedidoId) return incerto()
+            esquecerEscolhas()
             limparAviso()
             avisar('Pedido encontrado. Confira a cobrança e o envio do resumo.')
             return atual
