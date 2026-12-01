@@ -108,9 +108,9 @@ async function abrir(largura, altura, { comandas = [], travas = {} } = {}) {
     await page.evaluate((h) => { window.location.hash = h }, hash)
     await page.waitForTimeout(300)
   }
-  const escolha = page.getByRole('dialog', { name: 'Novo pedido', exact: true })
-  const janela = page.getByRole('dialog', { name: 'Novo pedido de Ana Paula' })
-  const sucesso = page.getByRole('dialog', { name: 'Pedido registrado' })
+  const escolha = page.getByRole('region', { name: 'Novo pedido', exact: true })
+  const janela = page.getByRole('region', { name: 'Novo pedido de Ana Paula', exact: true })
+  const sucesso = page.getByRole('region', { name: 'Pedido registrado', exact: true })
   const abrirJanela = async () => { await tocar(novo); await escolha.waitFor(); await page.waitForTimeout(300) }
   const escolherCliente = async () => {
     await escolha.getByRole('combobox', { name: 'Buscar cliente' }).fill('ana')
@@ -250,7 +250,7 @@ for (const [largura, altura] of [[390, 844], [1440, 900]]) {
   // 4: fechada pela tela, não sobra entrada no histórico.
   const g = await abrir(largura, altura)
   await g.abrirJanela()
-  await g.tocar(g.escolha.getByRole('button', { name: 'Fechar janela' }))
+  await g.tocar(g.escolha.getByRole('button', { name: /^← Voltar para / }))
   await g.escolha.waitFor({ state: 'detached' })
   await g.page.waitForTimeout(300)
   await g.voltar()

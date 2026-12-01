@@ -44,7 +44,7 @@ assert.match(tela, /const \[registrado, setRegistrado\] = useState\(null\)/, 'o 
 assert.match(tela, /setRegistrado\(/, 'aoRegistrar mostra a tela de sucesso')
 const linhaDoRegistro = tela.split('\n').find((l) => l.includes('aoRegistrar:'))
 assert.ok(linhaDoRegistro && !linhaDoRegistro.includes('fechar()'), 'o Registrar não fecha a janela sozinho')
-assert.match(tela, /if \(enviandoRef\.current\) return/, 'clique duplo em Registrar não gera dois pedidos')
+assert.match(tela, /if \(enviandoRef\.current \|\| semCliente\) return/, 'clique duplo em Registrar não gera dois pedidos')
 assert.match(tela, /if \(registrado\) return <PedidoRegistrado/, 'com pedido registrado, a tela de sucesso substitui o formulário')
 assert.match(tela, /registrandoRef\.current = registrando && !registrado/, 'Voltar do navegador fecha a janela na tela de sucesso')
 assert.match(tela, /aoAbrirConversa=\{abrirPedidoEmAndamento\}/, 'o caminho para a conversa segue alcançável')

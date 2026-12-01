@@ -156,7 +156,7 @@ await confere('seletor: prato desligado aparece e não entra, e o toque só pega
   assert.equal(porcaoDoToque({ porcoes: [porcao('p900', '900 g', false, true)] }), null)
   // #3537 F4c: o prato fora de hoje fica visível no cardápio de escolha (#3536), com os controles desligados.
   assert.equal(situacaoDoItem(cardapio.find((i) => i.sku === 'nhoque')).vendavel, false)
-  assert.match(tela, /<EscolhaDoCardapio pedido=\{pedido\} aoEscolher=\{somarDoCardapio\}/)
+  assert.match(tela, /<EscolhaDoCardapio variante="cartao" pedido=\{pedido\} aoEscolher=\{somarDoCardapio\}/)
   const escolha = ler('features/cardapio/EscolhaDoCardapio.jsx')
   assert.match(escolha, /disabled=\{!situacao\.vendavel \|\| !doToque \|\| travada \|\| semDestino\}/)
   assert.match(escolha, /disabled=\{!situacao\.vendavel \|\| !p\.disponivel \|\| travada \|\| semDestino\}/)
