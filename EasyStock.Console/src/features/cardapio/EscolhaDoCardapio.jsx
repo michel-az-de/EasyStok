@@ -260,7 +260,7 @@ function ItemEscolher({
 // #3537 F10b: o saldo do prato em palavra curta, só com o dado que a API traz (`estoque`, de `estoqueAtual`).
 function textoDeDisponibilidade(situacao, item) {
   if (situacao.chave === 'fora-do-dia') return 'Fora do dia'
-  if (situacao.chave === 'esgotado') return 'Esgotado'
+  if (situacao.chave === 'esgotado') return 'Esgotado, mas ainda vende'
   if (item.estoque == null) return 'Disponível'
   if (situacao.chave === 'pouco') return `Só ${item.estoque} ${item.estoque === 1 ? 'restante' : 'restantes'}`
   return `Disponível · ${item.estoque}`
@@ -280,8 +280,10 @@ function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, n
   const [item] = itens
   const situacao = situacaoDoItem(item)
   const opcoes = opcoesDoCartao(itens)
+  // RN-48: o esgotado avisa e sugere outro prato, mas continua vendendo.
+  const alternativas = situacao.chave === 'esgotado' || situacao.chave === 'fora-do-dia' ? alternativasPara(cardapio, item.sku) : []
   return (
-    <li data-prato className={`${cart.cartao} ${aberto ? cart.aberto : ''} ${situacao.chave === 'esgotado' || situacao.chave === 'fora-do-dia' ? cart.apagado : ''}`}>
+    <li data-prato className={`${cart.cartao} ${aberto ? cart.aberto : ''} ${situacao.vendavel ? '' : cart.apagado}`}>
       <FotoDoItem item={item} className={cart.foto} tamanho={56} />
       <div className={cart.corpo}>
         <h4 className={cart.nome}>{nome}{novidade && <Pilula tom="marca" fina>Novidade</Pilula>}</h4>
@@ -293,7 +295,7 @@ function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, n
       <div className={cart.capsulas} role="group" aria-label={'Porções de ' + nome}>
         {opcoes.map((o) => {
           const qtd = naComanda(o.produto.sku)
-          const fora = !o.situacao.vendavel || o.situacao.chave === 'esgotado' || !o.livre || travada || semDestino
+          const fora = !o.situacao.vendavel || !o.livre || travada || semDestino
           const rotulo = [nome, o.rotulo].filter(Boolean).join(' ')
           return (
             <span key={o.chave} data-capsula className={`${cart.capsula} ${qtd > 0 ? cart.comQtd : ''}`}>
@@ -311,6 +313,7 @@ function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, n
           )
         })}
       </div>
+      {alternativas.length > 0 && <p className={cart.alternativa}>No lugar dele: {alternativas.map((a) => a.nome).join(' ou ')}.</p>}
       {aberto && <div className={cart.ficha}><FichaDoItem item={item} linhas={linhas} aoEditar={aoEditar} adicionais={adicionaisDoItem(cardapio, adicionais, item.sku)} /></div>}
     </li>
   )

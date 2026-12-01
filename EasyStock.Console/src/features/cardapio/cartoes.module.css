@@ -29,4 +29,5 @@
 .qtd { min-width: 24px; padding: 0 var(--e-1); text-align: center; border-radius: var(--r-pilula); background: var(--marca); color: var(--papel); font-family: var(--f-dado); font-weight: 700; }
 .tirar { display: grid; place-items: center; min-width: max(var(--toque), 44px); background: none; border: 0; border-radius: var(--r-pilula); color: var(--tinta-2); }
 .tirar:hover { background: var(--elevado); color: var(--tinta); }
-.ficha { order: 4; flex: 1 0 100%; }
+.alternativa { order: 4; flex: 1 0 100%; margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); }
+.ficha { order: 5; flex: 1 0 100%; }
