@@ -39,7 +39,7 @@ import { linhasDaRevisao } from '../dominio/resumoPedido'
 import { apagarRascunhoDoPedido, gravarRascunhoDoPedido, lerRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
 import { hashDoModulo } from '../dominio/modulos'
 import { PaginaDoPedido, areaDoPedido } from './PaginaDoPedido'
-import { ID_SEM_CLIENTE, JANELA_SEM_CLIENTE, MOTIVO_SEM_CLIENTE, SEM_CLIENTE, somarRascunhos, useAcoesSemCliente } from '../aplicacao/montagemSemCliente'
+import { ID_SEM_CLIENTE, JANELA_SEM_CLIENTE, MOTIVO_SEM_CLIENTE, SEM_CLIENTE, somarRascunhos, textoDaMontagem, useAcoesSemCliente } from '../aplicacao/montagemSemCliente'
 import css from './novoPedidoJanela.module.css'
 
 // #2921 (fase 1): o "Novo pedido" monta na própria tela (Pedidos, Clientes, Ficha), sem trocar a hash nem selecionar a
@@ -59,6 +59,12 @@ const CAMPOS_NA_TELA = {
   cardapio: ['[data-campo="cardapio"]'],
   itens: ['[data-campo="itens"]'],
   cliente: ['input[role="combobox"]'],
+}
+
+const aplicarEscolhas = (acoes, id, { janela, meio, trocoPara }) => {
+  if (janela) acoes.escolherJanela(id, janela)
+  if (meio) acoes.escolherMeioPagamento?.(id, meio)
+  if (trocoPara > 0) acoes.definirTroco?.(id, trocoPara)
 }
 
 export function NovoPedidoJanela() {
@@ -104,10 +110,14 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const cadastro = useClienteDoNovoPedido(janela.clienteId)
   const [escolha, setEscolha] = useState(undefined)
   const enderecoId = cadastro.visto ? escolhaDeEndereco(cadastro.enderecos, escolha) : escolha ?? null
+  // #3537 F11: a conversa só guarda janela, pagamento e troco quando já há pedido; sem itens, as escolhas esperam aqui o
+  // primeiro, à vista, e seguem guardadas na montagem sem cliente até entrarem no pedido.
+  const [pendentes, setPendentes] = useState(null)
+  const guardadaSemCliente = useRef(false)
   const pedido = useMemo(() => {
-    const daConversa = conversa.pedido ?? { itens: [] }
+    const daConversa = pendentes && !conversa.pedido?.itens?.length ? { ...conversa.pedido, itens: [], ...pendentes } : conversa.pedido ?? { itens: [] }
     return enderecoId || escolha === null ? { ...daConversa, enderecoId } : daConversa
-  }, [conversa.pedido, enderecoId, escolha])
+  }, [conversa.pedido, enderecoId, escolha, pendentes])
   const [avisos, setAvisos] = useState([])
   const [enviarAoCliente, setEnviar] = useState(true)
   const [registrando, setRegistrando] = useState(false)
@@ -170,23 +180,25 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     if (precisaNovaComanda(conversa)) { acoes.novaComanda(janela.conversaId); return }
     if (restaurado.current) return
     // #3537 F10: o que foi montado antes de escolher o cliente (sem cliente) é somado ao rascunho dele.
-    const semCli = semCliente ? null : lerRascunhoDoPedido(sessao, SEM_CLIENTE)
+    // #3537 F11: só a janela aberta pelo combo desta montagem a recebe (`daMontagem`); as escolhas dela valem mesmo sem itens.
+    const semCli = semCliente || !janelaDaApi.daMontagem ? null : lerRascunhoDoPedido(sessao, SEM_CLIENTE, { semItens: true })
     const nomesDe = (itens) => itens.map((l) => `${l.qtd}x ${itemPorSku(cardapio, l.sku)?.nome ?? l.nome ?? l.sku}`).join(', ')
     if (deFora || jaTemPedido) {
       restaurado.current = true
-      if (semCli) setAvisos((a) => [...a, `Ficaram de fora do pedido, porque a cliente já tem um em andamento: ${nomesDe(semCli.itens)}. Continuam guardados.`])
+      if (semCli) setAvisos((a) => [...a, `Ficaram de fora do pedido, porque a cliente já tem um em andamento: ${textoDaMontagem(semCli, nomesDe(semCli.itens))}. Continuam guardados.`])
       return
     }
-    let guardado = lerRascunhoDoPedido(sessao, chaveDoRascunho)
+    let guardado = lerRascunhoDoPedido(sessao, chaveDoRascunho, { semItens: semCliente })
     if ((guardado || semCli) && !cardapioPronto(cardapio)) return
     restaurado.current = true
     let avisoDaSoma = null
     if (semCli) {
       const somado = somarRascunhos(guardado, semCli, { clienteId: janela.clienteId, nome: janela.nome })
       if (guardado) avisoDaSoma = `Somei ao rascunho de ${janela.nome || 'a cliente'} o que você já tinha montado: ${nomesDe(semCli.itens)}.`
-      doSemCliente.current = nomesDe(semCli.itens)
+      doSemCliente.current = textoDaMontagem(semCli, nomesDe(semCli.itens))
       gravarRascunhoDoPedido(sessao, janela.clienteId, somado)
-      apagarRascunhoDoPedido(sessao, SEM_CLIENTE)
+      guardadaSemCliente.current = somado.itens.length === 0
+      if (!guardadaSemCliente.current) apagarRascunhoDoPedido(sessao, SEM_CLIENTE)
       guardado = somado
     }
     if (!guardado) return
@@ -196,23 +208,38 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     if (volta.endereco) setEnderecoTexto(volta.endereco)
     if (volta.enderecoCadastrado) setEnderecoCadastrado(volta.enderecoCadastrado)
     if (volta.enderecoId !== undefined) setEscolha(volta.enderecoId)
-    if (volta.janela) acoes.escolherJanela(janela.conversaId, volta.janela)
-    if (volta.meio) acoes.escolherMeioPagamento?.(janela.conversaId, volta.meio)
-    if (volta.trocoPara > 0) acoes.definirTroco?.(janela.conversaId, volta.trocoPara)
+    const escolhas = { janela: volta.janela, meio: volta.meio, trocoPara: volta.trocoPara }
+    if (!semCliente && volta.itens.length === 0 && !conversa.pedido?.itens?.length) setPendentes(escolhas)
+    else aplicarEscolhas(acoes, janela.conversaId, escolhas)
     setAvisos([...volta.avisos, ...(avisoDaSoma ? [avisoDaSoma] : [])])
   }, [cardapio, conversa.pedido])
 
   useEffect(() => {
-    if (!jaTemPedido || !doSemCliente.current) return
+    if (!pendentes || (!jaTemPedido && !conversa.pedido?.itens?.length)) return
+    setPendentes(null)
+    // O pedido (ou a comanda) que chegou depois não é desta montagem: escolher a janela nele trocaria a vaga no servidor.
+    if (deFora || jaTemPedido) return
+    aplicarEscolhas(acoes, janela.conversaId, pendentes)
+    if (guardadaSemCliente.current) apagarRascunhoDoPedido(sessao, SEM_CLIENTE)
+    guardadaSemCliente.current = false
+  }, [conversa.pedido, pendentes])
+  const mudarPendentes = (mudanca) => {
+    const novas = { ...pendentes, ...mudanca }
+    setPendentes(novas)
+    if (guardadaSemCliente.current) gravarRascunhoDoPedido(sessao, SEM_CLIENTE, { ...lerRascunhoDoPedido(sessao, SEM_CLIENTE, { semItens: true }), clienteId: SEM_CLIENTE, itens: [], ...novas }, { semItens: true })
+  }
+
+  useEffect(() => {
+    if (!(jaTemPedido || deFora) || !doSemCliente.current) return
     const itensTexto = doSemCliente.current
     doSemCliente.current = null
     setAvisos((a) => [...a, `Ficaram de fora do pedido, porque a cliente já tem um em andamento: ${itensTexto}. Continuam guardados.`])
-  }, [jaTemPedido])
+  }, [jaTemPedido, deFora])
 
   // Fechar, trocar de tela ou recarregar guarda a montagem (sessionStorage, por cliente).
   useEffect(() => {
     if (!restaurado.current || deFora || jaTemPedido || registrando) return
-    gravarRascunhoDoPedido(sessao, chaveDoRascunho, rascunhoDaMontagem({ ...janela, clienteId: chaveDoRascunho }, pedido, 'revisar', cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado }))
+    gravarRascunhoDoPedido(sessao, chaveDoRascunho, rascunhoDaMontagem({ ...janela, clienteId: chaveDoRascunho }, pedido, 'revisar', cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado }), { semItens: semCliente })
   }, [pedido, enderecoTexto, enderecoCadastrado, deFora])
 
   const { simulacao, erro: erroSimulacao } = useSimulacaoDoPedidoComErro({
@@ -249,7 +276,11 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const fechar = () => acoes.fecharJanelaDoPedido()
   // #3537: caminho para o pedido que já está em andamento: abre a conversa no Atendimento, sem gerar outro.
   const abrirPedidoEmAndamento = () => { acoes.selecionar(janela.conversaId); acoes.fecharJanelaDoPedido(); window.location.hash = hashDoModulo('atendimento', 'balcao') }
+  // #3537 F11: o menu só libera quando o "Registrar e receber" termina (com sucesso ou erro); no erro a tela segue com o
+  // "Tentar receber de novo". O lançamento começa no registro, antes de o estado dele chegar.
+  const recebendo = Boolean(registrado?.pagoAgora) && (!pagamento || pagamento.estado === 'lancando')
   registrandoRef.current = registrando && !registrado
+  if (recebendo) registrandoRef.current = true
   // #3537 F4c: o "+" e o "−" do cardápio de escolha (#3536) agem no rascunho da janela, nunca na conversa aberta.
   const somarDoCardapio = (produto) => {
     if (somaEhDaJanela(conversa, montouNaJanela.current)) montouNaJanela.current = true
@@ -409,7 +440,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const sair = () => { if (!registrandoRef.current) fechar() }
 
   if (registrado) return <PedidoRegistrado registrado={registrado} pagamento={pagamento} recibo={recibo} enviandoRecibo={enviandoRecibo} focoDeVolta={focoDeVolta} aoFechar={fechar} aoAbrirConversa={abrirPedidoEmAndamento} casca={Casca}
-    aoReceber={() => receberPagoAgora(registrado.pedidoId, registrado.metodoRecebido)} aoEnviarRecibo={() => mandarRecibo(registrado.pedidoId)} avisoDaComanda={avisoDaComanda} />
+    aoReceber={() => receberPagoAgora(registrado.pedidoId, registrado.metodoRecebido)} aoEnviarRecibo={() => mandarRecibo(registrado.pedidoId)} avisoDaComanda={avisoDaComanda} recebendo={recebendo} />
 
   if (mostrarAvisoDePedidoEmAndamento({ jaTemPedido, registrando })) {
     return (
@@ -458,7 +489,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
               </section>
               <section ref={entregaRef} tabIndex={-1} className={css.entrega} aria-label="Entrega e pagamento">
                 <h3 className={css.tituloDosItens}>Entrega</h3>
-                <SeletorJanelaApi key={janela.conversaId} pedido={pedido} editavel aoLerJanelas={lerJanelas} aoEscolher={(j, avisar) => acoes.escolherJanela(janela.conversaId, j, avisar)} />
+                <SeletorJanelaApi key={janela.conversaId} pedido={pedido} editavel aoLerJanelas={lerJanelas} aoEscolher={(j, avisar) => (pendentes ? mudarPendentes({ janela: j }) : acoes.escolherJanela(janela.conversaId, j, avisar))} />
                 {/* #2974: fora da área o frete é combinado com a cliente, como na comanda do Atendimento (#2219). */}
                 {temCampoDeFrete && (
                   <div data-campo="frete">
@@ -482,7 +513,8 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
                   </label>
                   {recebeAgora
                     ? <CampoComoRecebeu formas={formas} value={formaRecebida} onChange={setFormaEscolhida} disabled={registrando} />
-                    : <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => acoes.escolherMeioPagamento(janela.conversaId, meio)} aoDefinirTroco={semCliente ? (troco) => acoes.definirTroco(janela.conversaId, troco) : undefined} />}
+                    : <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => (pendentes ? mudarPendentes({ meio }) : acoes.escolherMeioPagamento(janela.conversaId, meio))}
+                      aoDefinirTroco={pendentes ? (trocoPara) => mudarPendentes({ trocoPara }) : semCliente ? (troco) => acoes.definirTroco(janela.conversaId, troco) : undefined} />}
                 </div>
                 <div className={css.opcoes}>
                   <label className={css.enviar}>

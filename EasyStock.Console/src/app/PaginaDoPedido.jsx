@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Botao } from '../componentes/Botao'
+import { ultimoFocoDoModal } from '../componentes/Modal'
 import css from './paginaDoPedido.module.css'
 
 // #3537 F10: o "Novo pedido" como página dentro da área de conteúdo do módulo (o `main` marcado), com trilho, menu e topo
@@ -20,6 +21,18 @@ function tornarInerte(area) {
 }
 
 // Mesma forma do Modal (`titulo`, `rodape`, `aoFechar`, `focoDeVolta`, filhos), para quem compõe a janela escolher a casca.
+// A Ficha (e qualquer janela modal) aberta por baixo fica escondida junto com a tela, mas um `dialog` modal escondido segue
+// bloqueando o documento: formulário e menu ficariam inertes. Enquanto a página está aberta, ela vira janela comum
+// (`close()` + `show()` na mesma tarefa, então o `close` que o Modal ouve chega com ela já aberta e é ignorado) e na volta
+// reabre como modal, com o foco no botão de origem.
+function soltarModais(escondidos) {
+  const modais = escondidos.flatMap((e) => [e, ...e.querySelectorAll('dialog')]).filter((d) => d.localName === 'dialog' && d.matches(':modal'))
+  // O foco de cada uma é lido antes: o close() e o show() levam o foco a outro lugar e o anotariam no lugar do botão de origem.
+  const comFoco = modais.map((d) => [d, ultimoFocoDoModal.get(d)])
+  modais.forEach((d) => { d.close(); d.show() })
+  return comFoco
+}
+
 export function PaginaDoPedido({ area, titulo, voltarPara, aoFechar, aoSair, rodape, focoDeVolta, registrando = false, focarCombo = false, children }) {
   const [casca] = useState(() => { const e = document.createElement('div'); e.className = css.casca; return e })
   const tituloRef = useRef(null)
@@ -27,13 +40,19 @@ export function PaginaDoPedido({ area, titulo, voltarPara, aoFechar, aoSair, rod
   sairRef.current = aoSair
   useLayoutEffect(() => {
     const escondidos = [...area.children].filter((e) => e !== casca).map((e) => [e, e.style.display])
+    const modais = soltarModais(escondidos.map(([e]) => e))
     escondidos.forEach(([e]) => { e.style.display = 'none' })
     area.appendChild(casca)
     return () => {
       const comFoco = casca.contains(document.activeElement)
       casca.remove()
       escondidos.forEach(([e, antes]) => { e.style.display = antes })
-      if (comFoco && focoDeVolta?.isConnected) focoDeVolta.focus({ preventScroll: true })
+      const voltaram = modais.filter(([d]) => d.isConnected && d.open)
+      voltaram.forEach(([d, antes]) => {
+        d.close(); d.showModal()
+        if (antes?.isConnected && !antes.matches('[data-fechar-canto]')) antes.focus({ preventScroll: true })
+      })
+      if (comFoco && voltaram.length === 0 && focoDeVolta?.isConnected) focoDeVolta.focus({ preventScroll: true })
     }
   }, [area, casca])
   // Clicar em outro item do menu troca a tela: o formulário fecha (o rascunho já está guardado) e a tela clicada fica.

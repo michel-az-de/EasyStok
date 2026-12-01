@@ -40,17 +40,29 @@ export function useAcoesSemCliente(acoes, semCliente) {
 
 // A montagem sem cliente soma ao rascunho do cliente: mesma linha (prato e observação) soma a quantidade; janela e
 // pagamento da montagem nova valem. Devolve `null` quando não há o que somar.
+export const temEscolhas = (m) => Boolean(m?.janela || m?.meio || m?.trocoPara > 0)
+
+// #3537 F11: o que a montagem tem, para o aviso do que ficou de fora do pedido em andamento.
+export function textoDaMontagem(m, nomesDosItens) {
+  const partes = [nomesDosItens, m?.janela && 'janela de entrega', m?.meio && 'forma de pagamento', m?.trocoPara > 0 && 'troco'].filter(Boolean)
+  return partes.length > 1 && temEscolhas(m) ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes.join(', ')
+}
+
 export function somarRascunhos(doCliente, semCliente, { clienteId, nome }) {
-  if (!semCliente?.itens?.length) return doCliente ?? null
+  if (!semCliente?.itens?.length && !temEscolhas(semCliente)) return doCliente ?? null
   const itens = (doCliente?.itens ?? []).map((l) => ({ ...l }))
   for (const nova of semCliente.itens) {
     const igual = itens.find((l) => l.sku === nova.sku && (l.obs ?? '') === (nova.obs ?? ''))
     if (igual) igual.qtd += nova.qtd
     else itens.push({ ...nova })
   }
-  return {
+  // #3537 F11: quem escolheu o meio na montagem nova traz o troco dela, mesmo vazio; sem meio novo, o troco antigo fica.
+  const trocoPara = semCliente.meio ? semCliente.trocoPara : (semCliente.trocoPara ?? doCliente?.trocoPara)
+  const somado = {
     entrega: 'entrega', endereco: null, enderecoCadastrado: null, passo: 'revisar', ...doCliente,
     clienteId, nome, itens, janela: semCliente.janela ?? doCliente?.janela ?? null, meio: semCliente.meio ?? doCliente?.meio ?? null,
-    ...((semCliente.trocoPara ?? doCliente?.trocoPara) > 0 ? { trocoPara: semCliente.trocoPara ?? doCliente.trocoPara } : {}),
   }
+  if (trocoPara > 0) somado.trocoPara = trocoPara
+  else delete somado.trocoPara
+  return somado
 }

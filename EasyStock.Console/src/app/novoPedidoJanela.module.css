@@ -46,6 +46,8 @@
    largura média; três na larga, com o cardápio e o centro rolando por conta própria e o resumo fixo. */
 .recipiente { container: pedido / inline-size; flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--e-3); }
 .formulario { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--e-3); }
+/* F11: em coluna, o `flex: 1 0 100%` do aviso viraria altura e ele cobriria a tela. */
+.recipiente > .aviso, .formulario > .aviso, .formulario > .erro { flex: none; margin: 0; }
 .tres { flex: 1 0 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "cardapio" "centro" "resumo"; gap: var(--e-4); align-items: start; }
 .cardapio { grid-area: cardapio; min-width: 0; }
 /* A busca e a lista trazem 16 px de recuo próprio; aqui alinham à margem do formulário. */

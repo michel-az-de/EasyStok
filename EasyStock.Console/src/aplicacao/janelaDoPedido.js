@@ -5,6 +5,7 @@ import { identidadeDaEdicao } from '../dominio/identidadeDaEdicao'
 import { SEM_CELULAR } from '../dominio/novoPedido'
 import { pedidoEncerrado } from '../dominio/pedido'
 import { temRascunhoDoPedido } from '../infra/api/rascunhosDoPedido'
+import { SEM_CLIENTE, temEscolhas } from './montagemSemCliente'
 
 // #2921: regras puras da janela "Novo pedido" na tela. A montagem mora em `conversas[].pedido` do Provider (o mesmo
 // lugar da comanda do Balcão), na conversa da janela: o "+" soma sempre nela, qualquer que seja a `selecionada`.
@@ -149,12 +150,13 @@ export async function cadastrarCelularDaJanela({ acoes, conversa, texto }) {
 }
 
 export function rascunhoDaMontagem(janela, pedido, passo = 'itens', cardapio = [], { entrega, endereco, enderecoCadastrado } = {}) {
-  if (!janela?.clienteId || !pedido?.itens?.length) return null
+  // #3537 F11: só a montagem sem cliente se guarda sem itens, quando já tem escolhas (janela, pagamento, troco).
+  if (!janela?.clienteId || (!pedido?.itens?.length && !(janela.clienteId === SEM_CLIENTE && temEscolhas(pedido)))) return null
   return {
     clienteId: janela.clienteId,
     nome: janela.nome ?? '',
     passo,
-    itens: pedido.itens.map((l) => ({ sku: l.sku, qtd: l.qtd, obs: l.obs ?? '', nome: itemPorSku(cardapio, l.sku)?.nome ?? null })),
+    itens: (pedido.itens ?? []).map((l) => ({ sku: l.sku, qtd: l.qtd, obs: l.obs ?? '', nome: itemPorSku(cardapio, l.sku)?.nome ?? null })),
     janela: pedido.janela ?? null,
     meio: pedido.meio ?? null,
     ...(pedido.trocoPara > 0 ? { trocoPara: pedido.trocoPara } : {}),

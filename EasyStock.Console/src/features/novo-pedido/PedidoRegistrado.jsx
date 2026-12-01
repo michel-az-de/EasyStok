@@ -26,7 +26,7 @@ function textoDoPagamento(pagamento) {
 
 // #3537 F5: o aviso ao cliente tem três casos: o resumo com link (online, sai junto com o pedido), o recibo (pedido
 // depois de gerar ou de pagar) e a repetição, que só aparece enquanto o recibo não saiu nem está em envio.
-export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo, focoDeVolta, aoFechar, aoAbrirConversa, aoReceber, aoEnviarRecibo, avisoDaComanda, casca: Casca = Modal }) {
+export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo, focoDeVolta, aoFechar, aoAbrirConversa, aoReceber, aoEnviarRecibo, avisoDaComanda, recebendo = false, casca: Casca = Modal }) {
   const { pedidoId, numero, cliente, itens, total, meio, janela, rotuloJanela, em, pagoAgora, avisoOnline, avisoRecibo } = registrado
   const hoje = dataIsoNoFuso(em)
   const amanha = dataIsoNoFuso(em + UM_DIA)
@@ -49,7 +49,7 @@ export function PedidoRegistrado({ registrado, pagamento, recibo, enviandoRecibo
   const principal = podeReceberDeNovo ? 'receber' : mostrarRecibo && !(pagoAgora && !pago) ? 'recibo' : 'concluir'
   const variante = (acao) => (principal === acao ? 'primario' : 'secundario')
   return (
-    <Casca titulo="Pedido registrado" telaCheia focoDeVolta={focoDeVolta} aoFechar={aoFechar}
+    <Casca titulo="Pedido registrado" telaCheia focoDeVolta={focoDeVolta} aoFechar={aoFechar} registrando={recebendo}
       rodape={<Botao variante={variante('concluir')} onClick={aoFechar}>Concluir</Botao>}>
       <div className={css.sucesso}>
         <header className={css.topo}>

@@ -17,7 +17,7 @@ const CAMPOS = [
 // #3537: topo do Novo pedido. À esquerda o combo que escolhe (ou troca) o cliente, com selo LD ou CL; ao lado, o
 // cadastro e os endereços dele. `campoDoCelular` vem de quem compõe a janela: cadastro sem telefone pede o celular.
 export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolherEndereco, campoDoCelular, ocupado, focarCombo = false, semCliente = false, blocoDoEndereco = null }) {
-  const novoPedido = useNovoPedidoDoCliente()
+  const novoPedido = useNovoPedidoDoCliente({ daMontagem: semCliente })
   const [termo, digitar] = useState('')
   const busca = useBuscaDeClientes(termo)
   const [semCelular, pedirCelular] = useState(null)

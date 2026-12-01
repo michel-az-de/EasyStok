@@ -24,7 +24,9 @@ assert.equal(estado.meio, 'dinheiro-entrega')
 
 const somado = somarRascunhos(null, estado, { clienteId: 'c1', nome: 'Ana' })
 assert.equal(somado.trocoPara, 50, 'somar ao rascunho do cliente leva o troco')
-assert.equal(somarRascunhos({ itens: [], trocoPara: 30, meio: 'dinheiro-entrega' }, { ...estado, trocoPara: undefined }, { clienteId: 'c1', nome: 'Ana' }).trocoPara, 30, 'sem troco novo vale o do cliente')
+// #3537 F11 (troca da asserção): montagem nova que escolheu o meio traz o troco dela, mesmo vazio; sem meio novo, o antigo fica.
+assert.equal(somarRascunhos({ itens: [], trocoPara: 30, meio: 'dinheiro-entrega' }, { ...estado, trocoPara: undefined }, { clienteId: 'c1', nome: 'Ana' }).trocoPara ?? null, null, 'meio novo sem troco: o troco antigo não volta')
+assert.equal(somarRascunhos({ itens: [], trocoPara: 30, meio: 'dinheiro-entrega' }, { ...estado, meio: undefined, trocoPara: undefined }, { clienteId: 'c1', nome: 'Ana' }).trocoPara, 30, 'sem meio novo vale o troco do cliente')
 
 const rascunho = rascunhoDaMontagem({ clienteId: 'c1', nome: 'Ana' }, estado, 'revisar', [])
 assert.equal(rascunho.trocoPara, 50, 'o rascunho guarda o troco')
