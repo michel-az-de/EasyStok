@@ -78,7 +78,7 @@ async function comanda(desconto, nome) {
   const resumo = page.getByText(/^Pedido atual · /)
   await resumo.waitFor()
   await resumo.click()
-  await page.getByText('Pagamento já coberto').waitFor()
+  await page.getByText(/Pagamento já coberto: R\$/).waitFor()
   const texto = await page.locator('details').first().innerText()
   await page.screenshot({ path: `${evidencias}/comanda-${nome}.png` })
   await contexto.close()

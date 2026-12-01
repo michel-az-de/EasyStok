@@ -71,6 +71,8 @@ public sealed class ResumoPedidoRenderer : IRenderizadorResumoPedido
 
             Divisor(col);
             Valor(col, "Entrega", Reais(r.Frete));
+            if (r.Desconto > 0)
+                Valor(col, "Desconto primeiro pedido", "- " + Reais(r.Desconto));
             col.Item().Row(row =>
             {
                 row.RelativeItem().AlignMiddle().Text("Total").FontFamily(FonteTitulo).FontSize(15).Bold();

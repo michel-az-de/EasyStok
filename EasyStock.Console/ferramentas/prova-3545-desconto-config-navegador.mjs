@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5197'
-const evidencias = process.env.EVIDENCIAS_UX ?? '../.build/3545-ux'
+const evidencias = process.env.EVIDENCIAS_UX ?? resolve(import.meta.dirname, '../.build/3545-ux')
 mkdirSync(evidencias, { recursive: true })
 const browser = await chromium.launch({ headless: true })
 const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, reducedMotion: 'reduce' })
@@ -53,7 +54,17 @@ try {
   assert.equal(gravacoes.length, 0)
   await page.screenshot({ path: `${evidencias}/d-sem-data.png`, fullPage: true })
 
+  // (e) mais de 2 casas no percentual (o banco guarda 2): erro em role=alert e nenhuma gravação.
+  await secao.getByLabel('Percentual (%)').fill('0,001')
+  await secao.getByLabel('Vale até').fill('2026-12-20')
+  await secao.getByRole('button', { name: 'Salvar desconto' }).click()
+  await secao.getByRole('alert').waitFor()
+  assert.match(await secao.getByRole('alert').innerText(), /2 casas/iu)
+  assert.equal(gravacoes.length, 0)
+  await page.screenshot({ path: `${evidencias}/e-tres-casas.png`, fullPage: true })
+
   // (b) 10% até 20/12/2026: corpo exato.
+  await secao.getByLabel('Percentual (%)').fill('10')
   await secao.getByLabel('Vale até').fill('2026-12-20')
   await secao.getByRole('button', { name: 'Salvar desconto' }).click()
   await page.waitForFunction(() => !document.querySelector('[role=region][aria-label="Desconto no primeiro pedido"] [role=alert]'))

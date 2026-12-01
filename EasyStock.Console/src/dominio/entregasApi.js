@@ -300,6 +300,7 @@ export const formularioDoDesconto = (c) => ({
 
 export function erroDoFormularioDesconto(f) {
   if (!preenchido(f.percentual)) return null
+  if (/[.,]\d{2}\d*[1-9]\d*\s*$/u.test(String(f.percentual))) return 'Use no máximo 2 casas no percentual.'
   const percentual = numero(f.percentual)
   if (!(percentual >= 0 && percentual <= 100)) return 'O percentual deve ficar entre 0 e 100.'
   if (percentual > 0 && !preenchido(f.ate)) return 'Informe até que data vale o desconto.'
