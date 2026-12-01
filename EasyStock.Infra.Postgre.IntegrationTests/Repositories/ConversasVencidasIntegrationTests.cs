@@ -1,0 +1,59 @@
+using EasyStock.Domain.Entities;
+using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Sales;
+using EasyStock.Infra.Postgre.Repositories.Atendimento;
+using FluentAssertions;
+
+namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
+
+/// <summary>#3564: a consulta do encerramento noturno em Postgres real, de todas as empresas, com RLS em bypass.</summary>
+[Collection("PostgreSqlTestCollection")]
+public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture fixture)
+{
+    [SkippableFact]
+    public async Task ListaSoAParadaSemPedidoEmAndamento_DeQualquerEmpresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var agora = DateTime.UtcNow;
+        var empresa = Empresa.Criar("Vencidas A", null);
+        var outra = Empresa.Criar("Vencidas B", null);
+
+        Conversa Parada(Empresa e, string fone, int horasEntrada, int? horasSaida = null)
+        {
+            var c = Conversa.Abrir(e.Id, fone, agora.AddHours(-horasEntrada - 1));
+            c.RegistrarEntrada(agora.AddHours(-horasEntrada));
+            if (horasSaida is { } s) c.RegistrarSaida(agora.AddHours(-s));
+            return c;
+        }
+
+        var vencida = Parada(empresa, "5511988880001", 30);
+        var daOutra = Parada(outra, "5511988880002", 48);
+        var recente = Parada(empresa, "5511988880003", 3);
+        var respondidaHaPouco = Parada(empresa, "5511988880004", 30, horasSaida: 2);
+        var comPedidoAtivo = Parada(empresa, "5511988880005", 30);
+        var comPedidoEntregue = Parada(empresa, "5511988880006", 30);
+        var encerrada = Parada(empresa, "5511988880007", 30);
+        encerrada.Encerrar(agora.AddHours(-20));
+
+        var ativo = Pedido.Criar(empresa.Id);
+        ativo.Status = StatusPedidoMapper.Preparando;
+        var entregue = Pedido.Criar(empresa.Id);
+        entregue.Status = StatusPedidoMapper.Entregue;
+        comPedidoAtivo.DefinirPedidoEmAndamento(ativo.Id);
+        comPedidoEntregue.DefinirPedidoEmAndamento(entregue.Id);
+
+        await using var db = fixture.CreateDbContext();
+        using var bypass = db.UseRowLevelSecurityBypass();
+        db.Empresas.AddRange(empresa, outra);
+        db.Pedidos.AddRange(ativo, entregue);
+        db.AtendimentoConversas.AddRange(vencida, daOutra, recente, respondidaHaPouco, comPedidoAtivo, comPedidoEntregue, encerrada);
+        await db.SaveChangesAsync();
+
+        var lista = await new ConversaRepository(db).ListarVencidasParaEncerrarAsync(agora.AddHours(-24), 1000);
+
+        var ids = lista.Select(l => l.ConversaId).ToList();
+        ids.Should().Contain([vencida.Id, daOutra.Id, comPedidoEntregue.Id]);
+        ids.Should().NotContain([recente.Id, respondidaHaPouco.Id, comPedidoAtivo.Id, encerrada.Id]);
+        lista.Single(l => l.ConversaId == daOutra.Id).EmpresaId.Should().Be(outra.Id);
+    }
+}

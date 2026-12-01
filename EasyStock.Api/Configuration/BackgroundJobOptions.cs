@@ -32,6 +32,9 @@ public sealed class BackgroundJobOptions
     /// <summary>S43: avaliador dos lembretes da dona. Desligar é o rollback.</summary>
     public bool EnableAvaliadorLembretes { get; set; } = true;
 
+    /// <summary>#3564: encerra de madrugada as conversas paradas há 24 h, para a tela mostrar só as prioridades. Desligar é o rollback.</summary>
+    public bool EnableEncerramentoNoturno { get; set; } = true;
+
     /// <summary>F16 (#1246): vigia das integrações, a cada 15 min. Desligar é o rollback.</summary>
     public bool EnableVigiaIntegracoes { get; set; } = true;
 

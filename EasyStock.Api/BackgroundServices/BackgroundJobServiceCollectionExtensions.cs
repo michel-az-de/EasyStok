@@ -104,6 +104,10 @@ public static class BackgroundJobServiceCollectionExtensions
         if (options.EnableAvaliadorLembretes)
             services.AddHostedService<AvaliadorLembretesBackgroundService>();
 
+        // #3564: de madrugada, encerra a conversa parada há 24 h (janela vencida, sem pedido em andamento).
+        if (options.EnableEncerramentoNoturno)
+            services.AddHostedService<EncerramentoNoturnoBackgroundService>();
+
         // F16 (#1246): vigia das integrações — testa as chaves em uso e lembra a dona da que caiu.
         if (options.EnableVigiaIntegracoes)
             services.AddHostedService<VigiaIntegracoesBackgroundService>();
