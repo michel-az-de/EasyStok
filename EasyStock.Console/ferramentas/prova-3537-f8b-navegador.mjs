@@ -184,7 +184,7 @@ try {
 
     // P2-2: com o pedido no ar, "Calculando…"; respondido, o valor; recusado, nada de promessa.
     mock.simulacao = 'segurada'
-    await tocar(entrega.getByText(/10:00 às 12:00/).first())
+    await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
     await conferir(onde('P2-2 cálculo no ar'), () => esperarLinha(page, janela, 'Frete', /^Calculando…$/))
     for (let i = 0; i < 50 && !mock.soltar; i++) await page.waitForTimeout(100)
     mock.simulacao = 'ok'

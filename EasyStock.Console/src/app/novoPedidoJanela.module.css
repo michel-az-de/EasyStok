@@ -53,11 +53,13 @@
 /* A busca e a lista trazem 16 px de recuo próprio; aqui alinham à margem do formulário. */
 .cardapio > label { margin-inline: 0; }
 .cardapio > label + div { padding-inline: 0; }
-.centro { grid-area: centro; min-width: 0; display: grid; gap: var(--e-3); align-content: start; }
+.centro { grid-area: centro; min-width: 0; display: grid; gap: var(--e-2); align-content: start; }
 .resumoFixo { grid-area: resumo; min-width: 0; display: grid; gap: var(--e-2); align-content: start; padding: var(--e-3); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1); background: var(--papel); }
 .entrega { min-width: 0; }
 /* F10b: o bloco da janela alinha à mesma margem dos outros títulos da coluna (o bloco traz 16 px de recuo próprio). */
 .entrega section { padding-inline: 0; }
+/* F17: espaço curto entre títulos e campos, para a coluna caber inteira ao abrir em 1912x867. */
+.entrega section > h3 { margin-bottom: var(--e-1); }
 .listaDoResumo { padding-bottom: var(--e-2); border-bottom: var(--b-1) solid var(--linha); }
 @container pedido (min-width: 760px) {
   .tres { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cardapio centro" "cardapio resumo"; grid-template-rows: auto 1fr; }

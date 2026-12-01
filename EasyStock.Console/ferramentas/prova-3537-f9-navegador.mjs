@@ -127,7 +127,7 @@ async function abrir(largura, altura, { comandas = [], travas = {} } = {}) {
     await tocar(menu.getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first())
     await janela.getByText(/1 item · /).first().waitFor()
     const entrega = janela.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-    await tocar(entrega.getByText(/10:00 às 12:00/).first())
+    await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
     await janela.getByText(/1 item · R\$\s56,00/).first().waitFor()
     return entrega
   }

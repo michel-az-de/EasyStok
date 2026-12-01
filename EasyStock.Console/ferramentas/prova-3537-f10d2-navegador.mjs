@@ -103,7 +103,7 @@ const valorDe = (texto) => Number(String(texto).replace(/[^\d,.]/g, '').replace(
 const trocoDe = (a) => a.pagina.getByRole('textbox', { name: /Troco para/ })
 const registrar = async (a) => {
   const entrega = a.pagina.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-  await a.tocar(entrega.getByText(/10:00 às 12:00/).first())
+  await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
   await a.tocar(a.pagina.getByRole('button', { name: /^Registrar pedido/ }))
   await a.page.getByRole('region', { name: 'Pedido registrado', exact: true }).waitFor()
 }

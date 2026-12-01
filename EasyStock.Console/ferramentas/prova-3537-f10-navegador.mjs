@@ -108,7 +108,7 @@ const montarSemCliente = async (a) => {
   await a.tocar(menu.getByRole('button', { name: /^Somar Coxinha/ }).first())
   await a.pagina.getByText(/3 itens · /).first().waitFor()
   const entrega = a.pagina.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-  await a.tocar(entrega.getByText(/10:00 às 12:00/).first())
+  await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
   await a.tocar(entrega.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByRole('radio', { name: /Maquininha/i }).first())
   return entrega
 }

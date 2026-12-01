@@ -119,7 +119,7 @@ async function montar({ page, tocar, janela }) {
   await tocar(lasanha)
   await janela.getByText(/3 itens · /).first().waitFor()
   const entrega = janela.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-  await tocar(entrega.getByText(/10:00 às 12:00/).first())
+  await entrega.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
   await janela.getByText(/3 itens · R\$\s122,00/).first().waitFor()
   return { entrega, resumo: janela.getByRole('complementary', { name: 'Resumo do pedido' }), page }
 }

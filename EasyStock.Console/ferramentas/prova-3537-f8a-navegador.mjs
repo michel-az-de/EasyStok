@@ -198,7 +198,7 @@ try {
     await janela.getByText(/8 itens · /).first().waitFor()
     // 48 + 22 + 6 x 18: o total da faixa confere com os preços das linhas.
     await conferir(onde('P1-3 total'), async () => assert.match(await janela.getByText(/8 itens · /).first().innerText(), /178,00/))
-    await tocar(janela.getByText(/10:00 às 12:00/).first())
+    await janela.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
     await tocar(janela.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByText(/Maquininha/i).first())
 
     // P1-1: avisar, Pago agora e descarte moram em "Entrega e pagamento"; o rodapé fica enxuto.

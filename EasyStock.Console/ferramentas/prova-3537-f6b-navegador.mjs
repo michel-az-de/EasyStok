@@ -140,7 +140,7 @@ try {
     await conferir(onde('"Usar" diz o que voltou'), () => diz(/Entrou agora da comanda: 1× Coxinha/))
     assert.equal(await coxinhas.inputValue(), '2')
 
-    await janela.getByText(/10:00 às 12:00/).first().click()
+    await janela.getByRole('combobox', { name: 'Dia e horário' }).selectOption({ index: 1 })
     await janela.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByText(/Maquininha/i).first().click()
     await janela.getByRole('button', { name: 'Registrar pedido' }).click()
     const sucesso = page.getByRole('region', { name: 'Pedido registrado', exact: true })

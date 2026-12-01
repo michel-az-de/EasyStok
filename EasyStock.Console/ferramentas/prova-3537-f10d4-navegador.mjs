@@ -140,7 +140,7 @@ try {
     await conferir('foco: recarga da lista de janelas', async () => {
       await somarCoxinha(a)
       const entrega = a.pagina.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-      const botao = entrega.getByRole('button', { name: /10:00 às 12:00/ }).first()
+      const botao = entrega.getByRole('combobox', { name: 'Dia e horário' })
       await botao.waitFor()
       await botao.focus()
       // Muda os itens sem mexer no foco (como o leitor de tela faz): a lista recarrega.
