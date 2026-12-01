@@ -291,6 +291,36 @@ export const corpoFreteRaio = (f) => ({
   faixas: faixasPreenchidas(f).map((x) => ({ ateMetros: emMetros(x.ateKm), valorCentavos: emCentavos(x.valor) })),
 })
 
+// #3545: desconto no primeiro pedido pelo site (`api/minha-vitrine/configuracao`). O formulário mostra só
+// o que a API devolveu; vazio ou 0 desliga (a API limpa a data); ligado, a data é obrigatória.
+export const formularioDoDesconto = (c) => ({
+  percentual: c?.percentual == null ? '' : decimalBr(c.percentual),
+  ate: c?.ate ? String(c.ate).slice(0, 10) : '',
+})
+
+// O percentual vale pelo TEXTO digitado: só dígitos, com até 2 casas depois de vírgula ou ponto. `Number`
+// aceitaria "1.000" (1), "0x10" (16) e "1e1" (10); aqui isso é recusado antes de virar número.
+const PERCENTUAL_VALIDO = /^\d{1,3}([.,]\d{1,2})?$/u
+const percentualDigitado = (f) => String(f.percentual ?? '').trim()
+
+export function erroDoFormularioDesconto(f, hoje = dataIsoNoFuso(Date.now())) {
+  const texto = percentualDigitado(f)
+  if (texto === '') return null
+  if (!PERCENTUAL_VALIDO.test(texto)) return 'Use um número como 10 ou 7,5, com no máximo 2 casas.'
+  const percentual = numero(texto)
+  if (!(percentual >= 0 && percentual <= 100)) return 'O percentual deve ficar entre 0 e 100.'
+  if (percentual > 0 && !preenchido(f.ate)) return 'Informe até que data vale o desconto.'
+  if (percentual > 0 && f.ate < hoje) return 'Essa data já passou.'
+  return null
+}
+
+// Sempre os dois campos: campo nulo a API não muda, e a data só sai junto com o percentual 0.
+export const corpoDesconto = (f) => {
+  const texto = percentualDigitado(f)
+  const percentual = texto === '' ? 0 : numero(texto)
+  return { descontoPrimeiroPedidoPercentual: percentual, descontoPrimeiroPedidoAte: percentual > 0 ? f.ate : null }
+}
+
 export const corpoTesteDeFrete = (f) => ({ cep: digitos(f.cep), numero: String(f.numero ?? '').trim() })
 
 const emKm = (metros) =>

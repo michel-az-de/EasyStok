@@ -209,6 +209,7 @@ export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, sa
     {c.pedido && <details className={css.pedidoAtualCompartilhado} open={pendente}>
       <summary>Pedido atual · {moeda(c.pedido.total)}</summary>
       <ul>{c.pedido.itens?.map((i, n) => <li key={n}>{i.quantidade}× {i.nome}{i.observacao && ' · ' + i.observacao}</li>)}</ul>
+      {c.pedido.desconto > 0 && <p>Desconto primeiro pedido: - {moeda(c.pedido.desconto)}</p>}
       <p>Pagamento já coberto: {moeda(c.pedido.alocado ?? c.pedido.totalPago ?? 0)}</p>
     </details>}
     {c.pedido && (pendente || c.podeEditar) && <MudancaDeData comanda={c} />}

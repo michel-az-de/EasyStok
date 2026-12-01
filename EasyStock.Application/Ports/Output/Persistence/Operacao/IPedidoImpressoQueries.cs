@@ -40,7 +40,8 @@ public sealed record PedidoImpressoLeitura(
     int TempoPreparoPadraoMinutos,
     IReadOnlyList<PedidoImpressoItemLeitura> Itens,
     int? NumeroDoDia = null,
-    decimal? AReceber = null);
+    decimal? AReceber = null,
+    decimal Desconto = 0m);
 
 public sealed record PedidoImpressoJanelaLeitura(DateOnly Data, TimeOnly Inicio, TimeOnly Fim);
 

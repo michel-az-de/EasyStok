@@ -19,6 +19,7 @@ export function ExtratoDoPedido({ pedido, aDevolver = 0 }) {
       <dl>
         <div><dt>Itens</dt><dd>{moeda(extrato.itens)}</dd></div>
         {extrato.frete > 0 && <div><dt>Frete</dt><dd>{moeda(extrato.frete)}</dd></div>}
+        {extrato.desconto > 0 && <div><dt>Desconto primeiro pedido</dt><dd>- {moeda(extrato.desconto)}</dd></div>}
         <div className={css.extratoTotal}><dt>{extrato.cancelado ? 'Total original' : 'Total'}</dt><dd>{moeda(extrato.total)}</dd></div>
         {extrato.pagamentos.map((p) => (
           <div key={p.id}><dt>{p.em ? quando(p.em) : 'Pagamento'} · {nomeDoMeio(p.meio)}{p.autorNome && <> · {p.autorNome}</>}</dt><dd>− {moeda(p.valor)}</dd></div>

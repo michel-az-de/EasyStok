@@ -180,6 +180,7 @@ export function pedidoDaApi(p, anterior = null) {
     meio: cobranca?.meio ?? anterior?.meio ?? null,
     cobranca,
     frete: p.frete,
+    desconto: p.desconto ?? 0,
     totalApi: p.total,
     ...(p.leitura ? { leitura: p.leitura } : {}),
   }

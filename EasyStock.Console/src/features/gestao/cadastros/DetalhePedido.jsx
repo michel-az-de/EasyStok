@@ -76,6 +76,7 @@ export function DetalhePedido({ dados: inicial, aoFechar, abrirConversa, aoMudar
           </tr>)}</tbody>
         </table>}
         <dl className={css.totais}>
+          {pedido.desconto > 0 && <div><dt>Desconto primeiro pedido</dt><dd>- {moeda(pedido.desconto)}</dd></div>}
           <div><dt>Total</dt><dd>{moeda(pedido.total)}</dd></div>
           <div><dt>Recebido</dt><dd>{moeda(pedido.totalPago ?? 0)}</dd></div>
           {saldo.falta > 0 && <div className={css.falta}><dt>Falta receber</dt><dd>{moeda(saldo.falta)}</dd></div>}

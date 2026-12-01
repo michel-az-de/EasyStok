@@ -29,7 +29,8 @@ public static class ResumoPedidoAtendimento
             : "a combinar",
         pedido.EnderecoEntrega,
         pago,
-        fecho);
+        fecho,
+        Desconto: pedido.Desconto);
 
     public static string Legenda(Guid pedidoId) =>
         $"{Prefixo}{Codigo(pedidoId)}. Está tudo certo? Com o seu ok, mando o link do pagamento.";
@@ -42,6 +43,7 @@ public static class ResumoPedidoAtendimento
             $"- {i.Quantidade.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}x {i.Nome}: {FerramentaJson.FormatarReais(i.Subtotal)}"
             + (string.IsNullOrWhiteSpace(i.Observacao) ? "" : $" ({i.Observacao})")));
         if (resumo.Frete > 0) linhas.Add($"Frete: {FerramentaJson.FormatarReais(resumo.Frete)}");
+        if (resumo.Desconto > 0) linhas.Add($"Desconto primeiro pedido: - {FerramentaJson.FormatarReais(resumo.Desconto)}");
         linhas.Add($"Total: {FerramentaJson.FormatarReais(resumo.Total)}");
         linhas.Add($"Entrega: {resumo.Entrega}" + (string.IsNullOrWhiteSpace(resumo.Endereco) ? "" : $", {resumo.Endereco}"));
         linhas.Add("Está tudo certo? Com o seu ok, mando o link do pagamento.");

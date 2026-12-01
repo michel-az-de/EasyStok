@@ -56,6 +56,20 @@ public sealed class ResumoPedidoRendererTests
     }
 
     [Fact]
+    public async Task DescontoDePrimeiroPedidoGanhaLinhaPropria()
+    {
+        // #3545: sem a linha, "pratos + entrega" não bate com o Total. O PNG não expõe texto: a prova é a altura (IHDR) e os bytes.
+        var semDesconto = await new ResumoPedidoRenderer().RenderizarAsync(Resumo());
+        var zero = await new ResumoPedidoRenderer().RenderizarAsync(Resumo() with { Desconto = 0m });
+        var comDesconto = await new ResumoPedidoRenderer().RenderizarAsync(Resumo() with { Desconto = 12.5m });
+
+        Assert.Equal(semDesconto.Conteudo, zero.Conteudo);
+        Assert.True(AlturaPng(comDesconto.Conteudo) > AlturaPng(semDesconto.Conteudo));
+    }
+
+    private static int AlturaPng(byte[] png) => System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20, 4));
+
+    [Fact]
     public async Task FechoApareceQuandoInformado()
     {
         var semFecho = await new ResumoPedidoRenderer().RenderizarAsync(Resumo());
