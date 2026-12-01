@@ -159,6 +159,17 @@ try {
     })
     await a.contexto.close()
   }
+  // F10d3 (item 3): a busca do cardápio mostra anel quando ganha o foco (antes só a cor da borda mudava).
+  for (const [largura, altura] of [[1440, 900], [390, 844]]) {
+    const a = await abrir(largura, altura)
+    await conferir(`${largura} foco: a busca do cardápio tem anel`, async () => {
+      const busca = a.menu.getByRole('searchbox').or(a.menu.locator('input[type="search"], input[type="text"]')).first()
+      await busca.focus()
+      const anel = await busca.evaluate((el) => { const c = getComputedStyle(el.closest('label') ?? el.parentElement); return { estilo: c.outlineStyle, largura: parseFloat(c.outlineWidth) } })
+      assert.ok(anel.estilo !== 'none' && anel.largura >= 2, `anel do campo de busca: ${JSON.stringify(anel)}`)
+    })
+    await a.contexto.close()
+  }
   // (2, RN-48) apresentações agrupadas.
   for (const [largura, altura] of [[1912, 914], [390, 844]]) {
     const a = await abrir(largura, altura)
