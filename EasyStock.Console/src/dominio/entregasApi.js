@@ -291,6 +291,27 @@ export const corpoFreteRaio = (f) => ({
   faixas: faixasPreenchidas(f).map((x) => ({ ateMetros: emMetros(x.ateKm), valorCentavos: emCentavos(x.valor) })),
 })
 
+// #3545: desconto no primeiro pedido pelo site (`api/minha-vitrine/configuracao`). O formulário mostra só
+// o que a API devolveu; vazio ou 0 desliga (a API limpa a data); ligado, a data é obrigatória.
+export const formularioDoDesconto = (c) => ({
+  percentual: c?.percentual == null ? '' : decimalBr(c.percentual),
+  ate: c?.ate ? String(c.ate).slice(0, 10) : '',
+})
+
+export function erroDoFormularioDesconto(f) {
+  if (!preenchido(f.percentual)) return null
+  const percentual = numero(f.percentual)
+  if (!(percentual >= 0 && percentual <= 100)) return 'O percentual deve ficar entre 0 e 100.'
+  if (percentual > 0 && !preenchido(f.ate)) return 'Informe até que data vale o desconto.'
+  return null
+}
+
+// Sempre os dois campos: campo nulo a API não muda, e a data só sai junto com o percentual 0.
+export const corpoDesconto = (f) => {
+  const percentual = preenchido(f.percentual) ? numero(f.percentual) : 0
+  return { descontoPrimeiroPedidoPercentual: percentual, descontoPrimeiroPedidoAte: percentual > 0 ? f.ate : null }
+}
+
 export const corpoTesteDeFrete = (f) => ({ cep: digitos(f.cep), numero: String(f.numero ?? '').trim() })
 
 const emKm = (metros) =>
