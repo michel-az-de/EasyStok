@@ -108,6 +108,13 @@ public sealed class PedidoStorefrontRepository(EasyStockDbContext db) : IPedidoS
             .ToListAsync(ct);
     }
 
+    public Task<bool> ExisteDescontoPrimeiroPedidoAsync(Guid empresaId, string chave, CancellationToken ct = default) =>
+        db.Pedidos
+            .IgnoreQueryFilters()
+            .AnyAsync(p => p.EmpresaId == empresaId
+                        && p.DescontoPrimeiroPedidoChave == chave
+                        && p.Status != StatusPedidoMapper.Cancelado, ct);
+
     public async Task<IReadOnlyList<Pedido>> ListarPorClienteAsync(
         Guid empresaId,
         Guid clienteId,

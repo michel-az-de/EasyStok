@@ -6,6 +6,7 @@ using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.Storefront.Checkout.Idempotency;
 using EasyStock.Domain.Exceptions.Storefront;
+using DomainCliente = EasyStock.Domain.Entities.Cliente;
 
 namespace EasyStock.Application.UseCases.Storefront.Checkout;
 
@@ -66,10 +67,21 @@ public sealed class IniciarCheckoutUseCase(
             var cached = await idempotencyService.TentarReservarAsync(
                 input.IdempotencyKey.Value, input.ContentHash, ct);
             if (cached is not null)
-                return cached;
+            {
+                // #3545: a repetição devolve o desconto lido do pedido; sem o tenant da loja a RLS esconde a linha, e a empresa do pedido é checada.
+                var lojaDoPedido = await storefrontRepository.GetBySlugAsync(input.Slug, ct);
+                if (lojaDoPedido is null) return cached;
+                tenantContext.SetCurrentTenant(lojaDoPedido.EmpresaId);
+                return cached with { Desconto = await checkoutCore.DescontoDoPedidoAsync(cached.PedidoId, lojaDoPedido.EmpresaId, ct) };
+            }
         }
 
-        await RecusarClienteBloqueadoAsync(input, ct);
+        var (lojaAtiva, clienteDaLoja) = await RecusarClienteBloqueadoAsync(input, ct);
+        // #3545: a chave do desconto é o número confirmado (hash do telefone); sem ele não há desconto.
+        // Loja inexistente segue sem chave: o núcleo recusa com 404, como antes.
+        var chaveDesconto = input.DescontoPrimeiroPedido && lojaAtiva
+            ? clienteDaLoja?.TelefoneHash ?? throw new DescontoPrimeiroPedidoIndisponivelException()
+            : null;
 
         // ═══════════════════════════════════════════════════════════════════
         // FASES 1 e 2 — Pedido (Rascunho) + vaga → AguardandoPagamento (S10)
@@ -78,7 +90,10 @@ public sealed class IniciarCheckoutUseCase(
         async Task<PedidoReservado> CriarAsync(CancellationToken token)
         {
             if (antesCriarPedido is not null) await antesCriarPedido(token);
-            var criado = await checkoutCore.CriarPedidoComReservaAsync(
+            PedidoReservado criado;
+            try
+            {
+                criado = await checkoutCore.CriarPedidoComReservaAsync(
                 new CheckoutCoreInput(
                     ClienteId: input.ClienteId,
                     Itens: input.Items!.Select(i => new ItemPedidoCheckout(i.CardapioItemId, i.Qtd)).ToList(),
@@ -89,8 +104,18 @@ public sealed class IniciarCheckoutUseCase(
                     Slug: input.Slug,
                     Observacoes: input.Observacoes, Numero: input.Numero, EnderecoEntrega: input.EnderecoEntrega,
                     Campanha: input.Campanha, OrigemDaConversa: input.OrigemDaConversa,
-                    SubtotalItensVisto: input.SubtotalItensVisto),
+                    SubtotalItensVisto: input.SubtotalItensVisto,
+                    DescontoPrimeiroPedidoChave: chaveDesconto, DescontoVisto: input.DescontoVisto),
                 ct);
+            }
+            // Corrida: outro pedido do número gravou antes. O índice único recusa o INSERT; nada fica ocupado.
+            catch (Exception ex) when (chaveDesconto is not null && unitOfWork.EhViolacaoDeUnicidade(ex)
+                && DescontoPrimeiroPedido.EhViolacaoDoIndice(ex))
+            {
+                unitOfWork.DescartarAlteracoesPendentes();
+                throw new DescontoPrimeiroPedidoIndisponivelException();
+            }
+
             var pedidoNovo = criado.Pedido;
             var loja = criado.Storefront;
 
@@ -133,7 +158,7 @@ public sealed class IniciarCheckoutUseCase(
             "Checkout fase-3 ok pedidoId={PedidoId} storefrontId={StorefrontId} totalMs={Ms}ms",
             pedido.Id, storefront.Id, sw.ElapsedMilliseconds);
 
-        return new CheckoutCriadoDto(pedido.Id, initPointUrl, ExpiresInSeconds);
+        return new CheckoutCriadoDto(pedido.Id, initPointUrl, ExpiresInSeconds, pedido.Desconto);
     }
 
     /// <summary>
@@ -141,11 +166,11 @@ public sealed class IniciarCheckoutUseCase(
     /// o tenant do ERP: o da loja liga o filtro e a RLS para ler o cadastro. Loja inexistente segue para o
     /// núcleo, que recusa com 404.
     /// </summary>
-    private async Task RecusarClienteBloqueadoAsync(IniciarCheckoutInput input, CancellationToken ct)
+    private async Task<(bool LojaAtiva, DomainCliente? Cliente)> RecusarClienteBloqueadoAsync(IniciarCheckoutInput input, CancellationToken ct)
     {
         var storefront = await storefrontRepository.GetBySlugAsync(input.Slug, ct);
         if (storefront is null || !storefront.Ativo)
-            return;
+            return (false, null);
 
         tenantContext.SetCurrentTenant(storefront.EmpresaId);
         var cliente = await clienteRepository.GetByIdAsync(input.ClienteId, ct);
@@ -153,5 +178,6 @@ public sealed class IniciarCheckoutUseCase(
             throw new RegraDeDominioVioladaException("Cliente não pertence a esta loja.");
         if (cliente is { Bloqueado: true })
             throw new ClienteBloqueadoException(cliente.Id);
+        return (true, cliente);
     }
 }

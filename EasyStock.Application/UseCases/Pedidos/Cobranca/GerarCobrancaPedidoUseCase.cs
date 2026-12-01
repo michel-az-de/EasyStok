@@ -110,7 +110,7 @@ public sealed class GerarCobrancaPedidoUseCase(
         var dados = new DadosCobranca(
             reservado.Pedido.EmpresaId, reservado.Pedido.Id, reservado.Storefront.Id,
             reservado.Storefront.TituloPublico, reservado.Total, itens, reservado.Pedido.AgendadoParaEm, reservado.Pedido.CriadoEm,
-            RetornoWhatsApp: reservado.Storefront.LinkWhatsAppPedidos());
+            RetornoWhatsApp: reservado.Storefront.LinkWhatsAppPedidos(), Desconto: reservado.Pedido.Desconto);
         try
         {
             return await CobrarAsync(dados, conversaId, tentativa: 1, CancellationToken.None);
@@ -238,7 +238,7 @@ public sealed class GerarCobrancaPedidoUseCase(
         var dados = new DadosCobranca(
             pedido.EmpresaId, pedido.Id, storefront?.Id ?? Guid.Empty, storefront?.TituloPublico ?? string.Empty,
             pedido.Total.Valor, pedido.Itens.ToList(), pedido.AgendadoParaEm, pedido.CriadoEm, alocado, cobrarSaldo,
-            input.NaEntregaSemProvedor, storefront?.LinkWhatsAppPedidos(), pedido.LojaId);
+            input.NaEntregaSemProvedor, storefront?.LinkWhatsAppPedidos(), pedido.LojaId, pedido.Desconto);
         return await CobrarAsync(dados, input.ConversaId, input.Tentativa, ct);
     }
 
@@ -313,7 +313,8 @@ public sealed class GerarCobrancaPedidoUseCase(
             StorefrontId: dados.StorefrontId,
             StorefrontNome: dados.StorefrontNome,
             ValorTotal: valorCobrado,
-            Items: valorCobrado == dados.Total
+            // #3545: com desconto as linhas somam mais que o cobrado; a linha única fecha a conta.
+            Items: valorCobrado == dados.Total && dados.Desconto == 0m
                 ? dados.Itens.Where(i => i.PrecoUnitario > 0m).Select(ItemDaPreferencia).ToList()
                 : [new PreferenceItemCommand(await TituloDaParcelaAsync(dados, conversaId, ct), 1, valorCobrado)],
             ExpiraEm: expiraEm,
@@ -433,5 +434,5 @@ public sealed class GerarCobrancaPedidoUseCase(
     private sealed record DadosCobranca(
         Guid EmpresaId, Guid PedidoId, Guid StorefrontId, string StorefrontNome, decimal Total,
         IReadOnlyList<PedidoItem> Itens, DateTime? AgendadoParaEm, DateTime CriadoEm, decimal Alocado = 0m, bool CobrarSaldo = false,
-        bool NaEntregaSemProvedor = false, string? RetornoWhatsApp = null, Guid? LojaId = null);
+        bool NaEntregaSemProvedor = false, string? RetornoWhatsApp = null, Guid? LojaId = null, decimal Desconto = 0m);
 }

@@ -47,6 +47,11 @@ public class StorefrontConfiguration : IEntityTypeConfiguration<StorefrontEntity
             .IsRequired();
         builder.Property(s => s.FreteGratisAcima)
             .HasColumnType("decimal(10,2)");
+        // #3545: desconto de primeiro pedido; nulo = desligado.
+        builder.Property(s => s.DescontoPrimeiroPedidoPercentual)
+            .HasColumnType("numeric(5,2)");
+        builder.Property(s => s.DescontoPrimeiroPedidoAte)
+            .HasColumnType("date");
 
         // Feature flags fiscais — defaults safe (ADR-0010)
         builder.Property(s => s.NfeAutomaticaHabilitada)

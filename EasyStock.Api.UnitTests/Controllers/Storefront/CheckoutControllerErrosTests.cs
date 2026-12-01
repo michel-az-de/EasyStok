@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EasyStock.Api.Controllers.Storefront;
+using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.Storefront.Checkout.Idempotency;
@@ -18,7 +19,7 @@ namespace EasyStock.Api.UnitTests.Controllers.Storefront;
 /// </summary>
 public class CheckoutControllerErrosTests
 {
-    private readonly CheckoutController _controller = new(null!, null!, TimeProvider.System)
+    private readonly CheckoutController _controller = new(null!, null!, null!, TimeProvider.System)
     {
         ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
     };
@@ -67,6 +68,34 @@ public class CheckoutControllerErrosTests
         doc.RootElement.GetProperty("status").GetInt32().Should().Be(409);
         doc.RootElement.GetProperty("error").GetProperty("code").GetString().Should().Be("CARRINHO_ALTERADO");
         doc.RootElement.GetProperty("error").GetProperty("message").GetString().Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public void DescontoDePrimeiroPedidoIndisponivel_Vira409ComOCodigoNoMesmoCampoDoPrecoAlterado()
+    {
+        var (status, json) = Mapear(new DescontoPrimeiroPedidoIndisponivelException(12.50m));
+
+        status.Should().Be(409);
+        using var doc = JsonDocument.Parse(json);
+        var error = doc.RootElement.GetProperty("error");
+        error.GetProperty("code").GetString().Should().Be("desconto_primeiro_pedido_indisponivel");
+        error.GetProperty("descontoAtualCentavos").GetInt32().Should().Be(1250);
+    }
+
+    [Fact]
+    public void DescontoDePrimeiroPedidoIndisponivel_SemDescontoAtual_NaoLevaOValor()
+    {
+        var (_, json) = Mapear(new DescontoPrimeiroPedidoIndisponivelException());
+
+        using var doc = JsonDocument.Parse(json);
+        doc.RootElement.GetProperty("error").GetProperty("descontoAtualCentavos").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void CheckoutCriado_LevaODescontoEmCentavos()
+    {
+        new EasyStock.Application.UseCases.Storefront.Checkout.CheckoutCriadoDto(Guid.NewGuid(), "https://mp", Desconto: 12.50m)
+            .DescontoCentavos.Should().Be(1250);
     }
 
     [Fact]

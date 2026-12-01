@@ -164,6 +164,30 @@ public class ListarPedidosClienteUseCaseTests
         result.Pedidos.Should().ContainSingle().Which.PagoCentavos.Should().Be(0, "sem a marca o site segue a conta de sempre");
     }
 
+    // ── #3545: o desconto de primeiro pedido no histórico ───────────────────
+
+    [Fact]
+    public async Task Pedido_com_desconto_de_primeiro_pedido_sai_com_o_desconto_em_centavos()
+    {
+        var pedido = PedidoStub(total: 112.50m);
+        pedido.AplicarDescontoPrimeiroPedido(125m, 10m, "chave-desconto");
+        var sut = BuildSut(StorefrontAtivo(), [pedido]);
+
+        var result = await sut.UseCase.ExecuteAsync(new ListarPedidosClienteInput(Slug, ClienteId));
+
+        result.Pedidos.Should().ContainSingle().Which.DescontoCentavos.Should().Be(1250);
+    }
+
+    [Fact]
+    public async Task Pedido_sem_desconto_sai_com_desconto_zero()
+    {
+        var sut = BuildSut(StorefrontAtivo(), [PedidoStub(total: 100m)]);
+
+        var result = await sut.UseCase.ExecuteAsync(new ListarPedidosClienteInput(Slug, ClienteId));
+
+        result.Pedidos.Should().ContainSingle().Which.DescontoCentavos.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(40, 4_000)]
     [InlineData(130, 13_000)]

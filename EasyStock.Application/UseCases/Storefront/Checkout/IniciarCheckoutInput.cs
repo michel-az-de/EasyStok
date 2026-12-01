@@ -18,6 +18,8 @@ public sealed record IniciarCheckoutInput(
     EasyStock.Application.Services.Pedidos.DadosEnderecoEntrega? EnderecoEntrega = null,
     EasyStock.Application.UseCases.Common.CampanhaInput? Campanha = null,
     EasyStock.Domain.ValueObjects.OrigemAnuncio? OrigemDaConversa = null,
-    decimal? SubtotalItensVisto = null);
+    decimal? SubtotalItensVisto = null,
+    bool DescontoPrimeiroPedido = false,
+    decimal? DescontoVisto = null);
 
 public sealed record CheckoutItemInput(Guid CardapioItemId, int Qtd);

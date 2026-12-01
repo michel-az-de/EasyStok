@@ -29,7 +29,9 @@ public sealed record StorefrontAdminDetalhe(
     bool Ativo,
     int CardapioCount,
     DateTime CriadoEm,
-    DateTime AlteradoEm);
+    DateTime AlteradoEm,
+    decimal? DescontoPrimeiroPedidoPercentual = null,
+    DateOnly? DescontoPrimeiroPedidoAte = null);
 
 public class ObterStorefrontAdminUseCase(
     IStorefrontRepository storefrontRepository,
@@ -66,6 +68,8 @@ public class ObterStorefrontAdminUseCase(
             s.Ativo,
             count,
             s.CriadoEm,
-            s.AlteradoEm);
+            s.AlteradoEm,
+            s.DescontoPrimeiroPedidoPercentual,
+            s.DescontoPrimeiroPedidoAte);
     }
 }

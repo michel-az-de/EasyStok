@@ -36,9 +36,13 @@ public sealed class CheckoutSiteUseCase(
         if (cliente.Bloqueado) throw new ClienteBloqueadoException(cliente.Id);
         var key = ChaveEscopada(sessao, cliente.Id, chave);
         var hash = Hash(new { input.Slug, input.ClienteId, input.Items, input.JanelaId, input.DataEntrega,
-            input.Cep, input.Numero, input.Observacoes, endereco });
+            input.Cep, input.Numero, input.Observacoes, endereco, input.DescontoPrimeiroPedido, input.DescontoVisto });
         var anterior = await ReservarAsync(key, hash, sessao.EmpresaId, ct);
-        if (anterior is not null) return anterior;
+        if (anterior is not null)
+        {
+            var anteriorPedido = await pedidos.GetByIdAsync(anterior.PedidoId, ct);
+            return anterior with { Desconto = anteriorPedido is not null && anteriorPedido.EmpresaId == sessao.EmpresaId ? anteriorPedido.Desconto : 0m };
+        }
         try
         {
             var conversa = await conversaChat.ObterOuCriarAsync(sessao, cliente.Id, relogio.GetUtcNow().UtcDateTime, ct);
@@ -69,7 +73,7 @@ public sealed class CheckoutSiteUseCase(
                 Observacoes = endereco?.Snapshot(input.Observacoes) ?? input.Observacoes }, ct);
         var key = ChaveEscopada(sessao, null, chave);
         var hash = Hash(new { input.Slug, input.Nome, input.Telefone, input.Items, input.JanelaId, input.DataEntrega,
-            input.Cep, input.Numero, input.Observacoes, endereco });
+            input.Cep, input.Numero, input.Observacoes, endereco, input.DescontoPrimeiroPedido });
         var anterior = await ReservarAsync(key, hash, sessao.EmpresaId, ct);
         if (anterior is not null)
         {
@@ -78,7 +82,7 @@ public sealed class CheckoutSiteUseCase(
             var frete = pedido.Itens.FirstOrDefault(i => i.EhLinhaDeFrete)?.PrecoUnitario;
             return new IniciarCheckoutGuestResult(pedido.Id, CodigoCurto.De(pedido.Id),
                 acompanhamento.Gerar(pedido.Id), frete, anterior.InitPointUrl == "sem-cobranca" ? null : anterior.InitPointUrl,
-                anterior.InitPointUrl == "sem-cobranca" ? 0 : anterior.ExpiresIn);
+                anterior.InitPointUrl == "sem-cobranca" ? 0 : anterior.ExpiresIn, pedido.Desconto);
         }
         try
         {

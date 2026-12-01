@@ -66,6 +66,10 @@ public sealed class IniciarCheckoutGuestUseCase(
     {
         ArgumentNullException.ThrowIfNull(input);
 
+        // #3545: o desconto exige número confirmado; o convidado não o prova. Nada é criado.
+        if (input.DescontoPrimeiroPedido)
+            throw new DescontoPrimeiroPedidoIndisponivelException();
+
         var sw = Stopwatch.StartNew();
 
         // ── Validacoes iniciais ──────────────────────────────────────────
@@ -158,7 +162,7 @@ public sealed class IniciarCheckoutGuestUseCase(
             pedido.Id, numeroCurto, storefront.Id, true, frete, sw.ElapsedMilliseconds);
 
         return new IniciarCheckoutGuestResult(
-            pedido.Id, numeroCurto, token, frete, cobranca.LinkPagamento, ExpiresInSeconds);
+            pedido.Id, numeroCurto, token, frete, cobranca.LinkPagamento, ExpiresInSeconds, pedido.Desconto);
     }
 
     /// <summary>

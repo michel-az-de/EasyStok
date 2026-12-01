@@ -43,7 +43,9 @@ public class StorefrontConfiguracaoController(
         string? DominioCustom,
         string? ModeloFiscal,
         bool? HabilitarNfeAutomatica,
-        Guid? LojaPadraoId);
+        Guid? LojaPadraoId,
+        decimal? DescontoPrimeiroPedidoPercentual = null,
+        DateOnly? DescontoPrimeiroPedidoAte = null);
 
     void IActionFilter.OnActionExecuting(ActionExecutingContext context)
     {
@@ -96,7 +98,9 @@ public class StorefrontConfiguracaoController(
                 DominioCustom: req.DominioCustom,
                 ModeloFiscal: req.ModeloFiscal,
                 HabilitarNfeAutomatica: req.HabilitarNfeAutomatica,
-                LojaPadraoId: req.LojaPadraoId));
+                LojaPadraoId: req.LojaPadraoId,
+                DescontoPrimeiroPedidoPercentual: req.DescontoPrimeiroPedidoPercentual,
+                DescontoPrimeiroPedidoAte: req.DescontoPrimeiroPedidoAte));
         }
         catch (StorefrontNaoEncontradoException) { return DataNotFound(SemVitrine); }
         catch (DominioCustomEmUsoException ex) { return DataConflict(ex.Message); }

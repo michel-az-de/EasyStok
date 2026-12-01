@@ -168,6 +168,20 @@ public class IniciarCheckoutGuestUseCaseTests
         r.NumeroCurto.Should().Be(r.PedidoId.ToString("N")[..8].ToUpperInvariant());
     }
 
+    [Fact]
+    public async Task ConvidadoPedindoDescontoDePrimeiroPedido_Recusa_ENadaECriado()
+    {
+        var f = new Fixture();
+
+        var act = () => f.UseCase().ExecuteAsync(Input() with { DescontoPrimeiroPedido = true });
+
+        await act.Should().ThrowAsync<DescontoPrimeiroPedidoIndisponivelException>();
+        await f.PedidoRepo.DidNotReceive().AddAsync(Arg.Any<EasyStock.Domain.Entities.Pedido>(), Arg.Any<CancellationToken>());
+        await f.ClienteRepo.DidNotReceive().AddAsync(Arg.Any<EasyStock.Domain.Entities.Cliente>(), Arg.Any<CancellationToken>());
+        await f.VagaRepo.DidNotReceiveWithAnyArgs().OcuparAsync(default, default, default, default);
+        f.Cobrancas.Should().BeEmpty();
+    }
+
     // #2928 S4: a campanha do site vira a origem do pedido; sem ela, vale a da conversa vinculada (último anúncio, D2).
     [Fact]
     public async Task CampanhaDoCheckout_GravaAOrigemDoAnuncioNoPedido_SemIdDeCliqueSemMarketing()

@@ -273,6 +273,42 @@ public class IniciarCheckoutUseCaseTests
         await f.PedidoRepo.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
+    /// <summary>#3545: loja com 10% e número confirmado; a gravação do pedido falha com a exceção dada.</summary>
+    private static Fakes CenarioDeCorridaDoDesconto(Exception falhaAoGravar, bool violacaoDeUnicidade)
+    {
+        var f = BuildFakes();
+        f.Storefront.DefinirDescontoPrimeiroPedido(10m, null);
+        f.ClienteRepo.GetByIdAsync(ClienteId, Arg.Any<CancellationToken>())
+            .Returns(EasyStock.Domain.Entities.Cliente.CriarParaStorefront(f.Storefront.EmpresaId, "hash-do-numero", TimeProvider.System));
+        f.PedidoRepo.AddAsync(Arg.Any<EasyStock.Domain.Entities.Pedido>(), Arg.Any<CancellationToken>()).Throws(falhaAoGravar);
+        f.Uow.EhViolacaoDeUnicidade(falhaAoGravar).Returns(violacaoDeUnicidade);
+        return f;
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CorridaNoIndiceDoDesconto_RecusaComoIndisponivelEDescartaAsAlteracoes()
+    {
+        var f = CenarioDeCorridaDoDesconto(
+            new Exception($"duplicate key value violates unique constraint \"{DescontoPrimeiroPedido.IndiceUnico}\""), true);
+
+        var act = () => BuildUseCase(f).ExecuteAsync(InputValido() with { DescontoPrimeiroPedido = true });
+
+        await act.Should().ThrowAsync<DescontoPrimeiroPedidoIndisponivelException>();
+        f.Uow.Received(1).DescartarAlteracoesPendentes();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ViolacaoDeOutroIndice_PropagaAExcecaoOriginal()
+    {
+        var original = new Exception("duplicate key value violates unique constraint \"ux_pedidos_outro_indice\"");
+        var f = CenarioDeCorridaDoDesconto(original, true);
+
+        var act = () => BuildUseCase(f).ExecuteAsync(InputValido() with { DescontoPrimeiroPedido = true });
+
+        (await act.Should().ThrowAsync<Exception>()).Which.Should().BeSameAs(original);
+        f.Uow.DidNotReceive().DescartarAlteracoesPendentes();
+    }
+
     [Fact]
     public async Task ExecuteAsync_ForaDoHorarioSemPausaManual_NaoBloqueia()
     {
@@ -644,6 +680,36 @@ public class IniciarCheckoutUseCaseTests
         segunda.InitPointUrl.Should().Be(primeira.InitPointUrl);
         await f.PedidoRepo.Received(1).AddAsync(Arg.Any<EasyStock.Domain.Entities.Pedido>(), Arg.Any<CancellationToken>());
         await f.VagaRepo.Received(1).OcuparAsync(JanelaId, DataEntrega, Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(125, true, 12.50)]
+    [InlineData(0, true, 0)]
+    [InlineData(125, false, 0)]
+    public async Task ExecuteAsync_RepeticaoComAMesmaChave_DevolveODescontoLidoDoPedidoComOTenantDaLoja(double subtotal, bool daLoja, double esperado)
+    {
+        // #3545: o replay devolvia Desconto 0. O valor vem do pedido, lido com o tenant da loja (RLS) e com a empresa
+        // do pedido checada: pedido de outra empresa devolve 0.
+        var f = BuildFakes();
+        var pedido = new EasyStock.Domain.Entities.Pedido { Id = Guid.NewGuid(), EmpresaId = daLoja ? f.Storefront.EmpresaId : Guid.NewGuid() };
+        if (subtotal > 0) pedido.AplicarDescontoPrimeiroPedido((decimal)subtotal, 10m, "hash");
+        var ordem = new List<string>();
+        f.Tenant.When(t => t.SetCurrentTenant(f.Storefront.EmpresaId)).Do(_ => ordem.Add("tenant"));
+        f.PedidoRepo.GetByIdAsync(pedido.Id, Arg.Any<CancellationToken>())
+            .Returns(_ => { ordem.Add("leitura"); return pedido; });
+        var key = Guid.NewGuid();
+        var hash = new string('a', 64);
+        var registro = CheckoutIdempotency.Criar(key, hash);
+        registro.VincularFatura(pedido.Id, "https://mp.com/checkout/pref-123");
+        var repo = Substitute.For<ICheckoutIdempotencyRepository>();
+        repo.GetByKeyAsync(key, Arg.Any<CancellationToken>()).Returns(new List<CheckoutIdempotency> { registro });
+        f = f with { IdempotencyService = new CheckoutIdempotencyService(repo, NullLogger<CheckoutIdempotencyService>.Instance) };
+
+        var repetido = await BuildUseCase(f).ExecuteAsync(InputValido() with { IdempotencyKey = key, ContentHash = hash });
+
+        repetido.PedidoId.Should().Be(pedido.Id);
+        repetido.Desconto.Should().Be((decimal)esperado);
+        ordem.Should().Equal("tenant", "leitura");
     }
 
     [Fact]

@@ -70,6 +70,12 @@ public class Storefront
     /// <summary>Frete grátis acima de N reais. Null = nunca grátis.</summary>
     public decimal? FreteGratisAcima { get; private set; }
 
+    /// <summary>#3545: percentual do desconto de primeiro pedido (0 a 100, exclusivo o zero). Null = desligado.</summary>
+    public decimal? DescontoPrimeiroPedidoPercentual { get; private set; }
+
+    /// <summary>#3545: último dia (inclusive) do desconto de primeiro pedido. Null = sem fim.</summary>
+    public DateOnly? DescontoPrimeiroPedidoAte { get; private set; }
+
     /// <summary>
     /// Mensagem exibida quando cliente está fora da área de cobertura.
     /// Default: "Por enquanto a Baba entrega só em determinadas regiões."
@@ -212,6 +218,20 @@ public class Storefront
         FreteGratisAcima = valor;
         AlteradoEm = DateTime.UtcNow;
     }
+
+    /// <summary>#3545: liga o desconto de primeiro pedido. Percentual nulo desliga (e limpa a data).</summary>
+    public void DefinirDescontoPrimeiroPedido(decimal? percentual, DateOnly? ate)
+    {
+        if (percentual is <= 0m or > 100m)
+            throw new RegraDeDominioVioladaException("Desconto de primeiro pedido deve estar entre 0 (exclusivo) e 100.");
+        DescontoPrimeiroPedidoPercentual = percentual;
+        DescontoPrimeiroPedidoAte = percentual is null ? null : ate;
+        AlteradoEm = DateTime.UtcNow;
+    }
+
+    /// <summary>#3545: percentual vigente em <paramref name="data"/>; null se desligado ou vencido (a data limite é inclusiva).</summary>
+    public decimal? DescontoPrimeiroPedidoVigenteEm(DateOnly data) =>
+        DescontoPrimeiroPedidoAte is { } ate && data > ate ? null : DescontoPrimeiroPedidoPercentual;
 
     /// <summary>
     /// Configura o frete por raio (ADR-0017). Coordenada fora de faixa válida ou
