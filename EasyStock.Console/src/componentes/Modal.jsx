@@ -36,6 +36,9 @@ import css from './Modal.module.css'
 //   `segurarFechamento` segue para o caso em que nem descartar pode (envio em andamento).
 export const LARGURAS_DO_MODAL = Object.freeze({ sm: 'var(--modal-sm)', md: 'var(--modal-md)', lg: 'var(--modal-lg)', xl: 'var(--modal-xl)' })
 
+// #3556: `voltarFecha` (a `ligarVoltarDaJanela`, passada por quem usa: componente não importa de aplicacao) dá à janela uma entrada no histórico, e o Voltar do navegador faz o que o Esc faz. Com outra
+//   janela por cima, fecha só a de cima. A janela que fica liga de novo no mesmo popstate (a ligação anterior se gastou).
+//
 // #3518: janelas abertas, na ordem da pilha do navegador (cada uma entra ao chamar showModal()). Depois
 // de uma reabertura um único Esc pode chegar a várias: só a do topo reage, e as de cima voltam para cima.
 const abertas = []
@@ -43,7 +46,7 @@ const abertas = []
 export function Modal({
   titulo, descricao, aoFechar, rodape, largura, className, focarCampo = false, segurarFechamento = false, confirmarDescarte = false, children,
   // #3537: `telaCheia` ocupa a janela inteira; `focoDeVolta` é para quem remonta a janela e quer o foco na origem.
-  telaCheia = false, focoDeVolta,
+  telaCheia = false, focoDeVolta, voltarFecha,
 }) {
   const id = useId()
   const dialogoRef = useRef(null)
@@ -52,6 +55,7 @@ export function Modal({
   const aoFecharRef = useRef(aoFechar)
   const segurarRef = useRef(segurarFechamento)
   const descarteRef = useRef(confirmarDescarte)
+  const voltarRef = useRef(voltarFecha)
   const [perguntando, setPerguntando] = useState(false)
   const perguntandoRef = useRef(false)
   // #2258 (banca a11y): a pergunta guarda o campo que estava em edição; "Continuar editando" e Esc
@@ -140,7 +144,18 @@ export function Modal({
     dialogo.addEventListener('click', aoClicar)
     dialogo.addEventListener('close', aoFecharNativo)
 
+    let desligarVoltar = null
+    const ligarVoltar = () => { desligarVoltar = voltarRef.current(window, aoVoltar) }
+    function aoVoltar() {
+      const topo = janelasPorCima().at(-1)
+      if (topo || segurarRef.current || !aoFecharRef.current || perguntandoRef.current || descarteRef.current) ligarVoltar()
+      if (topo) topo.dispatchEvent(new Event('cancel', { cancelable: true }))
+      else fecharSeLivre()
+    }
+    if (voltarRef.current) ligarVoltar()
+
     return () => {
+      desligarVoltar?.()
       abertas.splice(abertas.indexOf(dialogo), 1)
       // Antes do close() abaixo: fechar ao desmontar não é o navegador fechando sozinho.
       dialogo.removeEventListener('close', aoFecharNativo)

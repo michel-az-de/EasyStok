@@ -40,7 +40,7 @@ const TELAS = {
   'AbaCalculadoraApi.jsx': ['resultado.unidadeDesejada', 'insumo.unidadeReceita', 'insumo.unidadeSaldo'],
   'AbaPlanejamentoApi.jsx': ['i.unidade', 'i.unidadeSaldo'],
   'AbaPerdasApi.jsx': ['o.unidade', 'escolhido.unidade'],
-  'AbaReceitasApi.jsx': ['l.unidade'],
+  'EditorReceita.jsx': ['l.unidade'],
 }
 const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -56,8 +56,8 @@ for (const [arquivo, expressoes] of Object.entries(TELAS)) {
   })
 }
 
-caso('P1 AbaReceitasApi.jsx: as opções de unidade do insumo usam o rótulo', () => {
-  assert.ok(!/UNIDADES_RECEITA\.map\(\(u\) => \(\{ valor: u, rotulo: u \}\)\)/.test(fonte('AbaReceitasApi.jsx')), 'opção mostra o código cru')
+caso('P1 EditorReceita.jsx: as opções de unidade do insumo usam o rótulo', () => {
+  assert.ok(!/UNIDADES_RECEITA\.map\(\(u\) => \(\{ valor: u, rotulo: u \}\)\)/.test(fonte('EditorReceita.jsx')), 'opção mostra o código cru')
 })
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nprova-2685 ok')

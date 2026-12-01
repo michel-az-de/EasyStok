@@ -148,3 +148,10 @@
   .receitas .acoes > button { padding-inline: var(--e-2); white-space: nowrap; }
   .receitas .acoesFixas > button:last-child:not(:first-child) { min-width: 12.5rem; }
 }
+
+/* #3556: a oferta de copiar de outro tamanho fica em Ações, à esquerda de "Montar receita", sem aumentar a linha:
+   os dois seguem lado a lado, e o botão com a largura das outras linhas, não a do segundo botão fixo. */
+.copiar { min-height: 24px; padding: 0; border: 0; background: none; color: var(--tinta); font: inherit; font-size: var(--t-micro); text-decoration: underline; white-space: nowrap; cursor: pointer; }
+.receitas .acoes:has(> .copiar) { flex-direction: row; }
+.receitas .acoesFixas > .copiar + button:last-child { min-width: 0; }
+@media (max-width: 760px) { .copiar { min-height: var(--toque); } }

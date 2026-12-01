@@ -119,7 +119,7 @@ await confere('A1: o checklist relê a cada aviso, não só ao montar', () => {
 })
 
 await confere('A2: o campo Rendimento seleciona o valor no foco', () => {
-  const fonte = readFileSync(new URL('../src/features/gestao/producao/AbaReceitasApi.jsx', import.meta.url), 'utf8')
+  const fonte = readFileSync(new URL('../src/features/gestao/producao/EditorReceita.jsx', import.meta.url), 'utf8')
   const campo = fonte.match(/<CampoTexto rotulo="Rendimento"[\s\S]*?\/>/)
   assert.ok(campo, 'campo Rendimento não encontrado')
   assert.match(campo[0], /onFocus=\{\(e\) => e\.target\.select\(\)\}/, 'o foco deixa o "1" e põe o cursor no fim')

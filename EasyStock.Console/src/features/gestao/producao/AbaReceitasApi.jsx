@@ -1,22 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Modal } from '../../../componentes/Modal'
 import { Botao } from '../../../componentes/Botao'
 import { Vazio } from '../../../componentes/Vazio'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
-import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
+import { ligarVoltarDaJanela } from '../../../aplicacao/historicoDaJanela'
 import { useReceitasApi } from '../../../aplicacao/useReceitasApi'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
-import { lerReceita, orientacoesDaReceita, progressoDasReceitas, receitaEmBranco, rotuloDoRendimento, temReceita, textoDoProgresso, UNIDADES_RECEITA, UNIDADES_RENDIMENTO } from '../../../aplicacao/receitas'
-import { lerInsumos, rotuloDaUnidade } from '../../../aplicacao/insumos'
-import { custoDoRascunho, rascunhoDaSugestao } from '../../../aplicacao/calculosReceita'
-import { PesquisaReceitaIa } from './PesquisaProducao'
+import { progressoDasReceitas, temReceita, textoDoProgresso } from '../../../aplicacao/receitas'
+import { EditorReceita } from './EditorReceita'
+import { useVistaDasReceitas } from './useVistaDasReceitas'
 import { CelulasDaAnalise, FiltrosDasReceitas, ResumoDasReceitas } from './PainelDasReceitas'
 import { analisarReceitas, filtrarAnalises, ordenarAnalises, resumoDasReceitas, VISTA_INICIAL } from '../../../dominio/analiseDeReceitas'
-import { moeda } from '../../../dominio/formato'
+import { irmaoParaCopiar, proximoSemReceita } from '../../../dominio/decisaoDaReceita'
 import { hashDoModulo } from '../../../dominio/modulos'
 import css from '../cardapio/abaCardapio.module.css'
 import tabela from './tabelaProducao.module.css'
-import botaoCss from '../../../componentes/Botao.module.css'
 
 // M2 › Receitas (M2.4a, #1498). Por prato do cardápio ligado ao estoque: quanto rende e os insumos
 // com quantidade e unidade. O custo por porção vem do EasyStok, com a unidade convertida (a receita
@@ -25,130 +23,7 @@ import botaoCss from '../../../componentes/Botao.module.css'
 // M1.4e (#1552): a receita pode render em porções ou em peso; em peso, a baixa acompanha o tamanho da porção.
 // #2235 (banca A1-A3): todo prato do cardápio aparece; o ainda sem estoque é ligado ao salvar a receita.
 // #3555: a lista traz venda, custo e margem (`dominio/analiseDeReceitas`), com resumo, busca, filtro e ordem.
-
-function EditorReceita({ prato, aoSalvar, aoFechar, podeEditar, aviso, aoFecharAviso }) {
-  const [detalhe, setDetalhe] = useState(null)
-  const [insumos, setInsumos] = useState([])
-  const [rendimento, setRendimento] = useState('')
-  const [unidade, setUnidade] = useState('Un')
-  const [linhas, setLinhas] = useState([])
-  const [salvando, setSalvando] = useState(false)
-  const [erro, setErro] = useState(null)
-  const [tentativa, setTentativa] = useState(0)
-  // A receita é lida uma vez, pelo produto que o prato tinha ao abrir. Se o salvar ligar o prato e
-  // falhar, a lista relida traz o produto novo sem apagar o que já foi digitado aqui.
-  const [produtoAoAbrir] = useState(prato.produtoId)
-
-  useEffect(() => {
-    let vivo = true
-    const receita = produtoAoAbrir ? lerReceita(produtoAoAbrir) : Promise.resolve(receitaEmBranco({ nome: prato.nome }))
-    Promise.all([receita, podeEditar ? lerInsumos() : []]).then(([d, i]) => {
-      if (!vivo) return
-      setDetalhe(d)
-      setInsumos(i)
-      setRendimento(String(d.rendimento))
-      setUnidade(d.unidadeRendimento)
-      setLinhas(d.linhas.map((l) => ({ ...l, quantidade: String(l.quantidade) })))
-    }).catch((e) => { if (vivo) setErro(e.message) })
-    return () => { vivo = false }
-  }, [prato.sku, prato.nome, produtoAoAbrir, podeEditar, tentativa])
-
-  if (erro) return <div className={css.aba} role="alert">
-    <p className={css.descricao}>Não foi possível carregar a receita{podeEditar ? ' e os insumos' : ''}. {erro}</p>
-    <div className={css.acoesReceita}>
-      <Botao icone="refresh-cw" onClick={() => { setErro(null); setTentativa((n) => n + 1) }}>Tentar de novo</Botao>
-      <Botao variante="texto" onClick={aoFechar}>Fechar receita</Botao>
-    </div>
-  </div>
-
-  if (!detalhe) return <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 2)">Carregando a receita…</EsqueletoDeLista>
-
-  if (!podeEditar) return (
-    <section className={css.aba} aria-label={`Receita de ${prato.nome}`}>
-      <p className={css.nome}>Rende {detalhe.rendimento} {detalhe.unidadeRendimento === 'Un' && Number(detalhe.rendimento) === 1 ? 'porção' : rotuloDoRendimento(detalhe.unidadeRendimento)}</p>
-      {detalhe.linhas.length === 0 ? <p className={css.descricao}>Receita ainda sem insumos cadastrados.</p> : (
-        <ul className={css.lista}>
-          {detalhe.linhas.map((l) => <li key={l.insumoId} className={css.linha}>
-            <span className={css.nome}>{l.insumo}</span>
-            <span>{l.quantidade} {rotuloDaUnidade(l.unidade)}</span>
-          </li>)}
-        </ul>
-      )}
-      <Botao variante="texto" onClick={aoFechar}>Fechar receita</Botao>
-    </section>
-  )
-
-  const mudar = (i, campo) => (e) => setLinhas((atual) => atual.map((l, j) => (j === i ? { ...l, [campo]: e.target.value } : l)))
-  const salvar = (evento) => {
-    evento.preventDefault()
-    if (salvando) return
-    setSalvando(true)
-    Promise.resolve(aoSalvar(prato.produtoId, {
-      rendimento, unidadeRendimento: unidade, unidadeMedidaBase: detalhe.unidadeMedidaBase, linhas,
-    }, prato)).then((ok) => { if (ok !== false) aoFechar() }).finally(() => setSalvando(false))
-  }
-  // A receita que já rende em litro ou mililitro mantém a unidade dela na lista.
-  const unidadesDoRendimento = UNIDADES_RENDIMENTO.some((u) => u.valor === unidade)
-    ? UNIDADES_RENDIMENTO
-    : [...UNIDADES_RENDIMENTO, { valor: unidade, rotulo: unidade || 'Conferir unidade do rendimento' }]
-  const semInsumos = insumos.length === 0
-  const orientacoes = orientacoesDaReceita({ prato, unidadeRendimento: unidade, linhas, insumos })
-  const referencias = detalhe.linhas.filter((l) => !insumos.some((s) => s.id === l.insumoId))
-    .map((l) => ({ id: l.insumoId, unidade: l.unidadeDoInsumo, custo: l.custoReferencia }))
-  const custos = custoDoRascunho({ linhas, rendimento, unidadeRendimento: unidade }, [...insumos, ...referencias])
-  const aplicarSugestao = (sugestao) => {
-    const rascunho = rascunhoDaSugestao(sugestao, insumos)
-    setRendimento(rascunho.rendimento); setUnidade(rascunho.unidadeRendimento); setLinhas(rascunho.linhas)
-    aoFecharAviso()
-  }
-
-  return (
-    <><PesquisaReceitaIa nome={prato.nome} aoAplicar={aplicarSugestao} disabled={salvando} />
-    <form className={`${css.aba} ${css.editorReceita}`} onSubmit={salvar} aria-label={`Receita de ${prato.nome}`}>
-      <div className={`${css.campos} ${css.rendimentoDaReceita}`}>
-        <CampoTexto rotulo="Rendimento" dica={`Quanto a receita rende, em ${rotuloDoRendimento(unidade)}`}
-          disabled={salvando} inputMode="decimal" value={rendimento} onChange={(e) => setRendimento(e.target.value)}
-                onFocus={(e) => e.target.select()} />
-        <CampoSelecao rotulo="Rende em" dica="Em peso, a baixa acompanha o tamanho da porção"
-          disabled={salvando} value={unidade} onChange={(e) => setUnidade(e.target.value)}
-          opcoes={unidadesDoRendimento} />
-      </div>
-      {orientacoes.map((texto) => <p key={texto} className={css.aviso}>{texto}</p>)}
-      <section aria-label="Custo estimado do rascunho">
-        <p className={css.descricao}>{custos.total == null ? 'Custo incompleto: escolha os insumos e confira as quantidades, unidades e custos cadastrados.' : `Custo estimado da receita: ${moeda(custos.total)}`}
-          {custos.porRendimento != null && ` · ${moeda(custos.porRendimento)} por ${unidade === 'Un' ? 'porção' : rotuloDoRendimento(unidade)}`}</p>
-      </section>
-      <ul className={css.listaFormularios}>
-        {linhas.map((l, i) => (
-          <li key={`${l.insumoId}-${i}`} className={`${css.campos} ${css.formulario} ${css.linhaReceita}`}>
-            <CampoSelecao disabled={salvando} rotulo={l.insumo && !l.insumoId ? `Insumo para ${l.insumo}` : 'Insumo'} value={l.insumoId} onChange={mudar(i, 'insumoId')}
-              opcoes={[{ valor: '', rotulo: 'Escolha o insumo' }, ...insumos.map((s) => ({ valor: s.id, rotulo: s.nome })),
-                ...(l.insumoId && !insumos.some((s) => s.id === l.insumoId) ? [{ valor: l.insumoId, rotulo: l.insumo }] : [])]} />
-            <CampoTexto disabled={salvando} rotulo="Quantidade" inputMode="decimal" value={l.quantidade} onChange={mudar(i, 'quantidade')} />
-            <CampoSelecao disabled={salvando} rotulo="Unidade" value={l.unidade} onChange={mudar(i, 'unidade')}
-              opcoes={[{ valor: '', rotulo: 'Conferir unidade' }, ...UNIDADES_RECEITA.map((u) => ({ valor: u, rotulo: rotuloDaUnidade(u) }))]} />
-            <div className={css.rodapeForm}>
-              <span className={css.detalhe}>{custos.custos[i] == null ? 'Custo não conhecido' : `Custo estimado: ${moeda(custos.custos[i])}`}</span>
-              <Botao variante="texto" icone="lixeira" disabled={salvando} aria-label={`Remover insumo ${i + 1} da receita`} onClick={() => setLinhas((atual) => atual.filter((_, j) => j !== i))}>Remover insumo</Botao>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {aviso && <p className={css.aviso} role="alert">
-        Não foi possível salvar a receita. {aviso}
-        {' '}<Botao variante="texto" onClick={aoFecharAviso}>Fechar aviso</Botao>
-      </p>}
-      {semInsumos && <p className={css.descricao}>Para montar a receita, cadastre primeiro os insumos.</p>}
-      <div className={css.acoesReceita}>
-        <Botao icone="plus" disabled={salvando} onClick={() => setLinhas((atual) => [...atual, { insumoId: '', quantidade: '', unidade: 'G', custo: null }])}>Mais um insumo</Botao>
-        <Botao variante="texto" disabled={salvando} onClick={aoFechar}>Cancelar</Botao>
-        {/* #2362: sem insumo, salvar não leva a nada; a ação principal é ir cadastrá-los. */}
-        {semInsumos && <a className={`${botaoCss.botao} ${botaoCss.primario} ${css.linkBotao}`} href={hashDoModulo('producao', 'insumos')}>Cadastrar insumos</a>}
-        <Botao tipo="submit" variante={semInsumos ? 'secundario' : 'primario'} icone="check" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar receita'}</Botao>
-      </div>
-    </form></>
-  )
-}
+// #3556: a janela é o `EditorReceita`; o Voltar do navegador a fecha e a lista guarda a vista no histórico.
 
 export function AbaReceitasApi() {
   const { acoes } = useAcessoModulos()
@@ -159,15 +34,26 @@ export function AbaReceitasApi() {
   const [avisoDaEdicao, setAvisoDaEdicao] = useState(null)
   const avisoNoEditor = editando !== null && editando === avisoDaEdicao
   const progresso = progressoDasReceitas(gestao.receitas)
-  const [vista, setVista] = useState(VISTA_INICIAL)
+  const [copiarAoAbrir, setCopiarAoAbrir] = useState(false)
+  const [alterado, setAlterado] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [vista, setVista, raiz] = useVistaDasReceitas({
+    pronta: gestao.estado !== 'carregando' && gestao.cardapio.estado !== 'carregando', comJanela: editando !== null,
+  })
   const analises = analisarReceitas(gestao.receitas, gestao.cardapio.pratos)
   const resumo = resumoDasReceitas(analises)
   const visiveis = ordenarAnalises(filtrarAnalises(analises, vista), vista.ordem)
   const aberta = gestao.receitas.find((r) => r.sku === editando)
   const mudarVista = (mudanca) => setVista((atual) => ({ ...atual, ...mudanca }))
 
-  const trocarEditor = (sku) => {
+  const irmaoDe = (sku) => irmaoParaCopiar(sku, gestao.receitas, gestao.cardapio.pratos)
+  const proxima = aberta ? proximoSemReceita(gestao.receitas, aberta.sku) : null
+
+  const trocarEditor = (sku, copiar = false) => {
     setAvisoDaEdicao(null)
+    setAlterado(false)
+    setOcupado(false)
+    setCopiarAoAbrir(copiar)
     setEditando(sku)
   }
 
@@ -192,7 +78,7 @@ export function AbaReceitasApi() {
   }
 
   return (
-    <div className={css.aba}>
+    <div className={css.aba} ref={raiz}>
       {gestao.estado === 'erro' && <p className={css.aviso} role="alert">
         As receitas não foram atualizadas. A lista abaixo pode estar desatualizada. {gestao.erro}
         {' '}<Botao variante="texto" icone="refresh-cw" onClick={gestao.recarregar}>Recarregar receitas</Botao>
@@ -236,11 +122,15 @@ export function AbaReceitasApi() {
                 <tbody>
                   {visiveis.map((analise) => {
                     const r = analise.receita
+                    const irmao = podeEditar && !temReceita(r) ? irmaoDe(r.sku) : null
                     return (
                       <tr key={r.sku}>
                         <CelulasDaAnalise analise={analise} cardapioPendente={gestao.cardapio.estado === 'carregando'} />
                         <td className={tabela.colunaAcoes}>
                           <div className={`${tabela.acoes} ${tabela.acoesFixas}`}>
+                            {/* #3556: o prato sem receita com outro tamanho já montado oferece a cópia ao lado de "Montar receita". */}
+                            {irmao && <button type="button" className={tabela.copiar} aria-haspopup="dialog" disabled={salvando}
+                              aria-label={`Copiar de ${irmao.tamanho} para ${analise.nome}`} onClick={() => trocarEditor(r.sku, true)}>Copiar de {irmao.tamanho}</button>}
                             {(podeEditar || temReceita(r)) && (
                               <Botao variante={podeEditar && r.sku === progresso.proximo ? 'primario' : 'secundario'} disabled={salvando}
                                 icone={!podeEditar ? 'nota' : temReceita(r) ? 'lapis' : 'mais'} aria-haspopup="dialog"
@@ -267,9 +157,12 @@ export function AbaReceitasApi() {
       )}
       {/* #3555: uma janela só, fora da tabela: não herda o alinhamento da coluna de ações nem fecha com o filtro. */}
       {aberta && (
-        <Modal key={aberta.sku} titulo={`Receita de ${aberta.nome}`} aoFechar={salvando ? undefined : () => trocarEditor(null)} largura="min(900px, calc(100vw - 24px))">
-          <EditorReceita prato={aberta} aoSalvar={salvarReceita} aoFechar={() => trocarEditor(null)} podeEditar={podeEditar}
-            aviso={avisoNoEditor ? gestao.aviso : null} aoFecharAviso={gestao.fecharAviso} />
+        <Modal titulo={`Receita de ${aberta.nome}`} aoFechar={salvando || ocupado ? undefined : () => trocarEditor(null)}
+          confirmarDescarte={alterado} voltarFecha={ligarVoltarDaJanela} largura="min(900px, calc(100vw - 24px))">
+          <EditorReceita key={aberta.sku} prato={aberta} aoSalvar={salvarReceita} aoFechar={() => trocarEditor(null)} podeEditar={podeEditar}
+            pratoDoCardapio={gestao.cardapio.pratos.find((p) => p.sku === aberta.sku)} irmao={podeEditar ? irmaoDe(aberta.sku) : null}
+            copiarAoAbrir={copiarAoAbrir} aoProxima={podeEditar && proxima ? () => trocarEditor(proxima) : null}
+            aviso={avisoNoEditor ? gestao.aviso : null} aoFecharAviso={gestao.fecharAviso} aoMudarRascunho={setAlterado} aoOcupar={setOcupado} />
         </Modal>
       )}
     </div>
