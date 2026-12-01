@@ -43,10 +43,10 @@ export function PaginaDoPedido({ area, titulo, voltarPara, aoFechar, aoSair, rod
     return () => window.removeEventListener('hashchange', trocou)
   }, [])
   useEffect(() => (registrando ? tornarInerte(area) : undefined), [registrando, area])
-  const primeira = useRef(true)
+  // Sem cliente o foco vai ao combo; com cliente, ao título. Sem flag de "primeira vez": o StrictMode roda o efeito duas vezes
+  // e a segunda, com a flag já baixada, tirava o foco do combo.
   useEffect(() => {
-    const combo = focarCombo && primeira.current ? casca.querySelector('input[role="combobox"]:not(:disabled)') : null
-    primeira.current = false
+    const combo = focarCombo ? casca.querySelector('input[role="combobox"]:not(:disabled)') : null
     ;(combo ?? tituloRef.current)?.focus({ preventScroll: true })
   }, [titulo, casca])
   return createPortal(
