@@ -21,16 +21,16 @@ public class SessaoCozinhaTests
 {
     [Theory]
     [InlineData("Cozinha", "normal", true)]
-    [InlineData("Administração", "normal", false)]
-    [InlineData("Gerência", "normal", false)]
-    [InlineData("Atendimento", "normal", false)]
+    [InlineData("Administração", "normal", true)]
+    [InlineData("Gerência", "normal", true)]
+    [InlineData("Atendimento", "normal", true)]
     [InlineData("Cozinha", "outra-empresa", false)]
     [InlineData("Cozinha", "global", false)]
-    [InlineData("Cozinha", "gerente", false)]
-    [InlineData("Cozinha", "permissao-extra", false)]
-    [InlineData("Cozinha", "sem-permissoes", false)]
+    [InlineData("Cozinha", "gerente", true)]
+    [InlineData("Cozinha", "permissao-extra", true)]
+    [InlineData("Cozinha", "sem-permissoes", true)]
     [InlineData("Cozinha", "varias-empresas", false)]
-    public async Task SenhaGoogleERefresh_SoPersistemCozinhaRestritaDaEmpresa(string nome, string caso, bool esperado)
+    public async Task SenhaGoogleERefresh_PersistemQualquerPerfilDaEmpresaUnica(string nome, string caso, bool esperado)
     {
         var empresa = Guid.NewGuid();
         var modelo = PerfisCasaDaBaba.Iniciais.Single(p => p.Nome == nome);
@@ -83,8 +83,8 @@ public class SessaoCozinhaTests
         Persistente(renovada.AccessToken).Should().Be(esperado);
         tokens[TokenHashHelper.ComputeSha256Hash("inicial")].Revogado.Should().BeTrue();
 
-        // A capacidade é recalculada, não copiada da sessão antiga.
-        perfil.Permissoes.Add(new PerfilPermissao { Permissao = Permissao.AcessarModuloCaixa });
+        // A capacidade é recalculada, não copiada da sessão antiga: perfil de outra empresa perde a permanência.
+        perfil.EmpresaId = Guid.NewGuid();
         var alterada = await renovar.ExecuteAsync(new RefreshTokenCommand(renovada.RefreshToken));
         Persistente(alterada.AccessToken).Should().BeFalse();
         var revogador = new EasyStock.Application.Services.Auth.RevogadorSessoes(

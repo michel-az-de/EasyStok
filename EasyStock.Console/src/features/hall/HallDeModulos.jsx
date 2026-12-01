@@ -228,7 +228,7 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
             <h1 className={css.titulo} tabIndex={-1} data-inicio-tela id="conteudo-principal">{tituloDoHall(agora)}</h1>
             {/* #2232 (M3): o resumo do dia saiu do menu do Atendimento e mora aqui. */}
             {fonteApi && <ResumoDoDia fontes={fontes} ids={idsDoPulso} />}
-            {sessao?.persistente && <p className={css.apoio}>A Cozinha permanece conectada. Ao trocar de pessoa, use Sair no menu da conta.</p>}
+            {sessao?.persistente && <p className={css.apoio}>Este aparelho permanece conectado. Ao trocar de pessoa, use Sair no menu da conta.</p>}
             {modulos.length === 0 && !busca && <output>Seu perfil não tem módulos liberados. Peça à administração da loja para revisar seu acesso.</output>}
           </div>
           <div className={css.busca}>
