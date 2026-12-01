@@ -191,10 +191,17 @@ try {
       // Uma ficha por SKU: duas "Como sai" no cartão agrupado, uma no prato comum.
       await grupo.getByText('Como sai', { exact: true }).first().waitFor()
       assert.equal(await grupo.getByText('Como sai', { exact: true }).count(), 2, 'uma ficha por SKU')
+      // F10d3: cada ficha do grupo diz de qual tamanho é (título curto), na ordem das cápsulas.
+      const titulos = await grupo.getByRole('heading', { level: 5 }).allTextContents()
+      assert.deepEqual(titulos.map((t) => t.trim()), ['600 g', '1 kg'], 'cada ficha do grupo tem o título do tamanho')
+      for (const t of ['600 g', '1 kg']) assert.equal(await grupo.getByRole('group', { name: `Ficha de ${t}` }).getByText('Como sai', { exact: true }).count(), 1, `a ficha de ${t} é um grupo rotulado`)
     })
     await conferir(`${largura} agrupado: prato comum e prato com porções sem mudança`, async () => {
       const coxinha = cartao('Coxinha')
       assert.equal(await coxinha.locator('[data-capsula]').count(), 1)
+      await a.tocar(coxinha.getByRole('button', { name: 'Ingredientes e detalhes de Coxinha' }))
+      await coxinha.getByText('Como sai', { exact: true }).waitFor()
+      assert.equal(await coxinha.getByRole('heading', { level: 5 }).count(), 0, 'prato comum aberto não ganha título de ficha')
       assert.equal(await coxinha.locator('[data-capsula] small').count(), 0, 'prato comum sem aviso')
       assert.match(await coxinha.getByRole('button', { name: /^Somar Coxinha/ }).first().getAttribute('aria-label'), /^Somar Coxinha, R\$\s?18,00(, \d+ no pedido)?$/)
       const porcoes = cartao('Lasanha Quatro Queijos')

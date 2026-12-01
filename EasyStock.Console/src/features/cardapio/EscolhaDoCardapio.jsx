@@ -311,7 +311,13 @@ function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, n
         })}
       </div>
       {alternativas.map((a) => <p key={a.de ?? 'prato'} className={cart.alternativa}>{a.de ? `No lugar de ${a.de}: ` : 'No lugar dele: '}{a.alt.map((x) => x.nome).join(' ou ')}.</p>)}
-      {aberto && <div className={cart.ficha}>{itens.map((i) => <FichaDoItem key={i.sku} item={i} linhas={linhas} aoEditar={aoEditar} adicionais={adicionaisDoItem(cardapio, adicionais, i.sku)} />)}</div>}
+      {aberto && <div className={cart.ficha}>{itens.map((i) => {
+        const ficha = <FichaDoItem key={i.sku} item={i} linhas={linhas} aoEditar={aoEditar} adicionais={adicionaisDoItem(cardapio, adicionais, i.sku)} />
+        // Agrupado: cada ficha diz de qual tamanho é (#3537 F10d3).
+        return itens.length > 1
+          ? <section key={i.sku} role="group" aria-label={`Ficha de ${i.porcao}`}><h5 className={cart.nome}>{i.porcao}</h5>{ficha}</section>
+          : ficha
+      })}</div>}
     </li>
   )
 }
