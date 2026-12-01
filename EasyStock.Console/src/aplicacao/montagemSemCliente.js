@@ -18,9 +18,8 @@ const ajustar = (pedido, chave, nova) => {
 }
 
 // Devolve a montagem local e as ações da tela: com cliente, as da conversa; sem cliente, as que agem na montagem local.
-export function useAcoesSemCliente(acoes, semCliente) {
-  const [pedido, mudar] = useState({ itens: [] })
-  const locais = useMemo(() => ({
+// As ações da montagem local sobre `mudar` (um setState); exportadas para a prova cobrir sem React.
+export const acoesDaMontagem = (mudar) => ({
     adicionarItem: (_id, item, qtd = 1, obs = '') => mudar((p) => comItem(p, item.sku, { obs, qtd })),
     ajustarQuantidade: (_id, chave, delta) => mudar((p) => ajustar(p, chave, (q) => q + delta)),
     definirQuantidade: (_id, chave, para) => mudar((p) => ajustar(p, chave, () => para)),
@@ -28,7 +27,13 @@ export function useAcoesSemCliente(acoes, semCliente) {
     ajustarObservacao: (_id, chave, texto) => mudar((p) => comObservacao(p, chave, texto)),
     escolherJanela: (_id, janela) => mudar((p) => ({ ...p, janela })),
     escolherMeioPagamento: (_id, meio) => mudar((p) => ({ ...p, meio })),
-  }), [])
+    // #3537 F10d1: o troco mora na montagem, como o meio, e segue ao rascunho do cliente (a ação global ignora o id sem cliente).
+    definirTroco: (_id, trocoPara) => mudar((p) => ({ ...p, trocoPara })),
+})
+
+export function useAcoesSemCliente(acoes, semCliente) {
+  const [pedido, mudar] = useState({ itens: [] })
+  const locais = useMemo(() => acoesDaMontagem(mudar), [])
   const ativas = useMemo(() => (semCliente ? { ...acoes, ...locais } : acoes), [acoes, locais, semCliente])
   return [pedido, ativas]
 }
@@ -46,5 +51,6 @@ export function somarRascunhos(doCliente, semCliente, { clienteId, nome }) {
   return {
     entrega: 'entrega', endereco: null, enderecoCadastrado: null, passo: 'revisar', ...doCliente,
     clienteId, nome, itens, janela: semCliente.janela ?? doCliente?.janela ?? null, meio: semCliente.meio ?? doCliente?.meio ?? null,
+    ...((semCliente.trocoPara ?? doCliente?.trocoPara) > 0 ? { trocoPara: semCliente.trocoPara ?? doCliente.trocoPara } : {}),
   }
 }

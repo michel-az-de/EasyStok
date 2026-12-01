@@ -198,6 +198,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     if (volta.enderecoId !== undefined) setEscolha(volta.enderecoId)
     if (volta.janela) acoes.escolherJanela(janela.conversaId, volta.janela)
     if (volta.meio) acoes.escolherMeioPagamento?.(janela.conversaId, volta.meio)
+    if (volta.trocoPara > 0) acoes.definirTroco?.(janela.conversaId, volta.trocoPara)
     setAvisos([...volta.avisos, ...(avisoDaSoma ? [avisoDaSoma] : [])])
   }, [cardapio, conversa.pedido])
 
@@ -363,7 +364,9 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   // #3537 F8a: a faixa é o atalho até as linhas, que ficam depois do cardápio (acima dele a tela pularia a cada "+").
   const irAosItens = () => { itensRef.current?.scrollIntoView?.({ block: 'start' }); itensRef.current?.focus({ preventScroll: true }) }
   // #3537 F8b: rola até o campo e o foca; sem o campo na tela, vai para a seção "Entrega e pagamento".
-  const irAoCampo = (campo) => {
+  const irAoCampo = (pedido) => {
+    // #3537 F10d1: sem cliente o endereço está desabilitado; o caminho é escolher o cliente, no combo.
+    const campo = semCliente && pedido === 'endereco' ? 'cliente' : pedido
     const alvo = CAMPOS_NA_TELA[campo].map((s) => formularioRef.current?.querySelector(s)).find(Boolean) ?? entregaRef.current
     alvo?.scrollIntoView?.({ block: alvo.matches?.('input, select, button') ? 'center' : 'start' })
     alvo?.focus({ preventScroll: true })
@@ -383,8 +386,8 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
         ? <Botao className={css.atalho} title="Ver os itens do pedido" onClick={irAosItens}>{textoDaFaixa(itens, moeda(total))}</Botao>
         : textoDaFaixa(itens, moeda(total))}
     </p>
-    {motivoAvancar && <p className={css.motivo} role="status">{motivoAvancar}</p>}
-    <Botao variante="primario" className={css.registrar} disabled={registrando} aria-disabled={Boolean(motivoAvancar) || undefined} motivo={motivoAvancar ?? motivoRegistrando} onClick={() => { if (motivoAvancar) { irAoQueFalta(); return } registrar() }}>{registrando ? 'Registrando…' : recebeAgora ? 'Registrar e receber' : 'Registrar pedido'}</Botao>
+    {motivoAvancar && <p id="motivo-do-registrar" className={css.motivo} role="status">{motivoAvancar}</p>}
+    <Botao variante="primario" className={css.registrar} aria-describedby={motivoAvancar ? 'motivo-do-registrar' : undefined} disabled={registrando} aria-disabled={Boolean(motivoAvancar) || undefined} motivo={motivoAvancar ?? motivoRegistrando} onClick={() => { if (motivoAvancar) { irAoQueFalta(); return } registrar() }}>{registrando ? 'Registrando…' : recebeAgora ? 'Registrar e receber' : 'Registrar pedido'}</Botao>
   </>
   const titulo = semCliente ? 'Novo pedido' : `Novo pedido de ${nome}`
   // #3537 F10: o endereço mora na faixa de cima, ao lado do cadastro; com endereço salvo marcado não há o que digitar.
@@ -479,7 +482,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
                   </label>
                   {recebeAgora
                     ? <CampoComoRecebeu formas={formas} value={formaRecebida} onChange={setFormaEscolhida} disabled={registrando} />
-                    : <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => acoes.escolherMeioPagamento(janela.conversaId, meio)} />}
+                    : <EscolhaDeMeio escolhido={pedido.meio ?? null} pedido={pedido} conversaId={janela.conversaId} aoEscolher={(meio) => acoes.escolherMeioPagamento(janela.conversaId, meio)} aoDefinirTroco={semCliente ? (troco) => acoes.definirTroco(janela.conversaId, troco) : undefined} />}
                 </div>
                 <div className={css.opcoes}>
                   <label className={css.enviar}>

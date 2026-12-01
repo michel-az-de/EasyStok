@@ -14,6 +14,7 @@ import {
 } from '../../dominio/cardapio'
 import { cartaDoItem } from '../../dominio/arteCardapio'
 import { agruparApresentacoes } from '../../dominio/apresentacoesDoCardapio'
+import { opcoesDoCartao } from '../../dominio/opcoesDoCartao'
 import { SEM_CATEGORIA, agruparPorCategoria, filtrarCardapio, fotoDoItem } from '../../dominio/vitrineCardapio'
 import { moeda } from '../../dominio/formato'
 import { chaveDoToque, comandaTravada, quantidadeNoPedido } from '../../dominio/pedido'
@@ -266,22 +267,18 @@ function textoDeDisponibilidade(situacao, item) {
   return `Disponível · ${item.estoque}`
 }
 
-// As opções do cartão: cada apresentação do grupo, ou cada porção do prato, ou o prato inteiro.
-function opcoesDoCartao(itens) {
-  const [item] = itens
-  if (itens.length > 1) return itens.map((i) => ({ chave: i.sku, produto: i, rotulo: i.porcao, preco: i.preco, livre: true, situacao: situacaoDoItem(i) }))
-  const porcoes = item.porcoes ?? []
-  if (porcoes.length === 0) return [{ chave: item.sku, produto: item, rotulo: null, preco: item.preco, livre: true, situacao: situacaoDoItem(item) }]
-  return porcoes.map((p) => ({ chave: p.id, produto: produtoDaPorcao(item, p), rotulo: p.rotulo, preco: p.preco, livre: p.disponivel, situacao: situacaoDoItem(item) }))
-}
-
 function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, novidade, aoEscolher, aoAjustar, aoEditar, travada, semDestino }) {
   const [aberto, setAberto] = useState(false)
   const [item] = itens
   const situacao = situacaoDoItem(item)
   const opcoes = opcoesDoCartao(itens)
   // RN-48: o esgotado avisa e sugere outro prato, mas continua vendendo.
-  const alternativas = situacao.chave === 'esgotado' || situacao.chave === 'fora-do-dia' ? alternativasPara(cardapio, item.sku) : []
+  // Em apresentações agrupadas cada SKU tem o seu saldo: a alternativa vem do SKU que esgotou (#3537 F10d1).
+  const alternativas = itens.flatMap((i) => {
+    const s = situacaoDoItem(i)
+    const alt = s.chave === 'esgotado' || s.chave === 'fora-do-dia' ? alternativasPara(cardapio, i.sku) : []
+    return alt.length ? [{ de: itens.length > 1 ? i.porcao : null, alt }] : []
+  })
   return (
     <li data-prato className={`${cart.cartao} ${aberto ? cart.aberto : ''} ${situacao.vendavel ? '' : cart.apagado}`}>
       <FotoDoItem item={item} className={cart.foto} tamanho={56} />
@@ -300,10 +297,10 @@ function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, n
           return (
             <span key={o.chave} data-capsula className={`${cart.capsula} ${qtd > 0 ? cart.comQtd : ''}`}>
               <button type="button" className={cart.somar} disabled={fora} title={travada ? LINHA_COMANDA_TRAVADA : undefined}
-                aria-label={`${rotulo}, ${moeda(o.preco)}${qtd > 0 ? `, ${qtd} no pedido` : ''}`} onClick={() => aoEscolher(o.produto)}>
+                aria-label={`Somar ${rotulo}, ${moeda(o.preco)}${o.aviso ? `, ${o.aviso}` : ''}${qtd > 0 ? `, ${qtd} no pedido` : ''}`} onClick={() => aoEscolher(o.produto)}>
                 {o.rotulo && <span>{o.rotulo}</span>}
                 <b>{moeda(o.preco)}</b>
-                {!o.livre && <small>esgotada</small>}
+                {o.aviso && <small>{o.aviso}</small>}
                 {qtd > 0 ? <span className={cart.qtd}>{qtd}</span> : !fora && <span className={cart.mais}><Icone nome="mais" /></span>}
               </button>
               {qtd > 0 && !travada && (
@@ -313,8 +310,8 @@ function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, n
           )
         })}
       </div>
-      {alternativas.length > 0 && <p className={cart.alternativa}>No lugar dele: {alternativas.map((a) => a.nome).join(' ou ')}.</p>}
-      {aberto && <div className={cart.ficha}><FichaDoItem item={item} linhas={linhas} aoEditar={aoEditar} adicionais={adicionaisDoItem(cardapio, adicionais, item.sku)} /></div>}
+      {alternativas.map((a) => <p key={a.de ?? 'prato'} className={cart.alternativa}>{a.de ? `No lugar de ${a.de}: ` : 'No lugar dele: '}{a.alt.map((x) => x.nome).join(' ou ')}.</p>)}
+      {aberto && <div className={cart.ficha}>{itens.map((i) => <FichaDoItem key={i.sku} item={i} linhas={linhas} aoEditar={aoEditar} adicionais={adicionaisDoItem(cardapio, adicionais, i.sku)} />)}</div>}
     </li>
   )
 }

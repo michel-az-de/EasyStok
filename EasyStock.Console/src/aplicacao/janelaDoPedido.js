@@ -157,6 +157,7 @@ export function rascunhoDaMontagem(janela, pedido, passo = 'itens', cardapio = [
     itens: pedido.itens.map((l) => ({ sku: l.sku, qtd: l.qtd, obs: l.obs ?? '', nome: itemPorSku(cardapio, l.sku)?.nome ?? null })),
     janela: pedido.janela ?? null,
     meio: pedido.meio ?? null,
+    ...(pedido.trocoPara > 0 ? { trocoPara: pedido.trocoPara } : {}),
     entrega: entrega ?? pedido.entrega ?? 'entrega',
     endereco: endereco ?? null,
     enderecoCadastrado: enderecoCadastrado ?? null,
@@ -175,7 +176,7 @@ export function restaurarRascunho(rascunho, cardapio) {
       avisos.push(`${prato?.nome ?? linha.nome ?? 'Um item'} saiu do cardápio e foi tirado do pedido`)
     } else itens.push(linha)
   }
-  return { itens, avisos, passo: rascunho?.passo ?? 'itens', janela: rascunho?.janela ?? null, meio: rascunho?.meio ?? null,
+  return { itens, avisos, passo: rascunho?.passo ?? 'itens', janela: rascunho?.janela ?? null, meio: rascunho?.meio ?? null, trocoPara: rascunho?.trocoPara ?? null,
     entrega: rascunho?.entrega ?? 'entrega', endereco: rascunho?.endereco ?? null,
     enderecoCadastrado: rascunho?.enderecoCadastrado ?? null, ...(rascunho?.enderecoId !== undefined ? { enderecoId: rascunho.enderecoId } : {}) }
 }
