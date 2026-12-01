@@ -19,8 +19,8 @@ const CATEGORIAS = ['Lasanhas', 'Salgados', 'Sobremesas']
 const NOMES = ['Lasanha Bolonhesa', 'Coxinha', 'Pudim', 'Lasanha Quatro Queijos', 'Empada', 'Brigadeiro', 'Lasanha de Frango', 'Esfiha', 'Torta de Limão', 'Risole', 'Mousse', 'Quibe']
 const IDS = ['lasanha', 'coxinha', 'pudim', 'lasanha4', 'empada', 'brigadeiro', 'lasanhaf', 'esfiha', 'torta', 'risole', 'mousse', 'quibe']
 const itensDoCardapio = IDS.map((id, i) => ({
-  id, nome: NOMES[i], categoria: CATEGORIAS[i < 4 ? 0 : i < 8 ? 1 : 2], precoCentavos: 1800, estoqueAtual: id === 'quibe' ? 0 : 9,
-  disponivel: id !== 'quibe', linha: 'paraServir', fotoUrl: `/api/fotos/${id}.svg`,
+  id, nome: NOMES[i], categoria: CATEGORIAS[i < 4 ? 0 : i < 8 ? 1 : 2], precoCentavos: 1800, estoqueAtual: id === 'quibe' ? 0 : id === 'coxinha' ? 2 : 9,
+  disponivel: true, linha: 'paraServir', fotoUrl: `/api/fotos/${id}.svg`,
 }))
 const cardapio = { itens: itensDoCardapio, porcoes: { lasanha: [{ id: 'p600', rotulo: '600 g', preco: 48, disponivel: true, padrao: true }, { id: 'p1000', rotulo: '1 kg', preco: 79, disponivel: true, padrao: false }] } }
 const amanha = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
@@ -112,6 +112,31 @@ const montarSemCliente = async (a) => {
   await a.tocar(entrega.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByRole('radio', { name: /Maquininha/i }).first())
   return entrega
 }
+// F10b: o cartão do prato (foto, cápsulas, disponibilidade) e a primeira visão da página.
+const cartaoDe = (a, nome) => cardapioDe(a).locator('li[data-prato]').filter({ has: a.page.getByRole('heading', { name: nome, exact: true }) })
+const geometriaDaPrimeiraVisao = (page) => page.evaluate(() => {
+  const dentro = (e, r) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= r.top - 1 && b.bottom <= r.bottom + 1 && b.left >= r.left - 1 && b.right <= r.right + 1 }
+  const area = document.querySelector('[data-area-do-pedido]').getBoundingClientRect()
+  const menu = document.querySelector('[data-area-do-pedido] [aria-label="Cardápio do dia"]')
+  const centro = document.querySelector('[data-area-do-pedido] [aria-label="Pedido"]').parentElement
+  const caixaMenu = menu.getBoundingClientRect()
+  const pratos = [...menu.querySelectorAll('li[data-prato]')]
+  const aviso = [...document.querySelectorAll('[data-area-do-pedido] label')].find((l) => /Avisar/.test(l.textContent))
+  const escolha = [...document.querySelectorAll('[data-area-do-pedido] *')].filter((e) => e.children.length === 0 && e.textContent.trim() === 'Escolha o cliente' && e.getBoundingClientRect().height > 0)
+  const resumo = [...document.querySelectorAll('[data-area-do-pedido] [aria-label="Resumo do pedido"] dd')].map((e) => Math.round(e.getBoundingClientRect().height))
+  const h3 = (t) => [...document.querySelectorAll('[data-area-do-pedido] h3')].find((e) => e.textContent.trim() === t)
+  return {
+    pratosInteiros: pratos.filter((e) => dentro(e, caixaMenu)).length,
+    avisoInteiro: aviso ? dentro(aviso, centro.getBoundingClientRect()) : false,
+    escolhas: escolha.length,
+    cadastrarEndereco: [...document.querySelectorAll('[data-area-do-pedido] button')].filter((e) => /Cadastrar endereço/.test(e.textContent)).length,
+    resumo,
+    margemJanela: Math.round(h3('Janela de entrega')?.getBoundingClientRect().left ?? -1) - Math.round(h3('Entrega')?.getBoundingClientRect().left ?? -2),
+    registrar: dentro(document.querySelector('[data-area-do-pedido] button[class*="registrar"]'), area),
+    resumoDentro: dentro(document.querySelector('[data-area-do-pedido] [aria-label="Resumo do pedido"]'), area),
+    paginaRola: document.documentElement.scrollHeight - innerHeight,
+  }
+})
 const semRolagemLateral = async (page) => {
   const r = await page.evaluate(() => ({
     pagina: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -167,11 +192,59 @@ const foto = (page, nome) => page.screenshot({ path: join(PRINTS, nome) })
     assert.deepEqual(g.fora, [], g.fora.join('; '))
     assert.ok(g.rolando.every((r) => r <= 1) && g.pagina <= 1, `rola: ${JSON.stringify(g)}`)
   })
+  await conferir('(1,3,4,5,6) primeira visão sem cliente: 5 pratos inteiros, aviso inteiro, um só "Escolha o cliente", resumo em uma linha', async () => {
+    await cardapioDe(a).locator('li[data-prato]').first().waitFor()
+    const g = await geometriaDaPrimeiraVisao(a.page)
+    assert.ok(g.pratosInteiros >= 5, `pratos inteiros ${g.pratosInteiros}`)
+    assert.equal(g.avisoInteiro, true, 'aviso ao cliente fora da área visível do centro')
+    assert.equal(g.escolhas, 1, `"Escolha o cliente" visível ${g.escolhas}x`)
+    assert.equal(g.cadastrarEndereco, 0, '"Cadastrar endereço" sem cliente')
+    assert.ok(g.resumo.every((h) => h <= 30), `valores do resumo quebram: ${g.resumo}`)
+    assert.equal(g.margemJanela, 0, `"Janela de entrega" desalinhada em ${g.margemJanela}px`)
+  })
+  await conferir('(1,2) cápsulas lado a lado com preço e disponibilidade com dado, em linguagem curta', async () => {
+    const lasanha = cartaoDe(a, 'Lasanha Bolonhesa')
+    const c = lasanha.locator('[data-capsula]')
+    assert.equal(await c.count(), 2)
+    const [x, y] = await Promise.all([c.nth(0).boundingBox(), c.nth(1).boundingBox()])
+    assert.ok(Math.abs(x.y - y.y) < 4 && y.x > x.x, 'cápsulas não estão lado a lado')
+    assert.match(await c.nth(0).innerText(), /600 g.*R\$\s*48,00/s)
+    assert.match(await c.nth(1).innerText(), /1 kg.*R\$\s*79,00/s)
+    assert.ok(await lasanha.locator('img').count() >= 1, 'sem foto')
+    assert.match(await lasanha.innerText(), /Disponível · 9/)
+    assert.match(await cartaoDe(a, 'Coxinha').innerText(), /Só 2 restantes/)
+    assert.match(await cartaoDe(a, 'Quibe').innerText(), /Esgotado/)
+    assert.ok((await cartaoDe(a, 'Coxinha').locator('[data-capsula] svg').count()) >= 1, 'prato sem porção sem o "+"')
+  })
+  await conferir('(2) esgotado desabilitado e não soma', async () => {
+    const quibe = cartaoDe(a, 'Quibe').locator('[data-capsula] button').first()
+    assert.equal(await quibe.isDisabled(), true)
+    await quibe.click({ force: true }).catch(() => {})
+    await cardapioDe(a).evaluate((e) => { e.scrollTop = 0 })
+    await a.pagina.getByText('Nenhum item ainda').first().waitFor()
+  })
+  await conferir('(3) ingredientes e detalhes continua acessível', async () => {
+    const b = cartaoDe(a, 'Empada').getByRole('button', { name: /Ingredientes e detalhes de Empada/ })
+    assert.ok((await b.boundingBox()).height >= 36)
+  })
   await foto(a.page, 'f10-1912-sem-cliente.png')
   await conferir('(h) 1912 sem rolagem lateral', async () => assert.equal(await semRolagemLateral(a.page), 0))
 
   await montarSemCliente(a)
   await conferir('(d) nenhuma escrita antes da escolha', async () => assert.deepEqual(a.mock.escritas, []))
+  await conferir('(1) a cápsula mostra a quantidade no pedido e como tirar', async () => {
+    const c = cartaoDe(a, 'Lasanha Bolonhesa').locator('[data-capsula]').first()
+    assert.match(await c.innerText(), /2/)
+    await c.getByRole('button', { name: /Tirar uma unidade de Lasanha Bolonhesa 600 g/ }).waitFor()
+  })
+  await conferir('(4) com itens: coluna do meio rola, resumo e rodapé ficam fixos, página não rola', async () => {
+    const g = await geometriaDaPrimeiraVisao(a.page)
+    assert.equal(g.registrar && g.resumoDentro, true, 'resumo ou rodapé fora da área')
+    assert.ok(g.paginaRola <= 1, `página rola ${g.paginaRola}`)
+    assert.ok(g.pratosInteiros >= 5, `pratos inteiros ${g.pratosInteiros}`)
+    assert.ok(g.resumo.every((h) => h <= 30), `valores do resumo quebram: ${g.resumo}`)
+  })
+  await a.page.evaluate(() => { document.querySelector('[data-area-do-pedido] [aria-label="Pedido"]').parentElement.scrollTop = 0 })
   await foto(a.page, 'f10-1912-com-itens.png')
   await escolherCliente(a)
   const depois = a.page.getByRole('region', { name: 'Novo pedido de Ana Paula', exact: true })
@@ -189,6 +262,11 @@ const foto = (page, nome) => page.screenshot({ path: join(PRINTS, nome) })
     assert.deepEqual(Object.keys(guardado), ['cli-0'], JSON.stringify(Object.keys(guardado)))
   })
   await a.page.waitForTimeout(600)
+  await conferir('(5) com cliente: um só "Escolha o cliente" fora, e a nota do endereço não repete a opção marcada', async () => {
+    const t = await depois.innerText()
+    assert.equal((t.match(/Escolha o cliente/g) ?? []).length, 0)
+    assert.equal(/Entrega no endereço salvo/.test(t), false, 'nota repete o endereço marcado')
+  })
   await foto(a.page, 'f10-1912-com-cliente.png')
 
   // (e) o menu navega, fica na tela clicada e guarda o rascunho; reabrir restaura; o Voltar do navegador volta à lista.

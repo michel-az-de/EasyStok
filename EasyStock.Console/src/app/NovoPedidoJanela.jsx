@@ -390,9 +390,9 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   // #3537 F10: o endereço mora na faixa de cima, ao lado do cadastro; com endereço salvo marcado não há o que digitar.
   const blocoDoEndereco = (
     <>
-      {salvo ? <p className={css.nota} role="status">Entrega no endereço salvo: {enderecoDaEntrega}</p> : <>
+      {salvo ? null : <>
         <div data-campo="endereco"><CampoTexto rotulo="Endereço de entrega" disabled={semCliente} value={enderecoTexto} erro={erroEndereco} onChange={(e) => { setEnderecoTexto(e.target.value); setErroEndereco(null) }} /></div>
-        <Botao disabled={semCliente || cadastrando || !enderecoTexto.trim() || enderecoValido} motivo={semCliente ? MOTIVO_SEM_CLIENTE : cadastrando ? 'Cadastrando…' : enderecoValido ? 'Este já é o endereço do cadastro' : 'Escreva o endereço de entrega'} onClick={cadastrarEndereco}>{cadastrando ? 'Cadastrando…' : 'Cadastrar endereço'}</Botao>
+        {!semCliente && <Botao disabled={cadastrando || !enderecoTexto.trim() || enderecoValido} motivo={cadastrando ? 'Cadastrando…' : enderecoValido ? 'Este já é o endereço do cadastro' : 'Escreva o endereço de entrega'} onClick={cadastrarEndereco}>{cadastrando ? 'Cadastrando…' : 'Cadastrar endereço'}</Botao>}
         {enderecoValido && <p className={css.aviso} role="status">Entrega no endereço do cadastro: {enderecoDoPedido}</p>}
       </>}
       {erroDaSimulacaoNaEntrega(erroSimulacao, erroEndereco) && <p className={css.erro} role="alert">{textoDoErro(erroSimulacao, { noPassoDaEntrega: true })}</p>}
@@ -446,7 +446,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
             <section className={css.cardapio} aria-label="Cardápio do dia" tabIndex={-1} data-campo="cardapio">
               {leitura.tipo === 'carregando' ? <EsqueletoDeLista linhas={4}>Carregando o cardápio…</EsqueletoDeLista>
                 : leitura.tipo === 'falhou' ? <output className={css.aviso}>{leitura.mensagem}</output>
-                  : <EscolhaDoCardapio pedido={pedido} aoEscolher={somarDoCardapio} aoAjustar={ajustarDoCardapio} />}
+                  : <EscolhaDoCardapio variante="cartao" pedido={pedido} aoEscolher={somarDoCardapio} aoAjustar={ajustarDoCardapio} />}
             </section>
             <div className={css.centro}>
               <section aria-label="Pedido">
@@ -513,7 +513,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
                     <Botao variante="texto" className={l.chave === 'frete' && !temCampoDeFrete ? css.semCampo : undefined} aria-label={`Alterar ${l.rotulo.toLowerCase()}`} onClick={() => irAoCampo(l.chave)}>Alterar</Botao>
                   </div>
                 ))}
-                <div className={css.linhaRevisao}><dt>Total</dt><dd aria-busy={calculando}>{moeda(total)}</dd></div>
+                <div className={`${css.linhaRevisao} ${css.linhaTotal}`}><dt>Total</dt><dd aria-busy={calculando}>{moeda(total)}</dd></div>
               </dl>
             </aside>
           </div>

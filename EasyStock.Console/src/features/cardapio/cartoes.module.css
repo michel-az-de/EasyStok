@@ -1,0 +1,32 @@
+/* #3537 F10b: cartão compacto do prato, só da página do Novo pedido (variante="cartao"). Foto, nome e saldo em cima,
+   porções como cápsulas lado a lado embaixo. Cartões em colunas que quebram sozinhas; o aberto ocupa a linha toda.
+   Destaque por contorno uniforme e fundo, nunca por borda só de um lado (D14). */
+.cartoes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
+.cartao { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); min-width: 0; padding: var(--e-2); background: var(--papel); border: var(--b-1) solid var(--linha); border-radius: var(--r-1); }
+.aberto { align-items: flex-start; }
+.apagado .nome { color: var(--tinta-2); }
+.foto { flex: none; width: 48px; height: 48px; object-fit: cover; border-radius: var(--r-1); background: var(--elevado); }
+.corpo { flex: 1 1 90px; min-width: 0; display: grid; gap: 2px; }
+.nome { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1); font-size: var(--t-corpo); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.disp { font-size: var(--t-apoio); }
+.detalhes {
+  flex: none; order: 2; width: max(var(--toque), 44px); height: max(var(--toque), 44px); display: grid; place-items: center;
+  background: none; border: 0; border-radius: var(--r-pilula); color: var(--tinta-2);
+}
+.detalhes:hover { background: var(--elevado); color: var(--marca); }
+.capsulas { flex: 0 1 auto; order: 3; margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--e-1); min-width: 0; }
+.capsula { display: inline-flex; align-items: stretch; min-width: 0; max-width: 100%; border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-pilula); background: var(--papel); }
+.comQtd { background: var(--marca-claro); border-color: var(--marca); }
+.somar {
+  display: inline-flex; align-items: center; gap: var(--e-2); min-height: max(var(--toque), 44px); padding: 0 var(--e-2) 0 var(--e-3);
+  background: none; border: 0; border-radius: var(--r-pilula); font-size: var(--t-apoio); color: var(--tinta);
+}
+.somar b { font-family: var(--f-dado); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.somar small { font-size: var(--t-micro); color: var(--erro); }
+.somar:hover:not(:disabled) { background: var(--elevado); }
+.somar:disabled { opacity: .55; cursor: not-allowed; }
+.mais { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-pilula); background: var(--marca-claro); color: var(--marca-forte); }
+.qtd { min-width: 24px; padding: 0 var(--e-1); text-align: center; border-radius: var(--r-pilula); background: var(--marca); color: var(--papel); font-family: var(--f-dado); font-weight: 700; }
+.tirar { display: grid; place-items: center; min-width: max(var(--toque), 44px); background: none; border: 0; border-radius: var(--r-pilula); color: var(--tinta-2); }
+.tirar:hover { background: var(--elevado); color: var(--tinta); }
+.ficha { order: 4; flex: 1 0 100%; }

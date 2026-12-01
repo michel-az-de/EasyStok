@@ -6,6 +6,7 @@ import { MarcaIcone } from '../../componentes/MarcaIcone'
 import { Pilula } from '../../componentes/Pilula'
 import { Vazio } from '../../componentes/Vazio'
 import { Botao } from '../../componentes/Botao'
+import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { lerFichaDoPrato } from '../../aplicacao/edicaoCardapio'
 import {
@@ -19,6 +20,7 @@ import { chaveDoToque, comandaTravada, quantidadeNoPedido } from '../../dominio/
 import { FOTO_NAO_ENVIADA } from '../../dominio/anexos'
 import { LINHA_COMANDA_TRAVADA } from '../../dominio/resumoPedido'
 import css from './cardapio.module.css'
+import cart from './cartoes.module.css'
 
 // Dois papéis na mesma janela, porque são a mesma conversa com o cardápio: ela
 // abre para anotar o pedido e descobre ali que acabou, ou abre para acertar o
@@ -255,6 +257,65 @@ function ItemEscolher({
   )
 }
 
+// #3537 F10b: o saldo do prato em palavra curta, só com o dado que a API traz (`estoque`, de `estoqueAtual`).
+function textoDeDisponibilidade(situacao, item) {
+  if (situacao.chave === 'fora-do-dia') return 'Fora do dia'
+  if (situacao.chave === 'esgotado') return 'Esgotado'
+  if (item.estoque == null) return 'Disponível'
+  if (situacao.chave === 'pouco') return `Só ${item.estoque} ${item.estoque === 1 ? 'restante' : 'restantes'}`
+  return `Disponível · ${item.estoque}`
+}
+
+// As opções do cartão: cada apresentação do grupo, ou cada porção do prato, ou o prato inteiro.
+function opcoesDoCartao(itens) {
+  const [item] = itens
+  if (itens.length > 1) return itens.map((i) => ({ chave: i.sku, produto: i, rotulo: i.porcao, preco: i.preco, livre: true, situacao: situacaoDoItem(i) }))
+  const porcoes = item.porcoes ?? []
+  if (porcoes.length === 0) return [{ chave: item.sku, produto: item, rotulo: null, preco: item.preco, livre: true, situacao: situacaoDoItem(item) }]
+  return porcoes.map((p) => ({ chave: p.id, produto: produtoDaPorcao(item, p), rotulo: p.rotulo, preco: p.preco, livre: p.disponivel, situacao: situacaoDoItem(item) }))
+}
+
+function CartaoDoPrato({ itens, nome, cardapio, linhas, adicionais, naComanda, novidade, aoEscolher, aoAjustar, aoEditar, travada, semDestino }) {
+  const [aberto, setAberto] = useState(false)
+  const [item] = itens
+  const situacao = situacaoDoItem(item)
+  const opcoes = opcoesDoCartao(itens)
+  return (
+    <li data-prato className={`${cart.cartao} ${aberto ? cart.aberto : ''} ${situacao.chave === 'esgotado' || situacao.chave === 'fora-do-dia' ? cart.apagado : ''}`}>
+      <FotoDoItem item={item} className={cart.foto} tamanho={56} />
+      <div className={cart.corpo}>
+        <h4 className={cart.nome}>{nome}{novidade && <Pilula tom="marca" fina>Novidade</Pilula>}</h4>
+        <span className={`${cart.disp} ${css[situacao.tom]}`}>{textoDeDisponibilidade(situacao, item)}</span>
+      </div>
+      <button type="button" className={cart.detalhes} aria-label={`Ingredientes e detalhes de ${nome}`} aria-expanded={aberto} title="Ingredientes e detalhes" onClick={() => setAberto((v) => !v)}>
+        <MarcaIcone nome="informacao" tamanho={20} />
+      </button>
+      <div className={cart.capsulas} role="group" aria-label={'Porções de ' + nome}>
+        {opcoes.map((o) => {
+          const qtd = naComanda(o.produto.sku)
+          const fora = !o.situacao.vendavel || o.situacao.chave === 'esgotado' || !o.livre || travada || semDestino
+          const rotulo = [nome, o.rotulo].filter(Boolean).join(' ')
+          return (
+            <span key={o.chave} data-capsula className={`${cart.capsula} ${qtd > 0 ? cart.comQtd : ''}`}>
+              <button type="button" className={cart.somar} disabled={fora} title={travada ? LINHA_COMANDA_TRAVADA : undefined}
+                aria-label={`${rotulo}, ${moeda(o.preco)}${qtd > 0 ? `, ${qtd} no pedido` : ''}`} onClick={() => aoEscolher(o.produto)}>
+                {o.rotulo && <span>{o.rotulo}</span>}
+                <b>{moeda(o.preco)}</b>
+                {!o.livre && <small>esgotada</small>}
+                {qtd > 0 ? <span className={cart.qtd}>{qtd}</span> : !fora && <span className={cart.mais}><Icone nome="mais" /></span>}
+              </button>
+              {qtd > 0 && !travada && (
+                <BotaoIcone className={cart.tirar} icone="menos" rotulo={`Tirar uma unidade de ${rotulo}`} disabled={semDestino} onClick={() => aoAjustar(o.produto.sku, -1)} />
+              )}
+            </span>
+          )
+        })}
+      </div>
+      {aberto && <div className={cart.ficha}><FichaDoItem item={item} linhas={linhas} aoEditar={aoEditar} adicionais={adicionaisDoItem(cardapio, adicionais, item.sku)} /></div>}
+    </li>
+  )
+}
+
 function rotuloDoEnvio(envioDeFoto, item) {
   if (envioDeFoto.enviando === item.sku) return 'Enviando a foto de ' + item.nome
   if (envioDeFoto.enviado === item.sku) return 'Foto de ' + item.nome + ' enviada'
@@ -283,7 +344,7 @@ export function PorCategoria({ itens, children }) {
 // (seção 9); o toque continua somando, e é o caminho mais rápido.
 function Escolher({
   cardapio, visiveis, linhas, adicionais, pedido, agora, aoEscolher, aoAjustar, envioDeFoto, podeGerir, aoEditar,
-  travada, arrastavel, semDestino,
+  travada, arrastavel, semDestino, variante,
 }) {
   const naComanda = (sku) => quantidadeNoPedido(pedido, sku)
   const mostrar = (item, compacto = false) => {
@@ -294,6 +355,22 @@ function Escolher({
       linhas={linhas} adicionais={adicionais} cardapio={cardapio} novidade={ehNovidade(item, agora)}
       aoEscolher={aoEscolher} aoAjustar={aoAjustar} envioDeFoto={envioDeFoto} podeGerir={podeGerir}
       naComanda={naComanda} aoEditar={aoEditar} travada={travada} arrastavel={arrastavel} semDestino={semDestino} />
+  }
+
+  if (variante === 'cartao') {
+    return (
+      <PorCategoria itens={visiveis}>
+        {(itens) => (
+          <ul className={cart.cartoes}>
+            {agruparApresentacoes(itens).map((grupo) => (
+              <CartaoDoPrato key={grupo.itens[0].sku} itens={grupo.itens} nome={grupo.itens.length === 1 ? grupo.itens[0].nome : grupo.nome}
+                cardapio={cardapio} linhas={linhas} adicionais={adicionais} naComanda={naComanda} novidade={ehNovidade(grupo.itens[0], agora)}
+                aoEscolher={aoEscolher} aoAjustar={aoAjustar} aoEditar={aoEditar} travada={travada} semDestino={semDestino} />
+            ))}
+          </ul>
+        )}
+      </PorCategoria>
+    )
   }
 
   return (
@@ -321,11 +398,12 @@ function Escolher({
  * O "+" soma na conversa de `conversaId`; sem a prop, na conversa aberta. `aoEscolher` e `aoAjustar` trocam
  * esse destino. Sem destino (conversa que não existe, ou só `pedido`), os controles ficam desligados.
  * `arrastavel` exige um DndContext em volta. `children(visiveis)`
- * troca a lista de escolha por outra visão dos pratos filtrados pela mesma busca.
+ * troca a lista de escolha por outra visão dos pratos filtrados pela mesma busca. `variante="cartao"` (#3537 F10b,
+ * só a página do Novo pedido) troca as linhas largas por cartões com foto, cápsulas de porção e disponibilidade.
  */
 export function EscolhaDoCardapio({
   conversaId, pedido, aoEscolher, aoAjustar, arrastavel = false, podeGerir = false, aoEditar, envioDeFoto,
-  acaoSemItens, refDaBusca, children,
+  acaoSemItens, refDaBusca, variante = 'lista', children,
 }) {
   const { cardapio, linhas, adicionais } = useCatalogo()
   const { agora, selecionada, conversas, fonteApi } = useAtendimento()
@@ -387,6 +465,7 @@ export function EscolhaDoCardapio({
             travada={travada}
             arrastavel={arrastavel}
             semDestino={semDestino}
+            variante={variante}
           />
         )}
       </div>

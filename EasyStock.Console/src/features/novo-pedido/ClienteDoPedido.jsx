@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { MOTIVO_SEM_CLIENTE } from '../../aplicacao/montagemSemCliente'
 import { useBuscaDeClientes, useCadastroComSelo } from '../../aplicacao/clienteDoNovoPedido'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
 import { BuscaComSugestoes } from '../../componentes/BuscaComSugestoes'
@@ -41,7 +40,7 @@ export function ClienteDoPedido({ clienteId, nome, cadastro, endereco, aoEscolhe
         {busca.curta && (!clienteId || termo) && <p className={css.apoio}>Digite ao menos 3 letras do nome ou números do telefone.</p>}
         {busca.vazia && <p className={css.apoio} role="status">Nenhum cliente ativo com esta busca.</p>}
         {busca.erro && <p className={css.erro} role="alert">{busca.erro}</p>}
-        <p className={css.atual}>{semCliente ? <span className={css.apoio}>{MOTIVO_SEM_CLIENTE}</span> : <>{temSelo && <span className={css.selo}>{seloDoCadastro(doSelo)}</span>}{nome}</>}</p>
+        {!semCliente && <p className={css.atual}><>{temSelo && <span className={css.selo}>{seloDoCadastro(doSelo)}</span>}{nome}</></p>}
         {semCelular && (
           <div className={css.semCelular}>
             <p className={css.apoio} role="status">{nomeExibido(semCelular)} está sem celular no cadastro.</p>
