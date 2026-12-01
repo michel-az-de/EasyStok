@@ -26,6 +26,10 @@ assert.equal(grupo[3].situacao.vendavel, false, 'a fora do dia não soma')
 assert.deepEqual(opcoesDoCartao([a]).map((o) => o.aviso), [null], 'prato comum igual')
 const comPorcoes = { ...a, porcoes: [{ id: 'p1', rotulo: '600 g', preco: 48, disponivel: true }, { id: 'p2', rotulo: 'Família', preco: 110, disponivel: false }] }
 assert.deepEqual(opcoesDoCartao([comPorcoes]).map((o) => [o.rotulo, o.livre, o.aviso]), [['600 g', true, null], ['Família', false, 'esgotada']], 'prato com porções igual')
+// Décima revisão: o prato avulso mostra o tamanho que o nome não traz; se o nome já traz, não repete.
+assert.equal(opcoesDoCartao([{ ...a, nome: 'Caldo verde', porcao: '500 ml' }])[0].rotulo, '500 ml', 'dois tamanhos com o mesmo nome ficam iguais')
+assert.equal(opcoesDoCartao([{ ...a, nome: 'Caldo verde 500 ml', porcao: '500 ml' }])[0].rotulo, null)
+assert.equal(opcoesDoCartao([{ ...a, nome: 'Caldo verde', porcao: '' }])[0].rotulo, null)
 // Nona revisão: o estado do cartão agrupado é o do melhor tamanho, não o do primeiro da lista.
 assert.equal(itemDoEstado([a, b]).sku, a.sku, 'o primeiro disponível continua valendo')
 assert.equal(itemDoEstado([d, a]).sku, a.sku, 'fora do dia não esconde o tamanho que vende')

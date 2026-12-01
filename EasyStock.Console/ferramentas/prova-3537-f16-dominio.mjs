@@ -86,6 +86,16 @@ await conferir('a janela trata o pedido sem confirmação como incerto', async (
   assert.equal(registrou, false, 'registrou um pedido que pode ser outro')
   assert.ok(r.incerto && /pode ser este ou outro/.test(r.erro) && !r.pedido, JSON.stringify(r)); assert.equal(fechou, 1)
 })
+// Décima revisão: a comanda é de outra pessoa e a conversa já é da janela. Fechar e abrir não resolve; conferir a pessoa, sim.
+await conferir('comanda de c1, conversa e janela de c2: não gera e manda conferir a pessoa', async () => {
+  let posts = 0
+  globalThis.fetch = async (_url, o = {}) => { if ((o.method ?? 'GET') !== 'GET') posts += 1; return json({ data: { pedidoId: 'p1', itens: [] } }) }
+  const pedido = { numero: 1, itens: [{ sku: 'lasanha', qtd: 1 }], janela: 'jan-1|2030-01-01', meio: 'dinheiro-entrega', identidadeProposta: { clienteId: 'c1', vinculoRevisao: 1 } }
+  const acoes = criarAcoesComandaApi({}, { despachar: () => {}, estadoRef: { current: { conversas: [{ id: 'conv', clienteId: 'c2', vinculoRevisao: 2, pedido }] } } })
+  const r = await registrarDaJanela({ acoes, janela: { conversaId: 'conv' }, meio: 'dinheiro-entrega', enviarAoCliente: false, clienteId: 'c2' })
+  assert.equal(posts, 0)
+  assert.match(r.erro, /Confira a pessoa do pedido na ficha/, r.erro)
+})
 for (const [pessoa, esperados] of [['c1', 1], ['c2', 0]]) await conferir(`conversa de c1 e janela de ${pessoa}: ${esperados} POST`, async () => {
   let posts = 0
   globalThis.fetch = async (_url, o = {}) => { if ((o.method ?? 'GET') !== 'GET') posts += 1; return json({ data: { pedidoId: 'p1', itens: [] } }) }

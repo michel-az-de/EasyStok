@@ -429,7 +429,9 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
     gerarPedido: (id, meio = null, enviarAoCliente = true, { enderecoId, clienteId } = {}) => {
       const pedido = pedidoDe(id)
       // A conversa pode passar a outra pessoa com o Novo pedido aberto: o pedido só sai para quem está na tela.
-      if (clienteId && pedido?.identidadeProposta && pedido.identidadeProposta.clienteId !== clienteId) {
+      // `criarPedido` confere a comanda com a conversa; aqui, a conversa com a tela. As duas juntas fecham as três.
+      const dono = estadoRef.current.conversas.find((c) => c.id === id)?.clienteId
+      if (clienteId && dono !== clienteId) {
         return Promise.resolve({ erro: 'Esta conversa agora é de outra pessoa. O pedido não foi registrado. Feche e abra o Novo pedido de novo.' })
       }
       return criarPedido(id, meio, enviarAoCliente, enderecoId && pedido ? { ...pedido, enderecoId } : pedido)
