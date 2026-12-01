@@ -62,10 +62,14 @@
   .listaDoResumo { display: none; }
 }
 @container pedido (min-width: 1100px) {
-  .formulario { contain: size; height: 100%; flex: 0 0 auto; }
-  .tres { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 380px); grid-template-areas: "cardapio centro resumo"; grid-template-rows: minmax(0, 1fr); }
-  .cardapio, .centro { min-height: 0; max-height: 100%; overflow-y: auto; }
-  .resumoFixo { align-self: start; max-height: 100%; overflow-y: auto; }
+  .tres { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 380px); grid-template-areas: "cardapio centro resumo"; }
+}
+/* Na página (corpo rolável) as três colunas ocupam o que sobra da altura, nunca menos de 320 px: se o topo (comanda, aviso)
+   crescer, o corpo da página rola e as colunas não encolhem a zero. No Balcão (Modal) a altura é natural e o Modal rola. */
+@container pedido (min-width: 1100px) {
+  [data-corpo-da-pagina] .tres { contain: size; flex: 1 1 auto; min-height: 320px; grid-template-rows: minmax(0, 1fr); }
+  [data-corpo-da-pagina] .cardapio, [data-corpo-da-pagina] .centro { min-height: 0; max-height: 100%; overflow-y: auto; }
+  [data-corpo-da-pagina] .resumoFixo { align-self: start; max-height: 100%; overflow-y: auto; }
 }
 
 /* #3537 F5/F8c: comanda aberta do cliente, a decisão que trava o pedido: cores de alerta, sem borda so a esquerda (D14). */
