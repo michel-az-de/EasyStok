@@ -36,7 +36,7 @@ function lojaDeProva() {
     { produtoId: 'caixa', nome: 'Caixa', unidade: 'Un', saldo: 10, custo: 1.5, receitas: 1, embalagem: true },
   ]
   const detalhes = { 'produto-0': [{ insumoId: 'farinha', insumo: 'Farinha', quantidade: 200, unidade: 'G', custo: 2 }, { insumoId: 'caixa', insumo: 'Caixa', quantidade: 1, unidade: 'Un', custo: 1.5 }] }
-  return { pratos, receitas, insumos, detalhes, escritas: [], falhaSalvar: false, falhaInsumo: false, portao: null }
+  return { pratos, receitas, insumos, detalhes, escritas: [], falhaSalvar: false, falhaInsumo: false, portao: null, portaoInsumo: null }
 }
 
 async function abrir(navegador, largura, altura, { editar = true, direta = false } = {}) {
@@ -52,6 +52,7 @@ async function abrir(navegador, largura, altura, { editar = true, direta = false
       const corpo = r.request().postDataJSON?.() ?? null
       loja.escritas.push({ metodo, caminho, corpo })
       if (metodo === 'POST' && caminho.endsWith('/producao/insumos')) {
+        if (loja.portaoInsumo) await loja.portaoInsumo
         if (loja.falhaInsumo) return falha(400, 'Já existe um insumo com esse nome.')
         loja.insumos.push({ produtoId: 'ins-novo', nome: corpo.nome, unidade: corpo.unidade, saldo: corpo.saldoInicial ?? 0, custo: corpo.custo, receitas: 0 })
         return ok({ produtoId: 'ins-novo' })
@@ -271,7 +272,11 @@ async function janelaDeReceita(navegador, largura, altura) {
   cobrar(await novo.getByRole('textbox', { name: 'Nome do insumo' }).inputValue() === 'Tomate', `${nome}: erro do insumo fica na janela`)
   loja.falhaInsumo = false
   const antes = loja.escritas.filter((e) => e.caminho.endsWith('/composicao')).length
-  await novo.getByRole('textbox', { name: 'Tem hoje (opcional)' }).press('Enter'); await novo.waitFor({ state: 'detached' }); await s.pausa()
+  let criarJa
+  loja.portaoInsumo = new Promise((r) => { criarJa = r })
+  await novo.getByRole('textbox', { name: 'Tem hoje (opcional)' }).press('Enter'); await s.pausa()
+  cobrar(await s.insumo(0).isDisabled(), `${nome}: enquanto cria o insumo, a escolha da linha não muda por baixo`)
+  loja.portaoInsumo = null; criarJa(); await novo.waitFor({ state: 'detached' }); await s.pausa()
   const criado = loja.escritas.filter((e) => e.caminho.endsWith('/producao/insumos')).at(-1)?.corpo
   cobrar(criado?.nome === 'Tomate' && criado.unidade === 'G' && criado.custo === 0.01 && criado.saldoInicial === 500, `${nome}: insumo criado com o preço da compra (${JSON.stringify(criado)})`)
   cobrar(await s.insumo(0).inputValue() === 'ins-novo' && await s.rendimento().inputValue() === '3' && loja.escritas.filter((e) => e.caminho.endsWith('/composicao')).length === antes, `${nome}: seleciona o criado, preserva o rascunho e não grava a receita`)

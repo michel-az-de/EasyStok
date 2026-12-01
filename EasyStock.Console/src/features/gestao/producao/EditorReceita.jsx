@@ -206,10 +206,10 @@ export function EditorReceita({
       <form className={`${css.aba} ${css.editorReceita}`} onSubmit={(e) => { e.preventDefault(); salvar(aoFechar) }} aria-label={`Receita de ${prato.nome}`}>
         <div className={`${css.campos} ${css.rendimentoDaReceita}`}>
           <CampoTexto rotulo="Rendimento" dica={`Quanto a receita rende, em ${rotuloDoRendimento(unidade)}`}
-            disabled={salvando} inputMode="decimal" value={rendimento} onChange={(e) => setRendimento(e.target.value)}
+            disabled={parado} inputMode="decimal" value={rendimento} onChange={(e) => setRendimento(e.target.value)}
                 onFocus={(e) => e.target.select()} />
           <CampoSelecao rotulo="Rende em" dica="Em peso, a baixa acompanha o tamanho da porção"
-            disabled={salvando} value={unidade} onChange={(e) => setUnidade(e.target.value)}
+            disabled={parado} value={unidade} onChange={(e) => setUnidade(e.target.value)}
             opcoes={unidadesDoRendimento} />
         </div>
         {orientacoes.map((texto) => <p key={texto} className={css.aviso}>{texto}</p>)}
@@ -227,11 +227,11 @@ export function EditorReceita({
             const custo = custoDa.get(l.chave)
             return (
               <li key={l.chave} data-linha={l.chave} className={`${css.campos} ${css.formulario} ${css.linhaReceita}`}>
-                <CampoSelecao disabled={salvando} rotulo={l.insumo && !l.insumoId ? `Insumo para ${l.insumo}` : 'Insumo'} value={l.insumoId} onChange={mudar(l.chave, 'insumoId')}
+                <CampoSelecao disabled={parado} rotulo={l.insumo && !l.insumoId ? `Insumo para ${l.insumo}` : 'Insumo'} value={l.insumoId} onChange={mudar(l.chave, 'insumoId')}
                   opcoes={[{ valor: '', rotulo: 'Escolha o insumo' }, ...insumos.map((s) => ({ valor: s.id, rotulo: s.nome })),
                     ...(l.insumoId && !insumo ? [{ valor: l.insumoId, rotulo: l.insumo }] : [])]} />
-                <CampoTexto disabled={salvando} rotulo="Quantidade" inputMode="decimal" value={l.quantidade} onChange={mudar(l.chave, 'quantidade')} />
-                <CampoSelecao disabled={salvando} rotulo="Unidade" value={l.unidade} onChange={mudar(l.chave, 'unidade')}
+                <CampoTexto disabled={parado} rotulo="Quantidade" inputMode="decimal" value={l.quantidade} onChange={mudar(l.chave, 'quantidade')} />
+                <CampoSelecao disabled={parado} rotulo="Unidade" value={l.unidade} onChange={mudar(l.chave, 'unidade')}
                   opcoes={[...(l.unidade ? [] : [{ valor: '', rotulo: 'Conferir unidade' }]),
                     ...unidadesDaFamilia(conhecidos.find((s) => s.id === l.insumoId)?.unidade, l.unidade).map((u) => ({ valor: u, rotulo: rotuloDaUnidade(u) }))]} />
                 <div className={css.rodapeForm}>
@@ -240,7 +240,7 @@ export function EditorReceita({
                     {custo != null && custos.total > 0 && <span>{(custo / custos.total * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do custo</span>}
                     {insumo && <span>{Number.isFinite(insumo.saldo) ? `Em estoque: ${quantidadeDaReceita(insumo.saldo)} ${rotuloDaUnidade(insumo.unidade)}` : 'Saldo não conhecido'}</span>}
                   </span>
-                  <Botao variante="texto" icone="lixeira" disabled={salvando} aria-label={`Remover insumo ${i + 1} da receita`} onClick={() => setLinhas((atual) => atual.filter((x) => x.chave !== l.chave))}>Remover insumo</Botao>
+                  <Botao variante="texto" icone="lixeira" disabled={parado} aria-label={`Remover insumo ${i + 1} da receita`} onClick={() => setLinhas((atual) => atual.filter((x) => x.chave !== l.chave))}>Remover insumo</Botao>
                 </div>
               </li>
             )
@@ -248,7 +248,7 @@ export function EditorReceita({
         </ul>
         {semInsumos && <p className={css.descricao}>Nenhum insumo cadastrado ainda. Crie o primeiro aqui para montar a receita.</p>}
         <div className={css.acoesDosInsumos}>
-          <Botao icone="plus" disabled={salvando} onClick={maisUm}>Mais um insumo</Botao>
+          <Botao icone="plus" disabled={parado} onClick={maisUm}>Mais um insumo</Botao>
           {/* #2362: sem insumo, salvar não leva a nada; a ação principal é criar um, aqui mesmo. */}
           {!novo && <Botao data-novo-insumo variante={semInsumos ? 'primario' : 'secundario'} disabled={parado}
             onClick={() => { setNovo(INSUMO_NOVO); setErroDoNovo(null); focoPedido.current = '[data-grupo-novo] input' }}>Novo insumo</Botao>}
