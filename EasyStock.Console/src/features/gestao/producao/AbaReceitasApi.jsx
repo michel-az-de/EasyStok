@@ -4,13 +4,14 @@ import { Botao } from '../../../componentes/Botao'
 import { Vazio } from '../../../componentes/Vazio'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
-import { Icone } from '../../../componentes/Icone'
 import { useReceitasApi } from '../../../aplicacao/useReceitasApi'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { lerReceita, orientacoesDaReceita, progressoDasReceitas, receitaEmBranco, rotuloDoRendimento, temReceita, textoDoProgresso, UNIDADES_RECEITA, UNIDADES_RENDIMENTO } from '../../../aplicacao/receitas'
 import { lerInsumos, rotuloDaUnidade } from '../../../aplicacao/insumos'
 import { custoDoRascunho, rascunhoDaSugestao } from '../../../aplicacao/calculosReceita'
 import { PesquisaReceitaIa } from './PesquisaProducao'
+import { CelulasDaAnalise, FiltrosDasReceitas, ResumoDasReceitas } from './PainelDasReceitas'
+import { analisarReceitas, filtrarAnalises, ordenarAnalises, resumoDasReceitas, VISTA_INICIAL } from '../../../dominio/analiseDeReceitas'
 import { moeda } from '../../../dominio/formato'
 import { hashDoModulo } from '../../../dominio/modulos'
 import css from '../cardapio/abaCardapio.module.css'
@@ -23,10 +24,7 @@ import botaoCss from '../../../componentes/Botao.module.css'
 // é a receita. Gravar é do Gerente. D-M2-01 (#1499): o prato marcado baixa os insumos ao produzir.
 // M1.4e (#1552): a receita pode render em porções ou em peso; em peso, a baixa acompanha o tamanho da porção.
 // #2235 (banca A1-A3): todo prato do cardápio aparece; o ainda sem estoque é ligado ao salvar a receita.
-// Um estado só por prato: "Sem receita" ou o custo.
-const custoPor = (r) => (r.custoPorRendimento == null
-  ? 'Custo incompleto (insumo sem custo)'
-  : `${moeda(r.custoPorRendimento)} por ${r.unidadeRendimento === 'Un' ? 'porção' : rotuloDoRendimento(r.unidadeRendimento)}`)
+// #3555: a lista traz venda, custo e margem (`dominio/analiseDeReceitas`), com resumo, busca, filtro e ordem.
 
 function EditorReceita({ prato, aoSalvar, aoFechar, podeEditar, aviso, aoFecharAviso }) {
   const [detalhe, setDetalhe] = useState(null)
@@ -161,6 +159,12 @@ export function AbaReceitasApi() {
   const [avisoDaEdicao, setAvisoDaEdicao] = useState(null)
   const avisoNoEditor = editando !== null && editando === avisoDaEdicao
   const progresso = progressoDasReceitas(gestao.receitas)
+  const [vista, setVista] = useState(VISTA_INICIAL)
+  const analises = analisarReceitas(gestao.receitas, gestao.cardapio.pratos)
+  const resumo = resumoDasReceitas(analises)
+  const visiveis = ordenarAnalises(filtrarAnalises(analises, vista), vista.ordem)
+  const aberta = gestao.receitas.find((r) => r.sku === editando)
+  const mudarVista = (mudanca) => setVista((atual) => ({ ...atual, ...mudanca }))
 
   const trocarEditor = (sku) => {
     setAvisoDaEdicao(null)
@@ -197,7 +201,12 @@ export function AbaReceitasApi() {
       <p className={`${css.descricao} ${css.comContagem}`}>
         {progresso.total > 0 && <strong aria-live="polite">{textoDoProgresso(progresso)} </strong>}
         Monte a receita de cada prato do cardápio (rendimento e insumos) para calcular o custo por porção e poder baixar os insumos ao produzir.
+        {resumo.receitasBase < resumo.total && ` ${resumo.receitasBase} ${resumo.receitasBase === 1 ? 'receita-base cobre' : 'receitas-base cobrem'} os ${resumo.total} pratos.`}
       </p>
+      {gestao.cardapio.estado === 'erro' && gestao.receitas.length > 0 && <p className={css.aviso} role="alert">
+        Preço e tamanho dos pratos não carregaram, e a venda e a margem podem faltar. {gestao.cardapio.erro}
+        {' '}<Botao variante="texto" icone="refresh-cw" onClick={gestao.recarregarCardapio}>Tentar de novo</Botao>
+      </p>}
       {!podeEditar && <p className={css.descricao}>Seu perfil permite apenas consultar as receitas.</p>}
       {gestao.aviso && !avisoNoEditor && (
         <p className={css.aviso} role="alert">
@@ -209,58 +218,59 @@ export function AbaReceitasApi() {
           Cadastre os pratos em <a className={css.link} href={hashDoModulo('cardapio', 'itens')}>Itens do cardápio</a> e volte para montar a receita de cada um.
         </Vazio>
       ) : (
-        // #2439: tabela com o rendimento, a situação e as ações alinhados em colunas.
-        <div className={`${tabela.moldura} ${tabela.receitas}`}>
-          <table className={tabela.tabela} aria-label="Receitas por prato">
-            <thead><tr><th scope="col">Prato</th><th scope="col">Rendimento</th><th scope="col">Situação</th><th scope="col" className={tabela.colunaAcoes}>Ações</th></tr></thead>
-            <tbody>
-              {gestao.receitas.map((r) => (
-                <tr key={r.sku}>
-                  <td>
-                    <span className={tabela.nome}>{r.nome}</span>
-                    {temReceita(r) && <span className={tabela.apoio}>{`${r.linhas} ${r.linhas === 1 ? 'insumo' : 'insumos'}`}</span>}
-                  </td>
-                  <td data-rotulo="Rendimento" className={tabela.valor}>
-                    {temReceita(r) ? `${r.rendimento} ${rotuloDoRendimento(r.unidadeRendimento)}` : null /* #2792: a coluna Situação já diz "Sem receita" */}
-                  </td>
-                  <td data-rotulo="Situação">
-                    <span>
-                      {temReceita(r)
-                        ? <span className={`${tabela.situacao} ${r.custoPorRendimento == null ? tabela.tomAtencao : tabela.tomOk}`}>
-                          <Icone nome={r.custoPorRendimento == null ? 'alerta' : 'check'} />{custoPor(r)}
-                        </span>
-                        : <span className={`${tabela.situacao} ${tabela.tomNeutro}`}><Icone nome="nota" />Sem receita</span>}
-                      {r.baixaAutomatica && <span className={tabela.apoio}>Baixa insumos ao produzir</span>}
-                    </span>
-                  </td>
-                  <td className={tabela.colunaAcoes}>
-                    <div className={`${tabela.acoes} ${tabela.acoesFixas}`}>
-                      {(podeEditar || temReceita(r)) && (
-                        <Botao variante={podeEditar && r.sku === progresso.proximo ? 'primario' : 'secundario'} disabled={salvando}
-                          icone={!podeEditar ? 'nota' : temReceita(r) ? 'lapis' : 'mais'} aria-expanded={editando === r.sku}
-                          aria-label={`${!podeEditar ? 'Ver receita' : temReceita(r) ? 'Editar receita' : 'Montar receita'} de ${r.nome}`}
-                          onClick={() => trocarEditor(editando === r.sku ? null : r.sku)}>
-                          {!podeEditar ? 'Ver receita' : temReceita(r) ? 'Editar receita' : 'Montar receita'}
-                        </Botao>
-                      )}
-                      {podeEditar && temReceita(r) && (
-                        <Botao variante="texto" disabled={salvando} onClick={() => { setAvisoDaEdicao(null); gestao.marcarBaixa(r.produtoId, !r.baixaAutomatica) }}>
-                          {r.baixaAutomatica ? 'Parar de baixar insumos' : 'Baixar insumos ao produzir'}
-                        </Botao>
-                      )}
-                    </div>
-                    {editando === r.sku && (
-                      <Modal titulo={`Receita de ${r.nome}`} aoFechar={salvando ? undefined : () => trocarEditor(null)} largura="min(900px, calc(100vw - 24px))">
-                      <EditorReceita prato={r} aoSalvar={salvarReceita} aoFechar={() => trocarEditor(null)} podeEditar={podeEditar}
-                        aviso={avisoNoEditor ? gestao.aviso : null} aoFecharAviso={gestao.fecharAviso} />
-                      </Modal>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        // #2439: tabela com os números alinhados em colunas. #3555: venda, custo e margem, com resumo e filtros acima.
+        <div className={tabela.painel}>
+          <ResumoDasReceitas resumo={resumo} aoAplicar={(mudanca) => setVista({ ...VISTA_INICIAL, ...mudanca })} />
+          <FiltrosDasReceitas analises={analises} vista={vista} aoMudar={mudarVista} />
+          {visiveis.length === 0 ? (
+            <Vazio variante="linha" role="status" titulo="Nenhum prato com essa busca ou filtro."
+              acao={<Botao variante="texto" icone="x" onClick={() => setVista(VISTA_INICIAL)}>Limpar busca e filtro</Botao>} />
+          ) : (
+            <div className={`${tabela.moldura} ${tabela.receitas}`}>
+              <table className={tabela.tabela} aria-label="Receitas por prato">
+                <thead><tr>
+                  <th scope="col">Prato</th><th scope="col" className={tabela.numero}>Venda</th><th scope="col" className={tabela.numero}>Custo</th>
+                  <th scope="col" className={tabela.numero} title="Preço de venda menos o custo dos insumos">Margem <span className={tabela.soInsumos}>(só insumos)</span></th>
+                  <th scope="col" className={tabela.colunaAcoes}>Ações</th>
+                </tr></thead>
+                <tbody>
+                  {visiveis.map((analise) => {
+                    const r = analise.receita
+                    return (
+                      <tr key={r.sku}>
+                        <CelulasDaAnalise analise={analise} cardapioPendente={gestao.cardapio.estado === 'carregando'} />
+                        <td className={tabela.colunaAcoes}>
+                          <div className={`${tabela.acoes} ${tabela.acoesFixas}`}>
+                            {(podeEditar || temReceita(r)) && (
+                              <Botao variante={podeEditar && r.sku === progresso.proximo ? 'primario' : 'secundario'} disabled={salvando}
+                                icone={!podeEditar ? 'nota' : temReceita(r) ? 'lapis' : 'mais'} aria-haspopup="dialog"
+                                aria-label={`${!podeEditar ? 'Ver receita' : temReceita(r) ? 'Editar receita' : 'Montar receita'} de ${r.nome}`}
+                                onClick={() => trocarEditor(r.sku)}>
+                                {!podeEditar ? 'Ver receita' : temReceita(r) ? 'Editar receita' : 'Montar receita'}
+                              </Botao>
+                            )}
+                            {podeEditar && temReceita(r) && (
+                              <Botao variante="texto" disabled={salvando} onClick={() => { setAvisoDaEdicao(null); gestao.marcarBaixa(r.produtoId, !r.baixaAutomatica) }}>
+                                {r.baixaAutomatica ? 'Parar de baixar insumos' : 'Baixar insumos ao produzir'}
+                              </Botao>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
+      )}
+      {/* #3555: uma janela só, fora da tabela: não herda o alinhamento da coluna de ações nem fecha com o filtro. */}
+      {aberta && (
+        <Modal key={aberta.sku} titulo={`Receita de ${aberta.nome}`} aoFechar={salvando ? undefined : () => trocarEditor(null)} largura="min(900px, calc(100vw - 24px))">
+          <EditorReceita prato={aberta} aoSalvar={salvarReceita} aoFechar={() => trocarEditor(null)} podeEditar={podeEditar}
+            aviso={avisoNoEditor ? gestao.aviso : null} aoFecharAviso={gestao.fecharAviso} />
+        </Modal>
       )}
     </div>
   )

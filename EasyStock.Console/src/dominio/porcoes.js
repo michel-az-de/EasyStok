@@ -49,16 +49,20 @@ export function corpoDasPorcoes(linhas) {
 const PESO = /^\D*(\d+(?:[.,]\d+)?)\s*(kg|quilos?|gramas?|gr|g)(?![a-zà-ú])/i
 const PESO_MINIMO_G = 5
 const PESO_MAXIMO_G = 20000
-function gramasDoTexto(texto) {
-  const achado = PESO.exec(String(texto ?? ''))
+// #3555: o volume ("250 ml", "1 L") segue a mesma leitura; `grande` é a unidade que vale mil da base (kg, litro).
+const VOLUME = /^\D*(\d+(?:[.,]\d+)?)\s*(ml|mililitros?|litros?|l)(?![a-zà-ú])/i
+function medidaDoTexto(texto, padrao, grande) {
+  const achado = padrao.exec(String(texto ?? ''))
   if (!achado) return null
   const [, numero, unidade] = achado
-  const emQuilos = /^(k|q)/i.test(unidade)
-  const valor = !emQuilos && /^\d{1,3}\.\d{3}$/.test(numero) ? Number(numero.replace('.', '')) : Number(numero.replace(',', '.'))
+  const emMil = grande.test(unidade)
+  const valor = !emMil && /^\d{1,3}\.\d{3}$/.test(numero) ? Number(numero.replace('.', '')) : Number(numero.replace(',', '.'))
   // 1,1 × 1000 dá 1100,0000000000002 em ponto flutuante: quilo arredonda ao grama; grama tem de vir inteiro.
-  const gramas = emQuilos ? Math.round(valor * 1000) : valor
-  return Number.isInteger(gramas) && gramas >= PESO_MINIMO_G && gramas <= PESO_MAXIMO_G ? gramas : null
+  const naBase = emMil ? Math.round(valor * 1000) : valor
+  return Number.isInteger(naBase) && naBase >= PESO_MINIMO_G && naBase <= PESO_MAXIMO_G ? naBase : null
 }
+const gramasDoTexto = (texto) => medidaDoTexto(texto, PESO, /^(k|q)/i)
+export const mililitrosDoTexto = (texto) => medidaDoTexto(texto, VOLUME, /^l/i)
 export const gramasDaPorcao = (porcao) => gramasDoTexto(porcao?.peso) ?? gramasDoTexto(porcao?.rotulo)
 
 // O peso de uma porção do prato, para o planejamento: o da porção padrão (ou da primeira) e, em prato

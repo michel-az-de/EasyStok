@@ -1,6 +1,9 @@
 import { detalheDaReceitaDaApi, ligarPratoAoEstoque, marcarBaixaAutomatica, obterReceita, receitaDaApi, listarReceitas, salvarReceita } from '../infra/api/producaoApi'
 import { numeroDaReceita } from './calculosReceita'
+import { rotuloDaUnidade } from './insumos'
 import { avisarMudancaNaProducao } from './mudancasDaProducao'
+import { itemGestaoDaApi, listarGestao } from '../infra/api/cardapioApi'
+import { temReceita } from '../dominio/analiseDeReceitas'
 
 // Receitas no modo API (M2.4a, #1498). A receita é gravada inteira (o EasyStok substitui as linhas
 // numa transação e guarda o diff). Valida antes o que a API recusaria, para avisar em português.
@@ -13,7 +16,7 @@ export const UNIDADES_RENDIMENTO = [
   { valor: 'Kg', rotulo: 'kg' },
   { valor: 'G', rotulo: 'g' },
 ]
-export const rotuloDoRendimento = (unidade) => UNIDADES_RENDIMENTO.find((u) => u.valor === unidade)?.rotulo ?? unidade
+export const rotuloDoRendimento = (unidade) => UNIDADES_RENDIMENTO.find((u) => u.valor === unidade)?.rotulo ?? rotuloDaUnidade(unidade)
 
 // O que a receita deste prato ainda não acompanha no tamanho da porção, dito onde ela resolve.
 export function orientacoesDaReceita({ prato, unidadeRendimento, linhas = [], insumos = [] }) {
@@ -45,6 +48,9 @@ export function orientacoesDaReceita({ prato, unidadeRendimento, linhas = [], in
 export const lerReceitas = async () => ((await listarReceitas()) ?? []).map(receitaDaApi)
 export const lerReceita = async (produtoId) => detalheDaReceitaDaApi(await obterReceita(produtoId))
 
+// #3555: preço e tamanho dos pratos, para a venda e a margem na lista de Receitas.
+export const lerPratosDoCardapio = async () => ((await listarGestao()) ?? []).map(itemGestaoDaApi)
+
 // #2235 (banca A1): o prato do cardápio ainda sem estoque abre com a receita em branco. O produto de
 // estoque só nasce ao salvar a receita: abrir e fechar não deixa nada no estoque.
 export const receitaEmBranco = (prato) => ({
@@ -53,7 +59,7 @@ export const receitaEmBranco = (prato) => ({
 })
 
 // #2235 (banca A1-A3): quantos pratos já têm receita e qual o próximo a montar.
-export const temReceita = (r) => (r?.linhas ?? 0) > 0
+export { temReceita }
 export function progressoDasReceitas(receitas = []) {
   const comReceita = receitas.filter(temReceita).length
   return { comReceita, total: receitas.length, proximo: receitas.find((r) => !temReceita(r))?.sku ?? null }
