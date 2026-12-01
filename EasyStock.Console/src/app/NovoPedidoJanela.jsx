@@ -67,7 +67,8 @@ const aplicarEscolhas = (acoes, id, { janela, meio, trocoPara }) => {
   if (meio !== undefined) acoes.escolherMeioPagamento?.(id, meio)
   if (trocoPara !== undefined) acoes.definirTroco?.(id, trocoPara)
 }
-const soPreenchidas = (escolhas) => Object.fromEntries(Object.entries(escolhas).filter(([, valor]) => valor))
+// #3537 F14: a montagem que volta vale inteira: o vazio dela limpa o que sobrou na comanda (sem chamar a ação à toa).
+const oQueMuda = (escolhas, atual) => Object.fromEntries(Object.entries(escolhas).filter(([campo, valor]) => valor || atual?.[campo]))
 
 export function NovoPedidoJanela() {
   const { janelaDoPedido, conversas } = useAtendimento()
@@ -225,7 +226,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
       setPendentes((feitas) => ({ ...escolhas, ...feitas }))
       if (guardado !== proprias && !guardadaSemCliente.current) guardarEscolhas({ ...escolhas, ...pendentes })
     } else {
-      aplicarEscolhas(acoes, janela.conversaId, soPreenchidas(escolhas))
+      aplicarEscolhas(acoes, janela.conversaId, oQueMuda(escolhas, conversa.pedido))
       if (!semCliente) apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
     }
     setAvisos([...volta.avisos, ...(avisoDaSoma ? [avisoDaSoma] : [])])
@@ -250,7 +251,10 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     gravarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId), { clienteId: janela.clienteId, nome: janela.nome, itens: [], ...escolhas, base }, { semItens: true })
   }
   const mudarPendentes = (mudanca) => {
-    const novas = { ...pendentes, ...mudanca }
+    // #3537 F14: a cópia leva sempre as três escolhas da tela; parcial, ela apagava as outras ao reabrir. Antes de a
+    // montagem voltar, a tela ainda não mostra tudo: aí só a mudança conta.
+    const naTela = restaurado.current ? { janela: pedido.janela ?? null, meio: pedido.meio ?? null, trocoPara: pedido.trocoPara ?? null } : pendentes
+    const novas = { ...naTela, ...mudanca }
     setPendentes(novas)
     guardarEscolhas(novas)
     // #3537 F13: a comanda vazia que já existe acompanha; senão o valor desfeito voltaria dela ao reabrir.
@@ -415,7 +419,6 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   }
   function descartar() {
     apagarRascunhoDoPedido(sessao, chaveDoRascunho)
-    if (!semCliente) apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
     if (!conversa.pedido?.pedidoId) aplicarEscolhas(acoes, janela.conversaId, { janela: null, meio: null, trocoPara: null })
     for (const linha of itens) acoes.removerItem(janela.conversaId, chaveDaLinha(linha))
     fechar()
