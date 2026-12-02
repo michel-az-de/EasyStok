@@ -22,8 +22,8 @@ import assert from 'node:assert/strict'
 import { transformWithOxc } from 'vite'
 
 const telasCompiladas = new Map()
-// #2078: o modal do fechamento e o gesto da loja também rodam de verdade (avisos, foco, Esc, permissão). // #2258 (F3): ValorDoResumo roda de verdade, senão virava só um nome na árvore
-for (const caminho of ['features/gestao/producao/AbaProducaoDoDiaApi', 'features/gestao/caixa/AbaCaixaApi', 'features/gestao/caixa/ModalFecharCaixa', 'features/gestao/caixa/ValorDoResumo', 'features/loja/GestoLoja']) {
+// #2078: o modal do fechamento e o gesto da loja também rodam de verdade (avisos, foco, Esc, permissão). // #2258 (F3): ValorDoResumo roda de verdade, senão virava só um nome na árvore. #3574: o painel do caixa também
+for (const caminho of ['features/gestao/producao/AbaProducaoDoDiaApi', 'features/gestao/caixa/AbaCaixaApi', 'features/gestao/caixa/ModalFecharCaixa', 'features/gestao/caixa/ValorDoResumo', 'features/gestao/caixa/PainelDoCaixa', 'features/loja/GestoLoja']) {
   const url = new URL(`../src/${caminho}.jsx`, import.meta.url)
   telasCompiladas.set(url.href, (await transformWithOxc(readFileSync(url, 'utf8'), url.pathname, { jsx: { runtime: 'automatic' } })).code)
 }
