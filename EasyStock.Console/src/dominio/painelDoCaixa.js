@@ -170,5 +170,16 @@ export function contagemPorTipo(lista) {
   return { todos: l.length, entradas: l.filter(ehEntrada).length, saidas: l.filter(ehSaida).length, pedidos: l.filter(ehPedido).length, estornados: l.filter(ehEstornado).length }
 }
 
+// #3586: o filtro escolhido guarda a data do dia; na virada do dia a lista volta inteira.
+export const filtroDoDia = (escolha, data) => (escolha?.data === data ? escolha.filtro : {})
+export const escolherFiltro = (escolha, data, mudar) => ({
+  data, filtro: typeof mudar === 'function' ? mudar(filtroDoDia(escolha, data)) : mudar,
+})
+// Tipo que ficou sem lançamento (a única saída estornada, por exemplo) sai do filtro guardado: senão a lista
+// voltaria sozinha a ele quando chegasse um lançamento novo. Sem mudança, devolve o mesmo objeto.
+export const filtroSemTipoOrfao = (filtro, contagem) => (filtro.tipo && !contagem[filtro.tipo] ? { ...filtro, tipo: null } : filtro)
+// O gráfico dos 7 dias só desenha com algum dia de movimento: sete traços zerados não dizem nada.
+export const semanaTemMovimento = (linhas) => diasComMovimento(linhas) > 0
+
 export const rotuloDaHora = (h) => `${String(h).padStart(2, '0')}h`
 export { rotuloDaForma }

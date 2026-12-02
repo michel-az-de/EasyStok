@@ -31,7 +31,8 @@ import {
   horaCurta, lerMoeda, moeda, moedaAltaDemais, plural,
 } from '../../../dominio/formato'
 import {
-  comparacaoDoDia, contagemPorTipo, filtrarLancamentos, formasDeEntrada, maiorSaida, mediaDoFluxo, pagamentosDoDia, ritmoPorHora, rotuloDaForma,
+  comparacaoDoDia, contagemPorTipo, escolherFiltro, filtrarLancamentos, filtroDoDia, filtroSemTipoOrfao, formasDeEntrada, maiorSaida, mediaDoFluxo,
+  pagamentosDoDia, ritmoPorHora, rotuloDaForma, semanaTemMovimento,
 } from '../../../dominio/painelDoCaixa'
 import { ComoEntrou, FaixaDoCaixa, FiltroDosLancamentos, GraficoDaSemana, RitmoDoDia } from './PainelDoCaixa'
 import { PromptEstorno } from './PromptEstorno'
@@ -239,16 +240,15 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
 
 const LANCAMENTOS_DE_INICIO = 15
 // #3574: a lista filtra por tipo (abas com contagem) e pelo que se escolheu no gráfico (hora, forma).
-function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro: escolhido, aoFiltrar }) {
+function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar }) {
   const { agora } = useAtendimento()
   const { estornarMovimentoCaixa } = useAcoes()
   const [estornando, setEstornando] = useState(null)
   // #1474: movimentos e pagamentos numa lista só, na ordem da hora.
   const [todosVisiveis, setTodosVisiveis] = useState(false)
   const todos = lancamentosEmOrdem(dia)
+  // O tipo sem lançamento já chega fora do filtro (#3586, AbaCaixaApi).
   const contagem = contagemPorTipo(todos)
-  // Tipo que ficou sem lançamento (o estorno desfeito, por exemplo) some das abas: a lista volta a Todos.
-  const filtro = escolhido.tipo && !contagem[escolhido.tipo] ? { ...escolhido, tipo: null } : escolhido
   const filtrados = filtrarLancamentos(todos, filtro)
   // #3574: num dia de 40 lançamentos a lista empurrava os 7 dias para longe; os 15 mais recentes primeiro.
   const lancamentos = todosVisiveis ? filtrados : filtrados.slice(0, LANCAMENTOS_DE_INICIO)
@@ -444,7 +444,7 @@ function FluxoDaSemana({ hoje, anteriores }) {
           O caixa está aberto desde {diaMes(desde)}: a primeira linha soma tudo desde a abertura. O que entrou em {diaMes(desde)} antes de abrir o caixa não aparece nesta tabela.
         </p>
       )}
-      {anteriores.estado === 'ok' && <GraficoDaSemana linhas={linhas} media={mediaDoFluxo(linhas.slice(1))} />}
+      {anteriores.estado === 'ok' && semanaTemMovimento(linhas) && <GraficoDaSemana linhas={linhas} media={mediaDoFluxo(linhas.slice(1))} />}
       <div className={css.rolagemFluxo}>
         <table className={css.fluxo}>
           <caption>Entrou e saiu não contam suprimento e sangria, que só trocam o dinheiro de lugar.</caption>
@@ -493,14 +493,14 @@ export function AbaCaixaApi() {
   const caixa = useCaixaDoDiaApi({ fechamentos: 7 })
   // #3574: os 6 dias anteriores servem à tabela e ao painel (média, ritmo). Lidos aqui, antes dos retornos de carga.
   const anteriores = useFluxoDeCaixaApi(caixa.dia?.data ?? null, 6, `${caixa.dia?.esquecidoAberto}|${caixa.dia?.abertoDesde ?? ''}`)
-  // O filtro vale para o dia em que foi escolhido: na virada do dia a lista volta inteira.
+  // O filtro vale para o dia em que foi escolhido (#3586): na virada do dia a lista volta inteira.
   const dataDoDia = caixa.dia?.data ?? null
   const [escolha, setEscolha] = useState({ data: null, filtro: {} })
-  const filtro = escolha.data === dataDoDia ? escolha.filtro : {}
-  const setFiltro = (mudar) => setEscolha((e) => {
-    const atual = e.data === dataDoDia ? e.filtro : {}
-    return { data: dataDoDia, filtro: typeof mudar === 'function' ? mudar(atual) : mudar }
-  })
+  const guardado = filtroDoDia(escolha, dataDoDia)
+  const filtro = caixa.dia ? filtroSemTipoOrfao(guardado, contagemPorTipo(lancamentosEmOrdem(caixa.dia))) : guardado
+  // Tipo que ficou sem lançamento sai também do estado (ajuste durante a renderização, o padrão do React para isso).
+  if (filtro !== guardado) setEscolha(escolherFiltro(escolha, dataDoDia, filtro))
+  const setFiltro = (mudar) => setEscolha((e) => escolherFiltro(e, dataDoDia, mudar))
   // #2275: o aviso soma o mesmo período dos totais: o dia, ou desde a abertura no caixa esquecido aberto.
   const inicioDevolucoes = caixa.dia?.esquecidoAberto && caixa.dia?.abertoDesde ? caixa.dia.abertoDesde : caixa.dia?.data
   // #2267: o pagamento do pedido cancelado está nos totais; o aviso diz que ele não é da loja.
