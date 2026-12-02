@@ -606,6 +606,42 @@ public class CaixaUseCasesTests
         await _repo.Received(1).AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
     }
 
+    // ─── #3592: o lançamento do aparelho entra uma vez no caixa ───
+
+    private RegistrarMovimentoCaixaUseCase UcRegistrar() => new(_repo, _uow,
+        new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+        Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
+
+    [Fact]
+    public async Task RegistrarMovimento_MobileComReferenciaJaGravada_DevolveOExistenteSemGravar()
+    {
+        var empresaId = Guid.NewGuid();
+        var existente = MovimentoCaixa.Criar(empresaId, "entrada", 30m);
+        _repo.GetMovimentoAtivoPorReferenciaAsync(empresaId, "mobile:c1", Arg.Any<CancellationToken>()).Returns(existente);
+
+        var r = await UcRegistrar().ExecuteAsync(new RegistrarMovimentoCaixaCommand(empresaId, "entrada", 30m,
+            Origem: "mobile", Referencia: "mobile:c1"));
+
+        r.Id.Should().Be(existente.Id);
+        await _repo.DidNotReceive().AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
+    }
+
+    [Theory]
+    [InlineData("mobile", "mobile:c1")] // estornado: o repositório não devolve movimento ativo
+    [InlineData("mobile", "outra:c1")]
+    [InlineData("manual", "mobile:c1")]
+    public async Task RegistrarMovimento_SemMovimentoAtivoMobile_Grava(string origem, string referencia)
+    {
+        var empresaId = Guid.NewGuid();
+        _repo.GetMovimentoAtivoPorReferenciaAsync(empresaId, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(origem == "mobile" && referencia == "mobile:c1" ? null : MovimentoCaixa.Criar(empresaId, "entrada", 30m));
+
+        await UcRegistrar().ExecuteAsync(new RegistrarMovimentoCaixaCommand(empresaId, "entrada", 30m,
+            Origem: origem, Referencia: referencia));
+
+        await _repo.Received(1).AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
+    }
+
     // ─── #1521: saída em dinheiro respeita a gaveta, não o saldo com Pix e cartão ───
 
     private RegistrarMovimentoCaixaUseCase UcComGavetaDe100EPixDe400(Guid empresaId)
