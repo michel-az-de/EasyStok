@@ -93,5 +93,22 @@ await confere('com prévia, a tela não diz "nenhuma categoria" e explica o bot�
   assert.match(tela, /!antigas\s*&&/, 'o "Nenhuma categoria ainda" só aparece sem categoria antiga')
 })
 
+await confere('#3563: o editor do prato lê o aviso e converte por POST, sem categoria criada', async () => {
+  const edicao = await import('../src/aplicacao/edicaoCardapio.js')
+  const chamadas = []
+  globalThis.fetch = async (url, { method = 'GET' } = {}) => {
+    chamadas.push(method)
+    return new Response(JSON.stringify({ data: method === 'POST' ? { secoesCriadas: 2, itensLigados: 8 } : PREVIA }), { status: 200 })
+  }
+  const aviso = await edicao.lerAvisoDeCategoriasAntigas()
+  assert.match(aviso.botao, /^Converter 3 categorias$/)
+  await edicao.converterCategoriasAntigas()
+  assert.deepEqual(chamadas, ['GET', 'POST'])
+  const tela = fonte('../src/features/cardapio/EditorItemCardapio.jsx')
+  assert.match(tela, /antigas && !categorias\.length/, 'o aviso só aparece sem categoria criada')
+  assert.match(tela, /onClick=\{converterAntigas\}/)
+  assert.match(tela, /setSecao\(\(await lerFichaDoPrato/, 'depois de converter, o prato mostra a categoria dele')
+})
+
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)
 if (falhas.length) process.exit(1)

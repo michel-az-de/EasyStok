@@ -6,7 +6,7 @@ import { MarcaIcone } from '../../componentes/MarcaIcone'
 import { CampoReais } from '../../componentes/CampoReais'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
-import { lerCategoriasDoPrato, lerEmbalagensDaPorcao, lerFichaDoPrato, salvarFichaDoPrato, salvarFotoDoPrato, salvarFotoDoAcervo } from '../../aplicacao/edicaoCardapio'
+import { converterCategoriasAntigas, lerAvisoDeCategoriasAntigas, lerCategoriasDoPrato, lerEmbalagensDaPorcao, lerFichaDoPrato, salvarFichaDoPrato, salvarFotoDoPrato, salvarFotoDoAcervo } from '../../aplicacao/edicaoCardapio'
 import { useMiniaturaAcervo } from '../../aplicacao/useAcervo'
 import { catalogoDeAdicionais } from '../../dominio/cardapio'
 import { fotoDoItem } from '../../dominio/vitrineCardapio'
@@ -65,6 +65,8 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
   const [comNovidade, setComNovidade] = useState(Boolean(item?.novidadeAte))
   const [secao, setSecao] = useState('')
   const [categorias, setCategorias] = useState([])
+  const [antigas, setAntigas] = useState(null)
+  const [convertendo, setConvertendo] = useState(false)
   const [embalagens, setEmbalagens] = useState([])
   const [detalhe, setDetalhe] = useState(null)
   const [ficha, setFicha] = useState(VAZIA)
@@ -104,6 +106,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
       .then(([d, categoriasLidas, embalagensLidas]) => {
         if (!vivo) return
         setCategorias(categoriasLidas)
+        if (podeEditar && !categoriasLidas.length) lerAvisoDeCategoriasAntigas().then((a) => { if (vivo) setAntigas(a) }).catch(() => {})
         setEmbalagens(embalagensLidas)
         if (d) {
           setNome(d.nome); setLinha(d.linha); setPorcao(d.porcao); setCentavos(Math.round(d.preco * 100))
@@ -117,6 +120,16 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
 
   useEffect(() => { if (erro) erroRef.current?.focus() }, [erro])
   useEffect(() => { if (confirmaSaida) confirmacaoRef.current?.focus() }, [confirmaSaida])
+  // #3563: converte as categorias antigas, relê a lista e só atualiza a categoria do prato, sem tocar no que foi digitado.
+  async function converterAntigas() {
+    setConvertendo(true)
+    try {
+      await converterCategoriasAntigas()
+      setCategorias(await lerCategoriasDoPrato())
+      if (item) setSecao((await lerFichaDoPrato(item.sku)).secaoId ?? '')
+      setAntigas(null)
+    } catch (e) { setErro(e.message) } finally { setConvertendo(false) }
+  }
   const fotoPendente = arquivo || imagemAcervo
   const fechar = () => { if (salvando) return; if (alterado || fotoPendente) setConfirmaSaida(true); else aoFechar() }
   const mudarFicha = (campo) => (e) => setFicha((atual) => ({ ...atual, [campo]: e.target.value }))
@@ -296,6 +309,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
               <div className={css.dupla}>
                 <CampoDaFicha rotulo="Linha de produto"><select value={linha} onChange={(e) => setLinha(e.target.value)}>{Object.entries(linhas).map(([chave, l]) => <option key={chave} value={chave}>{l.rotulo}</option>)}</select></CampoDaFicha>
                 {fonteApi && <CampoDaFicha rotulo="Categoria no cardápio"><select value={secao} onChange={(e) => setSecao(e.target.value)}><option value="">Sem categoria</option>{categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></CampoDaFicha>}
+                {fonteApi && antigas && !categorias.length && <div><p>{antigas.titulo}: {antigas.nomes.join(', ')}.</p><Botao disabled={convertendo} onClick={converterAntigas}>{convertendo ? 'Convertendo…' : antigas.botao}</Botao></div>}
               </div>
             </section>
             <section className={css.secao}>
