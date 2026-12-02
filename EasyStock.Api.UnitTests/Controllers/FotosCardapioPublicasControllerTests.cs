@@ -110,8 +110,15 @@ public class FotosCardapioPublicasControllerTests
     public async Task Largura320_ChamadasSimultaneasOtimizamUmaVez()
     {
         FotoNoStorage(Caminho);
+        // Download preso até as 8 chamadas estarem em voo, cada uma na sua thread: concorrência de verdade.
+        var liberar = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _storage.DownloadAsync("cardapios/" + Caminho, Arg.Any<CancellationToken>()).Returns(liberar.Task);
+        using var largada = new Barrier(8);
 
-        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => _controller.Obter(Caminho, 320)));
+        var chamadas = Enumerable.Range(0, 8).Select(_ => Task.Run(() => { largada.SignalAndWait(); return _controller.Obter(Caminho, 320); })).ToArray();
+        await Task.Delay(100);
+        liberar.SetResult(Original);
+        await Task.WhenAll(chamadas);
 
         _imagens.Received(1).Optimize(Original, "image/webp", 320, 75);
     }

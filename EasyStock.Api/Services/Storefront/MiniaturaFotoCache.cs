@@ -4,20 +4,31 @@ namespace EasyStock.Api.Services.Storefront;
 
 public sealed class MiniaturaFotoCache(IMemoryCache cache) : IMiniaturaFotoCache
 {
+    private readonly Lock _trava = new();
+
     public async Task<T> ObterOuGerarAsync<T>(string chave, TimeSpan validade, Func<Task<T>> gerar)
     {
         var chaveCache = $"miniatura:{chave}";
-        var pronta = cache.GetOrCreate(chaveCache, entrada =>
+        Lazy<Task<T>> pronta;
+        // GetOrCreate não é atômico: a trava garante um único Lazy por chave. Criar o Lazy é barato; a geração roda fora dela.
+        lock (_trava)
         {
-            entrada.AbsoluteExpirationRelativeToNow = validade;
-            entrada.Size = 1; // ignorado sem SizeLimit; necessário se o cache ganhar um
-            return new Lazy<Task<T>>(gerar, LazyThreadSafetyMode.ExecutionAndPublication);
-        })!;
+            pronta = cache.GetOrCreate(chaveCache, entrada =>
+            {
+                entrada.AbsoluteExpirationRelativeToNow = validade;
+                entrada.Size = 1; // ignorado sem SizeLimit; necessário se o cache ganhar um
+                return new Lazy<Task<T>>(gerar, LazyThreadSafetyMode.ExecutionAndPublication);
+            })!;
+        }
 
         try { return await pronta.Value; }
         catch
         {
-            cache.Remove(chaveCache); // falha não fica guardada
+            // Falha não fica guardada; só remove se a entrada ainda for a que falhou.
+            lock (_trava)
+            {
+                if (cache.TryGetValue(chaveCache, out Lazy<Task<T>>? atual) && ReferenceEquals(atual, pronta)) cache.Remove(chaveCache);
+            }
             throw;
         }
     }
