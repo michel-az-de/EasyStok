@@ -47,6 +47,9 @@ public sealed record ConversaInboxItem(
 /// <summary>Mensagem que não chegou ao cliente, com a conversa dela (S59).</summary>
 public sealed record MensagemNaoEntregue(Conversa Conversa, Mensagem Mensagem);
 
+/// <summary>Conversa aberta e parada candidata ao encerramento noturno (de qualquer empresa).</summary>
+public sealed record ConversaVencida(Guid EmpresaId, Guid ConversaId);
+
 /// <summary>Filtro por responsavel da inbox (S41): <c>UsuarioId</c> nulo = conversas sem ninguem.</summary>
 public sealed record FiltroResponsavel(Guid? UsuarioId)
 {
@@ -187,6 +190,12 @@ public interface IConversaRepository
 
     /// <summary>S59: mensagens de saída que falharam, mais recentes primeiro, com a conversa.</summary>
     Task<IReadOnlyList<MensagemNaoEntregue>> ListarNaoEntreguesAsync(Guid empresaId, int limite, CancellationToken ct = default);
+
+    /// <summary>
+    /// Encerramento noturno: conversas abertas, de todas as empresas, sem nenhuma mensagem (entrada ou saída) depois de
+    /// <paramref name="semMensagemDesde"/> e sem pedido ainda em andamento. Exige bypass de RLS; a regra é refeita sob trava.
+    /// </summary>
+    Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default);
 
     Task AddAsync(Conversa conversa, CancellationToken ct = default);
 

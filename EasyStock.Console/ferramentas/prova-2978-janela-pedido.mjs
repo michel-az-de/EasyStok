@@ -56,7 +56,7 @@ const css = ler('app/novoPedidoJanela.module.css')
 
 // 4. Sem celular: caixa desmarcada e desabilitada; o texto não promete envio.
 {
-  assert.match(jsx, /checked=\{enviar\} disabled=\{semCelular\}/)
+  assert.match(jsx, /checked=\{enviar\} disabled=\{semCelular \|\| semCliente\}/, 'sem celular trava; sem cliente também (3537 F10)')
   assert.match(jsx, /enviarAoCliente: aviso\.enviarAoCliente,/, 'o Registrar usa o valor efetivo (3537 F5: o aviso decide)')
   assert.match(jsx, /semCelular \? '[^']*' : `Avisar /)
   assert.equal(j.avisoSemCelular({ canal: 'Instagram', cliente: {} }, true), 'A cliente não será avisada: falta o celular')

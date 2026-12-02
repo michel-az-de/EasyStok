@@ -65,7 +65,8 @@ async function preparar({ hash = '#/', modulos = ['atendimento', 'cadastros'], a
 }
 async function cardapioAbertoPara(page, nome, hashDeOrigem) {
   // #2921: o Novo pedido abre numa janela SOBRE a tela de origem; a hash não muda e não há campo de mensagem.
-  const janela = page.getByRole('dialog', { name: `Novo pedido de ${nome}` })
+  // #3537 F10: em Pedidos e Clientes o formulário é a região dentro do Console; no Balcão segue a janela (Modal).
+  const janela = page.getByRole(hashDeOrigem.includes('/atendimento/') ? 'dialog' : 'region', { name: `Novo pedido de ${nome}` })
   await janela.waitFor()
   assert.equal(await page.evaluate(() => window.location.hash), hashDeOrigem, 'a hash não muda')
   assert.equal(await janela.getByRole('textbox', { name: /mensagem/i }).count(), 0, 'sem campo de mensagem na janela')
@@ -101,7 +102,7 @@ try {
   {
     const { contexto, page, abertas, buscas } = await preparar({ hash: '#/m/cadastros/pedidos' })
     await page.getByRole('button', { name: 'Novo pedido', exact: true }).click()
-    const escolha = page.getByRole('dialog', { name: 'Novo pedido' })
+    const escolha = page.getByRole('region', { name: 'Novo pedido', exact: true })
     await escolha.getByText('Digite ao menos 3 letras').waitFor()
     const combo = escolha.getByRole('combobox', { name: 'Buscar cliente' })
     await combo.fill('br')
@@ -117,7 +118,7 @@ try {
     await page.screenshot({ path: `${pasta}/pedidos-escolher-1440.png` })
     await escolha.getByRole('option', { name: /Bruno Lima/ }).click()
     await cardapioAbertoPara(page, 'Bruno Lima', '#/m/cadastros/pedidos')
-    assert.equal(await page.getByRole('dialog', { name: 'Novo pedido', exact: true }).count(), 0, 'a escolha fecha')
+    assert.equal(await page.getByRole('region', { name: 'Novo pedido', exact: true }).count(), 0, 'a escolha sem cliente deu lugar ao formulário do cliente')
     assert.deepEqual(abertas, ['cli-1'])
     await contexto.close()
   }
@@ -139,7 +140,7 @@ try {
   {
     const { contexto, page } = await preparar({ hash: '#/m/cadastros/pedidos', largura: 390, altura: 844 })
     await page.getByRole('button', { name: 'Novo pedido', exact: true }).click()
-    const escolha = page.getByRole('dialog', { name: 'Novo pedido' })
+    const escolha = page.getByRole('region', { name: 'Novo pedido', exact: true })
     await escolha.getByRole('combobox', { name: 'Buscar cliente' }).fill('ana')
     await escolha.getByRole('option', { name: /Ana Paula/ }).waitFor()
     const larguraDaPagina = await page.evaluate(() => document.documentElement.scrollWidth)

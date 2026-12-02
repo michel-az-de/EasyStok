@@ -42,6 +42,8 @@ export const LARGURAS_DO_MODAL = Object.freeze({ sm: 'var(--modal-sm)', md: 'var
 // #3518: janelas abertas, na ordem da pilha do navegador (cada uma entra ao chamar showModal()). Depois
 // de uma reabertura um único Esc pode chegar a várias: só a do topo reage, e as de cima voltam para cima.
 const abertas = []
+// #3537 F11: o último foco dentro de cada janela, para quem a esconde e reabre (a página do Novo pedido sobre a Ficha).
+export const ultimoFocoDoModal = new WeakMap()
 
 export function Modal({
   titulo, descricao, aoFechar, rodape, largura, className, focarCampo = false, segurarFechamento = false, confirmarDescarte = false, children,
@@ -103,7 +105,7 @@ export function Modal({
     focarNaAbertura()
     // Onde o foco estava dentro desta janela, para voltar para lá se ela precisar reabrir.
     let ultimoFoco = null
-    const aoFocar = ({ target }) => { if (target.closest('dialog') === dialogo) ultimoFoco = target }
+    const aoFocar = ({ target }) => { if (target.closest('dialog') === dialogo) { ultimoFoco = target; ultimoFocoDoModal.set(dialogo, target) } }
     const reabrir = () => {
       const antes = ultimoFoco
       dialogo.showModal()

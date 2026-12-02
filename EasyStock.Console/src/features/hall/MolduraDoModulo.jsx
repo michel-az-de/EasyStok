@@ -124,14 +124,14 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
           <div className={css.contaNaBarra}>
             <MenuDaConta nome={conta?.nome} detalhe={conta?.casa} aoSair={aoSair} lado="abaixo" aoAbrirAjuda={pedirAjuda}
               rotuloSair={rotuloDoSair(sessaoPersistente)}
-              tituloSair={sessaoPersistente ? 'A Cozinha permanece conectada ao fechar o navegador. Saia ao trocar de pessoa.' : undefined} />
+              tituloSair={sessaoPersistente ? 'Este aparelho permanece conectado ao fechar o navegador. Saia ao trocar de pessoa.' : undefined} />
           </div>
         </div>
       </header>
       {operacao
         ? <main className={css.operacao} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label={tela?.rotulo ?? modulo.nome}><LimiteDeErro parte={tela?.rotulo ?? modulo.nome}>{children}</LimiteDeErro></main>
         : (
-          <main className={css.ajuste} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label={tela?.rotulo ?? modulo.nome}>
+          <main className={css.ajuste} tabIndex={-1} data-inicio-tela id="conteudo-principal" data-area-do-pedido aria-label={tela?.rotulo ?? modulo.nome}>
             <div className={css.folha}>
               {tela ? (
                 <>

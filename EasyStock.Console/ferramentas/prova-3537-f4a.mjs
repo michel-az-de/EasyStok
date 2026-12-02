@@ -13,12 +13,12 @@ const busca = ler('componentes/BuscaComSugestoes.jsx')
 
 assert.ok(!/PASSOS|Continuar|Passos do pedido|'Entrega e pagamento'/.test(tela), 'sem os passos Itens, Entrega e Revisar')
 assert.ok(/className=\{css\.formulario\}/.test(tela), 'um formulário rolável em página única')
-assert.match(estilo, /\.formulario\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*360px/, 'grade minmax(0,1fr) 360px')
-assert.match(estilo, /@media \(max-width: 759px\)\s*\{[\s\S]*?\.formulario\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, 'em 390 px, uma coluna')
+assert.match(estilo, /\.tres\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1\.15fr\)\s*minmax\(0,\s*1fr\)\s*minmax\(0,\s*380px\)/, 'grade cardápio, centro e resumo à direita (380 px)')
+assert.match(estilo, /\.tres\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;[^}]*grid-template-areas:\s*\"cardapio\" \"centro\" \"resumo\"/, 'abaixo de 760 px de contêiner (390 px), uma coluna: cardápio, centro e resumo')
 // #3537 F8a: reapontada. Antes exigia o resumo fixo embaixo em 390, que cobria o formulário; agora quem fica à mão é a
 // ação, no rodapé fixo da janela, e o resumo não é fixo no celular.
-assert.match(estilo, /@media \(max-width: 759px\)[\s\S]*?\.resumoFixo\s*\{[^}]*position:\s*static/, 'no celular o resumo não é fixo')
-assert.match(tela, /<Modal [^\n]*segurarFechamento=\{registrando\} rodape=\{rodape\}>/, 'a ação fica no rodapé fixo da janela')
+assert.doesNotMatch(estilo, /\.resumoFixo\s*\{[^}]*position:\s*(fixed|sticky)/, 'no celular o resumo não é fixo')
+assert.match(tela, /<Casca [^\n]*segurarFechamento=\{registrando\}[^\n]*rodape=\{rodape\}/, 'a ação fica no rodapé fixo da janela')
 assert.ok(!/border-left:\s*\d+px\s+solid/.test(estilo), 'sem borda colorida só à esquerda (D14)')
 assert.match(tela, /className=\{css\.resumoFixo\}/, 'o resumo fica no lado direito')
 assert.match(tela, /focarCombo/, 'sem cliente, o combo recebe o foco ao abrir')

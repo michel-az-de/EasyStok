@@ -21,18 +21,27 @@ const gravarTodos = (sessao, todos) => {
   } catch { return false }
 }
 
-export const lerRascunhoDoPedido = (sessao, clienteId) => {
+// #3537 F11: a montagem sem cliente é a única que guarda escolhas (janela, pagamento, troco) sem itens: `semItens` só vale
+// na chave dela, e quem lê sem a opção (o rótulo "Continuar pedido") nunca a enxerga.
+const CHAVE_SEM_CLIENTE = 'sem-cliente'
+const comEscolhas = (r) => Boolean(r?.janela || r?.meio || r?.trocoPara > 0)
+// #3537 F16: com a cliente e sem itens, só as três escolhas dela ficam, na chave `escolhas:<cliente>`, também só com `semItens`.
+export const escolhasDe = (clienteId) => `escolhas:${clienteId}`
+const vale = (r, clienteId, semItens) => Array.isArray(r?.itens)
+  && (r.itens.length > 0 || (semItens === true && comEscolhas(r) && (clienteId === CHAVE_SEM_CLIENTE || String(clienteId).startsWith(escolhasDe('')))))
+
+export const lerRascunhoDoPedido = (sessao, clienteId, { semItens = false } = {}) => {
   const rascunho = clienteId ? lerTodos(sessao)[clienteId] : null
-  return rascunho && Array.isArray(rascunho.itens) && rascunho.itens.length > 0 ? rascunho : null
+  return vale(rascunho, clienteId, semItens) ? rascunho : null
 }
 
 export const temRascunhoDoPedido = (sessao, clienteId) => lerRascunhoDoPedido(sessao, clienteId) !== null
 
 // Sem itens não há o que guardar: grava vazio apaga.
-export function gravarRascunhoDoPedido(sessao, clienteId, rascunho) {
+export function gravarRascunhoDoPedido(sessao, clienteId, rascunho, { semItens = false } = {}) {
   if (!clienteId) return false
   const todos = lerTodos(sessao)
-  if (!rascunho || !Array.isArray(rascunho.itens) || rascunho.itens.length === 0) delete todos[clienteId]
+  if (!vale(rascunho, clienteId, semItens)) delete todos[clienteId]
   else todos[clienteId] = rascunho
   return gravarTodos(sessao, todos)
 }

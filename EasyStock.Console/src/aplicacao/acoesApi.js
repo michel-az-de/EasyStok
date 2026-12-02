@@ -10,6 +10,7 @@ import { avisoDeVariaveisNaoResolvidas } from '../dominio/respostas'
 import { FRASE_DA_FALHA, TIPOS_DE_FALHA, textoDaFalhaDeEnvio } from '../dominio/falhaDeEnvio'
 import { envioBloqueado } from '../dominio/janela'
 import { canalDaConversa } from '../dominio/canal'
+import { aplicarVinculoConfirmado } from '../dominio/vinculoCliente'
 import { criarAcoesExpedienteApi } from './api/expediente'
 import { criarAcoesCaixaApi } from './api/caixa'
 import { criarAcoesLembretesApi } from './api/lembretes'
@@ -211,15 +212,21 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
     abrirConversaDoCliente,
     // #2921: a janela "Novo pedido" prepara a conversa SEM selecioná-la (nada de hash nem anúncio): entra no estado
     // para guardar a montagem, fica fora da fila e a volta de 5 s a retém enquanto a janela estiver aberta.
-    abrirJanelaDoPedido: (resumo, { clienteId, nome } = {}) => {
+    abrirJanelaDoPedido: (resumo, { clienteId, nome, daMontagem = false } = {}) => {
       let conversa = estadoRef.current.conversas.find((c) => c.id === resumo.id)
       if (!conversa) {
         conversa = conversaDaApi(resumo, null, lerSessao()?.usuario)
         despachar({ tipo: acao.SINCRONIZAR_CONVERSAS, conversas: [...estadoRef.current.conversas, conversa], semMensagens: [resumo.id] })
+      } else if (resumo.vinculoRevisao > (conversa.vinculoRevisao ?? 0)) {
+        // #3537 F16: o vínculo que acabou de vir vale já; com o antigo, a comanda de antes pareceria desta pessoa.
+        const vinculo = { clienteId: resumo.clienteId, clienteNome: resumo.contatoNome, vinculoRevisao: resumo.vinculoRevisao, temPedido: resumo.temPedido }
+        conversa = aplicarVinculoConfirmado(conversa, vinculo)
+        despachar({ tipo: acao.VINCULO_CLIENTE_DA_API, id: resumo.id, vinculo })
       }
-      despachar({ tipo: acao.ABRIR_JANELA_DO_PEDIDO, janela: { conversaId: resumo.id, clienteId: clienteId ?? resumo.clienteId ?? null, nome: nome ?? resumo.nome ?? '' } })
+      despachar({ tipo: acao.ABRIR_JANELA_DO_PEDIDO, janela: { conversaId: resumo.id, clienteId: clienteId ?? resumo.clienteId ?? null, nome: nome ?? resumo.nome ?? '', ...(daMontagem ? { daMontagem: true } : {}) } })
       // #3076: sem seleção ninguém lia o dossiê; a janela ficava sem o endereço Padrão e sem o celular do cadastro.
-      if (precisaLerFicha(conversa)) clienteApi.carregarClienteDaConversa(resumo.id)
+      // #3537: com a revisão desta conversa, e depois da leitura em voo, que pode ser do vínculo antigo.
+      if (precisaLerFicha(conversa)) clienteApi.relerClienteDaConversa(resumo.id, conversa.vinculoRevisao ?? 0)
     },
     // #3537: "Novo pedido" sem cliente: a janela abre na tela cheia com o combo; sem conversa até o cliente ser escolhido.
     abrirJanelaSemCliente: () => despachar({ tipo: acao.ABRIR_JANELA_DO_PEDIDO, janela: { conversaId: null, clienteId: null, nome: '' } }),

@@ -26,9 +26,9 @@ const ler = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
 // 3. Janela sem cliente: a tela mostra o combo (ClienteDoPedido) e não a montagem; o cliente escolhido segue o fluxo existente.
 {
   const janela = ler('app/NovoPedidoJanela.jsx')
-  assert.match(janela, /!janelaDoPedido\.conversaId/, 'a janela sem conversa não busca montagem')
-  assert.match(janela, /function NovoPedidoSemCliente/, 'a tela sem cliente existe')
-  assert.match(janela, /<ClienteDoPedido (focarCombo )?clienteId=\{null\}/, 'a tela sem cliente mostra o combo')
+  assert.match(janela, /const semCliente = !janelaDaApi\.conversaId/, 'a janela sem conversa não busca montagem')
+  assert.match(janela, /useAcoesSemCliente\(useAcoes\(\), semCliente\)/, 'a tela sem cliente existe (montagem local)')
+  assert.match(janela, /<ClienteDoPedido[\s\S]*?semCliente=\{semCliente\} focarCombo=\{semCliente\}/, 'a tela sem cliente mostra o combo')
 }
 
 // 4. Pedido em andamento: o aviso traz o caminho para abrir esse pedido, sem gerar outro.
