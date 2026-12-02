@@ -32,7 +32,12 @@ export function useFluxoDeCaixaApi(hoje, diasAntes = 6, sessao = '') {
     setCarga((atual) => ({ ...atual, estado: 'carregando', erro: null }))
     setTentativa((n) => n + 1)
   }
-  if (hoje && carga.para !== hoje) return { estado: 'carregando', dias: [], erro: null, recarregar }
-  const { para: _para, ...resto } = carga
-  return { ...resto, recarregar }
+  return { ...estadoDaCarga(carga, hoje), recarregar }
+}
+
+// #3586: o que a tela vê da carga. Sem data de hoje, vazio e ok; carga de outra data, carregando.
+export function estadoDaCarga(carga, hoje) {
+  if (!hoje) return { estado: 'ok', dias: [], erro: null }
+  if (carga.para !== hoje) return { estado: 'carregando', dias: [], erro: null }
+  return { estado: carga.estado, dias: carga.dias, erro: carga.erro }
 }
