@@ -22,7 +22,7 @@ export function FaixaDoCaixa({ linha, comparacao, pagamentos, saida, depoisDoFec
         <strong className={css.numero}>{moeda(linha.entrou)}</strong>
         <small className={comparacao.tom === 'ok' ? css.bom : comparacao.tom === 'perigo' ? css.perigo : undefined}>
           {comparacao.variacao != null && Math.abs(comparacao.variacao) >= 0.05 && (
-            <Icone nome={comparacao.variacao > 0 ? 'arrow-up' : 'arrow-down'} tamanho={14} className={css.seta} />
+            <Icone nome={comparacao.variacao > 0 ? 'arrow-up' : 'arrow-down'} tamanho={16} className={css.seta} />
           )}
           {comparacao.texto}
         </small>
@@ -194,12 +194,12 @@ export function FiltroDosLancamentos({ contagem, filtro, rotuloDoMeio, aoMudar, 
           <span>{plural(mostrando, 'lançamento', 'lançamentos')}</span>
           {filtro.hora != null && (
             <button type="button" className={css.pilulaFiltro} onClick={() => aoMudar({ ...filtro, hora: null })} aria-label={`Tirar o filtro das ${rotuloDaHora(filtro.hora)}`}>
-              {rotuloDaHora(filtro.hora)} <Icone nome="fechar" tamanho={14} />
+              {rotuloDaHora(filtro.hora)} <Icone nome="fechar" tamanho={16} />
             </button>
           )}
           {filtro.meio && (
             <button type="button" className={css.pilulaFiltro} onClick={() => aoMudar({ ...filtro, meio: null })} aria-label={`Tirar o filtro de ${rotuloDoMeio(filtro.meio)}`}>
-              {rotuloDoMeio(filtro.meio)} <Icone nome="fechar" tamanho={14} />
+              {rotuloDoMeio(filtro.meio)} <Icone nome="fechar" tamanho={16} />
             </button>
           )}
         </p>
