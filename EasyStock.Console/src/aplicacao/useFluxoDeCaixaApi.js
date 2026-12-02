@@ -13,7 +13,9 @@ import { obterCaixaDoDia } from '../infra/api/caixaApi'
 // estado: carregando | ok | erro
 export function useFluxoDeCaixaApi(hoje, diasAntes = 6, sessao = '') {
   // Sem a data de hoje não há dia anterior para pedir: a tabela fica só com a linha de hoje.
-  const [carga, setCarga] = useState(() => ({ estado: hoje ? 'carregando' : 'ok', dias: [], erro: null }))
+  // `para` diz de qual data a carga é (#3574): o hook pode nascer antes da data chegar, e a carga de outra data
+  // (ou de nenhuma) é "carregando" até a leitura da data nova voltar.
+  const [carga, setCarga] = useState(() => ({ estado: hoje ? 'carregando' : 'ok', dias: [], erro: null, para: hoje }))
   const [tentativa, setTentativa] = useState(0)
 
   useEffect(() => {
@@ -21,8 +23,8 @@ export function useFluxoDeCaixaApi(hoje, diasAntes = 6, sessao = '') {
     let vivo = true
     const datas = Array.from({ length: diasAntes }, (_, i) => somarDiasIso(hoje, -(i + 1)))
     Promise.all(datas.map((data) => obterCaixaDoDia(data)))
-      .then((dias) => { if (vivo) setCarga({ estado: 'ok', dias, erro: null }) })
-      .catch((erro) => { if (vivo) setCarga({ estado: 'erro', dias: [], erro: erro.message }) })
+      .then((dias) => { if (vivo) setCarga({ estado: 'ok', dias, erro: null, para: hoje }) })
+      .catch((erro) => { if (vivo) setCarga({ estado: 'erro', dias: [], erro: erro.message, para: hoje }) })
     return () => { vivo = false }
   }, [hoje, diasAntes, sessao, tentativa])
 
@@ -30,5 +32,7 @@ export function useFluxoDeCaixaApi(hoje, diasAntes = 6, sessao = '') {
     setCarga((atual) => ({ ...atual, estado: 'carregando', erro: null }))
     setTentativa((n) => n + 1)
   }
-  return { ...carga, recarregar }
+  if (hoje && carga.para !== hoje) return { estado: 'carregando', dias: [], erro: null, recarregar }
+  const { para: _para, ...resto } = carga
+  return { ...resto, recarregar }
 }

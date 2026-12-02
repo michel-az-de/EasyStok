@@ -455,7 +455,7 @@ export const avisoForaDoFechamento = ({ de, ate }) => `Os lançamentos de ${de} 
 // `depoisDoFechamento`: o dia fechado vem da API com os números do fechamento (#1630); o Pix que
 // entra depois de fechar chega à parte em `posFechamento` e vai na linha, sem mudar o dia.
 const TROCAS_DE_GAVETA = new Set(['suprimento', 'sangria'])
-const ehTrocaDeGaveta = (movimento) => TROCAS_DE_GAVETA.has(String(movimento.categoria ?? '').trim().toLocaleLowerCase('pt-BR'))
+export const ehTrocaDeGaveta = (movimento) => TROCAS_DE_GAVETA.has(String(movimento.categoria ?? '').trim().toLocaleLowerCase('pt-BR'))
 const trocasDoDia = (dia, tipo) => (dia?.movimentos ?? [])
   .filter((m) => m.tipo === tipo && !m.estornadoEm && ehTrocaDeGaveta(m))
   .reduce((soma, m) => soma + centavos(m.valor), 0)
@@ -501,7 +501,7 @@ export const temMovimentoNoDia = (dia) =>
 // dois blocos e a sangria das 20:30 aparecia entre 20:18 e 20:28). DateTime sem fuso vem
 // da API em UTC: o Z completa antes de comparar. #2078 (B15): o mais recente primeiro; num dia de
 // 18 lançamentos o último ficava em 18º, abaixo da dobra.
-const instanteDe = (valor) => Date.parse(/[zZ]|[+-]\d{2}:\d{2}$/.test(valor ?? '') ? valor : `${valor}Z`)
+export const instanteDe = (valor) => Date.parse(/[zZ]|[+-]\d{2}:\d{2}$/.test(valor ?? '') ? valor : `${valor}Z`)
 
 export function lancamentosEmOrdem(dia) {
   const movimentos = (dia?.movimentos ?? [])

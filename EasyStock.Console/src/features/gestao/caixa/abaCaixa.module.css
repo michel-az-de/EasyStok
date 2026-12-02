@@ -228,3 +228,5 @@
 @media (prefers-reduced-motion: reduce) { .esqueletoValor { animation: none; } }
 /* #3389: o vazio em linha alinha com o título da seção; o recuo de 16 px do componente o empurrava para dentro. */
 .vazioSemRecuo > div { padding-inline: 0; }
+/* #3574: o resto da lista abre por botão, alinhado ao começo da lista. */
+.verTodos { justify-self: start; }
