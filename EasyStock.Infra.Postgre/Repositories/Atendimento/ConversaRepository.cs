@@ -343,6 +343,27 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
             .IgnoreQueryFilters()
             .ToListAsync(ct);
 
+    // Pedido que ainda pede a atenção da loja segura a conversa; entregue, cancelado e rascunho não seguram.
+    private static readonly string[] StatusDePedidoEmAndamento =
+    [
+        StatusPedidoMapper.AguardandoPagamento, StatusPedidoMapper.AguardandoAprovacaoBaba, StatusPedidoMapper.AprovadoBaba,
+        StatusPedidoMapper.Aguardando, StatusPedidoMapper.Preparando, StatusPedidoMapper.Pronto, StatusPedidoMapper.SaiuParaEntrega,
+    ];
+
+    public async Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(
+        DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
+        await db.AtendimentoConversas.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.Situacao != SituacaoConversa.Encerrada
+                && c.UltimaMensagemEm < semMensagemDesde
+                && (c.UltimaMensagemEntradaEm == null || c.UltimaMensagemEntradaEm < semMensagemDesde)
+                && (c.PedidoEmAndamentoId == null
+                    || !db.Pedidos.IgnoreQueryFilters().Any(p => p.EmpresaId == c.EmpresaId && p.Id == c.PedidoEmAndamentoId
+                        && StatusDePedidoEmAndamento.Contains(p.Status))))
+            .OrderBy(c => c.UltimaMensagemEm).ThenBy(c => c.Id)
+            .Take(Math.Clamp(limite, 1, 1000))
+            .Select(c => new ConversaVencida(c.EmpresaId, c.Id))
+            .ToListAsync(ct);
+
     // #2285: usa o índice (ConversaId, EnviadaEm).
     public Task<int> ContarRespostasDoAgenteDesdeAsync(Guid empresaId, Guid conversaId, DateTime desde, CancellationToken ct = default) =>
         db.AtendimentoMensagens.CountAsync(m => m.EmpresaId == empresaId && m.ConversaId == conversaId
