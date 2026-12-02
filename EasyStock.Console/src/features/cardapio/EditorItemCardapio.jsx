@@ -308,7 +308,8 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
               <CampoDaFicha rotulo="Descrição para o cliente" dica="Até 240 caracteres. Conte o que o cliente vai receber." limite={240}><textarea rows={3} value={ficha.descricao} onChange={mudarFicha('descricao')} placeholder="O que faz este prato especial?" /></CampoDaFicha>
               <div className={css.dupla}>
                 <CampoDaFicha rotulo="Linha de produto"><select value={linha} onChange={(e) => setLinha(e.target.value)}>{Object.entries(linhas).map(([chave, l]) => <option key={chave} value={chave}>{l.rotulo}</option>)}</select></CampoDaFicha>
-                {fonteApi && <CampoDaFicha rotulo="Categoria no cardápio"><select value={secao} onChange={(e) => setSecao(e.target.value)}><option value="">Sem categoria</option>{categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>{antigas && !categorias.length && <div><p>{antigas.titulo}: {antigas.nomes.join(', ')}.</p><Botao disabled={convertendo} onClick={converterAntigas}>{convertendo ? 'Convertendo…' : antigas.botao}</Botao></div>}</CampoDaFicha>}
+                {fonteApi && <CampoDaFicha rotulo="Categoria no cardápio"><select value={secao} onChange={(e) => setSecao(e.target.value)}><option value="">Sem categoria</option>{categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></CampoDaFicha>}
+                {fonteApi && antigas && !categorias.length && <div><p>{antigas.titulo}: {antigas.nomes.join(', ')}.</p><Botao disabled={convertendo} onClick={converterAntigas}>{convertendo ? 'Convertendo…' : antigas.botao}</Botao></div>}
               </div>
             </section>
             <section className={css.secao}>
