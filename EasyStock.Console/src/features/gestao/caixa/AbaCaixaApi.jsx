@@ -239,13 +239,16 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
 
 const LANCAMENTOS_DE_INICIO = 15
 // #3574: a lista filtra por tipo (abas com contagem) e pelo que se escolheu no gráfico (hora, forma).
-function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar }) {
+function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro: escolhido, aoFiltrar }) {
   const { agora } = useAtendimento()
   const { estornarMovimentoCaixa } = useAcoes()
   const [estornando, setEstornando] = useState(null)
   // #1474: movimentos e pagamentos numa lista só, na ordem da hora.
   const [todosVisiveis, setTodosVisiveis] = useState(false)
   const todos = lancamentosEmOrdem(dia)
+  const contagem = contagemPorTipo(todos)
+  // Tipo que ficou sem lançamento (o estorno desfeito, por exemplo) some das abas: a lista volta a Todos.
+  const filtro = escolhido.tipo && !contagem[escolhido.tipo] ? { ...escolhido, tipo: null } : escolhido
   const filtrados = filtrarLancamentos(todos, filtro)
   // #3574: num dia de 40 lançamentos a lista empurrava os 7 dias para longe; os 15 mais recentes primeiro.
   const lancamentos = todosVisiveis ? filtrados : filtrados.slice(0, LANCAMENTOS_DE_INICIO)
@@ -255,7 +258,7 @@ function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar
   return (
     <>
       <h3 className={css.tituloSecao} id="lancamentos-do-caixa">Lançamentos</h3>
-      <FiltroDosLancamentos contagem={contagemPorTipo(todos)} filtro={filtro} rotuloDoMeio={rotuloDaForma} aoMudar={aoFiltrar} mostrando={filtrados.length} />
+      <FiltroDosLancamentos contagem={contagem} filtro={filtro} rotuloDoMeio={rotuloDaForma} aoMudar={aoFiltrar} mostrando={filtrados.length} />
       {filtrados.length === 0 && (
         <div className={css.vazioSemRecuo}>
           <Vazio variante="linha" titulo="Nenhum lançamento com este filtro." acao={<Botao variante="texto" onClick={() => aoFiltrar({})}>Mostrar todos</Botao>} />
@@ -490,7 +493,14 @@ export function AbaCaixaApi() {
   const caixa = useCaixaDoDiaApi({ fechamentos: 7 })
   // #3574: os 6 dias anteriores servem à tabela e ao painel (média, ritmo). Lidos aqui, antes dos retornos de carga.
   const anteriores = useFluxoDeCaixaApi(caixa.dia?.data ?? null, 6, `${caixa.dia?.esquecidoAberto}|${caixa.dia?.abertoDesde ?? ''}`)
-  const [filtro, setFiltro] = useState({})
+  // O filtro vale para o dia em que foi escolhido: na virada do dia a lista volta inteira.
+  const dataDoDia = caixa.dia?.data ?? null
+  const [escolha, setEscolha] = useState({ data: null, filtro: {} })
+  const filtro = escolha.data === dataDoDia ? escolha.filtro : {}
+  const setFiltro = (mudar) => setEscolha((e) => {
+    const atual = e.data === dataDoDia ? e.filtro : {}
+    return { data: dataDoDia, filtro: typeof mudar === 'function' ? mudar(atual) : mudar }
+  })
   // #2275: o aviso soma o mesmo período dos totais: o dia, ou desde a abertura no caixa esquecido aberto.
   const inicioDevolucoes = caixa.dia?.esquecidoAberto && caixa.dia?.abertoDesde ? caixa.dia.abertoDesde : caixa.dia?.data
   // #2267: o pagamento do pedido cancelado está nos totais; o aviso diz que ele não é da loja.
