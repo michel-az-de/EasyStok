@@ -4,6 +4,7 @@
 // (5) o menu só libera quando o "Registrar e receber" termina; (6) a abertura atrasada não abre nem substitui formulário.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 const CLIENTES = '#/m/cadastros/clientes'
@@ -103,7 +104,7 @@ async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1440, he
     await menu.getByRole('searchbox', { name: 'Buscar no cardápio' }).waitFor({ timeout: 30000 })
     if (itens) { await menu.getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first().click(); await regiao.getByText(/1 item · /).first().waitFor() }
     const entrega = regiao.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-    if (janela) await entrega.getByText(/10:00 às 12:00/).first().click()
+    if (janela) await escolherJanela(entrega)
     return entrega
   }
   const escolherCliente = async (regiao, termo, nome) => {
@@ -211,7 +212,7 @@ await conferir('(3) janela, Dinheiro e troco 100 sem itens: permanecem na Ana, t
   await e2.getByLabel(/troco/i).waitFor({ timeout: 6000 }).catch(async () => { throw new Error(`sem campo de troco na Ana; rascunho=${JSON.stringify(await a.rascunhos())}; entrega=${(await e2.innerText()).replace(/s+/g, ' ').slice(0, 400)}`) })
   assert.match(await e2.getByLabel(/troco/i).inputValue(), /100,00/, 'troco perdido')
   assert.equal(await e2.getByRole('radiogroup', { name: 'Meio de pagamento' }).getByRole('radio', { name: /Dinheiro/i }).first().isChecked(), true, 'meio perdido')
-  assert.equal(await e2.getByText(/10:00 às 12:00/).first().isVisible(), true)
+  assert.match(await e2.getByRole('combobox', { name: 'Dia e horário' }).locator('option:checked').innerText(), /10:00 às 12:00/, 'janela perdida')
   await a.contexto.close()
 })
 
@@ -244,7 +245,7 @@ await conferir('(3b) escolhas sem itens aparecem na Ana, aceitam mudança e sobr
   await escolherSemItens(a)
   await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
   const e = a.aberto('Novo pedido de Ana Paula').getByRole('region', { name: 'Entrega e pagamento', exact: true })
-  await e.getByRole('button', { name: /10:00 às 12:00/, pressed: true }).waitFor({ timeout: 4000 })
+  await e.getByRole('combobox', { name: 'Dia e horário' }).locator('option:checked', { hasText: /10:00 às 12:00/ }).waitFor({ state: 'attached', timeout: 4000 })
   assert.match(await e.getByLabel(/troco/i).inputValue({ timeout: 2000 }), /100,00/, 'o troco não aparece')
   await e.getByLabel(/troco/i).fill('150')
   await a.page.waitForTimeout(300)

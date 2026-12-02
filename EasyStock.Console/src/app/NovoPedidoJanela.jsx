@@ -586,7 +586,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
               </section>
               <section ref={entregaRef} tabIndex={-1} className={css.entrega} aria-label="Entrega e pagamento">
                 <h3 className={css.tituloDosItens}>Entrega</h3>
-                <SeletorJanelaApi key={janela.conversaId} pedido={pedido} editavel aoLerJanelas={lerJanelas} aoEscolher={(j, avisar) => (restaurado.current && !esperaItem ? acoes.escolherJanela(janela.conversaId, j, avisar) : escolher({ janela: j }))} />
+                <SeletorJanelaApi compacto key={janela.conversaId} pedido={pedido} editavel aoLerJanelas={lerJanelas} aoEscolher={(j, avisar) => (restaurado.current && !esperaItem ? acoes.escolherJanela(janela.conversaId, j, avisar) : escolher({ janela: j }))} />
                 {/* #2974: fora da área o frete é combinado com a cliente, como na comanda do Atendimento (#2219). */}
                 {temCampoDeFrete && (
                   <div data-campo="frete">
