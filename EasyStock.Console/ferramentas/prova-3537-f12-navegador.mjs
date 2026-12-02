@@ -3,7 +3,7 @@
 // Prova de navegador: o Playwright (PLAYWRIGHT_MODULE) abre em apoio-3537-formulario.mjs.
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
-import { encerrar, CLIENTES, PEDIDOS, ITENS_DO_PEDIDO, PRINTS, conferir, trava, ate, abrir, guardarDe, escolherSemItens, somarLasanha, ANA_COXINHA, aberta, pagoAgoraDebito, dinheiro } from './apoio-3537-formulario.mjs'
+import { encerrar, CLIENTES, PEDIDOS, ITENS_DO_PEDIDO, PRINTS, conferir, trava, ate, abrir, guardarDe, escolherSemItens, somarLasanha, ANA_COXINHA, aberta, pagoAgoraDebito, dinheiro, amanha } from './apoio-3537-formulario.mjs'
 
 // ---- (A) e (5): saídas durante o recebimento ----
 await conferir('(A)(5) com o recebimento no ar nada esconde o resultado; no erro a repetição aparece', async () => {
@@ -78,10 +78,12 @@ await conferir('(B2) a montagem já entregue à Ana não chega ao Bruno, nem com
 })
 
 // ---- (C) itens guardados que saíram do cardápio ----
+// #3572: o id da janela no console é `janelaId|data`; um id fora da lista é desfeito ao abrir.
+const JANELA_GUARDADA = `jan-1|${amanha}`
 await conferir('(C) rascunho da Ana só com itens fora do cardápio: o item sai com aviso e as escolhas ficam', async () => {
   const a = await abrir()
   await a.abrirSemCliente()
-  await guardarDe(a, 'cli-0', { ...ANA_COXINHA, itens: [{ sku: 'torta-fora', qtd: 1, obs: '', nome: 'Torta de limão' }], janela: 'jan-1', meio: 'dinheiro-entrega', trocoPara: 30 })
+  await guardarDe(a, 'cli-0', { ...ANA_COXINHA, itens: [{ sku: 'torta-fora', qtd: 1, obs: '', nome: 'Torta de limão' }], janela: JANELA_GUARDADA, meio: 'dinheiro-entrega', trocoPara: 30 })
   await a.escolherCliente(a.aberto('Novo pedido'), 'ana', 'Ana Paula')
   const ana = await aberta(a)
   await ana.getByRole('region', { name: 'Cardápio do dia', exact: true }).getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first().waitFor({ timeout: 30000 })
@@ -89,12 +91,12 @@ await conferir('(C) rascunho da Ana só com itens fora do cardápio: o item sai 
   await ana.getByText(/Torta de limão saiu do cardápio e foi tirado do pedido/).first().waitFor()
   assert.equal((await a.rascunhos())['cli-0'], undefined, 'o item tirado segue guardado')
   let r = (await a.rascunhos())['escolhas:cli-0']
-  assert.equal(r?.trocoPara, 30, 'o troco guardado sumiu'); assert.equal(r?.janela, 'jan-1', 'a janela guardada sumiu')
+  assert.equal(r?.trocoPara, 30, 'o troco guardado sumiu'); assert.equal(r?.janela, JANELA_GUARDADA, 'a janela guardada sumiu')
   await somarLasanha(ana)
   assert.match(await ana.getByLabel(/troco/i).inputValue(), /30,00/, 'as escolhas não voltaram à tela')
   await a.page.waitForTimeout(300)
   r = (await a.rascunhos())['cli-0']
-  assert.ok(r?.itens?.length === 1 && r.itens[0].sku.startsWith('lasanha') && r.janela === 'jan-1' && r.trocoPara === 30, `rascunho errado ao somar outro: ${JSON.stringify(r)}`)
+  assert.ok(r?.itens?.length === 1 && r.itens[0].sku.startsWith('lasanha') && r.janela === JANELA_GUARDADA && r.trocoPara === 30, `rascunho errado ao somar outro: ${JSON.stringify(r)}`)
   await a.contexto.close()
 })
 
