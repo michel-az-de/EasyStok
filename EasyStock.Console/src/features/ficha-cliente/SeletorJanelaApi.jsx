@@ -6,6 +6,7 @@ import { Icone } from '../../componentes/Icone'
 import { dataIsoNoFuso, somarDiasIso } from '../../dominio/formato'
 import { janelaRecolhidaDePadrao, resumoDaJanela } from '../../dominio/ficha'
 import { dataLimpaAJanela, dataNoCampo } from '../../dominio/novoPedido'
+import { janelaDoId } from '../../dominio/agendaDeEntrega'
 import { useAcoes } from '../../aplicacao/contextos'
 import { useReagendamentoPedido } from '../../aplicacao/useReagendamentoPedido'
 import { EscolhaJanelaPedido } from '../../componentes/EscolhaJanelaPedido'
@@ -34,11 +35,13 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
   const [erro, setErro] = useState(null)
   // #3537: `null` = o campo mostra a data da janela escolhida; texto digitado (inclusive vazio) fica aqui à parte.
   const [data, setData] = useState(dataInicial || null)
-  // F17: no campo único a seta do teclado já escolhe; a escolha feita nele não troca a busca, senão a lista encolhe ao dia.
-  const [escolhaNoCampo, setEscolhaNoCampo] = useState(null)
-  const dataBusca = !data && escolhaNoCampo && escolhaNoCampo.id === pedido.janela
-    ? escolhaNoCampo.busca
-    : dataNoCampo(data ?? '', pedido.janela)
+  // F17 e #3572: no campo único, sem data digitada a busca traz todos os dias; a janela escolhida não encolhe a lista,
+  // nem quando o campo remonta (cliente escolhido depois, rascunho restaurado).
+  const dataBusca = compacto && data === null ? '' : dataNoCampo(data ?? '', pedido.janela)
+  // #3572: a recarga que tira a janela escolhida da lista a desfaz, para o resumo e o pedido não seguirem com ela.
+  const [janelaSaiu, setJanelaSaiu] = useState(false)
+  // A lista só vale para desfazer quando foi lida para estes itens e este dia, não para os de antes da recarga.
+  const [lidaPara, setLidaPara] = useState(null)
   // #1761: "Janelas não carregaram" não tinha como tentar de novo sem mexer no dia.
   const [naoCarregou, setNaoCarregou] = useState(false)
   const [tentativa, setTentativa] = useState(0)
@@ -57,12 +60,24 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
         if (!vivo) return
         setLendo(false)
         setJanelas(lidas.janelas)
+        setLidaPara(`${skus}|${dataBusca}`)
         aoLerJanelas?.(lidas.janelas)
         setErro(lidas.lojaDisponivel ? null : 'A empresa não tem vitrine ativa para entrega.')
       })
       .catch((e) => { if (vivo) { setLendo(false); setJanelas(null); setErro(`Janelas não carregaram: ${e.message}`); setNaoCarregou(true) } })
     return () => { vivo = false }
   }, [skus, dataBusca, carregarJanelasComanda, aoLerJanelas, tentativa])
+
+  // #3572: lista lida sem a janela escolhida (item novo fora do prazo, rascunho de dia que passou) desfaz a escolha.
+  // Não desfaz em erro, loja sem vitrine, recarga em voo nem com outro dia (ou data parcial) digitado.
+  const escolhida = pedido.janela
+  useEffect(() => {
+    if (!compacto || !escolhida || lendo || erro || !janelas || lidaPara !== `${skus}|${dataBusca}`) return
+    if (dataBusca && dataBusca !== janelaDoId(escolhida)?.data) return
+    if (janelas.some((j) => j.id === escolhida)) return
+    setJanelaSaiu(true)
+    aoEscolher(null)
+  }, [compacto, escolhida, lendo, erro, janelas, lidaPara, skus, dataBusca, aoEscolher])
 
   // #1686 (item 9): o motivo "Escolha a janela" da barra traz o foco para cá (a primeira vaga).
   return (
@@ -74,6 +89,7 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
         onChange={(e) => {
           const nova = e.target.value
           setData(nova)
+          setJanelaSaiu(false)
           // Só outra data completa desfaz a janela escolhida; digitando o ano, a escolha fica.
           if (dataLimpaAJanela(nova, pedido.janela)) aoEscolher(null)
         }} />
@@ -84,11 +100,12 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
             ...janelas.map((j) => ({ valor: j.id, rotulo: `${j.rotulo} (${j.vagas} ${j.vagas === 1 ? 'vaga' : 'vagas'})` }))]}
           onChange={(e) => {
             if (lendo) return
-            setEscolhaNoCampo({ id: e.target.value, busca: dataBusca })
+            setJanelaSaiu(false)
             aoEscolher(e.target.value)
           }} />
       )}
       </div>
+      {janelaSaiu && !lendo && <output className={css.corpoBloco}>A janela escolhida saiu do prazo dos itens. Escolha outra.</output>}
       {(janelas === null || lendo) && !erro && <p className={css.corpoBloco}>Carregando janelas…</p>}
       {janelas?.length === 0 && !erro && !lendo && (
         <p className={css.corpoBloco}>Nenhuma janela com vaga no prazo dos itens. Escolha outro dia.</p>
