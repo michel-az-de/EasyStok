@@ -3,7 +3,7 @@
 .areaTrabalho { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 /* #3004: o trilho é o `TrilhoDoConsole` (`trilhoDoConsole.module.css`), o mesmo do Início e do Balcão. */
 .menu { width: 216px; display: flex; flex-direction: column; gap: var(--e-1); margin-block: var(--e-3); padding: var(--e-3) var(--e-2); background: var(--papel); border: 0; border-radius: var(--r-2); overflow-y: auto; }
-.nomeMenu { display: flex; align-items: center; gap: var(--e-2); font-size: var(--t-forte); margin: 0 0 var(--e-3); padding: var(--e-2); }
+.nomeMenu { display: flex; align-items: center; gap: var(--e-2); font-size: var(--t-forte); font-weight: 700; margin: 0 0 var(--e-3); padding: var(--e-2); }
 .item { display: flex; align-items: center; gap: var(--e-2); min-height: var(--toque); padding: var(--e-2); border-radius: var(--r-1); text-decoration: none; color: var(--tinta-2); font-size: var(--t-apoio); font-weight: 600; }
 .item:hover { background: var(--preenchimento); color: var(--tinta); }
 .item > span { min-width: 0; overflow-wrap: anywhere; }

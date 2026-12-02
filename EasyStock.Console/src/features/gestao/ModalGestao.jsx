@@ -332,9 +332,10 @@ export function PainelDeAjuste({ aba, focoInicial = null, janelasApi = null, aoA
   if (fonteApi && aba?.startsWith('cadastros-')) return <PainelCadastros key={aba} tela={aba.slice('cadastros-'.length)} respostas={<AbaRespostas comAutomaticas={false} />} impressao={<AbaImpressao />} aoAbrirConversa={aoAbrirConversa} />
   const painel = painelDaAba[aba] ?? null
   if (fonteApi && AINDA_NAO_LIGADO[aba]) return <AbaNaoLigada {...AINDA_NAO_LIGADO[aba]} />
-  // #2362: toda tela da Produção mostra no topo o que falta configurar, nas duas casas (rota e Gestão).
-  if (fonteApi && ABAS_DA_PRODUCAO.has(aba)) return <><ChecklistConfiguracao key={aba} />{painel}</>
+  // #2362: as telas de configuração da Produção mostram no topo o que falta configurar, nas duas casas (rota e Gestão).
+  if (fonteApi && ABAS_COM_CHECKLIST.has(aba)) return <><ChecklistConfiguracao key={aba} />{painel}</>
   return painel
 }
 
-const ABAS_DA_PRODUCAO = new Set(moduloPorId('producao')?.telas.map((t) => t.aba) ?? [])
+// #3584: a faixa só aparece onde o que falta configurar muda o que a tela mostra; no estoque, na produção do dia e nas perdas era ruído.
+const ABAS_COM_CHECKLIST = new Set(['insumos', 'receitas', 'calculadora-producao', 'planejamento'])
