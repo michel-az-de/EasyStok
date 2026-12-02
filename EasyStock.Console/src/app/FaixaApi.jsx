@@ -88,7 +88,7 @@ export function FaixaApi() {
           }}>Fechar aviso</button>
         )}
       </span>}
-      {integracaoParada && <span className={css.texto}>{integracaoParada} <a href={hashDoModulo('configuracoes', 'integracoes')}>Ver integrações</a></span>}
+      {integracaoParada && <span className={css.texto}>{integracaoParada} <a className={css.link} href={hashDoModulo('configuracoes', 'integracoes')}>Ver integrações</a></span>}
       <span className={css.quem}>
         {vencimento && <strong className={css.vence}>{vencimento}</strong>}
       </span>

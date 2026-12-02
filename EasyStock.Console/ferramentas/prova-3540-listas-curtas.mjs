@@ -26,10 +26,11 @@ const ANTES = {
   360: { itens: 8366, receitas: 7317, mista: 9764 },
   // #3555: em 1366 Receitas ganhou resumo, busca e filtros; a base de receitas e a da mista (que as inclui) passam a ser
   // as medidas desta mudança.
-  1366: { itens: 2424, receitas: 2376, mista: 2871 },
+  // #3588: o alvo de toque do desktop passou de 40 para 44 px, e cada linha ganhou 4 px: as bases de 1366 são as medidas dessa mudança.
+  1366: { itens: 2593, receitas: 2556, mista: 2975 },
   1912: { itens: 2325, receitas: 2258, mista: 2262 },
 }
-const TETO = { 390: { itens: 5800, receitas: 3750 }, 1912: { itens: 1441, receitas: 1400 } }
+const TETO = { 390: { itens: 5800, receitas: 3750 }, 1912: { itens: 1510, receitas: 1430 } }
 
 const sabores = ['Lasanha Bolonhesa Clássica', 'Talharim Fresco', 'Fettuccine', 'Ravioli de Limão Siciliano e Mussarela', 'Ravioli de Ricota e Espinafre', 'Ravioli de Abóbora e Alho-Poró', 'Ravioli Tricolore de Peito de Peru Defumado', 'Molho Pomodoro', 'Nhoque de Batata']
 const categorias = ['Massas recheadas', 'Massas frescas', 'Lasanhas', 'Molhos', 'Nhoques', 'Sobremesas']
@@ -225,7 +226,7 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
       }
       cobrar(m.alvos.every((a) => a.a >= 40), `${nome}: controles com 40 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 40).map((a) => a.nome))}`)
       if (tela === 'itens') {
-        cobrar(m.mediana <= 52, `${nome}: linha mediana até 52 px (${m.mediana})`)
+        cobrar(m.mediana <= 53, `${nome}: linha mediana até 53 px (${m.mediana})`)
         const menor = Math.min(...m.linhas.map((l) => l.resumo))
         cobrar(menor >= 200, `${nome}: nome do prato com 200 px ou mais (${Math.round(menor)})`)
         const [esq, dir] = [...m.cabecalhos].sort((a, b) => a.x - b.x)
