@@ -31,6 +31,9 @@ public class RegistrarMovimentoCaixaUseCase(
 {
     public const string CaixaAbertoMensagem = "Abra o caixa antes de lançar.";
 
+    /// <summary>Referência do lançamento do aparelho (<c>CashEntryLinker.ReferenciaDe</c>).</summary>
+    public const string PrefixoMobile = "mobile:";
+
     private static readonly TimeSpan ToleranciaDeRelogio = TimeSpan.FromMinutes(5);
 
     private const int TamanhoCategoria = 60;
@@ -118,6 +121,10 @@ public class RegistrarMovimentoCaixaUseCase(
         return await uow.ExecuteInTransactionSemRetryAsync(async ct =>
         {
             await repo.TravarSaidasAsync(cmd.EmpresaId, cmd.LojaId, ct);
+            // #3592: o lançamento do aparelho entra uma vez; duplo Promover ou Promover junto do sync lê o que o outro gravou.
+            if (origem == "mobile" && cmd.Referencia is { } referencia && referencia.StartsWith(PrefixoMobile, StringComparison.Ordinal)
+                && await repo.GetMovimentoAtivoPorReferenciaAsync(cmd.EmpresaId, referencia, ct) is { } existente)
+                return AbrirCaixaUseCase.Map(existente);
             await CaixaFechadoGuard.ExigirDiaAbertoAsync(repo, cmd.EmpresaId, dataMov, cmd.LojaId, diaFechado);
             if (saida) await ConferirSaldoParaSaidaAsync(cmd, data);
             return await GravarAsync(cmd, tipo, origem, dataMov);

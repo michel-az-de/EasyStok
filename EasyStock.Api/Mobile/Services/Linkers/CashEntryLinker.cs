@@ -12,7 +12,8 @@ namespace EasyStock.Api.Mobile.Services.Linkers;
 /// </summary>
 public sealed class CashEntryLinker(
     EasyStockDbContext db,
-    ILogger<CashEntryLinker> log)
+    ILogger<CashEntryLinker> log,
+    ICaixaRepository? caixa = null)
 {
     /// <summary>Chave que liga o movimento do ERP ao lançamento do PWA.</summary>
     public static string ReferenciaDe(CashEntry lancamento) => $"mobile:{lancamento.Id}";
@@ -58,31 +59,16 @@ public sealed class CashEntryLinker(
                 if (mobileCE.NaoPromoverEm != null) { idempotentSkip++; continue; }
                 if (mobileCE.ErpMovimentoCaixaId.HasValue && mobileCE.ErpMovimentoCaixaId.Value != Guid.Empty) { idempotentSkip++; continue; }
 
-                var referencia = ReferenciaDe(mobileCE);
-                var jaPromovido = await db.Set<MovimentoCaixa>().IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(m => m.EmpresaId == empresaId && m.Referencia == referencia);
-                if (jaPromovido != null)
-                {
-                    mobileCE.ErpMovimentoCaixaId = jaPromovido.Id;
-                    idempotentSkip++;
-                    log.LogInformation("AutoLink MovimentoCaixa (idempotente): mobile={MobileId} → erp={ErpId}", ceid, jaPromovido.Id);
-                    continue;
-                }
-
-                var tipo = TipoErp(mobileCE);
-                var dataMovimento = await InstanteNoCaixa.DoRegistroAsync(db, empresaId.Value, mobileCE.CreatedAt, mobileCE.LojaId);
-                var mov = MovimentoCaixa.Criar(empresaId.Value, tipo, mobileCE.Amount, dataMovimento, mobileCE.LojaId);
-                Espelhar(mobileCE, mov);
-                mov.Origem = "mobile";
-                mov.RegistradoPorNome = mobileCE.LastOperatorName;
-                mov.Referencia = referencia;
-
-                db.Add(mov);
-                mobileCE.ErpMovimentoCaixaId = mov.Id;
-                if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync();
-                created++;
-                log.LogInformation("AutoLink MovimentoCaixa CRIADO: mobile={MobileId} → erp={ErpId} tipo={Tipo} valor={Valor}",
-                    ceid, mov.Id, tipo, mov.Valor);
+                // #3592: com o repositório do caixa, a conferência e a gravação ficam atrás da trava que o Promover e o
+                // fechamento tomam; sem ela, o duplo vínculo e o lançamento depois do retrato do dia voltavam.
+                var vinculado = caixa is null
+                    ? await VincularAsync(mobileCE, empresaId.Value)
+                    : await db.ExecuteInTransactionSemRetryAsync(async ct =>
+                    {
+                        await caixa.TravarSaidasAsync(empresaId.Value, mobileCE.LojaId, ct);
+                        return await VincularAsync(mobileCE, empresaId.Value);
+                    });
+                if (vinculado) created++; else idempotentSkip++;
             }
             catch (Exception ex)
             {
@@ -95,5 +81,45 @@ public sealed class CashEntryLinker(
         log.LogInformation(
             "AutoLink MovimentoCaixa summary empresaId={EmpresaId} total={Total} created={Created} idempotent={Idempotent} errors={Errors}",
             empresaId, idsList.Count, created, idempotentSkip, errorSkip);
+    }
+
+    /// <summary>Liga o lançamento ao movimento já gravado com a mesma referência ou cria o movimento. True se criou.</summary>
+    private async Task<bool> VincularAsync(CashEntry mobileCE, Guid empresaId)
+    {
+        var referencia = ReferenciaDe(mobileCE);
+        var jaPromovido = await db.Set<MovimentoCaixa>().IgnoreQueryFilters()
+            .FirstOrDefaultAsync(m => m.EmpresaId == empresaId && m.Referencia == referencia);
+        if (jaPromovido != null)
+        {
+            mobileCE.ErpMovimentoCaixaId = jaPromovido.Id;
+            if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync();
+            log.LogInformation("AutoLink MovimentoCaixa (idempotente): mobile={MobileId} → erp={ErpId}", mobileCE.Id, jaPromovido.Id);
+            return false;
+        }
+
+        var tipo = TipoErp(mobileCE);
+        var dataMovimento = await InstanteNoCaixa.DoRegistroAsync(db, empresaId, mobileCE.CreatedAt, mobileCE.LojaId);
+        var mov = MovimentoCaixa.Criar(empresaId, tipo, mobileCE.Amount, dataMovimento, mobileCE.LojaId);
+        Espelhar(mobileCE, mov);
+        mov.Origem = "mobile";
+        mov.RegistradoPorNome = mobileCE.LastOperatorName;
+        mov.Referencia = referencia;
+
+        db.Add(mov);
+        mobileCE.ErpMovimentoCaixaId = mov.Id;
+        try
+        {
+            if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync();
+        }
+        catch
+        {
+            // O próximo item do lote não pode regravar o movimento que falhou.
+            db.Entry(mov).State = EntityState.Detached;
+            mobileCE.ErpMovimentoCaixaId = null;
+            throw;
+        }
+        log.LogInformation("AutoLink MovimentoCaixa CRIADO: mobile={MobileId} → erp={ErpId} tipo={Tipo} valor={Valor}",
+            mobileCE.Id, mov.Id, tipo, mov.Valor);
+        return true;
     }
 }

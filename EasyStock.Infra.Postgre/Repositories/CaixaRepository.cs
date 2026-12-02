@@ -12,6 +12,10 @@ namespace EasyStock.Infra.Postgre.Repositories
         public Task<MovimentoCaixa?> GetMovimentoAsync(Guid empresaId, Guid id) =>
             db.MovimentosCaixa.FirstOrDefaultAsync(m => m.EmpresaId == empresaId && m.Id == id);
 
+        public Task<MovimentoCaixa?> GetMovimentoAtivoPorReferenciaAsync(Guid empresaId, string referencia, CancellationToken ct = default) =>
+            db.MovimentosCaixa.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(m => m.EmpresaId == empresaId && m.Referencia == referencia && m.EstornadoEm == null, ct);
+
         public async Task<(IEnumerable<MovimentoCaixa> items, int total)> ListMovimentosAsync(
             Guid empresaId, int page, int pageSize,
             string? tipo = null, DateTime? desde = null, DateTime? ate = null,
