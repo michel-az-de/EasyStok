@@ -66,6 +66,18 @@ const ROTA = '/api/public/cardapio/fotos/e/s/i/angulo.webp'
   confere('sem URL, sem foto', urlDeExibicaoDaFoto(null) === null && urlDeExibicaoDaFoto('  ') === null)
 }
 
+// 1b. Miniatura (#3576): ?largura=320 só na URL que já passa pela rota de mídia.
+{
+  const { urlDaMiniaturaDaFoto, urlDeExibicaoDaFoto } = vitrine
+  confere('rota de mídia ganha ?largura=320', urlDaMiniaturaDaFoto(ROTA) === ROTA + '?largura=320', urlDaMiniaturaDaFoto(ROTA))
+  confere('URL gravada com host antigo vira rota com miniatura', urlDaMiniaturaDaFoto(urlDeExibicaoDaFoto(ANTIGA)) === ROTA + '?largura=320')
+  confere('base da API absoluta mantém o parâmetro no fim', urlDaMiniaturaDaFoto(urlDeExibicaoDaFoto(ANTIGA, 'https://api.x')) === 'https://api.x' + ROTA + '?largura=320')
+  confere('URL externa fica igual', urlDaMiniaturaDaFoto('https://cdn.exemplo.com/foto.jpg') === 'https://cdn.exemplo.com/foto.jpg')
+  confere('data: e vazio ficam iguais', urlDaMiniaturaDaFoto('data:image/png;base64,AAAA') === 'data:image/png;base64,AAAA' && urlDaMiniaturaDaFoto(null) === null)
+  confere('URL que já tem query fica igual (sem parâmetro duplicado)',
+    urlDaMiniaturaDaFoto(ROTA + '?largura=320') === ROTA + '?largura=320')
+}
+
 // 2. O item da comanda já chega com a foto normalizada.
 {
   const capa = 'https://ez-api.92.113.33.60.sslip.io/files/cardapios/e/s/i/capa.webp'

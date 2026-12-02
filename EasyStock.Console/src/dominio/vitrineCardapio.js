@@ -19,6 +19,16 @@ export function urlDeExibicaoDaFoto(url, apiBase = '') {
   return caminho ? `${apiBase}${ROTA_FOTO_CARDAPIO}${caminho}` : url
 }
 
+// Miniatura (perf): a grade da Produção do dia mostra a foto a ~145 px e baixava o original de
+// 1536 px. A API serve 320 px por `?largura=320` (lista fechada). Só URL que já passa pela rota de
+// mídia ganha o parâmetro; URL externa, data: e qualquer outra ficam como estão.
+export const LARGURA_MINIATURA = 320
+
+export function urlDaMiniaturaDaFoto(url) {
+  if (typeof url !== 'string' || !url.includes(ROTA_FOTO_CARDAPIO) || /[?#]/.test(url)) return url
+  return `${url}?largura=${LARGURA_MINIATURA}`
+}
+
 // A primeira da lista é a que o EasyStok envia com índice 0 (galeria, ou a capa sem galeria).
 export const fotoDoItem = (item) => item?.fotos?.[0] ?? item?.foto ?? null
 

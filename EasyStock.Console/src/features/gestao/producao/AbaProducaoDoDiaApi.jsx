@@ -20,6 +20,7 @@ import {
 import { agruparPelaLeitura, diaCurto, leituraDaGrade, resumoDaLeitura } from '../../../dominio/leituraDaProducao'
 import { hashDoModulo } from '../../../dominio/modulos'
 import { erroDaLinha, sobraDaLinha } from '../../../dominio/producao'
+import { urlDaMiniaturaDaFoto } from '../../../dominio/vitrineCardapio'
 import { linhaComPorcao } from '../../../dominio/porcoes'
 import css from '../cardapio/abaCardapio.module.css'
 import grade from './producaoDoDia.module.css'
@@ -100,7 +101,7 @@ function FotoDoCartao({ foto, selo }) {
   return (
     <span className={grade.fotoDoPrato}>
       {foto && falhou !== foto
-        ? <img src={foto} alt="" loading="lazy" decoding="async" onError={() => setFalhou(foto)} />
+        ? <img src={urlDaMiniaturaDaFoto(foto)} alt="" loading="lazy" decoding="async" onError={() => setFalhou(foto)} />
         : <Icone nome="imagem" tamanho={24} />}
       {selo && <span className={grade.seloDoTamanho} aria-hidden="true">{selo}</span>}
     </span>

@@ -15,11 +15,20 @@ public sealed record FotoCardapioResult(byte[] Conteudo, string Mime);
 /// atendimento e qualquer outra pasta do storage ficam de fora; caminho com <c>..</c>, segmento vazio,
 /// barra invertida ou extensão que não é foto devolve nulo (404 na borda).
 /// </para>
+///
+/// <para>
+/// Miniatura: a rota é anônima, então a largura vem de uma lista fechada (<see cref="LarguraMiniatura"/>);
+/// qualquer outra serve o original. A miniatura sai em cache de memória por chave + largura (<see cref="IMiniaturaFotoCache"/>),
+/// com uma única geração por chave, para a mesma foto não ser redimensionada em paralelo.
+/// </para>
 /// </summary>
-public sealed class ObterFotoCardapioUseCase(IFileStorage fileStorage)
+public sealed class ObterFotoCardapioUseCase(IFileStorage fileStorage, IImageProcessor imagens, IMiniaturaFotoCache miniaturas)
 {
     public const string Prefixo = "cardapios/";
     public const int CaminhoTamanhoMaximo = 400;
+    public const int LarguraMiniatura = 320;
+    private const int QualidadeMiniatura = 75;
+    private static readonly TimeSpan ValidadeMiniatura = TimeSpan.FromDays(1);
 
     private static readonly Dictionary<string, string> MimePorExtensao = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -30,13 +39,34 @@ public sealed class ObterFotoCardapioUseCase(IFileStorage fileStorage)
         [".gif"] = "image/gif",
     };
 
-    public async Task<FotoCardapioResult?> ExecuteAsync(string? caminho, CancellationToken ct = default)
+    public async Task<FotoCardapioResult?> ExecuteAsync(string? caminho, int? largura = null, CancellationToken ct = default)
     {
         var chave = ChaveDoCaminho(caminho);
-        if (chave is null || !await fileStorage.ExistsAsync(chave, ct)) return null;
+        if (chave is null) return null;
 
+        if (largura != LarguraMiniatura)
+        {
+            if (!await fileStorage.ExistsAsync(chave, ct)) return null;
+            return await LerOriginalAsync(chave, ct);
+        }
+
+        // Só entra no cache foto que existe: caminho válido e inexistente não enche a memória.
+        if (!await fileStorage.ExistsAsync(chave, ct)) return null;
+        return await miniaturas.ObterOuGerarAsync($"{chave}?largura={LarguraMiniatura}", ValidadeMiniatura, () => GerarMiniaturaAsync(chave));
+    }
+
+    private async Task<FotoCardapioResult> LerOriginalAsync(string chave, CancellationToken ct)
+    {
         var conteudo = await fileStorage.DownloadAsync(chave, ct);
         return new FotoCardapioResult(conteudo, MimePorExtensao[Path.GetExtension(chave)]);
+    }
+
+    private async Task<FotoCardapioResult> GerarMiniaturaAsync(string chave)
+    {
+        // Sem o token do primeiro chamador: a geração é compartilhada e não pode morrer com a requisição dele.
+        var original = await LerOriginalAsync(chave, CancellationToken.None);
+        var (dados, mime, _) = imagens.Optimize(original.Conteudo, original.Mime, LarguraMiniatura, QualidadeMiniatura);
+        return new FotoCardapioResult(dados, mime);
     }
 
     /// <summary>Chave do storage para o caminho depois de <c>cardapios/</c>, ou nulo se não for foto do cardápio.</summary>

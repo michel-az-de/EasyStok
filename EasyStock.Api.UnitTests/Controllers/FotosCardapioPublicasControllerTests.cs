@@ -6,6 +6,8 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace EasyStock.Api.UnitTests.Controllers;
@@ -18,11 +20,13 @@ public class FotosCardapioPublicasControllerTests
 {
     private const string Caminho = "empresa/vitrine/item/angulo.webp";
     private readonly IFileStorage _storage = Substitute.For<IFileStorage>();
+    private readonly IImageProcessor _imagens = Substitute.For<IImageProcessor>();
     private readonly FotosCardapioPublicasController _controller;
 
     public FotosCardapioPublicasControllerTests()
     {
-        _controller = new FotosCardapioPublicasController(new ObterFotoCardapioUseCase(_storage))
+        _controller = new FotosCardapioPublicasController(
+            new ObterFotoCardapioUseCase(_storage, _imagens, new EasyStock.Api.Services.Storefront.MiniaturaFotoCache(new MemoryCache(Options.Create(new MemoryCacheOptions())))))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -40,6 +44,76 @@ public class FotosCardapioPublicasControllerTests
         arquivo.ContentType.Should().Be("image/webp");
         arquivo.FileContents.Should().Equal(1, 2, 3);
         _controller.Response.Headers.CacheControl.ToString().Should().Contain("public").And.Contain("max-age=604800");
+    }
+
+    private static readonly byte[] Original = [1, 2, 3];
+    private static readonly byte[] Miniatura = [9, 9];
+
+    private void FotoNoStorage(string caminho)
+    {
+        _storage.ExistsAsync("cardapios/" + caminho, Arg.Any<CancellationToken>()).Returns(true);
+        _storage.DownloadAsync("cardapios/" + caminho, Arg.Any<CancellationToken>()).Returns(Original);
+        _imagens.Optimize(Original, Arg.Any<string>(), 320, 75).Returns((Miniatura, "image/webp", ".webp"));
+    }
+
+    [Theory]
+    [InlineData("empresa/vitrine/item/angulo.webp", "image/webp")]
+    [InlineData("empresa/vitrine/item/angulo.png", "image/png")]
+    public async Task Largura320_OtimizaEDevolveOMimeDaSaida(string caminho, string mimeOriginal)
+    {
+        FotoNoStorage(caminho);
+
+        var result = await _controller.Obter(caminho, 320);
+
+        var arquivo = result.Should().BeOfType<FileContentResult>().Subject;
+        arquivo.FileContents.Should().Equal(Miniatura);
+        arquivo.ContentType.Should().Be("image/webp");
+        _imagens.Received(1).Optimize(Original, mimeOriginal, 320, 75);
+        _controller.Response.Headers.CacheControl.ToString().Should().Contain("public").And.Contain("max-age=604800");
+    }
+
+    [Theory]
+    [InlineData(999)]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task LarguraForaDaLista_ServeOOriginalSemOtimizar(int largura)
+    {
+        FotoNoStorage(Caminho);
+
+        var result = await _controller.Obter(Caminho, largura);
+
+        result.Should().BeOfType<FileContentResult>().Which.FileContents.Should().Equal(Original);
+        _imagens.DidNotReceiveWithAnyArgs().Optimize(default!, default!, default, default, default);
+    }
+
+    [Fact]
+    public async Task Largura320_CaminhoInvalido_404SemOtimizar()
+    {
+        (await _controller.Obter("../atendimento/foto.jpg", 320)).Should().BeOfType<NotFoundObjectResult>();
+        _imagens.DidNotReceiveWithAnyArgs().Optimize(default!, default!, default, default, default);
+    }
+
+    [Fact]
+    public async Task Largura320_SegundaChamadaSaiDoCache()
+    {
+        FotoNoStorage(Caminho);
+
+        await _controller.Obter(Caminho, 320);
+        var segunda = await _controller.Obter(Caminho, 320);
+
+        segunda.Should().BeOfType<FileContentResult>().Which.FileContents.Should().Equal(Miniatura);
+        _imagens.Received(1).Optimize(Original, "image/webp", 320, 75);
+        await _storage.Received(1).DownloadAsync("cardapios/" + Caminho, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Largura320_ChamadasSimultaneasOtimizamUmaVez()
+    {
+        FotoNoStorage(Caminho);
+
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => _controller.Obter(Caminho, 320)));
+
+        _imagens.Received(1).Optimize(Original, "image/webp", 320, 75);
     }
 
     [Fact]
