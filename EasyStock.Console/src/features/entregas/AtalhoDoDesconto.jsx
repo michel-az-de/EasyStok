@@ -26,7 +26,7 @@ export function AtalhoDoDesconto() {
         {estado && <Botao variante="secundario" aria-expanded={aberto} aria-controls={formulario} onClick={() => setAberto(!aberto)}>{rotulo}</Botao>}
       </div>
       {!estado && erro && <p className={css.erro} role="alert">{erro}</p>}
-      {aberto && <div id={formulario}><FormularioDoDesconto config={config} erroApi={erro} enviando={enviando} salvar={salvar} aoSalvar={() => setAberto(false)} /></div>}
+      <div id={formulario} hidden={!aberto}>{aberto && <FormularioDoDesconto config={config} erroApi={erro} enviando={enviando} salvar={salvar} aoSalvar={() => setAberto(false)} />}</div>
     </section>
   )
 }

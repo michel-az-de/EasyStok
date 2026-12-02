@@ -49,6 +49,8 @@ const abrir = async () => {
   leituras.length = 0
   await page.goto(origem + '/#/', { waitUntil: 'domcontentloaded' })
   await page.reload()
+  // Só o Início tem a busca de módulos: sem esperar por ela, "cartão ausente" passaria na tela de carregando.
+  await page.getByLabel('Buscar módulo ou tela').first().waitFor()
   return page.getByRole('region', { name: 'Desconto no primeiro pedido' })
 }
 const estadoDe = (cartao) => cartao.getByRole('status')
@@ -113,7 +115,6 @@ try {
   // (e) sem a ação: cartão ausente e a configuração nem é lida.
   acoes = { gerenciarCaixa: true }
   cartao = await abrir()
-  await page.getByRole('main').first().waitFor()
   await page.waitForTimeout(800)
   assert.equal(await cartao.count(), 0, 'sem a ação o cartão não monta')
   assert.deepEqual(leituras, [], 'sem a ação a leitura não é chamada')
