@@ -5,8 +5,7 @@ import { CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { Icone } from '../../componentes/Icone'
 import { dataIsoNoFuso, somarDiasIso } from '../../dominio/formato'
 import { janelaRecolhidaDePadrao, resumoDaJanela } from '../../dominio/ficha'
-import { dataLimpaAJanela, dataNoCampo } from '../../dominio/novoPedido'
-import { janelaDoId } from '../../dominio/agendaDeEntrega'
+import { dataLimpaAJanela, dataNoCampo, janelaSaiuDaLista } from '../../dominio/novoPedido'
 import { useAcoes } from '../../aplicacao/contextos'
 import { useReagendamentoPedido } from '../../aplicacao/useReagendamentoPedido'
 import { EscolhaJanelaPedido } from '../../componentes/EscolhaJanelaPedido'
@@ -69,12 +68,9 @@ function EscolhaRascunho({ pedido, editavel, aoEscolher, dataInicial, aoLerJanel
   }, [skus, dataBusca, carregarJanelasComanda, aoLerJanelas, tentativa])
 
   // #3572: lista lida sem a janela escolhida (item novo fora do prazo, rascunho de dia que passou) desfaz a escolha.
-  // Não desfaz em erro, loja sem vitrine, recarga em voo nem com outro dia (ou data parcial) digitado.
   const escolhida = pedido.janela
   useEffect(() => {
-    if (!compacto || !escolhida || lendo || erro || !janelas || lidaPara !== `${skus}|${dataBusca}`) return
-    if (dataBusca && dataBusca !== janelaDoId(escolhida)?.data) return
-    if (janelas.some((j) => j.id === escolhida)) return
+    if (!compacto || !janelaSaiuDaLista({ escolhida, janelas, lendo, erro, lidaPara, chave: `${skus}|${dataBusca}`, dataBusca })) return
     setJanelaSaiu(true)
     aoEscolher(null)
   }, [compacto, escolhida, lendo, erro, janelas, lidaPara, skus, dataBusca, aoEscolher])

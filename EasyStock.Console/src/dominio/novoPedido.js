@@ -56,6 +56,13 @@ export const dataNoCampo = (filtro, janela) => filtro || (janelaDoId(janela)?.da
 const DATA_COMPLETA = /^20\d{2}-\d{2}-\d{2}$/
 export const dataLimpaAJanela = (data, janela) => Boolean(janela) && DATA_COMPLETA.test(data) && data !== janelaDoId(janela)?.data
 
+// #3572: a lista lida para os itens e o dia atuais (`chave`) sem a janela escolhida a desfaz. Erro (inclui loja sem
+// vitrine), recarga em voo, lista dos itens antigos e outro dia (ou data parcial) digitado não desfazem.
+export const janelaSaiuDaLista = ({ escolhida, janelas, lendo, erro, lidaPara, chave, dataBusca }) => Boolean(escolhida)
+  && !lendo && !erro && Array.isArray(janelas) && lidaPara === chave
+  && (!dataBusca || dataBusca === janelaDoId(escolhida)?.data)
+  && !janelas.some((j) => j.id === escolhida)
+
 export const SEM_CELULAR = 'A cliente não será avisada: falta o celular'
 export const SEM_CELULAR_NO_CADASTRO = 'O recibo não sai: falta o celular no cadastro da cliente'
 const pagaPorLink = (meio) => !MEIOS_NA_ENTREGA.has(meio) && meio !== MEIO_PIX_DIRETO
