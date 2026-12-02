@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
+import { escolherJanela } from './apoio-3537-janela.mjs'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 export const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 export const CLIENTES = '#/m/cadastros/clientes'
@@ -27,6 +28,7 @@ mkdirSync(PRINTS, { recursive: true })
 export const falhas = []
 export const erros = []
 export const conferir = async (nome, fn) => { try { await fn() } catch (e) { falhas.push(`${nome}: ${e.message.split('\n').slice(0, 4).join(' ').slice(0, 420)}`) } }
+const doDia = (req) => new URL(req.url()).searchParams.get('dataInicio')
 export const trava = () => { let soltar; const espera = new Promise((r) => { soltar = r }); return { espera, soltar } }
 export const ate = async (condicao, nome) => {
   const fim = Date.now() + 8000
@@ -37,12 +39,12 @@ export const ate = async (condicao, nome) => {
 }
 export const browser = await chromium.launch({ headless: true })
 
-export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1440, height: 900 } } = {}) {
+export async function abrir({ tela = PEDIDOS, travas = {}, janelas, viewport = { width: 1440, height: 900 } } = {}) {
   const contexto = await browser.newContext({ viewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', colorScheme: 'light' })
   await contexto.addInitScript(() => { if (!sessionStorage.getItem('easystok.sessao')) sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja da revisão' }, usuario: { id: 'tatiana', nome: 'Atendente de teste' } })) })
   const abertas = new Set()
   const conversa = (cid) => ({ id: mock.mesmaConversa ? 'conv-cli-0' : `conv-${cid}`, contatoNome: CLIENTE[cid].nome, contatoIdExterno: CLIENTE[cid].telefone.slice(1), clienteId: cid, vinculoRevisao: mock.vinculo, canal: 'WhatsApp', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null, ...(mock.emAndamento ? { pedidoEmAndamentoId: PEDIDO, pedidoStatus: mock.status } : {}) })
-  const mock = { cardapio, baixas: [], respostas: [], travas: { ...travas }, aberturas: 0, gerado: false, itensDoPedido: [], escritas: [], emAndamento: false, status: 'aguardando_pagamento', vinculo: 1 }
+  const mock = { cardapio, janelas, baixas: [], respostas: [], travas: { ...travas }, aberturas: 0, gerado: false, itensDoPedido: [], escritas: [], emAndamento: false, status: 'aguardando_pagamento', vinculo: 1 }
   await contexto.route('**/api/**', async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname, metodo = req.method()
     if (!path.startsWith('/api/')) return route.continue()
@@ -90,7 +92,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1
     if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
     if (path === '/api/atendimento/comanda/cardapio') await mock.travas.cardapio?.espera
     if (path === '/api/atendimento/comanda/cardapio') return ok(mock.cardapio)
-    if (path === '/api/atendimento/comanda/janelas') return ok({ lojaDisponivel: true, janelas: [janelaDeEntrega] })
+    if (path === '/api/atendimento/comanda/janelas') return ok({ lojaDisponivel: true, janelas: (mock.janelas ?? [janelaDeEntrega]).filter((j) => !mock.janelas || !doDia(req) || j.data === doDia(req)) })
     if (path === '/api/notificacoes/badge') return ok({ count: 0 })
     return ok([])
   })
@@ -108,7 +110,7 @@ export async function abrir({ tela = PEDIDOS, travas = {}, viewport = { width: 1
     await menu.getByRole('searchbox', { name: 'Buscar no cardápio' }).waitFor({ timeout: 30000 })
     if (itens) { await menu.getByRole('button', { name: /^Somar Lasanha Bolonhesa/ }).first().click(); await regiao.getByText(/1 item · /).first().waitFor() }
     const entrega = regiao.getByRole('region', { name: 'Entrega e pagamento', exact: true })
-    if (janela) await entrega.getByText(/10:00 às 12:00/).first().click()
+    if (janela) await escolherJanela(entrega)
     return entrega
   }
   const escolherCliente = async (regiao, termo, nome) => {

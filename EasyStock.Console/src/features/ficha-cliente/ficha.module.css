@@ -341,6 +341,10 @@
 /* #1868: em grade, Manhã e Tarde do mesmo dia lado a lado; as vagas na mesma linha da faixa.
    Eram 10 linhas de 61 px numa coluna só (2,4 telas de rolagem do modal em 1280). */
 .janelas { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+/* #3537 F17: no Novo pedido a data e a janela dividem a linha (uma embaixo da outra quando não cabe). */
+.janelaCompacta { display: flex; flex-wrap: wrap; gap: var(--e-2); align-items: flex-start; }
+.janelaCompacta > * { flex: 1 1 150px; }
+.janelaCompacta > :has(> select) { flex: 3 1 340px; }
 /* Contorno uniforme de 1 px, sem barra de um lado só (#2734). */
 .janela {
   border: var(--b-1) solid var(--linha);
