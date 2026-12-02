@@ -48,7 +48,7 @@ async function montar(tela) {
     producao: () => `<ul class="${pd.grade}">${vezes(24, () => `<li class="${pd.cartao}" data-item><button type="button" class="${pd.tocar}"></button><span class="${pd.linhaDoNome}"><strong class="${pd.nomeDoPrato}">Ravioli de limão</strong></span><span class="${pd.tamanho}">500 g</span><span class="${pd.saldo}">Ainda sem estoque</span></li>`)}</ul>`,
     usuarios: () => `<div class="${us.aba}"><ul class="${us.pessoas}">${vezes(4, () => `<li class="${us.pessoa}" data-item><div class="${us.quem}"><strong class="${us.nome}">Pessoa Fictícia da Silva</strong><span class="${us.email}">pessoa.ficticia@exemplo.test</span></div><div class="${us.perfil}"><select><option>Operador</option></select></div><div class="${us.situacao}"><span class="${us.acesso}">Último acesso há 14 d</span></div><div class="${us.acoes}">${btn('Desativar')}${btn('Reativar')}${btn('Gerar código de acesso')}</div></li>`)}</ul></div>`,
     auditoria: () => `<div class="${us.aba}"><ul class="${us.historico}">${vezes(8, () => `<li class="${us.linha}" data-item><time class="${us.hora}">09:30</time><span class="${us.fato}"><strong>Pessoa Fictícia</strong> entrou no sistema</span></li>`)}</ul></div>`,
-    categorias: () => `<div class="${card.aba}"><ol class="${card.lista}">${vezes(6, () => `<li class="${card.linha} ${card.linhaCategoria}" data-item><div class="${card.resumo}"><span class="${card.nome}">Massas recheadas</span><span class="${card.detalhe}">8 pratos</span></div><div class="${card.estados}"></div><div class="${card.acoes}">${btn('Editar')}${btn('Subir')}</div></li>`)}</ol></div>`,
+    categorias: () => `<div class="${card.aba}"><ol class="${card.lista}">${vezes(6, () => `<li class="${card.linha} ${card.linhaCategoria}" data-item><div class="${card.resumo}"><span class="${card.nome}" data-nome>Massas recheadas</span><span class="${card.detalhe}">8 pratos</span></div><div class="${card.estados}"></div><div class="${card.acoes}">${btn('Renomear')}${btn('Ocultar no site')}<span class="${card.detalhe}">Mude os pratos de categoria antes de excluir</span>${btn('Excluir')}${btn('Subir')}${btn('Descer')}</div></li>`)}</ol></div>`,
     cadastros: () => `<ul class="${cad.cartoes} ${cad.cartoesDeCategoria ?? ''}">${vezes(8, (i) => `<li data-item><div><h3>Massas</h3><span>Sem subcategorias</span></div>${i ? '' : `<ul class="${cad.subcategorias}">${vezes(3, () => `<li><span>Recheadas</span>${btn('⋮')}</li>`)}</ul>`}${btn('⋮')}</li>`)}</ul>`,
   }
   // Largura útil de cada módulo: trilho (76 px) e, nos que têm menu lateral, o menu (216 px).
@@ -76,6 +76,7 @@ function medir() {
     alvo: Math.round(Math.min(48, ...alvos.map((e) => caixa(e).height))),
     fonte: Math.min(...textos.map((e) => parseFloat(getComputedStyle(e).fontSize))), micro,
     painel: main.querySelector('[data-painel] > div') && getComputedStyle(main.querySelector('[data-painel] > div')).gridTemplateColumns.split(' ').length,
+    nome: main.querySelector('[data-nome]') && Math.round(caixa(main.querySelector('[data-nome]')).width),
     alerta: main.querySelector('[role="alert"]') && Math.round(caixa(main.querySelector('[role="alert"]')).width),
   }
 }
@@ -103,6 +104,8 @@ try {
       cobrar(m.fonte >= m.micro - 0.01, `${onde}: menor fonte ${m.fonte} px (mínimo ${m.micro})`)
       // #3491: com 920 px de aba o ajuste do nó fica ao lado do desenho, como antes das colunas.
       if (tela === 'horarios' && m.disponivel >= 920) cobrar(m.painel === 2, `${onde}: ajuste do Assistente ao lado do desenho (${m.painel} coluna)`)
+      // #3569: com as ações reais o nome da categoria não pode virar coluna de 1 caractere.
+      if (tela === 'categorias') cobrar(m.nome >= 100, `${onde}: nome da categoria legível (${m.nome} px)`)
       if (tela === 'horarios') cobrar(m.alerta >= m.largura - 1, `${onde}: falha de carga na linha inteira (${m.alerta} de ${m.largura} px)`)
       if (tela === 'usuarios' && largura < 1600) cobrar(m.largura <= 1080, `${onde}: pessoas até 1080 px (${m.largura})`)
       if (largura === 1912) cobrar(m.colunas >= colunas, `${onde}: ${m.colunas} coluna(s) (mínimo ${colunas})`)
