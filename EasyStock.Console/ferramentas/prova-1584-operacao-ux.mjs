@@ -379,20 +379,21 @@ const novasPerdas = ({ resultado = true, acoes = { editarProducao: true } } = {}
   return { t: montar(AbaPerdasApi), chamadas }
 }
 
-await confere('Perdas: "Registrar perda do lote" pede confirmação; "Manter lote" não lança nada', async () => {
+await confere('Perdas: "Lançar perda do lote" pede confirmação; "Manter lote" não lança nada', async () => {
   const { t, chamadas } = novasPerdas()
-  botao(t.renderizar(), 'Registrar perda do lote').props.onClick()
+  botao(t.renderizar(), 'Lançar perda do lote').props.onClick()
   let el = t.renderizar()
   assert.deepEqual(chamadas, [], 'um toque baixou o lote')
-  assert.equal(botao(el, 'Registrar perda do lote'), undefined)
+  assert.equal(botao(el, 'Lançar perda do lote'), undefined)
   assert.match(texto(el), /Lançar o lote inteiro como perda por vencimento\?/)
   botao(el, 'Manter lote').props.onClick()
   el = t.renderizar()
   assert.deepEqual(chamadas, [])
-  botao(el, 'Registrar perda do lote').props.onClick()
-  await botao(t.renderizar(), 'Registrar perda').props.onClick()
+  botao(el, 'Lançar perda do lote').props.onClick()
+  // "Lançar perda" também existe no topo da aba; a confirmação em linha é a última da árvore.
+  await doTipo(t.renderizar(), 'Botao').filter((b) => texto(b) === 'Lançar perda').at(-1).props.onClick()
   assert.deepEqual(chamadas, [['vencido', 'l9']])
-  assert.ok(botao(t.renderizar(), 'Registrar perda do lote'), 'a confirmação não fechou depois de lançar')
+  assert.ok(botao(t.renderizar(), 'Lançar perda do lote'), 'a confirmação não fechou depois de lançar')
 })
 
 await confere('Perdas: "Desfazer" pede confirmação; se a API recusa, a confirmação fica aberta', async () => {
@@ -413,7 +414,7 @@ await confere('Perdas: sem a ação de Gerente na produção, "Desfazer" não ap
   for (const acoes of [{}, { editarProducao: false }, { editarCardapio: true }]) {
     const el = novasPerdas({ acoes }).t.renderizar()
     assert.equal(botao(el, 'Desfazer'), undefined, JSON.stringify(acoes))
-    assert.ok(botao(el, 'Registrar perda do lote'))
+    assert.ok(botao(el, 'Lançar perda do lote'))
   }
 })
 

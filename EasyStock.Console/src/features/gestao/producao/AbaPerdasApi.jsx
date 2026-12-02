@@ -96,11 +96,11 @@ export function AbaPerdasApi() {
                   {confirmando === `vencido:${v.itemEstoqueId}` ? (
                     <>
                       <span className={css.descricao}>Lançar o lote inteiro como perda por vencimento?</span>
-                      <Botao variante="perigo" icone="lixeira" disabled={enviando} onClick={() => confirmar(() => gestao.lancarVencido(v))}>Registrar perda</Botao>
+                      <Botao variante="perigo" icone="lixeira" disabled={enviando} onClick={() => confirmar(() => gestao.lancarVencido(v))}>{enviando ? 'Lançando…' : 'Lançar perda'}</Botao>
                       <Botao variante="texto" disabled={enviando} onClick={() => setConfirmando(null)}>Manter lote</Botao>
                     </>
                   ) : (
-                    <Botao variante="secundario" icone="lixeira" disabled={enviando} aria-label={`Registrar perda do lote ${v.lote ?? ''} de ${v.nome}`} onClick={() => setConfirmando(`vencido:${v.itemEstoqueId}`)}>Registrar perda do lote</Botao>
+                    <Botao variante="secundario" icone="lixeira" disabled={enviando} aria-label={`Lançar perda do lote ${v.lote ?? ''} de ${v.nome}`} onClick={() => setConfirmando(`vencido:${v.itemEstoqueId}`)}>Lançar perda do lote</Botao>
                   )}
                 </div>
               </li>

@@ -507,6 +507,8 @@ public static class ApiServiceCollectionExtensions
         services.AddMemoryCache();
         // #2002: quem grava o cardápio esvazia o menu público guardado nesta memória (MenuController).
         services.AddSingleton<EasyStock.Application.Ports.Output.ICardapioPublicoCache, EasyStock.Api.Services.Storefront.CardapioPublicoCache>();
+        // #3576: miniatura da foto do cardápio, uma geração por chave.
+        services.AddSingleton<EasyStock.Application.Ports.Output.IMiniaturaFotoCache, EasyStock.Api.Services.Storefront.MiniaturaFotoCache>();
 
         var redisConnectionString = configuration.GetConnectionString(ConfigurationKeys.ConnectionRedis);
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
