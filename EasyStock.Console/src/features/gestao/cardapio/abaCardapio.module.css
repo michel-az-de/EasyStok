@@ -152,3 +152,6 @@
 .lista:has(> .linhaCategoria) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--e-2); align-items: start; background: transparent; overflow: visible; }
 .lista > .linhaCategoria { border: var(--b-1) solid var(--linha); border-radius: var(--r-2); }
 .lista > .linhaCategoria:not(:focus-within) { background: var(--papel); }
+/* #3569: no cartão (420px) as ações em `auto` tomavam a largura e o nome ficava em coluna de 1 caractere. Nome, estado e ações empilham. */
+.lista > .linhaCategoria { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'resumo' 'estados' 'acoes'; }
+.lista > .linhaCategoria > .acoes { margin-left: 0; padding-top: var(--e-2); }
