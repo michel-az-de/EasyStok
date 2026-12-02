@@ -65,7 +65,7 @@ confere('T1-4: o lote diz o tamanho junto do código', () => {
   assert.equal(detalheDoLote({}), 'Sem código')
 })
 
-confere('T1-5: "Registrar perda" só no lote vencido, ligado e com saldo', () => {
+confere('T1-5: "Lançar perda do lote" só no lote vencido, ligado e com saldo', () => {
   const ok = { vencido: true, itemEstoqueId: 'i', produtoId: 'p', quantidade: 2 }
   assert.equal(podeRegistrarPerda(ok), true)
   assert.equal(podeRegistrarPerda({ ...ok, vencido: false }), false)
