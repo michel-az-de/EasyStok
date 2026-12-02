@@ -433,6 +433,26 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         cobranca.Motivo.Should().StartWith(ConfirmarPagamentoPedidoUseCase.MarcaEstornoSemConfirmacao);
     }
 
+    /// <summary>#3590: depois da recusa explícita, um reenvio sem resposta não troca "valor retido" por "confira".</summary>
+    [Fact]
+    public async Task PagoDepoisDeCancelado_RecusadoDepoisSemConfirmacao_MantemValorRetido()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        var cobranca = f.AdicionarOnline(conversaId: Guid.NewGuid());
+        f.Estorno.EstornarAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(EstornoPedidoResult.Falha("estorno_recusado"), EstornoPedidoResult.Indeterminado("estorno_indeterminado"),
+                EstornoPedidoResult.Falha("estorno_recusado"));
+
+        var act = () => f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+        await act.Should().ThrowAsync<EstornoAutomaticoFalhouException>();
+        await act.Should().ThrowAsync<EstornoAutomaticoFalhouException>();
+        await act.Should().ThrowAsync<EstornoAutomaticoFalhouException>();
+
+        f.Eventos.Should().NotContain(e => e.Tipo == ConfirmarPagamentoPedidoUseCase.EventoEstornoSemConfirmacao);
+        f.Eventos.Should().ContainSingle(e => e.Tipo == ConfirmarPagamentoPedidoUseCase.EventoEstornoFalhou);
+        cobranca.Motivo.Should().StartWith(ConfirmarPagamentoPedidoUseCase.MarcaEstornoFalhou);
+    }
+
     /// <summary>#3590: o reenvio que recebe recusa explícita volta ao aviso de valor retido, uma vez.</summary>
     [Fact]
     public async Task PagoDepoisDeCancelado_SemConfirmacaoDepoisRecusado_AvisaValorRetido()

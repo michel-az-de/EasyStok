@@ -360,8 +360,11 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
         {
             // #3590: sem resposta conclusiva o estorno pode ter saído. Pedir devolução por fora pagaria o cliente duas
             // vezes; o reenvio do provedor repete a mesma chave idempotente e fecha o caso (ou cai no Recusado).
+            // A recusa explícita já registrada vale mais que a dúvida: não troca "valor retido" por "confira".
             var semConfirmacao = MarcaEstornoSemConfirmacao + input.PagamentoExternoId;
-            if (!cobrancas.Any(c => c.Motivo?.StartsWith(semConfirmacao, StringComparison.Ordinal) == true))
+            var recusado = MarcaEstornoFalhou + input.PagamentoExternoId;
+            if (!cobrancas.Any(c => c.Motivo?.StartsWith(semConfirmacao, StringComparison.Ordinal) == true
+                                    || c.Motivo?.StartsWith(recusado, StringComparison.Ordinal) == true))
             {
                 var detalhe = $"{semConfirmacao} de {input.ValorPago.ToString("F2", Cultura.PtBr)} {descricao}; " +
                     $"o Mercado Pago não confirmou o estorno ({r.Erro ?? "sem_detalhe"}). Confira no painel do Mercado Pago " +
@@ -377,6 +380,10 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
                     Origem = Origem,
                     OcorridoEm = agora,
                 }, ct);
+                if (notificador is not null)
+                    await new PublicadorAvisoEquipe(notificador).ProblemaNoPagamentoAsync(pedido.EmpresaId, pedido.Id,
+                        pedido.ClienteNome, "o estorno automático ficou sem confirmação: confira no painel do Mercado Pago antes de devolver",
+                        $"estorno-sem-confirmacao:{input.PagamentoExternoId}", ct);
                 await unitOfWork.CommitAsync();
                 logger.LogWarning("Estorno automatico sem confirmacao pedidoId={PedidoId} pagamento={Pagamento} erro={Erro}",
                     pedido.Id, input.PagamentoExternoId, r.Erro);
