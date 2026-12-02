@@ -141,6 +141,10 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
     public const string MarcaEstornoFalhou = "estorno_automatico_falhou: pagamento ";
     public const string EventoEstornoFalhou = "estorno_automatico_falhou";
 
+    /// <summary>#3590: estorno sem resposta conclusiva (timeout, 5xx, em análise). Pode ter sido feito: não é dinheiro retido.</summary>
+    public const string MarcaEstornoSemConfirmacao = "estorno_automatico_sem_confirmacao: pagamento ";
+    public const string EventoEstornoSemConfirmacao = "estorno_automatico_sem_confirmacao";
+
     public async Task<ConfirmarPagamentoPedidoResult> ExecuteAsync(ConfirmarPagamentoPedidoInput input, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -352,6 +356,33 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
             return (new(situacao, alvo.Id, pedido.Status), null, null, null);
 
         var r = await estorno.EstornarAsync(input.PagamentoExternoId, input.ValorPago, chaveIdempotencia, ct);
+        if (r.Desfecho == DesfechoEstornoPedido.Indeterminado)
+        {
+            // #3590: sem resposta conclusiva o estorno pode ter saído. Pedir devolução por fora pagaria o cliente duas
+            // vezes; o reenvio do provedor repete a mesma chave idempotente e fecha o caso (ou cai no Recusado).
+            var semConfirmacao = MarcaEstornoSemConfirmacao + input.PagamentoExternoId;
+            if (!cobrancas.Any(c => c.Motivo?.StartsWith(semConfirmacao, StringComparison.Ordinal) == true))
+            {
+                var detalhe = $"{semConfirmacao} de {input.ValorPago.ToString("F2", Cultura.PtBr)} {descricao}; " +
+                    $"o Mercado Pago não confirmou o estorno ({r.Erro ?? "sem_detalhe"}). Confira no painel do Mercado Pago " +
+                    "antes de devolver por outro meio.";
+                alvo.RegistrarMotivo(detalhe, agora);
+                await pedidoRepository.AddEventoAsync(new PedidoEvento
+                {
+                    Id = Guid.NewGuid(),
+                    PedidoId = pedido.Id,
+                    Tipo = EventoEstornoSemConfirmacao,
+                    Detalhes = detalhe,
+                    UsuarioNome = "Mercado Pago",
+                    Origem = Origem,
+                    OcorridoEm = agora,
+                }, ct);
+                await unitOfWork.CommitAsync();
+                logger.LogWarning("Estorno automatico sem confirmacao pedidoId={PedidoId} pagamento={Pagamento} erro={Erro}",
+                    pedido.Id, input.PagamentoExternoId, r.Erro);
+            }
+            return (new(situacao, alvo.Id, pedido.Status, r.Erro ?? "sem_detalhe"), null, null, null);
+        }
         if (!r.Sucesso)
         {
             // #1724: lançar aqui desfazia a transação e o pedido ficava sem sinal do dinheiro retido. A falha
