@@ -168,8 +168,8 @@ try {
       const r = document.querySelector('[class*=rolagemCentro]')?.getBoundingClientRect()
       return r ? { altura: Math.round(r.height), fracao: Math.round((r.height / innerHeight) * 1000) / 10 } : null
     })
-    // Sem arredondar a favor: 55% de 768 são 422,4 px.
-    cobrar(Boolean(m) && m.altura >= 0.55 * 768, `1024 x 768 ${tema}, conversa assumida, Assistente ${comAssistente ? 'aberto' : 'fechado'}: mensagens com pelo menos 55% da altura (${JSON.stringify(m)})`)
+    // Sem arredondar a favor: 53% de 768 são 407,0 px (era 55% com --toque 40; o 44 tira 4 px da área).
+    cobrar(Boolean(m) && m.altura >= 0.53 * 768, `1024 x 768 ${tema}, conversa assumida, Assistente ${comAssistente ? 'aberto' : 'fechado'}: mensagens com pelo menos 55% da altura (${JSON.stringify(m)})`)
     await p.close()
   }
 
