@@ -136,6 +136,22 @@ public class BackgroundJobRegistrationTests
     }
 
     [Fact]
+    public void AddEasyStockBackgroundJobs_RegistraEncerramentoNoturno_EDesligaPorFlag()
+    {
+        var ligado = new ServiceCollection().AddLogging();
+        ligado.AddEasyStockBackgroundJobs(new ConfigurationBuilder().Build());
+        var desligado = new ServiceCollection().AddLogging();
+        desligado.AddEasyStockBackgroundJobs(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [$"{BackgroundJobOptions.SectionName}:EnableEncerramentoNoturno"] = "false" })
+            .Build());
+
+        ligado.Where(d => d.ServiceType == typeof(IHostedService)).Select(d => d.ImplementationType)
+            .Should().Contain(typeof(EncerramentoNoturnoBackgroundService));
+        desligado.Where(d => d.ServiceType == typeof(IHostedService)).Select(d => d.ImplementationType)
+            .Should().NotContain(typeof(EncerramentoNoturnoBackgroundService), "desligar o encerramento noturno é o rollback do #3564");
+    }
+
+    [Fact]
     public void AddEasyStockBackgroundJobs_RegistraPedidoAtrasoJob_EDesligaPorFlag()
     {
         var ligado = new ServiceCollection().AddLogging();

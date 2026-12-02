@@ -57,6 +57,11 @@ public static class LockKeys
     public const long AvaliadorLembretes = 0x4C65_6D62_7265_7400L;
 
     /// <summary>
+    /// Encerramento noturno das conversas vencidas (janela de 24 h). Uma réplica só encerra. "EncNotur" em hex ASCII.
+    /// </summary>
+    public const long EncerramentoNoturno = 0x456E_634E_6F74_7572L;
+
+    /// <summary>
     /// Job das campanhas (S30), a cada minuto. Serializa entre réplicas para não disparar onda nem
     /// lembrete em dobro. "Campanh" em hex ASCII.
     /// </summary>
