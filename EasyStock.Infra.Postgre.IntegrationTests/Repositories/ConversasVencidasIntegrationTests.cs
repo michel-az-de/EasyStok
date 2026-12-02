@@ -56,4 +56,26 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
         ids.Should().NotContain([recente.Id, respondidaHaPouco.Id, comPedidoAtivo.Id, encerrada.Id]);
         lista.Single(l => l.ConversaId == daOutra.Id).EmpresaId.Should().Be(outra.Id);
     }
+
+    [SkippableFact]
+    public async Task LeituraTravadaDaConversaExigeOTenantDaEmpresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var empresa = Empresa.Criar("Vencidas trava", null);
+        var conversa = Conversa.Abrir(empresa.Id, "5511988880011", DateTime.UtcNow.AddHours(-30));
+        await using (var seed = fixture.CreateDbContext())
+        {
+            using var bypass = seed.UseRowLevelSecurityBypass();
+            seed.Empresas.Add(empresa);
+            seed.AtendimentoConversas.Add(conversa);
+            await seed.SaveChangesAsync();
+        }
+
+        // O job lista com bypass, mas encerra cada conversa num escopo com o tenant dela: o filtro do EF também vale aqui.
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa.Id);
+        var lida = await new ConversaRepository(db).ObterPorIdComLockAsync(empresa.Id, conversa.Id);
+
+        lida.Should().NotBeNull();
+    }
 }

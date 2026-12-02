@@ -1,4 +1,5 @@
 using EasyStock.Application.Common;
+using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Infra.Postgre.Concurrency;
 using EasyStock.Infra.Postgre.Data;
@@ -33,7 +34,7 @@ public sealed class EncerramentoNoturnoBackgroundService(
                 var agora = relogio.GetUtcNow().UtcDateTime;
                 var local = HorarioBrasil.ConverterParaBrasilia(agora);
                 var hoje = DateOnly.FromDateTime(local);
-                if (local.Hour >= hora && _ultimaRodada != hoje)
+                if (local.Hour == hora && _ultimaRodada != hoje) // só na hora marcada: restart à tarde não encerra no expediente
                 {
                     await RodadaAsync(stoppingToken);
                     _ultimaRodada = hoje;
@@ -58,10 +59,36 @@ public sealed class EncerramentoNoturnoBackgroundService(
 
         await sp.GetRequiredService<PostgresAdvisoryLock>().TentarExecutarAsync(LockKeys.EncerramentoNoturno, async token =>
         {
-            var resultado = await sp.GetRequiredService<EncerrarConversasVencidasUseCase>().ExecuteAsync(token);
-            if (resultado.Encerradas > 0)
+            var porEmpresa = new Dictionary<Guid, int>();
+            var tentadas = new HashSet<Guid>(); // a recusada sob trava ou que falhou não volta no mesmo laço
+            while (!token.IsCancellationRequested)
+            {
+                var lote = (await sp.GetRequiredService<EncerrarConversasVencidasUseCase>().ListarAsync(token))
+                    .Where(c => tentadas.Add(c.ConversaId)).ToList();
+                if (lote.Count == 0) break;
+                foreach (var item in lote)
+                    if (await EncerrarUmaAsync(item, token))
+                        porEmpresa[item.EmpresaId] = porEmpresa.GetValueOrDefault(item.EmpresaId) + 1;
+            }
+            if (porEmpresa.Count > 0)
                 logger.LogInformation("Encerramento noturno: {Total} conversa(s) encerrada(s); por empresa: {PorEmpresa}.",
-                    resultado.Encerradas, string.Join(", ", resultado.PorEmpresa.Select(p => $"{p.Key}={p.Value}")));
+                    porEmpresa.Values.Sum(), string.Join(", ", porEmpresa.Select(p => $"{p.Key}={p.Value}")));
         }, ct);
+    }
+
+    /// <summary>Escopo próprio com o tenant da conversa; falha de uma não derruba as outras.</summary>
+    private async Task<bool> EncerrarUmaAsync(ConversaVencida item, CancellationToken ct)
+    {
+        try
+        {
+            using var escopo = serviceProvider.CreateScope();
+            escopo.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(item.EmpresaId);
+            return await escopo.ServiceProvider.GetRequiredService<EncerrarConversasVencidasUseCase>().EncerrarAsync(item, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Encerramento noturno: a conversa {ConversaId} não foi encerrada.", item.ConversaId);
+            return false;
+        }
     }
 }
