@@ -321,6 +321,18 @@ export const corpoDesconto = (f) => {
   return { descontoPrimeiroPedidoPercentual: percentual, descontoPrimeiroPedidoAte: percentual > 0 ? f.ate : null }
 }
 
+// #3561: estado do desconto para o cartão do Início. `null` enquanto a configuração carrega; a data vale no próprio dia.
+const dataBr = (iso) => iso.split('-').reverse().join('/')
+export function estadoDoDesconto(c, hoje = dataIsoNoFuso(Date.now())) {
+  if (c == null) return null
+  if (!(c.percentual > 0)) return { situacao: 'desligado', texto: 'Desligado' }
+  const ate = c.ate ? String(c.ate).slice(0, 10) : ''
+  const pct = decimalBr(c.percentual)
+  if (!ate) return { situacao: 'ligado', texto: `Ligado: ${pct}% sem data limite` }
+  if (ate < hoje) return { situacao: 'vencido', texto: `Venceu em ${dataBr(ate)}` }
+  return { situacao: 'ligado', texto: `Ligado: ${pct}% até ${dataBr(ate)}` }
+}
+
 export const corpoTesteDeFrete = (f) => ({ cep: digitos(f.cep), numero: String(f.numero ?? '').trim() })
 
 const emKm = (metros) =>

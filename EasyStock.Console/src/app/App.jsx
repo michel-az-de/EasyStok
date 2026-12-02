@@ -31,7 +31,7 @@ import { ContextoAcessoModulos, useAcessoModulos, useModulosDaSessao } from '../
 import { ContextoFichaUnicaDoCliente } from '../aplicacao/fichaUnicaDoCliente'
 import { ContextoPainelDoAssistente } from '../aplicacao/painelDoAssistente'
 import { fraseSemResposta } from '../dominio/mensagem'
-import { moduloDaRota, permiteModulo, permiteRota } from '../dominio/acessoModulos'
+import { moduloDaRota, permiteModulo, permiteRota, podeAjustarEntrega } from '../dominio/acessoModulos'
 import { Vazio } from '../componentes/Vazio'
 import { Botao } from '../componentes/Botao'
 import { Modal } from '../componentes/Modal'
@@ -70,6 +70,7 @@ import { PainelAgora } from '../features/agora/PainelAgora'
 import { avisoDeResponder, filasDoAgora } from '../dominio/agora'
 import { hashDoModulo } from '../dominio/modulos'
 import { MolduraDoModulo } from '../features/hall/MolduraDoModulo'
+import { AtalhoDoDesconto } from '../features/entregas/AtalhoDoDesconto'
 import { GavetaEntregasApi } from '../features/entregas/GavetaEntregasApi'
 import { TelaEntregasApi } from '../features/entregas/TelaEntregasApi'
 import { CadastroEntregaApi } from '../features/entregas/CadastroEntregaApi'
@@ -761,7 +762,7 @@ function AppComAcesso({ rota, sessao, aoSair }) {
     </Vazio>
     </main>
   )
-  else if (rota.tipo === ROTA_HALL) tela = <LimiteDeErro parte="Início"><HallDeModulos fonteApi sessao={sessao} agora={agora} ajuda={<ControleAjuda rota={rota} />} painel={<AvisoDaRota rota={rota} />} /></LimiteDeErro>
+  else if (rota.tipo === ROTA_HALL) tela = <LimiteDeErro parte="Início"><HallDeModulos fonteApi sessao={sessao} agora={agora} ajuda={<ControleAjuda rota={rota} />} painel={<><AvisoDaRota rota={rota} />{podeAjustarEntrega(acesso.acoes) && <AtalhoDoDesconto />}</>} /></LimiteDeErro>
   else if (rota.tipo === ROTA_COZINHA) tela = <CozinhaApi rota={rota} sessao={sessao} />
   else if (rota.tipo === ROTA_ENTREGAS) tela = <EntregasApi rota={rota} sessao={sessao} />
   else if (rota.tipo === ROTA_CARDAPIO_LINK) tela = <AvisoCardapioDoSite />

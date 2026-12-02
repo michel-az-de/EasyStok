@@ -1,0 +1,8 @@
+.cartao { display: grid; gap: var(--e-3); min-width: 0; margin-bottom: var(--e-4); padding: var(--e-4); background: var(--papel); border: var(--b-1) solid var(--linha); border-radius: var(--r-2); }
+.cabeca { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); flex-wrap: wrap; }
+.cabeca > div { display: grid; gap: var(--e-1); min-width: 0; }
+.titulo { margin: 0; font-size: var(--t-forte); font-weight: 700; color: var(--tinta); }
+.estado { margin: 0; font-size: var(--t-apoio); font-weight: 700; color: var(--tinta-2); }
+.estado[data-situacao="ligado"] { color: var(--marca-forte); }
+.estado[data-situacao="vencido"] { color: var(--erro); }
+.erro { margin: 0; color: var(--erro); font-size: var(--t-apoio); }
