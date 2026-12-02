@@ -1,4 +1,5 @@
 using EasyStock.Api.Mobile.Controllers;
+using EasyStock.Api.Mobile.Services.Linkers;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.UseCases.ObterCaixaDia;
@@ -46,6 +47,39 @@ public sealed class MobileCashPromoverIntegrationTests(PostgreSqlDatabaseFixture
         resposta.Should().BeOfType<OkObjectResult>();
         (await MovimentosAsync(empresaId)).Should().ContainSingle("o lançamento já tem movimento no caixa");
         (await LancamentoAsync(empresaId)).ErpMovimentoCaixaId.Should().Be(primeiro.Id);
+    }
+
+    /// <summary>#3592: duplo clique em Promover lia "não promovido" nas duas requisições e o valor entrava duas vezes.</summary>
+    [SkippableFact]
+    public async Task Promover_DuasVezesAoMesmoTempo_UmMovimento()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = await SemearAsync();
+        await using var db1 = Contexto(empresaId);
+        await using var db2 = Contexto(empresaId);
+
+        await Task.WhenAll(
+            Task.Run(() => Controller(db1, empresaId).Promover(Lancamento, null, default)),
+            Task.Run(() => Controller(db2, empresaId).Promover(Lancamento, null, default)));
+
+        (await MovimentosAsync(empresaId)).Should().ContainSingle("o mesmo lançamento do aparelho entra uma vez no caixa");
+    }
+
+    /// <summary>#3592: o vínculo automático do sync gravava sem a trava do caixa e competia com o Promover.</summary>
+    [SkippableFact]
+    public async Task PromoverEVinculoAutomaticoAoMesmoTempo_UmMovimento()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = await SemearAsync();
+        await using var db1 = Contexto(empresaId);
+        await using var db2 = Contexto(empresaId);
+        var linker = new CashEntryLinker(db2, NullLogger<CashEntryLinker>.Instance, new CaixaRepository(db2));
+
+        await Task.WhenAll(
+            Task.Run(() => Controller(db1, empresaId).Promover(Lancamento, null, default)),
+            Task.Run(() => linker.ExecuteAsync([Lancamento], empresaId)));
+
+        (await MovimentosAsync(empresaId)).Should().ContainSingle("o mesmo lançamento do aparelho entra uma vez no caixa");
     }
 
     [SkippableFact]

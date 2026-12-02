@@ -5,6 +5,9 @@ namespace EasyStock.Application.Ports.Output.Persistence
         // ── Movimentos ────────────────────────────────────────────
         Task<MovimentoCaixa?> GetMovimentoAsync(Guid empresaId, Guid id);
 
+        /// <summary>#3592: movimento não estornado com esta referência (ex.: <c>mobile:{id}</c>), para promover uma vez só.</summary>
+        Task<MovimentoCaixa?> GetMovimentoAtivoPorReferenciaAsync(Guid empresaId, string referencia, CancellationToken ct = default);
+
         Task<(IEnumerable<MovimentoCaixa> items, int total)> ListMovimentosAsync(
             Guid empresaId,
             int page,
