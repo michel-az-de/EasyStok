@@ -28,7 +28,7 @@ function diaZerado(data) {
 }
 
 const browser = await chromium.launch({ headless: true })
-const contexto = await browser.newContext({ viewport: { width: 1440, height: 1200 }, reducedMotion: 'reduce' })
+const contexto = await browser.newContext({ viewport: { width: 1440, height: 1200 }, reducedMotion: 'reduce', timezoneId: 'America/Sao_Paulo', locale: 'pt-BR' })
 await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 't', expiraEm: Date.now() + 3 * 86400000, empresa: { id: '11111111-1111-4111-8111-111111111111', nome: 'P' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'D' } })))
 await contexto.route((url) => url.pathname.startsWith('/api/'), (route) => {
   const url = new URL(route.request().url())
@@ -53,13 +53,14 @@ const tipo = (rotulo) => tipos.getByRole('button', { name: new RegExp(`^${rotulo
 const linhasDaLista = page.locator('#lancamentos-do-caixa ~ ul').first().locator(':scope > li')
 const recarregarAoVivo = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
 let casos = 0
+const contagem = (rotulo) => { assert.match(rotulo, /\d+/, `rótulo sem contagem: ${rotulo}`); return Number(rotulo.match(/\d+/)[0]) }
 async function caso(nome, corpo) { await corpo(); casos++; console.log(`  ok ${nome}`) }
 
 await page.goto(`${base}/#/m/financeiro/caixa`)
 await tipo('Saídas').waitFor({ timeout: 30_000 })
 
 await caso('Saídas filtra a lista', async () => {
-  const quantas = Number((await tipo('Saídas').textContent()).match(/\d+/)[0])
+  const quantas = contagem(await tipo('Saídas').textContent())
   assert.ok(quantas > 0, 'a massa não tem saída viva')
   await tipo('Saídas').click()
   assert.equal(await tipo('Saídas').getAttribute('aria-pressed'), 'true')
@@ -72,8 +73,8 @@ await caso('saídas estornadas ao vivo voltam a Todos', async () => {
   await recarregarAoVivo()
   await tipo('Saídas').waitFor({ state: 'detached', timeout: 10_000 })
   assert.equal(await tipo('Todos').getAttribute('aria-pressed'), 'true')
-  const todos = Number((await tipo('Todos').textContent()).match(/\d+/)[0])
-  assert.ok(await linhasDaLista.count() > 1 && await linhasDaLista.count() <= todos, 'a lista não voltou inteira')
+  // A lista abre com os 15 mais recentes (LANCAMENTOS_DE_INICIO em AbaCaixaApi).
+  assert.equal(await linhasDaLista.count(), Math.min(contagem(await tipo('Todos').textContent()), 15), 'a lista não voltou inteira')
 })
 
 await caso('saída nova não religa Saídas sozinha', async () => {
@@ -91,6 +92,7 @@ await caso('semana zerada esconde o gráfico e mantém 7 dias', async () => {
   await page.reload()
   await semana.locator('tbody tr').nth(6).waitFor({ timeout: 30_000 })
   await semana.getByText('Carregando os dias anteriores…').waitFor({ state: 'detached', timeout: 10_000 })
+  assert.equal(await semana.getByRole('alert').count(), 0, 'os dias anteriores não carregaram')
   assert.equal(await semana.locator('figure').count(), 0, 'o gráfico apareceu com a semana zerada')
   assert.equal(await semana.locator('tbody tr').count(), 7)
 })
