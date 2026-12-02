@@ -41,12 +41,15 @@ export function PaginaDoPedido({ area, titulo, voltarPara, aoFechar, aoSair, rod
   useLayoutEffect(() => {
     const escondidos = [...area.children].filter((e) => e !== casca).map((e) => [e, e.style.display])
     const modais = soltarModais(escondidos.map(([e]) => e))
+    // #3573: o `display: none` zera a rolagem da área e da lista; ela volta igual ao fechar.
+    const rolados = [area, ...escondidos.flatMap(([e]) => [e, ...e.querySelectorAll('*')])].filter((e) => e.scrollTop > 0).map((e) => [e, e.scrollTop])
     escondidos.forEach(([e]) => { e.style.display = 'none' })
     area.appendChild(casca)
     return () => {
       const comFoco = casca.contains(document.activeElement)
       casca.remove()
       escondidos.forEach(([e, antes]) => { e.style.display = antes })
+      rolados.forEach(([e, y]) => { e.scrollTop = y })
       const voltaram = modais.filter(([d]) => d.isConnected && d.open)
       voltaram.forEach(([d, antes]) => {
         d.close(); d.showModal()

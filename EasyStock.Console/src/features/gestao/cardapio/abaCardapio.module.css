@@ -96,7 +96,7 @@
 /* #2258 (auditoria P5): dentro do modal o formulário não repete o recuo do corpo; o conteúdo alinha com o título. */
 .formulario.cadastroInsumo, .formulario.ajusteInsumo { padding: 0; background: transparent; }
 .ajusteInsumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ajusteEstoque { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.ajusteEstoque { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
 .lancamentoPerda { grid-template-columns: minmax(0, 2fr) minmax(0, .8fr) minmax(0, 1.2fr); }
 .linhaCompleta { grid-column: 1 / -1; flex-basis: 100%; }
 /* #2363: "Paguei R$ __ por __ [kg]" numa linha; em tela estreita o preço fica sozinho em cima. */

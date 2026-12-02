@@ -155,3 +155,5 @@
 .receitas .acoes:has(> .copiar) { flex-direction: row; }
 .receitas .acoesFixas > .copiar + button:last-child { min-width: 0; }
 @media (max-width: 760px) { .copiar { min-height: var(--toque); } }
+/* Formulário aberto dentro da tabela: alinha com a coluna do prato (sem o recuo de cartão) e sem fundo próprio. */
+.tabela .extra > form { padding: var(--e-2) 0 var(--e-3); background: transparent; }

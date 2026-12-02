@@ -47,6 +47,9 @@ import css from './novoPedidoJanela.module.css'
 // porque junta Atendimento, Ficha e Cardápio, e feature não importa feature. Não há campo de mensagem aqui: o resumo
 // sai pelo `enviarAoCliente` do próprio pedido.
 // #3537: formulário de tela cheia, que abre pelo cliente (combo, cadastro e endereços).
+// #3573: o último Registrar ficou sem confirmação; a montagem que volta não registra de novo sem a conferência explícita.
+const AVISO_SEM_CONFIRMACAO = 'O último Registrar ficou sem confirmação: esta montagem pode já ter virado pedido. Confira em Pedidos antes de registrar de novo.'
+const MOTIVO_SEM_CONFIRMACAO = 'Confira em Pedidos se a montagem já virou pedido'
 const AVISO_PEDIDO_EM_ANDAMENTO = 'Esta cliente já tem um pedido em andamento nesta conversa. Veja e ajuste o pedido em Pedidos ou no Atendimento; um novo pedido só pode ser montado depois que ele for concluído.'
 // #3537 F8b: onde está cada coisa no formulário, para o "Alterar" da conferência e para o Registrar parado. Vale o
 // primeiro seletor que achar: o endereço salvo marcado antes do digitado e, no Pago agora, "Como recebeu".
@@ -95,6 +98,15 @@ function Janela({ janela, conversa, Casca }) {
   const registrandoRef = useRef(false)
   const [focoDeVolta] = useState(() => (typeof document === 'undefined' ? null : document.activeElement))
   useEffect(() => ligarVoltarDaJanela(window, () => { if (!registrandoRef.current) acoes.fecharJanelaDoPedido() }), [])
+  // #3573: no meio do Registrar a busca (Ctrl+K) levaria a outra tela e o resultado sumiria; o menu já fica inerte.
+  useEffect(() => {
+    const segurar = (e) => {
+      if (!registrandoRef.current || !(e.ctrlKey || e.metaKey) || e.altKey || e.key?.toLowerCase() !== 'k') return
+      e.preventDefault(); e.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', segurar, true)
+    return () => window.removeEventListener('keydown', segurar, true)
+  }, [])
   return <Montagem key={janela.conversaId ? `${janela.conversaId}:${janela.clienteId}` : SEM_CLIENTE} janela={janela} conversa={conversa} registrandoRef={registrandoRef} focoDeVolta={focoDeVolta} Casca={Casca} />
 }
 
@@ -153,6 +165,16 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const recebendoRef = useRef(false)
   const [erro, setErro] = useState(null)
   const [descartando, setDescartando] = useState(false)
+  // #3573: marca do Registrar sem confirmação; vive no rascunho para valer também ao reabrir.
+  const [semConfirmacao, setSemConfirmacao] = useState(false)
+  const conferenciaRef = useRef(null)
+  const marcarSemConfirmacao = (marcar) => {
+    setSemConfirmacao(marcar)
+    const r = lerRascunhoDoPedido(sessao, janela.clienteId)
+    if (!r) return
+    const { semConfirmacao: _antes, ...sem } = r
+    gravarRascunhoDoPedido(sessao, janela.clienteId, marcar ? { ...sem, semConfirmacao: true } : sem)
+  }
   // Entrega e endereço como na comanda: a API usa o endereço do cadastro; sem ele, a janela o cadastra aqui.
   const entrega = 'entrega'
   const [enderecoTexto, setEnderecoTexto] = useState(() => conversa.cliente?.endereco ?? conversa.cliente?.enderecoCapturado ?? '')
@@ -236,6 +258,8 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     if (comandaTrocada.current) { comandaTrocada.current = false; restaurarDeNovo((n) => n + 1); return }
     // #3537 F10: o que foi montado antes de escolher o cliente (sem cliente) é somado ao rascunho dele.
     // #3537 F11: só a janela aberta pelo combo desta montagem a recebe (`daMontagem`); as escolhas dela valem mesmo sem itens.
+    // #3573: vale também quando a comanda da conversa já traz os itens (sem passar pela restauração abaixo).
+    if (!semCliente && lerRascunhoDoPedido(sessao, janela.clienteId)?.semConfirmacao) setSemConfirmacao(true)
     const semCli = semCliente || !janelaDaApi.daMontagem ? null : lerRascunhoDoPedido(sessao, SEM_CLIENTE, { semItens: true })
     if (deFora || jaTemPedido) {
       marcarRestaurada()
@@ -322,7 +346,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
     const tela = semCliente || !pendentes ? pedido : { ...pedido, ...pendentes }
     if (semCliente || tela.itens?.length > 0) {
       const montagem = rascunhoDaMontagem({ ...janela, clienteId: chaveDoRascunho }, tela, 'revisar', cardapio, { entrega, endereco: enderecoTexto, enderecoCadastrado })
-      gravarRascunhoDoPedido(sessao, chaveDoRascunho, montagem, { semItens: semCliente })
+      gravarRascunhoDoPedido(sessao, chaveDoRascunho, semConfirmacao ? { ...montagem, semConfirmacao: true } : montagem, { semItens: semCliente })
       if (semCliente) return
       tinhaItens.current = true
       apagarRascunhoDoPedido(sessao, escolhasDe(janela.clienteId))
@@ -332,7 +356,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
       guardarEscolhas(tela)
       apagarRascunhoDoPedido(sessao, janela.clienteId)
     }
-  }, [pedido, enderecoTexto, enderecoCadastrado, deFora, telaRestaurada])
+  }, [pedido, enderecoTexto, enderecoCadastrado, deFora, telaRestaurada, semConfirmacao])
 
   const { simulacao, erro: erroSimulacao } = useSimulacaoDoPedidoComErro({
     conversaId: semCliente ? null : janela.conversaId, clienteId: janela.clienteId, endereco: enderecoCadastrado, pedido, ativo: !semCliente,
@@ -444,7 +468,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
       },
     })
     // Sem confirmação, o pedido que chegar depois pode ser este: dizer que os itens ficaram de fora levaria a lançar duas vezes.
-    if (resultado.incerto) doSemCliente.current = false
+    if (resultado.incerto) { doSemCliente.current = false; marcarSemConfirmacao(true) }
     if (resultado.erro) { enviandoRef.current = false; setErro(resultado.erro); setRegistrando(false); return }
     const pedidoId = resultado.pedido?.pedidoId
     if (!pedidoId) return
@@ -484,7 +508,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   const faltaForma = recebeAgora && !metodoDaBaixaValido(formas, formaRecebida) ? 'Escolha como recebeu o pagamento' : null
   // #3537 F8b: no Pago agora a forma de pagamento sai da tela; o bloqueio olha o meio que vai para a API.
   const pedidoDoBloqueio = { ...pedido, meio: meioDoPedido(pedido.meio, recebeAgora) }
-  const motivoAvancar = semCliente ? MOTIVO_SEM_CLIENTE : comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido: pedidoDoBloqueio, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura, foraDeHoje: nomesForaDeHoje(itens, cardapio) }) || faltaForma
+  const motivoAvancar = semCliente ? MOTIVO_SEM_CLIENTE : semConfirmacao ? MOTIVO_SEM_CONFIRMACAO : comandaPendente ? 'Decida sobre a comanda aberta antes de gerar' : motivoDeBloqueio({ passo: 'revisar', itens, pedido: pedidoDoBloqueio, entrega, erroSimulacao, simulacao, enderecoValido, calculando, cardapio: leitura, foraDeHoje: nomesForaDeHoje(itens, cardapio) }) || faltaForma
   const motivoRegistrando = 'Registrando o pedido'
   const comoRecebeu = recebeAgora && !faltaForma ? formas.opcoes.find((o) => o.valor === formaRecebida)?.rotulo ?? null : null
   // #2974/#3537 F8b: o campo do frete só existe fora da área (a combinar) ou já combinado.
@@ -501,6 +525,7 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
   }
   // O botão bloqueado leva ao que falta: as escolhas de entrega, à seção delas; o resto, ao próprio destino.
   const irAoQueFalta = () => {
+    if (semConfirmacao) { conferenciaRef.current?.scrollIntoView?.({ block: 'center' }); conferenciaRef.current?.focus({ preventScroll: true }); return }
     const campo = campoDoBloqueio(motivoAvancar)
     if (campo === 'entrega') entregaRef.current?.focus()
     else if (campo) irAoCampo(campo)
@@ -572,6 +597,12 @@ function Montagem({ janela: janelaDaApi, conversa: conversaDaApi, registrandoRef
               </div>
             </section>
           ))}
+          {semConfirmacao && (
+            <section ref={conferenciaRef} className={css.comanda} aria-label="Pedido sem confirmação" tabIndex={-1}>
+              <p role="alert">{AVISO_SEM_CONFIRMACAO}</p>
+              <div><Botao variante="texto" disabled={registrando} motivo={motivoRegistrando} onClick={() => marcarSemConfirmacao(false)}>Conferi: não virou pedido</Botao></div>
+            </section>
+          )}
           {[...avisos, foraDoPedido].filter(Boolean).map((aviso) => <p key={aviso} className={css.aviso} role="status">{aviso}</p>)}
           <div className={css.tres}>
             <section className={css.cardapio} aria-label="Cardápio do dia" tabIndex={-1} data-campo="cardapio">
