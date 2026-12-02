@@ -53,7 +53,7 @@ caso('#3393 menu: secoesDoMenu põe o grupo depois das telas soltas e some quand
 
 caso('#3393 menu: o título do grupo não é link (as provas contam os links do menu)', () => {
   assert.match(menu, /secoesDoMenu\(/)
-  assert.match(menu, /<h3 key=\{`grupo-\$\{secao\.rotulo\}`\} className=\{css\.grupoMenu\}>\{secao\.rotulo\}<\/h3>/)
+  assert.match(menu, /<p key=\{`grupo-\$\{secao\.rotulo\}`\} className=\{css\.grupoMenu\}>\{secao\.rotulo\}<\/h3>/)
 })
 
 caso('#3393 visão geral: saldo previsto de 30 dias = a receber − a pagar, em centavos, com as vencidas (r5)', () => {
