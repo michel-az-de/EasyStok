@@ -29,7 +29,10 @@ public sealed record PedidoConversaResult(
     decimal? Alocado = null,
     long NumeroComanda = 0,
     string? Observacoes = null,
-    decimal Desconto = 0m);
+    decimal Desconto = 0m,
+    // #3611: o servidor decide; o console lê. Nulos sem o saldo financeiro (o console usa a conta dele).
+    decimal? AReceber = null,
+    bool? ExigeGerenciaParaCancelar = null);
 
 public sealed record PagamentoPedidoConversaResult(Guid Id, decimal Valor, string Metodo, DateTime PagoEm,
     string? RegistradoPorNome = null);
@@ -101,8 +104,8 @@ public sealed class ObterPedidoConversaUseCase(
         var janela = (await vagas.GetByPedidoIdsAsync([pedido.Id], ct)).GetValueOrDefault(pedido.Id);
 
         // #1724-7: o registro do pagamento a menor não é a cobrança do pedido; o valor aparece no total pago.
-        var cobrancas = (await cobrancaRepository.ListarDoPedidoAsync(conversa.EmpresaId, pedido.Id, ct))
-            .Where(c => !c.RegistraPagamentoAMenor).ToList();
+        var todasAsCobrancas = await cobrancaRepository.ListarDoPedidoAsync(conversa.EmpresaId, pedido.Id, ct);
+        var cobrancas = todasAsCobrancas.Where(c => !c.RegistraPagamentoAMenor).ToList();
         var vigente = cobrancas.FirstOrDefault(c => c.EstaPendente)
             ?? cobrancas.FirstOrDefault(c => c.Status == StatusCobrancaPedido.Paga)
             ?? cobrancas.OrderByDescending(c => c.CriadaEm).FirstOrDefault();
@@ -122,6 +125,10 @@ public sealed class ObterPedidoConversaUseCase(
             pedido.RequerAprovacao && pedido.AprovadoEm is null,
             janela.Vaga is { LiberadoEm: null } ? JanelaPedidoResult.De(janela.Vaga, janela.Janela) : null,
             PlanoPagamentoEncomenda.TemSinal(pedido.AgendadoParaEm, pedido.CriadoEm),
-            financeiro?.Alocado, conversa.NumeroComanda, pedido.Observacoes, pedido.Desconto);
+            financeiro?.Alocado, conversa.NumeroComanda, pedido.Observacoes, pedido.Desconto,
+            financeiro is null ? null : SaldoFinanceiroPedido.AReceber(pedido, financeiro),
+            // A mesma regra do CancelarPedidoUseCase, com as cobranças que ele lê (inclusive o registro a menor).
+            financeiro is null ? null : EfeitosCancelamentoPedido.TemPagamento(pedido.TotalPago,
+                todasAsCobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), financeiro.Alocado));
     }
 }

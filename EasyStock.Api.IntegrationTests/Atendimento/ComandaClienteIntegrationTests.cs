@@ -540,7 +540,11 @@ public sealed partial class PedidoConversaConcorrenciaTests
         await Etapa("pronto");
         await Etapa("pronto");
         (await SaldoEstoque()).Should().Be(3, "o novo preparo baixa duas unidades uma única vez");
-        (await Estado(client, token)).Pedido!.TotalPago.Should().Be(25);
+        var publico = (await Estado(client, token)).Pedido!;
+        publico.TotalPago.Should().Be(25);
+        // #3611: o que falta receber e a regra de cancelar são da equipe; o link do cliente não os leva.
+        publico.AReceber.Should().BeNull();
+        publico.ExigeGerenciaParaCancelar.Should().BeNull();
         var consumido = await client.PutAsJsonAsync($"{Rota(token)}/rascunho", new { Revisao = 1, Rascunho = dados });
         consumido.StatusCode.Should().Be(HttpStatusCode.Gone);
         using var finalScope = factory.Services.CreateScope();

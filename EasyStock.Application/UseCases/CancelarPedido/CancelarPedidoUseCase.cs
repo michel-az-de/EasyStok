@@ -58,9 +58,8 @@ public class CancelarPedidoUseCase(
             if (cobrancas.Any(c => c.EmpresaId != cmd.EmpresaId || c.PedidoId != cmd.Id))
                 throw new UseCaseValidationException("Cobrança não pertence ao pedido.");
             var saldo = saldos is null ? null : await saldos.ConsultarAsync(pedido, ct);
-            EfeitosCancelamentoPedido.ExigirPermissao(
-                pedido.TotalPago > 0 || cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga)
-                    || saldo?.Alocado > 0, cmd.NivelSolicitante);
+            EfeitosCancelamentoPedido.ExigirPermissao(EfeitosCancelamentoPedido.TemPagamento(
+                pedido.TotalPago, cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), saldo?.Alocado), cmd.NivelSolicitante);
             if (pedido.StatusEnum == StatusPedido.Cancelado) return CriarPedidoUseCase.Map(pedido);
 
             statusAntigo = pedido.Status;

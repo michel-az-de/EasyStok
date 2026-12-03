@@ -82,4 +82,33 @@ public class ListarPedidosSinaisDaLinhaTests
         linha.SituacaoDesde.Should().BeNull();
         await resumo.DidNotReceiveWithAnyArgs().SinaisAsync(default, default!, default);
     }
+
+    [Fact]
+    public async Task LinhaDizSeCancelarExigeGerencia_PelaRegraDoCancelamento()
+    {
+        // #3611: a lista olhava só o total pago; o pedido pago só com cupom mostrava "Cancelar" e o servidor recusava.
+        var empresaId = Guid.NewGuid();
+        var soCupom = Pedido.Criar(empresaId);
+        var cobrancaPaga = Pedido.Criar(empresaId);
+        var cupomDevolvido = Pedido.Criar(empresaId);
+        var semNada = Pedido.Criar(empresaId);
+        var semSinal = Pedido.Criar(empresaId);
+        var repo = Substitute.For<IPedidoRepository>();
+        repo.GetByEmpresaAsync(empresaId, 1, 20, Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>(), Arg.Any<DateTime?>(),
+                Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>())
+            .Returns((new[] { soCupom, cobrancaPaga, cupomDevolvido, semNada, semSinal }.AsEnumerable(), 5));
+        var resumo = Substitute.For<IPedidosResumoQuery>();
+        resumo.SinaisAsync(empresaId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, SinaisDoPedido>
+            {
+                [soCupom.Id] = new(null, null, CupomLiquido: 13m),
+                [cobrancaPaga.Id] = new(null, null, CobrancaPaga: true),
+                [cupomDevolvido.Id] = new(null, null, CupomLiquido: 0m),
+                [semNada.Id] = new(null, null),
+            });
+
+        var lista = await new ListarPedidosUseCase(repo, resumo, new FakeTimeProvider(new DateTimeOffset(Agora))).ExecuteAsync(new ListarPedidosQuery(empresaId, ComSinais: true));
+
+        lista.Items.Select(i => i.ExigeGerenciaParaCancelar).Should().Equal(true, true, false, false, null);
+    }
 }

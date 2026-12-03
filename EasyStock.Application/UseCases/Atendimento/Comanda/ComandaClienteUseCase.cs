@@ -222,6 +222,9 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             (await obterPedido.MontarAsync(conversa, pedido, financeiro, ct)) with
             {
                 TotalPago = financeiro.Alocado,
+                // #3611: regra interna da equipe; o link público do cliente não a leva.
+                AReceber = null,
+                ExigeGerenciaParaCancelar = null,
                 // #2007 (item 11): o pedido do link fala como o rascunho, sem o retrato "[Entrega] ..." da equipe.
                 Observacoes = EnderecoCheckout.SemRetratoDaEntrega(pedido.Observacoes),
             });

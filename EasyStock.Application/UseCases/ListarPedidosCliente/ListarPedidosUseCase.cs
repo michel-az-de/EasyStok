@@ -1,3 +1,4 @@
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Domain.Sales;
@@ -68,5 +69,8 @@ public class ListarPedidosUseCase(IPedidoRepository repo, IPedidosResumoQuery re
             CompraDoCliente = sinais?.CompraDoCliente,
             SituacaoDesde = sinais?.SituacaoDesde ?? p.CriadoEm,
             Atrasado = RegraDeAtraso.EstaAtrasado(p.Status, p.AgendadoParaEm, agoraUtc),
+            // #3611: a regra do cancelamento. Sem pagamento recebido o alocado é o cupom líquido; com ele, já basta o pago.
+            ExigeGerenciaParaCancelar = sinais is null ? null
+                : EfeitosCancelamentoPedido.TemPagamento(p.TotalPago, sinais.CobrancaPaga, p.TotalPago + sinais.CupomLiquido),
         };
 }

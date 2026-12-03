@@ -45,4 +45,6 @@ public sealed record ItemMaisVendido(string Nome, decimal Quantidade);
 
 public sealed record VendasDoPeriodo(int Pedidos, decimal Vendido);
 
-public sealed record SinaisDoPedido(int? CompraDoCliente, DateTime? SituacaoDesde);
+/// <param name="CobrancaPaga">#3611: o pedido tem cobrança paga.</param>
+/// <param name="CupomLiquido">#3611: cupom usado no pedido menos o crédito que ele emitiu (o que o cupom soma ao alocado).</param>
+public sealed record SinaisDoPedido(int? CompraDoCliente, DateTime? SituacaoDesde, bool CobrancaPaga = false, decimal CupomLiquido = 0m);
