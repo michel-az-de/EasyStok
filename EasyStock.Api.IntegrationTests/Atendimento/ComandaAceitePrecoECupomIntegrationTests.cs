@@ -14,7 +14,7 @@ namespace EasyStock.Api.IntegrationTests.Atendimento;
 /// <summary>#3604: o aceite da equipe confere o preço que o cliente viu, e o envio da alteração confere o cupom.</summary>
 public sealed partial class PedidoConversaConcorrenciaTests
 {
-    // Redução com prato novo espera a equipe; se o prato subiu nesse meio tempo, o aceite recusa e a recusa segue possível.
+    // Redução com prato novo espera a equipe; se o preço do prato mudou nesse meio tempo, o aceite recusa e a recusa segue possível.
     [SkippableFact]
     public async Task Comanda_AceiteDaEquipeComPratoNovoQueSubiu_RecusaSemMudarOPedido()
     {
@@ -51,7 +51,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         await using var factory = CriarFactory(Provedor(new()));
         using var client = factory.CreateClient();
         var c = await SemearAsync(factory);
-        await PedidoComDoisAsync(factory, client, c);
+        var pedidoId = await PedidoComDoisAsync(factory, client, c);
         var ajuste = await Link(factory, c.ConversaId);
         var estado = await Estado(client, ajuste);
         await Salvar(client, ajuste, estado, estado.Rascunho with { Itens = [new(c.CardapioItemId, 3)], CodigoCupom = "CB-NAOEXISTE" });
@@ -59,6 +59,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         var recusa = await client.PostAsJsonAsync($"{Rota(ajuste)}/confirmar", new { (await Estado(client, ajuste)).Revisao });
 
         recusa.StatusCode.Should().Be(HttpStatusCode.BadRequest, await recusa.Content.ReadAsStringAsync());
+        (await TotalAsync(factory, pedidoId)).Should().Be(25m, "o envio recusado não grava nada");
         estado = await Estado(client, ajuste);
         await Salvar(client, ajuste, estado, estado.Rascunho with { CodigoCupom = null });
         (await Enviar(client, ajuste, (await Estado(client, ajuste)).Revisao)).Total.Should().Be(35m, "3 × 10 + frete 5");

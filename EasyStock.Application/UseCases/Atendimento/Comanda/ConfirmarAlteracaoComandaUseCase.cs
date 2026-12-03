@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
@@ -99,7 +99,7 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
                 throw new ComandaClienteConflitoException("O pedido mudou desde a solicitação. Gere um novo link para o cliente conferir.");
             var selecao = await comanda.SelecionarAsync(input.EmpresaId, dados.Itens, pedido, t,
                 teto: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe);
-            // #3604: o prato novo segue o cardápio; se subiu desde que o cliente viu, a equipe não aceita por ele.
+            // #3604: o prato novo segue o cardápio; se o preço mudou desde que o cliente viu, a equipe não aceita por ele.
             if (PrecosVistosDaComanda.MudancasDePreco(dados.Itens, selecao, dados.PrecosVistos) is { Count: > 0 } mudancas)
                 throw new ComandaClienteConflitoException(
                     $"O preço mudou desde o envio do cliente: {string.Join("; ", mudancas)}. Recuse e gere um novo link para o cliente conferir.");
