@@ -11,8 +11,13 @@ foi escrito e testado, mas nunca instalado na VPS.
 | `BackupHD-D` | estação, 05:30 BRT | restic cifrado de `C:\backups\vps` no HD D: |
 
 Itens com segredo em claro (`ez-dataprotection-*`, `hiram-keyring-*`, `pg-globals-*`,
-`stacks-config-*`, `wppconnect-tokens-*`): os do #3603 nascem 640 `root:felipe`, para o `scp` da
-estação ler e os demais usuários não.
+`stacks-config-*`, `wppconnect-tokens-*`, `dados-apps-*`): os do #3603 e do #3618 nascem 640
+`root:felipe`, para o `scp` da estação ler e os demais usuários não.
+
+`dados-apps-*` (#3618) leva as bases SQLite da FMA (`captacao.sqlite3`) e do casa-estudo
+(`scenarios.sqlite`), copiadas pela API de backup do sqlite com o app rodando, e o `settings.json`
+da FMA. Os modelos de `fma/private` ficam fora: são baixáveis. Restaurar: `tar -xzf` e copiar a
+base para a pasta do app com o container parado.
 
 ## Instalar uma versão nova
 

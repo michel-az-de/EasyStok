@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 if [ "${DENTRO:-0}" != 1 ]; then
   dir="$(pwd -W 2>/dev/null || pwd)"
   exec docker run --rm -e DENTRO=1 -v //var/run/docker.sock:/var/run/docker.sock -v "$dir":/s:ro docker:27-cli \
-    sh -c 'apk add -q bash findutils coreutils tar gzip grep >/dev/null && addgroup -S leitor && bash /s/backup-all.test.sh'
+    sh -c 'apk add -q bash findutils coreutils tar gzip grep python3 >/dev/null && addgroup -S leitor && bash /s/backup-all.test.sh'
 fi
 
 falhas=0
@@ -51,15 +51,29 @@ B="$W/backups"; mkdir -p "$B"
 touch -d '7 days ago' "$B/pg-globals-velho.sql.gz" "$B/easystock-velho.dump" "$B/ez-uploads-data-velho.tar.gz"
 touch -d '2 days ago' "$B/stacks-config-recente.tar.gz"
 
+F="$W/fma-private"; C="$W/casa-data"; mkdir -p "$F" "$C"
+python3 -c 'import sqlite3, sys
+for p in sys.argv[1:]:
+    c = sqlite3.connect(p); c.execute("pragma journal_mode=wal"); c.execute("create table t(x)")
+    c.executemany("insert into t values (?)", [(i,) for i in range(3)]); c.commit()' "$F/captacao.sqlite3" "$C/scenarios.sqlite"
+echo "{\"modelo\":\"base\"}" > "$F/settings.json"; echo modelo-grande > "$F/models.bin"
+
 export BACKUP_SO_FUNCOES=1 DESTINO="$B" STACKS="$S" PG_HOST="$SRC" PG_NET="$NET" PG_SUPER_PASSWORD=super \
-       GRUPO_LEITOR=leitor WPP_VOL="$VOL" RETENTION_DAYS=5
+       GRUPO_LEITOR=leitor WPP_VOL="$VOL" RETENTION_DAYS=5 FMA_DIR="$F" CASA_DIR="$C"
 # shellcheck source=backup-all.sh
 source /s/backup-all.sh
+# app escrevendo: 4 linhas que so existem no -wal enquanto o backup roda (um cp perderia)
+python3 -c 'import sqlite3, sys, time
+w = sqlite3.connect(sys.argv[1]); w.execute("pragma wal_autocheckpoint=0")
+w.executemany("insert into t values (?)", [(i,) for i in range(4)]); w.commit()
+open(sys.argv[1] + ".pronto", "w").close(); time.sleep(120)' "$F/captacao.sqlite3" & escritor=$!
+for _ in $(seq 1 50); do [ -e "$F/captacao.sqlite3.pronto" ] && break; sleep 0.1; done
 set +e; saida="$(backup_extras T1 2>&1)"; rc=$?; set -e
+kill "$escritor" 2>/dev/null || true
 
 # ---------------------------------------------------------------- gravacao
 igual "backup_extras sai 0" "0" "$rc"
-for a in pg-globals-T1.sql.gz stacks-config-T1.tar.gz wppconnect-tokens-T1.tar.gz; do
+for a in pg-globals-T1.sql.gz stacks-config-T1.tar.gz wppconnect-tokens-T1.tar.gz dados-apps-T1.tar.gz; do
   igual "$a: 640 root:leitor" "640 root leitor" "$(stat -c '%a %U %G' "$B/$a" 2>&1)"
 done
 igual "nenhum .tmp sobra" "" "$(ls "$B" | grep '\.tmp$' || true)"
@@ -75,6 +89,15 @@ igual "tar de config: so o vigente" "$(printf '%s\n' ./.backup-env ./easystok/.e
   ./easystok/compose.yaml ./shared/Caddyfile)" "$(tar -tzf "$B/stacks-config-T1.tar.gz" | sort)"
 igual "tar de config: conteudo do .env" "SEGREDO=atual" "$(tar -xzOf "$B/stacks-config-T1.tar.gz" ./easystok/.env)"
 igual "tar do wppconnect: token" "token-da-sessao" "$(tar -xzOf "$B/wppconnect-tokens-T1.tar.gz" ./casadababa.data.json)"
+
+# ---------------------------------------------------------------- dados dos apps (#3618)
+igual "tar dos apps: so as bases e o settings, sem modelo" \
+  "$(printf '%s\n' ./casa-estudo/scenarios.sqlite ./fma/captacao.sqlite3 ./fma/settings.json)" \
+  "$(tar -tzf "$B/dados-apps-T1.tar.gz" | grep -v '/$' | sort)"
+R="$W/restaurado"; mkdir -p "$R"; tar -xzf "$B/dados-apps-T1.tar.gz" -C "$R"
+igual "tar dos apps: bases restauram com as linhas, inclusive as do -wal" "7 3" "$(python3 -c 'import sqlite3, sys
+print(*[sqlite3.connect(p).execute("select count(*) from t").fetchone()[0] for p in sys.argv[1:]])' \
+  "$R/fma/captacao.sqlite3" "$R/casa-estudo/scenarios.sqlite")"
 
 # ---------------------------------------------------------------- restore dos globals num postgres vazio
 erros="$(gunzip -c "$B/pg-globals-T1.sql.gz" | docker exec -i "$DST" psql -U postgres -q 2>&1 >/dev/null || true)"
@@ -106,11 +129,17 @@ igual "volume ausente: nao cria o volume" "" "$(docker volume ls -q | grep "volu
 
 rm -f "$B"/*T3*
 set +e; saida="$(GRUPO_LEITOR=grupo-inexistente backup_extras T4 2>&1)"; rc=$?; set -e
-igual "chgrp falha: sai 3 sem nenhum arquivo nem .tmp" "3 " "$rc $(ls "$B" | grep T4 || true)"
+igual "chgrp falha: sai 4 sem nenhum arquivo nem .tmp" "4 " "$rc $(ls "$B" | grep T4 || true)"
 
 mkdir -p "$W/vazio"
 set +e; saida="$(STACKS="$W/vazio" backup_extras T5 2>&1)"; rc=$?; set -e
 igual "stacks sem config: sai 1 sem tar vazio" "1 " "$rc $(ls "$B" | grep stacks-config-T5 || true)"
+
+set +e; saida="$(CASA_DIR="$W/vazio" backup_extras T6 2>&1)"; rc=$?; set -e
+igual "base de app ausente: sai 1 sem tar nem base criada" "1  " \
+  "$rc $(ls "$B" | grep dados-apps-T6 || true) $(ls "$W/vazio" || true)"
+[ -s "$B/pg-globals-T6.sql.gz" ] && [ -s "$B/stacks-config-T6.tar.gz" ] && [ -s "$B/wppconnect-tokens-T6.tar.gz" ] &&
+  ok "base de app ausente: os outros itens seguem" || fail "falha dos apps derrubou os outros itens" "$saida"
 
 # ---------------------------------------------------------------- executado com BACKUP_SO_FUNCOES=1 nao roda o backup
 igual "executado so com funcoes: sai 0 sem rodar nada" "0" \
