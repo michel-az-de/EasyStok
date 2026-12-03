@@ -1,3 +1,5 @@
+using EasyStock.Application.Services.Pedidos;
+
 namespace EasyStock.Application.Ports.Output.Persistence;
 
 /// <summary>
@@ -46,5 +48,7 @@ public sealed record ItemMaisVendido(string Nome, decimal Quantidade);
 public sealed record VendasDoPeriodo(int Pedidos, decimal Vendido);
 
 /// <param name="CobrancaPaga">#3611: o pedido tem cobrança paga.</param>
-/// <param name="CupomLiquido">#3611: cupom usado no pedido menos o crédito que ele emitiu (o que o cupom soma ao alocado).</param>
-public sealed record SinaisDoPedido(int? CompraDoCliente, DateTime? SituacaoDesde, bool CobrancaPaga = false, decimal CupomLiquido = 0m);
+/// <param name="Saldo">#3615: o saldo financeiro do pedido (recebido, devolvido, cupom), a mesma conta do detalhe, do KDS e do
+/// cancelamento. Dá o que falta receber e se cancelar exige a gerência.</param>
+public sealed record SinaisDoPedido(int? CompraDoCliente, DateTime? SituacaoDesde, bool CobrancaPaga = false,
+    SaldoFinanceiroComanda? Saldo = null);

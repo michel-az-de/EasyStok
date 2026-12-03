@@ -103,7 +103,7 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
     }
 
     [SkippableFact]
-    public async Task SinaisDizemCobrancaPagaECupomLiquidoDoPedido()
+    public async Task SinaisDizemCobrancaPagaESaldoDoPedido()
     {
         // #3611: a lista decide "cancelar exige gerência" pela regra do cancelamento (pago, cobrança paga ou alocado).
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");
@@ -113,6 +113,8 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
         var soCupom = NovoPedido(empresa.Id, cliente, StatusPedidoMapper.Aguardando, 30m, Agora.AddHours(-3));
         var devolvido = NovoPedido(empresa.Id, cliente, StatusPedidoMapper.Aguardando, 30m, Agora.AddHours(-2));
         var comCobranca = NovoPedido(empresa.Id, cliente, StatusPedidoMapper.Aguardando, 30m, Agora.AddHours(-1));
+        // #3615: pago e devolvido à mão: nada fica alocado, falta o total de novo.
+        var estornado = NovoPedido(empresa.Id, cliente, StatusPedidoMapper.Aguardando, 30m, Agora.AddHours(-1), pago: 30m);
         var cupom = CreditoClienteComanda.Criar(empresa.Id, cliente.Id, origem.Id, Guid.NewGuid(), 20m, Agora.AddDays(-4));
         cupom.Usar(soCupom.Id, 13m, Agora.AddHours(-3));
         // Cupom usado no pedido e devolvido como crédito dele na alteração da comanda: o alocado não sobe.
@@ -127,7 +129,12 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
             await gravar.Database.MigrateAsync();
             gravar.Empresas.Add(empresa);
             gravar.Clientes.Add(cliente);
-            gravar.Pedidos.AddRange(origem, soCupom, devolvido, comCobranca);
+            gravar.Pedidos.AddRange(origem, soCupom, devolvido, comCobranca, estornado);
+            var saida = MovimentoCaixa.Criar(empresa.Id, "saida", 30m);
+            gravar.Set<MovimentoCaixa>().Add(saida);
+            gravar.Set<PedidoEstornoManual>().Add(new() { Id = saida.Id, EmpresaId = empresa.Id, PedidoId = estornado.Id,
+                PagamentoId = estornado.Pagamentos.Single().Id, Valor = 30m, Metodo = "pix", Motivo = "Fixture local",
+                Referencia = "teste", UsuarioId = Guid.NewGuid(), RegistradoEm = Agora });
             gravar.Set<CreditoClienteComanda>().AddRange(cupom, credito);
             gravar.Set<CobrancaPedido>().Add(paga);
             await gravar.SaveChangesAsync();
@@ -135,12 +142,16 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
         await using var db = fixture.CreateDbContext();
         db.SetMobileTenantContext(empresa.Id);
 
-        var sinais = await new PedidosResumoQuery(db).SinaisAsync(empresa.Id, [origem.Id, soCupom.Id, devolvido.Id, comCobranca.Id]);
+        var sinais = await new PedidosResumoQuery(db).SinaisAsync(empresa.Id, [origem.Id, soCupom.Id, devolvido.Id, comCobranca.Id, estornado.Id]);
 
-        sinais[soCupom.Id].CupomLiquido.Should().Be(13m);
+        sinais[soCupom.Id].Saldo!.Alocado.Should().Be(13m);
         sinais[soCupom.Id].CobrancaPaga.Should().BeFalse();
-        sinais[devolvido.Id].CupomLiquido.Should().Be(0m, "7 usados menos 7 devolvidos como crédito");
-        sinais[origem.Id].CupomLiquido.Should().Be(-20m, "o pedido de origem emitiu o cupom");
+        sinais[devolvido.Id].Saldo!.Alocado.Should().Be(0m, "7 usados menos 7 devolvidos como crédito");
+        sinais[origem.Id].Saldo!.ConvertidoEmCupom.Should().Be(20m, "o pedido de origem emitiu o cupom");
+        sinais[origem.Id].Saldo!.Recebido.Should().Be(40m);
+        sinais[estornado.Id].Saldo!.Recebido.Should().Be(30m);
+        sinais[estornado.Id].Saldo!.Devolvido.Should().Be(30m);
+        sinais[estornado.Id].Saldo!.Alocado.Should().Be(0m, "o que entrou voltou à mão");
         sinais[comCobranca.Id].CobrancaPaga.Should().BeTrue();
     }
 
