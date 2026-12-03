@@ -66,6 +66,15 @@ public sealed class PainelDeckApiKeyAuthHandler(
             return Task.FromResult(AuthenticateResult.Fail("Painel do deck não configurado no servidor."));
         }
 
+        // Papéis distintos exigem chaves distintas: com a mesma chave nas duas, o papel seria ambíguo (e o deck
+        // ganharia o de envio, ou o contrário). Falha para as duas, sem a chave no log.
+        if (!string.IsNullOrWhiteSpace(config.ApiKey) && !string.IsNullOrWhiteSpace(config.ApiKeyEnvio)
+            && IguaisEmTempoConstante(config.ApiKey.Trim(), config.ApiKeyEnvio.Trim()))
+        {
+            Logger.LogWarning("PainelDeckApiKey: PainelDeck:ApiKey e PainelDeck:ApiKeyEnvio iguais — rejeitando as duas.");
+            return Task.FromResult(AuthenticateResult.Fail("Chaves do painel do deck iguais."));
+        }
+
         // As duas comparações rodam sempre, para o tempo não dizer qual chave estava certa.
         var enviada = valores.ToString().Trim();
         var ehDeck = Confere(enviada, config.ApiKey);

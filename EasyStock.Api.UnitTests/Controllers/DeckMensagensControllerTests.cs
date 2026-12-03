@@ -43,7 +43,6 @@ public class DeckMensagensControllerTests
             typeInfo.AsType() == typeof(DeckMensagensController) || typeInfo.AsType() == typeof(PainelDeckController);
     }
 
-    /// <summary>Repositório em memória com a mesma regra do UPDATE condicional do Postgres (aberta e não vencida).</summary>
     private sealed class RelogioAvancavel(DateTimeOffset inicio) : TimeProvider
     {
         private DateTimeOffset _agora = inicio;
@@ -51,6 +50,7 @@ public class DeckMensagensControllerTests
         public void Advance(TimeSpan delta) => _agora += delta;
     }
 
+    /// <summary>Repositório em memória com a mesma regra do UPDATE condicional do Postgres (aberta e não vencida).</summary>
     private sealed class RepoEmMemoria(TimeProvider relogio) : IDeckMensagemRepository
     {
         public readonly List<DeckMensagem> Linhas = [];
@@ -211,6 +211,20 @@ public class DeckMensagensControllerTests
     {
         await using var a = await Subir();
         (await Enviar(a, HttpMethod.Get, Base, "outra-chave")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task ChavesDeDeckEEnvioIguaisNaoAutenticamNenhuma401()
+    {
+        const string mesma = "chave-repetida-nas-duas-configs";
+        await using var a = await Subir(chaveDeck: mesma, chaveEnvio: mesma);
+        (await Enviar(a, HttpMethod.Get, Base, mesma)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await Enviar(a, HttpMethod.Post, Base, mesma, Nova())).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        a.Repo.Linhas.Should().BeEmpty();
+        string[] avisos;
+        lock (a.Logs.Linhas) avisos = a.Logs.Linhas.ToArray();
+        avisos.Should().Contain(l => l.Contains("PainelDeckApiKey") && l.Contains("iguais"));
+        avisos.Should().NotContain(l => l.Contains(mesma), "o aviso não pode trazer a chave");
     }
 
     [Fact]
