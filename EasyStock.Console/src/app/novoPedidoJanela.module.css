@@ -19,12 +19,13 @@
 .linhaRevisao > button, .linhaRevisao > span { grid-column: 2; grid-row: 1; }
 .linhaTotal dt { font-size: var(--t-forte); color: var(--tinta); }
 .linhaTotal dd { grid-column: 2; grid-row: 1; }
-.pendente { color: var(--erro); }
+/* #3600: o que falta escolher é pendência, não erro: tom neutro e corpo menor; o vermelho fica para o que deu errado. */
+.pendente { color: var(--tinta-2); font-size: var(--t-corpo); font-weight: 600; }
 .resumo { display: grid; grid-template-columns: 1fr auto; gap: var(--e-2); margin: 0; font-size: var(--t-forte); }
 .resumo dd { margin: 0; font-weight: 700; }
 .subtitulo { margin: var(--e-2) 0 var(--e-1); font-size: var(--t-forte); }
 .tituloDosItens { margin: 0 0 var(--e-2); font-size: var(--t-forte); scroll-margin-top: var(--e-3); }
-.opcoes { display: grid; gap: var(--e-2); margin-top: var(--e-2); }
+.opcoes { display: grid; gap: var(--e-2); margin-top: var(--e-3); padding-top: var(--e-3); border-top: var(--b-1) solid var(--linha); }
 .opcoes > :is(button, span) { justify-self: start; }
 .pagamento { display: grid; gap: var(--e-2); }
 .semCampo { visibility: hidden; }
@@ -55,7 +56,8 @@
 .cardapio > label + div { padding-inline: 0; }
 .centro { grid-area: centro; min-width: 0; display: grid; gap: var(--e-2); align-content: start; }
 .resumoFixo { grid-area: resumo; min-width: 0; display: grid; gap: var(--e-2); align-content: start; padding: var(--e-3); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1); background: var(--papel); }
-.entrega { min-width: 0; }
+/* #3600: divisor neutro entre Itens, Entrega e as ações do rascunho. */
+.entrega { min-width: 0; margin-top: var(--e-2); padding-top: var(--e-3); border-top: var(--b-1) solid var(--linha); }
 /* F10b: o bloco da janela alinha à mesma margem dos outros títulos da coluna (o bloco traz 16 px de recuo próprio). */
 .entrega section { padding-inline: 0; }
 /* F17: espaço curto entre títulos e campos, para a coluna caber inteira ao abrir em 1912x867. */
@@ -75,6 +77,9 @@
   [data-corpo-da-pagina] .cardapio, [data-corpo-da-pagina] .centro { min-height: 0; max-height: 100%; overflow-y: auto; }
   /* F10d4: o overflow recortava o anel de foco (2 px + 3 px de afastamento) dos controles de largura cheia; a folga dentro e a margem negativa fora se anulam e só valem enquanto há foco por teclado: em repouso nada muda. */
   [data-corpo-da-pagina] .cardapio:has(:focus-visible), [data-corpo-da-pagina] .centro:has(:focus-visible) { padding-inline: 5px; margin-inline: -5px; }
+  /* #3600: duas barras lado a lado no meio da tela pesavam; a barra fina aparece ao passar o mouse ou com foco dentro. */
+  [data-corpo-da-pagina] .cardapio, [data-corpo-da-pagina] .centro { scrollbar-color: transparent transparent; }
+  [data-corpo-da-pagina] .cardapio:is(:hover, :focus-within), [data-corpo-da-pagina] .centro:is(:hover, :focus-within) { scrollbar-color: var(--linha-media) transparent; }
   [data-corpo-da-pagina] .resumoFixo { align-self: start; max-height: 100%; overflow-y: auto; }
 }
 
