@@ -10,6 +10,9 @@ public interface ICheckoutIdempotencyRepository
 {
     Task RemoverSemRespostaAsync(Guid key, string hash, CancellationToken ct = default);
 
+    /// <summary>#3597: apaga o registro só se ainda aponta para o pedido informado; false se outra tentativa já o trocou.</summary>
+    Task<bool> RemoverDoPedidoAsync(Guid key, string hash, Guid pedidoId, CancellationToken ct = default);
+
     Task<CheckoutIdempotency?> GetByIdAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>Lookup por (Key, ContentHash) — chave composta exata.</summary>

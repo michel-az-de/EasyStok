@@ -92,6 +92,8 @@ public class CheckoutSiteUseCaseTests
             });
             repo.When(x => x.RemoverSemRespostaAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()))
                 .Do(ci => Registros.TryRemove(ci.Arg<Guid>(), out _));
+            repo.RemoverDoPedidoAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(ci =>
+                Registros.TryGetValue(ci.ArgAt<Guid>(0), out var r) && r.FaturaId == ci.ArgAt<Guid>(2) && Registros.TryRemove(r.Key, out _));
             var idempotencia = new CheckoutIdempotencyService(repo, NullLogger<CheckoutIdempotencyService>.Instance);
             var cobrancas = Substitute.For<ICobrancaPedidoRepository>();
             cobrancas.ListarDoPedidoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
@@ -367,6 +369,61 @@ public class CheckoutSiteUseCaseTests
         var nova = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
         nova.PedidoId.Should().NotBe(original.PedidoId);
         c.Core.PedidosAdicionados.Should().HaveCount(2);
+    }
+
+    /// <summary>#3597: resposta perdida, cobrança expirada e pedido cancelado pela varredura; a mesma chave devolvia o link morto.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_cancelado_por_pagamento_expirado_cria_pedido_novo()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        c.Cobrancas.Single().Expirar(DateTime.UtcNow);
+        c.Core.PedidosAdicionados.Single().Status = "cancelado";
+
+        var nova = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+
+        nova.PedidoId.Should().NotBe(original.PedidoId);
+        c.Core.PedidosAdicionados.Should().HaveCount(2);
+        await c.Mp.Received(2).CriarPreferenceAsync(Arg.Any<CriarPreferenceCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>#3597: pedido que a loja recusou não renasce com a mesma chave.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_recusado_pela_loja_nao_cria_pedido_novo()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        c.Cobrancas.Single().Expirar(DateTime.UtcNow);
+        var pedido = c.Core.PedidosAdicionados.Single();
+        pedido.Status = "cancelado"; pedido.MotivoRecusa = "sem vaga";
+
+        var repetida = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(original.PedidoId);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    /// <summary>#3597: pedido vivo com a cobrança vencida não ganha outro pedido; a validade devolvida é a real.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_vivo_devolve_a_validade_da_cobranca_atual()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = c.Empresa };
+        c.Clientes.GetByIdAsync(cliente.Id, Arg.Any<CancellationToken>()).Returns(cliente);
+        var primeira = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        var cobranca = c.Cobrancas.Single();
+        typeof(CobrancaPedido).GetProperty(nameof(CobrancaPedido.ExpiraEm))!.SetValue(cobranca, DateTime.UtcNow.AddMinutes(10));
+        typeof(CobrancaPedido).GetProperty(nameof(CobrancaPedido.LinkPagamento))!.SetValue(cobranca, "https://mp.test/troca");
+
+        var viva = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        viva.ExpiresIn.Should().BeInRange(1, 600);
+        viva.InitPointUrl.Should().Be("https://mp.test/troca");
+
+        cobranca.Expirar(DateTime.UtcNow);
+        var vencida = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        vencida.PedidoId.Should().Be(primeira.PedidoId);
+        vencida.ExpiresIn.Should().Be(0);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
     }
 
     /// <summary>#1719: nome acima da coluna (150) virava erro interno no banco em vez de recusa.</summary>

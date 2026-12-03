@@ -9,6 +9,7 @@ using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Application.UseCases.Storefront.Checkout.Idempotency;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Storefront.Checkout;
@@ -127,7 +128,11 @@ public sealed class CheckoutSiteUseCase(
     private static string Hash<T>(T valor) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(valor)));
     private async Task<CheckoutCriadoDto?> ReservarAsync(Guid chave, string hash, Guid empresaId, CancellationToken ct)
     {
-        try { return await idempotencia.TentarReservarAsync(chave, hash, ct); }
+        try
+        {
+            var replay = await idempotencia.TentarReservarAsync(chave, hash, ct);
+            return replay is null ? null : await ReplayAsync(chave, hash, empresaId, replay, ct);
+        }
         catch (CheckoutEmAndamentoException)
         {
             // Recupera resposta perdida depois do commit da cobrança, sem chamar o gateway novamente.
@@ -135,7 +140,7 @@ public sealed class CheckoutSiteUseCase(
             if (registro?.FaturaId is not { } pedidoId) throw;
             // Tentativa que morreu entre o pedido e a cobrança: quando a varredura cancela o pedido, a chave
             // volta a valer em vez de responder "em andamento" para sempre (#1719).
-            if ((await pedidos.GetByIdAsync(pedidoId, ct))?.Status == "cancelado")
+            if ((await pedidos.GetByIdAsync(pedidoId, ct)) is { Status: "cancelado" } cancelado && cancelado.EmpresaId == empresaId)
             {
                 await registros.RemoverSemRespostaAsync(chave, hash, ct);
                 return await idempotencia.TentarReservarAsync(chave, hash, ct);
@@ -148,6 +153,29 @@ public sealed class CheckoutSiteUseCase(
             return new CheckoutCriadoDto(pedidoId, cobranca.LinkPagamento!,
                 (int)(cobranca.ExpiraEm!.Value - relogio.GetUtcNow().UtcDateTime).TotalSeconds);
         }
+    }
+
+    /// <summary>
+    /// #3597: o replay devolvia o link gravado com validade fixa. Pedido cancelado porque o pagamento expirou libera a chave
+    /// (só se o registro ainda aponta para ele: a tentativa concorrente que já trocou o registro não é apagada); recusa da
+    /// loja ou cancelamento da equipe seguem no replay. Pedido vivo devolve o link e a validade da cobrança pendente atual.
+    /// </summary>
+    private async Task<CheckoutCriadoDto?> ReplayAsync(Guid chave, string hash, Guid empresaId, CheckoutCriadoDto replay, CancellationToken ct)
+    {
+        var pedido = await pedidos.GetByIdAsync(replay.PedidoId, ct);
+        if (pedido is null || pedido.EmpresaId != empresaId) return replay;
+        var doPedido = (await cobrancas.ListarDoPedidoAsync(empresaId, pedido.Id, ct))
+            .Where(c => c.EmpresaId == empresaId && c.PedidoId == pedido.Id).ToList();
+        if (pedido.Status == "cancelado" && pedido.MotivoRecusa is null
+            && doPedido.Any(c => c.Status == StatusCobrancaPedido.Expirada) && doPedido.All(c => c.Status != StatusCobrancaPedido.Paga))
+        {
+            await registros.RemoverDoPedidoAsync(chave, hash, pedido.Id, ct);
+            return await idempotencia.TentarReservarAsync(chave, hash, ct);
+        }
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        var atual = doPedido.LastOrDefault(c => c.EstaPendente && c.ExpiraEm > agora && c.LinkPagamento is not null);
+        return atual is null ? replay with { ExpiresIn = 0 }
+            : replay with { InitPointUrl = atual.LinkPagamento!, ExpiresIn = (int)(atual.ExpiraEm!.Value - agora).TotalSeconds };
     }
 
     private async Task RegistrarAsync(Guid chave, string hash, Guid pedidoId, string link, CancellationToken ct)

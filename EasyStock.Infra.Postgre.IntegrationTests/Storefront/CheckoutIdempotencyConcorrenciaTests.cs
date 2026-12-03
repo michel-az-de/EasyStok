@@ -26,4 +26,27 @@ public sealed class CheckoutIdempotencyConcorrenciaTests(PostgreSqlDatabaseFixtu
         await using var verificar = fixture.CreateDbContext();
         (await verificar.CheckoutsIdempotency.CountAsync(r => r.Key == key)).Should().Be(1);
     }
+
+    /// <summary>#3597: a tentativa que viu o pedido cancelado não apaga o registro que outra tentativa já trocou.</summary>
+    [SkippableFact]
+    public async Task Remover_do_pedido_so_apaga_registro_que_ainda_aponta_para_ele()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var key = Guid.NewGuid(); var hash = new string('c', 64);
+        var cancelado = Guid.NewGuid(); var novo = Guid.NewGuid();
+        await using (var db = fixture.CreateDbContext())
+        {
+            var registro = CheckoutIdempotency.Criar(key, hash);
+            registro.VincularFatura(novo, "https://mp.test/novo");
+            db.CheckoutsIdempotency.Add(registro);
+            await db.SaveChangesAsync();
+        }
+
+        await using var repoDb = fixture.CreateDbContext();
+        var repo = new CheckoutIdempotencyRepository(repoDb);
+        (await repo.RemoverDoPedidoAsync(key, hash, cancelado)).Should().BeFalse();
+        (await repoDb.CheckoutsIdempotency.CountAsync(r => r.Key == key)).Should().Be(1, "a reserva nova continua");
+        (await repo.RemoverDoPedidoAsync(key, hash, novo)).Should().BeTrue();
+        (await repoDb.CheckoutsIdempotency.CountAsync(r => r.Key == key)).Should().Be(0);
+    }
 }
