@@ -1,4 +1,3 @@
-using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -94,6 +93,7 @@ public sealed class PedidosResumoQuery(EasyStockDbContext db) : IPedidosResumoQu
             .Select(p => new
             {
                 p.Id, p.ClienteId, p.Status, p.CriadoEm,
+                TotalPago = p.Pagamentos.Sum(x => (decimal?)x.Valor) ?? 0m,
                 // Desde quando está na situação: a última passagem para ela. Sem evento, vale a criação.
                 SituacaoDesde = p.Eventos.Where(e => e.StatusNovo == p.Status).Max(e => (DateTime?)e.OcorridoEm),
             })
@@ -117,22 +117,16 @@ public sealed class PedidosResumoQuery(EasyStockDbContext db) : IPedidosResumoQu
             }
         }
 
-        // #3611: o que a regra do cancelamento soma além do pago (cobrança paga e cupom), uma leitura por fonte.
+        // #3611: cobrança paga conta como pagamento para cancelar. #3615: o saldo (cupom e devolução) pela mesma conta
+        // do KDS e do detalhe, em lote para a página.
         var comCobrancaPaga = (await db.Set<CobrancaPedido>()
             .Where(c => c.EmpresaId == empresaId && ids.Contains(c.PedidoId) && c.Status == StatusCobrancaPedido.Paga)
             .Select(c => c.PedidoId).Distinct().ToListAsync(ct)).ToHashSet();
-        var usado = await db.Set<UsoCreditoClienteComanda>()
-            .Where(u => u.EmpresaId == empresaId && ids.Contains(u.PedidoId))
-            .GroupBy(u => u.PedidoId).Select(g => new { PedidoId = g.Key, Valor = g.Sum(u => u.Valor) })
-            .ToDictionaryAsync(x => x.PedidoId, x => x.Valor, ct);
-        var emitido = await db.Set<CreditoClienteComanda>()
-            .Where(c => c.EmpresaId == empresaId && ids.Contains(c.PedidoOrigemId))
-            .GroupBy(c => c.PedidoOrigemId).Select(g => new { PedidoId = g.Key, Valor = g.Sum(c => c.Valor) })
-            .ToDictionaryAsync(x => x.PedidoId, x => x.Valor, ct);
+        var saldos = await SaldosFinanceirosEmLote.ConsultarAsync(db, empresaId, daPagina.Select(p => (p.Id, p.TotalPago)).ToList(), ct);
 
         return daPagina.ToDictionary(
             p => p.Id,
             p => new SinaisDoPedido(ordem.TryGetValue(p.Id, out var n) ? n : null, p.SituacaoDesde ?? p.CriadoEm,
-                comCobrancaPaga.Contains(p.Id), usado.GetValueOrDefault(p.Id) - emitido.GetValueOrDefault(p.Id)));
+                comCobrancaPaga.Contains(p.Id), saldos[p.Id]));
     }
 }

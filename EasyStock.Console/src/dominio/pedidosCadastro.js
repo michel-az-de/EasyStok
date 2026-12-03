@@ -188,8 +188,10 @@ export function situacaoDoPagamento(pedido) {
   const total = centavos(pedido.total)
   if (total <= 0) return null
   if (pago > total) return { texto: `Recebido ${moeda((pago - total) / 100)} a mais`, falta: 0, sobra: (pago - total) / 100 }
-  const falta = total - pago
-  return falta === 0 ? { texto: 'Pago', falta: 0 } : { texto: `Falta ${moeda(falta / 100)}`, falta: falta / 100 }
+  // #3615: o servidor diz o que falta (cupom e devolução entram); sem o campo, vale a conta dos pagamentos.
+  const falta = typeof pedido.aReceber === 'number' ? Math.max(centavos(pedido.aReceber), 0) : total - pago
+  if (falta > 0) return { texto: `Falta ${moeda(falta / 100)}`, falta: falta / 100 }
+  return { texto: pago === 0 ? 'Quitado' : 'Pago', falta: 0 }
 }
 
 const comDetalhe = (frase, detalhes) => (detalhes ? `${frase}: ${detalhes}` : frase)

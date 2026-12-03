@@ -70,7 +70,9 @@ public class ListarPedidosUseCase(IPedidoRepository repo, IPedidosResumoQuery re
             SituacaoDesde = sinais?.SituacaoDesde ?? p.CriadoEm,
             Atrasado = RegraDeAtraso.EstaAtrasado(p.Status, p.AgendadoParaEm, agoraUtc),
             // #3611: a regra do cancelamento. Sem pagamento recebido o alocado é o cupom líquido; com ele, já basta o pago.
+            // #3615: a mesma conta do detalhe e do cancelamento (cupom e devolução entram no alocado).
+            AReceber = sinais?.Saldo is { } saldo ? SaldoFinanceiroPedido.AReceber(p, saldo) : null,
             ExigeGerenciaParaCancelar = sinais is null ? null
-                : EfeitosCancelamentoPedido.TemPagamento(p.TotalPago, sinais.CobrancaPaga, p.TotalPago + sinais.CupomLiquido),
+                : EfeitosCancelamentoPedido.TemPagamento(p.TotalPago, sinais.CobrancaPaga, sinais.Saldo?.Alocado),
         };
 }
