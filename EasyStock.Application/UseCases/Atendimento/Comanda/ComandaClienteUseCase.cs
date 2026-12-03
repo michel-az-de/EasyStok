@@ -414,6 +414,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
                 precoMudou = await GuardarPrecoNovoAsync(link, selecao, estado.FreteCombinado, agora, t);
                 if (precoMudou is not null) return default!;
                 var total = pedido.TotalComPratos(selecao.Sum(i => i.Qtd * i.Preco));
+                await ValidarCupomAsync(pedido, dados.CodigoCupom, total, t);
                 link.Consumir(agora);
                 resultado = new(pedido.Id, "alteracao_aguardando_confirmacao", total,
                     total - (await saldoFinanceiro.ConsultarAsync(pedido, t)).Alocado);
@@ -844,18 +845,34 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
     public async Task<CupomAplicadoComandaCliente?> AplicarCupomAsync(PedidoEntity pedido, string? codigo, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(codigo)) return null;
-        if (pedido.ClienteId is not { } clienteId) throw new UseCaseValidationException("Cliente não identificado.");
-        var credito = await creditos.ObterComLockAsync(pedido.EmpresaId, clienteId, codigo.Trim().ToUpperInvariant(), ct)
-            ?? throw new UseCaseValidationException("Este cupom não está disponível para seu cadastro.");
-        var saldo = await saldoFinanceiro.ConsultarAsync(pedido, ct);
-        var valor = Math.Min(credito.Saldo, Math.Max(0, pedido.Total.Valor - saldo.Alocado));
-        if (valor <= 0) throw new UseCaseValidationException("Não há saldo a pagar com esse cupom.");
+        var (credito, valor) = await CupomDisponivelAsync(pedido, codigo, pedido.Total.Valor, ct);
         var uso = credito.Usar(pedido.Id, valor, relogio.GetUtcNow().UtcDateTime);
         await creditos.AdicionarUsoAsync(uso, ct);
         await pedidos.AddEventoAsync(new() { Id = Guid.NewGuid(), PedidoId = pedido.Id, Tipo = "cupom_cliente_aplicado",
             Origem = "comanda_cliente", OcorridoEm = relogio.GetUtcNow().UtcDateTime, Detalhes = $"{credito.Codigo}: {valor}" });
         await uow.CommitAsync();
         return new(uso.Id, credito.Codigo, uso.Valor, credito.Saldo);
+    }
+
+    /// <summary>
+    /// #3604: o envio da alteração confere o cupom sem usar, pelo total proposto; o uso fica no aceite. Sem isso, cupom
+    /// que não vale só recusava no aceite, com o envio já gravado.
+    /// </summary>
+    private async Task ValidarCupomAsync(PedidoEntity pedido, string? codigo, decimal totalProposto, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(codigo)) await CupomDisponivelAsync(pedido, codigo, totalProposto, ct);
+    }
+
+    private async Task<(CreditoClienteComanda Credito, decimal Valor)> CupomDisponivelAsync(PedidoEntity pedido, string codigo,
+        decimal total, CancellationToken ct)
+    {
+        if (pedido.ClienteId is not { } clienteId) throw new UseCaseValidationException("Cliente não identificado.");
+        var credito = await creditos.ObterComLockAsync(pedido.EmpresaId, clienteId, codigo.Trim().ToUpperInvariant(), ct)
+            ?? throw new UseCaseValidationException("Este cupom não está disponível para seu cadastro.");
+        var saldo = await saldoFinanceiro.ConsultarAsync(pedido, ct);
+        var valor = Math.Min(credito.Saldo, Math.Max(0, total - saldo.Alocado));
+        if (valor <= 0) throw new UseCaseValidationException("Não há saldo a pagar com esse cupom.");
+        return (credito, valor);
     }
 
     /// <summary>Aviso ao cliente do cupom usado no pedido; a chave do uso evita repetir.</summary>
