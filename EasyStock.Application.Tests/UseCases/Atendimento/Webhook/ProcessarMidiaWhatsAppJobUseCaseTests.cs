@@ -404,6 +404,32 @@ public class ProcessarMidiaWhatsAppJobUseCaseTests
         logger.Linhas.Should().ContainSingle().Which.Should().NotContain(contato).And.Contain(RastroWamid.De(wamid));
     }
 
+    [Theory]
+    [InlineData("wamid.551132654321_x")]
+    [InlineData("wpp:loja:false_551132654321@c.us_3EB0ABC")]
+    public async Task LogDeFalhaAoArmazenarMidiaNaoLevaOWamid(string wamid)
+    {
+        // #3609: o log de erro (com a exceção) também leva só o rastro.
+        var empresaId = Guid.NewGuid();
+        var mensagem = Domain.Entities.Atendimento.Mensagem.Entrada(
+            empresaId, Guid.NewGuid(), DateTime.UtcNow, TipoConteudoMensagem.Outro, externoId: wamid);
+        mensagem.AguardarMidia("media-falha", DateTime.UtcNow);
+        var conversaRepository = Substitute.For<IConversaRepository>();
+        conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, wamid, Arg.Any<CancellationToken>()).Returns(mensagem);
+        var cloudClient = Substitute.For<IWhatsAppCloudClient>();
+        cloudClient.BaixarMidiaAsync("media-falha", Arg.Any<CancellationToken>())
+            .Returns<(Stream, string)>(_ => throw new InvalidOperationException("falha no download"));
+        var logger = new LoggerQueGuarda();
+        var processador = new ProcessarMidiaWhatsAppJobUseCase(
+            conversaRepository, new ArmazenadorMidiaWhatsApp(cloudClient, Substitute.For<IFileStorage>()),
+            Substitute.For<ITenantContextAccessor>(), Substitute.For<IUnitOfWork>(), TimeProvider.System, logger);
+
+        await processador.ExecuteAsync(new ArmazenarMidiaWhatsAppJob(empresaId, mensagem.ConversaId, wamid, "media-falha"));
+
+        logger.Linhas.Should().ContainSingle(l => l.Contains("falha ao armazenar mídia")).Which
+            .Should().NotContain(wamid).And.NotContain("551132654321").And.Contain(RastroWamid.De(wamid));
+    }
+
     private sealed class LoggerQueGuarda : ILogger<ProcessarMidiaWhatsAppJobUseCase>
     {
         public List<string> Linhas { get; } = [];
