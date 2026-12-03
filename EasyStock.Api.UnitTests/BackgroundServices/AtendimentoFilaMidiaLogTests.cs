@@ -19,6 +19,8 @@ namespace EasyStock.Api.UnitTests.BackgroundServices;
 /// <summary>#3609: a varredura de mídia que falha loga só o rastro do wamid, que carrega o contato do cliente.</summary>
 public sealed class AtendimentoFilaMidiaLogTests
 {
+    private static readonly TimeSpan Teto = TimeSpan.FromSeconds(10);
+
     [Theory]
     [InlineData("wpp:loja:false_551132654321@c.us_3EB0ABC", "551132654321")]
     [InlineData("wpp:loja:false_123456789012345@lid_3EB0DEF", "123456789012345")]
@@ -43,8 +45,9 @@ public sealed class AtendimentoFilaMidiaLogTests
             new ConfigurationBuilder().Build(), logger);
 
         await servico.StartAsync(CancellationToken.None);
-        var linha = await logger.Varredura.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await servico.StopAsync(CancellationToken.None);
+        string linha;
+        try { linha = await logger.Varredura.Task.WaitAsync(Teto); }
+        finally { await servico.StopAsync(CancellationToken.None); }
 
         linha.Should().NotContain(wamid).And.NotContain(contato).And.Contain(RastroWamid.De(wamid));
     }

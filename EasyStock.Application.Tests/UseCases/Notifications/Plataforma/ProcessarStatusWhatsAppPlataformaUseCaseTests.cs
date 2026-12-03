@@ -136,9 +136,9 @@ public class ProcessarStatusWhatsAppPlataformaUseCaseTests
 
     /// <summary>#3609: status ignorado loga só o rastro do wamid, que carrega o contato do cliente.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task StatusIgnoradoLogaSoORastroDoWamid(bool comOpaco)
+    [InlineData(false, "sem opaco")]
+    [InlineData(true, "sem mensagem de plataforma correspondente")]
+    public async Task StatusIgnoradoLogaSoORastroDoWamid(bool comOpaco, string caminho)
     {
         const string wamid = "wamid.551132654321_plataforma";
         var opaco = comOpaco ? $"{Guid.NewGuid():N}.{Guid.NewGuid():N}" : null;
@@ -146,7 +146,7 @@ public class ProcessarStatusWhatsAppPlataformaUseCaseTests
 
         (await Sut().ExecuteAsync(new StatusPlataforma(NumeroPlataforma, wamid, "sent", opaco, null, null, null))).Should().BeTrue();
 
-        _log.Texto.Should().Contain("ignorado").And.NotContain(wamid).And.NotContain("551132654321")
+        _log.Texto.Should().Contain(caminho).And.NotContain(wamid).And.NotContain("551132654321")
             .And.Contain(RastroWamid.De(wamid));
     }
 
