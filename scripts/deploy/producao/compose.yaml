@@ -72,6 +72,12 @@ services:
       FileStorage__Provider: Local
       # Absoluta de proposito: relativa quebra a imagem na Web e no Admin, que sao outra origem.
       FileStorage__PublicBaseUrl: "https://${API_HOST}/files"
+      # #3017: impresso da cobranca Pix em PNG pelo Gotenberg (stack /opt/stacks/gotenberg, rede edge).
+      Impressao__Renderizador__Url: "http://gotenberg:3000"
+      # #3599: painel do deck Ulanzi, chave so-leitura
+      PainelDeck__ApiKey: __NA_VPS__
+      PainelDeck__ApiKeyEnvio: __NA_VPS__
+      PainelDeck__EmpresaId: "${EZ_PAINEL_DECK_EMPRESA:-}"
       # Obrigatorios em Production: a API faz fail-fast se faltarem.
       SEED_SUPERADMIN_EMAIL: "${SEED_SUPERADMIN_EMAIL}"
       SEED_SUPERADMIN_PASSWORD: __NA_VPS__
