@@ -68,6 +68,8 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<EasyStock.Application.Services.Atendimento.AvisoCobrancaConversa>();
         services.AddScoped<EasyStock.Application.Services.Atendimento.CobrancaPixConversa>(); // #2962: cobrança Pix em 2 balões
 
+        // #3612: mensagens do deck (agente envia, deck responde).
+        services.AddScoped<EasyStock.Application.UseCases.Operacao.Deck.DeckMensagemService>();
         // S20: canhoto e fila de impressão (o pedido pago entra na fila dentro do ConfirmarPagamento).
         services.AddScoped<EasyStock.Application.UseCases.Operacao.Impressao.MontarCanhotoUseCase>();
         services.AddScoped<EasyStock.Application.UseCases.Operacao.Impressao.MontarPedidoImpressoUseCase>(); // S49: impresso do pedido

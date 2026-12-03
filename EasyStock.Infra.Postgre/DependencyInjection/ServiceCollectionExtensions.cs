@@ -156,6 +156,8 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository,
                 Repositories.Pagamentos.CobrancaPedidoRepository>();
             // S20: fila de impressão do canhoto
+            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Operacao.IDeckMensagemRepository,
+                Repositories.Operacao.DeckMensagemRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Operacao.IImpressaoPendenteRepository,
                 Repositories.Operacao.ImpressaoPendenteRepository>();
             // S27: ocorrência e reembolso
