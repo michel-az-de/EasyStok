@@ -429,9 +429,11 @@ public class CheckoutSiteUseCaseTests
         var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = c.Empresa };
         c.Clientes.GetByIdAsync(cliente.Id, Arg.Any<CancellationToken>()).Returns(cliente);
         var primeira = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
-        var cobranca = c.Cobrancas.Single();
-        typeof(CobrancaPedido).GetProperty(nameof(CobrancaPedido.ExpiraEm))!.SetValue(cobranca, DateTime.UtcNow.AddMinutes(10));
-        typeof(CobrancaPedido).GetProperty(nameof(CobrancaPedido.LinkPagamento))!.SetValue(cobranca, "https://mp.test/troca");
+        var primeiraCobranca = c.Cobrancas.Single();
+        primeiraCobranca.Expirar(DateTime.UtcNow);
+        var cobranca = CobrancaPedido.CriarOnline(c.Empresa, primeira.PedidoId, primeiraCobranca.Valor, "pref-troca", "https://mp.test/troca",
+            DateTime.UtcNow.AddMinutes(10), 2, DateTime.UtcNow, primeiraCobranca.ConversaId);
+        c.Cobrancas.Add(cobranca);
 
         var viva = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
         viva.ExpiresIn.Should().BeInRange(1, 600);
