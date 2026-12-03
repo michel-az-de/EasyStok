@@ -16,6 +16,8 @@
 #   7. (#3603) .env, compose e Caddyfile de cada stack em /opt/stacks, mais o .backup-env.
 #   8. (#3603) volume easystok-wppconnect-tokens. O user-data (perfil do Chromium, ~700 MB) fica
 #      fora: o puxador copia /opt/backups inteiro todo dia, e perde-lo custa so reescanear o QR.
+#   9. (#3618) bases SQLite da FMA (captacao) e do casa-estudo (scenarios), mais o settings.json
+#      da FMA. So existiam na VPS. Os modelos em fma/private/models e hf-cache sao baixaveis.
 #
 # Versionado em scripts/backup/vps/ do EasyStok; runbook em scripts/backup/vps/README.md.
 #
@@ -36,6 +38,8 @@ PG_HOST="${PG_HOST:-shared-postgres}"
 PG_NET="${PG_NET:-edge}"
 GRUPO_LEITOR="${GRUPO_LEITOR:-felipe}"   # o scp da estacao roda como felipe
 WPP_VOL="${WPP_VOL:-easystok-wppconnect-tokens}"
+FMA_DIR="${FMA_DIR:-/opt/stacks/fma/private}"
+CASA_DIR="${CASA_DIR:-/opt/stacks/casa-estudo/data}"
 
 # Grava a saida do comando em $1 sem nunca deixar o arquivo legivel por outros: nasce com
 # umask 077 num .tmp, so vira o nome final se o comando deu certo e nao saiu vazio, e termina
@@ -73,6 +77,29 @@ tar_volume() {
   docker run --rm -v "$1":/d:ro alpine:latest tar -czf - -C /d .
 }
 
+# SQLite com o app rodando: copia pela API de backup do sqlite, que respeita o WAL e as travas.
+# Tar do arquivo aberto poderia pegar a base no meio de uma escrita. Base ausente falha: o
+# connect do sqlite criaria uma base vazia e o backup passaria por bom.
+copiar_sqlite() {
+  [ -s "$1" ] || return 1
+  python3 -c 'import sqlite3, sys
+s = sqlite3.connect(sys.argv[1]); d = sqlite3.connect(sys.argv[2])
+s.backup(d); d.close(); s.close()' "$1" "$2"
+}
+
+tar_dados_apps() {
+  local w r=1
+  w="$(mktemp -d)" || return 1
+  if mkdir -p "$w/fma" "$w/casa-estudo" &&
+     copiar_sqlite "$FMA_DIR/captacao.sqlite3" "$w/fma/captacao.sqlite3" &&
+     cp -p "$FMA_DIR/settings.json" "$w/fma/" &&
+     copiar_sqlite "$CASA_DIR/scenarios.sqlite" "$w/casa-estudo/scenarios.sqlite"; then
+    tar -czf - -C "$w" .; r=$?
+  fi
+  rm -rf "$w"
+  return "$r"
+}
+
 backup_extras() {   # $1 = carimbo
   local f=0
   gravar_secreto "$DESTINO/pg-globals-$1.sql.gz" dump_globals && echo "pg-globals ok" ||
@@ -81,9 +108,11 @@ backup_extras() {   # $1 = carimbo
     { echo "stacks-config FALHOU"; f=$((f + 1)); }
   gravar_secreto "$DESTINO/wppconnect-tokens-$1.tar.gz" tar_volume "$WPP_VOL" &&
     echo "wppconnect-tokens ok" || { echo "wppconnect-tokens FALHOU"; f=$((f + 1)); }
+  gravar_secreto "$DESTINO/dados-apps-$1.tar.gz" tar_dados_apps && echo "dados-apps ok" ||
+    { echo "dados-apps FALHOU"; f=$((f + 1)); }
   # Prefixos proprios, sem colidir com easystock-*, colunasdeluz-*, ez-*, hiram-* e levante-*.
   find "$DESTINO" -maxdepth 1 -type f \( -name 'pg-globals-*' -o -name 'stacks-config-*' \
-    -o -name 'wppconnect-tokens-*' \) -mtime "+${RETENTION_DAYS}" -delete 2>/dev/null || true
+    -o -name 'wppconnect-tokens-*' -o -name 'dados-apps-*' \) -mtime "+${RETENTION_DAYS}" -delete 2>/dev/null || true
   return "$f"
 }
 
@@ -171,7 +200,7 @@ for vol in dataprotection-web-keys dataprotection-admin-keys dataprotection-api-
 done
 find /opt/backups -name 'ez-*' -type f -mtime "+${RETENTION_DAYS}" -delete 2>/dev/null || true
 
-echo "--- globals do postgres, config das stacks, token do wppconnect (#3603) ---"
+echo "--- globals do postgres, config das stacks, token do wppconnect, dados dos apps (#3603) ---"
 # Por ultimo de proposito: falha aqui soma em `falhas`, mas nao impede nenhum dump acima.
 backup_extras "$(date -u +%Y%m%dT%H%M%SZ)"
 falhas=$((falhas + $?))
