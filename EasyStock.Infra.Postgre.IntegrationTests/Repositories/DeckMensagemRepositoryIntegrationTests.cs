@@ -3,6 +3,7 @@ using EasyStock.Domain.Enums.Operacao;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories.Operacao;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 
@@ -123,5 +124,41 @@ public sealed class DeckMensagemRepositoryIntegrationTests(PostgreSqlDatabaseFix
         var intacta = await new DeckMensagemRepository(dbDona).ObterAsync(dona, msg.Id);
         intacta!.Estado.Should().Be(EstadoDeckMensagem.Pendente);
         (await new DeckMensagemRepository(dbDona).ListarAbertasAsync(dona, Agora, 10)).Should().ContainSingle();
+    }
+
+    // O Contexto() acima é superusuário e ignora o RLS: estes dois usam o papel sujeito à policy tenant_isolation.
+    private async Task<EasyStockDbContext> ContextoRlsAsync(Guid empresa)
+    {
+        var db = fixture.CreateRlsClientDbContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT set_config('app.empresa_id', {empresa.ToString()}, false)");
+        return db;
+    }
+
+    [SkippableFact]
+    public async Task Policy_esconde_a_outra_empresa_mesmo_sem_o_filtro_da_aplicacao()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        await using (var db = Contexto(a))
+            await new DeckMensagemRepository(db).AdicionarAsync(Nova(a));
+        await using (var db = Contexto(b))
+            await new DeckMensagemRepository(db).AdicionarAsync(Nova(b));
+
+        await using var rls = await ContextoRlsAsync(a);
+        (await rls.DeckMensagens.IgnoreQueryFilters().Select(m => m.EmpresaId).Distinct().ToListAsync()).Should().Equal(a);
+    }
+
+    [SkippableFact]
+    public async Task Policy_recusa_inserir_linha_de_outra_empresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+
+        await using var rls = await ContextoRlsAsync(a);
+        rls.DeckMensagens.Add(Nova(b));
+        await FluentActions.Invoking(() => rls.SaveChangesAsync()).Should().ThrowAsync<DbUpdateException>();
     }
 }
