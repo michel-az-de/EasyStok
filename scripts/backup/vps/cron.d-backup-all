@@ -1,0 +1,13 @@
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Backup DUAS vezes por dia, 03:15 e 15:15 UTC (00:15 e 12:15 no horario de Brasilia).
+#
+# O par de horarios e escolhido, nao arbitrario: a estacao Windows do Felipe puxa /opt/backups as
+# 04:00 BRT pela tarefa `PuxarBackupsVPS`, entao quando ela roda o backup mais recente tem cerca de
+# 3h45. O script de coleta la alarma se o mais novo passar de 18h, o que da folga para atraso de
+# cron sem virar alarme falso, e ainda assim denuncia um cron parado no mesmo dia.
+#
+# As senhas vivem em /opt/stacks/.backup-env (chmod 600, dono root), fora deste arquivo, porque
+# /etc/cron.d e legivel por qualquer usuario da maquina.
+15 3,15 * * * root set -a; . /opt/stacks/.backup-env; set +a; /opt/stacks/backup-all.sh
