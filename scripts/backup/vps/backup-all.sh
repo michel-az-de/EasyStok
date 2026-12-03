@@ -10,6 +10,14 @@
 #      GridFS. Perde-lo perde as imagens, que nao sao recuperaveis do markdown.
 #   5. os TRES keyrings do easystok e o volume de uploads. Adicionados em 2026-08-13, depois de
 #      medir que nenhum deles era coberto aqui.
+#   6. (#3603) usuarios e permissoes do shared-postgres (pg_dumpall --globals-only): o dump por
+#      banco nao leva role, e a RLS do easystock depende da role `easystock`. Leva o hash das
+#      senhas, de proposito: o restore devolve as roles com a senha que os .env ja usam.
+#   7. (#3603) .env, compose e Caddyfile de cada stack em /opt/stacks, mais o .backup-env.
+#   8. (#3603) volume easystok-wppconnect-tokens. O user-data (perfil do Chromium, ~700 MB) fica
+#      fora: o puxador copia /opt/backups inteiro todo dia, e perde-lo custa so reescanear o QR.
+#
+# Versionado em scripts/backup/vps/ do EasyStok; runbook em scripts/backup/vps/README.md.
 #
 # Copia para fora da maquina: a estacao Windows do Felipe puxa /opt/backups todo dia de
 # madrugada por SSH (tarefa agendada `PuxarBackupsVPS`). Backup que vive no mesmo disco do dado
@@ -20,6 +28,60 @@
 # configurado). Trate /opt/backups como material secreto. Mandar para nuvem de terceiro exige
 # cifrar antes; para a estacao do dono, o transporte ja e SSH.
 set -uo pipefail
+
+# ---- itens do #3603: funcoes, para o teste chamar sem rodar o backup inteiro ----
+DESTINO="${DESTINO:-/opt/backups}"
+STACKS="${STACKS:-/opt/stacks}"
+PG_HOST="${PG_HOST:-shared-postgres}"
+PG_NET="${PG_NET:-edge}"
+GRUPO_LEITOR="${GRUPO_LEITOR:-felipe}"   # o scp da estacao roda como felipe
+WPP_VOL="${WPP_VOL:-easystok-wppconnect-tokens}"
+
+# Grava a saida do comando em $1 sem nunca deixar o arquivo legivel por outros: nasce com
+# umask 077 num .tmp, so vira o nome final se o comando deu certo e nao saiu vazio, e termina
+# 640 root:felipe. Falha apaga o .tmp, para o scp da estacao nunca puxar meio arquivo.
+gravar_secreto() {
+  local arq="$1"; shift
+  if ( umask 077; "$@" > "$arq.tmp" ) && [ -s "$arq.tmp" ]; then
+    chgrp "$GRUPO_LEITOR" "$arq.tmp" && chmod 640 "$arq.tmp" && mv "$arq.tmp" "$arq"
+  else
+    rm -f "$arq.tmp"
+    return 1
+  fi
+}
+
+dump_globals() {
+  docker run --rm --network "$PG_NET" -e PGPASSWORD="${PG_SUPER_PASSWORD}" postgres:17 \
+    pg_dumpall -h "$PG_HOST" -U postgres --globals-only | gzip
+}
+
+# So o vigente: .env.bak*/.env.pre-* sao historico de edicao manual e ficam de fora.
+tar_config_stacks() {
+  ( cd "$STACKS" && find . -maxdepth 2 -type f \( -name .backup-env -o -name .env \
+      -o -name 'compose*.yaml' -o -name 'compose*.yml' -o -name Caddyfile \) -print0 |
+    sort -z | tar --null -czf - -T - )
+}
+
+tar_volume() {
+  docker run --rm -v "$1":/d:ro alpine:latest tar -czf - -C /d .
+}
+
+backup_extras() {   # $1 = carimbo
+  local f=0
+  gravar_secreto "$DESTINO/pg-globals-$1.sql.gz" dump_globals && echo "pg-globals ok" ||
+    { echo "pg-globals FALHOU"; f=$((f + 1)); }
+  gravar_secreto "$DESTINO/stacks-config-$1.tar.gz" tar_config_stacks && echo "stacks-config ok" ||
+    { echo "stacks-config FALHOU"; f=$((f + 1)); }
+  gravar_secreto "$DESTINO/wppconnect-tokens-$1.tar.gz" tar_volume "$WPP_VOL" &&
+    echo "wppconnect-tokens ok" || { echo "wppconnect-tokens FALHOU"; f=$((f + 1)); }
+  # Prefixos proprios, sem colidir com easystock-*, colunasdeluz-*, ez-*, hiram-* e levante-*.
+  find "$DESTINO" -maxdepth 1 -type f \( -name 'pg-globals-*' -o -name 'stacks-config-*' \
+    -o -name 'wppconnect-tokens-*' \) -mtime "+${RETENTION_DAYS}" -delete 2>/dev/null || true
+  return "$f"
+}
+
+# shellcheck disable=SC2317
+[ "${BACKUP_SO_FUNCOES:-0}" = 1 ] && return 0
 
 # Retencao unica para todo mundo, inclusive os sub-scripts, que por default usariam 14 dias.
 # Com duas execucoes por dia, 5 dias guardam cerca de 10 conjuntos.
@@ -101,6 +163,11 @@ for vol in dataprotection-web-keys dataprotection-admin-keys dataprotection-api-
   fi
 done
 find /opt/backups -name 'ez-*' -type f -mtime "+${RETENTION_DAYS}" -delete 2>/dev/null || true
+
+echo "--- globals do postgres, config das stacks, token do wppconnect (#3603) ---"
+# Por ultimo de proposito: falha aqui soma em `falhas`, mas nao impede nenhum dump acima.
+backup_extras "$(date -u +%Y%m%dT%H%M%SZ)"
+falhas=$((falhas + $?))
 
 echo "--- inventario ---"
 ls -lh /opt/backups

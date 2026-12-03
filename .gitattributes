@@ -86,3 +86,5 @@ EasyStock.Web/wwwroot/css/tailwind.dist.css   linguist-generated=true
 
 # Vao para a VPS e sao lidos pelo gate: sempre LF (CRLF faria o gate recusar toda funcao).
 scripts/mcp/* text eol=lf
+# Copia do /etc/cron.d da VPS: CRLF faz o cron ignorar a linha.
+scripts/backup/vps/cron.d-* text eol=lf
