@@ -31,7 +31,7 @@ public sealed class WebhookWppConnectController(ProcessarWebhookWppConnectUseCas
             case Autenticacao.Recusado:
                 return Unauthorized();
             case Autenticacao.TokenNaQuery:
-                // #3097: transição. Zero ocorrências por 7 dias libera desligar AceitarTokenNaQuery e remover o caminho.
+                // #3607: só com AceitarTokenNaQuery religada em emergência; depois dela, troque o segredo.
                 logger.LogWarning("Callback WPPConnect autenticado pelo token na URL; atualize o compose e o preload da ponte (#3097).");
                 break;
         }
@@ -69,8 +69,8 @@ public sealed class WebhookWppConnectController(ProcessarWebhookWppConnectUseCas
         configuration.GetValue("Atendimento:WppConnect:AceitarTokenNaQuery", false);
 
     /// <summary>
-    /// Corpo assinado vale sempre; o token na URL só enquanto <paramref name="aceitarTokenNaQuery"/> (transição da ponte já
-    /// instalada, #3097). Sem assinatura com timestamp o mesmo corpo pode ser reenviado: a rede é interna e o webhook é idempotente.
+    /// Corpo assinado vale sempre; o token na URL só com <paramref name="aceitarTokenNaQuery"/> (desligada por padrão desde o
+    /// #3607). Sem assinatura com timestamp o mesmo corpo pode ser reenviado: a rede é interna e o webhook é idempotente.
     /// </summary>
     public static Autenticacao Autenticar(byte[] corpo, string? assinatura, string? token, string? configurado, bool aceitarTokenNaQuery)
     {

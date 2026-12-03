@@ -1,7 +1,15 @@
 using System.Security.Cryptography;
 using System.Text;
 using EasyStock.Api.Controllers.Webhooks;
+using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Atendimento;
+using EasyStock.Application.Ports.Output.Integration.Crypto;
+using EasyStock.Application.UseCases.Atendimento.Webhook;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 
 namespace EasyStock.Api.UnitTests.Controllers.Webhooks;
 
@@ -69,4 +77,30 @@ public class WebhookWppConnectControllerTests
     public void Token_na_url_so_religa_pela_flag() =>
         Assert.True(WebhookWppConnectController.AceitaTokenNaQuery(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Atendimento:WppConnect:AceitarTokenNaQuery"] = "true" }).Build()));
+
+    /// <summary>#3607: sem a flag configurada, o Receber recusa o token na URL e segue aceitando o corpo assinado.</summary>
+    [Theory]
+    [InlineData(false, typeof(UnauthorizedResult))]
+    [InlineData(true, typeof(NotFoundResult))]
+    public async Task Receber_sem_a_flag_so_aceita_o_corpo_assinado(bool assinado, Type esperado)
+    {
+        var corpo = Encoding.UTF8.GetBytes("{}");
+        var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Atendimento:WppConnect:Habilitado"] = "true", ["Atendimento:WppConnect:WebhookToken"] = Segredo
+        }).Build();
+        var processar = new ProcessarWebhookWppConnectUseCase(Substitute.For<IIntegrationCredentialResolver>(),
+            Substitute.For<ITenantContextAccessor>(), Substitute.For<IWppConnectSessaoClient>(), null!);
+        var contexto = new DefaultHttpContext();
+        contexto.Request.Body = new MemoryStream(corpo);
+        if (assinado) contexto.Request.Headers[WebhookWppConnectController.HeaderAssinatura] = Assinar(corpo, Segredo);
+        var controller = new WebhookWppConnectController(processar, configuracao, NullLogger<WebhookWppConnectController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = contexto }
+        };
+
+        var resultado = await controller.Receber(assinado ? null : Segredo, CancellationToken.None);
+
+        Assert.IsType(esperado, resultado);
+    }
 }

@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Seguranca;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
@@ -204,8 +205,8 @@ public sealed class MetaCloudWhatsAppProvider(
         catch (Exception ex)
         {
             logger.LogError(ex,
-                "Meta WhatsApp: enviado (wamid {Wamid}), mas a cópia no histórico da conversa {ConversaId} falhou (outbox {OutboxId}).",
-                wamid, conversa.Id, mensagem.OutboxId);
+                "Meta WhatsApp: enviado (rastro {Rastro}), mas a cópia no histórico da conversa {ConversaId} falhou (outbox {OutboxId}).",
+                RastroWamid.De(wamid), conversa.Id, mensagem.OutboxId);
             unitOfWork.DescartarAlteracoesPendentes();
         }
     }

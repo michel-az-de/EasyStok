@@ -18,7 +18,9 @@ using EasyStock.Application.UseCases.FeatureFlags;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Application.Seguranca;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using ClienteEntity = EasyStock.Domain.Entities.Cliente;
@@ -115,7 +117,8 @@ public class ProcessarEventoWhatsAppUseCaseTests
     }
 
     private ProcessarEventoWhatsAppUseCase CriarUseCase(EasyStock.Application.Ports.Output.Ai.ITranscritorAudio? transcritor = null,
-        PerfilClienteWhatsApp? perfil = null, RespostaSemIa? respostaSemIa = null) =>
+        PerfilClienteWhatsApp? perfil = null, RespostaSemIa? respostaSemIa = null,
+        ILogger<ProcessarEventoWhatsAppUseCase>? logger = null) =>
         new ProcessarEventoWhatsAppUseCase(
             _empresaRepository, _featureFlagRepository, _configuracaoRepository, _conversaRepository,
             _webhookRecebidoRepository, _cloudClient, _queueService, _eventPublisher, _tenantContext,
@@ -132,7 +135,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
             new EscalarConversaUseCase(_conversaRepository, _notificador, _eventPublisher),
             _expedientes,
             _relogio,
-            NullLogger<ProcessarEventoWhatsAppUseCase>.Instance,
+            logger ?? NullLogger<ProcessarEventoWhatsAppUseCase>.Instance,
             _publicadorEventos,
             transcritor,
             _pedidoRepository,
@@ -993,6 +996,31 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _conversaRepository.Received(1).AddMensagemAsync(
             Arg.Is<Mensagem>(m => m.EnviadaEm == enviadaPeloCliente), Arg.Any<CancellationToken>());
         aberta!.UltimaMensagemEntradaEm.Should().Be(enviadaPeloCliente);
+    }
+
+    [Fact]
+    public async Task FalhaAoGravarMensagemNaoLevaOWamidAoLog()
+    {
+        // #3607: o wamid carrega o contato; o log da falha leva só o rastro (o mesmo sha256 de webhook_recebido).
+        const string wamid = "wamid.5511999998888_falha";
+        var logger = new LoggerQueGuarda();
+        _unitOfWork.CommitAsync().Returns<int>(_ => throw new InvalidOperationException("falha"));
+
+        (await CriarUseCase(logger: logger).ExecuteAsync(PayloadTexto(wamid, "oi"))).Should().BeFalse();
+
+        logger.Linhas.Should().ContainSingle(l => l.Contains("falha processando"))
+            .Which.Should().NotContain(ContatoWaId).And.Contain(RastroWamid.De(wamid));
+    }
+
+    private sealed class LoggerQueGuarda : ILogger<ProcessarEventoWhatsAppUseCase>
+    {
+        public List<string> Linhas { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Linhas.Add(formatter(state, exception) + " | " + string.Join(" | ",
+                (state as IEnumerable<KeyValuePair<string, object?>>)?.Select(kv => $"{kv.Key}={kv.Value}") ?? []));
     }
 
     [Fact]
