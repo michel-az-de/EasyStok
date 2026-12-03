@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
 using EasyStock.Api.Authorization;
+using EasyStock.Api.Configuration;
 using EasyStock.Api.Controllers;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -22,7 +23,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.Authentication;
 using NSubstitute;
+using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Headers;
+using System.Security.Claims;
 
 namespace EasyStock.Api.UnitTests.Controllers;
 
@@ -156,5 +161,45 @@ public class PainelDeckControllerTests
         await using var _ = app; using var __ = http;
 
         (await http.SendAsync(Get("api/pedidos/resumo", Chave))).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task JwtValidoSemChave401()
+    {
+        var empresa = Guid.NewGuid();
+        var (app, http) = await Subir(empresa, Chave, empresa);
+        await using var _ = app; using var __ = http;
+        var token = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+            "teste", "teste", [new Claim("nivel", "Admin"), new Claim("empresaId", empresa.ToString())],
+            expires: DateTime.UtcNow.AddMinutes(5),
+            signingCredentials: new SigningCredentials(new SymmetricSecurityKey(new byte[32]), SecurityAlgorithms.HmacSha256)));
+        HttpRequestMessage Com(string url) => new(HttpMethod.Get, url) { Headers = { Authorization = new AuthenticationHeaderValue("Bearer", token) } };
+
+        (await http.SendAsync(Com("api/pedidos/resumo"))).StatusCode.Should().Be(HttpStatusCode.OK, "o JWT é válido na rota do operador");
+        (await http.SendAsync(Com("api/painel/deck"))).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "a policy PainelDeck não aceita JWT");
+    }
+
+    [Fact]
+    public async Task RegistroRealDeAuthTemSchemeEPolicyDoDeckEControllerFicaForaDoFiltroDeModulo()
+    {
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [ConfigurationKeys.JwtSecretKey] = new string('k', 64),
+            [ConfigurationKeys.JwtIssuer] = "teste",
+            [ConfigurationKeys.JwtAudience] = "teste",
+        }).Build();
+        var services = new ServiceCollection().AddLogging();
+        EasyStock.Api.Configuration.ApiServiceCollectionExtensions.AddEasyStockAuth(services, cfg);
+        await using var sp = services.BuildServiceProvider();
+
+        (await sp.GetRequiredService<IAuthenticationSchemeProvider>().GetSchemeAsync(PainelDeckApiKeyAuthHandler.SchemeName))
+            .Should().NotBeNull();
+        (await sp.GetRequiredService<IAuthenticationSchemeProvider>().GetDefaultAuthenticateSchemeAsync())!.Name
+            .Should().Be(JwtBearerDefaults.AuthenticationScheme);
+        var policy = await sp.GetRequiredService<IAuthorizationPolicyProvider>().GetPolicyAsync(PainelDeckApiKeyAuthHandler.Policy);
+        policy!.AuthenticationSchemes.Should().Equal(PainelDeckApiKeyAuthHandler.SchemeName);
+
+        ModulosConvention.Classificado(typeof(PainelDeckController)).Should().BeTrue();
+        ModulosConvention.ModulosDe(typeof(PainelDeckController), "Get").Should().BeNull();
     }
 }

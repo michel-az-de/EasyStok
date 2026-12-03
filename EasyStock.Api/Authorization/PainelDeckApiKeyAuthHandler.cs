@@ -49,7 +49,7 @@ public sealed class PainelDeckApiKeyAuthHandler(
             return Task.FromResult(AuthenticateResult.Fail("Painel do deck não configurado no servidor."));
         }
 
-        if (!IguaisEmTempoConstante(valores.ToString().Trim(), config.ApiKey))
+        if (!IguaisEmTempoConstante(valores.ToString().Trim(), config.ApiKey.Trim()))
         {
             Logger.LogWarning("PainelDeckApiKey: chave inválida — IP={RemoteIp}",
                 Context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
