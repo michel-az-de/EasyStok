@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using EasyStock.Api.Controllers.Webhooks;
+using Microsoft.Extensions.Configuration;
 
 namespace EasyStock.Api.UnitTests.Controllers.Webhooks;
 
@@ -59,4 +60,13 @@ public class WebhookWppConnectControllerTests
     [Fact]
     public void Token_na_url_e_recusado_quando_a_transicao_acaba() =>
         Assert.Equal(WebhookWppConnectController.Autenticacao.Recusado, Autenticar(null, token: Segredo, aceitarTokenNaQuery: false));
+
+    [Fact]
+    public void Token_na_url_fica_desligado_sem_configuracao() =>
+        Assert.False(WebhookWppConnectController.AceitaTokenNaQuery(new ConfigurationBuilder().Build()));
+
+    [Fact]
+    public void Token_na_url_so_religa_pela_flag() =>
+        Assert.True(WebhookWppConnectController.AceitaTokenNaQuery(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Atendimento:WppConnect:AceitarTokenNaQuery"] = "true" }).Build()));
 }

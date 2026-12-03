@@ -1,3 +1,4 @@
+using EasyStock.Application.Seguranca;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -177,7 +178,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Webhook WhatsApp: falha gravando o eco do app wamid={Wamid}.", eco.Wamid);
+            logger.LogError(ex, "Webhook WhatsApp: falha gravando o eco do app rastro={Rastro}.", RastroWamid.De(eco.Wamid));
             unitOfWork.DescartarAlteracoesPendentes();
             // Mesmo critério das mensagens: regra de domínio não passa num reenvio; concorrência e banco passam.
             if (ex is not RegraDeDominioVioladaException) return false;
@@ -193,7 +194,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Webhook WhatsApp: eco {Wamid} gravado, aviso ao console falhou.", eco.Wamid);
+            logger.LogWarning(ex, "Webhook WhatsApp: eco {Rastro} gravado, aviso ao console falhou.", RastroWamid.De(eco.Wamid));
         }
 
         return true;
@@ -269,7 +270,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Webhook WhatsApp: falha processando mensagem wamid={Wamid}.", msg.Wamid);
+            logger.LogError(ex, "Webhook WhatsApp: falha processando mensagem rastro={Rastro}.", RastroWamid.De(msg.Wamid));
 
             // O que ficou rastreado reenviaria os mesmos inserts no próximo commit do lote.
             unitOfWork.DescartarAlteracoesPendentes();
@@ -367,7 +368,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Webhook WhatsApp: perfil do cliente não foi completado pela mensagem {Wamid}.", msg.Wamid);
+                logger.LogWarning(ex, "Webhook WhatsApp: perfil do cliente não foi completado pela mensagem {Rastro}.", RastroWamid.De(msg.Wamid));
             }
         }
 
@@ -505,7 +506,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Webhook WhatsApp: mensagem {Wamid} gravada, mas falhou ao enfileirar o que vem depois.", msg.Wamid);
+            logger.LogError(ex, "Webhook WhatsApp: mensagem {Rastro} gravada, mas falhou ao enfileirar o que vem depois.", RastroWamid.De(msg.Wamid));
             // #1787: o opt-out pela metade não pode entrar no commit da próxima mensagem do lote.
             unitOfWork.DescartarAlteracoesPendentes();
         }
@@ -536,7 +537,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         var mensagem = await conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, status.Wamid, ct);
         if (mensagem is null)
         {
-            logger.LogInformation("Webhook WhatsApp: status para wamid desconhecido ({Wamid}), ignorado.", status.Wamid);
+            logger.LogInformation("Webhook WhatsApp: status para wamid desconhecido ({Rastro}), ignorado.", RastroWamid.De(status.Wamid));
             return;
         }
 
@@ -544,7 +545,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         // entrega na saída, e a exceção derrubaria o webhook (500, reenvio e perda do resto do lote).
         if (mensagem.Direcao != DirecaoMensagem.Saida)
         {
-            logger.LogInformation("Webhook WhatsApp: status para mensagem que não é de saída ({Wamid}), ignorado.", status.Wamid);
+            logger.LogInformation("Webhook WhatsApp: status para mensagem que não é de saída ({Rastro}), ignorado.", RastroWamid.De(status.Wamid));
             return;
         }
 
@@ -561,8 +562,8 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         // #1765-11: grava o código; o título da Meta, em inglês, fica no log.
         if (novoStatus == StatusMensagem.Falhou)
         {
-            logger.LogWarning("Webhook WhatsApp: a Meta não entregou {Wamid} (código {Codigo}: {Titulo}).",
-                status.Wamid, status.ErroCodigo, status.ErroMensagem);
+            logger.LogWarning("Webhook WhatsApp: a Meta não entregou {Rastro} (código {Codigo}: {Titulo}).",
+                RastroWamid.De(status.Wamid), status.ErroCodigo, status.ErroMensagem);
             mensagem.RegistrarFalhaEnvio(ClassificadorFalhaEnvio.MotivoCodigoMeta(status.ErroCodigo),
                 ClassificadorFalhaEnvio.ClassificarCodigoMeta(status.ErroCodigo), DateTime.UtcNow);
         }

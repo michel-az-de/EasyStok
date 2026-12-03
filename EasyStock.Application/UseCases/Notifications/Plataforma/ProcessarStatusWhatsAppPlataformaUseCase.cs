@@ -1,3 +1,4 @@
+using EasyStock.Application.Seguranca;
 using System.Diagnostics.Metrics;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Domain.Entities.Notifications;
@@ -47,7 +48,7 @@ public sealed class ProcessarStatusWhatsAppPlataformaUseCase(
         if (!TentarLerOpaco(status.Opaco, out var empresaId, out var outboxId))
         {
             SemOpaco.Add(1);
-            logger.LogWarning("Webhook de plataforma: status {Status} sem opaco, ignorado (wamid {Wamid}).", status.Status, status.Wamid);
+            logger.LogWarning("Webhook de plataforma: status {Status} sem opaco, ignorado (rastro {Rastro}).", status.Status, RastroWamid.De(status.Wamid));
             return true;
         }
 
@@ -58,7 +59,7 @@ public sealed class ProcessarStatusWhatsAppPlataformaUseCase(
             if (mensagem is null || mensagem.Canal != CanalNotificacao.WhatsApp || mensagem.Remetente != OrigemRemetente.Plataforma)
             {
                 logger.LogWarning(
-                    "Webhook de plataforma: opaco sem mensagem de plataforma correspondente, ignorado (wamid {Wamid}).", status.Wamid);
+                    "Webhook de plataforma: opaco sem mensagem de plataforma correspondente, ignorado (rastro {Rastro}).", RastroWamid.De(status.Wamid));
                 return true;
             }
 

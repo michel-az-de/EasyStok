@@ -1,3 +1,4 @@
+using EasyStock.Application.Seguranca;
 using EasyStock.Application.UseCases.Atendimento.Webhook;
 using EasyStock.Infra.Postgre.Data;
 
@@ -99,7 +100,7 @@ public sealed class AtendimentoFilaMidiaBackgroundService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Varredura de mídia: anexo do wamid {Wamid} não rodou.", job.Wamid);
+                logger.LogWarning(ex, "Varredura de mídia: anexo do rastro {Rastro} não rodou.", RastroWamid.De(job.Wamid));
             }
         }
     }

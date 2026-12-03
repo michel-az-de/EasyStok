@@ -26,7 +26,7 @@ public sealed class WebhookWppConnectController(ProcessarWebhookWppConnectUseCas
         var corpo = memoria.ToArray();
         switch (Autenticar(corpo, Request.Headers[HeaderAssinatura].ToString(), token,
                     configuration["Atendimento:WppConnect:WebhookToken"],
-                    configuration.GetValue("Atendimento:WppConnect:AceitarTokenNaQuery", true)))
+                    AceitaTokenNaQuery(configuration)))
         {
             case Autenticacao.Recusado:
                 return Unauthorized();
@@ -60,6 +60,13 @@ public sealed class WebhookWppConnectController(ProcessarWebhookWppConnectUseCas
     public const string HeaderAssinatura = WebhookWahaController.HeaderAssinatura;
 
     public enum Autenticacao { Recusado, Assinado, TokenNaQuery }
+
+    /// <summary>
+    /// #3607: o token na URL é o próprio segredo do HMAC e fica em log de proxy. A transição do #3097 acabou (a ponte
+    /// assina desde 23/11/2026); a flag só religa o caminho em emergência.
+    /// </summary>
+    public static bool AceitaTokenNaQuery(IConfiguration configuration) =>
+        configuration.GetValue("Atendimento:WppConnect:AceitarTokenNaQuery", false);
 
     /// <summary>
     /// Corpo assinado vale sempre; o token na URL só enquanto <paramref name="aceitarTokenNaQuery"/> (transição da ponte já
