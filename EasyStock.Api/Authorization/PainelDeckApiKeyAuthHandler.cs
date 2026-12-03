@@ -15,16 +15,23 @@ public sealed class PainelDeckOptions
 {
     public const string Section = "PainelDeck";
 
-    /// <summary>Chave do deck, enviada no header <c>X-Painel-Deck-Api-Key</c>.</summary>
+    /// <summary>Chave do deck (papel <c>deck</c>: lê números, lista, entrega e responde), no header <c>X-Painel-Deck-Api-Key</c>.</summary>
     public string? ApiKey { get; set; }
+
+    /// <summary>
+    /// Chave de envio (#3612, papel <c>envio</c>: só cria mensagem e consulta a sua), no mesmo header. Env
+    /// <c>PainelDeck__ApiKeyEnvio</c>. Sem ela, nada entra com papel de envio.
+    /// </summary>
+    public string? ApiKeyEnvio { get; set; }
 
     /// <summary>Empresa cujos números o deck lê. Uma chave = uma empresa.</summary>
     public Guid? EmpresaId { get; set; }
 }
 
 /// <summary>
-/// Autentica o deck pelo header <c>X-Painel-Deck-Api-Key</c>. O scheme não é default e só a policy
-/// <see cref="Policy"/> o aceita (ela não aceita JWT), então a chave não abre nenhuma outra rota. Falha vira 401.
+/// Autentica o deck pelo header <c>X-Painel-Deck-Api-Key</c>. O scheme não é default e só as policies do deck o
+/// aceitam (elas não aceitam JWT), então a chave não abre nenhuma outra rota. Falha vira 401. A chave dá o papel
+/// (claim <c>papel</c>): <c>deck</c> ou <c>envio</c>; cada policy exige o seu, e papel errado vira 403.
 /// </summary>
 public sealed class PainelDeckApiKeyAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -35,7 +42,16 @@ public sealed class PainelDeckApiKeyAuthHandler(
 {
     public const string SchemeName = "PainelDeckApiKey";
     public const string Policy = "PainelDeck";
+
+    /// <summary>#3612: criar mensagem (papel envio).</summary>
+    public const string PolicyEnvio = "PainelDeckEnvio";
+
+    /// <summary>#3612: consultar uma mensagem (papel deck ou envio).</summary>
+    public const string PolicyConsulta = "PainelDeckConsulta";
+
     public const string HeaderName = "X-Painel-Deck-Api-Key";
+    public const string PapelDeck = "deck";
+    public const string PapelEnvio = "envio";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -43,13 +59,18 @@ public sealed class PainelDeckApiKeyAuthHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
 
         var config = painelOptions.CurrentValue;
-        if (string.IsNullOrWhiteSpace(config.ApiKey) || config.EmpresaId is not { } empresaId || empresaId == Guid.Empty)
+        var temChave = !string.IsNullOrWhiteSpace(config.ApiKey) || !string.IsNullOrWhiteSpace(config.ApiKeyEnvio);
+        if (!temChave || config.EmpresaId is not { } empresaId || empresaId == Guid.Empty)
         {
-            Logger.LogWarning("PainelDeckApiKey: PainelDeck:ApiKey ou PainelDeck:EmpresaId não configurado — rejeitando.");
+            Logger.LogWarning("PainelDeckApiKey: PainelDeck:ApiKey/ApiKeyEnvio ou PainelDeck:EmpresaId não configurado — rejeitando.");
             return Task.FromResult(AuthenticateResult.Fail("Painel do deck não configurado no servidor."));
         }
 
-        if (!IguaisEmTempoConstante(valores.ToString().Trim(), config.ApiKey.Trim()))
+        // As duas comparações rodam sempre, para o tempo não dizer qual chave estava certa.
+        var enviada = valores.ToString().Trim();
+        var ehDeck = Confere(enviada, config.ApiKey);
+        var ehEnvio = Confere(enviada, config.ApiKeyEnvio);
+        if (!ehDeck && !ehEnvio)
         {
             Logger.LogWarning("PainelDeckApiKey: chave inválida — IP={RemoteIp}",
                 Context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
@@ -58,12 +79,16 @@ public sealed class PainelDeckApiKeyAuthHandler(
 
         var identity = new ClaimsIdentity(
         [
-            new Claim("sub", "painel-deck"),
+            new Claim("sub", ehDeck ? "painel-deck" : "painel-deck-envio"),
             new Claim("empresaId", empresaId.ToString()),
+            new Claim("papel", ehDeck ? PapelDeck : PapelEnvio),
             new Claim("scheme", SchemeName),
         ], SchemeName, "sub", "nivel");
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
+
+    private static bool Confere(string enviada, string? configurada) =>
+        IguaisEmTempoConstante(enviada, configurada?.Trim() ?? "") & !string.IsNullOrWhiteSpace(configurada);
 
     private static bool IguaisEmTempoConstante(string a, string b) =>
         CryptographicOperations.FixedTimeEquals(
@@ -80,14 +105,24 @@ public static class PainelDeckApiKeyAuthExtensions
             PainelDeckApiKeyAuthHandler.SchemeName, _ => { });
     }
 
-    /// <summary>Policy do deck: só o scheme da chave (nunca JWT).</summary>
+    /// <summary>
+    /// Policies do deck: só o scheme da chave (nunca JWT), cada uma com o papel da chave. A de envio nunca lê
+    /// números nem lista; a do deck nunca cria.
+    /// </summary>
     public static AuthorizationOptions AddPainelDeckPolicy(this AuthorizationOptions options)
     {
-        options.AddPolicy(PainelDeckApiKeyAuthHandler.Policy, policy =>
+        AddPolicyDoDeck(options, PainelDeckApiKeyAuthHandler.Policy, PainelDeckApiKeyAuthHandler.PapelDeck);
+        AddPolicyDoDeck(options, PainelDeckApiKeyAuthHandler.PolicyEnvio, PainelDeckApiKeyAuthHandler.PapelEnvio);
+        AddPolicyDoDeck(options, PainelDeckApiKeyAuthHandler.PolicyConsulta,
+            PainelDeckApiKeyAuthHandler.PapelDeck, PainelDeckApiKeyAuthHandler.PapelEnvio);
+        return options;
+    }
+
+    private static void AddPolicyDoDeck(AuthorizationOptions options, string nome, params string[] papeis) =>
+        options.AddPolicy(nome, policy =>
         {
             policy.AuthenticationSchemes = [PainelDeckApiKeyAuthHandler.SchemeName];
             policy.RequireAuthenticatedUser();
+            policy.RequireClaim("papel", papeis);
         });
-        return options;
-    }
 }
