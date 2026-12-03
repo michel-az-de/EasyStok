@@ -14,6 +14,8 @@
 }
 .itens::-webkit-scrollbar { display: none; }
 @media (max-height: 920px) { .itens { gap: 0; } }
+/* #3588: com o alvo de 44 px, o trilho de 12 lugares a 1366 x 700 perdia 13 px; em tela baixa o respiro do topo e do pé encolhe. */
+@media (max-height: 760px) { .trilho.trilho { padding-block: calc(var(--e-1) + env(safe-area-inset-top, 0px)) var(--e-1); } }
 .inicio { composes: inicio from '../../componentes/Trilho.module.css'; margin-bottom: var(--e-2); }
 .item { composes: item from '../../componentes/Trilho.module.css'; cursor: pointer; }
 button.ajuda { background: none; border: 0; font: inherit; color: inherit; }
