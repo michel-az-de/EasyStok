@@ -172,6 +172,9 @@ export function pedidoDaApi(p, anterior = null) {
     pagamentos: [],
     totalPagoApi: p.totalPago ?? 0,
     alocadoApi: p.alocado ?? undefined,
+    // #3611: o servidor decide o que falta receber e se cancelar exige a gerência; nulos sem o saldo financeiro.
+    aReceberApi: p.aReceber ?? undefined,
+    exigeGerenciaApi: p.exigeGerenciaParaCancelar ?? undefined,
     sinalNaReserva: Boolean(p.sinalNaReserva),
     pagamentosApi: p.pagamentos?.map((pag) => ({
       valor: pag.valor, coberto: pag.valor, em: ms(pag.pagoEm), meio: pag.metodo, pagamentoId: pag.id,

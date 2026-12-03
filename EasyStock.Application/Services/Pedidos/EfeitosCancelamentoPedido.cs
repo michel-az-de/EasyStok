@@ -22,6 +22,13 @@ public class EfeitosCancelamentoPedido(
     SaldoFinanceiroPedido? saldos = null, ICreditoClienteComandaRepository? creditos = null,
     IViagemRepository? viagens = null)
 {
+    /// <summary>
+    /// #3611: a regra única de "tem pagamento" para cancelar ou recusar: total pago, cobrança paga ou saldo alocado
+    /// (o cupom aplicado entra no alocado; o devolvido como crédito sai). O console lê o resultado, não refaz a conta.
+    /// </summary>
+    public static bool TemPagamento(decimal totalPago, bool cobrancaPaga, decimal? alocado) =>
+        totalPago > 0 || cobrancaPaga || alocado > 0;
+
     public static void ExigirPermissao(bool temPagamento, NivelAcesso nivel)
     {
         if (temPagamento && nivel is not (NivelAcesso.Gerente or NivelAcesso.Admin or NivelAcesso.SuperAdmin))

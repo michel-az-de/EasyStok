@@ -31,10 +31,14 @@ public sealed class SaldoFinanceiroPedido(IPedidoRepository pedidos, IEstornoOnl
     /// #1776 (item 19): quanto falta receber do pedido, pela mesma conta da quitação (total menos o alocado).
     /// "Tem pagamento" não é "pago": o sinal de R$ 25 num pedido de R$ 50 deixa R$ 25 para a porta.
     /// </summary>
-    public Task<decimal> AReceberAsync(Pedido pedido, CancellationToken ct) =>
+    public async Task<decimal> AReceberAsync(Pedido pedido, CancellationToken ct) =>
         pedido.QuitadoHistorico
-            ? Task.FromResult(0m) // #2813: quitado pelo import do histórico, sem pagamento: nada a receber.
-            : AReceberAsync(pedido.EmpresaId, pedido.Id, pedido.Total.Valor, pedido.TotalPago, ct);
+            ? 0m // #2813: quitado pelo import do histórico, sem pagamento: nada a receber.
+            : AReceber(pedido, await ConsultarAsync(pedido, ct));
+
+    /// <summary>#3611: a mesma conta com o saldo já consultado (a comanda do console não relê o saldo).</summary>
+    public static decimal AReceber(Pedido pedido, SaldoFinanceiroComanda saldo) =>
+        pedido.QuitadoHistorico ? 0m : saldo.AReceber(pedido.Total.Valor);
 
     public async Task<decimal> AReceberAsync(Guid empresaId, Guid pedidoId, decimal total, decimal totalPago, CancellationToken ct) =>
         total <= 0m ? 0m : (await ConsultarAsync(empresaId, pedidoId, totalPago, ct)).AReceber(total);

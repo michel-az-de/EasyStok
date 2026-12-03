@@ -54,7 +54,9 @@ export function motivoParaNaoCancelarPedido(item, { permitido = true, capacidade
   const porSituacao = motivoParaNaoCancelar(item?.status)
   if (porSituacao) return porSituacao
   if (!permitido) return 'Seu perfil não cancela pedidos'
-  if (centavos(item?.totalPago) > 0 && capacidades?.cancelarPedidoPago !== true) return 'Pedido com pagamento: só a gerência cancela'
+  // #3611: a linha traz a regra do servidor (pago, cobrança paga ou cupom); só o total pago se ela não vier.
+  const comPagamento = item?.exigeGerenciaParaCancelar ?? centavos(item?.totalPago) > 0
+  if (comPagamento && capacidades?.cancelarPedidoPago !== true) return 'Pedido com pagamento: só a gerência cancela'
   return null
 }
 

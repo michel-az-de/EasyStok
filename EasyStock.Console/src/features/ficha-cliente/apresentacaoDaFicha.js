@@ -4,6 +4,7 @@
 import { podeDesfazerPagamento } from '../../dominio/cobranca'
 import { passoAnterior } from '../../dominio/esteira'
 import { moeda, partesDoEndereco } from '../../dominio/formato'
+import { exigeGerenciaParaCancelar } from '../../dominio/pagamento'
 
 // O saldo é o número que a atendente diz ao cliente. Estava a 15 px, cinza, como
 // subtítulo do acesso Pagamento, enquanto o estado da cozinha tinha 20 px em negrito.
@@ -95,8 +96,7 @@ export const ROTULO_DO_MENU_DA_FICHA = 'Ações da ficha'
 export function acoesDoPedido({ pedido, fonteApi = false, disponivel = () => true, capacidades = null } = {}) {
   const nenhuma = { podeCancelar: false, podeEstornar: false, podeVoltarEtapa: false, podeDesfazerPagamento: false }
   if (!pedido || pedido.estado === 'cancelado') return nenhuma
-  const alocado = pedido.alocadoApi ?? pedido.totalPagoApi
-  const temPagamento = alocado > 0 || pedido.totalPagoApi > 0 || Boolean(pedido.cobranca?.pagaEm)
+  const temPagamento = exigeGerenciaParaCancelar(pedido)
   return {
     podeCancelar: disponivel('cancelarPedido') && (fonteApi
       ? Boolean(pedido.pedidoId) && (!temPagamento || capacidades?.cancelarPedidoPago === true)

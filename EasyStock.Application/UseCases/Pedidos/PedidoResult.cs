@@ -39,7 +39,9 @@ public sealed record PedidoResult(
     bool? Atrasado = null,
     int? ItensSemFrete = null,
     // #3545: desconto de primeiro pedido em reais (0 sem desconto); o Total já sai líquido.
-    decimal Desconto = 0m
+    decimal Desconto = 0m,
+    // #3611: só a lista com sinais preenche; se cancelar exige a gerência, pela regra do CancelarPedidoUseCase.
+    bool? ExigeGerenciaParaCancelar = null
 );
 
 public sealed record PedidoItemNaLista(string Nome, decimal Quantidade, string? Unidade);

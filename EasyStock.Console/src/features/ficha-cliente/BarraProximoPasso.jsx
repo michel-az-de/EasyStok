@@ -7,7 +7,7 @@ import { Icone } from '../../componentes/Icone'
 import {
   aguardaAprovacao, aguardaSinalManual, avisoDeLinkVencidoApi, esperaLinkNovoApi, faltaDaCobranca, situacaoDaCobranca, valorSugeridoParaBaixa,
 } from '../../dominio/cobranca'
-import { saldoApi, ultimoPagamentoApi } from '../../dominio/pagamento'
+import { exigeGerenciaParaCancelar, saldoApi, ultimoPagamentoApi } from '../../dominio/pagamento'
 import { ROTULO_GERAR_E_ENVIAR, itensDoResumo, resumoDaCobrancaEscolhida } from '../../dominio/resumoPedido'
 import { numeroCurto, totalDoPedido } from '../../dominio/pedido'
 import { algumPassaDoLimite } from '../../componentes/limiteDoCampo'
@@ -432,7 +432,7 @@ export function BarraProximoPasso({
   const alocadoApi = pedido.alocadoApi ?? pedido.totalPagoApi
   const naFilaSemQuitar = Boolean(pedido.pedidoId) && saldoApi(pedido) > 0
   if (naFilaSemQuitar && pedido.estado === 'pago' && !aguardaAprovacao(pedido)) rotuloEstado = 'Na fila de preparo'
-  const temPagamento = alocadoApi > 0 || pedido.totalPagoApi > 0 || Boolean(pedido.cobranca?.pagaEm)
+  const temPagamento = exigeGerenciaParaCancelar(pedido)
   const valorParaDesfazer = ultimoPagamentoApi(pedido)?.valor ?? valorPago
   const estornoValido = motivoEstorno.trim().length >= 3
     && centavosEstorno > 0 && !moedaAltaDemais(centavosEstorno)
