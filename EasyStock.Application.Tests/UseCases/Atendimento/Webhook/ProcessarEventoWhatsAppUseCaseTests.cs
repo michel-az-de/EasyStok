@@ -1012,6 +1012,87 @@ public class ProcessarEventoWhatsAppUseCaseTests
             .Which.Should().NotContain(ContatoWaId).And.Contain(RastroWamid.De(wamid));
     }
 
+    private const string WamidComContato = "wamid.551132654321_x";
+
+    private static void AfirmarSoORastro(LoggerQueGuarda logger, string frase, string wamid = WamidComContato)
+    {
+        logger.Linhas.Should().ContainSingle(l => l.Contains(frase)).Which
+            .Should().NotContain(wamid).And.NotContain("551132654321").And.Contain(RastroWamid.De(wamid));
+    }
+
+    [Fact]
+    public async Task FalhaAoGravarEcoNaoLevaOWamidAoLog()
+    {
+        // #3609
+        var logger = new LoggerQueGuarda();
+        _unitOfWork.CommitAsync().Returns<int>(_ => throw new InvalidOperationException("falha"));
+
+        await CriarUseCase(logger: logger).ExecuteAsync(PayloadEco(WamidComContato, "oi"));
+
+        AfirmarSoORastro(logger, "falha gravando o eco");
+    }
+
+    [Fact]
+    public async Task FalhaNoAvisoDoEcoAoConsoleNaoLevaOWamidAoLog()
+    {
+        var logger = new LoggerQueGuarda();
+        _eventPublisher.PublicarAsync(Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new InvalidOperationException("console fora"));
+
+        await CriarUseCase(logger: logger).ExecuteAsync(PayloadEco(WamidComContato, "oi"));
+
+        AfirmarSoORastro(logger, "aviso ao console falhou");
+    }
+
+    [Fact]
+    public async Task FalhaNoPerfilDoClienteNaoLevaOWamidAoLog()
+    {
+        var logger = new LoggerQueGuarda();
+        var crm = Substitute.For<IClienteCrmRepository>();
+        crm.AdicionarNotaAsync(Arg.Any<ClienteNota>(), Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new InvalidOperationException("crm fora"));
+        var useCase = CriarUseCase(perfil: new PerfilClienteWhatsApp(_clienteRepository, crm), logger: logger);
+
+        await useCase.ExecuteAsync(PayloadTipo(WamidComContato, "location",
+            "\"location\":{\"latitude\":-25.4284,\"longitude\":-49.2733,\"name\":\"Prédio azul\"}"));
+
+        AfirmarSoORastro(logger, "perfil do cliente não foi completado");
+    }
+
+    [Fact]
+    public async Task FalhaAoEnfileirarDepoisDaMensagemNaoLevaOWamidAoLog()
+    {
+        var logger = new LoggerQueGuarda();
+        _queueService.EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>())
+            .Returns<Task>(_ => throw new InvalidOperationException("fila fora"));
+
+        await CriarUseCase(logger: logger).ExecuteAsync(PayloadTexto(WamidComContato, "quero pedir"));
+
+        AfirmarSoORastro(logger, "falhou ao enfileirar");
+    }
+
+    [Fact]
+    public async Task StatusDeWamidDesconhecidoNaoLevaOWamidAoLog()
+    {
+        var logger = new LoggerQueGuarda();
+
+        await CriarUseCase(logger: logger).ExecuteAsync(PayloadStatus(WamidComContato, "read"));
+
+        AfirmarSoORastro(logger, "wamid desconhecido");
+    }
+
+    [Fact]
+    public async Task StatusDeMensagemQueNaoESaidaNaoLevaOWamidAoLog()
+    {
+        var logger = new LoggerQueGuarda();
+        var mensagem = Mensagem.Entrada(_empresaId, Guid.NewGuid(), DateTime.UtcNow, TipoConteudoMensagem.Texto, "Oi", WamidComContato);
+        _conversaRepository.ObterMensagemPorExternoIdAsync(_empresaId, WamidComContato, Arg.Any<CancellationToken>()).Returns(mensagem);
+
+        await CriarUseCase(logger: logger).ExecuteAsync(PayloadStatus(WamidComContato, "read"));
+
+        AfirmarSoORastro(logger, "não é de saída");
+    }
+
     private sealed class LoggerQueGuarda : ILogger<ProcessarEventoWhatsAppUseCase>
     {
         public List<string> Linhas { get; } = [];

@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Seguranca;
 using EasyStock.Application.UseCases.Notifications.Plataforma;
 using EasyStock.Domain.Entities.Notifications;
 using EasyStock.Domain.Enums.Notifications;
@@ -133,6 +134,22 @@ public class ProcessarStatusWhatsAppPlataformaUseCaseTests
         await _outbox.DidNotReceiveWithAnyArgs().ObterAsync(default, default, default);
     }
 
+    /// <summary>#3609: status ignorado loga só o rastro do wamid, que carrega o contato do cliente.</summary>
+    [Theory]
+    [InlineData(false, "sem opaco")]
+    [InlineData(true, "sem mensagem de plataforma correspondente")]
+    public async Task StatusIgnoradoLogaSoORastroDoWamid(bool comOpaco, string caminho)
+    {
+        const string wamid = "wamid.551132654321_plataforma";
+        var opaco = comOpaco ? $"{Guid.NewGuid():N}.{Guid.NewGuid():N}" : null;
+        _outbox.ObterAsync(default, default, default).ReturnsForAnyArgs((OutboxMensagemNotificacao?)null);
+
+        (await Sut().ExecuteAsync(new StatusPlataforma(NumeroPlataforma, wamid, "sent", opaco, null, null, null))).Should().BeTrue();
+
+        _log.Texto.Should().Contain(caminho).And.NotContain(wamid).And.NotContain("551132654321")
+            .And.Contain(RastroWamid.De(wamid));
+    }
+
     [Fact]
     public async Task OpacoDeOutraEmpresaNaoAchaALinha()
     {
@@ -187,6 +204,8 @@ public class ProcessarStatusWhatsAppPlataformaUseCaseTests
         public bool IsEnabled(LogLevel logLevel) => true;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => _linhas.Add(formatter(state, exception));
+            Func<TState, Exception?, string> formatter) =>
+            _linhas.Add(formatter(state, exception) + " | " + string.Join(" | ",
+                (state as IEnumerable<KeyValuePair<string, object?>>)?.Select(kv => $"{kv.Key}={kv.Value}") ?? []));
     }
 }

@@ -3,12 +3,14 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Seguranca;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Infra.Notifications.WhatsApp;
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -37,8 +39,8 @@ public class MetaCloudWhatsAppProviderTests
         ConversaComEntradaHa(TimeSpan.FromHours(1));
     }
 
-    private MetaCloudWhatsAppProvider Provider() => new(
-        new ResolvedorCanal([_canal]), _conversas, _tenant, _uow, NullLogger<MetaCloudWhatsAppProvider>.Instance);
+    private MetaCloudWhatsAppProvider Provider(ILogger<MetaCloudWhatsAppProvider>? logger = null) => new(
+        new ResolvedorCanal([_canal]), _conversas, _tenant, _uow, logger ?? NullLogger<MetaCloudWhatsAppProvider>.Instance);
 
     [Theory]
     [InlineData("bloqueado", false)]
@@ -193,6 +195,33 @@ public class MetaCloudWhatsAppProviderTests
         resultado.Sucesso.Should().BeTrue();
         resultado.FalhaPermanente.Should().BeFalse();
         _uow.Received(1).DescartarAlteracoesPendentes();
+    }
+
+    /// <summary>#3609: a cópia no histórico que falha depois do envio loga só o rastro do wamid, que carrega o contato.</summary>
+    [Fact]
+    public async Task FalhaAoGravarHistoricoLogaSoORastroDoWamid()
+    {
+        const string wamid = "wamid.551132654321_entregue";
+        var logger = new LoggerQueGuarda();
+        ConversaComEntradaHa(TimeSpan.FromHours(1));
+        _canal.EnviarTextoAsync(Telefone, "Seu pedido #123 foi pago.", Arg.Any<CancellationToken>()).Returns(wamid);
+        _uow.CommitAsync().ThrowsAsync(new InvalidOperationException("banco indisponível"));
+
+        (await Provider(logger).EnviarAsync(Mensagem())).Sucesso.Should().BeTrue();
+
+        logger.Linhas.Should().ContainSingle(l => l.Contains("cópia no histórico"))
+            .Which.Should().NotContain(wamid).And.NotContain("551132654321").And.Contain(RastroWamid.De(wamid));
+    }
+
+    private sealed class LoggerQueGuarda : ILogger<MetaCloudWhatsAppProvider>
+    {
+        public List<string> Linhas { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Linhas.Add(formatter(state, null) + " | " + string.Join(" | ",
+                (state as IEnumerable<KeyValuePair<string, object?>>)?.Select(kv => $"{kv.Key}={kv.Value}") ?? []));
     }
 
     [Fact]
