@@ -20,15 +20,18 @@ public static class PrecosVistosDaComanda
 
     /// <summary>A mensagem para o cliente quando alguma linha custa diferente do guardado; nulo quando nada mudou.</summary>
     public static string? AvisoDeMudanca(IReadOnlyList<ItemPedidoCheckout> itens,
-        IReadOnlyList<ItemSelecionadoComanda> selecao, IReadOnlyList<PrecoVistoComanda>? vistos)
-    {
-        var mudancas = itens.Zip(selecao, (item, atual) => (atual.Nome, Antes: Visto(vistos, item), Agora: atual.Preco))
+        IReadOnlyList<ItemSelecionadoComanda> selecao, IReadOnlyList<PrecoVistoComanda>? vistos) =>
+        MudancasDePreco(itens, selecao, vistos) is { Count: > 0 } mudancas
+            ? $"O preço mudou desde a escolha: {string.Join("; ", mudancas)}. Confira o total e envie de novo."
+            : null;
+
+    /// <summary>Cada linha que custa diferente do guardado, como "Nome de R$ A para R$ B".</summary>
+    public static IReadOnlyList<string> MudancasDePreco(IReadOnlyList<ItemPedidoCheckout> itens,
+        IReadOnlyList<ItemSelecionadoComanda> selecao, IReadOnlyList<PrecoVistoComanda>? vistos) =>
+        itens.Zip(selecao, (item, atual) => (atual.Nome, Antes: Visto(vistos, item), Agora: atual.Preco))
             .Where(l => l.Antes is { } antes && antes != l.Agora)
             .Select(l => $"{l.Nome} de {l.Antes!.Value.ToString("C", Cultura.PtBr)} para {l.Agora.ToString("C", Cultura.PtBr)}")
             .Distinct().ToList();
-        return mudancas.Count == 0 ? null
-            : $"O preço mudou desde a escolha: {string.Join("; ", mudancas)}. Confira o total e envie de novo.";
-    }
 
     private static decimal? Visto(IReadOnlyList<PrecoVistoComanda>? vistos, ItemPedidoCheckout item) =>
         vistos?.FirstOrDefault(v => v.CardapioItemId == item.CardapioItemId && v.VariacaoId == item.VariacaoId)?.Preco;
