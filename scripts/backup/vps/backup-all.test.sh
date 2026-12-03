@@ -21,7 +21,7 @@ igual() { if [ "$2" = "$3" ]; then ok "$1"; else fail "$1" "$(diff <(echo "$2") 
 
 N=$$; NET=bkteste-net-$N; SRC=bkteste-src-$N; DST=bkteste-dst-$N; VOL=bkteste-wpp-$N
 W="$(mktemp -d)"
-limpa() { docker rm -f "$SRC" "$DST" >/dev/null 2>&1 || true; docker volume rm -f "$VOL" >/dev/null 2>&1 || true
+limpa() { docker rm -f "$SRC" "$DST" >/dev/null 2>&1 || true; docker volume rm -f "$VOL" "volume-que-nao-existe-$N" >/dev/null 2>&1 || true
           docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$W"; }
 trap limpa EXIT
 
@@ -98,6 +98,23 @@ igual "postgres fora: sai 1" "1" "$rc"
   fail "postgres fora deixou arquivo"
 [ -s "$B/stacks-config-T2.tar.gz" ] && [ -s "$B/wppconnect-tokens-T2.tar.gz" ] && ok "postgres fora: os outros itens seguem" ||
   fail "uma falha derrubou os outros itens" "$saida"
+
+rm -f "$B"/*T2*
+set +e; saida="$(WPP_VOL=volume-que-nao-existe-$N backup_extras T3 2>&1)"; rc=$?; set -e
+igual "volume ausente: sai 1 e nao grava tar vazio" "1 " "$rc $(ls "$B" | grep wppconnect-tokens-T3 || true)"
+igual "volume ausente: nao cria o volume" "" "$(docker volume ls -q | grep "volume-que-nao-existe-$N" || true)"
+
+rm -f "$B"/*T3*
+set +e; saida="$(GRUPO_LEITOR=grupo-inexistente backup_extras T4 2>&1)"; rc=$?; set -e
+igual "chgrp falha: sai 3 sem nenhum arquivo nem .tmp" "3 " "$rc $(ls "$B" | grep T4 || true)"
+
+mkdir -p "$W/vazio"
+set +e; saida="$(STACKS="$W/vazio" backup_extras T5 2>&1)"; rc=$?; set -e
+igual "stacks sem config: sai 1 sem tar vazio" "1 " "$rc $(ls "$B" | grep stacks-config-T5 || true)"
+
+# ---------------------------------------------------------------- executado com BACKUP_SO_FUNCOES=1 nao roda o backup
+igual "executado so com funcoes: sai 0 sem rodar nada" "0" \
+  "$(BACKUP_SO_FUNCOES=1 bash /s/backup-all.sh >/dev/null 2>&1; echo $?)"
 
 # ---------------------------------------------------------------- estatico: extras depois de todos os dumps
 ordem="$(grep -nE '^echo "--- ' /s/backup-all.sh | sed 's/:.*"--- / /; s/ ---"//')"

@@ -42,12 +42,14 @@ WPP_VOL="${WPP_VOL:-easystok-wppconnect-tokens}"
 # 640 root:felipe. Falha apaga o .tmp, para o scp da estacao nunca puxar meio arquivo.
 gravar_secreto() {
   local arq="$1"; shift
-  if ( umask 077; "$@" > "$arq.tmp" ) && [ -s "$arq.tmp" ]; then
-    chgrp "$GRUPO_LEITOR" "$arq.tmp" && chmod 640 "$arq.tmp" && mv "$arq.tmp" "$arq"
-  else
-    rm -f "$arq.tmp"
-    return 1
+  # Um .tmp 600 root que sobrasse faria o scp da estacao (felipe) falhar inteiro: toda saida
+  # que nao termina no mv apaga o .tmp.
+  if ( umask 077; "$@" > "$arq.tmp" ) && [ -s "$arq.tmp" ] &&
+     chgrp "$GRUPO_LEITOR" "$arq.tmp" && chmod 640 "$arq.tmp" && mv "$arq.tmp" "$arq"; then
+    return 0
   fi
+  rm -f "$arq.tmp"
+  return 1
 }
 
 dump_globals() {
@@ -56,13 +58,18 @@ dump_globals() {
 }
 
 # So o vigente: .env.bak*/.env.pre-* sao historico de edicao manual e ficam de fora.
+# Sem nenhum arquivo, falha: um tar vazio passaria por backup bom.
 tar_config_stacks() {
-  ( cd "$STACKS" && find . -maxdepth 2 -type f \( -name .backup-env -o -name .env \
-      -o -name 'compose*.yaml' -o -name 'compose*.yml' -o -name Caddyfile \) -print0 |
-    sort -z | tar --null -czf - -T - )
+  local lista
+  lista="$(cd "$STACKS" && find . -maxdepth 2 -type f \( -name .backup-env -o -name .env \
+      -o -name 'compose*.yaml' -o -name 'compose*.yml' -o -name Caddyfile \) | sort)" || return 1
+  [ -n "$lista" ] || return 1
+  printf '%s\n' "$lista" | tar -czf - -C "$STACKS" -T -
 }
 
+# `docker run -v` com volume inexistente CRIA um vazio e o tar sairia "ok": confere antes.
 tar_volume() {
+  docker volume inspect "$1" >/dev/null 2>&1 || return 1
   docker run --rm -v "$1":/d:ro alpine:latest tar -czf - -C /d .
 }
 
@@ -81,7 +88,7 @@ backup_extras() {   # $1 = carimbo
 }
 
 # shellcheck disable=SC2317
-[ "${BACKUP_SO_FUNCOES:-0}" = 1 ] && return 0
+if [ "${BACKUP_SO_FUNCOES:-0}" = 1 ]; then return 0 2>/dev/null || exit 0; fi
 
 # Retencao unica para todo mundo, inclusive os sub-scripts, que por default usariam 14 dias.
 # Com duas execucoes por dia, 5 dias guardam cerca de 10 conjuntos.
