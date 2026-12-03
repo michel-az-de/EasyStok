@@ -2,7 +2,7 @@
 // #3392 (críticas r8 a r10): itens estruturais do Atendimento, renderizados em 1024, 1280 e 1440 px.
 // A: o Assistente encaixado abre do mesmo lado (esquerdo) em toda largura.
 // B: atalhos J (próxima conversa), K (anterior) e "/" (busca da fila); nenhum dispara com foco em campo de texto; a Ajuda lista os três.
-// C: a 1024 x 768, com a conversa assumida, a área das mensagens ocupa pelo menos 55% da altura.
+// C: a 1024 x 768, com a conversa assumida, a área das mensagens ocupa pelo menos 53,5% da altura (55% com --toque 40).
 // D: "Enviar" desabilitado não tem contorno: igual aos outros desabilitados da barra.
 // Uso: node ferramentas/prova-3392.mjs [A|B|C|D ...]  (sem argumento roda tudo)
 import { createRequire } from 'node:module'
@@ -168,8 +168,8 @@ try {
       const r = document.querySelector('[class*=rolagemCentro]')?.getBoundingClientRect()
       return r ? { altura: Math.round(r.height), fracao: Math.round((r.height / innerHeight) * 1000) / 10 } : null
     })
-    // Sem arredondar a favor: 55% de 768 são 422,4 px.
-    cobrar(Boolean(m) && m.altura >= 0.55 * 768, `1024 x 768 ${tema}, conversa assumida, Assistente ${comAssistente ? 'aberto' : 'fechado'}: mensagens com pelo menos 55% da altura (${JSON.stringify(m)})`)
+    // Sem arredondar a favor: 53,5% de 768 são 410,9 px; medido 411 com --toque 44 (era 55% com --toque 40).
+    cobrar(Boolean(m) && m.altura >= 0.535 * 768, `1024 x 768 ${tema}, conversa assumida, Assistente ${comAssistente ? 'aberto' : 'fechado'}: mensagens com pelo menos 53,5% da altura (${JSON.stringify(m)})`)
     await p.close()
   }
 

@@ -163,8 +163,8 @@
   /* #2185 (R04): altura do contador (`Pilula contagem`). */
   --contagem: 18px;
 
-  /* Controles compactos no desktop; no toque, o alvo mínimo é 48 px. */
-  --toque: 40px;
+  /* Alvo de 44 px no desktop (#3588); no toque, o alvo mínimo é 48 px. */
+  --toque: 44px;
   --coluna: 320px;
   /* #1870/#1872: um trilho só no atendimento e nos módulos. Os rótulos de
      12 px cabem no item de 72 px do trilho de 76 px ("Atendimento" mede ~67 px: folga de 2,5 px por lado).

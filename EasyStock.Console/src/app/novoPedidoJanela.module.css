@@ -55,6 +55,8 @@
 .cardapio > label { margin-inline: 0; }
 .cardapio > label + div { padding-inline: 0; }
 .centro { grid-area: centro; min-width: 0; display: grid; gap: var(--e-2); align-content: start; }
+/* #3588: com mouse e tela baixa (até 900 px, como o Full HD com barra do navegador) o pedido volta a 40 px e aperta os vãos da entrega; senão o pagamento sai da vista (#3537 F17). No toque segue o --toque cheio. */
+@media (pointer: fine) and (max-height: 900px) { .recipiente { --toque: 40px; } .pagamento, .opcoes { gap: var(--e-1); } .opcoes { margin-top: var(--e-1); } }
 .resumoFixo { grid-area: resumo; min-width: 0; display: grid; gap: var(--e-2); align-content: start; padding: var(--e-3); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1); background: var(--papel); }
 /* #3600: divisor neutro entre Itens, Entrega e as ações do rascunho. */
 .entrega { min-width: 0; padding-top: var(--e-2); border-top: var(--b-1) solid var(--linha); }
