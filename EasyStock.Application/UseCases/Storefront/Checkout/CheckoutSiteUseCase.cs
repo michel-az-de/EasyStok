@@ -127,7 +127,11 @@ public sealed class CheckoutSiteUseCase(
     private static string Hash<T>(T valor) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(valor)));
     private async Task<CheckoutCriadoDto?> ReservarAsync(Guid chave, string hash, Guid empresaId, CancellationToken ct)
     {
-        try { return await idempotencia.TentarReservarAsync(chave, hash, ct); }
+        try
+        {
+            var replay = await idempotencia.TentarReservarAsync(chave, hash, ct);
+            return replay is null ? null : await ReplayAsync(empresaId, replay, ct);
+        }
         catch (CheckoutEmAndamentoException)
         {
             // Recupera resposta perdida depois do commit da cobrança, sem chamar o gateway novamente.
@@ -135,7 +139,7 @@ public sealed class CheckoutSiteUseCase(
             if (registro?.FaturaId is not { } pedidoId) throw;
             // Tentativa que morreu entre o pedido e a cobrança: quando a varredura cancela o pedido, a chave
             // volta a valer em vez de responder "em andamento" para sempre (#1719).
-            if ((await pedidos.GetByIdAsync(pedidoId, ct))?.Status == "cancelado")
+            if ((await pedidos.GetByIdAsync(pedidoId, ct)) is { Status: "cancelado" } cancelado && cancelado.EmpresaId == empresaId)
             {
                 await registros.RemoverSemRespostaAsync(chave, hash, ct);
                 return await idempotencia.TentarReservarAsync(chave, hash, ct);
@@ -148,6 +152,21 @@ public sealed class CheckoutSiteUseCase(
             return new CheckoutCriadoDto(pedidoId, cobranca.LinkPagamento!,
                 (int)(cobranca.ExpiraEm!.Value - relogio.GetUtcNow().UtcDateTime).TotalSeconds);
         }
+    }
+
+    /// <summary>
+    /// #3597: o replay devolvia o link gravado com validade fixa. No pedido do site o job de cobrança vencida reemite o link
+    /// (a cobrança tem conversa) e nunca cancela; o replay devolve o link e a validade da cobrança pendente atual. Sem
+    /// cobrança pendente, o pedido segue o mesmo (cancelado só pela equipe, que não se desfaz) com o link gravado e validade 0.
+    /// </summary>
+    private async Task<CheckoutCriadoDto> ReplayAsync(Guid empresaId, CheckoutCriadoDto replay, CancellationToken ct)
+    {
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        var atual = (await cobrancas.ListarDoPedidoAsync(empresaId, replay.PedidoId, ct))
+            .LastOrDefault(c => c.EmpresaId == empresaId && c.PedidoId == replay.PedidoId && c.EstaPendente
+                && c.ExpiraEm > agora && c.LinkPagamento is not null);
+        return atual is null ? replay with { ExpiresIn = 0 }
+            : replay with { InitPointUrl = atual.LinkPagamento!, ExpiresIn = (int)(atual.ExpiraEm!.Value - agora).TotalSeconds };
     }
 
     private async Task RegistrarAsync(Guid chave, string hash, Guid pedidoId, string link, CancellationToken ct)

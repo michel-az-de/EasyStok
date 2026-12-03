@@ -369,6 +369,83 @@ public class CheckoutSiteUseCaseTests
         c.Core.PedidosAdicionados.Should().HaveCount(2);
     }
 
+    /// <summary>#3597: o job reemite o link vencido do pedido do site; a repetição com a mesma chave devolvia o link morto.</summary>
+    [Fact]
+    public async Task Repeticao_depois_do_link_reemitido_devolve_o_link_novo()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        var vencida = c.Cobrancas.Single();
+        vencida.Expirar(DateTime.UtcNow);
+        var nova = CobrancaPedido.CriarOnline(c.Empresa, original.PedidoId, vencida.Valor, "pref-2", "https://mp.test/reemitido",
+            DateTime.UtcNow.AddMinutes(20), 2, DateTime.UtcNow, vencida.ConversaId);
+        c.Cobrancas.Add(nova);
+
+        var repetida = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(original.PedidoId);
+        repetida.LinkPagamento.Should().Be("https://mp.test/reemitido");
+        repetida.ExpiresIn.Should().BeInRange(1, 1200);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    /// <summary>#3597: pedido cancelado pela equipe não renasce com a mesma chave.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_cancelado_pela_equipe_nao_cria_pedido_novo()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        c.Cobrancas.Single().Expirar(DateTime.UtcNow);
+        c.Core.PedidosAdicionados.Single().Status = "cancelado";
+
+        var repetida = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(original.PedidoId);
+        repetida.ExpiresIn.Should().Be(0);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    /// <summary>#3597: pedido que a loja recusou não renasce com a mesma chave.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_recusado_pela_loja_nao_cria_pedido_novo()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        c.Cobrancas.Single().Expirar(DateTime.UtcNow);
+        var pedido = c.Core.PedidosAdicionados.Single();
+        pedido.Status = "cancelado"; pedido.MotivoRecusa = "sem vaga";
+
+        var repetida = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(original.PedidoId);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    /// <summary>#3597: pedido vivo com a cobrança vencida não ganha outro pedido; a validade devolvida é a real.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_vivo_devolve_a_validade_da_cobranca_atual()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = c.Empresa };
+        c.Clientes.GetByIdAsync(cliente.Id, Arg.Any<CancellationToken>()).Returns(cliente);
+        var primeira = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        var primeiraCobranca = c.Cobrancas.Single();
+        primeiraCobranca.Expirar(DateTime.UtcNow);
+        var cobranca = CobrancaPedido.CriarOnline(c.Empresa, primeira.PedidoId, primeiraCobranca.Valor, "pref-troca", "https://mp.test/troca",
+            DateTime.UtcNow.AddMinutes(10), 2, DateTime.UtcNow, primeiraCobranca.ConversaId);
+        c.Cobrancas.Add(cobranca);
+
+        var viva = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        viva.ExpiresIn.Should().BeInRange(1, 600);
+        viva.InitPointUrl.Should().Be("https://mp.test/troca");
+
+        cobranca.Expirar(DateTime.UtcNow);
+        var vencida = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        vencida.PedidoId.Should().Be(primeira.PedidoId);
+        vencida.ExpiresIn.Should().Be(0);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
     /// <summary>#1719: nome acima da coluna (150) virava erro interno no banco em vez de recusa.</summary>
     [Fact]
     public async Task Nome_maior_que_o_cadastro_comporta_e_recusado_sem_criar_pedido()
