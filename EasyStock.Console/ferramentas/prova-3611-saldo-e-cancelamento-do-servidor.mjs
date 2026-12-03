@@ -41,6 +41,9 @@ const SO_GERENCIA = 'Pedido com pagamento: só a gerência cancela'
 assert.equal(motivoParaNaoCancelarPedido({ status: 'aguardando', totalPago: 0, exigeGerenciaParaCancelar: true }, operador), SO_GERENCIA,
   'pedido pago só com cupom: a lista não oferece cancelar ao operador')
 assert.equal(motivoParaNaoCancelarPedido({ status: 'aguardando', totalPago: 0, exigeGerenciaParaCancelar: false }, operador), null)
+assert.equal(motivoParaNaoCancelarPedido({ status: 'aguardando', totalPago: 10, exigeGerenciaParaCancelar: false }, operador), null,
+  'o false do servidor vale sobre a conta local (?? e não ||)')
+assert.equal(exigeGerenciaParaCancelar({ totalPagoApi: 10, exigeGerenciaApi: false }), false, 'idem na Ficha')
 assert.equal(motivoParaNaoCancelarPedido({ status: 'aguardando', totalPago: 10 }, operador), SO_GERENCIA, 'sem o campo vale o total pago')
 assert.equal(motivoParaNaoCancelarPedido({ status: 'aguardando', totalPago: 0 }, operador), null)
 
