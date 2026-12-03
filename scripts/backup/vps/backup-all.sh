@@ -80,6 +80,8 @@ tar_volume() {
 # SQLite com o app rodando: copia pela API de backup do sqlite, que respeita o WAL e as travas.
 # Tar do arquivo aberto poderia pegar a base no meio de uma escrita. Base ausente falha: o
 # connect do sqlite criaria uma base vazia e o backup passaria por bom.
+# Leitura e escrita de proposito: como root, o sqlite cria -wal/-shm com o dono e o modo da base
+# e os apaga no close; com mode=ro eles ficariam para tras.
 copiar_sqlite() {
   [ -s "$1" ] || return 1
   python3 -c 'import sqlite3, sys
@@ -200,7 +202,7 @@ for vol in dataprotection-web-keys dataprotection-admin-keys dataprotection-api-
 done
 find /opt/backups -name 'ez-*' -type f -mtime "+${RETENTION_DAYS}" -delete 2>/dev/null || true
 
-echo "--- globals do postgres, config das stacks, token do wppconnect, dados dos apps (#3603) ---"
+echo "--- globals do postgres, config das stacks, token do wppconnect, dados dos apps (#3603, #3618) ---"
 # Por ultimo de proposito: falha aqui soma em `falhas`, mas nao impede nenhum dump acima.
 backup_extras "$(date -u +%Y%m%dT%H%M%SZ)"
 falhas=$((falhas + $?))

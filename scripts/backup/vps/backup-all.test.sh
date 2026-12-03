@@ -62,7 +62,14 @@ export BACKUP_SO_FUNCOES=1 DESTINO="$B" STACKS="$S" PG_HOST="$SRC" PG_NET="$NET"
        GRUPO_LEITOR=leitor WPP_VOL="$VOL" RETENTION_DAYS=5 FMA_DIR="$F" CASA_DIR="$C"
 # shellcheck source=backup-all.sh
 source /s/backup-all.sh
+# app escrevendo: 4 linhas que so existem no -wal enquanto o backup roda (um cp perderia)
+python3 -c 'import sqlite3, sys, time
+w = sqlite3.connect(sys.argv[1]); w.execute("pragma wal_autocheckpoint=0")
+w.executemany("insert into t values (?)", [(i,) for i in range(4)]); w.commit()
+open(sys.argv[1] + ".pronto", "w").close(); time.sleep(120)' "$F/captacao.sqlite3" & escritor=$!
+for _ in $(seq 1 50); do [ -e "$F/captacao.sqlite3.pronto" ] && break; sleep 0.1; done
 set +e; saida="$(backup_extras T1 2>&1)"; rc=$?; set -e
+kill "$escritor" 2>/dev/null || true
 
 # ---------------------------------------------------------------- gravacao
 igual "backup_extras sai 0" "0" "$rc"
@@ -88,7 +95,7 @@ igual "tar dos apps: so as bases e o settings, sem modelo" \
   "$(printf '%s\n' ./casa-estudo/scenarios.sqlite ./fma/captacao.sqlite3 ./fma/settings.json)" \
   "$(tar -tzf "$B/dados-apps-T1.tar.gz" | grep -v '/$' | sort)"
 R="$W/restaurado"; mkdir -p "$R"; tar -xzf "$B/dados-apps-T1.tar.gz" -C "$R"
-igual "tar dos apps: bases restauram com as linhas" "3 3" "$(python3 -c 'import sqlite3, sys
+igual "tar dos apps: bases restauram com as linhas, inclusive as do -wal" "7 3" "$(python3 -c 'import sqlite3, sys
 print(*[sqlite3.connect(p).execute("select count(*) from t").fetchone()[0] for p in sys.argv[1:]])' \
   "$R/fma/captacao.sqlite3" "$R/casa-estudo/scenarios.sqlite")"
 
@@ -131,6 +138,8 @@ igual "stacks sem config: sai 1 sem tar vazio" "1 " "$rc $(ls "$B" | grep stacks
 set +e; saida="$(CASA_DIR="$W/vazio" backup_extras T6 2>&1)"; rc=$?; set -e
 igual "base de app ausente: sai 1 sem tar nem base criada" "1  " \
   "$rc $(ls "$B" | grep dados-apps-T6 || true) $(ls "$W/vazio" || true)"
+[ -s "$B/pg-globals-T6.sql.gz" ] && [ -s "$B/stacks-config-T6.tar.gz" ] && [ -s "$B/wppconnect-tokens-T6.tar.gz" ] &&
+  ok "base de app ausente: os outros itens seguem" || fail "falha dos apps derrubou os outros itens" "$saida"
 
 # ---------------------------------------------------------------- executado com BACKUP_SO_FUNCOES=1 nao roda o backup
 igual "executado so com funcoes: sai 0 sem rodar nada" "0" \
