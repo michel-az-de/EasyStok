@@ -124,6 +124,7 @@ public class ListarPedidosSinaisDaLinhaTests
         Pedido ComTotal(decimal total) { var p = Pedido.Criar(empresaId); p.Total = Dinheiro.FromDecimal(total); return p; }
         var soCupom = ComTotal(33m);
         var devolvido = ComTotal(33m);
+        devolvido.Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = devolvido.Id, Metodo = "pix", Valor = 33m, PagoEm = Agora });
         var semSinal = ComTotal(33m);
         var repo = Substitute.For<IPedidoRepository>();
         repo.GetByEmpresaAsync(empresaId, 1, 20, Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>(), Arg.Any<DateTime?>(),
@@ -134,13 +135,13 @@ public class ListarPedidosSinaisDaLinhaTests
             .Returns(new Dictionary<Guid, SinaisDoPedido>
             {
                 [soCupom.Id] = new(null, null, Saldo: Saldo(cupom: 13m)),
-                // Recebeu 33 e devolveu 33: falta tudo de novo e cancelar não pede a gerência, como no cancelamento.
+                // Recebeu 33 e devolveu 33: falta tudo de novo; o pagamento segue na lista, então cancelar pede a gerência.
                 [devolvido.Id] = new(null, null, Saldo: Saldo(recebido: 33m, devolvido: 33m)),
             });
 
         var lista = await new ListarPedidosUseCase(repo, resumo, new FakeTimeProvider(new DateTimeOffset(Agora))).ExecuteAsync(new ListarPedidosQuery(empresaId, ComSinais: true));
 
         lista.Items.Select(i => i.AReceber).Should().Equal(20m, 33m, null);
-        lista.Items[1].ExigeGerenciaParaCancelar.Should().BeFalse("o alocado da devolução é zero, a mesma conta do cancelamento");
+        lista.Items[1].ExigeGerenciaParaCancelar.Should().BeTrue("houve pagamento: a mesma regra do cancelamento");
     }
 }

@@ -187,9 +187,12 @@ export function situacaoDoPagamento(pedido) {
   if (pedido.status === 'cancelado') return pago > 0 ? { texto: `Cancelado com ${moeda(pago / 100)} recebido`, falta: 0, sobra: pago / 100 } : null
   const total = centavos(pedido.total)
   if (total <= 0) return null
+  // #3615: o que falta pelo servidor vem antes do "a mais": recebeu a mais e devolveu demais ainda falta.
+  const doServidor = typeof pedido.aReceber === 'number' ? Math.max(centavos(pedido.aReceber), 0) : null
+  if (doServidor > 0) return { texto: `Falta ${moeda(doServidor / 100)}`, falta: doServidor / 100 }
   if (pago > total) return { texto: `Recebido ${moeda((pago - total) / 100)} a mais`, falta: 0, sobra: (pago - total) / 100 }
   // #3615: o servidor diz o que falta (cupom e devolução entram); sem o campo, vale a conta dos pagamentos.
-  const falta = typeof pedido.aReceber === 'number' ? Math.max(centavos(pedido.aReceber), 0) : total - pago
+  const falta = doServidor ?? total - pago
   if (falta > 0) return { texto: `Falta ${moeda(falta / 100)}`, falta: falta / 100 }
   return { texto: pago === 0 ? 'Quitado' : 'Pago', falta: 0 }
 }

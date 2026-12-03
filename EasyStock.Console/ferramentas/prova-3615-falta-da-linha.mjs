@@ -36,6 +36,8 @@ assert.deepEqual(situacaoDoPagamento({ status: 'pronto', total: 33, totalPago: 2
 assert.equal(situacaoDoPagamento({ status: 'cancelado', total: 33, totalPago: 0, aReceber: 20 }), null)
 assert.deepEqual(situacaoDoPagamento({ status: 'cancelado', total: 33, totalPago: 10, aReceber: 23 }), { texto: `Cancelado com ${moeda(10)} recebido`, falta: 0, sobra: 10 })
 assert.equal(situacaoDoPagamento({ status: 'rascunho', total: 0, totalPago: 0, aReceber: 0 }), null)
+// Recebeu 40 num pedido de 30 e devolveu 20: o servidor diz que faltam 10, não "10 a mais".
+assert.deepEqual(situacaoDoPagamento({ status: 'pronto', total: 30, totalPago: 40, aReceber: 10 }), { texto: `Falta ${moeda(10)}`, falta: 10 })
 // Recebido a mais continua pela conta dos pagamentos.
 assert.deepEqual(situacaoDoPagamento({ status: 'pronto', total: 30, totalPago: 35, aReceber: 0 }), { texto: `Recebido ${moeda(5)} a mais`, falta: 0, sobra: 5 })
 // Sem o campo (demonstração): a conta de antes.
