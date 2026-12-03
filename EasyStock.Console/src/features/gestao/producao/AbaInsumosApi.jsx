@@ -33,7 +33,7 @@ const custoNaLista = (custo, unidade) => {
 
 // "Paguei R$ __ por __ [kg]": o sistema faz a conta até a unidade do insumo.
 // #3016: obrigatório leva "*" (prop obrigatorio); o que pode ficar vazio fica sem marca.
-function CamposDaCompra({ valores, aoMudar, unidade, disabled, nome = '' }) {
+export function CamposDaCompra({ valores, aoMudar, unidade, disabled, nome = '' }) {
   return (
     <fieldset className={`${css.compra} ${css.linhaCompleta}`} disabled={disabled}>
       <legend>Preço de compra</legend>

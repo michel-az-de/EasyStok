@@ -1,3 +1,5 @@
+import { converterQuantidade, MEDIDA } from '../dominio/decisaoDaReceita'
+
 export const numeroDaReceita = (valor) => {
   const texto = String(valor ?? '').trim()
   const numero = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(texto) ? Number(texto.replace(',', '.')) : NaN
@@ -5,19 +7,18 @@ export const numeroDaReceita = (valor) => {
 }
 export const quantidadeDaReceita = (valor) => Number(valor).toLocaleString('pt-BR', { maximumSignificantDigits: 12 })
 
-const medida = { G: ['massa', 1], Kg: ['massa', 1000], Ml: ['volume', 1], L: ['volume', 1000], Un: ['unidade', 1] }
 // Remove o ruído binário antes da apresentação monetária, sem arredondar linhas a centavos.
 const decimalDoCalculo = (valor) => Number(valor.toPrecision(15))
 export function custoDoRascunho({ linhas, rendimento, unidadeRendimento }, insumos) {
   const custos = linhas.map((linha) => {
     const insumo = insumos.find((i) => i.id === linha.insumoId)
-    const de = medida[linha.unidade], para = medida[insumo?.unidade]
     const quantidade = numeroDaReceita(linha.quantidade)
-    if (!insumo || insumo.custo == null || !Number.isFinite(insumo.custo) || insumo.custo < 0 || !(quantidade > 0) || !de || !para || de[0] !== para[0]) return null
-    return decimalDoCalculo(quantidade * de[1] / para[1] * insumo.custo)
+    const convertida = converterQuantidade(quantidade, linha.unidade, insumo?.unidade)
+    if (!insumo || insumo.custo == null || !Number.isFinite(insumo.custo) || insumo.custo < 0 || !(quantidade > 0) || convertida == null) return null
+    return decimalDoCalculo(convertida * insumo.custo)
   })
   const total = custos.length && custos.every((custo) => custo != null) ? decimalDoCalculo(custos.reduce((soma, custo) => soma + custo, 0)) : null
-  return { custos, total, porRendimento: total != null && medida[unidadeRendimento] && numeroDaReceita(rendimento) > 0 ? decimalDoCalculo(total / numeroDaReceita(rendimento)) : null }
+  return { custos, total, porRendimento: total != null && MEDIDA[unidadeRendimento] && numeroDaReceita(rendimento) > 0 ? decimalDoCalculo(total / numeroDaReceita(rendimento)) : null }
 }
 
 const nomeNormalizado = (nome) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('pt-BR')

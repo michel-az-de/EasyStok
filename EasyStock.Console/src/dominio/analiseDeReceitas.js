@@ -70,7 +70,7 @@ export function analisarReceitas(receitas = [], pratos = []) {
 
 const semAcento = (texto) => String(texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR').trim()
 const MEDIDA_NO_NOME = /\d+(?:[.,]\d+)?\s*(?:kg|g|gr|ml|l|litros?)(?![a-z])/g
-const nomeSemTamanho = (nome) => semAcento(nome).replace(MEDIDA_NO_NOME, ' ').replace(/[\s()·\-–,]+/g, ' ').trim()
+export const nomeSemTamanho = (nome) => semAcento(nome).replace(MEDIDA_NO_NOME, ' ').replace(/[\s()·\-–,]+/g, ' ').trim()
 
 export function resumoDasReceitas(analises = []) {
   const comReceita = analises.filter((a) => a.temReceita).length
