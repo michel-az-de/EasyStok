@@ -46,9 +46,6 @@ public sealed class CheckoutIdempotencyRepository(EasyStockDbContext db) : IChec
     public Task RemoverSemRespostaAsync(Guid key, string hash, CancellationToken ct = default) =>
         db.CheckoutsIdempotency.Where(c => c.Key == key && c.ContentHash == hash && c.InitPoint == null).ExecuteDeleteAsync(ct);
 
-    public async Task<bool> RemoverDoPedidoAsync(Guid key, string hash, Guid pedidoId, CancellationToken ct = default) =>
-        await db.CheckoutsIdempotency.Where(c => c.Key == key && c.ContentHash == hash && c.FaturaId == pedidoId).ExecuteDeleteAsync(ct) > 0;
-
     public async Task<(bool reservado, CheckoutIdempotency registro)> TentarReservarAsync(
         CheckoutIdempotency proposta, CancellationToken ct = default)
     {

@@ -92,8 +92,6 @@ public class CheckoutSiteUseCaseTests
             });
             repo.When(x => x.RemoverSemRespostaAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>()))
                 .Do(ci => Registros.TryRemove(ci.Arg<Guid>(), out _));
-            repo.RemoverDoPedidoAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(ci =>
-                Registros.TryGetValue(ci.ArgAt<Guid>(0), out var r) && r.FaturaId == ci.ArgAt<Guid>(2) && Registros.TryRemove(r.Key, out _));
             var idempotencia = new CheckoutIdempotencyService(repo, NullLogger<CheckoutIdempotencyService>.Instance);
             var cobrancas = Substitute.For<ICobrancaPedidoRepository>();
             cobrancas.ListarDoPedidoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
@@ -371,20 +369,40 @@ public class CheckoutSiteUseCaseTests
         c.Core.PedidosAdicionados.Should().HaveCount(2);
     }
 
-    /// <summary>#3597: resposta perdida, cobrança expirada e pedido cancelado pela varredura; a mesma chave devolvia o link morto.</summary>
+    /// <summary>#3597: o job reemite o link vencido do pedido do site; a repetição com a mesma chave devolvia o link morto.</summary>
     [Fact]
-    public async Task Repeticao_de_pedido_cancelado_por_pagamento_expirado_cria_pedido_novo()
+    public async Task Repeticao_depois_do_link_reemitido_devolve_o_link_novo()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        var vencida = c.Cobrancas.Single();
+        vencida.Expirar(DateTime.UtcNow);
+        var nova = CobrancaPedido.CriarOnline(c.Empresa, original.PedidoId, vencida.Valor, "pref-2", "https://mp.test/reemitido",
+            DateTime.UtcNow.AddMinutes(20), 2, DateTime.UtcNow, vencida.ConversaId);
+        c.Cobrancas.Add(nova);
+
+        var repetida = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(original.PedidoId);
+        repetida.LinkPagamento.Should().Be("https://mp.test/reemitido");
+        repetida.ExpiresIn.Should().BeInRange(1, 1200);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    /// <summary>#3597: pedido cancelado pela equipe não renasce com a mesma chave.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_cancelado_pela_equipe_nao_cria_pedido_novo()
     {
         var c = new Cenario(); var key = Guid.NewGuid();
         var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
         c.Cobrancas.Single().Expirar(DateTime.UtcNow);
         c.Core.PedidosAdicionados.Single().Status = "cancelado";
 
-        var nova = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        var repetida = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
 
-        nova.PedidoId.Should().NotBe(original.PedidoId);
-        c.Core.PedidosAdicionados.Should().HaveCount(2);
-        await c.Mp.Received(2).CriarPreferenceAsync(Arg.Any<CriarPreferenceCommand>(), Arg.Any<CancellationToken>());
+        repetida.PedidoId.Should().Be(original.PedidoId);
+        repetida.ExpiresIn.Should().Be(0);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
     }
 
     /// <summary>#3597: pedido que a loja recusou não renasce com a mesma chave.</summary>

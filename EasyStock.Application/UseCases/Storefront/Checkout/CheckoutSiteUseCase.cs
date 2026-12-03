@@ -9,7 +9,6 @@ using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Application.UseCases.Storefront.Checkout.Idempotency;
 using EasyStock.Domain.Entities.Atendimento;
-using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Storefront.Checkout;
@@ -131,7 +130,7 @@ public sealed class CheckoutSiteUseCase(
         try
         {
             var replay = await idempotencia.TentarReservarAsync(chave, hash, ct);
-            return replay is null ? null : await ReplayAsync(chave, hash, empresaId, replay, ct);
+            return replay is null ? null : await ReplayAsync(empresaId, replay, ct);
         }
         catch (CheckoutEmAndamentoException)
         {
@@ -156,24 +155,16 @@ public sealed class CheckoutSiteUseCase(
     }
 
     /// <summary>
-    /// #3597: o replay devolvia o link gravado com validade fixa. Pedido cancelado porque o pagamento expirou libera a chave
-    /// (só se o registro ainda aponta para ele: a tentativa concorrente que já trocou o registro não é apagada); recusa da
-    /// loja ou cancelamento da equipe seguem no replay. Pedido vivo devolve o link e a validade da cobrança pendente atual.
+    /// #3597: o replay devolvia o link gravado com validade fixa. No pedido do site o job de cobrança vencida reemite o link
+    /// (a cobrança tem conversa) e nunca cancela; o replay devolve o link e a validade da cobrança pendente atual. Sem
+    /// cobrança pendente, o pedido segue o mesmo (cancelado só pela equipe, que não se desfaz) com o link gravado e validade 0.
     /// </summary>
-    private async Task<CheckoutCriadoDto?> ReplayAsync(Guid chave, string hash, Guid empresaId, CheckoutCriadoDto replay, CancellationToken ct)
+    private async Task<CheckoutCriadoDto> ReplayAsync(Guid empresaId, CheckoutCriadoDto replay, CancellationToken ct)
     {
-        var pedido = await pedidos.GetByIdAsync(replay.PedidoId, ct);
-        if (pedido is null || pedido.EmpresaId != empresaId) return replay;
-        var doPedido = (await cobrancas.ListarDoPedidoAsync(empresaId, pedido.Id, ct))
-            .Where(c => c.EmpresaId == empresaId && c.PedidoId == pedido.Id).ToList();
-        if (pedido.Status == "cancelado" && pedido.MotivoRecusa is null
-            && doPedido.Any(c => c.Status == StatusCobrancaPedido.Expirada) && doPedido.All(c => c.Status != StatusCobrancaPedido.Paga))
-        {
-            await registros.RemoverDoPedidoAsync(chave, hash, pedido.Id, ct);
-            return await idempotencia.TentarReservarAsync(chave, hash, ct);
-        }
         var agora = relogio.GetUtcNow().UtcDateTime;
-        var atual = doPedido.LastOrDefault(c => c.EstaPendente && c.ExpiraEm > agora && c.LinkPagamento is not null);
+        var atual = (await cobrancas.ListarDoPedidoAsync(empresaId, replay.PedidoId, ct))
+            .LastOrDefault(c => c.EmpresaId == empresaId && c.PedidoId == replay.PedidoId && c.EstaPendente
+                && c.ExpiraEm > agora && c.LinkPagamento is not null);
         return atual is null ? replay with { ExpiresIn = 0 }
             : replay with { InitPointUrl = atual.LinkPagamento!, ExpiresIn = (int)(atual.ExpiraEm!.Value - agora).TotalSeconds };
     }
