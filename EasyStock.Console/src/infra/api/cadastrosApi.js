@@ -8,13 +8,14 @@ export const contextoCadastro = () => { const sessao = lerSessao(); return { emp
 const opcoes = (contexto, sinal) => ({ identidadeEsperada: contexto.identidade, sinal, prazoComCancelamento: true })
 const query = (dados) => new URLSearchParams(Object.entries(dados).filter(([, v]) => v !== '' && v !== null && v !== undefined)).toString()
 
-export async function listarCadastro(tela, { busca = '', pagina = 1, filtro = '', relacionamento = '', ordem = '', atencao = '' }, contexto, sinal) {
+// `tamanhoPagina` (#3627): a exportação para Excel pede páginas maiores; a tela usa a de 20.
+export async function listarCadastro(tela, { busca = '', pagina = 1, filtro = '', relacionamento = '', ordem = '', atencao = '', tamanhoPagina = TAMANHO_PAGINA_CADASTRO }, contexto, sinal) {
   const simples = ['bancos', 'pagamentos', 'etiquetas'].includes(tela)
   const pesquisaProduto = tela === 'produtos' && busca.trim()
   // #3303: ordem por vendas ou contador da faixa vão à rota do desempenho; sem ordem escolhida, segue "Mais recentes".
   const porVendas = !pesquisaProduto && listaPorVendas(tela, ordem, atencao)
   const ordemDaLista = parametrosDaOrdem(tela, ordem)
-  const parametros = simples ? '' : query({ empresaId: contexto.empresaId, page: pagina, pageSize: TAMANHO_PAGINA_CADASTRO,
+  const parametros = simples ? '' : query({ empresaId: contexto.empresaId, page: pagina, pageSize: tamanhoPagina,
     ...(pesquisaProduto ? { termo: busca, limite: 100 } : { search: termoBuscaCadastro(busca), ...(porVendas && !ordemDaLista.sort ? { sort: 'criadoem', order: 'desc' } : ordemDaLista) }),
     ...(porVendas && atencao ? { sinal: atencao } : {}),
     ...(['clientes', 'fornecedores'].includes(tela) && filtro ? { ativo: filtro === 'ativos' } : {}),

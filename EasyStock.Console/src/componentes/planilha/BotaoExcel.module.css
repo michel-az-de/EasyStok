@@ -1,0 +1,3 @@
+.exportar { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--e-1); }
+.icone { flex: none; }
+.erro { color: var(--erro); font-size: var(--t-apoio); max-width: 22rem; }

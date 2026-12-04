@@ -4,7 +4,7 @@ import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { contextoCadastro, useContextoVisualCadastro } from '../../../aplicacao/cadastros'
 import { useAcoes, useAtendimento } from '../../../aplicacao/contextos'
 import { useNovoPedidoDoCliente } from '../../../aplicacao/novoPedidoDoCliente'
-import { cancelarPedido, obterPedido, useListaPedidos, useResumoPedidos } from '../../../aplicacao/pedidosCadastro'
+import { cancelarPedido, obterPedido, todosOsPedidos, useListaPedidos, useResumoPedidos } from '../../../aplicacao/pedidosCadastro'
 import { useAcaoDisponivel } from '../../../aplicacao/useAcaoDisponivel'
 import { Botao } from '../../../componentes/Botao'
 import { CampoTexto } from '../../../componentes/Campo'
@@ -12,10 +12,12 @@ import { Combobox } from '../../../componentes/Combobox'
 import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
 import { Modal } from '../../../componentes/Modal'
 import { Pilula } from '../../../componentes/Pilula'
+import { BotaoExcel } from '../../../componentes/planilha/BotaoExcel'
 import { Vazio } from '../../../componentes/Vazio'
 import { telefoneNaTela } from '../../../dominio/cadastros'
 import { horaCurta, moeda } from '../../../dominio/formato'
 import { hashDoModulo } from '../../../dominio/modulos'
+import { planilhaDePedidos } from '../../../dominio/planilhaDePedidos'
 import {
   compraDoClienteNaLinha, ENTREGAS_PEDIDO, ERRO_MOTIVO_CANCELAMENTO, itensDaLinha, MOTIVO_CANCELAMENTO_MAXIMO, motivoDoCancelamentoValido, motivoParaNaoCancelarPedido, numeroDoPedido, ORDENS_PEDIDO, PAGINA_PEDIDOS, PERIODOS_PEDIDO,
   quandoEntregar, recorteDaHash, rotuloDaSituacao, rotuloDoCanal, rotuloDoRecorte, situacaoDoPagamento, situacaoPedeAcao, SITUACAO_EM_ABERTO, SITUACOES_PEDIDO, tempoNaSituacao, tituloDoPedido,
@@ -130,7 +132,12 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
         <Combobox rotulo="Entrega" valor={entrega} opcoes={ENTREGAS_PEDIDO} aoMudar={(valor) => filtrar({ entrega: valor })} />
         <Combobox rotulo="Situação" valor={situacao} opcoes={SITUACOES} aoMudar={(valor) => filtrar({ situacao: valor })} />
         <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO} aoMudar={(valor) => filtrar({ ordem: valor })} />
-        <Botao icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar}>Atualizar</Botao>
+        <div className={css.botoesDaBarra}>
+          <Botao icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar}>Atualizar</Botao>
+          {/* #3627: a planilha leva o filtro inteiro (todas as páginas), não só a página da tela. */}
+          <BotaoExcel rotulo="Exportar os pedidos do filtro para Excel" disabled={primeiraCarga || lista.length === 0} motivo={!primeiraCarga && lista.length === 0 ? 'Nenhum pedido na lista para exportar.' : undefined}
+            planilha={async () => { const coleta = await todosOsPedidos({ busca, situacao, periodo, ordem, entrega }, contexto); return planilhaDePedidos(coleta.itens, coleta) }} />
+        </div>
       </div>
       <FaixaDePedidos {...resumo} recorte={rotuloDoRecorte({ periodo, entrega, busca })} periodo={periodo} situacao={situacao}
         aoFiltrar={(valor) => filtrar({ situacao: valor })} aoTentar={consulta.recarregar} />

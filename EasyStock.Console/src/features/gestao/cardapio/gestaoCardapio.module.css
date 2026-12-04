@@ -153,6 +153,11 @@ button.abrirFoto:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--marca-claro)
   .campoCategoria { flex: 1 1 0; }
   /* Categoria escolhida ganha a linha inteira: o nome dela não é cortado. */
   .campoCategoria.escolhida { flex-basis: 100%; }
+  /* #3627: o Excel fica só com a marca, na linha da busca, para não roubar a largura da categoria; o nome segue no aria-label. */
+  .busca:has(.excel) .campoBusca { order: -2; flex-basis: calc(100% - 48px - var(--e-2)); }
+  .excel { order: -1; }
+  .excel [data-rotulo-excel] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .excel button { min-width: 48px; padding-inline: var(--e-2); justify-content: center; }
   .campoCategoria div:has(> label) { display: flex; align-items: center; gap: var(--e-2); }
   .campoCategoria label { margin: 0; white-space: nowrap; }
   .campoCategoria select { flex: 1; min-width: 0; }

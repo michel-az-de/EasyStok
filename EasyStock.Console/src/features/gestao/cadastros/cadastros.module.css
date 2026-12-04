@@ -11,6 +11,8 @@
 .filtros { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 240px) auto; gap: var(--e-3); align-items: end; padding: var(--e-2) var(--e-4); }
 /* Contas bancárias: só busca e Atualizar. */
 .filtros.soBusca { grid-template-columns: minmax(180px, 1fr) auto; }
+/* #3627: Atualizar e Excel dividem a última coluna da barra. */
+.botoesDaBarra { display: flex; gap: var(--e-2); align-items: flex-end; }
 /* #2495 (S1): Situação e Ordem lado a lado, Atualizar na mesma linha. */
 .filtros.comOrdem { grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(160px, 220px)) auto; }
 /* #2792: sem rolagem própria (era uma segunda, de 62vh, dentro da página); o cabeçalho gruda no topo da página. */

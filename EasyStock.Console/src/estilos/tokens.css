@@ -70,6 +70,9 @@
   --sobre-acao: light-dark(#FEFEFE, #422814);
   --halo: light-dark(rgba(162, 88, 3, .2), rgba(240, 169, 96, .26));
   --trigo: #E3A542; /* somente decoração */
+  /* #3627: marca do Excel no botão de exportar (desenho de ícone, nunca texto). */
+  --excel: #107C41;
+  --excel-claro: #21A366;
   --c-whatsapp: light-dark(#1A7A43, #86CFA2);
   --c-instagram: light-dark(#C1306B, #FF9DC2);
   --c-messenger: light-dark(#1A5FD0, #9BC0FF);

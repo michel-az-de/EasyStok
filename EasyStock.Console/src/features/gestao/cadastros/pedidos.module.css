@@ -3,6 +3,8 @@
 /* #3490: rótulo miúdo colado no campo, para a lista começar mais alto. */
 .filtros label { margin: 0; font-size: var(--t-micro); }
 .filtros > div { gap: 0; }
+/* #3627: Atualizar e Excel dividem a última coluna da barra. */
+.filtros > .botoesDaBarra { display: flex; gap: var(--e-2); align-items: flex-end; }
 /* Tela baixa: o respiro sob os filtros iguala o de baixo da faixa recolhida. */
 @media (max-height: 760px) and (min-width: 701px) { .filtros { padding-bottom: var(--e-1); } }
 .tabela table { table-layout: fixed; }
