@@ -1,5 +1,7 @@
 using EasyStock.Application.Ports.Output.Persistence.Operacao;
+using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.UseCases.Operacao.Impressao;
+using Microsoft.Extensions.Options;
 
 namespace EasyStock.Api.BackgroundServices;
 
@@ -16,6 +18,7 @@ public sealed class ImpressaoPendenteAlertaJob(
     ILogger<ImpressaoPendenteAlertaJob> logger) : BackgroundService
 {
     private static readonly TimeSpan Intervalo = TimeSpan.FromMinutes(2);
+    private readonly HashSet<Guid> _jaLogadas = [];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -36,9 +39,9 @@ public sealed class ImpressaoPendenteAlertaJob(
 
                 if (atrasadas.Count > 0)
                 {
-                    logger.LogWarning("ImpressaoPendenteAlertaJob: {Atrasadas} canhoto(s) pendente(s) além do limite.", atrasadas.Count);
                     await AvisarExternoAsync(atrasadas, stoppingToken);
                 }
+                else _jaLogadas.Clear();
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex)
@@ -50,20 +53,16 @@ public sealed class ImpressaoPendenteAlertaJob(
 
     private async Task AvisarExternoAsync(IReadOnlyList<ImpressaoAtrasada> atrasadas, CancellationToken ct)
     {
-        foreach (var impressao in atrasadas)
+        bool habilitado;
+        using (var scope = serviceProvider.CreateScope())
+            habilitado = scope.ServiceProvider.GetRequiredService<IOptions<PrazosOptions>>().Value.Habilitado;
+
+        await RodadaImpressaoAtrasada.AvisarAsync(atrasadas, habilitado, async (impressao, token) =>
         {
-            try
-            {
-                // Um escopo por impressão: DbContext limpo e o tenant da impressão só nele (RLS).
-                using var scope = serviceProvider.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<NotificarImpressaoTravadaUseCase>()
-                    .ExecuteAsync(impressao, ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(ex, "ImpressaoPendenteAlertaJob: falha ao enfileirar o aviso da impressão {ImpressaoId}.",
-                    impressao.ImpressaoId);
-            }
-        }
+            // Um escopo por impressão: DbContext limpo e o tenant da impressão só nele (RLS).
+            using var scope = serviceProvider.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<NotificarImpressaoTravadaUseCase>()
+                .ExecuteAsync(impressao, token);
+        }, _jaLogadas, logger, ct);
     }
 }
