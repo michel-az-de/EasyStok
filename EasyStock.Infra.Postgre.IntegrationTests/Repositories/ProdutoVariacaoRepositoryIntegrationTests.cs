@@ -55,4 +55,40 @@ public class ProdutoVariacaoRepositoryIntegrationTests(PostgreSqlDatabaseFixture
         (await repository.SearchAsync(empresaId, "grafite")).Should().ContainSingle();
         (await repository.SearchAsync(empresaId, "premium")).Should().ContainSingle();
     }
+
+    [SkippableFact]
+    public async Task SearchAsync_mantem_o_sku_exato_quando_os_acertos_por_nome_passam_do_limite()
+    {
+        // #3635: com o OrderBy por Nome, a variação do SKU digitado não pode sair do recorte.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+
+        await using var context = fixture.CreateDbContext();
+        var empresaId = Guid.NewGuid();
+        var categoriaId = Guid.NewGuid();
+        var produtoId = Guid.NewGuid();
+        context.SetMobileTenantContext(empresaId);
+        var agora = DateTime.UtcNow;
+
+        context.Empresas.Add(new Empresa { Id = empresaId, Nome = "Empresa B", Documento = "555", CriadoEm = agora, AlteradoEm = agora });
+        context.Categorias.Add(new Categoria { Id = categoriaId, EmpresaId = empresaId, Nome = "Roupa", CriadoEm = agora, AlteradoEm = agora });
+        context.Produtos.Add(new Produto
+        {
+            Id = produtoId, EmpresaId = empresaId, CategoriaId = categoriaId, Nome = "Camiseta",
+            Tipo = Domain.Enums.TipoProduto.Fisico, Status = Domain.Enums.StatusProduto.Ativo, CriadoEm = agora, AlteradoEm = agora
+        });
+        ProdutoVariacao Variacao(string nome, string? sku) => new()
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produtoId, Nome = nome,
+            Sku = sku is null ? null : CodigoSku.From(sku), Ativa = true, CriadoEm = agora, AlteradoEm = agora
+        };
+        context.ProdutosVariacao.AddRange(
+            Variacao("Alfa ZZ01", null), Variacao("Beta ZZ01", null), Variacao("Gama ZZ01", null), Variacao("Zeta", "ZZ01"));
+        await context.SaveChangesAsync();
+
+        var resultado = await new ProdutoVariacaoRepository(context).SearchAsync(empresaId, "ZZ01", maxResults: 2);
+
+        resultado.Should().HaveCount(2);
+        resultado.First().Nome.Should().Be("Zeta");
+    }
 }
