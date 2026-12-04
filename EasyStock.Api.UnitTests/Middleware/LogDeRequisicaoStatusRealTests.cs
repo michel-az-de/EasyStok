@@ -53,7 +53,26 @@ public class LogDeRequisicaoStatusRealTests
         ((ScalarValue)evento.Properties["StatusCode"]).Value.Should().Be(500);
     }
 
-    private static RequestDelegate MontarPipeline(ColetorDeEventos sink, bool handlerAbaixoDoLog)
+    [Fact]
+    public async Task Erro_inesperado_segue_como_Error_500_e_conta_a_falha_uma_vez()
+    {
+        var sink = new ColetorDeEventos();
+        var metricas = Substitute.For<IOperationalMetrics>();
+        var pipeline = MontarPipeline(sink, handlerAbaixoDoLog: true, metricas, new Exception("boom"));
+        var ctx = new DefaultHttpContext();
+        ctx.Response.Body = new MemoryStream();
+
+        await pipeline(ctx);
+
+        ctx.Response.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
+        var evento = sink.Eventos.Should().ContainSingle(e => e.MessageTemplate.Text.Contains("responded")).Subject;
+        ((ScalarValue)evento.Properties["StatusCode"]).Value.Should().Be(500);
+        evento.Level.Should().Be(LogEventLevel.Error);
+        metricas.Received(1).IncrementFalhasOperacao(Arg.Any<string>());
+    }
+
+    private static RequestDelegate MontarPipeline(ColetorDeEventos sink, bool handlerAbaixoDoLog,
+        IOperationalMetrics? metricas = null, Exception? erro = null)
     {
         var logger = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(sink).CreateLogger();
         var services = new ServiceCollection();
@@ -61,7 +80,7 @@ public class LogDeRequisicaoStatusRealTests
         services.AddMetrics();
         services.AddSingleton(new DiagnosticListener("Microsoft.AspNetCore"));
         services.AddSingleton(new DiagnosticContext(logger));
-        services.AddSingleton(Substitute.For<IOperationalMetrics>());
+        services.AddSingleton(metricas ?? Substitute.For<IOperationalMetrics>());
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
 
@@ -70,7 +89,7 @@ public class LogDeRequisicaoStatusRealTests
         app.UseSerilogRequestLogging(o => o.Logger = logger);
         if (handlerAbaixoDoLog)
             app.UseExceptionHandler();
-        app.Run(_ => throw new CredenciaisInvalidasException());
+        app.Run(_ => throw (erro ?? new CredenciaisInvalidasException()));
         return app.Build();
     }
 

@@ -32,7 +32,10 @@ public static class CaminhoDoLog
             if (contexto.Request.Path.StartsWithSegments(prefixo, StringComparison.OrdinalIgnoreCase, out var resto))
                 return prefixo + MascararPrimeiroSegmento(resto.Value);
         if (!EhWebhook(contexto)) return contexto.Request.Path.Value ?? string.Empty;
-        var molde = (contexto.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
+        // #3621: o UseExceptionHandler abaixo do log limpa o endpoint; o da requisição que falhou fica no feature.
+        var endpoint = contexto.GetEndpoint()
+            ?? contexto.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Endpoint;
+        var molde = (endpoint as RouteEndpoint)?.RoutePattern.RawText;
         return string.IsNullOrEmpty(molde) ? WebhookSemRota : "/" + molde.TrimStart('/');
     }
 
