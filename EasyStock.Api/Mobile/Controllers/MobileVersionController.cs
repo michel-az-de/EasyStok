@@ -47,8 +47,7 @@ public class MobileVersionController(
         var dbOk = false;
         try
         {
-            _ = await _db.Database.SqlQueryRaw<int>("SELECT 1 AS \"Value\"").FirstAsync(ct);
-            dbOk = true;
+            dbOk = await _db.Database.CanConnectAsync(ct);
         }
         catch
         {

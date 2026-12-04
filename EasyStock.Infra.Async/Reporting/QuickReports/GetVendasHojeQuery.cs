@@ -38,7 +38,7 @@ public sealed class GetVendasHojeQuery(
                 QtdVendas  = g.Count(),
                 TotalValor = g.Sum(v => (decimal?)v.ValorTotal.Valor) ?? 0m,
             })
-            .FirstOrDefaultAsync(ct);
+            .SingleOrDefaultAsync(ct);
 
         var qtdVendas   = totais?.QtdVendas  ?? 0;
         var totalValor  = totais?.TotalValor ?? 0m;
