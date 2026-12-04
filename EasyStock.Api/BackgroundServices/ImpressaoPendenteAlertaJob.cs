@@ -15,6 +15,7 @@ namespace EasyStock.Api.BackgroundServices;
 /// </summary>
 public sealed class ImpressaoPendenteAlertaJob(
     IServiceProvider serviceProvider,
+    IOptions<PrazosOptions> prazos,
     ILogger<ImpressaoPendenteAlertaJob> logger) : BackgroundService
 {
     private static readonly TimeSpan Intervalo = TimeSpan.FromMinutes(2);
@@ -37,11 +38,7 @@ public sealed class ImpressaoPendenteAlertaJob(
                         .ExecuteAsync(stoppingToken);
                 }
 
-                if (atrasadas.Count > 0)
-                {
-                    await AvisarExternoAsync(atrasadas, stoppingToken);
-                }
-                else _jaLogadas.Clear();
+                await AvisarExternoAsync(atrasadas, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex)
@@ -53,11 +50,7 @@ public sealed class ImpressaoPendenteAlertaJob(
 
     private async Task AvisarExternoAsync(IReadOnlyList<ImpressaoAtrasada> atrasadas, CancellationToken ct)
     {
-        bool habilitado;
-        using (var scope = serviceProvider.CreateScope())
-            habilitado = scope.ServiceProvider.GetRequiredService<IOptions<PrazosOptions>>().Value.Habilitado;
-
-        await RodadaImpressaoAtrasada.AvisarAsync(atrasadas, habilitado, async (impressao, token) =>
+        await RodadaImpressaoAtrasada.AvisarAsync(atrasadas, prazos.Value, async (impressao, token) =>
         {
             // Um escopo por impressão: DbContext limpo e o tenant da impressão só nele (RLS).
             using var scope = serviceProvider.CreateScope();

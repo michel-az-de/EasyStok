@@ -1,5 +1,6 @@
 using EasyStock.Api.BackgroundServices;
 using EasyStock.Application.Ports.Output.Persistence.Operacao;
+using EasyStock.Application.Services.Notifications;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 
@@ -16,7 +17,7 @@ public class RodadaImpressaoAtrasadaTests
 
     private static Task Rodar(IReadOnlyList<ImpressaoAtrasada> lista, bool prazos, Func<ImpressaoAtrasada, CancellationToken, Task<bool>> notificar,
         HashSet<Guid> jaLogadas, Coletor log) =>
-        RodadaImpressaoAtrasada.AvisarAsync(lista, prazos, notificar, jaLogadas, log, CancellationToken.None);
+        RodadaImpressaoAtrasada.AvisarAsync(lista, new PrazosOptions { Habilitado = prazos }, notificar, jaLogadas, log, CancellationToken.None);
 
     [Fact]
     public async Task Enfileirou_agora_grava_um_Warning_por_canhoto_com_o_id()
@@ -33,12 +34,12 @@ public class RodadaImpressaoAtrasadaTests
     [Fact]
     public async Task Ja_avisado_nao_grava_Warning()
     {
-        var log = new Coletor();
+        var c = Canhoto(); var log = new Coletor();
 
-        await Rodar([Canhoto()], true, (_, _) => Task.FromResult(false), [], log);
+        await Rodar([c], true, (_, _) => Task.FromResult(false), [], log);
 
         log.Contagem(LogLevel.Warning).Should().Be(0);
-        log.Contagem(LogLevel.Debug).Should().BeGreaterThan(0);
+        log.Linhas(LogLevel.Debug).Should().Contain(l => l.Contains("já avisado") && l.Contains(c.ImpressaoId.ToString()));
     }
 
     [Fact]
@@ -72,6 +73,30 @@ public class RodadaImpressaoAtrasadaTests
         await Rodar([c], false, (_, _) => Task.FromResult(false), jaLogadas, log);
         await Rodar([], false, (_, _) => Task.FromResult(false), jaLogadas, log);
 
+        jaLogadas.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Lista_vazia_limpa_o_conjunto_e_nao_notifica(bool prazos)
+    {
+        var jaLogadas = new HashSet<Guid> { Guid.NewGuid() }; var chamou = false;
+
+        await Rodar([], prazos, (_, _) => { chamou = true; return Task.FromResult(true); }, jaLogadas, new Coletor());
+
+        jaLogadas.Should().BeEmpty();
+        chamou.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Prazos_ligado_usa_o_bool_do_notificador_e_nao_o_conjunto_em_memoria()
+    {
+        var c = Canhoto(); var log = new Coletor(); var jaLogadas = new HashSet<Guid>();
+
+        await Rodar([c], true, (_, _) => Task.FromResult(false), jaLogadas, log);
+
+        log.Contagem(LogLevel.Warning).Should().Be(0);
         jaLogadas.Should().BeEmpty();
     }
 

@@ -1,3 +1,4 @@
+using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.Ports.Output.Persistence.Operacao;
 
 namespace EasyStock.Api.BackgroundServices;
@@ -11,10 +12,12 @@ namespace EasyStock.Api.BackgroundServices;
 /// </summary>
 public static class RodadaImpressaoAtrasada
 {
-    public static async Task AvisarAsync(IReadOnlyList<ImpressaoAtrasada> atrasadas, bool prazosHabilitado,
+    public static async Task AvisarAsync(IReadOnlyList<ImpressaoAtrasada> atrasadas, PrazosOptions prazos,
         Func<ImpressaoAtrasada, CancellationToken, Task<bool>> notificar, HashSet<Guid> jaLogadas,
         ILogger logger, CancellationToken ct)
     {
+        if (atrasadas.Count == 0) { jaLogadas.Clear(); return; }
+        var prazosHabilitado = prazos.Habilitado;
         if (!prazosHabilitado) jaLogadas.IntersectWith(atrasadas.Select(a => a.ImpressaoId));
         logger.LogDebug("ImpressaoPendenteAlertaJob: {Atrasadas} canhoto(s) pendente(s) além do limite.", atrasadas.Count);
         foreach (var impressao in atrasadas)
