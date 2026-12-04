@@ -68,7 +68,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             ValorCusto = g.Sum(i => (decimal)i.CustoUnitario * (decimal)i.QuantidadeAtual),
             ValorVenda = g.Sum(i => ((decimal?)i.PrecoVendaSugerido ?? (decimal)i.CustoUnitario * OperacionalDefaults.FallbackMargemPrecoSugerido) * (decimal)i.QuantidadeAtual),
             AlertasBaixo = g.Count(i => i.Status == StatusItemEstoque.Critical || i.Status == StatusItemEstoque.Esgotado)
-        }).FirstOrDefaultAsync();
+        }).SingleOrDefaultAsync();
 
         var totalSkus = estoqueData?.TotalSkus ?? 0;
         var totalQtd = estoqueData?.Quantidade ?? 0;
@@ -128,7 +128,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 Quantidade = g.Sum(m => (decimal)m.Quantidade),
                 ValorTotal = g.Sum(m => (decimal?)m.ValorTotal ?? 0m)
             })
-            .FirstOrDefaultAsync();
+            .SingleOrDefaultAsync();
 
         var totalSaidasQtd = movData?.Quantidade ?? 0;
         var receitaEstimada = movData?.ValorTotal ?? 0m;
@@ -224,7 +224,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                                    || i.Status == StatusItemEstoque.Esgotado
                                    || (decimal)i.QuantidadeAtual < i.QuantidadeMinima),
             Count = g.Count()
-        }).FirstOrDefaultAsync();
+        }).SingleOrDefaultAsync();
 
         var itensEmEstoque = estoqueAgg?.Total ?? 0;
         var custoEstoque = Math.Round(estoqueAgg?.Custo ?? 0m, 2);

@@ -59,7 +59,7 @@ public sealed class TurnoAgenteRepository(EasyStockDbContext db) : ITurnoAgenteR
                 SemIa = g.Count(t => t.Desfecho == DesfechoTurnoAgente.SemIa),
                 ComTokens = g.Count(t => t.TokensEntrada + t.TokensSaida + t.TokensCacheLido > 0),
             })
-            .FirstOrDefaultAsync(ct);
+            .SingleOrDefaultAsync(ct);
 
         var turnos = soma is null
             ? SomaTurnosAgente.Vazia
@@ -84,7 +84,7 @@ public sealed class TurnoAgenteRepository(EasyStockDbContext db) : ITurnoAgenteR
                 Saida = g.Sum(c => (long)c.TokensSaida),
                 CacheLido = g.Sum(c => (long)c.TokensCacheLido),
             })
-            .FirstOrDefaultAsync(ct);
+            .SingleOrDefaultAsync(ct);
 
         return chamadas is null ? turnos : turnos.ComPisoDasChamadas(chamadas.Entrada, chamadas.Saida, chamadas.CacheLido);
     }

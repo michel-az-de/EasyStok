@@ -183,7 +183,7 @@ public sealed class ReportRunRepository(EasyStockDbContext db) : IReportRunRepos
             .SqlQueryRaw<bool>(
                 "SELECT pg_try_advisory_xact_lock(hashtextextended({0}::text, 0)) AS \"Value\"",
                 runId.ToString())
-            .FirstOrDefaultAsync(ct);
+            .SingleAsync(ct);
 
         return result;
     }
@@ -247,7 +247,7 @@ public sealed class ReportRunRepository(EasyStockDbContext db) : IReportRunRepos
         var gotLock = await db.Database
             .SqlQueryRaw<bool>(
                 "SELECT pg_try_advisory_xact_lock(hashtextextended('reporting:watchdog', 0)) AS \"Value\"")
-            .FirstOrDefaultAsync(ct);
+            .SingleAsync(ct);
 
         if (!gotLock) return new ReportRunReciclagem(0, []);
 

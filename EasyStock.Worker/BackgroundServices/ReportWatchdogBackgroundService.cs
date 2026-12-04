@@ -150,6 +150,6 @@ public sealed class ReportWatchdogBackgroundService(
         return await db.Database
             .SqlQueryRaw<bool>(
                 "SELECT pg_try_advisory_lock(hashtextextended('reporting:watchdog-gc', 0)) AS \"Value\"")
-            .FirstAsync(ct);
+            .SingleAsync(ct);
     }
 }

@@ -254,7 +254,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 && ((c.TelefoneHash != null && hashes.Contains(c.TelefoneHash))
                     || (c.Telefone != null && telefones.Contains(c.Telefone))
                     || c.Telefones.Any(t => telefones.Contains(t.Numero))))
-                .Select(c => c.Id).Take(2).CountAsync(ct);
+                .Select(c => c.Id).OrderBy(id => id).Take(2).CountAsync(ct);
             // Cadastro idêntico vence na busca: um só resolve, dois são compartilhado.
             if (identicos > 0) return identicos > 1;
 
@@ -265,7 +265,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             return await db.Clientes.AsNoTracking().Where(c => c.EmpresaId == empresaId
                 && ((c.Telefone != null && formas.Contains(c.Telefone.Replace("(", "").Replace(")", "").Replace("+", "").Replace("-", "").Replace(".", "").Replace(" ", "")))
                     || c.Telefones.Any(t => formas.Contains(t.Numero.Replace("(", "").Replace(")", "").Replace("+", "").Replace("-", "").Replace(".", "").Replace(" ", "")))))
-                .Select(c => c.Id).Take(2).CountAsync(ct) > 1;
+                .Select(c => c.Id).OrderBy(id => id).Take(2).CountAsync(ct) > 1;
         }
 
         public Task AddAsync(Cliente cliente) { db.Clientes.Add(cliente); return Task.CompletedTask; }
