@@ -127,6 +127,11 @@ public static class PipelineExtensions
             };
         });
 
+        // #3621: o Serilog grava 500 fixo quando a exceção atravessa o log de requisição. Este segundo handler
+        // trata a exceção antes disso, e o log registra o status que o cliente recebe (401, 400). O de cima
+        // continua cobrindo os middlewares acima do log.
+        app.UseExceptionHandler();
+
         // #1874: requisição abortada pelo cliente vira 499 sem exceção. Logo abaixo do log de requisição, que
         // registra o 499 em vez de Error 500, e antes da autenticação, para cobrir tudo que vem depois.
         app.UseMiddleware<RequisicaoAbortadaMiddleware>();
