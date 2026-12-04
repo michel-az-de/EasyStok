@@ -18,6 +18,7 @@ public class EfCoreSentinelWarningTests
         var avisos = new List<string>();
         var options = new DbContextOptionsBuilder<EasyStockDbContext>()
             .UseNpgsql("Host=fake;Database=fake;Username=fake;Password=fake")
+            .EnableServiceProviderCaching(false) // modelo novo: o cache global calaria os avisos
             .LogTo(avisos.Add, LogLevel.Warning)
             .Options;
         using var context = new EasyStockDbContext(options);
