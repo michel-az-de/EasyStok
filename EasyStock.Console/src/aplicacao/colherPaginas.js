@@ -16,6 +16,7 @@ export async function colherPaginas(buscarPagina, { tamanhoPagina = 200, limite 
   // A paginação é por posição: um pedido novo no meio da coleta empurra a lista e repete uma linha na página seguinte.
   const vistos = new Set()
   const unicos = itens.filter((item) => item?.id == null || (!vistos.has(item.id) && vistos.add(item.id)))
-  const cortado = unicos.length > limite || total > Math.min(unicos.length, limite)
+  // Cortado é só o limite da planilha; a lista que andou durante a coleta não conta como corte.
+  const cortado = unicos.length > limite || total > limite
   return { itens: unicos.slice(0, limite), total: Math.max(total, Math.min(unicos.length, limite)), cortado }
 }

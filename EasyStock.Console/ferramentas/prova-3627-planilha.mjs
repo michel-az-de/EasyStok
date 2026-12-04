@@ -197,8 +197,10 @@ test('com uma coluna só, o título não vira mescla de uma célula (revisão #3
 
 test('colher páginas tira o repetido quando a lista anda entre uma página e outra (revisão #3634)', async () => {
   const paginas = [[{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }], [{ id: 'd' }]]
-  const { itens } = await colherPaginas(async (p) => ({ itens: paginas[p - 1] ?? [], total: 5 }), { tamanhoPagina: 2 })
+  const { itens, cortado } = await colherPaginas(async (p) => ({ itens: paginas[p - 1] ?? [], total: 5 }), { tamanhoPagina: 2 })
   assert.deepEqual(itens.map((i) => i.id), ['a', 'b', 'c', 'd'])
+  // A lista que andou não é o limite da planilha: o subtítulo não pode dizer que cortou.
+  assert.equal(cortado, false)
 })
 
 test('a data do cliente sai no dia de quem exporta, não no dia UTC (revisão #3634)', () => {
