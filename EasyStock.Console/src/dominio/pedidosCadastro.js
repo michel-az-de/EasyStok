@@ -142,14 +142,15 @@ export function recorteDaHash(hash) {
 
 // Parâmetros de `GET api/pedidos`. O período conta hoje e usa o dia da loja (a API lê `desde` puro como dia
 // de Brasília). Campo vazio não vai na URL.
-export function consultaDePedidos({ busca = '', pagina = 1, situacao = '', periodo = 'tudo', ordem = 'mais-recentes', entrega = 'tudo' } = {}, agoraMs = Date.now()) {
+// `tamanhoPagina` (#3627): a exportação para Excel pede páginas maiores; a tela usa a de 20.
+export function consultaDePedidos({ busca = '', pagina = 1, situacao = '', periodo = 'tudo', ordem = 'mais-recentes', entrega = 'tudo', tamanhoPagina = PAGINA_PEDIDOS } = {}, agoraMs = Date.now()) {
   const escolhida = ORDENS_PEDIDO.find((o) => o.valor === ordem)
   if (!escolhida) throw new Error(`Pedidos: ordem desconhecida (${ordem}).`)
   const dias = PERIODOS_PEDIDO.find((p) => p.valor === periodo)?.dias ?? null
   const termo = String(busca ?? '').trim()
   return {
     page: pagina,
-    pageSize: PAGINA_PEDIDOS,
+    pageSize: tamanhoPagina,
     ...(termo ? { search: termo } : {}),
     ...(situacao ? { status: situacao } : {}),
     ...(dias ? { desde: somarDiasIso(dataIsoNoFuso(agoraMs), 1 - dias) } : {}),

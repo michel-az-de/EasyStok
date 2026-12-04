@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import * as api from '../infra/api/pedidosCadastroApi'
 import { criarRegistroDePagamento } from './pagamentoDoPedido'
 import { inscreverPedidoRegistrado } from './pedidoRegistrado'
+import { colherPaginas } from './colherPaginas'
 export { listarPedidosDoCliente, obterPedido } from '../infra/api/pedidosCadastroApi'
 export { cancelarPedido } from '../infra/api/comandaApi'
 
@@ -48,3 +49,7 @@ export function useResumoPedidos({ busca, periodo, entrega }, contexto, revisao)
 const registrarNoDetalhe = criarRegistroDePagamento()
 export const registrarPagamentoDoDetalhe = (pedido, valor, metodo) =>
   registrarNoDetalhe({ pedidoId: pedido.id, pedido: { pedidoId: pedido.id, statusApi: pedido.status }, valor, metodo })
+
+// #3627: todos os pedidos do filtro da tela (sem a página), para a planilha do Excel.
+export const todosOsPedidos = ({ busca, situacao, periodo, ordem, entrega }, contexto) =>
+  colherPaginas((pagina, tamanhoPagina) => api.listarPedidos({ busca, situacao, periodo, ordem, entrega, pagina, tamanhoPagina }, contexto))

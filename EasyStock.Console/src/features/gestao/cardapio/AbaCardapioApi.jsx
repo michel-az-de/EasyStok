@@ -7,15 +7,16 @@ import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Icone } from '../../../componentes/Icone'
 import { MarcaIcone } from '../../../componentes/MarcaIcone'
 import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
+import { BotaoExcel } from '../../../componentes/planilha/BotaoExcel'
 import { useGestaoCardapioApi } from '../../../aplicacao/useGestaoCardapioApi'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { FILTROS_DO_CARDAPIO, contagensDoCardapio, filtrarCardapio, filtroDaHash, hashDoFiltro, podeReordenar, rotuloDaCategoria } from '../../../dominio/filtroDoCardapio'
 import { ehNovidade } from '../../../dominio/cardapio'
 import { moeda } from '../../../dominio/formato'
+import { ROTULO_DA_LINHA as LINHA, planilhaDoCardapio } from '../../../dominio/planilhaDoCardapio'
 import { EXPLICACAO_DOS_CONTROLES as EXPLICA, dicaEstatica, legendaDasPendencias, rotuloDasPendencias } from '../../../dominio/dicasDoCardapio'
 import css from './gestaoCardapio.module.css'
 
-const LINHA = { servir: 'Para servir', casa: 'Preparar em casa' }
 const dataCurta = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 // #2424: a porção só entra no detalhe quando o nome ainda não a diz ("Talharim 500 g" já diz).
 const porcaoDoDetalhe = (item) => {
@@ -141,6 +142,9 @@ export function AbaCardapioApi({ renderizarEditor }) {
               { valor: '', rotulo: `Todas (${contagens.todas})` },
               ...contagens.categorias.map((c) => ({ valor: c.nome, rotulo: `${rotuloDaCategoria(c.nome)} (${c.total})` })),
             ]} /></div>}
+          {/* #3627: exporta o recorte da lista (filtro, categoria e busca) numa planilha do Excel. */}
+          <BotaoExcel className={css.excel} rotulo="Exportar os pratos da lista para Excel" planilha={() => planilhaDoCardapio(itens)}
+            disabled={faltaLerAlergenos || itens.length === 0} motivo="Nenhum prato na lista para exportar." />
           {temEditor && <Botao variante="primario" onClick={() => abrirEditor()}><MarcaIcone nome="adicionar" tamanho={20} />Novo prato</Botao>}
         </div>
         <div className={css.linhaFiltros}>

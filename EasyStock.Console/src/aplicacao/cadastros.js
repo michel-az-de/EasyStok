@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as api from '../infra/api/cadastrosApi'
 import { contextoVisualEsquecidoAoSair } from '../dominio/cadastros'
+import { colherPaginas } from './colherPaginas'
 export { adicionarEnderecoCliente, adicionarNotaCadastro, adicionarTagCadastro, adicionarTelefoneCliente, alternarAtividadeCadastro, obterRelacionamentoCliente, removerTagCadastro, removerEnderecoCliente, removerTelefoneCliente, atualizarCategoriaCadastro, buscarClientesParecidos, contextoCadastro, criarCategoriaCadastro, excluirCategoriaCadastro, obterCadastro, listarCategoriasCadastro, salvarCadastro, ativarMetodoCadastro, previaModeloCadastro, variaveisDoModeloCadastro, aprovarModeloCadastro, definirEtiquetaPadrao, duplicarEtiquetaCadastro, editarEtiquetaCadastro } from '../infra/api/cadastrosApi'
 
 // Preferências visuais da visita, sem entidades nem dados para persistir. Não contam como formulário sujo.
@@ -105,3 +106,7 @@ export function useDesempenhoDosProdutos(contexto, revisao, habilitado = true) {
   const daEmpresa = resultado.chave === chave
   return { desempenho: daEmpresa ? resultado.desempenho : null, carregando: daEmpresa ? resultado.carregando : habilitado, erro: daEmpresa ? resultado.erro : null, tentar: () => tentar(n => n + 1) }
 }
+
+// #3627: todos os cadastros do filtro da tela (sem a página), para a planilha do Excel.
+export const todosOsCadastros = (tela, filtros, contexto) =>
+  colherPaginas((pagina, tamanhoPagina) => api.listarCadastro(tela, { ...filtros, pagina, tamanhoPagina }, contexto))
