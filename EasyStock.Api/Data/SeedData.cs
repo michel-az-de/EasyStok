@@ -59,7 +59,7 @@ public static partial class SeedData
 
         logger.LogInformation("Executando seed minimal para '{Empresa}'...", empresaNome);
 
-        var plano = await context.Planos.FirstOrDefaultAsync();
+        var plano = await context.Planos.OrderBy(p => p.Id).FirstOrDefaultAsync();
         if (plano is null)
         {
             plano = new Plano

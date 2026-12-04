@@ -100,7 +100,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .Where(pp => pp.Metodo == "pix" && pp.PagoEm >= hojeIni && pp.PagoEm < hojeFim)
                 .GroupBy(pp => 1)
                 .Select(g => new { Quantidade = g.Count(), Valor = g.Sum(pp => pp.Valor) })
-                .FirstOrDefaultAsync();
+                .SingleOrDefaultAsync();
             var pixCount = pixHoje?.Quantidade ?? 0;
             var pixValor = pixHoje?.Valor ?? 0m;
 

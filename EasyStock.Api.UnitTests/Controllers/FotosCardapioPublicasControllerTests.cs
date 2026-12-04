@@ -21,16 +21,17 @@ public class FotosCardapioPublicasControllerTests
     private const string Caminho = "empresa/vitrine/item/angulo.webp";
     private readonly IFileStorage _storage = Substitute.For<IFileStorage>();
     private readonly IImageProcessor _imagens = Substitute.For<IImageProcessor>();
+    private readonly EasyStock.Api.Services.Storefront.MiniaturaFotoCache _miniaturas = new(new MemoryCache(Options.Create(new MemoryCacheOptions())));
     private readonly FotosCardapioPublicasController _controller;
 
-    public FotosCardapioPublicasControllerTests()
-    {
-        _controller = new FotosCardapioPublicasController(
-            new ObterFotoCardapioUseCase(_storage, _imagens, new EasyStock.Api.Services.Storefront.MiniaturaFotoCache(new MemoryCache(Options.Create(new MemoryCacheOptions())))))
+    public FotosCardapioPublicasControllerTests() => _controller = NovoController();
+
+    // Um controller e um HttpContext por requisição, como no servidor; storage, otimizador e cache são os mesmos.
+    private FotosCardapioPublicasController NovoController() =>
+        new(new ObterFotoCardapioUseCase(_storage, _imagens, _miniaturas))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
-    }
 
     [Fact]
     public async Task FotoDoCardapio_SaiDoStorageComMimeECache()
@@ -111,11 +112,12 @@ public class FotosCardapioPublicasControllerTests
     {
         FotoNoStorage(Caminho);
         // Download preso até as 8 chamadas estarem em voo, cada uma na sua thread: concorrência de verdade.
+        // Cada chamada é uma requisição: o HttpContext não é thread-safe e o servidor nunca o divide (#3625).
         var liberar = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         _storage.DownloadAsync("cardapios/" + Caminho, Arg.Any<CancellationToken>()).Returns(liberar.Task);
         using var largada = new Barrier(8);
 
-        var chamadas = Enumerable.Range(0, 8).Select(_ => Task.Run(() => { largada.SignalAndWait(); return _controller.Obter(Caminho, 320); })).ToArray();
+        var chamadas = Enumerable.Range(0, 8).Select(_ => NovoController()).Select(controller => Task.Run(() => { largada.SignalAndWait(); return controller.Obter(Caminho, 320); })).ToArray();
         await Task.Delay(100);
         liberar.SetResult(Original);
         await Task.WhenAll(chamadas);

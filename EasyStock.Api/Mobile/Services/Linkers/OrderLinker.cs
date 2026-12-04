@@ -559,7 +559,7 @@ public sealed class OrderLinker(
             var candidatos = await db.Set<Cliente>().IgnoreQueryFilters().AsNoTracking()
                 .Where(c => c.EmpresaId == pedido.EmpresaId
                          && c.Nome.ToLower() == nome.ToLower())
-                .Select(c => c.Id).Take(2).ToListAsync();
+                .Select(c => c.Id).OrderBy(id => id).Take(2).ToListAsync();
             if (candidatos.Count != 1) return;
 
             var clienteId = candidatos[0];
