@@ -154,9 +154,13 @@ _ = Task.Run(async () =>
         var reachable = false;
         try
         {
-            var pingBase = (baseUrl ?? "").TrimEnd('/');
-            var pingResp = await pingClient.GetAsync($"{pingBase}/health/live");
-            reachable = pingResp.IsSuccessStatusCode;
+            // #3623: /health/live fica na raiz da API, fora do prefixo /api da BaseUrl.
+            var healthUrl = EasyStock.Web.Infrastructure.ApiHealthUrl.Live(baseUrl);
+            if (healthUrl is not null)
+            {
+                var pingResp = await pingClient.GetAsync(healthUrl);
+                reachable = pingResp.IsSuccessStatusCode;
+            }
         }
         catch { reachable = false; }
         if (reachable)

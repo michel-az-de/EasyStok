@@ -25,7 +25,7 @@ Abra a tela pelo túnel (`acesso`). Vá em Logs e escolha o stream `easystok`. P
 
 ## Limites
 
-- Nível dos logs que chegam: API a partir de Warning (`appsettings.Production.json`); Web e Worker a partir de Information, porque não têm configuração própria de produção. Acompanhe o disco no `status` nas primeiras semanas: o OpenObserve divide a VPS com o Postgres.
+- Nível dos logs que chegam: API, Web e Worker a partir de Information. O `appsettings.Production.json` da API pede `Warning` em `Serilog:MinimumLevel:Default`, mas o `Program.cs` aplica `.MinimumLevel.ControlledBy(diagLevelSwitch)` (nasce em Information) depois de ler a configuração, e esse nível vence o `Default`. Só os `Override` por categoria (`Microsoft`, `System`, EF) seguem valendo, então o Information dos demais, inclusive o log de requisição do Serilog (`UseSerilogRequestLogging`), vai para o OpenObserve. Acompanhe o disco no `status` nas primeiras semanas: o OpenObserve divide a VPS com o Postgres.
 - O healthcheck do Worker só fica `healthy` depois do primeiro deploy com o `ArquivoDeVidaService`. Antes disso aparece `unhealthy`, sem efeito: o `ligar` olha se o Worker está rodando e sem reinício. Desde a #2372 o `vps-deploy.sh` exige o Worker `healthy` quando ele tem healthcheck e volta a imagem anterior se ele não ficar `healthy` no prazo (`HEALTH_TIMEOUT`).
 - Ainda não há alerta no OpenObserve. Queda é avisada pelo vigia externo (UptimeRobot).
 - O redis fica fora do override, porque recriá-lo apaga as sessões.
