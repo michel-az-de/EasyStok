@@ -10,6 +10,27 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#3625): `FotosCardapioPublicasControllerTests` dividia um `HttpContext` entre 8 threads
+
+Falhou 1 vez em 2671 no job "Unidade, arquitetura e Inventario" da PR #3622, que só mexia no log de requisição:
+`Largura320_ChamadasSimultaneasOtimizamUmaVez` deu `NullReferenceException` em `DefaultHttpResponse.get_Headers()`,
+chamado por `GetTypedHeaders` em `FotosCardapioPublicasController.Obter`.
+
+- **Por que era flaky:** as 8 chamadas concorrentes usavam o mesmo controller, com um único `DefaultHttpContext`. O
+  `Response.Headers` nasce sob demanda e sem trava, e o `HttpContext` não é thread-safe; o servidor nunca o divide entre
+  requisições. Como as 8 aguardam a mesma `Task` do cache de miniaturas, as continuações rodam em fila numa thread e só
+  se sobrepõem quando uma chamada chega depois de o download terminar, o que só acontece com o pool carregado.
+- **Como se confirmou:** o teste antigo passou 6000 de 6000 em 6 processos paralelos, porque os 100 ms de espera põem
+  as 8 na fila. Sem a espera (chegada atrasada, a condição do CI), a forma antiga falhou 29 vezes em 2000, com a mesma
+  pilha do CI. 8 threads gravando o cabeçalho de cache no mesmo `DefaultHttpContext` deram 145 NRE em 20000 rodadas.
+- **Correção (#3625):** cada chamada recebe o próprio controller e o próprio `HttpContext`, partilhando storage,
+  otimizador e cache de miniaturas. A asserção `Received(1).Optimize` ficou igual. A forma nova passou 2000 de 2000
+  sem a espera e o teste real 1000 de 1000 seguidas.
+- **Lição:** teste de concorrência simula N requisições com N contextos. Objeto por requisição (`HttpContext`,
+  controller) não se divide entre threads; só se divide o que o servidor divide (singleton, cache).
+
+---
+
 ## ✅ CORRIGIDO (#3054): a prova-1743 perdia o clique logo depois de arrastar um prato
 
 A `prova-1743-tamanhos-navegador.mjs` caía no job `qualidade` esperando a linha de 1 kg. O produto não mudou.
