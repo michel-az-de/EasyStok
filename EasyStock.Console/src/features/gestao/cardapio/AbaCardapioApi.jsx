@@ -144,7 +144,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
             ]} /></div>}
           {/* #3627: exporta o recorte da lista (filtro, categoria e busca) numa planilha do Excel. */}
           <BotaoExcel className={css.excel} rotulo="Exportar os pratos da lista para Excel" planilha={() => planilhaDoCardapio(itens)}
-            disabled={faltaLerAlergenos || itens.length === 0} motivo="Nenhum prato na lista para exportar." />
+            disabled={faltaLerAlergenos || itens.length === 0} motivo={itens.length === 0 ? 'Nenhum prato na lista para exportar.' : undefined} />
           {temEditor && <Botao variante="primario" onClick={() => abrirEditor()}><MarcaIcone nome="adicionar" tamanho={20} />Novo prato</Botao>}
         </div>
         <div className={css.linhaFiltros}>

@@ -310,7 +310,7 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
         <div className={css.botoesDaBarra}>
           <Botao icone="refresh-cw" disabled={consulta.carregando || soLeads} motivo={consulta.carregando ? 'Atualizando…' : 'Esta lista não recarrega'} onClick={consulta.recarregar}>Atualizar</Botao>
           {/* #3627: a planilha de clientes leva o filtro inteiro (todas as páginas), não só a página da tela. */}
-          {tela === 'clientes' && !soLeads && <BotaoExcel rotulo="Exportar os clientes do filtro para Excel" disabled={consulta.carregando || lista.length === 0} motivo="Nenhum cliente na lista para exportar."
+          {tela === 'clientes' && !soLeads && <BotaoExcel rotulo="Exportar os clientes do filtro para Excel" disabled={consulta.carregando || lista.length === 0} motivo={!consulta.carregando && lista.length === 0 ? 'Nenhum cliente na lista para exportar.' : undefined}
             planilha={async () => { const coleta = await todosOsCadastros('clientes', filtrosDaLista, contexto); return planilhaDeClientes(coleta.itens, coleta) }} />}
         </div>
       </div>

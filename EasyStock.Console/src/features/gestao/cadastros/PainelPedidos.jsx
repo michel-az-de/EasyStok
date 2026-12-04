@@ -135,7 +135,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
         <div className={css.botoesDaBarra}>
           <Botao icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar}>Atualizar</Botao>
           {/* #3627: a planilha leva o filtro inteiro (todas as páginas), não só a página da tela. */}
-          <BotaoExcel rotulo="Exportar os pedidos do filtro para Excel" disabled={primeiraCarga || lista.length === 0} motivo="Nenhum pedido na lista para exportar."
+          <BotaoExcel rotulo="Exportar os pedidos do filtro para Excel" disabled={primeiraCarga || lista.length === 0} motivo={!primeiraCarga && lista.length === 0 ? 'Nenhum pedido na lista para exportar.' : undefined}
             planilha={async () => { const coleta = await todosOsPedidos({ busca, situacao, periodo, ordem, entrega }, contexto); return planilhaDePedidos(coleta.itens, coleta) }} />
         </div>
       </div>

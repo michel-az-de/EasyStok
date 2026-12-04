@@ -190,6 +190,17 @@ test('colher páginas junta o filtro inteiro, para no total e respeita o limite'
   assert.deepEqual(curto.itens, [1, 2])
 })
 
+test('com uma coluna só, o título não vira mescla de uma célula (revisão #3634)', () => {
+  const partes = lerZip(gerarXlsx({ ...SPEC, colunas: [SPEC.colunas[0]] }))
+  assert.doesNotMatch(partes.get('xl/worksheets/sheet1.xml'), /<mergeCell/)
+})
+
+test('colher páginas tira o repetido quando a lista anda entre uma página e outra (revisão #3634)', async () => {
+  const paginas = [[{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }], [{ id: 'd' }]]
+  const { itens } = await colherPaginas(async (p) => ({ itens: paginas[p - 1] ?? [], total: 5 }), { tamanhoPagina: 2 })
+  assert.deepEqual(itens.map((i) => i.id), ['a', 'b', 'c', 'd'])
+})
+
 test('a planilha de Pedidos leva número, cliente, itens, situação, entrega e total', () => {
   const pedido = { id: 'p1', numeroDoDia: 7, dataNumero: '2026-12-04', criadoEm: '2026-12-04T15:10:00Z', origem: 'whatsapp', clienteNome: 'Ana', clienteTelefone: '5511988887777',
     clienteApt: '42', itensResumo: [{ nome: 'Lasanha', quantidade: 2 }], itensCount: 3, status: 'em_preparo', atrasado: true, agendadoParaEm: '2026-12-05T21:00:00Z', total: 120, totalPago: 100 }

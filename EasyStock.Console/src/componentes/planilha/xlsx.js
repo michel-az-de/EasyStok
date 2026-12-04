@@ -183,7 +183,8 @@ export function gerarXlsx({ aba, titulo, subtitulo, colunas, linhas, criadoEm = 
     + '<sheetFormatPr defaultRowHeight="15"/>'
     + `<cols>${larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(LARGURA_MAXIMA, Math.max(LARGURA_MINIMA, w))}" customWidth="1"/>`).join('')}</cols>`
     + `<sheetData>${linhasDoTopo.join('')}${corpo.join('')}</sheetData>`
-    + `<mergeCells count="${subtitulo ? 2 : 1}"><mergeCell ref="A1:${ultima}1"/>${subtitulo ? `<mergeCell ref="A2:${ultima}2"/>` : ''}</mergeCells>`
+    // Com uma coluna só não há o que mesclar: `A1:A1` faz o Excel pedir reparo.
+    + (ultima === 'A' ? '' : `<mergeCells count="${subtitulo ? 2 : 1}"><mergeCell ref="A1:${ultima}1"/>${subtitulo ? `<mergeCell ref="A2:${ultima}2"/>` : ''}</mergeCells>`)
     + '<printOptions horizontalCentered="1"/>'
     + '<pageMargins left="0.4" right="0.4" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
     + '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'

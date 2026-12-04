@@ -16,6 +16,7 @@ export const IconeExcel = ({ tamanho = 20 }) => (
 // gerador (componentes/planilha/xlsx.js), ou uma promessa dela (lista paginada que busca as outras páginas),
 // chamada só no clique: a lista não monta a planilha a cada render.
 // O gerador carrega sob demanda, fora do pacote inicial da tela.
+// `motivo` só quando a lista está vazia: o Botao mostra o motivo em todo estado desligado (carregando também).
 // A tela estreita pode esconder o texto por `[data-rotulo-excel]` e ficar só com a marca: o nome acessível é o `rotulo`.
 export function BotaoExcel({ planilha, rotulo = 'Exportar para Excel', children = 'Excel', disabled, motivo, className }) {
   const [gerando, setGerando] = useState(false)
@@ -33,7 +34,7 @@ export function BotaoExcel({ planilha, rotulo = 'Exportar para Excel', children 
   }
   return (
     <span className={[css.exportar, className].filter(Boolean).join(' ')}>
-      <Botao onClick={exportar} disabled={disabled || gerando} motivo={motivo} aria-label={rotulo} title={rotulo} data-exportar-excel>
+      <Botao onClick={exportar} disabled={disabled || gerando} motivo={gerando ? undefined : motivo} aria-label={gerando ? 'Gerando a planilha…' : rotulo} title={rotulo} data-exportar-excel>
         <IconeExcel /><span data-rotulo-excel>{gerando ? 'Gerando…' : children}</span>
       </Botao>
       {erro && <span className={css.erro} role="alert">{erro}</span>}
