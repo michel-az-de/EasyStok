@@ -9,6 +9,8 @@ import { rotuloDaTag } from './tag'
 const numero = (v) => (Number.isFinite(v) ? v : null)
 const situacao = (c) => { const s = situacaoDaLinha('clientes', c, false); return s.rotulo ?? s.texto }
 
+const instante = (iso) => (iso ? new Date(iso) : null)
+
 const COLUNAS = [
   { titulo: 'Nome', tipo: 'texto', valor: (c) => nomeExibido({ nome: c.nome || c.contatoInformado?.nome, telefone: telefoneCadastro(c) }) },
   { titulo: 'Telefone', tipo: 'texto', valor: (c) => telefoneNaTela(telefoneCadastro(c)) ?? '' },
@@ -19,8 +21,9 @@ const COLUNAS = [
   { titulo: 'Compras', tipo: 'inteiro', valor: (c) => numero(c.relacao?.compras) },
   { titulo: 'Gasto total', tipo: 'moeda', valor: (c) => numero(c.relacao?.gastoTotal) },
   { titulo: 'Ticket médio', tipo: 'moeda', valor: (c) => numero(c.relacao?.ticketMedio) },
-  { titulo: 'Última compra', tipo: 'data', valor: (c) => c.relacao?.ultimaCompraEm ?? null },
-  { titulo: 'Cliente desde', tipo: 'data', valor: (c) => c.relacao?.criadoEm ?? null },
+  // Instantes UTC viram o dia de quem exporta: compra às 22h de Brasília não pode cair no dia seguinte.
+  { titulo: 'Última compra', tipo: 'data', valor: (c) => instante(c.relacao?.ultimaCompraEm) },
+  { titulo: 'Cliente desde', tipo: 'data', valor: (c) => instante(c.relacao?.criadoEm) },
   { titulo: 'Tags', tipo: 'texto', valor: (c) => tagsVisiveis(c.relacao?.tags).map(rotuloDaTag).join(', ') },
 ]
 

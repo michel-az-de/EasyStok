@@ -201,6 +201,20 @@ test('colher páginas tira o repetido quando a lista anda entre uma página e ou
   assert.deepEqual(itens.map((i) => i.id), ['a', 'b', 'c', 'd'])
 })
 
+test('a data do cliente sai no dia de quem exporta, não no dia UTC (revisão #3634)', () => {
+  const fuso = process.env.TZ
+  process.env.TZ = 'America/Sao_Paulo'
+  try {
+    // 22h de 20/11 em Brasília é 01h de 21/11 em UTC.
+    const spec = planilhaDeClientes([{ id: 'c1', nome: 'Ana', relacao: { ultimaCompraEm: '2026-11-21T01:00:00Z', criadoEm: '2026-03-01T02:30:00Z' } }], { total: 1, cortado: false })
+    const coluna = (titulo) => spec.colunas.find((c) => c.titulo === titulo).valor(spec.linhas[0])
+    assert.equal(serialDoExcel(coluna('Última compra')), serialDoExcel('2026-11-20'))
+    assert.equal(serialDoExcel(coluna('Cliente desde')), serialDoExcel('2026-02-28'))
+  } finally {
+    if (fuso === undefined) delete process.env.TZ; else process.env.TZ = fuso
+  }
+})
+
 test('a planilha de Pedidos leva número, cliente, itens, situação, entrega e total', () => {
   const pedido = { id: 'p1', numeroDoDia: 7, dataNumero: '2026-12-04', criadoEm: '2026-12-04T15:10:00Z', origem: 'whatsapp', clienteNome: 'Ana', clienteTelefone: '5511988887777',
     clienteApt: '42', itensResumo: [{ nome: 'Lasanha', quantidade: 2 }], itensCount: 3, status: 'em_preparo', atrasado: true, agendadoParaEm: '2026-12-05T21:00:00Z', total: 120, totalPago: 100 }
@@ -231,7 +245,7 @@ test('a planilha de Clientes leva contato, situação e o relacionamento com a l
   assert.deepEqual(spec.colunas.map((c) => c.titulo), ['Nome', 'Telefone', 'E-mail', 'Situação', 'Estágio', 'Em risco', 'Compras', 'Gasto total', 'Ticket médio', 'Última compra', 'Cliente desde', 'Tags'])
   const linha = linhaDa(spec, cliente)
   assert.deepEqual([linha[0], linha[2], linha[3], linha[5], linha[6], linha[7], linha[8], linha[9], linha[10], linha[11]],
-    ['Bia Souza', 'bia@exemplo.com', 'Cliente', true, 4, 480.5, 120.13, '2026-11-20T18:00:00Z', '2025-03-02T10:00:00Z', 'vip natal'])
+    ['Bia Souza', 'bia@exemplo.com', 'Cliente', true, 4, 480.5, 120.13, new Date('2026-11-20T18:00:00Z'), new Date('2025-03-02T10:00:00Z'), 'vip natal'])
   assert.match(linha[1], /\(11\) 97777-6666/)
   const lead = linhaDa(spec, { id: 'c2', nome: '', telefone: '5511900001111', orderCount: 0, ativo: false, relacao: {} })
   assert.equal(lead[3], 'Inativo')
