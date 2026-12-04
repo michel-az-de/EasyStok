@@ -135,6 +135,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                     (p.Status == StatusParcela.Pendente || p.Status == StatusParcela.ParcialmentePaga) &&
                     p.DataVencimento.Date >= d3Inicio && p.DataVencimento.Date < d3Fim &&
                     p.NotificadaD3Em == null)
+                .OrderBy(p => p.DataVencimento).ThenBy(p => p.Id)
                 .Take(500)
                 .ToListAsync(ct);
             foreach (var p in parcelasD3Pagar)
@@ -153,6 +154,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                     (p.Status == StatusParcela.Pendente || p.Status == StatusParcela.ParcialmentePaga) &&
                     p.DataVencimento.Date >= d3Inicio && p.DataVencimento.Date < d3Fim &&
                     p.NotificadaD3Em == null)
+                .OrderBy(p => p.DataVencimento).ThenBy(p => p.Id)
                 .Take(500)
                 .ToListAsync(ct);
             foreach (var p in parcelasD3Receber)
@@ -171,6 +173,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                     (p.Status == StatusParcela.Pendente || p.Status == StatusParcela.ParcialmentePaga) &&
                     p.DataVencimento.Date >= d1Inicio && p.DataVencimento.Date < d1Fim &&
                     p.NotificadaD1Em == null)
+                .OrderBy(p => p.DataVencimento).ThenBy(p => p.Id)
                 .Take(500)
                 .ToListAsync(ct);
             foreach (var p in parcelasD1Pagar)
@@ -187,6 +190,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                     (p.Status == StatusParcela.Pendente || p.Status == StatusParcela.ParcialmentePaga) &&
                     p.DataVencimento.Date >= d1Inicio && p.DataVencimento.Date < d1Fim &&
                     p.NotificadaD1Em == null)
+                .OrderBy(p => p.DataVencimento).ThenBy(p => p.Id)
                 .Take(500)
                 .ToListAsync(ct);
             foreach (var p in parcelasD1Receber)
@@ -205,6 +209,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                 p.ContaPagar!.Status != StatusContaFinanceira.Rascunho &&
                 (p.Status == StatusParcela.Pendente || p.Status == StatusParcela.ParcialmentePaga) &&
                 p.DataVencimento.Date < hoje)
+            .OrderBy(p => p.DataVencimento).ThenBy(p => p.Id)
             .Take(2000)
             .ToListAsync(ct);
         foreach (var p in parcelasPagar)
@@ -225,6 +230,7 @@ public sealed class ContaFinanceiraVencimentoJob(
                 p.ContaReceber!.Status != StatusContaFinanceira.Rascunho &&
                 (p.Status == StatusParcela.Pendente || p.Status == StatusParcela.ParcialmentePaga) &&
                 p.DataVencimento.Date < hoje)
+            .OrderBy(p => p.DataVencimento).ThenBy(p => p.Id)
             .Take(2000)
             .ToListAsync(ct);
         foreach (var p in parcelasReceber)

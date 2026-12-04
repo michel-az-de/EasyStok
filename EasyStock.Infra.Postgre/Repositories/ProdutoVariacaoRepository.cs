@@ -53,6 +53,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                      (v.DescricaoComercial != null && EF.Functions.ILike(v.DescricaoComercial, pattern, PadraoILike.Escape)) ||
                      (skuExato != null && v.Sku == skuExato) ||
                      (v.CodigoBarras != null && EF.Functions.ILike(v.CodigoBarras, pattern, PadraoILike.Escape))))
+                .OrderByDescending(v => skuExato != null && v.Sku == skuExato).ThenBy(v => v.Nome).ThenBy(v => v.Id)
                 .Take(maxResults)
                 .ToListAsync();
         }

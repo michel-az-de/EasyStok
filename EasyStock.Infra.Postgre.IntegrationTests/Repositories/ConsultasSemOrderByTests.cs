@@ -1,4 +1,8 @@
 using System.Reflection;
+using EasyStock.Api.BackgroundServices;
+using EasyStock.Api.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using EasyStock.Api.Mobile.Services.Linkers;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Infra.Postgre.Data;
@@ -107,6 +111,39 @@ public sealed class ConsultasSemOrderByTests(PostgreSqlDatabaseFixture fixture)
         var linker = new ProductLinker(db, null!, NullLogger<ProductLinker>.Instance, null!);
         var m = typeof(ProductLinker).GetMethod(metodo, BindingFlags.Instance | BindingFlags.NonPublic)!;
         var act = () => (Task)m.Invoke(linker, ["Prato de teste", empresa, "mobile-1"])!;
+        await act.Should().NotThrowAsync();
+    }
+
+    // #3635: os três Take que ficaram fora da #3630.
+    [SkippableFact]
+    public async Task Alias_do_Gmail_ordena_antes_do_Take()
+    {
+        Disponivel();
+        await using var db = Contexto();
+        var act = () => new UsuarioRepository(db).ListarPorAliasGmailAsync("ninguem.3635");
+        await act.Should().NotThrowAsync();
+    }
+
+    [SkippableFact]
+    public async Task Busca_de_variacao_ordena_antes_do_Take()
+    {
+        Disponivel(); var empresa = Guid.NewGuid();
+        await using var db = Contexto(empresa);
+        var act = () => new ProdutoVariacaoRepository(db).SearchAsync(empresa, "camisa");
+        await act.Should().NotThrowAsync();
+    }
+
+    [SkippableFact]
+    public async Task Lotes_do_vencimento_ordenam_antes_do_Take()
+    {
+        Disponivel();
+        var services = new ServiceCollection();
+        services.AddScoped(_ => Contexto());
+        await using var sp = services.BuildServiceProvider();
+        // Avisos ligados: sem eles as coortes D-3 e D-1 nem são lidas.
+        var job = new ContaFinanceiraVencimentoJob(sp, NullLogger<ContaFinanceiraVencimentoJob>.Instance,
+            Options.Create(new BackgroundJobOptions { EnableContaFinanceiraNotificacoes = true }));
+        var act = () => job.ProcessarAsync(CancellationToken.None);
         await act.Should().NotThrowAsync();
     }
 }
