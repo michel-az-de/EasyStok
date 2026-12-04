@@ -86,6 +86,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 return await QueryDeLogin()
                     .Where(u => u.Email.ToLower().StartsWith(prefixo)
                         && (u.Email.ToLower().EndsWith("@gmail.com") || u.Email.ToLower().EndsWith("@googlemail.com")))
+                    .OrderBy(u => u.Id)
                     .Take(5)
                     .ToListAsync();
             }
