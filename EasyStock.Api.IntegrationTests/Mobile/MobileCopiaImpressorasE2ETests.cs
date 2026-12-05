@@ -149,6 +149,61 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
     }
 
     [SkippableFact]
+    public async Task AResposta_TrazSoAChaveDeImpressoras_NuncaORestoDoSnapshot()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var antigo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        var novo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        await GravarBackupAsync(antigo.DeviceId, empresaId, PerfilOasis, lojaId);
+
+        var resp = await fixture.CreateMobileClient(novo.ApiKey).GetAsync($"{Lista}/{antigo.DeviceId}");
+        var texto = await resp.Content.ReadAsStringAsync();
+
+        resp.StatusCode.Should().Be(HttpStatusCode.OK, texto);
+        texto.Should().NotContain("cdb-theme",
+            "o snapshot tem clientes, pedidos e caixa; a rota devolve só o perfil de impressora");
+        texto.Should().NotContain("cdb-backup-v1", "nem o envelope do backup sai daqui");
+        var perfil = JsonSerializer.Deserialize<JsonElement>(texto).GetProperty("data").GetProperty("impressoras");
+        perfil.EnumerateObject().Select(p => p.Name).Should().Equal("versao", "impressoras", "papeis");
+    }
+
+    [SkippableFact]
+    public async Task PerfilMaiorQueOTeto_NaoVem()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var gordo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        // O corte de bytes é no banco (octet_length): perfil inflado nem sai de lá.
+        var perfilGordo = "{\"versao\":2,\"impressoras\":{\"AA:BB:CC:DD:EE:01\":{\"address\":\"AA:BB:CC:DD:EE:01\",\"apelido\":\""
+            + new string('x', 70 * 1024)
+            + "\"}},\"papeis\":{\"etiqueta\":null,\"cupom\":null}}";
+        await GravarBackupAsync(gordo.DeviceId, empresaId, perfilGordo, lojaId);
+
+        var novo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        var http = fixture.CreateMobileClient(novo.ApiKey);
+
+        (await DataAsync(await http.GetAsync(Lista))).EnumerateArray().Should().BeEmpty("perfil acima do teto não vale");
+        (await http.GetAsync($"{Lista}/{gordo.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [SkippableFact]
+    public async Task ReciboDePrimeiraMigracao_NaoServeDeOrigem()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var importado = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        // O recibo imutável de primeira migração é de outro aparelho: não é a impressora deste balcão.
+        await GravarBackupAsync(importado.DeviceId, empresaId, PerfilOasis, lojaId, nota: "legacy-import:abc");
+
+        var novo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        var http = fixture.CreateMobileClient(novo.ApiKey);
+
+        (await DataAsync(await http.GetAsync(Lista))).EnumerateArray().Should().BeEmpty();
+        (await http.GetAsync($"{Lista}/{importado.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [SkippableFact]
     public async Task SnapshotQueNaoEJsonValido_NaoDerrubaALista()
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
@@ -175,7 +230,7 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
     /// </param>
     private async Task GravarBackupAsync(
         string deviceId, Guid empresaId, string perfilJson, Guid? lojaDaCaptura,
-        DateTime? quando = null)
+        DateTime? quando = null, string nota = "teste")
     {
         var snapshot = JsonSerializer.Serialize(new
         {
@@ -201,7 +256,7 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
             SnapshotJson = snapshot,
             SizeBytes = System.Text.Encoding.UTF8.GetByteCount(snapshot),
             CreatedAt = quando ?? DateTime.UtcNow,
-            Note = "teste"
+            Note = nota
         });
         await db.SaveChangesAsync();
     }

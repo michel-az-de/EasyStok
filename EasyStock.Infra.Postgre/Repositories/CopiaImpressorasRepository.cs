@@ -19,7 +19,9 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// sob a RLS da empresa.
 ///
 /// Só o último backup de cada aparelho é lido como JSON: o <c>DISTINCT ON</c> escolhe a linha antes de qualquer
-/// parse, senão o Postgres faria o parse dos 7 backups de cada um dos aparelhos a cada chamada.
+/// parse, senão o Postgres faria o parse dos 7 backups de cada um dos aparelhos a cada chamada. Os <c>WITH</c>
+/// são <c>MATERIALIZED</c> de propósito: sem isso o planner achata as etapas e reavalia o <c>::jsonb</c> e o
+/// <c>#>></c> uma vez por referência, isto é, o snapshot de megabytes é parseado várias vezes por aparelho.
 /// <c>pg_input_is_valid</c> deixa passar snapshot que não é JSON válido em vez de estourar.
 ///
 /// <c>"Id"</c> e <c>"Note"</c> vão entre aspas de propósito: elas nasceram em PascalCase na migration
@@ -34,19 +36,26 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
     /// nem sai do banco.
     /// </summary>
     private const string ProjecaoDoPerfil = """
-        SELECT u.device_id,
-               CASE WHEN octet_length(p.perfil) <= @limite THEN p.perfil END AS perfil,
-               u.created_at
-        FROM ({0}) u
-        CROSS JOIN LATERAL (
-            SELECT CASE WHEN pg_input_is_valid(u.snapshot_json, 'jsonb')
+        WITH ultimo AS MATERIALIZED ({0}),
+        lido AS MATERIALIZED (
+            SELECT u.device_id,
+                   u.created_at,
+                   CASE WHEN pg_input_is_valid(u.snapshot_json, 'jsonb')
                         THEN u.snapshot_json::jsonb END AS snap
-        ) s
-        CROSS JOIN LATERAL (
-            SELECT s.snap #>> ARRAY['data', @chave] AS perfil,
-                   s.snap #>> ARRAY['lojaId'] AS loja
-        ) p
-        WHERE lower(p.loja) = @loja
+            FROM ultimo u
+        ),
+        extraido AS MATERIALIZED (
+            SELECT l.device_id,
+                   l.created_at,
+                   l.snap #>> ARRAY['data', @chave] AS perfil,
+                   l.snap #>> ARRAY['lojaId'] AS loja
+            FROM lido l
+        )
+        SELECT e.device_id,
+               CASE WHEN octet_length(e.perfil) <= @limite THEN e.perfil END AS perfil,
+               e.created_at
+        FROM extraido e
+        WHERE lower(e.loja) = @loja
         """;
 
     public async Task<IReadOnlyList<AparelhoDaLoja>> ListarAparelhosAsync(
@@ -93,10 +102,7 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
             Value = deviceIds.ToArray()
         });
 
-        var perfis = new List<PerfilDeAparelho>();
-        await using var leitor = await ExecutarAsync(cmd, ct);
-        while (await leitor.ReadAsync(ct)) perfis.Add(Ler(leitor));
-        return perfis;
+        return await LerTodosAsync(cmd, ct);
     }
 
     public async Task<PerfilDeAparelho?> ObterUltimoPerfilAsync(
@@ -115,8 +121,7 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
         await using var cmd = Comando(string.Format(null, ProjecaoDoPerfil, ultimo), empresaId, lojaId);
         cmd.Parameters.Add(new NpgsqlParameter("aparelho", deviceId));
 
-        await using var leitor = await ExecutarAsync(cmd, ct);
-        return await leitor.ReadAsync(ct) ? Ler(leitor) : null;
+        return (await LerTodosAsync(cmd, ct)).FirstOrDefault();
     }
 
     private NpgsqlCommand Comando(string sql, Guid empresaId, Guid lojaId)
@@ -132,12 +137,26 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
         return cmd;
     }
 
-    private async Task<NpgsqlDataReader> ExecutarAsync(NpgsqlCommand cmd, CancellationToken ct)
+    /// <summary>
+    /// A conexão é a do contexto: ela já tem o <c>app.empresa_id</c> da RLS. Se abrirmos aqui, fechamos aqui,
+    /// para a conexão voltar ao pool como nas consultas EF vizinhas; conexão já aberta por quem chamou fica
+    /// aberta, porque quem abriu é quem fecha.
+    /// </summary>
+    private async Task<List<PerfilDeAparelho>> LerTodosAsync(NpgsqlCommand cmd, CancellationToken ct)
     {
-        // A conexão é a do contexto: ela já tem o app.empresa_id da RLS. Abrir aqui não a fecha depois,
-        // porque o EF é quem a administra.
-        if (cmd.Connection!.State != ConnectionState.Open) await db.Database.OpenConnectionAsync(ct);
-        return await cmd.ExecuteReaderAsync(ct);
+        var abrimosAqui = cmd.Connection!.State != ConnectionState.Open;
+        if (abrimosAqui) await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            var perfis = new List<PerfilDeAparelho>();
+            await using var leitor = await cmd.ExecuteReaderAsync(ct);
+            while (await leitor.ReadAsync(ct)) perfis.Add(Ler(leitor));
+            return perfis;
+        }
+        finally
+        {
+            if (abrimosAqui) await db.Database.CloseConnectionAsync();
+        }
     }
 
     private static PerfilDeAparelho Ler(NpgsqlDataReader leitor) => new(

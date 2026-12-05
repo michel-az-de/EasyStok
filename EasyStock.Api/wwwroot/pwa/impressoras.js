@@ -212,7 +212,9 @@
     let mantidas = 0;
     for (const [mac, imp] of Object.entries(vinda.impressoras)) {
       if (base.impressoras[mac]) { mantidas++; continue; }
-      base.impressoras[mac] = Object.assign({}, imp, { address: mac });
+      // Vai por cadastrar, não por Object.assign: o perfil vem de outro aparelho e o servidor é opaco
+      // de propósito, então os campos passam pelo mesmo tratamento do cadastro feito aqui.
+      cadastrar(base, Object.assign({}, imp, { address: mac }));
       adicionadas++;
     }
     for (const papel of PAPEIS) {

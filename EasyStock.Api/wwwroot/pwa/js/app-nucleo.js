@@ -6785,6 +6785,15 @@ function guardarCopiaDeImpressoras() {
   if (!S || typeof S.maybeAutoBackup !== 'function') return Promise.resolve();
   try { return Promise.resolve(S.maybeAutoBackup()).catch(() => {}); } catch (_) { return Promise.resolve(); }
 }
+// Mensagem de erro do balcão: o operador não resolve "500" nem "aborted".
+function motivoSimples(e) {
+  const m = String((e && e.message) || e || '');
+  if (/abort/i.test(m)) return 'a rede demorou demais';
+  if (/sem rede|offline/i.test(m)) return 'o aparelho está sem internet';
+  if (/nao pareado|não pareado/i.test(m)) return 'este aparelho não está pareado';
+  if (/servidor respondeu/.test(m)) return 'o servidor não respondeu certo';
+  return m || 'deu erro';
+}
 function dataDaCopia(iso) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? 'data desconhecida' : d.toLocaleDateString('pt-BR');
@@ -6796,6 +6805,9 @@ async function copiarImpressorasDeOutroAparelho() {
   if (!area) return;
   const S = window.cdbSync;
   area.style.display = '';
+  area.setAttribute('role', 'status');
+  area.setAttribute('aria-live', 'polite');
+  area.setAttribute('tabindex', '-1');
   if (!S || typeof S.listarCopiasDeImpressoras !== 'function') {
     area.textContent = 'Isso funciona no app pareado, não no navegador.';
     return;
@@ -6805,11 +6817,12 @@ async function copiarImpressorasDeOutroAparelho() {
   try {
     copias = await S.listarCopiasDeImpressoras();
   } catch (e) {
-    area.textContent = 'Não deu para procurar agora: ' + ((e && e.message) || e);
+    area.textContent = 'Não deu para procurar agora: ' + motivoSimples(e) + '. Tente de novo.';
     return;
   }
   if (!copias.length) {
-    area.textContent = 'Nenhum outro aparelho desta loja tem impressora guardada.';
+    area.textContent = 'Nenhum outro aparelho desta loja tem impressora guardada. '
+      + 'O aparelho de origem envia a cópia no backup do dia, então pode levar até um dia depois de atualizar.';
     return;
   }
   area.innerHTML = '';
@@ -6821,6 +6834,7 @@ async function copiarImpressorasDeOutroAparelho() {
   nota.textContent = 'A cópia é do último backup do aparelho, por isso a data.';
   area.appendChild(titulo);
   area.appendChild(nota);
+  try { area.focus(); } catch (_) {} // o botão que tinha o foco saiu do DOM
   copias.forEach(copia => {
     const botao = document.createElement('button');
     botao.className = 'btn-ajustes-printer subtle';
@@ -6842,7 +6856,7 @@ async function aplicarCopiaDeImpressoras(resumo) {
   try {
     copia = await S.lerCopiaDeImpressoras(resumo.deviceId);
   } catch (e) {
-    area.textContent = 'Não deu para copiar agora: ' + ((e && e.message) || e);
+    area.textContent = 'Não deu para copiar agora: ' + motivoSimples(e) + '. Tente de novo.';
     return;
   }
   if (!copia || !copia.impressoras) {
