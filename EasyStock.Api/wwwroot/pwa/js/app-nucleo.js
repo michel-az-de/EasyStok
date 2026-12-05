@@ -6782,8 +6782,8 @@ function registrarImpressora(p, papeis) {
 // passaram 24h do último: sem rede o aparelho continua imprimindo.
 function guardarCopiaDeImpressoras() {
   const S = window.cdbSync;
-  if (!S || typeof S.maybeAutoBackup !== 'function') return;
-  try { Promise.resolve(S.maybeAutoBackup()).catch(() => {}); } catch (_) {}
+  if (!S || typeof S.maybeAutoBackup !== 'function') return Promise.resolve();
+  try { return Promise.resolve(S.maybeAutoBackup()).catch(() => {}); } catch (_) { return Promise.resolve(); }
 }
 function dataDaCopia(iso) {
   const d = new Date(iso);
@@ -6852,7 +6852,8 @@ async function aplicarCopiaDeImpressoras(resumo) {
   const feito = I.aplicarCopia(I.ler(localStorage), copia.impressoras);
   I.salvar(localStorage, feito.v2);
   renderPrinterStatus();
-  if (feito.adicionadas) guardarCopiaDeImpressoras(); // #3638: este aparelho passa a ser origem também
+  // #3638: no próximo backup do dia este aparelho também serve de origem; nada sobe agora.
+  if (feito.adicionadas) guardarCopiaDeImpressoras();
   area.textContent = feito.adicionadas
     ? feito.adicionadas + (feito.adicionadas === 1 ? ' impressora copiada' : ' impressoras copiadas')
       + '. Confira o papel e toque em Testar impressão.'

@@ -203,7 +203,7 @@
     const base = valido(Object.assign({}, v2, { versao: 2 })) || vazio();
     // Perfil de versão diferente da 2 não entra: o servidor não entende o formato (só confere que
     // "impressoras" é objeto), então forçar versao:2 aqui faria um cadastro antigo passar por novo.
-    const versaoOk = copia && (copia.versao === 2 || copia.versao === undefined);
+    const versaoOk = copia && copia.versao === 2;
     const vinda = copia && typeof copia === 'object' && !Array.isArray(copia) && versaoOk
       ? valido(Object.assign({}, copia, { versao: 2 }))
       : null;

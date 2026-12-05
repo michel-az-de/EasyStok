@@ -106,14 +106,13 @@ module.exports = function ({ test, sandbox, assert }) {
       const guardar = sandbox.window.guardarCopiaDeImpressoras;
       assert.strictEqual(typeof guardar, 'function', 'guardarCopiaDeImpressoras precisa existir');
 
+      // guardar() devolve a promessa do envio: o teste espera o fim, não um relógio.
       sandbox.localStorage.setItem(LAST, String(Date.now() - 2 * HORA));
       await guardar();
-      await new Promise(r => setTimeout(r, 0));
       assert.strictEqual(enviados.length, 0, 'backup recente: nada sobe, senão o FIFO de 7 gira');
 
       sandbox.localStorage.setItem(LAST, String(Date.now() - 25 * HORA));
       await guardar();
-      await new Promise(r => setTimeout(r, 30));
       assert.strictEqual(enviados.length, 1, 'passou das 24h: sobe uma vez');
 
       // #3638: a loja da captura vai no envelope, senão o aparelho que trocou de loja entregaria
@@ -127,12 +126,15 @@ module.exports = function ({ test, sandbox, assert }) {
     }
   });
 
-  test('#3638 perfil de versão desconhecida não é copiado', () => {
-    const outraVersao = Object.assign(copiaDoOutro(), { versao: 3 });
+  test('#3638 perfil de versão desconhecida ou sem versão não é copiado', () => {
+    const semVersao = copiaDoOutro();
+    delete semVersao.versao;
 
-    const r = I().aplicarCopia(vazio(), outraVersao);
+    for (const estranho of [Object.assign(copiaDoOutro(), { versao: 3 }), semVersao]) {
+      const r = I().aplicarCopia(vazio(), estranho);
 
-    assert.strictEqual(r.adicionadas, 0, 'o servidor não entende o formato; forçar versao:2 seria mentira');
-    assert.deepStrictEqual(Object.keys(r.v2.impressoras), []);
+      assert.strictEqual(r.adicionadas, 0, 'o servidor não entende o formato; forçar versao:2 seria mentira');
+      assert.deepStrictEqual(Object.keys(r.v2.impressoras), []);
+    }
   });
 };

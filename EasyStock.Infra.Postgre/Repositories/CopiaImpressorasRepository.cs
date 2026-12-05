@@ -21,6 +21,9 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// Só o último backup de cada aparelho é lido como JSON: o <c>DISTINCT ON</c> escolhe a linha antes de qualquer
 /// parse, senão o Postgres faria o parse dos 7 backups de cada um dos aparelhos a cada chamada.
 /// <c>pg_input_is_valid</c> deixa passar snapshot que não é JSON válido em vez de estourar.
+///
+/// <c>"Id"</c> e <c>"Note"</c> vão entre aspas de propósito: elas nasceram em PascalCase na migration
+/// (<c>AddAdminModule</c>), e sem aspas o Postgres rebaixa o identificador e a consulta erra 42703.
 /// </summary>
 public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaImpressorasRepository
 {
@@ -43,7 +46,7 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
             SELECT s.snap #>> ARRAY['data', @chave] AS perfil,
                    s.snap #>> ARRAY['lojaId'] AS loja
         ) p
-        WHERE p.loja = @loja
+        WHERE lower(p.loja) = @loja
         """;
 
     public async Task<IReadOnlyList<AparelhoDaLoja>> ListarAparelhosAsync(
@@ -80,8 +83,8 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
             FROM mobile_device_backups b
             WHERE b.empresa_id = @empresa
               AND b.device_id = ANY(@aparelhos)
-              AND (b.note IS NULL OR b.note NOT LIKE 'legacy-import:%')
-            ORDER BY b.device_id, b.created_at DESC, b.id DESC
+              AND (b."Note" IS NULL OR b."Note" NOT LIKE 'legacy-import:%')
+            ORDER BY b.device_id, b.created_at DESC, b."Id" DESC
             """;
 
         await using var cmd = Comando(string.Format(null, ProjecaoDoPerfil, ultimos), empresaId, lojaId);
@@ -104,8 +107,8 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
             FROM mobile_device_backups b
             WHERE b.empresa_id = @empresa
               AND b.device_id = @aparelho
-              AND (b.note IS NULL OR b.note NOT LIKE 'legacy-import:%')
-            ORDER BY b.created_at DESC, b.id DESC
+              AND (b."Note" IS NULL OR b."Note" NOT LIKE 'legacy-import:%')
+            ORDER BY b.created_at DESC, b."Id" DESC
             LIMIT 1
             """;
 
@@ -123,7 +126,7 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
         var transacao = db.Database.CurrentTransaction?.GetDbTransaction();
         if (transacao is not null) cmd.Transaction = (NpgsqlTransaction)transacao;
         cmd.Parameters.Add(new NpgsqlParameter("empresa", empresaId));
-        cmd.Parameters.Add(new NpgsqlParameter("loja", lojaId.ToString()));
+        cmd.Parameters.Add(new NpgsqlParameter("loja", lojaId.ToString("D").ToLowerInvariant()));
         cmd.Parameters.Add(new NpgsqlParameter("chave", CopiaImpressorasSnapshot.Chave));
         cmd.Parameters.Add(new NpgsqlParameter("limite", CopiaImpressorasSnapshot.TamanhoMaximoPerfil));
         return cmd;
