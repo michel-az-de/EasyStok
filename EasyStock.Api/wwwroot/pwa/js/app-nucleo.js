@@ -10716,7 +10716,7 @@ function openBatchDetails(batchId) {
   const conferidos = ets.filter(et => getUnitStatus(batch, et.idxStr) === CONFER_STATUS.CONFERIDO).length;
   const divergencias = ets.filter(et => getUnitStatus(batch, et.idxStr) === CONFER_STATUS.DIVERGENCIA).length;
   const items = (batch.items || []).slice();
-  const logsForBatch = (logs || []).filter(l => l.entityType === 'batch' && l.entityId === batch.id).slice(-10).reverse();
+  const logsForBatch = loadAuditLog().filter(l => l.entityType === 'batch' && l.entityId === batch.id).slice(0, 10);
   const created = new Date(batch.createdAt || Date.now()).toLocaleString('pt-BR');
   const closed = batch.closedAt ? new Date(batch.closedAt).toLocaleString('pt-BR') : '—';
   host.innerHTML = `
