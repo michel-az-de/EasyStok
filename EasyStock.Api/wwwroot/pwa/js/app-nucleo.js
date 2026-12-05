@@ -6809,9 +6809,13 @@ async function copiarImpressorasDeOutroAparelho() {
     area.textContent = 'Nenhum outro aparelho desta loja tem impressora guardada.';
     return;
   }
+  // O servidor olha os 20 aparelhos usados mais recentemente: aparelho velho pode não aparecer.
+  const aviso = copias.length >= 20
+    ? ' (os 20 aparelhos usados mais recentemente)'
+    : '';
   area.innerHTML = '';
   const titulo = document.createElement('div');
-  titulo.textContent = 'De qual aparelho copiar?';
+  titulo.textContent = 'De qual aparelho copiar?' + aviso;
   area.appendChild(titulo);
   copias.forEach(copia => {
     const botao = document.createElement('button');
@@ -6844,6 +6848,7 @@ async function aplicarCopiaDeImpressoras(resumo) {
   const feito = I.aplicarCopia(I.ler(localStorage), copia.impressoras);
   I.salvar(localStorage, feito.v2);
   renderPrinterStatus();
+  if (feito.adicionadas) guardarCopiaDeImpressoras(); // #3638: este aparelho passa a ser origem também
   area.textContent = feito.adicionadas
     ? feito.adicionadas + (feito.adicionadas === 1 ? ' impressora copiada' : ' impressoras copiadas')
       + '. Confira o papel e toque em Testar impressão.'
@@ -7021,6 +7026,7 @@ function calibrarImpressora(mac) {
     const atual = I.ler(localStorage);
     I.salvar(localStorage, I.cadastrar(atual, { address: imp.address, calibradaEm: new Date().toISOString(), midiaConfirmada: true }));
     renderPrinterStatus();
+    guardarCopiaDeImpressoras(); // #3638
   });
 }
 // #2247 (v3): o teste sai como a etiqueta, onde o papel está na cabeça e com
@@ -7047,6 +7053,7 @@ function gravarAjuste(mac, offsetMm) {
   if (!I || !imp) return;
   I.salvar(localStorage, I.cadastrar(I.ler(localStorage), { address: imp.address, offsetMm }));
   renderPrinterStatus();
+  guardarCopiaDeImpressoras(); // #3638
 }
 function ajustarPosicao(mac, dx, dy) {
   const imp = impressoraDoAjuste(mac);
@@ -7061,6 +7068,7 @@ function esquecerImpressora(mac) {
   if (!confirm('Esquecer esta impressora neste aparelho?')) return;
   I.salvar(localStorage, I.esquecer(I.ler(localStorage), mac));
   renderPrinterStatus();
+  guardarCopiaDeImpressoras(); // #3638
 }
 
 // Seletor em 3 passos: qual impressora, o que ela imprime, qual papel.

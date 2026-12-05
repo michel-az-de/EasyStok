@@ -14,7 +14,8 @@ public sealed record CopiaDeImpressoras(
 ///
 /// A fonte é o backup que o app já envia (<c>POST api/mobile/devices/me/backup</c>): quem não enviou backup,
 /// ou enviou sem impressora cadastrada, fica fora da lista — oferecer cópia vazia só confundiria o operador.
-/// Teto de aparelhos lidos por chamada porque cada leitura carrega um snapshot inteiro.
+/// São duas consultas, nunca uma por aparelho, e o banco devolve só o perfil, não o snapshot. O teto existe
+/// para a lista caber na tela: a loja com mais aparelhos vê os usados mais recentemente.
 /// </summary>
 public class ListarCopiasDeImpressorasUseCase(ICopiaImpressorasRepository repositorio)
 {
@@ -24,17 +25,21 @@ public class ListarCopiasDeImpressorasUseCase(ICopiaImpressorasRepository reposi
         Guid empresaId, Guid lojaId, string deviceIdAtual, CancellationToken ct = default)
     {
         var aparelhos = await repositorio.ListarAparelhosAsync(empresaId, lojaId, deviceIdAtual, MaximoDeAparelhos, ct);
+        if (aparelhos.Count == 0) return [];
+
+        var perfis = await repositorio.ListarUltimosPerfisAsync(
+            empresaId, aparelhos.Select(a => a.DeviceId).ToList(), ct);
+        var nomes = aparelhos.ToDictionary(a => a.DeviceId, a => a.Label);
 
         var copias = new List<CopiaDeImpressorasResumo>();
-        foreach (var aparelho in aparelhos)
+        foreach (var perfil in perfis)
         {
-            var backup = await repositorio.ObterUltimoBackupAsync(empresaId, aparelho.DeviceId, ct);
-            if (backup is null) continue;
-            if (!CopiaImpressorasSnapshot.TryLer(backup.SnapshotJson, out _, out var quantidade)) continue;
-            copias.Add(new CopiaDeImpressorasResumo(aparelho.DeviceId, aparelho.Label, quantidade, backup.CriadoEm));
+            if (!nomes.TryGetValue(perfil.DeviceId, out var label)) continue;
+            if (!CopiaImpressorasSnapshot.TryLerPerfil(perfil.PerfilJson, out _, out var quantidade)) continue;
+            copias.Add(new CopiaDeImpressorasResumo(perfil.DeviceId, label, quantidade, perfil.CapturadoEm));
         }
 
-        return copias.OrderByDescending(c => c.CapturadoEm).ToList();
+        return copias.OrderByDescending(c => c.CapturadoEm).ThenBy(c => c.DeviceId).ToList();
     }
 }
 
@@ -53,10 +58,10 @@ public class ObterCopiaDeImpressorasUseCase(ICopiaImpressorasRepository reposito
         var aparelho = await repositorio.ObterAparelhoAsync(empresaId, lojaId, deviceId, ct);
         if (aparelho is null) return null;
 
-        var backup = await repositorio.ObterUltimoBackupAsync(empresaId, deviceId, ct);
-        if (backup is null) return null;
-        if (!CopiaImpressorasSnapshot.TryLer(backup.SnapshotJson, out var perfil, out var quantidade)) return null;
+        var guardado = await repositorio.ObterUltimoPerfilAsync(empresaId, deviceId, ct);
+        if (guardado is null) return null;
+        if (!CopiaImpressorasSnapshot.TryLerPerfil(guardado.PerfilJson, out var perfil, out var quantidade)) return null;
 
-        return new CopiaDeImpressoras(aparelho.DeviceId, aparelho.Label, quantidade, backup.CriadoEm, perfil!.Value);
+        return new CopiaDeImpressoras(aparelho.DeviceId, aparelho.Label, quantidade, guardado.CapturadoEm, perfil!.Value);
     }
 }

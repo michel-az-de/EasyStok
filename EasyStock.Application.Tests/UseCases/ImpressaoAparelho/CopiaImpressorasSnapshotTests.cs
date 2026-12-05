@@ -75,6 +75,37 @@ public class CopiaImpressorasSnapshotTests
     }
 
     [Fact]
+    public void PerfilVindoDoBanco_DevolveOPerfilEAQuantidade()
+    {
+        // O repositório extrai a chave no Postgres: o que chega aqui é só o perfil, não o snapshot.
+        CopiaImpressorasSnapshot.TryLerPerfil(PerfilDuasImpressoras, out var perfil, out var quantidade)
+            .Should().BeTrue();
+
+        quantidade.Should().Be(2);
+        perfil!.Value.GetProperty("impressoras").EnumerateObject().Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("nao é json")]
+    [InlineData("[]")]
+    [InlineData("\"texto\"")]
+    [InlineData("7")]
+    [InlineData("true")]
+    [InlineData("null")]
+    [InlineData("""{"versao":2}""")]
+    [InlineData("""{"versao":2,"impressoras":[]}""")]
+    [InlineData("""{"versao":2,"impressoras":"AA:BB"}""")]
+    public void PerfilEstranhoOuEscalar_NaoVale(string? perfilJson)
+    {
+        CopiaImpressorasSnapshot.TryLerPerfil(perfilJson, out var perfil, out var quantidade).Should().BeFalse();
+        perfil.Should().BeNull();
+        quantidade.Should().Be(0);
+    }
+
+    [Fact]
     public void PerfilMaiorQueOLimite_NaoVale_ParaNaoDevolverCorpoEnorme()
     {
         var gordo = """{"versao":2,"impressoras":{"AA:BB:CC:DD:EE:01":{"nome":" """

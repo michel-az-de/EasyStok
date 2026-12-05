@@ -25,6 +25,48 @@ public static class CopiaImpressorasSnapshot
     public const int TamanhoMaximoPerfil = 64 * 1024;
 
     /// <summary>
+    /// Devolve <c>true</c> quando o texto é um perfil com pelo menos uma impressora. É o que o banco extrai
+    /// do snapshot, sem a API carregar o resto (clientes, pedidos e caixa ficam onde estão).
+    /// </summary>
+    public static bool TryLerPerfil(string? perfilJson, out JsonElement? perfil, out int quantidade)
+    {
+        perfil = null;
+        quantidade = 0;
+        if (string.IsNullOrWhiteSpace(perfilJson)) return false;
+        if (System.Text.Encoding.UTF8.GetByteCount(perfilJson) > TamanhoMaximoPerfil) return false;
+
+        JsonDocument candidato;
+        try
+        {
+            candidato = JsonDocument.Parse(perfilJson);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
+        using (candidato)
+        {
+            if (candidato.RootElement.ValueKind != JsonValueKind.Object
+                || !candidato.RootElement.TryGetProperty("impressoras", out var impressoras)
+                || impressoras.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            var total = 0;
+            foreach (var _ in impressoras.EnumerateObject()) total++;
+            // Aparelho pareado que nunca cadastrou impressora não serve de origem de cópia.
+            if (total == 0) return false;
+
+            // Clone: o perfil sai sem dono, para o documento morrer aqui e não vazar camada acima.
+            perfil = candidato.RootElement.Clone();
+            quantidade = total;
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Devolve <c>true</c> quando o snapshot tem perfil com pelo menos uma impressora.
     /// <paramref name="quantidade"/> é quantas impressoras o aparelho tinha, para a tela dizer o que vai copiar.
     /// </summary>
@@ -58,38 +100,7 @@ public static class CopiaImpressorasSnapshot
                 JsonValueKind.Object => bruto.GetRawText(),
                 _ => null
             };
-            if (string.IsNullOrWhiteSpace(texto)) return false;
-            if (System.Text.Encoding.UTF8.GetByteCount(texto) > TamanhoMaximoPerfil) return false;
-
-            JsonDocument candidato;
-            try
-            {
-                candidato = JsonDocument.Parse(texto);
-            }
-            catch (JsonException)
-            {
-                return false;
-            }
-
-            using (candidato)
-            {
-                if (candidato.RootElement.ValueKind != JsonValueKind.Object
-                    || !candidato.RootElement.TryGetProperty("impressoras", out var impressoras)
-                    || impressoras.ValueKind != JsonValueKind.Object)
-                {
-                    return false;
-                }
-
-                var total = 0;
-                foreach (var _ in impressoras.EnumerateObject()) total++;
-                // Aparelho pareado que nunca cadastrou impressora não serve de origem de cópia.
-                if (total == 0) return false;
-
-                // Clone: o perfil sai sem dono, para o documento morrer aqui e não vazar camada acima.
-                perfil = candidato.RootElement.Clone();
-                quantidade = total;
-                return true;
-            }
+            return TryLerPerfil(texto, out perfil, out quantidade);
         }
     }
 }

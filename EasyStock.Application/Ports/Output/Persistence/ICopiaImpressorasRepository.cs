@@ -1,7 +1,7 @@
 namespace EasyStock.Application.Ports.Output.Persistence;
 
 /// <summary>
-/// #3638: aparelhos pareados da loja e o backup mais recente de cada um, de onde sai o perfil de impressora.
+/// #3638: aparelhos pareados da loja e o perfil de impressora que cada um guardou no último backup.
 /// Entidade do módulo mobile não entra no filtro global de empresa, então empresa e loja vão escritas em toda
 /// consulta: aparelho de outra loja ou de outra empresa responde como inexistente.
 /// </summary>
@@ -15,12 +15,20 @@ public interface ICopiaImpressorasRepository
     Task<AparelhoDaLoja?> ObterAparelhoAsync(
         Guid empresaId, Guid lojaId, string deviceId, CancellationToken ct = default);
 
-    /// <summary>O backup mais recente do aparelho, ou <c>null</c> se ele nunca enviou nenhum.</summary>
-    Task<BackupDoAparelho?> ObterUltimoBackupAsync(
+    /// <summary>
+    /// Só o perfil de impressora do último backup de cada aparelho, nunca o snapshot inteiro — ele tem
+    /// clientes, pedidos e caixa, e chega a megabytes. Aparelho sem backup fica fora do resultado.
+    /// </summary>
+    Task<IReadOnlyList<PerfilDeAparelho>> ListarUltimosPerfisAsync(
+        Guid empresaId, IReadOnlyCollection<string> deviceIds, CancellationToken ct = default);
+
+    /// <summary>O mesmo de um aparelho só. <c>null</c> quando ele nunca enviou backup.</summary>
+    Task<PerfilDeAparelho?> ObterUltimoPerfilAsync(
         Guid empresaId, string deviceId, CancellationToken ct = default);
 }
 
 /// <param name="Label">Nome que a loja deu ao aparelho; pode ser nulo.</param>
 public sealed record AparelhoDaLoja(string DeviceId, string? Label);
 
-public sealed record BackupDoAparelho(string SnapshotJson, DateTime CriadoEm);
+/// <param name="PerfilJson">O <c>cdb-impressoras.v2</c> como texto, ou <c>null</c> se o backup não tinha a chave.</param>
+public sealed record PerfilDeAparelho(string DeviceId, string? PerfilJson, DateTime CapturadoEm);
