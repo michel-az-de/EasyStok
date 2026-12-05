@@ -6865,9 +6865,13 @@ async function aplicarCopiaDeImpressoras(resumo) {
   }
   const feito = I.aplicarCopia(I.ler(localStorage), copia.impressoras);
   if (!feito.adicionadas && !feito.mantidas) {
-    // Perfil recusado (versão ou formato estranho): não grava nada, senão o salvar apaga as
-    // chaves antigas de um aparelho que ainda não tem impressora.
-    area.textContent = 'Não deu para usar o cadastro desse aparelho: ele está num formato que este app não lê.';
+    // Perfil recusado ou vazio: não grava nada, senão o salvar apaga as chaves antigas de um
+    // aparelho que ainda não tem impressora.
+    const tinha = copia.impressoras.impressoras
+      && Object.keys(copia.impressoras.impressoras).length > 0;
+    area.textContent = tinha
+      ? 'Não deu para usar o cadastro desse aparelho: ele está num formato que este app não lê.'
+      : 'Esse aparelho não tem impressora guardada.';
     return;
   }
   I.salvar(localStorage, feito.v2);

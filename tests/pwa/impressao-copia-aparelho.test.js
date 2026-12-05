@@ -13,7 +13,10 @@ module.exports = function ({ test, sandbox, assert }) {
   function impressora(mac, nome, linguagem) {
     return {
       address: mac, nome, apelido: '', linguagem, linguagemManual: false,
-      midia: P().paraMidia(linguagem === 'tspl' ? P().PADRAO_TSPL : P().PADRAO_ESCPOS),
+      // Papel escolhido no outro balcão, diferente do padrão da linguagem: se a cópia descartar a
+      // mídia, o fallback recompõe o padrão e a diferença aparece. (As medidas vêm do preset, então
+      // é o preset que precisa viajar.)
+      midia: P().paraMidia(linguagem === 'tspl' ? 'etiqueta-52x80' : 'bobina-58'),
       midiaConfirmada: true, densidade: 10, velocidade: 3, inverter: false,
       calibradaEm: '2026-11-30T12:00:00.000Z', offsetMm: { x: 1.5, y: -2 }
     };
@@ -38,6 +41,9 @@ module.exports = function ({ test, sandbox, assert }) {
     assert.deepStrictEqual(puro(r.v2.impressoras[OASIS].offsetMm), { x: 1.5, y: -2 });
     // A mídia é da impressora física e tem de viajar inteira: papel medido lá vale aqui.
     assert.deepStrictEqual(puro(r.v2.impressoras[OASIS].midia), puro(copiaDoOutro().impressoras[OASIS].midia));
+    assert.strictEqual(r.v2.impressoras[OASIS].midia.preset, 'etiqueta-52x80',
+      'o papel escolhido lá não pode virar o padrão da linguagem');
+    assert.strictEqual(r.v2.impressoras[WTP].midia.preset, 'bobina-58');
     assert.strictEqual(r.v2.impressoras[OASIS].midiaConfirmada, true);
     assert.strictEqual(r.v2.impressoras[OASIS].calibradaEm, '2026-11-30T12:00:00.000Z');
   });
@@ -138,6 +144,46 @@ module.exports = function ({ test, sandbox, assert }) {
 
       assert.strictEqual(r.adicionadas, 0, 'o servidor não entende o formato; forçar versao:2 seria mentira');
       assert.deepStrictEqual(Object.keys(r.v2.impressoras), []);
+    }
+  });
+  // #3638 (revisão): perfil recusado não pode chamar salvar, senão as chaves antigas de um aparelho
+  // sem impressora são apagadas (cdb-printers='[]' e cdb-printer removido).
+  test('#3638 perfil recusado não grava nada e diz o motivo certo', async () => {
+    const aplicar = sandbox.window.aplicarCopiaDeImpressoras;
+    assert.strictEqual(typeof aplicar, 'function', 'aplicarCopiaDeImpressoras precisa existir');
+
+    const areaFalsa = { textContent: '', style: {}, innerHTML: '',
+      setAttribute() {}, focus() {}, appendChild() {} };
+    const idOriginal = sandbox.document.getElementById;
+    const syncOriginal = sandbox.window.cdbSync;
+    const antesV2 = sandbox.localStorage.getItem('cdb-impressoras.v2');
+    const antesPrinters = sandbox.localStorage.getItem('cdb-printers');
+    sandbox.document.getElementById = id => (id === 'copiaImpressorasArea' ? areaFalsa : idOriginal.call(sandbox.document, id));
+    try {
+      sandbox.localStorage.removeItem('cdb-impressoras.v2');
+      sandbox.localStorage.removeItem('cdb-printers');
+      sandbox.localStorage.removeItem('cdb-printer');
+
+      // Formato que este app não lê: versão desconhecida, mas com impressora no corpo.
+      sandbox.window.cdbSync = Object.assign({}, syncOriginal, {
+        lerCopiaDeImpressoras: async () => ({ impressoras: Object.assign(copiaDoOutro(), { versao: 9 }) })
+      });
+      await aplicar({ deviceId: 'dev-outro' });
+      assert.strictEqual(sandbox.localStorage.getItem('cdb-printers'), null, 'nada pode ser gravado na recusa');
+      assert.match(areaFalsa.textContent, /formato/);
+
+      // Perfil vazio: a mensagem é outra, porque o caso é "não tem impressora", não "formato".
+      sandbox.window.cdbSync = Object.assign({}, syncOriginal, {
+        lerCopiaDeImpressoras: async () => ({ impressoras: { versao: 2, impressoras: {}, papeis: { etiqueta: null, cupom: null } } })
+      });
+      await aplicar({ deviceId: 'dev-outro' });
+      assert.strictEqual(sandbox.localStorage.getItem('cdb-printers'), null);
+      assert.match(areaFalsa.textContent, /não tem impressora/);
+    } finally {
+      sandbox.document.getElementById = idOriginal;
+      sandbox.window.cdbSync = syncOriginal;
+      if (antesV2 === null) sandbox.localStorage.removeItem('cdb-impressoras.v2'); else sandbox.localStorage.setItem('cdb-impressoras.v2', antesV2);
+      if (antesPrinters === null) sandbox.localStorage.removeItem('cdb-printers'); else sandbox.localStorage.setItem('cdb-printers', antesPrinters);
     }
   });
 };
