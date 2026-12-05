@@ -326,7 +326,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
             {fotosDoPrato.length > 1 && <div className={css.galeria}><span>Galeria · {fotosDoPrato.length} de 5 fotos</span>
               {/* #3648: a foto inteira é o botão de remover (a lixeira no canto avisa); a confirmação abre no topo da ficha. */}
               <ul>{fotosDoPrato.map((url, i) => <li key={url}>{detalhe?.fotosOriginais?.[i]
-                ? <button type="button" className={css.removerFoto} disabled={salvando} aria-label={`Remover a foto ${i + 1} da galeria`} onClick={() => setRemovendo(detalhe.fotosOriginais[i])}><img src={url} alt={`Ângulo ${i + 1} de ${nome}`} /><span><Icone nome="lixeira" tamanho={14} /></span></button>
+                ? <button type="button" className={css.removerFoto} disabled={salvando} aria-label={`Remover a foto ${i + 1} da galeria`} onClick={() => setRemovendo(detalhe.fotosOriginais[i])}><img src={url} alt={`Ângulo ${i + 1} de ${nome}`} /><span><Icone nome="lixeira" tamanho={16} /></span></button>
                 : <img src={url} alt={`Ângulo ${i + 1} de ${nome}`} />}</li>)}</ul>
               <small>Toque em uma foto para remover.</small>
             </div>}
