@@ -26,12 +26,14 @@ await abrirConversaDoCliente('c2')
 assert.deepEqual(corpos.map(([, corpo]) => corpo), [{ clienteId: 'c1', celular: '(11) 98888-7777' }, { clienteId: 'c2' }])
 assert.ok(corpos.every(([url]) => url.endsWith('/api/atendimento/conversas/do-cliente')))
 
-// 3. O campo "Celular com DDD" mora num componente só, usado na escolha do cliente (Pedidos) e na linha de Clientes.
+// 3. O campo "Celular com DDD" mora num componente só, usado na escolha do cliente (o combo do Novo pedido, que o
+// recebe da janela) e na linha de Clientes.
 const ler = (caminho) => readFileSync(new URL(`../src/features/gestao/cadastros/${caminho}`, import.meta.url), 'utf8')
 const campo = ler('CelularDoPedido.jsx')
 assert.match(campo, /rotulo="Celular com DDD \(para enviar o resumo\)"/)
 assert.match(campo, /novoPedido\.iniciar\(clienteId, \{ celular: celular\.texto \}\)/)
-assert.match(ler('EscolherClienteDoPedido.jsx'), /<CelularDoPedido clienteId=\{cliente\.id\}/)
+assert.match(ler('../../novo-pedido/ClienteDoPedido.jsx'), /\{campoDoCelular\(semCelular\.id, novoPedido\)\}/)
+assert.match(ler('../../../app/NovoPedidoJanela.jsx'), /campoDoCelular=\{\(clienteId, novoPedido\) => <CelularDoPedido clienteId=\{clienteId\}/)
 const painel = ler('PainelCadastros.jsx')
 assert.match(painel, /telefoneCadastro\(item\) \? novoPedido\.iniciar\(id\) : pedirCelular\(/, 'linha sem telefone pede o celular')
 assert.match(painel, /<PedirCelularDoPedido cliente=\{celularDe\}/)

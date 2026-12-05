@@ -1,4 +1,4 @@
-import { novoPedido } from '../../dominio/pedido'
+import { comChavesUnicas, novoPedido } from '../../dominio/pedido'
 
 const PREFIXO = 'easystok.visita'
 const chaveDe = sessao => sessao?.empresa?.id && sessao?.usuario?.id
@@ -7,14 +7,15 @@ const chaveDe = sessao => sessao?.empresa?.id && sessao?.usuario?.id
 function comandaLocal(pedido) {
   if (!pedido || pedido.pedidoId || !Array.isArray(pedido.itens)) return null
   const itens = pedido.itens.filter(i => typeof i?.sku === 'string' && Number.isInteger(i.qtd) && i.qtd > 0)
-    .map(i => ({ sku: i.sku, qtd: i.qtd, obs: typeof i.obs === 'string' ? i.obs : '' }))
+    .map(i => ({ sku: i.sku, qtd: i.qtd, obs: typeof i.obs === 'string' ? i.obs : '',
+      ...(Number.isInteger(i.idLinha) && i.idLinha > 1 ? { idLinha: i.idLinha } : {}) }))
   if (!itens.length) return null
   // Só montagem e versão do vínculo: nenhum token, dado pessoal, endereço ou pagamento.
   const numero = typeof pedido.numero === 'string' || typeof pedido.numero === 'number' ? pedido.numero : null
   const identidade = pedido.identidadeProposta
   const identidadeValida = identidade && (identidade.clienteId === null || typeof identidade.clienteId === 'string' && identidade.clienteId.trim())
     && Number.isInteger(identidade.vinculoRevisao) && identidade.vinculoRevisao >= 0
-  return { ...novoPedido(numero), itens, janela: typeof pedido.janela === 'string' ? pedido.janela : null,
+  return { ...novoPedido(numero), itens: comChavesUnicas(itens), janela: typeof pedido.janela === 'string' ? pedido.janela : null,
     ...(identidadeValida ? { identidadeProposta: { clienteId: identidade.clienteId, vinculoRevisao: identidade.vinculoRevisao } } : {}),
     meio: typeof pedido.meio === 'string' ? pedido.meio : null,
     observacoes: typeof pedido.observacoes === 'string' ? pedido.observacoes : '' }

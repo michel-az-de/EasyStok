@@ -1,3 +1,4 @@
+using EasyStock.Application.Seguranca;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento;
@@ -28,7 +29,7 @@ public sealed class ProcessarMidiaWhatsAppJobUseCase(
         var mensagem = await conversaRepository.ObterMensagemPorExternoIdAsync(job.EmpresaId, job.Wamid, ct);
         if (mensagem is null)
         {
-            logger.LogWarning("Fila de mídia WhatsApp: mensagem não encontrada para wamid {Wamid}.", job.Wamid);
+            logger.LogWarning("Fila de mídia WhatsApp: mensagem não encontrada para o rastro {Rastro}.", RastroWamid.De(job.Wamid));
             return;
         }
         if (mensagem.MidiaChave is not null || mensagem.MidiaFalhou)
@@ -43,8 +44,8 @@ public sealed class ProcessarMidiaWhatsAppJobUseCase(
         catch (MidiaGrandeDemaisException ex) when (mensagem.MidiaChave is null)
         {
             // #1622-5: acima do teto não adianta tentar de novo. A mensagem do cliente fica registrada sem o anexo.
-            logger.LogWarning("Fila de mídia WhatsApp: anexo do wamid {Wamid} acima do teto ({Bytes} bytes), não guardado.",
-                job.Wamid, ex.Tamanho);
+            logger.LogWarning("Fila de mídia WhatsApp: anexo do rastro {Rastro} acima do teto ({Bytes} bytes), não guardado.",
+                RastroWamid.De(job.Wamid), ex.Tamanho);
             var primeiraFalha = mensagem.TentativasMidia == 0;
             mensagem.RegistrarFalhaMidia(ex.Message, relogio.GetUtcNow().UtcDateTime, definitiva: true);
             await unitOfWork.CommitAsync();
@@ -54,7 +55,7 @@ public sealed class ProcessarMidiaWhatsAppJobUseCase(
         }
         catch (Exception ex) when (mensagem.MidiaChave is null)
         {
-            logger.LogError(ex, "Fila de mídia WhatsApp: falha ao armazenar mídia do wamid {Wamid}.", job.Wamid);
+            logger.LogError(ex, "Fila de mídia WhatsApp: falha ao armazenar mídia do rastro {Rastro}.", RastroWamid.De(job.Wamid));
             // #1397: o erro fica na mensagem (o console mostra) e a varredura tenta de novo até o limite.
             mensagem.RegistrarFalhaMidia(MotivoFalhaMidia(ex), relogio.GetUtcNow().UtcDateTime);
             await unitOfWork.CommitAsync();

@@ -13,6 +13,7 @@ using EasyStock.Infra.Postgre.Repositories;
 using EasyStock.Infra.Postgre.Events;
 using EasyStock.Infra.Postgre.Hosting;
 using EasyStock.Infra.Postgre.Services;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -56,6 +57,9 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
                         maxRetryDelay: TimeSpan.FromSeconds(5),
                         errorCodesToAdd: null);
                 })
+                // #3623: o filtro de tenant fica so no pai (ex.: NfeDocumento); o filho (NfeItem, NfeEvento)
+                // nao tem EmpresaId e e sempre lido pelo pai do mesmo tenant. O aviso do EF so repetia a cada start.
+                .ConfigureWarnings(w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning))
                 .AddInterceptors(
                     sp.GetRequiredService<AuditTimestampsInterceptor>(),
                     sp.GetRequiredService<SetTenantOnConnectionInterceptor>(),
@@ -86,6 +90,7 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddScoped<ILojaRepository, LojaRepository>();
             services.AddScoped<IConfiguracaoLojaRepository, ConfiguracaoLojaRepository>();
             services.AddScoped<IRegraImpressaoLojaRepository, RegraImpressaoLojaRepository>();
+            services.AddScoped<ICopiaImpressorasRepository, CopiaImpressorasRepository>(); // #3638
             services.AddScoped<ILoteNumeroCurtoRepository, LoteNumeroCurtoRepository>();
             services.AddScoped<IConfiguracaoAtendimentoRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.ConfiguracaoAtendimentoRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IConsentimentoContatoRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.ConsentimentoContatoRepository>();
@@ -156,6 +161,8 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Pagamentos.ICobrancaPedidoRepository,
                 Repositories.Pagamentos.CobrancaPedidoRepository>();
             // S20: fila de impressão do canhoto
+            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Operacao.IDeckMensagemRepository,
+                Repositories.Operacao.DeckMensagemRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Operacao.IImpressaoPendenteRepository,
                 Repositories.Operacao.ImpressaoPendenteRepository>();
             // S27: ocorrência e reembolso

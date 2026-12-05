@@ -153,12 +153,13 @@ await confere('A trocar a janela de pedido criado continua de pé (não depende 
   assert.match(blocoPedido, /const seletorDeJanela = !fechado && fonteApi\s*\? <SeletorJanelaApi /)
 })
 
-const painelCardapio = fonte('features/cardapio/PainelCardapio.jsx')
+// #3536: a lista de escolha do painel mora em EscolhaDoCardapio; a prova lê os dois.
+const painelCardapio = fonte('features/cardapio/PainelCardapio.jsx') + fonte('features/cardapio/EscolhaDoCardapio.jsx')
 await confere('A no cardápio, somar e tirar prato ficam desligados com o motivo escrito', () => {
   assert.match(painelCardapio, /const travada = comandaTravada\(pedido, \{ fonteApi \}\)/)
-  assert.match(painelCardapio, /disabled=\{!situacao\.vendavel \|\| !doToque \|\| travada\}/, 'toque no prato')
+  assert.match(painelCardapio, /disabled=\{!situacao\.vendavel \|\| !doToque \|\| travada( \|\| semDestino)?\}/, 'toque no prato')
   assert.match(painelCardapio, /disabled: !situacao\.vendavel \|\| !doToque \|\| travada/, 'arrasto do prato')
-  assert.match(painelCardapio, /disabled=\{!situacao\.vendavel \|\| !p\.disponivel \|\| travada\}/, 'porção')
+  assert.match(painelCardapio, /disabled=\{!situacao\.vendavel \|\| !p\.disponivel \|\| travada( \|\| semDestino)?\}/, 'porção')
   assert.equal(painelCardapio.split('{!travada && (').length - 1, 3, 'o "+" do prato e os dois "−" somem')
   assert.match(painelCardapio, /papel === 'escolher' && travada && <output className=\{css\.comandaTravada\}>\{LINHA_COMANDA_TRAVADA\}<\/output>/)
 })

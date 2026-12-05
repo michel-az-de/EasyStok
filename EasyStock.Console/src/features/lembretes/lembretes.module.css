@@ -7,6 +7,9 @@ button.sino {
   position: relative; padding: 0; width: var(--toque); height: var(--toque);
   display: grid; place-items: center;
 }
+/* #3419: com o rótulo à vista (topo do Atendimento), ícone e texto lado a lado, como os outros comandos do topo. */
+button.sino.comRotulo { width: auto; grid-auto-flow: column; gap: var(--e-2); padding: 0 var(--e-3); }
+button.sino.comRotulo .badge { right: auto; left: calc(var(--e-3) + 14px); }
 .balanca { animation: balancar .4s ease; }
 @keyframes balancar {
   0%, 100% { transform: rotate(0deg); }

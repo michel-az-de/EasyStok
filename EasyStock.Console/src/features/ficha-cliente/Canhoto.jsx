@@ -5,7 +5,7 @@ import { FolhaImpressao } from '../../componentes/FolhaImpressao'
 import { Modal } from '../../componentes/Modal'
 import { impressaoDoPedido } from '../../aplicacao/impressos'
 import { pdfDoCanhoto } from '../../dominio/impressao'
-import { agruparPorLinha, numeroCurto, porcaoForaDoNome } from '../../dominio/pedido'
+import { agruparPorLinha, chaveDaLinha, numeroCurto, porcaoForaDoNome } from '../../dominio/pedido'
 import { Cabecalho } from './Cabecalho'
 import css from './comanda.module.css'
 
@@ -38,7 +38,7 @@ export function PapelCanhoto({
           <span className={css.rotuloGrupo}>{grupo.rotulo}</span>
           <ul className={css.itens}>
             {grupo.itens.map((linha) => (
-              <li className={css.item} key={linha.sku}>
+              <li className={css.item} key={chaveDaLinha(linha)}>
                 <div className={css.linhaItem}>
                   <span className={css.qtd}>{linha.qtd}×</span>
                   <span className={css.corpo}>

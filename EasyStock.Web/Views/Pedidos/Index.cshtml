@@ -1481,7 +1481,13 @@ function novoPedidoModal() {
             if (!(p >= 0)) return 'Preço do item "' + it.nome + '" inválido.';
             return true;
         },
-        podeEnviar() { return this.clienteValido() && this.itensValidos(); },
+        // "Agendar para depois" sem data viraria pedido para agora: trava ate escolher a data ou desmarcar.
+        _motivoAgendamento() {
+            return this.form.agendarAtivo && !this.form.agendadoParaEm
+                ? 'Agendamento: escolha a data e a hora, ou desmarque "Agendar para depois".'
+                : null;
+        },
+        podeEnviar() { return this.clienteValido() && this.itensValidos() && !this._motivoAgendamento(); },
 
         // Lista TODOS os motivos que travam o "Criar pedido", com label por item.
         // Atualiza ao vivo (Alpine) conforme o operador resolve. Tela critica = agilidade:
@@ -1515,6 +1521,8 @@ function novoPedidoModal() {
                         m.push(rotulo + ': preço inválido.');
                 });
             }
+            const agendamento = this._motivoAgendamento();
+            if (agendamento) m.push(agendamento);
             return m;
         },
 
@@ -1596,7 +1604,7 @@ function novoPedidoModal() {
                 const v = this._itemValido(it);
                 if (v !== true) return v;
             }
-            return null; // tudo OK
+            return this._motivoAgendamento(); // null = tudo OK
         },
 
         // ── Submit: orquestração com etapas animadas + console group ──────
@@ -1727,8 +1735,9 @@ function novoPedidoModal() {
 
                 // 3) Pedido — UNICA etapa fatal. Se falhar, abortamos.
                 const usaAvulso = this.form.modo === 'avulso' && !this.form.clienteId;
-                const agendadoUtc = this.form.agendarAtivo && this.form.agendadoParaEm
-                    ? new Date(this.form.agendadoParaEm).toISOString()
+                // Vai a hora digitada, sem fuso: o servidor a le como Brasilia, qualquer que seja o aparelho.
+                const agendadoParaEm = this.form.agendarAtivo && this.form.agendadoParaEm
+                    ? this.form.agendadoParaEm
                     : null;
                 const payload = {
                     clienteId: this.form.clienteId || null,
@@ -1736,7 +1745,7 @@ function novoPedidoModal() {
                     aptAdHoc: usaAvulso ? this.form.aptAdHoc : null,
                     telefoneAdHoc: usaAvulso ? this.form.telefoneAdHoc : null,
                     observacoes: this.form.observacoes,
-                    agendadoParaEm: agendadoUtc,
+                    agendadoParaEm,
                     itens: this._itensReais().map(it => ({
                         nome: it.nome.trim(),
                         quantidade: it.quantidade,

@@ -1,4 +1,5 @@
-﻿using EasyStock.Domain.ValueObjects;
+﻿using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Infra.Postgre.Data.Configurations
 {
@@ -34,9 +35,14 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
                     v => Dinheiro.FromDecimal(v))
                 .HasColumnType("numeric(14,2)");
 
+            // #3545: desconto de primeiro pedido, fixo em reais; a chave é o hash do telefone (uma vez por número).
+            b.Property(p => p.Desconto).HasColumnType("numeric(14,2)").IsRequired().HasDefaultValue(0m);
+            b.Property(p => p.DescontoPrimeiroPedidoChave).HasMaxLength(64);
+
             b.Property(p => p.Observacoes).HasColumnType("text");
             b.Property(p => p.Origem).HasMaxLength(20);
             b.Property(p => p.Canal).HasMaxLength(20);
+            b.Property(p => p.Modalidade).HasDefaultValue(ModalidadeDoPedido.Entrega); // #3466: default no banco, linha antiga lê Entrega
             b.OwnsOne(p => p.OrigemAnuncio, OrigemAnuncioMapeamento.Mapear); // #2928
             b.Property(p => p.MobileOrderId).HasMaxLength(64);
             b.Property(p => p.AvaliacaoSolicitadaEm)
@@ -108,6 +114,11 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
                 .HasDatabaseName("ux_pedidos_empresa_numero_do_dia")
                 .IsUnique()
                 .HasFilter("numero_do_dia IS NOT NULL");
+            // #3545: uma vez por número: pedido cancelado devolve o benefício (Status gravado por StatusPedidoMapper).
+            b.HasIndex(p => new { p.EmpresaId, p.DescontoPrimeiroPedidoChave })
+                .HasDatabaseName("ux_pedidos_empresa_desconto_primeiro_pedido")
+                .IsUnique()
+                .HasFilter("\"DescontoPrimeiroPedidoChave\" IS NOT NULL AND \"Status\" <> 'cancelado'");
             // #1725-10: a lista do console (KdsPedidoQueries) e a de pedidos com status filtram por empresa e status e
             // ordenam pela criação; sem este índice o Postgres lê todos os pedidos da empresa a cada atualização.
             b.HasIndex(p => new { p.EmpresaId, p.Status, p.CriadoEm })

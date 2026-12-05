@@ -90,7 +90,7 @@ public partial class AtendimentoConversasControllerTests
             _enviarUseCase,
             new ReenviarMensagemUseCase(_repositorio, ConfiguracoesPadrao(), resolvedor,
                 new ReservaSmsAtendimento(resolvedor, ReservaSmsOpcoes.Desligada, NullLogger<ReservaSmsAtendimento>.Instance),
-                _unitOfWork, TimeProvider.System),
+                _unitOfWork, TimeProvider.System, Substitute.For<EasyStock.Application.Ports.Output.Atendimento.ICatalogoModelosAtendimento>()),
             new ListarNaoEntreguesUseCase(_repositorio),
             new GerenciarConversaAtendimentoUseCase(_repositorio, _unitOfWork),
             new TransferirConversaUseCase(_repositorio, _atendentes, _unitOfWork),
@@ -1207,6 +1207,9 @@ public partial class AtendimentoConversasControllerTests
 
         public Task<IReadOnlyList<Mensagem>> ListarAguardandoComRespostaComLockAsync(int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<Mensagem>>([]);
+
+        public Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ConversaVencida>>([]);
 
         public Task<IReadOnlyList<MensagemNaoEntregue>> ListarNaoEntreguesAsync(Guid empresaId, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<MensagemNaoEntregue>>(Mensagens

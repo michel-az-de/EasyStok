@@ -1,7 +1,9 @@
 import { caixaDiaDaApi } from './caixaApi'
 import { chamarApi } from './cliente'
+import { contextoCadastro } from './cadastrosApi'
+import { obterResumoDePedidos } from './pedidosCadastroApi'
 
-// Só resumos, sem mensagens, clientes ou alterações. Teto da inbox é explícito.
+// Só resumos e contagens, sem mensagens nem alterações (da fila vêm nome e foto, para os rostos do cartão). Teto da inbox é explícito.
 export async function lerInboxDoHub(sinal) {
   const vistas = new Map()
   for (let pagina = 1; pagina <= 10; pagina += 1) {
@@ -25,6 +27,23 @@ export async function lerCardapioDoHub(sinal) {
   if (!Array.isArray(itens)) throw new Error('Não foi possível conferir o cardápio.')
   return { itens: itens.map((item) => ({ hoje: item.disponivel === true, arquivado: item.arquivado === true, pendencias: item.pendencias ?? [] })) }
 }
+
+// #3459: os números dos atalhos Clientes e Pedidos, com a consulta das telas de destino. Clientes: o total da aba Todas
+// (sem filtro) e as abas "Sem pedido" (`lead`) e "Recompra". Só contagens: a página vem com uma linha e ela é descartada.
+export async function lerClientesDoHub(sinal) {
+  const contexto = contextoCadastro()
+  const contar = async (extra) => {
+    const parametros = new URLSearchParams({ ...(contexto.empresaId ? { empresaId: contexto.empresaId } : {}), page: 1, pageSize: 1, ...extra })
+    const r = await chamarApi(`/api/clientes?${parametros}`, { identidadeEsperada: contexto.identidade, sinal, prazoComCancelamento: true, envelope: true })
+    const total = r?.meta?.totalCount ?? r?.meta?.total
+    if (!Number.isInteger(total)) throw new Error('A contagem de clientes não foi recebida.')
+    return total
+  }
+  const [total, semPedido, recompra] = await Promise.all([contar({}), contar({ relacionamento: 'lead' }), contar({ relacionamento: 'recompra' })])
+  return { total, semPedido, recompra }
+}
+// Pedidos: o resumo do período Hoje da tela Pedidos (a API soma e compara com ontem até esta hora).
+export const lerVendasDoHub = (sinal) => obterResumoDePedidos({ periodo: 'hoje' }, contextoCadastro(), sinal)
 
 export async function lerCaixaDoHub(sinal) {
   const dados = await chamarApi('/api/caixa/dia', { sinal })

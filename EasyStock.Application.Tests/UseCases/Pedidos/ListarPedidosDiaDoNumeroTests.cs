@@ -27,4 +27,26 @@ public class ListarPedidosDiaDoNumeroTests
         lista.Items[0].DataNumero.Should().Be(new DateOnly(2026, 11, 15));
         lista.Items[1].DataNumero.Should().BeNull();
     }
+
+    [Fact]
+    public async Task ListaLevaODescontoDePrimeiroPedido_ComEmSemSinais()
+    {
+        var empresaId = Guid.NewGuid();
+        var comDesconto = Pedido.Criar(empresaId);
+        comDesconto.AplicarDescontoPrimeiroPedido(25m, 10m, "chave");
+        var semDesconto = Pedido.Criar(empresaId);
+        var repo = Substitute.For<IPedidoRepository>();
+        repo.GetByEmpresaAsync(empresaId, 1, 20, Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>(), Arg.Any<DateTime?>(),
+                Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>())
+            .Returns((new[] { comDesconto, semDesconto }.AsEnumerable(), 2));
+        var useCase = new ListarPedidosUseCase(repo, Substitute.For<IPedidosResumoQuery>(), TimeProvider.System);
+
+        foreach (var comSinais in new[] { false, true })
+        {
+            var lista = await useCase.ExecuteAsync(new ListarPedidosQuery(empresaId, ComSinais: comSinais));
+
+            lista.Items[0].Desconto.Should().Be(2.5m);
+            lista.Items[1].Desconto.Should().Be(0m);
+        }
+    }
 }

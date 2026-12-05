@@ -10,6 +10,163 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#3625): `FotosCardapioPublicasControllerTests` dividia um `HttpContext` entre 8 threads
+
+Falhou 1 vez em 2671 no job "Unidade, arquitetura e Inventario" da PR #3622, que só mexia no log de requisição:
+`Largura320_ChamadasSimultaneasOtimizamUmaVez` deu `NullReferenceException` em `DefaultHttpResponse.get_Headers()`,
+chamado por `GetTypedHeaders` em `FotosCardapioPublicasController.Obter`.
+
+- **Por que era flaky:** as 8 chamadas concorrentes usavam o mesmo controller, com um único `DefaultHttpContext`. O
+  `Response.Headers` nasce sob demanda e sem trava, e o `HttpContext` não é thread-safe; o servidor nunca o divide entre
+  requisições. Como as 8 aguardam a mesma `Task` do cache de miniaturas, as continuações rodam em fila numa thread e só
+  se sobrepõem quando uma chamada chega depois de o download terminar, o que só acontece com o pool carregado.
+- **Como se confirmou:** o teste antigo passou 6000 de 6000 em 6 processos paralelos, porque os 100 ms de espera põem
+  as 8 na fila. Sem a espera (chegada atrasada, a condição do CI), a forma antiga falhou 29 vezes em 2000, com a mesma
+  pilha do CI. 8 threads gravando o cabeçalho de cache no mesmo `DefaultHttpContext` deram 145 NRE em 20000 rodadas.
+- **Correção (#3625):** cada chamada recebe o próprio controller e o próprio `HttpContext`, partilhando storage,
+  otimizador e cache de miniaturas. A asserção `Received(1).Optimize` ficou igual. A forma nova passou 2000 de 2000
+  sem a espera e o teste real 1000 de 1000 seguidas.
+- **Lição:** teste de concorrência simula N requisições com N contextos. Objeto por requisição (`HttpContext`,
+  controller) não se divide entre threads; só se divide o que o servidor divide (singleton, cache).
+
+---
+
+## ✅ CORRIGIDO (#3054): a prova-1743 perdia o clique logo depois de arrastar um prato
+
+A `prova-1743-tamanhos-navegador.mjs` caía no job `qualidade` esperando a linha de 1 kg. O produto não mudou.
+
+- **Causa:** ao fim de um arrasto, o `@dnd-kit/core` mantém no `document`, por 50 ms, um ouvinte em captura que para a
+  propagação de todo `click`. A prova clicava em "Somar 1 kg" dentro dessa janela quando o executor era rápido, o
+  clique sumia e a linha nunca aparecia. É a causa da linha da 1743 na tabela do #3221, mais abaixo.
+- **Correção:** depois de soltar, a prova espera um clique de sonda voltar a chegar antes de seguir.
+- **Prova:** com a janela forçada para 800 ms, a prova antiga falha na mesma linha e mensagem, e a nova passa.
+- **Lição:** depois de um arrasto com dnd-kit, o próximo clique da prova precisa esperar o ouvinte sair.
+
+---
+
+## ✅ CORRIGIDO (#3497): a medida da fila (B2) media antes da rolagem e a prova do Assistente móvel travava no `goto`
+
+Os dois defeitos eram das provas. O produto não mudou.
+
+### `prova-3381-medida.mjs`, B2: "cartão aberto inteiro na fila (topo 212, fundo -27)"
+
+- **Runs:** 46328449240 (1440x640) e 46329556111 (1280x560, topo 132). A queda dos runs 46291520462 e 46237159708 não
+  imprimiu o item; não dá para afirmar que era a mesma.
+- **Causa:** a prova clicava no cartão e media 900 ms depois, contados do clique. A fila só pede a rolagem (`scrollBy`
+  suave) depois de o React desenhar a conversa, e a rolagem anda quadros depois. `-27` com topo 132 ou 212 é a posição de
+  antes do clique, medida na própria prova: nada tinha rolado ainda.
+- **Medido:** entre o clique e o `scrollBy`, de 127 ms a 1,2 s (primeira abertura) com a máquina livre e de 1 a 9 s com a CPU da página 6 a 12
+  vezes mais lenta. Em todas as medidas a rolagem aconteceu e o cartão ficou inteiro (`fundo 1`); a ordem e a altura do
+  cartão não mudaram.
+- **Não reproduzida só com lentidão:** a prova antiga passou 20 de 20 com a CPU 4 e 6 vezes mais lenta. Ela caiu com a
+  mensagem exata do CI, nas duas telas, com o `scrollBy` da fila atrasado em 1,5 s (fora do commit). O atraso do CI não
+  foi medido lá.
+- **Correção:** espera o cartão clicado ficar aberto (até 30 s) e inteiro (até 5 s), deixa assentar 500 ms e só então
+  mede. A exigência é a mesma (`topo >= 0` e `fundo >= 0`). Com o atraso em 1,5 s e 4 s passa; em 6 s ou sem rolagem
+  nenhuma, reprova com a mensagem de antes.
+- **O que a prova deixou de cobrar:** o prazo implícito de 900 ms para abrir e rolar. Abertura lenta não reprova mais;
+  aparece em `abriuEm`.
+- **Depois:** com a CPU 6 vezes mais lenta, 10 de 10 execuções passaram (20 medidas); a conversa abriu entre 1,7 e 12,3 s
+  e o cartão já estava inteiro até 8 ms depois.
+- **Quando reabrir:** se cair de novo, olhe `abriuEm` e `inteiroEm` na linha `B2`. `inteiroEm` perto de 5000 é cartão que
+  não rolou: investigue a tela (`PainelConversas.jsx`), não o prazo.
+
+### `prova-assistente-movel.mjs`: "page.goto: Timeout 10000ms exceeded"
+
+- **Run:** 46331020196. Os `ECONNREFUSED 127.0.0.1:5245` do mesmo log aparecem também nas execuções verdes: é o proxy
+  sem a API, não tem relação.
+- **Causa:** a prova grava o `index.html` da cena em `.build/` e abre em seguida. O Vite compartilhado percebe a gravação
+  e manda `full-reload` para a página que está carregando. Os pedidos de módulo da página anterior ficam sem resposta
+  para o Playwright, o `networkidle` não chega e o `goto` estoura, com a tela já desenhada.
+- **Medido:** o aviso chega entre 300 e 440 ms. Local, presa em 2 núcleos, a prova antiga caiu 6 em 30 voltas do
+  `rodar-provas`; nas capturas, de 4 a 19 módulos pendentes, nenhum respondido, e `readyState complete`.
+- **Hipótese refutada:** Vite frio estourando o prazo. A carga normal leva cerca de 1 s e a que cai não termina; prazo
+  maior não resolve.
+- **Correção:** a prova não usa HMR, então o WebSocket do Vite morre no contexto dela (`routeWebSocket` sem
+  `connectToServer`). Prazo e asserções iguais.
+- **Depois:** nas mesmas condições, 30 de 30 voltas passaram, com 120 navegações e nenhum `full-reload` recebido.
+- **Pode repetir em outra prova:** gravar a cena em pasta vigiada e abrir com `networkidle` logo depois tem a mesma
+  corrida.
+
+---
+
+## ✅ CORRIGIDO (#3497): a prova do sino perdia a aba do Ctrl+clique e o grupo Hoje na virada do dia
+
+A `prova-3394-avisos-no-sino.mjs` caía no job `qualidade` por dois motivos, ambos da prova. O produto não mudou.
+
+### Passo 9c: "o Ctrl+clique chegou ao link, mas nenhuma aba abriu em 10 s"
+
+- **Causa:** corrida no evento `page` do Playwright 1.62.1 (Chromium 151). Na volta que falha, a aba nova responde o
+  primeiro `Page.getFrameTree` com a URL vazia; o Playwright então espera um `Page.frameNavigated`, que não chega
+  naquela sessão. Na volta comparada que passou, a resposta foi `about:blank`, que ele aceita na hora.
+- **Medido:** laço só do passo 9, CPU da página 20 vezes mais lenta, máquina carregada, três execuções: caiu na volta 2
+  (1 em 15), na 11 e na 3. Sem estrangular, 12 de 12 abriram. Nas falhas rastreadas, o navegador pediu a aba
+  (`newTab`, `anchorClick`) e criou o alvo; na última, recebeu 200 e carregou `#/m/producao/perdas`, e o evento
+  `page` não saiu em 25 s. O CI não guarda o protocolo: a corrida foi observada localmente, não lá.
+- **Hipótese refutada:** o React tirar o `<a>` antes da ação padrão não impede a aba. Página mínima, retirada síncrona ou
+  em microtarefa: 10 de 10 abas em cada. No Console, o link já estava fora do DOM na volta que passou e na que falhou.
+- **Como reproduzir (fora do commit):** um `--import` que embrulha `JSON.parse` e, na primeira aba que o Playwright não
+  criou, entrega o `getFrameTree` com URL vazia e descarta o `Page.frameNavigated` dela derruba a prova antiga com a
+  mensagem do CI. Só a URL vazia não basta: numa execução em que a aba respondeu vazio por conta própria, ela passou.
+- **Correção:** o 9c procura nos alvos do DevTools (`Target.getTargets`) uma aba nova com o endereço do link, em até
+  10 s, e a fecha por lá. A asserção agora confere também o endereço.
+- **Isto substitui o "Quando reabrir" da #3413.** Se o 9c cair com "não abriu ... noutra aba", o navegador não abriu a
+  aba: olhe o produto. Outra prova que dependa de `waitForEvent('page')` ou `'popup'` pode sofrer a mesma corrida.
+
+### Passo 1: o grupo "Hoje" não aparece nos primeiros minutos do dia
+
+- **Causa:** os avisos eram datados pelo relógio real (`minutosAtras(3)`). Nos 3 primeiros minutos do dia (UTC no CI,
+  run 46325001310) o mais novo caía em Ontem.
+- **Como reproduzir (fora do commit):** relógio parado em 00:01 no Node e no navegador: a espera do título "Hoje" estoura.
+- **Correção:** relógio parado às 15:00 de hoje nos dois lados; os avisos que chegam durante a prova seguem em ordem.
+
+---
+
+## ⚠️ TOLERADO (#3488): provas 3339-envio-duplo e 3381-medida falharam 1 vez no job qualidade
+
+Duas provas falharam na mesma execução do job `qualidade` (workflow `console`), em 29/11/2026. Na reexecução do mesmo commit, as duas passaram. A causa não foi investigada.
+
+- **Quando promover a corrigir:** segunda falha de qualquer das duas provas abre correção.
+- **3381-medida:** promovida e corrigida na #3497 (entrada acima). A 3339 segue tolerada.
+
+| Execução | Commit | Prova e linha | Erro |
+|---|---|---|---|
+| run 46235436889, 1ª tentativa | `936fbdc06` | `prova-3339-envio-duplo.mjs` (linha não aparece no log) | `b. o duplo clique em Enviar não pede o microfone`: "o microfone foi pedido 1 vez(es)  1 !== 0" |
+| run 46235436889, 1ª tentativa | `936fbdc06` | `prova-3381-medida.mjs` (linha não aparece no log) | `FALHA prova-3381-medida.mjs (código 1)`; a linha do erro não aparece no log |
+
+---
+
+## ✅ CORRIGIDO (#3413): o prazo do Ctrl+clique da prova do sino contava antes do clique
+
+A `prova-3394-avisos-no-sino.mjs` caiu 1 vez no passo 9c (linha 449 naquele commit), com "o Ctrl+clique não abriu
+outra aba: o clique foi barrado". Foi no job `qualidade` da PR #3410, em d016a72e1 (run 46145588861, tentativa 1). Esse
+commit só mexia em docs, e a suíte levou 853 s. A tentativa 2 do mesmo SHA passou, e o commit anterior da PR (a784f1bfb)
+também.
+
+- **Causa mais provável:** a espera da aba nova (`context.waitForEvent('page', { timeout: 3000 })`) era armada antes
+  do clique, para não perder o evento, e o prazo contava dali. O próprio clique, porém, espera o link ficar clicável, e
+  num runner lento isso pode passar de 3 s. A espera estourava com a aba a caminho, e o `.catch(() => null)` virava a
+  mensagem "o clique foi barrado", que culpa o produto. O `abrirDestino` do `SinoDaSessao` não chama `preventDefault`
+  com Ctrl, Cmd, Shift ou Alt. O log do CI não tem os tempos de cada passo, então o mecanismo foi reproduzido, não
+  observado lá.
+- **Hipótese refutada:** pela documentação, o evento `page` só sairia depois que o documento da aba nova respondesse,
+  o que faria a lentidão do Vite pesar. Medido com o documento segurado 4 s por uma rota, o evento chegou em cerca de
+  100 ms, com `about:blank`. O Vite não entra na conta. Com a CPU da página estrangulada 20 e 60 vezes, a aba chegou em
+  menos de 0,6 s.
+- **Como foi reproduzido:** com o link oculto por 3,5 s antes do clique (Red temporário, fora do commit), o clique
+  terminou em 4,0 s, leu o aviso (`PATCH e3`), e a prova caiu com a mensagem do CI.
+- **Correção:** a espera continua armada antes do clique, mas sem prazo próprio (`timeout: 0`, com `.catch` para o
+  fechamento do contexto). O prazo de 10 s só começa depois que o clique termina. Com o link oculto por 3,5 s e por
+  25 s, a prova passa (34,6 s e 54,8 s). Com um `preventDefault` posto no link (Red temporário), ela cai com a mensagem
+  nova. Sem atraso, passou 3 de 3 vezes localmente, entre 30 e 35 s. As esperas de 3 s do 9e (Ctrl+Enter e
+  Shift+clique) ficam como estão: não têm assert sobre a aba, e `destinos.context.close()` fecha a que sobrar.
+- **Quando reabrir:** se o 9c cair com "nenhuma aba abriu em 10 s", trate como regressão do produto até prova em
+  contrário. O Playwright só termina o clique depois de confirmar que o link o recebe, e a aba chega em menos de 1 s.
+  Comece por um `preventDefault` no ramo das teclas modificadoras do `abrirDestino`. Esse ramo lê o aviso antes de
+  retornar, então "o aviso foi lido" não inocenta o produto.
+
+---
+
 ## ✅ CORRIGIDO (#3398): provas do Atendimento passavam do teto de 180 s do `rodar-provas` no CI
 
 O job `qualidade` do workflow `console` caiu com código 143 (`[estourou 180s]`) na `prova-3386-r9.mjs` e na
@@ -268,22 +425,45 @@ falha não foi guardada. Isolado, o teste passou 3 de 3.
 
 ---
 
-## ⚠️ TOLERADO: prova do hub não vê a troca de ordem depois do arrasto por toque
+## ✅ CORRIGIDO (#3431): prova do hub não via a troca de ordem depois do arrasto por toque
 
-Visto em `EasyStock.Console/ferramentas/prova-hub-navegador.mjs:161`, no job `qualidade` da PR #2616
-(run 43667676409, head `276a3b392`). A tentativa 1 falhou com `page.waitForFunction: Timeout 30000ms
-exceeded`, logo depois do log "Produção movido para a posição 2 de 6". O rerun do mesmo job no mesmo SHA
-passou, e localmente a prova passou 4 de 4 vezes nesse head. A PR não toca `features/hall`.
+Visto em `EasyStock.Console/ferramentas/prova-hub-navegador.mjs:161`, no job `qualidade` da PR #2616 (run
+43667676409, head `276a3b392`): `page.waitForFunction: Timeout 30000ms exceeded`, logo depois do log "Produção movido
+para a posição 2 de 6". Em 28/11/2026 reapareceu na mesma espera (`:171`): master `c783b0345` 1 em 15 rodadas
+isoladas, branch da PR #3430 2 em 12 e 1 vez no `npm run qualidade`.
 
-- **Por que é flaky:** causa não confirmada. A prova usa `page.clock` falso, e o arrasto por toque
-  depende de timers e quadros. A suspeita é que, com o runner carregado, a reordenação só aplique depois
-  de um `runFor` que vem depois da espera da linha 161.
-- **Como confirmar:** rerun do job no mesmo SHA. Para reproduzir, rodar a prova com CPU limitada
-  (`cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })`) e ver se a espera expira.
-- **Por que não foi corrigido:** apareceu uma vez, numa PR fora do hall. Corrigir sem reproduzir
-  seria chute.
-- **Quando promover a "corrigir":** na segunda falha em qualquer branch, ou se reproduzir com CPU
-  limitada.
+- **Causa:** a falha não estava no toque, e sim no segundo passo de teclado, 13 linhas antes. O `KeyboardSensor` do
+  dnd-kit 6.3.1 só liga o ouvinte de teclas num `setTimeout` depois de pegar o item (`attach` em `core.esm.js`). A prova
+  usa `page.clock` falso. Com a máquina carregada, o `ArrowDown` e o `Escape` chegavam antes desse timer e se perdiam.
+  O arrasto de teclado ficava preso, e o dnd-kit não começa outro arrasto com um ativo, então o toque era ignorado. A
+  `assert.deepEqual(ordem, teclado)` passava sem provar nada, porque nada tinha mudado.
+- **Hipótese refutada:** a suspeita era que a reordenação só aplicasse depois de um `runFor` posterior à espera. Na
+  falha, um `runFor(60)` extra não muda a ordem. Só limitar a CPU da página (`Emulation.setCPUThrottlingRate` com rate
+  6, 20 e 40) também não reproduz: deu 9 ok em 9. Hipótese, sem medição: a página lenta atrasa o timer e as teclas
+  por igual.
+- **Como foi reproduzido:**
+  - Com 14 processos `node -e "for(;;){}"` numa máquina de 12 núcleos, a prova original falhou 1 vez em 12. O
+    diagnóstico mostrou o anúncio "Cozinha sobre a posição 1 de 6" e `aria-pressed="true"` 8 s depois do `touchEnd`.
+  - Com o relógio falso parado nesse passo, a falha sai com a mesma assinatura: 2 falhas em 7. Para repetir, ponha
+    `await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1))` logo depois de `const teclado = await
+    ordem(page)` e `await page.clock.resume()` logo antes de `assert.deepEqual(await ordem(page), teclado)`.
+  - Mandar os 12 `touchMove` sem esperar cada um mostrou uma segunda corrida: 2 falhas em 3, com "Cozinha solto na
+    posição 1". O `touchEnd` chegava antes do render do `over`, e o dnd-kit soltava o cartão sobre ele mesmo.
+- **Correção (só na prova):**
+  - `pegarPeloTeclado` espera o `aria-pressed` e roda `clock.runFor(1)`, que solta o timer do sensor.
+  - O segundo passo espera "sobre a posição 2" antes do Escape e espera o arrasto terminar antes de comparar a ordem.
+    Agora prova que o Escape desfaz um movimento de fato.
+  - O toque espera "sobre a posição 2" antes do `touchEnd`.
+  - `PROVA_CPU_LENTA=6` limita a CPU da página. Não reproduz a falha (ver acima); serve só para conferir que a
+    prova aguenta a página lenta.
+- **Prova:**
+  - A que conta: com a correção, a prova passou 10 de 10 nas duas condições de Red (relógio parado e toques em
+    rajada). Sem o `runFor(1)`, ela volta a travar em "sobre a posição 1".
+  - Indício, não prova (com 1 falha em 12, a antiga passaria 12 de 12 em cerca de 35% das vezes): sob a mesma carga
+    de 14 processos, 12 de 12. Em rodadas isoladas, 20 de 20 sem limite e 20 de 20 com `PROVA_CPU_LENTA=6`.
+- **Quando reabrir:** se uma espera de anúncio do hub estourar, confira primeiro se o `aria-pressed` sobrou de outro
+  arrasto. Na troca de versão do dnd-kit, confira se o `KeyboardSensor` ainda liga o ouvinte num `setTimeout`. Se
+  deixou de ligar, o `runFor(1)` sobra, mas não quebra nada.
 
 ---
 

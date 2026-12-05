@@ -37,6 +37,10 @@
 .acoesReceita > :last-child { margin-left: auto; }
 .editorReceita { width: 100%; padding-top: var(--e-4); border-top: var(--b-1) solid var(--linha); }
 .descricao { margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); max-width: 70ch; line-height: var(--lh-corpo); }
+/* #3490: contagem e explicação juntas usam a largura toda: uma linha em 1366. */
+.descricao.comContagem { max-width: none; }
+/* No celular a frase inteira cabe em quase a mesma altura: letra miúda e linha compacta. */
+@media (max-width: 700px) { .descricao.comContagem { font-size: var(--t-micro); line-height: var(--lh-compacto); } }
 .aviso {
   margin: 0; padding: var(--e-2) var(--e-3); border-radius: var(--r-2);
   background: var(--alerta-pastel); color: var(--alerta); font-size: var(--t-apoio);
@@ -92,7 +96,7 @@
 /* #2258 (auditoria P5): dentro do modal o formulário não repete o recuo do corpo; o conteúdo alinha com o título. */
 .formulario.cadastroInsumo, .formulario.ajusteInsumo { padding: 0; background: transparent; }
 .ajusteInsumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ajusteEstoque { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.ajusteEstoque { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
 .lancamentoPerda { grid-template-columns: minmax(0, 2fr) minmax(0, .8fr) minmax(0, 1.2fr); }
 .linhaCompleta { grid-column: 1 / -1; flex-basis: 100%; }
 /* #2363: "Paguei R$ __ por __ [kg]" numa linha; em tela estreita o preço fica sozinho em cima. */
@@ -143,3 +147,50 @@
   .acoes > button { padding-inline: var(--e-2); }
 }
 .linkBotao { text-decoration: none; }
+
+/* #3491: categorias em cartões lado a lado, cada um com a própria altura. */
+.lista:has(> .linhaCategoria) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--e-2); align-items: start; background: transparent; overflow: visible; }
+.lista > .linhaCategoria { border: var(--b-1) solid var(--linha); border-radius: var(--r-2); }
+.lista > .linhaCategoria:not(:focus-within) { background: var(--papel); }
+/* #3569: no cartão (420px) as ações em `auto` tomavam a largura e o nome ficava em coluna de 1 caractere. Nome, estado e ações empilham. */
+.lista > .linhaCategoria { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'resumo' 'estados' 'acoes'; }
+.lista > .linhaCategoria > .acoes { margin-left: 0; padding-top: var(--e-2); }
+
+/* #3556: a janela da receita, densa. A decisão e as ações ficam presas no pé da área que rola na janela. */
+.editorReceita { gap: var(--e-3); }
+.editorReceita input, .editorReceita select, .fimDaReceita > button { scroll-margin-bottom: 13rem; }
+.listaFormularios > .linhaReceita { padding: var(--e-2) 0; }
+.linhaReceita > .rodapeForm { margin-top: 0; padding-top: var(--e-1); }
+.numerosDaLinha { display: flex; flex-wrap: wrap; column-gap: var(--e-3); font-variant-numeric: tabular-nums; }
+.acoesDosInsumos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
+.novoInsumoDaReceita { padding-top: var(--e-3); border-top: var(--b-1) solid var(--linha); }
+.rodapeDaReceita { position: sticky; bottom: calc(-1 * var(--e-5)); z-index: 1; display: grid; gap: var(--e-2); padding: var(--e-2) 0 var(--e-3); background: var(--papel); border-top: var(--b-1) solid var(--linha); }
+/* No computador a margem desejada divide a linha com os quatro números, e as notas ficam logo abaixo. */
+.decisao { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--e-1) var(--e-5); }
+.decisao dl { display: grid; grid-template-columns: repeat(4, auto); gap: var(--e-2) var(--e-4); margin: 0; }
+.decisao dt { font-size: var(--t-micro); color: var(--tinta-3); line-height: var(--lh-compacto); }
+.decisao dd { margin: 0; font-size: var(--t-corpo); font-weight: 750; font-variant-numeric: tabular-nums; }
+.notasDaDecisao { grid-column: 1 / -1; display: flex; flex-wrap: wrap; column-gap: var(--e-3); }
+.notasDaDecisao > p, .margemDesejada > p { margin: 0; font-size: var(--t-micro); color: var(--tinta-2); }
+.margemDesejada { display: flex; align-items: flex-end; gap: var(--e-2); min-width: 0; }
+.margemDesejada > :first-child { flex: none; }
+.margemDesejada label { margin-bottom: var(--e-1); color: var(--tinta-3); font-size: var(--t-micro); font-weight: 400; }
+.margemDesejada input { width: 6rem; }
+.margemDesejada > p { display: flex; align-items: center; min-height: var(--toque); font-variant-numeric: tabular-nums; }
+.acoesDoRodape { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
+.acoesDoRodape > :last-child { margin-left: auto; }
+.fimDaReceita { display: grid; justify-items: start; gap: var(--e-2); }
+.leituraDaReceita { justify-items: start; text-align: left; }
+.leituraDaReceita > ul { justify-self: stretch; }
+/* O mesmo corte do `useTamanhoTela`, que decide o que fica preso no telefone. */
+@media (max-width: 759px) {
+  .rodapeDaReceita { bottom: calc(-1 * var(--e-4)); gap: var(--e-1); padding-bottom: var(--e-2); }
+  .decisao { grid-template-columns: minmax(0, 1fr); }
+  .decisao dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-1) var(--e-2); }
+  .acoesDoRodape > :last-child { flex: 1; }
+}
+/* Em tela baixa (celular deitado) o pé preso cobriria a receita: ele acompanha a rolagem. */
+@media (max-height: 560px) {
+  .rodapeDaReceita { position: static; }
+  .editorReceita input, .editorReceita select { scroll-margin-bottom: 0; }
+}

@@ -20,7 +20,7 @@ import { numeroCurto, pedidoEncerrado } from './pedido.js'
 import { rotuloDoPedido } from './rotulos.js'
 import { MOTIVO_PERGUNTA_FORA_DO_ROTEIRO, ehPerguntaSemResposta, mensagensSemRespostaReal, ultimaFala } from './mensagem.js'
 import { minutosAbertos } from './funcionamento.js'
-import { INTENCOES, classificarIntencao, itemDaRestricao, sinalDoCliente } from './agente.js'
+import { INTENCOES, classificarIntencao, itemDaRestricao, restricaoForte, sinalDoCliente } from './agente.js'
 
 export const MODOS = {
   LIGADO: 'ligado',
@@ -307,7 +307,8 @@ function esperaDoCliente(conversa, agora, pausado = true, expediente = null) {
     chave: 'esperando',
     estourado: true,
     rotulo: 'Esperando você',
-    tom: 'perigo',
+    // #3436: esperar é atenção (âmbar), não risco; o vermelho fica para a restrição e o problema no pedido.
+    tom: 'aviso',
     // Minuto cru acima de uma hora nunca mais (seção 1): "duracao" já sabe
     // virar "1 h 12", "23 h" ou "2 d".
     texto: `Cliente falou por último e espera ${duracao(agora - new Date(ultima.em).getTime())}`,
@@ -421,20 +422,35 @@ const COBRANCA_SEM_PAGAMENTO = ['aguardando', 'expirada']
 
 // #3381: o aviso diz o que evitar ("Sem lactose: confira os ingredientes"), curto para caber sem corte no cabeçalho;
 // o motivo inteiro fica em `detalhe` (title e leitor de tela). Sem item reconhecido, o texto genérico de sempre.
-export function avisoDeRestricao(item) {
-  const base = { chave: 'restricao', rotulo: 'Restrição alimentar', tom: 'aviso' }
+// #3436: é risco à saúde, então `perigo` (vermelho), acima da espera em âmbar. Pergunta de ingrediente e verbo
+// sem palavra de saúde ("não pode comer glúten"; revisão da PR #3448) ficam em `aviso`.
+export function avisoDeRestricao(item, forte = true) {
+  const base = { chave: 'restricao', rotulo: 'Restrição alimentar', tom: forte ? 'perigo' : 'aviso' }
   if (!item) return { ...base, texto: MOTIVO_POR_INTENCAO.restricao }
   return { ...base, texto: `Sem ${item}: confira os ingredientes`, detalhe: MOTIVO_POR_INTENCAO.restricao }
 }
 
+// #3436: a restrição alimentar está nas falas do cliente ainda sem resposta real. É o que sobe acima do
+// prazo estourado na fila; um "ok, obrigada" depois da resposta não conta, nem pergunta de ingrediente ou verbo
+// sem palavra de saúde (revisão da PR #3448). O risco se lê desde a reabertura, como o tom: a alérgica já
+// respondida que pergunta "o risoto leva?" sobe de novo.
+// #3374 (r2): a restrição vale para o pedido depois da resposta; fica com a conversa aberta, lida desde a última reabertura (#1600).
+const falasDesdeReabertura = (conversa) => {
+  const todas = conversa.mensagens ?? []
+  return todas.slice(todas.findLastIndex((m) => m.reabertura) + 1).filter((m) => m.texto)
+}
+export function restricaoSemResposta(conversa) {
+  const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
+  return pendentes.length > 0 && sinalDoCliente({ ...conversa, mensagens: pendentes }).paraDona === 'restricao'
+    && restricaoForte({ mensagens: falasDesdeReabertura(conversa) })
+}
+
 export function sinalUrgente(conversa, agora) {
   const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
-  // #3374 (r2): a restrição vale para o pedido depois da resposta; fica com a conversa aberta, lida desde a última reabertura (#1600).
-  const todas = conversa.mensagens ?? []
-  const desde = todas.findLastIndex((m) => m.reabertura) + 1
-  const comTexto = todas.slice(desde).filter((m) => m.texto)
+  const comTexto = falasDesdeReabertura(conversa)
   const restricaoDita = comTexto.length > 0 && sinalDoCliente({ ...conversa, mensagens: comTexto }).paraDona === 'restricao'
-  const restricao = avisoDeRestricao(restricaoDita ? itemDaRestricao({ mensagens: comTexto }) : null)
+  const restricao = avisoDeRestricao(restricaoDita ? itemDaRestricao({ mensagens: comTexto }) : null,
+    restricaoForte({ mensagens: comTexto }))
   if (pendentes.length === 0) return restricaoDita ? restricao : null
   const pedido = conversa.pedido
   const { paraDona, textoParaDona, alegaPagamento } = sinalDoCliente({ ...conversa, mensagens: pendentes })
@@ -500,16 +516,20 @@ function leituraDaPergunta(mensagem) {
 // e bloqueada saem antes de tudo (a lista de cima nunca as mostra, então o chip não pode contá-las). No
 // modo API o servidor manda primeiro: a passagem que ele gravou vence, e a pausa vem da situação da
 // conversa (`pausaDaConversa`), não do que o chamador supõe. A leitura de texto do navegador
-// (`sinalUrgente`, o classificador do agente) só entra depois, onde o servidor não escalou.
+// (`sinalUrgente`, o classificador do agente) só entra depois, onde o servidor não escalou. A exceção é a
+// restrição alimentar declarada e sem resposta (#3486): ela vence a passagem, cujo motivo segue na faixa da conversa.
 export function motivoDePrecisar(conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) {
   if (!conversa) return null
   if (foraDeAlcance(conversa)) return null
   // #3339 (R2F-03): o motivo genérico "Pergunta fora do roteiro" não vence um sinal específico
-  // (cobrança, devolução, valor). Só cede a eles; qualquer outro motivo da passagem segue na frente.
+  // (cobrança, devolução, valor). Só cede a eles; outro motivo da passagem segue na frente, salvo a
+  // restrição declarada e sem resposta (#3486).
   const passagem = passagemPendente(conversa)
     ? { chave: 'passagem', rotulo: 'Precisa de você', tom: 'aviso', texto: conversa.passagem.motivo ?? MOTIVO_PADRAO }
     : null
-  if (passagem && passagem.texto !== MOTIVO_PERGUNTA_FORA_DO_ROTEIRO) return passagem
+  if (passagem && passagem.texto !== MOTIVO_PERGUNTA_FORA_DO_ROTEIRO) {
+    return (restricaoSemResposta(conversa) && sinalUrgente(conversa, agora)) || passagem
+  }
   return aguardandoAbertura(conversa, aberta)
     ?? ocorrenciaPendente(conversa)
     ?? sinalUrgente(conversa, agora)

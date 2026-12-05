@@ -60,8 +60,8 @@ confere('1  o Sair mora no menu do avatar: trilho do Balcão, trilho dos módulo
 })
 confere('1  com o trilho à vista a barra do módulo não repete Sair nem os links do trilho; sem ele, o Sair fica na barra', () => {
   const css = fonte('features/hall/moldura.module.css')
-  assert.match(css, /@media \(min-width: 1101px\) \{\s*\.barra \.contaNaBarra, \.contexto > a\.voltar, \.acoes > :global\(\[data-ajuda-console\]\) \{ display: none; \}/) // #2258 (auditoria A9): a conta da barra substitui o Sair solto
-  assert.match(css, /@media \(max-width: 1100px\) \{\s*\.lateral > nav \{ display: none; \}/)
+  assert.match(css, /@media \(min-width: 1180px\) \{\s*\.barra \.contaNaBarra, \.contexto > a\.voltar, \.acoes > :global\(\[data-ajuda-console\]\) \{ display: none; \}/) // #2258 (auditoria A9): a conta da barra substitui o Sair solto
+  assert.match(css, /@media \(max-width: 1179px\) \{\s*\.lateral > nav \{ display: none; \}/)
   assert.match(fonte('features/hall/MolduraDoModulo.jsx'), /<div className=\{css\.contaNaBarra\}>\s*<MenuDaConta/)
 })
 confere('1  o tema do trilho do Balcão vai para o menu da conta (em 1280x720 o trilho passava de 720 px)', () => {
@@ -107,7 +107,7 @@ confere('3  o item do Balcão no trilho tem o nome e o ícone do módulo, como n
   // #3004: o item vem de `itensDoTrilho` (módulo + nome) e o `TrilhoDoConsole` desenha o ícone do módulo e o rótulo.
   const trilho = fonte('features/hall/TrilhoDoConsole.jsx')
   assert.match(trilho, /<IconeDoModulo modulo=\{item\.modulo\} telaId=\{item\.telaId\} tamanho=\{24\} \/>/)
-  assert.match(trilho, /\{icone\}<span>\{item\.rotulo\}<\/span>/)
+  assert.match(trilho, /tamanho=\{24\} \/><span>\{item\.rotulo\}<\/span>/)
   assert.match(fonte('dominio/trilhoDoConsole.js'), /id: modulo\.id, rotulo: ROTULO_CURTO\[modulo\.id\] \?\? modulo\.nome, nome: modulo\.nome, modulo,/)
   assert.doesNotMatch(fonte('app/Moldura.jsx'), /<span>Balcão<\/span>/)
 })
@@ -154,7 +154,8 @@ confere('4  faixa de modo: estado inteiro, Assumir à vista e demais ações no 
   const barra = fonte('features/atendimento/BarraModo.jsx')
   // #2185: o motivo da passagem fica à vista; a frase que só repete a pílula é para o leitor de tela.
   // #3384 (r4 P1-3): a frase da restrição ganha o tom de aviso; fora da vista continua só para o leitor de tela.
-  assert.match(barra, /className=\{!mostrarLinha \? 'sr' : resumo\.motivo === 'restricao' \? `\$\{css\.modoTexto\} \$\{css\.modoTextoAviso\}` : css\.modoTexto\}/)
+  // #3436: a frase da restrição ganha `.modoTextoRisco` (vermelho) quando o tom é perigo.
+  assert.match(barra, /className=\{!mostrarLinha \? 'sr' : resumo\.motivo === 'restricao' \? `\$\{css\.modoTexto\} \$\{css\.modoTextoAviso\}\$\{resumo\.tom === 'perigo' \? ` \$\{css\.modoTextoRisco\}` : ''\}` : css\.modoTexto\}/)
   // #3234 (C5): a regra da frase mora em apresentacaoDoModo, que também decide o selo no cabeçalho.
   assert.match(fonte('dominio/resumoDoModo.js'), /const mostrarLinha = semAssistente \|\| resumo\.chave === MODOS\.COM_VOCE/)
   assert.match(barra, /apresentacaoDoModo\(conversa, pausado, bloqueada/)

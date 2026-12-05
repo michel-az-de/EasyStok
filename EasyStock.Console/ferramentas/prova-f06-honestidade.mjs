@@ -126,7 +126,7 @@ function montar() {
   const rotas = chamadas.map((c) => `${c.metodo} ${c.url}`)
   confere('Encerrar manda a despedida pelo envio real', rotas[0] === 'POST /api/atendimento/conversas/c1/mensagens'
     && JSON.parse(chamadas[0].corpo).texto === 'Obrigada!', rotas.join(', '))
-  confere('Encerrar faz POST .../c1/encerrar', rotas.includes('POST /api/atendimento/conversas/c1/encerrar'), rotas.join(', ') || 'nenhuma chamada')
+  confere('Encerrar faz POST .../c1/encerrar', rotas.includes('POST /api/atendimento/conversas/c1/encerrar?despedidaNoConsole=true'), rotas.join(', ') || 'nenhuma chamada')
   confere('Encerrar não grava resumo local nem e-mail simulado', !despachos.some((d) => d.tipo === acao.ENCERRAR_COM_RESUMO),
     despachos.map((d) => d.tipo).join(', '))
 }
@@ -135,7 +135,7 @@ function montar() {
   chamadas.length = 0
   api.encerrarComResumo('c1', AGORA, { enviarMensagem: false, textoMensagem: 'Obrigada!' })
   await esvaziar()
-  confere('Encerrar sem despedida não manda mensagem', chamadas.length === 1 && chamadas[0].url.endsWith('/c1/encerrar'),
+  confere('Encerrar sem despedida não manda mensagem', chamadas.length === 1 && chamadas[0].url.endsWith('/c1/encerrar?despedidaNoConsole=true'),
     chamadas.map((c) => c.url).join(', '))
 }
 

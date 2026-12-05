@@ -117,11 +117,7 @@ export const podeRegistrarPerda = (lote) => Boolean(lote?.vencido && lote.itemEs
 // #2081 (A8): só o lote que tem etiquetas no EasyStok reimprime. O do aparelho imprime no aparelho.
 export const podeReimprimir = (lote) => Boolean(lote?.id) && !lote.deAparelho
 
-// #2081 (A16): "Lasanha 1 kg" com a porção "1 kg" embaixo dizia a mesma coisa duas vezes.
-export const porcaoQueNaoRepete = (nome, porcao) => {
-  const p = String(porcao ?? '').trim()
-  return p && !String(nome ?? '').trim().toLowerCase().endsWith(p.toLowerCase()) ? p : ''
-}
+export { porcaoQueNaoRepete } from '../dominio/opcoesDoCartao'
 
 // M1.4d (#1542): em prato com porções o saldo é de cada porção, então a contagem também. Só entra
 // porção que já tem lote (a contagem cai nos lotes dela; sem lote, quem cria é a produção); o que

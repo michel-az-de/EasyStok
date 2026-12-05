@@ -31,6 +31,23 @@ public class CaminhoDoLogTests
     }
 
     [Fact]
+    public void Webhook_que_falhou_registra_o_molde_guardado_pelo_handler_de_excecao()
+    {
+        // #3621: o UseExceptionHandler abaixo do log limpa o endpoint antes de o log ser montado; o molde
+        // segue no IExceptionHandlerFeature.
+        var contexto = Contexto($"/api/webhooks/{Canario}", molde: null);
+        var molde = "api/webhooks/{provedor}";
+        contexto.Features.Set<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>(new Microsoft.AspNetCore.Diagnostics.ExceptionHandlerFeature
+        {
+            Error = new InvalidOperationException(),
+            Path = $"/api/webhooks/{Canario}",
+            Endpoint = new RouteEndpoint(_ => Task.CompletedTask, RoutePatternFactory.Parse(molde), 0, null, molde),
+        });
+
+        CaminhoDoLog.De(contexto).Should().Be("/api/webhooks/{provedor}").And.NotContain(Canario);
+    }
+
+    [Fact]
     public void Webhook_sem_rota_casada_nao_registra_o_caminho()
     {
         var contexto = Contexto($"/api/webhooks/whatsapp/{Canario}/extra", molde: null);

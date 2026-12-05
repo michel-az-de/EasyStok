@@ -7,12 +7,12 @@
   padding: var(--e-2) var(--e-3); background: var(--preenchimento); color: var(--tinta-2);
   font-size: var(--t-micro); font-weight: 700; text-align: left; white-space: nowrap;
 }
-.tabela td { padding: var(--e-3); border-top: var(--b-1) solid var(--linha); vertical-align: middle; }
+.tabela td { padding: var(--e-1) var(--e-3); border-top: var(--b-1) solid var(--linha); vertical-align: middle; }
 .tabela .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tabela .colunaAcoes { text-align: right; }
 .valor { font-size: var(--t-corpo); font-weight: 700; }
 .nome { display: block; color: var(--tinta); font-size: var(--t-corpo); font-weight: 700; line-height: var(--lh-compacto); overflow-wrap: anywhere; }
-.apoio { display: block; margin-top: var(--e-1); color: var(--tinta-3); font-size: var(--t-micro); line-height: var(--lh-corpo); overflow-wrap: anywhere; }
+.apoio { display: block; color: var(--tinta-3); font-size: var(--t-micro); line-height: var(--lh-compacto); overflow-wrap: anywhere; }
 .acoes { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--e-2); flex-wrap: wrap; }
 .acoes > button { font-size: var(--t-micro); }
 /* #2762: com dois botões na linha (Editar + baixa de insumos), o segundo tem largura fixa: o Editar não muda de coluna
@@ -67,3 +67,93 @@
   .numeros dd { font-size: var(--t-titulo); }
   .numeros dt { font-size: var(--t-micro); }
 }
+
+/* #3555: Receitas como tela de backoffice. Resumo em uma faixa clicável (divisória de 1 px, sem cartão), busca,
+   ordem e filtros na mesma linha quando cabe. */
+.painel { display: grid; gap: var(--e-2); min-width: 0; }
+.resumo { display: flex; flex-wrap: wrap; gap: var(--b-1); overflow: hidden; border: var(--b-1) solid var(--linha); border-radius: var(--r-2); background: var(--linha); }
+.resumo > button {
+  display: flex; flex: 1 1 11rem; flex-wrap: wrap; align-content: center; align-items: baseline; column-gap: var(--e-2); min-width: 0; min-height: var(--toque);
+  padding: 0 var(--e-3); border: 0; background: var(--papel); color: var(--tinta); font: inherit; line-height: var(--lh-compacto); text-align: left; cursor: pointer;
+}
+.resumo > button:hover { background: var(--preenchimento); }
+.resumo > button:focus-visible { outline: 2px solid var(--marca); outline-offset: -2px; }
+.resumoRotulo { color: var(--tinta-2); font-size: var(--t-micro); }
+.resumoValor { font-size: var(--t-corpo); font-weight: 750; font-variant-numeric: tabular-nums; }
+/* A dica fica na linha de baixo e quebra: nome de prato e ação não saem cortados. */
+.resumoDica { flex: 0 0 100%; color: var(--tinta-3); font-size: var(--t-micro); }
+.filtros { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
+.busca { flex: 1 1 8rem; max-width: 22rem; }
+.ordem { flex: 1 1 12rem; max-width: 14rem; }
+.escolhas { display: flex; flex-wrap: wrap; gap: var(--e-1); }
+.escolhas > button { gap: var(--e-1); padding-inline: var(--e-3); font-size: var(--t-micro); font-variant-numeric: tabular-nums; }
+.tabela td.metrica { white-space: normal; }
+.metrica .valor, .metrica .situacao { white-space: nowrap; }
+.porBase { display: block; color: var(--tinta-3); font-size: var(--t-micro); line-height: var(--lh-compacto); white-space: nowrap; }
+.soInsumos { white-space: nowrap; }
+.prato > .detalhe { display: inline; }
+.prato > .rende::before { content: ' · rende '; }
+
+/* #3555: com largura para isso, os dois botões ficam lado a lado e a linha continua densa. */
+@container (min-width: 960px) {
+  .receitas .tabela td.prato { width: 30%; }
+  .receitas .acoes { flex-wrap: nowrap; }
+  .receitas .acoes > button { white-space: nowrap; }
+}
+
+/* #3540 e #3555: só a tela de Receitas. No telefone o nome, a venda e o custo ficam à esquerda e o botão à direita;
+   com a baixa de insumos, os dois botões descem para uma linha própria. */
+@container (max-width: 640px) {
+  /* Três números na primeira fileira; a menor margem, com o nome do prato, ganha o resto da segunda. */
+  .painel, .filtros { gap: var(--e-1); }
+  .resumo > button { flex-basis: 6.5rem; padding-inline: var(--e-2); }
+  .resumo > button:last-child { flex: 3 1 12rem; }
+  .resumo > button:not(:last-child) > .resumoDica { display: none; }
+  .escolhas > button { padding-inline: var(--e-2); }
+  .receitas .tabela thead tr, .receitas .tabela thead th { display: block; padding: 0; white-space: normal; }
+  .receitas .tabela tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: var(--e-2); padding: var(--e-1) var(--e-3); }
+  .receitas .tabela td { width: auto; padding: 0; }
+  .receitas .tabela td.prato { grid-column: 1 / 3; }
+  .receitas .tabela td.prato[data-rotulo] { flex-wrap: wrap; align-items: baseline; justify-content: flex-start; column-gap: var(--e-1); }
+  .receitas .prato > .nome { flex: 0 0 100%; order: -2; }
+  .receitas .prato > .detalhe:not(.rende) { order: -1; margin-right: var(--e-2); }
+  .receitas .prato > .rende { order: 1; }
+  .receitas .prato > .rende::before { content: none; }
+  .receitas .tabela td.venda { grid-column: 1; }
+  .receitas .tabela td.custo { grid-column: 2; }
+  .receitas .tabela td.metrica[data-rotulo] { grid-column: 1 / 3; flex-wrap: wrap; align-items: baseline; }
+  .receitas .metrica .situacao { white-space: normal; }
+  .receitas .tabela td.semValor { display: none; }
+  .receitas .tabela td[data-rotulo] { justify-content: flex-start; gap: var(--e-1); }
+  .receitas .metrica[data-rotulo] .apoio, .receitas .metrica[data-rotulo] .porBase { display: inline; margin-left: var(--e-1); }
+  .receitas .tabela td.colunaAcoes { grid-column: 3; grid-row: 1 / span 3; }
+  .receitas .tabela tr:has(.acoes > button + button) > td.colunaAcoes { grid-column: 1 / -1; grid-row: auto; }
+  .receitas .acoes { padding-top: 0; }
+  .receitas .acoes > button { padding-inline: var(--e-2); }
+  .receitas .acoes > button > svg { display: none; }
+}
+
+/* #3540: no monitor grande a tabela corre em duas colunas, de cima para baixo; o Chromium repete o cabeçalho na
+   segunda só quando a coluna tem altura para isso, por isso valem a partir de 5 receitas. Uma tabela só: a leitura
+   por teclado e por leitor de tela não muda. */
+@container (min-width: 1400px) {
+  .receitas:has(tbody > tr:nth-child(5)) { columns: 2; column-gap: var(--e-3); column-rule: var(--b-1) solid var(--linha); }
+  .receitas thead, .receitas tr { break-inside: avoid; }
+  /* Os dois botões seguem lado a lado, com o segundo ainda de largura fixa (#2762), só mais curta. */
+  .receitas .tabela th, .receitas .tabela td { padding-inline: var(--e-2); }
+  /* #3555: com venda, custo e margem, os dois botões ficam um sobre o outro, com a mesma largura. */
+  .receitas .tabela th { white-space: normal; }
+  .receitas .tabela td.prato { width: 34%; }
+  .receitas .acoes { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .receitas .acoes > button { padding-inline: var(--e-2); white-space: nowrap; }
+  .receitas .acoesFixas > button:last-child:not(:first-child) { min-width: 12.5rem; }
+}
+
+/* #3556: a oferta de copiar de outro tamanho fica em Ações, à esquerda de "Montar receita", sem aumentar a linha:
+   os dois seguem lado a lado, e o botão com a largura das outras linhas, não a do segundo botão fixo. */
+.copiar { min-height: 24px; padding: 0; border: 0; background: none; color: var(--tinta); font: inherit; font-size: var(--t-micro); text-decoration: underline; white-space: nowrap; cursor: pointer; }
+.receitas .acoes:has(> .copiar) { flex-direction: row; }
+.receitas .acoesFixas > .copiar + button:last-child { min-width: 0; }
+@media (max-width: 760px) { .copiar { min-height: var(--toque); } }
+/* Formulário aberto dentro da tabela: alinha com a coluna do prato (sem o recuo de cartão) e sem fundo próprio. */
+.tabela .extra > form { padding: var(--e-2) 0 var(--e-3); background: transparent; }

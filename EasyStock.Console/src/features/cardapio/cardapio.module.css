@@ -117,7 +117,7 @@
    ancorado à Ficha, sem cortina, com a própria alça de largura à esquerda.
    --------------------------------------------------------------------------- */
 .painel {
-  position: absolute; top: 0; bottom: 0; z-index: 45;
+  position: absolute; top: var(--topo-do-palco, 0px); bottom: 0; z-index: 45;
   display: flex; align-items: stretch;
   background: var(--papel); box-shadow: var(--sombra-alta);
   border-left: var(--b-1) solid var(--linha);
@@ -309,7 +309,7 @@
   border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1);
   background: var(--papel); color: var(--tinta-3);
 }
-.busca:focus-within { border-color: var(--marca); color: var(--tinta-2); }
+.busca:focus-within { border-color: var(--marca); color: var(--tinta-2); outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
 .busca input {
   flex: 1; min-width: 0; min-height: var(--toque); border: 0; outline: 0;
   background: transparent; color: var(--tinta); font-size: var(--t-corpo);

@@ -61,7 +61,7 @@ def main():
             rodadas.append(rodar_caso(sim, caso, sequencia))
         agregado = nucleo.agregar(caso, rodadas)
         agregados.append(agregado)
-        print(f"{caso['id']}: {agregado['aprovadas']}/{agregado['rodadas']} entrada mediana={agregado['entrada_mediana']} "
+        print(f"{caso['id']}{' [sem rodada real, fora do veredito]' if agregado['sem_rodada_real'] else ''}: {agregado['aprovadas']}/{agregado['rodadas']} entrada mediana={agregado['entrada_mediana']} "
               f"máx={agregado['entrada_maxima']} {agregado['regras_quebradas'] or ''}")
     final = nucleo.veredito(agregados, args.minimo)
     saida = args.saida or os.path.join(AQUI, "eval", "resultados", time.strftime("%Y%m%d-%H%M%S") + ".json")

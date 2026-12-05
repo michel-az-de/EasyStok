@@ -192,6 +192,34 @@ public class SimularPedidoConversaUseCaseTests
         await c.ConferirSemEfeitoColateralAsync();
     }
 
+    // #3499: a simulação da equipe aceita o mesmo que o pedido dela.
+    [Theory]
+    [InlineData(new[] { 120 })]
+    [InlineData(new[] { 60, 60 })]
+    public async Task EquipeSimulaAcimaDe99PorPrato(int[] quantidades)
+    {
+        var c = new Cenario();
+
+        var r = await c.UseCase.ExecuteAsync(c.Input() with
+        {
+            Itens = quantidades.Select(q => new ItemPedidoCheckout(c.Checkout.CardapioItemId, q)).ToList(),
+        });
+
+        r.Itens.Should().Be(1200m);
+        await c.ConferirSemEfeitoColateralAsync();
+    }
+
+    [Fact]
+    public async Task SimulacaoAcimaDoTetoTecnico_Recusa()
+    {
+        var c = new Cenario();
+
+        var act = () => c.UseCase.ExecuteAsync(c.Input(quantidade: 10_000));
+
+        (await act.Should().ThrowAsync<EasyStock.Domain.Exceptions.RegraDeDominioVioladaException>()).WithMessage("*até 9999.*");
+        await c.ConferirSemEfeitoColateralAsync();
+    }
+
     private static IClienteRepository ClientesDe(Cenario c)
     {
         var repo = Substitute.For<IClienteRepository>();

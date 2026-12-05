@@ -1,14 +1,14 @@
 /* Direção Contorno: superfície de papel, ícones nítidos e bordas sem relevo.
    O link principal cobre a área; favoritos, atalhos e movimento ficam por cima. */
 .raiz { display: flex; height: 100%; min-height: 0; background: var(--fundo); }
-/* #3004: o Início tem o mesmo trilho dos módulos e do Balcão; abaixo de 1101 px ele some, como neles, e a conta
+/* #3004: o Início tem o mesmo trilho dos módulos e do Balcão; abaixo de 1180 px ele some (#3417), como neles, e a conta
    (Tema, Ajuda e Sair) fica no topo. */
 .lateral { display: flex; flex: none; min-height: 0; }
 .contaNoTopo { display: flex; align-items: center; }
-@media (min-width: 1101px) {
+@media (min-width: 1180px) {
   .contaNoTopo, .acoes > :global([data-ajuda-console]), .topo > :first-child { display: none; }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1179px) {
   .lateral { display: none; }
 }
 .hall {
@@ -28,6 +28,7 @@
   background: var(--papel); border-bottom: 0;
 }
 .acoes { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); }
+.inicioDoTopo { display: flex; align-items: center; gap: var(--e-3); }
 .topo img { width: 84px; height: 56px; }
 /* #2232 (H3): o sino fica numa faixa da altura de toque, alinhado ao avatar e ao Ajuda. */
 .avisos { display: flex; align-items: center; min-height: var(--toque); }
@@ -240,4 +241,43 @@
   /* Organizando, cada cartão leva Mover e as setas: volta a uma coluna. */
   .grade:has(.organizando) { grid-template-columns: 1fr; }
   .nome { font-size: var(--t-forte); overflow-wrap: anywhere; }
+}
+
+/* #3459: o número da linha viva, maior, e os rostos da fila do Atendimento. Nada aqui recebe clique: o cartão é o link. */
+.numero { font-size: var(--t-titulo); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--tinta); }
+.pendencia[data-atencao] .numero { color: var(--alerta); }
+.apoioAtalho { grid-column: 2; font-size: var(--t-apoio); color: var(--tinta-2); overflow-wrap: anywhere; }
+.rostos { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); }
+.grupoRostos { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); min-width: 0; }
+.pilhaRostos { display: inline-flex; align-items: center; }
+.pilhaRostos > * { border-radius: var(--r-pilula); box-shadow: 0 0 0 2px var(--papel); }
+.pilhaRostos > * + * { margin-left: -4px; }
+.maisRostos {
+  display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 var(--e-1);
+  background: var(--preenchimento-forte); font-size: var(--t-apoio); font-weight: 700; color: var(--tinta);
+}
+.rotuloRostos, .leads { font-size: var(--t-apoio); color: var(--tinta-2); }
+/* Celular: o cartão tem duas colunas estreitas; os rostos usam a largura toda (sob o ícone) e o rótulo desce. */
+@media (max-width: 480px) { .rostos { grid-column: 1 / -1; } }
+
+/* #3491: no computador o Início cabe em pouco mais de uma tela. Moldura e cartões mais justos; o indicador com ação
+   (caixa) ocupa duas colunas e põe o aviso e o botão ao lado do número, que segue em cima do rótulo. */
+@media (min-width: 1001px) {
+  .topo { padding-block: var(--e-1); }
+  .conteudo { padding-block: var(--e-2); }
+  .abertura { margin-bottom: var(--e-3); padding-bottom: 0; }
+  .pulso { margin-block: 0 var(--e-3); }
+  .indicador { padding: var(--e-2) var(--e-3); }
+  .indicadores[data-total='4']:has(.acaoIndicador) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .indicadores[data-total='4'] > li:has(.acaoIndicador) { grid-column: span 2; }
+  .indicador:has(.acaoIndicador) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; align-content: start; column-gap: var(--e-4); }
+  .indicador:has(.acaoIndicador) > .valor { grid-area: 1 / 1; }
+  .indicador:has(.acaoIndicador) > .cabecaIndicador { grid-area: 2 / 1; align-self: start; }
+  .indicador:has(.acaoIndicador) > .frescor { grid-area: 1 / 2; }
+  .indicador:has(.acaoIndicador) > .acaoIndicador { grid-area: 2 / 2; margin-top: 0; }
+  .grade { gap: var(--e-2); }
+  .cartao { padding: var(--e-2) var(--e-3); row-gap: 0; }
+  .pendencia { line-height: var(--lh-compacto); }
+  .rostos { row-gap: 0; }
+  .rodapeHall { margin-top: 0; }
 }

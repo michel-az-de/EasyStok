@@ -1,26 +1,91 @@
-.passos { display: flex; gap: var(--e-3); list-style: none; margin: 0 0 var(--e-3); padding: 0; font-size: var(--t-corpo); }
-.passos li { color: var(--tinta-2); }
-.atual { color: var(--tinta); font-weight: 700; border-bottom: var(--b-2) solid currentColor; }
-.colunas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-4); }
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
 .lista li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2); }
 .lista small { font-size: var(--t-micro); color: var(--tinta-2); }
 .obs { flex: 1 1 100%; }
-.selo { display: inline-block; min-width: 1.6em; padding: 0 var(--e-2); text-align: center; font-variant-numeric: tabular-nums; color: var(--marca-forte); background: var(--alerta-pastel); border: var(--b-1) solid var(--marca-forte); border-radius: var(--r-1); }
+/* #3537 F8c: o valor da linha fica ao lado do nome. */
+.item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--e-2); min-width: 0; }
+.valor { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .contador { display: inline-flex; align-items: center; gap: var(--e-2); font-variant-numeric: tabular-nums; }
-.contador output { min-width: 2ch; text-align: center; font-weight: 700; }
+.contador input {
+  align-self: stretch; width: calc(4ch + 2 * var(--e-2)); min-height: var(--toque); padding: 0 var(--e-1);
+  border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1); text-align: center;
+  font-family: var(--f-dado); font-size: var(--t-forte); font-variant-numeric: tabular-nums;
+}
 .toque44 { min-width: 44px; min-height: 44px; }
-.linhaRevisao { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--e-2); }
-.linhaRevisao dt { color: var(--tinta-2); }
-.pendente { color: var(--erro); }
-.resumo { display: grid; grid-template-columns: 1fr auto; gap: var(--e-2); margin: var(--e-3) 0 0; font-size: var(--t-forte); }
+/* F10b: rótulo em cima e valor embaixo, "Alterar" ao lado nas duas linhas; o valor nunca é espremido pelo rótulo. */
+.linhaRevisao { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--e-2); row-gap: 0; align-items: center; }
+.linhaRevisao dt { grid-column: 1; color: var(--tinta-2); font-size: var(--t-apoio); }
+.linhaRevisao dd { grid-column: 1 / -1; grid-row: 2; }
+.linhaRevisao > button, .linhaRevisao > span { grid-column: 2; grid-row: 1; }
+.linhaTotal dt { font-size: var(--t-forte); color: var(--tinta); }
+.linhaTotal dd { grid-column: 2; grid-row: 1; }
+/* #3600: o que falta escolher é pendência, não erro: tom neutro e corpo menor; o vermelho fica para o que deu errado. */
+.pendente { color: var(--tinta-2); font-size: var(--t-corpo); font-weight: 600; }
+.resumo { display: grid; grid-template-columns: 1fr auto; gap: var(--e-2); margin: 0; font-size: var(--t-forte); }
 .resumo dd { margin: 0; font-weight: 700; }
-.subtitulo { margin: var(--e-4) 0 var(--e-2); font-size: var(--t-forte); }
+.subtitulo { margin: var(--e-2) 0 var(--e-1); font-size: var(--t-forte); }
+.tituloDosItens { margin: 0 0 var(--e-2); font-size: var(--t-forte); scroll-margin-top: var(--e-3); }
+.opcoes { display: grid; gap: var(--e-2); margin-top: var(--e-2); }
+.opcoes > :is(button, span) { justify-self: start; }
+.pagamento { display: grid; gap: var(--e-2); }
+.semCampo { visibility: hidden; }
 .enviar { display: flex; gap: var(--e-2); align-items: center; margin-right: auto; min-height: var(--toque); }
+.linhaRevisao dd { margin: 0; text-align: left; }
+.linhaTotal dd { text-align: right; }
 .enviar input { width: 20px; height: 20px; accent-color: var(--marca); }
-.faixa { margin: 0 auto 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.faixa { margin: 0 auto 0 0; align-self: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.atalho { font-weight: 700; font-variant-numeric: tabular-nums; }
+.registrar[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .erro, .aviso { margin: 0 0 var(--e-2); flex: 1 0 100%; }
 .aviso { display: block; padding: var(--e-3); color: var(--tinta); background: var(--alerta-pastel); border: var(--b-1) solid var(--alerta); border-radius: var(--r-1); }
 .erro { color: var(--erro); }
 .vazio { margin: 0; color: var(--tinta-2); }
-@media (max-width: 759px) { .colunas { grid-template-columns: 1fr; } .faixa { flex: 1 0 100%; } }
+.motivo { margin: 0; color: var(--tinta-2); }
+@media (max-width: 759px) { .faixa, .motivo { flex: 1 0 100%; } .atalho { width: 100%; } }
+
+/* #3537 F10: o recipiente é a largura de referência da página (`@container pedido`). Uma coluna no celular; duas na
+   largura média; três na larga, com o cardápio e o centro rolando por conta própria e o resumo fixo. */
+.recipiente { container: pedido / inline-size; flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--e-3); }
+.formulario { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--e-3); }
+/* F11: em coluna, o `flex: 1 0 100%` do aviso viraria altura e ele cobriria a tela. */
+.recipiente > .aviso, .formulario > .aviso, .formulario > .erro { flex: none; margin: 0; }
+.tres { flex: 1 0 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "cardapio" "centro" "resumo"; gap: var(--e-4); align-items: start; }
+.cardapio { grid-area: cardapio; min-width: 0; }
+/* A busca e a lista trazem 16 px de recuo próprio; aqui alinham à margem do formulário. */
+.cardapio > label { margin-inline: 0; }
+.cardapio > label + div { padding-inline: 0; }
+.centro { grid-area: centro; min-width: 0; display: grid; gap: var(--e-2); align-content: start; }
+/* #3588: com mouse e tela baixa (até 900 px, como o Full HD com barra do navegador) o pedido volta a 40 px e aperta os vãos da entrega; senão o pagamento sai da vista (#3537 F17). No toque segue o --toque cheio. */
+@media (pointer: fine) and (max-height: 900px) { .recipiente { --toque: 40px; } .pagamento, .opcoes { gap: var(--e-1); } .opcoes { margin-top: var(--e-1); } }
+.resumoFixo { grid-area: resumo; min-width: 0; display: grid; gap: var(--e-2); align-content: start; padding: var(--e-3); border: var(--b-1) solid var(--linha-forte); border-radius: var(--r-1); background: var(--papel); }
+/* #3600: divisor neutro entre Itens e Entrega, desenhado no fundo: não soma altura (F17 cabe em 1912x867). */
+.entrega { min-width: 0; margin-top: calc(-1 * var(--e-1)); padding-top: var(--e-1); background: linear-gradient(var(--linha), var(--linha)) top / 100% var(--b-1) no-repeat; }
+/* F10b: o bloco da janela alinha à mesma margem dos outros títulos da coluna (o bloco traz 16 px de recuo próprio). */
+.entrega section { padding-inline: 0; }
+/* F17: espaço curto entre títulos e campos, para a coluna caber inteira ao abrir em 1912x867. */
+.entrega section > h3 { margin-bottom: var(--e-1); }
+.listaDoResumo { padding-bottom: var(--e-2); border-bottom: var(--b-1) solid var(--linha); }
+@container pedido (min-width: 760px) {
+  .tres { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cardapio centro" "cardapio resumo"; grid-template-rows: auto 1fr; }
+  .listaDoResumo { display: none; }
+}
+@container pedido (min-width: 1100px) {
+  .tres { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 380px); grid-template-areas: "cardapio centro resumo"; }
+}
+/* Na página (corpo rolável) as três colunas ocupam o que sobra da altura, nunca menos de 320 px: se o topo (comanda, aviso)
+   crescer, o corpo da página rola e as colunas não encolhem a zero. No Balcão (Modal) a altura é natural e o Modal rola. */
+@container pedido (min-width: 1100px) {
+  [data-corpo-da-pagina] .tres { contain: size; flex: 1 1 auto; min-height: 320px; grid-template-rows: minmax(0, 1fr); }
+  [data-corpo-da-pagina] .cardapio, [data-corpo-da-pagina] .centro { min-height: 0; max-height: 100%; overflow-y: auto; }
+  /* F10d4: o overflow recortava o anel de foco (2 px + 3 px de afastamento) dos controles de largura cheia; a folga dentro e a margem negativa fora se anulam e só valem enquanto há foco por teclado: em repouso nada muda. */
+  [data-corpo-da-pagina] .cardapio:has(:focus-visible), [data-corpo-da-pagina] .centro:has(:focus-visible) { padding-inline: 5px; margin-inline: -5px; }
+  /* #3600: duas barras lado a lado no meio da tela pesavam; a barra fina aparece ao passar o mouse ou com foco dentro. */
+  [data-corpo-da-pagina] .cardapio, [data-corpo-da-pagina] .centro { scrollbar-color: transparent transparent; }
+  [data-corpo-da-pagina] .cardapio:is(:hover, :focus-within), [data-corpo-da-pagina] .centro:is(:hover, :focus-within) { scrollbar-color: var(--linha-media) transparent; }
+  [data-corpo-da-pagina] .resumoFixo { align-self: start; max-height: 100%; overflow-y: auto; }
+}
+
+/* #3537 F5/F8c: comanda aberta do cliente, a decisão que trava o pedido: cores de alerta, sem borda so a esquerda (D14). */
+.comanda { display: grid; gap: var(--e-2); padding: var(--e-3); color: var(--tinta); background: var(--alerta-pastel); border: var(--b-1) solid var(--alerta); border-radius: var(--r-1); }
+.comanda > div { display: flex; flex-wrap: wrap; gap: var(--e-2); }
+.nota { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }

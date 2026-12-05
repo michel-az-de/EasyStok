@@ -11,7 +11,7 @@ public sealed class ModulosConvention : IApplicationModelConvention
     private static readonly HashSet<string> Transversais =
     [
         "Auth", "Notificacao", "Uploads", "PreferenciaMenu", "PwaPush", "FeatureFlags", "EntregasDemonstracao",
-        "Consentimentos", "ContatoUsuario", "ReportArtefatos",
+        "PainelDeck", "DeckMensagens", "Consentimentos", "ContatoUsuario", "ReportArtefatos",
         "AdminTenants", "AdminNotificacoes", "WebhookGateway", "WebhookPix",
         "Internal.NotificacoesJobs", "Webhooks.WebhookMensageriaMeta", "Webhooks.WebhookWhatsApp",
         "Webhooks.WebhookWhatsAppPlataforma", "Webhooks.WebhookWppConnect", "Webhooks.WebhookWaha", "Webhooks.WebhookLalamove",
@@ -23,7 +23,9 @@ public sealed class ModulosConvention : IApplicationModelConvention
         "Mobile.MobileCash", "Mobile.MobileClients", "Mobile.MobileDiagnostics", "Mobile.MobileDiagTrace",
         "Mobile.MobileEstoque", "Mobile.MobileOrders", "Mobile.MobileProducts", "Mobile.MobileQuickReports",
         "Mobile.MobileVendas", "Mobile.MobileVersion", "Mobile.Operation", "Mobile.Sync", "Mobile.LegacySnapshot",
-        "Mobile.PushReceipts", "Mobile.MobileImpressao", "Mobile.LegacyCashClosings", "Mobile.MobileCanhotoCliente"
+        "Mobile.PushReceipts", "Mobile.MobileImpressao", "Mobile.LegacyCashClosings", "Mobile.MobileCanhotoCliente",
+        // #3638: cópia do perfil de impressora entre aparelhos da loja, no mesmo contrato de dispositivo do backup.
+        "Mobile.MobileCopiaImpressoras"
     ];
     private static readonly HashSet<string> Bastidor =
     [
@@ -113,7 +115,7 @@ public sealed class ModulosConvention : IApplicationModelConvention
             "AtendimentoAvisos", "AtendimentoComanda", "AtendimentoComandasCliente", "AtendimentoConfiguracao", "AtendimentoConsentimentos", "AtendimentoConversas",
             "AtendimentoAutomacoes", "AtendimentoEsteira", "AtendimentoExpediente", "AtendimentoMensagensProgramadas",
             "AtendimentoLembretes", "AtendimentoModelosLocais", "AtendimentoRespostasProntas","Clientes", "ClientesFoto", "ClientesFrete", "ClientesViagem", "ClientesCrm", "ClienteInteresses",
-            "Ocorrencias", "Pedidos", "PedidosCobranca", "PedidosResumo");
+            "Ocorrencias", "Pedidos", "PedidosCobranca", "PedidosResumo", "PedidoReciboCliente");
         Associar(Modulo.Atendimento, "AtendimentoVinculoCliente");
         Associar(Modulo.Caixa, "CadastrosFinanceiros");
         Associar(Modulo.Cozinha, "Kds");

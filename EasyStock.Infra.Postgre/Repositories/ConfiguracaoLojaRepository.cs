@@ -28,7 +28,7 @@ public sealed class ConfiguracaoLojaRepository(EasyStockDbContext dbContext) : I
         // Sem loja indicada vale a loja unica ATIVA: a desativada (historico) nao conta.
         query = lojaId.HasValue ? query.Where(c => c.LojaId == lojaId.Value) : query.Where(c => c.Loja!.Ativa);
 
-        var achadas = await query.Take(2).ToListAsync(ct);
+        var achadas = await query.OrderBy(c => c.Id).Take(2).ToListAsync(ct);
         return achadas.Count == 1 ? achadas[0] : null;
     }
 

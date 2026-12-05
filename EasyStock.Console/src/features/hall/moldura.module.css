@@ -3,10 +3,12 @@
 .areaTrabalho { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 /* #3004: o trilho é o `TrilhoDoConsole` (`trilhoDoConsole.module.css`), o mesmo do Início e do Balcão. */
 .menu { width: 216px; display: flex; flex-direction: column; gap: var(--e-1); margin-block: var(--e-3); padding: var(--e-3) var(--e-2); background: var(--papel); border: 0; border-radius: var(--r-2); overflow-y: auto; }
-.nomeMenu { display: flex; align-items: center; gap: var(--e-2); font-size: var(--t-forte); margin: 0 0 var(--e-3); padding: var(--e-2); }
+.nomeMenu { display: flex; align-items: center; gap: var(--e-2); font-size: var(--t-forte); font-weight: 700; margin: 0 0 var(--e-3); padding: var(--e-2); }
 .item { display: flex; align-items: center; gap: var(--e-2); min-height: var(--toque); padding: var(--e-2); border-radius: var(--r-1); text-decoration: none; color: var(--tinta-2); font-size: var(--t-apoio); font-weight: 600; }
 .item:hover { background: var(--preenchimento); color: var(--tinta); }
 .item > span { min-width: 0; overflow-wrap: anywhere; }
+/* #3393: subtítulo de grupo do menu (ex.: Ajustes do Financeiro): texto pequeno, com respiro acima e divisor neutro. */
+.grupoMenu { margin: var(--e-3) 0 0; padding: var(--e-3) var(--e-2) var(--e-1); border-top: var(--b-1) solid var(--linha); color: var(--tinta-2); font-size: var(--t-micro); font-weight: 700; }
 .preparacao { display: block; font-size: var(--t-micro); font-weight: 400; color: var(--tinta-2); margin-top: var(--e-1); }
 .itemAtivo, .itemAtivo:hover { background: var(--marca-claro); color: var(--tinta); font-weight: 700; box-shadow: inset 0 0 0 var(--b-1) var(--marca); }
 /* #3393: o item atual é fundo tingido + contorno uniforme de 1px + negrito (regra do dono, #2734). A barra de 3 px
@@ -18,7 +20,7 @@
    coluna de ícones e a de lado punha o ícone para fora da margem do conteúdo. */
 :is(.item, .nomeMenu) > svg:is([width="32"], [width="32px"]) { margin: calc(-1 * var(--e-1)); }
 :is(.modulo, .titulo) > svg:is([width="32"], [width="32px"]) { margin-block: calc(-1 * var(--e-1)); }
-.barra { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); padding: var(--e-2) var(--e-3); flex: none; }
+.barra { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); padding: var(--e-1) var(--e-3); flex: none; }
 .contexto, .acoes { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); min-width: 0; }
 .acoes { margin-left: auto; }
 .avisos { display: flex; }
@@ -27,9 +29,11 @@
 .voltar:hover { background: var(--preenchimento); }
 .modulo { display: inline-flex; align-items: center; gap: var(--e-2); font-size: var(--t-forte); font-weight: 700; }
 .operacao { flex: 1; min-height: 0; min-width: 0; }
-.ajuste { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; padding: 0 var(--e-3) var(--e-3); }
-.folha { min-height: 100%; padding: var(--e-4); border: 0; border-radius: var(--r-2); box-shadow: none; background: var(--papel); }
-.titulo { display: flex; align-items: center; gap: var(--e-2); margin: 0 0 var(--e-4); font-size: var(--t-titulo); font-weight: 700; line-height: var(--lh-compacto); }
+/* #3487: `position: relative` prende na própria rolagem o que é absoluto sem ancestral (o `.sr` do leitor de tela);
+   sem isso o documento ganhava uma segunda rolagem, do tamanho da lista. */
+.ajuste { position: relative; flex: 1; min-height: 0; min-width: 0; overflow-y: auto; padding: 0 var(--e-2) var(--e-2); }
+.folha { min-height: 100%; padding: var(--e-2) var(--e-3) var(--e-3); border: 0; border-radius: var(--r-2); box-shadow: none; background: var(--papel); }
+.titulo { display: flex; align-items: center; gap: var(--e-2); margin: 0 0 var(--e-2); font-size: var(--t-titulo); font-weight: 700; line-height: var(--lh-compacto); }
 .tituloGrande { font-size: var(--t-display); line-height: 1.15; }
 @media (max-width: 700px) { .tituloGrande { font-size: var(--t-valor); } }
 .conteudo { min-width: 0; }
@@ -54,15 +58,18 @@
 .menuModal .menu { flex: 1; width: auto; margin: 0; box-shadow: none; border: 0; }
 /* #1870: com o trilho à vista, o Sair é o do avatar no pé dele; a barra não repete. */
 /* O trilho já leva aos módulos e ao Atendimento (Balcão): a barra não repete os dois links. */
-@media (min-width: 1101px) {
+/* #3417: o corte do trilho é o mesmo em toda rota, 1180 px (DESKTOP do useTamanhoTela). */
+@media (min-width: 1180px) {
   .barra .contaNaBarra, .contexto > a.voltar, .acoes > :global([data-ajuda-console]) { display: none; }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1179px) {
   .lateral > nav { display: none; }
+  /* #2258 (G3) no corte novo: o Menu existe exatamente onde o trilho some. */
+  .abrirMenu { display: inline-flex; }
 }
 @media (max-width: 759px) {
   .lateral { display: none; }
-  .barra { gap: var(--e-1); padding: var(--e-2); }
+  .barra { gap: var(--e-1); padding: var(--e-1) var(--e-2); }
   .modulo, .contexto > a { display: none; }
   /* #2258 (auditoria G3, F6): o botão Menu só existe onde o menu lateral some (celular). Com ele à vista o
      Menu abria um modal que repetia o que já estava na tela. */
@@ -71,8 +78,7 @@
   .nomeNoMenu { display: block; font-size: var(--t-micro); font-weight: 400; }
   .acoes { gap: var(--e-1); }
   .acoes > :global([data-ajuda-console]) { font-size: 0; gap: 0; width: var(--toque); padding: 0; }
-  .ajuste { padding: 0 var(--e-2) var(--e-2); }
-  .folha { padding: var(--e-3); }
+  .folha { padding: var(--e-1) var(--e-3) var(--e-3); }
 
   /* #2762 (VI15): no celular, só no escuro, a folha tem borda: ali o papel e o fundo quase se igualam e o cartão
      perdia o limite. No claro o contraste do papel basta e a borda viraria uma linha a mais. */

@@ -26,6 +26,8 @@
 /* Grupo de controles com prioridade. margin-left:auto empurra pro fim do
    topo, sempre à direita, sem precisar de um irmão espaçador antes dele. */
 .controles { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; margin-left: auto; }
+/* #3419: Cozinha e Respostas automáticas do topo do tablet são links com cara de botão. */
+.controles > a { text-decoration: none; }
 /* Estado da loja: um toque, sempre visível no topo (pedido do dono, 24/09/2026).
    #2232 (L1): "Loja aberta"/"Loja fechada" por escrito, com o ponto de estado. A cor do ponto
    acompanha o texto, nunca o substitui. Botão sem casca própria; área de toque de --toque. */
@@ -153,11 +155,14 @@
 .peDaFila { flex-shrink: 0; display: flex; padding: var(--e-2) var(--e-4); }
 .peDaFila:empty { display: none; }
 .peDaFila > .botaoSimular { position: static; }
-/* Com a pílula fixa na tela (tablet e celular), a fila ganha folga no fim para a última linha rolar para fora dela. */
-.app:has(.botaoSimular) { --folga-rolagem: calc(var(--e-3) + var(--e-5) + var(--toque)); }
+/* #3419: no pé da fila a pílula é um botão do fluxo, sem o vidro de quem flutua sobre a tela. */
+.peDaFila > .botaoSimular { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+/* Com a pílula fixa na tela (celular; no tablet e no desktop ela mora no pé da fila), a fila ganha folga no fim para a última linha rolar para fora dela. */
+.app:has(> .botaoSimular) { --folga-rolagem: calc(var(--e-3) + var(--e-5) + var(--toque)); }
 /* Celular: a pílula só aparece na aba Balcão; na conversa e na ficha ela
    caía em cima do Enviar. F2 continua abrindo de qualquer aba. */
-.app:has(> nav):not(:has(#painel-da-aba[aria-labelledby='aba-balcao'])) .botaoSimular { display: none; }
+/* #3419: só a pílula solta do celular (filha da moldura); a do pé da fila do desktop segue à vista. */
+.app:has(> nav):not(:has(#painel-da-aba[aria-labelledby='aba-balcao'])) > .botaoSimular { display: none; }
 .botaoSimular[aria-pressed='true'] { color: var(--marca); border-color: color-mix(in srgb, var(--marca) 45%, transparent) !important; }
 
 /* --- Trilho lateral do desktop (rodada 6c) ---------------------------------
@@ -167,23 +172,13 @@
 .appTrilho { flex-direction: row; }
 .appTrilho > .palco { flex: 1; min-width: 0; }
 .appTrilho > .palcoTres { padding-left: 0; }
-/* #1872, #3004: o desenho do trilho é de `features/hall/TrilhoDoConsole` (CSS em `componentes/Trilho.module.css`); aqui ficam só
-   os itens que o Balcão desenha por conta própria, contadores e o estado da loja. */
-.itemTrilho { composes: item from '../componentes/Trilho.module.css'; }
-.avisosTrilho { composes: filhos from '../componentes/Trilho.module.css'; }
-/* #2762: o hover do trilho responde por cor (fundo e tinta, em `Trilho.module.css`); o ícone não sobe nem
-   cresce, porque transformação é do arraste e da camada, e no toque o hover grudava. */
-.itemTrilho[aria-pressed='true'] { color: var(--tinta); background: var(--preenchimento-forte); }
-/* #2762: o pulso do selo roda 3 vezes ao surgir a pendência e para; laço infinito distraía o atendimento. */
-@keyframes seloPulso {
-  0% { box-shadow: 0 0 0 2px var(--fundo), 0 0 0 2px color-mix(in srgb, var(--erro) 50%, transparent); }
-  70% { box-shadow: 0 0 0 2px var(--fundo), 0 0 0 9px transparent; }
-  100% { box-shadow: 0 0 0 2px var(--fundo), 0 0 0 2px transparent; }
-}
-/* Lembretes no trilho: mesmo desenho de item, rótulo no próprio botão (#1807), e o
-   painel abre para a direita em vez de para baixo. */
-.sinoTrilho { composes: filhos from '../componentes/Trilho.module.css'; position: relative; }
-.sinoTrilho section[aria-label='Lembretes'] { top: 0; left: calc(100% + 10px); right: auto; transform-origin: top left; }
+/* #3419: no desktop o topo dos comandos do Atendimento fica sobre o palco, ao lado do trilho. O cardápio lateral começa
+   abaixo dele, como a coluna do palco (a comanda e o prato ficam na mesma origem vertical). */
+:global(html):has(.colunaDoPalco > header) { --topo-do-palco: var(--altura-regiao); }
+/* Selo de contagem num item do trilho (Respostas automáticas ligadas), sobre o canto do ícone. */
+.contaTrilho { position: absolute; top: 2px; left: calc(50% + 12px); box-shadow: 0 0 0 2px var(--fundo); white-space: nowrap; }
+.colunaDoPalco { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.nomeDoLugar { margin: 0; font-size: var(--t-titulo); font-weight: 700; color: var(--tinta); white-space: nowrap; }
 /* Controles compactos do Balcão. */
 @media (max-width: 759px) {
   .topo { flex-wrap: nowrap; }
@@ -242,18 +237,6 @@
    opacidade anima, para não criar contexto de empilhamento que prenda o Enviar fixo. */
 .palco > [role='tabpanel'] > [data-painel-mobile] > * { animation: global(esmaecer) var(--dur-media) var(--ease-saida) backwards; }
 
-/* Integração com a rodada 7: o estado da loja mora no trilho do desktop,
-   abaixo da marca. Aberta em verde, fechada em carmim, com o fundo tingido do
-   estado; o rótulo quebra em duas linhas curtas dentro dos 68 px do item. */
-.lojaTrilho { margin-bottom: var(--e-2); }
-.lojaAberta { color: var(--sucesso); background: var(--sucesso-pastel); }
-.lojaFechada { color: var(--erro); background: var(--erro-pastel); }
-/* O trilho marca o item atual com aria-pressed (0,2,0); o estado da loja precisa vencer essa regra. */
-.lojaTrilho.lojaAberta { color: var(--sucesso); background: var(--sucesso-pastel); }
-.lojaTrilho.lojaFechada { color: var(--erro); background: var(--erro-pastel); }
-.lojaAberta:hover:not(:disabled) { color: var(--sucesso); background: var(--sucesso-pastel); filter: brightness(.97); }
-.lojaFechada:hover:not(:disabled) { color: var(--erro); background: var(--erro-pastel); filter: brightness(.97); }
-
 /* Celular (#2232, L1 e L3): o texto da loja e o estado das automáticas quebram em duas linhas curtas
    ("Loja" sobre "aberta"; "Auto" sobre "ligadas") para a linha de cima caber em 390 px com o "Mais"
    dentro da tela. O alvo de toque segue com --toque de altura. */
@@ -268,8 +251,3 @@
   .autoEstado { font-size: var(--t-micro); white-space: nowrap; }
 }
 
-/* #2185 (R04): o número é a `Pilula contagem`; aqui só o lugar dele sobre o ícone do trilho. */
-/* #2762: o selo sai do desenho do ícone (de 24 px, centrado): começa na borda direita dele. Tamanho e
-   fonte são da `Pilula contagem`, iguais em todos. */
-.contaTrilho, .seloTrilho { position: absolute; top: 2px; left: calc(50% + 12px); box-shadow: 0 0 0 2px var(--fundo); white-space: nowrap; }
-.seloTrilho { left: auto; right: 0; animation: seloPulso calc(var(--dur-longa) * 7) var(--ease-padrao) 3; }

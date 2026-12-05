@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAcervo, useMiniaturaAcervo } from '../../../aplicacao/useAcervo'
+import { AVISO_APP_NAO_BAIXA, estaNoApp } from '../../../componentes/aplicativo'
+import { salvarImagem } from '../../../componentes/salvarImagem'
 import { Botao } from '../../../componentes/Botao'
 import { Vazio } from '../../../componentes/Vazio'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
@@ -157,7 +159,7 @@ export function AbaAcervo() {
       ['itemId', 'Produto vinculado', a.itens.map((i) => [i.cardapioItemId, i.nome])],
       ['canal', 'Uso confirmado', Object.entries(canaisAcervo)],
     ].map(([campo, titulo, opcoes]) => <label className={css.campo} key={campo}>{titulo}<select value={filtros[campo] || ''} disabled={a.ocupado} onChange={(e) => setFiltros({ ...filtros, [campo]: e.target.value })}><option value="">Todos</option>{opcoes.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></label>)}</div>
-    {a.carregando ? <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 5)">Carregando acervo…</EsqueletoDeLista> : <div className={css.grade}>
+    {a.carregando ? <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 5)">Carregando acervo…</EsqueletoDeLista> : <div className={`${css.grade} ${css.originais}`}>
       {a.imagens.map((i) =>
         <button type="button" disabled={a.ocupado} key={i.id} aria-pressed={selecionada === i.id} className={`${css.cartao} ${selecionada === i.id ? css.ativo : ''}`} onClick={() => { selecionar(i.id); setDialogo(null) }}>
           <Foto imagem={i} /><strong>{i.titulo}</strong><span>{i.origem} · {i.formato} · {i.aprovadoEm ? 'Aprovada' : 'Em revisão'}</span>
@@ -169,11 +171,12 @@ export function AbaAcervo() {
     <div className={css.acoes}><Botao disabled={!a.pagina || a.carregando || a.ocupado} onClick={() => a.setPagina(a.pagina - 1)}>Anterior</Botao><span>Página {a.pagina + 1}</span><Botao disabled={a.imagens.length < 60 || a.carregando || a.ocupado} onClick={() => a.setPagina(a.pagina + 1)}>Próxima</Botao></div>
     {imagem && <section ref={detalhe} tabIndex={-1} className={css.detalhe} aria-label="Ficha da imagem">
       <div><h3>{imagem.titulo}</h3><p>{imagem.origem === 'IA' ? 'Imagem ilustrativa gerada por IA.' : imagem.origem} Original preservado. Uma edição deve ser adicionada como nova versão.</p>
-      <div className={css.acoes}><Botao disabled={a.ocupado} onClick={() => a.baixar(imagem.id, imagem.titulo)}>Baixar original para Canva</Botao>
+      <div className={css.acoes}><Botao disabled={a.ocupado || estaNoApp()} onClick={() => a.baixar(imagem.id, (blob) => salvarImagem(blob, imagem.titulo))}>Baixar original para Canva</Botao>
         <Botao onClick={() => setDialogo('canva')}>Vincular design Canva</Botao>
         {imagem.canvaUrl && <><a href={imagem.canvaUrl} target="_blank" rel="noopener noreferrer">Abrir design no Canva</a><Botao onClick={() => setDialogo('retorno')}>Adicionar versão do Canva</Botao></>}
         {!imagem.aprovadoEm && <Botao variante="primario" disabled={!previa.url || a.ocupado} onClick={() => setDialogo('aprovar')}>Revisar e aprovar</Botao>}
       </div>
+      {estaNoApp() && <p role="note">{AVISO_APP_NAO_BAIXA}</p>}
       <p>Canva: baixe o original, edite o design e adicione a exportação como nova versão. A conexão por conta ainda não está configurada.</p>
       <details><summary>Prompt e referências</summary><p className={css.texto}>{imagem.prompt || 'Sem prompt.'}</p><p className={css.texto}>{imagem.referencias || 'Sem referências registradas.'}</p><small>SHA-256: {imagem.sha256}</small></details>
       <h4>Adequação por canal</h4><p>{imagem.largura && imagem.altura ? `${imagem.largura} × ${imagem.altura} px` : 'Dimensões serão conferidas ao confirmar o uso.'} · {imagem.natureza === 'Comunicacao' ? 'Peça de comunicação' : imagem.natureza === 'Produto' ? 'Imagem de produto' : 'Classificação pendente'}</p>

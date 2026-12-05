@@ -524,6 +524,31 @@ public class CardapioItemTests
         act.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*maior que zero*");
     }
 
+    // #3477: 0,001 passava na checagem e era gravado como R$ 0,00.
+    [Fact]
+    public void Preco_que_arredonda_para_zero_e_recusado_ao_criar_e_ao_editar()
+    {
+        var item = NovoItemValido();
+        var anterior = item.PrecoStorefront;
+
+        var criar = () => CardapioItem.CriarAvulso(Guid.NewGuid(), "Lasanha", 0.001m);
+        var editar = () => item.AtualizarMetadata(precoStorefront: 0.001m);
+
+        criar.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*positivo*");
+        editar.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*maior que zero*");
+        item.PrecoStorefront.Should().Be(anterior);
+    }
+
+    [Fact]
+    public void Edicao_grava_o_preco_com_2_casas()
+    {
+        var item = NovoItemValido();
+
+        item.AtualizarMetadata(precoStorefront: 28.005m);
+
+        item.PrecoStorefront.Should().Be(28.01m);
+    }
+
     // #2002 comanda-06: pedido_itens.Nome cabe 150 e o nome do prato aceitava 200; o INSERT do pedido estourava.
     [Fact]
     public void Nome_do_item_vai_ate_150_caracteres_o_teto_do_nome_no_pedido()

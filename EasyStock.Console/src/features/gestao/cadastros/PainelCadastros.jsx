@@ -5,7 +5,7 @@ import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useNovoPedidoDoCliente } from '../../../aplicacao/novoPedidoDoCliente'
 import { useConviteDeRecompra } from '../../../aplicacao/conviteDeRecompra'
 import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
-import { contextoCadastro, obterCadastro, salvarCadastro, useContextoVisualCadastro, useDesempenhoDosProdutos, useListaCadastros } from '../../../aplicacao/cadastros'
+import { contextoCadastro, obterCadastro, salvarCadastro, todosOsCadastros, useContextoVisualCadastro, useDesempenhoDosProdutos, useListaCadastros } from '../../../aplicacao/cadastros'
 import { useFotoCliente } from '../../../aplicacao/useFotoCliente'
 import { useChegouNaTela } from '../../../hooks/useChegouNaTela'
 import { Avatar } from '../../../componentes/Avatar'
@@ -17,10 +17,12 @@ import { BuscaComSugestoes } from '../../../componentes/BuscaComSugestoes'
 import { Combobox } from '../../../componentes/Combobox'
 import { Icone } from '../../../componentes/Icone'
 import { Pilula } from '../../../componentes/Pilula'
+import { BotaoExcel } from '../../../componentes/planilha/BotaoExcel'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Vazio } from '../../../componentes/Vazio'
 import { linkDoConvite, resumoDaRecompra } from '../../../dominio/recompra'
 import { hashDoModulo } from '../../../dominio/modulos'
+import { planilhaDeClientes } from '../../../dominio/planilhaDeClientes'
 import { clienteDaHash } from '../../../dominio/fichaCliente'
 import { conversasDoCliente } from '../../../dominio/conversa'
 import { mesPorExtenso, moeda, moedaCheia, plural } from '../../../dominio/formato'
@@ -171,7 +173,8 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
   const podeNovoPedido = tela === 'clientes' && !soLeads && novoPedido.disponivel
   // #2930: cliente sem telefone pede o celular antes de abrir o pedido, em vez de parar no erro do topo.
   const [celularDe, pedirCelular] = useState(null)
-  const consulta = useListaCadastros(tela, { busca, pagina, filtro: emRecompra ? '' : filtro, ordem: emRecompra ? 'sem-comprar' : ordem, atencao, relacionamento: emRecompra ? 'recompra' : tela === 'clientes' && ['lead', 'cliente'].includes(tipo) ? tipo : '' }, contexto, !soLeads)
+  const filtrosDaLista = { busca, filtro: emRecompra ? '' : filtro, ordem: emRecompra ? 'sem-comprar' : ordem, atencao, relacionamento: emRecompra ? 'recompra' : tela === 'clientes' && ['lead', 'cliente'].includes(tipo) ? tipo : '' }
+  const consulta = useListaCadastros(tela, { ...filtrosDaLista, pagina }, contexto, !soLeads)
   // #3076: o sucesso vai ao Aviso, que some sozinho; só o que pede ação (endereço não gravado) fica na tela.
   const avisoDaTela = useAviso()
   // Orientação ("Volte à conversa…") pede leitura: fica o tempo do aviso com ação.
@@ -304,11 +307,13 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
           opcoes={consulta.busca === busca ? lista.slice(0, 6).map(item => ({ id: item.id ?? item.produtoId, rotulo: nome(item), descricao: telefone(item) || emailCadastro(item) || item.marca || item.instituicao, item })) : []} aoEscolher={editar} />}
         {!soLeads && !emRecompra && ['clientes', 'produtos', 'fornecedores'].includes(tela) && <Combobox rotulo="Situação" valor={filtro} opcoes={FILTROS} disabled={tela === 'produtos' && Boolean(ATENCAO_DE_PRODUTOS[atencao])} aoMudar={valor => definir({ filtro: valor, pagina: 1, posicao: 0 })} />}
         {!soLeads && !emRecompra && ORDENS_CADASTRO[tela] && <Combobox rotulo="Ordem" valor={ordem} opcoes={ordensDaTela(tela, comDesempenho)} disabled={!ordenavel} aoMudar={ordenar} />}
-        <Botao icone="refresh-cw" disabled={consulta.carregando || soLeads} motivo={consulta.carregando ? 'Atualizando…' : 'Esta lista não recarrega'} onClick={consulta.recarregar}>Atualizar</Botao>
+        <div className={css.botoesDaBarra}>
+          <Botao icone="refresh-cw" disabled={consulta.carregando || soLeads} motivo={consulta.carregando ? 'Atualizando…' : 'Esta lista não recarrega'} onClick={consulta.recarregar}>Atualizar</Botao>
+          {/* #3627: a planilha de clientes leva o filtro inteiro (todas as páginas), não só a página da tela. */}
+          {tela === 'clientes' && !soLeads && <BotaoExcel rotulo="Exportar os clientes do filtro para Excel" disabled={consulta.carregando || lista.length === 0} motivo={!consulta.carregando && lista.length === 0 ? 'Nenhum cliente na lista para exportar.' : undefined}
+            planilha={async () => { const coleta = await todosOsCadastros('clientes', filtrosDaLista, contexto); return planilhaDeClientes(coleta.itens, coleta) }} />}
+        </div>
       </div>
-      {/* #3281: o que o estágio e a barra do gasto querem dizer, em texto (o title não chega ao teclado nem ao toque).
-          Os limites são os da API (spec 3237, seção 4, item 1); mudou lá, muda aqui. */}
-      {comRelacao && lista.length > 0 && <p className={`${css.legenda} ${css.legendaDaLista}`}>Estágio pelas compras: Sem pedido: nenhuma · Primeira compra: 1 · Recorrente: 2 a 4 · Fiel: 5 compras ou mais. A barra do gasto é a parte da pessoa no gasto de todos os clientes (% da carteira).</p>}
       {leitura === 'carregando' && lista.length === 0 ? <EsqueletoDeLista linhas={6}>Carregando cadastros…</EsqueletoDeLista> : leitura === 'falhou' ? null : lista.length === 0 ? <Vazio titulo={busca ? 'Nenhum resultado para esta busca' : emRecompra ? 'Ninguém para chamar agora' : soLeads ? 'Nenhum contato sem cadastro nesta lista de conversas' : comFiltro ? 'Nenhum cadastro com estes filtros' : TEXTOS_CADASTRO[tela].semItens}
         acao={busca ? <Botao onClick={() => definir({ busca: '', pagina: 1, posicao: 0 })}>Limpar busca</Botao> : comFiltro && !soLeads && !emRecompra ? <Botao onClick={() => definir({ busca: '', filtro: '', tipo: 'todos', atencao: '', pagina: 1, posicao: 0 })}>Limpar filtros</Botao> : undefined}>
         {busca ? 'Tente outro nome ou contato.' : emRecompra ? 'Aparece aqui quem já comprou 2 vezes ou mais e está há 30 dias sem pedir.' : soLeads ? 'As pessoas que ainda não têm cadastro aparecem aqui ao chegar no Atendimento.' : comFiltro ? (tela === 'clientes' ? 'Tente outra aba ou situação.' : atencao ? 'Nenhum produto com este sinal agora.' : 'Tente outra situação.') : TEXTOS_CADASTRO[tela].vazio}</Vazio> : <div ref={tabela} className={css.lista} aria-busy={leitura === 'carregando'}>
@@ -333,6 +338,9 @@ function ListaCadastro({ tela, contexto, conversa, conversas, acoes, aoFixarCont
           </tr>
         })}</tbody></table>
       </div>}
+      {/* #3281: o que o estágio e a barra do gasto querem dizer, em texto (o title não chega ao teclado nem ao toque).
+          Os limites são os da API (spec 3237, seção 4, item 1); mudou lá, muda aqui. */}
+      {comRelacao && lista.length > 0 && <p className={`${css.legenda} ${css.legendaDaLista}`}>Estágio pelas compras: Sem pedido: nenhuma · Primeira compra: 1 · Recorrente: 2 a 4 · Fiel: 5 compras ou mais. A barra do gasto é a parte da pessoa no gasto de todos os clientes (% da carteira).</p>}
       <footer className={css.rodape}><span>{leitura === 'falhou' ? 'Lista não carregada' : soLeads ? `${leads.length} contatos sem cadastro nas conversas carregadas` : consulta.pesquisaLimitada ? `${lista.length} resultados, até 100 por busca` : `${consulta.total} ${consulta.total === 1 ? TEXTOS_CADASTRO[tela].itens.replace(/s$/, '') : TEXTOS_CADASTRO[tela].itens}`}</span>{leitura !== 'falhou' && !soLeads && !consulta.pesquisaLimitada && tela !== 'bancos' && (pagina > 1 || temProximaPagina(pagina, consulta.total)) && <div className={css.acoes}><Botao disabled={pagina <= 1 || consulta.carregando} onClick={() => definir({ pagina: pagina - 1, posicao: 0 })}>Anterior</Botao><span>Página {pagina}</span><Botao disabled={!temProximaPagina(pagina, consulta.total) || consulta.carregando} onClick={() => definir({ pagina: pagina + 1, posicao: 0 })}>Próxima</Botao></div>}</footer>
       </div>
     </div>

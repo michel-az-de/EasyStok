@@ -321,6 +321,12 @@ public sealed partial class PedidoConversaConcorrenciaTests
             var resposta = await client.PostAsync($"/api/atendimento/conversas/{c.ConversaId}/link-cardapio", null);
             resposta.StatusCode.Should().Be(HttpStatusCode.OK, await resposta.Content.ReadAsStringAsync());
             var json = System.Text.Json.JsonDocument.Parse(await resposta.Content.ReadAsStringAsync());
+            // #3509: a consulta resolve pela composição real, sem cache; link ainda não enviado não devolve endereço.
+            using var consulta = await client.GetAsync($"/api/atendimento/conversas/{c.ConversaId}/link-cardapio");
+            consulta.StatusCode.Should().Be(HttpStatusCode.OK, await consulta.Content.ReadAsStringAsync());
+            consulta.Headers.CacheControl!.NoStore.Should().BeTrue();
+            using var vigente = JsonDocument.Parse(await consulta.Content.ReadAsStringAsync());
+            vigente.RootElement.GetProperty("data").GetProperty("motivo").GetString().Should().Be("nao_enviado");
             return json.RootElement.GetProperty("data").Deserialize<EasyStock.Application.Services.Atendimento.LinkCardapioConversaGerado>(ComandaClienteUseCase.Json)!;
         }
 
@@ -534,7 +540,11 @@ public sealed partial class PedidoConversaConcorrenciaTests
         await Etapa("pronto");
         await Etapa("pronto");
         (await SaldoEstoque()).Should().Be(3, "o novo preparo baixa duas unidades uma única vez");
-        (await Estado(client, token)).Pedido!.TotalPago.Should().Be(25);
+        var publico = (await Estado(client, token)).Pedido!;
+        publico.TotalPago.Should().Be(25);
+        // #3611: o que falta receber e a regra de cancelar são da equipe; o link do cliente não os leva.
+        publico.AReceber.Should().BeNull();
+        publico.ExigeGerenciaParaCancelar.Should().BeNull();
         var consumido = await client.PutAsJsonAsync($"{Rota(token)}/rascunho", new { Revisao = 1, Rascunho = dados });
         consumido.StatusCode.Should().Be(HttpStatusCode.Gone);
         using var finalScope = factory.Services.CreateScope();

@@ -300,6 +300,139 @@ public class AutomacoesHandlerTests
             Arg.Any<CancellationToken>());
     }
 
+    private Guid PedidoPagoComRecibo(bool detalhesFalham = false)
+    {
+        var id = PedidoAgendado();
+        var pedido = _pedidos.GetByIdAsync(_empresaId, id).Result!;
+        pedido.Itens.Add(new EasyStock.Domain.Entities.PedidoItem { Nome = "Pão", Quantidade = 2, PrecoUnitario = 10m, Subtotal = 20m });
+        pedido.Itens.Add(new EasyStock.Domain.Entities.PedidoItem { Nome = "Bolo", Quantidade = 1, PrecoUnitario = 15.5m, Subtotal = 15.5m });
+        pedido.RecalcularTotal();
+        pedido.Pagamentos.Add(new EasyStock.Domain.Entities.PedidoPagamento
+        {
+            Metodo = "pix", Valor = 35.5m, PagoEm = new DateTime(2026, 9, 30, 12, 30, 0, DateTimeKind.Utc),
+        });
+        if (detalhesFalham)
+            _pedidos.GetByIdWithDetailsAsync(_empresaId, id).Returns<Task<EasyStock.Domain.Entities.Pedido?>>(_ => throw new InvalidOperationException("banco fora"));
+        else
+            _pedidos.GetByIdWithDetailsAsync(_empresaId, id).Returns(pedido);
+        return id;
+    }
+
+    // S89 (plano 24, P5): o recibo vem do pedido no banco (itens, total, forma e data do pagamento).
+    [Fact]
+    public async Task SemRegraGravada_PagamentoConfirmadoLevaOReciboDoPedido()
+    {
+        (await UseCase().ExecuteAsync(new DisparoAutomacao(_empresaId, GatilhoAutomacao.PagamentoConfirmado, _conversa.Id, _cliente.Id, PedidoPagoComRecibo())))
+            .Should().Be(ResultadoAutomacao.Enviada);
+
+        await _whats.Received(1).EnviarTextoAsync(_conversa.ContatoIdExterno,
+            Arg.Is<string>(t => t.StartsWith("Oi, Ana! Pagamento recebido do pedido ")
+                && t.Contains(": 2x Pão, 1x Bolo, total R$ 35,50, Pix em 30/09 às 09:30. Pronto para 01/10 às 14:00.")),
+            Arg.Any<CancellationToken>());
+    }
+
+    private async Task<string> ReciboEnviado(Action<EasyStock.Domain.Entities.Pedido> ajusta)
+    {
+        var id = PedidoPagoComRecibo();
+        ajusta(_pedidos.GetByIdWithDetailsAsync(_empresaId, id).Result!);
+        (await UseCase().ExecuteAsync(new DisparoAutomacao(_empresaId, GatilhoAutomacao.PagamentoConfirmado, _conversa.Id, _cliente.Id, id)))
+            .Should().Be(ResultadoAutomacao.Enviada);
+        var chamada = _whats.ReceivedCalls().Single(c => c.GetMethodInfo().Name == nameof(ICanalMensageria.EnviarTextoAsync));
+        return (string)chamada.GetArguments()[1]!;
+    }
+
+    // S89: "outro" é o método padrão do pedido: o recibo sai sem a forma, sem vírgula solta.
+    [Fact]
+    public async Task FormaOutro_ReciboSaiSemAForma()
+    {
+        var texto = await ReciboEnviado(p => p.Pagamentos.First().Metodo = "outro");
+
+        texto.Should().EndWith(": 2x Pão, 1x Bolo, total R$ 35,50 em 30/09 às 09:30. Pronto para 01/10 às 14:00.");
+    }
+
+    [Fact]
+    public async Task PagamentoDividido_ListaAsFormasDistintas()
+    {
+        var texto = await ReciboEnviado(p => p.Pagamentos.Add(new EasyStock.Domain.Entities.PedidoPagamento
+        {
+            Metodo = "dinheiro", Valor = 10m, PagoEm = new DateTime(2026, 9, 30, 11, 0, 0, DateTimeKind.Utc),
+        }));
+
+        texto.Should().Contain("total R$ 35,50, Pix e dinheiro em 30/09 às 09:30.");
+    }
+
+    [Fact]
+    public async Task PagamentoDivididoComFormaDesconhecida_DizPagamentoMisto()
+    {
+        var texto = await ReciboEnviado(p => p.Pagamentos.Add(new EasyStock.Domain.Entities.PedidoPagamento
+        {
+            Metodo = "outro", Valor = 10m, PagoEm = new DateTime(2026, 9, 30, 11, 0, 0, DateTimeKind.Utc),
+        }));
+
+        texto.Should().Contain("total R$ 35,50, pagamento misto em 30/09 às 09:30.");
+    }
+
+    [Fact]
+    public async Task ValorAcimaDeMil_UsaMilharEVirgulaDoBrasil()
+    {
+        var texto = await ReciboEnviado(p =>
+        {
+            p.Itens.Add(new EasyStock.Domain.Entities.PedidoItem { Nome = "Festa", Quantidade = 1, PrecoUnitario = 1200m, Subtotal = 1200m });
+            p.RecalcularTotal();
+        });
+
+        texto.Should().Contain("total R$ 1.235,50, Pix");
+    }
+
+    [Fact]
+    public async Task LinhaDeFrete_NaoEntraNosItensENemTemTravessao()
+    {
+        var texto = await ReciboEnviado(p =>
+        {
+            p.Itens.Add(new EasyStock.Domain.Entities.PedidoItem { Nome = "Entrega — Centro", Quantidade = 1, PrecoUnitario = 5m, Subtotal = 5m });
+            p.RecalcularTotal();
+        });
+
+        texto.Should().Contain(": 2x Pão, 1x Bolo, total R$ 40,50").And.NotContain("Entrega").And.NotContain("—");
+    }
+
+    [Fact]
+    public async Task Recibo_LeOPedidoUmaVezSoComOsDetalhes()
+    {
+        var id = PedidoPagoComRecibo();
+        _pedidos.ClearReceivedCalls();
+
+        var valores = await new VariaveisAtendimento(_clientes, _pedidos)
+            .ResolverAsync(_empresaId, _conversa, _cliente.Id, id, recibo: true);
+
+        valores["faixa"].Should().Be("01/10 às 14:00");
+        await _pedidos.DidNotReceive().GetByIdAsync(_empresaId, Arg.Any<Guid>());
+        await _pedidos.Received(1).GetByIdWithDetailsAsync(_empresaId, Arg.Any<Guid>());
+    }
+
+    // Falha ao ler o recibo nunca some com o aviso: sai o texto atual.
+    [Fact]
+    public async Task SemRegraGravada_FalhaAoLerOReciboAindaEnviaOTextoAtual()
+    {
+        (await UseCase().ExecuteAsync(new DisparoAutomacao(_empresaId, GatilhoAutomacao.PagamentoConfirmado, _conversa.Id, _cliente.Id, PedidoPagoComRecibo(detalhesFalham: true))))
+            .Should().Be(ResultadoAutomacao.Enviada);
+
+        await _whats.Received(1).EnviarTextoAsync(_conversa.ContatoIdExterno,
+            "Oi, Ana! Pagamento recebido. Seu pedido está confirmado para 01/10 às 14:00.",
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RegraGravadaPelaLoja_PagamentoConfirmadoMantemOTextoDela()
+    {
+        Regra(GatilhoAutomacao.PagamentoConfirmado, "Pago, {nome}!");
+
+        (await UseCase().ExecuteAsync(new DisparoAutomacao(_empresaId, GatilhoAutomacao.PagamentoConfirmado, _conversa.Id, _cliente.Id, PedidoPagoComRecibo())))
+            .Should().Be(ResultadoAutomacao.Enviada);
+
+        await _whats.Received(1).EnviarTextoAsync(_conversa.ContatoIdExterno, "Pago, Ana!", Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task DonaDesligou_PagamentoConfirmadoNaoSai()
     {

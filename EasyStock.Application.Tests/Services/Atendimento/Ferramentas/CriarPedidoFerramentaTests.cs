@@ -111,6 +111,50 @@ public class CriarPedidoFerramentaTests
         await cloud.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
     }
 
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(60, 60)]
+    public async Task Teto_do_assistente_continua_em_99(int primeira, int segunda)
+    {
+        // #3499: liberar a equipe no console não libera o assistente.
+        var c = new Cenario();
+        var itens = new[] { primeira, segunda }.Where(q => q > 0)
+            .Select(q => new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = q }).ToArray();
+
+        var chamada = () => c.ExecutarAsync(new
+        {
+            itens,
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"),
+            janela_id = c.Checkout.JanelaId,
+        });
+
+        string recusa;
+        try { recusa = await chamada(); }
+        catch (Exception ex) { recusa = ex.Message; }
+
+        recusa.Should().Contain("99");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task JanelaRecusada_DevolvePedidoRecusadoComOMotivo()
+    {
+        // #3476: o tipo próprio da janela não muda o que o assistente recebe.
+        var c = new Cenario();
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 1 } },
+            data_entrega = c.Checkout.DataEntrega.AddDays(1).ToString("yyyy-MM-dd"),
+            janela_id = c.Checkout.JanelaId,
+        });
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("erro").GetString().Should().Be("pedido_recusado");
+        json.RootElement.GetProperty("motivo").GetString().Should().Contain("não atende o dia 03/06/2026");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task CriaPedidoSemLink_EOrientaOResumoAntesDoPagamento()
     {

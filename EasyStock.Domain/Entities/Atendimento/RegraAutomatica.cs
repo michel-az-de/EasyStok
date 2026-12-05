@@ -33,7 +33,7 @@ public class RegraAutomatica
     {
         var novo = RespostaPronta.Obrigatorio(texto, "Texto", TextoTamanhoMaximo);
         // Só valida o que muda: desligar uma regra antiga manda o texto já gravado e não pode voltar 400.
-        if (novo != Texto && ModeloTextoAtendimento.ChavesDesconhecidas(novo) is { } desconhecidas)
+        if (novo != Texto && ModeloTextoAtendimento.ChavesDesconhecidas(novo, Gatilho) is { } desconhecidas)
             throw new RegraDeDominioVioladaException(desconhecidas);
         Texto = novo;
         Ligada = ligada;
@@ -52,16 +52,39 @@ public class RegraAutomatica
     /// Texto de "Pagamento confirmado" enquanto a dona não grava o dela, com o que o aviso S13 de pago diz (nome e
     /// entrega). Pedido sem horário agendado não tem <c>{faixa}</c>: a automática não sai e o aviso S13 avisa.
     /// </summary>
-    public const string TextoPadraoPagamentoConfirmado =
+    public const string TextoPadraoPagamentoConfirmadoSemRecibo =
         "Oi, {nome}! Pagamento recebido. Seu pedido está confirmado para {faixa}.";
+
+    /// <summary>
+    /// S89 (plano 24, P5): o padrão de "Pagamento confirmado" leva o recibo em texto. Se algum campo do recibo faltar, sai
+    /// <see cref="TextoPadraoPagamentoConfirmadoSemRecibo"/> (<see cref="Renderizar"/>): o aviso nunca some por falta de recibo.
+    /// </summary>
+    public const string TextoPadraoPagamentoConfirmado =
+        "Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total}, {forma_pagamento} em {data}. Pronto para {faixa}.";
+
+    /// <summary>
+    /// S89: o mesmo padrão quando só a forma de pagamento falta (método que o recibo não nomeia, como "outro"): itens, total
+    /// e data seguem, sem a forma e sem vírgula solta.
+    /// </summary>
+    public const string TextoPadraoPagamentoConfirmadoSemForma =
+        "Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total} em {data}. Pronto para {faixa}.";
 
     /// <summary>#2885 (S75, D3): texto sugerido da saudação solta. A regra nasce desligada.</summary>
     public const string TextoPadraoSaudacaoSolta = "Oi! Como a Casa pode ajudar?";
 
+    /// <summary>S87 (plano 24): texto sugerido do primeiro contato. Sem chave: nome não vem em todo contato. A regra nasce desligada.</summary>
+    public const string TextoPadraoPrimeiroContato =
+        "Oi! Aqui é a Casa. Conta o que você procura que a Casa já responde por aqui.";
+
+    /// <summary>S87 (plano 24): texto sugerido de fora do horário, sem chave. A regra nasce desligada.</summary>
+    public const string TextoPadraoForaDoHorario =
+        "Oi! A Casa não está atendendo agora. Pode deixar seu pedido por aqui, e a Casa responde quando abrir.";
+
     /// <summary>
     /// Regra que vale enquanto a empresa não gravou a do gatilho (não é persistida). Nascem ligadas "Pagamento
-    /// confirmado" (decisão do Felipe, 23/10, #1765-4) e o lembrete do link (#1610); a saudação solta (#2885) nasce
-    /// desligada com texto sugerido; as demais nascem desligadas (nulo). Salvar a regra, ligada ou desligada, substitui o padrão.
+    /// confirmado" (decisão do Felipe, 23/10, #1765-4) e o lembrete do link (#1610); a saudação solta (#2885), o
+    /// primeiro contato e o fora do horário (S87) nascem desligados com texto sugerido; as demais nascem desligadas (nulo).
+    /// Salvar a regra, ligada ou desligada, substitui o padrão.
     /// </summary>
     public static RegraAutomatica? Padrao(Guid empresaId, GatilhoAutomacao gatilho, DateTime agora) =>
         gatilho switch
@@ -69,11 +92,27 @@ public class RegraAutomatica
             GatilhoAutomacao.PagamentoConfirmado => Criar(empresaId, gatilho, TextoPadraoPagamentoConfirmado, ligada: true, agora),
             GatilhoAutomacao.CobrancaVencendo => Criar(empresaId, gatilho, TextoPadraoCobrancaVencendo, ligada: true, agora),
             GatilhoAutomacao.SaudacaoSolta => Criar(empresaId, gatilho, TextoPadraoSaudacaoSolta, ligada: false, agora),
+            GatilhoAutomacao.PrimeiroContato => Criar(empresaId, gatilho, TextoPadraoPrimeiroContato, ligada: false, agora),
+            GatilhoAutomacao.ForaDoHorario => Criar(empresaId, gatilho, TextoPadraoForaDoHorario, ligada: false, agora),
             _ => null
         };
 
-    public string Renderizar(IReadOnlyDictionary<string, string?> valores) =>
-        ModeloTextoAtendimento.Renderizar(Texto, valores);
+    public string Renderizar(IReadOnlyDictionary<string, string?> valores)
+    {
+        // S89: recibo incompleto (campo vazio, pedido não achado) cai no texto sem recibo em vez de impedir o aviso.
+        var reciboIncompleto = Gatilho == GatilhoAutomacao.PagamentoConfirmado && ModeloTextoAtendimento.UsaRecibo(Texto)
+            && (ModeloTextoAtendimento.VariaveisRecibo.Append("pedido")
+                .Any(k => !valores.TryGetValue(k, out var v) || string.IsNullOrWhiteSpace(v)));
+        if (reciboIncompleto && Texto == TextoPadraoPagamentoConfirmado && SoFaltaAForma(valores))
+            return ModeloTextoAtendimento.Renderizar(TextoPadraoPagamentoConfirmadoSemForma, valores, Gatilho);
+        return reciboIncompleto
+            ? ModeloTextoAtendimento.Renderizar(TextoPadraoPagamentoConfirmadoSemRecibo, valores)
+            : ModeloTextoAtendimento.Renderizar(Texto, valores, Gatilho);
+    }
+
+    private static bool SoFaltaAForma(IReadOnlyDictionary<string, string?> valores) =>
+        ModeloTextoAtendimento.VariaveisRecibo.Append("pedido").Where(k => k != "forma_pagamento")
+            .All(k => valores.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v));
 
     /// <summary>
     /// Na primeira mensagem de uma conversa sai só uma automática: loja fechada na mão vence fora do

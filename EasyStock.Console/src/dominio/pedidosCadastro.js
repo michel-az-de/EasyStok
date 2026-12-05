@@ -4,6 +4,7 @@
 import { nomeDoMetodoCaixa, normalizarMetodoCaixa } from './caixa'
 import { dataIsoNoFuso, diaMes, horaCurta, idadeDoAviso, moeda, somarDiasIso } from './formato'
 import { COLUNAS_KDS } from './kds'
+import { hashDoModulo } from './modulos'
 import { numeroDoDiaNaTela } from './pedido'
 
 export const PAGINA_PEDIDOS = 20
@@ -25,6 +26,14 @@ export const SITUACOES_PEDIDO = [
   { valor: 'rascunho', rotulo: 'Rascunho' },
 ]
 
+// #3435: situações em que o pedido ainda não terminou (nem entregue, nem cancelado). Lista explícita: situação nova na
+// API só entra quando alguém decidir que ela é "aberta". É a régua do Radar do Início e do filtro "Em aberto".
+export const STATUS_ABERTOS = Object.freeze([
+  'aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando', 'aprovado_baba', 'preparando', 'pronto', 'saiu_para_entrega',
+])
+// #3457: opção só do filtro Situação. Fica fora de SITUACOES_PEDIDO para a linha seguir com a situação de cada pedido.
+export const SITUACAO_EM_ABERTO = Object.freeze({ valor: STATUS_ABERTOS.join(','), rotulo: 'Em aberto' })
+
 const situacaoDoToken = (status) => SITUACOES_PEDIDO.find((s) => s.valor.split(',').includes(status))
 
 // Token desconhecido (a API ganhou situação nova) vira texto legível; nunca some nem aparece cru.
@@ -45,7 +54,9 @@ export function motivoParaNaoCancelarPedido(item, { permitido = true, capacidade
   const porSituacao = motivoParaNaoCancelar(item?.status)
   if (porSituacao) return porSituacao
   if (!permitido) return 'Seu perfil não cancela pedidos'
-  if (centavos(item?.totalPago) > 0 && capacidades?.cancelarPedidoPago !== true) return 'Pedido com pagamento: só a gerência cancela'
+  // #3611: a linha traz a regra do servidor (pago, cobrança paga ou cupom); só o total pago se ela não vier.
+  const comPagamento = item?.exigeGerenciaParaCancelar ?? centavos(item?.totalPago) > 0
+  if (comPagamento && capacidades?.cancelarPedidoPago !== true) return 'Pedido com pagamento: só a gerência cancela'
   return null
 }
 
@@ -109,25 +120,42 @@ export const ORDENS_PEDIDO = [
 ]
 
 // #3076 (E4, L2): "Entrega hoje" é o pedido cuja entrega cai hoje no dia da loja, inclusive o pedido para agora feito hoje.
+// #3457: "Até ontem" é a entrega que caiu antes de hoje no dia da loja: com "Em aberto", o que ficou para trás.
 export const ENTREGAS_PEDIDO = [
   { valor: 'tudo', rotulo: 'Qualquer dia' },
   { valor: 'hoje', rotulo: 'Hoje' },
+  { valor: 'ate-ontem', rotulo: 'Até ontem' },
 ]
+
+// #3457: o Radar do Início leva a um recorte da lista pelo terceiro segmento da rota,
+// `#/m/cadastros/pedidos/abertos-de-dias-anteriores`. O roteador lê só módulo e tela; a lista lê o resto. A data não
+// vai na URL: "ontem" é recalculado na hora, e o link guardado não envelhece.
+const RECORTES_PEDIDO = {
+  'abertos-de-dias-anteriores': { busca: '', pagina: 1, situacao: SITUACAO_EM_ABERTO.valor, periodo: 'tudo', entrega: 'ate-ontem', ordem: 'entrega', posicao: 0 },
+}
+export const hashDoRecorteDePedidos = (id) => `${hashDoModulo('cadastros', 'pedidos')}/${id}`
+export function recorteDaHash(hash) {
+  const [, raiz, modulo, tela, id] = String(hash ?? '').split('/')
+  if (raiz !== 'm' || modulo !== 'cadastros' || tela !== 'pedidos' || !Object.hasOwn(RECORTES_PEDIDO, id ?? '')) return null
+  return { ...RECORTES_PEDIDO[id] }
+}
 
 // Parâmetros de `GET api/pedidos`. O período conta hoje e usa o dia da loja (a API lê `desde` puro como dia
 // de Brasília). Campo vazio não vai na URL.
-export function consultaDePedidos({ busca = '', pagina = 1, situacao = '', periodo = 'tudo', ordem = 'mais-recentes', entrega = 'tudo' } = {}, agoraMs = Date.now()) {
+// `tamanhoPagina` (#3627): a exportação para Excel pede páginas maiores; a tela usa a de 20.
+export function consultaDePedidos({ busca = '', pagina = 1, situacao = '', periodo = 'tudo', ordem = 'mais-recentes', entrega = 'tudo', tamanhoPagina = PAGINA_PEDIDOS } = {}, agoraMs = Date.now()) {
   const escolhida = ORDENS_PEDIDO.find((o) => o.valor === ordem)
   if (!escolhida) throw new Error(`Pedidos: ordem desconhecida (${ordem}).`)
   const dias = PERIODOS_PEDIDO.find((p) => p.valor === periodo)?.dias ?? null
   const termo = String(busca ?? '').trim()
   return {
     page: pagina,
-    pageSize: PAGINA_PEDIDOS,
+    pageSize: tamanhoPagina,
     ...(termo ? { search: termo } : {}),
     ...(situacao ? { status: situacao } : {}),
     ...(dias ? { desde: somarDiasIso(dataIsoNoFuso(agoraMs), 1 - dias) } : {}),
     ...(entrega === 'hoje' ? { entregaDesde: dataIsoNoFuso(agoraMs), entregaAte: dataIsoNoFuso(agoraMs) } : {}),
+    ...(entrega === 'ate-ontem' ? { entregaAte: somarDiasIso(dataIsoNoFuso(agoraMs), -1) } : {}),
     sort: escolhida.sort,
     order: escolhida.order,
   }
@@ -160,9 +188,14 @@ export function situacaoDoPagamento(pedido) {
   if (pedido.status === 'cancelado') return pago > 0 ? { texto: `Cancelado com ${moeda(pago / 100)} recebido`, falta: 0, sobra: pago / 100 } : null
   const total = centavos(pedido.total)
   if (total <= 0) return null
+  // #3615: o que falta pelo servidor vem antes do "a mais": recebeu a mais e devolveu demais ainda falta.
+  const doServidor = typeof pedido.aReceber === 'number' ? Math.max(centavos(pedido.aReceber), 0) : null
+  if (doServidor > 0) return { texto: `Falta ${moeda(doServidor / 100)}`, falta: doServidor / 100 }
   if (pago > total) return { texto: `Recebido ${moeda((pago - total) / 100)} a mais`, falta: 0, sobra: (pago - total) / 100 }
-  const falta = total - pago
-  return falta === 0 ? { texto: 'Pago', falta: 0 } : { texto: `Falta ${moeda(falta / 100)}`, falta: falta / 100 }
+  // #3615: o servidor diz o que falta (cupom e devolução entram); sem o campo, vale a conta dos pagamentos.
+  const falta = doServidor ?? total - pago
+  if (falta > 0) return { texto: `Falta ${moeda(falta / 100)}`, falta: falta / 100 }
+  return { texto: pago === 0 ? 'Quitado' : 'Pago', falta: 0 }
 }
 
 const comDetalhe = (frase, detalhes) => (detalhes ? `${frase}: ${detalhes}` : frase)
@@ -257,7 +290,7 @@ export function consultaDoResumo(filtros = {}, agoraMs = Date.now()) {
 // O recorte que a faixa mede, dito como a dona fala.
 export function rotuloDoRecorte({ periodo = 'tudo', entrega = 'tudo', busca = '' } = {}) {
   const quando = periodo === 'tudo' ? 'Em todo o período' : PERIODOS_PEDIDO.find((p) => p.valor === periodo)?.rotulo ?? 'Em todo o período'
-  return [quando, entrega === 'hoje' && 'entrega hoje', String(busca ?? '').trim() && `busca "${String(busca).trim()}"`].filter(Boolean).join(' · ')
+  return [quando, entrega === 'hoje' && 'entrega hoje', entrega === 'ate-ontem' && 'entrega até ontem', String(busca ?? '').trim() && `busca "${String(busca).trim()}"`].filter(Boolean).join(' · ')
 }
 
 // A janela anterior tem o mesmo tamanho e para na mesma hora: hoje compara com ontem até agora, nunca com o dia cheio.

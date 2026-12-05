@@ -23,7 +23,9 @@ public sealed record EditarStorefrontAdminCommand(
     string? DominioCustom,
     string? ModeloFiscal,
     bool? HabilitarNfeAutomatica,
-    Guid? LojaPadraoId) : ICommand;
+    Guid? LojaPadraoId,
+    decimal? DescontoPrimeiroPedidoPercentual = null,
+    DateOnly? DescontoPrimeiroPedidoAte = null) : ICommand;
 
 public sealed record EditarStorefrontAdminResult(Guid Id);
 
@@ -75,6 +77,16 @@ public class EditarStorefrontAdminUseCase(
 
         if (command.FreteGratisAcima.HasValue)
             s.DefinirFreteGratisAcima(command.FreteGratisAcima.Value);
+
+        // #3545: nulo não muda, no percentual e na data. Percentual 0 desliga a promoção (e limpa a data). Só o
+        // percentual mantém a data atual; só a data troca o prazo com a promoção ligada e não tem efeito desligada.
+        if (command.DescontoPrimeiroPedidoPercentual.HasValue || command.DescontoPrimeiroPedidoAte.HasValue)
+        {
+            var percentual = command.DescontoPrimeiroPedidoPercentual ?? s.DescontoPrimeiroPedidoPercentual;
+            if (percentual.HasValue)
+                s.DefinirDescontoPrimeiroPedido(percentual == 0m ? null : percentual,
+                    command.DescontoPrimeiroPedidoAte ?? s.DescontoPrimeiroPedidoAte);
+        }
 
         if (command.DominioCustom is not null)
             s.DefinirDominioCustom(command.DominioCustom);

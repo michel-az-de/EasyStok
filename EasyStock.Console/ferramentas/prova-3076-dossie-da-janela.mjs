@@ -46,6 +46,31 @@ const dossie = {
   assert.ok(cliente.cliente.telefone, 'o celular do cadastro vem do dossiê')
 }
 
+// 1b. #3537: o estado que as ações leem só muda depois do render. O dossiê pedido ao abrir vale para o vínculo que acabou
+// de chegar, inclusive com uma leitura do vínculo antigo em voo ou com a conversa fora do estado.
+for (const caso of ['vínculo novo', 'leitura antiga em voo', 'conversa fora do estado']) {
+  let leituras = 0
+  globalThis.fetch = async (url) => {
+    if (!url.endsWith('/dossie')) return new Response(JSON.stringify({ data: null }), { status: 200 })
+    leituras += 1
+    await new Promise((r) => setTimeout(r, 15))
+    return new Response(JSON.stringify({ data: dossie }), { status: 200 })
+  }
+  const antiga = { id: 'conv-1', clienteId: CLIENTE, vinculoRevisao: 1, mensagens: [], cliente: null }
+  const despachados = []
+  const estadoRef = { current: { conversas: caso === 'conversa fora do estado' ? [] : [antiga], catalogo: { cardapio: [], janelas: [], canais: [] }, funcionamento: {}, lojaAberta: true, sincronizacao: { estado: 'ok', aviso: null } } }
+  const despachar = (a) => despachados.push(a)
+  const agoraRef = { current: Date.parse('2026-11-21T12:00:00Z') }
+  const locais = criarAcoes({ despachar, agoraRef, estadoRef, pendentes: { current: [] }, consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {} })
+  const acoes = comApi(locais, { despachar, agoraRef, estadoRef })
+  if (caso === 'leitura antiga em voo') acoes.carregarClienteDaConversa('conv-1')
+  acoes.abrirJanelaDoPedido({ id: 'conv-1', clienteId: CLIENTE, contatoNome: 'Gabi Prova', vinculoRevisao: 2 }, { clienteId: CLIENTE, nome: 'Gabi Prova' })
+  setTimeout(() => { estadoRef.current = { ...estadoRef.current, conversas: [{ ...antiga, vinculoRevisao: 2 }] } }, 2)
+  await new Promise((r) => setTimeout(r, 80))
+  assert.ok(leituras > 0, `${caso}: o dossiê não foi lido`)
+  assert.ok(despachados.some((a) => a.tipo === acao.CLIENTE_DA_API && a.id === 'conv-1'), `${caso}: o dossiê lido foi descartado`)
+}
+
 // 2. O endereço que chega depois preenche o campo só enquanto ninguém digitou.
 {
   assert.equal(enderecoQueChegou('', 'Rua das Flores, 100'), 'Rua das Flores, 100')

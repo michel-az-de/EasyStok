@@ -5,6 +5,9 @@ import { lojaDesligada } from './planoDeSincronizacao'
 import { urlDeExibicaoDaFoto } from '../dominio/vitrineCardapio'
 import { API_BASE } from '../infra/fonteDados'
 
+// Só o filtro preenchido muda o pedido: a API trata vazio como ausente.
+const chaveDosFiltros = (filtros) => JSON.stringify(Object.entries(filtros).filter(([, valor]) => valor).sort())
+
 export function useAcervo() {
   const [imagens, setImagens] = useState([])
   const [itens, setItens] = useState([])
@@ -20,6 +23,7 @@ export function useAcervo() {
   const [aviso, setAviso] = useState('')
   const requisicao = useRef(0)
   const trava = useRef(false)
+  const aplicados = useRef(chaveDosFiltros({}))
   const carregar = useCallback(async (aposOperacao = false) => {
     if (trava.current && !aposOperacao) return
     const atual = ++requisicao.current
@@ -30,7 +34,13 @@ export function useAcervo() {
     } catch (e) { if (atual === requisicao.current) setErro(e.message); throw e }
     finally { if (atual === requisicao.current) setCarregando(false) }
   }, [pagina, filtros])
-  function setFiltros(novo) { setPagina(0); definirFiltros(novo) }
+  // #3546: a aba aplica busca e filtros também ao montar; sem mudança no pedido, não busca de novo nem troca de página.
+  function setFiltros(novo) {
+    const chave = chaveDosFiltros(novo)
+    if (chave === aplicados.current) return
+    aplicados.current = chave
+    setPagina(0); definirFiltros(novo)
+  }
   useEffect(() => {
     carregar().catch(() => {})
     return () => { requisicao.current++ }
@@ -49,15 +59,8 @@ export function useAcervo() {
     catch (e) { setErro(e.message); return false }
     finally { trava.current = false; setOcupado(false) }
   }
-  async function baixar(id, nome) {
-    return fazer(async () => {
-      const blob = await api.arquivoImagem(id)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a'); link.href = url
-      link.download = `${nome.replace(/[^a-z0-9-]/gi, '_')}.${blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'}`
-      link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
-    })
-  }
+  // Quem salva o arquivo vem da tela: só ela sabe se o aparelho grava (#3470).
+  const baixar = (id, salvar) => fazer(async () => salvar(await api.arquivoImagem(id)))
   return { imagens, itens, solicitacoes, briefings, cobertura, usos, filtros, setFiltros, pagina, setPagina, erro, setErro, aviso, carregar, carregando, ocupado, fazer, baixar,
     api, obterItem, fotoUrl: (url) => urlDeExibicaoDaFoto(url, API_BASE) }
 }

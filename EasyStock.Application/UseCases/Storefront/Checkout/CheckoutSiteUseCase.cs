@@ -36,9 +36,13 @@ public sealed class CheckoutSiteUseCase(
         if (cliente.Bloqueado) throw new ClienteBloqueadoException(cliente.Id);
         var key = ChaveEscopada(sessao, cliente.Id, chave);
         var hash = Hash(new { input.Slug, input.ClienteId, input.Items, input.JanelaId, input.DataEntrega,
-            input.Cep, input.Numero, input.Observacoes, endereco });
+            input.Cep, input.Numero, input.Observacoes, endereco, input.DescontoPrimeiroPedido, input.DescontoVisto });
         var anterior = await ReservarAsync(key, hash, sessao.EmpresaId, ct);
-        if (anterior is not null) return anterior;
+        if (anterior is not null)
+        {
+            var anteriorPedido = await pedidos.GetByIdAsync(anterior.PedidoId, ct);
+            return anterior with { Desconto = anteriorPedido is not null && anteriorPedido.EmpresaId == sessao.EmpresaId ? anteriorPedido.Desconto : 0m };
+        }
         try
         {
             var conversa = await conversaChat.ObterOuCriarAsync(sessao, cliente.Id, relogio.GetUtcNow().UtcDateTime, ct);
@@ -47,8 +51,9 @@ public sealed class CheckoutSiteUseCase(
                 Observacoes = endereco?.Snapshot(input.Observacoes) ?? input.Observacoes }, ct,
                 (id, token) => CheckpointAsync(sessao, conversa, key, hash, id, token),
                 TravaIdentidade(sessao, conversa));
-            await RegistrarAsync(key, hash, result.PedidoId, result.InitPointUrl, ct);
-            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, ct);
+            // #3478: o pedido já tem cobrança; a página fechada não pode impedir a resposta de ficar gravada.
+            await RegistrarAsync(key, hash, result.PedidoId, result.InitPointUrl, CancellationToken.None);
+            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, CancellationToken.None);
             return result;
         }
         catch (Exception ex) when (FalhaRecuperavel(ex))
@@ -68,7 +73,7 @@ public sealed class CheckoutSiteUseCase(
                 Observacoes = endereco?.Snapshot(input.Observacoes) ?? input.Observacoes }, ct);
         var key = ChaveEscopada(sessao, null, chave);
         var hash = Hash(new { input.Slug, input.Nome, input.Telefone, input.Items, input.JanelaId, input.DataEntrega,
-            input.Cep, input.Numero, input.Observacoes, endereco });
+            input.Cep, input.Numero, input.Observacoes, endereco, input.DescontoPrimeiroPedido });
         var anterior = await ReservarAsync(key, hash, sessao.EmpresaId, ct);
         if (anterior is not null)
         {
@@ -77,7 +82,7 @@ public sealed class CheckoutSiteUseCase(
             var frete = pedido.Itens.FirstOrDefault(i => i.EhLinhaDeFrete)?.PrecoUnitario;
             return new IniciarCheckoutGuestResult(pedido.Id, CodigoCurto.De(pedido.Id),
                 acompanhamento.Gerar(pedido.Id), frete, anterior.InitPointUrl == "sem-cobranca" ? null : anterior.InitPointUrl,
-                anterior.InitPointUrl == "sem-cobranca" ? 0 : anterior.ExpiresIn);
+                anterior.InitPointUrl == "sem-cobranca" ? 0 : anterior.ExpiresIn, pedido.Desconto);
         }
         try
         {
@@ -86,8 +91,8 @@ public sealed class CheckoutSiteUseCase(
                 Observacoes = endereco?.Snapshot(input.Observacoes) ?? input.Observacoes }, ct,
                 (id, token) => CheckpointAsync(sessao, conversa, key, hash, id, token),
                 TravaIdentidade(sessao, conversa));
-            await RegistrarAsync(key, hash, result.PedidoId, result.LinkPagamento ?? "sem-cobranca", ct);
-            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, ct);
+            await RegistrarAsync(key, hash, result.PedidoId, result.LinkPagamento ?? "sem-cobranca", CancellationToken.None);
+            await AvisarAsync(sessao.EmpresaId, conversa.Id, result.PedidoId, CancellationToken.None);
             return result;
         }
         catch (Exception ex) when (FalhaRecuperavel(ex))
@@ -122,7 +127,11 @@ public sealed class CheckoutSiteUseCase(
     private static string Hash<T>(T valor) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(valor)));
     private async Task<CheckoutCriadoDto?> ReservarAsync(Guid chave, string hash, Guid empresaId, CancellationToken ct)
     {
-        try { return await idempotencia.TentarReservarAsync(chave, hash, ct); }
+        try
+        {
+            var replay = await idempotencia.TentarReservarAsync(chave, hash, ct);
+            return replay is null ? null : await ReplayAsync(empresaId, replay, ct);
+        }
         catch (CheckoutEmAndamentoException)
         {
             // Recupera resposta perdida depois do commit da cobrança, sem chamar o gateway novamente.
@@ -130,7 +139,7 @@ public sealed class CheckoutSiteUseCase(
             if (registro?.FaturaId is not { } pedidoId) throw;
             // Tentativa que morreu entre o pedido e a cobrança: quando a varredura cancela o pedido, a chave
             // volta a valer em vez de responder "em andamento" para sempre (#1719).
-            if ((await pedidos.GetByIdAsync(pedidoId, ct))?.Status == "cancelado")
+            if ((await pedidos.GetByIdAsync(pedidoId, ct)) is { Status: "cancelado" } cancelado && cancelado.EmpresaId == empresaId)
             {
                 await registros.RemoverSemRespostaAsync(chave, hash, ct);
                 return await idempotencia.TentarReservarAsync(chave, hash, ct);
@@ -139,10 +148,25 @@ public sealed class CheckoutSiteUseCase(
                 .LastOrDefault(c => c.EmpresaId == empresaId && c.PedidoId == pedidoId && c.EstaPendente
                     && c.ExpiraEm > relogio.GetUtcNow().UtcDateTime && c.LinkPagamento is not null);
             if (cobranca is null) throw;
-            await RegistrarAsync(chave, hash, pedidoId, cobranca.LinkPagamento!, ct);
+            await RegistrarAsync(chave, hash, pedidoId, cobranca.LinkPagamento!, CancellationToken.None);
             return new CheckoutCriadoDto(pedidoId, cobranca.LinkPagamento!,
                 (int)(cobranca.ExpiraEm!.Value - relogio.GetUtcNow().UtcDateTime).TotalSeconds);
         }
+    }
+
+    /// <summary>
+    /// #3597: o replay devolvia o link gravado com validade fixa. No pedido do site o job de cobrança vencida reemite o link
+    /// (a cobrança tem conversa) e nunca cancela; o replay devolve o link e a validade da cobrança pendente atual. Sem
+    /// cobrança pendente, o pedido segue o mesmo (cancelado só pela equipe, que não se desfaz) com o link gravado e validade 0.
+    /// </summary>
+    private async Task<CheckoutCriadoDto> ReplayAsync(Guid empresaId, CheckoutCriadoDto replay, CancellationToken ct)
+    {
+        var agora = relogio.GetUtcNow().UtcDateTime;
+        var atual = (await cobrancas.ListarDoPedidoAsync(empresaId, replay.PedidoId, ct))
+            .LastOrDefault(c => c.EmpresaId == empresaId && c.PedidoId == replay.PedidoId && c.EstaPendente
+                && c.ExpiraEm > agora && c.LinkPagamento is not null);
+        return atual is null ? replay with { ExpiresIn = 0 }
+            : replay with { InitPointUrl = atual.LinkPagamento!, ExpiresIn = (int)(atual.ExpiraEm!.Value - agora).TotalSeconds };
     }
 
     private async Task RegistrarAsync(Guid chave, string hash, Guid pedidoId, string link, CancellationToken ct)

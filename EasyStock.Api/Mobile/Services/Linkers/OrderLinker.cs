@@ -1,5 +1,6 @@
 using EasyStock.Application.Events.Pedidos;
 using EasyStock.Application.Ports.Output.Integration;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services;
 using EasyStock.Application.UseCases.AtualizarStatusPedido;
 using EasyStock.Application.UseCases.Common;
@@ -38,8 +39,12 @@ public sealed class OrderLinker(
     CriarPedidoUseCase criarPedidoUseCase,
     ILogger<OrderLinker> log,
     AtualizarStatusPedidoUseCase? atualizarStatus = null,
-    IPublicadorEventoIntegracao? publicadorEventos = null)
+    IPublicadorEventoIntegracao? publicadorEventos = null,
+    IVagaOcupadaRepository? vagas = null)
 {
+    /// <summary>Motivo da vaga solta porque o aparelho cancelou o pedido (#3474). Só essa volta no desfazer.</summary>
+    public const string MotivoVagaCanceladaNoAparelho = "Pedido cancelado no aparelho";
+
     /// <summary>Até quanto tempo depois a entrega feita no aparelho ainda avisa o cliente (#3075).</summary>
     public static readonly TimeSpan JanelaDoAvisoDeEntrega = TimeSpan.FromHours(2);
 
@@ -222,6 +227,15 @@ public sealed class OrderLinker(
                 }
 
                 if (!pedidoIdResolvido.HasValue) continue;
+                // #3492: daqui para baixo grava no pedido; ele tem de existir na empresa do aparelho.
+                if (!await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+                        .AnyAsync(p => p.Id == pedidoIdResolvido.Value && p.EmpresaId == empresaId))
+                {
+                    log.LogWarning(
+                        "AutoLink Pedido ignorado: pedido do ERP {ErpId} não encontrado na empresa {EmpresaId} (mobile={MobileId})",
+                        pedidoIdResolvido.Value, empresaId, oid);
+                    continue;
+                }
                 // Historico da primeira carga nao recria pagamento, venda ou baixa no backfill.
                 if (await db.Set<Pedido>().AnyAsync(p => p.Id == pedidoIdResolvido.Value && p.Origem == LegacySnapshotImportService.HistoryOrigin))
                 {
@@ -246,6 +260,7 @@ public sealed class OrderLinker(
                 var erpAcompanhou = true;
                 if (nasceuNoErp) erpAcompanhou = await LevarStatusAEsteiraAsync(pedidoIdResolvido.Value, mobileO);
                 var espelhado = nasceuNoErp ? null : await EnsureStatusSyncAsync(pedidoIdResolvido.Value, mobileO);
+                if (!nasceuNoErp) await AcertarVagaDeEntregaAsync(pedidoIdResolvido.Value, empresaId.Value);
                 await EnsureClienteLinkAsync(pedidoIdResolvido.Value, mobileO);
                 // Depois do vínculo do cliente: sem ClienteId o aviso não tem para quem ir.
                 if (espelhado is var (statusAnterior, lojaId))
@@ -434,6 +449,31 @@ public sealed class OrderLinker(
     }
 
     /// <summary>
+    /// #3474: no pedido que nasceu no aparelho, a vaga de entrega segue o status que o Pedido tem agora, e não o
+    /// que este envio gravou: cancelado solta a vaga, e o cancelamento desfeito traz de volta a que foi solta aqui.
+    /// Assim o envio seguinte retoma o que falhou. Mexe só na vaga.
+    /// </summary>
+    private async Task AcertarVagaDeEntregaAsync(Guid pedidoId, Guid empresaId)
+    {
+        if (vagas is null) return;
+        try
+        {
+            var status = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.Id == pedidoId && p.EmpresaId == empresaId).Select(p => p.Status).FirstOrDefaultAsync();
+            if (status is null) return;
+            var mudou = status == StatusPedidoMapper.Cancelado
+                ? await vagas.LiberarPorPedidoAsync(pedidoId, MotivoVagaCanceladaNoAparelho)
+                : await vagas.ReativarPorPedidoAsync(pedidoId, MotivoVagaCanceladaNoAparelho);
+            if (mudou) await db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            db.DescartarMudancasPendentes();
+            log.LogWarning(ex, "Vaga de entrega do pedido={ErpId} não foi acertada: {Msg}", pedidoId, ex.Message);
+        }
+    }
+
+    /// <summary>
     /// #3075: o espelho grava o status por fora da esteira, então é ele quem publica a entrega. Sem o evento o
     /// cliente não recebe o agradecimento nem o pedido de avaliação. Só a entrega, e só a recente: pedido
     /// sincronizado dias depois não avisa fora de hora. O instante é o da chegada ao servidor, como na esteira.
@@ -519,7 +559,7 @@ public sealed class OrderLinker(
             var candidatos = await db.Set<Cliente>().IgnoreQueryFilters().AsNoTracking()
                 .Where(c => c.EmpresaId == pedido.EmpresaId
                          && c.Nome.ToLower() == nome.ToLower())
-                .Select(c => c.Id).Take(2).ToListAsync();
+                .Select(c => c.Id).OrderBy(id => id).Take(2).ToListAsync();
             if (candidatos.Count != 1) return;
 
             var clienteId = candidatos[0];

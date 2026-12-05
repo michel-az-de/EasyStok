@@ -1,3 +1,4 @@
+import { simulacaoVale } from './simulacaoPedido'
 import { itensDetalhados, totalDoPedido } from './pedido'
 import { dataIsoNoFuso, horaCurta, moeda, somarDiasIso } from './formato'
 import { faixaDepoisDeEntre } from './entrega'
@@ -157,14 +158,20 @@ export function avisoDoEnvio(cobranca, nomeCliente) {
 
 // #2978: o que o Revisar mostra além dos itens. Janela, endereço, pagamento e frete moram no passo Entrega e
 // pagamento; `pendente` marca o que falta (a tela pede "Alterar" em todas as linhas).
-export function linhasDaRevisao({ pedido, simulacao = null, endereco = null, rotuloDaJanela = null }) {
+// #3537 F8b: a linha só afirma o que há. "Calculando…" pede cálculo no ar; no Pago agora vale como recebeu, não o meio.
+export function linhasDaRevisao({ pedido, simulacao = null, endereco = null, rotuloDaJanela = null, calculando = false, pagoAgora = false, comoRecebeu = null }) {
   const combinado = pedido?.freteCombinado
   const frete = combinado != null ? `${moeda(combinado)} (combinado)` : simulacao?.frete != null ? moeda(simulacao.frete) : null
   const linha = (chave, rotulo, valor, faltando) => ({ chave, rotulo, valor: valor ?? faltando, pendente: valor == null })
+  const meio = pedido?.meio ? nomeDoMeio(pedido.meio).replace(/^./, (c) => c.toUpperCase()) : null
+  const recebido = comoRecebeu ? `Pago agora · ${comoRecebeu}` : null
+  const semFrete = simulacao?.freteACombinar ? 'Falta combinar o frete'
+    : calculando ? 'Calculando…'
+      : simulacaoVale(pedido) ? 'Não calculado' : 'Depois dos itens e da janela'
   return [
     linha('janela', 'Janela de entrega', pedido?.janela ? rotuloDaJanela ?? 'Janela escolhida' : null, 'Falta escolher a janela'),
     linha('endereco', 'Endereço', endereco, 'Falta cadastrar o endereço'),
-    linha('pagamento', 'Pagamento', pedido?.meio ? nomeDoMeio(pedido.meio).replace(/^./, (c) => c.toUpperCase()) : null, 'Falta escolher o pagamento'),
-    linha('frete', 'Frete', frete, simulacao?.freteACombinar ? 'Falta combinar o frete' : 'Calculando…'),
+    linha('pagamento', 'Pagamento', pagoAgora ? recebido : meio, pagoAgora ? 'Falta dizer como recebeu' : 'Falta escolher o pagamento'),
+    linha('frete', 'Frete', frete, semFrete),
   ]
 }

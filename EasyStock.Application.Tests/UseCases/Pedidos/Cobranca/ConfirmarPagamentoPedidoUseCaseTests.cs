@@ -415,6 +415,62 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         cobranca.Motivo.Should().Contain("estorno estorno-9");
     }
 
+    /// <summary>#3590: timeout ou 5xx no estorno pode ter devolvido; pedir devolução por fora pagaria o cliente duas vezes.</summary>
+    [Fact]
+    public async Task PagoDepoisDeCancelado_EstornoSemConfirmacaoNaoMandaDevolverPorFora()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        var cobranca = f.AdicionarOnline(conversaId: Guid.NewGuid());
+        f.Estorno.EstornarAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(EstornoPedidoResult.Indeterminado("estorno_indeterminado"));
+
+        var act = () => f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+        await act.Should().ThrowAsync<EstornoAutomaticoFalhouException>("o reenvio do provedor repete a mesma chave e resolve");
+
+        f.Eventos.Should().NotContain(e => e.Tipo == ConfirmarPagamentoPedidoUseCase.EventoEstornoFalhou);
+        f.Eventos.Should().ContainSingle(e => e.Tipo == ConfirmarPagamentoPedidoUseCase.EventoEstornoSemConfirmacao)
+            .Which.Detalhes.Should().NotContain("Valor retido").And.Contain("painel do Mercado Pago");
+        cobranca.Motivo.Should().StartWith(ConfirmarPagamentoPedidoUseCase.MarcaEstornoSemConfirmacao);
+    }
+
+    /// <summary>#3590: depois da recusa explícita, um reenvio sem resposta não troca "valor retido" por "confira".</summary>
+    [Fact]
+    public async Task PagoDepoisDeCancelado_RecusadoDepoisSemConfirmacao_MantemValorRetido()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        var cobranca = f.AdicionarOnline(conversaId: Guid.NewGuid());
+        f.Estorno.EstornarAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(EstornoPedidoResult.Falha("estorno_recusado"), EstornoPedidoResult.Indeterminado("estorno_indeterminado"),
+                EstornoPedidoResult.Falha("estorno_recusado"));
+
+        var act = () => f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+        await act.Should().ThrowAsync<EstornoAutomaticoFalhouException>();
+        await act.Should().ThrowAsync<EstornoAutomaticoFalhouException>();
+        await act.Should().ThrowAsync<EstornoAutomaticoFalhouException>();
+
+        f.Eventos.Should().NotContain(e => e.Tipo == ConfirmarPagamentoPedidoUseCase.EventoEstornoSemConfirmacao);
+        f.Eventos.Should().ContainSingle(e => e.Tipo == ConfirmarPagamentoPedidoUseCase.EventoEstornoFalhou);
+        cobranca.Motivo.Should().StartWith(ConfirmarPagamentoPedidoUseCase.MarcaEstornoFalhou);
+    }
+
+    /// <summary>#3590: o reenvio que recebe recusa explícita volta ao aviso de valor retido, uma vez.</summary>
+    [Fact]
+    public async Task PagoDepoisDeCancelado_SemConfirmacaoDepoisRecusado_AvisaValorRetido()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Cancelado);
+        f.AdicionarOnline(conversaId: Guid.NewGuid());
+        f.Estorno.EstornarAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(EstornoPedidoResult.Indeterminado("estorno_indeterminado"), EstornoPedidoResult.Falha("estorno_recusado"));
+
+        var act = () => f.Confirmar().ExecuteAsync(Aprovado(f.Pedido.Id));
+        await act.Should().ThrowAsync<EstornoAutomaticoFalhouException>();
+        await act.Should().ThrowAsync<EstornoAutomaticoFalhouException>();
+
+        f.Eventos.Should().ContainSingle(e => e.Tipo == ConfirmarPagamentoPedidoUseCase.EventoEstornoSemConfirmacao);
+        f.Eventos.Should().ContainSingle(e => e.Tipo == ConfirmarPagamentoPedidoUseCase.EventoEstornoFalhou)
+            .Which.Detalhes.Should().Contain("Valor retido");
+    }
+
     [Fact]
     public async Task PublicaPedidoPagoAposCommit()
     {
@@ -556,6 +612,22 @@ public class ConfirmarPagamentoPedidoUseCaseTests
         await f.ImpressaoRepo.DidNotReceive().AddAsync(Arg.Any<ImpressaoPendente>(), Arg.Any<CancellationToken>());
         f.Publicador.ReceivedCalls().Should().BeEmpty();
         await f.ConversaRepo.Received(1).ObterPorIdAsync(f.EmpresaId, conversaId, Arg.Any<CancellationToken>());
+    }
+
+    // S89 (plano 24, aceite): pago duas vezes publica o PedidoPagoEvent uma vez só; é ele que dispara o recibo no WhatsApp.
+    [Fact]
+    public async Task PagoDuasVezes_PublicaOEventoDePagoUmaVez()
+    {
+        var f = new CobrancaPedidoFixture();
+        f.AdicionarOnline(conversaId: Guid.NewGuid());
+        var uc = f.Confirmar();
+
+        await uc.ExecuteAsync(Aprovado(f.Pedido.Id));
+        await uc.ExecuteAsync(Aprovado(f.Pedido.Id) with { PagamentoExternoId = "pay-10" });
+
+        await f.Publicador.Received(1).PublicarAsync(
+            f.EmpresaId, PedidoPagoEvent.TipoEvento, "pedido", f.Pedido.Id,
+            Arg.Any<PedidoPagoEvent>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

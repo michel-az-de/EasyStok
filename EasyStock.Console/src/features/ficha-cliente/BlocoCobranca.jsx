@@ -13,7 +13,7 @@ import { useEmissao } from '../../aplicacao/useEmissao'
 import { useMetodosPagamento } from '../../aplicacao/useMetodosPagamento'
 import {
   AVISO_BAIXA_COM_LINK, MOTIVO_BAIXA_SEM_APROVACAO, aguardaAprovacao, aguardaSinalManual, baixaEsperaAprovacao, baixaCancelaCobrancaOnline, metodoDaCobranca,
-  nomeDoMeio, podeAlterarMeio, situacaoDaCobranca, trocasDeFormaNoEasyStok, valorSugeridoParaBaixa,
+  nomeDoMeio, podeAlterarMeio, situacaoDaCobranca, trocasDeFormaNoEasyStok, valorSugeridoParaBaixa, metodoDaBaixaValido,
 } from '../../dominio/cobranca'
 import { Chip } from '../../componentes/Chip'
 import { usePixDireto } from '../../aplicacao/usePixDireto'
@@ -114,6 +114,19 @@ function CopiaECola({ codigo, rotulo = 'Copiar código' }) {
   )
 }
 
+// #3537: o "Como recebeu" do "Marcar pago", com as formas ativas de Cadastros. O Pago agora do Novo pedido usa o mesmo.
+export function CampoComoRecebeu({ formas, value, onChange, disabled = false }) {
+  return (
+    <>
+      <CampoSelecao rotulo="Como recebeu" value={value} onChange={(e) => onChange(e.target.value)}
+        disabled={formas.carregando || disabled}
+        opcoes={[{ valor: '', rotulo: formas.carregando ? 'Carregando formas…' : 'Selecione' }, ...formas.opcoes]} />
+      {formas.erro && <div role="alert"><p>{formas.erro}</p><Botao onClick={formas.recarregar}>Tentar novamente</Botao></div>}
+      {!formas.carregando && !formas.erro && formas.opcoes.length === 0 && <p role="status">Nenhuma forma de pagamento ativa. Revise Cadastros.</p>}
+    </>
+  )
+}
+
 // Baixa à mão, com o valor que ela viu cair. Nasce preenchida com o total,
 // que é o caso normal, e aceita um valor diferente, que também acontece:
 // cliente arredonda, paga só a entrada ou digita errado. Sem isto a tela
@@ -139,7 +152,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
   const [enviando, setEnviando] = useState(false)
   const [recusa, setRecusa] = useState(null)
   const formas = useMetodosPagamento()
-  const valido = centavos > 0 && !excedeu && formas.opcoes.some(o => o.valor === metodo) && !formas.carregando && !formas.erro
+  const valido = centavos > 0 && !excedeu && metodoDaBaixaValido(formas, metodo)
 
   if (baixaEsperaAprovacao(pedido)) {
     return (
@@ -188,11 +201,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
           <p className={css.corpoBloco}><Icone nome="alerta" /> {AVISO_BAIXA_COM_LINK}</p>
         </div>
       )}
-      <CampoSelecao rotulo="Como recebeu" value={metodo} onChange={(e) => setMetodo(e.target.value)}
-        disabled={formas.carregando || enviando}
-        opcoes={[{ valor: '', rotulo: formas.carregando ? 'Carregando formas…' : 'Selecione' }, ...formas.opcoes]} />
-      {formas.erro && <div role="alert"><p>{formas.erro}</p><Botao onClick={formas.recarregar}>Tentar novamente</Botao></div>}
-      {!formas.carregando && !formas.erro && formas.opcoes.length === 0 && <p role="status">Nenhuma forma de pagamento ativa. Revise Cadastros.</p>}
+      <CampoComoRecebeu formas={formas} value={metodo} onChange={setMetodo} disabled={enviando} />
       <CampoReais
         rotulo="Valor recebido"
         centavos={centavos}

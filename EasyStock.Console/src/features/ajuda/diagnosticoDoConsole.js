@@ -57,7 +57,8 @@ export function contextoDaAjuda(rota, fonteApi, { acoes = null, permite = () => 
   const tela = telas.find(t => t.id === rota?.tela) ?? telas[0]
   const producaoNaoLigada = fonteApi && modulo?.id === 'cozinha' && tela?.id === 'producao'
   return {
-    titulo: tela ? `${modulo.nome} · ${tela.rotulo}` : modulo?.nome ?? NOME_INICIO,
+    // #3419: a tela principal do Atendimento tem o nome do módulo; o título não repete "Atendimento · Atendimento".
+    titulo: tela && tela.rotulo !== modulo.nome ? `${modulo.nome} · ${tela.rotulo}` : modulo?.nome ?? NOME_INICIO,
     passos: producaoNaoLigada ? ['Esta tela ainda não está disponível.', 'Para registrar o preparo, abra Produção e escolha Produção do dia.'] : TELAS[`${modulo?.id}/${tela?.id}`] ?? GUIAS[modulo?.id] ?? [
       // #2258 (auditoria A3): a home não é "voltar" para lugar nenhum; o passo diz como chegar às conversas.
       'Busque um módulo ou uma função pelo nome.',

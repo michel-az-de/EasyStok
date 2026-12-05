@@ -9,8 +9,8 @@ import { BarraDeAbas } from '../componentes/BarraDeAbas'
 import { Botao } from '../componentes/Botao'
 import { BotaoIcone } from '../componentes/BotaoIcone'
 import { observarAreaDosPaineis } from '../hooks/areaDosPaineis'
-import { Pilula } from '../componentes/Pilula'
 import { Icone } from '../componentes/Icone'
+import { Pilula } from '../componentes/Pilula'
 import { Modal } from '../componentes/Modal'
 import { useAcoes, useAtendimento, useCatalogo } from '../aplicacao/contextos'
 import { useAcessoModulos } from '../aplicacao/acessoModulos'
@@ -27,13 +27,14 @@ import { PainelFicha } from '../features/ficha-cliente/PainelFicha'
 import { MesaDeNotas } from '../features/ficha-cliente/MesaDeNotas'
 import { simularEscondido } from '../aplicacao/simularEscondido'
 import { TrilhoDoConsole } from '../features/hall/TrilhoDoConsole'
+import { MenuDoTrilho } from '../features/hall/MenuDoTrilho'
 import { ResumoEntregas } from '../features/entregas/ResumoEntregas'
 import { Sininho } from '../features/lembretes/Sininho'
 import { MenuDeAcoes } from '../componentes/MenuDeAcoes'
 import { Popover } from '../componentes/Popover'
 import { FONTE_API } from '../infra/fonteDados'
 import { HASH_HALL, HASH_MODULO_COZINHA } from '../dominio/rota'
-import { NOME_INICIO, NOME_RESPOSTAS_AUTOMATICAS, moduloPorId } from '../dominio/modulos'
+import { NOME_INICIO, NOME_RESPOSTAS_AUTOMATICAS, hashDoModulo, moduloPorId } from '../dominio/modulos'
 import { IconeDoModulo } from '../componentes/IconeDoModulo'
 import { JANELA_COZINHA } from '../dominio/janelaAvulsa'
 import { AvisoDaAcaoApi } from './FaixaApi'
@@ -42,6 +43,7 @@ import {
   abasDoCelular, estadoDasAutomaticas, fechamentoPedeConfirmacao, nomeDasAutomaticas,
 } from './rotulosDoTopo'
 import css from './moldura.module.css'
+import cssBotao from '../componentes/Botao.module.css'
 import { LimiteDeErro } from '../componentes/LimiteDeErro'
 
 // Título de coluna sem ícone: quando todo título tem ícone, ícone nenhum marca.
@@ -154,12 +156,21 @@ function ControleLoja({ aberta, aoAlternar }) {
 const MODULO_ATENDIMENTO = moduloPorId('atendimento')
 const MODULO_COZINHA = moduloPorId('cozinha')
 
+// #3419: Cozinha e Respostas automáticas do topo navegam, como no trilho (link com cara de botão).
+const HASH_COZINHA = hashDoModulo('cozinha')
+const HASH_RESPOSTAS = hashDoModulo('atendimento', 'respostas')
+const classeDeBotao = (variante, extra = '') => [cssBotao.botao, cssBotao[variante], extra].filter(Boolean).join(' ')
+
+// `noTrilho` (#3419): no desktop o trilho mostra os lugares (marca, Cozinha, Respostas, Ajuda e conta moram nele); o
+// topo fica só com os comandos do Atendimento, o nome do lugar à vista e a Disposição.
 function Cabecalho({
   regras, aberta, aoAlternarLoja, aoAbrirAutomacoes, aoAbrirGestao, aoAbrirEntregas, aoAbrirAjuda, atendente = null,
+  noTrilho = false, disposicao = null,
 }) {
   const { permite, notificacoes, busca, aoSair, sessaoPersistente, conta } = useAcessoModulos()
   const compacto = useTopoCompacto()
-  const celular = useTamanhoTela() === CELULAR
+  const tamanho = useTamanhoTela()
+  const celular = tamanho === CELULAR
   const botaoMaisRef = useRef(null)
   const estadoAuto = estadoDasAutomaticas(regras)
 
@@ -167,10 +178,13 @@ function Cabecalho({
     <header className={css.topo}>
       {/* #1582: entre 1024 e 1179 px não há menu Mais nem trilho; a marca é o caminho ao hall,
           como no trilho do desktop. */}
-      <a className={css.marca} href={HASH_HALL} aria-label={`Ir para o ${NOME_INICIO}`} title={NOME_INICIO}>
-        <Marca compacta />
-      </a>
-      <h1 className="sr">Casa da Baba</h1>
+      {/* #3417: no tablet o trilho não aparece; o Menu abre o trilho num modal, no lugar da marca (o Início está nele). */}
+      {noTrilho ? null : tamanho === TABLET ? <MenuDoTrilho onde="balcao" fonteApi={FONTE_API} aoAbrirAjuda={aoAbrirAjuda} /> : (
+        <a className={css.marca} href={HASH_HALL} aria-label={`Ir para o ${NOME_INICIO}`} title={NOME_INICIO}>
+          <Marca compacta />
+        </a>
+      )}
+      <h1 className={noTrilho ? css.nomeDoLugar : 'sr'}>{MODULO_ATENDIMENTO.nome}</h1>
       {!celular && <ControleLoja aberta={aberta} aoAlternar={aoAlternarLoja} />}
       <div className={css.controles}>
         {/* Sininho é o primeiro do grupo, à esquerda de Automáticas (seção 8
@@ -179,22 +193,22 @@ function Cabecalho({
         {busca}
         {notificacoes}
         {/* #2232 (L2): no celular a Cozinha era um ícone solto; ela passa a item com nome no Mais. */}
-        {!celular && permite('cozinha') && <Botao variante="texto" onClick={abrirCozinha} title="Cozinha (abre em outra janela)">
+        {!celular && !noTrilho && permite('cozinha') && <a className={classeDeBotao('texto')} href={HASH_COZINHA}>
           <IconeDoModulo modulo={MODULO_COZINHA} tamanho={20} />Cozinha
-        </Botao>}
+        </a>}
         {/* Achado 6, P3 (banca 10): no celular a regra `.controles > button` zera o font-size do
             botão (caber em 390 px); `.rotuloCurto` mostra a abreviação com font-size próprio.
             #2232 (L3): o número cedeu lugar ao estado escrito ("ligadas"/"desligadas"); a contagem
             segue no nome acessível. Sem regras (modo API), sem estado e sem número. */}
         {/* #3282: no celular as respostas automáticas moram no menu Mais, com o estado no nome do item. */}
-        {!celular && <Botao className={css.automaticas} onClick={aoAbrirAutomacoes} aria-label={nomeDasAutomaticas(regras)}>
+        {!celular && !noTrilho && <a className={classeDeBotao('secundario', css.automaticas)} href={HASH_RESPOSTAS} aria-label={nomeDasAutomaticas(regras)}>
           <span className={css.autoTexto}>
             <IconeDoModulo modulo={MODULO_ATENDIMENTO} telaId="respostas" tamanho={20} />
             <span className={css.rotuloLongo}>{NOME_RESPOSTAS_AUTOMATICAS}</span>
             <span className={css.rotuloCurto} aria-hidden="true">Auto</span>
             {estadoAuto && <span className={css.autoEstado} aria-hidden="true">{estadoAuto}</span>}
           </span>
-        </Botao>}
+        </a>}
         {/* Casca da rodada 13 (issue das 5 frentes): mesmo lugar de
             Automáticas, ao lado dela. Rodada 13, achado da validação
             independente: no topo COMPACTO este botão empurrava "Mais" para
@@ -220,6 +234,8 @@ function Cabecalho({
             aoAlternarLoja={aoAlternarLoja}
             aoAbrirAutomacoes={aoAbrirAutomacoes}
           />
+        ) : noTrilho ? (
+          <>{permite('entregas') && <ResumoEntregas aoAbrir={aoAbrirEntregas} />}{disposicao}</>
         ) : (
           // Rodada 2: a ocupação das janelas mora no topo, porque capacidade
           // estourada é a coisa que ela mais teme e não pode custar dois cliques.
@@ -234,18 +250,13 @@ function Cabecalho({
   )
 }
 
-// Trilho lateral do desktop (rodada 6c): a navegação de app com ícone e
-// rótulo curto, no lugar da barra de botões de texto do topo. Os mesmos
-// controles, os mesmos handlers; Balcão é a tela atual, não um botão.
-// #2762: ícone próprio (Gestão já usa `painel`) e camada de 300 px medida pelo Popover (`abaixo`): presa
-// ao gatilho de 76 px ela abria como faixa de 45 px, com os controles cortados.
+// Disposição das colunas (desktop). #2762: ícone próprio (Gestão já usa `painel`) e camada de 300 px medida pelo
+// Popover (`abaixo`). #3419: mora no topo do Atendimento, no fim dos comandos; a camada se prende à borda direita.
 function DisposicaoConversas({ larguras, aoRedimensionar }) {
   const [aberto, setAberto] = useState(false)
   return <span className={css.disposicao}>
-    <Botao variante="texto" className={css.itemTrilho} aria-expanded={aberto} aria-haspopup="dialog" onClick={() => setAberto(!aberto)}>
-      <Icone nome="modelo" tamanho={24} /><span>Disposição</span>
-    </Botao>
-    {aberto && <Popover rotulo="Disposição das conversas" papel="dialog" portal posicao="abaixo" alinhamento="esquerda" largura={300} aoFechar={() => setAberto(false)}>
+    <Botao variante="texto" icone="modelo" aria-expanded={aberto} aria-haspopup="dialog" onClick={() => setAberto(!aberto)}>Disposição</Botao>
+    {aberto && <Popover rotulo="Disposição das conversas" papel="dialog" portal posicao="abaixo" alinhamento="direita" largura={300} aoFechar={() => setAberto(false)}>
       <div className={css.ajusteDisposicao}>
         <strong>Seu espaço de trabalho</strong>
         <label>Conversas <output>{larguras.balcao} px</output>
@@ -260,66 +271,6 @@ function DisposicaoConversas({ larguras, aoRedimensionar }) {
       </div>
     </Popover>}
   </span>
-}
-
-// #3004: o trilho é o `TrilhoDoConsole`, o mesmo do Início e dos módulos. Aqui só o que o Balcão desenha por conta
-// própria (estado da loja, Entregas com resumo, Lembretes, Disposição, Simular), entregue por id.
-function Trilho({
-  regras, aberta, aoAlternarLoja, aoAbrirAutomacoes, aoAbrirGestao, aoAbrirEntregas, simulando, aoAlternarSimulacoes,
-  atendente, aoAbrirAjuda, disposicao,
-}) {
-  const { permite, notificacoes, busca } = useAcessoModulos()
-  const itens = {
-    // Estado da loja logo abaixo da marca: é o que vale para tudo embaixo. Mesmo texto e mesmo nome do controle
-    // do topo da main ("Loja aberta" ou "Loja fechada"), que as provas procuram pelo nome exato.
-    loja: (
-      <button
-        type="button"
-        className={`${css.itemTrilho} ${css.lojaTrilho} ${aberta ? css.lojaAberta : css.lojaFechada}`}
-        aria-pressed={aberta}
-        onClick={aoAlternarLoja}
-        title={aberta ? 'Fechar a loja (pede confirmação)' : 'Abrir a loja'}
-      >
-        <Icone nome={aberta ? 'circle-check' : 'lock'} tamanho={24} />
-        <span>{aberta ? 'Loja aberta' : 'Loja fechada'}</span>
-      </button>
-    ),
-    // #2559 (Q11): Cozinha antes de Entregas, como ORDEM_DOS_MODULOS. No Balcão abre em outra janela.
-    cozinha: (
-      <Botao variante="texto" className={css.itemTrilho} onClick={abrirCozinha} title="Cozinha (abre em outra janela)">
-        <IconeDoModulo modulo={MODULO_COZINHA} tamanho={24} />
-        <span>Cozinha</span>
-      </Botao>
-    ),
-    entregas: permite('entregas') && <ResumoEntregas aoAbrir={aoAbrirEntregas} noTrilho classeItem={css.itemTrilho} classeSelo={css.seloTrilho} />,
-    respostas: (
-      <Botao variante="texto" className={css.itemTrilho} onClick={aoAbrirAutomacoes} aria-label={nomeDasAutomaticas(regras)} title={NOME_RESPOSTAS_AUTOMATICAS}>
-        <IconeDoModulo modulo={MODULO_ATENDIMENTO} telaId="respostas" tamanho={24} />
-        <span>{NOME_RESPOSTAS_AUTOMATICAS}</span>
-        {regras && <Pilula contagem={contarAtivas(regras)} className={css.contaTrilho} aria-hidden="true" />}
-      </Botao>
-    ),
-    gestao: (
-      <Botao variante="texto" className={css.itemTrilho} onClick={aoAbrirGestao} title="Gestão" aria-haspopup="dialog">
-        <Icone nome="painel" tamanho={24} />
-        <span>Gestão</span>
-      </Botao>
-    ),
-    // #1807: Avisos (sino) e Lembretes (relógio) com ícone e rótulo próprios, cada rótulo dentro do próprio botão.
-    lembretes: <>
-      <div className={css.avisosTrilho}>{busca}{notificacoes}</div>
-      <div className={css.sinoTrilho}><Sininho comRotulo /></div>
-    </>,
-    disposicao,
-    simular: aoAlternarSimulacoes && (
-      <Botao variante="texto" className={css.itemTrilho} aria-pressed={simulando} onClick={aoAlternarSimulacoes} title="Simular (F2)">
-        <Icone nome="flask-conical" tamanho={24} />
-        <span>Simular</span>
-      </Botao>
-    ),
-  }
-  return <TrilhoDoConsole onde="balcao" fonteApi={FONTE_API} rotuloNav="Navegação" atendente={atendente} aoAbrirAjuda={aoAbrirAjuda}
-    balcao={{ itens: Object.fromEntries(Object.entries(itens).filter(([, no]) => no)) }} />
 }
 
 function Gaveta({ titulo, aoFechar, children }) {
@@ -541,17 +492,21 @@ function ConteudoMoldura({
     }
     return (
       <div className={`${css.app} ${css.appTrilho}`} style={estiloLarguras}>
-        <Trilho
+        {/* #3004, #3419: o trilho é o `TrilhoDoConsole`, o mesmo do Início e dos módulos, só com lugares. Os comandos do
+            Atendimento ficam no topo da coluna do palco. */}
+        <TrilhoDoConsole onde="balcao" fonteApi={FONTE_API} rotuloNav="Navegação" atendente={atendente} aoAbrirAjuda={aoAbrirAjuda}
+          selos={regras ? { respostas: { nome: nomeDasAutomaticas(regras), no: <Pilula contagem={contarAtivas(regras)} className={css.contaTrilho} aria-hidden="true" /> } } : {}} />
+        <div className={css.colunaDoPalco}>
+        <Cabecalho
           regras={regras}
           aberta={aberta}
           aoAlternarLoja={alternarComConfirmacao}
           aoAbrirAutomacoes={aoAbrirAutomacoes}
           aoAbrirGestao={aoAbrirGestao}
           aoAbrirEntregas={aoAbrirEntregas}
-          simulando={simulando}
-          aoAlternarSimulacoes={aoAlternarSimulacoes}
-          atendente={atendente}
           aoAbrirAjuda={aoAbrirAjuda}
+          atendente={atendente}
+          noTrilho
           disposicao={<DisposicaoConversas larguras={larguras} aoRedimensionar={aoRedimensionar} />}
         />
         <main className={`${css.palco} ${css.palcoTres}`} tabIndex={-1} data-inicio-tela data-palco-atendimento="" id="conteudo-principal" aria-label="Atendimento">
@@ -559,6 +514,8 @@ function ConteudoMoldura({
               "Precisa de você"/"Todas" já conta, duas vezes é ruído. */}
           <Coluna variante="entrada" titulo="Conversas" semTitulo>
             <LimiteDeErro parte="Lista de conversas"><PainelConversas buscaDeClientes={ChamarClientes} /></LimiteDeErro>
+            {/* #3419: Simular saiu do trilho (que só tem lugares) e mora no pé da fila, como no tablet. */}
+            <div className={css.peDaFila}><BotaoSimular ativo={simulando} aoAlternar={aoAlternarSimulacoes} /></div>
           </Coluna>
           <AlcaLargura
             rotulo="Redimensionar Conversas"
@@ -587,6 +544,7 @@ function ConteudoMoldura({
             <div className={css.slotFila} data-fila-canhotos="" />
           </Coluna>
         </main>
+        </div>
         {confirmacaoDeFechar}
       </div>
     )

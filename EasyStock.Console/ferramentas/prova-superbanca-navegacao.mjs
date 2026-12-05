@@ -99,7 +99,8 @@ await provar('cada tela real recebe ajuda com título do catálogo e passos', ()
     assert.equal(caminho.tela, tela.id)
     assert.ok(caminho.tipo)
     const atual = contextoDaAjuda(caminho, true)
-    assert.equal(atual.titulo, `${modulo.nome} · ${tela.rotulo}`)
+    // #3419: a tela principal do Atendimento tem o nome do módulo e o título não o repete.
+    assert.equal(atual.titulo, tela.rotulo === modulo.nome ? modulo.nome : `${modulo.nome} · ${tela.rotulo}`)
     assert.ok(atual.passos.length && atual.passos.every(p => typeof p === 'string' && p.trim()))
     if (modulo.id === 'entregas' && tela.id === 'agenda') {
       assert.equal(caminho.tipo, 'entregas')
@@ -126,7 +127,7 @@ await provar('produção antiga da Cozinha congelada: a rota avisa e a ajuda é 
 await provar('diagnóstico usa allowlist e nunca inclui sessão, URL ou erro arbitrário', () => {
   const texto = diagnosticoDoConsole({ rota: { ...rota, conversaId: 'cliente-secreto', query: 'token-secreto' }, fonteApi: true, versao: '97f3e157', onLine: true,
     token: 'JWT-secreto', url: 'https://servidor/?cpf=cpf-secreto', empresa: 'empresa-secreta', erro: 'nome-secreto', usuario: 'pessoa-secreta' })
-  assert.match(texto, /Atendimento · Conversas/)
+  assert.match(texto, /Tela: Atendimento\n/)
   assert.match(texto, /serviço ainda não verificado/)
   assert.doesNotMatch(texto, /secreto|secreta|servidor|cpf=|JWT/)
 })

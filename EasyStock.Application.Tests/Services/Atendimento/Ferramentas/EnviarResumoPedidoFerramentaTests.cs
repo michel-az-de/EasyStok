@@ -132,6 +132,44 @@ public class EnviarResumoPedidoFerramentaTests
         c.Contexto.HouveEnvio.Should().BeTrue();
     }
 
+    private static Pedido PedidoDe125ComFrete(decimal percentualDesconto)
+    {
+        var pedido = Pedido.Criar(Guid.NewGuid(), origem: "whatsapp");
+        foreach (var (nome, qtd, preco) in new[] { ("Lasanha", 5m, 25m), (PedidoItem.PrefixoDoFrete + "Centro", 1m, 8m) })
+        {
+            var item = new PedidoItem { Id = Guid.NewGuid(), PedidoId = pedido.Id, Nome = nome, Quantidade = qtd, PrecoUnitario = preco };
+            item.RecalcularSubtotal();
+            pedido.Itens.Add(item);
+        }
+        if (percentualDesconto > 0) pedido.AplicarDescontoPrimeiroPedido(125m, percentualDesconto, "chave");
+        pedido.RecalcularTotal();
+        return pedido;
+    }
+
+    [Fact]
+    public void TextoDoResumo_ComDesconto_TrazALinhaEntreFreteETotal()
+    {
+        var pedido = PedidoDe125ComFrete(10m);
+
+        var linhas = ResumoPedidoAtendimento.TextoCompleto(ResumoPedidoAtendimento.Montar(pedido, "Casa da Baba"), pedido.Id)
+            .Split('\n');
+
+        var i = Array.FindIndex(linhas, l => l.StartsWith("Frete:", StringComparison.Ordinal));
+        linhas[i + 1].Should().Be("Desconto primeiro pedido: - R$ 12,50");
+        linhas[i + 2].Should().Be("Total: R$ 120,50");
+    }
+
+    [Fact]
+    public void TextoDoResumo_SemDesconto_NaoGanhaLinhaNova()
+    {
+        var pedido = PedidoDe125ComFrete(0m);
+
+        var texto = ResumoPedidoAtendimento.TextoCompleto(ResumoPedidoAtendimento.Montar(pedido, "Casa da Baba"), pedido.Id);
+
+        texto.Should().NotContain("Desconto");
+        texto.Split('\n').Should().Contain(["Frete: R$ 8,00", "Total: R$ 133,00"]);
+    }
+
     [Fact]
     public async Task EntradaPedidoId_NovaGrafia_Envia()
     {

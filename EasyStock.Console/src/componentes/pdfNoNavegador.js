@@ -2,6 +2,8 @@
 // e mandar imprimir. Fora de `AcoesPdf.jsx` porque a gaveta da fila de
 // canhotos também imprime, sem os dois botões.
 
+import { estaNoApp, recusarArquivoNoApp } from './aplicativo'
+
 // Um só quadro de impressão vivo por vez: o da impressão anterior sai quando a
 // próxima começa (tirar antes disso cancelaria o diálogo ainda aberto).
 let quadroAnterior = null
@@ -13,6 +15,7 @@ function urlDoPdf(bytes) {
 }
 
 export function baixarPdf({ bytes, nomeArquivo }) {
+  recusarArquivoNoApp()
   const url = urlDoPdf(bytes)
   const link = document.createElement('a')
   link.href = url
@@ -29,7 +32,9 @@ export function baixarPdf({ bytes, nomeArquivo }) {
 // falhar, cai no `planoB`: a folha de impressão da tela quando existe
 // (`window.print()` do canhoto), senão o PDF aberto numa aba nova, que tem o
 // próprio botão de imprimir.
+// Devolve `false` quando o aparelho não imprime (#3470): quem chama não marca nada como impresso.
 export function imprimirPdf({ bytes }, { planoB } = {}) {
+  if (estaNoApp()) return false
   const url = urlDoPdf(bytes)
   const semVisualizador = () => {
     if (planoB) { URL.revokeObjectURL(url); planoB(); return }
@@ -40,7 +45,7 @@ export function imprimirPdf({ bytes }, { planoB } = {}) {
     // canhoto impresso deixava um PDF na memória da aba, que fica aberta o dia inteiro.
     setTimeout(() => URL.revokeObjectURL(url), MS_ATE_LIBERAR)
   }
-  if (!navigator.pdfViewerEnabled) { semVisualizador(); return }
+  if (!navigator.pdfViewerEnabled) { semVisualizador(); return true }
 
   if (quadroAnterior) {
     URL.revokeObjectURL(quadroAnterior.src)
@@ -61,4 +66,5 @@ export function imprimirPdf({ bytes }, { planoB } = {}) {
   quadro.src = url
   document.body.appendChild(quadro)
   quadroAnterior = quadro
+  return true
 }

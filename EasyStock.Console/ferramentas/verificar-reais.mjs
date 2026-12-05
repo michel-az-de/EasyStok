@@ -41,6 +41,7 @@ const PERMANENTES = [
   { arquivo: 'aplicacao/planejamento.js', regras: ['R3'], motivo: 'número de porções, não reais' },
   { arquivo: 'features/gestao/producao/AbaProducao.jsx', regras: ['R3'], motivo: 'peso em gramas, não reais' },
   { arquivo: 'dominio/porcoes.js', regras: ['R3'], motivo: 'peso da porção em gramas, não reais' },
+  { arquivo: 'dominio/decisaoDaReceita.js', regras: ['R3'], motivo: 'margem desejada em %, não reais' },
   { arquivo: 'dominio/entregasApi.js', regras: ['R3'], motivo: 'distância (km) e fator de rota, não reais' },
   { arquivo: 'componentes/ModalFrete.jsx', regras: ['R5'], motivo: 'custo combinado e limite do frete externo (demonstração Lalamove, congelada): `type=number` nativo, que o navegador valida' },
 ]

@@ -3692,20 +3692,25 @@ window.addEventListener('cdb-mutations-applied', function () {
   if (document.querySelector('[data-screen="producao"].active')) renderProductionDemand();
 });
 
+// #3644: a ação destrutiva de uma linha de lista fica atrás de um toque a mais, como no card de pedido.
+function menuMaisAcoes(rotulo, botoes) {
+  return `<details class="k-more-actions"><summary aria-label="Mais ações ${escapeHtml(rotulo)}">Mais ações</summary><div class="k-secondary-actions">${botoes}</div></details>`;
+}
 function attachTileHandlers(tile, p) {
   // Tap curto: +1. Press 500ms: prompt de qty exata. Press 1500ms: abre
   // menu de ações (Editar / Arquivar). O menu cancela o prompt setando
   // dataset.held — quando o pointerup dispara depois, o click handler
   // checa esse flag e não incrementa.
   tile.addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button, details')) return;
     if (tile.dataset.held === '1') { tile.dataset.held = '0'; return; }
     p.count++;
     renderProductGrid();
     haptic();
   });
   let qtyTimer = null, menuTimer = null;
-  tile.addEventListener('pointerdown', () => {
+  tile.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('details')) return;
     qtyTimer = setTimeout(() => {
       tile.dataset.held = '1';
       const v = prompt(`${p.name}: quantidade exata?`, p.count);
@@ -3758,7 +3763,7 @@ function productTileHtml(p) {
         </div>
         <div class="prod-tile-actions">
           <button class="prod-tile-action" onclick="event.stopPropagation(); openProductModalForEdit(${jsString(p.id)})">Editar</button>
-          <button class="prod-tile-action danger" onclick="event.stopPropagation(); archiveProduct(${jsString(p.id)})">Excluir</button>
+          ${menuMaisAcoes('de ' + p.name, `<button class="prod-tile-action danger" onclick="event.stopPropagation(); archiveProduct(${jsString(p.id)})">Excluir</button>`)}
         </div>
         <div class="pcount">${p.count}</div>
         <button class="camera-btn${hasPhoto}" onclick="event.stopPropagation(); pickPhotoFor(${jsString(p.id)})" aria-label="${p.photo ? 'Trocar foto de ' : 'Foto de '}${name}">
@@ -4482,7 +4487,7 @@ function renderHistoricoScreen() {
         if (!batch.deleted) {
           btns.push(`<button class="hist-action" onclick="reprintFromBatchId(${jsString(e.entityId)})"><span data-op-icon="printer" aria-hidden="true">🖨️</span> Reimprimir</button>`);
           btns.push(`<button class="hist-action" onclick="openBatchDetails(${jsString(e.entityId)})"><span data-op-icon="ficha" aria-hidden="true"></span> Detalhes</button>`);
-          btns.push(`<button class="hist-action danger" onclick="deleteBatch(${jsString(e.entityId)})"><span data-op-icon="lixeira" aria-hidden="true">🗑️</span> Excluir lote</button>`);
+          btns.push(menuMaisAcoes('do lote ' + codigoDoLote(batch), `<button class="hist-action danger" onclick="deleteBatch(${jsString(e.entityId)})"><span data-op-icon="lixeira" aria-hidden="true">🗑️</span> Excluir lote</button>`));
         } else {
           btns.push(`<button class="hist-action" onclick="restoreBatch(${jsString(e.entityId)})"><span data-op-icon="undo-2" aria-hidden="true">↩️</span> Recuperar lote</button>`);
           btns.push(`<button class="hist-action" onclick="openBatchDetails(${jsString(e.entityId)})"><span data-op-icon="ficha" aria-hidden="true"></span> Detalhes</button>`);
@@ -4948,9 +4953,9 @@ function renderFinalizadosScreen() {
     const statusBadge = o.status === STATUS.ENTREGUE
       ? '<span class="fin-badge entregue">Entregue</span>'
       : '<span class="fin-badge cancelado">Cancelado</span>';
-    const acoes = o.status === STATUS.ENTREGUE
-      ? `<button class="fin-action danger" onclick="cancelOrder(${jsString(o.id)})">Cancelar</button>`
-      : `<button class="fin-action danger" onclick="purgeOrderRecord(${jsString(o.id)})">Excluir do registro</button>`;
+    const acoes = menuMaisAcoes('do pedido de ' + cliente, o.status === STATUS.ENTREGUE
+      ? `<button class="fin-action danger" onclick="cancelOrder(${jsString(o.id)})">Cancelar pedido</button>`
+      : `<button class="fin-action danger" onclick="purgeOrderRecord(${jsString(o.id)})">Excluir do registro</button>`);
     return `<div class="fin-card ${o.status}">
       <div class="fin-row">
         <div class="fin-info">
@@ -6000,6 +6005,13 @@ function codigoDoLote(batch) {
   return sufixo ? base + '-' + sufixo : base;
 }
 
+// Hotfix: o código b2 tem 32 caracteres e ocupa duas linhas da etiqueta. O papel mostra os
+// 8 últimos; QR, barras e ERP seguem com o código inteiro. Legado curto sai igual.
+function loteImpresso(codigo) {
+  const c = String(codigo || '');
+  return /^[0-9A-F]{32}$/.test(c) ? c.slice(-8) : c;
+}
+
 // SKU pra etiqueta (prefixo do código de barras). Lê do produto se cadastrado;
 // senão deriva do id (slug uppercase, max 8 caracteres).
 function getProductSku(product) {
@@ -6768,6 +6780,115 @@ function registrarImpressora(p, papeis) {
   });
   return I.salvar(localStorage, v2);
 }
+// #3638: pede o backup do dia depois de mexer na impressora, para a cópia no servidor não ficar
+// mais atrasada do que precisa. É maybeAutoBackup de propósito, nunca uploadBackup: o servidor
+// guarda só os 7 últimos backups por aparelho, e forçar um envio a cada toque nas setas do ajuste
+// fino apagaria o histórico de recuperação do celular. Falha é silenciosa e o envio só sai se já
+// passaram 24h do último: sem rede o aparelho continua imprimindo.
+function guardarCopiaDeImpressoras() {
+  const S = window.cdbSync;
+  if (!S || typeof S.maybeAutoBackup !== 'function') return Promise.resolve();
+  try { return Promise.resolve(S.maybeAutoBackup()).catch(() => {}); } catch (_) { return Promise.resolve(); }
+}
+// Mensagem de erro do balcão: o operador não resolve "500" nem "aborted".
+function motivoSimples(e) {
+  const m = String((e && e.message) || e || '');
+  if (/abort/i.test(m)) return 'a rede demorou demais';
+  if (/sem rede|offline/i.test(m)) return 'o aparelho está sem internet';
+  if (/nao pareado|não pareado/i.test(m)) return 'este aparelho não está pareado';
+  if (/servidor respondeu/.test(m)) return 'o servidor não respondeu certo';
+  return m || 'deu erro';
+}
+function dataDaCopia(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? 'data desconhecida' : d.toLocaleDateString('pt-BR');
+}
+// #3638: celular novo pega as impressoras de outro aparelho da mesma loja. Só por toque do
+// operador: o destino físico é deste aparelho, então nada se aplica sozinho.
+async function copiarImpressorasDeOutroAparelho() {
+  const area = document.getElementById('copiaImpressorasArea');
+  if (!area) return;
+  const S = window.cdbSync;
+  area.style.display = '';
+  area.setAttribute('role', 'status');
+  area.setAttribute('aria-live', 'polite');
+  area.setAttribute('tabindex', '-1');
+  if (!S || typeof S.listarCopiasDeImpressoras !== 'function') {
+    area.textContent = 'Isso funciona no app pareado, não no navegador.';
+    return;
+  }
+  area.textContent = 'Procurando aparelhos da loja...';
+  let copias;
+  try {
+    copias = await S.listarCopiasDeImpressoras();
+  } catch (e) {
+    area.textContent = 'Não deu para procurar agora: ' + motivoSimples(e) + '. Tente de novo.';
+    return;
+  }
+  if (!copias.length) {
+    area.textContent = 'Nenhum outro aparelho desta loja tem impressora guardada. '
+      + 'O aparelho de origem envia a cópia no backup do dia, então pode levar até um dia depois de atualizar.';
+    return;
+  }
+  area.innerHTML = '';
+  const titulo = document.createElement('div');
+  titulo.textContent = 'De qual aparelho copiar?';
+  const nota = document.createElement('div');
+  nota.style.cssText = 'font-size:11px;opacity:.75';
+  // O servidor olha os aparelhos usados mais recentemente e lê o último backup de cada um.
+  nota.textContent = 'A cópia é do último backup do aparelho, por isso a data.';
+  area.appendChild(titulo);
+  area.appendChild(nota);
+  try { area.focus(); } catch (_) {} // o botão que tinha o foco saiu do DOM
+  copias.forEach(copia => {
+    const botao = document.createElement('button');
+    botao.className = 'btn-ajustes-printer subtle';
+    botao.style.cssText = 'display:block;width:100%;margin-top:6px;text-align:left';
+    botao.textContent = (copia.label || copia.deviceId) + ' · '
+      + copia.quantidade + (copia.quantidade === 1 ? ' impressora' : ' impressoras')
+      + ' · ' + dataDaCopia(copia.capturadoEm);
+    botao.onclick = () => aplicarCopiaDeImpressoras(copia);
+    area.appendChild(botao);
+  });
+}
+async function aplicarCopiaDeImpressoras(resumo) {
+  const area = document.getElementById('copiaImpressorasArea');
+  const I = window.cdbImpressoras;
+  const S = window.cdbSync;
+  if (!area || !I || !S || typeof I.aplicarCopia !== 'function') return;
+  area.textContent = 'Copiando...';
+  let copia;
+  try {
+    copia = await S.lerCopiaDeImpressoras(resumo.deviceId);
+  } catch (e) {
+    area.textContent = 'Não deu para copiar agora: ' + motivoSimples(e) + '. Tente de novo.';
+    return;
+  }
+  if (!copia || !copia.impressoras) {
+    area.textContent = 'Esse aparelho não tem mais impressora guardada.';
+    return;
+  }
+  const feito = I.aplicarCopia(I.ler(localStorage), copia.impressoras);
+  if (!feito.adicionadas && !feito.mantidas) {
+    // Perfil recusado ou vazio: não grava nada, senão o salvar apaga as chaves antigas de um
+    // aparelho que ainda não tem impressora.
+    const tinha = copia.impressoras.impressoras
+      && Object.keys(copia.impressoras.impressoras).length > 0;
+    area.textContent = tinha
+      ? 'Não deu para usar o cadastro desse aparelho: ele está num formato que este app não lê.'
+      : 'Esse aparelho não tem impressora guardada.';
+    return;
+  }
+  I.salvar(localStorage, feito.v2);
+  renderPrinterStatus();
+  // #3638: no próximo backup do dia este aparelho também serve de origem; nada sobe agora.
+  if (feito.adicionadas) guardarCopiaDeImpressoras();
+  area.textContent = feito.adicionadas
+    ? feito.adicionadas + (feito.adicionadas === 1 ? ' impressora copiada' : ' impressoras copiadas')
+      + '. Confira o papel e toque em Testar impressão.'
+    : 'Nada novo: as impressoras desse aparelho já estão aqui.';
+  if (typeof logAction === 'function') logAction('settings.update');
+}
 function printerReady(printer) {
   return !!printer && !!printer.address && (perfilImpressora(printer) !== 'tspl' || !!window.cdbTspl);
 }
@@ -6800,6 +6921,7 @@ function setSavedPrinter(p, papeis) {
   }
   else   { try { localStorage.removeItem('cdb-printer'); } catch (e) {} }
   renderPrinterStatus();
+  guardarCopiaDeImpressoras(); // #3638: a cópia no servidor acompanha o que acabou de mudar
 }
 function renderPrinterStatus() {
   const el  = document.getElementById('printerStatus');
@@ -6938,6 +7060,7 @@ function calibrarImpressora(mac) {
     const atual = I.ler(localStorage);
     I.salvar(localStorage, I.cadastrar(atual, { address: imp.address, calibradaEm: new Date().toISOString(), midiaConfirmada: true }));
     renderPrinterStatus();
+    guardarCopiaDeImpressoras(); // #3638
   });
 }
 // #2247 (v3): o teste sai como a etiqueta, onde o papel está na cabeça e com
@@ -6964,6 +7087,7 @@ function gravarAjuste(mac, offsetMm) {
   if (!I || !imp) return;
   I.salvar(localStorage, I.cadastrar(I.ler(localStorage), { address: imp.address, offsetMm }));
   renderPrinterStatus();
+  guardarCopiaDeImpressoras(); // #3638
 }
 function ajustarPosicao(mac, dx, dy) {
   const imp = impressoraDoAjuste(mac);
@@ -6978,6 +7102,7 @@ function esquecerImpressora(mac) {
   if (!confirm('Esquecer esta impressora neste aparelho?')) return;
   I.salvar(localStorage, I.esquecer(I.ler(localStorage), mac));
   renderPrinterStatus();
+  guardarCopiaDeImpressoras(); // #3638
 }
 
 // Seletor em 3 passos: qual impressora, o que ela imprime, qual papel.
@@ -9434,7 +9559,7 @@ function batchCardHtml(batch) {
   // #441 — botao Descartar/Reverter em todas as acoes
   const discardBtn = isDiscarded
     ? `<button class="batch-action" onclick="event.stopPropagation();revertBatchDiscard(${jsString(batch.id)})">↩ Reverter</button>`
-    : `<button class="batch-action" style="color:var(--accent)" onclick="event.stopPropagation();openBatchDiscardModal(${jsString(batch.id)})"><span data-op-icon="lixeira" aria-hidden="true">⛔</span> Descartar</button>`;
+    : menuMaisAcoes('do lote ' + codigoDoLote(batch), `<button class="batch-action" style="color:var(--accent)" onclick="event.stopPropagation();openBatchDiscardModal(${jsString(batch.id)})"><span data-op-icon="lixeira" aria-hidden="true">⛔</span> Descartar</button>`);
   const actionsHtml = isDiscarded ? `
     <div class="batch-actions closed-actions">
       <span style="font-size:12px;color:var(--ink-mute);flex:1">${escapeHtml(batch.discardReason || 'descartado')}</span>
@@ -10596,7 +10721,7 @@ function openBatchDetails(batchId) {
   const conferidos = ets.filter(et => getUnitStatus(batch, et.idxStr) === CONFER_STATUS.CONFERIDO).length;
   const divergencias = ets.filter(et => getUnitStatus(batch, et.idxStr) === CONFER_STATUS.DIVERGENCIA).length;
   const items = (batch.items || []).slice();
-  const logsForBatch = (logs || []).filter(l => l.entityType === 'batch' && l.entityId === batch.id).slice(-10).reverse();
+  const logsForBatch = loadAuditLog().filter(l => l.entityType === 'batch' && l.entityId === batch.id).slice(0, 10);
   const created = new Date(batch.createdAt || Date.now()).toLocaleString('pt-BR');
   const closed = batch.closedAt ? new Date(batch.closedAt).toLocaleString('pt-BR') : '—';
   host.innerHTML = `
@@ -11387,7 +11512,7 @@ function etiquetaProducaoHtml(et, nota) {
   const infoBlock = `<div class="et-info">
     <div class="et-info-row"><span class="et-lbl">FAB:</span><span class="et-val">${fmtDateBR(et.productionDate)}</span></div>
     <div class="et-info-row"><span class="et-lbl">VAL:</span><span class="et-val">${escapeHtml(venc)}</span></div>
-    <div class="et-info-row"><span class="et-lbl">LOTE:</span><span class="et-val">${escapeHtml(et.lote)}</span></div>
+    <div class="et-info-row"><span class="et-lbl">LOTE:</span><span class="et-val">${escapeHtml(loteImpresso(et.lote))}</span></div>
     ${et.weightG ? `<div class="et-info-row"><span class="et-lbl">PESO:</span><span class="et-val">${fmtPesoG(et.weightG)}</span></div>` : ''}
   </div>`;
   const scanBlock = hasCodes ? `<div class="et-scan">
@@ -11415,7 +11540,7 @@ function etiquetaTermica(et) {
   const T = window.cdbEtiquetaTermica;
   if (!T) return null;
   try {
-    return T.gerar(Object.assign({}, et, { empresa: et.empresa || getEmpresaName() }), {
+    return T.gerar(Object.assign({}, et, { empresa: et.empresa || getEmpresaName(), lote: loteImpresso(et.lote) }), {
       formatar: { data: fmtDateBR, peso: fmtPesoG },
       codigos: getProdScanMode(),
       code128: code128TermicaLegivel,
@@ -11451,7 +11576,7 @@ function camposDaEtiqueta(et, nota) {
     nome: et.productName + (et.unit ? ' (' + et.unit + ')' : ''),
     validade: et.expiresAt ? fmtDateBR(et.expiresAt) : '',
     fabricacao: et.productionDate ? fmtDateBR(et.productionDate) : '',
-    lote: et.lote || '',
+    lote: loteImpresso(et.lote),
     peso: et.weightG ? 'PESO ' + fmtPesoG(et.weightG) : '',
     nota: nota || '',
     qr: et.codigoBarras,
@@ -11617,7 +11742,7 @@ function escPosLabelProducao(et) {
   if (et.weightG) b.line(padLine('Peso',     fmtPesoG(et.weightG)));
   b.line(padLine('Producao', fmtDateBR(et.productionDate)));
   b.line(padLine('Validade', et.expiresAt ? fmtDateBR(et.expiresAt) : '-'));
-  b.line(padLine('Lote',     et.lote));
+  b.line(padLine('Lote',     loteImpresso(et.lote)));
   if (et._nota) {
     b.line(divider());
     b.bold().line('* NOTA: ' + asciiNorm(String(et._nota)).slice(0, PRINT_COLS - 8)).boldOff();
@@ -11786,7 +11911,7 @@ function drawProducaoEtiquetaCanvas(ctx, et, W, y0, H, photoImg, nota) {
     ctx.fillStyle = '#1A2E5A'; ctx.font = '800 12px JetBrains Mono, Courier New, monospace';
     ctx.fillText('LOTE:', lx, y);
     ctx.fillStyle = '#000'; ctx.font = '600 13px Inter, Arial, sans-serif';
-    ctx.fillText(et.lote, infoX, y); y += 18;
+    ctx.fillText(loteImpresso(et.lote), infoX, y); y += 18;
 
     if (et.weightG) {
       ctx.fillStyle = '#1A2E5A'; ctx.font = '800 12px JetBrains Mono, Courier New, monospace';
@@ -11883,7 +12008,7 @@ function drawProducaoEtiquetaCanvas(ctx, et, W, y0, H, photoImg, nota) {
   ctx.fillStyle = '#1A2E5A'; ctx.font = '800 13px JetBrains Mono, Courier New, monospace';
   ctx.fillText('LOTE:', lx, y);
   ctx.fillStyle = '#000'; ctx.font = '600 14px Inter, Arial, sans-serif';
-  ctx.fillText(et.lote, infoX, y); y += 20;
+  ctx.fillText(loteImpresso(et.lote), infoX, y); y += 20;
   if (et.weightG) {
     ctx.fillStyle = '#1A2E5A'; ctx.font = '800 13px JetBrains Mono, Courier New, monospace';
     ctx.fillText('PESO:', lx, y);
@@ -15118,8 +15243,43 @@ function pairingInvalidMessage() {
     ? 'Conexão do aparelho inválida. Abra o Início para conectar de novo.'
     : 'Pareamento invalidado. Abra Ajustes > Diagnóstico para parear de novo.';
 }
+// #3424: a recarga que mostra a mudança do servidor espera enquanto isto for verdade. Ela fecharia o que está
+// aberto e apagaria o que só existe na memória: o pedido em construção e a contagem de produção. O rascunho só
+// conta na tela dele; abandonado em outra, não segura a recarga para sempre. Campo focado só conta com
+// texto: no Android o foco fica no campo depois que o teclado fecha.
+const SELETOR_DIALOGO_ABERTO = '[class*="overlay"].show, [class*="overlay"].open, .modal.show, '
+  + '[role="dialog"].show, [role="dialog"].open, .ipr-overlay:not([hidden])';
+function telaOcupada() {
+  if (document.querySelector(SELETOR_DIALOGO_ABERTO)) return true;
+  // Em qualquer aba de Pedidos: conferir o Andamento não descarta o pedido em construção, a recarga sim. O
+  // Andamento se redesenha enquanto espera (redesenharEnquantoEspera), então não fica velho.
+  if (currentScreen === 'pedidos' && (currentOrderItems.length > 0 || selectedClient)) return true;
+  if (currentScreen === 'producao' && products.some(p => p && p.count > 0)) return true;
+  const el = document.activeElement;
+  if (!el) return false;
+  if (el.isContentEditable) return !!String(el.textContent || '').trim();
+  const tag = String(el.tagName || '').toUpperCase();
+  const deTexto = tag === 'TEXTAREA'
+    || (tag === 'INPUT' && !/^(checkbox|radio|button|submit|reset|file|range|color)$/i.test(el.type || 'text'));
+  return deTexto && !!String(el.value || '').trim();
+}
+// #3424: registro aberto num formulário de edição. Se o servidor mudar este mesmo registro, a recarga sai na hora,
+// como antes: salvar o formulário depois devolveria ao servidor o valor antigo dos campos que ela não tocou.
+function registrosEmEdicao() {
+  return { client: editingClientId, product: editingProductId, cashEntry: editingCashEntryId };
+}
+// #3424: com a recarga adiada pelo pedido em construção, o quadro do Andamento mostra já os pedidos que o
+// servidor trouxe (o estado em memória já os tem). Só o quadro: o rascunho e o diálogo aberto ficam como estão.
+function redesenharEnquantoEspera() {
+  // Menu "Mais ações" aberto num card: redesenhar o fecharia e mudaria o quadro sob o dedo.
+  if (currentScreen !== 'pedidos' || document.querySelector(SELETOR_DIALOGO_ABERTO + ', #kanban details[open]')) return;
+  renderKanban();
+}
 window.cdbApp = {
   getState: () => ({ products, clients, orders, cashEntries, batches, cashClosings }),
+  telaOcupada,
+  registrosEmEdicao,
+  redesenharEnquantoEspera,
   setPendingSync: (n) => { pendingSync = n; updateSync(); },
   bumpPendingSync: () => { updateSync(); }, // #2316: contador deriva so da fila (sync.js)
   markAllSynced: () => { pendingSync = 0; try { localStorage.setItem('cdb-last-sync', String(Date.now())); } catch (e) {} updateSync(); },

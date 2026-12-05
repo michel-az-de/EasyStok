@@ -22,6 +22,11 @@ public interface IAcervoRepository
     Task<AcervoImagem?> ObterAsync(Guid empresaId, Guid id, CancellationToken ct);
     Task<AcervoImagem?> PorHashAsync(Guid empresaId, string hash, CancellationToken ct);
     Task<CardapioItem?> ItemAsync(Guid empresaId, Guid id, CancellationToken ct);
+    /// <summary>
+    /// #3507: o prato só para leitura, com produto, categoria do produto e seção, para
+    /// <see cref="CardapioItem.NomeEfetivo"/> e <see cref="CardapioItem.CategoriaEfetiva"/> valerem.
+    /// </summary>
+    Task<CardapioItem?> ItemParaDicaAsync(Guid empresaId, Guid id, CancellationToken ct);
     Task BloquearItemAsync(Guid empresaId, Guid id, CancellationToken ct);
     Task BloquearImagemAsync(Guid empresaId, Guid id, CancellationToken ct);
     Task BloquearSolicitacaoAsync(Guid empresaId, Guid id, CancellationToken ct);

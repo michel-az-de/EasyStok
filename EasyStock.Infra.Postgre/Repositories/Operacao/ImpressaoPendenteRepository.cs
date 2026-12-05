@@ -40,11 +40,12 @@ public sealed class ImpressaoPendenteRepository(EasyStockDbContext db) : IImpres
                 i.CriadaEm, i.ImpressaEm)).ToListAsync(ct);
 
     public async Task<IReadOnlyList<ImpressaoPendente>> ListarPendentesAsync(
-        Guid empresaId, int limite, CancellationToken ct = default, DateTime? criadasDesde = null) =>
+        Guid empresaId, int limite, CancellationToken ct = default, DateTime? criadasDesde = null, Guid? pedidoId = null) =>
         await db.ImpressoesPendentes
             .AsNoTracking()
             .Where(i => i.EmpresaId == empresaId && i.Tipo == TipoImpressao.Canhoto && i.Status == StatusImpressao.Pendente)
             .Where(i => criadasDesde == null || i.CriadaEm >= criadasDesde)
+            .Where(i => pedidoId == null || i.PedidoId == pedidoId)
             .OrderBy(i => i.CriadaEm)
             .ThenBy(i => i.Id)
             .Take(Math.Clamp(limite, 1, 500))

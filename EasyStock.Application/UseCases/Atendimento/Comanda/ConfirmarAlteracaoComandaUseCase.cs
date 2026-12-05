@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
@@ -45,7 +45,8 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             return await ExecuteAsync(new(acesso.EmpresaId, acesso.ConversaId, acesso.Id, true, Guid.Empty, "Cliente pelo link",
                 NivelAcesso.Operador, Automatico: true), ct);
         }
-        catch (ComandaClienteConflitoException)
+        // #3604: o que mudou entre o envio e o aceite (cupom que acabou, prato esgotado) também fica para a equipe.
+        catch (Exception e) when (e is ComandaClienteConflitoException or UseCaseValidationException or RegraDeDominioVioladaException)
         {
             return enviado;
         }
@@ -96,7 +97,12 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             if (!ComandaClienteUseCase.PodeAlterar(pedido) || pedido.AlteradoEm != dados.PedidoAtualizadoEm
                 && (dados.PedidoResumoHash is null || dados.PedidoResumoHash != ComandaClienteUseCase.ResumoHash(pedido)))
                 throw new ComandaClienteConflitoException("O pedido mudou desde a solicitação. Gere um novo link para o cliente conferir.");
-            var selecao = await comanda.SelecionarAsync(input.EmpresaId, dados.Itens, pedido, t);
+            var selecao = await comanda.SelecionarAsync(input.EmpresaId, dados.Itens, pedido, t,
+                teto: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe);
+            // #3604: o prato novo segue o cardápio; se o preço mudou desde que o cliente viu, a equipe não aceita por ele.
+            if (PrecosVistosDaComanda.MudancasDePreco(dados.Itens, selecao, dados.PrecosVistos) is { Count: > 0 } mudancas)
+                throw new ComandaClienteConflitoException(
+                    $"O preço mudou desde o envio do cliente: {string.Join("; ", mudancas)}. Recuse e gere um novo link para o cliente conferir.");
             // #2002 comanda-02: lidas antes de trocar as linhas do pedido.
             var pratosMantidos = ComandaClienteUseCase.PratosMantidos(dados.Itens, pedido);
             var linhasMantidas = ComandaClienteUseCase.LinhasMantidas(dados.Itens, pedido);

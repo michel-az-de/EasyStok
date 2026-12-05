@@ -17,6 +17,7 @@ import { cpus } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const EXCECOES = new Map([
+  ['prova-3536-atendimento-cardapio-navegador.mjs', 'opt-in (#3536): compara com a base .build/3536/antes gravada no código antigo (FASE_3536=antes) e CONSOLE_URL; sem base falha, então não roda no npm run provas'],
   ['prova-1693-frete-api-real.mjs', 'manual (#2437): lê .build/logistica-browser.json gerado por outra prova'],
   ['prova-1739-pedido-final.mjs', 'manual (#2437): confere evidência de .build/pedido-final gerada por outra execução'],
   ['prova-1742-chat-recepcao.mjs', 'manual (#2437): precisa de EVIDENCIAS_CHAT_RECEPCAO e do SITE_URL de uma vitrine no ar'],
@@ -115,7 +116,9 @@ await Promise.all(Array.from({ length: paralelo }, async () => {
 }))
 
 await vite?.fechar()
-for (const falha of falhas) console.log(`\n--- ${falha.nome} ---\n${falha.saida.split('\n').slice(-25).join('\n')}`)
+// #3456: a linha FALHA anterior às últimas 25 também sai; sem ela o log do CI não diz qual item caiu.
+const trecho = (saida) => { const linhas = saida.split('\n'); return [...linhas.slice(0, -25).filter((linha) => linha.startsWith('FALHA')), ...linhas.slice(-25)].join('\n') }
+for (const falha of falhas) console.log(`\n--- ${falha.nome} ---\n${trecho(falha.saida)}`)
 console.log(`\nprovas: ${descobertas.length} descobertas, ${aRodar.length - puladas.length - falhas.length} ok, ${falhas.length} falharam, ${excetuadas.length} excetuadas, ${puladas.length} puladas sem Chromium, ${((Date.now() - inicio) / 1000).toFixed(0)}s`)
 for (const nome of excetuadas) console.log(`  exceção ${nome}: ${EXCECOES.get(nome)}`)
 if (puladas.length > 0) console.log(`\nAVISO: ${puladas.length} provas de navegador puladas porque o Chromium não está instalado. Rode \`npx playwright install chromium\`.`)

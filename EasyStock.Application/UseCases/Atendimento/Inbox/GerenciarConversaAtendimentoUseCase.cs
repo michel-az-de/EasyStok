@@ -9,7 +9,8 @@ using EasyStock.Domain.Enums.Atendimento;
 namespace EasyStock.Application.UseCases.Atendimento.Inbox;
 
 /// <param name="UsuarioNome">Nome de quem agiu, para as notas internas que a dona lê no fio (#1474: nunca o id).</param>
-public sealed record AcaoConversaCommand(Guid EmpresaId, Guid UsuarioId, Guid ConversaId, string? UsuarioNome = null, bool Confirmada = false)
+public sealed record AcaoConversaCommand(Guid EmpresaId, Guid UsuarioId, Guid ConversaId, string? UsuarioNome = null, bool Confirmada = false,
+    bool DespedidaNoConsole = false)
 {
     /// <summary>Nome para a nota; sem nome, "a equipe" (o id não diz nada a quem lê).</summary>
     public string QuemAgiu => string.IsNullOrWhiteSpace(UsuarioNome) ? "a equipe" : UsuarioNome.Trim();
@@ -92,7 +93,7 @@ public sealed class GerenciarConversaAtendimentoUseCase(
             conversa.Encerrar(DateTime.UtcNow);
             if (publicador is not null)
                 await publicador.PublicarAsync(command.EmpresaId, ConversaEncerradaEvent.TipoEvento, "Conversa", conversa.Id,
-                    new ConversaEncerradaEvent(conversa.Id, conversa.ClienteId), ct: token);
+                    new ConversaEncerradaEvent(conversa.Id, conversa.ClienteId, command.DespedidaNoConsole), ct: token);
             await unitOfWork.CommitAsync();
             return ConversaSituacaoResult.De(conversa);
         }, ct);

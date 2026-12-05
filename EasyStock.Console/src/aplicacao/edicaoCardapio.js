@@ -1,11 +1,17 @@
-import { detalheDaApi, editarItem, enviarFotoDoPrato, incluirItem, obterItem } from '../infra/api/cardapioApi'
-import { listarSecoes, secaoDaApi } from '../infra/api/secoesApi'
+import { detalheDaApi, editarItem, enviarFotoDoPrato, incluirItem, obterItem, obterProdutoDoPrato } from '../infra/api/cardapioApi'
+import { lerFichaDeAlergenos } from '../dominio/alergenos'
+import { listarSecoes, migrarCategorias, secaoDaApi } from '../infra/api/secoesApi'
+import { lerPreviaMigracao, resumoCategoriasAntigas } from './gestaoSecoes'
 import { lerInsumos } from './insumos'
 import { listarImagens, publicarImagem } from '../infra/api/acervoApi'
 
 // O editor mantém o erro junto do rascunho e recebe o id criado antes de enviar fotos.
 export const lerFichaDoPrato = async (id) => detalheDaApi(await obterItem(id))
+export const lerFichaDeAlergenosDoProduto = async (produtoId) => lerFichaDeAlergenos((await obterProdutoDoPrato(produtoId))?.atributosJson)
 export const lerCategoriasDoPrato = async () => ((await listarSecoes()) ?? []).map(secaoDaApi)
+// #3563: sem categoria criada, o editor oferece a mesma conversão da tela Categorias (texto antigo -> categoria).
+export const lerAvisoDeCategoriasAntigas = async () => resumoCategoriasAntigas(await lerPreviaMigracao())
+export const converterCategoriasAntigas = () => migrarCategorias()
 export const lerFotosDoAcervo = (pagina, busca) => listarImagens(pagina, { busca, natureza: 'Produto' })
 export const salvarFotoDoAcervo = (itemId, foto, galeria = false) => publicarImagem(foto.id, {
   itemId, galeria, capaEsperada: foto.capaEsperada, operacaoId: foto.operacaoId,

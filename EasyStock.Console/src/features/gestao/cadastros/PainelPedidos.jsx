@@ -4,7 +4,7 @@ import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { contextoCadastro, useContextoVisualCadastro } from '../../../aplicacao/cadastros'
 import { useAcoes, useAtendimento } from '../../../aplicacao/contextos'
 import { useNovoPedidoDoCliente } from '../../../aplicacao/novoPedidoDoCliente'
-import { cancelarPedido, obterPedido, useListaPedidos, useResumoPedidos } from '../../../aplicacao/pedidosCadastro'
+import { cancelarPedido, obterPedido, todosOsPedidos, useListaPedidos, useResumoPedidos } from '../../../aplicacao/pedidosCadastro'
 import { useAcaoDisponivel } from '../../../aplicacao/useAcaoDisponivel'
 import { Botao } from '../../../componentes/Botao'
 import { CampoTexto } from '../../../componentes/Campo'
@@ -12,22 +12,23 @@ import { Combobox } from '../../../componentes/Combobox'
 import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
 import { Modal } from '../../../componentes/Modal'
 import { Pilula } from '../../../componentes/Pilula'
+import { BotaoExcel } from '../../../componentes/planilha/BotaoExcel'
 import { Vazio } from '../../../componentes/Vazio'
 import { telefoneNaTela } from '../../../dominio/cadastros'
 import { horaCurta, moeda } from '../../../dominio/formato'
 import { hashDoModulo } from '../../../dominio/modulos'
+import { planilhaDePedidos } from '../../../dominio/planilhaDePedidos'
 import {
   compraDoClienteNaLinha, ENTREGAS_PEDIDO, ERRO_MOTIVO_CANCELAMENTO, itensDaLinha, MOTIVO_CANCELAMENTO_MAXIMO, motivoDoCancelamentoValido, motivoParaNaoCancelarPedido, numeroDoPedido, ORDENS_PEDIDO, PAGINA_PEDIDOS, PERIODOS_PEDIDO,
-  quandoEntregar, rotuloDaSituacao, rotuloDoCanal, rotuloDoRecorte, situacaoDoPagamento, situacaoPedeAcao, SITUACOES_PEDIDO, tempoNaSituacao, tituloDoPedido,
+  quandoEntregar, recorteDaHash, rotuloDaSituacao, rotuloDoCanal, rotuloDoRecorte, situacaoDoPagamento, situacaoPedeAcao, SITUACAO_EM_ABERTO, SITUACOES_PEDIDO, tempoNaSituacao, tituloDoPedido,
 } from '../../../dominio/pedidosCadastro'
 import { DetalhePedido } from './DetalhePedido'
 import { FaixaDePedidos } from './FaixaDePedidos'
-import { EscolherClienteDoPedido } from './EscolherClienteDoPedido'
 import { useRolagemDaLista } from './rolagemDaLista'
 import base from './cadastros.module.css'
 import css from './pedidos.module.css'
 
-const SITUACOES = [{ valor: '', rotulo: 'Todas' }, ...SITUACOES_PEDIDO]
+const SITUACOES = [{ valor: '', rotulo: 'Todas' }, SITUACAO_EM_ABERTO, ...SITUACOES_PEDIDO]
 const INICIAL = { busca: '', pagina: 1, situacao: '', periodo: 'tudo', entrega: 'tudo', ordem: 'mais-recentes', posicao: 0 }
 const FILTROS = ['busca', 'situacao', 'periodo', 'entrega', 'ordem']
 
@@ -41,7 +42,23 @@ export function PainelPedidos({ aoAbrirConversa }) {
 }
 
 function ListaPedidos({ contexto, aoAbrirConversa }) {
-  const [memoria, guardar] = useContextoVisualCadastro('pedidos', contexto.identidade, INICIAL)
+  const [guardada, guardar] = useContextoVisualCadastro('pedidos', contexto.identidade, INICIAL)
+  // #3457: o Radar do Início abre `#/m/cadastros/pedidos/abertos-de-dias-anteriores`. O recorte vale já na primeira
+  // leitura (lido no inicializador, sem consulta com os filtros que sobraram), fica guardado como filtro escolhido à
+  // mão e sai do endereço depois de aplicado (mesmo desenho de `#/m/cadastros/clientes/<id>`).
+  const [daRota, pedirDaRota] = useState(() => recorteDaHash(window.location.hash))
+  const memoria = daRota ? { ...guardada, ...daRota } : guardada
+  useEffect(() => {
+    const ler = () => { const recorte = recorteDaHash(window.location.hash); if (recorte) pedirDaRota(recorte) }
+    window.addEventListener('hashchange', ler)
+    return () => window.removeEventListener('hashchange', ler)
+  }, [])
+  useEffect(() => {
+    if (!daRota) return
+    guardar(memoria)
+    pedirDaRota(null)
+    window.history.replaceState(null, '', hashDoModulo('cadastros', 'pedidos'))
+  }, [daRota])
   const { busca, pagina, situacao, periodo, ordem } = memoria
   const entrega = memoria.entrega ?? INICIAL.entrega
   const definir = (valores) => guardar({ ...memoria, ...valores })
@@ -60,8 +77,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const tabela = useRef(null)
   const { conversas } = useAtendimento()
   const { selecionar } = useAcoes()
-  const [escolhendoCliente, escolherCliente] = useState(false)
-  const novoPedido = useNovoPedidoDoCliente({ aoAbrir: () => escolherCliente(false) })
+  const novoPedido = useNovoPedidoDoCliente()
   const comFiltro = FILTROS.some((campo) => memoria[campo] !== INICIAL[campo])
   const paginas = Math.max(1, Math.ceil(consulta.total / PAGINA_PEDIDOS))
   useEffect(() => () => leitura.current?.abort(), [])
@@ -105,7 +121,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   return <section className={base.painel} aria-label="Pedidos">
     <header className={base.cabecalho}>
       <div><h2>Pedidos</h2><p>Todos os pedidos da loja, de qualquer canal e de qualquer dia.</p></div>
-      {novoPedido.disponivel && <Botao variante="primario" icone="mais" disabled={Boolean(novoPedido.motivo)} motivo={novoPedido.motivo ?? undefined} onClick={() => { novoPedido.limparErro(); escolherCliente(true) }}>Novo pedido</Botao>}
+      {novoPedido.disponivel && <Botao variante="primario" icone="mais" disabled={Boolean(novoPedido.motivo)} motivo={novoPedido.motivo ?? undefined} onClick={() => novoPedido.abrirSemCliente()}>Novo pedido</Botao>}
     </header>
     {(erro || consulta.erro) && <div className={base.erro} role="alert"><p>{erro || consulta.erro}</p>
       <Botao onClick={() => { falhar(null); if (consulta.erro) consulta.recarregar() }}>{consulta.erro ? 'Tentar de novo' : 'Entendi'}</Botao></div>}
@@ -116,7 +132,12 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
         <Combobox rotulo="Entrega" valor={entrega} opcoes={ENTREGAS_PEDIDO} aoMudar={(valor) => filtrar({ entrega: valor })} />
         <Combobox rotulo="Situação" valor={situacao} opcoes={SITUACOES} aoMudar={(valor) => filtrar({ situacao: valor })} />
         <Combobox rotulo="Ordem" valor={ordem} opcoes={ORDENS_PEDIDO} aoMudar={(valor) => filtrar({ ordem: valor })} />
-        <Botao icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar}>Atualizar</Botao>
+        <div className={css.botoesDaBarra}>
+          <Botao icone="refresh-cw" disabled={consulta.carregando} onClick={consulta.recarregar}>Atualizar</Botao>
+          {/* #3627: a planilha leva o filtro inteiro (todas as páginas), não só a página da tela. */}
+          <BotaoExcel rotulo="Exportar os pedidos do filtro para Excel" disabled={primeiraCarga || lista.length === 0} motivo={!primeiraCarga && lista.length === 0 ? 'Nenhum pedido na lista para exportar.' : undefined}
+            planilha={async () => { const coleta = await todosOsPedidos({ busca, situacao, periodo, ordem, entrega }, contexto); return planilhaDePedidos(coleta.itens, coleta) }} />
+        </div>
       </div>
       <FaixaDePedidos {...resumo} recorte={rotuloDoRecorte({ periodo, entrega, busca })} periodo={periodo} situacao={situacao}
         aoFiltrar={(valor) => filtrar({ situacao: valor })} aoTentar={consulta.recarregar} />
@@ -145,9 +166,9 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
                 {/* O menu abre num portal: o clique nele sobe pela árvore do React até aqui, mas não está dentro da linha. */}
                 <td><strong>{numeroDoPedido(item)}</strong><small>{[item.criadoEm && horaCurta(item.criadoEm), canal].filter(Boolean).join(' · ')}</small>
                   <span className={css.soCelular}><small className={css.cliente}>{nome}{seloDaCompra}</small><small className={css.situacao}>{situacaoNaLinha}{atrasado}</small><small>Entrega: {quandoEntregar(item)}</small></span></td>
-                <td><span className={css.cliente}><span>{nome}</span>{seloDaCompra}</span>{(telefone || item.clienteApt) && <small>{[telefone, item.clienteApt && `Apto ${item.clienteApt}`].filter(Boolean).join(' · ')}</small>}</td>
+                <td><span className={css.cliente}><span>{nome}</span></span>{(seloDaCompra || telefone || item.clienteApt) && <small className={css.contato}>{seloDaCompra}{(telefone || item.clienteApt) && <span>{[telefone, item.clienteApt && `Apto ${item.clienteApt}`].filter(Boolean).join(' · ')}</span>}</small>}</td>
                 <td>{itens ? <span className={css.itensDaLinha} title={itens.texto}><span>{itens.texto}</span>{itens.resto && <span className={`${base.selo} ${css.restoDosItens}`}>{itens.resto}</span>}</span> : <small>Sem itens</small>}</td>
-                <td><span className={css.situacao}>{situacaoNaLinha}{atrasado}</span>{tempo && <small>{tempo}</small>}</td>
+                <td><span className={css.situacao}>{situacaoNaLinha}{atrasado}{tempo && <small>{tempo}</small>}</span></td>
                 <td className={css.entrega}>{quandoEntregar(item)}</td>
                 <td className={css.valor}><span>{moeda(item.total)}</span>{(pagamento?.falta > 0 || pagamento?.sobra > 0) && <small className={css.falta}>{pagamento.texto}</small>}</td>
                 <td><div className={css.acoes}><Botao disabled={Boolean(abrindo)} onClick={() => verPedido(item)} aria-label={`Abrir ${tituloDoPedido(item)}, ${nome}`}>{abrindo === item.id ? 'Abrindo…' : 'Abrir'}</Botao>
@@ -167,7 +188,6 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
         </div>}
       </footer>
     </div>
-    {escolhendoCliente && <EscolherClienteDoPedido novoPedido={novoPedido} aoFechar={() => escolherCliente(false)} />}
     {cancelando && <Modal titulo={`Cancelar ${tituloDoPedido(cancelando.item)}?`} descricao="O pedido sai da fila e a cliente deixa de esperar por ele." focarCampo
       aoFechar={cancelando.ocupado ? undefined : () => cancelar(null)} segurarFechamento={cancelando.ocupado}
       rodape={<>

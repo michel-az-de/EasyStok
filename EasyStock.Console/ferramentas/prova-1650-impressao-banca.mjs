@@ -26,7 +26,8 @@ registerHooks({
   resolve(spec, contexto, proximo) {
     if (spec === 'react') return { shortCircuit: true, url: codigo('const h=globalThis.__bancaImpressao; export const useState=h.useState,useRef=h.useRef,useEffect=h.useEffect,useLayoutEffect=h.useEffect') }
     if (spec === 'react/jsx-runtime') return { shortCircuit: true, url: codigo('export const Fragment="fragment"; export const jsx=(type,props,key)=>({type,props,key}); export const jsxs=jsx') }
-    if (contexto.parentURL === componente.href && spec.startsWith('.')) {
+    // './aplicativo' vai de verdade: é puro e, sem a ponte do app, não muda o que esta banca mede.
+    if (contexto.parentURL === componente.href && spec.startsWith('.') && spec !== './aplicativo') {
       const nomes = { './Botao': 'Botao', './Campo': 'CampoSelecao', './Modal': 'Modal', './PreviaImpresso': 'PreviaImpresso', './htmlNoNavegador': 'imprimirHtml' }
       return { shortCircuit: true, url: codigo(spec.endsWith('.css') ? 'export default new Proxy({},{get:(_,k)=>String(k)})' : `export function ${nomes[spec]}(){}`) }
     }

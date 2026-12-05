@@ -59,7 +59,7 @@ assert.equal(chamadas[0].corpo.clienteId, 'cliente-a')
 assert.equal(chamadas[0].corpo.vinculoRevisao, 4)
 assert.deepEqual(ref.current.conversas[0].pedido.itens, proposta.itens, 'Recusa preserva o rascunho')
 estado = { ...estado, conversas: [{ ...corrigida, clienteId: 'cliente-a', vinculoRevisao: 4, pedido: proposta }] }
-estado = casosRascunhoDaComanda[acao.REMOVER_ITEM](estado, { id: 'conversa', sku: item.sku })
+estado = casosRascunhoDaComanda[acao.REMOVER_ITEM](estado, { id: 'conversa', chave: item.sku })
 assert.equal(estado.conversas[0].pedido.itens.length, 0)
 assert.equal(estado.conversas[0].pedido.janela, proposta.janela)
 assert.equal(estado.conversas[0].pedido.meio, proposta.meio)

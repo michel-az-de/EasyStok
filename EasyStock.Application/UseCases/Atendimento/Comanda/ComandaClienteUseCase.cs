@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 using System.Text;
 using EasyStock.Application.Ports.Output.Atendimento;
@@ -28,7 +29,8 @@ public sealed record RascunhoComandaCliente(IReadOnlyList<ItemPedidoCheckout> It
     Guid? JanelaId = null, DateOnly? DataEntrega = null, EnderecoCheckout? Endereco = null,
     string Acerto = "estorno", string? CodigoCupom = null, Guid? PedidoId = null, DateTime? PedidoAtualizadoEm = null,
     string? PedidoResumoHash = null, string? Nome = null, string? Telefone = null,
-    Guid? JanelaDoPedidoId = null, DateOnly? DataDoPedido = null)
+    Guid? JanelaDoPedidoId = null, DateOnly? DataDoPedido = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PrecoVistoComanda>? PrecosVistos = null)
 {
     /// <summary>
     /// E10: o cliente escolheu outra janela ou data no link de ajuste. Compara com a do pedido quando o rascunho foi
@@ -192,7 +194,12 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         }
         // Endereço em branco é endereço não informado (#1839): a cliente finaliza sem ele e a atendente registra pela Ficha.
         // #2007 (item 11): o retrato "[Entrega] ..." das observações é da equipe; o rascunho mostra só o que o cliente escreveu.
-        dados = dados with { Endereco = Informado(dados.Endereco), Observacoes = EnderecoCheckout.SemRetratoDaEntrega(dados.Observacoes) };
+        // O preço guardado fica no servidor (#3479): o cliente devolve o rascunho inteiro e não decide o preço.
+        dados = dados with
+        {
+            Endereco = Informado(dados.Endereco), Observacoes = EnderecoCheckout.SemRetratoDaEntrega(dados.Observacoes),
+            PrecosVistos = null,
+        };
         // Comanda entregue à atendente com endereço incompleto: vale o que ela registrar na Ficha (#1839).
         var comAtendente = ContextoConversaJson.Ler<EntregaACombinarComanda>(conversa, RevisaoEntregaACombinar)?.LinkId == link.Id
             || ContextoConversaJson.Ler<FreteCombinadoComanda>(conversa, FreteCombinadoChave)?.LinkId == link.Id;
@@ -215,6 +222,9 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             (await obterPedido.MontarAsync(conversa, pedido, financeiro, ct)) with
             {
                 TotalPago = financeiro.Alocado,
+                // #3611: regra interna da equipe; o link público do cliente não a leva.
+                AReceber = null,
+                ExigeGerenciaParaCancelar = null,
                 // #2007 (item 11): o pedido do link fala como o rascunho, sem o retrato "[Entrega] ..." da equipe.
                 Observacoes = EnderecoCheckout.SemRetratoDaEntrega(pedido.Observacoes),
             });
@@ -284,7 +294,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
     {
         Validar(dados);
         var acesso = await AcessoAsync(token, ct);
-        await SalvarLinkAsync(acesso, revisao, dados, ct);
+        await SalvarLinkAsync(acesso, revisao, dados, peloCliente: true, ct);
         return await ObterAsync(token, ct);
     }
 
@@ -294,12 +304,13 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         Validar(dados);
         var acesso = (await links.ListarDaConversaAsync(empresaId, conversaId, relogio.GetUtcNow().UtcDateTime.AddDays(-1), ct))
             .SingleOrDefault(l => l.Id == linkId) ?? throw new LinkCardapioConversaIndisponivelException();
-        await SalvarLinkAsync(acesso, revisao, dados, ct);
+        await SalvarLinkAsync(acesso, revisao, dados, peloCliente: false, ct);
         var atualizado = (await links.ListarDaConversaAsync(empresaId, conversaId, acesso.CriadoEm, ct)).Single(l => l.Id == linkId);
         return await EstadoAsync(atualizado, ct);
     }
 
-    private async Task SalvarLinkAsync(LinkCardapioConversa acesso, int revisao, RascunhoComandaCliente dados, CancellationToken ct)
+    private async Task SalvarLinkAsync(LinkCardapioConversa acesso, int revisao, RascunhoComandaCliente dados, bool peloCliente,
+        CancellationToken ct)
     {
         dados = dados with { Endereco = Informado(dados.Endereco) };
         await uow.ExecuteInTransactionSemRetryAsync(async t =>
@@ -313,20 +324,26 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             var pedido = dados.PedidoId is { } id ? await pedidos.GetByIdWithDetailsAsync(link.EmpresaId, id) : null;
             if (pedido is not null && pedido.AlteradoEm != dados.PedidoAtualizadoEm)
                 throw new ComandaClienteConflitoException("O atendimento atualizou o pedido. Recarregue antes de alterar.");
-            await SelecionarAsync(link.EmpresaId, dados.Itens, pedido, t);
+            var selecao = await SelecionarAsync(link.EmpresaId, dados.Itens, pedido, t, teto: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe);
+            var salvo = Ler<RascunhoComandaCliente>(link.RascunhoJson);
+            if (peloCliente) await ExigirTetoDoClienteAsync(link.EmpresaId, selecao, salvo?.Itens, pedido, t);
+            var anteriores = salvo?.PrecosVistos;
             dados = dados with { PedidoResumoHash = pedido is null ? null : ResumoHash(pedido),
-                JanelaDoPedidoId = estado.Pedido?.Janela?.JanelaId, DataDoPedido = estado.Pedido?.Janela?.Data };
+                JanelaDoPedidoId = estado.Pedido?.Janela?.JanelaId, DataDoPedido = estado.Pedido?.Janela?.Data,
+                PrecosVistos = PrecosVistosDaComanda.Guardar(dados.Itens, selecao, anteriores) };
             link.SalvarRascunho(revisao, JsonSerializer.Serialize(dados, Json), relogio.GetUtcNow().UtcDateTime);
             // Data e horário, inclusive a primeira escolha (#3087), não alteram a cotação manual (#1717-6); qualquer outra edição continua exigindo novo acordo.
             if (estado.Pedido is null && estado.FreteCombinado is decimal frete && dados.DataEntrega is not null &&
                 dados.JanelaId is not null &&
                 (dados.JanelaId != estado.Rascunho.JanelaId || dados.DataEntrega != estado.Rascunho.DataEntrega) &&
                 dados.Itens.SequenceEqual(estado.Rascunho.Itens) &&
-                (dados with { JanelaId = estado.Rascunho.JanelaId, DataEntrega = estado.Rascunho.DataEntrega, Itens = estado.Rascunho.Itens }) == estado.Rascunho)
+                (dados with
+                {
+                    JanelaId = estado.Rascunho.JanelaId, DataEntrega = estado.Rascunho.DataEntrega, Itens = estado.Rascunho.Itens,
+                    PrecosVistos = null,
+                }) == estado.Rascunho)
             {
-                var conversa = await conversas.ObterPorIdAsync(acesso.EmpresaId, acesso.ConversaId, t)
-                    ?? throw new LinkCardapioConversaIndisponivelException();
-                ContextoConversaJson.Gravar(conversa, FreteCombinadoChave, new FreteCombinadoComanda(link.Id, link.Revisao, frete));
+                await GravarFreteCombinadoAsync(link, frete, t);
             }
             await uow.CommitAsync();
             return true;
@@ -355,11 +372,13 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         EfeitosQuitacao? efeitos = null;
         string? confirmacaoNoCanal = null;
         var cobrarDepoisDoCommit = false;
+        string? precoMudou = null;
         var resposta = await uow.ExecuteInTransactionSemRetryAsync(async t =>
         {
             efeitos = null;
             confirmacaoNoCanal = null;
             cobrarDepoisDoCommit = false;
+            precoMudou = null;
             await conversas.TravarParaPedidoAsync(acesso.EmpresaId, acesso.ConversaId, t);
             var link = await links.ObterComLockAsync(acesso.EmpresaId, acesso.Id, t) ?? throw new LinkCardapioConversaIndisponivelException();
             if (link.Revisao != revisao) throw new ComandaClienteConflitoException("A seleção mudou. Confira a comanda antes de enviar.");
@@ -393,8 +412,12 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
                     ?? throw new ComandaClienteConflitoException("Pedido não encontrado.");
                 if (!PodeAlterar(pedido) || pedido.AlteradoEm != dados.PedidoAtualizadoEm)
                     throw new ComandaClienteConflitoException("O pedido mudou. Recarregue antes de enviar a alteração.");
-                var selecao = await SelecionarAsync(link.EmpresaId, dados.Itens, pedido, t);
+                var selecao = await SelecionarAsync(link.EmpresaId, dados.Itens, pedido, t,
+                    teto: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe);
+                precoMudou = await GuardarPrecoNovoAsync(link, selecao, estado.FreteCombinado, agora, t);
+                if (precoMudou is not null) return default!;
                 var total = pedido.TotalComPratos(selecao.Sum(i => i.Qtd * i.Preco));
+                await ValidarCupomAsync(pedido, dados.CodigoCupom, total, t);
                 link.Consumir(agora);
                 resultado = new(pedido.Id, "alteracao_aguardando_confirmacao", total,
                     total - (await saldoFinanceiro.ConsultarAsync(pedido, t)).Alocado);
@@ -410,8 +433,13 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
                     throw new UseCaseValidationException("Escolha o horário de entrega antes de enviar.");
                 if (peloAtendimento && estado.FreteCombinado is null)
                     throw new UseCaseValidationException("Combine o frete com o cliente antes de confirmar o pedido pelo atendimento.");
+                precoMudou = await GuardarPrecoNovoAsync(link, await SelecionarAsync(link.EmpresaId, dados.Itens, null, t,
+                        teto: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe),
+                    estado.FreteCombinado, agora, t);
+                if (precoMudou is not null) return default!;
                 var criado = await criarPedido.ExecuteComLinkAsync(new(null, dados.Itens, janela, dia,
-                    Observacoes: dados.Observacoes, Endereco: dados.Endereco, SemCobranca: true), link, t,
+                    Observacoes: dados.Observacoes, Endereco: dados.Endereco, SemCobranca: true,
+                    TetoPorItem: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe), link, t,
                     freteCombinado: estado.FreteCombinado, peloAtendimento: peloAtendimento);
                 // O núcleo consumiu o link por UPDATE; relê para não sobrescrever o uso no flush.
                 link = await links.ObterComLockAsync(acesso.EmpresaId, acesso.Id, t) ?? throw new LinkCardapioConversaIndisponivelException();
@@ -444,6 +472,12 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             await uow.CommitAsync();
             return resultado;
         }, ct);
+        // A recusa sai depois da transação: dentro dela, o preço novo guardado voltaria atrás.
+        if (precoMudou is not null)
+        {
+            await AvisarAsync(acesso.EmpresaId, acesso.ConversaId, ct);
+            throw new ComandaClienteConflitoException(precoMudou);
+        }
         if (cobrarDepoisDoCommit)
             (resposta, confirmacaoNoCanal) = await CobrarDepoisDoCommitAsync(acesso, resposta, peloAtendimento);
         else if (resposta.EmCobranca)
@@ -453,6 +487,43 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         // Sem o token da requisição: o pedido já está gravado e a confirmação não pode se perder com a página fechada.
         await EnviarNoCanalAsync(acesso, confirmacaoNoCanal, CancellationToken.None);
         return resposta;
+    }
+
+    /// <summary>
+    /// #3479: preço diferente do guardado grava o preço novo no rascunho, para o próximo envio passar, e devolve a mensagem
+    /// da recusa. Rascunho salvo antes desta regra não tem preço guardado e segue como estava.
+    /// </summary>
+    private async Task<string?> GuardarPrecoNovoAsync(LinkCardapioConversa link, IReadOnlyList<ItemSelecionadoComanda> selecao,
+        decimal? freteCombinado, DateTime agora, CancellationToken ct)
+    {
+        var salvo = Ler<RascunhoComandaCliente>(link.RascunhoJson);
+        if (salvo?.Itens is not { } itens || PrecosVistosDaComanda.AvisoDeMudanca(itens, selecao, salvo.PrecosVistos) is not { } aviso)
+            return null;
+        var atualizado = salvo with { PrecosVistos = PrecosVistosDaComanda.Guardar(itens, selecao) };
+        var revisaoRecusada = link.Revisao;
+        link.SalvarRascunho(revisaoRecusada, JsonSerializer.Serialize(atualizado, Json), agora);
+        if (freteCombinado is { } frete) await GravarFreteCombinadoAsync(link, frete, ct);
+        await ManterEntregaACombinarAsync(link, revisaoRecusada, ct);
+        await uow.CommitAsync();
+        return aviso;
+    }
+
+    /// <summary>A marca "entrega a combinar" vale para uma revisão; a recusa não muda a seleção, então ela acompanha.</summary>
+    private async Task ManterEntregaACombinarAsync(LinkCardapioConversa link, int revisaoRecusada, CancellationToken ct)
+    {
+        var conversa = await conversas.ObterPorIdAsync(link.EmpresaId, link.ConversaId, ct)
+            ?? throw new LinkCardapioConversaIndisponivelException();
+        if (ContextoConversaJson.Ler<EntregaACombinarComanda>(conversa, RevisaoEntregaACombinar)
+            == new EntregaACombinarComanda(link.Id, revisaoRecusada))
+            ContextoConversaJson.Gravar(conversa, RevisaoEntregaACombinar, new EntregaACombinarComanda(link.Id, link.Revisao));
+    }
+
+    /// <summary>A revisão do rascunho subiu sem mudar o frete: o valor combinado passa a valer para a revisão nova.</summary>
+    private async Task GravarFreteCombinadoAsync(LinkCardapioConversa link, decimal frete, CancellationToken ct)
+    {
+        var conversa = await conversas.ObterPorIdAsync(link.EmpresaId, link.ConversaId, ct)
+            ?? throw new LinkCardapioConversaIndisponivelException();
+        ContextoConversaJson.Gravar(conversa, FreteCombinadoChave, new FreteCombinadoComanda(link.Id, link.Revisao, frete));
     }
 
     /// <summary>
@@ -674,6 +745,28 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         return await EstadoAsync(link, ct);
     }
 
+    /// <summary>
+    /// #3538: descarta a comanda do link, que vence na hora. A já enviada fica, porque é o comprovante do pedido.
+    /// Falso quando o link não é desta conversa.
+    /// </summary>
+    public async Task<bool> DescartarDoAtendimentoAsync(Guid empresaId, Guid conversaId, Guid linkId, CancellationToken ct)
+    {
+        var descartada = await uow.ExecuteInTransactionSemRetryAsync(async t =>
+        {
+            // Mesma ordem de trava do envio: conversa e depois link.
+            await conversas.TravarParaPedidoAsync(empresaId, conversaId, t);
+            var link = await links.ObterComLockAsync(empresaId, linkId, t);
+            if (link is null || link.ConversaId != conversaId) return false;
+            if (link.UsadoEm is not null)
+                throw new ComandaClienteConflitoException("Esta comanda já foi enviada e não pode ser descartada.");
+            link.Expirar(relogio.GetUtcNow().UtcDateTime);
+            await uow.CommitAsync();
+            return true;
+        }, ct);
+        if (descartada) await AvisarAsync(empresaId, conversaId, ct);
+        return descartada;
+    }
+
     public async Task<ComandaClienteResult> EncaminharEntregaAsync(string token, int revisao, CancellationToken ct)
     {
         var acesso = await AcessoAsync(token, ct);
@@ -755,18 +848,34 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
     public async Task<CupomAplicadoComandaCliente?> AplicarCupomAsync(PedidoEntity pedido, string? codigo, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(codigo)) return null;
-        if (pedido.ClienteId is not { } clienteId) throw new UseCaseValidationException("Cliente não identificado.");
-        var credito = await creditos.ObterComLockAsync(pedido.EmpresaId, clienteId, codigo.Trim().ToUpperInvariant(), ct)
-            ?? throw new UseCaseValidationException("Este cupom não está disponível para seu cadastro.");
-        var saldo = await saldoFinanceiro.ConsultarAsync(pedido, ct);
-        var valor = Math.Min(credito.Saldo, Math.Max(0, pedido.Total.Valor - saldo.Alocado));
-        if (valor <= 0) throw new UseCaseValidationException("Não há saldo a pagar com esse cupom.");
+        var (credito, valor) = await CupomDisponivelAsync(pedido, codigo, pedido.Total.Valor, ct);
         var uso = credito.Usar(pedido.Id, valor, relogio.GetUtcNow().UtcDateTime);
         await creditos.AdicionarUsoAsync(uso, ct);
         await pedidos.AddEventoAsync(new() { Id = Guid.NewGuid(), PedidoId = pedido.Id, Tipo = "cupom_cliente_aplicado",
             Origem = "comanda_cliente", OcorridoEm = relogio.GetUtcNow().UtcDateTime, Detalhes = $"{credito.Codigo}: {valor}" });
         await uow.CommitAsync();
         return new(uso.Id, credito.Codigo, uso.Valor, credito.Saldo);
+    }
+
+    /// <summary>
+    /// #3604: o envio da alteração confere o cupom sem usar, pelo total proposto; o uso fica no aceite. Sem isso, cupom
+    /// que não vale só recusava no aceite, com o envio já gravado.
+    /// </summary>
+    private async Task ValidarCupomAsync(PedidoEntity pedido, string? codigo, decimal totalProposto, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(codigo)) await CupomDisponivelAsync(pedido, codigo, totalProposto, ct);
+    }
+
+    private async Task<(CreditoClienteComanda Credito, decimal Valor)> CupomDisponivelAsync(PedidoEntity pedido, string codigo,
+        decimal total, CancellationToken ct)
+    {
+        if (pedido.ClienteId is not { } clienteId) throw new UseCaseValidationException("Cliente não identificado.");
+        var credito = await creditos.ObterComLockAsync(pedido.EmpresaId, clienteId, codigo.Trim().ToUpperInvariant(), ct)
+            ?? throw new UseCaseValidationException("Este cupom não está disponível para seu cadastro.");
+        var saldo = await saldoFinanceiro.ConsultarAsync(pedido, ct);
+        var valor = Math.Min(credito.Saldo, Math.Max(0, total - saldo.Alocado));
+        if (valor <= 0) throw new UseCaseValidationException("Não há saldo a pagar com esse cupom.");
+        return (credito, valor);
     }
 
     /// <summary>Aviso ao cliente do cupom usado no pedido; a chave do uso evita repetir.</summary>
@@ -776,14 +885,42 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             mensagem: $"Cupom {cupom.Codigo}: crédito de {cupom.Valor.ToString("C", Cultura.PtBr)} aplicado neste pedido. Saldo do cupom: {cupom.SaldoCupom.ToString("C", Cultura.PtBr)}.");
 
     public async Task<IReadOnlyList<ItemSelecionadoComanda>> SelecionarAsync(Guid empresaId, IReadOnlyList<ItemPedidoCheckout> itens,
-        PedidoEntity? pedido, CancellationToken ct, bool validar = true)
+        PedidoEntity? pedido, CancellationToken ct, bool validar = true,
+        int teto = CheckoutCoreService.QuantidadeMaximaPorItem)
     {
         if (itens.Count == 0) return [];
         var menu = validar
             ? await checkout.CarregarItensCardapioAsync((await LojaAsync(empresaId, ct)).Id, itens.Select(i => i.CardapioItemId), ct,
                 PratosMantidos(itens, pedido))
             : await CardapioCompletoAsync(empresaId, ct);
-        return Selecionar(itens, pedido, menu, validar);
+        return Selecionar(itens, pedido, menu, validar, teto);
+    }
+
+    /// <summary>
+    /// #3499: no salvar do cliente a soma por prato e porção vai até 99, ou até o que o rascunho salvo do link ou o pedido
+    /// já somavam (a equipe pode ter lançado mais). "Sem porção" conta na porção de venda. O cardápio completo só é lido
+    /// quando algum grupo passa de 99.
+    /// </summary>
+    public async Task ExigirTetoDoClienteAsync(Guid empresaId, IReadOnlyList<ItemSelecionadoComanda> selecao,
+        IReadOnlyList<ItemPedidoCheckout>? salvos, PedidoEntity? pedido, CancellationToken ct)
+    {
+        var acima = selecao.GroupBy(s => (s.CardapioItemId, s.VariacaoId))
+            .Select(g => (g.Key, Soma: g.Sum(s => (decimal)s.Qtd)))
+            .Where(g => g.Soma > CheckoutCoreService.QuantidadeMaximaPorItem).ToList();
+        if (acima.Count == 0) return;
+        var menu = await CardapioCompletoAsync(empresaId, ct);
+        Guid? Porcao(Guid pratoId, Guid? variacaoId) => variacaoId ?? menu.GetValueOrDefault(pratoId)?.VariacaoPadrao()?.Id;
+        var noRascunho = (salvos ?? []).ToLookup(
+            i => (i.CardapioItemId, Porcao(i.CardapioItemId, i.VariacaoId)), i => (decimal)i.Qtd);
+        var noPedido = (pedido?.Itens ?? []).Where(i => i.CardapioItemId is not null).ToLookup(
+            i => (i.CardapioItemId!.Value, Porcao(i.CardapioItemId!.Value, i.CardapioItemVariacaoId)), i => (decimal)i.Quantidade);
+        var violou = acima.Where(g => g.Soma > Math.Max(noRascunho[g.Key].Sum(), noPedido[g.Key].Sum())).Select(g => g.Key).ToHashSet();
+        if (violou.Count == 0) return;
+        var recusa = $"A quantidade de cada item vai até {CheckoutCoreService.QuantidadeMaximaPorItem}.";
+        // O status de antes: uma linha sozinha acima do teto é entrada inválida (400); só a soma é regra de domínio (422).
+        if (selecao.Any(s => s.Qtd > CheckoutCoreService.QuantidadeMaximaPorItem && violou.Contains((s.CardapioItemId, s.VariacaoId))))
+            throw new UseCaseValidationException(recusa);
+        throw new RegraDeDominioVioladaException(recusa);
     }
 
     private async Task<StorefrontEntity> LojaAsync(Guid empresaId, CancellationToken ct) =>
@@ -820,10 +957,10 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
     }
 
     private static IReadOnlyList<ItemSelecionadoComanda> Selecionar(IReadOnlyList<ItemPedidoCheckout> itens, PedidoEntity? pedido,
-        IReadOnlyDictionary<Guid, CardapioItem> menu, bool validar)
+        IReadOnlyDictionary<Guid, CardapioItem> menu, bool validar, int teto = CheckoutCoreService.QuantidadeMaximaPorItem)
     {
         var mantidas = validar ? LinhasMantidas(itens, pedido) : new HashSet<(Guid, Guid?)>();
-        return itens.Select(i =>
+        var selecao = itens.Select(i =>
         {
             if (!menu.TryGetValue(i.CardapioItemId, out var prato))
             {
@@ -836,6 +973,9 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             return new ItemSelecionadoComanda(i.CardapioItemId, porcao?.Id, prato.NomeEfetivo() ?? "", i.Qtd,
                 anterior?.PrecoUnitario ?? porcao?.PrecoStorefront ?? prato.PrecoEfetivo(), i.Observacao?.Trim());
         }).ToList();
+        // #3478: "sem porção" e a porção padrão chegam aqui como a mesma; a soma delas respeita o teto.
+        if (validar) CheckoutCoreService.ExigirTetoPorPorcao(selecao.Select(s => (s.CardapioItemId, s.VariacaoId, s.Qtd)), teto);
+        return selecao;
     }
 
     // O ChatSite entrega a saída persistida pelo GET/SSE. O lock da conversa/link e a chave do marco
@@ -891,7 +1031,8 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
 
     public static void Validar(RascunhoComandaCliente dados)
     {
-        if (dados?.Itens is null || dados.Itens.Count > CheckoutCoreService.MaximoPratosDistintos || dados.Itens.Any(i => i.CardapioItemId == Guid.Empty || i.Qtd < 1 || i.Qtd > CheckoutCoreService.QuantidadeMaximaPorItem || i.Observacao?.Length > 500)
+        // #3499: aqui só o teto técnico da linha; o de 99 do cliente é conferido no salvar (ExigirTetoDoClienteAsync).
+        if (dados?.Itens is null || dados.Itens.Count > CheckoutCoreService.MaximoPratosDistintos || dados.Itens.Any(i => i.CardapioItemId == Guid.Empty || i.Qtd < 1 || i.Qtd > CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe || i.Observacao?.Length > 500)
             || dados.Itens.GroupBy(i => (i.CardapioItemId, i.VariacaoId)).Any(g => g.Count() > 1)
             || dados.Observacoes?.Length > 2000 || dados.Acerto is not ("estorno" or "cupom") || dados.CodigoCupom?.Length > 35)
             throw new UseCaseValidationException("Confira os itens, quantidades e observações da comanda.");

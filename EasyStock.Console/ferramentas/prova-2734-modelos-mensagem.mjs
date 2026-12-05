@@ -20,7 +20,7 @@ const { GATILHOS } = automacao
 const lerFonte = (caminho) => readFileSync(new URL(`../src/${caminho}`, import.meta.url), 'utf8')
 
 // T8: o texto padrão de "Pagamento confirmado" é o do servidor (RegraAutomatica.TextoPadraoPagamentoConfirmado).
-const TEXTO_DO_SERVIDOR = 'Oi, {nome}! Pagamento recebido. Seu pedido está confirmado para {faixa}.'
+const TEXTO_DO_SERVIDOR = 'Oi, {nome}! Pagamento recebido do pedido {pedido}: {itens}, total {total}, {forma_pagamento} em {data}. Pronto para {faixa}.'
 assert.equal(automacao.REGRAS_PADRAO.find((r) => r.id === 'recibo').texto, TEXTO_DO_SERVIDOR, 'T8: texto padrão igual ao do servidor')
 
 // T2: o servidor só troca {nome}, {pedido} e {faixa}. Grafia diferente sai literal, e a tela diz qual.
@@ -30,6 +30,11 @@ assert.deepEqual(
   'T2: variante de grafia é variável que o servidor não preenche',
 )
 assert.deepEqual(automacao.variaveisForaDaApi('Oi {nome}, pedido {pedido}, {faixa}.'), [])
+// #3461: as chaves do recibo só valem no gatilho de pagamento confirmado; nos outros saem escritas.
+const RECIBO = 'Oi {nome}: {itens}, {total}, {forma_pagamento} em {data}.'
+assert.deepEqual(automacao.variaveisForaDaApi(RECIBO, GATILHOS.PAGAMENTO_CONFIRMADO), [], 'T2: recibo aceito em pagamento confirmado')
+assert.deepEqual(automacao.variaveisForaDaApi(RECIBO, GATILHOS.POS_ENTREGA), ['itens', 'total', 'forma_pagamento', 'data'], 'T2: recibo recusado nos outros gatilhos')
+assert.deepEqual(automacao.variaveisForaDaApi(RECIBO), ['itens', 'total', 'forma_pagamento', 'data'], 'T2: sem gatilho, só as três')
 assert.equal(
   automacao.bloqueioDaAutomatica('Oi {Nome}.'),
   'Escreva {nome} no lugar de {Nome}: o EasyStok só preenche {nome}, {pedido} e {faixa}.',

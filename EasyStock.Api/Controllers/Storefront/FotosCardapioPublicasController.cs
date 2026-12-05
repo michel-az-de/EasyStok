@@ -19,13 +19,13 @@ public sealed class FotosCardapioPublicasController(ObterFotoCardapioUseCase obt
     public static readonly TimeSpan Cache = TimeSpan.FromDays(7);
 
     [SwaggerOperation(Summary = "Menu photo by storage path (after cardapios/)",
-        Description = "404 para caminho fora de cardapios/, com '..', extensão que não é foto ou arquivo ausente.")]
+        Description = "404 para caminho fora de cardapios/, com '..', extensão que não é foto ou arquivo ausente. ?largura=320 devolve a miniatura; qualquer outra largura serve o original.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [HttpGet("{**caminho}")]
-    public async Task<IActionResult> Obter(string? caminho, CancellationToken ct = default)
+    public async Task<IActionResult> Obter(string? caminho, [FromQuery] int? largura = null, CancellationToken ct = default)
     {
-        var foto = await obterFoto.ExecuteAsync(caminho, ct);
+        var foto = await obterFoto.ExecuteAsync(caminho, largura, ct);
         if (foto is null) return DataNotFound("Foto do cardápio não encontrada.");
 
         // A chave do upload nasce com Guid: o mesmo caminho nunca muda de conteúdo.

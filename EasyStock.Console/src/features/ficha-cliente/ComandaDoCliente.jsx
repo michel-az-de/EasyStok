@@ -24,6 +24,8 @@ import css from './comanda.module.css'
 // #2792: limites que espelham o servidor; sem `maxLength`, o texto colado fica inteiro, o aviso aparece e o Salvar trava.
 const LIMITE_OBSERVACAO_ITEM = 500
 const LIMITE_OBSERVACAO_PEDIDO = 2000
+// #3499: teto técnico da equipe, o mesmo do servidor; o cliente segue em 99.
+const LIMITE_UNIDADES_DA_EQUIPE = 9999
 
 // #2007 (item 4): a data e a janela que o cliente pediu pelo link aparecem ao lado dos itens, para aprovar sabendo.
 function MudancaDeData({ comanda: c }) {
@@ -137,19 +139,37 @@ export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, sa
     ativo: Boolean(conversaId) && c.podeEditar && !ocupado,
     aoCompletar: observacoes => editar({ ...rascunho, observacoes }),
   })
+  // #3506: digitação de uma quantidade. `antes` é o valor de antes de digitar; `texto` só existe enquanto o campo
+  // não vale (vazio ou 0) e vence quando a quantidade muda por outro caminho.
+  const [digitacao, setDigitacao] = useState(null)
+  const emBranco = (chave, qtd) => digitacao?.chave === chave && digitacao.qtd === qtd && digitacao.texto !== null
   function mudarItem(indice, campos) {
     editar({ ...rascunho, itens: rascunho.itens.map((i, n) => n === indice ? { ...i, ...campos } : i).filter(i => i.qtd > 0) })
     if (campos.qtd === 0) selecaoRef.current?.focus()
   }
+  function passarUm(indice, qtd) { setDigitacao(null); mudarItem(indice, { qtd }) }
+  function digitarQuantidade(indice, chave, qtd, texto) {
+    if (!/^\d{0,4}$/.test(texto)) return
+    const nova = Number(texto)
+    // A digitação só continua se a quantidade é a que a tecla anterior deixou; servidor ou botão recomeçam o `antes`.
+    const segue = digitacao?.chave === chave && digitacao.qtd === qtd
+    setDigitacao({ chave, qtd: nova || qtd, texto: nova ? null : texto, antes: segue ? digitacao.antes : qtd })
+    if (nova && nova !== qtd) mudarItem(indice, { qtd: nova })
+  }
+  function sairDaQuantidade(indice, chave, qtd) {
+    if (emBranco(chave, qtd) && digitacao.antes !== qtd) mudarItem(indice, { qtd: digitacao.antes })
+    setDigitacao(null)
+  }
   function limparEdicao() { setEdicao(null); selecaoRef.current?.focus() }
   async function persistir() {
+    setDigitacao(null)
     if (await salvar({ ...c, revisao: edicao.revisao }, rascunho)) limparEdicao()
   }
   function adicionar() {
     const { itemSku, variacaoId } = partesDoSku(prato)
     if (!itemSku) return
     const indice = rascunho.itens.findIndex(i => i.cardapioItemId === itemSku && (i.variacaoId ?? null) === variacaoId)
-    if (indice >= 0) mudarItem(indice, { qtd: Math.min(99, rascunho.itens[indice].qtd + 1) })
+    if (indice >= 0) mudarItem(indice, { qtd: Math.min(LIMITE_UNIDADES_DA_EQUIPE, rascunho.itens[indice].qtd + 1) })
     else editar({ ...rascunho, itens: [...rascunho.itens, { cardapioItemId: itemSku, variacaoId, qtd: 1 }] })
     setPrato('')
   }
@@ -189,6 +209,7 @@ export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, sa
     {c.pedido && <details className={css.pedidoAtualCompartilhado} open={pendente}>
       <summary>Pedido atual · {moeda(c.pedido.total)}</summary>
       <ul>{c.pedido.itens?.map((i, n) => <li key={n}>{i.quantidade}× {i.nome}{i.observacao && ' · ' + i.observacao}</li>)}</ul>
+      {c.pedido.desconto > 0 && <p>Desconto primeiro pedido: - {moeda(c.pedido.desconto)}</p>}
       <p>Pagamento já coberto: {moeda(c.pedido.alocado ?? c.pedido.totalPago ?? 0)}</p>
     </details>}
     {c.pedido && (pendente || c.podeEditar) && <MudancaDeData comanda={c} />}
@@ -199,14 +220,18 @@ export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, sa
       const produto = catalogo.find(p => p.sku === (i.variacaoId ? i.cardapioItemId + '~' + i.variacaoId : i.cardapioItemId))
       const atual = c.selecao.find(p => p.cardapioItemId === i.cardapioItemId && (p.variacaoId ?? null) === (i.variacaoId ?? null))
       const nome = produto?.nome ?? atual?.nome ?? 'Prato indisponível'
-      return <li key={i.cardapioItemId + ':' + i.variacaoId}>
+      const chave = i.cardapioItemId + ':' + i.variacaoId
+      return <li key={chave}>
         <div className={css.linhaCompartilhada}>
         <span><strong>{nome}</strong><small>{moeda(i.qtd * (atual?.preco ?? produto?.preco ?? 0))}</small></span>
         {c.podeEditar ? <>
           <span className={css.contador}>
-            <button type="button" disabled={ocupado} aria-label={'Tirar uma unidade de ' + nome} onClick={() => mudarItem(n, { qtd: i.qtd - 1 })}>−</button>
-            <b aria-label={'Quantidade de ' + nome}>{i.qtd}</b>
-            <button type="button" disabled={ocupado || i.qtd >= 99} aria-label={'Adicionar uma unidade de ' + nome} onClick={() => mudarItem(n, { qtd: i.qtd + 1 })}>+</button>
+            <button type="button" disabled={ocupado} aria-label={'Tirar uma unidade de ' + nome} onClick={() => passarUm(n, i.qtd - 1)}>−</button>
+            <input type="text" inputMode="numeric" autoComplete="off" disabled={ocupado} aria-label={'Quantidade de ' + nome}
+              value={emBranco(chave, i.qtd) ? digitacao.texto : i.qtd}
+              onChange={e => digitarQuantidade(n, chave, i.qtd, e.target.value)} onBlur={() => sairDaQuantidade(n, chave, i.qtd)}
+              onFocus={e => e.target.select()} onMouseUp={e => e.preventDefault()} />
+            <button type="button" disabled={ocupado || i.qtd >= LIMITE_UNIDADES_DA_EQUIPE} aria-label={'Adicionar uma unidade de ' + nome} onClick={() => passarUm(n, i.qtd + 1)}>+</button>
           </span>
         </> : <b>{i.qtd}×</b>}
         </div>

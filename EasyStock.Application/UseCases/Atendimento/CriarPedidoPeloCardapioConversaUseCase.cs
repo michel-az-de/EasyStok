@@ -24,7 +24,9 @@ public sealed record CriarPedidoPeloCardapioConversaInput(
     string? Forma = null,
     string? Observacoes = null,
     EnderecoCheckout? Endereco = null,
-    bool SemCobranca = false);
+    bool SemCobranca = false,
+    decimal? SubtotalItensVisto = null,
+    int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem);
 
 /// <param name="LinkPagamento">Nulo na entrega. Mercado Pago fora: <see cref="MercadoPagoIndisponivelException"/> com o pedido desfeito e o link do cardápio devolvido (#1301).</param>
 public sealed record PedidoPeloCardapioConversaResult(
@@ -115,7 +117,8 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
                         ?? throw new RegraDeDominioVioladaException("Não foi possível confirmar o endereço de entrega.");
                 var criado = await criarPedido.ExecuteAsync(new CriarPedidoAtendimentoInput(
                     link.EmpresaId, conversa.Id, clienteId, input.Itens, input.JanelaId, input.DataEntrega, enderecoId!.Value,
-                    endereco?.Snapshot(input.Observacoes) ?? input.Observacoes, FreteCombinado: freteCombinado), token);
+                    endereco?.Snapshot(input.Observacoes) ?? input.Observacoes, FreteCombinado: freteCombinado,
+                    SubtotalItensVisto: input.SubtotalItensVisto, TetoPorItem: input.TetoPorItem), token);
 
                 conversa.RegistrarSaida(agora);
                 resumo = Mensagem.Saida(link.EmpresaId, conversa.Id, AutorMensagem.Sistema, agora, TipoConteudoMensagem.Texto,
@@ -134,7 +137,8 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
             throw;
         }
 
-        if (!input.SemCobranca) await AvisarConsoleAsync(reservado, resumo!, ct);
+        // #3478: daqui em diante o pedido já existe; a página fechada não interrompe o aviso nem a cobrança.
+        if (!input.SemCobranca) await AvisarConsoleAsync(reservado, resumo!);
 
         if (input.SemCobranca)
             return new PedidoPeloCardapioConversaResult(reservado.Pedido.Id, reservado.Total, forma, null, null);
@@ -143,11 +147,12 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
         try
         {
             cobranca = await CobrancaDoPedidoReservado.CobrarAsync(gerarCobranca, trocarForma, reservado, conversa.Id, forma,
-                QuemCobra.ClientePeloLink, "cardápio da conversa", ct);
+                QuemCobra.ClientePeloLink, "cardápio da conversa");
         }
-        catch (MercadoPagoIndisponivelException ex)
+        catch (Exception ex) when (reservado.ReservaDesfeita)
         {
-            // #1301: a cobrança desfez o pedido e a vaga; o cliente reenvia o carrinho pelo mesmo link.
+            // #1301 e #3478: com o pedido e a vaga desfeitos, o cliente reenvia o carrinho pelo mesmo link. Se o desfazer
+            // falhou, o pedido segue vivo e o link fica usado: devolvê-lo deixaria nascer um segundo.
             logger.LogWarning(ex, "Cardapio da conversa: pedido {PedidoId} desfeito sem link de pagamento.", reservado.Pedido.Id);
             await linkService.LiberarAsync(link, CancellationToken.None);
             throw;
@@ -157,18 +162,18 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
     }
 
     /// <summary>Evento de UI depois do commit: se o aviso falhar, o pedido já gravado segue (a inbox vê ao recarregar).</summary>
-    private async Task AvisarConsoleAsync(PedidoReservado reservado, Mensagem resumo, CancellationToken ct)
+    private async Task AvisarConsoleAsync(PedidoReservado reservado, Mensagem resumo)
     {
         var pedido = reservado.Pedido;
         try
         {
             await eventPublisher.PublicarAsync(EventosOperacao.ConversaPedidoPelaPagina, pedido.EmpresaId,
                 new ConversaPedidoPelaPaginaOperacao(resumo.ConversaId, pedido.Id,
-                    CodigoCurto.De(pedido.Id), reservado.Total), ct);
+                    CodigoCurto.De(pedido.Id), reservado.Total), CancellationToken.None);
             await eventPublisher.PublicarAsync(EventosOperacao.ConversaMensagemRecebida, pedido.EmpresaId,
-                new { conversaId = resumo.ConversaId, mensagemId = resumo.Id }, ct);
+                new { conversaId = resumo.ConversaId, mensagemId = resumo.Id }, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             logger.LogWarning(ex, "Cardapio da conversa: pedido {PedidoId} gravado, aviso ao console falhou.", pedido.Id);
         }

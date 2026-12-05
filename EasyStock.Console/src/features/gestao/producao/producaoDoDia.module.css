@@ -246,3 +246,8 @@
   .falta .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--e-2); }
   .falta .chips > * { flex-shrink: 0; }
 }
+
+/* #3491: mais uma coluna de pratos na mesa; o cartão, o alvo e a faixa do "−" não mudam. */
+@media (min-width: 760px) {
+  .grade { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+}

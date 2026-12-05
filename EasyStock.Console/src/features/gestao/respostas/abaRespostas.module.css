@@ -70,3 +70,8 @@
   background: var(--marca-claro); color: var(--tinta); white-space: pre-line; overflow-wrap: anywhere;
 }
 .balao small { color: var(--tinta-2); }
+
+/* #3491: respostas em colunas quando cabem; a que está em edição toma a largura toda. */
+.lista { grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); align-items: start; gap: var(--e-2); }
+.linha { padding: var(--e-3); }
+.linha:has(form, textarea) { grid-column: 1 / -1; }

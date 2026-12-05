@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
 import { BotaoIcone } from '../../../componentes/BotaoIcone'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
@@ -7,15 +7,16 @@ import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Icone } from '../../../componentes/Icone'
 import { MarcaIcone } from '../../../componentes/MarcaIcone'
 import { MenuDeAcoes } from '../../../componentes/MenuDeAcoes'
+import { BotaoExcel } from '../../../componentes/planilha/BotaoExcel'
 import { useGestaoCardapioApi } from '../../../aplicacao/useGestaoCardapioApi'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { FILTROS_DO_CARDAPIO, contagensDoCardapio, filtrarCardapio, filtroDaHash, hashDoFiltro, podeReordenar, rotuloDaCategoria } from '../../../dominio/filtroDoCardapio'
 import { ehNovidade } from '../../../dominio/cardapio'
 import { moeda } from '../../../dominio/formato'
+import { ROTULO_DA_LINHA as LINHA, planilhaDoCardapio } from '../../../dominio/planilhaDoCardapio'
 import { EXPLICACAO_DOS_CONTROLES as EXPLICA, dicaEstatica, legendaDasPendencias, rotuloDasPendencias } from '../../../dominio/dicasDoCardapio'
 import css from './gestaoCardapio.module.css'
 
-const LINHA = { servir: 'Para servir', casa: 'Preparar em casa' }
 const dataCurta = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 // #2424: a porção só entra no detalhe quando o nome ainda não a diz ("Talharim 500 g" já diz).
 const porcaoDoDetalhe = (item) => {
@@ -62,6 +63,14 @@ function DicaDoPrato({ item, pedirDica }) {
   )
 }
 
+// #2424: cabeçalho visual das colunas; cada controle da linha já tem o nome completo.
+// #3540: no monitor grande há um por coluna de pratos.
+const CabecalhoDeColunas = ({ className }) => (
+  <div className={className} aria-hidden="true">
+    <span className={css.colunaPrato}>Prato</span><span className={css.colunaPreco}>Preço</span><span>Hoje</span><span>No site</span><span>Pendência</span><span className={css.colunaAcoes}>Ações</span>
+  </div>
+)
+
 // O editor vem do App: a lista e o Balcão usam a mesma ficha sem importar outra feature.
 export function AbaCardapioApi({ renderizarEditor }) {
   const { acoes } = useAcessoModulos()
@@ -89,6 +98,8 @@ export function AbaCardapioApi({ renderizarEditor }) {
   const contagens = useMemo(() => contagensDoCardapio(gestao.itens, recorte), [gestao.itens, recorte])
   const itens = useMemo(() => filtrarCardapio(gestao.itens, recorte), [gestao.itens, recorte])
   const legenda = useMemo(() => legendaDasPendencias(itens), [itens])
+  // #3510: sem todas as leituras a fila não é mostrada, para não parecer vazia nem completa.
+  const faltaLerAlergenos = filtro === 'alergenos' && contagens.filtros.alergenos === null
 
   const fazer = (sku, acao) => {
     setOcupado(sku)
@@ -97,6 +108,8 @@ export function AbaCardapioApi({ renderizarEditor }) {
   const abrirEditor = (item = null, focoInicial = null) => setEditor({ item, focoInicial })
   // O filtro escolhido volta para a rota só quando ela já é a desta lista; assim o link da home, aberto de novo, reaplica.
   const escolherFiltro = (id) => {
+    // #3510: o número desta fila ignora busca e categoria; ao abri-la, os dois saem para a lista bater com ele.
+    if (id === 'alergenos') { setBusca(''); setCategoria(null) }
     setFiltro(id)
     try { if (window.location.hash.startsWith('#/m/cardapio/itens')) history.replaceState(null, '', hashDoFiltro(id)) } catch { /* a rota segue a mesma */ }
   }
@@ -116,11 +129,6 @@ export function AbaCardapioApi({ renderizarEditor }) {
 
   return (
     <div className={css.aba}>
-      <header className={css.cabecalho}>
-        <p className={css.descricao}>Fotos, preços e disponibilidade dos pratos.</p>
-        {temEditor && <Botao variante="primario" onClick={() => abrirEditor()}><MarcaIcone nome="adicionar" tamanho={20} />Novo prato</Botao>}
-      </header>
-
       <div className={css.ferramentas}>
         <div className={css.busca}>
           <div className={css.campoBusca}>
@@ -128,30 +136,36 @@ export function AbaCardapioApi({ renderizarEditor }) {
               placeholder="Buscar prato, categoria ou porção" value={busca} onChange={(e) => setBusca(e.target.value)} />
             <Icone nome="busca" tamanho={20} className={css.lupa} />
           </div>
-          {contagens.categorias.length > 0 && <div className={css.campoCategoria}><CampoSelecao rotulo="Categoria" value={categoria ?? ''}
+          {contagens.categorias.length > 0 && <div className={categoria ? `${css.campoCategoria} ${css.escolhida}` : css.campoCategoria}><CampoSelecao rotulo="Categoria" value={categoria ?? ''}
             onChange={(e) => setCategoria(e.target.value || null)}
             opcoes={[
               { valor: '', rotulo: `Todas (${contagens.todas})` },
               ...contagens.categorias.map((c) => ({ valor: c.nome, rotulo: `${rotuloDaCategoria(c.nome)} (${c.total})` })),
             ]} /></div>}
+          {/* #3627: exporta o recorte da lista (filtro, categoria e busca) numa planilha do Excel. */}
+          <BotaoExcel className={css.excel} rotulo="Exportar os pratos da lista para Excel" planilha={() => planilhaDoCardapio(itens)}
+            disabled={faltaLerAlergenos || itens.length === 0} motivo={itens.length === 0 ? 'Nenhum prato na lista para exportar.' : undefined} />
+          {temEditor && <Botao variante="primario" onClick={() => abrirEditor()}><MarcaIcone nome="adicionar" tamanho={20} />Novo prato</Botao>}
         </div>
+        <div className={css.linhaFiltros}>
         <fieldset className={css.filtros}>
           <legend className="sr">Filtrar pratos</legend>
           {FILTROS_DO_CARDAPIO.map((f) => (
             <button type="button" key={f.id} aria-pressed={filtro === f.id} className={css.filtro} title={EXPLICA.filtros} onClick={() => escolherFiltro(f.id)}>
-              {f.rotulo}{' '}<span className={css.contagem}>{contagens.filtros[f.id]}</span>
+              {f.rotulo}{' '}<span className={css.contagem}>{contagens.filtros[f.id] ?? (gestao.erroDosAlergenos ? '?' : '…')}</span>
             </button>
           ))}
         </fieldset>
         <div className={css.leitura}>
           <div className={css.contador}>
-            <output>{itens.length} de {gestao.itens.length} {gestao.itens.length === 1 ? 'prato' : 'pratos'}</output>
+            {!faltaLerAlergenos && <output>{itens.length} de {gestao.itens.length} {gestao.itens.length === 1 ? 'prato' : 'pratos'}</output>}
             {!ordenando && <Botao variante="texto" className={css.link} onClick={limpar}>Limpar filtros</Botao>}
           </div>
           <details className={css.ajuda}>
             <summary>Entenda os controles</summary>
-            <p><strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. Um prato em validação só é oferecido pelo assistente depois de validado.</p>
+            <p>Fotos, preços e disponibilidade dos pratos. <strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. Um prato em validação só é oferecido pelo assistente depois de validado.</p>
           </details>
+        </div>
         </div>
       </div>
 
@@ -159,18 +173,22 @@ export function AbaCardapioApi({ renderizarEditor }) {
       {gestao.estado === 'erro' && <div className={css.aviso} role="alert"><span>Não foi possível atualizar o cardápio. {gestao.erro}</span><Botao variante="texto" onClick={gestao.recarregar}>Tentar de novo</Botao></div>}
       {!podeEditar && <p className={css.descricao}>Seu perfil permite consultar pratos e ajustar a disponibilidade de hoje.</p>}
 
-      {itens.length === 0 ? (
+      {faltaLerAlergenos ? (gestao.erroDosAlergenos ? (
+        <Vazio icone="alerta" role="alert" titulo="Não foi possível ler os alérgenos"
+          acao={<Botao icone="refresh-cw" onClick={gestao.recarregar}>Tentar de novo</Botao>}>
+          {gestao.erroDosAlergenos}
+        </Vazio>
+      ) : <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 2)">Lendo os alérgenos dos pratos…</EsqueletoDeLista>
+      ) : itens.length === 0 ? (
         <Vazio icone={gestao.itens.length ? 'search' : 'cardapio'}
           titulo={gestao.itens.length ? 'Nenhum prato encontrado' : 'Nenhum prato cadastrado'}
           acao={gestao.itens.length ? <Botao onClick={limpar}>Ver todos os pratos</Botao> : temEditor ? <Botao variante="primario" onClick={() => abrirEditor()}>Novo prato</Botao> : null}>
           {gestao.itens.length ? 'Busque outro nome ou limpe os filtros.' : podeEditar ? 'Adicione o primeiro prato ao cardápio.' : 'Peça à gerência para cadastrar os pratos.'}
         </Vazio>
       ) : (
-        <div className={css.tabela}>
-          {/* #2424: cabeçalho visual das colunas; cada controle da linha já tem o nome completo. */}
-          <div className={css.colunas} aria-hidden="true">
-            <span className={css.colunaPrato}>Prato</span><span className={css.colunaPreco}>Preço</span><span>Hoje</span><span>No site</span><span>Pendência</span><span className={css.colunaAcoes}>Ações</span>
-          </div>
+        <div className={itens.length > 1 ? `${css.tabela} ${css.emDuas}` : css.tabela} style={{ '--linhas': Math.ceil(itens.length / 2) }}>
+          <CabecalhoDeColunas className={css.colunas} />
+          {itens.length > 1 && <CabecalhoDeColunas className={`${css.colunas} ${css.segunda}`} />}
           <ol className={css.lista}>
             {itens.map((item, indice) => (
               // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Atalho opcional; o botão Editar mantém o acesso por teclado.
@@ -257,7 +275,12 @@ export function AbaCardapioApi({ renderizarEditor }) {
           {legenda.length > 0 && <p className={css.nota}>{legenda.map((l) => <span key={l.codigo}><strong>{l.rotulo}:</strong> {l.texto}.</span>)}</p>}
         </div>
       )}
-      {editor && renderizarEditor?.({ ...editor, aoFechar: () => setEditor(null), aoSalvar: gestao.recarregar })}
+      {/* #3518: um editor por prato. Sem a chave, trocar de prato reaproveitava o editor e o id do anterior. */}
+      {editor && (
+        <Fragment key={editor.item?.sku ?? 'novo'}>
+          {renderizarEditor?.({ ...editor, aoFechar: () => setEditor(null), aoSalvar: gestao.recarregar, aoGravar: gestao.esquecerAlergenos })}
+        </Fragment>
+      )}
     </div>
   )
 }

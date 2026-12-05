@@ -100,7 +100,10 @@ export const liberarAutomatico = (id) => chamarApi(`${BASE}/${id}/liberar-automa
 // #1239 (S41): passa a conversa para outro atendente da empresa.
 export const transferir = (id, paraUsuarioId) => comConfirmacaoDeOutra((confirmar) =>
   chamarApi(`${BASE}/${id}/transferir`, { metodo: 'POST', corpo: confirmar ? { paraUsuarioId, confirmar } : { paraUsuarioId } }))
-export const encerrar = (id) => chamarApi(`${BASE}/${id}/encerrar`, { metodo: 'POST' })
+// #3513: `despedidaNoConsole` avisa que o modal já decidiu a despedida (mandou o texto ou a caixa ficou desmarcada);
+// sem ele o servidor manda a automática de encerramento.
+export const encerrar = (id, { despedidaNoConsole = false } = {}) =>
+  chamarApi(`${BASE}/${id}/encerrar${despedidaNoConsole ? '?despedidaNoConsole=true' : ''}`, { metodo: 'POST' })
 export const reabrir = (id) => chamarApi(`${BASE}/${id}/reabrir`, { metodo: 'POST' })
 export const marcarLida = (id) => chamarApi(`${BASE}/${id}/marcar-lida`, { metodo: 'POST' })
 // #2871: "Novo pedido" do cliente que pediu pelo WhatsApp pessoal da dona. Abre (ou reaproveita) a conversa do WhatsApp
@@ -115,7 +118,11 @@ export const sugerirResposta = (id, { sinal, identidadeEsperada } = {}) =>
   chamarApi(`${BASE}/${id}/sugestao`, { metodo: 'POST', sinal, identidadeEsperada })
 
 // Link do cardápio da loja ligado à conversa, o mesmo que o agente manda (#1353, S48).
-export const gerarLinkCardapio = (id) => chamarApi(`${BASE}/${id}/link-cardapio`, { metodo: 'POST' })
+// #3509: sem `novo`, o servidor devolve o link já enviado que ainda serve; `novo` vence o anterior.
+export const gerarLinkCardapio = (id, { novo = false } = {}) =>
+  chamarApi(`${BASE}/${id}/link-cardapio${novo ? '?novo=true' : ''}`, { metodo: 'POST' })
+// #3509: só lê o link vigente (endereço apenas se já saiu em mensagem), para reenviar o mesmo.
+export const consultarLinkCardapio = (id, sinal) => chamarApi(`${BASE}/${id}/link-cardapio`, { sinal, prazoComCancelamento: true })
 
 // Cliente da conversa (#1276): cadastra ou atualiza (`{ nome, telefone, endereco }`) e o dossiê (S25)
 // que a Ficha relê depois. Conversa sem cliente devolve o dossiê mínimo.

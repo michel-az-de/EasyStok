@@ -130,6 +130,28 @@ public class CardapioVariacaoAuthoringTests
             v.PrecoStorefront == 32m && v.ProdutoVariacaoId == variacaoEstoque);
     }
 
+    // #3477: a recusa do domínio chega à API admin como 4xx e nada é gravado.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.001)]
+    public async Task Editar_porcao_sem_preco_e_recusado_sem_gravar(double preco)
+    {
+        var item = ItemComOpcoes(out var pId, out var gId);
+        _cardapioRepo.GetByIdAndScopeAsync(item.StorefrontId, item.Id, Arg.Any<Guid?>(), Arg.Any<CancellationToken>())
+            .Returns(item);
+        var cmd = NewEdit(item,
+        [
+            new(Id: pId, Rotulo: "P", PrecoStorefront: (decimal)preco),
+            new(Id: gId, Rotulo: "G", PrecoStorefront: 42m),
+        ]);
+
+        var agir = () => new EditarCardapioItemAdminUseCase(_cardapioRepo, Substitute.For<ICardapioSecaoRepository>(), _uow)
+            .ExecuteAsync(cmd);
+
+        await agir.Should().ThrowAsync<RegraDeDominioVioladaException>().WithMessage("*maior que zero*");
+        await _uow.DidNotReceive().CommitAsync();
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────
 
     private static CardapioItem ItemComOpcoes(out Guid pId, out Guid gId)

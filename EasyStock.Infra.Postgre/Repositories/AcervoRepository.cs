@@ -59,6 +59,9 @@ public sealed class AcervoRepository(EasyStockDbContext db) : IAcervoRepository
         db.Set<AcervoImagem>().FirstOrDefaultAsync(x => x.EmpresaId == empresaId && x.Sha256 == hash, ct);
     public Task<CardapioItem?> ItemAsync(Guid empresaId, Guid id, CancellationToken ct) =>
         db.CardapioItens.FirstOrDefaultAsync(x => x.Id == id && db.Storefronts.Any(sf => sf.Id == x.StorefrontId && sf.EmpresaId == empresaId), ct);
+    public Task<CardapioItem?> ItemParaDicaAsync(Guid empresaId, Guid id, CancellationToken ct) =>
+        db.CardapioItens.AsNoTracking().Include(x => x.Produto!).ThenInclude(p => p.Categoria).Include(x => x.Secao)
+            .FirstOrDefaultAsync(x => x.Id == id && db.Storefronts.Any(sf => sf.Id == x.StorefrontId && sf.EmpresaId == empresaId), ct);
     public async Task BloquearItemAsync(Guid empresaId, Guid id, CancellationToken ct)
     {
         // Serializa publicações deste item, inclusive a retomada da mesma operação.

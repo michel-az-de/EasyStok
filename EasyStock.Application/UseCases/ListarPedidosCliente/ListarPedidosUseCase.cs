@@ -1,3 +1,4 @@
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Domain.Sales;
@@ -68,5 +69,9 @@ public class ListarPedidosUseCase(IPedidoRepository repo, IPedidosResumoQuery re
             CompraDoCliente = sinais?.CompraDoCliente,
             SituacaoDesde = sinais?.SituacaoDesde ?? p.CriadoEm,
             Atrasado = RegraDeAtraso.EstaAtrasado(p.Status, p.AgendadoParaEm, agoraUtc),
+            // #3611/#3615: a mesma conta do detalhe e do cancelamento; o alocado vem do saldo completo (cupom e devolução).
+            AReceber = sinais?.Saldo is { } saldo ? SaldoFinanceiroPedido.AReceber(p, saldo) : null,
+            ExigeGerenciaParaCancelar = sinais is null ? null
+                : EfeitosCancelamentoPedido.TemPagamento(p.TotalPago, sinais.CobrancaPaga, sinais.Saldo?.Alocado),
         };
 }

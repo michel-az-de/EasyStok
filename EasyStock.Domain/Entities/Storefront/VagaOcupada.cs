@@ -69,6 +69,16 @@ public class VagaOcupada
         MotivoLiberacao = motivo;
     }
 
+    /// <summary>
+    /// Desfaz a liberação e a vaga volta a consumir capacidade (#3474). No-op se já ativa. Não checa
+    /// capacidade: restaura o estado anterior.
+    /// </summary>
+    public void Reativar()
+    {
+        LiberadoEm = null;
+        MotivoLiberacao = null;
+    }
+
     /// <summary>Vaga ativa = ainda consome capacidade. Inativa = liberada (cancelamento).</summary>
     public bool IsAtiva() => !LiberadoEm.HasValue;
 }

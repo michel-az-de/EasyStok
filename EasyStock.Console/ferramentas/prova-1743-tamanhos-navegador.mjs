@@ -119,6 +119,15 @@ try {
     await page.getByText('Soltar aqui', { exact: true }).waitFor()
     await page.mouse.up()
     await page.getByRole('button', { name: 'Anotação para Lasanha Bolonhesa Clássica 800 g', exact: true }).waitFor()
+    // #3054: o dnd-kit engole todo clique por 50 ms depois de soltar; sem esta espera o "Somar 1 kg" se perdia.
+    await page.waitForFunction(() => {
+      const sonda = document.body.appendChild(document.createElement('i'))
+      let chegou = false
+      sonda.addEventListener('click', () => { chegou = true })
+      sonda.click()
+      sonda.remove()
+      return chegou
+    })
     await page.getByRole('button', { name: 'Somar Lasanha Bolonhesa Clássica 1 kg no pedido', exact: true }).click()
     // #2982: `.count()` não espera; a linha de 1 kg precisa existir antes da contagem lá embaixo.
     await page.getByRole('button', { name: 'Anotação para Lasanha Bolonhesa Clássica 1 kg', exact: true }).waitFor()
@@ -221,8 +230,13 @@ try {
   assert.deepEqual(erros, [])
   console.log('ok tamanhos: 43 IDs, disponibilidade própria, escolha direta e pedido sem envio fictício; 1280/390')
 } finally {
-  await foto(page, '99-estado-final')
-  writeFileSync(join(pasta, 'estado-final.txt'), await page.locator('body').innerText())
+  // F4a: a foto final roda no finally; se a página já navegou, o erro dela mascarava o primário. Agora só registra.
+  try {
+    await foto(page, '99-estado-final')
+    writeFileSync(join(pasta, 'estado-final.txt'), await page.locator('body').innerText())
+  } catch (erroFinal) {
+    console.error('foto final não gravada (erro primário preservado):', erroFinal.message)
+  }
   writeFileSync(join(pasta, 'indice.json'), JSON.stringify(indice, null, 2))
   writeFileSync(join(pasta, 'diagnostico.json'), JSON.stringify({ chamadas, erros }, null, 2))
   await browser.close()

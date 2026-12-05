@@ -1,3 +1,4 @@
+using System.Globalization;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Exceptions;
 using EasyStock.Domain.ValueObjects;
@@ -72,13 +73,27 @@ public class CardapioItemVariacaoTests
         act.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*negativo*");
     }
 
-    [Fact]
-    public void Criar_preco_zero_e_permitido()
+    // #3477: porção a R$ 0 nunca vendeu (o checkout recusa preço zero) e o site anunciava R$ 0,00.
+    [Theory]
+    [InlineData("0")]
+    [InlineData("0.004")]
+    public void Criar_preco_que_fica_zero_throws(string preco)
     {
-        // Diferente do CardapioItem avulso (que exige > 0): uma opção pode ser "grátis"
-        // (ex.: tamanho cortesia). Dinheiro/coluna aceitam >= 0.
-        var v = CardapioItemVariacao.Criar(ItemId, "Degustação", 0m);
-        v.PrecoStorefront.Should().Be(0m);
+        var act = () => CardapioItemVariacao.Criar(ItemId, "Degustação", decimal.Parse(preco, CultureInfo.InvariantCulture));
+        act.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*Degustação*maior que zero*");
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("0.004")]
+    public void Atualizar_preco_que_fica_zero_throws_e_conserva_o_anterior(string preco)
+    {
+        var v = CardapioItemVariacao.Criar(ItemId, "300g", 28m);
+
+        var act = () => v.Atualizar("300g", decimal.Parse(preco, CultureInfo.InvariantCulture), ordemExibicao: 0);
+
+        act.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*maior que zero*");
+        v.PrecoStorefront.Should().Be(28m);
     }
 
     [Fact]

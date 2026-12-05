@@ -35,7 +35,8 @@ public class MontarPedidoImpressoUseCaseTests
         IReadOnlyList<PedidoImpressoPagamentoLeitura>? pagamentos = null,
         string? formaCobranca = "pix",
         PedidoImpressoEntregaLeitura? entrega = null,
-        IReadOnlyList<PedidoImpressoItemLeitura>? itens = null) =>
+        IReadOnlyList<PedidoImpressoItemLeitura>? itens = null,
+        decimal desconto = 0m) =>
         new(
             Id: PedidoId,
             CriadoEm: new DateTime(2026, 9, 30, 17, 32, 0, DateTimeKind.Utc),
@@ -55,7 +56,8 @@ public class MontarPedidoImpressoUseCaseTests
             [
                 new PedidoImpressoItemLeitura("Pão de queijo recheado", "500 g", 2, null, 24.90m, 49.80m, null, EhProduto: true),
                 new PedidoImpressoItemLeitura("Bolo de cenoura", null, 1, "UN", 42m, 42m, " sem granulado ", EhProduto: true),
-            ]);
+            ],
+            Desconto: desconto);
 
     private static async Task<PedidoImpressoDto?> Montar(PedidoImpressoLeitura? leitura, string? nota = null)
     {
@@ -63,6 +65,16 @@ public class MontarPedidoImpressoUseCaseTests
         queries.ObterAsync(EmpresaId, PedidoId, Arg.Any<CancellationToken>()).Returns(leitura);
         var uc = new MontarPedidoImpressoUseCase(queries, new RelogioFixo(Agora));
         return await uc.ExecuteAsync(new MontarPedidoImpressoInput(EmpresaId, PedidoId, nota));
+    }
+
+    [Theory]
+    [InlineData(12.50, 12.50)]
+    [InlineData(0, 0)]
+    public async Task CobrancaLevaODescontoDoPedido(double desconto, double esperado)
+    {
+        var dto = await Montar(Leitura(desconto: (decimal)desconto));
+
+        dto!.Cobranca.Desconto.Should().Be((decimal)esperado);
     }
 
     [Fact]

@@ -85,6 +85,30 @@ public class ObterPedidoConversaUseCaseTests
         resultado!.RequerAprovacao.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task PedidoComDescontoDePrimeiroPedido_DevolveODescontoParaOConsole()
+    {
+        // #3545: 10% sobre 25,00 de pratos = 2,50.
+        var conversa = NovaConversa();
+        var pedido = NovoPedido(conversa);
+        pedido.AplicarDescontoPrimeiroPedido(25m, 10m, "chave");
+
+        var resultado = await _useCase.ExecuteAsync(_empresaId, conversa.Id);
+
+        resultado!.Desconto.Should().Be(2.5m);
+    }
+
+    [Fact]
+    public async Task PedidoSemDesconto_DevolveDescontoZero()
+    {
+        var conversa = NovaConversa();
+        NovoPedido(conversa);
+
+        var resultado = await _useCase.ExecuteAsync(_empresaId, conversa.Id);
+
+        resultado!.Desconto.Should().Be(0m);
+    }
+
     // #2002 comanda-12: a alteração da comanda troca só os pratos do cardápio. O que o pedido tem além deles (frete e a linha
     // que a casa lançou à mão pelo PWA) fica no total, então entra na conta do total proposto e na do aceite, a mesma.
     [Fact]
@@ -199,5 +223,67 @@ public class ObterPedidoConversaUseCaseTests
         resultado!.Cobranca!.Status.Should().Be("Paga");
         resultado.Cobranca.ValorPago.Should().Be(33m);
         resultado.Cobranca.MetodoPagamento.Should().Be("pix");
+    }
+
+    // #3611: o console lê do servidor o que falta receber e se cancelar exige a gerência, em vez de refazer a conta.
+    private ObterPedidoConversaUseCase ComSaldo(ICreditoClienteComandaRepository creditos)
+    {
+        var estornos = Substitute.For<IEstornoOnlineRepository>();
+        estornos.ListarAsync(default, default, default).ReturnsForAnyArgs([]);
+        estornos.RecebimentosAsync(default, default, default).ReturnsForAnyArgs([]);
+        _pedidos.ListarEstornosManuaisAsync(default, default, default).ReturnsForAnyArgs([]);
+        return new ObterPedidoConversaUseCase(_conversas, _pedidos, _cobrancas,
+            Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>(),
+            new EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido(_pedidos, estornos, creditos));
+    }
+
+    [Fact]
+    public async Task PagoSoComCupom_ExigeGerenciaEDevolveOQueFalta()
+    {
+        var conversa = NovaConversa();
+        var pedido = NovoPedido(conversa, StatusPedidoMapper.Aguardando);
+        var creditos = Substitute.For<ICreditoClienteComandaRepository>();
+        creditos.TotaisDoPedidoAsync(_empresaId, pedido.Id, Arg.Any<CancellationToken>()).Returns((0m, 13m));
+
+        var resultado = await ComSaldo(creditos).ExecuteAsync(_empresaId, conversa.Id);
+
+        resultado!.ExigeGerenciaParaCancelar.Should().BeTrue("o cupom aplicado conta como pagamento no cancelamento");
+        resultado.AReceber.Should().Be(20m, "33 menos os 13 do cupom");
+    }
+
+    [Fact]
+    public async Task SemNadaRecebido_NaoExigeGerencia()
+    {
+        var conversa = NovaConversa();
+        NovoPedido(conversa);
+
+        var resultado = await ComSaldo(Substitute.For<ICreditoClienteComandaRepository>()).ExecuteAsync(_empresaId, conversa.Id);
+
+        resultado!.ExigeGerenciaParaCancelar.Should().BeFalse();
+        resultado.AReceber.Should().Be(33m);
+    }
+
+    [Fact]
+    public async Task QuitadoDoHistorico_NaoTemNadaAReceber()
+    {
+        var conversa = NovaConversa();
+        var pedido = NovoPedido(conversa, StatusPedidoMapper.Entregue);
+        pedido.MarcarQuitadoHistorico(Agora);
+
+        var resultado = await ComSaldo(Substitute.For<ICreditoClienteComandaRepository>()).ExecuteAsync(_empresaId, conversa.Id);
+
+        resultado!.AReceber.Should().Be(0m);
+    }
+
+    [Fact]
+    public async Task SemSaldoFinanceiro_DeixaOsCamposNulosParaOConsoleUsarAContaDele()
+    {
+        var conversa = NovaConversa();
+        NovoPedido(conversa);
+
+        var resultado = await _useCase.ExecuteAsync(_empresaId, conversa.Id);
+
+        resultado!.AReceber.Should().BeNull();
+        resultado.ExigeGerenciaParaCancelar.Should().BeNull();
     }
 }

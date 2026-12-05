@@ -302,10 +302,12 @@
      com o Assistente aberto (1280). A restrição segue na pílula e na tag do perfil. */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* #3384 (r4 P1-3): a restrição alimentar na frase, não só na pílula: cor e peso de aviso, nunca o laranja de ação. */
+/* #3384 (r4 P1-3): a restrição alimentar na frase, não só na pílula: cor e peso de aviso, nunca o laranja de ação.
+   #3436: no risco declarado (pílula `perigo`) a frase fica vermelha, em `.modoTextoRisco`. */
 /* #3386 (r8 P2-3): sem reticências no meio da frase. A parte essencial ("Sem lactose") com o ícone vem inteira; "confira os ingredientes"
    só aparece se couber na mesma linha: senão quebra para uma segunda linha que a altura fixa esconde (o title diz o resto). */
 .modoTextoAviso { color: var(--alerta); font-weight: 600; display: flex; flex-wrap: wrap; align-content: flex-start; overflow: clip; height: calc(var(--lh-compacto) * 1em); }
+.modoTextoRisco { color: var(--erro); }
 .modoEssencial { flex: none; white-space: nowrap; }
 .modoResto { flex: none; white-space: pre; }
 .modoTextoIcone { display: inline-block; vertical-align: -2px; margin-right: var(--e-1); }
@@ -510,6 +512,9 @@
 .cardapioEnvio { display: grid; gap: var(--e-2); }
 .cardapioEnvio p { margin: 0; }
 .cardapioRotulo { font-size: var(--t-apoio); font-weight: 600; color: var(--tinta-3); margin-top: var(--e-2) !important; }
+.cardapioAviso { padding: var(--e-3); border: 1px solid var(--linha-media); border-radius: var(--r-1); font-weight: 600; }
+.cardapioItens { margin: 0; padding-left: var(--e-4); }
+.cardapioItens small { display: block; color: var(--tinta-3); }
 .cardapioMensagem {
   padding: var(--e-3); border-radius: var(--r-1); background: var(--marca-claro); color: var(--tinta);
   white-space: pre-wrap; overflow-wrap: anywhere;

@@ -130,6 +130,75 @@ public class StorefrontConfiguracaoControllerTests
     }
 
     [Fact]
+    public async Task Editar_grava_o_desconto_de_primeiro_pedido_na_vitrine()
+    {
+        var result = await _controller.Editar(Pedido() with
+        {
+            DescontoPrimeiroPedidoPercentual = 10m,
+            DescontoPrimeiroPedidoAte = new DateOnly(2026, 12, 20),
+        });
+
+        _vitrineA.DescontoPrimeiroPedidoPercentual.Should().Be(10m);
+        _vitrineA.DescontoPrimeiroPedidoAte.Should().Be(new DateOnly(2026, 12, 20));
+        var detalhe = DadosDe<StorefrontAdminDetalhe>(result);
+        detalhe.DescontoPrimeiroPedidoPercentual.Should().Be(10m);
+        detalhe.DescontoPrimeiroPedidoAte.Should().Be(new DateOnly(2026, 12, 20));
+    }
+
+    [Fact]
+    public async Task Editar_com_percentual_zero_desliga_o_desconto_de_primeiro_pedido()
+    {
+        _vitrineA.DefinirDescontoPrimeiroPedido(10m, new DateOnly(2026, 12, 20));
+
+        await _controller.Editar(Pedido() with { DescontoPrimeiroPedidoPercentual = 0m });
+
+        _vitrineA.DescontoPrimeiroPedidoPercentual.Should().BeNull();
+        _vitrineA.DescontoPrimeiroPedidoAte.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Editar_sem_percentual_nao_muda_o_desconto_de_primeiro_pedido()
+    {
+        _vitrineA.DefinirDescontoPrimeiroPedido(10m, new DateOnly(2026, 12, 20));
+
+        await _controller.Editar(Pedido(subtitulo: "Doces da A"));
+
+        _vitrineA.DescontoPrimeiroPedidoPercentual.Should().Be(10m);
+        _vitrineA.DescontoPrimeiroPedidoAte.Should().Be(new DateOnly(2026, 12, 20));
+    }
+
+    [Fact]
+    public async Task Editar_so_com_o_percentual_troca_o_percentual_e_mantem_a_data()
+    {
+        _vitrineA.DefinirDescontoPrimeiroPedido(10m, new DateOnly(2026, 12, 20));
+
+        await _controller.Editar(Pedido() with { DescontoPrimeiroPedidoPercentual = 15m });
+
+        _vitrineA.DescontoPrimeiroPedidoPercentual.Should().Be(15m);
+        _vitrineA.DescontoPrimeiroPedidoAte.Should().Be(new DateOnly(2026, 12, 20));
+    }
+
+    [Fact]
+    public async Task Editar_so_com_a_data_troca_a_data_e_mantem_o_percentual_ligado()
+    {
+        _vitrineA.DefinirDescontoPrimeiroPedido(10m, new DateOnly(2026, 12, 20));
+
+        await _controller.Editar(Pedido() with { DescontoPrimeiroPedidoAte = new DateOnly(2027, 1, 15) });
+
+        _vitrineA.DescontoPrimeiroPedidoPercentual.Should().Be(10m);
+        _vitrineA.DescontoPrimeiroPedidoAte.Should().Be(new DateOnly(2027, 1, 15));
+    }
+
+    [Fact]
+    public async Task Editar_so_com_a_data_e_a_promocao_desligada_continua_sem_efeito()
+    {
+        await _controller.Editar(Pedido() with { DescontoPrimeiroPedidoAte = new DateOnly(2027, 1, 15) });
+
+        _vitrineA.DescontoPrimeiroPedidoPercentual.Should().BeNull();
+        _vitrineA.DescontoPrimeiroPedidoAte.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Editar_sem_vitrine_nao_cai_na_vitrine_de_outra_empresa()
     {
         _storefronts.GetByEmpresaAsync(_empresaA).Returns((StorefrontEntity?)null);

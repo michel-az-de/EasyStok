@@ -1,5 +1,7 @@
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Domain.Entities;
+using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Sales;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Repositories;
@@ -98,6 +100,59 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
         for (var pagina = 1; pagina <= 3; pagina++) linhas.AddRange((await repo.GetByEmpresaAsync(empresa.Id, pagina, 4)).items);
         linhas.Should().HaveCount(r.Pedidos);
         linhas.Where(p => RegraDeCompra.EhCompra(p.Status)).Sum(p => p.Total.Valor).Should().Be(r.Vendido);
+    }
+
+    [SkippableFact]
+    public async Task SinaisDizemCobrancaPagaESaldoDoPedido()
+    {
+        // #3611: a lista decide "cancelar exige gerência" pela regra do cancelamento (pago, cobrança paga ou alocado).
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");
+        var empresa = Empresa.Criar("Sinais pagamento #3611", Documento());
+        var cliente = Cliente.Criar(empresa.Id, "Cris Sinais 3611");
+        var origem = NovoPedido(empresa.Id, cliente, StatusPedidoMapper.Entregue, 40m, Agora.AddDays(-5), pago: 40m);
+        var soCupom = NovoPedido(empresa.Id, cliente, StatusPedidoMapper.Aguardando, 30m, Agora.AddHours(-3));
+        var devolvido = NovoPedido(empresa.Id, cliente, StatusPedidoMapper.Aguardando, 30m, Agora.AddHours(-2));
+        var comCobranca = NovoPedido(empresa.Id, cliente, StatusPedidoMapper.Aguardando, 30m, Agora.AddHours(-1));
+        // #3615: pago e devolvido à mão: nada fica alocado, falta o total de novo.
+        var estornado = NovoPedido(empresa.Id, cliente, StatusPedidoMapper.Aguardando, 30m, Agora.AddHours(-1), pago: 30m);
+        var cupom = CreditoClienteComanda.Criar(empresa.Id, cliente.Id, origem.Id, Guid.NewGuid(), 20m, Agora.AddDays(-4));
+        cupom.Usar(soCupom.Id, 13m, Agora.AddHours(-3));
+        // Cupom usado no pedido e devolvido como crédito dele na alteração da comanda: o alocado não sobe.
+        var credito = CreditoClienteComanda.Criar(empresa.Id, cliente.Id, devolvido.Id, Guid.NewGuid(), 7m, Agora.AddHours(-1));
+        cupom.Usar(devolvido.Id, 7m, Agora.AddHours(-2));
+        var paga = CobrancaPedido.CriarNaEntrega(empresa.Id, comCobranca.Id, 30m, Agora.AddHours(-1));
+        paga.MarcarPaga("pg-3611", 30m, "dinheiro", Agora);
+
+        await using (var gravar = fixture.CreateDbContext())
+        {
+            using var bypass = gravar.UseRowLevelSecurityBypass();
+            await gravar.Database.MigrateAsync();
+            gravar.Empresas.Add(empresa);
+            gravar.Clientes.Add(cliente);
+            gravar.Pedidos.AddRange(origem, soCupom, devolvido, comCobranca, estornado);
+            var saida = MovimentoCaixa.Criar(empresa.Id, "saida", 30m);
+            gravar.Set<MovimentoCaixa>().Add(saida);
+            gravar.Set<PedidoEstornoManual>().Add(new() { Id = saida.Id, EmpresaId = empresa.Id, PedidoId = estornado.Id,
+                PagamentoId = estornado.Pagamentos.Single().Id, Valor = 30m, Metodo = "pix", Motivo = "Fixture local",
+                Referencia = "teste", UsuarioId = Guid.NewGuid(), RegistradoEm = Agora });
+            gravar.Set<CreditoClienteComanda>().AddRange(cupom, credito);
+            gravar.Set<CobrancaPedido>().Add(paga);
+            await gravar.SaveChangesAsync();
+        }
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa.Id);
+
+        var sinais = await new PedidosResumoQuery(db).SinaisAsync(empresa.Id, [origem.Id, soCupom.Id, devolvido.Id, comCobranca.Id, estornado.Id]);
+
+        sinais[soCupom.Id].Saldo!.Alocado.Should().Be(13m);
+        sinais[soCupom.Id].CobrancaPaga.Should().BeFalse();
+        sinais[devolvido.Id].Saldo!.Alocado.Should().Be(0m, "7 usados menos 7 devolvidos como crédito");
+        sinais[origem.Id].Saldo!.ConvertidoEmCupom.Should().Be(20m, "o pedido de origem emitiu o cupom");
+        sinais[origem.Id].Saldo!.Recebido.Should().Be(40m);
+        sinais[estornado.Id].Saldo!.Recebido.Should().Be(30m);
+        sinais[estornado.Id].Saldo!.Devolvido.Should().Be(30m);
+        sinais[estornado.Id].Saldo!.Alocado.Should().Be(0m, "o que entrou voltou à mão");
+        sinais[comCobranca.Id].CobrancaPaga.Should().BeTrue();
     }
 
     private static string Documento() => Guid.NewGuid().ToString("N")[..14];

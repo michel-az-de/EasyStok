@@ -219,9 +219,9 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
                 PedidoStatus = db.Pedidos
                     .Where(p => p.EmpresaId == empresaId && p.Id == c.PedidoEmAndamentoId)
                     .Select(p => p.Status).FirstOrDefault(),
-                // #2461 e #2777: mesma regra de lead do ClienteRepository (só compra conta); nulo para contato sem cadastro.
+                // #2461 e #3538: mesma regra de lead do ClienteRepository (pedido gerado já faz cliente); nulo sem cadastro.
                 TemPedido = c.ClienteId == null ? (bool?)null
-                    : db.Pedidos.Where(RegraDeCompra.Pedido).Any(p => p.EmpresaId == empresaId && p.ClienteId == c.ClienteId),
+                    : db.Pedidos.Where(RegraDeCliente.Pedido).Any(p => p.EmpresaId == empresaId && p.ClienteId == c.ClienteId),
             })
             .ToListAsync(ct);
 
@@ -341,6 +341,27 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
                 FOR UPDATE SKIP LOCKED
                 """)
             .IgnoreQueryFilters()
+            .ToListAsync(ct);
+
+    // Pedido que ainda pede a atenção da loja segura a conversa; entregue, cancelado e rascunho não seguram.
+    private static readonly string[] StatusDePedidoEmAndamento =
+    [
+        StatusPedidoMapper.AguardandoPagamento, StatusPedidoMapper.AguardandoAprovacaoBaba, StatusPedidoMapper.AprovadoBaba,
+        StatusPedidoMapper.Aguardando, StatusPedidoMapper.Preparando, StatusPedidoMapper.Pronto, StatusPedidoMapper.SaiuParaEntrega,
+    ];
+
+    public async Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(
+        DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
+        await db.AtendimentoConversas.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.Situacao != SituacaoConversa.Encerrada
+                && c.UltimaMensagemEm < semMensagemDesde
+                && (c.UltimaMensagemEntradaEm == null || c.UltimaMensagemEntradaEm < semMensagemDesde)
+                && (c.PedidoEmAndamentoId == null
+                    || !db.Pedidos.IgnoreQueryFilters().Any(p => p.EmpresaId == c.EmpresaId && p.Id == c.PedidoEmAndamentoId
+                        && StatusDePedidoEmAndamento.Contains(p.Status))))
+            .OrderBy(c => c.UltimaMensagemEm).ThenBy(c => c.Id)
+            .Take(Math.Clamp(limite, 1, 1000))
+            .Select(c => new ConversaVencida(c.EmpresaId, c.Id))
             .ToListAsync(ct);
 
     // #2285: usa o índice (ConversaId, EnviadaEm).

@@ -7856,6 +7856,72 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.ToTable("notif_web_push_subscriptions", (string)null);
                 });
 
+            modelBuilder.Entity("EasyStock.Domain.Entities.Operacao.DeckMensagem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ChaveIdempotencia")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CriadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("EntregueEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Estado")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ExpiraEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Nivel")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OpcaoEscolhida")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.PrimitiveCollection<string[]>("Opcoes")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Origem")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime?>("RespondidaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(280)
+                        .HasColumnType("character varying(280)");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "ChaveIdempotencia")
+                        .IsUnique()
+                        .HasDatabaseName("ix_deck_mensagens_empresa_chave");
+
+                    b.HasIndex("EmpresaId", "Estado", "CriadaEm")
+                        .HasDatabaseName("ix_deck_mensagens_empresa_estado_criada");
+
+                    b.ToTable("deck_mensagens", (string)null);
+                });
+
             modelBuilder.Entity("EasyStock.Domain.Entities.Operacao.ImpressaoPendente", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8454,6 +8520,15 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("date")
                         .HasColumnName("data_numero");
 
+                    b.Property<decimal>("Desconto")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(14,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("DescontoPrimeiroPedidoChave")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid>("EmpresaId")
                         .HasColumnType("uuid");
 
@@ -8487,6 +8562,11 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.Property<string>("MobileOrderId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Modalidade")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("MotivoRecusa")
                         .HasMaxLength(40)
@@ -8558,6 +8638,11 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasIndex("LojaId");
 
                     b.HasIndex("VendaId");
+
+                    b.HasIndex("EmpresaId", "DescontoPrimeiroPedidoChave")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pedidos_empresa_desconto_primeiro_pedido")
+                        .HasFilter("\"DescontoPrimeiroPedidoChave\" IS NOT NULL AND \"Status\" <> 'cancelado'");
 
                     b.HasIndex("EmpresaId", "DataNumero", "NumeroDoDia")
                         .IsUnique()
@@ -10461,6 +10546,12 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("DescontoPrimeiroPedidoAte")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("DescontoPrimeiroPedidoPercentual")
+                        .HasColumnType("numeric(5,2)");
 
                     b.Property<string>("DominioCustom")
                         .HasMaxLength(100)

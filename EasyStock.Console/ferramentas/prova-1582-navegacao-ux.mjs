@@ -55,9 +55,10 @@ confere('o hall fica só com o nome da casa e não herda contagem de outra tela'
 
 confere('o Balcão leva a contagem na frente e some com ela quando zera', () => {
   const balcao = rota('#/m/atendimento/balcao')
-  assert.equal(tituloDaAba(balcao, 3), `(3) Conversas · ${TITULO_BASE}`)
-  assert.equal(tituloDaAba(balcao, 0), `Conversas · ${TITULO_BASE}`)
-  assert.equal(tituloDaAba(balcao), `Conversas · ${TITULO_BASE}`)
+  // #3419: o lugar se chama Atendimento (decisão do Felipe, 28/11/2026).
+  assert.equal(tituloDaAba(balcao, 3), `(3) Atendimento · ${TITULO_BASE}`)
+  assert.equal(tituloDaAba(balcao, 0), `Atendimento · ${TITULO_BASE}`)
+  assert.equal(tituloDaAba(balcao), `Atendimento · ${TITULO_BASE}`)
 })
 
 confere('janela avulsa pelo apelido também diz o que é', () => {
@@ -83,9 +84,10 @@ confere('quem escreve o título: o App pela rota e o Balcão com a contagem', ()
 
 confere('o topo do Balcão tem link para os módulos (tablet de 1024 a 1179 px, sem Mais e sem trilho)', () => {
   const moldura = fonte('app/Moldura.jsx')
-  const cabecalho = moldura.slice(moldura.indexOf('function Cabecalho('), moldura.indexOf('function Trilho('))
+  const cabecalho = moldura.slice(moldura.indexOf('function Cabecalho('), moldura.indexOf('function DisposicaoConversas('))
   assert.match(cabecalho, /<a className=\{css\.marca\} href=\{HASH_HALL\} aria-label=\{`Ir para o \$\{NOME_INICIO\}`\}/) // #2258 (auditoria T9): Início no lugar de Módulos
-  assert.match(cabecalho, /<h1 className="sr">Casa da Baba<\/h1>/)
+  // #3419: o h1 é o nome do lugar (Atendimento), à vista no desktop e só para leitor de tela no tablet e no celular.
+  assert.match(cabecalho, /<h1 className=\{noTrilho \? css\.nomeDoLugar : 'sr'\}>\{MODULO_ATENDIMENTO\.nome\}<\/h1>/)
 })
 
 // ---------------------------------------------------------------- Ajuda e Sair no celular

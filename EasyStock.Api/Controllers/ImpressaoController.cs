@@ -62,10 +62,12 @@ public sealed class ImpressaoController(
         [FromQuery] int limite = ListarImpressoesPendentesUseCase.LimitePadrao,
         [FromQuery] Guid? empresaId = null,
         [FromQuery] DateTimeOffset? desde = null,
+        [FromQuery] Guid? pedidoId = null,
         CancellationToken ct = default)
     {
         if (!TryResolveEmpresaId(currentUser, empresaId, out var emp, out var err)) return err!;
-        return DataOk(await listarPendentes.ExecuteAsync(new ListarImpressoesPendentesInput(emp, limite, desde?.UtcDateTime), ct));
+        return DataOk(await listarPendentes.ExecuteAsync(
+            new ListarImpressoesPendentesInput(emp, limite, desde?.UtcDateTime, pedidoId), ct));
     }
 
     [SwaggerOperation(Summary = "Confirmar que o canhoto saiu (idempotente)")]

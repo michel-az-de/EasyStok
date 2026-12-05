@@ -217,8 +217,10 @@ public sealed class RecusarPedidoStorefrontUseCase(
         PedidoEntity pedido, string motivoCanonical, DateTime agora, NivelAcesso nivel, CancellationToken ct)
     {
         var cobrancas = await cobrancaRepository.ListarDoPedidoAsync(pedido.EmpresaId, pedido.Id, ct);
-        EfeitosCancelamentoPedido.ExigirPermissao(
-            pedido.TotalPago > 0 || cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), nivel);
+        // #3611: a mesma regra do cancelamento; o pedido pago só com cupom também exige a gerência.
+        var alocado = saldos is null ? (decimal?)null : (await saldos.ConsultarAsync(pedido, ct)).Alocado;
+        EfeitosCancelamentoPedido.ExigirPermissao(EfeitosCancelamentoPedido.TemPagamento(
+            pedido.TotalPago, cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), alocado), nivel);
         var pagas = cobrancas
             .Where(c => c.Status == StatusCobrancaPedido.Paga && c.EhOnline && !string.IsNullOrWhiteSpace(c.PagamentoExternoId))
             .ToList();

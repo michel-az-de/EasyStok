@@ -25,15 +25,21 @@ import {
 } from '../../../dominio/aberturaDaLoja'
 import {
   CATEGORIAS_ENTRADA_SUGERIDAS, CATEGORIAS_SAIDA_SUGERIDAS, METODOS_CAIXA, TIPOS_MOVIMENTO, avisoDeDevolucoesNasTelas, avisoForaDoFechamento, categoriaAoTrocarTipo, conferenciaDaGaveta, gavetaDoDia, lancamentosEmOrdem, linhasDoFluxo,
-  diasComMovimento, nomeDoMetodoCaixa, observacaoDoFechamento, quandoNoCaixa, resumoEmDuasContas, temMovimentoNoDia, tituloDaLinhaExtra, tomDoCaixa, totaisDoFluxo,
+  diasComMovimento, linhaDoFluxo, nomeDoMetodoCaixa, observacaoDoFechamento, quandoNoCaixa, resumoEmDuasContas, temMovimentoNoDia, tituloDaLinhaExtra, tomDoCaixa, totaisDoFluxo,
 } from '../../../dominio/caixa'
 import {
   horaCurta, lerMoeda, moeda, moedaAltaDemais, plural,
 } from '../../../dominio/formato'
+import {
+  comparacaoDoDia, contagemPorTipo, escolherFiltro, filtrarLancamentos, filtroDoDia, filtroSemTipoOrfao, formasDeEntrada, maiorSaida, mediaDoFluxo,
+  pagamentosDoDia, ritmoPorHora, rotuloDaForma, semanaTemMovimento,
+} from '../../../dominio/painelDoCaixa'
+import { ComoEntrou, FaixaDoCaixa, FiltroDosLancamentos, GraficoDaSemana, RitmoDoDia } from './PainelDoCaixa'
 import { PromptEstorno } from './PromptEstorno'
 import { ModalFecharCaixa } from './ModalFecharCaixa'
 import { valorDoResumo } from './ValorDoResumo'
 import css from './abaCaixa.module.css'
+import cssPainel from './painelDoCaixa.module.css'
 
 const OPCOES_METODO = METODOS_CAIXA.map((id) => ({ valor: id, rotulo: nomeDoMetodoCaixa(id) }))
 
@@ -232,18 +238,32 @@ function ModalLancamento({ executar, enviando, erro, aoFechar }) {
   )
 }
 
-function Lancamentos({ dia, executar, podeGerenciar, enviando }) {
+const LANCAMENTOS_DE_INICIO = 15
+// #3574: a lista filtra por tipo (abas com contagem) e pelo que se escolheu no gráfico (hora, forma).
+function Lancamentos({ dia, executar, podeGerenciar, enviando, filtro, aoFiltrar }) {
   const { agora } = useAtendimento()
   const { estornarMovimentoCaixa } = useAcoes()
   const [estornando, setEstornando] = useState(null)
   // #1474: movimentos e pagamentos numa lista só, na ordem da hora.
-  const lancamentos = lancamentosEmOrdem(dia)
+  const [todosVisiveis, setTodosVisiveis] = useState(false)
+  const todos = lancamentosEmOrdem(dia)
+  // O tipo sem lançamento já chega fora do filtro (#3586, AbaCaixaApi).
+  const contagem = contagemPorTipo(todos)
+  const filtrados = filtrarLancamentos(todos, filtro)
+  // #3574: num dia de 40 lançamentos a lista empurrava os 7 dias para longe; os 15 mais recentes primeiro.
+  const lancamentos = todosVisiveis ? filtrados : filtrados.slice(0, LANCAMENTOS_DE_INICIO)
   const podeEstornar = (m) => podeGerenciar && !dia.fechado && !m.estornadoEm && !m.devolucaoPedido && !m.pagamentoDeConta && (m.tipo === TIPOS_MOVIMENTO.ENTRADA || m.tipo === TIPOS_MOVIMENTO.SAIDA)
 
-  if (lancamentos.length === 0) return <div className={css.vazioSemRecuo}><Vazio variante="linha" titulo="Nenhum lançamento neste caixa." /></div>
+  if (todos.length === 0) return <div className={css.vazioSemRecuo}><Vazio variante="linha" titulo="Nenhum lançamento neste caixa." /></div>
   return (
     <>
-      <h3 className={css.tituloSecao}>Lançamentos</h3>
+      <h3 className={css.tituloSecao} id="lancamentos-do-caixa">Lançamentos</h3>
+      <FiltroDosLancamentos contagem={contagem} filtro={filtro} rotuloDoMeio={rotuloDaForma} aoMudar={aoFiltrar} mostrando={filtrados.length} />
+      {filtrados.length === 0 && (
+        <div className={css.vazioSemRecuo}>
+          <Vazio variante="linha" titulo="Nenhum lançamento com este filtro." acao={<Botao variante="texto" onClick={() => aoFiltrar({})}>Mostrar todos</Botao>} />
+        </div>
+      )}
       <ul className={css.lista}>
         {lancamentos.map((m, indice) => (m.origemLinha === 'extra'
           ? (
@@ -291,6 +311,11 @@ function Lancamentos({ dia, executar, podeGerenciar, enviando }) {
             </li>
           )))}
       </ul>
+      {filtrados.length > lancamentos.length && (
+        <Botao variante="texto" icone="chevron-down" className={css.verTodos} onClick={() => setTodosVisiveis(true)}>
+          Mostrar todos os {filtrados.length} lançamentos
+        </Botao>
+      )}
     </>
   )
 }
@@ -397,8 +422,10 @@ const diaDaSemana = (data) => new Date(`${data}T12:00:00Z`).toLocaleDateString('
 // #1624: o fluxo de caixa que faltava no Financeiro. Hoje vem do caixa do dia (relido a cada
 // lançamento); os seis dias anteriores, da mesma conta, lida dia a dia.
 // #1627: cada célula leva o rótulo da coluna, para a tabela virar cartões em tela estreita.
-function FluxoDaSemana({ hoje }) {
-  const anteriores = useFluxoDeCaixaApi(hoje.data, 6, `${hoje.esquecidoAberto}|${hoje.abertoDesde ?? ''}`)
+// #3393: o zero dos 7 dias fica esmaecido; a saída pinta vermelho como antes.
+const valorDoFluxo = (valor, saida = false) => (saida && valor < 0 ? css.valorSaida : valor === 0 ? css.zero : undefined)
+// #3574: os dias anteriores são lidos pela tela (o painel de cima também compara com eles) e chegam por `anteriores`.
+function FluxoDaSemana({ hoje, anteriores }) {
   const linhas = linhasDoFluxo(hoje, anteriores.dias)
   const total = totaisDoFluxo(linhas)
   const desde = linhas[0].desde
@@ -417,6 +444,7 @@ function FluxoDaSemana({ hoje }) {
           O caixa está aberto desde {diaMes(desde)}: a primeira linha soma tudo desde a abertura. O que entrou em {diaMes(desde)} antes de abrir o caixa não aparece nesta tabela.
         </p>
       )}
+      {anteriores.estado === 'ok' && semanaTemMovimento(linhas) && <GraficoDaSemana linhas={linhas} media={mediaDoFluxo(linhas.slice(1))} />}
       <div className={css.rolagemFluxo}>
         <table className={css.fluxo}>
           <caption>Entrou e saiu não contam suprimento e sangria, que só trocam o dinheiro de lugar.</caption>
@@ -427,9 +455,9 @@ function FluxoDaSemana({ hoje }) {
             {linhas.map((l, indice) => (
               <tr key={l.data}>
                 <th scope="row">{l.desde ? `Desde ${diaMes(l.desde)}` : indice === 0 ? `Hoje, ${diaMes(l.data)}` : `${diaDaSemana(l.data)}, ${diaMes(l.data)}`}</th>
-                <td data-rotulo="Entrou">{moeda(l.entrou)}</td>
-                <td data-rotulo="Saiu">{moeda(l.saiu)}</td>
-                <td data-rotulo="Resultado do dia" className={l.saldo < 0 ? css.valorSaida : undefined}>{moeda(l.saldo)}</td>
+                <td data-rotulo="Entrou" className={valorDoFluxo(l.entrou)}>{moeda(l.entrou)}</td>
+                <td data-rotulo="Saiu" className={valorDoFluxo(l.saiu)}>{moeda(l.saiu)}</td>
+                <td data-rotulo="Resultado do dia" className={valorDoFluxo(l.saldo, true)}>{moeda(l.saldo)}</td>
                 <td data-rotulo="Caixa">
                   <Pilula tom={l.desde ? tomDoCaixa({ esquecido: true }) : SITUACAO_DO_DIA[l.situacao].tom} fina>{SITUACAO_DO_DIA[l.situacao].rotulo}</Pilula>
                   {/* O dia fechado vem com os números do fechamento; o que entrou depois vem à parte (#1630). */}
@@ -463,6 +491,16 @@ export function AbaCaixaApi() {
   const { agora } = useAtendimento()
   const { fecharCaixa } = useAcoes()
   const caixa = useCaixaDoDiaApi({ fechamentos: 7 })
+  // #3574: os 6 dias anteriores servem à tabela e ao painel (média, ritmo). Lidos aqui, antes dos retornos de carga.
+  const anteriores = useFluxoDeCaixaApi(caixa.dia?.data ?? null, 6, `${caixa.dia?.esquecidoAberto}|${caixa.dia?.abertoDesde ?? ''}`)
+  // O filtro vale para o dia em que foi escolhido (#3586): na virada do dia a lista volta inteira.
+  const dataDoDia = caixa.dia?.data ?? null
+  const [escolha, setEscolha] = useState({ data: null, filtro: {} })
+  const guardado = filtroDoDia(escolha, dataDoDia)
+  const filtro = caixa.dia ? filtroSemTipoOrfao(guardado, contagemPorTipo(lancamentosEmOrdem(caixa.dia))) : guardado
+  // Tipo que ficou sem lançamento sai também do estado (ajuste durante a renderização, o padrão do React para isso).
+  if (filtro !== guardado) setEscolha(escolherFiltro(escolha, dataDoDia, filtro))
+  const setFiltro = (mudar) => setEscolha((e) => escolherFiltro(e, dataDoDia, mudar))
   // #2275: o aviso soma o mesmo período dos totais: o dia, ou desde a abertura no caixa esquecido aberto.
   const inicioDevolucoes = caixa.dia?.esquecidoAberto && caixa.dia?.abertoDesde ? caixa.dia.abertoDesde : caixa.dia?.data
   // #2267: o pagamento do pedido cancelado está nos totais; o aviso diz que ele não é da loja.
@@ -515,6 +553,22 @@ export function AbaCaixaApi() {
   // abre caixa). A tela mostrava só o campo do saldo inicial; agora o movimento aparece junto.
   const semAbertura = !dia.aberto && !dia.fechado
   const comMovimento = temMovimentoNoDia(dia)
+  const diasAnteriores = anteriores.estado === 'ok' ? anteriores.dias : []
+  const painel = (
+    <>
+      <FaixaDoCaixa
+        linha={linhaDoFluxo(dia)}
+        comparacao={anteriores.estado === 'ok' ? comparacaoDoDia(dia, diasAnteriores, agora) : { texto: 'Comparando com os dias anteriores…', tom: 'neutro', variacao: null }}
+        pagamentos={pagamentosDoDia(dia)}
+        saida={maiorSaida(dia)}
+        depoisDoFechamento={dia.fechado ? dia.posFechamento : 0}
+      />
+      <div className={cssPainel.analise}>
+        <RitmoDoDia ritmo={ritmoPorHora(dia, diasAnteriores, agora)} horaEscolhida={filtro.hora ?? null} aoEscolherHora={(hora) => setFiltro((f) => ({ ...f, hora }))} />
+        <ComoEntrou formas={formasDeEntrada(dia)} meioEscolhido={filtro.meio ?? null} aoEscolherMeio={(meio) => setFiltro((f) => ({ ...f, meio }))} />
+      </div>
+    </>
+  )
   const titulo = dia.esquecidoAberto ? `Aberto desde ${diaMes(dia.abertoDesde)}` : 'Hoje'
   const podeLancar = dia.aberto && !dia.fechado && !dia.esquecidoAberto
   const fecharLancamento = () => { limparErro(); setLancamentoAberto(false) }
@@ -558,6 +612,7 @@ export function AbaCaixaApi() {
           {comMovimento
             ? <p className={css.corpoBloco}>Já tem dinheiro no dia, mesmo sem abrir o caixa. Ao abrir, informe só o troco: o que entrou hoje já está na conta.</p>
             : <Vazio variante="linha" titulo="Nada entrou nem saiu hoje ainda." />}
+          {comMovimento && painel}
           {comMovimento && <ResumoDoDia dia={dia} gaveta={gaveta} semAbertura />}
           {devolucoesPendentes}
         </>
@@ -617,6 +672,7 @@ export function AbaCaixaApi() {
             />
           )}
 
+          {painel}
           <ResumoDoDia dia={dia} gaveta={gaveta} />
           {devolucoesPendentes}
           {!fecharAberto && avisoDoFechamento && <p className={css.avisoFechado} role="alert">{avisoDoFechamento}</p>}
@@ -629,10 +685,10 @@ export function AbaCaixaApi() {
         {(!semAbertura || comMovimento) && (
           <div className={css.grupoRegistros}>
             {erroDoEstorno}
-            <Lancamentos dia={dia} executar={executar} podeGerenciar={podeGerenciar} enviando={acao.enviando} />
+            <Lancamentos dia={dia} executar={executar} podeGerenciar={podeGerenciar} enviando={acao.enviando} filtro={filtro} aoFiltrar={setFiltro} />
           </div>
         )}
-        <FluxoDaSemana hoje={dia} />
+        <FluxoDaSemana hoje={dia} anteriores={anteriores} />
         <div className={css.grupoRegistros}>
           <UltimosFechamentos fechamentos={fechamentos} />
         </div>

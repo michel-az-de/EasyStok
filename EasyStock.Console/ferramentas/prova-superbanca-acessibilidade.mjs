@@ -236,7 +236,7 @@ for (const protegido of [true, false]) {
 }
 
 // #2078 (B11/E4): modal de dinheiro. Opt-in: sem as props, nenhum modal muda (o laço acima).
-const dialogoFalso = (eventos, campo = null) => ({ open: false, parentElement: { closest: () => null }, buscas: [],
+const dialogoFalso = (eventos, campo = null) => ({ open: false, isConnected: true, parentElement: { closest: () => null }, buscas: [],
   showModal() { this.open = true }, close() { this.open = false },
   addEventListener(nome, fn) { eventos.set(nome, fn) }, removeEventListener(nome) { eventos.delete(nome) },
   querySelector(seletor) { this.buscas.push(seletor); return campo },
@@ -280,10 +280,10 @@ provar('Modal: confirmarDescarte faz Esc, fundo e X perguntarem antes de fechar'
 // o dialog fecha sozinho e o React não sabia. O `close` nativo agora é ouvido.
 for (const caso of ['segurando', 'livre', 'protegido']) {
   provar(`Modal: close nativo (Esc não cancelável) ${caso === 'livre' ? 'avisa o pai' : 'reabre a folha sem perder o valor'}`, () => {
-    let fechou = 0
-    const props = { titulo: 'Fechar o caixa', segurarFechamento: caso === 'segurando', aoFechar: caso === 'protegido' ? undefined : () => fechou++ }
-    const eventos = new Map(), m = montar(Modal, props)
-    const dialogo = dialogoFalso(eventos)
+    let fechou = 0, abertaAoAvisar = null
+    const eventos = new Map(), dialogo = dialogoFalso(eventos)
+    const props = { titulo: 'Fechar o caixa', segurarFechamento: caso === 'segurando', aoFechar: caso === 'protegido' ? undefined : () => { fechou++; abertaAoAvisar = dialogo.open } }
+    const m = montar(Modal, props)
     let reaberto = 0
     dialogo.showModal = function () { this.open = true; reaberto++ }
     m.elemento.props.ref.current = dialogo
@@ -292,8 +292,10 @@ for (const caso of ['segurando', 'livre', 'protegido']) {
       assert.ok(eventos.has('close'), 'o modal ouve o close nativo')
       dialogo.open = false
       eventos.get('close')({ target: dialogo })
-      if (caso === 'livre') { assert.equal(fechou, 1); assert.equal(reaberto, 1, 'só a abertura') }
-      else { assert.equal(fechou, 0); assert.equal(dialogo.open, true); assert.equal(reaberto, 2) }
+      assert.equal(dialogo.open, true); assert.equal(reaberto, 2)
+      assert.equal(fechou, caso === 'livre' ? 1 : 0)
+      // #3518: o pai pode recusar o fechamento por conta própria; a janela já voltou a ser modal quando é avisado.
+      if (caso === 'livre') assert.equal(abertaAoAvisar, true)
     } finally { m.desmontar() }
     assert.equal(eventos.size, 0, 'desmontar tira o ouvinte antes do close() da limpeza')
   })

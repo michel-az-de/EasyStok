@@ -122,10 +122,9 @@ Em outro ambiente, configure na API:
 - no gateway, `WEBHOOK_URL=http://api:8080/api/webhooks/wppconnect`, sem segredo na URL, e
   `WPP_WEBHOOK_TOKEN=<mesmo-token>`: o preload assina o corpo com HMAC sha512 em `X-Webhook-Hmac` e
   não sobe sem a chave (#3097);
-- `Atendimento__WppConnect__AceitarTokenNaQuery` (padrão `true`) ainda aceita o antigo `?token=`
-  enquanto a ponte instalada não for trocada; cada uso registra um Warning. Ordem da troca: API
-  nova no ar, depois compose e preload novos na VPS com restart da ponte, depois uma mensagem real
-  chegando. Sem Warning por 7 dias, desligue a flag;
+- `Atendimento__WppConnect__AceitarTokenNaQuery` (padrão `false` desde o #3607) religa o antigo
+  `?token=` só em emergência; cada uso registra um Warning. O token da URL é o próprio segredo do
+  HMAC e fica em log de proxy: com a flag ligada, troque o segredo depois;
 - `FileStorage__PublicBaseUrl` com URL HTTP(S) dos arquivos que o gateway consiga acessar,
   incluindo `/files` para o storage local. Não usar somente a raiz do host.
 
@@ -139,7 +138,7 @@ O enriquecedor de telemetria também reduz essa chamada à origem, sem sessão n
 - `POST /api/integracoes/whatsapp/wppconnect/reconectar`: fecha sem logout e reinicia;
   durante a geração/leitura do QR, apenas atualiza o estado para não abandonar o navegador
   ainda em inicialização;
-- `POST /api/webhooks/wppconnect?token=...`: callback autenticado do gateway. A sessão é
+- `POST /api/webhooks/wppconnect`: callback do gateway, autenticado pelo HMAC em `X-Webhook-Hmac`. A sessão é
   conferida com a credencial cifrada antes de processar conteúdo.
 
 O preload fixa somente `--no-sandbox` e `--disable-dev-shm-usage`, sem desabilitar TLS ou isolamento de origem. Callbacks

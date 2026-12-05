@@ -1,3 +1,4 @@
+using EasyStock.Application.Seguranca;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -6,6 +7,7 @@ using EasyStock.Application.Ports.Output.Storage;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Webhook;
 using EasyStock.Domain.Enums.Atendimento;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EasyStock.Application.Tests.UseCases.Atendimento.Webhook;
@@ -382,5 +384,60 @@ public class ProcessarMidiaWhatsAppJobUseCaseTests
         mensagem.MidiaChave.Should().NotBeNull();
         mensagem.ErroMidia.Should().BeNull();
         mensagem.TentativasMidia.Should().Be(0);
+    }
+
+    // #3607: o id da ponte WPPConnect traz o contato do cliente (número fixo e @lid escapam da redação do sink de log).
+    [Theory]
+    [InlineData("wpp:loja:false_551132654321@c.us_3EB0ABC")]
+    [InlineData("wpp:loja:false_123456789012345@lid_3EB0DEF")]
+    public async Task LogDeMensagemNaoEncontradaNaoLevaOWamid(string wamid)
+    {
+        var logger = new LoggerQueGuarda();
+        var processador = new ProcessarMidiaWhatsAppJobUseCase(
+            Substitute.For<IConversaRepository>(),
+            new ArmazenadorMidiaWhatsApp(Substitute.For<IWhatsAppCloudClient>(), Substitute.For<IFileStorage>()),
+            Substitute.For<ITenantContextAccessor>(), Substitute.For<IUnitOfWork>(), TimeProvider.System, logger);
+
+        await processador.ExecuteAsync(new ArmazenarMidiaWhatsAppJob(Guid.NewGuid(), Guid.NewGuid(), wamid, "media-x"));
+
+        var contato = wamid.Split('_')[1].Split('@')[0];
+        logger.Linhas.Should().ContainSingle().Which.Should().NotContain(contato).And.Contain(RastroWamid.De(wamid));
+    }
+
+    [Theory]
+    [InlineData("wamid.551132654321_x")]
+    [InlineData("wpp:loja:false_551132654321@c.us_3EB0ABC")]
+    public async Task LogDeFalhaAoArmazenarMidiaNaoLevaOWamid(string wamid)
+    {
+        // #3609: o log de erro (com a exceção) também leva só o rastro.
+        var empresaId = Guid.NewGuid();
+        var mensagem = Domain.Entities.Atendimento.Mensagem.Entrada(
+            empresaId, Guid.NewGuid(), DateTime.UtcNow, TipoConteudoMensagem.Outro, externoId: wamid);
+        mensagem.AguardarMidia("media-falha", DateTime.UtcNow);
+        var conversaRepository = Substitute.For<IConversaRepository>();
+        conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, wamid, Arg.Any<CancellationToken>()).Returns(mensagem);
+        var cloudClient = Substitute.For<IWhatsAppCloudClient>();
+        cloudClient.BaixarMidiaAsync("media-falha", Arg.Any<CancellationToken>())
+            .Returns<(Stream, string)>(_ => throw new InvalidOperationException("falha no download"));
+        var logger = new LoggerQueGuarda();
+        var processador = new ProcessarMidiaWhatsAppJobUseCase(
+            conversaRepository, new ArmazenadorMidiaWhatsApp(cloudClient, Substitute.For<IFileStorage>()),
+            Substitute.For<ITenantContextAccessor>(), Substitute.For<IUnitOfWork>(), TimeProvider.System, logger);
+
+        await processador.ExecuteAsync(new ArmazenarMidiaWhatsAppJob(empresaId, mensagem.ConversaId, wamid, "media-falha"));
+
+        logger.Linhas.Should().ContainSingle(l => l.Contains("falha ao armazenar mídia")).Which
+            .Should().NotContain(wamid).And.NotContain("551132654321").And.Contain(RastroWamid.De(wamid));
+    }
+
+    private sealed class LoggerQueGuarda : ILogger<ProcessarMidiaWhatsAppJobUseCase>
+    {
+        public List<string> Linhas { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Linhas.Add(formatter(state, exception) + " | " + string.Join(" | ",
+                (state as IEnumerable<KeyValuePair<string, object?>>)?.Select(kv => $"{kv.Key}={kv.Value}") ?? []));
     }
 }

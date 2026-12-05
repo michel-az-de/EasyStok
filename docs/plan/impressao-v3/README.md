@@ -46,6 +46,7 @@ O motor é o par `pwa/etiqueta-resolver.js` + `pwa/etiqueta-canvas.js` da v2 (F2
 | D1 | No computador, a térmica recebe pela impressão por um **agente local instalado no PC** (G4). Até lá, o Console usa a folha com página do tamanho exato. |
 | D2 | O termo único é **Via da cozinha**. "Comanda" fica com o Atendimento. |
 | D3 | A ordem começa pelo **G1**. |
+| D4 | (Felipe, 05/12/2026, #3638) A configuração **continua do aparelho**: a loja não manda no destino físico. O servidor só guarda uma **cópia de restauração por aparelho**, lida do backup que o app já envia, e o celular novo a aplica **por toque do operador** em Ajustes > Impressoras > "Copiar de outro aparelho". Nada desce no login, e a impressora já cadastrada no aparelho não é sobrescrita. A cópia é do **último backup** do aparelho de origem (um por dia): o servidor não ganhou envio novo, porque o backup rotaciona em 7 por aparelho. A loja da cópia é a que o aparelho gravou no envelope do backup, não a loja atual dele, senão quem troca de loja levaria a impressora do outro balcão. |
 
 ## 4. Glossário
 

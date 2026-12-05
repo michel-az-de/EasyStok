@@ -119,14 +119,15 @@ public sealed class QuitacaoPedido(
     }
 
     /// <param name="aReceber">#3002: quanto falta receber quando o pedido entra na fila sem pagar; zero é quitado.</param>
+    /// <param name="avisarEquipe">#3539: falso quando quem chama já manda o aviso do registro, com os mesmos dados.</param>
     public async Task<ImpressaoPendenteOperacao?> PrepararCanhotoAsync(
-        Pedido pedido, DateTime agora, CancellationToken ct, decimal aReceber = 0m)
+        Pedido pedido, DateTime agora, CancellationToken ct, decimal aReceber = 0m, bool avisarEquipe = true)
     {
         if (await impressoes.ExisteCanhotoAsync(pedido.EmpresaId, pedido.Id, ct)) return null;
         var canhoto = ImpressaoPendente.CriarCanhoto(pedido.EmpresaId, pedido.LojaId, pedido.Id, agora);
         await impressoes.AddAsync(canhoto, ct);
         // #2211: todo pedido com canhoto avisa a equipe inscrita, com o canhoto em imagem.
-        if (notificador is not null)
+        if (avisarEquipe && notificador is not null)
             await new PublicadorAvisoEquipe(notificador).PedidoComCanhotoAsync(
                 pedido.EmpresaId, pedido.Id, pedido.ClienteNome, pedido.Total.Valor, ct, aReceber);
         return new(canhoto.Id, pedido.Id);

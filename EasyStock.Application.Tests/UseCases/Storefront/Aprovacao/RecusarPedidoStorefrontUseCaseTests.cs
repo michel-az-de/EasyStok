@@ -357,6 +357,20 @@ public class RecusarPedidoStorefrontUseCaseTests
         await sut.Publicador.DidNotReceiveWithAnyArgs().PublicarAsync(default, default!, default!, default, default(object)!, default, default, default, default);
     }
 
+    [Fact]
+    public async Task Operador_nao_recusa_pedido_pago_so_com_cupom()
+    {
+        // #3611: a recusa segue a regra do cancelamento; o cupom aplicado conta como pagamento (está no alocado).
+        var pedido = PedidoAguardandoAprovacaoBaba();
+        var sut = BuildSut(pedido);
+        sut.Creditos.TotaisDoPedidoAsync(EmpresaId, PedidoId, Arg.Any<CancellationToken>()).Returns((0m, 20m));
+
+        await FluentActions.Invoking(() => sut.UseCase.ExecuteAsync(InputValido()))
+            .Should().ThrowAsync<UnauthorizedAccessException>();
+
+        pedido.Status.Should().Be(StatusPedidoMapper.AguardandoAprovacaoBaba);
+    }
+
     // ── PEDIDO-02 (banca 23/10): a recusa aplica os mesmos efeitos do cancelamento ──────
 
     [Fact]

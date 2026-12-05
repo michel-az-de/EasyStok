@@ -83,7 +83,7 @@ RUN chmod +x /app/entrypoint.sh
 RUN mkdir -p /app/uploaded-files && chown -R appuser:appgroup /app
 
 EXPOSE 8080
-ENV ASPNETCORE_URLS=http://+:8080
+ENV ASPNETCORE_HTTP_PORTS=8080
 ENV ASPNETCORE_ENVIRONMENT=Production
 
 # GIT_SHA do commit (passado via --build-arg). Declarado so no runtime para nao

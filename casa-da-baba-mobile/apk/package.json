@@ -1,8 +1,8 @@
 {
   "name": "casa-da-baba-piloto",
-  "version": "0.8.16",
+  "version": "0.8.18",
   "private": true,
-  "versionCode": 23,
+  "versionCode": 25,
   "scripts": {
     "copy-web": "node scripts/copy-web.cjs",
     "sync": "cap sync android"

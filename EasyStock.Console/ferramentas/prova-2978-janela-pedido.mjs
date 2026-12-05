@@ -29,7 +29,7 @@ const css = ler('app/novoPedidoJanela.module.css')
   assert.match(vazio[3].valor, /combinar/i)
   assert.match(linhasDaRevisao({ pedido: { ...pedido, freteCombinado: 0 } })[3].valor, /combinado/)
   assert.match(jsx, /linhasDaRevisao\(/)
-  assert.match(jsx, /setPasso\('entrega'\)\}>Alterar</, 'cada linha volta ao passo Entrega')
+  assert.ok(jsx.includes('onClick={() => irAoCampo(l.chave)}'), 'cada linha leva ao seu campo (F8b; na F4a ia sempre à seção Entrega e pagamento)')
 }
 
 // 2. Sem endereço válido o Revisar não registra, e diz o motivo.
@@ -38,7 +38,8 @@ const css = ler('app/novoPedidoJanela.module.css')
   assert.equal(j.motivoDeBloqueio({ ...base, enderecoValido: false }), 'Cadastre o endereço de entrega: o pedido usa o do cadastro, não o digitado')
   assert.equal(j.motivoDeBloqueio({ ...base, enderecoValido: true }), null)
   assert.equal(j.motivoDeBloqueio({ ...base, pedido: {} }), 'Escolha a janela de entrega')
-  assert.match(jsx, /disabled=\{registrando \|\| Boolean\(motivoAvancar\)\}/)
+  assert.match(jsx, /disabled=\{registrando\}/)
+  assert.match(jsx, /aria-disabled=\{Boolean\(motivoAvancar\) \|\| undefined\}/)
   assert.match(jsx, /motivoDeBloqueio\(\{[^}]*enderecoValido/)
 }
 
@@ -55,9 +56,9 @@ const css = ler('app/novoPedidoJanela.module.css')
 
 // 4. Sem celular: caixa desmarcada e desabilitada; o texto não promete envio.
 {
-  assert.match(jsx, /checked=\{enviar\} disabled=\{semCelular\}/)
-  assert.match(jsx, /enviarAoCliente: enviar,/, 'o Registrar usa o valor efetivo')
-  assert.match(jsx, /semCelular \? '[^']*' : `Vamos enviar o resumo/)
+  assert.match(jsx, /checked=\{enviar\} disabled=\{semCelular \|\| semCliente\}/, 'sem celular trava; sem cliente também (3537 F10)')
+  assert.match(jsx, /enviarAoCliente: aviso\.enviarAoCliente,/, 'o Registrar usa o valor efetivo (3537 F5: o aviso decide)')
+  assert.match(jsx, /semCelular \? '[^']*' : `Avisar /)
   assert.equal(j.avisoSemCelular({ canal: 'Instagram', cliente: {} }, true), 'A cliente não será avisada: falta o celular')
 }
 
@@ -78,8 +79,11 @@ const css = ler('app/novoPedidoJanela.module.css')
   assert.match(jsx, /role="group" aria-label=\{`Quantidade de /)
   assert.match(jsx, /aria-label=\{`Tirar um /)
   assert.match(jsx, /aria-label=\{`Somar um /)
-  assert.match(jsx, /<output aria-label=\{`\$\{l\.qtd\} no pedido`\}>/)
-  assert.match(jsx, /className=\{css\.selo\}/)
+  // #3520: o número virou campo com nome próprio, diferente do nome do grupo.
+  assert.match(jsx, /<CampoDeQuantidade qtd=\{l\.qtd\} nome=\{nomeDe\(l\.sku\)\}/)
+  assert.match(jsx, /aria-label=\{`Unidades de \$\{nome\}`\} value=\{digitado \?\? qtd\}/)
+  // #3537 F4c: o selo do cardápio é a pílula "N no pedido" do cardápio de escolha (#3536).
+  assert.match(ler('features/cardapio/EscolhaDoCardapio.jsx'), /<span className=\{css\.contagem\}>\{quantos\} no pedido<\/span>/)
   assert.doesNotMatch(jsx, /\}x <\/strong>/, 'a quantidade não prefixa mais o nome')
   assert.match(css, /\.toque44\s*\{[^}]*min-width: 44px;[^}]*min-height: 44px/)
   assert.doesNotMatch(css, /border-left/, 'sem borda colorida só de um lado')

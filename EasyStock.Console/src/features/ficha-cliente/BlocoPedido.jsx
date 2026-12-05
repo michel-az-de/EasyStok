@@ -8,7 +8,7 @@ import { Pilula } from '../../componentes/Pilula'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { lerMoeda, moeda } from '../../dominio/formato'
 import {
-  LINHA_CLIENTE_ESCOLHENDO, agruparPorLinha, comandaTravada, itensDetalhados, numeroDaComanda, pedidoEncerrado, porcaoForaDoNome,
+  LINHA_CLIENTE_ESCOLHENDO, agruparPorLinha, chaveDaLinha, comandaTravada, itensDetalhados, numeroDaComanda, pedidoEncerrado, porcaoForaDoNome,
   precoDaLinha, totalDoPedido,
 } from '../../dominio/pedido'
 import { diferencaAposPagamento, totalPago } from '../../dominio/pagamento'
@@ -45,6 +45,7 @@ function ItemComanda({
   // (`aria-hidden`); quem lê por teclado ou leitor de tela usa o rótulo do
   // próprio botão do nome.
   const podeAnotar = !observacaoTravada
+  const chave = chaveDaLinha(linha)
   // #1761 (L18): sem a porção que o nome já diz; e o "1×" só no item fechado, porque aberto a
   // quantidade está no seletor, que fica na mesma linha do nome.
   const porcao = porcaoForaDoNome(linha.produto)
@@ -80,11 +81,11 @@ function ItemComanda({
           : (
             <span className={css.controlesItem}>
               <span className={css.contador}>
-                <button type="button" aria-label="Menos um" onClick={() => aoAjustar(linha.sku, -1)}>
+                <button type="button" aria-label="Menos um" onClick={() => aoAjustar(chave, -1)}>
                   <Icone nome="menos" rotulo={`Tirar uma unidade de ${linha.produto?.nome}`} />
                 </button>
                 <b aria-live="polite">{linha.qtd}</b>
-                <button type="button" aria-label="Mais um" onClick={() => aoAjustar(linha.sku, 1)}>
+                <button type="button" aria-label="Mais um" onClick={() => aoAjustar(chave, 1)}>
                   <Icone nome="mais" rotulo={`Mais uma unidade de ${linha.produto?.nome}`} />
                 </button>
               </span>
@@ -99,7 +100,7 @@ function ItemComanda({
           rows={1}
           placeholder="Observação: sem queijo, molho à parte..."
           value={linha.obs}
-          onChange={(e) => aoAjustarObservacao(linha.sku, e.target.value)}
+          onChange={(e) => aoAjustarObservacao(chave, e.target.value)}
           onBlur={aoAlternarObs}
         />
       ) : (
@@ -194,9 +195,9 @@ export function BlocoPedido({
     ? <SeletorJanelaApi key={conversaId} pedido={pedido} editavel={editavel} aoEscolher={aoTrocarJanela} />
     : null
 
-  const alternarObs = (sku) => setObsAbertas((atual) => {
+  const alternarObs = (chave) => setObsAbertas((atual) => {
     const novo = new Set(atual)
-    if (novo.has(sku)) novo.delete(sku); else novo.add(sku)
+    if (novo.has(chave)) novo.delete(chave); else novo.add(chave)
     return novo
   })
 
@@ -262,12 +263,12 @@ export function BlocoPedido({
             <ul className={css.itens}>
               {grupo.itens.map((linha) => (
                 <ItemComanda
-                  key={linha.sku}
+                  key={chaveDaLinha(linha)}
                   linha={linha}
                   fechado={itensTravados}
                   observacaoTravada={observacaoTravada}
-                  obsAberta={obsAbertas.has(linha.sku)}
-                  aoAlternarObs={() => alternarObs(linha.sku)}
+                  obsAberta={obsAbertas.has(chaveDaLinha(linha))}
+                  aoAlternarObs={() => alternarObs(chaveDaLinha(linha))}
                   aoAjustar={aoAjustar}
                   aoAjustarObservacao={aoAjustarObservacao}
                 />

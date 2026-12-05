@@ -59,29 +59,60 @@ export const novoPedido = (numero) => ({
 // tempero" é o caso real). `acrescimo`/`entrouEm` marcam item que entrou na
 // comanda depois do pagamento (seção 3.2); item normal nasce com os dois
 // vazios.
-export function comItem(pedido, sku, { obs = '', acrescimo = false, entrouEm = null } = {}) {
+// #3520: `semSaldo` são as unidades da linha vendidas sem saldo local; o campo só existe quando há alguma.
+export const comFalta = ({ semSaldo: _antes, ...linha }, falta) => (falta > 0 ? { ...linha, semSaldo: falta } : linha)
+
+// #3531: o mesmo prato pode ocupar várias linhas (observações diferentes), então quem muda uma linha diz qual é.
+// A primeira linha do prato atende pelo sku, como sempre; a seguinte ganha `idLinha`, que fica no navegador.
+export const chaveDaLinha = (linha) => (linha.idLinha ? `${linha.sku}#${linha.idLinha}` : linha.sku)
+
+const proximoIdLinha = (itens, sku) => {
+  const doPrato = itens.filter((l) => l.sku === sku)
+  return doPrato.length ? Math.max(1, ...doPrato.map((l) => l.idLinha ?? 1)) + 1 : null
+}
+const comIdLinha = (linha, idLinha) => (idLinha ? { ...linha, idLinha } : linha)
+
+// Comanda guardada antes da identidade volta com linhas repetidas: a repetida ganha número.
+export const comChavesUnicas = (itens) => itens.reduce((prontas, linha) => [
+  ...prontas,
+  prontas.some((l) => chaveDaLinha(l) === chaveDaLinha(linha))
+    ? comIdLinha(linha, proximoIdLinha([...itens, ...prontas], linha.sku)) : linha,
+], [])
+
+export const quantidadeNoPedido = (pedido, sku) => (pedido?.itens ?? [])
+  .reduce((soma, l) => (l.sku === sku ? soma + l.qtd : soma), 0)
+
+// O "−" do cartão do prato desfaz o "+": age na linha sem anotação, que é onde o "+" soma; sem ela, na última.
+export function chaveDoToque(pedido, sku) {
+  const doPrato = (pedido?.itens ?? []).filter((l) => l.sku === sku)
+  const linha = doPrato.find((l) => !l.obs && !l.acrescimo) ?? doPrato.at(-1)
+  return linha ? chaveDaLinha(linha) : sku
+}
+
+export function comItem(pedido, sku, { obs = '', acrescimo = false, entrouEm = null, qtd = 1, semSaldo = 0 } = {}) {
   const existente = pedido.itens.find(
     (linha) => linha.sku === sku && linha.obs === obs && Boolean(linha.acrescimo) === acrescimo,
   )
   if (existente) {
     return {
       ...pedido,
-      itens: pedido.itens.map((l) => (l === existente ? { ...l, qtd: l.qtd + 1 } : l)),
+      itens: pedido.itens.map((l) => (l === existente ? comFalta({ ...l, qtd: l.qtd + qtd }, (l.semSaldo ?? 0) + semSaldo) : l)),
     }
   }
-  return { ...pedido, itens: [...pedido.itens, { sku, qtd: 1, obs, acrescimo, entrouEm }] }
+  const nova = comIdLinha({ sku, qtd, obs, acrescimo, entrouEm }, proximoIdLinha(pedido.itens, sku))
+  return { ...pedido, itens: [...pedido.itens, comFalta(nova, semSaldo)] }
 }
 
-export function semItem(pedido, sku) {
-  return { ...pedido, itens: pedido.itens.filter((linha) => linha.sku !== sku) }
+export function semItem(pedido, chave) {
+  return { ...pedido, itens: pedido.itens.filter((linha) => chaveDaLinha(linha) !== chave) }
 }
 
 // Observação mora na linha do item, nunca no rodapé do pedido (RN-20): é o
 // "sem queijo" que a cozinha precisa ler junto do prato, não depois dele.
-export function comObservacao(pedido, sku, texto) {
+export function comObservacao(pedido, chave, texto) {
   return {
     ...pedido,
-    itens: pedido.itens.map((linha) => (linha.sku === sku ? { ...linha, obs: texto } : linha)),
+    itens: pedido.itens.map((linha) => (chaveDaLinha(linha) === chave ? { ...linha, obs: texto } : linha)),
   }
 }
 

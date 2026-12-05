@@ -36,6 +36,15 @@ namespace EasyStock.Infra.Postgre.Repositories
             return (metricas?.Quantidade ?? 0, metricas?.UltimoEm);
         }
 
+        public async Task<IReadOnlySet<Guid>> ListarQuemEhClienteAsync(Guid empresaId, IReadOnlyCollection<Guid> clienteIds, CancellationToken ct = default)
+        {
+            var ids = clienteIds.ToList();
+            return (await db.Pedidos.AsNoTracking()
+                .Where(p => p.EmpresaId == empresaId && p.ClienteId != null && ids.Contains(p.ClienteId.Value))
+                .Where(RegraDeCliente.Pedido)
+                .Select(p => p.ClienteId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+        }
+
         public async Task<(IEnumerable<Cliente> items, int total)> GetByEmpresaAsync(
             Guid empresaId, int page, int pageSize,
             bool? ativo = null, string? search = null,
@@ -66,12 +75,14 @@ namespace EasyStock.Infra.Postgre.Repositories
         {
             var query = db.Clientes.AsNoTracking()
                 .Where(c => c.EmpresaId == empresaId);
-            // #2777: a mesma regra de compra do dossiê na contagem, no filtro e na ordenação.
+            // #2777: a mesma regra de compra do dossiê na contagem e na ordenação.
             var compras = db.Pedidos.Where(p => p.EmpresaId == empresaId).Where(RegraDeCompra.Pedido);
+            // #3538: lead ou cliente se decide pelo pedido gerado, mesmo ainda sem pagamento.
+            var comPedido = db.Pedidos.Where(p => p.EmpresaId == empresaId).Where(RegraDeCliente.Pedido);
 
             if (ativo.HasValue) query = query.Where(c => c.Ativo == ativo.Value);
-            if (relacionamento == "lead") query = query.Where(c => !compras.Any(p => p.ClienteId == c.Id));
-            if (relacionamento == "cliente") query = query.Where(c => compras.Any(p => p.ClienteId == c.Id));
+            if (relacionamento == "lead") query = query.Where(c => !comPedido.Any(p => p.ClienteId == c.Id));
+            if (relacionamento == "cliente") query = query.Where(c => comPedido.Any(p => p.ClienteId == c.Id));
             if (relacionamento == RegraDeRecompra.Relacionamento)
                 // #2946: bloqueado e inativo ficam fora mesmo sem o filtro de situação, porque a lista é de quem chamar.
                 query = query.Where(PredicadoDeRecompra(compras));
@@ -174,6 +185,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .GroupBy(t => t.ClienteId).ToDictionary(g => g.Key, g => g.Take(ClienteRelacao.MaximoDeTags).Select(t => t.Tag).ToList());
             var emRisco = (await db.Clientes.Where(c => c.EmpresaId == empresaId && ids.Contains(c.Id))
                 .Where(PredicadoDeRecompra(compras)).Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+            var jaClientes = await ListarQuemEhClienteAsync(empresaId, ids, ct);
 
             var itens = clientes.Select(c =>
             {
@@ -187,7 +199,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                     c, m?.Compras ?? 0, m?.Gasto ?? 0m, m?.Primeira, m?.Ultima,
                     o?.Abertas ?? 0, o?.Total ?? 0, n?.Total ?? 0,
                     ultima is { Length: > ClienteRelacao.TamanhoDaNotaCurta } ? ultima[..ClienteRelacao.TamanhoDaNotaCurta] : ultima,
-                    tags.TryGetValue(c.Id, out var t) ? t : [], emRisco.Contains(c.Id));
+                    tags.TryGetValue(c.Id, out var t) ? t : [], emRisco.Contains(c.Id), jaClientes.Contains(c.Id));
             }).ToList();
             return new ListaDeClientes(itens, total, carteira);
         }
@@ -242,7 +254,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 && ((c.TelefoneHash != null && hashes.Contains(c.TelefoneHash))
                     || (c.Telefone != null && telefones.Contains(c.Telefone))
                     || c.Telefones.Any(t => telefones.Contains(t.Numero))))
-                .Select(c => c.Id).Take(2).CountAsync(ct);
+                .Select(c => c.Id).OrderBy(id => id).Take(2).CountAsync(ct);
             // Cadastro idêntico vence na busca: um só resolve, dois são compartilhado.
             if (identicos > 0) return identicos > 1;
 
@@ -253,7 +265,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             return await db.Clientes.AsNoTracking().Where(c => c.EmpresaId == empresaId
                 && ((c.Telefone != null && formas.Contains(c.Telefone.Replace("(", "").Replace(")", "").Replace("+", "").Replace("-", "").Replace(".", "").Replace(" ", "")))
                     || c.Telefones.Any(t => formas.Contains(t.Numero.Replace("(", "").Replace(")", "").Replace("+", "").Replace("-", "").Replace(".", "").Replace(" ", "")))))
-                .Select(c => c.Id).Take(2).CountAsync(ct) > 1;
+                .Select(c => c.Id).OrderBy(id => id).Take(2).CountAsync(ct) > 1;
         }
 
         public Task AddAsync(Cliente cliente) { db.Clientes.Add(cliente); return Task.CompletedTask; }

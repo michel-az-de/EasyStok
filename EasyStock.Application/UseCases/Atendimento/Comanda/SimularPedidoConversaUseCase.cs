@@ -73,7 +73,8 @@ public sealed class SimularPedidoConversaUseCase(
             Origem: OrigemPedido.WhatsApp,
             EmpresaId: input.EmpresaId,
             Prazo: new PrazoPreparoCheckout(configuracao.TempoPreparoPadraoMinutos, configuracao.RespiroMinutos),
-            Numero: endereco.Numero, FreteCombinado: input.FreteCombinado), ct);
+            Numero: endereco.Numero, FreteCombinado: input.FreteCombinado,
+            TetoPorItem: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe), ct);
 
         var encomenda = PlanoPagamentoEncomenda.TemSinal(simulado.AgendadoParaEm, relogio.GetUtcNow().UtcDateTime);
         if (simulado.Frete is not { } frete)

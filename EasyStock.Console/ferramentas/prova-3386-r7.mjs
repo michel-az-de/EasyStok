@@ -91,7 +91,9 @@ try {
       })
       contagem[`${w}${tema}`] = m.n
       cobrar(m.rolagem <= 1 && m.fora.length === 0, `${w} px ${tema}: trilho sem rolagem escondida (sobra ${m.rolagem} px; fora: ${m.fora.join(', ') || 'nenhum'})`)
-      cobrar(/Disposição/.test(m.texto) && m.ajudaNaTela, `${w} px ${tema}: Disposição no trilho e Ajuda à vista`)
+      // #3419: a Disposição saiu do trilho (só lugares) e mora no topo do Atendimento.
+      const disposicaoNoTopo = await p.evaluate(() => [...document.querySelectorAll('header button')].some((b) => b.textContent.trim() === 'Disposição' && b.getBoundingClientRect().width > 0))
+      cobrar(!/Disposição/.test(m.texto) && disposicaoNoTopo && m.ajudaNaTela, `${w} px ${tema}: Disposição no topo do Atendimento e Ajuda à vista`)
       await p.close()
     }
     const valores = new Set(Object.values(contagem))

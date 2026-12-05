@@ -141,6 +141,7 @@ public class AtendimentoComandaController(
 
     private const string MensagemLojaFechada = "A loja está fechada. Abra a loja para criar o pedido.";
     private const string MensagemClienteBloqueado = "Cliente bloqueado: desbloqueie o cadastro para criar o pedido.";
+    private const string MensagemJanelaAbaixoDoPrazo = "Essa janela começa antes do prazo mínimo de preparo. Escolha outro horário.";
 
     // A mensagem da loja fechada é a que a dona escreveu para o cliente, e a do bloqueio traz o id: a atendente
     // lê o que fazer. As outras seguem iguais (o console troca a do CEP pela frase da área de entrega).
@@ -148,6 +149,10 @@ public class AtendimentoComandaController(
     {
         LojaFechadaException => ("LOJA_FECHADA", MensagemLojaFechada),
         JanelaSemVagasException => ("JANELA_ESGOTADA", ex.Message),
+        // A recusa de prazo traz um código no lugar da frase.
+        JanelaIndisponivelException { Message: CheckoutCoreService.JanelaAbaixoDoPrazo } =>
+            ("JANELA_INDISPONIVEL", MensagemJanelaAbaixoDoPrazo),
+        JanelaIndisponivelException => ("JANELA_INDISPONIVEL", ex.Message),
         CepSemCoberturaException => ("CEP_SEM_COBERTURA", ex.Message),
         ClienteBloqueadoException => ("CLIENTE_BLOQUEADO", MensagemClienteBloqueado),
         PedidoEmAndamentoException => ("PEDIDO_EM_ANDAMENTO", ex.Message),

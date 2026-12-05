@@ -37,6 +37,12 @@ public sealed class EfiPixService(
         if (!response.IsSuccessStatusCode)
         {
             logger.LogWarning("Efi consulta {Txid} retornou {Status}: {Body}", txid, (int)response.StatusCode, content);
+            // #3591: gateway fora (5xx, 429) lança para a rodada contar falha seguida e abrir o disjuntor.
+            if ((int)response.StatusCode >= 500 || response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            {
+                response.Dispose();
+                throw new HttpRequestException($"Efí indisponível na consulta de {txid}.", null, response.StatusCode);
+            }
             return new EfiCobrancaStatusResult(txid, EfiCobrancaStatus.Desconhecido);
         }
 

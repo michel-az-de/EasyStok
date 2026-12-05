@@ -90,8 +90,14 @@ const evidencias = process.env.EVIDENCIAS_UX ?? 'builds/prova-3394'
 mkdirSync(evidencias, { recursive: true })
 
 const empresaId = '11111111-1111-4111-8111-111111111111'
-const minutosAtras = (m) => new Date(Date.now() - m * 60000).toISOString()
-const ontem = () => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(10, 0, 0, 0); return d.toISOString() }
+// #3497: relógio parado às 15:00 de hoje, o mesmo nas datas dos avisos e no navegador. Pelo relógio real, nos primeiros
+// minutos do dia o aviso de 3 min atrás caía em Ontem e o grupo Hoje sumia (CI em UTC, run 46325001310).
+const AGORA = new Date().setHours(15, 0, 0, 0)
+const minutosAtras = (m) => new Date(AGORA - m * 60000).toISOString()
+// Aviso que chega no meio da prova: cada um mais novo que o anterior e que todos os de partida.
+let chegadas = 0
+const chegandoAgora = () => new Date(AGORA - 60000 + ++chegadas * 1000).toISOString()
+const ontem = () => { const d = new Date(AGORA); d.setDate(d.getDate() - 1); d.setHours(10, 0, 0, 0); return d.toISOString() }
 const AVISOS = [
   { id: 'a1', tipo: 'EstoqueBaixo', titulo: 'Estoque baixo: Lasanha da casa', mensagem: 'Restam 2 porções. Programe a produção de amanhã.', severidade: 'Critica', createdAt: minutosAtras(3) },
   { id: 'a2', tipo: 'Validade', titulo: 'Validade perto: molho branco', mensagem: 'O lote 14 vence em 2 dias.', severidade: 'Alta', createdAt: minutosAtras(50) },
@@ -121,6 +127,8 @@ let ultimaPagina = null
 const novaPagina = async ({ width = 1440, height = 900, escuro = false } = {}) => {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: escuro ? 'dark' : 'light' })
   await context.grantPermissions(['local-network-access'], { origin: origem }).catch(() => {})
+  // Antes do addInitScript: a validade da sessão sai do mesmo relógio.
+  await context.clock.setFixedTime(AGORA)
   await context.addInitScript(({ empresaId }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'teste-ui-controlado', expiraEm: Date.now() + 3600000, empresa: { id: empresaId, nome: 'Empresa de teste' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })), { empresaId })
   await context.route('**/api/**', async (route) => {
     const request = route.request(), url = new URL(request.url()), caminho = url.pathname, metodo = request.method()
@@ -353,7 +361,7 @@ try {
   await painel(pagina).locator('[data-aviso="x7"]').waitFor()
   assert.equal(await painel(pagina).locator('[class*="chegou"]').count(), 0, 'aviso antigo realçado como novo')
   // 8d. Aviso novo de fato: entra realçado e o sino balança.
-  estado.naoLidas.unshift({ id: 'n1', tipo: 'Sistema', titulo: 'Pedido novo no site', mensagem: 'O pedido 0043 chegou.', severidade: 'Media', createdAt: new Date().toISOString(), lida: false })
+  estado.naoLidas.unshift({ id: 'n1', tipo: 'Sistema', titulo: 'Pedido novo no site', mensagem: 'O pedido 0043 chegou.', severidade: 'Media', createdAt: chegandoAgora(), lida: false })
   await painel(pagina).getByRole('button', { name: 'Atualizar avisos', exact: true }).click()
   await painel(pagina).locator('[data-aviso="n1"][class*="chegou"]').waitFor({ timeout: 3000 })
   await pagina.waitForFunction(() => window.__balancou === true, null, { timeout: 3000 })
@@ -381,7 +389,7 @@ try {
 
   // 8f. A consulta sozinha (a de 30 s, aqui pela volta à aba do navegador) não tira o foco de quem está no sino.
   await sinoBanca.focus()
-  estado.naoLidas.unshift({ id: 'n2', tipo: 'Sistema', titulo: 'Mesa 4 pediu a conta', mensagem: 'Pedido 0044.', severidade: 'Media', createdAt: new Date().toISOString(), lida: false })
+  estado.naoLidas.unshift({ id: 'n2', tipo: 'Sistema', titulo: 'Mesa 4 pediu a conta', mensagem: 'Pedido 0044.', severidade: 'Media', createdAt: chegandoAgora(), lida: false })
   await pagina.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await painel(pagina).locator('[data-aviso="n2"]').waitFor({ timeout: 3000 })
   await pagina.waitForTimeout(100)
@@ -443,11 +451,22 @@ try {
 
   // 9c. Ctrl+clique abre noutra aba: lê, mas o painel fica aberto, esta aba não troca de tela e o foco, com o link fora
   //     da lista, vai para o próximo não lido, não para o body.
-  const abaNova = destinos.context.waitForEvent('page', { timeout: 3000 }).catch(() => null)
+  //     #3497: a aba se confere no navegador, pelos alvos do DevTools, e não pelo evento `page` do Playwright. No 1.62.1,
+  //     se a aba nova responde o primeiro Page.getFrameTree com a URL ainda vazia, ele espera um Page.frameNavigated que
+  //     não veio, e o evento não saiu nem em 25 s, com a aba aberta e carregada. Por isso o prazo da #3413 não resolveu.
+  const ESPERA_ABA_MS = 10000
+  const alvos = await browser.newBrowserCDPSession()
+  const abasDoNavegador = async () => (await alvos.send('Target.getTargets')).targetInfos.filter((alvo) => alvo.type === 'page')
+  const jaAbertas = new Set((await abasDoNavegador()).map((alvo) => alvo.targetId))
+  const enderecoDaAba = `${origem}/#/m/producao/perdas`
   await linha('e3').getByRole('link', { name: 'Produto Vencido', exact: true }).click({ modifiers: ['Control'] })
-  const outra = await abaNova
-  assert.ok(outra, 'o Ctrl+clique não abriu outra aba: o clique foi barrado')
-  await outra.close()
+  let outra
+  for (const fim = Date.now() + ESPERA_ABA_MS; !outra && Date.now() < fim; await new Promise((r) => setTimeout(r, 50))) {
+    outra = (await abasDoNavegador()).find((alvo) => !jaAbertas.has(alvo.targetId) && alvo.url === enderecoDaAba)
+  }
+  assert.ok(outra, `o Ctrl+clique não abriu ${enderecoDaAba} noutra aba em ${ESPERA_ABA_MS / 1000} s: veja se o abrirDestino do SinoDaSessao passou a chamar preventDefault com Ctrl`)
+  await alvos.send('Target.closeTarget', { targetId: outra.targetId })
+  await alvos.detach()
   assert.ok(await painel(pd).isVisible(), 'o Ctrl+clique fechou o painel desta aba')
   assert.equal(await pd.evaluate(() => location.hash), '#/m/producao/estoque', 'o Ctrl+clique trocou a tela desta aba')
   assert.ok(await gravou('PATCH e3'), 'o Ctrl+clique também lê o aviso')
@@ -458,7 +477,7 @@ try {
 
   // 9e. Na aba Todas o aviso lido continua na lista: Ctrl+Enter no link lê e o foco fica no mesmo link, sem pular de
   //     linha (o teclado não perde o lugar).
-  estado.naoLidas.unshift({ ...DE_VERDADE[0], id: 'e4', titulo: 'Farinha acabando', lida: false, createdAt: new Date().toISOString() })
+  estado.naoLidas.unshift({ ...DE_VERDADE[0], id: 'e4', titulo: 'Farinha acabando', lida: false, createdAt: chegandoAgora() })
   await painel(pd).getByRole('tab', { name: /^Todas/ }).click()
   const linkE4 = linha('e4').getByRole('link', { name: 'Farinha acabando', exact: true })
   await linkE4.waitFor({ timeout: 3000 })

@@ -107,7 +107,9 @@ confere('o dia escolhido é estado local reiniciado com a data da comanda, vazia
   const seletor = semComentarios(ler('features/ficha-cliente/SeletorJanelaApi.jsx'))
   assert.ok(corpoDe(seletor, 'SeletorJanelaApi').includes("dataInicial = ''"))
   assert.ok(tagDe(seletor, 'EscolhaRascunho').includes('dataInicial={dataInicial}'))
-  assert.ok(corpoDe(seletor, 'EscolhaRascunho').includes('const [data, setData] = useState(dataInicial)'))
+  // #3537: `null` = nada digitado; aí o campo mostra a data da janela da própria comanda (vazio sem janela).
+  assert.ok(corpoDe(seletor, 'EscolhaRascunho').includes('const [data, setData] = useState(dataInicial || null)'))
+  assert.ok(corpoDe(seletor, 'EscolhaRascunho').includes("value={data ?? dataNoCampo('', pedido.janela)}"))
 })
 
 // --- 3. Modelos aprovados só com a API ----------------------------------------------------

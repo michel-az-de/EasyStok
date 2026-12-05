@@ -151,3 +151,21 @@ A spec `docs/plan/relacionamento-cliente-3237.md` (issue mãe #3237) muda uma pe
 - O critério de abandono da seção 9 continua valendo.
 
 O resto desta spec segue como está.
+
+## 15. Emenda (#3537, 30/11/2026)
+
+Pedido do Felipe (30/11): Novo pedido em tela cheia. Muda esta spec no que segue; o resto continua valendo, em especial os princípios da seção 3 e a seção 8.
+
+- Um formulário único substitui a janela em 5 passos (seções 5 e 6). Desde 01/12/2026, em Pedidos e a partir de Clientes ele abre como página dentro do Console, com o menu e o topo à vista, e aparece inteiro antes de escolher o cliente; no Atendimento continua em diálogo de tela cheia. A hash não muda e o rascunho por cliente continua. O que for montado antes do cliente fica guardado à parte e só entra em quem for escolhido no combo dessa montagem. Ao escolher, a montagem passa inteira para esse cliente, mesmo sem itens, e deixa de ficar guardada sem cliente: se a escolha foi errada, ela fica com quem foi escolhido e é preciso montar de novo para outra pessoa. Com o cliente e sem itens, só janela, pagamento e troco ficam guardados com ele, até o primeiro item, o Descartar ou o pedido confirmado. A comanda sem itens e com escolhas vale mais que elas, e a de outro vínculo não vale. O aviso diz o que entrou, o que foi trocado, o que saiu e o que ficou. Descartar também aparece quando só há escolhas.
+- O rodapé fixo leva só a faixa, o erro, o motivo do bloqueio e o botão; as escolhas ficam no formulário. A faixa leva às linhas do pedido e o botão bloqueado, ao que falta. No computador o painel ao lado é só de conferência, sem repetir a lista; no celular ele fecha o formulário. "Alterar" foca o campo da linha.
+- Cliente por palavra-chave (nome, telefone ou documento) no canto superior esquerdo. Cada opção mostra LD (lead, sem pedido) ou CL (cliente). Escolher carrega dados e endereços; o endereço escolhido segue como `enderecoId`.
+- Salvar o cadastro lê o detalhe antes e preserva e-mail, documento e observações. Conflito (409) não gera pedido.
+- Itens no cardápio com foto, porções com preço e disponibilidade (componente da #3536). Item indisponível aparece e não soma; a porção não troca sozinha. O preço do prato é o da porção que o "+" soma, e cada linha mostra o seu valor na conferência e no pedido registrado.
+- Só entrega; retirada fica fora. Escolher a janela preenche a data.
+- A tela só afirma o que é verdade: sem cliente nada fica "carregando", e o frete só diz "Calculando…" com cálculo em curso.
+- Cadastro sem celular pede o celular. Pedido em andamento mostra o motivo e barra o novo. O aviso "Ficaram de fora do pedido" cita o que está guardado naquela hora e some quando a montagem volta. Depois de um Registrar sem confirmação ele não aparece, porque o pedido que chega pode ser o desta montagem. Sem confirmação, um pedido já entregue ou cancelado nunca conta como o novo: a montagem fica e nada é recebido nele. Um pedido aberto achado na releitura também não conta no Novo pedido, porque pode ser um antigo: a tela pede para conferir o número e os itens, e não recebe, não manda recibo nem apaga o rascunho (no Atendimento, segue a regra do #1683). Depois de um POST confirmado, toda releitura confere o id que ele devolveu. O pedido só sai se a comanda, a conversa e a tela forem da mesma pessoa. O prato avulso mostra o tamanho quando o nome não termina com ele. No cartão com tamanhos agrupados, o estado é o do primeiro tamanho com saldo; sem nenhum, o do primeiro que ainda vende.
+- Comanda aberta: a tela avisa e oferece usar ou descartar (descarte pela #3538). A comanda usada é descartada depois do registro.
+- A cozinha mantém a regra de pagamento. "Pago agora" toma o lugar da forma de pagamento, gera o pedido como pago na entrega, com a mesma chave, e lança o recebimento na forma escolhida uma única vez.
+- Aviso ao cliente só com telefone: link de pagamento no online, recibo em PDF nos demais.
+- Ao gerar: recibo e canhoto imprimíveis, com a situação na cozinha e na agenda. O pagamento aparece acima do aviso ao cliente, há uma ação principal por estado e o recibo que falhou fica com cara de pendência. Lead vira cliente ao gerar (regra na API, #3538).
+- O aviso à equipe com o link do pedido é da #3539.

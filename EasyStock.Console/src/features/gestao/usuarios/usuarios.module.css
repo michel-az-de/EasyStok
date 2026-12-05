@@ -108,3 +108,14 @@
 }
 
 .link { font-weight: 700; color: var(--marca); }
+
+/* #3491: o histórico fecha em colunas quando a tela é larga. */
+.historico { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); column-gap: var(--e-5); }
+/* #3491: na tela larga são duas pessoas por linha; nome, perfil e acesso em cima, ações embaixo. */
+@media (min-width: 1600px) {
+  /* Só com duas pessoas por linha a página passa de 1080 px; abaixo disso nome e ações ficariam longe. */
+  .aba { max-width: none; }
+  .pessoas { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--e-5); }
+  .pessoa { grid-column: auto; grid-template-columns: minmax(0, 1fr) 160px 180px; align-content: start; }
+  .acoes { grid-column: 1 / -1; justify-content: flex-start; }
+}

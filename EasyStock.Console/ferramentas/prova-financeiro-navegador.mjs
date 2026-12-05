@@ -101,7 +101,7 @@ const acoes = Object.fromEntries(['visualizarContasPagar', 'visualizarContasRece
 // #2813: fechamento do aparelho antigo como a API manda (chaves reais de `totals`), com valores inventados.
 const fechamentoDoAparelho = { id: 'fch-prova-1', importId: '00000000-0000-0000-0000-000000000001', dateKey: '2026-03-02', closedAt: '2026-03-02T21:30:00Z', closedBy: 'Operadora de teste', notes: null, origem: 'aparelho-legado', totals: { sold: 1234.5, in: 200, out: 50.25, balance: 1384.25, conferredBalance: null, entriesCount: 12, ordersCount: 9 } }
 let leiturasDosFechamentos = 0
-const linksDoTrilho = (moduloId, telaId) => itensDoTrilho({ permite: (id) => modulosPermitidos.has(id), acoes, fonteApi: true, simulacoes: false, onde: { moduloId, telaId } }).filter((item) => item.href).length
+const linksDoTrilho = (moduloId, telaId) => itensDoTrilho({ permite: (id) => modulosPermitidos.has(id), acoes, fonteApi: true, onde: { moduloId, telaId } }).filter((item) => item.href).length
 let modulosPermitidos = new Set(MODULOS.map(modulo => modulo.id))
 const escritas = []
 const erros = []
@@ -406,9 +406,12 @@ try {
   const cores = await page.evaluate(() => {
     const cor = (no) => getComputedStyle(no).color
     const valorDe = (rotulo) => [...document.querySelectorAll('main [class*="indicador"]')].find((no) => no.querySelector(':scope > span')?.textContent.trim() === rotulo).querySelector(':scope > strong')
-    const saida = [...document.querySelectorAll('main span')].find((no) => /^R\$\s30,00$/.test(no.textContent.trim()))
-    return { resultado: cor(valorDe('Resultado dos movimentos')), saida: cor(saida), entradas: cor(valorDe('Entradas do período')) }
+    // #3393: a linha leva o sinal ("− R$ 30,00" na saída, "+ R$ 19,00" na entrada), não só a cor.
+    const saida = [...document.querySelectorAll('main span')].find((no) => /^−\sR\$\s30,00$/.test(no.textContent.trim()))
+    const entrada = [...document.querySelectorAll('main span')].find((no) => /^\+\sR\$\s19,00$/.test(no.textContent.trim()))
+    return { resultado: cor(valorDe('Resultado dos movimentos')), saida: cor(saida), entradas: cor(valorDe('Entradas do período')), entrada: cor(entrada) }
   })
+  assert.notEqual(cores.entrada, cores.saida, '#3393: entrada e saída com cores diferentes, além do sinal')
   assert.notEqual(cores.resultado, cores.entradas, '#3331: resultado negativo não usa a tinta neutra')
   assert.equal(cores.resultado, cores.saida, '#3331: resultado negativo em cor de saída')
   await page.getByRole('navigation', { name: 'Telas de Financeiro', exact: true }).getByRole('link', { name: 'Relatórios', exact: true }).click()

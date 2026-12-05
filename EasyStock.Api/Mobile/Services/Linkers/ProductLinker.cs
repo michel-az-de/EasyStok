@@ -216,7 +216,7 @@ public sealed class ProductLinker(
                       && prato.NomePublico != null
                       && EF.Functions.ILike(prato.NomePublico.Trim(), padrao, PadraoILike.Escape)
                 select produto.Id)
-            .Distinct()
+            .Distinct().OrderBy(id => id)
             .Take(2)
             .ToListAsync();
 
@@ -249,7 +249,7 @@ public sealed class ProductLinker(
                       && prato.NomePublico != null
                       && EF.Functions.ILike(prato.NomePublico.Trim(), padrao, PadraoILike.Escape)
                 select prato)
-            .Take(2)
+            .OrderBy(p => p.Id).Take(2)
             .ToListAsync();
 
         if (pratos.Count > 1)

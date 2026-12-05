@@ -26,6 +26,7 @@ namespace EasyStock.Api.Controllers.Storefront;
 [TenantDoStorefront]
 public sealed class CheckoutController(
     CheckoutSiteUseCase checkoutSite,
+    PreviaDescontoPrimeiroPedidoUseCase previaDesconto,
     IClienteSessionRepository clienteSessionRepository,
     TimeProvider timeProvider) : EasyStockControllerBase
 {
@@ -94,7 +95,10 @@ public sealed class CheckoutController(
             Observacoes: body.Observacoes,
             IdempotencyKey: idempotencyKey,
             ContentHash: contentHash, Numero: body.Endereco?.Numero ?? body.Numero,
-            Campanha: body.Campanha);
+            Campanha: body.Campanha,
+            SubtotalItensVisto: body.SubtotalItensVisto,
+            DescontoPrimeiroPedido: body.DescontoPrimeiroPedido,
+            DescontoVisto: body.DescontoVisto / 100m);
 
         try
         {
@@ -151,7 +155,9 @@ public sealed class CheckoutController(
             JanelaId: body.JanelaId,
             DataEntrega: body.DataEntrega,
             Observacoes: body.Observacoes,
-            Campanha: body.Campanha);
+            Campanha: body.Campanha,
+            SubtotalItensVisto: body.SubtotalItensVisto,
+            DescontoPrimeiroPedido: body.DescontoPrimeiroPedido);
 
         try
         {
@@ -160,6 +166,36 @@ public sealed class CheckoutController(
             Response.GetTypedHeaders().CacheControl =
                 new CacheControlHeaderValue { NoStore = true, NoCache = true };
             return StatusCode(StatusCodes.Status201Created, result);
+        }
+        catch (Exception ex) when (TentarMapearErro(ex, out var resposta))
+        {
+            return resposta;
+        }
+    }
+
+    /// <summary>#3545: prévia pública do desconto de primeiro pedido; a elegibilidade do número só se decide no checkout.</summary>
+    [SwaggerOperation(
+        Summary = "Prévia do desconto de primeiro pedido",
+        Description = "Percentual e valor (centavos) do desconto para os pratos do carrinho; zerados com a promoção desligada ou vencida.")]
+    [ProducesResponseType(typeof(PreviaDescontoPrimeiroPedidoResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    [EnableRateLimiting("public-post")]
+    [HttpPost("desconto-primeiro-pedido")]
+    public async Task<IActionResult> PreviaDescontoPrimeiroPedido(
+        [FromRoute] string slug,
+        [FromBody] PreviaDescontoRequestBody body,
+        CancellationToken ct)
+    {
+        var items = (body?.Items ?? Array.Empty<CheckoutItemRequestBody>())
+            .Select(i => new CheckoutItemInput(i.CardapioItemId, i.Qtd))
+            .ToList();
+
+        try
+        {
+            var result = await previaDesconto.ExecuteAsync(slug, items, ct);
+            Response.GetTypedHeaders().CacheControl = new CacheControlHeaderValue { NoStore = true, NoCache = true };
+            return Ok(result);
         }
         catch (Exception ex) when (TentarMapearErro(ex, out var resposta))
         {
@@ -183,6 +219,12 @@ public sealed class CheckoutController(
                 carrinho.Type = "https://httpstatuses.com/409";
                 carrinho.Extensions["error"] = new { code = "CARRINHO_ALTERADO", message = ex.Message };
                 resposta = StatusCode(StatusCodes.Status409Conflict, carrinho);
+                return true;
+            case PrecoAlteradoCheckoutException preco:
+                resposta = StatusCode(StatusCodes.Status409Conflict, PrecoAlteradoProblema.De(preco));
+                return true;
+            case DescontoPrimeiroPedidoIndisponivelException desconto:
+                resposta = StatusCode(StatusCodes.Status409Conflict, DescontoPrimeiroPedidoProblema.De(desconto));
                 return true;
             case CheckoutEmAndamentoException:
                 Response.Headers["Retry-After"] = "2";
@@ -257,7 +299,10 @@ public sealed record CheckoutRequestBody(
     string? Observacoes = null,
     EnderecoCheckout? Endereco = null,
     string? Numero = null,
-    CampanhaInput? Campanha = null);
+    CampanhaInput? Campanha = null,
+    decimal? SubtotalItensVisto = null,
+    bool DescontoPrimeiroPedido = false,
+    int? DescontoVisto = null);
 
 public sealed record CheckoutItemRequestBody(Guid CardapioItemId, int Qtd);
 
@@ -272,4 +317,9 @@ public sealed record CheckoutGuestRequestBody(
     DateOnly? DataEntrega = null,
     string? Observacoes = null,
     EnderecoCheckout? Endereco = null,
-    CampanhaInput? Campanha = null);
+    CampanhaInput? Campanha = null,
+    decimal? SubtotalItensVisto = null,
+    bool DescontoPrimeiroPedido = false);
+
+/// <summary>Body do POST /checkout/desconto-primeiro-pedido (#3545): só os pratos, nunca telefone.</summary>
+public sealed record PreviaDescontoRequestBody(IReadOnlyList<CheckoutItemRequestBody>? Items);

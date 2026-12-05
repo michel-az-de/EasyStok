@@ -118,6 +118,139 @@ public class ComandaClienteSelecaoTests
         await nova.Should().ThrowAsync<RegraDeDominioVioladaException>();
     }
 
+    // #3478: "sem porção" e a porção padrão são a mesma; na comanda passavam como linhas diferentes e somavam 198.
+    [Fact]
+    public async Task SemPorcaoEPorcaoPadrao_SomandoMaisDe99_SaoRecusadas()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var p300 = CardapioItemVariacao.Criar(c.CardapioItem.Id, "300 g", 28m, ordemExibicao: 0, ehPadrao: true);
+        c.CardapioItem.AdicionarVariacao(p300);
+
+        var agir = () => Sut(c).SelecionarAsync(c.Storefront.EmpresaId,
+            [new(c.CardapioItemId, 99), new(c.CardapioItemId, 99, null, p300.Id)], null, CancellationToken.None);
+
+        await agir.Should().ThrowAsync<RegraDeDominioVioladaException>().WithMessage("*99*");
+    }
+
+    [Fact]
+    public async Task ComTetoDaEquipe_ASomaDoMesmoPratoPassaDe99()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var p300 = CardapioItemVariacao.Criar(c.CardapioItem.Id, "300 g", 28m, ordemExibicao: 0, ehPadrao: true);
+        c.CardapioItem.AdicionarVariacao(p300);
+
+        var selecao = await Sut(c).SelecionarAsync(c.Storefront.EmpresaId,
+            [new(c.CardapioItemId, 99), new(c.CardapioItemId, 99, null, p300.Id)], null, CancellationToken.None,
+            teto: CheckoutCoreService.QuantidadeMaximaPorItemDaEquipe);
+
+        selecao.Sum(i => i.Qtd).Should().Be(198);
+    }
+
+    [Theory]
+    [InlineData(120, true)]
+    [InlineData(9_999, true)]
+    [InlineData(10_000, false)]
+    public void Rascunho_ConfereSoOTetoTecnicoPorLinha(int quantidade, bool aceita)
+    {
+        var agir = () => ComandaClienteUseCase.Validar(new RascunhoComandaCliente([new(Guid.NewGuid(), quantidade)]));
+
+        if (aceita) agir.Should().NotThrow();
+        else agir.Should().Throw<UseCaseValidationException>();
+    }
+
+    // -- #3499: no salvar do cliente a soma por prato e porção vai até 99 ou até o que já existia --
+
+    private static ItemSelecionadoComanda Selecionado(Guid prato, int quantidade, Guid? porcao = null) =>
+        new(prato, porcao, "Lasanha", quantidade, 10m, null);
+
+    private static Task TetoDoCliente(CheckoutCoreServiceTests.Cenario c, ItemSelecionadoComanda selecionado,
+        ItemPedidoCheckout? salvo = null, Pedido? pedido = null)
+    {
+        c.CardapioRepo.GetTodosDoStorefrontAsync(c.Storefront.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<CardapioItem> { c.CardapioItem });
+        return Sut(c).ExigirTetoDoClienteAsync(c.Storefront.EmpresaId, [selecionado],
+            salvo is null ? null : [salvo], pedido, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Cliente_SemQuantidadeExistente_NaoPassaDe99()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+
+        var agir = () => TetoDoCliente(c, Selecionado(c.CardapioItemId, 100));
+
+        await agir.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*até 99.*");
+    }
+
+    [Fact]
+    public async Task Cliente_Ate99_NaoLeOCardapioCompleto()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+
+        await TetoDoCliente(c, Selecionado(c.CardapioItemId, 99));
+
+        await c.CardapioRepo.DidNotReceiveWithAnyArgs().GetTodosDoStorefrontAsync(default, default);
+    }
+
+    [Theory]
+    [InlineData(120, true)]
+    [InlineData(110, true)]
+    [InlineData(121, false)]
+    public async Task Cliente_ComRascunhoDe120_MantemOuReduz_ENaoPassa(int quantidade, bool aceita)
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+
+        var agir = () => TetoDoCliente(c, Selecionado(c.CardapioItemId, quantidade), salvo: new(c.CardapioItemId, 120));
+
+        if (aceita) await agir.Should().NotThrowAsync();
+        else await agir.Should().ThrowAsync<UseCaseValidationException>();
+    }
+
+    [Theory]
+    [InlineData(120, true)]
+    [InlineData(121, false)]
+    public async Task Cliente_ComPedidoDe120_MantemENaoSomaComORascunho(int quantidade, bool aceita)
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var pedido = PedidoCom(c, c.CardapioItemId, 120, 10m);
+
+        var comOsDois = () => TetoDoCliente(c, Selecionado(c.CardapioItemId, quantidade),
+            salvo: new(c.CardapioItemId, 120), pedido: pedido);
+        var soPedido = () => TetoDoCliente(c, Selecionado(c.CardapioItemId, quantidade), pedido: pedido);
+
+        if (aceita)
+        {
+            await comOsDois.Should().NotThrowAsync();
+            await soPedido.Should().NotThrowAsync();
+        }
+        else
+        {
+            await comOsDois.Should().ThrowAsync<UseCaseValidationException>();
+            await soPedido.Should().ThrowAsync<UseCaseValidationException>();
+        }
+    }
+
+    // A venda resolve "sem porção" pela VariacaoPadrao(): com a marcada esgotada, é a mais barata disponível.
+    [Fact]
+    public async Task Cliente_SemPorcaoNoExistente_ContaNaPorcaoDeVenda_ENaoEmprestaParaOutra()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var p300 = CardapioItemVariacao.Criar(c.CardapioItem.Id, "300 g", 28m, ordemExibicao: 0, ehPadrao: true);
+        var p800 = CardapioItemVariacao.Criar(c.CardapioItem.Id, "800 g", 62m, ordemExibicao: 1);
+        c.CardapioItem.AdicionarVariacao(p300);
+        c.CardapioItem.AdicionarVariacao(p800);
+        p300.MarcarEsgotado();
+
+        var doRascunho = () => TetoDoCliente(c, Selecionado(c.CardapioItemId, 120, p800.Id), salvo: new(c.CardapioItemId, 120));
+        var doPedido = () => TetoDoCliente(c, Selecionado(c.CardapioItemId, 120, p800.Id),
+            pedido: PedidoCom(c, c.CardapioItemId, 120, 62m));
+        var outraPorcao = () => TetoDoCliente(c, Selecionado(c.CardapioItemId, 120, p300.Id), salvo: new(c.CardapioItemId, 120));
+
+        await doRascunho.Should().NotThrowAsync();
+        await doPedido.Should().NotThrowAsync();
+        await outraPorcao.Should().ThrowAsync<UseCaseValidationException>();
+    }
+
     // ── comanda-07: o rascunho valida o que o envio valida, sem deixar o JSON crescer até o limite do servidor ──
 
     private static RascunhoComandaCliente Rascunho(string? nome = null, string? telefone = null, EnderecoCheckout? endereco = null) =>

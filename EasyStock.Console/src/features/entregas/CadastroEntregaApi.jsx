@@ -10,6 +10,7 @@ import { centavosDoTexto, dataCurtaComSemana, dataIsoNoFuso, faixaDeCep, lerMoed
 import { diaDaSemanaDaData } from '../../dominio/roteiroDoDia'
 import { JanelasDaLoja } from './JanelasDaLoja'
 import { FreteRaioDaLoja } from './FreteRaioDaLoja'
+import { DescontoPrimeiroPedido } from './DescontoPrimeiroPedido'
 import css from './entregasApi.module.css'
 import layout from './cadastroEntrega.module.css'
 
@@ -173,6 +174,7 @@ export function CadastroEntregaApi() {
 
       <section id={`${id}-painel-zonas`} className={css.secao} role="tabpanel" aria-labelledby={`${id}-zonas`} hidden={aba !== 'zonas'} tabIndex={0}>
         {freteRaio !== undefined && <FreteRaioDaLoja config={freteRaio} acoes={acoes} ocupado={enviando} />}
+        <DescontoPrimeiroPedido />
         <div className={layout.cabecalho}>
           <div><h2>Zonas de frete</h2><p className={css.apoio}>Valor e prazo por bairro ou faixa de CEP.</p></div>
           <Botao ref={zonaRef} variante="primario" icone="plus" disabled={enviando} aria-expanded={criandoZona} aria-controls={`${id}-zona-nova`} onClick={() => setCriandoZona(true)}>Nova zona</Botao>

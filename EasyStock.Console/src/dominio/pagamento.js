@@ -64,8 +64,14 @@ export function faltaPagar(pedido, cardapio) {
 // #2005 (console-19): o saldo do pedido criado no EasyStok, numa conta só: total menos o alocado (sem o
 // alocado, o recebido), em centavos exatos e nunca negativo. A Barra, a Cobrança e o Extrato liam
 // `totalApi - alocado` cada um por si, e só o Extrato arredondava.
-export const saldoApi = (pedido) =>
-  Math.max(Math.round(((pedido?.totalApi ?? 0) - (pedido?.alocadoApi ?? pedido?.totalPagoApi ?? 0)) * 100) / 100, 0)
+// #3611: com o `aReceber` do servidor (que já zera o quitado do histórico), vale ele; a conta fica para a demonstração.
+export const saldoApi = (pedido) => pedido?.aReceberApi
+  ?? Math.max(Math.round(((pedido?.totalApi ?? 0) - (pedido?.alocadoApi ?? pedido?.totalPagoApi ?? 0)) * 100) / 100, 0)
+
+// #3611: cancelar com pagamento exige a gerência. A regra é do servidor (pago, cobrança paga ou alocado, que leva o
+// cupom); a conta local só vale na demonstração, onde o campo não vem.
+export const exigeGerenciaParaCancelar = (pedido) => pedido?.exigeGerenciaApi
+  ?? ((pedido?.alocadoApi ?? pedido?.totalPagoApi) > 0 || pedido?.totalPagoApi > 0 || Boolean(pedido?.cobranca?.pagaEm))
 
 // #2005 (console-01): encomenda com o sinal pago e o resto combinado para a entrega. O que falta pagar é o
 // restante da entrega, não "item novo depois do pagamento": já estava no total quando o sinal foi cobrado.
@@ -112,6 +118,7 @@ export const pedeConfirmacaoDoSaldo = (erro) => erro?.codigo === CODIGO_SALDO_A_
 export function extratoDoPedido(pedido, { aDevolver = 0 } = {}) {
   if (!pedido?.pedidoId || typeof pedido.totalApi !== 'number') return null
   const frete = pedido.frete ?? 0
+  const desconto = pedido.desconto > 0 ? pedido.desconto : 0
   const pagamentos = [...(pedido.pagamentosApi ?? [])].sort((a, b) => (a.em ?? 0) - (b.em ?? 0))
   const recebido = pedido.totalPagoApi ?? pagamentos.reduce((soma, p) => soma + p.valor, 0)
   // O alocado do servidor reúne recebimentos, devoluções e créditos; o delta não identifica a origem.
@@ -120,13 +127,15 @@ export function extratoDoPedido(pedido, { aDevolver = 0 } = {}) {
   const cancelado = pedido.estado === 'cancelado'
   return {
     cancelado,
-    itens: Math.max(pedido.totalApi - frete, 0),
+    // #3545: o total da API já vem líquido do desconto de primeiro pedido; os itens são a soma dos pratos.
+    itens: Math.max(Math.round((pedido.totalApi - frete + desconto) * 100) / 100, 0),
+    desconto,
     frete,
     total: pedido.totalApi,
     pagamentos: pagamentos.map((p) => ({ id: p.pagamentoId, em: p.em, meio: p.meio, valor: p.valor, ...(p.autorNome ? { autorNome: p.autorNome } : {}) })),
     ajuste: Math.round((pago - recebido) * 100) / 100,
     pago,
-    saldo: cancelado ? 0 : saldoApi({ totalApi: pedido.totalApi, alocadoApi: pago }),
+    saldo: cancelado ? 0 : saldoApi({ totalApi: pedido.totalApi, alocadoApi: pago, aReceberApi: pedido.aReceberApi }),
     aDevolver: cancelado && aDevolver > 0 ? aDevolver : 0,
   }
 }

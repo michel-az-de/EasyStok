@@ -19,7 +19,9 @@ public sealed record ConversaAbertaEvent(Guid ConversaId, Guid? ClienteId)
 }
 
 /// <summary>Enfileirado no outbox quando a dona encerra a conversa pelo console (S42).</summary>
-public sealed record ConversaEncerradaEvent(Guid ConversaId, Guid? ClienteId)
+/// <remarks>#3513: <c>DespedidaNoConsole</c> diz que o modal do console já decidiu a despedida (mandou o texto ou a
+/// atendente desmarcou a caixa); o servidor não despede de novo. Evento antigo, sem o campo, segue disparando.</remarks>
+public sealed record ConversaEncerradaEvent(Guid ConversaId, Guid? ClienteId, bool DespedidaNoConsole = false)
 {
     public const string TipoEvento = "conversa.encerrada";
 }
@@ -67,7 +69,7 @@ public sealed class AutomacaoConversaEncerradaHandler(ITenantContextAccessor ten
 
     protected override async Task TratarAsync(OutboxEventoIntegracao evento, CancellationToken ct)
     {
-        if (Ler<ConversaEncerradaEvent>(evento) is { } e)
+        if (Ler<ConversaEncerradaEvent>(evento) is { DespedidaNoConsole: false } e)
             await disparo.ExecuteAsync(new DisparoAutomacao(evento.EmpresaId, GatilhoAutomacao.Encerramento, e.ConversaId, e.ClienteId, null), ct);
     }
 }

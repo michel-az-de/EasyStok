@@ -6,7 +6,7 @@ import { MarcaIcone } from '../../componentes/MarcaIcone'
 import { CampoReais } from '../../componentes/CampoReais'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
-import { lerCategoriasDoPrato, lerEmbalagensDaPorcao, lerFichaDoPrato, salvarFichaDoPrato, salvarFotoDoPrato, salvarFotoDoAcervo } from '../../aplicacao/edicaoCardapio'
+import { converterCategoriasAntigas, lerAvisoDeCategoriasAntigas, lerCategoriasDoPrato, lerEmbalagensDaPorcao, lerFichaDoPrato, salvarFichaDoPrato, salvarFotoDoPrato, salvarFotoDoAcervo } from '../../aplicacao/edicaoCardapio'
 import { useMiniaturaAcervo } from '../../aplicacao/useAcervo'
 import { catalogoDeAdicionais } from '../../dominio/cardapio'
 import { fotoDoItem } from '../../dominio/vitrineCardapio'
@@ -17,6 +17,8 @@ import { corpoDasPorcoes, erroDasPorcoes, porcoesMudaram, rascunhoDasPorcoes, re
 import { EditorPorcoes } from './EditorPorcoes'
 import { porcoesPassamDoLimite } from './limitesDaPorcao'
 import { EscolherFotoDoAcervo } from './EscolherFotoDoAcervo'
+import { SugestoesDeAlergenos } from './SugestoesDeAlergenos'
+import { acrescentarAlergeno } from '../../dominio/alergenos'
 import css from './editorItem.module.css'
 
 const VAZIA = { descricao: '', ingredientes: '', alergenos: '', preparo: '', instrucao: '' }
@@ -48,7 +50,7 @@ function CampoDaFicha({ rotulo, dica, limite, children }) {
 }
 
 // Mesmo editor no Balcão e na Gestão, composto pelo App. O rascunho só fecha após a confirmação.
-export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicial }) {
+export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, focoInicial }) {
   const { fonteApi } = useAtendimento()
   const { cardapio, linhas, adicionais } = useCatalogo()
   const acoes = useAcoes()
@@ -63,6 +65,8 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
   const [comNovidade, setComNovidade] = useState(Boolean(item?.novidadeAte))
   const [secao, setSecao] = useState('')
   const [categorias, setCategorias] = useState([])
+  const [antigas, setAntigas] = useState(null)
+  const [convertendo, setConvertendo] = useState(false)
   const [embalagens, setEmbalagens] = useState([])
   const [detalhe, setDetalhe] = useState(null)
   const [ficha, setFicha] = useState(VAZIA)
@@ -102,6 +106,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
       .then(([d, categoriasLidas, embalagensLidas]) => {
         if (!vivo) return
         setCategorias(categoriasLidas)
+        if (podeEditar && !categoriasLidas.length) lerAvisoDeCategoriasAntigas().then((a) => { if (vivo) setAntigas(a) }).catch(() => {})
         setEmbalagens(embalagensLidas)
         if (d) {
           setNome(d.nome); setLinha(d.linha); setPorcao(d.porcao); setCentavos(Math.round(d.preco * 100))
@@ -115,9 +120,24 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
 
   useEffect(() => { if (erro) erroRef.current?.focus() }, [erro])
   useEffect(() => { if (confirmaSaida) confirmacaoRef.current?.focus() }, [confirmaSaida])
+  // #3563: converte as categorias antigas, relê a lista e só atualiza a categoria do prato, sem tocar no que foi digitado.
+  async function converterAntigas() {
+    setConvertendo(true)
+    try {
+      await converterCategoriasAntigas()
+      setCategorias(await lerCategoriasDoPrato())
+      if (item) setSecao((await lerFichaDoPrato(item.sku)).secaoId ?? '')
+      setAntigas(null)
+    } catch (e) { setErro(e.message) } finally { setConvertendo(false) }
+  }
   const fotoPendente = arquivo || imagemAcervo
   const fechar = () => { if (salvando) return; if (alterado || fotoPendente) setConfirmaSaida(true); else aoFechar() }
   const mudarFicha = (campo) => (e) => setFicha((atual) => ({ ...atual, [campo]: e.target.value }))
+  // #3508: o selo só acrescenta ao que está no campo; gravar continua sendo do Salvar.
+  function acrescentarAoCampo(termo) {
+    setFicha((atual) => { const novo = acrescentarAlergeno(atual.alergenos, termo); return novo == null ? atual : { ...atual, alergenos: novo } })
+    setAlterado(true)
+  }
   const resumo = porcoes.length ? resumoDoItem(porcoes) : null
   const foto = preview ?? previaAcervo.url ?? detalhe?.foto ?? fotoDoItem(item ?? {})
   const fotosDoPrato = detalhe?.fotos?.length ? detalhe.fotos : detalhe?.foto ? [detalhe.foto] : []
@@ -214,7 +234,10 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
     setSalvando(true)
     try {
       if (fonteApi) {
-        const salvoId = await salvarFichaDoPrato(id, dados)
+        let salvoId = id
+        // #3510: gravado, ou sem resposta: o que a lista leu deste prato não vale mais.
+        try { salvoId = await salvarFichaDoPrato(id, dados) }
+        finally { if (salvoId) aoGravar?.(salvoId) }
         setId(salvoId)
         // Uma porção nova recebe id no servidor. Nunca reenviar id:null após falha de foto.
         setPrecisaReler(true)
@@ -286,6 +309,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
               <div className={css.dupla}>
                 <CampoDaFicha rotulo="Linha de produto"><select value={linha} onChange={(e) => setLinha(e.target.value)}>{Object.entries(linhas).map(([chave, l]) => <option key={chave} value={chave}>{l.rotulo}</option>)}</select></CampoDaFicha>
                 {fonteApi && <CampoDaFicha rotulo="Categoria no cardápio"><select value={secao} onChange={(e) => setSecao(e.target.value)}><option value="">Sem categoria</option>{categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></CampoDaFicha>}
+                {fonteApi && antigas && !categorias.length && <div><p>{antigas.titulo}: {antigas.nomes.join(', ')}.</p><Botao disabled={convertendo} onClick={converterAntigas}>{convertendo ? 'Convertendo…' : antigas.botao}</Botao></div>}
               </div>
             </section>
             <section className={css.secao}>
@@ -302,6 +326,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
               <p className={css.ajuda}>Use estes detalhes para responder às dúvidas do cliente.</p>
               <CampoDaFicha rotulo="Ingredientes" limite={500}><textarea rows={2} value={ficha.ingredientes} onChange={mudarFicha('ingredientes')} /></CampoDaFicha>
               <CampoDaFicha rotulo="Alérgenos" dica="Informe os ingredientes e riscos de contato cruzado confirmados pela cozinha." limite={200}><input value={ficha.alergenos} onChange={mudarFicha('alergenos')} placeholder="Ex.: trigo, leite e ovos" /></CampoDaFicha>
+              <SugestoesDeAlergenos produtoId={fonteApi ? detalhe?.produtoId : null} ingredientes={ficha.ingredientes} texto={ficha.alergenos} aoAcrescentar={acrescentarAoCampo} />
               <CampoDaFicha rotulo="Tempo de preparo, em minutos"><input type="number" min={1} max={1440} step={1} required={detalhe?.tempoPreparoMinutos != null} value={ficha.preparo} onChange={mudarFicha('preparo')} placeholder="Usa o tempo padrão da loja" /></CampoDaFicha>
               {linha === 'casa' && <CampoDaFicha rotulo="Como finalizar em casa" limite={500}><textarea rows={3} value={ficha.instrucao} onChange={mudarFicha('instrucao')} placeholder="Tempo, temperatura e modo de preparo." /></CampoDaFicha>}
             </section>

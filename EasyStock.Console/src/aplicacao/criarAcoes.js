@@ -12,11 +12,16 @@ import { criarAcoesDaTela } from './acoes/locais'
 // vêm de `src/demonstracao/`, que o build de produção não carrega. Ver `infra/demonstracao.js`.
 export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotificacaoDoNavegador, guardarRascunhoJa }) {
   return {
-    ajustarQuantidade: (id, sku, delta) => despachar({
-      tipo: acao.AJUSTAR_QUANTIDADE, id, sku, delta, alertaId: proximoId('alerta'),
+    // #3531: `chave` é a da linha (`chaveDaLinha`), não o sku: o mesmo prato pode ter mais de uma.
+    ajustarQuantidade: (id, chave, delta) => despachar({
+      tipo: acao.AJUSTAR_QUANTIDADE, id, chave, delta, alertaId: proximoId('alerta'),
       agora: agoraRef.current,
     }),
-    ajustarObservacao: (id, sku, texto) => despachar({ tipo: acao.AJUSTAR_OBSERVACAO, id, sku, texto }),
+    definirQuantidade: (id, chave, para) => despachar({
+      tipo: acao.AJUSTAR_QUANTIDADE, id, chave, para, alertaId: proximoId('alerta'),
+      agora: agoraRef.current,
+    }),
+    ajustarObservacao: (id, chave, texto) => despachar({ tipo: acao.AJUSTAR_OBSERVACAO, id, chave, texto }),
     mudarFiltro: (chave, valor) => despachar({ tipo: acao.MUDAR_FILTRO, chave, valor }),
     definirRascunho: (id, texto) => despachar({ tipo: acao.DEFINIR_RASCUNHO, id, texto }),
     // #1577: texto do campo de escrever, que chega na pausa da digitação. `ja` é a tela saindo (401, Hall,
@@ -25,7 +30,7 @@ export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotifica
       despachar({ tipo: acao.DEFINIR_RASCUNHO, ...despacho, doCampo: true, adotar: desmontando })
       if (ja) guardarRascunhoJa?.(despacho)
     },
-    removerItem: (id, sku) => despachar({ tipo: acao.REMOVER_ITEM, id, sku }),
+    removerItem: (id, chave) => despachar({ tipo: acao.REMOVER_ITEM, id, chave }),
     fecharAlerta: (alertaId) => despachar({ tipo: acao.FECHAR_ALERTA, alertaId }),
     trocarModoAgente: (modo) => despachar({ tipo: acao.TROCAR_MODO_AGENTE, modo }),
     limparAgente: () => despachar({ tipo: acao.AGENTE_LIMPOU }),
@@ -47,8 +52,8 @@ export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotifica
       despachar({ tipo: acao.RECONFERIR_PESSOA_COMANDA, id, identidade })
       return { ok: true }
     },
-    adicionarItem: (id, item) => despachar({
-      tipo: acao.ADICIONAR_ITEM, id, item, numeroPedido: proximoNumeroPedido(), alertaId: proximoId('alerta'),
+    adicionarItem: (id, item, qtd, obs) => despachar({
+      tipo: acao.ADICIONAR_ITEM, id, item, qtd, obs, numeroPedido: proximoNumeroPedido(), alertaId: proximoId('alerta'),
       agora: agoraRef.current,
     }),
     // Rodada 12 (issue #13): "Alterar forma de pagamento". Emite a cobrança

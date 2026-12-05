@@ -1,6 +1,6 @@
 /* Consulta e edição do cadastro S45, sem alterar os painéis de despacho. */
 .cadastro { gap: var(--e-4); }
-:global(main):has(.cadastro) :global(h1) { margin-bottom: var(--e-3); }
+:global(main):has(.cadastro) :global(h1) { margin-bottom: var(--e-1); }
 .cadastro [hidden] { display: none; }
 .cadastro [role='tabpanel'] { min-width: 0; }
 .cadastro [role='tabpanel']:focus-visible { outline: var(--b-2) solid var(--marca); outline-offset: var(--e-1); }

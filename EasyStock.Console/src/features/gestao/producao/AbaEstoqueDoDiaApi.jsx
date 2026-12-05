@@ -125,7 +125,7 @@ export function AbaEstoqueDoDiaApi() {
     setLancandoPerda(true)
     try { if (await estoque.registrarPerda(lote)) setPerdaDoLote(null) } finally { setLancandoPerda(false) }
   }
-  // Ao abrir a confirmação, o foco vai para "Manter lote"; ao cancelar, volta ao "Registrar perda".
+  // Ao abrir a confirmação, o foco vai para "Manter lote"; ao cancelar, volta ao "Lançar perda do lote".
   const perdaAnterior = useRef(null)
   useEffect(() => {
     const anterior = perdaAnterior.current
@@ -316,7 +316,7 @@ export function AbaEstoqueDoDiaApi() {
                             <div className={tabela.acoes}>
                               {podeRegistrarPerda(l) && (
                                 <Botao id={`perda-${l.itemEstoqueId}`} variante="secundario" icone="lixeira" disabled={lancandoPerda}
-                                  aria-label={`Registrar perda do lote ${l.codigo ?? ''} de ${l.prato}`} onClick={() => abrirPerda(l.itemEstoqueId)}>Registrar perda</Botao>
+                                  aria-label={`Lançar perda do lote ${l.codigo ?? ''} de ${l.prato}`} onClick={() => abrirPerda(l.itemEstoqueId)}>Lançar perda do lote</Botao>
                               )}
                               {podeReimprimir(l) && (
                                 <Botao variante="secundario" icone="printer" disabled={impressao !== null && !impressao.folha && !impressao.erro}

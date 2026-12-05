@@ -1,4 +1,6 @@
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Services.Pedidos;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Application.UseCases.ListarPedidosCliente;
 using Microsoft.Extensions.Time.Testing;
 
@@ -81,5 +83,65 @@ public class ListarPedidosSinaisDaLinhaTests
         linha.Atrasado.Should().BeNull();
         linha.SituacaoDesde.Should().BeNull();
         await resumo.DidNotReceiveWithAnyArgs().SinaisAsync(default, default!, default);
+    }
+
+    [Fact]
+    public async Task LinhaDizSeCancelarExigeGerencia_PelaRegraDoCancelamento()
+    {
+        // #3611: a lista olhava só o total pago; o pedido pago só com cupom mostrava "Cancelar" e o servidor recusava.
+        var empresaId = Guid.NewGuid();
+        var soCupom = Pedido.Criar(empresaId);
+        var cobrancaPaga = Pedido.Criar(empresaId);
+        var cupomDevolvido = Pedido.Criar(empresaId);
+        var semNada = Pedido.Criar(empresaId);
+        var semSinal = Pedido.Criar(empresaId);
+        var repo = Substitute.For<IPedidoRepository>();
+        repo.GetByEmpresaAsync(empresaId, 1, 20, Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>(), Arg.Any<DateTime?>(),
+                Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>())
+            .Returns((new[] { soCupom, cobrancaPaga, cupomDevolvido, semNada, semSinal }.AsEnumerable(), 5));
+        var resumo = Substitute.For<IPedidosResumoQuery>();
+        resumo.SinaisAsync(empresaId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, SinaisDoPedido>
+            {
+                [soCupom.Id] = new(null, null, Saldo: Saldo(cupom: 13m)),
+                [cobrancaPaga.Id] = new(null, null, CobrancaPaga: true),
+                [cupomDevolvido.Id] = new(null, null, Saldo: Saldo(cupom: 13m, convertido: 13m)),
+                [semNada.Id] = new(null, null),
+            });
+
+        var lista = await new ListarPedidosUseCase(repo, resumo, new FakeTimeProvider(new DateTimeOffset(Agora))).ExecuteAsync(new ListarPedidosQuery(empresaId, ComSinais: true));
+
+        lista.Items.Select(i => i.ExigeGerenciaParaCancelar).Should().Equal(true, true, false, false, null);
+    }
+    private static SaldoFinanceiroComanda Saldo(decimal recebido = 0m, decimal devolvido = 0m, decimal convertido = 0m, decimal cupom = 0m) =>
+        new(recebido, devolvido, convertido, cupom, 0m);
+
+    [Fact]
+    public async Task LinhaDizQuantoFaltaReceber_PelaContaDoSaldo()
+    {
+        // #3615: a linha fazia total menos pago; o pedido de 33 com cupom de 13 mostrava "Falta 33" e a Ficha "Falta 20".
+        var empresaId = Guid.NewGuid();
+        Pedido ComTotal(decimal total) { var p = Pedido.Criar(empresaId); p.Total = Dinheiro.FromDecimal(total); return p; }
+        var soCupom = ComTotal(33m);
+        var devolvido = ComTotal(33m);
+        devolvido.Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = devolvido.Id, Metodo = "pix", Valor = 33m, PagoEm = Agora });
+        var semSinal = ComTotal(33m);
+        var repo = Substitute.For<IPedidoRepository>();
+        repo.GetByEmpresaAsync(empresaId, 1, 20, Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<DateTime?>(), Arg.Any<DateTime?>(),
+                Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<string?>())
+            .Returns((new[] { soCupom, devolvido, semSinal }.AsEnumerable(), 3));
+        var resumo = Substitute.For<IPedidosResumoQuery>();
+        resumo.SinaisAsync(empresaId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, SinaisDoPedido>
+            {
+                [soCupom.Id] = new(null, null, Saldo: Saldo(cupom: 13m)),
+                // Recebeu 33 e devolveu 33: falta tudo de novo; o pagamento segue na lista, então cancelar pede a gerência.
+                [devolvido.Id] = new(null, null, Saldo: Saldo(recebido: 33m, devolvido: 33m)),
+            });
+
+        var lista = await new ListarPedidosUseCase(repo, resumo, new FakeTimeProvider(new DateTimeOffset(Agora))).ExecuteAsync(new ListarPedidosQuery(empresaId, ComSinais: true));
+
+        lista.Items.Select(i => i.AReceber).Should().Equal(20m, 33m, null);
+        lista.Items[1].ExigeGerenciaParaCancelar.Should().BeTrue("houve pagamento: a mesma regra do cancelamento");
     }
 }

@@ -36,7 +36,10 @@ public sealed record CheckoutCoreInput(
     PrazoPreparoCheckout? Prazo = null,
     string? Numero = null,
     DadosEnderecoEntrega? EnderecoEntrega = null, decimal? FreteCombinado = null,
-    CampanhaInput? Campanha = null, OrigemAnuncio? OrigemDaConversa = null);
+    CampanhaInput? Campanha = null, OrigemAnuncio? OrigemDaConversa = null,
+    decimal? SubtotalItensVisto = null,
+    int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem,
+    string? DescontoPrimeiroPedidoChave = null, decimal? DescontoVisto = null);
 
 /// <summary>
 /// Parâmetros do prazo mínimo (S16, RN-21): com eles o núcleo recusa a janela cujo início seja antes de
@@ -60,7 +63,11 @@ public sealed record PedidoReservado(
     IReadOnlyList<DomainPedidoItem> Itens,
     DomainPedidoItem ItemFrete,
     decimal Total,
-    JanelaEntrega? Janela = null);
+    JanelaEntrega? Janela = null)
+{
+    /// <summary>#3478: só vira verdadeiro quando o cancelamento por cobrança que falhou ficou gravado.</summary>
+    public bool ReservaDesfeita { get; set; }
+}
 
 /// <summary>
 /// Núcleo do checkout compartilhado (S10): fases 1 e 2 do ADR-0014, as mesmas para o site
@@ -108,19 +115,26 @@ public sealed class CheckoutCoreService(
     /// <summary>Motivo do cancelamento quando a primeira cobrança do pedido não sai (#1301).</summary>
     public const string MotivoMercadoPagoIndisponivel = "mercado_pago_indisponivel";
 
-    /// <summary>Teto por item, o mesmo da comanda do cliente (<c>ComandaClienteUseCase.Validar</c>).</summary>
+    /// <summary>Motivo do cancelamento quando o link saiu e a cobrança não pôde ser gravada (#3478).</summary>
+    public const string MotivoCobrancaFalhou = "cobranca_falhou";
+
+    /// <summary>Teto das entradas do cliente por prato e porção, somando as linhas (#3478).</summary>
     public const int QuantidadeMaximaPorItem = 99;
 
+    /// <summary>#3499: o pedido lançado pela equipe no console tem só o teto técnico, na linha e na mesma soma.</summary>
+    public const int QuantidadeMaximaPorItemDaEquipe = 9_999;
+
     /// <summary>
-    /// Teto de pratos distintos por pedido, o mesmo da comanda e das janelas (50). Os pratos são lidos numa consulta
-    /// só (#1725-8): sem o teto, uma lista enorme de ids inventados viraria uma consulta enorme.
+    /// Teto de pratos distintos e de linhas por pedido, o mesmo da comanda e das janelas (50). Os pratos são lidos numa
+    /// consulta só (#1725-8): sem o teto, uma lista enorme de ids inventados viraria uma consulta enorme.
     /// </summary>
     public const int MaximoPratosDistintos = 50;
 
     /// <summary>
     /// Valida CEP e carrinho antes de qualquer consulta. Devolve o CEP só com dígitos.
     /// </summary>
-    public static string ValidarEntrada(string? cep, IReadOnlyCollection<(Guid CardapioItemId, int Qtd)>? itens)
+    public static string ValidarEntrada(string? cep, IReadOnlyCollection<(Guid CardapioItemId, int Qtd)>? itens,
+        int teto = QuantidadeMaximaPorItem)
     {
         var cepNormalizado = EnderecoBr.NormalizarCep(cep);
         if (!CepDigitosRegex.IsMatch(cepNormalizado))
@@ -128,18 +142,27 @@ public sealed class CheckoutCoreService(
 
         if (itens is null || itens.Count == 0)
             throw new RegraDeDominioVioladaException("Carrinho vazio — informe ao menos 1 item.");
+        if (itens.Count > MaximoPratosDistintos)
+            throw new RegraDeDominioVioladaException($"O pedido aceita até {MaximoPratosDistintos} linhas de itens.");
 
         foreach (var (cardapioItemId, qtd) in itens)
         {
             if (qtd <= 0)
                 throw new RegraDeDominioVioladaException(
                     "A quantidade de cada item precisa ser maior que zero.");
-            if (qtd > QuantidadeMaximaPorItem)
-                throw new RegraDeDominioVioladaException(
-                    $"A quantidade de cada item vai até {QuantidadeMaximaPorItem}.");
+            if (qtd > teto)
+                throw new RegraDeDominioVioladaException($"A quantidade de cada item vai até {teto}.");
         }
 
         return cepNormalizado;
+    }
+
+    /// <summary>#3545: o desconto gravado no pedido, para a repetição do checkout; o tenant da loja já deve estar definido.
+    /// Pedido inexistente ou de outra empresa devolve 0 (o repositório ignora o filtro, então a empresa é checada aqui).</summary>
+    public async Task<decimal> DescontoDoPedidoAsync(Guid pedidoId, Guid empresaId, CancellationToken ct)
+    {
+        var pedido = await pedidoRepository.GetByIdAsync(pedidoId, ct);
+        return pedido is not null && pedido.EmpresaId == empresaId ? pedido.Desconto : 0m;
     }
 
     /// <summary>#2928: a campanha do site, se útil, senão a origem da conversa; o pedido guarda a de quando nasceu.</summary>
@@ -154,7 +177,7 @@ public sealed class CheckoutCoreService(
 
         var sw = Stopwatch.StartNew();
 
-        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList());
+        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList(), input.TetoPorItem);
         HorizonteAgendamento.Validar(input.DataEntrega, HorarioBrasil.DataOperacional(timeProvider.GetUtcNow().UtcDateTime));
 
         // ── Resolver storefront ───────────────────────────────────────────
@@ -177,7 +200,14 @@ public sealed class CheckoutCoreService(
         var cardapioItens = await CarregarItensCardapioAsync(
             storefront.Id, input.Itens!.Select(i => i.CardapioItemId), ct);
         // M1.4b (#1531): porção de outro prato ou esgotada recusa antes de criar o pedido e ocupar a vaga.
-        ValidarItens(input.Itens!, cardapioItens);
+        ValidarItens(input.Itens!, cardapioItens, input.TetoPorItem);
+        ExigirSubtotalVisto(input.SubtotalItensVisto, input.Itens!, cardapioItens);
+
+        // #3545: o desconto pedido é validado antes de criar o pedido e ocupar a vaga. A loja já está na conexão (RLS).
+        var subtotalDosPratos = SubtotalDosItens(input.Itens!, cardapioItens);
+        var percentualDesconto = input.DescontoPrimeiroPedidoChave is null ? (decimal?)null
+            : await DescontoPrimeiroPedido.ExigirAsync(storefront, HorarioBrasil.DataOperacional(timeProvider.GetUtcNow().UtcDateTime),
+                input.DescontoPrimeiroPedidoChave, subtotalDosPratos, input.DescontoVisto, pedidoRepository, ct);
 
         ValidarEncerramentoEPrazo(janela, input.DataEntrega, input.Prazo, cardapioItens);
 
@@ -204,6 +234,10 @@ public sealed class CheckoutCoreService(
         await enderecoEntrega.RegistrarAsync(pedido,
             input.EnderecoEntrega ?? new DadosEnderecoEntrega(null, input.Numero, null, null, null, null, cep), ct);
 
+        // A chave vai no primeiro INSERT: o índice único recusa o segundo pedido do número sem deixar rascunho.
+        if (percentualDesconto is { } percentual)
+            pedido.AplicarDescontoPrimeiroPedido(subtotalDosPratos, percentual, input.DescontoPrimeiroPedidoChave!);
+
         await pedidoRepository.AddAsync(pedido, ct);
 
         var itens = await AdicionarItensAsync(pedido, input.Itens!, cardapioItens, ct);
@@ -214,7 +248,7 @@ public sealed class CheckoutCoreService(
         // 0 (coleção vazia); por isso atribuímos o Total diretamente. É o mesmo somatório
         // cobrado no MercadoPago (Fase 3), reutilizado aqui.
         // M1.4b (#1531): soma o que foi gravado em cada linha (preço da porção quando há).
-        pedido.Total = Pedido.TotalDe(itens.Select(i => i.Subtotal).Append(itemFrete.Subtotal));
+        pedido.Total = Pedido.TotalLiquidoDe(itens.Sum(i => i.Subtotal), itemFrete.Subtotal, pedido.Desconto);
         var total = pedido.Total.Valor;
         pedido.AlteradoEm = DateTime.UtcNow;
         await pedidoRepository.UpdateAsync(pedido, ct);
@@ -340,6 +374,19 @@ public sealed class CheckoutCoreService(
         itens.Sum(i => i.Qtd * PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId).Preco);
 
     /// <summary>
+    /// #3479: com o subtotal que o cliente viu, recusa antes de criar o pedido quando o cardápio já cobra outro.
+    /// Sem ele (site antigo, atendimento) nada muda. O frete fica fora da conta.
+    /// </summary>
+    public static void ExigirSubtotalVisto(
+        decimal? visto, IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens)
+    {
+        if (visto is null) return;
+        var atual = SubtotalDosItens(itens, cardapioItens);
+        if (decimal.Round(visto.Value, 2) != decimal.Round(atual, 2))
+            throw new PrecoAlteradoCheckoutException(atual);
+    }
+
+    /// <summary>
     /// Simulação do pedido (#1884): as mesmas validações e a mesma conta de <see cref="CriarPedidoComReservaAsync"/>
     /// (entrada, horizonte, frete, janela, itens, prazo), sem criar pedido, item, vaga nem cobrança. Fora da área o
     /// frete vem "a combinar" em vez de recusar. Não confere a pausa manual da loja: quem cria o pedido confere.
@@ -348,7 +395,7 @@ public sealed class CheckoutCoreService(
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList());
+        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList(), input.TetoPorItem);
         HorizonteAgendamento.Validar(input.DataEntrega, HorarioBrasil.DataOperacional(timeProvider.GetUtcNow().UtcDateTime));
         var storefront = await ResolverStorefrontAsync(input, ct);
 
@@ -366,7 +413,7 @@ public sealed class CheckoutCoreService(
         var janela = await ValidarJanelaAsync(storefront, input.JanelaId, input.DataEntrega, ct);
         var cardapioItens = await CarregarItensCardapioAsync(
             storefront.Id, input.Itens!.Select(i => i.CardapioItemId), ct);
-        ValidarItens(input.Itens!, cardapioItens);
+        ValidarItens(input.Itens!, cardapioItens, input.TetoPorItem);
         ValidarEncerramentoEPrazo(janela, input.DataEntrega, input.Prazo, cardapioItens);
 
         return new SimulacaoCheckout(
@@ -384,7 +431,7 @@ public sealed class CheckoutCoreService(
     {
         var janela = await janelaEntregaRepository.GetByIdAsync(janelaId, ct);
         if (janela is null || janela.StorefrontId != storefront.Id)
-            throw new RegraDeDominioVioladaException(JanelaIndisponivel);
+            throw new JanelaIndisponivelException(JanelaIndisponivel);
 
         var bloqueios = await bloqueioEntregaRepository.GetByStorefrontPeriodoAsync(
             storefront.Id, dataEntrega, dataEntrega, ct);
@@ -392,12 +439,12 @@ public sealed class CheckoutCoreService(
         switch (janela.MotivoEstruturalEm(dataEntrega, bloqueios))
         {
             case DisponibilidadeDaJanela.Inativa:
-                throw new RegraDeDominioVioladaException(JanelaIndisponivel);
+                throw new JanelaIndisponivelException(JanelaIndisponivel);
             case DisponibilidadeDaJanela.OutroDiaDaSemana:
-                throw new RegraDeDominioVioladaException(
+                throw new JanelaIndisponivelException(
                     $"A janela {janela.Label} não atende o dia {dataEntrega.ToString("dd/MM/yyyy", PtBr)}. Escolha outro horário.");
             case DisponibilidadeDaJanela.DiaBloqueado or DisponibilidadeDaJanela.JanelaBloqueada:
-                throw new RegraDeDominioVioladaException(
+                throw new JanelaIndisponivelException(
                     $"Não há entrega no dia {dataEntrega.ToString("dd/MM/yyyy", PtBr)}. Escolha outra data.");
         }
         return janela;
@@ -427,10 +474,10 @@ public sealed class CheckoutCoreService(
         {
             // #1506: janela já encerrada (ou data passada) nunca vale, com ou sem prazo mínimo.
             case DisponibilidadeDaJanela.JaPassou:
-                throw new RegraDeDominioVioladaException(
+                throw new JanelaIndisponivelException(
                     $"A janela {janela.Label} de {dataEntrega.ToString("dd/MM/yyyy", PtBr)} já passou. Escolha outro horário.");
             case DisponibilidadeDaJanela.AbaixoDoPrazo:
-                throw new RegraDeDominioVioladaException(JanelaAbaixoDoPrazo);
+                throw new JanelaIndisponivelException(JanelaAbaixoDoPrazo);
         }
     }
 
@@ -463,13 +510,24 @@ public sealed class CheckoutCoreService(
     }
 
     /// <summary>
-    /// Recusa, antes de criar o pedido e ocupar a vaga, porção de outro prato ou esgotada (M1.4b, #1531)
-    /// e item sem preço (#1615).
+    /// Recusa, antes de criar o pedido e ocupar a vaga, porção de outro prato ou esgotada (M1.4b, #1531),
+    /// item sem preço (#1615) e quantidade acima do teto (#3478).
     /// </summary>
-    public static void ValidarItens(IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens)
+    public static void ValidarItens(IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens,
+        int teto = QuantidadeMaximaPorItem) =>
+        ExigirTetoPorPorcao(itens.Select(i =>
+            (i.CardapioItemId, PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId).Porcao?.Id, i.Qtd)), teto);
+
+    /// <summary>
+    /// #3478: o teto vale para a soma das linhas do mesmo prato e porção. A porção chega resolvida, para "sem porção" e
+    /// a porção padrão contarem juntas.
+    /// </summary>
+    public static void ExigirTetoPorPorcao(IEnumerable<(Guid CardapioItemId, Guid? PorcaoId, int Qtd)> linhas,
+        int teto = QuantidadeMaximaPorItem)
     {
-        foreach (var i in itens)
-            PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId);
+        if (linhas.GroupBy(l => (l.CardapioItemId, l.PorcaoId))
+            .Any(g => g.Sum(l => (long)l.Qtd) > teto))
+            throw new RegraDeDominioVioladaException($"A quantidade de cada item vai até {teto}.");
     }
 
     /// <summary>

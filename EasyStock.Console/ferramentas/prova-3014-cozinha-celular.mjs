@@ -59,7 +59,7 @@ async function provar(browser, origem, modo) {
     assert.ok(secoes >= nomes.length, `[${modo}] as ${nomes.length} colunas seguem no DOM (carrossel intacto): ${secoes}`)
     const sobra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     assert.ok(sobra <= 0, `[${modo}] a página não rola na horizontal (sobra ${sobra}px)`)
-    const toque = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toque')) || 40)
+    const toque = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toque')) || 44)
     const faixa = []
     for (const n of nomes) {
       const botao = page.getByRole('button', { name: new RegExp(`^\\d+ ${n}, \\d+ pedidos?$`) })

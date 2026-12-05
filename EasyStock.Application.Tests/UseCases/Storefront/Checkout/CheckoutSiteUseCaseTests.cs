@@ -44,6 +44,7 @@ public class CheckoutSiteUseCaseTests
         public AcessoChatSite Acesso { get; }
         public ISessaoChatSiteRepository Sessoes { get; } = Substitute.For<ISessaoChatSiteRepository>();
         public ITenantFeatureFlagRepository Flags { get; } = Substitute.For<ITenantFeatureFlagRepository>();
+        public ICheckoutIdempotencyRepository Repo { get; } = Substitute.For<ICheckoutIdempotencyRepository>();
         public Guid Empresa => Core.Storefront.EmpresaId;
 
         public Cenario()
@@ -80,7 +81,7 @@ public class CheckoutSiteUseCaseTests
             });
             Core.PedidoRepo.GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
                 .Returns(ci => Core.PedidosAdicionados.FirstOrDefault(p => p.Id == ci.Arg<Guid>()));
-            var repo = Substitute.For<ICheckoutIdempotencyRepository>();
+            var repo = Repo;
             repo.GetByKeyAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
                 .Returns(ci => Registros.TryGetValue(ci.Arg<Guid>(), out var r) ? new List<CheckoutIdempotency> { r } : []);
             repo.GetByKeyHashAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -116,6 +117,32 @@ public class CheckoutSiteUseCaseTests
             [new(Core.CardapioItemId, 2)], Core.JanelaId, Core.DataEntrega);
         public IniciarCheckoutInput Logado(Guid id) => new("casa-da-baba", id, [new(Core.CardapioItemId, 2)],
             Core.JanelaId, Core.DataEntrega, "01310100", Numero: "120");
+    }
+
+    // #3478: o cliente fechava a página com o Mercado Pago respondendo; o pedido ficava sem cobrança e o reenvio com a
+    // mesma chave recebia "em andamento".
+    [Fact]
+    public async Task Pagina_fechada_durante_o_Mercado_Pago_grava_a_cobranca_e_o_reenvio_recupera_o_pedido()
+    {
+        var c = new Cenario();
+        using var pagina = new CancellationTokenSource();
+        c.Mp.CriarPreferenceAsync(Arg.Any<CriarPreferenceCommand>(), Arg.Any<CancellationToken>()).Returns(ci =>
+        {
+            pagina.Cancel();
+            ci.Arg<CancellationToken>().ThrowIfCancellationRequested();
+            return new PreferenceCriadaResult("pref", "https://mp.test/preferencia");
+        });
+        c.Repo.When(r => r.UpdateAsync(Arg.Any<CheckoutIdempotency>(), Arg.Any<CancellationToken>()))
+            .Do(ci => ci.Arg<CancellationToken>().ThrowIfCancellationRequested());
+        var chave = Guid.NewGuid();
+
+        try { await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, chave, pagina.Token); }
+        catch (OperationCanceledException) { /* a resposta se perde com a página; o que importa é o reenvio */ }
+        var reenvio = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, chave);
+
+        reenvio.LinkPagamento.Should().Be("https://mp.test/preferencia");
+        c.Core.PedidosAdicionados.Should().ContainSingle().Which.Id.Should().Be(reenvio.PedidoId);
+        c.Cobrancas.Should().ContainSingle().Which.PedidoId.Should().Be(reenvio.PedidoId);
     }
 
     [Theory]
@@ -285,6 +312,37 @@ public class CheckoutSiteUseCaseTests
         c.Core.PedidosAdicionados.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task Repeticao_com_a_mesma_chave_devolve_o_desconto_do_pedido()
+    {
+        // #3545: o replay do caminho com chat também devolve o desconto gravado no pedido (12,50), não 0.
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = c.Empresa };
+        c.Clientes.GetByIdAsync(cliente.Id, Arg.Any<CancellationToken>()).Returns(cliente);
+        var primeira = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        c.Core.PedidosAdicionados.Single().AplicarDescontoPrimeiroPedido(125m, 10m, "hash");
+
+        var repetida = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(primeira.PedidoId);
+        repetida.Desconto.Should().Be(12.50m);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Mesma_chave_pedindo_o_desconto_de_primeiro_pedido_recusa_sem_novo_pedido()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = c.Empresa };
+        c.Clientes.GetByIdAsync(cliente.Id, Arg.Any<CancellationToken>()).Returns(cliente);
+        await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        await c.UseCase.Invoking(x => x.LogadoAsync(c.Logado(cliente.Id) with { DescontoPrimeiroPedido = true }, Endereco, c.Token, key))
+            .Should().ThrowAsync<IdempotencyMismatchException>();
+        await c.UseCase.Invoking(x => x.LogadoAsync(c.Logado(cliente.Id) with { DescontoVisto = 12.5m }, Endereco, c.Token, key))
+            .Should().ThrowAsync<IdempotencyMismatchException>();
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
     /// <summary>#1719: a tentativa que falha sem criar pedido prendia a chave; a repetição ficava em "ainda processando".</summary>
     [Fact]
     public async Task Falha_de_validacao_libera_a_chave_para_a_proxima_tentativa()
@@ -309,6 +367,83 @@ public class CheckoutSiteUseCaseTests
         var nova = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
         nova.PedidoId.Should().NotBe(original.PedidoId);
         c.Core.PedidosAdicionados.Should().HaveCount(2);
+    }
+
+    /// <summary>#3597: o job reemite o link vencido do pedido do site; a repetição com a mesma chave devolvia o link morto.</summary>
+    [Fact]
+    public async Task Repeticao_depois_do_link_reemitido_devolve_o_link_novo()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        var vencida = c.Cobrancas.Single();
+        vencida.Expirar(DateTime.UtcNow);
+        var nova = CobrancaPedido.CriarOnline(c.Empresa, original.PedidoId, vencida.Valor, "pref-2", "https://mp.test/reemitido",
+            DateTime.UtcNow.AddMinutes(20), 2, DateTime.UtcNow, vencida.ConversaId);
+        c.Cobrancas.Add(nova);
+
+        var repetida = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(original.PedidoId);
+        repetida.LinkPagamento.Should().Be("https://mp.test/reemitido");
+        repetida.ExpiresIn.Should().BeInRange(1, 1200);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    /// <summary>#3597: pedido cancelado pela equipe não renasce com a mesma chave.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_cancelado_pela_equipe_nao_cria_pedido_novo()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        c.Cobrancas.Single().Expirar(DateTime.UtcNow);
+        c.Core.PedidosAdicionados.Single().Status = "cancelado";
+
+        var repetida = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(original.PedidoId);
+        repetida.ExpiresIn.Should().Be(0);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    /// <summary>#3597: pedido que a loja recusou não renasce com a mesma chave.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_recusado_pela_loja_nao_cria_pedido_novo()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var original = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+        c.Cobrancas.Single().Expirar(DateTime.UtcNow);
+        var pedido = c.Core.PedidosAdicionados.Single();
+        pedido.Status = "cancelado"; pedido.MotivoRecusa = "sem vaga";
+
+        var repetida = await c.UseCase.GuestAsync(c.Guest(), Endereco, c.Token, key);
+
+        repetida.PedidoId.Should().Be(original.PedidoId);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    /// <summary>#3597: pedido vivo com a cobrança vencida não ganha outro pedido; a validade devolvida é a real.</summary>
+    [Fact]
+    public async Task Repeticao_de_pedido_vivo_devolve_a_validade_da_cobranca_atual()
+    {
+        var c = new Cenario(); var key = Guid.NewGuid();
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = c.Empresa };
+        c.Clientes.GetByIdAsync(cliente.Id, Arg.Any<CancellationToken>()).Returns(cliente);
+        var primeira = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        var primeiraCobranca = c.Cobrancas.Single();
+        primeiraCobranca.Expirar(DateTime.UtcNow);
+        var cobranca = CobrancaPedido.CriarOnline(c.Empresa, primeira.PedidoId, primeiraCobranca.Valor, "pref-troca", "https://mp.test/troca",
+            DateTime.UtcNow.AddMinutes(10), 2, DateTime.UtcNow, primeiraCobranca.ConversaId);
+        c.Cobrancas.Add(cobranca);
+
+        var viva = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        viva.ExpiresIn.Should().BeInRange(1, 600);
+        viva.InitPointUrl.Should().Be("https://mp.test/troca");
+
+        cobranca.Expirar(DateTime.UtcNow);
+        var vencida = await c.UseCase.LogadoAsync(c.Logado(cliente.Id), Endereco, c.Token, key);
+        vencida.PedidoId.Should().Be(primeira.PedidoId);
+        vencida.ExpiresIn.Should().Be(0);
+        c.Core.PedidosAdicionados.Should().ContainSingle();
     }
 
     /// <summary>#1719: nome acima da coluna (150) virava erro interno no banco em vez de recusa.</summary>

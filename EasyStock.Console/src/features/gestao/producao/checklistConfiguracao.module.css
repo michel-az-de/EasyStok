@@ -2,9 +2,9 @@
    #2439: faixa compacta numa linha: "Configuração inicial" à esquerda e os passos separados por divisória. */
 
 .checklist {
-  display: flex; align-items: center; gap: var(--e-3) var(--e-4); flex-wrap: wrap; padding: var(--e-2) var(--e-4);
+  display: flex; align-items: center; gap: var(--e-1) var(--e-4); flex-wrap: wrap; padding: var(--e-1) var(--e-3);
   border: var(--b-1) solid var(--linha); border-radius: var(--r-2); background: var(--elevado);
-  margin-bottom: var(--e-4);
+  margin-bottom: var(--e-2);
 }
 
 .titulo {
@@ -12,7 +12,7 @@
   font-size: var(--t-apoio); font-weight: 700; color: var(--tinta);
 }
 
-.passos { display: flex; flex-wrap: wrap; gap: var(--e-2) var(--e-4); flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.passos { display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-4); flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; list-style: none; }
 
 .passo { display: flex; gap: var(--e-2); align-items: center; min-width: 0; }
 .passo + .passo { padding-left: var(--e-4); border-left: var(--b-1) solid var(--linha); }
@@ -26,7 +26,8 @@
 /* #2762: o passo concluído estala uma vez ao entrar. */
 .feito .marca { animation: global(estalar) var(--dur-media) var(--ease-pulo) both; }
 
-.texto { display: grid; gap: 0; min-width: 0; }
+/* #3490: o link do passo e o andamento na mesma linha. */
+.texto { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--e-2); min-width: 0; }
 
 .link {
   color: var(--tinta); font-size: var(--t-apoio); font-weight: 600; text-decoration: underline;
@@ -40,6 +41,6 @@
 @media (max-width: 640px) {
   .checklist { display: grid; padding: var(--e-3); }
   .titulo { padding-right: 0; border-right: 0; }
-  .passos { display: grid; gap: var(--e-3); }
+  .passos { display: grid; gap: var(--e-1); }
   .passo + .passo { padding-left: 0; border-left: 0; }
 }

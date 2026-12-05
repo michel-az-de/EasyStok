@@ -26,6 +26,7 @@ Este documento segue a opção A. Se a resposta for B, os itens E2-01 e E2-02 ca
 Caminhos do backend relativos a `C:\rep\EasyStok`; do Console, a `EasyStock.Console/src`.
 
 **E2-01 Enum e coluna `Modalidade`**
+- **FEITO na S88 (29/11, issue #3466, PR #3469):** enum, coluna `Modalidade` (int não nulo, default 0) e migração `20261129115746_AddModalidadeDoPedido`. A E2 NÃO cria segunda migração da mesma coluna; parte do que já existe.
 - `Domain/Entities/Pedido.cs:45` só tem `EnderecoEntrega`. Depois: enum `ModalidadeDoPedido { Entrega = 0, Retirada = 1 }` e propriedade `Modalidade` no `Pedido`, default Entrega.
 - Migração `Modalidade` int não nulo, default 0, com `Down` que remove a coluna. Nenhum backfill: legado fica Entrega.
 - Red: teste de domínio cria pedido de retirada e espera `Modalidade == Retirada`; falha por não existir.

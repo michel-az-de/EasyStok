@@ -20,6 +20,7 @@ const browser = await chromium.launch({ headless: true })
 const erros = []
 async function preparar({ hash = '#/', modulos = ['atendimento', 'cadastros'], atende = true, largura = 1440, altura = 900 } = {}) {
   const abertas = []
+  const buscas = []
   const contexto = await browser.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja do novo pedido' }, usuario: { id: 'tatiana', nome: 'Atendente de teste' } })))
   await contexto.route('**/api/**', async (route) => {
@@ -38,6 +39,7 @@ async function preparar({ hash = '#/', modulos = ['atendimento', 'cadastros'], a
     if (path === '/api/clientes') return ok(pessoas, { meta: { total: pessoas.length, totalCount: pessoas.length } })
     if (path === '/api/clientes/buscar') {
       const termo = (url.searchParams.get('termo') ?? '').toLowerCase()
+      buscas.push(termo)
       return ok(pessoas.filter((p) => p.nome.toLowerCase().includes(termo)))
     }
     if (path === '/api/pedidos') return ok([], { meta: { total: 0, totalCount: 0 } })
@@ -59,11 +61,12 @@ async function preparar({ hash = '#/', modulos = ['atendimento', 'cadastros'], a
   page.on('pageerror', (e) => erros.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) erros.push('console: ' + m.text()) })
   await page.goto(`${URL_CONSOLE}/${hash}`)
-  return { contexto, page, abertas }
+  return { contexto, page, abertas, buscas }
 }
 async function cardapioAbertoPara(page, nome, hashDeOrigem) {
   // #2921: o Novo pedido abre numa janela SOBRE a tela de origem; a hash não muda e não há campo de mensagem.
-  const janela = page.getByRole('dialog', { name: `Novo pedido de ${nome}` })
+  // #3537 F10: em Pedidos e Clientes o formulário é a região dentro do Console; no Balcão segue a janela (Modal).
+  const janela = page.getByRole(hashDeOrigem.includes('/atendimento/') ? 'dialog' : 'region', { name: `Novo pedido de ${nome}` })
   await janela.waitFor()
   assert.equal(await page.evaluate(() => window.location.hash), hashDeOrigem, 'a hash não muda')
   assert.equal(await janela.getByRole('textbox', { name: /mensagem/i }).count(), 0, 'sem campo de mensagem na janela')
@@ -95,20 +98,27 @@ try {
     await contexto.close()
   }
 
-  // 3. Pedidos: "Novo pedido" no cabeçalho escolhe o cliente pela busca.
+  // 3. Pedidos: "Novo pedido" no cabeçalho escolhe o cliente pela busca. #3537: a escolha é o combo da tela cheia.
   {
-    const { contexto, page, abertas } = await preparar({ hash: '#/m/cadastros/pedidos' })
+    const { contexto, page, abertas, buscas } = await preparar({ hash: '#/m/cadastros/pedidos' })
     await page.getByRole('button', { name: 'Novo pedido', exact: true }).click()
-    const escolha = page.getByRole('dialog', { name: 'Novo pedido' })
+    const escolha = page.getByRole('region', { name: 'Novo pedido', exact: true })
     await escolha.getByText('Digite ao menos 3 letras').waitFor()
-    await escolha.getByRole('searchbox', { name: 'Cliente' }).fill('zzz')
-    await escolha.getByText('Nenhum cliente ativo com este nome ou telefone.').waitFor()
-    await escolha.getByRole('searchbox', { name: 'Cliente' }).fill('bru')
-    await escolha.getByRole('button', { name: 'Novo pedido de Bruno Lima', exact: true }).waitFor()
+    const combo = escolha.getByRole('combobox', { name: 'Buscar cliente' })
+    await combo.fill('br')
+    await page.waitForTimeout(700) // passa da espera da digitação (300 ms)
+    await escolha.getByText('Digite ao menos 3 letras').waitFor()
+    assert.equal(await escolha.getByRole('listbox').count(), 0, 'com 2 letras não abre lista')
+    assert.deepEqual(buscas, [], 'com menos de 3 letras nada é consultado')
+    await combo.fill('zzz')
+    await escolha.getByText('Nenhum cliente ativo com esta busca.').waitFor()
+    await combo.fill('bru')
+    await escolha.getByRole('option', { name: /Bruno Lima/ }).waitFor()
+    assert.deepEqual(buscas, ['zzz', 'bru'])
     await page.screenshot({ path: `${pasta}/pedidos-escolher-1440.png` })
-    await escolha.getByRole('button', { name: 'Novo pedido de Bruno Lima', exact: true }).click()
+    await escolha.getByRole('option', { name: /Bruno Lima/ }).click()
     await cardapioAbertoPara(page, 'Bruno Lima', '#/m/cadastros/pedidos')
-    assert.equal(await page.getByRole('dialog', { name: 'Novo pedido', exact: true }).count(), 0, 'a escolha fecha')
+    assert.equal(await page.getByRole('region', { name: 'Novo pedido', exact: true }).count(), 0, 'a escolha sem cliente deu lugar ao formulário do cliente')
     assert.deepEqual(abertas, ['cli-1'])
     await contexto.close()
   }
@@ -130,9 +140,9 @@ try {
   {
     const { contexto, page } = await preparar({ hash: '#/m/cadastros/pedidos', largura: 390, altura: 844 })
     await page.getByRole('button', { name: 'Novo pedido', exact: true }).click()
-    const escolha = page.getByRole('dialog', { name: 'Novo pedido' })
-    await escolha.getByRole('searchbox', { name: 'Cliente' }).fill('ana')
-    await escolha.getByRole('button', { name: 'Novo pedido de Ana Paula', exact: true }).waitFor()
+    const escolha = page.getByRole('region', { name: 'Novo pedido', exact: true })
+    await escolha.getByRole('combobox', { name: 'Buscar cliente' }).fill('ana')
+    await escolha.getByRole('option', { name: /Ana Paula/ }).waitFor()
     const larguraDaPagina = await page.evaluate(() => document.documentElement.scrollWidth)
     assert.ok(larguraDaPagina <= 390, `sem rolagem lateral: ${larguraDaPagina}`)
     await page.screenshot({ path: `${pasta}/pedidos-escolher-390.png` })

@@ -459,4 +459,62 @@ public class StorefrontTests
 
         act.Should().Throw<RegraDeDominioVioladaException>();
     }
+
+    // -- #3545: desconto de primeiro pedido --------------------------------
+
+    [Fact]
+    public void DescontoPrimeiroPedido_nasce_desligado()
+    {
+        var s = NovoStorefrontValido();
+
+        s.DescontoPrimeiroPedidoPercentual.Should().BeNull();
+        s.DescontoPrimeiroPedidoAte.Should().BeNull();
+        s.DescontoPrimeiroPedidoVigenteEm(new DateOnly(2026, 12, 1)).Should().BeNull();
+    }
+
+    [Fact]
+    public void DefinirDescontoPrimeiroPedido_sem_data_limite_vale_sempre()
+    {
+        var s = NovoStorefrontValido();
+
+        s.DefinirDescontoPrimeiroPedido(10m, null);
+
+        s.DescontoPrimeiroPedidoVigenteEm(new DateOnly(2030, 1, 1)).Should().Be(10m);
+    }
+
+    [Fact]
+    public void DescontoPrimeiroPedidoVigenteEm_inclui_o_ultimo_dia_e_nega_o_seguinte()
+    {
+        var s = NovoStorefrontValido();
+        s.DefinirDescontoPrimeiroPedido(10m, new DateOnly(2026, 12, 25));
+
+        s.DescontoPrimeiroPedidoVigenteEm(new DateOnly(2026, 12, 25)).Should().Be(10m);
+        s.DescontoPrimeiroPedidoVigenteEm(new DateOnly(2026, 12, 26)).Should().BeNull();
+    }
+
+    [Fact]
+    public void DefinirDescontoPrimeiroPedido_com_percentual_nulo_desliga_e_zera_a_data()
+    {
+        var s = NovoStorefrontValido();
+        s.DefinirDescontoPrimeiroPedido(10m, new DateOnly(2026, 12, 25));
+
+        s.DefinirDescontoPrimeiroPedido(null, new DateOnly(2026, 12, 25));
+
+        s.DescontoPrimeiroPedidoPercentual.Should().BeNull();
+        s.DescontoPrimeiroPedidoAte.Should().BeNull();
+        s.DescontoPrimeiroPedidoVigenteEm(new DateOnly(2026, 12, 1)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public void DefinirDescontoPrimeiroPedido_recusa_percentual_fora_de_zero_a_cem(int percentual)
+    {
+        var s = NovoStorefrontValido();
+
+        var act = () => s.DefinirDescontoPrimeiroPedido(percentual, null);
+
+        act.Should().Throw<RegraDeDominioVioladaException>();
+    }
 }

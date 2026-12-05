@@ -128,6 +128,22 @@ public sealed class VagaOcupadaRepository(EasyStockDbContext db) : IVagaOcupadaR
         return true;
     }
 
+    public async Task<bool> ReativarPorPedidoAsync(Guid pedidoId, string motivoLiberacao, CancellationToken ct = default)
+    {
+        var doPedido = db.VagasOcupadas.IgnoreQueryFilters().Where(v => v.PedidoId == pedidoId);
+        if (await doPedido.AnyAsync(v => v.LiberadoEm == null, ct)) return false;
+
+        var vaga = await doPedido
+            .Where(v => v.MotivoLiberacao == motivoLiberacao)
+            .OrderByDescending(v => v.LiberadoEm)
+            .FirstOrDefaultAsync(ct);
+
+        if (vaga is null) return false;
+
+        vaga.Reativar();
+        return true;
+    }
+
     public async Task<IReadOnlyDictionary<(Guid JanelaId, DateOnly Data), int>> ContarPorJanelaPeriodoAsync(
         IReadOnlyList<Guid> janelaIds,
         DateOnly dataInicio,

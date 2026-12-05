@@ -52,6 +52,17 @@ public class ObterPedidoDetalhesAReceberTests
         (await DetalheAsync(f, comSaldos: false)).AReceber.Should().Be(f.Pedido.AReceberPelosPagamentos).And.Be(100m);
     }
 
+    [Theory]
+    [InlineData(10, 10)]
+    [InlineData(0, 0)]
+    public async Task Detalhe_traz_o_desconto_do_pedido_ou_zero(int percentual, int esperado)
+    {
+        var f = PedidoDeCem();
+        if (percentual > 0) f.Pedido.AplicarDescontoPrimeiroPedido(100m, percentual, "chave");
+
+        (await DetalheAsync(f, comSaldos: false)).Desconto.Should().Be(esperado);
+    }
+
     [Fact]
     public async Task Detalhe_traz_o_endereco_de_entrega()
     {

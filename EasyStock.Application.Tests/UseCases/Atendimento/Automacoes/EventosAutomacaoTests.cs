@@ -100,4 +100,50 @@ public class EventosAutomacaoTests
         tenant.Received(1).SetCurrentTenant(_empresaId);
         await pedidos.DidNotReceiveWithAnyArgs().GetByIdAsync(default, default);
     }
+
+    // #3513: o flag do comando chega ao evento publicado (sem ele o handler volta a despedir).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EncerrarPublicaODespedidaNoConsoleDoComando(bool noConsole)
+    {
+        var conversas = Substitute.For<IConversaRepository>();
+        var publicador = Substitute.For<IPublicadorEventoIntegracao>();
+        var aberta = Conversa.Abrir(_empresaId, "5511988887777", DateTime.UtcNow);
+        conversas.ObterPorIdComLockAsync(_empresaId, aberta.Id, Arg.Any<CancellationToken>()).Returns(aberta);
+
+        await new GerenciarConversaAtendimentoUseCase(conversas, new FakeUnitOfWork(), publicador)
+            .EncerrarAsync(new AcaoConversaCommand(_empresaId, Guid.NewGuid(), aberta.Id, DespedidaNoConsole: noConsole));
+
+        await publicador.Received(1).PublicarAsync(_empresaId, ConversaEncerradaEvent.TipoEvento, "Conversa", aberta.Id,
+            Arg.Is<ConversaEncerradaEvent>(e => e.DespedidaNoConsole == noConsole), Arg.Any<int>(), Arg.Any<string?>(),
+            Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    // #3513: o console decidiu a despedida no modal (mandou o texto ou desmarcou a caixa); o servidor não despede de novo.
+    [Fact]
+    public async Task EncerramentoDecididoNoConsoleNaoDisparaADespedida()
+    {
+        var tenant = Substitute.For<ITenantContextAccessor>();
+        // Disparo nulo: se o handler tentar despedir, lança.
+        var handler = new AutomacaoConversaEncerradaHandler(tenant, null!);
+        var evento = OutboxEventoIntegracao.Criar(_empresaId, ConversaEncerradaEvent.TipoEvento, "Conversa", Guid.NewGuid(),
+            """{"conversaId":"8f3c6f2e-1111-4a3b-9c1d-000000000002","clienteId":null,"despedidaNoConsole":true}""");
+
+        await handler.HandleAsync(evento, CancellationToken.None);
+
+        tenant.Received(1).SetCurrentTenant(_empresaId);
+    }
+
+    // Evento antigo no outbox, sem o campo: a despedida automática segue como antes (chega ao disparo).
+    [Fact]
+    public async Task EncerramentoSemOCampoSegueDisparando()
+    {
+        var handler = new AutomacaoConversaEncerradaHandler(Substitute.For<ITenantContextAccessor>(), null!);
+        var evento = OutboxEventoIntegracao.Criar(_empresaId, ConversaEncerradaEvent.TipoEvento, "Conversa", Guid.NewGuid(),
+            """{"conversaId":"8f3c6f2e-1111-4a3b-9c1d-000000000003","clienteId":null}""");
+
+        await FluentActions.Awaiting(() => handler.HandleAsync(evento, CancellationToken.None))
+            .Should().ThrowAsync<NullReferenceException>();
+    }
 }

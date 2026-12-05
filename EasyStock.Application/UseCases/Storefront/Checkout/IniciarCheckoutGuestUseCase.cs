@@ -66,6 +66,10 @@ public sealed class IniciarCheckoutGuestUseCase(
     {
         ArgumentNullException.ThrowIfNull(input);
 
+        // #3545: o desconto exige número confirmado; o convidado não o prova. Nada é criado.
+        if (input.DescontoPrimeiroPedido)
+            throw new DescontoPrimeiroPedidoIndisponivelException();
+
         var sw = Stopwatch.StartNew();
 
         // ── Validacoes iniciais ──────────────────────────────────────────
@@ -121,7 +125,8 @@ public sealed class IniciarCheckoutGuestUseCase(
                     Observacoes: MontarObservacoes(input.Observacoes, cep, input.Numero),
                     Numero: input.Numero,
                     EnderecoEntrega: input.EnderecoEntrega,
-                    Campanha: input.Campanha, OrigemDaConversa: input.OrigemDaConversa),
+                    Campanha: input.Campanha, OrigemDaConversa: input.OrigemDaConversa,
+                    SubtotalItensVisto: input.SubtotalItensVisto),
                 ct);
 
             var pedidoNovo = reservaNova.Pedido;
@@ -146,7 +151,7 @@ public sealed class IniciarCheckoutGuestUseCase(
         var pedido = reservado.Pedido;
 
         // ── Fase 3: cobranca do Mercado Pago (S11) ─────────────────────────
-        var cobranca = await gerarCobranca.ExecuteAsync(reservado, conversaId: input.ConversaId, ct);
+        var cobranca = await gerarCobranca.ExecuteAsync(reservado, conversaId: input.ConversaId);
 
         var token = tokenService.Gerar(pedido.Id);
         var numeroCurto = CodigoCurto.De(pedido.Id);
@@ -157,7 +162,7 @@ public sealed class IniciarCheckoutGuestUseCase(
             pedido.Id, numeroCurto, storefront.Id, true, frete, sw.ElapsedMilliseconds);
 
         return new IniciarCheckoutGuestResult(
-            pedido.Id, numeroCurto, token, frete, cobranca.LinkPagamento, ExpiresInSeconds);
+            pedido.Id, numeroCurto, token, frete, cobranca.LinkPagamento, ExpiresInSeconds, pedido.Desconto);
     }
 
     /// <summary>
@@ -173,6 +178,7 @@ public sealed class IniciarCheckoutGuestUseCase(
         var cardapioItens = await checkoutCore.CarregarItensCardapioAsync(
             storefrontId, itensPedidos.Select(i => i.CardapioItemId), ct);
         CheckoutCoreService.ValidarItens(itensPedidos, cardapioItens);
+        CheckoutCoreService.ExigirSubtotalVisto(input.SubtotalItensVisto, itensPedidos, cardapioItens);
 
         var pedido = DomainPedido.Criar(
             empresaId: empresaId, cliente: cliente, origem: OrigemPedido.StorefrontGuest,

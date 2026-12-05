@@ -20,13 +20,7 @@ public static partial class ResumoPedidoConversa
         ArgumentNullException.ThrowIfNull(reservado);
         var reais = CultureInfo.GetCultureInfo("pt-BR");
         var sb = new StringBuilder(cabecalho);
-        foreach (var item in reservado.Itens)
-        {
-            // #1474: o item sai como no cardápio da vitrine, não em minúsculo como o avulso é gravado.
-            sb.Append(CultureInfo.InvariantCulture, $"\n- {item.Quantidade:0.##}x {NomeCardapio.Exibicao(item.Nome)}");
-            if (!string.IsNullOrWhiteSpace(item.Observacao)) sb.Append($" ({item.Observacao})");
-            sb.Append(": ").Append(item.Subtotal.ToString("C", reais));
-        }
+        foreach (var linha in LinhasDosItens(reservado)) sb.Append('\n').Append(linha);
         sb.Append("\nFrete: ").Append(reservado.ItemFrete.PrecoUnitario.ToString("C", reais));
         sb.Append("\nTotal: ").Append(reservado.Total.ToString("C", reais));
         sb.Append("\nEntrega: ").Append(Entrega(dataEntrega, reservado.Janela));
@@ -48,10 +42,24 @@ public static partial class ResumoPedidoConversa
         return Limitar(sb.ToString());
     }
 
+    /// <summary>Uma linha por item, com quantidade, observação e subtotal: o resumo ao cliente e o aviso da equipe (#3539).</summary>
+    public static IEnumerable<string> LinhasDosItens(PedidoReservado reservado)
+    {
+        var reais = CultureInfo.GetCultureInfo("pt-BR");
+        foreach (var item in reservado.Itens)
+        {
+            // #1474: o item sai como no cardápio da vitrine, não em minúsculo como o avulso é gravado.
+            var linha = new StringBuilder()
+                .Append(CultureInfo.InvariantCulture, $"- {item.Quantidade:0.##}x {NomeCardapio.Exibicao(item.Nome)}");
+            if (!string.IsNullOrWhiteSpace(item.Observacao)) linha.Append($" ({item.Observacao})");
+            yield return linha.Append(": ").Append(item.Subtotal.ToString("C", reais)).ToString();
+        }
+    }
+
     private static readonly string[] DiasDaSemana = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
     /// <summary>"sex 09/10, das 12:00 às 14:00"; sem janela, só o dia (#1474).</summary>
-    private static string Entrega(DateOnly data, JanelaEntrega? janela)
+    public static string Entrega(DateOnly data, JanelaEntrega? janela)
     {
         var dia = string.Create(CultureInfo.InvariantCulture, $"{DiasDaSemana[(int)data.DayOfWeek]} {data:dd/MM}");
         return janela is null

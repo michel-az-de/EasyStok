@@ -1,6 +1,8 @@
 import { API_BASE } from '../fonteDados'
+import { janelaDoId } from '../../dominio/agendaDeEntrega'
 import { urlDeExibicaoDaFoto } from '../../dominio/vitrineCardapio'
 import { partesDoSku, skuDaPorcao } from '../../dominio/cardapio'
+import { comChavesUnicas } from '../../dominio/pedido'
 import { MEIOS_NA_ENTREGA, MEIO_PIX_DIRETO, observacaoDoPagamentoNaEntrega, pagamentoNaEntregaDasObservacoes } from '../../dominio/cobranca'
 import { chamarApi, lerDaLoja } from './cliente'
 import { instante } from './traducaoConversas'
@@ -50,10 +52,7 @@ function rotuloDoDia(data) {
 
 // A janela da API tem data; o id do console junta os dois para o pedido saber o que reservar.
 export const idDaJanela = (janelaId, data) => `${janelaId}|${data}`
-export function janelaDoId(id) {
-  const [janelaId, data] = String(id ?? '').split('|')
-  return janelaId && data ? { janelaId, data } : null
-}
+export { janelaDoId }
 
 export const janelaDaApi = (j) => ({
   id: idDaJanela(j.janelaId, j.data),
@@ -159,19 +158,23 @@ export function pedidoDaApi(p, anterior = null) {
     janela: p.janela ? idDaJanela(p.janela.janelaId, p.janela.data) : null,
     janelaRotulo: p.janela ? janelaDaApi(p.janela).rotulo : null,
     entregador: anterior?.entregador ?? null,
-    itens: p.itens.map((i) => ({
+    // #3531: o servidor não guarda a identidade da linha; o prato repetido ganha número ao ser lido.
+    itens: comChavesUnicas(p.itens.map((i) => ({
       // M1.4b (#1531): linha de porção volta com o sku composto, o mesmo que a comanda somou.
       sku: i.variacaoId ? skuDaPorcao(i.cardapioItemId, i.variacaoId) : i.cardapioItemId,
       qtd: i.quantidade, obs: i.observacao ?? '', acrescimo: false, entrouEm: null,
       // #1683: retrato da linha no pedido; a Ficha usa quando o prato saiu do cardápio visível.
       nome: i.nome, precoUnitario: i.precoUnitario, porcao: i.porcao ?? '',
-    })),
+    }))),
     observacoes: p.observacoes ?? '',
     trocoPara: naEntregaGravado?.trocoPara ?? null,
     agradecimentoEnviado: anterior?.agradecimentoEnviado ?? false,
     pagamentos: [],
     totalPagoApi: p.totalPago ?? 0,
     alocadoApi: p.alocado ?? undefined,
+    // #3611: o servidor decide o que falta receber e se cancelar exige a gerência; nulos sem o saldo financeiro.
+    aReceberApi: p.aReceber ?? undefined,
+    exigeGerenciaApi: p.exigeGerenciaParaCancelar ?? undefined,
     sinalNaReserva: Boolean(p.sinalNaReserva),
     pagamentosApi: p.pagamentos?.map((pag) => ({
       valor: pag.valor, coberto: pag.valor, em: ms(pag.pagoEm), meio: pag.metodo, pagamentoId: pag.id,
@@ -180,6 +183,7 @@ export function pedidoDaApi(p, anterior = null) {
     meio: cobranca?.meio ?? anterior?.meio ?? null,
     cobranca,
     frete: p.frete,
+    desconto: p.desconto ?? 0,
     totalApi: p.total,
     ...(p.leitura ? { leitura: p.leitura } : {}),
   }
@@ -246,6 +250,8 @@ export function corpoDoPedido(pedido) {
     forma: formaDoMeio(pedido?.meio),
     // #2219: frete combinado com o cliente (CEP fora da área). Zero é frete grátis combinado.
     ...(pedido?.freteCombinado != null ? { freteCombinado: pedido.freteCombinado } : {}),
+    // #3537: endereço salvo escolhido no cadastro. Sem ele, a API usa o padrão do cliente.
+    ...(pedido?.enderecoId ? { enderecoId: pedido.enderecoId } : {}),
   }
 }
 
@@ -254,8 +260,8 @@ export const gerarPedido = (conversaId, corpo) =>
 
 // #1884 ("Quanto fica?"): o corpo do pedido sem forma de pagamento nem envio.
 export function corpoDaSimulacao(pedido) {
-  const { itens, janelaId, dataEntrega, freteCombinado } = corpoDoPedido(pedido)
-  return { itens, janelaId, dataEntrega, ...(freteCombinado != null ? { freteCombinado } : {}) }
+  const { itens, janelaId, dataEntrega, freteCombinado, enderecoId } = corpoDoPedido(pedido)
+  return { itens, janelaId, dataEntrega, ...(freteCombinado != null ? { freteCombinado } : {}), ...(enderecoId ? { enderecoId } : {}) }
 }
 
 // Só lê: o servidor calcula frete, total, sinal e restante com as regras do pedido e não cria nada.

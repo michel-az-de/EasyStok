@@ -34,5 +34,7 @@ jobs:
         run: ./scripts/backup/estacao/estacao.test.ps1
       - name: espelho do repositorio (#2958)
         run: bash scripts/espelho/espelho.test.sh
+      - name: backup-all.sh da VPS (#3603)
+        run: bash scripts/backup/vps/backup-all.test.sh
       - name: gancho no vps-deploy.sh
         run: bash scripts/deploy/vps-deploy.test.sh

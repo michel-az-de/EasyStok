@@ -70,11 +70,13 @@ public class IdentificarClientePorTelefoneIntegrationTests(PostgreSqlDatabaseFix
 
         var cadastrado = Cliente.Criar(empresaId, "Maria Silva");
         cadastrado.Telefone = "11977776666";
-        cadastrado.RegistrarPedido(DateTime.UtcNow);
+        var pedido = Pedido.Criar(empresaId, cadastrado);
+        pedido.Status = EasyStock.Domain.Sales.StatusPedidoMapper.AguardandoPagamento;
         await using (var db = fixture.CreateDbContext())
         {
             db.SetMobileTenantContext(empresaId);
             db.Clientes.Add(cadastrado);
+            db.Pedidos.Add(pedido);
             await db.SaveChangesAsync();
         }
 
