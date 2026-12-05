@@ -6106,6 +6106,13 @@ body.modal-open .fab { opacity: 0; pointer-events: none; }
 .k-card .k-more-actions summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .k-card .k-secondary-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 8px; }
 .k-card .k-more-actions .k-cancel { grid-column: 1 / -1; width: auto; height: auto; padding: 10px; font-size: 12px; }
+/* #3644: o mesmo menu nas linhas de lista (produção, lotes, movimentos, finalizados). */
+:is(.prod-tile-actions, .batch-actions, .mov-actions, .fin-actions) > .k-more-actions { min-width: 0; }
+:is(.prod-tile-actions, .batch-actions, .mov-actions, .fin-actions) > .k-more-actions[open] { grid-column: 1 / -1; }
+.prod-tile-actions:has(> .k-more-actions[open]) { align-items: flex-start; }
+:is(.prod-tile-actions, .batch-actions, .mov-actions, .fin-actions) > .k-more-actions > summary { box-sizing: border-box; min-height: 44px; padding: 12px 10px; color: var(--ink-dim); font: inherit; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; cursor: pointer; }
+:is(.prod-tile-actions, .batch-actions, .mov-actions, .fin-actions) > .k-more-actions > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+:is(.prod-tile-actions, .batch-actions, .mov-actions, .fin-actions) > .k-more-actions > .k-secondary-actions { display: flex; justify-content: flex-end; padding-top: 8px; }
 .k-card.blink {
   animation: blinkHighlight 1.5s ease-in-out 0s 2;
 }

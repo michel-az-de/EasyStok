@@ -3692,20 +3692,25 @@ window.addEventListener('cdb-mutations-applied', function () {
   if (document.querySelector('[data-screen="producao"].active')) renderProductionDemand();
 });
 
+// #3644: a ação destrutiva de uma linha de lista fica atrás de um toque a mais, como no card de pedido.
+function menuMaisAcoes(rotulo, botoes) {
+  return `<details class="k-more-actions"><summary aria-label="Mais ações ${escapeHtml(rotulo)}">Mais ações</summary><div class="k-secondary-actions">${botoes}</div></details>`;
+}
 function attachTileHandlers(tile, p) {
   // Tap curto: +1. Press 500ms: prompt de qty exata. Press 1500ms: abre
   // menu de ações (Editar / Arquivar). O menu cancela o prompt setando
   // dataset.held — quando o pointerup dispara depois, o click handler
   // checa esse flag e não incrementa.
   tile.addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button, details')) return;
     if (tile.dataset.held === '1') { tile.dataset.held = '0'; return; }
     p.count++;
     renderProductGrid();
     haptic();
   });
   let qtyTimer = null, menuTimer = null;
-  tile.addEventListener('pointerdown', () => {
+  tile.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('details')) return;
     qtyTimer = setTimeout(() => {
       tile.dataset.held = '1';
       const v = prompt(`${p.name}: quantidade exata?`, p.count);
@@ -3758,7 +3763,7 @@ function productTileHtml(p) {
         </div>
         <div class="prod-tile-actions">
           <button class="prod-tile-action" onclick="event.stopPropagation(); openProductModalForEdit(${jsString(p.id)})">Editar</button>
-          <button class="prod-tile-action danger" onclick="event.stopPropagation(); archiveProduct(${jsString(p.id)})">Excluir</button>
+          ${menuMaisAcoes('de ' + p.name, `<button class="prod-tile-action danger" onclick="event.stopPropagation(); archiveProduct(${jsString(p.id)})">Excluir</button>`)}
         </div>
         <div class="pcount">${p.count}</div>
         <button class="camera-btn${hasPhoto}" onclick="event.stopPropagation(); pickPhotoFor(${jsString(p.id)})" aria-label="${p.photo ? 'Trocar foto de ' : 'Foto de '}${name}">
@@ -4482,7 +4487,7 @@ function renderHistoricoScreen() {
         if (!batch.deleted) {
           btns.push(`<button class="hist-action" onclick="reprintFromBatchId(${jsString(e.entityId)})"><span data-op-icon="printer" aria-hidden="true">🖨️</span> Reimprimir</button>`);
           btns.push(`<button class="hist-action" onclick="openBatchDetails(${jsString(e.entityId)})"><span data-op-icon="ficha" aria-hidden="true"></span> Detalhes</button>`);
-          btns.push(`<button class="hist-action danger" onclick="deleteBatch(${jsString(e.entityId)})"><span data-op-icon="lixeira" aria-hidden="true">🗑️</span> Excluir lote</button>`);
+          btns.push(menuMaisAcoes('do lote ' + codigoDoLote(batch), `<button class="hist-action danger" onclick="deleteBatch(${jsString(e.entityId)})"><span data-op-icon="lixeira" aria-hidden="true">🗑️</span> Excluir lote</button>`));
         } else {
           btns.push(`<button class="hist-action" onclick="restoreBatch(${jsString(e.entityId)})"><span data-op-icon="undo-2" aria-hidden="true">↩️</span> Recuperar lote</button>`);
           btns.push(`<button class="hist-action" onclick="openBatchDetails(${jsString(e.entityId)})"><span data-op-icon="ficha" aria-hidden="true"></span> Detalhes</button>`);
@@ -4948,9 +4953,9 @@ function renderFinalizadosScreen() {
     const statusBadge = o.status === STATUS.ENTREGUE
       ? '<span class="fin-badge entregue">Entregue</span>'
       : '<span class="fin-badge cancelado">Cancelado</span>';
-    const acoes = o.status === STATUS.ENTREGUE
-      ? `<button class="fin-action danger" onclick="cancelOrder(${jsString(o.id)})">Cancelar</button>`
-      : `<button class="fin-action danger" onclick="purgeOrderRecord(${jsString(o.id)})">Excluir do registro</button>`;
+    const acoes = menuMaisAcoes('do pedido de ' + cliente, o.status === STATUS.ENTREGUE
+      ? `<button class="fin-action danger" onclick="cancelOrder(${jsString(o.id)})">Cancelar pedido</button>`
+      : `<button class="fin-action danger" onclick="purgeOrderRecord(${jsString(o.id)})">Excluir do registro</button>`);
     return `<div class="fin-card ${o.status}">
       <div class="fin-row">
         <div class="fin-info">
@@ -9554,7 +9559,7 @@ function batchCardHtml(batch) {
   // #441 — botao Descartar/Reverter em todas as acoes
   const discardBtn = isDiscarded
     ? `<button class="batch-action" onclick="event.stopPropagation();revertBatchDiscard(${jsString(batch.id)})">↩ Reverter</button>`
-    : `<button class="batch-action" style="color:var(--accent)" onclick="event.stopPropagation();openBatchDiscardModal(${jsString(batch.id)})"><span data-op-icon="lixeira" aria-hidden="true">⛔</span> Descartar</button>`;
+    : menuMaisAcoes('do lote ' + codigoDoLote(batch), `<button class="batch-action" style="color:var(--accent)" onclick="event.stopPropagation();openBatchDiscardModal(${jsString(batch.id)})"><span data-op-icon="lixeira" aria-hidden="true">⛔</span> Descartar</button>`);
   const actionsHtml = isDiscarded ? `
     <div class="batch-actions closed-actions">
       <span style="font-size:12px;color:var(--ink-mute);flex:1">${escapeHtml(batch.discardReason || 'descartado')}</span>
