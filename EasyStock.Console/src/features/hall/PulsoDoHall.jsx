@@ -27,7 +27,7 @@ export function PulsoDoHall({ ids, foco }) {
     <div className={css.indicadores}>{indicadores.map((item) => {
       const frente = frentes[item.id]
       return <article key={item.id} data-indicador={item.id} className={css.indicador}>
-        <div className={css.cabecaIndicador}><MarcaIcone nome={frente.icone} tamanho={28} /><h3>{frente.nome}</h3></div>
+        <div className={css.cabecaIndicador}><MarcaIcone nome={frente.icone} tamanho={28} /><h3>{item.titulo ?? frente.nome}</h3></div>
         <strong className={css.valor}>{item.valor === null ? '—' : item.id === 'financeiro' ? dinheiro(item.valor) : `${item.valor}${item.parcial ? '+' : ''}`}</strong>
         <p>{item.valor === null && item.estado === 'carregando' ? 'Carregando números…' : item.detalhe}</p>
         <span className={css.frescor}>

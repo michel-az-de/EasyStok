@@ -1,0 +1,7 @@
+/* Mesma faixa de alerta da pergunta do editor do prato (`editorItem.module.css`). */
+.caixa {
+  display: grid; gap: var(--e-2); padding: var(--e-4); margin-bottom: var(--e-4);
+  border-left: 3px solid var(--alerta); background: var(--alerta-pastel); color: var(--alerta);
+}
+.caixa p { margin: 0; }
+.acoes { display: flex; gap: var(--e-2); flex-wrap: wrap; }

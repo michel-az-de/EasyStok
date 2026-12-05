@@ -7,7 +7,7 @@ import { PreviaImpresso } from './PreviaImpresso'
 import css from './ImprimirPedido.module.css'
 
 const naoPropagar = (e) => e.stopPropagation()
-const CODIGOS = [{ valor: 'qr', rotulo: 'QR Code' }, { valor: 'barras', rotulo: 'Código de barras · Code128' }]
+const CODIGOS = [{ valor: 'qr', rotulo: 'QR Code' }, { valor: 'barras', rotulo: 'Código de barras' }]
 const PERFIS = [{ valor: 'sistema', rotulo: 'Escolher no diálogo do sistema' }, { valor: 'hp-a4', rotulo: 'HP · folha A4' }]
 const nomePerfil = (valor) => PERFIS.find((p) => p.valor === valor).rotulo
 const data = (valor) => new Date(valor).toLocaleString('pt-BR')
@@ -164,7 +164,7 @@ export function ImprimirPedido({
             </div> : <>
             <p className={css.etapa}>1. Documento e destino</p>
             <CampoSelecao rotulo="Documento" opcoes={documentos} value={registro?.documento ?? documento} disabled={congelado} onChange={(e) => { limpar(); setDocumento(e.target.value); setPapel(perfil === 'hp-a4' ? 'a4' : papelPadrao(e.target.value)) }} />
-            <CampoSelecao rotulo="Perfil de impressão" opcoes={registro ? [{ valor: registro.perfil, rotulo: registro.perfil }] : PERFIS} value={registro?.perfil ?? perfil} disabled={congelado} onChange={(e) => { limpar(); setPerfil(e.target.value); if (e.target.value === 'hp-a4') setPapel('a4') }} />
+            <CampoSelecao rotulo="Impressora" opcoes={registro ? [{ valor: registro.perfil, rotulo: registro.perfil }] : PERFIS} value={registro?.perfil ?? perfil} disabled={congelado} onChange={(e) => { limpar(); setPerfil(e.target.value); if (e.target.value === 'hp-a4') setPapel('a4') }} />
             <CampoSelecao rotulo="Papel" opcoes={registro || perfil !== 'hp-a4' ? papeis : papeis.filter((p) => p.valor === 'a4')} value={registro?.modelo ?? papel ?? ''} disabled={congelado} onChange={(e) => { limpar(); setPapel(e.target.value) }} />
             <CampoSelecao rotulo="Código" opcoes={CODIGOS} value={registro?.codigo ?? codigo} disabled={congelado} onChange={(e) => { limpar(); setCodigo(e.target.value) }} />
             <p className={css.dica}>Escolha a impressora física no diálogo do sistema. Para a HP: papel A4, escala 100% e cabeçalhos e rodapés desligados.</p>

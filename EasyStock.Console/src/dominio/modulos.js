@@ -16,6 +16,7 @@ import { partesNoFuso } from './formato'
 
 export const TELA_OPERACAO = 'operacao'
 export const TELA_AJUSTE = 'ajuste'
+const VER_CONTAS = ['visualizarContasPagar', 'visualizarContasReceber']
 
 export const MODULOS = [
   {
@@ -27,7 +28,9 @@ export const MODULOS = [
       { id: 'itens', rotulo: 'Itens do cardápio', tipo: TELA_AJUSTE, aba: 'cardapio', soApi: true },
       // M1.3 (#1483): as categorias (seções) que o cliente vê.
       { id: 'categorias', rotulo: 'Categorias', tipo: TELA_AJUSTE, aba: 'categorias', soApi: true },
-      { id: 'imagens', rotulo: 'Banco de imagens', tipo: TELA_AJUSTE, aba: 'acervo', soApi: true },
+      // #1769: `exige` são as ações da matriz do servidor que abrem a tela (basta uma). O acervo é
+      // do Gerente (`AcervoController`), a mesma regra de `editarCardapio`.
+      { id: 'imagens', rotulo: 'Banco de imagens', tipo: TELA_AJUSTE, aba: 'acervo', soApi: true, exige: ['editarCardapio'] },
     ],
   },
   {
@@ -72,13 +75,15 @@ export const MODULOS = [
     resumo: 'Caixa, contas a pagar e receber, extrato e relatórios',
     telas: [
       { id: 'caixa', rotulo: 'Caixa do dia', tipo: TELA_AJUSTE, aba: 'caixa' },
-      { id: 'visao-geral', rotulo: 'Visão geral', tipo: TELA_AJUSTE, aba: 'financeiro-resumo', soApi: true },
-      { id: 'pagar', rotulo: 'Contas a pagar', tipo: TELA_AJUSTE, aba: 'financeiro-pagar', soApi: true },
-      { id: 'receber', rotulo: 'Contas a receber', tipo: TELA_AJUSTE, aba: 'financeiro-receber', soApi: true },
-      { id: 'extrato', rotulo: 'Extrato', tipo: TELA_AJUSTE, aba: 'financeiro-extrato', soApi: true },
-      { id: 'relatorios', rotulo: 'Relatórios', tipo: TELA_AJUSTE, aba: 'financeiro-relatorios', soApi: true },
-      { id: 'categorias', rotulo: 'Categorias financeiras', tipo: TELA_AJUSTE, aba: 'financeiro-categorias', soApi: true },
-      { id: 'centros-custo', rotulo: 'Centros de custo', tipo: TELA_AJUSTE, aba: 'financeiro-centros', soApi: true },
+      // #1769: as telas de contas pedem ler contas a pagar ou a receber, a regra que o
+      // `PainelFinanceiro` já aplicava depois de aberto. O Caixa do dia abre para quem tem o módulo.
+      { id: 'visao-geral', rotulo: 'Visão geral', tipo: TELA_AJUSTE, aba: 'financeiro-resumo', soApi: true, exige: VER_CONTAS },
+      { id: 'pagar', rotulo: 'Contas a pagar', tipo: TELA_AJUSTE, aba: 'financeiro-pagar', soApi: true, exige: ['visualizarContasPagar'] },
+      { id: 'receber', rotulo: 'Contas a receber', tipo: TELA_AJUSTE, aba: 'financeiro-receber', soApi: true, exige: ['visualizarContasReceber'] },
+      { id: 'extrato', rotulo: 'Extrato', tipo: TELA_AJUSTE, aba: 'financeiro-extrato', soApi: true, exige: VER_CONTAS },
+      { id: 'relatorios', rotulo: 'Relatórios', tipo: TELA_AJUSTE, aba: 'financeiro-relatorios', soApi: true, exige: VER_CONTAS },
+      { id: 'categorias', rotulo: 'Categorias financeiras', tipo: TELA_AJUSTE, aba: 'financeiro-categorias', soApi: true, exige: VER_CONTAS },
+      { id: 'centros-custo', rotulo: 'Centros de custo', tipo: TELA_AJUSTE, aba: 'financeiro-centros', soApi: true, exige: VER_CONTAS },
     ],
   },
   {
@@ -113,14 +118,22 @@ export const moduloPorId = (id) => MODULOS.find((m) => m.id === id) ?? null
 
 export const hashDoModulo = (moduloId, telaId) => `#/m/${moduloId}${telaId ? '/' + telaId : ''}`
 
+// #1769: a tela abre para este perfil? Sem `exige`, abre para quem tem o módulo. A matriz de
+// ações só existe no modo API; na demonstração nada é filtrado.
+export const telaLiberada = (tela, acoes) => !tela?.exige || tela.exige.some((acao) => acoes?.[acao] === true)
+export const telaDaAba = (aba) => MODULOS.flatMap((m) => m.telas).find((t) => t.aba === aba) ?? null
+
 // Menu do módulo no modo atual: tela só da API some no modo demonstração.
-export const telasDoMenu = (modulo, { fonteApi = false } = {}) =>
-  (modulo?.telas ?? []).filter((t) => fonteApi || !t.soApi)
+// #1769: com `acoes` (a matriz do servidor), o menu, os cartões e a busca do hall só oferecem a
+// tela que o perfil abre. Sem `acoes` nada muda: a rota digitada continua resolvendo a tela, e é
+// ela que diz que o perfil não abre.
+export const telasDoMenu = (modulo, { fonteApi = false, acoes = null } = {}) =>
+  (modulo?.telas ?? []).filter((t) => (fonteApi || !t.soApi) && (!fonteApi || !acoes || telaLiberada(t, acoes)))
 
 // Cartões do hall: disponível = tem pelo menos uma tela no modo atual.
-export function modulosDoHall({ fonteApi = false } = {}) {
+export function modulosDoHall({ fonteApi = false, acoes = null } = {}) {
   return MODULOS.map((modulo) => {
-    const telas = telasDoMenu(modulo, { fonteApi })
+    const telas = telasDoMenu(modulo, { fonteApi, acoes })
     const disponivel = telas.length > 0
     return {
       ...modulo,

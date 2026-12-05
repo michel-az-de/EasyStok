@@ -335,9 +335,9 @@ function TelaDaRota({ rota, aoSair }) {
   return (
     <>
       {rota.tipo === ROTA_HALL
-        ? <HallDeModulos fonteApi={FONTE_API} sessao={sessao} agora={agora} ajuda={<ControleAjuda rota={rota} />} painel={<AgoraDoHall />} />
+        ? <HallDeModulos fonteApi={FONTE_API} sessao={sessao} agora={agora} ajuda={<ControleAjuda rota={rota} />} painel={<AgoraDoHall />} rotaInexistente={rota.inexistente === true} />
         : (
-          <MolduraDoModulo moduloId={rota.modulo} telaId={rota.tela} fonteApi={FONTE_API} ajuda={<ControleAjuda rota={rota} />}>
+          <MolduraDoModulo moduloId={rota.modulo} telaId={rota.tela} fonteApi={FONTE_API} ajuda={<ControleAjuda rota={rota} />} telaInexistente={rota.telaInexistente === true}>
             {/* #1440: no modo API, Entregas › Janelas de entrega é o cadastro da S45 (o mesmo de
                 Entregas › Janelas e frete). Feature não importa feature; quem compõe é o App. */}
             {rota.aba && (
@@ -408,7 +408,7 @@ function AppPrincipal({ rota, sessao, aoSair, ultimaConversa, aoLembrarConversa,
 // avulsa do tablet) abrem como sempre, sem barra.
 function NoModulo({ rota, children }) {
   if (!rota.modulo && !FONTE_API) return children
-  return <MolduraDoModulo moduloId={moduloDaRota(rota)} telaId={rota.tela} fonteApi={FONTE_API} ajuda={<ControleAjuda rota={rota} />} operacao>{children}</MolduraDoModulo>
+  return <MolduraDoModulo moduloId={moduloDaRota(rota)} telaId={rota.tela} fonteApi={FONTE_API} ajuda={<ControleAjuda rota={rota} />} telaInexistente={rota.telaInexistente === true} operacao>{children}</MolduraDoModulo>
 }
 
 function ControleAjuda({ rota }) {
@@ -516,7 +516,7 @@ function AppComAcesso({ rota, sessao, aoSair }) {
     </Vazio>
     </main>
   )
-  else if (rota.tipo === ROTA_HALL) tela = <HallDeModulos fonteApi sessao={sessao} agora={agora} ajuda={<ControleAjuda rota={rota} />} />
+  else if (rota.tipo === ROTA_HALL) tela = <HallDeModulos fonteApi sessao={sessao} agora={agora} ajuda={<ControleAjuda rota={rota} />} rotaInexistente={rota.inexistente === true} />
   else if (rota.tipo === ROTA_COZINHA) tela = <CozinhaApi rota={rota} sessao={sessao} />
   else if (rota.tipo === ROTA_ENTREGAS) tela = <EntregasApi rota={rota} sessao={sessao} />
   else if (rota.tipo === ROTA_CARDAPIO_LINK) tela = <AvisoCardapioDoSite />

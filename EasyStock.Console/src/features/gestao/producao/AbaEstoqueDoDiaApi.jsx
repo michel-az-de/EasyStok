@@ -1,19 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
 import { Vazio } from '../../../componentes/Vazio'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Pilula } from '../../../componentes/Pilula'
 import { useEstoqueDoDiaApi } from '../../../aplicacao/useEstoqueDoDiaApi'
 import { contagemInicial, porcaoSugerida, porcoesParaAjuste, vencidasNaContagem } from '../../../aplicacao/estoqueDoDia'
+import { producaoDoDia } from '../../../aplicacao/producaoDoDia'
+import { FolhaDeEtiquetas } from './AbaProducaoDoDiaApi'
+import { numeroBr } from '../../../dominio/formato'
 import { hashDoModulo } from '../../../dominio/modulos'
+import { contagemForaDoComum } from '../../../dominio/producao'
 import css from '../cardapio/abaCardapio.module.css'
 
 // M2 › Estoque do dia (M2.1, #1490). O que a Thati usa todo dia, lido do EasyStok: os alertas de
 // venda sem saldo (avisa, não trava; RN-48), o saldo em porções por prato e os lotes com o
 // vencimento destacado (US-065). "Ajustar" é a contagem dela com o motivo e fecha o alerta.
 // Em prato com porções (#1542) a contagem é de uma porção: o saldo é dela.
-const porcoes = (n) => (n === 1 ? '1 porção' : `${n} porções`)
-const saldoDaPorcao = (s) => `${s.rotulo}: ${s.saldo}${s.descoberto > 0 ? ` (${s.descoberto} sem saldo)` : ''}`
+// #1769: quantidade quebrada sai com vírgula ("5,5 porções").
+const porcoes = (n) => (n === 1 ? '1 porção' : `${numeroBr(n)} porções`)
+const saldoDaPorcao = (s) => `${s.rotulo}: ${numeroBr(s.saldo)}${s.descoberto > 0 ? ` (${numeroBr(s.descoberto)} sem saldo)` : ''}`
 const dataCurta = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : 'sem validade')
 
 function quandoVence(lote) {
@@ -43,9 +48,14 @@ function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) 
     if (!digitada) setContagem(String(contagemInicial(opcoes.find((s) => s.chave === chave) ?? null)))
   }
 
+  // #1769: contagem que foge muito do saldo pergunta antes, na própria linha, com os dois números.
+  const [pergunta, setPergunta] = useState(null)
   const salvar = (evento) => {
     evento.preventDefault()
     if (salvando) return
+    const estranha = pergunta ? null : contagemForaDoComum(contagemInicial(contado) || 0, contagem)
+    if (estranha) { setPergunta(estranha); return }
+    setPergunta(null)
     setSalvando(true)
     Promise.resolve(aoSalvar(contagem, motivo, { porcoes: opcoes, porcao }))
       .then((ok) => { if (ok !== false) aoCancelar() }).finally(() => setSalvando(false))
@@ -58,7 +68,7 @@ function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) 
           <CampoSelecao rotulo="O que você contou" value={porcao} disabled={salvando} onChange={trocarPorcao}
             dica="O saldo deste prato é de cada porção. Conte uma de cada vez."
             opcoes={[{ valor: '', rotulo: 'Escolha a porção que você contou' },
-              ...opcoes.map((s) => ({ valor: s.chave, rotulo: `${s.rotulo} (tem ${s.fisico} guardadas)` }))]} />
+              ...opcoes.map((s) => ({ valor: s.chave, rotulo: `${s.rotulo} (tem ${numeroBr(s.fisico)} guardadas)` }))]} />
         </div>
       )}
       <CampoTexto
@@ -68,7 +78,7 @@ function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) 
         value={contagem}
         disabled={salvando}
         dica="Informe o total que você contou, não a diferença em relação ao saldo."
-        onChange={(e) => { setDigitada(true); setContagem(e.target.value) }}
+        onChange={(e) => { setDigitada(true); setPergunta(null); setContagem(e.target.value) }}
       />
       <CampoTexto
         rotulo="Motivo do ajuste"
@@ -86,9 +96,10 @@ function FormularioAjuste({ alvo, aoSalvar, aoCancelar, aviso, aoFecharAviso }) 
         Não foi possível salvar a contagem. {aviso}
         {' '}<Botao variante="texto" onClick={aoFecharAviso}>Fechar aviso</Botao>
       </p>}
+      {pergunta && <p className={`${css.aviso} ${css.linhaCompleta}`} role="alert">{pergunta}</p>}
       <div className={css.rodapeForm}>
-        <Botao variante="texto" disabled={salvando} onClick={aoCancelar}>Cancelar</Botao>
-        <Botao tipo="submit" variante="primario" icone="check" disabled={salvando || !motivo.trim() || contagem === '' || (porPorcao && !contado)}>{salvando ? 'Salvando…' : 'Salvar contagem'}</Botao>
+        <Botao variante="texto" disabled={salvando} onClick={pergunta ? () => setPergunta(null) : aoCancelar}>{pergunta ? 'Corrigir o número' : 'Cancelar'}</Botao>
+        <Botao tipo="submit" variante="primario" icone="check" disabled={salvando || !motivo.trim() || contagem === '' || (porPorcao && !contado)}>{salvando ? 'Salvando…' : pergunta ? 'Confirmar contagem' : 'Salvar contagem'}</Botao>
       </div>
     </form>
   )
@@ -99,6 +110,26 @@ export function AbaEstoqueDoDiaApi() {
   const [ajustando, setAjustando] = useState(null)
   const [avisoDaContagem, setAvisoDaContagem] = useState(null)
   const avisoNoFormulario = ajustando !== null && ajustando === avisoDaContagem
+  // #1769: depois de "Fechar aviso" na Produção do dia não sobrava como reimprimir as etiquetas.
+  // Cada lote ativo imprime as suas daqui, com a mesma folha.
+  const [impressao, setImpressao] = useState(null)
+  const montada = useRef(true)
+  useEffect(() => {
+    montada.current = true
+    return () => { montada.current = false }
+  }, [])
+  const buscandoEtiquetas = impressao !== null && !impressao.etiquetas && !impressao.erro
+  async function imprimirEtiquetas(codigo) {
+    setImpressao({ codigo })
+    try {
+      const etiquetas = await producaoDoDia.etiquetasDoCodigo(codigo)
+      if (!montada.current) return
+      setImpressao({ codigo, etiquetas })
+      setTimeout(() => { if (montada.current) window.print() }, 50)
+    } catch (e) {
+      if (montada.current) setImpressao({ codigo, erro: e.message })
+    }
+  }
 
   const trocarAjuste = (alvo) => {
     setAvisoDaContagem(null)
@@ -229,11 +260,20 @@ export function AbaEstoqueDoDiaApi() {
                 <div className={css.estados}>
                   <Pilula tom={l.vencido ? 'perigo' : l.vencendo ? 'aviso' : 'neutro'} fina>{quandoVence(l)}</Pilula>
                 </div>
+                {l.codigo && (
+                  <div className={css.acoes}>
+                    <Botao variante="texto" icone="printer" disabled={buscandoEtiquetas} aria-label={`Imprimir as etiquetas do lote ${l.codigo}`} onClick={() => imprimirEtiquetas(l.codigo)}>
+                      {buscandoEtiquetas && impressao.codigo === l.codigo ? 'Buscando…' : 'Etiquetas do lote'}
+                    </Botao>
+                  </div>
+                )}
+                {impressao?.codigo === l.codigo && impressao.erro && <p className={`${css.aviso} ${css.linhaCompleta}`} role="alert">Não consegui buscar as etiquetas deste lote. {impressao.erro}</p>}
               </li>
             ))}
           </ul>
         )}
       </section>
+      {impressao?.etiquetas && <FolhaDeEtiquetas etiquetas={impressao.etiquetas} />}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { dataIsoNoFuso, horaCurta } from './formato'
+import { dataIsoNoFuso, horaCurta, moeda } from './formato'
 import { agruparPorLinha } from './pedido'
 
 // KDS sobre Pedido (S19), usado pela cozinha no modo API (F05). Os status são os
@@ -175,6 +175,52 @@ export function diaDaFilaDaCozinha(amanhaDesde, agora) {
   const amanha = Boolean(amanhaDesde) && amanhaDesde === dataIsoNoFuso(agora)
   return { amanha, data: amanha ? dataIsoNoFuso(agora + UM_DIA_MS) : null }
 }
+
+// #1769: "Marcar entregue" valia no primeiro toque. Um pedido de 14/10 às 9h ficou entregue em
+// 13/10 com R$ 51,00 a receber. A última etapa pede confirmação quando o pedido é de outro dia
+// ou quando ainda há dinheiro a receber.
+// O saldo: a fila do KDS (`GET /api/kds/pedidos`) ainda não devolve quanto falta receber, só
+// `pagoEm`, que o sinal já preenche. Enquanto `saldoAReceber` não vier, é nulo e a tela não
+// afirma nada sobre dinheiro; quando vier, o cartão e a confirmação passam a valer sozinhos.
+export function saldoAReceberDoPedido(pedido) {
+  const saldo = Number(pedido?.saldoAReceber)
+  return pedido?.saldoAReceber != null && Number.isFinite(saldo) && saldo > 0 ? saldo : null
+}
+export const cobrancaNaEntrega = (pedido) => {
+  const saldo = saldoAReceberDoPedido(pedido)
+  return saldo == null ? null : `Cobrar ${moeda(saldo)} na entrega`
+}
+
+// "9h" e "14h30", como a cozinha fala.
+const horaFalada = (hhmm) => {
+  if (!/^\d{1,2}:\d{2}/.test(String(hhmm ?? ''))) return null
+  const [h, m] = String(hhmm).split(':').map(Number)
+  return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`
+}
+const diaDoPedidoKds = (pedido) => pedido?.janela?.data
+  ?? (pedido?.agendadoParaEm ? dataIsoNoFuso(Date.parse(pedido.agendadoParaEm)) : null)
+function quandoEhOPedido(pedido, agora) {
+  const dia = diaDoPedidoKds(pedido)
+  const hoje = dataIsoNoFuso(agora)
+  if (!dia || dia === hoje) return null
+  const hora = horaFalada(pedido.janela?.inicio)
+  const nome = dia === dataIsoNoFuso(agora + UM_DIA_MS) ? 'amanhã'
+    : dia === dataIsoNoFuso(agora - UM_DIA_MS) ? 'ontem'
+      : `${dia.slice(8, 10)}/${dia.slice(5, 7)}`
+  return hora ? `${nome}, ${hora}` : nome
+}
+
+// A pergunta antes de marcar entregue, ou null quando o toque vale direto.
+export function confirmacaoAoEntregar(pedido, agora) {
+  const partes = []
+  const saldo = saldoAReceberDoPedido(pedido)
+  if (saldo != null) partes.push(`Faltam ${moeda(saldo)}.`)
+  const quando = quandoEhOPedido(pedido, agora)
+  if (quando) partes.push(`Este pedido é para ${quando}.`)
+  return partes.length > 0 ? `${partes.join(' ')} Marcar entregue mesmo assim?` : null
+}
+export const pedeConfirmacaoAoAvancar = (pedido, destino, agora) =>
+  (destino === 'entregue' ? confirmacaoAoEntregar(pedido, agora) : null)
 
 // #1709: o EasyStok devolve no máximo 200 pedidos por consulta, dos mais antigos para os mais
 // novos (`KdsPedidoQueries.Limite`). Com a fila no teto, o pedido novo fica fora da tela.

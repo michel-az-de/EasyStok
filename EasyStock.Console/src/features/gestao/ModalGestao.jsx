@@ -5,7 +5,7 @@ import { IconeDoModulo } from '../../componentes/IconeDoModulo'
 import { Modal } from '../../componentes/Modal'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
-import { MODULOS, TELA_AJUSTE, hashDoModulo, moduloPorId, telasDoMenu } from '../../dominio/modulos'
+import { MODULOS, TELA_AJUSTE, hashDoModulo, moduloPorId, telaDaAba, telaLiberada, telasDoMenu } from '../../dominio/modulos'
 import { HASH_HALL, ROTA_PRINCIPAL, rotaDaHash } from '../../dominio/rota'
 import { AbaProducao } from './producao/AbaProducao'
 import { AbaCaixa } from './caixa/AbaCaixa'
@@ -51,11 +51,12 @@ function navegarAbas(evento, itens, indice, escolher, botoes, vertical = false) 
 // PainelDeAjuste. Trocar uma aba aqui mantém a conversa e o pedido montados.
 export function ModalGestao({ aoFechar, abaInicial = null, aoTrocarAba = null, focoInicial = null, janelasApi = null, avisosApi = null, renderizarEditorCardapio, horariosAtendimento }) {
   const { fonteApi } = useAtendimento()
-  const { permite } = useAcessoModulos()
+  // #1769: a janela de Gestão também só lista a tela que o perfil abre.
+  const { permite, acoes } = useAcessoModulos()
   const areas = useMemo(() => MODULOS
     .filter((modulo) => permite(modulo.id))
-    .map((modulo) => ({ ...modulo, telas: telasDoMenu(modulo, { fonteApi }).filter((tela) => tela.tipo === TELA_AJUSTE) }))
-    .filter((modulo) => modulo.telas.length > 0), [fonteApi, permite])
+    .map((modulo) => ({ ...modulo, telas: telasDoMenu(modulo, { fonteApi, acoes }).filter((tela) => tela.tipo === TELA_AJUSTE) }))
+    .filter((modulo) => modulo.telas.length > 0), [fonteApi, permite, acoes])
   const [abaAtiva, setAbaAtiva] = useState(abaInicial)
   const area = areas.find((modulo) => modulo.telas.some((tela) => tela.aba === abaAtiva)) ?? areas[0]
   const tela = area?.telas.find((item) => item.aba === abaAtiva) ?? area?.telas[0]
@@ -222,6 +223,7 @@ function AbaNaoLigada({ texto, saida = null }) {
 // da S45 (o mesmo de Entregas › Janelas e frete), no lugar da aba de demonstração.
 export function PainelDeAjuste({ aba, focoInicial = null, janelasApi = null, aoAbrirAba = null, renderizarEditorCardapio, horariosAtendimento }) {
   const { fonteApi } = useAtendimento()
+  const { acoes } = useAcessoModulos()
   const painelDaAba = useMemo(() => ({
     atendimento: <AbaAtendimento horariosAtendimento={horariosAtendimento} />,
     // #1441: respostas prontas e automáticas, fora do caminho do atendimento.
@@ -254,6 +256,11 @@ export function PainelDeAjuste({ aba, focoInicial = null, janelasApi = null, aoA
     // M2.6 (#1511): controle de perdas (só modo API).
     perdas: <AbaPerdasApi />,
   }), [fonteApi, focoInicial, janelasApi, aoAbrirAba, renderizarEditorCardapio, horariosAtendimento])
+  // #1769: tela que o perfil não abre (endereço digitado, link antigo) não monta: sem botões e
+  // sem chamar a API. O Banco de imagens abria com os botões e recebia 15 respostas 403.
+  if (fonteApi && !telaLiberada(telaDaAba(aba), acoes)) {
+    return <Vazio titulo="Esta tela é só para a dona ou gerente">Peça a ela para revisar seu acesso, se precisar trabalhar aqui.</Vazio>
+  }
   if (fonteApi && aba?.startsWith('financeiro-')) return <PainelFinanceiro key={aba} tela={aba.slice('financeiro-'.length)} />
   const painel = painelDaAba[aba] ?? null
   if (fonteApi && AINDA_NAO_LIGADO[aba]) return <AbaNaoLigada {...AINDA_NAO_LIGADO[aba]} />

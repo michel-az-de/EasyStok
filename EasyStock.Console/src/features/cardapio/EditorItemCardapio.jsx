@@ -7,6 +7,7 @@ import { CampoMascarado } from '../../componentes/CampoMascarado'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { lerCategoriasDoPrato, lerEmbalagensDaPorcao, lerFichaDoPrato, salvarFichaDoPrato, salvarFotoDoPrato } from '../../aplicacao/edicaoCardapio'
+import { recusaDaImagemDoCardapio } from '../../dominio/anexos'
 import { catalogoDeAdicionais } from '../../dominio/cardapio'
 import { fotoDoItem } from '../../dominio/vitrineCardapio'
 import { lerMoeda, mascaraMoeda, moeda, moedaAltaDemais } from '../../dominio/formato'
@@ -95,9 +96,9 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
     const escolhida = e.target.files?.[0]
     e.target.value = ''
     if (!escolhida) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(escolhida.type) || escolhida.size > 6 * 1024 * 1024) {
-      setErro('Escolha uma foto JPG, PNG ou WebP de até 6 MB.'); return
-    }
+    // #1769: a recusa diz o que houve (não é imagem, ou passa de 6 MB), antes de enviar.
+    const recusa = recusaDaImagemDoCardapio(escolhida)
+    if (recusa) { setErro(recusa); return }
     setArquivo(escolhida); setGaleria(false); setErro(null); setFotoSalva(false)
   }
 
@@ -232,7 +233,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, focoInicia
                 <label className={css.campo}>Porção<input required value={porcao} onChange={(e) => setPorcao(e.target.value)} placeholder="Ex.: 800 g · serve 2 pessoas" /></label>
                 <CampoMascarado tipo="moeda" rotulo="Preço" valor={mascaraMoeda(centavos)} erro={moedaAltaDemais(centavos) ? 'Valor alto demais' : null} aoMudarDigitos={(d) => { setCentavos(Number(d || '0')); setAlterado(true) }} aoColarTexto={(t) => { setCentavos(lerMoeda(t)); setAlterado(true) }} />
               </div>}
-              {fonteApi && <EditorPorcoes linhas={porcoes} embalagens={embalagens} aoMudar={(p) => { setPorcoes(p); setAlterado(true) }} />}
+              {fonteApi && <EditorPorcoes linhas={porcoes} embalagens={embalagens} unica={{ rotulo: porcao, centavos }} aoMudar={(p) => { setPorcoes(p); setAlterado(true) }} />}
             </section>
             <section className={css.secao}>
               <h3>Informações para atender bem</h3>

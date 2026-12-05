@@ -9,7 +9,7 @@
 // nome do EasyStok (ItemEstoque): venda acima do saldo não bloqueia nem fica
 // negativa, fica "descoberta" até a contagem física repor (RN-48, D7).
 
-import { plural } from './formato.js'
+import { numeroBr, plural } from './formato.js'
 
 // Peso sempre em grama nesta rodada (UnidadeMedida do EasyStok tem Mg/G/Kg/
 // Ml/L/Un/Dz/Cx; produção de prato pronto usa G). Registrado como limite.
@@ -209,4 +209,59 @@ export function erroDaLinha(linha) {
   const sobra = sobraDaLinha(linha)
   if (sobra != null && sobra < 0) return 'O peso real não fecha as porções.'
   return null
+}
+
+// #1769: contagem que foge muito do saldo pede confirmação na linha antes de ir à API (a API
+// segue sendo o limite de verdade). "999999999" com saldo 8 gravou uma entrada de 999.999.991.
+// Foge quem passa de 10 vezes o saldo (piso de 10 para saldo zerado) ou de 1.000 porções acima.
+export const VEZES_DA_CONTAGEM_FORA_DO_COMUM = 10
+export const PORCOES_DA_CONTAGEM_FORA_DO_COMUM = 1000
+export function contagemForaDoComum(saldo, contagem) {
+  const atual = Number(saldo) || 0
+  const digitada = Number(String(contagem ?? '').trim().replace(',', '.'))
+  if (!Number.isFinite(digitada) || digitada <= atual) return null
+  const passaDasVezes = digitada > Math.max(atual * VEZES_DA_CONTAGEM_FORA_DO_COMUM, VEZES_DA_CONTAGEM_FORA_DO_COMUM)
+  const passaDasPorcoes = digitada - atual > PORCOES_DA_CONTAGEM_FORA_DO_COMUM
+  if (!passaDasVezes && !passaDasPorcoes) return null
+  return `O saldo é ${numeroBr(atual)} e você digitou ${numeroBr(digitada)}. Confirmar?`
+}
+
+// #1769: a Calculadora oferecia G, Kg, Ml e L para receita que rende em porções, e a API recusava
+// com "Grupos incompativeis: Massa vs Contagem". Só entram as unidades do grupo do rendimento.
+const GRUPOS_DE_UNIDADE = [['Un'], ['G', 'Kg'], ['Ml', 'L']]
+const ROTULO_DA_UNIDADE = { Un: 'porções', G: 'g', Kg: 'kg', Ml: 'ml', L: 'litros' }
+export function unidadesDaCalculadora(unidadeRendimento) {
+  const grupo = GRUPOS_DE_UNIDADE.find((g) => g.includes(unidadeRendimento)) ?? GRUPOS_DE_UNIDADE.flat()
+  return grupo.map((valor) => ({ valor, rotulo: ROTULO_DA_UNIDADE[valor] }))
+}
+export const unidadeAoTrocarReceita = (unidadeAtual, unidadeRendimento) => {
+  const opcoes = unidadesDaCalculadora(unidadeRendimento)
+  return opcoes.some((o) => o.valor === unidadeAtual) ? unidadeAtual : opcoes[0].valor
+}
+// A recusa da API, na língua da casa. O que não é de unidade passa como veio.
+export function fraseDaCalculadora(mensagem, unidadeRendimento) {
+  if (!/incompat/i.test(String(mensagem ?? ''))) return mensagem
+  const rende = ROTULO_DA_UNIDADE[unidadeRendimento]
+  return rende
+    ? `Esta receita rende em ${rende}: escolha a quantidade em ${unidadesDaCalculadora(unidadeRendimento).map((o) => o.rotulo).join(' ou ')}.`
+    : 'A unidade escolhida não combina com o rendimento desta receita. Escolha outra unidade.'
+}
+
+// "R$ 4,91 por porções" (#1769): o custo é de uma unidade do rendimento, no singular.
+export const custoPorUnidadeDoRendimento = (unidade) => ({ Un: 'porção', Kg: 'kg', G: 'g' }[unidade] ?? unidade)
+
+// Rendimento que é número, mas passa do teto da receita (1.000.000): a frase é outra (#1769).
+export const TETO_DO_RENDIMENTO = 1000000
+export const rendimentoAltoDemais = (texto) => {
+  const limpo = String(texto ?? '').trim()
+  return /^\d+(?:[.,]\d*)?$/.test(limpo) && Number(limpo.replace(',', '.')) > TETO_DO_RENDIMENTO
+}
+
+// "Lasanha bolonhesa clássica 800 g · 800 g" (#1769): o nome do prato já diz a porção.
+export function tituloDaEtiqueta(nome, pesoG) {
+  const titulo = String(nome ?? '').trim()
+  if (!pesoG) return titulo
+  const peso = `${pesoG} g`
+  const sem = (t) => t.toLocaleLowerCase('pt-BR').replace(/\s+/g, '')
+  return sem(titulo).endsWith(sem(peso)) ? titulo : `${titulo} · ${peso}`
 }

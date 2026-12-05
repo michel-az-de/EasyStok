@@ -44,7 +44,7 @@ function voltarAoBalcao(fonteApi) {
   setTimeout(() => { if (document.hasFocus()) window.close() }, 250)
 }
 
-export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, tituloVisivel = true, ajuda, children }) {
+export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, tituloVisivel = true, ajuda, telaInexistente = false, children }) {
   const { permite, aoSair, sessaoPersistente, notificacoes } = useAcessoModulos()
   const modulo = moduloPorId(moduloId)
   const telas = telasDoMenu(modulo, { fonteApi })
@@ -89,6 +89,10 @@ export function MolduraDoModulo({ moduloId, telaId, fonteApi, operacao = false, 
           {aoSair && <Botao className={css.sair} variante="texto" icone="log-out" onClick={aoSair} title={sessaoPersistente ? 'A Cozinha permanece conectada ao fechar o navegador. Saia ao trocar de pessoa.' : undefined}>{sessaoPersistente ? 'Sair deste aparelho' : 'Sair'}</Botao>}
         </div>
       </header>
+      {/* #1769: endereço de tela que não existe abria a primeira tela do módulo sem dizer nada. */}
+      {telaInexistente && tela && (
+        <p className={css.avisoDeRota} role="alert">Essa tela não existe. Você está em {tela.rotulo}, a primeira tela de {modulo.nome}.</p>
+      )}
       {operacao
         ? <main className={css.operacao} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label={tela?.rotulo ?? modulo.nome}>{children}</main>
         : (

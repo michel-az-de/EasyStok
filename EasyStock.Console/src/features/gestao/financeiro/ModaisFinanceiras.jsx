@@ -3,20 +3,26 @@ import { Modal } from '../../../componentes/Modal'
 import { Botao } from '../../../componentes/Botao'
 import { CampoTexto, CampoSelecao, CampoArea } from '../../../componentes/Campo'
 import { CampoMascarado } from '../../../componentes/CampoMascarado'
-import { moeda, mascaraMoeda, lerMoeda, moedaAltaDemais } from '../../../dominio/formato'
+import { ConfirmarDescarte } from '../../../componentes/ConfirmarDescarte'
+import { DICA_DOS_CENTAVOS, moeda, mascaraMoeda, lerMoeda, moedaAltaDemais } from '../../../dominio/formato'
 import { METODOS_CAIXA, nomeDoMetodoCaixa } from '../../../dominio/caixa'
-import { diaFinanceiro, instanteFinanceiro, parcelasFinanceiras } from '../../../dominio/financeiro'
+import { diaFinanceiro, erroDasParcelas, instanteFinanceiro, parcelasFinanceiras } from '../../../dominio/financeiro'
 import { useOperacaoFinanceira, salvarContaFinanceira, registrarParcelaFinanceira, salvarCadastroFinanceiro, adicionarParcelaFinanceira } from '../../../aplicacao/useFinanceiroApi'
 import css from './financeiro.module.css'
 
+// #1769: o campo conta centavos ("150" vira R$ 1,50); a dica fixa diz isso junto do valor.
 export function DinheiroFinanceiro({ rotulo, centavos, aoMudar, disabled, ...props }) {
-  return <CampoMascarado tipo="moeda" rotulo={rotulo} valor={mascaraMoeda(centavos)} disabled={disabled} erro={moedaAltaDemais(centavos) ? 'Valor alto demais' : null} aoMudarDigitos={(digitos) => aoMudar(Number(digitos || '0'))} aoColarTexto={(texto) => aoMudar(lerMoeda(texto))} {...props} />
+  return <CampoMascarado tipo="moeda" rotulo={rotulo} dica={DICA_DOS_CENTAVOS} valor={mascaraMoeda(centavos)} disabled={disabled} erro={moedaAltaDemais(centavos) ? 'Valor alto demais' : null} aoMudarDigitos={(digitos) => aoMudar(Number(digitos || '0'))} aoColarTexto={(texto) => aoMudar(lerMoeda(texto))} {...props} />
 }
 export function ErroFinanceiro({ erro }) { return erro ? <p role="alert" className={css.erro}>{erro}</p> : null }
 
-function FormularioFinanceiro({ titulo, aoFechar, operacao, aoEnviar, children, salvar = 'Salvar', valido = true }) {
+// #1769: `sujo` diz que há dado digitado. Com ele, X, Esc e Cancelar perguntam antes de fechar.
+function FormularioFinanceiro({ titulo, aoFechar, operacao, aoEnviar, children, salvar = 'Salvar', valido = true, sujo = false }) {
   const id = useId()
-  return <Modal titulo={titulo} aoFechar={operacao.ocupado ? undefined : aoFechar} largura="min(720px, calc(100vw - 24px))" rodape={<><Botao disabled={operacao.ocupado} onClick={aoFechar}>Cancelar</Botao><Botao tipo="submit" form={id} variante="primario" disabled={!valido || operacao.ocupado}>{operacao.ocupado ? 'Salvando…' : salvar}</Botao></>}>
+  const [confirmandoSaida, setConfirmandoSaida] = useState(false)
+  const fechar = () => (sujo ? setConfirmandoSaida(true) : aoFechar())
+  return <Modal titulo={titulo} aoFechar={operacao.ocupado ? undefined : fechar} largura="min(720px, calc(100vw - 24px))" rodape={<><Botao disabled={operacao.ocupado} onClick={fechar}>Cancelar</Botao><Botao tipo="submit" form={id} variante="primario" disabled={!valido || operacao.ocupado}>{operacao.ocupado ? 'Salvando…' : salvar}</Botao></>}>
+    {confirmandoSaida && <ConfirmarDescarte aoContinuar={() => setConfirmandoSaida(false)} aoDescartar={aoFechar} />}
     <form id={id} className={css.formulario} onSubmit={(evento) => { evento.preventDefault(); if (valido && !operacao.ocupado) aoEnviar() }}>
       <fieldset disabled={operacao.ocupado} className={css.campos}>{children}</fieldset>
       <ErroFinanceiro erro={operacao.erro} />
@@ -39,6 +45,10 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
   const categorias = cadastros.categorias.filter((item) => (item.ativa && [tipo, 'Ambas'].includes(item.tipo)) || item.id === categoria)
   const parcelas = parcelasFinanceiras(centavos, quantidade, vencimento)
   const valido = descricao.trim() && categoria && (conta || (parcelas.length && emissao && !moedaAltaDemais(centavos)))
+  // #1769: o que conta como "digitei alguma coisa" para a pergunta antes de fechar.
+  const sujo = descricao.trim() !== (conta?.descricao ?? '') || observacoes !== (conta?.observacoes ?? '') || centavos > 0
+    || categoria !== (conta?.categoriaFinanceiraId ?? '') || centro !== (conta?.centroCustoId ?? '')
+  const erroParcelas = conta ? null : erroDasParcelas(quantidade)
   const salvar = async () => {
     const corpo = { descricao: descricao.trim(), observacoes }
     if (!conta || categoria !== conta.categoriaFinanceiraId) corpo.categoriaFinanceiraId = categoria
@@ -46,7 +56,7 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
     if (!conta) Object.assign(corpo, { dataEmissao: instanteFinanceiro(emissao), parcelas, emitirAposCriar: emitir, origem: 'Manual' })
     if (await operacao.executar(() => salvarContaFinanceira(lado, corpo, conta?.id))) aoFechar()
   }
-  return <FormularioFinanceiro titulo={conta ? 'Editar conta' : `Nova conta a ${lado}`} aoFechar={aoFechar} operacao={operacao} aoEnviar={salvar} valido={valido}>
+  return <FormularioFinanceiro titulo={conta ? 'Editar conta' : `Nova conta a ${lado}`} aoFechar={aoFechar} operacao={operacao} aoEnviar={salvar} valido={valido} sujo={sujo}>
     <CampoTexto rotulo="Descrição" required maxLength={300} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
     <div className={css.grade}>
       <CampoSelecao rotulo="Categoria financeira" required value={categoria} onChange={(e) => setCategoria(e.target.value)} opcoes={[{ valor: '', rotulo: 'Escolha a categoria' }, ...categorias.map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
@@ -55,7 +65,7 @@ export function ModalContaFinanceira({ lado, conta, cadastros, aoFechar, aoGrava
     {!categorias.length && <p className={css.aviso}>Cadastre uma categoria de {tipo.toLowerCase()} em Categorias financeiras para criar esta conta.</p>}
     {!conta && <>
       <div className={css.grade}><DinheiroFinanceiro rotulo="Valor total" centavos={centavos} aoMudar={setCentavos} /><CampoTexto rotulo="Data de emissão" tipo="date" required value={emissao} onChange={(e) => setEmissao(e.target.value)} /></div>
-      <div className={css.grade}><CampoTexto rotulo="Quantidade de parcelas" tipo="number" min={1} max={60} required value={quantidade} onChange={(e) => setQuantidade(Number(e.target.value))} /><CampoTexto rotulo="Primeiro vencimento" tipo="date" required value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></div>
+      <div className={css.grade}><CampoTexto rotulo="Quantidade de parcelas" tipo="number" min={1} max={60} required value={quantidade} dica={erroParcelas ?? undefined} aria-invalid={erroParcelas ? true : undefined} onChange={(e) => setQuantidade(Number(e.target.value))} /><CampoTexto rotulo="Primeiro vencimento" tipo="date" required value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></div>
       <ol className={css.parcelas}>{parcelas.map((item) => <li key={item.numero}>Parcela {item.numero}: {moeda(item.valor)} · {diaFinanceiro(item.dataVencimento).split('-').reverse().join('/')}</li>)}</ol>
       <label className={css.escolha}><input type="checkbox" checked={emitir} onChange={(e) => setEmitir(e.target.checked)} /> Emitir a conta ao salvar</label>
     </>}

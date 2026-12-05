@@ -44,15 +44,20 @@ const ROTA_DA_OPERACAO = {
 function rotaDoModulo(caminho, fonteApi) {
   const [moduloId, telaId] = caminho.split('/')
   const modulo = moduloPorId(moduloId)
-  if (!modulo) return { tipo: ROTA_HALL }
+  // #1769: módulo que não existe abre o hall, que agora avisa (`inexistente`).
+  if (!modulo) return { tipo: ROTA_HALL, inexistente: true }
   const telas = telasDoMenu(modulo, { fonteApi })
   // Módulo "em breve" digitado à mão: a moldura do módulo diz que ainda não há tela.
   if (telas.length === 0) return { tipo: ROTA_MODULO, modulo: modulo.id, tela: null, aba: null }
+  // #1769: tela que não está no catálogo (`#/m/financeiro/nao-existe`) continua abrindo a primeira
+  // tela do módulo (#1447), mas não mais calada: a rota leva `telaInexistente` e a moldura avisa.
+  // Tela do catálogo que só não vale neste modo cai na primeira sem aviso, como antes.
+  const inexistente = Boolean(telaId) && !modulo.telas.some((t) => t.id === telaId) ? { telaInexistente: true } : {}
   const tela = telas.find((t) => t.id === telaId) ?? telas[0]
   if (tela.tipo === TELA_OPERACAO) {
-    return { tipo: ROTA_DA_OPERACAO[`${modulo.id}/${tela.id}`], modulo: modulo.id, tela: tela.id }
+    return { tipo: ROTA_DA_OPERACAO[`${modulo.id}/${tela.id}`], modulo: modulo.id, tela: tela.id, ...inexistente }
   }
-  return { tipo: ROTA_MODULO, modulo: modulo.id, tela: tela.id, aba: tela.aba }
+  return { tipo: ROTA_MODULO, modulo: modulo.id, tela: tela.id, aba: tela.aba, ...inexistente }
 }
 
 // `hash` é `window.location.hash` (string vazia ou ausente na carga sem hash

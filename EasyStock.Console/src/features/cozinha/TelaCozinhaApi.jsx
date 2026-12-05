@@ -5,8 +5,11 @@ import {
 import { useRelogio } from '../../hooks/useRelogio'
 import { dataIsoNoFuso, horaCurta } from '../../dominio/formato'
 import {
-  COLUNAS_KDS, avisoDeFilaNoTeto, canhotoDoKds, diaDaFilaDaCozinha, filtrarPorLinha, impressoesDaCozinha, respostaAoSoltarKds, textoDaCozinhaVazia,
+  COLUNAS_KDS, avisoDeFilaNoTeto, canhotoDoKds, diaDaFilaDaCozinha, filtrarPorLinha, impressoesDaCozinha, pedeConfirmacaoAoAvancar,
+  respostaAoSoltarKds, textoDaCozinhaVazia,
 } from '../../dominio/kds'
+import { guardarAmanhaDesde, lerAmanhaDesde } from '../../aplicacao/diaDaCozinha'
+import { Modal } from '../../componentes/Modal'
 import { ORDEM_DAS_LINHAS } from '../../dominio/pedido'
 import { pdfDoCanhoto } from '../../dominio/impressao'
 import { useCozinhaApi } from '../../aplicacao/useCozinhaApi'
@@ -63,8 +66,12 @@ export function TelaCozinhaApi({ linhas }) {
   // #1474: o pedido pago para amanhã não aparecia em lugar nenhum. Hoje ou Amanhã, como em
   // Entregas do dia; a API recebe a data só quando não é hoje.
   // #1584: guarda o dia em que "Amanhã" foi escolhido; na virada a fila volta sozinha para Hoje.
-  const [amanhaDesde, setAmanhaDesde] = useState(null)
+  // #1769: a escolha fica guardada na aba; recarregar não volta mais para Hoje.
+  const [amanhaDesde, definirAmanhaDesde] = useState(lerAmanhaDesde)
+  const setAmanhaDesde = (valor) => { guardarAmanhaDesde(valor); definirAmanhaDesde(valor) }
   const { amanha, data: dataDaFila } = diaDaFilaDaCozinha(amanhaDesde, agora)
+  // #1769: marcar entregue pede confirmação quando o pedido é de outro dia ou tem saldo a receber.
+  const [confirmando, setConfirmando] = useState(null)
   const {
     pedidos, erro, aoVivo, movendo, novos, mudaram, saindo, impressoes,
     avancar, recarregar, reimprimir, avisar, limparErro,
@@ -128,6 +135,15 @@ export function TelaCozinhaApi({ linhas }) {
     setFeedback({ ...feedback, requerConferencia: true })
   }
 
+  // Botão do cartão, botão da comanda e arrasto passam por aqui. Devolve se o pedido já foi.
+  const avancarComPergunta = (id, destino) => {
+    const pedido = lista.find((p) => p.id === id)
+    const pergunta = pedido ? pedeConfirmacaoAoAvancar(pedido, destino, agora) : null
+    if (!pergunta) { avancar(id, destino); return true }
+    setConfirmando({ id, destino, numero: pedido.numeroCurto, pergunta })
+    return false
+  }
+
   const aoLargar = () => { setArrastadoId(null); setSobreId(null) }
   const aoCancelar = () => {
     aoLargar()
@@ -144,9 +160,12 @@ export function TelaCozinhaApi({ linhas }) {
     if (movendo.has(pedido.id)) return
     const r = respostaAoSoltarKds(pedido.status, over.id)
     if (r.aceita) {
+      if (!avancarComPergunta(pedido.id, over.id)) {
+        setFeedback({ texto: `Pedido ${pedido.numeroCurto}: confirme a entrega na pergunta aberta.` })
+        return
+      }
       setFeedback({ id: pedido.id, numero: pedido.numeroCurto, destino: over.id, porTeclado,
         texto: `Pedido ${pedido.numeroCurto} solto em ${rotuloDaColuna(over.id)}. Aguardando confirmação da fila.` })
-      avancar(pedido.id, over.id)
     } else {
       if (r.motivo) setRecusa({ id: pedido.id, motivo: r.motivo })
       setFeedback({ texto: `Pedido ${pedido.numeroCurto} ficou em ${rotuloDaColuna(pedido.status)}.${r.motivo ? ` ${r.motivo}` : ''}` })
@@ -252,7 +271,7 @@ export function TelaCozinhaApi({ linhas }) {
                             recusa={recusa?.id === p.id ? recusa.motivo : null}
                             retomarFoco={feedback?.id === p.id && feedback.confirmado && feedback.porTeclado && !movendo.has(p.id)}
                             aoConsumirFoco={() => setFeedback((atual) => atual === feedback ? { ...atual, porTeclado: false } : atual)}
-                            aoAvancar={avancar} aoImprimir={imprimir} aoAbrir={setAbertoId}
+                            aoAvancar={avancarComPergunta} aoImprimir={imprimir} aoAbrir={setAbertoId}
                           />
                         ))}
                         {saindoDaqui.map((p) => (
@@ -272,8 +291,20 @@ export function TelaCozinhaApi({ linhas }) {
       {aberto && (
         <ComandaKds
           pedido={aberto} agora={agora} linhas={linhas} movendo={movendo.has(aberto.id)} erro={erro}
-          aoAvancar={avancar} aoImprimir={imprimir} aoReimprimir={reimprimir} aoLimparErro={limparErro}
+          aoAvancar={avancarComPergunta} aoImprimir={imprimir} aoReimprimir={reimprimir} aoLimparErro={limparErro}
           aoFechar={() => setAbertoId(null)}
+        />
+      )}
+      {confirmando && (
+        <Modal
+          titulo={`Marcar o pedido ${confirmando.numero} como entregue?`} descricao={confirmando.pergunta}
+          aoFechar={() => setConfirmando(null)}
+          rodape={(
+            <>
+              <Botao variante="texto" onClick={() => setConfirmando(null)}>Ainda não</Botao>
+              <Botao variante="primario" onClick={() => { avancar(confirmando.id, confirmando.destino); setConfirmando(null) }}>Marcar entregue</Botao>
+            </>
+          )}
         />
       )}
     </div>

@@ -1,5 +1,5 @@
 import { erroDaLinha } from '../dominio/producao'
-import { corpoDaProducao, etiquetasDaApi, obterEtiquetasDoLote, registrarProducao } from '../infra/api/producaoApi'
+import { buscarLotesPorCodigo, corpoDaProducao, etiquetasDaApi, obterEtiquetasDoLote, registrarProducao } from '../infra/api/producaoApi'
 import { criarChaveDeEnvio } from './chaveDeEnvio'
 
 // #1585: a tela desmonta a cada troca de rota. O que ela digitou e os lotes lançados na visita
@@ -97,6 +97,12 @@ export function criarProducaoDoDia({ gerarChave, agora } = {}) {
       return lote
     },
     etiquetas: async (loteId) => etiquetasDaApi(await obterEtiquetasDoLote(loteId)),
+    // #1769: reimpressão pelo Estoque do dia, que só conhece o código do lote.
+    etiquetasDoCodigo: async (codigo) => {
+      const lote = ((await buscarLotesPorCodigo(codigo)) ?? []).find((l) => l.codigo === codigo)
+      if (!lote) throw new Error(`Não achei o lote ${codigo} para buscar as etiquetas.`)
+      return etiquetasDaApi(await obterEtiquetasDoLote(lote.id))
+    },
   }
 }
 

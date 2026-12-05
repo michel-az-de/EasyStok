@@ -21,8 +21,20 @@ export const rascunhoDasPorcoes = (porcoes) => (porcoes ?? []).map((p) => ({
   ...(p.embalagemId !== undefined ? { embalagemId: p.embalagemId ?? null } : {}),
 }))
 
+// #1769: "Adicionar porção" num prato de porção única escondia a porção e o preço que já existiam,
+// e o prato passava a custar o preço da porção nova. A porção que o prato já tem vira a primeira
+// linha (e a padrão); a nova entra embaixo dela.
+export function comMaisUmaPorcao(linhas, unica = null) {
+  const rotulo = String(unica?.rotulo ?? '').trim()
+  const centavos = Number(unica?.centavos) || 0
+  if (linhas.length > 0 || (!rotulo && centavos <= 0)) return [...linhas, porcaoNova()]
+  return [{ ...porcaoNova(), rotulo, preco: centavos > 0 ? textoDoPreco(centavos / 100) : '', padrao: true }, porcaoNova()]
+}
+
 export function erroDasPorcoes(linhas) {
   if (linhas.some((l) => !l.rotulo.trim())) return 'Dê um nome a cada porção (ex.: 300 g).'
+  // #1769: "-10" era lido como 10,00 e gravado sem aviso.
+  if (linhas.some((l) => /-/.test(String(l.preco ?? '')))) return 'O preço não pode ser negativo. Digite só o valor, como 10,00.'
   if (linhas.some((l) => !(precoDoTexto(l.preco) > 0))) return 'Cada porção precisa de preço.'
   const nomes = linhas.map((l) => l.rotulo.trim().toLowerCase())
   if (new Set(nomes).size !== nomes.length) return 'Duas porções com o mesmo nome.'

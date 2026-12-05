@@ -93,6 +93,8 @@ export function haQuantoTempo(iso, agora) {
 // Rodada 2 · plural. "1 porções" é o tipo de descuido que faz a tela parecer
 // rascunho, e aparece em toda contagem do painel de entregas.
 export const plural = (n, singular, plural_) => n + ' ' + (n === 1 ? singular : plural_)
+// #1769: quantidade com vírgula. A tela escrevia "5.5 porções" e "Perda lançada: 0.5 de ...".
+export const numeroBr = (n) => Number(n ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 // Lista em português: vírgula entre os primeiros e "e" antes do último. Existe
 // para nenhuma tela montar "a, b, c" e ler como fala de robô.
 export function listaEmPortugues(itens) {
@@ -124,6 +126,9 @@ export function duracao(ms) {
 // Moeda guardada em centavos por dentro (seção 4): a tela só vê o texto
 // formatado, "R$ 1.234,56".
 export const mascaraMoeda = (centavos) => moeda((centavos ?? 0) / 100)
+// #1769: o campo de dinheiro conta centavos em todo o Console ("150" vira R$ 1,50). A dica fixa
+// fica junto do valor no Caixa e nas contas; o campo não muda.
+export const DICA_DOS_CENTAVOS = 'Digite os centavos: 15000 = R$ 150,00'
 
 // Acima disto o campo de moeda avisa em vez de aceitar (seção 4):
 // "Valor alto demais" em --erro, no lugar do valor.
@@ -176,8 +181,13 @@ export const faixaDeCep = (inicio, fim) => `${mascaraCep(inicio)} a ${mascaraCep
 // campo a campo; `enderecoDasPartes` junta de volta na mesma ordem.
 export function partesDoEndereco(texto) {
   if (!texto) return { rua: '', numero: '', complemento: '', bairro: '', cep: '' }
-  const partes = texto.split(',').map((p) => p.trim())
-  const cep = /^\d{5}-?\d{3}$/.test(partes.at(-1) ?? '') ? partes.pop() : ''
+  // #1769: "..., Pinheiros, CEP 05400-000." era recusado, embora a tela mostre o endereço assim.
+  // A palavra "CEP" e o ponto final saem aqui, antes de separar: o que a Ficha valida e o que
+  // vai ao EasyStok passam pela mesma leitura.
+  const partes = String(texto).trim().replace(/[.\s]+$/, '').split(',').map((p) => p.trim())
+  const comCep = /^(?:cep\b[:.]?\s*)?(\d{5}-?\d{3})$/i.exec(partes.at(-1) ?? '')
+  if (comCep) partes.pop()
+  const cep = comCep ? comCep[1] : ''
   const bairro = partes.pop() ?? ''
   const rua = partes.shift() ?? ''
   const numero = partes[0] && /^\d/.test(partes[0]) ? partes.shift() : ''

@@ -7,7 +7,7 @@ import { MarcaIcone } from '../../../componentes/MarcaIcone'
 import { Vazio } from '../../../componentes/Vazio'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useConsultaFinanceira, listarContasFinanceiras, obterContaFinanceira, obterResumoFinanceiro, obterExtratoFinanceiro, obterRelatorioFinanceiro, listarCategoriasFinanceiras, listarCentrosFinanceiros, emitirContaFinanceira, cancelarContaFinanceira, estornarParcelaFinanceira, removerParcelaFinanceira, inativarCadastroFinanceiro } from '../../../aplicacao/useFinanceiroApi'
-import { STATUS_CONTAS, nomeStatusConta, diaFinanceiro, periodoFinanceiro } from '../../../dominio/financeiro'
+import { STATUS_CONTAS, nomeStatusConta, diaFinanceiro, erroDoPeriodo, periodoFinanceiro, relatorioZerado, totaisDoExtrato } from '../../../dominio/financeiro'
 import { moeda } from '../../../dominio/formato'
 import { nomeDoMetodoCaixa } from '../../../dominio/caixa'
 import { hashDoModulo } from '../../../dominio/modulos'
@@ -103,8 +103,8 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
   return <Modal titulo={conta?.descricao ?? 'Detalhes da conta'} aoFechar={aoFechar} largura="min(900px, calc(100vw - 24px))">
     <EstadoFinanceiro consulta={consulta}>{conta && <div className={css.painel}>
       <div className={css.barra}><SituacaoConta status={conta.status} /><div className={css.acoes}>{podeGerenciar && <>
-        <Botao aria-haspopup="dialog" onClick={() => setModal({ tipo: 'editar' })}>Editar conta</Botao>
-        {conta.status === 'Rascunho' && <><Botao aria-haspopup="dialog" onClick={() => setModal({ tipo: 'parcela' })}>Adicionar parcela</Botao><Botao variante="primario" aria-haspopup="dialog" onClick={() => confirmar('Emitir conta', 'A conta emitida passa a compor os vencimentos do financeiro.', () => emitirContaFinanceira(lado, id))}>Emitir conta</Botao></>}
+        {/* #1769: a API só aceita editar conta em rascunho; fora dele o botão levava a uma recusa. */}
+        {conta.status === 'Rascunho' && <><Botao aria-haspopup="dialog" onClick={() => setModal({ tipo: 'editar' })}>Editar conta</Botao><Botao aria-haspopup="dialog" onClick={() => setModal({ tipo: 'parcela' })}>Adicionar parcela</Botao><Botao variante="primario" aria-haspopup="dialog" onClick={() => confirmar('Emitir conta', 'A conta emitida passa a compor os vencimentos do financeiro.', () => emitirContaFinanceira(lado, id))}>Emitir conta</Botao></>}
         {!['Cancelada', 'Paga'].includes(conta.status) && <Botao aria-haspopup="dialog" onClick={() => confirmar('Cancelar conta', 'O histórico permanece registrado. Informe o motivo do cancelamento.', (motivo) => cancelarContaFinanceira(lado, id, motivo), true)}>Cancelar conta</Botao>}
       </>}</div></div>
       <dl className={css.detalhes}><div><dt>Valor total</dt><dd>{moeda(conta.valorTotal)}</dd></div><div><dt>Pendente</dt><dd>{moeda(conta.pendente)}</dd></div><div><dt>Categoria</dt><dd>{cadastros.dados?.categorias.find((item) => item.id === conta.categoriaFinanceiraId)?.nome ?? 'Categoria indisponível'}</dd></div><div><dt>Centro de custo</dt><dd>{cadastros.dados?.centros.find((item) => item.id === conta.centroCustoId)?.nome ?? 'Sem centro de custo'}</dd></div></dl>
@@ -124,8 +124,11 @@ function ModalDetalheConta({ lado, id, cadastros, podeGerenciar, aoFechar, aoGra
   </Modal>
 }
 
+// #1769: com o período invertido o botão não fazia nada e a tela não dizia por quê. A frase vem
+// junto do campo "Até" e quem consulta confere antes de enviar.
 function PeriodoFinanceiro({ periodo, aoMudar }) {
-  return <><CampoTexto rotulo="De" tipo="date" required value={periodo.inicio} onChange={(e) => aoMudar({ ...periodo, inicio: e.target.value })} /><CampoTexto rotulo="Até" tipo="date" required min={periodo.inicio} value={periodo.fim} onChange={(e) => aoMudar({ ...periodo, fim: e.target.value })} /></>
+  const erro = erroDoPeriodo(periodo)
+  return <><CampoTexto rotulo="De" tipo="date" required value={periodo.inicio} onChange={(e) => aoMudar({ ...periodo, inicio: e.target.value })} /><CampoTexto rotulo="Até" tipo="date" required value={periodo.fim} dica={erro ?? undefined} aria-invalid={erro ? true : undefined} onChange={(e) => aoMudar({ ...periodo, fim: e.target.value })} /></>
 }
 
 function ExtratoFinanceiro() {
@@ -136,14 +139,17 @@ function ExtratoFinanceiro() {
   const consulta = useConsultaFinanceira(carregar)
   const [linha, setLinha] = useState(null)
   const linhas = consulta.dados ?? []
-  const total = (lado) => linhas.filter((item) => !item.estornado && item.lado === lado).reduce((soma, item) => soma + Math.round(item.valor * 100), 0) / 100
+  // #1769: mesmos totais do Caixa do dia (suprimento e sangria não contam).
+  const totais = totaisDoExtrato(linhas)
   return <div className={css.painel}>
-    <form className={css.filtros} onSubmit={(e) => { e.preventDefault(); setPeriodo(rascunho) }}><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} /><Botao tipo="submit">Consultar extrato</Botao></form>
+    <form className={css.filtros} onSubmit={(e) => { e.preventDefault(); if (!erroDoPeriodo(rascunho)) setPeriodo(rascunho) }}><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} /><Botao tipo="submit">Consultar extrato</Botao></form>
     <EstadoFinanceiro consulta={consulta}><div className={css.painel}>
-      <p className={css.aviso}>Movimentos do Caixa e pagamentos das contas acessíveis ao seu perfil. Registros vinculados ao Caixa aparecem uma única vez; estornos permanecem no histórico.</p>
-      <div className={css.indicadores}><Indicador nome="Entradas do período" valor={total('receber')} /><Indicador nome="Saídas do período" valor={total('pagar')} /><Indicador nome="Resultado dos movimentos" valor={total('receber') - total('pagar')} /></div>
+      <p className={css.aviso}>Lançamentos do Caixa e pagamentos das contas acessíveis ao seu perfil. Registros vinculados ao Caixa aparecem uma única vez; estornos permanecem no histórico. Suprimento e sangria aparecem na lista, mas não contam nos totais, como no Caixa do dia.</p>
+      {/* #1769: a rota de movimentos do caixa não devolve o pagamento de pedido; a tela diz onde ele está. */}
+      <p className={css.aviso}>Os pagamentos de pedidos não entram neste extrato: veja em <a href={hashDoModulo('financeiro', 'caixa')}>Caixa do dia</a>.</p>
+      <div className={css.indicadores}><Indicador nome="Entradas do período" valor={totais.entradas} /><Indicador nome="Saídas do período" valor={totais.saidas} /><Indicador nome="Resultado dos movimentos" valor={totais.resultado} /></div>
       {!linhas.length && <Vazio titulo="Sem movimentos no período">Escolha outro intervalo para consultar.</Vazio>}
-      <ul className={css.lista}>{linhas.map((item) => <li key={item.id} className={css.linha}><div><strong>{item.descricao}</strong><p className={css.apoio}>{dataCurta(item.em)} · {nomeDoMetodoCaixa(item.metodo)} · {item.lado === 'pagar' ? 'Saída' : 'Entrada'}{item.estornado ? ' · Estornado' : ''}</p></div><span className={css.valor}>{moeda(item.valor)}</span><Botao aria-haspopup="dialog" aria-label={`Detalhes de ${item.descricao}`} onClick={() => setLinha(item)}>Detalhes</Botao></li>)}</ul>
+      <ul className={css.lista}>{linhas.map((item) => <li key={item.id} className={css.linha}><div><strong>{item.descricao}</strong><p className={css.apoio}>{dataCurta(item.em)} · {nomeDoMetodoCaixa(item.metodo)} · {item.lado === 'pagar' ? 'Saída' : 'Entrada'}{item.estornado ? ' · Estornado' : ''}{item.trocaDeGaveta ? ' · Não conta nos totais' : ''}</p></div><span className={css.valor}>{moeda(item.valor)}</span><Botao aria-haspopup="dialog" aria-label={`Detalhes de ${item.descricao}`} onClick={() => setLinha(item)}>Detalhes</Botao></li>)}</ul>
     </div></EstadoFinanceiro>
     {linha && <Modal titulo="Movimento financeiro" aoFechar={() => setLinha(null)}><dl className={css.detalhes}><div><dt>Descrição</dt><dd>{linha.descricao}</dd></div><div><dt>Data</dt><dd>{dataCurta(linha.em)}</dd></div><div><dt>Valor</dt><dd>{moeda(linha.valor)}</dd></div><div><dt>Situação</dt><dd>{linha.estornado ? 'Estornado' : 'Registrado'}</dd></div></dl>{linha.contaId && <a className={css.atalho} href={hashDoModulo('financeiro', linha.lado)} onClick={() => setLinha(null)}>Consultar conta a {linha.lado}</a>}</Modal>}
   </div>
@@ -168,13 +174,13 @@ function RelatoriosFinanceiros() {
     } catch (erro) { setErroExportacao(erro.message) } finally { setExportando(false) }
   }
   return <div className={css.painel}>
-    <form className={css.filtros} onSubmit={(e) => { e.preventDefault(); setFiltros(rascunho) }}><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} />
+    <form className={css.filtros} onSubmit={(e) => { e.preventDefault(); if (!erroDoPeriodo(rascunho)) setFiltros(rascunho) }}><PeriodoFinanceiro periodo={rascunho} aoMudar={setRascunho} />
       <CampoSelecao rotulo="Agrupar por" value={rascunho.periodicidade} onChange={(e) => campo('periodicidade', e.target.value)} opcoes={['Diario', 'Semanal', 'Mensal'].map((valor) => ({ valor, rotulo: { Diario: 'Dia', Semanal: 'Semana', Mensal: 'Mês' }[valor] }))} />
       <CampoSelecao rotulo="Categoria" value={rascunho.categoriaId} onChange={(e) => campo('categoriaId', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todas' }, ...(cadastros.dados?.categorias ?? []).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
       <CampoSelecao rotulo="Centro de custo" value={rascunho.centroCustoId} onChange={(e) => campo('centroCustoId', e.target.value)} opcoes={[{ valor: '', rotulo: 'Todos' }, ...(cadastros.dados?.centros ?? []).map((item) => ({ valor: item.id, rotulo: item.nome }))]} />
       <Botao tipo="submit">Gerar relatório</Botao>
     </form><ErroFinanceiro erro={cadastros.erro} />
-    <EstadoFinanceiro consulta={consulta}><div className={css.painel}><div className={css.barra}><p className={css.aviso}>Fluxo de caixa por vencimento e pagamentos.</p><div className={css.acoes}><Botao disabled={!consulta.dados?.length} aria-haspopup="dialog" onClick={() => setAberto(true)}>Ampliar relatório</Botao><Botao disabled={!consulta.dados?.length || exportando} onClick={exportar}>Exportar CSV</Botao></div></div>{tabela}<ErroFinanceiro erro={erroExportacao} /></div></EstadoFinanceiro>
+    <EstadoFinanceiro consulta={consulta}><div className={css.painel}><div className={css.barra}><p className={css.aviso}>Fluxo de caixa por vencimento e pagamentos.</p><div className={css.acoes}><Botao disabled={relatorioZerado(consulta.dados)} aria-haspopup="dialog" onClick={() => setAberto(true)}>Ampliar relatório</Botao><Botao disabled={relatorioZerado(consulta.dados) || exportando} onClick={exportar}>Exportar CSV</Botao></div></div>{tabela}<ErroFinanceiro erro={erroExportacao} /></div></EstadoFinanceiro>
     {aberto && <Modal titulo="Relatório de fluxo de caixa" aoFechar={() => setAberto(false)} largura="min(1100px, calc(100vw - 24px))">{tabela}</Modal>}
   </div>
 }

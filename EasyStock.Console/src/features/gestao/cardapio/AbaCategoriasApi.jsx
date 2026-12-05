@@ -16,6 +16,7 @@ function LinhaCategoria({ secao, primeira, ultima, gestao }) {
   const [editando, setEditando] = useState(false)
   const [nome, setNome] = useState(secao.nome)
   const [ocupado, setOcupado] = useState(false)
+  const [confirmandoExcluir, setConfirmandoExcluir] = useState(false)
 
   const fazer = (acao) => {
     if (ocupado) return Promise.resolve(false)
@@ -57,17 +58,25 @@ function LinhaCategoria({ secao, primeira, ultima, gestao }) {
             <Botao variante="texto" disabled={ocupado} onClick={() => fazer(() => gestao.alternarVisivel(secao.id))}>
               {secao.visivel ? 'Ocultar no site' : 'Mostrar no site'}
             </Botao>
-            <Botao
-              className={css.acaoDiscreta}
-              variante="texto"
-              icone="lixeira"
-              disabled={ocupado || secao.itens > 0}
-              aria-label={`Excluir ${secao.nome}`}
-              title={secao.itens > 0 ? 'Mude os pratos de categoria antes de excluir' : undefined}
-              onClick={() => fazer(() => gestao.excluir(secao.id))}
-            >
-              Excluir
-            </Botao>
+            {/* #1769: excluir apagava no primeiro clique. A pergunta vem na própria linha, com o nome. */}
+            {confirmandoExcluir ? (
+              <>
+                <Botao variante="secundario" disabled={ocupado} onClick={() => fazer(() => gestao.excluir(secao.id)).then(() => setConfirmandoExcluir(false))}>Excluir {secao.nome}</Botao>
+                <Botao variante="texto" disabled={ocupado} onClick={() => setConfirmandoExcluir(false)}>Manter</Botao>
+              </>
+            ) : (
+              <Botao
+                className={css.acaoDiscreta}
+                variante="texto"
+                icone="lixeira"
+                disabled={ocupado || secao.itens > 0}
+                aria-label={`Excluir ${secao.nome}`}
+                title={secao.itens > 0 ? 'Mude os pratos de categoria antes de excluir' : undefined}
+                onClick={() => { gestao.fecharAviso(); setConfirmandoExcluir(true) }}
+              >
+                Excluir
+              </Botao>
+            )}
             <span className={css.ordem}>
               <Botao className={css.acaoDiscreta} variante="texto" icone="chevron-up" aria-label={`Subir ${secao.nome}`}
                 disabled={primeira || ocupado} onClick={() => fazer(() => gestao.mover(secao.id, 'subir'))} />

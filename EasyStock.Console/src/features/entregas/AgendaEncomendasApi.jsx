@@ -1,6 +1,7 @@
 import { Botao } from '../../componentes/Botao'
 import { CampoTexto } from '../../componentes/Campo'
 import { Pilula } from '../../componentes/Pilula'
+import { rotuloDoStatusNaAgenda } from '../../dominio/entregasApi'
 import { rotuloDaData } from '../../dominio/roteiroDoDia'
 import { useAgendaEncomendasApi } from '../../aplicacao/useAgendaEncomendasApi'
 import css from './entregasApi.module.css'
@@ -54,7 +55,7 @@ export function AgendaEncomendasApi() {
                   {janela.pedidos.map((pedido) => <li key={pedido.pedidoId}>
                     <strong>{pedido.numeroCurto}</strong>
                     <span>{pedido.clienteNome || 'Cliente sem nome'}</span>
-                    <span className={css.apoio}>{pedido.status.replaceAll('_', ' ')}</span>
+                    <span className={css.apoio}>{rotuloDoStatusNaAgenda(pedido.status)}</span>
                   </li>)}
                 </ul>}
               </div>

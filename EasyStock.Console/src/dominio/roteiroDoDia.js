@@ -5,6 +5,7 @@
 import { faixaDeHorarios } from './entrega'
 import { rotuloEmpresaEntregador } from './entregasApi'
 import { dataIsoNoFuso, listaEmPortugues, plural } from './formato'
+import { saldoAReceberDoPedido } from './kds'
 
 const SEM_JANELA = 'sem-janela'
 const hhmm = (h) => String(h ?? '').slice(0, 5)
@@ -76,6 +77,8 @@ function linhaDoPedido(p, achado, entregadores) {
     etapa: base.etapa,
     rotulo,
     pago,
+    // #1769: quanto falta receber na porta; nulo enquanto o KDS não manda o saldo (ver `kds.js`).
+    aCobrar: saldoAReceberDoPedido(p),
     falta: p.status === 'pronto' ? faltaDoPronto(viagem) : base.falta,
     entregador: entregadorDe(achado, entregadores),
     viagem: viagem ? { id: viagem.id, situacao: viagem.situacao } : null,
@@ -128,7 +131,9 @@ export function roteiroDoDia({ data, pedidos, viagens, entregadores, janelas, bl
     if (b.chave === SEM_JANELA) return -1
     return a.inicio.localeCompare(b.inicio) || a.fim.localeCompare(b.fim)
   })
-  return { data, diaDaSemana, bloqueioDoDia, grupos: ordenados, total: doDia.length, ids: new Set(doDia.map((p) => p.id)) }
+  // #1769: `janelas` nula é cadastro que o perfil não lê (S45 é do Admin). A tela não pode dizer
+  // "nenhuma janela neste dia" nem oferecer o cadastro quando só faltou permissão.
+  return { data, diaDaSemana, bloqueioDoDia, grupos: ordenados, total: doDia.length, ids: new Set(doDia.map((p) => p.id)), semCadastro: janelas == null }
 }
 
 // "4 entregas das 12h00 às 14h00, 2 das 17h00 às 19h00 e 1 sem janela".

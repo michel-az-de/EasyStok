@@ -1,8 +1,9 @@
 // Aba Caixa no modo API (#1443): o caixa de verdade do EasyStok (`api/caixa`). O resumo e o saldo
 // esperado vêm da API (a mesma conta do card do painel); a tela só mostra, lança e relê. A versão
 // de demonstração (`AbaCaixa.jsx`) continua com a massa local.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
+import { ConfirmarDescarte } from '../../../componentes/ConfirmarDescarte'
 import { Vazio } from '../../../componentes/Vazio'
 import { CampoArea, CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { CampoMascarado } from '../../../componentes/CampoMascarado'
@@ -17,11 +18,11 @@ import {
   diaMes, observacaoDaAbertura, retificacaoDoSaldo, situacaoDoCaixaParaAbrirLoja,
 } from '../../../dominio/aberturaDaLoja'
 import {
-  CATEGORIAS_ENTRADA_SUGERIDAS, CATEGORIAS_SAIDA_SUGERIDAS, METODOS_CAIXA, ROTULO_FORA_DA_GAVETA, ROTULO_FORA_DO_DINHEIRO, TIPOS_MOVIMENTO, categoriaAoTrocarTipo, gavetaDoDia, lancamentosEmOrdem, linhasDoFluxo,
+  CATEGORIAS_ENTRADA_SUGERIDAS, CATEGORIAS_SAIDA_SUGERIDAS, METODOS_CAIXA, ROTULO_FORA_DA_GAVETA, ROTULO_FORA_DO_DINHEIRO, TIPOS_MOVIMENTO, categoriaAoTrocarTipo, contadoNoFechamento, diasComMovimento, gavetaDoDia, lancamentosEmOrdem, linhasDoFluxo,
   nomeDoMetodoCaixa, temMovimentoNoDia, totaisDoFluxo,
 } from '../../../dominio/caixa'
 import {
-  horaCurta, lerMoeda, mascaraMoeda, moeda, moedaAltaDemais, plural,
+  DICA_DOS_CENTAVOS, horaCurta, lerMoeda, mascaraMoeda, moeda, moedaAltaDemais, plural,
 } from '../../../dominio/formato'
 import { PromptEstorno } from './AbaCaixa'
 import { ModalFecharCaixa } from './ModalFecharCaixa'
@@ -86,7 +87,7 @@ function AbrirCaixa({ dia, ultimo, executar, enviando, abrindo }) {
       </p>
       <CampoDinheiro
         rotulo="Saldo inicial"
-        dica="O dinheiro que está na gaveta ao abrir o dia."
+        dica={`O dinheiro que está na gaveta ao abrir o dia. ${DICA_DOS_CENTAVOS}`}
         centavos={centavos}
         disabled={enviando}
         aoMudar={setCentavos}
@@ -114,7 +115,7 @@ function AbrirCaixa({ dia, ultimo, executar, enviando, abrindo }) {
   )
 }
 
-function FormLancamento({ executar, enviando, aoRegistrar }) {
+function FormLancamento({ executar, enviando, aoRegistrar, aoSujar }) {
   const { agora } = useAtendimento()
   const { lancarMovimentoCaixa } = useAcoes()
   const [tipo, setTipo] = useState(TIPOS_MOVIMENTO.SAIDA)
@@ -123,6 +124,9 @@ function FormLancamento({ executar, enviando, aoRegistrar }) {
   const [metodo, setMetodo] = useState('dinheiro')
   const [descricao, setDescricao] = useState('')
   const saida = tipo === TIPOS_MOVIMENTO.SAIDA
+  // #1769: quem abriu o modal sabe se há algo digitado, para perguntar antes de fechar.
+  const sujo = Boolean(categoria.trim() || centavos > 0 || descricao.trim())
+  useEffect(() => { aoSujar?.(sujo) }, [sujo, aoSujar])
   // #1584: a categoria sugerida do tipo anterior não acompanha a troca.
   const trocarTipo = (novo) => { setTipo(novo); setCategoria((atual) => categoriaAoTrocarTipo(atual, novo)) }
   // Saída pela web exige descrição (FIN-003): é o rastro da auditoria.
@@ -154,7 +158,7 @@ function FormLancamento({ executar, enviando, aoRegistrar }) {
         <CampoTexto disabled={enviando} rotulo="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} />
         <CampoSelecao disabled={enviando} rotulo="Forma de pagamento" opcoes={OPCOES_METODO} value={metodo} onChange={(e) => setMetodo(e.target.value)} />
       </div>
-      <CampoDinheiro disabled={enviando} rotulo="Valor" centavos={centavos} aoMudar={setCentavos} />
+      <CampoDinheiro disabled={enviando} rotulo="Valor" dica={DICA_DOS_CENTAVOS} centavos={centavos} aoMudar={setCentavos} />
       <CampoTexto
         rotulo={saida ? 'Descrição (obrigatória na saída)' : 'Descrição (opcional)'}
         value={descricao}
@@ -257,8 +261,14 @@ function UltimosFechamentos({ fechamentos }) {
 // "saldo inicial": mostra o que entrou e saiu, por onde. O que veio sem forma de pagamento (venda
 // do pedido entregue pelo PWA, #1630) tem linha própria em vez de engordar "Pix e cartão".
 function ResumoDoDia({ dia, gaveta, semAbertura = false }) {
+  // #1769: caixa fechado mostra em destaque o que ela CONTOU, com o esperado e a diferença embaixo.
+  // Antes o número grande seguia "Na gaveta (dinheiro) R$ 136,65" com R$ 130,00 contados.
+  const conferido = dia.fechado ? contadoNoFechamento(dia.fechamento?.observacoes) : null
   const linhas = [
-    !semAbertura && { forte: true, rotulo: 'Na gaveta (dinheiro)', valor: gaveta.naGaveta },
+    !semAbertura && (conferido
+      ? { forte: true, rotulo: 'Contado na gaveta', valor: conferido.contado,
+        detalhe: `Esperado ${moeda(conferido.esperado)} · ${conferido.diferenca === 0 ? 'bateu certo' : `diferença ${moeda(conferido.diferenca).replace('-', '−')}`}` }
+      : { forte: true, rotulo: 'Na gaveta (dinheiro)', valor: gaveta.naGaveta }),
     !semAbertura && { rotulo: 'Saldo inicial', valor: dia.saldoInicial },
     dia.totalVendas !== 0 && { rotulo: 'Vendas', valor: dia.totalVendas },
     { rotulo: 'Outras entradas', valor: dia.totalEntradasExtras },
@@ -274,7 +284,7 @@ function ResumoDoDia({ dia, gaveta, semAbertura = false }) {
       {/* Sete itens cabem numa linha só; com outro número, quatro colunas não deixam o total sozinho. */}
       <dl className={`${css.resumoLista} ${linhas.length === 6 ? '' : css.resumoEmQuatro}`}>
         {linhas.map((l) => (
-          <div key={l.rotulo} className={l.forte ? css.resumoForte : undefined}><dt>{l.rotulo}</dt><dd>{moeda(l.valor)}</dd></div>
+          <div key={l.rotulo} className={l.forte ? css.resumoForte : undefined}><dt>{l.rotulo}</dt><dd>{moeda(l.valor)}{l.detalhe && <small className={css.detalheDoResumo}>{l.detalhe}</small>}</dd></div>
         ))}
         <div className={css.resumoTotal}><dt>{total}</dt><dd>{moeda(dia.saldoEsperado)}</dd></div>
       </dl>
@@ -349,7 +359,7 @@ function FluxoDaSemana({ hoje }) {
                 <td data-rotulo="Entrou">{moeda(total.entrou)}</td>
                 <td data-rotulo="Saiu">{moeda(total.saiu)}</td>
                 <td data-rotulo="Saldo" className={total.saldo < 0 ? css.valorSaida : undefined}>{moeda(total.saldo)}</td>
-                <td data-rotulo="Caixa">{plural(linhas.filter((l) => l.situacao !== 'sem-movimento').length, 'dia com movimento', 'dias com movimento')}</td>
+                <td data-rotulo="Caixa">{plural(diasComMovimento(linhas), 'dia com movimento', 'dias com movimento')}</td>
               </tr>
             </tfoot>
           )}
@@ -368,6 +378,9 @@ export function AbaCaixaApi() {
   const [acao, executar, limparErro] = useAcaoComRecarga(caixa.recarregar)
   const [fecharAberto, setFecharAberto] = useState(false)
   const [lancamentoAberto, setLancamentoAberto] = useState(false)
+  // #1769: fechar o lançamento com dados digitados (X ou Esc) pergunta antes de descartar.
+  const [lancamentoSujo, setLancamentoSujo] = useState(false)
+  const [confirmandoDescarte, setConfirmandoDescarte] = useState(false)
 
   if (caixa.estado === 'carregando') return <output className={css.corpoBloco}>Carregando o caixa…</output>
   if (caixa.estado === 'erro' && !caixa.dia) {
@@ -398,7 +411,8 @@ export function AbaCaixaApi() {
   const comMovimento = temMovimentoNoDia(dia)
   const titulo = dia.esquecidoAberto ? `Aberto desde ${diaMes(dia.abertoDesde)}` : 'Hoje'
   const podeLancar = dia.aberto && !dia.fechado && !dia.esquecidoAberto
-  const fecharLancamento = () => { limparErro(); setLancamentoAberto(false) }
+  const fecharLancamento = () => { limparErro(); setLancamentoAberto(false); setLancamentoSujo(false); setConfirmandoDescarte(false) }
+  const pedirParaFecharLancamento = () => (lancamentoSujo ? setConfirmandoDescarte(true) : fecharLancamento())
 
   // #1627: um retorno só. Com dois, a tabela dos 7 dias mudava de lugar na árvore ao abrir o caixa,
   // desmontava e refazia as seis leituras, piscando "Carregando".
@@ -473,9 +487,10 @@ export function AbaCaixaApi() {
       </section>
 
       {podeLancar && lancamentoAberto && (
-        <Modal titulo="Lançar entrada ou saída" aoFechar={acao.enviando ? undefined : fecharLancamento}>
+        <Modal titulo="Lançar entrada ou saída" aoFechar={acao.enviando ? undefined : pedirParaFecharLancamento}>
+          {confirmandoDescarte && <ConfirmarDescarte aoContinuar={() => setConfirmandoDescarte(false)} aoDescartar={fecharLancamento} />}
           {erro}
-          <FormLancamento executar={executar} enviando={acao.enviando} aoRegistrar={fecharLancamento} />
+          <FormLancamento executar={executar} enviando={acao.enviando} aoRegistrar={fecharLancamento} aoSujar={setLancamentoSujo} />
         </Modal>
       )}
 

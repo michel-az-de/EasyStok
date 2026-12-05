@@ -14,6 +14,7 @@ export function useCadastroEntregaApi() {
   const [bloqueios, setBloqueios] = useState([])
   const [freteRaio, setFreteRaio] = useState(null)
   const [erro, setErro] = useState(null)
+  const [semPermissao, setSemPermissao] = useState(false)
   // #1510: um envio por vez; toque duplo em "Criar janela" duplicava a janela (overbooking).
   const [enviando, setEnviando] = useState(false)
   const enviandoRef = useRef(false)
@@ -31,7 +32,8 @@ export function useCadastroEntregaApi() {
         setBloqueios(b ?? [])
         setErro(null)
       })
-      .catch((e) => setErro(`O cadastro não carregou: ${e.message}`))
+      // #1769: 403 não é falha de carga, é tela que este perfil não abre. A tela diz isso sem botões.
+      .catch((e) => (e.status === 403 ? setSemPermissao(true) : setErro(`O cadastro não carregou: ${e.message}`)))
   }, [])
 
   useEffect(() => { recarregar() }, [recarregar])
@@ -75,5 +77,5 @@ export function useCadastroEntregaApi() {
     testarFreteRaio: (corpo) => api.testarFreteRaio(corpo),
   }
 
-  return { janelas, zonas, bloqueios, freteRaio, erro, enviando, acoes, recarregar, limparErro: () => setErro(null) }
+  return { janelas, zonas, bloqueios, freteRaio, erro, semPermissao, enviando, acoes, recarregar, limparErro: () => setErro(null) }
 }

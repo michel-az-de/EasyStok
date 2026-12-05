@@ -354,7 +354,7 @@ export function gavetaDoDia(dia) {
 // o dia e o retrato do fechamento não. A diferença vai na linha, para as duas tabelas não se
 // contradizerem em silêncio.
 const TROCAS_DE_GAVETA = new Set(['suprimento', 'sangria'])
-const ehTrocaDeGaveta = (movimento) => TROCAS_DE_GAVETA.has(String(movimento.categoria ?? '').trim().toLocaleLowerCase('pt-BR'))
+export const ehTrocaDeGaveta = (movimento) => TROCAS_DE_GAVETA.has(String(movimento.categoria ?? '').trim().toLocaleLowerCase('pt-BR'))
 const trocasDoDia = (dia, tipo) => (dia?.movimentos ?? [])
   .filter((m) => m.tipo === tipo && !m.estornadoEm && ehTrocaDeGaveta(m))
   .reduce((soma, m) => soma + centavos(m.valor), 0)
@@ -384,6 +384,28 @@ export function linhasDoFluxo(hoje, anteriores) {
 export function totaisDoFluxo(linhas) {
   const soma = (campo) => (linhas ?? []).reduce((total, l) => total + centavos(l[campo]), 0) / 100
   return { entrou: soma('entrou'), saiu: soma('saiu'), saldo: soma('saldo') }
+}
+
+// #1769: "4 dias com movimento" contava o dia aberto com R$ 0,00. Dia com movimento é o que teve
+// dinheiro entrando ou saindo; abrir o caixa sozinho não é movimento.
+export const diasComMovimento = (linhas) => (linhas ?? []).filter((l) => centavos(l.entrou) !== 0 || centavos(l.saiu) !== 0).length
+
+// #1769: depois de fechar, o número que vale é o CONTADO na gaveta. A API não guarda o contado do
+// fechamento em campo próprio (está no pedido à API); ele vai nas observações, escritas por
+// `observacaoDoFechamento` ("Contado na gaveta: R$ 130,00. Diferença: -R$ 6,65."). Lê de lá.
+// Observação de outro formato devolve null e a tela segue como antes.
+const dinheiroDoTexto = (texto) => {
+  const numero = Number(String(texto).replace(/[^\d,-]/g, '').replace(',', '.'))
+  return Number.isFinite(numero) ? numero : null
+}
+export function contadoNoFechamento(observacoes) {
+  const achado = /Contado na gaveta:\s*(-?\s*R\$\s*[\d.]+,\d{2})\.\s*Diferença:\s*(bateu certo|[-+−]?\s*R\$\s*[\d.]+,\d{2})/.exec(String(observacoes ?? ''))
+  if (!achado) return null
+  const contado = dinheiroDoTexto(achado[1])
+  const bateu = achado[2] === 'bateu certo'
+  const diferenca = bateu ? 0 : dinheiroDoTexto(achado[2].replace('−', '-'))
+  if (contado == null || diferenca == null) return null
+  return { contado, diferenca, esperado: Math.round((contado - diferenca) * 100) / 100 }
 }
 
 // O dia tem dinheiro para mostrar mesmo sem abertura? A rota do dia não devolve lançamento estornado:

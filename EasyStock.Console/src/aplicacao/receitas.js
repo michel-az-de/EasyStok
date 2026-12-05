@@ -1,5 +1,6 @@
 import { detalheDaReceitaDaApi, marcarBaixaAutomatica, obterReceita, receitaDaApi, listarReceitas, salvarReceita } from '../infra/api/producaoApi'
 import { numeroDaReceita } from './calculosReceita'
+import { rendimentoAltoDemais } from '../dominio/producao'
 
 // Receitas no modo API (M2.4a, #1498). A receita é gravada inteira (o EasyStok substitui as linhas
 // numa transação e guarda o diff). Valida antes o que a API recusaria, para avisar em português.
@@ -48,6 +49,8 @@ export const lerReceita = async (produtoId) => detalheDaReceitaDaApi(await obter
 const numero = numeroDaReceita
 
 export function erroDaReceita({ rendimento, unidadeRendimento, linhas }) {
+  // #1769: "999999999" respondia "Diga quanto a receita rende (maior que zero)."
+  if (rendimentoAltoDemais(rendimento)) return 'O rendimento passa de 1.000.000. Confira o número.'
   if (!(numero(rendimento) > 0)) return 'Diga quanto a receita rende (maior que zero).'
   if (unidadeRendimento != null && !UNIDADES_RECEITA.includes(unidadeRendimento)) return 'Confira a unidade do rendimento da receita.'
   if (linhas.some((l) => !l.insumoId)) return 'Escolha o insumo de cada linha.'

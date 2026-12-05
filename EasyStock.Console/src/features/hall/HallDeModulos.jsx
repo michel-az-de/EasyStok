@@ -53,7 +53,7 @@ function CartaoModulo({ modulo, fonteApi, favorito, organizar, compacto, movimen
         </a>
         <span className={css.resumo}>{modulo.resumo}</span>
         <details className={css.telasRecolhidas} open={!compacto || undefined} key={compacto ? 'compacto' : 'completo'}>
-          <summary>{modulo.telas.length} telas de {modulo.nome}</summary>
+          <summary>{modulo.telas.length === 1 ? '1 tela' : `${modulo.telas.length} telas`} de {modulo.nome}</summary>
           <ul className={css.atalhos} aria-label={`Telas de ${modulo.nome}`}>
           {modulo.telas.map((tela) => <li key={tela.id}>
             <a className={css.atalho} href={hashDoModulo(modulo.id, tela.id)}><span>{tela.rotulo}</span>
@@ -87,8 +87,8 @@ export function HallDeModulos(props) {
   return <HallPersonalizado key={chavePreferencia ?? 'visita'} {...props} chavePreferencia={chavePreferencia} />
 }
 
-function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, painel = null, chavePreferencia }) {
-  const { permite, aoSair, notificacoes } = useAcessoModulos()
+function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, painel = null, chavePreferencia, rotaInexistente = false }) {
+  const { permite, acoes, aoSair, notificacoes } = useAcessoModulos()
   const [busca, setBusca] = useState('')
   const [organizar, setOrganizar] = useState(false)
   const [preferencia, setPreferencia] = useState(() => lerPreferenciasHall(chavePreferencia))
@@ -98,7 +98,8 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
   const [personalizando, setPersonalizando] = useState(false)
   const buscaRef = useRef(null)
   const organizarRef = useRef(null)
-  const modulosPermitidos = modulosDoHall({ fonteApi }).filter((modulo) => permite(modulo.id))
+  // #1769: cartões e busca só oferecem a tela que o perfil abre (matriz de ações do servidor).
+  const modulosPermitidos = modulosDoHall({ fonteApi, acoes }).filter((modulo) => permite(modulo.id))
   const todos = ordenarModulosDoHall(modulosPermitidos, preferencia)
   const modulos = filtrarModulos(todos, busca)
   const moduloArrastando = modulos.find((modulo) => modulo.id === arrastando)
@@ -154,11 +155,15 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
             <h1 className={css.titulo} tabIndex={-1} data-inicio-tela id="conteudo-principal">{saudacaoDoHall(agora, sessao?.usuario?.nome)}</h1>
             {sessao?.persistente && <p className={css.apoio}>A Cozinha permanece conectada neste aparelho. Use Sair ao trocar de pessoa.</p>}
             {modulos.length === 0 && !busca && <output>Seu perfil ainda não tem módulos liberados. Peça à dona para revisar seu acesso.</output>}
+            {/* #1769: endereço de módulo que não existe caía aqui calado. */}
+            {rotaInexistente && <p role="alert">Essa tela não existe. Escolha uma área abaixo.</p>}
           </div>
           <div className={css.busca}>
             <CampoTexto ref={buscaRef} rotulo="Buscar módulo ou tela" tipo="search"
               placeholder="Ex.: insumos, caixa ou entregas" value={busca}
-              onChange={(evento) => setBusca(evento.target.value)} />
+              onChange={(evento) => setBusca(evento.target.value)}
+              // #1769: Enter abre o primeiro resultado da busca.
+              onKeyDown={(evento) => { if (evento.key === 'Enter' && destinos[0]) { evento.preventDefault(); window.location.hash = destinos[0].href } }} />
             {buscando && <Botao variante="texto" onClick={() => { setBusca(''); buscaRef.current?.focus() }}>Limpar busca</Botao>}
             {!buscando && <Botao variante="texto" onClick={() => setPersonalizando(true)}><MarcaIcone nome="configuracoes" tamanho={20} />Personalizar painel</Botao>}
           </div>

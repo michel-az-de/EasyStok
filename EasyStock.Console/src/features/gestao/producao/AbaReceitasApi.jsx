@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../../../componentes/Modal'
 import { Botao } from '../../../componentes/Botao'
+import { ConfirmarDescarte } from '../../../componentes/ConfirmarDescarte'
+import { custoPorUnidadeDoRendimento } from '../../../dominio/producao'
 import { Vazio } from '../../../componentes/Vazio'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Pilula } from '../../../componentes/Pilula'
@@ -23,7 +25,10 @@ const custoPor = (r) => (r.custoPorRendimento == null
   ? (r.linhas === 0 ? 'sem receita' : 'custo incompleto (insumo sem custo)')
   : `${moeda(r.custoPorRendimento)} por ${r.unidadeRendimento === 'Un' ? 'porção' : rotuloDoRendimento(r.unidadeRendimento)}`)
 
-function EditorReceita({ prato, aoSalvar, aoFechar, podeEditar, aviso, aoFecharAviso }) {
+// #1769: `aoFechar` é o pedido de fechar (Cancelar), que pergunta quando há alteração; `aoConcluir`
+// fecha direto depois de salvar. `aoMexer` avisa quem abriu o modal de que há algo a perder, e
+// `pergunta` é a confirmação que ele manda mostrar.
+function EditorReceita({ prato, aoSalvar, aoFechar, aoConcluir = aoFechar, aoMexer, pergunta = null, podeEditar, aviso, aoFecharAviso }) {
   const [detalhe, setDetalhe] = useState(null)
   const [insumos, setInsumos] = useState([])
   const [rendimento, setRendimento] = useState('')
@@ -78,8 +83,10 @@ function EditorReceita({ prato, aoSalvar, aoFechar, podeEditar, aviso, aoFecharA
     setSalvando(true)
     Promise.resolve(aoSalvar(prato.produtoId, {
       rendimento, unidadeRendimento: unidade, unidadeMedidaBase: detalhe.unidadeMedidaBase, linhas,
-    })).then((ok) => { if (ok !== false) aoFechar() }).finally(() => setSalvando(false))
+    })).then((ok) => { if (ok !== false) aoConcluir() }).finally(() => setSalvando(false))
   }
+  // Tirar ou pôr linha e aplicar a sugestão não disparam o `onChange` do formulário.
+  const mexerNasLinhas = (mudanca) => { aoMexer?.(true); setLinhas(mudanca) }
   // A receita que já rende em litro ou mililitro mantém a unidade dela na lista.
   const unidadesDoRendimento = UNIDADES_RENDIMENTO.some((u) => u.valor === unidade)
     ? UNIDADES_RENDIMENTO
@@ -90,13 +97,13 @@ function EditorReceita({ prato, aoSalvar, aoFechar, podeEditar, aviso, aoFecharA
   const custos = custoDoRascunho({ linhas, rendimento, unidadeRendimento: unidade }, [...insumos, ...referencias])
   const aplicarSugestao = (sugestao) => {
     const rascunho = rascunhoDaSugestao(sugestao, insumos)
-    setRendimento(rascunho.rendimento); setUnidade(rascunho.unidadeRendimento); setLinhas(rascunho.linhas)
+    setRendimento(rascunho.rendimento); setUnidade(rascunho.unidadeRendimento); mexerNasLinhas(rascunho.linhas)
     aoFecharAviso()
   }
 
   return (
-    <><PesquisaReceitaIa nome={prato.nome} aoAplicar={aplicarSugestao} disabled={salvando} />
-    <form className={`${css.aba} ${css.editorReceita}`} onSubmit={salvar} aria-label={`Receita de ${prato.nome}`}>
+    <>{pergunta}<PesquisaReceitaIa nome={prato.nome} aoAplicar={aplicarSugestao} disabled={salvando} />
+    <form className={`${css.aba} ${css.editorReceita}`} onSubmit={salvar} onChange={() => aoMexer?.(true)} aria-label={`Receita de ${prato.nome}`}>
       <div className={`${css.campos} ${css.rendimentoDaReceita}`}>
         <CampoTexto rotulo="Rendimento" dica={`Quanto a receita rende, em ${rotuloDoRendimento(unidade)}`}
           disabled={salvando} inputMode="decimal" value={rendimento} onChange={(e) => setRendimento(e.target.value)} />
@@ -107,7 +114,7 @@ function EditorReceita({ prato, aoSalvar, aoFechar, podeEditar, aviso, aoFecharA
       {orientacoes.map((texto) => <p key={texto} className={css.aviso}>{texto}</p>)}
       <section aria-label="Custo estimado do rascunho">
         <p className={css.descricao}>{custos.total == null ? 'Custo incompleto: escolha os insumos e confira as quantidades, unidades e custos cadastrados.' : `Custo estimado da receita: ${moeda(custos.total)}`}
-          {custos.porRendimento != null && ` · ${moeda(custos.porRendimento)} por ${rotuloDoRendimento(unidade)}`}</p>
+          {custos.porRendimento != null && ` · ${moeda(custos.porRendimento)} por ${custoPorUnidadeDoRendimento(unidade)}`}</p>
       </section>
       <ul className={css.listaFormularios}>
         {linhas.map((l, i) => (
@@ -120,7 +127,7 @@ function EditorReceita({ prato, aoSalvar, aoFechar, podeEditar, aviso, aoFecharA
               opcoes={[{ valor: '', rotulo: 'Conferir unidade' }, ...UNIDADES_RECEITA.map((u) => ({ valor: u, rotulo: u }))]} />
             <div className={css.rodapeForm}>
               <span className={css.detalhe}>{custos.custos[i] == null ? 'Custo não conhecido' : `Custo estimado: ${moeda(custos.custos[i])}`}</span>
-              <Botao variante="texto" icone="lixeira" disabled={salvando} aria-label={`Remover insumo ${i + 1} da receita`} onClick={() => setLinhas((atual) => atual.filter((_, j) => j !== i))}>Remover insumo</Botao>
+              <Botao variante="texto" icone="lixeira" disabled={salvando} aria-label={`Remover insumo ${i + 1} da receita`} onClick={() => mexerNasLinhas((atual) => atual.filter((_, j) => j !== i))}>Remover insumo</Botao>
             </div>
           </li>
         ))}
@@ -130,7 +137,7 @@ function EditorReceita({ prato, aoSalvar, aoFechar, podeEditar, aviso, aoFecharA
         {' '}<Botao variante="texto" onClick={aoFecharAviso}>Fechar aviso</Botao>
       </p>}
       <div className={css.acoesReceita}>
-        <Botao icone="plus" disabled={salvando} onClick={() => setLinhas((atual) => [...atual, { insumoId: '', quantidade: '', unidade: 'G', custo: null }])}>Mais um insumo</Botao>
+        <Botao icone="plus" disabled={salvando} onClick={() => mexerNasLinhas((atual) => [...atual, { insumoId: '', quantidade: '', unidade: 'G', custo: null }])}>Mais um insumo</Botao>
         <Botao variante="texto" disabled={salvando} onClick={aoFechar}>Cancelar</Botao>
         <Botao tipo="submit" variante="primario" icone="check" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar receita'}</Botao>
       </div>
@@ -148,10 +155,17 @@ export function AbaReceitasApi() {
   const [avisoDaEdicao, setAvisoDaEdicao] = useState(null)
   const avisoNoEditor = editando !== null && editando === avisoDaEdicao
 
+  // #1769: fechar a receita com alteração (Cancelar, X ou Esc) pergunta antes de descartar.
+  const [receitaMexida, setReceitaMexida] = useState(false)
+  const [confirmandoSaida, setConfirmandoSaida] = useState(false)
+
   const trocarEditor = (produtoId) => {
     setAvisoDaEdicao(null)
+    setReceitaMexida(false)
+    setConfirmandoSaida(false)
     setEditando(produtoId)
   }
+  const pedirParaFechar = () => (receitaMexida ? setConfirmandoSaida(true) : trocarEditor(null))
 
   const salvarReceita = async (...args) => {
     gestao.fecharAviso()
@@ -217,8 +231,10 @@ export function AbaReceitasApi() {
                 )}
               </div>
               {editando === r.produtoId && (
-                <Modal titulo={`Receita de ${r.nome}`} aoFechar={salvando ? undefined : () => trocarEditor(null)} largura="min(900px, calc(100vw - 24px))">
-                <EditorReceita prato={r} aoSalvar={salvarReceita} aoFechar={() => trocarEditor(null)} podeEditar={podeEditar}
+                <Modal titulo={`Receita de ${r.nome}`} aoFechar={salvando ? undefined : pedirParaFechar} largura="min(900px, calc(100vw - 24px))">
+                <EditorReceita prato={r} aoSalvar={salvarReceita} aoFechar={pedirParaFechar} aoConcluir={() => trocarEditor(null)} podeEditar={podeEditar}
+                  aoMexer={setReceitaMexida}
+                  pergunta={confirmandoSaida ? <ConfirmarDescarte aoContinuar={() => setConfirmandoSaida(false)} aoDescartar={() => trocarEditor(null)} /> : null}
                   aviso={avisoNoEditor ? gestao.aviso : null} aoFecharAviso={gestao.fecharAviso} />
                 </Modal>
               )}

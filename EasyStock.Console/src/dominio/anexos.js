@@ -34,6 +34,19 @@ export function validarArquivo({ tipo, tamanho, soImagem = false }) {
   return { aceito: true, motivo: null }
 }
 
+// #1769: foto do prato e Banco de imagens. O limite é o do EasyStok (6 MB em `AcervoUseCase` e
+// `AtendimentoItensCardapioController`); passar dele derrubava a conexão e a tela dizia "Sem
+// conexão com o EasyStok.", e arquivo que não é imagem voltava "Não deu certo. Tente de novo.".
+// A conferência é feita antes de enviar e diz o que houve.
+export const TIPOS_IMAGEM_DO_CARDAPIO = ['image/jpeg', 'image/png', 'image/webp']
+export const LIMITE_IMAGEM_DO_CARDAPIO_BYTES = 6 * 1024 * 1024
+export function recusaDaImagemDoCardapio(arquivo) {
+  if (!arquivo || !(arquivo.size > 0)) return 'Escolha o arquivo da imagem.'
+  if (!TIPOS_IMAGEM_DO_CARDAPIO.includes(arquivo.type)) return 'Este arquivo não é uma imagem. Use PNG ou JPG.'
+  if (arquivo.size > LIMITE_IMAGEM_DO_CARDAPIO_BYTES) return 'A imagem passa de 6 MB. Reduza e envie de novo.'
+  return null
+}
+
 // "482 KB", "1,2 MB": vírgula decimal (pt-BR), sem casa decimal em KB porque
 // ninguém lê "482,3 KB" num cartão de anexo.
 export function formatarTamanho(bytes) {

@@ -15,7 +15,7 @@ import {
   ordenarPeloCardapio, porcoesNoLote, resumoDoLote, soDigitos, somarNoLote, tamanhoNoCartao,
 } from '../../../dominio/gradeDeProducao'
 import { hashDoModulo } from '../../../dominio/modulos'
-import { sobraDaLinha } from '../../../dominio/producao'
+import { sobraDaLinha, tituloDaEtiqueta } from '../../../dominio/producao'
 import { linhaComPorcao } from '../../../dominio/porcoes'
 import css from '../cardapio/abaCardapio.module.css'
 import grade from './producaoDoDia.module.css'
@@ -30,6 +30,24 @@ const ID_DOS_AVISOS = 'lotes-lancados'
 const novaLinha = () => ({ id: crypto.randomUUID(), sku: '', variacaoId: '', porcoes: '', pesoPorPorcaoG: '', pesoRealG: '', validadeDias: String(VALIDADE_PADRAO) })
 const inteiro = (texto) => (String(texto).trim() === '' ? null : Number(texto))
 const dataCurta = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '')
+
+// A folha das etiquetas de um lote, uma por porção (D-M2-04). #1769: o Estoque do dia reimprime o
+// lote com esta mesma folha, e o nome do prato não repete mais a porção ("800 g · 800 g").
+export function FolhaDeEtiquetas({ etiquetas }) {
+  return (
+    <FolhaImpressao>
+      {etiquetas.map((e) => (
+        <div key={e.id} style={{ breakInside: 'avoid', border: '1px solid var(--impressao-tinta)', padding: '4mm', marginBottom: '3mm', color: 'var(--impressao-tinta)' }}>
+          <strong>{tituloDaEtiqueta(e.nome, e.pesoG)}</strong>
+          <div>Lote {e.lote} · {e.sequencial}/{etiquetas.length}</div>
+          <div>Produzido {dataCurta(e.produzidoEm)} · Validade {dataCurta(e.validadeEm)}</div>
+          {e.alergenos.length > 0 && <div>Alérgenos: {e.alergenos.join(', ')}</div>}
+          <div>{e.codigo}</div>
+        </div>
+      ))}
+    </FolhaImpressao>
+  )
+}
 const diaCurto = (iso) => (iso ? iso.split('-').reverse().slice(0, 2).join('/') : 'amanhã')
 
 // M1.4c (#1537): prato com porções exige a porção produzida (o saldo é dela).
@@ -83,6 +101,9 @@ export function AbaProducaoDoDiaApi() {
   const [categoria, setCategoria] = useState(null)
   const [busca, setBusca] = useState('')
   const [confirmandoLimpar, setConfirmandoLimpar] = useState(false)
+  // #1769: quais "Ajustar" estão abertos. Antes o editor abria por causa do erro e, como digitar
+  // limpa o erro, fechava no primeiro caractere: "99999" virava "9" e o lote saía com 9 dias.
+  const [abertos, setAbertos] = useState(() => new Set())
   const montada = useRef(true)
 
   useEffect(() => {
@@ -163,7 +184,21 @@ export function AbaProducaoDoDiaApi() {
     setConfirmandoLimpar(false)
     // Gravou: quem mostra o lote e zera as linhas é o `aoLancarLote` acima.
     const r = await producaoDoDia.produzir(linhas.map((l) => paraEnviar(l, pratos)))
-    if (!r.ok) setErro(r.erro)
+    if (!r.ok) {
+      setErro(r.erro)
+      // O envio recusado abre os editores, e eles ficam abertos enquanto ela corrige.
+      setAbertos(new Set(linhas.map((l) => l.id)))
+    }
+  }
+  const aoAlternar = (id) => (evento) => {
+    const aberto = evento.currentTarget.open
+    setAbertos((atual) => {
+      if (atual.has(id) === aberto) return atual
+      const proximo = new Set(atual)
+      if (aberto) proximo.add(id)
+      else proximo.delete(id)
+      return proximo
+    })
   }
 
   // #1585: cada lote imprime as próprias etiquetas. A folha esvazia antes de buscar: se a busca
@@ -289,6 +324,8 @@ export function AbaProducaoDoDiaApi() {
                       <Botao variante="primario" icone="printer" disabled={buscandoEtiquetas} aria-label={`Imprimir ${lote.etiquetas} ${lote.etiquetas === 1 ? 'etiqueta' : 'etiquetas'} do lote ${lote.codigo}`} onClick={() => imprimir(lote.loteId)}>Imprimir {lote.etiquetas} {lote.etiquetas === 1 ? 'etiqueta' : 'etiquetas'}</Botao>
                       <Botao variante="texto" disabled={buscandoEtiquetas} aria-label={`Fechar o aviso do lote ${lote.codigo}`} onClick={() => dispensar(lote.loteId)}>Fechar aviso</Botao>
                     </span>
+                    {/* #1769: fechar o aviso não perde a reimpressão; ela fica no lote, no Estoque do dia. */}
+                    <span className={css.detalhe}>Para imprimir de novo depois: <a className={css.link} href={hashDoModulo('producao', 'estoque')}>Estoque do dia</a>, em Lotes ativos.</span>
                     {impressao?.loteId === lote.loteId && impressao.erro && <>{' '}<strong>Não consegui buscar as etiquetas deste lote. {impressao.erro}</strong></>}
                     {lote.avisos.length > 0 && (
                       <ul aria-label="Avisos de insumo">
@@ -320,7 +357,7 @@ export function AbaProducaoDoDiaApi() {
                     return (
                       <li key={l.id} className={grade.itemDoLote}>
                         {/* Abre sozinho quando o prato pede decisão dela ou quando o envio foi recusado. */}
-                        <details open={faltaPorcao || !prato || Boolean(erro) || undefined}>
+                        <details open={faltaPorcao || !prato || abertos.has(l.id) || undefined} onToggle={aoAlternar(l.id)}>
                           <summary className={grade.resumoDoItem}>
                             <span className={css.numeroPrato}>{String(indice + 1).padStart(2, '0')}</span>
                             <span className={grade.textoDoItem}>
@@ -393,19 +430,7 @@ export function AbaProducaoDoDiaApi() {
         </div>
       </div>
 
-      {impressao?.etiquetas && (
-        <FolhaImpressao>
-          {impressao.etiquetas.map((e) => (
-            <div key={e.id} style={{ breakInside: 'avoid', border: '1px solid var(--impressao-tinta)', padding: '4mm', marginBottom: '3mm', color: 'var(--impressao-tinta)' }}>
-              <strong>{e.nome}</strong>{e.pesoG ? ` · ${e.pesoG} g` : ''}
-              <div>Lote {e.lote} · {e.sequencial}/{impressao.etiquetas.length}</div>
-              <div>Produzido {dataCurta(e.produzidoEm)} · Validade {dataCurta(e.validadeEm)}</div>
-              {e.alergenos.length > 0 && <div>Alérgenos: {e.alergenos.join(', ')}</div>}
-              <div>{e.codigo}</div>
-            </div>
-          ))}
-        </FolhaImpressao>
-      )}
+      {impressao?.etiquetas && <FolhaDeEtiquetas etiquetas={impressao.etiquetas} />}
     </div>
   )
 }

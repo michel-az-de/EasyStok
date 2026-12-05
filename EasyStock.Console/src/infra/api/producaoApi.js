@@ -64,6 +64,8 @@ export const registrarProducao = (pratos, chave) => chamarApi(PRODUCAO, {
 
 // Etiquetas do lote (payload de impressão que o EasyStok já monta, LotesController).
 export const obterEtiquetasDoLote = (loteId) => chamarApi(`/api/lotes/${loteId}/etiquetas/render`)
+// #1769: o estoque do dia traz o código do lote, não o id. A lista de lotes acha o id pelo código.
+export const buscarLotesPorCodigo = (codigo) => chamarApi(`/api/lotes?search=${encodeURIComponent(codigo)}&pageSize=10`)
 
 export const etiquetasDaApi = (r) => (r?.etiquetas ?? []).map((e) => ({
   id: e.id,

@@ -4,7 +4,7 @@ import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
 import { ImprimirPedido } from '../../componentes/ImprimirPedido'
 import { impressaoDoPedido } from '../../aplicacao/impressos'
-import { avisoDeInicio, gruposDoKds, nomeNaComanda, proximoStatusKds, rotuloDoStatusKds, tempoAteInicio, urgenciaDoPedido } from '../../dominio/kds'
+import { avisoDeInicio, cobrancaNaEntrega, gruposDoKds, nomeNaComanda, proximoStatusKds, rotuloDoStatusKds, tempoAteInicio, urgenciaDoPedido } from '../../dominio/kds'
 import css from './cozinha.module.css'
 
 // Cartão do KDS no modo API (issue #1446), no desenho do cartão do protótipo
@@ -74,9 +74,11 @@ export function CartaoKds({
       {!saindo && (
         <div className={css.acoesCartao}>
           <Botao variante="texto" icone="nota" onClick={() => aoAbrir(pedido.id)}>Ver comanda</Botao>
-          <Botao variante="texto" icone="printer" onClick={() => aoImprimir(pedido)}>Canhoto</Botao>
+          {/* #1769: "Canhoto" e "Imprimir" lado a lado não diziam qual usar. O canhoto da cozinha é o
+              caminho de um toque; os outros documentos e papéis ficam em "Outros papéis". */}
+          <Botao variante="texto" icone="printer" onClick={() => aoImprimir(pedido)}>Imprimir canhoto</Botao>
           {/* #1632: impressos da API, com escolha de documento e papel. */}
-          <ImprimirPedido {...impressaoDoPedido(pedido.id, null, nomeNaComanda(pedido))} documentoInicial="cozinha" variante="texto" />
+          <ImprimirPedido {...impressaoDoPedido(pedido.id, null, nomeNaComanda(pedido))} documentoInicial="cozinha" variante="texto" rotulo="Outros papéis" />
         </div>
       )}
     </li>
@@ -109,6 +111,8 @@ function CorpoKds({ pedido, agora, linhas, linhaFiltro, urgencia, alca }) {
         {alca}
       </div>
       <p className={css.rotuloSituacao}>{aviso ? aviso.texto : rotuloDoStatusKds(pedido)}</p>
+      {/* #1769: quanto cobrar na porta. Só aparece quando o EasyStok manda o saldo do pedido. */}
+      {cobrancaNaEntrega(pedido) && <p className={css.rotuloSituacao}>{cobrancaNaEntrega(pedido)}</p>}
       {fracao !== null && (
         <div
           className={`${css.barraTempo} ${urgencia ? css[`barra-${urgencia}`] : ''}`}

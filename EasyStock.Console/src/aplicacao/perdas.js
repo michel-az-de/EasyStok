@@ -1,3 +1,4 @@
+import { numeroBr } from '../dominio/formato'
 import { estornarSaida, lancarPerda, obterPerdas, obterVencidos, resumoDePerdasDaApi, vencidoDaApi } from '../infra/api/producaoApi'
 
 // Perdas no modo API (M2.6, #1511). D-M2-02: o motivo vem da lista e "Outro" pede texto; acima de
@@ -56,7 +57,7 @@ export function criarGestaoPerdas({ recarregar, aoErro, aoFeito = () => {} }) {
         quantidade: numero(rascunho.quantidade),
         motivo: rascunho.motivo,
         texto: rascunho.motivo === 'Outro' ? String(rascunho.texto).trim() : null,
-      }), (r) => `Perda lançada: ${r?.quantidade ?? rascunho.quantidade} de ${rascunho.nome ?? 'item'}.`)
+      }), (r) => `Perda lançada: ${numeroBr(r?.quantidade ?? numero(rascunho.quantidade))} de ${rascunho.nome ?? 'item'}.`)
     },
     // Sugestão de lote vencido: lança o lote inteiro como Vencido, só quando ela confirma.
     lancarVencido: (v) => gravar(

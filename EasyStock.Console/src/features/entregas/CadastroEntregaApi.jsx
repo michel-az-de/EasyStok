@@ -26,7 +26,7 @@ function useFormulario(inicial, ocupado) {
 }
 
 export function CadastroEntregaApi() {
-  const { janelas, zonas, bloqueios, freteRaio, erro, enviando, acoes, recarregar, limparErro } = useCadastroEntregaApi()
+  const { janelas, zonas, bloqueios, freteRaio, erro, semPermissao, enviando, acoes, recarregar, limparErro } = useCadastroEntregaApi()
   const z = useFormulario(ZONA_VAZIA, enviando)
   const b = useFormulario(BLOQUEIO_VAZIO, enviando)
   // #1584: remover o bloqueio reabre a data para pedidos; confirma em linha, como "Excluir janela".
@@ -43,6 +43,9 @@ export function CadastroEntregaApi() {
     acao(corpo(f.form)).then((ok) => { if (ok) { f.limpar(); aoConcluir() } })
   }
 
+  // #1769: perfil sem acesso lia "O cadastro não carregou: Seu usuário não tem permissão para isso."
+  // com o botão de tentar de novo. É tela da dona: diz isso e não oferece nada.
+  if (semPermissao) return <p className={css.vazio}>Esta tela é só para a dona. Janelas, frete e bloqueios ficam com ela.</p>
   if (janelas === null && !erro) return <p className={css.vazio}>Carregando o cadastro…</p>
   const aviso = erro && (
     <div className={`${css.faixa} ${css.faixaFixa}`} role="alert">

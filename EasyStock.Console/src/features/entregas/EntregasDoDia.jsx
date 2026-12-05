@@ -5,7 +5,7 @@ import { CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { Chip } from '../../componentes/Chip'
 import { Icone } from '../../componentes/Icone'
 import { Pilula } from '../../componentes/Pilula'
-import { dataIsoNoFuso, listaEmPortugues, plural } from '../../dominio/formato'
+import { dataIsoNoFuso, listaEmPortugues, moeda, plural } from '../../dominio/formato'
 import { pdfDoRoteiro } from '../../dominio/impressao'
 import { resumoDoRoteiro, rotuloDaData, textoDeQuemLeva } from '../../dominio/roteiroDoDia'
 import { useRelogio } from '../../hooks/useRelogio'
@@ -55,7 +55,8 @@ function EscolhaDoDia({ dia, mudarDia }) {
 
 function PedidoDoDia({ pedido, montando, ocupado, acoes, aoVerViagens, aoReagendar }) {
   const detalhes = [
-    pedido.pago ? 'Pago' : 'Não pago',
+    // #1769: com saldo a receber, o cartão diz quanto cobrar na porta em vez de "Pago".
+    pedido.aCobrar != null ? `Cobrar ${moeda(pedido.aCobrar)} na entrega` : pedido.pago ? 'Pago' : 'Não pago',
     pedido.entregador ? `Leva ${textoDeQuemLeva(pedido.entregador)}` : null,
     pedido.falta,
   ].filter(Boolean).join(' · ')
@@ -146,8 +147,13 @@ export function EntregasDoDia({ dia, mudarDia, roteiro, montando, ocupado, acoes
       {!roteiro && <p className={css.vazio}>Carregando o dia…</p>}
       {roteiro?.grupos.length === 0 && (
         <div className={css.secao}>
-          <p className={css.vazio}>Nenhuma janela neste dia e nenhum pedido marcado.</p>
-          <Botao variante="secundario" onClick={aoAbrirCadastro}>Cadastrar janelas e frete</Botao>
+          {/* #1769: sem ler o cadastro (perfil sem acesso), a tela não afirma que não há janela nem oferece cadastrar. */}
+          {roteiro.semCadastro
+            ? <p className={css.vazio}>Nenhum pedido marcado para este dia.</p>
+            : <>
+              <p className={css.vazio}>Nenhuma janela neste dia e nenhum pedido marcado.</p>
+              <Botao variante="secundario" onClick={aoAbrirCadastro}>Cadastrar janelas e frete</Botao>
+            </>}
         </div>
       )}
       {roteiro?.grupos.map((g) => <JanelaDoDia key={g.chave} grupo={g} montando={montando} ocupado={ocupado} acoes={acoes} aoVerViagens={aoVerViagens} aoReagendar={aoReagendar}

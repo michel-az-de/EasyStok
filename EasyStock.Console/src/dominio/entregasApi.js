@@ -17,6 +17,12 @@ export const STATUS_KDS_DIA = [
 const ROTULO_SITUACAO = { Montando: 'Montando', EmRota: 'Em rota', Concluida: 'Concluída', Desfeita: 'Desfeita' }
 export const rotuloSituacaoViagem = (situacao) => ROTULO_SITUACAO[situacao] ?? situacao
 
+// #1769: a Agenda escrevia o status cru, em minúsculas ("entregue"). Começa com maiúscula.
+export function rotuloDoStatusNaAgenda(status) {
+  const texto = String(status ?? '').replaceAll('_', ' ').trim()
+  return texto.charAt(0).toLocaleUpperCase('pt-BR') + texto.slice(1)
+}
+
 export const TIPOS_ENTREGADOR = [
   { valor: 'Motoboy', rotulo: 'Motoboy' },
   { valor: 'Plataforma', rotulo: 'Plataforma' },

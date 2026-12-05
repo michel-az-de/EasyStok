@@ -26,23 +26,23 @@ export function ProducaoAcervo({ acervo: a }) {
     const resultado = await a.fazer(() => a.api.salvarBriefing({ operacaoId: atual.operacaoId, anteriorId: atual.anteriorId || null,
       itemId: f.get('itemId'), canal: f.get('canal'), formato: f.get('formato'), finalidade: f.get('finalidade'),
       restricoes: f.get('restricoes'), prompt: f.get('prompt'), referencias: atual.referenciasSelecionadas }))
-    if (resultado !== false) { setFormulario(null); setAviso(`Briefing v${resultado.versao} salvo. Encaminhe para a fila quando estiver preparado.`) }
+    if (resultado !== false) { setFormulario(null); setAviso(`Roteiro v${resultado.versao} salvo. Encaminhe para a fila quando estiver preparado.`) }
   }
   async function enfileirar(b) {
     const id = operacoesFila.current[b.id] ||= crypto.randomUUID()
     const resultado = await a.fazer(() => a.api.enfileirarBriefing(b.id, id))
-    if (resultado !== false) setAviso(resultado.concluidoEm ? 'Este briefing já tem um resultado. Crie nova versão para outra produção.' : 'Briefing na fila. Repetir esta ação preserva a mesma solicitação.')
+    if (resultado !== false) setAviso(resultado.concluidoEm ? 'Este roteiro já tem um resultado. Crie nova versão para outra produção.' : 'Roteiro na fila. Repetir esta ação preserva a mesma solicitação.')
   }
   const linhas = a.cobertura.filter((c) => (!canal || c.canal === canal) && (!item || c.itemId === item) && (!somenteLacunas || c.formatosPendentes.length))
   const referencias = a.imagens.filter((i) => i.aprovadoEm)
   const referenciasSelecionadas = formulario?.referenciasSelecionadas || []
   return <section className={css.producao} aria-label="Cobertura e produção assistida">
     <h3>Cobertura por produto e canal</h3>
-    <p>Adequação confirmada para cada uso. Fotos já presentes no cardápio e candidatos do acervo aparecem separados. Formatos pendentes orientam a curadoria; confira as referências antes de gerar.</p>
+    <p>Adequação confirmada para cada uso. Fotos já presentes no cardápio e candidatos do acervo aparecem separados. Os formatos que faltam mostram que foto escolher; confira as referências antes de gerar.</p>
     <div className={css.filtros}>
       <label className={css.campo}>Produto da cobertura<select value={item} disabled={a.ocupado} onChange={(e) => setItem(e.target.value)}><option value="">Todos</option>{a.itens.map((i) => <option key={i.cardapioItemId} value={i.cardapioItemId}>{i.nome}</option>)}</select></label>
       <label className={css.campo}>Canal da cobertura<select value={canal} disabled={a.ocupado} onChange={(e) => setCanal(e.target.value)}><option value="">Todos</option>{Object.entries(canaisAcervo).map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></label>
-      <label><input type="checkbox" checked={somenteLacunas} onChange={(e) => setSomenteLacunas(e.target.checked)} /> Somente lacunas</label>
+      <label><input type="checkbox" checked={somenteLacunas} onChange={(e) => setSomenteLacunas(e.target.checked)} /> Só o que falta</label>
     </div>
     <div className={css.grade}>{linhas.map((c) => <article className={css.cobertura} key={`${c.itemId}-${c.canal}`}>
       <h4>{c.nome}</h4><strong>{canaisAcervo[c.canal]}</strong>
@@ -51,11 +51,11 @@ export function ProducaoAcervo({ acervo: a }) {
       {c.fotosNoCardapio > 0 && <p>{c.fotosNoCardapio} fotos no cardápio atual; origem e adequação devem ser conferidas no acervo.</p>}
       <p>{c.formatosPendentes.length ? `Falta confirmar: ${c.formatosPendentes.join(', ')}` : 'Usos previstos confirmados.'} {c.pendentes > 0 && `${c.pendentes} em produção.`}</p>
       {c.canal === 'impressao' && <small>Adequação à medida cadastrada e 300 dpi. Prova física e arte final continuam necessárias.</small>}
-      <Botao disabled={a.ocupado} onClick={() => abrir({ itemId: c.itemId, canal: c.canal, formato: c.canal === 'impressao' ? 'livre' : c.formatosPendentes[0] || '1:1' })}>Preparar briefing</Botao>
+      <Botao disabled={a.ocupado} onClick={() => abrir({ itemId: c.itemId, canal: c.canal, formato: c.canal === 'impressao' ? 'livre' : c.formatosPendentes[0] || '1:1' })}>Preparar roteiro da imagem</Botao>
     </article>)}</div>
-    {!linhas.length && !a.carregando && <p>Nenhuma lacuna nos filtros selecionados.</p>}
-    <div className={css.linha}><h3>Briefings reutilizáveis</h3><Botao disabled={a.ocupado} onClick={() => abrir()}>Novo briefing</Botao></div>
-    <p>Uma versão guarda produto, canal, referências e prompt. Um briefing tem uma produção; outra tentativa começa em nova versão. Últimos 200 briefings, todas as solicitações pendentes e 200 concluídas disponíveis para consulta.</p>
+    {!linhas.length && !a.carregando && <p>Nada faltando nos filtros selecionados.</p>}
+    <div className={css.linha}><h3>Roteiros de imagem guardados</h3><Botao disabled={a.ocupado} onClick={() => abrir()}>Novo roteiro</Botao></div>
+    <p>Uma versão guarda produto, canal, referências e prompt. Um roteiro tem uma produção; outra tentativa começa em nova versão. Últimos 200 roteiros, todas as solicitações pendentes e 200 concluídas disponíveis para consulta.</p>
     {aviso && <p role="status">{aviso}</p>}
     {atuais.map((b) => <details key={b.id}><summary>{a.itens.find((i) => i.cardapioItemId === b.itemId)?.nome || 'Produto'} · {canaisAcervo[b.canal]} · {b.formato} · v{b.versao}</summary>
       <p>{b.finalidade}</p><p className={css.texto}>{b.prompt}</p><p className={css.texto}>Restrições: {b.restricoes}</p>
@@ -63,8 +63,8 @@ export function ProducaoAcervo({ acervo: a }) {
       <div className={css.acoes}><Botao disabled={a.ocupado} onClick={() => enfileirar(b)}>Encaminhar para fila</Botao><Botao disabled={a.ocupado} onClick={() => abrir({ ...b, anteriorId: b.id, operacaoId: crypto.randomUUID() })}>Criar nova versão</Botao></div>
       {a.briefings.filter((v) => v.raizId === b.raizId && v.id !== b.id).map((v) => <details key={v.id}><summary>Versão anterior v{v.versao}</summary><p>{canaisAcervo[v.canal]} · {v.formato} · {v.finalidade}</p><p className={css.texto}>{v.prompt}</p><p className={css.texto}>{v.restricoes}</p><p className={css.texto}>Referências: {JSON.parse(v.referenciasJson).map((id) => a.imagens.find((i) => i.id === id)?.titulo || id).join(', ')}</p></details>)}
     </details>)}
-    {!atuais.length && <p>Nenhum briefing preparado.</p>}
-    {formulario && <Modal titulo={formulario.anteriorId ? 'Nova versão do briefing' : 'Preparar briefing'} aoFechar={a.ocupado ? undefined : () => setFormulario(null)}>
+    {!atuais.length && <p>Nenhum roteiro preparado.</p>}
+    {formulario && <Modal titulo={formulario.anteriorId ? 'Nova versão do roteiro' : 'Preparar roteiro da imagem'} aoFechar={a.ocupado ? undefined : () => setFormulario(null)}>
       <form className={css.formulario} onSubmit={salvar}>
         <fieldset className={css.campos} disabled={a.ocupado}>
         {a.erro && <p role="alert" className={css.erro}>{a.erro}</p>}
@@ -80,7 +80,7 @@ export function ProducaoAcervo({ acervo: a }) {
         <label>Restrições<textarea name="restricoes" required maxLength={4000} defaultValue={formulario.restricoes || restricoesBase} /></label>
         <label>Prompt desta versão<textarea name="prompt" required maxLength={7000} defaultValue={formulario.prompt || ''} /></label>
         <p>Geração assistida. O resultado exigirá revisão e aprovação explícita antes de publicar.</p>
-        <Botao tipo="submit" variante="primario" disabled={a.ocupado || !referenciasSelecionadas.length}>Salvar briefing</Botao>
+        <Botao tipo="submit" variante="primario" disabled={a.ocupado || !referenciasSelecionadas.length}>Salvar roteiro</Botao>
         </fieldset>
       </form>
     </Modal>}

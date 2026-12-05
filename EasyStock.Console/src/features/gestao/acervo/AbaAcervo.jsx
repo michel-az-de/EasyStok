@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAcervo, useMiniaturaAcervo } from '../../../aplicacao/useAcervo'
 import { Botao } from '../../../componentes/Botao'
 import { Modal } from '../../../componentes/Modal'
+import { recusaDaImagemDoCardapio } from '../../../dominio/anexos'
 import css from './acervo.module.css'
 import { ProducaoAcervo, canaisAcervo } from './ProducaoAcervo'
 
@@ -61,6 +62,9 @@ export function AbaAcervo() {
   async function enviarArquivo(e) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
+    // #1769: confere tipo e tamanho antes de enviar; a recusa aparece dentro da janela.
+    const recusa = recusaDaImagemDoCardapio(f.get('file'))
+    if (recusa) { a.setErro(recusa); return }
     const pai = dialogo === 'retorno' ? imagem : null
     const origem = pai ? 'Canva' : f.get('origem')
     const dados = { titulo: f.get('titulo'), origem, formato: f.get('formato'),
@@ -101,7 +105,7 @@ export function AbaAcervo() {
         {!imagem.aprovadoEm && <Botao variante="primario" disabled={!previa.url || a.ocupado} onClick={() => setDialogo('aprovar')}>Revisar e aprovar</Botao>}
       </div>
       <p>Canva: baixe o original, edite o design e adicione a exportação como nova versão. A conexão por conta ainda não está configurada.</p>
-      <details><summary>Prompt e referências</summary><p className={css.texto}>{imagem.prompt || 'Sem prompt.'}</p><p className={css.texto}>{imagem.referencias || 'Sem referências registradas.'}</p><small>SHA-256: {imagem.sha256}</small></details>
+      <details><summary>Prompt e referências</summary><p className={css.texto}>{imagem.prompt || 'Sem prompt.'}</p><p className={css.texto}>{imagem.referencias || 'Sem referências registradas.'}</p><small>Código do arquivo: {imagem.sha256}</small></details>
       <h4>Adequação por canal</h4><p>{imagem.largura && imagem.altura ? `${imagem.largura} × ${imagem.altura} px` : 'Dimensões serão conferidas ao confirmar o uso.'} · {imagem.natureza === 'Comunicacao' ? 'Peça de comunicação' : imagem.natureza === 'Produto' ? 'Imagem de produto' : 'Classificação pendente'}</p>
       <Botao disabled={a.ocupado} onClick={() => setDialogo('classificar')}>Classificar imagem ou peça</Botao>
       <p>{a.usos.filter((u) => u.imagemId === imagem.id).map((u) => `${canaisAcervo[u.canal]}${u.larguraMm ? ` (${u.larguraMm} × ${u.alturaMm} mm)` : ''}`).join(' · ') || 'Nenhum uso confirmado.'}</p>
@@ -115,7 +119,7 @@ export function AbaAcervo() {
       </div><div><VisualFoto imagem={imagem} previa={previa} />{previa.erro && <Botao onClick={previa.tentar}>Tentar prévia novamente</Botao>}</div>
     </section>}
     <section><h3>Fila de produção</h3><p>Solicitações ficam registradas para execução assistida com as referências do acervo.</p>
-      {a.solicitacoes.map((s) => <details key={s.id}><summary>{a.itens.find((i) => i.cardapioItemId === s.itemId)?.nome || 'Item'} · {s.formato} · {s.concluidoEm ? 'Concluída; revisar resultado' : 'Pendente'}</summary><p className={css.texto}>{s.brief}</p><p>Referências: {JSON.parse(s.referenciasJson).map((id) => a.imagens.find((i) => i.id === id)?.titulo || id).join(', ') || 'Nenhuma'}</p><small>Solicitação: {s.id}{s.briefingId && ` · Briefing: ${s.briefingId}`}</small></details>)}
+      {a.solicitacoes.map((s) => <details key={s.id}><summary>{a.itens.find((i) => i.cardapioItemId === s.itemId)?.nome || 'Item'} · {s.formato} · {s.concluidoEm ? 'Concluída; revisar resultado' : 'Pendente'}</summary><p className={css.texto}>{s.brief}</p><p>Referências: {JSON.parse(s.referenciasJson).map((id) => a.imagens.find((i) => i.id === id)?.titulo || id).join(', ') || 'Nenhuma'}</p><small>Solicitação: {s.id}{s.briefingId && ` · Roteiro: ${s.briefingId}`}</small></details>)}
       {!a.solicitacoes.length && <p>Nenhuma solicitação registrada.</p>}
     </section>
     {dialogo && <Modal titulo={({ upload: 'Adicionar original', retorno: 'Adicionar exportação do Canva', canva: 'Vincular design', aprovar: 'Aprovar esta versão', publicar: 'Conferir publicação', solicitar: 'Solicitar nova imagem', uso: 'Confirmar adequação ao canal', classificar: 'Classificar imagem ou peça' })[dialogo]} aoFechar={a.ocupado ? undefined : () => setDialogo(null)}>

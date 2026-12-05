@@ -7,6 +7,8 @@ import {
   EMPRESAS_ENTREGADOR, TIPOS_ENTREGADOR, confirmacaoDaRecusa, motivoDaAprovacao, motivoDeSaida, paineisDeEntregas,
   rotuloSituacaoViagem, situacaoDaLista, viagensConcluidasNoDia,
 } from '../../dominio/entregasApi'
+import { moeda } from '../../dominio/formato'
+import { saldoAReceberDoPedido } from '../../dominio/kds'
 import { roteiroDoDia } from '../../dominio/roteiroDoDia'
 import { CadastroEntregaApi } from './CadastroEntregaApi'
 import { CorridasDaViagem } from './CorridasDaViagem'
@@ -187,7 +189,9 @@ function Hoje({ pedidos, viagens, entregadores, chamados, ocupado, acoes, dia, m
   )
 }
 
-function Viagem({ viagem, indice, opcoesEntregador, entregadores, ocupado, acoes }) {
+function Viagem({ viagem, indice, pedidoPorId, opcoesEntregador, entregadores, ocupado, acoes }) {
+  // #1769: "Entregue" com dinheiro a receber pergunta antes, na própria parada, com o valor.
+  const [entregando, setEntregando] = useState(null)
   const montando = viagem.situacao === 'Montando'
   const motivo = montando ? motivoDeSaida(viagem) : null
   const n = viagem.paradas.length
@@ -206,7 +210,9 @@ function Viagem({ viagem, indice, opcoesEntregador, entregadores, ocupado, acoes
       )}
       {n === 0 && <p className={css.vazio}>Viagem vazia. Ponha um pedido pronto nela.</p>}
       <ul className={css.lista}>
-        {viagem.paradas.map((parada) => (
+        {viagem.paradas.map((parada) => {
+          const saldo = parada.entregueEm ? null : saldoAReceberDoPedido(pedidoPorId?.get(parada.pedidoId))
+          return (
           <li key={parada.pedidoId} className={css.cartao}>
             <div className={css.linha}>
               <span className={css.numero}>{parada.ordem}. {parada.numeroPedido}</span>
@@ -216,6 +222,16 @@ function Viagem({ viagem, indice, opcoesEntregador, entregadores, ocupado, acoes
             <Endereco texto={parada.endereco} />
             {parada.entregadorNome && (
               <p className={css.apoio}>{[parada.entregadorNome, parada.veiculo, parada.placa].filter(Boolean).join(' · ')}</p>
+            )}
+            {saldo != null && <p className={css.numero}>Cobrar {moeda(saldo)} na entrega</p>}
+            {entregando === parada.pedidoId && saldo != null && (
+              <div role="alertdialog" aria-label={`Entregar o pedido ${parada.numeroPedido} com valor a receber`}>
+                <p>Faltam {moeda(saldo)}. Marcar entregue mesmo assim?</p>
+                <div className={css.linha}>
+                  <Botao variante="texto" disabled={ocupado} onClick={() => setEntregando(null)}>Ainda não</Botao>
+                  <Botao variante="primario" disabled={ocupado} onClick={() => { setEntregando(null); acoes.entregue(viagem.id, parada.pedidoId) }}>Marcar entregue</Botao>
+                </div>
+              </div>
             )}
             <div className={css.linha}>
               {montando && parada.ordem > 1 && (
@@ -227,12 +243,13 @@ function Viagem({ viagem, indice, opcoesEntregador, entregadores, ocupado, acoes
               {montando && (
                 <Botao variante="texto" disabled={ocupado} onClick={() => acoes.retirarParada(viagem.id, parada.pedidoId)}>Tirar</Botao>
               )}
-              {!montando && !parada.entregueEm && (
-                <Botao variante="primario" disabled={ocupado} onClick={() => acoes.entregue(viagem.id, parada.pedidoId)}>Entregue</Botao>
+              {!montando && !parada.entregueEm && entregando !== parada.pedidoId && (
+                <Botao variante="primario" disabled={ocupado} onClick={() => (saldo != null ? setEntregando(parada.pedidoId) : acoes.entregue(viagem.id, parada.pedidoId))}>Entregue</Botao>
               )}
             </div>
           </li>
-        ))}
+          )
+        })}
       </ul>
       <CorridasDaViagem viagem={viagem} entregadores={entregadores} ocupado={ocupado} />
       {montando && (
@@ -271,8 +288,9 @@ function Chamados({ chamados, ocupado, acoes }) {
         {chamados.map((c) => (
           <li key={c.id} className={`${css.cartao} ${css.linha}`}>
             <span className={css.cresce}>{c.texto}</span>
-            <Botao variante="texto" disabled={ocupado} onClick={() => acoes.atenderChamado(c.id)}>Atendido</Botao>
-            <Botao variante="texto" disabled={ocupado} onClick={() => acoes.cancelarChamado(c.id)}>Cancelar</Botao>
+            {/* #1769: "Chamado aberto. Acompanhe..." continuava na tela depois de atender ou cancelar. */}
+            <Botao variante="texto" disabled={ocupado} onClick={() => { setConfirmacao(null); acoes.atenderChamado(c.id) }}>Atendido</Botao>
+            <Botao variante="texto" disabled={ocupado} onClick={() => { setConfirmacao(null); acoes.cancelarChamado(c.id) }}>Cancelar</Botao>
           </li>
         ))}
       </ul>
