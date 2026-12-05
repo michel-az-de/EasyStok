@@ -60,6 +60,9 @@ public static partial class ServiceCollectionExtensions
         // Regra de impressão da loja (#2199)
         services.AddScoped<EasyStock.Application.UseCases.ImpressaoLoja.ObterRegraImpressaoLojaUseCase>();
         services.AddScoped<EasyStock.Application.UseCases.ImpressaoLoja.GravarRegraImpressaoLojaUseCase>();
+        // #3638: cópia do perfil de impressora entre aparelhos da loja.
+        services.AddScoped<EasyStock.Application.UseCases.ImpressaoAparelho.ListarCopiasDeImpressorasUseCase>();
+        services.AddScoped<EasyStock.Application.UseCases.ImpressaoAparelho.ObterCopiaDeImpressorasUseCase>();
         services.AddScoped<EasyStock.Application.UseCases.Pagamentos.PixLoja.ChavePixLojaUseCases>(); // #2233
         services.AddScoped<EasyStock.Application.UseCases.Lotes.GarantirNumeroCurtoLoteUseCase>();
 

@@ -1162,6 +1162,8 @@
           <button class="btn-ajustes-printer success-soft" onclick="testPrint()" style="flex:1">Testar impressão</button>
         </div>
         <p class="hint" id="printerTsplDica" style="display:none">O teste de alinhamento imprime uma moldura, uma cruz no centro e uma régua de 10 mm. Calibrar mede a etiqueta recortada e o espaço entre uma e outra.</p>
+        <button class="btn-ajustes-printer subtle" onclick="copiarImpressorasDeOutroAparelho()" style="margin-top:8px;width:100%;font-size:12px">Copiar de outro aparelho</button>
+        <div id="copiaImpressorasArea" class="hint" style="display:none;margin-top:6px"></div>
         <button class="btn-ajustes-printer subtle" onclick="printerDiagnostics()" style="margin-top:8px;width:100%;font-size:12px">Diagnóstico</button>
       </div>
 
@@ -1685,7 +1687,7 @@
 
 </div>
 
-<script src="js/app-nucleo.js?v=4de7b717"></script>
+<script src="js/app-nucleo.js?v=0d5253c9"></script>
 
 <script src="qrcode.min.js?v=20260429a"></script>
 <script src="etiqueta-termica.js?v=20261112a"></script>

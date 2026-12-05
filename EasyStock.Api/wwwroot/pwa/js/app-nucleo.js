@@ -6775,6 +6775,115 @@ function registrarImpressora(p, papeis) {
   });
   return I.salvar(localStorage, v2);
 }
+// #3638: pede o backup do dia depois de mexer na impressora, para a cópia no servidor não ficar
+// mais atrasada do que precisa. É maybeAutoBackup de propósito, nunca uploadBackup: o servidor
+// guarda só os 7 últimos backups por aparelho, e forçar um envio a cada toque nas setas do ajuste
+// fino apagaria o histórico de recuperação do celular. Falha é silenciosa e o envio só sai se já
+// passaram 24h do último: sem rede o aparelho continua imprimindo.
+function guardarCopiaDeImpressoras() {
+  const S = window.cdbSync;
+  if (!S || typeof S.maybeAutoBackup !== 'function') return Promise.resolve();
+  try { return Promise.resolve(S.maybeAutoBackup()).catch(() => {}); } catch (_) { return Promise.resolve(); }
+}
+// Mensagem de erro do balcão: o operador não resolve "500" nem "aborted".
+function motivoSimples(e) {
+  const m = String((e && e.message) || e || '');
+  if (/abort/i.test(m)) return 'a rede demorou demais';
+  if (/sem rede|offline/i.test(m)) return 'o aparelho está sem internet';
+  if (/nao pareado|não pareado/i.test(m)) return 'este aparelho não está pareado';
+  if (/servidor respondeu/.test(m)) return 'o servidor não respondeu certo';
+  return m || 'deu erro';
+}
+function dataDaCopia(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? 'data desconhecida' : d.toLocaleDateString('pt-BR');
+}
+// #3638: celular novo pega as impressoras de outro aparelho da mesma loja. Só por toque do
+// operador: o destino físico é deste aparelho, então nada se aplica sozinho.
+async function copiarImpressorasDeOutroAparelho() {
+  const area = document.getElementById('copiaImpressorasArea');
+  if (!area) return;
+  const S = window.cdbSync;
+  area.style.display = '';
+  area.setAttribute('role', 'status');
+  area.setAttribute('aria-live', 'polite');
+  area.setAttribute('tabindex', '-1');
+  if (!S || typeof S.listarCopiasDeImpressoras !== 'function') {
+    area.textContent = 'Isso funciona no app pareado, não no navegador.';
+    return;
+  }
+  area.textContent = 'Procurando aparelhos da loja...';
+  let copias;
+  try {
+    copias = await S.listarCopiasDeImpressoras();
+  } catch (e) {
+    area.textContent = 'Não deu para procurar agora: ' + motivoSimples(e) + '. Tente de novo.';
+    return;
+  }
+  if (!copias.length) {
+    area.textContent = 'Nenhum outro aparelho desta loja tem impressora guardada. '
+      + 'O aparelho de origem envia a cópia no backup do dia, então pode levar até um dia depois de atualizar.';
+    return;
+  }
+  area.innerHTML = '';
+  const titulo = document.createElement('div');
+  titulo.textContent = 'De qual aparelho copiar?';
+  const nota = document.createElement('div');
+  nota.style.cssText = 'font-size:11px;opacity:.75';
+  // O servidor olha os aparelhos usados mais recentemente e lê o último backup de cada um.
+  nota.textContent = 'A cópia é do último backup do aparelho, por isso a data.';
+  area.appendChild(titulo);
+  area.appendChild(nota);
+  try { area.focus(); } catch (_) {} // o botão que tinha o foco saiu do DOM
+  copias.forEach(copia => {
+    const botao = document.createElement('button');
+    botao.className = 'btn-ajustes-printer subtle';
+    botao.style.cssText = 'display:block;width:100%;margin-top:6px;text-align:left';
+    botao.textContent = (copia.label || copia.deviceId) + ' · '
+      + copia.quantidade + (copia.quantidade === 1 ? ' impressora' : ' impressoras')
+      + ' · ' + dataDaCopia(copia.capturadoEm);
+    botao.onclick = () => aplicarCopiaDeImpressoras(copia);
+    area.appendChild(botao);
+  });
+}
+async function aplicarCopiaDeImpressoras(resumo) {
+  const area = document.getElementById('copiaImpressorasArea');
+  const I = window.cdbImpressoras;
+  const S = window.cdbSync;
+  if (!area || !I || !S || typeof I.aplicarCopia !== 'function') return;
+  area.textContent = 'Copiando...';
+  let copia;
+  try {
+    copia = await S.lerCopiaDeImpressoras(resumo.deviceId);
+  } catch (e) {
+    area.textContent = 'Não deu para copiar agora: ' + motivoSimples(e) + '. Tente de novo.';
+    return;
+  }
+  if (!copia || !copia.impressoras) {
+    area.textContent = 'Esse aparelho não tem mais impressora guardada.';
+    return;
+  }
+  const feito = I.aplicarCopia(I.ler(localStorage), copia.impressoras);
+  if (!feito.adicionadas && !feito.mantidas) {
+    // Perfil recusado ou vazio: não grava nada, senão o salvar apaga as chaves antigas de um
+    // aparelho que ainda não tem impressora.
+    const tinha = copia.impressoras.impressoras
+      && Object.keys(copia.impressoras.impressoras).length > 0;
+    area.textContent = tinha
+      ? 'Não deu para usar o cadastro desse aparelho: ele está num formato que este app não lê.'
+      : 'Esse aparelho não tem impressora guardada.';
+    return;
+  }
+  I.salvar(localStorage, feito.v2);
+  renderPrinterStatus();
+  // #3638: no próximo backup do dia este aparelho também serve de origem; nada sobe agora.
+  if (feito.adicionadas) guardarCopiaDeImpressoras();
+  area.textContent = feito.adicionadas
+    ? feito.adicionadas + (feito.adicionadas === 1 ? ' impressora copiada' : ' impressoras copiadas')
+      + '. Confira o papel e toque em Testar impressão.'
+    : 'Nada novo: as impressoras desse aparelho já estão aqui.';
+  if (typeof logAction === 'function') logAction('settings.update');
+}
 function printerReady(printer) {
   return !!printer && !!printer.address && (perfilImpressora(printer) !== 'tspl' || !!window.cdbTspl);
 }
@@ -6807,6 +6916,7 @@ function setSavedPrinter(p, papeis) {
   }
   else   { try { localStorage.removeItem('cdb-printer'); } catch (e) {} }
   renderPrinterStatus();
+  guardarCopiaDeImpressoras(); // #3638: a cópia no servidor acompanha o que acabou de mudar
 }
 function renderPrinterStatus() {
   const el  = document.getElementById('printerStatus');
@@ -6945,6 +7055,7 @@ function calibrarImpressora(mac) {
     const atual = I.ler(localStorage);
     I.salvar(localStorage, I.cadastrar(atual, { address: imp.address, calibradaEm: new Date().toISOString(), midiaConfirmada: true }));
     renderPrinterStatus();
+    guardarCopiaDeImpressoras(); // #3638
   });
 }
 // #2247 (v3): o teste sai como a etiqueta, onde o papel está na cabeça e com
@@ -6971,6 +7082,7 @@ function gravarAjuste(mac, offsetMm) {
   if (!I || !imp) return;
   I.salvar(localStorage, I.cadastrar(I.ler(localStorage), { address: imp.address, offsetMm }));
   renderPrinterStatus();
+  guardarCopiaDeImpressoras(); // #3638
 }
 function ajustarPosicao(mac, dx, dy) {
   const imp = impressoraDoAjuste(mac);
@@ -6985,6 +7097,7 @@ function esquecerImpressora(mac) {
   if (!confirm('Esquecer esta impressora neste aparelho?')) return;
   I.salvar(localStorage, I.esquecer(I.ler(localStorage), mac));
   renderPrinterStatus();
+  guardarCopiaDeImpressoras(); // #3638
 }
 
 // Seletor em 3 passos: qual impressora, o que ela imprime, qual papel.
