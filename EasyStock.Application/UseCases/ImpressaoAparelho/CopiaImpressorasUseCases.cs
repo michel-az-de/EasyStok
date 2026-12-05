@@ -28,7 +28,7 @@ public class ListarCopiasDeImpressorasUseCase(ICopiaImpressorasRepository reposi
         if (aparelhos.Count == 0) return [];
 
         var perfis = await repositorio.ListarUltimosPerfisAsync(
-            empresaId, aparelhos.Select(a => a.DeviceId).ToList(), ct);
+            empresaId, lojaId, aparelhos.Select(a => a.DeviceId).ToList(), ct);
         var nomes = aparelhos.ToDictionary(a => a.DeviceId, a => a.Label);
 
         var copias = new List<CopiaDeImpressorasResumo>();
@@ -58,7 +58,7 @@ public class ObterCopiaDeImpressorasUseCase(ICopiaImpressorasRepository reposito
         var aparelho = await repositorio.ObterAparelhoAsync(empresaId, lojaId, deviceId, ct);
         if (aparelho is null) return null;
 
-        var guardado = await repositorio.ObterUltimoPerfilAsync(empresaId, deviceId, ct);
+        var guardado = await repositorio.ObterUltimoPerfilAsync(empresaId, lojaId, deviceId, ct);
         if (guardado is null) return null;
         if (!CopiaImpressorasSnapshot.TryLerPerfil(guardado.PerfilJson, out var perfil, out var quantidade)) return null;
 

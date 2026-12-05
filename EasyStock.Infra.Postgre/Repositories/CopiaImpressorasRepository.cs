@@ -1,9 +1,9 @@
-using Microsoft.EntityFrameworkCore.Storage;
 using System.Data;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.ImpressaoAparelho;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Infra.Postgre.Data;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -16,14 +16,34 @@ namespace EasyStock.Infra.Postgre.Repositories;
 ///
 /// O perfil sai por SQL porque o banco extrai a chave de dentro do snapshot: o resto dele — clientes, pedidos e
 /// caixa, megabytes por aparelho — nunca atravessa a rede. A consulta usa a conexão do contexto, então continua
-/// sob a RLS da empresa, e <c>pg_input_is_valid</c> deixa passar snapshot que não é JSON válido em vez de estourar.
+/// sob a RLS da empresa.
+///
+/// Só o último backup de cada aparelho é lido como JSON: o <c>DISTINCT ON</c> escolhe a linha antes de qualquer
+/// parse, senão o Postgres faria o parse dos 7 backups de cada um dos aparelhos a cada chamada.
+/// <c>pg_input_is_valid</c> deixa passar snapshot que não é JSON válido em vez de estourar.
 /// </summary>
 public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaImpressorasRepository
 {
-    /// <summary>Backup de primeira migração é de outro aparelho: nunca serve de origem de cópia.</summary>
-    private const string FiltroDeBackup = """
-        (b.note IS NULL OR b.note NOT LIKE 'legacy-import:%')
-        AND pg_input_is_valid(b.snapshot_json, 'jsonb')
+    /// <summary>
+    /// O <c>mobile_device_backups</c> não tem coluna de loja e o aparelho que troca de loja mantém os backups
+    /// da loja antiga; a loja da captura vem do próprio envelope (<c>pwa/sync.js</c>, <c>uploadBackup</c>), e
+    /// backup antigo, que não tem o campo, não serve de origem. O teto de bytes é aplicado aqui: perfil inflado
+    /// nem sai do banco.
+    /// </summary>
+    private const string ProjecaoDoPerfil = """
+        SELECT u.device_id,
+               CASE WHEN octet_length(p.perfil) <= @limite THEN p.perfil END AS perfil,
+               u.created_at
+        FROM ({0}) u
+        CROSS JOIN LATERAL (
+            SELECT CASE WHEN pg_input_is_valid(u.snapshot_json, 'jsonb')
+                        THEN u.snapshot_json::jsonb END AS snap
+        ) s
+        CROSS JOIN LATERAL (
+            SELECT s.snap #>> ARRAY['data', @chave] AS perfil,
+                   s.snap #>> ARRAY['lojaId'] AS loja
+        ) p
+        WHERE p.loja = @loja
         """;
 
     public async Task<IReadOnlyList<AparelhoDaLoja>> ListarAparelhosAsync(
@@ -50,26 +70,21 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
             .FirstOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<PerfilDeAparelho>> ListarUltimosPerfisAsync(
-        Guid empresaId, IReadOnlyCollection<string> deviceIds, CancellationToken ct = default)
+        Guid empresaId, Guid lojaId, IReadOnlyCollection<string> deviceIds, CancellationToken ct = default)
     {
         if (deviceIds.Count == 0) return [];
 
         // DISTINCT ON resolve "o último de cada aparelho" numa consulta só, sem uma ida por aparelho.
-        const string sql = """
-            SELECT DISTINCT ON (b.device_id)
-                   b.device_id,
-                   b.snapshot_json::jsonb #>> ARRAY['data', @chave] AS perfil,
-                   b.created_at
+        const string ultimos = """
+            SELECT DISTINCT ON (b.device_id) b.device_id, b.snapshot_json, b.created_at
             FROM mobile_device_backups b
             WHERE b.empresa_id = @empresa
               AND b.device_id = ANY(@aparelhos)
-              AND {0}
+              AND (b.note IS NULL OR b.note NOT LIKE 'legacy-import:%')
             ORDER BY b.device_id, b.created_at DESC, b.id DESC
             """;
 
-        await using var cmd = Comando(string.Format(null, sql, FiltroDeBackup));
-        cmd.Parameters.Add(new NpgsqlParameter("empresa", empresaId));
-        cmd.Parameters.Add(new NpgsqlParameter("chave", CopiaImpressorasSnapshot.Chave));
+        await using var cmd = Comando(string.Format(null, ProjecaoDoPerfil, ultimos), empresaId, lojaId);
         cmd.Parameters.Add(new NpgsqlParameter("aparelhos", NpgsqlDbType.Array | NpgsqlDbType.Text)
         {
             Value = deviceIds.ToArray()
@@ -82,35 +97,35 @@ public sealed class CopiaImpressorasRepository(EasyStockDbContext db) : ICopiaIm
     }
 
     public async Task<PerfilDeAparelho?> ObterUltimoPerfilAsync(
-        Guid empresaId, string deviceId, CancellationToken ct = default)
+        Guid empresaId, Guid lojaId, string deviceId, CancellationToken ct = default)
     {
-        const string sql = """
-            SELECT b.device_id,
-                   b.snapshot_json::jsonb #>> ARRAY['data', @chave] AS perfil,
-                   b.created_at
+        const string ultimo = """
+            SELECT b.device_id, b.snapshot_json, b.created_at
             FROM mobile_device_backups b
             WHERE b.empresa_id = @empresa
               AND b.device_id = @aparelho
-              AND {0}
+              AND (b.note IS NULL OR b.note NOT LIKE 'legacy-import:%')
             ORDER BY b.created_at DESC, b.id DESC
             LIMIT 1
             """;
 
-        await using var cmd = Comando(string.Format(null, sql, FiltroDeBackup));
-        cmd.Parameters.Add(new NpgsqlParameter("empresa", empresaId));
-        cmd.Parameters.Add(new NpgsqlParameter("chave", CopiaImpressorasSnapshot.Chave));
+        await using var cmd = Comando(string.Format(null, ProjecaoDoPerfil, ultimo), empresaId, lojaId);
         cmd.Parameters.Add(new NpgsqlParameter("aparelho", deviceId));
 
         await using var leitor = await ExecutarAsync(cmd, ct);
         return await leitor.ReadAsync(ct) ? Ler(leitor) : null;
     }
 
-    private NpgsqlCommand Comando(string sql)
+    private NpgsqlCommand Comando(string sql, Guid empresaId, Guid lojaId)
     {
         var cmd = (NpgsqlCommand)db.Database.GetDbConnection().CreateCommand();
         cmd.CommandText = sql;
         var transacao = db.Database.CurrentTransaction?.GetDbTransaction();
         if (transacao is not null) cmd.Transaction = (NpgsqlTransaction)transacao;
+        cmd.Parameters.Add(new NpgsqlParameter("empresa", empresaId));
+        cmd.Parameters.Add(new NpgsqlParameter("loja", lojaId.ToString()));
+        cmd.Parameters.Add(new NpgsqlParameter("chave", CopiaImpressorasSnapshot.Chave));
+        cmd.Parameters.Add(new NpgsqlParameter("limite", CopiaImpressorasSnapshot.TamanhoMaximoPerfil));
         return cmd;
     }
 

@@ -1737,6 +1737,11 @@
       schema: 'cdb-backup-v1',
       capturedAt: Date.now(),
       deviceId,
+      // #3638: a loja em que o aparelho estava na hora da captura. O backup nao tem coluna de loja,
+      // e aparelho que troca de loja (switchLoja) mantem os backups da loja antiga: sem isso, a copia
+      // de impressora de uma loja poderia aparecer na outra. Backup antigo nao tem o campo e por isso
+      // nao serve de origem de copia.
+      lojaId: (loadPairing() || {}).lojaId || null,
       data: snap
     });
     const url = API_BASE_URL + API_PREFIX + '/devices/me/backup';

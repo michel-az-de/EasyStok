@@ -40,7 +40,7 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
         var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
         var antigo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
         var novo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
-        await GravarBackupAsync(antigo.DeviceId, empresaId, PerfilOasis);
+        await GravarBackupAsync(antigo.DeviceId, empresaId, PerfilOasis, lojaId);
 
         var http = fixture.CreateMobileClient(novo.ApiKey);
 
@@ -63,8 +63,8 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
         var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
         var antigo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
         var novo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
-        await GravarBackupAsync(antigo.DeviceId, empresaId, PerfilOasis, DateTime.UtcNow.AddDays(-2));
-        await GravarBackupAsync(antigo.DeviceId, empresaId, PerfilWtp, DateTime.UtcNow);
+        await GravarBackupAsync(antigo.DeviceId, empresaId, PerfilOasis, lojaId, DateTime.UtcNow.AddDays(-2));
+        await GravarBackupAsync(antigo.DeviceId, empresaId, PerfilWtp, lojaId, DateTime.UtcNow);
 
         var perfil = await DataAsync(await fixture.CreateMobileClient(novo.ApiKey).GetAsync($"{Lista}/{antigo.DeviceId}"));
 
@@ -82,8 +82,8 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
 
         var naOutraLoja = await fixture.SeedMobileDeviceAsync(empresaA, lojaA2);
         var naOutraEmpresa = await fixture.SeedMobileDeviceAsync(empresaB, lojaB);
-        await GravarBackupAsync(naOutraLoja.DeviceId, empresaA, PerfilOasis);
-        await GravarBackupAsync(naOutraEmpresa.DeviceId, empresaB, PerfilWtp);
+        await GravarBackupAsync(naOutraLoja.DeviceId, empresaA, PerfilOasis, lojaA2);
+        await GravarBackupAsync(naOutraEmpresa.DeviceId, empresaB, PerfilWtp, lojaB);
 
         var novo = await fixture.SeedMobileDeviceAsync(empresaA, lojaA1);
         var http = fixture.CreateMobileClient(novo.ApiKey);
@@ -103,7 +103,8 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
         var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
         var semBackup = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
         var semImpressora = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
-        await GravarBackupAsync(semImpressora.DeviceId, empresaId, """{"versao":2,"impressoras":{},"papeis":{"etiqueta":null,"cupom":null}}""");
+        await GravarBackupAsync(semImpressora.DeviceId, empresaId,
+            """{"versao":2,"impressoras":{},"papeis":{"etiqueta":null,"cupom":null}}""", lojaId);
 
         var novo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
         var http = fixture.CreateMobileClient(novo.ApiKey);
@@ -113,6 +114,54 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
         (await http.GetAsync($"{Lista}/{semImpressora.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [SkippableFact]
+    public async Task BackupCapturadoNaLojaAntiga_NaoServeDeOrigem()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaNova) = await fixture.SeedEmpresaELojaAsync();
+        var lojaAntiga = await NovaLojaAsync(empresaId);
+        // O aparelho trocou de loja: ele está na loja nova, mas o backup é de quando estava na antiga.
+        var trocou = await fixture.SeedMobileDeviceAsync(empresaId, lojaNova);
+        await GravarBackupAsync(trocou.DeviceId, empresaId, PerfilOasis, lojaAntiga);
+
+        var novo = await fixture.SeedMobileDeviceAsync(empresaId, lojaNova);
+        var http = fixture.CreateMobileClient(novo.ApiKey);
+
+        (await DataAsync(await http.GetAsync(Lista))).EnumerateArray().Should().BeEmpty(
+            "a impressora da outra loja está em outro balcão");
+        (await http.GetAsync($"{Lista}/{trocou.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [SkippableFact]
+    public async Task BackupSemALojaNoEnvelope_NaoServeDeOrigem()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var antigo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        await GravarBackupAsync(antigo.DeviceId, empresaId, PerfilOasis, null);
+
+        var novo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        var http = fixture.CreateMobileClient(novo.ApiKey);
+
+        (await DataAsync(await http.GetAsync(Lista))).EnumerateArray().Should().BeEmpty(
+            "backup de app antigo não diz de qual loja veio; ele volta a servir no próximo envio");
+        (await http.GetAsync($"{Lista}/{antigo.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [SkippableFact]
+    public async Task SnapshotQueNaoEJsonValido_NaoDerrubaALista()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var quebrado = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        await GravarSnapshotCruAsync(quebrado.DeviceId, empresaId, "{isso não é json");
+
+        var novo = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+
+        (await DataAsync(await fixture.CreateMobileClient(novo.ApiKey).GetAsync(Lista)))
+            .EnumerateArray().Should().BeEmpty();
+    }
+
     private static async Task<JsonElement> DataAsync(HttpResponseMessage resp)
     {
         resp.StatusCode.Should().Be(HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
@@ -120,13 +169,20 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
         return corpo.GetProperty("data");
     }
 
-    private async Task GravarBackupAsync(string deviceId, Guid empresaId, string perfilJson, DateTime? quando = null)
+    /// <param name="lojaDaCaptura">
+    /// A loja em que o aparelho estava quando capturou, como o app grava no envelope. <c>null</c> imita backup
+    /// antigo, de antes do campo existir: ele não serve de origem de cópia.
+    /// </param>
+    private async Task GravarBackupAsync(
+        string deviceId, Guid empresaId, string perfilJson, Guid? lojaDaCaptura,
+        DateTime? quando = null)
     {
         var snapshot = JsonSerializer.Serialize(new
         {
             schema = "cdb-backup-v1",
             capturedAt = 1_764_000_000_000L,
             deviceId,
+            lojaId = lojaDaCaptura?.ToString(),
             data = new Dictionary<string, string>
             {
                 ["cdb-theme"] = "claro",
@@ -145,6 +201,24 @@ public class MobileCopiaImpressorasE2ETests(MobileE2EFixture fixture)
             SnapshotJson = snapshot,
             SizeBytes = System.Text.Encoding.UTF8.GetByteCount(snapshot),
             CreatedAt = quando ?? DateTime.UtcNow,
+            Note = "teste"
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task GravarSnapshotCruAsync(string deviceId, Guid empresaId, string snapshot)
+    {
+        using var scope = fixture.Factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        using var semRls = db.UseRowLevelSecurityBypass();
+        db.Set<DeviceBackup>().Add(new DeviceBackup
+        {
+            Id = Guid.NewGuid(),
+            DeviceId = deviceId,
+            EmpresaId = empresaId,
+            SnapshotJson = snapshot,
+            SizeBytes = System.Text.Encoding.UTF8.GetByteCount(snapshot),
+            CreatedAt = DateTime.UtcNow,
             Note = "teste"
         });
         await db.SaveChangesAsync();

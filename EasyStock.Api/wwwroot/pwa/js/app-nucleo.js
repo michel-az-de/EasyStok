@@ -6775,12 +6775,15 @@ function registrarImpressora(p, papeis) {
   });
   return I.salvar(localStorage, v2);
 }
-// #3638: sobe o backup logo depois de mexer na impressora, senão a cópia no servidor fica
-// com até um dia de atraso. Falha é silenciosa: sem rede o aparelho continua imprimindo.
+// #3638: pede o backup do dia depois de mexer na impressora, para a cópia no servidor não ficar
+// mais atrasada do que precisa. É maybeAutoBackup de propósito, nunca uploadBackup: o servidor
+// guarda só os 7 últimos backups por aparelho, e forçar um envio a cada toque nas setas do ajuste
+// fino apagaria o histórico de recuperação do celular. Falha é silenciosa e o envio só sai se já
+// passaram 24h do último: sem rede o aparelho continua imprimindo.
 function guardarCopiaDeImpressoras() {
   const S = window.cdbSync;
-  if (!S || typeof S.uploadBackup !== 'function') return;
-  try { Promise.resolve(S.uploadBackup('impressora')).catch(() => {}); } catch (_) {}
+  if (!S || typeof S.maybeAutoBackup !== 'function') return;
+  try { Promise.resolve(S.maybeAutoBackup()).catch(() => {}); } catch (_) {}
 }
 function dataDaCopia(iso) {
   const d = new Date(iso);
@@ -6809,14 +6812,15 @@ async function copiarImpressorasDeOutroAparelho() {
     area.textContent = 'Nenhum outro aparelho desta loja tem impressora guardada.';
     return;
   }
-  // O servidor olha os 20 aparelhos usados mais recentemente: aparelho velho pode não aparecer.
-  const aviso = copias.length >= 20
-    ? ' (os 20 aparelhos usados mais recentemente)'
-    : '';
   area.innerHTML = '';
   const titulo = document.createElement('div');
-  titulo.textContent = 'De qual aparelho copiar?' + aviso;
+  titulo.textContent = 'De qual aparelho copiar?';
+  const nota = document.createElement('div');
+  nota.style.cssText = 'font-size:11px;opacity:.75';
+  // O servidor olha os aparelhos usados mais recentemente e lê o último backup de cada um.
+  nota.textContent = 'A cópia é do último backup do aparelho, por isso a data.';
   area.appendChild(titulo);
+  area.appendChild(nota);
   copias.forEach(copia => {
     const botao = document.createElement('button');
     botao.className = 'btn-ajustes-printer subtle';

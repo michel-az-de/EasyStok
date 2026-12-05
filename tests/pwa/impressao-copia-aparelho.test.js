@@ -87,4 +87,52 @@ module.exports = function ({ test, sandbox, assert }) {
     assert.strictEqual(duas.adicionadas, 0);
     assert.deepStrictEqual(puro(duas.v2), puro(uma.v2));
   });
+  // #3638 (revisão): o toque na impressora não pode forçar um envio de backup. O servidor guarda só
+  // os 7 últimos por aparelho; 7 toques nas setas do ajuste fino apagariam o histórico de recuperação.
+  test('#3638 mexer na impressora pede o backup do dia, nunca um envio forçado', async () => {
+    const HORA = 60 * 60 * 1000;
+    const LAST = 'cdb-last-backup-at';
+    const pairing = sandbox.localStorage.getItem('cdb-pairing');
+    const anterior = sandbox.localStorage.getItem(LAST);
+    const enviados = [];
+    sandbox.localStorage.setItem('cdb-pairing', JSON.stringify({ apiKey: 'chave-de-teste', deviceId: 'd', lojaId: 'loja-1' }));
+    sandbox.AbortController = AbortController;
+    // Só o POST de backup interessa: o sandbox tem outras rotinas de rede em curso.
+    sandbox.fetch = async (url, opcoes) => {
+      if (String(url).endsWith('/devices/me/backup')) enviados.push({ url: String(url), corpo: JSON.parse(opcoes.body) });
+      return { ok: true, status: 200, headers: { get() { return null; } }, json: async () => ({ id: 'b1' }) };
+    };
+    try {
+      const guardar = sandbox.window.guardarCopiaDeImpressoras;
+      assert.strictEqual(typeof guardar, 'function', 'guardarCopiaDeImpressoras precisa existir');
+
+      sandbox.localStorage.setItem(LAST, String(Date.now() - 2 * HORA));
+      await guardar();
+      await new Promise(r => setTimeout(r, 0));
+      assert.strictEqual(enviados.length, 0, 'backup recente: nada sobe, senão o FIFO de 7 gira');
+
+      sandbox.localStorage.setItem(LAST, String(Date.now() - 25 * HORA));
+      await guardar();
+      await new Promise(r => setTimeout(r, 30));
+      assert.strictEqual(enviados.length, 1, 'passou das 24h: sobe uma vez');
+
+      // #3638: a loja da captura vai no envelope, senão o aparelho que trocou de loja entregaria
+      // o perfil da loja antiga (o backup não tem coluna de loja).
+      const envelope = JSON.parse(enviados[0].corpo.snapshotJson);
+      assert.strictEqual(envelope.lojaId, 'loja-1');
+    } finally {
+      if (pairing === null) sandbox.localStorage.removeItem('cdb-pairing'); else sandbox.localStorage.setItem('cdb-pairing', pairing);
+      if (anterior === null) sandbox.localStorage.removeItem(LAST); else sandbox.localStorage.setItem(LAST, anterior);
+      sandbox.fetch = () => Promise.reject(new Error('fetch nao implementado em testes'));
+    }
+  });
+
+  test('#3638 perfil de versão desconhecida não é copiado', () => {
+    const outraVersao = Object.assign(copiaDoOutro(), { versao: 3 });
+
+    const r = I().aplicarCopia(vazio(), outraVersao);
+
+    assert.strictEqual(r.adicionadas, 0, 'o servidor não entende o formato; forçar versao:2 seria mentira');
+    assert.deepStrictEqual(Object.keys(r.v2.impressoras), []);
+  });
 };

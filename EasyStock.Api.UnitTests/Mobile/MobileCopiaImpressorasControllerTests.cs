@@ -43,7 +43,7 @@ public sealed class MobileCopiaImpressorasControllerTests
 
         result.Should().BeOfType<UnauthorizedObjectResult>();
         await _repo.DidNotReceiveWithAnyArgs().ListarAparelhosAsync(default, default, default!, default);
-        await _repo.DidNotReceiveWithAnyArgs().ListarUltimosPerfisAsync(default, default!);
+        await _repo.DidNotReceiveWithAnyArgs().ListarUltimosPerfisAsync(default, default, default!);
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class MobileCopiaImpressorasControllerTests
 
         result.Should().BeOfType<UnauthorizedObjectResult>();
         await _repo.DidNotReceiveWithAnyArgs().ObterAparelhoAsync(default, default, default!);
-        await _repo.DidNotReceiveWithAnyArgs().ObterUltimoPerfilAsync(default, default!);
+        await _repo.DidNotReceiveWithAnyArgs().ObterUltimoPerfilAsync(default, default, default!);
     }
 
     [Fact]
@@ -81,6 +81,6 @@ public sealed class MobileCopiaImpressorasControllerTests
         var result = await Controller(device).Obter("dev-de-outra-loja", CancellationToken.None);
 
         result.Should().BeOfType<NotFoundObjectResult>();
-        await _repo.DidNotReceiveWithAnyArgs().ObterUltimoPerfilAsync(default, default!);
+        await _repo.DidNotReceiveWithAnyArgs().ObterUltimoPerfilAsync(default, default, default!);
     }
 }

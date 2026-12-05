@@ -201,7 +201,10 @@
   // O ajuste fino e a calibração viajam porque são da impressora física, não do celular.
   function aplicarCopia(v2, copia) {
     const base = valido(Object.assign({}, v2, { versao: 2 })) || vazio();
-    const vinda = copia && typeof copia === 'object' && !Array.isArray(copia)
+    // Perfil de versão diferente da 2 não entra: o servidor não entende o formato (só confere que
+    // "impressoras" é objeto), então forçar versao:2 aqui faria um cadastro antigo passar por novo.
+    const versaoOk = copia && (copia.versao === 2 || copia.versao === undefined);
+    const vinda = copia && typeof copia === 'object' && !Array.isArray(copia) && versaoOk
       ? valido(Object.assign({}, copia, { versao: 2 }))
       : null;
     if (!vinda) return { v2: base, adicionadas: 0, mantidas: 0 };

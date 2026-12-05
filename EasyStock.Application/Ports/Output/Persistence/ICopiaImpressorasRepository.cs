@@ -18,13 +18,15 @@ public interface ICopiaImpressorasRepository
     /// <summary>
     /// Só o perfil de impressora do último backup de cada aparelho, nunca o snapshot inteiro — ele tem
     /// clientes, pedidos e caixa, e chega a megabytes. Aparelho sem backup fica fora do resultado.
+    /// A loja é a da captura, lida do próprio backup: aparelho que trocou de loja não entrega o perfil
+    /// que guardou enquanto estava na outra.
     /// </summary>
     Task<IReadOnlyList<PerfilDeAparelho>> ListarUltimosPerfisAsync(
-        Guid empresaId, IReadOnlyCollection<string> deviceIds, CancellationToken ct = default);
+        Guid empresaId, Guid lojaId, IReadOnlyCollection<string> deviceIds, CancellationToken ct = default);
 
-    /// <summary>O mesmo de um aparelho só. <c>null</c> quando ele nunca enviou backup.</summary>
+    /// <summary>O mesmo de um aparelho só. <c>null</c> quando ele nunca enviou backup nesta loja.</summary>
     Task<PerfilDeAparelho?> ObterUltimoPerfilAsync(
-        Guid empresaId, string deviceId, CancellationToken ct = default);
+        Guid empresaId, Guid lojaId, string deviceId, CancellationToken ct = default);
 }
 
 /// <param name="Label">Nome que a loja deu ao aparelho; pode ser nulo.</param>
