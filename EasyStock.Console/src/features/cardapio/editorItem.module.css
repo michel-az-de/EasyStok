@@ -47,8 +47,15 @@
 .imagemAcervo button:disabled { cursor: default; opacity: .6; }
 .sucesso { display: flex; align-items: center; gap: 8px; color: var(--sucesso); }
 .galeria { display: grid; gap: 8px; font-size: .875rem; color: var(--tinta-3); }
-.galeria > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.galeria img { width: 64px; height: 64px; border-radius: var(--r-1); object-fit: cover; }
+/* #3648: a foto é o botão de remover, com a lixeira no canto; a galeria ocupa o mesmo espaço de antes. */
+.galeria > ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.galeria img { display: block; width: 64px; height: 64px; border-radius: var(--r-1); object-fit: cover; }
+.removerFoto { position: relative; display: block; padding: 0; border: 0; border-radius: var(--r-1); background: none; cursor: pointer; }
+.removerFoto > span { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--linha); border-radius: 50%; background: var(--papel); color: var(--tinta); }
+.removerFoto:hover:not(:disabled) > span, .removerFoto:focus-visible > span { border-color: var(--erro); color: var(--erro); }
+.removerFoto:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
+.removerFoto:disabled { cursor: default; opacity: .6; }
+.confirmacao > img { display: block; width: 64px; height: 64px; margin-bottom: 8px; border-radius: var(--r-1); object-fit: cover; }
 .porcao { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .8fr); gap: 8px 12px; padding: 16px 0; border-bottom: 1px solid var(--linha); }
 .porcao .opcao { font-size: .8125rem; }
 .porcao .embalagemDaPorcao { grid-column: 1 / -1; }
