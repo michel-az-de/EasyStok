@@ -1,0 +1,41 @@
+Saidas das suites existentes, base e2378bef9, 29/11/2026 (horario de Sao Paulo).
+
+== .NET (scratchpad/logs/resumo.txt)
+domain exit=0 25s :: Passed!  - Failed:     0, Passed:  2584, Skipped:     0, Total:  2584, Duration: 2 s - EasyStock.Domain.Tests.dll (net10.0) 
+app exit=0 133s :: Passed!  - Failed:     0, Passed:  5665, Skipped:     0, Total:  5665, Duration: 19 s - EasyStock.Application.Tests.dll (net10.0) 
+apiunit exit=0 329s :: Passed!  - Failed:     0, Passed:  2588, Skipped:     0, Total:  2588, Duration: 41 s - EasyStock.Api.UnitTests.dll (net10.0) 
+webunit exit=0 118s :: Passed!  - Failed:     0, Passed:   372, Skipped:     0, Total:   372, Duration: 2 s - EasyStock.Web.UnitTests.dll (net10.0) 
+pginteg exit=0 347s :: Passed!  - Failed:     0, Passed:    96, Skipped:     0, Total:    96, Duration: 2 m 35 s - EasyStock.Infra.Postgre.IntegrationTests.dll (net10.0) 
+
+apiinteg: apiinteg exit=0 4299s :: Passed!  - Failed:     0, Passed:   147, Skipped:     3, Total:   150, Duration: 1 h 10 m - EasyStock.Api.IntegrationTests.dll (net10.0) 
+
+== Console: node ferramentas/rodar-provas.mjs (termos do agendamento)
+ok    prova-1440-janelas-e-roteiro.mjs (1.3s)
+ok    prova-1616-janela-avulsa-pix.mjs (0.5s)
+ok    prova-2236-entrega-sem-janela.mjs (1.8s)
+ok    prova-2276-entregas-viagens-contato.mjs (0.3s)
+ok    prova-2658-entregas-nomes.mjs (1.5s)
+ok    prova-2921-entrega.mjs (0.2s)
+ok    prova-2921-janela-do-pedido.mjs (0.3s)
+ok    prova-2921-janela-honesta.mjs (0.2s)
+ok    prova-2941-janela-baixos.mjs (0.4s)
+ok    prova-2974-frete-combinado-janela.mjs (0.2s)
+ok    prova-2978-janela-pedido.mjs (0.2s)
+ok    prova-3042-filtros-entregas-navegador.mjs (28.8s)
+ok    prova-3076-dossie-da-janela.mjs (0.9s)
+ok    prova-f04-entregas-api.mjs (0.5s)
+ok    prova-m38-lembretes-agendados.mjs (0.7s)
+ok    prova-onda2-reagendamento.mjs (0.8s)
+ok    prova-r12-entregas.mjs (1.1s)
+ok    prova-r13-janelas.mjs (1.4s)
+provas: 524 descobertas, 18 ok, 0 falharam, 1 excetuadas, 0 puladas sem Chromium, 41s
+  exceção prova-2395-entregas-navegador.mjs: opt-in: Playwright, Vite e fixture R4 com API/PostgreSQL reais; altera entregas da jornada de teste
+
+== PWA: node tests/pwa/run.js
+pwa.log: Resultado: 573 passou, 1 falhou, 1 skip (de 575)
+  - #3190: pedido sincronizado abre o canhoto em imagem e registra que abriu
+pwa-1.log: Resultado: 574 passou, 0 falhou, 1 skip (de 575)
+pwa-2.log: Resultado: 574 passou, 0 falhou, 1 skip (de 575)
+pwa-3.log: Resultado: 573 passou, 1 falhou, 1 skip (de 575)
+  - #3257 a última ação de uma rajada entra no backup local, mesmo dentro dos 60s
+Duas rodadas nao gravadas em arquivo, vistas na saida da sessao: repeticao (falha no #3190) e TZ=UTC (573 passou, 1 falhou, caso nao identificado; o #3190 passou).

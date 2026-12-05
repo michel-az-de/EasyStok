@@ -1,0 +1,213 @@
+=== reagendar TZ=America/Sao_Paulo
+TZ=America/Sao_Paulo offsetDoAparelho=180min
+PASSOU | R01 duplo clique em Confirmar | esperado: 1 único PATCH | obtido: como esperado
+PASSOU | R02 contrato do PATCH | esperado: corpo {janelaId,data,avisarCliente} na rota /janela | obtido: como esperado
+FALHOU | R03 409 janela lotou depois de listada | esperado: relê as vagas e solta a escolha lotada | obtido: GETs=1, escolhida="B|2030-01-10" continua selecionada e o botão ligado
+FALHOU | R04 queda de rede no PATCH (resultado incerto) | esperado: relê o pedido para mostrar o agendamento real | obtido: erro="Não foi possível confirmar a troca: Sem conexão com o EasyStok.", releituras=0, lista avisada=0
+FALHOU | R05 Atualizar vagas e a escolhida sumiu | esperado: a escolha é limpa e Confirmar desliga | obtido: ofertadas=C|2030-01-10 e mesmo assim saiu PATCH de {"janelaId":"B","data":"2030-01-10","avisarCliente":false}
+FALHOU | R06 troca de dia depois de um sucesso | esperado: mensagem de sucesso antiga some | obtido: Expected values to be strictly equal: + actual - expected + 'Agendamento alterado. Avise o cliente se necessário.' - null 
+FALHOU | R07 PATCH 200 sem corpo (proxy/204) | esperado: mensagem em português, sem erro interno do JavaScript | obtido: The input was expected to not match the regular expression /Cannot read|undefined|null/. Input: "Não foi possível confirmar a troca: Cannot read properties of null (reading 'alterado')" 
+FALHOU | R08 GET 200 com data nula | esperado: mensagem em português, sem erro interno do JavaScript | obtido: The input was expected to not match the regular expression /Cannot read|undefined|null/. Input: "Janelas não carregaram: Cannot read properties of null (reading 'lojaDisponivel')" 
+PASSOU | R09 resposta velha chega depois da nova | esperado: vale a leitura do dia atual | obtido: como esperado
+PASSOU | R10 lista externa falha após salvar | esperado: avisa que salvou e não desfaz o sucesso | obtido: como esperado
+PASSOU | R11 data passada digitada (fura o min) | esperado: 400 do servidor aparece e nada fica selecionável | obtido: como esperado
+PASSOU | R12 falha ao listar e depois Atualizar vagas | esperado: erro some quando a leitura volta | obtido: como esperado
+FALHOU | R13 modal aberto vira a meia-noite da loja | esperado: o mínimo do campo vira o dia novo ao redesenhar | obtido: Expected values to be strictly equal: + actual - expected + '2026-11-29' - '2026-11-30' ^ 
+PASSOU | R14 confirmar sem escolher | esperado: nenhum PATCH | obtido: como esperado
+TOTAL 14 casos, 7 passaram, 7 falharam
+exit=1
+=== comanda TZ=America/Sao_Paulo
+TZ=America/Sao_Paulo offsetDoAparelho=180min
+FALHOU | C01 segunda janela escolhida com a primeira em voo | esperado: a 2a é enviada ou recusada; nunca devolve sucesso de janela que não saiu | obtido: PATCHs=B; pedido da C resolveu com alterado=true, janela=B
+FALHOU | C02 Ficha: 409 ao reagendar | esperado: a Ficha relê o pedido (estado do servidor) | obtido: chamadas=PATCH (nenhum GET depois da recusa)
+FALHOU | C03 gerar pedido: janela deixou de estar disponível (409 CONFLICT) | esperado: depois de reler e não achar pedido, mostra o motivo da API | obtido: The input did not match the regular expression /janela/i. Input: 'Não foi possível confirmar se o pedido foi criado. Aguarde a atualização da conversa antes de reenviar.' 
+PASSOU | C04 gerar pedido: janela esgotada (409 JANELA_ESGOTADA) | esperado: diz "Pedido não criado" com o motivo | obtido: como esperado
+PASSOU | C05 gerar pedido sem janela | esperado: não chama a API | obtido: como esperado
+PASSOU | C06 gerar pedido: janela malformada sem data | esperado: não chama a API | obtido: como esperado
+PASSOU | C07 duplo clique em gerar pedido | esperado: 1 único POST | obtido: como esperado
+PASSOU | C08 rede cai ao gerar pedido | esperado: avisa resultado incerto e não reenvia sozinho | obtido: como esperado
+TOTAL 8 casos, 5 passaram, 3 falharam
+exit=1
+=== fuso TZ=America/Sao_Paulo
+TZ=America/Sao_Paulo offsetDoAparelho=180min
+PASSOU | F01 dia da loja à noite | esperado: 2026-11-29 | obtido: como esperado
+PASSOU | F02 soma de dias na virada de mês e ano | esperado: 2026-12-01 e 2027-01-01 | obtido: como esperado
+PASSOU | F03 rótulo da janela | esperado: dom 29/11 em qualquer fuso | obtido: como esperado
+PASSOU | F04 id de janela malformado | esperado: nulo para vazio, sem data e sem id | obtido: como esperado
+PASSOU | F05 janela encerrada à noite | esperado: hoje 22:00 encerrada, 23:00 aberta, amanhã aberta | obtido: como esperado
+PASSOU | F06 nome repetido e nome nulo | esperado: nulo nos dois | obtido: como esperado
+PASSOU | F07 quando entregar (instante com Z) | esperado: Hoje, 22h30 | obtido: como esperado
+PASSOU | F08 quando entregar com data inválida | esperado: Na hora, sem quebrar | obtido: como esperado
+PASSOU | F09 dia do pedido no roteiro | esperado: 2026-11-29 | obtido: como esperado
+PASSOU | F10 cabeçalho do roteiro | esperado: domingo 29/11/2026 | obtido: como esperado
+PASSOU | F11 filtro Entrega hoje à noite | esperado: entregaDesde=entregaAte=2026-11-29 | obtido: como esperado
+PASSOU | F12 sinal da encomenda à noite | esperado: amanhã sem sinal, depois de amanhã com sinal | obtido: como esperado
+PASSOU | F13 limites do campo de data do reagendamento à noite | esperado: min 2026-11-29, max 2026-12-13 | obtido: como esperado
+PASSOU | F14 agenda abre no dia da loja | esperado: de=2026-11-29&ate=2026-12-05 | obtido: como esperado
+PASSOU | F15 Semana anterior nunca antes de hoje | esperado: para em 2026-11-29 | obtido: como esperado
+FALHOU | F16 ano com 5 dígitos no campo Primeiro dia | esperado: a agenda ignora ou avisa, sem derrubar a tela | obtido: Got unwanted exception. Actual message: "Invalid time value"
+FALHOU | F17 agenda aberta vira a meia-noite | esperado: ao atualizar, hoje passa a 2026-11-30 | obtido: Expected values to be strictly equal: + actual - expected + '2026-11-29' - '2026-11-30' ^ 
+PASSOU | F18 recarga ao vivo falha | esperado: mantém a agenda anterior e mostra o erro | obtido: como esperado
+TOTAL 18 casos, 16 passaram, 2 falharam
+exit=1
+=== web-pwa TZ=America/Sao_Paulo
+TZ=America/Sao_Paulo offsetDoAparelho=180min
+FALHOU | W01 "Agendar para depois" marcado sem data | esperado: o envio é bloqueado (ou não vira pedido imediato) | obtido: podeEnviar()=true e o corpo sairia com agendadoParaEm=null true !== false 
+PASSOU | W02 hora digitada vale na hora da loja | esperado: 10:00 de 05/12 = 2026-12-05T13:00:00.000Z | obtido: como esperado
+FALHOU | W03 ano com 5 dígitos | esperado: recusa tratada, sem exceção "Invalid time value" | obtido: Got unwanted exception. Actual message: "Invalid time value"
+PASSOU | W04 min do campo na hora da loja | esperado: 2026-11-29T22:31 | obtido: como esperado
+PASSOU | P01 selo da PWA usa a hora da loja | esperado: 15:00Z aparece como 12:00 | obtido: como esperado
+FALHOU | P02 selo distingue o mês | esperado: pedido de 30/12 mostra o mês 12 | obtido: texto visível="📅 30 qua 12:00"
+PASSOU | P03 selo sem agendamento | esperado: vazio | obtido: como esperado
+PASSOU | P04 PWA: data passada | esperado: recusa com aviso | obtido: como esperado
+PASSOU | P05 PWA: data vazia | esperado: recusa com aviso | obtido: como esperado
+FALHOU | P06 PWA: data a anos de distância (2099) | esperado: recusa ou pede confirmação | obtido: aceito sem aviso: scheduledAtMs=4070955600000
+PASSOU | P07 PWA: hora digitada vale na hora da loja | esperado: 10:00 de 05/12/2030 = 13:00Z | obtido: como esperado
+TOTAL 11 casos, 7 passaram, 4 falharam
+exit=1
+=== reagendar TZ=UTC
+TZ=UTC offsetDoAparelho=0min
+PASSOU | R01 duplo clique em Confirmar | esperado: 1 único PATCH | obtido: como esperado
+PASSOU | R02 contrato do PATCH | esperado: corpo {janelaId,data,avisarCliente} na rota /janela | obtido: como esperado
+FALHOU | R03 409 janela lotou depois de listada | esperado: relê as vagas e solta a escolha lotada | obtido: GETs=1, escolhida="B|2030-01-10" continua selecionada e o botão ligado
+FALHOU | R04 queda de rede no PATCH (resultado incerto) | esperado: relê o pedido para mostrar o agendamento real | obtido: erro="Não foi possível confirmar a troca: Sem conexão com o EasyStok.", releituras=0, lista avisada=0
+FALHOU | R05 Atualizar vagas e a escolhida sumiu | esperado: a escolha é limpa e Confirmar desliga | obtido: ofertadas=C|2030-01-10 e mesmo assim saiu PATCH de {"janelaId":"B","data":"2030-01-10","avisarCliente":false}
+FALHOU | R06 troca de dia depois de um sucesso | esperado: mensagem de sucesso antiga some | obtido: Expected values to be strictly equal: + actual - expected + 'Agendamento alterado. Avise o cliente se necessário.' - null 
+FALHOU | R07 PATCH 200 sem corpo (proxy/204) | esperado: mensagem em português, sem erro interno do JavaScript | obtido: The input was expected to not match the regular expression /Cannot read|undefined|null/. Input: "Não foi possível confirmar a troca: Cannot read properties of null (reading 'alterado')" 
+FALHOU | R08 GET 200 com data nula | esperado: mensagem em português, sem erro interno do JavaScript | obtido: The input was expected to not match the regular expression /Cannot read|undefined|null/. Input: "Janelas não carregaram: Cannot read properties of null (reading 'lojaDisponivel')" 
+PASSOU | R09 resposta velha chega depois da nova | esperado: vale a leitura do dia atual | obtido: como esperado
+PASSOU | R10 lista externa falha após salvar | esperado: avisa que salvou e não desfaz o sucesso | obtido: como esperado
+PASSOU | R11 data passada digitada (fura o min) | esperado: 400 do servidor aparece e nada fica selecionável | obtido: como esperado
+PASSOU | R12 falha ao listar e depois Atualizar vagas | esperado: erro some quando a leitura volta | obtido: como esperado
+FALHOU | R13 modal aberto vira a meia-noite da loja | esperado: o mínimo do campo vira o dia novo ao redesenhar | obtido: Expected values to be strictly equal: + actual - expected + '2026-11-29' - '2026-11-30' ^ 
+PASSOU | R14 confirmar sem escolher | esperado: nenhum PATCH | obtido: como esperado
+TOTAL 14 casos, 7 passaram, 7 falharam
+exit=1
+=== comanda TZ=UTC
+TZ=UTC offsetDoAparelho=0min
+FALHOU | C01 segunda janela escolhida com a primeira em voo | esperado: a 2a é enviada ou recusada; nunca devolve sucesso de janela que não saiu | obtido: PATCHs=B; pedido da C resolveu com alterado=true, janela=B
+FALHOU | C02 Ficha: 409 ao reagendar | esperado: a Ficha relê o pedido (estado do servidor) | obtido: chamadas=PATCH (nenhum GET depois da recusa)
+FALHOU | C03 gerar pedido: janela deixou de estar disponível (409 CONFLICT) | esperado: depois de reler e não achar pedido, mostra o motivo da API | obtido: The input did not match the regular expression /janela/i. Input: 'Não foi possível confirmar se o pedido foi criado. Aguarde a atualização da conversa antes de reenviar.' 
+PASSOU | C04 gerar pedido: janela esgotada (409 JANELA_ESGOTADA) | esperado: diz "Pedido não criado" com o motivo | obtido: como esperado
+PASSOU | C05 gerar pedido sem janela | esperado: não chama a API | obtido: como esperado
+PASSOU | C06 gerar pedido: janela malformada sem data | esperado: não chama a API | obtido: como esperado
+PASSOU | C07 duplo clique em gerar pedido | esperado: 1 único POST | obtido: como esperado
+PASSOU | C08 rede cai ao gerar pedido | esperado: avisa resultado incerto e não reenvia sozinho | obtido: como esperado
+TOTAL 8 casos, 5 passaram, 3 falharam
+exit=1
+=== fuso TZ=UTC
+TZ=UTC offsetDoAparelho=0min
+PASSOU | F01 dia da loja à noite | esperado: 2026-11-29 | obtido: como esperado
+PASSOU | F02 soma de dias na virada de mês e ano | esperado: 2026-12-01 e 2027-01-01 | obtido: como esperado
+PASSOU | F03 rótulo da janela | esperado: dom 29/11 em qualquer fuso | obtido: como esperado
+PASSOU | F04 id de janela malformado | esperado: nulo para vazio, sem data e sem id | obtido: como esperado
+PASSOU | F05 janela encerrada à noite | esperado: hoje 22:00 encerrada, 23:00 aberta, amanhã aberta | obtido: como esperado
+PASSOU | F06 nome repetido e nome nulo | esperado: nulo nos dois | obtido: como esperado
+PASSOU | F07 quando entregar (instante com Z) | esperado: Hoje, 22h30 | obtido: como esperado
+PASSOU | F08 quando entregar com data inválida | esperado: Na hora, sem quebrar | obtido: como esperado
+PASSOU | F09 dia do pedido no roteiro | esperado: 2026-11-29 | obtido: como esperado
+PASSOU | F10 cabeçalho do roteiro | esperado: domingo 29/11/2026 | obtido: como esperado
+PASSOU | F11 filtro Entrega hoje à noite | esperado: entregaDesde=entregaAte=2026-11-29 | obtido: como esperado
+PASSOU | F12 sinal da encomenda à noite | esperado: amanhã sem sinal, depois de amanhã com sinal | obtido: como esperado
+PASSOU | F13 limites do campo de data do reagendamento à noite | esperado: min 2026-11-29, max 2026-12-13 | obtido: como esperado
+PASSOU | F14 agenda abre no dia da loja | esperado: de=2026-11-29&ate=2026-12-05 | obtido: como esperado
+PASSOU | F15 Semana anterior nunca antes de hoje | esperado: para em 2026-11-29 | obtido: como esperado
+FALHOU | F16 ano com 5 dígitos no campo Primeiro dia | esperado: a agenda ignora ou avisa, sem derrubar a tela | obtido: Got unwanted exception. Actual message: "Invalid time value"
+FALHOU | F17 agenda aberta vira a meia-noite | esperado: ao atualizar, hoje passa a 2026-11-30 | obtido: Expected values to be strictly equal: + actual - expected + '2026-11-29' - '2026-11-30' ^ 
+PASSOU | F18 recarga ao vivo falha | esperado: mantém a agenda anterior e mostra o erro | obtido: como esperado
+TOTAL 18 casos, 16 passaram, 2 falharam
+exit=1
+=== web-pwa TZ=UTC
+TZ=UTC offsetDoAparelho=0min
+FALHOU | W01 "Agendar para depois" marcado sem data | esperado: o envio é bloqueado (ou não vira pedido imediato) | obtido: podeEnviar()=true e o corpo sairia com agendadoParaEm=null true !== false 
+FALHOU | W02 hora digitada vale na hora da loja | esperado: 10:00 de 05/12 = 2026-12-05T13:00:00.000Z | obtido: Expected values to be strictly equal: + actual - expected + '2026-12-05T10:00:00.000Z' - '2026-12-05T13:00:00.000Z' ^ 
+FALHOU | W03 ano com 5 dígitos | esperado: recusa tratada, sem exceção "Invalid time value" | obtido: Got unwanted exception. Actual message: "Invalid time value"
+PASSOU | W04 min do campo na hora da loja | esperado: 2026-11-29T22:31 | obtido: como esperado
+FALHOU | P01 selo da PWA usa a hora da loja | esperado: 15:00Z aparece como 12:00 | obtido: The input did not match the regular expression /> ?📅 [^<]*12:00</u. Input: '<span class="scheduled-badge" title="Agendado: 29/11/2026, 15:00:00">📅 hoje 15:00</span>' 
+FALHOU | P02 selo distingue o mês | esperado: pedido de 30/12 mostra o mês 12 | obtido: texto visível="📅 30 qua 15:00"
+PASSOU | P03 selo sem agendamento | esperado: vazio | obtido: como esperado
+PASSOU | P04 PWA: data passada | esperado: recusa com aviso | obtido: como esperado
+PASSOU | P05 PWA: data vazia | esperado: recusa com aviso | obtido: como esperado
+FALHOU | P06 PWA: data a anos de distância (2099) | esperado: recusa ou pede confirmação | obtido: aceito sem aviso: scheduledAtMs=4070944800000
+FALHOU | P07 PWA: hora digitada vale na hora da loja | esperado: 10:00 de 05/12/2030 = 13:00Z | obtido: Expected values to be strictly equal: + actual - expected + '2030-12-05T10:00:00.000Z' - '2030-12-05T13:00:00.000Z' ^ 
+TOTAL 11 casos, 4 passaram, 7 falharam
+exit=1
+=== reagendar TZ=Asia/Tokyo
+TZ=Asia/Tokyo offsetDoAparelho=-540min
+PASSOU | R01 duplo clique em Confirmar | esperado: 1 único PATCH | obtido: como esperado
+PASSOU | R02 contrato do PATCH | esperado: corpo {janelaId,data,avisarCliente} na rota /janela | obtido: como esperado
+FALHOU | R03 409 janela lotou depois de listada | esperado: relê as vagas e solta a escolha lotada | obtido: GETs=1, escolhida="B|2030-01-10" continua selecionada e o botão ligado
+FALHOU | R04 queda de rede no PATCH (resultado incerto) | esperado: relê o pedido para mostrar o agendamento real | obtido: erro="Não foi possível confirmar a troca: Sem conexão com o EasyStok.", releituras=0, lista avisada=0
+FALHOU | R05 Atualizar vagas e a escolhida sumiu | esperado: a escolha é limpa e Confirmar desliga | obtido: ofertadas=C|2030-01-10 e mesmo assim saiu PATCH de {"janelaId":"B","data":"2030-01-10","avisarCliente":false}
+FALHOU | R06 troca de dia depois de um sucesso | esperado: mensagem de sucesso antiga some | obtido: Expected values to be strictly equal: + actual - expected + 'Agendamento alterado. Avise o cliente se necessário.' - null 
+FALHOU | R07 PATCH 200 sem corpo (proxy/204) | esperado: mensagem em português, sem erro interno do JavaScript | obtido: The input was expected to not match the regular expression /Cannot read|undefined|null/. Input: "Não foi possível confirmar a troca: Cannot read properties of null (reading 'alterado')" 
+FALHOU | R08 GET 200 com data nula | esperado: mensagem em português, sem erro interno do JavaScript | obtido: The input was expected to not match the regular expression /Cannot read|undefined|null/. Input: "Janelas não carregaram: Cannot read properties of null (reading 'lojaDisponivel')" 
+PASSOU | R09 resposta velha chega depois da nova | esperado: vale a leitura do dia atual | obtido: como esperado
+PASSOU | R10 lista externa falha após salvar | esperado: avisa que salvou e não desfaz o sucesso | obtido: como esperado
+PASSOU | R11 data passada digitada (fura o min) | esperado: 400 do servidor aparece e nada fica selecionável | obtido: como esperado
+PASSOU | R12 falha ao listar e depois Atualizar vagas | esperado: erro some quando a leitura volta | obtido: como esperado
+FALHOU | R13 modal aberto vira a meia-noite da loja | esperado: o mínimo do campo vira o dia novo ao redesenhar | obtido: Expected values to be strictly equal: + actual - expected + '2026-11-29' - '2026-11-30' ^ 
+PASSOU | R14 confirmar sem escolher | esperado: nenhum PATCH | obtido: como esperado
+TOTAL 14 casos, 7 passaram, 7 falharam
+exit=1
+=== comanda TZ=Asia/Tokyo
+TZ=Asia/Tokyo offsetDoAparelho=-540min
+FALHOU | C01 segunda janela escolhida com a primeira em voo | esperado: a 2a é enviada ou recusada; nunca devolve sucesso de janela que não saiu | obtido: PATCHs=B; pedido da C resolveu com alterado=true, janela=B
+FALHOU | C02 Ficha: 409 ao reagendar | esperado: a Ficha relê o pedido (estado do servidor) | obtido: chamadas=PATCH (nenhum GET depois da recusa)
+FALHOU | C03 gerar pedido: janela deixou de estar disponível (409 CONFLICT) | esperado: depois de reler e não achar pedido, mostra o motivo da API | obtido: The input did not match the regular expression /janela/i. Input: 'Não foi possível confirmar se o pedido foi criado. Aguarde a atualização da conversa antes de reenviar.' 
+PASSOU | C04 gerar pedido: janela esgotada (409 JANELA_ESGOTADA) | esperado: diz "Pedido não criado" com o motivo | obtido: como esperado
+PASSOU | C05 gerar pedido sem janela | esperado: não chama a API | obtido: como esperado
+PASSOU | C06 gerar pedido: janela malformada sem data | esperado: não chama a API | obtido: como esperado
+PASSOU | C07 duplo clique em gerar pedido | esperado: 1 único POST | obtido: como esperado
+PASSOU | C08 rede cai ao gerar pedido | esperado: avisa resultado incerto e não reenvia sozinho | obtido: como esperado
+TOTAL 8 casos, 5 passaram, 3 falharam
+exit=1
+=== fuso TZ=Asia/Tokyo
+TZ=Asia/Tokyo offsetDoAparelho=-540min
+PASSOU | F01 dia da loja à noite | esperado: 2026-11-29 | obtido: como esperado
+PASSOU | F02 soma de dias na virada de mês e ano | esperado: 2026-12-01 e 2027-01-01 | obtido: como esperado
+PASSOU | F03 rótulo da janela | esperado: dom 29/11 em qualquer fuso | obtido: como esperado
+PASSOU | F04 id de janela malformado | esperado: nulo para vazio, sem data e sem id | obtido: como esperado
+PASSOU | F05 janela encerrada à noite | esperado: hoje 22:00 encerrada, 23:00 aberta, amanhã aberta | obtido: como esperado
+PASSOU | F06 nome repetido e nome nulo | esperado: nulo nos dois | obtido: como esperado
+PASSOU | F07 quando entregar (instante com Z) | esperado: Hoje, 22h30 | obtido: como esperado
+PASSOU | F08 quando entregar com data inválida | esperado: Na hora, sem quebrar | obtido: como esperado
+PASSOU | F09 dia do pedido no roteiro | esperado: 2026-11-29 | obtido: como esperado
+PASSOU | F10 cabeçalho do roteiro | esperado: domingo 29/11/2026 | obtido: como esperado
+PASSOU | F11 filtro Entrega hoje à noite | esperado: entregaDesde=entregaAte=2026-11-29 | obtido: como esperado
+PASSOU | F12 sinal da encomenda à noite | esperado: amanhã sem sinal, depois de amanhã com sinal | obtido: como esperado
+PASSOU | F13 limites do campo de data do reagendamento à noite | esperado: min 2026-11-29, max 2026-12-13 | obtido: como esperado
+PASSOU | F14 agenda abre no dia da loja | esperado: de=2026-11-29&ate=2026-12-05 | obtido: como esperado
+PASSOU | F15 Semana anterior nunca antes de hoje | esperado: para em 2026-11-29 | obtido: como esperado
+FALHOU | F16 ano com 5 dígitos no campo Primeiro dia | esperado: a agenda ignora ou avisa, sem derrubar a tela | obtido: Got unwanted exception. Actual message: "Invalid time value"
+FALHOU | F17 agenda aberta vira a meia-noite | esperado: ao atualizar, hoje passa a 2026-11-30 | obtido: Expected values to be strictly equal: + actual - expected + '2026-11-29' - '2026-11-30' ^ 
+PASSOU | F18 recarga ao vivo falha | esperado: mantém a agenda anterior e mostra o erro | obtido: como esperado
+TOTAL 18 casos, 16 passaram, 2 falharam
+exit=1
+=== web-pwa TZ=Asia/Tokyo
+TZ=Asia/Tokyo offsetDoAparelho=-540min
+FALHOU | W01 "Agendar para depois" marcado sem data | esperado: o envio é bloqueado (ou não vira pedido imediato) | obtido: podeEnviar()=true e o corpo sairia com agendadoParaEm=null true !== false 
+FALHOU | W02 hora digitada vale na hora da loja | esperado: 10:00 de 05/12 = 2026-12-05T13:00:00.000Z | obtido: Expected values to be strictly equal: + actual - expected + '2026-12-05T01:00:00.000Z' - '2026-12-05T13:00:00.000Z' ^ 
+FALHOU | W03 ano com 5 dígitos | esperado: recusa tratada, sem exceção "Invalid time value" | obtido: Got unwanted exception. Actual message: "Invalid time value"
+PASSOU | W04 min do campo na hora da loja | esperado: 2026-11-29T22:31 | obtido: como esperado
+FALHOU | P01 selo da PWA usa a hora da loja | esperado: 15:00Z aparece como 12:00 | obtido: The input did not match the regular expression /> ?📅 [^<]*12:00</u. Input: '<span class="scheduled-badge" title="Agendado: 30/11/2026, 00:00:00">📅 30 seg 00:00</span>' 
+FALHOU | P02 selo distingue o mês | esperado: pedido de 30/12 mostra o mês 12 | obtido: texto visível="📅 31 qui 00:00"
+PASSOU | P03 selo sem agendamento | esperado: vazio | obtido: como esperado
+PASSOU | P04 PWA: data passada | esperado: recusa com aviso | obtido: como esperado
+PASSOU | P05 PWA: data vazia | esperado: recusa com aviso | obtido: como esperado
+FALHOU | P06 PWA: data a anos de distância (2099) | esperado: recusa ou pede confirmação | obtido: aceito sem aviso: scheduledAtMs=4070912400000
+FALHOU | P07 PWA: hora digitada vale na hora da loja | esperado: 10:00 de 05/12/2030 = 13:00Z | obtido: Expected values to be strictly equal: + actual - expected + '2030-12-05T01:00:00.000Z' - '2030-12-05T13:00:00.000Z' ^ 
+TOTAL 11 casos, 4 passaram, 7 falharam
+exit=1
+=== comanda (com C09) TZ=America/Sao_Paulo
+TZ=America/Sao_Paulo offsetDoAparelho=180min
+FALHOU | C01 segunda janela escolhida com a primeira em voo | esperado: a 2a é enviada ou recusada; nunca devolve sucesso de janela que não saiu | obtido: PATCHs=B; pedido da C resolveu com alterado=true, janela=B
+FALHOU | C02 Ficha: 409 ao reagendar | esperado: a Ficha relê o pedido (estado do servidor) | obtido: chamadas=PATCH (nenhum GET depois da recusa)
+FALHOU | C03 gerar pedido: janela deixou de estar disponível (409 CONFLICT) | esperado: depois de reler e não achar pedido, mostra o motivo da API | obtido: The input did not match the regular expression /janela/i. Input: 'Não foi possível confirmar se o pedido foi criado. Aguarde a atualização da conversa antes de reenviar.' 
+PASSOU | C04 gerar pedido: janela esgotada (409 JANELA_ESGOTADA) | esperado: diz "Pedido não criado" com o motivo | obtido: como esperado
+PASSOU | C05 gerar pedido sem janela | esperado: não chama a API | obtido: como esperado
+PASSOU | C06 gerar pedido: janela malformada sem data | esperado: não chama a API | obtido: como esperado
+PASSOU | C07 duplo clique em gerar pedido | esperado: 1 único POST | obtido: como esperado
+PASSOU | C08 rede cai ao gerar pedido | esperado: avisa resultado incerto e não reenvia sozinho | obtido: como esperado
+FALHOU | C09 PATCH de reagendamento sem resposta no prazo de 15 s | esperado: avisa que ficou sem resposta e manda conferir; não afirma falta de conexão | obtido: The input was expected to not match the regular expression /Sem conex/. Input: 'Sem conexão com o EasyStok.' 
+TOTAL 9 casos, 5 passaram, 4 falharam
