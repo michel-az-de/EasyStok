@@ -36,6 +36,9 @@ module.exports = function ({ test, sandbox, assert }) {
     assert.strictEqual(r.v2.papeis.etiqueta, OASIS);
     assert.strictEqual(r.v2.papeis.cupom, WTP);
     assert.deepStrictEqual(puro(r.v2.impressoras[OASIS].offsetMm), { x: 1.5, y: -2 });
+    // A mídia é da impressora física e tem de viajar inteira: papel medido lá vale aqui.
+    assert.deepStrictEqual(puro(r.v2.impressoras[OASIS].midia), puro(copiaDoOutro().impressoras[OASIS].midia));
+    assert.strictEqual(r.v2.impressoras[OASIS].midiaConfirmada, true);
     assert.strictEqual(r.v2.impressoras[OASIS].calibradaEm, '2026-11-30T12:00:00.000Z');
   });
 

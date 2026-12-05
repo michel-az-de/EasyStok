@@ -6864,6 +6864,12 @@ async function aplicarCopiaDeImpressoras(resumo) {
     return;
   }
   const feito = I.aplicarCopia(I.ler(localStorage), copia.impressoras);
+  if (!feito.adicionadas && !feito.mantidas) {
+    // Perfil recusado (versão ou formato estranho): não grava nada, senão o salvar apaga as
+    // chaves antigas de um aparelho que ainda não tem impressora.
+    area.textContent = 'Não deu para usar o cadastro desse aparelho: ele está num formato que este app não lê.';
+    return;
+  }
   I.salvar(localStorage, feito.v2);
   renderPrinterStatus();
   // #3638: no próximo backup do dia este aparelho também serve de origem; nada sobe agora.
