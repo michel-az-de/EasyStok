@@ -20,6 +20,7 @@ public class RemoverFotoGaleriaCardapioItemTests
     private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>();
     private readonly ICardapioItemRepository _itens = Substitute.For<ICardapioItemRepository>();
     private readonly ICardapioPublicoCache _cardapioPublico = Substitute.For<ICardapioPublicoCache>();
+    private readonly IStorefrontRepository _lojas = Substitute.For<IStorefrontRepository>();
     private readonly StorefrontEntity _loja;
     private readonly CardapioItem _item;
     private readonly List<string> _fotos;
@@ -32,12 +33,11 @@ public class RemoverFotoGaleriaCardapioItemTests
         _fotos = Enumerable.Range(1, 3)
             .Select(n => $"/files/cardapios/{_empresa}/{_loja.Id}/{_item.Id}/{n}.webp").ToList();
         foreach (var foto in _fotos) _item.AdicionarFotoGaleria(foto);
-        var lojas = Substitute.For<IStorefrontRepository>();
-        lojas.GetByEmpresaAsync(_empresa, Arg.Any<CancellationToken>()).Returns(_loja);
+        _lojas.GetByEmpresaAsync(_empresa, Arg.Any<CancellationToken>()).Returns(_loja);
         _itens.GetByIdAndScopeAsync(_loja.Id, _item.Id, _empresa, Arg.Any<CancellationToken>()).Returns(_item);
         _useCase = new GerenciarUploadsUseCase(
             _storage, Substitute.For<IImageProcessor>(), Substitute.For<IProdutoRepository>(),
-            Substitute.For<IUsuarioRepository>(), Substitute.For<ILojaRepository>(), lojas, _itens, _uow,
+            Substitute.For<IUsuarioRepository>(), Substitute.For<ILojaRepository>(), _lojas, _itens, _uow,
             cardapioPublico: _cardapioPublico);
     }
 
@@ -79,6 +79,22 @@ public class RemoverFotoGaleriaCardapioItemTests
         var remover = () => _useCase.RemoverFotoGaleriaCardapioItemAsync(_empresa, Guid.NewGuid(), _fotos[0]);
 
         await remover.Should().ThrowAsync<CardapioItemNaoEncontradoException>();
+        await _uow.DidNotReceive().CommitAsync();
+    }
+
+    // O tenant fecha pela vitrine da empresa do token: o item de outra empresa não é achado nem alterado.
+    [Fact]
+    public async Task ItemDeOutraEmpresa_NaoEEncontradoNemAlterado()
+    {
+        var outraEmpresa = Guid.NewGuid();
+        var outraLoja = StorefrontEntity.Criar(outraEmpresa, "galeria-outra", "Outra", 0);
+        _lojas.GetByEmpresaAsync(outraEmpresa, Arg.Any<CancellationToken>()).Returns(outraLoja);
+
+        var remover = () => _useCase.RemoverFotoGaleriaCardapioItemAsync(outraEmpresa, _item.Id, _fotos[0]);
+
+        await remover.Should().ThrowAsync<CardapioItemNaoEncontradoException>();
+        await _itens.Received(1).GetByIdAndScopeAsync(outraLoja.Id, _item.Id, outraEmpresa, Arg.Any<CancellationToken>());
+        _item.ObterFotosGaleria().Should().Equal(_fotos);
         await _uow.DidNotReceive().CommitAsync();
     }
 

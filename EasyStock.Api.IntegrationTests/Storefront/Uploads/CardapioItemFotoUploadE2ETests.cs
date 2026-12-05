@@ -439,6 +439,12 @@ public sealed partial class CardapioItemFotoUploadE2ETests : IAsyncLifetime
             "Bearer", GerarJwt("Operador", empresaId, "AcessarModuloCardapio"));
         using (var negado = await client.PostAsJsonAsync(rota, new { url = fotos[1] }))
             negado.StatusCode.Should().Be(HttpStatusCode.Forbidden, "remover a foto é do Gerente");
+        var outraEmpresa = Guid.NewGuid();
+        await SeedAsync(factory, outraEmpresa, "console-remover-foto-outra");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", GerarJwt("Gerente", outraEmpresa, "AcessarModuloCardapio"));
+        using (var alheio = await client.PostAsJsonAsync(rota, new { url = fotos[1] }))
+            alheio.StatusCode.Should().Be(HttpStatusCode.NotFound, "o item é de outra empresa");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer", GerarJwt("Gerente", empresaId, "AcessarModuloCardapio"));
 

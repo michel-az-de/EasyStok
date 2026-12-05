@@ -85,7 +85,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
   const [galeria, setGaleria] = useState(false)
   const [preview, setPreview] = useState(null)
   const [fotoSalva, setFotoSalva] = useState(false)
-  // #3648: índice da foto da galeria que espera a confirmação para sair.
+  // #3648: endereço original da foto que espera a confirmação para sair. Não é o índice: a posição muda quando a galeria é relida.
   const [removendo, setRemovendo] = useState(null)
   const [fotoRemovida, setFotoRemovida] = useState(false)
   const [precisaReler, setPrecisaReler] = useState(false)
@@ -148,6 +148,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
   const resumo = porcoes.length ? resumoDoItem(porcoes) : null
   const foto = preview ?? previaAcervo.url ?? detalhe?.foto ?? fotoDoItem(item ?? {})
   const fotosDoPrato = detalhe?.fotos?.length ? detalhe.fotos : detalhe?.foto ? [detalhe.foto] : []
+  const indiceRemovendo = removendo ? (detalhe?.fotosOriginais ?? []).indexOf(removendo) : -1
   const extras = catalogoDeAdicionais(cardapio, adicionais, item?.sku ?? null)
 
   function escolherFoto(e) {
@@ -172,15 +173,15 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
 
   // #3648: tira a foto da galeria. Só relê a fotografia: o que foi digitado na ficha continua.
   async function removerFoto() {
-    const original = detalhe?.fotosOriginais?.[removendo]
-    if (salvando || !id || !podeEditar || !original) return
+    const original = removendo
+    if (salvando || !id || !podeEditar || indiceRemovendo < 0) return
     setSalvando(true); setErro(null); setFotoSalva(false); setFotoRemovida(false)
     try {
       await removerFotoDaGaleria(id, original)
       setRemovendo(null); setFotoRemovida(true)
-      try { await relerFoto(id) }
-      catch { setErro('A foto foi removida, mas não consegui atualizar a galeria. Feche e reabra a ficha para conferir.'); return }
-      await acoes.recarregarCardapio(); await aoSalvar?.()
+      // Daqui em diante a foto já saiu: falha de releitura não vira "não removeu".
+      try { await relerFoto(id); await acoes.recarregarCardapio(); await aoSalvar?.() }
+      catch { setErro('A foto foi removida, mas não consegui atualizar a tela. Feche e reabra a ficha para conferir.') }
     } catch (e) { setErro(e.message) }
     finally { setSalvando(false) }
   }
@@ -294,10 +295,10 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
         <strong>Descartar as alterações deste prato?</strong><p>O que ainda não foi salvo será perdido.</p>
         <Botao onClick={() => setConfirmaSaida(false)}>Continuar editando</Botao><Botao variante="texto" onClick={aoFechar}>Descartar alterações</Botao>
       </div>}
-      {removendo != null && removendo < fotosDoPrato.length && <div className={css.confirmacao} role="alert" ref={remocaoRef} tabIndex={-1}>
-        <img src={fotosDoPrato[removendo]} alt="" />
-        <strong>Remover a foto {removendo + 1} da galeria?</strong>
-        <p>{detalhe?.fotosOriginais?.[removendo] === detalhe?.fotoOriginal ? 'Ela é a capa do prato. A próxima foto vira a capa.' : 'Ela deixa de aparecer no cardápio.'}</p>
+      {indiceRemovendo >= 0 && <div className={css.confirmacao} role="alert" ref={remocaoRef} tabIndex={-1}>
+        <img src={fotosDoPrato[indiceRemovendo]} alt="" />
+        <strong>Remover a foto {indiceRemovendo + 1} da galeria?</strong>
+        <p>{removendo === detalhe?.fotoOriginal ? 'Ela é a capa do prato. A próxima foto vira a capa.' : 'Ela deixa de aparecer no cardápio.'}</p>
         <Botao variante="perigo" disabled={salvando} onClick={removerFoto}>{salvando ? 'Removendo…' : 'Remover foto'}</Botao><Botao variante="texto" disabled={salvando} onClick={() => setRemovendo(null)}>Manter foto</Botao>
       </div>}
       <div className={css.editor}>
@@ -325,7 +326,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
             {fotosDoPrato.length > 1 && <div className={css.galeria}><span>Galeria · {fotosDoPrato.length} de 5 fotos</span>
               {/* #3648: a foto inteira é o botão de remover (a lixeira no canto avisa); a confirmação abre no topo da ficha. */}
               <ul>{fotosDoPrato.map((url, i) => <li key={url}>{detalhe?.fotosOriginais?.[i]
-                ? <button type="button" className={css.removerFoto} disabled={salvando} aria-label={`Remover a foto ${i + 1} da galeria`} onClick={() => setRemovendo(i)}><img src={url} alt={`Ângulo ${i + 1} de ${nome}`} /><span><Icone nome="lixeira" tamanho={14} /></span></button>
+                ? <button type="button" className={css.removerFoto} disabled={salvando} aria-label={`Remover a foto ${i + 1} da galeria`} onClick={() => setRemovendo(detalhe.fotosOriginais[i])}><img src={url} alt={`Ângulo ${i + 1} de ${nome}`} /><span><Icone nome="lixeira" tamanho={14} /></span></button>
                 : <img src={url} alt={`Ângulo ${i + 1} de ${nome}`} />}</li>)}</ul>
               <small>Toque em uma foto para remover.</small>
             </div>}
