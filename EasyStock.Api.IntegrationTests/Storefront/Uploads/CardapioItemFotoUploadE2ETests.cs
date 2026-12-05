@@ -415,6 +415,58 @@ public sealed partial class CardapioItemFotoUploadE2ETests : IAsyncLifetime
         item.ObterFotosGaleria().Should().BeEmpty();
     }
 
+    // #3648: a galeria só crescia. Remover tira a foto da lista, promove a próxima quando era a capa e mantém o arquivo.
+    [SkippableFact]
+    public async Task Console_GerenteRemoveFotoDaGaleria_PromoveACapaEMantemOArquivo()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        var empresaId = Guid.NewGuid();
+        var (_, itemId) = await SeedAsync(factory, empresaId, "console-remover-foto");
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", GerarJwt("Gerente", empresaId, "AcessarModuloCardapio"));
+        var fotos = new List<string>();
+        for (var n = 0; n < 3; n++)
+        {
+            using var foto = await EnviarFotoConsoleAsync(client, itemId, galeria: true);
+            foto.StatusCode.Should().Be(HttpStatusCode.OK);
+            fotos.Add((await foto.Content.ReadFromJsonAsync<Envelope>())!.Data.Url);
+        }
+        var rota = $"/api/atendimento/comanda/cardapio/{itemId}/foto/remover";
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", GerarJwt("Operador", empresaId, "AcessarModuloCardapio"));
+        using (var negado = await client.PostAsJsonAsync(rota, new { url = fotos[1] }))
+            negado.StatusCode.Should().Be(HttpStatusCode.Forbidden, "remover a foto é do Gerente");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", GerarJwt("Gerente", empresaId, "AcessarModuloCardapio"));
+
+        using (var angulo = await client.PostAsJsonAsync(rota, new { url = fotos[1] }))
+            angulo.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using (var repetida = await client.PostAsJsonAsync(rota, new { url = fotos[1] }))
+            repetida.StatusCode.Should().Be(HttpStatusCode.NoContent, "a foto que já saiu não é erro");
+        using (var vazia = await client.PostAsJsonAsync(rota, new { url = "" }))
+            vazia.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var semAngulo = (await client.GetFromJsonAsync<System.Text.Json.JsonElement>(
+            $"/api/atendimento/comanda/cardapio/{itemId}")).GetProperty("data");
+        semAngulo.GetProperty("fotoUrl").GetString().Should().Be(fotos[0]);
+        semAngulo.GetProperty("fotos").EnumerateArray().Select(f => f.GetString()).Should().Equal(fotos[0], fotos[2]);
+
+        using (var capa = await client.PostAsJsonAsync(rota, new { url = fotos[0] }))
+            capa.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var semCapa = (await client.GetFromJsonAsync<System.Text.Json.JsonElement>(
+            $"/api/atendimento/comanda/cardapio/{itemId}")).GetProperty("data");
+        semCapa.GetProperty("fotoUrl").GetString().Should().Be(fotos[2]);
+        semCapa.GetProperty("fotos").EnumerateArray().Select(f => f.GetString()).Should().Equal(fotos[2]);
+
+        using var scope = factory.Services.CreateScope();
+        var storage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
+        foreach (var url in fotos)
+            (await storage.ExistsAsync(StorageKeyExtractor.Extract(url)!, CancellationToken.None))
+                .Should().BeTrue("o arquivo fica: o acervo e o histórico de publicação podem apontar para ele");
+    }
+
     // ── O coração: bytes reais sobem e são lidos de volta do sink ──────────
 
     [SkippableFact]

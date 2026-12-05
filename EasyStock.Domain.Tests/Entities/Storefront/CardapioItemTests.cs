@@ -150,6 +150,76 @@ public class CardapioItemTests
         item.ObterFotosGaleria().Should().BeEmpty();
     }
 
+    // #3648: a galeria só crescia; com 5 fotos, trocar um ângulo ficava impossível.
+    private static (CardapioItem Item, List<string> Fotos) ItemComGaleria(int quantidade)
+    {
+        var item = CardapioItem.CriarAvulso(Guid.NewGuid(), "Lasanha", 50m);
+        var fotos = Enumerable.Range(1, quantidade).Select(n => $"https://exemplo.test/{n}.webp").ToList();
+        foreach (var foto in fotos) item.AdicionarFotoGaleria(foto);
+        return (item, fotos);
+    }
+
+    [Fact]
+    public void RemoverFotoGaleria_Angulo_SaiDaGaleriaEConservaACapa()
+    {
+        var (item, fotos) = ItemComGaleria(5);
+
+        item.RemoverFotoGaleria(fotos[3]).Should().BeTrue();
+
+        item.ObterFotosGaleria().Should().Equal(fotos[0], fotos[1], fotos[2], fotos[4]);
+        item.FotoUrl.Should().Be(fotos[0]);
+        // Abriu vaga: a foto nova entra.
+        item.AdicionarFotoGaleria("https://exemplo.test/nova.webp");
+        item.ObterFotosGaleria().Should().HaveCount(CardapioItem.LimiteFotosGaleria);
+    }
+
+    [Fact]
+    public void RemoverFotoGaleria_Capa_PromoveAProximaFoto()
+    {
+        var (item, fotos) = ItemComGaleria(3);
+
+        item.RemoverFotoGaleria(fotos[0]).Should().BeTrue();
+
+        item.FotoUrl.Should().Be(fotos[1]);
+        item.ObterFotosGaleria().Should().Equal(fotos[1], fotos[2]);
+    }
+
+    [Fact]
+    public void RemoverFotoGaleria_CapaLegadaForaDaGaleria_ConservaACapa()
+    {
+        var (item, fotos) = ItemComGaleria(3);
+        item.AtualizarMetadata(fotoUrl: "https://exemplo.test/capa-legada.webp");
+
+        item.RemoverFotoGaleria(fotos[0]).Should().BeTrue();
+
+        item.FotoUrl.Should().Be("https://exemplo.test/capa-legada.webp");
+        item.ObterFotosGaleria().Should().Equal(fotos[1], fotos[2]);
+    }
+
+    [Fact]
+    public void RemoverFotoGaleria_UltimaFoto_DeixaOPratoSemFoto()
+    {
+        var (item, fotos) = ItemComGaleria(1);
+
+        item.RemoverFotoGaleria(fotos[0]).Should().BeTrue();
+
+        item.FotoUrl.Should().BeNull();
+        item.ObterFotosGaleria().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void RemoverFotoGaleria_UrlForaDaGaleria_NaoMudaNada()
+    {
+        var (item, fotos) = ItemComGaleria(2);
+        var alteradoEm = item.AlteradoEm;
+
+        item.RemoverFotoGaleria("https://exemplo.test/outra.webp").Should().BeFalse();
+
+        item.FotoUrl.Should().Be(fotos[0]);
+        item.ObterFotosGaleria().Should().Equal(fotos);
+        item.AlteradoEm.Should().Be(alteradoEm);
+    }
+
     // ── Helpers ────────────────────────────────────────────────────────
 
     private static Produto NovoProdutoValido(decimal? precoReferencia = 25m)

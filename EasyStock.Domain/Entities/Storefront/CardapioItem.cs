@@ -146,6 +146,21 @@ public class CardapioItem
         AlteradoEm = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// #3648: tira uma foto da galeria. Se ela era a capa, a próxima assume (sem próxima, o prato fica sem foto).
+    /// No legado (capa fora da galeria) a capa fica. URL que não está na galeria não muda nada.
+    /// </summary>
+    /// <returns><c>true</c> se a foto saiu.</returns>
+    public bool RemoverFotoGaleria(string url)
+    {
+        var fotos = ObterFotosGaleria().ToList();
+        if (!fotos.Remove(url)) return false;
+        FotosJson = JsonSerializer.Serialize(fotos);
+        if (FotoUrl == url) FotoUrl = fotos.FirstOrDefault();
+        AlteradoEm = DateTime.UtcNow;
+        return true;
+    }
+
     private static void ValidarUrlFoto(string url)
     {
         ValidarTamanho(url, max: 500, nome: "URL da foto");

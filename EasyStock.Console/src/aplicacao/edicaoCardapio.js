@@ -1,4 +1,4 @@
-import { detalheDaApi, editarItem, enviarFotoDoPrato, incluirItem, obterItem, obterProdutoDoPrato } from '../infra/api/cardapioApi'
+import { detalheDaApi, editarItem, enviarFotoDoPrato, incluirItem, obterItem, obterProdutoDoPrato, removerFotoDoPrato } from '../infra/api/cardapioApi'
 import { lerFichaDeAlergenos } from '../dominio/alergenos'
 import { listarSecoes, migrarCategorias, secaoDaApi } from '../infra/api/secoesApi'
 import { lerPreviaMigracao, resumoCategoriasAntigas } from './gestaoSecoes'
@@ -12,6 +12,8 @@ export const lerCategoriasDoPrato = async () => ((await listarSecoes()) ?? []).m
 // #3563: sem categoria criada, o editor oferece a mesma conversão da tela Categorias (texto antigo -> categoria).
 export const lerAvisoDeCategoriasAntigas = async () => resumoCategoriasAntigas(await lerPreviaMigracao())
 export const converterCategoriasAntigas = () => migrarCategorias()
+// #3648: a foto sai da galeria na hora; `original` é o endereço que a API devolveu (detalhe.fotosOriginais).
+export const removerFotoDaGaleria = (itemId, original) => removerFotoDoPrato(itemId, original)
 export const lerFotosDoAcervo = (pagina, busca) => listarImagens(pagina, { busca, natureza: 'Produto' })
 export const salvarFotoDoAcervo = (itemId, foto, galeria = false) => publicarImagem(foto.id, {
   itemId, galeria, capaEsperada: foto.capaEsperada, operacaoId: foto.operacaoId,

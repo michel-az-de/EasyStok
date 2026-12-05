@@ -6,7 +6,7 @@ import { MarcaIcone } from '../../componentes/MarcaIcone'
 import { CampoReais } from '../../componentes/CampoReais'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
-import { converterCategoriasAntigas, lerAvisoDeCategoriasAntigas, lerCategoriasDoPrato, lerEmbalagensDaPorcao, lerFichaDoPrato, salvarFichaDoPrato, salvarFotoDoPrato, salvarFotoDoAcervo } from '../../aplicacao/edicaoCardapio'
+import { converterCategoriasAntigas, lerAvisoDeCategoriasAntigas, lerCategoriasDoPrato, lerEmbalagensDaPorcao, lerFichaDoPrato, removerFotoDaGaleria, salvarFichaDoPrato, salvarFotoDoPrato, salvarFotoDoAcervo } from '../../aplicacao/edicaoCardapio'
 import { useMiniaturaAcervo } from '../../aplicacao/useAcervo'
 import { catalogoDeAdicionais } from '../../dominio/cardapio'
 import { fotoDoItem } from '../../dominio/vitrineCardapio'
@@ -85,10 +85,15 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
   const [galeria, setGaleria] = useState(false)
   const [preview, setPreview] = useState(null)
   const [fotoSalva, setFotoSalva] = useState(false)
+  // #3648: índice da foto da galeria que espera a confirmação para sair.
+  const [removendo, setRemovendo] = useState(null)
+  const [fotoRemovida, setFotoRemovida] = useState(false)
   const [precisaReler, setPrecisaReler] = useState(false)
   const formulario = useRef(null)
   const erroRef = useRef(null)
   const confirmacaoRef = useRef(null)
+  const remocaoRef = useRef(null)
+  const avisoRemocaoRef = useRef(null)
   const inputFoto = useRef(null)
 
   useEffect(() => {
@@ -120,6 +125,8 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
 
   useEffect(() => { if (erro) erroRef.current?.focus() }, [erro])
   useEffect(() => { if (confirmaSaida) confirmacaoRef.current?.focus() }, [confirmaSaida])
+  useEffect(() => { if (removendo != null) remocaoRef.current?.focus() }, [removendo])
+  useEffect(() => { if (fotoRemovida) avisoRemocaoRef.current?.focus() }, [fotoRemovida])
   // #3563: converte as categorias antigas, relê a lista e só atualiza a categoria do prato, sem tocar no que foi digitado.
   async function converterAntigas() {
     setConvertendo(true)
@@ -160,7 +167,22 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
 
   async function relerFoto(salvoId) {
     const atualizado = await lerFichaDoPrato(salvoId)
-    setDetalhe((d) => ({ ...d, foto: atualizado.foto, fotoOriginal: atualizado.fotoOriginal, fotos: atualizado.fotos }))
+    setDetalhe((d) => ({ ...d, foto: atualizado.foto, fotoOriginal: atualizado.fotoOriginal, fotos: atualizado.fotos, fotosOriginais: atualizado.fotosOriginais }))
+  }
+
+  // #3648: tira a foto da galeria. Só relê a fotografia: o que foi digitado na ficha continua.
+  async function removerFoto() {
+    const original = detalhe?.fotosOriginais?.[removendo]
+    if (salvando || !id || !podeEditar || !original) return
+    setSalvando(true); setErro(null); setFotoSalva(false); setFotoRemovida(false)
+    try {
+      await removerFotoDaGaleria(id, original)
+      setRemovendo(null); setFotoRemovida(true)
+      try { await relerFoto(id) }
+      catch { setErro('A foto foi removida, mas não consegui atualizar a galeria. Feche e reabra a ficha para conferir.'); return }
+      await acoes.recarregarCardapio(); await aoSalvar?.()
+    } catch (e) { setErro(e.message) }
+    finally { setSalvando(false) }
   }
 
   async function conferirFotoAtual() {
@@ -176,7 +198,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
   async function gravarFoto(salvoId) {
     if (imagemAcervo) await salvarFotoDoAcervo(salvoId, imagemAcervo, galeria)
     else await salvarFotoDoPrato(salvoId, arquivo, galeria)
-    setArquivo(null); setImagemAcervo(null); setFotoSalva(true)
+    setArquivo(null); setImagemAcervo(null); setFotoSalva(true); setFotoRemovida(false)
     // Só atualiza a fotografia. Uma releitura não deve apagar os campos já digitados.
     try {
       await relerFoto(salvoId)
@@ -272,6 +294,12 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
         <strong>Descartar as alterações deste prato?</strong><p>O que ainda não foi salvo será perdido.</p>
         <Botao onClick={() => setConfirmaSaida(false)}>Continuar editando</Botao><Botao variante="texto" onClick={aoFechar}>Descartar alterações</Botao>
       </div>}
+      {removendo != null && removendo < fotosDoPrato.length && <div className={css.confirmacao} role="alert" ref={remocaoRef} tabIndex={-1}>
+        <img src={fotosDoPrato[removendo]} alt="" />
+        <strong>Remover a foto {removendo + 1} da galeria?</strong>
+        <p>{detalhe?.fotosOriginais?.[removendo] === detalhe?.fotoOriginal ? 'Ela é a capa do prato. A próxima foto vira a capa.' : 'Ela deixa de aparecer no cardápio.'}</p>
+        <Botao variante="perigo" disabled={salvando} onClick={removerFoto}>{salvando ? 'Removendo…' : 'Remover foto'}</Botao><Botao variante="texto" disabled={salvando} onClick={() => setRemovendo(null)}>Manter foto</Botao>
+      </div>}
       <div className={css.editor}>
         <aside className={css.apresentacao}>
           <div className={css.foto}>{foto ? <img src={foto} alt={`Foto de ${nome}`} /> : <div className={css.semFoto}><Icone nome="imagem" tamanho={32} /><span>Seu prato começa pela foto</span></div>}</div>
@@ -293,7 +321,14 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
               {!id && <small>A foto será enviada ao salvar o prato.</small>}
             </div>}
             {fotoSalva && <output className={css.sucesso}><Icone nome="check" /> Foto salva. Ela já está no cardápio.</output>}
-            {fotosDoPrato.length > 1 && <div className={css.galeria}><span>Galeria · {fotosDoPrato.length} de 5 fotos</span><div>{fotosDoPrato.map((url, i) => <img key={url} src={url} alt={`Ângulo ${i + 1} de ${nome}`} />)}</div></div>}
+            {fotoRemovida && <output className={css.sucesso} ref={avisoRemocaoRef} tabIndex={-1}><Icone nome="check" /> Foto removida. Ela saiu do cardápio.</output>}
+            {fotosDoPrato.length > 1 && <div className={css.galeria}><span>Galeria · {fotosDoPrato.length} de 5 fotos</span>
+              {/* #3648: a foto inteira é o botão de remover (a lixeira no canto avisa); a confirmação abre no topo da ficha. */}
+              <ul>{fotosDoPrato.map((url, i) => <li key={url}>{detalhe?.fotosOriginais?.[i]
+                ? <button type="button" className={css.removerFoto} disabled={salvando} aria-label={`Remover a foto ${i + 1} da galeria`} onClick={() => setRemovendo(i)}><img src={url} alt={`Ângulo ${i + 1} de ${nome}`} /><span><Icone nome="lixeira" tamanho={14} /></span></button>
+                : <img src={url} alt={`Ângulo ${i + 1} de ${nome}`} />}</li>)}</ul>
+              <small>Toque em uma foto para remover.</small>
+            </div>}
           </div>}
           {escolhendoAcervo && <EscolherFotoDoAcervo aoEscolher={escolherDoAcervo} aoFechar={() => setEscolhendoAcervo(false)} />}
           <div className={css.previa}><span>{linhas[linha]?.rotulo}</span><strong>{nome || 'Nome do prato'}</strong><b>{Number.isFinite(resumo?.preco ?? centavos / 100) ? moeda(resumo?.preco ?? centavos / 100) : "Defina o preço"}</b><span>{resumo?.porcao ?? porcao}</span></div>
