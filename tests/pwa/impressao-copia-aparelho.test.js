@@ -16,7 +16,7 @@ module.exports = function ({ test, sandbox, assert }) {
       // Papel escolhido no outro balcão, diferente do padrão da linguagem: se a cópia descartar a
       // mídia, o fallback recompõe o padrão e a diferença aparece. (As medidas vêm do preset, então
       // é o preset que precisa viajar.)
-      midia: P().paraMidia(linguagem === 'tspl' ? 'etiqueta-52x80' : 'bobina-58'),
+      midia: P().paraMidia(linguagem === 'tspl' ? 'etiqueta-52x80' : 'bobina-80'),
       midiaConfirmada: true, densidade: 10, velocidade: 3, inverter: false,
       calibradaEm: '2026-11-30T12:00:00.000Z', offsetMm: { x: 1.5, y: -2 }
     };
@@ -43,7 +43,8 @@ module.exports = function ({ test, sandbox, assert }) {
     assert.deepStrictEqual(puro(r.v2.impressoras[OASIS].midia), puro(copiaDoOutro().impressoras[OASIS].midia));
     assert.strictEqual(r.v2.impressoras[OASIS].midia.preset, 'etiqueta-52x80',
       'o papel escolhido lá não pode virar o padrão da linguagem');
-    assert.strictEqual(r.v2.impressoras[WTP].midia.preset, 'bobina-58');
+    assert.strictEqual(r.v2.impressoras[WTP].midia.preset, 'bobina-80',
+      'bobina-58 é o padrão do escpos: só um papel diferente dele prova que a mídia viaja');
     assert.strictEqual(r.v2.impressoras[OASIS].midiaConfirmada, true);
     assert.strictEqual(r.v2.impressoras[OASIS].calibradaEm, '2026-11-30T12:00:00.000Z');
   });
@@ -158,6 +159,7 @@ module.exports = function ({ test, sandbox, assert }) {
     const syncOriginal = sandbox.window.cdbSync;
     const antesV2 = sandbox.localStorage.getItem('cdb-impressoras.v2');
     const antesPrinters = sandbox.localStorage.getItem('cdb-printers');
+    const antesPrinter = sandbox.localStorage.getItem('cdb-printer');
     sandbox.document.getElementById = id => (id === 'copiaImpressorasArea' ? areaFalsa : idOriginal.call(sandbox.document, id));
     try {
       sandbox.localStorage.removeItem('cdb-impressoras.v2');
@@ -184,6 +186,7 @@ module.exports = function ({ test, sandbox, assert }) {
       sandbox.window.cdbSync = syncOriginal;
       if (antesV2 === null) sandbox.localStorage.removeItem('cdb-impressoras.v2'); else sandbox.localStorage.setItem('cdb-impressoras.v2', antesV2);
       if (antesPrinters === null) sandbox.localStorage.removeItem('cdb-printers'); else sandbox.localStorage.setItem('cdb-printers', antesPrinters);
+      if (antesPrinter === null) sandbox.localStorage.removeItem('cdb-printer'); else sandbox.localStorage.setItem('cdb-printer', antesPrinter);
     }
   });
 };
