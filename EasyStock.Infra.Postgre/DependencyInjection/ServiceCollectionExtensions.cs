@@ -90,6 +90,7 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddScoped<ILojaRepository, LojaRepository>();
             services.AddScoped<IConfiguracaoLojaRepository, ConfiguracaoLojaRepository>();
             services.AddScoped<IRegraImpressaoLojaRepository, RegraImpressaoLojaRepository>();
+            services.AddScoped<ICopiaImpressorasRepository, CopiaImpressorasRepository>(); // #3638
             services.AddScoped<ILoteNumeroCurtoRepository, LoteNumeroCurtoRepository>();
             services.AddScoped<IConfiguracaoAtendimentoRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.ConfiguracaoAtendimentoRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IConsentimentoContatoRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.ConsentimentoContatoRepository>();

@@ -2214,6 +2214,37 @@
     return true;
   }
 
+  // #3638: perfil de impressora que outro aparelho da loja guardou no backup. Só leitura, e só
+  // quando o operador pede na tela: nada se aplica sozinho, porque a impressora é deste aparelho.
+  async function _lerCopiaDeImpressoras(rota) {
+    const pareamento = loadPairing();
+    if (!pareamento || !pareamento.apiKey) throw new Error('nao pareado');
+    if (!navigator.onLine) throw new Error('sem rede');
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const limite = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
+    let resp;
+    try {
+      resp = await fetch(API_BASE_URL + API_PREFIX + rota, {
+        method: 'GET',
+        headers: { 'X-Device-Id': deviceId, 'X-Mobile-Api-Key': pareamento.apiKey },
+        signal: ctrl ? ctrl.signal : undefined
+      });
+    } finally { if (limite) clearTimeout(limite); }
+    if (resp && resp.status === 404) return null;
+    if (!resp || !resp.ok) throw new Error('servidor respondeu ' + (resp ? resp.status : 'nada'));
+    const corpo = await resp.json();
+    return corpo && corpo.data !== undefined ? corpo.data : null;
+  }
+
+  function listarCopiasDeImpressoras() {
+    return _lerCopiaDeImpressoras('/impressoras/copias').then(d => (Array.isArray(d) ? d : []));
+  }
+
+  function lerCopiaDeImpressoras(outroDeviceId) {
+    if (!outroDeviceId) throw new Error('aparelho obrigatorio');
+    return _lerCopiaDeImpressoras('/impressoras/copias/' + encodeURIComponent(outroDeviceId));
+  }
+
   async function switchLoja(lojaId) {
     if (!navigator.onLine) throw new Error('sem rede');
     if (!getApiKey()) throw new Error('nao pareado');
@@ -3314,6 +3345,7 @@
     realtimeConnected: () => _sseSource && _sseSource.readyState === 1,
     listLojasDisponiveis, switchLoja,
     atualizarRegraImpressao, esquecerRegraImpressao,
+    listarCopiasDeImpressoras, lerCopiaDeImpressoras, // #3638
     uploadBackup, maybeAutoBackup,
     localBackupToFile, readLocalBackup, scheduleLocalBackup,
     dadoSoNoAparelho, avaliarDadoSoNoAparelho, // #3257

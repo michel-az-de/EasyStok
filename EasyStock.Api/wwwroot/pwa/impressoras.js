@@ -196,6 +196,29 @@
     return v2;
   }
 
+  // #3638: aplica o perfil copiado de outro aparelho da loja. O que já está neste
+  // aparelho vence: quem ajustou aqui ajustou olhando o papel que está nesta impressora.
+  // O ajuste fino e a calibração viajam porque são da impressora física, não do celular.
+  function aplicarCopia(v2, copia) {
+    const base = valido(Object.assign({}, v2, { versao: 2 })) || vazio();
+    const vinda = copia && typeof copia === 'object' && !Array.isArray(copia)
+      ? valido(Object.assign({}, copia, { versao: 2 }))
+      : null;
+    if (!vinda) return { v2: base, adicionadas: 0, mantidas: 0 };
+    let adicionadas = 0;
+    let mantidas = 0;
+    for (const [mac, imp] of Object.entries(vinda.impressoras)) {
+      if (base.impressoras[mac]) { mantidas++; continue; }
+      base.impressoras[mac] = Object.assign({}, imp, { address: mac });
+      adicionadas++;
+    }
+    for (const papel of PAPEIS) {
+      const mac = vinda.papeis[papel];
+      if (!base.papeis[papel] && mac && base.impressoras[mac]) base.papeis[papel] = mac;
+    }
+    return { v2: base, adicionadas, mantidas };
+  }
+
   function esquecer(v2, mac) {
     delete v2.impressoras[mac];
     PAPEIS.forEach(p => { if (v2.papeis[p] === mac) v2.papeis[p] = null; });
@@ -324,7 +347,7 @@
 
   global.cdbImpressoras = {
     CHAVE, REGRA, PAPEIS: PAPEIS.slice(),
-    linguagemPorNome, deLegado, paraLegado, migrar, ler, salvar, cadastrar, esquecer, definirPapel, resolver, papelDoDocumento, regra, regraEfetiva, modoDosCodigos, ajusteFino, AJUSTE_MAX_MM,
+    linguagemPorNome, deLegado, paraLegado, migrar, ler, salvar, cadastrar, aplicarCopia, esquecer, definirPapel, resolver, papelDoDocumento, regra, regraEfetiva, modoDosCodigos, ajusteFino, AJUSTE_MAX_MM,
     normalizarRegra, CATALOGO_REGRA
   };
 })(typeof window !== 'undefined' ? window : globalThis);

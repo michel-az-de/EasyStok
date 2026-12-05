@@ -6775,6 +6775,81 @@ function registrarImpressora(p, papeis) {
   });
   return I.salvar(localStorage, v2);
 }
+// #3638: sobe o backup logo depois de mexer na impressora, senão a cópia no servidor fica
+// com até um dia de atraso. Falha é silenciosa: sem rede o aparelho continua imprimindo.
+function guardarCopiaDeImpressoras() {
+  const S = window.cdbSync;
+  if (!S || typeof S.uploadBackup !== 'function') return;
+  try { Promise.resolve(S.uploadBackup('impressora')).catch(() => {}); } catch (_) {}
+}
+function dataDaCopia(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? 'data desconhecida' : d.toLocaleDateString('pt-BR');
+}
+// #3638: celular novo pega as impressoras de outro aparelho da mesma loja. Só por toque do
+// operador: o destino físico é deste aparelho, então nada se aplica sozinho.
+async function copiarImpressorasDeOutroAparelho() {
+  const area = document.getElementById('copiaImpressorasArea');
+  if (!area) return;
+  const S = window.cdbSync;
+  area.style.display = '';
+  if (!S || typeof S.listarCopiasDeImpressoras !== 'function') {
+    area.textContent = 'Isso funciona no app pareado, não no navegador.';
+    return;
+  }
+  area.textContent = 'Procurando aparelhos da loja...';
+  let copias;
+  try {
+    copias = await S.listarCopiasDeImpressoras();
+  } catch (e) {
+    area.textContent = 'Não deu para procurar agora: ' + ((e && e.message) || e);
+    return;
+  }
+  if (!copias.length) {
+    area.textContent = 'Nenhum outro aparelho desta loja tem impressora guardada.';
+    return;
+  }
+  area.innerHTML = '';
+  const titulo = document.createElement('div');
+  titulo.textContent = 'De qual aparelho copiar?';
+  area.appendChild(titulo);
+  copias.forEach(copia => {
+    const botao = document.createElement('button');
+    botao.className = 'btn-ajustes-printer subtle';
+    botao.style.cssText = 'display:block;width:100%;margin-top:6px;text-align:left';
+    botao.textContent = (copia.label || copia.deviceId) + ' · '
+      + copia.quantidade + (copia.quantidade === 1 ? ' impressora' : ' impressoras')
+      + ' · ' + dataDaCopia(copia.capturadoEm);
+    botao.onclick = () => aplicarCopiaDeImpressoras(copia);
+    area.appendChild(botao);
+  });
+}
+async function aplicarCopiaDeImpressoras(resumo) {
+  const area = document.getElementById('copiaImpressorasArea');
+  const I = window.cdbImpressoras;
+  const S = window.cdbSync;
+  if (!area || !I || !S || typeof I.aplicarCopia !== 'function') return;
+  area.textContent = 'Copiando...';
+  let copia;
+  try {
+    copia = await S.lerCopiaDeImpressoras(resumo.deviceId);
+  } catch (e) {
+    area.textContent = 'Não deu para copiar agora: ' + ((e && e.message) || e);
+    return;
+  }
+  if (!copia || !copia.impressoras) {
+    area.textContent = 'Esse aparelho não tem mais impressora guardada.';
+    return;
+  }
+  const feito = I.aplicarCopia(I.ler(localStorage), copia.impressoras);
+  I.salvar(localStorage, feito.v2);
+  renderPrinterStatus();
+  area.textContent = feito.adicionadas
+    ? feito.adicionadas + (feito.adicionadas === 1 ? ' impressora copiada' : ' impressoras copiadas')
+      + '. Confira o papel e toque em Testar impressão.'
+    : 'Nada novo: as impressoras desse aparelho já estão aqui.';
+  if (typeof logAction === 'function') logAction('settings.update');
+}
 function printerReady(printer) {
   return !!printer && !!printer.address && (perfilImpressora(printer) !== 'tspl' || !!window.cdbTspl);
 }
@@ -6807,6 +6882,7 @@ function setSavedPrinter(p, papeis) {
   }
   else   { try { localStorage.removeItem('cdb-printer'); } catch (e) {} }
   renderPrinterStatus();
+  guardarCopiaDeImpressoras(); // #3638: a cópia no servidor acompanha o que acabou de mudar
 }
 function renderPrinterStatus() {
   const el  = document.getElementById('printerStatus');
