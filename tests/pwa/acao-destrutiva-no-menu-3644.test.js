@@ -59,7 +59,7 @@ module.exports = function ({ test, runInSandbox, assert }) {
     `);
     confere(r.aberto, ['openBatchDiscardModal'], ['appendProductionToBatch', 'editBatchFlow', 'toggleBatchStatus']);
     assert.match(r.aberto, /<summary aria-label="Mais ações do lote [^"]+">Mais ações<\/summary>/);
-    if (r.fechado.includes('>Reabrir<')) confere(r.fechado, ['openBatchDiscardModal'], ['toggleBatchStatus', 'openBatchHistory', 'openBatchDetails']);
+    confere(r.fechado, ['openBatchDiscardModal'], ['toggleBatchStatus', 'openBatchHistory', 'openBatchDetails']);
     assert.ok(r.descartado.includes('revertBatchDiscard('), 'Reverter não é destrutivo');
     assert.ok(!r.descartado.includes('k-more-actions'), 'lote descartado não precisa de menu');
   });
