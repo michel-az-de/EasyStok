@@ -54,6 +54,9 @@ internal sealed class FinalizacaoDoTurno(
         var entradaRetomada = turno.EntradaRetomada;
         var jaAvisado = entradaRetomada is not null && turno.Historico.SkipWhile(m => m.Id != entradaRetomada.Id)
             .Any(m => m.Autor == AutorMensagem.Agente && m.Status != StatusMensagem.Falhou);
+        // #3663: o cliente escreveu de novo e o mesmo texto já foi a última fala do robô: não sai uma segunda vez.
+        jaAvisado = jaAvisado || (entradaRetomada is not null && turno.Historico.LastOrDefault(m =>
+            m.Autor == AutorMensagem.Agente && m.Status != StatusMensagem.Falhou)?.Texto == encaminhamento);
         if (conversa.Situacao == SituacaoConversa.Assumida && !jaAvisado)
         {
             var aoContato = contexto.Encaminhou

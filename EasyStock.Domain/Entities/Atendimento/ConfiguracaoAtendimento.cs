@@ -43,8 +43,8 @@ public class ConfiguracaoAtendimento
     /// nunca mandar marcador ao cliente; a escalada padrão sai como <see cref="MensagemEscaladaHumana"/> (S68, #2597).
     /// </summary>
     public const string MensagemEscaladaPadrao = "Vou encaminhar sua mensagem para a equipe conferir e responder por aqui.";
-    /// <summary>#3379: o que a cliente lê quando a conversa passa à equipe. Fala como a atendente: não anuncia repasse à dona.</summary>
-    public const string MensagemEscaladaHumana = "Só um instante, já te confirmo isso por aqui.";
+    /// <summary>#3379, #3663: o que a cliente lê quando a conversa passa à equipe. Sem promessa de retorno e sem citar equipe ou dona: o aviso interno sai em silêncio.</summary>
+    public const string MensagemEscaladaHumana = "Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.";
     /// <summary>Texto padrão gravado (default da coluna); por dizer "automático", sai como <see cref="MensagemEncaminhamentoHumana"/> (#3379).</summary>
     public const string MensagemEncaminhamentoPadrao =
         "Oi, {nome}! Eu sou o atendimento automático da Casa da Baba. Já passei sua mensagem para a responsável, que te responde por aqui.";

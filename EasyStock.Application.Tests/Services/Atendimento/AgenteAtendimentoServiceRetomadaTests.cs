@@ -20,7 +20,7 @@ public partial class AgenteAtendimentoServiceTests
     private static readonly TimeSpan AlemDoPrazo = TimeSpan.FromSeconds(61);
     private static readonly TimeSpan AntesDoPrazo = TimeSpan.FromSeconds(30);
 
-    private const string Encaminhamento = "Só um instante, já te confirmo isso por aqui.";
+    private const string Encaminhamento = "Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.";
 
     private AgenteAtendimentoService CriarServicoComRetomada(int segundos = 60, params IFerramentaAgente[] adicionais) =>
         CriarServicoComRetomada(null, segundos, adicionais);
@@ -57,7 +57,7 @@ public partial class AgenteAtendimentoServiceTests
         _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Sistema, quando, TipoConteudoMensagem.Texto,
             EscalarConversaUseCase.PrefixoMotivo + "cliente pediu uma pessoa"));
         _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Agente, quando, TipoConteudoMensagem.Texto,
-            "Só um instante, já te confirmo isso por aqui.", "wamid.out9"));
+            "Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.", "wamid.out9"));
         _conversa.Escalar(quando, "cliente pediu uma pessoa");
         return entrada;
     }
@@ -239,6 +239,20 @@ public partial class AgenteAtendimentoServiceTests
 
         resultado.Escalou.Should().BeTrue();
         _conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, Encaminhamento, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    // #3663: o cliente escreveu de novo depois do aviso e o robô escala outra vez: o mesmo texto não sai uma segunda vez.
+    [Fact]
+    public async Task Retomada_ClienteEscreveuDepoisDoAviso_NaoReenviaOMesmoTexto()
+    {
+        EscaladaPeloRoboHa(AlemDoPrazo + TimeSpan.FromMinutes(1));
+        _historico.Add(Mensagem.Entrada(_empresaId, _conversa.Id, Agora - AlemDoPrazo, TipoConteudoMensagem.Texto,
+            "e então?", "wamid.in10"));
+
+        var resultado = await RetomarComOModeloEscalando();
+
+        resultado.Escalou.Should().BeTrue();
         await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, Encaminhamento, Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 
