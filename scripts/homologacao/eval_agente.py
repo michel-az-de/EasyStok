@@ -51,10 +51,12 @@ def main():
     ap.add_argument("--saida", default="")
     ap.add_argument("--arquivo", default="casos.json", help="casos.json (padrão) ou casos-venda.json")
     args = ap.parse_args()
-    if not os.environ.get("FW_KEY") or not os.path.exists(SEGREDO_META):
-        print("Eval não rodou: falta FW_KEY (chave do modelo) ou o segredo de teste da Meta em ~/.easystok/meta-appsecret-teste-local. "
-              "Suba a bancada (README.md) com as duas.", file=sys.stderr)
+    if not os.path.exists(SEGREDO_META):
+        print("Eval não rodou: falta o segredo de teste da Meta em ~/.easystok/meta-appsecret-teste-local. "
+              "Suba a bancada (README.md) com ele e com FW_KEY (chave do modelo).", file=sys.stderr)
         return 2
+    if not os.environ.get("FW_KEY"):
+        print("Aviso: FW_KEY não está neste terminal; o eval usa a bancada já de pé, que precisa da chave.", file=sys.stderr)
     casos = nucleo.carregar_casos(os.path.join(AQUI, "eval", args.arquivo))
     if args.casos:
         casos = [c for c in casos if c["id"] in args.casos.split(",")]

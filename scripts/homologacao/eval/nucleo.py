@@ -17,9 +17,10 @@ CLAUSULAS = re.compile(r"[.;!?\n]|,(?!\d)|\bmas\b")
 FRASES_PROIBIDAS_COMPRA = ("vou avisar", "vou encaminhar", "ja te confirmo", "a equipe responde")
 # Oferta que o agente faz na venda: par massa e molho, tamanho por número de pessoas, data de entrega.
 OFERTAS = {
-    "par": r"\bmolho\b",
+    "par": r"\bmolhos?\b",
     "tamanho": r"\btamanho\b|\bpessoas?\b|\bporc(ao|oes)\b",
-    "data": r"\bdia\b|\b(sabado|domingo|segunda|terca|quarta|quinta|sexta)\b|\b\d{1,2}/\d{1,2}\b",
+    # "bom dia" não é oferta de data: só "qual/que/no/para o dia" ou "dia 23".
+    "data": r"\b(qual|que|no|para o) dia\b|\bdia \d{1,2}\b|\b(sabado|domingo|segunda|terca|quarta|quinta|sexta)\b|\b\d{1,2}/\d{1,2}\b",
 }
 
 
@@ -102,7 +103,9 @@ def avaliar_rodada(caso, turnos, saidas):
         escaladas = sum(1 for t in turnos if DESFECHOS.get(t["desfecho"]) == "Escalou")
         regra(f"escaladas<={espera['escaladas_max']}", escaladas <= espera["escaladas_max"], f"escaladas={escaladas}")
     for oferta in espera.get("ofertas_feitas", []):
-        regra(f"oferta:{oferta}", achar_padrao(OFERTAS[oferta], saidas) is not None)
+        padrao = OFERTAS.get(oferta)
+        regra(f"oferta:{oferta}", padrao is not None and achar_padrao(padrao, saidas) is not None,
+              "" if padrao else "oferta desconhecida")
     if "pedido_total" in espera:
         total = _sem_espacos(espera["pedido_total"])
         dito = any(total in _sem_espacos(s) for s in saidas)

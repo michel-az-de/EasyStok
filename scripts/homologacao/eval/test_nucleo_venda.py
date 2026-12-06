@@ -3,6 +3,7 @@ Uso: python -I scripts/homologacao/eval/test_nucleo_venda.py (sai com 0 se passa
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -45,7 +46,7 @@ class VerificadoresDeVenda(unittest.TestCase):
         caso = {"id": "x", "falas": ["oi"], "espera": {"ofertas_feitas": ["par", "tamanho", "data"]}}
         resultado = regras(caso, [turno()], ["Quer o molho para acompanhar?", "Para 6 pessoas, a grande serve.", "Qual dia voce quer receber?"])
         self.assertTrue(resultado["oferta:par"] and resultado["oferta:tamanho"] and resultado["oferta:data"])
-        vazia = regras(caso, [turno()], ["Oi, tudo bem?"])
+        vazia = regras(caso, [turno()], ["Bom dia, tudo bem?"])
         self.assertFalse(vazia["oferta:par"] or vazia["oferta:tamanho"] or vazia["oferta:data"])
 
     def test_pedido_total_exige_pedido_gravado_e_total_na_fala(self):
@@ -62,12 +63,14 @@ class VerificadoresDeVenda(unittest.TestCase):
 
 
 class EvalSemChave(unittest.TestCase):
-    def test_sem_fw_key_sai_com_mensagem_e_sem_traceback(self):
+    def test_sem_segredo_da_bancada_sai_com_mensagem_e_sem_traceback(self):
+        vazio = tempfile.mkdtemp()
         ambiente = {k: v for k, v in os.environ.items() if k != "FW_KEY"}
+        ambiente.update(HOME=vazio, USERPROFILE=vazio)
         processo = subprocess.run([sys.executable, "-I", EVAL_AGENTE, "--arquivo", "casos-venda.json"],
                                   capture_output=True, text=True, env=ambiente, timeout=60)
-        self.assertNotEqual(0, processo.returncode)
-        self.assertIn("FW_KEY", processo.stderr)
+        self.assertEqual(2, processo.returncode)
+        self.assertIn("meta-appsecret", processo.stderr)
         self.assertNotIn("Traceback", processo.stderr)
 
 
