@@ -38,6 +38,11 @@ public sealed class ConsultarPedidoFerramenta(
         var pedidoId = Guid.TryParse(FerramentaJson.LerTexto(entrada, "pedido_id"), out var informado)
             ? informado
             : conversa.PedidoEmAndamentoId;
+        // F8 (#3662): o vínculo da conversa pode apontar para comanda já cancelada ou entregue; isso não é o pedido atual.
+        if (pedidoId is { } vinculado && vinculado != informado && vinculado != Guid.Empty
+            && await pedidoRepository.GetByIdAsync(contexto.EmpresaId, vinculado) is { EmpresaId: var empresaDoVinculo } finalizado
+            && empresaDoVinculo == contexto.EmpresaId && finalizado.EstaFinalizado)
+            pedidoId = null;
         if (pedidoId == Guid.Empty)
             return FerramentaJson.Serializar(new { erro = "pedido_nao_encontrado" });
         if (pedidoId is null)
@@ -84,51 +89,52 @@ public sealed class ConsultarPedidoFerramenta(
         }
 
         var cupons = await creditos.ListarAsync(contexto.EmpresaId, clienteId, ct);
-        var titulo = conversa.NumeroComanda > 0 && conversa.PedidoEmAndamentoId == p.Id
-            ? $"Comanda #{conversa.NumeroComanda}" : $"Pedido registrado em {Brasilia(p.CriadoEm)}";
-        // #2126: devolução e cupom zerados fora de um acerto de devolução são ruído para o cliente.
-        var temDevolucao = financeiro.Devolvido > 0 || financeiro.Reservado > 0 || estado?.Acerto?.Tipo == "estorno";
         // #2515: pedido cancelado não cobra nada nem tem entrega a prever.
         var cancelado = pedido.StatusEnum == StatusPedido.Cancelado;
         var faltaPagar = cancelado ? 0 : Math.Max(0, p.Total - financeiro.Alocado);
-        var resposta = new List<string>
+        // F8 (#3662): pedido finalizado (cancelado ou entregue) vai só como fato estruturado. O texto verificado sai direto
+        // ao cliente (FinalizacaoDoTurno) e vazava a comanda velha. Mesma regra de AgenteAtendimentoService.cs:140.
+        if (!pedido.EstaFinalizado)
         {
-            $"{titulo}. Situação registrada: {StatusPedidoVocabulario.RotuloLojista(pedido.StatusEnum)}" +
-                (cancelado && p.CanceladoEm is { } canceladoEm ? $" em {Brasilia(canceladoEm)}." : "."),
-            cancelado
-                ? $"Total: {FerramentaJson.FormatarReais(p.Total)}."
-                : $"Total: {FerramentaJson.FormatarReais(p.Total)}. Cobertura atual: {FerramentaJson.FormatarReais(financeiro.Alocado)}. Falta pagar: {FerramentaJson.FormatarReais(faltaPagar)}.",
-            temDevolucao
-                ? $"Dinheiro recebido registrado: {FerramentaJson.FormatarReais(financeiro.Recebido)}. Devoluções registradas: {FerramentaJson.FormatarReais(financeiro.Devolvido)}. Reservado para devolução: {FerramentaJson.FormatarReais(financeiro.Reservado)}."
-                : $"Dinheiro recebido registrado: {FerramentaJson.FormatarReais(financeiro.Recebido)}.",
-        };
-        if (financeiro.ConvertidoEmCupom > 0 || financeiro.CupomAplicado > 0)
-            resposta.Add($"Crédito emitido em cupom: {FerramentaJson.FormatarReais(financeiro.ConvertidoEmCupom)}. Crédito aplicado ao pedido: {FerramentaJson.FormatarReais(financeiro.CupomAplicado)}.");
-        if (!cancelado)
+            // Texto em linguagem de cliente: sem rótulo de lojista nem termos de livro-caixa (recebido, alocado, reservado).
+            var numero = conversa.NumeroComanda > 0 && conversa.PedidoEmAndamentoId == p.Id ? $" #{conversa.NumeroComanda}" : $" de {Brasilia(p.CriadoEm)}";
+            var situacao = StatusPedidoVocabulario.RotuloLojista(pedido.StatusEnum).ToLowerInvariant();
+            var resposta = new List<string>
+            {
+                $"Seu pedido{numero} está {situacao}. Total {FerramentaJson.FormatarReais(p.Total)}" +
+                    (financeiro.Alocado > 0 ? $", pago {FerramentaJson.FormatarReais(financeiro.Alocado)}" : "") +
+                    (faltaPagar > 0 ? $", falta {FerramentaJson.FormatarReais(faltaPagar)}." : "."),
+            };
+            if (financeiro.Devolvido > 0) resposta.Add($"Devolvido: {FerramentaJson.FormatarReais(financeiro.Devolvido)}.");
+            if (financeiro.Reservado > 0) resposta.Add($"Devolução em andamento: {FerramentaJson.FormatarReais(financeiro.Reservado)}.");
+            if (financeiro.ConvertidoEmCupom > 0) resposta.Add($"Crédito em cupom: {FerramentaJson.FormatarReais(financeiro.ConvertidoEmCupom)}.");
+            if (financeiro.CupomAplicado > 0) resposta.Add($"Cupom aplicado ao pedido: {FerramentaJson.FormatarReais(financeiro.CupomAplicado)}.");
             resposta.Add(
                 estado?.Pedido?.Janela is { } janela
                     ? $"Entrega agendada para {janela.Data:dd/MM/yyyy}, das {janela.HoraInicio:HH:mm} às {janela.HoraFim:HH:mm}."
                     : p.AgendadoParaEm is { } agendado
                         ? $"Data de entrega registrada: {HorarioBrasil.ConverterParaBrasilia(agendado):dd/MM/yyyy}. A equipe pode conferir a janela com você."
                         : "Sem previsão de entrega registrada.");
-        if (estado?.Acerto is { Tipo: "estorno" } acerto)
-            foreach (var devolucao in acerto.Devolucoes)
-                resposta.Add($"Solicitação de devolução desta alteração: {FerramentaJson.FormatarReais(devolucao.Valor)}, " +
-                    (devolucao.Situacao switch { "confirmado" => "registrada", "recusado" => "recusada, não confirmada pelo provedor", _ => "pendente" }) + ".");
-        if (estado?.Acerto is { Tipo: "cupom", CodigoCupom: not null, SaldoCupom: { } saldo } cupom)
-            resposta.Add($"Cupom {cupom.CodigoCupom}. Saldo atual: {FerramentaJson.FormatarReais(saldo)}.");
-        if (estado?.Envio?.CupomAplicado is { } aplicado)
-            resposta.Add($"Cupom {aplicado.Codigo}: crédito aplicado de {FerramentaJson.FormatarReais(aplicado.Valor)}. Saldo atual: {FerramentaJson.FormatarReais(aplicado.SaldoCupom)}.");
-        foreach (var cupomDisponivel in cupons)
-            resposta.Add($"Cupom disponível {cupomDisponivel.Codigo}: {FerramentaJson.FormatarReais(cupomDisponivel.Saldo)}.");
-        if (financeiro.Devolvido > 0 || financeiro.Reservado > 0 || estado?.Acerto?.Tipo == "estorno")
-            resposta.Add("O registro de devolução no sistema não comprova o crédito na sua conta. A equipe pode conferir isso com você.");
-        contexto.RegistrarRespostaVerificada(string.Join("\n", resposta));
+            if (estado?.Acerto is { Tipo: "estorno" } acerto)
+                foreach (var devolucao in acerto.Devolucoes)
+                    resposta.Add($"Solicitação de devolução desta alteração: {FerramentaJson.FormatarReais(devolucao.Valor)}, " +
+                        (devolucao.Situacao switch { "confirmado" => "registrada", "recusado" => "recusada, não confirmada pelo provedor", _ => "pendente" }) + ".");
+            if (estado?.Acerto is { Tipo: "cupom", CodigoCupom: not null, SaldoCupom: { } saldo } cupom)
+                resposta.Add($"Cupom {cupom.CodigoCupom}. Saldo atual: {FerramentaJson.FormatarReais(saldo)}.");
+            if (estado?.Envio?.CupomAplicado is { } aplicado)
+                resposta.Add($"Cupom {aplicado.Codigo}: crédito aplicado de {FerramentaJson.FormatarReais(aplicado.Valor)}. Saldo atual: {FerramentaJson.FormatarReais(aplicado.SaldoCupom)}.");
+            foreach (var cupomDisponivel in cupons)
+                resposta.Add($"Cupom disponível {cupomDisponivel.Codigo}: {FerramentaJson.FormatarReais(cupomDisponivel.Saldo)}.");
+            if (financeiro.Devolvido > 0 || financeiro.Reservado > 0 || estado?.Acerto?.Tipo == "estorno")
+                resposta.Add("O registro de devolução no sistema não comprova o crédito na sua conta. A equipe pode conferir isso com você.");
+            contexto.RegistrarRespostaVerificada(string.Join("\n", resposta));
+        }
 
         return FerramentaJson.Serializar(new
         {
             pedido_id = p.Id,
-            numeroComanda = conversa.NumeroComanda,
+            numeroComanda = conversa.PedidoEmAndamentoId == p.Id ? conversa.NumeroComanda : 0,
+            situacao = StatusPedidoVocabulario.RotuloLojista(pedido.StatusEnum),
             status = p.Status,
             total = FerramentaJson.FormatarReais(p.Total),
             pago = FerramentaJson.FormatarReais(financeiro.Alocado),
