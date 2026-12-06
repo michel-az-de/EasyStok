@@ -108,7 +108,8 @@ public class ReguaVendaOnda0Tests
     [InlineData("Vou encaminhar seu pedido para a equipe.")]
     public void FrasesDePromessaDeEncaminhamentoSaoBarradas(string texto) => Avaliar(texto).Should().NotBeNull();
 
-    // F4: promessa de retorno ao cliente é barrada.
+    // F4: promessa de retorno ao cliente é barrada. "A equipe vai responder em breve" cai na regra AcaoDaEquipe (papel + vai + verbo),
+    // as demais na RetornoPrometido; as duas devolvem o mesmo motivo.
     [Theory]
     [InlineData("Já te confirmo o valor e a disponibilidade.")]
     [InlineData("A equipe responde por aqui em instantes.")]
