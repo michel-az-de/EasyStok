@@ -158,7 +158,16 @@ module.exports = function ({ test, runInSandbox, sandbox, assert }) {
         `));
         const cabecalho = resultado.cartao.match(/<div class="bc-lote">([^<]+)/)?.[1];
         assert.ok(cabecalho, 'o cartão renderiza a identificação do lote');
-        assert.strictEqual(cabecalho.split(' · ')[0], resultado.etiqueta, 'o lote escolhido na lista é o impresso na etiqueta');
+        // #3656: a lista mostra o código curto que sai no papel; a etiqueta guarda o inteiro.
+        const curto = cabecalho.trim().split(' · ').pop();
+        assert.ok(!/[0-9A-F]{32}/.test(cabecalho), 'o cabeçalho não mostra o código de 32');
+        if (id.startsWith('b2-')) {
+          assert.match(resultado.etiqueta, /^[0-9A-F]{32}$/, 'a etiqueta nova guarda o código inteiro');
+          assert.strictEqual(curto.length, 8);
+          assert.ok(resultado.etiqueta.endsWith(curto), 'o lote da lista é o que sai no papel');
+        } else {
+          assert.strictEqual(curto, resultado.etiqueta, 'o lote legado aparece inteiro, igual à etiqueta');
+        }
       });
     }
   }

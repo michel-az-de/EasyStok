@@ -156,7 +156,7 @@ module.exports = function ({ test, sandbox, runInSandbox, assert }) {
       const naAbertura = subtitulo.textContent;
       agora = new RealDate(2026, 9, 9, 0, 0, 10).getTime();
       await capturando(() => runInSandbox('confirmProduction()'));
-      r = JSON.parse(runInSandbox(`JSON.stringify({ codigo: codigoDoLote(batches[batches.length - 1]),
+      r = JSON.parse(runInSandbox(`JSON.stringify({ codigo: loteImpresso(codigoDoLote(batches[batches.length - 1])),
                                                     lote: batches[batches.length - 1].lote })`));
       r.naAbertura = naAbertura;
     } finally {
