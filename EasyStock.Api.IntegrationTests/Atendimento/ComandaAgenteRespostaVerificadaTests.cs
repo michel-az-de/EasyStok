@@ -304,7 +304,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         if (consultar)
         {
             resultado.Escalou.Should().BeFalse();
-            mensagens.Should().ContainSingle().Which.Should().Contain("Comanda").And.Contain("15,00").And.NotContain("{");
+            mensagens.Should().ContainSingle().Which.Should().Contain("Seu pedido #").And.Contain("15,00").And.NotContain("{");
             mensagens.Single().Should().Contain("das 09:00 às 12:00").And.NotContain("09:00.");
         }
         else
