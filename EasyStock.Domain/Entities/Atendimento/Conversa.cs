@@ -200,7 +200,8 @@ public class Conversa
     /// #3651: visitante do chat do site cujo telefone já tinha cadastro. O vínculo fica em revisão e sem cliente, mas o
     /// Assistente atende sem os dados do cadastro. Em qualquer outro caso a revisão de vínculo continua barrando.
     /// </summary>
-    public bool ConferenciaDeVisitanteDoSite => Canal == CanalConversa.ChatSite && VinculoEmRevisao && ClienteId is null;
+    public bool ConferenciaDeVisitanteDoSite => Canal == CanalConversa.ChatSite && VinculoEmRevisao && ClienteId is null
+        && ClienteAnteriorId is null; // cliente retirado pelo console: o histórico é de outra pessoa, segue barrando
 
     public void ExigirConferenciaCliente()
     {

@@ -81,4 +81,16 @@ public sealed class ConversaVinculoClienteTests
         var comCliente = Conversa.Abrir(empresa, "sessao-2", DateTime.UtcNow, "Visitante", Guid.NewGuid(), CanalConversa.ChatSite);
         comCliente.ConferenciaDeVisitanteDoSite.Should().BeFalse();
     }
+
+    [Fact]
+    public void ConferenciaDeVisitanteDoSite_ClienteRetiradoPeloConsole_ContinuaBarrando()
+    {
+        // #3651: "retirar" no console deixa o mesmo estado (revisão, sem cliente), mas o histórico é de outra pessoa.
+        var site = Conversa.Abrir(Guid.NewGuid(), "sessao-3", DateTime.UtcNow, "Visitante", Guid.NewGuid(), CanalConversa.ChatSite);
+        site.CorrigirVinculoCliente(null, site.VinculoRevisao);
+
+        site.VinculoEmRevisao.Should().BeTrue();
+        site.ClienteId.Should().BeNull();
+        site.ConferenciaDeVisitanteDoSite.Should().BeFalse("troca de cliente pelo console continua barrando o Assistente");
+    }
 }
