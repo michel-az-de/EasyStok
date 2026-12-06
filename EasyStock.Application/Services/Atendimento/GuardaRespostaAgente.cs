@@ -14,10 +14,12 @@ namespace EasyStock.Application.Services.Atendimento;
 public static partial class GuardaRespostaAgente
 {
     private const int MaximoQuantidade = 50;
-    // Soma de preços (#3449, F1): no máximo 6 preços distintos da ferramenta (os 6 primeiros que couberem no valor) e total até
-    // R$ 10.000,00. A programação dinâmica é uma tabela de centavos com no máximo 6 x 6 fatias binárias (quantidade 0 a 50
-    // por preço), ou seja, ~36 passadas sobre 1 milhão de posições no pior caso, e só roda quando o valor não é um preço nem múltiplo.
-    private const int MaximoPrecosNaSoma = 6;
+    // Soma de preços (#3449, F1): só entram os itens cujo NOME está na resposta, ligado ao preço na saída da ferramenta
+    // ({"nome":"X","preco":"R$ 84,00"}): no máximo 4 itens (os 4 primeiros pela ordem em que aparecem no texto, determinístico),
+    // quantidade 0 a 20 por item, total até R$ 10.000. A tabela de centavos tem no máximo 4 x 5 fatias binárias, e como o valor
+    // sem nome de item nunca chega aqui, o pior caso real é 4 itens e alvo de poucas centenas de reais.
+    private const int MaximoItensNaSoma = 4;
+    private const int MaximaQuantidadeNaSoma = 20;
     private const int TetoDaSomaEmCentavos = 1_000_000;
     // Revisão da #3379: taxa ou troco pequeno (R$ 1, R$ 0,50) não vira base de qualquer valor redondo.
     private const decimal PrecoMinimoMultiplo = 5m;
@@ -72,7 +74,8 @@ public static partial class GuardaRespostaAgente
             var valor = Reais(m);
             // #3379: preço da ferramenta vezes quantidade inteira (2 a 50) é o total da conta, não valor inventado.
             if (!valores.Contains(valor) && !valores.Any(v => v >= PrecoMinimoMultiplo && valor % v == 0 && valor / v is >= 2 and <= MaximoQuantidade)
-                && !ESomaDePrecos(valor, valores))
+                && !ESomaDePrecos(valor, PrecosDosItensCitados(plano, conhecidas))
+                && !ESomaDosOutrosValores(valor, m, plano, valores))
                 return $"valor {m.Value.Replace("r$", "R$", StringComparison.Ordinal)} sem origem em ferramenta";
         }
 
@@ -100,26 +103,31 @@ public static partial class GuardaRespostaAgente
     private static bool AfirmaAcaoSemFerramenta(string frase, Regex afirmacao, ISet<string> feitas, params string[] ferramentas) =>
         AfirmaSemNegacao(frase, afirmacao) && !ferramentas.Any(f => feitas.Contains(f));
 
+    /// <summary>#3449 (F1): preços, na saída das ferramentas, dos itens cujo nome aparece na resposta, na ordem do texto.</summary>
+    private static List<decimal> PrecosDosItensCitados(string plano, List<string> conhecidas) =>
+        conhecidas.SelectMany(f => ItemComPreco().Matches(f).Cast<Match>())
+            .Select(m => (Nome: m.Groups["nome"].Value.Trim(), Preco: Reais(m)))
+            .Where(i => i.Nome.Length >= 3 && i.Preco >= PrecoMinimoMultiplo)
+            .Select(i => (i.Preco, Posicao: plano.IndexOf(i.Nome, StringComparison.Ordinal)))
+            .Where(i => i.Posicao >= 0)
+            .OrderBy(i => i.Posicao).Select(i => i.Preco).Distinct().Take(MaximoItensNaSoma).ToList();
+
     /// <summary>
-    /// #3449 (F1): o valor é a soma de preços da ferramenta com quantidade inteira de 0 a 50 em cada um (a conta de um pedido com
-    /// itens diferentes). Mesmo piso de <see cref="PrecoMinimoMultiplo"/>, para que troco pequeno não torne tudo alcançável.
+    /// #3449 (F1): o valor é a soma de preços dos itens citados com quantidade inteira de 0 a 20 em cada um (a conta de um pedido
+    /// com itens diferentes). Mesmo piso de <see cref="PrecoMinimoMultiplo"/>, para que troco pequeno não torne tudo alcançável.
     /// </summary>
-    private static bool ESomaDePrecos(decimal valor, IEnumerable<decimal> precos)
+    private static bool ESomaDePrecos(decimal valor, List<decimal> precos)
     {
         var alvo = valor * 100;
-        if (alvo != decimal.Truncate(alvo) || alvo is <= 0 or > TetoDaSomaEmCentavos) return false;
+        if (precos.Count == 0 || alvo != decimal.Truncate(alvo) || alvo is <= 0 or > TetoDaSomaEmCentavos) return false;
         var alvoCentavos = (int)alvo;
-
-        var centavos = precos.Where(p => p >= PrecoMinimoMultiplo && p * 100 == decimal.Truncate(p * 100) && p * 100 <= alvoCentavos)
-            .Select(p => (int)(p * 100)).Distinct().Take(MaximoPrecosNaSoma).ToList();
-        if (centavos.Count < 2) return false;
 
         var alcancavel = new bool[alvoCentavos + 1];
         alcancavel[0] = true;
-        foreach (var preco in centavos)
+        foreach (var preco in precos.Where(p => p * 100 == decimal.Truncate(p * 100) && p * 100 <= alvoCentavos).Select(p => (int)(p * 100)))
         {
-            // Fatias binárias (1, 2, 4, ... e o resto) cobrem toda quantidade de 0 a MaximoQuantidade sem repetir o item.
-            for (int fatia = 1, restante = MaximoQuantidade; restante > 0; restante -= fatia, fatia *= 2)
+            // Fatias binárias (1, 2, 4, ... e o resto) cobrem toda quantidade de 0 a MaximaQuantidadeNaSoma sem repetir o item.
+            for (int fatia = 1, restante = MaximaQuantidadeNaSoma; restante > 0; restante -= fatia, fatia *= 2)
             {
                 var passo = Math.Min(fatia, restante) * (long)preco;
                 if (passo > alvoCentavos) break;
@@ -128,6 +136,17 @@ public static partial class GuardaRespostaAgente
             }
         }
         return alcancavel[alvoCentavos];
+    }
+
+    /// <summary>
+    /// #3449 (F1): o total é a soma dos outros valores da mesma resposta (linhas de subtotal), todos eles com origem em ferramenta
+    /// (preço, múltiplo ou soma de itens citados). Exige ao menos dois outros valores.
+    /// </summary>
+    private static bool ESomaDosOutrosValores(decimal valor, Match atual, string plano, HashSet<decimal> valores)
+    {
+        var outros = Valor().Matches(plano).Where(o => o.Index != atual.Index).Select(Reais).ToList();
+        return outros.Count >= 2 && outros.Sum() == valor
+            && outros.All(o => valores.Contains(o) || valores.Any(v => v >= PrecoMinimoMultiplo && o % v == 0 && o / v is >= 2 and <= MaximoQuantidade));
     }
 
     private static decimal Reais(Match m)
@@ -231,8 +250,12 @@ public static partial class GuardaRespostaAgente
     private static partial Regex TaxaCalculada();
 
     // #3449 (F4): o robô não volta a falar sozinho; "já te confirmo" e "a equipe responde" prometem um retorno que ninguém cumpre.
-    [GeneratedRegex(@"\bja(\s+ja)?\s+(te|lhe)\s+(confirmo|respondo|retorno|aviso|falo)\b|\b(te|lhe)\s+(retorno|respondo)\s+(em|daqui|logo)\b|\b(equipe|dona|atendente|responsavel)\s+(responde|retorna|confirma)\b")]
+    // "já te aviso que o frete é..." e "a dona confirma" (condição do pedido) são conversa; "que" depois do verbo exclui o anúncio.
+    [GeneratedRegex(@"\bja(\s+ja)?\s+(te|lhe)\s+(confirmo|respondo|retorno)\b(?!\s+que\b)|\b(te|lhe)\s+(retorno|respondo)\s+(em|daqui|logo)\b|\b(equipe|atendente)\s+(responde|retorna)\b")]
     private static partial Regex RetornoPrometido();
+
+    [GeneratedRegex(@"""nome""\s*:\s*""(?<nome>[^""]+)""[^{}]*?""preco""\s*:\s*""r\$\s*(?<valor>\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)""")]
+    private static partial Regex ItemComPreco();
 
     [GeneratedRegex(@"\b(nao|nunca)\b")]
     private static partial Regex Nao();

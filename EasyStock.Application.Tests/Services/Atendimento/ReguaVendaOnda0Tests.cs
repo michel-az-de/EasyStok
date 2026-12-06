@@ -24,25 +24,57 @@ public class ReguaVendaOnda0Tests
     public void F1_TotalDeQuantidadeInteiraDoMesmoItemPassa() =>
         Avaliar("Dois quilos de ravioli ficam R$ 168,00.", """{"preco":"R$ 84,00"}""").Should().BeNull();
 
-    // F1: a soma de itens diferentes, todos da ferramenta, com quantidades inteiras de 1 a 50, é conta da ferramenta.
-    [Theory]
-    [InlineData("O total fica R$ 122,00.")] // 84 + 38
-    [InlineData("O total fica R$ 244,00.")] // 2 x 84 + 2 x 38
-    [InlineData("O total fica R$ 206,00.")] // 2 x 84 + 38
-    public void F1_SomaDeItensDiferentesDaFerramentaPassa(string texto) =>
-        Avaliar(texto, """{"preco":"R$ 84,00"}""", """{"preco":"R$ 38,00"}""").Should().BeNull();
+    private const string Ravioli = """{"nome":"Ravioli","preco":"R$ 84,00"}""";
+    private const string Lasanha = """{"nome":"Lasanha","preco":"R$ 38,00"}""";
 
-    // F1, negativo: soma que não fecha com nenhuma combinação, ou valor sem origem, continua barrado.
+    // F1: a soma de itens diferentes da ferramenta, com os nomes na resposta, é conta da ferramenta.
     [Theory]
-    [InlineData("O total fica R$ 123,00.")]
-    [InlineData("O total fica R$ 245,00.")]
-    [InlineData("O total fica R$ 9.999,00.")]
-    public void F1_ValorQueNaoFechaComOsPrecosDaFerramentaEBarrado(string texto) =>
-        Avaliar(texto, """{"preco":"R$ 84,00"}""", """{"preco":"R$ 38,00"}""").Should().Contain("sem origem em ferramenta");
+    [InlineData("2 kg de ravioli e 2 lasanhas: total R$ 244,00.")] // 2 x 84 + 2 x 38 (caso real do diagnóstico)
+    [InlineData("Ravioli e lasanha juntos ficam R$ 122,00.")] // 84 + 38
+    [InlineData("Ravioli em dobro e uma lasanha: R$ 206,00.")] // 2 x 84 + 38
+    public void F1_SomaDeItensDaRespostaPassa(string texto) => Avaliar(texto, Ravioli, Lasanha).Should().BeNull();
+
+    // F1, negativo: soma que não fecha, soma sem os nomes dos itens e valor sem origem continuam barrados.
+    [Theory]
+    [InlineData("Ravioli e lasanha ficam R$ 123,00.")]
+    [InlineData("Ravioli e lasanha ficam R$ 9.999,00.")]
+    [InlineData("O total fica R$ 122,00.")]
+    [InlineData("O total fica R$ 244,00.")]
+    public void F1_ValorQueNaoFechaComOsItensCitadosEBarrado(string texto) =>
+        Avaliar(texto, Ravioli, Lasanha).Should().Contain("sem origem em ferramenta");
 
     [Fact]
     public void F1_SomaSemPrecoDeFerramentaEBarrada() =>
-        Avaliar("O total fica R$ 244,00.").Should().Contain("sem origem em ferramenta");
+        Avaliar("Ravioli e lasanha: R$ 244,00.").Should().Contain("sem origem em ferramenta");
+
+    // F1: o total que é a soma dos subtotais da mesma resposta passa (linhas de subtotal já aprovadas pela guarda).
+    [Fact]
+    public void F1_TotalIgualASomaDosSubtotaisDaRespostaPassa() =>
+        Avaliar("São 2 kg a R$ 168,00 e 2 lasanhas a R$ 76,00, total R$ 244,00.", Ravioli, Lasanha).Should().BeNull();
+
+    [Fact]
+    public void F1_TotalQueNaoFechaComOsSubtotaisEBarrado() =>
+        Avaliar("São 2 kg a R$ 168,00 e 2 lasanhas a R$ 76,00, total R$ 250,00.", Ravioli, Lasanha).Should().Contain("sem origem em ferramenta");
+
+    // F1, simulação: cardápio sorteado de 26 itens (R$ 15 a 120), resposta sem nome de item, valor inventado de R$ 20 a 300.
+    // Mede só o que a soma acrescenta: os múltiplos de um preço (#3379, regra anterior, aceita ~38% sozinha) ficam fora do sorteio.
+    [Fact]
+    public void F1_ValorInventadoSemNomeDeItemQuaseNuncaPassa()
+    {
+        var sorteio = new Random(3449);
+        var cardapio = Enumerable.Range(0, 26).Select(i => $$"""{"nome":"Prato{{(char)('A' + i)}}x","preco":"R$ {{sorteio.Next(15, 121)}},00"}""").ToArray();
+        var precos = cardapio.Select(c => int.Parse(c.Split("R$ ")[1].Split(',')[0])).ToArray();
+        var aceitos = 0;
+        const int tentativas = 1000;
+        for (var i = 0; i < tentativas; i++)
+        {
+            int valor;
+            do valor = sorteio.Next(20, 301);
+            while (precos.Any(p => p >= 5 && valor % p == 0 && valor / p is >= 2 and <= 50) || precos.Contains(valor));
+            if (Avaliar($"O total fica R$ {valor},00.", cardapio) is null) aceitos++;
+        }
+        (aceitos / (double)tentativas).Should().BeLessThan(0.05);
+    }
 
     // F2: frete combinado que a ferramenta confirmou passa. Ativo.
     [Fact]
@@ -85,11 +117,19 @@ public class ReguaVendaOnda0Tests
     [InlineData("Te retorno em instantes.")]
     public void F4_PromessaDeRetornoEBarrada(string texto) => Avaliar(texto).Should().NotBeNull();
 
+    [Fact]
+    public void F4_JaTeAvisoQueOFreteENaoEPromessa() =>
+        Avaliar("Já te aviso que o frete para o seu CEP é R$ 10,00.", """{"taxaEntrega":"R$ 10,00"}""").Should().BeNull();
+
     // F4, negativo: frases legítimas não são barradas.
     [Theory]
     [InlineData("Pode me confirmar o endereço?")]
     [InlineData("Confirmo que o ravioli é de queijo.")]
     [InlineData("Me responde com o CEP, por favor.")]
     [InlineData("A equipe não responde por aqui.")]
+    [InlineData("A encomenda sai depois que a dona confirma o pagamento.")]
+    [InlineData("Qual horário fica melhor para você?")]
+    [InlineData("Temos ravioli de queijo e de carne.")]
+    [InlineData("Me diz o endereço completo, por favor.")]
     public void F4_FraseLegitimaNaoEBarrada(string texto) => Avaliar(texto).Should().BeNull();
 }
