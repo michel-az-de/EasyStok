@@ -1,4 +1,5 @@
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Exceptions;
 using FluentAssertions;
 
@@ -61,5 +62,23 @@ public sealed class ConversaVinculoClienteTests
         var troca = () => conversa.CorrigirVinculoCliente(Guid.NewGuid(), 0);
         troca.Should().Throw<RegraDeDominioVioladaException>();
         conversa.VinculoRevisao.Should().Be(0);
+    }
+
+    [Fact]
+    public void ConferenciaDeVisitanteDoSite_SoNoSiteEmRevisaoSemCliente()
+    {
+        // #3651: o mesmo predicado decide o portão do Assistente e a proteção do turno.
+        var empresa = Guid.NewGuid();
+        var site = Conversa.Abrir(empresa, "sessao-1", DateTime.UtcNow, "Visitante", canal: CanalConversa.ChatSite);
+        site.ConferenciaDeVisitanteDoSite.Should().BeFalse("sem revisão pendente");
+        site.ExigirConferenciaCliente();
+        site.ConferenciaDeVisitanteDoSite.Should().BeTrue();
+
+        var whatsApp = Conversa.Abrir(empresa, "5511999990001", DateTime.UtcNow);
+        whatsApp.ExigirConferenciaCliente();
+        whatsApp.ConferenciaDeVisitanteDoSite.Should().BeFalse("WhatsApp em revisão continua barrando");
+
+        var comCliente = Conversa.Abrir(empresa, "sessao-2", DateTime.UtcNow, "Visitante", Guid.NewGuid(), CanalConversa.ChatSite);
+        comCliente.ConferenciaDeVisitanteDoSite.Should().BeFalse();
     }
 }

@@ -98,17 +98,32 @@ public class ChatSiteAssistenteTests
         await _conversas.DidNotReceive().AddMensagemAsync(Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema), Arg.Any<CancellationToken>());
     }
 
-    [Theory]
-    [InlineData("conferencia")]
-    [InlineData("equipe")]
-    public async Task ConversaQueOAssistenteNaoAtende_RecebeConfirmacaoESemTurno(string situacao)
+    [Fact]
+    public async Task ConferenciaDeVisitanteDoSite_EnfileiraTurnoESemConfirmacaoAutomatica()
+    {
+        // #3651: conferência do site não barra o Assistente; sem a confirmação "Recebemos sua mensagem" e com turno.
+        LigarAssistente();
+        var token = SessaoValida();
+        await Enviar().ExecuteAsync(Slug, token, "oi");
+        var conversa = _criadas.Single();
+        conversa.ExigirConferenciaCliente();
+        _fila.ClearReceivedCalls();
+        _conversas.ClearReceivedCalls();
+
+        await Enviar().ExecuteNaConversaAsync(Slug, token, "alguem ai?", conversa.Id);
+
+        await _fila.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+        await _conversas.DidNotReceive().AddMensagemAsync(Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ConversaAssumidaPelaEquipe_RecebeConfirmacaoESemTurno()
     {
         LigarAssistente();
         var token = SessaoValida();
         await Enviar().ExecuteAsync(Slug, token, "oi");
         var conversa = _criadas.Single();
-        if (situacao == "conferencia") conversa.ExigirConferenciaCliente();
-        else conversa.Escalar(DateTime.UtcNow, "cliente pediu a dona");
+        conversa.Escalar(DateTime.UtcNow, "cliente pediu a dona");
         _fila.ClearReceivedCalls();
         _conversas.ClearReceivedCalls();
 

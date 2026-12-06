@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -31,6 +32,7 @@ public class ChatSiteIdentificacaoClienteTests
     private readonly IEscaladorConversa _escalador = Substitute.For<IEscaladorConversa>();
     private readonly INotificadorService _notificador = Substitute.For<INotificadorService>();
     private readonly List<Conversa> _criadas = [];
+    private readonly List<string> _payloads = [];
     private readonly AcessoChatSite _acesso;
 
     public ChatSiteIdentificacaoClienteTests()
@@ -50,6 +52,8 @@ public class ChatSiteIdentificacaoClienteTests
             .Returns(ci => _criadas.FirstOrDefault(c => c.Id == ci.ArgAt<Guid>(1)));
         _uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<Conversa>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<Func<CancellationToken, Task<Conversa>>>()(ci.Arg<CancellationToken>()));
+        _notificador.When(n => n.EnfileirarEventoAsync(Arg.Any<TipoEventoNotificacao>(), Arg.Any<Guid>(), Arg.Any<string>(),
+            Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>())).Do(ci => _payloads.Add(ci.ArgAt<string>(2)));
         _escalador.When(e => e.EscalarAsync(Arg.Any<Guid>(), Arg.Any<Conversa>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()))
             .Do(ci => ci.Arg<Conversa>().Escalar(ci.Arg<DateTime>(), ci.Arg<string>()));
     }
@@ -63,10 +67,27 @@ public class ChatSiteIdentificacaoClienteTests
     }
 
     private IdentificarVisitanteChatSiteUseCase Sut() => new(_acesso, _conversas, _uow, Substitute.For<IOperacaoEventPublisher>(),
-        new ConversaChatSiteService(_conversas, _uow, _sessoes),
+        new ConversaChatSiteService(_conversas, _uow, _sessoes, configuracoes: AssistenteLigado(), llm: LlmDisponivel()),
         new IdentificarClientePorTelefoneUseCase(_clientes, Substitute.For<IClienteStorefrontRepository>(),
             Substitute.For<IVinculoClienteConversaRepository>(), NullLogger<IdentificarClientePorTelefoneUseCase>.Instance),
-        _consentimentos, _escalador, _notificador);
+        _consentimentos, _notificador);
+
+    // #3651: com o Assistente atendendo, a conversa nasce no automático e a conferência não a tira de lá.
+    private IConfiguracaoAtendimentoRepository AssistenteLigado()
+    {
+        var configuracao = ConfiguracaoAtendimento.CriarPadrao(_loja.EmpresaId);
+        configuracao.Ativo = true;
+        var repo = Substitute.For<IConfiguracaoAtendimentoRepository>();
+        repo.GetOrDefaultAsync(_loja.EmpresaId).Returns(configuracao);
+        return repo;
+    }
+
+    private static IAgenteLlmClient LlmDisponivel()
+    {
+        var llm = Substitute.For<IAgenteLlmClient>();
+        llm.DisponivelAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
+        return llm;
+    }
 
     private static IdentificacaoVisitanteInput Formulario() => new("Maria Souza", "(11) 98765-4321", "maria@exemplo.com", true);
 
@@ -106,7 +127,7 @@ public class ChatSiteIdentificacaoClienteTests
     }
 
     [Fact]
-    public async Task TelefoneDeCadastroExistente_NaoLigaClienteExigeConferenciaEEscala()
+    public async Task TelefoneDeCadastroExistente_NaoLigaClienteExigeConferenciaSemEscalarEAvisaEquipe()
     {
         var existente = ClienteEntity.Criar(_loja.EmpresaId, "Outra Pessoa");
         existente.Telefone = "+5511987654321";
@@ -118,9 +139,12 @@ public class ChatSiteIdentificacaoClienteTests
         var conversa = _criadas.Should().ContainSingle().Subject;
         conversa.ClienteId.Should().BeNull("o telefone digitado não prova quem é o visitante");
         conversa.VinculoEmRevisao.Should().BeTrue();
-        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
-        await _escalador.Received(1).EscalarAsync(_loja.EmpresaId, conversa, IdentificarVisitanteChatSiteUseCase.MotivoConferencia,
-            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+        // #3651: o Assistente atende sem os dados do cadastro; a equipe só é avisada, a conversa não sai do automático.
+        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
+        await _notificador.Received(1).EnfileirarEventoAsync(Arg.Any<TipoEventoNotificacao>(), _loja.EmpresaId, Arg.Any<string>(),
+            Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        _payloads.Should().ContainSingle().Which.Should().Contain("confira a pessoa antes de atender");
         await _clientes.DidNotReceiveWithAnyArgs().AddAsync(default!);
         await _consentimentos.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }

@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 using Microsoft.Extensions.Options;
 
 namespace EasyStock.Application.Tests.Services.Atendimento;
@@ -219,5 +220,26 @@ public class PortoesDoAssistenteEtapasTests
         await _equipe.Received(1).EhInscritoAsync(_empresaId, WaId, origem.Token);
         await _conversas.Received(1).ContarRespostasDoAgenteDesdeAsync(_empresaId, _conversa.Id, Agora.AddHours(-1), origem.Token);
         await _turnos.Received(1).SomarAsync(_empresaId, Arg.Any<DateTime>(), Arg.Any<DateTime>(), origem.Token);
+    }
+
+    [Fact]
+    public void Vinculo_ConferenciaDeVisitanteDoSite_Passa()
+    {
+        // #3651: o Assistente atende o visitante do site em conferência, sem os dados do cadastro.
+        var site = Conversa.Abrir(_empresaId, "sessao-1", Agora.AddMinutes(-1), "Visitante", canal: CanalConversa.ChatSite);
+        site.ExigirConferenciaCliente();
+
+        var vinculo = PortoesDoAssistente.DaConversa(site, Agora).Single(e => e.Codigo == PortoesDoAssistente.Vinculo);
+
+        vinculo.Barra.Should().BeFalse();
+        vinculo.Detalhe.Should().Contain("Cadastro em conferência");
+    }
+
+    [Fact]
+    public void Vinculo_ConferenciaNoWhatsApp_ContinuaBarrando()
+    {
+        _conversa.ExigirConferenciaCliente();
+
+        PortoesDoAssistente.DaConversa(_conversa, Agora).Single(e => e.Codigo == PortoesDoAssistente.Vinculo).Barra.Should().BeTrue();
     }
 }

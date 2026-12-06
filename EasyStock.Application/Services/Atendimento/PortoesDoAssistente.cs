@@ -116,9 +116,12 @@ public sealed class PortoesDoAssistente(
                     : $"A equipe atende esta conversa ({conversa.MotivoEscalada}). Devolva ao Assistente para ele voltar."),
             _ => EtapaAssistente.Barrou(Situacao, "Quem atende", "Conversa concluída. A próxima mensagem abre outra."),
         },
-        conversa.VinculoEmRevisao
-            ? EtapaAssistente.Barrou(Vinculo, "Cadastro da conversa", "A troca de cliente desta conversa está em revisão.")
-            : EtapaAssistente.Passou(Vinculo, "Cadastro da conversa", "Sem revisão de cadastro pendente."),
+        // #3651: conferência de visitante do site não barra: o Assistente atende sem os dados do cadastro.
+        conversa.ConferenciaDeVisitanteDoSite
+            ? EtapaAssistente.Passou(Vinculo, "Cadastro da conversa", "Cadastro em conferência: o Assistente atende sem os dados do cadastro.")
+            : conversa.VinculoEmRevisao
+                ? EtapaAssistente.Barrou(Vinculo, "Cadastro da conversa", "A troca de cliente desta conversa está em revisão.")
+                : EtapaAssistente.Passou(Vinculo, "Cadastro da conversa", "Sem revisão de cadastro pendente."),
         conversa.DentroDaJanela(agora)
             ? EtapaAssistente.Passou(Janela, "Janela de 24 h", "O cliente escreveu nas últimas 24 h.")
             : EtapaAssistente.Barrou(Janela, "Janela de 24 h",
