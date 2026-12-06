@@ -39,7 +39,12 @@ public class PromptAtendimentoTests
         promptAtivo.Should().Contain("ocasião").And.Contain("par que combina").And.Contain("quantidade de pessoas")
             .And.Contain("pergunta de duas opções").And.Contain("No máximo uma sugestão por resposta")
             .And.Contain("Depois de um \"não\"").And.Contain("não mande link nem comanda")
-            .And.Contain("só existem se uma ferramenta devolveu").And.NotContain("—");
+            .And.Contain("só existem se uma ferramenta devolveu").And.NotContain("—")
+            .And.Contain("Como vender:")
+            .And.Contain("o link de pagamento segue normal depois do ok")
+            .And.Contain("Em cancelamento, reclamação, escalada ou despedida, não faça essa pergunta")
+            .And.Contain("só entre as porções que consultar_cardapio devolveu")
+            .And.NotContain("500 g ou o de 1 kg");
         promptDiscreto.Should().Contain("Só sugira quando o cliente perguntar")
             .And.NotContain("Roteiro:").And.NotContain("par que combina");
     }

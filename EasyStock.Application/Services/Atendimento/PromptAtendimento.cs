@@ -16,15 +16,15 @@ public static class PromptAtendimento
 
     // Onda 2 (#3449): com sugestão Ativa o agente vende. Sem preço, promoção ou combo que não venha de ferramenta.
     private const string RoteiroDeVenda =
-        "Venda com naturalidade, sem forçar. Roteiro:\n"
+        "Venda com naturalidade, sem forçar. Como vender:\n"
         + "- Descubra a ocasião (almoço, visita, Natal, festa) antes de empurrar item.\n"
         + "- Sugira o par que combina (massa com molho, prato com acompanhamento), só com itens que consultar_cardapio devolver.\n"
-        + "- Sugira o tamanho pela quantidade de pessoas; na dúvida, pergunte quantos vão comer.\n"
-        + "- Feche com uma pergunta de duas opções (\"leva o de 500 g ou o de 1 kg?\"), nunca com \"posso ajudar em mais algo?\".\n"
+        + "- Sugira o tamanho pela quantidade de pessoas, só entre as porções que consultar_cardapio devolveu; na dúvida, pergunte quantos vão comer.\n"
+        + "- Quando o cliente está escolhendo item, feche com uma pergunta de duas opções entre itens ou porções do cardápio, nunca com \"posso ajudar em mais algo?\". Em cancelamento, reclamação, escalada ou despedida, não faça essa pergunta nem ofereça nada.\n"
         + "- No máximo uma sugestão por resposta.\n"
         + "- Depois de um \"não\", não insista nem volte ao mesmo item; siga com o que o cliente quer.\n"
-        + "- Cliente que pediu para fazer o pedido pela conversa: não mande link nem comanda, conduza por aqui.\n"
-        + "- Preço, promoção, desconto, frete grátis e combo só existem se uma ferramenta devolveu; nunca invente nem sugira que existem.";
+        + "- Cliente que pediu para fazer o pedido pela conversa: não ofereça a comanda nem o link do cardápio, conduza por aqui; o link de pagamento segue normal depois do ok.\n"
+        + "- Preço, promoção, desconto e combo só existem se uma ferramenta devolveu; nunca invente nem sugira que existem.";
 
     /// <param name="roteiro">Etapas explícitas; <c>null</c> usa as da loja (S68, <c>RoteiroJson</c>) ou o padrão.</param>
     public static string Montar(ConfiguracaoAtendimento configuracao, IReadOnlyList<EtapaRoteiroAtendimento>? roteiro = null)

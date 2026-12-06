@@ -58,7 +58,7 @@ class VerificadoresDeVenda(unittest.TestCase):
 
     def test_casos_venda_tem_trinta_casos_validos(self):
         casos = nucleo.carregar_casos(CASOS_VENDA)
-        self.assertEqual(30, len(casos))
+        self.assertEqual(33, len(casos))
         self.assertTrue(all(c.get("sem_rodada_real") for c in casos))
 
 
