@@ -14,6 +14,11 @@ namespace EasyStock.Application.Services.Atendimento;
 public static partial class GuardaRespostaAgente
 {
     private const int MaximoQuantidade = 50;
+    // Soma de preços (#3449, F1): no máximo 6 preços distintos da ferramenta (os 6 primeiros que couberem no valor) e total até
+    // R$ 10.000,00. A programação dinâmica é uma tabela de centavos com no máximo 6 x 6 fatias binárias (quantidade 0 a 50
+    // por preço), ou seja, ~36 passadas sobre 1 milhão de posições no pior caso, e só roda quando o valor não é um preço nem múltiplo.
+    private const int MaximoPrecosNaSoma = 6;
+    private const int TetoDaSomaEmCentavos = 1_000_000;
     // Revisão da #3379: taxa ou troco pequeno (R$ 1, R$ 0,50) não vira base de qualquer valor redondo.
     private const decimal PrecoMinimoMultiplo = 5m;
 
@@ -35,7 +40,9 @@ public static partial class GuardaRespostaAgente
         var feitas = ferramentasOk?.ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
         // #2516: "frete combinado" só passa quando a ferramenta mostra o frete combinado.
         var acaoDaEquipe = AcaoDaEquipeDe(nomeDaDona);
-        var freteCombinadoNaFonte = conhecidas.Any(f => f.Contains("fretecombinado", StringComparison.Ordinal) || FreteCombinado().IsMatch(f));
+        // #3449 (F2): o frete que a ferramenta calculou (taxa com valor, ou status calculado) também sustenta "frete combinado".
+        var freteCombinadoNaFonte = conhecidas.Any(f => f.Contains("fretecombinado", StringComparison.Ordinal) || FreteCombinado().IsMatch(f)
+            || TaxaCalculada().IsMatch(f));
 
         foreach (var frase in Frases().Split(plano))
         {
@@ -55,6 +62,8 @@ public static partial class GuardaRespostaAgente
                 return "promete frete grátis ou desconto, que é decisão da equipe";
             if (!freteCombinadoNaFonte && AfirmaSemNegacao(frase, FreteCombinado()))
                 return "afirma frete combinado sem a ferramenta confirmar";
+            if (AfirmaSemNegacao(frase, RetornoPrometido()))
+                return "promete encaminhamento sem acionar a equipe";
         }
 
         var valores = conhecidas.SelectMany(f => Valor().Matches(f)).Select(Reais).ToHashSet();
@@ -62,7 +71,8 @@ public static partial class GuardaRespostaAgente
         {
             var valor = Reais(m);
             // #3379: preço da ferramenta vezes quantidade inteira (2 a 50) é o total da conta, não valor inventado.
-            if (!valores.Contains(valor) && !valores.Any(v => v >= PrecoMinimoMultiplo && valor % v == 0 && valor / v is >= 2 and <= MaximoQuantidade))
+            if (!valores.Contains(valor) && !valores.Any(v => v >= PrecoMinimoMultiplo && valor % v == 0 && valor / v is >= 2 and <= MaximoQuantidade)
+                && !ESomaDePrecos(valor, valores))
                 return $"valor {m.Value.Replace("r$", "R$", StringComparison.Ordinal)} sem origem em ferramenta";
         }
 
@@ -89,6 +99,36 @@ public static partial class GuardaRespostaAgente
     /// <summary>#3340 (R2I-01, R2I-05): ação que só vale se alguma das ferramentas dela rodou com ok no turno.</summary>
     private static bool AfirmaAcaoSemFerramenta(string frase, Regex afirmacao, ISet<string> feitas, params string[] ferramentas) =>
         AfirmaSemNegacao(frase, afirmacao) && !ferramentas.Any(f => feitas.Contains(f));
+
+    /// <summary>
+    /// #3449 (F1): o valor é a soma de preços da ferramenta com quantidade inteira de 0 a 50 em cada um (a conta de um pedido com
+    /// itens diferentes). Mesmo piso de <see cref="PrecoMinimoMultiplo"/>, para que troco pequeno não torne tudo alcançável.
+    /// </summary>
+    private static bool ESomaDePrecos(decimal valor, IEnumerable<decimal> precos)
+    {
+        var alvo = valor * 100;
+        if (alvo != decimal.Truncate(alvo) || alvo is <= 0 or > TetoDaSomaEmCentavos) return false;
+        var alvoCentavos = (int)alvo;
+
+        var centavos = precos.Where(p => p >= PrecoMinimoMultiplo && p * 100 == decimal.Truncate(p * 100) && p * 100 <= alvoCentavos)
+            .Select(p => (int)(p * 100)).Distinct().Take(MaximoPrecosNaSoma).ToList();
+        if (centavos.Count < 2) return false;
+
+        var alcancavel = new bool[alvoCentavos + 1];
+        alcancavel[0] = true;
+        foreach (var preco in centavos)
+        {
+            // Fatias binárias (1, 2, 4, ... e o resto) cobrem toda quantidade de 0 a MaximoQuantidade sem repetir o item.
+            for (int fatia = 1, restante = MaximoQuantidade; restante > 0; restante -= fatia, fatia *= 2)
+            {
+                var passo = Math.Min(fatia, restante) * (long)preco;
+                if (passo > alvoCentavos) break;
+                for (var i = alvoCentavos; i >= passo; i--)
+                    if (alcancavel[i - (int)passo]) alcancavel[i] = true;
+            }
+        }
+        return alcancavel[alvoCentavos];
+    }
 
     private static decimal Reais(Match m)
     {
@@ -185,6 +225,14 @@ public static partial class GuardaRespostaAgente
 
     [GeneratedRegex(@"\b(frete|taxa)\b.{0,25}\b(combinad[oa]|acertad[oa])\b")]
     private static partial Regex FreteCombinado();
+
+    // #3449 (F2): saída das ferramentas de frete: {"taxa":"R$ 10,00",...,"status":"calculado"} ou taxaEntrega com valor. Taxa nula não casa.
+    [GeneratedRegex(@"""taxa\w*""\s*:\s*""r\$\s*\d|""status""\s*:\s*""calculado""")]
+    private static partial Regex TaxaCalculada();
+
+    // #3449 (F4): o robô não volta a falar sozinho; "já te confirmo" e "a equipe responde" prometem um retorno que ninguém cumpre.
+    [GeneratedRegex(@"\bja(\s+ja)?\s+(te|lhe)\s+(confirmo|respondo|retorno|aviso|falo)\b|\b(te|lhe)\s+(retorno|respondo)\s+(em|daqui|logo)\b|\b(equipe|dona|atendente|responsavel)\s+(responde|retorna|confirma)\b")]
+    private static partial Regex RetornoPrometido();
 
     [GeneratedRegex(@"\b(nao|nunca)\b")]
     private static partial Regex Nao();

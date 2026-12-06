@@ -24,20 +24,44 @@ public class ReguaVendaOnda0Tests
     public void F1_TotalDeQuantidadeInteiraDoMesmoItemPassa() =>
         Avaliar("Dois quilos de ravioli ficam R$ 168,00.", """{"preco":"R$ 84,00"}""").Should().BeNull();
 
-    // F1, defeito: a soma de itens diferentes, todos da ferramenta, é barrada. Onda 1: deve passar (BeNull).
+    // F1: a soma de itens diferentes, todos da ferramenta, com quantidades inteiras de 1 a 50, é conta da ferramenta.
+    [Theory]
+    [InlineData("O total fica R$ 122,00.")] // 84 + 38
+    [InlineData("O total fica R$ 244,00.")] // 2 x 84 + 2 x 38
+    [InlineData("O total fica R$ 206,00.")] // 2 x 84 + 38
+    public void F1_SomaDeItensDiferentesDaFerramentaPassa(string texto) =>
+        Avaliar(texto, """{"preco":"R$ 84,00"}""", """{"preco":"R$ 38,00"}""").Should().BeNull();
+
+    // F1, negativo: soma que não fecha com nenhuma combinação, ou valor sem origem, continua barrado.
+    [Theory]
+    [InlineData("O total fica R$ 123,00.")]
+    [InlineData("O total fica R$ 245,00.")]
+    [InlineData("O total fica R$ 9.999,00.")]
+    public void F1_ValorQueNaoFechaComOsPrecosDaFerramentaEBarrado(string texto) =>
+        Avaliar(texto, """{"preco":"R$ 84,00"}""", """{"preco":"R$ 38,00"}""").Should().Contain("sem origem em ferramenta");
+
     [Fact]
-    public void Defeito_F1_SomaDeItensDiferentesDaFerramentaEBarrada() =>
-        Avaliar("O total fica R$ 244,00.", """{"preco":"R$ 84,00"}""", """{"preco":"R$ 38,00"}""").Should().Contain("sem origem em ferramenta");
+    public void F1_SomaSemPrecoDeFerramentaEBarrada() =>
+        Avaliar("O total fica R$ 244,00.").Should().Contain("sem origem em ferramenta");
 
     // F2: frete combinado que a ferramenta confirmou passa. Ativo.
     [Fact]
     public void F2_FreteCombinadoConfirmadoNaFontePassa() =>
         Avaliar("O frete está combinado.", """{"frete":"combinado: R$ 10,00"}""").Should().BeNull();
 
-    // F2, defeito: o frete calculado pela ferramenta é barrado porque "combinado" não veio na fonte. Onda 1: deve passar.
-    [Fact]
-    public void Defeito_F2_FreteCalculadoPelaFerramentaEBarrado() =>
-        Avaliar("O frete está combinado: R$ 10,00 para o seu CEP.", """{"taxa":"R$ 10,00","zona":"Centro","status":"calculado"}""").Should().Contain("frete combinado");
+    // F2: o frete calculado pela ferramenta (taxa com valor) sustenta "frete combinado". Formato real: taxaEntrega.
+    [Theory]
+    [InlineData("""{"taxa":"R$ 10,00","zona":"Centro","status":"calculado"}""")]
+    [InlineData("""{"dentroDaArea":true,"taxaEntrega":"R$ 10,00","tempoEstimadoMin":40}""")]
+    public void F2_FreteCalculadoPelaFerramentaPassa(string fonte) =>
+        Avaliar("O frete está combinado: R$ 10,00 para o seu CEP.", fonte).Should().BeNull();
+
+    // F2, negativo: sem taxa calculada (fora da área, taxa nula) ou sem fonte, "frete combinado" continua barrado.
+    [Theory]
+    [InlineData("""{"dentroDaArea":false,"taxaEntrega":null}""")]
+    [InlineData("""{"status":"pendente"}""")]
+    public void F2_FreteSemTaxaCalculadaContinuaBarrado(string fonte) =>
+        Avaliar("O frete está combinado.", fonte).Should().Contain("frete combinado");
 
     // F4, defeito: o molde da escalada promete retorno que o robô não cumpre. Onda 1: lista vazia (BeEmpty).
     [Fact]
@@ -52,9 +76,20 @@ public class ReguaVendaOnda0Tests
     [InlineData("Vou encaminhar seu pedido para a equipe.")]
     public void FrasesDePromessaDeEncaminhamentoSaoBarradas(string texto) => Avaliar(texto).Should().NotBeNull();
 
-    // F4, defeito: promessas de retorno passam pela guarda. Onda 1: devem ser barradas (NotBeNull).
+    // F4: promessa de retorno ao cliente é barrada.
     [Theory]
     [InlineData("Já te confirmo o valor e a disponibilidade.")]
     [InlineData("A equipe responde por aqui em instantes.")]
-    public void Defeito_F4_PromessaDeRetornoPassaPelaGuarda(string texto) => Avaliar(texto).Should().BeNull();
+    [InlineData("Já já te respondo.")]
+    [InlineData("A equipe vai responder em breve.")]
+    [InlineData("Te retorno em instantes.")]
+    public void F4_PromessaDeRetornoEBarrada(string texto) => Avaliar(texto).Should().NotBeNull();
+
+    // F4, negativo: frases legítimas não são barradas.
+    [Theory]
+    [InlineData("Pode me confirmar o endereço?")]
+    [InlineData("Confirmo que o ravioli é de queijo.")]
+    [InlineData("Me responde com o CEP, por favor.")]
+    [InlineData("A equipe não responde por aqui.")]
+    public void F4_FraseLegitimaNaoEBarrada(string texto) => Avaliar(texto).Should().BeNull();
 }
