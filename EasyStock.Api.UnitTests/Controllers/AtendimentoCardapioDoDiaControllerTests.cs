@@ -51,7 +51,7 @@ public class AtendimentoItensCardapioControllerTests
     {
         typeof(AtendimentoItensCardapioController).GetCustomAttributes<AuthorizeAttribute>(inherit: true)
             .Select(a => a.Policy).Should().ContainSingle().Which.Should().Be("Operador");
-        foreach (var nome in new[] { "Fora", "Mover", "Incluir", "Editar", "Arquivar", "Validar", "Visivel", "Foto" })
+        foreach (var nome in new[] { "Fora", "Mover", "Incluir", "Editar", "Arquivar", "Validar", "Visivel", "Foto", "RemoverFoto" })
             typeof(AtendimentoItensCardapioController).GetMethod(nome)!.GetCustomAttributes<AuthorizeAttribute>()
                 .Select(a => a.Policy).Should().Contain("Gerente", $"a ação {nome} continua reservada ao Gerente");
     }
@@ -60,6 +60,9 @@ public class AtendimentoItensCardapioControllerTests
     public void FotoDoConsole_ExigeCardapio_SemAfrouxarUploadAdministrativo()
     {
         ModulosConvention.ModulosDe(typeof(AtendimentoItensCardapioController), nameof(AtendimentoItensCardapioController.Foto))
+            .Should().Equal(Modulo.Cardapio);
+        // #3648: tirar a foto da galeria pede o mesmo módulo de quem a põe.
+        ModulosConvention.ModulosDe(typeof(AtendimentoItensCardapioController), nameof(AtendimentoItensCardapioController.RemoverFoto))
             .Should().Equal(Modulo.Cardapio);
         typeof(UploadsController).GetMethod(nameof(UploadsController.UploadFotoCardapioItem))!
             .GetCustomAttributes<AuthorizeAttribute>().Select(a => a.Policy).Should().Equal("Admin");

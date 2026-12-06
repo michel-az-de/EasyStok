@@ -50,8 +50,14 @@ export const enviarFotoDoPrato = (id, arquivo, galeria = false) => {
   return chamarApi(`${ITEM(id)}/foto?galeria=${galeria}`, { metodo: 'POST', formulario })
 }
 
+// #3648: tira uma foto da galeria. `url` é o endereço como a API devolveu em `fotos`, não o de exibição.
+export const removerFotoDoPrato = (id, url) => chamarApi(`${ITEM(id)}/foto/remover`, { metodo: 'POST', corpo: { url } })
+
 // #3508: o produto ligado ao prato, só para ler a ficha técnica (AtributosJson).
 export const obterProdutoDoPrato = (produtoId) => chamarApi(`/api/produtos/${produtoId}?empresaId=${lerSessao()?.empresa?.id}`)
+
+// #3648: cada foto da galeria com o endereço de exibição e o original, na mesma ordem.
+const fotosDaGaleria = (fotos) => (fotos ?? []).map((original) => ({ url: urlDeExibicaoDaFoto(original, API_BASE), original })).filter((f) => f.url)
 
 // Detalhe → valores do formulário (a comanda não traz a ficha: ingredientes e alérgenos).
 export const detalheDaApi = (d) => ({
@@ -61,7 +67,8 @@ export const detalheDaApi = (d) => ({
   preco: d.preco ?? 0,
   foto: urlDeExibicaoDaFoto(d.fotoUrl, API_BASE),
   fotoOriginal: d.fotoUrl ?? null,
-  fotos: (d.fotos ?? []).map((url) => urlDeExibicaoDaFoto(url, API_BASE)).filter(Boolean),
+  fotos: fotosDaGaleria(d.fotos).map((f) => f.url),
+  fotosOriginais: fotosDaGaleria(d.fotos).map((f) => f.original),
   produtoId: d.produtoId ?? null,
   descricao: d.descricao ?? '',
   ingredientes: d.ingredientes ?? '',

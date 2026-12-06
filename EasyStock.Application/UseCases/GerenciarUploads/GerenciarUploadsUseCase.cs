@@ -223,6 +223,30 @@ public sealed class GerenciarUploadsUseCase(
     }
 
     /// <summary>
+    /// #3648: tira uma foto da galeria do prato. O arquivo fica no storage: upload e Banco de imagens gravam na
+    /// mesma pasta do prato e a publicação do acervo guarda a URL da capa anterior. URL que não está na galeria
+    /// não grava nada (remoção idempotente). Mesmo escopo de tenant do upload.
+    /// </summary>
+    public async Task RemoverFotoGaleriaCardapioItemAsync(
+        Guid empresaId, Guid itemId, string url, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            throw new UseCaseValidationException("Informe a foto a remover.");
+
+        var storefront = await storefrontRepository.GetByEmpresaAsync(empresaId, cancellationToken)
+            ?? throw new UseCaseValidationException("Sua vitrine ainda nao foi criada.");
+
+        var item = await cardapioItemRepository.GetByIdAndScopeAsync(storefront.Id, itemId, empresaId, cancellationToken)
+            ?? throw new CardapioItemNaoEncontradoException(storefront.Id, itemId);
+
+        if (!item.RemoverFotoGaleria(url)) return;
+
+        await cardapioItemRepository.UpdateAsync(item, cancellationToken);
+        await unitOfWork.CommitAsync();
+        cardapioPublico?.Invalidar(storefront.Slug); // #2002: o menu público deixa de mostrar a foto na hora.
+    }
+
+    /// <summary>
     /// Imagem que a dona manda pelo console para o cliente (S07). Mesma validação e otimização das
     /// demais; fica pública porque a Meta busca a imagem pela URL (<c>image.link</c> HTTPS).
     /// Não persiste nada: quem chama grava a mensagem com a chave.

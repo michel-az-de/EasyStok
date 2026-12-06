@@ -23,6 +23,8 @@ public sealed record DefinirArquivadoItemRequest(bool Arquivado);
 
 public sealed record MoverItemRequest(DirecaoMover Direcao);
 
+public sealed record RemoverFotoItemRequest(string Url);
+
 /// <summary>
 /// Itens do cardápio pelo console (#1241, F11). Decisão do Felipe (08/10/2026): incluir, editar e
 /// tirar item exigem Gerente; o dia e o saldo ficam com o Operador
@@ -90,6 +92,20 @@ public class AtendimentoItensCardapioController(
             return DataOk(await uploads.UploadFotoCardapioItemAsync(
                 currentUser.EmpresaId, itemId, file.FileName, file.ContentType, buffer.ToArray(), ct, galeria,
                 sincronizarCapaGaleria: true));
+        });
+
+    [SwaggerOperation(Summary = "Remove a photo from the menu item gallery (idempotent; the file is kept)",
+        Description = "url é a foto como veio em fotos. Se era a capa, a próxima assume. URL que não está na galeria não muda nada.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [HttpPost("{itemId:guid}/foto/remover")]
+    [Authorize(Policy = "Gerente")]
+    public Task<IActionResult> RemoverFoto(Guid itemId, [FromBody] RemoverFotoItemRequest req, CancellationToken ct)
+        => Tratar(async () =>
+        {
+            await uploads.RemoverFotoGaleriaCardapioItemAsync(currentUser.EmpresaId, itemId, req.Url, ct);
+            return NoContent();
         });
 
     [SwaggerOperation(Summary = "Add a standalone menu item (visible)")]
