@@ -229,7 +229,7 @@ public class ConfiguracaoAtendimentoTests
     // Revisão da #2618: o texto padrão gravado continua sem marcador, para um rollback só de código
     // (vps-deploy.sh --rollback) nunca mandar "{dona}" ao cliente; a escalada padrão cita a dona em código.
     [Fact]
-    public void MoldeEscalada_padrao_cita_a_dona_e_texto_da_loja_fica()
+    public void MoldeEscalada_padrao_nao_promete_retorno_e_texto_da_loja_fica()
     {
         var config = Padrao();
         ConfiguracaoAtendimento.MensagemEscaladaPadrao.Should().NotContain("{");
@@ -239,6 +239,16 @@ public class ConfiguracaoAtendimentoTests
         config.DefinirMoldes("Já chamo a {dona}, {nome}.", null);
 
         config.MoldeEscalada().Should().Be("Já chamo a {dona}, {nome}.");
+        config.MoldeEscalada("cliente pediu uma pessoa").Should().Be("Já chamo a {dona}, {nome}.", "o texto da loja vale em qualquer motivo");
+    }
+
+    [Fact]
+    public void MoldeEscalada_padrao_de_quem_pediu_uma_pessoa_e_factual_sem_prazo()
+    {
+        var texto = Padrao().MoldeEscalada("cliente pediu uma pessoa");
+
+        texto.Should().Be("Certo, deixei registrado que você quer falar com uma pessoa da loja.");
+        Padrao().MoldeEscalada("dúvida sobre o pedido").Should().Be(ConfiguracaoAtendimento.MensagemEscaladaHumana);
     }
 
     // #3379: o encaminhamento padrão gravado dizia "atendimento automático"; sai o texto humano, sem migração.
