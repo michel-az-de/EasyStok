@@ -395,7 +395,7 @@ public class ChatSiteUseCasesTests
             Substitute.For<IClienteRepository>(), Substitute.For<IClienteStorefrontRepository>(),
             Substitute.For<IVinculoClienteConversaRepository>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<EasyStock.Application.UseCases.Atendimento.IdentificarClientePorTelefoneUseCase>.Instance),
-        Substitute.For<IConsentimentoContatoRepository>(), Substitute.For<IEscaladorConversa>(),
+        Substitute.For<IConsentimentoContatoRepository>(),
         Substitute.For<EasyStock.Application.Ports.Output.Notifications.INotificadorService>());
 
     private static IdentificacaoVisitanteInput Formulario(string? email = "Maria@Exemplo.com", bool aceite = true) =>

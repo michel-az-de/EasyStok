@@ -238,7 +238,6 @@ public sealed class IdentificarVisitanteChatSiteUseCase(
     EasyStock.Application.Services.Atendimento.ConversaChatSiteService conversaChat,
     IdentificarClientePorTelefoneUseCase identificarCliente,
     IConsentimentoContatoRepository consentimentos,
-    IEscaladorConversa escalador,
     INotificadorService notificador)
 {
     public const string MotivoConferencia = "Telefone do formulário do site já tem cadastro: confira a pessoa antes de atender.";
@@ -274,7 +273,7 @@ public sealed class IdentificarVisitanteChatSiteUseCase(
         conversa.RegistrarContatoInformado(contato);
         string? leadNovo = null;
         if (conversa.ClienteId is null && !conversa.VinculoEmRevisao)
-            leadNovo = await IdentificarClienteAsync(sessao.EmpresaId, conversa, contato, agora, ct);
+            leadNovo = await IdentificarClienteAsync(sessao.EmpresaId, conversa, contato, ct);
 
         // #2908 (ADR-0030): o aviso só é estagiado na UoW e grava no mesmo commit do lead. Depois do commit ele se perderia.
         if (leadNovo is not null)
@@ -288,7 +287,7 @@ public sealed class IdentificarVisitanteChatSiteUseCase(
 
     /// <summary>Devolve o nome do cliente recém-cadastrado (lead novo a avisar à equipe) ou nulo.</summary>
     private async Task<string?> IdentificarClienteAsync(
-        Guid empresaId, Conversa conversa, ContatoInformadoVisitante contato, DateTime agora, CancellationToken ct)
+        Guid empresaId, Conversa conversa, ContatoInformadoVisitante contato, CancellationToken ct)
     {
         IdentificacaoCliente identificacao;
         try
@@ -299,13 +298,13 @@ public sealed class IdentificarVisitanteChatSiteUseCase(
         }
         catch (TelefoneExigeVerificacaoException)
         {
-            await ExigirConferenciaAsync(empresaId, conversa, agora, ct);
+            await ExigirConferenciaAsync(empresaId, conversa, contato, ct);
             return null;
         }
 
         if (identificacao is not { Cliente: { } cliente, EhNovo: true })
         {
-            await ExigirConferenciaAsync(empresaId, conversa, agora, ct);
+            await ExigirConferenciaAsync(empresaId, conversa, contato, ct);
             return null;
         }
 
@@ -318,10 +317,11 @@ public sealed class IdentificarVisitanteChatSiteUseCase(
         return cliente.Nome;
     }
 
-    private async Task ExigirConferenciaAsync(Guid empresaId, Conversa conversa, DateTime agora, CancellationToken ct)
+    // #3651: a conversa segue no automático (o Assistente atende sem o cadastro); a equipe só é avisada, no mesmo commit.
+    private async Task ExigirConferenciaAsync(Guid empresaId, Conversa conversa, ContatoInformadoVisitante contato, CancellationToken ct)
     {
         conversa.ExigirConferenciaCliente();
-        await escalador.EscalarAsync(empresaId, conversa, MotivoConferencia, agora, ct);
+        await new PublicadorAvisoEquipe(notificador).AtencaoNoAtendimentoAsync(empresaId, conversa.Id, contato.Nome, MotivoConferencia, ct);
     }
 }
 

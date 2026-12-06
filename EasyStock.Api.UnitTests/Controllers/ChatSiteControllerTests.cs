@@ -195,7 +195,6 @@ public class ChatSiteControllerTests
             Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.IVinculoClienteConversaRepository>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<EasyStock.Application.UseCases.Atendimento.IdentificarClientePorTelefoneUseCase>.Instance),
         Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.IConsentimentoContatoRepository>(),
-        Substitute.For<EasyStock.Application.Services.Atendimento.IEscaladorConversa>(),
         Substitute.For<EasyStock.Application.Ports.Output.Notifications.INotificadorService>());
 
     [Fact]
