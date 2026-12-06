@@ -26,6 +26,25 @@ public class PromptAtendimentoTests
     }
 
     [Fact]
+    public void SugestaoAtivaTrazRoteiroDeVendaEDiscretoNao()
+    {
+        var discreto = ConfiguracaoAtendimento.CriarPadrao(Guid.NewGuid());
+        discreto.Atualizar("caseiro", NivelSugestaoAtendimento.Discreto, null, null, null, null, null, null, null);
+        var ativo = ConfiguracaoAtendimento.CriarPadrao(Guid.NewGuid());
+        ativo.Atualizar("caseiro", NivelSugestaoAtendimento.Ativo, null, null, null, null, null, null, null);
+
+        var promptAtivo = PromptAtendimento.Montar(ativo);
+        var promptDiscreto = PromptAtendimento.Montar(discreto);
+
+        promptAtivo.Should().Contain("ocasião").And.Contain("par que combina").And.Contain("quantidade de pessoas")
+            .And.Contain("pergunta de duas opções").And.Contain("No máximo uma sugestão por resposta")
+            .And.Contain("Depois de um \"não\"").And.Contain("não mande link nem comanda")
+            .And.Contain("só existem se uma ferramenta devolveu").And.NotContain("—");
+        promptDiscreto.Should().Contain("Só sugira quando o cliente perguntar")
+            .And.NotContain("Roteiro:").And.NotContain("par que combina");
+    }
+
+    [Fact]
     public void ContemRegrasRN01aRN08()
     {
         var configuracao = ConfiguracaoAtendimento.CriarPadrao(Guid.Empty);
