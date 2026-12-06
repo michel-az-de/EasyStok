@@ -39,12 +39,12 @@ public class ReguaVendaOnda0Tests
     public void Defeito_F2_FreteCalculadoPelaFerramentaEBarrado() =>
         Avaliar("O frete está combinado: R$ 10,00 para o seu CEP.", """{"taxa":"R$ 10,00","zona":"Centro","status":"calculado"}""").Should().Contain("frete combinado");
 
-    // F4, defeito: o molde da escalada promete retorno que o robô não cumpre. Onda 1: lista vazia (BeEmpty).
+    // F4: o molde da escalada não promete retorno que o robô não cumpre (#3663).
     [Fact]
-    public void Defeito_F4_MoldeDeEscaladaPrometeRetorno() =>
+    public void F4_MoldeDeEscaladaNaoPrometeRetorno() =>
         ProibidasAoClienteDeCompra
             .Where(frase => ConfiguracaoAtendimento.CriarPadrao(Guid.Empty).MoldeEscalada().Contains(frase, StringComparison.OrdinalIgnoreCase))
-            .Should().Equal("já te confirmo");
+            .Should().BeEmpty();
 
     // Frases proibidas a cliente de compra que a guarda já barra. Ativo.
     [Theory]

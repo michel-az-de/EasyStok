@@ -29,6 +29,7 @@ public class Conversa
     public const string ChaveAjudaComandaSolicitadaEm = "comandaAjudaSolicitadaEm";
     public const string ChaveAutomaticoLiberadoPelaEquipe = "automaticoLiberadoPelaEquipe";
     public const string ChaveClienteDesistiuPedidoId = "clienteDesistiuPedidoId";
+    public const string ChaveCancelamentoPerguntado = "cancelamentoPerguntado";
     public const string ChaveRetomadaPorTempoEntradaId = "retomadaPorTempoEntradaId";
 
     public Guid Id { get; private set; }
@@ -459,6 +460,43 @@ public class Conversa
         contexto[ChaveClienteDesistiuPedidoId] = JsonSerializer.SerializeToElement(pedidoId);
         ContextoJson = JsonSerializer.Serialize(contexto);
         return true;
+    }
+
+    /// <summary>
+    /// #2993: o Assistente perguntou ao cliente se confirma o cancelamento deste pedido. Guarda o pedido e o instante no
+    /// contexto da conversa (sem coluna nova); uma pergunta por vez, a nova substitui a anterior.
+    /// </summary>
+    public void RegistrarPerguntaCancelamento(Guid pedidoId, DateTime em)
+    {
+        var contexto = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson)!;
+        contexto[ChaveCancelamentoPerguntado] = JsonSerializer.SerializeToElement(
+            new Dictionary<string, string> { ["pedidoId"] = pedidoId.ToString(), ["em"] = Utc(em).ToString("O", System.Globalization.CultureInfo.InvariantCulture) });
+        ContextoJson = JsonSerializer.Serialize(contexto);
+    }
+
+    /// <summary>
+    /// #2993: o sim do cliente vale só se a pergunta foi sobre este pedido, há menos de <paramref name="validade"/> e a
+    /// última mensagem do cliente chegou depois dela. Sem isso o modelo poderia cancelar na primeira chamada.
+    /// </summary>
+    public bool CancelamentoFoiPerguntado(Guid pedidoId, DateTime agora, TimeSpan validade)
+    {
+        if (JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson) is not { } contexto
+            || !contexto.TryGetValue(ChaveCancelamentoPerguntado, out var valor)
+            || valor.ValueKind != JsonValueKind.Object
+            || !valor.TryGetProperty("pedidoId", out var id) || !Guid.TryParse(id.GetString(), out var perguntado) || perguntado != pedidoId
+            || !valor.TryGetProperty("em", out var quando)
+            || !DateTime.TryParse(quando.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var em))
+            return false;
+        return Utc(agora) - Utc(em) < validade && UltimaMensagemEntradaEm is { } resposta && resposta > Utc(em);
+    }
+
+    /// <summary>#2993: a pergunta foi usada (ou o pedido mudou): o próximo cancelamento pergunta de novo.</summary>
+    public void LimparPerguntaCancelamento()
+    {
+        var contexto = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson)!;
+        if (!contexto.Remove(ChaveCancelamentoPerguntado)) return;
+        ContextoJson = JsonSerializer.Serialize(contexto);
     }
 
     /// <summary>#2992: a desistência vale só para o pedido marcado; outro pedido da conversa segue normal.</summary>
