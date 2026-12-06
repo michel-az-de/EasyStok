@@ -20,6 +20,9 @@
   box-shadow: var(--sombra-media);
   animation: entrarAviso var(--dur-media) var(--ease-saida) both;
 }
+/* #3418: aviso com ação ("Desfazer"): o botão fica entre o texto e o X. */
+.comAcao { grid-template-columns: auto 1fr auto auto; align-items: center; }
+.acao { align-self: center; }
 /* #2762 (A5): o aviso dispensado fica mais um instante só para sair; não aceita ponteiro nem foco (inert). */
 .saindo { pointer-events: none; animation: sairAviso var(--dur-curta) var(--ease-entrada) both; }
 .marca { --tom: var(--marca); }

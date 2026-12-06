@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Botao } from './Botao'
 import { BotaoIcone } from './BotaoIcone'
 import { Icone } from './Icone'
 import css from './Toast.module.css'
@@ -8,14 +9,18 @@ import css from './Toast.module.css'
 // Quem decide quanto tempo cada aviso fica é a fila (`aplicacao/useFilaDeAvisos.js`); aqui só o
 // desenho, o X e o clique que leva aonde o aviso aponta.
 //
-// itens: [{ id, titulo, corpo, icone?, tom?: 'marca' | 'sucesso' | 'alerta' | 'info', abrivel? }]
+// itens: [{ id, titulo, corpo, icone?, tom?: 'marca' | 'sucesso' | 'alerta' | 'info', abrivel?, acao? }]
+// #3418: `acao` é o rótulo de um botão no próprio aviso ("Desfazer"), que chama `aoAcionar(item)`. `className` soma
+// à pilha (quem a põe em outro lugar da tela) e `reservaDeFoco` diz para onde vai o foco de quem fecha pelo X.
 // #2185 (F28): `aoPausar` e `aoRetomar` seguram o relógio dos avisos enquanto o ponteiro ou o foco estão na
 // pilha (o teclado não alcança um aviso de 6 s a tempo). Foco de clique não conta: o mouse já pausa pelo
 // ponteiro, e um clique deixaria o foco na pilha, segurando os avisos depois de o ponteiro sair.
 const SAIDA_MS = 150 // --dur-curta
 const semMovimento = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 
-export function Toast({ itens, aoFechar, aoAbrir, aoPausar, aoRetomar, rotulo = 'Avisos', rodape = null }) {
+const reservaDaTela = () => document.querySelector('[data-foco-reserva]')
+
+export function Toast({ itens, aoFechar, aoAbrir, aoAcionar, aoPausar, aoRetomar, rotulo = 'Avisos', rodape = null, className = '', reservaDeFoco = reservaDaTela }) {
   const pilha = useRef(null)
   // #2762 (A5): o aviso que saiu da fila fica mais --dur-curta, no mesmo lugar, só para sumir suavemente. É
   // cópia visual: `inert` e `aria-hidden`, sem clique nem foco. A fila do dono (`itens`) já está atualizada.
@@ -43,7 +48,7 @@ export function Toast({ itens, aoFechar, aoAbrir, aoPausar, aoRetomar, rotulo = 
   }
   // #2762 (A14): fechar pelo X desmonta o botão focado; o foco vai para a reserva da tela em vez de cair no body.
   const fechar = (evento, id) => {
-    if (evento.currentTarget.closest('[data-toast]')?.contains(document.activeElement)) document.querySelector('[data-foco-reserva]')?.focus()
+    if (evento.currentTarget.closest('[data-toast]')?.contains(document.activeElement)) reservaDeFoco()?.focus()
     aoFechar(id)
   }
   const dentro = useRef({ ponteiro: false, foco: false })
@@ -85,9 +90,9 @@ export function Toast({ itens, aoFechar, aoAbrir, aoPausar, aoRetomar, rotulo = 
     aoRetomar?.()
   }, [vazia, aoRetomar])
   return (
-    <section ref={pilha} className={css.pilha} role="status" aria-live="polite" aria-label={rotulo}>
+    <section ref={pilha} className={`${css.pilha} ${className}`} role="status" aria-live="polite" aria-label={rotulo}>
       {desenhados.map(({ item, saindo: indo }) => (
-        <div key={item.id} data-toast className={`${css.aviso} ${css[item.tom ?? 'marca'] ?? ''} ${indo ? css.saindo : ''}`}
+        <div key={item.id} data-toast className={`${css.aviso} ${css[item.tom ?? 'marca'] ?? ''} ${item.acao && aoAcionar ? css.comAcao : ''} ${indo ? css.saindo : ''}`}
           inert={indo || undefined} aria-hidden={indo || undefined}>
           {item.icone && <span className={css.icone} aria-hidden="true"><Icone nome={item.icone} tamanho={20} /></span>}
           {item.abrivel && aoAbrir ? (
@@ -101,6 +106,7 @@ export function Toast({ itens, aoFechar, aoAbrir, aoPausar, aoRetomar, rotulo = 
               <span>{item.corpo}</span>
             </p>
           )}
+          {item.acao && aoAcionar && <Botao variante="texto" className={css.acao} onClick={() => aoAcionar(item)}>{item.acao}</Botao>}
           <BotaoIcone rotulo={`Fechar aviso: ${item.titulo}`} dica="Fechar" icone="x" onClick={(evento) => fechar(evento, item.id)} />
         </div>
       ))}

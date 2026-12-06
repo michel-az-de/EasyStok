@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { BarraDeAbas } from '../../componentes/BarraDeAbas'
 import { Botao } from '../../componentes/Botao'
 import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { Icone } from '../../componentes/Icone'
 import { Pilula } from '../../componentes/Pilula'
+import { Toast } from '../../componentes/Toast'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { agruparAvisos, destinoDoAviso, posicaoDoPainel } from '../../dominio/avisosDaSessao'
@@ -38,7 +40,8 @@ export function SinoDaSessao({ avisos, aparelho }) {
   const [balancar, setBalancar] = useState(false)
   // A idade ("há 3 min") se mede na hora de abrir; o painel aberto é curto e não precisa de relógio próprio.
   const [agora, setAgora] = useState(() => Date.now())
-  const { total, recentes, erro, carregando, falha, chegaram, todas, carregar, carregarTodas, marcarLida, marcarTodas, aoFecharPainel } = avisos
+  const { total, recentes, erro, carregando, falha, chegaram, todas, carregar, carregarTodas, marcarLida, marcarTodas, aoFecharPainel,
+    desfazivel, desfazer, dispensarDesfazer, pausarDesfazer, retomarDesfazer } = avisos
   const { permite, acoes } = useAcessoModulos()
   const botaoRef = useRef(null)
   const painelRef = useRef(null)
@@ -178,6 +181,33 @@ export function SinoDaSessao({ avisos, aparelho }) {
     if (window.location.hash === destino.hash) document.querySelector('[data-inicio-tela]')?.focus({ preventScroll: true })
   }
 
+  // #3418: leitura gravada mostra "Marcado como lido · Desfazer" por alguns segundos (o relógio é do hook). Com o
+  // painel aberto o toast mora dentro dele: o painel é popover, cobriria um toast da página, e assim o Tab chega ao
+  // Desfazer. Fechado (tocar num aviso com destino lê e fecha), o toast vai para o body, no topo ao centro, fora da
+  // pilha do Balcão; a região viva de lá já existe vazia antes de o aviso entrar. O foco só muda se estava no toast.
+  const itensDoDesfazer = desfazivel ? [{
+    id: `desfazer-${desfazivel.chave}`,
+    ...(desfazivel.falhou // a API recusou o Desfazer: o mesmo toast avisa e oferece a nova tentativa
+      ? { icone: 'alerta', tom: 'alerta', acao: 'Tentar de novo', titulo: 'Não deu para desfazer' }
+      : { icone: 'circle-check', tom: 'sucesso', acao: 'Desfazer', titulo: desfazivel.ids.length === 1 ? 'Marcado como lido' : 'Marcados como lidos' }),
+    corpo: desfazivel.ids.length === 1 ? desfazivel.titulo ?? desfazivel.avisos[0]?.titulo ?? 'Aviso' : `${desfazivel.ids.length} avisos`,
+  }] : []
+  const aoDesfazer = () => {
+    if (document.activeElement?.closest?.('[data-toast]')) {
+      if (aberto) focoDepoisRef.current = desfazivel?.avisos[0]?.id ?? ''
+      else botaoRef.current?.focus()
+    }
+    desfazer()
+  }
+  const abaAtiva = () => painelRef.current?.querySelector('[role="tab"][aria-selected="true"]')
+  // O toast troca de lugar quando o painel abre ou fecha: o ponteiro que o segurava não segura mais o relógio.
+  useEffect(() => { retomarDesfazer() }, [aberto, retomarDesfazer])
+  const toastDoDesfazer = (
+    <Toast itens={itensDoDesfazer} rotulo="Leitura de avisos" aoFechar={dispensarDesfazer} aoAcionar={aoDesfazer}
+      aoPausar={pausarDesfazer} aoRetomar={retomarDesfazer} className={aberto ? css.desfazerNoPainel : css.desfazerNaTela}
+      reservaDeFoco={() => (aberto ? abaAtiva() : botaoRef.current)} />
+  )
+
   // #1989: quem ainda não ativou neste aparelho vê um ponto discreto no sino; o caminho fica dentro.
   const semAvisoNoAparelho = ['desligado', 'bloqueado'].includes(aparelho?.estado)
   // #2258 (auditoria A8, H11, A12): o caminho para ligar os avisos do aparelho vem ANTES da lista quando
@@ -259,9 +289,11 @@ export function SinoDaSessao({ avisos, aparelho }) {
             </Botao>
           )}
         </div>
+        {toastDoDesfazer}
         {!semAvisoNoAparelho && secaoDoAparelho}
       </section>
     )}
+    {!aberto && createPortal(toastDoDesfazer, document.body)}
   </>
 }
 
