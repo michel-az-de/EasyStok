@@ -15,12 +15,9 @@ public static partial class GuardaRespostaAgente
 {
     private const int MaximoQuantidade = 50;
     // Soma de preços (#3449, F1): só entram os itens cujo NOME está na resposta, ligado ao preço na saída da ferramenta
-    // ({"nome":"X","preco":"R$ 84,00"}): no máximo 4 itens (os 4 primeiros pela ordem em que aparecem no texto, determinístico),
-    // quantidade 0 a 20 por item, total até R$ 10.000. A tabela de centavos tem no máximo 4 x 5 fatias binárias, e como o valor
-    // sem nome de item nunca chega aqui, o pior caso real é 4 itens e alvo de poucas centenas de reais.
+    // ({"nome":"X","preco":"R$ 84,00"}): no máximo 4 itens (pela ordem do texto, determinístico), quantidade de 1 a 20 lida do texto.
     private const int MaximoItensNaSoma = 4;
     private const int MaximaQuantidadeNaSoma = 20;
-    private const int TetoDaSomaEmCentavos = 1_000_000;
     // Revisão da #3379: taxa ou troco pequeno (R$ 1, R$ 0,50) não vira base de qualquer valor redondo.
     private const decimal PrecoMinimoMultiplo = 5m;
 
@@ -69,12 +66,13 @@ public static partial class GuardaRespostaAgente
         }
 
         var valores = conhecidas.SelectMany(f => Valor().Matches(f)).Select(Reais).ToHashSet();
+        var itensCitados = new Lazy<List<(decimal Preco, int Qtd)>>(() => ItensCitados(plano, conhecidas));
         foreach (Match m in Valor().Matches(plano))
         {
             var valor = Reais(m);
             // #3379: preço da ferramenta vezes quantidade inteira (2 a 50) é o total da conta, não valor inventado.
             if (!valores.Contains(valor) && !valores.Any(v => v >= PrecoMinimoMultiplo && valor % v == 0 && valor / v is >= 2 and <= MaximoQuantidade)
-                && !ESomaDePrecos(valor, PrecosDosItensCitados(plano, conhecidas))
+                && !ESomaDosItensCitados(valor, itensCitados.Value)
                 && !ESomaDosOutrosValores(valor, m, plano, valores))
                 return $"valor {m.Value.Replace("r$", "R$", StringComparison.Ordinal)} sem origem em ferramenta";
         }
@@ -103,40 +101,53 @@ public static partial class GuardaRespostaAgente
     private static bool AfirmaAcaoSemFerramenta(string frase, Regex afirmacao, ISet<string> feitas, params string[] ferramentas) =>
         AfirmaSemNegacao(frase, afirmacao) && !ferramentas.Any(f => feitas.Contains(f));
 
-    /// <summary>#3449 (F1): preços, na saída das ferramentas, dos itens cujo nome aparece na resposta, na ordem do texto.</summary>
-    private static List<decimal> PrecosDosItensCitados(string plano, List<string> conhecidas) =>
-        conhecidas.SelectMany(f => ItemComPreco().Matches(f).Cast<Match>())
+    /// <summary>
+    /// #3449 (F1): itens da ferramenta cujo nome aparece na resposta (palavra inteira, plural opcional, o nome mais longo primeiro
+    /// consome o trecho), com a quantidade escrita junto ao nome ("2 lasanhas", "1 kg de ravioli", "em dobro"; sem número, 1).
+    /// No máximo 4, pela ordem do texto. Quantidade fora de 1 a 20 invalida a soma (lista vazia).
+    /// </summary>
+    private static List<(decimal Preco, int Qtd)> ItensCitados(string plano, List<string> conhecidas)
+    {
+        var consumido = plano.ToCharArray();
+        var achados = new List<(int Posicao, decimal Preco, int Qtd)>();
+        var itens = conhecidas.SelectMany(f => ItemComPreco().Matches(f).Cast<Match>())
             .Select(m => (Nome: m.Groups["nome"].Value.Trim(), Preco: Reais(m)))
             .Where(i => i.Nome.Length >= 3 && i.Preco >= PrecoMinimoMultiplo)
-            .Select(i => (i.Preco, Posicao: plano.IndexOf(i.Nome, StringComparison.Ordinal)))
-            .Where(i => i.Posicao >= 0)
-            .OrderBy(i => i.Posicao).Select(i => i.Preco).Distinct().Take(MaximoItensNaSoma).ToList();
+            .DistinctBy(i => i.Nome).OrderByDescending(i => i.Nome.Length).ThenBy(i => i.Nome, StringComparer.Ordinal);
+        foreach (var (nome, preco) in itens)
+        {
+            var m = Regex.Match(new string(consumido), $@"(?<![a-z0-9]){string.Join(@"\s+", nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p => Regex.Escape(p) + "s?"))}(?![a-z0-9])", RegexOptions.CultureInvariant);
+            if (!m.Success) continue;
+            for (var i = m.Index; i < m.Index + m.Length; i++) consumido[i] = ' ';
+            var qtd = QuantidadeAoLado(plano, m);
+            if (qtd is < 1 or > MaximaQuantidadeNaSoma) return [];
+            achados.Add((m.Index, preco, qtd));
+        }
+        return achados.OrderBy(a => a.Posicao).Take(MaximoItensNaSoma).Select(a => (a.Preco, a.Qtd)).ToList();
+    }
+
+    private static readonly Dictionary<string, int> NumerosPorExtenso = new(StringComparer.Ordinal)
+    {
+        ["um"] = 1, ["uma"] = 1, ["dois"] = 2, ["duas"] = 2, ["tres"] = 3, ["quatro"] = 4, ["cinco"] = 5, ["seis"] = 6, ["sete"] = 7, ["oito"] = 8,
+        ["nove"] = 9, ["dez"] = 10,
+    };
+
+    private static int QuantidadeAoLado(string plano, Match nome)
+    {
+        if (QuantidadeAntes().Match(plano[..nome.Index]) is { Success: true } antes)
+        {
+            var q = antes.Groups["q"].Value;
+            return int.TryParse(q, out var n) ? n : NumerosPorExtenso.GetValueOrDefault(q, 1);
+        }
+        return EmDobro().IsMatch(plano[(nome.Index + nome.Length)..]) ? 2 : 1;
+    }
 
     /// <summary>
-    /// #3449 (F1): o valor é a soma de preços dos itens citados com quantidade inteira de 0 a 20 em cada um (a conta de um pedido
-    /// com itens diferentes). Mesmo piso de <see cref="PrecoMinimoMultiplo"/>, para que troco pequeno não torne tudo alcançável.
+    /// #3449 (F1): o valor é a conta exata dos itens citados com as quantidades escritas no texto (soma de quantidade x preço).
+    /// Sem procurar combinações: valor inventado só passa se coincidir com essa única soma.
     /// </summary>
-    private static bool ESomaDePrecos(decimal valor, List<decimal> precos)
-    {
-        var alvo = valor * 100;
-        if (precos.Count == 0 || alvo != decimal.Truncate(alvo) || alvo is <= 0 or > TetoDaSomaEmCentavos) return false;
-        var alvoCentavos = (int)alvo;
-
-        var alcancavel = new bool[alvoCentavos + 1];
-        alcancavel[0] = true;
-        foreach (var preco in precos.Where(p => p * 100 == decimal.Truncate(p * 100) && p * 100 <= alvoCentavos).Select(p => (int)(p * 100)))
-        {
-            // Fatias binárias (1, 2, 4, ... e o resto) cobrem toda quantidade de 0 a MaximaQuantidadeNaSoma sem repetir o item.
-            for (int fatia = 1, restante = MaximaQuantidadeNaSoma; restante > 0; restante -= fatia, fatia *= 2)
-            {
-                var passo = Math.Min(fatia, restante) * (long)preco;
-                if (passo > alvoCentavos) break;
-                for (var i = alvoCentavos; i >= passo; i--)
-                    if (alcancavel[i - (int)passo]) alcancavel[i] = true;
-            }
-        }
-        return alcancavel[alvoCentavos];
-    }
+    private static bool ESomaDosItensCitados(decimal valor, List<(decimal Preco, int Qtd)> itens) =>
+        itens.Count >= 2 && itens.Sum(i => i.Preco * i.Qtd) == valor;
 
     /// <summary>
     /// #3449 (F1): o total é a soma dos outros valores da mesma resposta (linhas de subtotal), todos eles com origem em ferramenta
@@ -251,11 +262,17 @@ public static partial class GuardaRespostaAgente
 
     // #3449 (F4): o robô não volta a falar sozinho; "já te confirmo" e "a equipe responde" prometem um retorno que ninguém cumpre.
     // "já te aviso que o frete é..." e "a dona confirma" (condição do pedido) são conversa; "que" depois do verbo exclui o anúncio.
-    [GeneratedRegex(@"\bja(\s+ja)?\s+(te|lhe)\s+(confirmo|respondo|retorno)\b(?!\s+que\b)|\b(te|lhe)\s+(retorno|respondo)\s+(em|daqui|logo)\b|\b(equipe|atendente)\s+(responde|retorna)\b")]
+    [GeneratedRegex(@"\bja(\s+ja)?\s+(te|lhe)\s+(confirmo|respondo|retorno)\b(?!\s+que\b)|\b(te|lhe)\s+(retorno|respondo)\s+(em|daqui|logo)\b|\b(equipe|atendente)\s+(responde|retorna)\b(?!\s+(de\s+(segunda|terca|quarta|quinta|sexta|sabado|domingo)|das\s+\d|ate\s+as\s+\d))")]
     private static partial Regex RetornoPrometido();
 
     [GeneratedRegex(@"""nome""\s*:\s*""(?<nome>[^""]+)""[^{}]*?""preco""\s*:\s*""r\$\s*(?<valor>\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)""")]
     private static partial Regex ItemComPreco();
+
+    [GeneratedRegex(@"(?<![a-z0-9])(?<q>\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:(?:kg|quilos?|unidades?|porcoes|porcao)\s+)?(?:de\s+)?$")]
+    private static partial Regex QuantidadeAntes();
+
+    [GeneratedRegex(@"^\s+em\s+dobro\b")]
+    private static partial Regex EmDobro();
 
     [GeneratedRegex(@"\b(nao|nunca)\b")]
     private static partial Regex Nao();

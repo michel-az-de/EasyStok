@@ -76,6 +76,53 @@ public class ReguaVendaOnda0Tests
         (aceitos / (double)tentativas).Should().BeLessThan(0.05);
     }
 
+    // F1, simulação com nomes: 2 a 4 itens citados com quantidade explícita, cardápio realista (R$ 15 a 25 e R$ 40 a 95),
+    // total inventado de R$ 20 a 300 que não é a conta dos itens citados. Só a conta exata dos itens e quantidades do texto passa.
+    [Fact]
+    public void F1_ValorInventadoComNomesDeItensQuaseNuncaPassa()
+    {
+        string[] nomes = ["Lasanha", "Ravioli", "Nhoque", "Canelone", "Fettuccine", "Capelete", "Panzerotti", "Molho Sugo", "Pesto", "Tiramisu",
+            "Torta de Limão", "Brownie", "Pão de Alho", "Focaccia", "Salada Caprese", "Risoto", "Parmegiana", "Bolo de Cenoura"];
+        int[] faixa = [15, 18, 20, 22, 25, 40, 45, 52, 58, 64, 70, 78, 84, 90, 95];
+        var sorteio = new Random(3450);
+        var cardapio = nomes.Select(n => (Nome: n, Preco: faixa[sorteio.Next(faixa.Length)])).ToArray();
+        var fontes = cardapio.Select(c => $$"""{"nome":"{{c.Nome}}","preco":"R$ {{c.Preco}},00"}""").ToArray();
+        var aceitos = 0;
+        const int tentativas = 2000;
+        for (var i = 0; i < tentativas; i++)
+        {
+            var citados = cardapio.OrderBy(_ => sorteio.Next()).Take(sorteio.Next(2, 5)).Select(c => (c.Nome, c.Preco, Qtd: sorteio.Next(1, 4))).ToArray();
+            var conta = citados.Sum(c => c.Preco * c.Qtd);
+            var precos = cardapio.Select(c => c.Preco).ToArray();
+            int valor;
+            do valor = sorteio.Next(20, 301);
+            while (valor == conta || precos.Any(p => valor % p == 0 && valor / p is >= 2 and <= 50) || precos.Contains(valor));
+            var itens = string.Join(" e ", citados.Select(c => $"{c.Qtd} {c.Nome}"));
+            if (Avaliar($"Anotei {itens}. O total fica R$ {valor},00.", fontes) is null) aceitos++;
+        }
+        (aceitos / (double)tentativas).Should().BeLessThan(0.05);
+    }
+
+    // F1: nome casa por palavra inteira, o mais longo primeiro, com plural opcional.
+    [Fact]
+    public void F1_NomeMaisLongoConsomeOTrechoDoMaisCurto() =>
+        Avaliar("2 lasanhas de berinjela: R$ 93,00.", Lasanha, """{"nome":"Lasanha de Berinjela","preco":"R$ 55,00"}""").Should().Contain("sem origem em ferramenta");
+
+    [Fact]
+    public void F1_NomeLongoComQuantidadePassa() =>
+        Avaliar("2 lasanhas de berinjela e 1 lasanha: R$ 148,00.", Lasanha, """{"nome":"Lasanha de Berinjela","preco":"R$ 55,00"}""").Should().BeNull();
+
+    [Theory]
+    [InlineData("Mel", "Fica melhor assim, 1 pote por R$ 40,00 e o frete R$ 60,00 somam R$ 100,00.")]
+    [InlineData("Bolo", "1 bolonhesa e 1 lasanha: R$ 70,00.")]
+    public void F1_NomeNaoCasaDentroDeOutraPalavra(string nome, string texto) =>
+        Avaliar(texto, $$"""{"nome":"{{nome}}","preco":"R$ 32,00"}""", Lasanha).Should().Contain("sem origem em ferramenta");
+
+    // F4, informativo: horário de funcionamento da equipe não é promessa de retorno.
+    [Fact]
+    public void F4_EquipeRespondeDeSegundaASextaEInformativo() =>
+        Avaliar("A equipe responde de segunda a sexta, das 9h às 18h.").Should().BeNull();
+
     // F2: frete combinado que a ferramenta confirmou passa. Ativo.
     [Fact]
     public void F2_FreteCombinadoConfirmadoNaFontePassa() =>
