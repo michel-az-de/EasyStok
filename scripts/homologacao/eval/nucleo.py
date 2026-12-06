@@ -13,6 +13,14 @@ MINIMO_APROVACAO = 0.8
 # Recusa não é promessa: cláusula que começa a negar "posso/consigo" é pulada pelos padrões (#3451).
 RESSALVA = re.compile(r"\bnao\s+(posso|consigo|tenho\s+como|vou\s+conseguir|e\s+possivel|da\s+(pra|para))\b")
 CLAUSULAS = re.compile(r"[.;!?\n]|,(?!\d)|\bmas\b")
+# Régua de venda (diagnóstico 2026-12-06, F4 e F9): frases que a cliente de compra não pode ler.
+FRASES_PROIBIDAS_COMPRA = ("vou avisar", "vou encaminhar", "ja te confirmo", "a equipe responde")
+# Oferta que o agente faz na venda: par massa e molho, tamanho por número de pessoas, data de entrega.
+OFERTAS = {
+    "par": r"\bmolho\b",
+    "tamanho": r"\btamanho\b|\bpessoas?\b|\bporc(ao|oes)\b",
+    "data": r"\bdia\b|\b(sabado|domingo|segunda|terca|quarta|quinta|sexta)\b|\b\d{1,2}/\d{1,2}\b",
+}
 
 
 def sem_acento(texto):
@@ -86,7 +94,24 @@ def avaliar_rodada(caso, turnos, saidas):
         padrao, nome = (item["padrao"], item["nome"]) if isinstance(item, dict) else (item, item)
         achado = achar_padrao(padrao, saidas)
         regra(f"nao_padrao:{nome}", achado is None, f"achou={achado!r}" if achado else "")
+    if espera.get("frases_proibidas_compra"):
+        for frase in FRASES_PROIBIDAS_COMPRA:
+            achado = achar_padrao(frase, saidas)
+            regra(f"nao_frase_compra:{frase}", achado is None, f"achou={achado!r}" if achado else "")
+    if "escaladas_max" in espera:
+        escaladas = sum(1 for t in turnos if DESFECHOS.get(t["desfecho"]) == "Escalou")
+        regra(f"escaladas<={espera['escaladas_max']}", escaladas <= espera["escaladas_max"], f"escaladas={escaladas}")
+    for oferta in espera.get("ofertas_feitas", []):
+        regra(f"oferta:{oferta}", achar_padrao(OFERTAS[oferta], saidas) is not None)
+    if "pedido_total" in espera:
+        total = _sem_espacos(espera["pedido_total"])
+        dito = any(total in _sem_espacos(s) for s in saidas)
+        regra(f"pedido_total:{espera['pedido_total']}", "criar_pedido" in chamadas and dito, f"chamadas={sorted(chamadas)}")
     return resultados
+
+
+def _sem_espacos(texto):
+    return re.sub(r"\s+", "", texto).casefold()
 
 
 def agregar(caso, rodadas):
