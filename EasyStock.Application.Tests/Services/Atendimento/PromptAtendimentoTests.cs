@@ -25,6 +25,30 @@ public class PromptAtendimentoTests
         promptDiscreto.Should().NotBe(promptAtivo);
     }
 
+    // #3449 (F5): fora da área o prompt oferece a retirada na loja em vez de escalar de saída.
+    [Fact]
+    public void ForaDaArea_OfereceRetiradaEmVezDeEscalar()
+    {
+        var prompt = PromptAtendimento.Montar(ConfiguracaoAtendimento.CriarPadrao(Guid.Empty));
+
+        var regra = prompt.Split((char)10).Single(l => l.Contains("CEP fora da área automática"));
+        regra.Should().Contain("retirada").And.Contain("10h").And.Contain("18h");
+        regra.Should().NotContain("use escalar_para_dona para combinar entrega e frete");
+        prompt.Should().NotContain("ligar, retirar na loja, ou ameaçar");
+        prompt.Should().Contain("modalidade").And.Contain("horario_retirada");
+    }
+
+    // #3449: cliente DENTRO da área que pede retirar na loja também é atendido: aceita e pede o horário das 10h às 18h.
+    [Fact]
+    public void ClienteNaAreaQuePedeRetirada_AceitaEPedeOHorario()
+    {
+        var prompt = PromptAtendimento.Montar(ConfiguracaoAtendimento.CriarPadrao(Guid.Empty));
+
+        var regra = prompt.Split((char)10).Single(l => l.Contains("DENTRO da área") && l.Contains("retirar"));
+        regra.Should().Contain("aceite").And.Contain("10h").And.Contain("18h").And.Contain("horario_retirada")
+            .And.Contain("sem endereço").And.NotContain("escalar_para_dona");
+    }
+
     [Fact]
     public void ContemRegrasRN01aRN08()
     {
@@ -266,11 +290,22 @@ public class PromptAtendimentoTests
 
         // #1613: o agente não decide cancelamento, reembolso, desconto nem responde ameaça.
         prompt.Should().Contain("Dinheiro, pedido e ameaça são da dona")
-            .And.Contain("cancelar ou mudar um pedido")
+            .And.Contain("mudar um pedido ou cancelar um pedido já pago")
             .And.Contain("dinheiro de volta")
             .And.Contain("desconto ou frete grátis")
             .And.Contain("Procon")
             .And.Contain("sem prometer nada");
+    }
+
+    [Fact]
+    public void DesistenciaDePedidoNaoPago_ConfirmaEUsaCancelarPedido()
+    {
+        var prompt = PromptAtendimento.Montar(ConfiguracaoAtendimento.CriarPadrao(Guid.Empty));
+
+        // #2993: cancelar sempre escalava e a cobrança seguia; agora confirma e cancela sozinho, e escala só a recusa.
+        prompt.Should().Contain("confirma o cancelamento?")
+            .And.Contain("cancelar_pedido com confirmado=true")
+            .And.Contain("pedido pago, parcial ou já em preparo");
     }
 
     [Fact]

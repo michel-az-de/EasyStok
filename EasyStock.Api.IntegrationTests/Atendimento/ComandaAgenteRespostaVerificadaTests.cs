@@ -119,7 +119,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
             conversa.Situacao.Should().Be(SituacaoConversa.Encerrada);
             texto.Should().StartWith("Combinado. Até a próxima!", "#2071: despedida curta do encerramento");
         }
-        else texto.Should().Contain("já te confirmo").And.NotContain("Pedido registrado");
+        else texto.Should().Contain("Anotei sua mensagem").And.NotContain("Pedido registrado");
         if (caso is "escalar" or "encerrar_sem_pedido")
         {
             (await db.Pedidos.CountAsync()).Should().Be(caso == "escalar" ? 1 : 0, "nenhuma ferramenta do lote pode executar após transferência ou encerramento");
@@ -233,20 +233,20 @@ public sealed partial class PedidoConversaConcorrenciaTests
             historico.Add(new { resolvido, resultado, texto, atual.Pedido, atual.Acerto, atual.Financeiro });
             resultado.Respondeu.Should().BeTrue(); resultado.Escalou.Should().BeFalse();
             texto.Should().NotContain("caiu na conta").And.NotContain("{");
-            texto.Should().Contain("Total: R$ 25,00").And.Contain("Dinheiro recebido registrado: R$ 45,00");
+            texto.Should().Contain("Total R$ 25,00").And.NotContain("Dinheiro recebido").And.NotContain("Situação:");
             var confirmado = modo == "approved" || resolvido;
             atual.Financeiro!.Devolvido.Should().Be(confirmado ? 20 : 0);
             atual.Financeiro.Reservado.Should().Be(modo == "pending" ? 20 : 0);
-            texto.Should().Contain($"Cobertura atual: R$ {(confirmado ? "25" : "45")},00")
-                .And.Contain($"Devoluções registradas: R$ {(confirmado ? "20" : "0")},00");
+            texto.Should().Contain($"pago R$ {(confirmado ? "25" : "45")},00").And.NotContain("Coberto até agora").And.NotContain("Devoluções registradas");
+            if (confirmado) texto.Should().Contain("Devolvido: R$ 20,00");
             texto.Should().Contain("das 09:00 às 12:00");
-            if (modo == "pending") texto.Should().Contain("Reservado para devolução: R$ 20,00");
+            if (modo == "pending") texto.Should().Contain("Devolução em andamento: R$ 20,00").And.NotContain("Reservado para devolução");
             if (modo == "rejected") texto.Should().Contain("recusada, não confirmada pelo provedor").And.NotContain("precisa de conferência");
             if (resolvido)
             {
                 atual.Acerto!.Situacao.Should().Be("recusado");
                 atual.Financeiro.Alocado.Should().Be(atual.Pedido!.Total);
-                texto.Should().Contain("Reservado para devolução: R$ 0,00");
+                texto.Should().NotContain("Reservado para devolução").And.NotContain("Devolução em andamento");
             }
         }
     }
@@ -304,13 +304,13 @@ public sealed partial class PedidoConversaConcorrenciaTests
         if (consultar)
         {
             resultado.Escalou.Should().BeFalse();
-            mensagens.Should().ContainSingle().Which.Should().Contain("Comanda").And.Contain("15,00").And.NotContain("{");
+            mensagens.Should().ContainSingle().Which.Should().Contain("Seu pedido #").And.Contain("15,00").And.NotContain("{");
             mensagens.Single().Should().Contain("das 09:00 às 12:00").And.NotContain("09:00.");
         }
         else
         {
             resultado.Escalou.Should().BeTrue();
-            mensagens.Should().ContainSingle().Which.Should().Contain("já te confirmo");
+            mensagens.Should().ContainSingle().Which.Should().Contain("Anotei sua mensagem");
         }
         (await scope.ServiceProvider.GetRequiredService<AgenteAtendimentoService>()
             .ProcessarTurnoAsync(EmpresaId, conversa.Id, DateTime.UtcNow)).ChamouLlm.Should().BeFalse();

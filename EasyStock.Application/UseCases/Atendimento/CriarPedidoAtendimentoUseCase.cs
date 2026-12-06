@@ -19,11 +19,16 @@ public sealed record CriarPedidoAtendimentoInput(
     IReadOnlyList<ItemPedidoCheckout> Itens,
     Guid JanelaId,
     DateOnly DataEntrega,
-    Guid EnderecoId,
+    Guid? EnderecoId,
     string? Observacoes = null, decimal? FreteCombinado = null,
     long? VinculoRevisaoEsperada = null, SituacaoConversa? SituacaoEsperada = null,
     decimal? SubtotalItensVisto = null,
-    int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem);
+    int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem,
+    TimeOnly? HorarioRetirada = null)
+{
+    /// <summary>Retirada na loja (#3449): com horário, o pedido sai sem endereço, frete, janela de entrega e vaga.</summary>
+    public bool Retirada => HorarioRetirada is not null;
+}
 
 public sealed class ContextoPedidoAtendimentoAlteradoException(string message) : RegraDeDominioVioladaException(message);
 
@@ -83,8 +88,10 @@ public sealed class CriarPedidoAtendimentoUseCase(
         if (cliente.Bloqueado)
             throw new ClienteBloqueadoException(cliente.Id);
 
-        var endereco = cliente.Enderecos.FirstOrDefault(e => e.Id == input.EnderecoId)
-            ?? throw new RegraDeDominioVioladaException("O endereço escolhido não é deste cliente. Escolha um endereço do cadastro dele.");
+        // Retirada na loja (#3449) não tem endereço; entrega sem endereço do cliente é recusada.
+        var endereco = input.Retirada ? null
+            : cliente.Enderecos.FirstOrDefault(e => e.Id == input.EnderecoId)
+                ?? throw new RegraDeDominioVioladaException("O endereço escolhido não é deste cliente. Escolha um endereço do cadastro dele.");
 
         var configuracao = await configuracaoRepository.GetOrDefaultAsync(input.EmpresaId);
 
@@ -117,7 +124,7 @@ public sealed class CriarPedidoAtendimentoUseCase(
         CriarPedidoAtendimentoInput input,
         Conversa conversa,
         EasyStock.Domain.Entities.Cliente cliente,
-        EasyStock.Domain.Entities.ClienteEndereco endereco,
+        EasyStock.Domain.Entities.ClienteEndereco? endereco,
         ConfiguracaoAtendimento configuracao,
         CancellationToken ct)
     {
@@ -127,16 +134,17 @@ public sealed class CriarPedidoAtendimentoUseCase(
                 Itens: input.Itens,
                 JanelaId: input.JanelaId,
                 DataEntrega: input.DataEntrega,
-                Cep: endereco.Cep ?? string.Empty,
+                Cep: endereco?.Cep ?? string.Empty,
                 Origem: OrigemPedido.DoCanal(conversa.Canal),
                 EmpresaId: input.EmpresaId,
                 Observacoes: input.Observacoes,
                 Prazo: new PrazoPreparoCheckout(configuracao.TempoPreparoPadraoMinutos, configuracao.RespiroMinutos),
-                Numero: endereco.Numero,
-                EnderecoEntrega: EasyStock.Application.Services.Pedidos.DadosEnderecoEntrega.De(endereco), FreteCombinado: input.FreteCombinado,
+                Numero: endereco?.Numero,
+                EnderecoEntrega: endereco is null ? null : EasyStock.Application.Services.Pedidos.DadosEnderecoEntrega.De(endereco), FreteCombinado: input.FreteCombinado,
                 OrigemDaConversa: conversa.OrigemAnuncio, // #2928: o pedido leva o anúncio que valia na conversa
                 SubtotalItensVisto: input.SubtotalItensVisto,
-                TetoPorItem: input.TetoPorItem),
+                TetoPorItem: input.TetoPorItem,
+                HorarioRetirada: input.HorarioRetirada),
             ct);
 
         // Retrato do cliente, como o Pedido.Criar e o checkout guest gravam: sem ele o KDS e as Entregas

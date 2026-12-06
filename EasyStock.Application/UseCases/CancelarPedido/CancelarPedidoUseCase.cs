@@ -19,7 +19,8 @@ public sealed record CancelarPedidoCommand(
     [property: MaxLength(500)] string? Motivo = null,
     [property: MaxLength(20)] string? Origem = "web",
     NivelAcesso NivelSolicitante = NivelAcesso.Operador,
-    DateTime? OcorridoEm = null);
+    DateTime? OcorridoEm = null,
+    IReadOnlyCollection<StatusPedido>? StatusPermitidos = null);
 
 public class CancelarPedidoUseCase(
     IPedidoRepository pedidoRepo,
@@ -61,6 +62,9 @@ public class CancelarPedidoUseCase(
             EfeitosCancelamentoPedido.ExigirPermissao(EfeitosCancelamentoPedido.TemPagamento(
                 pedido.TotalPago, cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), saldo?.Alocado), cmd.NivelSolicitante);
             if (pedido.StatusEnum == StatusPedido.Cancelado) return CriarPedidoUseCase.Map(pedido);
+            // #2993: quem decidiu antes do lock (o Assistente) só vale se o pedido ainda está no status que ele viu.
+            if (cmd.StatusPermitidos is { } permitidos && !permitidos.Contains(pedido.StatusEnum))
+                throw new UseCaseValidationException("O pedido mudou de situação e não pode mais ser cancelado por aqui.");
 
             statusAntigo = pedido.Status;
             // #1571: no pedido que veio do aparelho o status do ERP espelha o do aparelho, e um

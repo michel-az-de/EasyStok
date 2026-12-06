@@ -3,6 +3,7 @@ using System.Text.Json;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento;
+using EasyStock.Domain.Exceptions.Storefront;
 
 namespace EasyStock.Application.Services.Atendimento.Ferramentas;
 
@@ -16,6 +17,13 @@ namespace EasyStock.Application.Services.Atendimento.Ferramentas;
 /// único) do cliente. Havendo mais de uma opção, devolve a lista para o agente perguntar
 /// (<c>listar_janelas</c>, S16, oferece só janelas no prazo; <c>validar_endereco</c> chega na S14).
 /// </para>
+///
+/// <para>
+/// Retirada na loja (#3449): com <c>modalidade</c> retirada e <c>horario_retirada</c> dentro de
+/// <see cref="JanelaDeRetirada"/>, o pedido sai sem endereço e sem frete (linha de frete zerada). O horário agenda o preparo
+/// (<c>AgendadoParaEm</c>, com o corte de agora mais o prazo de preparo) e vai nas observações; não usa janela de entrega
+/// nem ocupa vaga. Horário passado ou curto volta como <c>horario_retirada_indisponivel</c>.
+/// </para>
 /// </summary>
 public sealed class CriarPedidoFerramenta(
     CriarPedidoAtendimentoUseCase criarPedido,
@@ -28,7 +36,8 @@ public sealed class CriarPedidoFerramenta(
     public string Descricao =>
         "Cria o pedido do cliente desta conversa, ainda sem link de pagamento. Use os ids de consultar_cardapio. " +
         "Devolve pedido_id, itens, frete, total e entrega; se faltar janela ou endereço, devolve as opções para você " +
-        "perguntar ao cliente. Depois use enviar_resumo_pedido com o pedido_id.";
+        "perguntar ao cliente. Para retirada na loja use modalidade retirada e horario_retirada (HH:mm): sem endereço e sem frete; " +
+        "sem janela de entrega; fora do horário de retirada devolve o erro com abre e fecha. Depois use enviar_resumo_pedido com o pedido_id.";
 
     public string SchemaJson => """
         {"type":"object","properties":{
@@ -40,7 +49,9 @@ public sealed class CriarPedidoFerramenta(
           "data_entrega":{"type":"string","description":"AAAA-MM-DD"},
           "janela_id":{"type":"string"},
           "endereco_id":{"type":"string"},
-          "observacoes":{"type":"string"}},
+          "observacoes":{"type":"string"},
+          "modalidade":{"type":"string","enum":["entrega","retirada"]},
+          "horario_retirada":{"type":"string","description":"HH:mm, só para retirada"}},
          "required":["itens","data_entrega"],"additionalProperties":false}
         """;
 
@@ -58,6 +69,22 @@ public sealed class CriarPedidoFerramenta(
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var dataEntrega))
             return Erro("data_entrega_invalida");
 
+        var retirada = string.Equals(FerramentaJson.LerTexto(entrada, "modalidade"), "retirada", StringComparison.OrdinalIgnoreCase);
+        TimeOnly horarioRetirada = default;
+        if (retirada)
+        {
+            var fatoJanela = new { retirada_abre = Hora(JanelaDeRetirada.Abre), retirada_fecha = Hora(JanelaDeRetirada.Fecha) };
+            if (!TimeOnly.TryParseExact(FerramentaJson.LerTexto(entrada, "horario_retirada"), "HH:mm",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out horarioRetirada))
+                return FerramentaJson.Serializar(new { erro = "informe_horario_retirada", fatoJanela.retirada_abre, fatoJanela.retirada_fecha });
+            if (!JanelaDeRetirada.Contem(horarioRetirada))
+                return FerramentaJson.Serializar(new
+                {
+                    erro = "horario_retirada_fora_da_janela", horario_informado = Hora(horarioRetirada),
+                    fatoJanela.retirada_abre, fatoJanela.retirada_fecha,
+                });
+        }
+
         var cliente = await clienteRepository.GetByIdWithDetailsAsync(contexto.EmpresaId, clienteId);
         if (cliente is null)
             return Erro("cliente_nao_identificado");
@@ -67,7 +94,7 @@ public sealed class CriarPedidoFerramenta(
         var enderecoId = Guid.TryParse(FerramentaJson.LerTexto(entrada, "endereco_id"), out var informado)
             ? informado
             : CriarPedidoAtendimentoUseCase.EnderecoPadrao(cliente);
-        if (enderecoId is null)
+        if (enderecoId is null && !retirada)
         {
             return FerramentaJson.Serializar(new
             {
@@ -76,9 +103,11 @@ public sealed class CriarPedidoFerramenta(
             });
         }
 
-        var janelaId = Guid.TryParse(FerramentaJson.LerTexto(entrada, "janela_id"), out var janelaInformada)
-            ? janelaInformada
-            : (Guid?)null;
+        // Retirada não usa janela de entrega: não pergunta janela, não ocupa vaga; o horário agenda o preparo.
+        var janelaId = retirada ? Guid.Empty
+            : Guid.TryParse(FerramentaJson.LerTexto(entrada, "janela_id"), out var janelaInformada)
+                ? janelaInformada
+                : (Guid?)null;
         if (janelaId is null)
         {
             var janelas = await JanelasDoDiaAsync(contexto.EmpresaId, dataEntrega, ct);
@@ -91,10 +120,11 @@ public sealed class CriarPedidoFerramenta(
         try
         {
             reservado = await criarPedido.ExecuteAsync(new CriarPedidoAtendimentoInput(
-                contexto.EmpresaId, conversa.Id, clienteId, itens, janelaId.Value, dataEntrega, enderecoId.Value,
-                FerramentaJson.LerTexto(entrada, "observacoes"),
+                contexto.EmpresaId, conversa.Id, clienteId, itens, janelaId.Value, dataEntrega, retirada ? null : enderecoId,
+                ObservacoesDoPedido(FerramentaJson.LerTexto(entrada, "observacoes"), retirada, horarioRetirada),
                 VinculoRevisaoEsperada: contexto.VinculoRevisaoEsperada,
-                SituacaoEsperada: contexto.SituacaoEsperada), ct);
+                SituacaoEsperada: contexto.SituacaoEsperada,
+                HorarioRetirada: retirada ? horarioRetirada : null), ct);
         }
         catch (ClienteBloqueadoException)
         {
@@ -104,6 +134,14 @@ public sealed class CriarPedidoFerramenta(
         {
             contexto.Interromper();
             return Erro("contexto_alterado");
+        }
+        catch (JanelaIndisponivelException ex) when (retirada)
+        {
+            return FerramentaJson.Serializar(new
+            {
+                erro = "horario_retirada_indisponivel", motivo = ex.Message, horario_informado = Hora(horarioRetirada),
+                retirada_abre = Hora(JanelaDeRetirada.Abre), retirada_fecha = Hora(JanelaDeRetirada.Fecha),
+            });
         }
         catch (RegraDeDominioVioladaException ex)
         {
@@ -125,10 +163,17 @@ public sealed class CriarPedidoFerramenta(
             frete = FerramentaJson.FormatarReais(reservado.ItemFrete.PrecoUnitario),
             total = FerramentaJson.FormatarReais(reservado.Total),
             entrega = dataEntrega.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+            modalidade = retirada ? "retirada" : "entrega",
+            horario_retirada = retirada ? Hora(horarioRetirada) : null,
             orientacao = "Pedido criado, ainda sem link. Use enviar_resumo_pedido com este pedido_id e peça o ok do cliente; " +
                 "com o ok, use enviar_link_pagamento.",
         });
     }
+
+    private static string Hora(TimeOnly hora) => hora.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private static string? ObservacoesDoPedido(string? observacoes, bool retirada, TimeOnly horario) =>
+        retirada ? string.Join(" ", new[] { $"Retirada na loja às {Hora(horario)}.", observacoes }.Where(t => !string.IsNullOrWhiteSpace(t))) : observacoes;
 
     private static string Erro(string codigo) => FerramentaJson.Serializar(new { erro = codigo });
 
