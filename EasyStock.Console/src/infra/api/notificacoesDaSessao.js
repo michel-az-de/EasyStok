@@ -23,4 +23,8 @@ export async function carregarTodasAsNotificacoes(pagina = 1, porPagina = 20) {
 export const lerNotificacaoDaSessao = (id) => chamarApi(`/api/notificacoes/${encodeURIComponent(id)}/lida`, { metodo: 'PATCH' })
 
 // #3394: marca todas as não lidas desta pessoa, inclusive os avisos gerais, que valem para a equipe toda.
+// #3400: a resposta traz os ids que a ação mudou (`{ ids }`), que são os que o Desfazer devolve (#3418).
 export const lerTodasAsNotificacoes = () => chamarApi('/api/notificacoes/marcar-todas', { metodo: 'POST' })
+
+// #3418: o Desfazer do sino. Só voltam avisos lidos da empresa e da pessoa, mais os gerais (#3400); responde 204.
+export const voltarNotificacoesANaoLidas = (ids) => chamarApi('/api/notificacoes/nao-lidas', { metodo: 'POST', corpo: { ids } })

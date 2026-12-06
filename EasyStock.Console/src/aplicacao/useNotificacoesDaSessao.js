@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  carregarNotificacoesDaSessao, carregarTodasAsNotificacoes, lerNotificacaoDaSessao, lerTodasAsNotificacoes,
+  carregarNotificacoesDaSessao, carregarTodasAsNotificacoes, lerNotificacaoDaSessao, lerTodasAsNotificacoes, voltarNotificacoesANaoLidas,
 } from '../infra/api/notificacoesDaSessao'
+import { criarRelogiosDeAviso } from './relogiosDeAviso'
 import { aoComecarConsulta, aoConcluirConsulta, aoFalharConsulta } from './situacaoDeConsulta'
 
+// #3418: quanto tempo o "Marcado como lido · Desfazer" fica na tela, o mesmo do toast do Balcão.
+export const DURACAO_DO_DESFAZER_MS = 6000
 const TODAS_VAZIA = { itens: [], total: 0, paginas: 0, pagina: 0, carregando: false, erro: null }
 // Comparação de texto pura (ordem dos caracteres), como a API ordena: localeCompare segue o idioma e pode trocar
 // a ordem de duas datas no mesmo segundo.
@@ -14,12 +17,18 @@ const maisNovoPrimeiro = (a, b) => {
 const marcarNaLista = (itens, lido, ids) => itens.map((aviso) => (ids === null || ids.has(aviso.id) ? { ...aviso, lida: lido } : aviso))
 
 // #3394: a leitura é otimista, como nas redes: o aviso sai da lista e o contador cai na hora; se a API recusa,
-// o aviso volta e `falha` diz o que houve. Resposta que cruzou com uma leitura não pinta a tela (nem a dos
+// o aviso volta e `falha` diz o que houve. #3418: leitura gravada vira `desfazivel` por alguns segundos, e o
+// Desfazer devolve os avisos do mesmo jeito otimista, pelos ids que a leitura mudou. Resposta que cruzou com uma leitura não pinta a tela (nem a dos
 // recentes nem a da aba Todas), senão o aviso lido reapareceria; a tela se acerta quando a leitura termina.
 export function useNotificacoesDaSessao() {
   const [estado, setEstado] = useState({
-    total: null, recentes: [], erro: null, carregando: true, falha: null, chegaram: [], todas: TODAS_VAZIA,
+    total: null, recentes: [], erro: null, carregando: true, falha: null, chegaram: [], todas: TODAS_VAZIA, desfazivel: null,
   })
+  const chaveDoDesfazer = useRef(0)
+  const [relogios] = useState(() => criarRelogiosDeAviso({
+    duracaoMs: DURACAO_DO_DESFAZER_MS,
+    aoVencer: (chave) => setEstado((s) => (s.desfazivel?.chave === chave ? { ...s, desfazivel: null } : s)),
+  }))
   const ativo = useRef(false)
   const geracao = useRef(0)
   const geracaoTodas = useRef(0)
@@ -89,14 +98,25 @@ export function useNotificacoesDaSessao() {
       ativo.current = false
       geracao.current++
       clearInterval(intervalo)
+      relogios.limpar()
       document.removeEventListener('visibilitychange', conferir)
       window.removeEventListener('online', conferir)
     }
-  }, [carregar])
+  }, [carregar, relogios])
+
+  // Deu certo ou não, a tela volta a bater com o servidor quando não resta escrita pendente.
+  const aoTerminarEscrita = useCallback(() => {
+    pendentes.current--
+    if (!ativo.current || pendentes.current > 0) return
+    carregar({ silenciosa: true })
+    const pedido = todasDepois.current
+    todasDepois.current = null
+    if (pedido) carregarTodas(pedido)
+  }, [carregar, carregarTodas])
 
   // Tira da tela agora, grava na API e, se der errado, devolve o que tirou. "Voltam" são os não lidos das duas
   // listas (os recentes trazem só 10; a aba Todas pode ter mais), e é por eles que o contador cai e sobe.
-  const lerComVolta = useCallback(async ({ ids, gravar, mensagem }) => {
+  const lerComVolta = useCallback(async ({ ids, gravar, mensagem, titulo = null }) => {
     const antes = atual.current
     const escolhido = (aviso) => ids === null || ids.has(aviso.id)
     const tirados = antes.recentes.filter(escolhido)
@@ -111,7 +131,17 @@ export function useNotificacoesDaSessao() {
       todas: { ...s.todas, itens: marcarNaLista(s.todas.itens, true, ids) },
     }))
     try {
-      await gravar()
+      const resposta = await gravar()
+      // #3418: o Desfazer vale para o que esta leitura mudou: no Marcar todas, os ids que a API devolveu; em um
+      // aviso, só se ele estava não lido aqui (o que outro já tinha lido não é desta pessoa desfazer).
+      const mudados = ids === null ? (Array.isArray(resposta?.ids) ? resposta.ids : []) : [...ids].filter((id) => voltam.has(id))
+      if (ativo.current && mudados.length > 0) {
+        relogios.cancelar(atual.current.desfazivel?.chave)
+        const chave = ++chaveDoDesfazer.current
+        const desfazivel = { chave, ids: mudados, avisos: tirados.filter((aviso) => mudados.includes(aviso.id)), titulo }
+        setEstado((s) => ({ ...s, desfazivel }))
+        relogios.iniciar(chave)
+      }
     } catch {
       if (ativo.current) {
         setEstado((s) => ({
@@ -122,20 +152,51 @@ export function useNotificacoesDaSessao() {
         }))
       }
     } finally {
-      pendentes.current--
-      // Deu certo ou não, a tela volta a bater com o servidor quando não resta leitura pendente.
-      if (ativo.current && pendentes.current === 0) {
-        carregar({ silenciosa: true })
-        const pedido = todasDepois.current
-        todasDepois.current = null
-        if (pedido) carregarTodas(pedido)
-      }
+      aoTerminarEscrita()
     }
-  }, [carregar, carregarTodas])
+  }, [aoTerminarEscrita, relogios])
+
+  // #3418: o Desfazer espelha a leitura: devolve os avisos agora, grava na API e, se ela recusa, tira de novo.
+  // Conta como escrita pendente, então a consulta de 30 s que cruzou com ele não pinta a tela.
+  const desfazer = useCallback(async () => {
+    const alvo = atual.current.desfazivel
+    if (!alvo) return
+    atual.current = { ...atual.current, desfazivel: null } // dois toques seguidos desfazem uma vez só
+    relogios.cancelar(alvo.chave)
+    const ids = new Set(alvo.ids)
+    pendentes.current++
+    leituras.current++
+    ++geracao.current
+    setEstado((s) => ({
+      ...s, falha: null, desfazivel: s.desfazivel?.chave === alvo.chave ? null : s.desfazivel,
+      recentes: [...s.recentes, ...alvo.avisos.filter((aviso) => !s.recentes.some((r) => r.id === aviso.id))].sort(maisNovoPrimeiro),
+      total: (s.total ?? 0) + alvo.ids.length,
+      todas: { ...s.todas, itens: marcarNaLista(s.todas.itens, false, ids) },
+    }))
+    try {
+      await voltarNotificacoesANaoLidas(alvo.ids)
+    } catch {
+      if (ativo.current) {
+        setEstado((s) => ({
+          ...s, falha: `Não deu para desfazer. ${alvo.ids.length === 1 ? 'O aviso continua lido' : 'Os avisos continuam lidos'}; tente de novo pela aba Todas.`,
+          recentes: s.recentes.filter((aviso) => !ids.has(aviso.id)),
+          total: Math.max(0, (s.total ?? 0) - alvo.ids.length),
+          todas: { ...s.todas, itens: marcarNaLista(s.todas.itens, true, ids) },
+        }))
+      }
+    } finally {
+      aoTerminarEscrita()
+    }
+  }, [aoTerminarEscrita, relogios])
+
+  const dispensarDesfazer = useCallback(() => {
+    relogios.cancelar(atual.current.desfazivel?.chave)
+    setEstado((s) => (s.desfazivel ? { ...s, desfazivel: null } : s))
+  }, [relogios])
 
   const marcarLida = useCallback((id) => {
     const aviso = atual.current.recentes.find((a) => a.id === id) ?? atual.current.todas.itens.find((a) => a.id === id)
-    return lerComVolta({ ids: new Set([id]), gravar: () => lerNotificacaoDaSessao(id),
+    return lerComVolta({ ids: new Set([id]), gravar: () => lerNotificacaoDaSessao(id), titulo: aviso?.titulo || 'Aviso',
       mensagem: `Não deu para marcar "${aviso?.titulo || 'Aviso'}" como lido. Ele voltou para a lista; tente de novo.` })
   }, [lerComVolta])
 
@@ -145,5 +206,6 @@ export function useNotificacoesDaSessao() {
   // Painel fechado: a falha já foi vista e o realce do que chegou não se repete na próxima abertura.
   const aoFecharPainel = useCallback(() => setEstado((s) => (s.falha || s.chegaram.length > 0 ? { ...s, falha: null, chegaram: [] } : s)), [])
 
-  return { ...estado, carregar, carregarTodas, marcarLida, marcarTodas, aoFecharPainel }
+  return { ...estado, carregar, carregarTodas, marcarLida, marcarTodas, aoFecharPainel,
+    desfazer, dispensarDesfazer, pausarDesfazer: relogios.pausar, retomarDesfazer: relogios.retomar }
 }
