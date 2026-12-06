@@ -279,6 +279,90 @@ public class CriarPedidoAtendimentoUseCaseTests
         erro.Which.Message.Should().Contain("endereço").And.NotContain(enderecoAlheio.ToString());
     }
 
+    private static (CriarPedidoAtendimentoUseCase UseCase, Guid EmpresaId, Conversa Conversa, Cliente Cliente, ClienteEndereco Endereco)
+        MontarUseCase(CheckoutCoreServiceTests.Cenario c)
+    {
+        var empresaId = c.Storefront.EmpresaId;
+        var cliente = new Cliente { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = "Maria" };
+        var endereco = new ClienteEndereco { Id = Guid.NewGuid(), ClienteId = cliente.Id, Cep = "01310-100", Padrao = true };
+        cliente.Enderecos.Add(endereco);
+        var clienteRepo = Substitute.For<IClienteRepository>();
+        clienteRepo.GetByIdWithDetailsAsync(empresaId, cliente.Id).Returns(cliente);
+        var conversa = Conversa.Abrir(empresaId, "5511999998888", Agora, "Maria", cliente.Id);
+        var conversaRepo = Substitute.For<IConversaRepository>().EspelharLeituraComLock();
+        conversaRepo.ObterPorIdAsync(empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        return (c.CriarPedidoAtendimento(conversaRepo, clienteRepo, Substitute.For<IUnitOfWork>()), empresaId, conversa, cliente, endereco);
+    }
+
+    [Fact]
+    public async Task Entrega_SemEnderecoEFeitaSemRetirada_Recusa()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var (useCase, empresaId, conversa, cliente, _) = MontarUseCase(c);
+
+        var act = () => useCase.ExecuteAsync(new CriarPedidoAtendimentoInput(empresaId, conversa.Id, cliente.Id,
+            [new(c.CardapioItemId, 1)], c.JanelaId, c.DataEntrega, EnderecoId: null));
+
+        await act.Should().ThrowAsync<RegraDeDominioVioladaException>().WithMessage("*endereço*");
+        c.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Entrega_CotaFreteMaiorQueZero()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var (useCase, empresaId, conversa, cliente, endereco) = MontarUseCase(c);
+
+        var reservado = await useCase.ExecuteAsync(new CriarPedidoAtendimentoInput(empresaId, conversa.Id, cliente.Id,
+            [new(c.CardapioItemId, 1)], c.JanelaId, c.DataEntrega, endereco.Id));
+
+        reservado.ItemFrete.PrecoUnitario.Should().BeGreaterThan(0m);
+        reservado.Pedido.Modalidade.Should().NotBe(ModalidadeDoPedido.Retirada);
+        reservado.Pedido.AgendadoParaEm.Should().Be(new DateTime(2026, 6, 2, 12, 0, 0, DateTimeKind.Utc), "janela de entrega 9h em Brasília");
+    }
+
+    [Fact]
+    public async Task Retirada_AgendaNoHorarioEscolhidoENaoNaJanelaDeEntregaESemVaga()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var (useCase, empresaId, conversa, cliente, _) = MontarUseCase(c);
+
+        var reservado = await useCase.ExecuteAsync(new CriarPedidoAtendimentoInput(empresaId, conversa.Id, cliente.Id,
+            [new(c.CardapioItemId, 1)], Guid.Empty, c.DataEntrega, EnderecoId: null, HorarioRetirada: new TimeOnly(15, 30)));
+
+        reservado.Pedido.AgendadoParaEm.Should().Be(new DateTime(2026, 6, 2, 18, 30, 0, DateTimeKind.Utc), "15:30 em Brasília (UTC-3)");
+        reservado.ItemFrete.PrecoUnitario.Should().Be(0m);
+        await c.VagaRepo.DidNotReceiveWithAnyArgs().OcuparAsync(default, default, default, default);
+    }
+
+    [Fact]
+    public async Task Retirada_HorarioJaPassadoNoDia_RecusaSemCriarPedido()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        c.Relogio.Advance(new DateTimeOffset(2026, 6, 2, 17, 0, 0, TimeSpan.Zero) - c.Relogio.GetUtcNow()); // 14:00 em Brasília
+        var (useCase, empresaId, conversa, cliente, _) = MontarUseCase(c);
+
+        var act = () => useCase.ExecuteAsync(new CriarPedidoAtendimentoInput(empresaId, conversa.Id, cliente.Id,
+            [new(c.CardapioItemId, 1)], Guid.Empty, c.DataEntrega, EnderecoId: null, HorarioRetirada: new TimeOnly(11, 0)));
+
+        (await act.Should().ThrowAsync<RegraDeDominioVioladaException>()).WithMessage(CheckoutCoreService.RetiradaHorarioPassado);
+        c.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Retirada_HorarioAbaixoDoPrazoDePreparo_Recusa()
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        c.Relogio.Advance(new DateTimeOffset(2026, 6, 2, 17, 0, 0, TimeSpan.Zero) - c.Relogio.GetUtcNow()); // 14:00; preparo 60 + respiro 40 -> 15:40
+        var (useCase, empresaId, conversa, cliente, _) = MontarUseCase(c);
+
+        var act = () => useCase.ExecuteAsync(new CriarPedidoAtendimentoInput(empresaId, conversa.Id, cliente.Id,
+            [new(c.CardapioItemId, 1)], Guid.Empty, c.DataEntrega, EnderecoId: null, HorarioRetirada: new TimeOnly(15, 0)));
+
+        (await act.Should().ThrowAsync<RegraDeDominioVioladaException>()).WithMessage(CheckoutCoreService.RetiradaAbaixoDoPrazo);
+        c.PedidosAdicionados.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task JanelaAbaixoDoPrazoDaConfiguracao_Recusa()
     {
