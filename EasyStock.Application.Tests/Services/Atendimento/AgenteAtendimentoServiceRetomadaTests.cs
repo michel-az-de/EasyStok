@@ -223,9 +223,9 @@ public partial class AgenteAtendimentoServiceTests
     {
         _situacaoNoBanco = SituacaoConversa.Automatica;
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
-            .Do(_ => _conversa.Escalar(Agora, "cliente insiste em uma pessoa"));
+            .Do(_ => _conversa.Escalar(Agora, "dúvida sobre o pedido"));
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
-            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "cliente insiste em uma pessoa" }))], 1, 1));
+            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "dúvida sobre o pedido" }))], 1, 1));
         return CriarServicoComRetomada(60, new EscalarParaDonaFerramenta(_escalador))
             .ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora, retomada: true);
     }
@@ -242,9 +242,9 @@ public partial class AgenteAtendimentoServiceTests
         await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, Encaminhamento, Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 
-    // #3663: o cliente escreveu de novo depois do aviso e o robô escala outra vez: o mesmo texto não sai uma segunda vez.
+    // #3663: o cliente escreveu de novo depois do aviso e o robô escala outra vez: sai uma variante curta, nunca o mesmo texto nem silêncio.
     [Fact]
-    public async Task Retomada_ClienteEscreveuDepoisDoAviso_NaoReenviaOMesmoTexto()
+    public async Task Retomada_ClienteEscreveuDepoisDoAviso_EnviaVariantePorqueNaoRepeteNemCala()
     {
         EscaladaPeloRoboHa(AlemDoPrazo + TimeSpan.FromMinutes(1));
         _historico.Add(Mensagem.Entrada(_empresaId, _conversa.Id, Agora - AlemDoPrazo, TipoConteudoMensagem.Texto,
@@ -254,6 +254,54 @@ public partial class AgenteAtendimentoServiceTests
 
         resultado.Escalou.Should().BeTrue();
         await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, Encaminhamento, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, "Anotei de novo por aqui.", Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    // #3663: o encaminhamento (ferramenta encaminhar_para_responsavel) também não se repete igual quando o cliente escreve de novo.
+    [Fact]
+    public async Task Retomada_EncaminhamentoIgualAUltimaFala_EnviaVarianteCurta()
+    {
+        ClienteEscreveuComAEquipeHa(AlemDoPrazo);
+        _situacaoNoBanco = SituacaoConversa.Automatica;
+        var cliente = Cliente.Criar(_empresaId, "Joao Fornecedor");
+        _clienteRepository.GetByIdAsync(_empresaId, cliente.Id).Returns(cliente);
+        _conversa.VincularCliente(cliente.Id);
+        _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()))
+            .Do(_ => _conversa.Escalar(Agora, "encaminhado"));
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
+            [new BlocoUsoFerramentaLlm("enc", "encaminhar_para_responsavel", JsonSerializer.SerializeToElement(new { assunto = "orçamento" }))], 1, 1));
+        var servico = CriarServicoComRetomada(60, new EncaminharParaResponsavelFerramenta(_escalador, _clienteRepository));
+        await servico.ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora, retomada: true);
+        var enviado = (string)_cloudClient.ReceivedCalls().Single(c => c.GetMethodInfo().Name == nameof(_cloudClient.EnviarTextoAsync)).GetArguments()[1]!;
+
+        // O cliente escreve de novo e a conversa volta à retomada com a mesma fala do robô como última.
+        _cloudClient.ClearReceivedCalls();
+        cliente.RetomarAtendimentoAutomatico(Agora);
+        _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Agente, Agora.AddMinutes(-20), TipoConteudoMensagem.Texto, enviado, "wamid.out11"));
+        _historico.Add(Mensagem.Entrada(_empresaId, _conversa.Id, Agora - AlemDoPrazo, TipoConteudoMensagem.Texto, "e então?", "wamid.in11"));
+        _situacaoNoBanco = SituacaoConversa.Automatica;
+        await servico.ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora.AddMinutes(10), retomada: true);
+
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, enviado, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, "Anotei de novo por aqui.", Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    // #3663: quem pediu uma pessoa lê um texto factual, sem oferecer cardápio.
+    [Fact]
+    public async Task Retomada_EscaladaPorPedidoDePessoa_TextoFactualSemPrazo()
+    {
+        ClienteEscreveuComAEquipeHa(AlemDoPrazo);
+        _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
+            .Do(_ => _conversa.Escalar(Agora, "cliente pediu uma pessoa"));
+        _situacaoNoBanco = SituacaoConversa.Automatica;
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
+            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "cliente pediu uma pessoa" }))], 1, 1));
+
+        await CriarServicoComRetomada(60, new EscalarParaDonaFerramenta(_escalador))
+            .ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora, retomada: true);
+
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, "Certo, deixei registrado que você quer falar com uma pessoa da loja.",
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 
     // #3298 (R11): o encaminhamento da escalada anterior que falhou no envio não chegou ao cliente: não vale como aviso dado.
