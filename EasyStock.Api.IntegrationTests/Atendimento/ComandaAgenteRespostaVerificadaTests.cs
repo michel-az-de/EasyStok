@@ -237,7 +237,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
             var confirmado = modo == "approved" || resolvido;
             atual.Financeiro!.Devolvido.Should().Be(confirmado ? 20 : 0);
             atual.Financeiro.Reservado.Should().Be(modo == "pending" ? 20 : 0);
-            texto.Should().Contain($"Cobertura atual: R$ {(confirmado ? "25" : "45")},00")
+            texto.Should().Contain($"Coberto até agora: R$ {(confirmado ? "25" : "45")},00")
                 .And.Contain($"Devoluções registradas: R$ {(confirmado ? "20" : "0")},00");
             texto.Should().Contain("das 09:00 às 12:00");
             if (modo == "pending") texto.Should().Contain("Reservado para devolução: R$ 20,00");

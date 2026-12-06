@@ -73,7 +73,7 @@ public sealed class ConsultarPedidoFerramentaTests
         json.RootElement.GetProperty("recebido").GetString().Should().Be("R$ 25,00");
         json.RootElement.GetProperty("faltaPagar").GetString().Should().Be("R$ 10,00");
         json.RootElement.GetProperty("financeiro").GetProperty("convertidoEmCupom").GetDecimal().Should().Be(10);
-        contexto.RespostaVerificada.Should().Contain("Cobertura atual: R$ 15,00").And.Contain("Falta pagar: R$ 10,00")
+        contexto.RespostaVerificada.Should().Contain("Coberto até agora: R$ 15,00").And.NotContain("Cobertura atual").And.NotContain("Situação registrada").And.Contain("Falta pagar: R$ 10,00")
             .And.Contain("Dinheiro recebido registrado: R$ 25,00").And.NotContain("crédito na sua conta")
             .And.Contain("Crédito emitido em cupom: R$ 10,00").And.NotContain("Devoluções registradas");
 
@@ -134,7 +134,38 @@ public sealed class ConsultarPedidoFerramentaTests
             JsonSerializer.SerializeToElement(new { pedido_id = pedido.Id })));
 
         json.RootElement.GetProperty("faltaPagar").GetString().Should().Be("R$ 0,00");
-        contexto.RespostaVerificada.Should().Contain("Cancelado").And.Contain("Total: R$ 19,00")
-            .And.NotContain("Falta pagar").And.NotContain("Cobertura atual").And.NotContain("previsão de entrega");
+        json.RootElement.GetProperty("situacao").GetString().Should().Be("Cancelado");
+        json.RootElement.GetProperty("total").GetString().Should().Be("R$ 19,00");
+        // F8 (#3662): fato estruturado para o modelo; nada de resumo interno pronto para repassar ao cliente.
+        contexto.RespostaVerificada.Should().BeNull();
+    }
+
+    /// <summary>
+    /// F8 (#3662): o vínculo da conversa ainda apontava para a Comanda #5 cancelada e "quero uma lasanha" recebeu o resumo
+    /// interno dela. Pedido finalizado não é o pedido atual: sem pedido_id, cai em "sem_pedido_em_andamento".
+    /// </summary>
+    [Fact]
+    public async Task ComandaCanceladaVinculadaNaoEPedidoAtualNemRespostaVerificada()
+    {
+        var empresa = Guid.NewGuid();
+        var cliente = Cliente.Criar(empresa, "Felipe");
+        var pedido = Pedido.Criar(empresa, cliente);
+        pedido.Total = EasyStock.Domain.ValueObjects.Dinheiro.FromDecimal(19m);
+        pedido.Cancelar();
+        var conversa = Conversa.Abrir(empresa, "5511999998888", DateTime.UtcNow, "Felipe", cliente.Id);
+        conversa.DefinirPedidoEmAndamento(pedido.Id);
+        var pedidos = Substitute.For<IPedidoRepository>();
+        pedidos.GetByIdAsync(empresa, pedido.Id).Returns(pedido);
+        pedidos.GetByIdWithDetailsAsync(empresa, pedido.Id).Returns(pedido);
+        pedidos.ListByClienteAsync(empresa, cliente.Id, 1).Returns([pedido]);
+        var creditos = Substitute.For<ICreditoClienteComandaRepository>();
+        var ferramenta = new ConsultarPedidoFerramenta(pedidos, new(pedidos), Substitute.For<IConfiguracaoAtendimentoRepository>(),
+            new SaldoFinanceiroPedido(pedidos, Substitute.For<IEstornoOnlineRepository>(), creditos), creditos);
+        var contexto = new ContextoTurnoAgente(empresa, conversa, DateTime.UtcNow);
+
+        var resultado = await ferramenta.ExecutarAsync(contexto, JsonSerializer.SerializeToElement(new { }));
+
+        resultado.Should().Contain("sem_pedido_em_andamento").And.NotContain("Cobertura atual").And.NotContain("Falta pagar");
+        contexto.RespostaVerificada.Should().BeNull();
     }
 }

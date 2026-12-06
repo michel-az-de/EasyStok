@@ -29,6 +29,9 @@ public static partial class GuardaRespostaAgente
         if (inicio.StartsWith('{') || inicio.StartsWith('[') || plano.Contains("```", StringComparison.Ordinal)
             || nomesDeFerramentas.Any(n => plano.Contains(n, StringComparison.OrdinalIgnoreCase)))
             return "texto com chamada de ferramenta no lugar da resposta";
+        // F8 (#3662): vocabulário do resumo interno da comanda; o cliente nunca deve ler isso.
+        if (plano.Contains("cobertura atual", StringComparison.Ordinal) || plano.Contains("situacao registrada", StringComparison.Ordinal))
+            return "texto interno da comanda no lugar da resposta";
 
         var originais = fontes.ToList();
         var conhecidas = originais.Select(SemAcento).ToList();

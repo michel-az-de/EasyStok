@@ -38,6 +38,11 @@ public sealed class ConsultarPedidoFerramenta(
         var pedidoId = Guid.TryParse(FerramentaJson.LerTexto(entrada, "pedido_id"), out var informado)
             ? informado
             : conversa.PedidoEmAndamentoId;
+        // F8 (#3662): o vínculo da conversa pode apontar para comanda já cancelada ou entregue; isso não é o pedido atual.
+        if (pedidoId is { } vinculado && vinculado != informado && vinculado != Guid.Empty
+            && await pedidoRepository.GetByIdAsync(contexto.EmpresaId, vinculado) is { EmpresaId: var empresaDoVinculo } finalizado
+            && empresaDoVinculo == contexto.EmpresaId && finalizado.EstaFinalizado)
+            pedidoId = null;
         if (pedidoId == Guid.Empty)
             return FerramentaJson.Serializar(new { erro = "pedido_nao_encontrado" });
         if (pedidoId is null)
@@ -93,11 +98,11 @@ public sealed class ConsultarPedidoFerramenta(
         var faltaPagar = cancelado ? 0 : Math.Max(0, p.Total - financeiro.Alocado);
         var resposta = new List<string>
         {
-            $"{titulo}. Situação registrada: {StatusPedidoVocabulario.RotuloLojista(pedido.StatusEnum)}" +
+            $"{titulo}. Situação: {StatusPedidoVocabulario.RotuloLojista(pedido.StatusEnum)}" +
                 (cancelado && p.CanceladoEm is { } canceladoEm ? $" em {Brasilia(canceladoEm)}." : "."),
             cancelado
                 ? $"Total: {FerramentaJson.FormatarReais(p.Total)}."
-                : $"Total: {FerramentaJson.FormatarReais(p.Total)}. Cobertura atual: {FerramentaJson.FormatarReais(financeiro.Alocado)}. Falta pagar: {FerramentaJson.FormatarReais(faltaPagar)}.",
+                : $"Total: {FerramentaJson.FormatarReais(p.Total)}. Coberto até agora: {FerramentaJson.FormatarReais(financeiro.Alocado)}. Falta pagar: {FerramentaJson.FormatarReais(faltaPagar)}.",
             temDevolucao
                 ? $"Dinheiro recebido registrado: {FerramentaJson.FormatarReais(financeiro.Recebido)}. Devoluções registradas: {FerramentaJson.FormatarReais(financeiro.Devolvido)}. Reservado para devolução: {FerramentaJson.FormatarReais(financeiro.Reservado)}."
                 : $"Dinheiro recebido registrado: {FerramentaJson.FormatarReais(financeiro.Recebido)}.",
@@ -123,12 +128,14 @@ public sealed class ConsultarPedidoFerramenta(
             resposta.Add($"Cupom disponível {cupomDisponivel.Codigo}: {FerramentaJson.FormatarReais(cupomDisponivel.Saldo)}.");
         if (financeiro.Devolvido > 0 || financeiro.Reservado > 0 || estado?.Acerto?.Tipo == "estorno")
             resposta.Add("O registro de devolução no sistema não comprova o crédito na sua conta. A equipe pode conferir isso com você.");
-        contexto.RegistrarRespostaVerificada(string.Join("\n", resposta));
+        // F8 (#3662): pedido cancelado vai só como fato estruturado; o texto pronto vazava a comanda velha ao cliente.
+        if (!cancelado) contexto.RegistrarRespostaVerificada(string.Join("\n", resposta));
 
         return FerramentaJson.Serializar(new
         {
             pedido_id = p.Id,
-            numeroComanda = conversa.NumeroComanda,
+            numeroComanda = conversa.PedidoEmAndamentoId == p.Id ? conversa.NumeroComanda : 0,
+            situacao = StatusPedidoVocabulario.RotuloLojista(pedido.StatusEnum),
             status = p.Status,
             total = FerramentaJson.FormatarReais(p.Total),
             pago = FerramentaJson.FormatarReais(financeiro.Alocado),
