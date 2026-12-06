@@ -4415,7 +4415,7 @@ function buildHistoryEvents() {
       icon: '🍳',
       label: 'Produção registrada',
       type: 'batch',
-      summary: 'Lote ' + (b.code || b.id) + ' (' + (b.items?.length || 0) + ' produto(s))',
+      summary: 'Lote ' + (/^b2-/.test(b.id) ? loteImpresso(codigoDoLote(b)) : (b.code || b.id)) + ' (' + (b.items?.length || 0) + ' produto(s))',
       action: 'batch.create',
       entityId: b.id
     });
@@ -4487,7 +4487,7 @@ function renderHistoricoScreen() {
         if (!batch.deleted) {
           btns.push(`<button class="hist-action" onclick="reprintFromBatchId(${jsString(e.entityId)})"><span data-op-icon="printer" aria-hidden="true">🖨️</span> Reimprimir</button>`);
           btns.push(`<button class="hist-action" onclick="openBatchDetails(${jsString(e.entityId)})"><span data-op-icon="ficha" aria-hidden="true"></span> Detalhes</button>`);
-          btns.push(menuMaisAcoes('do lote ' + codigoDoLote(batch), `<button class="hist-action danger" onclick="deleteBatch(${jsString(e.entityId)})"><span data-op-icon="lixeira" aria-hidden="true">🗑️</span> Excluir lote</button>`));
+          btns.push(menuMaisAcoes('do ' + loteMinusculo(nomeDoLote(batch)), `<button class="hist-action danger" onclick="deleteBatch(${jsString(e.entityId)})"><span data-op-icon="lixeira" aria-hidden="true">🗑️</span> Excluir lote</button>`));
         } else {
           btns.push(`<button class="hist-action" onclick="restoreBatch(${jsString(e.entityId)})"><span data-op-icon="undo-2" aria-hidden="true">↩️</span> Recuperar lote</button>`);
           btns.push(`<button class="hist-action" onclick="openBatchDetails(${jsString(e.entityId)})"><span data-op-icon="ficha" aria-hidden="true"></span> Detalhes</button>`);
@@ -4504,7 +4504,7 @@ function renderHistoricoScreen() {
           <span class="mov-type"><span data-op-icon="${e.type === 'batch' ? 'producao' : 'historico'}" aria-hidden="true">${e.icon}</span> ${escapeHtml(e.label)}</span>
           <span>${dateStr}</span>
         </div>
-        <div class="mov-items">${escapeHtml(e.summary || '')}</div>
+        <div class="mov-items">${escapeHtml(e.type === 'batch' ? resumoComLoteCurto(e.summary) : (e.summary || ''))}</div>
         <div class="mov-ref"><span class="op">por ${escapeHtml(e.operator || '—')}</span></div>
         ${actions}
         ${extra}
@@ -5336,7 +5336,7 @@ function reprintFromBatchId(batchId) {
   const etiquetas = etiquetasFromBatch(batch);
   if (!etiquetas.length) { showToast('Lote sem itens pra etiquetar'); return; }
   // #1474: titulo com o mesmo codigo impresso na etiqueta (LOT-AAMMDD-xxxxxx).
-  const lote = codigoDoLote(batch);
+  const lote = loteImpresso(codigoDoLote(batch));
   showEtiquetasPreview(
     etiquetas,
     'producao',
@@ -5989,8 +5989,18 @@ function getLoteDoDia(dt = new Date()) {
 // instante que grava no batch: aberto antes da meia-noite e confirmado depois,
 // o subtitulo, o batch e a etiqueta ficam com o lote do dia novo.
 function subtituloDoLote(now, batchId) {
-  const codigo = codigoDoLote({ id: batchId, lote: getLoteDoDia(now), createdAt: now.getTime() });
-  return `lote ${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')} às ${timeOf(now.getTime())} · ${codigo}`;
+  return loteMinusculo(nomeDoLote({ id: batchId, lote: getLoteDoDia(now), createdAt: now.getTime() }));
+}
+
+// #3656: nome do lote na tela: dia, hora e o código curto que sai no papel. Etiqueta, QR e ERP seguem com codigoDoLote.
+function nomeDoLote(batch) {
+  const dt = new Date(batch.createdAt);
+  return `Lote ${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')} às ${timeOf(dt.getTime())} · ${loteImpresso(codigoDoLote(batch))}`;
+}
+const loteMinusculo = nome => 'l' + nome.slice(1);
+// Resumo gravado antes da #3656 traz o código de 32; a tela mostra o curto e o dado gravado fica como está.
+function resumoComLoteCurto(resumo) {
+  return String(resumo || '').replace(/\bLote ([0-9A-F]{32})\b/g, (_, codigo) => 'Lote ' + loteImpresso(codigo));
 }
 
 // Código igual ao ERP (BatchLinker). O formato legado #1471 mantém dia e sufixo;
@@ -9535,8 +9545,6 @@ function batchCardHtml(batch) {
     const cor = v.urgente ? 'var(--accent)' : 'var(--gold)';
     return '<span style="font-size:12px;color:'+cor+';font-weight:700">'+marca+v.texto+' · '+escapeHtml(i.name)+'</span>';
   }).filter(Boolean).join(' · ');
-  const dateStr = new Date(batch.createdAt).toLocaleDateString('pt-BR') + ' ' +
-    new Date(batch.createdAt).toLocaleTimeString('pt-BR').slice(0,5);
   const progress = pilot ? '' : `Controle de etiquetas · ${conferidos}/${total} conferido${conferidos === 1 ? '' : 's'}` +
     (divergencias ? ` · ${divergencias} divergência${divergencias === 1 ? '' : 's'}` : '');
   const unitsHtml = pilot ? '' : ets.map(et => {
@@ -9559,7 +9567,7 @@ function batchCardHtml(batch) {
   // #441 — botao Descartar/Reverter em todas as acoes
   const discardBtn = isDiscarded
     ? `<button class="batch-action" onclick="event.stopPropagation();revertBatchDiscard(${jsString(batch.id)})">↩ Reverter</button>`
-    : menuMaisAcoes('do lote ' + codigoDoLote(batch), `<button class="batch-action" style="color:var(--accent)" onclick="event.stopPropagation();openBatchDiscardModal(${jsString(batch.id)})"><span data-op-icon="lixeira" aria-hidden="true">⛔</span> Descartar</button>`);
+    : menuMaisAcoes('do ' + loteMinusculo(nomeDoLote(batch)), `<button class="batch-action" style="color:var(--accent)" onclick="event.stopPropagation();openBatchDiscardModal(${jsString(batch.id)})"><span data-op-icon="lixeira" aria-hidden="true">⛔</span> Descartar</button>`);
   const actionsHtml = isDiscarded ? `
     <div class="batch-actions closed-actions">
       <span style="font-size:12px;color:var(--ink-mute);flex:1">${escapeHtml(batch.discardReason || 'descartado')}</span>
@@ -9580,7 +9588,7 @@ function batchCardHtml(batch) {
   return `<div class="batch-card${isClosed ? ' closed' : ''}" id="bc-${batch.id}">
     <div class="batch-card-head" ${pilot ? '' : `onclick="document.getElementById(${jsString('bc-' + batch.id)}).classList.toggle('open')"`}>
       <div class="bc-info">
-        <div class="bc-lote">${escapeHtml(codigoDoLote(batch))} · ${escapeHtml(dateStr)} ${statusBadge}</div>
+        <div class="bc-lote">${escapeHtml(nomeDoLote(batch))} ${statusBadge}</div>
         <div class="bc-summary">${escapeHtml(items)}</div>
         ${validadeHtml ? '<div class="bc-progress">' + validadeHtml + '</div>' : ''}
         ${progress ? `<div class="bc-progress">${escapeHtml(progress)}</div>` : ''}
@@ -10746,7 +10754,7 @@ function openBatchDetails(batchId) {
     <div class="detail-section">
       <h4>Rastreabilidade</h4>
       <div class="detail-list">
-        ${logsForBatch.length ? logsForBatch.map(l => `<div class="detail-row"><div><strong>${escapeHtml(l.summary || l.action)}</strong><span>${new Date(l.ts || Date.now()).toLocaleString('pt-BR')}</span></div><div class="right"><strong>${escapeHtml(l.action || '')}</strong><span>${escapeHtml(l.operator || '—')}</span></div></div>`).join('') : '<div class="hint">Sem eventos de auditoria.</div>'}
+        ${logsForBatch.length ? logsForBatch.map(l => `<div class="detail-row"><div><strong>${escapeHtml(resumoComLoteCurto(l.summary) || l.action)}</strong><span>${new Date(l.ts || Date.now()).toLocaleString('pt-BR')}</span></div><div class="right"><strong>${escapeHtml(l.action || '')}</strong><span>${escapeHtml(l.operator || '—')}</span></div></div>`).join('') : '<div class="hint">Sem eventos de auditoria.</div>'}
       </div>
     </div>
     <div class="detail-actions">
@@ -13420,7 +13428,7 @@ function confirmProduction() {
   // Audit log: produção registrada
   const itemsSummary = items.map(i => `${i.qty}x ${i.name}`).join(', ');
   // #1474: mesmo codigo da etiqueta e do ERP (LOT-AAMMDD-xxxxxx), nao o do dia.
-  const codigoLote = codigoDoLote(batch);
+  const codigoLote = loteImpresso(codigoDoLote(batch));
   logAction({
     action: 'batch.create',
     entityType: 'batch',
