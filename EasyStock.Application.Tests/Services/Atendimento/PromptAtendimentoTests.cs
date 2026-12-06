@@ -62,7 +62,7 @@ public class PromptAtendimentoTests
 
         promptAtivo.Should().Contain("ocasião").And.Contain("par que combina").And.Contain("quantidade de pessoas")
             .And.Contain("pergunta de duas opções").And.Contain("No máximo uma sugestão por resposta")
-            .And.Contain("Depois de um \"não\"").And.Contain("não mande link nem comanda")
+            .And.Contain("Depois de um \"não\"").And.Contain("não ofereça a comanda nem o link do cardápio")
             .And.Contain("só existem se uma ferramenta devolveu").And.NotContain("—")
             .And.Contain("Como vender:")
             .And.Contain("o link de pagamento segue normal depois do ok")
