@@ -284,7 +284,7 @@ public partial class AgenteAtendimentoServiceTests
     {
         // #3291 (R3): o prazo é só das chamadas ao modelo. O modelo responde na hora, o envio ao cliente passa de 1 s e
         // termina: o prazo (1 s) já não existe quando o envio roda.
-        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(Texto("Oi! Já te respondo."));
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(Texto("Oi! Tudo bem?"));
         var tokenDoEnvio = default(CancellationToken);
         _cloudClient.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(async c =>

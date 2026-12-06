@@ -95,6 +95,6 @@ public static class PromptAtendimento
         return desligadas.Count == 0
             ? string.Empty
             : $"\n\nFerramentas fora deste atendimento. Desligadas pela loja: {string.Join(", ", desligadas.Order(StringComparer.Ordinal))}. "
-              + "Não tente usá-las nem prometa o que elas fazem; se o cliente precisar disso, diga que a equipe responde e use escalar_para_dona.";
+              + "Não tente usá-las nem prometa o que elas fazem; se o cliente precisar disso, use escalar_para_dona sem prometer retorno ao cliente.";
     }
 }

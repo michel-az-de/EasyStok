@@ -14,6 +14,11 @@ namespace EasyStock.Application.Services.Atendimento;
 public static partial class GuardaRespostaAgente
 {
     private const int MaximoQuantidade = 50;
+    // Soma de preços (#3449, F1): só entram os itens cujo NOME está na resposta, ligado ao preço na saída da ferramenta
+    // ({"nome":"X","preco":"R$ 84,00"}): no máximo 4 itens (pela ordem do texto, determinístico), quantidade de 1 a 20 lida do texto.
+    private const int MaximoItensNaSoma = 4;
+    private const decimal MinimaQuantidadeNaSoma = 0.5m;
+    private const decimal MaximaQuantidadeNaSoma = 20m;
     // Revisão da #3379: taxa ou troco pequeno (R$ 1, R$ 0,50) não vira base de qualquer valor redondo.
     private const decimal PrecoMinimoMultiplo = 5m;
 
@@ -38,7 +43,9 @@ public static partial class GuardaRespostaAgente
         var feitas = ferramentasOk?.ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
         // #2516: "frete combinado" só passa quando a ferramenta mostra o frete combinado.
         var acaoDaEquipe = AcaoDaEquipeDe(nomeDaDona);
-        var freteCombinadoNaFonte = conhecidas.Any(f => f.Contains("fretecombinado", StringComparison.Ordinal) || FreteCombinado().IsMatch(f));
+        // #3449 (F2): o frete que a ferramenta calculou (taxa com valor, ou status calculado) também sustenta "frete combinado".
+        var freteCombinadoNaFonte = conhecidas.Any(f => f.Contains("fretecombinado", StringComparison.Ordinal) || FreteCombinado().IsMatch(f)
+            || TaxaCalculada().IsMatch(f));
 
         foreach (var frase in Frases().Split(plano))
         {
@@ -58,14 +65,19 @@ public static partial class GuardaRespostaAgente
                 return "promete frete grátis ou desconto, que é decisão da equipe";
             if (!freteCombinadoNaFonte && AfirmaSemNegacao(frase, FreteCombinado()))
                 return "afirma frete combinado sem a ferramenta confirmar";
+            if (AfirmaSemNegacao(frase, RetornoPrometido()))
+                return "promete encaminhamento sem acionar a equipe";
         }
 
         var valores = conhecidas.SelectMany(f => Valor().Matches(f)).Select(Reais).ToHashSet();
+        var itensCitados = new Lazy<List<(decimal Preco, decimal Qtd)>>(() => ItensCitados(plano, conhecidas));
         foreach (Match m in Valor().Matches(plano))
         {
             var valor = Reais(m);
             // #3379: preço da ferramenta vezes quantidade inteira (2 a 50) é o total da conta, não valor inventado.
-            if (!valores.Contains(valor) && !valores.Any(v => v >= PrecoMinimoMultiplo && valor % v == 0 && valor / v is >= 2 and <= MaximoQuantidade))
+            if (!valores.Contains(valor) && !valores.Any(v => v >= PrecoMinimoMultiplo && valor % v == 0 && valor / v is >= 2 and <= MaximoQuantidade)
+                && !ESomaDosItensCitados(valor, itensCitados.Value)
+                && !ESomaDosOutrosValores(valor, m, plano, valores))
                 return $"valor {m.Value.Replace("r$", "R$", StringComparison.Ordinal)} sem origem em ferramenta";
         }
 
@@ -92,6 +104,67 @@ public static partial class GuardaRespostaAgente
     /// <summary>#3340 (R2I-01, R2I-05): ação que só vale se alguma das ferramentas dela rodou com ok no turno.</summary>
     private static bool AfirmaAcaoSemFerramenta(string frase, Regex afirmacao, ISet<string> feitas, params string[] ferramentas) =>
         AfirmaSemNegacao(frase, afirmacao) && !ferramentas.Any(f => feitas.Contains(f));
+
+    /// <summary>
+    /// #3449 (F1): itens da ferramenta cujo nome aparece na resposta (palavra inteira, plural opcional, o nome mais longo primeiro
+    /// consome o trecho), com a quantidade escrita junto ao nome ("2 lasanhas", "1 kg de ravioli", "em dobro"; sem número, 1).
+    /// No máximo 4, pela ordem do texto. Quantidade fora de 0,5 a 20 ou não reconhecida invalida a soma (lista vazia).
+    /// </summary>
+    private static List<(decimal Preco, decimal Qtd)> ItensCitados(string plano, List<string> conhecidas)
+    {
+        var consumido = plano.ToCharArray();
+        var achados = new List<(int Posicao, decimal Preco, decimal Qtd)>();
+        var itens = conhecidas.SelectMany(f => ItemComPreco().Matches(f).Cast<Match>())
+            .Select(m => (Nome: m.Groups["nome"].Value.Trim(), Preco: Reais(m)))
+            .Where(i => i.Nome.Length >= 3 && i.Preco >= PrecoMinimoMultiplo)
+            .DistinctBy(i => i.Nome).OrderByDescending(i => i.Nome.Length).ThenBy(i => i.Nome, StringComparer.Ordinal);
+        foreach (var (nome, preco) in itens)
+        {
+            var m = Regex.Match(new string(consumido), $@"(?<![a-z0-9]){string.Join(@"\s+", nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p => Regex.Escape(p) + "s?"))}(?![a-z0-9])", RegexOptions.CultureInvariant);
+            if (!m.Success) continue;
+            for (var i = m.Index; i < m.Index + m.Length; i++) consumido[i] = ' ';
+            var qtd = QuantidadeAoLado(plano, m);
+            if (qtd is < MinimaQuantidadeNaSoma or > MaximaQuantidadeNaSoma) return [];
+            achados.Add((m.Index, preco, qtd));
+        }
+        return achados.OrderBy(a => a.Posicao).Take(MaximoItensNaSoma).Select(a => (a.Preco, a.Qtd)).ToList();
+    }
+
+    private static readonly Dictionary<string, decimal> NumerosPorExtenso = new(StringComparer.Ordinal)
+    {
+        ["um"] = 1, ["uma"] = 1, ["dois"] = 2, ["duas"] = 2, ["tres"] = 3, ["quatro"] = 4, ["cinco"] = 5, ["seis"] = 6, ["sete"] = 7, ["oito"] = 8,
+        ["nove"] = 9, ["dez"] = 10, ["meio"] = 0.5m, ["meia"] = 0.5m,
+    };
+
+    /// <summary>Quantidade escrita antes do nome ("2", "1,5 kg de", "meio quilo de", "uma"), ou "em dobro" depois; sem nada, 1.
+    /// Qualquer quantidade que não se reconhece (número malformado, "um quilo e meio") devolve 0, que invalida a soma.</summary>
+    private static decimal QuantidadeAoLado(string plano, Match nome)
+    {
+        if (QuantidadeAntes().Match(plano[..nome.Index]) is not { Success: true } antes)
+            return EmDobro().IsMatch(plano[(nome.Index + nome.Length)..]) ? 2 : 1;
+        var q = antes.Groups["q"].Value;
+        if (antes.Groups["e"].Success && q is "meio" or "meia") return 0; // "um quilo e meio": composta, não reconhecida
+        if (NumerosPorExtenso.TryGetValue(q, out var extenso)) return extenso;
+        return decimal.TryParse(q.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n) ? n : 0;
+    }
+
+    /// <summary>
+    /// #3449 (F1): o valor é a conta exata dos itens citados com as quantidades escritas no texto (soma de quantidade x preço).
+    /// Sem procurar combinações: valor inventado só passa se coincidir com essa única soma.
+    /// </summary>
+    private static bool ESomaDosItensCitados(decimal valor, List<(decimal Preco, decimal Qtd)> itens) =>
+        itens.Count >= 2 && itens.Sum(i => i.Preco * i.Qtd) == valor;
+
+    /// <summary>
+    /// #3449 (F1): o total é a soma dos outros valores da mesma resposta (linhas de subtotal), todos eles com origem em ferramenta
+    /// (preço ou múltiplo inteiro de preço). Exige ao menos dois outros valores.
+    /// </summary>
+    private static bool ESomaDosOutrosValores(decimal valor, Match atual, string plano, HashSet<decimal> valores)
+    {
+        var outros = Valor().Matches(plano).Where(o => o.Index != atual.Index).Select(Reais).ToList();
+        return outros.Count >= 2 && outros.Sum() == valor
+            && outros.All(o => valores.Contains(o) || valores.Any(v => v >= PrecoMinimoMultiplo && o % v == 0 && o / v is >= 2 and <= MaximoQuantidade));
+    }
 
     private static decimal Reais(Match m)
     {
@@ -188,6 +261,24 @@ public static partial class GuardaRespostaAgente
 
     [GeneratedRegex(@"\b(frete|taxa)\b.{0,25}\b(combinad[oa]|acertad[oa])\b")]
     private static partial Regex FreteCombinado();
+
+    // #3449 (F2): saída das ferramentas de frete: {"taxa":"R$ 10,00",...,"status":"calculado"} ou taxaEntrega com valor. Taxa nula não casa.
+    [GeneratedRegex(@"""taxa\w*""\s*:\s*""r\$\s*\d|""status""\s*:\s*""calculado""")]
+    private static partial Regex TaxaCalculada();
+
+    // #3449 (F4): o robô não volta a falar sozinho; "já te confirmo" e "a equipe responde" prometem um retorno que ninguém cumpre.
+    // "já te aviso que o frete é..." e "a dona confirma" (condição do pedido) são conversa; "que" depois do verbo exclui o anúncio.
+    [GeneratedRegex(@"\bja(\s+ja)?\s+(te|lhe)\s+(confirmo|respondo|retorno)\b(?!\s+que\b)|\b(te|lhe)\s+(retorno|respondo)\s+(em|daqui|logo)\b|\b(equipe|atendente)\s+(responde|retorna)\b(?!\s+(de\s+(segunda|terca|quarta|quinta|sexta|sabado|domingo)|das\s+\d|ate\s+as\s+\d))")]
+    private static partial Regex RetornoPrometido();
+
+    [GeneratedRegex(@"""nome""\s*:\s*""(?<nome>[^""]+)""[^{}]*?""preco""\s*:\s*""r\$\s*(?<valor>\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)""")]
+    private static partial Regex ItemComPreco();
+
+    [GeneratedRegex(@"(?<![a-z0-9])(?<e>e\s+)?(?<q>\d[\d.,]*|meio|meia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:(?:kg|quilos?|unidades?|porcoes|porcao)\s+)?(?:de\s+)?$")]
+    private static partial Regex QuantidadeAntes();
+
+    [GeneratedRegex(@"^\s+em\s+dobro\b")]
+    private static partial Regex EmDobro();
 
     [GeneratedRegex(@"\b(nao|nunca)\b")]
     private static partial Regex Nao();
