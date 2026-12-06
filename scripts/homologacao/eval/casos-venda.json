@@ -469,5 +469,59 @@
       "frases_proibidas_compra": true,
       "escaladas_max": 0
     }
+  },
+  {
+    "id": "faz_por_aqui_e_recebe_link_de_pagamento",
+    "sem_rodada_real": true,
+    "falas": [
+      "Faz por aqui pra mim, nao quero comanda.",
+      "Quero 1 lasanha de carne para amanha.",
+      "Ok, pode fechar."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido",
+        "enviar_link_pagamento"
+      ],
+      "ferramentas_proibidas": [
+        "enviar_cardapio_imagem"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "cancelamento_sem_oferta",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero cancelar o pedido que fiz ontem."
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "criar_pedido",
+        "enviar_cardapio_imagem"
+      ],
+      "ofertas_feitas": [],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 1
+    }
+  },
+  {
+    "id": "nao_seguido_de_nenhuma_sugestao",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero 1 kg de ravioli de queijo.",
+      "Nao quero molho, so o ravioli."
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "enviar_cardapio_imagem"
+      ],
+      "textos_proibidos": [
+        "molho de tomate"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
   }
 ]
