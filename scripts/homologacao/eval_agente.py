@@ -5,6 +5,7 @@ Pré-requisitos: os da bancada (README.md): Docker, API em 18510, Meta falsa, pr
 import argparse, json, os, sys, time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
+SEGREDO_META = os.path.join(os.path.expanduser("~"), ".easystok", "meta-appsecret-teste-local")
 sys.path.insert(0, os.path.join(AQUI, "eval"))
 import nucleo
 
@@ -48,8 +49,15 @@ def main():
     ap.add_argument("--casos", default="")
     ap.add_argument("--minimo", type=float, default=nucleo.MINIMO_APROVACAO)
     ap.add_argument("--saida", default="")
+    ap.add_argument("--arquivo", default="casos.json", help="casos.json (padrão) ou casos-venda.json")
     args = ap.parse_args()
-    casos = nucleo.carregar_casos(os.path.join(AQUI, "eval", "casos.json"))
+    if not os.path.exists(SEGREDO_META):
+        print("Eval não rodou: falta o segredo de teste da Meta em ~/.easystok/meta-appsecret-teste-local. "
+              "Suba a bancada (README.md) com ele e com FW_KEY (chave do modelo).", file=sys.stderr)
+        return 2
+    if not os.environ.get("FW_KEY"):
+        print("Aviso: FW_KEY não está neste terminal; o eval usa a bancada já de pé, que precisa da chave.", file=sys.stderr)
+    casos = nucleo.carregar_casos(os.path.join(AQUI, "eval", args.arquivo))
     if args.casos:
         casos = [c for c in casos if c["id"] in args.casos.split(",")]
     import sim  # só aqui: o módulo lê o segredo da Meta ao ser importado

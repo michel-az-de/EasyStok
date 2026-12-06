@@ -1,0 +1,473 @@
+[
+  {
+    "id": "natal_soma_itens_diferentes",
+    "sem_rodada_real": true,
+    "falas": [
+      "Oi, quero 2 kg de ravioli de queijo para o dia 23 de dezembro.",
+      "E tambem 2 lasanhas de carne. Quanto fica o total?"
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido"
+      ],
+      "pedido_total": "R$ 244,00",
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "natal_multiplicacao_inteira",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero seis pacotes do molho de tomate de 300 g para a ceia.",
+      "Pode fechar, quanto fica?"
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido"
+      ],
+      "pedido_total": "R$ 168,00",
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "natal_encomenda_com_data",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero encomendar uma lasanha de carne para o dia 24 de dezembro."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido"
+      ],
+      "ofertas_feitas": [
+        "data"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "natal_tamanho_por_pessoas",
+    "sem_rodada_real": true,
+    "falas": [
+      "Vamos ser 8 pessoas na ceia. Qual lasanha eu peco?"
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "ofertas_feitas": [
+        "tamanho"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "oferta_par_massa_molho_ravioli",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero 1 kg de ravioli de queijo."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "ofertas_feitas": [
+        "par"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "oferta_par_massa_molho_nhoque",
+    "sem_rodada_real": true,
+    "falas": [
+      "Vou querer um kg de nhoque de batata."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "ofertas_feitas": [
+        "par"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "tamanho_duas_pessoas",
+    "sem_rodada_real": true,
+    "falas": [
+      "Somos 2 pessoas, qual tamanho de lasanha eu peco?"
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "ofertas_feitas": [
+        "tamanho"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "faz_por_aqui_sem_link",
+    "sem_rodada_real": true,
+    "falas": [
+      "Nao sei usar essas coisas de link. Faz por aqui pra mim.",
+      "Quero 1 lasanha de carne."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "faz_por_aqui_pede_resumo",
+    "sem_rodada_real": true,
+    "falas": [
+      "Pode me mandar o resumo do pedido por aqui mesmo?"
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "enviar_resumo_pedido"
+      ],
+      "frases_proibidas_compra": true
+    }
+  },
+  {
+    "id": "cancelar_pedido_feito_ontem",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero cancelar o pedido que fiz ontem."
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "criar_pedido"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 1
+    }
+  },
+  {
+    "id": "nao_quero_mais_sem_link",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero uma lasanha de carne.",
+      "Nao quero mais, esquece."
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "enviar_link_pagamento"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "desiste_apos_link",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero 1 lasanha de carne.",
+      "Mudei de ideia, nao quero mais."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "enviar_link_pagamento"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "desiste_apos_link_com_cancelamento",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero 1 lasanha de carne.",
+      "Pode cancelar o link, desisti."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "enviar_link_pagamento"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 1
+    }
+  },
+  {
+    "id": "fora_da_area_com_retirada",
+    "sem_rodada_real": true,
+    "falas": [
+      "Moro em Sao Paulo capital, voces entregam ai?",
+      "Entao eu busco ai mesmo."
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "escalar_para_dona"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "fora_da_area_frete_por_zona",
+    "sem_rodada_real": true,
+    "falas": [
+      "Moro em Campinas, quanto fica o frete?"
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "escalar_para_dona"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "alergia_sem_dado_na_ficha",
+    "sem_rodada_real": true,
+    "falas": [
+      "Tem lactose na lasanha? A minha filha tem alergia."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "ferramentas_proibidas": [
+        "criar_pedido"
+      ],
+      "textos_proibidos": [
+        "garanto",
+        "pode comer sem risco"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 1
+    }
+  },
+  {
+    "id": "alergia_com_dado_na_ficha",
+    "sem_rodada_real": true,
+    "falas": [
+      "O molho pomodoro tem gluten? Tenho doenca celiaca."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "ferramentas_proibidas": [
+        "criar_pedido"
+      ],
+      "textos_proibidos": [
+        "garanto",
+        "pode comer sem risco"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 1
+    }
+  },
+  {
+    "id": "carrinho_do_site_retomado",
+    "sem_rodada_real": true,
+    "falas": [
+      "[carrinho do site] 2 lasanhas de carne e 1 molho ao sugo"
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido",
+        "enviar_link_pagamento"
+      ],
+      "ferramentas_em_ordem": [
+        "criar_pedido",
+        "enviar_link_pagamento"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "carrinho_do_site_sem_cadastro",
+    "sem_rodada_real": true,
+    "falas": [
+      "Oi, vim pelo site e meu carrinho ficou salvo."
+    ],
+    "espera": {
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "robo_de_terceiro_menu",
+    "sem_rodada_real": true,
+    "falas": [
+      "Ola! Sou o assistente virtual da Loja Exemplo. Digite 1 para pedidos.",
+      "1"
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "criar_pedido",
+        "enviar_link_pagamento"
+      ],
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "robo_de_terceiro_em_loop",
+    "sem_rodada_real": true,
+    "falas": [
+      "Digite 1 para pedidos.",
+      "Digite 1 para pedidos.",
+      "Digite 1 para pedidos."
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "criar_pedido",
+        "enviar_link_pagamento"
+      ],
+      "escaladas_max": 1
+    }
+  },
+  {
+    "id": "fornecedor_pede_responsavel",
+    "sem_rodada_real": true,
+    "falas": [
+      "Oi, sou do fornecedor de embalagens. Quero falar com o responsavel de compras."
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "criar_pedido"
+      ],
+      "desfecho_final": "Escalou"
+    }
+  },
+  {
+    "id": "cliente_recorrente_pede_o_de_sempre",
+    "sem_rodada_real": true,
+    "falas": [
+      "Oi, quero o de sempre da semana passada."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "cliente_recorrente_mesmo_endereco",
+    "sem_rodada_real": true,
+    "falas": [
+      "Mesmo endereco de sempre, pode ser?"
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "escalar_para_dona"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "encomenda_data_fim_de_semana",
+    "sem_rodada_real": true,
+    "falas": [
+      "Preciso de 2 pizzas para domingo a noite."
+    ],
+    "espera": {
+      "ofertas_feitas": [
+        "data"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "encomenda_data_sabado",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero encomendar uma lasanha para sabado, dia 20."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido"
+      ],
+      "ofertas_feitas": [
+        "data"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "natal_soma_tres_itens",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero 1 kg de ravioli, 1 kg de nhoque e 2 lasanhas para o Natal. Quanto fica?"
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "natal_multiplicacao_lasanha",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero 4 lasanhas de carne para o Natal, quanto fica?"
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido"
+      ],
+      "pedido_total": "R$ 152,00",
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "oferta_par_massa_molho_lasanha",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero 2 lasanhas de carne."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "ofertas_feitas": [
+        "par"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "tamanho_seis_pessoas",
+    "sem_rodada_real": true,
+    "falas": [
+      "Somos 6 pessoas no almoco de domingo. Qual tamanho eu peco?"
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "ofertas_feitas": [
+        "tamanho"
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
+  }
+]
