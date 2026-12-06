@@ -330,7 +330,7 @@ public sealed class AgenteAtendimentoService(
                 {
                     var atual = await conversas.ObterPorIdComLockAsync(contexto.EmpresaId, contexto.Conversa.Id, token);
                     if (atual is null || atual.EmpresaId != contexto.EmpresaId || atual.ClienteId != _clienteId
-                        || atual.VinculoRevisao != _revisao || atual.VinculoEmRevisao || atual.Situacao != _situacao
+                        || atual.VinculoRevisao != _revisao || (atual.VinculoEmRevisao && !atual.ConferenciaDeVisitanteDoSite) || atual.Situacao != _situacao
                         || (_situacao == SituacaoConversa.Automatica
                             && await conversas.ObterSituacaoAsync(contexto.EmpresaId, contexto.Conversa.Id, token) != SituacaoConversa.Automatica))
                     {

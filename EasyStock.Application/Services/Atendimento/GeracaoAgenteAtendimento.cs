@@ -114,9 +114,17 @@ public static class GeracaoAgenteAtendimento
         if (cliente is not null
             && await dossieUseCase.ExecuteAsync(new ObterDossieClienteQuery(empresaId, cliente.Id), ct) is { } dossie)
             volatil += "\n\n" + ResumoDossieParaAgente.Montar(dossie);
+        // #3651: visitante do site com telefone já cadastrado: o Assistente atende, mas sem nada do cadastro existente.
+        if (conversa.ConferenciaDeVisitanteDoSite)
+            volatil += "\n\n" + InstrucaoConferenciaDoSite;
 
         return new SystemTurnoAgente(estavel, volatil);
     }
+
+    private const string InstrucaoConferenciaDoSite =
+        "ATENÇÃO: o cadastro desta pessoa está em conferência. Não afirme nem use dados de cadastro, histórico, endereço ou "
+        + "pedidos anteriores. Ajude a montar o pedido e, para fechar, passe para a equipe com o resumo do pedido usando a "
+        + "ferramenta escalar_para_dona.";
 
     /// <summary>System do turno como texto único, para quem não usa cache: as duas partes, na ordem de sempre.</summary>
     public static async Task<string> MontarSystemAsync(

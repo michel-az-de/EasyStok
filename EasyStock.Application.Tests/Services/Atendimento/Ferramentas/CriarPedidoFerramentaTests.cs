@@ -193,6 +193,21 @@ public class CriarPedidoFerramentaTests
         resultado.Should().Contain("cliente_nao_identificado");
     }
 
+    [Fact]
+    public async Task ConferenciaDeVisitanteDoSite_SemCliente_DevolveErroSemCriarPedido()
+    {
+        // #3651: o Assistente atende em conferência, mas o pedido fecha por rascunho/equipe, nunca por criar_pedido.
+        var c = new Cenario();
+        var site = Conversa.Abrir(c.Checkout.Storefront.EmpresaId, "sessao-1", Agora, "Visitante", canal: EasyStock.Domain.Enums.Atendimento.CanalConversa.ChatSite);
+        site.ExigirConferenciaCliente();
+
+        var resultado = await c.Ferramenta.ExecutarAsync(
+            new ContextoTurnoAgente(c.Checkout.Storefront.EmpresaId, site, Agora),
+            JsonSerializer.SerializeToElement(new { itens = Array.Empty<object>(), data_entrega = "2026-06-02" }));
+
+        resultado.Should().Contain("cliente_nao_identificado");
+    }
+
     // #3340 (revisão da PR): a resposta verificada soma o que cada ferramenta registra, mas o pedido novo muda a situação
     // que uma consulta da mesma volta descreveu; o status velho não pode sair no lugar do texto do pedido.
     [Fact]

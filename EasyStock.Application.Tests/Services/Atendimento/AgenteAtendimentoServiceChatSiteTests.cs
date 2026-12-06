@@ -66,11 +66,11 @@ public partial class AgenteAtendimentoServiceTests
     }
 }
 
-/// <summary>#2876, seguranca: conversa do site em conferencia de cadastro nao deixa o Assistente ver nada do cliente existente.</summary>
+/// <summary>#3651: conversa do site em conferência de cadastro: o Assistente atende, mas sem nada do cadastro existente.</summary>
 public partial class AgenteAtendimentoServiceTests
 {
     [Fact]
-    public async Task ConversaDoSiteEmConferencia_AssistenteNaoCarregaClienteNemDossieNemCriaPedido()
+    public async Task ConversaDoSiteEmConferencia_AssistenteAtendeSemCarregarClienteNemDossieEComInstrucao()
     {
         var conversa = Conversa.Abrir(_empresaId, "sessao-2", Agora.AddMinutes(-1), "Visitante", canal: CanalConversa.ChatSite);
         conversa.RegistrarEntrada(Agora.AddMinutes(-1));
@@ -79,14 +79,18 @@ public partial class AgenteAtendimentoServiceTests
             "quero ver meus pedidos", "chatsite:in2");
         _conversaRepository.ObterComMensagensAsync(_empresaId, conversa.Id, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(new ConversaComMensagens(conversa, [entrada]));
+        _conversaRepository.ObterSituacaoAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(SituacaoConversa.Automatica);
+        _conversaRepository.ObterPorIdComLockAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
         LojaLigada(nomeDona: "Michele");
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(Texto("Oi! Vamos montar seu pedido?"));
 
         var resultado = await CriarServico().ProcessarTurnoAsync(_empresaId, conversa.Id, Agora);
 
-        resultado.Should().Be(ResultadoTurnoAgente.Ignorado);
-        await _llm.DidNotReceiveWithAnyArgs().EnviarAsync(default!, default);
+        resultado.Should().NotBe(ResultadoTurnoAgente.Ignorado);
+        _requisicoes.Should().ContainSingle();
+        var req = _requisicoes.Single();
+        (req.System + req.SystemVolatil).Should().Contain("cadastro desta pessoa está em conferência").And.Contain("escalar_para_dona");
         await _clienteRepository.DidNotReceiveWithAnyArgs().GetByIdAsync(default, default);
         await _clienteRepository.DidNotReceiveWithAnyArgs().GetByIdWithDetailsAsync(default, default);
-        await _conversaRepository.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
     }
 }
