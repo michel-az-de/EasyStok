@@ -43,8 +43,12 @@ public class ConfiguracaoAtendimento
     /// nunca mandar marcador ao cliente; a escalada padrão sai como <see cref="MensagemEscaladaHumana"/> (S68, #2597).
     /// </summary>
     public const string MensagemEscaladaPadrao = "Vou encaminhar sua mensagem para a equipe conferir e responder por aqui.";
-    /// <summary>#3379: o que a cliente lê quando a conversa passa à equipe. Fala como a atendente: não anuncia repasse à dona.</summary>
-    public const string MensagemEscaladaHumana = "Só um instante, já te confirmo isso por aqui.";
+    /// <summary>#3379, #3663: o que a cliente lê quando a conversa passa à equipe. Sem promessa de retorno e sem citar equipe ou dona: o aviso interno sai em silêncio.</summary>
+    public const string MensagemEscaladaHumana = "Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.";
+    /// <summary>#3663: o padrão de quem pediu uma pessoa: registra o pedido, sem oferecer cardápio e sem prazo.</summary>
+    public const string MensagemEscaladaPediuPessoa = "Certo, deixei registrado que você quer falar com uma pessoa da loja.";
+    /// <summary>#3663: quando o cliente escreve de novo e o texto da escalada seria idêntico à última fala: nem repete, nem cala.</summary>
+    public const string MensagemEscaladaRepetida = "Anotei de novo por aqui.";
     /// <summary>Texto padrão gravado (default da coluna); por dizer "automático", sai como <see cref="MensagemEncaminhamentoHumana"/> (#3379).</summary>
     public const string MensagemEncaminhamentoPadrao =
         "Oi, {nome}! Eu sou o atendimento automático da Casa da Baba. Já passei sua mensagem para a responsável, que te responde por aqui.";
@@ -54,7 +58,11 @@ public class ConfiguracaoAtendimento
     public string MensagemEscalada { get; private set; } = MensagemEscaladaPadrao;
 
     /// <summary>S68 (#2597): o molde que a escalada usa; o texto padrão gravado passa a citar a dona.</summary>
-    public string MoldeEscalada() => MensagemEscalada == MensagemEscaladaPadrao ? MensagemEscaladaHumana : MensagemEscalada;
+    /// <summary>#3663: quem pediu uma pessoa lê um fato, sem oferta nem prazo. O texto da loja vale em qualquer motivo.</summary>
+    public string MoldeEscalada(string? motivo = null) =>
+        MensagemEscalada != MensagemEscaladaPadrao ? MensagemEscalada
+        : motivo?.Contains("pessoa", StringComparison.OrdinalIgnoreCase) == true ? MensagemEscaladaPediuPessoa
+        : MensagemEscaladaHumana;
 
     /// <summary>#2249: o que o robô diz a quem não é cliente (fornecedor, pessoal) ao encaminhar à responsável. Com <c>{nome}</c>.</summary>
     public string MensagemEncaminhamento { get; private set; } = MensagemEncaminhamentoPadrao;

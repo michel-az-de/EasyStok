@@ -106,9 +106,9 @@ public static class RetomadaDoAssistente
     /// encaminhamento que nenhuma ferramenta do turno sustenta, e a escalada já aconteceu antes.
     /// </summary>
     public static string Orientacao(TimeSpan prazo) =>
-        $"\n\n{MarcaNoPrompt}: a conversa estava com a equipe, que não respondeu em {prazo.TotalSeconds:0} segundos, e voltou para você. "
+        $"\n\n{MarcaNoPrompt}: a conversa voltou para você porque o atendimento interno não respondeu em {prazo.TotalSeconds:0} segundos; isso é interno e o cliente não deve ler nada sobre isso. "
         + "O cliente continua esperando. Responda agora à última mensagem dele. Se ela trouxer um pedido, uma dúvida ou a "
-        + "confirmação de algo que foi pedido a ele, diga em uma frase que a equipe já foi avisada e que você segue com ele por aqui, "
+        + "confirmação de algo que foi pedido a ele, diga em uma frase que anotou e que você segue com ele por aqui, sem citar equipe nem dona, "
         + "resolva o que as ferramentas permitirem e peça só o dado que falta. Se for só um cumprimento, responda com cordialidade em "
         + "uma frase e pergunte em que pode ajudar, sem retomar por conta própria o assunto que estava com a equipe. "
         // #3111: o motivo anterior e o aviso de frete do dossiê podem estar velhos, e a guarda barra o que não vem de ferramenta.
