@@ -25,6 +25,19 @@ public class PromptAtendimentoTests
         promptDiscreto.Should().NotBe(promptAtivo);
     }
 
+    // #3449 (F5): fora da área o prompt oferece a retirada na loja em vez de escalar de saída.
+    [Fact]
+    public void ForaDaArea_OfereceRetiradaEmVezDeEscalar()
+    {
+        var prompt = PromptAtendimento.Montar(ConfiguracaoAtendimento.CriarPadrao(Guid.Empty));
+
+        var regra = prompt.Split((char)10).Single(l => l.Contains("CEP fora da área automática"));
+        regra.Should().Contain("retirada").And.Contain("10h").And.Contain("18h");
+        regra.Should().NotContain("use escalar_para_dona para combinar entrega e frete");
+        prompt.Should().NotContain("ligar, retirar na loja, ou ameaçar");
+        prompt.Should().Contain("modalidade").And.Contain("horario_retirada");
+    }
+
     [Fact]
     public void ContemRegrasRN01aRN08()
     {

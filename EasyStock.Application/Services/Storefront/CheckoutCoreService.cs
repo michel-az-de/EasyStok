@@ -39,7 +39,8 @@ public sealed record CheckoutCoreInput(
     CampanhaInput? Campanha = null, OrigemAnuncio? OrigemDaConversa = null,
     decimal? SubtotalItensVisto = null,
     int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem,
-    string? DescontoPrimeiroPedidoChave = null, decimal? DescontoVisto = null);
+    string? DescontoPrimeiroPedidoChave = null, decimal? DescontoVisto = null,
+    bool Retirada = false);
 
 /// <summary>
 /// Parâmetros do prazo mínimo (S16, RN-21): com eles o núcleo recusa a janela cujo início seja antes de
@@ -134,10 +135,10 @@ public sealed class CheckoutCoreService(
     /// Valida CEP e carrinho antes de qualquer consulta. Devolve o CEP só com dígitos.
     /// </summary>
     public static string ValidarEntrada(string? cep, IReadOnlyCollection<(Guid CardapioItemId, int Qtd)>? itens,
-        int teto = QuantidadeMaximaPorItem)
+        int teto = QuantidadeMaximaPorItem, bool exigirCep = true)
     {
         var cepNormalizado = EnderecoBr.NormalizarCep(cep);
-        if (!CepDigitosRegex.IsMatch(cepNormalizado))
+        if (exigirCep && !CepDigitosRegex.IsMatch(cepNormalizado))
             throw new CepInvalidoException();
 
         if (itens is null || itens.Count == 0)
@@ -177,7 +178,8 @@ public sealed class CheckoutCoreService(
 
         var sw = Stopwatch.StartNew();
 
-        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList(), input.TetoPorItem);
+        var cep = ValidarEntrada(input.Cep, input.Itens?.Select(i => (i.CardapioItemId, i.Qtd)).ToList(), input.TetoPorItem,
+            exigirCep: !input.Retirada);
         HorizonteAgendamento.Validar(input.DataEntrega, HorarioBrasil.DataOperacional(timeProvider.GetUtcNow().UtcDateTime));
 
         // ── Resolver storefront ───────────────────────────────────────────
@@ -190,7 +192,10 @@ public sealed class CheckoutCoreService(
 
         // ── Cobertura e valor do frete: a mesma cotação do site (#1291) ───
         // Fora da área (zona ou raio), o CalcularFrete lança CepSemCoberturaException.
-        var frete = await CotarFreteAsync(input, storefront, cep, ct);
+        // Retirada na loja (#3449): sem cobertura nem frete; a linha de frete sai com valor zero e o nome da retirada.
+        var frete = input.Retirada
+            ? new FreteCalculadoDto(Guid.Empty, 0, 0m.ToString("C", Cultura.PtBr), "Retirada na loja", "Retirada na loja")
+            : await CotarFreteAsync(input, storefront, cep, ct);
         var valorFrete = frete.Valor / 100m;
 
         // ── Validar janela ────────────────────────────────────────────────
@@ -231,8 +236,16 @@ public sealed class CheckoutCoreService(
         pedido.ClienteId = input.ClienteId;
         pedido.Observacoes = input.Observacoes;
         pedido.AgendadoParaEm = HorarioBrasil.InstanteUtc(input.DataEntrega, janela.HoraInicio);
-        await enderecoEntrega.RegistrarAsync(pedido,
-            input.EnderecoEntrega ?? new DadosEnderecoEntrega(null, input.Numero, null, null, null, null, cep), ct);
+        if (input.Retirada)
+        {
+            pedido.Modalidade = ModalidadeDoPedido.Retirada;
+            pedido.EnderecoEntrega = string.Empty;
+        }
+        else
+        {
+            await enderecoEntrega.RegistrarAsync(pedido,
+                input.EnderecoEntrega ?? new DadosEnderecoEntrega(null, input.Numero, null, null, null, null, cep), ct);
+        }
 
         // A chave vai no primeiro INSERT: o índice único recusa o segundo pedido do número sem deixar rascunho.
         if (percentualDesconto is { } percentual)

@@ -262,4 +262,100 @@ public class CriarPedidoFerramentaTests
         resultado.Should().NotContain("golpe", "o motivo do bloqueio é interno");
         c.Conversa.PedidoEmAndamentoId.Should().BeNull();
     }
+
+    // #3449 (F5, Onda 1 item 1e): fora da área o Assistente oferece a retirada na loja; sem frete e sem endereço.
+    [Fact]
+    public async Task Retirada_CriaPedidoSemFreteESemEndereco()
+    {
+        var c = new Cenario();
+        c.Cliente.Enderecos.Clear();
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 2 } },
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"),
+            janela_id = c.Checkout.JanelaId,
+            modalidade = "retirada",
+            horario_retirada = "10:00",
+        });
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.TryGetProperty("erro", out _).Should().BeFalse(resultado);
+        json.RootElement.GetProperty("modalidade").GetString().Should().Be("retirada");
+        json.RootElement.GetProperty("frete").GetString().Should().Be(0m.ToString("C", new System.Globalization.CultureInfo("pt-BR")));
+        var pedido = c.Checkout.PedidosAdicionados.Should().ContainSingle().Subject;
+        pedido.Modalidade.Should().Be(EasyStock.Domain.Sales.ModalidadeDoPedido.Retirada);
+        pedido.Observacoes.Should().Contain("10:00");
+        var frete = c.Checkout.ItensAdicionados.Single(i => i.ProdutoId is null);
+        frete.Subtotal.Should().Be(0m);
+        pedido.Total.Valor.Should().Be(c.Checkout.ItensAdicionados.Where(i => i.ProdutoId is not null).Sum(i => i.Subtotal));
+    }
+
+    [Theory]
+    [InlineData("09:00")]
+    [InlineData("09:59")]
+    [InlineData("18:01")]
+    [InlineData("18:30")]
+    public async Task Retirada_ForaDaJanela_RecusaComFatoEstruturadoSemCriarPedido(string horario)
+    {
+        var c = new Cenario();
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 1 } },
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"),
+            janela_id = c.Checkout.JanelaId,
+            modalidade = "retirada",
+            horario_retirada = horario,
+        });
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("erro").GetString().Should().Be("horario_retirada_fora_da_janela");
+        json.RootElement.GetProperty("retirada_abre").GetString().Should().Be("10:00");
+        json.RootElement.GetProperty("retirada_fecha").GetString().Should().Be("18:00");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("10:00")]
+    [InlineData("14:30")]
+    [InlineData("18:00")]
+    public async Task Retirada_DentroDaJanela_AceitaInclusiveOsExtremos(string horario)
+    {
+        var c = new Cenario();
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 1 } },
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"),
+            janela_id = c.Checkout.JanelaId,
+            modalidade = "retirada",
+            horario_retirada = horario,
+        });
+
+        resultado.Should().NotContain("\"erro\"");
+        c.Checkout.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("tarde")]
+    public async Task Retirada_SemHorarioValido_PedeOHorarioComAJanela(string? horario)
+    {
+        var c = new Cenario();
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 1 } },
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"),
+            janela_id = c.Checkout.JanelaId,
+            modalidade = "retirada",
+            horario_retirada = horario,
+        });
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("erro").GetString().Should().Be("informe_horario_retirada");
+        json.RootElement.GetProperty("retirada_abre").GetString().Should().Be("10:00");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
 }
