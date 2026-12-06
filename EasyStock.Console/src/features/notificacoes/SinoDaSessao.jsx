@@ -186,9 +186,11 @@ export function SinoDaSessao({ avisos, aparelho }) {
   // Desfazer. Fechado (tocar num aviso com destino lê e fecha), o toast vai para o body, no topo ao centro, fora da
   // pilha do Balcão; a região viva de lá já existe vazia antes de o aviso entrar. O foco só muda se estava no toast.
   const itensDoDesfazer = desfazivel ? [{
-    id: `desfazer-${desfazivel.chave}`, icone: 'circle-check', tom: 'sucesso', acao: 'Desfazer',
-    titulo: desfazivel.ids.length === 1 ? 'Marcado como lido' : 'Marcados como lidos',
-    corpo: desfazivel.ids.length === 1 ? desfazivel.titulo ?? 'Aviso' : `${desfazivel.ids.length} avisos`,
+    id: `desfazer-${desfazivel.chave}`,
+    ...(desfazivel.falhou // a API recusou o Desfazer: o mesmo toast avisa e oferece a nova tentativa
+      ? { icone: 'alerta', tom: 'alerta', acao: 'Tentar de novo', titulo: 'Não deu para desfazer' }
+      : { icone: 'circle-check', tom: 'sucesso', acao: 'Desfazer', titulo: desfazivel.ids.length === 1 ? 'Marcado como lido' : 'Marcados como lidos' }),
+    corpo: desfazivel.ids.length === 1 ? desfazivel.titulo ?? desfazivel.avisos[0]?.titulo ?? 'Aviso' : `${desfazivel.ids.length} avisos`,
   }] : []
   const aoDesfazer = () => {
     if (document.activeElement?.closest?.('[data-toast]')) {

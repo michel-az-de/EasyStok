@@ -110,6 +110,7 @@ const gravou = async (escrita, prazo = 3000) => {
 const consultarDeNovo = (page) => page.evaluate(() => window.dispatchEvent(new Event('online')))
 const toast = (page) => page.locator('[data-toast]', { hasText: /Marcad[oa]s? como lid[oa]s?/ })
 const desfazer = (page) => toast(page).getByRole('button', { name: 'Desfazer', exact: true })
+const tentarDeNovo = (page) => page.locator('[data-toast]', { hasText: 'Não deu para desfazer' }).getByRole('button', { name: 'Tentar de novo', exact: true })
 const focado = (page) => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim() ?? '')
 const abrir = async () => {
   reiniciar()
@@ -137,7 +138,7 @@ try {
     assert.equal(await desfazer(page).evaluate((botao) => {
       const c = botao.getBoundingClientRect()
       return botao.contains(document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2))
-    }), true, 'o Desfazer fica coberto pelo painel')
+    }), true, 'o Desfazer não fica coberto pelo painel')
     await page.screenshot({ path: `${evidencias}/toast-no-painel.png` })
     // A consulta velha (saiu antes do Desfazer, com o aviso lido) chega depois e não pode pintar a tela.
     estado.atrasoRecentesMs = 900
@@ -208,7 +209,14 @@ try {
     assert.match(await painel(page).getByRole('alert').innerText(), /desfazer/i, 'a falha fala do Desfazer')
     await esperarContador(page, 2)
     assert.equal(await painel(page).locator('[data-aviso="a2"]').count(), 0, 'com a recusa, o aviso segue lido')
+    assert.doesNotMatch(await painel(page).getByRole('alert').innerText(), /aba Todas/, 'a falha não promete ação que a aba Todas não tem')
+    // A recusa deixa o caminho de volta na tela: o toast vira "Não deu para desfazer · Tentar de novo".
+    await tentarDeNovo(page).waitFor({ state: 'visible', timeout: 3000 })
     estado.falharDesfazer = false
+    await tentarDeNovo(page).click()
+    await esperarContador(page, 3)
+    await painel(page).locator('[data-aviso="a2"]').waitFor({ timeout: 3000 })
+    assert.equal(await painel(page).getByRole('alert').count(), 0, 'a nova tentativa que deu certo limpa a falha')
     console.log('ok 4: recusa da API no Desfazer deixa o aviso lido e avisa')
     await context.close()
   }
@@ -227,6 +235,24 @@ try {
     await esperarContador(page, 4)
     assert.match(await focado(page), /^Avisos/, 'com o painel fechado, o foco vai para o sino')
     console.log('ok 5: com o painel fechado o toast aparece na tela, o Desfazer vale pelo teclado e o foco vai ao sino')
+    await context.close()
+  }
+
+  // 6. Recusa com o painel fechado: a falha aparece na tela, não só dentro do painel.
+  {
+    reiniciar()
+    const { context, page } = await abrir()
+    await painel(page).locator('[data-aviso="e1"] a').click()
+    await painel(page).waitFor({ state: 'detached', timeout: 3000 })
+    estado.falharDesfazer = true
+    await desfazer(page).click()
+    await tentarDeNovo(page).waitFor({ state: 'visible', timeout: 4000 })
+    await esperarContador(page, 3)
+    await page.screenshot({ path: `${evidencias}/falha-painel-fechado.png` })
+    estado.falharDesfazer = false
+    await tentarDeNovo(page).click()
+    await esperarContador(page, 4)
+    console.log('ok 6: com o painel fechado a recusa aparece no toast e dá para tentar de novo')
     await context.close()
   }
 

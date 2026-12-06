@@ -177,8 +177,13 @@ export function useNotificacoesDaSessao() {
       await voltarNotificacoesANaoLidas(alvo.ids)
     } catch {
       if (ativo.current) {
+        // A recusa deixa o caminho de volta: o toast volta como "Não deu para desfazer · Tentar de novo", e vale
+        // também com o painel fechado, onde a falha do painel não aparece. Uma leitura mais nova fica com o toast.
+        const chave = ++chaveDoDesfazer.current
+        relogios.iniciar(chave)
         setEstado((s) => ({
-          ...s, falha: `Não deu para desfazer. ${alvo.ids.length === 1 ? 'O aviso continua lido' : 'Os avisos continuam lidos'}; tente de novo pela aba Todas.`,
+          ...s, falha: `Não deu para desfazer. ${alvo.ids.length === 1 ? 'O aviso continua lido' : 'Os avisos continuam lidos'}.`,
+          desfazivel: s.desfazivel ?? { ...alvo, chave, falhou: true },
           recentes: s.recentes.filter((aviso) => !ids.has(aviso.id)),
           total: Math.max(0, (s.total ?? 0) - alvo.ids.length),
           todas: { ...s.todas, itens: marcarNaLista(s.todas.itens, true, ids) },
