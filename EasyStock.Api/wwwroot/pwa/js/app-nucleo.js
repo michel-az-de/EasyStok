@@ -4415,7 +4415,7 @@ function buildHistoryEvents() {
       icon: '🍳',
       label: 'Produção registrada',
       type: 'batch',
-      summary: 'Lote ' + (b.code || b.id) + ' (' + (b.items?.length || 0) + ' produto(s))',
+      summary: 'Lote ' + (/^b2-/.test(b.id) ? loteImpresso(codigoDoLote(b)) : (b.code || b.id)) + ' (' + (b.items?.length || 0) + ' produto(s))',
       action: 'batch.create',
       entityId: b.id
     });

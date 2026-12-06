@@ -152,17 +152,25 @@ module.exports = function ({ test, sandbox, runInSandbox, assert }) {
     try {
       runInSandbox(`products = [{ id: 'talharim', name: 'Talharim', emoji: '', category: 'massa', unit: 'un',
                     price: 12, stock: 0, count: 1, tipoEmbalagem: 'Avulso' }]; batches = []; _isSavingProduction = false;
+                    globalThis.__titulo3656 = null; globalThis.__previa3656 = showEtiquetasPreview;
+                    showEtiquetasPreview = function (e, k, titulo) { globalThis.__titulo3656 = titulo; return globalThis.__previa3656.apply(this, arguments); };
                     openProductionConfirm();`);
       const naAbertura = subtitulo.textContent;
       agora = new RealDate(2026, 9, 9, 0, 0, 10).getTime();
       await capturando(() => runInSandbox('confirmProduction()'));
       r = JSON.parse(runInSandbox(`JSON.stringify({ codigo: loteImpresso(codigoDoLote(batches[batches.length - 1])),
-                                                    lote: batches[batches.length - 1].lote })`));
+                                                    lote: batches[batches.length - 1].lote, titulo: globalThis.__titulo3656,
+                                                    resumo: loadAuditLog().find(l => l.action === 'batch.create' && l.entityId === batches[batches.length - 1].id).summary })`));
       r.naAbertura = naAbertura;
     } finally {
+      runInSandbox('if (globalThis.__previa3656) showEtiquetasPreview = globalThis.__previa3656;');
       sandbox.Date = RealDate;
       sandbox.document.getElementById = getOriginal;
     }
+    // #3656: prévia e resumo do evento levam o código curto do papel, não o de 32.
+    assert.match(r.codigo, /^[0-9A-F]{8}$/);
+    assert.strictEqual(r.titulo, 'Lote ' + r.codigo + ' · 1 etiqueta');
+    assert.ok(r.resumo.startsWith('Lote ' + r.codigo + ' · '), 'resumo do evento: ' + r.resumo);
     assert.ok(/^lote 08\/10 às /.test(r.naAbertura), 'abertura mostrou a fabricação no dia 8: ' + r.naAbertura);
     assert.ok(r.naAbertura.includes(r.codigo), 'a identidade do lote permanece a mesma ao atravessar meia-noite');
     assert.strictEqual(r.lote, 'LOT-261008', 'lote preserva a data de fabricação escolhida');

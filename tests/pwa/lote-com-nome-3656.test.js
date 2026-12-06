@@ -44,6 +44,34 @@ module.exports = function ({ test, runInSandbox, assert }) {
     assert.deepStrictEqual(r, ['Lote F58F0E8E · 2x Pao', 'Pedido A9BF71205F724973A6314EFAF58F0E8E pago', 'Lote LOT-261008-345678 · 1x Pao', '']);
   });
 
+  test('#3656 reimprimir: a prévia de etiquetas leva o código curto', () => {
+    const r = run(`
+      const antes = { previa: showEtiquetasPreview, batches, products };
+      let titulo = null;
+      try {
+        showEtiquetasPreview = (e, k, t) => { titulo = t; };
+        products = [{ id: 'p1', name: 'Pao', sku: 'PAO', archived: false }];
+        batches = [${novo}];
+        reprintFromBatchId(batches[0].id);
+        return JSON.stringify(titulo);
+      } finally { showEtiquetasPreview = antes.previa; batches = antes.batches; products = antes.products; }
+    `);
+    assert.strictEqual(r, 'Lote F58F0E8E · 1 etiqueta');
+  });
+
+  test('#3656 movimentos: lote sem registro de auditoria também aparece com o curto', () => {
+    const r = run(`
+      const antes = { log: loadAuditLog, batches, orders };
+      try {
+        loadAuditLog = () => [];
+        orders = [];
+        batches = [${novo}, { id: 'b-12', code: 'BATCH-X', items: [] }];
+        return JSON.stringify(buildHistoryEvents().map(e => e.summary));
+      } finally { loadAuditLog = antes.log; batches = antes.batches; orders = antes.orders; }
+    `);
+    assert.deepStrictEqual(r.sort(), ['Lote BATCH-X (0 produto(s))', 'Lote F58F0E8E (1 produto(s))']);
+  });
+
   test('#3656 movimentos: evento antigo de lote aparece com o curto; outro tipo fica como está', () => {
     const r = run(`
       const old = { get: document.getElementById, batches, eventos: buildHistoryEvents, filtro: histFilter };
