@@ -24,7 +24,11 @@ public sealed record CriarPedidoAtendimentoInput(
     long? VinculoRevisaoEsperada = null, SituacaoConversa? SituacaoEsperada = null,
     decimal? SubtotalItensVisto = null,
     int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem,
-    bool Retirada = false);
+    TimeOnly? HorarioRetirada = null)
+{
+    /// <summary>Retirada na loja (#3449): com horário, o pedido sai sem endereço, frete, janela de entrega e vaga.</summary>
+    public bool Retirada => HorarioRetirada is not null;
+}
 
 public sealed class ContextoPedidoAtendimentoAlteradoException(string message) : RegraDeDominioVioladaException(message);
 
@@ -140,7 +144,7 @@ public sealed class CriarPedidoAtendimentoUseCase(
                 OrigemDaConversa: conversa.OrigemAnuncio, // #2928: o pedido leva o anúncio que valia na conversa
                 SubtotalItensVisto: input.SubtotalItensVisto,
                 TetoPorItem: input.TetoPorItem,
-                Retirada: input.Retirada),
+                HorarioRetirada: input.HorarioRetirada),
             ct);
 
         // Retrato do cliente, como o Pedido.Criar e o checkout guest gravam: sem ele o KDS e as Entregas

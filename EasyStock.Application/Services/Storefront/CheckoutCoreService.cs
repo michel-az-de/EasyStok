@@ -40,7 +40,11 @@ public sealed record CheckoutCoreInput(
     decimal? SubtotalItensVisto = null,
     int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem,
     string? DescontoPrimeiroPedidoChave = null, decimal? DescontoVisto = null,
-    bool Retirada = false);
+    TimeOnly? HorarioRetirada = null)
+{
+    /// <summary>Retirada na loja (#3449): sem janela de entrega, sem vaga, sem frete e sem endereço; o horário agenda o preparo.</summary>
+    public bool Retirada => HorarioRetirada is not null;
+}
 
 /// <summary>
 /// Parâmetros do prazo mínimo (S16, RN-21): com eles o núcleo recusa a janela cujo início seja antes de
@@ -112,6 +116,12 @@ public sealed class CheckoutCoreService(
 
     /// <summary>Motivo da recusa quando a janela começa antes de agora + prazo mínimo (S16).</summary>
     public const string JanelaAbaixoDoPrazo = "janela_abaixo_do_prazo";
+
+    /// <summary>Retirada na loja (#3449): o horário escolhido já passou.</summary>
+    public const string RetiradaHorarioPassado = "retirada_horario_passado";
+
+    /// <summary>Retirada na loja (#3449): o horário escolhido começa antes de agora mais o prazo mínimo de preparo.</summary>
+    public const string RetiradaAbaixoDoPrazo = "retirada_abaixo_do_prazo";
 
     /// <summary>Motivo do cancelamento quando a primeira cobrança do pedido não sai (#1301).</summary>
     public const string MotivoMercadoPagoIndisponivel = "mercado_pago_indisponivel";
@@ -199,7 +209,8 @@ public sealed class CheckoutCoreService(
         var valorFrete = frete.Valor / 100m;
 
         // ── Validar janela ────────────────────────────────────────────────
-        var janela = await ValidarJanelaAsync(storefront, input.JanelaId, input.DataEntrega, ct);
+        // Retirada (#3449) não usa janela de entrega: o horário vale no lugar dela (validado com os itens, abaixo).
+        var janela = input.Retirada ? null : await ValidarJanelaAsync(storefront, input.JanelaId, input.DataEntrega, ct);
 
         // ── Validar e carregar itens do cardápio ──────────────────────────
         var cardapioItens = await CarregarItensCardapioAsync(
@@ -214,7 +225,11 @@ public sealed class CheckoutCoreService(
             : await DescontoPrimeiroPedido.ExigirAsync(storefront, HorarioBrasil.DataOperacional(timeProvider.GetUtcNow().UtcDateTime),
                 input.DescontoPrimeiroPedidoChave, subtotalDosPratos, input.DescontoVisto, pedidoRepository, ct);
 
-        ValidarEncerramentoEPrazo(janela, input.DataEntrega, input.Prazo, cardapioItens);
+        var inicioDoAtendimento = janela is null
+            ? HorarioBrasil.InstanteUtc(input.DataEntrega, input.HorarioRetirada!.Value)
+            : HorarioBrasil.InstanteUtc(input.DataEntrega, janela.HoraInicio);
+        if (janela is null) ValidarPrazoDaRetirada(inicioDoAtendimento, input.Prazo, cardapioItens);
+        else ValidarEncerramentoEPrazo(janela, input.DataEntrega, input.Prazo, cardapioItens);
 
         logger.LogInformation(
             "Checkout fase-validacao ok storefrontId={StorefrontId} clienteId={ClienteId} elapsed={Ms}ms",
@@ -235,7 +250,7 @@ public sealed class CheckoutCoreService(
         // Sobrescrever campos com dados do cliente Storefront
         pedido.ClienteId = input.ClienteId;
         pedido.Observacoes = input.Observacoes;
-        pedido.AgendadoParaEm = HorarioBrasil.InstanteUtc(input.DataEntrega, janela.HoraInicio);
+        pedido.AgendadoParaEm = inicioDoAtendimento;
         if (input.Retirada)
         {
             pedido.Modalidade = ModalidadeDoPedido.Retirada;
@@ -276,33 +291,37 @@ public sealed class CheckoutCoreService(
 
         var swFase2 = Stopwatch.StartNew();
 
-        try
+        // Retirada (#3449) não ocupa vaga de entrega.
+        if (janela is not null)
         {
-            await vagaOcupadaRepository.OcuparAsync(
-                janelaEntregaId: input.JanelaId,
-                dataEntrega: input.DataEntrega,
-                pedidoId: pedido.Id,
-                ct: ct);
-        }
-        catch (JanelaSemVagasException)
-        {
-            // Rollback fase 1: cancela pedido (status Rascunho → Cancelado)
-            pedido.Cancelar();
-            await pedidoRepository.UpdateAsync(pedido, ct);
+            try
+            {
+                await vagaOcupadaRepository.OcuparAsync(
+                    janelaEntregaId: input.JanelaId,
+                    dataEntrega: input.DataEntrega,
+                    pedidoId: pedido.Id,
+                    ct: ct);
+            }
+            catch (JanelaSemVagasException)
+            {
+                // Rollback fase 1: cancela pedido (status Rascunho → Cancelado)
+                pedido.Cancelar();
+                await pedidoRepository.UpdateAsync(pedido, ct);
 
-            // Busca janelas alternativas (best-effort)
-            var alternativas = await BuscarJanelasAlternativasAsync(
-                storefront.Id, input.DataEntrega, input.JanelaId, ct);
+                // Busca janelas alternativas (best-effort)
+                var alternativas = await BuscarJanelasAlternativasAsync(
+                    storefront.Id, input.DataEntrega, input.JanelaId, ct);
 
-            logger.LogWarning(
-                "Checkout fase-2 janela-esgotada janelaId={JanelaId} data={Data} pedidoId={PedidoId}",
-                input.JanelaId, input.DataEntrega, pedido.Id);
+                logger.LogWarning(
+                    "Checkout fase-2 janela-esgotada janelaId={JanelaId} data={Data} pedidoId={PedidoId}",
+                    input.JanelaId, input.DataEntrega, pedido.Id);
 
-            throw new JanelaSemVagasException(
-                $"A janela {janela.Label} esgotou para {input.DataEntrega.ToString("dd/MM/yyyy", PtBr)}. " +
-                (alternativas.Count > 0
-                    ? $"Ainda tem vaga em: {string.Join(", ", alternativas)}."
-                    : "Escolha outro horário."));
+                throw new JanelaSemVagasException(
+                    $"A janela {janela.Label} esgotou para {input.DataEntrega.ToString("dd/MM/yyyy", PtBr)}. " +
+                    (alternativas.Count > 0
+                        ? $"Ainda tem vaga em: {string.Join(", ", alternativas)}."
+                        : "Escolha outro horário."));
+            }
         }
 
         pedido.MudarStatus(StatusPedido.AguardandoPagamento);
@@ -492,6 +511,24 @@ public sealed class CheckoutCoreService(
             case DisponibilidadeDaJanela.AbaixoDoPrazo:
                 throw new JanelaIndisponivelException(JanelaAbaixoDoPrazo);
         }
+    }
+
+    /// <summary>
+    /// Retirada na loja (#3449): o horário escolhido nunca é passado nem começa antes de agora mais o prazo mínimo de preparo
+    /// dos itens (a mesma conta do corte da janela de entrega, sem prazo no site).
+    /// </summary>
+    private void ValidarPrazoDaRetirada(
+        DateTime retiradaUtc, PrazoPreparoCheckout? prazoInput, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens)
+    {
+        var agora = timeProvider.GetUtcNow().UtcDateTime;
+        var prazoMinimo = prazoInput is { } prazo
+            ? CalculadoraPrazoPedido.PrazoMinimo(
+                cardapioItens.Values.Select(ci => ci.TempoPreparoMinutos), prazo.TempoPreparoPadraoMinutos, prazo.RespiroMinutos)
+            : 0;
+        if (retiradaUtc <= agora)
+            throw new JanelaIndisponivelException(RetiradaHorarioPassado);
+        if (retiradaUtc < agora.AddMinutes(prazoMinimo))
+            throw new JanelaIndisponivelException(RetiradaAbaixoDoPrazo);
     }
 
     public async Task<IReadOnlyDictionary<Guid, CardapioItem>> CarregarItensCardapioAsync(

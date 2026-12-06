@@ -38,6 +38,17 @@ public class PromptAtendimentoTests
         prompt.Should().Contain("modalidade").And.Contain("horario_retirada");
     }
 
+    // #3449: cliente DENTRO da área que pede retirar na loja também é atendido: aceita e pede o horário das 10h às 18h.
+    [Fact]
+    public void ClienteNaAreaQuePedeRetirada_AceitaEPedeOHorario()
+    {
+        var prompt = PromptAtendimento.Montar(ConfiguracaoAtendimento.CriarPadrao(Guid.Empty));
+
+        var regra = prompt.Split((char)10).Single(l => l.Contains("DENTRO da área") && l.Contains("retirar"));
+        regra.Should().Contain("aceite").And.Contain("10h").And.Contain("18h").And.Contain("horario_retirada")
+            .And.Contain("sem endereço").And.NotContain("escalar_para_dona");
+    }
+
     [Fact]
     public void ContemRegrasRN01aRN08()
     {

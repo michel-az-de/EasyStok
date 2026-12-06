@@ -358,4 +358,45 @@ public class CriarPedidoFerramentaTests
         json.RootElement.GetProperty("retirada_abre").GetString().Should().Be("10:00");
         c.Checkout.PedidosAdicionados.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Retirada_AgendaNoHorarioEscolhido_SemJanelaESemVaga()
+    {
+        var c = new Cenario();
+        c.Cliente.Enderecos.Clear();
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 1 } },
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"),
+            modalidade = "retirada",
+            horario_retirada = "15:30",
+        });
+
+        resultado.Should().NotContain("\"erro\"");
+        var pedido = c.Checkout.PedidosAdicionados.Should().ContainSingle().Subject;
+        pedido.AgendadoParaEm.Should().Be(new DateTime(2026, 6, 2, 18, 30, 0, DateTimeKind.Utc), "15:30 em Brasília, não o início da janela de entrega (9h)");
+        await c.Checkout.VagaRepo.DidNotReceiveWithAnyArgs().OcuparAsync(default, default, default, default);
+    }
+
+    [Fact]
+    public async Task Retirada_HorarioJaPassado_RecusaComFatoEstruturado()
+    {
+        var c = new Cenario();
+        c.Checkout.Relogio.Advance(new DateTimeOffset(2026, 6, 2, 17, 0, 0, TimeSpan.Zero) - c.Checkout.Relogio.GetUtcNow()); // 14:00 em Brasília
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 1 } },
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"),
+            modalidade = "retirada",
+            horario_retirada = "11:00",
+        });
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("erro").GetString().Should().Be("horario_retirada_indisponivel");
+        json.RootElement.GetProperty("motivo").GetString().Should().Be("retirada_horario_passado");
+        json.RootElement.GetProperty("horario_informado").GetString().Should().Be("11:00");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
 }

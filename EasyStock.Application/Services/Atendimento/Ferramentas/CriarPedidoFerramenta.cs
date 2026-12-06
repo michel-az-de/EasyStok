@@ -3,6 +3,7 @@ using System.Text.Json;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento;
+using EasyStock.Domain.Exceptions.Storefront;
 
 namespace EasyStock.Application.Services.Atendimento.Ferramentas;
 
@@ -19,8 +20,9 @@ namespace EasyStock.Application.Services.Atendimento.Ferramentas;
 ///
 /// <para>
 /// Retirada na loja (#3449): com <c>modalidade</c> retirada e <c>horario_retirada</c> dentro de
-/// <see cref="JanelaDeRetirada"/>, o pedido sai sem endereço e sem frete (linha de frete zerada). O horário vai nas
-/// observações do pedido; a janela segue reservando a vaga e o preparo como no pedido de entrega.
+/// <see cref="JanelaDeRetirada"/>, o pedido sai sem endereço e sem frete (linha de frete zerada). O horário agenda o preparo
+/// (<c>AgendadoParaEm</c>, com o corte de agora mais o prazo de preparo) e vai nas observações; não usa janela de entrega
+/// nem ocupa vaga. Horário passado ou curto volta como <c>horario_retirada_indisponivel</c>.
 /// </para>
 /// </summary>
 public sealed class CriarPedidoFerramenta(
@@ -35,7 +37,7 @@ public sealed class CriarPedidoFerramenta(
         "Cria o pedido do cliente desta conversa, ainda sem link de pagamento. Use os ids de consultar_cardapio. " +
         "Devolve pedido_id, itens, frete, total e entrega; se faltar janela ou endereço, devolve as opções para você " +
         "perguntar ao cliente. Para retirada na loja use modalidade retirada e horario_retirada (HH:mm): sem endereço e sem frete; " +
-        "fora do horário de retirada devolve o erro com abre e fecha. Depois use enviar_resumo_pedido com o pedido_id.";
+        "sem janela de entrega; fora do horário de retirada devolve o erro com abre e fecha. Depois use enviar_resumo_pedido com o pedido_id.";
 
     public string SchemaJson => """
         {"type":"object","properties":{
@@ -101,9 +103,11 @@ public sealed class CriarPedidoFerramenta(
             });
         }
 
-        var janelaId = Guid.TryParse(FerramentaJson.LerTexto(entrada, "janela_id"), out var janelaInformada)
-            ? janelaInformada
-            : (Guid?)null;
+        // Retirada não usa janela de entrega: não pergunta janela, não ocupa vaga; o horário agenda o preparo.
+        var janelaId = retirada ? Guid.Empty
+            : Guid.TryParse(FerramentaJson.LerTexto(entrada, "janela_id"), out var janelaInformada)
+                ? janelaInformada
+                : (Guid?)null;
         if (janelaId is null)
         {
             var janelas = await JanelasDoDiaAsync(contexto.EmpresaId, dataEntrega, ct);
@@ -119,7 +123,8 @@ public sealed class CriarPedidoFerramenta(
                 contexto.EmpresaId, conversa.Id, clienteId, itens, janelaId.Value, dataEntrega, retirada ? null : enderecoId,
                 ObservacoesDoPedido(FerramentaJson.LerTexto(entrada, "observacoes"), retirada, horarioRetirada),
                 VinculoRevisaoEsperada: contexto.VinculoRevisaoEsperada,
-                SituacaoEsperada: contexto.SituacaoEsperada, Retirada: retirada), ct);
+                SituacaoEsperada: contexto.SituacaoEsperada,
+                HorarioRetirada: retirada ? horarioRetirada : null), ct);
         }
         catch (ClienteBloqueadoException)
         {
@@ -129,6 +134,14 @@ public sealed class CriarPedidoFerramenta(
         {
             contexto.Interromper();
             return Erro("contexto_alterado");
+        }
+        catch (JanelaIndisponivelException ex) when (retirada)
+        {
+            return FerramentaJson.Serializar(new
+            {
+                erro = "horario_retirada_indisponivel", motivo = ex.Message, horario_informado = Hora(horarioRetirada),
+                retirada_abre = Hora(JanelaDeRetirada.Abre), retirada_fecha = Hora(JanelaDeRetirada.Fecha),
+            });
         }
         catch (RegraDeDominioVioladaException ex)
         {
