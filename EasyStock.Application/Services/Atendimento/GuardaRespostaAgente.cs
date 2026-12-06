@@ -17,7 +17,8 @@ public static partial class GuardaRespostaAgente
     // Soma de preços (#3449, F1): só entram os itens cujo NOME está na resposta, ligado ao preço na saída da ferramenta
     // ({"nome":"X","preco":"R$ 84,00"}): no máximo 4 itens (pela ordem do texto, determinístico), quantidade de 1 a 20 lida do texto.
     private const int MaximoItensNaSoma = 4;
-    private const int MaximaQuantidadeNaSoma = 20;
+    private const decimal MinimaQuantidadeNaSoma = 0.5m;
+    private const decimal MaximaQuantidadeNaSoma = 20m;
     // Revisão da #3379: taxa ou troco pequeno (R$ 1, R$ 0,50) não vira base de qualquer valor redondo.
     private const decimal PrecoMinimoMultiplo = 5m;
 
@@ -66,7 +67,7 @@ public static partial class GuardaRespostaAgente
         }
 
         var valores = conhecidas.SelectMany(f => Valor().Matches(f)).Select(Reais).ToHashSet();
-        var itensCitados = new Lazy<List<(decimal Preco, int Qtd)>>(() => ItensCitados(plano, conhecidas));
+        var itensCitados = new Lazy<List<(decimal Preco, decimal Qtd)>>(() => ItensCitados(plano, conhecidas));
         foreach (Match m in Valor().Matches(plano))
         {
             var valor = Reais(m);
@@ -104,12 +105,12 @@ public static partial class GuardaRespostaAgente
     /// <summary>
     /// #3449 (F1): itens da ferramenta cujo nome aparece na resposta (palavra inteira, plural opcional, o nome mais longo primeiro
     /// consome o trecho), com a quantidade escrita junto ao nome ("2 lasanhas", "1 kg de ravioli", "em dobro"; sem número, 1).
-    /// No máximo 4, pela ordem do texto. Quantidade fora de 1 a 20 invalida a soma (lista vazia).
+    /// No máximo 4, pela ordem do texto. Quantidade fora de 0,5 a 20 ou não reconhecida invalida a soma (lista vazia).
     /// </summary>
-    private static List<(decimal Preco, int Qtd)> ItensCitados(string plano, List<string> conhecidas)
+    private static List<(decimal Preco, decimal Qtd)> ItensCitados(string plano, List<string> conhecidas)
     {
         var consumido = plano.ToCharArray();
-        var achados = new List<(int Posicao, decimal Preco, int Qtd)>();
+        var achados = new List<(int Posicao, decimal Preco, decimal Qtd)>();
         var itens = conhecidas.SelectMany(f => ItemComPreco().Matches(f).Cast<Match>())
             .Select(m => (Nome: m.Groups["nome"].Value.Trim(), Preco: Reais(m)))
             .Where(i => i.Nome.Length >= 3 && i.Preco >= PrecoMinimoMultiplo)
@@ -120,38 +121,40 @@ public static partial class GuardaRespostaAgente
             if (!m.Success) continue;
             for (var i = m.Index; i < m.Index + m.Length; i++) consumido[i] = ' ';
             var qtd = QuantidadeAoLado(plano, m);
-            if (qtd is < 1 or > MaximaQuantidadeNaSoma) return [];
+            if (qtd is < MinimaQuantidadeNaSoma or > MaximaQuantidadeNaSoma) return [];
             achados.Add((m.Index, preco, qtd));
         }
         return achados.OrderBy(a => a.Posicao).Take(MaximoItensNaSoma).Select(a => (a.Preco, a.Qtd)).ToList();
     }
 
-    private static readonly Dictionary<string, int> NumerosPorExtenso = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, decimal> NumerosPorExtenso = new(StringComparer.Ordinal)
     {
         ["um"] = 1, ["uma"] = 1, ["dois"] = 2, ["duas"] = 2, ["tres"] = 3, ["quatro"] = 4, ["cinco"] = 5, ["seis"] = 6, ["sete"] = 7, ["oito"] = 8,
-        ["nove"] = 9, ["dez"] = 10,
+        ["nove"] = 9, ["dez"] = 10, ["meio"] = 0.5m, ["meia"] = 0.5m,
     };
 
-    private static int QuantidadeAoLado(string plano, Match nome)
+    /// <summary>Quantidade escrita antes do nome ("2", "1,5 kg de", "meio quilo de", "uma"), ou "em dobro" depois; sem nada, 1.
+    /// Qualquer quantidade que não se reconhece (número malformado, "um quilo e meio") devolve 0, que invalida a soma.</summary>
+    private static decimal QuantidadeAoLado(string plano, Match nome)
     {
-        if (QuantidadeAntes().Match(plano[..nome.Index]) is { Success: true } antes)
-        {
-            var q = antes.Groups["q"].Value;
-            return int.TryParse(q, out var n) ? n : NumerosPorExtenso.GetValueOrDefault(q, 1);
-        }
-        return EmDobro().IsMatch(plano[(nome.Index + nome.Length)..]) ? 2 : 1;
+        if (QuantidadeAntes().Match(plano[..nome.Index]) is not { Success: true } antes)
+            return EmDobro().IsMatch(plano[(nome.Index + nome.Length)..]) ? 2 : 1;
+        var q = antes.Groups["q"].Value;
+        if (antes.Groups["e"].Success && q is "meio" or "meia") return 0; // "um quilo e meio": composta, não reconhecida
+        if (NumerosPorExtenso.TryGetValue(q, out var extenso)) return extenso;
+        return decimal.TryParse(q.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n) ? n : 0;
     }
 
     /// <summary>
     /// #3449 (F1): o valor é a conta exata dos itens citados com as quantidades escritas no texto (soma de quantidade x preço).
     /// Sem procurar combinações: valor inventado só passa se coincidir com essa única soma.
     /// </summary>
-    private static bool ESomaDosItensCitados(decimal valor, List<(decimal Preco, int Qtd)> itens) =>
+    private static bool ESomaDosItensCitados(decimal valor, List<(decimal Preco, decimal Qtd)> itens) =>
         itens.Count >= 2 && itens.Sum(i => i.Preco * i.Qtd) == valor;
 
     /// <summary>
     /// #3449 (F1): o total é a soma dos outros valores da mesma resposta (linhas de subtotal), todos eles com origem em ferramenta
-    /// (preço, múltiplo ou soma de itens citados). Exige ao menos dois outros valores.
+    /// (preço ou múltiplo inteiro de preço). Exige ao menos dois outros valores.
     /// </summary>
     private static bool ESomaDosOutrosValores(decimal valor, Match atual, string plano, HashSet<decimal> valores)
     {
@@ -268,7 +271,7 @@ public static partial class GuardaRespostaAgente
     [GeneratedRegex(@"""nome""\s*:\s*""(?<nome>[^""]+)""[^{}]*?""preco""\s*:\s*""r\$\s*(?<valor>\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)""")]
     private static partial Regex ItemComPreco();
 
-    [GeneratedRegex(@"(?<![a-z0-9])(?<q>\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:(?:kg|quilos?|unidades?|porcoes|porcao)\s+)?(?:de\s+)?$")]
+    [GeneratedRegex(@"(?<![a-z0-9])(?<e>e\s+)?(?<q>\d[\d.,]*|meio|meia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:(?:kg|quilos?|unidades?|porcoes|porcao)\s+)?(?:de\s+)?$")]
     private static partial Regex QuantidadeAntes();
 
     [GeneratedRegex(@"^\s+em\s+dobro\b")]

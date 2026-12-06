@@ -99,6 +99,8 @@ public class ReguaVendaOnda0Tests
             while (valor == conta || precos.Any(p => valor % p == 0 && valor / p is >= 2 and <= 50) || precos.Contains(valor));
             var itens = string.Join(" e ", citados.Select(c => $"{c.Qtd} {c.Nome}"));
             if (Avaliar($"Anotei {itens}. O total fica R$ {valor},00.", fontes) is null) aceitos++;
+            // Controle positivo: a conta exata dos itens e quantidades do texto passa, senão a taxa de 0% não prova nada.
+            Avaliar($"Anotei {itens}. O total fica R$ {conta},00.", fontes).Should().BeNull();
         }
         (aceitos / (double)tentativas).Should().BeLessThan(0.05);
     }
@@ -117,6 +119,26 @@ public class ReguaVendaOnda0Tests
     [InlineData("Bolo", "1 bolonhesa e 1 lasanha: R$ 70,00.")]
     public void F1_NomeNaoCasaDentroDeOutraPalavra(string nome, string texto) =>
         Avaliar(texto, $$"""{"nome":"{{nome}}","preco":"R$ 32,00"}""", Lasanha).Should().Contain("sem origem em ferramenta");
+
+    // F1: quantidade decimal ou por extenso perto do nome é lida inteira; o que não se reconhece barra, nunca adivinha.
+    [Theory]
+    [InlineData("1,5 kg de ravioli e 1 lasanha: R$ 164,00.")] // 1,5 x 84 + 38
+    [InlineData("meio quilo de ravioli e 1 lasanha: R$ 80,00.")] // 0,5 x 84 + 38
+    [InlineData("1.5 kg de ravioli e 1 lasanha: R$ 164,00.")]
+    public void F1_QuantidadeDecimalOuMeioPassa(string texto) => Avaliar(texto, Ravioli, Lasanha).Should().BeNull();
+
+    [Theory]
+    [InlineData("1,5 kg de ravioli e 1 lasanha: R$ 458,00.")] // lido como 5 x 84 + 38
+    [InlineData("meio quilo de ravioli e 1 lasanha: R$ 122,00.")] // lido como 1 x 84 + 38
+    [InlineData("um quilo e meio de ravioli e 1 lasanha: R$ 122,00.")] // quantidade composta, não reconhecida
+    [InlineData("1,5,2 kg de ravioli e 1 lasanha: R$ 164,00.")]
+    public void F1_QuantidadeMalLidaOuNaoReconhecidaEBarrada(string texto) =>
+        Avaliar(texto, Ravioli, Lasanha).Should().Contain("sem origem em ferramenta");
+
+    // F1: nome completo de cardápio, citado por inteiro, entra na conta.
+    [Fact]
+    public void F1_NomeCompletoDeCardapioCitadoPorInteiroPassa() =>
+        Avaliar("2 Ravioli de Queijo e 1 lasanha: R$ 206,00.", """{"nome":"Ravioli de Queijo","preco":"R$ 84,00"}""", Lasanha).Should().BeNull();
 
     // F4, informativo: horário de funcionamento da equipe não é promessa de retorno.
     [Fact]
