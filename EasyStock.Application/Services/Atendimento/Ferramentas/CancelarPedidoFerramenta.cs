@@ -1,7 +1,10 @@
 using System.Text.Json;
+using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Notifications;
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Application.Ports.Output.Notifications;
+using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.Sales;
 
 namespace EasyStock.Application.Services.Atendimento.Ferramentas;
@@ -16,11 +19,18 @@ namespace EasyStock.Application.Services.Atendimento.Ferramentas;
 public sealed class CancelarPedidoFerramenta(
     IPedidoRepository pedidos,
     Lazy<CancelarPedidoUseCase> cancelar,
+    ICobrancaPedidoRepository cobrancas,
+    SaldoFinanceiroPedido saldos,
     INotificadorService notificador,
     ILogger<CancelarPedidoFerramenta>? logger = null) : IFerramentaAgente, IFerramentaForaDaTransacao
 {
     public const string Origem = "assistente";
     public const int MotivoTamanhoMaximo = 200;
+
+    /// <summary>Quanto tempo a pergunta "confirma o cancelamento?" vale para o sim do cliente.</summary>
+    public static readonly TimeSpan ValidadeDaPergunta = TimeSpan.FromMinutes(30);
+
+    private static readonly StatusPedido[] StatusPermitidos = [StatusPedido.Aguardando, StatusPedido.AguardandoPagamento];
 
     public string Nome => "cancelar_pedido";
 
@@ -49,17 +59,30 @@ public sealed class CancelarPedidoFerramenta(
             return FerramentaJson.Serializar(new { erro = "pedido_nao_encontrado" });
         if (pedido.StatusEnum == StatusPedido.Cancelado)
             return FerramentaJson.Serializar(new { erro = "ja_cancelado" });
-        if (pedido.StatusEnum is not (StatusPedido.Aguardando or StatusPedido.AguardandoPagamento))
+        if (!StatusPermitidos.Contains(pedido.StatusEnum))
             return Encaminhar("status_nao_permite");
 
-        var confirmado = entrada.TryGetProperty("confirmado", out var c) && c.ValueKind == JsonValueKind.True;
+        // Pré-checagem para não perguntar o que não se pode fazer. Quem decide é o use case, sob o lock do pedido
+        // (EfeitosCancelamentoPedido.ExigirPermissao): ele recusa pagamento, inclusive parcial, mesmo que apareça depois.
+        var cobrancasDoPedido = await cobrancas.ListarDoPedidoAsync(contexto.EmpresaId, pedido.Id, ct);
+        var saldo = await saldos.ConsultarAsync(pedido, ct);
+        if (EfeitosCancelamentoPedido.TemPagamento(pedido.TotalPago,
+                cobrancasDoPedido.Any(x => x.Status == StatusCobrancaPedido.Paga), saldo.Alocado))
+            return Encaminhar("pedido_pago");
+
+        // O sim vale só se a pergunta foi feita num turno anterior, sobre este pedido, e o cliente respondeu depois dela.
+        var confirmado = entrada.TryGetProperty("confirmado", out var c) && c.ValueKind == JsonValueKind.True
+            && conversa.CancelamentoFoiPerguntado(pedido.Id, contexto.Agora, ValidadeDaPergunta);
         if (!confirmado)
+        {
+            conversa.RegistrarPerguntaCancelamento(pedido.Id, contexto.Agora);
             return FerramentaJson.Serializar(new
             {
                 situacao = "aguardando_confirmacao",
                 total = FerramentaJson.FormatarReais(pedido.Total.Valor),
-                orientacao = "Pergunte ao cliente: confirma o cancelamento do pedido? Só chame de novo com confirmado=true depois do sim dele."
+                orientacao = "Pergunte ao cliente: confirma o cancelamento do pedido? Só chame de novo com confirmado=true depois do sim dele, em outra mensagem."
             });
+        }
 
         var motivo = FerramentaJson.LerTexto(entrada, "motivo")?.Trim();
         if (motivo?.Length > MotivoTamanhoMaximo) motivo = motivo[..MotivoTamanhoMaximo];
@@ -69,12 +92,12 @@ public sealed class CancelarPedidoFerramenta(
                 UsuarioNome: "Assistente", Motivo: string.IsNullOrWhiteSpace(motivo)
                     ? "Cancelado pelo Assistente a pedido do cliente"
                     : $"Cancelado pelo Assistente a pedido do cliente: {motivo}",
-                Origem: Origem));
+                Origem: Origem, StatusPermitidos: StatusPermitidos));
             if (resultado is null) return FerramentaJson.Serializar(new { erro = "pedido_nao_encontrado" });
         }
         catch (UnauthorizedAccessException)
         {
-            // O use case só deixa operador cancelar pedido sem nenhum pagamento (parcial inclusive).
+            // EfeitosCancelamentoPedido.ExigirPermissao: operador só cancela pedido sem nenhum pagamento (parcial inclusive).
             return Encaminhar("pedido_pago");
         }
         catch (UseCaseValidationException)
@@ -82,6 +105,7 @@ public sealed class CancelarPedidoFerramenta(
             return Encaminhar("cancelamento_recusado");
         }
 
+        conversa.LimparPerguntaCancelamento();
         if (conversa.PedidoEmAndamentoId == pedido.Id) conversa.DefinirPedidoEmAndamento(null);
         await AvisarEquipeAsync(contexto, ct);
         return FerramentaJson.Serializar(new { situacao = "cancelado", pedido_id = pedido.Id });
