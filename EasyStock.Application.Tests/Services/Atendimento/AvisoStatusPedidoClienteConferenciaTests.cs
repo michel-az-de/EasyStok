@@ -45,4 +45,14 @@ public class AvisoStatusPedidoClienteConferenciaTests
 
         await _notificador.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!, default, default, default);
     }
+
+    [Theory]
+    [InlineData(CanalConversa.WhatsApp)]
+    [InlineData(CanalConversa.ChatSite)]
+    public async Task PedidoSemClienteForaDaConferencia_SegueIndoParaOWhatsApp(CanalConversa canal)
+    {
+        (await EnfileirarAsync(canal, emConferencia: false)).Should().BeTrue();
+
+        await _notificador.ReceivedWithAnyArgs(1).EnfileirarEventoAsync(default, default, default!, default, default, default);
+    }
 }

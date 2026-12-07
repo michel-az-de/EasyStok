@@ -161,7 +161,8 @@ public sealed class CriarPedidoAtendimentoUseCase(
             if (!input.Retirada)
             {
                 var confirmado = ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoConfirmadoSite);
-                if (confirmado is not { Completo: true })
+                if (confirmado is not { Completo: true }
+                    || ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoPendente) is not null)
                     throw new RegraDeDominioVioladaException("O endereço de entrega ainda não foi confirmado pelo cliente. Valide e confirme o endereço antes de criar o pedido.");
                 entrega = new DadosEnderecoEntrega(confirmado.Logradouro, confirmado.Numero, confirmado.Complemento,
                     confirmado.Bairro, confirmado.Cidade, confirmado.Uf, confirmado.Cep);

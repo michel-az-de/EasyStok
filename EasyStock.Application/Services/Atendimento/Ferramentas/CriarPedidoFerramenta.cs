@@ -99,7 +99,9 @@ public sealed class CriarPedidoFerramenta(
         if (conferencia)
         {
             // #3651: sem cadastro. O endereço é o que o visitante confirmou na conversa; a lista do cadastro não é lida.
-            if (!retirada && ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoConfirmadoSite) is not { Completo: true })
+            // Endereço validado depois e ainda não confirmado (pendente) invalida o que foi confirmado antes.
+            if (!retirada && (ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoPendente) is not null
+                || ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoConfirmadoSite) is not { Completo: true }))
                 return FerramentaJson.Serializar(new { erro = "informe_endereco", enderecos = Array.Empty<object>() });
         }
         else

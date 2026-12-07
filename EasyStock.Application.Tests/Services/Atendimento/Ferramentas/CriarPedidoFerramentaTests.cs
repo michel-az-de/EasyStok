@@ -241,6 +241,23 @@ public class CriarPedidoFerramentaTests
     }
 
     [Fact]
+    public async Task Conferencia_EnderecoNovoValidadoSemConfirmar_NaoUsaOConfirmadoAntes()
+    {
+        var c = new Cenario();
+        var site = SiteEmConferencia(c);
+        // o visitante trocou de endereço: validar_endereco gravou o pendente e ele ainda não confirmou
+        ContextoConversaJson.Gravar(site, ContextoConversaJson.EnderecoPendente,
+            new EasyStock.Application.UseCases.Atendimento.Endereco.EnderecoNormalizado(
+                "01310100", "Rua Nova", "50", null, "Bela Vista", "São Paulo", "SP", null));
+
+        var resultado = await Pedir(c, site);
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("erro").GetString().Should().Be("informe_endereco");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Conferencia_SemEnderecoConfirmado_PedeEnderecoComListaVazia()
     {
         var c = new Cenario();
