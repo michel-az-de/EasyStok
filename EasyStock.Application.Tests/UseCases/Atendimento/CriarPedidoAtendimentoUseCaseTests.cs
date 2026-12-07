@@ -682,6 +682,15 @@ public class CriarPedidoAtendimentoUseCaseTests
     }
 
     [Fact]
+    public async Task Conferencia_EnderecoValidadoDepoisSemConfirmar_Recusa()
+    {
+        var x = Conferencia();
+        ContextoConversaJson.Gravar(x.Conversa, ContextoConversaJson.EnderecoPendente, Paulista);
+
+        await x.UseCase.Invoking(u => u.ExecuteAsync(x.Input())).Should().ThrowAsync<RegraDeDominioVioladaException>();
+    }
+
+    [Fact]
     public async Task Conferencia_WhatsAppEmRevisao_SegueRecusado()
     {
         var x = Conferencia(canal: CanalConversa.WhatsApp);

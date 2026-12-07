@@ -29,6 +29,8 @@ public sealed class ValidarEnderecoFerramenta(ValidarEnderecoUseCase validarEnde
 
         ContextoConversaJson.Gravar(contexto.Conversa, ContextoConversaJson.EnderecoPendente,
             r.DentroDaArea || r.Motivo == ValidarEnderecoUseCase.MotivoForaArea ? r.EnderecoNormalizado : null);
+        // #3651: endereço validado de novo derruba a confirmação anterior da conferência do site, mesmo se a validação falhar.
+        ContextoConversaJson.Gravar<EnderecoNormalizado>(contexto.Conversa, ContextoConversaJson.EnderecoConfirmadoSite, null);
 
         return FerramentaJson.Serializar(new
         {
