@@ -18,6 +18,12 @@ public interface IClienteStorefrontRepository
     /// </summary>
     Task<ClienteEntity?> GetBloqueadoPorTelefoneAsync(Guid empresaId, string telefoneE164, CancellationToken ct = default);
 
+    /// <summary>
+    /// #3651: só a flag. Existe cadastro BLOQUEADO da empresa com este telefone (principal ou extra) ou este hash?
+    /// Não carrega nome, endereço nem pedidos: serve a quem precisa honrar o bloqueio sem ler o cadastro.
+    /// </summary>
+    Task<bool> ExisteBloqueadoPorTelefoneAsync(Guid empresaId, string telefoneE164, string telefoneHash, CancellationToken ct = default);
+
     Task<ClienteEntity?> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task AddAsync(ClienteEntity cliente, CancellationToken ct = default);
     Task UpdateAsync(ClienteEntity cliente, CancellationToken ct = default);

@@ -565,4 +565,153 @@ public class CriarPedidoAtendimentoUseCaseTests
 
         return (reservado, conversa);
     }
+
+    // ── #3651 parte 2: pedido do visitante do site em conferência, sem cliente e sem ler o cadastro ──
+
+    private static readonly EasyStock.Application.UseCases.Atendimento.Endereco.EnderecoNormalizado Paulista =
+        new("01310100", "Avenida Paulista", "1000", null, "Bela Vista", "São Paulo", "SP", null);
+
+    private sealed record CenarioConferencia(
+        CheckoutCoreServiceTests.Cenario Checkout, Conversa Conversa, IClienteRepository Clientes,
+        IConversaRepository Conversas, CriarPedidoAtendimentoUseCase UseCase)
+    {
+        public CriarPedidoAtendimentoInput Input(bool retirada = false, Guid? clienteId = null) => new(
+            Checkout.Storefront.EmpresaId, Conversa.Id, clienteId, [new(Checkout.CardapioItemId, 2)],
+            retirada ? Guid.Empty : Checkout.JanelaId, Checkout.DataEntrega, null,
+            HorarioRetirada: retirada ? new TimeOnly(14, 0) : null);
+    }
+
+    private static CenarioConferencia Conferencia(
+        EasyStock.Application.UseCases.Atendimento.Endereco.EnderecoNormalizado? confirmado = null, bool semEndereco = false,
+        CanalConversa canal = CanalConversa.ChatSite)
+    {
+        var c = new CheckoutCoreServiceTests.Cenario();
+        var empresa = c.Storefront.EmpresaId;
+        var conversa = Conversa.Abrir(empresa, canal == CanalConversa.WhatsApp ? "5511999990000" : "sessao-1", Agora, "Visitante", canal: canal);
+        conversa.RegistrarContatoInformado(ContatoInformadoVisitante.Criar("Joana Visitante", "11999990000", null, true, Agora));
+        conversa.ExigirConferenciaCliente();
+        if (!semEndereco)
+            ContextoConversaJson.Gravar(conversa, ContextoConversaJson.EnderecoConfirmadoSite, confirmado ?? Paulista);
+        c.EntregaGeocoding.GeocodificarAsync(Arg.Any<EasyStock.Application.Ports.Output.Lookup.GeocodeQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new EasyStock.Application.Ports.Output.Lookup.GeocodeResultado(-23.55, -46.63, true));
+        var clientes = Substitute.For<IClienteRepository>();
+        var conversas = Substitute.For<IConversaRepository>().EspelharLeituraComLock();
+        conversas.ObterPorIdAsync(empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        return new(c, conversa, clientes, conversas, c.CriarPedidoAtendimento(conversas, clientes, Substitute.For<IUnitOfWork>()));
+    }
+
+    [Fact]
+    public async Task Conferencia_CriaPedidoSemClienteComRetratoDaConversaESemLerOCadastro()
+    {
+        var x = Conferencia();
+
+        var reservado = await x.UseCase.ExecuteAsync(x.Input());
+
+        var pedido = reservado.Pedido;
+        pedido.ClienteId.Should().BeNull();
+        pedido.ClienteNome.Should().Be("Joana Visitante");
+        pedido.ClienteTelefone.Should().Be("+5511999990000");
+        pedido.EnderecoEntrega.Should().Contain("Avenida Paulista, 1000");
+        x.Conversa.PedidoEmAndamentoId.Should().Be(pedido.Id);
+        ContextoConversaJson.Ler<EasyStock.Application.UseCases.Atendimento.Endereco.EnderecoNormalizado>(
+            x.Conversa, ContextoConversaJson.EnderecoConfirmadoSite).Should().BeNull();
+        x.Clientes.ReceivedCalls().Should().BeEmpty("o cadastro antigo nunca é lido nem alterado");
+        x.Checkout.CampanhaRepo.ReceivedCalls().Should().BeEmpty("sem cliente não há atribuição de campanha");
+        await x.Checkout.ClientesSite.Received(1).ExisteBloqueadoPorTelefoneAsync(
+            x.Checkout.Storefront.EmpresaId, "+5511999990000", Arg.Any<string>(), Arg.Any<CancellationToken>());
+        x.Checkout.ClientesSite.ReceivedCalls().Should().ContainSingle("só a flag de bloqueio");
+    }
+
+    [Fact]
+    public async Task Conferencia_Retirada_NaoExigeEndereco()
+    {
+        var x = Conferencia(semEndereco: true);
+
+        var reservado = await x.UseCase.ExecuteAsync(x.Input(retirada: true));
+
+        reservado.Pedido.ClienteId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Conferencia_TelefoneBloqueado_RecusaSemPedido()
+    {
+        var x = Conferencia();
+        x.Checkout.ClientesSite.ExisteBloqueadoPorTelefoneAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        await x.UseCase.Invoking(u => u.ExecuteAsync(x.Input())).Should().ThrowAsync<ClienteBloqueadoException>();
+
+        x.Checkout.PedidosAdicionados.Should().BeEmpty();
+        x.Clientes.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("sem")]
+    [InlineData("incompleto")]
+    [InlineData("fora")]
+    public async Task Conferencia_EnderecoAusenteIncompletoOuForaDaArea_Recusa(string caso)
+    {
+        var x = caso switch
+        {
+            "sem" => Conferencia(semEndereco: true),
+            "incompleto" => Conferencia(Paulista with { Numero = null }),
+            _ => Conferencia(Paulista with { Cep = "20000000" }),
+        };
+
+        await x.UseCase.Invoking(u => u.ExecuteAsync(x.Input())).Should().ThrowAsync<RegraDeDominioVioladaException>();
+
+        x.Checkout.PedidosAdicionados.Should().BeEmpty();
+        x.Conversa.PedidoEmAndamentoId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Conferencia_ResolvidaEnquantoEsperaATrava_Recusa()
+    {
+        var x = Conferencia();
+        var empresa = x.Checkout.Storefront.EmpresaId;
+        x.Conversas.ObterPorIdComLockAsync(empresa, x.Conversa.Id, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            x.Conversa.CorrigirVinculoCliente(Guid.NewGuid(), x.Conversa.VinculoRevisao);
+            return x.Conversa;
+        });
+
+        await x.UseCase.Invoking(u => u.ExecuteAsync(x.Input()))
+            .Should().ThrowAsync<ContextoPedidoAtendimentoAlteradoException>();
+
+        x.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Conferencia_WhatsAppEmRevisao_SegueRecusado()
+    {
+        var x = Conferencia(canal: CanalConversa.WhatsApp);
+
+        await x.UseCase.Invoking(u => u.ExecuteAsync(x.Input())).Should().ThrowAsync<RegraDeDominioVioladaException>();
+
+        x.Checkout.PedidosAdicionados.Should().BeEmpty();
+        x.Checkout.ClientesSite.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Conferencia_ClienteRetiradoPeloConsole_SegueBarrado()
+    {
+        var x = Conferencia();
+        x.Conversa.CorrigirVinculoCliente(Guid.NewGuid(), x.Conversa.VinculoRevisao);
+        x.Conversa.CorrigirVinculoCliente(null, x.Conversa.VinculoRevisao);
+
+        await x.UseCase.Invoking(u => u.ExecuteAsync(x.Input())).Should().ThrowAsync<RegraDeDominioVioladaException>();
+
+        x.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SemClienteNoInput_ConversaComCliente_Recusa()
+    {
+        var x = Conferencia();
+        x.Conversa.CorrigirVinculoCliente(Guid.NewGuid(), x.Conversa.VinculoRevisao);
+
+        await x.UseCase.Invoking(u => u.ExecuteAsync(x.Input())).Should().ThrowAsync<RegraDeDominioVioladaException>();
+
+        x.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
 }

@@ -41,6 +41,16 @@ public sealed class ContextoTurnoAgente(Guid empresaId, Conversa conversa, DateT
     /// </summary>
     public void Reanexar(Conversa relida) => Conversa = relida;
     public Guid? ClienteIdEsperado { get; } = conversa.ClienteId;
+
+    /// <summary>
+    /// #3651: pedido que esta conversa pode consultar, enviar ou cobrar. Fora da conferência, o do cliente da conversa.
+    /// Na conferência do site (sem cadastro), só o pedido sem cliente que está em andamento nela.
+    /// </summary>
+    public bool PedidoEhDaConversa(Guid pedidoId, Guid? clienteDoPedido) =>
+        Conversa.ConferenciaDeVisitanteDoSite
+            ? clienteDoPedido is null && pedidoId == Conversa.PedidoEmAndamentoId
+            : ClienteIdEsperado is { } clienteId && clienteDoPedido == clienteId;
+
     public long VinculoRevisaoEsperada { get; } = conversa.VinculoRevisao;
     public EasyStock.Domain.Enums.Atendimento.SituacaoConversa SituacaoEsperada { get; } = conversa.Situacao;
     public DateTime Agora { get; } = agora;

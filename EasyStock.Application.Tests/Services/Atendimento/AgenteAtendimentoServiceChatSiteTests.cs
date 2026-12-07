@@ -89,7 +89,8 @@ public partial class AgenteAtendimentoServiceTests
         resultado.Should().NotBe(ResultadoTurnoAgente.Ignorado);
         _requisicoes.Should().ContainSingle();
         var req = _requisicoes.Single();
-        (req.System + req.SystemVolatil).Should().Contain("cadastro desta pessoa está em conferência").And.Contain("escalar_para_dona");
+        (req.System + req.SystemVolatil).Should().Contain("a conversa está em conferência")
+            .And.Contain("validar_endereco").And.Contain("criar_pedido").And.Contain("enviar_resumo_pedido").And.NotContain("passe para a equipe");
         await _clienteRepository.DidNotReceiveWithAnyArgs().GetByIdAsync(default, default);
         await _clienteRepository.DidNotReceiveWithAnyArgs().GetByIdWithDetailsAsync(default, default);
     }

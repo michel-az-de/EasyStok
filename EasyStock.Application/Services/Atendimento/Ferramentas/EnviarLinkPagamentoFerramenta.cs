@@ -38,7 +38,7 @@ public sealed class EnviarLinkPagamentoFerramenta(
 
         // Só pedido do cliente desta conversa: id inventado ou de outra pessoa não gera cobrança.
         var pedido = await pedidoRepository.GetByIdAsync(contexto.EmpresaId, pedidoId);
-        if (pedido is null || contexto.ClienteIdEsperado is not { } clienteId || pedido.ClienteId != clienteId)
+        if (pedido is null || !contexto.PedidoEhDaConversa(pedido.Id, pedido.ClienteId))
             return Recusa("pedido_nao_encontrado", "Use o pedido_id que criar_pedido devolveu.");
         if (PedidoStateMachine.EstaFinalizado(pedido.StatusEnum))
             return Recusa("pedido_finalizado",

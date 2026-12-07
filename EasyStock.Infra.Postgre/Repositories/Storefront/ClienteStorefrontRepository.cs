@@ -27,6 +27,14 @@ public sealed class ClienteStorefrontRepository(EasyStockDbContext db) : IClient
             && (formas.Contains(c.Telefone!) || c.Telefones.Any(t => formas.Contains(t.Numero))), ct);
     }
 
+    public Task<bool> ExisteBloqueadoPorTelefoneAsync(Guid empresaId, string telefoneE164, string telefoneHash, CancellationToken ct = default)
+    {
+        var digitos = telefoneE164.TrimStart('+');
+        string[] formas = [telefoneE164, digitos, digitos.StartsWith("55", StringComparison.Ordinal) ? digitos[2..] : digitos];
+        return db.Clientes.AsNoTracking().AnyAsync(c => c.EmpresaId == empresaId && c.Bloqueado
+            && (c.TelefoneHash == telefoneHash || formas.Contains(c.Telefone!) || c.Telefones.Any(t => formas.Contains(t.Numero))), ct);
+    }
+
     public Task<ClienteEntity?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         db.Clientes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct);
 

@@ -32,7 +32,9 @@ public sealed class ConsultarPedidoFerramenta(
     public async Task<string> ExecutarAsync(ContextoTurnoAgente contexto, JsonElement entrada, CancellationToken ct = default)
     {
         var conversa = contexto.Conversa;
-        if (conversa.ClienteId is not { } clienteId)
+        // #3651: na conferência do site não há cadastro: sem pedido_id, nunca se lista o histórico.
+        var clienteId = conversa.ClienteId;
+        if (clienteId is null && !conversa.ConferenciaDeVisitanteDoSite)
             return FerramentaJson.Serializar(new { erro = "cliente_sem_pedidos" });
 
         var pedidoId = Guid.TryParse(FerramentaJson.LerTexto(entrada, "pedido_id"), out var informado)
@@ -47,7 +49,9 @@ public sealed class ConsultarPedidoFerramenta(
             return FerramentaJson.Serializar(new { erro = "pedido_nao_encontrado" });
         if (pedidoId is null)
         {
-            var ultimo = (await pedidoRepository.ListByClienteAsync(contexto.EmpresaId, clienteId, max: 1)).FirstOrDefault();
+            if (clienteId is not { } donoId)
+                return FerramentaJson.Serializar(new { erro = "cliente_sem_pedidos" });
+            var ultimo = (await pedidoRepository.ListByClienteAsync(contexto.EmpresaId, donoId, max: 1)).FirstOrDefault();
             if (ultimo is null)
                 return FerramentaJson.Serializar(new { erro = "cliente_sem_pedidos" });
             // #2515: pedido finalizado não é o atendimento em andamento (#2126). Virar resposta verificada fazia o "2"
@@ -71,13 +75,13 @@ public sealed class ConsultarPedidoFerramenta(
         }
 
         var detalhe = await obterPedidoDetalhes.ExecuteAsync(new ObterPedidoDetalhesQuery(contexto.EmpresaId, pedidoId.Value, MaxEventos: 20), ct);
-        if (detalhe is null || detalhe.Pedido.ClienteId != clienteId)
+        if (detalhe is null || !contexto.PedidoEhDaConversa(detalhe.Pedido.Id, detalhe.Pedido.ClienteId))
             return FerramentaJson.Serializar(new { erro = "pedido_nao_encontrado" });
 
         var configuracao = await configuracaoRepository.GetByEmpresaIdAsync(contexto.EmpresaId);
         var p = detalhe.Pedido;
         var pedido = await pedidoRepository.GetByIdWithDetailsAsync(contexto.EmpresaId, p.Id);
-        if (pedido is null || pedido.EmpresaId != contexto.EmpresaId || pedido.ClienteId != clienteId)
+        if (pedido is null || pedido.EmpresaId != contexto.EmpresaId || !contexto.PedidoEhDaConversa(pedido.Id, pedido.ClienteId))
             return FerramentaJson.Serializar(new { erro = "pedido_nao_encontrado" });
         var financeiro = await saldos.ConsultarAsync(pedido, ct);
         ComandaClienteResult? estado = null;
@@ -88,7 +92,7 @@ public sealed class ConsultarPedidoFerramenta(
             if (ultimo is not null) estado = await comanda.EstadoAsync(ultimo, ct);
         }
 
-        var cupons = await creditos.ListarAsync(contexto.EmpresaId, clienteId, ct);
+        var cupons = clienteId is { } cliente ? await creditos.ListarAsync(contexto.EmpresaId, cliente, ct) : [];
         // #2515: pedido cancelado não cobra nada nem tem entrega a prever.
         var cancelado = pedido.StatusEnum == StatusPedido.Cancelado;
         var faltaPagar = cancelado ? 0 : Math.Max(0, p.Total - financeiro.Alocado);

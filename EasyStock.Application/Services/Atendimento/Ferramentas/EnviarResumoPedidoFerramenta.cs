@@ -42,7 +42,7 @@ public sealed class EnviarResumoPedidoFerramenta(
             return Recusa("pedido_nao_encontrado", "Use o pedido_id que criar_pedido devolveu.");
 
         var pedido = await pedidoRepository.GetByIdWithDetailsAsync(contexto.EmpresaId, pedidoId);
-        if (pedido is null || contexto.ClienteIdEsperado is not { } clienteId || pedido.ClienteId != clienteId)
+        if (pedido is null || !contexto.PedidoEhDaConversa(pedido.Id, pedido.ClienteId))
             return Recusa("pedido_nao_encontrado", "Use o pedido_id que criar_pedido devolveu.");
         if (PedidoStateMachine.EstaFinalizado(pedido.StatusEnum))
             return Recusa("pedido_finalizado",

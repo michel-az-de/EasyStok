@@ -1,21 +1,26 @@
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Campanhas;
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Services.Storefront;
+using EasyStock.Application.UseCases.Atendimento.Endereco;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.Entities.Storefront;
 
 namespace EasyStock.Application.UseCases.Atendimento;
 
 /// <summary>
-/// Pedido fechado na conversa (S10): endereço do cliente, janela e data vêm do agente.
+/// Pedido fechado na conversa (S10): endereço do cliente, janela e data vêm do agente. <see cref="ClienteId"/> nulo é o
+/// pedido do visitante do site em conferência (#3651): sem cliente, com nome, telefone e endereço da própria conversa.
 /// </summary>
 public sealed record CriarPedidoAtendimentoInput(
     Guid EmpresaId,
     Guid ConversaId,
-    Guid ClienteId,
+    Guid? ClienteId,
     IReadOnlyList<ItemPedidoCheckout> Itens,
     Guid JanelaId,
     DateOnly DataEntrega,
@@ -47,6 +52,12 @@ public sealed class ContextoPedidoAtendimentoAlteradoException(string message) :
 /// de <c>xmin</c>: a conversa é atualizada o tempo todo pelo webhook e pelo agente, e um token de
 /// concorrência na entidade inteira daria 409 espúrio no fluxo de mensagens.
 /// </para>
+///
+/// <para>
+/// #3651: na conferência do site (<see cref="Conversa.ConferenciaDeVisitanteDoSite"/>) o pedido sai sem cliente. O cadastro
+/// existente nunca é lido nem alterado: só a flag de bloqueio do telefone (S24). Nome e telefone vêm do contato da conversa e
+/// o endereço, do que o visitante confirmou nela (<see cref="ContextoConversaJson.EnderecoConfirmadoSite"/>).
+/// </para>
 /// </summary>
 public sealed class CriarPedidoAtendimentoUseCase(
     CheckoutCoreService checkoutCore,
@@ -57,6 +68,7 @@ public sealed class CriarPedidoAtendimentoUseCase(
     IUnitOfWork unitOfWork,
     AtribuicaoPedidoCampanha atribuicaoCampanha,
     ILinkCardapioConversaRepository links,
+    IClienteStorefrontRepository clientesSite,
     TimeProvider relogio)
 {
     /// <summary>Motivo gravado em <c>Pedido.MotivoRequerAprovacao</c> quando a dona liberou o lead fora de área (S14).</summary>
@@ -74,14 +86,17 @@ public sealed class CriarPedidoAtendimentoUseCase(
             ?? throw new RegraDeDominioVioladaException("Conversa não encontrada. Atualize a tela e tente de novo.");
         var revisaoVinculo = input.VinculoRevisaoEsperada ?? conversa.VinculoRevisao;
 
-        if (conversa.ClienteId != input.ClienteId)
+        if (input.ClienteId is not { } clienteId)
+            return await ExecutarConferenciaAsync(input, conversa, revisaoVinculo, ct);
+
+        if (conversa.ClienteId != clienteId)
         {
             if (input.VinculoRevisaoEsperada.HasValue)
                 throw new ContextoPedidoAtendimentoAlteradoException("A identidade mudou. Confira a pessoa antes de criar o pedido.");
             throw new RegraDeDominioVioladaException("O cliente escolhido não é o cliente desta conversa.");
         }
 
-        var cliente = await clienteRepository.GetByIdWithDetailsAsync(input.EmpresaId, input.ClienteId)
+        var cliente = await clienteRepository.GetByIdWithDetailsAsync(input.EmpresaId, clienteId)
             ?? throw new RegraDeDominioVioladaException("Cliente não encontrado. Atualize a tela e tente de novo.");
 
         // S24: bloqueio vale em todos os canais; nada de vaga ocupada nem pedido.
@@ -102,13 +117,64 @@ public sealed class CriarPedidoAtendimentoUseCase(
             // A identidade pode ter sido corrigida enquanto esta requisição aguardava a trava.
             conversa = await conversaRepository.ObterPorIdComLockAsync(input.EmpresaId, conversa.Id, token)
                 ?? throw new RegraDeDominioVioladaException("Conversa não encontrada.");
-            if (conversa.EmpresaId != input.EmpresaId || conversa.ClienteId != input.ClienteId || conversa.VinculoEmRevisao
+            if (conversa.EmpresaId != input.EmpresaId || conversa.ClienteId != clienteId || conversa.VinculoEmRevisao
                 || conversa.VinculoRevisao != revisaoVinculo)
                 throw new ContextoPedidoAtendimentoAlteradoException("A identidade mudou. Confira a pessoa antes de criar o pedido.");
             if (input.SituacaoEsperada is { } situacao && conversa.Situacao != situacao)
                 throw new ContextoPedidoAtendimentoAlteradoException("A situação da conversa mudou. Atualize antes de criar o pedido.");
             await GarantirSemPedidoEmAndamentoAsync(input.EmpresaId, emAndamento);
-            return await ReservarAsync(input, conversa, cliente, endereco, configuracao, token);
+            return await ReservarAsync(input, conversa, new DestinoPedido(cliente.Id, cliente.Nome, cliente.Telefone, cliente.Apt,
+                endereco?.Cep ?? string.Empty, endereco?.Numero, endereco is null ? null : DadosEnderecoEntrega.De(endereco)),
+                configuracao, token);
+        }, ct);
+    }
+
+    /// <summary>#3651: pedido sem cliente da conferência do site. Qualquer outro caso (WhatsApp, cliente retirado) segue recusado.</summary>
+    private async Task<PedidoReservado> ExecutarConferenciaAsync(
+        CriarPedidoAtendimentoInput input, Conversa conversa, long revisaoVinculo, CancellationToken ct)
+    {
+        if (!conversa.ConferenciaDeVisitanteDoSite)
+            throw input.VinculoRevisaoEsperada.HasValue
+                ? new ContextoPedidoAtendimentoAlteradoException("A identidade mudou. Confira a pessoa antes de criar o pedido.")
+                : new RegraDeDominioVioladaException("O cliente escolhido não é o cliente desta conversa.");
+
+        var configuracao = await configuracaoRepository.GetOrDefaultAsync(input.EmpresaId);
+        return await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+        {
+            var emAndamento = await conversaRepository.TravarParaPedidoAsync(input.EmpresaId, conversa.Id, token);
+            // A conferência pode ter sido resolvida (cliente ligado ou retirado) enquanto esta requisição aguardava a trava.
+            conversa = await conversaRepository.ObterPorIdComLockAsync(input.EmpresaId, conversa.Id, token)
+                ?? throw new RegraDeDominioVioladaException("Conversa não encontrada.");
+            if (conversa.EmpresaId != input.EmpresaId || !conversa.ConferenciaDeVisitanteDoSite || conversa.VinculoRevisao != revisaoVinculo)
+                throw new ContextoPedidoAtendimentoAlteradoException("A identidade mudou. Confira a pessoa antes de criar o pedido.");
+            if (input.SituacaoEsperada is { } situacao && conversa.Situacao != situacao)
+                throw new ContextoPedidoAtendimentoAlteradoException("A situação da conversa mudou. Atualize antes de criar o pedido.");
+
+            var telefone = conversa.ContatoTelefoneInformado;
+            if (string.IsNullOrWhiteSpace(telefone) || string.IsNullOrWhiteSpace(conversa.ContatoNome))
+                throw new RegraDeDominioVioladaException("Falta o nome e o telefone do visitante nesta conversa.");
+            // S24: o bloqueio vale em todos os canais. Só a flag é consultada; o cadastro não é lido.
+            if (await clientesSite.ExisteBloqueadoPorTelefoneAsync(input.EmpresaId, telefone, ClienteOtp.CalcularTelefoneHash(telefone), token))
+                throw new ClienteBloqueadoException(Guid.Empty);
+
+            DadosEnderecoEntrega? entrega = null;
+            if (!input.Retirada)
+            {
+                var confirmado = ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoConfirmadoSite);
+                if (confirmado is not { Completo: true })
+                    throw new RegraDeDominioVioladaException("O endereço de entrega ainda não foi confirmado pelo cliente. Valide e confirme o endereço antes de criar o pedido.");
+                entrega = new DadosEnderecoEntrega(confirmado.Logradouro, confirmado.Numero, confirmado.Complemento,
+                    confirmado.Bairro, confirmado.Cidade, confirmado.Uf, confirmado.Cep);
+            }
+
+            await GarantirSemPedidoEmAndamentoAsync(input.EmpresaId, emAndamento);
+            // Sem cliente não há atribuição de campanha. A área de entrega é a do frete cotado pelo CEP, sem frete combinado.
+            var reservado = await ReservarAsync(input with { FreteCombinado = null }, conversa,
+                new DestinoPedido(null, conversa.ContatoNome, telefone, null, entrega?.Cep ?? string.Empty, entrega?.Numero, entrega),
+                configuracao, token);
+            ContextoConversaJson.Gravar<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoConfirmadoSite, null);
+            await unitOfWork.CommitAsync();
+            return reservado;
         }, ct);
     }
 
@@ -120,27 +186,30 @@ public sealed class CriarPedidoAtendimentoUseCase(
             throw new PedidoEmAndamentoException();
     }
 
+    /// <summary>Quem recebe o pedido: o retrato que vai no pedido. <see cref="ClienteId"/> nulo é a conferência do site (#3651).</summary>
+    private sealed record DestinoPedido(
+        Guid? ClienteId, string? Nome, string? Telefone, string? Apt, string Cep, string? Numero, DadosEnderecoEntrega? Endereco);
+
     private async Task<PedidoReservado> ReservarAsync(
         CriarPedidoAtendimentoInput input,
         Conversa conversa,
-        EasyStock.Domain.Entities.Cliente cliente,
-        EasyStock.Domain.Entities.ClienteEndereco? endereco,
+        DestinoPedido destino,
         ConfiguracaoAtendimento configuracao,
         CancellationToken ct)
     {
         var reservado = await checkoutCore.CriarPedidoComReservaAsync(
             new CheckoutCoreInput(
-                ClienteId: cliente.Id,
+                ClienteId: destino.ClienteId,
                 Itens: input.Itens,
                 JanelaId: input.JanelaId,
                 DataEntrega: input.DataEntrega,
-                Cep: endereco?.Cep ?? string.Empty,
+                Cep: destino.Cep,
                 Origem: OrigemPedido.DoCanal(conversa.Canal),
                 EmpresaId: input.EmpresaId,
                 Observacoes: input.Observacoes,
                 Prazo: new PrazoPreparoCheckout(configuracao.TempoPreparoPadraoMinutos, configuracao.RespiroMinutos),
-                Numero: endereco?.Numero,
-                EnderecoEntrega: endereco is null ? null : EasyStock.Application.Services.Pedidos.DadosEnderecoEntrega.De(endereco), FreteCombinado: input.FreteCombinado,
+                Numero: destino.Numero,
+                EnderecoEntrega: destino.Endereco, FreteCombinado: input.FreteCombinado,
                 OrigemDaConversa: conversa.OrigemAnuncio, // #2928: o pedido leva o anúncio que valia na conversa
                 SubtotalItensVisto: input.SubtotalItensVisto,
                 TetoPorItem: input.TetoPorItem,
@@ -149,12 +218,12 @@ public sealed class CriarPedidoAtendimentoUseCase(
 
         // Retrato do cliente, como o Pedido.Criar e o checkout guest gravam: sem ele o KDS e as Entregas
         // mostram "Cliente sem nome" (#1474).
-        reservado.Pedido.ClienteNome = cliente.Nome;
-        reservado.Pedido.ClienteTelefone = cliente.Telefone;
-        reservado.Pedido.ClienteApt = cliente.Apt;
+        reservado.Pedido.ClienteNome = destino.Nome;
+        reservado.Pedido.ClienteTelefone = destino.Telefone;
+        reservado.Pedido.ClienteApt = destino.Apt;
 
         // S14: a dona liberou o lead fora de área; pago, o pedido espera por ela (S12/S13), não vai para a cozinha.
-        if (ContextoConversaJson.Ler<bool>(conversa, ContextoConversaJson.ForaDeAreaLiberado))
+        if (destino.ClienteId is not null && ContextoConversaJson.Ler<bool>(conversa, ContextoConversaJson.ForaDeAreaLiberado))
             reservado.Pedido.MarcarRequerAprovacao(MotivoForaDeArea);
 
         conversa.DefinirPedidoEmAndamento(reservado.Pedido.Id);
@@ -162,7 +231,8 @@ public sealed class CriarPedidoAtendimentoUseCase(
         // mesma transação do pedido; a comanda que está criando este pedido já foi consumida e não entra.
         await links.ExpirarPendentesAsync(input.EmpresaId, conversa.Id, relogio.GetUtcNow().UtcDateTime, ct);
         // S30: pedido de quem recebeu campanha na semana conta como conversão dela.
-        await atribuicaoCampanha.AtribuirAsync(input.EmpresaId, cliente.Id, reservado.Pedido.Id, ct);
+        if (destino.ClienteId is { } clienteId)
+            await atribuicaoCampanha.AtribuirAsync(input.EmpresaId, clienteId, reservado.Pedido.Id, ct);
         await unitOfWork.CommitAsync();
 
         return reservado;

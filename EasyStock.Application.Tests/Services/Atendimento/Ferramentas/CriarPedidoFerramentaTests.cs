@@ -29,6 +29,8 @@ public class CriarPedidoFerramentaTests
         public IConversaRepository Conversas { get; } = Substitute.For<IConversaRepository>();
         public IClienteRepository Clientes { get; } = Substitute.For<IClienteRepository>();
         public CriarPedidoFerramenta Ferramenta { get; }
+        public EasyStock.Application.Ports.Output.Notifications.INotificadorService Notificador { get; } =
+            Substitute.For<EasyStock.Application.Ports.Output.Notifications.INotificadorService>();
 
         public Cenario()
         {
@@ -46,7 +48,7 @@ public class CriarPedidoFerramentaTests
             var uow = Uow;
             Ferramenta = new CriarPedidoFerramenta(
                 Checkout.CriarPedidoAtendimento(conversaRepo, clienteRepo, uow),
-                clienteRepo, Checkout.StorefrontRepo, Checkout.JanelaRepo);
+                clienteRepo, Checkout.StorefrontRepo, Checkout.JanelaRepo, Notificador);
             Uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<string>>>(), Arg.Any<CancellationToken>())
                 .Returns(ci => ci.Arg<Func<CancellationToken, Task<string>>>()(default));
             Uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<ResultadoTurnoAgente>>>(), Arg.Any<CancellationToken>())
@@ -193,19 +195,93 @@ public class CriarPedidoFerramentaTests
         resultado.Should().Contain("cliente_nao_identificado");
     }
 
-    [Fact]
-    public async Task ConferenciaDeVisitanteDoSite_SemCliente_DevolveErroSemCriarPedido()
+    // #3651 parte 2: em conferência o Assistente fecha o pedido sem cliente, com o endereço digitado e confirmado na conversa.
+    private Conversa SiteEmConferencia(Cenario c, bool comEndereco = true)
     {
-        // #3651: o Assistente atende em conferência, mas o pedido fecha por rascunho/equipe, nunca por criar_pedido.
-        var c = new Cenario();
-        var site = Conversa.Abrir(c.Checkout.Storefront.EmpresaId, "sessao-1", Agora, "Visitante", canal: EasyStock.Domain.Enums.Atendimento.CanalConversa.ChatSite);
+        var empresa = c.Checkout.Storefront.EmpresaId;
+        var site = Conversa.Abrir(empresa, "sessao-1", Agora, "Visitante", canal: EasyStock.Domain.Enums.Atendimento.CanalConversa.ChatSite);
+        site.RegistrarContatoInformado(ContatoInformadoVisitante.Criar("Joana Visitante", "11999990000", null, true, Agora));
         site.ExigirConferenciaCliente();
+        if (comEndereco)
+            ContextoConversaJson.Gravar(site, ContextoConversaJson.EnderecoConfirmadoSite,
+                new EasyStock.Application.UseCases.Atendimento.Endereco.EnderecoNormalizado(
+                    "01310100", "Avenida Paulista", "1000", null, "Bela Vista", "São Paulo", "SP", null));
+        c.Checkout.EntregaGeocoding.GeocodificarAsync(Arg.Any<EasyStock.Application.Ports.Output.Lookup.GeocodeQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new EasyStock.Application.Ports.Output.Lookup.GeocodeResultado(-23.55, -46.63, true));
+        c.Conversas.ObterPorIdAsync(empresa, site.Id, Arg.Any<CancellationToken>()).Returns(site);
+        c.Conversas.ObterPorIdComLockAsync(empresa, site.Id, Arg.Any<CancellationToken>()).Returns(site);
+        return site;
+    }
+
+    private static Task<string> Pedir(Cenario c, Conversa conversa) => c.Ferramenta.ExecutarAsync(
+        new ContextoTurnoAgente(c.Checkout.Storefront.EmpresaId, conversa, Agora),
+        JsonSerializer.SerializeToElement(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 1 } },
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"), janela_id = c.Checkout.JanelaId,
+        }));
+
+    [Fact]
+    public async Task Conferencia_CriaPedidoSemClienteSemLerOCadastroEAvisaAEquipe()
+    {
+        var c = new Cenario();
+        var site = SiteEmConferencia(c);
+
+        var resultado = await Pedir(c, site);
+
+        resultado.Should().NotContain("\"erro\"");
+        var pedido = c.Checkout.PedidosAdicionados.Should().ContainSingle().Subject;
+        pedido.ClienteId.Should().BeNull();
+        pedido.ClienteNome.Should().Be("Joana Visitante");
+        site.PedidoEmAndamentoId.Should().Be(pedido.Id);
+        c.Clientes.ReceivedCalls().Should().BeEmpty();
+        await c.Notificador.Received(1).EnfileirarEventoAsync(Arg.Any<EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao>(),
+            c.Checkout.Storefront.EmpresaId, Arg.Is<string>(p => p.Contains(CriarPedidoFerramenta.MotivoPedidoEmConferencia)),
+            site.Id, Arg.Any<CancellationToken>(), Arg.Any<string?>());
+    }
+
+    [Fact]
+    public async Task Conferencia_SemEnderecoConfirmado_PedeEnderecoComListaVazia()
+    {
+        var c = new Cenario();
+        var site = SiteEmConferencia(c, comEndereco: false);
+
+        var resultado = await Pedir(c, site);
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("erro").GetString().Should().Be("informe_endereco");
+        json.RootElement.GetProperty("enderecos").GetArrayLength().Should().Be(0);
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+        c.Clientes.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Conferencia_TelefoneBloqueado_DevolveOCodigoGenerico()
+    {
+        var c = new Cenario();
+        var site = SiteEmConferencia(c);
+        c.Checkout.ClientesSite.ExisteBloqueadoPorTelefoneAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+
+        var resultado = await Pedir(c, site);
+
+        resultado.Should().Contain("cliente_bloqueado");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+        c.Clientes.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Conferencia_ItensInvalidos_DevolveErro()
+    {
+        var c = new Cenario();
+        var site = SiteEmConferencia(c);
 
         var resultado = await c.Ferramenta.ExecutarAsync(
             new ContextoTurnoAgente(c.Checkout.Storefront.EmpresaId, site, Agora),
             JsonSerializer.SerializeToElement(new { itens = Array.Empty<object>(), data_entrega = "2026-06-02" }));
 
-        resultado.Should().Contain("cliente_nao_identificado");
+        resultado.Should().Contain("itens_invalidos");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
     }
 
     // #3340 (revisão da PR): a resposta verificada soma o que cada ferramenta registra, mas o pedido novo muda a situação

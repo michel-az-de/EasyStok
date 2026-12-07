@@ -195,4 +195,69 @@ public sealed class ConsultarPedidoFerramentaTests
         json.RootElement.GetProperty("situacao").GetString().Should().Be("Entregue");
         contexto.RespostaVerificada.Should().BeNull();
     }
+
+    // ── #3651 parte 2: visitante do site em conferência, pedido sem cliente ──
+
+    private static (ConsultarPedidoFerramenta Ferramenta, IPedidoRepository Pedidos, ICreditoClienteComandaRepository Creditos,
+        Guid Empresa, Conversa Conversa, Pedido Pedido) CenarioConferencia()
+    {
+        var empresa = Guid.NewGuid();
+        var pedido = Pedido.Criar(empresa, origem: "storefront");
+        pedido.Total = EasyStock.Domain.ValueObjects.Dinheiro.FromDecimal(25m);
+        var conversa = Conversa.Abrir(empresa, "sessao-1", DateTime.UtcNow, "Visitante", canal: EasyStock.Domain.Enums.Atendimento.CanalConversa.ChatSite);
+        conversa.ExigirConferenciaCliente();
+        conversa.DefinirPedidoEmAndamento(pedido.Id);
+        var pedidos = Substitute.For<IPedidoRepository>();
+        pedidos.GetByIdWithDetailsAsync(empresa, pedido.Id).Returns(pedido);
+        var creditos = Substitute.For<ICreditoClienteComandaRepository>();
+        var ferramenta = new ConsultarPedidoFerramenta(pedidos, new(pedidos), Substitute.For<IConfiguracaoAtendimentoRepository>(),
+            new SaldoFinanceiroPedido(pedidos, Substitute.For<IEstornoOnlineRepository>(), creditos), creditos);
+        return (ferramenta, pedidos, creditos, empresa, conversa, pedido);
+    }
+
+    [Fact]
+    public async Task Conferencia_ConsultaOPedidoSemClienteEmAndamento()
+    {
+        var x = CenarioConferencia();
+        var contexto = new ContextoTurnoAgente(x.Empresa, x.Conversa, DateTime.UtcNow);
+
+        var resultado = await x.Ferramenta.ExecutarAsync(contexto, JsonSerializer.SerializeToElement(new { }));
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("pedido_id").GetGuid().Should().Be(x.Pedido.Id);
+        await x.Pedidos.DidNotReceiveWithAnyArgs().ListByClienteAsync(default, default, default);
+        await x.Creditos.DidNotReceiveWithAnyArgs().ListarAsync(default, default, default);
+    }
+
+    [Fact]
+    public async Task Conferencia_SemPedidoEmAndamento_NaoListaHistoricoNenhum()
+    {
+        var x = CenarioConferencia();
+        x.Conversa.DefinirPedidoEmAndamento(null);
+        var contexto = new ContextoTurnoAgente(x.Empresa, x.Conversa, DateTime.UtcNow);
+
+        var resultado = await x.Ferramenta.ExecutarAsync(contexto, JsonSerializer.SerializeToElement(new { }));
+
+        resultado.Should().Contain("cliente_sem_pedidos");
+        await x.Pedidos.DidNotReceiveWithAnyArgs().ListByClienteAsync(default, default, default);
+    }
+
+    [Fact]
+    public async Task Conferencia_PedidoInformadoQueNaoEOEmAndamentoOuTemCliente_NaoEncontrado()
+    {
+        var x = CenarioConferencia();
+        var outroSemCliente = Pedido.Criar(x.Empresa, origem: "storefront");
+        var doCadastro = Pedido.Criar(x.Empresa, origem: "storefront");
+        doCadastro.ClienteId = Guid.NewGuid();
+        x.Pedidos.GetByIdWithDetailsAsync(x.Empresa, outroSemCliente.Id).Returns(outroSemCliente);
+        x.Pedidos.GetByIdWithDetailsAsync(x.Empresa, doCadastro.Id).Returns(doCadastro);
+
+        foreach (var id in new[] { outroSemCliente.Id, doCadastro.Id })
+        {
+            var contexto = new ContextoTurnoAgente(x.Empresa, x.Conversa, DateTime.UtcNow);
+            (await x.Ferramenta.ExecutarAsync(contexto, JsonSerializer.SerializeToElement(new { pedido_id = id })))
+                .Should().Contain("pedido_nao_encontrado");
+            contexto.RespostaVerificada.Should().BeNull();
+        }
+    }
 }

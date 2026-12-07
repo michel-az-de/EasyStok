@@ -58,6 +58,10 @@ public class CheckoutCoreServiceTests
         public Guid JanelaId => CheckoutCoreServiceTests.JanelaId;
         public Guid CardapioItemId => CheckoutCoreServiceTests.CardapioItemId;
         public DateOnly DataEntrega => CheckoutCoreServiceTests.DataEntrega;
+        /// <summary>#3651: só a flag de bloqueio por telefone é lida do cadastro, no pedido da conferência do site.</summary>
+        public EasyStock.Application.Ports.Output.Persistence.Storefront.IClienteStorefrontRepository ClientesSite { get; } =
+            Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IClienteStorefrontRepository>();
+
         public List<Pedido> PedidosAdicionados { get; } = new();
         public List<PedidoItem> ItensAdicionados { get; } = new();
 
@@ -149,7 +153,8 @@ public class CheckoutCoreServiceTests
         {
             uow.SetupExecuteInTransactionSemRetry<PedidoReservado>();
             return new(Servico(), conversas, clientes, pedidos ?? Substitute.For<IPedidoRepository>(),
-                ConfiguracaoAtendimentoRepo, uow, Atribuicao(), links ?? Substitute.For<ILinkCardapioConversaRepository>(), TimeProvider.System);
+                ConfiguracaoAtendimentoRepo, uow, Atribuicao(), links ?? Substitute.For<ILinkCardapioConversaRepository>(),
+                ClientesSite, TimeProvider.System);
         }
     }
 
