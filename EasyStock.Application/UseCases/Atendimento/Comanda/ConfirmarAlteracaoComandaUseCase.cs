@@ -81,7 +81,8 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             var pedido = await pedidos.GetByIdWithDetailsAsync(input.EmpresaId, anterior.PedidoId)
                 ?? throw new ComandaClienteConflitoException("Pedido não encontrado.");
             var conversa = await conversas.ObterPorIdAsync(input.EmpresaId, input.ConversaId, t);
-            if (pedido.EmpresaId != input.EmpresaId || conversa is null || conversa.ClienteId != pedido.ClienteId || !conversa.EstaAberta)
+            // #3651: pedido sem cliente (conferência do site) não tem comanda: sem isto, cliente nulo == cliente nulo passava.
+            if (pedido.EmpresaId != input.EmpresaId || conversa is null || pedido.ClienteId is null || conversa.ClienteId != pedido.ClienteId || !conversa.EstaAberta)
                 throw new ComandaClienteConflitoException("Pedido não pertence à conversa.");
             // #1686-2: alteração de pedido cancelado ou entregue não se aprova nem se recusa (a recusa avisava o cliente).
             if (pedido.EstaFinalizado) throw new ComandaClienteConflitoException("O pedido foi encerrado. Não há alteração a conferir.");

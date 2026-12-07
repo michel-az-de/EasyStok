@@ -14,6 +14,9 @@ public static class ContextoConversaJson
     public const string ForaDeAreaLiberado = "foraDeAreaLiberado";
     public const string ForaDeAreaMotivo = "foraDeAreaMotivo";
 
+    /// <summary>#3651: endereço que o visitante do site em conferência confirmou na conversa; vale só para o pedido dele, nunca vira cadastro.</summary>
+    public const string EnderecoConfirmadoSite = "enderecoConfirmadoSite";
+
     private static readonly JsonSerializerOptions Opcoes = new(JsonSerializerDefaults.Web);
 
     public static T? Ler<T>(Conversa conversa, string chave)

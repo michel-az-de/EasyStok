@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
+using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento;
+using EasyStock.Application.UseCases.Atendimento.Endereco;
 using EasyStock.Domain.Exceptions.Storefront;
 
 namespace EasyStock.Application.Services.Atendimento.Ferramentas;
@@ -29,8 +32,12 @@ public sealed class CriarPedidoFerramenta(
     CriarPedidoAtendimentoUseCase criarPedido,
     IClienteRepository clienteRepository,
     IStorefrontRepository storefrontRepository,
-    IJanelaEntregaRepository janelaRepository) : IFerramentaAgente
+    IJanelaEntregaRepository janelaRepository,
+    INotificadorService notificador) : IFerramentaAgente
 {
+    /// <summary>#3651: motivo do aviso à equipe quando o pedido nasce na conferência do site (visitante sem cadastro).</summary>
+    public const string MotivoPedidoEmConferencia = "pedido de visitante do site sem cadastro: confira contato e endereco na conversa";
+
     public string Nome => "criar_pedido";
 
     public string Descricao =>
@@ -58,7 +65,10 @@ public sealed class CriarPedidoFerramenta(
     public async Task<string> ExecutarAsync(ContextoTurnoAgente contexto, JsonElement entrada, CancellationToken ct = default)
     {
         var conversa = contexto.Conversa;
-        if (contexto.ClienteIdEsperado is not { } clienteId)
+        // #3651: na conferência do site o pedido nasce sem cliente, e o cadastro antigo não é lido nem alterado.
+        var conferencia = conversa.ConferenciaDeVisitanteDoSite;
+        Guid? clienteId = contexto.ClienteIdEsperado;
+        if (!conferencia && clienteId is null)
             return Erro("cliente_nao_identificado");
 
         var itens = LerItens(entrada);
@@ -85,22 +95,36 @@ public sealed class CriarPedidoFerramenta(
                 });
         }
 
-        var cliente = await clienteRepository.GetByIdWithDetailsAsync(contexto.EmpresaId, clienteId);
-        if (cliente is null)
-            return Erro("cliente_nao_identificado");
-        if (cliente.Bloqueado)
-            return Erro(ClienteBloqueadoException.CodigoErro); // S24: o motivo é interno
-
-        var enderecoId = Guid.TryParse(FerramentaJson.LerTexto(entrada, "endereco_id"), out var informado)
-            ? informado
-            : CriarPedidoAtendimentoUseCase.EnderecoPadrao(cliente);
-        if (enderecoId is null && !retirada)
+        Guid? enderecoId = null;
+        if (conferencia)
         {
-            return FerramentaJson.Serializar(new
+            // #3651: sem cadastro. O endereço é o que o visitante confirmou na conversa; a lista do cadastro não é lida.
+            // Endereço validado depois e ainda não confirmado (pendente) invalida o que foi confirmado antes.
+            if (!retirada && (ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoPendente) is not null
+                || ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoConfirmadoSite) is not { Completo: true }))
+                return FerramentaJson.Serializar(new { erro = "informe_endereco", enderecos = Array.Empty<object>() });
+        }
+        else
+        {
+            if (clienteId is not { } idCliente)
+                return Erro("cliente_nao_identificado");
+            var cliente = await clienteRepository.GetByIdWithDetailsAsync(contexto.EmpresaId, idCliente);
+            if (cliente is null)
+                return Erro("cliente_nao_identificado");
+            if (cliente.Bloqueado)
+                return Erro(ClienteBloqueadoException.CodigoErro); // S24: o motivo é interno
+
+            enderecoId = Guid.TryParse(FerramentaJson.LerTexto(entrada, "endereco_id"), out var informado)
+                ? informado
+                : CriarPedidoAtendimentoUseCase.EnderecoPadrao(cliente);
+            if (enderecoId is null && !retirada)
             {
-                erro = "informe_endereco",
-                enderecos = cliente.Enderecos.Select(e => new { id = e.Id, endereco = $"{e.Logradouro}, {e.Numero} {e.Bairro}".Trim() })
-            });
+                return FerramentaJson.Serializar(new
+                {
+                    erro = "informe_endereco",
+                    enderecos = cliente.Enderecos.Select(e => new { id = e.Id, endereco = $"{e.Logradouro}, {e.Numero} {e.Bairro}".Trim() })
+                });
+            }
         }
 
         // Retirada não usa janela de entrega: não pergunta janela, não ocupa vaga; o horário agenda o preparo.
@@ -147,6 +171,9 @@ public sealed class CriarPedidoFerramenta(
         {
             return FerramentaJson.Serializar(new { erro = "pedido_recusado", motivo = ex.Message });
         }
+
+        if (conferencia)
+            await new PublicadorAvisoEquipe(notificador).AtencaoNoAtendimentoAsync(contexto.EmpresaId, conversa.Id, conversa.ContatoNome, MotivoPedidoEmConferencia, ct);
 
         // #3340: o pedido novo muda o que uma consulta da mesma volta descreveu; o status velho não sai no lugar do texto dele.
         contexto.LimparRespostaVerificada();

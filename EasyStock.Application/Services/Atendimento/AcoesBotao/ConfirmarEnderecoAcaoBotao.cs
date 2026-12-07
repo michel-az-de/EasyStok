@@ -19,7 +19,7 @@ public sealed class ConfirmarEnderecoAcaoBotao(
     public async Task ExecutarAsync(Guid empresaId, Conversa conversa, string payload, DateTime agora, CancellationToken ct = default)
     {
         var r = await confirmar.ExecutarAsync(empresaId, conversa, ct);
-        if (r.EnderecoId is null || r.Endereco is not { } e)
+        if (r.Erro is not null || r.Endereco is not { } e)
         {
             await escalador.EscalarAsync(empresaId, conversa,
                 $"cliente confirmou o endereço {payload} pelo botão, mas não foi possível gravar ({r.Erro})", agora, ct);

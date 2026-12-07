@@ -116,6 +116,13 @@ public sealed class AvisoStatusPedidoCliente(
                 variaveis.ToDictionary(v => v.Key, v => (object?)v.Value, StringComparer.OrdinalIgnoreCase), chave, ct);
         }
 
+        // #3651: pedido sem cliente nascido na conferência do site avisa só pela conversa; o telefone digitado pode ser de outra pessoa.
+        if (pedido.ClienteId is null && conversa is { Canal: CanalConversa.ChatSite, VinculoEmRevisao: true })
+        {
+            logger.LogInformation("Aviso {Tipo} não enfileirado: pedido {PedidoId} em conferência do site só avisa pela conversa", tipo, pedidoId);
+            return false;
+        }
+
         var telefone = TelefoneE164(cliente?.Telefone) ?? TelefoneE164(pedido.ClienteTelefone);
         if (telefone is null)
         {

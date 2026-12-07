@@ -38,7 +38,7 @@ public class EnviarResumoPedidoFerramentaTests
         public ResumoPedidoDto? Desenhado { get; private set; }
         public ContextoTurnoAgente Contexto { get; private set; } = null!;
 
-        public Cenario(CanalConversa canal = CanalConversa.WhatsApp)
+        public Cenario(CanalConversa canal = CanalConversa.WhatsApp, bool conferencia = false)
         {
             var clienteId = Guid.NewGuid();
             Pedido = Pedido.Criar(EmpresaId, origem: "whatsapp");
@@ -69,6 +69,14 @@ public class EnviarResumoPedidoFerramentaTests
                 new Dictionary<string, string?> { ["App:BaseUrl"] = "https://loja.exemplo" }).Build();
 
             Conversa = Conversa.Abrir(EmpresaId, canal == CanalConversa.ChatSite ? "chatsite:abc" : "5511999998888", Agora, "Maria", clienteId, canal);
+            if (conferencia)
+            {
+                // #3651: visitante do site em conferência: o pedido nasceu sem cliente e é o da conversa.
+                Pedido.ClienteId = null;
+                Conversa = Conversa.Abrir(EmpresaId, "chatsite:abc", Agora, "Visitante", canal: CanalConversa.ChatSite);
+                Conversa.ExigirConferenciaCliente();
+                Conversa.DefinirPedidoEmAndamento(Pedido.Id);
+            }
             _ferramenta = new EnviarResumoPedidoFerramenta(pedidos, storefronts, conversas, Cloud, configuracao,
                 Renderizador, Armazenamento);
         }
@@ -257,5 +265,40 @@ public class EnviarResumoPedidoFerramentaTests
         resultado.GetProperty("motivo").GetString().Should().Be("resumo_ja_enviado");
         resultado.TryGetProperty("linkGerado", out _).Should().BeFalse();
         await c.Cloud.Received(1).EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Conferencia_PedidoSemClienteEmAndamento_Envia()
+    {
+        var c = new Cenario(conferencia: true);
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("enviado").GetBoolean().Should().BeTrue();
+        c.Mensagens.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Conferencia_PedidoSemClienteQueNaoEOEmAndamento_Recusa()
+    {
+        var c = new Cenario(conferencia: true);
+        c.Conversa.DefinirPedidoEmAndamento(Guid.NewGuid());
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("pedido_nao_encontrado");
+        c.Mensagens.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Conferencia_PedidoDeClienteDoCadastro_Recusa()
+    {
+        var c = new Cenario(conferencia: true);
+        c.Pedido.ClienteId = Guid.NewGuid();
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("pedido_nao_encontrado");
+        c.Mensagens.Should().BeEmpty();
     }
 }

@@ -24,7 +24,7 @@ public sealed record ItemPedidoCheckout(Guid CardapioItemId, int Qtd, string? Ob
 /// melhora o geocode do frete por raio (opcional, como na cotação).
 /// </summary>
 public sealed record CheckoutCoreInput(
-    Guid ClienteId,
+    Guid? ClienteId,
     IReadOnlyList<ItemPedidoCheckout> Itens,
     Guid JanelaId,
     DateOnly DataEntrega,

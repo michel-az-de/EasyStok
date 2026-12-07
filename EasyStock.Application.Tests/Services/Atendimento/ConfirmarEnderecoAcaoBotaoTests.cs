@@ -50,4 +50,67 @@ public class ConfirmarEnderecoAcaoBotaoTests
             Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.Texto!.Contains("Rua Alvarenga")), Arg.Any<CancellationToken>());
         ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoPendente).Should().BeNull();
     }
+
+    // ── #3651 parte 2: conferência do site, o endereço confirmado fica só na conversa ──
+
+    private Conversa SiteEmConferencia(bool comPendente = true)
+    {
+        var conversa = Conversa.Abrir(_empresaId, "sessao-1", Agora, "Visitante", canal: CanalConversa.ChatSite);
+        conversa.ExigirConferenciaCliente();
+        if (comPendente)
+            ContextoConversaJson.Gravar(conversa, ContextoConversaJson.EnderecoPendente,
+                new EnderecoNormalizado("05500000", "Rua Alvarenga", "120", null, "Butantã", "São Paulo", "SP", null));
+        return conversa;
+    }
+
+    [Fact]
+    public async Task Conferencia_GravaMarcadorNaConversaSemTocarOCadastro()
+    {
+        var conversa = SiteEmConferencia();
+
+        var r = await ConfirmacaoEnderecoFake.Nova(_clientes).ExecutarAsync(_empresaId, conversa);
+
+        r.Erro.Should().BeNull();
+        r.EnderecoId.Should().BeNull();
+        r.Endereco!.Cep.Should().Be("05500000");
+        _clientes.ReceivedCalls().Should().BeEmpty();
+        ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoConfirmadoSite)!.Logradouro.Should().Be("Rua Alvarenga");
+        ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoPendente).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Conferencia_SemEnderecoPendente_Erro()
+    {
+        var conversa = SiteEmConferencia(comPendente: false);
+
+        var r = await ConfirmacaoEnderecoFake.Nova(_clientes).ExecutarAsync(_empresaId, conversa);
+
+        r.Erro.Should().Be(ConfirmarEnderecoPendente.ErroSemEnderecoPendente);
+        ContextoConversaJson.Ler<EnderecoNormalizado>(conversa, ContextoConversaJson.EnderecoConfirmadoSite).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task WhatsAppSemCliente_SegueSemCliente()
+    {
+        var conversa = Conversa.Abrir(_empresaId, "5511999998888", Agora, "Maria");
+        ContextoConversaJson.Gravar(conversa, ContextoConversaJson.EnderecoPendente,
+            new EnderecoNormalizado("05500000", "Rua Alvarenga", "120", null, "Butantã", "São Paulo", "SP", null));
+
+        var r = await ConfirmacaoEnderecoFake.Nova(_clientes).ExecutarAsync(_empresaId, conversa);
+
+        r.Erro.Should().Be(ConfirmarEnderecoPendente.ErroSemCliente);
+    }
+
+    [Fact]
+    public async Task Botao_EmConferencia_ConfirmaSemEscalar()
+    {
+        var conversa = SiteEmConferencia();
+        var handler = new ConfirmarEnderecoAcaoBotao(_escalador, ConfirmacaoEnderecoFake.Nova(_clientes), _conversas);
+
+        await handler.ExecutarAsync(_empresaId, conversa, "x", Agora);
+
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default);
+        await _conversas.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Texto!.Contains("Rua Alvarenga")), Arg.Any<CancellationToken>());
+    }
 }

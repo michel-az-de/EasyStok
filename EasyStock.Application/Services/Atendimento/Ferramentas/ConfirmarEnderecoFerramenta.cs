@@ -16,8 +16,8 @@ public sealed class ConfirmarEnderecoFerramenta(ConfirmarEnderecoPendente confir
     public async Task<string> ExecutarAsync(ContextoTurnoAgente contexto, JsonElement entrada, CancellationToken ct = default)
     {
         var r = await confirmar.ExecutarAsync(contexto.EmpresaId, contexto.Conversa, ct);
-        return r.EnderecoId is { } id
-            ? FerramentaJson.Serializar(new { endereco_id = id, endereco = r.Endereco })
+        return r.Erro is null
+            ? FerramentaJson.Serializar(new { endereco_id = r.EnderecoId, endereco = r.Endereco })
             : FerramentaJson.Serializar(new { erro = r.Erro });
     }
 }

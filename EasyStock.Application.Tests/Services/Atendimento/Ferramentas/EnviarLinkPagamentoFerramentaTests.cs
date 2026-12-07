@@ -29,13 +29,20 @@ public class EnviarLinkPagamentoFerramentaTests
         public static readonly string TokenComanda = new('a', 43);
         public static readonly string UrlComanda = "https://casadababa.com.br/comanda.html?c=" + TokenComanda;
 
-        public Cenario(CanalConversa canal = CanalConversa.WhatsApp, bool comandaEnviada = false)
+        public Cenario(CanalConversa canal = CanalConversa.WhatsApp, bool comandaEnviada = false, bool conferencia = false)
         {
             var clienteId = Guid.NewGuid();
-            Cobranca.Pedido.ClienteId = clienteId;
+            Cobranca.Pedido.ClienteId = conferencia ? null : clienteId;
             Cobranca.Pedido.CriadoEm = Agora.AddMinutes(-10);
             Cobranca.PedidoRepo.GetByIdAsync(Cobranca.EmpresaId, Cobranca.Pedido.Id).Returns(Cobranca.Pedido);
             Conversa = Conversa.Abrir(Cobranca.EmpresaId, "5511999998888", Agora.AddMinutes(-20), "Maria", clienteId, canal);
+            if (conferencia)
+            {
+                // #3651: visitante do site em conferência: o pedido nasceu sem cliente e é o da conversa.
+                Conversa = Conversa.Abrir(Cobranca.EmpresaId, "chatsite:abc", Agora.AddMinutes(-20), "Visitante", canal: CanalConversa.ChatSite);
+                Conversa.ExigirConferenciaCliente();
+                Conversa.DefinirPedidoEmAndamento(Cobranca.Pedido.Id);
+            }
             Cobranca.ConversaRepo.ListarMensagensDepoisAsync(Cobranca.EmpresaId, Conversa.Id, Arg.Any<DateTime?>(),
                     Arg.Any<int>(), Arg.Any<CancellationToken>())
                 .Returns(_ => (IReadOnlyList<Mensagem>)Mensagens.ToList());
@@ -226,6 +233,43 @@ public class EnviarLinkPagamentoFerramentaTests
     public async Task PedidoDeOutroCliente_NaoEncontrado()
     {
         var c = new Cenario();
+        c.Cobranca.Pedido.ClienteId = Guid.NewGuid();
+        c.ResumoEnviado(clienteRespondeu: true);
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("pedido_nao_encontrado");
+        c.Cobranca.Preferencias.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Conferencia_PedidoSemClienteEmAndamento_GeraOLink()
+    {
+        var c = new Cenario(CanalConversa.ChatSite, conferencia: true);
+        c.ResumoEnviado(clienteRespondeu: true);
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("linkGerado").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Conferencia_PedidoSemClienteQueNaoEOEmAndamento_NaoEncontrado()
+    {
+        var c = new Cenario(CanalConversa.ChatSite, conferencia: true);
+        c.Conversa.DefinirPedidoEmAndamento(Guid.NewGuid());
+        c.ResumoEnviado(clienteRespondeu: true);
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("pedido_nao_encontrado");
+        c.Cobranca.Preferencias.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Conferencia_PedidoDeClienteDoCadastro_NaoEncontrado()
+    {
+        var c = new Cenario(CanalConversa.ChatSite, conferencia: true);
         c.Cobranca.Pedido.ClienteId = Guid.NewGuid();
         c.ResumoEnviado(clienteRespondeu: true);
 

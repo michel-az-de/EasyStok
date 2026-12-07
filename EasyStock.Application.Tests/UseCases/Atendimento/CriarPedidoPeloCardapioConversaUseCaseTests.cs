@@ -386,4 +386,17 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
         await act.Should().ThrowAsync<MercadoPagoIndisponivelException>();
         c.Links.Links.Single().UsadoEm.Should().NotBeNull();
     }
+
+    [Fact]
+    public async Task ConversaSemClienteLigado_NaoCriaPedidoPelaComanda()
+    {
+        // #3651: o pedido da conferência do site nasce sem cliente por criar_pedido; a comanda exige cliente e recusa limpo.
+        var c = new Cenario();
+        var token = await c.GerarTokenAsync();
+        c.Conversa.CorrigirVinculoCliente(null, c.Conversa.VinculoRevisao);
+
+        await c.UseCase.Invoking(u => u.ExecuteAsync(c.Input(token))).Should().ThrowAsync<RegraDeDominioVioladaException>();
+
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
 }
