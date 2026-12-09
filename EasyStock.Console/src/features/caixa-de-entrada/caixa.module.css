@@ -12,9 +12,9 @@
 }
 
 .cartao {
-  display: flex; align-items: flex-start; gap: var(--e-2); text-align: left;
-  width: calc(100% - 2 * var(--e-1)); margin: 0 var(--e-1);
-  background: transparent; border: 0; padding: var(--e-2); border-radius: var(--r-1);
+  display: flex; align-items: flex-start; gap: var(--e-3); text-align: left;
+  width: calc(100% - 2 * var(--e-2)); margin: 0 var(--e-2);
+  background: transparent; border: 0; padding: var(--e-3); border-radius: var(--r-1);
   transition: background var(--dur-curta) var(--ease-padrao);
 }
 .cartaoNovo { animation: entradaCartao var(--dur-media) var(--ease-saida); }
@@ -32,9 +32,12 @@
 .cartao { position: relative; }
 .listaSemCaixa { display: contents; }
 /* Avatar com o selo do canal no canto (rodada 6c). */
-.avatarCartao { position: relative; flex-shrink: 0; margin-top: 0; }
-/* #3678: no desktop o avatar da lista mede 36 px (o grande, de 48, ficava mais alto que as duas linhas de texto). */
+.avatarCartao { position: relative; flex-shrink: 0; margin-top: var(--e-1); }
+/* #3678: no desktop o cartão da fila adensa (o celular fica como era) e o avatar mede 36 px (o grande, de 48, ficava mais alto que as duas linhas de texto). */
 @media (min-width: 760px) {
+  .cartao { gap: var(--e-2); width: calc(100% - 2 * var(--e-1)); margin: 0 var(--e-1); padding: var(--e-2); }
+  .cartao .corpo { gap: 0; }
+  .avatarCartao { margin-top: 0; }
   .avatarCartao > span:first-child { width: 36px; height: 36px; }
   /* Com 36 px não sobra canto livre: iniciais centradas no círculo e o selo mais para fora, no canto inferior direito, sem cobrir as letras. */
   .avatarCartao > span:first-child > span[aria-hidden="true"] { padding: 0; }
@@ -56,7 +59,7 @@
   }
 }
 
-.corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0; }
+.corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--e-1); }
 
 /* Linha 1: nome à esquerda, hora à direita. */
 .topo { display: flex; align-items: center; gap: var(--e-1); min-width: 0; width: 100%; }
