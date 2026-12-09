@@ -148,7 +148,7 @@ const lerFileira = (fileira) => fileira.evaluate((el) => [...el.querySelectorAll
     nome: (c.getAttribute('aria-label') ?? c.textContent).trim(),
     rotulo: c.innerText.trim(),
     icone: Boolean(c.querySelector('svg')),
-    cabe: c.scrollWidth <= c.clientWidth + 1, sw: c.scrollWidth, cw: c.clientWidth,
+    cabe: c.scrollWidth <= c.clientWidth + 1,
     topo: Math.round(r.top),
     altura: Math.round(r.height),
   }
