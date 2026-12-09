@@ -43,3 +43,11 @@ assert.equal((jsx.match(/Salvar configuração/g) ?? []).length, 1, 'deve haver 
 
 // Nada de borda lateral de destaque (regra fixa do Felipe).
 assert.equal(/border-left\s*:\s*(?!0)/.test(css), false, 'border-left de destaque proibido')
+
+// #3680: o servidor tira a frase de espera quando o cliente só cumprimenta (#2885) e manda a mensagem de loja
+// fechada fora do horário. A prévia mostra os dois casos de saudação e avisa do horário, sem prometer mais.
+assert.match(jsx, /Se o cliente só cumprimenta/, 'falta o caso da saudação sozinha, sem a frase de espera')
+assert.match(jsx, /Se o cliente já pergunta algo/, 'falta o caso da saudação com a frase de espera')
+assert.match(jsx, /const previaSoCumprimento = saudacaoMontada\.trim\(\)/, 'a saudação sozinha não pode levar a frase de espera')
+assert.match(jsx, /const separaCumprimento = form\.ativo/, 'com o Assistente desligado o oi também leva a frase de espera (portões)')
+assert.match(jsx, /Fora do horário ou com a loja fechada, vai a mensagem de Quando a loja não atende/, 'a prévia deve avisar que fora do horário vai outra mensagem')

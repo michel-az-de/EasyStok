@@ -249,9 +249,13 @@ function ConfiguracaoDoAtendimento() {
   const saudacaoMontada = (form.saudacaoPrimeiroContato ?? '').trim()
     .replaceAll('{nome}', '')
     .replaceAll('{link}', 'link do cardápio')
-  const previaSaudacao = fraseEspera && fraseEspera !== FRASE_ESPERA_PADRAO && saudacaoMontada.trim()
-    ? `${saudacaoMontada}\n\n${fraseEspera}`
-    : saudacaoMontada
+  // #3680: quando o cliente só cumprimenta, a saudação sai sozinha (#2885); quando já pergunta, vem a frase de espera.
+  // Com o Assistente desligado os portões barram (PortoesDoAssistente), e a frase de espera vai mesmo no "oi".
+  const previaSoCumprimento = saudacaoMontada.trim()
+  const separaCumprimento = form.ativo
+  const previaComPergunta = fraseEspera && fraseEspera !== FRASE_ESPERA_PADRAO && previaSoCumprimento
+    ? `${previaSoCumprimento}\n\n${fraseEspera}`
+    : previaSoCumprimento
 
   async function aoSalvar(evento) {
     evento.preventDefault()
@@ -342,8 +346,23 @@ function ConfiguracaoDoAtendimento() {
           <CampoArea rotulo="Mensagem para endereço fora da área" value={form.mensagemForaArea} required onChange={mudar('mensagemForaArea')} />
           <div className={css.previa}>
             <p className={css.previaTitulo}>Prévia</p>
-            <p className={css.bolha}>{previaSaudacao || 'Escreva a saudação para ver como ela chega ao cliente.'}</p>
-            <p className={css.descricao}>É o que o cliente lê no primeiro contato, quando a loja ainda não sabe o nome dele.</p>
+            {previaSoCumprimento ? (
+              <>
+                <p className={css.descricao}>Se o cliente só cumprimenta:</p>
+                <p className={css.bolha}>{separaCumprimento ? previaSoCumprimento : previaComPergunta}</p>
+                {separaCumprimento && previaComPergunta !== previaSoCumprimento && (
+                  <>
+                    <p className={css.descricao}>Se o cliente já pergunta algo:</p>
+                    <p className={css.bolha}>{previaComPergunta}</p>
+                  </>
+                )}
+              </>
+            ) : (
+              <p className={css.bolha}>Escreva a saudação para ver como ela chega ao cliente.</p>
+            )}
+            <p className={css.descricao}>
+              É o que o cliente lê no primeiro contato, quando a loja ainda não sabe o nome dele. Fora do horário ou com a loja fechada, vai a mensagem de Quando a loja não atende no lugar da saudação; com a automática de primeiro contato ligada, vai ela.
+            </p>
           </div>
         </div>
         <div className={css.grupo}>
