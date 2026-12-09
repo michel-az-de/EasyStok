@@ -114,7 +114,7 @@ async function cobrarRecolhida(p, largura) {
   cobrar(!f.aberta && f.grupos === 0, `${onde}: faixa recolhida por padrão`)
   cobrar(f.soltas === 0, `${onde}: recolhida, sem linha própria para o recorte (${f.soltas} solta(s))`)
   cobrar(/vendido.*a receber.*19 atrasados.*Em todo o período · 42 pedidos.*Ver tudo/.test(f.texto), `${onde}: números e recorte na linha do resumo`)
-  cobrar(f.altura >= (largura <= 759 ? 48 : 40), `${onde}: linha do resumo com ${f.altura} px de alvo`)
+  cobrar(f.altura >= (largura <= 759 ? 48 : 36), `${onde}: linha do resumo com ${f.altura} px de alvo`)
   if (largura >= 1366) cobrar(f.altura <= 48, `${onde}: resumo numa linha só (${f.altura} px)`)
   if (f.altura === 0) return cobrar(false, `${onde}: sem linha do resumo para abrir a faixa`)
   await p.locator('summary', { hasText: 'Indicadores' }).click()
@@ -131,7 +131,7 @@ try {
       const onde = `${tela} a ${largura}`
       cobrar(m.sobra <= 0, `${onde}: sem rolagem de lado (sobra ${m.sobra} px)`)
       cobrar(m.n === 12, `${onde}: as 12 linhas na tela (${m.n})`)
-      cobrar(m.alvo >= (largura <= 759 ? 48 : 40), `${onde}: menor alvo ${m.alvo} px`)
+      cobrar(m.alvo >= (largura <= 759 ? 48 : 36), `${onde}: menor alvo ${m.alvo} px`)
       cobrar(m.fonte >= m.micro - 0.01, `${onde}: menor fonte ${m.fonte} px (mínimo ${m.micro})`)
       if (largura === 1912) cobrar(m.linha <= 53, `${onde}: linha mediana de ${m.linha} px (teto 53; era 52 com --toque 40)`)
       if (largura === 1366) cobrar(m.primeiro <= 266, `${onde}x700: primeiro dado em y=${m.primeiro} (teto 266; era 260 com --toque 40)`)

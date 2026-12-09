@@ -8,7 +8,7 @@
 //   6. o lugar do Assistente vem antes do menu em toda conversa (não troca de lado);
 //   7. trocar de conversa fecha o modal aberto pelo menu;
 //   8. "Anexar" abre o seletor de arquivos mesmo com o menu fechando no clique;
-//   9. o gatilho tem o mesmo tamanho no topo e no composer: 44 px no mouse, 48 px no toque;
+//   9. o gatilho tem o mesmo tamanho no topo e no composer: 36 px no mouse, 48 px no toque;
 //  10. item desligado explica o motivo por escrito; chave de ligar mostra o estado.
 //
 // Componentes reais (PainelAtendimento, BarraModo, Composer, MenuDeAcoes) com CSS real, em Chromium.
@@ -318,7 +318,7 @@ try {
     await ctx.close()
   })
 
-  for (const [descricao, opcoes, alvo] of [['mouse', {}, 44], ['toque', { width: 390, height: 844, toque: true }, 48]]) {
+  for (const [descricao, opcoes, alvo] of [['mouse', {}, 36], ['toque', { width: 390, height: 844, toque: true }, 48]]) {
     await confere(`9. ${descricao}: gatilhos do topo e do composer medem ${alvo} px`, async () => {
       const { ctx, p } = await abrir('meu', opcoes)
       for (const nome of [GATILHO, 'Mais ferramentas']) {

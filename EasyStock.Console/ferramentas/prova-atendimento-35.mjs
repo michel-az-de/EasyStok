@@ -89,7 +89,7 @@ function medir({ escala, inteira = false }) {
 
   const comTexto = todos.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
   const fontesFora = {}
-  for (const e of comTexto.filter((x) => !x.matches('.sr'))) { const f = parseFloat(getComputedStyle(e).fontSize); if (![13, 14, 16, 20].includes(f)) (fontesFora[f] ??= []).length < 12 && fontesFora[f].push(descricao(e)) }
+  for (const e of comTexto.filter((x) => !x.matches('.sr'))) { const f = parseFloat(getComputedStyle(e).fontSize); if (![13, 14, 15, 18, 20].includes(f)) (fontesFora[f] ??= []).length < 12 && fontesFora[f].push(descricao(e)) }
   const fontes = [...new Set(comTexto.filter((e) => !e.matches('.sr')).map((e) => parseFloat(getComputedStyle(e).fontSize)))].sort((x, y) => x - y)
   const fonteMin = Math.min(...comTexto.map((e) => parseFloat(getComputedStyle(e).fontSize)))
 
@@ -382,7 +382,7 @@ for (const m of medidas) {
   falha(m.espacamentos.foraDaEscala.length === 0, `espaçamentos fora da escala: ${m.espacamentos.foraDaEscala.join(', ')} | ${Object.entries(m.espacamentos.origem).map(([v, o]) => `${v}: ${o.join('; ')}`).join(' | ')}`)
   falha(m.fundos.n <= 3 + ESTADOS_PERMITIDOS, `fundos ${m.fundos.n} > ${3 + ESTADOS_PERMITIDOS}`)
   falha(m.fundosSaida.n <= 1, `fundos de bolha de saída ${m.fundosSaida.n} > 1`)
-  falha(m.fontesFora && Object.keys(m.fontesFora).length === 0, `fontes fora de 13/14/16/20: ${Object.entries(m.fontesFora).map(([f, o]) => `${f}: ${o.slice(0, 4).join('; ')}`).join(' | ')}`)
+  falha(m.fontesFora && Object.keys(m.fontesFora).length === 0, `fontes fora de 13/14/15/18/20 (#3678): ${Object.entries(m.fontesFora).map(([f, o]) => `${f}: ${o.slice(0, 4).join('; ')}`).join(' | ')}`)
   falha(m.fonteMin >= 13, `fonte mínima ${m.fonteMin} < 13`)
   falha(m.aninhados.n === 0, `cartões aninhados ${m.aninhados.n}`)
   falha(m.contraste.n === 0, `contraste < 4,5 em ${m.contraste.n}`)

@@ -41,7 +41,7 @@ try {
     return { sobra: lista.scrollHeight - lista.clientHeight, n: lista.children.length, menor: Math.min(...alvos.map((r) => r.height)) }
   }, TETO_ITENS_DO_TRILHO)
   cobrar(Boolean(trilho) && trilho.n === TETO_ITENS_DO_TRILHO && trilho.sobra <= 1, `${rota} a 1366x${altura}: trilho com ${TETO_ITENS_DO_TRILHO} lugares sem rolar (${JSON.stringify(trilho)})`)
-  cobrar(Boolean(trilho) && trilho.menor >= 40, `${rota} a 1366x${altura}: todo alvo do trilho com 40 px ou mais`)
+  cobrar(Boolean(trilho) && trilho.menor >= 36, `${rota} a 1366x${altura}: todo alvo do trilho com 36 px ou mais (#3678: --toque 36 no desktop)`)
   const sobra = await p.evaluate(() => {
     const main = document.querySelector('main')
     const alto = document.createElement('div'); alto.style.height = '3000px'

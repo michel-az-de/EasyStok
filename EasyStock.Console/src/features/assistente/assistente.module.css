@@ -41,8 +41,8 @@
   max-height: min(720px, calc(100dvh - 140px));
   /* #3374 (C2): o painel é do Atendimento e pinta com as mesmas 3 superfícies --atd-. */
   --papel: var(--atd-superficie); --preenchimento: var(--atd-realce); --preenchimento-forte: var(--atd-realce);
-  --t-atd: 1rem;
-  --t-atdforte: 1rem;
+  --t-atd: .875rem; /* #3678: 14 px, como o palco */
+  --t-atdforte: .9375rem;
   background: var(--papel); border-radius: var(--r-2);
   box-shadow: var(--sombra-alta);
   display: flex; flex-direction: row; overflow: hidden;
@@ -129,7 +129,7 @@
 .cartaoAlternar { display: flex; align-items: center; gap: var(--e-1); background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; min-height: var(--e-5); text-align: left; }
 .cartaoCorpo[hidden] { display: none; }
 .cartaoCorpo { font-size: var(--t-apoio); color: var(--tinta-2); margin-top: var(--e-1); line-height: var(--lh-corpo); }
-.cartaoCorpo p { margin: 0 0 var(--e-1); }
+.cartaoCorpo p, .cartao > p { margin: 0 0 var(--e-1); } /* #3678: o resumo do cartão recolhido é filho direto e tomava 1em (14 px) de margem, fora da escala */
 .cartaoCorpo ul { margin: var(--e-1) 0; padding-left: var(--e-3); }
 
 .tagsCliente { display: flex; flex-wrap: wrap; gap: var(--e-1); margin: var(--e-1) 0; }

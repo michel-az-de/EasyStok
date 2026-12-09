@@ -98,7 +98,7 @@ await Promise.all([1920, 1440, 390].map(async (largura) => {
     assert.match(legenda, /Recorrente: 2 a 4/, 'legenda do estágio')
     assert.match(legenda, /da carteira/, 'legenda do percentual da carteira')
     const alvo = await linha(page, 2).getByRole('button', { name: `Novo pedido de ${nomeDe(2)}` }).boundingBox()
-    assert.ok(alvo.height >= (largo ? 40 : 48) - 0.5, `alvo da ação ${alvo.height}px`)
+    assert.ok(alvo.height >= (largo ? 36 : 48) - 0.5, `alvo da ação ${alvo.height}px`)
     const m = await rolagem(page)
     assert.ok(m.pagina <= 0, `página sem rolagem horizontal (${m.pagina}px)`)
     if (largo) assert.ok(m.tabela <= 1, `tabela cabe (${m.tabela}px)`)

@@ -100,7 +100,7 @@ try {
       const onde = `${tela} a ${largura}`
       cobrar(m.sobra <= 0, `${onde}: sem rolagem de lado (sobra ${m.sobra} px)`)
       cobrar(m.n === itens, `${onde}: os ${itens} itens na tela (${m.n})`)
-      cobrar(m.alvo >= (largura <= 759 ? 48 : 40), `${onde}: menor alvo ${m.alvo} px`)
+      cobrar(m.alvo >= (largura <= 759 ? 48 : 36), `${onde}: menor alvo ${m.alvo} px`)
       cobrar(m.fonte >= m.micro - 0.01, `${onde}: menor fonte ${m.fonte} px (mínimo ${m.micro})`)
       // #3491: com 920 px de aba o ajuste do nó fica ao lado do desenho, como antes das colunas.
       if (tela === 'horarios' && m.disponivel >= 920) cobrar(m.painel === 2, `${onde}: ajuste do Assistente ao lado do desenho (${m.painel} coluna)`)

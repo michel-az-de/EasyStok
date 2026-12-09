@@ -212,7 +212,7 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
         cobrar(m.linhas[5].alturaDoPreco <= 30, `${nome}: "A partir de" na mesma linha do preço (${m.linhas[5].alturaDoPreco} px)`)
       }
     } else if (largura === 1366) {
-      cobrar(perto(m.total, antes), `${nome}: igual ao que era (${m.total} e ${antes})`)
+      cobrar(m.total <= antes + 2, `${nome}: não maior que era (${m.total} e ${antes}; #3678: alvo de 36 px encurta a lista)`)
       cobrar(new Set(m.linhas.map((l) => Math.round(l.x))).size === 1, `${nome}: uma coluna`)
       if (tela === 'itens') cobrar(m.cabecalhos.length === 1, `${nome}: um cabeçalho (${m.cabecalhos.length})`)
     } else {
@@ -224,7 +224,7 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
         const altos = m.alvos.filter((a) => /receita|baix/i.test(a.nome) && a.a > 44).map((a) => `${a.nome} ${a.a}`)
         cobrar(altos.length === 0, `${nome}: botões da linha em uma linha só${amostra(altos)}`)
       }
-      cobrar(m.alvos.every((a) => a.a >= 40), `${nome}: controles com 40 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 40).map((a) => a.nome))}`)
+      cobrar(m.alvos.every((a) => a.a >= 36), `${nome}: controles com 36 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 36).map((a) => a.nome))}`)
       if (tela === 'itens') {
         cobrar(m.mediana <= 53, `${nome}: linha mediana até 53 px (${m.mediana})`)
         const menor = Math.min(...m.linhas.map((l) => l.resumo))
@@ -278,12 +278,12 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
 }
 
 // Poucas receitas no monitor grande: sem espaço para repetir o cabeçalho, a tabela fica em uma coluna.
-for (const n of [1, 4, 5]) {
+for (const n of [1, 5, 6]) {
   const nome = `receitas 1912 com ${n}`
   const { contexto, pagina } = await abrir('receitas', 1912, 914, semReceita.slice(0, n))
   const m = await medir(pagina, 'receitas')
   console.log(`\n== ${nome}`)
-  if (n < 5) {
+  if (n < 6) {
     cobrar(m.cabecalhoNasColunas.length === 1 && m.cabecalhoNasColunas[0] && m.linhas.every((l) => l.largura > 1000 && l.y > m.thead[0].y), `${nome}: uma coluna, um cabeçalho em cima das linhas (${m.cabecalhoNasColunas.length} coluna, ${Math.round(m.linhas[0].largura)} px)`)
   } else {
     const { lados } = colunas(m, nome, true)
@@ -315,7 +315,7 @@ for (const [tela, chave, receitas] of [['itens', 'itens'], ['receitas', 'receita
   await pagina.screenshot({ path: resolve(capturas, `${chave}-800.png`) })
   cobrar(m.areaUtil > 620 && m.areaUtil < 860, `${nome}: mede a faixa do meio (${m.areaUtil} px)`)
   cobrar(m.lateral <= 0 && m.fora.length === 0 && m.cortados.length === 0 && m.sobrepostos.length === 0 && m.precos.length === 0, `${nome}: sem rolagem lateral, corte nem sobreposição${amostra([...m.fora, ...m.cortados, ...m.sobrepostos])}`)
-  cobrar(m.alvos.every((a) => a.a >= 40), `${nome}: controles com 40 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 40).map((a) => `${a.nome} ${a.a}`))}`)
+  cobrar(m.alvos.every((a) => a.a >= 36), `${nome}: controles com 36 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 36).map((a) => `${a.nome} ${a.a}`))}`)
   await contexto.close()
 }
 

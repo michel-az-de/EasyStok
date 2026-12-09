@@ -118,7 +118,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await a.page.screenshot({ path: join(PRINTS, `f17-${width}x${height}.png`) })
     await campo.scrollIntoViewIfNeeded()
     const c = await campo.boundingBox()
-    assert.ok(c.height >= 40 && c.x >= 0 && c.x + c.width <= width, JSON.stringify(c))
+    assert.ok(c.height >= (width <= 759 ? 40 : 36) && c.x >= 0 && c.x + c.width <= width, JSON.stringify(c))
     assert.equal(await a.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0)
     await a.page.screenshot({ path: join(PRINTS, `f17-${width}x${height}-janela.png`) })
   })

@@ -53,6 +53,9 @@
   /* G1 (#3265): o Atendimento usa 4 tamanhos de fonte (nome `--t-atd`, não `--atd-t-corpo`: o guarda da gramática só aceita `--t-[a-z]+`), 13 (--t-micro), 14 (--t-apoio), 16 e 20 (--t-titulo). O 16 é novo: o 15 e o 17 globais não mudam. */
   --t-atd: var(--t-corpo); /* fora do Atendimento: o corpo global; `.palco` e o painel do Assistente a fixam em 16 px */
   --t-atdforte: var(--t-forte); /* o que era --t-forte (17) fora do Atendimento; dentro do palco também 16 px */
+  /* #3678: a comanda (Caveat) e a via impressa não encolhem com o Atendimento de 14 px. */
+  --t-comanda: 1rem;
+  --t-comandatitulo: 1.25rem;
   --vidro: light-dark(rgba(254, 254, 254, .94), rgba(36, 26, 18, .94));
   --desfoque: saturate(180%) blur(20px);
   --linha: light-dark(#E6E1D8, #594532);
@@ -161,13 +164,13 @@
 
   --trilho: var(--b-3);
   --ponto: 8px;
-  /* #2185 (R10): o cabeçalho de toda região (topo, lista, conversa, ficha) tem a mesma altura, e o título dele, 20/700. */
-  --altura-regiao: 64px;
+  /* #2185 (R10): o cabeçalho de toda região (topo, lista, conversa, ficha) tem a mesma altura (48 px desde a #3678), e o título dele, 18/700. */
+  --altura-regiao: 48px;
   /* #2185 (R04): altura do contador (`Pilula contagem`). */
   --contagem: 18px;
 
-  /* Alvo de 44 px no desktop (#3588); no toque, o alvo mínimo é 48 px. */
-  --toque: 44px;
+  /* Alvo de 36 px no desktop (#3678 revoga a #3588 no desktop); no toque, o alvo mínimo é 48 px. */
+  --toque: 36px;
   --coluna: 320px;
   /* #1870/#1872: um trilho só no atendimento e nos módulos. Os rótulos de
      12 px cabem no item de 72 px do trilho de 76 px ("Atendimento" mede ~67 px: folga de 2,5 px por lado).
@@ -228,9 +231,12 @@
   font-size: var(--t-corpo);
 }
 
+/* #3678: o palco do Atendimento mantém o título de região em 18 px (a densidade compacta dá 20). */
+.escala-palco-atendimento { --t-titulo: 1.125rem; }
+
 :root[data-theme='light'] { color-scheme: only light; }
 :root[data-theme='dark'] { color-scheme: only dark; }
 
-@media (max-width: 759px), (pointer: coarse) {
+@media (max-width: 759px), (any-pointer: coarse) {
   :root { --toque: 48px; }
 }
