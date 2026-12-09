@@ -1,4 +1,4 @@
-using EasyStock.Application.Ports.Output.Pagamentos;
+﻿using EasyStock.Application.Ports.Output.Pagamentos;
 
 namespace EasyStock.Infra.Integrations.Pagamentos.MercadoPago;
 
@@ -34,5 +34,8 @@ public sealed class MercadoPagoNaoConfiguradoClient : IMercadoPagoClient
         throw new MercadoPagoNaoConfiguradoException();
 
     public Task ExpirarPreferenciaAsync(string preferenceId, DateTime expiraEm, CancellationToken ct = default) =>
+        throw new MercadoPagoNaoConfiguradoException();
+
+    public Task<PixCriadoResult> CriarPagamentoPixAsync(CriarPixCommand command, CancellationToken ct = default) =>
         throw new MercadoPagoNaoConfiguradoException();
 }
