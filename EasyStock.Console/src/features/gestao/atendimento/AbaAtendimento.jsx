@@ -246,7 +246,7 @@ function ConfiguracaoDoAtendimento() {
   // Prévia: o mesmo que SaudacaoAtendimento.Montar faz no primeiro contato (cliente ainda sem nome): {nome} sai
   // vazio, {link} vira o link do cardápio e a frase de espera escrita pela loja vem depois. Nada mais é trocado.
   const fraseEspera = form.fraseEspera?.trim()
-  const saudacaoMontada = (form.saudacaoPrimeiroContato ?? '')
+  const saudacaoMontada = (form.saudacaoPrimeiroContato ?? '').trim()
     .replaceAll('{nome}', '')
     .replaceAll('{link}', 'link do cardápio')
   const previaSaudacao = fraseEspera && fraseEspera !== FRASE_ESPERA_PADRAO && saudacaoMontada.trim()
@@ -313,7 +313,7 @@ function ConfiguracaoDoAtendimento() {
           />
           <CampoTexto
             rotulo="Nome da dona"
-            dica="Como o cliente vai ver seu nome, por exemplo Michele. O Assistente usa ao passar a conversa para você; nas mensagens abaixo, escreva {dona} onde quer seu nome."
+            dica="Como o cliente vai ver seu nome, por exemplo Michele. Entra só nas mensagens de quando o Assistente chama você, onde você escreve {dona}; a saudação não usa seu nome."
             value={form.nomeDona ?? ''}
             limite={TAMANHO_NOME_DONA}
             onChange={mudar('nomeDona')}
@@ -365,7 +365,7 @@ function ConfiguracaoDoAtendimento() {
           <p className={css.descricao}>Mensagens e prazos que definem quando a conversa volta para a loja.</p>
           <CampoArea
             rotulo="Ao passar o cliente para a equipe"
-            dica="Enviada quando o cliente pede uma pessoa ou o Assistente não sabe responder. Escreva {nome} para o primeiro nome do cliente e {dona} para o seu."
+            dica="Enviada quando o cliente pede uma pessoa ou o Assistente não sabe responder. Escreva {nome} para o primeiro nome do cliente e {dona} para o seu (sem nome preenchido, sai a equipe)."
             value={form.mensagemEscalada ?? ''}
             required
             limite={TAMANHO_MENSAGEM}
@@ -373,7 +373,7 @@ function ConfiguracaoDoAtendimento() {
           />
           <CampoArea
             rotulo="Ao encaminhar quem não é cliente"
-            dica="Fornecedor, orçamento ou assunto pessoal. O Assistente fica em silêncio com essa pessoa até você devolver a conversa a ele. Escreva {nome} para o primeiro nome e {dona} para o seu."
+            dica="Fornecedor, orçamento ou assunto pessoal. O Assistente fica em silêncio com essa pessoa até você devolver a conversa a ele. Escreva {nome} para o primeiro nome e {dona} para o seu (sem nome preenchido, sai a equipe)."
             value={form.mensagemEncaminhamento ?? ''}
             required
             limite={TAMANHO_MENSAGEM}

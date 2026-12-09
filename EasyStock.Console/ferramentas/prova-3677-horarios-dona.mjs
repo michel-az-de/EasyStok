@@ -20,6 +20,12 @@ assert.match(jsx, /replaceAll\('\{nome\}', ''\)/, 'a prévia deve tirar {nome} c
 assert.match(jsx, /replaceAll\('\{link\}'/, 'a prévia deve trocar {link}')
 assert.equal(/replaceAll\('\{dona\}'|replaceAll\('a equipe'/.test(jsx), false, 'a prévia não pode trocar o que o servidor não troca')
 assert.match(jsx, /FRASE_ESPERA_PADRAO/, 'a prévia deve anexar só a frase de espera escrita pela loja')
+// A constante do Console é a mesma do servidor: mudar uma sem a outra quebra a prévia.
+const dominio = readFileSync(new URL('../../EasyStock.Domain/Entities/Atendimento/ConfiguracaoAtendimento.cs', import.meta.url), 'utf8')
+const padraoServidor = dominio.match(/FraseEsperaPadrao = "([^"]+)"/)?.[1]
+assert.ok(padraoServidor && jsx.includes(`FRASE_ESPERA_PADRAO = '${padraoServidor}'`), 'FRASE_ESPERA_PADRAO difere de ConfiguracaoAtendimento.FraseEsperaPadrao')
+// {dona} só vale nas mensagens de escalada e encaminhamento (MoldeMensagemContato); a dica não pode mandar usar na saudação.
+assert.equal(/nas mensagens abaixo, escreva \{dona\}/.test(jsx), false, 'dica de {dona} induz uso na saudação, que não troca {dona}')
 
 // Linguagem sem termo técnico nas dicas e rótulos novos. Exceção conhecida e visível: o rótulo "Modelo de
 // retomada (WhatsApp)" e o `pattern` do campo são contrato da prova-1653-configuracoes (props.rotulo e
