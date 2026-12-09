@@ -1,7 +1,9 @@
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.Storefront.Checkout;
 using EasyStock.Application.UseCases.Storefront.Pedidos;
 using EasyStock.Domain.Exceptions.Storefront;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
 using Swashbuckle.AspNetCore.Annotations;
 
@@ -187,7 +189,96 @@ public sealed class PedidosClienteController(
         }
     }
 
+    /// <summary>
+    /// Pix dinâmico do pedido (#3692, casa-da-baba#239): copia-e-cola e QR sobre a cobrança online vigente. A baixa é do
+    /// webhook <c>payment</c>. Mesma posse do <see cref="Obter"/>: token guest <c>t</c> no corpo ou cookie de sessão;
+    /// token inválido e pedido alheio dão o mesmo 404.
+    /// </summary>
+    [SwaggerOperation(
+        Summary = "Gerar Pix do pedido",
+        Description = "Gera o Pix dinâmico (Mercado Pago). Guest: t=<token> no corpo. Logado: cookie __Host-cdb_session. " +
+                      "409 PEDIDO_SEM_PIX: sem cobrança online vigente; 503 MP_UNAVAILABLE: gateway fora do ar (use o link).")]
+    [ProducesResponseType(typeof(PixDoPedidoResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    [HttpPost("{pedidoId:guid}/pix")]
+    [EnableRateLimiting("public-post")]
+    public async Task<IActionResult> GerarPix(
+        [FromRoute] string slug,
+        [FromRoute] Guid pedidoId,
+        [FromBody] PixDoPedidoRequestBody? corpo,
+        [FromServices] GerarPixDoPedidoUseCase gerarPixUseCase,
+        CancellationToken ct)
+    {
+        try
+        {
+            var t = corpo?.T;
+            if (!string.IsNullOrWhiteSpace(t))
+            {
+                try
+                {
+                    acompanhamentoTokenService.Validar(t, pedidoId);
+                }
+                catch (AcompanhamentoTokenInvalidoException)
+                {
+                    return DataNotFound("Pedido não encontrado.");
+                }
+
+                if (await obterGuestUseCase.ExecuteAsync(slug, pedidoId, ct) is null)
+                    return DataNotFound("Pedido não encontrado.");
+            }
+            else
+            {
+                var sessionId = ObterSessionId();
+                if (sessionId is null)
+                    return Unauthorized(new ProblemDetails
+                    {
+                        Status = StatusCodes.Status401Unauthorized,
+                        Title = "Sessão necessária",
+                        Detail = "Cookie __Host-cdb_session ausente. Faça login via OTP.",
+                    });
+
+                var session = await clienteSessionRepository.GetByIdAsync(sessionId.Value, ct);
+                if (session is null || !session.EstaValida(timeProvider))
+                    return Unauthorized(new ProblemDetails
+                    {
+                        Status = StatusCodes.Status401Unauthorized,
+                        Title = "Sessão inválida ou expirada",
+                        Detail = "Sessão não encontrada ou expirada. Refaça o login.",
+                    });
+
+                if (await obterUseCase.ExecuteAsync(new ObterPedidoClienteInput(slug, session.ClienteId, pedidoId), ct) is null)
+                    return DataNotFound("Pedido não encontrado.");
+            }
+
+            var pix = await gerarPixUseCase.ExecuteAsync(slug, pedidoId, ct);
+            Response.GetTypedHeaders().CacheControl = new CacheControlHeaderValue { Private = true, NoStore = true };
+            return Ok(pix);
+        }
+        catch (StorefrontNaoEncontradoException ex)
+        {
+            return DataNotFound(ex.Message);
+        }
+        catch (CobrancaPedidoConflitoException ex)
+        {
+            return ProblemaComCodigo(StatusCodes.Status409Conflict, "Pedido sem Pix", ex.Message, "PEDIDO_SEM_PIX");
+        }
+        catch (MercadoPagoIndisponivelException ex)
+        {
+            return ProblemaComCodigo(StatusCodes.Status503ServiceUnavailable, "Gateway de pagamento indisponível", ex.Message, "MP_UNAVAILABLE");
+        }
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    private ObjectResult ProblemaComCodigo(int status, string titulo, string detalhe, string codigo)
+    {
+        var problema = new ProblemDetails { Status = status, Title = titulo, Detail = detalhe };
+        problema.Extensions["code"] = codigo;
+        return StatusCode(status, problema);
+    }
 
     /// <summary>
     /// Lê o cookie de sessão: o Guid da <c>ClienteSession</c> que o <c>AuthController</c> grava. #2370: o antigo
@@ -198,3 +289,6 @@ public sealed class PedidosClienteController(
             ? guid
             : null;
 }
+
+/// <summary>Corpo do Pix: <c>t</c> é o token de acompanhamento do pedido guest; sem ele vale o cookie de sessão.</summary>
+public sealed record PixDoPedidoRequestBody(string? T);
