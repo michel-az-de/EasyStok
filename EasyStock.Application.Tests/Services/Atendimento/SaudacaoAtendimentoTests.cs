@@ -42,6 +42,33 @@ public class SaudacaoAtendimentoTests
             .Should().Be("Olá, Paula, boa tarde! Seja bem-vindo! Em que posso te ajudar?");
     }
 
+    // #3681: todo padrão já gravado (S05, #2898, migração SaudacaoSemLinkDoCardapio) sai como o novo.
+    [Theory]
+    [InlineData("Oi! Aqui é a Casa da Baba.")]
+    [InlineData("Oi! Seja bem-vindo(a) à Casa da Baba 🍝")]
+    [InlineData("Oi! Seja bem-vindo(a) à Casa da Baba 🍝 Dá uma olhada no nosso cardápio: {link}")]
+    public void PrimeiroContato_PadraoAntigoGravado_ELidoComoONovo(string gravado)
+    {
+        var configuracao = ConfiguracaoAtendimento.CriarPadrao(Guid.Empty);
+        configuracao.Atualizar(null, null, gravado, null, null, null, null, null, null);
+
+        SaudacaoAtendimento.Montar(configuracao, null, Link, agoraUtc: Tarde)
+            .Should().Be("Olá, boa tarde! Seja bem-vindo! Em que posso te ajudar?");
+    }
+
+    [Theory]
+    [InlineData("Oi, {nome}! Que bom ter você de volta.")]
+    [InlineData("Oi, {nome}! Que bom te ver de novo por aqui.")]
+    [InlineData("Oi, {nome}! Que bom te ver de novo por aqui. Segue nosso cardápio: {link}")]
+    public void Retorno_PadraoAntigoGravado_ELidoComoONovo(string gravado)
+    {
+        var configuracao = ConfiguracaoAtendimento.CriarPadrao(Guid.Empty);
+        configuracao.Atualizar(null, null, null, gravado, null, null, null, null, null);
+
+        SaudacaoAtendimento.Montar(configuracao, "Paula", Link, agoraUtc: Tarde)
+            .Should().Be("Olá, Paula, boa tarde! Seja bem-vindo! Em que posso te ajudar?");
+    }
+
     [Fact]
     public void PrimeiroContato_Padrao_SaiSemLink()
     {

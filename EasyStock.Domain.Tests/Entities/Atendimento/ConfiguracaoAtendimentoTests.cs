@@ -244,10 +244,10 @@ public class ConfiguracaoAtendimentoTests
 
     // #3681 (R06, R07): a escalada dita ao cliente é o que um garçom diz, sem dona, gestão, encaminhamento nem prazo.
     [Fact]
-    public void Escalada_padrao_diz_so_que_esta_verificando_com_a_cozinha()
+    public void Escalada_padrao_diz_so_que_esta_verificando_para_o_cliente()
     {
-        ConfiguracaoAtendimento.MensagemEscaladaHumana.Should().Be("Estou verificando com a cozinha.");
-        ConfiguracaoAtendimento.MensagemEscaladaRepetida.Should().Be("Continuo verificando com a cozinha.");
+        ConfiguracaoAtendimento.MensagemEscaladaHumana.Should().Be("Estou verificando isso para você.");
+        ConfiguracaoAtendimento.MensagemEscaladaRepetida.Should().Be("Continuo verificando isso para você.");
         foreach (var texto in new[] { ConfiguracaoAtendimento.MensagemEscaladaHumana, ConfiguracaoAtendimento.MensagemEscaladaRepetida })
             texto.Should().NotContainEquivalentOf("dona").And.NotContainEquivalentOf("gestão").And.NotContainEquivalentOf("encaminh")
                 .And.NotContainEquivalentOf("equipe").And.NotContainEquivalentOf("retorn").And.NotContain("{");

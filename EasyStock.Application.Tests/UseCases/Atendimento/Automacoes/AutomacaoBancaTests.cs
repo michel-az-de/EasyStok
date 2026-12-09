@@ -396,7 +396,7 @@ public class AutomacaoBancaTests
 
         (await UseCase().DispararPrimeiraEntradaAsync(_empresaId, nova.Id)).Should().Be(ResultadoAutomacao.VariavelSemValor);
 
-        await _whats.Received(1).EnviarTextoAsync(nova.ContatoIdExterno, Arg.Is<string>(t => t.StartsWith("Olá, ") && t.EndsWith("Seja bem-vindo! Em que posso te ajudar?")), Arg.Any<CancellationToken>());
+        await _whats.Received(1).EnviarTextoAsync(nova.ContatoIdExterno, Arg.Is<string>(t => t.StartsWith("Olá, ") && t.Contains("boa tarde! ") && t.EndsWith("Seja bem-vindo! Em que posso te ajudar?")), Arg.Any<CancellationToken>());
         gravadas.Should().ContainSingle(m => m.Autor == AutorMensagem.Sistema && m.Status == StatusMensagem.Enviada);
     }
 
@@ -410,7 +410,7 @@ public class AutomacaoBancaTests
 
         (await UseCase().DispararPrimeiraEntradaAsync(_empresaId, nova.Id)).Should().Be(ResultadoAutomacao.Falhou);
 
-        await _whats.Received(1).EnviarTextoAsync(nova.ContatoIdExterno, Arg.Is<string>(t => t.StartsWith("Olá, ") && t.EndsWith("Seja bem-vindo! Em que posso te ajudar?")), Arg.Any<CancellationToken>());
+        await _whats.Received(1).EnviarTextoAsync(nova.ContatoIdExterno, Arg.Is<string>(t => t.StartsWith("Olá, ") && t.Contains("boa tarde! ") && t.EndsWith("Seja bem-vindo! Em que posso te ajudar?")), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -436,7 +436,7 @@ public class AutomacaoBancaTests
 
         (await UseCase().DispararPrimeiraEntradaAsync(_empresaId, nova.Id)).Should().Be(ResultadoAutomacao.Desligada);
 
-        await _whats.Received(1).EnviarTextoAsync(nova.ContatoIdExterno, Arg.Is<string>(t => t.StartsWith("Olá, ") && t.EndsWith("Seja bem-vindo! Em que posso te ajudar?")), Arg.Any<CancellationToken>());
+        await _whats.Received(1).EnviarTextoAsync(nova.ContatoIdExterno, Arg.Is<string>(t => t.StartsWith("Olá, ") && t.Contains("boa tarde! ") && t.EndsWith("Seja bem-vindo! Em que posso te ajudar?")), Arg.Any<CancellationToken>());
     }
 
     [Fact]

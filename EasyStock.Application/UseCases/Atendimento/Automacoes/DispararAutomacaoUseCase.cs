@@ -114,7 +114,7 @@ public sealed class DispararAutomacaoUseCase(
             var primeiroNome = cliente is { OrderCount: > 0 } ? NomesDeContato.PrimeiroNome(cliente.Nome) : null;
             texto = expediente.MensagemParaCliente(agora)
                 ?? SaudacaoAtendimento.Montar(await configuracoes.GetOrDefaultAsync(empresaId), primeiroNome,
-                    await saudacao.ResolverLinkCardapioAsync(empresaId, ct));
+                    await saudacao.ResolverLinkCardapioAsync(empresaId, ct), agoraUtc: agora);
 
             var idExterno = await canais.Obter(conversa.Canal).EnviarTextoAsync(conversa.ContatoIdExterno, texto, ct);
             conversa.RegistrarSaida(agora);

@@ -78,7 +78,7 @@ public static class RoteiroAtendimento
             "Se consultar_pedido não mostrar pedido em andamento, siga até criar_pedido neste atendimento, use enviar_resumo_pedido para o cliente confirmar e peça o ok " +
             "dele. Nunca diga que faz por aqui e pare."),
         new("Pagar",
-            "Com o ok do resumo, pergunte \"Como gostaria de pagar?\" e use enviar_link_pagamento (Pix ou cartão). Se o link vencer, use de novo."),
+            "Com o ok do resumo, pergunte \"Como gostaria de pagar?\" e pare: espere a resposta do cliente. Só na mensagem seguinte, com a forma escolhida, use enviar_link_pagamento (Pix ou cartão). Nunca pergunte e envie o link no mesmo turno. Se o link vencer, use de novo."),
         new("Acompanhar",
             "Status, entrega e pagamento vêm de consultar_pedido e consultar_entrega; responda só com o que elas devolverem."),
     ];

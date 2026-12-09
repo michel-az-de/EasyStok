@@ -53,7 +53,7 @@ public static partial class GuardaRespostaAgente
                 return "promete encaminhamento sem acionar a equipe";
             if (AfirmaAcaoSemFerramenta(frase, AvisoFeito(), feitas, "escalar_para_dona", "avisar_gestao", "encaminhar_para_responsavel"))
                 return "promete encaminhamento sem acionar a equipe";
-            // #3681 (R06): o texto da escalada dita ao cliente só vale quando escalar_para_dona rodou no turno.
+            // #3681 (R06): o texto da escalada dita ao cliente (verificando com a cozinha ou isso para você) só vale quando escalar_para_dona rodou no turno.
             if (AfirmaAcaoSemFerramenta(frase, VerificandoComACozinha(), feitas, "escalar_para_dona"))
                 return "promete encaminhamento sem acionar a equipe";
             if (AfirmaAcaoSemFerramenta(frase, EnvioComanda(), feitas, "enviar_cardapio_imagem")
@@ -249,7 +249,7 @@ public static partial class GuardaRespostaAgente
     [GeneratedRegex(@"\b(avisei|avisamos|chamei|encaminhei|passei)\b.{0,30}\b(equipe|dona|responsavel|atendente|humano|gestao)\b")]
     private static partial Regex AvisoFeito();
 
-    [GeneratedRegex(@"\bverificando\s+com\s+a\s+cozinha\b")]
+    [GeneratedRegex(@"\b(verificando\s+(com\s+a\s+cozinha|isso\s+para\s+voce)|(vou|vamos)\s+(verificar|ver)\s+com\s+a\s+cozinha)\b")]
     private static partial Regex VerificandoComACozinha();
 
     [GeneratedRegex(@"\b(mandei|enviei|reenviei|mandamos|enviamos|reenviamos)\b.{0,30}\b(comanda|cardapio)\b")]
