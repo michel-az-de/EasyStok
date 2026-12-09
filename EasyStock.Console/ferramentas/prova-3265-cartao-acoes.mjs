@@ -199,7 +199,8 @@ try {
         for (const c of controles) {
           assert.ok(c.icone, `${c.rotulo} sem ícone`)
           assert.ok(c.cabe, `${c.rotulo} com rótulo cortado (${tela}, ${cena}): ${JSON.stringify(c)}`)
-          assert.ok(c.altura >= 36, `${c.rotulo} com alvo menor que 36 px (${c.altura})`)
+          const piso = tela === 'celular' ? 48 : 36
+          assert.ok(c.altura >= piso, `${c.rotulo} com alvo menor que ${piso} px (${c.altura})`)
           // WCAG 2.5.3: o nome acessível contém o rótulo visível.
           assert.ok(c.nome.toLowerCase().includes(c.rotulo.toLowerCase()), `nome "${c.nome}" não contém "${c.rotulo}"`)
         }

@@ -14,7 +14,7 @@
 .cartao {
   display: flex; align-items: flex-start; gap: var(--e-2); text-align: left;
   width: calc(100% - 2 * var(--e-1)); margin: 0 var(--e-1);
-  background: transparent; border: 0; padding: var(--e-2) var(--e-2); border-radius: var(--r-1);
+  background: transparent; border: 0; padding: var(--e-2); border-radius: var(--r-1);
   transition: background var(--dur-curta) var(--ease-padrao);
 }
 .cartaoNovo { animation: entradaCartao var(--dur-media) var(--ease-saida); }
@@ -38,7 +38,7 @@
   .avatarCartao > span:first-child { width: 36px; height: 36px; }
   /* Com 36 px não sobra canto livre: iniciais centradas no círculo e o selo mais para fora, no canto inferior direito, sem cobrir as letras. */
   .avatarCartao > span:first-child > span[aria-hidden="true"] { padding: 0; }
-  .avatarCartao > span:first-child > span[title] { right: -7px; bottom: -7px; }
+  .avatarCartao > span:first-child > span[title] { right: calc(-1 * var(--e-2)); bottom: calc(-1 * var(--e-2)); }
 }
 /* #3374 (C7, G1): a inicial do Avatar "grande" é 17 px (fora de 13/14/16/20); aqui fica em 16. */
 .avatarCartao span[aria-hidden="true"] { font-size: var(--t-atd); }
@@ -98,12 +98,17 @@
    não s…". A linha quebra e só as duas primeiras fileiras aparecem (#3386 r8); o texto todo segue no `title`. */
 .contextoLinha {
   display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; column-gap: var(--e-1); min-width: 0; overflow: hidden;
-  font-size: var(--t-micro); line-height: 1.35; min-height: 1.5em; max-height: 3em; color: var(--tinta-3); white-space: nowrap; /* #3282: a pílula ganhou 3 px de respiro vertical; #3678: fileira de 1,5em */
+  font-size: var(--t-micro); line-height: 1.35; min-height: 1.75em; max-height: 3.5em; color: var(--tinta-3); white-space: nowrap; /* #3282: a pílula ganhou 3 px de respiro vertical; a fileira cresce junto */
 }
 
 /* #3386 (r8 P1): até duas fileiras de chips inteiros; o que não cabe nelas fica fora da caixa (overflow) e no `title` e no aria-label.
    A ordem do DOM é a prioridade de ação (estado, dinheiro, aviso, resto). */
-.contextoLinha > * { min-height: 1.5em; padding: 0 var(--e-1); box-sizing: border-box; } /* cada fileira vale 1,5em: a terceira nasce fora do teto de 3em */
+.contextoLinha > * { min-height: 1.75em; box-sizing: border-box; } /* cada fileira vale 1,75em: a terceira nasce fora do teto de 3,5em */
+/* #3678: no desktop (>= 760 px) a fileira vale 1,5em e o chip ganha respiro lateral; o celular fica como era. */
+@media (min-width: 760px) {
+  .contextoLinha { min-height: 1.5em; max-height: 3em; }
+  .contextoLinha > * { min-height: 1.5em; padding: 0 var(--e-1); }
+}
 
 /* Rodada 10, item 2: selo "novo, não visto" do pagamento, independente do
    sinal verde (RN-25) já ter expirado. Some assim que ela abre a conversa. */

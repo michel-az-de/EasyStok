@@ -229,7 +229,7 @@
 
 
 /* Rodada 6d (banca estética, itens 13, 15 e 12). */
-/* 13: as três colunas com a mesma faixa de título, de 64 px, e ícone antes. */
+/* 13: as três colunas com a mesma faixa de título (--altura-regiao: 48 px no desktop, 64 px no toque), e ícone antes. */
 .tituloColuna { min-height: var(--altura-regiao); gap: 10px; }
 .tituloColuna > svg { color: var(--tinta-3); }
 /* 15: divisor fino antes do Simular e quem atende no pé do trilho. */

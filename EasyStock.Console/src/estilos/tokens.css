@@ -237,6 +237,8 @@
 :root[data-theme='light'] { color-scheme: only light; }
 :root[data-theme='dark'] { color-scheme: only dark; }
 
-@media (max-width: 759px), (any-pointer: coarse) {
-  :root { --toque: 48px; }
+/* No toque os controles são de 48 px: o topo (48 + 2 x --e-1 de padding) pede a região de 64 px, e o painel do cardápio
+   (--topo-do-palco) acompanha. Notebook com tela de toque e mouse (pointer: fine) fica em 36. */
+@media (max-width: 759px), (pointer: coarse) {
+  :root { --toque: 48px; --altura-regiao: 64px; }
 }

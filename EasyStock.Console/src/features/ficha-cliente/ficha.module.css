@@ -213,7 +213,7 @@
 
 .alerta {
   display: flex; align-items: center; gap: var(--e-3); flex-wrap: wrap;
-  padding: var(--e-3) var(--e-3); background: var(--alerta-pastel); color: var(--alerta);
+  padding: var(--e-3); background: var(--alerta-pastel); color: var(--alerta);
   border-bottom: var(--b-1) solid var(--linha); font-size: var(--t-apoio);
 }
 .alerta p { margin: 0; flex: 1; min-width: 160px; color: var(--tinta); }

@@ -26,8 +26,9 @@ const ANTES = {
   360: { itens: 8366, receitas: 7317, mista: 9764 },
   // #3555: em 1366 Receitas ganhou resumo, busca e filtros; a base de receitas e a da mista (que as inclui) passam a ser
   // as medidas desta mudança.
-  // #3588: o alvo de toque do desktop passou de 40 para 44 px, e cada linha ganhou 4 px: as bases de 1366 são as medidas dessa mudança.
-  1366: { itens: 2593, receitas: 2556, mista: 2975 },
+  // #3588: o alvo de toque do desktop passou de 40 para 44 px, e cada linha ganhou 4 px.
+  // #3678: o alvo do desktop passou a 36 px; a base de 1366 foi remedida na #3678 com o CSS de 36 px.
+  1366: { itens: 2414, receitas: 2280, mista: 2818 },
   1912: { itens: 2325, receitas: 2258, mista: 2262 },
 }
 const TETO = { 390: { itens: 5800, receitas: 3750 }, 1912: { itens: 1510, receitas: 1430 } }
@@ -212,7 +213,7 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
         cobrar(m.linhas[5].alturaDoPreco <= 30, `${nome}: "A partir de" na mesma linha do preço (${m.linhas[5].alturaDoPreco} px)`)
       }
     } else if (largura === 1366) {
-      cobrar(m.total <= antes + 2, `${nome}: não maior que era (${m.total} e ${antes}; #3678: alvo de 36 px encurta a lista)`)
+      cobrar(perto(m.total, antes), `${nome}: igual ao que era (${m.total} e ${antes})`)
       cobrar(new Set(m.linhas.map((l) => Math.round(l.x))).size === 1, `${nome}: uma coluna`)
       if (tela === 'itens') cobrar(m.cabecalhos.length === 1, `${nome}: um cabeçalho (${m.cabecalhos.length})`)
     } else {
