@@ -30,10 +30,10 @@ public class MoldeMensagemContatoTests
     public void MoldePadraoDaEscaladaNaoAnunciaRepasse()
     {
         var texto = MoldeMensagemContato.Preencher(ConfiguracaoAtendimento.MensagemEscaladaHumana, "Maria", "Michele");
-        texto.Should().Be("Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.");
+        texto.Should().Be("Estou verificando com a cozinha.");
         texto.Should().NotContain("Michele").And.NotContain("encaminh");
         MoldeMensagemContato.Preencher(ConfiguracaoAtendimento.MensagemEscaladaHumana, null)
-            .Should().Be("Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.");
+            .Should().Be("Estou verificando com a cozinha.");
     }
 
     /// <summary>Revisão da #2618: com o nome do cliente, o molde sai como a loja escreveu, como antes da S68.</summary>

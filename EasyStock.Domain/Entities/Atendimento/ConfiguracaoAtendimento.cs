@@ -26,8 +26,20 @@ public class ConfiguracaoAtendimento
     /// <summary>Com <c>{nome}</c> — cliente já conhecido, identificado pelo telefone (S05). Sem link (#2544).</summary>
     public string SaudacaoRetorno { get; set; } = SaudacaoRetornoPadrao;
 
-    public const string SaudacaoPrimeiroContatoPadrao = "Oi! Aqui é a Casa da Baba.";
-    public const string SaudacaoRetornoPadrao = "Oi, {nome}! Que bom ter você de volta.";
+    public const string SaudacaoPrimeiroContatoPadrao = "Olá, {periodo}! Seja bem-vindo! Em que posso te ajudar?";
+    public const string SaudacaoRetornoPadrao = "Olá, {nome}, {periodo}! Seja bem-vindo! Em que posso te ajudar?";
+
+    // #3681 (R01): os padrões antigos, gravados nas lojas, passam a ser lidos como os novos (sem migração).
+    private const string SaudacaoPrimeiroContatoAntiga = "Oi! Aqui é a Casa da Baba.";
+    private const string SaudacaoRetornoAntiga = "Oi, {nome}! Que bom ter você de volta.";
+
+    /// <summary>#3681: o molde da saudação de primeiro contato; o padrão antigo gravado sai como o novo.</summary>
+    public string MoldeSaudacaoPrimeiroContato() =>
+        SaudacaoPrimeiroContato == SaudacaoPrimeiroContatoAntiga ? SaudacaoPrimeiroContatoPadrao : SaudacaoPrimeiroContato;
+
+    /// <summary>#3681: o molde da saudação de retorno; o padrão antigo gravado sai como o novo.</summary>
+    public string MoldeSaudacaoRetorno() =>
+        SaudacaoRetorno == SaudacaoRetornoAntiga ? SaudacaoRetornoPadrao : SaudacaoRetorno;
 
     /// <summary>Frase de espera enviada junto da saudação, antes do agente responder (RN-01).</summary>
     public string FraseEspera { get; set; } = FraseEsperaPadrao;
@@ -44,11 +56,11 @@ public class ConfiguracaoAtendimento
     /// </summary>
     public const string MensagemEscaladaPadrao = "Vou encaminhar sua mensagem para a equipe conferir e responder por aqui.";
     /// <summary>#3379, #3663: o que a cliente lê quando a conversa passa à equipe. Sem promessa de retorno e sem citar equipe ou dona: o aviso interno sai em silêncio.</summary>
-    public const string MensagemEscaladaHumana = "Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.";
+    public const string MensagemEscaladaHumana = "Estou verificando com a cozinha.";
     /// <summary>#3663: o padrão de quem pediu uma pessoa: registra o pedido, sem oferecer cardápio e sem prazo.</summary>
     public const string MensagemEscaladaPediuPessoa = "Certo, deixei registrado que você quer falar com uma pessoa da loja.";
     /// <summary>#3663: quando o cliente escreve de novo e o texto da escalada seria idêntico à última fala: nem repete, nem cala.</summary>
-    public const string MensagemEscaladaRepetida = "Anotei de novo por aqui.";
+    public const string MensagemEscaladaRepetida = "Continuo verificando com a cozinha.";
     /// <summary>Texto padrão gravado (default da coluna); por dizer "automático", sai como <see cref="MensagemEncaminhamentoHumana"/> (#3379).</summary>
     public const string MensagemEncaminhamentoPadrao =
         "Oi, {nome}! Eu sou o atendimento automático da Casa da Baba. Já passei sua mensagem para a responsável, que te responde por aqui.";

@@ -86,6 +86,17 @@ public class GuardaRespostaAgenteTests
     public void AcaoQueAFerramentaDoTurnoFezPassa(string texto, string ferramenta) =>
         GuardaRespostaAgente.Avaliar(texto, [], Ferramentas, null, [ferramenta]).Should().BeNull();
 
+    // #3681 (R06): "verificando com a cozinha" é a escalada dita ao cliente; só vale com escalar_para_dona no turno.
+    [Theory]
+    [InlineData("Estou verificando com a cozinha.")]
+    [InlineData("Continuo verificando com a cozinha, já te falo.")]
+    public void VerificandoComACozinhaSemEscalarEBarrado(string texto) =>
+        GuardaRespostaAgente.Avaliar(texto, [], Ferramentas, null, []).Should().NotBeNull();
+
+    [Fact]
+    public void VerificandoComACozinhaComEscalarPassa() =>
+        GuardaRespostaAgente.Avaliar("Estou verificando com a cozinha.", [], Ferramentas, null, ["escalar_para_dona"]).Should().BeNull();
+
     // Oferta, pergunta e negação não afirmam ação: passam mesmo sem ferramenta.
     [Theory]
     [InlineData("Posso te mandar o link de pagamento, quer?")]

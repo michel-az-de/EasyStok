@@ -805,7 +805,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _useCase.ExecuteAsync(PayloadTexto("wamid.meio-dia", "Oi"));
 
         var padrao = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
-        enviado.Should().StartWith(padrao.SaudacaoPrimeiroContato)
+        enviado.Should().StartWith("Olá, ").And.Contain("Seja bem-vindo! Em que posso te ajudar?")
             .And.NotContain("/cardapio")
             .And.NotContain(padrao.FraseEspera);
     }
@@ -1396,7 +1396,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
 
         await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.sem-ia-off", "Oi"));
 
-        enviado.Should().StartWith(padrao.SaudacaoPrimeiroContato).And.NotContain(padrao.FraseEspera);
+        enviado.Should().StartWith("Olá, ").And.Contain("Seja bem-vindo! Em que posso te ajudar?").And.NotContain(padrao.FraseEspera);
         await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
         await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
         await _turnos.Received(1).AddAsync(Arg.Is<TurnoAgente>(t => t.Desfecho == DesfechoTurnoAgente.SemIa), Arg.Any<CancellationToken>());

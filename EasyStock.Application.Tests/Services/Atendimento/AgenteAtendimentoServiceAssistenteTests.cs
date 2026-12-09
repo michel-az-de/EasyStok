@@ -46,7 +46,7 @@ public partial class AgenteAtendimentoServiceTests
         await CriarServico(new EscalarParaDonaFerramenta(_escalador)).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         await _cloudClient.Received(1).EnviarTextoAsync(WaId,
-            "Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.",
+            "Estou verificando com a cozinha.",
             Arg.Any<string?>(), Arg.Any<CancellationToken>());
         _requisicoes[0].TextoCompleto().Should().Contain("a dona se chama Michele");
     }

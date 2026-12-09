@@ -34,7 +34,7 @@ public partial class AgenteAtendimentoServiceTests
         await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
         await _conversaRepository.Received(1).AddMensagemAsync(Arg.Is<Mensagem>(m =>
             m.Autor == AutorMensagem.Agente && m.ExternoId != null && m.ExternoId.StartsWith("chatsite:")
-            && m.Texto == "Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido."), Arg.Any<CancellationToken>());
+            && m.Texto == "Estou verificando com a cozinha."), Arg.Any<CancellationToken>());
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public partial class AgenteAtendimentoServiceTests
     private static readonly TimeSpan AlemDoPrazo = TimeSpan.FromSeconds(61);
     private static readonly TimeSpan AntesDoPrazo = TimeSpan.FromSeconds(30);
 
-    private const string Encaminhamento = "Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.";
+    private const string Encaminhamento = "Estou verificando com a cozinha.";
 
     private AgenteAtendimentoService CriarServicoComRetomada(int segundos = 60, params IFerramentaAgente[] adicionais) =>
         CriarServicoComRetomada(null, segundos, adicionais);
@@ -57,7 +57,7 @@ public partial class AgenteAtendimentoServiceTests
         _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Sistema, quando, TipoConteudoMensagem.Texto,
             EscalarConversaUseCase.PrefixoMotivo + "cliente pediu uma pessoa"));
         _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Agente, quando, TipoConteudoMensagem.Texto,
-            "Anotei sua mensagem aqui. Se quiser, já sigo te ajudando com o cardápio ou o pedido.", "wamid.out9"));
+            "Estou verificando com a cozinha.", "wamid.out9"));
         _conversa.Escalar(quando, "cliente pediu uma pessoa");
         return entrada;
     }
@@ -254,7 +254,7 @@ public partial class AgenteAtendimentoServiceTests
 
         resultado.Escalou.Should().BeTrue();
         await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, Encaminhamento, Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _cloudClient.Received(1).EnviarTextoAsync(WaId, "Anotei de novo por aqui.", Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, "Continuo verificando com a cozinha.", Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 
     // #3663: o encaminhamento (ferramenta encaminhar_para_responsavel) também não se repete igual quando o cliente escreve de novo.
@@ -283,7 +283,7 @@ public partial class AgenteAtendimentoServiceTests
         await servico.ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora.AddMinutes(10), retomada: true);
 
         await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, enviado, Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _cloudClient.Received(1).EnviarTextoAsync(WaId, "Anotei de novo por aqui.", Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, "Continuo verificando com a cozinha.", Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 
     // #3663: quem pediu uma pessoa lê um texto factual, sem oferecer cardápio.

@@ -16,7 +16,7 @@ public class VozDosTextosPadraoTests
 
     private static readonly string[] ForaDaVoz =
     [
-        "bem-vindo(a)", "Obrigada pela preferência", "Até a próxima", "me chama", "te ajudo", "posso te",
+        "bem-vindo(a)", "Obrigada pela preferência", "Até a próxima", "me chama", "te ajudo",
         "estamos", "fechamos", "voltarmos", "respondemos", "Recebemos",
     ];
 
