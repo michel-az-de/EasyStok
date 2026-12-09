@@ -13,7 +13,7 @@
 .topo .chave { margin-left: auto; }
 
 .descricao { margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); max-width: 72ch; }
-.pendencia { margin: 0; padding: var(--e-2) var(--e-3); border-left: 0; border-radius: var(--r-1); background: var(--marca-claro); color: var(--marca-forte); font-size: var(--t-apoio); }
+.pendencia { margin: 0; padding: var(--e-2) var(--e-3); border-radius: var(--r-1); background: var(--marca-claro); color: var(--marca-forte); font-size: var(--t-apoio); }
 
 .acoes { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; }
 .toque { min-height: var(--toque); }
@@ -30,6 +30,26 @@
 .erro { color: var(--erro); font-size: var(--t-apoio); margin: 0; }
 
 .campos { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+
+/* #3677: a configuração do Assistente em cinco grupos, pelo que a dona decide. */
+.grupo {
+  grid-column: 1 / -1; display: grid; gap: var(--e-3); align-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); column-gap: var(--e-4);
+  padding-top: var(--e-4); border-top: 1px solid var(--linha);
+}
+.grupo :is(.grupoTitulo, .descricao, .previa, .numeros) { grid-column: 1 / -1; }
+.grupoTitulo { margin: 0; font-size: var(--t-corpo); font-weight: 700; color: var(--tinta); }
+
+.previa {
+  display: grid; gap: var(--e-2); padding: var(--e-3); border-radius: var(--r-2);
+  background: var(--marca-claro);
+}
+.previaTitulo { margin: 0; font-size: var(--t-apoio); font-weight: 700; color: var(--marca-forte); }
+.bolha {
+  margin: 0; justify-self: start; max-width: 60ch; padding: var(--e-2) var(--e-3);
+  border-radius: var(--r-2); background: var(--papel); color: var(--tinta);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
 
 /* #3491: os campos dos formulários em colunas, na mesma ordem do Tab. Loja agora e Painel só ficam lado a
    lado a partir de 1680 px: abaixo disso o Painel teria menos de 900 px e o ajuste do nó iria para baixo. */

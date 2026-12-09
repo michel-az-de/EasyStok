@@ -1,0 +1,33 @@
+// Prova do redesenho de "Horários e mensagens" (#3677): a dona decide por grupos, lê linguagem de loja,
+// vê a prévia da mensagem e tem um único Salvar com estado. Os contratos que outras provas leem continuam
+// nos mesmos rótulos (ver o plano D15 e prova-1653-configuracoes.mjs).
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const ler = (caminho) => readFileSync(new URL(`../${caminho}`, import.meta.url), 'utf8')
+const jsx = ler('src/features/gestao/atendimento/AbaAtendimento.jsx')
+const css = ler('src/features/gestao/atendimento/abaAtendimento.module.css')
+
+// Grupos pelo que a dona decide, na ordem em que ela decide.
+for (const grupo of ['Assistente ligado', 'Como ele fala', 'Quanto ele oferece', 'Quando chama você', 'Horários e preparo']) {
+  assert.match(jsx, new RegExp(`>${grupo}<|'${grupo}'|"${grupo}"`), `grupo ausente: ${grupo}`)
+}
+
+// Prévia do que o cliente lê, com o nome da dona e a saudação.
+assert.match(jsx, /Prévia/, 'falta a prévia da mensagem')
+
+// Linguagem sem termo técnico nas dicas e rótulos novos. O rótulo e o `pattern` do campo de retomada são
+// contrato preso (prova-1653-configuracoes: props.rotulo e props.pattern), não texto visível: ficam de fora.
+const visivel = jsx
+  .replace('rotulo="Modelo de retomada (WhatsApp)"', '')
+  .replace('pattern="[a-z0-9_]+"', '')
+for (const termo of ['modelo de retomada', 'regex', 'sublinhado']) {
+  assert.equal(visivel.includes(termo), false, `termo técnico visível: ${termo}`)
+}
+assert.equal(visivel.includes('Modelo de retomada (WhatsApp)'), false, 'rótulo técnico fora do contrato')
+
+// Um único botão de salvar para a tela de configuração.
+assert.equal((jsx.match(/Salvar configuração/g) ?? []).length, 1, 'deve haver um único Salvar configuração')
+
+// Nada de borda lateral de destaque (regra fixa do Felipe).
+assert.equal(/border-left\s*:\s*(?!0)/.test(css), false, 'border-left de destaque proibido')
