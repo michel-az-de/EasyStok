@@ -8,8 +8,8 @@ public sealed class EscalarParaDonaFerramenta(IEscaladorConversa escalador) : IF
     public string Nome => "escalar_para_dona";
 
     public string Descricao =>
-        "Passa a conversa para a dona. Depois disso você não responde mais nesta conversa; avise o cliente " +
-        "com uma frase curta que a responsável vai continuar o atendimento.";
+        "Passa a conversa para a dona. Depois disso você não responde mais nesta conversa. " +
+        "O sistema manda a mensagem ao cliente: não escreva outra.";
 
     public string SchemaJson =>
         """{"type":"object","properties":{"motivo":{"type":"string","description":"Por que a dona precisa entrar, em uma frase"}},"required":["motivo"],"additionalProperties":false}""";

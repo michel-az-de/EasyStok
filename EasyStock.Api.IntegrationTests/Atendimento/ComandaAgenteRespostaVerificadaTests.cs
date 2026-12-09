@@ -119,7 +119,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
             conversa.Situacao.Should().Be(SituacaoConversa.Encerrada);
             texto.Should().StartWith("Combinado. Até a próxima!", "#2071: despedida curta do encerramento");
         }
-        else texto.Should().Contain("Anotei sua mensagem").And.NotContain("Pedido registrado");
+        else texto.Should().Contain("Estou verificando isso para você").And.NotContain("Pedido registrado");
         if (caso is "escalar" or "encerrar_sem_pedido")
         {
             (await db.Pedidos.CountAsync()).Should().Be(caso == "escalar" ? 1 : 0, "nenhuma ferramenta do lote pode executar após transferência ou encerramento");
@@ -310,7 +310,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         else
         {
             resultado.Escalou.Should().BeTrue();
-            mensagens.Should().ContainSingle().Which.Should().Contain("Anotei sua mensagem");
+            mensagens.Should().ContainSingle().Which.Should().Contain("Estou verificando isso para você");
         }
         (await scope.ServiceProvider.GetRequiredService<AgenteAtendimentoService>()
             .ProcessarTurnoAsync(EmpresaId, conversa.Id, DateTime.UtcNow)).ChamouLlm.Should().BeFalse();

@@ -86,6 +86,32 @@ public class GuardaRespostaAgenteTests
     public void AcaoQueAFerramentaDoTurnoFezPassa(string texto, string ferramenta) =>
         GuardaRespostaAgente.Avaliar(texto, [], Ferramentas, null, [ferramenta]).Should().BeNull();
 
+    // #3681 (R06): "verificando com a cozinha" é a escalada dita ao cliente; só vale com escalar_para_dona no turno.
+    [Theory]
+    [InlineData("Estou verificando com a cozinha.")]
+    [InlineData("Continuo verificando com a cozinha, já te falo.")]
+    [InlineData("Estou verificando isso para você.")]
+    [InlineData("Continuo verificando isso para você.")]
+    [InlineData("Vou verificar com a cozinha e já volto.")]
+    [InlineData("Vou ver com a cozinha se dá para amanhã.")]
+    public void EscaladaDitaSemEscalarEBarrada(string texto) =>
+        GuardaRespostaAgente.Avaliar(texto, [], Ferramentas, null, []).Should().Be("promete encaminhamento sem acionar a equipe");
+
+    [Theory]
+    [InlineData("Estou verificando com a cozinha.")]
+    [InlineData("Estou verificando isso para você.")]
+    [InlineData("Vou ver com a cozinha se dá para amanhã.")]
+    public void EscaladaDitaComEscalarPassa(string texto) =>
+        GuardaRespostaAgente.Avaliar(texto, [], Ferramentas, null, ["escalar_para_dona"]).Should().BeNull();
+
+    [Theory]
+    [InlineData("A cozinha prepara na hora, sem pressa.")]
+    [InlineData("Não vou verificar com a cozinha, o prazo é de dois dias.")]
+    [InlineData("Posso verificar com a cozinha?")]
+    [InlineData("Não estou verificando isso agora, o cardápio já tem o preço.")]
+    public void RespostaLegitimaSobreACozinhaNaoEBarrada(string texto) =>
+        GuardaRespostaAgente.Avaliar(texto, [], Ferramentas, null, []).Should().BeNull();
+
     // Oferta, pergunta e negação não afirmam ação: passam mesmo sem ferramenta.
     [Theory]
     [InlineData("Posso te mandar o link de pagamento, quer?")]

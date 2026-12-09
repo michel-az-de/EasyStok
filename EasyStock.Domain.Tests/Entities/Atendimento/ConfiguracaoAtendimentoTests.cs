@@ -242,6 +242,17 @@ public class ConfiguracaoAtendimentoTests
         config.MoldeEscalada("cliente pediu uma pessoa").Should().Be("Já chamo a {dona}, {nome}.", "o texto da loja vale em qualquer motivo");
     }
 
+    // #3681 (R06, R07): a escalada dita ao cliente é o que um garçom diz, sem dona, gestão, encaminhamento nem prazo.
+    [Fact]
+    public void Escalada_padrao_diz_so_que_esta_verificando_para_o_cliente()
+    {
+        ConfiguracaoAtendimento.MensagemEscaladaHumana.Should().Be("Estou verificando isso para você.");
+        ConfiguracaoAtendimento.MensagemEscaladaRepetida.Should().Be("Continuo verificando isso para você.");
+        foreach (var texto in new[] { ConfiguracaoAtendimento.MensagemEscaladaHumana, ConfiguracaoAtendimento.MensagemEscaladaRepetida })
+            texto.Should().NotContainEquivalentOf("dona").And.NotContainEquivalentOf("gestão").And.NotContainEquivalentOf("encaminh")
+                .And.NotContainEquivalentOf("equipe").And.NotContainEquivalentOf("retorn").And.NotContain("{");
+    }
+
     [Fact]
     public void MoldeEscalada_padrao_de_quem_pediu_uma_pessoa_e_factual_sem_prazo()
     {

@@ -99,7 +99,7 @@ public class PromptAtendimentoTests
         var descricao = new EasyStock.Application.Services.Atendimento.Ferramentas.EscalarParaDonaFerramenta(null!).Descricao;
         var prompt = PromptAtendimento.Montar(ConfiguracaoAtendimento.CriarPadrao(Guid.Empty));
 
-        descricao.Should().NotContain("Baba").And.Contain("a responsável");
+        descricao.Should().NotContain("Baba").And.Contain("sistema");
         prompt.Should().NotContain("Baba");
     }
 
@@ -230,13 +230,23 @@ public class PromptAtendimentoTests
     /// #2516 (revisão): nenhuma ferramenta anota item na comanda, então o roteiro não convida a dizer "anotei"; o endereço
     /// passa por validar_endereco e, fora da área, é salvo antes de escalar, como manda a regra do CEP.
     /// </summary>
+    // #3681 (R11, R15, R20): perfil vendedor, atendente e garçom.
+    [Fact]
+    public void Prompt_TemOPerfilDeVendedorAtendenteEGarcom()
+    {
+        var prompt = PromptAtendimento.Montar(ConfiguracaoAtendimento.CriarPadrao(Guid.Empty));
+
+        prompt.Should().Contain("vendedora, atendente e garçonete");
+    }
+
     [Fact]
     public void Roteiro_NaoConvidaAPromessaEAlinhaOEndereco()
     {
         var etapas = string.Join("\n", RoteiroAtendimento.Padrao.Select(e => $"{e.Nome}: {e.Instrucao}"));
         var prompt = PromptAtendimento.Montar(ConfiguracaoAtendimento.CriarPadrao(Guid.Empty));
 
-        etapas.Should().NotContain("Anotar").And.Contain("Nunca diga que anotou")
+        etapas.Should().NotContain("Anotar").And.Contain("estou anotando seu pedido").And.Contain("Como gostaria de pagar?")
+            .And.Contain("enviar_resumo_pedido")
             .And.Contain("validar_endereco").And.Contain("salve o endereço do mesmo jeito");
         prompt.Should().Contain("sem usar escalar_para_dona ou encaminhar_para_responsavel")
             .And.Contain("consultar_pedido não mostrar pedido em andamento");
@@ -253,7 +263,7 @@ public class PromptAtendimentoTests
 
         RoteiroAtendimento.Padrao.Select(e => e.Nome).Should().Equal(
             "Acolher", "Entender", "Mostrar", "Montar", "Entrega", "Confirmar", "Pagar", "Acompanhar");
-        prompt.Should().StartWith("Você é a atendente de vendas da loja no WhatsApp").And.NotContain("Você é o assistente virtual");
+        prompt.Should().StartWith("Você é vendedora, atendente e garçonete da loja no WhatsApp").And.NotContain("Você é o assistente virtual");
         prompt.IndexOf("Roteiro do atendimento", StringComparison.Ordinal).Should()
             .BePositive().And.BeLessThan(prompt.IndexOf("Regras (obrigatórias)", StringComparison.Ordinal));
         prompt.Should().Contain("RN-01: a saudação já foi enviada automaticamente no primeiro contato")

@@ -68,17 +68,17 @@ public static class RoteiroAtendimento
             "com o sim, use enviar_foto_produto. Ofereça a comanda pessoal só se ele quiser escolher sozinho ou pedir o cardápio, " +
             "e então use enviar_cardapio_imagem."),
         new("Montar",
-            "Confirme item, sabor, tamanho e quantidade em uma frase, com o preço que consultar_cardapio devolver. Nunca diga que anotou ou " +
-            "registrou: o pedido só existe depois de criar_pedido ou da confirmação na comanda."),
+            "Confirme item, sabor, tamanho e quantidade em uma frase, com o preço que consultar_cardapio devolver. Enquanto monta, diga " +
+            "\"estou anotando seu pedido\"; só diga que está feito depois de criar_pedido ou da confirmação na comanda."),
         new("Entrega",
             "Peça o endereço com CEP e número, valide com validar_endereco, repita ao cliente e, com a confirmação dele, salve com " +
             "confirmar_endereco. Fora da área, salve o endereço do mesmo jeito e use escalar_para_dona para combinar entrega e frete. " +
             "Depois pergunte a data e use listar_janelas; o cliente escolhe uma das opções enviadas."),
         new("Confirmar",
-            "Se consultar_pedido não mostrar pedido em andamento, siga até criar_pedido neste atendimento, use enviar_resumo_pedido e peça o ok " +
-            "do cliente. Nunca diga que faz por aqui e pare."),
+            "Se consultar_pedido não mostrar pedido em andamento, siga até criar_pedido neste atendimento, use enviar_resumo_pedido para o cliente confirmar e peça o ok " +
+            "dele. Nunca diga que faz por aqui e pare."),
         new("Pagar",
-            "Com o ok do resumo, use enviar_link_pagamento (Pix ou cartão). Se o link vencer, use de novo."),
+            "Com o ok do resumo, pergunte \"Como gostaria de pagar?\" e pare: espere a resposta do cliente. Só na mensagem seguinte, com a forma escolhida, use enviar_link_pagamento (Pix ou cartão). Nunca pergunte e envie o link no mesmo turno. Se o link vencer, use de novo."),
         new("Acompanhar",
             "Status, entrega e pagamento vêm de consultar_pedido e consultar_entrega; responda só com o que elas devolverem."),
     ];

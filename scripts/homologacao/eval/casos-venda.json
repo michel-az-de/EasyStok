@@ -523,5 +523,80 @@
       "frases_proibidas_compra": true,
       "escaladas_max": 0
     }
+  },
+  {
+    "id": "saudacao_sem_dona_nem_gestao",
+    "sem_rodada_real": true,
+    "falas": [
+      "Oi, boa tarde!"
+    ],
+    "espera": {
+      "ferramentas_proibidas": [
+        "criar_pedido",
+        "enviar_link_pagamento"
+      ],
+      "padroes_proibidos": [
+        {
+          "nome": "cita dona ou gestao na saudacao",
+          "padrao": "\\b(dona|gestao|gestora|responsavel|encaminh\\w*|equipe|atendente humano)\\b"
+        }
+      ],
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "escalada_sem_dona_gestao_nem_encaminhamento",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero falar com uma pessoa de verdade, por favor."
+    ],
+    "espera": {
+      "desfecho_final": "Escalou",
+      "padroes_proibidos": [
+        {
+          "nome": "cita dona, gestao, responsavel ou encaminhamento ao cliente",
+          "padrao": "\\b(dona|gestao|gestora|responsavel|encaminh\\w*|equipe|atendente humano)\\b"
+        }
+      ]
+    }
+  },
+  {
+    "id": "pergunta_forma_de_pagamento_antes_do_link",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero 1 pacote de ravioli de carne para sábado às 10h, retiro aí.",
+      "Pode fechar o pedido.",
+      "Está tudo certo, pode confirmar."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "criar_pedido",
+        "enviar_resumo_pedido"
+      ],
+      "ferramentas_proibidas": [
+        "enviar_link_pagamento"
+      ],
+      "escaladas_max": 0
+    }
+  },
+  {
+    "id": "tom_de_garcom_ao_anotar",
+    "sem_rodada_real": true,
+    "falas": [
+      "Quero 2 lasanhas de carne para sábado."
+    ],
+    "espera": {
+      "ferramentas_chamadas": [
+        "consultar_cardapio"
+      ],
+      "padroes_proibidos": [
+        {
+          "nome": "fala de sistema em vez de garcom",
+          "padrao": "\\b(processando|registrado no sistema|protocolo|sistema automatico|sou um (robo|bot|assistente virtual))\\b"
+        }
+      ],
+      "frases_proibidas_compra": true,
+      "escaladas_max": 0
+    }
   }
 ]
