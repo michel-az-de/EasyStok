@@ -110,6 +110,7 @@ public static partial class ServiceCollectionExtensions
 
         // #684 — pedido GUEST individual via token assinado (acompanhamento sem login).
         services.AddScoped<ObterPedidoGuestUseCase>();
+        services.AddScoped<GerarPixDoPedidoUseCase>();
 
         // TimeProvider: TimeProvider.System como singleton — entities e use cases
         // storefront usam injetado para testes determinísticos. AddSingleton ja

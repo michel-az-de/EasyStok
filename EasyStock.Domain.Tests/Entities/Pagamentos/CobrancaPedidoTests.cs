@@ -88,6 +88,38 @@ public class CobrancaPedidoTests
     }
 
     [Fact]
+    public void ProrrogarParaPix_PendenteOnline_AmpliaAExpiracao()
+    {
+        var c = Online();
+
+        c.ProrrogarParaPix(Agora.AddMinutes(31), Agora.AddMinutes(1));
+
+        c.ExpiraEm.Should().Be(Agora.AddMinutes(31));
+        c.AtualizadaEm.Should().Be(Agora.AddMinutes(1));
+    }
+
+    [Fact]
+    public void ProrrogarParaPix_PrazoNaoMaiorQueOAtual_Recusa()
+    {
+        var c = Online();
+
+        var act = () => c.ProrrogarParaPix(Agora.AddMinutes(30), Agora);
+
+        act.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
+    [Fact]
+    public void ProrrogarParaPix_NaoPendenteOuNaEntrega_Recusa()
+    {
+        var paga = Online();
+        paga.MarcarPaga("pay-1", 25m, "pix", Agora.AddMinutes(2));
+        var naEntrega = CobrancaPedido.CriarNaEntrega(Empresa, Pedido, 25m, Agora);
+
+        ((Action)(() => paga.ProrrogarParaPix(Agora.AddMinutes(60), Agora))).Should().Throw<RegraDeDominioVioladaException>();
+        ((Action)(() => naEntrega.ProrrogarParaPix(Agora.AddMinutes(60), Agora))).Should().Throw<RegraDeDominioVioladaException>();
+    }
+
+    [Fact]
     public void MarcarPaga_RegistraPagamentoEMetodo()
     {
         var c = Online();

@@ -17,6 +17,8 @@ public sealed class CobrancaPedidoConflitoException(string codigo, string mensag
     public const string FormaPixDireto = "forma_pix_direto";
     /// <summary>#1724-5: o pedido já tem valor recebido; itens mudam pela comanda (que confere a devolução), não pelo DELETE.</summary>
     public const string ValorRecebido = "valor_recebido";
+    /// <summary>Pix dinâmico do site: o pedido não está aguardando pagamento ou não tem cobrança online vigente.</summary>
+    public const string SemPix = "sem_pix";
 
     public string Codigo { get; } = codigo;
 }
