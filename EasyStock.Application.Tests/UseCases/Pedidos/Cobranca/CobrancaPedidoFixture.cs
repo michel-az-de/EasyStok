@@ -102,6 +102,7 @@ internal sealed class CobrancaPedidoFixture
         }
 
         PedidoRepo.GetByIdWithDetailsAsync(EmpresaId, Pedido.Id).Returns(Pedido);
+        PedidoRepo.GetByIdAsync(EmpresaId, Pedido.Id).Returns(Pedido);
         PedidoRepo.When(r => r.AddPagamentoAsync(Arg.Any<PedidoPagamento>()))
             .Do(ci => Pedido.Pagamentos.Add(ci.Arg<PedidoPagamento>()));
         PedidoRepo.When(r => r.AddEventoAsync(Arg.Any<PedidoEvento>()))

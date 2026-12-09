@@ -37,12 +37,15 @@ public class GerarPixDoPedidoUseCaseTests
         return (f, uc, chamadas);
     }
 
-    // Cobrança como o GerarCobranca cria: criada agora, expira em 30 min.
+    // Cobrança como o GerarCobranca cria: criada um minuto antes de Agora, expira em 30 min dela.
     private static CobrancaPedido NovaOnline(CobrancaPedidoFixture f) =>
         f.AdicionarOnline(expiraEm: Agora.AddMinutes(29));
 
+    // Prazo determinístico: CriadaEm (Agora - 1 min) + validade da cobrança (30) + 31 min.
+    private static readonly DateTime Prazo = Agora.AddMinutes(-1) + GerarCobrancaPedidoUseCase.Validade + TimeSpan.FromMinutes(31);
+
     [Fact]
-    public async Task PrimeiraChamada_ProrrogaParaAgoraMais31MinComChaveDaCobranca()
+    public async Task PrimeiraChamada_ProrrogaParaPrazoDaCriacaoComChaveDaCobranca()
     {
         var (f, uc, chamadas) = Montar();
         f.Relogio.Agora = Agora.AddMilliseconds(789);
@@ -50,22 +53,47 @@ public class GerarPixDoPedidoUseCaseTests
 
         var r = await uc.ExecuteAsync(Slug, f.Pedido.Id);
 
-        var prazo = Agora.AddMinutes(31);
-        r.Should().Be(new PixDoPedidoResult("00020126copia", "QkFTRTY0", prazo, cobranca.Valor));
+        r.Should().Be(new PixDoPedidoResult("00020126copia", "QkFTRTY0", Prazo, cobranca.Valor));
         var cmd = chamadas.Should().ContainSingle().Subject;
         cmd.IdempotencyKey.Should().Be($"pix-{cobranca.Id:N}");
-        cmd.ExpiraEm.Should().Be(prazo);
+        cmd.ExpiraEm.Should().Be(Prazo);
         cmd.Valor.Should().Be(cobranca.Valor);
         cmd.PedidoId.Should().Be(f.Pedido.Id);
         cmd.EmailPagador.Should().BeNull();
         cmd.Descricao.Should().Contain("Casa da Baba");
-        cobranca.ExpiraEm.Should().Be(prazo);
+        cobranca.ExpiraEm.Should().Be(Prazo);
+        (Prazo - f.Relogio.Agora).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMinutes(30));
         await f.PedidoRepo.Received(1).TravarAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>());
         await f.Uow.Received(1).CommitAsync();
     }
 
     [Fact]
-    public async Task SegundaChamada_ReusaOPrazoEAChave()
+    public async Task PrimeiraChamada_EstendeAPreferenciaDoCheckoutProAoMesmoPrazo()
+    {
+        var (f, uc, _) = Montar();
+        NovaOnline(f);
+
+        await uc.ExecuteAsync(Slug, f.Pedido.Id);
+
+        await f.MpClient.Received(1).ExpirarPreferenciaAsync("pref-antiga", Prazo, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task FalhaAoEstenderAPreferencia_SoLoga_ERespondeOPix()
+    {
+        var (f, uc, _) = Montar();
+        NovaOnline(f);
+        f.MpClient.ExpirarPreferenciaAsync(Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new HttpRequestException("500")));
+
+        var r = await uc.ExecuteAsync(Slug, f.Pedido.Id);
+
+        r.ExpiraEm.Should().Be(Prazo);
+        await f.Uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task SegundaChamada_ReusaOPrazoEAChaveSemReestenderAPreferencia()
     {
         var (f, uc, chamadas) = Montar();
         NovaOnline(f);
@@ -78,6 +106,32 @@ public class GerarPixDoPedidoUseCaseTests
         chamadas[1].Should().Be(chamadas[0]);
         segunda.ExpiraEm.Should().Be(primeira.ExpiraEm);
         await f.Uow.Received(1).CommitAsync();
+        await f.MpClient.Received(1).ExpirarPreferenciaAsync(Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task FalhaNoMpSeguidaDeNovaChamada_MandaOMesmoCorpoEAMesmaChave()
+    {
+        var (f, uc, chamadas) = Montar();
+        NovaOnline(f);
+        var falhas = 1;
+        f.MpClient.CriarPagamentoPixAsync(Arg.Any<CriarPixCommand>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var c = ci.Arg<CriarPixCommand>();
+                chamadas.Add(c);
+                if (falhas-- > 0) throw new TimeoutException("mp");
+                return new PixCriadoResult("pay-1", "00020126copia", "QkFTRTY0", c.ExpiraEm);
+            });
+
+        var falhou = () => uc.ExecuteAsync(Slug, f.Pedido.Id);
+        await falhou.Should().ThrowAsync<MercadoPagoIndisponivelException>();
+        f.Relogio.Agora = Agora.AddSeconds(40);
+        await uc.ExecuteAsync(Slug, f.Pedido.Id);
+
+        chamadas.Should().HaveCount(2);
+        chamadas[1].Should().Be(chamadas[0]);
+        chamadas[1].ExpiraEm.Should().Be(Prazo);
     }
 
     [Fact]

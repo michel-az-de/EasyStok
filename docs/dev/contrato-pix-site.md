@@ -17,20 +17,29 @@
 | 200 | Pix gerado (`Cache-Control: no-store`) | `{ copiaECola, qrCodeBase64, expiraEm, valor }` (`qrCodeBase64` é PNG) |
 | 404 | storefront inativo, token inválido ou pedido alheio | `ApiErrorResponse` |
 | 409 | pedido fora de `aguardando_pagamento` ou sem cobrança online pendente e não vencida | ProblemDetails, `code = PEDIDO_SEM_PIX` |
+| 429 | rate limit `public-post` excedido | resposta do limitador global |
 | 503 | Mercado Pago fora, timeout de 5 s, não configurado ou resposta sem QR | ProblemDetails, `code = MP_UNAVAILABLE` |
 
 ## Prazo
 
-O MP exige `date_of_expiration` de 30 min a 30 dias à frente e a cobrança nasce com 30 min. Na primeira chamada a
-cobrança é prorrogada para `agora + 31 min` (truncado a segundos), só depois do sucesso no MP. Nas chamadas seguintes o
-prazo é o `ExpiraEm` da cobrança, com o mesmo corpo e a mesma chave `X-Idempotency-Key = pix-{cobrancaId}`, então o MP
-devolve o mesmo pagamento. Falha no MP não grava nada. Sem migração.
+O MP exige `date_of_expiration` de 30 min a 30 dias à frente e a cobrança nasce com 30 min. O prazo é determinístico:
+`CriadaEm` (truncado a segundos) + 30 min de validade + 31 min, sempre pelo menos 30 min à frente enquanto a cobrança
+vale. Na primeira chamada a cobrança é prorrogada até ele (só depois do sucesso no MP) e a preferência do Checkout Pro
+(`ReferenciaExterna`) é estendida ao mesmo prazo por `ExpirarPreferenciaAsync`, best effort: a falha só loga. Toda
+chamada manda o mesmo corpo e a mesma chave `X-Idempotency-Key = pix-{cobrancaId}`, então o MP devolve o mesmo
+pagamento, inclusive depois de falha ou timeout. Falha no MP não grava nada. Sem migração.
 
 ## Baixa
 
 Nada novo: o webhook `payment` confirma qualquer pagamento cujo `external_reference` é o `PedidoId`
 (`ConfirmarPagamentoPedidoUseCase` confere valor e `collector_id`). Pix vencido chega `cancelled/expired` e só grava o
 motivo na cobrança.
+
+## Pix não é cancelado no MP
+
+O id do pagamento Pix (`v1/payments`) não é guardado, então cancelar o QR no MP no cancelamento, na reemissão por valor
+ou na troca de forma fica para a issue #3694. Consequências aceitas: pagamento tardio em
+pedido cancelado cai no estorno automático existente; pagamento com valor antigo cai no registro a menor.
 
 ## E-mail sintético
 
@@ -40,4 +49,4 @@ O MP exige `payer.email` e o guest não tem. O client monta `pedido-{8 hex do pe
 ## Fallback do site
 
 Em `409` ou `503` o site mostra o link de pagamento do Mercado Pago (`linkPagamento` da cobrança do pedido), que continua
-válido. O QR e o copia-e-cola não vão para log.
+válido e é estendido junto com o Pix. O QR e o copia-e-cola não vão para log.

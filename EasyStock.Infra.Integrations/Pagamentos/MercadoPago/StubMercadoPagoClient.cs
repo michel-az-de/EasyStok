@@ -1,4 +1,4 @@
-﻿using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using Microsoft.Extensions.Logging;
 

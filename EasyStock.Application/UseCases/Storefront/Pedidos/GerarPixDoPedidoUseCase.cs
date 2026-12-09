@@ -1,6 +1,7 @@
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Exceptions.Storefront;
 using EasyStock.Domain.Sales;
@@ -15,9 +16,11 @@ public sealed record PixDoPedidoResult(string CopiaECola, string QrCodeBase64, D
 /// Gera o Pix dinâmico do Mercado Pago para o pedido do site, sobre a cobrança online pendente. A baixa é do webhook
 /// <c>payment</c> (external_reference = PedidoId), que já confirma qualquer pagamento do pedido.
 /// <para>
-/// O MP exige validade do Pix de pelo menos 30 min e a cobrança nasce com 30: na primeira chamada ela é prorrogada
-/// para agora + 31 min (só depois do sucesso no MP). Nas seguintes o prazo é o da cobrança e a chave de idempotência
-/// é a mesma (<c>pix-{cobrancaId}</c>), então o MP devolve o mesmo pagamento.
+/// O MP exige validade do Pix de pelo menos 30 min e a cobrança nasce com 30. O prazo é determinístico:
+/// <c>CriadaEm</c> (truncado a segundos) + <see cref="GerarCobrancaPedidoUseCase.Validade"/> + 31 min, sempre pelo
+/// menos 30 min à frente enquanto a cobrança vale. Na primeira chamada a cobrança é prorrogada até ele (só depois do
+/// sucesso no MP) e a preferência do Checkout Pro é estendida junto (best effort). O corpo ao MP e a chave de
+/// idempotência (<c>pix-{cobrancaId}</c>) são idênticos em toda chamada, então o MP devolve o mesmo pagamento.
 /// </para>
 /// Sem Pix possível (pedido fora de AguardandoPagamento, sem cobrança online vigente): <see cref="CobrancaPedidoConflitoException"/>
 /// com <see cref="CobrancaPedidoConflitoException.SemPix"/>. Falha ou timeout (5 s) do MP:
@@ -56,7 +59,7 @@ public sealed class GerarPixDoPedidoUseCase(
     private async Task<PixDoPedidoResult> GerarAsync(Guid empresaId, string titulo, Guid pedidoId, CancellationToken ct)
     {
         var agora = relogio.GetUtcNow().UtcDateTime;
-        var pedido = await pedidoRepository.GetByIdWithDetailsAsync(empresaId, pedidoId);
+        var pedido = await pedidoRepository.GetByIdAsync(empresaId, pedidoId);
         var cobranca = pedido is { StatusEnum: StatusPedido.AguardandoPagamento }
             ? (await cobrancaRepository.ListarDoPedidoAsync(empresaId, pedidoId, ct))
                 .Where(c => c.EstaPendente && c.EhOnline && !c.Venceu(agora))
@@ -67,20 +70,22 @@ public sealed class GerarPixDoPedidoUseCase(
             throw new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.SemPix,
                 "O pedido não tem cobrança online vigente para gerar o Pix.");
 
-        var prorrogada = expiraAtual - cobranca.CriadaEm > GerarCobrancaPedidoUseCase.Validade + TimeSpan.FromSeconds(1);
-        var prazo = prorrogada
-            ? expiraAtual
-            : new DateTime(agora.Ticks - agora.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc) + PrazoDoPix;
+        var criada = cobranca.CriadaEm;
+        var prazo = new DateTime(criada.Ticks - criada.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc)
+            + GerarCobrancaPedidoUseCase.Validade + PrazoDoPix;
 
         var descricao = $"Pedido {CodigoCurto.De(pedidoId)}"
             + (string.IsNullOrWhiteSpace(titulo) ? string.Empty : $" · {titulo}");
         var pix = await CriarPixAsync(new CriarPixCommand(
             pedidoId, cobranca.Valor, descricao, null, prazo, $"pix-{cobranca.Id:N}"), ct);
 
-        if (!prorrogada)
+        if (expiraAtual < prazo)
         {
             cobranca.ProrrogarParaPix(prazo, agora);
             await unitOfWork.CommitAsync();
+            if (!string.IsNullOrWhiteSpace(cobranca.ReferenciaExterna))
+                await ExpiracaoPreferenciaMercadoPago.ExpirarAsync(
+                    () => mercadoPagoClient, cobranca.ReferenciaExterna, prazo, logger, ct);
         }
         return new PixDoPedidoResult(pix.CopiaECola, pix.QrCodeBase64, prazo, cobranca.Valor);
     }

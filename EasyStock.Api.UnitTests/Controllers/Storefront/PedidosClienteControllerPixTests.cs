@@ -1,3 +1,4 @@
+using EasyStock.TestHelpers;
 using EasyStock.Api.Controllers.Storefront;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -29,6 +30,8 @@ public sealed class PedidosClienteControllerPixTests
 
     private readonly IMercadoPagoClient _mp = Substitute.For<IMercadoPagoClient>();
     private readonly ICobrancaPedidoRepository _cobrancas = Substitute.For<ICobrancaPedidoRepository>();
+    private readonly IClienteSessionRepository _sessoes = Substitute.For<IClienteSessionRepository>();
+    private readonly IPedidoStorefrontRepository _pedidoStorefrontRepo = Substitute.For<IPedidoStorefrontRepository>();
     private readonly AcompanhamentoTokenService _tokens = new(
         new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["Acompanhamento:JwtSecret"] = new string('s', 40) }).Build(),
@@ -49,7 +52,7 @@ public sealed class PedidosClienteControllerPixTests
             Id = PedidoId, EmpresaId = EmpresaId, Status = StatusPedidoMapper.AguardandoPagamento,
             Total = Dinheiro.FromDecimal(25m), Origem = "storefront-guest", CriadoEm = agora, AlteradoEm = agora,
         };
-        var pedidoStorefrontRepo = Substitute.For<IPedidoStorefrontRepository>();
+        var pedidoStorefrontRepo = _pedidoStorefrontRepo;
         pedidoStorefrontRepo.GetByIdComItensAsync(PedidoId, Arg.Any<CancellationToken>()).Returns(pedido);
         var avaliacoes = Substitute.For<IPedidoAvaliacaoRepository>();
         avaliacoes.GetByPedidoIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
@@ -63,15 +66,17 @@ public sealed class PedidosClienteControllerPixTests
             NullLogger<ObterPedidoGuestUseCase>.Instance, _cobrancas);
 
         var pedidoRepo = Substitute.For<IPedidoRepository>();
-        pedidoRepo.GetByIdWithDetailsAsync(EmpresaId, PedidoId).Returns(pedido);
+        pedidoRepo.GetByIdAsync(EmpresaId, PedidoId).Returns(pedido);
         var uow = Substitute.For<IUnitOfWork>();
         uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<PixDoPedidoResult>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<Func<CancellationToken, Task<PixDoPedidoResult>>>()(ci.Arg<CancellationToken>()));
         _gerarPix = new GerarPixDoPedidoUseCase(storefrontRepo, pedidoRepo, _cobrancas, _mp, uow, TimeProvider.System,
             NullLogger<GerarPixDoPedidoUseCase>.Instance);
 
-        _controller = new PedidosClienteController(null!, null!, guest, _tokens, Substitute.For<IClienteSessionRepository>(),
-            TimeProvider.System)
+        var obter = new ObterPedidoClienteUseCase(storefrontRepo, pedidoStorefrontRepo, avaliacoes, vagas,
+            NullLogger<ObterPedidoClienteUseCase>.Instance, _cobrancas);
+
+        _controller = new PedidosClienteController(null!, obter, guest, _tokens, _sessoes, TimeProvider.System)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -153,5 +158,61 @@ public sealed class PedidosClienteControllerPixTests
         var r = await Chamar(null);
 
         r.Should().BeOfType<UnauthorizedObjectResult>();
+    }
+
+    private static readonly Guid ClienteId = Guid.NewGuid();
+
+    private ClienteSession ComCookieDeSessao(TimeProvider relogio)
+    {
+        var sessao = ClienteSession.Criar(ClienteId, EmpresaId, relogio);
+        _controller.ControllerContext.HttpContext.Request.Headers.Cookie = $"__Host-cdb_session={sessao.Id}";
+        _sessoes.GetByIdAsync(sessao.Id, Arg.Any<CancellationToken>()).Returns(sessao);
+        return sessao;
+    }
+
+    [Fact]
+    public async Task Logado_PedidoDeOutroCliente_404()
+    {
+        ComCobrancaOnline();
+        ComCookieDeSessao(TimeProvider.System);
+        _pedidoStorefrontRepo.ObterDoClienteAsync(EmpresaId, ClienteId, PedidoId, Arg.Any<CancellationToken>())
+            .Returns((PedidoEntity?)null);
+
+        var r = await Chamar(null);
+
+        r.Should().BeOfType<NotFoundObjectResult>();
+        await _mp.DidNotReceiveWithAnyArgs().CriarPagamentoPixAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Logado_SessaoExpirada_401()
+    {
+        var passado = new FakeTimeProvider(DateTimeOffset.UtcNow.AddDays(-60));
+        ComCookieDeSessao(passado);
+
+        var r = await Chamar(null);
+
+        r.Should().BeOfType<UnauthorizedObjectResult>();
+        await _mp.DidNotReceiveWithAnyArgs().CriarPagamentoPixAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Logado_PedidoDoCliente_200()
+    {
+        ComCobrancaOnline();
+        ComCookieDeSessao(TimeProvider.System);
+        var agora = DateTime.UtcNow;
+        _pedidoStorefrontRepo.ObterDoClienteAsync(EmpresaId, ClienteId, PedidoId, Arg.Any<CancellationToken>())
+            .Returns(new PedidoEntity
+            {
+                Id = PedidoId, EmpresaId = EmpresaId, ClienteId = ClienteId, Status = StatusPedidoMapper.AguardandoPagamento,
+                Total = Dinheiro.FromDecimal(25m), Origem = "storefront", CriadoEm = agora, AlteradoEm = agora,
+            });
+        _mp.CriarPagamentoPixAsync(Arg.Any<CriarPixCommand>(), Arg.Any<CancellationToken>())
+            .Returns(ci => new PixCriadoResult("1", "00020126x", "QkFTRTY0", ci.Arg<CriarPixCommand>().ExpiraEm));
+
+        var r = await Chamar(null);
+
+        r.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<PixDoPedidoResult>();
     }
 }
