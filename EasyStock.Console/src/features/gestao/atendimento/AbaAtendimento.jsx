@@ -13,6 +13,8 @@ import css from './abaAtendimento.module.css'
 import { PainelAssistente } from './PainelAssistente'
 import { ROTULOS } from '../../../dominio/rotulos'
 
+// Igual a ConfiguracaoAtendimento.FraseEsperaPadrao: o servidor não anexa a frase padrão (#3379).
+const FRASE_ESPERA_PADRAO = 'Um instante, a Casa já responde.'
 const TAMANHO_MENSAGEM = 500
 // #2792: limites que espelham o servidor; passar deles avisa no campo e trava o Salvar (sem `maxLength`).
 const TAMANHO_NOME_DONA = 60
@@ -241,6 +243,15 @@ function ConfiguracaoDoAtendimento() {
     [form.nomeDona, TAMANHO_NOME_DONA], [form.fraseFechoCanhoto, TAMANHO_FECHO_CANHOTO], [form.mensagemEscalada, TAMANHO_MENSAGEM],
     [form.mensagemEncaminhamento, TAMANHO_MENSAGEM], [form.modeloRetomadaNome, TAMANHO_MODELO_RETOMADA],
   )
+  // Prévia: o mesmo que SaudacaoAtendimento.Montar faz no primeiro contato (cliente ainda sem nome): {nome} sai
+  // vazio, {link} vira o link do cardápio e a frase de espera escrita pela loja vem depois. Nada mais é trocado.
+  const fraseEspera = form.fraseEspera?.trim()
+  const saudacaoMontada = (form.saudacaoPrimeiroContato ?? '').trim()
+    .replaceAll('{nome}', '')
+    .replaceAll('{link}', 'link do cardápio')
+  const previaSaudacao = fraseEspera && fraseEspera !== FRASE_ESPERA_PADRAO && saudacaoMontada.trim()
+    ? `${saudacaoMontada}\n\n${fraseEspera}`
+    : saudacaoMontada
 
   async function aoSalvar(evento) {
     evento.preventDefault()
@@ -270,6 +281,11 @@ function ConfiguracaoDoAtendimento() {
       <fieldset disabled={situacao.estado === 'salvando'} className={css.campos}>
         <div className={css.topo}>
           <h3 id="gestao-atend-config">Como o Assistente atende</h3>
+        </div>
+        <Pendencia visivel={pendente && situacao.estado !== 'salvando'} />
+        <div className={css.grupo}>
+          <h4 className={css.grupoTitulo}>Assistente ligado</h4>
+          {/* #1475: o backend lê este campo; desligado, o agente não responde e a conversa vai para a dona. */}
           <label className={css.chave}>
             <input
               type="checkbox"
@@ -277,104 +293,101 @@ function ConfiguracaoDoAtendimento() {
               aria-describedby="gestao-atend-config-efeito"
               onChange={mudar('ativo', (e) => e.target.checked)}
             />
-            Assistente ligado
+            Responder os clientes no WhatsApp
           </label>
+          <p id="gestao-atend-config-efeito" className={css.descricao}>
+            {form.ativo
+              ? 'Ele responde e chama você quando precisa. A mudança só vale depois de salvar.'
+              : 'As conversas ficam com você; a saudação continua automática. A mudança só vale depois de salvar.'}
+          </p>
         </div>
-        <Pendencia visivel={pendente && situacao.estado !== 'salvando'} />
-        {/* #1475: o backend lê este campo; desligado, o agente não responde e a conversa vai para a dona. */}
-        <p id="gestao-atend-config-efeito" className={css.descricao}>
-          {form.ativo
-            ? 'Responde no WhatsApp e chama você quando precisa. A mudança só vale depois de salvar.'
-            : 'As conversas vão para você; a saudação continua automática. A mudança só vale depois de salvar.'}
-        </p>
-        <CampoTexto
-          rotulo="Tom"
-          dica="Exemplos: acolhedor, direto, sem gírias."
-          value={form.tom}
-          required
-          onChange={mudar('tom')}
-        />
-        <CampoTexto
-          rotulo="Nome da dona"
-          dica="Como o robô chama você ao passar a conversa, por exemplo Michele. Na mensagem padrão, seu nome entra no lugar de a equipe."
-          value={form.nomeDona ?? ''}
-          limite={TAMANHO_NOME_DONA}
-          onChange={mudar('nomeDona')}
-        />
-        <CampoSelecao
-          rotulo="Sugestões"
-          opcoes={NIVEIS_DE_SUGESTAO}
-          value={form.nivelSugestao}
-          onChange={mudar('nivelSugestao')}
-        />
-        <CampoArea
-          rotulo="Saudação no primeiro contato"
-          value={form.saudacaoPrimeiroContato}
-          required
-          onChange={mudar('saudacaoPrimeiroContato')}
-        />
-        <CampoArea rotulo="Saudação para quem volta" value={form.saudacaoRetorno} required onChange={mudar('saudacaoRetorno')} />
-        <CampoArea
-          rotulo="Frase de espera"
-          dica="Enviada com a saudação, antes da resposta automática."
-          value={form.fraseEspera}
-          required
-          onChange={mudar('fraseEspera')}
-        />
-        <CampoTexto
-          rotulo="Frase de fecho do canhoto"
-          dica="Fecha a imagem do pedido que a cliente recebe quando paga, por exemplo Boa massa! Em branco, a imagem sai sem fecho."
-          value={form.fraseFechoCanhoto ?? ''}
-          limite={TAMANHO_FECHO_CANHOTO}
-          onChange={mudar('fraseFechoCanhoto')}
-        />
-        <CampoArea rotulo="Mensagem para endereço fora da área" value={form.mensagemForaArea} required onChange={mudar('mensagemForaArea')} />
-        <CampoArea
-          rotulo="Ao passar o cliente para a equipe"
-          dica="Enviada quando o cliente pede uma pessoa ou o Assistente não sabe responder. {nome} vira o primeiro nome e {dona}, o nome da dona."
-          value={form.mensagemEscalada ?? ''}
-          required
-          limite={TAMANHO_MENSAGEM}
-          onChange={mudar('mensagemEscalada')}
-        />
-        <CampoArea
-          rotulo="Ao encaminhar quem não é cliente"
-          dica="Fornecedor, orçamento ou assunto pessoal. O Assistente para de responder a pessoa até alguém devolver a conversa a ele. {nome} vira o primeiro nome."
-          value={form.mensagemEncaminhamento ?? ''}
-          required
-          limite={TAMANHO_MENSAGEM}
-          onChange={mudar('mensagemEncaminhamento')}
-        />
-        <CampoTexto
-          rotulo="Modelo de retomada (WhatsApp)"
-          dica={`Nome da ${ROTULOS.MENSAGEM_PADRAO} aprovada pela Meta, com uma variável: primeiro nome do cliente. Retoma o contato quando um envio é bloqueado pelo limite de 24 h. A mensagem pendente segue quando o cliente responder. Vazio desativa.`}
-          value={form.modeloRetomadaNome ?? ''}
-          limite={TAMANHO_MODELO_RETOMADA}
-          pattern="[a-z0-9_]+"
-          title="Use somente letras minúsculas, números e sublinhado (_). Deixe vazio para desativar a retomada."
-          onChange={mudar('modeloRetomadaNome')}
-        />
-        <div className={css.numeros}>
+        <div className={css.grupo}>
+          <h4 className={css.grupoTitulo}>Como ele fala</h4>
+          <p className={css.descricao}>São as palavras que o cliente lê no WhatsApp.</p>
           <CampoTexto
-            rotulo="Tempo extra de preparo (min)"
-            tipo="number"
-            min={0}
+            rotulo="Tom"
+            dica="Exemplos: acolhedor, direto, sem gírias."
+            value={form.tom}
             required
-            inputMode="numeric"
-            value={form.respiroMinutos}
-            onChange={mudar('respiroMinutos')}
+            onChange={mudar('tom')}
           />
           <CampoTexto
-            rotulo="Preparo padrão (min)"
-            tipo="number"
-            min={1}
-            required
-            inputMode="numeric"
-            value={form.tempoPreparoPadraoMinutos}
-            onChange={mudar('tempoPreparoPadraoMinutos')}
+            rotulo="Nome da dona"
+            dica="Como o cliente vai ver seu nome, por exemplo Michele. Entra só nas mensagens de quando o Assistente chama você, onde você escreve {dona}; a saudação não usa seu nome."
+            value={form.nomeDona ?? ''}
+            limite={TAMANHO_NOME_DONA}
+            onChange={mudar('nomeDona')}
           />
-          {/* #1427: um prazo só para a loja, todos os canais. Estourado, o
-              cartão pisca no Balcão; fora do expediente a contagem para. */}
+          <CampoArea
+            rotulo="Saudação no primeiro contato"
+            value={form.saudacaoPrimeiroContato}
+            required
+            onChange={mudar('saudacaoPrimeiroContato')}
+          />
+          <CampoArea rotulo="Saudação para quem volta" value={form.saudacaoRetorno} required onChange={mudar('saudacaoRetorno')} />
+          <CampoArea
+            rotulo="Frase de espera"
+            dica="Enviada com a saudação, antes da resposta automática."
+            value={form.fraseEspera}
+            required
+            onChange={mudar('fraseEspera')}
+          />
+          <CampoTexto
+            rotulo="Frase de fecho do canhoto"
+            dica="Fecha a imagem do pedido que a cliente recebe quando paga, por exemplo Boa massa! Em branco, a imagem sai sem fecho."
+            value={form.fraseFechoCanhoto ?? ''}
+            limite={TAMANHO_FECHO_CANHOTO}
+            onChange={mudar('fraseFechoCanhoto')}
+          />
+          <CampoArea rotulo="Mensagem para endereço fora da área" value={form.mensagemForaArea} required onChange={mudar('mensagemForaArea')} />
+          <div className={css.previa}>
+            <p className={css.previaTitulo}>Prévia</p>
+            <p className={css.bolha}>{previaSaudacao || 'Escreva a saudação para ver como ela chega ao cliente.'}</p>
+            <p className={css.descricao}>É o que o cliente lê no primeiro contato, quando a loja ainda não sabe o nome dele.</p>
+          </div>
+        </div>
+        <div className={css.grupo}>
+          <h4 className={css.grupoTitulo}>Quanto ele oferece</h4>
+          <p className={css.descricao}>
+            {form.nivelSugestao === 'Ativo'
+              ? 'Ele também sugere cardápio, adicionais e lembretes. Isso muda como ele vende.'
+              : 'Ele só responde o que o cliente perguntar.'}
+          </p>
+          <CampoSelecao
+            rotulo="Sugestões"
+            opcoes={NIVEIS_DE_SUGESTAO}
+            value={form.nivelSugestao}
+            onChange={mudar('nivelSugestao')}
+          />
+        </div>
+        <div className={css.grupo}>
+          <h4 className={css.grupoTitulo}>Quando chama você</h4>
+          <p className={css.descricao}>Mensagens e prazos que definem quando a conversa volta para a loja.</p>
+          <CampoArea
+            rotulo="Ao passar o cliente para a equipe"
+            dica="Enviada quando o cliente pede uma pessoa ou o Assistente não sabe responder. Escreva {nome} para o primeiro nome do cliente e {dona} para o seu (sem nome preenchido, sai a equipe)."
+            value={form.mensagemEscalada ?? ''}
+            required
+            limite={TAMANHO_MENSAGEM}
+            onChange={mudar('mensagemEscalada')}
+          />
+          <CampoArea
+            rotulo="Ao encaminhar quem não é cliente"
+            dica="Fornecedor, orçamento ou assunto pessoal. O Assistente fica em silêncio com essa pessoa até você devolver a conversa a ele. Escreva {nome} para o primeiro nome e {dona} para o seu (sem nome preenchido, sai a equipe)."
+            value={form.mensagemEncaminhamento ?? ''}
+            required
+            limite={TAMANHO_MENSAGEM}
+            onChange={mudar('mensagemEncaminhamento')}
+          />
+          <CampoTexto
+            rotulo="Modelo de retomada (WhatsApp)"
+            dica={`Nome da ${ROTULOS.MENSAGEM_PADRAO} aprovada pela Meta, com o primeiro nome do cliente. Reabre a conversa quando o WhatsApp bloqueia uma resposta depois de 24 h. A mensagem pendente segue quando o cliente responder. Vazio desliga.`}
+            value={form.modeloRetomadaNome ?? ''}
+            limite={TAMANHO_MODELO_RETOMADA}
+            pattern="[a-z0-9_]+"
+            title="Só letras minúsculas, números e _, sem espaço. Deixe vazio para desligar."
+            onChange={mudar('modeloRetomadaNome')}
+          />
           <CampoTexto
             rotulo="Prazo de primeira resposta (min)"
             dica="De 1 a 240 minutos. Ao vencer, a conversa ganha destaque. A contagem pausa fora do horário da loja."
@@ -386,6 +399,30 @@ function ConfiguracaoDoAtendimento() {
             value={form.slaRespostaMinutos ?? 5}
             onChange={mudar('slaRespostaMinutos')}
           />
+        </div>
+        <div className={css.grupo}>
+          <h4 className={css.grupoTitulo}>Horários e preparo</h4>
+          <p className={css.descricao}>Tempo que a cozinha precisa para cada pedido.</p>
+          <div className={css.numeros}>
+            <CampoTexto
+              rotulo="Tempo extra de preparo (min)"
+              tipo="number"
+              min={0}
+              required
+              inputMode="numeric"
+              value={form.respiroMinutos}
+              onChange={mudar('respiroMinutos')}
+            />
+            <CampoTexto
+              rotulo="Preparo padrão (min)"
+              tipo="number"
+              min={1}
+              required
+              inputMode="numeric"
+              value={form.tempoPreparoPadraoMinutos}
+              onChange={mudar('tempoPreparoPadraoMinutos')}
+            />
+          </div>
         </div>
         <div className={css.acoes}>
           <Botao variante="primario" tipo="submit" className={css.toque} disabled={!pendente || passaDoLimite || gravando || situacao.estado === 'salvando'} motivo={passaDoLimite ? 'Encurte os campos que passam do limite.' : undefined}>
