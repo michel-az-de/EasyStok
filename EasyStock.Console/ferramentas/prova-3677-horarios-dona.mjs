@@ -13,11 +13,17 @@ for (const grupo of ['Assistente ligado', 'Como ele fala', 'Quanto ele oferece',
   assert.match(jsx, new RegExp(`>${grupo}<|'${grupo}'|"${grupo}"`), `grupo ausente: ${grupo}`)
 }
 
-// Prévia do que o cliente lê, com o nome da dona e a saudação.
+// Prévia do que o cliente lê, montada como SaudacaoAtendimento.Montar no primeiro contato: {nome} sai vazio,
+// {link} vira o link, e nem {dona} nem "a equipe" são trocados (o servidor não troca, revisão da PR #3679).
 assert.match(jsx, /Prévia/, 'falta a prévia da mensagem')
+assert.match(jsx, /replaceAll\('\{nome\}', ''\)/, 'a prévia deve tirar {nome} como o servidor faz no primeiro contato')
+assert.match(jsx, /replaceAll\('\{link\}'/, 'a prévia deve trocar {link}')
+assert.equal(/replaceAll\('\{dona\}'|replaceAll\('a equipe'/.test(jsx), false, 'a prévia não pode trocar o que o servidor não troca')
+assert.match(jsx, /FRASE_ESPERA_PADRAO/, 'a prévia deve anexar só a frase de espera escrita pela loja')
 
-// Linguagem sem termo técnico nas dicas e rótulos novos. O rótulo e o `pattern` do campo de retomada são
-// contrato preso (prova-1653-configuracoes: props.rotulo e props.pattern), não texto visível: ficam de fora.
+// Linguagem sem termo técnico nas dicas e rótulos novos. Exceção conhecida e visível: o rótulo "Modelo de
+// retomada (WhatsApp)" e o `pattern` do campo são contrato da prova-1653-configuracoes (props.rotulo e
+// props.pattern); trocar o rótulo pede mudar aquela prova junto, fora desta PR.
 const visivel = jsx
   .replace('rotulo="Modelo de retomada (WhatsApp)"', '')
   .replace('pattern="[a-z0-9_]+"', '')

@@ -13,6 +13,8 @@ import css from './abaAtendimento.module.css'
 import { PainelAssistente } from './PainelAssistente'
 import { ROTULOS } from '../../../dominio/rotulos'
 
+// Igual a ConfiguracaoAtendimento.FraseEsperaPadrao: o servidor não anexa a frase padrão (#3379).
+const FRASE_ESPERA_PADRAO = 'Um instante, a Casa já responde.'
 const TAMANHO_MENSAGEM = 500
 // #2792: limites que espelham o servidor; passar deles avisa no campo e trava o Salvar (sem `maxLength`).
 const TAMANHO_NOME_DONA = 60
@@ -241,12 +243,15 @@ function ConfiguracaoDoAtendimento() {
     [form.nomeDona, TAMANHO_NOME_DONA], [form.fraseFechoCanhoto, TAMANHO_FECHO_CANHOTO], [form.mensagemEscalada, TAMANHO_MENSAGEM],
     [form.mensagemEncaminhamento, TAMANHO_MENSAGEM], [form.modeloRetomadaNome, TAMANHO_MODELO_RETOMADA],
   )
-  // Prévia: a saudação do primeiro contato com o nome da dona, lida dos campos do formulário (sem chamada à API).
-  const nomeDaDona = form.nomeDona?.trim()
-  const previaSaudacao = (form.saudacaoPrimeiroContato ?? '')
-    .replaceAll('{nome}', 'Ana')
-    .replaceAll('{dona}', nomeDaDona || 'a equipe')
-    .replaceAll('a equipe', nomeDaDona || 'a equipe')
+  // Prévia: o mesmo que SaudacaoAtendimento.Montar faz no primeiro contato (cliente ainda sem nome): {nome} sai
+  // vazio, {link} vira o link do cardápio e a frase de espera escrita pela loja vem depois. Nada mais é trocado.
+  const fraseEspera = form.fraseEspera?.trim()
+  const saudacaoMontada = (form.saudacaoPrimeiroContato ?? '')
+    .replaceAll('{nome}', '')
+    .replaceAll('{link}', 'link do cardápio')
+  const previaSaudacao = fraseEspera && fraseEspera !== FRASE_ESPERA_PADRAO && saudacaoMontada.trim()
+    ? `${saudacaoMontada}\n\n${fraseEspera}`
+    : saudacaoMontada
 
   async function aoSalvar(evento) {
     evento.preventDefault()
@@ -308,7 +313,7 @@ function ConfiguracaoDoAtendimento() {
           />
           <CampoTexto
             rotulo="Nome da dona"
-            dica="Como o cliente vai ver seu nome, por exemplo Michele. Entra na saudação no lugar de a equipe."
+            dica="Como o cliente vai ver seu nome, por exemplo Michele. O Assistente usa ao passar a conversa para você; nas mensagens abaixo, escreva {dona} onde quer seu nome."
             value={form.nomeDona ?? ''}
             limite={TAMANHO_NOME_DONA}
             onChange={mudar('nomeDona')}
@@ -338,7 +343,7 @@ function ConfiguracaoDoAtendimento() {
           <div className={css.previa}>
             <p className={css.previaTitulo}>Prévia</p>
             <p className={css.bolha}>{previaSaudacao || 'Escreva a saudação para ver como ela chega ao cliente.'}</p>
-            <p className={css.descricao}>É o que o cliente lê no primeiro contato. {"{nome}"} aparece como Ana, um exemplo.</p>
+            <p className={css.descricao}>É o que o cliente lê no primeiro contato, quando a loja ainda não sabe o nome dele.</p>
           </div>
         </div>
         <div className={css.grupo}>
@@ -360,7 +365,7 @@ function ConfiguracaoDoAtendimento() {
           <p className={css.descricao}>Mensagens e prazos que definem quando a conversa volta para a loja.</p>
           <CampoArea
             rotulo="Ao passar o cliente para a equipe"
-            dica="Enviada quando o cliente pede uma pessoa ou o Assistente não sabe responder. Escreva {nome} onde quer o primeiro nome do cliente."
+            dica="Enviada quando o cliente pede uma pessoa ou o Assistente não sabe responder. Escreva {nome} para o primeiro nome do cliente e {dona} para o seu."
             value={form.mensagemEscalada ?? ''}
             required
             limite={TAMANHO_MENSAGEM}
@@ -368,7 +373,7 @@ function ConfiguracaoDoAtendimento() {
           />
           <CampoArea
             rotulo="Ao encaminhar quem não é cliente"
-            dica="Fornecedor, orçamento ou assunto pessoal. O Assistente fica em silêncio com essa pessoa até você devolver a conversa a ele. Escreva {nome} para o primeiro nome."
+            dica="Fornecedor, orçamento ou assunto pessoal. O Assistente fica em silêncio com essa pessoa até você devolver a conversa a ele. Escreva {nome} para o primeiro nome e {dona} para o seu."
             value={form.mensagemEncaminhamento ?? ''}
             required
             limite={TAMANHO_MENSAGEM}
