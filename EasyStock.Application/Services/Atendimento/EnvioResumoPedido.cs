@@ -23,8 +23,7 @@ public sealed class EnvioResumoPedido(
     IWhatsAppCloudClient cloudClient,
     IConfiguration configuration,
     IRenderizadorResumoPedido? renderizador = null,
-    IFileStorage? armazenamento = null,
-    TimeProvider? relogio = null)
+    IFileStorage? armazenamento = null)
 {
     public enum Estado { Enviado, JaEnviado, Indisponivel, FalhouNoEnvio }
 
@@ -81,8 +80,9 @@ public sealed class EnvioResumoPedido(
         }
         contexto.RegistrarEnvio();
 
-        // Hora do envio, não do início do turno: um "sim" recebido durante o turno não conta como ok ao resumo.
-        var enviadaEm = (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        // O histórico ordena por EnviadaEm e desempata por Id (aleatório). O texto do modelo sai com o início do turno,
+        // então o resumo fica um milissegundo antes: sem empate, ele sempre aparece antes do "confira o resumo acima".
+        var enviadaEm = contexto.Agora.AddMilliseconds(-1);
         if (conversa.EstaAberta) conversa.RegistrarSaida(enviadaEm);
         await conversaRepository.AddMensagemAsync(
             Mensagem.Saida(contexto.EmpresaId, conversa.Id, AutorMensagem.Agente, enviadaEm,

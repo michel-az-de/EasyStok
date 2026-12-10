@@ -329,6 +329,45 @@ public partial class AgenteAtendimentoServiceTests
         await _unitOfWork.Received().CommitAsync();
     }
 
+    [Fact]
+    public async Task ResumoSaiAntesDoTextoNaOrdemDoHistorico()
+    {
+        _situacaoNoBanco = SituacaoConversa.Automatica;
+        var pedido = PedidoDeTeste();
+        _pedidos.GetByIdWithDetailsAsync(_empresaId, pedido.Id).Returns(pedido);
+        var saidas = CapturarSaidas();
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
+            .Returns(UsoFerramenta("criar_pedido"), Texto("Confira o resumo acima."));
+
+        await CriarServicoComResumo(Ferramenta("criar_pedido", ci => CriadoCom(ci, pedido))).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        // O repositório ordena o histórico por EnviadaEm: o resumo tem de vir estritamente antes do texto, sem empate.
+        var historico = saidas.OrderBy(m => m.EnviadaEm).ToList();
+        historico.Should().HaveCount(2);
+        historico[0].TipoConteudo.Should().Be(TipoConteudoMensagem.Imagem);
+        historico[1].Texto.Should().Be("Confira o resumo acima.");
+        historico[0].EnviadaEm.Should().BeBefore(historico[1].EnviadaEm);
+    }
+
+    [Fact]
+    public async Task ErroAoGravarOResumoJaEnviadoNaoInterrompeOTurno()
+    {
+        _situacaoNoBanco = SituacaoConversa.Automatica;
+        var pedido = PedidoDeTeste();
+        _pedidos.GetByIdWithDetailsAsync(_empresaId, pedido.Id).Returns(pedido);
+        _conversaRepository.AddMensagemAsync(Arg.Is<Mensagem>(m => m.TipoConteudo == TipoConteudoMensagem.Imagem), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("banco fora depois do envio"));
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
+            .Returns(UsoFerramenta("criar_pedido"), Texto("Confira o resumo que te mandei."));
+
+        var resultado = await CriarServicoComResumo(Ferramenta("criar_pedido", ci => CriadoCom(ci, pedido)))
+            .ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        resultado.Respondeu.Should().BeTrue();
+        TurnoGravado().Desfecho.Should().NotBe(DesfechoTurnoAgente.Interrompido);
+        await _unitOfWork.Received().CommitAsync();
+    }
+
     private static string CriadoCom(NSubstitute.Core.CallInfo ci, Pedido pedido)
     {
         ci.Arg<ContextoTurnoAgente>().RegistrarPedidoCriado(pedido.Id);
