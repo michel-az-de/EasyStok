@@ -21,7 +21,7 @@ public sealed record GeracaoPix(PixDoPedidoResult Resultado, string? Preferencia
 /// <para>
 /// O MP exige validade do Pix de pelo menos 30 min e a cobrança nasce com 30. O prazo é determinístico:
 /// <c>CriadaEm</c> (truncado a segundos) + <see cref="GerarCobrancaPedidoUseCase.Validade"/> + 31 min, sempre pelo
-/// menos 30 min à frente enquanto a cobrança vale. Na primeira chamada a cobrança é prorrogada até ele (só depois do
+/// menos 30 min à frente na primeira chamada. Na primeira chamada a cobrança é prorrogada até ele (só depois do
 /// sucesso no MP, no commit da transação) e a preferência do Checkout Pro é estendida junto, após o commit real (best
 /// effort). O corpo ao MP e a chave de idempotência (<c>pix-{cobrancaId}</c>) são idênticos em toda chamada; depois da
 /// prorrogação o reuso depende de o MP devolver a resposta guardada para essa chave. Se ele revalidar, a chamada vira
@@ -60,9 +60,10 @@ public sealed class GerarPixDoPedidoUseCase(
             return await GerarAsync(storefront.EmpresaId, storefront.TituloPublico, pedidoId, token);
         }, ct);
 
+        // Depois do commit, sem o ct da requisição: fechar a aba não pode cancelar a extensão e deixar o link vencido.
         if (geracao.PreferenciaAExpirar is { } preferencia)
             await ExpiracaoPreferenciaMercadoPago.ExpirarAsync(
-                () => mercadoPagoClient, preferencia, geracao.Resultado.ExpiraEm, logger, ct);
+                () => mercadoPagoClient, preferencia, geracao.Resultado.ExpiraEm, logger, CancellationToken.None);
         return geracao.Resultado;
     }
 

@@ -23,12 +23,12 @@
 ## Prazo
 
 O MP exige `date_of_expiration` de 30 min a 30 dias à frente e a cobrança nasce com 30 min. O prazo é determinístico:
-`CriadaEm` (truncado a segundos) + 30 min de validade + 31 min, sempre pelo menos 30 min à frente enquanto a cobrança
-vale. Na primeira chamada a cobrança é prorrogada até ele (só depois do sucesso no MP) e a preferência do Checkout Pro
+`CriadaEm` (truncado a segundos) + 30 min de validade + 31 min, sempre pelo menos 30 min à frente na primeira chamada.
+Na primeira chamada a cobrança é prorrogada até ele (só depois do sucesso no MP) e a preferência do Checkout Pro
 (`ReferenciaExterna`) é estendida ao mesmo prazo por `ExpirarPreferenciaAsync` depois do commit real, best effort: a
-falha só loga. Toda chamada manda o mesmo corpo e a mesma chave `X-Idempotency-Key = pix-{cobrancaId}`. Depois da
-prorrogação, o reuso depende de o MP devolver a resposta guardada para essa chave, também após falha ou timeout; se ele
-revalidar, a chamada vira 503 e o site cai no link. Falha no MP não grava nada. Sem migração.
+falha só loga. Toda chamada manda o mesmo corpo e a mesma chave `X-Idempotency-Key = pix-{cobrancaId}`. Depois de uma
+prorrogação bem-sucedida, a chamada seguinte reusa o prazo e depende de o MP devolver a resposta guardada para essa
+chave; se ele revalidar, a chamada vira 503 e o site cai no link. Falha no MP não grava nada. Sem migração.
 
 ## Baixa
 
