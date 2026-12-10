@@ -1,13 +1,17 @@
 using System.Text.Json;
+using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Application.Tests.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Sales;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute.ExceptionExtensions;
 
 namespace EasyStock.Application.Tests.Services.Atendimento.Ferramentas;
@@ -69,6 +73,26 @@ public class EnviarLinkPagamentoFerramentaTests
                     TipoConteudoMensagem.Texto, "ok, pode mandar", "wamid.ok"));
         }
 
+        /// <summary>A janela real do repositório: só o que chegou depois do cursor (EnviadaEm &gt; cursor).</summary>
+        public void JanelaDoRepositorio() =>
+            Cobranca.ConversaRepo.ListarMensagensDepoisAsync(Cobranca.EmpresaId, Conversa.Id, Arg.Any<DateTime?>(),
+                    Arg.Any<int>(), Arg.Any<CancellationToken>())
+                .Returns(ci => (IReadOnlyList<Mensagem>)Mensagens
+                    .Where(m => ci.ArgAt<DateTime?>(2) is not { } cursor || m.EnviadaEm > cursor).ToList());
+
+        /// <summary>O resumo sai pelo código (EnvioResumoPedido, canal do site) no instante <paramref name="em"/>.</summary>
+        public async Task EnviarResumoPeloCodigoEm(DateTime em)
+        {
+            Cobranca.ConversaRepo.AddMensagemAsync(Arg.Do<Mensagem>(Mensagens.Add), Arg.Any<CancellationToken>())
+                .Returns(Task.CompletedTask);
+            var envio = new EnvioResumoPedido(Cobranca.PedidoRepo, Substitute.For<IStorefrontRepository>(), Cobranca.ConversaRepo,
+                Substitute.For<IWhatsAppCloudClient>(), new ConfigurationBuilder().Build(), relogio: new FakeTimeProvider(em));
+            await envio.EnviarAsync(new ContextoTurnoAgente(Cobranca.EmpresaId, Conversa, Agora), Cobranca.Pedido, default);
+        }
+
+        public void EntradaDoCliente(DateTime em, string texto) =>
+            Mensagens.Add(Mensagem.Entrada(Cobranca.EmpresaId, Conversa.Id, em, TipoConteudoMensagem.Texto, texto, "wamid." + em.Ticks));
+
         public ContextoTurnoAgente Contexto { get; private set; } = null!;
 
         public async Task<JsonElement> ExecutarComEntradaAsync(object entrada)
@@ -123,6 +147,37 @@ public class EnviarLinkPagamentoFerramentaTests
         resultado.GetProperty("linkGerado").GetBoolean().Should().BeTrue();
         c.Cobranca.Cobrancas.Should().ContainSingle().Which.ConversaId.Should().Be(c.Conversa.Id);
         c.Contexto.RespostaVerificada.Should().Contain("https://mp.test/pref-1").And.Contain("R$ 25,00").And.Contain("Pix");
+    }
+
+    [Fact]
+    public async Task LlmLento_PedidoNascidoDepoisDoInicioDoTurno_OResumoDoCodigoFicaNaJanelaEOOkLibera()
+    {
+        // Pedido criado 5 s depois do início do turno (LLM lento). O resumo grava a hora real do envio, não a do turno.
+        var c = new Cenario(CanalConversa.ChatSite);
+        c.Cobranca.Pedido.CriadoEm = Agora.AddSeconds(5);
+        c.JanelaDoRepositorio();
+        await c.EnviarResumoPeloCodigoEm(Agora.AddSeconds(6));
+        c.EntradaDoCliente(Agora.AddSeconds(7), "ok, pode mandar");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("linkGerado").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task EntradaDoClienteDuranteOTurno_NaoContaComoOkDoResumo()
+    {
+        // O cliente escreveu enquanto o turno rodava, antes de ver o resumo: não é o ok dele.
+        var c = new Cenario(CanalConversa.ChatSite);
+        c.Cobranca.Pedido.CriadoEm = Agora;
+        c.JanelaDoRepositorio();
+        c.EntradaDoCliente(Agora.AddSeconds(3), "quero lasanha");
+        await c.EnviarResumoPeloCodigoEm(Agora.AddSeconds(6));
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("aguardando_ok");
+        c.Cobranca.Preferencias.Should().BeEmpty();
     }
 
     [Fact]

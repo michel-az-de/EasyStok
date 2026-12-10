@@ -60,6 +60,8 @@ internal sealed class FinalizacaoDoTurno(
         var resumoDoCodigo = concluiu && motivoEscalada is null && conversa.Situacao == SituacaoConversa.Automatica
             && await EnviarResumoDoCodigoAsync(contexto, ct);
         if (resumoDoCodigo) respondeu = true;
+        // #3700: o resumo saiu com a hora real do envio; a fala do modelo vem depois dele no histórico, sem empate.
+        if (contexto.UltimoEnvioEm is { } ultimoEnvio) gravacao.AvancarAgoraPara(ultimoEnvio.AddMilliseconds(1));
         // O resumo que saiu pelo código conta como feito: a guarda não barra o texto que diz "mandei o resumo".
         var ferramentasOk = geracao.Consumo?.Ferramentas.Where(f => f.Ok).Select(f => f.Nome);
         if (resumoDoCodigo) ferramentasOk = (ferramentasOk ?? Enumerable.Empty<string>()).Append("enviar_resumo_pedido");

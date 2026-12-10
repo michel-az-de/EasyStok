@@ -23,7 +23,8 @@ public sealed class EnvioResumoPedido(
     IWhatsAppCloudClient cloudClient,
     IConfiguration configuration,
     IRenderizadorResumoPedido? renderizador = null,
-    IFileStorage? armazenamento = null)
+    IFileStorage? armazenamento = null,
+    TimeProvider? relogio = null)
 {
     public enum Estado { Enviado, JaEnviado, Indisponivel, FalhouNoEnvio }
 
@@ -53,8 +54,9 @@ public sealed class EnvioResumoPedido(
         if (noSite)
         {
             // Sem imagem no site: o mesmo resumo em texto. Começa pelo código do pedido, que enviar_link_pagamento procura.
-            await SaidaDoChatSite.GravarTextoAsync(contexto, conversaRepository, ResumoPedidoAtendimento.TextoCompleto(resumo, pedido.Id), ct);
-            contexto.RegistrarEnvio();
+            var enviadaEmSite = HoraDoEnvio();
+            await SaidaDoChatSite.GravarTextoAsync(contexto, conversaRepository, ResumoPedidoAtendimento.TextoCompleto(resumo, pedido.Id), ct, enviadaEmSite);
+            contexto.RegistrarEnvio(enviadaEmSite);
             return Estado.Enviado;
         }
 
@@ -78,11 +80,12 @@ public sealed class EnvioResumoPedido(
             contexto.RegistrarFalhaDeFerramenta();
             return Estado.FalhouNoEnvio;
         }
-        contexto.RegistrarEnvio();
 
-        // O histórico ordena por EnviadaEm e desempata por Id (aleatório). O texto do modelo sai com o início do turno,
-        // então o resumo fica um milissegundo antes: sem empate, ele sempre aparece antes do "confira o resumo acima".
-        var enviadaEm = contexto.Agora.AddMilliseconds(-1);
+        // A hora real do envio: enviar_link_pagamento procura o resumo depois de Pedido.CriadoEm (que nasce depois do início
+        // do turno, com a chamada ao LLM), e a entrada do cliente gravada durante o turno é anterior ao resumo.
+        // O texto do modelo sai depois dele (FinalizacaoDoTurno), então o histórico não empata.
+        var enviadaEm = HoraDoEnvio();
+        contexto.RegistrarEnvio(enviadaEm);
         if (conversa.EstaAberta) conversa.RegistrarSaida(enviadaEm);
         await conversaRepository.AddMensagemAsync(
             Mensagem.Saida(contexto.EmpresaId, conversa.Id, AutorMensagem.Agente, enviadaEm,
@@ -90,4 +93,6 @@ public sealed class EnvioResumoPedido(
         await contexto.GravarSaidaAsync(ct);
         return Estado.Enviado;
     }
+
+    private DateTime HoraDoEnvio() => (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 }
