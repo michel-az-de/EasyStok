@@ -52,6 +52,17 @@ public sealed class EnviarLinkPagamentoFerramenta(
             return Recusa("resumo_nao_enviado", "Peça o ok do cliente ao resumo do pedido antes do link; se o resumo não chegou, use enviar_resumo_pedido para reenviar.");
         if (!mensagens.Any(m => m.Direcao == DirecaoMensagem.Entrada && m.EnviadaEm > resumo.EnviadaEm))
             return Recusa("aguardando_ok", "O resumo já foi mandado. Espere o cliente confirmar; o link sai depois do ok.");
+        // #3449: o link sai depois de um ok claro ao resumo e sem pedido de mudança depois dele.
+        var respostasDoCliente = mensagens
+            .Where(m => m.Direcao == DirecaoMensagem.Entrada && m.EnviadaEm > resumo.EnviadaEm)
+            .OrderBy(m => m.EnviadaEm)
+            .Select(m => m.Transcricao ?? m.Texto)
+            .ToList();
+        var situacao = DetectorOkDoResumo.Situacao(respostasDoCliente);
+        if (situacao != SituacaoResumo.Confirmado)
+            return Recusa("aguardando_ok", situacao == SituacaoResumo.PediuMudanca
+                ? "O cliente pediu mudança depois do resumo. Ajuste o pedido e mande um resumo novo antes do link."
+                : "O cliente ainda não confirmou o resumo de forma clara. Pergunte direto: posso mandar o link de pagamento?");
 
         CobrancaPedidoResult cobranca;
         try
