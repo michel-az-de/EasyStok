@@ -79,7 +79,7 @@ public class EnviarFotoProdutoFerramentaTests
         }
 
         public Task<string> EnviarDoPratoAsync(string texto) =>
-            _ferramenta.EnviarDoPratoPerguntadoAsync(NovoContexto(), [texto]);
+            _ferramenta.EnviarDoPratoPerguntadoAsync(NovoContexto(), texto);
     }
 
     // #3449: o nome do prato na pergunta manda a foto; o site não tem mídia e a conferência de mensagens barra a repetição.

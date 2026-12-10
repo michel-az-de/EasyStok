@@ -21,19 +21,26 @@ public partial class AgenteAtendimentoServiceTests
 {
     private const string UrlRavioli = "https://cdn.exemplo/files/cardapios/ravioli.jpg";
 
-    private EnviarFotoProdutoFerramenta FerramentaDeFotoComRavioli()
+    private EnviarFotoProdutoFerramenta FerramentaDeFotoComRavioli() => FerramentaDeFotoCom(("Ravioli de queijo", true));
+
+    /// <summary>Cardápio de teste: cada item visível, com ou sem foto de capa.</summary>
+    private EnviarFotoProdutoFerramenta FerramentaDeFotoCom(params (string Nome, bool ComFoto)[] itens)
     {
         var storefront = StorefrontEntity.Criar(_empresaId, "loja", "Loja", 0m);
         storefront.Ativar();
         var storefrontRepo = Substitute.For<IStorefrontRepository>();
         storefrontRepo.GetByEmpresaAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(storefront);
         storefrontRepo.GetBySlugAsync(storefront.Slug, Arg.Any<CancellationToken>()).Returns(storefront);
-        var item = CardapioItem.CriarAvulso(storefront.Id, "Ravioli de queijo", 30m);
-        item.TornarVisivel();
-        item.AdicionarFotoGaleria(UrlRavioli);
+        var cardapio = itens.Select(i =>
+        {
+            var item = CardapioItem.CriarAvulso(storefront.Id, i.Nome, 30m);
+            item.TornarVisivel();
+            if (i.ComFoto) item.AdicionarFotoGaleria(UrlRavioli);
+            return item;
+        }).ToList();
         var cardapioRepo = Substitute.For<ICardapioItemRepository>();
         cardapioRepo.GetVisiveisDoStorefrontAsync(storefront.Id, Arg.Any<CancellationToken>())
-            .Returns(_ => (IReadOnlyList<CardapioItem>)[item]);
+            .Returns(_ => (IReadOnlyList<CardapioItem>)cardapio);
         var listar = new ListarCardapioPublicoUseCase(storefrontRepo, cardapioRepo,
             Substitute.For<IItemEstoqueRepository>(), NullLogger<ListarCardapioPublicoUseCase>.Instance);
         var configuracao = new ConfigurationBuilder()
@@ -87,5 +94,76 @@ public partial class AgenteAtendimentoServiceTests
         await servico.ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         fotos.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task FerramentaDesligadaPelaLojaNaoMandaAFotoNemFalaDela()
+    {
+        var fotos = 0;
+        _cloudClient.EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { fotos++; return new EnvioWhatsAppResult("wamid.foto"); });
+        var configuracao = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
+        configuracao.Ativo = true;
+        configuracao.DefinirFerramentasDesligadas("[\"enviar_foto_produto\"]");
+        _configuracaoRepository.GetByEmpresaIdAsync(_empresaId).Returns(configuracao);
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(Texto("Ele leva queijo ricota."));
+        _historico.Clear();
+        PerguntaDoCliente("como é o ravioli?");
+
+        await CriarServico(FerramentaDeFotoComRavioli()).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        fotos.Should().Be(0);
+        _requisicoes[0].SystemVolatil.Should().NotContain("já saiu");
+    }
+
+    [Fact]
+    public async Task FalhaNoEnvioDaFotoNaoDerrubaOTurno()
+    {
+        var textos = 0;
+        _cloudClient.EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException<EnvioWhatsAppResult>(new InvalidOperationException("CDN fora")));
+        _cloudClient.When(c => c.EnviarTextoAsync(WaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()))
+            .Do(_ => textos++);
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(Texto("Ele leva queijo ricota."));
+        _historico.Clear();
+        PerguntaDoCliente("como é o ravioli?");
+
+        var resultado = await CriarServico(FerramentaDeFotoComRavioli()).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        resultado.Respondeu.Should().BeTrue();
+        resultado.Escalou.Should().BeFalse();
+        textos.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task SoAUltimaMensagemDoClienteContaParaAFoto()
+    {
+        var fotos = 0;
+        _cloudClient.EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { fotos++; return new EnvioWhatsAppResult("wamid.foto"); });
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(Texto("De nada!"));
+        _historico.Clear();
+        PerguntaDoCliente("como é o ravioli?");
+        PerguntaDoCliente("obrigado");
+
+        await CriarServico(FerramentaDeFotoComRavioli()).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        fotos.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ItemSemFotoTambemDisputaONomeAmbiguo()
+    {
+        var fotos = 0;
+        _cloudClient.EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { fotos++; return new EnvioWhatsAppResult("wamid.foto"); });
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(Texto("Temos duas de lasanha."));
+        _historico.Clear();
+        PerguntaDoCliente("como é a lasanha?");
+        var ferramenta = FerramentaDeFotoCom(("Lasanha bolonhesa", true), ("Lasanha quatro queijos", false));
+
+        await CriarServico(ferramenta).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        fotos.Should().Be(0);
     }
 }

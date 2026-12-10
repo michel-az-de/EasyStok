@@ -168,9 +168,8 @@ public sealed class AgenteAtendimentoService(
             par => (IFerramentaAgente)new FerramentaProtegida(par.Value, protecao));
 
         // #3449: prato perguntado pelo nome sai a foto antes do modelo, pela proteção do turno. O modelo é avisado para não oferecê-la.
-        var fotoDoPrato = _fotoDoPrato is null ? string.Empty
-            : await protecao.ExecutarAsync(token => _fotoDoPrato.EnviarDoPratoPerguntadoAsync(contexto, pendentes.Select(m => m.Texto), token), ct, gravar: false)
-                ?? string.Empty;
+        var fotoDoPrato = _fotoDoPrato is null || desligadas.Contains(_fotoDoPrato.Nome) ? string.Empty
+            : await FotoDoPratoAsync(_fotoDoPrato, contexto, protecao, pendentes[^1].Texto, ct);
 
         // #3287 (R5): o id do turno nasce antes das chamadas, para chamada_ia apontar para ele.
         var turnoId = Guid.NewGuid();
@@ -298,6 +297,22 @@ public sealed class AgenteAtendimentoService(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Agente: aviso em tempo real da retomada falhou na conversa {ConversaId}.", conversaId);
+        }
+    }
+
+    /// <summary>#3449: a foto é extra do turno. Falha no envio (Meta, CDN) vai ao log e o modelo responde do mesmo jeito.</summary>
+    private async Task<string> FotoDoPratoAsync(
+        EnviarFotoProdutoFerramenta foto, ContextoTurnoAgente contexto, ProtecaoVinculoTurno protecao, string? ultimaMensagem, CancellationToken ct)
+    {
+        try
+        {
+            return await protecao.ExecutarAsync(token => foto.EnviarDoPratoPerguntadoAsync(contexto, ultimaMensagem, token), ct, gravar: false)
+                ?? string.Empty;
+        }
+        catch (Exception erro) when (erro is not OperationCanceledException)
+        {
+            LogsDoAssistente.FotoDoPratoFalhou(logger, contexto.Conversa.Id, erro);
+            return string.Empty;
         }
     }
 

@@ -80,18 +80,21 @@ public sealed class EnviarFotoProdutoFerramenta(
     /// #3449: o cliente perguntou de um prato pelo nome. Manda a foto dele antes do modelo, uma vez por conversa (confere as
     /// mensagens gravadas). Devolve o nome do prato enviado, ou vazio. Site, turno no limite e nome ambíguo ficam de fora.
     /// </summary>
-    public async Task<string> EnviarDoPratoPerguntadoAsync(ContextoTurnoAgente contexto, IEnumerable<string?> textos, CancellationToken ct = default)
+    public async Task<string> EnviarDoPratoPerguntadoAsync(ContextoTurnoAgente contexto, string? ultimaMensagem, CancellationToken ct = default)
     {
+        // Texto puro antes de qualquer leitura: mensagem que não pergunta do prato não consulta o cardápio.
+        if (!DetectorPerguntaDeItem.EhPergunta(ultimaMensagem)) return string.Empty;
         if (SaidaDoChatSite.Eh(contexto.Conversa) || contexto.FotosEnviadas >= LimitePorTurno) return string.Empty;
 
         var storefront = await storefrontRepository.GetByEmpresaAsync(contexto.EmpresaId, ct);
         if (storefront is null || !storefront.Ativo) return string.Empty;
         var cardapio = await listarCardapio.ExecuteAsync(new ListarCardapioPublicoInput(storefront.Slug), ct);
-        var comFoto = cardapio.Itens.Where(i => i.Disponivel && !i.EmValidacao && MidiaPublica.Url(i.ImagemUrl, configuration) is not null).ToList();
+        var disponiveis = cardapio.Itens.Where(i => i.Disponivel && !i.EmValidacao).ToList();
 
-        var pergunta = string.Join(' ', textos.Where(t => !string.IsNullOrWhiteSpace(t)));
-        if (DetectorPerguntaDeItem.Encontrar(pergunta, comFoto.Select(i => (i.Id, i.Nome))) is not { } itemId) return string.Empty;
-        var item = comFoto.First(i => i.Id == itemId);
+        // Ambiguidade vale entre todos os disponíveis: item sem foto também disputa o nome. A foto é só do que casou.
+        if (DetectorPerguntaDeItem.Encontrar(ultimaMensagem, disponiveis.Select(i => (i.Id, i.Nome))) is not { } itemId) return string.Empty;
+        var item = disponiveis.First(i => i.Id == itemId);
+        if (MidiaPublica.Url(item.ImagemUrl, configuration) is null) return string.Empty;
         if (await JaMandouFotoAsync(contexto, item.Nome, ct)) return string.Empty;
 
         var antes = contexto.FotosEnviadas;

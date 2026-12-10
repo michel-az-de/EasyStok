@@ -13,6 +13,7 @@ public static partial class LogsDoAssistente
     public const int EventoGuardaBarrou = 31213;
     public const int EventoTurnoInterrompido = 31214;
     public const int EventoDicionarioDescartado = 31215;
+    public const int EventoFotoDoPratoFalhou = 31216;
 
     public const string CategoriaValor = "valor sem origem em ferramenta";
     public const string CategoriaOutra = "outro motivo";
@@ -54,6 +55,10 @@ public static partial class LogsDoAssistente
     [LoggerMessage(EventoDicionarioDescartado, LogLevel.Warning,
         "Assistente: dicionário da loja gravado não serve e ficou fora do turno da conversa {ConversaId}.")]
     public static partial void DicionarioDescartado(ILogger logger, Guid conversaId);
+
+    [LoggerMessage(EventoFotoDoPratoFalhou, LogLevel.Warning,
+        "Assistente: a foto do prato perguntado não saiu no turno da conversa {ConversaId}; o modelo respondeu sem ela.")]
+    public static partial void FotoDoPratoFalhou(ILogger logger, Guid conversaId, Exception erro);
 
     /// <summary>O motivo de valor carrega o número que o modelo escreveu; o log leva só a categoria.</summary>
     public static string CategoriaDaGuarda(string motivo) =>

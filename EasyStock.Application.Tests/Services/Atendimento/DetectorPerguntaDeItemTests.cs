@@ -2,7 +2,7 @@ using EasyStock.Application.Services.Atendimento;
 
 namespace EasyStock.Application.Tests.Services.Atendimento;
 
-/// <summary>#3449: pergunta sobre um prato pelo nome dispara a foto; pedido sem pergunta, nome ambíguo e item fora não.</summary>
+/// <summary>#3449: pergunta sobre um prato pelo nome dispara a foto; pedido, queixa, palavra comum e nome ambíguo não.</summary>
 public class DetectorPerguntaDeItemTests
 {
     private static readonly Guid Ravioli = Guid.NewGuid();
@@ -10,6 +10,7 @@ public class DetectorPerguntaDeItemTests
     private static readonly Guid Lasanha4Queijos = Guid.NewGuid();
     private static readonly Guid Pizza1 = Guid.NewGuid();
     private static readonly Guid Pizza2 = Guid.NewGuid();
+    private static readonly Guid TortaDaCasa = Guid.NewGuid();
 
     private static readonly (Guid Id, string Nome)[] Cardapio =
     [
@@ -33,6 +34,8 @@ public class DetectorPerguntaDeItemTests
     [InlineData("tem foto do ravioli?")]
     [InlineData("o que vem no ravioli?")]
     [InlineData("ravioli é bom?")]
+    [InlineData("qual o tamanho do ravioli?")]
+    [InlineData("o ravioli serve quantos?")]
     public void NomeParcialUnicoEmPerguntaCitaOItem(string texto) =>
         DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().Be(Ravioli);
 
@@ -45,8 +48,9 @@ public class DetectorPerguntaDeItemTests
     [Fact]
     public void NomeCompletoVenceNomeParcialMaisCurto()
     {
-        // "Lasanha" (parcial) e "Lasanha bolonhesa" (completo) casam; o mais longo é o único que vale.
-        DetectorPerguntaDeItem.Encontrar("tem foto da lasanha bolonhesa?", Cardapio).Should().Be(LasanhaBolonhesa);
+        // "Lasanha" (nome curto, casa por completo) e "Lasanha bolonhesa" casam; o de nome mais longo vale.
+        var itens = new[] { (Ravioli, "Lasanha"), (LasanhaBolonhesa, "Lasanha bolonhesa") };
+        DetectorPerguntaDeItem.Encontrar("tem foto da lasanha bolonhesa?", itens).Should().Be(LasanhaBolonhesa);
     }
 
     [Theory]
@@ -65,8 +69,27 @@ public class DetectorPerguntaDeItemTests
     [Theory]
     [InlineData("oi, tudo bem?")]
     [InlineData("qual o horário de funcionamento?")]
+    [InlineData("tem algo sem queijo?")]
+    [InlineData("entregam em casa?")]
     public void PerguntaSemNomeDeItemNaoDispara(string texto) =>
         DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().BeNull();
+
+    [Theory]
+    [InlineData("a lasanha bolonhesa veio fria?")]
+    [InlineData("por que o ravioli não veio no pedido?")]
+    [InlineData("quero 2 lasanhas bolonhesa, pode ser?")]
+    [InlineData("como é a lasanha bolonhesa que veio fria?")]
+    [InlineData("como é o ravioli, chegou errado?")]
+    [InlineData("tem foto do ravioli, faltou no pedido?")]
+    [InlineData("me vê o ravioli, como é?")]
+    public void QueixaOuPedidoNaoDispara(string texto) =>
+        DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().BeNull();
+
+    [Theory]
+    [InlineData("como é o queijo?")]
+    [InlineData("como é a casa?")]
+    public void PalavraComumDoNomeNaoCasa(string texto) =>
+        DetectorPerguntaDeItem.Encontrar(texto, [(Ravioli, "Ravioli de queijo"), (TortaDaCasa, "Torta da casa")]).Should().BeNull();
 
     [Fact]
     public void TextoVazioNaoDispara() =>
