@@ -79,8 +79,10 @@ public sealed partial class PedidoConversaConcorrenciaTests
             db.AtendimentoMensagens.Add(Mensagem.Saida(EmpresaId, conversa.Id, AutorMensagem.Agente, DateTime.UtcNow.AddMilliseconds(-50),
                 TipoConteudoMensagem.Imagem, ResumoPedidoAtendimento.Legenda(pedidoId), $"wamid.guard.resumo.{Guid.NewGuid():N}"));
         conversa.LiberarAutomatico(); conversa.RegistrarEntrada(DateTime.UtcNow);
+        // #3449: o link só sai depois de um ok claro ao resumo; "criar" e "criar_falha" simulam esse ok.
+        var textoDoCliente = caso is "criar" or "criar_falha" ? "ok" : "Mensagem sintética do cliente";
         db.AtendimentoMensagens.Add(Mensagem.Entrada(EmpresaId, conversa.Id, DateTime.UtcNow,
-            TipoConteudoMensagem.Texto, "Mensagem sintética do cliente", $"wamid.guard.in.{Guid.NewGuid():N}"));
+            TipoConteudoMensagem.Texto, textoDoCliente, $"wamid.guard.in.{Guid.NewGuid():N}"));
         await db.SaveChangesAsync();
         var consultar = new BlocoUsoFerramentaLlm("consulta", "consultar_pedido", JsonSerializer.SerializeToElement(new { pedido_id = pedidoId }));
         BlocoLlm[] ferramentas = caso switch
