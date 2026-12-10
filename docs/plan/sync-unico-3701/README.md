@@ -56,7 +56,7 @@ Regras:
   nova tentativa e abre chamado automático após 5 falhas (`sync.js:1053-1063`); o servidor de chamados agrupa o
   426 por aparelho para não gerar um chamado por tentativa.
 - **Agenda já vencida.** `pedido.criar` ou `pedido.reagendar` que chega com data passada é aceito, mantém a data
-  e recebe a marca "agenda vencida". O servidor deixa de apagar a data (`OrderLinker.cs:153` hoje apaga).
+  e recebe a marca "agenda vencida". O servidor deixa de apagar a data (`OrderLinker.cs:145-146` hoje apaga).
 
 ## 5. Descida: feed
 
@@ -70,8 +70,11 @@ registro ao responder.
   cru. Um teste procura essas chamadas e falha. As que existem hoje (`LoteRepository.cs:109,120`,
   `CaixaRepository.cs:120`) são convertidas na fase em que o tipo entra no feed. Migração de dado em tabela
   sincronizada grava a linha do feed no mesmo script.
-- **Numeração.** `seq` vem de uma linha contadora por empresa, travada até o commit. A ordem de confirmação é a
-  ordem dos números, então não existe número confirmado fora de ordem. O custo é gravação serializada por
+- **Numeração.** `seq` vem de uma linha contadora por empresa. A linha do feed é gravada sem número durante a
+  transação; o número é tirado no último passo antes do commit, quando a transação já travou tudo o que ia
+  travar. Assim a trava do contador nunca é segurada enquanto outro registro é disputado (sem deadlock com
+  caso de uso de vários SaveChanges) nem durante chamada externa. A ordem de confirmação é a ordem dos números,
+  então não existe número confirmado fora de ordem. O custo é gravação serializada por
   empresa, aceitável no volume da loja. Alternativa descartada: sequência global com filtro por transação mais
   antiga aberta (`xid8` e `pg_snapshot_xmin`), em que qualquer transação longa no banco congela o feed de todos.
 - **Leitura.** `GET /api/mobile/sync/feed?depois=N&limite=L` devolve as mudanças com `seq > N`, o estado atual
@@ -79,8 +82,14 @@ registro ao responder.
 - **Eco.** O feed inclui as mudanças causadas pelo próprio aparelho.
 - **Loja.** O feed é filtrado pela loja do aparelho (#2342). Registro sem loja desce para todos os aparelhos da
   empresa, como hoje (`SyncController.cs:507`).
-- **Saída de visibilidade.** Registro que deixa de ser visível ao aparelho (troca de loja, cancelado, entregue
-  que sai da janela) gera `remover`. A conferência usa o mesmo critério de visibilidade da primeira carga.
+- **Troca de loja.** Gera duas linhas: `remover` com a loja antiga e `upsert` com a nova. O aparelho da loja
+  antiga recebe a remoção.
+- **Cancelado.** Desce como `upsert` com o status cancelado, como hoje; o operador vê o cancelamento. Só fica
+  fora da primeira carga.
+- **Entregue que envelhece.** Passar dos 30 dias não é uma escrita e não gera linha. O aparelho aplica a mesma
+  janela localmente, com a data de referência que o servidor devolve em cada leitura.
+- **Conferência.** Aparelho e servidor calculam o resumo sobre o mesmo conjunto: registros não cancelados,
+  dentro da janela pela data de referência do servidor.
 - **RLS.** `sync_feed` nasce com `tenant_isolation`; a dedup global de comandos é a única leitura sob bypass
   (#2180, #3115).
 - **Primeira carga.** Aparelho novo recebe um retrato e o `seq` a partir do qual seguir, lidos no mesmo
@@ -120,7 +129,8 @@ mesmo campo tiver mudado, o comando é aplicado e o valor anterior fica em `pedi
 - **Convergência.** Simulador com dois aparelhos, Console e quedas de rede gera sequências aleatórias de
   comandos e exige que todos terminem iguais ao servidor. Semente registrada para reproduzir a falha.
 - **Ordem do feed.** Gravações simultâneas na mesma empresa: os números saem na ordem de confirmação e o leitor
-  não pula nenhuma (classe do #2477).
+  não pula nenhuma (classe do #2477). Inclui o caso de uso com vários SaveChanges na mesma transação, cruzado
+  com outro que disputa o mesmo pedido: nenhum deadlock.
 - **Contrato.** Os mesmos arquivos de exemplo validam o JavaScript do aparelho e o .NET.
 - **Idempotência.** Todo comando reenviado devolve o mesmo resultado, sem segundo efeito.
 - **Captura.** Teste de arquitetura falha se uma entidade sincronizada for gravada sem linha no feed.
