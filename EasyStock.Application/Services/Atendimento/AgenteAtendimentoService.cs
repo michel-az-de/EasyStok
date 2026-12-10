@@ -58,6 +58,9 @@ public sealed class AgenteAtendimentoService(
     private readonly IReadOnlyDictionary<string, IFerramentaAgente> _ferramentas =
         ferramentas.ToDictionary(f => f.Nome, StringComparer.Ordinal);
 
+    /// <summary>#3449: a foto do prato perguntado pelo nome, se a ferramenta de foto está registrada.</summary>
+    private readonly EnviarFotoProdutoFerramenta? _fotoDoPrato = ferramentas.OfType<EnviarFotoProdutoFerramenta>().FirstOrDefault();
+
     public const string MotivoAgenteDesligado = "agente desligado (LLM indisponível)";
     public const string MotivoAtendimentoAutomaticoDesligado = "atendimento automático desligado na configuração";
     public const string MotivoContatoDaEquipe = "contato da equipe que recebe os avisos: o robô não responde";
@@ -164,13 +167,18 @@ public sealed class AgenteAtendimentoService(
         var ferramentasProtegidas = _ferramentas.Where(par => !desligadas.Contains(par.Key)).ToDictionary(par => par.Key,
             par => (IFerramentaAgente)new FerramentaProtegida(par.Value, protecao));
 
+        // #3449: prato perguntado pelo nome sai a foto antes do modelo, pela proteção do turno. O modelo é avisado para não oferecê-la.
+        var fotoDoPrato = _fotoDoPrato is null || desligadas.Contains(_fotoDoPrato.Nome) ? string.Empty
+            : await FotoDoPratoAsync(_fotoDoPrato, contexto, protecao, pendentes[^1].Texto, ct);
+
         // #3287 (R5): o id do turno nasce antes das chamadas, para chamada_ia apontar para ele.
         var turnoId = Guid.NewGuid();
         var geracao = await GeracaoAgenteAtendimento.GerarAsync(
             llm, system.Estavel, mensagens, ferramentasProtegidas, contexto, MaximoIteracoes, logger, ct,
             modelos?.Value.DoTurno(configuracao.ModeloAgente), // S68: modelo da loja só se aprovado
             // #2862: data e dossiê fora do bloco cacheado. #3068: a orientação da retomada vai junto, só neste turno.
-            systemVolatil: system.Volatil + (entradaRetomada is null ? string.Empty : RetomadaDoAssistente.Orientacao(prazoRetomada)),
+            systemVolatil: system.Volatil + (entradaRetomada is null ? string.Empty : RetomadaDoAssistente.Orientacao(prazoRetomada))
+                + (fotoDoPrato.Length == 0 ? string.Empty : $"\n\nA foto de {fotoDoPrato} já foi enviada neste turno; não ofereça de novo."),
             turnoAgenteId: turnoId,
             // #3291 (R3): prazo do turno (relógio corrido, ferramentas incluídas) que só interrompe o modelo; ferramenta e envio terminam com o ct do serviço.
             prazoTotal: (prazoTurno?.Value ?? new PrazoDoTurnoAgenteOptions()).Prazo);
@@ -288,6 +296,22 @@ public sealed class AgenteAtendimentoService(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Agente: aviso em tempo real da retomada falhou na conversa {ConversaId}.", conversaId);
+        }
+    }
+
+    /// <summary>#3449: a foto é extra do turno. Falha no envio (Meta, CDN) vai ao log e o modelo responde do mesmo jeito.</summary>
+    private async Task<string> FotoDoPratoAsync(
+        EnviarFotoProdutoFerramenta foto, ContextoTurnoAgente contexto, ProtecaoVinculoTurno protecao, string? ultimaMensagem, CancellationToken ct)
+    {
+        try
+        {
+            return await protecao.ExecutarAsync(token => foto.EnviarDoPratoPerguntadoAsync(contexto, ultimaMensagem, token), ct, gravar: false)
+                ?? string.Empty;
+        }
+        catch (Exception erro) when (erro is not OperationCanceledException)
+        {
+            LogsDoAssistente.FotoDoPratoFalhou(logger, contexto.Conversa.Id, erro);
+            return string.Empty;
         }
     }
 

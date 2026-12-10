@@ -185,6 +185,8 @@ public static class GeracaoAgenteAtendimento
 
         for (var iteracao = 0; iteracao < maximoIteracoes; iteracao++)
         {
+            // A foto do prato (antes do laço) ou a ferramenta da volta anterior pode ter tirado a conversa da IA: sem chamada ao modelo.
+            if (contexto.Interrompido) return new GeracaoAgente(null, tokens, false, "o contexto da conversa mudou", consumo);
             // A ferramenta da volta anterior pode ter levado o turno além do prazo: sem outra chamada ao modelo.
             if (PrazoEstourou()) return SemPrazo();
 
