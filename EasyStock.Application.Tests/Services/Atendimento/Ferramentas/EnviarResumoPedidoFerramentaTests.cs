@@ -77,8 +77,8 @@ public class EnviarResumoPedidoFerramentaTests
                 Conversa.ExigirConferenciaCliente();
                 Conversa.DefinirPedidoEmAndamento(Pedido.Id);
             }
-            _ferramenta = new EnviarResumoPedidoFerramenta(pedidos, storefronts, conversas, Cloud, configuracao,
-                Renderizador, Armazenamento);
+            _ferramenta = new EnviarResumoPedidoFerramenta(pedidos, new EnvioResumoPedido(pedidos, storefronts, conversas, Cloud,
+                configuracao, Renderizador, Armazenamento));
         }
 
         private PedidoItem Item(string nome, decimal qtd, decimal preco, string? obs)

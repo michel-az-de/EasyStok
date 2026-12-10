@@ -44,7 +44,7 @@ public sealed class CriarPedidoFerramenta(
         "Cria o pedido do cliente desta conversa, ainda sem link de pagamento. Use os ids de consultar_cardapio. " +
         "Devolve pedido_id, itens, frete, total e entrega; se faltar janela ou endereço, devolve as opções para você " +
         "perguntar ao cliente. Para retirada na loja use modalidade retirada e horario_retirada (HH:mm): sem endereço e sem frete; " +
-        "sem janela de entrega; fora do horário de retirada devolve o erro com abre e fecha. Depois use enviar_resumo_pedido com o pedido_id.";
+        "sem janela de entrega; fora do horário de retirada devolve o erro com abre e fecha. O resumo sai sozinho para o cliente; peça o ok. Use enviar_resumo_pedido com o pedido_id só para reenviar o resumo de um pedido já criado.";
 
     public string SchemaJson => """
         {"type":"object","properties":{
@@ -177,6 +177,7 @@ public sealed class CriarPedidoFerramenta(
 
         // #3340: o pedido novo muda o que uma consulta da mesma volta descreveu; o status velho não sai no lugar do texto dele.
         contexto.LimparRespostaVerificada();
+        contexto.RegistrarPedidoCriado(reservado.Pedido.Id);
         return FerramentaJson.Serializar(new
         {
             pedido_id = reservado.Pedido.Id,
@@ -192,7 +193,7 @@ public sealed class CriarPedidoFerramenta(
             entrega = dataEntrega.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
             modalidade = retirada ? "retirada" : "entrega",
             horario_retirada = retirada ? Hora(horarioRetirada) : null,
-            orientacao = "Pedido criado, ainda sem link. Use enviar_resumo_pedido com este pedido_id e peça o ok do cliente; " +
+            orientacao = "Pedido criado, ainda sem link. O resumo já sai sozinho para o cliente: peça o ok; " +
                 "com o ok, use enviar_link_pagamento.",
         });
     }

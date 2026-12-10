@@ -41,6 +41,7 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped(sp => new Lazy<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>(() => sp.GetRequiredService<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>()));
         services.AddScoped<AvisoPedidoNaConversa>(); // #1991-1: o mesmo aviso no chat do site
         services.AddScoped<ResumoPedidoForaDaJanela>(); // #2871: resumo do pedido pela fila fora da janela de 24 h
+        services.AddScoped<EnvioResumoPedido>(); // #3449: o resumo sai pelo código quando criar_pedido monta o pedido
         services.AddScoped<ConversaWhatsAppDoCliente>(); // #1408/#2871: conversa do WhatsApp com cliente cadastrado
         services.AddScoped<AvisoEquipeNoAparelho>(); // #1807: avisos do Balcão no aparelho (Web Push)
         services.AddScoped<OptOutPorPalavra>();

@@ -15,7 +15,7 @@ namespace EasyStock.Application.Services.Atendimento;
 /// </summary>
 internal sealed class FinalizacaoDoTurno(
     IConversaRepository conversaRepository, IEscaladorConversa escalador, IWhatsAppCloudClient cloudClient,
-    IUnitOfWork unitOfWork, ITurnoAgenteRepository turnos, ILogger logger)
+    IUnitOfWork unitOfWork, ITurnoAgenteRepository turnos, ILogger logger, EnvioResumoPedido? envioResumo = null)
 {
     /// <summary>O turno que acabou: o que a orquestração já decidiu e o que o modelo devolveu.</summary>
     public sealed record Turno(
@@ -56,6 +56,16 @@ internal sealed class FinalizacaoDoTurno(
             .Any(m => m.Autor == AutorMensagem.Agente && m.Status != StatusMensagem.Falhou);
         var ultimaFalaDoRobo = entradaRetomada is null ? null : turno.Historico.LastOrDefault(m =>
             m.Autor == AutorMensagem.Agente && m.Status != StatusMensagem.Falhou)?.Texto;
+        // #3449: o pedido que o turno montou sai com o resumo pelo código, antes do texto do modelo; sem escalada, o modelo não precisa pedir.
+        var resumoDoCodigo = concluiu && motivoEscalada is null && conversa.Situacao == SituacaoConversa.Automatica
+            && await EnviarResumoDoCodigoAsync(contexto, ct);
+        if (resumoDoCodigo) respondeu = true;
+        // #3700: o resumo saiu com a hora real do envio; a fala do modelo vem depois dele no histórico, sem empate.
+        if (contexto.UltimoEnvioEm is { } ultimoEnvio) gravacao.AvancarAgoraPara(ultimoEnvio.AddMilliseconds(1));
+        // O resumo que saiu pelo código conta como feito: a guarda não barra o texto que diz "mandei o resumo".
+        var ferramentasOk = geracao.Consumo?.Ferramentas.Where(f => f.Ok).Select(f => f.Nome);
+        if (resumoDoCodigo) ferramentasOk = (ferramentasOk ?? Enumerable.Empty<string>()).Append("enviar_resumo_pedido");
+
         if (conversa.Situacao == SituacaoConversa.Assumida && !jaAvisado)
         {
             var aoContato = contexto.Encaminhou
@@ -85,7 +95,7 @@ internal sealed class FinalizacaoDoTurno(
                         contexto.ResultadosDasFerramentas,
                         turno.Ferramentas,
                         configuracao.NomeDona,
-                        geracao.Consumo?.Ferramentas.Where(f => f.Ok).Select(f => f.Nome));
+                        ferramentasOk);
                 if (concluiu && motivoEscalada is null && barrada is null)
                     respondeu = await EnviarRespostaAsync(gravacao, conversa, geracao.Texto!, ct) || respondeu;
                 else
@@ -159,6 +169,25 @@ internal sealed class FinalizacaoDoTurno(
             consumo.Modelo, consumo.TokensEntrada, consumo.TokensSaida, consumo.TokensCacheLido, consumo.CustoUsd,
             consumo.Ferramentas, consumo.Passos, desfecho, (int)Math.Min(turno.Cronometro.ElapsedMilliseconds, int.MaxValue), turno.Agora,
             motivo, turno.TurnoId), ct);
+    }
+
+    /// <summary>
+    /// #3449: o resumo do pedido que o turno montou. Falha no envio (banco ou WhatsApp) não derruba a finalização: o resumo
+    /// conta como não enviado e a ferramenta falhou, para a guarda barrar o texto que diz que mandou.
+    /// </summary>
+    private async Task<bool> EnviarResumoDoCodigoAsync(ContextoTurnoAgente contexto, CancellationToken ct)
+    {
+        if (envioResumo is null) return false;
+        try
+        {
+            return await envioResumo.EnviarDoPedidoCriadoAsync(contexto, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Agente de atendimento: falha ao enviar o resumo do pedido da conversa {ConversaId}.", contexto.Conversa.Id);
+            contexto.RegistrarFalhaDeFerramenta();
+            return false;
+        }
     }
 
     private async Task<bool> EnviarRespostaAsync(GravacaoSaidaTurno gravacao, Conversa conversa, string texto, CancellationToken ct)

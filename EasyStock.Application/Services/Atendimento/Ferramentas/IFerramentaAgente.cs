@@ -126,7 +126,21 @@ public sealed class ContextoTurnoAgente(Guid empresaId, Conversa conversa, DateT
     /// #2544: a ferramenta mandou algo ao cliente que não é a resposta (a foto do produto). O turno já respondeu, mas o
     /// texto do agente ainda sai depois, pela guarda.
     /// </summary>
-    public void RegistrarEnvio() => HouveEnvio = true;
+    public void RegistrarEnvio(DateTime? enviadaEm = null)
+    {
+        HouveEnvio = true;
+        if (enviadaEm is { } em && em > (UltimoEnvioEm ?? DateTime.MinValue)) UltimoEnvioEm = em;
+    }
+
+    /// <summary>
+    /// #3700: hora real do envio mais recente que tem relógio (o resumo do pedido). A fala do modelo do turno não sai antes dele.
+    /// </summary>
+    public DateTime? UltimoEnvioEm { get; private set; }
+
+    /// <summary>#3449: pedido que <c>criar_pedido</c> montou neste turno; o resumo dele sai pelo código, sem depender do modelo.</summary>
+    public Guid? PedidoCriadoNoTurno { get; private set; }
+
+    public void RegistrarPedidoCriado(Guid pedidoId) => PedidoCriadoNoTurno = pedidoId;
 
     /// <summary>#2544: fotos de produto mandadas neste turno, para o limite por turno.</summary>
     public int FotosEnviadas { get; private set; }
