@@ -49,7 +49,7 @@ internal sealed class FinalizacaoDoTurno(
         var respondeu = contexto.HouveEnvio;
         // #2249: o texto de cada ação é molde da loja; quem não é cliente recebe o de encaminhamento.
         var primeiroNome = NomesDeContato.PrimeiroNome(turno.Cliente?.Nome) ?? NomesDeContato.PrimeiroNome(conversa.ContatoNome);
-        var encaminhamento = MoldeMensagemContato.Preencher(configuracao.MoldeEscalada(conversa.MotivoEscalada ?? motivoEscalada), primeiroNome, configuracao.NomeDona);
+        var encaminhamento = MoldeMensagemContato.Preencher(configuracao.MoldeEscalada(conversa.MotivoEscalada ?? motivoEscalada, contexto.CategoriaEscalada), primeiroNome, configuracao.NomeDona);
         // #3068: no turno retomado o cliente já pode ter recebido o encaminhamento da escalada anterior; não se repete.
         var entradaRetomada = turno.EntradaRetomada;
         var jaAvisado = entradaRetomada is not null && turno.Historico.SkipWhile(m => m.Id != entradaRetomada.Id)
@@ -73,7 +73,7 @@ internal sealed class FinalizacaoDoTurno(
                 : encaminhamento;
             // #3663: o cliente escreveu de novo e o texto seria igual à última fala do robô: uma variante curta, nem repete nem cala.
             if (ultimaFalaDoRobo == aoContato)
-                aoContato = ConfiguracaoAtendimento.MensagemEscaladaRepetida;
+                aoContato = ConfiguracaoAtendimento.EscaladaRepetida(contexto.CategoriaEscalada);
             respondeu = await EnviarRespostaAsync(gravacao, conversa, aoContato, ct) || respondeu;
         }
         else if (conversa.Situacao == SituacaoConversa.Encerrada && contexto.RespostaVerificada is { Length: > 0 } despedida)

@@ -218,14 +218,32 @@ public partial class AgenteAtendimentoServiceTests
         await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
     }
 
+    // #3682: a variante curta também segue a categoria.
+    [Theory]
+    [InlineData("duvida_produto", "Continuo verificando com a cozinha.")]
+    [InlineData("dinheiro", "Continuo verificando isso para você.")]
+    public async Task Retomada_VarianteCurtaSegueACategoria(string categoria, string esperado)
+    {
+        EscaladaPeloRoboHa(AlemDoPrazo + TimeSpan.FromMinutes(1));
+        // A fala anterior do robô é o texto da própria categoria; só então o novo aviso seria idêntico.
+        _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Agente, Agora - AlemDoPrazo - TimeSpan.FromSeconds(30),
+            TipoConteudoMensagem.Texto, categoria == "duvida_produto" ? ConfiguracaoAtendimento.MensagemEscaladaCozinha : Encaminhamento, "wamid.out12"));
+        _historico.Add(Mensagem.Entrada(_empresaId, _conversa.Id, Agora - AlemDoPrazo, TipoConteudoMensagem.Texto,
+            "e então?", "wamid.in12"));
+
+        await RetomarComOModeloEscalando(categoria);
+
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, esperado, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
     /// <summary>O modelo insiste em passar para a equipe no turno retomado.</summary>
-    private Task<ResultadoTurnoAgente> RetomarComOModeloEscalando()
+    private Task<ResultadoTurnoAgente> RetomarComOModeloEscalando(string? categoria = null)
     {
         _situacaoNoBanco = SituacaoConversa.Automatica;
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
             .Do(_ => _conversa.Escalar(Agora, "dúvida sobre o pedido"));
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
-            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "dúvida sobre o pedido" }))], 1, 1));
+            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "dúvida sobre o pedido", categoria }))], 1, 1));
         return CriarServicoComRetomada(60, new EscalarParaDonaFerramenta(_escalador))
             .ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora, retomada: true);
     }

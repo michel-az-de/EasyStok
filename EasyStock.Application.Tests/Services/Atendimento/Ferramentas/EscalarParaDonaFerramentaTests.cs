@@ -1,5 +1,8 @@
+using System.Text.Json;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
+using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Tests.Services.Atendimento.Ferramentas;
 
@@ -12,5 +15,40 @@ public class EscalarParaDonaFerramentaTests
         var descricao = new EscalarParaDonaFerramenta(Substitute.For<IEscaladorConversa>()).Descricao;
 
         descricao.Should().NotContain("avise o cliente").And.NotContain("frase curta").And.Contain("sistema");
+    }
+
+    // #3682: a categoria é obrigatória e o enum é fechado no schema.
+    [Fact]
+    public void Schema_CategoriaObrigatoriaComEnumFechado()
+    {
+        using var schema = JsonDocument.Parse(new EscalarParaDonaFerramenta(Substitute.For<IEscaladorConversa>()).SchemaJson);
+
+        var categoria = schema.RootElement.GetProperty("properties").GetProperty("categoria");
+        categoria.GetProperty("enum").EnumerateArray().Select(e => e.GetString()).Should()
+            .Equal("duvida_produto", "outro", "pediu_pessoa", "dinheiro", "reclamacao");
+        schema.RootElement.GetProperty("required").EnumerateArray().Select(e => e.GetString()).Should().Contain(["motivo", "categoria"]);
+    }
+
+    [Theory]
+    [InlineData("duvida_produto", CategoriaEscalada.DuvidaProduto)]
+    [InlineData("outro", CategoriaEscalada.Outro)]
+    [InlineData("pediu_pessoa", CategoriaEscalada.PediuPessoa)]
+    [InlineData("dinheiro", CategoriaEscalada.Dinheiro)]
+    [InlineData("reclamacao", CategoriaEscalada.Reclamacao)]
+    [InlineData("inventada", CategoriaEscalada.Outro)]
+    [InlineData("", CategoriaEscalada.Outro)]
+    [InlineData(null, CategoriaEscalada.Outro)]
+    public async Task Executar_RegistraACategoria_EAusenteOuInvalidaViraOutro_EEscalaSempre(string? categoria, CategoriaEscalada esperada)
+    {
+        var escalador = Substitute.For<IEscaladorConversa>();
+        var conversa = Conversa.Abrir(Guid.NewGuid(), "5511999998888", DateTime.UtcNow);
+        var contexto = new ContextoTurnoAgente(conversa.EmpresaId, conversa, DateTime.UtcNow);
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "dúvida", categoria });
+
+        var retorno = await new EscalarParaDonaFerramenta(escalador).ExecutarAsync(contexto, entrada);
+
+        contexto.CategoriaEscalada.Should().Be(esperada);
+        retorno.Should().Contain("true");
+        await escalador.Received(1).EscalarAsync(conversa.EmpresaId, conversa, "dúvida", Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 }
