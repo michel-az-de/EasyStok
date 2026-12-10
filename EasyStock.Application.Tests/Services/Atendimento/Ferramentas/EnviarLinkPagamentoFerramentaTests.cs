@@ -62,11 +62,17 @@ public class EnviarLinkPagamentoFerramentaTests
 
         public void ResumoEnviado(bool clienteRespondeu)
         {
+            if (clienteRespondeu) ResumoSeguidoDe("ok, pode mandar");
+            else ResumoSeguidoDe(null);
+        }
+
+        public void ResumoSeguidoDe(string? respostaDoCliente)
+        {
             Mensagens.Add(Mensagem.Saida(Cobranca.EmpresaId, Conversa.Id, AutorMensagem.Agente, Agora.AddMinutes(-5),
                 TipoConteudoMensagem.Imagem, ResumoPedidoAtendimento.Legenda(Cobranca.Pedido.Id), "wamid.resumo"));
-            if (clienteRespondeu)
+            if (respostaDoCliente is not null)
                 Mensagens.Add(Mensagem.Entrada(Cobranca.EmpresaId, Conversa.Id, Agora.AddMinutes(-1),
-                    TipoConteudoMensagem.Texto, "ok, pode mandar", "wamid.ok"));
+                    TipoConteudoMensagem.Texto, respostaDoCliente, "wamid.resposta"));
         }
 
         public ContextoTurnoAgente Contexto { get; private set; } = null!;
@@ -110,6 +116,31 @@ public class EnviarLinkPagamentoFerramentaTests
 
         resultado.GetProperty("motivo").GetString().Should().Be("aguardando_ok");
         c.Cobranca.Preferencias.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ResumoSeguidoDeOi_ContinuaAguardandoOk()
+    {
+        var c = new Cenario();
+        c.ResumoSeguidoDe("oi");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("aguardando_ok");
+        c.Cobranca.Preferencias.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ResumoSeguidoDeNao_NaoGeraLink()
+    {
+        var c = new Cenario();
+        c.ResumoSeguidoDe("não");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("aguardando_ok");
+        c.Cobranca.Preferencias.Should().BeEmpty();
+        c.Contexto.RespostaVerificada.Should().BeNull();
     }
 
     [Fact]

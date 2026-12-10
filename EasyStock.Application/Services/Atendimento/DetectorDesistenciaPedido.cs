@@ -27,7 +27,7 @@ public static class DetectorDesistenciaPedido
         return Padroes.Any(padrao => padrao.IsMatch(normalizado));
     }
 
-    private static string Normalizar(string texto)
+    internal static string Normalizar(string texto)
     {
         var semAcento = new StringBuilder(texto.Length);
         foreach (var c in texto.Normalize(NormalizationForm.FormD))
