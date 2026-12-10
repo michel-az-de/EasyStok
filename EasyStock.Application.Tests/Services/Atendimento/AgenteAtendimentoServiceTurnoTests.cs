@@ -1,7 +1,19 @@
 using EasyStock.Application.Ports.Output.Ai;
+using EasyStock.Application.Ports.Output.Atendimento;
+using EasyStock.Application.Ports.Output.Pdf;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Application.Ports.Output.Storage;
+using EasyStock.Application.Services.Atendimento;
+using EasyStock.Application.Services.Atendimento.Ferramentas;
+using EasyStock.Application.Services.Notifications.Anexos;
+using EasyStock.Application.UseCases.Cliente.Dossie;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Domain.Sales;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using StorefrontEntity = EasyStock.Domain.Entities.Storefront.Storefront;
 
 namespace EasyStock.Application.Tests.Services.Atendimento;
 
@@ -185,5 +197,98 @@ public partial class AgenteAtendimentoServiceTests
         await CriarServico().ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora.AddHours(25));
 
         await _turnos.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    // #3449 (fatia 2): o pedido que o código montou sai com o resumo, mesmo que o modelo não chame enviar_resumo_pedido.
+    [Fact]
+    public async Task PedidoCriadoNoTurnoSaiComOResumoAntesDoTextoDoModelo()
+    {
+        var pedido = PedidoDeTeste();
+        _pedidos.GetByIdWithDetailsAsync(_empresaId, pedido.Id).Returns(pedido);
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
+            .Returns(UsoFerramenta("criar_pedido"), Texto("Confira o resumo que te mandei."));
+
+        await CriarServicoComResumo(Ferramenta("criar_pedido", ci => CriadoCom(ci, pedido))).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        var legenda = ResumoPedidoAtendimento.Legenda(pedido.Id);
+        Received.InOrder(() =>
+        {
+            _cloudClient.EnviarImagemAsync(WaId, Arg.Any<string>(), legenda, Arg.Any<CancellationToken>());
+            _cloudClient.EnviarTextoAsync(WaId, "Confira o resumo que te mandei.", Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task PedidoQueJaTeveResumoNaConversaNaoDuplica()
+    {
+        var pedido = PedidoDeTeste();
+        _pedidos.GetByIdWithDetailsAsync(_empresaId, pedido.Id).Returns(pedido);
+        var jaEnviado = Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Agente, Agora, TipoConteudoMensagem.Imagem,
+            ResumoPedidoAtendimento.Legenda(pedido.Id), "wamid.resumo.antes");
+        _conversaRepository.ListarMensagensDepoisAsync(_empresaId, _conversa.Id, null, 500, Arg.Any<CancellationToken>())
+            .Returns(new List<Mensagem> { jaEnviado });
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
+            .Returns(UsoFerramenta("criar_pedido"), Texto("Confira o resumo que te mandei."));
+
+        await CriarServicoComResumo(Ferramenta("criar_pedido", ci => CriadoCom(ci, pedido))).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarImagemAsync(default!, default!, default, default);
+    }
+
+    [Fact]
+    public async Task CriarPedidoQueFalhouNaoManda()
+    {
+        var pedido = PedidoDeTeste();
+        _pedidos.GetByIdWithDetailsAsync(_empresaId, pedido.Id).Returns(pedido);
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
+            .Returns(UsoFerramenta("criar_pedido"), Texto("Não consegui montar o pedido."));
+
+        await CriarServicoComResumo(Ferramenta("criar_pedido", _ => """{"erro":"itens_invalidos"}""")).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarImagemAsync(default!, default!, default, default);
+    }
+
+    private static string CriadoCom(NSubstitute.Core.CallInfo ci, Pedido pedido)
+    {
+        ci.Arg<ContextoTurnoAgente>().RegistrarPedidoCriado(pedido.Id);
+        return $$"""{"pedido_id":"{{pedido.Id}}"}""";
+    }
+
+    private AgenteAtendimentoService CriarServicoComResumo(IFerramentaAgente criarPedido) => new(
+        _llm, _conversaRepository, _configuracaoRepository, _clienteRepository,
+        [_consultarPedido, criarPedido], _escalador, _cloudClient, _unitOfWork,
+        new ObterDossieClienteUseCase(_clienteRepository, _crm, _historicoPedidos, _domicilio, _conversaRepository),
+        _caderno, NullLogger<AgenteAtendimentoService>.Instance, _turnos,
+        Microsoft.Extensions.Options.Options.Create(new LimiteRespostasAgenteOptions()),
+        _pedidos, envioResumo: CriarEnvioResumo());
+
+    private EnvioResumoPedido CriarEnvioResumo()
+    {
+        var storefronts = Substitute.For<IStorefrontRepository>();
+        storefronts.GetByEmpresaAsync(_empresaId, Arg.Any<CancellationToken>())
+            .Returns(StorefrontEntity.Criar(_empresaId, "loja", "Casa da Massa", 0m));
+        var renderizador = Substitute.For<IRenderizadorResumoPedido>();
+        renderizador.RenderizarAsync(Arg.Any<ResumoPedidoDto>(), Arg.Any<CancellationToken>())
+            .Returns(new AnexoGerado([1, 2, 3], "image/png", "png"));
+        var armazenamento = Substitute.For<IFileStorage>();
+        armazenamento.UploadAsync(Arg.Any<FileUploadRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new StoredFileResult("k", "https://loja.exemplo/files/resumo.png", "image/png", 3));
+        _cloudClient.EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new EnvioWhatsAppResult("wamid.resumo"));
+        var configuracao = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["App:BaseUrl"] = "https://loja.exemplo" }).Build();
+        return new EnvioResumoPedido(_pedidos, storefronts, _conversaRepository, _cloudClient, configuracao, renderizador, armazenamento);
+    }
+
+    private Pedido PedidoDeTeste()
+    {
+        var pedido = Pedido.Criar(_empresaId, origem: "whatsapp");
+        pedido.Status = StatusPedidoMapper.AguardandoPagamento;
+        pedido.EnderecoEntrega = "Rua das Flores, 10";
+        var item = new PedidoItem { Id = Guid.NewGuid(), PedidoId = pedido.Id, Nome = "Lasanha", Quantidade = 2, PrecoUnitario = 30m };
+        item.RecalcularSubtotal();
+        pedido.Itens.Add(item);
+        pedido.RecalcularTotal();
+        return pedido;
     }
 }

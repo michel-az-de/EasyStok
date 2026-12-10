@@ -15,7 +15,7 @@ namespace EasyStock.Application.Services.Atendimento;
 /// </summary>
 internal sealed class FinalizacaoDoTurno(
     IConversaRepository conversaRepository, IEscaladorConversa escalador, IWhatsAppCloudClient cloudClient,
-    IUnitOfWork unitOfWork, ITurnoAgenteRepository turnos, ILogger logger)
+    IUnitOfWork unitOfWork, ITurnoAgenteRepository turnos, ILogger logger, EnvioResumoPedido? envioResumo = null)
 {
     /// <summary>O turno que acabou: o que a orquestração já decidiu e o que o modelo devolveu.</summary>
     public sealed record Turno(
@@ -56,6 +56,14 @@ internal sealed class FinalizacaoDoTurno(
             .Any(m => m.Autor == AutorMensagem.Agente && m.Status != StatusMensagem.Falhou);
         var ultimaFalaDoRobo = entradaRetomada is null ? null : turno.Historico.LastOrDefault(m =>
             m.Autor == AutorMensagem.Agente && m.Status != StatusMensagem.Falhou)?.Texto;
+        // #3449: o pedido que o turno montou sai com o resumo pelo código, antes do texto do modelo; sem escalada, o modelo não precisa pedir.
+        var resumoDoCodigo = concluiu && motivoEscalada is null && conversa.Situacao == SituacaoConversa.Automatica
+            && envioResumo is not null && await envioResumo.EnviarDoPedidoCriadoAsync(contexto, ct);
+        if (resumoDoCodigo) respondeu = true;
+        // O resumo que saiu pelo código conta como feito: a guarda não barra o texto que diz "mandei o resumo".
+        var ferramentasOk = geracao.Consumo?.Ferramentas.Where(f => f.Ok).Select(f => f.Nome);
+        if (resumoDoCodigo) ferramentasOk = (ferramentasOk ?? Enumerable.Empty<string>()).Append("enviar_resumo_pedido");
+
         if (conversa.Situacao == SituacaoConversa.Assumida && !jaAvisado)
         {
             var aoContato = contexto.Encaminhou
@@ -85,7 +93,7 @@ internal sealed class FinalizacaoDoTurno(
                         contexto.ResultadosDasFerramentas,
                         turno.Ferramentas,
                         configuracao.NomeDona,
-                        geracao.Consumo?.Ferramentas.Where(f => f.Ok).Select(f => f.Nome));
+                        ferramentasOk);
                 if (concluiu && motivoEscalada is null && barrada is null)
                     respondeu = await EnviarRespostaAsync(gravacao, conversa, geracao.Texto!, ct) || respondeu;
                 else

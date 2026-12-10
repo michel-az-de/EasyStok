@@ -128,6 +128,11 @@ public sealed class ContextoTurnoAgente(Guid empresaId, Conversa conversa, DateT
     /// </summary>
     public void RegistrarEnvio() => HouveEnvio = true;
 
+    /// <summary>#3449: pedido que <c>criar_pedido</c> montou neste turno; o resumo dele sai pelo código, sem depender do modelo.</summary>
+    public Guid? PedidoCriadoNoTurno { get; private set; }
+
+    public void RegistrarPedidoCriado(Guid pedidoId) => PedidoCriadoNoTurno = pedidoId;
+
     /// <summary>#2544: fotos de produto mandadas neste turno, para o limite por turno.</summary>
     public int FotosEnviadas { get; private set; }
 

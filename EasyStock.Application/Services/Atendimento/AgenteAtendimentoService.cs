@@ -50,7 +50,8 @@ public sealed class AgenteAtendimentoService(
     IOptions<ModelosAprovadosAgenteOptions>? modelos = null,
     IOptions<RetomadaAssistenteOptions>? retomadaOpcoes = null,
     IOperacaoEventPublisher? eventos = null,
-    IOptions<PrazoDoTurnoAgenteOptions>? prazoTurno = null)
+    IOptions<PrazoDoTurnoAgenteOptions>? prazoTurno = null,
+    EnvioResumoPedido? envioResumo = null)
 {
     public const int MaximoIteracoes = 6;
     public const int UltimasMensagens = 20;
@@ -179,7 +180,7 @@ public sealed class AgenteAtendimentoService(
         var turno = new FinalizacaoDoTurno.Turno(
             empresaId, conversaId, agora, conversa, cliente, configuracao, dados.Mensagens, entradaRetomada,
             pendentes[^1].Id, turnoId, cronometro, geracao, contexto, gravacao, _ferramentas.Keys);
-        var finalizacao = new FinalizacaoDoTurno(conversaRepository, escalador, cloudClient, unitOfWork, turnos, logger);
+        var finalizacao = new FinalizacaoDoTurno(conversaRepository, escalador, cloudClient, unitOfWork, turnos, logger, envioResumo);
         return await protecao.ExecutarAsync(token => finalizacao.FinalizarAsync(turno, token), ct, gravar: false)
             ?? await finalizacao.InterrompidoAsync(turno, ct);
 

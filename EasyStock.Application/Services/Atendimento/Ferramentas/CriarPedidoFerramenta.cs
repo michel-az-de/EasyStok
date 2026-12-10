@@ -177,6 +177,7 @@ public sealed class CriarPedidoFerramenta(
 
         // #3340: o pedido novo muda o que uma consulta da mesma volta descreveu; o status velho não sai no lugar do texto dele.
         contexto.LimparRespostaVerificada();
+        contexto.RegistrarPedidoCriado(reservado.Pedido.Id);
         return FerramentaJson.Serializar(new
         {
             pedido_id = reservado.Pedido.Id,
@@ -192,7 +193,7 @@ public sealed class CriarPedidoFerramenta(
             entrega = dataEntrega.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
             modalidade = retirada ? "retirada" : "entrega",
             horario_retirada = retirada ? Hora(horarioRetirada) : null,
-            orientacao = "Pedido criado, ainda sem link. Use enviar_resumo_pedido com este pedido_id e peça o ok do cliente; " +
+            orientacao = "Pedido criado, ainda sem link. O resumo já sai sozinho para o cliente: peça o ok; " +
                 "com o ok, use enviar_link_pagamento.",
         });
     }
