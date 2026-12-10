@@ -45,7 +45,6 @@ public class ClassificadorDeMensagemCurtaTests
     [InlineData("   ")]
     [InlineData(null)]
     [InlineData("obrigada")]
-    [InlineData("cardápio")]
     [InlineData("oi, qual o valor")]
     [InlineData("boa")]
     [InlineData("bom")]
@@ -68,4 +67,39 @@ public class ClassificadorDeMensagemCurtaTests
     [InlineData("opa tudo bem")]
     public void OutrasMensagensNaoSaoSaudacao(string? texto) =>
         ClassificadorDeMensagemCurta.Classificar(texto).Should().Be(TipoMensagemCurta.Nenhuma);
+
+    /// <summary>#3449 (S77): o pedido de cardápio sai pelo código; a mensagem inteira precisa ser só o pedido.</summary>
+    [Theory]
+    [InlineData("cardápio")]
+    [InlineData("cardapio?")]
+    [InlineData("Menu")]
+    [InlineData("manda o cardápio")]
+    [InlineData("qual o cardápio de hoje")]
+    [InlineData("o que tem hoje?")]
+    [InlineData("oi, manda o cardápio")]
+    [InlineData("me manda o cardápio por favor")]
+    public void PedidosDeCardapioSaoPedidoDeCardapio(string texto) =>
+        ClassificadorDeMensagemCurta.Classificar(texto).Should().Be(TipoMensagemCurta.PedidoDeCardapio);
+
+    [Theory]
+    [InlineData("a lasanha do cardápio tem lactose?")]
+    [InlineData("quero 2 lasanhas")]
+    [InlineData("oi")]
+    [InlineData("oi, manda o cardápio e quanto é a entrega?")]
+    public void MensagemQueNaoEOSoPedidoNaoEPedidoDeCardapio(string texto) =>
+        ClassificadorDeMensagemCurta.Classificar(texto).Should().NotBe(TipoMensagemCurta.PedidoDeCardapio);
+
+    [Theory]
+    [InlineData("oi, manda o cardápio e quanto é a entrega?")]
+    [InlineData("Menu, por favor")]
+    public void ContemPedidoDeCardapioNaMensagemMista(string texto) =>
+        ClassificadorDeMensagemCurta.ContemPedidoDeCardapio(texto).Should().BeTrue();
+
+    [Theory]
+    [InlineData("a lasanha do cardápio tem lactose?")]
+    [InlineData("quero 2 lasanhas")]
+    [InlineData("oi")]
+    [InlineData(null)]
+    public void SemPedidoDeCardapioNaoContem(string? texto) =>
+        ClassificadorDeMensagemCurta.ContemPedidoDeCardapio(texto).Should().BeFalse();
 }
