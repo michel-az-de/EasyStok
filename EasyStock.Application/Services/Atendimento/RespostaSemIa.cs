@@ -58,6 +58,14 @@ public sealed class RespostaSemIa(
         await unitOfWork.CommitAsync();
     }
 
+    /// <summary>#3449: a mensagem pede o cardápio e os portões do Assistente deixam ele sair agora (sem enviar nada).</summary>
+    public async Task<bool> PedidoDeCardapioPodeSairAsync(Guid empresaId, Conversa conversa, Mensagem entrada, DateTime agoraUtc, CancellationToken ct = default)
+    {
+        if (envioCardapio is null || entrada.TipoConteudo != TipoConteudoMensagem.Texto
+            || !ClassificadorDeMensagemCurta.ContemPedidoDeCardapio(entrada.Texto)) return false;
+        return (await PortoesPassamAsync(empresaId, conversa, agoraUtc, ct)).Passa;
+    }
+
     /// <summary>
     /// #3449 (S77): o pedido de cardápio ("cardápio", "manda o cardápio", ou um pedido dentro de outra mensagem) sai pelo
     /// código, com o link da comanda, nas mesmas condições da saudação solta (portões do Assistente). Não reenvia a comanda
@@ -66,10 +74,7 @@ public sealed class RespostaSemIa(
     /// <returns><c>true</c> só quando a mensagem era só o pedido e o cardápio saiu: o modelo não é chamado.</returns>
     public async Task<bool> TentarPedidoDeCardapioAsync(Guid empresaId, Conversa conversa, Mensagem entrada, DateTime agoraUtc, CancellationToken ct = default)
     {
-        if (envioCardapio is null || entrada.TipoConteudo != TipoConteudoMensagem.Texto
-            || !ClassificadorDeMensagemCurta.ContemPedidoDeCardapio(entrada.Texto)) return false;
-        var (passa, _) = await PortoesPassamAsync(empresaId, conversa, agoraUtc, ct);
-        if (!passa) return false;
+        if (envioCardapio is null || !await PedidoDeCardapioPodeSairAsync(empresaId, conversa, entrada, agoraUtc, ct)) return false;
         if (await envioCardapio.UltimoEnvioAsync(empresaId, conversa.Id, agoraUtc, ct) is { } ultimoEnvio
             && agoraUtc - ultimoEnvio < EnvioCardapioConversaService.IntervaloMinimoReenvio) return false;
 

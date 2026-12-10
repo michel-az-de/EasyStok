@@ -1487,6 +1487,26 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
     }
 
+    /// <summary>#3449 (S77): com o Assistente desligado o cardápio não sai; a saudação mantém a frase de espera.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioComAssistenteDesligadoMantemFraseDeEsperaNaSaudacao()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        var respostaSemIa = CriarRespostaSemIa();
+        var desligado = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
+        desligado.Ativo = false;
+        desligado.FraseEspera = "Já te respondo com calma.";
+        _configuracaoRepository.GetByEmpresaIdAsync(_empresaId).Returns(desligado);
+
+        await CriarUseCase(respostaSemIa: respostaSemIa).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-desligado-oi", "oi, manda o cardápio"));
+
+        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Já te respondo com calma.")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
     /// <summary>#3449 (S77): "oi, manda o cardápio" dispensa o modelo, então a saudação sai sem a frase de espera.</summary>
     [Fact]
     public async Task PrimeiroContatoComOiEPedidoDeCardapioSaiSemFraseDeEspera()

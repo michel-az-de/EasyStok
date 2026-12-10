@@ -462,9 +462,10 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             var automaticaFala = conversaNova && await AutomaticaDeEntradaFalaNoLugarDaSaudacaoAsync(empresaId, ct);
             var dispensaModelo = conversaNova && !automaticaFala
                 && await SaudacaoSoltaDispensaOModeloAsync(empresaId, conversa, mensagem, ct);
-            // #3449: "oi, manda o cardápio" também dispensa o modelo quando é só o pedido; a saudação sai sem a frase de espera.
+            // #3449: "oi, manda o cardápio" também dispensa o modelo quando é só o pedido e o cardápio sai; a saudação sai sem a frase de espera.
             var pedidoDeCardapioPuro = conversaNova && !automaticaFala && mensagem.TipoConteudo == TipoConteudoMensagem.Texto
-                && ClassificadorDeMensagemCurta.Classificar(mensagem.Texto) == TipoMensagemCurta.PedidoDeCardapio;
+                && ClassificadorDeMensagemCurta.Classificar(mensagem.Texto) == TipoMensagemCurta.PedidoDeCardapio
+                && await PedidoDeCardapioPodeSairAsync(empresaId, conversa, mensagem, ct);
             if (identificacao is not null && conversaNova && !automaticaFala)
                 dispensaModelo &= await EnviarSaudacaoAsync(empresaId, conversa, configuracao, identificacao, dispensaModelo || pedidoDeCardapioPuro, ct);
 
@@ -666,8 +667,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         try
         {
             var agora = relogio.GetUtcNow().UtcDateTime;
-            var expediente = await expedientes.GetByEmpresaIdAsync(empresaId, ct) ?? ExpedienteLoja.CriarPadrao(empresaId);
-            if (!expediente.EstaAberta(agora) || expediente.ControleManual == ControleManualLoja.ForcarFechada) return false;
+            if (!await ExpedienteAbertoParaCardapioAsync(empresaId, agora, ct)) return false;
             return await respostaSemIa.TentarPedidoDeCardapioAsync(empresaId, conversa, mensagem, agora, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -676,6 +676,32 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             unitOfWork.DescartarAlteracoesPendentes();
             return false;
         }
+    }
+
+    /// <summary>
+    /// #3449: o cardápio sai agora (expediente e portões do Assistente)? Só então a saudação que o pedido dispensa deixa
+    /// a frase de espera de fora. Falha aqui devolve <c>false</c>: a frase fica e o modelo assume.
+    /// </summary>
+    private async Task<bool> PedidoDeCardapioPodeSairAsync(Guid empresaId, Conversa conversa, Mensagem mensagem, CancellationToken ct)
+    {
+        if (respostaSemIa is null) return false;
+        try
+        {
+            var agora = relogio.GetUtcNow().UtcDateTime;
+            return await ExpedienteAbertoParaCardapioAsync(empresaId, agora, ct)
+                && await respostaSemIa.PedidoDeCardapioPodeSairAsync(empresaId, conversa, mensagem, agora, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Webhook WhatsApp: falha ao checar o pedido de cardápio da conversa {ConversaId}; o modelo assume.", conversa.Id);
+            return false;
+        }
+    }
+
+    private async Task<bool> ExpedienteAbertoParaCardapioAsync(Guid empresaId, DateTime agora, CancellationToken ct)
+    {
+        var expediente = await expedientes.GetByEmpresaIdAsync(empresaId, ct) ?? ExpedienteLoja.CriarPadrao(empresaId);
+        return expediente.EstaAberta(agora) && expediente.ControleManual != ControleManualLoja.ForcarFechada;
     }
 
     /// <summary>
