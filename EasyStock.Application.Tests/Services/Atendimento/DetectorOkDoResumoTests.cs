@@ -42,4 +42,37 @@ public class DetectorOkDoResumoTests
     {
         DetectorOkDoResumo.EhOk(texto).Should().BeFalse(texto ?? "(nulo)");
     }
+
+    [Fact]
+    public void CortesiaDepoisDoOkNaoTrava()
+    {
+        DetectorOkDoResumo.EhConfirmacao(["ok", "obrigada"]).Should().BeTrue();
+        DetectorOkDoResumo.EhConfirmacao(["ok, pode mandar", "valeu!", "\U0001F64F"]).Should().BeTrue();
+    }
+
+    [Fact]
+    public void CortesiaDepoisDeNegacaoNaoConfirma()
+    {
+        DetectorOkDoResumo.EhConfirmacao(["não", "obrigada"]).Should().BeFalse();
+    }
+
+    [Fact]
+    public void SoCortesiaNaoConfirma()
+    {
+        DetectorOkDoResumo.EhConfirmacao(["obrigada"]).Should().BeFalse();
+        DetectorOkDoResumo.EhConfirmacao(["\U0001F64F"]).Should().BeFalse();
+    }
+
+    [Fact]
+    public void OiDepoisDoOkNaoConfirma()
+    {
+        DetectorOkDoResumo.EhConfirmacao(["ok", "oi"]).Should().BeFalse();
+    }
+
+    [Fact]
+    public void SemRespostaNaoConfirma()
+    {
+        DetectorOkDoResumo.EhConfirmacao([]).Should().BeFalse();
+        DetectorOkDoResumo.EhConfirmacao([null]).Should().BeFalse();
+    }
 }

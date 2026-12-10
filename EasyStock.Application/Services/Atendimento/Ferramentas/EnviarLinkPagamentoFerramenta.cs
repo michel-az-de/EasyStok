@@ -50,11 +50,12 @@ public sealed class EnviarLinkPagamentoFerramenta(
             && ResumoPedidoAtendimento.EhResumo(m.Texto, pedidoId));
         if (resumo is null)
             return Recusa("resumo_nao_enviado", "Mande o resumo com enviar_resumo_pedido e peça o ok do cliente antes do link.");
-        // #3449: a última mensagem do cliente depois do resumo tem de ser o ok; qualquer outra coisa segue a conversa.
-        var ultimaDoCliente = mensagens
+        // #3449: a última resposta do cliente que não seja cortesia pura tem de ser o ok; o resto segue a conversa.
+        var respostasDoCliente = mensagens
             .Where(m => m.Direcao == DirecaoMensagem.Entrada && m.EnviadaEm > resumo.EnviadaEm)
-            .MaxBy(m => m.EnviadaEm);
-        if (!DetectorOkDoResumo.EhOk(ultimaDoCliente?.Texto))
+            .OrderBy(m => m.EnviadaEm)
+            .Select(m => m.Texto);
+        if (!DetectorOkDoResumo.EhConfirmacao(respostasDoCliente))
             return Recusa("aguardando_ok", "O resumo já foi mandado. Espere o cliente confirmar; o link sai depois do ok.");
 
         CobrancaPedidoResult cobranca;

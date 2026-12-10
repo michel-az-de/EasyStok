@@ -62,17 +62,17 @@ public class EnviarLinkPagamentoFerramentaTests
 
         public void ResumoEnviado(bool clienteRespondeu)
         {
-            if (clienteRespondeu) ResumoSeguidoDe("ok, pode mandar");
-            else ResumoSeguidoDe(null);
+            ResumoSeguidoDe(clienteRespondeu ? ["ok, pode mandar"] : []);
         }
 
-        public void ResumoSeguidoDe(string? respostaDoCliente)
+        // As respostas do cliente entram em ordem cronológica, depois do resumo.
+        public void ResumoSeguidoDe(params string[] respostasDoCliente)
         {
             Mensagens.Add(Mensagem.Saida(Cobranca.EmpresaId, Conversa.Id, AutorMensagem.Agente, Agora.AddMinutes(-5),
                 TipoConteudoMensagem.Imagem, ResumoPedidoAtendimento.Legenda(Cobranca.Pedido.Id), "wamid.resumo"));
-            if (respostaDoCliente is not null)
-                Mensagens.Add(Mensagem.Entrada(Cobranca.EmpresaId, Conversa.Id, Agora.AddMinutes(-1),
-                    TipoConteudoMensagem.Texto, respostaDoCliente, "wamid.resposta"));
+            for (var i = 0; i < respostasDoCliente.Length; i++)
+                Mensagens.Add(Mensagem.Entrada(Cobranca.EmpresaId, Conversa.Id, Agora.AddSeconds(-60 + i * 10),
+                    TipoConteudoMensagem.Texto, respostasDoCliente[i], $"wamid.resposta{i}"));
         }
 
         public ContextoTurnoAgente Contexto { get; private set; } = null!;
@@ -141,6 +141,41 @@ public class EnviarLinkPagamentoFerramentaTests
         resultado.GetProperty("motivo").GetString().Should().Be("aguardando_ok");
         c.Cobranca.Preferencias.Should().BeEmpty();
         c.Contexto.RespostaVerificada.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ResumoSeguidoDeOkEObrigada_GeraOLink()
+    {
+        var c = new Cenario();
+        c.ResumoSeguidoDe("ok", "obrigada");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("linkGerado").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ResumoSeguidoDeNaoEObrigada_ContinuaAguardandoOk()
+    {
+        var c = new Cenario();
+        c.ResumoSeguidoDe("não", "obrigada");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("aguardando_ok");
+        c.Cobranca.Preferencias.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ResumoSeguidoSoDeObrigada_ContinuaAguardandoOk()
+    {
+        var c = new Cenario();
+        c.ResumoSeguidoDe("obrigada");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("aguardando_ok");
+        c.Cobranca.Preferencias.Should().BeEmpty();
     }
 
     [Fact]
