@@ -1382,7 +1382,192 @@ public class ProcessarEventoWhatsAppUseCaseTests
         llm.Disponivel.Returns(true); llm.DisponivelAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
         return new RespostaSemIa(_regrasAutomaticas, _configuracaoRepository, _conversaRepository, _clienteRepository, _turnos,
             llm, new ResolvedorCanal([_canalWhatsApp]), _unitOfWork, NullLogger<RespostaSemIa>.Instance,
-            Microsoft.Extensions.Options.Options.Create(new LimiteRespostasAgenteOptions()));
+            Microsoft.Extensions.Options.Options.Create(new LimiteRespostasAgenteOptions()), null,
+            new EnvioCardapioConversaService(_storefrontRepository,
+                new LinkCardapioConversaService(new LinkCardapioConversaServiceTests.RepositorioEmMemoria(),
+                    new SaudacaoAtendimento(_storefrontRepository, new ConfigurationBuilder().Build())),
+                _cloudClient, _conversaRepository));
+    }
+
+    /// <summary>#3449 (S77): mensagem mista grava o cardápio como Sistema, para a entrada seguir pendente ao modelo.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioEmMensagemMistaGravaSistemaEAEntradaFicaPendente()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+
+        await CriarUseCase(respostaSemIa: CriarRespostaSemIa())
+            .ExecuteAsync(PayloadTextoAgora("wamid.cardapio-autor", "oi, manda o cardápio e quanto é a entrega?"));
+
+        await _conversaRepository.Received(1).AddMensagemAsync(Arg.Is<Mensagem>(m =>
+            m.Direcao == DirecaoMensagem.Saida && m.Autor == AutorMensagem.Sistema && (m.Texto ?? "").Contains("Escolha os itens")),
+            Arg.Any<CancellationToken>());
+        await _conversaRepository.DidNotReceive().AddMensagemAsync(Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Agente),
+            Arg.Any<CancellationToken>());
+        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+    }
+
+    /// <summary>#3449 (S77): com o Assistente desligado na loja, o pedido não manda o cardápio e o modelo segue.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioComAssistenteDesligadoNaoManda()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        var respostaSemIa = CriarRespostaSemIa();
+        var desligado = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
+        desligado.Ativo = false;
+        _configuracaoRepository.GetByEmpresaIdAsync(_empresaId).Returns(desligado);
+
+        await CriarUseCase(respostaSemIa: respostaSemIa).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-desligado", "manda o cardápio"));
+
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+    }
+
+    /// <summary>#3449 (S77): conversa assumida pela equipe não recebe o cardápio automático.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioEmConversaAssumidaPelaEquipeNaoManda()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        var assumida = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddHours(-2), "Ana", Guid.NewGuid());
+        assumida.Assumir(DateTime.UtcNow.AddHours(-1), Guid.NewGuid());
+        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
+            .Returns(assumida);
+        _conversaRepository.DevolverAberta(assumida);
+
+        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-humano", "manda o cardápio"));
+
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>#3449 (S77): "sair" é opt-out, não pedido de cardápio; quem revoga o marketing não recebe o cardápio automático.</summary>
+    [Fact]
+    public async Task SairNaoDisparaOCardapio()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+
+        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-sair", "sair"));
+
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>#2004: com a automática de primeiro contato ligada, ela fala no lugar do cardápio; o modelo segue.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioComAAutomaticaDePrimeiroContatoCedeAELaEOModeloSegue()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        LigarAutomatica(GatilhoAutomacao.PrimeiroContato);
+
+        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-automatica", "manda o cardápio"));
+
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+    }
+
+    /// <summary>#3449 (S77): falha ao enviar o cardápio não é gravada como enviada; a mensagem segue para o modelo.</summary>
+    [Fact]
+    public async Task FalhaAoEnviarOCardapioNaoGravaEnvioESegueParaOModelo()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns<EnvioWhatsAppResult>(_ => throw new InvalidOperationException("canal fora do ar"));
+
+        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-falha", "manda o cardápio"));
+
+        await _conversaRepository.DidNotReceive().AddMensagemAsync(Arg.Is<Mensagem>(m => (m.Texto ?? "").Contains("Escolha os itens")),
+            Arg.Any<CancellationToken>());
+        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+    }
+
+    /// <summary>#3449 (S77): com o Assistente desligado o cardápio não sai; a saudação mantém a frase de espera.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioComAssistenteDesligadoMantemFraseDeEsperaNaSaudacao()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        var respostaSemIa = CriarRespostaSemIa();
+        var desligado = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
+        desligado.Ativo = false;
+        desligado.FraseEspera = "Já te respondo com calma.";
+        _configuracaoRepository.GetByEmpresaIdAsync(_empresaId).Returns(desligado);
+
+        await CriarUseCase(respostaSemIa: respostaSemIa).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-desligado-oi", "oi, manda o cardápio"));
+
+        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Já te respondo com calma.")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>#3449 (S77): "oi, manda o cardápio" dispensa o modelo, então a saudação sai sem a frase de espera.</summary>
+    [Fact]
+    public async Task PrimeiroContatoComOiEPedidoDeCardapioSaiSemFraseDeEspera()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        _clienteStorefrontRepository
+            .GetByTelefoneHashAsync(_empresaId, ClienteOtp.CalcularTelefoneHash("+" + ContatoWaId), Arg.Any<CancellationToken>())
+            .Returns(ClienteEntity.Criar(_empresaId, "Maria Silva"));
+
+        await CriarUseCase(respostaSemIa: CriarRespostaSemIa())
+            .ExecuteAsync(PayloadTextoAgora("wamid.cardapio-oi", "oi, manda o cardápio"));
+
+        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Maria") && !t.Contains(ConfiguracaoAtendimento.FraseEsperaPadrao)),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+    }
+
+    /// <summary>#3449 (S77): o pedido de cardápio sai pelo código com o link; dentro do expediente, sem o modelo quando é só o pedido.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioSoMandaAComandaEDispensaOModelo()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+
+        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-so", "manda o cardápio"));
+
+        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+    }
+
+    /// <summary>#3449 (S77): pedido misto manda o cardápio e segue para o modelo.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioEmMensagemMistaManda_MasSegueParaOModelo()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+
+        await CriarUseCase(respostaSemIa: CriarRespostaSemIa())
+            .ExecuteAsync(PayloadTextoAgora("wamid.cardapio-misto", "oi, manda o cardápio e quanto é a entrega?"));
+
+        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+    }
+
+    /// <summary>#3449 (S77): fora do expediente o cardápio não sai; o turno do modelo segue como hoje.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioForaDoExpedienteNaoManda()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 3, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+
+        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-madrugada", "manda o cardápio"));
+
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
     }
 
     [Fact]

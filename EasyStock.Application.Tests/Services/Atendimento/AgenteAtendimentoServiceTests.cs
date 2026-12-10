@@ -1593,9 +1593,9 @@ public partial class AgenteAtendimentoServiceTests
         _cloudClient.EnviarTextoAsync(WaId, Arg.Is<string>(t => t.Contains("comanda", StringComparison.OrdinalIgnoreCase)),
             Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(new EnvioWhatsAppResult("wamid.cardapio"));
         var saudacao = new SaudacaoAtendimento(storefront, new ConfigurationBuilder().Build());
-        return new EnviarCardapioImagemFerramenta(storefront,
-            new LinkCardapioConversaService(new LinkCardapioConversaServiceTests.RepositorioEmMemoria(), saudacao),
-            _cloudClient, _conversaRepository);
+        var link = new LinkCardapioConversaService(new LinkCardapioConversaServiceTests.RepositorioEmMemoria(), saudacao);
+        return new EnviarCardapioImagemFerramenta(new EnvioCardapioConversaService(storefront, link, _cloudClient, _conversaRepository),
+            link, _conversaRepository);
     }
 
     [Fact]

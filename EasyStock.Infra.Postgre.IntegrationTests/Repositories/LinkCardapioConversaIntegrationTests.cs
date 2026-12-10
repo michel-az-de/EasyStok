@@ -63,7 +63,8 @@ public class LinkCardapioConversaIntegrationTests(PostgreSqlDatabaseFixture fixt
         var conversas = new ConversaRepository(db);
         var servico = new LinkCardapioConversaService(new LinkCardapioConversaRepository(db),
             new SaudacaoAtendimento(storefronts, new ConfigurationBuilder().Build()), db, conversas);
-        var ferramenta = new EnviarCardapioImagemFerramenta(storefronts, servico, canal, conversas);
+        var envioCardapio = new EnvioCardapioConversaService(storefronts, servico, canal, conversas);
+        var ferramenta = new EnviarCardapioImagemFerramenta(envioCardapio, servico, conversas);
         var atual = (await conversas.ObterPorIdAsync(empresa, conversa.Id))!;
 
         var envio = () => db.ExecuteInTransactionSemRetryAsync(t => ferramenta.ExecutarAsync(

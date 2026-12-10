@@ -43,7 +43,7 @@ public class EnviarCardapioImagemFerramentaTests
 
             var saudacao = new SaudacaoAtendimento(StorefrontRepo, new ConfigurationBuilder().Build());
             Servico = new LinkCardapioConversaService(Links, saudacao);
-            Ferramenta = new EnviarCardapioImagemFerramenta(StorefrontRepo, Servico, Cloud, Conversas);
+            Ferramenta = new EnviarCardapioImagemFerramenta(new EnvioCardapioConversaService(StorefrontRepo, Servico, Cloud, Conversas), Servico, Conversas);
         }
 
         public ContextoTurnoAgente NovoContexto(DateTime? agora = null) => new(Storefront.EmpresaId, Conversa, agora ?? Agora);
