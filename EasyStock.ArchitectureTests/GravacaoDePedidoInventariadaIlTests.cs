@@ -180,9 +180,9 @@ public class GravacaoDePedidoInventariadaIlTests
             return gm.GenericArguments.Any(a => TabelasDoPedido.Contains(a.FullName));
         if (!EscritaDeContexto.Contains(mr.Name)) return false;
         if (dono is GenericInstanceType gt && gt.ElementType.Name.StartsWith("DbSet", StringComparison.Ordinal))
-            return gt.GenericArguments.Any(a => a.FullName == alvoPedido);
+            return gt.GenericArguments.Any(a => TabelasDoPedido.Contains(a.FullName));
         return mr is GenericInstanceMethod gi && dono.Name.StartsWith("DbContext", StringComparison.Ordinal)
-            && gi.GenericArguments.Any(a => a.FullName == alvoPedido);
+            && gi.GenericArguments.Any(a => TabelasDoPedido.Contains(a.FullName));
     }
 
     /// <summary>Sobe de lambdas e maquinas de estado async ate o tipo escrito no codigo.</summary>

@@ -123,7 +123,7 @@ O Worker (`Worker/Program.cs`) hospeda `AgendamentoNotificacaoService` (→ `Lem
 |---|---|---|---|
 | `PedidoRepository` | `Infra.Postgre/Repositories/PedidoRepository.cs:100-117` | `Add`/`Update` de `Pedido`, item, evento, pagamento | `DbSet` (o `SaveChanges` é do UoW) |
 | `PedidoStorefrontRepository` | `.../Repositories/Storefront/PedidoStorefrontRepository.cs:59-79` | idem | `DbSet` |
-| `OrigemAnuncioRepository` | `.../Repositories/Atendimento/OrigemAnuncioRepository.cs:14-20` | anula `IdClique` e `TipoIdClique` de pedidos antigos | **massa** (`ExecuteUpdateAsync` sobre `Pedidos`, sem filtro de empresa); chamador não medido |
+| `OrigemAnuncioRepository` | `.../Repositories/Atendimento/OrigemAnuncioRepository.cs:14-20` | anula `IdClique` e `TipoIdClique` de pedidos antigos | **massa** (`ExecuteUpdateAsync` sobre `Pedidos`, sem filtro de empresa); chamado por `Api/BackgroundServices/PodaIdCliqueAnuncioJob.cs:45` |
 | `LogisticaDemoSeeder` | `Api/Data/DemoStore/LogisticaDemoSeeder.cs:69-87` | pedidos de demonstração | dom + set + `db.Pedidos.Add` (também na allowlist do teste de status) |
 
 ## 3. O que o teste NÃO pega
@@ -142,6 +142,11 @@ O Worker (`Worker/Program.cs`) hospeda `AgendamentoNotificacaoService` (→ `Lem
   - `LembretesPedidoAgendadoTick.cs:119` usa `ExecuteUpdateAsync` em `Order` (`mobile_orders`, não `pedidos`). Fora do escopo do
     teste, mas relevante para a fase 4 (tipos do celular).
 - **Coleções de navegação.** `pedido.Itens.Add(...)` e `pedido.Pagamentos.Add(...)` são chamadas a `ICollection`, não a `DbSet<Pedido>`.
+- **Gravação sem tipo no IL.** `db.Add(object)` e `db.Attach(object)` com argumento tipado como `object`, `db.Entry(p).State = Modified` e `Entry(p).Property(..).CurrentValue` não carregam `Pedido` na assinatura.
+- **Setters de `PedidoItem` e `PedidoPagamento`.** O teste vigia os setters de `Pedido`; mudar um item já carregado só aparece pelo `SaveChanges` do chamador.
+- **`IPedidoRepository.AdicionarEstornoManualAsync`.** Fica fora do conjunto de escrita de repositório do teste.
+- **`AuditTimestampsInterceptor`.** Grava `AlteradoEm` de `Pedido` pelo ChangeTracker em todo `SaveChanges`; conta para o feed da fase 2 e não é um "chamador".
+- **`new Pedido()` sem inicializador.** O construtor não entra no conjunto; a criação é vista pelos setters ou pela fábrica.
   O teste só vê o caminho por repositório. Gravação por navegação num tipo que já está na lista passa; num tipo novo que só usa
   navegação e `SaveChanges` não é detectada (o `SaveChanges` em si não é filtrável por tipo).
 - **Reflexão e EF.** Materialização do EF e `SetValues` não passam por IL.
