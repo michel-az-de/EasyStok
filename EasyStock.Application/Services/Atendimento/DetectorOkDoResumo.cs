@@ -48,8 +48,11 @@ public static class DetectorOkDoResumo
     // Depois de um ok, "não, obrigada" responde à pergunta do bot (ex.: talher), não pede mudança.
     private static readonly Regex CortesiaDeRecusa = new(@"^\s*n[ãa]o\s*,?\s*(obrigad[ao]|valeu|precisa)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    // "não precisa de cebola" recusa um item; "não precisa de talher" (ou troco, nota...) é só resposta à pergunta do bot.
-    private static readonly Regex RecusaDeItem = new(@"^\s*n[ãa]o\s+precisa\s+(de|da|do|das|dos)\s+(?!(talher(es)?|troco|nota|sacola|guardanapo|canudo|nada)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // "não precisa de cebola" recusa um item; "não precisa de talher" (ou troco, nota, embalagem...) é só resposta à pergunta do bot.
+    private static readonly Regex RecusaDeItem = new(@"^\s*n[ãa]o\s+precisa\s+(de|da|do|das|dos)\s+(?!(mais\s+nada|talher(es)?|troco|nota|sacola|guardanapo|canudo|nada|embalagem|cpf|garfo|colher)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // Depois da cortesia, "nem de coca" acrescenta um item: "não precisa de talher nem de coca" pede mudança.
+    private static readonly Regex NemDeItem = new(@"\bnem\s+(de|da|do|das|dos|um|uma)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Respostas do cliente depois do último resumo, em ordem cronológica. Vale o último resumo: qualquer pedido de
@@ -70,7 +73,9 @@ public static class DetectorOkDoResumo
     {
         if (!houveOk || resposta is null) return PedeMudanca(resposta);
         var cortesia = CortesiaDeRecusa.Match(resposta);
-        return PedeMudanca(cortesia.Success && !RecusaDeItem.IsMatch(resposta) ? resposta[cortesia.Length..] : resposta);
+        if (!cortesia.Success || RecusaDeItem.IsMatch(resposta)) return PedeMudanca(resposta);
+        var restante = resposta[cortesia.Length..];
+        return PedeMudanca(restante) || NemDeItem.IsMatch(restante);
     }
 
     public static bool EhOk(string? texto)

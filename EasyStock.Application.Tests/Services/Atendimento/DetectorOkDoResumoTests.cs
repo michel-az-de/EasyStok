@@ -165,6 +165,25 @@ public class DetectorOkDoResumoTests
     }
 
     [Theory]
+    [InlineData("não precisa de mais nada")]
+    [InlineData("não precisa de embalagem")]
+    [InlineData("não precisa de cpf")]
+    [InlineData("não precisa do garfo")]
+    [InlineData("não precisa de colher")]
+    [InlineData("não precisa de talher nem guardanapo")]
+    public void CortesiaDepoisDoOkNaoEhMudanca(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
+    }
+
+    [Theory]
+    [InlineData("não precisa de talher nem de coca")]
+    public void NemDeItemDepoisDaCortesiaEhMudanca(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);
+    }
+
+    [Theory]
     [InlineData("não precisa trocar o molho")]
     [InlineData("não quero")]
     [InlineData("não, troca o molho")]

@@ -58,6 +58,20 @@ public class DetectorPerguntaDeItemTests
     }
 
     [Theory]
+    [InlineData("vou levar o ravioli e de sobremesa o pudim")]
+    [InlineData("o ravioli e de bebida uma coca")]
+    [InlineData("vocês entregam o ravioli? como é?")]
+    [InlineData("como é o frete do ravioli?")]
+    [InlineData("como são os preços dos raviolis?")]
+    [InlineData("como é o valor do ravioli?")]
+    [InlineData("como é a taxa do ravioli?")]
+    [InlineData("como é o horário do ravioli?")]
+    [InlineData("como fica o ravioli, quanto custa?")]
+    [InlineData("qual o preço dos raviolis")]
+    public void ConjuncaoEOuLogisticaComVariacaoNaoDispara(string texto) =>
+        DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().BeNull();
+
+    [Theory]
     [InlineData("qual é o frete pro ravioli?")]
     [InlineData("qual é o valor do ravioli?")]
     [InlineData("qual é o horário de entrega do ravioli?")]

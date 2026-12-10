@@ -53,14 +53,15 @@ public static partial class DetectorPerguntaDeItem
         return PadraoDePergunta().IsMatch(semAcento) && !PadraoDeQueixaOuPedido().IsMatch(semAcento);
     }
 
-    // Curiosidade sobre o prato: "como é/são", "tem foto", "foto do/da/de", "o que vem/tem/leva", "vem com", "é de", "é bom",
-    // "como fica", "qual é", "mostra", "tamanho", "serve". O "?" sozinho não conta: "a lasanha veio fria?" é queixa.
-    [GeneratedRegex(@"\bcomo (e|sao)\b|\btem foto|\bfotos? d|\bo que (vem|tem|leva)\b|\bvem com\b|\be de\b|\be bom\b|\bcomo fica\b|\bqual e\b|\bmostra|\btamanho\b|\bserve\b")]
+    // Curiosidade sobre o prato: "como é/são", "tem foto", "foto do/da/de", "o que vem/tem/leva", "vem com", "é de" (pergunta, com "?"),
+    // "é bom", "como fica", "qual é", "mostra", "tamanho", "serve". "e de" sem "?" é conjunção: "o ravioli e de sobremesa o pudim".
+    // O "?" sozinho não conta: "a lasanha veio fria?" é queixa.
+    [GeneratedRegex(@"\bcomo (e|sao)\b|\btem foto|\bfotos? d|\bo que (vem|tem|leva)\b|\bvem com\b|\be de\b[^?]*\?|\be bom\b|\bcomo fica\b|\bqual e\b|\bmostra|\btamanho\b|\bserve\b")]
     private static partial Regex PadraoDePergunta();
 
     // Queixa ou pedido: veio, chegou, faltou, frio, errado, "quero N", "me vê", pedido, "pode ser". Logística (frete, entrega,
-    // preço, valor, taxa, horário) não é curiosidade sobre o prato: "qual é o frete pro ravioli?" não dispara.
-    [GeneratedRegex(@"\bveio\b|\bchegou\b|\bfaltou\b|\bfri(o|a)\b|\berrad(o|a)\b|\bquero (\d+|um|uma|dois|duas|tres|quatro)\b|\bme ve\b|\bpedido\b|\bpode ser\b|\bfrete\b|\bentrega\b|\bpreco\b|\bvalor\b|\btaxa\b|\bhorario\b")]
+    // preço, valor, taxa, horário, custa, quanto, com plural e flexão) não é curiosidade sobre o prato: "qual é o frete pro ravioli?" não dispara.
+    [GeneratedRegex(@"\bveio\b|\bchegou\b|\bfaltou\b|\bfri(o|a)\b|\berrad(o|a)\b|\bquero (\d+|um|uma|dois|duas|tres|quatro)\b|\bme ve\b|\bpedido\b|\bpode ser\b|\bfretes?\b|\bentreg\w*|\bprecos?\b|\bvalor(es)?\b|\btaxas?\b|\bhorarios?\b|\bcusta\b|\bquanto\b")]
     private static partial Regex PadraoDeQueixaOuPedido();
 
     [GeneratedRegex("[^a-z0-9]+")]
