@@ -144,6 +144,18 @@ public class EnviarLinkPagamentoFerramentaTests
     }
 
     [Fact]
+    public async Task ResumoSeguidoDeOkEPix_GeraOLink()
+    {
+        // Roteiro da etapa Pagar: o modelo pergunta a forma de pagamento depois do ok, e o cliente responde "Pix".
+        var c = new Cenario();
+        c.ResumoSeguidoDe("ok", "Pix");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("linkGerado").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ResumoSeguidoDeOkEObrigada_GeraOLink()
     {
         var c = new Cenario();
@@ -155,10 +167,10 @@ public class EnviarLinkPagamentoFerramentaTests
     }
 
     [Fact]
-    public async Task ResumoSeguidoDeNaoEObrigada_ContinuaAguardandoOk()
+    public async Task ResumoSeguidoDeOkEDepoisTroca_ContinuaAguardandoOk()
     {
         var c = new Cenario();
-        c.ResumoSeguidoDe("não", "obrigada");
+        c.ResumoSeguidoDe("ok", "troca a lasanha");
 
         var resultado = await c.ExecutarAsync();
 
@@ -167,10 +179,10 @@ public class EnviarLinkPagamentoFerramentaTests
     }
 
     [Fact]
-    public async Task ResumoSeguidoSoDeObrigada_ContinuaAguardandoOk()
+    public async Task ResumoSeguidoSoDeNaoEObrigada_ContinuaAguardandoOk()
     {
         var c = new Cenario();
-        c.ResumoSeguidoDe("obrigada");
+        c.ResumoSeguidoDe("não", "obrigada");
 
         var resultado = await c.ExecutarAsync();
 

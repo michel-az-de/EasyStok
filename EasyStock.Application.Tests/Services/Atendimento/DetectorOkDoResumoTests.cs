@@ -3,39 +3,72 @@ using EasyStock.Application.Services.Atendimento;
 namespace EasyStock.Application.Tests.Services.Atendimento;
 
 /// <summary>
-/// #3449: o ok do cliente ao resumo do pedido. Só confirmação clara conta (texto normalizado, sem acento e minúsculas);
-/// negação, troca, dúvida, cumprimento ou vazio continuam a conversa.
+/// #3449: o ok do cliente ao resumo do pedido. A mensagem começa por uma expressão de ok (ou é só emoji de aprovação)
+/// e não tem pergunta nem ressalva ("mas", "porém", "só que", "não"). Fora isso, continua a conversa.
 /// </summary>
 public class DetectorOkDoResumoTests
 {
     [Theory]
     [InlineData("ok")]
     [InlineData("Ok!")]
+    [InlineData("okay")]
+    [InlineData("okk")]
     [InlineData("sim")]
+    [InlineData("s")]
     [InlineData("pode")]
+    [InlineData("pode ser")]
     [InlineData("pode sim")]
-    [InlineData("ok, pode mandar")]
+    [InlineData("pode mandar")]
+    [InlineData("pode mandar o link")]
+    [InlineData("manda")]
     [InlineData("fechado")]
+    [InlineData("fechou")]
     [InlineData("isso")]
+    [InlineData("isso mesmo")]
     [InlineData("certo")]
-    [InlineData("confirmo")]
+    [InlineData("certinho")]
+    [InlineData("tá certo")]
+    [InlineData("ta bom")]
     [InlineData("tá ótimo")]
-    [InlineData("Tá ótimo.")]
+    [InlineData("tudo certo")]
+    [InlineData("perfeito")]
+    [InlineData("beleza")]
+    [InlineData("blz")]
+    [InlineData("show")]
+    [InlineData("bora")]
+    [InlineData("confirmo")]
+    [InlineData("confirmado")]
+    [InlineData("correto")]
+    [InlineData("exato")]
+    [InlineData("ok obrigada")]
+    [InlineData("sim por favor")]
     [InlineData("\U0001F44D")]
+    [InlineData("\U0001F44D\U0001F3FD")]
+    [InlineData("\U0001F44C")]
+    [InlineData("✅")]
+    [InlineData("\U0001F64F")]
+    [InlineData("\U0001F60D")]
     public void ConfirmacaoClaraAceita(string texto)
     {
         DetectorOkDoResumo.EhOk(texto).Should().BeTrue(texto);
     }
 
     [Theory]
+    [InlineData("certo?")]
+    [InlineData("ok, mas troca")]
+    [InlineData("ok porém sem cebola")]
+    [InlineData("ok, só que sem cebola")]
+    [InlineData("ok, não")]
     [InlineData("não")]
     [InlineData("nao quero")]
-    [InlineData("nao quero, quero trocar")]
     [InlineData("quero trocar")]
-    [InlineData("muda a lasanha")]
-    [InlineData("oi")]
-    [InlineData("quanto fica?")]
+    [InlineData("troca a lasanha")]
     [InlineData("sim mas troca o molho")]
+    [InlineData("pode cancelar")]
+    [InlineData("oi")]
+    [InlineData("obrigada")]
+    [InlineData("Pix")]
+    [InlineData("quanto fica?")]
     [InlineData("")]
     [InlineData(null)]
     public void QualquerOutraMensagemNaoConta(string? texto)
@@ -43,36 +76,30 @@ public class DetectorOkDoResumoTests
         DetectorOkDoResumo.EhOk(texto).Should().BeFalse(texto ?? "(nulo)");
     }
 
-    [Fact]
-    public void CortesiaDepoisDoOkNaoTrava()
+    [Theory]
+    [InlineData("troca a lasanha")]
+    [InlineData("não")]
+    [InlineData("muda o molho")]
+    [InlineData("tira a cebola")]
+    [InlineData("acrescenta uma coca")]
+    [InlineData("quero outro sabor")]
+    [InlineData("cancela")]
+    [InlineData("pode cancelar")]
+    public void PedidoDeMudancaOuRecusaEhDetectado(string texto)
     {
-        DetectorOkDoResumo.EhConfirmacao(["ok", "obrigada"]).Should().BeTrue();
-        DetectorOkDoResumo.EhConfirmacao(["ok, pode mandar", "valeu!", "\U0001F64F"]).Should().BeTrue();
+        DetectorOkDoResumo.PedeMudanca(texto).Should().BeTrue(texto);
     }
 
-    [Fact]
-    public void CortesiaDepoisDeNegacaoNaoConfirma()
+    [Theory]
+    [InlineData("Pix")]
+    [InlineData("cartão")]
+    [InlineData("obrigada")]
+    [InlineData("\U0001F64F")]
+    [InlineData("oi")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void MensagemNeutraNaoEhMudanca(string? texto)
     {
-        DetectorOkDoResumo.EhConfirmacao(["não", "obrigada"]).Should().BeFalse();
-    }
-
-    [Fact]
-    public void SoCortesiaNaoConfirma()
-    {
-        DetectorOkDoResumo.EhConfirmacao(["obrigada"]).Should().BeFalse();
-        DetectorOkDoResumo.EhConfirmacao(["\U0001F64F"]).Should().BeFalse();
-    }
-
-    [Fact]
-    public void OiDepoisDoOkNaoConfirma()
-    {
-        DetectorOkDoResumo.EhConfirmacao(["ok", "oi"]).Should().BeFalse();
-    }
-
-    [Fact]
-    public void SemRespostaNaoConfirma()
-    {
-        DetectorOkDoResumo.EhConfirmacao([]).Should().BeFalse();
-        DetectorOkDoResumo.EhConfirmacao([null]).Should().BeFalse();
+        DetectorOkDoResumo.PedeMudanca(texto).Should().BeFalse(texto ?? "(nulo)");
     }
 }
