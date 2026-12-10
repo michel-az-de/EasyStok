@@ -1,3 +1,5 @@
+using EasyStock.Api.Mobile.Services;
+
 namespace EasyStock.Api.Mobile.Controllers;
 
 /// <summary>
@@ -11,7 +13,9 @@ namespace EasyStock.Api.Mobile.Controllers;
 [Route("api/mobile/diagnostics")]
 [AllowAnonymous]
 [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("mobile-anonymous")]
-public class MobileDiagnosticsController(ILogger<MobileDiagnosticsController> log) : ControllerBase
+public class MobileDiagnosticsController(
+    ILogger<MobileDiagnosticsController> log,
+    TelemetriaDoHeartbeat telemetria) : ControllerBase
 {
     private readonly ILogger<MobileDiagnosticsController> _log = log;
 
@@ -80,7 +84,7 @@ public class MobileDiagnosticsController(ILogger<MobileDiagnosticsController> lo
     /// <c>mobile_device_heartbeat</c> para queries agregadas por loja/empresa.
     /// </remarks>
     [HttpPost("heartbeat")]
-    public IActionResult Heartbeat([FromBody] MobileHeartbeat req)
+    public async Task<IActionResult> Heartbeat([FromBody] MobileHeartbeat req)
     {
         if (req == null) return BadRequest(new { error = "payload vazio" });
 
@@ -92,6 +96,8 @@ public class MobileDiagnosticsController(ILogger<MobileDiagnosticsController> lo
             req.QueueSize,
             req.LastSyncAt,
             req.Online);
+
+        await telemetria.GravarAsync(Request, req.QueueSize, req.CacheVersion, HttpContext.RequestAborted);
 
         return Ok(new { received = true, serverTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
     }

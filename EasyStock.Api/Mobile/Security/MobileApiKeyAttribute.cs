@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-using EasyStock.Application.UseCases.Common;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Infra.Postgre.Data;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -72,17 +69,9 @@ internal sealed class MobileApiKeyFilter(
         }
 
         var apiKey = provided.ToString().Trim();
-        var apiKeyHash = TokenHashHelper.ComputeSha256Hash(apiKey);
 
         // Lookup pelo hash (indexed unique). DB nunca vê plaintext da key.
-        // Ainda não há tenant: o bypass de RLS (#2180) vale só para este lookup e não chega à action.
-        MobileDevice? device;
-        using (db.UseRowLevelSecurityBypass())
-        {
-            device = await db.Set<MobileDevice>()
-                .AsNoTracking()
-                .FirstOrDefaultAsync(d => d.ApiKeyHash == apiKeyHash);
-        }
+        var device = await MobileDeviceResolver.BuscarPorChaveAsync(db, apiKey);
 
         if (device == null || device.Revoked)
         {
@@ -94,15 +83,7 @@ internal sealed class MobileApiKeyFilter(
             return;
         }
 
-        if (device.SessaoNativaId is { } sessaoId && (sessoes is null
-            || !await sessoes.ValidarNativaAsync(sessaoId, device.Id, device.EmpresaId)))
-        {
-            context.Result = new UnauthorizedResult();
-            return;
-        }
-
-        // Defesa contra timing attack — comparação em tempo constante do hash.
-        if (!FixedTimeEquals(device.ApiKeyHash, apiKeyHash))
+        if (!await MobileDeviceResolver.EstaAtivoAsync(device, apiKey, sessoes))
         {
             context.Result = new UnauthorizedResult();
             return;
@@ -126,6 +107,13 @@ internal sealed class MobileApiKeyFilter(
         var empresaId = device.EmpresaId;
         var remoteIp = http.Connection.RemoteIpAddress?.ToString() ?? "";
 
+        // #3713: o pull leva o cursor e a hora para este mesmo UPDATE (e o mesmo corte de 1 minuto);
+        // nas demais rotas as duas colunas ficam como estao (COALESCE com NULL).
+        long? pullCursor = HttpMethods.IsGet(http.Request.Method)
+            && http.Request.Path.Value?.EndsWith("/sync/pull", StringComparison.OrdinalIgnoreCase) == true
+            && long.TryParse(http.Request.Query["since"], out var since) ? since : null;
+        DateTime? pullEm = pullCursor is null ? null : DateTime.UtcNow;
+
         // #1566: o PWA faz polling a cada 30 s. Sem este corte cada request virava um UPDATE;
         // o painel de saude le last_seen_at em faixas de 30 min, 2 h e 24 h.
         if (device.LastSeenAt is { } vistoEm
@@ -146,7 +134,9 @@ internal sealed class MobileApiKeyFilter(
                 await bgDb.Database.ExecuteSqlInterpolatedAsync($@"
                     UPDATE mobile_devices
                     SET last_seen_at = {DateTime.UtcNow},
-                        last_seen_ip = {remoteIp}
+                        last_seen_ip = {remoteIp},
+                        pull_cursor = COALESCE({pullCursor}, pull_cursor),
+                        last_pull_at = COALESCE({pullEm}, last_pull_at)
                     WHERE ""Id"" = {deviceId}");
             }
             catch (Exception ex)
@@ -156,14 +146,6 @@ internal sealed class MobileApiKeyFilter(
         });
 
         await next();
-    }
-
-    /// <summary>Comparação em tempo constante para evitar timing attack.</summary>
-    private static bool FixedTimeEquals(string a, string b)
-    {
-        var ba = Encoding.UTF8.GetBytes(a);
-        var bb = Encoding.UTF8.GetBytes(b);
-        return ba.Length == bb.Length && CryptographicOperations.FixedTimeEquals(ba, bb);
     }
 }
 
