@@ -16,7 +16,7 @@
   position: relative; z-index: 10;
   display: flex; align-items: center; gap: var(--e-16); flex-wrap: wrap;
   min-height: var(--altura-regiao);
-  padding: var(--e-2) var(--e-4); padding-top: calc(var(--e-2) + env(safe-area-inset-top, 0px));
+  padding: var(--e-1) var(--e-3); padding-top: calc(var(--e-1) + env(safe-area-inset-top, 0px));
   background: var(--vidro);
   border-bottom: 0; flex-shrink: 0;
 }
@@ -57,11 +57,13 @@
 /* #3374 (C2): o palco é só o Atendimento. Fila, conversa e ficha pintam fundo com 3 superfícies (tokens --atd-): os nomes globais
    que os componentes já usam (Pilula, Avatar, cartão) apontam para elas aqui dentro, sem mudar os globais nas outras telas. */
 .palco {
+  /* #3678: título de região em 18 px no palco; a escala mora em tokens.css (guarda da #1870: a moldura não copia --t-*). */
+  composes: escala-palco-atendimento from global;
   --fundo: var(--atd-fundo); --chao-conversa: var(--atd-fundo); --creme: var(--atd-fundo);
   --papel: var(--atd-superficie);
   --preenchimento: var(--atd-realce); --preenchimento-forte: var(--atd-realce);
-  --t-atdforte: 1rem;
-  --t-atd: 1rem; /* #3374 (G1): 16 px só aqui dentro; fora do palco o --t-atd global cai para o corpo */
+  --t-atdforte: .9375rem;
+  --t-atd: .875rem; /* #3678: 14 px (15 no forte) só aqui dentro, revoga o 16 px da #3374 (G1); fora do palco o --t-atd global cai para o corpo */
 }
 /* Em repouso o palco tem 1 realce só; no hover, ativo e foco o controle troca para um tom abaixo dele (estado, não superfície). */
 .palco :is(button, a, label, input, select, textarea, [role='button'], [role='tab'], [role='option']):is(:hover, :active, :focus-visible) { --preenchimento-forte: var(--atd-preenchimento-hover); }
@@ -227,7 +229,7 @@
 
 
 /* Rodada 6d (banca estética, itens 13, 15 e 12). */
-/* 13: as três colunas com a mesma faixa de título, de 64 px, e ícone antes. */
+/* 13: as três colunas com a mesma faixa de título (--altura-regiao: 48 px no desktop, 64 px no toque), e ícone antes. */
 .tituloColuna { min-height: var(--altura-regiao); gap: 10px; }
 .tituloColuna > svg { color: var(--tinta-3); }
 /* 15: divisor fino antes do Simular e quem atende no pé do trilho. */

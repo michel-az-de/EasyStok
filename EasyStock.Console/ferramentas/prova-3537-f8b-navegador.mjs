@@ -257,7 +257,7 @@ try {
         return { cor: getComputedStyle(a).color, marca, altura: Math.round(a.getBoundingClientRect().height) }
       })
       assert.equal(visto.cor, visto.marca, JSON.stringify(visto))
-      assert.ok(visto.altura >= 44, `link com ${visto.altura} px`)
+      assert.ok(visto.altura >= (largura === 390 ? 44 : 36), `link com ${visto.altura} px`)
     })
     await contexto.close()
 

@@ -1,11 +1,11 @@
 .cabecalho {
   container-type: inline-size; container-name: topo-conversa;
   display: flex; align-items: center; gap: var(--e-3); flex-wrap: nowrap;
-  padding: var(--e-3) var(--e-4); background: var(--papel);
+  padding: var(--e-2) var(--e-3); background: var(--papel);
   border: 0; flex-shrink: 0;
 }
-.identidade { display: flex; align-items: center; gap: var(--e-3); min-width: 0; flex: 1; }
-.identidade span[aria-hidden="true"] { font-size: var(--t-atd); } /* #3374 (C7, G1): a inicial do Avatar "grande" é 17 px; aqui, 16 */
+.identidade { display: flex; align-items: center; gap: var(--e-2); min-width: 0; flex: 1; }
+.identidade span[aria-hidden="true"] { font-size: var(--t-atd); } /* #3374 (C7, G1): a inicial do Avatar "grande" é 17 px; aqui, 14 (#3678) */
 .cabecalho h2 {
   margin: 0; font-family: var(--f-corpo); font-size: var(--t-titulo); font-weight: 700;
   line-height: var(--lh-compacto); letter-spacing: var(--ls-titulo);
@@ -16,7 +16,7 @@
 .cabecalho h2 { min-width: 0; }
 .cabecalho h2 small svg { display: inline-block; vertical-align: -3px; margin-right: var(--e-1); }
 .cabecalho h2 small {
-  display: block; margin-top: var(--e-1); margin-left: 0;
+  display: block; margin-top: 0; margin-left: 0;
   font-family: var(--f-corpo); font-size: var(--t-apoio); font-weight: 400;
   color: var(--tinta-3); line-height: var(--lh-compacto);
 }
@@ -49,7 +49,7 @@
 
 /* A thread cresce com o conteúdo e empurra o resto: quem rola é a área acima. */
 .thread {
-  flex: 1 0 auto; padding: var(--e-4) var(--e-5);
+  flex: 1 0 auto; padding: var(--e-3) var(--e-4);
   display: flex; flex-direction: column; background: transparent;
   /* #3265 (C6): leitura de até 880 px (a coluna de `hooks/larguras.js`), centrada. Segura a largura salva e a tela
      acima de ~1980 px; a rolagem continua na borda da coluna, porque quem rola é `.rolagemCentro`. */
@@ -58,7 +58,7 @@
 
 .balao {
   /* #2232 (A6): 75% da coluna no máximo; o enviado deixa de ocupar a largura cheia. */
-  max-width: min(75%, 62ch); padding: var(--e-3) var(--e-4);
+  max-width: min(75%, 62ch); padding: var(--e-2) var(--e-3);
   border-radius: var(--r-2); box-shadow: none; position: relative;
   margin-top: var(--e-1);
 }
@@ -69,12 +69,12 @@
   to { opacity: 1; transform: translateY(0); }
 }
 /* Troca de remetente respira mais. */
-.trocaDeVoz { margin-top: var(--e-5); }
+.trocaDeVoz { margin-top: var(--e-4); }
 /* #2420: entrelinha do corpo para a leitura longa. */
 .balao p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-atd); line-height: var(--lh-corpo); }
 .meta {
   display: flex; gap: var(--e-2); align-items: center; justify-content: flex-end;
-  margin-top: var(--e-2); font-size: var(--t-micro); color: var(--tinta-3);
+  margin-top: var(--e-1); font-size: var(--t-micro); color: var(--tinta-3);
 }
 .meta time { font-family: var(--f-dado); font-weight: 400; font-variant-numeric: tabular-nums; }
 .falhou { color: var(--erro); font-weight: 600; white-space: normal; text-align: right; }
@@ -141,7 +141,7 @@
    reabre o mesmo atendimento, o fio precisa mostrar onde um terminou e o
    próximo começou. Linha fina com rótulo, sem virar balão de mensagem. */
 .divisoriaAtendimento {
- display: flex; align-items: center; gap: var(--e-2); margin: var(--e-4) 0;
+ display: flex; align-items: center; gap: var(--e-2); margin: var(--e-3) 0;
  color: var(--tinta-3); font-size: var(--t-micro); 
 }
 .divisoriaAtendimento::before, .divisoriaAtendimento::after {
@@ -193,7 +193,7 @@
 /* Composer tipo iMessage: caixa única com raio 16, --papel, --linha-media,
    sombra, focus-within com halo. */
 .composer {
-  background: transparent; border: 0; padding: var(--e-3) var(--e-4);
+  background: transparent; border: 0; padding: 0 var(--e-3) var(--e-1);
   position: sticky; bottom: 0; z-index: 10;
   flex: 0 0 auto; min-height: 0;
   /* #3265 (C6): o campo acompanha a leitura do fio (`.thread`), centrado, para não ficar mais largo que ele. */
@@ -211,7 +211,7 @@
 }
 .caixa {
   background: var(--papel); border: 0;
-  border-radius: var(--r-2); box-shadow: none; padding: var(--e-3);
+  border-radius: var(--r-2); box-shadow: none; padding: var(--e-2);
   display: flex; flex-direction: column; gap: 0;
 }
 /* O campo some dentro da caixa: sem borda, sem fundo, sem alça de redimensionar.
@@ -221,7 +221,7 @@
 .caixa textarea:focus,
 .caixa textarea:disabled {
   border: 0; box-shadow: none; background: transparent; outline: none;
-  resize: none; padding: var(--e-1) var(--e-1); min-height: 56px; max-height: 32dvh;
+  resize: none; padding: var(--e-1) var(--e-1); min-height: 40px; max-height: 32dvh;
   field-sizing: content;
 }
 .caixa:has(textarea:disabled) { background: var(--preenchimento); box-shadow: none; }
@@ -347,9 +347,9 @@
   margin: var(--e-2) 0 0; font-size: var(--t-apoio); color: var(--tinta-3);
 }
 /* #3386 (r6 H8): com o Assistente no lugar da lista (tablet) a conversa é a coluna estreita e baixa; o campo perde a folga, não o texto. */
-:global(html[data-assistente-tablet]) .composer { padding-block: var(--e-2); }
+:global(html[data-assistente-tablet]) .composer { padding-block: 0 var(--e-1); }
 /* #3392 (r10, H8): em tela baixa (notebook e tablet deitado) o respiro do composer cede às mensagens, nunca o campo. */
-@media (max-height: 820px) { .composer { padding-block: var(--e-2); } }
+@media (max-height: 820px) { .composer { padding-block: 0 var(--e-1); } }
 :global(html[data-assistente-tablet]) .restricao { margin-top: 0; }
 /* #3392 (r10, H8): na barra, entre as ações e o Enviar; encolhe com reticências antes de empurrar qualquer botão. */
 .acoes > .restricaoNaBarra {
@@ -415,10 +415,10 @@
    levar a classe .enviar ocupa o lugar do enviar (o microfone, por exemplo). */
 .caixa {
   display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: var(--e-1);
-  padding: var(--e-2); border-radius: var(--r-2);
+  padding: var(--e-1) var(--e-2); border-radius: var(--r-2);
 }
 /* Campo vazio e ações ocupam cerca de 120px com o respiro externo; anexos e erros podem crescer. */
-.caixa:has(textarea) { min-height: 96px; }
+.caixa:has(textarea) { min-height: 72px; }
 .acoes { display: flex; flex-wrap: nowrap; gap: var(--e-1); padding: 0; order: 1; }
 .acoes > button:not(.enviar) { order: 1; width: var(--toque); min-width: var(--toque); min-height: var(--toque); padding: 0; border-radius: var(--r-2); }
 .caixa > :not(.acoes) { order: 0; flex: 1; min-width: 0; }
@@ -461,7 +461,9 @@
 .saida { border-radius: var(--r-2); }
 
 /* Banca, item 13: o cabeçalho da conversa na mesma altura das colunas. */
-.cabecalho { min-height: var(--altura-regiao); padding-top: var(--e-2); padding-bottom: var(--e-2); }
+.cabecalho { min-height: var(--altura-regiao); padding-top: var(--e-1); padding-bottom: var(--e-1); }
+/* #3678: no desktop o avatar do cabeçalho mede 36 px (o grande, de 48, fazia o cabeçalho passar de 48). */
+@media (min-width: 760px) { .identidade > span:first-child { width: 36px; height: 36px; } }
 
 
 /* Integração: no celular (e em qualquer coluna estreita, rodada 9) o campo

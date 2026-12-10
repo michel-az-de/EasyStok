@@ -26,8 +26,9 @@ const ANTES = {
   360: { itens: 8366, receitas: 7317, mista: 9764 },
   // #3555: em 1366 Receitas ganhou resumo, busca e filtros; a base de receitas e a da mista (que as inclui) passam a ser
   // as medidas desta mudança.
-  // #3588: o alvo de toque do desktop passou de 40 para 44 px, e cada linha ganhou 4 px: as bases de 1366 são as medidas dessa mudança.
-  1366: { itens: 2593, receitas: 2556, mista: 2975 },
+  // #3588: o alvo de toque do desktop passou de 40 para 44 px, e cada linha ganhou 4 px.
+  // #3678: o alvo do desktop passou a 36 px; a base de 1366 foi remedida na #3678 com o CSS de 36 px.
+  1366: { itens: 2414, receitas: 2280, mista: 2818 },
   1912: { itens: 2325, receitas: 2258, mista: 2262 },
 }
 const TETO = { 390: { itens: 5800, receitas: 3750 }, 1912: { itens: 1510, receitas: 1430 } }
@@ -224,7 +225,7 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
         const altos = m.alvos.filter((a) => /receita|baix/i.test(a.nome) && a.a > 44).map((a) => `${a.nome} ${a.a}`)
         cobrar(altos.length === 0, `${nome}: botões da linha em uma linha só${amostra(altos)}`)
       }
-      cobrar(m.alvos.every((a) => a.a >= 40), `${nome}: controles com 40 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 40).map((a) => a.nome))}`)
+      cobrar(m.alvos.every((a) => a.a >= 36), `${nome}: controles com 36 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 36).map((a) => a.nome))}`)
       if (tela === 'itens') {
         cobrar(m.mediana <= 53, `${nome}: linha mediana até 53 px (${m.mediana})`)
         const menor = Math.min(...m.linhas.map((l) => l.resumo))
@@ -278,12 +279,12 @@ for (const [largura, altura] of [[390, 800], [360, 800], [1366, 700], [1912, 914
 }
 
 // Poucas receitas no monitor grande: sem espaço para repetir o cabeçalho, a tabela fica em uma coluna.
-for (const n of [1, 4, 5]) {
+for (const n of [1, 5, 6]) {
   const nome = `receitas 1912 com ${n}`
   const { contexto, pagina } = await abrir('receitas', 1912, 914, semReceita.slice(0, n))
   const m = await medir(pagina, 'receitas')
   console.log(`\n== ${nome}`)
-  if (n < 5) {
+  if (n < 6) {
     cobrar(m.cabecalhoNasColunas.length === 1 && m.cabecalhoNasColunas[0] && m.linhas.every((l) => l.largura > 1000 && l.y > m.thead[0].y), `${nome}: uma coluna, um cabeçalho em cima das linhas (${m.cabecalhoNasColunas.length} coluna, ${Math.round(m.linhas[0].largura)} px)`)
   } else {
     const { lados } = colunas(m, nome, true)
@@ -315,7 +316,7 @@ for (const [tela, chave, receitas] of [['itens', 'itens'], ['receitas', 'receita
   await pagina.screenshot({ path: resolve(capturas, `${chave}-800.png`) })
   cobrar(m.areaUtil > 620 && m.areaUtil < 860, `${nome}: mede a faixa do meio (${m.areaUtil} px)`)
   cobrar(m.lateral <= 0 && m.fora.length === 0 && m.cortados.length === 0 && m.sobrepostos.length === 0 && m.precos.length === 0, `${nome}: sem rolagem lateral, corte nem sobreposição${amostra([...m.fora, ...m.cortados, ...m.sobrepostos])}`)
-  cobrar(m.alvos.every((a) => a.a >= 40), `${nome}: controles com 40 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 40).map((a) => `${a.nome} ${a.a}`))}`)
+  cobrar(m.alvos.every((a) => a.a >= 36), `${nome}: controles com 36 px ou mais de altura${amostra(m.alvos.filter((a) => a.a < 36).map((a) => `${a.nome} ${a.a}`))}`)
   await contexto.close()
 }
 

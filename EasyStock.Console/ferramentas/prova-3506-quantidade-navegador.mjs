@@ -55,7 +55,7 @@ try {
     assert.equal(await campo.inputValue(), '9999')
     const medida = await campo.evaluate(el => ({ cabe: el.scrollWidth <= el.clientWidth, fonte: parseFloat(getComputedStyle(el).fontSize), largura: el.getBoundingClientRect().width, altura: el.getBoundingClientRect().height }))
     assert.equal(medida.cabe, true, `"9999" cabe no campo: ${JSON.stringify(medida)}`)
-    assert.ok(medida.fonte >= 16 && medida.largura < 120 && medida.altura >= 40, JSON.stringify(medida))
+    assert.ok(medida.fonte >= 16 && medida.largura < 120 && medida.altura >= (width <= 759 ? 40 : 36), JSON.stringify(medida))
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'sem rolagem lateral')
     assert.equal(await page.getByRole('button', { name: /^Adicionar uma unidade de/ }).isDisabled(), true)
     await campo.evaluate(el => el.blur())

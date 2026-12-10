@@ -198,13 +198,14 @@ try {
         assert.deepEqual(controles.map((c) => c.rotulo), esperado, 'rótulos visíveis na ordem')
         for (const c of controles) {
           assert.ok(c.icone, `${c.rotulo} sem ícone`)
-          assert.ok(c.cabe, `${c.rotulo} com rótulo cortado`)
-          assert.ok(c.altura >= 44, `${c.rotulo} com alvo de toque menor que 44 px (${c.altura})`)
+          assert.ok(c.cabe, `${c.rotulo} com rótulo cortado (${tela}, ${cena}): ${JSON.stringify(c)}`)
+          const piso = tela === 'celular' ? 48 : 36
+          assert.ok(c.altura >= piso, `${c.rotulo} com alvo menor que ${piso} px (${c.altura})`)
           // WCAG 2.5.3: o nome acessível contém o rótulo visível.
           assert.ok(c.nome.toLowerCase().includes(c.rotulo.toLowerCase()), `nome "${c.nome}" não contém "${c.rotulo}"`)
         }
         assert.equal(new Set(controles.map((c) => c.topo)).size, 1, `fileira quebrou em mais de uma linha: ${JSON.stringify(controles)}`)
-        for (let i = 0; i < controles.length; i += 1) assert.ok(await livre(fileira.locator('button, a').nth(i)), `${controles[i].rotulo} cortado ou coberto`)
+        for (let i = 0; i < controles.length; i += 1) assert.ok(await livre(fileira.locator('button, a').nth(i)), `${controles[i].rotulo} cortado ou coberto (${tela}, ${cena}): ${JSON.stringify(controles)}`)
         // Nomes acessíveis de antes continuam valendo (provas 2395, quem-e e 2232 procuram por eles).
         const nomes = controles.map((c) => c.nome)
         assert.equal(nomes[0], `Copiar telefone ${TELEFONE}`)

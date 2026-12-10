@@ -156,7 +156,7 @@ try {
       const dados = await grupo(1).innerText()
       cobrar(await botoes.count() === 4 && ['0 com uso confirmado', '0 fotos reais', '1 fotos no cardápio atual', 'Falta confirmar: 4:5, 9:16', 'Prova física'].every((t) => dados.includes(t)), `${onde}: dados e 4 "Preparar briefing" no grupo aberto`)
       const alvo = Math.round((await botoes.first().boundingBox()).height)
-      cobrar(alvo >= (estreito ? 48 : 40), `${onde}: "Preparar briefing" com ${alvo} px`)
+      cobrar(alvo >= (estreito ? 48 : 36), `${onde}: "Preparar briefing" com ${alvo} px`)
       await pagina.screenshot({ path: join(temporarios, `${viewport.width}-aberto.png`) })
       const comAberto = await medir(pagina)
       cobrar(comAberto.sobra <= 0 && comAberto.fora === 0, `${onde}: grupo aberto sem rolagem de lado`)
