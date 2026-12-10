@@ -14,7 +14,8 @@ public sealed class EnviarResumoPedidoFerramenta(IPedidoRepository pedidoReposit
 
     public string Descricao =>
         "Manda ao cliente o resumo do pedido como imagem (itens, frete, total, entrega e endereço) para ele conferir. " +
-        "Use depois de criar_pedido, com o pedido_id devolvido, e peça o ok. Com o ok, use enviar_link_pagamento.";
+        "Use só para reenviar o resumo de um pedido já criado (ex.: o cliente pediu de novo), com o pedido_id devolvido. " +
+        "O resumo de criar_pedido sai sozinho. Peça o ok; com o ok, use enviar_link_pagamento.";
 
     public string SchemaJson =>
         """{"type":"object","properties":{"pedido_id":{"type":"string","description":"id devolvido por criar_pedido"}},"required":["pedido_id"],"additionalProperties":false}""";

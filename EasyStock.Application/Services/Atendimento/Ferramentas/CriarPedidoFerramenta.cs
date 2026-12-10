@@ -44,7 +44,7 @@ public sealed class CriarPedidoFerramenta(
         "Cria o pedido do cliente desta conversa, ainda sem link de pagamento. Use os ids de consultar_cardapio. " +
         "Devolve pedido_id, itens, frete, total e entrega; se faltar janela ou endereço, devolve as opções para você " +
         "perguntar ao cliente. Para retirada na loja use modalidade retirada e horario_retirada (HH:mm): sem endereço e sem frete; " +
-        "sem janela de entrega; fora do horário de retirada devolve o erro com abre e fecha. Depois use enviar_resumo_pedido com o pedido_id.";
+        "sem janela de entrega; fora do horário de retirada devolve o erro com abre e fecha. O resumo sai sozinho para o cliente; peça o ok. Use enviar_resumo_pedido com o pedido_id só para reenviar o resumo de um pedido já criado.";
 
     public string SchemaJson => """
         {"type":"object","properties":{
