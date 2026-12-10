@@ -23,7 +23,7 @@ public class GerarPixDoPedidoUseCaseTests
         var storefront = StorefrontEntity.Criar(f.EmpresaId, Slug, "Casa da Baba", 0m);
         storefront.Ativar();
         f.StorefrontRepo.GetBySlugAsync(Slug, Arg.Any<CancellationToken>()).Returns(storefront);
-        f.Uow.SetupExecuteInTransactionSemRetry<PixDoPedidoResult>();
+        f.Uow.SetupExecuteInTransactionSemRetry<GeracaoPix>();
         var chamadas = new List<CriarPixCommand>();
         f.MpClient.CriarPagamentoPixAsync(Arg.Any<CriarPixCommand>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
@@ -68,6 +68,20 @@ public class GerarPixDoPedidoUseCaseTests
     }
 
     [Fact]
+    public async Task PrimeiraChamadaNaBordaDaValidade_Manda30MinOuMaisAFrente()
+    {
+        var (f, uc, chamadas) = Montar();
+        f.Relogio.Agora = Agora.AddMinutes(28).AddSeconds(59);
+        NovaOnline(f);
+
+        var r = await uc.ExecuteAsync(Slug, f.Pedido.Id);
+
+        r.ExpiraEm.Should().Be(Prazo);
+        chamadas.Should().ContainSingle().Which.ExpiraEm.Should().Be(Prazo);
+        (r.ExpiraEm - f.Relogio.Agora).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMinutes(30));
+    }
+
+    [Fact]
     public async Task PrimeiraChamada_EstendeAPreferenciaDoCheckoutProAoMesmoPrazo()
     {
         var (f, uc, _) = Montar();
@@ -90,6 +104,26 @@ public class GerarPixDoPedidoUseCaseTests
 
         r.ExpiraEm.Should().Be(Prazo);
         await f.Uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task CommitDaTransacaoFalha_NaoEstendeAPreferencia()
+    {
+        var (f, uc, _) = Montar();
+        NovaOnline(f);
+        f.Uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<GeracaoPix>>>(), Arg.Any<CancellationToken>())
+            .Returns<Task<GeracaoPix>>(call => FalharNoCommit(call.Arg<Func<CancellationToken, Task<GeracaoPix>>>()));
+
+        var act = () => uc.ExecuteAsync(Slug, f.Pedido.Id);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        await f.MpClient.DidNotReceive().ExpirarPreferenciaAsync(Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+
+        static async Task<GeracaoPix> FalharNoCommit(Func<CancellationToken, Task<GeracaoPix>> acao)
+        {
+            await acao(CancellationToken.None);
+            throw new InvalidOperationException("commit falhou");
+        }
     }
 
     [Fact]

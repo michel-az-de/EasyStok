@@ -68,8 +68,8 @@ public sealed class PedidosClienteControllerPixTests
         var pedidoRepo = Substitute.For<IPedidoRepository>();
         pedidoRepo.GetByIdAsync(EmpresaId, PedidoId).Returns(pedido);
         var uow = Substitute.For<IUnitOfWork>();
-        uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<PixDoPedidoResult>>>(), Arg.Any<CancellationToken>())
-            .Returns(ci => ci.Arg<Func<CancellationToken, Task<PixDoPedidoResult>>>()(ci.Arg<CancellationToken>()));
+        uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<GeracaoPix>>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => ci.Arg<Func<CancellationToken, Task<GeracaoPix>>>()(ci.Arg<CancellationToken>()));
         _gerarPix = new GerarPixDoPedidoUseCase(storefrontRepo, pedidoRepo, _cobrancas, _mp, uow, TimeProvider.System,
             NullLogger<GerarPixDoPedidoUseCase>.Instance);
 

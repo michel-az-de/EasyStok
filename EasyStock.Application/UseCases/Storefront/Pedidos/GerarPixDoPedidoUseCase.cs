@@ -12,6 +12,9 @@ namespace EasyStock.Application.UseCases.Storefront.Pedidos;
 /// <summary>Pix dinâmico do pedido: copia-e-cola, imagem do QR (base64 PNG), validade e valor.</summary>
 public sealed record PixDoPedidoResult(string CopiaECola, string QrCodeBase64, DateTime ExpiraEm, decimal Valor);
 
+/// <summary>Resultado da transação: o Pix e a preferência a expirar, tocada só depois do commit real.</summary>
+public sealed record GeracaoPix(PixDoPedidoResult Resultado, string? PreferenciaAExpirar);
+
 /// <summary>
 /// Gera o Pix dinâmico do Mercado Pago para o pedido do site, sobre a cobrança online pendente. A baixa é do webhook
 /// <c>payment</c> (external_reference = PedidoId), que já confirma qualquer pagamento do pedido.
@@ -19,8 +22,10 @@ public sealed record PixDoPedidoResult(string CopiaECola, string QrCodeBase64, D
 /// O MP exige validade do Pix de pelo menos 30 min e a cobrança nasce com 30. O prazo é determinístico:
 /// <c>CriadaEm</c> (truncado a segundos) + <see cref="GerarCobrancaPedidoUseCase.Validade"/> + 31 min, sempre pelo
 /// menos 30 min à frente enquanto a cobrança vale. Na primeira chamada a cobrança é prorrogada até ele (só depois do
-/// sucesso no MP) e a preferência do Checkout Pro é estendida junto (best effort). O corpo ao MP e a chave de
-/// idempotência (<c>pix-{cobrancaId}</c>) são idênticos em toda chamada, então o MP devolve o mesmo pagamento.
+/// sucesso no MP, no commit da transação) e a preferência do Checkout Pro é estendida junto, após o commit real (best
+/// effort). O corpo ao MP e a chave de idempotência (<c>pix-{cobrancaId}</c>) são idênticos em toda chamada; depois da
+/// prorrogação o reuso depende de o MP devolver a resposta guardada para essa chave. Se ele revalidar, a chamada vira
+/// 503 e o site cai no link.
 /// </para>
 /// Sem Pix possível (pedido fora de AguardandoPagamento, sem cobrança online vigente): <see cref="CobrancaPedidoConflitoException"/>
 /// com <see cref="CobrancaPedidoConflitoException.SemPix"/>. Falha ou timeout (5 s) do MP:
@@ -49,14 +54,19 @@ public sealed class GerarPixDoPedidoUseCase(
         if (storefront is null || !storefront.Ativo)
             throw new StorefrontNaoEncontradoException(slug);
 
-        return await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+        var geracao = await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
         {
             await pedidoRepository.TravarAsync(storefront.EmpresaId, pedidoId, token);
             return await GerarAsync(storefront.EmpresaId, storefront.TituloPublico, pedidoId, token);
         }, ct);
+
+        if (geracao.PreferenciaAExpirar is { } preferencia)
+            await ExpiracaoPreferenciaMercadoPago.ExpirarAsync(
+                () => mercadoPagoClient, preferencia, geracao.Resultado.ExpiraEm, logger, ct);
+        return geracao.Resultado;
     }
 
-    private async Task<PixDoPedidoResult> GerarAsync(Guid empresaId, string titulo, Guid pedidoId, CancellationToken ct)
+    private async Task<GeracaoPix> GerarAsync(Guid empresaId, string titulo, Guid pedidoId, CancellationToken ct)
     {
         var agora = relogio.GetUtcNow().UtcDateTime;
         var pedido = await pedidoRepository.GetByIdAsync(empresaId, pedidoId);
@@ -79,15 +89,14 @@ public sealed class GerarPixDoPedidoUseCase(
         var pix = await CriarPixAsync(new CriarPixCommand(
             pedidoId, cobranca.Valor, descricao, null, prazo, $"pix-{cobranca.Id:N}"), ct);
 
+        string? preferencia = null;
         if (expiraAtual < prazo)
         {
             cobranca.ProrrogarParaPix(prazo, agora);
             await unitOfWork.CommitAsync();
-            if (!string.IsNullOrWhiteSpace(cobranca.ReferenciaExterna))
-                await ExpiracaoPreferenciaMercadoPago.ExpirarAsync(
-                    () => mercadoPagoClient, cobranca.ReferenciaExterna, prazo, logger, ct);
+            preferencia = string.IsNullOrWhiteSpace(cobranca.ReferenciaExterna) ? null : cobranca.ReferenciaExterna;
         }
-        return new PixDoPedidoResult(pix.CopiaECola, pix.QrCodeBase64, prazo, cobranca.Valor);
+        return new GeracaoPix(new PixDoPedidoResult(pix.CopiaECola, pix.QrCodeBase64, prazo, cobranca.Valor), preferencia);
     }
 
     private async Task<PixCriadoResult> CriarPixAsync(CriarPixCommand command, CancellationToken ct)
