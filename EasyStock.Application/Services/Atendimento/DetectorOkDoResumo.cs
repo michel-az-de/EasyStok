@@ -96,8 +96,12 @@ public static class DetectorOkDoResumo
         palavras.Where((palavra, i) => !(palavra == "nao" && EhCortesiaDeNao(palavras, i))).ToArray();
 
     private static bool EhCortesiaDeNao(string[] palavras, int i) =>
-        (i + 1 < palavras.Length && (palavras[i + 1] == "precisa" || CortesiasDeNao.Contains(palavras[i + 1])))
-        || (i > 0 && palavras[i - 1] == "nada");
+        (i + 1 < palavras.Length && (CortesiasDeNao.Contains(palavras[i + 1]) || (palavras[i + 1] == "precisa" && PrecisaDeCortesia(palavras, i + 2))))
+        || (i > 0 && palavras[i - 1] == "nada" && i == palavras.Length - 1);
+
+    // "não precisa" é cortesia no fim da frase, antes de "de/da/do" (o complemento) ou de agradecimento; "não precisa mandar" recusa.
+    private static bool PrecisaDeCortesia(string[] palavras, int j) =>
+        j == palavras.Length || (j < palavras.Length && (palavras[j] is "de" or "da" or "do" || CortesiasDeNao.Contains(palavras[j])));
 
     private static bool SoVocabularioDeOk(string[] palavras) =>
         Enumerable.Range(0, palavras.Length).All(i => PalavraNeutra(palavras, i));

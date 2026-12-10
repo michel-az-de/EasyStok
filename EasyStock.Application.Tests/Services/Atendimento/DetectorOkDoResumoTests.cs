@@ -230,6 +230,13 @@ public class DetectorOkDoResumoTests
     [InlineData("nao nao pode mandar")]
     [InlineData("isso não")]
     [InlineData("não, no cartão")]
+    [InlineData("não precisa mandar o link, vou pagar no dinheiro")]
+    [InlineData("nada, não manda")]
+    [InlineData("não manda")]
+    [InlineData("pode mandar não")]
+    [InlineData("não quero")]
+    [InlineData("show, não manda ainda")]
+    [InlineData("tudo certo não")]
     public void RecusaAposOkTravaOLink(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);
@@ -242,6 +249,10 @@ public class DetectorOkDoResumoTests
     [InlineData("ta otimo")]
     [InlineData("ok 👍")]
     [InlineData("não, valeu 🙏")]
+    [InlineData("não precisa")]
+    [InlineData("não precisa de troco, vou pagar no pix")]
+    [InlineData("não precisa, obrigada")]
+    [InlineData("não precisa de nada não")]
     public void RespostaAposOkConfirma(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
