@@ -182,6 +182,12 @@ public class DetectorOkDoResumoTests
     [InlineData("obrigada, e uma boa tarde")]
     [InlineData("pode enviar")]
     [InlineData("não, obrigada, pode enviar")]
+    [InlineData("ok, pode mandar, obrigada")]
+    [InlineData("sim, e uma ótima noite pra vocês")]
+    [InlineData("fechado, no pix")]
+    [InlineData("beleza, pode enviar o link")]
+    [InlineData("não precisa de troco, vou pagar no pix")]
+    [InlineData("não, obrigada, pode mandar")]
     public void CortesiaDepoisDoOkNaoEhMudanca(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
@@ -194,6 +200,14 @@ public class DetectorOkDoResumoTests
     [InlineData("não precisa de embalagem, mas quero uma coca")]
     [InlineData("não precisa de garfo, e uma coca também")]
     [InlineData("valeu, tira a cebola")]
+    [InlineData("não, obrigada, pode mandar, quero uma coca")]
+    [InlineData("não precisa de troco, no pix, quero um suco")]
+    [InlineData("ok, e uma boa coca gelada, boa noite")]
+    [InlineData("ok, e duas cocas")]
+    [InlineData("valeu, e 2 sucos")]
+    [InlineData("ok, e uma coca")]
+    [InlineData("obrigada, e uma lasanha")]
+    [InlineData("não precisa de mais nada além de uma coca")]
     [InlineData("ok, e uma coca")]
     [InlineData("obrigada, e uma coca")]
     [InlineData("obrigada, e mais uma coca")]
