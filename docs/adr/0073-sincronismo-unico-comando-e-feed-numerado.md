@@ -4,7 +4,7 @@
 - Data: 2026-12-10
 - Decisor: Felipe (decisões de 10/12/2026, registradas na issue #3701)
 - Substitui: ADR-0059 D3 (fila de conflitos com a dona decidindo) e ADR-0060 D3 (pull por carimbo do servidor)
-- Mantém: ADR-0060 D1 (estoque por movimento)
+- Mantém: ADR-0060 D1 (estoque por movimento) e D2 (caixa com edição e estorno)
 - Relacionados: issues #3701, #400, #866, #3338, #2477; especificação em `docs/plan/sync-unico-3701/README.md`
 
 ## Contexto
@@ -17,7 +17,7 @@ O aparelho da loja (APK Casa da Baba, PWA embutida) e o ERP guardam o pedido em 
 - A descida tem dois caminhos com filtros diferentes: o espelho (`SyncController.cs:504-521`) e o pull reverso
   (`SyncReversePullService.cs:299-346`). Pedido com `MobileOrderId` sai do reverso (l.304).
 - O cursor é o relógio, com folga de 30 s (`SyncController.cs:425`). Falha do reverso vira aviso e o cursor
-  avança (l.560-586).
+  avança (l.560-563; o cursor devolvido é o `serverTime` da l.443).
 - Pedido do aparelho não ocupa vaga de entrega; a Agenda do Console lê `VagasOcupadas`
   (`AgendaPedidosQuery.cs:11-16`). Em 10/12, nenhum dos três pedidos agendados pelo aparelho aparecia nela.
 
@@ -58,8 +58,11 @@ Desde 10/10 foram doze PRs de correção pontual. Nenhuma tratou a classe do pro
 
 ## Limitação conhecida
 
-- Número de sequência pode ser confirmado fora de ordem sob gravação simultânea (classe do #2477). O leitor do
-  feed só entrega números abaixo da transação mais antiga ainda aberta. A especificação exige teste próprio.
+- Número de sequência confirmado fora de ordem faria o aparelho pular mudança (classe do #2477). O número vem
+  de uma linha contadora por empresa, travada até o commit, o que serializa a gravação por empresa. A
+  especificação exige teste próprio.
+- A captura central não vê `ExecuteUpdate`, `ExecuteDelete` nem SQL cru. Esses caminhos ficam proibidos em
+  entidade sincronizada, com teste que os procura.
 - "Último a chegar" pode sobrescrever uma alteração válida feita offline horas antes. O histórico permite
   reverter, mas não avisa por conta própria. A conferência e o painel são a rede de segurança.
 - Enquanto as fases convivem, existem dois caminhos de descida. A comparação entre eles é o critério de corte.

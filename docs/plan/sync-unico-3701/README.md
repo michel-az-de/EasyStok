@@ -20,8 +20,8 @@ subida, um feed de descida, e uma conferência que mede a igualdade o tempo todo
 | SSE da operação | `OperacaoEventBroker.NotifyMutationsAppliedAsync` | Só acorda o pull; nunca substitui o feed |
 | Liberação e reativação de vaga no cancelamento | `OrderLinker.cs:43,263,456-466` | Regra migra para o comando `pedido.cancelar` |
 
-A fase 1 confirma por leitura a implementação de `OperacaoEventBroker` (suspeita: só em memória) e de
-`PostgresOutboxSignaler` antes de a fase 2 depender deles.
+Conferido na revisão da PR #3705: `OperacaoEventBroker` é só em memória (`ConcurrentDictionary`), então serve
+apenas para acordar o pull; `PostgresOutboxSignaler` usa LISTEN/NOTIFY no canal `notif_outbox`.
 
 ## 3. Modelo
 
@@ -52,7 +52,11 @@ Regras:
   visível no aparelho. Nunca fica só no armazenamento local.
 - Estoque sobe como movimento, nunca como saldo (ADR-0060 D1).
 - Toda chamada leva a versão de protocolo. Versão abaixo da mínima recebe `426` com a mensagem "atualize o
-  aplicativo", e a fila do aparelho é preservada.
+  aplicativo", e a fila do aparelho é preservada. O aplicativo antigo trata qualquer resposta fora de 2xx como
+  nova tentativa e abre chamado automático após 5 falhas (`sync.js:1053-1063`); o servidor de chamados agrupa o
+  426 por aparelho para não gerar um chamado por tentativa.
+- **Agenda já vencida.** `pedido.criar` ou `pedido.reagendar` que chega com data passada é aceito, mantém a data
+  e recebe a marca "agenda vencida". O servidor deixa de apagar a data (`OrderLinker.cs:153` hoje apaga).
 
 ## 5. Descida: feed
 
@@ -62,17 +66,29 @@ registro ao responder.
 
 - **Captura central.** Um interceptador de SaveChanges grava a linha do feed para toda entidade marcada como
   sincronizada, na mesma transação. Nenhum caso de uso chama o feed à mão.
+- **Escrita fora do interceptador é proibida** em entidade sincronizada: `ExecuteUpdate`, `ExecuteDelete` e SQL
+  cru. Um teste procura essas chamadas e falha. As que existem hoje (`LoteRepository.cs:109,120`,
+  `CaixaRepository.cs:120`) são convertidas na fase em que o tipo entra no feed. Migração de dado em tabela
+  sincronizada grava a linha do feed no mesmo script.
+- **Numeração.** `seq` vem de uma linha contadora por empresa, travada até o commit. A ordem de confirmação é a
+  ordem dos números, então não existe número confirmado fora de ordem. O custo é gravação serializada por
+  empresa, aceitável no volume da loja. Alternativa descartada: sequência global com filtro por transação mais
+  antiga aberta (`xid8` e `pg_snapshot_xmin`), em que qualquer transação longa no banco congela o feed de todos.
 - **Leitura.** `GET /api/mobile/sync/feed?depois=N&limite=L` devolve as mudanças com `seq > N`, o estado atual
   de cada registro e o maior `seq` entregue. O aparelho só grava o cursor depois de aplicar o lote.
-- **Ordem segura.** O leitor só entrega `seq` abaixo da transação mais antiga ainda aberta naquela empresa.
 - **Eco.** O feed inclui as mudanças causadas pelo próprio aparelho.
-- **Loja.** O feed é filtrado pela loja do aparelho (#2342).
+- **Loja.** O feed é filtrado pela loja do aparelho (#2342). Registro sem loja desce para todos os aparelhos da
+  empresa, como hoje (`SyncController.cs:507`).
+- **Saída de visibilidade.** Registro que deixa de ser visível ao aparelho (troca de loja, cancelado, entregue
+  que sai da janela) gera `remover`. A conferência usa o mesmo critério de visibilidade da primeira carga.
 - **RLS.** `sync_feed` nasce com `tenant_isolation`; a dedup global de comandos é a única leitura sob bypass
   (#2180, #3115).
-- **Primeira carga.** Aparelho novo recebe um retrato (pedidos abertos e os entregues dos últimos 30 dias com
-  saldo a receber, regra de hoje em `SyncReversePullService.cs:309-317`) e o `seq` a partir do qual seguir.
-- **Retenção.** Linhas abaixo do menor cursor entre os aparelhos ativos, com mais de 30 dias, são compactadas.
-  Aparelho com cursor abaixo do mínimo guardado refaz a primeira carga.
+- **Primeira carga.** Aparelho novo recebe um retrato e o `seq` a partir do qual seguir, lidos no mesmo
+  snapshot (REPEATABLE READ). O retrato segue a regra de hoje (`SyncReversePullService.cs:309-317`): sem
+  cancelados; entregue só se estiver dentro dos últimos 30 dias ou tiver saldo a receber, de qualquer idade.
+- **Retenção.** Linhas com mais de 30 dias e abaixo do menor cursor entre os aparelhos ativos são apagadas.
+  Ativo é o aparelho pareado com contato nos últimos 30 dias. Aparelho com cursor abaixo do mínimo guardado
+  refaz a primeira carga.
 - **Histórico legado.** `LegacySnapshotImportService` passa a gravar pelos casos de uso do ERP e, por isso, sai
   no feed como qualquer escrita.
 
@@ -103,7 +119,8 @@ mesmo campo tiver mudado, o comando é aplicado e o valor anterior fica em `pedi
 
 - **Convergência.** Simulador com dois aparelhos, Console e quedas de rede gera sequências aleatórias de
   comandos e exige que todos terminem iguais ao servidor. Semente registrada para reproduzir a falha.
-- **Ordem do feed.** Duas transações simultâneas com `seq` confirmados fora de ordem: o leitor não pula nenhuma.
+- **Ordem do feed.** Gravações simultâneas na mesma empresa: os números saem na ordem de confirmação e o leitor
+  não pula nenhuma (classe do #2477).
 - **Contrato.** Os mesmos arquivos de exemplo validam o JavaScript do aparelho e o .NET.
 - **Idempotência.** Todo comando reenviado devolve o mesmo resultado, sem segundo efeito.
 - **Captura.** Teste de arquitetura falha se uma entidade sincronizada for gravada sem linha no feed.
@@ -117,7 +134,7 @@ Cada fase é uma issue-filha com PR própria. As fases 2 a 4 convivem com o cami
 | Fase | Entrega | Critério de corte |
 |---|---|---|
 | F1 Medir | Tela "Aparelhos", conferência por tipo, leitura de `mobile_*` e `vaga_ocupada` pelo papel de leitura, inventário de todo caminho que grava `Pedido` (Console, cobrança, Pix, site, entregas, Worker, Mobile) | Divergência atual medida por número |
-| F2 Feed de pedidos | `sync_feed`, captura central, leitor com ordem segura, aparelho lendo os dois caminhos e comparando | Sete dias sem diferença entre feed e pull atual |
+| F2 Feed de pedidos | `sync_feed`, captura central, numeração por empresa, aparelho lendo os dois caminhos e comparando | Sete dias sem diferença entre feed e pull atual |
 | F3 Pedido por comando | Comandos da seção 4, vaga, data da loja, Agenda por data, status completos | Conferência de pedidos igual no aparelho da loja |
 | F4 Demais tipos | Produto, cliente, caixa, fechamento, lote, estoque, janelas e vagas, pagamento, perfil de impressora (#3638) | Conferência igual em todos os tipos |
 | F5 Remoção | Migrar `MobileSaleSyncService`, `SyncAutoLinker`, linkers (Order, Batch, CashEntry, Product) e `LegacySnapshotImportService`; remover pull reverso, espelho e chave | Nenhuma leitura de `mobile_*` no código |
