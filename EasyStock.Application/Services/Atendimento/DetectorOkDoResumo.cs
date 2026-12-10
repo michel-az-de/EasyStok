@@ -45,14 +45,16 @@ public static class DetectorOkDoResumo
     // "não" só recusa quando abre a mensagem seguido de vírgula, "quero" ou fim; "Pix não, cartão" não conta.
     private static readonly Regex RecusaNoInicio = new(@"^\s*n[ãa]o(\s+quero\b|\s*,|\s*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    // Depois de um ok, "não, obrigada" responde à pergunta do bot (ex.: talher), não pede mudança.
-    private static readonly Regex CortesiaDeRecusa = new(@"^\s*n[ãa]o\s*,?\s*(obrigad[ao]|valeu|precisa)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // Exceções são respostas à pergunta do bot (talher, troco, nota...), não ingrediente: "não precisa de talher" não pede mudança.
+    private const string Excecoes = @"mais\s+nada|talher(es)?|troco|nota|sacola|guardanapo|canudo|nada|embalagem|cpf|garfo|colher";
 
-    // "não precisa de cebola" recusa um item; "não precisa de talher" (ou troco, nota, embalagem...) é só resposta à pergunta do bot.
-    private static readonly Regex RecusaDeItem = new(@"^\s*n[ãa]o\s+precisa\s+(de|da|do|das|dos)\s+(?!(mais\s+nada|talher(es)?|troco|nota|sacola|guardanapo|canudo|nada|embalagem|cpf|garfo|colher)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // "não, obrigada" e "não precisa de <exceção> [nem <exceção>]" são a cortesia que responde ao bot; o resto precisa ser só agradecimento.
+    private static readonly Regex CortesiaDeRecusa = new($@"^\s*n[ãa]o\s*,?\s*(obrigad[ao]|valeu|precisa(\s+(de|da|do|das|dos)\s+({Excecoes})(\s+nem\s+({Excecoes}))*)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    // Depois da cortesia, "nem de coca" acrescenta um item: "não precisa de talher nem de coca" pede mudança.
-    private static readonly Regex NemDeItem = new(@"\bnem\s+(de|da|do|das|dos|um|uma)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex SoAgradecimento = new(@"^[\s,.!?;:]*((obrigad[ao]s?|brigad[ao]s?|valeu|t[aá] bom|ok)[\s,.!?;:]*)*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // "não precisa de cebola" recusa um item; "não precisa de talher" é só resposta à pergunta do bot.
+    private static readonly Regex RecusaDeItem = new($@"^\s*n[ãa]o\s+precisa\s+(de|da|do|das|dos)\s+(?!({Excecoes})\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Respostas do cliente depois do último resumo, em ordem cronológica. Vale o último resumo: qualquer pedido de
@@ -73,9 +75,7 @@ public static class DetectorOkDoResumo
     {
         if (!houveOk || resposta is null) return PedeMudanca(resposta);
         var cortesia = CortesiaDeRecusa.Match(resposta);
-        if (!cortesia.Success || RecusaDeItem.IsMatch(resposta)) return PedeMudanca(resposta);
-        var restante = resposta[cortesia.Length..];
-        return PedeMudanca(restante) || NemDeItem.IsMatch(restante);
+        return cortesia.Success ? !SoAgradecimento.IsMatch(resposta[cortesia.Length..]) : PedeMudanca(resposta);
     }
 
     public static bool EhOk(string? texto)

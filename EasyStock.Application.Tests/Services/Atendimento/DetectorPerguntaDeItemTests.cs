@@ -68,6 +68,7 @@ public class DetectorPerguntaDeItemTests
     [InlineData("como é o horário do ravioli?")]
     [InlineData("como fica o ravioli, quanto custa?")]
     [InlineData("qual o preço dos raviolis")]
+    [InlineData("como é, quanto custa o ravioli?")]
     public void ConjuncaoEOuLogisticaComVariacaoNaoDispara(string texto) =>
         DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().BeNull();
 
@@ -110,6 +111,12 @@ public class DetectorPerguntaDeItemTests
     [InlineData("me vê o ravioli, como é?")]
     public void QueixaOuPedidoNaoDispara(string texto) =>
         DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().BeNull();
+
+    [Theory]
+    [InlineData("o ravioli serve quanto?")]
+    [InlineData("quanto pesa o ravioli?")]
+    public void QuantoSemCustoNaoRecusa(string texto) =>
+        DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().Be(Ravioli);
 
     [Theory]
     [InlineData("como é o queijo?")]
