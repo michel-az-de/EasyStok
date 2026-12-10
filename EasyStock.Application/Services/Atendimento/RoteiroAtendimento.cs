@@ -64,8 +64,8 @@ public static class RoteiroAtendimento
             "Descubra a ocasião, a data, quantas pessoas e se há restrição alimentar. Uma pergunta por mensagem e nada que já foi dito. " +
             "Se o cliente citar um pedido, use consultar_pedido."),
         new("Mostrar",
-            "Com consultar_cardapio, sugira 2 ou 3 opções que combinem com o que ele contou. Se ele perguntar de um prato pelo nome, a foto sai sozinha; " +
-            "para outro pedido de foto, ofereça e, com o sim, use enviar_foto_produto. Ofereça a comanda pessoal só se ele quiser escolher sozinho ou pedir o cardápio, " +
+            "Com consultar_cardapio, sugira 2 ou 3 opções que combinem com o que ele contou e, no item com foto, pergunte se quer ver como fica; " +
+            "com o sim, use enviar_foto_produto. Ofereça a comanda pessoal só se ele quiser escolher sozinho ou pedir o cardápio, " +
             "e então use enviar_cardapio_imagem."),
         new("Montar",
             "Confirme item, sabor, tamanho e quantidade em uma frase, com o preço que consultar_cardapio devolver. Enquanto monta, diga " +

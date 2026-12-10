@@ -36,6 +36,10 @@ public class DetectorPerguntaDeItemTests
     [InlineData("ravioli é bom?")]
     [InlineData("qual o tamanho do ravioli?")]
     [InlineData("o ravioli serve quantos?")]
+    [InlineData("o ravioli vem com molho?")]
+    [InlineData("o que leva o ravioli?")]
+    [InlineData("o ravioli é de batata?")]
+    [InlineData("o que tem no ravioli?")]
     public void NomeParcialUnicoEmPerguntaCitaOItem(string texto) =>
         DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().Be(Ravioli);
 
@@ -52,6 +56,14 @@ public class DetectorPerguntaDeItemTests
         var itens = new[] { (Ravioli, "Lasanha"), (LasanhaBolonhesa, "Lasanha bolonhesa") };
         DetectorPerguntaDeItem.Encontrar("tem foto da lasanha bolonhesa?", itens).Should().Be(LasanhaBolonhesa);
     }
+
+    [Theory]
+    [InlineData("qual é o frete pro ravioli?")]
+    [InlineData("qual é o valor do ravioli?")]
+    [InlineData("qual é o horário de entrega do ravioli?")]
+    [InlineData("o ravioli é de entrega rápida?")]
+    public void LogisticaNaoDispara(string texto) =>
+        DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().BeNull();
 
     [Theory]
     [InlineData("como é a lasanha?")]

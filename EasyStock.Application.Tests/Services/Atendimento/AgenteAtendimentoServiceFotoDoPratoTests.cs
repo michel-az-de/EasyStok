@@ -76,7 +76,7 @@ public partial class AgenteAtendimentoServiceTests
         ordem.Should().Equal("foto", "texto");
         resultado.Respondeu.Should().BeTrue();
         resultado.Escalou.Should().BeFalse();
-        _requisicoes[0].SystemVolatil.Should().Contain("A foto de Ravioli de Queijo já saiu ao cliente neste turno");
+        _requisicoes[0].SystemVolatil.Should().Contain("A foto de Ravioli de Queijo já foi enviada neste turno; não ofereça de novo");
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public partial class AgenteAtendimentoServiceTests
         await CriarServico(FerramentaDeFotoComRavioli()).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         fotos.Should().Be(0);
-        _requisicoes[0].SystemVolatil.Should().NotContain("já saiu");
+        _requisicoes[0].SystemVolatil.Should().NotContain("já foi enviada");
     }
 
     [Fact]
@@ -133,6 +133,26 @@ public partial class AgenteAtendimentoServiceTests
         resultado.Respondeu.Should().BeTrue();
         resultado.Escalou.Should().BeFalse();
         textos.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ConversaQueMudaDeMaosNaFotoNaoChamaOModelo()
+    {
+        var travas = 0;
+        _conversaRepository.ObterPorIdComLockAsync(_empresaId, _conversa.Id, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            if (++travas == 1) _conversa.VincularCliente(Guid.NewGuid());
+            return _conversa;
+        });
+        _historico.Clear();
+        PerguntaDoCliente("como é o ravioli?");
+
+        var resultado = await CriarServico(FerramentaDeFotoComRavioli()).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        resultado.Respondeu.Should().BeFalse();
+        _requisicoes.Should().BeEmpty();
+        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarImagemAsync(default!, default!, default, default);
+        TurnoGravado().Desfecho.Should().Be(DesfechoTurnoAgente.Interrompido);
     }
 
     [Fact]

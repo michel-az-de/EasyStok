@@ -27,13 +27,14 @@ public class EnviarFotoProdutoFerramentaTests
         private readonly EnviarFotoProdutoFerramenta _ferramenta;
 
         public IWhatsAppCloudClient Cloud { get; } = Substitute.For<IWhatsAppCloudClient>();
+        public IStorefrontRepository Storefronts { get; } = Substitute.For<IStorefrontRepository>();
         public List<Mensagem> Mensagens { get; } = [];
         public Conversa Conversa { get; }
 
         public Cenario(CanalConversa canal = CanalConversa.WhatsApp)
         {
             _storefront.Ativar();
-            var storefrontRepo = Substitute.For<IStorefrontRepository>();
+            var storefrontRepo = Storefronts;
             storefrontRepo.GetByEmpresaAsync(_storefront.EmpresaId, Arg.Any<CancellationToken>()).Returns(_storefront);
             storefrontRepo.GetBySlugAsync(_storefront.Slug, Arg.Any<CancellationToken>()).Returns(_storefront);
             var cardapioRepo = Substitute.For<ICardapioItemRepository>();
@@ -92,6 +93,17 @@ public class EnviarFotoProdutoFerramentaTests
         (await c.EnviarDoPratoAsync("como é o ravioli?")).Should().Be("Ravioli de Queijo");
         (await c.EnviarDoPratoAsync("tem foto do ravioli?")).Should().BeEmpty();
         await c.Cloud.Received(1).EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PedidoSemPerguntaNaoLeOCardapioPublico()
+    {
+        var c = new Cenario();
+        c.Item("ravioli de queijo", "https://cdn.exemplo/files/cardapios/ravioli.jpg");
+
+        (await c.EnviarDoPratoAsync("quero 2 raviolis de queijo")).Should().BeEmpty();
+        await c.Storefronts.DidNotReceiveWithAnyArgs().GetByEmpresaAsync(default, default);
+        await c.Storefronts.DidNotReceiveWithAnyArgs().GetBySlugAsync(default!, default);
     }
 
     [Fact]
