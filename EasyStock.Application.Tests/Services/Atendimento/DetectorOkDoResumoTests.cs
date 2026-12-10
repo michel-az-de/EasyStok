@@ -110,6 +110,8 @@ public class DetectorOkDoResumoTests
     [InlineData("adicionar uma coca")]
     [InlineData("mais uma coca")]
     [InlineData("não, troca o molho")]
+    [InlineData("não precisa de cebola")]
+    [InlineData("não precisa da salada")]
     public void PedidoDeMudancaOuRecusaEhDetectado(string texto)
     {
         DetectorOkDoResumo.PedeMudanca(texto).Should().BeTrue(texto);
@@ -131,6 +133,11 @@ public class DetectorOkDoResumoTests
     [InlineData("sem stress")]
     [InlineData("no cartão")]
     [InlineData("mais uma vez")]
+    [InlineData("pode colocar no pix")]
+    [InlineData("bota no cartão")]
+    [InlineData("coloca no débito")]
+    [InlineData("sem troco")]
+    [InlineData("dinheiro, sem troco")]
     [InlineData("")]
     [InlineData(null)]
     public void MensagemNeutraNaoEhMudanca(string? texto)
@@ -149,6 +156,9 @@ public class DetectorOkDoResumoTests
     [InlineData("não precisa")]
     [InlineData("não, valeu")]
     [InlineData("não precisa de talher")]
+    [InlineData("não precisa de nada")]
+    [InlineData("pode colocar no pix")]
+    [InlineData("dinheiro, sem troco")]
     public void RecusaDeCortesiaDepoisDoOkNaoEhMudanca(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
@@ -158,6 +168,9 @@ public class DetectorOkDoResumoTests
     [InlineData("não precisa trocar o molho")]
     [InlineData("não quero")]
     [InlineData("não, troca o molho")]
+    [InlineData("não precisa de cebola")]
+    [InlineData("não precisa da salada")]
+    [InlineData("coloca uma coca")]
     public void RecusaDeCortesiaComPedidoDepoisDoOkContinuaMudanca(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);

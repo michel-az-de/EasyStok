@@ -34,7 +34,11 @@ public static class DetectorOkDoResumo
     private static readonly string[] VerbosDeCancelamento = ["cancela", "cancele", "cancelar"];
 
     // "sem problema" é concordância, não ingrediente retirado.
-    private static readonly string[] ComplementosDeSemQueNaoMudam = ["problema", "problemas", "pressa", "stress"];
+    private static readonly string[] ComplementosDeSemQueNaoMudam = ["problema", "problemas", "pressa", "stress", "troco"];
+
+    // Verbo de mudança seguido de forma de pagamento ("coloca no pix") é escolha de pagamento, não item.
+    private static readonly string[] FormasDePagamento = ["pix", "cartao", "debito", "credito", "dinheiro"];
+    private static readonly string[] PreposicoesDePagamento = ["no", "na", "em", "pelo", "pela"];
 
     private static readonly string[] EmojisDeAprovacao = ["\U0001F44D", "\U0001F44C", "✅", "\U0001F60D"];
 
@@ -43,6 +47,9 @@ public static class DetectorOkDoResumo
 
     // Depois de um ok, "não, obrigada" responde à pergunta do bot (ex.: talher), não pede mudança.
     private static readonly Regex CortesiaDeRecusa = new(@"^\s*n[ãa]o\s*,?\s*(obrigad[ao]|valeu|precisa)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // "não precisa de cebola" recusa um item; "não precisa de talher" (ou troco, nota...) é só resposta à pergunta do bot.
+    private static readonly Regex RecusaDeItem = new(@"^\s*n[ãa]o\s+precisa\s+(de|da|do|das|dos)\s+(?!(talher(es)?|troco|nota|sacola|guardanapo|canudo|nada)\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Respostas do cliente depois do último resumo, em ordem cronológica. Vale o último resumo: qualquer pedido de
@@ -63,7 +70,7 @@ public static class DetectorOkDoResumo
     {
         if (!houveOk || resposta is null) return PedeMudanca(resposta);
         var cortesia = CortesiaDeRecusa.Match(resposta);
-        return PedeMudanca(cortesia.Success ? resposta[cortesia.Length..] : resposta);
+        return PedeMudanca(cortesia.Success && !RecusaDeItem.IsMatch(resposta) ? resposta[cortesia.Length..] : resposta);
     }
 
     public static bool EhOk(string? texto)
@@ -82,9 +89,10 @@ public static class DetectorOkDoResumo
         var normalizado = DetectorDesistenciaPedido.Normalizar(texto);
         var tokens = normalizado.Split(' ');
         return RecusaNoInicio.IsMatch(texto)
+            || RecusaDeItem.IsMatch(texto)
             || DetectorDesistenciaPedido.EhDesistencia(texto)
             || tokens.Any(VerbosDeCancelamento.Contains)
-            || SeguidoDe(tokens, VerbosDeMudanca, _ => true)
+            || VerboDeMudancaComItem(tokens)
             || SeguidoDe(tokens, ["por"], proximo => proximo is "um" or "uma" or "mais")
             || TemMaisUmOuUma(tokens)
             || SeguidoDe(tokens, ["sem"], proximo => !ComplementosDeSemQueNaoMudam.Contains(proximo))
@@ -93,6 +101,14 @@ public static class DetectorOkDoResumo
 
     private static bool SeguidoDe(string[] tokens, string[] palavras, Func<string, bool> proximo) =>
         tokens.Zip(tokens.Skip(1)).Any(par => palavras.Contains(par.First) && proximo(par.Second));
+
+    private static bool VerboDeMudancaComItem(string[] tokens) =>
+        tokens.Where((palavra, i) => VerbosDeMudanca.Contains(palavra) && i + 1 < tokens.Length && !FormaDePagamentoEm(tokens, i + 1))
+            .Any();
+
+    private static bool FormaDePagamentoEm(string[] tokens, int i) =>
+        FormasDePagamento.Contains(tokens[i])
+        || (i + 1 < tokens.Length && PreposicoesDePagamento.Contains(tokens[i]) && FormasDePagamento.Contains(tokens[i + 1]));
 
     // "mais uma vez" é repetição, não item extra.
     private static bool TemMaisUmOuUma(string[] tokens) =>
