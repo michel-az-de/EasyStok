@@ -46,7 +46,7 @@ public class DetectorOkDoResumoTests
     [InlineData("\U0001F44D\U0001F3FD")]
     [InlineData("\U0001F44C")]
     [InlineData("✅")]
-    [InlineData("\U0001F64F")]
+    [InlineData("ok sem problema")]
     [InlineData("\U0001F60D")]
     public void ConfirmacaoClaraAceita(string texto)
     {
@@ -69,6 +69,9 @@ public class DetectorOkDoResumoTests
     [InlineData("obrigada")]
     [InlineData("Pix")]
     [InlineData("quanto fica?")]
+    [InlineData("sim, acrescenta uma coca")]
+    [InlineData("manda mais uma coca")]
+    [InlineData("pode ser sem cebola")]
     [InlineData("")]
     [InlineData(null)]
     public void QualquerOutraMensagemNaoConta(string? texto)
@@ -85,6 +88,10 @@ public class DetectorOkDoResumoTests
     [InlineData("quero outro sabor")]
     [InlineData("cancela")]
     [InlineData("pode cancelar")]
+    [InlineData("manda mais uma coca")]
+    [InlineData("sem cebola")]
+    [InlineData("pode tirar a cebola")]
+    [InlineData("nao quero")]
     public void PedidoDeMudancaOuRecusaEhDetectado(string texto)
     {
         DetectorOkDoResumo.PedeMudanca(texto).Should().BeTrue(texto);
@@ -96,10 +103,34 @@ public class DetectorOkDoResumoTests
     [InlineData("obrigada")]
     [InlineData("\U0001F64F")]
     [InlineData("oi")]
+    [InlineData("outro dia eu pago")]
+    [InlineData("pode tirar a nota?")]
+    [InlineData("obrigada, não precisa de talher")]
+    [InlineData("Pix não, cartão")]
+    [InlineData("ok sem problema")]
     [InlineData("")]
     [InlineData(null)]
     public void MensagemNeutraNaoEhMudanca(string? texto)
     {
         DetectorOkDoResumo.PedeMudanca(texto).Should().BeFalse(texto ?? "(nulo)");
+    }
+
+    [Fact]
+    public void OkDepoisDeMudancaExigeResumoNovo()
+    {
+        DetectorOkDoResumo.Situacao(["ok", "troca a lasanha", "sim"]).Should().Be(SituacaoResumo.PediuMudanca);
+    }
+
+    [Fact]
+    public void OkSemMudancaConfirma()
+    {
+        DetectorOkDoResumo.Situacao(["ok", "Pix"]).Should().Be(SituacaoResumo.Confirmado);
+    }
+
+    [Fact]
+    public void SemOkNemMudancaAindaNaoConfirma()
+    {
+        DetectorOkDoResumo.Situacao(["oi"]).Should().Be(SituacaoResumo.SemConfirmacao);
+        DetectorOkDoResumo.Situacao([]).Should().Be(SituacaoResumo.SemConfirmacao);
     }
 }

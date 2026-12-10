@@ -68,12 +68,25 @@ public class EnviarLinkPagamentoFerramentaTests
         // As respostas do cliente entram em ordem cronológica, depois do resumo.
         public void ResumoSeguidoDe(params string[] respostasDoCliente)
         {
-            Mensagens.Add(Mensagem.Saida(Cobranca.EmpresaId, Conversa.Id, AutorMensagem.Agente, Agora.AddMinutes(-5),
-                TipoConteudoMensagem.Imagem, ResumoPedidoAtendimento.Legenda(Cobranca.Pedido.Id), "wamid.resumo"));
+            AdicionarResumo();
             for (var i = 0; i < respostasDoCliente.Length; i++)
                 Mensagens.Add(Mensagem.Entrada(Cobranca.EmpresaId, Conversa.Id, Agora.AddSeconds(-60 + i * 10),
                     TipoConteudoMensagem.Texto, respostasDoCliente[i], $"wamid.resposta{i}"));
         }
+
+        // #3449: o ok pode vir em áudio; o texto que vale é a transcrição.
+        public void ResumoSeguidoDeAudio(string transcricao)
+        {
+            AdicionarResumo();
+            var audio = Mensagem.Entrada(Cobranca.EmpresaId, Conversa.Id, Agora.AddSeconds(-60),
+                TipoConteudoMensagem.Audio, externoId: "wamid.audio");
+            audio.RegistrarTranscricao(transcricao);
+            Mensagens.Add(audio);
+        }
+
+        private void AdicionarResumo() =>
+            Mensagens.Add(Mensagem.Saida(Cobranca.EmpresaId, Conversa.Id, AutorMensagem.Agente, Agora.AddMinutes(-5),
+                TipoConteudoMensagem.Imagem, ResumoPedidoAtendimento.Legenda(Cobranca.Pedido.Id), "wamid.resumo"));
 
         public ContextoTurnoAgente Contexto { get; private set; } = null!;
 
@@ -171,6 +184,53 @@ public class EnviarLinkPagamentoFerramentaTests
     {
         var c = new Cenario();
         c.ResumoSeguidoDe("ok", "troca a lasanha");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("aguardando_ok");
+        c.Cobranca.Preferencias.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ResumoSeguidoDeOkPorAudio_GeraOLink()
+    {
+        var c = new Cenario();
+        c.ResumoSeguidoDeAudio("sim, pode mandar");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("linkGerado").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ResumoSemOk_OrientaPerguntarDireto()
+    {
+        var c = new Cenario();
+        c.ResumoSeguidoDe("oi");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("orientacao").GetString()
+            .Should().Be("O cliente ainda não confirmou o resumo de forma clara. Pergunte direto: posso mandar o link de pagamento?");
+    }
+
+    [Fact]
+    public async Task ResumoOkDepoisMudanca_OrientaNovoResumo()
+    {
+        var c = new Cenario();
+        c.ResumoSeguidoDe("ok", "troca a lasanha");
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("orientacao").GetString()
+            .Should().Be("O cliente pediu mudança depois do resumo. Ajuste o pedido e mande um resumo novo antes do link.");
+    }
+
+    [Fact]
+    public async Task OkTrocaSim_ContinuaAguardandoOkAteNovoResumo()
+    {
+        var c = new Cenario();
+        c.ResumoSeguidoDe("ok", "troca a lasanha", "sim");
 
         var resultado = await c.ExecutarAsync();
 

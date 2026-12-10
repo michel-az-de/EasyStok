@@ -54,11 +54,13 @@ public sealed class EnviarLinkPagamentoFerramenta(
         var respostasDoCliente = mensagens
             .Where(m => m.Direcao == DirecaoMensagem.Entrada && m.EnviadaEm > resumo.EnviadaEm)
             .OrderBy(m => m.EnviadaEm)
-            .Select(m => m.Texto)
+            .Select(m => m.Transcricao ?? m.Texto)
             .ToList();
-        if (!DetectorOkDoResumo.HaConfirmacao(respostasDoCliente))
-            return Recusa("aguardando_ok",
-                "O cliente ainda não confirmou o resumo de forma clara. Pergunte direto: posso mandar o link de pagamento?");
+        var situacao = DetectorOkDoResumo.Situacao(respostasDoCliente);
+        if (situacao != SituacaoResumo.Confirmado)
+            return Recusa("aguardando_ok", situacao == SituacaoResumo.PediuMudanca
+                ? "O cliente pediu mudança depois do resumo. Ajuste o pedido e mande um resumo novo antes do link."
+                : "O cliente ainda não confirmou o resumo de forma clara. Pergunte direto: posso mandar o link de pagamento?");
 
         CobrancaPedidoResult cobranca;
         try

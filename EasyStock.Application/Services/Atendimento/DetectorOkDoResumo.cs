@@ -1,9 +1,13 @@
+using System.Text.RegularExpressions;
+
 namespace EasyStock.Application.Services.Atendimento;
+
+public enum SituacaoResumo { SemConfirmacao, Confirmado, PediuMudanca }
 
 /// <summary>
 /// #3449: o cliente confirma o resumo do pedido quando há um ok claro e nenhum pedido de mudança depois dele.
 /// Ok é a mensagem que começa por uma expressão de confirmação (ou é só emoji de aprovação), sem pergunta nem
-/// ressalva ("mas", "porém", "só que", "não"). Mensagens neutras depois do ok ("Pix", "obrigada", emoji) não atrapalham.
+/// ressalva ("mas", "porém", "só que", "não") nem pedido de mudança. Mensagens neutras depois do ok ("Pix", "obrigada") não atrapalham.
 /// </summary>
 public static class DetectorOkDoResumo
 {
@@ -20,26 +24,35 @@ public static class DetectorOkDoResumo
     private static readonly string[] RessalvasDeOk = ["nao", "mas", "porem"];
     private static readonly string[] SequenciasDeRessalvaDeOk = ["so que"];
 
-    private static readonly string[] PalavrasDeMudanca =
-        ["nao", "troca", "trocar", "muda", "mudar", "tira", "tirar", "acrescenta", "acrescente", "acrescentar", "outro", "outra", "cancela", "cancele", "cancelar"];
+    // Verbos de mudança só contam com o item ou pedido em seguida ("troca a lasanha", não "troca").
+    private static readonly string[] VerbosDeMudanca =
+        ["troca", "trocar", "muda", "mudar", "tira", "tirar", "acrescenta", "acrescente", "acrescentar", "adiciona"];
 
-    private static readonly string[] EmojisDeAprovacao = ["\U0001F44D", "\U0001F44C", "✅", "\U0001F64F", "❤", "\U0001F60D"];
+    private static readonly string[] VerbosDeCancelamento = ["cancela", "cancele", "cancelar"];
+
+    // "sem problema" é concordância, não ingrediente retirado.
+    private static readonly string[] ComplementosDeSemQueNaoMudam = ["problema"];
+
+    private static readonly string[] FormasDePagamento = ["pix", "cartao", "dinheiro"];
+
+    private static readonly string[] EmojisDeAprovacao = ["\U0001F44D", "\U0001F44C", "✅", "\U0001F60D"];
+
+    // "não" só recusa quando abre a mensagem seguido de vírgula, "quero" ou fim; "Pix não, cartão" não conta.
+    private static readonly Regex RecusaNoInicio = new(@"^\s*n[ãa]o(\s+quero\b|\s*,|\s*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// Respostas do cliente depois do resumo, em ordem cronológica. Vale se existe um ok e nenhuma resposta depois
-    /// do último ok pede mudança ou recusa.
+    /// Respostas do cliente depois do último resumo, em ordem cronológica. Vale o último resumo: qualquer pedido de
+    /// mudança depois dele exige um resumo novo, e um "sim" posterior não libera o link.
     /// </summary>
-    public static bool HaConfirmacao(IReadOnlyList<string?> respostasEmOrdem)
+    public static SituacaoResumo Situacao(IReadOnlyList<string?> respostasEmOrdem)
     {
-        var ultimoOk = -1;
-        for (var i = 0; i < respostasEmOrdem.Count; i++)
-            if (EhOk(respostasEmOrdem[i])) ultimoOk = i;
-        return ultimoOk >= 0 && !respostasEmOrdem.Skip(ultimoOk + 1).Any(PedeMudanca);
+        if (respostasEmOrdem.Any(PedeMudanca)) return SituacaoResumo.PediuMudanca;
+        return respostasEmOrdem.Any(EhOk) ? SituacaoResumo.Confirmado : SituacaoResumo.SemConfirmacao;
     }
 
     public static bool EhOk(string? texto)
     {
-        if (string.IsNullOrWhiteSpace(texto) || texto.Contains('?')) return false;
+        if (string.IsNullOrWhiteSpace(texto) || texto.Contains('?') || PedeMudanca(texto)) return false;
         var normalizado = DetectorDesistenciaPedido.Normalizar(texto);
         if (normalizado.Length == 0) return EmojisDeAprovacao.Any(texto.Contains);
         if (TemRessalva(normalizado)) return false;
@@ -49,10 +62,21 @@ public static class DetectorOkDoResumo
 
     public static bool PedeMudanca(string? texto)
     {
-        if (string.IsNullOrWhiteSpace(texto)) return false;
+        if (string.IsNullOrWhiteSpace(texto) || texto.Contains('?')) return false;
         var normalizado = DetectorDesistenciaPedido.Normalizar(texto);
-        return normalizado.Split(' ').Any(PalavrasDeMudanca.Contains) || DetectorDesistenciaPedido.EhDesistencia(texto);
+        var tokens = normalizado.Split(' ');
+        if (tokens.Any(FormasDePagamento.Contains)) return false;
+        return RecusaNoInicio.IsMatch(texto)
+            || DetectorDesistenciaPedido.EhDesistencia(texto)
+            || tokens.Any(VerbosDeCancelamento.Contains)
+            || SeguidoDe(tokens, VerbosDeMudanca, _ => true)
+            || SeguidoDe(tokens, ["mais"], proximo => proximo is "um" or "uma")
+            || SeguidoDe(tokens, ["sem"], proximo => !ComplementosDeSemQueNaoMudam.Contains(proximo))
+            || SeguidoDe(tokens, ["quero"], proximo => proximo is "outro" or "outra");
     }
+
+    private static bool SeguidoDe(string[] tokens, string[] palavras, Func<string, bool> proximo) =>
+        tokens.Zip(tokens.Skip(1)).Any(par => palavras.Contains(par.First) && proximo(par.Second));
 
     private static bool TemRessalva(string normalizado)
     {
