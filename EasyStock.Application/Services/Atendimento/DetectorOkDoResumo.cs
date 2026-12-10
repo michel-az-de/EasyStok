@@ -13,7 +13,7 @@ public static class DetectorOkDoResumo
 {
     private static readonly string[][] ExpressoesDeOk =
     [
-        ["ok"], ["okay"], ["okk"], ["sim"], ["s"], ["pode", "ser"], ["pode", "sim"], ["pode", "mandar"], ["manda"], ["mande"],
+        ["ok"], ["okay"], ["okk"], ["sim"], ["s"], ["pode", "ser"], ["pode", "sim"], ["pode", "mandar"], ["pode", "enviar"], ["manda"], ["mande"],
         ["fechado"], ["fechou"], ["isso"], ["certo"], ["certinho"], ["ta", "certo"], ["ta", "bom"], ["ta", "otimo"], ["tudo", "certo"],
         ["perfeito"], ["beleza"], ["blz"], ["show"], ["bora"], ["confirmo"], ["confirmado"], ["correto"], ["exato"],
     ];
@@ -46,12 +46,16 @@ public static class DetectorOkDoResumo
     private static readonly Regex RecusaNoInicio = new(@"^\s*n[ãa]o(\s+quero\b|\s*,|\s*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // Exceções são respostas à pergunta do bot (talher, troco, nota...), não ingrediente: "não precisa de talher" não pede mudança.
-    private const string Excecoes = @"mais\s+nada|talher(es)?|troco|nota|sacola|guardanapo|canudo|nada|embalagem|cpf|garfo|colher";
+    private const string Excecoes = @"mais\s+nada|talher(es)?|troco(s)?|notas?|sacolas?|guardanapos?|canudos?|nada|embalagem(ns)?|cpf|garfos?|colher(es)?";
 
     // "não, obrigada" e "não precisa de <exceção> [nem <exceção>]" são a cortesia que responde ao bot; o resto precisa ser só agradecimento.
     private static readonly Regex CortesiaDeRecusa = new($@"^\s*n[ãa]o\s*,?\s*(obrigad[ao]|valeu|precisa(\s+(de|da|do|das|dos)\s+({Excecoes})(\s+nem\s+({Excecoes}))*)?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex SoAgradecimento = new(@"^[\s,.!?;:]*((obrigad[ao]s?|brigad[ao]s?|valeu|t[aá] bom|ok)[\s,.!?;:]*)*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // Resto depois da cortesia: só pontuação ou emoji, "nada não" ou agradecimento. Ok, liberação e forma de pagamento também contam.
+    private static readonly Regex SemPalavras = new(@"^[^\p{L}]*$", RegexOptions.CultureInvariant);
+    private static readonly Regex NadaNao = new(@"^[\s,.!?]*n[ãa]o[\s,.!?]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // "não precisa de cebola" recusa um item; "não precisa de talher" é só resposta à pergunta do bot.
     private static readonly Regex RecusaDeItem = new($@"^\s*n[ãa]o\s+precisa\s+(de|da|do|das|dos)\s+(?!({Excecoes})\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -75,8 +79,13 @@ public static class DetectorOkDoResumo
     {
         if (!houveOk || resposta is null) return PedeMudanca(resposta);
         var cortesia = CortesiaDeRecusa.Match(resposta);
-        return cortesia.Success ? !SoAgradecimento.IsMatch(resposta[cortesia.Length..]) : PedeMudanca(resposta);
+        return cortesia.Success ? !RestoNeutro(resposta[cortesia.Length..]) : PedeMudanca(resposta);
     }
+
+    // Qualquer resto que não seja neutro pede mudança: "não precisa de mais nada além de uma coca" não passa.
+    private static bool RestoNeutro(string resto) =>
+        SemPalavras.IsMatch(resto) || NadaNao.IsMatch(resto) || SoAgradecimento.IsMatch(resto)
+        || (!PedeMudanca(resto) && (EhOk(resto) || DetectorDesistenciaPedido.Normalizar(resto).Split(' ').Any(FormasDePagamento.Contains)));
 
     public static bool EhOk(string? texto)
     {
@@ -100,6 +109,7 @@ public static class DetectorOkDoResumo
             || VerboDeMudancaComItem(tokens)
             || SeguidoDe(tokens, ["por"], proximo => proximo is "um" or "uma" or "mais")
             || TemMaisUmOuUma(tokens)
+            || AcrescentaItemComE(tokens)
             || SeguidoDe(tokens, ["sem"], proximo => !ComplementosDeSemQueNaoMudam.Contains(proximo))
             || SeguidoDe(tokens, ["quero"], proximo => proximo is "outro" or "outra");
     }
@@ -119,6 +129,13 @@ public static class DetectorOkDoResumo
     private static bool TemMaisUmOuUma(string[] tokens) =>
         tokens.Where((palavra, i) => palavra == "mais" && i + 1 < tokens.Length && (tokens[i + 1] is "um" or "uma")
             && (i + 2 >= tokens.Length || tokens[i + 2] != "vez")).Any();
+
+    // "e uma coca" acrescenta item; "e uma ótima noite", "e um bom dia" são saudação.
+    private static bool AcrescentaItemComE(string[] tokens) =>
+        Enumerable.Range(0, tokens.Length - 1).Any(i => tokens[i] == "e" && (tokens[i + 1] is "um" or "uma" or "mais") && !Saudacao(tokens, i + 2));
+
+    private static bool Saudacao(string[] tokens, int i) =>
+        i < tokens.Length && (tokens[i] is "otima" or "otimo" or "bom" or "boa") && tokens.Any(palavra => palavra is "noite" or "dia" or "tarde");
 
     private static bool TemRessalva(string normalizado)
     {

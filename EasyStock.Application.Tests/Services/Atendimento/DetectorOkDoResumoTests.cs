@@ -172,6 +172,16 @@ public class DetectorOkDoResumoTests
     [InlineData("não precisa de colher")]
     [InlineData("não precisa de talher nem guardanapo")]
     [InlineData("não precisa de embalagem, obrigada")]
+    [InlineData("não precisa de troco, vou pagar no pix")]
+    [InlineData("não, obrigada, pode mandar")]
+    [InlineData("não, valeu 🙏")]
+    [InlineData("não precisa de nada não")]
+    [InlineData("não precisa de canudos")]
+    [InlineData("ok, e uma ótima noite")]
+    [InlineData("obrigada, e um bom dia")]
+    [InlineData("obrigada, e uma boa tarde")]
+    [InlineData("pode enviar")]
+    [InlineData("não, obrigada, pode enviar")]
     public void CortesiaDepoisDoOkNaoEhMudanca(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
@@ -183,6 +193,10 @@ public class DetectorOkDoResumoTests
     [InlineData("não precisa de mais nada além de uma coca")]
     [InlineData("não precisa de embalagem, mas quero uma coca")]
     [InlineData("não precisa de garfo, e uma coca também")]
+    [InlineData("valeu, tira a cebola")]
+    [InlineData("ok, e uma coca")]
+    [InlineData("obrigada, e uma coca")]
+    [InlineData("obrigada, e mais uma coca")]
     public void CortesiaSeguidaDeItemEhMudanca(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);

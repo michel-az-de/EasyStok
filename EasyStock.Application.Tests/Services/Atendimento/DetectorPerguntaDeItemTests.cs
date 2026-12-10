@@ -69,6 +69,8 @@ public class DetectorPerguntaDeItemTests
     [InlineData("como fica o ravioli, quanto custa?")]
     [InlineData("qual o preço dos raviolis")]
     [InlineData("como é, quanto custa o ravioli?")]
+    [InlineData("o ravioli é de quanto?")]
+    [InlineData("quanto tem de desconto no ravioli?")]
     public void ConjuncaoEOuLogisticaComVariacaoNaoDispara(string texto) =>
         DetectorPerguntaDeItem.Encontrar(texto, Cardapio).Should().BeNull();
 

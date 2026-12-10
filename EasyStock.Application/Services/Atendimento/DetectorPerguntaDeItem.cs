@@ -61,7 +61,7 @@ public static partial class DetectorPerguntaDeItem
 
     // Queixa ou pedido: veio, chegou, faltou, frio, errado, "quero N", "me vê", pedido, "pode ser". Logística (frete, entrega,
     // preço, valor, taxa, horário, custa, quanto, com plural e flexão) não é curiosidade sobre o prato: "qual é o frete pro ravioli?" não dispara.
-    [GeneratedRegex(@"\bveio\b|\bchegou\b|\bfaltou\b|\bfri(o|a)\b|\berrad(o|a)\b|\bquero (\d+|um|uma|dois|duas|tres|quatro)\b|\bme ve\b|\bpedido\b|\bpode ser\b|\bfretes?\b|\bentreg\w*|\bprecos?\b|\bvalor(es)?\b|\btaxas?\b|\bhorarios?\b|\bcusta\b")]
+    [GeneratedRegex(@"\bveio\b|\bchegou\b|\bfaltou\b|\bfri(o|a)\b|\berrad(o|a)\b|\bquero (\d+|um|uma|dois|duas|tres|quatro)\b|\bme ve\b|\bpedido\b|\bpode ser\b|\bfretes?\b|\bentreg\w*|\bprecos?\b|\bvalor(es)?\b|\btaxas?\b|\bhorarios?\b|\bcusta\b|\bde quanto\b|\bdesconto\b")]
     private static partial Regex PadraoDeQueixaOuPedido();
 
     [GeneratedRegex("[^a-z0-9]+")]
