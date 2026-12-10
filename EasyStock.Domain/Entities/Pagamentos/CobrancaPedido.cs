@@ -293,6 +293,20 @@ public class CobrancaPedido
         AtualizadaEm = Utc(agora);
     }
 
+    /// <summary>
+    /// Pix dinâmico do site: o Mercado Pago só aceita Pix com validade de pelo menos 30 min à frente, então a cobrança
+    /// pendente online ganha o prazo do Pix (sempre maior que o atual) em vez de vencer antes do QR.
+    /// </summary>
+    public void ProrrogarParaPix(DateTime prazo, DateTime agora)
+    {
+        if (!EstaPendente || !EhOnline)
+            throw new RegraDeDominioVioladaException("Só cobrança online pendente é prorrogada para o Pix.");
+        if (ExpiraEm is { } atual && Utc(prazo) <= atual)
+            throw new RegraDeDominioVioladaException("O prazo do Pix deve ser maior que a expiração atual.");
+        ExpiraEm = Utc(prazo);
+        AtualizadaEm = Utc(agora);
+    }
+
     public void Expirar(DateTime agora)
     {
         if (!EstaPendente)

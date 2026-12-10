@@ -10,4 +10,7 @@ public sealed class MercadoPagoOptions
     public string? BackUrlSuccess { get; set; }
     public string? BackUrlFailure { get; set; }
     public string? BackUrlPending { get; set; }
+
+    /// <summary>Domínio do e-mail sintético do pagador Pix (o MP exige e-mail e o guest não tem).</summary>
+    public string DominioEmailPagadorPix { get; set; } = "casadababa.com.br";
 }

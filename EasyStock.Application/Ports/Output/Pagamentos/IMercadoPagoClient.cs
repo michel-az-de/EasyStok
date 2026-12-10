@@ -54,4 +54,11 @@ public interface IMercadoPagoClient
     /// <c>expiration_date_to</c>, S32): usado na troca de forma de pagamento para o link antigo parar de aceitar.
     /// </summary>
     Task ExpirarPreferenciaAsync(string preferenceId, DateTime expiraEm, CancellationToken ct = default);
+
+    /// <summary>
+    /// Cria o pagamento Pix dinâmico (<c>POST v1/payments</c>) do pedido: o <c>external_reference</c> é o
+    /// PedidoId, então o webhook <c>payment</c> existente dá a baixa. A chave de idempotência é de quem chama:
+    /// a mesma chave devolve o mesmo pagamento.
+    /// </summary>
+    Task<PixCriadoResult> CriarPagamentoPixAsync(CriarPixCommand command, CancellationToken ct = default);
 }

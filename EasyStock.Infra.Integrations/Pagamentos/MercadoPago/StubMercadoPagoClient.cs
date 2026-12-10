@@ -62,4 +62,12 @@ public sealed class StubMercadoPagoClient(ILogger<StubMercadoPagoClient> logger)
 
     public Task ExpirarPreferenciaAsync(string preferenceId, DateTime expiraEm, CancellationToken ct = default) =>
         Task.CompletedTask;
+
+    public Task<PixCriadoResult> CriarPagamentoPixAsync(CriarPixCommand command, CancellationToken ct = default) =>
+        Task.FromResult(new PixCriadoResult(
+            $"stub-pix-{command.PedidoId:N}",
+            "00020126stub" + command.PedidoId.ToString("N"),
+            // PNG 1x1 transparente.
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+            command.ExpiraEm));
 }

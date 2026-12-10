@@ -74,6 +74,22 @@ public class MercadoPagoWebhookProcessorTests
     }
 
     [Fact]
+    public async Task PixDinamicoAprovado_ConfirmaOPedidoPeloExternalReference()
+    {
+        var f = new MercadoPagoWebhookFixture();
+        f.Pagamentos[MercadoPagoWebhookFixture.PagamentoId] = new PagamentoMercadoPago(
+            MercadoPagoWebhookFixture.PagamentoId, PagamentoMercadoPago.Approved, null, f.Pedido.Id.ToString(), 25m,
+            MercadoPagoWebhookFixture.Agora, "pix", "bank_transfer");
+
+        var r = await f.Processor().ProcessarAsync(MercadoPagoWebhookFixture.Notificacao(), SemHeaders);
+
+        r.Sucesso.Should().BeTrue();
+        f.Cobranca.Status.Should().Be(StatusCobrancaPedido.Paga);
+        f.Cobranca.PagamentoExternoId.Should().Be(MercadoPagoWebhookFixture.PagamentoId);
+        f.Pedido.Pagamentos.Should().ContainSingle().Which.Referencia.Should().Be(MercadoPagoWebhookFixture.PagamentoId);
+    }
+
+    [Fact]
     public async Task ValorMenorNaoConfirma()
     {
         var f = new MercadoPagoWebhookFixture();

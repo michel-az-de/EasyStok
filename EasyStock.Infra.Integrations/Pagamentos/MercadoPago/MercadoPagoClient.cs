@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Seguranca;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Integrations.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -101,6 +102,51 @@ public sealed partial class MercadoPagoClient(
 
         // I3.2: collector_id é a conta que vai receber; a cobrança guarda para conferir o pagamento depois.
         return new PreferenceCriadaResult(id, initPoint, Texto(doc.RootElement, "collector_id"));
+    }
+
+    public async Task<PixCriadoResult> CriarPagamentoPixAsync(CriarPixCommand command, CancellationToken ct = default)
+    {
+        var email = command.EmailPagador
+            ?? $"pedido-{CodigoCurto.De(command.PedidoId).ToLowerInvariant()}@{options.Value.DominioEmailPagadorPix}";
+        var expiraEm = new DateTime(command.ExpiraEm.Ticks - command.ExpiraEm.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        var payload = new
+        {
+            transaction_amount = command.Valor,
+            description = command.Descricao,
+            payment_method_id = "pix",
+            external_reference = command.PedidoId.ToString(),
+            notification_url = options.Value.NotificationUrl,
+            date_of_expiration = FormatarDataMp(expiraEm),
+            payer = new { email },
+        };
+
+        using var response = await EnviarAsync(HttpMethod.Post, "v1/payments", ct, request =>
+        {
+            request.Content = JsonContent.Create(payload, options: JsonOpts);
+            request.Headers.Add("X-Idempotency-Key", command.IdempotencyKey);
+        });
+        await GarantirSucessoAsync(response, ct);
+
+        using var doc = await JsonDocument.ParseAsync(
+            await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+
+        var id = Texto(doc.RootElement, "id")
+            ?? throw new InvalidOperationException("MercadoPago não retornou id do pagamento Pix.");
+        string? copiaECola = null, qrBase64 = null;
+        if (doc.RootElement.TryGetProperty("point_of_interaction", out var poi)
+            && poi.ValueKind == JsonValueKind.Object
+            && poi.TryGetProperty("transaction_data", out var td)
+            && td.ValueKind == JsonValueKind.Object)
+        {
+            copiaECola = Texto(td, "qr_code");
+            qrBase64 = Texto(td, "qr_code_base64");
+        }
+        if (string.IsNullOrWhiteSpace(copiaECola) || string.IsNullOrWhiteSpace(qrBase64))
+            throw new InvalidOperationException("MercadoPago não retornou o QR do Pix.");
+
+        // Sem e-mail, QR ou copia-e-cola no log: são dado do comprador e meio de pagamento.
+        logger.LogInformation("MP pix criado pedidoId={PedidoId} pagamentoId={PagamentoId}", command.PedidoId, id);
+        return new PixCriadoResult(id, copiaECola, qrBase64, expiraEm);
     }
 
     public async Task<string> ObterContaRecebedoraAsync(CancellationToken ct = default)

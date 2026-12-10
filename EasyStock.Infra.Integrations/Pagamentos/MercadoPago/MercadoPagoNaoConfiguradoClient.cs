@@ -35,4 +35,7 @@ public sealed class MercadoPagoNaoConfiguradoClient : IMercadoPagoClient
 
     public Task ExpirarPreferenciaAsync(string preferenceId, DateTime expiraEm, CancellationToken ct = default) =>
         throw new MercadoPagoNaoConfiguradoException();
+
+    public Task<PixCriadoResult> CriarPagamentoPixAsync(CriarPixCommand command, CancellationToken ct = default) =>
+        throw new MercadoPagoNaoConfiguradoException();
 }
