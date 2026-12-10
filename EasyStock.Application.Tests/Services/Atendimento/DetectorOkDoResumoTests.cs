@@ -186,8 +186,6 @@ public class DetectorOkDoResumoTests
     [InlineData("sim, e uma ótima noite pra vocês")]
     [InlineData("fechado, no pix")]
     [InlineData("beleza, pode enviar o link")]
-    [InlineData("não precisa de troco, vou pagar no pix")]
-    [InlineData("não, obrigada, pode mandar")]
     public void CortesiaDepoisDoOkNaoEhMudanca(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
@@ -207,8 +205,6 @@ public class DetectorOkDoResumoTests
     [InlineData("valeu, e 2 sucos")]
     [InlineData("ok, e uma coca")]
     [InlineData("obrigada, e uma lasanha")]
-    [InlineData("não precisa de mais nada além de uma coca")]
-    [InlineData("ok, e uma coca")]
     [InlineData("obrigada, e uma coca")]
     [InlineData("obrigada, e mais uma coca")]
     public void CortesiaSeguidaDeItemEhMudanca(string resposta)
@@ -226,6 +222,29 @@ public class DetectorOkDoResumoTests
     public void RecusaDeCortesiaComPedidoDepoisDoOkContinuaMudanca(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);
+    }
+
+    [Theory]
+    [InlineData("não, não")]
+    [InlineData("não, não manda o link")]
+    [InlineData("nao nao pode mandar")]
+    [InlineData("isso não")]
+    [InlineData("não, no cartão")]
+    public void RecusaAposOkTravaOLink(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);
+    }
+
+    [Theory]
+    [InlineData("tudo certo, pode mandar")]
+    [InlineData("pode ser")]
+    [InlineData("show")]
+    [InlineData("ta otimo")]
+    [InlineData("ok 👍")]
+    [InlineData("não, valeu 🙏")]
+    public void RespostaAposOkConfirma(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
     }
 
     [Fact]

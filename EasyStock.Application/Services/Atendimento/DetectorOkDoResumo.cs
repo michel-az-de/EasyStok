@@ -50,15 +50,19 @@ public static class DetectorOkDoResumo
 
     // Depois do ok, a mensagem só é neutra se TODAS as palavras estiverem neste vocabulário fechado (já normalizado: sem acento,
     // minúsculo). Qualquer outra palavra ("quero", "coca", "2", "e") pede mudança. Os pedidos de mudança rodam antes.
-    private static readonly HashSet<string> VocabularioDeOk =
-    [
-        "ok", "sim", "pode", "mandar", "manda", "enviar", "envia", "o", "a", "link", "fechado", "beleza", "blz", "certo", "isso",
-        "perfeito", "combinado", "ta", "bom", "bem",
-        "pix", "cartao", "credito", "debito", "dinheiro", "no", "na", "pelo", "pela", "vou", "pagar", "pago", "troco",
-        "obrigado", "obrigada", "obg", "brigado", "brigada", "valeu", "vlw", "nao", "precisa", "de", "do", "da", "das", "dos", "nada",
-        "nem", "sem", "talher", "talheres", "guardanapo", "guardanapos", "canudo", "canudos", "sacola", "sacolas", "nota", "notas",
-        "cpf", "embalagem", "embalagens", "garfo", "garfos", "colher", "colheres",
-    ];
+    // "nao" não está aqui: só entra no resto como cortesia reconhecida (ver SemCortesiaDeNao).
+    private static readonly HashSet<string> VocabularioDeOk = new(
+        ExpressoesDeOk.SelectMany(expressao => expressao).Concat(
+        [
+            "envia", "link", "o", "a", "combinado", "bem",
+            "pix", "cartao", "credito", "debito", "dinheiro", "no", "na", "pelo", "pela", "vou", "pagar", "pago", "troco",
+            "obrigado", "obrigada", "obg", "brigado", "brigada", "valeu", "vlw", "precisa", "de", "do", "da", "das", "dos", "nada",
+            "nem", "sem", "talher", "talheres", "guardanapo", "guardanapos", "canudo", "canudos", "sacola", "sacolas", "nota", "notas",
+            "cpf", "embalagem", "embalagens", "garfo", "garfos", "colher", "colheres",
+        ]));
+
+    // "não, obrigada", "não precisa" e "nada não" são cortesia: o "não" delas não recusa nada. Qualquer outro "não" recusa.
+    private static readonly string[] CortesiasDeNao = ["obrigada", "obrigado", "brigada", "brigado", "obg", "valeu", "vlw"];
 
     // Saudação e "mais nada" são neutros como expressão inteira, antes de contar palavras: "e uma ótima noite", "boa tarde", "pra vocês".
     private static readonly Regex SaudacaoNeutra = new(@"\b(e )?(um |uma )?(boa|bom|otima|otimo) (noite|dia|tarde|semana)\b|\b(pra|para) voces\b|\bmais nada\b", RegexOptions.CultureInvariant);
@@ -84,10 +88,16 @@ public static class DetectorOkDoResumo
     private static bool PedeMudancaDepoisDe(string? resposta, bool houveOk)
     {
         if (!houveOk || resposta is null) return PedeMudanca(resposta);
-        // Depois do ok, "não, obrigada" é cortesia: o vocabulário decide, e só o "não" sozinho recusa.
-        var palavras = Palavras(resposta);
-        return palavras is ["nao"] || PedeMudancaDePalavras(resposta) || !SoVocabularioDeOk(palavras);
+        // Depois do ok, o resto é neutro só com vocabulário de ok; qualquer "não" que não seja cortesia recusa.
+        return PedeMudancaDePalavras(resposta) || !SoVocabularioDeOk(SemCortesiaDeNao(Palavras(resposta)));
     }
+
+    private static string[] SemCortesiaDeNao(string[] palavras) =>
+        palavras.Where((palavra, i) => !(palavra == "nao" && EhCortesiaDeNao(palavras, i))).ToArray();
+
+    private static bool EhCortesiaDeNao(string[] palavras, int i) =>
+        (i + 1 < palavras.Length && (palavras[i + 1] == "precisa" || CortesiasDeNao.Contains(palavras[i + 1])))
+        || (i > 0 && palavras[i - 1] == "nada");
 
     private static bool SoVocabularioDeOk(string[] palavras) =>
         Enumerable.Range(0, palavras.Length).All(i => PalavraNeutra(palavras, i));
