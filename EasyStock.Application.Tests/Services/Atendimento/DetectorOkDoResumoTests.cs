@@ -47,6 +47,9 @@ public class DetectorOkDoResumoTests
     [InlineData("\U0001F44C")]
     [InlineData("✅")]
     [InlineData("ok sem problema")]
+    [InlineData("ok sem problemas")]
+    [InlineData("ok sem pressa")]
+    [InlineData("ok sem stress")]
     [InlineData("\U0001F60D")]
     public void ConfirmacaoClaraAceita(string texto)
     {
@@ -92,6 +95,21 @@ public class DetectorOkDoResumoTests
     [InlineData("sem cebola")]
     [InlineData("pode tirar a cebola")]
     [InlineData("nao quero")]
+    [InlineData("cancela, não tenho dinheiro")]
+    [InlineData("troca a lasanha e pago no pix")]
+    [InlineData("coloca uma coca também")]
+    [InlineData("põe uma coca")]
+    [InlineData("poe uma coca")]
+    [InlineData("por uma coca")]
+    [InlineData("bota uma coca")]
+    [InlineData("colocar uma coca")]
+    [InlineData("botar uma coca")]
+    [InlineData("inclui sobremesa")]
+    [InlineData("incluir sobremesa")]
+    [InlineData("adiciona uma coca")]
+    [InlineData("adicionar uma coca")]
+    [InlineData("mais uma coca")]
+    [InlineData("não, troca o molho")]
     public void PedidoDeMudancaOuRecusaEhDetectado(string texto)
     {
         DetectorOkDoResumo.PedeMudanca(texto).Should().BeTrue(texto);
@@ -108,6 +126,11 @@ public class DetectorOkDoResumoTests
     [InlineData("obrigada, não precisa de talher")]
     [InlineData("Pix não, cartão")]
     [InlineData("ok sem problema")]
+    [InlineData("sem problemas")]
+    [InlineData("sem pressa")]
+    [InlineData("sem stress")]
+    [InlineData("no cartão")]
+    [InlineData("mais uma vez")]
     [InlineData("")]
     [InlineData(null)]
     public void MensagemNeutraNaoEhMudanca(string? texto)
@@ -119,6 +142,32 @@ public class DetectorOkDoResumoTests
     public void OkDepoisDeMudancaExigeResumoNovo()
     {
         DetectorOkDoResumo.Situacao(["ok", "troca a lasanha", "sim"]).Should().Be(SituacaoResumo.PediuMudanca);
+    }
+
+    [Theory]
+    [InlineData("não, obrigada")]
+    [InlineData("não precisa")]
+    [InlineData("não, valeu")]
+    [InlineData("não precisa de talher")]
+    public void RecusaDeCortesiaDepoisDoOkNaoEhMudanca(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
+    }
+
+    [Theory]
+    [InlineData("não precisa trocar o molho")]
+    [InlineData("não quero")]
+    [InlineData("não, troca o molho")]
+    public void RecusaDeCortesiaComPedidoDepoisDoOkContinuaMudanca(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);
+    }
+
+    [Fact]
+    public void NaoSozinhoAposResumoSemOkContinuaRecusa()
+    {
+        DetectorOkDoResumo.Situacao(["não"]).Should().Be(SituacaoResumo.PediuMudanca);
+        DetectorOkDoResumo.Situacao(["não, obrigada"]).Should().Be(SituacaoResumo.PediuMudanca);
     }
 
     [Fact]

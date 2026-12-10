@@ -26,19 +26,23 @@ public static class DetectorOkDoResumo
 
     // Verbos de mudança só contam com o item ou pedido em seguida ("troca a lasanha", não "troca").
     private static readonly string[] VerbosDeMudanca =
-        ["troca", "trocar", "muda", "mudar", "tira", "tirar", "acrescenta", "acrescente", "acrescentar", "adiciona"];
+    [
+        "troca", "trocar", "muda", "mudar", "tira", "tirar", "acrescenta", "acrescente", "acrescentar", "adiciona", "adicionar",
+        "coloca", "colocar", "poe", "bota", "botar", "inclui", "incluir",
+    ];
 
     private static readonly string[] VerbosDeCancelamento = ["cancela", "cancele", "cancelar"];
 
     // "sem problema" é concordância, não ingrediente retirado.
-    private static readonly string[] ComplementosDeSemQueNaoMudam = ["problema"];
-
-    private static readonly string[] FormasDePagamento = ["pix", "cartao", "dinheiro"];
+    private static readonly string[] ComplementosDeSemQueNaoMudam = ["problema", "problemas", "pressa", "stress"];
 
     private static readonly string[] EmojisDeAprovacao = ["\U0001F44D", "\U0001F44C", "✅", "\U0001F60D"];
 
     // "não" só recusa quando abre a mensagem seguido de vírgula, "quero" ou fim; "Pix não, cartão" não conta.
     private static readonly Regex RecusaNoInicio = new(@"^\s*n[ãa]o(\s+quero\b|\s*,|\s*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // Depois de um ok, "não, obrigada" responde à pergunta do bot (ex.: talher), não pede mudança.
+    private static readonly Regex CortesiaDeRecusa = new(@"^\s*n[ãa]o\s*,?\s*(obrigad[ao]|valeu|precisa)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Respostas do cliente depois do último resumo, em ordem cronológica. Vale o último resumo: qualquer pedido de
@@ -46,8 +50,20 @@ public static class DetectorOkDoResumo
     /// </summary>
     public static SituacaoResumo Situacao(IReadOnlyList<string?> respostasEmOrdem)
     {
-        if (respostasEmOrdem.Any(PedeMudanca)) return SituacaoResumo.PediuMudanca;
-        return respostasEmOrdem.Any(EhOk) ? SituacaoResumo.Confirmado : SituacaoResumo.SemConfirmacao;
+        var houveOk = false;
+        foreach (var resposta in respostasEmOrdem)
+        {
+            if (PedeMudancaDepoisDe(resposta, houveOk)) return SituacaoResumo.PediuMudanca;
+            houveOk |= EhOk(resposta);
+        }
+        return houveOk ? SituacaoResumo.Confirmado : SituacaoResumo.SemConfirmacao;
+    }
+
+    private static bool PedeMudancaDepoisDe(string? resposta, bool houveOk)
+    {
+        if (!houveOk || resposta is null) return PedeMudanca(resposta);
+        var cortesia = CortesiaDeRecusa.Match(resposta);
+        return PedeMudanca(cortesia.Success ? resposta[cortesia.Length..] : resposta);
     }
 
     public static bool EhOk(string? texto)
@@ -65,18 +81,23 @@ public static class DetectorOkDoResumo
         if (string.IsNullOrWhiteSpace(texto) || texto.Contains('?')) return false;
         var normalizado = DetectorDesistenciaPedido.Normalizar(texto);
         var tokens = normalizado.Split(' ');
-        if (tokens.Any(FormasDePagamento.Contains)) return false;
         return RecusaNoInicio.IsMatch(texto)
             || DetectorDesistenciaPedido.EhDesistencia(texto)
             || tokens.Any(VerbosDeCancelamento.Contains)
             || SeguidoDe(tokens, VerbosDeMudanca, _ => true)
-            || SeguidoDe(tokens, ["mais"], proximo => proximo is "um" or "uma")
+            || SeguidoDe(tokens, ["por"], proximo => proximo is "um" or "uma" or "mais")
+            || TemMaisUmOuUma(tokens)
             || SeguidoDe(tokens, ["sem"], proximo => !ComplementosDeSemQueNaoMudam.Contains(proximo))
             || SeguidoDe(tokens, ["quero"], proximo => proximo is "outro" or "outra");
     }
 
     private static bool SeguidoDe(string[] tokens, string[] palavras, Func<string, bool> proximo) =>
         tokens.Zip(tokens.Skip(1)).Any(par => palavras.Contains(par.First) && proximo(par.Second));
+
+    // "mais uma vez" é repetição, não item extra.
+    private static bool TemMaisUmOuUma(string[] tokens) =>
+        tokens.Where((palavra, i) => palavra == "mais" && i + 1 < tokens.Length && (tokens[i + 1] is "um" or "uma")
+            && (i + 2 >= tokens.Length || tokens[i + 2] != "vez")).Any();
 
     private static bool TemRessalva(string normalizado)
     {
