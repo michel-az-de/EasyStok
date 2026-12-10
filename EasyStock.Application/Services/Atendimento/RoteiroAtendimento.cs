@@ -75,8 +75,8 @@ public static class RoteiroAtendimento
             "confirmar_endereco. Fora da área, salve o endereço do mesmo jeito e use escalar_para_dona para combinar entrega e frete. " +
             "Depois pergunte a data e use listar_janelas; o cliente escolhe uma das opções enviadas."),
         new("Confirmar",
-            "Se consultar_pedido não mostrar pedido em andamento, siga até criar_pedido neste atendimento, use enviar_resumo_pedido para o cliente confirmar e peça o ok " +
-            "dele. Nunca diga que faz por aqui e pare."),
+            "Se consultar_pedido não mostrar pedido em andamento, siga até criar_pedido neste atendimento; o resumo sai sozinho para o cliente, peça o ok " +
+            "dele. Use enviar_resumo_pedido só para reenviar o resumo de um pedido já criado. Nunca diga que faz por aqui e pare."),
         new("Pagar",
             "Com o ok do resumo, pergunte \"Como gostaria de pagar?\" e pare: espere a resposta do cliente. Só na mensagem seguinte, com a forma escolhida, use enviar_link_pagamento (Pix ou cartão). Nunca pergunte e envie o link no mesmo turno. Se o link vencer, use de novo."),
         new("Acompanhar",

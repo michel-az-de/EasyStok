@@ -18,6 +18,12 @@ internal sealed class GravacaoSaidaTurno(
     public Guid EmpresaId => empresaId;
     public DateTime Agora => agora;
 
+    /// <summary>#3700: a saída seguinte do turno não pode ficar antes de um envio que já saiu com hora real (o resumo).</summary>
+    public void AvancarAgoraPara(DateTime minimo)
+    {
+        if (minimo > agora) agora = minimo;
+    }
+
     /// <summary>S67: a última resposta que o turno gravou, para o registro do turno.</summary>
     public Guid? UltimaSaidaId { get; set; }
 

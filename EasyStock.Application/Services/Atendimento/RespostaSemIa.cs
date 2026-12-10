@@ -24,7 +24,8 @@ public sealed class RespostaSemIa(
     IUnitOfWork unitOfWork,
     ILogger<RespostaSemIa> logger,
     IOptions<LimiteRespostasAgenteOptions> limiteRespostas,
-    IContatoDaEquipeAvisada? equipe = null)
+    IContatoDaEquipeAvisada? equipe = null,
+    EnvioCardapioConversaService? envioCardapio = null)
 {
     /// <summary>Modelo gravado no turno registrado sem chamar o modelo.</summary>
     public const string Modelo = "sem-ia";
@@ -55,6 +56,44 @@ public sealed class RespostaSemIa(
         await turnos.AddAsync(TurnoAgente.Registrar(empresaId, conversa.Id, entrada.Id, null, Modelo, 0, 0, 0, null, [], 0,
             DesfechoTurnoAgente.SemIa, 0, agoraUtc), ct);
         await unitOfWork.CommitAsync();
+    }
+
+    /// <summary>#3449: a mensagem pede o cardápio e os portões do Assistente deixam ele sair agora (sem enviar nada).</summary>
+    public async Task<bool> PedidoDeCardapioPodeSairAsync(Guid empresaId, Conversa conversa, Mensagem entrada, DateTime agoraUtc, CancellationToken ct = default)
+    {
+        if (envioCardapio is null || entrada.TipoConteudo != TipoConteudoMensagem.Texto
+            || !ClassificadorDeMensagemCurta.ContemPedidoDeCardapio(entrada.Texto)) return false;
+        return (await PortoesPassamAsync(empresaId, conversa, agoraUtc, ct)).Passa;
+    }
+
+    /// <summary>
+    /// #3449 (S77): o pedido de cardápio ("cardápio", "manda o cardápio", ou um pedido dentro de outra mensagem) sai pelo
+    /// código, com o link da comanda, nas mesmas condições da saudação solta (portões do Assistente). Não reenvia a comanda
+    /// que saiu há pouco (<see cref="EnvioCardapioConversaService.IntervaloMinimoReenvio"/>): aí o modelo responde.
+    /// </summary>
+    /// <returns><c>true</c> só quando a mensagem era só o pedido e o cardápio saiu: o modelo não é chamado.</returns>
+    public async Task<bool> TentarPedidoDeCardapioAsync(Guid empresaId, Conversa conversa, Mensagem entrada, DateTime agoraUtc, CancellationToken ct = default)
+    {
+        if (envioCardapio is null || !await PedidoDeCardapioPodeSairAsync(empresaId, conversa, entrada, agoraUtc, ct)) return false;
+        if (await envioCardapio.UltimoEnvioAsync(empresaId, conversa.Id, agoraUtc, ct) is { } ultimoEnvio
+            && agoraUtc - ultimoEnvio < EnvioCardapioConversaService.IntervaloMinimoReenvio) return false;
+
+        try
+        {
+            await envioCardapio.EnviarAsync(empresaId, conversa, await envioCardapio.PrepararAsync(empresaId, conversa, agoraUtc, ct),
+                AutorMensagem.Sistema, agoraUtc, ct);
+            await unitOfWork.CommitAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Assistente: o cardápio do pedido não saiu na conversa {ConversaId}; o modelo assume.", conversa.Id);
+            unitOfWork.DescartarAlteracoesPendentes();
+            return false;
+        }
+
+        if (ClassificadorDeMensagemCurta.Classificar(entrada.Texto) != TipoMensagemCurta.PedidoDeCardapio) return false;
+        await RegistrarSemRespostaPropriaAsync(empresaId, conversa, entrada, agoraUtc, ct);
+        return true;
     }
 
     /// <returns><c>true</c> quando respondeu sem o modelo (o chamador não enfileira o turno).</returns>

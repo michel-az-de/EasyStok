@@ -124,8 +124,8 @@ public static class GeracaoAgenteAtendimento
     private const string InstrucaoConferenciaDoSite =
         "ATENÇÃO: o telefone desta pessoa já tem cadastro, então a conversa está em conferência. Não afirme nem use dados "
         + "desse cadastro, nem endereço, histórico ou pedidos anteriores. Peça o nome e o endereço de entrega, valide com "
-        + "validar_endereco e confirme com o visitante usando confirmar_endereco. Depois use criar_pedido, envie o resumo com "
-        + "enviar_resumo_pedido e, com o ok, o link com enviar_link_pagamento. A equipe já é avisada do pedido.";
+        + "validar_endereco e confirme com o visitante usando confirmar_endereco. Depois use criar_pedido (o resumo sai sozinho "
+        + "para o cliente; peça o ok) e, com o ok, o link com enviar_link_pagamento. A equipe já é avisada do pedido.";
 
     /// <summary>System do turno como texto único, para quem não usa cache: as duas partes, na ordem de sempre.</summary>
     public static async Task<string> MontarSystemAsync(
@@ -185,6 +185,8 @@ public static class GeracaoAgenteAtendimento
 
         for (var iteracao = 0; iteracao < maximoIteracoes; iteracao++)
         {
+            // A foto do prato (antes do laço) ou a ferramenta da volta anterior pode ter tirado a conversa da IA: sem chamada ao modelo.
+            if (contexto.Interrompido) return new GeracaoAgente(null, tokens, false, "o contexto da conversa mudou", consumo);
             // A ferramenta da volta anterior pode ter levado o turno além do prazo: sem outra chamada ao modelo.
             if (PrazoEstourou()) return SemPrazo();
 

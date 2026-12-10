@@ -13,12 +13,14 @@ internal static class SaidaDoChatSite
     public static bool Eh(Conversa conversa) => conversa.Canal == CanalConversa.ChatSite;
 
     public static async Task GravarTextoAsync(
-        ContextoTurnoAgente contexto, IConversaRepository conversaRepository, string texto, CancellationToken ct)
+        ContextoTurnoAgente contexto, IConversaRepository conversaRepository, string texto, CancellationToken ct,
+        DateTime? enviadaEm = null)
     {
         var conversa = contexto.Conversa;
-        if (conversa.EstaAberta) conversa.RegistrarSaida(contexto.Agora);
+        var quando = enviadaEm ?? contexto.Agora;
+        if (conversa.EstaAberta) conversa.RegistrarSaida(quando);
         await conversaRepository.AddMensagemAsync(
-            Mensagem.Saida(contexto.EmpresaId, conversa.Id, AutorMensagem.Agente, contexto.Agora,
+            Mensagem.Saida(contexto.EmpresaId, conversa.Id, AutorMensagem.Agente, quando,
                 TipoConteudoMensagem.Texto, texto, CanalChatSite.PrefixoIdExterno + Guid.NewGuid().ToString("N")), ct);
         await contexto.GravarSaidaAsync(ct);
     }

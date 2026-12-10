@@ -176,7 +176,7 @@ public class CriarPedidoFerramentaTests
         json.RootElement.GetProperty("pedido_id").GetString().Should().NotBeNullOrWhiteSpace();
         json.RootElement.GetProperty("total").GetString().Should().NotBeNullOrWhiteSpace();
         json.RootElement.GetProperty("itens")[0].GetProperty("observacao").GetString().Should().Be("sem granulado");
-        json.RootElement.GetProperty("orientacao").GetString().Should().Contain("enviar_resumo_pedido");
+        json.RootElement.GetProperty("orientacao").GetString().Should().Contain("resumo já sai sozinho");
         c.Conversa.PedidoEmAndamentoId.Should().NotBeNull();
         c.Checkout.PedidosAdicionados.Should().ContainSingle();
         c.Contexto!.RespostaVerificada.Should().BeNull("sem link não há resposta pronta para substituir a do agente");

@@ -1,4 +1,5 @@
 using EasyStock.Application.DependencyInjection;
+using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Atendimento.AcoesBotao;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,6 +46,18 @@ public class AtendimentoRegistroConvencaoTests
             "ListarJanelasFerramenta", "RegistrarNotaFerramenta", "RegistrarRestricaoFerramenta",
         ]);
         ferramentas.Should().HaveCount(TiposDaApplication().Count(typeof(IFerramentaAgente).IsAssignableFrom));
+    }
+
+    /// <summary>
+    /// A ferramenta <c>enviar_cardapio_imagem</c> depende do envio do cardápio. Sem o registro, o Assistente inteiro quebra
+    /// ao resolver as ferramentas (não é UseCase, então a convenção não o pega).
+    /// </summary>
+    [Fact]
+    public void EnvioDoCardapioEstaRegistradoParaAFerramentaDoAgente()
+    {
+        var registro = Registrar().Where(d => d.ServiceType == typeof(EnvioCardapioConversaService)).ToList();
+
+        registro.Should().ContainSingle().Which.Lifetime.Should().Be(ServiceLifetime.Scoped);
     }
 
     [Fact]

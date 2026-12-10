@@ -24,11 +24,14 @@ public sealed class EnviarFotoProdutoFerramenta(
     /// <summary>Mais que isso no mesmo turno vira despejo de fotos, não oferta.</summary>
     public const int LimitePorTurno = 3;
 
+    /// <summary>Mensagens da conversa conferidas para não repetir a foto de um prato.</summary>
+    private const int LimiteDeHistorico = 500;
+
     public string Nome => "enviar_foto_produto";
 
     public string Descricao =>
-        "Manda ao cliente a foto de um item do cardápio, com nome e preço na legenda. Use só depois de o cliente aceitar ver " +
-        "a foto, com o id de um item de consultar_cardapio que tenha temFoto=true. Depois da foto, responda normalmente.";
+        "Manda ao cliente a foto de um item do cardápio, com nome e preço na legenda. Use quando o cliente pedir a foto de um item, " +
+        "com o id de um item de consultar_cardapio que tenha temFoto=true. Foto de prato perguntado pelo nome sai sozinha, sem esta ferramenta. Depois da foto, responda normalmente.";
 
     public string SchemaJson =>
         """{"type":"object","properties":{"cardapio_item_id":{"type":"string","description":"id do item em consultar_cardapio"}},"required":["cardapio_item_id"],"additionalProperties":false}""";
@@ -72,6 +75,38 @@ public sealed class EnviarFotoProdutoFerramenta(
 
         return FerramentaJson.Serializar(new { enviado = true, item = item.Nome, preco });
     }
+
+    /// <summary>
+    /// #3449: o cliente perguntou de um prato pelo nome. Manda a foto dele antes do modelo, uma vez por conversa (confere as
+    /// mensagens gravadas). Devolve o nome do prato enviado, ou vazio. Site, turno no limite e nome ambíguo ficam de fora.
+    /// </summary>
+    public async Task<string> EnviarDoPratoPerguntadoAsync(ContextoTurnoAgente contexto, string? ultimaMensagem, CancellationToken ct = default)
+    {
+        // Texto puro antes de qualquer leitura: mensagem que não pergunta do prato não consulta o cardápio.
+        if (!DetectorPerguntaDeItem.EhPergunta(ultimaMensagem)) return string.Empty;
+        if (SaidaDoChatSite.Eh(contexto.Conversa) || contexto.FotosEnviadas >= LimitePorTurno) return string.Empty;
+
+        var storefront = await storefrontRepository.GetByEmpresaAsync(contexto.EmpresaId, ct);
+        if (storefront is null || !storefront.Ativo) return string.Empty;
+        var cardapio = await listarCardapio.ExecuteAsync(new ListarCardapioPublicoInput(storefront.Slug), ct);
+        var disponiveis = cardapio.Itens.Where(i => i.Disponivel && !i.EmValidacao).ToList();
+
+        // Ambiguidade vale entre todos os disponíveis: item sem foto também disputa o nome. A foto é só do que casou.
+        if (DetectorPerguntaDeItem.Encontrar(ultimaMensagem, disponiveis.Select(i => (i.Id, i.Nome))) is not { } itemId) return string.Empty;
+        var item = disponiveis.First(i => i.Id == itemId);
+        if (MidiaPublica.Url(item.ImagemUrl, configuration) is null) return string.Empty;
+        if (await JaMandouFotoAsync(contexto, item.Nome, ct)) return string.Empty;
+
+        var antes = contexto.FotosEnviadas;
+        await ExecutarAsync(contexto, JsonSerializer.SerializeToElement(new { cardapio_item_id = itemId }), ct);
+        return contexto.FotosEnviadas > antes ? item.Nome : string.Empty;
+    }
+
+    /// <summary>Uma foto por prato por conversa: a legenda gravada começa com o nome do prato.</summary>
+    private async Task<bool> JaMandouFotoAsync(ContextoTurnoAgente contexto, string nome, CancellationToken ct) =>
+        (await conversaRepository.ListarMensagensAsync(contexto.EmpresaId, contexto.Conversa.Id, null, LimiteDeHistorico, ct))
+        .Any(m => m.Direcao == DirecaoMensagem.Saida && m.TipoConteudo == TipoConteudoMensagem.Imagem
+            && m.Texto is { } legenda && legenda.StartsWith($"{nome}, ", StringComparison.Ordinal));
 
     private static string Recusa(string motivo, string orientacao) =>
         FerramentaJson.Serializar(new { enviado = false, motivo, orientacao });

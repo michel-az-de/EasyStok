@@ -27,13 +27,14 @@ public class EnviarFotoProdutoFerramentaTests
         private readonly EnviarFotoProdutoFerramenta _ferramenta;
 
         public IWhatsAppCloudClient Cloud { get; } = Substitute.For<IWhatsAppCloudClient>();
+        public IStorefrontRepository Storefronts { get; } = Substitute.For<IStorefrontRepository>();
         public List<Mensagem> Mensagens { get; } = [];
         public Conversa Conversa { get; }
 
         public Cenario(CanalConversa canal = CanalConversa.WhatsApp)
         {
             _storefront.Ativar();
-            var storefrontRepo = Substitute.For<IStorefrontRepository>();
+            var storefrontRepo = Storefronts;
             storefrontRepo.GetByEmpresaAsync(_storefront.EmpresaId, Arg.Any<CancellationToken>()).Returns(_storefront);
             storefrontRepo.GetBySlugAsync(_storefront.Slug, Arg.Any<CancellationToken>()).Returns(_storefront);
             var cardapioRepo = Substitute.For<ICardapioItemRepository>();
@@ -43,6 +44,8 @@ public class EnviarFotoProdutoFerramentaTests
                 Substitute.For<IItemEstoqueRepository>(), Substitute.For<ILogger<ListarCardapioPublicoUseCase>>());
             var conversas = Substitute.For<IConversaRepository>();
             conversas.AddMensagemAsync(Arg.Do<Mensagem>(Mensagens.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+            conversas.ListarMensagensAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), null, Arg.Any<int>(), Arg.Any<CancellationToken>())
+                .Returns(_ => (IReadOnlyList<Mensagem>)Mensagens.ToList());
             Cloud.EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
                 .Returns(new EnvioWhatsAppResult("wamid.foto"));
             var configuracao = new ConfigurationBuilder()
@@ -75,6 +78,52 @@ public class EnviarFotoProdutoFerramentaTests
                 JsonSerializer.SerializeToElement(new { itemId }));
             return JsonDocument.Parse(resultado).RootElement.Clone();
         }
+
+        public Task<string> EnviarDoPratoAsync(string texto) =>
+            _ferramenta.EnviarDoPratoPerguntadoAsync(NovoContexto(), texto);
+    }
+
+    // #3449: o nome do prato na pergunta manda a foto; o site não tem mídia e a conferência de mensagens barra a repetição.
+    [Fact]
+    public async Task PerguntaDePratoPeloNomeMandaAFotoSoUmaVez()
+    {
+        var c = new Cenario();
+        c.Item("ravioli de queijo", "https://cdn.exemplo/files/cardapios/ravioli.jpg");
+
+        (await c.EnviarDoPratoAsync("como é o ravioli?")).Should().Be("Ravioli de Queijo");
+        (await c.EnviarDoPratoAsync("tem foto do ravioli?")).Should().BeEmpty();
+        await c.Cloud.Received(1).EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PedidoSemPerguntaNaoLeOCardapioPublico()
+    {
+        var c = new Cenario();
+        c.Item("ravioli de queijo", "https://cdn.exemplo/files/cardapios/ravioli.jpg");
+
+        (await c.EnviarDoPratoAsync("quero 2 raviolis de queijo")).Should().BeEmpty();
+        await c.Storefronts.DidNotReceiveWithAnyArgs().GetByEmpresaAsync(default, default);
+        await c.Storefronts.DidNotReceiveWithAnyArgs().GetBySlugAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task NoChatDoSiteNaoMandaFotoDePratoPerguntado()
+    {
+        var c = new Cenario(CanalConversa.ChatSite);
+        c.Item("ravioli de queijo", "https://cdn.exemplo/files/cardapios/ravioli.jpg");
+
+        (await c.EnviarDoPratoAsync("como é o ravioli?")).Should().BeEmpty();
+        await c.Cloud.DidNotReceiveWithAnyArgs().EnviarImagemAsync(default!, default!, default, default);
+    }
+
+    [Fact]
+    public async Task PedidoSemPerguntaNaoMandaFotoDePrato()
+    {
+        var c = new Cenario();
+        c.Item("ravioli de queijo", "https://cdn.exemplo/files/cardapios/ravioli.jpg");
+
+        (await c.EnviarDoPratoAsync("quero 2 raviolis de queijo")).Should().BeEmpty();
+        await c.Cloud.DidNotReceiveWithAnyArgs().EnviarImagemAsync(default!, default!, default, default);
     }
 
     [Fact]

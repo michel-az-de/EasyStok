@@ -2,9 +2,11 @@ using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute.ExceptionExtensions;
@@ -290,5 +292,34 @@ public class RespostaSemIaTests
         respondidas.Should().Equal(new[] { true, true, true, true, false, false, false, false, false, false });
         enviadas.Should().Be(limite);
         await _canal.Received(limite).EnviarTextoAsync(Destino, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>#3449 (S77): o segundo "cardápio" dentro de 10 min não reenvia a comanda; o modelo assume.</summary>
+    [Fact]
+    public async Task PedidoDeCardapioRepetidoEmMenosDeDezMinutos_NaoReenviaEDevolveFalso()
+    {
+        var cloud = Substitute.For<IWhatsAppCloudClient>();
+        cloud.EnviarTextoAsync(Destino, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new EnvioWhatsAppResult("wamid.cardapio"));
+        var storefront = Substitute.For<IStorefrontRepository>();
+        var gravadas = new List<Mensagem>();
+        _conversas.AddMensagemAsync(Arg.Do<Mensagem>(gravadas.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        _conversas.ListarMensagensDepoisAsync(Empresa, _conversa.Id, Arg.Any<DateTime?>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ => gravadas.ToList());
+        var envio = new EnvioCardapioConversaService(storefront,
+            new LinkCardapioConversaService(new LinkCardapioConversaServiceTests.RepositorioEmMemoria(),
+                new SaudacaoAtendimento(storefront, new ConfigurationBuilder().Build())),
+            cloud, _conversas);
+        var sut = new RespostaSemIa(_regras, _configuracoes, _conversas, _clientes, _turnos, _llm,
+            new ResolvedorCanal([_canal]), _uow, NullLogger<RespostaSemIa>.Instance,
+            Options.Create(new LimiteRespostasAgenteOptions()), null, envio);
+
+        var pedido = Mensagem.Entrada(Empresa, _conversa.Id, Agora, TipoConteudoMensagem.Texto, "cardápio");
+        (await sut.TentarPedidoDeCardapioAsync(Empresa, _conversa, pedido, Agora)).Should().BeTrue();
+
+        var repetido = Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(5), TipoConteudoMensagem.Texto, "cardápio");
+        (await sut.TentarPedidoDeCardapioAsync(Empresa, _conversa, repetido, Agora.AddMinutes(5))).Should().BeFalse();
+
+        await cloud.Received(1).EnviarTextoAsync(Destino, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 }

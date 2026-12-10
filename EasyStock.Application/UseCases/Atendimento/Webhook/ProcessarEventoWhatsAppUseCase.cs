@@ -462,8 +462,12 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             var automaticaFala = conversaNova && await AutomaticaDeEntradaFalaNoLugarDaSaudacaoAsync(empresaId, ct);
             var dispensaModelo = conversaNova && !automaticaFala
                 && await SaudacaoSoltaDispensaOModeloAsync(empresaId, conversa, mensagem, ct);
+            // #3449: "oi, manda o cardápio" também dispensa o modelo quando é só o pedido e o cardápio sai; a saudação sai sem a frase de espera.
+            var pedidoDeCardapioPuro = conversaNova && !automaticaFala && mensagem.TipoConteudo == TipoConteudoMensagem.Texto
+                && ClassificadorDeMensagemCurta.Classificar(mensagem.Texto) == TipoMensagemCurta.PedidoDeCardapio
+                && await PedidoDeCardapioPodeSairAsync(empresaId, conversa, mensagem, ct);
             if (identificacao is not null && conversaNova && !automaticaFala)
-                dispensaModelo &= await EnviarSaudacaoAsync(empresaId, conversa, configuracao, identificacao, dispensaModelo, ct);
+                dispensaModelo &= await EnviarSaudacaoAsync(empresaId, conversa, configuracao, identificacao, dispensaModelo || pedidoDeCardapioPuro, ct);
 
             if (EhAcaoDeBotao(mensagem.BotaoId))
             {
@@ -486,6 +490,10 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             else if (await optOut.TentarAsync(empresaId, conversa, mensagem.Texto, DateTime.UtcNow, ct))
             {
                 // S38: "SAIR" revogou o marketing do canal e já confirmou; o agente não responde.
+            }
+            else if (!automaticaFala && await PedidoDeCardapioDispensaOModeloAsync(empresaId, conversa, mensagem, ct))
+            {
+                // #3449 (S77): só o pedido de cardápio; a comanda saiu com o link e o modelo não é chamado.
             }
             else if (dispensaModelo && await SaudacaoRegistradaSemIaAsync(empresaId, conversa, mensagem, ct))
             {
@@ -647,6 +655,53 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             logger.LogWarning(ex, "Webhook WhatsApp: falha ao decidir a saudação sem IA da conversa {ConversaId}; o modelo assume.", conversa.Id);
             return false;
         }
+    }
+
+    /// <summary>
+    /// #3449 (S77): o pedido de cardápio sai pelo código. Fora do expediente ou com a loja fechada na mão, não sai e o turno
+    /// do modelo segue como hoje. Falha aqui devolve <c>false</c>: o modelo assume.
+    /// </summary>
+    private async Task<bool> PedidoDeCardapioDispensaOModeloAsync(Guid empresaId, Conversa conversa, Mensagem mensagem, CancellationToken ct)
+    {
+        if (respostaSemIa is null) return false;
+        try
+        {
+            var agora = relogio.GetUtcNow().UtcDateTime;
+            if (!await ExpedienteAbertoParaCardapioAsync(empresaId, agora, ct)) return false;
+            return await respostaSemIa.TentarPedidoDeCardapioAsync(empresaId, conversa, mensagem, agora, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Webhook WhatsApp: falha no pedido de cardápio da conversa {ConversaId}; o modelo assume.", conversa.Id);
+            unitOfWork.DescartarAlteracoesPendentes();
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// #3449: o cardápio sai agora (expediente e portões do Assistente)? Só então a saudação que o pedido dispensa deixa
+    /// a frase de espera de fora. Falha aqui devolve <c>false</c>: a frase fica e o modelo assume.
+    /// </summary>
+    private async Task<bool> PedidoDeCardapioPodeSairAsync(Guid empresaId, Conversa conversa, Mensagem mensagem, CancellationToken ct)
+    {
+        if (respostaSemIa is null) return false;
+        try
+        {
+            var agora = relogio.GetUtcNow().UtcDateTime;
+            return await ExpedienteAbertoParaCardapioAsync(empresaId, agora, ct)
+                && await respostaSemIa.PedidoDeCardapioPodeSairAsync(empresaId, conversa, mensagem, agora, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Webhook WhatsApp: falha ao checar o pedido de cardápio da conversa {ConversaId}; o modelo assume.", conversa.Id);
+            return false;
+        }
+    }
+
+    private async Task<bool> ExpedienteAbertoParaCardapioAsync(Guid empresaId, DateTime agora, CancellationToken ct)
+    {
+        var expediente = await expedientes.GetByEmpresaIdAsync(empresaId, ct) ?? ExpedienteLoja.CriarPadrao(empresaId);
+        return expediente.EstaAberta(agora) && expediente.ControleManual != ControleManualLoja.ForcarFechada;
     }
 
     /// <summary>

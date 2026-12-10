@@ -25,7 +25,7 @@ public sealed class EnviarLinkPagamentoFerramenta(
 
     public string Descricao =>
         "Manda ao cliente o link de pagamento do pedido (Pix ou cartão, válido por 30 minutos). Use só depois de o cliente " +
-        "dar o ok ao resumo de enviar_resumo_pedido, ou quando ele disser que o link venceu. O link sai como sua resposta.";
+        "dar o ok ao resumo do pedido (sai sozinho depois de criar_pedido), ou quando ele disser que o link venceu. O link sai como sua resposta.";
 
     public string SchemaJson =>
         """{"type":"object","properties":{"pedido_id":{"type":"string","description":"id devolvido por criar_pedido"}},"required":["pedido_id"],"additionalProperties":false}""";
@@ -49,7 +49,9 @@ public sealed class EnviarLinkPagamentoFerramenta(
         var resumo = mensagens.LastOrDefault(m => m.Direcao == DirecaoMensagem.Saida && m.Status != StatusMensagem.Falhou
             && ResumoPedidoAtendimento.EhResumo(m.Texto, pedidoId));
         if (resumo is null)
-            return Recusa("resumo_nao_enviado", "Mande o resumo com enviar_resumo_pedido e peça o ok do cliente antes do link.");
+            return Recusa("resumo_nao_enviado", "Peça o ok do cliente ao resumo do pedido antes do link; se o resumo não chegou, use enviar_resumo_pedido para reenviar.");
+        if (!mensagens.Any(m => m.Direcao == DirecaoMensagem.Entrada && m.EnviadaEm > resumo.EnviadaEm))
+            return Recusa("aguardando_ok", "O resumo já foi mandado. Espere o cliente confirmar; o link sai depois do ok.");
         // #3449: o link sai depois de um ok claro ao resumo e sem pedido de mudança depois dele.
         var respostasDoCliente = mensagens
             .Where(m => m.Direcao == DirecaoMensagem.Entrada && m.EnviadaEm > resumo.EnviadaEm)
