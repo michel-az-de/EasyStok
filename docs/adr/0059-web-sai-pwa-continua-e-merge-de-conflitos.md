@@ -3,6 +3,8 @@
 - Status: Aceito
 - Data: 2026-10-08
 - Decisor: Felipe
+- Emendado por ADR-0073 (2026-12-10): a D3 (módulo de merge com fila de conflitos) é substituída por
+  "último a chegar por campo, com histórico".
 - Emenda: ADR-0056. Supersede o item 7 na parte que mantinha o `EasyStock.Web` para o bastidor
   (estoque, compras, financeiro, etiquetas) e a alternativa descartada "Aposentar o EasyStock.Web
   inteiro". O resto do ADR-0056 continua valendo: tenant único, front único no `EasyStock.Console`,

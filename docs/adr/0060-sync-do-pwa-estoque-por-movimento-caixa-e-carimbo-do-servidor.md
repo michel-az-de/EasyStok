@@ -3,6 +3,9 @@
 - Status: Aceito (2026-10-10; Felipe delegou a decisão ao pedir a correção e a publicação da #1520)
 - Data: 2026-10-10
 - Decisor: Felipe
+- Emendado por ADR-0073 (2026-12-10): a D3 (pull e conflito pelo carimbo do servidor) é substituída pelo feed numerado e
+  pela regra de conflito da ADR-0073.
+  D1 e D2 continuam valendo.
 - Emenda: nenhuma. Prepara o ADR-0059 D3 (módulo de merge), sem implementá-lo.
 - Relacionados: issue #1520 (achados da banca #1509), #1516, #1458, #1464, #1474, #1493, #1522,
   ADR-0059 (a PWA continua como backup offline), ADR-0055 (tier), ADR-0024 (migração com Designer)
