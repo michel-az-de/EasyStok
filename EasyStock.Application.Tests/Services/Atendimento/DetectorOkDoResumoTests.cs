@@ -165,6 +165,54 @@ public class DetectorOkDoResumoTests
     }
 
     [Theory]
+    [InlineData("não precisa de mais nada")]
+    [InlineData("não precisa de embalagem")]
+    [InlineData("não precisa de cpf")]
+    [InlineData("não precisa do garfo")]
+    [InlineData("não precisa de colher")]
+    [InlineData("não precisa de talher nem guardanapo")]
+    [InlineData("não precisa de embalagem, obrigada")]
+    [InlineData("não precisa de troco, vou pagar no pix")]
+    [InlineData("não, obrigada, pode mandar")]
+    [InlineData("não, valeu 🙏")]
+    [InlineData("não precisa de nada não")]
+    [InlineData("não precisa de canudos")]
+    [InlineData("ok, e uma ótima noite")]
+    [InlineData("obrigada, e um bom dia")]
+    [InlineData("obrigada, e uma boa tarde")]
+    [InlineData("pode enviar")]
+    [InlineData("não, obrigada, pode enviar")]
+    [InlineData("ok, pode mandar, obrigada")]
+    [InlineData("sim, e uma ótima noite pra vocês")]
+    [InlineData("fechado, no pix")]
+    [InlineData("beleza, pode enviar o link")]
+    public void CortesiaDepoisDoOkNaoEhMudanca(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
+    }
+
+    [Theory]
+    [InlineData("não precisa de talher nem de coca")]
+    [InlineData("não precisa de talher nem coca")]
+    [InlineData("não precisa de mais nada além de uma coca")]
+    [InlineData("não precisa de embalagem, mas quero uma coca")]
+    [InlineData("não precisa de garfo, e uma coca também")]
+    [InlineData("valeu, tira a cebola")]
+    [InlineData("não, obrigada, pode mandar, quero uma coca")]
+    [InlineData("não precisa de troco, no pix, quero um suco")]
+    [InlineData("ok, e uma boa coca gelada, boa noite")]
+    [InlineData("ok, e duas cocas")]
+    [InlineData("valeu, e 2 sucos")]
+    [InlineData("ok, e uma coca")]
+    [InlineData("obrigada, e uma lasanha")]
+    [InlineData("obrigada, e uma coca")]
+    [InlineData("obrigada, e mais uma coca")]
+    public void CortesiaSeguidaDeItemEhMudanca(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);
+    }
+
+    [Theory]
     [InlineData("não precisa trocar o molho")]
     [InlineData("não quero")]
     [InlineData("não, troca o molho")]
@@ -174,6 +222,40 @@ public class DetectorOkDoResumoTests
     public void RecusaDeCortesiaComPedidoDepoisDoOkContinuaMudanca(string resposta)
     {
         DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);
+    }
+
+    [Theory]
+    [InlineData("não, não")]
+    [InlineData("não, não manda o link")]
+    [InlineData("nao nao pode mandar")]
+    [InlineData("isso não")]
+    [InlineData("não, no cartão")]
+    [InlineData("não precisa mandar o link, vou pagar no dinheiro")]
+    [InlineData("nada, não manda")]
+    [InlineData("não manda")]
+    [InlineData("pode mandar não")]
+    [InlineData("não quero")]
+    [InlineData("show, não manda ainda")]
+    [InlineData("tudo certo não")]
+    public void RecusaAposOkTravaOLink(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.PediuMudanca);
+    }
+
+    [Theory]
+    [InlineData("tudo certo, pode mandar")]
+    [InlineData("pode ser")]
+    [InlineData("show")]
+    [InlineData("ta otimo")]
+    [InlineData("ok 👍")]
+    [InlineData("não, valeu 🙏")]
+    [InlineData("não precisa")]
+    [InlineData("não precisa de troco, vou pagar no pix")]
+    [InlineData("não precisa, obrigada")]
+    [InlineData("não precisa de nada não")]
+    public void RespostaAposOkConfirma(string resposta)
+    {
+        DetectorOkDoResumo.Situacao(["ok", resposta]).Should().Be(SituacaoResumo.Confirmado);
     }
 
     [Fact]

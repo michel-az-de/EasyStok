@@ -321,5 +321,11 @@ public class RespostaSemIaTests
         (await sut.TentarPedidoDeCardapioAsync(Empresa, _conversa, repetido, Agora.AddMinutes(5))).Should().BeFalse();
 
         await cloud.Received(1).EnviarTextoAsync(Destino, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+
+        // Contraprova: com 10 min desde o último envio, o cardápio sai de novo.
+        var terceiro = Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(10), TipoConteudoMensagem.Texto, "cardápio");
+        (await sut.TentarPedidoDeCardapioAsync(Empresa, _conversa, terceiro, Agora.AddMinutes(10))).Should().BeTrue();
+
+        await cloud.Received(2).EnviarTextoAsync(Destino, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 }
