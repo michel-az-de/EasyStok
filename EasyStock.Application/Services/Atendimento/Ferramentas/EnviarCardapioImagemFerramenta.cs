@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Services.Atendimento.Ferramentas;
 
@@ -65,7 +66,7 @@ public sealed class EnviarCardapioImagemFerramenta(
             return FerramentaJson.Serializar(new { enviado = true, link = preparado.Link });
         }
 
-        await envioCardapio.EnviarAsync(contexto.EmpresaId, contexto.Conversa, preparado, contexto.Agora, ct);
+        await envioCardapio.EnviarAsync(contexto.EmpresaId, contexto.Conversa, preparado, AutorMensagem.Agente, contexto.Agora, ct);
         contexto.RegistrarEnvioVerificado();
         await contexto.GravarSaidaAsync(ct);
 

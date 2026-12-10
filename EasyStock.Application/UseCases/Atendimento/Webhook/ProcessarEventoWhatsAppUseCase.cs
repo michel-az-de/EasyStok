@@ -462,8 +462,11 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             var automaticaFala = conversaNova && await AutomaticaDeEntradaFalaNoLugarDaSaudacaoAsync(empresaId, ct);
             var dispensaModelo = conversaNova && !automaticaFala
                 && await SaudacaoSoltaDispensaOModeloAsync(empresaId, conversa, mensagem, ct);
+            // #3449: "oi, manda o cardápio" também dispensa o modelo quando é só o pedido; a saudação sai sem a frase de espera.
+            var pedidoDeCardapioPuro = conversaNova && !automaticaFala && mensagem.TipoConteudo == TipoConteudoMensagem.Texto
+                && ClassificadorDeMensagemCurta.Classificar(mensagem.Texto) == TipoMensagemCurta.PedidoDeCardapio;
             if (identificacao is not null && conversaNova && !automaticaFala)
-                dispensaModelo &= await EnviarSaudacaoAsync(empresaId, conversa, configuracao, identificacao, dispensaModelo, ct);
+                dispensaModelo &= await EnviarSaudacaoAsync(empresaId, conversa, configuracao, identificacao, dispensaModelo || pedidoDeCardapioPuro, ct);
 
             if (EhAcaoDeBotao(mensagem.BotaoId))
             {

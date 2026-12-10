@@ -29,8 +29,11 @@ public sealed class EnvioCardapioConversaService(
         return new Preparado(link, $"{titulo}. Escolha os itens e acompanhe seu pedido e pagamento por aqui: {link}");
     }
 
-    /// <summary>Envia e grava a <c>Mensagem(Saida, Agente)</c>. Não confirma a unidade de trabalho: quem chama confirma.</summary>
-    public async Task EnviarAsync(Guid empresaId, Conversa conversa, Preparado preparado, DateTime agora, CancellationToken ct)
+    /// <summary>
+    /// Envia e grava a saída com o <paramref name="autor"/>. O pedido que o código atende usa <c>Sistema</c>: como a saudação,
+    /// não responde a entrada, que segue pendente para o modelo (mensagem mista). Não confirma a unidade de trabalho: quem chama confirma.
+    /// </summary>
+    public async Task EnviarAsync(Guid empresaId, Conversa conversa, Preparado preparado, AutorMensagem autor, DateTime agora, CancellationToken ct)
     {
         var storefront = await storefrontRepository.GetByEmpresaAsync(empresaId, ct);
         var temImagem = !string.IsNullOrWhiteSpace(storefront?.CardapioImagemUrl);
@@ -40,7 +43,7 @@ public sealed class EnvioCardapioConversaService(
 
         if (conversa.EstaAberta) conversa.RegistrarSaida(agora);
         await conversaRepository.AddMensagemAsync(
-            Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Agente, agora,
+            Mensagem.Saida(empresaId, conversa.Id, autor, agora,
                 temImagem ? TipoConteudoMensagem.Imagem : TipoConteudoMensagem.Texto, preparado.Texto, envio.Wamid),
             ct);
     }

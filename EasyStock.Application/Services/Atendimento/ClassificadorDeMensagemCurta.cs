@@ -29,13 +29,16 @@ public static class ClassificadorDeMensagemCurta
 
     private static readonly HashSet<string> Gatilhos = new(StringComparer.Ordinal) { "cardapio", "menu" };
 
+    /// <summary>"o que tem hoje" pede o cardápio do dia; "tem hoje?" sozinho é dúvida sobre um prato e fica com o modelo.</summary>
+    private const string PerguntaDoCardapioDoDia = "que tem hoje";
+
     /// <summary>Palavras que podem acompanhar o pedido de cardápio; qualquer outra (um prato, uma pergunta) tira a mensagem do pedido.</summary>
     private static readonly HashSet<string> VocabularioDoPedido = new(StringComparer.Ordinal)
     {
         "o", "a", "os", "as", "de", "do", "da", "dos", "das", "no", "na", "que", "qual", "quais", "hoje", "tem",
         "manda", "mande", "mandar", "me", "envia", "envie", "enviar", "mostra", "mostre", "mostrar", "pode",
         "poderia", "por", "favor", "pra", "para", "voce", "vc", "tudo", "bem", "td", "bom", "boa", "dia", "tarde",
-        "noite", "opa", "oi", "oie", "oii", "ola", "eai", "ai", "cardapio", "menu",
+        "noite", "opa", "oi", "oie", "oii", "ola", "eai", "ai", "cardapio", "menu", "quero", "ver", "passa", "passe", "pf",
     };
 
     private static readonly HashSet<string> Saudacoes = new(StringComparer.Ordinal)
@@ -84,7 +87,7 @@ public static class ClassificadorDeMensagemCurta
     private static bool EhPedidoDeCardapio(IReadOnlyList<string> palavras) =>
         palavras.Count is > 0 and <= PalavrasDoPedidoMaximo
         && palavras.All(VocabularioDoPedido.Contains)
-        && (palavras.Any(Gatilhos.Contains) || (palavras.Contains("hoje") && palavras.Contains("tem")));
+        && (palavras.Any(Gatilhos.Contains) || string.Join(' ', palavras).Contains(PerguntaDoCardapioDoDia, StringComparison.Ordinal));
 
     private static bool TodasSaudacao(IReadOnlyList<string> palavras)
     {

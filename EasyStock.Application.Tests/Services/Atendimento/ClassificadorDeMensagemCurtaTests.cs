@@ -78,8 +78,19 @@ public class ClassificadorDeMensagemCurtaTests
     [InlineData("o que tem hoje?")]
     [InlineData("oi, manda o cardápio")]
     [InlineData("me manda o cardápio por favor")]
+    [InlineData("quero ver o cardápio")]
+    [InlineData("mandar o menu ai pf")]
+    [InlineData("me passa o cardápio")]
     public void PedidosDeCardapioSaoPedidoDeCardapio(string texto) =>
         ClassificadorDeMensagemCurta.Classificar(texto).Should().Be(TipoMensagemCurta.PedidoDeCardapio);
+
+    /// <summary>"tem hoje?" é dúvida sobre um prato, não pedido de cardápio: o modelo responde.</summary>
+    [Theory]
+    [InlineData("tem hoje?")]
+    [InlineData("hoje tem?")]
+    [InlineData("tem lasanha hoje?")]
+    public void DuvidaSobreOHojeNaoEPedidoDeCardapio(string texto) =>
+        ClassificadorDeMensagemCurta.Classificar(texto).Should().NotBe(TipoMensagemCurta.PedidoDeCardapio);
 
     [Theory]
     [InlineData("a lasanha do cardápio tem lactose?")]

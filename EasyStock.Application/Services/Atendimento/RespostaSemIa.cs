@@ -75,7 +75,9 @@ public sealed class RespostaSemIa(
 
         try
         {
-            await envioCardapio.EnviarAsync(empresaId, conversa, await envioCardapio.PrepararAsync(empresaId, conversa, agoraUtc, ct), agoraUtc, ct);
+            await envioCardapio.EnviarAsync(empresaId, conversa, await envioCardapio.PrepararAsync(empresaId, conversa, agoraUtc, ct),
+                AutorMensagem.Sistema, agoraUtc, ct);
+            await unitOfWork.CommitAsync();
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -83,7 +85,6 @@ public sealed class RespostaSemIa(
             unitOfWork.DescartarAlteracoesPendentes();
             return false;
         }
-        await unitOfWork.CommitAsync();
 
         if (ClassificadorDeMensagemCurta.Classificar(entrada.Texto) != TipoMensagemCurta.PedidoDeCardapio) return false;
         await RegistrarSemRespostaPropriaAsync(empresaId, conversa, entrada, agoraUtc, ct);
