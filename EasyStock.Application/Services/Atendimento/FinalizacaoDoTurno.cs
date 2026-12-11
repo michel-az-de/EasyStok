@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Services.Atendimento;
@@ -21,7 +22,8 @@ internal sealed class FinalizacaoDoTurno(
     public sealed record Turno(
         Guid EmpresaId, Guid ConversaId, DateTime Agora, Conversa Conversa, Cliente? Cliente, ConfiguracaoAtendimento Configuracao,
         IReadOnlyList<Mensagem> Historico, Mensagem? EntradaRetomada, Guid UltimaEntradaId, Guid TurnoId, Stopwatch Cronometro,
-        GeracaoAgente Geracao, ContextoTurnoAgente Contexto, GravacaoSaidaTurno Gravacao, IEnumerable<string> Ferramentas);
+        GeracaoAgente Geracao, ContextoTurnoAgente Contexto, GravacaoSaidaTurno Gravacao, IEnumerable<string> Ferramentas,
+        ExpedienteLoja? Expediente = null);
 
     /// <summary>
     /// Decide o que o cliente recebe, envia, escala se for o caso, registra o turno e comita. Roda sob a proteção do vínculo,
@@ -68,9 +70,11 @@ internal sealed class FinalizacaoDoTurno(
 
         if (conversa.Situacao == SituacaoConversa.Assumida && !jaAvisado)
         {
-            var aoContato = contexto.Encaminhou
+            // #3722: escalada com a loja fechada no horário cadastrado diz quando haverá resposta, sem citar a dona.
+            var foraDoHorario = turno.Expediente is { } loja && loja.FechadaNoHorarioConfigurado(agora) ? loja.MensagemParaCliente(agora) : null;
+            var aoContato = foraDoHorario ?? (contexto.Encaminhou
                 ? MoldeMensagemContato.Preencher(configuracao.MoldeEncaminhamento(), primeiroNome, configuracao.NomeDona)
-                : encaminhamento;
+                : encaminhamento);
             // #3663: o cliente escreveu de novo e o texto seria igual à última fala do robô: uma variante curta, nem repete nem cala.
             if (ultimaFalaDoRobo == aoContato)
                 aoContato = ConfiguracaoAtendimento.MensagemEscaladaRepetida;
