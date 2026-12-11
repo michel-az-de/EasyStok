@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Tests.Services.Atendimento;
@@ -49,6 +50,29 @@ public partial class AgenteAtendimentoServiceTests
             "Estou verificando isso para você.",
             Arg.Any<string?>(), Arg.Any<CancellationToken>());
         _requisicoes[0].TextoCompleto().Should().Contain("a dona se chama Michele");
+    }
+
+    // #3722: escalada às 22 h com a loja aberta das 10 às 18 h: o cliente lê quando terá resposta, sem citar a dona.
+    [Fact]
+    public async Task EscaladaForaDoHorario_DizQuandoHaRespostaSemCitarADona()
+    {
+        var noite = Agora.AddHours(10);
+        var loja = ExpedienteLoja.CriarPadrao(_empresaId);
+        loja.DefinirHorarios(Enumerable.Range(0, 7).Select(d => new HorarioFuncionamento(d, new TimeOnly(10, 0), new TimeOnly(18, 0))));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(loja);
+        _situacaoNoBanco = SituacaoConversa.Automatica;
+        LojaLigada(nomeDona: "Michele");
+        _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), noite, Arg.Any<CancellationToken>()))
+            .Do(_ => _conversa.Escalar(noite, "quer falar com gente"));
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "quer falar com gente" });
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
+            [new BlocoUsoFerramentaLlm("esc", "escalar_para_dona", entrada)], 1, 1));
+
+        await CriarServico(new EscalarParaDonaFerramenta(_escalador)).ProcessarTurnoAsync(_empresaId, _conversa.Id, noite);
+
+        var esperado = loja.MensagemParaCliente(noite)!;
+        esperado.Should().Contain("abre").And.NotContain("Michele");
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, esperado, Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

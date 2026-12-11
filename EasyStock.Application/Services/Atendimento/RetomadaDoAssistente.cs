@@ -1,5 +1,6 @@
 using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
 using Microsoft.Extensions.Configuration;
 
@@ -56,10 +57,14 @@ public static class RetomadaDoAssistente
     /// <summary>
     /// A entrada do cliente que ficou sem resposta da equipe além do prazo; nulo quando não cabe retomar.
     /// <paramref name="historico"/> vem em ordem de envio, como o turno o carrega.
+    /// #3722: com a loja fechada no horário cadastrado (<paramref name="expediente"/>) a equipe não está; a conversa segue com ela.
     /// </summary>
-    public static Mensagem? EntradaSemResposta(Conversa conversa, IReadOnlyList<Mensagem> historico, DateTime agora, TimeSpan prazo)
+    public static Mensagem? EntradaSemResposta(
+        Conversa conversa, IReadOnlyList<Mensagem> historico, DateTime agora, TimeSpan prazo, ExpedienteLoja? expediente = null)
     {
         if (prazo <= TimeSpan.Zero || conversa.Situacao != SituacaoConversa.Assumida || !conversa.TemAgente)
+            return null;
+        if (expediente?.FechadaNoHorarioConfigurado(agora) == true)
             return null;
 
         var indice = -1;

@@ -2,9 +2,11 @@ using System.Diagnostics;
 using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.UseCases.Cliente.Dossie;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
 using Microsoft.Extensions.Options;
 
@@ -51,7 +53,9 @@ public sealed class AgenteAtendimentoService(
     IOptions<RetomadaAssistenteOptions>? retomadaOpcoes = null,
     IOperacaoEventPublisher? eventos = null,
     IOptions<PrazoDoTurnoAgenteOptions>? prazoTurno = null,
-    EnvioResumoPedido? envioResumo = null)
+    EnvioResumoPedido? envioResumo = null,
+    // #3722: o horário da loja decide se a equipe está e se a escalada diz quando haverá resposta. Sem ele, vale o de antes.
+    IExpedienteLojaRepository? expedientes = null)
 {
     public const int MaximoIteracoes = 6;
     public const int UltimasMensagens = 20;
@@ -79,10 +83,11 @@ public sealed class AgenteAtendimentoService(
 
         var conversa = dados.Conversa;
         var prazoRetomada = (retomadaOpcoes?.Value ?? new RetomadaAssistenteOptions()).Prazo;
+        var expediente = await CarregarExpedienteAsync(empresaId, ct);
         Mensagem? entradaRetomada = null;
         if (retomada)
         {
-            if (await TentarRetomarAsync(empresaId, dados, agora, prazoRetomada, ct) is not var (relido, entrada))
+            if (await TentarRetomarAsync(empresaId, dados, agora, prazoRetomada, expediente, ct) is not var (relido, entrada))
                 return ResultadoTurnoAgente.Ignorado;
             // O turno segue com o que foi lido sob o lock: é o histórico em que a retomada foi decidida.
             (dados, conversa, entradaRetomada) = (relido, relido.Conversa, entrada);
@@ -187,7 +192,7 @@ public sealed class AgenteAtendimentoService(
         // durante a chamada ao modelo, a proteção descarta o fim e o turno só fica no histórico.
         var turno = new FinalizacaoDoTurno.Turno(
             empresaId, conversaId, agora, conversa, cliente, configuracao, dados.Mensagens, entradaRetomada,
-            pendentes[^1].Id, turnoId, cronometro, geracao, contexto, gravacao, _ferramentas.Keys);
+            pendentes[^1].Id, turnoId, cronometro, geracao, contexto, gravacao, _ferramentas.Keys, expediente);
         var finalizacao = new FinalizacaoDoTurno(conversaRepository, escalador, cloudClient, unitOfWork, turnos, logger, envioResumo);
         return await protecao.ExecutarAsync(token => finalizacao.FinalizarAsync(turno, token), ct, gravar: false)
             ?? await finalizacao.InterrompidoAsync(turno, ct);
@@ -214,6 +219,10 @@ public sealed class AgenteAtendimentoService(
         }
     }
 
+    /// <summary>#3722: o horário da loja; sem o repositório (fiação de teste) não há horário para decidir.</summary>
+    private async Task<ExpedienteLoja?> CarregarExpedienteAsync(Guid empresaId, CancellationToken ct) =>
+        expedientes is null ? null : await expedientes.GetByEmpresaIdAsync(empresaId, ct) ?? ExpedienteLoja.CriarPadrao(empresaId);
+
     /// <summary>
     /// #3068: devolve ao Assistente a conversa que a equipe deixou sem resposta além do prazo. Confere antes todos os
     /// portões menos "quem atende" (é o que a retomada muda): barrando, a conversa fica como a equipe deixou, sem nova
@@ -222,10 +231,10 @@ public sealed class AgenteAtendimentoService(
     /// (<see cref="UseCases.Atendimento.Inbox.EnviarMensagemConsoleUseCase"/>), então quem chega depois relê e desiste.
     /// </summary>
     private async Task<(ConversaComMensagens Dados, Mensagem Entrada)?> TentarRetomarAsync(
-        Guid empresaId, ConversaComMensagens lido, DateTime agora, TimeSpan prazo, CancellationToken ct)
+        Guid empresaId, ConversaComMensagens lido, DateTime agora, TimeSpan prazo, ExpedienteLoja? expediente, CancellationToken ct)
     {
         // Triagem sem lock: a varredura reenfileira a conversa a cada passada até o prazo vencer.
-        if (RetomadaDoAssistente.EntradaSemResposta(lido.Conversa, lido.Mensagens, agora, prazo) is null)
+        if (RetomadaDoAssistente.EntradaSemResposta(lido.Conversa, lido.Mensagens, agora, prazo, expediente) is null)
             return null;
 
         try
@@ -236,7 +245,7 @@ public sealed class AgenteAtendimentoService(
                     return null;
                 var dados = await conversaRepository.ObterComMensagensAsync(empresaId, lido.Conversa.Id, UltimasMensagens, token);
                 if (dados is null
-                    || RetomadaDoAssistente.EntradaSemResposta(dados.Conversa, dados.Mensagens, agora, prazo) is not { } entrada)
+                    || RetomadaDoAssistente.EntradaSemResposta(dados.Conversa, dados.Mensagens, agora, prazo, expediente) is not { } entrada)
                     return null;
                 return await RetomarTravadaAsync(empresaId, dados.Conversa, entrada, agora, prazo, token) ? (dados, entrada) : null;
             }, ct);
