@@ -18,7 +18,7 @@ public sealed class EscalarParaDonaFerramenta(IEscaladorConversa escalador) : IF
 
     public string Descricao =>
         "Passa a conversa para a dona. Depois disso você não responde mais nesta conversa, " +
-        "exceto em duvida_produto e outro: a dona só é avisada e você segue atendendo. " +
+        "exceto em duvida_produto e outro, informados de fato: a dona só é avisada e você segue atendendo. " +
         "O sistema manda a mensagem ao cliente: não escreva outra.";
 
     public string SchemaJson =>
@@ -29,10 +29,10 @@ public sealed class EscalarParaDonaFerramenta(IEscaladorConversa escalador) : IF
         var motivo = FerramentaJson.LerTexto(entrada, "motivo") ?? "pedido do agente";
         // Ausente ou inválida cai em "outro": o turno não quebra por categoria mal escrita.
         var valor = FerramentaJson.LerTexto(entrada, "categoria");
-        var categoria = Array.Find(Categorias, c => c.Valor == valor) is { Valor: not null } achada
-            ? achada.Categoria : CategoriaEscalada.Outro;
-        // #3682: dúvida de produto e "outro" só avisam a equipe e o atendimento segue; o resto para o Assistente.
-        var segue = categoria is CategoriaEscalada.DuvidaProduto or CategoriaEscalada.Outro;
+        var achada = Array.Find(Categorias, c => c.Valor == valor);
+        var categoria = achada.Valor is not null ? achada.Categoria : CategoriaEscalada.Outro;
+        // #3682: só duvida_produto e outro, informados de fato, avisam a equipe e o atendimento segue; ausente, inválida e o resto param o Assistente.
+        var segue = achada.Valor is not null && categoria is CategoriaEscalada.DuvidaProduto or CategoriaEscalada.Outro;
         if (segue)
         {
             await escalador.AvisarOuPararAsync(contexto.EmpresaId, contexto.Conversa, motivo, contexto.Agora, ct, categoria.ToString());

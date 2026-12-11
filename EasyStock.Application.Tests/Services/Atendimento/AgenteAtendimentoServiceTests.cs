@@ -533,9 +533,9 @@ public partial class AgenteAtendimentoServiceTests
         await _cloudClient.Received(1).EnviarTextoAsync(WaId,
             "Estou verificando isso para você.",
             Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        // #3682: a ferramenta recusada barra o texto e avisa a equipe; o Assistente segue na conversa.
-        _conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
-        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        // #3682: pedido vinculado é da equipe; a recusa da ferramenta para o Assistente, não só avisa.
+        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>());
+        await _escalador.DidNotReceiveWithAnyArgs().AvisarOuPararAsync(default, default!, default!, default);
     }
 
     [Theory]
@@ -1247,8 +1247,8 @@ public partial class AgenteAtendimentoServiceTests
         var resultado = await CriarServico(comanda).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         resultado.Escalou.Should().BeTrue();
-        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, viva, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>(), Arg.Any<string?>());
-        await _escalador.DidNotReceive().AvisarOuPararAsync(_empresaId, _conversa, Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        await _escalador.Received(1).EscalarAsync(_empresaId, viva, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>());
+        await _escalador.DidNotReceive().EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     // #3340 (R2I-10): a segunda comanda da volta devolve "já enviada" e não apaga o envio da primeira.

@@ -126,8 +126,8 @@ public class ProcessarTurnoAgenteUseCaseTests
 
         var resultado = await CriarUseCase().ExecuteAsync(new ProcessarTurnoAgenteJob(_empresaId, _conversaId));
 
-        await _escalador.Received(1).AvisarOuPararAsync(
-            _empresaId, conversa, ProcessarTurnoAgenteUseCase.MotivoFalhaDoTurno, Arg.Any<DateTime>(), Arg.Any<CancellationToken>(), "excecao");
+        await _escalador.Received(1).EscalarAsync(
+            _empresaId, conversa, ProcessarTurnoAgenteUseCase.MotivoFalhaDoTurno, Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
         await _unitOfWork.Received(1).CommitAsync();
         resultado.Should().Be(new ResultadoTurnoAgente(ChamouLlm: false, Respondeu: false, Escalou: true));
     }
@@ -144,7 +144,7 @@ public class ProcessarTurnoAgenteUseCaseTests
         Received.InOrder(() =>
         {
             _unitOfWork.DescartarAlteracoesPendentes();
-            _escalador.AvisarOuPararAsync(_empresaId, conversa, Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
+            _escalador.EscalarAsync(_empresaId, conversa, Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
             _unitOfWork.CommitAsync();
         });
     }
@@ -169,7 +169,7 @@ public class ProcessarTurnoAgenteUseCaseTests
         var conversa = ConversaAutomatica();
         _conversaRepository.ObterPorIdAsync(_empresaId, _conversaId, Arg.Any<CancellationToken>()).Returns(conversa);
         FazOTurnoFalhar();
-        _escalador.AvisarOuPararAsync(default, default!, default!, default).ReturnsForAnyArgs(_ => throw new InvalidOperationException("banco fora"));
+        _escalador.EscalarAsync(default, default!, default!, default).ReturnsForAnyArgs(_ => throw new InvalidOperationException("banco fora"));
 
         var resultado = await CriarUseCase().ExecuteAsync(new ProcessarTurnoAgenteJob(_empresaId, _conversaId));
 

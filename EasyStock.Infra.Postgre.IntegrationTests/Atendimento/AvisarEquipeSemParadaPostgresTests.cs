@@ -59,15 +59,32 @@ public sealed class AvisarEquipeSemParadaPostgresTests(PostgreSqlDatabaseFixture
         (await LerConversaAsync(empresa, conversaId)).Situacao.Should().Be(SituacaoConversa.Automatica);
     }
 
-    private async Task AvisarEComitarAsync(Guid empresa, Guid conversaId, DateTime agora)
+    // Dois avisos da mesma chave na mesma unidade de trabalho (o evento ainda só estagiado): o commit não lança.
+    [SkippableFact]
+    public async Task Avisar_duas_vezes_antes_do_commit_grava_uma_vez_e_o_commit_nao_lanca()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = await _s.SemearEmpresaAsync();
+        var conversaId = await SemearConversaAsync(empresa);
+
+        var comitar = () => AvisarEComitarAsync(empresa, conversaId, Base, chamadas: 2);
+
+        await comitar.Should().NotThrowAsync();
+        var avisos = await LerAvisosAsync(empresa);
+        avisos.Select(e => e.Tipo).Should().BeEquivalentTo(TiposDoAviso);
+        avisos.Select(e => e.CorrelationId).Should().OnlyHaveUniqueItems();
+    }
+
+    private async Task AvisarEComitarAsync(Guid empresa, Guid conversaId, DateTime agora, int chamadas = 1)
     {
         await using var provider = _s.ConstruirProviderDoWorker(papelRls: true);
         await using var escopo = provider.CreateAsyncScope();
         escopo.ServiceProvider.GetRequiredService<EasyStock.Infra.Postgre.Data.EasyStockDbContext>().SetMobileTenantContext(empresa);
         var conversaRepo = escopo.ServiceProvider.GetRequiredService<EasyStock.Application.Ports.Output.Persistence.Atendimento.IConversaRepository>();
         var conversa = await conversaRepo.ObterPorIdAsync(empresa, conversaId) ?? throw new InvalidOperationException("conversa semeada não lida");
-        await escopo.ServiceProvider.GetRequiredService<IEscaladorConversa>()
-            .AvisarAsync(empresa, conversa, "o Assistente não conseguiu validar o preço", agora, default, Categoria);
+        var escalador = escopo.ServiceProvider.GetRequiredService<IEscaladorConversa>();
+        for (var i = 0; i < chamadas; i++)
+            await escalador.AvisarAsync(empresa, conversa, "o Assistente não conseguiu validar o preço", agora, default, Categoria);
         await escopo.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync();
     }
 

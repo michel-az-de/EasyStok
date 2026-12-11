@@ -42,6 +42,8 @@ public partial class AgenteAtendimentoServiceTests
     [InlineData("pediu_pessoa", "Certo, deixei registrado que você quer falar com uma pessoa da loja.")]
     [InlineData("dinheiro", "Estou verificando isso para você.")]
     [InlineData("reclamacao", "Estou verificando isso para você.")]
+    [InlineData("inventada", "Estou verificando isso para você.")]
+    [InlineData(null, "Estou verificando isso para você.")]
     public async Task EscaladaNoChatSite_TextoAoClientePelaCategoria_EEscalaEmTodas(string? categoria, string textoEsperado)
     {
         var conversa = Conversa.Abrir(_empresaId, "sessao-cat", Agora.AddMinutes(-1), "Visitante", canal: CanalConversa.ChatSite);
@@ -73,8 +75,6 @@ public partial class AgenteAtendimentoServiceTests
     [Theory]
     [InlineData("duvida_produto")]
     [InlineData("outro")]
-    [InlineData("inventada")]
-    [InlineData(null)]
     public async Task ChatSite_DuvidaDeProdutoEOutro_AvisamESeguem(string? categoria)
     {
         var conversa = Conversa.Abrir(_empresaId, "sessao-avisa", Agora.AddMinutes(-1), "Visitante", canal: CanalConversa.ChatSite);

@@ -15,7 +15,11 @@ public sealed class EncerrarConversaFerramenta : IFerramentaAgente
     public Task<string> ExecutarAsync(ContextoTurnoAgente contexto, JsonElement entrada, CancellationToken ct = default)
     {
         if (contexto.Conversa.PedidoEmAndamentoId is not null)
+        {
+            // #3682: pedido vinculado é da equipe; a recusa conta como falha de ferramenta e para o Assistente.
+            contexto.RegistrarFalhaDeFerramenta();
             return Task.FromResult(FerramentaJson.Serializar(new { erro = "pedido_vinculado_requer_atendimento" }));
+        }
 
         contexto.Conversa.Encerrar(contexto.Agora);
         contexto.RegistrarRespostaVerificada("Combinado. Até a próxima!");

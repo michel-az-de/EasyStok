@@ -88,7 +88,9 @@ public sealed partial class PedidoConversaConcorrenciaTests
         BlocoLlm[] ferramentas = caso switch
         {
             "escalar" or "encerrar_com_pedido" or "encerrar_sem_pedido" => [consultar, new BlocoUsoFerramentaLlm("acao", caso == "escalar" ? "escalar_para_dona" : "encerrar_conversa",
-                JsonSerializer.SerializeToElement(new { motivo = "Conferência solicitada" })),
+                // #3682: só a categoria que para o Assistente encerra o lote; dúvida de produto e "outro" avisam e seguem.
+                caso == "escalar" ? JsonSerializer.SerializeToElement(new { motivo = "Conferência solicitada", categoria = "reclamacao" })
+                    : JsonSerializer.SerializeToElement(new { motivo = "Conferência solicitada" })),
                 new BlocoUsoFerramentaLlm("proibida_apos_acao", "criar_pedido", JsonSerializer.SerializeToElement(new { }))],
             "criar" or "criar_falha" => [new BlocoUsoFerramentaLlm("link", "enviar_link_pagamento",
                 JsonSerializer.SerializeToElement(new { pedidoId }))],

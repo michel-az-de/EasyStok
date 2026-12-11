@@ -71,8 +71,6 @@ public class EscalarParaDonaFerramentaTests
     [Theory]
     [InlineData("duvida_produto", "DuvidaProduto")]
     [InlineData("outro", "Outro")]
-    [InlineData("inventada", "Outro")]
-    [InlineData(null, "Outro")]
     public async Task Executar_DuvidaDeProdutoEOutro_AvisamESeguem(string? categoria, string esperada)
     {
         var escalador = Substitute.For<IEscaladorConversa>();
@@ -92,7 +90,10 @@ public class EscalarParaDonaFerramentaTests
     [InlineData("pediu_pessoa")]
     [InlineData("dinheiro")]
     [InlineData("reclamacao")]
-    public async Task Executar_PediuPessoaDinheiroEReclamacao_ParamOAssistente(string categoria)
+    [InlineData("inventada")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task Executar_PediuPessoaDinheiroReclamacaoEAusenteOuInvalida_ParamOAssistente(string? categoria)
     {
         var escalador = Substitute.For<IEscaladorConversa>();
         var conversa = Conversa.Abrir(Guid.NewGuid(), "5511999998888", DateTime.UtcNow);

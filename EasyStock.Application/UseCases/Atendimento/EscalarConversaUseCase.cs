@@ -58,6 +58,9 @@ public sealed class EscalarConversaUseCase(
     public static readonly TimeSpan JanelaDoAviso = TimeSpan.FromMinutes(10);
     public const string PrefixoAviso = "aviso à equipe: ";
 
+    // Scoped: uma instância por turno, então vale como memória da unidade de trabalho.
+    private readonly HashSet<string> _chavesEnfileiradas = new(StringComparer.Ordinal);
+
     public async Task EscalarAsync(Guid empresaId, Conversa conversa, string motivo, DateTime agora, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(conversa);
@@ -77,7 +80,11 @@ public sealed class EscalarConversaUseCase(
         var motivoLimpo = Limpar(motivo);
         var chave = ChaveDoAviso(conversa.Id, categoria ?? motivoLimpo, agora);
         // A mesma conversa e categoria na mesma janela: um aviso só, no Push e no WhatsApp da equipe.
+        // O evento só estagiado não aparece na consulta: a chave já enfileirada nesta unidade de trabalho também vale.
+        if (_chavesEnfileiradas.Contains(chave)) return;
         if (eventos is not null && await eventos.ExisteCorrelacaoAsync(empresaId, chave, ct)) return;
+        _chavesEnfileiradas.Add(chave);
+
 
         await NotificarAsync(empresaId, conversa, PrefixoAviso, motivoLimpo, agora, chave, ct);
     }
@@ -86,10 +93,10 @@ public sealed class EscalarConversaUseCase(
         Guid empresaId, Conversa conversa, string motivo, DateTime agora, CancellationToken ct = default, string? categoria = null)
     {
         ArgumentNullException.ThrowIfNull(conversa);
-        // O turno corrente ainda não foi gravado: o primeiro da lista é o anterior. Sem o repositório, só avisa.
+        // O turno corrente ainda não foi gravado: o primeiro da lista é o anterior (Escalou ou Erro, a falha do modelo). Sem o repositório, só avisa.
         var anterior = turnos is null ? null
             : (await turnos.ListarAsync(empresaId, new FiltroTurnosAgente(conversa.Id, null, 1, 1), ct)).Itens.FirstOrDefault();
-        if (anterior?.Desfecho == DesfechoTurnoAgente.Escalou)
+        if (anterior?.Desfecho is DesfechoTurnoAgente.Escalou or DesfechoTurnoAgente.Erro)
             await EscalarAsync(empresaId, conversa, motivo, agora, ct);
         else
             await AvisarAsync(empresaId, conversa, motivo, agora, ct, categoria);

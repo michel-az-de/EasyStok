@@ -176,11 +176,11 @@ public class EscalarConversaUseCaseTests
     public async Task Avisar_MesmaConversaECategoriaNaJanela_UsaAMesmaChaveNasDuasFilas_EForaDelaMuda()
     {
         var conversa = NovaConversa();
-        var uc = UseCaseDoAviso();
 
-        await uc.AvisarAsync(_empresaId, conversa, "m1", Agora, categoria: "iteracoes");
-        await uc.AvisarAsync(_empresaId, conversa, "m2", Agora.AddMinutes(9), categoria: "iteracoes");
-        await uc.AvisarAsync(_empresaId, conversa, "m3", Agora.AddMinutes(25), categoria: "iteracoes");
+        // Um use case por chamada: turnos diferentes, cada um com a sua unidade de trabalho.
+        await UseCaseDoAviso().AvisarAsync(_empresaId, conversa, "m1", Agora, categoria: "iteracoes");
+        await UseCaseDoAviso().AvisarAsync(_empresaId, conversa, "m2", Agora.AddMinutes(9), categoria: "iteracoes");
+        await UseCaseDoAviso().AvisarAsync(_empresaId, conversa, "m3", Agora.AddMinutes(25), categoria: "iteracoes");
 
         var chaves = _notificador.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(INotificadorService.EnfileirarEventoAsync))
             .GroupBy(c => (TipoEventoNotificacao)c.GetArguments()[0]!)
@@ -241,5 +241,34 @@ public class EscalarConversaUseCaseTests
         conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
         await _conversaRepository.Received(1).AddMensagemAsync(
             Arg.Is<Mensagem>(m => m.Texto!.StartsWith(EscalarConversaUseCase.PrefixoMotivo)), Arg.Any<CancellationToken>());
+    }
+
+    // A falha do modelo grava o turno com Erro, não Escalou: duas seguidas também param.
+    [Fact]
+    public async Task AvisarOuParar_TurnoAnteriorTerminouEmErro_ParaOAssistente()
+    {
+        var conversa = NovaConversa();
+
+        await UseCaseDoAviso(turnos: TurnoAnterior(DesfechoTurnoAgente.Erro)).AvisarOuPararAsync(_empresaId, conversa, "falha_llm", Agora);
+
+        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
+    }
+
+    // O evento só estagiado não aparece em ExisteCorrelacaoAsync: a mesma instância (uma por turno) não enfileira a chave de novo.
+    [Fact]
+    public async Task Avisar_DuasChamadasNaMesmaInstancia_EnfileiraUmaVezEmCadaFila()
+    {
+        var conversa = NovaConversa();
+        var eventos = Substitute.For<IEventoNotificacaoRepository>();
+        eventos.ExisteCorrelacaoAsync(default, default!, default).ReturnsForAnyArgs(false);
+        var uc = UseCaseDoAviso(eventos);
+
+        await uc.AvisarAsync(_empresaId, conversa, "m1", Agora, categoria: "menu");
+        await uc.AvisarAsync(_empresaId, conversa, "m2", Agora, categoria: "menu");
+
+        await _notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.ConversaEscalada, _empresaId,
+            Arg.Any<string>(), conversa.Id, Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        await _notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.AvisoEquipeAtencaoAtendimento, _empresaId,
+            Arg.Any<string>(), conversa.Id, Arg.Any<CancellationToken>(), Arg.Any<string?>());
     }
 }

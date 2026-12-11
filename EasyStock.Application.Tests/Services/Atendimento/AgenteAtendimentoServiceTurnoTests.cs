@@ -285,7 +285,7 @@ public partial class AgenteAtendimentoServiceTests
         await servico.ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, "Confira o resumo que te mandei.", Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>());
         saidas.Should().NotContain(m => m.TipoConteudo == TipoConteudoMensagem.Imagem);
         TurnoGravado().Desfecho.Should().Be(DesfechoTurnoAgente.Escalou);
     }
