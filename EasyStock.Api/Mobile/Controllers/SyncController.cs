@@ -102,6 +102,8 @@ public class SyncController(
         var autoLinkCashIds    = new HashSet<string>(StringComparer.Ordinal);
         // #2209: lotes que recebem o número curto na resposta, inclusive o reenvio de quem perdeu a resposta anterior.
         var numeroBatchIds     = new HashSet<string>(StringComparer.Ordinal);
+        // #3713: ids deste envio que o servidor ja tinha processado (reenvio); fora da medida de atraso.
+        var reenviadasIds      = new HashSet<string>(StringComparer.Ordinal);
 
         async Task AplicarLoteAsync(CancellationToken ct)
         {
@@ -128,6 +130,7 @@ public class SyncController(
                         .ToListAsync(ct);
                 foreach (var e in existing)
                     alreadyProcessed[e.MutationId] = e;
+                reenviadasIds.UnionWith(alreadyProcessed.Keys);
             }
 
             try
@@ -300,6 +303,9 @@ public class SyncController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Falha transitória ao sincronizar; reenvie.");
         }
 
+        // #3713: telemetria do push, fora da transacao do lote e sem nunca derrubar a resposta.
+        await GravarTelemetriaDoPushAsync(device, req, accepted, reenviadasIds);
+
         // F0/F1/F2/F3 — auto-link Product/Client/Order/Batch/CashEntry ↔ ERP.
         if (autoLinkProductIds.Count > 0 || autoLinkClientIds.Count > 0
             || autoLinkOrderIds.Count > 0 || autoLinkBatchIds.Count > 0
@@ -342,6 +348,48 @@ public class SyncController(
 
         return Ok(new SyncPushResponse(accepted, rejected.Count > 0 ? rejected : null,
             numeros is { Count: > 0 } ? numeros : null));
+    }
+
+    /// <summary>
+    /// #3713 (ADR-0073, fase 1): guarda por aparelho o tamanho do lote, o maior atraso (agora - Ts) das mutations
+    /// ACEITAS neste envio (as reenviadas ficam fora) e quantas eram reenvio. So colunas novas, por ExecuteUpdate:
+    /// anexar o device (vem AsNoTracking) sobrescreveria last_seen_*. Falha so e logada.
+    /// </summary>
+    private async Task GravarTelemetriaDoPushAsync(
+        MobileDevice? device, SyncPushRequest req, List<string> accepted, HashSet<string> reenviadasIds)
+    {
+        if (device is null) return;
+        try
+        {
+            var agora = _relogio.GetUtcNow();
+            var aceitas = accepted.ToHashSet(StringComparer.Ordinal);
+            var agoraMs = agora.ToUnixTimeMilliseconds();
+            // Ts zero ou mais de 5 minutos no futuro e relogio do aparelho quebrado: fora do minimo e do maximo.
+            var atrasos = req.Mutations
+                .Where(m => !string.IsNullOrEmpty(m.Id) && aceitas.Contains(m.Id) && !reenviadasIds.Contains(m.Id)
+                    && m.Ts > 0 && m.Ts <= agoraMs + 300_000)
+                .Select(m => Math.Max(0L, agoraMs - m.Ts))
+                .ToList();
+            var reenviadas = req.Mutations.Where(m => !string.IsNullOrEmpty(m.Id)).Select(m => m.Id).Distinct().Count(reenviadasIds.Contains);
+            long? maior = atrasos.Count > 0 ? atrasos.Max() : null;
+            var tamanho = req.Mutations.Count;
+            var quando = agora.UtcDateTime;
+            var id = device.Id;
+
+            await _db.Set<MobileDevice>().Where(d => d.Id == id).ExecuteUpdateAsync(s => s
+                .SetProperty(d => d.LastPushAt, quando)
+                .SetProperty(d => d.LastPushTamanho, tamanho)
+                .SetProperty(d => d.LastPushAtrasoMs, maior)
+                .SetProperty(d => d.LastPushReenviadas, reenviadas), HttpContext.RequestAborted);
+
+            _log.LogInformation(
+                "[mobile-push] device={DeviceId} tamanho={Tamanho} aceitas={Aceitas} reenviadas={Reenviadas} atrasoMinMs={AtrasoMin} atrasoMaxMs={AtrasoMax}",
+                id, tamanho, atrasos.Count, reenviadas, atrasos.Count > 0 ? atrasos.Min() : null, maior);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Falha ao gravar a telemetria do push do device {DeviceId}", device.Id);
+        }
     }
 
     private static string? IdDoLote(MutationDto m) =>

@@ -50,6 +50,7 @@ public static class ApiServicesExtensions
         // F9-E: resolve Usuario "Sistema Mobile Sync" pra auditoria de produto/movimentacao
         // (tabelas com UsuarioId NOT NULL). Lookup-or-create idempotente por empresa.
         services.AddScoped<MobileSystemUserResolver>();
+        services.AddScoped<TelemetriaDoHeartbeat>();
         // Onda 5: SSE realtime entre devices da mesma loja.
         // Broker é Singleton — listeners persistem cross-request via dictionary in-memory.
         // Em multi-instance, evoluir pra Redis pubsub.
