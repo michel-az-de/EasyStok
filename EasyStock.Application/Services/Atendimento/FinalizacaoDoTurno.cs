@@ -99,7 +99,8 @@ internal sealed class FinalizacaoDoTurno(
                         contexto.ResultadosDasFerramentas,
                         turno.Ferramentas,
                         configuracao.NomeDona,
-                        ferramentasOk);
+                        ferramentasOk,
+                        PedidoDoCliente.Montar(turno.Historico));
                 if (concluiu && motivoEscalada is null && barrada is null)
                     respondeu = await EnviarRespostaAsync(gravacao, conversa, geracao.Texto!, ct) || respondeu;
                 else

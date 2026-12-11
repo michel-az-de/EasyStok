@@ -21,13 +21,21 @@ public static partial class GuardaRespostaAgente
     private const decimal MaximaQuantidadeNaSoma = 20m;
     // Revisão da #3379: taxa ou troco pequeno (R$ 1, R$ 0,50) não vira base de qualquer valor redondo.
     private const decimal PrecoMinimoMultiplo = 5m;
+    // #3721: pedido com esse número de pessoas ou mais é encomenda grande, mesmo sem a palavra evento.
+    private const int MinimoPessoasEvento = 20;
+    /// <summary>#3721: motivo da barragem e da escalada. A retomada usa o mesmo texto para não devolver a conversa à IA.</summary>
+    public const string MotivoEventoOuEncomenda = "pedido de evento ou encomenda grande fica com a equipe";
 
     /// <param name="nomeDaDona">#3278 (R4): <c>ConfiguracaoAtendimento.NomeDona</c>. Promessa feita em nome dela ("a Fulana vai
     /// combinar com você") conta como promessa da equipe. Sem nome, valem só os papéis (dona, equipe, responsável, atendente, ela).</param>
+    /// <param name="pedidoDoCliente">#3721: conjunto das entradas do cliente que formam o pedido (<c>PedidoDoCliente.Montar</c>).
+    /// Evento ou encomenda grande barra toda resposta automática.</param>
     public static string? Avaliar(string? texto, IEnumerable<string> fontes, IEnumerable<string> nomesDeFerramentas, string? nomeDaDona = null,
-        IEnumerable<string>? ferramentasOk = null)
+        IEnumerable<string>? ferramentasOk = null, string? pedidoDoCliente = null)
     {
         if (string.IsNullOrWhiteSpace(texto)) return "o agente não produziu resposta";
+        // #3721: pedido de evento ou encomenda grande fica com a equipe; qualquer resposta automática é barrada e escalada.
+        if (PedidoDeEventoOuGrande(pedidoDoCliente)) return MotivoEventoOuEncomenda;
 
         var plano = SemAcento(texto);
         var inicio = plano.TrimStart();
@@ -94,6 +102,28 @@ public static partial class GuardaRespostaAgente
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// #3721: evento ou encomenda grande no pedido do cliente. Palavra forte (evento, buffet, orçamento para N) basta; palavra
+    /// fraca (festa, aniversário, churrasco) só conta com quantidade de 20 ou mais; quantidade alta de pessoas ou unidades também.
+    /// </summary>
+    private static bool PedidoDeEventoOuGrande(string? pedido)
+    {
+        if (string.IsNullOrWhiteSpace(pedido)) return false;
+        var plano = SemAcento(pedido);
+        if (EventoForte().IsMatch(plano)) return true;
+        if (Pessoas().Matches(plano).Concat(Itens().Matches(plano)).Concat(OrcamentoPara().Matches(plano))
+            .Any(m => Quantidade(m) >= MinimoPessoasEvento)) return true;
+        return EventoFraco().IsMatch(plano) && PraQuantidade().Matches(plano).Any(m => Quantidade(m) >= MinimoPessoasEvento);
+    }
+
+    /// <summary>#3721: a quantidade do grupo "n", em algarismos (1.000 ou 50) ou por extenso (cinquenta).</summary>
+    private static int Quantidade(Match m)
+    {
+        var valor = m.Groups["n"].Value;
+        if (QuantidadesPorExtenso.TryGetValue(valor, out var extenso)) return extenso;
+        return int.TryParse(valor.Replace(".", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
     }
 
     /// <summary>"quando o pedido for confirmado" é condição, não afirmação.</summary>
@@ -267,6 +297,38 @@ public static partial class GuardaRespostaAgente
 
     [GeneratedRegex(@"\b(frete|taxa)\b.{0,25}\b(combinad[oa]|acertad[oa])\b")]
     private static partial Regex FreteCombinado();
+
+    // #3721: quantidade em algarismos (50, 50pessoas, 1.000) ou por extenso comum (cinquenta, cem); o grupo "n" leva o valor.
+    private const string QuantidadePattern = @"(?<n>\d{1,3}(?:\.\d{3})+|\d{2,}|\b(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|duzentas)\b)";
+    // Hora, data, tempo, idade e telefone não são quantidade: "pra 20h30", "pra 20:00", "pra 20/12", "pra 20 de dezembro",
+    // "pra 30 min", "pra 30 anos", "pra 21 99876-5432" (DDD seguido de número).
+    private const string HoraOuDataDepois =
+        @"(?!\s*(?:h(?:\d|\b|rs?\b)|horas?\b|de\s|reais|r\$|%|min\b|minutos?\b|anos?\b)|[:/.,]\d|\s+\d)";
+
+    // "aniversário de casamento" é festa pequena; "casamento" sozinho é evento.
+    [GeneratedRegex(@"\b(evento|eventos|buffet|(?<!aniversario de )casamento|confraternizacao|formatura|encomenda grande)\b")]
+    private static partial Regex EventoForte();
+
+    [GeneratedRegex(@"\borcamento\s+(pra|para)\s+" + QuantidadePattern + HoraOuDataDepois)]
+    private static partial Regex OrcamentoPara();
+
+    [GeneratedRegex(@"\b(festa|aniversario|churrasco)\b")]
+    private static partial Regex EventoFraco();
+
+    [GeneratedRegex(@"(?<![\d.,])" + QuantidadePattern + @"\s*(pessoas?|convidados?|pessoinhas?|pess|pax)\b")]
+    private static partial Regex Pessoas();
+
+    [GeneratedRegex(@"(?<![\d.,])" + QuantidadePattern + @"\s*(marmitas?|salgados?|porcoes?|porcao|kg|quilos?|bandejas?)\b")]
+    private static partial Regex Itens();
+
+    [GeneratedRegex(@"\b(pra|para)\s+" + QuantidadePattern + HoraOuDataDepois)]
+    private static partial Regex PraQuantidade();
+
+    private static readonly Dictionary<string, int> QuantidadesPorExtenso = new(StringComparer.Ordinal)
+    {
+        ["vinte"] = 20, ["trinta"] = 30, ["quarenta"] = 40, ["cinquenta"] = 50, ["sessenta"] = 60, ["setenta"] = 70,
+        ["oitenta"] = 80, ["noventa"] = 90, ["cem"] = 100, ["cento"] = 100, ["duzentos"] = 200, ["duzentas"] = 200,
+    };
 
     // #3449 (F2): saída das ferramentas de frete: {"taxa":"R$ 10,00",...,"status":"calculado"} ou taxaEntrega com valor. Taxa nula não casa.
     [GeneratedRegex(@"""taxa\w*""\s*:\s*""r\$\s*\d|""status""\s*:\s*""calculado""")]

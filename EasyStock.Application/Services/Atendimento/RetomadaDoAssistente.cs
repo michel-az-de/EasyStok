@@ -78,6 +78,8 @@ public static class RetomadaDoAssistente
         // #2833: a apagada para todos não é resposta: o cliente não a vê mais e continua esperando.
         var depois = historico.Skip(indice + 1).Where(m => m.Status != StatusMensagem.Falhou && m.ApagadaEm is null).ToList();
         if (depois.Any(m => m.Autor.EhHumanoDaEmpresa())) return null;
+        // #3721: evento ou encomenda grande fica com a equipe; o robô não responde ao cliente por tempo.
+        if (depois.Any(EhEscaladaDeEvento)) return null;
 
         // Resposta do robô sem escalada depois dela: o cliente foi atendido e a equipe só assumiu a conversa.
         var escalada = depois.Any(m => m.Autor == AutorMensagem.Sistema
@@ -95,6 +97,9 @@ public static class RetomadaDoAssistente
         if (conversa.UltimaMensagemEm > ultimaFala) ultimaFala = conversa.UltimaMensagemEm;
         return agora - ultimaFala >= prazo ? entrada : null;
     }
+
+    private static bool EhEscaladaDeEvento(Mensagem m) =>
+        m.Autor == AutorMensagem.Sistema && m.Texto?.Contains(GuardaRespostaAgente.MotivoEventoOuEncomenda, StringComparison.Ordinal) == true;
 
     /// <summary>
     /// Reação, figurinha, vídeo e mensagem sem suporte chegam como <see cref="TipoConteudoMensagem.Outro"/>, e o toque em

@@ -1,5 +1,6 @@
 using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Services.Atendimento;
+using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
@@ -80,6 +81,19 @@ public class AcoesNaMensagemEAssistenteTests
         // Quem apagou está corrigindo a resposta: o relógio recomeça no apagar, não no envio da mensagem apagada.
         RetomadaDoAssistente.EntradaSemResposta(conversa, [entrada, resposta], apagouEm.AddSeconds(30), prazo).Should().BeNull();
         RetomadaDoAssistente.EntradaSemResposta(conversa, [entrada, resposta], apagouEm.AddSeconds(61), prazo).Should().BeSameAs(entrada);
+    }
+
+    [Fact]
+    public void EscaladaDeEventoNaoVoltaAoRobotPorTempo()
+    {
+        var conversa = Conversa.Abrir(Empresa, "5511999990010", Agora, contatoNome: "Tatiana");
+        conversa.RegistrarEntrada(Agora);
+        var entrada = Mensagem.Entrada(Empresa, conversa.Id, Agora, TipoConteudoMensagem.Texto, "Orçamento pra evento de 50 pessoas", "wamid.8");
+        var escalada = Mensagem.Saida(Empresa, conversa.Id, AutorMensagem.Sistema, Agora.AddSeconds(1), TipoConteudoMensagem.Texto,
+            EscalarConversaUseCase.PrefixoMotivo + GuardaRespostaAgente.MotivoEventoOuEncomenda);
+        conversa.Escalar(Agora.AddSeconds(1), GuardaRespostaAgente.MotivoEventoOuEncomenda);
+
+        RetomadaDoAssistente.EntradaSemResposta(conversa, [entrada, escalada], Agora.AddMinutes(5), TimeSpan.FromSeconds(60)).Should().BeNull();
     }
 
     // #3722: a loja atende das 10 às 18 h em Brasília (UTC-3). A escalada das 21:33 não volta ao robô por tempo.
