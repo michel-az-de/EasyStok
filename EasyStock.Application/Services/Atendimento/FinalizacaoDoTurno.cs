@@ -23,7 +23,10 @@ internal sealed class FinalizacaoDoTurno(
         Guid EmpresaId, Guid ConversaId, DateTime Agora, Conversa Conversa, Cliente? Cliente, ConfiguracaoAtendimento Configuracao,
         IReadOnlyList<Mensagem> Historico, Mensagem? EntradaRetomada, Guid UltimaEntradaId, Guid TurnoId, Stopwatch Cronometro,
         GeracaoAgente Geracao, ContextoTurnoAgente Contexto, GravacaoSaidaTurno Gravacao, IEnumerable<string> Ferramentas,
-        ExpedienteLoja? Expediente = null);
+        ExpedienteLoja? Expediente = null,
+        // #3683: o aviso de expediente do período já saiu (neste turno, antes do modelo, ou em turno anterior) e a escalada não o repete;
+        // AvisoDeLojaFechadaEnviado: o enviado neste turno conta como resposta.
+        bool AvisoDeLojaFechadaEnviado = false, bool AvisoDoPeriodoJaSaiu = false);
 
     /// <summary>
     /// Decide o que o cliente recebe, envia, escala se for o caso, registra o turno e comita. Roda sob a proteção do vínculo,
@@ -79,6 +82,9 @@ internal sealed class FinalizacaoDoTurno(
         var ferramentasOk = geracao.Consumo?.Ferramentas.Where(f => f.Ok).Select(f => f.Nome);
         if (resumoDoCodigo) ferramentasOk = (ferramentasOk ?? Enumerable.Empty<string>()).Append("enviar_resumo_pedido");
 
+        // #3683: o aviso do período fechado já saiu antes do modelo (EnviarAvisoDeLojaFechadaAsync); aqui só conta como resposta.
+        respondeu |= turno.AvisoDeLojaFechadaEnviado;
+
         if (conversa.Situacao == SituacaoConversa.Assumida && !jaAvisado)
         {
             // #3722: escalada com a loja fechada no horário cadastrado diz quando haverá resposta, sem citar a dona.
@@ -87,7 +93,8 @@ internal sealed class FinalizacaoDoTurno(
                 ? MoldeMensagemContato.Preencher(configuracao.MoldeEncaminhamento(), primeiroNome, configuracao.NomeDona)
                 : encaminhamento);
             // #3663: o cliente escreveu de novo e o texto seria igual à última fala do robô: uma variante curta, nem repete nem cala.
-            if (ultimaFalaDoRobo == aoContato)
+            // #3683: o aviso do período fechado já saiu (neste turno ou antes): o expediente não se repete na escalada.
+            if (ultimaFalaDoRobo == aoContato || (foraDoHorario is not null && turno.AvisoDoPeriodoJaSaiu))
                 aoContato = configuracao.MoldeEscaladaRepetida(contexto.CategoriaEscalada);
             respondeu = await EnviarRespostaAsync(gravacao, conversa, aoContato, ct) || respondeu;
         }
@@ -214,7 +221,7 @@ internal sealed class FinalizacaoDoTurno(
         }
     }
 
-    private async Task<bool> EnviarRespostaAsync(GravacaoSaidaTurno gravacao, Conversa conversa, string texto, CancellationToken ct)
+    internal async Task<bool> EnviarRespostaAsync(GravacaoSaidaTurno gravacao, Conversa conversa, string texto, CancellationToken ct)
     {
         var (empresaId, agora) = (gravacao.EmpresaId, gravacao.Agora);
         if (string.IsNullOrWhiteSpace(texto)) return false;

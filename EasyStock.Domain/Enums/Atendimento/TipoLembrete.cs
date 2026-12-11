@@ -20,5 +20,8 @@ public enum TipoLembrete
     /// <summary>A chave de uma integração vence em até 7 dias (vigia da F16, #1246).</summary>
     IntegracaoVencendo = 6,
     /// <summary>Véspera ou início previsto do preparo de uma encomenda.</summary>
-    PedidoAgendado = 4
+    PedidoAgendado = 4,
+
+    /// <summary>#3683: o cliente escreveu com a loja fechada; a equipe retoma na abertura. Nasce uma vez por conversa e período fechado.</summary>
+    LojaFechadaRetomar = 7
 }

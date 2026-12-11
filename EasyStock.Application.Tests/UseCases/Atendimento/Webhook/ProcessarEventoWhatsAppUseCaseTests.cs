@@ -118,7 +118,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
 
     private ProcessarEventoWhatsAppUseCase CriarUseCase(EasyStock.Application.Ports.Output.Ai.ITranscritorAudio? transcritor = null,
         PerfilClienteWhatsApp? perfil = null, RespostaSemIa? respostaSemIa = null,
-        ILogger<ProcessarEventoWhatsAppUseCase>? logger = null) =>
+        ILogger<ProcessarEventoWhatsAppUseCase>? logger = null, ILembreteRepository? lembretes = null) =>
         new ProcessarEventoWhatsAppUseCase(
             _empresaRepository, _featureFlagRepository, _configuracaoRepository, _conversaRepository,
             _webhookRecebidoRepository, _cloudClient, _queueService, _eventPublisher, _tenantContext,
@@ -142,7 +142,8 @@ public class ProcessarEventoWhatsAppUseCaseTests
             _regrasAutomaticas,
             perfil,
             respostaSemIa,
-            _notificador);
+            _notificador,
+            lembretes: lembretes);
 
     private void ConfigurarCenario()
     {
@@ -777,6 +778,87 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _conversaRepository.Received(1).AddMensagemAsync(
             Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.ExternoId == "wamid.expediente" && m.Texto == enviado),
             Arg.Any<CancellationToken>());
+    }
+
+    // #3683: loja fechada às 00:00 de São Paulo. O aviso ao cliente já sai pela saudação; aqui nasce o lembrete e a equipe é avisada.
+    private (ProcessarEventoWhatsAppUseCase UseCase, EasyStock.Application.Tests.UseCases.Atendimento.Lembretes.LembreteRepositoryEmMemoria Lembretes)
+        CenarioLojaFechada()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 3, 0, 0, TimeSpan.Zero));
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        var lembretes = new EasyStock.Application.Tests.UseCases.Atendimento.Lembretes.LembreteRepositoryEmMemoria();
+        return (CriarUseCase(lembretes: lembretes), lembretes);
+    }
+
+    [Fact]
+    public async Task PrimeiraEntradaComLojaFechada_CriaOLembreteDaAbertura_AvisaAEquipeUmaVez_ESoUmAvisoAoCliente()
+    {
+        var (useCase, lembretes) = CenarioLojaFechada();
+        Conversa? aberta = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => aberta = c), Arg.Any<CancellationToken>());
+
+        await useCase.ExecuteAsync(PayloadTexto("wamid.fechada-lembrete", "Oi"));
+
+        var lembrete = lembretes.Todos.Should().ContainSingle().Subject;
+        lembrete.Tipo.Should().Be(EasyStock.Domain.Enums.Atendimento.TipoLembrete.LojaFechadaRetomar);
+        lembrete.ConversaId.Should().Be(aberta!.Id);
+        lembrete.VenceEm.Should().Be(new DateTime(2026, 10, 9, 11, 0, 0, DateTimeKind.Utc), "08:00 em São Paulo");
+        await _notificador.Received(1).EnfileirarEventoAsync(
+            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.ConversaEscalada, _empresaId,
+            Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.Texto!.StartsWith(EscalarConversaUseCase.PrefixoAviso)),
+            Arg.Any<CancellationToken>());
+        // O webhook não envia um segundo aviso ao cliente: só a saudação (aviso de expediente) sai.
+        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PrimeiraEntradaComLojaAberta_NaoCriaLembreteNemAvisaAEquipe()
+    {
+        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        var lembretes = new EasyStock.Application.Tests.UseCases.Atendimento.Lembretes.LembreteRepositoryEmMemoria();
+
+        await CriarUseCase(lembretes: lembretes).ExecuteAsync(PayloadTexto("wamid.aberta-sem-lembrete", "Oi"));
+
+        lembretes.Todos.Should().BeEmpty();
+        await _notificador.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!, default, default, default);
+    }
+
+    [Fact]
+    public async Task ClienteBloqueadoComLojaFechada_SoEscala_SemLembreteNemSegundoAviso()
+    {
+        var (useCase, lembretes) = CenarioLojaFechada();
+        var bloqueado = ClienteEntity.Criar(_empresaId, "Maria Silva");
+        bloqueado.Bloquear("golpe do Pix", DateTime.UtcNow.AddDays(-1));
+        _clienteStorefrontRepository
+            .GetByTelefoneHashAsync(_empresaId, ClienteOtp.CalcularTelefoneHash("+" + ContatoWaId), Arg.Any<CancellationToken>())
+            .Returns(bloqueado);
+
+        await useCase.ExecuteAsync(PayloadTexto("wamid.bloqueado-fechada", "Oi"));
+
+        lembretes.Todos.Should().BeEmpty();
+        await _notificador.Received(1).EnfileirarEventoAsync(
+            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.ConversaEscalada, _empresaId,
+            Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
+    }
+
+    [Fact]
+    public async Task ConversaQueJaExiste_ComLojaFechada_NaoReivindicaNoWebhook()
+    {
+        var (useCase, lembretes) = CenarioLojaFechada();
+        Conversa? aberta = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => aberta = c), Arg.Any<CancellationToken>());
+        await useCase.ExecuteAsync(PayloadTexto("wamid.fechada-1", "Oi"));
+        _conversaRepository.ObterAbertaPorContatoComLockAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
+            .Returns(aberta);
+        _conversaRepository.ObterPorIdComLockAsync(_empresaId, aberta!.Id, Arg.Any<CancellationToken>()).Returns(aberta);
+        _notificador.ClearReceivedCalls();
+
+        await useCase.ExecuteAsync(PayloadTexto("wamid.fechada-2", "Ainda aí?"));
+
+        lembretes.Todos.Should().ContainSingle("o da primeira entrada; a segunda mensagem é do turno");
+        await _notificador.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!, default, default, default);
     }
 
     [Fact]

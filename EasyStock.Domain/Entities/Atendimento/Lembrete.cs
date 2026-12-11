@@ -60,16 +60,19 @@ public class Lembrete
             paraUsuarioId, conversaId, pedidoId, criadoPorUsuarioId);
     }
 
-    /// <summary>Lembrete do avaliador: vence na hora e carrega a referência do fato que o gerou.</summary>
+    /// <summary>
+    /// Lembrete automático: carrega a referência do fato que o gerou. Sem <paramref name="venceEm"/>, vence na hora
+    /// (#3683: a loja fechada o dá, a próxima abertura).
+    /// </summary>
     public static Lembrete Automatico(
         Guid empresaId, TipoLembrete tipo, string referencia, string texto, DateTime agora,
-        Guid? paraUsuarioId = null, Guid? conversaId = null, Guid? pedidoId = null)
+        Guid? paraUsuarioId = null, Guid? conversaId = null, Guid? pedidoId = null, DateTime? venceEm = null)
     {
         if (tipo == TipoLembrete.Manual || !Enum.IsDefined(tipo))
             throw new RegraDeDominioVioladaException($"Tipo de lembrete automático inválido: {tipo}.");
         if (string.IsNullOrWhiteSpace(referencia) || referencia.Trim().Length > ReferenciaTamanhoMaximo)
             throw new RegraDeDominioVioladaException("Lembrete automático precisa da referência do fato que o gerou.");
-        return Novo(empresaId, tipo, referencia.Trim(), texto, agora, agora, paraUsuarioId, conversaId, pedidoId, null);
+        return Novo(empresaId, tipo, referencia.Trim(), texto, venceEm ?? agora, agora, paraUsuarioId, conversaId, pedidoId, null);
     }
 
     private static Lembrete Novo(
