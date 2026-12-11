@@ -44,6 +44,17 @@ internal sealed class FinalizacaoDoTurno(
             : MotivoDoTurno.DaFalhaDaGeracao(geracao.MotivoFalha, geracao.Consumo?.FalhaLlm == true,
                 geracao.Consumo?.FalhaLlmDefinitiva == true);
 
+        // #3725: pedido de evento ou encomenda grande escala antes do resumo, do link e do cardápio; nenhum deles sai ao cliente.
+        var pedidoDoCliente = PedidoDoCliente.Montar(turno.Historico);
+        if (motivoEscalada is null && conversa.Situacao == SituacaoConversa.Automatica
+            && GuardaRespostaAgente.PedidoDeEventoOuGrande(pedidoDoCliente))
+        {
+            var categoriaEvento = LogsDoAssistente.CategoriaDaGuarda(GuardaRespostaAgente.MotivoEventoOuEncomenda);
+            LogsDoAssistente.GuardaBarrou(logger, conversaId, categoriaEvento);
+            codigoDoMotivo = MotivoDoTurno.DaGuarda(categoriaEvento);
+            motivoEscalada = GuardaRespostaAgente.MotivoEventoOuEncomenda;
+        }
+
         // As entradas que foram ao LLM ficam processadas: um job repetido não responde de novo e a
         // mensagem que chegar durante o turno continua pendente para o próximo (#1288).
         await gravacao.MarcarProcessadasAsync(ct);
@@ -100,7 +111,7 @@ internal sealed class FinalizacaoDoTurno(
                         turno.Ferramentas,
                         configuracao.NomeDona,
                         ferramentasOk,
-                        PedidoDoCliente.Montar(turno.Historico));
+                        pedidoDoCliente);
                 if (concluiu && motivoEscalada is null && barrada is null)
                     respondeu = await EnviarRespostaAsync(gravacao, conversa, geracao.Texto!, ct) || respondeu;
                 else
