@@ -44,6 +44,8 @@ END $$;
 -- vaga_ocupada entra sem RLS porque as 6 colunas liberadas sao ids e datas; MotivoLiberacao fica de fora por ser texto livre
 -- (pode ter nome e telefone de cliente). __EFMigrationsHistory e excecao aceita sem RLS (sem dado pessoal); mobile_devices vai por coluna
 -- para esconder segredo (api_key_hash, pairing_code, push_token, IP e ids de usuario). Manter igual ao UpSql da migracao (ha teste de paridade).
+-- mobile_devices tambem e excecao sem RLS: AddRowLevelSecurity pula mobile_* de proposito, entao o baba_ro le empresa_id, loja_id e label
+-- de todas as empresas. Aceito enquanto o banco tem um tenant so; com o segundo tenant, ligar RLS em mobile_devices antes.
 -- Banco anterior a medicao (sem as tabelas ou sem mobile_devices.conferencia_em): so avisa.
 DO $baba$
 BEGIN
