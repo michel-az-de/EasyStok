@@ -1,6 +1,7 @@
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.Services.Notifications;
@@ -39,7 +40,34 @@ public partial class AgenteAtendimentoServiceTests
             new ObterDossieClienteUseCase(_clienteRepository, _crm, _historicoPedidos, _domicilio, _conversaRepository),
             _caderno, _log, _turnos, Microsoft.Extensions.Options.Options.Create(new LimiteRespostasAgenteOptions()),
             _pedidos, equipe,
-            eventos: _eventos, retomadaOpcoes: Microsoft.Extensions.Options.Options.Create(new RetomadaAssistenteOptions { Segundos = segundos }));
+            eventos: _eventos, retomadaOpcoes: Microsoft.Extensions.Options.Options.Create(new RetomadaAssistenteOptions { Segundos = segundos }),
+            expedientes: _expedientesDaRetomada);
+    }
+
+    private IExpedienteLojaRepository? _expedientesDaRetomada;
+
+    /// <summary>#3722: a loja abre das 13h às 18h; Agora (12h em Sao Paulo) está fora do horário.</summary>
+    private void LojaFechadaAgora()
+    {
+        var expediente = EasyStock.Domain.Entities.Storefront.ExpedienteLoja.CriarPadrao(_empresaId);
+        expediente.DefinirHorarios(Enumerable.Range(0, 7)
+            .Select(d => new EasyStock.Domain.Entities.Storefront.HorarioFuncionamento(d, new TimeOnly(13, 0), new TimeOnly(18, 0))));
+        _expedientesDaRetomada = Substitute.For<IExpedienteLojaRepository>();
+        _expedientesDaRetomada.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(expediente);
+    }
+
+    [Fact]
+    public async Task Retomada_LojaFechada_ConversaFicaComAEquipeSemResposta()
+    {
+        EscaladaPeloRoboHa(AlemDoPrazo);
+        LojaFechadaAgora();
+
+        var resultado = await Retomar();
+
+        resultado.Respondeu.Should().BeFalse();
+        _conversa.Situacao.Should().NotBe(SituacaoConversa.Automatica);
+        NotasGravadas().Should().NotContain(m => m.Texto!.StartsWith(RetomadaDoAssistente.PrefixoNota));
+        _requisicoes.Should().BeEmpty();
     }
 
     private Task<ResultadoTurnoAgente> Retomar(int segundos = 60) =>
