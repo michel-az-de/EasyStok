@@ -498,7 +498,7 @@ public static class GeracaoAgenteAtendimento
             mensagens.Add(new MensagemLlm(papel, [new BlocoTextoLlm(texto)]));
     }
 
-    private static string TextoDoCliente(Mensagem msg)
+    internal static string TextoDoCliente(Mensagem msg)
     {
         var marcador = msg.TipoConteudo switch
         {

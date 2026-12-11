@@ -33,6 +33,20 @@ public partial class AgenteAtendimentoServiceTests
     }
 
     [Fact]
+    public async Task EventoDitoAntesDeUmaFalaDoAssistenteBarraAConfirmacaoDaSeguinte()
+    {
+        PerguntaDoCliente("Orçamento para evento de 50 pessoas");
+        _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Agente, Agora.AddSeconds(_historico.Count),
+            TipoConteudoMensagem.Texto, "Me passa a data?"));
+        PerguntaDoCliente("sábado, conseguem?");
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(Texto("Sábado a gente consegue sim."));
+
+        await CriarServico().ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        _log.Linhas.Should().Contain(l => l.Contains(MotivoEvento));
+    }
+
+    [Fact]
     public async Task EventoDitoPorAudioTranscritoBarraAConfirmacao()
     {
         AudioDoCliente("Orçamento pra evento de 50 pessoas");

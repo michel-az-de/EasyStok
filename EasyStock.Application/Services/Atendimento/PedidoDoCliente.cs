@@ -4,27 +4,30 @@ using EasyStock.Domain.Enums.Atendimento;
 namespace EasyStock.Application.Services.Atendimento;
 
 /// <summary>
-/// #3721: o texto do cliente desde a última fala da equipe ou do Assistente, que a guarda lê para saber se o pedido é de
-/// evento. Áudio entra pela transcrição; áudio sem transcrição (marcador entre colchetes) não entra.
+/// #3721: o pedido que a guarda lê são as entradas do cliente das últimas 24 h (no máximo as 10 mais recentes). Evento
+/// dito antes de uma fala do Assistente continua valendo: "me passa a data" não zera o pedido. Apagadas, áudio sem
+/// transcrição e mensagens de sistema não entram.
 /// </summary>
 public static class PedidoDoCliente
 {
+    private static readonly TimeSpan Janela = TimeSpan.FromHours(24);
+    private const int MaximoDeEntradas = 10;
+
     /// <param name="historico">Mensagens em ordem cronológica.</param>
-    /// <returns>Texto das mensagens do cliente juntas, ou <c>null</c> quando o cliente não falou desde a última fala da equipe.</returns>
+    /// <returns>Texto das entradas do cliente juntas, ou <c>null</c> quando não há nenhuma no período.</returns>
     public static string? Montar(IEnumerable<Mensagem> historico)
     {
-        var partes = new List<string>();
-        foreach (var mensagem in historico)
-        {
-            if (mensagem.Autor != AutorMensagem.Cliente)
-            {
-                if (mensagem.Status != StatusMensagem.Falhou) partes.Clear();
-                continue;
-            }
-            var texto = string.IsNullOrWhiteSpace(mensagem.Transcricao) ? mensagem.Texto : mensagem.Transcricao;
-            if (string.IsNullOrWhiteSpace(texto) || texto.TrimStart().StartsWith('[')) continue;
-            partes.Add(texto.Trim());
-        }
-        return partes.Count == 0 ? null : string.Join(" ", partes);
+        var mensagens = historico.ToList();
+        if (mensagens.Count == 0) return null;
+        var corte = mensagens.Max(m => m.EnviadaEm) - Janela;
+
+        var partes = mensagens
+            .Where(m => m.Autor == AutorMensagem.Cliente && m.ApagadaEm is null && m.EnviadaEm >= corte)
+            .Where(m => m.TipoConteudo != TipoConteudoMensagem.Audio || !string.IsNullOrWhiteSpace(m.Transcricao))
+            .Select(GeracaoAgenteAtendimento.TextoDoCliente)
+            .Where(texto => !string.IsNullOrWhiteSpace(texto))
+            .TakeLast(MaximoDeEntradas)
+            .ToList();
+        return partes.Count == 0 ? null : string.Join(" ", partes.Select(texto => texto.Trim()));
     }
 }

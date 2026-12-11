@@ -36,23 +36,50 @@ public class PedidoDoClienteTests
     {
         var historico = new[] { Cliente("[áudio] Orçamento pra evento de 50 pessoas", "Orçamento pra evento de 50 pessoas") };
 
-        PedidoDoCliente.Montar(historico).Should().Be("Orçamento pra evento de 50 pessoas");
+        PedidoDoCliente.Montar(historico).Should().Be("[áudio] Orçamento pra evento de 50 pessoas");
     }
 
     [Fact]
     public void AudioSemTranscricaoNaoEntraNoPedido()
     {
-        var historico = new[] { Cliente("[áudio recebido]"), Cliente("sábado vocês conseguem?") };
+        var audioSemTranscricao = Mensagem.Entrada(Empresa, Conversa, Agora, TipoConteudoMensagem.Audio, "[áudio recebido]", Guid.NewGuid().ToString());
+        var historico = new[] { audioSemTranscricao, Cliente("sábado vocês conseguem?") };
 
         PedidoDoCliente.Montar(historico).Should().Be("sábado vocês conseguem?");
     }
 
     [Fact]
-    public void FalaDaEquipeZeraOPedidoAnterior()
+    public void FalaDaEquipeNaoZeraOPedidoDoCliente()
     {
-        var historico = new[] { Cliente("Orçamento pra evento de 50 pessoas"), Agente("Vou passar para a dona."), Cliente("sábado?") };
+        var historico = new[] { Cliente("Orçamento pra evento de 50 pessoas"), Agente("Me passa a data?"), Cliente("sábado, conseguem?") };
+
+        PedidoDoCliente.Montar(historico).Should().Be("Orçamento pra evento de 50 pessoas sábado, conseguem?");
+    }
+
+    [Fact]
+    public void FalaDoSistemaNaoEntraNoPedido()
+    {
+        var sistema = Mensagem.Saida(Empresa, Conversa, AutorMensagem.Sistema, Agora, TipoConteudoMensagem.Texto, "Conversa reaberta");
+        var historico = new[] { Cliente("Orçamento pra evento de 50 pessoas"), sistema };
+
+        PedidoDoCliente.Montar(historico).Should().Be("Orçamento pra evento de 50 pessoas");
+    }
+
+    [Fact]
+    public void EntradasDeMaisDeVinteQuatroHorasNaoEntramNoPedido()
+    {
+        var antiga = Mensagem.Entrada(Empresa, Conversa, Agora.AddHours(-25), TipoConteudoMensagem.Texto, "Orçamento pra evento de 50 pessoas", Guid.NewGuid().ToString());
+        var historico = new[] { antiga, Cliente("sábado?") };
 
         PedidoDoCliente.Montar(historico).Should().Be("sábado?");
+    }
+
+    [Fact]
+    public void SoAsDezUltimasEntradasDoClienteEntramNoPedido()
+    {
+        var historico = Enumerable.Range(1, 12).Select(i => Cliente($"mensagem {i}")).ToList();
+
+        PedidoDoCliente.Montar(historico).Should().Be(string.Join(" ", Enumerable.Range(3, 10).Select(i => $"mensagem {i}")));
     }
 
     [Fact]
