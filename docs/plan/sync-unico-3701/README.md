@@ -119,6 +119,9 @@ mesmo campo tiver mudado, o comando é aplicado e o valor anterior fica em `pedi
 ## 8. Conferência e painel
 
 - `GET /api/mobile/sync/resumo` devolve, por tipo, contagem e resumo (hash) dos registros visíveis ao aparelho.
+  Na fase 1 a conferência compara o conjunto de ids por tipo (SHA-256 dos ids em ordem ordinal, um por linha); a
+  comparação de conteúdo entra com o feed numerado da fase 2. A resposta traz `inicioDaJanela` (UTC) dos pedidos, e o
+  `POST conferencia` pode devolvê-lo para os dois lados contarem sobre o mesmo corte.
 - O aparelho compara após cada lote aplicado com a fila vazia. Diferença recarrega o tipo e registra o caso.
 - Cada chamada do aparelho informa versão do aplicativo, versão do pacote, tamanho da fila e cursor.
 - O Console ganha a tela "Aparelhos": último contato, versão, fila, cursor e resultado da última conferência.

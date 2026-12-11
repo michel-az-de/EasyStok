@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
@@ -21,35 +23,114 @@ public class ConferenciaDoAparelhoE2ETests(MobileE2EFixture fixture)
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [SkippableFact]
-    public async Task Resumo_e_deterministico_e_so_o_tipo_alterado_muda()
+    public async Task Resumo_mede_o_conjunto_de_ids_e_nao_o_conteudo()
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
         var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
         var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
         var pedido = "o-" + Guid.NewGuid().ToString("N");
+        var cliente = "c-" + Guid.NewGuid().ToString("N");
         await SemearAsync(db =>
         {
             db.Set<Order>().Add(NovoPedido(pedido, empresa, loja));
-            db.Set<Client>().Add(new Client { Id = "c-" + Guid.NewGuid().ToString("N"), Name = "Thati", EmpresaId = empresa, LojaId = loja });
+            db.Set<Client>().Add(new Client { Id = cliente, Name = "Thati", EmpresaId = empresa, LojaId = loja });
         });
 
         var primeiro = await ResumoAsync(a);
-        var segundo = await ResumoAsync(a);
-        primeiro.Should().BeEquivalentTo(segundo, "mesma base, mesmo hash");
+        (await ResumoAsync(a)).Should().BeEquivalentTo(primeiro, "mesma base, mesmo hash");
         primeiro["pedido"].Contagem.Should().Be(1);
-        primeiro["pedido"].Resumo.Should().MatchRegex("^[0-9a-f]{64}$");
+        primeiro["pedido"].Resumo.Should().Be(HashDeIds(pedido), "SHA-256 hex minusculo de 'id\\n' em ordem ordinal");
+        primeiro["cliente"].Resumo.Should().Be(HashDeIds(cliente));
 
         await SemearAsync(async db =>
         {
             var o = await db.Set<Order>().SingleAsync(x => x.Id == pedido);
             o.Status = "preparando";
             o.Total = 99m;
+            o.ServerUpdatedAt = DateTime.UtcNow.AddMinutes(5);
+        });
+        (await ResumoAsync(a)).Should().BeEquivalentTo(primeiro, "alterar o pedido nao muda o conjunto de ids");
+
+        var novoPedido = "o-" + Guid.NewGuid().ToString("N");
+        await SemearAsync(db => db.Set<Order>().Add(NovoPedido(novoPedido, empresa, loja)));
+        var depoisDoNovo = await ResumoAsync(a);
+        depoisDoNovo["pedido"].Contagem.Should().Be(2);
+        depoisDoNovo["pedido"].Resumo.Should().Be(HashDeIds(pedido, novoPedido)).And.NotBe(primeiro["pedido"].Resumo);
+        depoisDoNovo["cliente"].Should().Be(primeiro["cliente"], "o outro tipo nao mudou");
+
+        await SemearAsync(async db => (await db.Set<Order>().SingleAsync(x => x.Id == novoPedido)).Status = "cancelado");
+        (await ResumoAsync(a)).Should().BeEquivalentTo(primeiro, "pedido cancelado sai do conjunto");
+    }
+
+    [SkippableFact]
+    public async Task Resumo_informa_o_inicio_da_janela_de_30_dias()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+
+        var resp = await fixture.CreateMobileClient(a.ApiKey).GetAsync("/api/mobile/sync/resumo");
+
+        var corpo = await resp.Content.ReadFromJsonAsync<JsonElement>();
+        var inicio = corpo.GetProperty("inicioDaJanela").GetDateTimeOffset();
+        inicio.Offset.Should().Be(TimeSpan.Zero);
+        inicio.UtcDateTime.Should().BeCloseTo(DateTime.UtcNow.AddDays(-30), TimeSpan.FromMinutes(1));
+    }
+
+    [SkippableFact]
+    public async Task Conferencia_com_o_mesmo_inicio_da_janela_nos_dois_lados_e_igual()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var dentro = "o-dentro-" + Guid.NewGuid().ToString("N");
+        var naBorda = "o-borda-" + Guid.NewGuid().ToString("N");
+        var inicio = DateTime.UtcNow.AddDays(-30).AddHours(-12);
+        await SemearAsync(db =>
+        {
+            db.Set<Order>().Add(NovoPedido(dentro, empresa, loja));
+            var borda = NovoPedido(naBorda, empresa, loja);
+            borda.CreatedAt = inicio.AddSeconds(30); // fora dos 30 dias do servidor, dentro do corte que o aparelho informa
+            db.Set<Order>().Add(borda);
+        });
+        var tipos = new object[]
+        {
+            new { tipo = "pedido", contagem = 2, resumo = HashDeIds(dentro, naBorda) },
+            new { tipo = "cliente", contagem = 0, resumo = HashDeIds() },
+        };
+
+        var comCorte = await (await ConferirAsync(a.ApiKey, new { inicioDaJanela = inicio, tipos })).Content.ReadFromJsonAsync<JsonElement>();
+        var semCorte = await (await ConferirAsync(a.ApiKey, new { tipos })).Content.ReadFromJsonAsync<JsonElement>();
+
+        comCorte.GetProperty("tipos").EnumerateArray().Should().OnlyContain(t => t.GetProperty("igual").GetBoolean());
+        semCorte.GetProperty("tipos").EnumerateArray().Single(t => t.GetProperty("tipo").GetString() == "pedido")
+            .GetProperty("igual").GetBoolean().Should().BeFalse("sem o corte o servidor usa a janela padrao e deixa o pedido da borda de fora");
+    }
+
+    [SkippableFact]
+    public async Task Resumo_conta_loja_nula_e_nao_conta_outra_loja_da_mesma_empresa()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var outraLoja = Guid.NewGuid();
+        await SemearAsync(db =>
+        {
+            db.Lojas.Add(new Loja { Id = outraLoja, EmpresaId = empresa, Nome = "Outra", Ativa = true, CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+            db.Set<Order>().Add(NovoPedido("o-minha-" + Guid.NewGuid().ToString("N"), empresa, loja));
+            db.Set<Order>().Add(NovoPedido("o-outra-" + Guid.NewGuid().ToString("N"), empresa, outraLoja));
+            var semLoja = NovoPedido("o-sem-" + Guid.NewGuid().ToString("N"), empresa, loja);
+            semLoja.LojaId = null;
+            db.Set<Order>().Add(semLoja);
+            db.Set<Client>().Add(new Client { Id = "c-minha-" + Guid.NewGuid().ToString("N"), Name = "A", EmpresaId = empresa, LojaId = loja });
+            db.Set<Client>().Add(new Client { Id = "c-outra-" + Guid.NewGuid().ToString("N"), Name = "B", EmpresaId = empresa, LojaId = outraLoja });
+            db.Set<Client>().Add(new Client { Id = "c-sem-" + Guid.NewGuid().ToString("N"), Name = "C", EmpresaId = empresa, LojaId = null });
         });
 
-        var depois = await ResumoAsync(a);
-        depois["pedido"].Resumo.Should().NotBe(primeiro["pedido"].Resumo, "pedido alterado muda o hash");
-        depois["pedido"].Contagem.Should().Be(1);
-        depois["cliente"].Should().Be(primeiro["cliente"], "o outro tipo nao mudou");
+        var resumo = await ResumoAsync(a);
+
+        resumo["pedido"].Contagem.Should().Be(2, "a da loja e a sem loja; a da outra loja fica fora");
+        resumo["cliente"].Contagem.Should().Be(2, "o da loja e o sem loja; o da outra loja fica fora");
     }
 
     [SkippableFact]
@@ -161,6 +242,48 @@ public class ConferenciaDoAparelhoE2ETests(MobileE2EFixture fixture)
         var gravado = JsonDocument.Parse(d.Conferencia!).RootElement;
         gravado.GetProperty("tipos").EnumerateArray().Single(t => t.GetProperty("tipo").GetString() == "pedido")
             .GetProperty("contagemServidor").GetInt32().Should().Be(2);
+        gravado.TryGetProperty("ignorados", out _).Should().BeFalse("o texto do aparelho nao vai para o jsonb");
+        d.Conferencia.Should().NotContain("caixa");
+    }
+
+    [SkippableFact]
+    public async Task Tipo_que_o_servidor_conhece_e_o_aparelho_omitiu_volta_diferente_com_contagem_nula()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+
+        var resp = await ConferirAsync(a.ApiKey, new { tipos = new[] { new { tipo = "pedido", contagem = 0, resumo = HashDeIds() } } });
+
+        resp.StatusCode.Should().Be(HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        var tipos = (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("tipos").EnumerateArray()
+            .ToDictionary(t => t.GetProperty("tipo").GetString()!);
+        tipos["pedido"].GetProperty("igual").GetBoolean().Should().BeTrue();
+        tipos["cliente"].GetProperty("igual").GetBoolean().Should().BeFalse();
+        tipos["cliente"].GetProperty("contagemAparelho").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [SkippableFact]
+    public async Task Ignorados_vem_sem_repeticao_e_cortados_a_32_caracteres()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var longo = new string('x', 100);
+
+        var resp = await ConferirAsync(a.ApiKey, new
+        {
+            tipos = new object[]
+            {
+                new { tipo = "pedido", contagem = 0, resumo = HashDeIds() },
+                new { tipo = longo, contagem = 1, resumo = "a" },
+                new { tipo = longo + "y", contagem = 1, resumo = "a" },
+            },
+        });
+
+        resp.StatusCode.Should().Be(HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        var corpo = await resp.Content.ReadFromJsonAsync<JsonElement>();
+        corpo.GetProperty("ignorados").EnumerateArray().Select(x => x.GetString()).Should().Equal(new string('x', 32));
     }
 
     [SkippableFact]
@@ -189,17 +312,33 @@ public class ConferenciaDoAparelhoE2ETests(MobileE2EFixture fixture)
         var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
         var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
         var cliente = fixture.CreateMobileClient(a.ApiKey);
+        var valido = new { tipos = new[] { new { tipo = "pedido", contagem = 0, resumo = HashDeIds() } } };
+        (await ConferirAsync(a.ApiKey, valido)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var antes = await LerAsync(a.DeviceId);
+        antes.Conferencia.Should().NotBeNull();
 
-        foreach (var texto in new[] { "{}", "{\"tipos\":[]}", "{\"tipos\":[{\"contagem\":1}]}", "isto nao e json", "[1,2" })
+        var dezessete = Enumerable.Range(0, 17).Select(n => new { tipo = n == 0 ? "pedido" : "t" + n, contagem = 0, resumo = "a" }).ToArray();
+        var corpos = new[]
+        {
+            "{}", "{\"tipos\":[]}", "{\"tipos\":[{\"contagem\":1}]}", "isto nao e json", "[1,2",
+            "{\"tipos\":[{\"tipo\":\"caixa\",\"contagem\":1,\"resumo\":\"a\"}]}",
+            "{\"tipos\":[{\"tipo\":\"pedido\",\"contagem\":-1,\"resumo\":\"a\"}]}",
+            "{\"tipos\":[{\"tipo\":\"pedido\",\"contagem\":0,\"resumo\":\"" + new string('a', 65) + "\"}]}",
+            "{\"tipos\":[{\"tipo\":\"pedido\",\"contagem\":0,\"resumo\":\"a\"},{\"tipo\":\"pedido\",\"contagem\":0,\"resumo\":\"a\"}]}",
+            JsonSerializer.Serialize(new { tipos = dezessete }, Json),
+            JsonSerializer.Serialize(new { inicioDaJanela = DateTime.UtcNow.AddHours(1), tipos = valido.tipos }, Json),
+            JsonSerializer.Serialize(new { inicioDaJanela = DateTime.UtcNow.AddDays(-32), tipos = valido.tipos }, Json),
+        };
+        foreach (var texto in corpos)
         {
             using var conteudo = new StringContent(texto, Encoding.UTF8, "application/json");
             (await cliente.PostAsync("/api/mobile/sync/conferencia", conteudo)).StatusCode
                 .Should().Be(HttpStatusCode.BadRequest, texto);
         }
 
-        var d = await LerAsync(a.DeviceId);
-        d.Conferencia.Should().BeNull();
-        d.ConferenciaEm.Should().BeNull();
+        var depois = await LerAsync(a.DeviceId);
+        depois.Conferencia.Should().Be(antes.Conferencia, "400 nao grava: a conferencia anterior fica intacta");
+        depois.ConferenciaEm.Should().Be(antes.ConferenciaEm);
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────────
@@ -209,6 +348,11 @@ public class ConferenciaDoAparelhoE2ETests(MobileE2EFixture fixture)
         Id = id, ClientSnapshotName = "Thatiane", Total = 30m, Status = "aguardando", EmpresaId = empresa, LojaId = loja,
         Items = [new OrderItem { OrderId = id, ProductId = "p-x", Name = "Lasanha", Unit = "300g", Qty = 1, UnitPrice = 30m }],
     };
+
+    /// <summary>Contrato do resumo: SHA-256 hex minusculo de cada id seguido de \n, em ordem ordinal.</summary>
+    private static string HashDeIds(params string[] ids) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+            string.Concat(ids.Order(StringComparer.Ordinal).Select(i => i + "\n")))));
 
     private sealed record ResumoLido(string Tipo, int Contagem, string Resumo);
 

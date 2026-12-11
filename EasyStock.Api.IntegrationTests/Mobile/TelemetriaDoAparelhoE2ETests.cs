@@ -13,6 +13,8 @@ using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Services;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -163,15 +165,41 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
         var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
         var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
-        // O IP do cliente de teste e vazio; igual ao gravado, o corte de um minuto do last_seen vale (MobileApiKeyAttribute).
-        await GravarDiretoAsync(a.DeviceId, d => { d.LastSeenAt = DateTime.UtcNow.AddSeconds(-5); d.LastSeenIp = ""; });
+        // O host de teste nao tem IP remoto; o filtro de partida abaixo o toma do cabecalho X-Teste-Ip para o
+        // MobileApiKeyAttribute (que le Connection.RemoteIpAddress) ver um IP conhecido e diferente do gravado.
+        await GravarDiretoAsync(a.DeviceId, d => { d.LastSeenAt = DateTime.UtcNow.AddSeconds(-5); d.LastSeenIp = "10.1.2.3"; });
         var antes = await LerAsync(a.DeviceId);
+        using var fabrica = fixture.Factory!.WithWebHostBuilder(b => b.ConfigureTestServices(servicos =>
+            servicos.AddTransient<IStartupFilter, IpDeTesteFilter>()));
+        var cliente = fabrica.CreateClient();
+        cliente.DefaultRequestHeaders.Add("X-Mobile-Api-Key", a.ApiKey);
+        cliente.DefaultRequestHeaders.Add("X-Teste-Ip", "10.1.2.3");
 
-        (await fixture.CreateMobileClient(a.ApiKey).GetAsync($"/api/mobile/sync/pull?since=0&deviceId={a.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await cliente.GetAsync($"/api/mobile/sync/pull?since=0&deviceId={a.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.OK);
 
         var depois = await EsperarAsync(a.DeviceId, x => x.LastPullAt is not null);
         depois.LastSeenAt.Should().Be(antes.LastSeenAt, "o pull dentro do minuto do ultimo contato nao reescreve o last_seen");
-        depois.LastSeenIp.Should().Be(antes.LastSeenIp);
+        depois.LastSeenIp.Should().Be("10.1.2.3");
+
+        // Controle: com outro IP o mesmo cliente reescreve o last_seen_ip, entao o teste acima distingue preservado de reescrito.
+        cliente.DefaultRequestHeaders.Remove("X-Teste-Ip");
+        cliente.DefaultRequestHeaders.Add("X-Teste-Ip", "10.9.9.9");
+        (await cliente.GetAsync($"/api/mobile/sync/pull?since=0&deviceId={a.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await EsperarAsync(a.DeviceId, x => x.LastSeenIp == "10.9.9.9")).LastSeenIp.Should().Be("10.9.9.9");
+    }
+
+    private sealed class IpDeTesteFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> proximo) => app =>
+        {
+            app.Use(async (contexto, adiante) =>
+            {
+                if (contexto.Request.Headers.TryGetValue("X-Teste-Ip", out var ip) && IPAddress.TryParse(ip.ToString(), out var endereco))
+                    contexto.Connection.RemoteIpAddress = endereco;
+                await adiante();
+            });
+            proximo(app);
+        };
     }
 
     [SkippableFact]
@@ -321,10 +349,23 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
         var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
         var nunca = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var igual = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var faltaTipo = await fixture.SeedMobileDeviceAsync(empresa, loja);
         await GravarDiretoAsync(a.DeviceId, d =>
         {
             d.ConferenciaEm = DateTime.UtcNow;
             d.Conferencia = "{\"tipos\":[{\"tipo\":\"pedido\",\"contagemAparelho\":1,\"contagemServidor\":2,\"igual\":false}],\"ignorados\":[]}";
+        });
+        await GravarDiretoAsync(igual.DeviceId, d =>
+        {
+            d.ConferenciaEm = DateTime.UtcNow;
+            d.Conferencia = "{\"tipos\":[{\"tipo\":\"pedido\",\"contagemAparelho\":2,\"contagemServidor\":2,\"igual\":true},"
+                + "{\"tipo\":\"cliente\",\"contagemAparelho\":1,\"contagemServidor\":1,\"igual\":true}]}";
+        });
+        await GravarDiretoAsync(faltaTipo.DeviceId, d =>
+        {
+            d.ConferenciaEm = DateTime.UtcNow;
+            d.Conferencia = "{\"tipos\":[{\"tipo\":\"pedido\",\"contagemAparelho\":2,\"contagemServidor\":2,\"igual\":true}]}";
         });
         using var gestora = await ClienteAdminAsync(empresa);
 
@@ -335,6 +376,8 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         var meu = itens.Single(i => i.GetProperty("id").GetString() == a.DeviceId);
         meu.GetProperty("conferenciaIgual").GetBoolean().Should().BeFalse();
         meu.GetProperty("conferenciaEm").ValueKind.Should().Be(JsonValueKind.String);
+        itens.Single(i => i.GetProperty("id").GetString() == igual.DeviceId).GetProperty("conferenciaIgual").GetBoolean().Should().BeTrue();
+        itens.Single(i => i.GetProperty("id").GetString() == faltaTipo.DeviceId).GetProperty("conferenciaIgual").GetBoolean().Should().BeFalse("falta um tipo que o servidor conhece");
         itens.Single(i => i.GetProperty("id").GetString() == nunca.DeviceId).GetProperty("conferenciaIgual").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
