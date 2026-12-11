@@ -78,8 +78,9 @@ public static class RetomadaDoAssistente
         // #2833: a apagada para todos não é resposta: o cliente não a vê mais e continua esperando.
         var depois = historico.Skip(indice + 1).Where(m => m.Status != StatusMensagem.Falhou && m.ApagadaEm is null).ToList();
         if (depois.Any(m => m.Autor.EhHumanoDaEmpresa())) return null;
-        // #3721: evento ou encomenda grande fica com a equipe; o robô não responde ao cliente por tempo.
-        if (depois.Any(EhEscaladaDeEvento)) return null;
+        // #3721: evento ou encomenda grande fica com a equipe; o robô não responde ao cliente por tempo. #3728: vale também
+        // quando a escalada veio do modelo (motivo livre) ou quando o cliente escreveu de novo depois dela.
+        if (depois.Any(EhEscaladaDeEvento) || GuardaRespostaAgente.PedidoDeEventoOuGrande(PedidoDoCliente.Montar(historico))) return null;
 
         // Resposta do robô sem escalada depois dela: o cliente foi atendido e a equipe só assumiu a conversa.
         var escalada = depois.Any(m => m.Autor == AutorMensagem.Sistema

@@ -394,6 +394,75 @@ public partial class AgenteAtendimentoServiceTests
         NotasGravadas().Should().BeEmpty();
     }
 
+    // #3728: a escalada veio do próprio modelo (escalar_para_dona com motivo livre); o pedido do histórico é evento.
+    [Fact]
+    public async Task Retomada_EventoEscaladoPeloModeloFicaComAEquipeMesmoComPrazoVencido()
+    {
+        _historico.Clear();
+        var quando = Agora - AlemDoPrazo;
+        var entrada = Mensagem.Entrada(_empresaId, _conversa.Id, quando.AddSeconds(-5), TipoConteudoMensagem.Texto,
+            "quero 30 marmitas pra sexta", "wamid.in13");
+        entrada.MarcarProcessada(quando);
+        _historico.Add(entrada);
+        _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Sistema, quando, TipoConteudoMensagem.Texto,
+            EscalarConversaUseCase.PrefixoMotivo + "cliente quer encomenda de 30 marmitas"));
+        _conversa.Escalar(quando, "cliente quer encomenda de 30 marmitas");
+
+        var resultado = await Retomar();
+
+        resultado.Should().Be(ResultadoTurnoAgente.Ignorado);
+        await _llm.DidNotReceiveWithAnyArgs().EnviarAsync(default!, default);
+        NotasGravadas().Should().BeEmpty();
+    }
+
+    // #3728: a guarda escalou o evento, e a nova mensagem do cliente ("ok, aguardo") não pode devolver a conversa ao robô.
+    [Fact]
+    public async Task Retomada_EscaladaDaGuardaSeguidaDeOkAguardoFicaComAEquipeENaoReenviaEncaminhamento()
+    {
+        _historico.Clear();
+        var quando = Agora - TimeSpan.FromMinutes(3);
+        var pedido = Mensagem.Entrada(_empresaId, _conversa.Id, quando.AddSeconds(-5), TipoConteudoMensagem.Texto,
+            "Orçamento pra evento de 50 pessoas", "wamid.in14");
+        pedido.MarcarProcessada(quando);
+        _historico.Add(pedido);
+        _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Sistema, quando, TipoConteudoMensagem.Texto,
+            EscalarConversaUseCase.PrefixoMotivo + GuardaRespostaAgente.MotivoEventoOuEncomenda));
+        _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Agente, quando, TipoConteudoMensagem.Texto,
+            Encaminhamento, "wamid.out14"));
+        _conversa.Escalar(quando, GuardaRespostaAgente.MotivoEventoOuEncomenda);
+        _historico.Add(Mensagem.Entrada(_empresaId, _conversa.Id, quando.AddSeconds(10), TipoConteudoMensagem.Texto,
+            "ok, aguardo", "wamid.in15"));
+
+        var resultado = await Retomar();
+
+        resultado.Should().Be(ResultadoTurnoAgente.Ignorado);
+        await _llm.DidNotReceiveWithAnyArgs().EnviarAsync(default!, default);
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, Encaminhamento, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        NotasGravadas().Should().BeEmpty();
+    }
+
+    // #3728: a nota que FinalizacaoDoTurno grava ao barrar a resposta ("resposta do agente barrada (...)") também prende a conversa.
+    [Fact]
+    public async Task Retomada_NotaDaBarragemNoFormatoDoFechamentoFicaComAEquipe()
+    {
+        _historico.Clear();
+        var quando = Agora - AlemDoPrazo;
+        var entrada = Mensagem.Entrada(_empresaId, _conversa.Id, quando.AddSeconds(-5), TipoConteudoMensagem.Texto,
+            "Orçamento pra evento de 50 pessoas", "wamid.in16");
+        entrada.MarcarProcessada(quando);
+        _historico.Add(entrada);
+        _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Sistema, quando, TipoConteudoMensagem.Texto,
+            EscalarConversaUseCase.PrefixoMotivo
+            + $"resposta do agente barrada ({GuardaRespostaAgente.MotivoEventoOuEncomenda}); precisa de conferência humana"));
+        _conversa.Escalar(quando, GuardaRespostaAgente.MotivoEventoOuEncomenda);
+
+        var resultado = await Retomar();
+
+        resultado.Should().Be(ResultadoTurnoAgente.Ignorado);
+        await _llm.DidNotReceiveWithAnyArgs().EnviarAsync(default!, default);
+        NotasGravadas().Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Retomada_PrazoZeroDesliga()
     {

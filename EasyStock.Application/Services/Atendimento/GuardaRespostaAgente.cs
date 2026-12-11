@@ -108,7 +108,7 @@ public static partial class GuardaRespostaAgente
     /// #3721: evento ou encomenda grande no pedido do cliente. Palavra forte (evento, buffet, orçamento para N) basta; palavra
     /// fraca (festa, aniversário, churrasco) só conta com quantidade de 20 ou mais; quantidade alta de pessoas ou unidades também.
     /// </summary>
-    private static bool PedidoDeEventoOuGrande(string? pedido)
+    internal static bool PedidoDeEventoOuGrande(string? pedido)
     {
         if (string.IsNullOrWhiteSpace(pedido)) return false;
         var plano = SemAcento(pedido);
@@ -300,13 +300,14 @@ public static partial class GuardaRespostaAgente
 
     // #3721: quantidade em algarismos (50, 50pessoas, 1.000) ou por extenso comum (cinquenta, cem); o grupo "n" leva o valor.
     private const string QuantidadePattern = @"(?<n>\d{1,3}(?:\.\d{3})+|\d{2,}|\b(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|duzentas)\b)";
-    // Hora, data, tempo, idade e telefone não são quantidade: "pra 20h30", "pra 20:00", "pra 20/12", "pra 20 de dezembro",
-    // "pra 30 min", "pra 30 anos", "pra 21 99876-5432" (DDD seguido de número).
+    // Hora, data, tempo, idade, CEP e telefone não são quantidade: "pra 20h30", "pra 20hs", "pra 20:00", "pra 20/12", "pra 20 de dezembro",
+    // "pra 30 min", "pra 30 anos", "pra 21 99876-5432" (DDD seguido de número), "pra 01310-100" (CEP). O "(?!\d)" impede
+    // que a regex encolha o número e case um pedaço dele.
     private const string HoraOuDataDepois =
-        @"(?!\s*(?:h(?:\d|\b|rs?\b)|horas?\b|de\s|reais|r\$|%|min\b|minutos?\b|anos?\b)|[:/.,]\d|\s+\d)";
+        @"(?!\d|\s*(?:h(?:s?\b|\d|rs?\b)|horas?\b|de\s|reais|r\$|%|min\b|minutos?\b|anos?\b)|[:/.,-]\d|\s+\d)";
 
-    // "aniversário de casamento" é festa pequena; "casamento" sozinho é evento.
-    [GeneratedRegex(@"\b(evento|eventos|buffet|(?<!aniversario de )casamento|confraternizacao|formatura|encomenda grande)\b")]
+    // "aniversário de casamento" e "aniversário de 10 anos de casamento" são festa pequena; "casamento" sozinho é evento.
+    [GeneratedRegex(@"\b(evento|eventos|buffet|(?<!aniversario (?:de|do|da) |anos de )casamento|confraternizacao|formatura|encomenda grande)\b")]
     private static partial Regex EventoForte();
 
     [GeneratedRegex(@"\borcamento\s+(pra|para)\s+" + QuantidadePattern + HoraOuDataDepois)]
