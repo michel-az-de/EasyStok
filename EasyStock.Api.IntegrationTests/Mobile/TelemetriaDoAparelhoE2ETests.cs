@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -5,13 +6,18 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using EasyStock.Api.Mobile.DTOs;
+using EasyStock.Api.Mobile.Services;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Services;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
 
 namespace EasyStock.Api.IntegrationTests.Mobile;
@@ -109,7 +115,6 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
 
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
         (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("received").GetBoolean().Should().BeTrue();
-        await Task.Delay(500);
         var d = await LerAsync(a.DeviceId);
         d.QueueSize.Should().BeNull();
         d.CacheVersion.Should().BeNull();
@@ -125,10 +130,133 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         var resp = await HeartbeatAsync(a.ApiKey, a.DeviceId, cache: "cdb-revogado", fila: 5);
 
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
-        await Task.Delay(500);
         var d = await LerAsync(a.DeviceId);
         d.QueueSize.Should().BeNull();
         d.CacheVersion.Should().BeNull();
+    }
+
+    [SkippableFact]
+    public async Task Pull_dentro_do_minuto_do_last_seen_grava_o_cursor_e_so_uma_vez_por_minuto()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        // O app chama push e pending-commands antes do pull: o last_seen ja esta fresco e o corte dele nao vale para o pull.
+        await GravarDiretoAsync(a.DeviceId, d => { d.LastSeenAt = DateTime.UtcNow; d.LastSeenIp = ""; });
+        var cliente = fixture.CreateMobileClient(a.ApiKey);
+        var cursor = DateTimeOffset.UtcNow.AddMinutes(-3).ToUnixTimeMilliseconds();
+
+        (await cliente.GetAsync($"/api/mobile/sync/pull?since={cursor}&deviceId={a.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var primeiro = await EsperarAsync(a.DeviceId, x => x.LastPullAt is not null);
+        primeiro.PullCursor.Should().Be(cursor);
+
+        (await cliente.GetAsync($"/api/mobile/sync/pull?since={cursor + 1000}&deviceId={a.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await Task.Delay(500);
+        var segundo = await LerAsync(a.DeviceId);
+        segundo.PullCursor.Should().Be(cursor, "no maximo uma gravacao de pull por minuto");
+        segundo.LastPullAt.Should().Be(primeiro.LastPullAt);
+    }
+
+    [SkippableFact]
+    public async Task Pull_sem_since_registra_cursor_zero()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+
+        (await fixture.CreateMobileClient(a.ApiKey).GetAsync($"/api/mobile/sync/pull?deviceId={a.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await EsperarAsync(a.DeviceId, x => x.LastPullAt is not null)).PullCursor.Should().Be(0);
+    }
+
+    [SkippableFact]
+    public async Task Push_ignora_ts_zero_ou_no_futuro_no_atraso()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var invalida = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var mista = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var agora = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        await PushAsync(invalida, Mutacao(invalida, 0), Mutacao(invalida, agora + 600_000));
+        (await EsperarAsync(invalida.DeviceId, x => x.LastPushAt is not null)).LastPushAtrasoMs.Should().BeNull("nenhuma mutation tem Ts valido");
+
+        await PushAsync(mista, Mutacao(mista, 0), Mutacao(mista, agora - 3_000));
+        (await EsperarAsync(mista.DeviceId, x => x.LastPushAt is not null)).LastPushAtrasoMs.Should().BeInRange(2_000, 60_000, "o Ts zero nao vira atraso de 55 anos");
+    }
+
+    [SkippableFact]
+    public async Task Heartbeat_sem_fila_e_sem_cache_nao_sobrescreve_o_que_ja_estava()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        (await HeartbeatAsync(a.ApiKey, a.DeviceId, cache: "cdb-v9-teste", fila: 7)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await EsperarAsync(a.DeviceId, x => x.QueueSize == 7);
+
+        using var http = fixture.CreateClient();
+        http.DefaultRequestHeaders.Add("X-Mobile-Api-Key", a.ApiKey);
+        var resp = await http.PostAsJsonAsync("/api/mobile/diagnostics/heartbeat", new { deviceId = a.DeviceId, schemaVersion = 3, online = true }, Json);
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("received").GetBoolean().Should().BeTrue();
+
+        await Task.Delay(500);
+        var d = await LerAsync(a.DeviceId);
+        d.QueueSize.Should().Be(7, "fila ausente nao vira 0");
+        d.CacheVersion.Should().Be("cdb-v9-teste", "cache ausente nao vira nulo");
+    }
+
+    [SkippableFact]
+    public async Task Falha_ao_gravar_a_telemetria_do_push_nao_derruba_o_push()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var ids = new[] { "mut_" + Guid.NewGuid(), "mut_" + Guid.NewGuid() };
+        var agora = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var vigia = new VigiaDaTelemetriaDoPush(falhar: true);
+        await using var factory = fixture.Factory!.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+            s.ConfigureDbContext<EasyStockDbContext>((_, o) => o.AddInterceptors(vigia))));
+        using var cliente = factory.CreateClient();
+        cliente.DefaultRequestHeaders.Add("X-Mobile-Api-Key", a.ApiKey);
+
+        var resp = await cliente.PostAsJsonAsync("/api/mobile/sync", new
+        {
+            deviceId = a.DeviceId, operatorName = "Thati",
+            mutations = new[] { Mutacao(a, agora - 5_000, ids[0]), Mutacao(a, agora - 2_000, ids[1]) },
+        }, Json);
+
+        resp.StatusCode.Should().Be(HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("acceptedIds").EnumerateArray()
+            .Select(x => x.GetString()).Should().BeEquivalentTo(ids);
+        vigia.Tentativas.Should().Be(1, "a gravacao foi tentada e falhou");
+        (await LerAsync(a.DeviceId)).LastPushAt.Should().BeNull();
+    }
+
+    [SkippableFact]
+    public async Task Push_que_termina_em_503_nao_grava_telemetria()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var vigia = new VigiaDaTelemetriaDoPush(falhar: false);
+        await using var factory = fixture.Factory!.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        {
+            s.AddScoped<SyncMutationDispatcher>(_ => new DispatcherTransitorioQueFalha());
+            s.ConfigureDbContext<EasyStockDbContext>((_, o) => o.AddInterceptors(vigia));
+        }));
+        using var cliente = factory.CreateClient();
+        cliente.DefaultRequestHeaders.Add("X-Mobile-Api-Key", a.ApiKey);
+
+        var resp = await cliente.PostAsJsonAsync("/api/mobile/sync", new
+        {
+            deviceId = a.DeviceId, operatorName = "Thati", mutations = new[] { Mutacao(a, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) },
+        }, Json);
+
+        resp.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        await Task.Delay(300);
+        vigia.Tentativas.Should().Be(0);
+        (await LerAsync(a.DeviceId)).LastPushAt.Should().BeNull();
     }
 
     [SkippableFact]
@@ -173,9 +301,9 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
 
     // ─── Helpers ────────────────────────────────────────────────────────────
 
-    private static object Mutacao(MobileDeviceCredentials a, long ts) => new
+    private static object Mutacao(MobileDeviceCredentials a, long ts, string? id = null) => new
     {
-        id = "mut_" + Guid.NewGuid(),
+        id = id ?? "mut_" + Guid.NewGuid(),
         deviceId = a.DeviceId,
         type = "product.upsert",
         payload = JsonSerializer.SerializeToElement(
@@ -258,5 +386,31 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         var cliente = fixture.CreateClient();
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(jwt));
         return cliente;
+    }
+
+    /// <summary>Conta (e opcionalmente derruba) o UPDATE da telemetria do push, que e o unico a tocar last_push_at.</summary>
+    private sealed class VigiaDaTelemetriaDoPush(bool falhar) : DbCommandInterceptor
+    {
+        private int _tentativas;
+        public int Tentativas => _tentativas;
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("UPDATE", StringComparison.Ordinal)
+                && command.CommandText.Contains("last_push_at", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _tentativas);
+                if (falhar) throw new InvalidOperationException("Falha sintetica na telemetria do push");
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private sealed class DispatcherTransitorioQueFalha()
+        : SyncMutationDispatcher(null!, null!, null!, null!, null!, null!, null!, NullLogger<SyncMutationDispatcher>.Instance)
+    {
+        public override Task ApplyMutationAsync(MutationDto mutation, string deviceId, string? operatorName, Guid? empresaId, Guid? lojaId)
+            => throw new TimeoutException("Falha sintetica transitoria");
     }
 }

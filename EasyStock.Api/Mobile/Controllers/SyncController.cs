@@ -363,9 +363,12 @@ public class SyncController(
         {
             var agora = _relogio.GetUtcNow();
             var aceitas = accepted.ToHashSet(StringComparer.Ordinal);
+            var agoraMs = agora.ToUnixTimeMilliseconds();
+            // Ts zero ou mais de 5 minutos no futuro e relogio do aparelho quebrado: fora do minimo e do maximo.
             var atrasos = req.Mutations
-                .Where(m => !string.IsNullOrEmpty(m.Id) && aceitas.Contains(m.Id) && !reenviadasIds.Contains(m.Id))
-                .Select(m => Math.Max(0L, agora.ToUnixTimeMilliseconds() - m.Ts))
+                .Where(m => !string.IsNullOrEmpty(m.Id) && aceitas.Contains(m.Id) && !reenviadasIds.Contains(m.Id)
+                    && m.Ts > 0 && m.Ts <= agoraMs + 300_000)
+                .Select(m => Math.Max(0L, agoraMs - m.Ts))
                 .ToList();
             var reenviadas = req.Mutations.Where(m => !string.IsNullOrEmpty(m.Id)).Select(m => m.Id).Distinct().Count(reenviadasIds.Contains);
             long? maior = atrasos.Count > 0 ? atrasos.Max() : null;

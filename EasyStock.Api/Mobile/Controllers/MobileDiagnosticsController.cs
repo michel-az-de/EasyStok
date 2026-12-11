@@ -93,7 +93,7 @@ public class MobileDiagnosticsController(
             req.DeviceId ?? "unknown",
             req.CacheVersion ?? "unknown",
             req.SchemaVersion,
-            req.QueueSize,
+            req.QueueSize ?? 0,
             req.LastSyncAt,
             req.Online);
 
@@ -153,7 +153,7 @@ public record MobileHeartbeat(
     string? DeviceId,
     string? CacheVersion,
     int SchemaVersion,
-    int QueueSize,
+    int? QueueSize,
     long LastSyncAt,
     bool Online
 );

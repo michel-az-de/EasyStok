@@ -107,22 +107,29 @@ internal sealed class MobileApiKeyFilter(
         var empresaId = device.EmpresaId;
         var remoteIp = http.Connection.RemoteIpAddress?.ToString() ?? "";
 
-        // #3713: o pull leva o cursor e a hora para este mesmo UPDATE (e o mesmo corte de 1 minuto);
-        // nas demais rotas as duas colunas ficam como estao (COALESCE com NULL).
-        long? pullCursor = HttpMethods.IsGet(http.Request.Method)
-            && http.Request.Path.Value?.EndsWith("/sync/pull", StringComparison.OrdinalIgnoreCase) == true
-            && long.TryParse(http.Request.Query["since"], out var since) ? since : null;
-        DateTime? pullEm = pullCursor is null ? null : DateTime.UtcNow;
+        // #3713: o pull tem corte proprio (no maximo uma gravacao por minuto), independente do de last_seen_at:
+        // o app chama push e pending-commands antes do pull, entao o last_seen quase sempre ja esta fresco.
+        // Sem `since` (ou nao numerico) o cursor vale 0, o mesmo que a action le.
+        var ehPull = HttpMethods.IsGet(http.Request.Method)
+            && http.Request.Path.Value?.EndsWith("/sync/pull", StringComparison.OrdinalIgnoreCase) == true;
+        var agora = DateTime.UtcNow;
+        var gravaPull = ehPull && (device.LastPullAt is not { } puxouEm || agora - puxouEm >= IntervaloMinimoLastSeen);
+        long? pullCursor = gravaPull ? (long.TryParse(http.Request.Query["since"], out var since) ? since : 0L) : null;
+        DateTime? pullEm = gravaPull ? agora : null;
 
         // #1566: o PWA faz polling a cada 30 s. Sem este corte cada request virava um UPDATE;
         // o painel de saude le last_seen_at em faixas de 30 min, 2 h e 24 h.
-        if (device.LastSeenAt is { } vistoEm
-            && DateTime.UtcNow - vistoEm < IntervaloMinimoLastSeen
-            && device.LastSeenIp == remoteIp)
+        var gravaVisto = !(device.LastSeenAt is { } vistoEm
+            && agora - vistoEm < IntervaloMinimoLastSeen
+            && device.LastSeenIp == remoteIp);
+        if (!gravaVisto && !gravaPull)
         {
             await next();
             return;
         }
+
+        DateTime? vistoAgora = gravaVisto ? agora : null;
+        string? ipAgora = gravaVisto ? remoteIp : null;
 
         _ = Task.Run(async () =>
         {
@@ -133,8 +140,8 @@ internal sealed class MobileApiKeyFilter(
                 bgDb.SetMobileTenantContext(empresaId);
                 await bgDb.Database.ExecuteSqlInterpolatedAsync($@"
                     UPDATE mobile_devices
-                    SET last_seen_at = {DateTime.UtcNow},
-                        last_seen_ip = {remoteIp},
+                    SET last_seen_at = COALESCE({vistoAgora}, last_seen_at),
+                        last_seen_ip = COALESCE({ipAgora}, last_seen_ip),
                         pull_cursor = COALESCE({pullCursor}, pull_cursor),
                         last_pull_at = COALESCE({pullEm}, last_pull_at)
                     WHERE ""Id"" = {deviceId}");

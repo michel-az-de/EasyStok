@@ -121,10 +121,12 @@ public class MobileDevice
     // #3713 (ADR-0073, fase 1): telemetria do sincronismo por aparelho. Tudo nulo ate o primeiro sinal;
     // so mede, nao muda o sync. Gravada por ExecuteUpdate nas colunas (nunca anexando o device ao contexto).
 
+    /// <summary>So e gravada quando o aplicativo a enviar (fase do APK).</summary>
     [MaxLength(32)]
     [Column("app_version")]
     public string? AppVersion { get; set; }
 
+    /// <summary>So e gravada quando o aplicativo a enviar (fase do APK).</summary>
     [MaxLength(64)]
     [Column("bundle_version")]
     public string? BundleVersion { get; set; }
@@ -160,6 +162,7 @@ public class MobileDevice
     [Column("last_push_reenviadas")]
     public int? LastPushReenviadas { get; set; }
 
+    /// <summary>Hora e resultado da conferencia do aparelho; gravados pela etapa de conferencia.</summary>
     [Column("conferencia_em")]
     public DateTime? ConferenciaEm { get; set; }
 
