@@ -1,4 +1,3 @@
-using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
@@ -7,8 +6,9 @@ namespace EasyStock.Application.Services.Atendimento;
 
 /// <summary>
 /// #3721: o pedido que a guarda lê são as entradas do cliente desde a última fala humana da empresa ou a última
-/// escalada/devolução da conversa, nas últimas 24 h e no máximo as 10 mais recentes. Falas do Assistente não zeram:
-/// "me passa a data" não apaga o evento dito antes. Apagadas, áudio sem transcrição e mensagens de sistema não entram.
+/// devolução ao robô, nas últimas 24 h e no máximo as 10 mais recentes. Falas do Assistente e escaladas não zeram:
+/// "me passa a data" e a nota da própria guarda não apagam o evento dito antes. Apagadas, áudio sem transcrição e
+/// mensagens de sistema não entram.
 /// </summary>
 public static class PedidoDoCliente
 {
@@ -34,10 +34,9 @@ public static class PedidoDoCliente
         return partes.Count == 0 ? null : string.Join(" ", partes.Select(texto => texto.Trim()));
     }
 
-    /// <summary>Fala humana da empresa, escalada à dona ou devolução ao robô: o pedido anterior já foi respondido.</summary>
+    /// <summary>Fala humana da empresa ou devolução ao robô: o pedido anterior já foi respondido. Escalada não é fronteira.</summary>
     private static bool EhFronteira(Mensagem m) =>
         m.Autor.EhHumanoDaEmpresa()
         || (m.Autor == AutorMensagem.Sistema && m.Texto is { } texto
-            && (texto.StartsWith(EscalarConversaUseCase.PrefixoMotivo, StringComparison.Ordinal)
-                || texto.StartsWith(GerenciarConversaAtendimentoUseCase.PrefixoLiberacao, StringComparison.Ordinal)));
+            && texto.StartsWith(GerenciarConversaAtendimentoUseCase.PrefixoLiberacao, StringComparison.Ordinal));
 }

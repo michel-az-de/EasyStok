@@ -51,9 +51,19 @@ public class PedidoDoClienteTests
     }
 
     [Fact]
-    public void FalaDaEquipeNaoZeraOPedidoDoCliente()
+    public void FalaDoAssistenteNaoZeraOPedidoDoCliente()
     {
         var historico = new[] { Cliente("Orçamento pra evento de 50 pessoas"), Agente("Me passa a data?"), Cliente("sábado, conseguem?") };
+
+        PedidoDoCliente.Montar(historico).Should().Be("Orçamento pra evento de 50 pessoas sábado, conseguem?");
+    }
+
+    [Fact]
+    public void EscaladaDaGuardaNaoZeraOPedidoDoCliente()
+    {
+        var escalada = Mensagem.Saida(Empresa, Conversa, AutorMensagem.Sistema, Agora, TipoConteudoMensagem.Texto,
+            EscalarConversaUseCase.PrefixoMotivo + GuardaRespostaAgente.MotivoEventoOuEncomenda);
+        var historico = new[] { Cliente("Orçamento pra evento de 50 pessoas"), escalada, Cliente("sábado, conseguem?") };
 
         PedidoDoCliente.Montar(historico).Should().Be("Orçamento pra evento de 50 pessoas sábado, conseguem?");
     }
@@ -86,9 +96,8 @@ public class PedidoDoClienteTests
 
     [Theory]
     [InlineData(AutorMensagem.Dona, "Oi, aqui é a equipe.")]
-    [InlineData(AutorMensagem.Sistema, EscalarConversaUseCase.PrefixoMotivo + "evento de 50 pessoas")]
     [InlineData(AutorMensagem.Sistema, GerenciarConversaAtendimentoUseCase.PrefixoLiberacao + "Ana")]
-    public void FalaDaEquipeEscaladaOuDevolucaoZeraOPedidoAnterior(AutorMensagem autor, string texto)
+    public void FalaHumanaOuDevolucaoZeraOPedidoAnterior(AutorMensagem autor, string texto)
     {
         var resposta = Mensagem.Saida(Empresa, Conversa, autor, Agora, TipoConteudoMensagem.Texto, texto);
         var historico = new[] { Cliente("Orçamento pra evento de 50 pessoas"), resposta, Cliente("2 lasanhas pra hoje") };

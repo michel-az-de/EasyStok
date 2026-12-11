@@ -23,11 +23,13 @@ public static partial class GuardaRespostaAgente
     private const decimal PrecoMinimoMultiplo = 5m;
     // #3721: pedido com esse número de pessoas ou mais é encomenda grande, mesmo sem a palavra evento.
     private const int MinimoPessoasEvento = 20;
-    private const string MotivoEventoOuEncomenda = "pedido de evento ou encomenda grande fica com a equipe";
+    /// <summary>#3721: motivo da barragem e da escalada. A retomada usa o mesmo texto para não devolver a conversa à IA.</summary>
+    public const string MotivoEventoOuEncomenda = "pedido de evento ou encomenda grande fica com a equipe";
 
     /// <param name="nomeDaDona">#3278 (R4): <c>ConfiguracaoAtendimento.NomeDona</c>. Promessa feita em nome dela ("a Fulana vai
     /// combinar com você") conta como promessa da equipe. Sem nome, valem só os papéis (dona, equipe, responsável, atendente, ela).</param>
-    /// <param name="pedidoDoCliente">#3721: última mensagem do cliente. Evento ou encomenda grande barra toda resposta automática.</param>
+    /// <param name="pedidoDoCliente">#3721: conjunto das entradas do cliente que formam o pedido (<c>PedidoDoCliente.Montar</c>).
+    /// Evento ou encomenda grande barra toda resposta automática.</param>
     public static string? Avaliar(string? texto, IEnumerable<string> fontes, IEnumerable<string> nomesDeFerramentas, string? nomeDaDona = null,
         IEnumerable<string>? ferramentasOk = null, string? pedidoDoCliente = null)
     {
@@ -298,10 +300,13 @@ public static partial class GuardaRespostaAgente
 
     // #3721: quantidade em algarismos (50, 50pessoas, 1.000) ou por extenso comum (cinquenta, cem); o grupo "n" leva o valor.
     private const string QuantidadePattern = @"(?<n>\d{1,3}(?:\.\d{3})+|\d{2,}|\b(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|duzentas)\b)";
-    // Hora e data não são quantidade: "pra 20h30", "pra 20 horas", "pra 20:00", "pra 20/12", "pra 20 de dezembro".
-    private const string HoraOuDataDepois = @"(?!\s*(?:h(?:\d|\b|rs?\b)|horas?\b|de\s|reais|r\$|%)|[:/.,]\d)";
+    // Hora, data, tempo, idade e telefone não são quantidade: "pra 20h30", "pra 20:00", "pra 20/12", "pra 20 de dezembro",
+    // "pra 30 min", "pra 30 anos", "pra 21 99876-5432" (DDD seguido de número).
+    private const string HoraOuDataDepois =
+        @"(?!\s*(?:h(?:\d|\b|rs?\b)|horas?\b|de\s|reais|r\$|%|min\b|minutos?\b|anos?\b)|[:/.,]\d|\s+\d)";
 
-    [GeneratedRegex(@"\b(evento|eventos|buffet|casamento|confraternizacao|formatura|encomenda grande)\b")]
+    // "aniversário de casamento" é festa pequena; "casamento" sozinho é evento.
+    [GeneratedRegex(@"\b(evento|eventos|buffet|(?<!aniversario de )casamento|confraternizacao|formatura|encomenda grande)\b")]
     private static partial Regex EventoForte();
 
     [GeneratedRegex(@"\borcamento\s+(pra|para)\s+" + QuantidadePattern + HoraOuDataDepois)]

@@ -46,6 +46,8 @@ public partial class AgenteAtendimentoServiceTests
         await CriarServico().ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         _log.Linhas.Should().Contain(l => l.Contains(MotivoEvento));
+        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa, Arg.Is<string>(m => m.Contains(MotivoEvento)), Agora,
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -58,6 +60,8 @@ public partial class AgenteAtendimentoServiceTests
         await CriarServico().ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         _log.Linhas.Should().Contain(l => l.Contains(MotivoEvento));
+        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa, Arg.Is<string>(m => m.Contains(MotivoEvento)), Agora,
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

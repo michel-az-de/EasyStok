@@ -329,6 +329,26 @@ public partial class AgenteAtendimentoServiceTests
     }
 
     [Fact]
+    public async Task Retomada_EventoEscaladoPelaGuarda_FicaComAEquipeMesmoComPrazoVencido()
+    {
+        _historico.Clear();
+        var quando = Agora - AlemDoPrazo;
+        var entrada = Mensagem.Entrada(_empresaId, _conversa.Id, quando.AddSeconds(-5), TipoConteudoMensagem.Texto,
+            "Orçamento pra evento de 50 pessoas", "wamid.in10");
+        entrada.MarcarProcessada(quando);
+        _historico.Add(entrada);
+        _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Sistema, quando, TipoConteudoMensagem.Texto,
+            EscalarConversaUseCase.PrefixoMotivo + GuardaRespostaAgente.MotivoEventoOuEncomenda));
+        _conversa.Escalar(quando, GuardaRespostaAgente.MotivoEventoOuEncomenda);
+
+        var resultado = await Retomar();
+
+        resultado.Should().Be(ResultadoTurnoAgente.Ignorado);
+        await _llm.DidNotReceiveWithAnyArgs().EnviarAsync(default!, default);
+        NotasGravadas().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Retomada_PrazoZeroDesliga()
     {
         EscaladaPeloRoboHa(TimeSpan.FromHours(1));

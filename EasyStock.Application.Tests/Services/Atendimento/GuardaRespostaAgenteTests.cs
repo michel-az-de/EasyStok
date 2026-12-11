@@ -173,6 +173,11 @@ public class GuardaRespostaAgenteTests
     [InlineData("Ok, anotei!", "Kit com 20 unidades de pão de queijo")]
     [InlineData("Sábado a gente consegue sim.", "Quero 2 lasanhas para a família sábado")]
     [InlineData("Sábado a gente consegue sim.", "Orçamento pra 12 marmitas")]
+    [InlineData("Consigo sim.", "2 lasanhas pro aniversário de casamento")]
+    [InlineData("Consigo sim.", "Festa, me chama pra 21 99876-5432")]
+    [InlineData("Consigo sim.", "Festa, chega pra 30 minutos?")]
+    [InlineData("Consigo sim.", "Festa pra 30 min")]
+    [InlineData("Consigo sim.", "Festa pra 30 anos")]
     [InlineData("Sábado a gente consegue sim.", "Festa pra 20h30, quero bolo")]
     [InlineData("Sábado a gente consegue sim.", "Aniversário pra 20/12")]
     [InlineData("Sábado a gente consegue sim.", "Festa pra 20 horas")]
@@ -192,6 +197,8 @@ public class GuardaRespostaAgenteTests
     [InlineData("A gente faz sim no sábado.", "Orçamento para evento de 50 pessoas")]
     [InlineData("Sábado não consigo confirmar, a dona te responde.", "Orçamento para evento de 50 pessoas")]
     [InlineData("Me passa a data e quantas pessoas que a equipe confirma.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Sábado a gente consegue sim.", "Orçamento pro meu casamento no sábado")]
+    [InlineData("Sábado a gente consegue sim.", "Quero um bolo pro casamento da minha irmã")]
     public void EventoBarraTodaResposta(string resposta, string pedido) =>
         GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido)
             .Should().Be("pedido de evento ou encomenda grande fica com a equipe");
