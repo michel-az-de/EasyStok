@@ -97,7 +97,7 @@ contaReceber.parcelas[0].id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 // #2395: a Dona da navegação recebe as leituras de Cadastros expostas por /auth/me/modulos.
 // #2813: e `verFechamentosLegados`, que o servidor manda a quem é Gerente ou acima (AuthController.GetModulos). Sem ela o
 // menu do Financeiro perde "Fechamentos do aparelho" e o DOM fica com uma tela a menos que o catálogo.
-const acoes = Object.fromEntries(['visualizarContasPagar', 'visualizarContasReceber', 'gerenciarContasPagar', 'gerenciarContasReceber', 'gerenciarCategoriasFinanceiras', 'gerenciarCentrosCusto', 'gerenciarCaixa', 'editarProducao', 'editarCardapio', 'editarAtendimento', 'verCadastrosProdutos', 'verCadastrosFornecedores', 'verCadastrosFinanceiros', 'verPedidos', 'verFechamentosLegados'].map((nome) => [nome, true]))
+const acoes = Object.fromEntries(['visualizarContasPagar', 'visualizarContasReceber', 'gerenciarContasPagar', 'gerenciarContasReceber', 'gerenciarCategoriasFinanceiras', 'gerenciarCentrosCusto', 'gerenciarCaixa', 'editarProducao', 'editarCardapio', 'editarAtendimento', 'verCadastrosProdutos', 'verCadastrosFornecedores', 'verCadastrosFinanceiros', 'verPedidos', 'verFechamentosLegados', 'verAparelhos'].map((nome) => [nome, true]))
 // #2813: fechamento do aparelho antigo como a API manda (chaves reais de `totals`), com valores inventados.
 const fechamentoDoAparelho = { id: 'fch-prova-1', importId: '00000000-0000-0000-0000-000000000001', dateKey: '2026-03-02', closedAt: '2026-03-02T21:30:00Z', closedBy: 'Operadora de teste', notes: null, origem: 'aparelho-legado', totals: { sold: 1234.5, in: 200, out: 50.25, balance: 1384.25, conferredBalance: null, entriesCount: 12, ordersCount: 9 } }
 let leiturasDosFechamentos = 0

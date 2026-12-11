@@ -10,6 +10,7 @@ import { MODULOS, NOME_INICIO, TELA_AJUSTE, hashDoModulo, moduloPorId, telasDoMe
 import { HASH_HALL, ROTA_PRINCIPAL, rotaDaHash } from '../../dominio/rota'
 import { AbaCaixaApi } from './caixa/AbaCaixaApi'
 import { AbaFechamentosLegados } from './caixa/AbaFechamentosLegados'
+import { AbaAparelhos } from './aparelhos/AbaAparelhos'
 import { PainelFinanceiro } from './financeiro/PainelFinanceiro'
 import { AbaIntegracoesApi } from './integracoes/AbaIntegracoesApi'
 import { AbaAtendimento } from './atendimento/AbaAtendimento'
@@ -306,6 +307,8 @@ export function PainelDeAjuste({ aba, focoInicial = null, janelasApi = null, aoA
     // #1753 (M7.2): usuários e histórico de acesso (só modo API).
     usuarios: <AbaUsuarios />,
     auditoria: <AbaAuditoria />,
+    // #3717: estado de sincronismo de cada aparelho, só leitura (só modo API, Gerente).
+    aparelhos: <AbaAparelhos />,
     // #1632: logo da loja e papel padrão dos impressos (só modo API).
     impressao: <AbaImpressao />,
     // M1.1 (#1481): gestão do cardápio (só modo API).
