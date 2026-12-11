@@ -75,7 +75,7 @@ public partial class AgenteAtendimentoServiceTests
         lembrete.Referencia.Should().Be($"{_conversa.Id:N}:202609271300").And.HaveLength(45);
         TurnoGravado().Desfecho.Should().Be(DesfechoTurnoAgente.Respondeu, "o disjuntor lê o turno anterior e este não escalou");
         // O modelo sabe que a loja está fechada e que pode anotar e agendar.
-        _requisicoes[0].TextoCompleto().Should().Contain("A loja está fechada agora").And.Contain("não prometa preparo");
+        _requisicoes[0].TextoCompleto().Should().Contain("A loja está fechada agora").And.Contain("Não prometa preparo");
     }
 
     [Fact]
@@ -94,6 +94,61 @@ public partial class AgenteAtendimentoServiceTests
             Arg.Is<string>(t => t.Contains("abre")), Arg.Any<string?>(), Arg.Any<CancellationToken>());
         await _escalador.Received(1).AvisarAsync(Arg.Any<Guid>(), Arg.Any<Conversa>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>(), "loja_fechada");
         _lembretes.Todos.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ExcecaoNoModeloDepoisDaReivindicacao_AindaEntregaOAvisoEAEquipeUmaVez_ESegundaMensagemNaoRepete()
+    {
+        var loja = LojaDas10As18();
+        var aviso = loja.MensagemParaCliente(NoitePassada)!;
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
+            .Returns<RespostaLlm>(_ => throw new InvalidOperationException("modelo caiu"));
+        var servico = ServicoComLembretes();
+
+        try { await servico.ProcessarTurnoAsync(_empresaId, _conversa.Id, NoitePassada); }
+        catch (InvalidOperationException) { /* a falha do modelo pode subir; o aviso já saiu antes dela */ }
+
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, aviso, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _escalador.Received(1).AvisarAsync(_empresaId, _conversa, AvisoDeLojaFechada.MotivoAvisoEquipe, NoitePassada,
+            Arg.Any<CancellationToken>(), "loja_fechada");
+        _lembretes.Todos.Should().ContainSingle();
+
+        var depois = NoitePassada.AddMinutes(30);
+        NovaEntradaDoCliente(depois.AddMinutes(-1), "alguém aí?");
+        try { await servico.ProcessarTurnoAsync(_empresaId, _conversa.Id, depois); }
+        catch (InvalidOperationException) { /* idem */ }
+
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, aviso, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _escalador.Received(1).AvisarAsync(Arg.Any<Guid>(), Arg.Any<Conversa>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>(), "loja_fechada");
+        _lembretes.Todos.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AvisoSaiAntesDoModeloEDoTextoDele_EAEquipeEhAvisadaEGravadaAntesDoModelo()
+    {
+        var loja = LojaDas10As18();
+        var eventos = new List<string>();
+        _llm.When(l => l.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())).Do(_ => eventos.Add("modelo"));
+        _cloudClient.When(c => c.EnviarTextoAsync(WaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()))
+            .Do(c => eventos.Add("envio:" + c.ArgAt<string>(1)));
+        _escalador.When(e => e.AvisarAsync(Arg.Any<Guid>(), Arg.Any<Conversa>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>(), "loja_fechada"))
+            .Do(_ => eventos.Add("equipe"));
+
+        await ServicoComLembretes().ProcessarTurnoAsync(_empresaId, _conversa.Id, NoitePassada);
+
+        var aviso = "envio:" + loja.MensagemParaCliente(NoitePassada);
+        eventos.IndexOf("equipe").Should().BeGreaterThanOrEqualTo(0).And.BeLessThan(eventos.IndexOf("modelo"));
+        eventos.IndexOf(aviso).Should().BeGreaterThanOrEqualTo(0).And.BeLessThan(eventos.IndexOf("modelo"));
+        eventos.IndexOf(aviso).Should().BeLessThan(eventos.IndexOf("envio:ok"), "o aviso sai antes do texto do modelo");
+    }
+
+    [Fact]
+    public void InstrucaoLojaFechada_NaoAfirmaQueOAvisoDizQuandoAbre_EMantemOAtendimento()
+    {
+        var texto = GeracaoAgenteAtendimento.InstrucaoLojaFechada("aviso x");
+
+        texto.Should().NotContain("diz quando abre").And.Contain("continua atendendo agora")
+            .And.Contain("não invente horário de abertura");
     }
 
     [Fact]

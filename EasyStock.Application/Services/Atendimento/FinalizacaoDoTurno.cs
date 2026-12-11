@@ -24,8 +24,9 @@ internal sealed class FinalizacaoDoTurno(
         IReadOnlyList<Mensagem> Historico, Mensagem? EntradaRetomada, Guid UltimaEntradaId, Guid TurnoId, Stopwatch Cronometro,
         GeracaoAgente Geracao, ContextoTurnoAgente Contexto, GravacaoSaidaTurno Gravacao, IEnumerable<string> Ferramentas,
         ExpedienteLoja? Expediente = null,
-        // #3683: o aviso de expediente que nasceu neste turno (sai antes do resto) e o sinal de que o do período já saiu.
-        string? AvisoDeLojaFechada = null, bool AvisoDoPeriodoJaSaiu = false);
+        // #3683: o aviso de expediente do período já saiu (neste turno, antes do modelo, ou em turno anterior) e a escalada não o repete;
+        // AvisoDeLojaFechadaEnviado: o enviado neste turno conta como resposta.
+        bool AvisoDeLojaFechadaEnviado = false, bool AvisoDoPeriodoJaSaiu = false);
 
     /// <summary>
     /// Decide o que o cliente recebe, envia, escala se for o caso, registra o turno e comita. Roda sob a proteção do vínculo,
@@ -81,9 +82,8 @@ internal sealed class FinalizacaoDoTurno(
         var ferramentasOk = geracao.Consumo?.Ferramentas.Where(f => f.Ok).Select(f => f.Nome);
         if (resumoDoCodigo) ferramentasOk = (ferramentasOk ?? Enumerable.Empty<string>()).Append("enviar_resumo_pedido");
 
-        // #3683: o aviso do período fechado sai uma vez, pelo caminho do canal (WhatsApp e chat do site); a reivindicação já foi gravada.
-        if (turno.AvisoDeLojaFechada is { } avisoDoExpediente)
-            respondeu = await EnviarRespostaAsync(gravacao, conversa, avisoDoExpediente, ct) || respondeu;
+        // #3683: o aviso do período fechado já saiu antes do modelo (EnviarAvisoDeLojaFechadaAsync); aqui só conta como resposta.
+        respondeu |= turno.AvisoDeLojaFechadaEnviado;
 
         if (conversa.Situacao == SituacaoConversa.Assumida && !jaAvisado)
         {
@@ -221,7 +221,7 @@ internal sealed class FinalizacaoDoTurno(
         }
     }
 
-    private async Task<bool> EnviarRespostaAsync(GravacaoSaidaTurno gravacao, Conversa conversa, string texto, CancellationToken ct)
+    internal async Task<bool> EnviarRespostaAsync(GravacaoSaidaTurno gravacao, Conversa conversa, string texto, CancellationToken ct)
     {
         var (empresaId, agora) = (gravacao.EmpresaId, gravacao.Agora);
         if (string.IsNullOrWhiteSpace(texto)) return false;

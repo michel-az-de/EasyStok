@@ -61,6 +61,11 @@ public class AvisoDeLojaFechadaIntegrationTests(PostgreSqlDatabaseFixture fixtur
             segundo.Nasceu.Should().BeFalse("quem perde a corrida trata o período como já avisado");
             segundo.LojaFechada.Should().BeTrue();
             db.ChangeTracker.HasChanges().Should().BeFalse("o pendente foi descartado");
+
+            // O turno segue gravando no mesmo contexto depois do descarte real (a mensagem e o aviso saem depois da corrida).
+            await real.AddAsync(Lembrete.Automatico(casa.Id, TipoLembrete.LojaFechadaRetomar,
+                AvisoDeLojaFechada.Referencia(conversa.Id, agora.AddDays(1)), "depois da corrida", agora, conversaId: conversa.Id, venceEm: agora), default);
+            await db.SaveChangesAsync();
         }
 
         await escaladorA.Received(1).AvisarAsync(casa.Id, conversa, AvisoDeLojaFechada.MotivoAvisoEquipe, agora, Arg.Any<CancellationToken>(), "loja_fechada");
@@ -69,7 +74,11 @@ public class AvisoDeLojaFechadaIntegrationTests(PostgreSqlDatabaseFixture fixtur
         {
             var gravados = await db.Lembretes.IgnoreQueryFilters()
                 .Where(l => l.EmpresaId == casa.Id && l.Tipo == TipoLembrete.LojaFechadaRetomar).ToListAsync();
-            gravados.Should().ContainSingle().Which.Referencia.Should().Be(AvisoDeLojaFechada.Referencia(conversa.Id, loja.ControleAlteradoEm!.Value));
+            gravados.Select(l => l.Referencia).Should().BeEquivalentTo(
+            [
+                AvisoDeLojaFechada.Referencia(conversa.Id, loja.ControleAlteradoEm!.Value),
+                AvisoDeLojaFechada.Referencia(conversa.Id, agora.AddDays(1)),
+            ], "a corrida perdida não grava nada e a escrita seguinte do turno persiste");
         }
     }
 }

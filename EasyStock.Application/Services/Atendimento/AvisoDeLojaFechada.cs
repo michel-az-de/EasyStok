@@ -19,7 +19,7 @@ public sealed record PeriodoFechado(bool LojaFechada, bool Nasceu, string? Mensa
 /// uma vez, com um lembrete para a abertura. O lembrete <see cref="TipoLembrete.LojaFechadaRetomar"/> é a trava única dos
 /// três efeitos: o índice <c>(empresa, tipo, referência)</c> garante que só um chamador o cria por período, e quem
 /// perde a corrida (ou chega depois) trata o período como já avisado. Usado pelo webhook (primeira entrada) e pelo turno
-/// do Assistente. Não cala o Assistente nem muda a situação da conversa.
+/// do Assistente, que conclui os efeitos (aviso à equipe e ao cliente) logo após ganhar, antes de chamar o modelo. Não cala o Assistente nem muda a situação da conversa.
 /// </summary>
 public sealed class AvisoDeLojaFechada(
     ILembreteRepository lembretes, IExpedienteLojaRepository? expedientes, IEscaladorConversa escalador, IUnitOfWork unitOfWork)
@@ -42,8 +42,9 @@ public sealed class AvisoDeLojaFechada(
 
     /// <summary>
     /// Reivindica o lembrete do período e, se ele nasceu, avisa a equipe (<see cref="IEscaladorConversa.AvisarAsync"/>).
-    /// <paramref name="comitar"/>: o turno grava a reivindicação sozinha antes de enviar; o webhook a deixa no commit dele.
-    /// A violação do índice único (outro chamador chegou antes) descarta o pendente e conta como já avisado.
+    /// <paramref name="comitar"/>: o turno grava a reivindicação sozinha e, logo em seguida, o aviso à equipe (dois commits
+    /// próprios, só do vencedor), para uma falha posterior do turno não deixar o período avisado sem aviso; o webhook deixa
+    /// tudo no commit dele. A violação do índice único (outro chamador chegou antes) descarta o pendente e conta como já avisado.
     /// Não envia ao cliente: quem chama usa o <see cref="PeriodoFechado.MensagemAoCliente"/> pelo caminho do canal.
     /// </summary>
     public async Task<PeriodoFechado> ReivindicarAsync(
@@ -78,6 +79,7 @@ public sealed class AvisoDeLojaFechada(
         }
 
         await escalador.AvisarAsync(empresaId, conversa, MotivoAvisoEquipe, agora, ct, Categoria);
+        if (comitar) await unitOfWork.CommitAsync();
         return new PeriodoFechado(true, true, mensagem);
     }
 

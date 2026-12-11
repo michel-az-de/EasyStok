@@ -179,6 +179,12 @@ public sealed class AgenteAtendimentoService(
         var desligadas = FerramentasDaLoja.DaLoja(configuracao.FerramentasDesligadasJson);
         var ferramentasProtegidas = _ferramentas.Where(par => !desligadas.Contains(par.Key)).ToDictionary(par => par.Key,
             par => (IFerramentaAgente)new FerramentaProtegida(par.Value, protecao));
+        var finalizacao = new FinalizacaoDoTurno(conversaRepository, escalador, cloudClient, unitOfWork, turnos, logger, envioResumo);
+
+        // #3683: quem ganhou a reivindicação conclui o efeito agora, antes do modelo: o aviso de expediente sai pelo canal da
+        // conversa (a equipe já foi avisada e gravada na reivindicação). Exceção ou interrupção depois não deixa o período sem aviso.
+        var avisoEnviado = periodo.Nasceu && periodo.MensagemAoCliente is { } aviso
+            && await EnviarAvisoDeLojaFechadaAsync(finalizacao, protecao, gravacao, contexto, aviso, ct);
 
         // #3449: prato perguntado pelo nome sai a foto antes do modelo, pela proteção do turno. O modelo é avisado para não oferecê-la.
         var fotoDoPrato = _fotoDoPrato is null || desligadas.Contains(_fotoDoPrato.Nome) ? string.Empty
@@ -201,8 +207,7 @@ public sealed class AgenteAtendimentoService(
         var turno = new FinalizacaoDoTurno.Turno(
             empresaId, conversaId, agora, conversa, cliente, configuracao, dados.Mensagens, entradaRetomada,
             pendentes[^1].Id, turnoId, cronometro, geracao, contexto, gravacao, _ferramentas.Keys, expediente,
-            periodo.Nasceu ? periodo.MensagemAoCliente : null, periodo.LojaFechada);
-        var finalizacao = new FinalizacaoDoTurno(conversaRepository, escalador, cloudClient, unitOfWork, turnos, logger, envioResumo);
+            avisoEnviado, periodo.LojaFechada);
         return await protecao.ExecutarAsync(token => finalizacao.FinalizarAsync(turno, token), ct, gravar: false)
             ?? await finalizacao.InterrompidoAsync(turno, ct);
 
@@ -322,6 +327,27 @@ public sealed class AgenteAtendimentoService(
     }
 
     /// <summary>#3449: a foto é extra do turno. Falha no envio (Meta, CDN) vai ao log e o modelo responde do mesmo jeito.</summary>
+    /// <summary>#3683: o aviso de expediente pelo caminho do canal, na proteção do turno. Falha não derruba o turno.</summary>
+    private async Task<bool> EnviarAvisoDeLojaFechadaAsync(
+        FinalizacaoDoTurno finalizacao, ProtecaoVinculoTurno protecao, GravacaoSaidaTurno gravacao, ContextoTurnoAgente contexto,
+        string aviso, CancellationToken ct)
+    {
+        try
+        {
+            var enviou = await protecao.ExecutarAsync(
+                async token => await finalizacao.EnviarRespostaAsync(gravacao, contexto.Conversa, aviso, token) ? "enviou" : "falhou",
+                ct, gravar: false) == "enviou";
+            // O que o turno gravar depois fica depois do aviso, sem empate de hora.
+            gravacao.AvancarAgoraPara(gravacao.Agora.AddMilliseconds(1));
+            return enviou;
+        }
+        catch (Exception erro) when (erro is not OperationCanceledException)
+        {
+            logger.LogWarning(erro, "Agente de atendimento: falha ao enviar o aviso de loja fechada da conversa {ConversaId}.", contexto.Conversa.Id);
+            return false;
+        }
+    }
+
     private async Task<string> FotoDoPratoAsync(
         EnviarFotoProdutoFerramenta foto, ContextoTurnoAgente contexto, ProtecaoVinculoTurno protecao, string? ultimaMensagem, CancellationToken ct)
     {
