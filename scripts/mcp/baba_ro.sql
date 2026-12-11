@@ -41,13 +41,20 @@ BEGIN
   END LOOP;
 END $$;
 -- #3727: leitura por COLUNA (o REVOKE ALL acima apaga o que a migracao ConcederLeituraBabaRoMedicao concedeu).
--- vaga_ocupada e __EFMigrationsHistory sao excecoes aceitas sem RLS (sem dado pessoal); mobile_devices vai por coluna
+-- vaga_ocupada entra sem RLS porque as 6 colunas liberadas sao ids e datas; MotivoLiberacao fica de fora por ser texto livre
+-- (pode ter nome e telefone de cliente). __EFMigrationsHistory e excecao aceita sem RLS (sem dado pessoal); mobile_devices vai por coluna
 -- para esconder segredo (api_key_hash, pairing_code, push_token, IP e ids de usuario). Manter igual ao UpSql da migracao (ha teste de paridade).
+-- Banco anterior a medicao (sem as tabelas ou sem mobile_devices.conferencia_em): so avisa.
 DO $baba$
 BEGIN
+  IF to_regclass('public.mobile_devices') IS NULL OR to_regclass('public.vaga_ocupada') IS NULL
+     OR to_regclass('public."__EFMigrationsHistory"') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'mobile_devices' AND column_name = 'conferencia_em') THEN
+    RAISE NOTICE 'baba_ro: banco anterior a medicao (#3727), GRANT por coluna pulado'; RETURN;
+  END IF;
   BEGIN
     GRANT SELECT ("Id", "empresa_id", "loja_id", "label", "is_canary", "paired_at", "last_seen_at", "revoked", "revoked_at", "created_at", "updated_at", "app_version", "bundle_version", "cache_version", "queue_size", "pull_cursor", "last_pull_at", "last_push_at", "last_push_tamanho", "last_push_atraso_ms", "last_push_reenviadas", "conferencia", "conferencia_em") ON public."mobile_devices" TO baba_ro;
-    GRANT SELECT ("Id", "JanelaEntregaId", "DataEntrega", "PedidoId", "OcupadoEm", "LiberadoEm", "MotivoLiberacao") ON public."vaga_ocupada" TO baba_ro;
+    GRANT SELECT ("Id", "JanelaEntregaId", "DataEntrega", "PedidoId", "OcupadoEm", "LiberadoEm") ON public."vaga_ocupada" TO baba_ro;
     GRANT SELECT ("MigrationId", "ProductVersion") ON public."__EFMigrationsHistory" TO baba_ro;
   EXCEPTION WHEN insufficient_privilege THEN
     RAISE WARNING 'baba_ro: sem privilegio para conceder a leitura por coluna (#3727): %', SQLERRM;

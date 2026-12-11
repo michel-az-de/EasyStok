@@ -20,7 +20,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                 "last_pull_at", "last_push_at", "last_push_tamanho", "last_push_atraso_ms", "last_push_reenviadas",
                 "conferencia", "conferencia_em",
             ],
-            ["vaga_ocupada"] = ["Id", "JanelaEntregaId", "DataEntrega", "PedidoId", "OcupadoEm", "LiberadoEm", "MotivoLiberacao"],
+            ["vaga_ocupada"] = ["Id", "JanelaEntregaId", "DataEntrega", "PedidoId", "OcupadoEm", "LiberadoEm"],
             ["__EFMigrationsHistory"] = ["MigrationId", "ProductVersion"],
         };
 

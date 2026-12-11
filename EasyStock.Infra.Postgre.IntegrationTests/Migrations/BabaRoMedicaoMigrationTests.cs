@@ -91,10 +91,10 @@ public class BabaRoMedicaoMigrationTests
             colunas.Should().NotBeEmpty();
             foreach (var coluna in colunas)
                 (await ColunaAsync(c, tabela, coluna)).Should().BeTrue($"{tabela}.{coluna} é liberada");
-            foreach (var privilegio in new[] { "INSERT", "UPDATE", "DELETE", "REFERENCES" })
+            foreach (var privilegio in new[] { "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES" })
             {
                 (await TabelaAsync(c, tabela, privilegio)).Should().BeFalse($"{tabela} não concede {privilegio}");
-                if (privilegio == "DELETE") continue; // privilégio só de tabela: has_column_privilege não o aceita
+                if (privilegio is "DELETE" or "TRUNCATE") continue; // privilégio só de tabela: has_column_privilege não o aceita
                 foreach (var coluna in colunas)
                     (await ColunaPrivilegioAsync(c, tabela, coluna, privilegio)).Should().BeFalse($"{tabela}.{coluna} sem {privilegio}");
             }
@@ -103,13 +103,15 @@ public class BabaRoMedicaoMigrationTests
         foreach (var segredo in Segredos)
             (await ColunaAsync(c, "mobile_devices", segredo)).Should().BeFalse($"{segredo} segue negada");
         (await TabelaAsync(c, "mobile_devices")).Should().BeFalse("o GRANT é por coluna, não por tabela");
+        ConcederLeituraBabaRoMedicao.Colunas["vaga_ocupada"].Should().NotContain("MotivoLiberacao");
+        (await ColunaAsync(c, "vaga_ocupada", "MotivoLiberacao")).Should().BeFalse("texto livre pode ter nome e telefone de cliente");
 
         await ExecutarAsync(c, "SET ROLE baba_ro");
         var colunasLiberadas = string.Join(", ", ConcederLeituraBabaRoMedicao.Colunas["mobile_devices"].Select(x => $"\"{x}\""));
         await ExecutarAsync(c, $"SELECT {colunasLiberadas} FROM public.mobile_devices");
         await ExecutarAsync(c, "SELECT \"Id\", \"DataEntrega\", \"LiberadoEm\" FROM public.vaga_ocupada");
         await ExecutarAsync(c, "SELECT \"MigrationId\", \"ProductVersion\" FROM public.\"__EFMigrationsHistory\"");
-        foreach (var proibida in new[] { "SELECT api_key_hash FROM public.mobile_devices", "SELECT * FROM public.mobile_devices" })
+        foreach (var proibida in new[] { "SELECT api_key_hash FROM public.mobile_devices", "SELECT * FROM public.mobile_devices", "SELECT \"MotivoLiberacao\" FROM public.vaga_ocupada" })
         {
             var ler = () => ExecutarAsync(c, proibida);
             (await ler.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("42501", proibida);
@@ -201,5 +203,12 @@ public class BabaRoMedicaoMigrationTests
         naMigracao.Should().BeEquivalentTo(ConcederLeituraBabaRoMedicao.Colunas);
         Concedidas(ConcederLeituraBabaRoMedicao.DownSql.Replace("REVOKE SELECT", "GRANT SELECT").Replace(" FROM baba_ro;", " TO baba_ro;"))
             .Should().BeEquivalentTo(naMigracao, "o Down revoga o mesmo conjunto");
+
+        script.LastIndexOf("REVOKE ALL ON ALL TABLES", StringComparison.Ordinal).Should().BeGreaterThan(-1)
+            .And.BeLessThan(script.IndexOf("GRANT SELECT (", StringComparison.Ordinal), "o GRANT por coluna vem depois do REVOKE ALL");
+        var porTabela = new Regex("""GRANT SELECT ON\b[^;]*\b(mobile_devices|vaga_ocupada|__EFMigrationsHistory)\b""", RegexOptions.IgnoreCase);
+        porTabela.IsMatch(script).Should().BeFalse("script sem GRANT por tabela nessas três");
+        porTabela.IsMatch(ConcederLeituraBabaRoMedicao.UpSql).Should().BeFalse("migração sem GRANT por tabela nessas três");
+        script.Should().NotMatchRegex("""'(mobile_devices|vaga_ocupada|__EFMigrationsHistory)'\s*[,\]]""", "nenhuma das três está na allowlist por tabela");
     }
 }
