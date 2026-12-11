@@ -11,6 +11,9 @@ using Npgsql;
 
 namespace EasyStock.Api.Mobile.Controllers;
 
+/// <summary>Corpo de <c>POST api/mobile/sync/conferencia</c> (#3726); <c>InicioDaJanela</c> e o corte que o aparelho recebeu em <c>GET resumo</c> (texto ISO com <c>Z</c> ou offset).</summary>
+public record ConferenciaRequest(List<ResumoDoTipo>? Tipos, string? InicioDaJanela = null);
+
 /// <summary>
 /// Endpoint unificado de sincronização do módulo Casa da Baba Mobile.
 /// Recebe mutations do PWA e espelha no banco via last-write-wins com
@@ -20,6 +23,8 @@ namespace EasyStock.Api.Mobile.Controllers;
 /// <list type="bullet">
 ///   <item>POST /api/mobile/sync         — envia mutations pendentes</item>
 ///   <item>GET  /api/mobile/sync/pull    — busca mudanças feitas por outros devices</item>
+///   <item>GET  /api/mobile/sync/resumo  — contagem e hash por tipo (#3726)</item>
+///   <item>POST /api/mobile/sync/conferencia — compara o resumo do aparelho e grava o resultado (#3726)</item>
 /// </list>
 ///
 /// Proteção: <c>[MobileApiKey]</c> exige header <c>X-Mobile-Api-Key</c>
@@ -398,6 +403,54 @@ public class SyncController(
         && m.Payload.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
             ? id.GetString()
             : null;
+
+    /// <summary>
+    /// #3726 (ADR-0073, fase 1): contagem e resumo (hash do conjunto de ids) por tipo dos registros que este aparelho
+    /// ve, mais o <c>inicioDaJanela</c> (UTC) usado nos pedidos. So leitura.
+    /// </summary>
+    [HttpGet("resumo")]
+    public async Task<IActionResult> Resumo([FromServices] ResumoDoSincronismo resumo, CancellationToken ct)
+    {
+        var device = HttpContext.GetMobileDevice();
+        if (device is null) return Unauthorized(new { error = "device não pareado" });
+        var inicio = resumo.InicioPadraoDaJanela();
+        return Ok(new
+        {
+            inicioDaJanela = DateTime.SpecifyKind(inicio, DateTimeKind.Utc),
+            tipos = await resumo.CalcularAsync(device.EmpresaId, device.LojaId, inicio, ct),
+        });
+    }
+
+    /// <summary>
+    /// #3726: o aparelho envia o resumo dele (e, opcionalmente, o <c>inicioDaJanela</c> que usou); o servidor compara
+    /// sobre o mesmo corte, grava o resultado na linha do aparelho (<c>conferencia</c> e <c>conferencia_em</c>) e
+    /// responde por tipo. Corpo invalido = 400 e nada gravado.
+    /// </summary>
+    [HttpPost("conferencia")]
+    [RequestSizeLimit(8 * 1024)]
+    public async Task<IActionResult> Conferencia(
+        [FromBody] ConferenciaRequest? req,
+        [FromServices] ConferenciaDoAparelho conferencia,
+        [FromServices] ResumoDoSincronismo resumo,
+        CancellationToken ct)
+    {
+        const int maxTipos = 16, maxResumo = 64;
+        if (req?.Tipos is not { Count: > 0 and <= maxTipos } tipos
+            || tipos.Any(t => t is null || string.IsNullOrWhiteSpace(t.Tipo) || t.Contagem < 0 || (t.Resumo?.Length ?? 0) > maxResumo)
+            || tipos.Select(t => t.Tipo).Distinct(StringComparer.Ordinal).Count() != tipos.Count
+            || !tipos.Any(t => ResumoDoSincronismo.Tipos.Contains(t.Tipo)))
+            return BadRequest(new { error = "tipos inválidos" });
+        DateTime? inicio = null;
+        if (req.InicioDaJanela is not null)
+        {
+            if (!resumo.TentarLerInicio(req.InicioDaJanela, out var lido))
+                return BadRequest(new { error = "inicioDaJanela inválido" });
+            inicio = lido;
+        }
+        var device = HttpContext.GetMobileDevice();
+        if (device is null) return Unauthorized(new { error = "device não pareado" });
+        return Ok(await conferencia.ConferirAsync(device, tipos, inicio, ct));
+    }
 
     /// <summary>
     /// F5 — Backfill auto-link mobile→ERP de entidades pre-existentes. Idempotente.

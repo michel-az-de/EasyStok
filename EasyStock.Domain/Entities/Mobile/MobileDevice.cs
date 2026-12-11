@@ -140,7 +140,10 @@ public class MobileDevice
     [Column("queue_size")]
     public int? QueueSize { get; set; }
 
-    /// <summary>Parametro <c>since</c> (ms) do ultimo pull do aparelho.</summary>
+    /// <summary>
+    /// Parametro <c>since</c> (ms) do ultimo pull do aparelho. A gravacao e de melhor esforco, no maximo uma por minuto:
+    /// com pulls simultaneos o valor pode ficar ate cerca de 60 s defasado.
+    /// </summary>
     [Column("pull_cursor")]
     public long? PullCursor { get; set; }
 

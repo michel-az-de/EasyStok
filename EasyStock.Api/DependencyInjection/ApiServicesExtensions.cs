@@ -51,6 +51,8 @@ public static class ApiServicesExtensions
         // (tabelas com UsuarioId NOT NULL). Lookup-or-create idempotente por empresa.
         services.AddScoped<MobileSystemUserResolver>();
         services.AddScoped<TelemetriaDoHeartbeat>();
+        services.AddScoped<ResumoDoSincronismo>();
+        services.AddScoped<ConferenciaDoAparelho>();
         // Onda 5: SSE realtime entre devices da mesma loja.
         // Broker é Singleton — listeners persistem cross-request via dictionary in-memory.
         // Em multi-instance, evoluir pra Redis pubsub.
