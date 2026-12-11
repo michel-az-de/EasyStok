@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Infra.Postgre.Data;
 
@@ -29,17 +31,29 @@ public class ResumoDoSincronismo(EasyStockDbContext db, TimeProvider relogio)
 
     public static readonly IReadOnlyList<string> Tipos = [TipoPedido, TipoCliente];
 
-    /// <summary>Maior recuo aceito para o inicio da janela que o aparelho informa.</summary>
-    public static readonly TimeSpan JanelaMaxima = TimeSpan.FromDays(31);
+    /// <summary>Desvio maximo aceito entre o inicio informado pelo aparelho e a janela padrao: o aparelho so alinha a borda.</summary>
+    public static readonly TimeSpan DesvioMaximoDoInicio = TimeSpan.FromDays(1);
+
+    private static readonly Regex TerminaEmOffset = new(@"(Z|[+-]\d{2}:\d{2})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Inicio da janela padrao dos pedidos: 30 dias antes do relogio do servidor (UTC).</summary>
     public DateTime InicioPadraoDaJanela() => relogio.GetUtcNow().UtcDateTime - JanelaDosPedidos;
 
-    /// <summary>True se o inicio informado nao e futuro nem mais antigo que <see cref="JanelaMaxima"/>.</summary>
-    public bool InicioValido(DateTime inicioUtc)
+    /// <summary>
+    /// Le o inicio informado pelo aparelho: exige <c>Z</c> ou offset no texto (sem eles o fuso seria suposto) e so aceita
+    /// desvio de ate <see cref="DesvioMaximoDoInicio"/> da janela padrao, entao a janela conferida tem de 29 a 31 dias.
+    /// </summary>
+    public bool TentarLerInicio(string? texto, out DateTime inicioUtc)
     {
-        var agora = relogio.GetUtcNow().UtcDateTime;
-        return inicioUtc <= agora && inicioUtc >= agora - JanelaMaxima;
+        inicioUtc = default;
+        var t = texto?.Trim();
+        if (string.IsNullOrEmpty(t) || !TerminaEmOffset.IsMatch(t)
+            || !DateTimeOffset.TryParse(t, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var valor))
+            return false;
+        var utc = valor.UtcDateTime;
+        if ((utc - InicioPadraoDaJanela()).Duration() > DesvioMaximoDoInicio) return false;
+        inicioUtc = utc;
+        return true;
     }
 
     public async Task<IReadOnlyList<ResumoDoTipo>> CalcularAsync(

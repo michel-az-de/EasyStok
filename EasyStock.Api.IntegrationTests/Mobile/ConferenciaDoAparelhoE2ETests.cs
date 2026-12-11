@@ -341,6 +341,49 @@ public class ConferenciaDoAparelhoE2ETests(MobileE2EFixture fixture)
         depois.ConferenciaEm.Should().Be(antes.ConferenciaEm);
     }
 
+    [SkippableFact]
+    public async Task Inicio_da_janela_fora_de_29_a_31_dias_ou_sem_offset_da_400_e_nao_grava()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var tipos = new[] { new { tipo = "pedido", contagem = 0, resumo = HashDeIds() } };
+        (await ConferirAsync(a.ApiKey, new { tipos })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var antes = await LerAsync(a.DeviceId);
+
+        var semOffset = DateTime.UtcNow.AddDays(-30).ToString("yyyy-MM-dd'T'HH:mm:ss");
+        var corpos = new object[]
+        {
+            new { inicioDaJanela = DateTime.UtcNow, tipos },
+            new { inicioDaJanela = DateTime.UtcNow.AddDays(-28), tipos },
+            new { inicioDaJanela = DateTime.UtcNow.AddDays(-32), tipos },
+            new { inicioDaJanela = semOffset, tipos },
+        };
+        foreach (var corpo in corpos)
+            (await ConferirAsync(a.ApiKey, corpo)).StatusCode.Should().Be(HttpStatusCode.BadRequest, JsonSerializer.Serialize(corpo, Json));
+
+        var depois = await LerAsync(a.DeviceId);
+        depois.Conferencia.Should().Be(antes.Conferencia);
+        depois.ConferenciaEm.Should().Be(antes.ConferenciaEm);
+    }
+
+    [SkippableFact]
+    public async Task Conferencia_grava_a_janela_usada_e_aceita_offset()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var meu = await ResumoAsync(a);
+        var inicio = DateTimeOffset.UtcNow.AddDays(-30).AddHours(-3).ToOffset(TimeSpan.FromHours(-3));
+
+        var resp = await ConferirAsync(a.ApiKey, new { inicioDaJanela = inicio.ToString("O"), tipos = meu.Values });
+
+        resp.StatusCode.Should().Be(HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        var gravado = JsonDocument.Parse((await LerAsync(a.DeviceId)).Conferencia!).RootElement.GetProperty("inicioDaJanela");
+        gravado.GetString().Should().EndWith("Z");
+        gravado.GetDateTimeOffset().Should().BeCloseTo(inicio, TimeSpan.FromSeconds(1));
+    }
+
     // ─── Helpers ────────────────────────────────────────────────────────────
 
     private static Order NovoPedido(string id, Guid empresa, Guid loja) => new()

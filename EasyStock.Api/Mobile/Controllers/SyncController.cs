@@ -11,8 +11,8 @@ using Npgsql;
 
 namespace EasyStock.Api.Mobile.Controllers;
 
-/// <summary>Corpo de <c>POST api/mobile/sync/conferencia</c> (#3726); <c>InicioDaJanela</c> e o corte que o aparelho recebeu em <c>GET resumo</c>.</summary>
-public record ConferenciaRequest(List<ResumoDoTipo>? Tipos, DateTimeOffset? InicioDaJanela = null);
+/// <summary>Corpo de <c>POST api/mobile/sync/conferencia</c> (#3726); <c>InicioDaJanela</c> e o corte que o aparelho recebeu em <c>GET resumo</c> (texto ISO com <c>Z</c> ou offset).</summary>
+public record ConferenciaRequest(List<ResumoDoTipo>? Tipos, string? InicioDaJanela = null);
 
 /// <summary>
 /// Endpoint unificado de sincronização do módulo Casa da Baba Mobile.
@@ -440,9 +440,13 @@ public class SyncController(
             || tipos.Select(t => t.Tipo).Distinct(StringComparer.Ordinal).Count() != tipos.Count
             || !tipos.Any(t => ResumoDoSincronismo.Tipos.Contains(t.Tipo)))
             return BadRequest(new { error = "tipos inválidos" });
-        DateTime? inicio = req.InicioDaJanela?.UtcDateTime;
-        if (inicio is { } i && !resumo.InicioValido(i))
-            return BadRequest(new { error = "inicioDaJanela inválido" });
+        DateTime? inicio = null;
+        if (req.InicioDaJanela is not null)
+        {
+            if (!resumo.TentarLerInicio(req.InicioDaJanela, out var lido))
+                return BadRequest(new { error = "inicioDaJanela inválido" });
+            inicio = lido;
+        }
         var device = HttpContext.GetMobileDevice();
         if (device is null) return Unauthorized(new { error = "device não pareado" });
         return Ok(await conferencia.ConferirAsync(device, tipos, inicio, ct));

@@ -7,8 +7,8 @@ namespace EasyStock.Api.Mobile.Services;
 /// <summary>Resultado de um tipo: as duas contagens (a do aparelho e nula se ele omitiu o tipo) e se o resumo bateu.</summary>
 public sealed record TipoConferido(string Tipo, int? ContagemAparelho, int ContagemServidor, bool Igual);
 
-/// <summary>O que vai para <c>mobile_devices.conferencia</c>: so tipos que o servidor conhece, contagens e <c>igual</c>.</summary>
-public sealed record ConferenciaGravada(IReadOnlyList<TipoConferido> Tipos);
+/// <summary>O que vai para <c>mobile_devices.conferencia</c>: so tipos que o servidor conhece, contagens e <c>igual</c>, mais o <c>inicioDaJanela</c> (UTC) usado.</summary>
+public sealed record ConferenciaGravada(IReadOnlyList<TipoConferido> Tipos, DateTime? InicioDaJanela = null);
 
 /// <summary>Resposta ao aparelho: o gravado mais os nomes de tipo que o servidor nao conhece (so na resposta).</summary>
 public sealed record ResultadoDaConferencia(IReadOnlyList<TipoConferido> Tipos, IReadOnlyList<string> Ignorados);
@@ -29,8 +29,8 @@ public class ConferenciaDoAparelho(EasyStockDbContext db, ResumoDoSincronismo re
     public async Task<ResultadoDaConferencia> ConferirAsync(
         MobileDevice device, IEnumerable<ResumoDoTipo> doAparelho, DateTime? inicioDaJanela, CancellationToken ct)
     {
-        var doServidor = await resumo.CalcularAsync(
-            device.EmpresaId, device.LojaId, inicioDaJanela ?? resumo.InicioPadraoDaJanela(), ct);
+        var inicio = DateTime.SpecifyKind(inicioDaJanela ?? resumo.InicioPadraoDaJanela(), DateTimeKind.Utc);
+        var doServidor = await resumo.CalcularAsync(device.EmpresaId, device.LojaId, inicio, ct);
         var recebidos = doAparelho.Where(a => a.Tipo is not null).ToDictionary(a => a.Tipo, StringComparer.Ordinal);
 
         var conferidos = doServidor.Select(s => recebidos.TryGetValue(s.Tipo, out var a)
@@ -42,7 +42,7 @@ public class ConferenciaDoAparelho(EasyStockDbContext db, ResumoDoSincronismo re
             .Distinct(StringComparer.Ordinal).ToList();
 
         var resultado = new ResultadoDaConferencia(conferidos, ignorados);
-        var json = JsonSerializer.Serialize(new ConferenciaGravada(conferidos), Json);
+        var json = JsonSerializer.Serialize(new ConferenciaGravada(conferidos, inicio), Json);
         var quando = relogio.GetUtcNow().UtcDateTime;
         var id = device.Id;
         await db.Set<MobileDevice>().Where(d => d.Id == id).ExecuteUpdateAsync(s => s
