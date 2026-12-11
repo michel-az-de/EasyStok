@@ -1195,7 +1195,11 @@
   let _telaDesatualizada = false;
   async function pull() {
     if (pullPromise) return pullPromise;
-    pullPromise = _pullInner().finally(() => { pullPromise = null; });
+    // #3735: o pull que gravou o cursor dispara a conferência do conjunto, já com pullPromise liberado.
+    // Fire-and-forget (um turno depois, sem disputar com quem aguarda o pull): o retorno e as chamadas do pull seguem as mesmas.
+    let gravouCursor = false;
+    pullPromise = _pullInner().then(ok => { gravouCursor = ok === true; }).finally(() => { pullPromise = null; });
+    pullPromise.then(() => { if (gravouCursor) setTimeout(() => conferir().catch(() => {}), 0); }, () => {});
     return pullPromise;
   }
   async function _pullInner() {
@@ -1244,6 +1248,7 @@
       localStorage.setItem(PULL_CURSOR_KEY, String(serverTime));
       localStorage.removeItem(FULL_PULL_TIMEOUTS_KEY);
       _consecutivePullFailures = 0;
+      return true; // #3735: cursor gravado (informa sucesso ao pull(), que dispara a conferência)
     } catch (e) {
       _consecutivePullFailures++;
       try {
@@ -1259,6 +1264,78 @@
           'Incidente', 'pull-fail'
         );
       }
+    }
+  }
+
+  // ---- #3735 (#3706, ADR-0073): conferência do conjunto de ids com o servidor ----
+  // Só mede: manda o resumo (SHA-256 dos ids) de pedido e cliente e o servidor compara. Não recarrega nada, não abre
+  // chamado, não muda o status do sync; qualquer falha (inclusive 401) devolve null sem tocar no pareamento.
+  const CONFERENCIA_KEY = 'cdb-conferencia-em';
+  const CONFERENCIA_INTERVALO_MS = 10 * 60000;
+  const CONFERENCIA_TIMEOUT_MS = 8000;
+
+  async function resumirIds(ids) {
+    const unicos = Array.from(new Set((ids || []).map(String))).sort();
+    const texto = unicos.map(id => id + '\n').join('');
+    const hash = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+    return { contagem: unicos.length, resumo: Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('') };
+  }
+
+  // Dado de demonstração (marca demo + prefixo 'demo-', como isDemoRecord do app) não existe no servidor.
+  function _ehDemo(r) { return r.demo === true && String(r.id).startsWith('demo-'); }
+  function idsParaConferir(state, inicioMs) {
+    const lista = v => (Array.isArray(v) ? v : []).filter(r => r && r.id != null && !_ehDemo(r));
+    const quando = o => Number(o.factAt != null ? o.factAt : o.createdAt);
+    return {
+      pedido: lista(state && state.orders).filter(o => o.status !== 'cancelado' && quando(o) >= inicioMs).map(o => String(o.id)),
+      cliente: lista(state && state.clients).map(c => String(c.id))
+    };
+  }
+
+  async function _livreParaConferir() {
+    if (!navigator.onLine || _pairingInvalid || syncHeldForImport() || !getApiKey()) return false;
+    if (loadQueue().length > 0 || pullPromise || _pullDeferred) return false;
+    const qs = window.cdbQueueStore;
+    if (qs && qs.ready && !qs.degraded && ((await qs.getConflicts()).length || (await qs.getDeadletter()).length)) return false;
+    return !(loadQueue().length > 0 || pullPromise || _pullDeferred);
+  }
+
+  async function conferir(opts) {
+    try {
+      if (!window.crypto || !window.crypto.subtle) return null;
+      if (!(await _livreParaConferir())) return null;
+      const agora = Date.now();
+      if (!(opts && opts.forcar)) {
+        const ultima = parseInt(localStorage.getItem(CONFERENCIA_KEY) || '0', 10) || 0;
+        if (agora - ultima < CONFERENCIA_INTERVALO_MS) return null;
+      }
+      localStorage.setItem(CONFERENCIA_KEY, String(agora)); // também na falha: não insiste a cada pull
+      const chamar = async (url, init) => {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), CONFERENCIA_TIMEOUT_MS);
+        try { return await fetch(API_BASE_URL + API_PREFIX + url, Object.assign({ signal: ctrl.signal }, init)); }
+        finally { clearTimeout(t); }
+      };
+      const r1 = await chamar('/sync/resumo', { headers: baseHeaders() });
+      if (!r1.ok) return null;
+      const dados = await r1.json();
+      const inicioDaJanela = dados && dados.inicioDaJanela;
+      const inicioMs = typeof inicioDaJanela === 'string' ? Date.parse(inicioDaJanela) : NaN;
+      if (!Number.isFinite(inicioMs)) return null;
+      const state = window.cdbApp && window.cdbApp.getState && window.cdbApp.getState();
+      if (!state) return null;
+      const ids = idsParaConferir(state, inicioMs);
+      const tipos = [];
+      for (const tipo of ['pedido', 'cliente']) tipos.push(Object.assign({ tipo }, await resumirIds(ids[tipo])));
+      if (!(await _livreParaConferir())) return null; // fila ou pull mudaram durante a conversa
+      const r2 = await chamar('/sync/conferencia', {
+        method: 'POST', headers: baseHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ tipos, inicioDaJanela })
+      });
+      if (!r2.ok) return null;
+      try { return (await r2.json()) || {}; } catch (_) { return {}; }
+    } catch (_) {
+      return null;
     }
   }
 
@@ -1609,6 +1686,7 @@
     if (status !== 'review' && status !== 'auth' && Date.now() - _lastPullAt >= PERIODIC_PULL_MIN_INTERVAL_MS) {
       pull().catch(() => {});
     }
+    if (status !== 'auth') heartbeatSeVencido(); // #3735
     return status;
   }
   function stop() {
@@ -2524,20 +2602,45 @@
   // F5: heartbeat enviado junto com pingVersion. Mantem visivel no dashboard de
   // logs qual fracao da frota esta em qual CACHE_VERSION/schema, e o tamanho da
   // fila local. Nao bloqueia o boot; falha silenciosa.
+  const HEARTBEAT_INTERVALO_MS = 10 * 60000;
+  let _lastHeartbeatAt = 0;
+
+  // #3735: o que este aparelho roda. O cache vem só do instalado: o valor que o servidor devolve em /version não é
+  // o que o aparelho tem (o eco escondia aparelho atrasado).
+  function versoesDoAparelho() {
+    const cfg = window.CDB_CONFIG || {};
+    let cacheVersion = null;
+    try { cacheVersion = localStorage.getItem('cdb-pwa-installed-version') || null; } catch (_) {}
+    return {
+      appVersion: cfg.version || null,
+      bundleVersion: cfg.bundleVersion || (window.__BUNDLE_INFO__ && window.__BUNDLE_INFO__.version) || null,
+      cacheVersion
+    };
+  }
+
+  // #3735: no ciclo do laço, no máximo 1 a cada 10 min, nunca com pareamento inválido; falha é silenciosa.
+  function heartbeatSeVencido() {
+    try {
+      if (_pairingInvalid || !navigator.onLine || Date.now() - _lastHeartbeatAt < HEARTBEAT_INTERVALO_MS) return;
+      let servidor = null;
+      try { servidor = JSON.parse(localStorage.getItem('cdb-server-version') || 'null'); } catch (_) {}
+      sendHeartbeat(servidor);
+    } catch (_) {}
+  }
+
   function sendHeartbeat(versionPayload) {
     if (!navigator.onLine) return;
     try {
-      const installed = (function () {
-        try { return localStorage.getItem('cdb-pwa-installed-version') || null; } catch (_) { return null; }
-      })();
+      _lastHeartbeatAt = Date.now();
+      const versoes = versoesDoAparelho();
       const lastSync = (function () {
         try { return parseInt(localStorage.getItem(LAST_FULL_SYNC_KEY) || '0', 10) || 0; } catch (_) { return 0; }
       })();
       const body = {
         deviceId,
-        cacheVersion: installed
-          || (versionPayload && versionPayload.Ota && versionPayload.Ota.PwaCacheVersion)
-          || null,
+        cacheVersion: versoes.cacheVersion,
+        appVersion: versoes.appVersion,
+        bundleVersion: versoes.bundleVersion,
         schemaVersion: (versionPayload && versionPayload.MobileSchemaVersion) || 0,
         queueSize: loadQueue().length,
         lastSyncAt: lastSync,
@@ -3364,7 +3467,12 @@
     computeStrippedBatch: stripBatchPhotoBytes,
     // B/C/D: hooks de inspecao pra testes e diagnostico runtime. Nao parte
     // do contrato publico — uso em UI deve ser raro/justificado.
+    conferir, versoesDoAparelho,
     _internal: {
+      resumirIds, idsParaConferir, heartbeatSeVencido, sendHeartbeat, versoesDoAparelho, // #3735
+      saveQueue, setPullDeferred: v => { _pullDeferred = !!v; }, pairingInvalid: () => _pairingInvalid,
+      setPairingInvalid: v => { _pairingInvalid = !!v; }, setLastPullAt: v => { _lastPullAt = v; },
+      setLastHeartbeatAt: v => { _lastHeartbeatAt = v; },
       cancelarBackupLocalAgendado: () => { clearTimeout(_localBackupTimer); _localBackupTimer = null; }, // #3257
       nowSafe: nowSafe,                                   // B3
       getServerTimeOffsetMs: () => _serverTimeOffsetMs,   // B3
