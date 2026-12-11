@@ -51,4 +51,21 @@ public class EscalarParaDonaFerramentaTests
         retorno.Should().Contain("true");
         await escalador.Received(1).EscalarAsync(conversa.EmpresaId, conversa, "dúvida", Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
+
+    // #3682: a escalada falhou; o caminho de falha do turno não pode herdar "cozinha".
+    [Fact]
+    public async Task Executar_EscaladaFalha_NaoRegistraACategoria()
+    {
+        var escalador = Substitute.For<IEscaladorConversa>();
+        var conversa = Conversa.Abrir(Guid.NewGuid(), "5511999998888", DateTime.UtcNow);
+        var contexto = new ContextoTurnoAgente(conversa.EmpresaId, conversa, DateTime.UtcNow);
+        escalador.EscalarAsync(default, default!, default!, default, default)
+            .ReturnsForAnyArgs(Task.FromException(new InvalidOperationException("falhou")));
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "dúvida", categoria = "duvida_produto" });
+
+        var executar = () => new EscalarParaDonaFerramenta(escalador).ExecutarAsync(contexto, entrada);
+
+        await executar.Should().ThrowAsync<InvalidOperationException>();
+        contexto.CategoriaEscalada.Should().BeNull();
+    }
 }

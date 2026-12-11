@@ -28,9 +28,10 @@ public sealed class EscalarParaDonaFerramenta(IEscaladorConversa escalador) : IF
         var motivo = FerramentaJson.LerTexto(entrada, "motivo") ?? "pedido do agente";
         // Ausente ou inválida cai em "outro": o turno não quebra por categoria mal escrita.
         var valor = FerramentaJson.LerTexto(entrada, "categoria");
+        await escalador.EscalarAsync(contexto.EmpresaId, contexto.Conversa, motivo, contexto.Agora, ct);
+        // Só depois de escalar: se a escalada falhar, o caminho de falha não herda a categoria.
         contexto.RegistrarCategoriaEscalada(Array.Find(Categorias, c => c.Valor == valor) is { Valor: not null } achada
             ? achada.Categoria : CategoriaEscalada.Outro);
-        await escalador.EscalarAsync(contexto.EmpresaId, contexto.Conversa, motivo, contexto.Agora, ct);
         return FerramentaJson.Serializar(new { escalado = true });
     }
 }

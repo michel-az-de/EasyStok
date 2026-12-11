@@ -41,7 +41,7 @@ public partial class AgenteAtendimentoServiceTests
     [Theory]
     [InlineData("duvida_produto", "Estou verificando com a cozinha.")]
     [InlineData("outro", "Estou verificando isso para você.")]
-    [InlineData("pediu_pessoa", "Estou verificando isso para você.")]
+    [InlineData("pediu_pessoa", "Certo, deixei registrado que você quer falar com uma pessoa da loja.")]
     [InlineData("dinheiro", "Estou verificando isso para você.")]
     [InlineData("reclamacao", "Estou verificando isso para você.")]
     [InlineData("inventada", "Estou verificando isso para você.")]

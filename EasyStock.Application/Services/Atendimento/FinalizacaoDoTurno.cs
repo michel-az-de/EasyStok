@@ -73,7 +73,7 @@ internal sealed class FinalizacaoDoTurno(
                 : encaminhamento;
             // #3663: o cliente escreveu de novo e o texto seria igual à última fala do robô: uma variante curta, nem repete nem cala.
             if (ultimaFalaDoRobo == aoContato)
-                aoContato = ConfiguracaoAtendimento.EscaladaRepetida(contexto.CategoriaEscalada);
+                aoContato = configuracao.MoldeEscaladaRepetida(contexto.CategoriaEscalada);
             respondeu = await EnviarRespostaAsync(gravacao, conversa, aoContato, ct) || respondeu;
         }
         else if (conversa.Situacao == SituacaoConversa.Encerrada && contexto.RespostaVerificada is { Length: > 0 } despedida)

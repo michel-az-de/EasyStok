@@ -94,8 +94,12 @@ public class ConfiguracaoAtendimento
     public string MoldeEscalada(string? motivo = null, CategoriaEscalada? categoria = null) =>
         MensagemEscalada != MensagemEscaladaPadrao ? MensagemEscalada
         : categoria == CategoriaEscalada.DuvidaProduto ? MensagemEscaladaCozinha
-        : motivo?.Contains("pessoa", StringComparison.OrdinalIgnoreCase) == true ? MensagemEscaladaPediuPessoa
+        : categoria == CategoriaEscalada.PediuPessoa || motivo?.Contains("pessoa", StringComparison.OrdinalIgnoreCase) == true ? MensagemEscaladaPediuPessoa
         : MensagemEscaladaHumana;
+
+    /// <summary>#3682: a repetição só cita a cozinha no texto padrão; loja com texto próprio fica na variante neutra.</summary>
+    public string MoldeEscaladaRepetida(CategoriaEscalada? categoria = null) =>
+        EscaladaRepetida(MensagemEscalada != MensagemEscaladaPadrao ? null : categoria);
 
     /// <summary>#2249: o que o robô diz a quem não é cliente (fornecedor, pessoal) ao encaminhar à responsável. Com <c>{nome}</c>.</summary>
     public string MensagemEncaminhamento { get; private set; } = MensagemEncaminhamentoPadrao;

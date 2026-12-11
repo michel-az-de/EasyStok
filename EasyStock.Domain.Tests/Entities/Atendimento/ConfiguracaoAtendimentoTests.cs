@@ -266,7 +266,7 @@ public class ConfiguracaoAtendimentoTests
     [Theory]
     [InlineData(CategoriaEscalada.DuvidaProduto, "Estou verificando com a cozinha.", "Continuo verificando com a cozinha.")]
     [InlineData(CategoriaEscalada.Outro, "Estou verificando isso para você.", "Continuo verificando isso para você.")]
-    [InlineData(CategoriaEscalada.PediuPessoa, "Estou verificando isso para você.", "Continuo verificando isso para você.")]
+    [InlineData(CategoriaEscalada.PediuPessoa, "Certo, deixei registrado que você quer falar com uma pessoa da loja.", "Continuo verificando isso para você.")]
     [InlineData(CategoriaEscalada.Dinheiro, "Estou verificando isso para você.", "Continuo verificando isso para você.")]
     [InlineData(CategoriaEscalada.Reclamacao, "Estou verificando isso para você.", "Continuo verificando isso para você.")]
     [InlineData(null, "Estou verificando isso para você.", "Continuo verificando isso para você.")]
@@ -278,6 +278,8 @@ public class ConfiguracaoAtendimentoTests
         var loja = Padrao();
         loja.DefinirMoldes("Já chamo a {dona}.", null);
         loja.MoldeEscalada("motivo", categoria).Should().Be("Já chamo a {dona}.");
+        loja.MoldeEscaladaRepetida(categoria).Should().Be("Continuo verificando isso para você.");
+        Padrao().MoldeEscaladaRepetida(categoria).Should().Be(repetida);
     }
 
     // #3379: o encaminhamento padrão gravado dizia "atendimento automático"; sai o texto humano, sem migração.
