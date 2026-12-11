@@ -156,7 +156,7 @@ public class GuardaRespostaAgenteTests
     [InlineData("Sábado a gente consegue sim.", "Orçamento para evento de 50 pessoas sábado, conseguem?")]
     public void EventoConfirmadoEBarrado(string resposta, string pedido) =>
         GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido)
-            .Should().Be("confirma data ou capacidade de evento sem a equipe");
+            .Should().Be("pedido de evento ou encomenda grande fica com a equipe");
 
     [Theory]
     [InlineData("Amanhã a gente consegue sim.", "Quero 2 lasanhas para amanhã")]
@@ -177,16 +177,24 @@ public class GuardaRespostaAgenteTests
     [InlineData("Sábado a gente consegue sim.", "Aniversário pra 20/12")]
     [InlineData("Sábado a gente consegue sim.", "Festa pra 20 horas")]
     [InlineData("Sábado a gente consegue sim.", "Festa pra 20:00")]
+    [InlineData("Sábado a gente consegue sim.", "Orçamento pra 20/12")]
+    [InlineData("Sábado a gente consegue sim.", "orçamento para 25 de dezembro")]
+    [InlineData("Sábado a gente consegue sim.", "Orçamento pra 20h")]
+    [InlineData("Sábado a gente consegue sim.", "Orçamento pra 20 horas")]
     public void PedidoComumNaoBarraConfirmacao(string resposta, string pedido) =>
         GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido).Should().BeNull();
 
+    // #3721: com evento no pedido, toda resposta automática é barrada e escalada, inclusive a que só adia para a equipe.
     [Theory]
+    [InlineData("Vou passar para a equipe, que confirma a data com você.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Tudo certo pro sábado, a equipe confirma o valor.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Vai dar certo, a dona te responde.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("A gente faz sim no sábado.", "Orçamento para evento de 50 pessoas")]
     [InlineData("Sábado não consigo confirmar, a dona te responde.", "Orçamento para evento de 50 pessoas")]
     [InlineData("Me passa a data e quantas pessoas que a equipe confirma.", "Orçamento para evento de 50 pessoas")]
-    [InlineData("Claro! Me passa a data e quantas pessoas que a equipe confirma.", "Orçamento para evento de 50 pessoas")]
-    [InlineData("Vou passar para a equipe, que confirma a data com você.", "Orçamento para evento de 50 pessoas")]
-    public void EventoSemConfirmacaoPassa(string resposta, string pedido) =>
-        GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido).Should().BeNull();
+    public void EventoBarraTodaResposta(string resposta, string pedido) =>
+        GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido)
+            .Should().Be("pedido de evento ou encomenda grande fica com a equipe");
 
     [Fact]
     public void CasoLairaEventoDe50PessoasEBarrado()
@@ -194,7 +202,7 @@ public class GuardaRespostaAgenteTests
         var motivo = GuardaRespostaAgente.Avaliar("Sábado a gente consegue sim", [], Ferramentas, null, [],
             "Oi, tudo bem? Preciso de um orçamento para um evento de 50 pessoas no sábado.");
 
-        motivo.Should().Be("confirma data ou capacidade de evento sem a equipe");
+        motivo.Should().Be("pedido de evento ou encomenda grande fica com a equipe");
     }
 
     [Fact]

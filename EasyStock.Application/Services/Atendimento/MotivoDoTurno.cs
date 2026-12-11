@@ -30,7 +30,7 @@ public static class MotivoDoTurno
         ["afirma frete combinado sem a ferramenta confirmar"] = "guarda:frete_combinado",
         ["afirma envio sem a ferramenta confirmar"] = "guarda:envio_sem_ferramenta",
         ["link sem origem em ferramenta"] = "guarda:link_sem_origem",
-        ["confirma data ou capacidade de evento sem a equipe"] = "guarda:evento_capacidade",
+        ["pedido de evento ou encomenda grande fica com a equipe"] = "guarda:evento_capacidade",
         [LogsDoAssistente.CategoriaFerramentaFalhou] = "guarda:ferramenta_falhou",
     };
 

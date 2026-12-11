@@ -1,4 +1,6 @@
 using EasyStock.Application.Services.Atendimento;
+using EasyStock.Application.UseCases.Atendimento;
+using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 
@@ -80,6 +82,18 @@ public class PedidoDoClienteTests
         var historico = Enumerable.Range(1, 12).Select(i => Cliente($"mensagem {i}")).ToList();
 
         PedidoDoCliente.Montar(historico).Should().Be(string.Join(" ", Enumerable.Range(3, 10).Select(i => $"mensagem {i}")));
+    }
+
+    [Theory]
+    [InlineData(AutorMensagem.Dona, "Oi, aqui é a equipe.")]
+    [InlineData(AutorMensagem.Sistema, EscalarConversaUseCase.PrefixoMotivo + "evento de 50 pessoas")]
+    [InlineData(AutorMensagem.Sistema, GerenciarConversaAtendimentoUseCase.PrefixoLiberacao + "Ana")]
+    public void FalaDaEquipeEscaladaOuDevolucaoZeraOPedidoAnterior(AutorMensagem autor, string texto)
+    {
+        var resposta = Mensagem.Saida(Empresa, Conversa, autor, Agora, TipoConteudoMensagem.Texto, texto);
+        var historico = new[] { Cliente("Orçamento pra evento de 50 pessoas"), resposta, Cliente("2 lasanhas pra hoje") };
+
+        PedidoDoCliente.Montar(historico).Should().Be("2 lasanhas pra hoje");
     }
 
     [Fact]

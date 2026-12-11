@@ -23,14 +23,17 @@ public static partial class GuardaRespostaAgente
     private const decimal PrecoMinimoMultiplo = 5m;
     // #3721: pedido com esse número de pessoas ou mais é encomenda grande, mesmo sem a palavra evento.
     private const int MinimoPessoasEvento = 20;
+    private const string MotivoEventoOuEncomenda = "pedido de evento ou encomenda grande fica com a equipe";
 
     /// <param name="nomeDaDona">#3278 (R4): <c>ConfiguracaoAtendimento.NomeDona</c>. Promessa feita em nome dela ("a Fulana vai
     /// combinar com você") conta como promessa da equipe. Sem nome, valem só os papéis (dona, equipe, responsável, atendente, ela).</param>
-    /// <param name="pedidoDoCliente">#3721: última mensagem do cliente. Evento ou encomenda grande faz a confirmação de data ou capacidade barrar.</param>
+    /// <param name="pedidoDoCliente">#3721: última mensagem do cliente. Evento ou encomenda grande barra toda resposta automática.</param>
     public static string? Avaliar(string? texto, IEnumerable<string> fontes, IEnumerable<string> nomesDeFerramentas, string? nomeDaDona = null,
         IEnumerable<string>? ferramentasOk = null, string? pedidoDoCliente = null)
     {
         if (string.IsNullOrWhiteSpace(texto)) return "o agente não produziu resposta";
+        // #3721: pedido de evento ou encomenda grande fica com a equipe; qualquer resposta automática é barrada e escalada.
+        if (PedidoDeEventoOuGrande(pedidoDoCliente)) return MotivoEventoOuEncomenda;
 
         var plano = SemAcento(texto);
         var inicio = plano.TrimStart();
@@ -49,16 +52,10 @@ public static partial class GuardaRespostaAgente
         // #3449 (F2): o frete que a ferramenta calculou (taxa com valor, ou status calculado) também sustenta "frete combinado".
         var freteCombinadoNaFonte = conhecidas.Any(f => f.Contains("fretecombinado", StringComparison.Ordinal) || FreteCombinado().IsMatch(f)
             || TaxaCalculada().IsMatch(f));
-        var eventoNoPedido = PedidoDeEventoOuGrande(pedidoDoCliente);
 
         foreach (var frase in Frases().Split(plano))
         {
-            // #3721: o Assistente não confirma data nem capacidade de evento ou encomenda grande; a equipe confirma.
-            if (eventoNoPedido && AfirmaConfirmacaoDeEvento(frase))
-                return "confirma data ou capacidade de evento sem a equipe";
-            // #3721: em evento, o adiamento para a equipe é a própria escalada; a afirmação na mesma frase já barrou acima.
-            var adiamento = eventoNoPedido && AdiamentoParaEquipe().IsMatch(frase);
-            if (!adiamento && (Encaminhamento().IsMatch(frase) || AfirmaSemNegacao(frase, acaoDaEquipe)))
+            if (Encaminhamento().IsMatch(frase) || AfirmaSemNegacao(frase, acaoDaEquipe))
                 return "promete encaminhamento sem acionar a equipe";
             if (AfirmaAcaoSemFerramenta(frase, AvisoFeito(), feitas, "escalar_para_dona", "avisar_gestao", "encaminhar_para_responsavel"))
                 return "promete encaminhamento sem acionar a equipe";
@@ -80,10 +77,6 @@ public static partial class GuardaRespostaAgente
             if (AfirmaSemNegacao(frase, RetornoPrometido()))
                 return "promete encaminhamento sem acionar a equipe";
         }
-
-        // #3721: em evento, sem adiamento explícito para a equipe a resposta barra e escala; "sábado dá" sozinho não passa.
-        if (eventoNoPedido && !AdiamentoParaEquipe().IsMatch(plano))
-            return "confirma data ou capacidade de evento sem a equipe";
 
         var valores = conhecidas.SelectMany(f => Valor().Matches(f)).Select(Reais).ToHashSet();
         var itensCitados = new Lazy<List<(decimal Preco, decimal Qtd)>>(() => ItensCitados(plano, conhecidas));
@@ -130,10 +123,6 @@ public static partial class GuardaRespostaAgente
         if (QuantidadesPorExtenso.TryGetValue(valor, out var extenso)) return extenso;
         return int.TryParse(valor.Replace(".", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
     }
-
-    /// <summary>#3721: confirmação dentro do contexto de evento. "não consigo" e "não dá" negam o próprio verbo; o resto afirma.</summary>
-    private static bool AfirmaConfirmacaoDeEvento(string frase) =>
-        ConfirmacaoDeEvento().Matches(frase).Any(m => !NegacaoDoVerbo().IsMatch(frase[..m.Index]));
 
     /// <summary>"quando o pedido for confirmado" é condição, não afirmação.</summary>
     private static bool AfirmaSemCondicao(string frase, Regex afirmacao) =>
@@ -309,11 +298,13 @@ public static partial class GuardaRespostaAgente
 
     // #3721: quantidade em algarismos (50, 50pessoas, 1.000) ou por extenso comum (cinquenta, cem); o grupo "n" leva o valor.
     private const string QuantidadePattern = @"(?<n>\d{1,3}(?:\.\d{3})+|\d{2,}|\b(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|duzentas)\b)";
+    // Hora e data não são quantidade: "pra 20h30", "pra 20 horas", "pra 20:00", "pra 20/12", "pra 20 de dezembro".
+    private const string HoraOuDataDepois = @"(?!\s*(?:h(?:\d|\b|rs?\b)|horas?\b|de\s|reais|r\$|%)|[:/.,]\d)";
 
     [GeneratedRegex(@"\b(evento|eventos|buffet|casamento|confraternizacao|formatura|encomenda grande)\b")]
     private static partial Regex EventoForte();
 
-    [GeneratedRegex(@"\borcamento\s+(pra|para)\s+" + QuantidadePattern)]
+    [GeneratedRegex(@"\borcamento\s+(pra|para)\s+" + QuantidadePattern + HoraOuDataDepois)]
     private static partial Regex OrcamentoPara();
 
     [GeneratedRegex(@"\b(festa|aniversario|churrasco)\b")]
@@ -325,19 +316,8 @@ public static partial class GuardaRespostaAgente
     [GeneratedRegex(@"(?<![\d.,])" + QuantidadePattern + @"\s*(marmitas?|salgados?|porcoes?|porcao|kg|quilos?|bandejas?)\b")]
     private static partial Regex Itens();
 
-    // Hora e data não são quantidade: "pra 20h30", "pra 20 horas", "pra 20:00", "pra 20/12", "pra 20 de dezembro".
-    [GeneratedRegex(@"\b(pra|para)\s+" + QuantidadePattern + @"(?!\s*(?:h(?:\d|\b|rs?\b)|horas?\b|de\s|reais|r\$|%)|[:/.,]\d)")]
+    [GeneratedRegex(@"\b(pra|para)\s+" + QuantidadePattern + HoraOuDataDepois)]
     private static partial Regex PraQuantidade();
-
-    [GeneratedRegex(@"\b(sim|consegu(e|imos|o)|consigo|da pra|da certo|da sim|damos conta|atendemos|fechad[oa]|garantid[oa]|garanto|pode contar|tranquil[oa]|ok|certeza|reserv(ado|ada|amos|o)|sai|saira|fazemos|faremos|topamos|beleza|combinad[oa]|(temos|tem) (vaga|disponibilidade|espaco))\b")]
-    private static partial Regex ConfirmacaoDeEvento();
-
-    // #3721: adiamento explícito para a equipe ou a dona ("a equipe confirma", "vou passar para a equipe", "a dona te responde").
-    [GeneratedRegex(@"\b(vou|vamos|passo|passar|passando|encaminho|encaminhar)\b.{0,30}\b(equipe|dona|responsavel|atendente)\b|\b(equipe|dona|responsavel|atendente)\s+((vai|ira)\s+)?((te|lhe)\s+)?(confirm|respond)\w*")]
-    private static partial Regex AdiamentoParaEquipe();
-
-    [GeneratedRegex(@"\b(nao|nunca)\s+(\w+\s+)?$")]
-    private static partial Regex NegacaoDoVerbo();
 
     private static readonly Dictionary<string, int> QuantidadesPorExtenso = new(StringComparer.Ordinal)
     {
