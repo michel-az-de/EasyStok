@@ -384,6 +384,134 @@ public class ConferenciaDoAparelhoE2ETests(MobileE2EFixture fixture)
         gravado.GetDateTimeOffset().Should().BeCloseTo(inicio, TimeSpan.FromSeconds(1));
     }
 
+    // ─── #3734: o resumo conta o que o pull reverso entrega (Pedido e Cliente do ERP sem espelho) ──────
+
+    private static Pedido NovoPedidoErp(Guid empresa, Guid? loja, DateTime? criadoEm = null, string? status = null, string? mobileOrderId = null)
+    {
+        var p = Pedido.Criar(empresa, lojaId: loja, origem: "web");
+        if (criadoEm is { } c) p.CriadoEm = c;
+        if (status is not null) p.Status = status;
+        p.MobileOrderId = mobileOrderId;
+        return p;
+    }
+
+    [SkippableFact]
+    public async Task Resumo_conta_pedido_e_cliente_do_erp_sem_espelho_e_a_conferencia_com_eles_e_igual()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var espelhoPedido = "o-" + Guid.NewGuid().ToString("N");
+        var espelhoCliente = "c-" + Guid.NewGuid().ToString("N");
+        var pedidoErp = NovoPedidoErp(empresa, loja);
+        var clienteErp = Cliente.Criar(empresa, "Dona Ana");
+        await SemearAsync(db =>
+        {
+            db.Set<Order>().Add(NovoPedido(espelhoPedido, empresa, loja));
+            db.Set<Client>().Add(new Client { Id = espelhoCliente, Name = "Thati", EmpresaId = empresa, LojaId = loja });
+            db.Pedidos.Add(pedidoErp);
+            db.Set<Cliente>().Add(clienteErp);
+        });
+
+        var resumo = await ResumoAsync(a);
+
+        resumo["pedido"].Contagem.Should().Be(2);
+        resumo["pedido"].Resumo.Should().Be(HashDeIds(espelhoPedido, pedidoErp.Id.ToString()), "o id do ERP vai em texto Guid 'D' minusculo, o mesmo do pull");
+        resumo["cliente"].Contagem.Should().Be(2);
+        resumo["cliente"].Resumo.Should().Be(HashDeIds(espelhoCliente, clienteErp.Id.ToString()));
+
+        var tipos = new object[]
+        {
+            new { tipo = "pedido", contagem = 2, resumo = HashDeIds(espelhoPedido, pedidoErp.Id.ToString()) },
+            new { tipo = "cliente", contagem = 2, resumo = HashDeIds(espelhoCliente, clienteErp.Id.ToString()) },
+        };
+        var corpo = await (await ConferirAsync(a.ApiKey, new { tipos })).Content.ReadFromJsonAsync<JsonElement>();
+        corpo.GetProperty("tipos").EnumerateArray().Should().OnlyContain(t => t.GetProperty("igual").GetBoolean());
+    }
+
+    [SkippableFact]
+    public async Task Resumo_nao_conta_pedido_do_erp_cancelado_de_outra_loja_de_outra_empresa_com_espelho_ou_fora_da_janela()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var (outraEmpresa, lojaDeOutraEmpresa) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var outraLoja = Guid.NewGuid();
+        var entra = NovoPedidoErp(empresa, loja);
+        var semLoja = NovoPedidoErp(empresa, null);
+        var vazio = NovoPedidoErp(empresa, loja, mobileOrderId: "");
+        await SemearAsync(db =>
+        {
+            db.Lojas.Add(new Loja { Id = outraLoja, EmpresaId = empresa, Nome = "Outra", Ativa = true, CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+            db.Pedidos.AddRange(entra, semLoja,
+                NovoPedidoErp(empresa, loja, status: "cancelado"),
+                NovoPedidoErp(empresa, outraLoja),
+                NovoPedidoErp(outraEmpresa, lojaDeOutraEmpresa),
+                NovoPedidoErp(empresa, loja, mobileOrderId: "o-" + Guid.NewGuid().ToString("N")),
+                vazio,
+                NovoPedidoErp(empresa, loja, criadoEm: DateTime.UtcNow.AddDays(-45)));
+        });
+
+        var resumo = await ResumoAsync(a);
+
+        // O de MobileOrderId vazio entra (o pull trata nulo e vazio igual); o com MobileOrderId preenchido tem espelho e fica fora.
+        resumo["pedido"].Contagem.Should().Be(3, "da loja, sem loja e MobileOrderId vazio");
+        resumo["pedido"].Resumo.Should().Be(HashDeIds(entra.Id.ToString(), semLoja.Id.ToString(), vazio.Id.ToString()));
+    }
+
+    [SkippableFact]
+    public async Task Resumo_nao_conta_cliente_do_erp_inativo_nem_o_que_ja_tem_espelho_em_dobro()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var (outraEmpresa, _) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var ativo = Cliente.Criar(empresa, "Ativo");
+        var inativo = Cliente.Criar(empresa, "Inativo");
+        inativo.Ativo = false;
+        var comEspelho = Cliente.Criar(empresa, "Com espelho");
+        var deOutraEmpresa = Cliente.Criar(outraEmpresa, "Outra empresa");
+        var espelho = "c-" + Guid.NewGuid().ToString("N");
+        await SemearAsync(db =>
+        {
+            db.Set<Cliente>().AddRange(ativo, inativo, comEspelho, deOutraEmpresa);
+            db.Set<Client>().Add(new Client { Id = espelho, Name = "Com espelho", EmpresaId = empresa, LojaId = loja, ErpClienteId = comEspelho.Id });
+        });
+
+        var resumo = await ResumoAsync(a);
+
+        resumo["cliente"].Contagem.Should().Be(2, "o espelho (uma vez) e o cliente ativo sem espelho");
+        resumo["cliente"].Resumo.Should().Be(HashDeIds(espelho, ativo.Id.ToString()));
+    }
+
+    [SkippableFact]
+    public async Task Pull_da_primeira_carga_entrega_exatamente_os_ids_extras_que_o_resumo_conta()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var pedidoErp = NovoPedidoErp(empresa, loja);
+        var clienteErp = Cliente.Criar(empresa, "Dona Ana");
+        await SemearAsync(db =>
+        {
+            db.Pedidos.Add(pedidoErp);
+            db.Set<Cliente>().Add(clienteErp);
+        });
+
+        var pull = await fixture.CreateMobileClient(a.ApiKey).GetFromJsonAsync<JsonElement>($"/api/mobile/sync/pull?since=0&deviceId={a.DeviceId}");
+        var muts = pull.GetProperty("mutations").EnumerateArray().ToList();
+        string[] Ids(string tipo) => muts.Where(m => m.GetProperty("type").GetString() == tipo)
+            .Select(m => m.GetProperty("payload").GetProperty("id").GetString()!).ToArray();
+        var pedidosDoPull = Ids("order.upsert");
+        var clientesDoPull = Ids("client.upsert");
+
+        pedidosDoPull.Should().Equal(pedidoErp.Id.ToString());
+        clientesDoPull.Should().Equal(clienteErp.Id.ToString());
+        var resumo = await ResumoAsync(a);
+        resumo["pedido"].Resumo.Should().Be(HashDeIds(pedidosDoPull));
+        resumo["cliente"].Resumo.Should().Be(HashDeIds(clientesDoPull));
+    }
+
     // ─── Helpers ────────────────────────────────────────────────────────────
 
     private static Order NovoPedido(string id, Guid empresa, Guid loja) => new()

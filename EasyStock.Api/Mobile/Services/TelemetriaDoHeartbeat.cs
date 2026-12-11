@@ -15,7 +15,8 @@ public class TelemetriaDoHeartbeat(
     ValidadorSessaoUsuario sessoes,
     ILogger<TelemetriaDoHeartbeat> log)
 {
-    public async Task GravarAsync(HttpRequest request, int? queueSize, string? cacheVersion, CancellationToken ct)
+    public async Task GravarAsync(HttpRequest request, int? queueSize, string? cacheVersion,
+        string? appVersion, string? bundleVersion, CancellationToken ct)
     {
         if (!request.Headers.TryGetValue(MobileAuth.HeaderName, out var header)
             || string.IsNullOrWhiteSpace(header.ToString()))
@@ -27,16 +28,30 @@ public class TelemetriaDoHeartbeat(
             if (!await MobileDeviceResolver.EstaAtivoAsync(device, apiKey, sessoes)) return;
 
             var id = device!.Id;
-            var cache = cacheVersion is { Length: > 0 } c ? (c.Length <= 64 ? c : c[..64]) : null;
+            var cache = Cortar(cacheVersion, aparar: false);
+            var app = Cortar(appVersion, aparar: true);
+            var bundle = Cortar(bundleVersion, aparar: true);
             int? fila = queueSize is { } q ? Math.Max(0, q) : null;
             db.SetMobileTenantContext(device.EmpresaId);
             await db.Set<MobileDevice>().Where(d => d.Id == id).ExecuteUpdateAsync(s => s
                 .SetProperty(d => d.QueueSize, d => fila ?? d.QueueSize)
-                .SetProperty(d => d.CacheVersion, d => cache ?? d.CacheVersion), ct);
+                .SetProperty(d => d.CacheVersion, d => cache ?? d.CacheVersion)
+                .SetProperty(d => d.AppVersion, d => app ?? d.AppVersion)
+                .SetProperty(d => d.BundleVersion, d => bundle ?? d.BundleVersion), ct);
         }
         catch (Exception ex)
         {
             log.LogWarning(ex, "Falha ao gravar a telemetria do heartbeat");
         }
+    }
+
+    private const int MaxVersao = 64;
+
+    /// <summary>Corta a 64 caracteres; com <c>aparar</c>, texto em branco (versoes do app e do bundle) vale ausente.</summary>
+    private static string? Cortar(string? valor, bool aparar)
+    {
+        if (aparar) valor = valor?.Trim();
+        if (string.IsNullOrEmpty(valor)) return null;
+        return valor.Length <= MaxVersao ? valor : valor[..MaxVersao];
     }
 }

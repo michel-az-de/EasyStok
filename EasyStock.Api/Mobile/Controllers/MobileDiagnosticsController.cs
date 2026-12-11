@@ -97,7 +97,7 @@ public class MobileDiagnosticsController(
             req.LastSyncAt,
             req.Online);
 
-        await telemetria.GravarAsync(Request, req.QueueSize, req.CacheVersion, HttpContext.RequestAborted);
+        await telemetria.GravarAsync(Request, req.QueueSize, req.CacheVersion, req.AppVersion, req.BundleVersion, HttpContext.RequestAborted);
 
         return Ok(new { received = true, serverTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
     }
@@ -155,7 +155,9 @@ public record MobileHeartbeat(
     int SchemaVersion,
     int? QueueSize,
     long LastSyncAt,
-    bool Online
+    bool Online,
+    string? AppVersion = null,
+    string? BundleVersion = null
 );
 
 /// <summary>Payload do report de erros enviado pelo PWA.</summary>

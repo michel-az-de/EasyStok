@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using EasyStock.Domain.Entities.Mobile;
+using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Api.Mobile.Services;
@@ -71,11 +72,52 @@ public class ResumoDoSincronismo(EasyStockDbContext db, TimeProvider relogio)
             .Select(c => c.Id)
             .ToListAsync(ct);
 
+        pedidos.AddRange(await PedidosDoErpSemEspelhoAsync(empresaId, lojaId, inicioDaJanela, ct));
+        clientes.AddRange(await ClientesDoErpSemEspelhoAsync(empresaId, ct));
+
         return [Resumir(TipoPedido, pedidos), Resumir(TipoCliente, clientes)];
+    }
+
+    /// <summary>
+    /// #3734: <c>Pedido</c> do ERP que o pull reverso entrega ao aparelho sem espelho em <c>mobile_orders</c>, com o Id do
+    /// ERP em texto (<c>Guid.ToString()</c>, o mesmo de <c>OrderDto.Id</c>). Filtro proprio, espelha as condicoes do
+    /// <c>SyncReversePullService.AppendAsync</c> ("Pedidos web sem MobileOrderId", ~l.309-315): empresa, loja do aparelho ou
+    /// sem loja, <c>MobileOrderId</c> nulo ou vazio e, na primeira carga, status diferente de cancelado. A janela
+    /// (<c>CriadoEm &gt;= inicio</c>) e regra desta fase; o pull entrega o pedido em aberto de qualquer data.
+    /// </summary>
+    private async Task<List<string>> PedidosDoErpSemEspelhoAsync(Guid empresaId, Guid lojaId, DateTime inicio, CancellationToken ct)
+    {
+        var ids = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && (p.LojaId == lojaId || p.LojaId == null)
+                && (p.MobileOrderId == null || p.MobileOrderId == "")
+                && p.Status != StatusPedidoMapper.Cancelado && p.CriadoEm >= inicio)
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+        return ids.ConvertAll(id => id.ToString());
+    }
+
+    /// <summary>
+    /// #3734: <c>Cliente</c> do ERP que o pull reverso entrega sem espelho (~l.271-278 do <c>SyncReversePullService</c>):
+    /// da empresa, ATIVO e sem <c>mobile_clients.ErpClienteId</c> apontando para ele (em qualquer loja da empresa, como o
+    /// pull). Regra desta fase: o cliente inativado depois de descer nao entra, mas o aparelho nunca o apaga; esse caso
+    /// aparece como diferenca real na conferencia ate a fase 2.
+    /// </summary>
+    private async Task<List<string>> ClientesDoErpSemEspelhoAsync(Guid empresaId, CancellationToken ct)
+    {
+        var espelhados = db.Set<Client>().IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.EmpresaId == empresaId && c.ErpClienteId != null)
+            .Select(c => c.ErpClienteId!.Value);
+        var ids = await db.Set<Cliente>().IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.EmpresaId == empresaId && c.Ativo && !espelhados.Contains(c.Id))
+            .Select(c => c.Id)
+            .ToListAsync(ct);
+        return ids.ConvertAll(id => id.ToString());
     }
 
     private static ResumoDoTipo Resumir(string tipo, List<string> ids)
     {
+        // Sem repeticao: um id que apareca no espelho e no ERP conta uma vez.
+        ids = ids.Distinct(StringComparer.Ordinal).ToList();
         ids.Sort(StringComparer.Ordinal);
         var texto = new StringBuilder();
         foreach (var id in ids) texto.Append(id).Append('\n');

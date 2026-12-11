@@ -250,6 +250,56 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         d.CacheVersion.Should().Be("cdb-v9-teste", "cache ausente nao vira nulo");
     }
 
+    // #3734: o heartbeat tambem grava a versao do aplicativo e a do bundle.
+    private async Task<HttpResponseMessage> HeartbeatDeVersaoAsync(string apiKey, string deviceId, object? app, object? bundle)
+    {
+        using var http = fixture.CreateClient();
+        http.DefaultRequestHeaders.Add("X-Mobile-Api-Key", apiKey);
+        return await http.PostAsJsonAsync("/api/mobile/diagnostics/heartbeat",
+            new { deviceId, schemaVersion = 3, online = true, appVersion = app, bundleVersion = bundle }, Json);
+    }
+
+    [SkippableFact]
+    public async Task Heartbeat_grava_versao_do_app_e_do_bundle_com_corte_de_64_e_ausente_nao_sobrescreve()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+
+        (await HeartbeatDeVersaoAsync(a.ApiKey, a.DeviceId, "1.4.2", new string('b', 100))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var d = await EsperarAsync(a.DeviceId, x => x.AppVersion is not null);
+        d.AppVersion.Should().Be("1.4.2");
+        d.BundleVersion.Should().Be(new string('b', 64), "corte de 64 caracteres");
+
+        (await HeartbeatDeVersaoAsync(a.ApiKey, a.DeviceId, null, null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await HeartbeatDeVersaoAsync(a.ApiKey, a.DeviceId, "   ", "")).StatusCode.Should().Be(HttpStatusCode.OK);
+        d = await LerAsync(a.DeviceId);
+        d.AppVersion.Should().Be("1.4.2", "ausente ou em branco nao sobrescreve");
+        d.BundleVersion.Should().Be(new string('b', 64));
+
+        (await HeartbeatDeVersaoAsync(a.ApiKey, a.DeviceId, "  1.5.0  ", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await EsperarAsync(a.DeviceId, x => x.AppVersion == "1.5.0")).BundleVersion.Should().Be(new string('b', 64));
+    }
+
+    [SkippableFact]
+    public async Task Heartbeat_com_chave_falsa_ou_revogada_nao_grava_versao()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var revogado = await fixture.SeedMobileDeviceAsync(empresa, loja, revoked: true);
+
+        (await HeartbeatDeVersaoAsync("tk-falsa-" + Guid.NewGuid(), a.DeviceId, "9.9.9", "bundle-falso")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await HeartbeatDeVersaoAsync(revogado.ApiKey, revogado.DeviceId, "9.9.9", "bundle-revogado")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        foreach (var id in new[] { a.DeviceId, revogado.DeviceId })
+        {
+            var d = await LerAsync(id);
+            d.AppVersion.Should().BeNull();
+            d.BundleVersion.Should().BeNull();
+        }
+    }
+
     [SkippableFact]
     public async Task Falha_ao_gravar_a_telemetria_do_push_nao_derruba_o_push()
     {
