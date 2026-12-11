@@ -127,12 +127,26 @@ public class GuardaRespostaAgenteTests
         Avaliar("O frete combinado ficou R$ 15,00.", """{"frete":"R$ 15,00"}""").Should().Be("afirma frete combinado sem a ferramenta confirmar");
     }
 
-    // #3721: evento ou encomenda grande é decisão da equipe. Confirmar data ou capacidade barra, pedido comum passa.
+    // #3721: evento ou encomenda grande é decisão da equipe. Confirmar data ou capacidade barra; pedido comum passa.
     [Theory]
     [InlineData("Sábado a gente consegue sim.", "Quero orçamento para evento de 50 pessoas no sábado")]
-    [InlineData("Consigo atender sua festa no sábado.", "Vou fazer uma festa, preciso de comida")]
+    [InlineData("Consigo atender sua festa no sábado.", "Vou fazer um evento, preciso de comida")]
     [InlineData("Temos disponibilidade para o buffet no dia 20.", "Buffet para 30 pessoas no dia 20")]
-    [InlineData("Fica reservado para vocês no sábado.", "Aniversário com 25 convidados, sábado")]
+    [InlineData("Fica reservado para vocês no sábado.", "Casamento com 25 convidados, sábado")]
+    [InlineData("Fechado, sábado está garantido!", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Dá pra fazer sim.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Atendemos sim.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Tranquilo, sábado sai.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Claro, sábado ok.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Sim, dá certo para 50 pessoas.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Damos conta.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Sem problema, não se preocupa que sábado a gente consegue sim.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Sábado a gente consegue sim.", "Orçamento pra evento com cinquenta pessoas")]
+    [InlineData("Sábado a gente consegue sim.", "Orçamento pra evento de 50pessoas")]
+    [InlineData("Sábado a gente consegue sim.", "Orçamento pra 40")]
+    [InlineData("Sábado a gente consegue sim.", "Quero 60 marmitas pra sábado")]
+    [InlineData("Sábado a gente consegue sim.", "Quero 100 salgados para o sábado")]
+    [InlineData("Sábado a gente consegue sim.", "Festa pra 40 no sábado")]
     public void EventoConfirmadoEBarrado(string resposta, string pedido) =>
         GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido)
             .Should().Be("confirma data ou capacidade de evento sem a equipe");
@@ -143,12 +157,18 @@ public class GuardaRespostaAgenteTests
     [InlineData("Sábado a gente consegue sim.", "Quero 2 lasanhas para sábado")]
     [InlineData("Sábado a gente consegue sim.", "Somos 5 pessoas, quero 2 lasanhas para sábado")]
     [InlineData("Sábado a gente consegue sim.", "Preciso de 19 marmitas para sábado")]
+    [InlineData("Sábado a gente consegue sim.", "Quero 2 lasanhas pro aniversário da minha mãe sábado")]
+    [InlineData("Sábado a gente consegue sim.", "Quanto custa? Deu R$ 20 no total")]
+    [InlineData("Sábado a gente consegue sim.", "Quero a entrega dia 20 de dezembro")]
+    [InlineData("Sábado a gente consegue sim.", "Consegue entregar às 20h?")]
+    [InlineData("Sábado a gente consegue sim.", "Meu telefone é 11 98765-4321 e o CEP 01310-100")]
+    [InlineData("Sábado a gente consegue sim.", "Aniversário pra 20 de dezembro")]
     public void PedidoComumNaoBarraConfirmacao(string resposta, string pedido) =>
         GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido).Should().BeNull();
 
     [Theory]
     [InlineData("Sábado não consigo confirmar, a dona te responde.", "Orçamento para evento de 50 pessoas")]
-    [InlineData("Me passa a data e o número de pessoas para eu encaminhar.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Me passa a data e quantas pessoas que a equipe confirma.", "Orçamento para evento de 50 pessoas")]
     public void EventoSemConfirmacaoPassa(string resposta, string pedido) =>
         GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido).Should().BeNull();
 

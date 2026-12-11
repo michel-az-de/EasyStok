@@ -54,7 +54,7 @@ public static partial class GuardaRespostaAgente
         foreach (var frase in Frases().Split(plano))
         {
             // #3721: o Assistente não confirma data nem capacidade de evento ou encomenda grande; a equipe confirma.
-            if (eventoNoPedido && AfirmaSemNegacao(frase, ConfirmaDisponibilidade()))
+            if (eventoNoPedido && AfirmaConfirmacaoDeEvento(frase))
                 return "confirma data ou capacidade de evento sem a equipe";
             if (Encaminhamento().IsMatch(frase) || AfirmaSemNegacao(frase, acaoDaEquipe))
                 return "promete encaminhamento sem acionar a equipe";
@@ -103,14 +103,30 @@ public static partial class GuardaRespostaAgente
         return null;
     }
 
-    /// <summary>#3721: evento, festa ou encomenda grande, ou pedido de 20 pessoas ou mais.</summary>
+    /// <summary>
+    /// #3721: evento ou encomenda grande no pedido do cliente. Palavra forte (evento, buffet, orçamento para N) basta; palavra
+    /// fraca (festa, aniversário, churrasco) só conta com quantidade de 20 ou mais; quantidade alta de pessoas ou unidades também.
+    /// </summary>
     private static bool PedidoDeEventoOuGrande(string? pedido)
     {
         if (string.IsNullOrWhiteSpace(pedido)) return false;
         var plano = SemAcento(pedido);
-        return EventoNoPedido().IsMatch(plano)
-            || PessoasNoPedido().Matches(plano).Any(m => int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture) >= MinimoPessoasEvento);
+        if (EventoForte().IsMatch(plano)) return true;
+        if (Pessoas().Matches(plano).Concat(Itens().Matches(plano)).Any(m => Quantidade(m) >= MinimoPessoasEvento)) return true;
+        return EventoFraco().IsMatch(plano) && PraQuantidade().Matches(plano).Any(m => Quantidade(m) >= MinimoPessoasEvento);
     }
+
+    /// <summary>#3721: a quantidade do grupo "n", em algarismos (1.000 ou 50) ou por extenso (cinquenta).</summary>
+    private static int Quantidade(Match m)
+    {
+        var valor = m.Groups["n"].Value;
+        if (QuantidadesPorExtenso.TryGetValue(valor, out var extenso)) return extenso;
+        return int.TryParse(valor.Replace(".", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
+    }
+
+    /// <summary>#3721: confirmação dentro do contexto de evento. "não consigo" e "não dá" negam o próprio verbo; o resto afirma.</summary>
+    private static bool AfirmaConfirmacaoDeEvento(string frase) =>
+        ConfirmacaoDeEvento().Matches(frase).Any(m => !NegacaoDoVerbo().IsMatch(frase[..m.Index]));
 
     /// <summary>"quando o pedido for confirmado" é condição, não afirmação.</summary>
     private static bool AfirmaSemCondicao(string frase, Regex afirmacao) =>
@@ -284,14 +300,35 @@ public static partial class GuardaRespostaAgente
     [GeneratedRegex(@"\b(frete|taxa)\b.{0,25}\b(combinad[oa]|acertad[oa])\b")]
     private static partial Regex FreteCombinado();
 
-    [GeneratedRegex(@"\b(evento|festa|buffet|casamento|aniversario|formatura|confraternizacao|churrasco|encomenda grande)\b")]
-    private static partial Regex EventoNoPedido();
+    // #3721: quantidade em algarismos (50, 50pessoas, 1.000) ou por extenso comum (cinquenta, cem); o grupo "n" leva o valor.
+    private const string QuantidadePattern = @"(?<n>\d{1,3}(?:\.\d{3})+|\d{2,}|\b(?:vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|duzentas)\b)";
 
-    [GeneratedRegex(@"(?<![\d.,])(?<n>\d{2,})\s+(pessoas|convidados|pessoa)\b")]
-    private static partial Regex PessoasNoPedido();
+    [GeneratedRegex(@"\b(evento|eventos|buffet|casamento|confraternizacao|formatura|encomenda grande)\b|\borcamento\s+(pra|para)\s+" + QuantidadePattern)]
+    private static partial Regex EventoForte();
 
-    [GeneratedRegex(@"\b(consegu(e|imos|o)|consigo|da sim|temos (vaga|disponibilidade|espaco)|esta disponivel|pode contar|fica reservad[oa]|reservamos)\b")]
-    private static partial Regex ConfirmaDisponibilidade();
+    [GeneratedRegex(@"\b(festa|aniversario|churrasco|familia)\b")]
+    private static partial Regex EventoFraco();
+
+    [GeneratedRegex(@"(?<![\d.,])" + QuantidadePattern + @"\s*(pessoas?|convidados?|pessoinhas?|pess|pax)\b")]
+    private static partial Regex Pessoas();
+
+    [GeneratedRegex(@"(?<![\d.,])" + QuantidadePattern + @"\s*(marmitas?|salgados?|porcoes?|porcao|kg|quilos?|bandejas?|unidades?)\b")]
+    private static partial Regex Itens();
+
+    [GeneratedRegex(@"\b(pra|para)\s+" + QuantidadePattern + @"(?!\s*(h\b|de\s|reais|r\$|%))")]
+    private static partial Regex PraQuantidade();
+
+    [GeneratedRegex(@"\b(sim|consegu(e|imos|o)|consigo|da pra|da certo|da sim|damos conta|atendemos|fechad[oa]|garantid[oa]|garanto|pode contar|tranquil[oa]|claro|ok|certeza|reserv(ado|ada|amos|o)|sai|saira|fazemos|faremos|topamos|beleza|combinad[oa]|(temos|tem) (vaga|disponibilidade|espaco))\b")]
+    private static partial Regex ConfirmacaoDeEvento();
+
+    [GeneratedRegex(@"\b(nao|nunca)\s+(\w+\s+)?$")]
+    private static partial Regex NegacaoDoVerbo();
+
+    private static readonly Dictionary<string, int> QuantidadesPorExtenso = new(StringComparer.Ordinal)
+    {
+        ["vinte"] = 20, ["trinta"] = 30, ["quarenta"] = 40, ["cinquenta"] = 50, ["sessenta"] = 60, ["setenta"] = 70,
+        ["oitenta"] = 80, ["noventa"] = 90, ["cem"] = 100, ["cento"] = 100, ["duzentos"] = 200, ["duzentas"] = 200,
+    };
 
     // #3449 (F2): saída das ferramentas de frete: {"taxa":"R$ 10,00",...,"status":"calculado"} ou taxaEntrega com valor. Taxa nula não casa.
     [GeneratedRegex(@"""taxa\w*""\s*:\s*""r\$\s*\d|""status""\s*:\s*""calculado""")]
