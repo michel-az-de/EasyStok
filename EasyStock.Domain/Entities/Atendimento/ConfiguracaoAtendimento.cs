@@ -73,6 +73,14 @@ public class ConfiguracaoAtendimento
     public const string MensagemEscaladaPediuPessoa = "Certo, deixei registrado que você quer falar com uma pessoa da loja.";
     /// <summary>#3663: quando o cliente escreve de novo e o texto da escalada seria idêntico à última fala: nem repete, nem cala.</summary>
     public const string MensagemEscaladaRepetida = "Continuo verificando isso para você.";
+    /// <summary>#3682: dúvida de produto é, de fato, da cozinha; é a única categoria que a cita.</summary>
+    public const string MensagemEscaladaCozinha = "Estou verificando com a cozinha.";
+    public const string MensagemEscaladaCozinhaRepetida = "Continuo verificando com a cozinha.";
+
+    /// <summary>#3663, #3682: a variante curta para o cliente que escreve de novo depois do aviso.</summary>
+    public static string EscaladaRepetida(CategoriaEscalada? categoria = null) =>
+        categoria == CategoriaEscalada.DuvidaProduto ? MensagemEscaladaCozinhaRepetida : MensagemEscaladaRepetida;
+
     /// <summary>Texto padrão gravado (default da coluna); por dizer "automático", sai como <see cref="MensagemEncaminhamentoHumana"/> (#3379).</summary>
     public const string MensagemEncaminhamentoPadrao =
         "Oi, {nome}! Eu sou o atendimento automático da Casa da Baba. Já passei sua mensagem para a responsável, que te responde por aqui.";
@@ -83,10 +91,15 @@ public class ConfiguracaoAtendimento
 
     /// <summary>S68 (#2597): o molde que a escalada usa; o texto padrão gravado passa a citar a dona.</summary>
     /// <summary>#3663: quem pediu uma pessoa lê um fato, sem oferta nem prazo. O texto da loja vale em qualquer motivo.</summary>
-    public string MoldeEscalada(string? motivo = null) =>
+    public string MoldeEscalada(string? motivo = null, CategoriaEscalada? categoria = null) =>
         MensagemEscalada != MensagemEscaladaPadrao ? MensagemEscalada
-        : motivo?.Contains("pessoa", StringComparison.OrdinalIgnoreCase) == true ? MensagemEscaladaPediuPessoa
+        : categoria == CategoriaEscalada.DuvidaProduto ? MensagemEscaladaCozinha
+        : categoria == CategoriaEscalada.PediuPessoa || motivo?.Contains("pessoa", StringComparison.OrdinalIgnoreCase) == true ? MensagemEscaladaPediuPessoa
         : MensagemEscaladaHumana;
+
+    /// <summary>#3682: a repetição só cita a cozinha no texto padrão; loja com texto próprio fica na variante neutra.</summary>
+    public string MoldeEscaladaRepetida(CategoriaEscalada? categoria = null) =>
+        EscaladaRepetida(MensagemEscalada != MensagemEscaladaPadrao ? null : categoria);
 
     /// <summary>#2249: o que o robô diz a quem não é cliente (fornecedor, pessoal) ao encaminhar à responsável. Com <c>{nome}</c>.</summary>
     public string MensagemEncaminhamento { get; private set; } = MensagemEncaminhamentoPadrao;

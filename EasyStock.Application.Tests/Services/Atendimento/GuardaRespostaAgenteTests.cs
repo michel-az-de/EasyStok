@@ -1,4 +1,5 @@
 using EasyStock.Application.Services.Atendimento;
+using EasyStock.Domain.Entities.Atendimento;
 
 namespace EasyStock.Application.Tests.Services.Atendimento;
 
@@ -103,6 +104,18 @@ public class GuardaRespostaAgenteTests
     [InlineData("Vou ver com a cozinha se dá para amanhã.")]
     public void EscaladaDitaComEscalarPassa(string texto) =>
         GuardaRespostaAgente.Avaliar(texto, [], Ferramentas, null, ["escalar_para_dona"]).Should().BeNull();
+
+    // #3682: os textos que o código manda por categoria seguem a mesma regra da guarda: legítimos com a ferramenta, barrados sem ela.
+    [Theory]
+    [InlineData(ConfiguracaoAtendimento.MensagemEscaladaCozinha)]
+    [InlineData(ConfiguracaoAtendimento.MensagemEscaladaCozinhaRepetida)]
+    [InlineData(ConfiguracaoAtendimento.MensagemEscaladaHumana)]
+    [InlineData(ConfiguracaoAtendimento.MensagemEscaladaRepetida)]
+    public void TextoDaEscaladaDoCodigo_PassaComAFerramentaEEBarradoSem(string texto)
+    {
+        GuardaRespostaAgente.Avaliar(texto, [], Ferramentas, null, ["escalar_para_dona"]).Should().BeNull();
+        GuardaRespostaAgente.Avaliar(texto, [], Ferramentas, null, []).Should().Be("promete encaminhamento sem acionar a equipe");
+    }
 
     [Theory]
     [InlineData("A cozinha prepara na hora, sem pressa.")]

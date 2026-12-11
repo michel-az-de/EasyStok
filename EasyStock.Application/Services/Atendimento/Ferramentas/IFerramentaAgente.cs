@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Services.Atendimento.Ferramentas;
 
@@ -99,6 +100,11 @@ public sealed class ContextoTurnoAgente(Guid empresaId, Conversa conversa, DateT
     public bool Encaminhou { get; private set; }
 
     public void RegistrarEncaminhamento() => Encaminhou = true;
+
+    /// <summary>#3682: a categoria que <c>escalar_para_dona</c> informou; escolhe o texto que o cliente lê. Nula sem escalada pela ferramenta.</summary>
+    public CategoriaEscalada? CategoriaEscalada { get; private set; }
+
+    public void RegistrarCategoriaEscalada(CategoriaEscalada categoria) => CategoriaEscalada = categoria;
 
     // O que só existe na resposta verificada, e não no JSON que volta ao modelo (a URL do link de pagamento): sobrevive à ferramenta seguinte.
     private string? _respostaDuravel;

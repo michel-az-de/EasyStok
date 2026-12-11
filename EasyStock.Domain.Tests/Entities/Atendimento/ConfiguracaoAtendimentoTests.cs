@@ -262,6 +262,26 @@ public class ConfiguracaoAtendimentoTests
         Padrao().MoldeEscalada("dúvida sobre o pedido").Should().Be(ConfiguracaoAtendimento.MensagemEscaladaHumana);
     }
 
+    // #3682: só a dúvida de produto diz "cozinha"; toda outra categoria mantém o texto neutro. Texto da loja vale em qualquer categoria.
+    [Theory]
+    [InlineData(CategoriaEscalada.DuvidaProduto, "Estou verificando com a cozinha.", "Continuo verificando com a cozinha.")]
+    [InlineData(CategoriaEscalada.Outro, "Estou verificando isso para você.", "Continuo verificando isso para você.")]
+    [InlineData(CategoriaEscalada.PediuPessoa, "Certo, deixei registrado que você quer falar com uma pessoa da loja.", "Continuo verificando isso para você.")]
+    [InlineData(CategoriaEscalada.Dinheiro, "Estou verificando isso para você.", "Continuo verificando isso para você.")]
+    [InlineData(CategoriaEscalada.Reclamacao, "Estou verificando isso para você.", "Continuo verificando isso para você.")]
+    [InlineData(null, "Estou verificando isso para você.", "Continuo verificando isso para você.")]
+    public void Escalada_por_categoria_so_duvida_de_produto_cita_a_cozinha(CategoriaEscalada? categoria, string primeira, string repetida)
+    {
+        Padrao().MoldeEscalada("motivo", categoria).Should().Be(primeira);
+        ConfiguracaoAtendimento.EscaladaRepetida(categoria).Should().Be(repetida);
+
+        var loja = Padrao();
+        loja.DefinirMoldes("Já chamo a {dona}.", null);
+        loja.MoldeEscalada("motivo", categoria).Should().Be("Já chamo a {dona}.");
+        loja.MoldeEscaladaRepetida(categoria).Should().Be("Continuo verificando isso para você.");
+        Padrao().MoldeEscaladaRepetida(categoria).Should().Be(repetida);
+    }
+
     // #3379: o encaminhamento padrão gravado dizia "atendimento automático"; sai o texto humano, sem migração.
     [Fact]
     public void MoldeEncaminhamento_padrao_gravado_sai_sem_se_dizer_automatico()
