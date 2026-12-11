@@ -38,10 +38,13 @@ function Aparelho({ aparelho, celular }) {
   const selo = SELO[aparelho.situacao.nivel]
   return (
     <li className={css.aparelho}>
-      <h3 className={css.nome}>{aparelho.nome}</h3>
+      <h3 className={css.nome}>
+        {aparelho.nome}
+        {aparelho.diferencial && <span className={css.diferencial}> · {aparelho.diferencial}</span>}
+      </h3>
       <p className={css.situacao}>
         <Chip papel="tag" icone={selo.icone} rotuloIcone={selo.texto} className={selo.classe}>{selo.texto}</Chip>
-        <span>{aparelho.situacao.texto}</span>
+        {aparelho.situacao.texto && <span>{aparelho.situacao.texto}</span>}
       </p>
       <dl className={css.campos}><Campo campo={aparelho.contato} /></dl>
       {aparelho.detalhes.length > 0 && (
@@ -63,7 +66,6 @@ export function CorpoDosAparelhos({ carregando, erro, aparelhos, tentarDeNovo })
       <p className={css.descricao}>
         O que cada aparelho contou ao EasyStok. Situação: se o aparelho está em dia ou precisa de atenção.
         Fila na abertura: itens que esperavam envio quando o app abriu, não é em tempo real.
-        Conferência: a última vez que o aparelho comparou os dados dele com os do EasyStok.
       </p>
       {erro && (
         <div className={css.erro} role="alert">

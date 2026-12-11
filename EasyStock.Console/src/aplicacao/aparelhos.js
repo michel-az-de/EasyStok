@@ -82,7 +82,6 @@ export const codigoEmGrupos = (codigo) => `${codigo.slice(0, 3)} ${codigo.slice(
 // #3717 (fase 1 do sincronismo único, #3706): a aba Configurações › Aparelhos, só leitura. Tudo aqui é função pura;
 // a API antiga não manda os campos de sincronismo, então nulo e ausente valem o mesmo: "sem dado".
 export const SEM_DADO = 'sem dado'
-export const NAO_CONFERIU = 'ainda não conferiu'
 
 // Limites da situação: o que o gerente chama de "atrasado".
 export const LIMITE_SEM_CONTATO_MS = 24 * 60 * 60 * 1000
@@ -117,24 +116,32 @@ const quando = (iso) => {
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
 
 // Os dados que só o app novo manda. Nenhum deles: aparelho antigo.
-const CAMPOS_NOVOS = ['appVersion', 'bundleVersion', 'cacheVersion', 'queueSize', 'pullCursor', 'lastPullAt', 'lastPushAt']
+const CAMPOS_NOVOS = ['appVersion', 'bundleVersion', 'cacheVersion', 'queueSize', 'pullCursor', 'lastPullAt', 'lastPushAt',
+  'lastPushTamanho', 'lastPushAtrasoMs', 'lastPushReenviadas']
 const ehAntigo = (a) => CAMPOS_NOVOS.every((c) => !presente(a[c]))
 
 const NIVEIS = { atencao: 0, emDia: 1, semDado: 2 }
 
 // `tipo` e `peso` só servem para ordenar quem pede atenção: contato perdido, depois envio atrasado, depois fila.
+// Com mais de um motivo o texto junta os dois primeiros, na ordem de prioridade; a ordenação segue o primeiro.
+const NUNCA_FEZ_CONTATO = Number.MAX_SAFE_INTEGER
 function classificar(a, agora) {
   const visto = a.lastSeenAt ? Date.parse(a.lastSeenAt) : NaN
-  const semContato = Number.isFinite(visto) ? agora - visto : 0
-  if (semContato > LIMITE_SEM_CONTATO_MS) return { nivel: 'atencao', texto: `Sem contato há ${atrasoLegivel(semContato)}`, tipo: 0, peso: semContato }
+  const semContato = Number.isFinite(visto) ? agora - visto : NUNCA_FEZ_CONTATO
+  const motivos = []
+  if (semContato > LIMITE_SEM_CONTATO_MS) {
+    const texto = semContato === NUNCA_FEZ_CONTATO ? 'Nunca fez contato' : `Sem contato há ${atrasoLegivel(semContato)}`
+    motivos.push({ texto, tipo: 0, peso: semContato })
+  }
   if (Number.isFinite(a.lastPushAtrasoMs) && a.lastPushAtrasoMs >= LIMITE_ATRASO_DO_ENVIO_MS) {
-    return { nivel: 'atencao', texto: `Último envio chegou com atraso de ${atrasoLegivel(a.lastPushAtrasoMs)}`, tipo: 1, peso: a.lastPushAtrasoMs }
+    motivos.push({ texto: `Último envio chegou com atraso de ${atrasoLegivel(a.lastPushAtrasoMs)}`, tipo: 1, peso: a.lastPushAtrasoMs })
   }
   if (Number.isFinite(a.queueSize) && a.queueSize > 0) {
-    return { nivel: 'atencao', texto: `${plural(a.queueSize, 'item esperando', 'itens esperando')} envio na última abertura`, tipo: 2, peso: a.queueSize }
+    motivos.push({ texto: `${plural(a.queueSize, 'item esperando', 'itens esperando')} envio na última abertura`, tipo: 2, peso: a.queueSize })
   }
+  if (motivos.length) return { nivel: 'atencao', texto: motivos.slice(0, 2).map((m) => m.texto).join(' · '), tipo: motivos[0].tipo, peso: motivos[0].peso }
   if (ehAntigo(a)) return { nivel: 'semDado', texto: 'Aparelho antigo: ainda não informa envio, fila nem versão', tipo: 3, peso: 0 }
-  return { nivel: 'emDia', texto: 'Em dia', tipo: 3, peso: 0 }
+  return { nivel: 'emDia', texto: '', tipo: 3, peso: 0 } // o selo já diz "Em dia"
 }
 
 export function situacaoDoAparelho(a, agora = Date.now()) {
@@ -152,6 +159,7 @@ export function linhaDoAparelho(a, agora = Date.now()) {
   return {
     id: a.id,
     nome: nomeDoAparelho(a),
+    diferencial: null,
     antigo,
     situacao: { nivel: classe.nivel, texto: classe.texto },
     ordem: { nivel: NIVEIS[classe.nivel], tipo: classe.tipo, peso: classe.peso },
@@ -167,17 +175,20 @@ export function linhaDoAparelho(a, agora = Date.now()) {
       campo('Itens enviados', Number.isFinite(a.lastPushTamanho) ? plural(a.lastPushTamanho, 'item', 'itens') : null),
       campo('Atraso do envio', atraso),
       campo('Reenviados', Number.isFinite(a.lastPushReenviadas) ? a.lastPushReenviadas : null),
-      { rotulo: 'Conferência', valor: quando(a.conferenciaEm) ?? NAO_CONFERIU, semDado: false },
     ],
   }
 }
 
 // Revogado e código de pareamento ainda pendente não são aparelho em uso: ficam fora.
-// Quem pede atenção vem primeiro (o pior antes), depois os em dia, depois os antigos; empate pelo nome.
-export const aparelhosParaListar = (aparelhos, agora = Date.now()) =>
-  (aparelhos ?? []).filter((a) => !a.revoked && !a.pendingPair).map((a) => linhaDoAparelho(a, agora))
-    .sort((x, y) => x.ordem.nivel - y.ordem.nivel || x.ordem.tipo - y.ordem.tipo || y.ordem.peso - x.ordem.peso
-      || x.nome.localeCompare(y.nome, 'pt-BR'))
+// Quem pede atenção vem primeiro (o pior antes), depois os em dia, depois os antigos; empate pelo nome e, por fim, pelo id.
+// Nome repetido na lista ganha os 4 últimos caracteres do id para dar para distinguir.
+export function aparelhosParaListar(aparelhos, agora = Date.now()) {
+  const linhas = (aparelhos ?? []).filter((a) => !a.revoked && !a.pendingPair).map((a) => linhaDoAparelho(a, agora))
+  const repetidos = new Set(linhas.map((l) => l.nome).filter((nome, i, todos) => todos.indexOf(nome) !== i))
+  for (const l of linhas) if (repetidos.has(l.nome)) l.diferencial = String(l.id).slice(-4)
+  return linhas.sort((x, y) => x.ordem.nivel - y.ordem.nivel || x.ordem.tipo - y.ordem.tipo || y.ordem.peso - x.ordem.peso
+    || x.nome.localeCompare(y.nome, 'pt-BR') || String(x.id).localeCompare(String(y.id)))
+}
 
 export async function lerAparelhosParaListar() {
   const empresaId = lerSessao()?.empresa?.id
