@@ -13,6 +13,20 @@ public class LembreteTests
     private static readonly DateTime Agora = new(2026, 9, 30, 12, 0, 0, DateTimeKind.Utc);
 
     [Fact]
+    public void Automatico_AceitaVenceEm_ESemEleVenceAgora()
+    {
+        var abertura = Agora.AddHours(14);
+        var comData = Lembrete.Automatico(Empresa, TipoLembrete.LojaFechadaRetomar, "ref", "retome", Agora, venceEm: abertura);
+        var semData = Lembrete.Automatico(Empresa, TipoLembrete.LojaFechadaRetomar, "ref", "retome", Agora);
+
+        comData.VenceEm.Should().Be(abertura);
+        comData.DeveAvisar(Agora).Should().BeFalse("ainda não abriu");
+        comData.DeveAvisar(abertura).Should().BeTrue();
+        semData.VenceEm.Should().Be(Agora);
+        ((int)TipoLembrete.LojaFechadaRetomar).Should().Be(7, "o tipo é gravado como inteiro: o valor não muda");
+    }
+
+    [Fact]
     public void ManualSemHorarioVenceAgoraEAvisaUmaVez()
     {
         var lembrete = Lembrete.Manual(Empresa, "  Ligar para o fornecedor  ", null, Usuario, Agora);

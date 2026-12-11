@@ -59,9 +59,10 @@ def esperar(marco, tel, t0, quiet=10):
     return vistas
 
 
-def http(metodo, caminho, corpo=None, token=None):
+def http(metodo, caminho, corpo=None, token=None, bearer=None):
     req = urllib.request.Request(API + caminho, method=metodo, data=json.dumps(corpo).encode() if corpo is not None else None,
-                                 headers={"content-type": "application/json", **({"X-Chat-Token": token} if token else {})})
+                                 headers={"content-type": "application/json", **({"X-Chat-Token": token} if token else {}),
+                                          **({"Authorization": f"Bearer {bearer}"} if bearer else {})})
     with urllib.request.urlopen(req) as r:
         return json.load(r)
 

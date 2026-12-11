@@ -55,7 +55,9 @@ public sealed class AgenteAtendimentoService(
     IOptions<PrazoDoTurnoAgenteOptions>? prazoTurno = null,
     EnvioResumoPedido? envioResumo = null,
     // #3722: o horário da loja decide se a equipe está e se a escalada diz quando haverá resposta. Sem ele, vale o de antes.
-    IExpedienteLojaRepository? expedientes = null)
+    IExpedienteLojaRepository? expedientes = null,
+    // #3683: com a loja fechada, o aviso de expediente sai uma vez por período e o lembrete da abertura nasce. Sem ele, o turno não avisa.
+    Ports.Output.Persistence.Atendimento.ILembreteRepository? lembretes = null)
 {
     public const int MaximoIteracoes = 6;
     public const int UltimasMensagens = 20;
@@ -163,6 +165,11 @@ public sealed class AgenteAtendimentoService(
             return await EscalarPeloPortaoAsync(EtapaAssistente.Barrou("reclamacao", "Reclamação",
                 "O cliente cobra dinheiro ou fala em reclamar fora: a dona atende.",
                 "cliente cobra dinheiro ou fala em reclamar fora (estorno, Procon)"));
+        // #3683: depois de todos os portões que barram e antes de qualquer outra alteração pendente do turno: a reivindicação
+        // grava sozinha (a perda da corrida descarta só ela). O Assistente segue atendendo: nada aqui escala nem para o turno.
+        var periodo = lembretes is null ? PeriodoFechado.LojaAberta
+            : await new AvisoDeLojaFechada(lembretes, expedientes, escalador, unitOfWork)
+                .ReivindicarAsync(empresaId, conversa, agora, comitar: true, ct);
         var system = await GeracaoAgenteAtendimento.MontarSystemTurnoAsync(
             empresaId, configuracao, conversa, cliente, dados.Mensagens, agora, caderno, dossieUseCase, ct);
         var gravacao = new GravacaoSaidaTurno(conversaRepository, unitOfWork, logger, empresaId, dados.Mensagens, agora);
@@ -184,6 +191,7 @@ public sealed class AgenteAtendimentoService(
             modelos?.Value.DoTurno(configuracao.ModeloAgente), // S68: modelo da loja só se aprovado
             // #2862: data e dossiê fora do bloco cacheado. #3068: a orientação da retomada vai junto, só neste turno.
             systemVolatil: system.Volatil + (entradaRetomada is null ? string.Empty : RetomadaDoAssistente.Orientacao(prazoRetomada))
+                + (periodo.MensagemAoCliente is null ? string.Empty : "\n\n" + GeracaoAgenteAtendimento.InstrucaoLojaFechada(periodo.MensagemAoCliente))
                 + (fotoDoPrato.Length == 0 ? string.Empty : $"\n\nA foto de {fotoDoPrato} já foi enviada neste turno; não ofereça de novo."),
             turnoAgenteId: turnoId,
             // #3291 (R3): prazo do turno (relógio corrido, ferramentas incluídas) que só interrompe o modelo; ferramenta e envio terminam com o ct do serviço.
@@ -192,7 +200,8 @@ public sealed class AgenteAtendimentoService(
         // durante a chamada ao modelo, a proteção descarta o fim e o turno só fica no histórico.
         var turno = new FinalizacaoDoTurno.Turno(
             empresaId, conversaId, agora, conversa, cliente, configuracao, dados.Mensagens, entradaRetomada,
-            pendentes[^1].Id, turnoId, cronometro, geracao, contexto, gravacao, _ferramentas.Keys, expediente);
+            pendentes[^1].Id, turnoId, cronometro, geracao, contexto, gravacao, _ferramentas.Keys, expediente,
+            periodo.Nasceu ? periodo.MensagemAoCliente : null, periodo.LojaFechada);
         var finalizacao = new FinalizacaoDoTurno(conversaRepository, escalador, cloudClient, unitOfWork, turnos, logger, envioResumo);
         return await protecao.ExecutarAsync(token => finalizacao.FinalizarAsync(turno, token), ct, gravar: false)
             ?? await finalizacao.InterrompidoAsync(turno, ct);

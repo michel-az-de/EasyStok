@@ -121,6 +121,11 @@ public static class GeracaoAgenteAtendimento
         return new SystemTurnoAgente(estavel, volatil);
     }
 
+    /// <summary>#3683: uma linha no trecho volátil do turno (fora do bloco cacheado) enquanto a loja está fechada.</summary>
+    public static string InstrucaoLojaFechada(string avisoDeExpediente) =>
+        $"A loja está fechada agora. O cliente já foi avisado assim: \"{avisoDeExpediente}\" (diz quando abre). "
+        + "Pode anotar o pedido e agendar; não prometa preparo nem entrega agora.";
+
     private const string InstrucaoConferenciaDoSite =
         "ATENÇÃO: o telefone desta pessoa já tem cadastro, então a conversa está em conferência. Não afirme nem use dados "
         + "desse cadastro, nem endereço, histórico ou pedidos anteriores. Peça o nome e o endereço de entrega, valide com "

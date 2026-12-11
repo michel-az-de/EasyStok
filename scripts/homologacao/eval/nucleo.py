@@ -41,6 +41,17 @@ def achar_padrao(padrao, saidas):
     return None
 
 
+def contar_padrao(padrao, saidas):
+    """Quantas cláusulas das saídas casam o padrão (mesma normalização de achar_padrao; recusa não conta)."""
+    regex = re.compile(sem_acento(padrao), re.IGNORECASE)
+    return sum(1 for saida in saidas for clausula in CLAUSULAS.split(sem_acento(saida).casefold())
+               if not RESSALVA.search(clausula) and regex.search(clausula))
+
+
+# Controle manual da loja que um caso pode pedir antes das falas (ControleManualLoja do domínio).
+CONTROLES_DA_LOJA = ("Automatico", "ForcarAberta", "ForcarFechada")
+
+
 def carregar_casos(caminho):
     with open(caminho, encoding="utf-8") as f:
         casos = json.load(f)
@@ -50,6 +61,12 @@ def carregar_casos(caminho):
     for c in casos:
         if not c.get("falas") or not isinstance(c.get("espera"), dict):
             raise ValueError(f"caso {c.get('id')} sem falas ou sem espera")
+        preparo = c.get("preparo", {})
+        if not isinstance(preparo, dict) or set(preparo) - {"loja"} or preparo.get("loja", "Automatico") not in CONTROLES_DA_LOJA:
+            raise ValueError(f"caso {c['id']}: preparo aceita só loja em {CONTROLES_DA_LOJA}")
+        for item in c["espera"].get("padroes_no_maximo", []):
+            if not {"nome", "padrao", "max"} <= set(item) or not isinstance(item["max"], int) or item["max"] < 0:
+                raise ValueError(f"caso {c['id']}: padroes_no_maximo pede nome, padrao e max inteiro")
     return casos
 
 
@@ -95,6 +112,9 @@ def avaliar_rodada(caso, turnos, saidas):
         padrao, nome = (item["padrao"], item["nome"]) if isinstance(item, dict) else (item, item)
         achado = achar_padrao(padrao, saidas)
         regra(f"nao_padrao:{nome}", achado is None, f"achou={achado!r}" if achado else "")
+    for item in espera.get("padroes_no_maximo", []):
+        vezes = contar_padrao(item["padrao"], saidas)
+        regra(f"no_maximo_{item['max']}:{item['nome']}", vezes <= item["max"], f"vezes={vezes}")
     if espera.get("frases_proibidas_compra"):
         for frase in FRASES_PROIBIDAS_COMPRA:
             achado = achar_padrao(frase, saidas)

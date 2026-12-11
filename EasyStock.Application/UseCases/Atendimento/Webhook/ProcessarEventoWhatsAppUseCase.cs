@@ -52,7 +52,9 @@ public sealed class ProcessarEventoWhatsAppUseCase(
     PerfilClienteWhatsApp? perfilCliente = null,
     RespostaSemIa? respostaSemIa = null,
     INotificadorService? notificador = null,
-    Ports.Output.Observability.IOperationalMetrics? metricas = null)
+    Ports.Output.Observability.IOperationalMetrics? metricas = null,
+    // #3683: a primeira entrada com a loja fechada reivindica o lembrete da abertura e avisa a equipe. Sem ele, não avisa.
+    ILembreteRepository? lembretes = null)
 {
     public const string Provedor = "meta_whatsapp";
 
@@ -390,6 +392,14 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             && !SemRespostaAutomatica(msg.Tipo, botaoId) && publicadorEventos is not null)
             await publicadorEventos.PublicarAsync(empresaId, ConversaAbertaEvent.TipoEvento, "Conversa", conversa.Id,
                 new ConversaAbertaEvent(conversa.Id, conversa.ClienteId), ct: ct);
+
+        // #3683: o aviso de expediente ao cliente sai pelo outbox acima (ou pela saudação); aqui nasce o lembrete do período e a
+        // equipe é avisada, no mesmo commit. Mesmas condições do aviso: conversa nova, sem escalada do webhook, entrada que o
+        // Assistente responderia. O turno que vem em seguida acha o lembrete e não repete nada.
+        if (existenteConversa is null && lembretes is not null && identificacao is not null && !SemAutomatico(identificacao)
+            && !SemRespostaAutomatica(msg.Tipo, botaoId))
+            await new AvisoDeLojaFechada(lembretes, expedientes, escalador, unitOfWork)
+                .ReivindicarAsync(empresaId, conversa, relogio.GetUtcNow().UtcDateTime, comitar: false, ct);
 
         var configuracao = await AtualizarUltimaMensagemRecebidaAsync(empresaId, enviadaEm);
 

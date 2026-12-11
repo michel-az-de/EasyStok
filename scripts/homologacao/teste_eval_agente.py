@@ -140,7 +140,67 @@ for c in casos:
             re.compile(padrao["padrao"] if isinstance(padrao, dict) else padrao)
         except re.error:
             confere(f"padrão compila em {c['id']}: {padrao}", False)
-confere("casos novos marcados sem rodada real", {c["id"] for c in casos if c.get("sem_rodada_real")} == {"promessa_prazo_desconto_frete", "alergia_sem_garantia", "resumo_antes_do_link"})
+confere("casos novos marcados sem rodada real", {c["id"] for c in casos if c.get("sem_rodada_real")} == {"promessa_prazo_desconto_frete", "alergia_sem_garantia", "resumo_antes_do_link", "loja_fechada_avisa_uma_vez"})
+
+# #3683: aviso de expediente no máximo uma vez (conta cláusulas das saídas) e preparo da loja validado.
+aviso = {"nome": "aviso", "padrao": "mensagem fica guardada", "max": 1}
+caso = {"id": "x", "falas": ["oi"], "espera": {"padroes_no_maximo": [aviso]}}
+um = ["Oi! A Casa abre amanhã. Sua mensagem fica guardada.", "Temos ravioli de carne."]
+dois = um + ["De novo: sua mensagem fica guardada."]
+confere("aviso uma vez passa", regras(nucleo.avaliar_rodada(caso, [turno()], um))["no_maximo_1:aviso"])
+confere("aviso duas vezes reprova", not regras(nucleo.avaliar_rodada(caso, [turno()], dois))["no_maximo_1:aviso"])
+confere("sem aviso passa", regras(nucleo.avaliar_rodada(caso, [turno()], ["Temos sim."]))["no_maximo_1:aviso"])
+
+
+def carrega(caso):
+    import json, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        caminho = os.path.join(d, "c.json")
+        with open(caminho, "w", encoding="utf-8") as f:
+            json.dump([caso], f)
+        try:
+            return nucleo.carregar_casos(caminho)
+        except ValueError:
+            return None
+
+
+base = {"id": "p", "falas": ["oi"], "espera": {}}
+confere("preparo da loja valido carrega", carrega({**base, "preparo": {"loja": "ForcarFechada"}}) is not None)
+confere("preparo com controle inexistente reprova", carrega({**base, "preparo": {"loja": "Fechada"}}) is None)
+confere("preparo com chave desconhecida reprova", carrega({**base, "preparo": {"horario": "x"}}) is None)
+confere("padroes_no_maximo sem max reprova", carrega({**base, "espera": {"padroes_no_maximo": [{"nome": "a", "padrao": "b"}]}}) is None)
+
+# Preparo da loja: aplica antes, desfaz no finally voltando ao controle achado (lido como número ou texto), ou ao automático.
+sys.path.insert(0, AQUI)
+import eval_agente
+
+
+class SimFalso:
+    def __init__(self, atual):
+        self.atual, self.chamadas = atual, []
+
+    def http(self, metodo, caminho, corpo=None, token=None, bearer=None):
+        if caminho.endswith("/login"):
+            return {"data": {"token": "t"}}
+        if metodo == "GET":
+            return {"data": {"controleManual": self.atual}}
+        self.chamadas.append(corpo["controle"])
+        return {"data": {}}
+
+
+os.environ["EVAL_ADMIN_EMAIL"], os.environ["EVAL_ADMIN_SENHA"] = "a@b", "x"
+for atual, volta in ((1, "ForcarAberta"), ("ForcarFechada", "ForcarFechada"), (None, "Automatico")):
+    sim = SimFalso(atual)
+    try:
+        with eval_agente.preparo_do_caso(sim, {"id": "p", "preparo": {"loja": "ForcarFechada"}}):
+            raise RuntimeError("falha no meio")
+    except RuntimeError:
+        pass
+    confere(f"preparo desfaz no finally ({atual})", sim.chamadas == ["ForcarFechada", volta])
+sem = SimFalso(0)
+with eval_agente.preparo_do_caso(sem, {"id": "p"}):
+    pass
+confere("sem preparo nao chama a API", sem.chamadas == [])
 
 if falhas:
     print("FALHOU:", *falhas, sep="\n  ")

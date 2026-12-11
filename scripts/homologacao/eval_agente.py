@@ -2,7 +2,7 @@
 asserção determinística (eval/nucleo.py) e grava o resultado. Rode ANTES de trocar modelo, prompt, ferramenta, guarda ou limite.
 Uso: python scripts/homologacao/eval_agente.py [--k 3] [--casos id1,id2] [--minimo 0.8] [--saida caminho.json]
 Pré-requisitos: os da bancada (README.md): Docker, API em 18510, Meta falsa, proxy do modelo e FW_KEY. Sai com 0 se o eval ficou verde."""
-import argparse, json, os, sys, time
+import argparse, contextlib, json, os, sys, time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SEGREDO_META = os.path.join(os.path.expanduser("~"), ".easystok", "meta-appsecret-teste-local")
@@ -29,6 +29,38 @@ def ler_turnos(sim, tel):
         turnos.append({"desfecho": int(desfecho), "motivo": motivo or None, "tokens_entrada": int(entrada), "tokens_saida": int(saida),
                        "tokens_cache_lido": int(cache), "ferramentas": [{"nome": f["nome"], "ok": f["ok"]} for f in json.loads(ferramentas)]})
     return turnos
+
+
+def _controle_da_loja(sim, token):
+    """Nome do controle atual lido da API (a resposta traz o enum como texto ou número), ou None se não deu para ler."""
+    dado = sim.http("GET", "/api/atendimento/expediente", bearer=token).get("data") or {}
+    valor = dado.get("controleManual")
+    return nucleo.CONTROLES_DA_LOJA[valor] if isinstance(valor, int) and 0 <= valor < 3 else valor if valor in nucleo.CONTROLES_DA_LOJA else None
+
+
+@contextlib.contextmanager
+def preparo_do_caso(sim, caso):
+    """Aplica o preparo do caso (hoje só a loja) antes das falas e desfaz no finally: volta ao controle que achou, senão ao automático.
+    Pede login de Admin (só ele devolve a loja ao automático): EVAL_ADMIN_EMAIL e EVAL_ADMIN_SENHA da bancada."""
+    loja = caso.get("preparo", {}).get("loja")
+    if not loja:
+        yield
+        return
+    email, senha = os.environ.get("EVAL_ADMIN_EMAIL"), os.environ.get("EVAL_ADMIN_SENHA")
+    if not (email and senha):
+        raise SystemExit(f"Caso {caso['id']} pede preparo da loja: defina EVAL_ADMIN_EMAIL e EVAL_ADMIN_SENHA (Admin da bancada).")
+    token = sim.http("POST", "/api/auth/login", {"email": email, "senha": senha})["data"]["token"]
+
+    def definir(controle):
+        sim.http("POST", "/api/atendimento/expediente/controle",
+                 {"controle": controle, "justificativa": f"Preparo do eval ({caso['id']})"}, bearer=token)
+
+    anterior = _controle_da_loja(sim, token) or "Automatico"
+    definir(loja)
+    try:
+        yield
+    finally:
+        definir(anterior)
 
 
 def rodar_caso(sim, caso, sequencia):
@@ -64,9 +96,10 @@ def main():
     agregados, sequencia = [], 0
     for caso in casos:
         rodadas = []
-        for _ in range(args.k):
-            sequencia += 1
-            rodadas.append(rodar_caso(sim, caso, sequencia))
+        with preparo_do_caso(sim, caso):
+            for _ in range(args.k):
+                sequencia += 1
+                rodadas.append(rodar_caso(sim, caso, sequencia))
         agregado = nucleo.agregar(caso, rodadas)
         agregados.append(agregado)
         print(f"{caso['id']}{' [sem rodada real, fora do veredito]' if agregado['sem_rodada_real'] else ''}: {agregado['aprovadas']}/{agregado['rodadas']} entrada mediana={agregado['entrada_mediana']} "
