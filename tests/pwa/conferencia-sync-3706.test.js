@@ -169,6 +169,38 @@ module.exports = function ({ test, sandbox, assert }) {
     });
   });
 
+  test('#3735 conferir: depois de falha (500, 401, fila nova antes do POST) nao insiste em 10 min e volta depois', async () => {
+    const cenarios = [
+      ['500 no GET', c => { c.cfg.resumo = () => resp({}, 500); }],
+      ['401 no GET', c => { c.cfg.resumo = () => resp({}, 401); }],
+      ['fila nova entre GET e POST', c => { c.cfg.resumo = () => { I().saveQueue([{ id: 'q', type: 'order.create', payload: {} }]); return resp({ inicioDaJanela: INICIO, tipos: [] }); }; }],
+    ];
+    for (const [nome, prep] of cenarios) {
+      await ambiente(async (c) => {
+        prep(c);
+        assert.strictEqual(await S().conferir(), null, nome);
+        const n = c.rede().length;
+        assert.ok(n >= 1, nome + ': a primeira tentativa foi a rede');
+        I().saveQueue([]);
+        c.cfg.resumo = () => resp({ inicioDaJanela: INICIO, tipos: [] });
+        assert.strictEqual(await S().conferir(), null, nome + ': dentro de 10 min');
+        assert.strictEqual(c.rede().length, n, nome + ': sem rede dentro de 10 min');
+        sandbox.localStorage.setItem('cdb-conferencia-em', String(Date.now() - 11 * 60000));
+        assert.ok(await S().conferir(), nome + ': passados 10 min volta a chamar');
+        assert.ok(c.rede().length > n, nome);
+      });
+    }
+  });
+
+  test('#3735 inicioDaJanelaEmMs: primeiro ms inteiro >= instante do servidor; invalido e NaN', () => {
+    const base = Date.parse('2026-11-11T12:00:00.000Z');
+    assert.strictEqual(I().inicioDaJanelaEmMs('2026-11-11T12:00:00.1234567Z') - base, 124);
+    assert.strictEqual(I().inicioDaJanelaEmMs('2026-11-11T12:00:00.1230000Z') - base, 123);
+    assert.strictEqual(I().inicioDaJanelaEmMs('2026-11-11T12:00:00.123Z') - base, 123);
+    assert.strictEqual(I().inicioDaJanelaEmMs('2026-11-11T12:00:00Z') - base, 0);
+    for (const ruim of ['lixo', '', null, undefined, 5]) assert.ok(Number.isNaN(I().inicioDaJanelaEmMs(ruim)), String(ruim));
+  });
+
   // ---- gancho no pull ----
   async function ciclo(resumoFalha) {
     let r;

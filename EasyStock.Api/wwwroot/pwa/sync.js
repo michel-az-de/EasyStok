@@ -1282,6 +1282,13 @@
   }
 
   // Dado de demonstração (marca demo + prefixo 'demo-', como isDemoRecord do app) não existe no servidor.
+  // Primeiro milissegundo inteiro >= ao instante do servidor (Date.parse trunca as 7 casas); NaN se invalido.
+  function inicioDaJanelaEmMs(texto) {
+    const ms = typeof texto === 'string' ? Date.parse(texto) : NaN;
+    if (!Number.isFinite(ms)) return NaN;
+    const m = /\.(\d+)/.exec(texto);
+    return m && /[1-9]/.test(m[1].slice(3)) ? ms + 1 : ms;
+  }
   function _ehDemo(r) { return r.demo === true && String(r.id).startsWith('demo-'); }
   function idsParaConferir(state, inicioMs) {
     const lista = v => (Array.isArray(v) ? v : []).filter(r => r && r.id != null && !_ehDemo(r));
@@ -1320,7 +1327,7 @@
       if (!r1.ok) return null;
       const dados = await r1.json();
       const inicioDaJanela = dados && dados.inicioDaJanela;
-      const inicioMs = typeof inicioDaJanela === 'string' ? Date.parse(inicioDaJanela) : NaN;
+      const inicioMs = inicioDaJanelaEmMs(inicioDaJanela);
       if (!Number.isFinite(inicioMs)) return null;
       const state = window.cdbApp && window.cdbApp.getState && window.cdbApp.getState();
       if (!state) return null;
@@ -3469,7 +3476,7 @@
     // do contrato publico — uso em UI deve ser raro/justificado.
     conferir, versoesDoAparelho,
     _internal: {
-      resumirIds, idsParaConferir, heartbeatSeVencido, sendHeartbeat, versoesDoAparelho, // #3735
+      resumirIds, idsParaConferir, inicioDaJanelaEmMs, heartbeatSeVencido, sendHeartbeat, versoesDoAparelho, // #3735
       saveQueue, setPullDeferred: v => { _pullDeferred = !!v; }, pairingInvalid: () => _pairingInvalid,
       setPairingInvalid: v => { _pairingInvalid = !!v; }, setLastPullAt: v => { _lastPullAt = v; },
       setLastHeartbeatAt: v => { _lastHeartbeatAt = v; },
