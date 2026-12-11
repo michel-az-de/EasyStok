@@ -24,7 +24,7 @@ module.exports = function ({ test, sandbox, assert }) {
     }
     assert.strictEqual((await I().resumirIds(['b', 'a'])).resumo, (await I().resumirIds(['a', 'b'])).resumo);
     assert.notStrictEqual((await I().resumirIds(['A'])).resumo, (await I().resumirIds(['a'])).resumo);
-    assert.strictEqual((await I().resumirIds([])).resumo, 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+    assert.strictEqual((await I().resumirIds([])).resumo, require('crypto').createHash('sha256').update('').digest('hex'));
   });
 
   test('#3735 idsParaConferir: exclui cancelado, fora da janela e demonstracao; borda inclusiva; factAt nulo usa createdAt', () => {
