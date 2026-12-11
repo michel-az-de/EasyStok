@@ -64,6 +64,7 @@ const ICONE_DO_CONSOLE = {
   'configuracoes/impressao': 'printer',
   'configuracoes/usuarios': 'usuarios',
   'configuracoes/auditoria': 'historico',
+  'configuracoes/aparelhos': 'phone',
 }
 
 export const CHAVES_DE_MARCA = Object.keys(MARCA_DO_CONSOLE)

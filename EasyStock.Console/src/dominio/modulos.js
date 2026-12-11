@@ -144,6 +144,8 @@ export const MODULOS = [
       // #1753 (M7.2): quem tem acesso à casa e o histórico de acesso (só modo API, só a dona).
       { id: 'usuarios', rotulo: 'Usuários', tipo: TELA_AJUSTE, aba: 'usuarios', soApi: true },
       { id: 'auditoria', rotulo: 'Histórico de acesso', tipo: TELA_AJUSTE, aba: 'auditoria', soApi: true },
+      // #3717: estado de sincronismo de cada aparelho, só leitura. `GET api/mobile/devices` é da policy Gerente.
+      { id: 'aparelhos', rotulo: 'Aparelhos', tipo: TELA_AJUSTE, aba: 'aparelhos', soApi: true, acao: 'verAparelhos' },
     ],
   },
   {
@@ -182,6 +184,8 @@ const PODE_NA_TELA = {
   verCentrosCusto: verContas,
   // #2813: `GET api/mobile/legacy-import/fechamentos` é da policy Gerente e não tem módulo (ModulosConvention). Até o servidor
   // mandar `verFechamentosLegados`, vale a gerência da loja (`controlarLoja`, mesmo nível Gerente), como em `podeEditarAutomacoes`.
+  // #3717: `GET api/mobile/devices` também é da policy Gerente: mesma regra, até o servidor mandar `verAparelhos`.
+  verAparelhos: (acoes) => (acoes?.verAparelhos ?? acoes?.controlarLoja) === true,
   verFechamentosLegados: (acoes) => (acoes?.verFechamentosLegados ?? acoes?.controlarLoja) === true,
 }
 const podeNaTela = (tela, { fonteApi, acoes }) => !tela.acao || !fonteApi || !acoes || PODE_NA_TELA[tela.acao]?.(acoes) === true
