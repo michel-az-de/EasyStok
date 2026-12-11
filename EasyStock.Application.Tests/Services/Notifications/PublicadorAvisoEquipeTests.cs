@@ -35,4 +35,17 @@ public class PublicadorAvisoEquipeTests
 
         Campo("problema").Should().Be("Pagamento recusado");
     }
+
+    [Theory]
+    [InlineData("av:abc:1:2:eq")]
+    [InlineData(null)]
+    public async Task AtencaoNoAtendimento_RepassaAChaveDeDeduplicacaoComoCorrelacaoDoEvento(string? chave)
+    {
+        // #3682: o aviso repetido na janela usa a mesma chave; sem chave (escalada) o evento nasce sem correlação própria.
+        await new PublicadorAvisoEquipe(_notificador).AtencaoNoAtendimentoAsync(Guid.NewGuid(), Guid.NewGuid(), "Teste", "pediu desconto", default, chave);
+
+        var chamada = _notificador.ReceivedCalls()
+            .Single(c => c.GetMethodInfo().Name == nameof(INotificadorService.EnfileirarEventoAsync));
+        chamada.GetArguments().Should().Contain(chave is null ? [(object?)null] : [(object?)chave]);
+    }
 }

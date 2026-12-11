@@ -17,7 +17,8 @@ public sealed class EscalarParaDonaFerramenta(IEscaladorConversa escalador) : IF
     public string Nome => "escalar_para_dona";
 
     public string Descricao =>
-        "Passa a conversa para a dona. Depois disso você não responde mais nesta conversa. " +
+        "Passa a conversa para a dona. Depois disso você não responde mais nesta conversa, " +
+        "exceto em duvida_produto e outro: a dona só é avisada e você segue atendendo. " +
         "O sistema manda a mensagem ao cliente: não escreva outra.";
 
     public string SchemaJson =>
@@ -28,10 +29,19 @@ public sealed class EscalarParaDonaFerramenta(IEscaladorConversa escalador) : IF
         var motivo = FerramentaJson.LerTexto(entrada, "motivo") ?? "pedido do agente";
         // Ausente ou inválida cai em "outro": o turno não quebra por categoria mal escrita.
         var valor = FerramentaJson.LerTexto(entrada, "categoria");
-        await escalador.EscalarAsync(contexto.EmpresaId, contexto.Conversa, motivo, contexto.Agora, ct);
+        var categoria = Array.Find(Categorias, c => c.Valor == valor) is { Valor: not null } achada
+            ? achada.Categoria : CategoriaEscalada.Outro;
+        // #3682: dúvida de produto e "outro" só avisam a equipe e o atendimento segue; o resto para o Assistente.
+        var segue = categoria is CategoriaEscalada.DuvidaProduto or CategoriaEscalada.Outro;
+        if (segue)
+        {
+            await escalador.AvisarOuPararAsync(contexto.EmpresaId, contexto.Conversa, motivo, contexto.Agora, ct, categoria.ToString());
+            contexto.RegistrarAviso();
+        }
+        else
+            await escalador.EscalarAsync(contexto.EmpresaId, contexto.Conversa, motivo, contexto.Agora, ct);
         // Só depois de escalar: se a escalada falhar, o caminho de falha não herda a categoria.
-        contexto.RegistrarCategoriaEscalada(Array.Find(Categorias, c => c.Valor == valor) is { Valor: not null } achada
-            ? achada.Categoria : CategoriaEscalada.Outro);
-        return FerramentaJson.Serializar(new { escalado = true });
+        contexto.RegistrarCategoriaEscalada(categoria);
+        return FerramentaJson.Serializar(new { escalado = contexto.Conversa.Situacao != SituacaoConversa.Automatica });
     }
 }

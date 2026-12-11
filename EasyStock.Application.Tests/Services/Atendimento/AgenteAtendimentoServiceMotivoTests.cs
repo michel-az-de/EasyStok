@@ -156,6 +156,9 @@ public partial class AgenteAtendimentoServiceTests
         await CriarServico(janelas).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         TurnoGravado().Motivo.Should().Be(MotivoDoTurno.Menu);
+        // #3682: o menu que não sai avisa a equipe e o Assistente segue (o disjuntor decide a parada); não escala direto.
+        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>(), MotivoDoTurno.Menu);
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
     }
 
     [Fact]
@@ -377,7 +380,7 @@ public partial class AgenteAtendimentoServiceTests
         _situacaoNoBanco = SituacaoConversa.Automatica;
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
             .Do(_ => _conversa.Escalar(Agora, "x"));
-        var entrada = JsonSerializer.SerializeToElement(new { motivo = "cliente Maria quer devolver R$ 59 da lasanha" });
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "cliente Maria quer devolver R$ 59 da lasanha", categoria = "reclamacao" });
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
             [new BlocoUsoFerramentaLlm("esc", "escalar_para_dona", entrada)], 1, 1));
 

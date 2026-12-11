@@ -65,7 +65,8 @@ public sealed class ProcessarTurnoAgenteUseCase(
             var conversa = await conversaRepository.ObterPorIdAsync(job.EmpresaId, job.ConversaId, ct);
             if (conversa is not { Situacao: SituacaoConversa.Automatica }) return ResultadoTurnoAgente.Ignorado;
 
-            await escalador.EscalarAsync(job.EmpresaId, conversa, MotivoFalhaDoTurno, DateTime.UtcNow, ct);
+            // #3682: o turno que lançou não envia nada ao cliente; só avisa a equipe (e para no segundo aviso seguido).
+            await escalador.AvisarOuPararAsync(job.EmpresaId, conversa, MotivoFalhaDoTurno, DateTime.UtcNow, ct, "excecao");
             await unitOfWork.CommitAsync();
             return new ResultadoTurnoAgente(ChamouLlm: false, Respondeu: false, Escalou: true);
         }

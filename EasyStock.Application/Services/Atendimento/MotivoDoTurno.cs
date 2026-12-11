@@ -33,6 +33,10 @@ public static class MotivoDoTurno
         [LogsDoAssistente.CategoriaFerramentaFalhou] = "guarda:ferramenta_falhou",
     };
 
+    /// <summary>#3682: os motivos que avisam a equipe e seguem (guarda, iterações, menu e falha transitória do modelo); o resto para o Assistente.</summary>
+    public static bool AvisaESegue(string? codigo) =>
+        codigo is Iteracoes or Menu or FalhaLlm || codigo?.StartsWith("guarda:", StringComparison.Ordinal) == true;
+
     public static string DoPortao(string codigoDoPortao) => "portao:" + codigoDoPortao;
 
     /// <param name="categoria">Saída de <see cref="LogsDoAssistente.CategoriaDaGuarda"/>.</param>

@@ -40,7 +40,7 @@ public partial class AgenteAtendimentoServiceTests
         LojaLigada(nomeDona: "Michele");
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
             .Do(_ => _conversa.Escalar(Agora, "quer falar com gente"));
-        var entrada = JsonSerializer.SerializeToElement(new { motivo = "quer falar com gente" });
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "quer falar com gente", categoria = "reclamacao" });
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
             [new BlocoUsoFerramentaLlm("esc", "escalar_para_dona", entrada)], 1, 1));
 
@@ -64,7 +64,7 @@ public partial class AgenteAtendimentoServiceTests
         LojaLigada(nomeDona: "Michele");
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), noite, Arg.Any<CancellationToken>()))
             .Do(_ => _conversa.Escalar(noite, "quer falar com gente"));
-        var entrada = JsonSerializer.SerializeToElement(new { motivo = "quer falar com gente" });
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "quer falar com gente", categoria = "reclamacao" });
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
             [new BlocoUsoFerramentaLlm("esc", "escalar_para_dona", entrada)], 1, 1));
 

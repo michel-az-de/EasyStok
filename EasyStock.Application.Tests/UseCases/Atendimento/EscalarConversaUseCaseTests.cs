@@ -139,4 +139,107 @@ public class EscalarConversaUseCaseTests
             TipoEventoNotificacao.ConversaEscalada, _empresaId, Arg.Any<string>(), conversa.Id, Arg.Any<CancellationToken>(),
             Arg.Any<string?>());
     }
+
+    // #3682: avisar e seguir. O Push e o WhatsApp saem como na escalada; a conversa não muda de situação nem de responsável.
+    private EscalarConversaUseCase UseCaseDoAviso(IEventoNotificacaoRepository? eventos = null, ITurnoAgenteRepository? turnos = null) =>
+        new(_conversaRepository, _notificador, _eventPublisher, equipe: null, turnos: turnos, eventos: eventos);
+
+    private static ITurnoAgenteRepository TurnoAnterior(DesfechoTurnoAgente? desfecho)
+    {
+        var turnos = Substitute.For<ITurnoAgenteRepository>();
+        IReadOnlyList<TurnoAgenteLido> itens = desfecho is null ? [] :
+            [new TurnoAgenteLido(Guid.NewGuid(), Guid.NewGuid(), Agora, "m", 0, 0, 0, null, [], 0, desfecho.Value, 0, null, null)];
+        turnos.ListarAsync(default, default!, default).ReturnsForAnyArgs(new PaginaTurnosAgente(itens, itens.Count));
+        return turnos;
+    }
+
+    [Fact]
+    public async Task Avisar_AvisaAEquipeNosDoisCanaisENaoMudaSituacaoNemResponsavel()
+    {
+        var conversa = NovaConversa();
+        var responsavel = conversa.AssumidaPorUsuarioId;
+
+        await UseCaseDoAviso().AvisarAsync(_empresaId, conversa, "a guarda barrou a resposta", Agora, categoria: "guarda:valor");
+
+        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
+        conversa.AssumidaPorUsuarioId.Should().Be(responsavel);
+        await _notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.ConversaEscalada, _empresaId,
+            Arg.Any<string>(), conversa.Id, Arg.Any<CancellationToken>(), Arg.Is<string?>(c => c != null));
+        await _notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.AvisoEquipeAtencaoAtendimento, _empresaId,
+            Arg.Any<string>(), conversa.Id, Arg.Any<CancellationToken>(), Arg.Is<string?>(c => c != null));
+        await _eventPublisher.Received(1).PublicarAsync("conversa.escalada", _empresaId, Arg.Any<object>(), Arg.Any<CancellationToken>());
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.Texto!.StartsWith(EscalarConversaUseCase.PrefixoAviso)), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Avisar_MesmaConversaECategoriaNaJanela_UsaAMesmaChaveNasDuasFilas_EForaDelaMuda()
+    {
+        var conversa = NovaConversa();
+        var uc = UseCaseDoAviso();
+
+        await uc.AvisarAsync(_empresaId, conversa, "m1", Agora, categoria: "iteracoes");
+        await uc.AvisarAsync(_empresaId, conversa, "m2", Agora.AddMinutes(9), categoria: "iteracoes");
+        await uc.AvisarAsync(_empresaId, conversa, "m3", Agora.AddMinutes(25), categoria: "iteracoes");
+
+        var chaves = _notificador.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(INotificadorService.EnfileirarEventoAsync))
+            .GroupBy(c => (TipoEventoNotificacao)c.GetArguments()[0]!)
+            .ToDictionary(g => g.Key, g => g.Select(c => (string)c.GetArguments()[5]!).ToList());
+        foreach (var tipo in new[] { TipoEventoNotificacao.ConversaEscalada, TipoEventoNotificacao.AvisoEquipeAtencaoAtendimento })
+        {
+            chaves[tipo].Should().HaveCount(3);
+            chaves[tipo][0].Should().Be(chaves[tipo][1]).And.NotBe(chaves[tipo][2]);
+            // O CorrelationId é varchar(64) com índice único por empresa.
+            chaves[tipo].Should().OnlyContain(c => c.Length <= 64);
+        }
+        // Chave igual nas duas filas quebraria o índice único no commit do turno.
+        chaves[TipoEventoNotificacao.ConversaEscalada][0]
+            .Should().NotBe(chaves[TipoEventoNotificacao.AvisoEquipeAtencaoAtendimento][0]);
+    }
+
+    [Fact]
+    public async Task Avisar_ChaveJaEnfileirada_NaoRepeteNenhumaDasFilas()
+    {
+        var conversa = NovaConversa();
+        var eventos = Substitute.For<IEventoNotificacaoRepository>();
+        eventos.ExisteCorrelacaoAsync(default, default!, default).ReturnsForAnyArgs(true);
+
+        await UseCaseDoAviso(eventos).AvisarAsync(_empresaId, conversa, "repetido", Agora, categoria: "menu");
+
+        await _notificador.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!, default, default, default);
+        await _conversaRepository.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task AvisarOuParar_TurnoAnteriorNaoTerminouEmAviso_AvisaESegue()
+    {
+        var conversa = NovaConversa();
+
+        await UseCaseDoAviso(turnos: TurnoAnterior(DesfechoTurnoAgente.Respondeu)).AvisarOuPararAsync(_empresaId, conversa, "iteracoes", Agora);
+
+        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
+    }
+
+    [Fact]
+    public async Task AvisarOuParar_PrimeiroTurnoDaConversa_AvisaESegue()
+    {
+        var conversa = NovaConversa();
+
+        await UseCaseDoAviso(turnos: TurnoAnterior(null)).AvisarOuPararAsync(_empresaId, conversa, "iteracoes", Agora);
+
+        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
+    }
+
+    // Disjuntor: dois turnos seguidos de aviso (o anterior gravou Escalou) param o Assistente.
+    [Fact]
+    public async Task AvisarOuParar_TurnoAnteriorJaAvisou_ParaOAssistente()
+    {
+        var conversa = NovaConversa();
+
+        await UseCaseDoAviso(turnos: TurnoAnterior(DesfechoTurnoAgente.Escalou)).AvisarOuPararAsync(_empresaId, conversa, "iteracoes", Agora);
+
+        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Texto!.StartsWith(EscalarConversaUseCase.PrefixoMotivo)), Arg.Any<CancellationToken>());
+    }
 }

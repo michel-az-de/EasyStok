@@ -258,7 +258,7 @@ public partial class AgenteAtendimentoServiceTests
         _pedidos.GetByIdWithDetailsAsync(_empresaId, pedido.Id).Returns(pedido);
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
             .Do(_ => _conversa.Escalar(Agora, "quer falar com a dona"));
-        var entrada = JsonSerializer.SerializeToElement(new { motivo = "quer falar com a dona" });
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "quer falar com a dona", categoria = "reclamacao" });
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(
             UsoFerramenta("criar_pedido"),
             new RespostaLlm(RespostaLlm.StopToolUse, [new BlocoUsoFerramentaLlm("esc", "escalar_para_dona", entrada)], 1, 1));
@@ -285,7 +285,7 @@ public partial class AgenteAtendimentoServiceTests
         await servico.ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, "Confira o resumo que te mandei.", Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>());
+        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>(), Arg.Any<string?>());
         saidas.Should().NotContain(m => m.TipoConteudo == TipoConteudoMensagem.Imagem);
         TurnoGravado().Desfecho.Should().Be(DesfechoTurnoAgente.Escalou);
     }

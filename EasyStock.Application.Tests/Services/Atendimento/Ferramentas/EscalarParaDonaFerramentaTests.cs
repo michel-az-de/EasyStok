@@ -38,18 +38,16 @@ public class EscalarParaDonaFerramentaTests
     [InlineData("inventada", CategoriaEscalada.Outro)]
     [InlineData("", CategoriaEscalada.Outro)]
     [InlineData(null, CategoriaEscalada.Outro)]
-    public async Task Executar_RegistraACategoria_EAusenteOuInvalidaViraOutro_EEscalaSempre(string? categoria, CategoriaEscalada esperada)
+    public async Task Executar_RegistraACategoria_EAusenteOuInvalidaViraOutro(string? categoria, CategoriaEscalada esperada)
     {
         var escalador = Substitute.For<IEscaladorConversa>();
         var conversa = Conversa.Abrir(Guid.NewGuid(), "5511999998888", DateTime.UtcNow);
         var contexto = new ContextoTurnoAgente(conversa.EmpresaId, conversa, DateTime.UtcNow);
         var entrada = JsonSerializer.SerializeToElement(new { motivo = "dúvida", categoria });
 
-        var retorno = await new EscalarParaDonaFerramenta(escalador).ExecutarAsync(contexto, entrada);
+        await new EscalarParaDonaFerramenta(escalador).ExecutarAsync(contexto, entrada);
 
         contexto.CategoriaEscalada.Should().Be(esperada);
-        retorno.Should().Contain("true");
-        await escalador.Received(1).EscalarAsync(conversa.EmpresaId, conversa, "dúvida", Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     // #3682: a escalada falhou; o caminho de falha do turno não pode herdar "cozinha".
@@ -61,11 +59,50 @@ public class EscalarParaDonaFerramentaTests
         var contexto = new ContextoTurnoAgente(conversa.EmpresaId, conversa, DateTime.UtcNow);
         escalador.EscalarAsync(default, default!, default!, default, default)
             .ReturnsForAnyArgs(Task.FromException(new InvalidOperationException("falhou")));
-        var entrada = JsonSerializer.SerializeToElement(new { motivo = "dúvida", categoria = "duvida_produto" });
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "dúvida", categoria = "dinheiro" });
 
         var executar = () => new EscalarParaDonaFerramenta(escalador).ExecutarAsync(contexto, entrada);
 
         await executar.Should().ThrowAsync<InvalidOperationException>();
         contexto.CategoriaEscalada.Should().BeNull();
+    }
+
+    // #3682: dúvida de produto e "outro" só avisam; o resto para o Assistente.
+    [Theory]
+    [InlineData("duvida_produto", "DuvidaProduto")]
+    [InlineData("outro", "Outro")]
+    [InlineData("inventada", "Outro")]
+    [InlineData(null, "Outro")]
+    public async Task Executar_DuvidaDeProdutoEOutro_AvisamESeguem(string? categoria, string esperada)
+    {
+        var escalador = Substitute.For<IEscaladorConversa>();
+        var conversa = Conversa.Abrir(Guid.NewGuid(), "5511999998888", DateTime.UtcNow);
+        var contexto = new ContextoTurnoAgente(conversa.EmpresaId, conversa, DateTime.UtcNow);
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "dúvida", categoria });
+
+        var retorno = await new EscalarParaDonaFerramenta(escalador).ExecutarAsync(contexto, entrada);
+
+        retorno.Should().Contain("false");
+        contexto.Avisou.Should().BeTrue();
+        await escalador.Received(1).AvisarOuPararAsync(conversa.EmpresaId, conversa, "dúvida", Arg.Any<DateTime>(), Arg.Any<CancellationToken>(), esperada);
+        await escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
+    }
+
+    [Theory]
+    [InlineData("pediu_pessoa")]
+    [InlineData("dinheiro")]
+    [InlineData("reclamacao")]
+    public async Task Executar_PediuPessoaDinheiroEReclamacao_ParamOAssistente(string categoria)
+    {
+        var escalador = Substitute.For<IEscaladorConversa>();
+        var conversa = Conversa.Abrir(Guid.NewGuid(), "5511999998888", DateTime.UtcNow);
+        var contexto = new ContextoTurnoAgente(conversa.EmpresaId, conversa, DateTime.UtcNow);
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "dúvida", categoria });
+
+        await new EscalarParaDonaFerramenta(escalador).ExecutarAsync(contexto, entrada);
+
+        contexto.Avisou.Should().BeFalse();
+        await escalador.Received(1).EscalarAsync(conversa.EmpresaId, conversa, "dúvida", Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+        await escalador.DidNotReceiveWithAnyArgs().AvisarOuPararAsync(default, default!, default!, default, default, default);
     }
 }

@@ -248,7 +248,6 @@ public partial class AgenteAtendimentoServiceTests
 
     // #3682: a variante curta também segue a categoria.
     [Theory]
-    [InlineData("duvida_produto", "Continuo verificando com a cozinha.")]
     [InlineData("dinheiro", "Continuo verificando isso para você.")]
     public async Task Retomada_VarianteCurtaSegueACategoria(string categoria, string esperado)
     {
@@ -271,7 +270,7 @@ public partial class AgenteAtendimentoServiceTests
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
             .Do(_ => _conversa.Escalar(Agora, "dúvida sobre o pedido"));
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
-            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "dúvida sobre o pedido", categoria }))], 1, 1));
+            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "dúvida sobre o pedido", categoria = categoria ?? "dinheiro" }))], 1, 1));
         return CriarServicoComRetomada(60, new EscalarParaDonaFerramenta(_escalador))
             .ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora, retomada: true);
     }
@@ -341,7 +340,7 @@ public partial class AgenteAtendimentoServiceTests
             .Do(_ => _conversa.Escalar(Agora, "cliente pediu uma pessoa"));
         _situacaoNoBanco = SituacaoConversa.Automatica;
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
-            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "cliente pediu uma pessoa" }))], 1, 1));
+            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "cliente pediu uma pessoa", categoria = "reclamacao" }))], 1, 1));
 
         await CriarServicoComRetomada(60, new EscalarParaDonaFerramenta(_escalador))
             .ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora, retomada: true);
@@ -568,8 +567,8 @@ public partial class AgenteAtendimentoServiceTests
         var resultado = await Retomar();
 
         resultado.Escalou.Should().BeTrue();
-        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa,
-            Arg.Is<string>(m => m.Contains("afirma frete combinado")), Agora, Arg.Any<CancellationToken>());
+        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, _conversa,
+            Arg.Is<string>(m => m.Contains("afirma frete combinado")), Agora, Arg.Any<CancellationToken>(), Arg.Any<string?>());
         await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, Arg.Is<string>(t => t.Contains("R$ 8,00")), Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 }

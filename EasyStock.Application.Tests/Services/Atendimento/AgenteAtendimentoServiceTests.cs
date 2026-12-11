@@ -418,8 +418,8 @@ public partial class AgenteAtendimentoServiceTests
         await _cloudClient.Received(1).EnviarTextoAsync(WaId, "Estou verificando isso para você.",
             Arg.Any<string?>(), Arg.Any<CancellationToken>());
         await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, fala, Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa, Arg.Is<string>(m => m.Contains(noMotivo)),
-            Agora, Arg.Any<CancellationToken>());
+        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, _conversa, Arg.Is<string>(m => m.Contains(noMotivo)),
+            Agora, Arg.Any<CancellationToken>(), Arg.Any<string?>());
     }
 
     [Theory]
@@ -481,7 +481,7 @@ public partial class AgenteAtendimentoServiceTests
         _situacaoNoBanco = SituacaoConversa.Automatica;
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
             .Do(_ => _conversa.Escalar(Agora, "conferência"));
-        var entrada = JsonSerializer.SerializeToElement(new { motivo = "conferência" });
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "conferência", categoria = "reclamacao" });
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
         [
             new BlocoUsoFerramentaLlm("consulta", "consultar_pedido", entrada),
@@ -517,8 +517,6 @@ public partial class AgenteAtendimentoServiceTests
     public async Task EncerramentoComPedidoVinculadoEncaminhaParaEquipeSemDespedidaOuRespostaLivre()
     {
         _situacaoNoBanco = SituacaoConversa.Automatica;
-        _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
-            .Do(_ => _conversa.Escalar(Agora, "pedido vinculado"));
         var pedidoId = Guid.NewGuid();
         _conversa.DefinirPedidoEmAndamento(pedidoId);
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(
@@ -535,7 +533,9 @@ public partial class AgenteAtendimentoServiceTests
         await _cloudClient.Received(1).EnviarTextoAsync(WaId,
             "Estou verificando isso para você.",
             Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        (await servico.ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora)).ChamouLlm.Should().BeFalse();
+        // #3682: a ferramenta recusada barra o texto e avisa a equipe; o Assistente segue na conversa.
+        _conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
+        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>(), Arg.Any<string?>());
     }
 
     [Theory]
@@ -815,7 +815,7 @@ public partial class AgenteAtendimentoServiceTests
         _configuracaoRepository.GetByEmpresaIdAsync(_empresaId).Returns(configuracao);
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
             .Do(_ => _conversa.Escalar(Agora, "quer falar com gente"));
-        var entrada = JsonSerializer.SerializeToElement(new { motivo = "quer falar com gente" });
+        var entrada = JsonSerializer.SerializeToElement(new { motivo = "quer falar com gente", categoria = "reclamacao" });
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
             [new BlocoUsoFerramentaLlm("esc", "escalar_para_dona", entrada)], 1, 1));
 
@@ -904,16 +904,15 @@ public partial class AgenteAtendimentoServiceTests
         // #1288: o timeout do HttpClient chega como TaskCanceledException com o ct do turno vivo.
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
             .Returns<RespostaLlm>(_ => throw new TaskCanceledException("timeout do HttpClient"));
-        _escalador.When(e => e.EscalarAsync(Arg.Any<Guid>(), Arg.Any<Conversa>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()))
-            .Do(ci => ci.Arg<Conversa>().Assumir(ci.Arg<DateTime>()));
 
         var resultado = await CriarServico().ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         resultado.ChamouLlm.Should().BeTrue();
         resultado.Escalou.Should().BeTrue();
-        _conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
-        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa,
-            Arg.Is<string>(m => m.Contains("falha ao chamar o LLM")), Agora, Arg.Any<CancellationToken>());
+        // #3682: falha transitória do modelo avisa e segue; o Assistente não cala.
+        _conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
+        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, _conversa,
+            Arg.Is<string>(m => m.Contains("falha ao chamar o LLM")), Agora, Arg.Any<CancellationToken>(), MotivoDoTurno.FalhaLlm);
         // #1791: a resposta é gravada logo depois do envio; o fim do turno faz o segundo commit.
         await _unitOfWork.Received(2).CommitAsync();
     }
@@ -1248,8 +1247,8 @@ public partial class AgenteAtendimentoServiceTests
         var resultado = await CriarServico(comanda).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         resultado.Escalou.Should().BeTrue();
-        await _escalador.Received(1).EscalarAsync(_empresaId, viva, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>());
-        await _escalador.DidNotReceive().EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, viva, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        await _escalador.DidNotReceive().AvisarOuPararAsync(_empresaId, _conversa, Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
     }
 
     // #3340 (R2I-10): a segunda comanda da volta devolve "já enviada" e não apaga o envio da primeira.
@@ -1515,7 +1514,7 @@ public partial class AgenteAtendimentoServiceTests
         _requisicoes.Should().HaveCount(AgenteAtendimentoService.MaximoIteracoes);
         var espera = "Estou verificando isso para você.";
         await _cloudClient.Received(1).EnviarTextoAsync(WaId, espera, Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>());
+        await _escalador.Received(1).AvisarOuPararAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>(), Arg.Any<string?>());
     }
 
     [Fact]
