@@ -219,9 +219,12 @@ public sealed class AgenteAtendimentoService(
         }
     }
 
-    /// <summary>#3722: o horário da loja; sem o repositório (fiação de teste) não há horário para decidir.</summary>
+    /// <summary>
+    /// #3722: o horário que a loja cadastrou. Sem cadastro não há horário para decidir e a retomada segue como antes;
+    /// o padrão de 08 a 22 h não serve aqui porque não diz quando a equipe responde.
+    /// </summary>
     private async Task<ExpedienteLoja?> CarregarExpedienteAsync(Guid empresaId, CancellationToken ct) =>
-        expedientes is null ? null : await expedientes.GetByEmpresaIdAsync(empresaId, ct) ?? ExpedienteLoja.CriarPadrao(empresaId);
+        expedientes is null ? null : await expedientes.GetByEmpresaIdAsync(empresaId, ct);
 
     /// <summary>
     /// #3068: devolve ao Assistente a conversa que a equipe deixou sem resposta além do prazo. Confere antes todos os
