@@ -22,7 +22,7 @@ public sealed record PeriodoFechado(bool LojaFechada, bool Nasceu, string? Mensa
 /// do Assistente, que conclui os efeitos (aviso à equipe e ao cliente) logo após ganhar, antes de chamar o modelo. Não cala o Assistente nem muda a situação da conversa.
 /// </summary>
 public sealed class AvisoDeLojaFechada(
-    ILembreteRepository lembretes, IExpedienteLojaRepository? expedientes, IEscaladorConversa escalador, IUnitOfWork unitOfWork)
+    ILembreteRepository lembretes, IExpedienteLojaRepository? expedientes, IEscaladorConversa escalador, IUnitOfWork unitOfWork, ILogger? logger = null)
 {
     /// <summary>Categoria estável do aviso à equipe: a janela de 10 minutos dele não separa o mesmo período.</summary>
     public const string Categoria = "loja_fechada";
@@ -78,8 +78,23 @@ public sealed class AvisoDeLojaFechada(
             }
         }
 
-        await escalador.AvisarAsync(empresaId, conversa, MotivoAvisoEquipe, agora, ct, Categoria);
-        if (comitar) await unitOfWork.CommitAsync();
+        if (!comitar)
+        {
+            await escalador.AvisarAsync(empresaId, conversa, MotivoAvisoEquipe, agora, ct, Categoria);
+            return new PeriodoFechado(true, true, mensagem);
+        }
+
+        // O lembrete já está gravado: falha no aviso à equipe vai ao log e não impede o aviso ao cliente.
+        try
+        {
+            await escalador.AvisarAsync(empresaId, conversa, MotivoAvisoEquipe, agora, ct, Categoria);
+            await unitOfWork.CommitAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            unitOfWork.DescartarAlteracoesPendentes();
+            logger?.LogWarning(ex, "Loja fechada: o aviso à equipe falhou na conversa {ConversaId}; o lembrete do período ficou gravado.", conversa.Id);
+        }
         return new PeriodoFechado(true, true, mensagem);
     }
 

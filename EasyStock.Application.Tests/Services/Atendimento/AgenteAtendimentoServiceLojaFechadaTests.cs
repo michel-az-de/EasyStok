@@ -143,12 +143,29 @@ public partial class AgenteAtendimentoServiceTests
     }
 
     [Fact]
+    public async Task FalhaNoAvisoAEquipe_NaoImpedeOAvisoAoCliente_ENaoDerrubaOTurno()
+    {
+        var loja = LojaDas10As18();
+        _escalador.When(e => e.AvisarAsync(Arg.Any<Guid>(), Arg.Any<Conversa>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>(), "loja_fechada"))
+            .Do(_ => throw new InvalidOperationException("banco fora"));
+
+        var resultado = await ServicoComLembretes().ProcessarTurnoAsync(_empresaId, _conversa.Id, NoitePassada);
+
+        resultado.ChamouLlm.Should().BeTrue("a falha no aviso à equipe não derruba o turno");
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, loja.MensagemParaCliente(NoitePassada)!, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void InstrucaoLojaFechada_NaoAfirmaQueOAvisoDizQuandoAbre_EMantemOAtendimento()
     {
-        var texto = GeracaoAgenteAtendimento.InstrucaoLojaFechada("aviso x");
+        var texto = GeracaoAgenteAtendimento.InstrucaoLojaFechada("aviso x", clienteJaRecebeu: true);
 
-        texto.Should().NotContain("diz quando abre").And.Contain("continua atendendo agora")
+        texto.Should().NotContain("diz quando abre").And.Contain("já recebeu este aviso").And.Contain("continua atendendo agora")
             .And.Contain("não invente horário de abertura");
+
+        // Aviso que não saiu (falha do canal): o modelo não ouve que o cliente já foi avisado.
+        GeracaoAgenteAtendimento.InstrucaoLojaFechada("aviso x", clienteJaRecebeu: false)
+            .Should().NotContain("já recebeu").And.Contain("não chegou ao cliente").And.Contain("aviso x");
     }
 
     [Fact]

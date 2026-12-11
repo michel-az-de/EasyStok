@@ -168,7 +168,7 @@ public sealed class AgenteAtendimentoService(
         // #3683: depois de todos os portões que barram e antes de qualquer outra alteração pendente do turno: a reivindicação
         // grava sozinha (a perda da corrida descarta só ela). O Assistente segue atendendo: nada aqui escala nem para o turno.
         var periodo = lembretes is null ? PeriodoFechado.LojaAberta
-            : await new AvisoDeLojaFechada(lembretes, expedientes, escalador, unitOfWork)
+            : await new AvisoDeLojaFechada(lembretes, expedientes, escalador, unitOfWork, logger)
                 .ReivindicarAsync(empresaId, conversa, agora, comitar: true, ct);
         var system = await GeracaoAgenteAtendimento.MontarSystemTurnoAsync(
             empresaId, configuracao, conversa, cliente, dados.Mensagens, agora, caderno, dossieUseCase, ct);
@@ -197,7 +197,7 @@ public sealed class AgenteAtendimentoService(
             modelos?.Value.DoTurno(configuracao.ModeloAgente), // S68: modelo da loja só se aprovado
             // #2862: data e dossiê fora do bloco cacheado. #3068: a orientação da retomada vai junto, só neste turno.
             systemVolatil: system.Volatil + (entradaRetomada is null ? string.Empty : RetomadaDoAssistente.Orientacao(prazoRetomada))
-                + (periodo.MensagemAoCliente is null ? string.Empty : "\n\n" + GeracaoAgenteAtendimento.InstrucaoLojaFechada(periodo.MensagemAoCliente))
+                + (periodo.MensagemAoCliente is null ? string.Empty : "\n\n" + GeracaoAgenteAtendimento.InstrucaoLojaFechada(periodo.MensagemAoCliente, avisoEnviado || !periodo.Nasceu))
                 + (fotoDoPrato.Length == 0 ? string.Empty : $"\n\nA foto de {fotoDoPrato} já foi enviada neste turno; não ofereça de novo."),
             turnoAgenteId: turnoId,
             // #3291 (R3): prazo do turno (relógio corrido, ferramentas incluídas) que só interrompe o modelo; ferramenta e envio terminam com o ct do serviço.
@@ -326,7 +326,6 @@ public sealed class AgenteAtendimentoService(
         }
     }
 
-    /// <summary>#3449: a foto é extra do turno. Falha no envio (Meta, CDN) vai ao log e o modelo responde do mesmo jeito.</summary>
     /// <summary>#3683: o aviso de expediente pelo caminho do canal, na proteção do turno. Falha não derruba o turno.</summary>
     private async Task<bool> EnviarAvisoDeLojaFechadaAsync(
         FinalizacaoDoTurno finalizacao, ProtecaoVinculoTurno protecao, GravacaoSaidaTurno gravacao, ContextoTurnoAgente contexto,
@@ -348,6 +347,7 @@ public sealed class AgenteAtendimentoService(
         }
     }
 
+    /// <summary>#3449: a foto é extra do turno. Falha no envio (Meta, CDN) vai ao log e o modelo responde do mesmo jeito.</summary>
     private async Task<string> FotoDoPratoAsync(
         EnviarFotoProdutoFerramenta foto, ContextoTurnoAgente contexto, ProtecaoVinculoTurno protecao, string? ultimaMensagem, CancellationToken ct)
     {
