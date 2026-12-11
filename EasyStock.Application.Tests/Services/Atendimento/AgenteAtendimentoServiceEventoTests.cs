@@ -79,6 +79,22 @@ public partial class AgenteAtendimentoServiceTests
     }
 
     [Fact]
+    public async Task EventoComAvisoDaFerramentaNoMesmoTurno_AindaParaOAssistente()
+    {
+        // #3682: escalar_para_dona em "outro" só avisa; o pedido de evento continua parando o Assistente.
+        PerguntaDoCliente("Orçamento pra evento de 50 pessoas");
+        var entrada = System.Text.Json.JsonSerializer.SerializeToElement(new { motivo = "evento", categoria = "outro" });
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(
+            new RespostaLlm(RespostaLlm.StopToolUse, [new BlocoUsoFerramentaLlm("esc", "escalar_para_dona", entrada)], 1, 1),
+            Texto("Consigo sim, fechado para sábado!"));
+
+        await CriarServico(new EscalarParaDonaFerramenta(_escalador)).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa, Arg.Is<string>(m => m.Contains(MotivoEvento)), Agora,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task VendaComumDepoisDeFalaDaEquipeNaoEBarrada()
     {
         PerguntaDoCliente("Orçamento pra evento de 50 pessoas");

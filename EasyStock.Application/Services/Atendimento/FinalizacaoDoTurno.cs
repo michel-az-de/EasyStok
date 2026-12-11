@@ -147,9 +147,11 @@ internal sealed class FinalizacaoDoTurno(
         }
 
         // #3682: guarda, iterações, menu e falha transitória avisam e seguem; a ferramenta já avisou, sem repetir.
-        if (motivoEscalada is not null && conversa.Situacao == SituacaoConversa.Automatica && !contexto.Avisou)
+        // O motivo que para o Assistente (evento, ferramenta que falhou) para mesmo depois do aviso da ferramenta.
+        var avisaESegue = MotivoDoTurno.AvisaESegue(codigoDoMotivo);
+        if (motivoEscalada is not null && conversa.Situacao == SituacaoConversa.Automatica && !(contexto.Avisou && avisaESegue))
         {
-            if (MotivoDoTurno.AvisaESegue(codigoDoMotivo))
+            if (avisaESegue)
                 await escalador.AvisarOuPararAsync(empresaId, conversa, motivoEscalada, agora, ct, codigoDoMotivo);
             else
                 await escalador.EscalarAsync(empresaId, conversa, motivoEscalada, agora, ct);
