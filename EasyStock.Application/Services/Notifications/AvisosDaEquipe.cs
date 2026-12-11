@@ -46,13 +46,13 @@ public sealed class PublicadorAvisoEquipe(INotificadorService notificador)
     private static readonly CultureInfo PtBr = new("pt-BR");
 
     public Task AtencaoNoAtendimentoAsync(
-        Guid empresaId, Guid conversaId, string? cliente, string motivo, CancellationToken ct = default) =>
+        Guid empresaId, Guid conversaId, string? cliente, string motivo, CancellationToken ct = default, string? chave = null) =>
         EnfileirarAsync(AvisosDaEquipe.AtencaoNoAtendimento, empresaId, conversaId, new Dictionary<string, string?>
         {
             ["conversaId"] = conversaId.ToString(),
             ["cliente"] = cliente,
             ["motivo"] = SemPontoFinal(motivo),
-        }, chave: null, ct);
+        }, chave, ct);
 
     /// <param name="aReceber">
     /// #3002: quanto falta receber do pedido que entrou na fila sem pagar. Sem valor, a chave não vai no payload e o

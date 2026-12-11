@@ -146,10 +146,18 @@ internal sealed class FinalizacaoDoTurno(
             }
         }
 
-        if (motivoEscalada is not null && conversa.Situacao == SituacaoConversa.Automatica)
-            await escalador.EscalarAsync(empresaId, conversa, motivoEscalada, agora, ct);
+        // #3682: guarda, iterações, menu e falha transitória avisam e seguem; a ferramenta já avisou, sem repetir.
+        // O motivo que para o Assistente (evento, ferramenta que falhou) para mesmo depois do aviso da ferramenta.
+        var avisaESegue = MotivoDoTurno.AvisaESegue(codigoDoMotivo);
+        if (motivoEscalada is not null && conversa.Situacao == SituacaoConversa.Automatica && !(contexto.Avisou && avisaESegue))
+        {
+            if (avisaESegue)
+                await escalador.AvisarOuPararAsync(empresaId, conversa, motivoEscalada, agora, ct, codigoDoMotivo);
+            else
+                await escalador.EscalarAsync(empresaId, conversa, motivoEscalada, agora, ct);
+        }
 
-        var escalou = motivoEscalada is not null || conversa.Situacao == SituacaoConversa.Assumida;
+        var escalou = motivoEscalada is not null || conversa.Situacao == SituacaoConversa.Assumida || contexto.Avisou;
         // Escalou sem codigo de falha, guarda, iteracao ou menu: foi o modelo, pela ferramenta escalar_para_dona.
         await RegistrarAsync(turno, geracao.Consumo?.FalhaLlm == true ? DesfechoTurnoAgente.Erro
             : escalou ? DesfechoTurnoAgente.Escalou : DesfechoTurnoAgente.Respondeu,

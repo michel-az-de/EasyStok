@@ -83,4 +83,18 @@ public class MotivoDoTurnoTests
         new[] { MotivoDoTurno.Iteracoes, MotivoDoTurno.Menu, MotivoDoTurno.FalhaLlm, MotivoDoTurno.FalhaLlmDefinitiva, MotivoDoTurno.TetoSaida, MotivoDoTurno.PrazoTurno,
                 MotivoDoTurno.RecusaModelo, MotivoDoTurno.EscaladaModelo, MotivoDoTurno.Interrompido }
             .ToList().ForEach(ValidoNoDominio);
+
+    // #3682: a tabela fixa de quem avisa e segue e de quem para o Assistente.
+    [Theory]
+    [InlineData(MotivoDoTurno.Iteracoes, true)]
+    [InlineData(MotivoDoTurno.Menu, true)]
+    [InlineData(MotivoDoTurno.FalhaLlm, true)]
+    [InlineData(MotivoDoTurno.GuardaValor, true)]
+    [InlineData("guarda:promete_encaminhar", true)]
+    [InlineData(MotivoDoTurno.GuardaFerramentaFalhou, false)]
+    [InlineData(MotivoDoTurno.GuardaEvento, false)]
+    [InlineData(MotivoDoTurno.FalhaLlmDefinitiva, false)]
+    [InlineData(null, false)]
+    public void AvisaESegue_TabelaFixa(string? codigo, bool esperado) =>
+        MotivoDoTurno.AvisaESegue(codigo).Should().Be(esperado);
 }

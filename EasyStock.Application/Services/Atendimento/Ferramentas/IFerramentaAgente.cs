@@ -106,6 +106,11 @@ public sealed class ContextoTurnoAgente(Guid empresaId, Conversa conversa, DateT
 
     public void RegistrarCategoriaEscalada(CategoriaEscalada categoria) => CategoriaEscalada = categoria;
 
+    /// <summary>#3682: a equipe foi avisada neste turno sem parar o Assistente; o turno fecha como escalado e o disjuntor o conta.</summary>
+    public bool Avisou { get; private set; }
+
+    public void RegistrarAviso() => Avisou = true;
+
     // O que só existe na resposta verificada, e não no JSON que volta ao modelo (a URL do link de pagamento): sobrevive à ferramenta seguinte.
     private string? _respostaDuravel;
 

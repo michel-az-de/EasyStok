@@ -8,6 +8,10 @@ public static class MotivoDoTurno
 {
     public const string GuardaValor = "guarda:valor";
     public const string GuardaOutro = "guarda:outro";
+    /// <summary>#3721: evento ou encomenda grande é da equipe; a guarda barra toda resposta automática, então para.</summary>
+    public const string GuardaEvento = "guarda:evento_capacidade";
+    /// <summary>Ferramenta que falhou ou recusou (pedido vinculado, cobrança): a ação é da equipe, então para.</summary>
+    public const string GuardaFerramentaFalhou = "guarda:ferramenta_falhou";
     public const string Iteracoes = "iteracoes";
     public const string Menu = "menu";
     public const string FalhaLlm = "falha_llm";
@@ -30,9 +34,14 @@ public static class MotivoDoTurno
         ["afirma frete combinado sem a ferramenta confirmar"] = "guarda:frete_combinado",
         ["afirma envio sem a ferramenta confirmar"] = "guarda:envio_sem_ferramenta",
         ["link sem origem em ferramenta"] = "guarda:link_sem_origem",
-        ["pedido de evento ou encomenda grande fica com a equipe"] = "guarda:evento_capacidade",
-        [LogsDoAssistente.CategoriaFerramentaFalhou] = "guarda:ferramenta_falhou",
+        ["pedido de evento ou encomenda grande fica com a equipe"] = GuardaEvento,
+        [LogsDoAssistente.CategoriaFerramentaFalhou] = GuardaFerramentaFalhou,
     };
+
+    /// <summary>#3682: os motivos que avisam a equipe e seguem (guarda de texto, iterações, menu e falha transitória do modelo); o resto para o Assistente.</summary>
+    public static bool AvisaESegue(string? codigo) =>
+        codigo is Iteracoes or Menu or FalhaLlm
+        || (codigo is not (GuardaEvento or GuardaFerramentaFalhou) && codigo?.StartsWith("guarda:", StringComparison.Ordinal) == true);
 
     public static string DoPortao(string codigoDoPortao) => "portao:" + codigoDoPortao;
 
