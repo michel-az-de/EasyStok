@@ -11,6 +11,9 @@ using Npgsql;
 
 namespace EasyStock.Api.Mobile.Controllers;
 
+/// <summary>Corpo de <c>POST api/mobile/sync/conferencia</c> (#3726).</summary>
+public record ConferenciaRequest(List<ResumoDoTipo>? Tipos);
+
 /// <summary>
 /// Endpoint unificado de sincronização do módulo Casa da Baba Mobile.
 /// Recebe mutations do PWA e espelha no banco via last-write-wins com
@@ -20,6 +23,8 @@ namespace EasyStock.Api.Mobile.Controllers;
 /// <list type="bullet">
 ///   <item>POST /api/mobile/sync         — envia mutations pendentes</item>
 ///   <item>GET  /api/mobile/sync/pull    — busca mudanças feitas por outros devices</item>
+///   <item>GET  /api/mobile/sync/resumo  — contagem e hash por tipo (#3726)</item>
+///   <item>POST /api/mobile/sync/conferencia — compara o resumo do aparelho e grava o resultado (#3726)</item>
 /// </list>
 ///
 /// Proteção: <c>[MobileApiKey]</c> exige header <c>X-Mobile-Api-Key</c>
@@ -399,6 +404,31 @@ public class SyncController(
             ? id.GetString()
             : null;
 
+    /// <summary>
+    /// #3726 (ADR-0073, fase 1): contagem e resumo (hash) por tipo dos registros que este aparelho ve. So leitura.
+    /// </summary>
+    [HttpGet("resumo")]
+    public async Task<IActionResult> Resumo([FromServices] ResumoDoSincronismo resumo, CancellationToken ct)
+    {
+        var device = HttpContext.GetMobileDevice();
+        if (device is null) return Unauthorized(new { error = "device não pareado" });
+        return Ok(new { tipos = await resumo.CalcularAsync(device.EmpresaId, device.LojaId, ct) });
+    }
+
+    /// <summary>
+    /// #3726: o aparelho envia o resumo dele; o servidor compara, grava o resultado na linha do aparelho
+    /// (<c>conferencia</c> e <c>conferencia_em</c>) e responde por tipo.
+    /// </summary>
+    [HttpPost("conferencia")]
+    public async Task<IActionResult> Conferencia(
+        [FromBody] ConferenciaRequest? req, [FromServices] ConferenciaDoAparelho conferencia, CancellationToken ct)
+    {
+        if (req?.Tipos is not { Count: > 0 } tipos || tipos.Any(t => t is null || string.IsNullOrWhiteSpace(t.Tipo)))
+            return BadRequest(new { error = "tipos obrigatório" });
+        var device = HttpContext.GetMobileDevice();
+        if (device is null) return Unauthorized(new { error = "device não pareado" });
+        return Ok(await conferencia.ConferirAsync(device, tipos, ct));
+    }
     /// <summary>
     /// F5 — Backfill auto-link mobile→ERP de entidades pre-existentes. Idempotente.
     /// </summary>

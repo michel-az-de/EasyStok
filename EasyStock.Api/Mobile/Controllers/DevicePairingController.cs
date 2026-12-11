@@ -605,7 +605,8 @@ public class DevicePairingController(
             LastPushTamanho: d.LastPushTamanho,
             LastPushAtrasoMs: d.LastPushAtrasoMs,
             LastPushReenviadas: d.LastPushReenviadas,
-            ConferenciaEm: d.ConferenciaEm
+            ConferenciaEm: d.ConferenciaEm,
+            ConferenciaIgual: Services.ConferenciaDoAparelho.TodosIguais(d.Conferencia)
         )).ToArray();
 
         return Ok(summaries);
@@ -910,7 +911,8 @@ public record DeviceSummary(
     int? LastPushTamanho = null,
     long? LastPushAtrasoMs = null,
     int? LastPushReenviadas = null,
-    DateTime? ConferenciaEm = null
+    DateTime? ConferenciaEm = null,
+    bool? ConferenciaIgual = null
 );
 
 /// <summary>Onda 4 — request pra enfileirar comando remoto.</summary>

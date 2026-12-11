@@ -158,6 +158,23 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
     }
 
     [SkippableFact]
+    public async Task Pull_sozinho_dentro_do_minuto_preserva_last_seen_at_e_last_seen_ip()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        // O IP do cliente de teste e vazio; igual ao gravado, o corte de um minuto do last_seen vale (MobileApiKeyAttribute).
+        await GravarDiretoAsync(a.DeviceId, d => { d.LastSeenAt = DateTime.UtcNow.AddSeconds(-5); d.LastSeenIp = ""; });
+        var antes = await LerAsync(a.DeviceId);
+
+        (await fixture.CreateMobileClient(a.ApiKey).GetAsync($"/api/mobile/sync/pull?since=0&deviceId={a.DeviceId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var depois = await EsperarAsync(a.DeviceId, x => x.LastPullAt is not null);
+        depois.LastSeenAt.Should().Be(antes.LastSeenAt, "o pull dentro do minuto do ultimo contato nao reescreve o last_seen");
+        depois.LastSeenIp.Should().Be(antes.LastSeenIp);
+    }
+
+    [SkippableFact]
     public async Task Pull_sem_since_registra_cursor_zero()
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
@@ -200,7 +217,6 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
         (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("received").GetBoolean().Should().BeTrue();
 
-        await Task.Delay(500);
         var d = await LerAsync(a.DeviceId);
         d.QueueSize.Should().Be(7, "fila ausente nao vira 0");
         d.CacheVersion.Should().Be("cdb-v9-teste", "cache ausente nao vira nulo");
@@ -254,7 +270,6 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         }, Json);
 
         resp.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
-        await Task.Delay(300);
         vigia.Tentativas.Should().Be(0);
         (await LerAsync(a.DeviceId)).LastPushAt.Should().BeNull();
     }
@@ -297,6 +312,30 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         meu.GetProperty("lastPushAtrasoMs").GetInt64().Should().Be(8000);
 
         (await gestora.GetAsync($"/api/mobile/devices?empresaId={empresaB}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [SkippableFact]
+    public async Task Lista_de_aparelhos_traz_o_resultado_da_ultima_conferencia()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        var nunca = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        await GravarDiretoAsync(a.DeviceId, d =>
+        {
+            d.ConferenciaEm = DateTime.UtcNow;
+            d.Conferencia = "{\"tipos\":[{\"tipo\":\"pedido\",\"contagemAparelho\":1,\"contagemServidor\":2,\"igual\":false}],\"ignorados\":[]}";
+        });
+        using var gestora = await ClienteAdminAsync(empresa);
+
+        var resp = await gestora.GetAsync($"/api/mobile/devices?empresaId={empresa}");
+        resp.StatusCode.Should().Be(HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        var itens = (await resp.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
+
+        var meu = itens.Single(i => i.GetProperty("id").GetString() == a.DeviceId);
+        meu.GetProperty("conferenciaIgual").GetBoolean().Should().BeFalse();
+        meu.GetProperty("conferenciaEm").ValueKind.Should().Be(JsonValueKind.String);
+        itens.Single(i => i.GetProperty("id").GetString() == nunca.DeviceId).GetProperty("conferenciaIgual").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────────
