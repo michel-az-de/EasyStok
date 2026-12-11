@@ -21,11 +21,14 @@ public static partial class GuardaRespostaAgente
     private const decimal MaximaQuantidadeNaSoma = 20m;
     // Revisão da #3379: taxa ou troco pequeno (R$ 1, R$ 0,50) não vira base de qualquer valor redondo.
     private const decimal PrecoMinimoMultiplo = 5m;
+    // #3721: pedido com esse número de pessoas ou mais é encomenda grande, mesmo sem a palavra evento.
+    private const int MinimoPessoasEvento = 20;
 
     /// <param name="nomeDaDona">#3278 (R4): <c>ConfiguracaoAtendimento.NomeDona</c>. Promessa feita em nome dela ("a Fulana vai
     /// combinar com você") conta como promessa da equipe. Sem nome, valem só os papéis (dona, equipe, responsável, atendente, ela).</param>
+    /// <param name="pedidoDoCliente">#3721: última mensagem do cliente. Evento ou encomenda grande faz a confirmação de data ou capacidade barrar.</param>
     public static string? Avaliar(string? texto, IEnumerable<string> fontes, IEnumerable<string> nomesDeFerramentas, string? nomeDaDona = null,
-        IEnumerable<string>? ferramentasOk = null)
+        IEnumerable<string>? ferramentasOk = null, string? pedidoDoCliente = null)
     {
         if (string.IsNullOrWhiteSpace(texto)) return "o agente não produziu resposta";
 
@@ -46,9 +49,13 @@ public static partial class GuardaRespostaAgente
         // #3449 (F2): o frete que a ferramenta calculou (taxa com valor, ou status calculado) também sustenta "frete combinado".
         var freteCombinadoNaFonte = conhecidas.Any(f => f.Contains("fretecombinado", StringComparison.Ordinal) || FreteCombinado().IsMatch(f)
             || TaxaCalculada().IsMatch(f));
+        var eventoNoPedido = PedidoDeEventoOuGrande(pedidoDoCliente);
 
         foreach (var frase in Frases().Split(plano))
         {
+            // #3721: o Assistente não confirma data nem capacidade de evento ou encomenda grande; a equipe confirma.
+            if (eventoNoPedido && AfirmaSemNegacao(frase, ConfirmaDisponibilidade()))
+                return "confirma data ou capacidade de evento sem a equipe";
             if (Encaminhamento().IsMatch(frase) || AfirmaSemNegacao(frase, acaoDaEquipe))
                 return "promete encaminhamento sem acionar a equipe";
             if (AfirmaAcaoSemFerramenta(frase, AvisoFeito(), feitas, "escalar_para_dona", "avisar_gestao", "encaminhar_para_responsavel"))
@@ -94,6 +101,15 @@ public static partial class GuardaRespostaAgente
         }
 
         return null;
+    }
+
+    /// <summary>#3721: evento, festa ou encomenda grande, ou pedido de 20 pessoas ou mais.</summary>
+    private static bool PedidoDeEventoOuGrande(string? pedido)
+    {
+        if (string.IsNullOrWhiteSpace(pedido)) return false;
+        var plano = SemAcento(pedido);
+        return EventoNoPedido().IsMatch(plano)
+            || PessoasNoPedido().Matches(plano).Any(m => int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture) >= MinimoPessoasEvento);
     }
 
     /// <summary>"quando o pedido for confirmado" é condição, não afirmação.</summary>
@@ -267,6 +283,15 @@ public static partial class GuardaRespostaAgente
 
     [GeneratedRegex(@"\b(frete|taxa)\b.{0,25}\b(combinad[oa]|acertad[oa])\b")]
     private static partial Regex FreteCombinado();
+
+    [GeneratedRegex(@"\b(evento|festa|buffet|casamento|aniversario|formatura|confraternizacao|churrasco|encomenda grande)\b")]
+    private static partial Regex EventoNoPedido();
+
+    [GeneratedRegex(@"(?<![\d.,])(?<n>\d{2,})\s+(pessoas|convidados|pessoa)\b")]
+    private static partial Regex PessoasNoPedido();
+
+    [GeneratedRegex(@"\b(consegu(e|imos|o)|consigo|da sim|temos (vaga|disponibilidade|espaco)|esta disponivel|pode contar|fica reservad[oa]|reservamos)\b")]
+    private static partial Regex ConfirmaDisponibilidade();
 
     // #3449 (F2): saída das ferramentas de frete: {"taxa":"R$ 10,00",...,"status":"calculado"} ou taxaEntrega com valor. Taxa nula não casa.
     [GeneratedRegex(@"""taxa\w*""\s*:\s*""r\$\s*\d|""status""\s*:\s*""calculado""")]

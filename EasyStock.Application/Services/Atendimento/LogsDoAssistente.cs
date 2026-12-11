@@ -31,6 +31,7 @@ public static partial class LogsDoAssistente
         "afirma frete combinado sem a ferramenta confirmar",
         "afirma envio sem a ferramenta confirmar",
         "link sem origem em ferramenta",
+        "confirma data ou capacidade de evento sem a equipe",
         CategoriaFerramentaFalhou,
     };
 

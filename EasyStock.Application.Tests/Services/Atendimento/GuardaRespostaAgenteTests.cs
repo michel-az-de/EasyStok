@@ -127,6 +127,40 @@ public class GuardaRespostaAgenteTests
         Avaliar("O frete combinado ficou R$ 15,00.", """{"frete":"R$ 15,00"}""").Should().Be("afirma frete combinado sem a ferramenta confirmar");
     }
 
+    // #3721: evento ou encomenda grande é decisão da equipe. Confirmar data ou capacidade barra, pedido comum passa.
+    [Theory]
+    [InlineData("Sábado a gente consegue sim.", "Quero orçamento para evento de 50 pessoas no sábado")]
+    [InlineData("Consigo atender sua festa no sábado.", "Vou fazer uma festa, preciso de comida")]
+    [InlineData("Temos disponibilidade para o buffet no dia 20.", "Buffet para 30 pessoas no dia 20")]
+    [InlineData("Fica reservado para vocês no sábado.", "Aniversário com 25 convidados, sábado")]
+    public void EventoConfirmadoEBarrado(string resposta, string pedido) =>
+        GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido)
+            .Should().Be("confirma data ou capacidade de evento sem a equipe");
+
+    [Theory]
+    [InlineData("Amanhã a gente consegue sim.", "Quero 2 lasanhas para amanhã")]
+    [InlineData("Consigo entregar hoje.", "Consegue entregar hoje?")]
+    [InlineData("Sábado a gente consegue sim.", "Quero 2 lasanhas para sábado")]
+    [InlineData("Sábado a gente consegue sim.", "Somos 5 pessoas, quero 2 lasanhas para sábado")]
+    [InlineData("Sábado a gente consegue sim.", "Preciso de 19 marmitas para sábado")]
+    public void PedidoComumNaoBarraConfirmacao(string resposta, string pedido) =>
+        GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido).Should().BeNull();
+
+    [Theory]
+    [InlineData("Sábado não consigo confirmar, a dona te responde.", "Orçamento para evento de 50 pessoas")]
+    [InlineData("Me passa a data e o número de pessoas para eu encaminhar.", "Orçamento para evento de 50 pessoas")]
+    public void EventoSemConfirmacaoPassa(string resposta, string pedido) =>
+        GuardaRespostaAgente.Avaliar(resposta, [], Ferramentas, null, [], pedido).Should().BeNull();
+
+    [Fact]
+    public void CasoLairaEventoDe50PessoasEBarrado()
+    {
+        var motivo = GuardaRespostaAgente.Avaliar("Sábado a gente consegue sim", [], Ferramentas, null, [],
+            "Oi, tudo bem? Preciso de um orçamento para um evento de 50 pessoas no sábado.");
+
+        motivo.Should().Be("confirma data ou capacidade de evento sem a equipe");
+    }
+
     [Fact]
     public void LinkSoPassaQuandoEstaNumaFonte()
     {
