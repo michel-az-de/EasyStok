@@ -282,6 +282,29 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
     }
 
     [SkippableFact]
+    public async Task Heartbeat_de_cliente_novo_sem_cache_zera_o_cache_e_o_de_cliente_antigo_preserva()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
+        (await HeartbeatAsync(a.ApiKey, a.DeviceId, cache: "cdb-v9-teste", fila: 7)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await EsperarAsync(a.DeviceId, x => x.CacheVersion == "cdb-v9-teste");
+
+        // Cliente antigo (sem as duas versoes) e sem cache: preserva.
+        (await HeartbeatDeVersaoAsync(a.ApiKey, a.DeviceId, null, null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await LerAsync(a.DeviceId)).CacheVersion.Should().Be("cdb-v9-teste");
+
+        // Versao em branco vale ausente: ainda e cliente antigo.
+        (await HeartbeatDeVersaoAsync(a.ApiKey, a.DeviceId, "  ", "")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await LerAsync(a.DeviceId)).CacheVersion.Should().Be("cdb-v9-teste");
+
+        // Cliente novo (traz appVersion) com cacheVersion nulo: cache desconhecido.
+        (await HeartbeatDeVersaoAsync(a.ApiKey, a.DeviceId, "1.4.2", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var d = await EsperarAsync(a.DeviceId, x => x.AppVersion == "1.4.2");
+        d.CacheVersion.Should().BeNull("o APK nao tem cache; o eco antigo nao pode ficar");
+        d.QueueSize.Should().Be(7, "so o cache zera; a fila ausente segue preservada");
+    }
+    [SkippableFact]
     public async Task Heartbeat_com_chave_falsa_ou_revogada_nao_grava_versao()
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
