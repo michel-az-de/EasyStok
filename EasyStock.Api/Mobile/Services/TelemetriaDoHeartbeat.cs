@@ -28,9 +28,9 @@ public class TelemetriaDoHeartbeat(
             if (!await MobileDeviceResolver.EstaAtivoAsync(device, apiKey, sessoes)) return;
 
             var id = device!.Id;
-            var cache = Cortar(cacheVersion, aparar: false);
-            var app = Cortar(appVersion, aparar: true);
-            var bundle = Cortar(bundleVersion, aparar: true);
+            var cache = Cortar(cacheVersion);
+            var app = Cortar(appVersion);
+            var bundle = Cortar(bundleVersion);
             // Cliente novo (manda versao do app ou do bundle) sem cacheVersion: o aparelho nao tem cache, a coluna vira NULL.
             var zerarCache = cache is null && (app is not null || bundle is not null);
             int? fila = queueSize is { } q ? Math.Max(0, q) : null;
@@ -49,10 +49,10 @@ public class TelemetriaDoHeartbeat(
 
     private const int MaxVersao = 64;
 
-    /// <summary>Corta a 64 caracteres; com <c>aparar</c>, texto em branco (versoes do app e do bundle) vale ausente.</summary>
-    private static string? Cortar(string? valor, bool aparar)
+    /// <summary>Apara e corta a 64 caracteres; texto em branco (cache, versoes do app e do bundle) vale ausente.</summary>
+    private static string? Cortar(string? valor)
     {
-        if (aparar) valor = valor?.Trim();
+        valor = valor?.Trim();
         if (string.IsNullOrEmpty(valor)) return null;
         return valor.Length <= MaxVersao ? valor : valor[..MaxVersao];
     }

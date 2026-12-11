@@ -464,7 +464,7 @@ public class ConferenciaDoAparelhoE2ETests(MobileE2EFixture fixture)
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
         var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
-        var (outraEmpresa, _) = await fixture.SeedEmpresaELojaAsync();
+        var (outraEmpresa, lojaDeOutraEmpresa) = await fixture.SeedEmpresaELojaAsync();
         var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
         var ativo = Cliente.Criar(empresa, "Ativo");
         var inativo = Cliente.Criar(empresa, "Inativo");
@@ -476,12 +476,14 @@ public class ConferenciaDoAparelhoE2ETests(MobileE2EFixture fixture)
         {
             db.Set<Cliente>().AddRange(ativo, inativo, comEspelho, deOutraEmpresa);
             db.Set<Client>().Add(new Client { Id = espelho, Name = "Com espelho", EmpresaId = empresa, LojaId = loja, ErpClienteId = comEspelho.Id });
+            // Espelho de OUTRA empresa apontando para o cliente ativo desta: nao e espelho deste tenant, o ativo continua contado.
+            db.Set<Client>().Add(new Client { Id = "c-" + Guid.NewGuid().ToString("N"), Name = "Alheio", EmpresaId = outraEmpresa, LojaId = lojaDeOutraEmpresa, ErpClienteId = ativo.Id });
         });
 
         var resumo = await ResumoAsync(a);
 
-        resumo["cliente"].Contagem.Should().Be(2, "o espelho (uma vez) e o cliente ativo sem espelho");
-        resumo["cliente"].Resumo.Should().Be(HashDeIds(espelho, ativo.Id.ToString()));
+        resumo["cliente"].Contagem.Should().Be(2, "o espelho (uma vez) e o cliente ativo sem espelho do tenant");
+        resumo["cliente"].Resumo.Should().Be(HashDeIds(espelho, ativo.Id.ToString()), "espelho de outra empresa nao tira o ativo da contagem");
     }
 
     [SkippableFact]
@@ -489,26 +491,41 @@ public class ConferenciaDoAparelhoE2ETests(MobileE2EFixture fixture)
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
         var (empresa, loja) = await fixture.SeedEmpresaELojaAsync();
+        var (outraEmpresa, lojaDeOutraEmpresa) = await fixture.SeedEmpresaELojaAsync();
         var a = await fixture.SeedMobileDeviceAsync(empresa, loja);
-        var pedidoErp = NovoPedidoErp(empresa, loja);
-        var clienteErp = Cliente.Criar(empresa, "Dona Ana");
+        var outraLoja = Guid.NewGuid();
+        var espelhoPedido = "o-" + Guid.NewGuid().ToString("N");
+        var espelhoCliente = "c-" + Guid.NewGuid().ToString("N");
+        var clienteBom = Cliente.Criar(empresa, "Bom");
+        var clienteInativo = Cliente.Criar(empresa, "Inativo");
+        clienteInativo.Ativo = false;
+        var clienteComEspelho = Cliente.Criar(empresa, "Com espelho");
         await SemearAsync(db =>
         {
-            db.Pedidos.Add(pedidoErp);
-            db.Set<Cliente>().Add(clienteErp);
+            db.Lojas.Add(new Loja { Id = outraLoja, EmpresaId = empresa, Nome = "Outra", Ativa = true, CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+            db.Set<Order>().Add(NovoPedido(espelhoPedido, empresa, loja));
+            db.Set<Client>().Add(new Client { Id = espelhoCliente, Name = "Com espelho", EmpresaId = empresa, LojaId = loja, ErpClienteId = clienteComEspelho.Id });
+            db.Pedidos.AddRange(NovoPedidoErp(empresa, loja), NovoPedidoErp(empresa, null), NovoPedidoErp(empresa, loja, mobileOrderId: ""),
+                NovoPedidoErp(empresa, loja, status: "cancelado"), NovoPedidoErp(empresa, outraLoja), NovoPedidoErp(outraEmpresa, lojaDeOutraEmpresa),
+                NovoPedidoErp(empresa, loja, mobileOrderId: espelhoPedido), NovoPedidoErp(empresa, loja, criadoEm: DateTime.UtcNow.AddDays(-45)));
+            db.Set<Cliente>().AddRange(clienteBom, clienteInativo, clienteComEspelho);
         });
 
-        var pull = await fixture.CreateMobileClient(a.ApiKey).GetFromJsonAsync<JsonElement>($"/api/mobile/sync/pull?since=0&deviceId={a.DeviceId}");
+        var cliente = fixture.CreateMobileClient(a.ApiKey);
+        var pull = await cliente.GetFromJsonAsync<JsonElement>($"/api/mobile/sync/pull?since=0&deviceId={a.DeviceId}");
+        var bruto = await cliente.GetFromJsonAsync<JsonElement>("/api/mobile/sync/resumo");
+        var inicio = bruto.GetProperty("inicioDaJanela").GetDateTimeOffset().ToUnixTimeMilliseconds();
         var muts = pull.GetProperty("mutations").EnumerateArray().ToList();
-        string[] Ids(string tipo) => muts.Where(m => m.GetProperty("type").GetString() == tipo)
-            .Select(m => m.GetProperty("payload").GetProperty("id").GetString()!).ToArray();
-        var pedidosDoPull = Ids("order.upsert");
-        var clientesDoPull = Ids("client.upsert");
+        // Filtro local do aparelho: pedido nao cancelado e dentro da janela; cliente, todos.
+        string[] Ids(string tipo, Func<JsonElement, bool> fica) => muts.Where(m => m.GetProperty("type").GetString() == tipo)
+            .Select(m => m.GetProperty("payload")).Where(fica).Select(p => p.GetProperty("id").GetString()!).Distinct().ToArray();
+        var pedidosDoPull = Ids("order.upsert", p => p.GetProperty("status").GetString() != "cancelado" && p.GetProperty("createdAt").GetInt64() >= inicio);
+        var clientesDoPull = Ids("client.upsert", _ => true);
 
-        pedidosDoPull.Should().Equal(pedidoErp.Id.ToString());
-        clientesDoPull.Should().Equal(clienteErp.Id.ToString());
         var resumo = await ResumoAsync(a);
+        resumo["pedido"].Contagem.Should().Be(pedidosDoPull.Length, "o pull entrega os mesmos pedidos que o resumo conta: [{0}]", string.Join(", ", pedidosDoPull));
         resumo["pedido"].Resumo.Should().Be(HashDeIds(pedidosDoPull));
+        resumo["cliente"].Contagem.Should().Be(clientesDoPull.Length, "o pull entrega os mesmos clientes que o resumo conta: [{0}]", string.Join(", ", clientesDoPull));
         resumo["cliente"].Resumo.Should().Be(HashDeIds(clientesDoPull));
     }
 

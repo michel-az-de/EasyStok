@@ -251,12 +251,12 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
     }
 
     // #3734: o heartbeat tambem grava a versao do aplicativo e a do bundle.
-    private async Task<HttpResponseMessage> HeartbeatDeVersaoAsync(string apiKey, string deviceId, object? app, object? bundle)
+    private async Task<HttpResponseMessage> HeartbeatDeVersaoAsync(string apiKey, string deviceId, object? app, object? bundle, object? cache = null)
     {
         using var http = fixture.CreateClient();
         http.DefaultRequestHeaders.Add("X-Mobile-Api-Key", apiKey);
         return await http.PostAsJsonAsync("/api/mobile/diagnostics/heartbeat",
-            new { deviceId, schemaVersion = 3, online = true, appVersion = app, bundleVersion = bundle }, Json);
+            new { deviceId, schemaVersion = 3, online = true, appVersion = app, bundleVersion = bundle, cacheVersion = cache }, Json);
     }
 
     [SkippableFact]
@@ -303,7 +303,14 @@ public class TelemetriaDoAparelhoE2ETests(MobileE2EFixture fixture)
         var d = await EsperarAsync(a.DeviceId, x => x.AppVersion == "1.4.2");
         d.CacheVersion.Should().BeNull("o APK nao tem cache; o eco antigo nao pode ficar");
         d.QueueSize.Should().Be(7, "so o cache zera; a fila ausente segue preservada");
+
+        // cacheVersion so com espacos vale ausente: com versao do app, zera igual.
+        (await HeartbeatAsync(a.ApiKey, a.DeviceId, cache: "cdb-v10-teste", fila: 7)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await EsperarAsync(a.DeviceId, x => x.CacheVersion == "cdb-v10-teste");
+        (await HeartbeatDeVersaoAsync(a.ApiKey, a.DeviceId, "1.4.3", null, cache: "   ")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await EsperarAsync(a.DeviceId, x => x.AppVersion == "1.4.3")).CacheVersion.Should().BeNull("cache em branco vale ausente");
     }
+
     [SkippableFact]
     public async Task Heartbeat_com_chave_falsa_ou_revogada_nao_grava_versao()
     {
