@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output.Ai;
+using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 
@@ -100,5 +101,53 @@ public partial class AgenteAtendimentoServiceTests
         await CriarServico().ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
 
         _log.Linhas.Should().NotContain(l => l.Contains(MotivoEvento));
+    }
+
+    // #3725: o link de pagamento do turno não sai com pedido de evento; a equipe recebe a escalada antes dele.
+    [Fact]
+    public async Task EventoComLinkNoMesmoTurnoEscalaSemEnviarLink()
+    {
+        const string link = "Pague por Pix neste link: https://pagamento.test/evento";
+        PerguntaDoCliente("quero 30 marmitas pra sexta, manda o pix");
+        var pedido = Ferramenta("criar_pedido", _ => """{"ok":true}""");
+        var pagamento = Ferramenta("enviar_link_pagamento", c =>
+        {
+            c.Arg<ContextoTurnoAgente>().RegistrarRespostaVerificada(link, duravel: true);
+            return """{"linkGerado":true}""";
+        });
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(
+            UsoFerramenta("criar_pedido"), UsoFerramenta("enviar_link_pagamento", "toolu_2"),
+            Texto("Pronto, mandei o link de pagamento pra você!"));
+
+        var resultado = await CriarServico(pedido, pagamento).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        resultado.Escalou.Should().BeTrue();
+        await _cloudClient.DidNotReceive().EnviarTextoAsync(WaId, link, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _escalador.Received(1).EscalarAsync(_empresaId, _conversa, Arg.Is<string>(m => m.Contains(MotivoEvento)), Agora,
+            Arg.Any<CancellationToken>());
+    }
+
+    // #3725: pedido comum segue como hoje: resumo e link saem no turno e não há escalada.
+    [Fact]
+    public async Task PedidoComumComResumoELinkNoMesmoTurnoSegueComoHoje()
+    {
+        const string link = "Pague por Pix neste link: https://pagamento.test/comum";
+        PerguntaDoCliente("2 lasanhas pra hoje, manda o pix");
+        var pedido = Ferramenta("criar_pedido", _ => """{"ok":true}""");
+        var resumo = Ferramenta("enviar_resumo_pedido", _ => """{"enviado":true}""");
+        var pagamento = Ferramenta("enviar_link_pagamento", c =>
+        {
+            c.Arg<ContextoTurnoAgente>().RegistrarRespostaVerificada(link, duravel: true);
+            return """{"linkGerado":true}""";
+        });
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(
+            UsoFerramenta("criar_pedido"), UsoFerramenta("enviar_resumo_pedido", "toolu_2"),
+            UsoFerramenta("enviar_link_pagamento", "toolu_3"), Texto("Pronto, mandei o link de pagamento pra você!"));
+
+        var resultado = await CriarServico(pedido, resumo, pagamento).ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        resultado.Escalou.Should().BeFalse();
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, link, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default!, default!, default!, default, default);
     }
 }
