@@ -36,6 +36,7 @@ public partial class AgenteAtendimentoServiceTests
     private readonly IFerramentaAgente _consultarPedido = Substitute.For<IFerramentaAgente>();
     private readonly ICadernoRepository _caderno = Substitute.For<ICadernoRepository>();
     private readonly IPedidoRepository _pedidos = Substitute.For<IPedidoRepository>();
+    private readonly IExpedienteLojaRepository _expedientes = Substitute.For<IExpedienteLojaRepository>();
     private readonly List<RequisicaoLlm> _requisicoes = [];
     private readonly Conversa _conversa;
     private readonly List<Mensagem> _historico = [];
@@ -84,7 +85,7 @@ public partial class AgenteAtendimentoServiceTests
         new ObterDossieClienteUseCase(_clienteRepository, _crm, _historicoPedidos, _domicilio, _conversaRepository),
         _caderno, _log, _turnos, Microsoft.Extensions.Options.Options.Create(new LimiteRespostasAgenteOptions()),
         _pedidos,
-        modelos: Microsoft.Extensions.Options.Options.Create(_modelos));
+        modelos: Microsoft.Extensions.Options.Options.Create(_modelos), expedientes: _expedientes);
 
     private AgenteAtendimentoService CriarServicoComLimite(int maximoPorHora) => new(
         _llm, _conversaRepository, _configuracaoRepository, _clienteRepository,

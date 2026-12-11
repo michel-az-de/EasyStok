@@ -118,6 +118,57 @@ public class MobileDevice
     [Column("is_canary")]
     public bool IsCanary { get; set; }
 
+    // #3713 (ADR-0073, fase 1): telemetria do sincronismo por aparelho. Tudo nulo ate o primeiro sinal;
+    // so mede, nao muda o sync. Gravada por ExecuteUpdate nas colunas (nunca anexando o device ao contexto).
+
+    /// <summary>So e gravada quando o aplicativo a enviar (fase do APK).</summary>
+    [MaxLength(32)]
+    [Column("app_version")]
+    public string? AppVersion { get; set; }
+
+    /// <summary>So e gravada quando o aplicativo a enviar (fase do APK).</summary>
+    [MaxLength(64)]
+    [Column("bundle_version")]
+    public string? BundleVersion { get; set; }
+
+    /// <summary>Versao de cache do PWA, informada no heartbeat.</summary>
+    [MaxLength(64)]
+    [Column("cache_version")]
+    public string? CacheVersion { get; set; }
+
+    /// <summary>Mutations pendentes na fila do aparelho, informada no heartbeat.</summary>
+    [Column("queue_size")]
+    public int? QueueSize { get; set; }
+
+    /// <summary>Parametro <c>since</c> (ms) do ultimo pull do aparelho.</summary>
+    [Column("pull_cursor")]
+    public long? PullCursor { get; set; }
+
+    [Column("last_pull_at")]
+    public DateTime? LastPullAt { get; set; }
+
+    [Column("last_push_at")]
+    public DateTime? LastPushAt { get; set; }
+
+    /// <summary>Mutations enviadas no ultimo push.</summary>
+    [Column("last_push_tamanho")]
+    public int? LastPushTamanho { get; set; }
+
+    /// <summary>Maior atraso (ms) entre o Ts da mutation e o recebimento, so das aceitas neste envio.</summary>
+    [Column("last_push_atraso_ms")]
+    public long? LastPushAtrasoMs { get; set; }
+
+    /// <summary>Quantas das enviadas ja estavam processadas (reenvio).</summary>
+    [Column("last_push_reenviadas")]
+    public int? LastPushReenviadas { get; set; }
+
+    /// <summary>Hora e resultado da conferencia do aparelho; gravados pela etapa de conferencia.</summary>
+    [Column("conferencia_em")]
+    public DateTime? ConferenciaEm { get; set; }
+
+    [Column("conferencia", TypeName = "jsonb")]
+    public string? Conferencia { get; set; }
+
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

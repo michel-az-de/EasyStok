@@ -127,6 +127,12 @@ public class ExpedienteLoja
         _ => DentroDoHorario(ParaLocal(agoraUtc)),
     };
 
+    /// <summary>
+    /// #3722: a equipe não está atendendo agora: a loja tem turno cadastrado e está fechada (na mão ou pelo horário).
+    /// Sem turno cadastrado não há horário para comparar, então não vale.
+    /// </summary>
+    public bool FechadaNoHorarioConfigurado(DateTime agoraUtc) => Horarios.Count > 0 && !EstaAberta(agoraUtc);
+
     // Sem histórico de controles manuais, o estado atual vale para todo o intervalo,
     // como no Console. No automático, soma somente a interseção com cada turno.
     public double MinutosAbertosEntre(DateTime inicioUtc, DateTime fimUtc, double limite = double.PositiveInfinity)

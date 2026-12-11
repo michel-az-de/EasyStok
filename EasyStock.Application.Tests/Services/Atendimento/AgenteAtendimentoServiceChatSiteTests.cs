@@ -37,6 +37,42 @@ public partial class AgenteAtendimentoServiceTests
             && m.Texto == "Estou verificando isso para você."), Arg.Any<CancellationToken>());
     }
 
+    // #3682: o texto ao cliente sai pela categoria da ferramenta; ausente ou inválida cai em "outro". O efeito (escalar) é o mesmo em todas.
+    [Theory]
+    [InlineData("duvida_produto", "Estou verificando com a cozinha.")]
+    [InlineData("outro", "Estou verificando isso para você.")]
+    [InlineData("pediu_pessoa", "Certo, deixei registrado que você quer falar com uma pessoa da loja.")]
+    [InlineData("dinheiro", "Estou verificando isso para você.")]
+    [InlineData("reclamacao", "Estou verificando isso para você.")]
+    [InlineData("inventada", "Estou verificando isso para você.")]
+    [InlineData(null, "Estou verificando isso para você.")]
+    public async Task EscaladaNoChatSite_TextoAoClientePelaCategoria_EEscalaEmTodas(string? categoria, string textoEsperado)
+    {
+        var conversa = Conversa.Abrir(_empresaId, "sessao-cat", Agora.AddMinutes(-1), "Visitante", canal: CanalConversa.ChatSite);
+        conversa.RegistrarEntrada(Agora.AddMinutes(-1));
+        var entradaSite = Mensagem.Entrada(_empresaId, conversa.Id, Agora.AddMinutes(-1), TipoConteudoMensagem.Texto,
+            "tem glúten?", "chatsite:in-cat");
+        _conversaRepository.ObterComMensagensAsync(_empresaId, conversa.Id, Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(new ConversaComMensagens(conversa, [entradaSite]));
+        _conversaRepository.ObterSituacaoAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(SituacaoConversa.Automatica);
+        _conversaRepository.ObterPorIdComLockAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        LojaLigada(nomeDona: "Michele");
+        _escalador.When(e => e.EscalarAsync(_empresaId, conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
+            .Do(_ => conversa.Escalar(Agora, "dúvida"));
+        var entrada = categoria is null
+            ? JsonSerializer.SerializeToElement(new { motivo = "dúvida" })
+            : JsonSerializer.SerializeToElement(new { motivo = "dúvida", categoria });
+        _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
+            [new BlocoUsoFerramentaLlm("esc", "escalar_para_dona", entrada)], 1, 1));
+
+        var resultado = await CriarServico(new EscalarParaDonaFerramenta(_escalador)).ProcessarTurnoAsync(_empresaId, conversa.Id, Agora);
+
+        resultado.Escalou.Should().BeTrue();
+        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
+        await _conversaRepository.Received(1).AddMensagemAsync(Arg.Is<Mensagem>(m =>
+            m.Autor == AutorMensagem.Agente && m.Texto == textoEsperado), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task RecusaDoModeloNoChatSite_EncaminhaParaAEquipeSemMostrarOTextoDaRecusa()
     {

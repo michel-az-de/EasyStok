@@ -1,6 +1,7 @@
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.Services.Notifications;
@@ -39,7 +40,34 @@ public partial class AgenteAtendimentoServiceTests
             new ObterDossieClienteUseCase(_clienteRepository, _crm, _historicoPedidos, _domicilio, _conversaRepository),
             _caderno, _log, _turnos, Microsoft.Extensions.Options.Options.Create(new LimiteRespostasAgenteOptions()),
             _pedidos, equipe,
-            eventos: _eventos, retomadaOpcoes: Microsoft.Extensions.Options.Options.Create(new RetomadaAssistenteOptions { Segundos = segundos }));
+            eventos: _eventos, retomadaOpcoes: Microsoft.Extensions.Options.Options.Create(new RetomadaAssistenteOptions { Segundos = segundos }),
+            expedientes: _expedientesDaRetomada);
+    }
+
+    private IExpedienteLojaRepository? _expedientesDaRetomada;
+
+    /// <summary>#3722: a loja abre das 13h às 18h; Agora (12h em Sao Paulo) está fora do horário.</summary>
+    private void LojaFechadaAgora()
+    {
+        var expediente = EasyStock.Domain.Entities.Storefront.ExpedienteLoja.CriarPadrao(_empresaId);
+        expediente.DefinirHorarios(Enumerable.Range(0, 7)
+            .Select(d => new EasyStock.Domain.Entities.Storefront.HorarioFuncionamento(d, new TimeOnly(13, 0), new TimeOnly(18, 0))));
+        _expedientesDaRetomada = Substitute.For<IExpedienteLojaRepository>();
+        _expedientesDaRetomada.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(expediente);
+    }
+
+    [Fact]
+    public async Task Retomada_LojaFechada_ConversaFicaComAEquipeSemResposta()
+    {
+        EscaladaPeloRoboHa(AlemDoPrazo);
+        LojaFechadaAgora();
+
+        var resultado = await Retomar();
+
+        resultado.Respondeu.Should().BeFalse();
+        _conversa.Situacao.Should().NotBe(SituacaoConversa.Automatica);
+        NotasGravadas().Should().NotContain(m => m.Texto!.StartsWith(RetomadaDoAssistente.PrefixoNota));
+        _requisicoes.Should().BeEmpty();
     }
 
     private Task<ResultadoTurnoAgente> Retomar(int segundos = 60) =>
@@ -218,14 +246,32 @@ public partial class AgenteAtendimentoServiceTests
         await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
     }
 
+    // #3682: a variante curta também segue a categoria.
+    [Theory]
+    [InlineData("duvida_produto", "Continuo verificando com a cozinha.")]
+    [InlineData("dinheiro", "Continuo verificando isso para você.")]
+    public async Task Retomada_VarianteCurtaSegueACategoria(string categoria, string esperado)
+    {
+        EscaladaPeloRoboHa(AlemDoPrazo + TimeSpan.FromMinutes(1));
+        // A fala anterior do robô é o texto da própria categoria; só então o novo aviso seria idêntico.
+        _historico.Add(Mensagem.Saida(_empresaId, _conversa.Id, AutorMensagem.Agente, Agora - AlemDoPrazo - TimeSpan.FromSeconds(30),
+            TipoConteudoMensagem.Texto, categoria == "duvida_produto" ? ConfiguracaoAtendimento.MensagemEscaladaCozinha : Encaminhamento, "wamid.out12"));
+        _historico.Add(Mensagem.Entrada(_empresaId, _conversa.Id, Agora - AlemDoPrazo, TipoConteudoMensagem.Texto,
+            "e então?", "wamid.in12"));
+
+        await RetomarComOModeloEscalando(categoria);
+
+        await _cloudClient.Received(1).EnviarTextoAsync(WaId, esperado, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
     /// <summary>O modelo insiste em passar para a equipe no turno retomado.</summary>
-    private Task<ResultadoTurnoAgente> RetomarComOModeloEscalando()
+    private Task<ResultadoTurnoAgente> RetomarComOModeloEscalando(string? categoria = null)
     {
         _situacaoNoBanco = SituacaoConversa.Automatica;
         _escalador.When(e => e.EscalarAsync(_empresaId, _conversa, Arg.Any<string>(), Agora, Arg.Any<CancellationToken>()))
             .Do(_ => _conversa.Escalar(Agora, "dúvida sobre o pedido"));
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
-            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "dúvida sobre o pedido" }))], 1, 1));
+            [new BlocoUsoFerramentaLlm("escala", "escalar_para_dona", JsonSerializer.SerializeToElement(new { motivo = "dúvida sobre o pedido", categoria }))], 1, 1));
         return CriarServicoComRetomada(60, new EscalarParaDonaFerramenta(_escalador))
             .ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora, retomada: true);
     }

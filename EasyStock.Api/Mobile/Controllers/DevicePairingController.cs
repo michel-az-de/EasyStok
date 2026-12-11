@@ -594,7 +594,18 @@ public class DevicePairingController(
             RevokedAt: d.RevokedAt,
             // Pendente = ainda tem código de pareamento ativo; útil pra UI
             // mostrar "aguardando app conectar".
-            PendingPair: d.PairingCode != null
+            PendingPair: d.PairingCode != null,
+            AppVersion: d.AppVersion,
+            BundleVersion: d.BundleVersion,
+            CacheVersion: d.CacheVersion,
+            QueueSize: d.QueueSize,
+            PullCursor: d.PullCursor,
+            LastPullAt: d.LastPullAt,
+            LastPushAt: d.LastPushAt,
+            LastPushTamanho: d.LastPushTamanho,
+            LastPushAtrasoMs: d.LastPushAtrasoMs,
+            LastPushReenviadas: d.LastPushReenviadas,
+            ConferenciaEm: d.ConferenciaEm
         )).ToArray();
 
         return Ok(summaries);
@@ -888,7 +899,18 @@ public record DeviceSummary(
     string? LastSeenIp,
     bool Revoked,
     DateTime? RevokedAt,
-    bool PendingPair
+    bool PendingPair,
+    string? AppVersion = null,
+    string? BundleVersion = null,
+    string? CacheVersion = null,
+    int? QueueSize = null,
+    long? PullCursor = null,
+    DateTime? LastPullAt = null,
+    DateTime? LastPushAt = null,
+    int? LastPushTamanho = null,
+    long? LastPushAtrasoMs = null,
+    int? LastPushReenviadas = null,
+    DateTime? ConferenciaEm = null
 );
 
 /// <summary>Onda 4 — request pra enfileirar comando remoto.</summary>

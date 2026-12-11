@@ -6227,6 +6227,29 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("api_key_hash");
 
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("app_version");
+
+                    b.Property<string>("BundleVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("bundle_version");
+
+                    b.Property<string>("CacheVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("cache_version");
+
+                    b.Property<string>("Conferencia")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("conferencia");
+
+                    b.Property<DateTime?>("ConferenciaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("conferencia_em");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -6248,6 +6271,26 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("label");
+
+                    b.Property<DateTime?>("LastPullAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_pull_at");
+
+                    b.Property<DateTime?>("LastPushAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_push_at");
+
+                    b.Property<long?>("LastPushAtrasoMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_push_atraso_ms");
+
+                    b.Property<int?>("LastPushReenviadas")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_push_reenviadas");
+
+                    b.Property<int?>("LastPushTamanho")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_push_tamanho");
 
                     b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("timestamp with time zone")
@@ -6279,10 +6322,18 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("pairing_expires_at");
 
+                    b.Property<long?>("PullCursor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("pull_cursor");
+
                     b.Property<string>("PushToken")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)")
                         .HasColumnName("push_token");
+
+                    b.Property<int?>("QueueSize")
+                        .HasColumnType("integer")
+                        .HasColumnName("queue_size");
 
                     b.Property<bool>("Revoked")
                         .HasColumnType("boolean")
