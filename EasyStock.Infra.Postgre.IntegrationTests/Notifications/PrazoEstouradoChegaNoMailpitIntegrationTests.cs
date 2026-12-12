@@ -175,7 +175,8 @@ public class PrazoEstouradoChegaNoMailpitIntegrationTests(MailpitFixture mailpit
                     sp.GetRequiredService<INotificadorService>(), NSubstitute.Substitute.For<IOperacaoEventPublisher>(),
                     sp.GetRequiredService<EasyStock.Application.Ports.Output.Persistence.IUnitOfWork>(), new RelogioFixo(agora),
                     Microsoft.Extensions.Options.Options.Create(new PrazosOptions()),
-                    sp.GetRequiredService<EasyStock.Application.Ports.Output.Persistence.INotificacaoRepository>())
+                    sp.GetRequiredService<EasyStock.Application.Ports.Output.Persistence.INotificacaoRepository>(),
+                    sp.GetRequiredService<IEventoNotificacaoRepository>(), sp.GetRequiredService<IAudienciaUsuarios>())
                 .ExecuteAsync();
         }
         await using (var escopo = provider.CreateAsyncScope())

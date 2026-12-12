@@ -39,7 +39,8 @@ public class AvaliarLembretesPrazoEstouradoTests
 
     private AvaliarLembretesUseCase Avaliador() =>
         new(_repo, _candidatos, _notificador, _publisher, _uow, _relogio, Options.Create(_opcoes),
-            Substitute.For<EasyStock.Application.Ports.Output.Persistence.INotificacaoRepository>());
+            Substitute.For<EasyStock.Application.Ports.Output.Persistence.INotificacaoRepository>(),
+            Substitute.For<IEventoNotificacaoRepository>(), Substitute.For<IAudienciaUsuarios>());
 
     private Lembrete Vencido(TipoLembrete tipo, Guid? atendente = null)
     {

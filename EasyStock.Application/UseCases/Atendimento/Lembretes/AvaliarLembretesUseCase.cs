@@ -38,7 +38,9 @@ public sealed class AvaliarLembretesUseCase(
     IUnitOfWork unitOfWork,
     TimeProvider relogio,
     IOptions<PrazosOptions> prazos,
-    INotificacaoRepository avisos)
+    INotificacaoRepository avisos,
+    IEventoNotificacaoRepository eventos,
+    IAudienciaUsuarios audiencia)
 {
     public static readonly TimeSpan PagamentoSemBaixaApos = TimeSpan.FromMinutes(15);
     /// <summary>
@@ -53,6 +55,10 @@ public sealed class AvaliarLembretesUseCase(
     public static readonly TimeSpan InicioPrevistoValePor = TimeSpan.FromHours(24);
     public const string EventoSse = "lembrete.vencido";
     public const int AvisosPorRodada = 100;
+    /// <summary>#3739: intervalo entre avisos do cliente sem resposta, contado em minutos de loja aberta.</summary>
+    public const int IntervaloAvisoMinutos = 15;
+    /// <summary>#3739: avisos por lembrete. O último também vai a quem administra a empresa.</summary>
+    public const int AvisosMaximos = 3;
 
     public async Task<ResultadoAvaliacaoLembretes> ExecuteAsync(CancellationToken ct = default)
     {
@@ -120,6 +126,8 @@ public sealed class AvaliarLembretesUseCase(
         var semResposta = new List<(ConversaSemResposta Conversa, string Referencia, TimeSpan Sla)>();
         var nomePorConversa = new Dictionary<Guid, string?>();
         var entradaPorConversa = new Dictionary<Guid, DateTime>();
+        // #3739: a repetição conta na loja cadastrada da conversa; sem cadastro (nulo), na hora corrida.
+        var expedientePorConversa = new Dictionary<Guid, ExpedienteLoja?>();
         foreach (var conversa in await candidatos.ListarConversasSemRespostaAsync(agora - menorPrazo, ct))
         {
             nomePorConversa[conversa.ConversaId] = conversa.ContatoNome;
@@ -127,6 +135,7 @@ public sealed class AvaliarLembretesUseCase(
             var semRespostaApos = SlaDa(conversa, padrao);
             var expediente = conversa.Expediente ?? ExpedienteLoja.CriarPadrao(conversa.EmpresaId);
             if (expediente.EmpresaId != conversa.EmpresaId) continue;
+            expedientePorConversa[conversa.ConversaId] = conversa.Expediente;
             var referencia = conversa.MensagemEntradaId.ToString();
             vigentes.Add((conversa.EmpresaId, TipoLembrete.ClienteSemResposta, referencia));
             if (conversa.EntradaEm is { } entrada &&
@@ -152,7 +161,8 @@ public sealed class AvaliarLembretesUseCase(
         }
 
         var resolvidos = 0;
-        foreach (var aberto in await repository.ListarAutomaticosAbertosAsync(ct))
+        var abertos = await repository.ListarAutomaticosAbertosAsync(ct);
+        foreach (var aberto in abertos)
         {
             // Só resolve os tipos que ele mesmo cria. O de integração (F16, #1246) é do vigia.
             if (aberto.Tipo is not (TipoLembrete.PagamentoSemBaixa or TipoLembrete.ClienteSemResposta or TipoLembrete.PedidoAgendado)) continue;
@@ -164,7 +174,9 @@ public sealed class AvaliarLembretesUseCase(
         if (criados + resolvidos > 0)
             await unitOfWork.CommitAsync();
 
-        var avisados = await AvisarVencidosAsync(agora, slaPorEmpresa, aguardandoPrazo, nomePorConversa, entradaPorConversa, ct);
+        var repeticoes = await PlanejarRepeticoesAsync(abertos, agora, expedientePorConversa, ct);
+        var avisados = await AvisarVencidosAsync(agora, slaPorEmpresa, aguardandoPrazo, nomePorConversa, entradaPorConversa,
+            repeticoes, ct);
         // #2303: o sino não guarda "cliente sem resposta" de conversa já atendida. Cross-tenant, como a rodada.
         var avisosResolvidos = await avisos.ResolverAvisosDeClienteAtendidoAsync(null, ct);
         return new ResultadoAvaliacaoLembretes(criados, resolvidos, avisados, avisosResolvidos);
@@ -197,20 +209,18 @@ public sealed class AvaliarLembretesUseCase(
     // `slaPorEmpresa`: o SLA aplicado nesta rodada, para o PrazoEstourado dizer o mesmo prazo que criou o lembrete.
     private async Task<int> AvisarVencidosAsync(DateTime agora, IReadOnlyDictionary<Guid, TimeSpan> slaPorEmpresa,
         IReadOnlySet<Guid> aguardandoPrazo, IReadOnlyDictionary<Guid, string?> nomePorConversa,
-        IReadOnlyDictionary<Guid, DateTime> entradaPorConversa, CancellationToken ct)
+        IReadOnlyDictionary<Guid, DateTime> entradaPorConversa, IReadOnlyList<(Lembrete Lembrete, int Numero)> repeticoes,
+        CancellationToken ct)
     {
         var vencidos = (await repository.ListarVencidosSemAvisoAsync(agora, AvisosPorRodada, ct))
             .Where(l => l.Tipo != TipoLembrete.ClienteSemResposta || l.ConversaId is not { } c || !aguardandoPrazo.Contains(c))
             .ToList();
-        if (vencidos.Count == 0) return 0;
+        if (vencidos.Count == 0 && repeticoes.Count == 0) return 0;
 
         foreach (var lembrete in vencidos)
         {
-            // Com destinatário, o Push vai só para ele; sem, para todas as inscrições da empresa.
-            var payload = lembrete.ParaUsuarioId is { } usuarioId
-                ? JsonSerializer.Serialize(new { usuarioId, lembreteId = lembrete.Id, tipo = lembrete.Tipo.ToString(), texto = lembrete.Texto })
-                : JsonSerializer.Serialize(new { lembreteId = lembrete.Id, tipo = lembrete.Tipo.ToString(), texto = lembrete.Texto });
-            await notificador.EnfileirarEventoAsync(TipoEventoNotificacao.LembreteVencido, lembrete.EmpresaId, payload, lembrete.Id, ct);
+            await notificador.EnfileirarEventoAsync(TipoEventoNotificacao.LembreteVencido, lembrete.EmpresaId,
+                PayloadAviso(lembrete), lembrete.Id, ct);
             // N11: o cliente sem resposta também chega por e-mail e WhatsApp. Pagamento sem baixa e lembrete manual
             // ficam só no Push. Sem atendente, o destino é a audiência da rotina (gestores).
             if (lembrete is { Tipo: TipoLembrete.ClienteSemResposta, CriadoPorUsuarioId: null })
@@ -230,9 +240,12 @@ public sealed class AvaliarLembretesUseCase(
             lembrete.MarcarAvisado(agora);
         }
 
+        foreach (var (lembrete, numero) in repeticoes)
+            await EnfileirarRepeticaoAsync(lembrete, numero, ct);
+
         await unitOfWork.CommitAsync();
 
-        foreach (var lembrete in vencidos)
+        foreach (var lembrete in vencidos.Concat(repeticoes.Select(r => r.Lembrete)))
             await publisher.PublicarAsync(EventoSse, lembrete.EmpresaId, new
             {
                 id = lembrete.Id,
@@ -243,6 +256,64 @@ public sealed class AvaliarLembretesUseCase(
                 pedidoId = lembrete.PedidoId,
             }, ct);
 
-        return vencidos.Count;
+        return vencidos.Count + repeticoes.Count;
     }
+
+    /// <summary>
+    /// #3739: quem repete o aviso do cliente sem resposta. Só o lembrete aberto cuja conversa segue sem resposta
+    /// (<paramref name="expedientePorConversa"/>) e já avisado; o próximo aviso vem depois de 15 min de loja aberta,
+    /// contados a partir do primeiro aviso, e cada número sai uma vez (o marcador no outbox é a trava).
+    /// </summary>
+    private async Task<List<(Lembrete Lembrete, int Numero)>> PlanejarRepeticoesAsync(
+        IReadOnlyList<Lembrete> abertos, DateTime agora, IReadOnlyDictionary<Guid, ExpedienteLoja?> expedientePorConversa,
+        CancellationToken ct)
+    {
+        var repeticoes = new List<(Lembrete Lembrete, int Numero)>();
+        foreach (var lembrete in abertos)
+        {
+            if (!lembrete.EstaAberto || lembrete.Tipo != TipoLembrete.ClienteSemResposta) continue;
+            if (lembrete.AvisadoEm is not { } primeiro || lembrete.ConversaId is not { } conversaId) continue;
+            if (!expedientePorConversa.TryGetValue(conversaId, out var expediente)) continue;
+
+            var minutos = expediente is null ? (agora - primeiro).TotalMinutes : expediente.MinutosAbertosEntre(primeiro, agora);
+            if (minutos < IntervaloAvisoMinutos) continue;
+
+            var feitos = await AvisosFeitosAsync(lembrete, ct);
+            if (feitos < AvisosMaximos && minutos >= IntervaloAvisoMinutos * feitos)
+                repeticoes.Add((lembrete, feitos + 1));
+        }
+        return repeticoes;
+    }
+
+    /// <summary>O primeiro aviso é o carimbo; cada repetição confirmada tem o marcador do seu número no outbox.</summary>
+    private async Task<int> AvisosFeitosAsync(Lembrete lembrete, CancellationToken ct)
+    {
+        var feitos = 1;
+        while (feitos < AvisosMaximos && await eventos.ExisteCorrelacaoAsync(lembrete.EmpresaId, Marcador(lembrete.Id, feitos + 1), ct))
+            feitos++;
+        return feitos;
+    }
+
+    /// <summary>
+    /// Enfileira o aviso de número <paramref name="numero"/>. O marcador da equipe garante uma vez por número; no 3º,
+    /// cada administrador da empresa recebe o seu (Push só para ele, sem marcador: o do número já é a trava).
+    /// </summary>
+    private async Task EnfileirarRepeticaoAsync(Lembrete lembrete, int numero, CancellationToken ct)
+    {
+        await notificador.EnfileirarEventoAsync(TipoEventoNotificacao.LembreteVencido, lembrete.EmpresaId,
+            PayloadAviso(lembrete), lembrete.Id, ct, Marcador(lembrete.Id, numero));
+        if (numero < AvisosMaximos) return;
+
+        foreach (var admin in await audiencia.ListarDaEmpresaAsync(lembrete.EmpresaId, [NivelAcesso.Admin], ct))
+            await notificador.EnfileirarEventoAsync(TipoEventoNotificacao.LembreteVencido, lembrete.EmpresaId,
+                JsonSerializer.Serialize(new { usuarioId = admin.Id, lembreteId = lembrete.Id, tipo = lembrete.Tipo.ToString(), texto = lembrete.Texto }),
+                lembrete.Id, ct);
+    }
+
+    // Com destinatário, o Push vai só para ele; sem, para todas as inscrições da empresa.
+    private static string PayloadAviso(Lembrete lembrete) => lembrete.ParaUsuarioId is { } usuarioId
+        ? JsonSerializer.Serialize(new { usuarioId, lembreteId = lembrete.Id, tipo = lembrete.Tipo.ToString(), texto = lembrete.Texto })
+        : JsonSerializer.Serialize(new { lembreteId = lembrete.Id, tipo = lembrete.Tipo.ToString(), texto = lembrete.Texto });
+
+    private static string Marcador(Guid lembreteId, int numero) => $"lembrete:{lembreteId:N}:{numero}";
 }
