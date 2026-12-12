@@ -61,8 +61,14 @@ namespace EasyStock.Application.Ports.Output.Persistence
         /// consumir estoque (<see cref="PedidoStateMachine.DemandaAConsumir"/>), somadas por prato.
         /// </summary>
         Task<IReadOnlyList<DemandaDePedido>> GetDemandaAgendadaAsync(Guid empresaId, DateTime antesDeUtc, CancellationToken ct = default);
+
+        /// <summary>#3746: o que o deck mostra da fila de pedidos, só agregados e sem dado de cliente.</summary>
+        Task<PulsoDePedidos> ObterPulsoAsync(Guid empresaId, DateTime agoraUtc, CancellationToken ct = default);
     }
 
     /// <summary>Porções pedidas de um prato (pelo item do cardápio e/ou pelo produto do estoque).</summary>
     public sealed record DemandaDePedido(Guid? CardapioItemId, Guid? ProdutoId, decimal Quantidade);
+
+    /// <summary>#3746: menor hora marcada futura entre os pedidos abertos já aceitos (nulo se não há) e quantos estão atrasados.</summary>
+    public sealed record PulsoDePedidos(DateTime? ProximoAgendadoEm, int Atrasados);
 }

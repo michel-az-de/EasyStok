@@ -197,7 +197,16 @@ public interface IConversaRepository
     /// </summary>
     Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default);
 
+    /// <summary>
+    /// #3746: conversas <see cref="SituacaoConversa.Assumida"/> que pedem a equipe (cliente falou por último, pelo critério da inbox,
+    /// ou sem responsável), como o <c>pulsoDoHall</c> do console. <c>Desde</c> é o instante mais antigo dessa espera; nulo se não há.
+    /// </summary>
+    Task<ConversasAguardando> ContarAguardandoAtendimentoAsync(Guid empresaId, CancellationToken ct = default);
+
     Task AddAsync(Conversa conversa, CancellationToken ct = default);
 
     Task AddMensagemAsync(Mensagem mensagem, CancellationToken ct = default);
 }
+
+/// <summary>#3746: quantas conversas esperam a equipe e desde quando a mais antiga espera.</summary>
+public sealed record ConversasAguardando(int Quantidade, DateTime? Desde);
