@@ -36,6 +36,13 @@ public interface IEventoNotificacaoRepository
     /// </summary>
     Task<bool> ExisteCorrelacaoAsync(Guid empresaId, string correlationId, CancellationToken ct = default);
 
+    /// <summary>
+    /// As correlações pedidas que já estão no outbox, com o instante do evento (<c>OcorridoEm</c>), em uma consulta só.
+    /// Quem chama decide o que fazer com cada uma; o índice único <c>(EmpresaId, CorrelationId)</c> segue como garantia.
+    /// </summary>
+    Task<IReadOnlyList<CorrelacaoOcorrida>> ListarOcorridosPorCorrelacaoAsync(
+        IReadOnlyCollection<(Guid EmpresaId, string CorrelationId)> correlacoes, CancellationToken ct = default);
+
     Task AddAsync(EventoNotificacao evento, CancellationToken ct = default);
     Task UpdateAsync(EventoNotificacao evento, CancellationToken ct = default);
 }
@@ -48,3 +55,6 @@ public sealed record EventoPendente(Guid Id, Guid EmpresaId);
 /// reler e decidir se o aviso vai à conversa do cliente como não entregue.
 /// </summary>
 public sealed record NotificacaoExpirada(Guid Id, Guid EmpresaId, TipoEventoNotificacao Tipo);
+
+/// <summary>Evento do outbox já existente para uma correlação: a chave e quando ele ocorreu.</summary>
+public sealed record CorrelacaoOcorrida(Guid EmpresaId, string CorrelationId, DateTime OcorridoEm);

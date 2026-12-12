@@ -18,6 +18,21 @@ public sealed class EventoNotificacaoRepository(EasyStockDbContext db) : IEvento
         db.NotifEventos.IgnoreQueryFilters().AsNoTracking()
             .AnyAsync(e => e.EmpresaId == empresaId && e.CorrelationId == correlationId, ct);
 
+    public async Task<IReadOnlyList<CorrelacaoOcorrida>> ListarOcorridosPorCorrelacaoAsync(
+        IReadOnlyCollection<(Guid EmpresaId, string CorrelationId)> correlacoes, CancellationToken ct = default)
+    {
+        if (correlacoes.Count == 0) return [];
+        // Empresa no IN junto da correlação: o índice (EmpresaId, CorrelationId) cobre a consulta.
+        var empresas = correlacoes.Select(c => c.EmpresaId).Distinct().ToArray();
+        var chaves = correlacoes.Select(c => c.CorrelationId).Distinct().ToArray();
+        var achados = await db.NotifEventos.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => empresas.Contains(e.EmpresaId) && chaves.Contains(e.CorrelationId))
+            .Select(e => new CorrelacaoOcorrida(e.EmpresaId, e.CorrelationId, e.OcorridoEm))
+            .ToListAsync(ct);
+        var pedidas = correlacoes.ToHashSet();
+        return achados.Where(a => pedidas.Contains((a.EmpresaId, a.CorrelationId))).ToList();
+    }
+
     public async Task<IReadOnlyList<EventoPendente>> ListarPendentesParaAvaliarAsync(
         int limit = 100, CancellationToken ct = default)
     {
