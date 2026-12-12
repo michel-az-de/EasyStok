@@ -24,7 +24,7 @@ public sealed record ConversaSemResposta(
     DateTime? EntradaEm = null, int? SlaRespostaMinutos = null, ExpedienteLoja? Expediente = null);
 
 /// <summary>Lembrete automático preso a uma conversa e o instante em que nasceu (#3683).</summary>
-public sealed record LembreteDeConversa(Guid EmpresaId, Guid LembreteId, Guid ConversaId, DateTime CriadoEm);
+public sealed record LembreteDeConversa(Guid EmpresaId, Guid LembreteId, Guid ConversaId, DateTime CriadoEm, DateTime VenceEm);
 
 /// <summary>
 /// Consultas cross-tenant que alimentam o avaliador de lembretes (S43). Rodam com bypass de RLS
@@ -46,9 +46,9 @@ public interface ICandidatosLembreteQuery
     Task<IReadOnlyList<ConversaSemResposta>> ListarConversasSemRespostaAsync(DateTime entradaAntesDe, CancellationToken ct = default);
 
     /// <summary>
-    /// #3683: dos lembretes dados, os que a equipe já retomou: a conversa foi encerrada (ou não existe mais na empresa) ou
+    /// #3683: dos lembretes dados, os que a equipe já retomou: a conversa foi encerrada depois do vencimento do lembrete (ou não existe mais na empresa) ou
     /// tem mensagem de saída de dona ou atendente enviada depois do <see cref="LembreteDeConversa.CriadoEm"/>. Fala do
-    /// Assistente e mensagem automática não contam. Devolve os <see cref="LembreteDeConversa.LembreteId"/>.
+    /// Assistente, mensagem automática, envio que falhou ou ainda pendente e encerramento anterior ao vencimento (o Assistente encerra de madrugada) não contam. Devolve os <see cref="LembreteDeConversa.LembreteId"/>.
     /// </summary>
     Task<IReadOnlyCollection<Guid>> ListarLembretesRetomadosAsync(
         IReadOnlyCollection<LembreteDeConversa> lembretes, CancellationToken ct = default);

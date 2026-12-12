@@ -114,7 +114,9 @@ public sealed class CandidatosLembreteQuery(EasyStockDbContext db) : ICandidatos
     }
 
     // #3683: uma consulta para todos os lembretes. Sempre casa a conversa pela empresa do lembrete; conversa de outra empresa
-    // com o mesmo id não conta. Só dona e atendente retomam: Assistente e mensagem automática (Sistema) não.
+    // com o mesmo id não conta. Só dona e atendente retomam, com envio que saiu: Assistente,
+    // mensagem automática (Sistema), envio que falhou ou pendente não. Encerrar só conclui depois do vencimento (a abertura):
+    // o Assistente e a rotina de vencidas também encerram, e de madrugada isso esconderia o lembrete da equipe.
     public async Task<IReadOnlyCollection<Guid>> ListarLembretesRetomadosAsync(
         IReadOnlyCollection<LembreteDeConversa> lembretes, CancellationToken ct = default)
     {
@@ -125,9 +127,10 @@ public sealed class CandidatosLembreteQuery(EasyStockDbContext db) : ICandidatos
             .Where(c => conversaIds.Contains(c.Id) && empresaIds.Contains(c.EmpresaId))
             .Select(c => new
             {
-                c.EmpresaId, c.Id, Encerrada = c.Situacao == SituacaoConversa.Encerrada,
+                c.EmpresaId, c.Id, Encerrada = c.Situacao == SituacaoConversa.Encerrada, c.EncerradaEm,
                 UltimaHumana = db.AtendimentoMensagens.IgnoreQueryFilters()
                     .Where(m => m.EmpresaId == c.EmpresaId && m.ConversaId == c.Id && m.Direcao == DirecaoMensagem.Saida
+                        && m.Status != StatusMensagem.Falhou && m.Status != StatusMensagem.Pendente
                         && (m.Autor == AutorMensagem.Dona || m.Autor == AutorMensagem.Atendente))
                     .Max(m => (DateTime?)m.EnviadaEm),
             })
@@ -135,7 +138,7 @@ public sealed class CandidatosLembreteQuery(EasyStockDbContext db) : ICandidatos
 
         return lembretes
             .Where(l => !conversas.TryGetValue((l.EmpresaId, l.ConversaId), out var c)
-                || c.Encerrada || c.UltimaHumana > l.CriadoEm)
+                || (c.Encerrada && c.EncerradaEm > l.VenceEm) || c.UltimaHumana > l.CriadoEm)
             .Select(l => l.LembreteId)
             .ToList();
     }

@@ -30,30 +30,46 @@ public class LembretesRetomadosIntegrationTests(PostgreSqlDatabaseFixture fixtur
         var donaDepois = await SemearAsync(empresa, (AutorMensagem.Dona, Base.AddMinutes(5)));
         var humanaAntes = await SemearAsync(empresa, (AutorMensagem.Atendente, Base.AddMinutes(-5)));
         var encerrada = await SemearAsync(empresa, encerrar: true);
-        var deOutraEmpresaComResposta = await SemearAsync(outra, (AutorMensagem.Dona, Base.AddMinutes(5)));
+        var encerradaAntesDaAbertura = await SemearAsync(empresa, encerrar: true);
+        var humanaPendente = await SemearPendenteAsync(empresa);
+        var deOutraEmpresaAberta = await SemearAsync(outra);
 
         var lembretes = new[]
         {
             Pedido(empresa, semResposta, criadoEm), Pedido(empresa, soAssistente, criadoEm), Pedido(empresa, humanaDepois, criadoEm),
             Pedido(empresa, donaDepois, criadoEm), Pedido(empresa, humanaAntes, criadoEm), Pedido(empresa, encerrada, criadoEm),
-            // a conversa existe, mas é de outra empresa: não casa, não pode retomar o lembrete desta
-            Pedido(empresa, deOutraEmpresaComResposta, criadoEm),
+            // encerrada (pelo Assistente ou pela rotina) antes da abertura: a equipe ainda não viu
+            Pedido(empresa, encerradaAntesDaAbertura, criadoEm, Base.AddHours(8)), Pedido(empresa, humanaPendente, criadoEm),
+            // a conversa existe aberta e sem resposta, mas é de outra empresa: não casa; para esta empresa ela não existe
+            Pedido(empresa, deOutraEmpresaAberta, criadoEm),
         };
 
         await using var db = fixture.CreateDbContext();
         var retomados = await new CandidatosLembreteQuery(db).ListarLembretesRetomadosAsync(lembretes);
 
-        retomados.Should().BeEquivalentTo(new[] { humanaDepois, donaDepois, encerrada, deOutraEmpresaComResposta }
+        retomados.Should().BeEquivalentTo(new[] { humanaDepois, donaDepois, encerrada, deOutraEmpresaAberta }
             .Select(c => lembretes.Single(l => l.ConversaId == c).LembreteId));
-        retomados.Should().NotContain(new[] { semResposta, soAssistente, humanaAntes }
+        retomados.Should().NotContain(new[] { semResposta, soAssistente, humanaAntes, encerradaAntesDaAbertura, humanaPendente }
             .Select(c => lembretes.Single(l => l.ConversaId == c).LembreteId));
     }
 
-    private static LembreteDeConversa Pedido(Guid empresa, Guid conversaId, DateTime criadoEm) =>
-        new(empresa, Guid.NewGuid(), conversaId, criadoEm);
+    private static LembreteDeConversa Pedido(Guid empresa, Guid conversaId, DateTime criadoEm, DateTime? venceEm = null) =>
+        new(empresa, Guid.NewGuid(), conversaId, criadoEm, venceEm ?? criadoEm);
 
     private async Task<Guid> SemearAsync(Guid empresa, params (AutorMensagem Autor, DateTime Em)[] saidas) =>
         await SemearAsync(empresa, false, saidas);
+
+    /// <summary>Resposta da atendente que ainda não saiu (sem id externo nasce Pendente).</summary>
+    private async Task<Guid> SemearPendenteAsync(Guid empresa)
+    {
+        var id = await SemearAsync(empresa);
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa);
+        db.AtendimentoMensagens.Add(Mensagem.Saida(empresa, id, AutorMensagem.Atendente, Base.AddMinutes(5),
+            TipoConteudoMensagem.Texto, "resposta", null));
+        await db.SaveChangesAsync();
+        return id;
+    }
 
     private async Task<Guid> SemearAsync(Guid empresa, bool encerrar, params (AutorMensagem Autor, DateTime Em)[] saidas)
     {
