@@ -52,6 +52,13 @@ public sealed class PulsoDaLojaIntegrationTests(PostgreSqlDatabaseFixture fixtur
         db.SetMobileTenantContext(empresa.Id);
         var pulso = await new PedidoRepository(db).ObterPulsoAsync(empresa.Id, Agora);
 
+        // Contexto da outra empresa pedindo os números desta: o filtro global esconde tudo, e o EmpresaId explícito
+        // do WHERE é o que impede de somar as linhas da própria alheia.
+        await using var comoAlheia = fixture.CreateDbContext();
+        comoAlheia.SetMobileTenantContext(alheia.Id);
+        (await new PedidoRepository(comoAlheia).ObterPulsoAsync(empresa.Id, Agora))
+            .Should().Be(new EasyStock.Application.Ports.Output.Persistence.PulsoDePedidos(null, 0));
+
         pulso.ProximoAgendadoEm.Should().Be(Agora.AddHours(2));
         pulso.Atrasados.Should().Be(2);
 
@@ -115,7 +122,44 @@ public sealed class PulsoDaLojaIntegrationTests(PostgreSqlDatabaseFixture fixtur
         r.Quantidade.Should().Be(2);
         r.Desde.Should().Be(Agora.AddMinutes(-50), "a mais antiga entre a que espera resposta e a sem dona");
 
+        await using var comoAlheia = fixture.CreateDbContext();
+        comoAlheia.SetMobileTenantContext(alheia);
+        (await new ConversaRepository(comoAlheia).ContarAguardandoAtendimentoAsync(empresa))
+            .Should().Be(new EasyStock.Application.Ports.Output.Persistence.Atendimento.ConversasAguardando(0, null), "o EmpresaId do WHERE vale além do filtro global");
+
         var vazio = await new ConversaRepository(db).ContarAguardandoAtendimentoAsync(Guid.NewGuid());
         vazio.Should().Be(new EasyStock.Application.Ports.Output.Persistence.Atendimento.ConversasAguardando(0, null));
+    }
+
+    [SkippableFact]
+    public async Task Conversas_SemDonaMaisAntiga_DesdeEhAUltimaMensagemDaConversa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var empresa = Guid.NewGuid();
+        var ana = Guid.NewGuid();
+
+        // sem dona, nossa mensagem foi a última (-80), mas a conversa mexeu depois (escalada em -70): Desde é UltimaMensagemEm
+        var semDona = Conversa.Abrir(empresa, "5511977771001", Agora.AddMinutes(-100));
+        semDona.RegistrarSaida(Agora.AddMinutes(-80));
+        semDona.Escalar(Agora.AddMinutes(-70), "pediu humano");
+        var esperando = Conversa.Abrir(empresa, "5511977771002", Agora.AddMinutes(-60));
+        esperando.Assumir(Agora.AddMinutes(-50), ana); esperando.RegistrarEntrada(Agora.AddMinutes(-50));
+
+        await using (var seed = fixture.CreateDbContext())
+        {
+            seed.SetMobileTenantContext(empresa);
+            seed.AtendimentoConversas.AddRange(semDona, esperando);
+            seed.AtendimentoMensagens.AddRange(
+                Mensagem.Saida(empresa, semDona.Id, AutorMensagem.Agente, Agora.AddMinutes(-80), TipoConteudoMensagem.Texto, "ola", externoId: $"wamid.out.{Guid.NewGuid():N}"),
+                Mensagem.Entrada(empresa, esperando.Id, Agora.AddMinutes(-50), TipoConteudoMensagem.Texto, "oi", externoId: $"wamid.in.{Guid.NewGuid():N}"));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa);
+        var r = await new ConversaRepository(db).ContarAguardandoAtendimentoAsync(empresa);
+
+        r.Quantidade.Should().Be(2);
+        r.Desde.Should().Be(Agora.AddMinutes(-70), "a sem dona é a mais antiga e a data dela é a UltimaMensagemEm");
     }
 }
