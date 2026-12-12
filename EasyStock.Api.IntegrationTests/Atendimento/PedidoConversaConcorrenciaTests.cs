@@ -4,6 +4,10 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using DotNet.Testcontainers.Builders;
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Application.Services.Atendimento;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Storefront;
@@ -140,6 +144,40 @@ public sealed partial class PedidoConversaConcorrenciaTests : IAsyncLifetime
         (await estado.CobrancasPedido.IgnoreQueryFilters().AnyAsync(c => c.EmpresaId == EmpresaId)).Should().BeFalse();
     }
 
+    /// <summary>Expediente aberto nos sete dias, das 00:00 às 23:59 (o domínio não aceita abertura igual ao fechamento).</summary>
+    private static ExpedienteLoja ExpedienteAbertoDiaTodo(Guid empresaId)
+    {
+        var expediente = ExpedienteLoja.CriarPadrao(empresaId);
+        expediente.DefinirHorarios(Enumerable.Range(0, 7)
+            .Select(d => new HorarioFuncionamento(d, new TimeOnly(0, 0), new TimeOnly(23, 59))));
+        return expediente;
+    }
+
+    [SkippableFact]
+    public async Task AvisoDeLojaFechada_23h30Brasilia_LojaAbertaSemMensagemDeFechada()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+
+        await using var factory = CriarFactory();
+        var cenario = await SemearAsync(factory);
+        var agoraBrasilia2330 = new DateTime(2026, 12, 13, 2, 30, 0, DateTimeKind.Utc);
+
+        using var scope = factory.Services.CreateScope();
+        var provedor = scope.ServiceProvider;
+        var conversa = await provedor.GetRequiredService<EasyStockDbContext>().AtendimentoConversas
+            .SingleAsync(c => c.Id == cenario.ConversaId);
+        var aviso = new AvisoDeLojaFechada(
+            provedor.GetRequiredService<ILembreteRepository>(),
+            provedor.GetRequiredService<IExpedienteLojaRepository>(),
+            provedor.GetRequiredService<IEscaladorConversa>(),
+            provedor.GetRequiredService<IUnitOfWork>());
+
+        var periodo = await aviso.ReivindicarAsync(EmpresaId, conversa, agoraBrasilia2330, comitar: false);
+
+        periodo.LojaFechada.Should().BeFalse("o expediente cadastrado deixa a loja aberta às 23h30");
+        periodo.MensagemAoCliente.Should().BeNull("nenhuma mensagem de loja fechada sai");
+    }
+
     private static async Task<Cenario> SemearAsync(WebApplicationFactory<Program> factory, string? slug = null, DateOnly? dataEntrega = null)
     {
         using var scope = factory.Services.CreateScope();
@@ -155,6 +193,9 @@ public sealed partial class PedidoConversaConcorrenciaTests : IAsyncLifetime
             CriadoEm = agora,
             AlteradoEm = agora,
         });
+
+        // #3743: sem expediente cadastrado a API usa 08h-22h e manda o aviso de loja fechada; a loja destes cenários fica aberta o dia todo.
+        db.ExpedientesLoja.Add(ExpedienteAbertoDiaTodo(EmpresaId));
 
         var storefront = StorefrontEntity.Criar(EmpresaId, slug ?? $"sf-conv-{Guid.NewGuid():N}"[..20], "SF Conversa", 0m);
         storefront.Ativar();
