@@ -6,7 +6,7 @@ namespace EasyStock.Application.Services.Atendimento;
 
 /// <summary>
 /// "SAIR", "PARAR" ou "STOP" sozinhos na mensagem (S38): revoga o marketing do canal de onde veio,
-/// confirma ao cliente e o turno do agente não roda. Avisos do pedido (transacional) continuam.
+/// confirma ao cliente. Avisos do pedido (transacional) continuam.
 /// </summary>
 public sealed class OptOutPorPalavra(
     IConsentimentoContatoRepository consentimentos,

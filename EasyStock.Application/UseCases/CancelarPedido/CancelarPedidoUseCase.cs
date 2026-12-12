@@ -62,7 +62,7 @@ public class CancelarPedidoUseCase(
             EfeitosCancelamentoPedido.ExigirPermissao(EfeitosCancelamentoPedido.TemPagamento(
                 pedido.TotalPago, cobrancas.Any(c => c.Status == StatusCobrancaPedido.Paga), saldo?.Alocado), cmd.NivelSolicitante);
             if (pedido.StatusEnum == StatusPedido.Cancelado) return CriarPedidoUseCase.Map(pedido);
-            // #2993: quem decidiu antes do lock (o Assistente) só vale se o pedido ainda está no status que ele viu.
+            // #2993: quem decidiu antes do lock só vale se o pedido ainda está no status que ele viu.
             if (cmd.StatusPermitidos is { } permitidos && !permitidos.Contains(pedido.StatusEnum))
                 throw new UseCaseValidationException("O pedido mudou de situação e não pode mais ser cancelado por aqui.");
 

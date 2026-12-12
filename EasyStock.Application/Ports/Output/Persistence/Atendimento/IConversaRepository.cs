@@ -82,8 +82,8 @@ public interface IConversaRepository
     Task<Guid?> TravarParaPedidoAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 
     /// <summary>
-    /// Situacao gravada no banco, sem tracking (nulo se a conversa nao existe). O turno do agente rele
-    /// antes de enviar: a dona pode ter assumido enquanto o LLM respondia (#1288).
+    /// Situacao gravada no banco, sem tracking (nulo se a conversa nao existe). Quem envia rele
+    /// antes: a dona pode ter assumido enquanto isso (#1288).
     /// </summary>
     Task<SituacaoConversa?> ObterSituacaoAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 

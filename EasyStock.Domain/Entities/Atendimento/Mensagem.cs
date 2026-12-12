@@ -67,8 +67,6 @@ public class Mensagem
 
     /// <summary>Saiu de uma mensagem programada (S39): o console mostra o selo "programada".</summary>
     public bool Programada { get; private set; }
-    public DateTime? ProcessadaEm { get; private set; }
-
     /// <summary>Usuário do console que enviou a mensagem (S41) ou praticou a ação registrada em nota interna.</summary>
     public Guid? EnviadaPorUsuarioId { get; private set; }
 
@@ -346,8 +344,6 @@ public class Mensagem
         if (string.IsNullOrWhiteSpace(texto)) return;
         Transcricao = Truncar(texto.Trim(), TextoTamanhoMaximo);
     }
-
-    public void MarcarProcessada(DateTime em) => ProcessadaEm = Utc(em);
 
     /// <summary>#1432: assunto do e-mail recebido (aparado, cortado em <see cref="AssuntoTamanhoMaximo"/>).</summary>
     public void DefinirAssunto(string? assunto) => Assunto = NormalizarAssunto(assunto);

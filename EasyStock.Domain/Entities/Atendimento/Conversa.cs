@@ -27,11 +27,6 @@ public class Conversa
     public const int ContatoNomeTamanhoMaximo = 120;
     public const int MotivoEscaladaTamanhoMaximo = 500;
     public const string ChaveAjudaComandaSolicitadaEm = "comandaAjudaSolicitadaEm";
-    public const string ChaveAutomaticoLiberadoPelaEquipe = "automaticoLiberadoPelaEquipe";
-    public const string ChaveClienteDesistiuPedidoId = "clienteDesistiuPedidoId";
-    public const string ChaveCancelamentoPerguntado = "cancelamentoPerguntado";
-    public const string ChaveRetomadaPorTempoEntradaId = "retomadaPorTempoEntradaId";
-
     public Guid Id { get; private set; }
     public long NumeroComanda { get; private set; }
     public Guid EmpresaId { get; private set; }
@@ -101,12 +96,6 @@ public class Conversa
     public bool AguardaResposta =>
         EstaAberta && UltimaMensagemEntradaEm is { } entrada && entrada >= UltimaMensagemEm;
 
-    /// <summary>
-    /// O agente responde no WhatsApp (envia pelo cliente da Cloud API) e no chat do site (#2876: grava a saida
-    /// que o stream do widget le). Nos demais canais quem atende e sempre a dona (#1288).
-    /// </summary>
-    public bool TemAgente => Canal is CanalConversa.WhatsApp or CanalConversa.ChatSite;
-
     // EF Core ctor sem parametros
     private Conversa() { }
 
@@ -133,7 +122,7 @@ public class Conversa
             ContatoIdExterno = NormalizarContato(canal, contatoIdExterno),
             ContatoNome = NormalizarNome(contatoNome),
             Canal = canal,
-            Situacao = SituacaoConversa.Automatica,
+            Situacao = SituacaoConversa.Assumida,
             ContextoJson = "{}",
             IniciadaEm = instante,
             UltimaMensagemEm = instante,
@@ -198,8 +187,8 @@ public class Conversa
     }
 
     /// <summary>
-    /// #3651: visitante do chat do site cujo telefone já tinha cadastro. O vínculo fica em revisão e sem cliente, mas o
-    /// Assistente atende sem os dados do cadastro. Em qualquer outro caso a revisão de vínculo continua barrando.
+    /// #3651: visitante do chat do site cujo telefone já tinha cadastro. O vínculo fica em revisão e sem cliente, sem os
+    /// dados do cadastro. Em qualquer outro caso a revisão de vínculo continua barrando.
     /// </summary>
     public bool ConferenciaDeVisitanteDoSite => Canal == CanalConversa.ChatSite && VinculoEmRevisao && ClienteId is null
         && ClienteAnteriorId is null; // cliente retirado pelo console: o histórico é de outra pessoa, segue barrando
@@ -307,85 +296,6 @@ public class Conversa
         UltimaMensagemEm = Max(UltimaMensagemEm, Utc(agora));
     }
 
-    /// <summary>
-    /// Devolve ao agente por decisao da dona (D4). A volta por tempo e <see cref="RetomarPorTempo"/>. Canal sem
-    /// agente recusa: a conversa ficaria sem ninguem e fora do lembrete (#1288).
-    /// </summary>
-    public void LiberarAutomatico()
-    {
-        GarantirAberta("liberar o automatico de");
-        if (!TemAgente)
-            throw new RegraDeDominioVioladaException($"O canal {Canal} não tem atendimento automático: a conversa continua com você.");
-        Situacao = SituacaoConversa.Automatica;
-        AssumidaPorUsuarioId = null;
-        MotivoEscalada = null;
-        // Um novo atendimento humano não reativa a solicitação já encerrada.
-        var contexto = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson)!;
-        contexto.Remove(ChaveAjudaComandaSolicitadaEm);
-        // #2493: a devolução é da equipe e não pode ser desfeita pela regra do contato da equipe (#2211).
-        contexto[ChaveAutomaticoLiberadoPelaEquipe] = JsonSerializer.SerializeToElement(true);
-        ContextoJson = JsonSerializer.Serialize(contexto);
-    }
-
-    /// <summary>
-    /// #2493: a equipe devolveu esta conversa ao robô. Vale para a conversa inteira e se sobrepõe à regra do contato
-    /// da equipe (#2211), que sem isto desfazia a devolução na mensagem seguinte.
-    /// </summary>
-    public bool AutomaticoLiberadoPelaEquipe =>
-        JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson) is { } contexto
-        && contexto.TryGetValue(ChaveAutomaticoLiberadoPelaEquipe, out var valor)
-        && valor.ValueKind == JsonValueKind.True;
-
-    /// <summary>
-    /// #3068: a equipe não respondeu no prazo e o Assistente retoma. Vale para conversa na fila e para a que tem
-    /// responsável. Guarda a entrada do cliente que motivou a volta, para valer uma vez só por mensagem
-    /// (<see cref="RetomadaPorTempoDecidida(Guid)"/>). Não liga <see cref="AutomaticoLiberadoPelaEquipe"/>: quem devolve ali é a
-    /// equipe, e o sinal faria o robô responder o contato da equipe para sempre.
-    /// </summary>
-    public void RetomarPorTempo(Guid entradaId)
-    {
-        GarantirAberta("retomar");
-        if (entradaId == Guid.Empty)
-            throw new RegraDeDominioVioladaException("A retomada precisa da mensagem do cliente que ficou sem resposta.");
-        if (Situacao != SituacaoConversa.Assumida)
-            throw new RegraDeDominioVioladaException("Só a conversa que está com a equipe volta ao Assistente por tempo.");
-        if (!TemAgente)
-            throw new RegraDeDominioVioladaException($"O canal {Canal} não tem atendimento automático: a conversa continua com você.");
-        Situacao = SituacaoConversa.Automatica;
-        AssumidaPorUsuarioId = null;
-        MotivoEscalada = null;
-        MarcarRetomadaPorTempoDecidida(entradaId);
-    }
-
-    /// <summary>
-    /// #3068: a retomada desta entrada foi avaliada e recusada (um portão do Assistente barrou). A conversa fica como a
-    /// equipe deixou; a marca só impede a varredura de reavaliar a mesma mensagem a cada passada.
-    /// </summary>
-    public void DispensarRetomadaPorTempo(Guid entradaId)
-    {
-        if (entradaId == Guid.Empty)
-            throw new RegraDeDominioVioladaException("A retomada precisa da mensagem do cliente que ficou sem resposta.");
-        MarcarRetomadaPorTempoDecidida(entradaId);
-    }
-
-    private void MarcarRetomadaPorTempoDecidida(Guid entradaId)
-    {
-        var contexto = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson)!;
-        contexto[ChaveRetomadaPorTempoEntradaId] = JsonSerializer.SerializeToElement(entradaId);
-        ContextoJson = JsonSerializer.Serialize(contexto);
-    }
-
-    /// <summary>#3068: a retomada por causa desta entrada do cliente já foi decidida (retomou ou foi dispensada).</summary>
-    public bool RetomadaPorTempoDecidida(Guid entradaId) => RetomadaPorTempoDecidida(ContextoJson, entradaId);
-
-    /// <summary>A mesma leitura para quem tem só a coluna do contexto, sem a entidade (varredura entre lojas).</summary>
-    public static bool RetomadaPorTempoDecidida(string contextoJson, Guid entradaId) =>
-        JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(contextoJson) is { } contexto
-        && contexto.TryGetValue(ChaveRetomadaPorTempoEntradaId, out var valor)
-        && valor.ValueKind == JsonValueKind.String
-        && Guid.TryParse(valor.GetString(), out var retomada)
-        && retomada == entradaId;
-
     /// <summary>Idempotente: preserva o carimbo até uma reabertura explícita.</summary>
     public void Encerrar(DateTime agora)
     {
@@ -447,65 +357,6 @@ public class Conversa
 
         ContextoJson = contextoJson.Trim();
     }
-
-    /// <summary>
-    /// #2992: o cliente desistiu do pedido. Marca só na conversa assumida pela equipe e uma vez por pedido. Devolve
-    /// false se a conversa é automática ou se a desistência desse pedido já estava marcada.
-    /// </summary>
-    public bool MarcarClienteDesistiuDoPedido(Guid pedidoId)
-    {
-        if (Situacao != SituacaoConversa.Assumida || pedidoId == Guid.Empty || ClienteDesistiuDoPedido(pedidoId))
-            return false;
-        var contexto = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson)!;
-        contexto[ChaveClienteDesistiuPedidoId] = JsonSerializer.SerializeToElement(pedidoId);
-        ContextoJson = JsonSerializer.Serialize(contexto);
-        return true;
-    }
-
-    /// <summary>
-    /// #2993: o Assistente perguntou ao cliente se confirma o cancelamento deste pedido. Guarda o pedido e o instante no
-    /// contexto da conversa (sem coluna nova); uma pergunta por vez, a nova substitui a anterior.
-    /// </summary>
-    public void RegistrarPerguntaCancelamento(Guid pedidoId, DateTime em)
-    {
-        var contexto = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson)!;
-        contexto[ChaveCancelamentoPerguntado] = JsonSerializer.SerializeToElement(
-            new Dictionary<string, string> { ["pedidoId"] = pedidoId.ToString(), ["em"] = Utc(em).ToString("O", System.Globalization.CultureInfo.InvariantCulture) });
-        ContextoJson = JsonSerializer.Serialize(contexto);
-    }
-
-    /// <summary>
-    /// #2993: o sim do cliente vale só se a pergunta foi sobre este pedido, há menos de <paramref name="validade"/> e a
-    /// última mensagem do cliente chegou depois dela. Sem isso o modelo poderia cancelar na primeira chamada.
-    /// </summary>
-    public bool CancelamentoFoiPerguntado(Guid pedidoId, DateTime agora, TimeSpan validade)
-    {
-        if (JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson) is not { } contexto
-            || !contexto.TryGetValue(ChaveCancelamentoPerguntado, out var valor)
-            || valor.ValueKind != JsonValueKind.Object
-            || !valor.TryGetProperty("pedidoId", out var id) || !Guid.TryParse(id.GetString(), out var perguntado) || perguntado != pedidoId
-            || !valor.TryGetProperty("em", out var quando)
-            || !DateTime.TryParse(quando.GetString(), System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.RoundtripKind, out var em))
-            return false;
-        return Utc(agora) - Utc(em) < validade && UltimaMensagemEntradaEm is { } resposta && resposta > Utc(em);
-    }
-
-    /// <summary>#2993: a pergunta foi usada (ou o pedido mudou): o próximo cancelamento pergunta de novo.</summary>
-    public void LimparPerguntaCancelamento()
-    {
-        var contexto = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson)!;
-        if (!contexto.Remove(ChaveCancelamentoPerguntado)) return;
-        ContextoJson = JsonSerializer.Serialize(contexto);
-    }
-
-    /// <summary>#2992: a desistência vale só para o pedido marcado; outro pedido da conversa segue normal.</summary>
-    public bool ClienteDesistiuDoPedido(Guid pedidoId) =>
-        JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(ContextoJson) is { } contexto
-        && contexto.TryGetValue(ChaveClienteDesistiuPedidoId, out var valor)
-        && valor.ValueKind == JsonValueKind.String
-        && Guid.TryParse(valor.GetString(), out var marcado)
-        && marcado == pedidoId;
 
     public void DefinirPedidoEmAndamento(Guid? pedidoId)
     {

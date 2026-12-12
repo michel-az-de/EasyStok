@@ -96,9 +96,6 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IConsentimentoContatoRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.ConsentimentoContatoRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IRespostaProntaRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.RespostaProntaRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IModeloMensagemLocalRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.ModeloMensagemLocalRepository>();
-            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ICadernoRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.CadernoRepository>();
-            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ITurnoAgenteRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.TurnoAgenteRepository>(); // S67
-            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IRegraAutomaticaRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.RegraAutomaticaRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IMensagemProgramadaRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.MensagemProgramadaRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Campanhas.IInteresseItemRepository, EasyStock.Infra.Postgre.Repositories.Campanhas.InteresseItemRepository>(); // S31
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ILembreteRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.LembreteRepository>();
@@ -108,12 +105,10 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IChamadoEntregadorRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.ChamadoEntregadorRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ICorridaExternaRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.CorridaExternaRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ILogisticaRepository, EasyStock.Infra.Postgre.Repositories.Atendimento.LogisticaRepository>();
+            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ICandidatosLembreteQuery, EasyStock.Infra.Postgre.Repositories.Atendimento.CandidatosLembreteQuery>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ICustoDeEntregaQuery, EasyStock.Infra.Postgre.Repositories.Atendimento.CustoDeEntregaQuery>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IEntregasPorBairroQuery, EasyStock.Infra.Postgre.Repositories.Atendimento.EntregasPorBairroQuery>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IAgendaPedidosQuery, EasyStock.Infra.Postgre.Repositories.Atendimento.AgendaPedidosQuery>();
-            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ICandidatosLembreteQuery, EasyStock.Infra.Postgre.Repositories.Atendimento.CandidatosLembreteQuery>();
-            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ITurnosPendentesQuery, EasyStock.Infra.Postgre.Repositories.Atendimento.TurnosPendentesQuery>();
-            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IRetomadasPendentesQuery, EasyStock.Infra.Postgre.Repositories.Atendimento.RetomadasPendentesQuery>(); // #3068
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IVigiaOperacaoQuery,EasyStock.Infra.Postgre.Repositories.Atendimento.VigiaOperacaoQuery>(); // #2096
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Storefront.IExpedienteLojaRepository, EasyStock.Infra.Postgre.Repositories.Storefront.ExpedienteLojaRepository>();
             services.AddScoped<IPreferenciaMenuRepository, PreferenciaMenuRepository>();
@@ -214,21 +209,14 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
                 EasyStock.Application.Events.Pedidos.Handlers.PedidoPagoLogHandler>(
                 EasyStock.Application.Events.Pedidos.PedidoPagoEvent.TipoEvento);
-            // S13: avisos de status ao cliente pelo WhatsApp (outbox de notificações).
-            services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
-                EasyStock.Application.Events.Pedidos.Handlers.NotificarClienteStatusPedidoHandler>("pedido.mudou_status");
-            // #1991-2: o aviso S13 de pedido pago saiu daqui; é o reserva da automática "Pagamento confirmado", no
-            // AutomacaoPedidoPagoHandler (um aviso só ao cliente).
-
-            // #1807: avisos do Balcão no aparelho (Web Push para a equipe). Idempotentes pela chave do outbox; ficam
-            // antes das automáticas, que precisam ser as últimas do tipo (#1506).
+            // #1807: avisos do Balcão no aparelho (Web Push para a equipe). Idempotentes pela chave do outbox.
             services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
                 EasyStock.Application.Events.Atendimento.AvisarEquipeEtapaDoPedidoHandler>("pedido.mudou_status");
             services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
                 EasyStock.Application.Events.Atendimento.AvisarEquipePedidoPagoHandler>(
                 EasyStock.Application.Events.Pedidos.PedidoPagoEvent.TipoEvento);
             // #2937: canhoto em imagem à cliente. O marco é commitado no envio, então repetir o evento não repete a
-            // imagem; fica antes das automáticas (#1506).
+            // imagem.
             services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
                 EasyStock.Application.Events.Atendimento.CanhotoPedidoPagoHandler>(
                 EasyStock.Application.Events.Pedidos.PedidoPagoEvent.TipoEvento);
@@ -242,22 +230,6 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
                 EasyStock.Application.Events.Campanhas.FecharInteressesPedidoPagoHandler>(
                 EasyStock.Application.Events.Pedidos.PedidoPagoEvent.TipoEvento);
-            // S42: mensagens automáticas por gatilho (a de pedido pago tem o aviso S13 de reserva). #1506: a automática envia direto ao cliente, sem
-            // idempotência; fica por ÚLTIMO no tipo para que a falha de um handler seguinte não faça o
-            // outbox repetir o evento e o cliente receber a mesma mensagem de novo.
-            services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
-                EasyStock.Application.Events.Atendimento.AutomacaoPedidoPagoHandler>(
-                EasyStock.Application.Events.Pedidos.PedidoPagoEvent.TipoEvento);
-            services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
-                EasyStock.Application.Events.Atendimento.AutomacaoPedidoEntregueHandler>(
-                EasyStock.Application.Events.Atendimento.AutomacaoPedidoEntregueHandler.Tipo);
-            services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
-                EasyStock.Application.Events.Atendimento.AutomacaoConversaAbertaHandler>(
-                EasyStock.Application.Events.Atendimento.ConversaAbertaEvent.TipoEvento);
-            services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
-                EasyStock.Application.Events.Atendimento.AutomacaoConversaEncerradaHandler>(
-                EasyStock.Application.Events.Atendimento.ConversaEncerradaEvent.TipoEvento);
-
             services.AddScoped<EasyStock.Application.Ports.Output.Security.IRowLevelSecurityBypass,
                 Security.RowLevelSecurityBypass>();
 

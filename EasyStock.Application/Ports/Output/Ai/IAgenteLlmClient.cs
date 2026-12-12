@@ -50,9 +50,7 @@ public sealed record RequisicaoLlm(
     public int? MaxTokensMinimo { get; init; }
 
     /// <summary>
-    /// #3287 (R5): turno do agente que fez a chamada, para ligar <c>chamada_ia</c> ao <c>TurnoAgente</c>. Nulo fora do turno.
-    /// Referência fraca, sem FK: <c>chamada_ia</c> grava em escopo próprio e antes do turno. Se o turno cai e é descartado
-    /// (exceção no envio, cancelamento), o id fica sem <c>TurnoAgente</c> correspondente.
+    /// #3287 (R5): legado: coluna <c>turno_agente_id</c> de <c>chamada_ia</c> (sem tabela correspondente; sempre nulo hoje).
     /// </summary>
     public Guid? TurnoAgenteId { get; init; }
 

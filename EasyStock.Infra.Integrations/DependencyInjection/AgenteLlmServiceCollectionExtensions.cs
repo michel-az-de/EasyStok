@@ -56,15 +56,6 @@ public static class AgenteLlmServiceCollectionExtensions
         // scoped para a flag e a rota ficarem em memória durante a requisição.
         services.AddScoped<IAgenteLlmClient>(sp => ComRoteador(sp, ComRegistro(sp, sp.GetRequiredService<AnthropicMessagesClient>())));
 
-        // #1398: transcrição de áudio no faster-whisper da VPS (ADR-0058); a Fireworks desativou o áudio.
-        services.Configure<TranscricaoAudioOptions>(configuration.GetSection(TranscricaoAudioOptions.Secao));
-        services.AddHttpClient<ITranscritorAudio, FireworksTranscritorAudio>((sp, client) =>
-        {
-            var opts = sp.GetRequiredService<IOptions<TranscricaoAudioOptions>>().Value;
-            client.BaseAddress = new Uri(opts.BaseUrl.TrimEnd('/') + "/");
-            client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSegundos);
-        });
-
         return services;
     }
 

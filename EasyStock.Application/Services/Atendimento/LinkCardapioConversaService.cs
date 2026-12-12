@@ -1,8 +1,10 @@
 using System.Text.RegularExpressions;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using Microsoft.Extensions.Configuration;
 
 namespace EasyStock.Application.Services.Atendimento;
 
@@ -18,7 +20,8 @@ public sealed class LinkCardapioConversaIndisponivelException() : Exception(Orie
 /// Gera e valida o link do cardápio ligado à conversa (S48). O token é aleatório (256 bits,
 /// base64url) e vai na URL como <c>?c=</c>; o banco guarda só o hash. Vale 24 h e um pedido só.
 /// </summary>
-public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRepository repository, SaudacaoAtendimento saudacao,
+public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRepository repository,
+    IStorefrontRepository storefrontRepository, IConfiguration configuration,
     IUnitOfWork? uow = null, IConversaRepository? conversas = null)
 {
     public const string ParametroToken = "c";
@@ -26,7 +29,18 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
     /// <summary>#3509: tempo mínimo para o cliente abrir a comanda e pedir; com menos que isso o link não é reenviado.</summary>
     public static readonly TimeSpan TempoMinimoParaReenviar = TimeSpan.FromHours(2);
 
-    /// <summary>Cria o link da conversa. Quem chama faz o commit (o turno do agente, na ferramenta).</summary>
+    private const string BaseUrlPadrao = "https://casadababa.com";
+
+    /// <summary>Domínio próprio da loja, ou a base da aplicação, sem barra final.</summary>
+    private async Task<string> ResolverBaseUrlAsync(Guid empresaId, CancellationToken ct)
+    {
+        var storefront = await storefrontRepository.GetByEmpresaAsync(empresaId, ct);
+        return !string.IsNullOrWhiteSpace(storefront?.DominioCustom)
+            ? $"https://{storefront.DominioCustom.Trim().TrimEnd('/')}"
+            : configuration["App:BaseUrl"]?.TrimEnd('/') ?? BaseUrlPadrao;
+    }
+
+    /// <summary>Cria o link da conversa. Quem chama faz o commit.</summary>
     public async Task<LinkCardapioConversaGerado> GerarAsync(
         Guid empresaId, Guid conversaId, DateTime agora, CancellationToken ct = default, string? tokenEscolhido = null)
     {
@@ -47,8 +61,7 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
             if (link.EmpresaId != empresaId || link.ConversaId != conversaId || !link.EstaValido(agora))
                 throw new LinkCardapioConversaIndisponivelException();
             var conversa = conversas is null ? null : await conversas.ObterPorIdAsync(empresaId, conversaId, t);
-            var cardapio = await saudacao.ResolverLinkCardapioAsync(empresaId, t);
-            cardapio = cardapio[..^SaudacaoAtendimento.CaminhoCardapio.Length] + "/comanda.html";
+            var cardapio = await ResolverBaseUrlAsync(empresaId, t) + "/comanda.html";
             return new(token, $"{cardapio}?{ParametroToken}={token}", link.ExpiraEm, conversa?.NumeroComanda ?? 0);
         }
         return uow is null ? await Gerar(ct) : await uow.ExecuteInTransactionSemRetryAsync(Gerar, ct);
@@ -63,8 +76,7 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
     {
         var links = await repository.ListarDaConversaAsync(empresaId, conversaId, agora.AddDays(-1), ct);
         if (links.Count == 0) return 0;
-        // O turno do agente grava todas as saídas com o mesmo EnviadaEm: a comanda da ferramenta e a resposta do modelo
-        // que repete o endereço são um envio só. Turnos diferentes e envios da atendente têm instantes próprios.
+        // Saídas gravadas juntas compartilham o EnviadaEm e contam como um envio só; envios da atendente têm instantes próprios.
         var envios = (await SaidasDesdeOLinkAsync(mensagens, links.MinBy(l => l.CriadoEm)!, ct))
             .Where(m => links.Any(l => LevaOLink(m.Texto, l)))
             .DistinctBy(m => m.EnviadaEm)

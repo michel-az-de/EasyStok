@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Domain.Entities.Atendimento;
 
@@ -12,22 +11,22 @@ public static partial class ModeloTextoAtendimento
 {
     public static readonly IReadOnlyList<string> Variaveis = ["nome", "pedido", "faixa"];
 
-    /// <summary>S89: o recibo do pagamento, aceito só no gatilho que o preenche (<see cref="GatilhoAutomacao.PagamentoConfirmado"/>).</summary>
+    /// <summary>S89: o recibo do pagamento, aceito só no texto que o preenche.</summary>
     public static readonly IReadOnlyList<string> VariaveisRecibo = ["itens", "total", "forma_pagamento", "data"];
 
-    public static IReadOnlyList<string> VariaveisDoGatilho(GatilhoAutomacao? gatilho) =>
-        gatilho == GatilhoAutomacao.PagamentoConfirmado ? [.. Variaveis, .. VariaveisRecibo] : Variaveis;
+    public static IReadOnlyList<string> VariaveisDoGatilho(bool comRecibo) =>
+        comRecibo ? [.. Variaveis, .. VariaveisRecibo] : Variaveis;
 
     /// <summary>Texto que usa alguma chave do recibo.</summary>
     public static bool UsaRecibo(string? texto) =>
         MarcadorLivre().Matches(texto ?? string.Empty).Any(m => VariaveisRecibo.Contains(m.Groups[1].Value, StringComparer.Ordinal));
 
-    public static string Renderizar(string texto, IReadOnlyDictionary<string, string?> valores, GatilhoAutomacao? gatilho = null)
+    public static string Renderizar(string texto, IReadOnlyDictionary<string, string?> valores, bool comRecibo = false)
     {
         ArgumentNullException.ThrowIfNull(texto);
         ArgumentNullException.ThrowIfNull(valores);
 
-        var conhecidas = VariaveisDoGatilho(gatilho);
+        var conhecidas = VariaveisDoGatilho(comRecibo);
         return Marcador().Replace(texto, m =>
         {
             var nome = m.Groups[1].Value;
@@ -42,9 +41,9 @@ public static partial class ModeloTextoAtendimento
     /// #2781: recusa ao salvar a chave entre chaves que não é variável (<c>{nome_errado}</c>, <c>{Nome}</c>): sem isso
     /// ela iria ao cliente com as chaves à mostra. Devolve a mensagem de erro com as chaves erradas, ou nulo.
     /// </summary>
-    public static string? ChavesDesconhecidas(string? texto, GatilhoAutomacao? gatilho = null)
+    public static string? ChavesDesconhecidas(string? texto, bool comRecibo = false)
     {
-        var conhecidas = VariaveisDoGatilho(gatilho);
+        var conhecidas = VariaveisDoGatilho(comRecibo);
         var erradas = MarcadorLivre().Matches(texto ?? string.Empty)
             .Select(m => m.Groups[1].Value)
             .Where(chave => !conhecidas.Contains(chave, StringComparer.Ordinal))

@@ -5,7 +5,6 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services;
-using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.AlterarAgendamentoPedido;
@@ -24,7 +23,7 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
     IPedidoRepository pedidos, IStorefrontRepository vitrines, CheckoutCoreService checkout,
     ComandaClienteUseCase comanda, SaldoFinanceiroPedido saldos, ICreditoClienteComandaRepository creditos,
     IEstornosOnlineService estornos, GerarCobrancaPedidoUseCase cobrar, ICobrancaPedidoRepository cobrancas,
-    PedidoEstoqueIntegrationService estoque, AvisoStatusPedidoCliente aviso, IUnitOfWork uow, TimeProvider relogio,
+    PedidoEstoqueIntegrationService estoque, IUnitOfWork uow, TimeProvider relogio,
     ExpiracaoPreferenciaMercadoPago expiracao, ILogger<ConfirmarAlteracaoComandaUseCase> logger,
     IVagaOcupadaRepository vagas, TrocarJanelaPedidoUseCase trocarJanela)
 {
@@ -90,8 +89,6 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             {
                 var recusado = anterior with { Situacao = "alteracao_recusada" };
                 link.RegistrarResultado(pedido.Id, JsonSerializer.Serialize(recusado, ComandaClienteUseCase.Json));
-                await aviso.EnfileirarAsync(Domain.Enums.Notifications.TipoEventoNotificacao.ComandaAtualizada,
-                    input.EmpresaId, pedido.Id, $"comanda:{link.Id:N}:recusada", t, mensagem: Texto(recusado));
                 await uow.CommitAsync();
                 return recusado;
             }
@@ -213,7 +210,6 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
                 : saldo > 0 ? "aguardando_pagamento" : "alteracao_confirmada";
             var resposta = new EnvioComandaCliente(pedido.Id, situacao, pedido.Total.Valor, saldo, null, codigoCupom, cupomAplicado);
             link.RegistrarResultado(pedido.Id, JsonSerializer.Serialize(resposta, ComandaClienteUseCase.Json));
-            await AvisarAsync(input, link.Id, resposta, devolucao, null, t, naEntrega);
             await uow.CommitAsync();
             return resposta;
         }, ct);
@@ -303,7 +299,6 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
                 await AvisarEquipeAsync(input, $"Link do Mercado Pago indisponível na alteração da comanda: {cobranca.Valor.ToString("C", Cultura.PtBr)} " +
                     "ficam para receber na entrega. Para mandar um link, use Link de pagamento na Ficha.", agora, t);
             link.RegistrarResultado(resposta.PedidoId, JsonSerializer.Serialize(resposta, ComandaClienteUseCase.Json));
-            if (avisarCliente) await AvisarAsync(input, link.Id, resposta, 0, cobranca, t);
             await uow.CommitAsync();
             return resposta;
         }, CancellationToken.None);
@@ -351,17 +346,6 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
     private Task AvisarEquipeAsync(ConfirmarAlteracaoComandaInput input, string texto, DateTime agora, CancellationToken ct) =>
         conversas.AddMensagemAsync(Mensagem.Saida(input.EmpresaId, input.ConversaId, AutorMensagem.Sistema, agora,
             TipoConteudoMensagem.Texto, texto), ct);
-
-    private async Task AvisarAsync(ConfirmarAlteracaoComandaInput input, Guid linkId, EnvioComandaCliente resposta, decimal devolucao,
-        CobrancaPedidoResult? cobranca, CancellationToken ct, bool naEntrega = false)
-    {
-        if (resposta.CupomAplicado is { } cupom) await comanda.AvisarCupomAsync(input.EmpresaId, resposta.PedidoId, cupom, ct);
-        await aviso.EnfileirarAsync(Domain.Enums.Notifications.TipoEventoNotificacao.ComandaAtualizada,
-            input.EmpresaId, resposta.PedidoId, $"comanda:{linkId:N}:{resposta.Situacao}", ct,
-            mensagem: Texto(resposta, devolucao, cobranca?.LinkPagamento is null ? null : cobranca.Valor,
-                naEntrega || cobranca?.Provedor == CobrancaPedido.ProvedorNaEntrega,
-                cobranca?.TextoPix, cobranca is not { Reutilizada: true }));
-    }
 
     public static bool SomenteAcrescimos(IEnumerable<PedidoItem> antigos, IReadOnlyList<ItemSelecionadoComanda> selecao) =>
         antigos.GroupBy(a => (a.CardapioItemId, a.CardapioItemVariacaoId)).All(g =>

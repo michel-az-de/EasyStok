@@ -70,7 +70,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
     ICreditoClienteComandaRepository creditos, GerarCobrancaPedidoUseCase cobrar, IUnitOfWork uow,
     ITenantContextAccessor tenant, IOperacaoEventPublisher eventos, TimeProvider relogio,
     CalculadoraInicioPrevistoPedido inicioPrevisto, QuitacaoPedido quitacao, LinkCardapioConversaService gerarLink,
-    IEstornoOnlineRepository estornos, AvisoStatusPedidoCliente avisoCliente, CadastrarClienteDaConversaUseCase cadastrarCliente,
+    IEstornoOnlineRepository estornos, CadastrarClienteDaConversaUseCase cadastrarCliente,
     TrocarFormaPagamentoPedidoUseCase trocarForma, AvisoCobrancaConversa avisoCanal, ICobrancaPedidoRepository cobrancasPedido,
     ILogger<ComandaClienteUseCase> logger, ExpiracaoPreferenciaMercadoPago expiracao)
 {
@@ -463,7 +463,6 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
                     await pedidos.UpdateAsync(pedido);
                     efeitos = await quitacao.PrepararCreditoAsync(pedido, link.ConversaId, agora, t);
                     resultado = new(pedido.Id, "pedido_confirmado", pedido.Total.Valor, saldo, CupomAplicado: cupomAplicado);
-                    if (cupomAplicado is not null) await AvisarCupomAsync(pedido.EmpresaId, pedido.Id, cupomAplicado, t);
                     confirmacaoNoCanal = await ConfirmarNaConversaAsync(link, $"pedido:{pedido.Id:N}",
                         TextoPedidoChatSite(pedido, resultado, null, agora), agora, t);
                 }
@@ -601,7 +600,6 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
                     TipoConteudoMensagem.Texto, "Pagamento online indisponível (Mercado Pago não configurado). O pedido da comanda " +
                     $"entrou na fila para pagar na entrega: receba {resultado.Saldo.ToString("C", Cultura.PtBr)} na entrega. " +
                     "O resumo acima previa o link de pagamento; não vale mais."), t);
-            if (provisorio.CupomAplicado is { } cupom) await AvisarCupomAsync(acesso.EmpresaId, pedido.Id, cupom, t);
             var texto = await ConfirmarNaConversaAsync(link, $"pedido:{pedido.Id:N}", TextoPedidoChatSite(pedido, resultado, cobranca, agora), agora, t);
             link.RegistrarResultado(resultado.PedidoId, JsonSerializer.Serialize(resultado, Json));
             await uow.CommitAsync();
@@ -843,7 +841,6 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
 
     /// <summary>
     /// Usa o cupom no pedido, sem avisar o cliente: o envio ainda pode ser desfeito (cobrança depois do commit, #1971).
-    /// Quem chama avisa com <see cref="AvisarCupomAsync"/> quando o envio fica de pé.
     /// </summary>
     public async Task<CupomAplicadoComandaCliente?> AplicarCupomAsync(PedidoEntity pedido, string? codigo, CancellationToken ct)
     {
@@ -877,12 +874,6 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         if (valor <= 0) throw new UseCaseValidationException("Não há saldo a pagar com esse cupom.");
         return (credito, valor);
     }
-
-    /// <summary>Aviso ao cliente do cupom usado no pedido; a chave do uso evita repetir.</summary>
-    public Task AvisarCupomAsync(Guid empresaId, Guid pedidoId, CupomAplicadoComandaCliente cupom, CancellationToken ct) =>
-        avisoCliente.EnfileirarAsync(Domain.Enums.Notifications.TipoEventoNotificacao.ComandaAtualizada,
-            empresaId, pedidoId, $"cupom-usado:{cupom.UsoId:N}", ct,
-            mensagem: $"Cupom {cupom.Codigo}: crédito de {cupom.Valor.ToString("C", Cultura.PtBr)} aplicado neste pedido. Saldo do cupom: {cupom.SaldoCupom.ToString("C", Cultura.PtBr)}.");
 
     public async Task<IReadOnlyList<ItemSelecionadoComanda>> SelecionarAsync(Guid empresaId, IReadOnlyList<ItemPedidoCheckout> itens,
         PedidoEntity? pedido, CancellationToken ct, bool validar = true,

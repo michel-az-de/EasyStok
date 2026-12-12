@@ -5,11 +5,9 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
-using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
-using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Sales;
 using Microsoft.Extensions.Configuration;
 using ClienteEntity = EasyStock.Domain.Entities.Cliente;
@@ -45,7 +43,6 @@ public sealed class EnviarReciboClienteUseCase(
     PoliticaEnvioCliente politica,
     ConversaWhatsAppDoCliente conversaDoCliente,
     ResolvedorCanal canais,
-    AvisoStatusPedidoCliente avisos,
     IUnitOfWork unitOfWork,
     IConfiguration configuration,
     TimeProvider relogio,
@@ -123,10 +120,8 @@ public sealed class EnviarReciboClienteUseCase(
                 UsuarioId = usuarioId, Detalhes = direto ? EmEnvio : NaFila,
             };
             await pedidos.AddEventoAsync(reserva);
-            // Fila e reserva na mesma transação: sem aviso enfileirado, não sobra reserva.
-            if (!direto && !await avisos.EnfileirarAsync(TipoEventoNotificacao.ComandaAtualizada, empresaId, pedidoId,
-                    "recibo", token, mensagem: EmUmaLinha(resumo)))
-                throw Recusa(ReciboClienteRecusadoException.CanalIndisponivel, "O aviso não entrou na fila do WhatsApp.");
+            if (!direto)
+                throw Recusa(ReciboClienteRecusadoException.CanalIndisponivel, "Fora da janela de 24 h o recibo não sai: peça para o cliente escrever primeiro.");
 
             await unitOfWork.CommitAsync();
             return null;
@@ -278,9 +273,9 @@ public sealed class EnviarReciboClienteUseCase(
     private static string[] Dados(ResumoPedidoDto resumo) =>
     [
         $"Entrega: {resumo.Entrega}.",
-        $"Total: {FerramentaJson.FormatarReais(resumo.Total)}.",
+        $"Total: {ResumoPedidoAtendimento.Reais(resumo.Total)}.",
         resumo.SituacaoPagamento is { Quitado: false } saldo
-            ? $"Pagamento: {FerramentaJson.FormatarReais(saldo.AReceber)} a pagar na entrega."
+            ? $"Pagamento: {ResumoPedidoAtendimento.Reais(saldo.AReceber)} a pagar na entrega."
             : "Pagamento: confirmado.",
     ];
 

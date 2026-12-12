@@ -1,5 +1,4 @@
 using EasyStock.Application.Ports.Output.Pdf;
-using EasyStock.Application.Services.Atendimento.Ferramentas;
 
 namespace EasyStock.Application.Services.Atendimento;
 
@@ -14,7 +13,7 @@ public static class ResumoPedidoAtendimento
     public static string Codigo(Guid pedidoId) => pedidoId.ToString("N")[..6].ToUpperInvariant();
 
     /// <summary>
-    /// #2937: o que a imagem mostra, montado num lugar só. O resumo do Assistente não leva "Pago" nem fecho; o
+    /// #2937: o que a imagem mostra, montado num lugar só. O resumo para conferência não leva "Pago" nem fecho; o
     /// canhoto do pagamento (<see cref="CanhotoPedidoCliente"/>) leva.
     /// </summary>
     public static ResumoPedidoDto Montar(Pedido pedido, string? nomeLoja, bool pago = false, string? fecho = null) => new(
@@ -40,15 +39,17 @@ public static class ResumoPedidoAtendimento
     {
         var linhas = new List<string> { $"{Prefixo}{Codigo(pedidoId)}." };
         linhas.AddRange(resumo.Itens.Select(i =>
-            $"- {i.Quantidade.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}x {i.Nome}: {FerramentaJson.FormatarReais(i.Subtotal)}"
+            $"- {i.Quantidade.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}x {i.Nome}: {ResumoPedidoAtendimento.Reais(i.Subtotal)}"
             + (string.IsNullOrWhiteSpace(i.Observacao) ? "" : $" ({i.Observacao})")));
-        if (resumo.Frete > 0) linhas.Add($"Frete: {FerramentaJson.FormatarReais(resumo.Frete)}");
-        if (resumo.Desconto > 0) linhas.Add($"Desconto primeiro pedido: - {FerramentaJson.FormatarReais(resumo.Desconto)}");
-        linhas.Add($"Total: {FerramentaJson.FormatarReais(resumo.Total)}");
+        if (resumo.Frete > 0) linhas.Add($"Frete: {ResumoPedidoAtendimento.Reais(resumo.Frete)}");
+        if (resumo.Desconto > 0) linhas.Add($"Desconto primeiro pedido: - {ResumoPedidoAtendimento.Reais(resumo.Desconto)}");
+        linhas.Add($"Total: {ResumoPedidoAtendimento.Reais(resumo.Total)}");
         linhas.Add($"Entrega: {resumo.Entrega}" + (string.IsNullOrWhiteSpace(resumo.Endereco) ? "" : $", {resumo.Endereco}"));
         linhas.Add("Está tudo certo? Com o seu ok, mando o link do pagamento.");
         return string.Join(Convert.ToChar(10), linhas);
     }
+
+    public static string Reais(decimal valor) => valor.ToString("C", new System.Globalization.CultureInfo("pt-BR"));
 
     public static bool EhResumo(string? texto, Guid pedidoId) =>
         texto is not null && texto.StartsWith($"{Prefixo}{Codigo(pedidoId)}.", StringComparison.Ordinal);

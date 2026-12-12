@@ -1,10 +1,8 @@
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
-using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.Storefront.Agendamento;
 using EasyStock.Domain.Entities.Storefront;
-using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Exceptions.Storefront;
 
 namespace EasyStock.Application.UseCases.AlterarAgendamentoPedido;
@@ -21,7 +19,7 @@ public sealed record JanelaPedidoResult(Guid JanelaId, DateOnly Data, string Lab
 public sealed record JanelasPedidoResult(bool LojaDisponivel, int PrazoMinimoMinutos,
     IReadOnlyList<JanelaDisponivelDto> Janelas, JanelaPedidoResult? Atual);
 
-public sealed record TrocarJanelaPedidoResult(bool Alterado, JanelaPedidoResult Janela, bool AvisoEnfileirado);
+public sealed record TrocarJanelaPedidoResult(bool Alterado, JanelaPedidoResult Janela);
 
 public sealed class TrocarJanelaPedidoUseCase(
     IPedidoRepository pedidos,
@@ -30,7 +28,6 @@ public sealed class TrocarJanelaPedidoUseCase(
     IPrazoPreparoPedidoQueries prazos,
     ListarJanelasDisponiveisUseCase listarJanelas,
     CalculadoraInicioPrevistoPedido inicioPrevisto,
-    AvisoStatusPedidoCliente aviso,
     IOperacaoEventPublisher eventos,
     IUnitOfWork uow)
 {
@@ -65,9 +62,9 @@ public sealed class TrocarJanelaPedidoUseCase(
                 throw new UseCaseValidationException("Não é possível reagendar pedido entregue ou cancelado.");
 
             var anterior = (await vagas.GetByPedidoIdsAsync([pedido.Id], token)).GetValueOrDefault(pedido.Id);
-            // Reenvio da mesma troca não libera vaga nem duplica auditoria ou aviso.
+            // Reenvio da mesma troca não libera vaga nem duplica auditoria.
             if (anterior.Vaga is { LiberadoEm: null } v && v.JanelaEntregaId == cmd.JanelaId && v.DataEntrega == cmd.Data)
-                return new(false, JanelaPedidoResult.De(v, anterior.Janela), false);
+                return new(false, JanelaPedidoResult.De(v, anterior.Janela));
 
             var disponiveis = await DisponiveisAsync(pedido, cmd.Data, cmd.Data, token);
             var janela = disponiveis.Janelas.FirstOrDefault(j => j.JanelaId == cmd.JanelaId);
@@ -88,18 +85,15 @@ public sealed class TrocarJanelaPedidoUseCase(
 
             var eventoId = Guid.NewGuid();
             var faixa = $"{janela.Data:dd/MM/yyyy}, {janela.HoraInicio:HH:mm} às {janela.HoraFim:HH:mm}";
-            var enfileirado = cmd.AvisarCliente && await aviso.EnfileirarAsync(
-                TipoEventoNotificacao.PedidoReagendado, cmd.EmpresaId, pedido.Id, $"reagendado:{eventoId:N}", token,
-                respeitaPreferenciaAvisos: true, previsao: faixa);
             await pedidos.AddEventoAsync(new PedidoEvento
             {
                 Id = eventoId, PedidoId = pedido.Id, Tipo = "agendamento_alterado",
-                Detalhes = $"Janela alterada para {faixa}. Aviso: {(enfileirado ? "enfileirado" : cmd.AvisarCliente ? "não enfileirado" : "não solicitado")}.",
+                Detalhes = $"Janela alterada para {faixa}.",
                 UsuarioId = cmd.UsuarioId, UsuarioNome = cmd.UsuarioNome, Origem = "console", OcorridoEm = DateTime.UtcNow
             });
             await pedidos.UpdateAsync(pedido);
             await uow.CommitAsync();
-            return new(true, new(janela.JanelaId, janela.Data, janela.Label, janela.HoraInicio, janela.HoraFim), enfileirado);
+            return new(true, new(janela.JanelaId, janela.Data, janela.Label, janela.HoraInicio, janela.HoraFim));
         }, ct);
 
         if (resultado is { Alterado: true })

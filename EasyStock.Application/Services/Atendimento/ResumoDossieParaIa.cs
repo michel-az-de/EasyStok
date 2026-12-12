@@ -1,30 +1,24 @@
 using System.Globalization;
 using System.Text;
-using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.UseCases.Cliente.Dossie;
 
 namespace EasyStock.Application.Services.Atendimento;
 
 /// <summary>
-/// Versão curta do <see cref="DossieClienteDto"/> para o contexto do LLM (S25, S06). Toda nota interna
-/// sai numa linha só, prefixada por <see cref="PromptAtendimento.MarcadorInterno"/> (RN-08): quebra de
-/// linha dentro da nota não pode gerar linha sem marcador. Nota que o próprio agente registrou sai com
-/// <see cref="RotuloNotaDoAgente"/>: não pode voltar nos turnos seguintes como fato da equipe (#1292); o texto dela nasce
-/// da conversa com o cliente e passa por <see cref="TextoExternoPrompt.Linha"/> (#2285). O
-/// sinal de mesmo domicílio fica de fora (D10): o agente não recebe nome nem dado de outro cadastro.
+/// Versão curta do <see cref="DossieClienteDto"/> para o contexto do LLM da IA disparada por clique humano
+/// (resumo do cliente, ficha). Toda nota interna sai numa linha só, prefixada por <see cref="MarcadorInterno"/>.
+/// O sinal de mesmo domicílio fica de fora (D10): a IA não recebe nome nem dado de outro cadastro.
 /// </summary>
-public static class ResumoDossieParaAgente
+public static class ResumoDossieParaIa
 {
     public const int PedidosNoResumo = 3;
-
-    /// <summary>Rótulo da nota que o próprio agente registrou (<c>registrar_nota</c>): não é fato da equipe.</summary>
-    public const string RotuloNotaDoAgente = "nota do agente (não confirmada pela equipe)";
+    public const string MarcadorInterno = "[interno]";
 
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     public static string Montar(DossieClienteDto dossie)
     {
-        var interno = PromptAtendimento.MarcadorInterno;
+        var interno = MarcadorInterno;
         var sb = new StringBuilder();
         sb.AppendLine("Histórico do cliente (CRM):");
 
@@ -48,9 +42,7 @@ public static class ResumoDossieParaAgente
         {
             sb.AppendLine("Notas internas do cadastro:");
             foreach (var nota in dossie.Notas)
-                sb.AppendLine(nota.Autor == RegistrarNotaFerramenta.Autor
-                    ? $"- {interno} {Data(nota.CriadoEm)}, {RotuloNotaDoAgente}: {TextoExternoPrompt.Linha(nota.Texto)}"
-                    : $"- {interno} {Data(nota.CriadoEm)}: {UmaLinha(nota.Texto)}");
+                sb.AppendLine($"- {interno} {Data(nota.CriadoEm)}: {UmaLinha(nota.Texto)}");
         }
 
         return sb.ToString().TrimEnd();

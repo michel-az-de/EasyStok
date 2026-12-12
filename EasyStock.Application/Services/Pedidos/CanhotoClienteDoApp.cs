@@ -58,7 +58,7 @@ public sealed class CanhotoClienteDoApp(
         var achado = await pedidos.FindByMobileOrderIdAsync(empresaId, mobileOrderId);
         if (achado is not null)
             return achado.EmpresaId != empresaId ? null : await pedidos.GetByIdWithDetailsAsync(empresaId, achado.Id);
-        // Pedido da vitrine ou do Assistente desce ao app com o id do ERP e sem id do app.
+        // Pedido da vitrine desce ao app com o id do ERP e sem id do app.
         if (!Guid.TryParse(mobileOrderId, out var pedidoId)) return null;
         var doErp = await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId);
         return doErp is not null && doErp.EmpresaId == empresaId && string.IsNullOrEmpty(doErp.MobileOrderId) ? doErp : null;

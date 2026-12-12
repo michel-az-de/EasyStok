@@ -112,18 +112,6 @@ public class AtendimentoConversasController(
         catch (ConversaNaoEncontradaException) { return DataNotFound("Conversa não encontrada."); }
     }
 
-    [SwaggerOperation(Summary = "Check whether the assistant answers this conversation",
-        Description = "#2496: etapas do turno do robô (passa, barra, não se aplica), se responde à próxima mensagem, " +
-            "a chave da loja, o prompt exato e as ferramentas. Só lê: não escala, não chama o modelo, não grava.")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [HttpGet("{id:guid}/assistente")]
-    public async Task<IActionResult> Assistente(Guid id, [FromServices] ChecarAssistenteConversaUseCase checar, CancellationToken ct = default)
-    {
-        try { return DataOk(await checar.ExecuteAsync(currentUser.EmpresaId, id, DateTime.UtcNow, ct)); }
-        catch (ConversaNaoEncontradaException) { return DataNotFound("Conversa não encontrada."); }
-    }
-
     [SwaggerOperation(Summary = "Send a text message as the owner (takes over the conversation)",
         Description = "Fora da janela de 24 h: 409 { erro: \"fora_da_janela_24h\", sugestao: \"template\" } e nada gravado.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -324,14 +312,6 @@ public class AtendimentoConversasController(
         => Atendendo(async () => DataOk(await transferirUseCase.ExecuteAsync(
             new TransferirConversaCommand(currentUser.EmpresaId, currentUser.UsuarioId, id, body?.ParaUsuarioId ?? Guid.Empty, User.NomeExibicao(), body?.Confirmar ?? false), ct)));
 
-    [SwaggerOperation(Summary = "Give the conversation back to the agent")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    [HttpPost("{id:guid}/liberar-automatico")]
-    public Task<IActionResult> LiberarAutomatico(Guid id, CancellationToken ct = default)
-        => Atendendo(async () => DataOk(await gerenciarUseCase.LiberarAutomaticoAsync(Acao(id), ct)));
-
     [SwaggerOperation(Summary = "Allow delivery outside the service area (S14)",
         Description = "Grava foraDeAreaLiberado=true e o motivo no contexto da conversa; o próximo pedido criado nela vai para aprovação.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -370,8 +350,8 @@ public class AtendimentoConversasController(
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [HttpPost("{id:guid}/encerrar")]
-    public Task<IActionResult> Encerrar(Guid id, [FromQuery] bool despedidaNoConsole = false, CancellationToken ct = default)
-        => Atendendo(async () => DataOk(await gerenciarUseCase.EncerrarAsync(Acao(id) with { DespedidaNoConsole = despedidaNoConsole }, ct)));
+    public Task<IActionResult> Encerrar(Guid id, CancellationToken ct = default)
+        => Atendendo(async () => DataOk(await gerenciarUseCase.EncerrarAsync(Acao(id), ct)));
 
     [SwaggerOperation(Summary = "Mark the conversation as read (NaoLidas = 0)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -404,19 +384,6 @@ public class AtendimentoConversasController(
         Response.Headers.CacheControl = "no-store";
         return Atendendo(async () => DataOk(await useCase.ExecuteAsync(currentUser.EmpresaId, id, ct)));
     }
-
-    [SwaggerOperation(Summary = "Agent's suggested reply for the owner (never sent to the customer)",
-        Description = "#1420: \"Sugerir\" do painel do agente. Mesmo contexto do agente, só ferramentas de consulta; " +
-                      "não grava mensagem nem muda a conversa. Sem Anthropic:Enabled/Anthropic:ApiKey devolve 503.")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
-    [HttpPost("{id:guid}/sugestao")]
-    public Task<IActionResult> Sugestao(
-        Guid id, [FromServices] SugerirRespostaAgenteUseCase sugestaoUseCase, CancellationToken ct = default)
-        => Atendendo(async () => DataOk(await sugestaoUseCase.ExecuteAsync(
-            new SugerirRespostaAgenteCommand(currentUser.EmpresaId, id), ct)));
 
     private AcaoConversaCommand Acao(Guid id) => new(currentUser.EmpresaId, currentUser.UsuarioId, id, User.NomeExibicao());
 
@@ -477,11 +444,6 @@ public class AtendimentoConversasController(
         catch (RegraDeDominioVioladaException ex)
         {
             return DataConflict(ex.Message);
-        }
-        catch (AgenteIndisponivelException ex)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new ApiErrorResponse(new ApiError("AGENTE_INDISPONIVEL", ex.Message, null, null)));
         }
         catch (FalhaEnvioCanalException ex)
         {
