@@ -69,6 +69,6 @@ namespace EasyStock.Application.Ports.Output.Persistence
     /// <summary>Porções pedidas de um prato (pelo item do cardápio e/ou pelo produto do estoque).</summary>
     public sealed record DemandaDePedido(Guid? CardapioItemId, Guid? ProdutoId, decimal Quantidade);
 
-    /// <summary>#3746: menor hora marcada futura entre os pedidos abertos já aceitos (nulo se não há) e quantos estão atrasados.</summary>
+    /// <summary>#3746: menor hora marcada futura entre os pedidos abertos já aceitos (nulo se não há) e quantos desses pedidos já aceitos estão atrasados (pré-operacional não conta).</summary>
     public sealed record PulsoDePedidos(DateTime? ProximoAgendadoEm, int Atrasados);
 }

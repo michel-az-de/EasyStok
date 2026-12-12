@@ -43,6 +43,9 @@ public sealed class PulsoDaLojaIntegrationTests(PostgreSqlDatabaseFixture fixtur
                 P(empresa, StatusPedidoMapper.Aguardando, Agora.AddDays(-1)),              // atrasado, não é "próximo"
                 P(empresa, StatusPedidoMapper.Preparando, Agora.AddHours(-1)),             // atrasado
                 P(empresa, StatusPedidoMapper.Cancelado, Agora.AddDays(-2)),               // fora da regra de atraso
+                P(empresa, StatusPedidoMapper.AguardandoPagamento, Agora.AddDays(-2)),     // não pago: não é atraso de operação
+                P(empresa, StatusPedidoMapper.AguardandoAprovacaoBaba, Agora.AddHours(-3)),
+                P(empresa, StatusPedidoMapper.Rascunho, Agora.AddHours(-4)),
                 P(alheia, StatusPedidoMapper.Aguardando, Agora.AddMinutes(10)),            // tenant alheio
                 P(alheia, StatusPedidoMapper.Aguardando, Agora.AddDays(-1)));
             await seed.SaveChangesAsync();
@@ -97,6 +100,8 @@ public sealed class PulsoDaLojaIntegrationTests(PostgreSqlDatabaseFixture fixtur
         // tenant alheio, mais antigo: não entra nem puxa o "desde"
         var daAlheia = Nova(alheia, "5511977770006", 120);
         daAlheia.Assumir(Agora.AddMinutes(-120), ana); daAlheia.RegistrarEntrada(Agora.AddMinutes(-120));
+        var daAlheiaSemDona = Nova(alheia, "5511977770007", 130);
+        daAlheiaSemDona.Escalar(Agora.AddMinutes(-130), "pediu humano"); daAlheiaSemDona.RegistrarSaida(Agora.AddMinutes(-125));
 
         await using (var seed = fixture.CreateDbContext())
         {
@@ -110,8 +115,8 @@ public sealed class PulsoDaLojaIntegrationTests(PostgreSqlDatabaseFixture fixtur
         await using (var seedAlheia = fixture.CreateDbContext())
         {
             seedAlheia.SetMobileTenantContext(alheia);
-            seedAlheia.AtendimentoConversas.Add(daAlheia);
-            seedAlheia.AtendimentoMensagens.Add(Entrada(alheia, daAlheia, 120));
+            seedAlheia.AtendimentoConversas.AddRange(daAlheia, daAlheiaSemDona);
+            seedAlheia.AtendimentoMensagens.AddRange(Entrada(alheia, daAlheia, 120), Saida(alheia, daAlheiaSemDona, 125));
             await seedAlheia.SaveChangesAsync();
         }
 
@@ -161,5 +166,35 @@ public sealed class PulsoDaLojaIntegrationTests(PostgreSqlDatabaseFixture fixtur
 
         r.Quantidade.Should().Be(2);
         r.Desde.Should().Be(Agora.AddMinutes(-70), "a sem dona é a mais antiga e a data dela é a UltimaMensagemEm");
+    }
+
+    [SkippableFact]
+    public async Task Conversas_ClienteEsperando_DesdeEhAEntradaMesmoComMensagemPosteriorIgnorada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var empresa = Guid.NewGuid();
+
+        // com dona; a cliente falou em -50 e uma resposta nossa ainda pendente (a última palavra ignora) mexeu na conversa em -20
+        var conversa = Conversa.Abrir(empresa, "5511977772001", Agora.AddMinutes(-60));
+        conversa.Assumir(Agora.AddMinutes(-55), Guid.NewGuid());
+        conversa.RegistrarEntrada(Agora.AddMinutes(-50));
+        conversa.RegistrarSaida(Agora.AddMinutes(-20));
+
+        await using (var seed = fixture.CreateDbContext())
+        {
+            seed.SetMobileTenantContext(empresa);
+            seed.AtendimentoConversas.Add(conversa);
+            seed.AtendimentoMensagens.AddRange(
+                Mensagem.Entrada(empresa, conversa.Id, Agora.AddMinutes(-50), TipoConteudoMensagem.Texto, "oi", externoId: $"wamid.in.{Guid.NewGuid():N}"),
+                Mensagem.Saida(empresa, conversa.Id, AutorMensagem.Agente, Agora.AddMinutes(-20), TipoConteudoMensagem.Texto, "ola", externoId: null));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa);
+        var r = await new ConversaRepository(db).ContarAguardandoAtendimentoAsync(empresa);
+
+        r.Quantidade.Should().Be(1);
+        r.Desde.Should().Be(Agora.AddMinutes(-50), "a espera conta da entrada da cliente, não da mensagem pendente que a última palavra ignora");
     }
 }

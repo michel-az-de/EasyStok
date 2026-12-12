@@ -135,8 +135,8 @@ namespace EasyStock.Infra.Postgre.Repositories
             .Select(StatusPedidoMapper.Format)
             .ToArray();
 
-        // #3746: "próximo" é pedido já aceito (aberto fora dos pré-operacionais) com hora ainda por vir; o atrasado
-        // segue RegraDeAtraso, a mesma da urgência.
+        // #3746: "próximo" e "atrasado" valem só para pedido já aceito (aberto fora dos pré-operacionais): pedido não pago ou
+        // sem aprovação com hora vencida não é atraso de operação. A hora do atraso segue RegraDeAtraso, a mesma da urgência.
         private static readonly string[] StatusAceitos = PedidoStateMachine.Abertos
             .Except(PedidoStateMachine.PreOperacionais)
             .Select(StatusPedidoMapper.Format)
@@ -149,7 +149,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                     && p.AgendadoParaEm != null && p.AgendadoParaEm > agoraUtc)
                 .MinAsync(p => p.AgendadoParaEm, ct);
             var atrasados = await db.Pedidos.AsNoTracking()
-                .Where(p => p.EmpresaId == empresaId)
+                .Where(p => p.EmpresaId == empresaId && StatusAceitos.Contains(p.Status))
                 .Where(RegraDeAtraso.Pedido(agoraUtc))
                 .CountAsync(ct);
             return new PulsoDePedidos(proximo, atrasados);
