@@ -126,8 +126,8 @@ public sealed class AvaliarLembretesUseCase(
         var semResposta = new List<(ConversaSemResposta Conversa, string Referencia, TimeSpan Sla)>();
         var nomePorConversa = new Dictionary<Guid, string?>();
         var entradaPorConversa = new Dictionary<Guid, DateTime>();
-        // #3739: a repetição conta na loja cadastrada da conversa; sem cadastro (nulo), na hora corrida.
-        var expedientePorConversa = new Dictionary<Guid, ExpedienteLoja?>();
+        // #3739: a repetição conta no mesmo expediente do 1º aviso (o cadastrado, ou o padrão sem cadastro).
+        var expedientePorConversa = new Dictionary<Guid, ExpedienteLoja>();
         foreach (var conversa in await candidatos.ListarConversasSemRespostaAsync(agora - menorPrazo, ct))
         {
             nomePorConversa[conversa.ConversaId] = conversa.ContatoNome;
@@ -135,7 +135,7 @@ public sealed class AvaliarLembretesUseCase(
             var semRespostaApos = SlaDa(conversa, padrao);
             var expediente = conversa.Expediente ?? ExpedienteLoja.CriarPadrao(conversa.EmpresaId);
             if (expediente.EmpresaId != conversa.EmpresaId) continue;
-            expedientePorConversa[conversa.ConversaId] = conversa.Expediente;
+            expedientePorConversa[conversa.ConversaId] = expediente;
             var referencia = conversa.MensagemEntradaId.ToString();
             vigentes.Add((conversa.EmpresaId, TipoLembrete.ClienteSemResposta, referencia));
             if (conversa.EntradaEm is { } entrada &&
@@ -261,37 +261,45 @@ public sealed class AvaliarLembretesUseCase(
 
     /// <summary>
     /// #3739: quem repete o aviso do cliente sem resposta. Só o lembrete aberto cuja conversa segue sem resposta
-    /// (<paramref name="expedientePorConversa"/>) e já avisado; o próximo aviso vem depois de 15 min de loja aberta,
-    /// contados a partir do primeiro aviso, e cada número sai uma vez (o marcador no outbox é a trava).
+    /// (<paramref name="expedientePorConversa"/>). O próximo aviso vem 15 min de loja aberta depois do último (o
+    /// carimbo do 1º, ou o marcador <c>:2</c> no outbox), no máximo <see cref="AvisosPorRodada"/> por rodada. Os
+    /// marcadores dos candidatos saem em uma consulta só; o marcador de cada número é a trava contra reentrega.
     /// </summary>
     private async Task<List<(Lembrete Lembrete, int Numero)>> PlanejarRepeticoesAsync(
-        IReadOnlyList<Lembrete> abertos, DateTime agora, IReadOnlyDictionary<Guid, ExpedienteLoja?> expedientePorConversa,
+        IReadOnlyList<Lembrete> abertos, DateTime agora, IReadOnlyDictionary<Guid, ExpedienteLoja> expedientePorConversa,
         CancellationToken ct)
     {
-        var repeticoes = new List<(Lembrete Lembrete, int Numero)>();
+        // O último aviso nunca é anterior ao carimbo: se o carimbo não completou 15 min, nenhuma repetição cabe.
+        var candidatos = new List<(Lembrete Lembrete, ExpedienteLoja Expediente, DateTime Primeiro)>();
         foreach (var lembrete in abertos)
         {
             if (!lembrete.EstaAberto || lembrete.Tipo != TipoLembrete.ClienteSemResposta) continue;
             if (lembrete.AvisadoEm is not { } primeiro || lembrete.ConversaId is not { } conversaId) continue;
             if (!expedientePorConversa.TryGetValue(conversaId, out var expediente)) continue;
+            if (expediente.MinutosAbertosEntre(primeiro, agora) < IntervaloAvisoMinutos) continue;
+            candidatos.Add((lembrete, expediente, primeiro));
+        }
+        if (candidatos.Count == 0) return [];
 
-            var minutos = expediente is null ? (agora - primeiro).TotalMinutes : expediente.MinutosAbertosEntre(primeiro, agora);
-            if (minutos < IntervaloAvisoMinutos) continue;
+        var chaves = candidatos
+            .SelectMany(c => new[] { (c.Lembrete.EmpresaId, Marcador(c.Lembrete.Id, 2)), (c.Lembrete.EmpresaId, Marcador(c.Lembrete.Id, 3)) })
+            .ToList();
+        var ocorridos = (await eventos.ListarOcorridosPorCorrelacaoAsync(chaves, ct))
+            .ToDictionary(o => (o.EmpresaId, o.CorrelationId), o => o.OcorridoEm);
 
-            var feitos = await AvisosFeitosAsync(lembrete, ct);
-            if (feitos < AvisosMaximos && minutos >= IntervaloAvisoMinutos * feitos)
-                repeticoes.Add((lembrete, feitos + 1));
+        var repeticoes = new List<(Lembrete Lembrete, int Numero)>();
+        foreach (var (lembrete, expediente, primeiro) in candidatos)
+        {
+            if (repeticoes.Count >= AvisosPorRodada) break;
+            var marcadorDois = (lembrete.EmpresaId, Marcador(lembrete.Id, 2));
+            if (ocorridos.ContainsKey((lembrete.EmpresaId, Marcador(lembrete.Id, 3)))) continue;
+
+            var terceiro = ocorridos.ContainsKey(marcadorDois);
+            var ultimo = ocorridos.TryGetValue(marcadorDois, out var segundo) ? segundo : primeiro;
+            if (expediente.MinutosAbertosEntre(ultimo, agora) >= IntervaloAvisoMinutos)
+                repeticoes.Add((lembrete, terceiro ? 3 : 2));
         }
         return repeticoes;
-    }
-
-    /// <summary>O primeiro aviso é o carimbo; cada repetição confirmada tem o marcador do seu número no outbox.</summary>
-    private async Task<int> AvisosFeitosAsync(Lembrete lembrete, CancellationToken ct)
-    {
-        var feitos = 1;
-        while (feitos < AvisosMaximos && await eventos.ExisteCorrelacaoAsync(lembrete.EmpresaId, Marcador(lembrete.Id, feitos + 1), ct))
-            feitos++;
-        return feitos;
     }
 
     /// <summary>
