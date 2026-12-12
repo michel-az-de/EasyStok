@@ -11,6 +11,7 @@ using EasyStock.Application.Services.Atendimento;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Storefront;
+using EasyStock.Domain.Enums.Storefront;
 using EasyStock.Domain.Enums;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
@@ -144,12 +145,11 @@ public sealed partial class PedidoConversaConcorrenciaTests : IAsyncLifetime
         (await estado.CobrancasPedido.IgnoreQueryFilters().AnyAsync(c => c.EmpresaId == EmpresaId)).Should().BeFalse();
     }
 
-    /// <summary>Expediente aberto nos sete dias, das 00:00 às 23:59 (o domínio não aceita abertura igual ao fechamento).</summary>
+    /// <summary>Loja forçada aberta: nenhum horário do relógio real do CI dispara o aviso de loja fechada (#3743).</summary>
     private static ExpedienteLoja ExpedienteAbertoDiaTodo(Guid empresaId)
     {
         var expediente = ExpedienteLoja.CriarPadrao(empresaId);
-        expediente.DefinirHorarios(Enumerable.Range(0, 7)
-            .Select(d => new HorarioFuncionamento(d, new TimeOnly(0, 0), new TimeOnly(23, 59))));
+        expediente.DefinirControle(ControleManualLoja.ForcarAberta, null, DateTime.UtcNow);
         return expediente;
     }
 
