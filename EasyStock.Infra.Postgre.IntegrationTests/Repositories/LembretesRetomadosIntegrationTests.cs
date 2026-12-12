@@ -30,39 +30,32 @@ public class LembretesRetomadosIntegrationTests(PostgreSqlDatabaseFixture fixtur
         var donaDepois = await SemearAsync(empresa, (AutorMensagem.Dona, Base.AddMinutes(5)));
         var humanaAntes = await SemearAsync(empresa, (AutorMensagem.Atendente, Base.AddMinutes(-5)));
         var encerrada = await SemearAsync(empresa, encerrar: true);
-        var encerradaAntesDaAbertura = await SemearAsync(empresa, encerrar: true);
         var humanaPendente = await SemearSaidaAsync(empresa, enviada: false);
-        var encerradaSemAviso = await SemearAsync(empresa, encerrar: true);
-        var encerradaAntesDoAviso = await SemearAsync(empresa, encerrar: true);
         var programada = await SemearSaidaAsync(empresa, enviada: true, m => m.MarcarComoProgramada());
         var apagada = await SemearSaidaAsync(empresa, enviada: true, m => m.ApagarParaTodos(Guid.NewGuid(), Base.AddMinutes(6)));
-        var deOutraEmpresaAberta = await SemearAsync(outra);
+        var deOutraEmpresaComResposta = await SemearAsync(outra, (AutorMensagem.Dona, Base.AddMinutes(5)));
 
         var lembretes = new[]
         {
             Pedido(empresa, semResposta, criadoEm), Pedido(empresa, soAssistente, criadoEm), Pedido(empresa, humanaDepois, criadoEm),
-            Pedido(empresa, donaDepois, criadoEm), Pedido(empresa, humanaAntes, criadoEm), Pedido(empresa, encerrada, criadoEm, avisadoEm: Base.AddMinutes(1)),
-            // encerrada (pelo Assistente ou pela rotina) antes da abertura: a equipe ainda não viu
-            Pedido(empresa, encerradaAntesDaAbertura, criadoEm, Base.AddHours(8), Base.AddHours(8)), Pedido(empresa, humanaPendente, criadoEm),
-            // encerrada sem a equipe ter sido avisada, ou antes do aviso (loja fechada na mão: vence ao nascer)
-            Pedido(empresa, encerradaSemAviso, criadoEm), Pedido(empresa, encerradaAntesDoAviso, criadoEm, avisadoEm: Base.AddMinutes(10)),
-            Pedido(empresa, programada, criadoEm), Pedido(empresa, apagada, criadoEm),
-            // a conversa existe aberta e sem resposta, mas é de outra empresa: não casa; para esta empresa ela não existe
-            Pedido(empresa, deOutraEmpresaAberta, criadoEm),
+            Pedido(empresa, donaDepois, criadoEm), Pedido(empresa, humanaAntes, criadoEm), Pedido(empresa, encerrada, criadoEm),
+            Pedido(empresa, humanaPendente, criadoEm), Pedido(empresa, programada, criadoEm), Pedido(empresa, apagada, criadoEm),
+            // a conversa tem resposta da dona, mas é de outra empresa: não casa, não pode retomar o lembrete desta
+            Pedido(empresa, deOutraEmpresaComResposta, criadoEm),
         };
 
         await using var db = fixture.CreateDbContext();
         var retomados = await new CandidatosLembreteQuery(db).ListarLembretesRetomadosAsync(lembretes);
 
-        retomados.Should().BeEquivalentTo(new[] { humanaDepois, donaDepois, encerrada, deOutraEmpresaAberta }
+        retomados.Should().BeEquivalentTo(new[] { humanaDepois, donaDepois }
             .Select(c => lembretes.Single(l => l.ConversaId == c).LembreteId));
-        retomados.Should().NotContain(new[] { semResposta, soAssistente, humanaAntes, encerradaAntesDaAbertura, humanaPendente, encerradaSemAviso, encerradaAntesDoAviso,
-                programada, apagada }
+        retomados.Should().NotContain(new[] { semResposta, soAssistente, humanaAntes, encerrada, humanaPendente, programada, apagada,
+                deOutraEmpresaComResposta }
             .Select(c => lembretes.Single(l => l.ConversaId == c).LembreteId));
     }
 
-    private static LembreteDeConversa Pedido(Guid empresa, Guid conversaId, DateTime criadoEm, DateTime? venceEm = null,
-        DateTime? avisadoEm = null) => new(empresa, Guid.NewGuid(), conversaId, criadoEm, venceEm ?? criadoEm, avisadoEm);
+    private static LembreteDeConversa Pedido(Guid empresa, Guid conversaId, DateTime criadoEm) =>
+        new(empresa, Guid.NewGuid(), conversaId, criadoEm);
 
     private async Task<Guid> SemearAsync(Guid empresa, params (AutorMensagem Autor, DateTime Em)[] saidas) =>
         await SemearAsync(empresa, false, saidas);
