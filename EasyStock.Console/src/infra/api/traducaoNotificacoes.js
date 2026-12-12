@@ -16,7 +16,8 @@ export const lembreteDaApi = (dto) => ({
     conversaId: dto.conversaId ?? null,
     origem: dto.tipo === 'ClienteSemResposta' ? ORIGENS.PASSAGEM
       : dto.tipo === 'PagamentoSemBaixa' ? ORIGENS.PAGAMENTO
-        : dto.tipo === 'PedidoAgendado' ? ORIGENS.AGENDAMENTO : ORIGENS.MANUAL,
+        : dto.tipo === 'PedidoAgendado' ? ORIGENS.AGENDAMENTO
+          : dto.tipo === 'LojaFechadaRetomar' ? ORIGENS.LOJA_FECHADA : ORIGENS.MANUAL,
   }),
   fonte: FONTES.LEMBRETE,
   servidorId: dto.id,
