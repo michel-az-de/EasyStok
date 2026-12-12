@@ -44,6 +44,7 @@ public static partial class ServiceCollectionExtensions
         // Analytics — Dashboard e KPIs
         services.AddScoped<GetDashboardUseCase>();
         services.AddScoped<ObterResumoDiaUseCase>();
+        services.AddScoped<EasyStock.Application.UseCases.Painel.ObterPulsoDaLojaUseCase>(); // #3746: deck
         services.AddScoped<GetDashboardFullUseCase>();
         services.AddScoped<CalcularProjecoesUseCase>();
         services.AddScoped<CalcularReposicaoUseCase>();

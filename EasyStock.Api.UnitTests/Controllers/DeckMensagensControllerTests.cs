@@ -135,6 +135,9 @@ public class DeckMensagensControllerTests
         builder.Services.AddScoped<DeckMensagemService>();
         builder.Services.AddSingleton(Substitute.For<IAnalyticsRepository>());
         builder.Services.AddScoped<ObterResumoDiaUseCase>();
+        builder.Services.AddSingleton(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPedidoRepository>());
+        builder.Services.AddSingleton(Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.IConversaRepository>());
+        builder.Services.AddScoped<EasyStock.Application.UseCases.Painel.ObterPulsoDaLojaUseCase>();
         builder.Services.AddSingleton<ILogger<ObterResumoDiaUseCase>>(NullLogger<ObterResumoDiaUseCase>.Instance);
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUserAccessor, EasyStock.Api.Services.CurrentUserAccessor>();

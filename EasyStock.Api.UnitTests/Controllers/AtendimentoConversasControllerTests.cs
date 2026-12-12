@@ -1208,6 +1208,9 @@ public partial class AtendimentoConversasControllerTests
         public Task<IReadOnlyList<Mensagem>> ListarAguardandoComRespostaComLockAsync(int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<Mensagem>>([]);
 
+        public Task<ConversasAguardando> ContarAguardandoAtendimentoAsync(Guid empresaId, CancellationToken ct = default) =>
+            Task.FromResult(new ConversasAguardando(0, null));
+
         public Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ConversaVencida>>([]);
 
