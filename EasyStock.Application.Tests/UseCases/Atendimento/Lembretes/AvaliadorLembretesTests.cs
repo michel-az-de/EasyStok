@@ -35,8 +35,12 @@ public class AvaliadorLembretesTests
     private readonly EasyStock.Application.Ports.Output.Persistence.INotificacaoRepository _avisos =
         Substitute.For<EasyStock.Application.Ports.Output.Persistence.INotificacaoRepository>();
 
+    private readonly IEventoNotificacaoRepository _eventos = Substitute.For<IEventoNotificacaoRepository>();
+    private readonly IAudienciaUsuarios _audiencia = Substitute.For<IAudienciaUsuarios>();
+
     private AvaliarLembretesUseCase Avaliador() => new(_repo, _candidatos, _notificador, _publisher, _uow, _relogio,
-        Microsoft.Extensions.Options.Options.Create(new EasyStock.Application.Services.Notifications.PrazosOptions()), _avisos);
+        Microsoft.Extensions.Options.Options.Create(new EasyStock.Application.Services.Notifications.PrazosOptions()), _avisos,
+        _eventos, _audiencia);
 
     // #2303: a cada rodada, o aviso de cliente sem resposta cujo lembrete fechou sai do sino.
     [Fact]
