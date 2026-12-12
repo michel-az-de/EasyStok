@@ -196,7 +196,7 @@ public sealed class AvaliarLembretesUseCase(
     {
         var alvos = abertos
             .Where(l => l.Tipo == TipoLembrete.LojaFechadaRetomar && l.ConversaId is not null)
-            .Select(l => new LembreteDeConversa(l.EmpresaId, l.Id, l.ConversaId!.Value, l.CriadoEm, l.VenceEm))
+            .Select(l => new LembreteDeConversa(l.EmpresaId, l.Id, l.ConversaId!.Value, l.CriadoEm, l.VenceEm, l.AvisadoEm))
             .ToList();
         return alvos.Count == 0 ? new HashSet<Guid>() : [.. await candidatos.ListarLembretesRetomadosAsync(alvos, ct)];
     }

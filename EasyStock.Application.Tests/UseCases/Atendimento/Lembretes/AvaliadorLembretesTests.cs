@@ -93,7 +93,7 @@ public class AvaliadorLembretesTests
         await _candidatos.Received(1).ListarLembretesRetomadosAsync(
             Arg.Is<IReadOnlyCollection<LembreteDeConversa>>(l => l.Count == 1
                 && l.Single().EmpresaId == _empresaId && l.Single().LembreteId == lembrete.Id
-                && l.Single().ConversaId == lembrete.ConversaId && l.Single().CriadoEm == criadoEm && l.Single().VenceEm == lembrete.VenceEm),
+                && l.Single().ConversaId == lembrete.ConversaId && l.Single().CriadoEm == criadoEm && l.Single().VenceEm == lembrete.VenceEm && l.Single().AvisadoEm == null),
             Arg.Any<CancellationToken>());
     }
 
