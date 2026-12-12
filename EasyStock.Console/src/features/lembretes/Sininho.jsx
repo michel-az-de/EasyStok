@@ -21,6 +21,7 @@ const ICONE_ORIGEM = {
   [ORIGENS.PASSAGEM]: 'conversa',
   [ORIGENS.PAGAMENTO]: 'dollar-sign',
   [ORIGENS.AGENDAMENTO]: 'relogio',
+  [ORIGENS.LOJA_FECHADA]: 'conversa',
 }
 
 // Item 7 (rodada 10): reaproveita ícone que já tem sentido em outro lugar da

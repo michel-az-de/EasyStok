@@ -54,6 +54,104 @@ public class AvaliadorLembretesTests
         resultado.AvisosResolvidos.Should().Be(2);
     }
 
+    // #3683: o lembrete de loja fechada não tem fato numa consulta de vigentes; sai quando a equipe retoma a conversa.
+    private Lembrete LojaFechada(Guid empresaId, DateTime? criadoEm = null)
+    {
+        var lembrete = Lembrete.Automatico(empresaId, TipoLembrete.LojaFechadaRetomar, Guid.NewGuid().ToString("N") + ":202609301100",
+            "Fulana escreveu com a loja fechada; retome na abertura", criadoEm ?? Agora.AddHours(-1), conversaId: Guid.NewGuid());
+        _repo.AddAsync(lembrete).GetAwaiter().GetResult();
+        return lembrete;
+    }
+
+    private void Retomam(params Guid[] lembreteIds) =>
+        _candidatos.ListarLembretesRetomadosAsync(Arg.Any<IReadOnlyCollection<LembreteDeConversa>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => (IReadOnlyCollection<Guid>)ci.Arg<IReadOnlyCollection<LembreteDeConversa>>()
+                .Where(l => lembreteIds.Contains(l.LembreteId)).Select(l => l.LembreteId).ToList());
+
+    [Fact]
+    public async Task LojaFechada_ComConversaAbertaSemRespostaHumana_ContinuaAberto()
+    {
+        var lembrete = LojaFechada(_empresaId);
+        Retomam();
+
+        var resultado = await Avaliador().ExecuteAsync();
+
+        lembrete.EstaAberto.Should().BeTrue();
+        resultado.Resolvidos.Should().Be(0);
+        _repo.Todos.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task LojaFechada_ConsultaRecebeEmpresaConversaECriadoEmDoLembrete()
+    {
+        var criadoEm = Agora.AddMinutes(-30);
+        var lembrete = LojaFechada(_empresaId, criadoEm);
+        Retomam();
+
+        await Avaliador().ExecuteAsync();
+
+        await _candidatos.Received(1).ListarLembretesRetomadosAsync(
+            Arg.Is<IReadOnlyCollection<LembreteDeConversa>>(l => l.Count == 1
+                && l.Single().EmpresaId == _empresaId && l.Single().LembreteId == lembrete.Id
+                && l.Single().ConversaId == lembrete.ConversaId && l.Single().CriadoEm == criadoEm && l.Single().VenceEm == lembrete.VenceEm && l.Single().AvisadoEm == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task LojaFechada_RetomadaPelaEquipeOuEncerrada_Conclui()
+    {
+        var retomado = LojaFechada(_empresaId);
+        var aberto = LojaFechada(_empresaId);
+        Retomam(retomado.Id);
+
+        var resultado = await Avaliador().ExecuteAsync();
+
+        retomado.EstaAberto.Should().BeFalse();
+        aberto.EstaAberto.Should().BeTrue();
+        resultado.Resolvidos.Should().Be(1);
+        _uow.CommitCount.Should().BePositive();
+    }
+
+    [Fact]
+    public async Task LojaFechada_OutraEmpresaNaoEhTocadaPorQuemNaoFoiRetomado()
+    {
+        var minha = LojaFechada(_empresaId);
+        var deOutra = LojaFechada(Guid.NewGuid());
+        Retomam(minha.Id);
+
+        await Avaliador().ExecuteAsync();
+
+        minha.EstaAberto.Should().BeFalse();
+        deOutra.EstaAberto.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task LojaFechada_SemLembreteAberto_NaoConsultaERodadaNaoRecria()
+    {
+        var resultado = await Avaliador().ExecuteAsync();
+
+        resultado.Criados.Should().Be(0);
+        await _candidatos.DidNotReceive().ListarLembretesRetomadosAsync(
+            Arg.Any<IReadOnlyCollection<LembreteDeConversa>>(), Arg.Any<CancellationToken>());
+        _repo.Todos.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task LojaFechada_NaoMexeNosTresTiposAntigos()
+    {
+        var semBaixa = Lembrete.Automatico(_empresaId, TipoLembrete.PagamentoSemBaixa, Guid.NewGuid().ToString(), "x", Agora.AddHours(-1));
+        var semResposta = Lembrete.Automatico(_empresaId, TipoLembrete.ClienteSemResposta, Guid.NewGuid().ToString(), "y", Agora.AddHours(-1));
+        var agendado = Lembrete.Automatico(_empresaId, TipoLembrete.PedidoAgendado, Guid.NewGuid() + ":vespera:20260930", "z", Agora.AddHours(-1));
+        foreach (var l in new[] { semBaixa, semResposta, agendado }) await _repo.AddAsync(l);
+        var fechada = LojaFechada(_empresaId);
+        Retomam();
+
+        var resultado = await Avaliador().ExecuteAsync();
+
+        resultado.Resolvidos.Should().Be(3); // os três antigos saem sem fato vigente; o de loja fechada fica
+        fechada.EstaAberto.Should().BeTrue();
+    }
+
     private PedidoAgendadoLembrete Agendado(DateTime entrega, DateTime? inicio = null,
         EasyStock.Domain.Entities.Storefront.ExpedienteLoja? expediente = null) =>
         new(_empresaId, Guid.NewGuid(), "Fulana", entrega, inicio, Guid.NewGuid(), expediente);
