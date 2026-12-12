@@ -19,6 +19,7 @@ public sealed class EnviarLinkPagamentoFerramenta(
     IPedidoRepository pedidoRepository,
     GerarCobrancaPedidoUseCase gerarCobranca,
     IConversaRepository conversaRepository,
+    IEscaladorConversa escalador,
     LinkCardapioConversaService? linkCardapio = null) : IFerramentaAgente, IFerramentaForaDaTransacao
 {
     public string Nome => "enviar_link_pagamento";
@@ -43,6 +44,15 @@ public sealed class EnviarLinkPagamentoFerramenta(
         if (PedidoStateMachine.EstaFinalizado(pedido.StatusEnum))
             return Recusa("pedido_finalizado",
                 "O pedido foi cancelado ou já foi entregue. Se o cliente ainda quiser, monte de novo com criar_pedido.");
+
+        // #3744: pedido lançado pela equipe não é cotado pelo agente: a cobrança sai só depois de a equipe conferir.
+        if (PedidoEmAndamentoDaConversa.CriadoPelaEquipe(pedido))
+        {
+            await escalador.EscalarAsync(contexto.EmpresaId, contexto.Conversa,
+                "pedido lançado pela equipe: o Assistente não cobra o que não cotou", contexto.Agora, ct);
+            return Recusa("pedido_da_equipe",
+                "O pedido foi lançado pela equipe, não pelo Assistente. Não mande link nem cobrança; a equipe confere com a cliente.");
+        }
 
         var mensagens = await conversaRepository.ListarMensagensDepoisAsync(
             contexto.EmpresaId, contexto.Conversa.Id, pedido.CriadoEm.AddSeconds(-1), 500, ct);

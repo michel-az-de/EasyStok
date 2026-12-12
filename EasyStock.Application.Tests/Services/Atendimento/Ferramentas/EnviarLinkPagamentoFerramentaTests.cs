@@ -4,6 +4,7 @@ using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Application.Tests.UseCases.Pedidos.Cobranca;
@@ -29,6 +30,8 @@ public class EnviarLinkPagamentoFerramentaTests
         public CobrancaPedidoFixture Cobranca { get; } = new();
         public Conversa Conversa { get; }
         public List<Mensagem> Mensagens { get; } = [];
+        public EasyStock.Application.Services.Atendimento.IEscaladorConversa Escalador { get; } =
+            Substitute.For<EasyStock.Application.Services.Atendimento.IEscaladorConversa>();
         private readonly EnviarLinkPagamentoFerramenta _ferramenta;
         public static readonly string TokenComanda = new('a', 43);
         public static readonly string UrlComanda = "https://casadababa.com.br/comanda.html?c=" + TokenComanda;
@@ -38,6 +41,8 @@ public class EnviarLinkPagamentoFerramentaTests
             var clienteId = Guid.NewGuid();
             Cobranca.Pedido.ClienteId = conferencia ? null : clienteId;
             Cobranca.Pedido.CriadoEm = Agora.AddMinutes(-10);
+            // #3744: o pedido do agente leva a origem do canal da conversa; o da equipe, outra origem.
+            Cobranca.Pedido.Origem = EasyStock.Application.UseCases.CriarPedido.OrigemPedido.DoCanal(canal);
             Cobranca.PedidoRepo.GetByIdAsync(Cobranca.EmpresaId, Cobranca.Pedido.Id).Returns(Cobranca.Pedido);
             Conversa = Conversa.Abrir(Cobranca.EmpresaId, "5511999998888", Agora.AddMinutes(-20), "Maria", clienteId, canal);
             if (conferencia)
@@ -61,7 +66,7 @@ public class EnviarLinkPagamentoFerramentaTests
                 Mensagens.Add(Mensagem.Saida(Cobranca.EmpresaId, Conversa.Id, AutorMensagem.Agente, Agora.AddMinutes(-15),
                     TipoConteudoMensagem.Texto, $"Sua comanda: {UrlComanda}", CanalChatSite.PrefixoIdExterno + "x"));
             }
-            _ferramenta = new EnviarLinkPagamentoFerramenta(Cobranca.PedidoRepo, Cobranca.Gerar(), Cobranca.ConversaRepo, links);
+            _ferramenta = new EnviarLinkPagamentoFerramenta(Cobranca.PedidoRepo, Cobranca.Gerar(), Cobranca.ConversaRepo, Escalador, links);
         }
 
         public void ResumoEnviado(bool clienteRespondeu)
@@ -128,6 +133,52 @@ public class EnviarLinkPagamentoFerramentaTests
                 JsonSerializer.SerializeToElement(new { pedidoId = pedidoId ?? Cobranca.Pedido.Id }));
             return JsonDocument.Parse(resultado).RootElement.Clone();
         }
+    }
+
+    [Fact]
+    public async Task PedidoCriadoPelaEquipe_NaoMandaLink_EscalaParaAEquipe()
+    {
+        var c = new Cenario();
+        c.ResumoEnviado(clienteRespondeu: true);
+        c.Cobranca.Pedido.Origem = "mobile";
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("pedido_da_equipe");
+        await c.Escalador.Received(1).EscalarAsync(c.Cobranca.EmpresaId, c.Conversa, Arg.Any<string>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("mobile-import")]
+    [InlineData("mobile")]
+    public async Task PedidoDaEquipeComOutraOrigem_NaoMandaLink(string origem)
+    {
+        var c = new Cenario();
+        c.ResumoEnviado(clienteRespondeu: true);
+        c.Cobranca.Pedido.Origem = origem;
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("pedido_da_equipe");
+        await c.Escalador.Received(1).EscalarAsync(c.Cobranca.EmpresaId, c.Conversa, Arg.Any<string>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(OrigemPedido.Storefront)]
+    [InlineData(OrigemPedido.StorefrontGuest)]
+    public async Task PedidoDoSiteNoWhatsApp_RecebeOLinkSemEscalar(string origem)
+    {
+        var c = new Cenario(CanalConversa.WhatsApp);
+        c.ResumoEnviado(clienteRespondeu: true);
+        c.Cobranca.Pedido.Origem = origem;
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("linkGerado").GetBoolean().Should().BeTrue();
+        await c.Escalador.DidNotReceive().EscalarAsync(Arg.Any<Guid>(), Arg.Any<Conversa>(), Arg.Any<string>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

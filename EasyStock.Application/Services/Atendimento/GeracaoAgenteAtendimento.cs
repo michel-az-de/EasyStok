@@ -88,6 +88,13 @@ public sealed record SystemTurnoAgente(string Estavel, string Volatil)
 
 public static class GeracaoAgenteAtendimento
 {
+    /// <summary>#3744: itens e total do pedido em andamento, como o agente os vê.</summary>
+    private static string DescreverPedido(Pedido pedido)
+    {
+        var itens = string.Join(", ", pedido.Itens.Where(i => !i.EhLinhaDeFrete).Select(i => $"{i.Quantidade:0.###} x {i.Nome}"));
+        return $"{itens}, total {FerramentaJson.FormatarReais(pedido.Total.Valor)}";
+    }
+
     /// <summary>
     /// System prompt do turno em duas partes (#2862). <see cref="SystemTurnoAgente.Estavel"/>: prompt fixo e caderno da
     /// loja (S54), iguais entre turnos da empresa, para o cache do provedor reaproveitar o prefixo.
@@ -102,7 +109,8 @@ public static class GeracaoAgenteAtendimento
         DateTime agora,
         ICadernoRepository caderno,
         ObterDossieClienteUseCase dossieUseCase,
-        CancellationToken ct)
+        CancellationToken ct,
+        Pedido? pedidoEmAndamento = null)
     {
         var blocoCaderno = CadernoParaAgente.Montar(await caderno.ListarAsync(empresaId, incluirArquivados: false, ct));
         var estavel = PromptAtendimento.Montar(configuracao)
@@ -110,7 +118,7 @@ public static class GeracaoAgenteAtendimento
 
         // #3538: o pedido gerado já faz o cliente; o contador de compras só diz quantas foram.
         var ehCliente = cliente is not null && await dossieUseCase.EhClienteAsync(empresaId, cliente.Id, ct);
-        var volatil = "\n\n" + MontarDossie(conversa, cliente, ehCliente, historico, agora);
+        var volatil = "\n\n" + MontarDossie(conversa, cliente, ehCliente, historico, agora, pedidoEmAndamento);
         if (cliente is not null
             && await dossieUseCase.ExecuteAsync(new ObterDossieClienteQuery(empresaId, cliente.Id), ct) is { } dossie)
             volatil += "\n\n" + ResumoDossieParaAgente.Montar(dossie);
@@ -530,7 +538,7 @@ public static class GeracaoAgenteAtendimento
     /// cliente: é nota interna e entra marcada <see cref="PromptAtendimento.MarcadorInterno"/> (RN-08).
     /// </summary>
     private static string MontarDossie(
-        Conversa conversa, Cliente? cliente, bool ehCliente, IReadOnlyList<Mensagem> historico, DateTime agora)
+        Conversa conversa, Cliente? cliente, bool ehCliente, IReadOnlyList<Mensagem> historico, DateTime agora, Pedido? pedidoEmAndamento)
     {
         var interno = PromptAtendimento.MarcadorInterno;
         var sb = new StringBuilder();
@@ -546,9 +554,12 @@ public static class GeracaoAgenteAtendimento
             : cliente.OrderCount > 0
                 ? $"- Situação: cliente com {cliente.OrderCount} pedido(s)."
                 : "- Situação: cliente (pedido gerado, ainda sem compra registrada).");
-        sb.AppendLine(conversa.PedidoEmAndamentoId is { } pedidoId
-            ? $"- Pedido vinculado à conversa: {pedidoId}. Consulte consultar_pedido para saber a situação atual; o vínculo não comprova pedido em andamento."
-            : "- Pedido em andamento: nenhum registrado nesta conversa.");
+        // #3744: o agente parte do pedido em andamento (itens e total); não cota nem cria outro em paralelo.
+        sb.AppendLine(pedidoEmAndamento is { } aberto
+            ? $"- Pedido em andamento desta conversa ({aberto.Id}): {DescreverPedido(aberto)}. Parta dele: não cote nem crie outro pedido; se a cliente pedir outra coisa, use escalar_para_dona."
+            : conversa.PedidoEmAndamentoId is { } pedidoId
+                ? $"- Pedido vinculado à conversa: {pedidoId}. Consulte consultar_pedido para saber a situação atual; o vínculo não comprova pedido em andamento."
+                : "- Pedido em andamento: nenhum registrado nesta conversa.");
         if (ContextoConversaJson.ParaDossie(conversa) is { Length: > 0 } contextoSalvo)
             sb.AppendLine($"- Contexto salvo: {TextoExternoPrompt.Linha(contextoSalvo)}");
         if (!string.IsNullOrWhiteSpace(cliente?.Observacoes))

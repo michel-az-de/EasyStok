@@ -6,6 +6,7 @@ using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Endereco;
+using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Exceptions.Storefront;
 
 namespace EasyStock.Application.Services.Atendimento.Ferramentas;
@@ -33,7 +34,9 @@ public sealed class CriarPedidoFerramenta(
     IClienteRepository clienteRepository,
     IStorefrontRepository storefrontRepository,
     IJanelaEntregaRepository janelaRepository,
-    INotificadorService notificador) : IFerramentaAgente
+    INotificadorService notificador,
+    IPedidoRepository pedidoRepository,
+    IEscaladorConversa escalador) : IFerramentaAgente
 {
     /// <summary>#3651: motivo do aviso à equipe quando o pedido nasce na conferência do site (visitante sem cadastro).</summary>
     public const string MotivoPedidoEmConferencia = "pedido de visitante do site sem cadastro: confira contato e endereco na conversa";
@@ -65,6 +68,9 @@ public sealed class CriarPedidoFerramenta(
     public async Task<string> ExecutarAsync(ContextoTurnoAgente contexto, JsonElement entrada, CancellationToken ct = default)
     {
         var conversa = contexto.Conversa;
+        // #3744: com pedido em andamento na conversa, não se abre outro em paralelo: a cotação antiga não vira cobrança.
+        if (await PedidoEmAndamentoDaConversa.ResolverAsync(pedidoRepository, contexto.EmpresaId, conversa, contexto.Agora, ct) is { } aberto)
+            return await RecusarPorPedidoEmAndamentoAsync(contexto, aberto, entrada, ct);
         // #3651: na conferência do site o pedido nasce sem cliente, e o cadastro antigo não é lido nem alterado.
         var conferencia = conversa.ConferenciaDeVisitanteDoSite;
         Guid? clienteId = contexto.ClienteIdEsperado;
@@ -204,6 +210,40 @@ public sealed class CriarPedidoFerramenta(
         retirada ? string.Join(" ", new[] { $"Retirada na loja às {Hora(horario)}.", observacoes }.Where(t => !string.IsNullOrWhiteSpace(t))) : observacoes;
 
     private static string Erro(string codigo) => FerramentaJson.Serializar(new { erro = codigo });
+
+    private async Task<string> RecusarPorPedidoEmAndamentoAsync(ContextoTurnoAgente contexto, Pedido aberto, JsonElement entrada, CancellationToken ct)
+    {
+        var itens = LerItens(entrada);
+        if (itens is not null && MesmosItens(aberto, itens))
+            return FerramentaJson.Serializar(new
+            {
+                erro = "pedido_em_andamento", pedido_id = aberto.Id,
+                orientacao = "Esta conversa já tem este pedido em andamento. Não crie outro; para reenviar o resumo use enviar_resumo_pedido com o pedido_id.",
+            });
+
+        // Pedido diferente do que está em andamento: a conversa vai para a equipe, que confere com a cliente.
+        await escalador.EscalarAsync(contexto.EmpresaId, contexto.Conversa, "cliente pediu outro pedido com um pedido em andamento", contexto.Agora, ct);
+        return FerramentaJson.Serializar(new
+        {
+            erro = "pedido_em_andamento", pedido_id = aberto.Id,
+            escalado = contexto.Conversa.Situacao != SituacaoConversa.Automatica,
+            orientacao = "A cliente pediu algo diferente do pedido em andamento. Não cote nem crie outro pedido; a equipe vai responder.",
+        });
+    }
+
+    /// <summary>Mesmos pratos, variações e quantidades (sem frete, sem truncar). Linha sem item do cardápio não bate: a equipe confere.</summary>
+    private static bool MesmosItens(Pedido aberto, List<ItemPedidoCheckout> itens)
+    {
+        var doAberto = aberto.Itens.Where(i => !i.EhLinhaDeFrete).ToList();
+        if (doAberto.Any(i => i.CardapioItemId is null)) return false;
+        var linhasAbertas = doAberto
+            .Select(i => (Id: i.CardapioItemId!.Value, Variacao: i.CardapioItemVariacaoId, Qtd: i.Quantidade))
+            .OrderBy(x => x.Id).ThenBy(x => x.Variacao).ThenBy(x => x.Qtd).ToList();
+        var linhasAgora = itens
+            .Select(i => (Id: i.CardapioItemId, Variacao: i.VariacaoId, Qtd: (decimal)i.Qtd))
+            .OrderBy(x => x.Id).ThenBy(x => x.Variacao).ThenBy(x => x.Qtd).ToList();
+        return linhasAbertas.SequenceEqual(linhasAgora);
+    }
 
     private static List<ItemPedidoCheckout>? LerItens(JsonElement entrada)
     {
