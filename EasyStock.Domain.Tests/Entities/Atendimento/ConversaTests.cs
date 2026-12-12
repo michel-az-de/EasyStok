@@ -84,7 +84,7 @@ public class ConversaTests
     // ── Abrir ──────────────────────────────────────────────────────────
 
     [Fact]
-    public void Abrir_NormalizaWaIdEComecaAutomatica()
+    public void Abrir_NormalizaWaIdEComecaAssumida()
     {
         var conversa = Conversa.Abrir(Empresa, "+55 (11) 99999-0001", Agora, contatoNome: "  Tatiana ");
 
@@ -93,7 +93,7 @@ public class ConversaTests
         conversa.ContatoIdExterno.Should().Be(WaId, "so digitos, sem '+', espacos ou mascara");
         conversa.ContatoNome.Should().Be("Tatiana");
         conversa.Canal.Should().Be(CanalConversa.WhatsApp);
-        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
+        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
         conversa.EstaAberta.Should().BeTrue();
         conversa.IniciadaEm.Should().Be(Agora);
         conversa.UltimaMensagemEm.Should().Be(Agora);
@@ -148,108 +148,6 @@ public class ConversaTests
 
         conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
         conversa.AssumidaPorUsuarioId.Should().Be(dona);
-    }
-
-    [Fact]
-    public void LiberarAutomatico_VoltaParaAutomaticaESolta_Usuario()
-    {
-        var conversa = Nova();
-        conversa.Assumir(Agora.AddMinutes(1), Guid.NewGuid());
-
-        conversa.LiberarAutomatico();
-
-        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
-        conversa.AssumidaPorUsuarioId.Should().BeNull();
-    }
-
-    [Fact]
-    public void LiberarAutomatico_EncerraAjudaSemApagarOutroContextoNemReativarAoAssumir()
-    {
-        var conversa = Nova();
-        conversa.DefinirContexto("""{"comandaAjudaSolicitadaEm":"2026-10-13T03:00:00Z","carrinho":{"itens":[1,2]},"foraDeAreaLiberado":true}""");
-        conversa.Assumir(Agora, Guid.NewGuid());
-
-        conversa.LiberarAutomatico();
-        conversa.Assumir(Agora.AddMinutes(1), Guid.NewGuid());
-
-        using var contexto = System.Text.Json.JsonDocument.Parse(conversa.ContextoJson);
-        contexto.RootElement.TryGetProperty(Conversa.ChaveAjudaComandaSolicitadaEm, out _).Should().BeFalse();
-        contexto.RootElement.GetProperty("carrinho").GetProperty("itens").GetArrayLength().Should().Be(2);
-        contexto.RootElement.GetProperty("foraDeAreaLiberado").GetBoolean().Should().BeTrue();
-    }
-
-    [Fact]
-    public void LiberarAutomatico_MarcaQueAEquipeDevolveuSemApagarOutroContexto()
-    {
-        // #2493: a devolução ao robô é decisão da equipe e vale para a conversa inteira.
-        var conversa = Nova();
-        conversa.DefinirContexto("""{"carrinho":{"itens":[1]}}""");
-        conversa.AutomaticoLiberadoPelaEquipe.Should().BeFalse();
-        conversa.Assumir(Agora, Guid.NewGuid());
-
-        conversa.LiberarAutomatico();
-        conversa.Assumir(Agora.AddMinutes(1), Guid.NewGuid());
-
-        conversa.AutomaticoLiberadoPelaEquipe.Should().BeTrue();
-        using var contexto = System.Text.Json.JsonDocument.Parse(conversa.ContextoJson);
-        contexto.RootElement.GetProperty("carrinho").GetProperty("itens").GetArrayLength().Should().Be(1);
-    }
-
-    [Fact]
-    public void LiberarAutomatico_EmEncerrada_Lanca()
-    {
-        var conversa = Nova();
-        conversa.Encerrar(Agora.AddMinutes(1));
-
-        var act = () => conversa.LiberarAutomatico();
-
-        act.Should().Throw<RegraDeDominioVioladaException>();
-    }
-
-    [Theory]
-    [InlineData(CanalConversa.Instagram, "17841400000000001")]
-    [InlineData(CanalConversa.Messenger, "6543210987654321")]
-    public void LiberarAutomatico_EmCanalSemAgente_Lanca(CanalConversa canal, string contato)
-    {
-        // #1288: sem agente no canal, "automatico" deixaria a conversa sem ninguem e fora do lembrete.
-        var conversa = Conversa.Abrir(Empresa, contato, Agora, canal: canal);
-        conversa.Assumir(Agora.AddMinutes(1), Guid.NewGuid());
-
-        var act = () => conversa.LiberarAutomatico();
-
-        act.Should().Throw<RegraDeDominioVioladaException>();
-        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
-        conversa.TemAgente.Should().BeFalse();
-    }
-
-    [Fact]
-    public void TemAgente_ConversaDoWhatsApp()
-    {
-        Nova().TemAgente.Should().BeTrue();
-    }
-
-    [Theory]
-    [InlineData(CanalConversa.WhatsApp, "5511999998888", true)]
-    [InlineData(CanalConversa.ChatSite, "sessao-abc", true)]
-    [InlineData(CanalConversa.Instagram, "17841400000000001", false)]
-    [InlineData(CanalConversa.Messenger, "6543210987654321", false)]
-    [InlineData(CanalConversa.Email, "fulana@exemplo.com", false)]
-    [InlineData(CanalConversa.Sms, "+5511999998888", false)]
-    public void TemAgente_WhatsAppEChatSite(CanalConversa canal, string contato, bool esperado)
-    {
-        // #2876: o Assistente atende o chat do site além do WhatsApp; os demais canais seguem só com a equipe.
-        Conversa.Abrir(Empresa, contato, Agora, canal: canal).TemAgente.Should().Be(esperado);
-    }
-
-    [Fact]
-    public void LiberarAutomatico_NoChatSite_DevolveAoAssistente()
-    {
-        var conversa = Conversa.Abrir(Empresa, "sessao-abc", Agora, canal: CanalConversa.ChatSite);
-        conversa.Assumir(Agora.AddMinutes(1), Guid.NewGuid());
-
-        conversa.LiberarAutomatico();
-
-        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
     }
 
     [Fact]
@@ -508,17 +406,6 @@ public class ConversaTests
         conversa.Assumir(Agora.AddMinutes(1));
 
         conversa.MotivoEscalada.Should().Be("falha do LLM");
-    }
-
-    [Fact]
-    public void LiberarAutomatico_LimpaOMotivo()
-    {
-        var conversa = Nova();
-        conversa.Escalar(Agora, "falha do LLM");
-
-        conversa.LiberarAutomatico();
-
-        conversa.MotivoEscalada.Should().BeNull();
     }
 
     [Fact]

@@ -105,10 +105,10 @@ public sealed partial class PedidoConversaConcorrenciaTests
         }
         var antes = await Retrato();
 
-        using var negada = await http.PostAsJsonAsync("api/atendimento/assistente/cadastro", new { conversaId = conversaAlheia.Id });
+        using var negada = await http.PostAsJsonAsync("api/atendimento/ia/cadastro", new { conversaId = conversaAlheia.Id });
         negada.StatusCode.Should().Be(HttpStatusCode.NotFound);
         chamadas.Should().Be(0);
-        using var resposta = await http.PostAsJsonAsync("api/atendimento/assistente/cadastro", new
+        using var resposta = await http.PostAsJsonAsync("api/atendimento/ia/cadastro", new
             { conversaId = cenario.ConversaId, editor = "EDITOR_FORA_DAS_FONTES" });
         resposta.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await resposta.Content.ReadAsStringAsync());

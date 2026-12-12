@@ -81,7 +81,7 @@ public class AbrirConversaDoClienteUseCaseTests
 
         await Abrir();
 
-        existente.Situacao.Should().Be(SituacaoConversa.Automatica);
+        existente.Situacao.Should().Be(SituacaoConversa.Assumida);
         existente.AssumidaPorUsuarioId.Should().BeNull();
     }
 

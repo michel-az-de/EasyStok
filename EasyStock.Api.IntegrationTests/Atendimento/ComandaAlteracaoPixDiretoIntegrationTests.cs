@@ -46,8 +46,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
         pendente.Provedor.Should().Be(CobrancaPedido.ProvedorPixDireto);
         pendente.Valor.Should().Be(25m);
         pendente.PixCopiaCola.Should().Be(PixDiretoDoPedido.CopiaECola(RecebedorDaLoja, pedidoId, 25m));
-        var aviso = await AvisoAoClienteAsync(factory);
-        aviso.Should().Contain(pendente.PixCopiaCola).And.Contain("O código Pix anterior não vale mais").And.NotContain("na entrega");
     }
 
     [SkippableFact]
@@ -67,9 +65,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
         pendente.Valor.Should().Be(25m, "a cobrança guarda o saldo; o Pix pede o sinal");
         pendente.PixCopiaCola.Should().Be(PixDiretoDoPedido.CopiaECola(RecebedorDaLoja, pedidoId, 12.5m),
             "encomenda sem nada pago pede o sinal de 50% do total novo");
-        // O texto do sinal cita o restante na entrega, como na troca de forma; o que importa é o Pix novo do sinal.
-        (await AvisoAoClienteAsync(factory)).Should().Contain(pendente.PixCopiaCola).And.Contain("Sinal de")
-            .And.Contain("12,50").And.Contain("O código Pix anterior não vale mais");
     }
 
     [SkippableFact]
@@ -87,7 +82,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
         var pendente = (await Pendentes(factory, pedidoId)).Should().ContainSingle().Subject;
         pendente.Id.Should().Be(antes.Id, "o saldo não mudou: o código que o cliente tem continua valendo");
         pendente.PixCopiaCola.Should().Be(antes.PixCopiaCola);
-        (await AvisoAoClienteAsync(factory)).Should().NotContain("O código Pix anterior não vale mais");
     }
 
     [SkippableFact]
@@ -182,19 +176,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
         db.SetMobileTenantContext(EmpresaId);
         return await db.CobrancasPedido.AsNoTracking()
             .Where(x => x.PedidoId == pedidoId && x.Status == StatusCobrancaPedido.Pendente).ToListAsync();
-    }
-
-    /// <summary>Texto do último aviso ao cliente da alteração (jsonb: os valores são lidos fora do banco).</summary>
-    private static async Task<string> AvisoAoClienteAsync(WebApplicationFactory<Program> factory)
-    {
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
-        db.SetMobileTenantContext(EmpresaId);
-        var payloads = await db.NotifEventos.AsNoTracking()
-            .Where(e => e.Tipo == EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.ComandaAtualizada)
-            .OrderBy(e => e.OcorridoEm).Select(e => e.PayloadJson).ToListAsync();
-        payloads.Should().NotBeEmpty("a alteração avisa o cliente");
-        return string.Join("\n", Strings(JsonDocument.Parse(payloads[^1]).RootElement));
     }
 
     private static IEnumerable<string> Strings(JsonElement e) => e.ValueKind switch

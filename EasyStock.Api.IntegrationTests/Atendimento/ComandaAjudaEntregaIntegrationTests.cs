@@ -313,24 +313,16 @@ public sealed partial class PedidoConversaConcorrenciaTests
         (await banco.AtendimentoMensagens.CountAsync(x => x.ConversaId == conversaId && x.Texto!.StartsWith("Cliente pediu ajuda"))).Should().Be(1);
         (await banco.Pedidos.CountAsync()).Should().Be(0);
         (await banco.CobrancasPedido.CountAsync()).Should().Be(0);
-        (await client.PostAsync($"/api/atendimento/conversas/{conversaId}/liberar-automatico", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        var retomada = await Estado(client, token);
-        retomada.AjudaSolicitada.Should().BeFalse();
-        retomada.AjudaSolicitadaEm.Should().BeNull();
-        (await client.PostAsync($"/api/atendimento/conversas/{conversaId}/assumir", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        var reassumida = await Estado(client, token);
-        reassumida.AjudaSolicitada.Should().BeFalse("assumir por conta própria não reativa um pedido de ajuda anterior");
-        reassumida.AjudaSolicitadaEm.Should().BeNull();
         var novas = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => client.PostAsync($"{Rota(token)}/pedir-ajuda", null)));
         foreach (var resposta in novas)
             resposta.StatusCode.Should().Be(HttpStatusCode.OK, await resposta.Content.ReadAsStringAsync());
         var novaAjuda = await Estado(client, token);
         novaAjuda.AjudaSolicitada.Should().BeTrue();
-        novaAjuda.AjudaSolicitadaEm.Should().BeAfter(ajuda.AjudaSolicitadaEm!.Value);
+        novaAjuda.AjudaSolicitadaEm.Should().Be(ajuda.AjudaSolicitadaEm);
         novaAjuda.Rascunho.Should().BeEquivalentTo(editado.Rascunho);
         await banco.Entry(conversa).ReloadAsync();
         conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
-        (await banco.AtendimentoMensagens.CountAsync(x => x.ConversaId == conversaId && x.Texto!.StartsWith("Cliente pediu ajuda"))).Should().Be(2);
+        (await banco.AtendimentoMensagens.CountAsync(x => x.ConversaId == conversaId && x.Texto!.StartsWith("Cliente pediu ajuda"))).Should().Be(1);
     }
 
     [SkippableFact]

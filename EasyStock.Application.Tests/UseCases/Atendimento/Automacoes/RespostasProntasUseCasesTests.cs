@@ -3,7 +3,6 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Automacoes;
 using EasyStock.Domain.Entities.Atendimento;
-using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.TestHelpers;
 using ClienteEntity = EasyStock.Domain.Entities.Cliente;
 
@@ -16,7 +15,6 @@ public class RespostasProntasUseCasesTests
 
     private readonly Guid _empresaId = Guid.NewGuid();
     private readonly IRespostaProntaRepository _repo = Substitute.For<IRespostaProntaRepository>();
-    private readonly IRegraAutomaticaRepository _regras = Substitute.For<IRegraAutomaticaRepository>();
     private readonly IConversaRepository _conversas = Substitute.For<IConversaRepository>();
     private readonly IClienteRepository _clientes = Substitute.For<IClienteRepository>();
     private readonly IPedidoRepository _pedidos = Substitute.For<IPedidoRepository>();
@@ -174,142 +172,6 @@ public class RespostasProntasUseCasesTests
         var texto = await UseCases().RenderizarAsync(_empresaId, resposta.Id, conversa.Id);
 
         texto.Texto.Should().Be("Bia, pedido 0A1B2C3D.");
-    }
-
-    /// <summary>#1610: sem regra gravada, o lembrete do link aparece ligado e com o texto padrão; os demais, desligados.</summary>
-    [Fact]
-    public async Task ListaTrazOLembreteDoLinkLigadoSemRegraGravada()
-    {
-        _regras.ListarAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(new List<RegraAutomatica>());
-
-        var lista = await new AutomacoesUseCases(_regras, _uow, _relogio).ListarAsync(_empresaId);
-
-        var lembrete = lista.Should().ContainSingle(r => r.Gatilho == GatilhoAutomacao.CobrancaVencendo).Subject;
-        lembrete.Ligada.Should().BeTrue();
-        lembrete.Texto.Should().Contain("{pedido}");
-        lista.Where(r => r.Gatilho is not (GatilhoAutomacao.CobrancaVencendo or GatilhoAutomacao.PagamentoConfirmado or GatilhoAutomacao.SaudacaoSolta
-            or GatilhoAutomacao.PrimeiroContato or GatilhoAutomacao.ForaDoHorario))
-            .Should().OnlyContain(r => !r.Ligada && r.Texto == null);
-    }
-
-    [Fact]
-    public async Task SalvarAutomacaoCriaQuandoNaoExisteEAlteraQuandoExiste()
-    {
-        var useCase = new AutomacoesUseCases(_regras, _uow, _relogio);
-
-        var criada = await useCase.SalvarAsync(new SalvarAutomacaoCommand(_empresaId, GatilhoAutomacao.PosEntrega, "Chegou?", true));
-        criada.Ligada.Should().BeTrue();
-        await _regras.Received(1).AddAsync(Arg.Any<RegraAutomatica>(), Arg.Any<CancellationToken>());
-
-        var existente = RegraAutomatica.Criar(_empresaId, GatilhoAutomacao.PosEntrega, "Chegou?", true, Agora);
-        _regras.ObterPorGatilhoAsync(_empresaId, GatilhoAutomacao.PosEntrega, Arg.Any<CancellationToken>()).Returns(existente);
-
-        var desligada = await useCase.SalvarAsync(new SalvarAutomacaoCommand(_empresaId, GatilhoAutomacao.PosEntrega, "Chegou?", false));
-        desligada.Ligada.Should().BeFalse();
-        existente.Ligada.Should().BeFalse();
-        _uow.CommitCount.Should().Be(2);
-    }
-
-    // #1991-2: sem regra gravada a tela mostra "Pagamento confirmado" ligada com o texto padrão; a dona desliga salvando.
-    [Fact]
-    public async Task ListarSemRegraGravada_PagamentoConfirmadoVemLigado()
-    {
-        _regras.ListarAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(new List<RegraAutomatica>());
-
-        var lista = await new AutomacoesUseCases(_regras, _uow, _relogio).ListarAsync(_empresaId);
-
-        var pago = lista.Single(r => r.Gatilho == GatilhoAutomacao.PagamentoConfirmado);
-        pago.Ligada.Should().BeTrue();
-        pago.Texto.Should().Be(RegraAutomatica.TextoPadraoPagamentoConfirmado);
-        pago.AlteradaEm.Should().BeNull("o padrão não foi gravado por ninguém");
-        lista.Where(r => r.Gatilho is not (GatilhoAutomacao.PagamentoConfirmado or GatilhoAutomacao.CobrancaVencendo or GatilhoAutomacao.SaudacaoSolta
-            or GatilhoAutomacao.PrimeiroContato or GatilhoAutomacao.ForaDoHorario))
-            .Should().OnlyContain(r => !r.Ligada && r.Texto == null);
-    }
-
-    /// <summary>S87: sem regra gravada, Primeiro contato e Fora do horário vêm desligados com o texto sugerido; a regra gravada vence.</summary>
-    [Fact]
-    public async Task ListarSemRegraGravada_PrimeiroContatoEForaDoHorarioVemDesligadosComTextoSugerido()
-    {
-        var gravada = RegraAutomatica.Criar(_empresaId, GatilhoAutomacao.ForaDoHorario, "Texto da loja.", true, Agora);
-        _regras.ListarAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(new List<RegraAutomatica> { gravada });
-
-        var lista = await new AutomacoesUseCases(_regras, _uow, _relogio).ListarAsync(_empresaId);
-
-        var primeiro = lista.Single(r => r.Gatilho == GatilhoAutomacao.PrimeiroContato);
-        primeiro.Ligada.Should().BeFalse();
-        primeiro.Texto.Should().Be(RegraAutomatica.TextoPadraoPrimeiroContato);
-        primeiro.AlteradaEm.Should().BeNull("o padrão não foi gravado por ninguém");
-        var fora = lista.Single(r => r.Gatilho == GatilhoAutomacao.ForaDoHorario);
-        fora.Ligada.Should().BeTrue();
-        fora.Texto.Should().Be("Texto da loja.");
-    }
-
-    [Fact]
-    public async Task ListarSemRegraGravada_SaudacaoSoltaVemDesligadaComTextoSugerido()
-    {
-        _regras.ListarAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(new List<RegraAutomatica>());
-
-        var lista = await new AutomacoesUseCases(_regras, _uow, _relogio).ListarAsync(_empresaId);
-
-        // #2885 (D3): a regra nasce desligada, com texto sugerido para a dona só ligar.
-        var saudacao = lista.Single(r => r.Gatilho == GatilhoAutomacao.SaudacaoSolta);
-        saudacao.Ligada.Should().BeFalse();
-        saudacao.Texto.Should().Be(RegraAutomatica.TextoPadraoSaudacaoSolta);
-        saudacao.AlteradaEm.Should().BeNull("o padrão não foi gravado por ninguém");
-    }
-
-    [Fact]
-    public async Task ListarComRegraDesligadaPelaDona_PagamentoConfirmadoVemDesligado()
-    {
-        _regras.ListarAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(new List<RegraAutomatica>
-        {
-            RegraAutomatica.Criar(_empresaId, GatilhoAutomacao.PagamentoConfirmado, "Pago!", false, Agora),
-        });
-
-        var lista = await new AutomacoesUseCases(_regras, _uow, _relogio).ListarAsync(_empresaId);
-
-        lista.Single(r => r.Gatilho == GatilhoAutomacao.PagamentoConfirmado).Ligada.Should().BeFalse();
-    }
-
-    // #2781: chave fora do catálogo é recusada ao salvar, com o nome da chave errada.
-    [Fact]
-    public async Task SalvarAutomacaoComChaveDesconhecidaRecusaListandoAChave()
-    {
-        var useCase = new AutomacoesUseCases(_regras, _uow, _relogio);
-
-        var act = () => useCase.SalvarAsync(new SalvarAutomacaoCommand(
-            _empresaId, GatilhoAutomacao.PosEntrega, "Oi {nome}, {chave_que_nao_existe} e {outra}", true));
-
-        var erro = await act.Should().ThrowAsync<UseCaseValidationException>();
-        erro.Which.Message.Should().Contain("{chave_que_nao_existe}, {outra}. Use só");
-        _uow.CommitCount.Should().Be(0);
-        await _regras.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
-    }
-
-    [Fact]
-    public async Task SalvarAutomacaoSoComChavesDoCatalogoContinuaSalvando()
-    {
-        var useCase = new AutomacoesUseCases(_regras, _uow, _relogio);
-
-        var salva = await useCase.SalvarAsync(new SalvarAutomacaoCommand(
-            _empresaId, GatilhoAutomacao.PosEntrega, "Oi {nome}, pedido {pedido} para {faixa}.", true));
-
-        salva.Texto.Should().Be("Oi {nome}, pedido {pedido} para {faixa}.");
-        _uow.CommitCount.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task AlterarAutomacaoParaChaveDesconhecidaRecusaEMantemOTexto()
-    {
-        var existente = RegraAutomatica.Criar(_empresaId, GatilhoAutomacao.PosEntrega, "Chegou?", true, Agora);
-        _regras.ObterPorGatilhoAsync(_empresaId, GatilhoAutomacao.PosEntrega, Arg.Any<CancellationToken>()).Returns(existente);
-
-        var act = () => new AutomacoesUseCases(_regras, _uow, _relogio).SalvarAsync(
-            new SalvarAutomacaoCommand(_empresaId, GatilhoAutomacao.PosEntrega, "Oi {Nome}", true));
-
-        await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*{Nome}*");
-        existente.Texto.Should().Be("Chegou?");
     }
 
     [Fact]

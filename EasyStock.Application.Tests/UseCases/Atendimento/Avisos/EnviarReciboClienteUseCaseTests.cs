@@ -1,5 +1,4 @@
 using System.Text.Json;
-using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Pdf;
@@ -17,7 +16,6 @@ using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
-using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Sales;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -123,10 +121,8 @@ public sealed class EnviarReciboClienteUseCaseTests
             var politica = new PoliticaEnvioCliente(consentimentos);
             var saldos = new SaldoFinanceiroPedido(pedidos, Substitute.For<IEstornoOnlineRepository>(),
                 Substitute.For<ICreditoClienteComandaRepository>());
-            var avisos = new AvisoStatusPedidoCliente(pedidos, clientes, vagas, storefronts, politica, Notificador,
-                Substitute.For<ITenantContextAccessor>(), NullLogger<AvisoStatusPedidoCliente>.Instance);
             _useCase = new EnviarReciboClienteUseCase(pedidos, trava, clientes, cobrancas, vagas, storefronts, Empresas, conversas, saldos,
-                politica, new ConversaWhatsAppDoCliente(conversas, unitOfWork, Relogio), new ResolvedorCanal([Canal]), avisos,
+                politica, new ConversaWhatsAppDoCliente(conversas, unitOfWork, Relogio), new ResolvedorCanal([Canal]),
                 unitOfWork, config, Relogio, NullLogger<EnviarReciboClienteUseCase>.Instance,
                 new PublicadorDocumentoPedido(renderizador, armazenamento, config), Remetente);
         }
@@ -259,17 +255,6 @@ public sealed class EnviarReciboClienteUseCaseTests
     }
 
     [Fact]
-    public async Task MensagemDaFila_AssinaComONomeDaLoja()
-    {
-        var c = new Cenario(ultimaEntrada: Agora.AddHours(-30), vitrine: "Empório Teste");
-
-        await c.EnviarAsync();
-
-        c.TextoDaFila().Should().StartWith($"Aqui é da loja Empório Teste, com o recibo do pedido {c.Codigo}.")
-            .And.NotContain("Baba");
-    }
-
-    [Fact]
     public async Task SemNomeDeLoja_AMensagemNaoAssinaPorNinguem()
     {
         var c = new Cenario(vitrine: null);
@@ -337,20 +322,16 @@ public sealed class EnviarReciboClienteUseCaseTests
     }
 
     [Fact]
-    public async Task ForaDaJanelaNoCanalOficial_VaiPelaFilaEmUmaLinha()
+    public async Task ForaDaJanelaNoCanalOficial_RecusaSemEnfileirarNada()
     {
         var c = new Cenario(ultimaEntrada: Agora.AddHours(-30));
 
-        (await c.EnviarAsync()).Should().Be(new ReciboClienteResult("na_fila", false, c.Conversa.Id));
-        (await c.EnviarAsync())!.Situacao.Should().Be("na_fila");
+        var act = () => c.EnviarAsync();
 
+        (await act.Should().ThrowAsync<ReciboClienteRecusadoException>())
+            .Which.Codigo.Should().Be(ReciboClienteRecusadoException.CanalIndisponivel);
         c.Envios().Should().Be(0);
-        var argumentos = c.Notificador.ReceivedCalls().Should().ContainSingle().Subject.GetArguments();
-        argumentos[0].Should().Be(TipoEventoNotificacao.ComandaAtualizada);
-        using var payload = JsonDocument.Parse((string)argumentos[2]!);
-        payload.RootElement.GetProperty("mensagem").GetString()
-            .Should().ContainAll(c.Codigo, "02/12/2026, Tarde", "60,00", "a pagar na entrega").And.NotContain("\n");
-        argumentos[2].As<string>().Should().Contain("|recibo");
+        c.Notificador.ReceivedCalls().Should().BeEmpty("sem atendimento automático, o recibo não vai pela fila");
     }
 
     [Theory]

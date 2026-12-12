@@ -17,17 +17,15 @@ using NSubstitute;
 
 namespace EasyStock.Api.UnitTests.Controllers;
 
-public class MontagemFichaControllerTests
+public class AtendimentoIaControllerTests
 {
     [Fact]
     public void ChamadasAoModeloExigemAPoliticaExistenteDeIa()
     {
-        var tipo = typeof(AtendimentoAssistenteController);
-        tipo.GetMethod(nameof(AtendimentoAssistenteController.MontarFicha))!
+        var tipo = typeof(AtendimentoIaController);
+        tipo.GetMethod(nameof(AtendimentoIaController.MontarFicha))!
             .GetCustomAttribute<EnableRateLimitingAttribute>()!.PolicyName.Should().Be("ai");
-        tipo.GetMethod(nameof(AtendimentoAssistenteController.Perguntar))!
-            .GetCustomAttribute<EnableRateLimitingAttribute>()!.PolicyName.Should().Be("ai");
-        tipo.GetMethod(nameof(AtendimentoAssistenteController.SugerirCadastro))!
+        tipo.GetMethod(nameof(AtendimentoIaController.SugerirCadastro))!
             .GetCustomAttribute<EnableRateLimitingAttribute>()!.PolicyName.Should().Be("ai");
     }
 
@@ -36,8 +34,8 @@ public class MontagemFichaControllerTests
     private readonly IMontagemFichaLlmClient _llm = Substitute.For<IMontagemFichaLlmClient>();
     private readonly IConversaRepository _conversas = Substitute.For<IConversaRepository>();
 
-    private AtendimentoAssistenteController Controller() => new(
-        new AssistenteDonaUseCase(_llm, _conversas, NullLogger<AssistenteDonaUseCase>.Instance), _ator);
+    private AtendimentoIaController Controller() => new(
+        _ator);
     private MontagemFichaUseCase Caso() => new(_llm, _conversas,
         new ObterDossieClienteUseCase(Substitute.For<IClienteRepository>(), Substitute.For<IClienteCrmRepository>(),
             Substitute.For<IHistoricoPedidosClienteQueries>(), Substitute.For<IDomicilioQueries>(), _conversas),

@@ -128,7 +128,6 @@ public class MensagemTests
         msg.Texto.Should().Be("oi, tem lasanha?");
         msg.ExternoId.Should().Be("wamid.1");
         msg.EnviadaEm.Should().Be(Em);
-        msg.ProcessadaEm.Should().BeNull();
     }
 
     [Fact]
@@ -198,10 +197,8 @@ public class MensagemTests
 
         var imagem = Mensagem.Entrada(Empresa, Conversa, Em, TipoConteudoMensagem.Imagem, texto: null, externoId: "wamid.5");
         imagem.AnexarMidia("atendimento/e/c/wamid.5.jpg", "image/jpeg");
-        imagem.MarcarProcessada(Em.AddSeconds(3));
 
         imagem.MidiaChave.Should().Be("atendimento/e/c/wamid.5.jpg");
         imagem.MidiaMime.Should().Be("image/jpeg");
-        imagem.ProcessadaEm.Should().Be(Em.AddSeconds(3));
     }
 }

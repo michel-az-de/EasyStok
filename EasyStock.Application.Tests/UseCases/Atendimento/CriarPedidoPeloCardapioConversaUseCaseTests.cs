@@ -96,7 +96,7 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
                 NullLogger<TrocarFormaPagamentoPedidoUseCase>.Instance, new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), Substitute.For<IOperacaoEventPublisher>(), QuitacaoPedidoTeste.Criar(Substitute.For<IPedidoRepository>()), Substitute.For<IConferenciaPagamentoPedido>());
 
             LinkService = new LinkCardapioConversaService(Links,
-                new SaudacaoAtendimento(Checkout.StorefrontRepo, new ConfigurationBuilder().Build()));
+                Checkout.StorefrontRepo, new ConfigurationBuilder().Build());
 
             UseCase = new CriarPedidoPeloCardapioConversaUseCase(
                 LinkService, Tenant, ConversaRepo, clienteRepo,

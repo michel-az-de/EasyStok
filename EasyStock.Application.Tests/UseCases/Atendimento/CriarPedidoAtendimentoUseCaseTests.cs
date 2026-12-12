@@ -18,10 +18,8 @@ public class CriarPedidoAtendimentoUseCaseTests
 {
     private static readonly DateTime Agora = new(2026, 6, 1, 15, 0, 0, DateTimeKind.Utc);
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task SnapshotDoTurnoAnteriorRecusaPedidoAntesDaReserva(bool mudouIdentidade)
+    [Fact]
+    public async Task SnapshotComVinculoCorrigidoRecusaPedidoAntesDaReserva()
     {
         var c = new CheckoutCoreServiceTests.Cenario();
         var empresa = c.Storefront.EmpresaId;
@@ -32,12 +30,8 @@ public class CriarPedidoAtendimentoUseCaseTests
         clientes.GetByIdWithDetailsAsync(empresa, cliente.Id).Returns(cliente);
         var conversa = Conversa.Abrir(empresa, "5511999990001", Agora, clienteId: cliente.Id);
         var revisaoDoTurno = conversa.VinculoRevisao;
-        if (mudouIdentidade)
-        {
-            conversa.CorrigirVinculoCliente(null, revisaoDoTurno);
-            conversa.CorrigirVinculoCliente(cliente.Id, conversa.VinculoRevisao);
-        }
-        else conversa.Assumir(Agora);
+        conversa.CorrigirVinculoCliente(null, revisaoDoTurno);
+        conversa.CorrigirVinculoCliente(cliente.Id, conversa.VinculoRevisao);
         var conversas = Substitute.For<IConversaRepository>();
         conversas.EspelharLeituraComLock();
         conversas.ObterPorIdAsync(empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
@@ -45,7 +39,7 @@ public class CriarPedidoAtendimentoUseCaseTests
 
         await useCase.Invoking(s => s.ExecuteAsync(new(empresa, conversa.Id, cliente.Id,
             [new(c.CardapioItemId, 2)], c.JanelaId, c.DataEntrega, endereco.Id,
-            VinculoRevisaoEsperada: revisaoDoTurno, SituacaoEsperada: SituacaoConversa.Automatica)))
+            VinculoRevisaoEsperada: revisaoDoTurno, SituacaoEsperada: SituacaoConversa.Assumida)))
             .Should().ThrowAsync<RegraDeDominioVioladaException>();
 
         c.PedidosAdicionados.Should().BeEmpty();

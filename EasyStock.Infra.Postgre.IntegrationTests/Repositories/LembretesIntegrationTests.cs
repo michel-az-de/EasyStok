@@ -80,7 +80,7 @@ public class LembretesIntegrationTests(PostgreSqlDatabaseFixture fixture)
             db.SetMobileTenantContext(casa.Id);
             var config = new ConfiguracaoAtendimentoRepository(db);
             await new AtualizarConfiguracaoAtendimentoUseCase(config, db).ExecuteAsync(
-                new AtualizarConfiguracaoAtendimentoCommand(casa.Id, null, null, null, null, null, null, null, null, null, 5));
+                new AtualizarConfiguracaoAtendimentoCommand(casa.Id, null, null, null, 5));
         }
         await using (var db = fixture.CreateDbContext())
         {
@@ -253,7 +253,7 @@ public class LembretesIntegrationTests(PostgreSqlDatabaseFixture fixture)
         var comSla = Empresa.Criar("Casa da Baba SLA", "11222333000262");
         var semConfiguracao = Empresa.Criar("Casa da Baba Sem SLA", "11222333000343");
         var configuracao = ConfiguracaoAtendimento.CriarPadrao(comSla.Id);
-        configuracao.Atualizar(null, null, null, null, null, null, null, null, null, slaRespostaMinutos: 2);
+        configuracao.Atualizar(null, null, null, slaRespostaMinutos: 2);
 
         Conversa Esperando(Empresa empresa, string waId, out Mensagem entrada)
         {
@@ -290,60 +290,6 @@ public class LembretesIntegrationTests(PostgreSqlDatabaseFixture fixture)
             var vencido = lembretes.Should().ContainSingle().Subject;
             vencido.ConversaId.Should().Be(daLoja.Id);
             vencido.Texto.Should().Contain("há 2 min");
-        }
-    }
-
-    // #1622-4: com o agente desligado, quem escala é um job em memória. Perdido num deploy, a conversa fica Automatica com
-    // o cliente esperando. O lembrete cobre esse caso para toda a equipe; a que o agente respondeu e a esquecida há
-    // mais de uma semana não viram aviso.
-    [SkippableFact]
-    public async Task ConversaAutomaticaComClienteEsperandoViraLembreteDaEquipe()
-    {
-        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
-        var agora = new DateTime(2026, 10, 9, 15, 0, 0, DateTimeKind.Utc);
-        var casa = Empresa.Criar("Automatica sem resposta", null);
-
-        var esquecida = Conversa.Abrir(casa.Id, "5511999990201", agora.AddMinutes(-21), "Cliente esquecida");
-        esquecida.RegistrarEntrada(agora.AddMinutes(-20));
-        var entradaEsquecida = Mensagem.Entrada(casa.Id, esquecida.Id, agora.AddMinutes(-20), TipoConteudoMensagem.Texto, "tem nhoque?");
-        var respondida = Conversa.Abrir(casa.Id, "5511999990202", agora.AddMinutes(-21), "Cliente respondida");
-        respondida.RegistrarEntrada(agora.AddMinutes(-20));
-        var entradaRespondida = Mensagem.Entrada(casa.Id, respondida.Id, agora.AddMinutes(-20), TipoConteudoMensagem.Texto, "oi");
-        var respostaAgente = Mensagem.Saida(casa.Id, respondida.Id, AutorMensagem.Agente, agora.AddMinutes(-19),
-            TipoConteudoMensagem.Texto, "Oi! Tem sim.", "resposta-agente-1622");
-        var velha = Conversa.Abrir(casa.Id, "5511999990203", agora.AddDays(-9), "Cliente velha");
-        velha.RegistrarEntrada(agora.AddDays(-8));
-        var entradaVelha = Mensagem.Entrada(casa.Id, velha.Id, agora.AddDays(-8), TipoConteudoMensagem.Texto, "oi");
-
-        await using (var db = fixture.CreateDbContext())
-        {
-            using var _ = db.UseRowLevelSecurityBypass();
-            db.Empresas.Add(casa);
-            db.AtendimentoConversas.AddRange(esquecida, respondida, velha);
-            db.AtendimentoMensagens.AddRange(entradaEsquecida, entradaRespondida, respostaAgente, entradaVelha);
-            await db.SaveChangesAsync();
-        }
-
-        await RodarAvaliadorAsync(agora);
-
-        await using (var db = fixture.CreateDbContext())
-        {
-            using var _ = db.UseRowLevelSecurityBypass();
-            var aviso = await db.Lembretes.IgnoreQueryFilters().Where(l => l.EmpresaId == casa.Id).ToListAsync();
-            var lembrete = aviso.Should().ContainSingle().Subject;
-            lembrete.Tipo.Should().Be(TipoLembrete.ClienteSemResposta);
-            lembrete.ConversaId.Should().Be(esquecida.Id);
-            lembrete.Referencia.Should().Be(entradaEsquecida.Id.ToString());
-            lembrete.ParaUsuarioId.Should().BeNull("ninguém assumiu: o aviso é da equipe");
-            lembrete.AvisadoEm.Should().NotBeNull();
-        }
-
-        // Passada a semana, o aviso aberto não se dá por resolvido: ninguém respondeu.
-        await RodarAvaliadorAsync(agora.AddDays(8));
-        await using (var db = fixture.CreateDbContext())
-        {
-            using var _ = db.UseRowLevelSecurityBypass();
-            (await db.Lembretes.IgnoreQueryFilters().SingleAsync(l => l.EmpresaId == casa.Id)).EstaAberto.Should().BeTrue();
         }
     }
 

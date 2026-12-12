@@ -31,7 +31,7 @@ public class GerarLinkCardapioConversaUseCaseTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["App:BaseUrl"] = "https://casadababa.com" })
             .Build();
         var servico = new LinkCardapioConversaService(_links,
-            new SaudacaoAtendimento(Substitute.For<IStorefrontRepository>(), configuracao));
+            Substitute.For<IStorefrontRepository>(), configuracao);
         _useCase = new GerarLinkCardapioConversaUseCase(_conversas, servico, _unitOfWork, new FakeTimeProvider(Agora));
     }
 

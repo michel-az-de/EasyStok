@@ -70,7 +70,7 @@ public class LinkCardapioConversaServiceTests
     public LinkCardapioConversaServiceTests()
     {
         _servico = new LinkCardapioConversaService(_repo,
-            new SaudacaoAtendimento(Substitute.For<IStorefrontRepository>(), new ConfigurationBuilder().Build()));
+            Substitute.For<IStorefrontRepository>(), new ConfigurationBuilder().Build());
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public class LinkCardapioConversaServiceTests
 
         var gerado = await _servico.GerarAsync(EmpresaId, conversa.Id, Agora);
 
-        gerado.Url.Should().StartWith($"{SaudacaoAtendimento.BaseUrlPadrao}/comanda.html?c=");
+        gerado.Url.Should().StartWith($"https://casadababa.com/comanda.html?c=");
         gerado.Url.Should().EndWith(gerado.Token);
         gerado.ExpiraEm.Should().Be(Agora.Add(LinkCardapioConversa.Validade));
         foreach (var proibido in new[]

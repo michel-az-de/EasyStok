@@ -131,12 +131,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
             .Where(x => x.PedidoId == envio.PedidoId && x.Status == StatusCobrancaPedido.Pendente).ToListAsync();
         pendentes.Should().ContainSingle().Which.Provedor.Should().Be(CobrancaPedido.ProvedorNaEntrega);
         pendentes.Single().Valor.Should().Be(25m);
-        (await db.AtendimentoMensagens.AsNoTracking().AnyAsync(m => m.ConversaId == c.ConversaId
-            && m.Texto!.Contains("Mercado Pago") && m.Texto.Contains("na entrega"))).Should().BeTrue("a equipe é avisada na conversa");
-        // jsonb: o filtro por texto fica em memória.
-        var aviso = (await db.NotifEventos.AsNoTracking().Select(e => e.PayloadJson).ToListAsync())
-            .Single(p => p.Contains(":aguardando_pagamento"));
-        aviso.Should().NotContain("Não há mais valor a pagar").And.Contain("na entrega");
     }
 
     // A comanda nova com cupom: o aviso "cupom aplicado" saía antes da cobrança e chegava ao cliente mesmo com o envio
