@@ -11,6 +11,7 @@ using EasyStock.Application.UseCases.Cliente.Dossie;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -612,6 +613,21 @@ public partial class AgenteAtendimentoServiceTests
 
         _conversa.PedidoEmAndamentoId.Should().Be(pedido.Id);
         _requisicoes[0].TextoCompleto().Should().Contain(pedido.Id.ToString());
+    }
+
+    [Fact]
+    public async Task PedidoEmAndamentoNoDossie_MostraItensETotal()
+    {
+        var pedido = new Pedido { Id = Guid.NewGuid(), EmpresaId = _empresaId, Origem = "mobile", CriadoEm = Agora.AddHours(-1), Total = Dinheiro.FromDecimal(45m) };
+        pedido.Itens.Add(new PedidoItem { Nome = "Rondelli", Quantidade = 2, CardapioItemId = Guid.NewGuid() });
+        _pedidos.GetByIdWithDetailsAsync(_empresaId, pedido.Id).Returns(pedido);
+        _conversa.DefinirPedidoEmAndamento(pedido.Id);
+
+        await CriarServico().ProcessarTurnoAsync(_empresaId, _conversa.Id, Agora);
+
+        var texto = _requisicoes[0].TextoCompleto();
+        texto.Should().Contain("2 x Rondelli");
+        texto.Should().Contain("45,00");
     }
 
     [Theory]

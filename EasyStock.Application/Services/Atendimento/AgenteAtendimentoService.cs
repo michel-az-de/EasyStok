@@ -170,7 +170,7 @@ public sealed class AgenteAtendimentoService(
         var periodo = lembretes is null ? PeriodoFechado.LojaAberta
             : await new AvisoDeLojaFechada(lembretes, expedientes, escalador, unitOfWork, logger)
                 .ReivindicarAsync(empresaId, conversa, agora, comitar: true, ct);
-        var pedidoEmAndamento = pedidos is null ? null : await PedidoEmAndamentoDaConversa.ResolverAsync(pedidos, empresaId, conversa);
+        var pedidoEmAndamento = pedidos is null ? null : await PedidoEmAndamentoDaConversa.ResolverAsync(pedidos, empresaId, conversa, agora, ct);
         var system = await GeracaoAgenteAtendimento.MontarSystemTurnoAsync(
             empresaId, configuracao, conversa, cliente, dados.Mensagens, agora, caderno, dossieUseCase, ct, pedidoEmAndamento);
         var gravacao = new GravacaoSaidaTurno(conversaRepository, unitOfWork, logger, empresaId, dados.Mensagens, agora);

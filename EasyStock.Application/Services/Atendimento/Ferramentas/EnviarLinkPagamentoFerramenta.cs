@@ -46,7 +46,7 @@ public sealed class EnviarLinkPagamentoFerramenta(
                 "O pedido foi cancelado ou já foi entregue. Se o cliente ainda quiser, monte de novo com criar_pedido.");
 
         // #3744: pedido lançado pela equipe não é cotado pelo agente: a cobrança sai só depois de a equipe conferir.
-        if (PedidoEmAndamentoDaConversa.CriadoPelaEquipe(pedido, contexto.Conversa))
+        if (PedidoEmAndamentoDaConversa.CriadoPelaEquipe(pedido))
         {
             await escalador.EscalarAsync(contexto.EmpresaId, contexto.Conversa,
                 "pedido lançado pela equipe: o Assistente não cobra o que não cotou", contexto.Agora, ct);

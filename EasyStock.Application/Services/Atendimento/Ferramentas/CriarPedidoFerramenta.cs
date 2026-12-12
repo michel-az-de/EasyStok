@@ -69,7 +69,7 @@ public sealed class CriarPedidoFerramenta(
     {
         var conversa = contexto.Conversa;
         // #3744: com pedido em andamento na conversa, não se abre outro em paralelo: a cotação antiga não vira cobrança.
-        if (await PedidoEmAndamentoDaConversa.ResolverAsync(pedidoRepository, contexto.EmpresaId, conversa) is { } aberto)
+        if (await PedidoEmAndamentoDaConversa.ResolverAsync(pedidoRepository, contexto.EmpresaId, conversa, contexto.Agora, ct) is { } aberto)
             return await RecusarPorPedidoEmAndamentoAsync(contexto, aberto, entrada, ct);
         // #3651: na conferência do site o pedido nasce sem cliente, e o cadastro antigo não é lido nem alterado.
         var conferencia = conversa.ConferenciaDeVisitanteDoSite;
@@ -231,12 +231,18 @@ public sealed class CriarPedidoFerramenta(
         });
     }
 
+    /// <summary>Mesmos pratos, variações e quantidades (sem frete, sem truncar). Linha sem item do cardápio não bate: a equipe confere.</summary>
     private static bool MesmosItens(Pedido aberto, List<ItemPedidoCheckout> itens)
     {
-        var doAberto = aberto.Itens.Where(i => !i.EhLinhaDeFrete && i.CardapioItemId is not null)
-            .Select(i => (Id: i.CardapioItemId!.Value, Qtd: (int)i.Quantidade)).OrderBy(x => x.Id).ToList();
-        var pedidoAgora = itens.Select(i => (Id: i.CardapioItemId, Qtd: i.Qtd)).OrderBy(x => x.Id).ToList();
-        return doAberto.SequenceEqual(pedidoAgora);
+        var doAberto = aberto.Itens.Where(i => !i.EhLinhaDeFrete).ToList();
+        if (doAberto.Any(i => i.CardapioItemId is null)) return false;
+        var linhasAbertas = doAberto
+            .Select(i => (Id: i.CardapioItemId!.Value, Variacao: i.CardapioItemVariacaoId, Qtd: i.Quantidade))
+            .OrderBy(x => x.Id).ThenBy(x => x.Variacao).ThenBy(x => x.Qtd).ToList();
+        var linhasAgora = itens
+            .Select(i => (Id: i.CardapioItemId, Variacao: i.VariacaoId, Qtd: (decimal)i.Qtd))
+            .OrderBy(x => x.Id).ThenBy(x => x.Variacao).ThenBy(x => x.Qtd).ToList();
+        return linhasAbertas.SequenceEqual(linhasAgora);
     }
 
     private static List<ItemPedidoCheckout>? LerItens(JsonElement entrada)

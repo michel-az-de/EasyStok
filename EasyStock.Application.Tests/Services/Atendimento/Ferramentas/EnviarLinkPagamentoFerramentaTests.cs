@@ -4,6 +4,7 @@ using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Application.Tests.UseCases.Pedidos.Cobranca;
@@ -145,6 +146,38 @@ public class EnviarLinkPagamentoFerramentaTests
 
         resultado.GetProperty("motivo").GetString().Should().Be("pedido_da_equipe");
         await c.Escalador.Received(1).EscalarAsync(c.Cobranca.EmpresaId, c.Conversa, Arg.Any<string>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("mobile-import")]
+    [InlineData("mobile")]
+    public async Task PedidoDaEquipeComOutraOrigem_NaoMandaLink(string origem)
+    {
+        var c = new Cenario();
+        c.ResumoEnviado(clienteRespondeu: true);
+        c.Cobranca.Pedido.Origem = origem;
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("motivo").GetString().Should().Be("pedido_da_equipe");
+        await c.Escalador.Received(1).EscalarAsync(c.Cobranca.EmpresaId, c.Conversa, Arg.Any<string>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(OrigemPedido.Storefront)]
+    [InlineData(OrigemPedido.StorefrontGuest)]
+    public async Task PedidoDoSiteNoWhatsApp_RecebeOLinkSemEscalar(string origem)
+    {
+        var c = new Cenario(CanalConversa.WhatsApp);
+        c.ResumoEnviado(clienteRespondeu: true);
+        c.Cobranca.Pedido.Origem = origem;
+
+        var resultado = await c.ExecutarAsync();
+
+        resultado.GetProperty("linkGerado").GetBoolean().Should().BeTrue();
+        await c.Escalador.DidNotReceive().EscalarAsync(Arg.Any<Guid>(), Arg.Any<Conversa>(), Arg.Any<string>(),
             Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
