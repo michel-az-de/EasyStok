@@ -1,6 +1,6 @@
 # ADR-0067 · A loja liga e desliga as ferramentas do Assistente, menos a saída para a equipe
 
-- Status: Proposto (aguarda a label `aprovado` na PR da #2853)
+- Status: Revogada pela #3745 (2026-12-12): o atendimento automático (agente, Assistente, automações) saiu do EasyStok; o código e o plano citados aqui não existem mais. Antes: Proposto (aguarda a label `aprovado` na PR da #2853)
 - Data: 2026-11-18
 - Decisor: Felipe
 - Relacionados: issue #2853, ADR-0065 (harness configurável), ADR-0066 (modelo por loja e cota),

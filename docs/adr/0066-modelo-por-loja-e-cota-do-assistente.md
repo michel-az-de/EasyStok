@@ -1,6 +1,6 @@
 # ADR-0066 · Modelo por loja dentro da lista aprovada e cota mensal do Assistente
 
-- Status: Aceito (2026-11-14; Felipe aprovou no chat da sessão da #2518: "Aprovo, pode mergear")
+- Status: Revogada pela #3745 (2026-12-12): o atendimento automático (agente, Assistente, automações) saiu do EasyStok; o código e o plano citados aqui não existem mais. Antes: Aceito (2026-11-14; Felipe aprovou no chat da sessão da #2518: "Aprovo, pode mergear")
 - Data: 2026-11-13
 - Decisor: Felipe
 - Relacionados: issue #2518, plano `docs/plan/atendimento-whatsapp/19-engrenagem-do-assistente.md`

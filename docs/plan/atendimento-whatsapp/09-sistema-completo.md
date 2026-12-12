@@ -1,4 +1,4 @@
-# Onda 8 — Multicanal e sistema completo do protótipo (S34–S47)
+# Onda 8 — Multicanal e sistema completo do protótipo (S34–S46, S48)
 
 Decisão: ADR-0051, que amplia o ADR-0050. Issue: #1060.
 Origem: protótipo `michel-az-de/casa-da-baba-atendimento`, em `prototipo-omni/src`, rodada 10 de 26/09.
@@ -20,8 +20,8 @@ S03 ─► S34 (porta de canal + identidade) ─► S05 ─► S35 (Instagram/Me
                                    │
                                    ├─► S37 (e-mail/SMS saída) ─► S38 (consentimento) ─► S39 (programada)
                                    │
-S08 ─► S40 (expediente) ─► S42 (respostas + automações)      S07 ─► S41 (atendentes) ─► S43 (lembretes)
-S12 ─► S44 (entregadores/viagens) ─► S46 (lote de papel)      S06 ─► S47 (assistente)   S45 (cadastros) livre
+S08 ─► S40 (expediente)      S07 ─► S41 (atendentes)
+S12 ─► S44 (entregadores/viagens) ─► S46 (lote de papel)      S45 (cadastros) livre
 ```
 
 **Caminho crítico do go-live:** S34 precisa entrar antes do S05, porque muda a chave da identidade
@@ -291,53 +291,6 @@ e o filtro `?responsavel=eu|ninguem|{id}` na listagem do S07.
 
 ---
 
-### S42 · Respostas prontas e mensagens automáticas por gatilho
-
-**Problema.** O protótipo tem a biblioteca de respostas com as variáveis `{nome}`, `{pedido}` e
-`{faixa}` e com atalho (`dominio/respostas.js`, US-009). Tem também automáticas para primeiro
-contato, fora do horário, loja fechada, pagamento confirmado, pós-entrega e encerramento
-(`dominio/automacao.js:10-90`).
-**Abordagem.**
-- A nova entidade `RespostaPronta (EmpresaId, Titulo, Atalho único, Texto, Arquivada)` tem
-  renderização de variáveis no servidor. Variável sem valor é recusada, para não sair `{nome}` literal.
-- `RegraAutomatica (EmpresaId, Gatilho, Ligada, Texto)` usa um enum fechado de gatilhos. Cada gatilho
-  é disparado pelo handler do evento que já existe, pelo outbox (ADR-0030), e respeita a janela e o
-  consentimento do canal (S34 e S38).
-**Escopo.** Duas entidades e uma migration, CRUD em `api/atendimento/respostas-prontas` e
-`api/atendimento/automacoes`, e os handlers de `PrimeiroContato`, `ForaDoHorario`/`LojaFechada`
-(lendo a S40), `PagamentoConfirmado`, `PosEntrega` e `Encerramento`. Não duplicar os avisos de status
-do S13: o S13 continua dono dos avisos de esteira.
-**Aceite.**
-- [ ] Atalho duplicado devolve 409. Render com `{pedido}` numa conversa sem pedido devolve erro de validação.
-- [ ] Primeiro contato fora do horário gera só uma automática (a de fora do horário, não as duas).
-- [x] (#2004) Com a automática da situação ligada, a saudação direta do webhook (ou o aviso do expediente) não sai: o
-  cliente lê uma mensagem só. Regra desligada: segue a saudação de sempre.
-- [ ] Regra desligada não dispara.
-**Testes (Red).** `RespostaProntaTests.RenderSemVariavelFalha`, `AutomacoesHandlerTests.ForaDoHorarioVencePrimeiroContato`, `...RegraDesligada`.
-**Rollback.** Desligar as regras.
-**Depende de.** S40, S09 e S13. **Tamanho.** M. **Tier.** alto.
-
----
-
-### S43 · Lembretes da dona
-
-**Problema.** O protótipo tem lembretes manuais e automáticos, quando uma passagem fica pendente,
-quando um pagamento fica 15 min sem baixa e quando o cliente fica 10 min sem resposta
-(`dominio/lembrete.js`, `Sininho.jsx`). São internos: nada sai para o cliente.
-**Abordagem.** Nova entidade `Lembrete (EmpresaId, ConversaId?, PedidoId?, Tipo, Texto, VenceEm, Situacao,
-ParaUsuarioId?)`. Um avaliador no Worker, a cada minuto, cria os automáticos a partir de consultas
-e é idempotente por `(Tipo, Referencia)`. A notificação vai por Web Push e pelo SSE.
-**Escopo.** Entidade e migration, avaliador, `GET|POST api/atendimento/lembretes`,
-`POST .../{id}/concluir` e `POST .../vistos`.
-**Aceite.**
-- [ ] Pedido 15 min em `AguardandoPagamento` gera 1 lembrete, e só 1 mesmo com o avaliador rodando 3 vezes.
-- [ ] Cliente sem resposta por 10 min numa conversa assumida gera lembrete, que some quando a dona responde.
-**Testes (Red).** `AvaliadorLembretesTests.PagamentoSemBaixaIdempotente`, `...SemRespostaResolveAoResponder`.
-**Rollback.** Desligar o avaliador.
-**Depende de.** S07, S11 e S41. **Tamanho.** M. **Tier.** alto.
-
----
-
 ### S44 · Entregadores, viagens e chamado
 
 **Problema.** O protótipo tem entregador (motoboy, plataforma ou próprio), viagem com paradas
@@ -406,22 +359,6 @@ reportado por linha, sem abortar o resto. Os avisos ao cliente **não** saem ret
 - [ ] Nenhum aviso retroativo é enviado.
 **Testes (Red).** `LancarLotePapelUseCaseTests.AplicaEmOrdemEReportaInvalido`, `...SemAvisoRetroativo`.
 **Depende de.** S12 e S44. **Tamanho.** P. **Tier.** alto.
-
----
-
-### S47 · Assistente da dona
-
-**Problema.** O protótipo tem dicas de CDC e pergunta livre (`dominio/assistente.js`,
-`features/assistente/BalaoAssistente.jsx`), separadas do agente que fala com o cliente.
-**Abordagem.** `POST api/atendimento/assistente` recebe a pergunta e o contexto opcional da conversa.
-A chamada usa o cliente Claude existente (`GeradorAutoPreenchimentoClaude`), com system prompt próprio
-e sem ferramentas de escrita. **Nada sai para o cliente.** Custo e latência são logados, como no
-`agente.mjs` do protótipo.
-**Aceite.**
-- [ ] A resposta nunca vira `Mensagem` na conversa.
-- [ ] Sem `Anthropic:ApiKey`, devolve 503 com a mensagem clara.
-**Testes (Red).** `AssistenteDonaUseCaseTests.NaoGravaMensagem`, `...SemChave503`.
-**Depende de.** S06. **Tamanho.** P. **Tier.** alto.
 
 ---
 

@@ -1,6 +1,6 @@
 # ADR-0065 · Harness do agente configurável por arquivo, com eval antes de mudar
 
-- Status: Aceito (2026-11-11; Felipe aprovou no chat da sessão da #2281)
+- Status: Revogada pela #3745 (2026-12-12): o atendimento automático (agente, Assistente, automações) saiu do EasyStok; o código e o plano citados aqui não existem mais. Antes: Aceito (2026-11-11; Felipe aprovou no chat da sessão da #2281)
 - Data: 2026-11-11
 - Decisor: Felipe
 - Relacionados: issue #2281, plano `docs/plan/atendimento-whatsapp/18-harness-do-agente.md` (Onda 13,
