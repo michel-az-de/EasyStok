@@ -29,6 +29,19 @@ public class CriarPedidoFerramentaTests
         public IConversaRepository Conversas { get; } = Substitute.For<IConversaRepository>();
         public IClienteRepository Clientes { get; } = Substitute.For<IClienteRepository>();
         public CriarPedidoFerramenta Ferramenta { get; }
+        public IPedidoRepository Pedidos { get; } = Substitute.For<IPedidoRepository>();
+        public IEscaladorConversa Escalador { get; } = Substitute.For<IEscaladorConversa>();
+
+        /// <summary>#3744: pedido aberto na conversa (vinculado), de uma origem e com a quantidade dada do prato do checkout.</summary>
+        public Pedido PedidoEmAndamento(string origem, int quantidade)
+        {
+            var empresaId = Checkout.Storefront.EmpresaId;
+            var pedido = new Pedido { Id = Guid.NewGuid(), EmpresaId = empresaId, ClienteId = Cliente.Id, Origem = origem };
+            pedido.Itens.Add(new PedidoItem { CardapioItemId = Checkout.CardapioItemId, Quantidade = quantidade, Nome = "Rondelli" });
+            Conversa.DefinirPedidoEmAndamento(pedido.Id);
+            Pedidos.GetByIdAsync(empresaId, pedido.Id).Returns(pedido);
+            return pedido;
+        }
         public EasyStock.Application.Ports.Output.Notifications.INotificadorService Notificador { get; } =
             Substitute.For<EasyStock.Application.Ports.Output.Notifications.INotificadorService>();
 
@@ -48,7 +61,8 @@ public class CriarPedidoFerramentaTests
             var uow = Uow;
             Ferramenta = new CriarPedidoFerramenta(
                 Checkout.CriarPedidoAtendimento(conversaRepo, clienteRepo, uow),
-                clienteRepo, Checkout.StorefrontRepo, Checkout.JanelaRepo, Notificador);
+                clienteRepo, Checkout.StorefrontRepo, Checkout.JanelaRepo, Notificador, Pedidos, Escalador);
+            Pedidos.ListByClienteAsync(empresaId, Cliente.Id, 1).Returns(new List<Pedido>());
             Uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<string>>>(), Arg.Any<CancellationToken>())
                 .Returns(ci => ci.Arg<Func<CancellationToken, Task<string>>>()(default));
             Uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<ResultadoTurnoAgente>>>(), Arg.Any<CancellationToken>())
@@ -491,5 +505,44 @@ public class CriarPedidoFerramentaTests
         json.RootElement.GetProperty("motivo").GetString().Should().Be("retirada_horario_passado");
         json.RootElement.GetProperty("horario_informado").GetString().Should().Be("11:00");
         c.Checkout.PedidosAdicionados.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task PedidoEmAndamentoDaEquipe_OutrosItens_NaoCriaEEscalaParaAEquipe()
+    {
+        var c = new Cenario();
+        c.PedidoEmAndamento(origem: "mobile", quantidade: 5);
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 4 } },
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"), janela_id = c.Checkout.JanelaId,
+        });
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("erro").GetString().Should().Be("pedido_em_andamento");
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+        await c.Escalador.Received(1).EscalarAsync(c.Checkout.Storefront.EmpresaId, c.Conversa, Arg.Any<string>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PedidoEmAndamentoDoAgente_MesmosItens_RecusaSemCriarNemEscalar()
+    {
+        var c = new Cenario();
+        var pedido = c.PedidoEmAndamento(origem: "whatsapp", quantidade: 4);
+
+        var resultado = await c.ExecutarAsync(new
+        {
+            itens = new[] { new { cardapio_item_id = c.Checkout.CardapioItemId, quantidade = 4 } },
+            data_entrega = c.Checkout.DataEntrega.ToString("yyyy-MM-dd"), janela_id = c.Checkout.JanelaId,
+        });
+
+        using var json = JsonDocument.Parse(resultado);
+        json.RootElement.GetProperty("erro").GetString().Should().Be("pedido_em_andamento");
+        json.RootElement.GetProperty("pedido_id").GetGuid().Should().Be(pedido.Id);
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+        await c.Escalador.DidNotReceive().EscalarAsync(Arg.Any<Guid>(), Arg.Any<Conversa>(), Arg.Any<string>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 }
