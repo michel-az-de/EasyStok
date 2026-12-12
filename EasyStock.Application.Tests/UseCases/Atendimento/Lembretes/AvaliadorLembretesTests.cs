@@ -98,7 +98,7 @@ public class AvaliadorLembretesTests
     }
 
     [Fact]
-    public async Task LojaFechada_RetomadaPelaEquipeOuEncerrada_Conclui()
+    public async Task LojaFechada_RetomadaPelaEquipe_Conclui()
     {
         var retomado = LojaFechada(_empresaId);
         var aberto = LojaFechada(_empresaId);
@@ -113,7 +113,7 @@ public class AvaliadorLembretesTests
     }
 
     [Fact]
-    public async Task LojaFechada_OutraEmpresaNaoEhTocadaPorQuemNaoFoiRetomado()
+    public async Task LojaFechada_SoConcluiOQueAConsultaDevolveu()
     {
         var minha = LojaFechada(_empresaId);
         var deOutra = LojaFechada(Guid.NewGuid());
