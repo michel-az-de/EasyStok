@@ -112,4 +112,31 @@ public sealed class CandidatosLembreteQuery(EasyStockDbContext db) : ICandidatos
             l.EmpresaId, l.Id, l.MensagemId, l.ContatoNome, l.AssumidaPorUsuarioId, l.EnviadaEm, l.Sla,
             expedientes.GetValueOrDefault(l.EmpresaId))).ToList();
     }
+
+    // #3683: uma consulta para todos os lembretes. Sempre casa a conversa pela empresa do lembrete; conversa de outra empresa
+    // com o mesmo id não conta. Só dona e atendente retomam: Assistente e mensagem automática (Sistema) não.
+    public async Task<IReadOnlyCollection<Guid>> ListarLembretesRetomadosAsync(
+        IReadOnlyCollection<LembreteDeConversa> lembretes, CancellationToken ct = default)
+    {
+        if (lembretes.Count == 0) return [];
+        var conversaIds = lembretes.Select(l => l.ConversaId).Distinct().ToArray();
+        var empresaIds = lembretes.Select(l => l.EmpresaId).Distinct().ToArray();
+        var conversas = await db.AtendimentoConversas.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => conversaIds.Contains(c.Id) && empresaIds.Contains(c.EmpresaId))
+            .Select(c => new
+            {
+                c.EmpresaId, c.Id, Encerrada = c.Situacao == SituacaoConversa.Encerrada,
+                UltimaHumana = db.AtendimentoMensagens.IgnoreQueryFilters()
+                    .Where(m => m.EmpresaId == c.EmpresaId && m.ConversaId == c.Id && m.Direcao == DirecaoMensagem.Saida
+                        && (m.Autor == AutorMensagem.Dona || m.Autor == AutorMensagem.Atendente))
+                    .Max(m => (DateTime?)m.EnviadaEm),
+            })
+            .ToDictionaryAsync(c => (c.EmpresaId, c.Id), ct);
+
+        return lembretes
+            .Where(l => !conversas.TryGetValue((l.EmpresaId, l.ConversaId), out var c)
+                || c.Encerrada || c.UltimaHumana > l.CriadoEm)
+            .Select(l => l.LembreteId)
+            .ToList();
+    }
 }

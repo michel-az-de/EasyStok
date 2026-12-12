@@ -152,8 +152,18 @@ public sealed class AvaliarLembretesUseCase(
         }
 
         var resolvidos = 0;
-        foreach (var aberto in await repository.ListarAutomaticosAbertosAsync(ct))
+        var abertos = await repository.ListarAutomaticosAbertosAsync(ct);
+        var retomados = await RetomadosAsync(abertos, ct);
+        foreach (var aberto in abertos)
         {
+            // #3683: o lembrete de loja fechada não tem fato vigente numa consulta; sai quando a equipe retoma a conversa.
+            if (aberto.Tipo == TipoLembrete.LojaFechadaRetomar)
+            {
+                if (!retomados.Contains(aberto.Id)) continue;
+                aberto.Concluir(agora);
+                resolvidos++;
+                continue;
+            }
             // Só resolve os tipos que ele mesmo cria. O de integração (F16, #1246) é do vigia.
             if (aberto.Tipo is not (TipoLembrete.PagamentoSemBaixa or TipoLembrete.ClienteSemResposta or TipoLembrete.PedidoAgendado)) continue;
             if (aberto.Referencia is { } r && vigentes.Contains((aberto.EmpresaId, aberto.Tipo, r))) continue;
@@ -168,6 +178,16 @@ public sealed class AvaliarLembretesUseCase(
         // #2303: o sino não guarda "cliente sem resposta" de conversa já atendida. Cross-tenant, como a rodada.
         var avisosResolvidos = await avisos.ResolverAvisosDeClienteAtendidoAsync(null, ct);
         return new ResultadoAvaliacaoLembretes(criados, resolvidos, avisados, avisosResolvidos);
+    }
+
+    /// <summary>Os lembretes de loja fechada abertos cuja conversa a equipe já retomou, em uma consulta.</summary>
+    private async Task<IReadOnlySet<Guid>> RetomadosAsync(IReadOnlyList<Lembrete> abertos, CancellationToken ct)
+    {
+        var alvos = abertos
+            .Where(l => l.Tipo == TipoLembrete.LojaFechadaRetomar && l.ConversaId is not null)
+            .Select(l => new LembreteDeConversa(l.EmpresaId, l.Id, l.ConversaId!.Value, l.CriadoEm))
+            .ToList();
+        return alvos.Count == 0 ? new HashSet<Guid>() : [.. await candidatos.ListarLembretesRetomadosAsync(alvos, ct)];
     }
 
     private static TimeSpan SlaDa(ConversaSemResposta conversa, TimeSpan padrao) =>
