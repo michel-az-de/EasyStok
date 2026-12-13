@@ -350,6 +350,35 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
         StatusPedidoMapper.Aguardando, StatusPedidoMapper.Preparando, StatusPedidoMapper.Pronto, StatusPedidoMapper.SaiuParaEntrega,
     ];
 
+    // #3746: o mesmo critério do pulsoDoHall do console (Assumida e, aguarda resposta ou sem dona). Quem falou por último
+    // vem de UltimaPalavraConversa, como na inbox. Desde: a mensagem da cliente que espera; sem dona e respondida,
+    // a última mensagem da conversa. O filtro roda no banco; só as conversas que pedem a equipe voltam, e o Min sai em memória.
+    public async Task<ConversasAguardando> ContarAguardandoAtendimentoAsync(Guid empresaId, CancellationToken ct = default)
+    {
+        var desde = await db.AtendimentoConversas.AsNoTracking()
+            .Where(c => c.EmpresaId == empresaId && c.Situacao == SituacaoConversa.Assumida)
+            .Select(c => new
+            {
+                c.AssumidaPorUsuarioId,
+                c.UltimaMensagemEm,
+                UltimaDirecao = db.AtendimentoMensagens
+                    .Where(m => m.EmpresaId == empresaId && m.ConversaId == c.Id)
+                    .Where(UltimaPalavraConversa.Conta)
+                    .OrderByDescending(m => m.EnviadaEm).ThenByDescending(m => m.Id)
+                    .Select(m => (DirecaoMensagem?)m.Direcao).FirstOrDefault(),
+                UltimaEnviadaEm = db.AtendimentoMensagens
+                    .Where(m => m.EmpresaId == empresaId && m.ConversaId == c.Id)
+                    .Where(UltimaPalavraConversa.Conta)
+                    .OrderByDescending(m => m.EnviadaEm).ThenByDescending(m => m.Id)
+                    .Select(m => (DateTime?)m.EnviadaEm).FirstOrDefault(),
+            })
+            .Where(x => x.UltimaDirecao == DirecaoMensagem.Entrada || x.AssumidaPorUsuarioId == null)
+            .Select(x => x.UltimaDirecao == DirecaoMensagem.Entrada ? x.UltimaEnviadaEm!.Value : x.UltimaMensagemEm)
+            .ToListAsync(ct);
+
+        return new ConversasAguardando(desde.Count, desde.Count == 0 ? null : desde.Min());
+    }
+
     public async Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(
         DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
         await db.AtendimentoConversas.IgnoreQueryFilters().AsNoTracking()

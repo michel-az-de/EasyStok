@@ -7,7 +7,9 @@ using EasyStock.Api.Configuration;
 using EasyStock.Api.Controllers;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.UseCases.Analytics.Dia;
+using EasyStock.Application.UseCases.Painel;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -51,8 +53,22 @@ public class PainelDeckControllerTests
             typeInfo.AsType() == typeof(PainelDeckController) || typeInfo.AsType() == typeof(RotaDoOperadorController);
     }
 
+    private static readonly DateTime Agora = new(2026, 12, 12, 15, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime ProximoAgendado = Agora.AddHours(2);
+    private static readonly DateTime EsperandoDesde = Agora.AddMinutes(-35);
+
+    private sealed class RelogioFixo(DateTime utc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(utc, TimeSpan.Zero);
+    }
+
     private static async Task<(WebApplication App, HttpClient Http)> Subir(Guid empresaId, string? chaveConfigurada, Guid? empresaConfigurada)
     {
+        var pedidos = Substitute.For<IPedidoRepository>();
+        pedidos.ObterPulsoAsync(empresaId, Agora, Arg.Any<CancellationToken>()).Returns(new PulsoDePedidos(ProximoAgendado, 2));
+        var conversas = Substitute.For<IConversaRepository>();
+        conversas.ContarAguardandoAtendimentoAsync(empresaId, Arg.Any<CancellationToken>()).Returns(new ConversasAguardando(3, EsperandoDesde));
+
         var analytics = Substitute.For<IAnalyticsRepository>();
         analytics.GetResumoDiaAsync(empresaId, null).Returns(new ResumoDia(
             3, 1500.50m, 500m, 7, 900m, true, false, 320.25m, 2, 80m, true, 4, 9));
@@ -67,6 +83,10 @@ public class PainelDeckControllerTests
         builder.Services.AddSingleton(analytics);
         builder.Services.AddScoped<ObterResumoDiaUseCase>();
         builder.Services.AddSingleton<ILogger<ObterResumoDiaUseCase>>(NullLogger<ObterResumoDiaUseCase>.Instance);
+        builder.Services.AddSingleton(pedidos);
+        builder.Services.AddSingleton(conversas);
+        builder.Services.AddSingleton<TimeProvider>(new RelogioFixo(Agora));
+        builder.Services.AddScoped<ObterPulsoDaLojaUseCase>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUserAccessor, EasyStock.Api.Services.CurrentUserAccessor>();
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -136,7 +156,7 @@ public class PainelDeckControllerTests
     }
 
     [Fact]
-    public async Task ChaveCertaDevolveSoOsQuatroNumerosDaEmpresaConfigurada()
+    public async Task ChaveCertaDevolveSoOsOitoAgregadosDaEmpresaConfigurada()
     {
         var empresa = Guid.NewGuid();
         var (app, http) = await Subir(empresa, Chave, empresa);
@@ -146,11 +166,16 @@ public class PainelDeckControllerTests
 
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
         var data = (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
-        data.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("pedidosPendentes", "faturamentoHoje", "saldoCaixaAtual", "caixaAbertaHoje");
+        data.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("pedidosPendentes", "faturamentoHoje", "saldoCaixaAtual", "caixaAbertaHoje",
+            "proximoAgendadoEm", "pedidosAtrasados", "conversasAguardando", "aguardandoDesde");
         data.GetProperty("pedidosPendentes").GetInt32().Should().Be(7);
         data.GetProperty("faturamentoHoje").GetDecimal().Should().Be(1500.50m);
         data.GetProperty("saldoCaixaAtual").GetDecimal().Should().Be(320.25m);
         data.GetProperty("caixaAbertaHoje").GetBoolean().Should().BeTrue();
+        data.GetProperty("proximoAgendadoEm").GetDateTime().ToUniversalTime().Should().Be(ProximoAgendado);
+        data.GetProperty("pedidosAtrasados").GetInt32().Should().Be(2);
+        data.GetProperty("conversasAguardando").GetInt32().Should().Be(3);
+        data.GetProperty("aguardandoDesde").GetDateTime().ToUniversalTime().Should().Be(EsperandoDesde);
     }
 
     [Fact]
