@@ -95,6 +95,10 @@ const MOTIVOS = [
     'cota mensal de tokens do Assistente esgotada: a equipe responde até virar o mês', 'Cota do mês esgotada'],
   [`${UC}ChatSite/ChatSiteUseCases.cs`, '"Telefone do formulário do site já tem cadastro:',
     'Telefone do formulário do site já tem cadastro: confira a pessoa antes de atender.', 'Conferir cadastro'],
+  [`${ATD}Ferramentas/CriarPedidoFerramenta.cs`, '"cliente pediu outro pedido com um pedido em andamento"',
+    'cliente pediu outro pedido com um pedido em andamento', 'Outro pedido em andamento'],
+  [`${ATD}Ferramentas/EnviarLinkPagamentoFerramenta.cs`, '"pedido lançado pela equipe: o Assistente não cobra o que não cotou"',
+    'pedido lançado pela equipe: o Assistente não cobra o que não cotou', 'Pedido lançado pela equipe'],
 ]
 
 for (const [arquivo, trecho, gravado, esperado] of MOTIVOS) {
@@ -118,7 +122,8 @@ caso('nenhum ponto de escalada novo na API sem rótulo curto', () => {
     { cwd: new URL(raiz).pathname.replace(/^\/([A-Za-z]:)/, '$1'), encoding: 'utf8' })
   const total = saida.trim().split('\n').reduce((soma, linha) => soma + Number(linha.split(':').pop()), 0)
   // 21 desde a #3682: AvisarOuPararAsync delega ao EscalarAsync do próprio caso de uso, com o mesmo motivo (nenhum rótulo novo).
-  assert.equal(total, 21, 'mudou o número de chamadas de escalada: mapeie o motivo novo em motivoDeEscalada.js e ajuste este número')
+  // 23 desde a #3748: outro pedido com um em andamento e pedido lançado pela equipe, os dois mapeados acima.
+  assert.equal(total, 23, 'mudou o número de chamadas de escalada: mapeie o motivo novo em motivoDeEscalada.js e ajuste este número')
 })
 
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)

@@ -59,6 +59,8 @@ const ROTULOS_CURTOS = [
   [/^conversa reaberta/i, 'Conversa reaberta'],
   [/^cota mensal de tokens do assistente esgotada/i, 'Cota do mês esgotada'],
   [/^telefone do formulário do site já tem cadastro/i, 'Conferir cadastro'],
+  [/^cliente pediu outro pedido com um pedido em andamento/i, 'Outro pedido em andamento'],
+  [/^pedido lançado pela equipe/i, 'Pedido lançado pela equipe'],
 ]
 
 export function rotuloCurtoDoMotivo(motivo) {
