@@ -5,7 +5,7 @@ namespace EasyStock.Application.Ports.Output.Ai;
 /// <summary>
 /// Chamada ao LLM com ferramentas usada pelo agente de atendimento (S06). A implementação real
 /// fala com a API Messages da Anthropic (<c>AnthropicMessagesClient</c>); o modelo, a chave e o
-/// liga/desliga vêm de configuração (<c>Anthropic:*</c>). Exceção (S68, ADR-0066): o turno pode pedir
+/// liga/desliga vêm de configuração (<c>Anthropic:*</c>). Exceção (S68): o turno pode pedir
 /// <see cref="RequisicaoLlm.Modelo"/>, sempre um da lista aprovada; nulo usa o configurado.
 /// </summary>
 public interface IAgenteLlmClient
