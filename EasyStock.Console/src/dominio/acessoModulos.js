@@ -17,9 +17,6 @@ export const podeVerItensFora = (acoes) => acoes?.controlarLoja === true
 // (`editarAtendimento`, Admin com o atendimento liberado), a mesma de `podeVerAvisosDoCliente`.
 export const podeVerIntegracoes = (acoes) => (acoes?.verIntegracoes ?? acoes?.editarAtendimento) === true
 export const podeAjustarEntrega = (acoes) => (acoes?.ajustarEntrega ?? acoes?.editarAtendimento) === true
-// #1966: `PUT api/atendimento/automacoes/{gatilho}` exige Gerente (PR #1965). É a gerência do atendimento, a mesma
-// regra de `controlarLoja`, até o servidor mandar `editarAutomacoes`. Vale antes e depois daquela PR: o Operador
-// não liga, não desliga nem edita. Na demonstração a matriz não decide.
 // #1992 (decisão do Felipe, #1265-11): respostas prontas (criar, editar, arquivar) e mensagens programadas (agendar,
 // cancelar) são da gerência; a atendente usa. A matriz manda `editarRespostas`; sem a chave, vale `controlarLoja`
 // (mesmo nível Gerente). Na demonstração a matriz não decide.

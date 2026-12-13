@@ -2,10 +2,6 @@
 // editar ali na hora e até cadastrar uma nova"). Junta resposta rápida e
 // texto interno num catálogo só, editável e arquivável, no mesmo molde do
 // cardápio editável (dominio/cardapio.js): nunca apaga, arquivar alterna.
-//
-// ganha cópia: a biblioteca só lê `estado.regras` e edita pela mesma porta
-// que `features/automacoes/ModalAutomacoes.jsx` já usa (EDITAR_REGRA,
-// mesma que a outra tela mostra.
 import { primeiroNome } from './mensagem.js'
 import { VARIAVEIS, VARIAVEIS_DA_API, sugestaoDeVariavel } from './variaveisDeResposta.js'
 
