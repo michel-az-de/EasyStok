@@ -9,9 +9,11 @@ using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
+using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.UseCases.FeatureFlags;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Domain.Sales;
 using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Atendimento.Webhook;
@@ -318,6 +320,25 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         var botaoId = msg.BotaoRespostaId ?? msg.BotaoPayload;
         var texto = msg.Tipo is "interactive" or "button" ? null : CortarNoLimite(msg.TextoCorpo);
 
+        // #2992: o cliente desistiu do pedido da conversa. A equipe é avisada uma vez e a cobrança daquele pedido para.
+        if (existenteConversa is not null && pedidos is not null && notificador is not null
+            && conversa.PedidoEmAndamentoId is { } pedidoDaConversa
+            && DetectorDesistenciaPedido.EhDesistencia(texto)
+            && await pedidos.GetByIdAsync(empresaId, pedidoDaConversa) is { StatusEnum: StatusPedido.AguardandoPagamento }
+            && conversa.MarcarClienteDesistiuDoPedido(pedidoDaConversa))
+        {
+            // O aviso não pode derrubar a gravação da mensagem do cliente: a marca segue e a cobrança para mesmo assim.
+            try
+            {
+                await new PublicadorAvisoEquipe(notificador).AtencaoNoAtendimentoAsync(empresaId, conversa.Id, nomePerfil,
+                    "O cliente desistiu do pedido: confira e decida o acerto com ele", ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Webhook WhatsApp: desistência marcada na conversa {ConversaId}, aviso à equipe falhou.", conversa.Id);
+            }
+        }
+
         // Resposta de lista ou de fluxo não traz o id do botão: fica o registro, sem o tipo Botao.
         var tipoConteudo = MapearTipoConteudo(msg.Tipo);
         if (tipoConteudo == TipoConteudoMensagem.Botao && string.IsNullOrWhiteSpace(botaoId))
@@ -351,9 +372,8 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         else if (identificacao?.Cliente is { Bloqueado: true })
             await escalador.EscalarAsync(empresaId, conversa, EscalarConversaUseCase.MotivoClienteBloqueado(identificacao.Cliente), DateTime.UtcNow, ct);
 
-        // S42: conversa nova dispara a automática de entrada (primeiro contato, fora do horário ou loja
-        // fechada) pelo outbox deste mesmo commit. Cliente bloqueado não recebe nada automático (S24),
-        // nem entrada que o agente não vai responder (botão "acao:", reação; issue 1285).
+        // S42: conversa nova vira o aviso "Contato novo" à equipe (#1807) pelo outbox deste mesmo commit.
+        // Cliente bloqueado não gera o aviso (S24), nem entrada só de registro (botão "acao:", reação; issue 1285).
         if (existenteConversa is null && !ContatoBarrado(identificacao)
             && !EntradaSoDeRegistro(msg.Tipo) && publicadorEventos is not null)
             await publicadorEventos.PublicarAsync(empresaId, ConversaAbertaEvent.TipoEvento, "Conversa", conversa.Id,

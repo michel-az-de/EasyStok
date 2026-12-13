@@ -602,6 +602,36 @@ public class ProcessarEventoWhatsAppUseCaseTests
         iniciada.Situacao.Should().Be(SituacaoConversa.Assumida, "segue com a atendente que chamou");
     }
 
+    /// <summary>
+    /// #2992: o cliente diz que não quer mais o pedido que aguarda pagamento. A equipe é avisada uma vez e a conversa
+    /// guarda a desistência, que é o que para o link novo daquele pedido.
+    /// </summary>
+    [Theory]
+    [InlineData("não quero mais o pedido", 1)]
+    [InlineData("pode mandar o pedido hoje", 0)]
+    public async Task DesistenciaNaConversaAvisaAEquipeUmaVez(string texto, int avisos)
+    {
+        var pedido = Pedido.Criar(_empresaId, origem: "whatsapp");
+        pedido.Status = StatusPedidoMapper.AguardandoPagamento;
+        _pedidoRepository.GetByIdAsync(_empresaId, pedido.Id).Returns(pedido);
+        var aberta = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddHours(-2), "Ana", Guid.NewGuid());
+        aberta.DefinirPedidoEmAndamento(pedido.Id);
+        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
+            .Returns(aberta);
+        _conversaRepository.DevolverAberta(aberta);
+
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.desiste1", texto));
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.desiste2", texto));
+
+        aberta.ClienteDesistiuDoPedido(pedido.Id).Should().Be(avisos == 1);
+        await _notificador.Received(avisos).EnfileirarEventoAsync(
+            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeAtencaoAtendimento, _empresaId,
+            Arg.Is<string>(p => p.Contains("O cliente desistiu do pedido") && p.Contains(aberta.Id.ToString())),
+            aberta.Id, Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        await _conversaRepository.Received(2).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.ConversaId == aberta.Id && m.Direcao == DirecaoMensagem.Entrada), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task UsaInstanteDaMetaNaMensagemENaJanela()
     {
