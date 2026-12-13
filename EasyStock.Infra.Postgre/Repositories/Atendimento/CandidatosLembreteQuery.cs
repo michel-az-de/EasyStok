@@ -98,4 +98,33 @@ public sealed class CandidatosLembreteQuery(EasyStockDbContext db) : ICandidatos
             l.EmpresaId, l.Id, l.MensagemId, l.ContatoNome, l.AssumidaPorUsuarioId, l.EnviadaEm, l.Sla,
             expedientes.GetValueOrDefault(l.EmpresaId))).ToList();
     }
+
+    // #3683: uma consulta para todos os lembretes. Sempre casa a conversa pela empresa do lembrete; conversa de outra empresa
+    // com o mesmo id não conta. Só resposta de dona ou atendente que saiu de fato retoma. Encerramento e conversa ausente não
+    // concluem: o Assistente e a rotina de vencidas também encerram, e ausência pode ser só filtro de tenant.
+    public async Task<IReadOnlyCollection<Guid>> ListarLembretesRetomadosAsync(
+        IReadOnlyCollection<LembreteDeConversa> lembretes, CancellationToken ct = default)
+    {
+        if (lembretes.Count == 0) return [];
+        var conversaIds = lembretes.Select(l => l.ConversaId).Distinct().ToArray();
+        var empresaIds = lembretes.Select(l => l.EmpresaId).Distinct().ToArray();
+        var conversas = await db.AtendimentoConversas.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => conversaIds.Contains(c.Id) && empresaIds.Contains(c.EmpresaId))
+            .Select(c => new
+            {
+                c.EmpresaId, c.Id,
+                UltimaHumana = db.AtendimentoMensagens.IgnoreQueryFilters()
+                    .Where(m => m.EmpresaId == c.EmpresaId && m.ConversaId == c.Id && m.Direcao == DirecaoMensagem.Saida
+                        && m.Status != StatusMensagem.Falhou && m.Status != StatusMensagem.Pendente
+                        && !m.Programada && m.ApagadaEm == null
+                        && (m.Autor == AutorMensagem.Dona || m.Autor == AutorMensagem.Atendente))
+                    .Max(m => (DateTime?)m.EnviadaEm),
+            })
+            .ToDictionaryAsync(c => (c.EmpresaId, c.Id), ct);
+
+        return lembretes
+            .Where(l => conversas.TryGetValue((l.EmpresaId, l.ConversaId), out var c) && c.UltimaHumana > l.CriadoEm)
+            .Select(l => l.LembreteId)
+            .ToList();
+    }
 }

@@ -7,6 +7,7 @@ using EasyStock.Application.Ports.Output;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Storefront;
+using EasyStock.Domain.Enums.Storefront;
 using EasyStock.Domain.Enums;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
@@ -140,6 +141,14 @@ public sealed partial class PedidoConversaConcorrenciaTests : IAsyncLifetime
         (await estado.CobrancasPedido.IgnoreQueryFilters().AnyAsync(c => c.EmpresaId == EmpresaId)).Should().BeFalse();
     }
 
+    /// <summary>Loja forçada aberta: nenhum horário do relógio real do CI dispara o aviso de loja fechada (#3743).</summary>
+    private static ExpedienteLoja ExpedienteAbertoDiaTodo(Guid empresaId)
+    {
+        var expediente = ExpedienteLoja.CriarPadrao(empresaId);
+        expediente.DefinirControle(ControleManualLoja.ForcarAberta, null, DateTime.UtcNow);
+        return expediente;
+    }
+
     private static async Task<Cenario> SemearAsync(WebApplicationFactory<Program> factory, string? slug = null, DateOnly? dataEntrega = null)
     {
         using var scope = factory.Services.CreateScope();
@@ -155,6 +164,9 @@ public sealed partial class PedidoConversaConcorrenciaTests : IAsyncLifetime
             CriadoEm = agora,
             AlteradoEm = agora,
         });
+
+        // #3743: sem expediente cadastrado a API usa 08h-22h e manda o aviso de loja fechada; a loja destes cenários fica aberta o dia todo.
+        db.ExpedientesLoja.Add(ExpedienteAbertoDiaTodo(EmpresaId));
 
         var storefront = StorefrontEntity.Criar(EmpresaId, slug ?? $"sf-conv-{Guid.NewGuid():N}"[..20], "SF Conversa", 0m);
         storefront.Ativar();
