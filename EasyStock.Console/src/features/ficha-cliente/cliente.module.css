@@ -229,8 +229,7 @@
 .az_whatsapp { background: var(--canal-whatsapp-fundo); }
 .az_instagram { background: var(--canal-instagram-fundo); }
 
-/* Rodada 11 (issue #8, registro 92): campo que o automático captou da
-   conversa. Selo pequeno ao lado do rótulo, no verde de "feito", e um realce
+/* conversa. Selo pequeno ao lado do rótulo, no verde de "feito", e um realce
    curto na linha no instante em que o dado chega (a linha remonta pela
    `key`, então o realce toca uma vez por dado novo). Movimento reduzido
    (base.css) corta o realce; o selo continua. */

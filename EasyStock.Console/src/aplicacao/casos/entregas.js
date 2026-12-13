@@ -8,14 +8,11 @@
 // cada conversa que é parada dela. `dominio/viagem.js` sabe juntar isso de
 // volta em "uma viagem com N paradas" para a tela ler.
 import * as acao from '../acoes'
-import { avisoDoPasso, indiceDoPasso, motivoParaNaoAvancar } from '../../dominio/esteira'
+import { indiceDoPasso, motivoParaNaoAvancar } from '../../dominio/esteira'
 import { estaBloqueada } from '../../dominio/conversa'
 import { entregadorResolvido, viagensDeHoje } from '../../dominio/viagem'
-import { GATILHOS, contextoDePrevia, regraDoGatilho, textoDaRegra } from '../../dominio/automacao'
-import { janelaPorId } from '../../dominio/entrega'
 
 // Mesmo padrão de `reducer.js` (que não exporta o dele): mapear uma conversa
-// por id, e marcar mensagem do sistema/automática nela.
 const mapear = (estado, id, transformar) => ({
   ...estado,
   conversas: estado.conversas.map((c) => (c.id === id ? transformar(c) : c)),
@@ -134,7 +131,7 @@ export const casosEntregas = {
     if (!avisar) return comJanela
     return comMensagem(
       comJanela,
-      { dir: 'out', texto, status: 'lida', automatica: true, regra: 'agendamento-entrega' },
+      { dir: 'out', texto, status: 'lida', regra: 'agendamento-entrega' },
       { id: mensagemId, agora },
     )
   }),
@@ -182,9 +179,8 @@ export const casosEntregas = {
   // Despacha a viagem inteira: "Entregar ao entregador" (modo entregador,
   // depois que ele chegou) ou "Sair agora" (modo eu-levo). Cada parada avança
   // para "Em entrega" e leva a mensagem de saída (seção 6, "com a mensagem
-  // de saída para cada cliente"); o texto é o mesmo da esteira normal
-  // (`avisoDoPasso`), reaproveitado em vez de copiado.
-  [acao.SAIR_PARA_ENTREGA]: (estado, { viagemId, agora, mensagensPorId }) => {
+  // de saída para cada cliente").
+  [acao.SAIR_PARA_ENTREGA]: (estado, { viagemId }) => {
     const grupo = grupoDaViagem(estado, viagemId)
     if (!grupo) return estado
     return grupo.paradas.reduce((acc, conversa) => mapear(acc, conversa.id, (c) => {
@@ -204,16 +200,7 @@ export const casosEntregas = {
           viagem: c.pedido.viagem && { ...c.pedido.viagem, chamado: c.pedido.viagem.chamado && { ...c.pedido.viagem.chamado, status: 'em-rota' } },
         },
       }
-      const aviso = avisoDoPasso('entrega', { entregador })
-      if (!aviso) return comPasso
-      return comMensagem(
-        comPasso,
-        // Rodada 10, item D: passo no valor de `regra`, mesma convenção de
-        // aplicacao/reducer.js (AVANCAR_ESTEIRA), para a etiqueta "automática"
-        // do balão abrir a definição certa.
-        { dir: 'out', texto: aviso, status: 'lida', automatica: true, regra: 'esteira-entrega' },
-        { id: mensagensPorId[c.id], agora },
-      )
+      return comPasso
     }), estado)
   },
 
@@ -224,33 +211,8 @@ export const casosEntregas = {
   // AVANCAR_ESTEIRA, defeito b do corte). Com "Agradecimento e avaliação"
   // ligada e ainda não enviada, o aviso vira só o fato e quem agradece é a
   // regra (RN-34, RN-37). Antes este caminho nunca mandava a regra.
-  [acao.MARCAR_PARADA_ENTREGUE]: (estado, { id, agora, mensagemId }) => mapear(estado, id, (c) => {
+  [acao.MARCAR_PARADA_ENTREGUE]: (estado, { id }) => mapear(estado, id, (c) => {
     if (!c.pedido) return c
-    const aviso = avisoDoPasso('entregue', {})
-    const agradecimento = c.pedido.agradecimentoEnviado ? null : regraDoGatilho(estado.regras ?? [], GATILHOS.POS_ENTREGA)
-    const comPasso = {
-      ...c,
-      pedido: { ...c.pedido, estado: 'entregue', ...(agradecimento ? { agradecimentoEnviado: true } : {}) },
-    }
-    const comAviso = aviso
-      ? comMensagem(
-        comPasso,
-        {
-          dir: 'out', texto: agradecimento ? 'Pedido entregue.' : aviso, status: 'lida', automatica: true,
-          regra: 'esteira-entregue',
-        },
-        { id: mensagemId, agora },
-      )
-      : comPasso
-    if (!agradecimento) return comAviso
-    const faixa = janelaPorId(estado.catalogo?.janelas ?? [], c.pedido.janela)?.faixa
-    return comMensagem(
-      comAviso,
-      {
-        dir: 'out', status: 'lida', automatica: true, regra: agradecimento.id,
-        texto: textoDaRegra(agradecimento, contextoDePrevia(c, faixa)),
-      },
-      { id: `${mensagemId}-agradecimento`, agora },
-    )
+    return { ...c, pedido: { ...c.pedido, estado: 'entregue' } }
   }),
 }

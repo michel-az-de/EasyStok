@@ -504,19 +504,19 @@ function Provedor({ banca, children }) {
   }))
   useLayoutEffect(() => { Object.assign(banca, { estado, acoes, setPagamentosNaoVistos, setAgora }) })
   const valor = useMemo(() => {
-    const opcoes = { automaticoPausado: estado.automaticoPausado, janelas: estado.catalogo.janelas, aberta: true, expediente: null }
+    const opcoes = { assumidas: estado.assumidas, janelas: estado.catalogo.janelas, aberta: true, expediente: null }
     return {
       conversas: estado.conversas,
       selecionadaId: estado.selecionadaId,
       selecionada: estado.conversas.find((c) => c.id === estado.selecionadaId) ?? null,
       filtros: estado.filtros,
       visiveis: ordenarBalcao(
-        conversasDoBalcao(estado.conversas, estado.filtros, agora, estado.automaticoPausado, true, estado.catalogo.janelas, null, null),
+        conversasDoBalcao(estado.conversas, estado.filtros, agora, estado.assumidas, true, estado.catalogo.janelas, null, null),
         agora, { ...opcoes, ordenacao: estado.filtros.ordenacao, aba: estado.filtros.aba },
       ),
       encerradasDoBalcao: [],
       bloqueadasDoBalcao: [],
-      automaticoPausado: estado.automaticoPausado,
+      assumidas: estado.assumidas,
       rascunho: estado.rascunhos[estado.selecionadaId] ?? '',
       escritaDeFora: estado.escritasDeFora?.[estado.selecionadaId] ?? 0,
       agora, aberta: true, horarioDaLoja: null, fonteApi: false, sessao: null, pagamentosNaoVistos,

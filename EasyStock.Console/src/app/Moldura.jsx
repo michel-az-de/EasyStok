@@ -10,12 +10,11 @@ import { Botao } from '../componentes/Botao'
 import { BotaoIcone } from '../componentes/BotaoIcone'
 import { observarAreaDosPaineis } from '../hooks/areaDosPaineis'
 import { Icone } from '../componentes/Icone'
-import { Pilula } from '../componentes/Pilula'
 import { Modal } from '../componentes/Modal'
 import { useAcoes, useAtendimento, useCatalogo } from '../aplicacao/contextos'
 import { useAcessoModulos } from '../aplicacao/acessoModulos'
-import { contarAtivas } from '../dominio/automacao'
-import { contarPrecisaDeVoce } from '../dominio/automatico'
+import { contarPrecisaDeVoce } from '../dominio/atencao'
+import { Sininho } from '../features/lembretes/Sininho'
 import { apresentacaoDoNome, nomeDaConversa } from '../dominio/nomeDoContato'
 import { CELULAR, DESKTOP, TABLET, useTamanhoTela, useTopoCompacto } from '../hooks/useTamanhoTela'
 import { useAoAbrirConversa } from '../aplicacao/aberturaDeConversa'
@@ -25,22 +24,20 @@ import { CompartilharComanda } from '../features/atendimento/CompartilharComanda
 import { ChamarClientes } from '../features/atendimento/ChamarClientes'
 import { PainelFicha } from '../features/ficha-cliente/PainelFicha'
 import { MesaDeNotas } from '../features/ficha-cliente/MesaDeNotas'
-import { simularEscondido } from '../aplicacao/simularEscondido'
 import { TrilhoDoConsole } from '../features/hall/TrilhoDoConsole'
 import { MenuDoTrilho } from '../features/hall/MenuDoTrilho'
 import { ResumoEntregas } from '../features/entregas/ResumoEntregas'
-import { Sininho } from '../features/lembretes/Sininho'
 import { MenuDeAcoes } from '../componentes/MenuDeAcoes'
 import { Popover } from '../componentes/Popover'
 import { FONTE_API } from '../infra/fonteDados'
 import { HASH_HALL, HASH_MODULO_COZINHA } from '../dominio/rota'
-import { NOME_INICIO, NOME_RESPOSTAS_AUTOMATICAS, hashDoModulo, moduloPorId } from '../dominio/modulos'
+import { NOME_INICIO, NOME_RESPOSTAS, hashDoModulo, moduloPorId } from '../dominio/modulos'
 import { IconeDoModulo } from '../componentes/IconeDoModulo'
 import { JANELA_COZINHA } from '../dominio/janelaAvulsa'
 import { AvisoDaAcaoApi } from './FaixaApi'
 import { CHAVES_DO_MENU, gruposDoMenuMais } from './menuMais'
 import {
-  abasDoCelular, estadoDasAutomaticas, fechamentoPedeConfirmacao, nomeDasAutomaticas,
+  abasDoCelular, fechamentoPedeConfirmacao,
 } from './rotulosDoTopo'
 import css from './moldura.module.css'
 import cssBotao from '../componentes/Botao.module.css'
@@ -80,7 +77,6 @@ function Coluna({ variante, titulo, contagem, semTitulo = false, children }) {
   )
 }
 
-// Abaixo de 1024 px o topo não comporta todos os controles: fica Automáticas, que é o trabalho do
 // dia, e o resto desce para este menu. Um gatilho, uma camada, nenhuma barra quebrada em três linhas.
 // Rodada 5 (seção 1, passo zero): "Canais" saiu daqui (e do topo largo) — o canal vira chip dentro
 // do próprio Balcão, e "Dois lugares para a mesma pergunta" era exatamente o problema que a direção
@@ -90,12 +86,12 @@ function Coluna({ variante, titulo, contagem, semTitulo = false, children }) {
 // Os grupos moram em `menuMais.js` (puro, provado em `prova-2232-topo.mjs`).
 function MenuMais({
   refBotao, aoAbrirEntregas, aoAbrirGestao, aoAbrirAjuda, atendente = null, celular = false,
-  lojaAberta = null, estadoAuto = null, aoAlternarLoja, aoAbrirAutomacoes,
+  lojaAberta = null, aoAlternarLoja,
 }) {
   const { permite, aoSair, sessaoPersistente, conta } = useAcessoModulos()
   const [tema] = useTema()
 
-  const grupos = gruposDoMenuMais({ tema, permite, aoSair, sessaoPersistente, atendente, casa: conta?.casa, celular, lojaAberta, estadoAuto })
+  const grupos = gruposDoMenuMais({ tema, permite, aoSair, sessaoPersistente, atendente, casa: conta?.casa, celular, lojaAberta })
 
   function escolher(item) {
     if ([CHAVES_DO_MENU.entregas, CHAVES_DO_MENU.gestao, CHAVES_DO_MENU.ajuda].includes(item.chave)) refBotao.current?.focus()
@@ -111,7 +107,6 @@ function MenuMais({
     if (item.chave === CHAVES_DO_MENU.escuro) trocarTema('dark')
     if (item.chave === CHAVES_DO_MENU.sair) aoSair?.()
     if (item.chave === CHAVES_DO_MENU.loja) aoAlternarLoja?.()
-    if (item.chave === CHAVES_DO_MENU.automaticas) aoAbrirAutomacoes?.()
   }
 
   // `portal` (rodada 9, achado 1 da banca estética) vem do MenuDeAcoes: `.topo` tem backdrop-filter,
@@ -152,11 +147,9 @@ function ControleLoja({ aberta, aoAlternar }) {
   )
 }
 
-// Modo API (F06): sem regra vinda da API, sem número. A massa mostrava "Automáticas 6".
 const MODULO_ATENDIMENTO = moduloPorId('atendimento')
 const MODULO_COZINHA = moduloPorId('cozinha')
 
-// #3419: Cozinha e Respostas automáticas do topo navegam, como no trilho (link com cara de botão).
 const HASH_COZINHA = hashDoModulo('cozinha')
 const HASH_RESPOSTAS = hashDoModulo('atendimento', 'respostas')
 const classeDeBotao = (variante, extra = '') => [cssBotao.botao, cssBotao[variante], extra].filter(Boolean).join(' ')
@@ -164,7 +157,7 @@ const classeDeBotao = (variante, extra = '') => [cssBotao.botao, cssBotao[varian
 // `noTrilho` (#3419): no desktop o trilho mostra os lugares (marca, Cozinha, Respostas, Ajuda e conta moram nele); o
 // topo fica só com os comandos do Atendimento, o nome do lugar à vista e a Disposição.
 function Cabecalho({
-  regras, aberta, aoAlternarLoja, aoAbrirAutomacoes, aoAbrirGestao, aoAbrirEntregas, aoAbrirAjuda, atendente = null,
+  aberta, aoAlternarLoja, aoAbrirGestao, aoAbrirEntregas, aoAbrirAjuda, atendente = null,
   noTrilho = false, disposicao = null,
 }) {
   const { permite, notificacoes, busca, aoSair, sessaoPersistente, conta } = useAcessoModulos()
@@ -172,7 +165,6 @@ function Cabecalho({
   const tamanho = useTamanhoTela()
   const celular = tamanho === CELULAR
   const botaoMaisRef = useRef(null)
-  const estadoAuto = estadoDasAutomaticas(regras)
 
   return (
     <header className={css.topo}>
@@ -187,8 +179,7 @@ function Cabecalho({
       <h1 className={noTrilho ? css.nomeDoLugar : 'sr'}>{MODULO_ATENDIMENTO.nome}</h1>
       {!celular && <ControleLoja aberta={aberta} aoAlternar={aoAlternarLoja} />}
       <div className={css.controles}>
-        {/* Sininho é o primeiro do grupo, à esquerda de Automáticas (seção 8
-            da direção visual). A faixa de lembretes abaixo do topo saiu. */}
+        {/* O Sininho é o primeiro do grupo (seção 8 da direção visual). */}
         <Sininho comRotulo={!compacto} />
         {busca}
         {notificacoes}
@@ -196,17 +187,11 @@ function Cabecalho({
         {!celular && !noTrilho && permite('cozinha') && <a className={classeDeBotao('texto')} href={HASH_COZINHA}>
           <IconeDoModulo modulo={MODULO_COZINHA} tamanho={20} />Cozinha
         </a>}
-        {/* Achado 6, P3 (banca 10): no celular a regra `.controles > button` zera o font-size do
-            botão (caber em 390 px); `.rotuloCurto` mostra a abreviação com font-size próprio.
-            #2232 (L3): o número cedeu lugar ao estado escrito ("ligadas"/"desligadas"); a contagem
-            segue no nome acessível. Sem regras (modo API), sem estado e sem número. */}
-        {/* #3282: no celular as respostas automáticas moram no menu Mais, com o estado no nome do item. */}
-        {!celular && !noTrilho && <a className={classeDeBotao('secundario', css.automaticas)} href={HASH_RESPOSTAS} aria-label={nomeDasAutomaticas(regras)}>
-          <span className={css.autoTexto}>
+        {/* #3282: no celular as respostas prontas ficam em Ajustes. */}
+        {!celular && !noTrilho && <a className={classeDeBotao('secundario', css.respostas)} href={HASH_RESPOSTAS} aria-label={NOME_RESPOSTAS}>
+          <span className={css.respostaTexto}>
             <IconeDoModulo modulo={MODULO_ATENDIMENTO} telaId="respostas" tamanho={20} />
-            <span className={css.rotuloLongo}>{NOME_RESPOSTAS_AUTOMATICAS}</span>
-            <span className={css.rotuloCurto} aria-hidden="true">Auto</span>
-            {estadoAuto && <span className={css.autoEstado} aria-hidden="true">{estadoAuto}</span>}
+            <span className={css.rotuloLongo}>{NOME_RESPOSTAS}</span>
           </span>
         </a>}
         {/* Casca da rodada 13 (issue das 5 frentes): mesmo lugar de
@@ -230,9 +215,7 @@ function Cabecalho({
             atendente={atendente}
             celular={celular}
             lojaAberta={aberta}
-            estadoAuto={estadoAuto}
             aoAlternarLoja={aoAlternarLoja}
-            aoAbrirAutomacoes={aoAbrirAutomacoes}
           />
         ) : noTrilho ? (
           <>{permite('entregas') && <ResumoEntregas aoAbrir={aoAbrirEntregas} />}{disposicao}</>
@@ -306,25 +289,6 @@ function Gaveta({ titulo, aoFechar, children }) {
   )
 }
 
-// Botão "Simular" (seção 7 da direção visual, passo zero): fixo no canto,
-// F2 abre e fecha de qualquer lugar da tela. O corpo do painel é vazio de
-// propósito (F7 constrói); aqui só o gatilho e a persistência de "esconder
-// botão" (o painel ainda não tem esse controle, então só a leitura existe).
-function BotaoSimular({ ativo, aoAlternar }) {
-  if (!aoAlternar || simularEscondido()) return null
-  return (
-    <Botao
-      variante="texto"
-      icone="flask-conical"
-      className={css.botaoSimular}
-      aria-pressed={ativo}
-      onClick={aoAlternar}
-    >
-      Simular
-    </Botao>
-  )
-}
-
 // Três arranjos para o mesmo conteúdo. Os painéis não sabem em qual estão.
 export function Moldura(props) {
   const { selecionada } = useAtendimento()
@@ -347,17 +311,15 @@ export function Moldura(props) {
 }
 
 function ConteudoMoldura({
-  tamanho, aba, setAba, aoAbrirNota, aoAbrirGaleria, aoAbrirBiblioteca, aoAbrirCardapio, aoAbrirAutomacoes, aoAbrirGestao,
-  aoAbrirEntregas, aoAbrirAjuda, aoRascunho, simulando, aoAlternarSimulacoes, larguras, largurasPadrao = larguras, aoRedimensionar, cardapioAberto = null,
+  tamanho, aba, setAba, aoAbrirNota, aoAbrirGaleria, aoAbrirBiblioteca, aoAbrirCardapio, aoAbrirGestao,
+  aoAbrirEntregas, aoAbrirAjuda, aoRascunho, larguras, largurasPadrao = larguras, aoRedimensionar, cardapioAberto = null,
   slotEditorNota, editorNotaVisivel = false, notaEmRascunho = false, solicitacaoPainel = null,
 }) {
   const {
-    selecionada, conversas, regras: regrasDaMassa, agora, aberta, fonteApi, sessao, marcarPainelDaConversa,
-    funcionamento, automaticoPausado, horarioDaLoja,
+    selecionada, conversas, agora, aberta, fonteApi, sessao, marcarPainelDaConversa,
+    funcionamento, assumidas, horarioDaLoja,
   } = useAtendimento()
   const { janelas } = useCatalogo()
-  // Modo API (F06): contadores e avatar vêm da sessão e da API; da massa, nada.
-  const regras = fonteApi ? null : regrasDaMassa
   const atendente = fonteApi ? (sessao?.usuario?.nome ?? null) : 'Thatiane'
   const { alternarLoja } = useAcoes()
   // #2232 (L1): fechar a loja pede confirmação; abrir não. No modo API, dentro do horário, o gesto de
@@ -385,7 +347,7 @@ function ConteudoMoldura({
     />
   )
   // L11: a aba Conversas conta só o que pede ação, o mesmo critério de "Precisa de você" do Balcão.
-  const precisamDeVoce = contarPrecisaDeVoce(conversas, agora, automaticoPausado, aberta, janelas, horarioDaLoja)
+  const precisamDeVoce = contarPrecisaDeVoce(conversas, agora, assumidas, aberta, janelas, horarioDaLoja)
   const [pedidoPainelVisto, setPedidoPainelVisto] = useState(solicitacaoPainel)
   const [fichaSolicitada, setFichaSolicitada] = useState(null)
   const [gavetaAberta, setGavetaAberta] = useState(false)
@@ -408,10 +370,6 @@ function ConteudoMoldura({
     return () => marcarPainelDaConversa?.(false)
   }, [painelDaConversaNaTela, marcarPainelDaConversa])
 
-  // Rodada 11 (issue #8, registro 92): o cenário do Simular abre a conversa
-  // nova (SIMULAR_CONVERSA seleciona a `sim-…`), mas no celular a aba ficava
-  // no Balcão e a dona não via o automático responder. Quando a seleção muda
-  // para uma conversa simulada, a Moldura muda a aba e este conteúdo limpa a ficha anterior.
   const selecionadaId = selecionada?.id ?? null
   const acaoCompartilhar = selecionada && <CompartilharComanda key={'compartilhar-' + selecionada.id} conversa={selecionada} />
   const [selecaoVista, setSelecaoVista] = useState(selecionadaId)
@@ -433,26 +391,6 @@ function ConteudoMoldura({
     botaoFichaRef.current?.focus()
   }, [])
 
-  // F2 abre e fecha o painel de simulações de qualquer lugar da tela (seção
-  // 7): Ctrl+Shift+S é captura de tela no Edge, F2 não tem dono em navegador
-  // nenhum.
-  // #2185 (E29): no modo API não há Simular; o F2 só é capturado onde existe o que abrir, senão o atalho
-  // do navegador (renomear, editar) ficava mudo.
-  useEffect(() => {
-    if (!aoAlternarSimulacoes) return undefined
-    function aoTeclar(evento) {
-      if (evento.key !== 'F2') return
-      evento.preventDefault()
-      aoAlternarSimulacoes()
-    }
-    window.addEventListener('keydown', aoTeclar)
-    return () => window.removeEventListener('keydown', aoTeclar)
-  }, [aoAlternarSimulacoes])
-
-  // O antigo painel do agente ("Sugerir", dentro do fio) saiu daqui e passou
-  // a morar no balão flutuante (rodada 7, fala do dono 24/09/2026 04h12):
-  // `app/App.jsx` monta `<PainelAgente>` e `<BalaoAssistente>` junto, porque
-  // feature nenhuma importa outra feature (`ferramentas/verificar-camadas.mjs`).
   // Frente C da #1889: cada coluna do Balcão dentro do seu limite de erro (LimiteDeErro).
   const atendimento = (
     <LimiteDeErro parte="Conversa">
@@ -471,10 +409,8 @@ function ConteudoMoldura({
   )
   const cabecalho = (
     <Cabecalho
-      regras={regras}
       aberta={aberta}
       aoAlternarLoja={alternarComConfirmacao}
-      aoAbrirAutomacoes={aoAbrirAutomacoes}
       aoAbrirGestao={aoAbrirGestao}
       aoAbrirEntregas={aoAbrirEntregas}
       aoAbrirAjuda={aoAbrirAjuda}
@@ -494,14 +430,11 @@ function ConteudoMoldura({
       <div className={`${css.app} ${css.appTrilho}`} style={estiloLarguras}>
         {/* #3004, #3419: o trilho é o `TrilhoDoConsole`, o mesmo do Início e dos módulos, só com lugares. Os comandos do
             Atendimento ficam no topo da coluna do palco. */}
-        <TrilhoDoConsole onde="balcao" fonteApi={FONTE_API} rotuloNav="Navegação" atendente={atendente} aoAbrirAjuda={aoAbrirAjuda}
-          selos={regras ? { respostas: { nome: nomeDasAutomaticas(regras), no: <Pilula contagem={contarAtivas(regras)} className={css.contaTrilho} aria-hidden="true" /> } } : {}} />
+        <TrilhoDoConsole onde="balcao" fonteApi={FONTE_API} rotuloNav="Navegação" atendente={atendente} aoAbrirAjuda={aoAbrirAjuda} />
         <div className={css.colunaDoPalco}>
         <Cabecalho
-          regras={regras}
           aberta={aberta}
           aoAlternarLoja={alternarComConfirmacao}
-          aoAbrirAutomacoes={aoAbrirAutomacoes}
           aoAbrirGestao={aoAbrirGestao}
           aoAbrirEntregas={aoAbrirEntregas}
           aoAbrirAjuda={aoAbrirAjuda}
@@ -514,8 +447,6 @@ function ConteudoMoldura({
               "Precisa de você"/"Todas" já conta, duas vezes é ruído. */}
           <Coluna variante="entrada" titulo="Conversas" semTitulo>
             <LimiteDeErro parte="Lista de conversas"><PainelConversas buscaDeClientes={ChamarClientes} /></LimiteDeErro>
-            {/* #3419: Simular saiu do trilho (que só tem lugares) e mora no pé da fila, como no tablet. */}
-            <div className={css.peDaFila}><BotaoSimular ativo={simulando} aoAlternar={aoAlternarSimulacoes} /></div>
           </Coluna>
           <AlcaLargura
             rotulo="Redimensionar Conversas"
@@ -558,7 +489,6 @@ function ConteudoMoldura({
           <Coluna variante="entrada" titulo="Conversas" semTitulo>
             <LimiteDeErro parte="Lista de conversas"><PainelConversas buscaDeClientes={ChamarClientes} /></LimiteDeErro>
             {/* #3392 (r10, H8): sem rodapé de largura inteira, a pílula mora no pé da fila e a conversa ganha a altura dele. */}
-            <div className={css.peDaFila}><BotaoSimular ativo={simulando} aoAlternar={aoAlternarSimulacoes} /></div>
           </Coluna>
           <section className={`${css.coluna} ${css.centro}`} aria-label="Conversa">{atendimento}</section>
           {gavetaAberta && (
@@ -569,7 +499,7 @@ function ConteudoMoldura({
           )}
         </main>
         <div className={css.slotFila} data-fila-canhotos="" />
-        {/* #3392 (r10, H8): o rodapé de 56 px saiu. A Ficha da conversa aberta mora no cabeçalho dela, ao lado do Assistente,
+        {/* #3392 (r10, H8): o rodapé de 56 px saiu. A Ficha da conversa aberta mora no cabeçalho dela,
             e a conversa fica com a altura toda. O nome segue no nome acessível ("Ficha de X"). */}
         {ancoraFicha && selecionada && createPortal(
           <Botao ref={botaoFichaRef} variante="secundario" icone="ficha" aria-haspopup="dialog" onClick={() => setGavetaAberta(true)}
@@ -584,9 +514,9 @@ function ConteudoMoldura({
   }
 
   const painelDaAba = {
-    balcao: <LimiteDeErro parte="Lista de conversas"><PainelConversas aoAbrir={irParaAtendimento} buscaDeClientes={ChamarClientes} acoesCabecalho={<span data-ancora-assistente />} /></LimiteDeErro>,
+    balcao: <LimiteDeErro parte="Lista de conversas"><PainelConversas aoAbrir={irParaAtendimento} buscaDeClientes={ChamarClientes} /></LimiteDeErro>,
     atendimento,
-    ficha: <LimiteDeErro parte="Resumo"><PainelFicha aoAbrirCardapio={aoAbrirCardapio} aoAbrirNota={aoAbrirNota} aoRascunho={aoRascunho} acaoCompartilhar={acaoCompartilhar} acoesCabecalho={<span data-ancora-assistente />}
+    ficha: <LimiteDeErro parte="Resumo"><PainelFicha aoAbrirCardapio={aoAbrirCardapio} aoAbrirNota={aoAbrirNota} aoRascunho={aoRascunho} acaoCompartilhar={acaoCompartilhar}
       visivel={aba === 'ficha'} comandaVisivel={aba === 'ficha' || aba === 'atendimento'} {...solicitacaoDaFicha} /></LimiteDeErro>,
   }
 
@@ -615,7 +545,6 @@ function ConteudoMoldura({
         aoTrocar={setAba}
         abas={abasDoCelular(precisamDeVoce)}
       />
-      <BotaoSimular ativo={simulando} aoAlternar={aoAlternarSimulacoes} />
       {confirmacaoDeFechar}
     </div>
   )

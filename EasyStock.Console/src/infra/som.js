@@ -1,4 +1,4 @@
-import { EVENTOS_DE_SOM, ROTULO_DO_SOM } from '../dominio/automatico'
+import { EVENTOS_DE_SOM, ROTULO_DO_SOM } from '../dominio/atencao'
 
 // Som de verdade, sintetizado por Web Audio API (D6: ela está de costas para
 // a tela, com as mãos na massa, e o som é o que avisa; áudio 05/06 pedem um
@@ -123,7 +123,6 @@ export function tocarAviso(evento, ligado = true) {
 
 // Amostra sob demanda, para ela reconhecer o som antes de confiar na chave.
 // Toca mesmo com "Som da cozinha" desligado: é um pedido explícito de ouvir,
-// não um aviso automático.
 export function tocarAmostra(evento) {
   if (!ROTULO_DO_SOM[evento]) return false
   destravarAudio()

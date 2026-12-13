@@ -30,7 +30,6 @@ export function ModalLoteDePapel() {
   const candidatos = conversasDoLote(conversas, conexao.pedidosAbertos)
 
   // Integração 72: a faixa é fixa no topo e cobria o cabeçalho da conversa
-  // (nome, Encerrar, assistente) e, no celular, a barra de cima inteira.
   // Enquanto ela existe, a tela desce a altura dela (`--faixa-offline`). A
   // pendência depois de "Depois" usa a mesma faixa: flutuando embaixo, ela
   // cobria as abas do celular e o fim da lista do Balcão no tablet.

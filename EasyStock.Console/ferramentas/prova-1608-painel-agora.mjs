@@ -26,7 +26,7 @@ registerHooks({
 })
 
 const { avisoDeResponder, filasDoAgora } = await import('../src/dominio/agora.js')
-const { contarPrecisaDeVoce } = await import('../src/dominio/automatico.js')
+const { contarPrecisaDeVoce } = await import('../src/dominio/atencao.js')
 
 let passou = 0
 const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + descricao) }

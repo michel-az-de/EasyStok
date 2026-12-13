@@ -79,7 +79,7 @@ await provar('montagem só acontece no clique explícito; espera, evita duplica�
   const emCurso = enviar(h)
   await enviar(h)
   assert.equal(g.chamadas.length, 1)
-  assert.equal(g.chamadas[0].rota, '/api/atendimento/assistente/ficha')
+  assert.equal(g.chamadas[0].rota, '/api/atendimento/ia/ficha')
   assert.equal(g.chamadas[0].opcoes.metodo, 'POST')
   assert.deepEqual(g.chamadas[0].opcoes.corpo, { conversaId: conversa, orientacao: 'Prepare a retirada.' })
   assert.equal(g.chamadas[0].opcoes.identidadeEsperada, 'empresa:atendente')
@@ -90,9 +90,9 @@ await provar('montagem só acontece no clique explícito; espera, evita duplica�
   assert.match(texto(h.arvore), /Proposta das 12h20|Proposta das 12:20/)
   h.render({ ...h.props, blocosSoltos: [`${geracao}:nota-1`] })
   assert.deepEqual(doTipo(h, BlocoColaborativoIa).map(b => b.props.bloco.tipo), ['comanda', 'frete', 'acao'])
-  assert.equal(botao(h, 'Organizar com o Assistente').props['data-organizar-ficha-ia'], conversa, 'retorno de foco permanece disponível após retirar o bloco da área')
-  assert.equal(texto(botao(h, 'Organizar com o Assistente')), 'Organizar', 'ação curta mantém o nome acessível completo')
-  assert.equal(botao(h, 'Organizar com o Assistente').props.disabled, false)
+  assert.equal(botao(h, 'Organizar com a IA').props['data-organizar-ficha-ia'], conversa, 'retorno de foco permanece disponível após retirar o bloco da área')
+  assert.equal(texto(botao(h, 'Organizar com a IA')), 'Organizar', 'ação curta mantém o nome acessível completo')
+  assert.equal(botao(h, 'Organizar com a IA').props.disabled, false)
   h.desmontar()
 })
 
@@ -141,7 +141,7 @@ await provar('resposta atrasada é abortada e não aparece na conversa seguinte;
   const falha = enviar(h); g.proxima.recusar(new Error('IA indisponível nesta loja.')); await falha; h.render()
   assert.match(texto(h.arvore), /IA indisponível/)
   assert.equal(doTipo(h, 'CampoTexto')[0].props.value, 'Conferir entrega')
-  assert.equal(botao(h, 'Organizar com o Assistente').props.disabled, false)
+  assert.equal(botao(h, 'Organizar com a IA').props.disabled, false)
   h.desmontar(); g.estado = { ...g.estado, selecionada: { ...g.estado.selecionada, id: conversa } }
 })
 
@@ -216,7 +216,7 @@ await provar('cadastro consulta o harness e aplica cada campo somente com revis�
   g.proxima = pendente(); const aplicadas = []
   const h = host(useSugestaoCadastro, { conversaId: conversa, clienteId: null, vinculoRevisao: 0, aoAplicar: (...args) => aplicadas.push(args) })
   const consulta = h.arvore.consultar(); await h.arvore.consultar()
-  assert.equal(g.chamadas.at(-1).rota, '/api/atendimento/assistente/cadastro')
+  assert.equal(g.chamadas.at(-1).rota, '/api/atendimento/ia/cadastro')
   const campo = { campo: 'nome', valor: 'Ana', evidencia: 'Sou Ana', mensagemId: outra }
   g.proxima.resolver({ conversaId: conversa, clienteId: null, vinculoRevisao: 0, campos: [campo] })
   assert.equal(await consulta, true); h.render(); assert.deepEqual(aplicadas, [])

@@ -1,12 +1,11 @@
 // Itens do trilho lateral do Console (#3004). Uma definição só, pura, para o Início, o Atendimento e os
 // módulos: a mesma lista e a mesma ordem em toda rota. #3419: o trilho só tem lugares e todo item é link que navega;
-// os comandos do Atendimento (Loja, Lembretes, Entregas de hoje, Gestão, Disposição, Simular) moram no próprio
 // Atendimento, em vez de virar aqui links que levavam ao Balcão sem abrir o que prometiam.
 //
 // `onde`: 'hall' (Início), 'balcao' ou { moduloId, telaId } da rota do módulo.
 // Ajuda, Tema e Sair não são itens: moram no menu da conta, no pé do trilho.
 import {
-  MODULOS, NOME_INICIO, NOME_RESPOSTAS_AUTOMATICAS, atalhosDiretos, ehAtalhoDireto, emOrdemDosModulos, hashDoModulo,
+  MODULOS, NOME_INICIO, NOME_RESPOSTAS, atalhosDiretos, ehAtalhoDireto, emOrdemDosModulos, hashDoModulo,
   moduloPorId, telasDoMenu,
 } from './modulos'
 
@@ -34,7 +33,7 @@ export function itensDoTrilho({ permite = () => true, acoes = null, fonteApi = f
     atual: atalho.moduloId === rota.moduloId && atalho.telaId === rota.telaId,
   }))
   const respostas = permite('atendimento') ? [{
-    id: 'respostas', rotulo: NOME_RESPOSTAS_AUTOMATICAS, nome: NOME_RESPOSTAS_AUTOMATICAS, modulo: moduloPorId('atendimento'),
+    id: 'respostas', rotulo: NOME_RESPOSTAS, nome: NOME_RESPOSTAS, modulo: moduloPorId('atendimento'),
     telaId: 'respostas', href: hashDoModulo('atendimento', 'respostas'), atual: naRespostas,
   }] : []
   return [

@@ -112,7 +112,7 @@ try {
     }
   })
 
-  await confere('Icone real: agente e sparkles desenham o mesmo conceito (#2864: o robô), com tamanho e nome acessível preservados', async () => {
+  await confere('Icone real: sparkles desenha o brilho, com tamanho e nome acessível preservados', async () => {
     const arquivo = new URL('../src/componentes/Icone.jsx', import.meta.url)
     const estilo = new URL('../src/componentes/Icone.module.css', import.meta.url)
     const compilado = (await transformWithOxc(readFileSync(arquivo, 'utf8'), arquivo.pathname, { jsx: { runtime: 'automatic' } })).code
@@ -128,18 +128,16 @@ try {
     try {
       const { Icone } = await import(arquivo.href)
       await host.setContent(renderToStaticMarkup(createElement('main', null,
-        createElement(Icone, { nome: 'agente', tamanho: 24, rotulo: 'Assistente' }),
+        createElement(Icone, { nome: 'sparkles', tamanho: 24, rotulo: 'Brilho' }),
         createElement(Icone, { nome: 'sparkles', tamanho: 24 }),
       )))
       const aliases = await lerIcones(host)
       assert.equal(aliases.length, 2)
-      assert.ok(aliases.every((icone) => icone.classe.split(' ').includes('lucide-bot') && icone.desenhos > 0))
+      assert.ok(aliases.every((icone) => icone.classe.split(' ').includes('lucide-sparkles') && icone.desenhos > 0))
       assert.ok(aliases.every((icone) => icone.largura === 24 && icone.traco === '1.75' && icone.ponta === 'round' && icone.juncao === 'round'))
-      assert.equal(aliases[0].rotulo, 'Assistente')
-      assert.equal(await host.getByRole('img', { name: 'Assistente', exact: true }).count(), 1)
+      assert.equal(aliases[0].rotulo, 'Brilho')
+      assert.equal(await host.getByRole('img', { name: 'Brilho', exact: true }).count(), 1)
       assert.equal(aliases[1].oculto, 'true')
-      const desenhos = await host.locator('svg').evaluateAll((svgs) => svgs.map((svg) => svg.innerHTML))
-      assert.equal(desenhos[0], desenhos[1], 'o alias conserva exatamente a mesma geometria')
     } finally { await host.close(); hooks.deregister() }
   })
 

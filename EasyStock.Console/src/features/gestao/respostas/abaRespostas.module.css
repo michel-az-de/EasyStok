@@ -1,5 +1,4 @@
-/* Aba Respostas e automáticas da Gestão (#1441): lista densa com divisórias, sem
-   cartão por item. Ações em texto à direita; o formulário abre dentro da linha. */
+/* cartão por item. Ações em texto à direita; o formulário abre dentro da linha. */
 .aba { display: grid; gap: var(--e-5); }
 
 .secao { display: grid; gap: var(--e-3); }

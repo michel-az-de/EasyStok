@@ -20,7 +20,7 @@ import css from './caixa.module.css'
 // um com sua própria lista e sua própria memória de aberto/fechado — abrir um
 // não deve fechar o outro.
 function GrupoRecolhido({
-  titulo, conversas, aberto, aoAlternar, agora, automaticoPausado, pagamentosNaoVistos, aoAbrir, chave, busca, selecionadaId, usuario,
+  titulo, conversas, aberto, aoAlternar, agora, assumidas, pagamentosNaoVistos, aoAbrir, chave, busca, selecionadaId, usuario,
 }) {
   if (conversas.length === 0) return null
   return (
@@ -40,7 +40,7 @@ function GrupoRecolhido({
           conversa={conversa}
           selecionada={conversa.id === selecionadaId}
           agora={agora}
-          pausado={automaticoPausado?.[conversa.id] ?? false}
+          pausado={assumidas?.[conversa.id] ?? false}
           pagamentoNaoVisto={pagamentosNaoVistos?.has(conversa.id) ?? false}
           grupo={chave}
           usuario={usuario}
@@ -61,7 +61,7 @@ function VazioEmLinha({ texto, acao, aoAgir }) {
 export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = null, acoesCabecalho }) {
   const {
     conversas, visiveis, encerradasDoBalcao, bloqueadasDoBalcao, selecionadaId, filtros, agora,
-    automaticoPausado, aberta, horarioDaLoja, pagamentosNaoVistos, fonteApi, sincronizacao, sessao,
+    assumidas, aberta, horarioDaLoja, pagamentosNaoVistos, fonteApi, sincronizacao, sessao,
   } = useAtendimento()
   const { mudarFiltro, selecionar } = useAcoes()
   const [gruposAbertos, setGruposAbertos] = useState({ encerradas: false, bloqueados: false })
@@ -101,7 +101,6 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
 
   // #3392: J e K abrem a próxima e a anterior na ordem da fila (a do DOM), sem dar a volta; "/" leva ao campo de busca.
   // Pelo `defaultPrevented`, o j e k com o foco num cartão ficam com o foco itinerante acima. Abre sem puxar o foco para o
-  // campo de mensagem, senão a próxima tecla K viraria letra. Com a fila escondida (celular, Assistente aberto) J e K seguem.
   const abrirPorAtalho = useChamadaEstavel((id, nome) => {
     selecionar(id)
     aoAbrir?.(id)
@@ -291,7 +290,7 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
             novo={novas.has(conversa.id)}
             selecionada={conversa.id === selecionadaId}
             agora={agora}
-            pausado={automaticoPausado?.[conversa.id] ?? false}
+            pausado={assumidas?.[conversa.id] ?? false}
             pagamentoNaoVisto={pagamentosNaoVistos?.has(conversa.id) ?? false}
             aberta={aberta}
             expediente={horarioDaLoja}
@@ -315,7 +314,7 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
               aberto={gruposAbertos.encerradas}
               aoAlternar={() => alternarGrupo('encerradas')}
               agora={agora}
-              automaticoPausado={automaticoPausado}
+              assumidas={assumidas}
               pagamentosNaoVistos={pagamentosNaoVistos}
               busca={filtros.busca}
               aoAbrir={abrir}
@@ -329,7 +328,7 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
               aberto={gruposAbertos.bloqueados}
               aoAlternar={() => alternarGrupo('bloqueados')}
               agora={agora}
-              automaticoPausado={automaticoPausado}
+              assumidas={assumidas}
               pagamentosNaoVistos={pagamentosNaoVistos}
               busca={filtros.busca}
               aoAbrir={abrir}

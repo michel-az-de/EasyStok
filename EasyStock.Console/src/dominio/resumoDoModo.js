@@ -5,15 +5,14 @@
 // (provadas em prova-f07 e prova-r12); aqui só muda o tamanho da frase. A
 // frase inteira continua em `detalhe`, que a tela põe no `title`.
 
-import { MODOS, PAUSA_POR_OUTRO, modoDoAtendimento, proximoPassoDepoisDeResponder, sinalUrgente, tomDoMotivo } from './automatico'
+import { MODOS, PAUSA_POR_OUTRO, modoDoAtendimento, proximoPassoDepoisDeResponder, sinalUrgente, tomDoMotivo } from './atencao'
 import { AGUARDANDO_EQUIPE, origemDaPassagem } from './passagem'
 import { naFilaSemResponsavel } from './acoesDaConversa'
-import { automaticoDesligadoNaConversa } from './motivoDeEscalada'
 import { faixaDaTransferencia } from './faixaDeTransferencia'
 import { ROTULOS } from './rotulos'
 
 const ROTULO = {
-  get [MODOS.LIGADO]() { return ROTULOS.ASSISTENTE_RESPONDENDO },
+  get [MODOS.LIGADO]() { return ROTULOS.EM_ABERTO },
   [MODOS.PAUSADO]: 'Você respondendo',
   [MODOS.COM_VOCE]: 'Passou para você',
   [MODOS.ENCERRADO]: 'Concluída',
@@ -21,14 +20,14 @@ const ROTULO = {
 }
 
 const LINHA = {
-  [MODOS.LIGADO]: 'Responde sozinho até você assumir.',
-  [MODOS.PAUSADO]: 'Assistente pausado; os avisos do pedido continuam.',
+  [MODOS.LIGADO]: 'Ninguém assumiu ainda.',
+  [MODOS.PAUSADO]: 'Você está respondendo; os avisos do pedido continuam.',
   [MODOS.ENCERRADO]: 'Reabra a conversa para retomar o atendimento.',
   [MODOS.BLOQUEADO]: 'Envios bloqueados. A gerência desbloqueia na ficha.',
 }
 
 const LINHA_DO_PROXIMO = {
-  'encerrar-ou-aguardar': 'Conclua a conversa ou devolva ao Assistente.',
+  'encerrar-ou-aguardar': 'Conclua a conversa ou aguarde o cliente.',
   aguardar: 'Respondido. Pedido em andamento: aguarde o cliente.',
   'aguardar-venda': 'Respondido. Venda em andamento: monte o pedido ou aguarde o cliente.',
 }
@@ -36,8 +35,6 @@ const LINHA_DO_PROXIMO = {
 // #2185: "Aguardando equipe" vale para a barra e o cartão (`modo.rotulo`), e quem é o outro atendente
 // aparece pelo nome. Sem responsável, a conversa nunca diz "Você respondendo".
 function rotuloDoModo(modo, conversa, outro) {
-  // #2944 (E1-16): com o Assistente desligado na loja ninguém responde sozinho: a conversa é da equipe.
-  if (modo.chave === MODOS.LIGADO && automaticoDesligadoNaConversa(conversa)) return ROTULOS.CONVERSA_ASSUMIDA_POR_VOCE
   if (outro) return conversa?.responsavel && conversa.responsavel !== 'Outro atendente' ? `Com ${conversa.responsavel}` : 'Outro atendente'
   if (modo.chave === MODOS.COM_VOCE) return modo.rotulo === AGUARDANDO_EQUIPE ? AGUARDANDO_EQUIPE : ROTULO[modo.chave]
   if (modo.chave === MODOS.PAUSADO && naFilaSemResponsavel(conversa)) return AGUARDANDO_EQUIPE
@@ -67,18 +64,16 @@ export function resumoDoModo(conversa, pausado = false, bloqueada = false, { pod
 
   let linha = semReabrir ? LINHA_ENCERRADA_SEM_PERMISSAO : LINHA[modo.chave]
   if (modo.chave === MODOS.COM_VOCE) linha = origemDaPassagem(conversa.passagem).motivo
-  else if (outro) linha = 'Assistente pausado.'
+  else if (outro) linha = 'Conversa com outra pessoa.'
   else if (proximo) linha = LINHA_DO_PROXIMO[proximo.chave] ?? linha
   else if (modo.chave === MODOS.PAUSADO && motivo) linha = motivo
 
   // #3318: a barra mostra o mesmo motivo do cartão (`motivoDePrecisar`, calculado por quem chama com os mesmos dados).
-  // Sem o motivo pronto, vale a leitura das mensagens da #3300 (F1), só com o Assistente ligado.
-  const ligado = modo.chave === MODOS.LIGADO && !automaticoDesligadoNaConversa(conversa)
+  const ligado = modo.chave === MODOS.LIGADO
   const emAndamento = modo.chave === MODOS.LIGADO || modo.chave === MODOS.PAUSADO
   const daFila = !emAndamento ? null
     : motivoDaFila !== undefined ? motivoDaFila
       : agora != null && ligado ? sinalUrgente(conversa, agora) : null
-  // Ligado: o Assistente não resolve isso sozinho, então "Precisa de você" (#3300). Pausado: a conversa já é de
   // alguém; fica o rótulo ("Com Thatiane", "Você respondendo") e a linha diz o motivo, que vence o próximo passo.
   const urgente = ligado ? daFila : null
   if (daFila) linha = daFila.texto
@@ -101,7 +96,6 @@ export function resumoDoModo(conversa, pausado = false, bloqueada = false, { pod
 }
 
 // O que a barra "Quem responde esta conversa" mostra: a faixa da transferência (quem passou e por quê), a frase
-// (à vista ou só para o leitor de tela) e a pílula. Com o Assistente desligado na loja, "pausado" e "volta"
 // prometem o que não acontece. #3234 (C5): sem faixa nem frase à vista sobra só a pílula (e o Assumir), que no
 // desktop cabe no cabeçalho como selo, em vez de ocupar uma faixa de 40 px.
 // #3386 (revisão): a frase da restrição vira uma parte essencial curta e inteira ("Sem lactose", "Restrição alimentar") e o
@@ -116,20 +110,11 @@ export function partesDoAvisoDeRestricao(linha) {
 export function apresentacaoDoModo(conversa, pausado = false, bloqueada = false, { podeReabrir = true, agora = null, motivo } = {}) {
   const resumo = resumoDoModo(conversa, pausado, bloqueada, { podeReabrir, agora, motivo })
   const faixa = resumo.chave === MODOS.COM_VOCE ? faixaDaTransferencia(conversa.passagem) : null
-  const semAssistente = automaticoDesligadoNaConversa(conversa) && resumo.chave !== MODOS.ENCERRADO && resumo.chave !== MODOS.LIGADO
-  // #3318: o motivo de precisar de você vence o aviso do Assistente desligado e fica à vista.
-  const mostrarLinha = semAssistente || resumo.chave === MODOS.COM_VOCE || Boolean(resumo.precisa)
+  const mostrarLinha = resumo.chave === MODOS.COM_VOCE || Boolean(resumo.precisa)
   return {
     resumo, faixa, mostrarLinha,
-    linha: semAssistente && !resumo.precisa ? 'O Assistente está desligado.' : resumo.linha,
+    linha: resumo.linha,
     noCabecalho: !faixa && !mostrarLinha,
   }
 }
 
-// #2134: o Assistente está de fato respondendo esta conversa. Responder por cima dele são duas
-// vozes falando com o cliente, então quem escreve assume antes (convenção do Intercom e do Front).
-// Automático desligado na loja não responde ninguém: não há o que assumir.
-export function assistenteAtendendo(conversa, pausado = false, bloqueada = false) {
-  return modoDoAtendimento(conversa, pausado, bloqueada).chave === MODOS.LIGADO
-    && !automaticoDesligadoNaConversa(conversa)
-}

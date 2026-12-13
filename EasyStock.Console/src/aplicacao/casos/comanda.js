@@ -7,7 +7,6 @@ import * as acao from '../acoes'
 export const casosComanda = {
   // RN-27: grava que o canhoto daquele pedido já foi enviado para impressão.
   // Por `numero` do pedido, não por id de conversa, porque quem dispara é
-  // tanto o "Ver canhoto" manual (BlocoPedido) quanto a fila automática do
   // pagamento (FilaCanhotos), e as duas só têm o pedido em mãos. Hoje é só o
   // carimbo que evita reimprimir sozinho; quando a impressora térmica real
   // entrar, este é o caso que vira o comando pra ela.

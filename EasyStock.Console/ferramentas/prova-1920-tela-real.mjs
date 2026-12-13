@@ -92,21 +92,13 @@ confere('4  o resumo da IA não divide espaço com a frase de compras', () => {
   const cartao = fonte('features/ficha-cliente/CartaoDoCliente.jsx')
   assert.doesNotMatch(cartao, /useResumoDoCliente|resumo\.texto|resumoIa/, 'o cartão não mostra o resumo da IA')
   const bloco = fonte('features/ficha-cliente/BlocoCliente.jsx')
-  assert.match(bloco, /\{resumoIa && <section data-resumo-cliente aria-label="Resumo do assistente">/)
+  assert.match(bloco, /\{resumoIa && <section data-resumo-cliente aria-label="Resumo da ficha">/)
   assert.match(bloco, /<div><h3>Apontamentos<\/h3><p>\{resumoIa\}<\/p><\/div>/)
   assert.doesNotMatch(bloco, /comprou com a casa/)
 })
 
 // --- 5. Trilho -------------------------------------------------------------------------------------
 
-confere('5  cardápio, assistente e simulações começam depois do trilho pelo token, sem 84 px fixos', () => {
-  assert.match(fonte('features/cardapio/cardapio.module.css'), /\.painelDoBalcao \{\s*left: var\(--largura-trilho\);/)
-  assert.match(fonte('features/assistente/assistente.module.css'), /\.painelEsquerda \{ right: auto; left: calc\(var\(--largura-trilho\) \+ var\(--e-4\)\); \}/)
-  assert.match(fonte('features/simulacoes/PainelSimulacoes.module.css'), /left: var\(--largura-trilho\);/)
-  for (const css of ['features/cardapio/cardapio.module.css', 'features/assistente/assistente.module.css', 'features/simulacoes/PainelSimulacoes.module.css']) {
-    assert.doesNotMatch(fonte(css), /left: (calc\()?84px/, `${css} sem left de 84 px`)
-  }
-})
 
 // --- 6. Telefone -----------------------------------------------------------------------------------
 

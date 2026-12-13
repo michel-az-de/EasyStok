@@ -85,7 +85,7 @@ export const casosEncerramento = {
     const registros = []
     if (mensagemEnviada) {
       registros.push({
-        dir: 'out', status: 'lida', automatica: true, regra: 'encerramento', texto: textoLimpo,
+        dir: 'out', status: 'lida', regra: 'encerramento', texto: textoLimpo,
       })
     }
     if (avisoEmail) registros.push({ dir: 'sistema', texto: 'E-mail de encerramento enviado (simulado).' })
@@ -124,7 +124,6 @@ export const casosEncerramento = {
     return mapear(estado, id, () => ({
       ...comRegistros,
       estado: 'Encerrado',
-      // Resposta automática ainda "digitando" (registro 92) é deste
       // atendimento: encerrar descarta a fila, como Assumir já faz, para nada
       // sair em nome da casa depois do fechamento (registro 101).
       respostaPendente: [],
@@ -134,7 +133,6 @@ export const casosEncerramento = {
     }))
   },
 
-  // Encerramento automático por janela (decisão 46): o Provider já filtrou
   // QUAIS conversas têm a janela fechada (`conversasParaEncerrarPorJanela`,
   // dominio/janela.js); aqui só fecha cada uma, sem mensagem nenhuma (a
   // direção pede silêncio: "sem mandar mensagem") e com o desfecho que

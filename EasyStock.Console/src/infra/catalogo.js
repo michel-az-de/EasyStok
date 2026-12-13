@@ -15,8 +15,6 @@ import { semearRespostasProntas } from '../dominio/respostas.js'
 export const CANAIS = [
   {
     nome: 'WhatsApp',
-    // #2185: só este canal tem o Assistente (`Conversa.TemAgente` no servidor).
-    temAssistente: true,
     icone: 'whatsapp',
     temJanela: true,
     horasJanela: 24,
@@ -141,10 +139,8 @@ export const RESPOSTAS_RAPIDAS = [
   { cat: 'Cardápio', titulo: 'Item esgotado', texto: 'Esse hoje encerrou, produzi pouco. Posso te sugerir outra massa do cardápio?' },
   { cat: 'Entrega', titulo: 'Janelas do dia', texto: 'Qual horário fica melhor para você receber? Eu confiro as janelas de entrega de hoje e te confirmo.' },
   // Achado 5, P2 (banca 10): este texto é uma OFERTA da dona (encomenda
-  // agendada), diferente da fala automática de fora de área que o agente
   // manda sozinho (dominio/areaEntrega.js#respostaDeAreaFora, com {nome} e
   // Thatiane). Título deixa isso claro, para ela não achar que editar aqui
-  // muda o que o automático fala.
   { cat: 'Entrega', titulo: 'Fora da área, oferta de retirada', texto: 'Ainda não entrego nessa região. Se quiser, trabalho com encomenda agendada para retirada.' },
   // Item E (US-009, critério de aceite literal): "o texto é enviado já
   // preenchido com nome do cliente e dados do pedido em curso". Das 11
@@ -310,7 +306,6 @@ export const MINUTOS_CHEGADA_ENTREGADOR = 15
 export const MINUTOS_CONFERIR = 20
 
 // Restrições alimentares (seção 2, tags): decidem campanha (RN-39) e o que o
-// agente não responde sozinho (RN-52). Vêm sempre primeiro entre as tags.
 export const RESTRICOES = ['Lactose', 'Glúten', 'Celíaco', 'Vegano', 'Alergia']
 
 // Prefixos de CEP atendidos (RN-10, RN-11): mesmo grão grosseiro que a massa

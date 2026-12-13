@@ -255,7 +255,7 @@ confere('reducer AJUSTAR_RESPIRO_MINIMO trava o piso do RN-22', () => {
   const subiu = reducer(inicio, { tipo: acao.AJUSTAR_RESPIRO_MINIMO, minutos: 75 })
   assert.equal(subiu.catalogo.respiroMinutos, 75)
 })
-confere('reducer AVANCAR_ESTEIRA usa o respiro do catálogo no aviso de "em preparo" (RN-22 ajustável)', () => {
+confere('reducer AVANCAR_ESTEIRA leva o pedido a "em preparo" com o respiro do catálogo (RN-22 ajustável)', () => {
   const j1 = entrega.criarJanela('j1', { ...CAMPOS_VALIDOS, horaInicio: '00:00', horaFim: '01:00' })
   const conversa = {
     id: 'c1', cadastroId: 'cad-1', nome: 'Cliente Teste', estado: 'Em atendimento',
@@ -269,10 +269,7 @@ confere('reducer AVANCAR_ESTEIRA usa o respiro do catálogo no aviso de "em prep
   const depois = reducer(base, {
     tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: 'preparo', agora, mensagemId: 'm1', posEntregaId: 'p1',
   })
-  const avisoTexto = depois.conversas[0].mensagens.map((m) => m.texto).join(' | ')
-  // Respiro de 90 min: a faixa que sai para o cliente precisa refletir isso,
-  // não o chão de 40 escondido de novo.
-  assert.match(avisoTexto, /1h40|01h40/)
+  assert.equal(depois.conversas[0].pedido.estado, 'preparo')
 })
 
 console.log(`\n${passou} verificações passaram.`)

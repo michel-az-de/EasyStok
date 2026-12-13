@@ -51,14 +51,6 @@ caso('cartões de número: mesma altura na mesma linha, sem esticar até o maior
   assert.match(regra(hall, '.indicadores'), /align-items:\s*stretch/)
 })
 
-caso('contadores de Avisos e Lembretes ancorados no canto do ícone do trilho', () => {
-  // #2185 (R04): o contador é a Pilula contagem; o número vai no nome acessível do botão.
-  assert.match(ler('features/notificacoes/SinoDaSessao.jsx'), /<Pilula contagem=\{[^}]*total[^}]*\} tom="perigo" aria-hidden="true" data-contador-sino \/>/)
-  assert.match(ler('features/lembretes/Sininho.jsx'), /className=\{css\.badge\} data-contador-sino aria-hidden="true" \/>/)
-  const trilho = ler('componentes/Trilho.module.css')
-  assert.match(regra(trilho, '.filhos [data-contador-sino]'), /position:\s*absolute;[^}]*left:\s*calc\(50% \+ 6px\);[^}]*right:\s*auto/)
-  assert.match(regra(trilho, '.filhos [data-aparelho-desligado]'), /position:\s*absolute/)
-})
 
 caso('fechar o caixa de outro dia é a ação primária do Financeiro', () => {
   // #2512 (PR #2519, Q07) deixou um botão de fechar por vista: com o caixa de outro dia aberto, o primário

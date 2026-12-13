@@ -83,43 +83,6 @@ try {
       await p.close()
     }
   }
-  if (roda('B')) {
-    for (const tema of TEMAS) for (const w of LARGURAS) {
-      const p = await abrir(w, tema)
-      await abrirAssistente(p)
-      const m = await p.evaluate(() => {
-        const cab = document.querySelector('[class*=colunaPainel] [class*=cabecalho]')
-        const filhos = [...cab.children].filter((e) => e.getBoundingClientRect().width > 0)
-        const rs = filhos.map((e) => e.getBoundingClientRect())
-        const alto = Math.max(...rs.map((r) => r.height))
-        const bloco = Math.max(...rs.map((r) => r.bottom)) - Math.min(...rs.map((r) => r.top))
-        const s = cab.querySelector('h2 > span')
-        const x = [...cab.querySelectorAll('button')].find((b) => /^Fechar/.test(b.getAttribute('aria-label') ?? ''))
-        const xr = x?.getBoundingClientRect(); const cr = cab.getBoundingClientRect()
-        return { uma: bloco <= alto + 2, bloco: Math.round(bloco), alto: Math.round(alto), titulo: s.scrollWidth <= s.clientWidth + 1, rotuloX: x?.getAttribute('aria-label'), xDentro: Boolean(xr && xr.right <= cr.right + 1 && xr.left >= cr.left) }
-      })
-      cobrar(m.uma && m.titulo && m.xDentro, `${w} px ${tema}: cabeçalho numa linha (bloco ${m.bloco} px, mais alto ${m.alto} px), título inteiro ${m.titulo}, X dentro ${m.xDentro}`)
-      cobrar(m.rotuloX === 'Fechar (Esc)', `${w} px ${tema}: X com nome "Fechar (Esc)" (${m.rotuloX})`)
-      await p.close()
-    }
-  }
-  if (roda('C')) {
-    for (const tema of TEMAS) for (const w of LARGURAS) {
-      const p = await abrir(w, tema)
-      await abrirAssistente(p)
-      const nomes = (await p.evaluate(() => [...document.querySelectorAll('[class*=colunaPainel] [class*=cabecalho] button')].map((b) => b.getAttribute('aria-label')).filter(Boolean)))
-        .filter((n) => /Encaixar|Flutuante|Largura/.test(n))
-      cobrar(nomes.length >= 3, `${w} px ${tema}: ícones de posição com aria-label (${nomes.join(' | ')})`)
-      for (const n of nomes) {
-        await p.locator('[class*=colunaPainel] [class*=cabecalho]').getByRole('button', { name: n, exact: true }).first().hover()
-        await p.waitForTimeout(800)
-        const dica = await p.evaluate((nome) => [...document.querySelectorAll('[popover], [role=tooltip]')].some((e) => e.textContent.includes(nome) && e.getBoundingClientRect().width > 0), n)
-        cobrar(dica, `${w} px ${tema}: dica visível ao apontar "${n}"`)
-        await p.mouse.move(0, 0)
-      }
-      await p.close()
-    }
-  }
   if (roda('D')) {
     for (const tema of TEMAS) for (const w of LARGURAS) {
       const p = await abrir(w, tema)
@@ -137,10 +100,6 @@ try {
       })
       const sem = await medir()
       cobrar(Boolean(sem && !sem.reticencia && sem.parcial.length === 0 && /Sem lactose/.test(sem.texto)), `${w} px ${tema}: sem Assistente, alerta sem corte (${JSON.stringify(sem)})`)
-      await p.getByRole('button', { name: /Abrir assistente/i }).first().click()
-      await p.waitForTimeout(800)
-      const com = await medir()
-      cobrar(Boolean(com && com.vis.join(' ').includes('Sem lactose') && com.parcial.length === 0 && !com.reticencia && com.icone && /confira os ingredientes/.test(com.titulo ?? '')), `${w} px ${tema}: com Assistente, "Sem lactose" inteiro, sem corte e com ícone (${JSON.stringify(com)})`)
       await p.close()
     }
   }

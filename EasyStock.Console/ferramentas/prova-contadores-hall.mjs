@@ -43,12 +43,12 @@ const inbox = (itens, extra = {}) => ({ atendimento: { estado: 'ok', dados: { it
   console.log('ok domínio: o número da linha viva sai à parte, sem mudar o texto')
 }
 {
-  // Rostos: quem precisa de você (a mesma regra do número) e quem está com a IA; leads = conversa aberta sem cadastro.
+  // Rostos: quem precisa de você (a mesma regra do número); leads = conversa aberta sem cadastro.
   const itens = [
     conversa('a', { aguardaResposta: true, fotoUrl: '/api/clientes/c-a/foto?v=1' }),
     conversa('b', { assumidaPorUsuarioId: null, clienteId: null, contatoNome: '' }),
     conversa('c', { aguardaResposta: true }), conversa('d', { aguardaResposta: true }), conversa('e', { aguardaResposta: true }),
-    conversa('f', { situacao: 'Automatica', clienteId: null }),
+    conversa('f', { clienteId: null }),
     conversa('g', { situacao: 'Encerrada', clienteId: null }),
     conversa('h'),
   ]
@@ -57,15 +57,12 @@ const inbox = (itens, extra = {}) => ({ atendimento: { estado: 'ok', dados: { it
   assert.equal(rostos.precisa.rostos.length, 4, 'até 4 rostos')
   assert.deepEqual(rostos.precisa.rostos[0], { id: 'a', nome: 'Pessoa a', foto: '/api/clientes/c-a/foto?v=1' })
   assert.deepEqual(rostos.precisa.rostos[1], { id: 'b', nome: '', foto: null }, 'sem nome não vira telefone')
-  assert.equal(rostos.ia.total, 1)
-  assert.equal(rostos.ia.rostos[0].id, 'f')
   assert.equal(rostos.leads, 2, 'b e f estão abertas sem cadastro; g está encerrada')
   assert.equal(rostos.rotulo, ROTULO_PRECISA_DE_VOCE)
   assert.equal(rostosDoAtendimento({ atendimento: { estado: 'erro', dados: { itens } } }), null, 'falha não mostra rosto velho')
   assert.equal(rostosDoAtendimento({}), null)
   assert.equal(rostos.precisa.resto, '+1')
   assert.equal(rostos.precisa.totalTexto, '5')
-  assert.equal(rostos.ia.resto, '')
   assert.equal(rostos.leadsTexto, '2 leads sem cadastro')
   assert.equal(rostosDoAtendimento(inbox([conversa('u', { clienteId: null })])).leadsTexto, '1 lead sem cadastro')
   // Leitura parcial (mais de 1000 conversas): nenhum total dos rostos se diz exato, como a linha "N+ conversas".
@@ -76,7 +73,7 @@ const inbox = (itens, extra = {}) => ({ atendimento: { estado: 'ok', dados: { it
   // Identidade em revisão (o vínculo com o cadastro não está confirmado): o rosto não mostra a inicial do nome.
   const revisao = rostosDoAtendimento(inbox([conversa('r', { aguardaResposta: true, clienteId: null, vinculoEmRevisao: true, contatoNome: 'Nome Provável' })]))
   assert.equal(revisao.precisa.rostos[0].nome, '')
-  console.log('ok domínio: rostos de quem precisa de você e de quem está com a IA, leads sem cadastro')
+  console.log('ok domínio: rostos de quem precisa de você, leads sem cadastro')
 }
 {
   // Atalhos: Clientes e Pedidos com o número da tela de destino; falha ou 403 deixa o resumo de sempre.
@@ -111,12 +108,12 @@ mkdirSync(evidencias, { recursive: true })
 const catalogo = ['cardapio', 'producao', 'atendimento', 'cozinha', 'financeiro', 'campanhas', 'configuracoes', 'entregas', 'cadastros']
 const empresa = '11111111-1111-4111-8111-111111111111'
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
-// Seis conversas precisam de você (uma com foto, uma sem nome nem cadastro), uma está com a IA (sem cadastro).
+// Seis conversas precisam de você (uma com foto, uma sem nome nem cadastro), uma aberta sem cadastro (lead).
 const CONVERSAS = [
   conversa('a', { aguardaResposta: true, contatoNome: 'Ana Souza', fotoUrl: `/api/clientes/${empresa.replace('1111-4', '3333-4')}/foto?v=${'a'.repeat(32)}` }),
   conversa('b', { assumidaPorUsuarioId: null, clienteId: null, contatoNome: '' }),
   ...['c', 'd', 'e', 'f'].map((id) => conversa(id, { aguardaResposta: true })),
-  conversa('ia1', { situacao: 'Automatica', clienteId: null, contatoNome: 'Bruno Lima' }),
+  conversa('ia1', { clienteId: null, contatoNome: 'Bruno Lima' }),
   conversa('h'),
 ]
 const TOTAIS = { todos: 38, lead: 12, recompra: 2 }
@@ -194,10 +191,9 @@ try {
     await rostos.locator('img[alt="Foto de Ana Souza"]').waitFor()
     assert.match(await rostos.innerText(), /Precisa de você/)
     assert.match(await rostos.innerText(), /\+2/)
-    assert.match(await rostos.innerText(), /Com a IA/)
     assert.match(await rostos.innerText(), /2 leads sem cadastro/)
     assert.equal(await rostos.locator('img').count(), 1, 'só a conversa com foto mostra foto')
-    assert.equal(await rostos.locator('[class*="inicial"]').count(), 4, 'os outros 4 rostos mostram a inicial (ou o ícone, sem nome)')
+    assert.equal(await rostos.locator('[class*="inicial"]').count(), 3, 'os outros 3 rostos mostram a inicial (ou o ícone, sem nome)')
     assert.doesNotMatch(await atendimento.innerText(), /\+55|900000/, 'telefone nunca aparece no Início')
     assert.equal(await rostos.locator('a, button').count(), 0, 'rosto não é link nem botão')
     assert.equal(await page.locator('[data-rostos] [aria-hidden="true"] img').count(), 1, 'a pilha de rostos fica fora do leitor de tela')

@@ -16,7 +16,7 @@
 //   e. menu de opcoes fora do `MenuDeAcoes` (#2185): icone de reticencias ou o rotulo
 //      "Mais acoes" em outro componente. Eram 7 implementacoes, 5 rotulos e 3 icones.
 //   f. vocabulario do Atendimento (#2185, R07 e R08): quem responde sozinho e o "Assistente"
-//      (nao "automatico", nem "agente") e o fim da conversa e "Concluir conversa", "Concluida",
+//      (nao "atencao", nem "agente") e o fim da conversa e "Concluir conversa", "Concluida",
 //      "Concluidas" (nao "Encerrada", nem "Encerrar atendimento"). "Automaticas" no plural e o
 //      modulo de regras e continua valendo. Conta texto visivel (JSX, atributos e literais) nas
 //      pastas e arquivos da tela; identificador, rota e chave de dado nao contam.
@@ -85,10 +85,10 @@ const TOKENS = 'estilos/tokens.css'
 // escreve o texto delas. Gestao, Automaticas, Hall e Ajuda falam de regra, nao de quem responde.
 const PASTAS_DO_VOCABULARIO = [
   'features/atendimento', 'features/caixa-de-entrada', 'features/ficha-cliente', 'features/encerramento',
-  'features/agente', 'features/assistente', 'features/lembretes', 'features/notas',
+  'features/agente', 'features/lembretes', 'features/notas',
 ]
 const ARQUIVOS_DO_VOCABULARIO = [
-  'dominio/conversa.js', 'dominio/linhaDoBalcao.js', 'dominio/automatico.js', 'dominio/agente.js',
+  'dominio/conversa.js', 'dominio/linhaDoBalcao.js', 'dominio/atencao.js', 'dominio/agente.js',
   'dominio/captura.js', 'dominio/mensagem.js', 'dominio/motivoDeEscalada.js', 'dominio/resumoAtendimento.js',
   'dominio/resumoDoModo.js', 'dominio/janela.js', 'dominio/simulacoes.js', 'dominio/acoesDaConversa.js',
   'aplicacao/casos/atendimentoLocal.js', 'aplicacao/api/encerramentoEMidia.js',
@@ -484,7 +484,7 @@ function contarRaiosForaDoToken(estilos) {
 
 // --- m. elevacao e borda das camadas ---------------------------------------------------------
 
-const CAMADAS_FLUTUANTES = ['features/assistente/', 'features/lembretes/']
+const CAMADAS_FLUTUANTES = ['features/lembretes/']
 
 function contarCamadasComBordaOuSombraPequena(estilos) {
   const faltas = []

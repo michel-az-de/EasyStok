@@ -317,8 +317,7 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
             </div>}
           </DragOverlay>
         </DndContext>}
-        {!buscando && !organizar && fonteApi && <MesaDoDia fontes={fontes} idsDoPulso={idsDoPulso} verPedidos={verPedidos}
-          assistente={permite('atendimento')} movimentos={preferencia.movimentos} aoTentarDeNovo={atualizarPulso} />}
+        {!buscando && !organizar && fonteApi && <MesaDoDia fontes={fontes} verPedidos={verPedidos} aoTentarDeNovo={atualizarPulso} />}
         {!buscando && !organizar && todos.length > 0 && <div className={css.rodapeHall}>
           {anterior && <Botao variante="texto" onClick={() => desfazer(ajustarRef)}>Desfazer</Botao>}
           <Botao ref={ajustarRef} variante="texto" onClick={() => setPersonalizando(true)}><MarcaIcone nome="configuracoes" tamanho={20} />Ajustar tela inicial</Botao>

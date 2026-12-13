@@ -1,5 +1,3 @@
-// Extensão .js: este arquivo é alcançado por agente.js, que o Node carrega
-// direto (ferramentas/avaliar-agente.mjs), e o ESM do Node não resolve
 // caminho sem extensão.
 import { horaMono, noDiaDaLojaAs } from './formato.js'
 import { itemPorSku } from './cardapio.js'
@@ -57,7 +55,6 @@ export const RESPIRO_MINUTOS = 40
 
 // Terceiro parâmetro OPCIONAL (rodada 13, issue #42): quem já chama esta
 // função sem o terceiro argumento continua com o chão do RN-22 (40 min),
-// ninguém quebra. Quem tem o catálogo em mãos (reducer, agente) pode passar
 // `catalogo.respiroMinutos` para refletir o que a Thati ajustou na tela de
 // Janelas, sempre `>= RESPIRO_MINIMO_RN22` (mais abaixo): regra escrita não
 // desce, só pode subir.

@@ -1,6 +1,6 @@
 import * as acao from './acoes'
 import {
-  CONFIRMACAO_RECUSADA, abrirConversaDoCliente, apagarMensagem, assumir, buscarConversaPorId, consultarLinkCardapio, encerrar, enviarTexto, gerarLinkCardapio, liberarAutomatico, listarAtendentes,
+  CONFIRMACAO_RECUSADA, abrirConversaDoCliente, apagarMensagem, assumir, buscarConversaPorId, consultarLinkCardapio, encerrar, enviarTexto, gerarLinkCardapio, listarAtendentes,
   listarNaoEntregues, marcarLida, reabrir, reagirMensagem, reenviarMensagem, transferir,
 } from '../infra/api/conversasApi'
 import { conversaDaApi, mensagemDaApi, naoEntregueDaApi, situacaoConversaDaApi } from '../infra/api/traducaoConversas'
@@ -13,10 +13,7 @@ import { canalDaConversa } from '../dominio/canal'
 import { aplicarVinculoConfirmado } from '../dominio/vinculoCliente'
 import { criarAcoesExpedienteApi } from './api/expediente'
 import { criarAcoesCaixaApi } from './api/caixa'
-import { criarAcoesLembretesApi } from './api/lembretes'
 import { criarAcoesConfiguracaoApi } from './api/configuracao'
-import { criarAcoesAssistenteApi } from './api/assistente'
-import { criarAcoesAgenteApi } from './api/agente'
 import { criarAcoesConsentimentosApi } from './api/consentimentos'
 import { criarAcoesOcorrenciasApi } from './api/ocorrencias'
 import { criarAcoesComandaApi } from './api/comanda'
@@ -24,6 +21,7 @@ import { criarAcoesClienteApi, precisaLerFicha } from './api/cliente'
 import { criarAcoesEncerramentoEMidiaApi } from './api/encerramentoEMidia'
 import { criarAcoesRespostasApi } from './api/respostas'
 import { criarAcoesTagsApi } from './api/tags'
+import { criarAcoesLembretesApi } from './api/lembretes'
 import { criarAcoesLoteApi } from './api/lote'
 import { criarAcoesCardapioApi } from './api/cardapio'
 import { criarAcoesMensagensProgramadasApi } from './api/mensagensProgramadas'
@@ -64,7 +62,6 @@ const falhaDoEnvio = (id, mensagemId, erro) => ({
 })
 
 // Modo API (F01, F02, F03, F06, #1276, #1420, #1424): as ações que a caixa de entrada, o expediente, a
-// configuração, o assistente, a sugestão do agente, os avisos da Ficha, a comanda (pedido e cobrança), o cadastro do
 // cliente, o encerramento, a foto e a mensagem programada já ligam passam a valer no EasyStok.
 // O despacho local vem antes, para a tela responder na hora; a próxima sincronização
 // traz o estado do servidor. As ações ainda não ligadas (lista única em
@@ -124,16 +121,13 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
     fecharAvisoApi: ({ fixo = false } = {}) => despachar({ tipo: acao.FECHAR_AVISO_API, fixo }),
     ...criarAcoesExpedienteApi({ despachar, estadoRef }),
     ...criarAcoesCaixaApi(),
-    ...criarAcoesLembretesApi({ despachar }),
     ...criarAcoesConfiguracaoApi(),
-    ...criarAcoesAssistenteApi(),
-    ...criarAcoesAgenteApi({ despachar, estadoRef }),
     ...criarAcoesConsentimentosApi(),
     ...criarAcoesOcorrenciasApi(),
     ...criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnviar: assumirDaConversa.antesDeEnviar }),
     ...clienteApi,
-    // #1441: respostas prontas, automáticas e tags do cliente.
     ...criarAcoesRespostasApi({ despachar, estadoRef }),
+    ...criarAcoesLembretesApi({ despachar }),
     ...criarAcoesTagsApi({ despachar, estadoRef }),
     // #1241: lote de papel no EasyStok.
     ...criarAcoesLoteApi({ despachar, estadoRef }),
@@ -144,7 +138,6 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
     // #2005 (console-09): "Ver mensagens anteriores" no topo do fio.
     ...criarAcoesMensagensAnterioresApi({ despachar, estadoRef }),
     enviar: (id, texto, opcoes = {}) => {
-      // #1287: texto vazio a API recusa (400); modelo e automática ainda não têm endpoint.
       if (!texto?.trim()) return false
       if (opcoes.modelo) {
         despachar({ tipo: acao.AVISO_API, mensagem: 'Escolha o modelo e preencha os parâmetros em Modelos aprovados.' })
@@ -162,7 +155,6 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
         return false
       }
       if (envioRecusado(id)) return false
-      // #2185 (F12): cardápio, Assistente e campo assumem antes de falar; sem o que assumir, sai na hora.
       return assumirDaConversa.antesDeEnviar(id, () => {
         let mensagemId = proximoId('msg')
         let chaveEnvio
@@ -245,7 +237,6 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
       return selecionar(id, resumo, { reter: true })
     },
     assumirAtendimento: assumirDaConversa.assumir,
-    devolverAutomatico: (id) => confirmarResponsavel(id, liberarAutomatico),
     // #1239: "Passar para…" do cabeçalho da conversa. A resposta é a situação nova (outro dono);
     // a recusa (destino que não atende, conversa mudou) volta como `{ erro }` para o modal.
     transferirConversa: (id, paraUsuarioId) => transferir(id, paraUsuarioId)

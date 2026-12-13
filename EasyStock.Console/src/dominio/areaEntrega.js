@@ -9,7 +9,6 @@
 // quem chama pega a lista em `catalogo.prefixosCepAtendidos`
 // (infra/repositorioCatalogo.js).
 //
-// Chamado por dominio/agente.js (uma chamada, não reescrita) e por quem for
 // tratar o evento "mensagem do cliente chegou" (Simular): `situacaoDoCep`
 // aceita tanto um CEP cru quanto o texto livre da mensagem ou do endereço
 // capturado, porque as duas origens chegam assim na conversa.
@@ -69,14 +68,12 @@ export function faixasDeDistancia(textoOuCep, prefixos = []) {
 export const foraDaArea = (situacao) => situacao === SITUACOES.FORA || situacao === SITUACOES.LIMITE
 
 // RN-10: resposta imediata, na hora, perguntando se o lead quer seguir mesmo
-// assim. Curta de propósito: é a fala do automático, não um comunicado.
 export function respostaDeAreaFora(nome) {
   return `Oi ${nome}! Essa região ainda não é atendida por aqui. `
     + 'Quer que eu veja com a Thatiane se dá uma exceção mesmo assim?'
 }
 
 // RN-11: pistas de que o lead insistiu depois do aviso. Lista curta e aberta,
-// mesmo espírito das pistas de dominio/agente.js: não tenta cobrir toda
 // insistência do português, cobre a mais comum.
 const PISTAS_DE_INSISTENCIA = [
   'mesmo assim', 'quero mesmo', 'continua', 'sim, quero', 'pode seguir', 'insisto', 'sem problema', 'vamos sim',
@@ -88,7 +85,6 @@ export const insistiuMesmoForaDaArea = (texto) =>
   PISTAS_DE_INSISTENCIA.some((p) => String(texto ?? '').toLowerCase().includes(p))
 
 // Verdadeiro só quando: (1) alguma fala anterior do cliente já tinha CEP fora
-// ou no limite, e o automático já avisou disso, e (2) a fala mais nova é
 // insistência, não um CEP novo. Sem isto, qualquer "mesmo assim" solto
 // escalaria para a dona.
 export function precisaEscalarPorArea(conversa, prefixos = []) {
@@ -103,7 +99,6 @@ export function precisaEscalarPorArea(conversa, prefixos = []) {
 // UC-02: as três ações de um toque da dona na ficha, e o motivo que cada uma
 // grava no cadastro do lead. Nota interna (RN-08 não se aplica: nunca chega
 // ao cliente), então o texto aqui é para Thatiane reler depois, não para o
-// automático repetir.
 export const DECISOES_DE_EXCECAO = {
   LIBERAR: 'liberar',
   ENCOMENDA_AGENDADA: 'encomenda-agendada',

@@ -35,7 +35,7 @@ registerHooks({
 })
 
 const { resumoDoModo } = await import('../src/dominio/resumoDoModo.js')
-const automatico = await import('../src/dominio/automatico.js')
+const automatico = await import('../src/dominio/atencao.js')
 const { motivoDePrecisar, PAUSA_POR_OUTRO } = automatico
 const { AUTOMATICO_DESLIGADO } = await import('../src/dominio/motivoDeEscalada.js')
 const { BarraModo } = await import('../src/features/atendimento/BarraModo.jsx')

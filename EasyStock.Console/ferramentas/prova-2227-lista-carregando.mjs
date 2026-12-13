@@ -68,7 +68,7 @@ const conversa = {
 function balcao({ estado, conversas = [], fonteApi = true }) {
   const valor = {
     conversas, visiveis: conversas, encerradasDoBalcao: [], bloqueadasDoBalcao: [], selecionadaId: null, filtros,
-    agora: AGORA, automaticoPausado: {}, aberta: true, horarioDaLoja: null, pagamentosNaoVistos: new Set(),
+    agora: AGORA, assumidas: {}, aberta: true, horarioDaLoja: null, pagamentosNaoVistos: new Set(),
     fonteApi, sincronizacao: { estado, mensagem: null, aviso: null }, sessao: { usuario: { id: 'u1', nome: 'Felipe' } },
   }
   const acoes = { mudarFiltro() {}, selecionar() {}, listarNaoEntregues: async () => [], reenviar: async () => {} }

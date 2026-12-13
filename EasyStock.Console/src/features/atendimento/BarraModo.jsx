@@ -12,7 +12,6 @@ import css from './atendimento.module.css'
 // da conversa (RN-04, D4). O que cada estado oferece vem de `acoesDaConversa`; Devolver e Concluir
 // moram no menu ⋮ do cabeçalho (#2185: a faixa tinha um segundo menu para a mesma conversa).
 //
-// #2232 (A2): quando o Assistente passou a conversa, a faixa diz quem passou, por quê e quando, em
 // vez da pílula "Passou para você". #2232 (A4): o Assumir é "Assumir conversa".
 // O motivo da passagem fica à vista: "Passou para você" sem dizer "alergia a camarão" obrigava a
 // procurar o porquê. A frase dos outros estados repetia a pílula e fica para o leitor de tela e o
@@ -20,7 +19,7 @@ import css from './atendimento.module.css'
 //
 // #3234 (C5): `noCabecalho` é o selo no cabeçalho (desktop, só a pílula e o Assumir). O Assumir em andamento
 // vem do painel (`assumirSemRepetir`), porque a barra remonta ao mudar de lugar.
-export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, acoes, aoAssumir, aoDevolver, assumirSemRepetir, noCabecalho = false }) {
+export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = true, agora = null, motivo, acoes, aoAssumir, assumirSemRepetir, noCabecalho = false }) {
   const [confirmando, setConfirmando] = useState(null)
   const proprio = useAssumirSemRepetir()
   const { assumindo, assumir: assumirUmaVez } = assumirSemRepetir ?? proprio
@@ -82,10 +81,6 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
           >
             Assumir conversa <kbd className={css.teclaNoBotao} aria-hidden="true">A</kbd>
           </Botao>
-        )}
-        {/* #3374 (r2 P1-3): assumida, a volta fica à vista onde estava o Assumir (o ⋮ segue com o mesmo item). */}
-        {!acoes.assumir && acoes.devolver && aoDevolver && (
-          <Botao className={css.modoAssumir} aria-haspopup="dialog" onClick={aoDevolver}>Devolver ao Assistente</Botao>
         )}
       </div>
 

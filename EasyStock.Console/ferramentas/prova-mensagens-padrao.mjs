@@ -98,7 +98,7 @@ function CenaConversa() {
     },
   }), [])
   const estado = {
-    selecionada: conversa, visiveis: [conversa], agora, automaticoPausado: { c1: false },
+    selecionada: conversa, visiveis: [conversa], agora, assumidas: { c1: false },
     rascunho: '', escritaDeFora: 0, fonteApi: true,
   }
   const cat = { janelas: [], canais: CANAIS, respostasProntas: [], cardapio: [], linhas: [], adicionais: [] }

@@ -223,7 +223,6 @@ export function valorSugeridoParaBaixa(pedido) {
 // Cancelamento do pedido (24/09/2026, bug do dono: cancelar com a cobrança
 // vencida não fazia o relógio sumir). Fecha só a cobrança que AINDA NÃO foi
 // paga: dinheiro que já entrou não sai daqui, sai por estorno explícito, com
-// motivo (decisão 28, "não é automático, alguém tem que entrar e ver"). Sem
 // isto, `situacaoDaCobranca` seguia lendo `expiraEm`/`pagaEm` de uma cobrança
 // cujo pedido já morreu, e toda tela que lê a situação (ficha, Balcão)
 // continuava mostrando o relógio, a marca "Cobrança vencida" ou os botões de

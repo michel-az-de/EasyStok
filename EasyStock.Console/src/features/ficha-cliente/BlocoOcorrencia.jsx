@@ -20,7 +20,6 @@ const SITUACAO_DA_OCORRENCIA = {
 
 // Bloco da ocorrência (UC-06, RN-34 a RN-38): o que o cliente disse, com o
 // histórico completo, e as ações que a dona tem daqui. A abertura é
-// automática (US-049), então este bloco só aparece quando ela já existe;
 // nenhum botão aqui cria ocorrência, só avança ou fecha a que já está aberta.
 //
 // "Confirmar reembolso" (rodada 10, item P1.5/"o que falta construir" 4,

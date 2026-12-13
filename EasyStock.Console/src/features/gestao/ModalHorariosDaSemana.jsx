@@ -2,10 +2,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
 import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
 import { Botao } from '../../componentes/Botao'
+import { CampoTexto } from '../../componentes/Campo'
 import { Modal } from '../../componentes/Modal'
 import { DIAS_DA_SEMANA, chaveDoDiaNaLoja } from '../../dominio/funcionamento'
-import { DiaDeFuncionamento } from './ModalAutomacoes'
-import css from './automacoes.module.css'
+import css from './horariosDaSemana.module.css'
 
 const mesmosHorarios = (a, b) => DIAS_DA_SEMANA.every(({ chave }) => {
   const dia = a?.[chave], salvo = b?.[chave]
@@ -120,3 +120,46 @@ export function ModalHorariosDaSemana({ aoFechar }) {
     </form>
   </Modal>
 }
+
+export function DiaDeFuncionamento({ dia, valor, aoEditar, hoje, obrigatorio = false }) {
+  return (
+    <li className={`${css.diaFuncionamento} ${hoje ? css.diaFuncionamentoHoje : ''}`}>
+      <strong>{dia.rotulo}</strong>
+      {hoje && <span className={css.marcaHoje}>Hoje</span>}
+      <label className={css.chave}>
+        <input
+          type="checkbox"
+          aria-label={`${dia.rotulo}, abre neste dia`}
+          checked={!valor.fechado}
+          onChange={(e) => aoEditar({
+            fechado: !e.target.checked,
+            ...(e.target.checked && !valor.abre ? { abre: '08:00', fecha: '18:00' } : {}),
+          })}
+        />
+        Abre neste dia
+      </label>
+      {valor.fechado && <span className={css.diaFechado}>Fechado</span>}
+      {!valor.fechado && (
+        <span className={css.horariosDoDia}>
+          <CampoTexto
+            rotulo={`Abre, ${dia.rotulo}`}
+            rotuloOculto
+            tipo="time"
+            required={obrigatorio}
+            value={valor.abre ?? ''}
+            onChange={(e) => aoEditar({ abre: e.target.value })}
+          />
+          <CampoTexto
+            rotulo={`Fecha, ${dia.rotulo}`}
+            rotuloOculto
+            tipo="time"
+            required={obrigatorio}
+            value={valor.fecha ?? ''}
+            onChange={(e) => aoEditar({ fecha: e.target.value })}
+          />
+        </span>
+      )}
+    </li>
+  )
+}
+

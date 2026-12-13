@@ -1,6 +1,5 @@
 // #1808: explicação curta de cada controle da lista de Itens e a dica estática do prato. Os códigos
 // de pendência vêm do servidor (CardapioItem.PendenciasDeApresentacao); o texto espelha a dica
-// estática do AssistenteDoCardapioUseCase, que é o que a IA devolve quando não está configurada.
 export const DESCRICAO_MINIMA = 40
 
 const TEXTO_DA_PENDENCIA = {
@@ -49,7 +48,7 @@ export const EXPLICACAO_DOS_CONTROLES = {
   hoje: 'Ligado, o prato pode ser oferecido hoje. Desligado, só volta quando você religar.',
   noSite: 'Controla se o cliente vê o prato no site. Oculto continua no cadastro.',
   arquivar: 'Tira o prato do cardápio sem apagar. Você pode repor depois.',
-  validar: 'Libera o prato novo para o assistente oferecer aos clientes.',
+  validar: 'Libera o prato novo para aparecer no cardápio dos clientes.',
   ordem: 'Sobe ou desce o prato na ordem do cardápio do site.',
   foto: 'Abre a ficha do prato na parte da foto para adicionar ou trocar.',
   editar: 'Abre a ficha do prato: nome, preço, porções, categoria e descrição.',

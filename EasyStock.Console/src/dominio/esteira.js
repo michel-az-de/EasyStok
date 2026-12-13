@@ -74,7 +74,6 @@ export function avisoDoPasso(id, contexto) {
   }
   const precisaDeNome = passo.mensagem.includes('{entregador}')
   const nome = nomeParaMensagem(contexto.entregador)
-  // Sem entregador resolvido, nenhum aviso automático sai: o texto fixo
   // "motoboy da casa" mentia sempre, e um "{entregador}" sem preencher
   // mentiria do mesmo jeito (US-040, achado 67).
   if (precisaDeNome && !nome) return null
@@ -91,7 +90,6 @@ export const proximoPasso = (atual) => PASSOS[indiceDoPasso(atual) + 1] ?? null
 // propósito: registra um fato físico de pedido que já saiu, e recusar só
 // deixaria a esteira mentindo sobre onde o pedido está. `bloqueado` chega
 // de fora (`dominio/conversa.js: estaBloqueada`): importar conversa.js aqui
-// fecharia o ciclo esteira -> conversa -> automatico -> cozinha -> esteira.
 const PASSOS_TRAVADOS_POR_BLOQUEIO = new Set(['preparo', 'embalado', 'entrega'])
 
 export const MOTIVO_CLIENTE_BLOQUEADO = 'Cliente bloqueado: a gerência desbloqueia na ficha.'

@@ -5,26 +5,17 @@ import { ContextoAcoes, ContextoCatalogo, ContextoEstado } from './contextos'
 import { carregarConversas } from '../infra/repositorioConversas'
 import { proximoId } from '../infra/numeracao'
 import { carregarCatalogo } from '../infra/repositorioCatalogo'
-import { pedirSugestao } from '../infra/conexaoAgente'
 import { avisoJaEstaNaTela } from '../dominio/aviso'
-import { REGRAS_PADRAO } from '../dominio/automacao'
 import { FUNCIONAMENTO_PADRAO, estaAberta } from '../dominio/funcionamento'
-import {
-  ACOES, acaoSugerida, classificarIntencao, confiancaDe, itensSemSaldoCitados,
-  montarPrompt, rascunhoSugerido,
-} from '../dominio/agente'
-import { montarPromptLivre } from '../dominio/assistente'
 import { historicoComPedidoVivo } from '../dominio/cliente'
 import {
   conversasBloqueadasDoBalcao, conversasDoBalcao, conversasDoCliente, conversasEncerradasDoBalcao, ordenarBalcao, proximaDaFila,
 } from '../dominio/conversa'
 import { conversasParaEncerrarPorJanela } from '../dominio/janela'
-import { ocupacaoDeHoje } from '../dominio/entrega'
-import { EVENTOS_DE_SOM, motivoDaPassagem } from '../dominio/automatico'
-import { precisaEscalarPorArea } from '../dominio/areaEntrega'
+import { EVENTOS_DE_SOM } from '../dominio/atencao'
+import { lembretesAutomaticos, listaDeLembretes } from '../dominio/lembrete'
 import { entregaPassouDoPrazo, ocorrenciaAberta, ORIGENS_OCORRENCIA } from '../dominio/ocorrencia'
 import { pedirPermissaoDeNotificacao, permissaoDeNotificacao } from '../infra/notificacaoNavegador'
-import { lembretesAutomaticos, listaDeLembretes } from '../dominio/lembrete'
 import { useAvisoSonoro } from './useAvisoSonoro'
 import { useFilaDeAvisos } from './useFilaDeAvisos'
 import { semOPagamentoDaAberta } from './pagamentosNaoVistos'
@@ -38,8 +29,8 @@ import { comApi } from './acoesApi'
 import { assinarMudancaNoCliente } from './mudancasDoCliente'
 import { criarAcoes } from './criarAcoes'
 import { useSincronizacaoApi } from './useSincronizacaoApi'
-import { precisaLerFicha } from './api/cliente'
 import { useLembretesApi } from './useLembretesApi'
+import { precisaLerFicha } from './api/cliente'
 import { gravarRascunhos, lerRascunhos } from '../infra/api/rascunhosDaSessao'
 import { comRascunhoDoCampo } from './rascunhoLocal'
 import { comandasLocaisDaVisita, restaurarComandasDaVisita } from './comandasDaVisita'
@@ -50,8 +41,6 @@ const carregar = () => ({
   catalogo: FONTE_API ? { ...carregarCatalogo(), respostasProntas: [] } : { ...carregarCatalogo(), entregadores: demonstracao.ENTREGADORES_CADASTRADOS },
   // #2391: cupons, recompensas e entregadores de exemplo são da demonstração; produção nasce vazia.
   fidelidadeSemente: demonstracao?.FIDELIDADE_SEMENTE,
-  // #1441: no modo API as automáticas chegam do EasyStok; até lá, nenhuma (não as da demonstração).
-  regras: FONTE_API ? [] : REGRAS_PADRAO,
   funcionamento: FUNCIONAMENTO_PADRAO,
   // Integração 48, decisão do gerente: a massa nasce com a loja ABERTA pela
   // Thatiane, no modo manual, coerente com os pedidos em preparo do dia. Sem
@@ -59,7 +48,6 @@ const carregar = () => ({
   // conversas saíam de "Precisa de você". Fechar é um toque no topo.
   // No modo API (F02) quem manda é o expediente da API; até ele chegar, segue o horário.
   lojaAberta: FONTE_API ? null : true,
-  modoAgente: 'simulado',
   // Chave "Som da cozinha" (US-010): lembra a escolha entre uma visita e
   // outra, guardada em infra/preferenciaSom.js.
   som: lerPreferenciaSom(),
@@ -76,8 +64,6 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
     // Modo API (F02): mensagens do expediente (S40); horário e controle vivem em
     // `funcionamento` e `lojaAberta`, os mesmos do modo demonstração.
     expediente: { carregado: false, mensagemForaDoHorario: '', mensagemLojaFechada: '' },
-    // #1474: carregando, ok ou erro das automáticas da API, para a tela não confundir com vazio.
-    cargaDasRegras: { estado: FONTE_API ? 'carregando' : 'ok', mensagem: null },
     // F07, item 6: o rascunho de antes do 401 volta depois do novo login.
     ...(FONTE_API ? { rascunhos: lerRascunhosDaVisita?.() ?? lerRascunhos(sessao), filtros: { ...inicial.filtros, ...lerFiltrosDaVisita?.() } } : {}),
   } })
@@ -162,82 +148,6 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
   }, [])
   useEffect(() => { canalPrincipalRef.current?.mandarEstado() }, [estado])
 
-  const consultarAgente = useCallback(async (id) => {
-    const atual = estadoRef.current
-    const conversa = atual.conversas.find((c) => c.id === id)
-    if (!conversa) return
-    despachar({ tipo: acao.AGENTE_PEDINDO, id })
-    const leitura = classificarIntencao(conversa)
-    // A ocupação das janelas é CONTADA dos pedidos aqui, uma vez, e entregue ao
-    // agente. Sem isto ele lia o `ocupadas` fixo do catálogo e oferecia janela
-    // que o painel de entregas mostrava cheia. Rodada 13 (issue #42, UC-03 E1):
-    // `ocupacaoDeHoje` também esconde janela pausada/fora do dia e, com o
-    // cardápio em mãos, aplica a proposta Q2 de capacidade por linha.
-    const ocupacoes = ocupacaoDeHoje(
-      atual.catalogo.janelas, atual.conversas, agoraRef.current, conversa.pedido?.janela ?? null,
-      atual.catalogo.cardapio,
-    )
-    try {
-      const sugestao = await pedirSugestao({
-        modo: atual.modoAgente,
-        prompt: montarPrompt(conversa, atual.catalogo, ocupacoes),
-        rascunho: rascunhoSugerido(leitura, conversa, atual.catalogo, ocupacoes, agoraRef.current),
-        acao: acaoSugerida(leitura, conversa, atual.catalogo),
-        intencao: leitura.intencao,
-        confianca: confiancaDe(leitura),
-      })
-      despachar({ tipo: acao.AGENTE_RESPONDEU, id, sugestao })
-      // Devolveu para a dona: a conversa ganha a marca "Precisa de você" com o
-      // motivo, e o lembrete de resposta nasce a partir dela.
-      if (sugestao.acao === ACOES.PASSAR_PARA_DONA) {
-        despachar({
-          tipo: acao.PASSAR_PARA_DONA,
-          id,
-          agora: agoraRef.current,
-          motivo: motivoDaPassagem(
-            leitura.intencao.chave,
-            itensSemSaldoCitados(conversa, atual.catalogo),
-            precisaEscalarPorArea(conversa),
-            leitura.pedidoParaDona?.texto,
-          ),
-        })
-      }
-      // US-049/RN-35: abertura automática da ocorrência, não um botão. Só
-      // para pedido já entregue (UC-06, pré-condição) e só uma vez por pedido.
-      if (leitura.reclamacaoDeProduto && conversa.pedido?.estado === 'entregue'
-        && !ocorrenciaAberta(conversa.pedido?.ocorrencia)) {
-        despachar({
-          tipo: acao.ABRIR_OCORRENCIA,
-          id,
-          agora: agoraRef.current,
-          ocorrenciaId: proximoId('ocorrencia'),
-          relatoCliente: leitura.trecho,
-        })
-      }
-    } catch (erro) {
-      despachar({ tipo: acao.AGENTE_FALHOU, id, erro: erro.message })
-    }
-  }, [])
-
-  // Balão do assistente (rodada 7): pergunta livre da Thatiane, sempre pela IA
-  // de verdade (`modo: 'cli'`, nunca o simulado do dev), com o contexto da
-  // conversa no prompt. Sem `despachar`: a tela guarda a troca sozinha, não
-  // faz sentido no estado global (não é rascunho, não é mensagem enviada).
-  // O erro sobe cru para quem chamou; `remoto` (infra/conexaoAgente.js) já
-  // devolve mensagem clara quando o servidor local não responde.
-  const perguntarAssistente = useCallback(async (pergunta, conversa, historicoDoCliente) => {
-    const resposta = await pedirSugestao({
-      modo: 'cli',
-      prompt: montarPromptLivre(pergunta, conversa, historicoDoCliente),
-      intencao: null,
-      confianca: null,
-    })
-    return resposta.texto
-  }, [])
-
-  // Item 6 (rodada 10): permissão de notificação do navegador. Estado do
-  // Provider, não do reducer: `Notification.permission` não é dado do
-  // atendimento, e a promessa do pedido resolve fora do fluxo de ações.
   const [permissaoNotificacao, setPermissaoNotificacao] = useState(() => permissaoDeNotificacao())
   useEffect(() => {
     // #2393: a dona pode reativar a permissão pelo cadeado do navegador; relê na volta de foco.
@@ -250,11 +160,10 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
   }, [])
 
   const acoes = useMemo(() => criarAcoes({
-    despachar, agoraRef, estadoRef, pendentes, consultarAgente, perguntarAssistente, pedirNotificacaoDoNavegador,
+    despachar, agoraRef, estadoRef, pendentes, pedirNotificacaoDoNavegador,
     guardarRascunhoJa,
-  }), [consultarAgente, perguntarAssistente, pedirNotificacaoDoNavegador, guardarRascunhoJa])
+  }), [pedirNotificacaoDoNavegador, guardarRascunhoJa])
 
-  // Item 7 (Sininho revê o que soou enquanto ela estava fora) e item 2 (selo
   // "novo, não visto" do pagamento, independente do prazo de 10 min do sinal
   // verde). Estado local do Provider, não do reducer: nenhuma das duas
   // precisa viajar pelo canal entre janelas (rodada 10, fronteira da 82).
@@ -266,14 +175,13 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
   // Som da cozinha (D6, US-010). O timbre de cada evento mora em
   // infra/som.js; aqui só o QUANDO, por diferença de estado. Rodada 10:
   // `janelas` liga o motivo "pedido atrasado" (achado 3); `aoTocar` alimenta
-  // o registro de sons recentes do Sininho (achado 7, item 7) e a marca de
   // "pagamento não visto" independente do sinal verde (item 2).
   // #1807: o mesmo aviso que toca também aparece na tela e, com a aba
   // escondida, no navegador (`useFilaDeAvisos`, montado só aqui).
   const filaDeAvisos = useFilaDeAvisos()
   useAvisoSonoro({
     conversas: estado.conversas, som: estado.som, agora: agoraEfetivo, aberta, expediente: horarioDaLoja,
-    automaticoPausado: estado.automaticoPausado,
+    assumidas: estado.assumidas,
     janelas: estado.catalogo.janelas,
     aoAvisar: (aviso) => {
       if (avisoJaEstaNaTela(aviso, { selecionadaId: estado.selecionadaId, painelNaTela: painelDaConversaNaTela, abaVisivel: document.visibilityState !== 'hidden' })) return
@@ -307,7 +215,7 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
   // O navegador bloqueia áudio até o primeiro gesto na página. Um clique ou
   // toque em qualquer lugar (o Provider envolve a tela inteira) tenta
   // destravar; enquanto não destravar, `audioBloqueado` liga o aviso de uma
-  // linha no ModalAutomacoes, que some assim que o gesto vale.
+  // linha, que some assim que o gesto vale.
   const [audioBloqueado, setAudioBloqueado] = useState(() => !audioDestravado())
   useEffect(() => {
     if (!audioBloqueado) return
@@ -332,7 +240,6 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
     })
   }, [conversasAgora, agoraEfetivo])
 
-  // Encerramento automático por janela (decisão 46, "Encerrar" v2): mesmo
   // gatilho de tempo do efeito acima, para a mesma regra de 24h que já
   // bloqueia o composer. Só despacha quando existe alguma conversa para
   // fechar, para não repintar a cada volta do relógio sem motivo.
@@ -378,7 +285,6 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
   // Modo API (F02): o expediente vem da API uma vez ao entrar; depois, a cada gravação.
   useEffect(() => {
     if (FONTE_API && atendimentoAtivo) acoesAtivas.recarregarExpediente()
-    // #1441: respostas prontas e automáticas também vêm do EasyStok ao entrar.
     if (FONTE_API && atendimentoAtivo) acoesAtivas.recarregarRespostas()
   }, [acoesAtivas, atendimentoAtivo])
   useEffect(() => () => acoesAtivas.cancelarHorarioPendente?.(), [acoesAtivas])
@@ -408,14 +314,11 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
       conversas: estado.conversas,
       selecionadaId: estado.selecionadaId,
       filtros: estado.filtros,
-      regras: estado.regras,
       funcionamento: estado.funcionamento,
       lojaAberta: estado.lojaAberta,
       aberta,
       horarioDaLoja,
-      modoAgente: estado.modoAgente,
-      agente: estado.agente,
-      automaticoPausado: estado.automaticoPausado,
+      assumidas: estado.assumidas,
       alertasEstoque: estado.alertasEstoque,
       // #2921: a conversa da janela "Novo pedido" não entra na fila do Balcão.
       janelaDoPedido: estado.janelaDoPedido ?? null,
@@ -429,13 +332,13 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
       // diferente da que está no topo da lista (achado da auditoria QA5).
       visiveis: ordenarBalcao(
         conversasDoBalcao(
-          conversasDaFila, estado.filtros, agoraEfetivo, estado.automaticoPausado, aberta, estado.catalogo.janelas,
+          conversasDaFila, estado.filtros, agoraEfetivo, estado.assumidas, aberta, estado.catalogo.janelas,
           horarioDaLoja, usuario,
         ),
         agoraEfetivo,
         {
           ordenacao: estado.filtros.ordenacao,
-          automaticoPausado: estado.automaticoPausado,
+          assumidas: estado.assumidas,
           janelas: estado.catalogo.janelas,
           aberta,
           expediente: horarioDaLoja,
@@ -445,7 +348,7 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
       // #3363 (S3): o topo de "Precisa de você" que não é `atualId`, pela mesma regra de `visiveis` (mesmo usuário, mesma
       // ordem), lido só quando a atendente aperta Ctrl+Enter e por isso fora do cálculo de cada render.
       proximaDaFila: (atualId) => proximaDaFila(conversasDaFila, atualId, estado.filtros, agoraEfetivo, {
-        automaticoPausado: estado.automaticoPausado, aberta, janelas: estado.catalogo.janelas, expediente: horarioDaLoja, usuario,
+        assumidas: estado.assumidas, aberta, janelas: estado.catalogo.janelas, expediente: horarioDaLoja, usuario,
       }),
       // Os dois grupos recolhidos do fim de "Todas" (seção 1): mesmo canal e
       // busca da lista de cima, sem aba, porque nenhum dos dois existe em
@@ -463,11 +366,9 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
       // precisa somar `relogio.deslocamentoMs` por conta própria.
       agora: agoraEfetivo,
       som: estado.som,
-      // Aviso "Toque para ligar o som" do ModalAutomacoes (US-010).
       audioBloqueado,
       lembretes: listaDeLembretes({ lembretes: estado.lembretes }),
       vistos: estado.vistos,
-      // Rodada 10: sons das últimas horas para o Sininho rever (item 7) e
       // quem pagou e ainda não foi visto, independente do sinal verde
       // expirar (item 2).
       eventosSonoros,
@@ -501,7 +402,6 @@ export function AtendimentoProvider({ agora, sessao = null, atendimentoAtivo = t
       fonteApi: FONTE_API,
       sincronizacao: estado.sincronizacao,
       expediente: estado.expediente,
-      cargaDasRegras: estado.cargaDasRegras,
       sessao,
     }
   }, [estado, sessao, agoraEfetivo, audioBloqueado, aberta, horarioDaLoja, eventosSonoros, pagamentosNaoVistos, permissaoNotificacao, consultaLembretes, filaDeAvisos.avisos, filaDeAvisos.dispensar, filaDeAvisos.pausar, filaDeAvisos.retomar, rascunhosSoNaMemoria, tentarGuardarRascunhos])

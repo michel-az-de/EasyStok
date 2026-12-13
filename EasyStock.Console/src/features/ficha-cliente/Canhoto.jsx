@@ -15,7 +15,6 @@ import css from './comanda.module.css'
 // perguntas do método). Usado duas vezes por `ModalCanhoto` — uma visível na
 // tela, dentro da Modal, e uma escondida dentro da FolhaImpressao, que só a
 // impressão revela (`estilos/base.css`). Exportado porque `FilaCanhotos.jsx`
-// (RN-27, decisão 31 item 4) também precisa dele: a fila automática virou
 // não bloqueante e imprime direto da própria gaveta, sem passar pela
 // `ModalCanhoto` — mas o portal de impressão ainda precisa do mesmo papel.
 export function PapelCanhoto({
@@ -60,7 +59,6 @@ export function PapelCanhoto({
 // Casca de impressão do canhoto (direção 19, seção 3.4): "Ver canhoto" abre
 // isto numa Modal de verdade (`Modal.jsx`, trap de foco e fundo inerte do
 // próprio navegador), nunca mais cobrindo a tela inteira. A mesma casca serve
-// o clique manual (BlocoPedido) e a fila automática do pagamento
 // (FilaCanhotos, RN-27) — as duas pontas do canhoto.
 export function ModalCanhoto({
   pedido, itens, linhas, nomeCliente, endereco, faixa, aoFechar, aoImprimir, pedidoIdApi = null,

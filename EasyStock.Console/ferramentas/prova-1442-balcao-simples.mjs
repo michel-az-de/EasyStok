@@ -47,7 +47,7 @@ const { estadoInicial } = await importar('../src/aplicacao/reducer.js')
 const linha = await importar('../src/dominio/linhaDoBalcao.js')
 const modo = await importar('../src/dominio/resumoDoModo.js')
 const recolhidos = await importar('../src/hooks/recolhidos.js')
-const { PAUSA_POR_ASSUMIR, PAUSA_POR_OUTRO } = await importar('../src/dominio/automatico.js')
+const { PAUSA_POR_ASSUMIR, PAUSA_POR_OUTRO } = await importar('../src/dominio/atencao.js')
 
 const T0 = new Date('2026-10-07T15:00:00Z').getTime()
 const iso = (minAtras) => new Date(T0 - minAtras * 60000).toISOString()
@@ -68,11 +68,10 @@ await confere('1. o Balcão abre em "Precisa de você"', () => {
 })
 
 // --- 2. Estado da linha ---------------------------------------------------------
-await confere('2. automático ligado: "Automático"', () => {
+await confere('2. sem pausa: "Em aberto"', () => {
   const e = linha.estadoDaLinha(conversa(), { pausado: false })
-  assert.equal(e.chave, 'automatico')
-  assert.equal(e.texto, 'Assistente')
-  assert.equal(e.icone, 'agente')
+  assert.equal(e.chave, 'aberto')
+  assert.equal(e.texto, 'Em aberto')
 })
 await confere('2. ela assumiu ou escreveu: "Com você"', () => {
   assert.equal(linha.estadoDaLinha(conversa(), { pausado: PAUSA_POR_ASSUMIR }).texto, 'Com você')
@@ -174,14 +173,13 @@ await confere(`5. todas as linhas do banner cabem em ${LIMITE} caracteres`, () =
 await confere('5. você assumiu: "Você respondendo", automático pausado, aviso do pedido segue', () => {
   const r = modo.resumoDoModo(conversa(), PAUSA_POR_ASSUMIR, false)
   assert.equal(r.rotulo, 'Você respondendo')
-  assert.match(r.linha, /pausado/i)
+  assert.match(r.linha, /Você está respondendo/)
   assert.match(r.detalhe, /Você respondendo/)
   assert.match(r.detalhe, /avisos de preparo e entrega do pedido continuam saindo/)
 })
 await confere('5. você respondeu, sem pedido: encerrar ou devolver, e oferece Encerrar', () => {
   const r = modo.resumoDoModo(respondeu(), PAUSA_POR_ASSUMIR, false)
   assert.match(r.linha, /conclua/i)
-  assert.match(r.linha, /devolva/i)
   assert.equal(r.sugereEncerrar, true)
   assert.match(r.detalhe, /Próximo passo sugerido/, 'a frase inteira fica no detalhe (title)')
 })

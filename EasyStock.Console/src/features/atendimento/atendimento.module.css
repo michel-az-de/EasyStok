@@ -25,13 +25,13 @@
   flex-wrap: nowrap; flex-shrink: 0;
 }
 .identidade { flex-basis: auto; }
-.ancoraAssistente { display: inline-flex; flex: none; }
+.ancoraFicha { display: inline-flex; flex: none; }
 /* #3381 (A4): o rótulo cede (fica o ícone, com nome acessível pelo texto sr) quando o cabeçalho aperta. */
 .cardapioNoCabecalho { flex: none; }
 @container topo-conversa (max-width: 519px) {
   .rotuloCardapio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-.ancoraAssistente:empty { display: none; }
+.ancoraFicha:empty { display: none; }
 .reservaDoMenu { flex: none; width: var(--toque); height: var(--toque); }
 
 /* Uma área rolável só na coluna do meio: barra de modo, thread e painel do
@@ -98,7 +98,6 @@
   align-self: flex-start; background: var(--papel); border: 0;
   box-shadow: var(--sombra);
 }
-/* #2232 (A6): o enviado tem cor própria (verde-pastel). #3374 (C6): é a única cor de saída; o selo "Assistente" diz quem mandou. */
 .saida {
   align-self: flex-end; background: var(--sucesso-pastel); color: var(--tinta);
   box-shadow: none;
@@ -299,7 +298,7 @@
   flex: 1 1 0; min-width: 0; margin: 0;
   font-size: var(--t-apoio); color: var(--tinta-2); line-height: var(--lh-compacto);
   /* #3386 (r6 H8): uma linha só, com reticências; a frase inteira está no title. Em duas linhas ela dobrava a altura da barra
-     com o Assistente aberto (1280). A restrição segue na pílula e na tag do perfil. */
+     com o painel aberto (1280). A restrição segue na pílula e na tag do perfil. */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* #3384 (r4 P1-3): a restrição alimentar na frase, não só na pílula: cor e peso de aviso, nunca o laranja de ação.
@@ -325,8 +324,7 @@
 }
 /* #3374 (C8, r2): a faixa não quebra a linha do Assumir; o motivo cabe em até 2 linhas e o texto inteiro fica no title
    (antes, abaixo de 560 px ele descia para uma segunda linha, #2185). */
-/* #3234 (C5): no desktop, só com a pílula (e o Assumir), o modo é selo no cabeçalho, ao lado do Assistente:
-   a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os outros controles do topo. */
+/* a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os outros controles do topo. */
 .modoNoCabecalho { padding: 0; min-height: 0; background: transparent; }
 .modoNoCabecalho .modoLinha { min-height: 0; }
 .modoAcoes { margin-left: auto; display: flex; align-items: center; gap: var(--e-1); flex: none; }
@@ -346,11 +344,8 @@
 .restricao {
   margin: var(--e-2) 0 0; font-size: var(--t-apoio); color: var(--tinta-3);
 }
-/* #3386 (r6 H8): com o Assistente no lugar da lista (tablet) a conversa é a coluna estreita e baixa; o campo perde a folga, não o texto. */
-:global(html[data-assistente-tablet]) .composer { padding-block: 0 var(--e-1); }
 /* #3392 (r10, H8): em tela baixa (notebook e tablet deitado) o respiro do composer cede às mensagens, nunca o campo. */
 @media (max-height: 820px) { .composer { padding-block: 0 var(--e-1); } }
-:global(html[data-assistente-tablet]) .restricao { margin-top: 0; }
 /* #3392 (r10, H8): na barra, entre as ações e o Enviar; encolhe com reticências antes de empurrar qualquer botão. */
 .acoes > .restricaoNaBarra {
   order: 2; margin: 0 0 0 auto; align-self: center; min-width: 0; padding-inline: var(--e-2); flex-shrink: 100;
@@ -455,7 +450,7 @@
 .canal_instagram { color: var(--c-instagram); }
 
 /* Rodada 6d (banca estética, item 1) e #3374 (C6): dois tons só. Recebida em papel, toda saída em um tom
-   (o selo "Assistente" é que diz quem mandou). Aviso do sistema vira
+   (sem selo de autoria). Aviso do sistema vira
    texto centralizado, sem caixa. */
 .entrada { border-radius: var(--r-2); }
 .saida { border-radius: var(--r-2); }
@@ -493,11 +488,9 @@
   .cabecalho h2 small { display: block; overflow: visible; }
 }
 
-/* Rodada 11 (issue #8, registro 92): a casa digitando a resposta automática.
-   Mesma bolha de saída do automático, com três pontos que sobem e descem em
+/* Mesma bolha de saída do automático, com três pontos que sobem e descem em
    sequência. O global de prefers-reduced-motion (base.css) para os pontos e
    o texto "automática digitando" segue dizendo o que acontece. */
-.digitando { min-width: 132px; }
 .pontos { display: inline-flex; gap: var(--e-1); align-items: center; height: 18px; padding: 0 var(--e-1); }
 .pontos i {
   width: var(--ponto); height: var(--ponto); border-radius: var(--r-pilula); background: var(--tinta-3);
@@ -699,8 +692,7 @@
 .linhaPedido:not(.rodapePedido) + .rodapePedido { border-top: var(--b-1) solid var(--linha); padding-top: var(--e-1); }
 .totalPedido { color: var(--tinta); font-weight: 700; }
 
-/* #2496: checagem do Assistente. Veredito no topo, a chave da loja, as etapas em ordem e, recolhidos,
-   o prompt e as ferramentas. A cor acompanha o rótulo, nunca informa sozinha. */
+/* o prompt e as ferramentas. A cor acompanha o rótulo, nunca informa sozinha. */
 .checagem { display: grid; gap: var(--e-4); }
 .checagemTexto { display: grid; gap: var(--e-1); min-width: 0; }
 .checagemTexto > span { color: var(--tinta-2); }
@@ -766,9 +758,7 @@
 }
 .entrada .reacaoDaBolha { right: auto; left: var(--e-3); }
 .apagada p { display: flex; align-items: center; gap: var(--e-1); font-style: italic; color: var(--tinta-2); }
-/* #3210: botões do Assistente da conversa, no fim do painel móvel. */
 /* Gruda no pé do painel (a rolagem é do corpo): era o rodapé fixo da modal. */
-.assistenteRodape { position: sticky; bottom: calc(-1 * var(--e-3)); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--e-2); padding: var(--e-3) 0; margin-bottom: calc(-1 * var(--e-3)); background: var(--papel); }
 
 /* #3282: "Enviar e assumir" no celular: sem o ícone e em duas linhas, para não quebrar em três nem empurrar "Nota". */
 @media (max-width: 759px) {
@@ -776,8 +766,7 @@
   .acoes > .enviar.enviarAssume svg { display: none; }
 }
 
-/* Crítica r1 (P0): com o Assistente aberto a coluna da conversa fica estreita e "Nota" vazava sobre o envio, que
-   quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas e Nota ficam só no ícone (o nome
+/* quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas e Nota ficam só no ícone (o nome
    segue no aria-label e na dica) e a fileira desce de linha antes de sobrepor. */
 .acoes > .enviar { white-space: nowrap; flex-shrink: 0; }
 @container composer (max-width: 520px) {

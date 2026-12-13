@@ -5,7 +5,7 @@ import { REGRA_FIDELIDADE_PADRAO } from '../../dominio/fidelidade'
 export const ATENDENTE = 'Thatiane'
 
 export function estadoInicial({
-  conversas, catalogo, regras, modoAgente, som = true,
+  conversas, catalogo, som = true,
   funcionamento = FUNCIONAMENTO_PADRAO, lojaAberta = null,
   // Exemplos de fidelidade vêm só da demonstração (#2391); produção nasce vazia.
   fidelidadeSemente = { cupons: [], recompensas: [], sorteios: [] },
@@ -13,8 +13,6 @@ export function estadoInicial({
   return {
     conversas,
     catalogo,
-    regras,
-    modoAgente,
     // Horário de funcionamento por dia e estado manual da loja (pedido do
     // dono, 24/09/2026): `lojaAberta` nasce `null` (segue o horário) até o
     // primeiro toque no controle do topo.
@@ -31,20 +29,18 @@ export function estadoInicial({
     rascunhos: {},
     // #1577: quantas vezes cada rascunho foi escrito de fora do campo (ver rascunhoLocal.js).
     escritasDeFora: {},
-    automaticoPausado: {},
+    assumidas: {},
     // Lista, não campo único: dois desacertos de saldo antes dela clicar
     // "Entendi" no primeiro não podem apagar um ao outro (QA2-16).
     alertasEstoque: [],
-    agente: { estado: 'ocioso', sugestao: null, conversaId: null },
     ultimoAvanco: null,
     // Preferência de "Som da cozinha" (US-010): quem chama `estadoInicial`
     // decide o valor de partida; lida do localStorage em AtendimentoProvider.
     som,
     lembretes: [],
     lembretesConcluidos: {},
-    // Visto do sininho, guardado por `id`+`quando` (seção 8): assim um
-    // lembrete automático (id fixo) que volta adiado, em horário novo, conta
-    // como novo de novo. A Frente B decide a chave e quando marcar.
+    // Visto do sininho, guardado por `id`+`quando` (seção 8): lembrete adiado, em horário novo, conta
+    // como novo de novo.
     vistos: {},
     // Rodada 5 · passo zero (seção 8). `ui.encerrando` guarda o id da
     // conversa cuja modal de encerramento (seção 5) está aberta, ou `null`;

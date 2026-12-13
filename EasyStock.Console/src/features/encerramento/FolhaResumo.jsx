@@ -150,14 +150,6 @@ export function FolhaResumo({
                   Você {mensagens.voce}
                 </span>
               )}
-              {mensagens.automatico > 0 && (
-                <span
-                  className={css.parteMensagem + ' ' + css.parteAutomatico}
-                  style={{ '--peso': mensagens.automatico / totalMensagens }}
-                >
-                  Assistente {mensagens.automatico}
-                </span>
-              )}
             </div>
           )}
       </div>

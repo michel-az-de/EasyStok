@@ -93,7 +93,7 @@ function CenaConversa() {
     descarregarRascunho: noop, enviarMidia: noop, definirRascunho: noop, devolverAutomatico: noop, selecionar: noop,
     abrirEncerramento: noop, reabrir: noop, listarAtendentes: async () => [], enviar: noop, ...acoesResp,
   }), [acoesResp])
-  const estado = { selecionada: conversa, visiveis: [conversa], agora, automaticoPausado: { c1: false }, rascunho: '', escritaDeFora: 0, fonteApi: true, sincronizacao: aviso ? { aviso } : {} }
+  const estado = { selecionada: conversa, visiveis: [conversa], agora, assumidas: { c1: false }, rascunho: '', escritaDeFora: 0, fonteApi: true, sincronizacao: aviso ? { aviso } : {} }
   const cat = { janelas: [], canais: CANAIS, respostasProntas: lista, cardapio: [], linhas: [], adicionais: [] }
   const acesso = { permite: () => true, acoes: { reabrirConversa: true, editarRespostas: q.get('semedicao') !== '1' }, aoSair: null }
   return (

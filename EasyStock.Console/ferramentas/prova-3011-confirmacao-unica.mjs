@@ -12,19 +12,6 @@ import { fileURLToPath } from 'node:url'
 const raiz = fileURLToPath(new URL('..', import.meta.url))
 const ler = (caminho) => readFileSync(new URL(`../${caminho}`, import.meta.url), 'utf8')
 
-// 1. As três confirmações da tela saíram do navegador e usam o componente comum.
-const telas = {
-  'ModalAssistente': ler('src/features/atendimento/ModalAssistente.jsx'),
-  'AbaFluxo': ler('src/features/gestao/atendimento/AbaFluxo.jsx'),
-}
-for (const [nome, fonte] of Object.entries(telas)) {
-  assert.doesNotMatch(fonte, /window\.confirm|[^.\w]confirm\(/, `${nome}: sem window.confirm`)
-  assert.match(fonte, /<ModalConfirmar/, `${nome}: confirma pelo ModalConfirmar`)
-}
-assert.match(telas.AbaFluxo, /rotuloConfirmar="Desligar ferramenta"/, 'AbaFluxo: o verbo da ferramenta')
-assert.match(telas.AbaFluxo, /rotuloConfirmar="Voltar ao padrão"/, 'AbaFluxo: o verbo do roteiro')
-assert.match(telas.ModalAssistente, /rotuloConfirmar="Desligar o Assistente"/, 'ModalAssistente: o verbo da chave')
-
 // 2. O componente: verbo no botão, foco inicial no seguro, X e Esc ligados ao cancelar.
 const servidor = await createServer({ root: raiz, logLevel: 'silent', appType: 'custom', server: { middlewareMode: true } })
 try {

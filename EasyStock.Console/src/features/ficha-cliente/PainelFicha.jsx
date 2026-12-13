@@ -32,7 +32,6 @@ import { ConferenciaPessoaDaComanda } from './ConferenciaPessoaDaComanda'
 import { focarCampoDaFicha } from './focarCampoDaFicha'
 import { BlocoCobranca } from './BlocoCobranca'
 import { BlocoDevolucoes } from './BlocoDevolucoes'
-import { BlocoCapturaAutomatica } from './BlocoCapturaAutomatica'
 import { FichaDoClienteNoAtendimento } from './FichaDoClienteNoAtendimento'
 import { BlocoEnderecoCapturado } from './BlocoEnderecoCapturado'
 import { BlocoOcorrencia } from './BlocoOcorrencia'
@@ -90,7 +89,7 @@ function BlocoIaMovel({ bloco, escopoId, aoRecolher, visivel, ...acoes }) {
     if (!alvo) return false
     alvo.focus({ preventScroll: true }); return true
   } }
-  return <PainelMovel controle={controleComFoco} titulo="Você + Assistente" larguraInicial={360} alturaInicial={360} focar aoRecolher={aoRecolher} visivel={visivel}>
+  return <PainelMovel controle={controleComFoco} titulo="Ficha" larguraInicial={360} alturaInicial={360} focar aoRecolher={aoRecolher} visivel={visivel}>
     <BlocoColaborativoIa bloco={bloco} conversaId={bloco.conversaId} {...acoes} />
   </PainelMovel>
 }
@@ -107,7 +106,7 @@ function MapaMovelDaFicha({ controle, dados, clienteId, visivel }) {
 function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoCompartilhar, acoesCabecalho,
   visivel = true, comandaVisivel = visivel, solicitacaoFicha, aoConsumirSolicitacaoFicha }) {
   const {
-    selecionada, alertasEstoque, ultimoAvanco, agora, automaticoPausado, fonteApi, sessao,
+    selecionada, alertasEstoque, ultimoAvanco, agora, assumidas, fonteApi, sessao,
   } = useAtendimento()
   const {
     avancarEsteira, cadastrarEndereco, fecharAlerta,
@@ -233,7 +232,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
   // Quem cancela pedido sem pagamento é a própria modal (faixa da seção 5).
   // #3374 (C12): Concluir só depois de assumir (mesma conta do ⋮ da conversa); sem a ação, os botões não aparecem.
   const concluivel = acoesDaConversa({
-    conversa: selecionada, pausado: automaticoPausado?.[selecionada.id] ?? false, canal: canalDaConversa(canais, selecionada),
+    conversa: selecionada, pausado: assumidas?.[selecionada.id] ?? false, canal: canalDaConversa(canais, selecionada),
     bloqueada: estaBloqueada(selecionada),
   }).concluir
   const aoEncerrarAtendimento = concluivel ? () => { setSecao(null); abrirEncerramento(selecionada.id) } : undefined
@@ -334,11 +333,6 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
       </div>
 
       {secao === 'cliente' && <FichaDoClienteNoAtendimento key={`ficha:${selecionada.id}:${selecionada.clienteId ?? ''}`} conversa={selecionada} editarAoAbrir={editarFicha} cadastrarLead={cadastrarLead} aoFechar={() => { setSecao(null); setEditarFicha(false); setCadastrarLead(false) }}>
-        {/* Rodada 11 (registro 92): onde o automático está no caminho do
-            UC-01, enquanto ele monta o cadastro pela conversa. */}
-        {selecionada.captura && selecionada.conta === 'lead' && (
-          <BlocoCapturaAutomatica conversa={selecionada} pausado={Boolean(automaticoPausado[selecionada.id])} />
-        )}
 
         {/* #3207: aberta por "Cadastrar cliente", o formulário já traz o endereço captado; o banner seria um segundo caminho. */}
         {cliente.enderecoCapturado && !cliente.endereco && bannerDoEnderecoCapturado(cadastrarLead, fonteApi ? null : situacaoDoCep(cliente.enderecoCapturado, prefixosCepAtendidos)) && (

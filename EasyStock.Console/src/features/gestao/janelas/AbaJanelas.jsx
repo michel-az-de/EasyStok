@@ -3,7 +3,6 @@
 // (infra/catalogo.js) e regra pura (dominio/entrega.js): esta tela é onde a
 // Thati cria, edita, pausa/reativa e ajusta capacidade, corte e respiro sem
 // mexer em código. Mudar aqui reflete na hora no seletor da ficha, no
-// Balcão/Entregas e no que o agente oferece, porque todos leem
 // `estado.catalogo.janelas` e `ocupacaoDeHoje` (mesmas funções de sempre).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
@@ -340,7 +339,7 @@ export function AbaJanelas() {
               titulo="Nenhuma janela cadastrada"
               acao={<Botao variante="primario" icone="plus" onClick={() => setCriando(true)}>Nova janela</Botao>}
             >
-              Sem janela nenhuma, a ficha e o agente não têm horário para oferecer.
+              Sem janela nenhuma, a ficha não tem horário para oferecer.
             </Vazio>
           </li>
         )}

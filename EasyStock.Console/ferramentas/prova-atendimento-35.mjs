@@ -205,9 +205,7 @@ const cobrarLayout = async (p, nome) => {
   fixas.push([l.cobertos.length === 0, `${nome}: texto do Assistente coberto: ${l.cobertos.slice(0, 4).join(' | ')}`])
 }
 const condicoes = []
-for (const tema of ['light', 'dark']) for (const [w, h] of [[1440, 900], [1920, 1080]]) for (const cena of ['conversa', 'assistente']) condicoes.push({ tema, w, h, cena })
-// Entre 1180 e 1307 px não cabem as três colunas e o painel: ele toma o lugar da ficha e o Assumir segue à vista (crítica r1).
-condicoes.push({ tema: 'light', w: 1280, h: 800, cena: 'assistente', estreita: true })
+for (const tema of ['light', 'dark']) for (const [w, h] of [[1440, 900], [1920, 1080]]) for (const cena of ['conversa']) condicoes.push({ tema, w, h, cena })
 
 const medidas = []
 let devolverProvado = 0
@@ -322,14 +320,12 @@ for (const [tema, w, h] of [['light', 1440, 900], ['light', 1920, 1080], ['dark'
 }
 
 // #3381 (r3 P1-3): o aviso de restrição alimentar do cabeçalho diz o item a evitar e não é cortado (a 1280 e 1440, com o
-// Assistente aberto, que é quando o cabeçalho mais aperta). Marcelo Teixeira: "ela não pode lactose".
+// conversa aberta). Marcelo Teixeira: "ela não pode lactose".
 for (const w of [1280, 1440]) {
   const p = await navegador.newPage({ viewport: { width: w, height: 800 } })
   await p.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 90000 })
   await p.locator('main[aria-label="Atendimento"]').getByText('Marcelo Teixeira').first().click()
   await p.locator('section[aria-label="Conversa com Marcelo Teixeira"]').waitFor({ timeout: 30000 })
-  await p.getByRole('button', { name: /Abrir assistente/i }).first().click()
-  await p.locator('section[role=dialog]').first().waitFor()
   await p.mouse.move(0, 0)
   await p.waitForTimeout(500)
   const aviso = await p.evaluate(() => {
@@ -349,8 +345,7 @@ for (const w of [1280, 1440]) {
   await p.close()
 }
 
-// r2 P1-3: numa conversa que o Assistente pode retomar (só o WhatsApp tem Assistente; a Renan é do Chat do site), assumida,
-// o Devolver fica à vista na conversa, além do ⋮.
+// r2 P1-3: conversa assumida (Bianca): o layout segue sem sobreposição.
 {
   const p = await navegador.newPage({ viewport: { width: 1440, height: 900 } })
   await p.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 90000 })
@@ -359,11 +354,6 @@ for (const w of [1280, 1440]) {
   await p.evaluate(() => document.activeElement?.blur())
   await p.keyboard.press('a')
   await p.getByRole('button', { name: /^Assumir conversa/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-  await p.getByRole('button', { name: 'Mais opções da conversa' }).first().click()
-  devolverProvado = await p.getByRole('menuitem', { name: 'Devolver ao Assistente' }).count()
-  await p.keyboard.press('Escape')
-  const aVista = await p.locator('main[aria-label="Atendimento"]').getByRole('button', { name: /^Devolver ao Assistente$/ }).first().isVisible().catch(() => false)
-  fixas.push([aVista, 'claro-1440 Bianca assumida: Devolver ao Assistente só no ⋮'])
   await cobrarLayout(p, 'claro-1440 Bianca assumida')
   await p.screenshot({ path: resolve(pasta, 'claro-1440-devolver.png') })
   await p.close()
@@ -391,7 +381,6 @@ for (const m of medidas) {
   falha(m.errosDePagina.length === 0, `erros de página: ${m.errosDePagina.join(' | ')}`)
 }
 console.log(`Medida gravada em ${resolve(pasta, 'medidas.json')}`)
-fixas.push([devolverProvado > 0, 'nenhuma condição ofereceu Devolver ao Assistente: a prova do P1-3 não rodou'])
 const quebradas = fixas.filter(([ok]) => !ok).map(([, t]) => t)
 if (quebradas.length) { console.log(['', `C9/C10: ${quebradas.length} falha(s)`, ...quebradas.map((l) => `  ${l}`)].join('\n')); process.exit(1) }
 console.log(`C9/C10 e r1 ok (${fixas.length} verificações: Assumir à vista com o painel, conversa fora do painel, Esc devolve o foco, botões sem sobreposição e em 1 linha, Assistente sem texto coberto)`)

@@ -11,7 +11,7 @@ import { NOME_INICIO } from '../dominio/modulos'
 
 export const CHAVES_DO_MENU = {
   modulos: '__modulos', entregas: '__entregas', cozinha: '__cozinha', gestao: '__gestao', ajuda: '__ajuda',
-  claro: '__claro', escuro: '__escuro', sair: '__sair', loja: '__loja', automaticas: '__automaticas',
+  claro: '__claro', escuro: '__escuro', sair: '__sair', loja: '__loja',
 }
 
 // Medidas da folha, em px: linha de 48 (alvo de toque), 16 a mais quando há detalhe, 32 por título de
@@ -22,7 +22,7 @@ const TITULO = 32
 const RECUO = 16
 
 export function gruposDoMenuMais({
-  tema, permite = () => true, aoSair = null, sessaoPersistente = false, atendente = null, casa = null, celular = false, lojaAberta = null, estadoAuto = null,
+  tema, permite = () => true, aoSair = null, sessaoPersistente = false, atendente = null, casa = null, celular = false, lojaAberta = null,
 }) {
   const ir = [
     { chave: CHAVES_DO_MENU.modulos, titulo: NOME_INICIO },
@@ -34,7 +34,6 @@ export function gruposDoMenuMais({
   ].filter(Boolean)
   return [
     { titulo: 'Ir para', itens: ir },
-    // #3282: no celular o topo só leva sino, Mais, filtro e Assistente; a loja e as respostas automáticas
     // moram aqui, lado a lado e sem título visível (uma linha só, para a folha seguir sem rolagem), com o
     // estado no próprio nome.
     // O título "Conta" também fica só para o leitor de tela no celular: os 32 px dele pagam a linha nova.
@@ -44,7 +43,6 @@ export function gruposDoMenuMais({
       disposicao: 'linha',
       itens: [
         { chave: CHAVES_DO_MENU.loja, titulo: lojaAberta ? 'Loja aberta' : 'Loja fechada' },
-        { chave: CHAVES_DO_MENU.automaticas, titulo: estadoAuto ? `Respostas ${estadoAuto}` : 'Respostas automáticas' },
       ],
     }] : []),
     {

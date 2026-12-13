@@ -180,7 +180,6 @@ export const itensRemovidos = (cardapio) => cardapio.filter(estaRemovido)
 
 export const estaEmValidacao = (item) => Boolean(item.emValidacao)
 
-// RN-15 na boca do automático (integração 44): item em validação só é
 // oferecido depois que a dona confirma, e item tirado do cardápio nunca.
 export const oferecivelPeloAutomatico = (item) =>
   item.estoque > 0 && !estaRemovido(item) && !estaEmValidacao(item)

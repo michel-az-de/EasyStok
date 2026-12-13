@@ -45,10 +45,8 @@ assert.doesNotMatch(fonte('features/novo-pedido/ClienteDoPedido.jsx'), /no Atend
 const { opcaoDoCliente } = await import('../src/dominio/novoPedido.js')
 assert.equal(opcaoDoCliente({ id: 'c', nome: 'Cliente WhatsApp', telefone: '+5511988887777' }).rotulo, 'LD · +55 (11) 98888-7777')
 
-// E1-16: o rótulo vale para o estado. Com o Assistente desligado, ele não responde.
+// E1-16: o rótulo vale para o estado.
 const ligado = { id: 'c1', estado: 'Aberto', mensagens: [] }
-assert.equal(resumoDoModo(ligado).rotulo, 'Assistente respondendo')
-const desligado = { ...ligado, mensagens: [{ dir: 'sistema', texto: `Passou para você: ${AUTOMATICO_DESLIGADO}` }] }
-assert.equal(resumoDoModo(desligado).rotulo, 'Conversa assumida por você')
+assert.equal(resumoDoModo(ligado).rotulo, 'Em aberto')
 
 console.log('prova-2944-nome-e-textos: ok')

@@ -1,4 +1,3 @@
-// Impressão automática do canhoto (#2096): montada uma vez no App (modo API), em qualquer tela.
 // Só faz algo no aparelho em que foi ligada em Configurações › Impressão; ali mostra quantos
 // canhotos saíram sozinhos hoje.
 import { useImpressaoAutomatica } from '../../aplicacao/useImpressaoAutomatica'

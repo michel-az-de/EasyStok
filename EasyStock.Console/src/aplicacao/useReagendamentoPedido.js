@@ -34,9 +34,7 @@ export function useReagendamentoPedido(pedidoId, aoSalvar = null, aoAlterado = n
       const resultado = await (aoSalvar ? aoSalvar(escolhida, avisar) : trocarJanelaPedido(pedidoId, escolhida, avisar))
       if (resultado?.erro) { setErro(resultado.erro); return }
       setAviso(!resultado.alterado ? 'Este agendamento já está confirmado.'
-        : resultado.avisoEnfileirado ? 'Agendamento alterado. Aviso por WhatsApp na fila de envio.'
-          : avisar ? 'Agendamento alterado. O aviso não entrou na fila; avise o cliente manualmente.'
-            : 'Agendamento alterado. Avise o cliente se necessário.')
+        : 'Agendamento alterado. Avise o cliente se necessário.')
       setEscolhida('')
       setRevisao((v) => v + 1)
       // Uma falha de recarga não desfaz a troca já confirmada pela API.

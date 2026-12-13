@@ -31,7 +31,7 @@ export const casosLote = {
     )
     const comLancamentos = lancamentos.reduce((acc, lanc, indice) => mapear(acc, lanc.conversaId, (c) => ({
       ...comMensagem(c, {
-        dir: 'out', status: 'lida', automatica: true, regra: 'lote-papel', texto: lanc.mensagem,
+        dir: 'out', status: 'lida', regra: 'lote-papel', texto: lanc.mensagem,
       }, { id: `${loteId}-${indice}`, agora }),
       pedido: {
         ...c.pedido,

@@ -65,12 +65,11 @@ confere('1  "Chat do site" sai da origem (o selo do avatar já diz); as outras o
   const reabertura = cartao.origemNoCartao({ origem: 'reabertura', motivo: 'Cliente voltou a escrever' })
   assert.equal(reabertura.curto, 'Cliente voltou a escrever')
   const naoSoube = cartao.origemNoCartao({ motivo: 'pediu desconto', em: '2026-10-16T14:00:00Z' })
-  // #2187 (harmonia do Atendimento) chamou o robô de Assistente em toda a tela (#2701).
-  assert.match(naoSoube.curto, /^Assistente não soube responder/)
+  assert.match(naoSoube.curto, /^Passou para você \(.+\): pediu desconto/)
 })
 // #1899: a função recebe o estado da linha (que herda a chave do motivo quando há motivo).
 confere('1  etiqueta do estado some na passagem, no Automático e no Com você; motivos, Bloqueado, Encerrada e Outro ficam', () => {
-  for (const chave of ['passagem', 'automatico', 'voce']) assert.equal(cartao.mostraEtiquetaDoEstado({ chave }), false, chave)
+  for (const chave of ['passagem', 'atencao', 'voce']) assert.equal(cartao.mostraEtiquetaDoEstado({ chave }), false, chave)
   for (const chave of ['reclamacao', 'cobranca', 'esperando', 'pedido-atrasado', 'atraso-entrega', 'aguardando-abertura', 'bloqueado', 'encerrada', 'outro']) {
     assert.equal(cartao.mostraEtiquetaDoEstado({ chave }), true, chave)
   }

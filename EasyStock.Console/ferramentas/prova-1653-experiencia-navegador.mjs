@@ -82,7 +82,7 @@ async function esperarValor(campo, valor) {
 }
 async function ajustes(page) {
   await page.evaluate(() => { window.location.hash = '#/m/atendimento/horarios' })
-  await page.getByRole('button', { name: 'Salvar configuração', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Ajustar horários da semana' }).waitFor()
   await page.getByLabel('Fora do horário', { exact: true }).waitFor({ state: 'visible' })
 }
 async function foto(page, nome) {
@@ -166,8 +166,6 @@ try {
     await page.keyboard.press('Escape')
     assert.equal(await abrir.evaluate(el => el === document.activeElement), true)
   })
-  const config = page.getByRole('form', { name: 'Como o Assistente atende' })
-  const tom = page.getByLabel('Tom', { exact: true })
   await conferir('horários preservam edição, exigem preenchimento e só confirmam após salvar', async () => {
     const antes = estado.escritas.length
     await page.getByRole('button', { name: 'Ajustar horários da semana' }).click()
@@ -224,47 +222,6 @@ try {
     assert.equal(estado.expediente.horarios.find(dia => dia.diaDaSemana === 1).abre, '10:00')
     await dialogo.getByRole('button', { name: 'Fechar', exact: true }).click()
   })
-  await conferir('número vazio, mensagem só com espaços e modelo inválido não enviam PUT', async () => {
-    const antes = estado.escritas.length
-    await page.getByLabel('Preparo padrão (min)').fill('')
-    await config.getByRole('button', { name: 'Salvar configuração', exact: true }).click()
-    assert.equal(await page.getByLabel('Preparo padrão (min)').evaluate(el => el.validity.valueMissing), true)
-    await page.getByLabel('Preparo padrão (min)').fill('60')
-    await tom.fill('   ')
-    await config.getByRole('button', { name: 'Salvar configuração', exact: true }).click()
-    assert.equal(estado.escritas.length, antes)
-    await tom.fill('acolhedor e claro')
-    await page.getByLabel('Modelo de retomada (WhatsApp)').fill('Nome Inválido')
-    await config.getByRole('button', { name: 'Salvar configuração', exact: true }).click()
-    assert.equal(await page.getByLabel('Modelo de retomada (WhatsApp)').evaluate(el => el.validity.patternMismatch), true)
-    assert.equal(estado.escritas.length, antes)
-    await config.getByRole('button', { name: 'Desfazer edição da configuração' }).click()
-  })
-  await conferir('PUT atrasado não apaga edição mais nova depois de sair e voltar', async () => {
-    await tom.fill('Primeira edição enviada')
-    let liberar
-    estado.aguardar = new Promise(resolve => { liberar = resolve })
-    const respostaPendente = page.waitForResponse(resposta => resposta.url().endsWith('/api/atendimento/configuracao') && resposta.request().method() === 'PUT', { timeout: 30000 }).then(() => null, erro => erro)
-    await config.getByRole('button', { name: 'Salvar configuração', exact: true }).click()
-    await config.getByText('Salvando…', { exact: true }).waitFor()
-    await page.getByRole('link', { name: 'Ir para o Início', exact: true }).click()
-    await page.getByLabel('Buscar módulo ou tela').waitFor()
-    await ajustes(page)
-    await tom.fill('Edição nova preservada')
-    assert.equal(await config.getByRole('button', { name: /Salvar configuração|Salvando/ }).isDisabled(), true)
-    liberar()
-    estado.aguardar = null
-    const erroResposta = await respostaPendente
-    if (erroResposta) throw erroResposta
-    await esperarValor(tom, 'Edição nova preservada')
-    await page.getByRole('link', { name: 'Ir para o Início', exact: true }).click()
-    await page.getByLabel('Buscar módulo ou tela').waitFor()
-    await ajustes(page)
-    await esperarValor(tom, 'Edição nova preservada')
-    await foto(page, 'configuracao-rascunho-desktop')
-    await config.getByRole('button', { name: 'Desfazer edição da configuração' }).click()
-    await esperarValor(tom, 'Primeira edição enviada')
-  })
   await conferir('celular, tema escuro e fonte a 200% mantêm os controles acessíveis', async () => {
     await page.setViewportSize({ width: 390, height: 844 })
     // #2437: o tema mora no menu da conta desde a #2258.
@@ -292,14 +249,13 @@ try {
     await restrito.page.evaluate(() => { window.location.hash = '#/m/atendimento/horarios' })
     await restrito.page.getByRole('heading', { name: 'Horários e mensagens', exact: true }).waitFor()
     assert.equal(await restrito.page.getByRole('button', { name: 'Ajustar horários da semana' }).count(), 0)
-    assert.equal(await restrito.page.getByRole('button', { name: 'Salvar configuração', exact: true }).count(), 0)
     assert.deepEqual(restrito.estado.escritas, [])
     await restrito.context.close()
   })
   writeFileSync(join(pasta, 'resultado.json'), JSON.stringify({ resultados, total: resultados.length }, null, 2))
   console.log(`${resultados.length} cenários de navegador aprovados; API controlada e nenhuma escrita na loja.`)
 } catch (erro) {
-  if (ultimaPagina && !ultimaPagina.isClosed()) await foto(ultimaPagina, 'falha')
+  if (ultimaPagina && !ultimaPagina.isClosed()) await foto(ultimaPagina, 'falha').catch(() => {})
   throw erro
 } finally {
   await browser.close()

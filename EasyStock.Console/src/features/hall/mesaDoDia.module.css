@@ -58,8 +58,6 @@ p.apoio { margin: 0; }
 .falha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2); }
 .linhaEsqueleto { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--e-3); padding-block: var(--e-2); }
 
-/* Assistente: fechado, só o convite; aberto, campo, sugestões e a resposta numa região viva. */
-.cabecaAssistente { display: flex; align-items: center; gap: var(--e-3); }
 .alvo { min-height: calc(var(--e-6) + var(--e-3)); }
 .abrir { align-self: flex-start; }
 .pergunta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--e-2); }

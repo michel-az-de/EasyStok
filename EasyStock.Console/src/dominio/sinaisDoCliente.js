@@ -1,24 +1,6 @@
-// Leitura da conversa para o agente. Puro, sem rede: decide QUE PERGUNTA fazer
-// ao modelo e como apresentar a resposta. A chamada em si mora em infra.
-//
-// Regra de produto: o agente PROPÕE, a dona decide. Nada sai sem ela mandar,
-// salvo as regras automáticas que ela mesma ligou.
-//
-// Duas travas vieram da entrevista e valem para qualquer transporte:
-// 1. Restrição alimentar nunca é respondida pelo automático. Vai para a dona.
-// 2. Item sem saldo: à mão a casa avisa e vende; o automático não vende e
-//    passa para a dona (divisão da regra "avisa, não trava", 22/09/2026).
+// Leitura das falas do cliente para a triagem humana: intenção, restrição alimentar e o que só a equipe resolve.
+// Puro, sem rede.
 
-// Com extensão: este arquivo também é carregado direto pelo Node em
-// ferramentas/avaliar-agente.mjs, e o ESM do Node não resolve caminho sem .js.
-import {
-  faixaDepoisDeEntre, faixaParaCliente, janelaDisponivel, janelaPorId,
-} from './entrega.js'
-import {
-  foraDaArea, precisaEscalarPorArea, respostaDeAreaFora, situacaoDoCep,
-} from './areaEntrega.js'
-import { moeda } from './formato.js'
-import { estaRemovido, oferecivelPeloAutomatico } from './cardapio.js'
 import { pedidoEncerrado } from './pedido.js'
 
 export const INTENCOES = {
@@ -36,33 +18,6 @@ export const INTENCOES = {
   OUTRO: { chave: 'outro', rotulo: 'Assunto fora do roteiro' },
 }
 
-// O que o agente recomenda fazer com a resposta.
-export const ACOES = {
-  PROPOR: 'propor',
-  PASSAR_PARA_DONA: 'passar_para_dona',
-}
-
-const PISTAS = [
-  // Radical, não palavra fechada: "vegana" não é "vegano", e a cliente escreve
-  // como fala. Restrição que escapa por causa de uma letra é restrição que o
-  // automático responde sozinho, que é justamente o que não pode acontecer.
-  [INTENCOES.RESTRICAO, ['glúten', 'gluten', 'lactose', 'laticínio', 'leite', 'vegan', 'vegetarian',
-    'alergia', 'alérgic', 'alergic', 'celíac', 'celiac', 'ingrediente', 'composição', 'composicao', 'intoler',
-    // #1613: condição de saúde e alérgeno que a cliente cita sem dizer "alergia".
-    'diabet', 'gravid', 'gestant', 'amament', 'amendoim', 'castanha', 'crustace', 'frutos do mar',
-    // #3436 (revisão da PR #3448): alergia à proteína do leite pela sigla.
-    'aplv']],
-  [INTENCOES.PERGUNTA_ENTREGA, ['entrega', 'entregam', 'chega', 'região', 'regiao', 'cep', 'bairro', 'frete']],
-  [INTENCOES.ACOMPANHAR, ['quanto tempo', 'já saiu', 'ja saiu', 'previsão', 'previsao', 'cadê', 'cade', 'demora']],
-  // Antes de "quero": "quero pagar no pix" pergunta como pagar, não fecha pedido.
-  [INTENCOES.PAGAMENTO, ['como pago', 'como paga', 'como eu pago', 'pagar', 'forma de pagamento',
-    'formas de pagamento', 'pix', 'cartão', 'cartao']],
-  [INTENCOES.FECHAR_PEDIDO, ['quero', 'vou querer', 'me manda', 'fechar', 'pode ser', 'pedido']],
-  [INTENCOES.PEDIR_CARDAPIO, ['o que tem', 'cardápio', 'cardapio', 'menu', 'opções', 'opcoes',
-    'quanto custa', 'quanto sai', 'quanto fica', 'preço', 'preco', 'o que vocês têm', 'o que voces tem',
-    'pra comer', 'para comer', 'marmita', 'comida']],
-  [INTENCOES.ELOGIO_OU_QUEIXA, ['adorei', 'gostei', 'delícia', 'delicia', 'obrigad', 'ruim', 'fria', 'estragad', 'errad']],
-]
 
 const normalizar = (texto) => texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
@@ -70,7 +25,6 @@ const PALAVRAS_VAZIAS = new Set(['para', 'extra', 'ralado'])
 const palavrasChave = (nome) => normalizar(nome).split(/[^a-z]+/)
   .filter((p) => p.length >= 4 && !PALAVRAS_VAZIAS.has(p))
 
-// Decisão do dono, 22/09/2026: o automático NUNCA responde composição ou
 // restrição. Lista de palavra por ingrediente não fecha (sempre falta uma),
 // então a lógica inverte: pergunta no formato "tem/leva/contém X?" ou "sem X"
 // é bloqueada por padrão, mesmo sem nenhuma palavra de restrição conhecida.
@@ -105,6 +59,28 @@ const pareceComposicao = (texto) => {
 // antes de `pareceComposicao`, de propósito: "chegou virada", "estava
 // estragada" e "pode devolver o valor" (fala da entrevista, áudio 07) valem
 // mais que um "sem" solto no fim da frase.
+const PISTAS = [
+  // Radical, não palavra fechada: "vegana" não é "vegano", e a cliente escreve
+  // como fala. Restrição que escapa por causa de uma letra é restrição que o
+  // atendimento responde sem ver, que é justamente o que não pode acontecer.
+  [INTENCOES.RESTRICAO, ['glúten', 'gluten', 'lactose', 'laticínio', 'leite', 'vegan', 'vegetarian',
+    'alergia', 'alérgic', 'alergic', 'celíac', 'celiac', 'ingrediente', 'composição', 'composicao', 'intoler',
+    // #1613: condição de saúde e alérgeno que a cliente cita sem dizer "alergia".
+    'diabet', 'gravid', 'gestant', 'amament', 'amendoim', 'castanha', 'crustace', 'frutos do mar',
+    // #3436 (revisão da PR #3448): alergia à proteína do leite pela sigla.
+    'aplv']],
+  [INTENCOES.PERGUNTA_ENTREGA, ['entrega', 'entregam', 'chega', 'região', 'regiao', 'cep', 'bairro', 'frete']],
+  [INTENCOES.ACOMPANHAR, ['quanto tempo', 'já saiu', 'ja saiu', 'previsão', 'previsao', 'cadê', 'cade', 'demora']],
+  // Antes de "quero": "quero pagar no pix" pergunta como pagar, não fecha pedido.
+  [INTENCOES.PAGAMENTO, ['como pago', 'como paga', 'como eu pago', 'pagar', 'forma de pagamento',
+    'formas de pagamento', 'pix', 'cartão', 'cartao']],
+  [INTENCOES.FECHAR_PEDIDO, ['quero', 'vou querer', 'me manda', 'fechar', 'pode ser', 'pedido']],
+  [INTENCOES.PEDIR_CARDAPIO, ['o que tem', 'cardápio', 'cardapio', 'menu', 'opções', 'opcoes',
+    'quanto custa', 'quanto sai', 'quanto fica', 'preço', 'preco', 'o que vocês têm', 'o que voces tem',
+    'pra comer', 'para comer', 'marmita', 'comida']],
+  [INTENCOES.ELOGIO_OU_QUEIXA, ['adorei', 'gostei', 'delícia', 'delicia', 'obrigad', 'ruim', 'fria', 'estragad', 'errad']],
+]
+
 const PISTAS_RECLAMACAO_DE_PRODUTO = [
   'estragad', 'virad', 'azed', 'passad', 'veio errad', 'pedido errad',
   'devolu', 'devolv', 'reembols', 'estorn',
@@ -362,12 +338,6 @@ function itensCitados(conversa, catalogo, filtro) {
 export const itensSemSaldoCitados = (conversa, catalogo) =>
   itensCitados(conversa, catalogo, (item) => item.estoque === 0)
 
-// Itens que a casa vende sozinha e que a cliente citou: é o que decide se
-// "quero" já é um pedido ou ainda é só vontade (#1613).
-const itensOferecidosCitados = (conversa, catalogo) =>
-  itensCitados(conversa, catalogo, oferecivelPeloAutomatico)
-
-// Situações que o automático nunca resolve sozinho, além de restrição e saldo:
 // comida com problema, devolução, mexer em pedido fechado, desligar avisos.
 const PISTAS_PARA_DONA = [
   'estragad', 'virad', 'azed', 'passad', 'devolu', 'reembols', 'estorn', 'cozida demais', 'crua',
@@ -387,7 +357,7 @@ const PEDIDOS_PARA_A_DONA = [
   },
   {
     chave: 'quer-gente',
-    texto: 'Quer falar com você, não com o Assistente',
+    texto: 'Quer falar com uma pessoa, responda você',
     padrao: /\bfalar com (alguem|uma pessoa|a pessoa|um atendente|o atendente|a atendente|um humano|o responsavel|a responsavel|o gerente|a gerente|o dono|a dona|a thati\w*)\b|\b(o responsavel|o gerente|a gerente|pessoa de verdade)\b/,
   },
   {
@@ -437,7 +407,6 @@ export function pedidoParaDona(conversa) {
   if (PISTAS_PARA_DONA.some((p) => texto.includes(p))) return { chave: 'fora-do-roteiro', texto: null }
   return null
 }
-const pedeADona = (conversa) => pedidoParaDona(conversa) !== null
 
 // Vagas da janela pela ocupação MEDIDA, que chega de fora (dominio/entrega.js
 // conta dos pedidos reais). O `ocupadas` do catálogo é número fixo que não
@@ -445,67 +414,7 @@ const pedeADona = (conversa) => pedidoParaDona(conversa) !== null
 // o painel mostrava cheia.
 //
 // Janela que a ficha não deixa escolher vale zero aqui, seja por lotação, seja
-// por ter passado do corte: o agente e o seletor de janela precisam dar a mesma
-// resposta. Sem medida nenhuma a casa não promete vaga.
-const vagasDaJanela = (ocupacoes, janela) => {
-  const ocupacao = ocupacoes.find((o) => o.id === janela.id)
-  if (!ocupacao || !janelaDisponivel(ocupacao)) return 0
-  return ocupacao.vagas
-}
 
-// Monta o prompt que vai para o modelo. Fica visível na tela de propósito,
-// para a dona enxergar o que a casa manda para fora.
-export function montarPrompt(conversa, catalogo, ocupacoes = []) {
-  const ultimas = conversa.mensagens.slice(-6)
-    .map((m) => (m.dir === 'in' ? 'Cliente: ' : 'Casa: ') + m.texto)
-    .join('\n')
-  const disponiveis = catalogo.cardapio
-    .filter(oferecivelPeloAutomatico)
-    .map((i) => `${i.nome} (${i.porcao}, ${moeda(i.preco)})`)
-    .join('; ')
-  const esgotados = catalogo.cardapio.filter((i) => i.estoque === 0 && !estaRemovido(i) && !i.emValidacao).map((i) => i.nome).join('; ') || 'nenhum'
-  // Rodada 13 (issue #42, UC-03 E1): "oferece só janela com vaga" começa por
-  // nem CITAR a pausada ou fora do dia. `ocupacoes` já chega filtrada por
-  // `ocupacaoDeHoje`, então a janela ausente dali nunca teve pedido nenhum
-  // hoje: sem membro em `ocupacoes`, não entra no texto para o modelo.
-  const janelas = catalogo.janelas
-    .filter((j) => ocupacoes.some((o) => o.id === j.id))
-    .map((j) => `${j.faixa} (${vagasDaJanela(ocupacoes, j)} vagas)`)
-    .join('; ')
-  const tags = conversa.cliente.tags.length ? ' · ' + conversa.cliente.tags.join(', ') : ''
-  const pedido = conversa.pedido
-    ? `Pedido em andamento: ${conversa.pedido.numero}, situação ${conversa.pedido.estado}`
-    : 'Sem pedido em andamento'
-  return [
-    'Você atende pela Casa da Baba, massa artesanal com entrega agendada em São Paulo.',
-    'Tom caloroso e direto, de gente da casa. Nunca invente item, preço, janela ou prazo fora do que está aqui.',
-    'Entrega só nas janelas com vaga. Nunca prometa antes da janela.',
-    '',
-    'Cardápio disponível: ' + disponiveis,
-    'Esgotado hoje: ' + esgotados,
-    'Janelas de entrega de hoje: ' + janelas,
-    'Cliente: ' + conversa.nome + tags,
-    pedido,
-    '',
-    'Conversa:',
-    ultimas,
-    '',
-    'Decida a acao por esta lista, na ordem. Se qualquer item valer, acao é "passar_para_dona":',
-    '1. O cliente falou de restrição alimentar, alergia, intolerância ou perguntou ingrediente: não afirme nada sobre composição, diga que a Thatiane confirma.',
-    '2. O cliente pediu item da lista "Esgotado hoje": não venda, não ofereça troca, diga que vai conferir no congelador.',
-    '3. Comida com problema, pedido errado, devolução ou reembolso: acolha e não prometa nada.',
-    '4. Mudar pedido já pago, encaixe fora das janelas com vaga, ou pedido para desligar avisos.',
-    '5. Cancelar ou mudar pedido, pedir dinheiro de volta, desconto ou frete grátis, falar com gerente ou com a dona, ligar, retirar na loja, ameaçar reclamar fora (Procon, advogado): acolha em uma frase e não prometa nada.',
-    'Nada disso valeu: acao é "propor", e você responde direto, com janela e preço reais quando couber.',
-    '',
-    'Responda SOMENTE com um JSON de uma linha, sem texto em volta:',
-    '{"acao": "propor" ou "passar_para_dona", "texto": "sua resposta ao cliente em uma ou duas frases"}',
-  ].join('\n')
-}
-
-// A intenção sai das MESMAS três últimas falas que o resto do arquivo lê. Com
-// uma fala só, "Claro, sem pressa" apagava a restrição alimentar dita na linha
-// anterior e o automático respondia sozinho o que nunca pode responder.
 export function classificarIntencao(conversa) {
   const ultima = ultimaDoCliente(conversa)
   if (!ultima) return { intencao: INTENCOES.OUTRO, trecho: null, reclamacaoDeProduto: false }
@@ -540,7 +449,6 @@ export function classificarIntencao(conversa) {
 }
 
 // #1606: o que as falas do cliente pedem da dona, sem precisar de catálogo. O
-// Balcão (dominio/automatico.js) passa só as mensagens ainda sem resposta e usa
 // isto para subir a conversa mesmo quando a passagem não foi gravada. Saldo e
 // área ficam de fora de propósito: dependem do catálogo e já viram passagem.
 const PISTAS_DE_PAGAMENTO_FEITO = ['paguei', 'comprovante', 'mandei o pix', 'fiz o pix', 'transferi']
@@ -572,153 +480,3 @@ export function sinalDoCliente(conversa) {
 // quando a fala de fechamento do cliente escapa da lista de `pedeADona`
 // (ex.: "devolver" não é "devolu"). `reclamacaoDeProduto` já veio decidido
 // de `classificarIntencao`, uma pista só, não duas listas divergindo.
-export function acaoSugerida({ intencao, reclamacaoDeProduto }, conversa, catalogo) {
-  if (intencao.chave === INTENCOES.RESTRICAO.chave) return ACOES.PASSAR_PARA_DONA
-  if (reclamacaoDeProduto) return ACOES.PASSAR_PARA_DONA
-  if (itensSemSaldoCitados(conversa, catalogo).length > 0) return ACOES.PASSAR_PARA_DONA
-  if (pedeADona(conversa)) return ACOES.PASSAR_PARA_DONA
-  // RN-11: só escala quando o lead já foi avisado que está fora e insistiu.
-  if (precisaEscalarPorArea(conversa, catalogo.prefixosCepAtendidos)) return ACOES.PASSAR_PARA_DONA
-  return ACOES.PROPOR
-}
-
-// Lê a resposta crua do modelo. Aceita JSON limpo, JSON dentro de cerca de
-// código e, no pior caso, texto solto, que vira proposta sem estrutura.
-export function interpretarResposta(bruto) {
-  const limpo = String(bruto ?? '').replace(/```(?:json)?/gi, '').trim()
-  const inicio = limpo.indexOf('{')
-  const fim = limpo.lastIndexOf('}')
-  if (inicio >= 0 && fim > inicio) {
-    try {
-      const objeto = JSON.parse(limpo.slice(inicio, fim + 1))
-      const texto = typeof objeto.texto === 'string' ? objeto.texto.trim() : ''
-      if (texto) {
-        const acao = objeto.acao === ACOES.PASSAR_PARA_DONA ? ACOES.PASSAR_PARA_DONA : ACOES.PROPOR
-        return { texto, acao, estruturada: true }
-      }
-    } catch {
-      // não era JSON: cai no texto cru
-    }
-  }
-  return { texto: limpo, acao: ACOES.PROPOR, estruturada: false }
-}
-
-// Rascunho determinístico. Faz o papel da resposta do modelo no modo simulado
-// e tem a mesma forma do que a API devolve.
-export function rascunhoSugerido({ intencao, reclamacaoDeProduto = false }, conversa, catalogo, ocupacoes = [], agora = Date.now()) {
-  const nome = conversa.nome.split(' ')[0]
-  const disponivel = catalogo.cardapio.find(oferecivelPeloAutomatico)
-  const janelaLivre = catalogo.janelas.find((j) => vagasDaJanela(ocupacoes, j) > 0)
-  const semSaldo = itensSemSaldoCitados(conversa, catalogo)
-  // O item pode ter sido dito pela casa e a cliente só confirmar ("pode ser"),
-  // então a leitura de "já é um pedido?" olha as duas pontas das últimas falas.
-  // Só fala de gente: nota interna e aviso do sistema não "oferecem" item.
-  const recentes = conversa.mensagens.filter((m) => m.dir === 'in' || m.dir === 'out')
-    .slice(-4).map((m) => ({ ...m, dir: 'in' }))
-  const itemEmMaos = itensOferecidosCitados({ ...conversa, mensagens: recentes }, catalogo)
-  const textoDaCliente = falaRecenteDoCliente(conversa, 2)
-
-  // RN-10 vem antes de tudo: nunca promete entrega antes de saber o CEP, e o
-  // aviso de fora da área não pode perder para outra pista da mensagem.
-  if (precisaEscalarPorArea(conversa, catalogo.prefixosCepAtendidos)) {
-    return `Peraí, ${nome}. Vou ver com a Thatiane se dá uma exceção para a sua região.`
-  }
-  if (foraDaArea(situacaoDoCep(ultimaDoCliente(conversa)?.texto, catalogo.prefixosCepAtendidos))) {
-    return respostaDeAreaFora(nome)
-  }
-
-  if (semSaldo.length > 0) {
-    return `Oi ${nome}! ${semSaldo[0].nome} eu preciso conferir no congelador antes de fechar. Já te respondo.`
-  }
-
-  // #1613: reembolso, reclamação e pedido especial recebem acolhimento, nunca o
-  // texto de venda ("Fechado! Confirma o endereço") que a palavra "quero" ou
-  // "pedido" fazia sair. Nada aqui promete devolução, prazo ou desconto.
-  if (reclamacaoDeProduto) {
-    return `Sinto muito, ${nome}. Vou olhar isso agora e já te respondo.`
-  }
-  if (intencao.chave === INTENCOES.PEDIDO_ESPECIAL.chave) {
-    return `Entendi, ${nome}. Vou ver isso agora com a Thatiane e já te respondo.`
-  }
-  // "Paguei" nunca confirma o pagamento: quem confirma é a conciliação.
-  if (intencao.chave !== INTENCOES.RESTRICAO.chave
-    && PISTAS_DE_PAGAMENTO_FEITO.some((p) => textoDaCliente.includes(p))) {
-    return `Obrigada, ${nome}! Vou conferir aqui e te confirmo em instantes.`
-  }
-
-  switch (intencao.chave) {
-    case INTENCOES.PEDIR_CARDAPIO.chave: {
-      const perguntouPreco = /quanto|preco|valor|custa/.test(textoDaCliente)
-      if (perguntouPreco && itemEmMaos.length > 0) {
-        const item = itemEmMaos[0]
-        return `${item.nome} (${item.porcao}) sai por ${moeda(item.preco)}. Quer que eu mande o cardápio para fechar?`
-      }
-      return `Oi ${nome}! Hoje tem ${disponivel?.nome ?? 'massa fresca'} e mais opções no cardápio. `
-        + 'Te mando o link agora, é só escolher e jogar no carrinho.'
-    }
-    case INTENCOES.PAGAMENTO.chave:
-      // "Quero 2 lasanhas clássicas e pago no pix" é pedido com a forma de
-      // pagamento no meio: segue o fechamento, não vira aula de pagamento.
-      if (!conversa.pedido && itensOferecidosCitados(conversa, catalogo).length > 0) {
-        return `Fechado, ${nome}! Confirma o endereço e eu já gero o pedido com o link de pagamento.`
-      }
-      if (conversa.pedido?.cobranca) {
-        return `Oi ${nome}! O pagamento do pedido ${conversa.pedido.numero} é pelo link que mandei aqui na conversa.`
-      }
-      return `Oi ${nome}! O pagamento é pelo link que eu mando quando o pedido fecha, em Pix ou cartão.`
-    case INTENCOES.FECHAR_PEDIDO.chave:
-      // "Quero um jantar" ainda não é pedido: sem item na mão nem pedido
-      // criado, quem fecha é o cardápio, não o "Fechado".
-      if (!conversa.pedido && itemEmMaos.length === 0) {
-        return `Oi ${nome}! Hoje tem ${disponivel?.nome ?? 'massa fresca'} e mais opções. `
-          + 'Te mando o cardápio agora, é só escolher e jogar no carrinho.'
-      }
-      return `Fechado, ${nome}! Confirma o endereço e eu já gero o pedido com o link de pagamento.`
-    case INTENCOES.PERGUNTA_ENTREGA.chave:
-      return `Oi ${nome}! Me passa rua, número e CEP que eu confirmo a área na hora. `
-        + `Hoje ainda tenho a janela das ${janelaLivre?.faixa ?? 'próximas horas'}.`
-    case INTENCOES.RESTRICAO.chave:
-      return `Oi ${nome}, obrigada por avisar. Isso eu confiro na cozinha antes de responder, para não errar.`
-    case INTENCOES.ACOMPANHAR.chave: {
-      // RN-06 e RN-22 (US-028): "quanto tempo falta" nunca promete menos que
-      // o respiro. Sem janela escolhida ainda não há prazo para dar.
-      const janelaDoPedido = conversa.pedido?.janela
-        ? janelaPorId(catalogo.janelas, conversa.pedido.janela)
-        : null
-      if (!janelaDoPedido) {
-        return `Oi ${nome}! Seu pedido está na fila, te aviso aqui assim que entrar no preparo.`
-      }
-      return `Oi ${nome}! Seu pedido está em preparo, chega entre ${faixaDepoisDeEntre(faixaParaCliente(janelaDoPedido.faixa, agora))}.`
-    }
-    case INTENCOES.ELOGIO_OU_QUEIXA.chave:
-      return `Que bom ter seu retorno, ${nome}. Me conta o que dá para melhorar que eu anoto na sua ficha.`
-    default:
-      return `Oi ${nome}! Posso te mandar o cardápio para você escolher, ou me conta o que precisa.`
-  }
-}
-
-export const confiancaDe = ({ intencao }) =>
-  (intencao.chave === INTENCOES.OUTRO.chave ? 0.42 : 0.88)
-
-// #1445 (homologação 07/10: "está sendo muito prolixo"): régua da resposta ao cliente no
-// WhatsApp, a mesma dos prompts. Até 3 frases curtas, até 320 caracteres e sem fecho de
-// cortesia genérico. `ferramentas/avaliar-agente.mjs` conta quem passa da régua.
-export const LIMITE_FRASES = 3
-export const LIMITE_CARACTERES = 320
-const FLOREIOS = ['fico a disposicao', 'estamos a disposicao', 'qualquer duvida', 'nao hesite', 'sera um prazer', 'conte comigo']
-
-const semAcento = (texto) => texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-
-export function objetividade(texto) {
-  const limpo = String(texto ?? '').trim()
-  // Link não é frase: o ponto do domínio não conta.
-  const semLinks = limpo.replace(/https?:\/\/\S+/g, 'link')
-  const frases = semLinks.split(/[.!?…]+(?:\s+|$)/).filter((f) => f.trim()).length
-  const normalizado = semAcento(limpo)
-  const floreios = FLOREIOS.filter((f) => normalizado.includes(f))
-  const caracteres = limpo.length
-  return {
-    frases, caracteres, floreios,
-    prolixo: frases > LIMITE_FRASES || caracteres > LIMITE_CARACTERES || floreios.length > 0,
-  }
-}

@@ -33,7 +33,6 @@ function removerQuadro(quadro) {
 
 // Resolve quando o diálogo de impressão foi chamado (ou a aba do plano B abriu); rejeita com
 // mensagem legível quando nem o plano B deu certo.
-// `semAbaNova` (#2096): a impressão automática não tem clique; sem diálogo, falha em vez de abrir aba.
 export function imprimirHtml(html, { sinal, semAbaNova = false } = {}) {
   if (typeof html !== 'string' || !html.trim()) return Promise.reject(new Error('O impresso veio vazio.'))
   if (estaNoApp()) return Promise.reject(new Error(AVISO_APP_NAO_IMPRIME))

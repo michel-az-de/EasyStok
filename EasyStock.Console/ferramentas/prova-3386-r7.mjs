@@ -60,21 +60,6 @@ try {
       await p.close()
     }
   }
-  if (roda('B')) {
-    for (const tema of TEMAS) for (const w of LARGURAS) {
-      const p = await abrir(w, tema)
-      await abrirConversa(p, 'Marcelo')
-      await p.getByRole('button', { name: /Abrir assistente/i }).first().click()
-      await p.waitForTimeout(700)
-      const m = await p.evaluate(() => {
-        const s = document.querySelector('[class*=colunaPainel] [class*=cabecalho] h2 > span')
-        if (!s) return null
-        return { texto: s.textContent.trim(), cortado: s.scrollWidth > s.clientWidth + 1, largura: Math.round(s.clientWidth) }
-      })
-      cobrar(m && !m.cortado && m.largura > 60, `${w} px ${tema}: título do Assistente inteiro (${m ? `${m.largura} px, cortado ${m.cortado}` : 'não achado'})`)
-      await p.close()
-    }
-  }
   if (roda('C')) {
     const contagem = {}
     for (const tema of TEMAS) for (const w of [1280, 1440]) {

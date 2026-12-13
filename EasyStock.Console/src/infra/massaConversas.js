@@ -4,7 +4,6 @@ import { CONVERSAS_GERADAS } from './massaClientesGerados'
 import { carregarHistorico } from './historicoPedidos'
 import { gerarAtendimentosAntigos } from './atendimentosAntigos'
 
-// Massa de conversas com o resultado esperado do agente em cada uma
 // (dados/massa-conversas.json). O arquivo guarda tempo em minutos relativos ao
 // instante inicial da tela; aqui vira instante ISO, a forma que a tela usa.
 //

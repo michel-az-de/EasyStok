@@ -29,7 +29,7 @@ const espera = new Promise(resolve => { liberar = resolve })
 const respostaPedido = { pedidoId, status: 'aguardando', total: 25, frete: 0, itens: [], totalPago: 10, janela }
 globalThis.fetch = async (url, opcoes) => {
   chamadas.push({ url, ...opcoes })
-  if (opcoes.method === 'PATCH') { await espera; return json({ data: { alterado: true, janela, avisoEnfileirado: false } }) }
+  if (opcoes.method === 'PATCH') { await espera; return json({ data: { alterado: true, janela } }) }
   return json({ data: respostaPedido })
 }
 const primeira = acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`, false)
@@ -51,7 +51,7 @@ for (const status of [400, 403, 409, 503]) {
   assert.ok(despachos.every(a => a.tipo !== acao.SINCRONIZAR_PEDIDO))
 }
 globalThis.fetch = async (_url, opcoes) => opcoes.method === 'PATCH'
-  ? json({ data: { alterado: true, janela, avisoEnfileirado: true } }) : json({ error: { message: 'Falha de consulta' } }, 503)
+  ? json({ data: { alterado: true, janela } }) : json({ error: { message: 'Falha de consulta' } }, 503)
 assert.equal((await acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`, true)).alterado, true)
 assert.match(despachos.at(-1).mensagem, /Agendamento alterado.*atualizar/)
 console.log('Reagendamento: vaga persistida, recarga, pagamento preservado, duplo clique, recusas e falha de consulta aprovados.')

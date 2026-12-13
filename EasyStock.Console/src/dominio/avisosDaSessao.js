@@ -10,7 +10,6 @@ const GRUPOS = ['Hoje', 'Ontem', 'Anteriores']
 // #3402: como nas redes, tocar no aviso abre a coisa avisada. `tipo` é o nome de TipoAlertaEstoque que a API manda
 // (NotificacaoController: `TipoAlerta.ToString()`), com os três apelidos do enum, porque o banco guarda o texto e
 // Enum.ToString não garante qual nome sai. O Console não tem rota por item: `referenciaId` (o produto ou o lote, no
-// GeradorNotificacoesAutomaticas) não entra no destino, que é a tela onde a coisa se resolve.
 //   Estoque do dia: abaixo do mínimo, reposição, validade perto e lote parado.
 //   Perdas: o lote vencido com saldo, que a própria tela lista para lançar a perda.
 // Sem tela no Console, o aviso fica só com a leitura: pedido ao fornecedor (PedidoAtrasado, PedidoRecebido, este

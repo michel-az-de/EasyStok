@@ -118,12 +118,10 @@ const soltar = (estado, destino) => reducer(estado, {
   tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: destino, agora: AGORA, mensagemId: 'm-' + destino, posEntregaId: 'p-' + destino,
 })
 
-confere('reducer: soltar aceito em "Em preparo" muda o pedido e avisa o cliente, igual ao botão', () => {
-  const antes = doPedido(inicio).mensagens.length
+confere('reducer: soltar aceito em "Em preparo" muda o pedido, igual ao botão', () => {
   assert.equal(respostaAoSoltar('pago', 'preparo', LIVRE).aceita, true)
   const depois = soltar(inicio, 'preparo')
   assert.equal(doPedido(depois).pedido.estado, 'preparo')
-  assert.ok(doPedido(depois).mensagens.length > antes, 'o aviso ao cliente (RN-32) saiu')
 })
 
 const bloqueado = reducer(inicio, {

@@ -15,13 +15,12 @@ import { casosTags } from './casos/tags'
 export { ATENDENTE, estadoInicial } from './reducer/estadoInicial'
 
 // Os casos que o modo API despacha: o que o EasyStok devolve (`casos/api.js`) e as ações locais que a
-// tela de verdade também usa (rascunho da comanda, filtro, rascunho de texto, lembretes, tags, loja).
 export const CASOS_DO_MODO_API = {
   ...casosApi,
   ...casosAtendimento,
   ...casosRascunhoDaComanda,
-  ...casosLembretes,
   ...casosTags,
+  ...casosLembretes,
   ...casosMeioDePagamento,
   ...casosGestoDaLoja,
   ...casosConexao,

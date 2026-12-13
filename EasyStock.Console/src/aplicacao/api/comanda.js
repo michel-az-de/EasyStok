@@ -129,7 +129,6 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   })
 
   // #2185 (F12): trocar para o link online faz o EasyStok mandar o link na conversa (`TextoLinkTrocado`). É fala
-  // humana como a cobrança: com o Assistente atendendo, assume antes. Pagar na entrega não fala com o cliente.
   // #2233: o Pix direto também fala (manda o copia e cola), então também assume antes.
   const trocarFormaFalando = (id, meio) => (formaDoMeio(meio) !== FORMA_NA_ENTREGA
     ? antesDeEnviar(id, () => trocarForma(id, meio), {
@@ -261,7 +260,6 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
 
   // Com pedido criado, gerar ou reenviar a cobrança troca a forma (S11), sem cobrança online emite
   // o link e com o link vencido manda um novo (#1924). Link ainda valendo não sai de novo sozinho.
-  // #2185 (F12): a cobrança que manda o resumo ou o link ao cliente é fala humana; com o Assistente
   // atendendo, assume antes. Gerar sem enviar não fala com ninguém.
   const cobrar = (id, meio, enviarAoCliente = true) => {
     if (!pedidoCriado(id)) {

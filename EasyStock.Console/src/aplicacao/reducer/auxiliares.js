@@ -34,7 +34,6 @@ export function comDevolucaoDeProducao(producao, sku, quantidade) {
 }
 
 // Cadastro bloqueado não tem caminho de envio nenhum: nem composer, nem painel
-// do agente, nem regra automática, nem mensagem programada. Quem decide é a
 // MESMA permissão de escrita que o composer consulta, e não uma segunda conta
 // feita aqui dentro.
 export const recusaEnvio = (estado, id, agora) => {
@@ -43,7 +42,6 @@ export const recusaEnvio = (estado, id, agora) => {
   return envioBloqueado(conversa, agora, canalDaConversa(estado.catalogo.canais, conversa))
 }
 
-// Mensagem que ela manda ao cliente PARA o automático e grava o dono (RN-04).
 // Vale para texto, mídia e programada: as três são a casa falando por ela.
 // `aguardandoAbertura` (Frente Horário e loja) some quando ela mesma
 // escreve: a fila era "ninguém olhou ainda", e agora alguém olhou.
@@ -54,7 +52,7 @@ export const comEscritaDaCasa = (estado, id) => ({
     responsavel: c.responsavel ?? ATENDENTE,
     aguardandoAbertura: false,
   })),
-  automaticoPausado: { ...estado.automaticoPausado, [id]: true },
+  assumidas: { ...estado.assumidas, [id]: true },
 })
 
 // Mensagem que sai para o cliente mexe no relógio da conversa. Registro de
@@ -72,7 +70,7 @@ export function comMensagem(conversa, mensagem, { id, agora }) {
 // Cobrança que sai para o cliente: a legenda e, no Pix, o balão só com o copia e cola (#2962). O
 // código ganha id derivado da legenda, porque o caso de uso recebe um id só por mensagem.
 export function comBaloesDaCobranca(conversa, { texto, codigo = null }, { id, agora }) {
-  const mensagem = { dir: 'out', status: 'lida', automatica: true, regra: 'cobranca-pix' }
+  const mensagem = { dir: 'out', status: 'lida', regra: 'cobranca-pix' }
   const comLegenda = comMensagem(conversa, { ...mensagem, texto }, { id, agora })
   return codigo ? comMensagem(comLegenda, { ...mensagem, texto: codigo }, { id: `${id}-codigo`, agora }) : comLegenda
 }

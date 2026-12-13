@@ -1,4 +1,3 @@
-// Rodada 11 · atendimento automático visível (issue #8, registro 92).
 // Domínio puro: nenhum import fora de `dominio`, o dado sempre chega por
 // parâmetro (regra da fronteira de camada, `ferramentas/verificar-camadas.mjs`).
 //
@@ -9,7 +8,6 @@
 // nascia sozinho. Este arquivo decide duas coisas:
 //   1. o que uma fala do cliente traz de dado (nome, telefone, endereço,
 //      gosto, itens do cardápio): `extrairDados`;
-//   2. o que o automático responde depois disso: `respostaDaCaptura`.
 // Quem aplica no estado é `aplicacao/casos/simulacao.js` (SIMULAR_MENSAGEM).
 //
 // Âncoras: UC-01 passos 3 a 8 (pede rua, número e CEP; extrai; confirma o
@@ -23,17 +21,11 @@ import { disponivelHoje, oferecivelPeloAutomatico } from './cardapio'
 
 export const CAMPOS = { NOME: 'nome', TELEFONE: 'telefone', ENDERECO: 'endereco', PEDIDO: 'pedido' }
 
-// Marca que a ficha mostra ao lado de cada campo preenchido pelo automático.
-export const SELO_CAPTADO = 'captado da conversa'
-
-export const TEXTO_CADASTRO_CRIADO = 'Cadastro criado pelo Assistente com nome, telefone e endereço captados da conversa.'
-
 const semAcento = (texto) => String(texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 // --- Nome ---------------------------------------------------------------------
 // Só o que a pessoa AFIRMA ser: "me chamo", "meu nome é", "aqui é a/o". "Sou"
 // sozinho fica de fora de propósito ("sou celíaca", "sou eu de novo"). Quando
-// o automático acabou de perguntar o nome, a resposta curta com cara de nome
 // próprio ("Rafael Tavares") também vale.
 const PALAVRA_DE_NOME = "[A-ZÀ-Ý][a-zà-ÿ']+"
 const LIGA_DE_NOME = '(?:d[aeo]s?|e)'
@@ -76,9 +68,7 @@ export function extrairTelefone(texto) {
 }
 
 // --- Endereço (US-011, UC-01 passos 4 e 5) --------------------------------------
-// "Rua, número e CEP" numa mensagem só, que é o que o automático pede. Sem
 // logradouro, sem número ou sem CEP não é endereço de entrega (US-011: "a
-// operação é 100% entrega"): devolve null e o automático pede de novo. O
 // formato de saída é o do endereço capturado que o Simular já usava ("Rua X,
 // 300, apto 12, Bairro, CEP 00000-000"), que `situacaoDoCep` e
 // `faixasDeDistancia` (dominio/areaEntrega.js) leem sem conversão.
@@ -106,7 +96,6 @@ export function extrairEndereco(texto) {
 // "adoro lasanha", "amo ravióli", "gosto muito de massa fresca": vira a tag
 // "Gosta de X", a MESMA forma que `dominio/simulacoes.js: favoritoDasTags` já
 // lê para a saudação do recorrente (US-002, RN-07). Restrição e alergia nunca
-// entram aqui: essas passam para a dona antes (RN-52, `dominio/agente.js`).
 const PADRAO_GOSTO = /\b(?:adoro|amo|gosto (?:muito )?de|sou f[ãa] de)\s+([a-zà-ÿ]+(?:\s+[a-zà-ÿ]+)?)/i
 const PALAVRAS_SOLTAS = new Set(['a', 'o', 'as', 'os', 'um', 'uma', 'de', 'da', 'do', 'e'])
 
@@ -121,9 +110,7 @@ export const tagDeGosto = (gosto) => `Gosta de ${gosto}`
 
 // --- Itens do cardápio citados (UC-01 passo 7, "segue anotando por conversa") -----
 // Nome inteiro do item ou uma palavra exclusiva dele com 5 letras ou mais,
-// mesma regra de `dominio/agente.js: itensSemSaldoCitados` para "lasanha"
 // sozinha não decidir entre a clássica e a verde. Só entra o que o
-// automático pode oferecer (`oferecivelPeloAutomatico`: com saldo, nem
 // removido nem em validação, RN-15) e está no cardápio de hoje. Saldo zero
 // vende só à mão (RN-48, RN-53): essa fala já passou para a dona antes.
 const palavrasChave = (nome) => semAcento(nome).toLowerCase().split(/[^a-z]+/)
@@ -145,9 +132,7 @@ export function itensCitados(texto, cardapio = []) {
 }
 
 // --- Tudo junto ---------------------------------------------------------------
-// `aguardando` é o campo que o automático acabou de pedir: só ele libera a
 // leitura de um nome solto. `cardapio` só é lido quando o cadastro já está
-// pronto e o automático está esperando o pedido.
 export function extrairDados(texto, { aguardando = null, cardapio = [] } = {}) {
   return {
     nome: extrairNome(texto, { aguardandoNome: aguardando === CAMPOS.NOME }),
@@ -162,7 +147,6 @@ export function extrairDados(texto, { aguardando = null, cardapio = [] } = {}) {
 // endereço, e depois o pedido. Telefone do canal (WhatsApp) já conta: é o
 // próprio identificador do contato ("dado de WhatsApp serve para contato",
 // US-011). Endereço fora da área (`enderecoCapturado` pendente) não é
-// "faltando": a decisão é da dona (UC-02), o automático não pergunta de novo.
 export function proximoCampo(conversa) {
   const cliente = conversa?.cliente ?? {}
   if (!cliente.captado?.nome) return CAMPOS.NOME
@@ -189,8 +173,6 @@ const PERGUNTAS = {
 
 export const perguntaPara = (campo, nome) => PERGUNTAS[campo]?.(nome) ?? null
 
-// A resposta do automático depois de capturar (ou não) alguma coisa. Devolve
-// o texto ou null (null = o automático não tem o que dizer, e o resto do
 // fluxo decide: pergunta fora do roteiro passa para a dona, P2.6).
 //   itensAnotados: [{ nome, preco }] que acabaram de entrar na comanda
 //   cadastroCriado: o cadastro nasceu nesta mensagem
@@ -203,7 +185,6 @@ export function respostaDaCaptura({ conversa, itensAnotados = [], cadastroCriado
     return `Anotei: ${lista}, total ${moeda(total)}. Quer mais alguma coisa ou posso fechar o pedido?`
   }
   if (cadastroCriado) {
-    // UC-01 passo 6: o automático confirma o endereço lido de volta, inteiro,
     // com o CEP, para o cliente conferir o que foi gravado.
     return `Prontinho, ${primeiro(nome)}, seu cadastro está feito e entregamos aí sim: ${conversa.cliente.endereco}. `
       + perguntaPara(CAMPOS.PEDIDO, nome)
@@ -213,17 +194,14 @@ export function respostaDaCaptura({ conversa, itensAnotados = [], cadastroCriado
   return campo ? perguntaPara(campo, nome) : null
 }
 
-// Quanto tempo a casa fica "digitando" antes da resposta automática sair
 // (registro 92): proporcional ao tamanho do texto, com piso e teto, para a
 // frase curta não piscar e a boas-vindas longa não travar a conversa.
 export const tempoDigitandoMs = (texto) => Math.min(2200, 700 + String(texto ?? '').length * 10)
 
-// O automático está de fato conduzindo esta conversa agora? Falso com ela no
 // controle (pausado por Assumir ou por escrever, US-004), com a conversa
 // passada para ela e ainda não assumida (restrição, área, pergunta fora do
 // roteiro), com endereço fora da área esperando a decisão dela (UC-02), com
 // o cadastro bloqueado ou com a conversa encerrada. A ficha usa isto para não
-// dizer "o automático está pedindo" quando ele parou.
 export const automaticoConduzindo = (conversa, pausado = false) => Boolean(conversa?.captura)
   && !pausado
   && !conversa.bloqueio

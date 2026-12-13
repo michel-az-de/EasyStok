@@ -40,13 +40,10 @@ export function textoConviteCardapio(nomeCliente, link, numeroComanda, conversaE
 // RN-16: só o que a casa vende hoje entra no link. Mesmo filtro que o
 // composer já usa para a foto do prato (dominio/cardapio.js, situacaoDoItem).
 // Integração 50: item tirado do cardápio (43) nunca aparece, e item "Em
-// validação" (RN-15) só depois que a dona confirma, a mesma régua do agente
-// (`oferecivelPeloAutomatico`): o site é venda automática.
 export const itensDoDia = (cardapio) => cardapio.filter(
   (item) => disponivelHoje(item) && !estaRemovido(item) && !estaEmValidacao(item),
 )
 
-// RN-53: saldo zerado na venda AUTOMÁTICA (o agente, e o site é a mesma
 // coisa: ninguém do balcão do outro lado) não vende e não promete. É mais
 // estrito que RN-48 (venda manual da dona, que segue vendendo com alerta):
 // aqui não tem dona para ver o alerta antes de aceitar o pedido.
@@ -90,7 +87,6 @@ export const carrinhoVazioDeItens = (carrinho) => (carrinho?.itens?.length ?? 0)
 // Endereço e área de entrega (RN-09: CEP obrigatório antes de fechar pedido;
 // RN-10: fora da área não promete entrega). Site sem a Thatiane no meio não
 // tem a quem escalar (RN-11 é conversa, não formulário), então aqui só
-// bloqueia com o mesmo aviso curto que o automático já dá no chat.
 export function avisoDeEndereco(texto, prefixosCepAtendidos) {
   const limpo = (texto ?? '').trim()
   if (!limpo) return 'Informe o endereço de entrega.'
@@ -168,7 +164,6 @@ export const MOTIVO_CONFERIR_PEDIDO_LINK = 'Pedido do cardápio com observação
 // RN-16 (toda opção sempre visível): esgotado e fora do dia APARECEM, com o
 // motivo escrito, e não entram no carrinho (RN-53, `podeAdicionarAoCarrinho`).
 // Tirado do cardápio e em validação continuam fora, a mesma régua de
-// `itensDoDia`: o site é venda automática e não oferece o que a dona ainda
 // não confirmou (RN-15).
 export function motivoIndisponivel(item) {
   if (podeAdicionarAoCarrinho(item)) return null

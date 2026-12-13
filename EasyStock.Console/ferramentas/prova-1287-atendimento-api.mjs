@@ -265,10 +265,6 @@ await confere('#2320 ATD-6: prévia distingue minha mensagem da equipe pelo ID',
 
 await confere('#2320 ATD-6: prévia conserva assistente, cliente, notas e modo local', () => {
   const usuario = { id: 'u-atual' }
-  for (const autor of ['Agente', 'Sistema']) {
-    const mensagem = mensagemDaApi({ id: 'm-auto', direcao: 'Saida', autor, status: 'Enviada', externoId: 'wamid.1', texto: 'Aviso', enviadaPorUsuarioId: usuario.id })
-    assert.equal(previaDaConversa({ situacaoApi: 'Assumida', mensagens: [mensagem] }, usuario).prefixo, 'Assistente: ')
-  }
   const cliente = mensagemDaApi({ id: 'm-in', direcao: 'Entrada', autor: 'Cliente', texto: 'Quero uma lasanha' })
   const nota = mensagemDaApi({ id: 'm-nota', direcao: 'Saida', autor: 'Sistema', status: 'Pendente', texto: 'Conversa assumida' })
   assert.deepEqual(previaDaConversa({ mensagens: [cliente, nota] }, usuario), { prefixo: '', corpo: 'Quero uma lasanha' })

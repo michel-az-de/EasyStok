@@ -16,12 +16,6 @@ export const REMOVER_ITEM = 'remover-item'
 export const GERAR_PEDIDO = 'gerar-pedido'
 export const SALVAR_NOTA = 'salvar-nota'
 export const FECHAR_ALERTA = 'fechar-alerta'
-export const ALTERNAR_REGRA = 'alternar-regra'
-export const TROCAR_MODO_AGENTE = 'trocar-modo-agente'
-export const AGENTE_PEDINDO = 'agente-pedindo'
-export const AGENTE_RESPONDEU = 'agente-respondeu'
-export const AGENTE_LIMPOU = 'agente-limpou'
-export const AGENTE_FALHOU = 'agente-falhou'
 export const ENVIAR_MIDIA = 'enviar-midia'
 export const DESFAZER_ESTEIRA = 'desfazer-esteira'
 export const CORRIGIR_PASSO = 'corrigir-passo'
@@ -43,32 +37,27 @@ export const AJUSTAR_SALDO = 'ajustar-saldo'
 // Rodada 2 · janelas de entrega com capacidade.
 export const ESCOLHER_JANELA = 'escolher-janela'
 export const FORCAR_ENCAIXE = 'forcar-encaixe'
-// Atendimento automático: assumir e devolver, e o som da cozinha (RN-04, D4, D6).
 export const PASSAR_PARA_DONA = 'passar-para-dona'
 export const ASSUMIR_ATENDIMENTO = 'assumir-atendimento'
-export const DEVOLVER_AUTOMATICO = 'devolver-automatico'
 export const ALTERNAR_SOM = 'alternar-som'
 
-// Mensagens automáticas: texto e espera editáveis por regra.
-export const EDITAR_REGRA = 'editar-regra'
 
-// Lembretes: tarefa da dona.
-export const CRIAR_LEMBRETE = 'criar-lembrete'
-export const CONCLUIR_LEMBRETE = 'concluir-lembrete'
-export const SINCRONIZAR_LEMBRETES = 'sincronizar-lembretes'
-// Modo API (#1426): lembretes manuais e notificações que vêm do EasyStok, por fonte.
-export const SINCRONIZAR_LEMBRETES_API = 'sincronizar-lembretes-api'
 
 // Bloqueio de cliente por cadastro.
 export const BLOQUEAR_CLIENTE = 'bloquear-cliente'
 export const DESBLOQUEAR_CLIENTE = 'desbloquear-cliente'
 
 // Rodada 3 · passo zero da direção visual (seção 10): ações novas que as três
-// frentes (cobrança/esteira, lembretes, comanda) vão consumir.
 export const CANCELAR_PEDIDO = 'cancelar-pedido'
 export const MARCAR_ESTORNO = 'marcar-estorno'
 export const ENCERRAR_ATENDIMENTO = 'encerrar-atendimento'
 export const MARCAR_LEMBRETES_VISTOS = 'marcar-lembretes-vistos'
+// Lembretes: tarefa da dona.
+export const CRIAR_LEMBRETE = 'criar-lembrete'
+export const CONCLUIR_LEMBRETE = 'concluir-lembrete'
+export const SINCRONIZAR_LEMBRETES = 'sincronizar-lembretes'
+// Modo API (#1426): lembretes manuais e notificações que vêm do EasyStok, por fonte.
+export const SINCRONIZAR_LEMBRETES_API = 'sincronizar-lembretes-api'
 
 // ---------------------------------------------------------------------------
 // Rodada 5 · passo zero da direção visual (seção 8): constantes de TODAS as
@@ -117,9 +106,7 @@ export const ENCERRAR_COM_RESUMO = 'encerrar-com-resumo'
 export const SALVAR_AVALIACAO_CLIENTE = 'salvar-avaliacao-cliente'
 export const SALVAR_AUTOAVALIACAO = 'salvar-autoavaliacao'
 export const SALVAR_ANOTACAO_FECHAMENTO = 'salvar-anotacao-fechamento'
-// "Encerrar" v2 (decisão 46): encerramento automático por janela de 24h sem
 // mensagem do cliente. Despachada direto pelo Provider (mesmo padrão de
-// SINCRONIZAR_LEMBRETES), sem criador em acoes/encerramento.js: não é ação de
 // clique, é o relógio da tela reconferindo sozinho.
 export const ENCERRAR_POR_JANELA = 'encerrar-por-janela'
 
@@ -144,14 +131,12 @@ export const SIMULAR_CONVERSA = 'simular-conversa'
 export const SIMULAR_MENSAGEM = 'simular-mensagem'
 export const SIMULAR_PAGAMENTO = 'simular-pagamento'
 export const DESLOCAR_RELOGIO = 'deslocar-relogio'
-export const LIMPAR_SIMULACOES = 'limpar-simulacoes'
 
 // Área de entrega (rodada 5, RN-09/RN-10/RN-11, UC-02): as três ações de um
 // toque da dona na ficha, quando o CEP capturado está fora ou no limite.
 export const DECIDIR_AREA_ENTREGA = 'decidir-area-entrega'
 
 // Frente Reclamação · ocorrência de pedido entregue (RN-34 a RN-38, UC-06).
-// ABRIR_OCORRENCIA nasce sozinha, de dentro de `consultarAgente`, nunca de um
 // clique (US-049): "não é botão, é entrar e ver o que aconteceu".
 export const ABRIR_OCORRENCIA = 'abrir-ocorrencia'
 export const APURAR_OCORRENCIA = 'apurar-ocorrencia'
@@ -216,12 +201,8 @@ export const SIMULAR_EVENTO_CLIENTE = 'simular-evento-cliente'
 export const PRODUCAO_REGISTRAR_LOTE = 'producao-registrar-lote'
 export const PRODUCAO_AJUSTAR_CONTAGEM = 'producao-ajustar-contagem'
 
-// Rodada 11 · atendimento automático visível (issue #8, registro 92). A
-// resposta automática não cai pronta: fica "digitando" em
 // `conversa.respostaPendente` e sai uma de cada vez por esta ação, despachada
-// por `aplicacao/useDigitacaoAutomatica.js`. Com o automático parado
 // (Assumir, ela escrevendo), a fila some em vez de sair.
-export const ENTREGAR_RESPOSTA_AUTOMATICA = 'entregar-resposta-automatica'
 
 // Rodada 13 · configuração das janelas de entrega pela Thati (issue #42,
 // registro 104). Casos em `aplicacao/casos/janelas.js`, ações em
@@ -259,7 +240,6 @@ export const EDITAR_CUPOM = 'editar-cupom'
 export const ALTERNAR_CUPOM_ATIVO = 'alternar-cupom-ativo'
 export const APLICAR_CUPOM = 'aplicar-cupom'
 export const REMOVER_CUPOM_DO_PEDIDO = 'remover-cupom-do-pedido'
-export const EDITAR_REGRA_FIDELIDADE = 'editar-regra-fidelidade'
 export const CRIAR_RECOMPENSA = 'criar-recompensa'
 export const EDITAR_RECOMPENSA = 'editar-recompensa'
 export const ALTERNAR_RECOMPENSA_ATIVA = 'alternar-recompensa-ativa'
@@ -299,8 +279,5 @@ export const VINCULO_CLIENTE_DA_API = 'vinculo-cliente-da-api'
 export const RENOMEAR_LEAD_API = 'renomear-lead-api'
 // #1430: nome e contato que o visitante do chat do site informou, até a dona confirmar o cadastro.
 export const CONTATO_INFORMADO_API = 'contato-informado-api'
-// #1441: respostas prontas e mensagens automáticas como o EasyStok devolveu (S42).
 export const RESPOSTAS_DA_API = 'respostas-da-api'
-export const REGRAS_DA_API = 'regras-da-api'
-// #1474: a leitura das automáticas falhou (a tela separa carregando, erro e vazio).
-export const REGRAS_FALHARAM = 'regras-falharam'
+export const EDITAR_REGRA_FIDELIDADE = 'editar-regra-fidelidade'

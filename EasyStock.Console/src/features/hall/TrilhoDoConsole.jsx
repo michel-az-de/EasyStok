@@ -13,7 +13,6 @@ import css from './trilhoDoConsole.module.css'
 
 // #3419: o lugar atual segue link, marcado como página atual, mas sai da ordem de Tab: quem está nele não precisa parar ali a
 // caminho da fila (S1a da #3363, no máximo 25 paradas até o campo). `selo` (opcional) é o estado do lugar, como a
-// contagem de Respostas automáticas ligadas, com o nome acessível que o leva.
 function ItemDeLink({ item, selo, aoNavegar }) {
   return (
     <a href={item.href} onClick={aoNavegar} className={`${css.item} ${item.atual ? css.atual : ''}`} aria-current={item.atual ? 'page' : undefined}

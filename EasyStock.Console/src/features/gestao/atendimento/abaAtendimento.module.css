@@ -31,7 +31,6 @@
 
 .campos { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
 
-/* #3677: a configuração do Assistente em cinco grupos, pelo que a dona decide. */
 .grupo {
   grid-column: 1 / -1; display: grid; gap: var(--e-3); align-items: start;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); column-gap: var(--e-4);

@@ -42,7 +42,7 @@ registerHooks({
 const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const acao = await import('../src/aplicacao/acoes.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
-const { motivoDePrecisar, precisaDeVoce, contarPrecisaDeVoce, respostaAtrasada } = await import('../src/dominio/automatico.js')
+const { motivoDePrecisar, precisaDeVoce, contarPrecisaDeVoce, respostaAtrasada } = await import('../src/dominio/atencao.js')
 const { conversasDoBalcao } = await import('../src/dominio/conversa.js')
 const { classesDoCartao } = await import('../src/features/caixa-de-entrada/classesDoCartao.js')
 
@@ -150,7 +150,7 @@ await confere('3. nenhum chamador de "Precisa de você" inventa a pausa com um `
     for (const nome of readdirSync(pasta)) {
       const caminho = join(pasta, nome)
       if (statSync(caminho).isDirectory()) { ler(caminho); continue }
-      if (!/\.(js|jsx)$/.test(nome) || /dominio[\\/]automatico\.js$/.test(caminho)) continue
+      if (!/\.(js|jsx)$/.test(nome)) continue
       const fonte = readFileSync(caminho, 'utf8')
       for (const m of fonte.matchAll(/\b(precisaDeVoce|motivoDePrecisar|motivoVisivel)\(\s*[^,()]+,\s*[^,()]+,\s*true\b/g)) {
         achados.push(`${caminho.split(/src[\\/]/)[1]}: ${m[0]}`)

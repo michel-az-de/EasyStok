@@ -7,14 +7,6 @@ const BASE = '/api/atendimento/configuracao'
 
 export const obterConfiguracao = () => chamarApi(BASE, { sinal: AbortSignal.timeout(15000) })
 
-// #2496: a chave "Atendimento automático" sozinha, da checagem do Assistente. Só `ativo` no corpo: o resto fica.
-export const salvarAtendimentoAutomatico = (ativo) => chamarApi(BASE, {
-  metodo: 'PUT',
-  identidadeEsperada: identidadeDaSessao(lerSessao()),
-  sinal: AbortSignal.timeout(15000),
-  corpo: { ativo: Boolean(ativo) },
-})
-
 // S58 (#1391): o modelo de retomada vai num PUT próprio; a resposta dele é a configuração inteira gravada.
 export const salvarConfiguracao = async (c) => {
   const identidadeEsperada = identidadeDaSessao(lerSessao())
@@ -34,10 +26,6 @@ const salvarGeral = (c, identidadeEsperada) => chamarApi(BASE, {
   identidadeEsperada,
   sinal: AbortSignal.timeout(15000),
   corpo: {
-    tom: c.tom,
-    nivelSugestao: c.nivelSugestao,
-    saudacaoPrimeiroContato: c.saudacaoPrimeiroContato,
-    saudacaoRetorno: c.saudacaoRetorno,
     fraseEspera: c.fraseEspera,
     mensagemForaArea: c.mensagemForaArea,
     // #2249: o que o robô diz ao passar a conversa para a equipe e a quem não é cliente.
@@ -55,11 +43,4 @@ const salvarGeral = (c, identidadeEsperada) => chamarApi(BASE, {
   },
 })
 
-// #2853: ajustes do painel do Assistente, cada um sozinho no corpo (o resto da configuração fica).
 // `cotaTokensMes` 0 tira a cota; `roteiro` vazio volta ao padrão; `ferramentasDesligadas` vazio liga todas.
-export const salvarAjusteDoAssistente = (ajuste) => chamarApi(BASE, {
-  metodo: 'PUT',
-  identidadeEsperada: identidadeDaSessao(lerSessao()),
-  sinal: AbortSignal.timeout(15000),
-  corpo: ajuste,
-})

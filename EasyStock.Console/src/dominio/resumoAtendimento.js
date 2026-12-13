@@ -22,7 +22,6 @@ const emMs = (iso) => new Date(iso).getTime()
 export const totalDaVenda = (pedido, cardapio) => pedido?.totalApi ?? totalDoPedido(pedido, cardapio)
 
 // Mensagens do trecho, separadas em quem falou (seção 5, "Como cada número é
-// calculado"). `in` é o cliente, `out` sem `automatica` é ela, `automatica` é
 // a casa sozinha. Nota interna não mora em `mensagens` (vive em
 // `cliente.notas`) e aviso de sistema (`dir: 'sistema'`) não bate em nenhum
 // dos três baldes, então nem entra na conta — as duas exclusões que a direção
@@ -36,9 +35,8 @@ export const totalDaVenda = (pedido, cardapio) => pedido?.totalApi ?? totalDoPed
 export function mensagensDoTrecho(mensagensDoAtendimento) {
   const doTrecho = mensagensDoAtendimento ?? []
   const cliente = doTrecho.filter((m) => m.dir === 'in').length
-  const automatico = doTrecho.filter((m) => m.dir === 'out' && m.automatica).length
-  const voce = doTrecho.filter((m) => m.dir === 'out' && !m.automatica).length
-  return { cliente, voce, automatico, total: cliente + voce + automatico }
+  const voce = doTrecho.filter((m) => m.dir === 'out').length
+  return { cliente, voce, total: cliente + voce }
 }
 
 // Pedido "nascido pago" (semente, ex.: José Moretti em conversasSemente.js):
@@ -150,13 +148,10 @@ export function vendaDoTrecho(pedido, cardapio, desde) {
   }
 }
 
-// Rótulo curto de cada marco (seção 5: "Horários das mensagens automáticas
 // marcadas: cobrança, avisos de esteira, pagamento"). Chave é `mensagem.regra`
-// (aplicacao/reducer.js e casos/simulacao.js já marcam toda automática com um
 // destes IDs); sem rótulo mapeado, mostra o próprio ID em vez de inventar
 // texto.
 const ROTULO_MARCO = {
-  'boas-vindas': 'primeira resposta do Assistente',
   recibo: 'pagamento confirmado',
   agradecimento: 'agradecimento enviado',
   'cobranca-pix': 'cobrança enviada',
@@ -166,7 +161,6 @@ const ROTULO_MARCO = {
   encerramento: 'mensagem de encerramento',
 }
 
-// Marcos do trecho (seção 5): a primeira mensagem, mais até 7 automáticas.
 // Nunca mais que 8 no total, como a direção pede. Mesmo trecho já recortado
 // por índice que `mensagensDoTrecho` recebe (ver o comentário lá).
 export function marcosDoTrecho(mensagensDoAtendimento) {
@@ -175,7 +169,7 @@ export function marcosDoTrecho(mensagensDoAtendimento) {
   const [primeira, ...resto] = doTrecho
   const marcos = [{ em: primeira.em, rotulo: 'primeira mensagem' }]
   resto.forEach((m) => {
-    if (!m.automatica || !m.regra) return
+    if (!m.regra) return
     marcos.push({ em: m.em, rotulo: ROTULO_MARCO[m.regra] ?? m.regra })
   })
   return marcos.slice(0, 8)
@@ -214,18 +208,10 @@ export const faltaTextoDaDespedida = (enviarMensagem, texto) => Boolean(enviarMe
 
 // #1761: "o pedido 3 segue na esteira" falava esteira, que não é palavra da casa, e chamava de
 // pedido o número da comanda. No EasyStok a conversa tem comanda; na demonstração, só o pedido.
-// #3339 (R1D-01): quem espera estorno ou tem ocorrência aberta não recebe a despedida de encerramento.
-// A caixa nasce desmarcada, e o modal diz qual estorno ainda não foi marcado.
+// #3339 (R1D-01): o modal diz qual estorno ainda não foi marcado antes de concluir.
 // No modo API a conversa não traz a ocorrência: o modal lê as do pedido (`GET /api/ocorrencias?pedidoId=`, formato do
 // OcorrenciaDto) e passa a lista em `ocorrenciasDoPedido`. Sem ela (carregando, ou a leitura falhou), vale a da conversa.
 const abertasDoPedido = (ocorrenciasDoPedido) => (Array.isArray(ocorrenciasDoPedido) ? ocorrenciasDoPedido : []).filter((o) => o?.status === 'aberta')
-
-// `ocorrenciasIncertas`: no modo API, a leitura das ocorrências ainda não chegou ou falhou. Sem saber se há estorno
-// pendente a despedida não nasce marcada (quem atende marca, se quiser).
-export function despedirAoEncerrar(conversa, { regra, podeDespedir, ocorrenciasDoPedido = null, ocorrenciasIncertas = false }) {
-  const ocorrenciaEmAberto = ocorrenciaAberta(conversa?.pedido?.ocorrencia) || abertasDoPedido(ocorrenciasDoPedido).length > 0
-  return Boolean(regra) && Boolean(podeDespedir) && !ocorrenciaEmAberto && !ocorrenciasIncertas
-}
 
 export function avisoDoEstornoAoEncerrar(conversa, ocorrenciasDoPedido = null) {
   const pedido = conversa?.pedido

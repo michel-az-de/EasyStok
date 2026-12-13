@@ -86,8 +86,7 @@
   padding-bottom: var(--e-3);
   border-bottom: var(--b-1) solid var(--linha);
 }
-/* `min-width: 0` desarma o mínimo automático de item de grid (senão "Já era
-   cliente"/"Não, segue lead" empurra a coluna e vaza da folha em vez de
+/* cliente"/"Não, segue lead" empurra a coluna e vaza da folha em vez de
    quebrar linha). */
 .estatistica { display: flex; flex-direction: column; gap: var(--e-1); min-width: 0; }
 .rotuloEstatistica {

@@ -1,4 +1,3 @@
-// Painéis reposicionáveis do Balcão (#1806, revisão de 14/10): o Cardápio de hoje e o Assistente
 // trocam de lado, mudam de largura e ampliam sem cobrir a conversa. Puro: a preferência chega
 // por parâmetro e sai normalizada; quem guarda é `aplicacao/preferenciaDosPaineis.js`.
 //
@@ -15,16 +14,11 @@ export const CONVERSA_MINIMA = 320
 // `tokens.css` deriva o item (`--largura-item-trilho`) do token.
 export const TRILHO = 76
 export const VAO = 12
-// Folga do assistente até a borda da tela (`--e-4`).
-export const MARGEM_ASSISTENTE = 16
 
 // Cardápio: 440 é o mínimo do #1474 (nome, porção, preço e foto sem espremer o nome); 460 o padrão.
 export const CARDAPIO = { min: 440, max: 600, padrao: 460 }
-// Assistente: 432 era a largura fixa; 320 ainda cabe cartão e campo de pergunta.
-export const ASSISTENTE = { min: 320, max: 560, padrao: 432 }
 
 export const LADOS_CARDAPIO = ['esquerda', 'direita']
-export const LADOS_ASSISTENTE = ['esquerda', 'direita', 'flutuante']
 export const MODOS_CARDAPIO = ['compacto', 'amplo']
 
 // Tokens CSS que nascem da geometria acima, nome e valor, prontos para `style.setProperty`.
@@ -42,17 +36,6 @@ export function normalizarCardapio(salvo) {
   return {
     lado: ladoValido(lado, LADOS_CARDAPIO, 'esquerda'),
     modo: ladoValido(modo, MODOS_CARDAPIO, 'compacto'),
-  }
-}
-
-export function normalizarAssistente(salvo) {
-  const { lado, largura, x, y } = objeto(salvo)
-  return {
-    // #3392 (r10, H4): à esquerda por padrão, o mesmo lado do tablet (onde ele toma o lugar da fila); a escolha salva vale.
-    lado: ladoValido(lado, LADOS_ASSISTENTE, 'esquerda'),
-    largura: numero(largura) === null ? ASSISTENTE.padrao : limitar(largura, ASSISTENTE.min, ASSISTENTE.max),
-    x: numero(x),
-    y: numero(y),
   }
 }
 
@@ -92,7 +75,6 @@ export function larguraDoCardapio({ modo, guardada, maxima }) {
   return limitar(numero(guardada) ?? CARDAPIO.padrao, CARDAPIO.min, Math.max(CARDAPIO.min, maxima))
 }
 
-// Assistente solto: sempre inteiro dentro da tela. Sem posição guardada, nasce no canto
 // inferior direito, onde o balão sempre abriu. Mais alto que a tela, cola no topo.
 export function posicaoDentroDaTela({ x, y, largura, altura, tela, alturaTela, margem = 0 }) {
   const xPadrao = tela - largura - margem

@@ -32,8 +32,6 @@ export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotifica
     },
     removerItem: (id, chave) => despachar({ tipo: acao.REMOVER_ITEM, id, chave }),
     fecharAlerta: (alertaId) => despachar({ tipo: acao.FECHAR_ALERTA, alertaId }),
-    trocarModoAgente: (modo) => despachar({ tipo: acao.TROCAR_MODO_AGENTE, modo }),
-    limparAgente: () => despachar({ tipo: acao.AGENTE_LIMPOU }),
     // numeroPedido vem de uma série própria (infra/repositorioConversas.js),
     // separada do contador de mensagem/nota/alerta: só entra no pedido
     // quando a conversa ainda não tem um (o reducer ignora o valor se já

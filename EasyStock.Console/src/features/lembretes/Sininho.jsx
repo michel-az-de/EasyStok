@@ -11,7 +11,7 @@ import {
   ORIGENS, chaveLembrete, descreverPrazo, encaixeNaJanela, novoLembrete, tempoDoItem, vencido,
 } from '../../dominio/lembrete'
 import { primeiroNome } from '../../dominio/mensagem'
-import { EVENTOS_DE_SOM, ROTULO_DO_SOM } from '../../dominio/automatico'
+import { EVENTOS_DE_SOM, ROTULO_DO_SOM } from '../../dominio/atencao'
 import { horaCurta } from '../../dominio/formato'
 import { ModalProgramarLembrete } from './ModalProgramarLembrete'
 import css from './lembretes.module.css'
@@ -21,6 +21,7 @@ const ICONE_ORIGEM = {
   [ORIGENS.PASSAGEM]: 'conversa',
   [ORIGENS.PAGAMENTO]: 'dollar-sign',
   [ORIGENS.AGENDAMENTO]: 'relogio',
+  [ORIGENS.LOJA_FECHADA]: 'conversa',
 }
 
 // Item 7 (rodada 10): reaproveita ícone que já tem sentido em outro lugar da

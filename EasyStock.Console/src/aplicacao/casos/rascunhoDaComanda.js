@@ -156,7 +156,6 @@ export const casosRascunhoDaComanda = {
       ? { ...c, pedido: { ...c.pedido, janela, encaixeForcado: null } }
       : c)),
 
-  // Encaixe fora de vaga. No automático isso não existe: o agente passa para a
   // dona (D7 e RN-53). Aqui ela força, com confirmação, e fica registrado o que
   // estourou, quando e por quê. Registro na conversa também, porque quem vê a
   // conversa depois precisa entender por que aquela janela tem gente demais.

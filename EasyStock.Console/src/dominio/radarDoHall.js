@@ -1,12 +1,10 @@
 import { dataHora, dataIsoNoFuso, diaMes, moeda, somarDiasIso } from './formato'
 import { hashDoRecorteDePedidos, STATUS_ABERTOS } from './pedidosCadastro'
 
-// #3435: Mesa do dia no Início. O Radar da casa aponta o que ficou de dias anteriores e o Assistente da casa
 // responde com um retrato de contagens da tela. Tudo aqui é puro: a leitura mora no ciclo do Pulso.
 
 // #3457: as situações abertas moram no domínio de Pedidos, a mesma régua do filtro "Em aberto" da lista.
 export { STATUS_ABERTOS }
-// O backend recusa pergunta acima de 2000 caracteres (AssistenteDonaUseCase); o pedido da dona tem teto próprio.
 export const LIMITE_PERGUNTA_DA_CASA = 2000
 export const LIMITE_PEDIDO_DA_CASA = 400
 
@@ -61,10 +59,8 @@ function numeroNoRetrato({ id, valor, parcial }) {
   return valor > 0 ? `pelo menos ${valor} (leitura parcial)` : 'sem leitura completa agora'
 }
 
-// O retrato que vai à assistente: data e hora da loja, os números do Pulso e o radar. Só contagens e valores
 // agregados, escolhidos campo a campo: nome, telefone, endereço ou id de cliente nunca entram.
 // #3457: o caixa leva o estado dele (aberto, fechado hoje, ainda não aberto, de outro dia aberto), o mesmo `detalhe`
-// do cartão do Início, para a assistente não ler a gaveta de um caixa fechado como se estivesse aberto.
 export function retratoDoDia(indicadores = [], radar = null, agoraMs = Date.now()) {
   const linhas = [`Data e hora da loja: ${dataHora(agoraMs)}.`]
   for (const indicador of indicadores) {
@@ -99,12 +95,11 @@ export const SUGESTOES_DA_CASA = Object.freeze([
   { id: 'convite', rotulo: 'Convite para quem sumiu', pedido: 'Escreva uma mensagem curta e calorosa para convidar de volta um cliente que não pede faz tempo. Deixe o nome em branco, eu completo.' },
 ])
 
-// Erro da assistente em frase de gente. O 503 cobre a loja sem chave e a cota do mês no fim (a API não separa).
-export function mensagemDaAssistente(erro, { demorou = false } = {}) {
-  if (demorou) return 'A assistente demorou demais para responder. Tente de novo.'
-  if (erro?.status === 503) return 'A assistente está desligada nesta loja ou a cota do mês acabou. Quem cuida do sistema consegue ligar de novo.'
+export function mensagemDaIa(erro, { demorou = false } = {}) {
+  if (demorou) return 'A IA demorou demais para responder. Tente de novo.'
+  if (erro?.status === 503) return 'A IA está desligada nesta loja ou a cota do mês acabou. Quem cuida do sistema consegue ligar de novo.'
   if (erro?.status === 429) return 'Foram muitas perguntas seguidas. Espere um minuto e tente de novo.'
   // 5xx e 404 trazem texto técnico do servidor; o resto (400 do teto, sem conexão, conta reconectada) já vem em frase.
   if (erro?.message && Number.isInteger(erro.status) && erro.status !== 404 && erro.status < 500) return erro.message
-  return 'A assistente não respondeu. Tente de novo.'
+  return 'A IA não respondeu. Tente de novo.'
 }

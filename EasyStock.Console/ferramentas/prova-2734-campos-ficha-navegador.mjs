@@ -16,7 +16,6 @@ import {ContextoRascunhosDosAjustes,useGravacoesDosAjustes} from '../../../src/a
 import {ContextoAcessoModulos} from '../../../src/aplicacao/acessoModulos';
 import {BlocoCliente} from '../../../src/features/ficha-cliente/BlocoCliente';
 import {CartaoDoCliente} from '../../../src/features/ficha-cliente/CartaoDoCliente';
-import {CartaoCliente} from '../../../src/features/assistente/Cartoes';
 import {CANAIS} from '../../../src/infra/catalogo';import '../../../src/estilos/base.css';
 const cena = new URLSearchParams(location.search).get('cena'); const lead = cena === 'lead'; const gravadas = cena === 'gravadas';
 const conversa={id:'conversa',clienteId:lead?null:'a',vinculoRevisao:1,nome:'Pessoa A',canal:'WhatsApp',estado:'Aberto',conta:lead?'lead':'cliente',cliente:{tags:gravadas?['cliente_antiga','sem_gluten']:['Lactose','Sem glúten'],notas:[],pedidos:0,pontos:0,telefone:lead?null:'(11) 99999-9999',endereco:lead?null:'Rua A, 10, Centro, 01001-000'},pedido:null,mensagens:[]};
@@ -24,9 +23,9 @@ window.__chamadas=[];
 const registra=(nome,n)=>(...a)=>{window.__chamadas.push([nome,...a.slice(0,n)])};
 const acoes={selecionar:()=>{},editarDadoCliente:registra('editarDadoCliente',3),adicionarTag:registra('adicionarTag',2),removerTag:registra('removerTag',2),editarTag:registra('editarTag',3),salvarCadastroRapido:registra('salvarCadastroRapido',2)};
 function Cena(){const [rascunhos,guardar]=useState({});const gravacoes=useGravacoesDosAjustes();
-const estado={fonteApi:false,selecionada:conversa,conversas:[conversa],historico:[],agora:Date.now(),automaticoPausado:{},fidelidade:{recompensas:[],sorteios:[],resgatesPorCadastro:{},config:{}}};
+const estado={fonteApi:false,selecionada:conversa,conversas:[conversa],historico:[],agora:Date.now(),assumidas:{},fidelidade:{recompensas:[],sorteios:[],resgatesPorCadastro:{},config:{}}};
 return <ContextoAcessoModulos.Provider value={{acoes:{},permite:()=>true}}><ContextoRascunhosDosAjustes.Provider value={{rascunhos,definir:(c,v)=>guardar(e=>({...e,[c]:v})),...gravacoes}}><ContextoEstado.Provider value={estado}><ContextoAcoes.Provider value={acoes}><ContextoCatalogo.Provider value={{canais:CANAIS,motivosBloqueio:[],prefixosCepAtendidos:[],restricoes:gravadas?['Lactose','Glúten']:[]}}>
-{gravadas&&<><CartaoDoCliente conversa={conversa} aoAbrir={()=>{}} mostrarEntrega={false}/><CartaoCliente dado={{tags:conversa.cliente.tags,pedidos:0,total:0,ticketMedio:0,chegou:null}} aoDispensar={()=>{}}/></>}
+{gravadas&&<><CartaoDoCliente conversa={conversa} aoAbrir={()=>{}} mostrarEntrega={false}/></>}
 <BlocoCliente conversa={conversa} integrado/>
 </ContextoCatalogo.Provider></ContextoAcoes.Provider></ContextoEstado.Provider></ContextoRascunhosDosAjustes.Provider></ContextoAcessoModulos.Provider>}
 createRoot(document.getElementById('root')).render(<Cena/>);
@@ -142,8 +141,6 @@ try {
   const naFicha = p.locator('[data-tags-cliente] ul[aria-label="Tags do cliente"] li')
   assert.deepEqual(await naFicha.evaluateAll(lis => lis.slice(0, 2).map(li => ({ texto: li.querySelector('button')?.textContent.trim(), alerta: li.querySelectorAll(':scope > span > svg').length }))),
     [{ texto: 'sem gluten', alerta: 1 }, { texto: 'cliente antiga', alerta: 0 }])
-  const perfil = p.locator('article').filter({ has: p.getByRole('heading', { name: 'Perfil do cliente' }) })
-  assert.match(await perfil.innerText(), /cliente antiga/)
   assert.doesNotMatch(await p.locator('body').innerText(), /cliente_antiga|sem_gluten/, 'a chave crua não aparece em lugar nenhum')
   await p.close()
 

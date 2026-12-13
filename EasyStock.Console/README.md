@@ -23,13 +23,9 @@ na ordem da [matriz de paridade](../docs/plan/atendimento-whatsapp/10-console.md
 
 | Comando | O que faz |
 |---|---|
-| `npm run dev` | Tela com recarga automática em `http://localhost:5173`. O caminho `/api` vai por proxy ao servidor do agente |
-| `npm run agente` | Servidor local do agente em `http://127.0.0.1:5245`. Necessário para os modos CLI e API |
-| `npm run local` | Gera o `dist/` e sobe o servidor do agente servindo a tela na mesma porta. Um processo só |
+| `npm run dev` | Tela com recarga automática em `http://localhost:5173`. |
 | `npm run qualidade` | Lint, verificação de fronteira de camadas e build. Os três precisam passar |
 
-Para testar de um tablet na mesma rede: `HOST_AGENTE=0.0.0.0 npm run local` e abra o IP
-do computador na porta 5245. Sem essa variável o servidor só atende a própria máquina.
 
 ## Navegador mínimo
 
@@ -38,26 +34,9 @@ O build usa o alvo padrão do Vite 8 (`baseline-widely-available`): Chrome e Edg
 `AbortSignal.any` (Chrome 116, Safari 17.4) onde o nativo falta, e a `prova-2005-banca-console.mjs` remove o
 recurso para conferir que o console segue funcionando.
 
-## Modos do agente
-
-| Modo | Onde roda | Precisa de |
-|---|---|---|
-| Simulado no navegador | Rascunho determinístico do domínio, nada sai da máquina | Nada |
-| Claude pela linha de comando | `servidor/agente.mjs` roda `claude -p` com o login do Claude Code | Claude Code instalado e logado |
-| Claude pela API | O mesmo servidor chama a API pelo SDK oficial | `ANTHROPIC_API_KEY` no ambiente do servidor |
-
-Variáveis do servidor: `PORTA_AGENTE` (5245), `HOST_AGENTE` (127.0.0.1), `MODELO_CLI`
-(vazio: o padrão do Claude Code) e `MODELO_API` (`claude-opus-5`).
-
-O prompt enviado ao modelo fica visível no painel do agente, de propósito. A resposta
-volta como JSON com `acao` e `texto`. Quando a ação é `passar_para_dona`, o botão
-"Enviar assim" some: restrição alimentar, item sem saldo e reclamação nunca saem no
-automático.
-
 ## Massa de conversas
 
-`dados/massa-conversas.json` tem 30 conversas de teste com o resultado esperado do
-agente em cada uma. Ela é o padrão da demonstração; no build de produção (`VITE_FONTE_DADOS=api`) nem entra no bundle. Com `?massa=0` na URL a tela
+`dados/massa-conversas.json` tem 30 conversas de teste para a demonstração. Ela é o padrão da demonstração; no build de produção (`VITE_FONTE_DADOS=api`) nem entra no bundle. Com `?massa=0` na URL a tela
 volta à semente curta de 5 conversas, útil para demonstração rápida.
 
 ## Provas de navegador com fixtures do servidor

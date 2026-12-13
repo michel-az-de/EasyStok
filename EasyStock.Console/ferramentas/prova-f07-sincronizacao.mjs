@@ -30,7 +30,7 @@ registerHooks({
 const { proximoInstante } = await import('../src/hooks/relogio.js')
 const { deveRelerMensagens } = await import('../src/aplicacao/planoDeSincronizacao.js')
 const { conversaDaApi, mensagemDaApi } = await import('../src/infra/api/traducaoConversas.js')
-const { modoDoAtendimento, motivoDePrecisar, MODOS } = await import('../src/dominio/automatico.js')
+const { modoDoAtendimento, motivoDePrecisar, MODOS } = await import('../src/dominio/atencao.js')
 const { MOTIVO_PADRAO } = await import('../src/dominio/passagem.js')
 const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const acao = await import('../src/aplicacao/acoes.js')
@@ -104,7 +104,7 @@ const sincronizada = (r) => {
   const estado = reducer({ ...estadoInicial, conversas: [], selecionadaId: r.id },
     { tipo: acao.SINCRONIZAR_CONVERSAS, conversas: [conversa] })
   const local = estado.conversas[0]
-  return { conversa: local, pausa: estado.automaticoPausado[r.id] }
+  return { conversa: local, pausa: estado.assumidas[r.id] }
 }
 
 await confere('3. você assumiu: "Pausado porque você assumiu"', () => {

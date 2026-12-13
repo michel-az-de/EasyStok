@@ -720,12 +720,11 @@ await confere('4. "ao vivo" do KDS é ponto parado (#2859); SLA vencido conserva
   assert.match(folhaDe('features/caixa-de-entrada/CartaoConversa.jsx'), /atrasada: slaEstourado/, 'o prazo vencido também é anunciado ao leitor de tela')
 })
 
-await confere('4. topo e rodapé da moldura sem desfoque de fundo; o botão flutuante mantém', () => {
+await confere('4. topo e rodapé da moldura sem desfoque de fundo', () => {
   const folha = folhaDe('app/moldura.module.css')
   assert.doesNotMatch(regraDe(folha, '.topo'), /backdrop-filter/)
   assert.doesNotMatch(regraDe(folha, '.rodape'), /backdrop-filter/)
   assert.match(regraDe(folha, '.topo'), /background:\s*var\(--vidro\)/, 'a cor do vidro fica')
-  assert.match(regraDe(folha, '.botaoSimular'), /backdrop-filter/, 'esse flutua sobre conteúdo que rola')
 })
 
 // --- 5. Menores ----------------------------------------------------------------------------------

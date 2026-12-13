@@ -33,8 +33,6 @@ const abasJsx = fonte('componentes/BarraDeAbas.jsx')
 const abasCss = fonte('componentes/BarraDeAbas.module.css')
 const popoverJsx = fonte('componentes/Popover.jsx')
 const popoverCss = fonte('componentes/Popover.module.css')
-const balaoJsx = fonte('features/assistente/BalaoAssistente.jsx')
-const balaoCss = fonte('features/assistente/assistente.module.css')
 // #2185 (R04): o contador único do app é a `Pilula contagem`; o `Contador` próprio da #2232 foi
 // fundido nela para não haver dois desenhos do mesmo número.
 const pilulaJsx = fonte('componentes/Pilula.jsx')
@@ -82,21 +80,16 @@ confere('L1  o controle diz "Loja aberta" / "Loja fechada" por escrito, com pont
 
 // #3282: no celular o topo leva só sino, Mais, filtro e Assistente (no máximo 4 controles); a loja e as
 // respostas automáticas viram itens do menu Mais, com o estado escrito, e a conversa ganha a seta de voltar.
-confere('N1  celular: Loja e Respostas automáticas saem do topo e viram itens do menu Mais com o estado', () => {
+confere('N1  celular: Loja sai do topo e viram itens do menu Mais com o estado', () => {
   assert.match(moldura, /\{!celular && <ControleLoja /, 'a loja ainda ocupa o topo do celular')
-  assert.match(moldura, /\{!celular && !noTrilho && <a className=\{classeDeBotao\('secundario', css\.automaticas\)\}/, 'o Auto ainda ocupa o topo do celular')
   const base = { tema: 'light', permite: () => true, aoSair: () => {}, celular: true, atendente: 'Thatiane', casa: 'Casa da Baba' }
   const itens = (args) => menu.gruposDoMenuMais(args).flatMap((g) => g.itens)
   const aberta = itens({ ...base, lojaAberta: true, estadoAuto: 'ligadas' })
   assert.equal(aberta.find((i) => i.chave === '__loja')?.titulo, 'Loja aberta')
-  assert.equal(aberta.find((i) => i.chave === '__automaticas')?.titulo, 'Respostas ligadas')
   const fechada = itens({ ...base, lojaAberta: false, estadoAuto: 'desligadas' })
   assert.equal(fechada.find((i) => i.chave === '__loja')?.titulo, 'Loja fechada')
-  assert.equal(fechada.find((i) => i.chave === '__automaticas')?.titulo, 'Respostas desligadas')
-  assert.equal(itens({ ...base, lojaAberta: true, estadoAuto: null }).find((i) => i.chave === '__automaticas')?.titulo, 'Respostas automáticas', 'sem regras (API), sem estado')
-  assert.ok(!itens({ ...base, celular: false, lojaAberta: true, estadoAuto: 'ligadas' }).some((i) => ['__loja', '__automaticas'].includes(i.chave)), 'tablet e desktop não mudam')
+  assert.ok(!itens({ ...base, celular: false, lojaAberta: true, estadoAuto: 'ligadas' }).some((i) => ['__loja'].includes(i.chave)), 'tablet e desktop não mudam')
   assert.match(moldura, /CHAVES_DO_MENU\.loja\) aoAlternarLoja\?\.\(\)/, 'a loja alterna pelo mesmo caminho do topo (com confirmação ao fechar)')
-  assert.match(moldura, /CHAVES_DO_MENU\.automaticas\) aoAbrirAutomacoes\?\.\(\)/)
   // A folha com os dois itens a mais continua sem rolagem: 48 px por linha, o grupo da loja e o da conta sem título visível.
   const altura = menu.alturaDaFolha(menu.gruposDoMenuMais({ ...base, lojaAberta: true, estadoAuto: 'ligadas' }))
   assert.ok(altura <= 667 - 96, `folha de ${altura} px não cabe em 667 px com a margem do topo`)
@@ -116,18 +109,9 @@ confere('L2  um estilo só de contador: Pilula contagem em pílula, neutro ou de
   assert.match(pilulaJsx, /perigo/)
   const raios = [...regraDe(pilulaCss, '.contagem').matchAll(/border-radius:\s*([^;}]+)/g)].map((m) => m[1].trim())
   assert.deepEqual(raios, ['var(--r-pilula)'], 'o contador tem um raio só, o da pílula')
-  assert.match(moldura, /<Pilula contagem=/)
   assert.match(abasJsx, /<Pilula[^>]*contagem=/)
   assert.ok(!/\.conta\b[^{]*\{[^}]*background/.test(molduraCss), 'o topo ainda desenha o próprio contador')
   assert.ok(!/\.contador\s*\{[^}]*background/.test(abasCss), 'as abas ainda desenham o próprio contador')
-})
-confere('L2  o nome acessível leva o número: "Lembretes, 3", "Avisos, 2 não lidas", "Cozinha"', () => {
-  assert.equal(rotulos.nomeComContador?.('Lembretes', 3), 'Lembretes, 3')
-  assert.equal(rotulos.nomeComContador?.('Lembretes', 0), 'Lembretes')
-  assert.equal(rotulos.nomeComContador?.('Avisos', 2, 'não lidas'), 'Avisos, 2 não lidas')
-  // Sininho e SinoDaSessao já nomeiam com o número; só o desenho do contador mora lá.
-  assert.match(fonte('features/lembretes/Sininho.jsx'), /Lembretes, \$\{contagem\}/)
-  assert.match(fonte('features/notificacoes/SinoDaSessao.jsx'), /Avisos\$\{.*não lidas/)
 })
 confere('L2  Cozinha, que no celular era só ícone, vira item com nome no menu Mais', () => {
   const grupos = menu.gruposDoMenuMais?.({ tema: 'light', permite: () => true, celular: true })
@@ -136,29 +120,7 @@ confere('L2  Cozinha, que no celular era só ícone, vira item com nome no menu 
   assert.match(moldura, /!celular && !noTrilho && permite\('cozinha'\)/, 'o botão só de ícone da Cozinha continua no topo do celular')
 })
 
-confere('L3  "Auto" diz o estado por escrito: ligadas ou desligadas; sem regras (API), sem estado nem número', () => {
-  assert.equal(rotulos.estadoDasAutomaticas?.([{ ativa: true }, { ativa: false }]), 'ligadas')
-  assert.equal(rotulos.estadoDasAutomaticas?.([{ ativa: false }]), 'desligadas')
-  assert.equal(rotulos.estadoDasAutomaticas?.(null), null)
-  assert.match(moldura, /estadoDasAutomaticas\(/)
-  assert.match(moldura, /rotuloCurto[^>]*>Auto</)
-})
-confere('L3  nome acessível: "Respostas automáticas, N ligadas"', () => {
-  assert.equal(rotulos.nomeDasAutomaticas?.([{ ativa: true }, { ativa: true }, { ativa: false }]), 'Respostas automáticas, 2 ligadas')
-  assert.equal(rotulos.nomeDasAutomaticas?.([{ ativa: false }]), 'Respostas automáticas, 0 ligadas')
-  assert.equal(rotulos.nomeDasAutomaticas?.(null), 'Respostas automáticas')
-  assert.match(moldura, /nomeDasAutomaticas\(/)
-  assert.ok(!/Automáticas, \$\{/.test(moldura), 'o nome antigo "Automáticas, N ligadas" continua')
-})
 
-confere('L4  "Abrir assistente" usa ícone de assistente com rótulo, não a ilustração de uma pessoa', () => {
-  const gatilho = balaoJsx.slice(balaoJsx.indexOf('const gatilho = ('), balaoJsx.indexOf('return (\n    <>\n      {cabecalhoDoAtendimento ?'))
-  assert.ok(gatilho.length > 100, 'gatilho não encontrado')
-  assert.ok(!/AvatarAssistente/.test(gatilho), 'o gatilho ainda usa a ilustração de pessoa')
-  assert.match(gatilho, /<Icone nome="agente"/)
-  assert.match(gatilho, /rotuloGatilho/)
-  assert.ok(!/min-width:\s*1180px\)\s*and\s*\(pointer:\s*fine\)\s*\{\s*\.gatilhoNoCabecalho/.test(balaoCss), 'o rótulo só aparece em desktop com mouse')
-})
 
 confere('L11 a aba Conversas mostra só o que pede ação; sem pendência, sem número', () => {
   const abas = rotulos.abasDoCelular
@@ -167,7 +129,7 @@ confere('L11 a aba Conversas mostra só o que pede ação; sem pendência, sem n
   assert.equal(abas(0)[0].contador, undefined)
   assert.ok(!/contador:\s*visiveis\.length/.test(moldura), 'a aba ainda mostra o total de conversas visíveis')
   assert.match(moldura, /contarPrecisaDeVoce\(/)
-  assert.match(moldura, /from '\.\.\/dominio\/automatico'/)
+  assert.match(moldura, /from '\.\.\/dominio\/atencao'/)
   assert.ok(!/features\/caixa-de-entrada\/BarraBalcao/.test(moldura))
 })
 

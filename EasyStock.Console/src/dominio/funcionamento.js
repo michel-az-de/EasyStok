@@ -62,7 +62,6 @@ export function dentroDoHorario(agora, funcionamento = FUNCIONAMENTO_PADRAO) {
 // controle do topo, o horário sozinho decide. `true`/`false` é ela decidindo
 // na mão — fecha no meio do dia se a massa acabou, abre fora do horário se
 // quiser — e essa decisão nunca volta a seguir o relógio sozinha (mesma
-// regra de `dominio/automatico.js`: "a volta é decisão dela, nunca do
 // relógio").
 export function estaAberta(agora, { funcionamento = FUNCIONAMENTO_PADRAO, lojaAberta = null } = {}) {
   if (lojaAberta === true) return true

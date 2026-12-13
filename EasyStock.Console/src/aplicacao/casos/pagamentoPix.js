@@ -1,4 +1,3 @@
-import { contextoDePrevia, GATILHOS, reciboDoPedido, regraDoGatilho, textoDaRegra } from '../../dominio/automacao'
 import {
   aceitarDivergencia, aplicarPagamento, cancelarCobranca, criarCobranca, estornarCobranca, liberaEsteira,
   codigoDaCobranca, marcarComprovante, reemitirCobranca, TEXTO_DE_CONFERENCIA, textoDaCobranca,
@@ -6,7 +5,6 @@ import {
 import { ehLead } from '../../dominio/conversa'
 import { janelaPorId } from '../../dominio/entrega'
 import { indiceDoPasso } from '../../dominio/esteira'
-import { pontosGanhosNoPedido } from '../../dominio/fidelidade'
 import { dataHora, mesPorExtenso, moeda } from '../../dominio/formato'
 import { encerrarComEstorno } from '../../dominio/ocorrencia'
 import { registroDaCobranca } from '../../dominio/pagamento'
@@ -25,18 +23,14 @@ import { ATENDENTE } from '../reducer/estadoInicial'
 // sem decisão dela), o pedido NÃO anda e o recibo não sai.
 function comPagamentoReconhecido(estado, id, cobranca, { agora, mensagemId }) {
   const conversa = estado.conversas.find((c) => c.id === id)
-  const janela = janelaPorId(estado.catalogo.janelas, conversa.pedido.janela)
-  const recibo = regraDoGatilho(estado.regras, GATILHOS.PAGAMENTO_CONFIRMADO)
   const libera = liberaEsteira(cobranca)
   // Reconhecer o dinheiro ABRE a esteira, nunca anda para trás: aceitar a
   // diferença de um pedido que já está em preparo não pode devolver ele para
   // "pago" e obrigar a marcar o preparo de novo.
   const paraPago = (pedido) =>
     (libera && indiceDoPasso(pedido.estado) < indiceDoPasso('pago') ? 'pago' : pedido.estado)
-  // O mesmo contexto da prévia das automáticas: {nome}, {faixa} e {pedido}.
   // Com só { faixa }, a regra que usa {nome} chegava crua ao cliente.
   // `agora` aplica o respiro (RN-06, RN-22, US-028) dentro de contextoDePrevia.
-  const contexto = contextoDePrevia(conversa, janela?.faixa, agora)
   // RN-03/UC-01 passo 10 (rodada 10, item P1.4): a primeira compra paga é
   // quem promove lead a cliente, nunca a confirmação de endereço
   // (CADASTRAR_ENDERECO, mais acima). A marca de sistema é o mesmo sinal que
@@ -53,18 +47,7 @@ function comPagamentoReconhecido(estado, id, cobranca, { agora, mensagemId }) {
       ...comConversao,
       pedido: { ...comConversao.pedido, cobranca, estado: paraPago(comConversao.pedido) },
     }
-    if (!libera || !recibo) return comCobranca
-    // Frente Fidelidade e cupons (rodada 13, issue #45, registro 107; RN-40
-    // anti-spam): pontos ganhos entram como LINHA a mais na mensagem
-    // automática de pagamento confirmado que já ia sair, nunca uma mensagem
-    // própria. `cobranca.valor` é o que o cliente pagou de fato (já líquido
-    // de cupom, se teve).
-    const pontos = pontosGanhosNoPedido(cobranca.valor, estado.fidelidade.config)
-    const textoRecibo = textoDaRegra(recibo, { ...contexto, ...reciboDoPedido(comCobranca.pedido, estado.catalogo.cardapio, agora) })
-    const texto = pontos > 0 ? `${textoRecibo}\n\nVocê ganhou ${pontos} pontos de fidelidade.` : textoRecibo
-    return comMensagem(comCobranca, {
-      dir: 'out', status: 'lida', automatica: true, regra: recibo.id, texto,
-    }, { id: mensagemId, agora })
+    return comCobranca
   })
 }
 
@@ -91,7 +74,7 @@ export const casosPagamentoPix = {
     return mapear(estado, id, (c) => {
       const comResumo = comMensagem(
         { ...c, pedido: { ...c.pedido, cobranca } },
-        { dir: 'out', texto: resumo, status: 'lida', automatica: true, regra: 'resumo' },
+        { dir: 'out', texto: resumo, status: 'lida', regra: 'resumo' },
         { id: mensagemId, agora },
       )
       return comBaloesDaCobranca(comResumo, { texto, codigo: codigoDaCobranca(cobranca) }, { id: cobrancaId, agora })
@@ -142,7 +125,6 @@ export const casosPagamentoPix = {
   // Simula o webhook do provedor (RN-24: a conciliação não é trabalho dela). O
   // botão na tela existe porque no protótipo não há provedor do outro lado, e
   // porque cliente que paga por fora acontece. O recibo ao cliente reusa a regra
-  // automática de pagamento confirmado, que já existia e nunca tinha disparado.
   [acao.CONFIRMAR_PAGAMENTO]: (estado, { id, agora, mensagemId, valorPago = null }) => {
     const conversa = estado.conversas.find((c) => c.id === id)
     if (!conversa?.pedido?.cobranca) return estado
@@ -159,7 +141,7 @@ export const casosPagamentoPix = {
     const cobranca = marcarComprovante(conversa.pedido.cobranca, agora)
     return mapear(estado, id, (c) => comMensagem(
       { ...c, pedido: { ...c.pedido, cobranca } },
-      { dir: 'out', texto: TEXTO_DE_CONFERENCIA, status: 'lida', automatica: true, regra: 'cobranca-pix' },
+      { dir: 'out', texto: TEXTO_DE_CONFERENCIA, status: 'lida', regra: 'cobranca-pix' },
       { id: mensagemId, agora },
     ))
   },
@@ -184,7 +166,7 @@ export const casosPagamentoPix = {
     const cobranca = cancelarCobranca(conversa.pedido.cobranca, agora)
     return mapear(estado, id, (c) => comMensagem(
       { ...c, pedido: { ...c.pedido, estado: 'cancelado', cobranca } },
-      { dir: 'out', texto, status: 'lida', automatica: true, regra: 'cancelamento' },
+      { dir: 'out', texto, status: 'lida', regra: 'cancelamento' },
       { id: mensagemId, agora },
     ))
   },

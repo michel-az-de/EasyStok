@@ -13,33 +13,23 @@
 import * as acao from '../acoes'
 import { alternarProvedor, definirPadrao, salvarCredencial } from '../../dominio/integracoes'
 import { statusMoveParaEntrega, statusMoveParaEntregue } from '../../dominio/corrida'
-import { avisoDoPasso, indiceDoPasso, motivoParaNaoAvancar } from '../../dominio/esteira'
+import { indiceDoPasso, motivoParaNaoAvancar } from '../../dominio/esteira'
 import { estaBloqueada } from '../../dominio/conversa'
 import { entregadorResolvido, viagensDeHoje } from '../../dominio/viagem'
-import { GATILHOS, contextoDePrevia, regraDoGatilho, textoDaRegra } from '../../dominio/automacao'
-import { janelaPorId } from '../../dominio/entrega'
 
 const mapear = (estado, id, transformar) => ({
   ...estado,
   conversas: estado.conversas.map((c) => (c.id === id ? transformar(c) : c)),
 })
 
-function comMensagem(conversa, mensagem, { id, agora }) {
-  return {
-    ...conversa,
-    ultimaEm: new Date(agora).toISOString(),
-    mensagens: [...conversa.mensagens, { id, em: new Date(agora).toISOString(), ...mensagem }],
-  }
-}
-
 const grupoDaViagem = (estado, viagemId) => viagensDeHoje(estado.conversas).find((v) => v.id === viagemId)
 
 // --- Coletado: mesma transição de SAIR_PARA_ENTREGA (casos/entregas.js), sem
 // duplicar a regra de negócio: bloqueio (RN-14/US-019) continua valendo, o
-// texto do aviso é o mesmo `avisoDoPasso`, e quem já passou de "entrega" não
+// e quem já passou de "entrega" não
 // volta. A diferença é só QUEM aciona: o status do provedor, não o toque dela
 // (RN-32, D8, issue #46).
-function marcarColetado(estado, grupo, { agora, mensagemId }) {
+function marcarColetado(estado, grupo) {
   return grupo.paradas.reduce((acc, conversa) => mapear(acc, conversa.id, (c) => {
     if (indiceDoPasso(c.pedido.estado) >= indiceDoPasso('entrega')) return c
     if (motivoParaNaoAvancar('entrega', { bloqueado: estaBloqueada(c) })) return c
@@ -48,48 +38,16 @@ function marcarColetado(estado, grupo, { agora, mensagemId }) {
       ...c,
       pedido: { ...c.pedido, estado: 'entrega', entregador },
     }
-    const aviso = avisoDoPasso('entrega', { entregador })
-    if (!aviso) return comPasso
-    return comMensagem(
-      comPasso,
-      { dir: 'out', texto: aviso, status: 'lida', automatica: true, regra: 'esteira-entrega' },
-      { id: `${mensagemId}-${c.id}`, agora },
-    )
+    return comPasso
   }), estado)
 }
 
-// --- Entregue automático: mesma transição de MARCAR_PARADA_ENTREGUE, aplicada
 // a cada parada da corrida (UC-10, E1: "sem confirmação, marca na mão" só
 // quando ela precisar corrigir depois; aqui quem confirmou foi o provedor).
-function marcarEntregue(estado, grupo, { agora, mensagemId }) {
+function marcarEntregue(estado, grupo) {
   return grupo.paradas.reduce((acc, conversa) => mapear(acc, conversa.id, (c) => {
     if (!c.pedido || c.pedido.estado === 'entregue' || c.pedido.estado === 'cancelado') return c
-    const aviso = avisoDoPasso('entregue', {})
-    const agradecimento = c.pedido.agradecimentoEnviado ? null : regraDoGatilho(estado.regras ?? [], GATILHOS.POS_ENTREGA)
-    const comPasso = {
-      ...c,
-      pedido: { ...c.pedido, estado: 'entregue', ...(agradecimento ? { agradecimentoEnviado: true } : {}) },
-    }
-    const comAviso = aviso
-      ? comMensagem(
-        comPasso,
-        {
-          dir: 'out', texto: agradecimento ? 'Pedido entregue.' : aviso, status: 'lida', automatica: true,
-          regra: 'esteira-entregue',
-        },
-        { id: `${mensagemId}-${conversa.id}`, agora },
-      )
-      : comPasso
-    if (!agradecimento) return comAviso
-    const faixa = janelaPorId(estado.catalogo?.janelas ?? [], c.pedido.janela)?.faixa
-    return comMensagem(
-      comAviso,
-      {
-        dir: 'out', status: 'lida', automatica: true, regra: agradecimento.id,
-        texto: textoDaRegra(agradecimento, contextoDePrevia(c, faixa)),
-      },
-      { id: `${mensagemId}-agr-${conversa.id}`, agora },
-    )
+    return { ...c, pedido: { ...c.pedido, estado: 'entregue' } }
   }), estado)
 }
 
@@ -173,7 +131,7 @@ export const casosIntegracoes = {
       },
     })), estado)
     const grupoAtualizado = { ...grupo, chamado: { ...chamadoAnterior, status } }
-    if (statusMoveParaEntrega(status)) return marcarColetado(comStatus, grupoAtualizado, { agora, mensagemId })
+    if (statusMoveParaEntrega(status)) return marcarColetado(comStatus, grupoAtualizado)
     if (statusMoveParaEntregue(status)) return marcarEntregue(comStatus, grupoAtualizado, { agora, mensagemId })
     return comStatus
   },

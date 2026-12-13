@@ -36,8 +36,7 @@ const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const acao = await import('../src/aplicacao/acoes.js')
 const link = await import('../src/dominio/cardapioLink.js')
 const { fotoDoPrato } = await import('../src/dominio/arteCardapio.js')
-const { precisaDeVoce } = await import('../src/dominio/automatico.js')
-const { REGRAS_PADRAO } = await import('../src/dominio/automacao.js')
+const { precisaDeVoce } = await import('../src/dominio/atencao.js')
 const {
   CARDAPIO, CANAIS, JANELAS_ENTREGA, LINHAS_PRODUTO, MEIOS_DE_PAGAMENTO, PREFIXOS_CEP_ATENDIDOS,
 } = await import('../src/infra/catalogo.js')
@@ -141,7 +140,7 @@ const clienteDoWhatsApp = {
   cliente: { desde: '2025', endereco: null, telefone: '(11) 90000-0000', pedidos: 3, tags: [], notas: [] },
 }
 let estado = estadoInicial({
-  conversas: [clienteDoWhatsApp], catalogo, regras: REGRAS_PADRAO, modoAgente: 'sugerir', lojaAberta: true,
+  conversas: [clienteDoWhatsApp], catalogo, lojaAberta: true,
 })
 const conversa = () => estado.conversas.find((c) => c.id === 'c-norma')
 

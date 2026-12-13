@@ -122,16 +122,10 @@ function LinkDePagamento({ url, rotulo }) {
   )
 }
 
-// #2185 (R08): quem responde sozinho é o Assistente, qualquer que seja a origem. O `title` só diz de onde veio.
-const TITULO_DO_ASSISTENTE = Object.freeze({
-  agente: 'Escrita pelo Assistente',
-  regra: 'Enviada pelo Assistente, por uma regra de Automáticas',
-})
-
 // #1577: em `memo`. Mensagem nova na conversa não re-renderiza os balões antigos (até 100, cada um com a
 // regex de link). A mensagem compara por conteúdo: a leitura da API a devolve como objeto novo sem ter mudado.
 export const Balao = memo(function Balao({
-  mensagem, trocaDeVoz, novo = false, aoAbrirDefinicaoAutomatica, aoReenviar, aoAbrirModelos, numeroComanda = null, aoReagir, aoApagar,
+  mensagem, trocaDeVoz, novo = false, aoReenviar, aoAbrirModelos, numeroComanda = null, aoReagir, aoApagar,
   // #3234 (C1): envios seguidos iguais que falharam viram um balão. `tentativas` > 1 é o balão do grupo
   // (aviso único e o botão das tentativas); `rotuloDaTentativa` marca uma de antes, aberta a pedido, que não repete o aviso.
   // `chaveDoGrupo` é a tentativa mais antiga: o grupo segue aberto quando uma nova falha igual vira a mais recente.
@@ -198,24 +192,6 @@ export const Balao = memo(function Balao({
         </span>
       )}
       <span className={css.meta}>
-        {/* Item D (banca 10, pedido 24/09 04h12 "editar ali na hora"): a
-            etiqueta que já marcava "automática" vira um botão que abre a
-            definição correspondente na biblioteca de Respostas. */}
-        {/* #2185 (E25): sem regra (fala do agente, aviso do sistema) não há definição a abrir; o selo só informa. */}
-        {mensagem.automatica && !mensagem.modelo && (mensagem.regra ? (
-          <button
-            type="button"
-            className={`${css.selo} ${css.seloBotao}`}
-            title={TITULO_DO_ASSISTENTE[mensagem.origemAutomatica] ?? TITULO_DO_ASSISTENTE.regra}
-            onClick={() => aoAbrirDefinicaoAutomatica?.(mensagem.regra)}
-          >
-            <Icone nome="agente" /> Assistente
-          </button>
-        ) : (
-          <span className={css.selo} title={TITULO_DO_ASSISTENTE[mensagem.origemAutomatica] ?? TITULO_DO_ASSISTENTE.regra}>
-            <Icone nome="agente" /> Assistente
-          </span>
-        ))}
         {mensagem.modelo && <span className={css.selo} title={mensagem.modeloNome}><Icone nome="modelo" /> modelo</span>}
         {mensagem.programada && <span className={css.selo}><Icone nome="relogio" /> programada</span>}
         <time dateTime={mensagem.em}>{horaCurta(mensagem.em)}</time>

@@ -27,7 +27,6 @@ async function montar(tela) {
   const us = await css(`${g}/usuarios/usuarios`), card = await css(`${g}/cardapio/abaCardapio`), cad = await css(`${g}/cadastros/cadastros`)
   const ent = await css('features/entregas/entregasApi')
   const botao = await css('componentes/Botao'), campo = await css('componentes/Campo')
-  const pa = await css(`${g}/atendimento/painelAssistente`)
   const vezes = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('')
   const btn = (t, extra = '') => `<button type="button" class="${botao.botao} ${extra}">${t}</button>`
   const texto = (r, v = '') => `<div class="${campo.campo}"><label class="${campo.rotulo}">${r}</label><input class="${campo.controle}" value="${v}"></div>`
@@ -37,11 +36,11 @@ async function montar(tela) {
     inicio: () => `<div class="${hall.hall}" style="height:100vh"><header class="${hall.topo}"><div class="${hall.acoes}">${btn('Buscar')}${btn('Avisos')}</div></header><main class="${hall.conteudo}"><div class="${hall.abertura}"><div class="${hall.cabeca}"><h1 class="${hall.titulo}">Domingo, 29 de novembro</h1><p class="${hall.resumoDoDia}">Hoje · 42 precisam de você</p></div><div class="${hall.busca}">${texto('Buscar módulo ou tela')}</div></div>
       <section class="${hall.pulso}"><ul class="${hall.indicadores}" data-total="4">${indicador('42', 'Precisa de você')}${indicador('0', 'Em preparo ou na fila')}${indicador('0', 'Prontos para sair')}${indicador('R$ 164,00', 'Na gaveta (dinheiro)', true)}</ul></section>
       <ul class="${hall.grade}" data-colunas="3">${['Atendimento', 'Cozinha', 'Entregas', 'Cardápio', 'Produção', 'Financeiro', 'Cadastros', 'Clientes', 'Pedidos'].map(modulo).join('')}</ul>
-      <section class="${mesa.mesa}" data-colunas="2"><div class="${mesa.coluna}"><h2 class="${mesa.titulo}">O que merece atenção</h2><ul class="${mesa.radar}"><li><a class="${mesa.linha}" href="#x"><span class="${mesa.selo}"></span><span class="${mesa.texto}"><span class="${mesa.frase}"><span class="${mesa.numero}">21</span> pedidos abertos</span><span class="${mesa.apoio}">O mais antigo é de 16/10.</span><span class="${mesa.acao}">Ver na lista</span></span></a></li></ul></div><div class="${mesa.coluna}"><div class="${mesa.cabecaAssistente}"><div class="${mesa.texto}"><h2 class="${mesa.titulo}">Assistente da casa</h2><span class="${mesa.apoio}">Lê os números desta tela e sugere o próximo passo.</span></div></div>${btn('Perguntar à casa', mesa.abrir)}<p class="${mesa.rodape}">Usa os números desta tela. Nada é enviado a clientes.</p></div></section>
+      <section class="${mesa.mesa}" data-colunas="1"><div class="${mesa.coluna}"><h2 class="${mesa.titulo}">O que merece atenção</h2><ul class="${mesa.radar}"><li><a class="${mesa.linha}" href="#x"><span class="${mesa.selo}"></span><span class="${mesa.texto}"><span class="${mesa.frase}"><span class="${mesa.numero}">21</span> pedidos abertos</span><span class="${mesa.apoio}">O mais antigo é de 16/10.</span><span class="${mesa.acao}">Ver na lista</span></span></a></li></ul></div></section>
       <div class="${hall.rodapeHall}">${btn('Ajustar tela inicial')}${btn('Configurações')}</div></main></div>`,
     avisos: () => `<form class="${av.formulario}"><fieldset class="${av.grupo}"><legend class="${av.tituloGrupo}">Pedidos e cozinha</legend><ul class="${av.lista}">${vezes(6, () => `<li class="${av.linha}" data-item><label class="${av.interruptor}"><input type="checkbox" checked><span class="${av.rotulo}">Pedido pronto sem entregador</span></label><p class="${av.dica}">Avisa quando o pedido fica pronto esse tempo sem ninguém para levar.</p></li>`)}</ul></fieldset></form>`,
     respostas: () => `<div class="${re.aba}"><ul class="${re.lista}">${vezes(6, () => `<li class="${re.linha}" data-item><div class="${re.resumo}"><span class="${re.titulo}">Primeira resposta</span><span class="${re.quando}">Primeira mensagem de uma conversa nova, com a loja aberta no horário.</span></div><div class="${re.acoesLinha}">${btn('Editar texto')}</div></li>`)}</ul></div>`,
-    horarios: () => `<div class="${at.aba}"><section class="${at.secao}"><h3>Loja agora</h3><div class="${at.acoes}">${btn('Fechar loja agora', at.toque)}</div></section><section class="${pa.painel}" data-contexto="pagina"><h3>Painel do Assistente</h3><div class="${pa.conteudo}" data-painel><div class="${pa.fluxo}"><ol class="${pa.mapa}"><li class="${pa.no}"><button type="button" class="${pa.noBotao}">Saudação</button></li></ol><aside class="${pa.detalhe}">Toque num nó para ajustar</aside></div></div></section><form class="${at.secao}"><fieldset class="${at.campos}"><div class="${at.topo}"><h3>Como o Assistente atende</h3></div>${vezes(8, () => `<div class="${campo.campo}" data-item><label class="${campo.rotulo}">Saudação</label><textarea class="${campo.controle}" rows="3">Oi!</textarea></div>`)}<div class="${at.acoes}">${btn('Salvar configuração', at.toque)}</div></fieldset></form><div class="${at.secao}" role="alert"><p class="${at.erro}">A configuração não carregou.</p></div></div>`,
+    horarios: () => `<div class="${at.aba}"><section class="${at.secao}"><h3>Loja agora</h3><div class="${at.acoes}">${btn('Fechar loja agora', at.toque)}</div></section><form class="${at.secao}"><fieldset class="${at.campos}"><div class="${at.topo}"><h3>Como o Assistente atende</h3></div>${vezes(8, () => `<div class="${campo.campo}" data-item><label class="${campo.rotulo}">Saudação</label><textarea class="${campo.controle}" rows="3">Oi!</textarea></div>`)}<div class="${at.acoes}">${btn('Salvar configuração', at.toque)}</div></fieldset></form><div class="${at.secao}" role="alert"><p class="${at.erro}">A configuração não carregou.</p></div></div>`,
     janelas: () => `<section class="${ent.secao}"><h3>Horários da semana</h3>${vezes(6, () => `<div class="${ent.diaDaSemana}" data-item><h4>Terça</h4><ul class="${ent.lista}">${vezes(2, () => `<li class="${ent.linha}"><span><strong>9h00 às 12h00</strong><br>Manhã</span><span>3 vagas · Ativa</span>${btn('Editar')}${btn('Pausar')}${btn('Excluir')}</li>`)}</ul></div>`)}</section>`,
     // #3530: um recolhível por produto; o primeiro vai aberto para o botão e as fontes do cartão seguirem medidos.
     imagens: () => `<section class="${ac.raiz}"><section class="${ac.producao}"><div class="${ac.produtos}">${vezes(24, (i) => `<details class="${ac.produto}" data-item ${i ? '' : 'open'}><summary><strong>Pesto de Manjericão 500 ml</strong><span>Falta: Instagram, WhatsApp</span></summary><div class="${ac.canais}"><article class="${ac.cobertura}"><h4>Pesto de Manjericão 500 ml</h4><strong>Instagram</strong><small>Adequação à medida cadastrada e 300 dpi.</small><p>0 com uso confirmado · 0 candidatos com formato e resolução</p><p>0 fotos reais · 0 imagens IA · 0 peças de comunicação. 0 versões vinculadas.</p><p>Falta confirmar: 4:5, 9:16</p>${btn('Preparar briefing')}</article></div></details>`)}</div></section></section>`,
@@ -75,16 +74,15 @@ function medir() {
     sobra: Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth),
     alvo: Math.round(Math.min(48, ...alvos.map((e) => caixa(e).height))),
     fonte: Math.min(...textos.map((e) => parseFloat(getComputedStyle(e).fontSize))), micro,
-    painel: main.querySelector('[data-painel] > div') && getComputedStyle(main.querySelector('[data-painel] > div')).gridTemplateColumns.split(' ').length,
     nome: main.querySelector('[data-nome]') && Math.round(caixa(main.querySelector('[data-nome]')).width),
     alerta: main.querySelector('[role="alert"]') && Math.round(caixa(main.querySelector('[role="alert"]')).width),
   }
 }
 
 // Itens montados e mínimo de colunas na mesa de 1912 px.
-// Larguras do meio: o Painel do Assistente e a lista de pessoas mudam de arranjo entre as quatro principais.
+// Larguras do meio: a aba de horários e a lista de pessoas mudam de arranjo entre as quatro principais.
 const DO_MEIO = { horarios: [1280, 1440, 1600, 1700], usuarios: [1280, 1440] }
-const TELAS = { inicio: [9, 3], avisos: [6, 3], respostas: [6, 3], horarios: [8, 3], janelas: [6, 3], imagens: [24, 7], producao: [24, 9], usuarios: [4, 2], auditoria: [8, 2], categorias: [6, 3], cadastros: [8, 5] }
+const TELAS = { inicio: [9, 3], avisos: [6, 3], respostas: [6, 3], horarios: [8, 2], janelas: [6, 3], imagens: [24, 7], producao: [24, 9], usuarios: [4, 2], auditoria: [8, 2], categorias: [6, 3], cadastros: [8, 5] }
 try {
   for (const largura of [1912, 1700, 1600, 1440, 1366, 1280, 1024, 390]) {
     // Uma página por largura: abrir o app a cada tela estourava o teto de 180 s do rodar-provas.
@@ -102,8 +100,6 @@ try {
       cobrar(m.n === itens, `${onde}: os ${itens} itens na tela (${m.n})`)
       cobrar(m.alvo >= (largura <= 759 ? 48 : 36), `${onde}: menor alvo ${m.alvo} px`)
       cobrar(m.fonte >= m.micro - 0.01, `${onde}: menor fonte ${m.fonte} px (mínimo ${m.micro})`)
-      // #3491: com 920 px de aba o ajuste do nó fica ao lado do desenho, como antes das colunas.
-      if (tela === 'horarios' && m.disponivel >= 920) cobrar(m.painel === 2, `${onde}: ajuste do Assistente ao lado do desenho (${m.painel} coluna)`)
       // #3569: com as ações reais o nome da categoria não pode virar coluna de 1 caractere.
       if (tela === 'categorias') cobrar(m.nome >= 100, `${onde}: nome da categoria legível (${m.nome} px)`)
       if (tela === 'horarios') cobrar(m.alerta >= m.largura - 1, `${onde}: falha de carga na linha inteira (${m.alerta} de ${m.largura} px)`)

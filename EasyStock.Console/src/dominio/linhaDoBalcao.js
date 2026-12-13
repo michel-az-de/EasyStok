@@ -5,9 +5,8 @@
 // contexto (pedido, entrega, janela, tag) numa linha miúda só quando existe.
 //
 // Puro: o motivo de precisar e o passo do pedido chegam já calculados, para a
-// regra deles continuar morando em automatico.js e esteira.js.
 
-import { PAUSA_POR_OUTRO } from './automatico'
+import { PAUSA_POR_OUTRO } from './atencao'
 import { mensagensSemRespostaReal } from './mensagem'
 import { rotuloDaTag } from './tag'
 
@@ -16,7 +15,7 @@ const ESTADOS = {
   encerrada: { chave: 'encerrada', texto: 'Concluída', tom: 'neutro', icone: 'circle-check' },
   outro: { chave: 'outro', texto: 'Outro atendente', tom: 'neutro', icone: null },
   voce: { chave: 'voce', texto: 'Com você', tom: 'ok', icone: 'hand' },
-  automatico: { chave: 'automatico', texto: 'Assistente', tom: 'neutro', icone: 'agente' },
+  aberto: { chave: 'aberto', texto: 'Em aberto', tom: 'neutro', icone: null },
 }
 
 // Um estado por linha, por precedência: bloqueio e encerramento calam o resto;
@@ -35,7 +34,7 @@ export function estadoDaLinha(conversa, { pausado = false, grupo = null, motivo 
   }
   if (pausado === PAUSA_POR_OUTRO) return { ...ESTADOS.outro, texto: conversa.responsavel || ESTADOS.outro.texto }
   if (pausado || (conversa?.passagem && !conversa.passagem.assumida)) return ESTADOS.voce
-  return ESTADOS.automatico
+  return ESTADOS.aberto
 }
 
 // Número da linha: mensagens do cliente depois da última resposta de verdade

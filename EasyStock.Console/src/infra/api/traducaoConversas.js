@@ -3,8 +3,7 @@
 // O que a API ainda não entrega (pedido, notas, tags, endereço) nasce vazio: cada módulo
 // ganha o dado de verdade quando for ligado (matriz 10-console.md).
 
-import { pausaDaSituacao, respostaAtrasada } from '../../dominio/automatico'
-import { ACOES } from '../../dominio/agente'
+import { pausaDaSituacao, respostaAtrasada } from '../../dominio/atencao'
 import { motivoDeEscalada, notaDeReabertura, notaDeSistema } from '../../dominio/motivoDeEscalada'
 import { relacionamentoDaApi } from '../../dominio/vinculoCliente'
 
@@ -23,7 +22,7 @@ const NOME_DO_CANAL = {
 const CANAL_DO_NOME = Object.fromEntries(Object.entries(NOME_DO_CANAL).map(([api, nome]) => [nome, api]))
 export const canalParaApi = (nome) => CANAL_DO_NOME[nome] ?? nome
 
-const ESTADO_DA_SITUACAO = { Automatica: 'Aberto', Assumida: 'Em atendimento', Encerrada: 'Encerrado' }
+const ESTADO_DA_SITUACAO = { Assumida: 'Em atendimento', Encerrada: 'Encerrado' }
 
 // #2734: as conversas recentes do dossiê usam os mesmos nomes de canal e de estado da lista do Atendimento.
 export const nomeDoCanal = (canal) => NOME_DO_CANAL[canal] ?? canal ?? null
@@ -59,7 +58,6 @@ const ehNotaDeReabertura = (m) => Boolean(m.enviadaPorUsuarioId) && (m.texto ?? 
 export function mensagemDaApi(m, conversaId = null) {
   const saida = m.direcao === 'Saida'
   // #1474: nota interna do sistema (ex.: escalada para a dona) nunca vai ao canal: sem id externo
-  // e Pendente para sempre. Vira evento na conversa, não balão "automática · enviando".
   if (saida && m.autor === 'Sistema' && ((!m.externoId && m.status === 'Pendente')
       || m.externoId?.startsWith('chatsite:recepcao:') || m.externoId?.startsWith('chatsite:comanda:'))) {
     const reabertura = ehNotaDeReabertura(m)
@@ -80,8 +78,6 @@ export function mensagemDaApi(m, conversaId = null) {
     ...(avaliacao ? { formato: 'avaliacaoResposta', valor: avaliacao } : {}),
     em: instante(m.enviadaEm),
     ...(saida ? { status: STATUS_DA_MENSAGEM[m.status] ?? 'enviada' } : {}),
-    ...(saida && m.autor === 'Agente' ? { automatica: true, origemAutomatica: 'agente' } : {}),
-    // #1441: automáticas por gatilho (S42) e avisos do sistema também saem sem a dona.
     ...(saida && m.autor === 'Sistema' ? { automatica: true, origemAutomatica: 'sistema' } : {}),
     // #1424: saiu pelo disparo da mensagem programada; o balão mostra o selo.
     ...(saida && m.programada ? { programada: true } : {}),
@@ -123,11 +119,9 @@ function janelaExpiraEm(resumo, mensagens) {
 function passagemDaApi(resumo) {
   if (resumo.situacao !== 'Assumida' || resumo.assumidaPorUsuarioId) return null
   return {
-    // #1761: o motivo gravado pelo EasyStok é texto de sistema; cartão, faixa e lembrete leem o traduzido.
     motivo: motivoDeEscalada(resumo.motivoEscalada), em: null, assumida: false,
     ...(resumo.motivoEscalada === 'Conversa reaberta para atendimento.' ? { origem: 'reabertura' }
       : resumo.canal === 'ChatSite' ? { origem: 'chat-site', motivo: resumo.motivoEscalada || 'Visitante do site aguardando atendimento da equipe.' }
-        // #2185: só o WhatsApp tem Assistente; nos outros canais a conversa já nasce na fila da equipe.
         : resumo.canal !== 'WhatsApp' ? { origem: 'fila', motivo: resumo.motivoEscalada || 'Cliente aguardando atendimento da equipe.' } : {}),
   }
 }
@@ -148,7 +142,6 @@ export function situacaoConversaDaApi(resumo, usuario) {
 
 // `agora` só pesa em `atrasada` (#1427): retrato do SLA na sincronização (a
 // cada 5 s), no relógio inteiro. O cartão recalcula a cada tique com o
-// expediente da loja (`respostaAtrasada`, dominio/automatico.js).
 export function conversaDaApi(resumo, mensagensDaApi, usuario, agora = Date.now()) {
   const mensagens = (mensagensDaApi ?? []).map((m) => mensagemDaApi(m, resumo.id)).sort(cronologica)
   const conversa = {
@@ -164,7 +157,6 @@ export function conversaDaApi(resumo, mensagensDaApi, usuario, agora = Date.now(
     contato: resumo.contatoIdExterno,
     assunto: resumo.assunto ?? null, // #1432: assunto do último e-mail (canal E-mail)
     canal: NOME_DO_CANAL[resumo.canal] ?? resumo.canal,
-    // F07, item 3: quem pausou o automático (você, outro atendente ou a escalada) e a passagem.
     ...situacaoConversaDaApi(resumo, usuario),
     janelaExpiraEm: janelaExpiraEm(resumo, mensagens),
     ultimaEm: instante(resumo.ultimaMensagemEm),
@@ -209,21 +201,3 @@ export const programadaDaApi = (r) => ({
   enviadaEm: instante(r.enviadaEm),
 })
 
-// Sugestão do agente (#1420) no formato que o painel do agente lê. O agente do EasyStok escreve a
-// mensagem; quem decide se passa para a dona é ele no automático, então aqui a ação é sempre propor.
-export const sugestaoDaApi = (r, recebidoEm = Date.now()) => ({
-  modo: 'api',
-  modelo: 'agente do EasyStok',
-  intencao: { chave: 'sugestao', rotulo: 'Sugestão do agente' },
-  confianca: null,
-  acao: ACOES.PROPOR,
-  texto: r?.texto ?? '',
-  estruturada: true,
-  prompt: '',
-  recebidoEm,
-  latenciaMs: r?.latenciaMs ?? null,
-  tokensEstimados: null,
-  tokensMedidos: r?.tokens ?? null,
-  custoUsd: null,
-  transporte: 'easystok',
-})

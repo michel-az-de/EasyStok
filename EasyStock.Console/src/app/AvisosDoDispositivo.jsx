@@ -19,7 +19,6 @@ export function AvisosDoDispositivo({ children, visitaSoNaMemoria = false }) {
   const conteudo = useRef(null)
   const botaoDoPasso = useRef(null)
   // #3416: o que fica abaixo do conteúdo (faixas e avisos) sobe a barra de abas do celular; o que é `fixed` no pé
-  // da janela (o gatilho do Assistente) soma essa altura por `--pe-do-aparelho`, medida aqui.
   useEffect(() => {
     const no = quadro.current
     const area = conteudo.current

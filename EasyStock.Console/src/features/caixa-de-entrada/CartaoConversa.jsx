@@ -7,7 +7,7 @@ import { Pilula } from '../../componentes/Pilula'
 import { useCatalogo } from '../../aplicacao/contextos'
 import { useFotoCliente } from '../../aplicacao/useFotoCliente'
 import { previaDaConversa, tagCorrespondida } from '../../dominio/conversa'
-import { motivoDePrecisar, respostaAtrasada, tomDoMotivo } from '../../dominio/automatico'
+import { motivoDePrecisar, respostaAtrasada, tomDoMotivo } from '../../dominio/atencao'
 import { contextoDaLinha, estadoDaLinha, pendentesDaLinha } from '../../dominio/linhaDoBalcao'
 import { canalDaConversa, fotoDoCliente } from '../../dominio/canal'
 import { estadoDaJanela } from '../../dominio/janela'
@@ -18,7 +18,6 @@ import css from './caixa.module.css'
 import { classesDoCartao } from './classesDoCartao'
 import { marcaDoPedido, mostraEtiquetaDoEstado, motivoResumido, nomeDoCartao, origemNoCartao, rotuloDoCartao, temLinhaDeContexto, pilulasDaLinha, medidaDaLinha } from './apresentacaoDoCartao'
 
-// DEN-06: cobrança vencida repete o aviso do pedido e do lembrete de
 // pagamento em outro lugar da tela, então não pede o vermelho de alarme aqui
 // dentro: vira estado neutro, com o rótulo escrito.
 function motivoDaLinha(motivo, origem) {
@@ -79,7 +78,6 @@ export const CartaoConversa = memo(function CartaoConversa({
   // aviso de esteira e nota não zeram a contagem.
   const pendentes = pendentesDaLinha(conversa)
   // #1868: o genérico "Visitante do site" cede o nome à comanda; a etiqueta da passagem vira o
-  // ícone ao lado da hora (#2420, sem traço lateral) e o texto fica no nome acessível. #1899: Automático e
   // Com você também saem da etiqueta (quem conduz está na BarraModo).
   const nome = nomeDoCartao(conversa)
   const etiqueta = mostraEtiquetaDoEstado(estado)
@@ -151,13 +149,10 @@ export const CartaoConversa = memo(function CartaoConversa({
         <AssuntoEmail assunto={conversa.assunto} />
         <span className={css.linhaPrevia}>
           <span className={css.previa}>
-            {/* Quem escreveu por último: "Você:" e "Sistema:" por extenso;
-                o Assistente vira o raio, já que a linha do estado diz a palavra. */}
+            {/* Quem escreveu por último: "Você:" e "Sistema:" por extenso; */}
             {previa.prefixo && (
               <span className={css.prefixo}>
-                {previa.prefixo.startsWith('Assistente')
-                  ? <><Icone nome="agente" tamanho={16} /><span className="sr">{previa.prefixo}</span></>
-                  : previa.prefixo.trim()}
+                {previa.prefixo.trim()}
               </span>
             )}
             {previa.corpo}

@@ -25,7 +25,6 @@ const EM_ANDAMENTO = new Set(['pago', 'aguardando', 'preparo', 'entrega'])
 const primeiroNome = (nome) => nome.split(' ')[0]
 
 // "1× Lasanha clássica" -> "Lasanha clássica" (a casa fala em quantidade só
-// no recibo automático; no bate-papo o cliente pede pelo nome do prato).
 const semQuantidade = (itemTexto) => itemTexto.replace(/^\d+×\s*/, '')
 const itensNatural = (itens) => itens.map(semQuantidade).join(' e ')
 

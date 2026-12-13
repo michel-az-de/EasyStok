@@ -46,7 +46,7 @@ const cliente = await import('../src/dominio/cliente.js')
 const alcance = await import('../src/dominio/alcance.js')
 const caixa = await import('../src/dominio/caixa.js')
 const { mensagensSemRespostaReal } = await import('../src/dominio/mensagem.js')
-const { precisaDeVoce } = await import('../src/dominio/automatico.js')
+const { precisaDeVoce } = await import('../src/dominio/atencao.js')
 const { pendentesDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
 const { mensagemDaApi } = await import('../src/infra/api/traducaoConversas.js')
 
@@ -263,10 +263,10 @@ await confere('registro sem data não derruba a tela: dá NaN e fica fora do dia
   assert.equal(caixa.movimentosDoDia([{ id: 'm1', tipo: caixa.TIPOS_MOVIMENTO.ABERTURA }], NOITE).length, 0)
   assert.ok(Number.isNaN(cliente.diasEntre(undefined, NOITE)))
 })
-await confere('nenhum setHours no domínio fora do relógio do painel de simulações', () => {
-  const comSetHours = ['entrega', 'funcionamento', 'ocorrencia', 'viagem', 'alcance', 'caixa', 'cliente', 'formato', 'simulacoes']
+await confere('nenhum setHours no domínio', () => {
+  const comSetHours = ['entrega', 'funcionamento', 'ocorrencia', 'viagem', 'alcance', 'caixa', 'cliente', 'formato']
     .filter((nome) => ler(`dominio/${nome}.js`).split('\n').some((linha) => !linha.trim().startsWith('//') && linha.includes('.setHours(')))
-  assert.deepEqual(comSetHours, ['simulacoes'])
+  assert.deepEqual(comSetHours, [])
 })
 if (fusoOriginal === undefined) delete process.env.TZ
 else process.env.TZ = fusoOriginal

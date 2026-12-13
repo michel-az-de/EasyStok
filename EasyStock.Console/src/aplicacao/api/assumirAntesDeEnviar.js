@@ -4,7 +4,6 @@ import { canalDaConversa } from '../../dominio/canal'
 import { envioBloqueado } from '../../dominio/janela'
 
 // #2185 (F12, E09): uma regra só de "responder é assumir", no caminho do envio. Texto, foto, galeria,
-// cardápio, Assistente, despedida e cobrança chegam todos aqui antes de falar com o cliente; antes só o
 // texto e o áudio do campo assumiam, e as outras portas deixavam duas vozes falando ao mesmo tempo.
 //
 // `assumirNaApi(id)` fala com o EasyStok e devolve `true` quando a conversa passou a ser dela.
@@ -33,12 +32,12 @@ export function criarAssumirAntesDeEnviar({ despachar, estadoRef, agoraRef, assu
     const estado = estadoRef.current
     if (assumidaCom.has(id) && assumidaCom.get(id) !== estado) assumidaCom.delete(id)
     // Sem o mapa de pausas o estado ainda não sabe quem atende: não inventa um assumir.
-    if (assumidaCom.has(id) || !estado.automaticoPausado) return false
+    if (assumidaCom.has(id) || !estado.assumidas) return false
     const conversa = estado.conversas.find((c) => c.id === id)
     if (!conversa) return false
     const canal = canalDaConversa(estado.catalogo?.canais, conversa)
     return acoesDaConversa({
-      conversa, canal, pausado: estado.automaticoPausado[id] ?? false,
+      conversa, canal, pausado: estado.assumidas[id] ?? false,
       bloqueada: envioBloqueado(conversa, agoraRef.current, canal),
     }).assumirAntesDeEnviar
   }

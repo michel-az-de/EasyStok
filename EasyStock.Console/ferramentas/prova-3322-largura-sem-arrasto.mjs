@@ -52,13 +52,5 @@ await caso('o painel tem controle deslizante com os limites da alça e o valor a
   assert.match(h, />Restaurar largura</)
 })
 
-await caso('Assistente e Cardápio usam o botão com a mesma função da alça', () => {
-  const assistente = fonte('features/assistente/BalaoAssistente.jsx')
-  const cardapio = fonte('features/cardapio/PainelCardapio.jsx')
-  assert.match(assistente, /<AjusteLargura[\s\S]*?nome="do assistente"[\s\S]*?aoMudar=\{mudarLargura\}/)
-  assert.match(assistente, /<AlcaLargura[\s\S]*?aoMudar=\{mudarLargura\}/)
-  assert.match(cardapio, /<AjusteLargura[\s\S]*?nome="do cardápio"[\s\S]*?aoMudar=\{aoRedimensionar\}/)
-  assert.match(cardapio, /<AlcaLargura[\s\S]*?aoMudar=\{aoRedimensionar\}/)
-})
 
 fim()

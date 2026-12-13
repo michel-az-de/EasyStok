@@ -565,7 +565,7 @@ await confere('08. resumo lido antes da confirmação não devolve o responsáve
   assert.equal(c.responsavel, USUARIO.nome, 'o botão não volta a "Assumir"')
   assert.equal(c.estado, 'Em atendimento')
   assert.equal(c.assumidaPorUsuarioId, USUARIO.id)
-  assert.ok(atrasado.automaticoPausado.a, 'o automático segue pausado')
+  assert.ok(atrasado.assumidas.a, 'o automático segue pausado')
 })
 
 await confere('08. a leitura que saiu depois da confirmação vale, inclusive quando outro atendente mudou a conversa', () => {

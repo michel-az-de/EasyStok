@@ -181,7 +181,6 @@ export const CONVERSAS_SEMENTE = [
   },
   // Cliente pedindo direto no chat um item com saldo zero (Lasanha verde,
   // LAS-VER em infra/catalogo.js): sem esta conversa não dá para provar na
-  // tela o automático recusando essa pergunta, só a venda manual do mesmo
   // item (achado do QA4, S1, rodada 3).
   {
     id: 'c7',

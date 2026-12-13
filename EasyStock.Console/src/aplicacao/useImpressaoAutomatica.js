@@ -3,7 +3,7 @@ import { dataIsoNoFuso } from '../dominio/formato'
 import {
   ESPERA_ENTRE_FOLHAS_MS, FILA_SAUDAVEL, INTERVALO_DA_FILA_MS, NOME_DA_TRAVA, pendentesParaImprimir, registrarListagem, somarImpressa,
 } from '../dominio/impressaoAutomatica'
-import { EVENTOS_DE_SOM } from '../dominio/automatico'
+import { EVENTOS_DE_SOM } from '../dominio/atencao'
 import { DOCUMENTO_COZINHA } from '../dominio/impressos'
 import { tocarAviso } from '../infra/som'
 import {
@@ -14,7 +14,6 @@ import {
 } from '../infra/preferenciasImpressao'
 import { temSessaoNativa } from '../infra/sessaoNativa'
 
-// Impressão automática do canhoto (#2096). Ligada em Configurações › Impressão, NESTE aparelho:
 // a aba que segura a trava lê a fila de impressão da API a cada 10 s, imprime cada pendente nova
 // no papel do canhoto de cozinha das preferências e confirma `impressa` (ou registra `falhou`).
 // `imprimir(html, { sinal })` chega de quem monta (o quadro oculto de `componentes/htmlNoNavegador`).

@@ -1,7 +1,6 @@
 // Domínio da Frente 2 · Ficha do lead e do cliente (rodada 5, seção 2).
 // Funções puras: conversas, catálogo e relógio chegam por parâmetro, nada
 // aqui importa infra nem React (regra de ferramentas/verificar-camadas.mjs).
-// Extensão .js: `dominio/assistente.js` chega aqui pelo Node puro.
 import { diasDeCalendarioEntre, partesDoEndereco, telefoneDoE164 } from './formato.js'
 import { conversaEncerrada } from './conversa.js'
 import { chaveDaTag } from './tag.js'
@@ -16,7 +15,6 @@ export function recusaDoEndereco(texto) {
   return partesDoEndereco(texto).cep ? null : FORMATO_DO_ENDERECO
 }
 
-// Restrição decide campanha (RN-39) e o que o agente não responde sozinho
 // (RN-52): vem sempre primeiro entre as tags. Substring sem caixa porque a
 // tag digitada varia ("Lactose", "Alergia a lactose").
 // #2734: compara pela chave (sem acento nem "_"). O EasyStok devolve "sem_gluten" e "celiaco", e a

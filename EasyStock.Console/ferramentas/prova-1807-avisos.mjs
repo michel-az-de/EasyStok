@@ -29,7 +29,7 @@ registerHooks({
 })
 
 const aviso = await import('../src/dominio/aviso.js').catch((erro) => ({ erro }))
-const { EVENTOS_DE_SOM } = await import('../src/dominio/automatico.js')
+const { EVENTOS_DE_SOM } = await import('../src/dominio/atencao.js')
 
 let passou = 0
 const falhas = []

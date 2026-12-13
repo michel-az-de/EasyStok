@@ -67,7 +67,6 @@ export function criarGestaoCardapio({ obterItens, recarregar, aoErro }) {
       const item = itemDe(sku)
       return item ? gravar(() => definirVisivel(sku, !item.noSite)) : Promise.resolve(false)
     },
-    // M1.2 (#1482): tirar arquiva e repor volta; validar libera o item novo para o agente.
     alternarArquivado: (sku) => {
       const item = itemDe(sku)
       return item ? gravar(() => definirArquivado(sku, !item.arquivado)) : Promise.resolve(false)

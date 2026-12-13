@@ -1,6 +1,5 @@
 // Regras do texto que a atendente está escrevendo (#2185). Puro.
 
-// Quem põe texto no campo "de fora" (resposta pronta, sugestão do Assistente, rascunho da IA) soma ao que
 // já estava escrito, com um espaço, em vez de apagar. O botão Respostas já fazia assim.
 export function juntarAoRascunho(atual, texto) {
   const antes = (atual ?? '').trimEnd()

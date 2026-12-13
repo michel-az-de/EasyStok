@@ -187,7 +187,6 @@ export const corposJanela = (f) => {
 }
 
 // Janela da API -> campos do formulário de edição (um dia só: cada janela é de um dia).
-// #1776 (item 20): nome igual à própria faixa é o nome automático; vem vazio para acompanhar o
 // horário novo (antes a janela editada de 12h para 13h seguia chamada "12h00 às 14h00").
 export const camposDaJanela = (j) => {
   const horaInicio = String(j.horaInicio).slice(0, 5)

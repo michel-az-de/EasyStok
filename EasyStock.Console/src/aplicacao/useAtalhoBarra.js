@@ -51,7 +51,6 @@ export function useAtalhoBarra({ rascunho, conversa, aoInserir }) {
   // #1587: `aoInserido` é de quem desenha a lista. Pelo botão o foco estava na busca, que some
   // com a lista; sem devolver o foco ao campo de texto, o Enter seguinte não envia.
   function inserir(item, aoInserido) {
-    // #2734 (T3): {faixa} sai da janela do pedido da conversa, com o mesmo respiro das automáticas. Sem janela
     // ela fica escrita, e o aviso do campo (avisoDeVariaveisNaoResolvidas) trava o envio.
     const faixa = faixaDoPedido(janelas ?? [], conversa?.pedido)
     const extras = faixa ? { faixa: faixaParaCliente(faixa, Date.now()) } : {}

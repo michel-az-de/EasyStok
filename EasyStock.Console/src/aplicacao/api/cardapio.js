@@ -100,7 +100,6 @@ export function criarAcoesCardapioApi({ despachar, estadoRef, comItensForaRef = 
       return gravar('Cardápio', () => definirArquivado(sku, !estaRemovido(item)))
     },
 
-    // RN-15: a dona confirma o item novo; o agente passa a oferecer.
     confirmarValidacaoItem: (sku) => gravar('Cardápio', () => validarItem(sku)),
 
     // M1.3 (#1483): as categorias para o seletor do formulário. Sem permissão (não Gerente), nenhuma.

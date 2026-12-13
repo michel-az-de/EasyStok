@@ -16,7 +16,7 @@ import {
 // no cardápio por link mora no domínio novo do cliente simulado, ao lado,
 // não aqui. Este arquivo continua da Frente Cardápio por link; o único
 // acréscimo é chamar o texto pronto.
-import { textoEcoPedidoCardapioLink } from '../../dominio/clienteSimulado'
+const textoEcoPedidoCardapioLink = (linhas) => `Oi! Fechei o pedido pelo cardápio: ${linhas.map((l) => `${l.qtd}× ${l.produto?.nome ?? l.sku}${l.obs ? ` (${l.obs})` : ''}`).join(', ')}. Pode confirmar pra mim?`
 
 function mapear(estado, id, transformar) {
   return { ...estado, conversas: estado.conversas.map((c) => (c.id === id ? transformar(c) : c)) }

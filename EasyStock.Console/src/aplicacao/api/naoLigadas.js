@@ -13,7 +13,7 @@ import * as acao from '../acoes'
 
 export const SO_DA_TELA = [
   'mudarFiltro', 'definirRascunho', 'descarregarRascunho', 'abrirEncerramento', 'fecharEncerramento', 'fecharAlerta',
-  'trocarModoAgente', 'limparAgente', 'alternarSom', 'ouvirAmostraDeSom',
+  'alternarSom', 'ouvirAmostraDeSom',
   'pedirNotificacaoDoNavegador',
   // Rascunho da comanda: o meio escolhido segue no corpo do pedido (F03).
   'escolherMeioPagamento',
@@ -47,10 +47,6 @@ export const NAO_LIGADAS = {
     'criarViagem', 'desfazerViagem', 'trocarModoViagem', 'porNaViagem', 'tirarDaViagem', 'reordenarParada',
     'aplicarOrdemDaViagem', 'alterarAgendamentoEntrega', 'chamarEntregador', 'cancelarChamado', 'atualizarChamado',
     'sairParaEntrega', 'marcarParadaEntregue',
-  ]),
-  ...grupo('Simulação', [
-    'montarRoteiro', 'executarPassoSimulado', 'deslocarRelogioSimulado', 'zerarRelogioSimulado', 'limparSimulacoes',
-    'reagirComoClienteSimulado', 'entregarRespostaAutomatica',
   ]),
   decidirAreaEntrega: 'Área de entrega',
   ...grupo('Galeria de fotos', ['incluirPeca', 'editarPeca', 'tirarPeca']),
@@ -89,7 +85,6 @@ export const SO_NO_EASYSTOK = {
 export const acaoDisponivel = (nome, { fonteApi = false } = {}) =>
   !fonteApi || !(nome in NAO_LIGADAS || nome in SO_NO_EASYSTOK)
 
-// Modelos usam a ação própria enviarModelo. Automática pela biblioteca ainda não tem rota.
 export const ENVIOS_NAO_LIGADOS = {
   automatica: 'Mensagem automática pela biblioteca',
 }

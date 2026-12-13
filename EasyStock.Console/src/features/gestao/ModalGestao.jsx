@@ -293,7 +293,6 @@ export function PainelDeAjuste({ aba, focoInicial = null, janelasApi = null, aoA
     atendimento: <AbaAtendimento horariosAtendimento={horariosAtendimento} />,
     // #2096: avisos da operação para a dona e o gerente (só modo API).
     avisos: <AbaAvisos />,
-    // #1441: respostas prontas e automáticas, fora do caminho do atendimento.
     respostas: <AbaRespostas focoInicial={focoInicial} />,
     producao: AbaProducao && <AbaProducao />,
     // #1443: no modo API o caixa é o do EasyStok; a demonstração segue com a massa local.
