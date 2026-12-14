@@ -21,7 +21,9 @@ Três só vão para código depois da aprovação do Felipe: #3792, #3798 e #379
 
 ## 1. Achados ainda no `master`
 
-Todos ficam no atendimento automático, que a PR #3752 remove. A conferência depois do merge está na #3778; o `navegacao-1` não consta do aceite dela, então confira junto. Se a #3752 for fechada sem merge, cada um vira correção própria, com teste.
+Todos ficam no atendimento automático, que a PR #3752 remove. No `90df563a8` dela, quatro já não têm o código (`assistente-2`, `assistente-3`, `assistente-5` e `navegacao-1`) e dois já não têm o envio automático que causava o problema (`assistente-4` e `atend-conversa-1`). São leitura de revisor, e nenhum foi reproduzido em teste.
+
+A conferência depois do merge está na #3778. O `navegacao-1` não consta do aceite dela, então confira junto. Se a #3752 for fechada sem merge, cada achado é reproduzido em teste e corrigido, ou refutado com prova.
 
 As linhas foram conferidas no `master` em `db24a0cbf`.
 
@@ -30,7 +32,7 @@ As linhas foram conferidas no `master` em `db24a0cbf`.
 | `assistente-2` | P2 | `EasyStock.Application/Services/Atendimento/Ferramentas/EncaminharParaResponsavelFerramenta.cs:27` | O assistente encaminha ao responsável e silencia o cliente em todas as conversas, sem ver se há pedido em andamento. |
 | `assistente-3` | P2 | `EasyStock.Application/Services/Atendimento/Ferramentas/EnviarResumoPedidoFerramenta.cs:30` | O resumo aceita qualquer pedido aberto do mesmo cliente, não só o da conversa. |
 | `assistente-4` | P2 | `EasyStock.Application/UseCases/Atendimento/Webhook/ProcessarEventoWhatsAppUseCase.cs:443` | Se a mídia falha ao entrar na fila, o assistente não responde, e a reentrega é descartada como duplicata. |
-| `atend-conversa-1` | P2 | `EasyStock.Application/UseCases/Atendimento/Webhook/ProcessarEventoWhatsAppUseCase.cs:149` | O eco do aplicativo pode chegar antes da gravação da resposta do assistente. A conversa passa para a equipe e a resposta some do histórico. Mesmo defeito da #3089. |
+| `atend-conversa-1` | P2 | `EasyStock.Application/UseCases/Atendimento/Webhook/ProcessarEventoWhatsAppUseCase.cs:149` | O eco do aplicativo pode chegar antes da gravação da resposta do assistente. A conversa passa para a equipe e a resposta some do histórico. A mesma corrida, com envio feito por pessoa, está aberta na #3089. |
 | `assistente-5` | P3 | `EasyStock.Application/UseCases/Atendimento/Webhook/ProcessarMidiaWhatsAppJobUseCase.cs:62` | Áudio que falha no primeiro download: o assistente pede texto, e a transcrição que chega depois fica sem resposta. |
 | `navegacao-1` | P3 | `EasyStock.Console/src/app/Moldura.jsx:114` | "Respostas automáticas" abre uma janela pelo menu Mais e outra tela pelo topo. |
 
@@ -42,9 +44,9 @@ Falta também o fim do `assincrono-4` (P3): dos quatro jobs que copiavam a trava
 |---|---|---|---|
 | #3783 | revisão da #3769 | Conta a receber com baixa parcial não é ajustada quando o cliente paga o pedido inteiro. O mesmo dinheiro pode ser baixado duas vezes. | Escolher a regra para a parte já baixada. |
 | #3789 | revisão da #3785 | Se a Lalamove falha na hora do cancelamento, o pedido fica cancelado e a corrida pode seguir ativa e cobrada, sem nova tentativa. | Nada. |
-| #3784 | `dinheiro-3` | O webhook do Pix da Efí espera cabeçalhos que a Efí não manda. O Pix da Efí não está em uso: corrigir antes de ligar. | Merge da #3752, que muda o mesmo `RegistrarPagamentoPedidoUseCase.cs`. |
+| #3784 | `dinheiro-3` | O webhook do Pix da Efí espera cabeçalhos que a documentação da Efí não descreve. O Pix da Efí não está em uso: corrigir antes de ligar. | Merge da #3752, que muda o mesmo `RegistrarPagamentoPedidoUseCase.cs`. |
 | #3777 | PR #3774 | O link de confirmar e-mail aponta para uma página que não existe neste repositório, e o endpoint ainda aceita o token na query string. | Tier alto, por ser autenticação. |
-| #3779 | revisão da #3774 | No cache em memória, o contador perde a validade a partir do segundo incremento, e a resposta automática da plataforma deixa de sair para aquele número. | Merge da #3752, que muda o mesmo `Program.cs`. |
+| #3779 | revisão da #3774 | No cache em memória, o contador perde a validade a partir do segundo incremento, e a resposta automática da plataforma deixa de sair para aquele número. | Merge da #3752, que muda o mesmo `EasyStock.Worker/Program.cs`. |
 | #3798 | `pwa-mobile-3` | Um reenvio velho do aparelho pode voltar o status de um pedido que o console já entregou. | Desenho aprovado pelo Felipe. Pede coluna nova. |
 | #3792 | `relatorios-5` | O faturamento sai de três fontes que podem dar números diferentes. | Regra aprovada pelo Felipe. |
 
