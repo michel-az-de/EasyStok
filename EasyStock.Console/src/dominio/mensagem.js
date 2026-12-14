@@ -2,7 +2,9 @@
 export const ultimaFala = (conversa) =>
   [...(conversa?.mensagens ?? [])].reverse().find((m) => m.dir === 'in' || m.dir === 'out') ?? null
 
-export const primeiroNome = (nomeCompleto) => nomeCompleto.split(' ')[0]
+// Única regra de "primeiro nome" (#3767): sem espaço sobrando nas pontas ou no meio, nulo vira ''. Quem quer texto de
+// reserva usa `primeiroNome(n) || 'reserva'`.
+export const primeiroNome = (nomeCompleto) => String(nomeCompleto ?? '').trim().split(/\s+/)[0]
 
 // Balão que o EasyStok ainda não confirmou na leitura: enviando, recusado (falhou) ou já confirmado pela API mas
 // sem um sync que o contenha (`aguardandoSync`, #1287). Só ele sobrevive à volta da polling do lado de cá.

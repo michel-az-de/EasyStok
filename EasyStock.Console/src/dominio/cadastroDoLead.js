@@ -1,6 +1,6 @@
 import { SITUACOES } from './areaEntrega'
 import { telefoneNaTela } from './cadastros'
-import { mascaraCep, partesDoEndereco } from './formato'
+import { mascaraCep, partesDoEndereco, soDigitos } from './formato'
 
 // #3207 (S82): converter lead em cliente tem um caminho só. A lógica mora aqui, sem tela.
 
@@ -24,7 +24,6 @@ export function acoesDoCartao(conversa, { fonteApi = false } = {}) {
   }
 }
 
-const digitos = (valor) => String(valor ?? '').replace(/\D/g, '')
 
 // O que a conversa já captou, na ordem de confiança: cadastro da conversa, contato informado pelo
 // visitante do site, número do canal (só no WhatsApp; nos outros canais o contato é um id externo).
@@ -38,7 +37,7 @@ const numeroDoContato = (contato) => {
 export function telefoneDaConversa(conversa) {
   const doCanal = conversa.canal === 'WhatsApp' ? conversa.cliente?.telefoneCanal || numeroDoContato(conversa.contato) : null
   const candidatos = [conversa.cliente?.telefone, conversa.contatoInformado?.telefone, doCanal]
-  const achado = candidatos.find((c) => digitos(c).length >= 10)
+  const achado = candidatos.find((c) => soDigitos(c).length >= 10)
   return achado ? telefoneNaTela(achado) : ''
 }
 

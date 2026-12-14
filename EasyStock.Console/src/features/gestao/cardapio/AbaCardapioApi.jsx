@@ -15,6 +15,7 @@ import { ehNovidade } from '../../../dominio/cardapio'
 import { moeda } from '../../../dominio/formato'
 import { ROTULO_DA_LINHA as LINHA, planilhaDoCardapio } from '../../../dominio/planilhaDoCardapio'
 import { EXPLICACAO_DOS_CONTROLES as EXPLICA, dicaEstatica, legendaDasPendencias, rotuloDasPendencias } from '../../../dominio/dicasDoCardapio'
+import { entrarEmVoo, sairDeVoo } from '../../../dominio/estadoDeTela'
 import css from './gestaoCardapio.module.css'
 
 const dataCurta = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
@@ -82,7 +83,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
   // #1808: a categoria combina com a disponibilidade e com a busca; nula é "Todas".
   const [categoria, setCategoria] = useState(null)
   const buscaRef = useRef(null)
-  const [ocupado, setOcupado] = useState(null)
+  const [ocupado, setOcupado] = useState(() => new Set())
   const [editor, setEditor] = useState(null)
   const temEditor = podeEditar && typeof renderizarEditor === 'function'
   useEffect(() => {
@@ -102,8 +103,8 @@ export function AbaCardapioApi({ renderizarEditor }) {
   const faltaLerAlergenos = filtro === 'alergenos' && contagens.filtros.alergenos === null
 
   const fazer = (sku, acao) => {
-    setOcupado(sku)
-    Promise.resolve(acao()).finally(() => setOcupado(null))
+    setOcupado((voo) => entrarEmVoo(voo, sku))
+    Promise.resolve(acao()).finally(() => setOcupado((voo) => sairDeVoo(voo, sku)))
   }
   const abrirEditor = (item = null, focoInicial = null) => setEditor({ item, focoInicial })
   // O filtro escolhido volta para a rota só quando ela já é a desta lista; assim o link da home, aberto de novo, reaplica.
@@ -192,13 +193,13 @@ export function AbaCardapioApi({ renderizarEditor }) {
           <ol className={css.lista}>
             {itens.map((item, indice) => (
               // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Atalho opcional; o botão Editar mantém o acesso por teclado.
-              <li key={item.sku} className={css.prato} aria-busy={ocupado === item.sku}
+              <li key={item.sku} className={css.prato} aria-busy={ocupado.has(item.sku)}
                 onDoubleClick={(e) => {
-                  if (temEditor && ocupado !== item.sku && !e.target.closest('button, input, label, a, summary, select, textarea, [role="menu"]')) abrirEditor(item)
+                  if (temEditor && !ocupado.has(item.sku) && !e.target.closest('button, input, label, a, summary, select, textarea, [role="menu"]')) abrirEditor(item)
                 }}>
                 <div className={css.cabecalhoPrato}>
                   {temEditor ? (
-                    <button type="button" className={css.abrirFoto} disabled={ocupado === item.sku}
+                    <button type="button" className={css.abrirFoto} disabled={ocupado.has(item.sku)}
                       title={EXPLICA.foto}
                       aria-label={`${item.foto ? 'Alterar' : 'Adicionar'} foto de ${item.nome}`} onClick={() => abrirEditor(item, 'foto')}>
                       <FotoDoPrato item={item} />
@@ -224,12 +225,12 @@ export function AbaCardapioApi({ renderizarEditor }) {
                     {/* #2258 (auditoria C2): os dois interruptores lado a lado; "No site" não fica escondido no menu. */}
                     <div className={css.interruptores}>
                       <label className={`${css.hoje} ${css.chaveHoje}`} title={EXPLICA.hoje}>
-                        <input type="checkbox" checked={item.hoje} disabled={ocupado === item.sku}
+                        <input type="checkbox" checked={item.hoje} disabled={ocupado.has(item.sku)}
                           aria-label={`Disponível hoje: ${item.nome}`} onChange={() => fazer(item.sku, () => gestao.alternarHoje(item.sku))} />
                         <span className={css.rotuloChave}>Hoje</span>
                       </label>
                       <label className={`${css.hoje} ${css.chaveSite}`} title={EXPLICA.noSite}>
-                        <input type="checkbox" checked={item.noSite} disabled={!podeEditar || ocupado === item.sku}
+                        <input type="checkbox" checked={item.noSite} disabled={!podeEditar || ocupado.has(item.sku)}
                           aria-label={`No site: ${item.nome}`} onChange={() => fazer(item.sku, () => gestao.alternarNoSite(item.sku))} />
                         <span className={css.rotuloChave}>No site</span>
                       </label>
@@ -239,27 +240,27 @@ export function AbaCardapioApi({ renderizarEditor }) {
                 <DicaDoPrato item={item} pedirDica={podeEditar ? gestao.dicaDoPrato : null} />
                 <div className={css.rodapePrato}>
                   {temEditor && <div className={css.acoesCadastro}>
-                    <BotaoIcone rotulo={`Editar prato ${item.nome}`} dica={EXPLICA.editar} icone="lapis" disabled={ocupado === item.sku} onClick={() => abrirEditor(item)} />
+                    <BotaoIcone rotulo={`Editar prato ${item.nome}`} dica={EXPLICA.editar} icone="lapis" disabled={ocupado.has(item.sku)} onClick={() => abrirEditor(item)} />
                   </div>}
                   <MenuDeAcoes
                     rotulo={`Mais opções de ${item.nome}`} dica={EXPLICA.maisAcoes}
                     itens={[
                       item.emValidacao && {
                         chave: 'validar', rotulo: 'Validar', icone: 'check', detalhe: EXPLICA.validar,
-                        desabilitado: !podeEditar || ocupado === item.sku, aoEscolher: () => fazer(item.sku, () => gestao.validar(item.sku)),
+                        desabilitado: !podeEditar || ocupado.has(item.sku), aoEscolher: () => fazer(item.sku, () => gestao.validar(item.sku)),
                       },
                       {
                         chave: 'arquivar', rotulo: item.arquivado ? 'Repor no cardápio' : 'Arquivar', icone: 'archive', detalhe: EXPLICA.arquivar,
-                        desabilitado: !podeEditar || ocupado === item.sku, aoEscolher: () => fazer(item.sku, () => gestao.alternarArquivado(item.sku)),
+                        desabilitado: !podeEditar || ocupado.has(item.sku), aoEscolher: () => fazer(item.sku, () => gestao.alternarArquivado(item.sku)),
                       },
                       ...(podeEditar && ordenando ? [
                         {
                           chave: 'subir', rotulo: 'Subir na ordem', icone: 'arrow-up',
-                          desabilitado: indice === 0 || ocupado === item.sku, aoEscolher: () => fazer(item.sku, () => gestao.mover(item.sku, 'subir')),
+                          desabilitado: indice === 0 || ocupado.has(item.sku), aoEscolher: () => fazer(item.sku, () => gestao.mover(item.sku, 'subir')),
                         },
                         {
                           chave: 'descer', rotulo: 'Descer na ordem', icone: 'arrow-down',
-                          desabilitado: indice === itens.length - 1 || ocupado === item.sku, aoEscolher: () => fazer(item.sku, () => gestao.mover(item.sku, 'descer')),
+                          desabilitado: indice === itens.length - 1 || ocupado.has(item.sku), aoEscolher: () => fazer(item.sku, () => gestao.mover(item.sku, 'descer')),
                         },
                       ] : []),
                       podeEditar && !ordenando && {

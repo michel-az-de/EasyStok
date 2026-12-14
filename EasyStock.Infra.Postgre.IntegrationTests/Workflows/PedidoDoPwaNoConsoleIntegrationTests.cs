@@ -44,6 +44,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const string PedidoNoAparelho = "o-1";
     private const string Lasanha = "Lasanha";
+    private const string Pizza = "Pizza";
     private long _relogioDoAparelho = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     [SkippableFact]
@@ -684,9 +685,10 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
             seed.Set<Product>().Add(new Product { Id = NoAparelho(nome), Name = nome, Category = "massa", EmpresaId = s.EmpresaId, ErpProductId = id });
             await seed.SaveChangesAsync();
         }
-        await Escopo(provider, s.EmpresaId, sp => sp.GetRequiredService<RegistrarEntradaEstoqueUseCase>().ExecuteAsync(
-            new RegistrarEntradaEstoqueCommand(s.EmpresaId, id, null, estoque, 4m, null, DateTime.UtcNow.AddDays(-1),
-                NaturezaMovimentacaoEstoque.Compra, null, null, null, null, null, null, null, null, null, null, null, null, null)));
+        if (estoque > 0m)
+            await Escopo(provider, s.EmpresaId, sp => sp.GetRequiredService<RegistrarEntradaEstoqueUseCase>().ExecuteAsync(
+                new RegistrarEntradaEstoqueCommand(s.EmpresaId, id, null, estoque, 4m, null, DateTime.UtcNow.AddDays(-1),
+                    NaturezaMovimentacaoEstoque.Compra, null, null, null, null, null, null, null, null, null, null, null, null, null)));
     }
 
     /// <summary>
