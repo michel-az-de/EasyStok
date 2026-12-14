@@ -53,7 +53,10 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
         if (string.IsNullOrWhiteSpace(input.Motivo) || input.Motivo.Length > 500 || input.UsuarioNome?.Length > 120)
             throw new UseCaseValidationException("Informe o motivo com até 500 caracteres e um responsável válido.");
 
-        var operacao = await ComPedidoTravadoAsync(input.EmpresaId, input.PedidoId, async (pagamentos, estornos, token) =>
+        PedidoEstornoOnline operacao;
+        try
+        {
+        operacao = await ComPedidoTravadoAsync(input.EmpresaId, input.PedidoId, async (pagamentos, estornos, token) =>
         {
             var existente = estornos.FirstOrDefault(e => e.Id == input.OperacaoId);
             if (existente is not null)
@@ -88,6 +91,13 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             await repo.AdicionarAsync(nova, token);
             return nova;
         }, ct, input.UsuarioId);
+        }
+        // #3764 (banco-modelo-2): o indice unico parcial barrou a segunda solicitacao pendente do mesmo recebimento.
+        catch (Exception ex) when (uow.EhViolacaoDeUnicidade(ex))
+        {
+            uow.DescartarAlteracoesPendentes();
+            throw Conflito("estorno_pendente", "Confira a solicitação pendente antes de pedir outra devolução.");
+        }
         return operacao;
     }
 
