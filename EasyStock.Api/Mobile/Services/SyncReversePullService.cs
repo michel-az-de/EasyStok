@@ -4,6 +4,7 @@ using EasyStock.Application.Services.Storefront;
 using EasyStock.Api.Mobile.DTOs;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.Specifications;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Api.Mobile.Services;
@@ -87,6 +88,18 @@ public class SyncReversePullService(
         }
     }
 
+    /// <summary>
+    /// #3760 (pwa-mobile-2): o PWA só tem as raias aguardando, preparando, pronto, entregue e cancelado. O status
+    /// do ERP que ele não conhece cai na raia mais próxima, para o pedido não sumir do quadro.
+    /// </summary>
+    internal static string StatusNaRaiaDoPwa(string? status) => status switch
+    {
+        null or "" => StatusPedidoMapper.Aguardando,
+        StatusPedidoMapper.AguardandoPagamento => StatusPedidoMapper.Aguardando,
+        StatusPedidoMapper.SaiuParaEntrega => StatusPedidoMapper.Pronto,
+        _ => status
+    };
+
     private static long UltimaMudanca(MovimentoCaixa m) => new DateTimeOffset(
         m.EstornadoEm is { } estornadoEm && estornadoEm > m.CriadoEm ? estornadoEm : m.CriadoEm).ToUnixTimeMilliseconds();
 
@@ -123,7 +136,8 @@ public class SyncReversePullService(
     {
         if (produtoIds.Count == 0) return [];
         var q = _db.Set<ItemEstoque>().IgnoreQueryFilters().AsNoTracking()
-            .Where(i => i.EmpresaId == empresaId && produtoIds.Contains(i.ProdutoId));
+            .Where(i => i.EmpresaId == empresaId && produtoIds.Contains(i.ProdutoId))
+            .Where(EstoqueVendavel.Consumivel);
         if (lojaId.HasValue) q = q.Where(i => i.LojaId == lojaId || i.LojaId == null);
         var itens = await q.ToListAsync();
         return itens.GroupBy(i => i.ProdutoId).ToDictionary(g => g.Key, g => g.Sum(i => i.QuantidadeAtual?.Value ?? 0m));
@@ -333,7 +347,7 @@ public class SyncReversePullService(
                 Items: items,
                 Notes: p.Observacoes,
                 Total: p.Total.Valor,
-                Status: p.Status ?? "aguardando",
+                Status: StatusNaRaiaDoPwa(p.Status),
                 CreatedAt: new DateTimeOffset(p.CriadoEm).ToUnixTimeMilliseconds(),
                 UpdatedAt: new DateTimeOffset(p.AlteradoEm).ToUnixTimeMilliseconds(),
                 ScheduledDeliveryAt: p.AgendadoParaEm.HasValue
@@ -400,13 +414,14 @@ public class SyncReversePullService(
         var movimentos = await movimentosQ.ToListAsync();
         foreach (var m in movimentos.Where(m => m.Referencia != null && m.Referencia.StartsWith("mobile:")))
             EstornoDoLancamentoDoAparelho(mutations, m);
-        foreach (var m in movimentos.Where(m => m.Referencia == null || !m.Referencia.StartsWith("mobile:")))
+        // #3760 (mobile-sync-8): só entrada, abertura e saída movem saldo; o fechamento (sinal 0) não desce como saída.
+        foreach (var m in movimentos.Where(m => (m.Referencia == null || !m.Referencia.StartsWith("mobile:"))
+            && m.Tipo is "entrada" or "abertura" or "saida"))
         {
             string type = m.Tipo switch
             {
                 "entrada" => "income",
                 "abertura" => "income",
-                "saida" => "expense",
                 _ => "expense"
             };
             var dto = new CashEntryDto(

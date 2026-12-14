@@ -78,6 +78,17 @@ public sealed class BatchLinker(
                     continue;
                 }
 
+                // #3760 (mobile-sync-2): produto do lote ainda sem vínculo com o ERP. Promover agora criaria o lote sem
+                // ProdutoId (sem entrada nem baixa de insumo) e ele nunca mais voltaria ao linker. Fica pendente.
+                var produtosDoLote = mobileB.Items.Select(i => i.ProductId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
+                if (produtosDoLote.Count > 0 && await db.Set<Product>().IgnoreQueryFilters()
+                        .AnyAsync(p => produtosDoLote.Contains(p.Id) && p.EmpresaId == empresaId && p.ErpProductId == null))
+                {
+                    errorSkip++;
+                    log.LogWarning("AutoLink Lote ADIADO: mobile={MobileId} tem produto sem vinculo ERP; tenta de novo no proximo envio", bid);
+                    continue;
+                }
+
                 var codigo = CodigoDoLote(mobileB);
 
                 var lote = Lote.Criar(empresaId.Value, codigo, mobileB.CreatedAt, mobileB.LojaId);
