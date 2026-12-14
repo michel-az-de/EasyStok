@@ -49,6 +49,10 @@ public class GerarPixQrParcelaReceberUseCase(
                 parcela.Saldo);
         }
 
+        // #3759: o QR anterior segue pagavel na Efi; so nasce outro depois de a anterior estar paga (recusa),
+        // removida ou removida agora. Falha da Efi aqui nao gera QR novo (falha fechada).
+        await GarantirAnteriorInativaAsync(parcela, ct);
+
         try
         {
             // Sufixo de minutos: cada geracao tem txid proprio, senao o novo QR apos expirar bate numa cobranca que a Efi ja tem.
@@ -80,7 +84,37 @@ public class GerarPixQrParcelaReceberUseCase(
         }
     }
 
-    /// <summary>"cr" (o webhook roteia por ele) + empresa + parcela + saldo em centavos: 22 + 6 + 5 de minutos = 33, dentro dos 35 da Efi.</summary>
+    private async Task GarantirAnteriorInativaAsync(ParcelaReceber parcela, CancellationToken ct)
+    {
+        var anterior = parcela.EfiTxid;
+        if (string.IsNullOrWhiteSpace(anterior)) return;
+
+        try
+        {
+            var status = (await pix.ConsultarCobrancaAsync(anterior, ct)).Status;
+            switch (status)
+            {
+                case EfiCobrancaStatus.Concluida:
+                    throw new UseCaseValidationException(
+                        "O Pix anterior desta parcela ja foi pago: aguarde a conciliacao em vez de gerar outro QR.");
+                case EfiCobrancaStatus.Ativa:
+                    await pix.CancelarCobrancaAsync(anterior, ct);
+                    break;
+                case EfiCobrancaStatus.RemovidaPeloUsuario or EfiCobrancaStatus.RemovidaPeloPsp:
+                    break;
+                default:
+                    throw new InvalidOperationException($"Efi nao confirmou o estado da cobranca {anterior}.");
+            }
+        }
+        catch (Exception ex) when (ex is not UseCaseValidationException and not OperationCanceledException)
+        {
+            logger.LogError(ex, "Pix anterior da parcela {ParcId} (txid {Txid}) nao pode ser conferido ou removido na Efi.", parcela.Id, anterior);
+            throw new UseCaseValidationException(
+                "Nao foi possivel conferir ou cancelar o Pix anterior desta parcela na Efi. Tente de novo em instantes; nenhum QR novo foi gerado.");
+        }
+    }
+
+    /// <summary>"cr" (o webhook roteia por ele) + empresa + parcela + saldo em centavos: 20 + 6 + 5 de minutos = 31, dentro dos 35 da Efi.</summary>
     private static string PrefixoTxid(Guid empresaId, ParcelaReceber parcela)
         => $"cr{empresaId:N}"[..8] + parcela.Id.ToString("N")[..12] + Base36((long)decimal.Round(parcela.Saldo * 100m), 6);
 
