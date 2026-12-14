@@ -368,7 +368,7 @@ public static class PipelineExtensions
         // via env var explicita, o sync mobile aceita requests anonimos e isso fica
         // gritando como warning ate ele virar de volta.
         if (app.Environment.IsProduction()
-            && !app.Configuration.GetValue<bool>("Mobile:RequireApiKey"))
+            && !EasyStock.Api.Mobile.Security.MobileApiKeyPolicy.Exige(app.Configuration, app.Environment))
         {
             app.Logger.LogWarning(
                 "Mobile:RequireApiKey=false em Production por override explicito — " +

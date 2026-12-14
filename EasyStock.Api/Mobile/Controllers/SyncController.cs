@@ -92,9 +92,12 @@ public class SyncController(
         if (req == null || req.Mutations == null) return BadRequest("Payload invalido.");
         if (req.Mutations.Any(m => m.Id?.StartsWith("legacy:", StringComparison.Ordinal) == true)) return BadRequest("Prefixo de id reservado a primeira migracao.");
 
+        // #3762: sem aparelho não há empresa. Com RequireApiKey=false o filtro deixa passar; gravar assim criava
+        // registros sem empresa e o guard de tenant (null == null) deixava qualquer anônimo reescrevê-los.
         var device = HttpContext.GetMobileDevice();
-        var empresaId = device?.EmpresaId;
-        var lojaId = device?.LojaId;
+        if (device is null) return Unauthorized();
+        var empresaId = (Guid?)device.EmpresaId;
+        var lojaId = (Guid?)device.LojaId;
 
         var accepted = new List<string>();
         var rejected = new List<SyncConflict>();
@@ -166,7 +169,9 @@ public class SyncController(
                         if (IdDoLote(m) is { } reenviado) numeroBatchIds.Add(reenviado);
                     }
                     else
-                        rejected.Add(new SyncConflict(m.Id, prev.Outcome));
+                        // #3762: devolve o motivo gravado (com o prefixo "conflict:"), senão o aparelho trata o conflito
+                        // como recusa comum e manda a alteração para a deadletter.
+                        rejected.Add(new SyncConflict(m.Id, string.IsNullOrEmpty(prev.ResponseMeta) ? prev.Outcome : prev.ResponseMeta));
                     continue;
                 }
 

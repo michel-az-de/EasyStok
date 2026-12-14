@@ -104,6 +104,7 @@ public sealed class MobileApiKeyLastSeenTests : IDisposable
             [typeof(EasyStockDbContext)] = _db,
             [typeof(IServiceScopeFactory)] = _escopos,
             [typeof(IConfiguration)] = new ConfigurationBuilder().Build(),
+            [typeof(Microsoft.Extensions.Hosting.IHostEnvironment)] = Substitute.For<Microsoft.Extensions.Hosting.IHostEnvironment>(),
             [typeof(ILogger<>).MakeGenericType(TipoDoFiltro)] =
                 Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(TipoDoFiltro))!,
         };

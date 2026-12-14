@@ -1,4 +1,5 @@
 using System.Reflection;
+using EasyStock.Api.Mobile.Security;
 using EasyStock.Api.Mobile.Services;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Infra.Postgre.Data;
@@ -23,10 +24,12 @@ namespace EasyStock.Api.Mobile.Controllers;
 public class MobileVersionController(
     EasyStockDbContext db,
     IConfiguration configuration,
+    Microsoft.Extensions.Hosting.IHostEnvironment environment,
     IPwaVersionProvider pwaVersion) : ControllerBase
 {
     private readonly EasyStockDbContext _db = db;
     private readonly IConfiguration _configuration = configuration;
+    private readonly Microsoft.Extensions.Hosting.IHostEnvironment _environment = environment;
     private readonly IPwaVersionProvider _pwaVersion = pwaVersion;
 
     /// <summary>
@@ -81,9 +84,9 @@ public class MobileVersionController(
 
         // Onda 1 entregue: pareamento de devices + ApiKey middleware.
         // ApiKeyEnforced reflete a flag Mobile:RequireApiKey:
-        //   false (default) = transição. /sync aceita anônimo OU pareado.
-        //   true            = produção. /sync exige X-Mobile-Api-Key.
-        var requireApiKey = _configuration.GetValue<bool>("Mobile:RequireApiKey", false);
+        //   false (padrão fora de Production) = transição. /sync aceita anônimo OU pareado.
+        //   true (padrão em Production)        = produção. /sync exige X-Mobile-Api-Key.
+        var requireApiKey = MobileApiKeyPolicy.Exige(_configuration, _environment);
         var features = new MobileFeatures(
             ApiKeyEnforced: requireApiKey,
             Pairing: true,
