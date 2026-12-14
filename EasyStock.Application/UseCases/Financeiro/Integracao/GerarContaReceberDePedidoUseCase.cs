@@ -33,7 +33,8 @@ public class GerarContaReceberDePedidoUseCase(
     CriarContaReceberUseCase criarContaUseCase,
     ILogger<GerarContaReceberDePedidoUseCase> logger,
     EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido? saldos = null,
-    EasyStock.Application.Ports.Output.Persistence.IUnitOfWork? uow = null)
+    EasyStock.Application.Ports.Output.Persistence.IUnitOfWork? uow = null,
+    Lazy<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>? remocaoPix = null)
 {
     /// <summary>#3759: motivo do cancelamento por quitacao. Se o saldo reaparece, volta a cobrar a conta paga ou a cancelada por ele.</summary>
     public const string MotivoQuitadoPeloPedido = "Pedido recebido pelo pagamento do proprio pedido.";
@@ -47,9 +48,10 @@ public class GerarContaReceberDePedidoUseCase(
         var existente = await contaRepo.GetByOrigemAsync(cmd.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id, ct);
         if (existente is { Status: StatusContaFinanceira.Cancelada or StatusContaFinanceira.Paga } encerrada && uow is not null)
         {
-            // #3759: o saldo do pedido voltou: a mesma conta reabre (o indice por origem impede criar outra). Conta encerrada
-            // nao tem Pix ativo para remover na Efi.
-            if (await ContaReceberDoPedido.AjustarAoSaldoAsync(contaRepo, saldos, pedido, cmd.UserId, [], ct)) await uow.CommitAsync();
+            // #3759: o saldo do pedido voltou: a mesma conta reabre (o indice por origem impede criar outra).
+            var pixARemover = new List<string>();
+            if (await ContaReceberDoPedido.AjustarAoSaldoAsync(contaRepo, saldos, pedido, cmd.UserId, pixARemover, ct)) await uow.CommitAsync();
+            if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.Value.RemoverAsync(pixARemover, CancellationToken.None);
             return ContaReceberResult.De(encerrada);
         }
         if (existente is not null)

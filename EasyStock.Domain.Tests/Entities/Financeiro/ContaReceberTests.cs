@@ -159,7 +159,7 @@ public class ContaReceberTests
         c.Parcelas.Should().ContainSingle().Which.Should().BeSameAs(parcela);
         (parcela.Status, parcela.DataVencimento, parcela.DataPagamentoTotal).Should().Be((StatusParcela.ParcialmentePaga, hoje.AddDays(esperado), (DateTime?)null));
         (parcela.NotificadaVencidaEm is null).Should().Be(lembraDeNovo);
-        parcela.EfiTxid.Should().BeNull("o Pix dela já foi pago: a cobrança nova gera outro");
+        parcela.EfiTxid.Should().Be("cr-pago", "quem ajusta a conta precisa do txid para tirar o QR antigo na Efí");
     }
 
     [Fact]

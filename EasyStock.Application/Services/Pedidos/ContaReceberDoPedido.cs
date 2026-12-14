@@ -31,7 +31,7 @@ public static class ContaReceberDoPedido
             : saldos is null ? pedido.AReceberPelosPagamentos : await saldos.AReceberAsync(pedido, ct);
         var vencimento = HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.Hoje().AddDays(7));
         var statusAntes = conta.Status;
-        var antes = conta.Parcelas.ToDictionary(p => p.Id, p => (p.Status, p.Valor));
+        var antes = conta.Parcelas.ToDictionary(p => p.Id, p => (p.Status, p.Valor, p.DataVencimento));
         var mudou = conta.AjustarAoSaldoDoPedido(saldo, motivo, userId, vencimento);
         var aMais = conta.Status == StatusContaFinanceira.Paga ? conta.TotalRecebido - saldo : 0m;
         var avisoAMais = $"Entraram {aMais.ToString("C", Cultura.PtBr)} a mais, somando a conta e o pedido: confira se é para devolver.";
@@ -48,7 +48,9 @@ public static class ContaReceberDoPedido
             (not StatusContaFinanceira.Cancelada, StatusContaFinanceira.Cancelada) =>
                 (TipoEventoContaFinanceira.Cancelada, $"Conta cancelada pelo pedido: {motivo}"),
             (StatusContaFinanceira.Cancelada or StatusContaFinanceira.Paga, _) =>
-                (TipoEventoContaFinanceira.Reaberta, "Conta reaberta: o saldo do pedido voltou."),
+                (TipoEventoContaFinanceira.Reaberta, "Conta reaberta: o saldo do pedido voltou." + string.Concat(conta.Parcelas
+                    .Where(p => antes.TryGetValue(p.Id, out var era) && era.DataVencimento != p.DataVencimento)
+                    .Select(p => $" Vencimento da parcela {p.Numero} mudou de {antes[p.Id].DataVencimento:dd/MM/yyyy} para {p.DataVencimento:dd/MM/yyyy}."))),
             (_, StatusContaFinanceira.Paga) =>
                 (TipoEventoContaFinanceira.ParcelaAjustada, "Conta encerrada no valor já recebido: o pedido não deve mais." + (aMais > 0m ? " " + avisoAMais : "")),
             _ => (TipoEventoContaFinanceira.ParcelaAjustada, "Parcela ajustada ao saldo do pedido."),
@@ -59,7 +61,8 @@ public static class ContaReceberDoPedido
 
         foreach (var parcela in conta.Parcelas.Where(p => !string.IsNullOrWhiteSpace(p.EfiTxid)))
         {
-            if (!antes.TryGetValue(parcela.Id, out var anterior) || anterior.Status is StatusParcela.Cancelada or StatusParcela.Paga) continue;
+            // A paga que segue paga tem o mesmo valor; a que volta a cobrar mudou, e o QR antigo pode estar ativo (baixa manual).
+            if (!antes.TryGetValue(parcela.Id, out var anterior) || anterior.Status is StatusParcela.Cancelada) continue;
             if (parcela.Status != StatusParcela.Cancelada && parcela.Valor == anterior.Valor) continue;
             var txid = parcela.EfiTxid!;
             parcela.LimparPix();

@@ -161,8 +161,9 @@ public class ParcelaReceber
     }
 
     /// <summary>
-    /// #3783: o saldo do pedido voltou: a parcela paga cobra de novo, alem do que ja recebeu. O prazo so muda para nao nascer
-    /// vencida (e ai os lembretes valem de novo); o Pix dela ja foi pago, a cobranca nova gera outro.
+    /// #3783: o saldo do pedido voltou: a parcela paga cobra de novo, alem do que ja recebeu. O prazo nunca fica antes de
+    /// <paramref name="vencimentoMinimo"/>; se muda, os lembretes valem de novo. O Pix antigo fica: quem ajusta a conta o
+    /// tira aqui e na Efi (a baixa manual nao mexe nele e o QR pode seguir ativo).
     /// </summary>
     public void Reabrir(decimal aCobrar, DateTime vencimentoMinimo)
     {
@@ -176,7 +177,7 @@ public class ParcelaReceber
             DataVencimento = vencimentoMinimo;
             NotificadaD3Em = NotificadaD1Em = NotificadaVencidaEm = null;
         }
-        LimparPix();
+        AlteradoEm = DateTime.UtcNow;
     }
 
     public void Cancelar()

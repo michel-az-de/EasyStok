@@ -59,6 +59,13 @@ public class ContaReceberDoPedidoComBaixaTests
         }
     }
 
+    private static IEfiPixService EfiComCobrancaAtiva(string txid)
+    {
+        var efi = Substitute.For<IEfiPixService>();
+        efi.ConsultarCobrancaAsync(txid, Arg.Any<CancellationToken>()).Returns(new EfiCobrancaStatusResult(txid, EfiCobrancaStatus.Ativa));
+        return efi;
+    }
+
     private static Cenario Montar(decimal baixa, bool vencida = false, string? txid = null)
     {
         var pedido = Pedido.Criar(Empresa, lojaId: Guid.NewGuid());
@@ -193,6 +200,46 @@ public class ContaReceberDoPedidoComBaixaTests
         c.Eventos.Should().ContainSingle(e => e.TipoEvento == TipoEventoContaFinanceira.Reaberta && e.UsuarioId == Usuario);
     }
 
+    // A baixa manual não mexe no Pix: o QR de 100 seguia pagável na Efí depois que a parcela voltava a cobrar só 30.
+    [Fact]
+    public async Task Entrega_que_reabre_a_conta_tira_na_Efi_o_pix_antigo_depois_do_commit()
+    {
+        var c = Montar(baixa: 100m, txid: "cr-qr-100");
+        c.Pedido.Total = Dinheiro.FromDecimal(130m);
+        var (efi, uow) = (EfiComCobrancaAtiva("cr-qr-100"), Substitute.For<IUnitOfWork>());
+
+        await new GerarContaReceberDePedidoUseCase(c.Contas, null!, null!, null!, NullLogger<GerarContaReceberDePedidoUseCase>.Instance,
+                uow: uow, remocaoPix: new(() => new RemocaoCobrancaPix(efi, NullLogger<RemocaoCobrancaPix>.Instance)))
+            .ExecuteAsync(new GerarContaReceberDePedidoCommand(Empresa, c.Pedido, Usuario));
+
+        c.Conta.Pendente.Should().Be(30m);
+        c.Conta.Parcelas.Single().EfiTxid.Should().BeNull();
+        c.Eventos.Should().Contain(e => e.TipoEvento == TipoEventoContaFinanceira.PixLimpado && e.Descricao.Contains("cr-qr-100"));
+        Received.InOrder(() =>
+        {
+            uow.CommitAsync();
+            efi.CancelarCobrancaAsync("cr-qr-100", Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Theory]
+    [InlineData(true, true)]   // venceu há 2 dias: ganha 7 dias e o histórico guarda o prazo antigo
+    [InlineData(false, false)] // vence em 30 dias: o prazo não muda
+    public async Task Historico_guarda_o_vencimento_que_a_reabertura_trocou(bool vencida, bool trocou)
+    {
+        var c = Montar(baixa: 100m, vencida);
+        var antes = c.Conta.Parcelas.Single().DataVencimento = vencida ? DateTime.UtcNow.Date.AddDays(-2) : DateTime.UtcNow.Date.AddDays(30);
+        c.Pedido.Total = Dinheiro.FromDecimal(130m);
+
+        await c.AjustarAsync();
+
+        var parcela = c.Conta.Parcelas.Single();
+        (parcela.DataVencimento != antes).Should().Be(trocou);
+        var reaberta = c.Eventos.Should().ContainSingle(e => e.TipoEvento == TipoEventoContaFinanceira.Reaberta).Subject.Descricao;
+        if (trocou) reaberta.Should().Contain($"de {antes:dd/MM/yyyy} para {parcela.DataVencimento:dd/MM/yyyy}");
+        else reaberta.Should().NotContain("encimento");
+    }
+
     [Fact]
     public async Task Conta_recebida_inteira_por_ela_mesma_nao_reabre()
     {
@@ -264,13 +311,13 @@ public class ContaReceberDoPedidoComBaixaTests
         var c = Montar(baixa: 100m, txid: "cr-qr-60");
         c.PagarPeloPedido(100m);
         await c.AjustarAsync();
-        var efi = Substitute.For<IEfiPixService>();
+        var efi = EfiComCobrancaAtiva("cr-qr-60");
 
         await c.EstornarBaixaAsync(efi, 40m, 60m);
 
         (c.Conta.Status, c.Conta.TotalRecebido, c.Conta.Pendente).Should().Be((StatusContaFinanceira.Paga, 40m, 0m));
         c.Conta.Parcelas.Single().EfiTxid.Should().BeNull();
-        efi.ReceivedCalls().Should().NotBeEmpty("a cobrança de 60 segue pagável na Efí até ser removida");
+        await efi.Received(1).CancelarCobrancaAsync("cr-qr-60", Arg.Any<CancellationToken>());
     }
 
     // A conta nunca fica com duas parcelas abertas: com duas, o ajuste parcial parava e ela cobrava 100 de quem devia 50.
