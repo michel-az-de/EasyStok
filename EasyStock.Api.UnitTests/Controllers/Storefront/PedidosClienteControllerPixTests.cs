@@ -167,6 +167,7 @@ public sealed class PedidosClienteControllerPixTests
         var sessao = ClienteSession.Criar(ClienteId, EmpresaId, relogio);
         _controller.ControllerContext.HttpContext.Request.Headers.Cookie = $"__Host-cdb_session={sessao.Id}";
         _sessoes.GetByIdAsync(sessao.Id, Arg.Any<CancellationToken>()).Returns(sessao);
+        _sessoes.ClienteELojaAtivosAsync(EmpresaId, ClienteId, Arg.Any<CancellationToken>()).Returns(true);
         return sessao;
     }
 
