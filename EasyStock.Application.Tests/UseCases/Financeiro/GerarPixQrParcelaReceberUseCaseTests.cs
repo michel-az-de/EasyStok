@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
+using EasyStock.Domain.Enums.Financeiro;
 using Microsoft.Extensions.Logging;
 
 namespace EasyStock.Application.Tests.UseCases.Financeiro;
@@ -44,7 +45,7 @@ public class GerarPixQrParcelaReceberUseCaseTests
 
         r.Should().NotBeNull();
         r!.Valor.Should().Be(100m);
-        r.Txid.Should().StartWith("cr").And.HaveLength(26);
+        r.Txid.Should().StartWith("cr").And.HaveLength(31);
         c.Parcela.EfiTxid.Should().Be(r.Txid);
         await c.Pix.Received(1).CriarCobrancaAsync(r.Txid, 100m, Arg.Any<string>(), Arg.Any<CancellationToken>());
         await c.Uow.Received(1).CommitAsync();
@@ -60,6 +61,23 @@ public class GerarPixQrParcelaReceberUseCaseTests
 
         segundo!.Txid.Should().Be(primeiro!.Txid);
         await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    // #3759 (checkout-pedido-2): baixa manual depois do QR muda o saldo; o QR antigo (R$ 100) nao pode voltar com Valor=70,
+    // e o txid novo evita o PUT /v2/cob/{txid} em cobranca que a Efi ja conhece com outro valor.
+    [Fact]
+    public async Task Saldo_mudou_depois_do_qr_gera_cobranca_nova_do_saldo_atual()
+    {
+        var c = Montar();
+        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
+        c.Parcela.RegistrarPagamento(PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, 30m, "pix",
+            DateTime.UtcNow, "Manual", null, null, null, null), DateTime.UtcNow);
+
+        var segundo = await c.Uc.ExecuteAsync(Cmd(c));
+
+        segundo!.Valor.Should().Be(70m);
+        segundo.Txid.Should().NotBe(primeiro!.Txid);
+        await c.Pix.Received(1).CriarCobrancaAsync(segundo.Txid, 70m, Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

@@ -31,8 +31,13 @@ public class GerarPixQrParcelaReceberUseCase(
         if (parcela.Status == StatusParcela.Paga || parcela.Status == StatusParcela.Cancelada)
             throw new UseCaseValidationException("Parcela ja paga ou cancelada — Pix nao pode ser gerado.");
 
-        // Idempotencia: se ja tem txid e ainda nao expirou, retorna existente
+        // #3759 (checkout-pedido-2): o txid carrega o saldo cobrado. QR de saldo diferente do atual (baixa manual depois
+        // do QR) nao e reaproveitado: o cliente pagaria o valor antigo e o excedente ficaria sem dono.
+        var prefixoTxid = PrefixoTxid(conta.EmpresaId, parcela);
+
+        // Idempotencia: se ja tem txid do saldo atual e ainda nao expirou, retorna existente
         if (!string.IsNullOrWhiteSpace(parcela.EfiTxid) &&
+            parcela.EfiTxid.StartsWith(prefixoTxid, StringComparison.Ordinal) &&
             parcela.PixExpiraEm.HasValue &&
             parcela.PixExpiraEm.Value > DateTime.UtcNow.AddMinutes(5))
         {
@@ -46,9 +51,8 @@ public class GerarPixQrParcelaReceberUseCase(
 
         try
         {
-            // Prefixo "cr" pra distinguir de Fatura no webhook (max 35 chars total)
-            var txid = $"cr{conta.EmpresaId.ToString("N")[..6]}{parcela.Id.ToString("N")[..18]}";
-            if (txid.Length > 35) txid = txid[..35];
+            // Sufixo de minutos: cada geracao tem txid proprio, senao o novo QR apos expirar bate numa cobranca que a Efi ja tem.
+            var txid = prefixoTxid + Base36(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 60, 5);
 
             var descricao = $"Conta {conta.Descricao} parcela {parcela.Numero}/{conta.Parcelas.Count}";
             if (descricao.Length > 100) descricao = descricao[..100];
@@ -74,6 +78,18 @@ public class GerarPixQrParcelaReceberUseCase(
         {
             throw new UseCaseValidationException(ex.Message);
         }
+    }
+
+    /// <summary>"cr" (o webhook roteia por ele) + empresa + parcela + saldo em centavos: 22 + 6 + 5 de minutos = 33, dentro dos 35 da Efi.</summary>
+    private static string PrefixoTxid(Guid empresaId, ParcelaReceber parcela)
+        => $"cr{empresaId:N}"[..8] + parcela.Id.ToString("N")[..12] + Base36((long)decimal.Round(parcela.Saldo * 100m), 6);
+
+    private static string Base36(long valor, int largura)
+    {
+        const string alfabeto = "0123456789abcdefghijklmnopqrstuvwxyz";
+        var chars = new char[largura];
+        for (var i = largura - 1; i >= 0; i--) { chars[i] = alfabeto[(int)(valor % 36)]; valor /= 36; }
+        return new string(chars);
     }
 }
 
