@@ -241,7 +241,7 @@ module.exports = function ({ test, sandbox, reset, assert, runInSandbox }) {
       sandbox.window.cdbQueueStore={ready:true,degraded:false,saveAll:async()=>{},getConflicts:async()=>kind==='conflicts'?[mutation()]:[],getDeadletter:async()=>kind==='deadletter'?[mutation()]:[]};
       sandbox.localStorage.setItem('cdb-pull-cursor','0');
       sandbox.fetch=async()=>({ok:true,status:200,headers:{get:()=>null},json:async()=>({serverTime:500,mutations:[{type:'product.upsert',payload:{id:'legacy',name:'Servidor',stock:2}}]})});
-      await sync().pull();assert.strictEqual(runInSandbox('products[0].stock'),7);assert.strictEqual(sandbox.localStorage.getItem('cdb-pull-cursor'),'0');
+      await sync().pull();assert.strictEqual(runInSandbox('products[0].stock'),7);assert.strictEqual(sandbox.localStorage.getItem('cdb-pull-cursor'),'500','#3757: cursor avança');assert.ok(sandbox.localStorage.getItem('cdb-pull-retidos'),'registro fica retido');sandbox.localStorage.removeItem('cdb-pull-retidos');
     }
   }));
 
