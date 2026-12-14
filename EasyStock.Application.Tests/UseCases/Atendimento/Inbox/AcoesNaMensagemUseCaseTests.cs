@@ -71,6 +71,36 @@ public class AcoesNaMensagemUseCaseTests
     }
 
     [Fact]
+    public async Task Reacao_com_timeout_ou_erro_de_rede_vira_falha_de_envio_e_nao_e_gravada()
+    {
+        foreach (Exception falha in new Exception[] { new HttpRequestException("ponte fora"), new TimeoutException(), new TaskCanceledException("timeout do HttpClient") })
+        {
+            Acoes.ReagirAsync(default!, default!, default, default).ReturnsForAnyArgs(Task.FromException(falha));
+
+            var act = () => UseCase().ReagirAsync(Reagir(_doCliente, "👍"));
+
+            await act.Should().ThrowAsync<FalhaEnvioCanalException>();
+        }
+        _doCliente.Reacao.Should().BeNull();
+        _uow.CommitCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Cancelamento_do_proprio_pedido_nao_e_engolido()
+    {
+        using var cts = new CancellationTokenSource();
+        Acoes.ReagirAsync(default!, default!, default, default).ReturnsForAnyArgs(_ =>
+        {
+            cts.Cancel();
+            return Task.FromException(new TaskCanceledException());
+        });
+
+        var act = () => UseCase().ReagirAsync(Reagir(_doCliente, "👍"), cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
     public async Task Reacao_fora_da_janela_vira_o_erro_de_janela()
     {
         Acoes.ReagirAsync(default!, default!, default, default).ReturnsForAnyArgs(

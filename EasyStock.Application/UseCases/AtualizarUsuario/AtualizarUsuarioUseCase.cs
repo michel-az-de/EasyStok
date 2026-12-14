@@ -37,8 +37,9 @@ namespace EasyStock.Application.UseCases.AtualizarUsuario
             // poderia alterar nome/e-mail (vetor de account takeover) de usuario de
             // OUTRO tenant via PUT /api/usuarios/{id} (#764). SuperAdmin e cross-tenant
             // por design. Mesma mensagem do not-found para nao confirmar existencia.
+            // #3761: o vinculo precisa estar ATIVO; quem foi desativado nesta empresa e segue ativa em outra nao se edita daqui.
             if (currentUser.Nivel != NivelAcesso.SuperAdmin &&
-                !usuario.Empresas.Any(ue => ue.EmpresaId == currentUser.EmpresaId))
+                !usuario.Empresas.Any(ue => ue.Ativo && ue.EmpresaId == currentUser.EmpresaId))
             {
                 throw new UseCaseValidationException("Usuario nao encontrado.");
             }

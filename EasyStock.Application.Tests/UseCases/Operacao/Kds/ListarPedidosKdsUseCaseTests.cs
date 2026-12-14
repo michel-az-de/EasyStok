@@ -17,7 +17,7 @@ public sealed class ListarPedidosKdsUseCaseTests
         var comComanda = Leitura(hoje, numeroComanda: 12);
         var semComanda = Leitura(hoje, numeroComanda: null);
         var queries = Substitute.For<IKdsPedidoQueries>();
-        queries.ListarAsync(empresaId, Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<DateOnly>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+        queries.ListarAsync(empresaId, Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<DateOnly>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>(), Arg.Any<bool>())
             .Returns(new List<KdsPedidoLeitura> { comComanda, semComanda });
 
         var cards = await new ListarPedidosKdsUseCase(queries, TimeProvider.System)
@@ -30,6 +30,36 @@ public sealed class ListarPedidosKdsUseCaseTests
     }
 
     [Fact]
+    public async Task VisaoPadrao_AbertoSemLimiteInferior_EncerradoDeOntemAHoje()
+    {
+        // #3765 (atend-operacao-2): pedido aberto atrasado não some da cozinha; o limite superior segue hoje.
+        var empresaId = Guid.NewGuid();
+        var relogio = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 14, 15, 0, 0, TimeSpan.Zero));
+        var queries = Substitute.For<IKdsPedidoQueries>();
+        queries.ListarAsync(default, default!, default, default, default, default).ReturnsForAnyArgs(new List<KdsPedidoLeitura>());
+
+        await new ListarPedidosKdsUseCase(queries, relogio).ExecuteAsync(new ListarPedidosKdsQuery(empresaId));
+
+        await queries.Received(1).ListarAsync(empresaId, Arg.Any<IReadOnlyCollection<string>>(),
+            new DateOnly(2026, 12, 13), new DateOnly(2026, 12, 14), Arg.Any<CancellationToken>(), true);
+    }
+
+    [Fact]
+    public async Task DataExplicita_VaiSoDaqueleDiaESemAbertoIlimitado()
+    {
+        var empresaId = Guid.NewGuid();
+        var relogio = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 14, 15, 0, 0, TimeSpan.Zero));
+        var queries = Substitute.For<IKdsPedidoQueries>();
+        queries.ListarAsync(default, default!, default, default, default, default).ReturnsForAnyArgs(new List<KdsPedidoLeitura>());
+        var dia = new DateOnly(2026, 12, 1);
+
+        await new ListarPedidosKdsUseCase(queries, relogio).ExecuteAsync(new ListarPedidosKdsQuery(empresaId, Data: dia));
+
+        await queries.Received(1).ListarAsync(empresaId, Arg.Any<IReadOnlyCollection<string>>(),
+            dia, dia, Arg.Any<CancellationToken>(), false);
+    }
+
+    [Fact]
     public async Task SemStatusPedeOAprovadoPelaDonaJuntoDaFila()
     {
         // #2055: o pedido fora da área pago e aprovado em Entregas vira aprovado_baba e espera o preparo
@@ -37,7 +67,7 @@ public sealed class ListarPedidosKdsUseCaseTests
         var empresaId = Guid.NewGuid();
         var queries = Substitute.For<IKdsPedidoQueries>();
         IReadOnlyCollection<string>? statusPedidos = null;
-        queries.ListarAsync(empresaId, Arg.Do<IReadOnlyCollection<string>>(s => statusPedidos = s), Arg.Any<DateOnly>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+        queries.ListarAsync(empresaId, Arg.Do<IReadOnlyCollection<string>>(s => statusPedidos = s), Arg.Any<DateOnly>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>(), Arg.Any<bool>())
             .Returns(new List<KdsPedidoLeitura>());
 
         await new ListarPedidosKdsUseCase(queries, TimeProvider.System)
@@ -68,7 +98,7 @@ public sealed class ListarPedidosKdsUseCaseTests
             Status = StatusPedidoMapper.AprovadoBaba, InicioPrevistoEm = DateTime.UtcNow.AddMinutes(30),
         };
         var queries = Substitute.For<IKdsPedidoQueries>();
-        queries.ListarAsync(empresaId, Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<DateOnly>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+        queries.ListarAsync(empresaId, Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<DateOnly>(), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>(), Arg.Any<bool>())
             .Returns(new List<KdsPedidoLeitura> { vencido, noPrazo });
 
         var cards = await new ListarPedidosKdsUseCase(queries, TimeProvider.System)

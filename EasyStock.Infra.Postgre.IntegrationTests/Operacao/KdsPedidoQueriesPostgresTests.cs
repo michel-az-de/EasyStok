@@ -1,10 +1,12 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.UseCases.Operacao.Kds;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Repositories;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Operacao;
 
@@ -233,35 +235,131 @@ public sealed class KdsPedidoQueriesPostgresTests(PostgreSqlDatabaseFixture fixt
         lido.Itens.Select(i => i.Nome).Should().Equal("Nhoque Artesanal 500 g");
     }
 
-    /// <summary>
-    /// #1709-1: o teto de 200 cards cortava pela ordem de criação crescente, então com 201 pedidos no filtro o
-    /// mais novo sumia da cozinha. O corte guarda os mais novos; a tela continua do mais antigo para o mais novo.
-    /// </summary>
-    [SkippableFact]
-    public async Task MaisDeDuzentosPedidos_OMaisNovoAparece()
-    {
-        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
-        await using var db = fixture.CreateDbContext();
+    private static readonly DateTime Agora = new(2026, 12, 14, 15, 0, 0, DateTimeKind.Utc);
 
+    private sealed class RelogioFixo(DateTime agora) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(agora, TimeSpan.Zero);
+    }
+
+    private static Task<IReadOnlyList<KdsPedidoDto>> ListarPadraoAsync(EasyStock.Infra.Postgre.Data.EasyStockDbContext db, Guid empresa, string status) =>
+        new ListarPedidosKdsUseCase(new KdsPedidoQueries(db), new RelogioFixo(Agora))
+            .ExecuteAsync(new ListarPedidosKdsQuery(empresa, status));
+
+    private async Task<(Guid Empresa, EasyStock.Infra.Postgre.Data.EasyStockDbContext Db)> NovaBaseAsync(Func<Guid, IEnumerable<Pedido>> pedidos)
+    {
+        var db = fixture.CreateDbContext();
         var empresa = Guid.NewGuid();
         db.SetMobileTenantContext(empresa);
         db.Empresas.Add(NovaEmpresa(empresa));
+        db.Pedidos.AddRange(pedidos(empresa));
+        await db.SaveChangesAsync();
+        return (empresa, db);
+    }
+
+    /// <summary>
+    /// #1709-1: o teto de 200 cards cortava pela ordem de criação crescente, então com 201 pedidos no filtro o
+    /// mais novo sumia da cozinha. O corte guarda os mais novos; a tela continua do mais antigo para o mais novo.
+    /// #3765: o teto vale só para encerrados (pedidos pelo filtro de status).
+    /// </summary>
+    [SkippableFact]
+    public async Task MaisDeDuzentosEncerrados_OMaisNovoAparece()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var hoje = HorarioBrasil.Hoje();
         var agora = DateTime.UtcNow;
-        var pedidos = Enumerable.Range(0, 201).Select(i =>
+        var (empresa, db) = await NovaBaseAsync(e => Enumerable.Range(0, 201).Select(i =>
         {
-            var pedido = NovoPedido(empresa, StatusPedidoMapper.Aguardando);
+            var pedido = NovoPedido(e, StatusPedidoMapper.Entregue);
             pedido.CriadoEm = agora.AddMinutes(-i);
             return pedido;
-        }).ToList();
-        db.Pedidos.AddRange(pedidos);
-        await db.SaveChangesAsync();
+        }).ToList());
+        await using var _ = db;
+        var ids = db.Pedidos.AsNoTracking().OrderByDescending(p => p.CriadoEm).Select(p => p.Id).ToList();
 
+        var lidos = await new KdsPedidoQueries(db).ListarAsync(empresa, [StatusPedidoMapper.Entregue], hoje.AddDays(-1), hoje);
+
+        lidos.Select(p => p.Id).Should().Contain(ids[0], "o pedido mais novo não pode sumir no corte");
+        lidos.Should().HaveCount(200).And.BeInAscendingOrder(p => p.CriadoEm);
+        lidos.Select(p => p.Id).Should().NotContain(ids[^1], "o corte deixa de fora o mais antigo");
+    }
+
+    [SkippableFact]
+    public async Task DuzentosEUmAbertos_NenhumSome()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         var hoje = HorarioBrasil.Hoje();
+        var agora = DateTime.UtcNow;
+        var (empresa, db) = await NovaBaseAsync(e => Enumerable.Range(0, 201).Select(i =>
+        {
+            var pedido = NovoPedido(e, StatusPedidoMapper.Aguardando);
+            pedido.CriadoEm = agora.AddMinutes(-i);
+            return pedido;
+        }).ToList());
+        await using var _ = db;
+
         var lidos = await new KdsPedidoQueries(db).ListarAsync(empresa, [StatusPedidoMapper.Aguardando], hoje.AddDays(-1), hoje);
 
-        lidos.Select(p => p.Id).Should().Contain(pedidos[0].Id, "o pedido mais novo não pode sumir no corte");
-        lidos.Should().HaveCount(200).And.BeInAscendingOrder(p => p.CriadoEm);
-        lidos.Select(p => p.Id).Should().NotContain(pedidos[^1].Id, "o corte deixa de fora o mais antigo");
+        lidos.Should().HaveCount(201);
+    }
+
+    [SkippableFact]
+    public async Task VisaoPadrao_AbertoDeQuarentaECincoDiasAparece()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        Guid velho = default;
+        var (empresa, db) = await NovaBaseAsync(e =>
+        {
+            var p = NovoPedido(e, StatusPedidoMapper.Preparando);
+            p.CriadoEm = Agora.AddDays(-45);
+            velho = p.Id;
+            return [p];
+        });
+        await using var _ = db;
+
+        var cards = await ListarPadraoAsync(db, empresa, StatusPedidoMapper.Preparando);
+
+        cards.Should().ContainSingle(c => c.Id == velho);
+    }
+
+    [SkippableFact]
+    public async Task VisaoPadrao_EncerradoDeQuarentaECincoDiasNaoAparece_EDeHojeAparece()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        Guid velho = default, recente = default;
+        var (empresa, db) = await NovaBaseAsync(e =>
+        {
+            var a = NovoPedido(e, StatusPedidoMapper.Entregue);
+            a.CriadoEm = Agora.AddDays(-45);
+            var b = NovoPedido(e, StatusPedidoMapper.Entregue);
+            b.CriadoEm = Agora.AddHours(-1);
+            velho = a.Id;
+            recente = b.Id;
+            return [a, b];
+        });
+        await using var _ = db;
+
+        var cards = await ListarPadraoAsync(db, empresa, StatusPedidoMapper.Entregue);
+
+        cards.Select(c => c.Id).Should().Equal(recente).And.NotContain(velho);
+    }
+
+    [SkippableFact]
+    public async Task VisaoPadrao_AbertoAgendadoParaOFuturoContinuaFora()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        Guid futuro = default;
+        var (empresa, db) = await NovaBaseAsync(e =>
+        {
+            var p = NovoPedido(e, StatusPedidoMapper.Preparando);
+            p.CriadoEm = Agora.AddDays(-1);
+            p.AgendadoParaEm = Agora.AddDays(3);
+            futuro = p.Id;
+            return [p];
+        });
+        await using var _ = db;
+
+        (await ListarPadraoAsync(db, empresa, StatusPedidoMapper.Preparando)).Should().NotContain(c => c.Id == futuro);
     }
 
     private static Empresa NovaEmpresa(Guid empresaId) => new()

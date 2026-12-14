@@ -16,6 +16,20 @@ public class ResetarSenhaPorCodigoUseCaseTests
     private static string Errado(string certo) => certo == "000000" ? "111111" : "000000";
 
     [Fact]
+    public async Task ConsumoEATrocaDaSenhaVaoNaMesmaTransacao()
+    {
+        // #3761 seguranca-sessao-9: se a troca falhar, o rollback tem de levar o UPDATE do codigo junto.
+        var usuario = _c.CriarUsuarioElegivelAoCodigo();
+        var (_, codigo) = await _c.PedirAsync(usuario);
+        var consumiuEmTransacao = false;
+        _c.Tokens.AoConsumir = () => consumiuEmTransacao = _c.UnitOfWork.EmTransacao;
+
+        await Confirmar(usuario.Email, codigo!);
+
+        consumiuEmTransacao.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task CodigoCertoTrocaASenha()
     {
         var usuario = _c.CriarUsuarioElegivelAoCodigo();

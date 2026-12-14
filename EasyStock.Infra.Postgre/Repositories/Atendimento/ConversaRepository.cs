@@ -393,6 +393,11 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
             .Select(c => new ConversaVencida(c.EmpresaId, c.Id))
             .ToListAsync(ct);
 
+    public Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
+        db.AtendimentoConversas.AsNoTracking().AnyAsync(c => c.EmpresaId == empresaId && c.Id == conversaId
+            && c.PedidoEmAndamentoId != null
+            && db.Pedidos.Any(p => p.EmpresaId == empresaId && p.Id == c.PedidoEmAndamentoId && StatusDePedidoEmAndamento.Contains(p.Status)), ct);
+
     // #2285: usa o índice (ConversaId, EnviadaEm).
     public Task<int> ContarRespostasDoAgenteDesdeAsync(Guid empresaId, Guid conversaId, DateTime desde, CancellationToken ct = default) =>
         db.AtendimentoMensagens.CountAsync(m => m.EmpresaId == empresaId && m.ConversaId == conversaId

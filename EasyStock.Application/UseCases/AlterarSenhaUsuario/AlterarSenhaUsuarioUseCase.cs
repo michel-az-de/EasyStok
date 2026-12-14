@@ -31,7 +31,7 @@ namespace EasyStock.Application.UseCases.AlterarSenhaUsuario
             var usuario = await usuarioRepository.GetByIdAsync(command.UsuarioId)
                 ?? throw new UseCaseValidationException("Usuario nao encontrado.");
 
-            if (!passwordHasher.Verify(command.SenhaAtual, usuario.SenhaHash))
+            if (!await usuarioRepository.ConfereAsync(passwordHasher, usuario, command.SenhaAtual))
                 throw new UseCaseValidationException("Senha atual incorreta.");
 
             usuario.SenhaHash = passwordHasher.Hash(command.NovaSenha);

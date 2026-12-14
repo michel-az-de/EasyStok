@@ -100,7 +100,8 @@ public sealed class DispararOndaCampanhaUseCase(
             numero,
             onda.Count,
             excluidos,
-            pendentes.Count(d => d.Status == StatusCampanhaDestinatario.Pendente));
+            // #3765: pendente fora dos candidatos (cliente inativado) não sai em onda: não entra na conta.
+            pendentes.Count(d => d.Status == StatusCampanhaDestinatario.Pendente && candidatos.ContainsKey(d.ClienteId)));
     }
 
     internal static string? TelefoneE164(string? telefone)
