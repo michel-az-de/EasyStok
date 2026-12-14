@@ -49,7 +49,7 @@ public sealed class SaidaComEcoDoCelularTests
     {
         var saida = Saida(AutorMensagem.Atendente, "wpp:s:5", "Segue a foto", TipoConteudoMensagem.Imagem);
         saida.AnexarMidia("atendimento/foto.jpg", "image/jpeg");
-        var eco = Saida(AutorMensagem.Dona, "wpp:s:5", null, TipoConteudoMensagem.Imagem);
+        var eco = Saida(AutorMensagem.Dona, "wpp:s:5", null, TipoConteudoMensagem.Outro);
         _conversas.ObterMensagemPorExternoIdAsync(_empresaId, "wpp:s:5", Arg.Any<CancellationToken>()).Returns(eco);
 
         await _conversas.AdicionarAsync(saida, default);
@@ -61,6 +61,16 @@ public sealed class SaidaComEcoDoCelularTests
     public void EcoDeOutroEnvio_Recusa()
     {
         var completar = () => Saida(AutorMensagem.Dona, "wpp:s:3").CompletarComEnvioDoConsole(Saida(AutorMensagem.Atendente, "wpp:s:4"));
+
+        completar.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
+    [Fact]
+    public void EcoDeOutraEmpresa_Recusa()
+    {
+        var deOutra = Mensagem.Saida(Guid.NewGuid(), Guid.NewGuid(), AutorMensagem.Atendente, DateTime.UtcNow, TipoConteudoMensagem.Texto, "Oi", "wpp:s:6");
+
+        var completar = () => Saida(AutorMensagem.Dona, "wpp:s:6").CompletarComEnvioDoConsole(deOutra);
 
         completar.Should().Throw<RegraDeDominioVioladaException>();
     }

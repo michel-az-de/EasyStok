@@ -232,6 +232,7 @@ public class Mensagem
         MidiaChave = envio.MidiaChave;
         MidiaMime = envio.MidiaMime;
         ChaveEnvio = envio.ChaveEnvio;
+        Programada = envio.Programada;
     }
 
     /// <summary>Callback de status da Meta. Nunca regride; <see cref="StatusMensagem.Falhou"/> e terminal.</summary>

@@ -38,6 +38,8 @@ public sealed partial class PedidoConversaConcorrenciaTests
         var linha = linhas.Should().ContainSingle().Subject;
         linha.Autor.Should().Be(AutorMensagem.Atendente);
         linha.EnviadaPorUsuarioId.Should().Be(UsuarioId);
+        using var json = System.Text.Json.JsonDocument.Parse(await resposta.Content.ReadAsStringAsync());
+        json.RootElement.GetProperty("data").GetProperty("id").GetGuid().Should().Be(linha.Id, "a tela reage e apaga por este id");
     }
 
     [SkippableFact]
