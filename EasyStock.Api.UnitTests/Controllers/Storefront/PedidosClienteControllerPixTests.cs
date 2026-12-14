@@ -58,7 +58,7 @@ public sealed class PedidosClienteControllerPixTests
         avaliacoes.GetByPedidoIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<Guid, PedidoAvaliacao>>(new Dictionary<Guid, PedidoAvaliacao>()));
         var vagas = Substitute.For<IVagaOcupadaRepository>();
-        vagas.GetByPedidoIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+        vagas.GetByPedidoIdsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<Guid, (VagaOcupada, JanelaEntrega)>>(new Dictionary<Guid, (VagaOcupada, JanelaEntrega)>()));
         _cobrancas.ListarDoPedidoAsync(EmpresaId, PedidoId, Arg.Any<CancellationToken>())
             .Returns(new List<CobrancaPedido>());

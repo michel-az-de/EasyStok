@@ -27,10 +27,6 @@ public sealed class ReportingMetricsService
     private readonly Counter<long>   _previewTimedOut;
     private readonly Counter<long>   _dataRequested;
 
-    // Quick Reports (mobile)
-    private readonly Counter<long>   _quickRequested;
-    private readonly Histogram<long> _quickLatencyMs;
-
     // Notificações
     private readonly Counter<long>   _notificationsPublished;
 
@@ -88,15 +84,6 @@ public sealed class ReportingMetricsService
         _dataRequested = meter.CreateCounter<long>(
             "easystock.reporting.data.requested.total",
             description: "Chamadas ao endpoint síncrono POST /data");
-
-        _quickRequested = meter.CreateCounter<long>(
-            "easystock.reporting.quick.requested.total",
-            description: "Quick Reports mobile solicitados");
-
-        _quickLatencyMs = meter.CreateHistogram<long>(
-            "easystock.reporting.quick.latency.ms",
-            unit: "ms",
-            description: "Latência dos Quick Reports (p95 alvo: < 800 ms)");
 
         _notificationsPublished = meter.CreateCounter<long>(
             "easystock.reporting.notifications.published.total",
@@ -172,16 +159,6 @@ public sealed class ReportingMetricsService
         _dataRequested.Add(1,
             new KeyValuePair<string, object?>("contexto",   contexto),
             new KeyValuePair<string, object?>("report_key", reportKey));
-
-    // ── Quick Reports ─────────────────────────────────────────────────────────
-
-    public void RecordQuickRequested(string quickKey) =>
-        _quickRequested.Add(1,
-            new KeyValuePair<string, object?>("quick_key", quickKey));
-
-    public void RecordQuickLatency(string quickKey, long ms) =>
-        _quickLatencyMs.Record(ms,
-            new KeyValuePair<string, object?>("quick_key", quickKey));
 
     // ── Notificações ──────────────────────────────────────────────────────────
 

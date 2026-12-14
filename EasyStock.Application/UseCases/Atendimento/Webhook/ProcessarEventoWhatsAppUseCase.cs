@@ -147,10 +147,10 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         try
         {
             var existente = await conversaRepository.ObterAbertaPorContatoAsync(empresaId, CanalConversa.WhatsApp, eco.Para, ct);
-            conversa = existente ?? Conversa.Abrir(empresaId, eco.Para, enviadaEm,
-                entrada.Contatos.FirstOrDefault(c => c.WaId == eco.Para)?.Nome);
             if (existente is null)
             {
+                conversa = Conversa.Abrir(empresaId, eco.Para, enviadaEm,
+                    entrada.Contatos.FirstOrDefault(c => c.WaId == eco.Para)?.Nome);
                 // A loja puxou a conversa pelo celular: identifica (ou cria o lead) como na 1ª mensagem do cliente.
                 var identificacao = await identificarCliente.ExecuteAsync(
                     new IdentificarClientePorTelefoneInput(empresaId, conversa.ContatoIdExterno, conversa.ContatoNome,
@@ -158,14 +158,32 @@ public sealed class ProcessarEventoWhatsAppUseCase(
                 if (identificacao.Cliente is { } cliente) conversa.VincularCliente(cliente.Id);
                 else conversa.ExigirConferenciaCliente();
                 await conversaRepository.AddAsync(conversa, ct);
+                mensagem = MontarEco(conversa, eco, enviadaEm);
+                await conversaRepository.AddMensagemAsync(mensagem, ct);
+                await unitOfWork.CommitAsync();
             }
-
-            conversa.Assumir(enviadaEm);
-            conversa.RegistrarSaida(enviadaEm);
-            mensagem = Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Dona, enviadaEm,
-                MapearTipoConteudo(eco.Tipo), TextoDoEco(eco), eco.Wamid);
-            await conversaRepository.AddMensagemAsync(mensagem, ct);
-            await unitOfWork.CommitAsync();
+            else
+            {
+                // #3778: o console grava a saída sob esta trava; o wamid é conferido de novo com ela, porque o eco do
+                // próprio envio pode ter chegado entre o retorno do canal e o registro do console.
+                conversa = existente;
+                var gravada = await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+                {
+                    var travada = await conversaRepository.ObterPorIdComLockAsync(empresaId, existente.Id, token) ?? existente;
+                    if (await conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, eco.Wamid, token) is not null)
+                        return null;
+                    var nova = MontarEco(travada, eco, enviadaEm);
+                    await conversaRepository.AddMensagemAsync(nova, token);
+                    await unitOfWork.CommitAsync();
+                    return nova;
+                }, ct);
+                if (gravada is null)
+                {
+                    WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.Eco, null, entrada.PhoneNumberId);
+                    return true;
+                }
+                mensagem = gravada;
+            }
         }
         catch (Exception ex)
         {
@@ -189,6 +207,19 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         }
 
         return true;
+    }
+
+    private static Mensagem MontarEco(Conversa conversa, EcoWhatsApp eco, DateTime enviadaEm)
+    {
+        // Encerrada antes da trava: a mensagem saiu e fica no histórico, e a conversa segue encerrada (#1792).
+        if (conversa.EstaAberta)
+        {
+            conversa.Assumir(enviadaEm);
+            conversa.RegistrarSaida(enviadaEm);
+        }
+
+        return Mensagem.Saida(conversa.EmpresaId, conversa.Id, AutorMensagem.Dona, enviadaEm,
+            MapearTipoConteudo(eco.Tipo), TextoDoEco(eco), eco.Wamid);
     }
 
     /// <summary>Mídia do eco não é baixada (#1417): fica o tipo e um aviso, como no Instagram e no Messenger.</summary>

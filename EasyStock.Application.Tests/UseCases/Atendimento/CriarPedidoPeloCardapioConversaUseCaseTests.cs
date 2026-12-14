@@ -343,7 +343,7 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
         await act.Should().ThrowAsync<MercadoPagoIndisponivelException>();
         var pedido = c.Checkout.PedidosAdicionados.Should().ContainSingle().Subject;
         pedido.Status.Should().Be(StatusPedidoMapper.Cancelado);
-        await c.Checkout.VagaRepo.Received(1).LiberarPorPedidoAsync(
+        await c.Checkout.VagaRepo.Received(1).LiberarPorPedidoAsync(Arg.Any<Guid>(), 
             pedido.Id, Arg.Is<string>(m => m.Contains("mercado_pago_indisponivel")), Arg.Any<CancellationToken>());
         c.Links.Links.Single().UsadoEm.Should().BeNull("o cliente reenvia o carrinho pelo mesmo link");
     }
@@ -378,7 +378,7 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
         var token = await c.GerarTokenAsync();
         c.Mp.CriarPreferenceAsync(Arg.Any<CriarPreferenceCommand>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("500"));
-        c.Checkout.VagaRepo.LiberarPorPedidoAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        c.Checkout.VagaRepo.LiberarPorPedidoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("banco fora"));
 
         var act = () => c.UseCase.ExecuteAsync(c.Input(token));

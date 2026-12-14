@@ -59,19 +59,6 @@ module.exports = function ({ test, sandbox, runInSandbox, assert }) {
     assert.ok(!/3fa85f64/.test(semNada.join(' ')), 'sem GUID: ' + semNada.join(' | '));
   });
 
-  test('#1474 W5: falha de pareamento nao manda o operador "Copiar trace"', async () => {
-    const syncOriginal = sandbox.cdbSync;
-    sandbox.cdbSync = Object.assign({}, syncOriginal, { forcePairNow: async () => null });
-    let msgs;
-    try {
-      msgs = await capturando(() => runInSandbox('diagForcePairNow()'));
-      sandbox.cdbSync = Object.assign({}, syncOriginal, { forcePairNow: async () => { throw new Error('HTTP 500'); } });
-      msgs = msgs.concat(await capturando(() => runInSandbox('diagForcePairNow()')));
-    } finally { sandbox.cdbSync = syncOriginal; }
-    assert.ok(msgs.length >= 2);
-    assert.ok(!msgs.some(m => /trace/i.test(m)), 'sem "trace" no toast: ' + msgs.join(' | '));
-  });
-
   test('#1474 W5: "Device" e "Copiar trace" so no Diagnostico avancado', () => {
     const fonte = runInSandbox('openDiagnostics.toString()');
     const corte = fonte.indexOf('Diagnóstico avançado');

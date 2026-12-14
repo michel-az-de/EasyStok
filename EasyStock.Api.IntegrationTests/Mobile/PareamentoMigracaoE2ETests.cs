@@ -18,6 +18,19 @@ namespace EasyStock.Api.IntegrationTests.Mobile;
 [Collection("MobileE2E")]
 public class PareamentoMigracaoE2ETests(MobileE2EFixture fixture)
 {
+    /// <summary>#3797: o pareamento pelo segredo do APK saiu. O caminho só casa com DELETE devices/{id}, então o POST dá 405.</summary>
+    [SkippableFact]
+    public async Task PairAuto_saiu_da_API_e_o_POST_responde_405()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        using var anonimo = fixture.CreateClient();
+        var resposta = await anonimo.PostAsJsonAsync("/api/mobile/devices/pair-auto", new
+        {
+            provisioningSecret = "qualquer-valor", deviceId = "apk-" + Guid.NewGuid().ToString("N")
+        });
+        resposta.StatusCode.Should().Be(HttpStatusCode.MethodNotAllowed);
+    }
+
     [SkippableFact]
     public async Task Pareamento_CodigoDoGerenteHabilitaPrimeiraCarga_EConsomeCodigo()
     {

@@ -251,7 +251,7 @@ public class IniciarCheckoutGuestUseCaseTests
         await act.Should().ThrowAsync<MercadoPagoIndisponivelException>();
         var pedido = f.Pedidos.Should().ContainSingle().Subject;
         pedido.Status.Should().Be(StatusPedidoMapper.Cancelado);
-        await f.VagaRepo.Received(1).LiberarPorPedidoAsync(
+        await f.VagaRepo.Received(1).LiberarPorPedidoAsync(Arg.Any<Guid>(), 
             pedido.Id, Arg.Is<string>(m => m.Contains("mercado_pago_indisponivel")), Arg.Any<CancellationToken>());
         f.Cobrancas.Should().BeEmpty();
     }

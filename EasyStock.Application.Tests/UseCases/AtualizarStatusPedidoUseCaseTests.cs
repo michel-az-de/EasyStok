@@ -224,7 +224,7 @@ public class AtualizarStatusPedidoUseCaseTests
 
         conta.Status.Should().Be(StatusContaFinanceira.Cancelada);
         await crRepo.Received(1).UpdateAsync(conta);
-        await vagaRepo.Received(1).LiberarPorPedidoAsync(pedido.Id, Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await vagaRepo.Received(1).LiberarPorPedidoAsync(pedido.EmpresaId, pedido.Id, Arg.Any<string>(), Arg.Any<CancellationToken>());
         await uow.Received(1).CommitAsync();
     }
 
@@ -240,7 +240,7 @@ public class AtualizarStatusPedidoUseCaseTests
 
         await uc.ExecuteAsync(new AtualizarStatusPedidoCommand(empresaId, pedido.Id, "preparando"));
 
-        await vagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default!, default);
+        await vagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default, default!, default);
         await crRepo.DidNotReceiveWithAnyArgs().GetByOrigemAsync(default, default, default);
     }
 

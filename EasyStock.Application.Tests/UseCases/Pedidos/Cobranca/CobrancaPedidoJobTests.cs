@@ -105,7 +105,7 @@ public class CobrancaPedidoJobTests
         vencida.Status.Should().Be(StatusCobrancaPedido.Expirada);
         f.Pedido.Status.Should().Be(StatusPedidoMapper.AguardandoPagamento, "o pedido continua vivo para a atendente reemitir ou cancelar");
         f.Eventos.Should().NotContain(e => e.Tipo == "cancelado");
-        await f.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default!, default);
+        await f.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default, default!, default);
         await f.ConversaRepo.Received(1).AddMensagemAsync(
             Arg.Is<Mensagem>(m => m.Texto == AvisoCobrancaConversa.TextoLinkVencidoAguardandoAtendente), Arg.Any<CancellationToken>());
         f.Preferencias.Should().BeEmpty();
@@ -157,7 +157,7 @@ public class CobrancaPedidoJobTests
 
         r.Should().Be(ResultadoExpiracaoCobranca.AguardandoAtendente);
         f.Pedido.Status.Should().Be(StatusPedidoMapper.AguardandoPagamento);
-        await f.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default!, default);
+        await f.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default, default!, default);
         await f.Notificador.Received(1).EnfileirarEventoAsync(
             EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.CobrancaAguardandoEquipe, f.EmpresaId,
             Arg.Is<string>(p => p.Contains(referencia) && !p.Contains("5511999990001")),
@@ -192,7 +192,7 @@ public class CobrancaPedidoJobTests
 
         r.Should().Be(ResultadoExpiracaoCobranca.PedidoCancelado);
         f.Pedido.Status.Should().Be(StatusPedidoMapper.Cancelado);
-        await f.VagaRepo.Received(1).LiberarPorPedidoAsync(f.Pedido.Id, Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await f.VagaRepo.Received(1).LiberarPorPedidoAsync(f.Pedido.EmpresaId, f.Pedido.Id, Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

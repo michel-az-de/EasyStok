@@ -58,7 +58,7 @@ public sealed class ObterPedidoGuestUseCase(
         }
 
         var avaliacoes = await avaliacaoRepository.GetByPedidoIdsAsync(new[] { pedido.Id }, ct);
-        var vagas = await vagaOcupadaRepository.GetByPedidoIdsAsync(new[] { pedido.Id }, ct);
+        var vagas = await vagaOcupadaRepository.GetByPedidoIdsAsync(storefront.EmpresaId, new[] { pedido.Id }, ct);
         avaliacoes.TryGetValue(pedido.Id, out var avaliacao);
         vagas.TryGetValue(pedido.Id, out var vagaInfo);
 

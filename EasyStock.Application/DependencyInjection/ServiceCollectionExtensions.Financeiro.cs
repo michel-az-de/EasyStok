@@ -18,6 +18,8 @@ public static partial class ServiceCollectionExtensions
     {
         // Categorias
         services.AddScoped<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>();
+        // #3783: a entrega do pedido (muitos hosts) só materializa a remoção, que precisa da Efí, quando há Pix a tirar.
+        services.AddScoped(sp => new Lazy<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>(() => sp.GetRequiredService<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>()));
         services.AddScoped<CriarCategoriaFinanceiraUseCase>();
         services.AddScoped<AtualizarCategoriaFinanceiraUseCase>();
         services.AddScoped<InativarCategoriaFinanceiraUseCase>();

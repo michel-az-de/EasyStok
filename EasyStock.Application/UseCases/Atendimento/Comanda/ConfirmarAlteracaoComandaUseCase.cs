@@ -111,7 +111,7 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             var devolucao = Math.Max(0, saldoAnterior.Alocado - novoTotal);
             // E10: data ou janela nova escolhida pelo link. Não se aprova sozinha: a equipe confere, e a troca segue a regra
             // de vaga depois do commit (TrocarJanelaPedidoUseCase).
-            var vagaAtual = (await vagas.GetByPedidoIdsAsync([pedido.Id], t)).GetValueOrDefault(pedido.Id).Vaga;
+            var vagaAtual = (await vagas.GetByPedidoIdsAsync(pedido.EmpresaId, [pedido.Id], t)).GetValueOrDefault(pedido.Id).Vaga;
             var novaJanela = vagaAtual is { LiberadoEm: null }
                 ? dados.DataPedidaPeloCliente(vagaAtual.JanelaEntregaId, vagaAtual.DataEntrega)
                 : dados.DataPedidaPeloCliente(null, null);
@@ -354,12 +354,12 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
     }
 
     /// <param name="chamar">
-    /// Conversa que volta para "Precisa de você", com o aviso como motivo; nula quando a atendente está na tela. Se ela já
-    /// espera a equipe por outro motivo (a ajuda que o cliente pediu), o motivo fica e o aviso entra só como nota.
+    /// Conversa que volta para "Precisa de você", com o aviso como motivo; nula quando a atendente está na tela. A ajuda que
+    /// o cliente pediu fica como motivo, porque a página da comanda depende dele: aí o aviso entra só como nota.
     /// </param>
     private Task AvisarEquipeAsync(ConfirmarAlteracaoComandaInput input, string texto, DateTime agora, CancellationToken ct, Conversa? chamar = null)
     {
-        if (chamar is { EstaAberta: true, MotivoEscalada: null }) chamar.Escalar(agora, texto);
+        if (chamar is { EstaAberta: true } && chamar.MotivoEscalada != ComandaClienteUseCase.MotivoAjuda) chamar.Escalar(agora, texto);
         return conversas.AddMensagemAsync(Mensagem.Saida(input.EmpresaId, input.ConversaId, AutorMensagem.Sistema, agora,
             TipoConteudoMensagem.Texto, texto), ct);
     }

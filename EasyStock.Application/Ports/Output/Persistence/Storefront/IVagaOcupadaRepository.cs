@@ -22,17 +22,20 @@ public interface IVagaOcupadaRepository
         Guid pedidoId,
         CancellationToken ct = default);
 
+    // empresaId: a empresa do pedido, tirada de quem chama (pedido, janela ou comando), nunca do tenant corrente,
+    // que no aparelho e nas rotinas de fundo é vazio. Vazia lança ArgumentException: falha alto em vez de achar
+    // "nenhuma vaga" e deixar a janela parecer livre. Ocupar e Contar amarram pela empresa da janela.
     /// <summary>
     /// Marca como liberada (idempotente — ADR-0014 §Solução 3). No-op se não encontrar
     /// vaga ativa pro pedido. Retorna true se liberou nesta chamada.
     /// </summary>
-    Task<bool> LiberarPorPedidoAsync(Guid pedidoId, string motivo, CancellationToken ct = default);
+    Task<bool> LiberarPorPedidoAsync(Guid empresaId, Guid pedidoId, string motivo, CancellationToken ct = default);
 
     /// <summary>
     /// Sem vaga ativa no pedido, reativa a liberada mais recente com <paramref name="motivoLiberacao"/>.
     /// Como em <see cref="LiberarPorPedidoAsync"/>, só marca: quem chama salva. Retorna true se reativou.
     /// </summary>
-    Task<bool> ReativarPorPedidoAsync(Guid pedidoId, string motivoLiberacao, CancellationToken ct = default);
+    Task<bool> ReativarPorPedidoAsync(Guid empresaId, Guid pedidoId, string motivoLiberacao, CancellationToken ct = default);
 
     /// <summary>
     /// Conta as vagas que ocupam (vagas não liberadas e de pedido que ainda não foi entregue, #2003) agrupadas por (janelaId, data) para
@@ -58,6 +61,7 @@ public interface IVagaOcupadaRepository
     /// </para>
     /// </summary>
     Task<IReadOnlyDictionary<Guid, (VagaOcupada Vaga, JanelaEntrega Janela)>> GetByPedidoIdsAsync(
+        Guid empresaId,
         IReadOnlyCollection<Guid> pedidoIds,
         CancellationToken ct = default);
 }

@@ -7,6 +7,7 @@
 /// </summary>
 public sealed record PedidoCanceladoEvent(
     Guid PedidoId,
+    Guid EmpresaId,
     Guid StorefrontId,
     string Motivo)
     : DomainEvent(Guid.NewGuid(), DateTime.UtcNow);

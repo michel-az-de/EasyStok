@@ -118,6 +118,50 @@ public sealed partial class PedidoConversaConcorrenciaTests
     }
 
     [SkippableFact]
+    public async Task AlteracaoPixDireto_ConversaReabertaMostraOAvisoNaFila()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory(Provedor(new()));
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory, dataEntrega: EasyStock.Application.Common.HorarioBrasil.Hoje().AddDays(1));
+        await PedidoComPixDiretoAsync(factory, client, c, itens: 1, pago: 0m, lojaComChave: true);
+        using (var scope = factory.Services.CreateScope())
+        {
+            // Reaberta pela mensagem do cliente e respondida pelo celular: o eco assume sem limpar o motivo.
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            db.SetMobileTenantContext(EmpresaId);
+            var conversa = await db.AtendimentoConversas.SingleAsync(x => x.Id == c.ConversaId);
+            conversa.Encerrar(DateTime.UtcNow);
+            conversa.Reabrir(DateTime.UtcNow);
+            conversa.Assumir(DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+
+        await AlterarAsync(factory, client, c, itens: 2);
+
+        (await ConversaDoCenarioAsync(factory, c)).MotivoEscalada.Should().Contain(NotaDoPixNovo, "a fila diz o que fazer agora");
+    }
+
+    [SkippableFact]
+    public async Task AlteracaoPixDireto_ObservacaoDepoisDeUmPixNovoNaoRepeteANota()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory(Provedor(new()));
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory, dataEntrega: EasyStock.Application.Common.HorarioBrasil.Hoje().AddDays(1));
+        await PedidoComPixDiretoAsync(factory, client, c, itens: 1, pago: 0m, lojaComChave: true);
+        await AlterarAsync(factory, client, c, itens: 2);
+
+        await AlterarAsync(factory, client, c, itens: 2, observacoes: "Sem granulado");
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        db.SetMobileTenantContext(EmpresaId);
+        (await db.AtendimentoMensagens.AsNoTracking().CountAsync(m => m.ConversaId == c.ConversaId && m.Texto!.Contains(NotaDoPixNovo)))
+            .Should().Be(1, "a segunda alteração não mudou o código que a equipe já mandou");
+    }
+
+    [SkippableFact]
     public async Task AlteracaoPixDireto_AceiteQueParouDepoisDeGravarOPixAindaAnota()
     {
         Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
