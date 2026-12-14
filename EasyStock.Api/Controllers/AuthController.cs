@@ -519,12 +519,15 @@ public class AuthController(
     [SwaggerOperation(Summary = "Confirm email address", Description = "Validates and marks an email address as confirmed using a token. Allows login access.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     [HttpPost("confirmar-email")]
-    public async Task<IActionResult> ConfirmarEmail([FromQuery] string token)
+    public async Task<IActionResult> ConfirmarEmail([FromQuery] string? token = null, [FromBody] ConfirmEmailCommand? corpo = null)
     {
         try
         {
-            var command = new ConfirmEmailCommand(token);
+            // #3761: o token vai no corpo (a query string cai em log de acesso e de proxy); a query segue aceita
+            // porque os links de 24 h ja enviados ao usuario precisam continuar valendo.
+            var command = new ConfirmEmailCommand(corpo?.Token ?? token ?? string.Empty);
             var result = await confirmEmailUseCase.ExecuteAsync(command);
             return Ok(result);
         }

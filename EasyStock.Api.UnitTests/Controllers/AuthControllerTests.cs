@@ -671,7 +671,7 @@ public class AuthControllerTests
         [
             nameof(AuthController.Login), nameof(AuthController.LoginGoogle), nameof(AuthController.LoginChaveAcesso),
             nameof(AuthController.ListarEmpresasParaLogin), nameof(AuthController.ForgotPassword),
-            nameof(AuthController.ResetPassword), nameof(AuthController.ResetPasswordCode), nameof(AuthController.AceitarConvite),
+            nameof(AuthController.ResetPassword), nameof(AuthController.ResetPasswordCode), nameof(AuthController.AceitarConvite), nameof(AuthController.ConfirmarEmail),
         ];
         conferemCredencial.Select(a => (a, Politica(a))).Should().AllSatisfy(p => p.Item2.Should().Be("auth", p.a));
         Politica(nameof(AuthController.Refresh)).Should().Be("auth-refresh");
