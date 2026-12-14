@@ -43,6 +43,20 @@ public class AlterarAgendamentoPedidoUseCaseTests
     }
 
     [Fact]
+    public async Task DataSemOffset_EHorarioDeBrasilia()
+    {
+        // #3763 (entregas-7): 14:00 digitado sem offset é 14:00 em Brasília (17:00Z), não 14:00Z.
+        var empresaId = Guid.NewGuid();
+        var pedido = Pedido.Criar(empresaId);
+        _pedidoRepo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
+        var digitado = new DateTime(2030, 12, 20, 14, 0, 0, DateTimeKind.Unspecified);
+
+        await Sut().ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresaId, pedido.Id, digitado));
+
+        pedido.AgendadoParaEm.Should().Be(new DateTime(2030, 12, 20, 17, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
     public async Task DeveReagendarPedido_QuandoDataFutura()
     {
         var empresaId = Guid.NewGuid();
