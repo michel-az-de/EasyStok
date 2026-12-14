@@ -55,7 +55,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var de = ate.AddDays(-periodoDias);
 
         // Estoque
-        var estoqueQuery = EstoqueBase(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
+        var estoqueQuery = dbContext.ItensEstoque
+            .AsNoTracking()
+            .Where(i => i.EmpresaId == empresaId && i.Status != StatusItemEstoque.Vencido);
         if (lojaId.HasValue)
             estoqueQuery = estoqueQuery.Where(i => i.LojaId == lojaId.Value);
 
@@ -213,7 +215,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         // (donut "Situação do estoque" + insight "X% do estoque está crítico").
         // Antes esta query incluía lotes vazios (qty == 0) e podia dar 100%
         // crítico enquanto o donut mostrava 88% — duas verdades diferentes.
-        var estoqueQuery = EstoqueBase(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
+        var estoqueQuery = EstoqueVivo(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
         if (lojaId.HasValue)
             estoqueQuery = estoqueQuery.Where(i => i.LojaId == lojaId.Value);
 
@@ -222,8 +224,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             Total = g.Sum(i => (int)i.QuantidadeAtual),
             Custo = g.Sum(i => (decimal)i.CustoUnitario * (decimal)i.QuantidadeAtual),
             Critico = g.Count(i => StatusCriticos.Contains(i.Status)),
-            Count = g.Count(),
-            ComSaldo = g.Count(i => (decimal)i.QuantidadeAtual > 0)
+            Count = g.Count()
         }).SingleOrDefaultAsync();
 
         var itensEmEstoque = estoqueAgg?.Total ?? 0;
@@ -257,20 +258,23 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             LotesProduzidos: lotesProduzidos,
             ClientesAtivos: clientesAtivos,
             PercentualCritico: pctCritico,
-            LotesAtivos: estoqueAgg?.ComSaldo ?? 0);
+            LotesAtivos: estoqueAgg?.Count ?? 0);
     }
 
-    // #3758 relatorios-9: "estoque critico" e uma regra so (Critical + Esgotado, BUG-05) sobre a mesma base de lotes
-    // (sem vencido nem descartado, com ou sem saldo: o Esgotado tem qtd 0), no card, no KPI e no donut.
-    // Abaixo da minima e "atencao" (Warn), nao critico.
+    // #3758 relatorios-9: "estoque critico" = Critical + Esgotado, em dois contratos de proposito.
+    // Card (AlertasBaixo): tudo que nao venceu, para casar com o filtro "critico" da listagem (BUG-05, #674).
+    // KPI e donut: fatia do estoque vivo (sem vencido nem descartado, COM saldo), a mesma base entre si;
+    // o lote esgotado fica fora, senao volta o 100% critico dos lotes vazios. Abaixo da minima e "atencao".
     private static readonly StatusItemEstoque[] StatusCriticos = [StatusItemEstoque.Critical, StatusItemEstoque.Esgotado];
 
-    private static IQueryable<ItemEstoque> EstoqueBase(IQueryable<ItemEstoque> query) =>
-        query.Where(i => i.Status != StatusItemEstoque.Vencido && i.Status != StatusItemEstoque.Descartado);
+    private static IQueryable<ItemEstoque> EstoqueVivo(IQueryable<ItemEstoque> query) =>
+        query.Where(i => i.Status != StatusItemEstoque.Vencido
+            && i.Status != StatusItemEstoque.Descartado
+            && (decimal)i.QuantidadeAtual > 0);
 
     public async Task<EstoqueStatusDistribuicao> GetEstoqueStatusDistribuicaoAsync(Guid empresaId, Guid? lojaId = null)
     {
-        var query = EstoqueBase(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
+        var query = EstoqueVivo(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
         if (lojaId.HasValue)
             query = query.Where(i => i.LojaId == lojaId.Value);
 

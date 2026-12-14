@@ -45,7 +45,7 @@ public sealed class MargemEEstoqueCriticoTests(PostgreSqlDatabaseFixture fixture
     }
 
     [SkippableFact]
-    public async Task Esgotado_conta_como_critico_no_card_no_kpi_e_no_donut_e_descartado_em_nenhum()
+    public async Task Card_conta_esgotado_e_kpi_e_donut_medem_so_o_estoque_vivo()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         var empresa = Guid.NewGuid();
@@ -64,11 +64,12 @@ public sealed class MargemEEstoqueCriticoTests(PostgreSqlDatabaseFixture fixture
         var kpis = await repo.GetDashboardKpisAsync(empresa, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
         var donut = await repo.GetEstoqueStatusDistribuicaoAsync(empresa);
 
-        card.AlertasEstoqueBaixo.Should().Be(2, "Critical + Esgotado; o descartado e a outra empresa ficam fora");
-        donut.Critico.Should().Be(2);
-        donut.Total.Should().Be(3);
-        kpis.PercentualCritico.Should().Be(66.7m, "2 de 3 lotes da base");
+        card.AlertasEstoqueBaixo.Should().Be(2, "card = Critical + Esgotado (BUG-05); a outra empresa fica fora");
+        donut.Critico.Should().Be(1, "o esgotado nao entra: so o Critical com saldo");
+        donut.Total.Should().Be(2, "estoque vivo: sem esgotado (sem saldo) nem descartado");
+        kpis.PercentualCritico.Should().Be(50m, "1 de 2 lotes vivos");
         kpis.LotesAtivos.Should().Be(2, "so os lotes com saldo");
+        (kpis.PercentualCritico * donut.Total / 100m).Should().Be(donut.Critico, "KPI e donut dao o mesmo numero de critico");
     }
 
     [SkippableFact]
