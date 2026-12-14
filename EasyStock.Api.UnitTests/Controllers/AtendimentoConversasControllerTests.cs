@@ -2,14 +2,12 @@ using EasyStock.Api.UnitTests.Helpers;
 using EasyStock.Api.Controllers;
 using EasyStock.Api.Http;
 using EasyStock.Application.Ports.Output;
-using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Ports.Output.Storage;
 using EasyStock.Application.Services.Atendimento;
-using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.Ports.Output.Lookup;
 using EasyStock.Application.UseCases.AdicionarClienteEndereco;
 using EasyStock.Application.UseCases.Atendimento;
@@ -61,8 +59,8 @@ public partial class AtendimentoConversasControllerTests
     private readonly AtendimentoConversasController _controller;
 
     internal static LinkCardapioConversaService LinkCardapio(ILinkCardapioConversaRepository links) =>
-        new(links, new SaudacaoAtendimento(Substitute.For<IStorefrontRepository>(),
-            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()));
+        new(links, Substitute.For<IStorefrontRepository>(),
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
 
     public AtendimentoConversasControllerTests()
     {
@@ -160,29 +158,6 @@ public partial class AtendimentoConversasControllerTests
         _repositorio.Mensagens.Should().ContainSingle(m => m.Autor == AutorMensagem.Dona
             && m.Direcao == DirecaoMensagem.Saida && m.ExternoId == "wamid.dona1" && m.Status == StatusMensagem.Enviada);
         await _unitOfWork.Received(1).CommitAsync();
-
-        // A mensagem seguinte do cliente não aciona o agente (RN-04).
-        var agora = DateTime.UtcNow;
-        conversa.RegistrarEntrada(agora);
-        _repositorio.Mensagens.Add(Mensagem.Entrada(_empresaId, conversa.Id, agora, TipoConteudoMensagem.Texto, "e aí?", "wamid.in2"));
-        var llm = Substitute.For<IAgenteLlmClient>();
-        llm.Disponivel.Returns(true); llm.DisponivelAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
-        var agente = new AgenteAtendimentoService(
-            llm, _repositorio, Substitute.For<IConfiguracaoAtendimentoRepository>(), Substitute.For<IClienteRepository>(),
-            Array.Empty<IFerramentaAgente>(), Substitute.For<IEscaladorConversa>(), Substitute.For<IWhatsAppCloudClient>(),
-            _unitOfWork,
-            new ObterDossieClienteUseCase(
-                Substitute.For<IClienteRepository>(), Substitute.For<IClienteCrmRepository>(),
-                Substitute.For<IHistoricoPedidosClienteQueries>(), Substitute.For<IDomicilioQueries>(), _repositorio),
-            Substitute.For<ICadernoRepository>(), NullLogger<AgenteAtendimentoService>.Instance,
-            Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.ITurnoAgenteRepository>(),
-            Microsoft.Extensions.Options.Options.Create(new LimiteRespostasAgenteOptions()));
-
-        var turno = await agente.ProcessarTurnoAsync(_empresaId, conversa.Id, agora);
-
-        turno.ChamouLlm.Should().BeFalse();
-        turno.Respondeu.Should().BeFalse();
-        await llm.DidNotReceiveWithAnyArgs().EnviarAsync(default!, default);
     }
 
     [Fact]
@@ -280,7 +255,7 @@ public partial class AtendimentoConversasControllerTests
     [Fact]
     public async Task AbaFechadaDuranteOEnvioAindaGravaAMensagem()
     {
-        // #1787: o POST à Meta já saiu quando a dona fecha a aba. Sem o registro, o agente seguiria respondendo.
+        // #1787: o POST à Meta já saiu quando a dona fecha a aba. Sem o registro, a conversa não ficaria assumida.
         var conversa = ConversaComClienteAgora();
         using var request = new CancellationTokenSource();
         _canal.EnviarTextoAsync(WaId, Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -320,7 +295,7 @@ public partial class AtendimentoConversasControllerTests
         conflito.Value.Should().BeEquivalentTo(new { erro = "fora_da_janela_24h", sugestao = "template" });
         await _canal.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default);
         _repositorio.Mensagens.Should().NotContain(m => m.Direcao == DirecaoMensagem.Saida);
-        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
+        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
         await _unitOfWork.DidNotReceive().CommitAsync();
     }
 
@@ -340,24 +315,6 @@ public partial class AtendimentoConversasControllerTests
     }
 
     [Fact]
-    public async Task LiberarVoltaAutomatica()
-    {
-        var conversa = ConversaComClienteAgora();
-        conversa.Assumir(DateTime.UtcNow, _usuarioId);
-        LogadoComo("Thati");
-
-        var result = await _controller.LiberarAutomatico(conversa.Id, default);
-
-        result.Should().BeOfType<OkObjectResult>();
-        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
-        conversa.AssumidaPorUsuarioId.Should().BeNull();
-        // #1474: a nota é lida pela dona no fio; leva o nome de quem liberou, nunca o id.
-        _repositorio.Mensagens.Should().ContainSingle(m => m.Autor == AutorMensagem.Sistema
-            && m.ExternoId == null && m.Texto!.Contains("Thati") && !m.Texto.Contains(_usuarioId.ToString()));
-        await _unitOfWork.Received(1).CommitAsync();
-    }
-
-    [Fact]
     public async Task EncerrarPermiteNovaConversa()
     {
         var conversa = ConversaComClienteAgora();
@@ -368,7 +325,7 @@ public partial class AtendimentoConversasControllerTests
         conversa.Situacao.Should().Be(SituacaoConversa.Encerrada);
         conversa.EncerradaEm.Should().NotBeNull();
         await _unitOfWork.Received(1).CommitAsync();
-        // Sem conversa aberta para o contato, a próxima mensagem abre outra Automatica (S05, webhook).
+        // Sem conversa aberta para o contato, a próxima mensagem abre outra Assumida (S05, webhook).
         (await _repositorio.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, WaId)).Should().BeNull();
     }
 
@@ -489,8 +446,8 @@ public partial class AtendimentoConversasControllerTests
 
         var link = Dados<LinkCardapioConversaGerado>(await _controller.LinkCardapio(conversa.Id, default));
 
-        // #1353: o mesmo link que o agente manda (S48), não a tela do console.
-        link.Url.Should().StartWith($"{SaudacaoAtendimento.BaseUrlPadrao}/comanda.html?c=");
+        // #1353: o link da loja (S48), não a tela do console.
+        link.Url.Should().StartWith($"https://casadababa.com/comanda.html?c=");
         await _links.Received(1).AddAsync(Arg.Is<LinkCardapioConversa>(l => l.ConversaId == conversa.Id), Arg.Any<CancellationToken>());
         await _unitOfWork.Received(1).CommitAsync();
     }
@@ -533,11 +490,10 @@ public partial class AtendimentoConversasControllerTests
         (await _controller.Assumir(conversa.Id, default)).Should().BeOfType<ForbidResult>();
         (await _controller.EnviarMensagem(conversa.Id, new EnviarMensagemConsoleBody("oi"), default)).Should().BeOfType<ForbidResult>();
         (await _controller.Transferir(conversa.Id, new TransferirConversaBody(Guid.NewGuid()), default)).Should().BeOfType<ForbidResult>();
-        (await _controller.LiberarAutomatico(conversa.Id, default)).Should().BeOfType<ForbidResult>();
         (await _controller.Encerrar(conversa.Id, default)).Should().BeOfType<ForbidResult>();
         (await _controller.LinkCardapio(conversa.Id, default)).Should().BeOfType<ForbidResult>();
 
-        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
+        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
         await _canal.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default);
         await _unitOfWork.DidNotReceive().CommitAsync();
     }
@@ -891,79 +847,6 @@ public partial class AtendimentoConversasControllerTests
         await storage.DidNotReceiveWithAnyArgs().DownloadAsync(default!, default);
     }
 
-    // ── #1420: sugestão do agente para a dona ───────────────────────────────────────────────
-
-    private SugerirRespostaAgenteUseCase Sugestao(IAgenteLlmClient llm) => new(
-        llm, _repositorio, Substitute.For<IConfiguracaoAtendimentoRepository>(), Substitute.For<IClienteRepository>(),
-        Array.Empty<IFerramentaAgente>(),
-        new ObterDossieClienteUseCase(
-            Substitute.For<IClienteRepository>(), Substitute.For<IClienteCrmRepository>(),
-            Substitute.For<IHistoricoPedidosClienteQueries>(), Substitute.For<IDomicilioQueries>(), _repositorio),
-        Substitute.For<ICadernoRepository>(), TimeProvider.System, NullLogger<SugerirRespostaAgenteUseCase>.Instance);
-
-    private static IAgenteLlmClient LlmQueResponde(string texto)
-    {
-        var llm = Substitute.For<IAgenteLlmClient>();
-        llm.Disponivel.Returns(true); llm.DisponivelAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
-        llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
-            .Returns(new RespostaLlm("end_turn", [new BlocoTextoLlm(texto)], 100, 20));
-        return llm;
-    }
-
-    [Fact]
-    public async Task SugestaoDevolveOTextoSemEnviarNemMudarAConversa()
-    {
-        var conversa = ConversaComClienteAgora();
-        conversa.Assumir(DateTime.UtcNow, _usuarioId);
-        var mensagensAntes = _repositorio.Mensagens.Count;
-
-        var dados = Dados<SugestaoAgenteResult>(await _controller.Sugestao(
-            conversa.Id, Sugestao(LlmQueResponde("Oi Maria! Hoje temos bolo de cenoura.")), default));
-
-        dados.Texto.Should().Be("Oi Maria! Hoje temos bolo de cenoura.");
-        _repositorio.Mensagens.Should().HaveCount(mensagensAntes);
-        await _canal.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default);
-        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
-        await _unitOfWork.DidNotReceive().CommitAsync();
-    }
-
-    [Fact]
-    public async Task SugestaoComAgenteDesligado503()
-    {
-        var conversa = ConversaComClienteAgora();
-        var llm = Substitute.For<IAgenteLlmClient>();
-        llm.Disponivel.Returns(false); llm.DisponivelAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-
-        var result = await _controller.Sugestao(conversa.Id, Sugestao(llm), default);
-
-        var objeto = result.Should().BeOfType<ObjectResult>().Subject;
-        objeto.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
-        var erro = objeto.Value.Should().BeOfType<ApiErrorResponse>().Subject.Error;
-        erro.Code.Should().Be("AGENTE_INDISPONIVEL");
-        erro.Message.Should().Contain("Anthropic:Enabled");
-    }
-
-    [Fact]
-    public async Task SugestaoConversaInexistente404()
-    {
-        var result = await _controller.Sugestao(Guid.NewGuid(), Sugestao(LlmQueResponde("oi")), default);
-
-        result.Should().BeOfType<NotFoundObjectResult>();
-    }
-
-    [Fact]
-    public async Task SugestaoSemPermissaoDeAtender403()
-    {
-        _currentUser.TemPermissao(Permissao.AtenderConversas).Returns(false);
-        var conversa = ConversaComClienteAgora();
-        var llm = LlmQueResponde("oi");
-
-        var result = await _controller.Sugestao(conversa.Id, Sugestao(llm), default);
-
-        result.Should().BeOfType<ForbidResult>();
-        await llm.DidNotReceiveWithAnyArgs().EnviarAsync(default!, default);
-    }
-
     // ── Foto da galeria do cardápio pelo id do item (#1437) ─────────────────────────────────
 
     /// <summary>Host antigo gravado na produção: o navegador não alcança, o backend lê pela chave.</summary>
@@ -1102,7 +985,7 @@ public partial class AtendimentoConversasControllerTests
         await _fileStorage.DidNotReceiveWithAnyArgs().DownloadAsync(default!, default);
     }
 
-    /// <summary>Repositório em memória: basta para os use cases e para o turno do agente.</summary>
+    /// <summary>Repositório em memória: basta para os use cases.</summary>
     private sealed class ConversaRepositoryEmMemoria : IConversaRepository
     {
         public List<Conversa> Conversas { get; } = [];
@@ -1142,10 +1025,6 @@ public partial class AtendimentoConversasControllerTests
             return Task.FromResult(Conversas.FirstOrDefault(c =>
                 c.EmpresaId == empresaId && c.Canal == canal && c.ContatoIdExterno == contato && c.EstaAberta));
         }
-
-        public Task<int> ContarRespostasDoAgenteDesdeAsync(Guid empresaId, Guid conversaId, DateTime desde, CancellationToken ct = default) =>
-            Task.FromResult(Mensagens.Count(m => m.EmpresaId == empresaId && m.ConversaId == conversaId
-                && m.Direcao == DirecaoMensagem.Saida && m.Autor == AutorMensagem.Agente && m.EnviadaEm >= desde));
 
         public async Task<ConversaComMensagens?> ObterComMensagensAsync(Guid empresaId, Guid id, int ultimasN, CancellationToken ct = default)
         {

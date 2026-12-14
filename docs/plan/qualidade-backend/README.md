@@ -53,7 +53,7 @@ Números de `git grep` sobre o `origin/master`; os que dependem de regex são ap
 
 ### Baixa
 
-- Advisory lock copiado em `CobrancaPedidoJob`, `ContaFinanceiraVencimentoJob` e `ContaReceberPixReconciliacaoJob` em vez de `PostgresAdvisoryLock`.
+- ~~Advisory lock copiado em `CobrancaPedidoJob`, `ContaFinanceiraVencimentoJob` e `ContaReceberPixReconciliacaoJob` em vez de `PostgresAdvisoryLock`.~~ Resolvido em 14/12/2026 (#3768 e #3778).
 - Verificação de assinatura de webhook repetida em 5 controllers; token do WPPConnect na query.
 - Worker sem projeto de teste; `ReportRunnerBackgroundService` com 502 linhas e 8 `catch (Exception)`.
 - Cobertura só no job noturno, piso global de 38% e nenhum piso para Postgre, Integrations e Worker.

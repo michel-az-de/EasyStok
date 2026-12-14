@@ -3,14 +3,11 @@ using System.Diagnostics.Metrics;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence;
-using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Security;
-using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.Services.Notifications.Orchestrators;
 using EasyStock.Domain.Entities.Notifications;
 using EasyStock.Domain.Enums.Notifications;
-using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -88,13 +85,6 @@ public sealed class NotificacoesDispatcherOrchestrator(
             for (var lote = 0; lote < MaxLotesPorRodada && !ct.IsCancellationRequested; lote++)
             {
                 var reserva = await ReservarAsync(batchSize, ct);
-                // #2875: o aviso ao cliente que expirou na fila vai à conversa dele como não entregue.
-                foreach (var expirada in reserva.Expiradas.Where(e => AvisoNaoEntregueNaConversa.Cobre(e.Tipo)))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    await RegistrarExpiradaNaConversaAsync(expirada, ct);
-                }
-
                 var reservadas = reserva.Mensagens;
                 if (reservadas.Count == 0) break;
 
@@ -159,40 +149,6 @@ public sealed class NotificacoesDispatcherOrchestrator(
         }, ct);
     }
 
-    /// <summary>
-    /// #2875: escopo da empresa da mensagem expirada, com commit próprio depois do commit da expiração. Uma falha aqui
-    /// perde só o registro na conversa, nunca a rodada. Nunca lança, salvo cancelamento do host.
-    /// </summary>
-    private async Task RegistrarExpiradaNaConversaAsync(NotificacaoExpirada expirada, CancellationToken ct)
-    {
-        try
-        {
-            using var scope = serviceProvider.CreateScope();
-            var sp = scope.ServiceProvider;
-            sp.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(expirada.EmpresaId);
-
-            var mensagem = await sp.GetRequiredService<IOutboxNotificacaoRepository>()
-                .ObterAsync(expirada.EmpresaId, expirada.Id, ct);
-            if (mensagem is not { Status: StatusOutbox.Expirado }) return;
-            var evento = await sp.GetRequiredService<IEventoNotificacaoRepository>()
-                .ObterAsync(expirada.EmpresaId, mensagem.EventoId, ct);
-            if (evento is null) return;
-
-            var prazo = sp.GetRequiredService<PoliticaValidadeNotificacao>().PrazoDe(evento.Tipo);
-            if (await new AvisoNaoEntregueNaConversa(sp.GetRequiredService<IConversaRepository>())
-                    .RegistrarExpiradoAsync(evento, mensagem, prazo, DateTime.UtcNow, ct))
-                await sp.GetRequiredService<IUnitOfWork>().CommitAsync();
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Dispatcher: aviso expirado {OutboxId} não foi registrado na conversa do cliente.", expirada.Id);
-        }
-    }
-
     /// <summary>Passo 2: escopo da empresa com <c>try/catch</c> próprio. Nunca lança, salvo cancelamento do host.</summary>
     private async Task ProcessarItemAsync(MensagemReservada reservada, CancellationToken ct)
     {
@@ -234,13 +190,9 @@ public sealed class NotificacoesDispatcherOrchestrator(
         var renderer = sp.GetRequiredService<IRendererTemplate>();
         var bloqueioRepo = sp.GetRequiredService<IBloqueioNotificacaoRepository>();
         var canais = sp.GetRequiredService<IEnumerable<ICanalNotificacao>>().ToList();
-        // Sob demanda: só o aviso ao cliente que falhou precisa da conversa; os demais itens não dependem dela.
-        var avisoNaoEntregue = new Lazy<AvisoNaoEntregueNaConversa>(
-            () => new AvisoNaoEntregueNaConversa(sp.GetRequiredService<IConversaRepository>()));
-
         await ProcessarMensagemAsync(
             mensagem, estado, canais, outboxRepo, logRepo, eventoRepo, templateRepo, rotinaRepo, bloqueioRepo, renderer,
-            avisoNaoEntregue, db, ct);
+            db, ct);
     }
 
     /// <summary>
@@ -286,7 +238,6 @@ public sealed class NotificacoesDispatcherOrchestrator(
         IRotinaRepository rotinaRepo,
         IBloqueioNotificacaoRepository bloqueioRepo,
         IRendererTemplate renderer,
-        Lazy<AvisoNaoEntregueNaConversa> avisoNaoEntregue,
         EasyStockDbContext db,
         CancellationToken ct)
     {
@@ -294,13 +245,7 @@ public sealed class NotificacoesDispatcherOrchestrator(
         var canal = canais.FirstOrDefault(c => c.Canal == mensagem.Canal);
         var bloqueio = await ObterBloqueioAtivoAsync(mensagem, bloqueioRepo, ct);
         var evento = await eventoRepo.ObterAsync(mensagem.EmpresaId, mensagem.EventoId, ct);
-        if (evento is { Tipo: TipoEventoNotificacao.PedidoPagoConfirmado, RefEntidadeId: { } pedidoId }
-            && await db.Pedidos.AnyAsync(p => p.EmpresaId == mensagem.EmpresaId && p.Id == pedidoId
-                && p.Status == StatusPedidoMapper.Cancelado, ct))
-        {
-            mensagem.Suprimir("Pedido cancelado: confirmação de pagamento não enviada.");
-        }
-        else if (bloqueio is not null)
+        if (bloqueio is not null)
         {
             // Kill switch ativado depois do enfileiramento (campanha enfileirada inteira): segura o que já está no outbox.
             logger.LogWarning(
@@ -320,9 +265,6 @@ public sealed class NotificacoesDispatcherOrchestrator(
         {
             abriuFallback = await EnviarERegistrarAsync(
                 mensagem, estado, canal, logRepo, eventoRepo, templateRepo, rotinaRepo, renderer, db, ct);
-            if (!abriuFallback && mensagem.Status == StatusOutbox.Falhado && evento is not null
-                && estado.Resultado is { } resultado)
-                await RegistrarFalhaNaConversaAsync(avisoNaoEntregue, evento, mensagem, resultado, ct);
         }
 
         await PurgarPayloadSeForAUltimaAsync(mensagem, abriuFallback, outboxRepo, eventoRepo, ct);
@@ -453,26 +395,6 @@ public sealed class NotificacoesDispatcherOrchestrator(
                 return mensagem.Status == StatusOutbox.Falhado
                     && await TentarFallbackCanalAsync(mensagem, eventoRepo, templateRepo, rotinaRepo, renderer, db, ct);
             }
-        }
-    }
-
-    /// <summary>
-    /// #2875: a falha definitiva do aviso ao cliente, sem fallback de canal aberto, vira não entregue na conversa dele,
-    /// no mesmo commit do item. A falha do registro só vai ao log: o canal já respondeu, e deixá-la subir viraria o
-    /// envio que falhou em <c>Indeterminado</c>.
-    /// </summary>
-    private async Task RegistrarFalhaNaConversaAsync(
-        Lazy<AvisoNaoEntregueNaConversa> avisoNaoEntregue, EventoNotificacao evento, OutboxMensagemNotificacao mensagem,
-        ResultadoEnvio resultado, CancellationToken ct)
-    {
-        try
-        {
-            await avisoNaoEntregue.Value.RegistrarFalhaAsync(evento, mensagem, resultado, DateTime.UtcNow, ct);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Dispatcher: aviso {OutboxId} que falhou não foi registrado na conversa do cliente.",
-                mensagem.Id);
         }
     }
 

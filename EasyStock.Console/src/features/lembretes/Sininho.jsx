@@ -11,7 +11,7 @@ import {
   ORIGENS, chaveLembrete, descreverPrazo, encaixeNaJanela, novoLembrete, tempoDoItem, vencido,
 } from '../../dominio/lembrete'
 import { primeiroNome } from '../../dominio/mensagem'
-import { EVENTOS_DE_SOM, ROTULO_DO_SOM } from '../../dominio/automatico'
+import { EVENTOS_DE_SOM, ROTULO_DO_SOM } from '../../dominio/atencao'
 import { horaCurta } from '../../dominio/formato'
 import { ModalProgramarLembrete } from './ModalProgramarLembrete'
 import css from './lembretes.module.css'
@@ -38,7 +38,7 @@ const JANELA_SONS_RECENTES_MS = 6 * 60 * 60 * 1000
 
 // "Vanessa · há 12 min": só quando o lembrete não tem detalhe próprio (é o
 // caso do manual, que ela mesma escreveu). O automático guarda o detalhe
-// curto do glossário ("Agente passou para você", "Pedido 0184 sem
+// curto do glossário ("Conversa passou para você", "Pedido 0184 sem
 // pagamento"), que diz mais que nome e tempo sozinhos.
 function subtituloDoItem(lembrete, agora, conversas) {
   if (lembrete.detalhe) return lembrete.detalhe

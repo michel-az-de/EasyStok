@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
-import { SugestaoDeTexto } from '../../componentes/SugestaoDeTexto'
-import { useComplementoDeTexto } from '../../aplicacao/useComplementoDeTexto'
 import { Modal } from '../../componentes/Modal'
 import { moeda } from '../../dominio/formato'
 import { algumPassaDoLimite, erroDoLimite } from '../../componentes/limiteDoCampo'
@@ -122,7 +120,7 @@ export function ConfirmacaoPedidoCompartilhado({ comanda: c, janela, ocupado, er
   </Modal>
 }
 
-export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, salvar, confirmar, combinarFrete, encaminharEntrega, confirmarPedido, cardapio, podeDevolver, numeroComanda, nomeCliente }) {
+export function SelecaoCompartilhada({ comanda: c, ocupado, erro, salvar, confirmar, combinarFrete, encaminharEntrega, confirmarPedido, cardapio, podeDevolver, numeroComanda, nomeCliente }) {
   const [edicao, setEdicao] = useRascunhoDoAjuste('comanda-cliente:' + c.linkId)
   const [prato, setPrato] = useState('')
   const [frete, setFrete] = useState('')
@@ -134,11 +132,6 @@ export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, sa
     || edicao.rascunho.pedidoAtualizadoEm !== c.rascunho.pedidoAtualizadoEm || edicao.rascunho.pedidoId !== c.rascunho.pedidoId)
   const catalogo = cardapio.flatMap(p => p.porcoes?.length ? p.porcoes.map(v => produtoDaPorcao(p, v)) : [p])
   function editar(novo) { setEdicao({ revisao: edicao?.revisao ?? c.revisao, base: edicao?.base ?? c.rascunho, rascunho: novo }) }
-  const sugestao = useComplementoDeTexto({
-    texto: rascunho.observacoes ?? '', contexto: 'cozinha', conversaId,
-    ativo: Boolean(conversaId) && c.podeEditar && !ocupado,
-    aoCompletar: observacoes => editar({ ...rascunho, observacoes }),
-  })
   // #3506: digitação de uma quantidade. `antes` é o valor de antes de digitar; `texto` só existe enquanto o campo
   // não vale (vazio ou 0) e vence quando a quantidade muda por outro caminho.
   const [digitacao, setDigitacao] = useState(null)
@@ -263,12 +256,10 @@ export function SelecaoCompartilhada({ conversaId, comanda: c, ocupado, erro, sa
         <textarea value={rascunho.observacoes ?? ''} disabled={ocupado}
           aria-invalid={erroDoLimite(rascunho.observacoes, LIMITE_OBSERVACAO_PEDIDO) ? true : undefined}
           aria-describedby={erroDoLimite(rascunho.observacoes, LIMITE_OBSERVACAO_PEDIDO) ? `${c.linkId}-obs-pedido-limite` : undefined}
-          onChange={e => editar({ ...rascunho, observacoes: e.target.value })}
-          onFocus={sugestao.aoFocar} onBlur={sugestao.aoSair} onKeyDown={sugestao.aoTeclar} />
+          onChange={e => editar({ ...rascunho, observacoes: e.target.value })} />
       </label>
       {erroDoLimite(rascunho.observacoes, LIMITE_OBSERVACAO_PEDIDO) && <p id={`${c.linkId}-obs-pedido-limite`} className={campo.erro}>{erroDoLimite(rascunho.observacoes, LIMITE_OBSERVACAO_PEDIDO)}</p>}
       <AnuncioDoLimite limite={LIMITE_OBSERVACAO_PEDIDO} passou={Boolean(erroDoLimite(rascunho.observacoes, LIMITE_OBSERVACAO_PEDIDO))} />
-      <SugestaoDeTexto sugestao={sugestao} />
       </details>
       {!c.pedido && <details className={css.entregaDaSelecao} open={!janela || c.entregaACombinar || c.freteCombinado == null}>
       <summary>Entrega e horário{rotuloJanela && ` · ${rotuloJanela}`}</summary>

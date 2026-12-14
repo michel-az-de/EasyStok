@@ -30,7 +30,7 @@ namespace EasyStock.Application.UseCases.Storefront.Agendamento;
 ///
 /// <para>
 /// <strong>Prazo mínimo</strong> (S16, RN-21): com <c>PrazoMinimoMinutos</c>, janela cujo início seja antes
-/// de agora + prazo (fuso da loja) sai da lista. É o que o agente oferece ao cliente. Sem prazo (site) vale
+/// de agora + prazo (fuso da loja) sai da lista. É o que a comanda oferece ao cliente. Sem prazo (site) vale
 /// 0: a janela que já começou hoje não é oferecida (#1874).
 /// </para>
 /// </summary>

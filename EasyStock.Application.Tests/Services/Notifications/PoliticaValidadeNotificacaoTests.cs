@@ -16,13 +16,17 @@ public class PoliticaValidadeNotificacaoTests
             Prazos = new Dictionary<string, int>(sobrescritas ?? [], StringComparer.OrdinalIgnoreCase)
         }));
 
+    // O prazo de um tipo, lido pelo agrupamento que o dispatcher usa para expirar.
+    private static TimeSpan PrazoDe(PoliticaValidadeNotificacao politica, TipoEventoNotificacao tipo) =>
+        politica.PorPrazo().Single(g => g.Tipos.Contains(tipo)).Prazo;
+
     [Fact]
     public void Todo_tipo_tem_prazo_e_o_aviso_ao_cliente_e_mais_curto_que_o_padrao()
     {
         var politica = NovaPolitica();
 
         foreach (var tipo in Enum.GetValues<TipoEventoNotificacao>())
-            politica.PrazoDe(tipo).Should().BeGreaterThan(TimeSpan.Zero, $"{tipo} precisa de prazo");
+            PrazoDe(politica, tipo).Should().BeGreaterThan(TimeSpan.Zero, $"{tipo} precisa de prazo");
 
         TipoEventoNotificacao[] avisosAoCliente =
         [
@@ -31,7 +35,7 @@ public class PoliticaValidadeNotificacaoTests
             TipoEventoNotificacao.AvaliacaoSolicitada, TipoEventoNotificacao.ReembolsoEfetuado
         ];
         foreach (var tipo in avisosAoCliente)
-            politica.PrazoDe(tipo).Should().Be(TimeSpan.FromHours(2)).And.BeLessThan(PoliticaValidadeNotificacao.PrazoPadrao, $"{tipo}");
+            PrazoDe(politica, tipo).Should().Be(TimeSpan.FromHours(2)).And.BeLessThan(PoliticaValidadeNotificacao.PrazoPadrao, $"{tipo}");
     }
 
     [Theory]
@@ -44,7 +48,7 @@ public class PoliticaValidadeNotificacaoTests
     [InlineData(TipoEventoNotificacao.ProdutoVencendo, 24 * 60)]
     [InlineData(TipoEventoNotificacao.FaturaVencida, 24 * 60)]
     public void Prazos_iniciais_da_spec(TipoEventoNotificacao tipo, int minutos) =>
-        NovaPolitica().PrazoDe(tipo).Should().Be(TimeSpan.FromMinutes(minutos));
+        PrazoDe(NovaPolitica(), tipo).Should().Be(TimeSpan.FromMinutes(minutos));
 
     [Theory]
     [InlineData(TipoEventoNotificacao.IncidenteSistema, 2 * 60)]
@@ -53,7 +57,7 @@ public class PoliticaValidadeNotificacaoTests
     [InlineData(TipoEventoNotificacao.ConviteAcesso, 24 * 60)]
     [InlineData(TipoEventoNotificacao.ContatoAlterado, 30)]
     public void TiposDoCatalogoTemPrazoProprio(TipoEventoNotificacao tipo, int minutos) =>
-        NovaPolitica().PrazoDe(tipo).Should().Be(TimeSpan.FromMinutes(minutos));
+        PrazoDe(NovaPolitica(), tipo).Should().Be(TimeSpan.FromMinutes(minutos));
 
     [Fact]
     public void Configuracao_sobrescreve_o_prazo_do_tipo_em_minutos_e_ignora_valor_invalido()
@@ -66,9 +70,9 @@ public class PoliticaValidadeNotificacaoTests
             ["TipoQueNaoExiste"] = 10,        // desconhecido: ignorado
         });
 
-        politica.PrazoDe(TipoEventoNotificacao.ResetSenha).Should().Be(TimeSpan.FromMinutes(15));
-        politica.PrazoDe(TipoEventoNotificacao.PedidoEntregue).Should().Be(TimeSpan.FromMinutes(90));
-        politica.PrazoDe(TipoEventoNotificacao.ProdutoVencendo).Should().Be(PoliticaValidadeNotificacao.PrazoPadrao);
+        PrazoDe(politica, TipoEventoNotificacao.ResetSenha).Should().Be(TimeSpan.FromMinutes(15));
+        PrazoDe(politica, TipoEventoNotificacao.PedidoEntregue).Should().Be(TimeSpan.FromMinutes(90));
+        PrazoDe(politica, TipoEventoNotificacao.ProdutoVencendo).Should().Be(PoliticaValidadeNotificacao.PrazoPadrao);
     }
 
     [Fact]

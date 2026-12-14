@@ -51,7 +51,7 @@ public class RegistroChamadaIaLlmClientTests
 
         var devolvida = await Cliente().EnviarAsync(Requisicao());
 
-        devolvida.Should().BeSameAs(resposta, "sem preço para o modelo a resposta passa intacta, sem custo");
+        devolvida.Should().BeSameAs(resposta, "a resposta passa intacta");
         var c = _gravadas.Should().ContainSingle().Subject;
         c.EmpresaId.Should().Be(Empresa);
         c.Finalidade.Should().Be(FinalidadeIa.ResumoCliente);
@@ -66,9 +66,9 @@ public class RegistroChamadaIaLlmClientTests
     private const string ModeloComPreco = "claude-sonnet-5-20261101";
 
     [Fact]
-    public async Task ComPrecoGravaOCustoNaLinhaEDevolveOMesmoCustoAoTurno()
+    public async Task ComPrecoGravaOCustoNaLinhaEDevolveAMesmaResposta()
     {
-        // #3365 (D2): o custo nasce aqui, uma vez. Entrada + escrita de cache, como o turno fazia:
+        // #3365 (D2): entrada e escrita de cache pelo preço de entrada:
         // (180 + 1200) × 3 + 30 × 15 + 500 × 0,30, por milhão = 0,00474.
         var resposta = new RespostaLlm("end_turn", [new BlocoTextoLlm("ok")], 180, 30, 500, ModeloComPreco, 1200);
         _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(resposta);
@@ -76,75 +76,59 @@ public class RegistroChamadaIaLlmClientTests
         var devolvida = await Cliente().EnviarAsync(Requisicao(FinalidadeIa.Atendimento));
 
         _gravadas.Should().ContainSingle().Which.CustoUsd.Should().Be(0.00474m);
-        devolvida.CustoUsd.Should().Be(0.00474m);
-        devolvida.Should().Be(resposta with { CustoUsd = 0.00474m }, "só o custo muda na resposta");
+        devolvida.Should().BeSameAs(resposta);
     }
 
     [Fact]
     public async Task CustoSaiArredondadoEmSeisCasasComoALinha()
     {
-        // 7 tokens de cache lido × 0,30 / 1M = 0,0000021: a linha guarda 0,000002 e é esse o valor que o turno soma.
+        // 7 tokens de cache lido × 0,30 / 1M = 0,0000021: a linha guarda 0,000002.
         _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
             .Returns(new RespostaLlm("end_turn", [], 0, 0, 7, ModeloComPreco));
 
-        var devolvida = await Cliente().EnviarAsync(Requisicao(FinalidadeIa.Atendimento));
+        await Cliente().EnviarAsync(Requisicao(FinalidadeIa.Atendimento));
 
         _gravadas.Should().ContainSingle().Which.CustoUsd.Should().Be(0.000002m);
-        devolvida.CustoUsd.Should().Be(0.000002m);
     }
 
     [Fact]
-    public async Task ModeloSemPrecoDevolveCustoNuloENuncaZero()
+    public async Task ModeloSemPrecoGravaCustoNuloENuncaZero()
     {
         _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
             .Returns(new RespostaLlm("end_turn", [], 100, 20, 0, "modelo-que-ninguem-precificou"));
 
-        var devolvida = await Cliente().EnviarAsync(Requisicao(FinalidadeIa.Atendimento));
+        await Cliente().EnviarAsync(Requisicao(FinalidadeIa.Atendimento));
 
-        devolvida.CustoUsd.Should().BeNull("sem preço o painel não pode mostrar grátis");
-        _gravadas.Should().ContainSingle().Which.CustoUsd.Should().BeNull();
+        _gravadas.Should().ContainSingle().Which.CustoUsd.Should().BeNull("sem preço o painel não pode mostrar grátis");
     }
 
     [Fact]
-    public async Task FalhaAoGravarNaoAnulaOCustoDevolvidoAoTurno()
+    public async Task CustoQueALinhaRecusaPorTamanhoNaoDerrubaAResposta()
     {
-        _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
-            .Returns(new RespostaLlm("end_turn", [], 1_000_000, 0, 0, ModeloComPreco));
-        _registro.RegistrarAsync(Arg.Any<ChamadaIa>(), Arg.Any<CancellationToken>())
-            .Returns<Task>(_ => throw new InvalidOperationException("banco fora"));
-
-        var devolvida = await Cliente().EnviarAsync(Requisicao(FinalidadeIa.Atendimento));
-
-        devolvida.CustoUsd.Should().Be(3m, "o custo é do turno mesmo quando a linha se perde");
-    }
-
-    [Fact]
-    public async Task CustoQueALinhaRecusaPorTamanhoNaoDerrubaNemAnulaOCustoDoTurno()
-    {
-        // A linha recusa custo a partir de US$ 1.000.000 (numeric(12,6)); ela se perde em log, e o turno segue com o valor.
+        // A linha recusa custo a partir de US$ 1.000.000 (numeric(12,6)); ela se perde em log e a resposta segue.
         var tabela = new PrecosModelosAgenteOptions();
         tabela.Modelos["modelo-caro"] = new PrecoModeloAgente(2_000_000_000m, 0m, 0m);
-        _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
-            .Returns(new RespostaLlm("end_turn", [], 1_000_000, 0, 0, "modelo-caro"));
+        var resposta = new RespostaLlm("end_turn", [], 1_000_000, 0, 0, "modelo-caro");
+        _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(resposta);
         var cliente = new RegistroChamadaIaLlmClient(_interno, _registro, TimeProvider.System,
             NullLogger<RegistroChamadaIaLlmClient>.Instance, Options.Create(tabela));
 
         var devolvida = await cliente.EnviarAsync(Requisicao(FinalidadeIa.Atendimento));
 
         _gravadas.Should().BeEmpty();
-        devolvida.CustoUsd.Should().Be(2_000_000_000m);
+        devolvida.Should().BeSameAs(resposta);
     }
 
     [Fact]
-    public async Task SemEmpresaNaoGravaMasDevolveOCusto()
+    public async Task SemEmpresaNaoGravaEDevolveAResposta()
     {
-        _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
-            .Returns(new RespostaLlm("end_turn", [], 1_000_000, 0, 0, ModeloComPreco));
+        var resposta = new RespostaLlm("end_turn", [], 1_000_000, 0, 0, ModeloComPreco);
+        _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(resposta);
 
         var devolvida = await Cliente().EnviarAsync(Requisicao(empresa: Guid.Empty));
 
         _gravadas.Should().BeEmpty();
-        devolvida.CustoUsd.Should().Be(3m);
+        devolvida.Should().BeSameAs(resposta);
     }
 
     [Theory]
@@ -162,22 +146,6 @@ public class RegistroChamadaIaLlmClientTests
         var c = _gravadas.Should().ContainSingle().Subject;
         c.Desfecho.Should().Be(desfecho);
         c.TokensEntrada.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task ChamadaDoTurnoGravaOIdDoTurnoNoSucessoENaFalha()
-    {
-        // #3287 (R5): o caminho do .env também liga a chamada ao turno.
-        var turno = Guid.NewGuid();
-        _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
-            .Returns(_ => Task.FromResult(new RespostaLlm("end_turn", [new BlocoTextoLlm("ok")], 1, 1)),
-                _ => Task.FromException<RespostaLlm>(new HttpRequestException("fora", null, HttpStatusCode.BadGateway)));
-
-        await Cliente().EnviarAsync(Requisicao() with { TurnoAgenteId = turno });
-        await FluentActions.Awaiting(() => Cliente().EnviarAsync(Requisicao() with { TurnoAgenteId = turno }))
-            .Should().ThrowAsync<HttpRequestException>();
-
-        _gravadas.Should().HaveCount(2).And.OnlyContain(c => c.TurnoAgenteId == turno);
     }
 
     [Fact]
@@ -249,37 +217,17 @@ public class RegistroChamadaIaLlmClientTests
     }
 
     [Fact]
-    public async Task PrazoDoRegistroEstouradoNaoAnulaOCustoDevolvidoAoTurno()
-    {
-        // #3365 (D2): o aceite pede o custo do turno inteiro mesmo quando a linha se perde por prazo; aqui o modelo tem preço.
-        // 1.000 entrada x 3 + 100 saída x 15, por milhão = 0,0045.
-        _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
-            .Returns(new RespostaLlm("end_turn", [], 1_000, 100, 0, "claude-sonnet-5"));
-        _registro.RegistrarAsync(Arg.Any<ChamadaIa>(), Arg.Any<CancellationToken>())
-            .Returns(c => Task.Delay(Timeout.Infinite, c.Arg<CancellationToken>()));
-
-        var tarefa = new RegistroChamadaIaLlmClient(_interno, _registro, TimeProvider.System,
-            NullLogger<RegistroChamadaIaLlmClient>.Instance, Precos(), TimeSpan.FromMilliseconds(200)).EnviarAsync(Requisicao());
-        var venceu = await Task.WhenAny(tarefa, Task.Delay(TimeSpan.FromSeconds(10)));
-
-        venceu.Should().BeSameAs(tarefa);
-        (await tarefa).CustoUsd.Should().Be(0.0045m, "o prazo cancela só a gravação; o custo já estava calculado");
-        _gravadas.Should().ContainSingle().Which.CustoUsd.Should().Be(0.0045m, "a linha entregue ao registro leva o mesmo custo");
-    }
-
-    [Fact]
     public async Task CadaChamadaUsaOPrecoDoSeuModelo()
     {
-        // 1M entrada + 100 mil saída: sonnet 3 + 1,5 = 4,5; haiku 1 + 0,5 = 1,5. Cada resposta sai com o custo do seu modelo; a soma no turno é de GeracaoAgenteCustoTests.
+        // 1M entrada + 100 mil saída: sonnet 3 + 1,5 = 4,5; haiku 1 + 0,5 = 1,5.
         _interno.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(
             new RespostaLlm("end_turn", [], 1_000_000, 100_000, 0, "claude-sonnet-5"),
             new RespostaLlm("end_turn", [], 1_000_000, 100_000, 0, "claude-haiku-5"));
         var cliente = Cliente();
 
-        var primeira = await cliente.EnviarAsync(Requisicao());
-        var segunda = await cliente.EnviarAsync(Requisicao());
+        await cliente.EnviarAsync(Requisicao());
+        await cliente.EnviarAsync(Requisicao());
 
-        (primeira.CustoUsd, segunda.CustoUsd).Should().Be((4.5m, 1.5m));
         _gravadas.Select(c => c.CustoUsd).Should().Equal(4.5m, 1.5m);
     }
 

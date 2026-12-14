@@ -1,8 +1,8 @@
 // Horário de funcionamento da casa, configurável por dia da semana (pedido do
 // dono, 24/09/2026). Puro: nenhum import fora de `dominio`, "agora" sempre
-// chega por parâmetro (mesma regra de fronteira de `dominio/simulacoes.js`).
+// chega por parâmetro.
 
-import { diasDeCalendarioEntre, horaCurta, instanteNoFuso, partesNoFuso } from './formato.js'
+import { partesNoFuso } from './formato.js'
 
 export const DIAS_DA_SEMANA = [
   { chave: 'domingo', indice: 0, rotulo: 'Domingo' },
@@ -19,7 +19,7 @@ const diaPorIndice = (indice) => DIAS_DA_SEMANA[indice]
 // Chave do dia civil da loja (America/Sao_Paulo) em `agora`, nunca o do navegador (#2742).
 export const chaveDoDiaNaLoja = (agora) => diaPorIndice(partesNoFuso(agora).diaDaSemana).chave
 
-// Mesmo par que `HORARIO` tinha em `dominio/automacao.js` (8h-22h), agora
+// Padrão de 8h às 22h,
 // repetido por dia porque cada um pode mudar sozinho. Nenhum dia fechado por
 // padrão: quem quiser folga marca "fechado" na tela.
 export const FUNCIONAMENTO_PADRAO = Object.fromEntries(
@@ -61,9 +61,8 @@ export function dentroDoHorario(agora, funcionamento = FUNCIONAMENTO_PADRAO) {
 // chega em três valores. `null`/`undefined` é o padrão, ninguém tocou o
 // controle do topo, o horário sozinho decide. `true`/`false` é ela decidindo
 // na mão — fecha no meio do dia se a massa acabou, abre fora do horário se
-// quiser — e essa decisão nunca volta a seguir o relógio sozinha (mesma
-// regra de `dominio/automatico.js`: "a volta é decisão dela, nunca do
-// relógio").
+// quiser — e essa decisão nunca volta a seguir o relógio sozinha: a volta é decisão dela, nunca do
+// relógio.
 export function estaAberta(agora, { funcionamento = FUNCIONAMENTO_PADRAO, lojaAberta = null } = {}) {
   if (lojaAberta === true) return true
   if (lojaAberta === false) return false
@@ -103,34 +102,4 @@ export function minutosAbertos(inicioMs, fimMs, { funcionamento = FUNCIONAMENTO_
     instante = ate
   }
   return total
-}
-
-// Próxima abertura pelo HORÁRIO CONFIGURADO (ignora o estado manual da loja
-// de propósito: é o que a regra "Fora do horário" promete ao cliente, e o
-// dono pode abrir ou fechar na mão antes disso, mas o texto fala do
-// horário). Varre até 8 dias; `null` quando a semana inteira está fechada.
-export function proximaAbertura(agora, funcionamento = FUNCIONAMENTO_PADRAO) {
-  // #1600: dia da semana e hora de abrir são os da loja, como em `dentroDoHorario`.
-  const hoje = partesNoFuso(agora)
-  for (let offset = 0; offset <= 7; offset += 1) {
-    const dia = funcionamento[diaPorIndice((hoje.diaDaSemana + offset) % 7).chave]
-    if (!dia || dia.fechado || !dia.abre) continue
-    const [horas, minutos] = dia.abre.split(':').map(Number)
-    const abertura = instanteNoFuso({ ano: hoje.ano, mes: hoje.mes, dia: hoje.dia + offset, horas, minutos })
-    if (abertura > agora) return abertura
-  }
-  return null
-}
-
-// Texto curto para a regra "Fora do horário" (dono, 24/09: "a de fora do
-// horário diz quando abre"): "hoje às 20h", "amanhã às 8h" ou o dia por
-// extenso, sempre em pt-BR.
-export function descreverProximaAbertura(agora, funcionamento = FUNCIONAMENTO_PADRAO) {
-  const abertura = proximaAbertura(agora, funcionamento)
-  if (abertura == null) return 'ainda não temos o próximo horário configurado'
-  const diffDias = diasDeCalendarioEntre(agora, abertura)
-  const hora = horaCurta(abertura)
-  if (diffDias === 0) return `hoje às ${hora}`
-  if (diffDias === 1) return `amanhã às ${hora}`
-  return `${diaPorIndice(partesNoFuso(abertura).diaDaSemana).rotulo} às ${hora}`
 }

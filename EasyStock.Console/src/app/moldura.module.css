@@ -26,7 +26,7 @@
 /* Grupo de controles com prioridade. margin-left:auto empurra pro fim do
    topo, sempre à direita, sem precisar de um irmão espaçador antes dele. */
 .controles { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; margin-left: auto; }
-/* #3419: Cozinha e Respostas automáticas do topo do tablet são links com cara de botão. */
+/* #3419: Cozinha e Respostas prontas do topo do tablet são links com cara de botão. */
 .controles > a { text-decoration: none; }
 /* Estado da loja: um toque, sempre visível no topo (pedido do dono, 24/09/2026).
    #2232 (L1): "Loja aberta"/"Loja fechada" por escrito, com o ponto de estado. A cor do ponto
@@ -45,11 +45,8 @@
 .topoFechada .lojaPonto { background: var(--erro); }
 .lojaTexto { white-space: nowrap; }
 
-/* Automáticas (#2232, L3): o estado vem escrito. Desktop: "Automáticas · ligadas" numa linha.
-   Celular (regra mais abaixo): "Auto" sobre "ligadas", em duas linhas curtas. */
-.autoTexto { display: inline-flex; align-items: baseline; gap: var(--e-1); }
-.autoEstado { font-weight: 400; color: var(--tinta-2); }
-.autoEstado::before { content: '·'; margin-right: var(--e-1); }
+/* Celular (regra mais abaixo): "Auto" sobre "ligadas", em duas linhas curtas. */
+.respostaTexto { display: inline-flex; align-items: baseline; gap: var(--e-1); }
 
 /* Palco: nas três colunas, os painéis flutuam sobre o fundo com raio de
    painel e sombra curta; o vão entre eles é a própria alça de largura. */
@@ -130,42 +127,13 @@
 .conteudoGaveta { flex: 1; min-height: 0; overflow: hidden; }
 @keyframes gavetaEntra { from { transform: translateX(100%); } to { transform: none; } }
 .espaco { margin-left: auto; }
-/* Abaixo de 1024 px o topo já está compacto no JSX, com Lembretes e Automáticas
-   visíveis e o resto no menu Mais. Aqui a assinatura sai, para os controles
+/* Abaixo de 1024 px o topo já está compacto no JSX, com Lembretes e Respostas prontas
+visíveis e o resto no menu Mais. Aqui a assinatura sai, para os controles
    caberem na MESMA linha da marca. */
 /* Celular: gap mais apertado, o resto do topo já empurra sozinho pra direita. */
 @media (max-width: 759px) {
   .topo { gap: var(--e-1); padding-inline: var(--e-2); }
 }
-/* Botão "Simular" (seção 7 da direção visual): fixo no canto inferior
-   esquerdo, sempre por cima do resto da tela, nos três arranjos. Pílula de
-   vidro flutuante, discreta até alguém passar o mouse. */
-.botaoSimular {
-  position: fixed; left: var(--e-5); bottom: var(--e-5); z-index: 30;
-  border-radius: var(--r-pilula) !important;
-  background: var(--vidro) !important; -webkit-backdrop-filter: var(--desfoque); backdrop-filter: var(--desfoque);
-  border: 0 !important; box-shadow: var(--sombra-media);
-}
-/* Tablet e celular têm rodapé (botão da Ficha ou barra de abas): a pílula
-   sobe para cima dele em vez de cobrir o botão. */
-.app:has(> footer) .botaoSimular,
-.app:has(> nav) .botaoSimular { bottom: calc(var(--toque) + var(--e-5) + env(safe-area-inset-bottom, 0px)); left: var(--e-4); }
-/* #3384 (r4 P1-1): no tablet o botão "Ficha de X" fica no canto esquerdo do rodapé e a pílula caía em cima dele
-   (a crítica r4 achou que não havia ficha a 1024); no canto direito ela caía no gatilho do Assistente. Fica no rodapé, ao lado. */
-.rodape > .botaoSimular { position: static; }
-/* #3392 (r10, H8): no tablet a pílula mora no pé da fila, no fluxo da coluna; vazia (Simular escondido), não ocupa. */
-.peDaFila { flex-shrink: 0; display: flex; padding: var(--e-2) var(--e-4); }
-.peDaFila:empty { display: none; }
-.peDaFila > .botaoSimular { position: static; }
-/* #3419: no pé da fila a pílula é um botão do fluxo, sem o vidro de quem flutua sobre a tela. */
-.peDaFila > .botaoSimular { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-/* Com a pílula fixa na tela (celular; no tablet e no desktop ela mora no pé da fila), a fila ganha folga no fim para a última linha rolar para fora dela. */
-.app:has(> .botaoSimular) { --folga-rolagem: calc(var(--e-3) + var(--e-5) + var(--toque)); }
-/* Celular: a pílula só aparece na aba Balcão; na conversa e na ficha ela
-   caía em cima do Enviar. F2 continua abrindo de qualquer aba. */
-/* #3419: só a pílula solta do celular (filha da moldura); a do pé da fila do desktop segue à vista. */
-.app:has(> nav):not(:has(#painel-da-aba[aria-labelledby='aba-balcao'])) > .botaoSimular { display: none; }
-.botaoSimular[aria-pressed='true'] { color: var(--marca); border-color: color-mix(in srgb, var(--marca) 45%, transparent) !important; }
 
 /* --- Trilho lateral do desktop (rodada 6c) ---------------------------------
    Navegação de app: selo da casa no alto, itens com ícone de 22 px e rótulo
@@ -177,8 +145,6 @@
 /* #3419: no desktop o topo dos comandos do Atendimento fica sobre o palco, ao lado do trilho. O cardápio lateral começa
    abaixo dele, como a coluna do palco (a comanda e o prato ficam na mesma origem vertical). */
 :global(html):has(.colunaDoPalco > header) { --topo-do-palco: var(--altura-regiao); }
-/* Selo de contagem num item do trilho (Respostas automáticas ligadas), sobre o canto do ícone. */
-.contaTrilho { position: absolute; top: 2px; left: calc(50% + 12px); box-shadow: 0 0 0 2px var(--fundo); white-space: nowrap; }
 .colunaDoPalco { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .nomeDoLugar { margin: 0; font-size: var(--t-titulo); font-weight: 700; color: var(--tinta); white-space: nowrap; }
 /* Controles compactos do Balcão. */
@@ -209,8 +175,8 @@
   .controles { flex-basis: 100%; justify-content: space-between; margin-left: 0; }
 }
 
-/* Achado 6, P3 (banca 10): "Automáticas" não pode virar só ícone+número no
-   celular (achado: uma pista a menos pra quem já não achou onde enviar).
+/* Achado 6, P3 (banca 10): "Respostas prontas" não pode virar só ícone no
+celular (achado: uma pista a menos pra quem já não achou onde enviar).
    `.rotuloCurto` tem font-size próprio, então sobrevive ao `font-size: 0` do
    botão acima mesmo em cascata. */
 .rotuloCurto { display: none; }
@@ -219,14 +185,13 @@
   .rotuloCurto { display: inline; font-size: var(--t-micro); }
 }
 /* #3392 (r10, H8): a 1024 o topo quebrava em duas linhas (120 px) e roubava a altura das mensagens. No tablet ele fica numa
-   linha: vãos menores e o rótulo curto "Auto" do celular (o nome inteiro segue no nome acessível). */
+   linha: vãos menores e o rótulo curto "Respostas" (o nome inteiro segue no nome acessível). */
 @media (min-width: 760px) and (max-width: 1179px) {
   .topo { flex-wrap: nowrap; gap: var(--e-3); }
   .controles { flex-wrap: nowrap; gap: var(--e-1); }
-  .automaticas .rotuloLongo { display: none; }
-  .automaticas .rotuloCurto { display: inline; }
+  .respostas .rotuloLongo { display: none; }
+  .respostas .rotuloCurto { display: inline; }
 }
-
 
 /* Rodada 6d (banca estética, itens 13, 15 e 12). */
 /* 13: as três colunas com a mesma faixa de título (--altura-regiao: 48 px no desktop, 64 px no toque), e ícone antes. */
@@ -239,17 +204,13 @@
    opacidade anima, para não criar contexto de empilhamento que prenda o Enviar fixo. */
 .palco > [role='tabpanel'] > [data-painel-mobile] > * { animation: global(esmaecer) var(--dur-media) var(--ease-saida) backwards; }
 
-/* Celular (#2232, L1 e L3): o texto da loja e o estado das automáticas quebram em duas linhas curtas
-   ("Loja" sobre "aberta"; "Auto" sobre "ligadas") para a linha de cima caber em 390 px com o "Mais"
+/* Celular (#2232, L1): o texto da loja quebra em duas linhas curtas
+("Loja" sobre "aberta") para a linha de cima caber em 390 px com o "Mais"
    dentro da tela. O alvo de toque segue com --toque de altura. */
 @media (max-width: 759px) {
   .controleLoja { gap: var(--e-1); padding: 0 var(--e-1); font-size: var(--t-micro); }
   /* Duas linhas ("Loja" sobre "fechada"): numa só o menu ⋮ sai da tela a 390 px, e o texto curto sem "Loja"
      foi recusado na #2232 (L1). */
   .lojaTexto { width: min-content; white-space: normal; }
-  .automaticas > svg { display: none; }
-  .autoTexto { display: grid; justify-items: start; gap: 0; line-height: var(--lh-compacto); }
-  .autoEstado::before { content: none; }
-  .autoEstado { font-size: var(--t-micro); white-space: nowrap; }
 }
 

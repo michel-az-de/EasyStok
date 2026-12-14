@@ -1,6 +1,7 @@
 // Impressão automática do canhoto (#2096): o PC da cozinha imprime sozinho cada pedido que entra
 // na fila de impressão da API (S20). Aqui só as regras puras; o laço mora em
 // `aplicacao/useImpressaoAutomatica.js` e o papel em `componentes/htmlNoNavegador.js`.
+
 import { horaCurta } from './formato.js'
 
 // Uma aba só imprime: as outras esperam este nome na Locks API.

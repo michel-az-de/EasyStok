@@ -38,7 +38,7 @@ public class CobrancaPedidoJobTests
     }
 
     /// <summary>
-    /// #2992: quem desistiu do pedido na conversa assumida não recebe link novo nem aviso de link vencido. O
+    /// #2992: quem desistiu do pedido na conversa não recebe link novo nem aviso de link vencido. O
     /// pedido segue aguardando pagamento sem cancelamento automático, e a equipe já foi avisada da desistência.
     /// </summary>
     [Theory]
@@ -50,7 +50,6 @@ public class CobrancaPedidoJobTests
         f.Relogio.Agora = CobrancaPedidoFixture.Agora.AddMinutes(31);
         var conversa = Conversa.Abrir(f.EmpresaId, "5511999990001", f.Relogio.Agora.AddMinutes(-5));
         conversa.RegistrarEntrada(f.Relogio.Agora.AddMinutes(-5));
-        conversa.Assumir(f.Relogio.Agora.AddMinutes(-4), Guid.NewGuid());
         conversa.DefinirPedidoEmAndamento(f.Pedido.Id);
         conversa.MarcarClienteDesistiuDoPedido(f.Pedido.Id);
         f.ConversaRepo.ObterPorIdAsync(f.EmpresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);

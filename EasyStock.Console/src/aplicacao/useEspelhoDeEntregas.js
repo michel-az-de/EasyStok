@@ -52,7 +52,7 @@ export function useEspelhoDeEntregas() {
     ...criarAcoesEntregas(despachar),
     ...criarAcoesIntegracoes(despachar),
     avancarEsteira: (id, passo, agora, entregador) => despachar({
-      tipo: acao.AVANCAR_ESTEIRA, id, passo, agora, entregador, mensagemId: novoId(), posEntregaId: novoId(),
+      tipo: acao.AVANCAR_ESTEIRA, id, passo, agora, entregador, mensagemId: novoId(),
     }),
     cancelarPedido: (id, texto, agora) => despachar({
       tipo: acao.CANCELAR_PEDIDO, id, texto, agora, mensagemId: novoId(),

@@ -26,9 +26,9 @@ if (!origem) {
 }
 
 const MENSAGEM = 'Conversa com Bia, atendida por Carla. Confirme para continuar.'
-const conversa = (situacao) => ({
-  id: 'conv-bia', contatoNome: 'Bia Souza', contatoIdExterno: '5511999990001', clienteId: null, canal: 'WhatsApp', situacao,
-  assumidaPorUsuarioId: situacao === 'Assumida' ? 'tatiana' : null, assumidaPorNome: situacao === 'Assumida' ? 'Atendente de teste' : null,
+const conversa = (deOutra) => ({
+  id: 'conv-bia', contatoNome: 'Bia Souza', contatoIdExterno: '5511999990001', clienteId: null, canal: 'WhatsApp', situacao: 'Assumida',
+  assumidaPorUsuarioId: deOutra ? 'tatiana' : null, assumidaPorNome: deOutra ? 'Atendente de teste' : null,
   ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: 'Oi', dentroDaJanela: true,
 })
 
@@ -42,7 +42,7 @@ if (servidor) { // aquece o Vite próprio: a primeira página pré-empacota as d
 }
 const erros = []
 
-async function preparar(situacao) {
+async function preparar(deOutra) {
   const chamadas = []
   const nativos = []
   const contexto = await navegador.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
@@ -62,7 +62,7 @@ async function preparar(situacao) {
     }
     if (req.method() === 'POST' && path.endsWith('/marcar-lida')) return ok(null)
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { atenderConversas: true } })
-    if (path === '/api/atendimento/conversas') return ok([conversa(situacao)])
+    if (path === '/api/atendimento/conversas') return ok([conversa(deOutra)])
     if (path.endsWith('/mensagens')) return ok([])
     if (path.endsWith('/pedido')) return ok(null)
     if (path.endsWith('/dossie')) return ok({ cliente: null, enderecos: [], totalPedidos: 0, notas: [], tags: [] })
@@ -93,13 +93,13 @@ async function perguntaAberta(page, nativos) {
 
 const casos = {
   assumir: {
-    situacao: 'Automatica',
+    deOutra: false,
     abrir: (page) => page.getByRole('button', { name: 'Assumir conversa' }),
     disparar: (botao) => botao.click(),
     caminho: '/assumir',
   },
   responder: {
-    situacao: 'Assumida',
+    deOutra: true,
     abrir: (page) => page.getByRole('textbox', { name: 'Mensagem para o cliente' }),
     disparar: async (campo) => { await campo.fill('Posso ajudar?'); await campo.press('Enter') },
     caminho: '/mensagens',
@@ -110,7 +110,7 @@ try {
   for (const [nome, caso] of Object.entries(casos)) {
     // Cancelar, Esc e Confirmar, cada um numa conversa nova.
     for (const saida of ['cancelar', 'esc', 'confirmar']) {
-      const { contexto, page, chamadas, nativos } = await preparar(caso.situacao)
+      const { contexto, page, chamadas, nativos } = await preparar(caso.deOutra)
       const origemDoFoco = caso.abrir(page)
       await origemDoFoco.waitFor()
       await caso.disparar(origemDoFoco)
@@ -138,7 +138,7 @@ try {
   }
   // Desmontar a tela com a pergunta aberta recusa: a ação rejeita com CONFIRMACAO_RECUSADA, não fica pendurada.
   {
-    const { contexto, page, chamadas, nativos } = await preparar('Automatica')
+    const { contexto, page, chamadas, nativos } = await preparar(false)
     await page.evaluate(async () => {
       const api = await import('/src/infra/api/conversasApi.js')
       window.__acao = api.assumir('conv-bia').then(() => 'resolveu', (e) => `rejeitou:${e?.codigo}`)

@@ -23,10 +23,9 @@ registerHooks({
 const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const acao = await import('../src/aplicacao/acoes.js')
 const {
-  historicoElegivelParaFidelidade, novoCupom, pontosGanhos, pontosGanhosNoPedido,
+  historicoElegivelParaFidelidade, novoCupom, pontosGanhos,
   saldoDePontos, totalComDesconto, validarCupom, valorDoDesconto,
 } = await import('../src/dominio/fidelidade.js')
-const { REGRAS_PADRAO } = await import('../src/dominio/automacao.js')
 const { diferencaAposPagamento } = await import('../src/dominio/pagamento.js')
 
 let passou = 0
@@ -116,11 +115,6 @@ confere('domínio: pedido AO VIVO estornado sai da conta de fidelidade (pagament
   assert.equal(historicoElegivelParaFidelidade(historico, vivoIntacto).length, 1)
 })
 
-confere('domínio: pontos ganhos por pedido isolado só existem na regra "valor" (RN-40, mensagem transacional)', () => {
-  assert.equal(pontosGanhosNoPedido(85, { tipo: 'valor', valorPorPonto: 10, pontosPorFaixa: 1 }), 8)
-  assert.equal(pontosGanhosNoPedido(85, { tipo: 'pedidos', pedidosPorPonto: 5, pontosPorPedidos: 20 }), 0)
-})
-
 // --- Reducer -------------------------------------------------------------------
 
 const conversaBase = () => ({
@@ -129,7 +123,7 @@ const conversaBase = () => ({
   pedido: {
     numero: '2026-0001', estado: 'aguardando', janela: 'j3', entregador: null,
     itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '', acrescimo: false, entrouEm: null }],
-    agradecimentoEnviado: false, pagamentos: [],
+    pagamentos: [],
   },
 })
 
@@ -140,7 +134,7 @@ const cardapio = [{ sku: 'LAS-CLA', nome: 'Lasanha clássica', preco: 85 }]
 // pronto de fábrica.
 function estadoComCupom(cupons = []) {
   const base = estadoInicial({
-    conversas: [conversaBase()], catalogo: { janelas: [], cardapio }, regras: REGRAS_PADRAO, modoAgente: 'sugerir',
+    conversas: [conversaBase()], catalogo: { janelas: [], cardapio }, 
   })
   return { ...base, fidelidade: { ...base.fidelidade, cupons, recompensas: [], sorteios: [] } }
 }
@@ -286,30 +280,6 @@ confere('reducer: resgatar recompensa de sorteio grava participante com número 
 
 // --- Integração: pagamento confirmado avisa pontos na MESMA mensagem (RN-40) --
 
-confere('reducer: CONFIRMAR_PAGAMENTO soma a linha de pontos na mensagem automática já existente', () => {
-  const conversa = {
-    ...conversaBase(),
-    pedido: {
-      ...conversaBase().pedido,
-      estado: 'aguardando',
-      cobranca: {
-        id: 'cb1', meio: 'pix', valor: 85, valorPago: null, pagaEm: null, liberadaEm: null, estornadaEm: null,
-      },
-    },
-  }
-  const inicio = estadoInicial({
-    conversas: [conversa], catalogo: { janelas: [], cardapio }, regras: REGRAS_PADRAO, modoAgente: 'sugerir',
-  })
-  const depois = reducer(inicio, {
-    tipo: acao.CONFIRMAR_PAGAMENTO, id: 'c1', agora: AGORA, mensagemId: 'msg-pag',
-  })
-  const mensagem = depois.conversas[0].mensagens.find((m) => m.id === 'msg-pag')
-  assert.ok(mensagem, 'a mensagem de recibo saiu')
-  assert.match(mensagem.texto, /ganhou 8 pontos de fidelidade/)
-  // RN-40: nenhuma mensagem NOVA além da que já existia (recibo + a de
-  // conversão de lead, que não se aplica aqui).
-  assert.equal(depois.conversas[0].mensagens.length, 1)
-})
 
 confere('reducer: pedido com cupom pago por inteiro NÃO gera "item novo depois do pagamento" fantasma', () => {
   // Achado ao validar na tela (registro 107): sem descontar `valorDesconto`

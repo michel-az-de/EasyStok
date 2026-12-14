@@ -46,7 +46,7 @@ function ModalPesquisaReceita({ nome, aoAplicar, aoFechar }) {
     {resultado && <Botao variante="primario" onClick={() => aoAplicar(resultado)}>Aplicar ao rascunho</Botao>}
   </>}>
     <form id={formId} onSubmit={pesquisar}><CampoTexto rotulo="Nome para pesquisar" value={termo} limite={100} disabled={ocupado} onChange={(e) => { setTermo(e.target.value); setResultado(null) }} /></form>
-    <p>O Assistente pesquisa no Livro de receitas do Wikilivros. Aplicar substitui os insumos do rascunho; a receita só é gravada em Salvar receita.</p>
+    <p>A IA pesquisa no Livro de receitas do Wikilivros. Aplicar substitui os insumos do rascunho; a receita só é gravada em Salvar receita.</p>
     {erro && <p role="alert">{erro}</p>}
     {resultado && <section aria-label="Receita sugerida">
       <p>Rendimento: {resultado.rendimento == null ? 'não informado pela fonte' : `${resultado.rendimento} ${resultado.unidadeRendimento ?? '(unidade a conferir)'}`}</p>

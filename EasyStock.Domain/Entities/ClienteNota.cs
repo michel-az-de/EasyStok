@@ -2,9 +2,7 @@ namespace EasyStock.Domain.Entities
 {
     /// <summary>
     /// Nota interna datada sobre o cliente (S24), opcionalmente presa a um pedido ou a uma mensagem.
-    /// É da equipe: <b>nunca</b> é projetada para o cliente. Só chega ao agente pelo dossiê, marcada
-    /// <c>[interno]</c> (S06); o teste de arquitetura <c>NotaInternaNaoVazaParaStorefront</c> barra a
-    /// leitura de <see cref="Texto"/> no storefront e nas ferramentas do agente.
+    /// É da equipe: <b>nunca</b> é projetada para o cliente. O teste de arquitetura <c>NotaInternaNaoVazaParaStorefront</c> barra a leitura de <see cref="Texto"/> no storefront.
     /// </summary>
     public class ClienteNota
     {
@@ -18,7 +16,7 @@ namespace EasyStock.Domain.Entities
         public Guid? PedidoId { get; private set; }
         public Guid? MensagemId { get; private set; }
 
-        /// <summary>Quem escreveu: nome do usuário do console, ou <c>agente</c>.</summary>
+        /// <summary>Quem escreveu: nome do usuário do console (nota antiga pode trazer <c>agente</c>).</summary>
         public string Autor { get; private set; } = null!;
 
         public DateTime CriadoEm { get; private set; }

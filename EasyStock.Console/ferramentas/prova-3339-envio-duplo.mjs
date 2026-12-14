@@ -30,7 +30,7 @@ const confere = async (descricao, fn) => {
 const navegador = await chromium.launch({ headless: true })
 const TEXTO = 'Teste dbl 3339'
 
-// Abre a conversa da demonstração com o motivo pedido (atendida pelo Assistente), assume e digita o texto.
+// Abre a conversa da demonstração com o motivo pedido (sem responsável), assume e digita o texto.
 async function abrirComTexto(motivo) {
   const contexto = await navegador.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', reducedMotion: 'reduce' })
   // Conta os pedidos de microfone sem abrir microfone nenhum: a prova só precisa saber se o gesto chegou até ali.

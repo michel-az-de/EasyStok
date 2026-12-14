@@ -9,7 +9,6 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -45,7 +44,7 @@ public sealed class TrocaDeLojaDoAparelhoOutraEmpresaTests : IDisposable
         {
             Id = "aparelho-centro", ApiKeyHash = "h", EmpresaId = _empresa, LojaId = _lojaDoAparelho
         };
-        _controller = new DevicePairingController(_db, usuario, new ConfigurationBuilder().Build(),
+        _controller = new DevicePairingController(_db, usuario,
             NullLogger<DevicePairingController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = http }

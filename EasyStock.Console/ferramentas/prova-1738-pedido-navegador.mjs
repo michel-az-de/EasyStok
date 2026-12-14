@@ -31,10 +31,6 @@ const context = await browser.newContext({ viewport: { width: 1280, height: 720 
 await context.addInitScript(({ empresa, usuario }) => {
   sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Empresa de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } }))
-  // #3221: a sugestão proativa do Assistente faz POST .../sugestao sozinha, 1,2 s depois de a conversa parar. Em
-  // máquina lenta a espera vencia no meio da prova e a asserção de escrita via esse POST. A prova é do pedido:
-  // a preferência do complemento fica desligada, e nenhuma escrita além de marcar-lida passa.
-  localStorage.setItem(`easystok.complementoTab.v1:${encodeURIComponent(empresa)}:${encodeURIComponent(usuario)}`, 'false')
 }, { empresa, usuario })
 const chamadas = [], erros = []
 let pedidoCriado = false

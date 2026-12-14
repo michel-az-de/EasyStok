@@ -49,13 +49,6 @@ public class CanhotoPedidoClienteTests
     }
 
     [Fact]
-    public void Legenda_NaoSePassaPeloResumoQuePedeOk()
-    {
-        var pedidoId = Guid.NewGuid();
-        ResumoPedidoAtendimento.EhResumo(CanhotoPedidoCliente.Legenda(pedidoId), pedidoId).Should().BeFalse();
-    }
-
-    [Fact]
     public async Task EmPreparo_ComCobrancaNaEntrega_EnviaSemPago()
     {
         var c = new Cenario();

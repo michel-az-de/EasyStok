@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-// Prova da #3322 (WCAG 2.5.7): a largura do Assistente e do Cardápio muda sem arrastar. Um botão "Largura" na barra
+// Prova da #3322 (WCAG 2.5.7): a largura do Cardápio muda sem arrastar. Um botão "Largura" na barra
 // de cada painel abre um controle deslizante, como o da Disposição, que chama a mesma função da alça.
 import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -35,8 +35,8 @@ const { AjusteLargura, PainelLargura } = await import('../src/componentes/Ajuste
 const html = (componente, props) => renderToStaticMarkup(createElement(componente, props))
 
 await caso('o botão fechado diz o que ajusta e que abre um diálogo', () => {
-  const h = html(AjusteLargura, { nome: 'do assistente', valor: 400, min: 320, max: 640, padrao: 420, aoMudar() {} })
-  assert.match(h, /aria-label="Largura do assistente"/)
+  const h = html(AjusteLargura, { nome: 'do painel', valor: 400, min: 320, max: 640, padrao: 420, aoMudar() {} })
+  assert.match(h, /aria-label="Largura do painel"/)
   assert.match(h, /aria-expanded="false"/)
   assert.match(h, /aria-haspopup="dialog"/)
 })
@@ -52,13 +52,5 @@ await caso('o painel tem controle deslizante com os limites da alça e o valor a
   assert.match(h, />Restaurar largura</)
 })
 
-await caso('Assistente e Cardápio usam o botão com a mesma função da alça', () => {
-  const assistente = fonte('features/assistente/BalaoAssistente.jsx')
-  const cardapio = fonte('features/cardapio/PainelCardapio.jsx')
-  assert.match(assistente, /<AjusteLargura[\s\S]*?nome="do assistente"[\s\S]*?aoMudar=\{mudarLargura\}/)
-  assert.match(assistente, /<AlcaLargura[\s\S]*?aoMudar=\{mudarLargura\}/)
-  assert.match(cardapio, /<AjusteLargura[\s\S]*?nome="do cardápio"[\s\S]*?aoMudar=\{aoRedimensionar\}/)
-  assert.match(cardapio, /<AlcaLargura[\s\S]*?aoMudar=\{aoRedimensionar\}/)
-})
 
 fim()

@@ -33,7 +33,7 @@ public class CardapioConversaControllerTests
     public CardapioConversaControllerTests()
     {
         var linkService = new LinkCardapioConversaService(_links,
-            new SaudacaoAtendimento(Substitute.For<IStorefrontRepository>(), new ConfigurationBuilder().Build()));
+            Substitute.For<IStorefrontRepository>(), new ConfigurationBuilder().Build());
         // Criar pedido e cobrar não são alcançados: o token é recusado antes.
         var useCase = new CriarPedidoPeloCardapioConversaUseCase(
             linkService, Substitute.For<ITenantContextAccessor>(), Substitute.For<IConversaRepository>(),

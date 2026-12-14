@@ -368,7 +368,7 @@ public class ItensDoCardapioComandaUseCaseTests
             MexerNovidade: true, NovidadeAte: new DateOnly(2026, 10, 20)));
 
         criado.Should().NotBeNull();
-        criado!.EmValidacao.Should().BeTrue("RN-15: o agente não oferece até ela confirmar");
+        criado!.EmValidacao.Should().BeTrue("RN-15: nasce em validação até ela confirmar");
         criado.NovidadeAte.Should().Be(new DateOnly(2026, 10, 20));
 
         await Sut().ConfirmarValidacaoAsync(EmpresaId, r.ItemId);

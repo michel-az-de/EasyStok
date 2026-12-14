@@ -3,7 +3,7 @@
 // decide o que precisa dela é `motivoDePrecisar` (o mesmo do Balcão) e quem
 // decide atraso e passo é `dominio/cozinha.js` (o mesmo da fila da Cozinha).
 // Com extensão nos imports: a prova carrega este arquivo direto pelo Node.
-import { motivoDePrecisar } from './automatico.js'
+import { motivoDePrecisar } from './atencao.js'
 import { cargaDaLista } from './cargaDaLista.js'
 import { conversaEncerrada, estaBloqueada, ordenarBalcao } from './conversa.js'
 import { pedidosNaCozinha, situacaoDoCartao } from './cozinha.js'
@@ -46,15 +46,15 @@ export function avisoDeResponder(leitura) {
 }
 
 export function filasDoAgora(conversas, agora, {
-  automaticoPausado = {}, aberta = true, janelas = [], expediente = null,
+  assumidas = {}, aberta = true, janelas = [], expediente = null,
 } = {}) {
   const vivas = (conversas ?? []).filter((c) => !conversaEncerrada(c) && !estaBloqueada(c))
   const motivos = new Map(vivas.map((c) => [
-    c.id, motivoDePrecisar(c, agora, automaticoPausado[c.id] ?? false, aberta, janelas, expediente),
+    c.id, motivoDePrecisar(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente),
   ]))
   // #1611: mesma ordem de urgência do Balcão, para os primeiros itens serem os de maior espera.
   const responder = ordenarBalcao(vivas.filter((c) => motivos.get(c.id)), agora, {
-    automaticoPausado, janelas, aberta, expediente, aba: 'precisa',
+    assumidas, janelas, aberta, expediente, aba: 'precisa',
   }).map((c) => {
     const motivo = motivos.get(c.id)
     return { id: c.id, nome: c.nome, rotulo: motivo.rotulo, texto: motivo.texto, tom: motivo.tom }

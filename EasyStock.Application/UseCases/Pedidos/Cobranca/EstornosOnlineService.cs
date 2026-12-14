@@ -4,9 +4,7 @@ using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Pedidos;
-using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Ports.Output.Atendimento;
-using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
@@ -14,7 +12,7 @@ namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnlineRepository repo,
     ICobrancaPedidoRepository cobrancas, IMercadoPagoClient mp, ICaixaRepository caixa, IUnitOfWork uow,
     ITenantContextAccessor tenant, TimeProvider relogio, SaldoFinanceiroPedido? saldos = null,
-    AvisoStatusPedidoCliente? avisoCliente = null, IOperacaoEventPublisher? eventos = null,
+    IOperacaoEventPublisher? eventos = null,
     EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null,
     EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix? remocaoPix = null) : IEstornosOnlineService
 {
@@ -215,10 +213,6 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 {
                     atual.Situacao = PedidoEstornoOnline.Recusado;
                     atual.Detalhe = "Estorno recusado pelo Mercado Pago. Nenhuma saída foi registrada.";
-                    if (avisoCliente is not null)
-                        await avisoCliente.EnfileirarAsync(TipoEventoNotificacao.ComandaAtualizada, atual.EmpresaId,
-                            atual.PedidoId, $"estorno:{atual.Id:N}:recusado", token,
-                            mensagem: $"A devolução de {atual.Valor.ToString("C", Cultura.PtBr)} foi recusada pelo Mercado Pago. Nenhum valor foi registrado como devolvido nesta solicitação. Fale com o atendimento para conferir o acerto.");
                 }
                 else atual.Detalhe = "O Mercado Pago ainda não confirmou a devolução. Confira esta solicitação novamente.";
             }
@@ -235,10 +229,6 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             atual.Detalhe = detalhe;
             if (recusado) atual.Situacao = PedidoEstornoOnline.Recusado;
             await repo.AtualizarAsync(atual, token);
-            if (recusado && avisoCliente is not null)
-                await avisoCliente.EnfileirarAsync(TipoEventoNotificacao.ComandaAtualizada, atual.EmpresaId,
-                    atual.PedidoId, $"estorno:{atual.Id:N}:recusado", token,
-                    mensagem: $"A devolução de {atual.Valor.ToString("C", Cultura.PtBr)} foi recusada. Nenhuma devolução foi confirmada. Fale com o atendimento.");
             return atual;
         }, ct, operacao.UsuarioId);
         await AvisarAtualizacaoAsync(resultado.EmpresaId, resultado.PedidoId, ct);
@@ -341,10 +331,6 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             Tipo = "devolucao_online", OcorridoEm = Agora, UsuarioId = estorno.UsuarioId, UsuarioNome = estorno.UsuarioNome,
             Origem = "mercadopago", Detalhes = $"Devolução confirmada: {estorno.Valor.ToString("C", Cultura.PtBr)}. Motivo: {estorno.Motivo}. Estorno: {estorno.EstornoExternoId}. Operação: {estorno.Id}" });
         if (total == pagamento.Valor) await repo.MarcarCobrancaEstornadaAsync(estorno.EmpresaId, pagamento.CobrancaId, Agora, ct);
-        if (avisoCliente is not null)
-            await avisoCliente.EnfileirarAsync(TipoEventoNotificacao.ComandaAtualizada, estorno.EmpresaId, estorno.PedidoId,
-                $"estorno:{estorno.Id:N}:confirmado", ct,
-                mensagem: $"Estorno de {estorno.Valor.ToString("C", Cultura.PtBr)} confirmado pelo Mercado Pago para o meio original ({pagamento.Metodo}). Acompanhe o crédito pelo seu meio de pagamento.");
     }
 
     private Task AvisarAtualizacaoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct) =>

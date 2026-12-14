@@ -1,6 +1,3 @@
-using System.Text.Json;
-using EasyStock.Application.Services.Atendimento.Ferramentas;
-using EasyStock.Application.UseCases.Atendimento.Avisos;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
@@ -8,7 +5,6 @@ using EasyStock.Domain.Sales;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
-using EasyStock.Infra.Postgre.Repositories.Storefront;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
@@ -124,7 +120,7 @@ public class VigiaOperacaoQueryIntegrationTests(PostgreSqlDatabaseFixture fixtur
     [SkippableFact]
     public async Task InterruptorDaLojaLidoSemTenantNosJobsEntreEmpresas()
     {
-        // AvaliadorLembretes e CaixaEsquecidoJob rodam sem tenant: o filtro global zerava a leitura e o aviso desligado saía.
+        // CaixaEsquecidoJob roda sem tenant: o filtro global zerava a leitura e o aviso desligado saía.
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
         var casa = Empresa.Criar("Avisos sem tenant", null);
         var configuracao = ConfiguracaoAtendimento.CriarPadrao(casa.Id);
@@ -146,45 +142,6 @@ public class VigiaOperacaoQueryIntegrationTests(PostgreSqlDatabaseFixture fixtur
         (await repositorio.ObterAvisosAsync(Guid.NewGuid())).Should().Be(AvisosOperacao.Padrao, "sem registro, o padrão");
         // A leitura completa continua presa ao tenant do contexto.
         (await repositorio.GetByEmpresaIdAsync(casa.Id)).Should().BeNull();
-    }
-
-    [SkippableFact]
-    public async Task AgenteConfirmaEncomendaDoProprioClienteDentroDaTransacao()
-    {
-        // O turno do agente não abre transação; a leitura com trava do pedido exige uma (GetForUpdateAsync).
-        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
-        var casa = Empresa.Criar("Agente confirma encomenda", null);
-        var cliente = Cliente.Criar(casa.Id, "Maria Souza");
-        var outro = Cliente.Criar(casa.Id, "Outra pessoa");
-        var minha = NovoPedido(casa.Id, StatusPedidoMapper.Aguardando, "Rua A", Agora.AddDays(1));
-        minha.ClienteId = cliente.Id;
-        var alheia = NovoPedido(casa.Id, StatusPedidoMapper.Aguardando, "Rua B", Agora.AddDays(1));
-        alheia.ClienteId = outro.Id;
-        await using (var db = fixture.CreateDbContext())
-        {
-            db.Empresas.Add(casa);
-            db.Clientes.AddRange(cliente, outro);
-            db.Pedidos.AddRange(minha, alheia);
-            await db.SaveChangesAsync();
-        }
-
-        var conversa = Conversa.Abrir(casa.Id, "5511999990777", Agora, "Maria");
-        conversa.VincularCliente(cliente.Id);
-        await using var turno = await ComTenantAsync(casa.Id);
-        var ferramenta = new ConfirmarEncomendaFerramenta(new ConfirmarEncomendaPeloClienteUseCase(
-            new PedidoStorefrontRepository(turno), turno, TimeProvider.System));
-        var contexto = new ContextoTurnoAgente(casa.Id, conversa, Agora);
-
-        var minhaR = await ferramenta.ExecutarAsync(contexto, JsonDocument.Parse($$"""{"pedido_id":"{{minha.Id}}"}""").RootElement);
-        var alheiaR = await ferramenta.ExecutarAsync(contexto, JsonDocument.Parse($$"""{"pedido_id":"{{alheia.Id}}"}""").RootElement);
-
-        minhaR.Should().Contain("confirmada");
-        alheiaR.Should().Contain("pedido_nao_encontrado");
-        await using var leitura = fixture.CreateDbContext();
-        var gravados = await leitura.Pedidos.IgnoreQueryFilters().AsNoTracking()
-            .Where(p => p.Id == minha.Id || p.Id == alheia.Id).ToDictionaryAsync(p => p.Id);
-        gravados[minha.Id].ConfirmadoPeloClienteEm.Should().NotBeNull();
-        gravados[alheia.Id].ConfirmadoPeloClienteEm.Should().BeNull();
     }
 
     [SkippableFact]

@@ -59,8 +59,6 @@ await caso('A4/H7/T9: nenhum "Automáticas" solto nos arquivos da moldura, do me
     assert.doesNotMatch(ler(arquivo), solto, `${arquivo} tem "Automáticas" sozinho`)
   }
   assert.doesNotMatch(ler('features/gestao/respostas/AbaRespostas.jsx'), /<h3[^>]*>Mensagens automáticas<\/h3>/)
-  assert.match(ler('dominio/trilhoDoConsole.js'), /NOME_RESPOSTAS_AUTOMATICAS/) // #3004: o trilho único (Início, Balcão, módulos) nomeia o item
-  assert.match(ler('app/Moldura.jsx'), /NOME_RESPOSTAS_AUTOMATICAS/)
 })
 
 await caso('T9/A3: "Início" no lugar de "Módulos" e "Ver módulos"; "Ajuda" no lugar de "Ajuda do sistema"', async () => {

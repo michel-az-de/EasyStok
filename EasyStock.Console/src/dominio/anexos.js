@@ -78,66 +78,6 @@ export function amplitudeSimulada(indice) {
   return 0.15 + 0.85 * ((a + b) / 2)
 }
 
-// Codificador base64 sem `Buffer` nem `btoa`: este arquivo roda no navegador
-// (chamado de dentro do reducer, via `casos/simulacao.js`) E no teste Node
-// puro. Alfabeto padrão RFC 4648.
-const ALFABETO_BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-
-export function paraBase64(bytes) {
-  let saida = ''
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b0 = bytes[i]
-    const b1 = i + 1 < bytes.length ? bytes[i + 1] : null
-    const b2 = i + 2 < bytes.length ? bytes[i + 2] : null
-    saida += ALFABETO_BASE64[b0 >> 2]
-    saida += ALFABETO_BASE64[((b0 & 0x03) << 4) | (b1 === null ? 0 : b1 >> 4)]
-    saida += b1 === null ? '=' : ALFABETO_BASE64[((b1 & 0x0f) << 2) | (b2 === null ? 0 : b2 >> 6)]
-    saida += b2 === null ? '=' : ALFABETO_BASE64[b2 & 0x3f]
-  }
-  return saida
-}
-
-// Áudio fictício do cliente no Simular (US do dono, 24/09/2026: "receber
-// áudio"; cenário "Cliente manda áudio"). Um tom curto e suave (PCM 8 bits,
-// 8 kHz mono: arquivo pequeno, header WAV de 44 bytes) para o <audio> da
-// bolha ter duração e forma de onda de verdade, sem depender de asset binário
-// no repositório nem de rede.
-export function gerarAudioSimulado(duracaoMs) {
-  const taxaAmostragem = 8000
-  const numAmostras = Math.max(1, Math.round((taxaAmostragem * duracaoMs) / 1000))
-  const dados = new Uint8Array(numAmostras)
-  for (let i = 0; i < numAmostras; i += 1) {
-    // Envelope curto no início e no fim (evita estalo de corte abrupto) sobre
-    // um tom de 300 Hz, grave o bastante para soar como voz e não como apito.
-    const envelope = Math.min(1, i / 400, (numAmostras - i) / 400)
-    const onda = Math.sin((2 * Math.PI * 300 * i) / taxaAmostragem)
-    dados[i] = Math.round(128 + envelope * 40 * onda)
-  }
-
-  const tamanhoDados = dados.length
-  const cabecalho = new Uint8Array(44)
-  const vista = new DataView(cabecalho.buffer)
-  const texto = (offset, str) => { for (let i = 0; i < str.length; i += 1) cabecalho[offset + i] = str.charCodeAt(i) }
-  texto(0, 'RIFF')
-  vista.setUint32(4, 36 + tamanhoDados, true)
-  texto(8, 'WAVE')
-  texto(12, 'fmt ')
-  vista.setUint32(16, 16, true) // tamanho do subchunk fmt
-  vista.setUint16(20, 1, true) // PCM
-  vista.setUint16(22, 1, true) // mono
-  vista.setUint32(24, taxaAmostragem, true)
-  vista.setUint32(28, taxaAmostragem, true) // byteRate (1 byte/amostra)
-  vista.setUint16(32, 1, true) // blockAlign
-  vista.setUint16(34, 8, true) // bitsPerSample
-  texto(36, 'data')
-  vista.setUint32(40, tamanhoDados, true)
-
-  const arquivo = new Uint8Array(44 + tamanhoDados)
-  arquivo.set(cabecalho, 0)
-  arquivo.set(dados, 44)
-  return `data:audio/wav;base64,${paraBase64(arquivo)}`
-}
-
 // --- Peças da galeria (cadastro de fotos, US do dono: "cadastro de fotos crud
 // também interativo com nome e descrição") -----------------------------------
 // Uma peça é uma foto pronta para enviar na conversa: prato do cardápio,

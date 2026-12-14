@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace EasyStock.Application.Tests.Services.Atendimento;
 
-/// <summary>S67 (#2534): custo estimado do turno pela tabela de preço por milhão de tokens.</summary>
+/// <summary>S67 (#2534): custo estimado da chamada pela tabela de preço por milhão de tokens.</summary>
 public class PrecosModelosAgenteOptionsTests
 {
     private static PrecosModelosAgenteOptions Tabela()

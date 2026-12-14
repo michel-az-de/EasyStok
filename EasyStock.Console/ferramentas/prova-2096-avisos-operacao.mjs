@@ -1,7 +1,6 @@
 /* eslint-disable no-console */
-// Prova da issue #2096 (parte do console): regras puras da aba Avisos, da confirmação da
-// encomenda pelo cliente e da impressão automática do canhoto. Importa as MESMAS funções
-// que as telas usam:
+// Prova: regras puras da aba Avisos da equipe, da confirmação da encomenda pelo cliente
+// e da impressão automática do canhoto. Importa as MESMAS funções que as telas usam:
 //
 //   node ferramentas/prova-2096-avisos-operacao.mjs
 
@@ -42,13 +41,13 @@ const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + des
 const DA_API = {
   clienteSemResposta: true, pedidoAtrasado: true, impressaoTravada: false, caixaEsquecido: true,
   prontoSemEntregadorMinutos: 0, encomendaProximaHoras: 2, encomendaSemConfirmacaoHoras: 24,
-  estoqueVencendoDias: 2, estoqueParadoDias: 0, reclamacaoCliente: true, suspeitaAtendimento: false,
+  estoqueVencendoDias: 2, estoqueParadoDias: 0,
   slaRespostaMinutos: 7,
 }
 
-confere('aba Avisos: seis grupos na ordem pedida, quinze avisos, só no modo API', () => {
-  assert.deepEqual(GRUPOS_DE_AVISOS.map((g) => g.titulo), ['Atendimento', 'Pedidos e cozinha', 'Encomendas', 'Estoque', 'Assistente', 'WhatsApp da equipe'])
-  assert.equal(AVISOS.length, 15)
+confere('aba Avisos: cinco grupos na ordem pedida, treze avisos, só no modo API', () => {
+  assert.deepEqual(GRUPOS_DE_AVISOS.map((g) => g.titulo), ['Atendimento', 'Pedidos e cozinha', 'Encomendas', 'Estoque', 'WhatsApp da equipe'])
+  assert.equal(AVISOS.length, 13)
   const atendimento = moduloPorId('atendimento')
   assert.ok(telasDoMenu(atendimento, { fonteApi: true }).some((t) => t.id === 'avisos' && t.aba === 'avisos'))
   assert.ok(!telasDoMenu(atendimento, { fonteApi: false }).some((t) => t.id === 'avisos'))

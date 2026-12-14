@@ -10,7 +10,7 @@ const saida = resolve(import.meta.dirname, '../../.build/3531/prints')
 mkdirSync(saida, { recursive: true })
 
 const pessoa = { id: 'cli-0', revisao: 1, nome: 'Ana Paula', telefone: '+5511999990000', email: '', ativo: true, orderCount: 0 }
-const conversa = () => ({ id: 'conv-cli-0', contatoNome: pessoa.nome, contatoIdExterno: pessoa.telefone.slice(1), clienteId: pessoa.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
+const conversa = () => ({ id: 'conv-cli-0', contatoNome: pessoa.nome, contatoIdExterno: pessoa.telefone.slice(1), clienteId: pessoa.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Assumida', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
 const bolo = { id: 'bolo', nome: 'Bolo de pote', precoCentavos: 1200, estoqueAtual: 20, disponivel: true, linha: 'paraServir' }
 
 const browser = await chromium.launch({ headless: true })

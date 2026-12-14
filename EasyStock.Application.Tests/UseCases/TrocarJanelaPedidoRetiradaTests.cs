@@ -19,7 +19,7 @@ public class TrocarJanelaPedidoRetiradaTests
         pedidos.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
         var vagas = Substitute.For<IVagaOcupadaRepository>();
         var uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<TrocarJanelaPedidoResult?>();
-        var sut = new TrocarJanelaPedidoUseCase(pedidos, vagas, null!, null!, null!, null!, null!, null!, uow);
+        var sut = new TrocarJanelaPedidoUseCase(pedidos, vagas, null!, null!, null!, null!, null!, uow);
 
         var act = () => sut.ExecuteAsync(new TrocarJanelaPedidoCommand(empresaId, pedido.Id, Guid.NewGuid(), new DateOnly(2030, 12, 20)));
 

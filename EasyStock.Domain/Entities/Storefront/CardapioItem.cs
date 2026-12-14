@@ -178,11 +178,11 @@ public class CardapioItem
 
     /// <summary>
     /// Tirado do cardápio (M1.2, D-M1-07). Diferente de <see cref="Visivel"/> (só o site): arquivado
-    /// sai do site, da comanda e do agente, mas continua achável por pedido antigo e pode voltar.
+    /// sai do site e da comanda, mas continua achável por pedido antigo e pode voltar.
     /// </summary>
     public DateTime? ArquivadoEm { get; private set; }
 
-    /// <summary>Item novo ainda não confirmado pela dona (M1.2, RN-15, D-M1-08): o agente não oferece.</summary>
+    /// <summary>Item novo ainda não confirmado pela dona (M1.2, RN-15, D-M1-08).</summary>
     public bool EmValidacao { get; private set; }
 
     /// <summary>Novidade até esta data, inclusive (M1.2, US-029). Depois some sozinha.</summary>
@@ -200,7 +200,7 @@ public class CardapioItem
     /// #2018 (comanda-09): a ÚNICA regra de "o prato pode ser vendido agora": visível, não arquivado, marcado como
     /// disponível, com ao menos uma porção à venda (<see cref="TemDisponibilidade"/>) e fora de categoria escondida
     /// (<see cref="EmSecaoOculta"/>, que precisa da <see cref="Secao"/> carregada; sem ela, não barra). A listagem do site e
-    /// da comanda, o checkout, o agente e o aviso de interesse chamam isto.
+    /// da comanda, o checkout e o aviso de interesse chamam isto.
     /// </summary>
     public bool EstaOfertado() => Visivel && !EstaArquivado && Disponivel && TemDisponibilidade() && !EmSecaoOculta;
 
@@ -656,7 +656,7 @@ public class CardapioItem
     /// <summary>
     /// M1.4b (#1531): a porção que o pedido vai cobrar. Prato sem porções devolve null (vale o preço do
     /// item). Com porções, vale a pedida ou, sem nenhuma informada, a <see cref="VariacaoPadrao"/>
-    /// (site e agente ainda não escolhem porção). Porção de outro prato ou esgotada recusa.
+    /// (o site ainda não escolhe porção). Porção de outro prato ou esgotada recusa.
     /// <paramref name="exigirDisponivel"/> false (#2002): a porção esgotada que o pedido já reservou segue na alteração.
     /// </summary>
     public CardapioItemVariacao? PorcaoParaVenda(Guid? variacaoId, bool exigirDisponivel = true)

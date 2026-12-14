@@ -4,8 +4,7 @@ using EasyStock.Application.UseCases.Atendimento.Webhook;
 namespace EasyStock.Application.Tests.UseCases.Atendimento.Webhook;
 
 /// <summary>
-/// #2515, conversa 96ca9f9e: o cliente respondeu "2" à lista de janelas da conexão provisória e o "2" chegou ao agente
-/// como texto solto. Com o menu pendente, a resposta volta como o toque no botão, como na Meta e na ponte WAHA.
+/// #2515, conversa 96ca9f9e: o cliente respondeu "2" à lista de janelas da conexão provisória e o "2" chegou como texto solto. Com o menu pendente, a resposta volta como o toque no botão, como na Meta e na ponte WAHA.
 /// </summary>
 public class EscolhaMenuWppConnectTests
 {

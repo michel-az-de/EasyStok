@@ -5,7 +5,6 @@ import { assert, caso, fim, fonte } from './prova-2944-base.mjs'
 const thread = fonte('features/atendimento/Thread.jsx')
 const css = fonte('features/atendimento/atendimento.module.css')
 const composer = fonte('features/atendimento/Composer.jsx')
-const balao = fonte('features/assistente/BalaoAssistente.jsx')
 
 await caso('F2: a divisória tem a parte longa separada, que some no celular', () => {
   assert.match(thread, /className=\{css\.divisoriaResto\}/)
@@ -20,11 +19,6 @@ await caso('F4: com texto ou anexo (#3368), "Assumir conversa" cede o laranja a 
   assert.match(css, /:has\(\.composer \.enviar:not\(\.gravar\):not\(:disabled\)\) \.modoAssumir/)
 })
 
-// #3374 (r2 P1-4): a dica passou a ser a do campo da conversa (Enter pergunta, Shift+Enter quebra a linha).
-await caso('F5: a dica do atalho não aparece em tela de toque', () => {
-  assert.match(balao, /pointer: coarse/)
-  assert.doesNotMatch(balao, /dica="Enter para perguntar\. Shift\+Enter cria uma nova linha\."/)
-})
 
 await caso('F6: o rótulo visível da nota tem classe que cede no celular e o aria-label segue completo', () => {
   assert.match(composer, /aria-label=\{notaEmRascunho \? 'Retomar nota interna' : 'Nota interna'\}/)

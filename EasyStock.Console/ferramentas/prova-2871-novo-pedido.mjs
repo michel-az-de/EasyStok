@@ -53,14 +53,8 @@ async function gerar(resposta) {
   return { avisos, sincronizado: despachados.findLast(a => a.pedido)?.pedido }
 }
 {
-  const { avisos, sincronizado } = await gerar({ enviadoAoCliente: false, resumoNaFila: true })
-  assert.ok(avisos.some(m => /Pedido criado\. O resumo sai pelo WhatsApp em instantes/.test(m)), `aviso da fila: ${avisos}`)
-  assert.ok(!avisos.some(m => /não saiu/.test(m)), 'resumo na fila não é falha de envio')
-  assert.notEqual(situacaoDoEnvio(sincronizado).chave, 'nao-enviada', 'o pedido não fica marcado como resumo não enviado')
-}
-{
   const { avisos, sincronizado } = await gerar({ enviadoAoCliente: false })
-  assert.ok(avisos.some(m => /o cliente não foi avisado/.test(m)), 'sem a fila o aviso diz com todas as letras que o cliente não foi avisado')
+  assert.ok(avisos.some(m => /o cliente não foi avisado/.test(m)), 'o aviso diz com todas as letras que o cliente não foi avisado')
   assert.equal(situacaoDoEnvio(sincronizado).chave, 'nao-enviada')
 }
 // 3. #2901: com a janela fechada o Console pede o envio (o servidor escolhe texto livre ou fila) e não promete "gerar

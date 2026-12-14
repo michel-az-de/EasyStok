@@ -7,8 +7,7 @@ namespace EasyStock.Application.UseCases.Atendimento.Webhook;
 /// <summary>
 /// #2590: o WPPConnect monta o evento com <c>id = msg.id._serialized</c>. Quando esse campo ainda não existe no
 /// instante do evento, a chave some do JSON. O id real é recuperado nas mensagens recentes da conversa, para a
-/// deduplicação continuar valendo. Sem correspondência única, a falha é retentável: um id inventado faria o robô
-/// responder de novo quando o mesmo evento voltasse com o id real.
+/// deduplicação continuar valendo. Sem correspondência única, a falha é retentável: um id inventado duplicaria a mensagem quando o mesmo evento voltasse com o id real.
 /// </summary>
 public static class IdAusenteWppConnect
 {

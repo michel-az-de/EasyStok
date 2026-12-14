@@ -3,7 +3,7 @@
 // 1. LimiteDeErro envolve a raiz (main.jsx), o Hall e os modais (App.jsx).
 // 2. Falha global (unhandledrejection/error) vira faixa e registro no console.
 // 3. Áudio suspenso ao hibernar é re-armado no statechange e na volta de foco.
-// 4. Som bloqueado e notificação negada aparecem como aviso fora do ModalAutomacoes.
+// 4. Som bloqueado e notificação negada aparecem como aviso.
 // 5. O build de produção falha sem a meta do SHA.
 //
 // Roda com: node ferramentas/prova-2393-tela-sem-branco.mjs
@@ -98,9 +98,8 @@ assert.match(ler('src/aplicacao/AtendimentoProvider.jsx'), /observarAudio\(/, 'o
 
 // 4. Avisos visíveis
 const { avisosDoDispositivo } = await import('../src/dominio/avisoDoDispositivo.js')
-assert.deepEqual(avisosDoDispositivo({ som: true, audioBloqueado: false, permissaoNotificacao: 'granted' }), [])
-assert.deepEqual(avisosDoDispositivo({ som: false, audioBloqueado: true, permissaoNotificacao: 'default' }), [], 'som desligado não incomoda')
-assert.deepEqual(avisosDoDispositivo({ som: true, audioBloqueado: true, permissaoNotificacao: 'denied' }).map((a) => a.id), ['som', 'notificacao'])
+assert.deepEqual(avisosDoDispositivo({ audioBloqueado: false, permissaoNotificacao: 'granted' }), [])
+assert.deepEqual(avisosDoDispositivo({ audioBloqueado: true, permissaoNotificacao: 'denied' }).map((a) => a.id), ['som', 'notificacao'])
 assert.match(avisosDoDispositivo({ permissaoNotificacao: 'denied' })[0].texto, /cadeado/, 'diz como reativar')
 assert.match(app, /<AvisosDoDispositivo[^>]*><TelaDaRota/, 'App.jsx reserva espaço para avisos sem sobrepor a tela')
 

@@ -50,17 +50,13 @@ de 24 h ela manda o `Corpo` do catálogo no lugar do modelo, e só para tipo que
 
 | Nome | Categoria | Corpo | Botões |
 |---|---|---|---|
-| `pedido_pago` | Utilidade | Oi, {{1}}! Recebemos seu pagamento. O pedido nº {{2}} está confirmado e a previsão de entrega é {{3}}. Obrigada pela preferência! | |
-| `pedido_em_preparo` | Utilidade | Olá, {{1}}! Seu pedido nº {{2}} já está em preparo na nossa cozinha. Previsão de entrega: {{3}}. Qualquer dúvida, é só responder. | |
-| `pedido_saiu` | Utilidade | Olá, {{1}}! Seu pedido nº {{2}} saiu para entrega e logo chega até você. | |
-| `pedido_entregue` | Utilidade | Olá, {{1}}! Seu pedido foi entregue. Obrigada pela preferência, esperamos você de novo! | |
-| `avaliacao` | Utilidade | Olá, {{1}}! O que achou do seu último pedido? É só tocar num botão. | resposta rápida: `Gostei`, `Não gostei` |
 | `reembolso_efetuado` | Utilidade | Olá, {{1}}! Devolvemos {{2}} referente ao pedido nº {{3}}. O prazo para aparecer no extrato depende do seu banco. Desculpe o transtorno! | |
-| `pedido_atualizado` (novo) | Utilidade | Olá, {{1}}! Atualização do seu pedido nº {{2}}: {{3}} Qualquer dúvida, é só responder esta mensagem. | |
-| `pedido_reagendado` (novo) | Utilidade | Olá, {{1}}! Seu pedido nº {{2}} foi reagendado. A nova previsão de entrega é {{3}}. Qualquer dúvida, é só responder. | |
 | `retomar_conversa` | Utilidade | Oi {{1}}, aqui é a Casa da Baba. Ficou uma resposta nossa pendente para você. Responda esta mensagem para continuar. | |
 | `campanha_generica` | Marketing | Olá, {{1}}! {{2}} Para não receber mais, responda SAIR. | cabeçalho de imagem opcional |
 | `campanha_lembrete` | Marketing | Olá, {{1}}! A campanha {{2}} está terminando. Ainda dá tempo de pedir! Para não receber mais, responda SAIR. | |
+
+Os modelos dos avisos automáticos do pedido (pago, em preparo, saiu, entregue, atualizado, reagendado e avaliação)
+saíram do catálogo com a #3745: nada os envia.
 
 `retomar_conversa` não está no seed: o nome é gravado na Gestão › Atendimento (`ModeloRetomadaNome`).
 

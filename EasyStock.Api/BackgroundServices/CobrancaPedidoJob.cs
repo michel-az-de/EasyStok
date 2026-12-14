@@ -1,7 +1,6 @@
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
-using EasyStock.Application.UseCases.Atendimento.Automacoes;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
-using EasyStock.Infra.Postgre.Data;
+using EasyStock.Infra.Postgre.Concurrency;
 
 namespace EasyStock.Api.BackgroundServices;
 
@@ -9,8 +8,7 @@ namespace EasyStock.Api.BackgroundServices;
 /// Expiração da cobrança do pedido (S11). A cada 60 s lista as cobranças online pendentes com o link
 /// vencido (cross-tenant) e processa cada uma no próprio escopo, com o tenant dela ligado, pelo
 /// <see cref="ProcessarCobrancaVencidaUseCase"/>: reemite uma vez para pedido da conversa; cancela o
-/// pedido (e libera a vaga) na segunda expiração ou quando o pedido é do site. Na mesma rodada, lembra o cliente
-/// dos links da conversa a 10 min de vencer (#1610, <see cref="LembrarCobrancaVencendoUseCase"/>).
+/// pedido (e libera a vaga) na segunda expiração ou quando o pedido é do site.
 ///
 /// <para>
 /// Advisory lock evita duas instâncias processando a mesma rodada (mesmo padrão do
@@ -27,7 +25,7 @@ public sealed class CobrancaPedidoJob(
     TimeProvider relogio,
     ILogger<CobrancaPedidoJob> logger) : BackgroundService
 {
-    private const long LockKeyJob = 0x436F6250656449L; // "CobPedI"
+    public const long LockKeyJob = 0x436F6250656449L; // "CobPedI"
     private const int MaximoPorRodada = 50;
     private int _pularVencidas;
     private DateTime? _limiteVencidas;
@@ -43,7 +41,7 @@ public sealed class CobrancaPedidoJob(
         {
             try
             {
-                await RunWithAdvisoryLockAsync(ProcessarRodadaAsync, stoppingToken);
+                await RodadaAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex)
@@ -56,43 +54,8 @@ public sealed class CobrancaPedidoJob(
         }
     }
 
-    private async Task RunWithAdvisoryLockAsync(Func<CancellationToken, Task> action, CancellationToken ct)
-    {
-        using var scope = serviceProvider.CreateScope();
-        var db = scope.ServiceProvider.GetService<EasyStockDbContext>();
-        if (db is null || !db.Database.IsNpgsql())
-        {
-            await action(ct);
-            return;
-        }
-
-        await db.Database.OpenConnectionAsync(ct);
-        try
-        {
-            var conn = db.Database.GetDbConnection();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT pg_try_advisory_lock(@k)";
-            var p = cmd.CreateParameter(); p.ParameterName = "k"; p.Value = LockKeyJob; cmd.Parameters.Add(p);
-
-            var got = (bool?)await cmd.ExecuteScalarAsync(ct);
-            if (got != true) return;
-            try { await action(ct); }
-            finally
-            {
-                await using var rel = conn.CreateCommand();
-                rel.CommandText = "SELECT pg_advisory_unlock(@k)";
-                var rp = rel.CreateParameter(); rp.ParameterName = "k"; rp.Value = LockKeyJob; rel.Parameters.Add(rp);
-                await rel.ExecuteScalarAsync(ct);
-            }
-        }
-        finally { await db.Database.CloseConnectionAsync(); }
-    }
-
-    private async Task ProcessarRodadaAsync(CancellationToken ct)
-    {
-        await ProcessarVencidasAsync(ct);
-        await LembrarVencendoAsync(ct);
-    }
+    public Task<bool> RodadaAsync(CancellationToken ct) => PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(
+        serviceProvider.GetRequiredService<IServiceScopeFactory>(), LockKeyJob, ProcessarVencidasAsync, ct);
 
     private async Task ProcessarVencidasAsync(CancellationToken ct)
     {
@@ -132,40 +95,5 @@ public sealed class CobrancaPedidoJob(
 
         logger.LogInformation("CobrancaPedidoJob: vencidas={Total} falhas={Falhas} puladas={Puladas}",
             vencidas.Count, resumo.Falhas, resumo.Puladas);
-    }
-
-    /// <summary>
-    /// #1610: lembrete ao cliente nos últimos minutos do link (só avisa). Roda depois das vencidas, para não atrasá-las,
-    /// e com a própria proteção: falha da consulta ou de uma cobrança não derruba a rodada. Um escopo por cobrança.
-    /// </summary>
-    private async Task LembrarVencendoAsync(CancellationToken ct)
-    {
-        IReadOnlyList<CobrancaPedidoVencendo> vencendo;
-        try
-        {
-            using var scope = serviceProvider.CreateScope();
-            vencendo = await scope.ServiceProvider.GetRequiredService<ICobrancaPedidoRepository>()
-                .ListarPendentesVencendoAsync(relogio.GetUtcNow().UtcDateTime, LembrarCobrancaVencendoUseCase.Antecedencia, MaximoPorRodada, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "CobrancaPedidoJob: consulta dos links perto de vencer falhou");
-            return;
-        }
-
-        foreach (var item in vencendo)
-        {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                using var scope = serviceProvider.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<LembrarCobrancaVencendoUseCase>().ExecuteAsync(item, ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-            {
-                logger.LogWarning(ex, "CobrancaPedidoJob: lembrete da cobranca {CobrancaId} pedido {PedidoId} falhou",
-                    item.CobrancaId, item.PedidoId);
-            }
-        }
     }
 }

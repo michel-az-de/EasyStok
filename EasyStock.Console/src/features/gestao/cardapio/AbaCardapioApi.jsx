@@ -52,12 +52,12 @@ function DicaDoPrato({ item, pedirDica }) {
       <div className={css.pendencia}>
         {estatica && <span className={css.rotuloPendencia} title={estatica}>{rotuloDasPendencias(item.pendencias)}<span className="sr">: {estatica}</span></span>}
         {pedirDica && (!resposta || resposta.erro) && <BotaoIcone icone="dica" tamanhoIcone={16} className={css.pedirDica} disabled={pedindo}
-          rotulo={`Pedir dica para ${item.nome}`} dica={pedindo ? 'Pedindo dica…' : 'Pedir ao Assistente uma dica para este prato. Nada será alterado.'} onClick={pedir} />}
+          rotulo={`Pedir dica para ${item.nome}`} dica={pedindo ? 'Pedindo dica…' : 'Pedir à IA uma dica para este prato. Nada será alterado.'} onClick={pedir} />}
       </div>
       <p className={css.dica} aria-live="polite">
         {resposta && <>
-          <span><strong>{resposta.porIa ? 'Sugestão do Assistente: ' : 'Dica: '}</strong>{resposta.texto || estatica}</span>
-          {!resposta.porIa && resposta.erro && <small>O Assistente não respondeu. Exibindo a dica do sistema.</small>}
+          <span><strong>{resposta.porIa ? 'Sugestão da IA: ' : 'Dica: '}</strong>{resposta.texto || estatica}</span>
+          {!resposta.porIa && resposta.erro && <small>A IA não respondeu. Exibindo a dica do sistema.</small>}
         </>}
       </p>
     </>
@@ -164,7 +164,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
           </div>
           <details className={css.ajuda}>
             <summary>Entenda os controles</summary>
-            <p>Fotos, preços e disponibilidade dos pratos. <strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. Um prato em validação só é oferecido pelo assistente depois de validado.</p>
+            <p>Fotos, preços e disponibilidade dos pratos. <strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. <strong>Em validação</strong> marca o prato novo que falta conferir; para esconder do cliente, desligue No site.</p>
           </details>
         </div>
         </div>

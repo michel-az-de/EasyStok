@@ -7,8 +7,8 @@ namespace EasyStock.Api.Mobile.Controllers;
 /// Recebe trace de sync.js de devices que ainda nao conseguiram parear OU
 /// querem reportar problema sem depender de auth. Endpoint anonimo, rate-limited.
 ///
-/// Uso tipico: APK pre-configurado mas auto-pair nao funcionou (CORS, deploy
-/// errado, secret divergente). Operador toca "Copiar trace" no Diagnostico
+/// Uso tipico: APK instalado mas pareamento nao funcionou (CORS, deploy
+/// errado, sem rede). Operador toca "Copiar trace" no Diagnostico
 /// e cola via formulario externo OU o proprio app POSTa aqui.
 ///
 /// O trace e' so logado via Serilog — visivel no painel Render/Fly. Server
@@ -24,7 +24,6 @@ public class MobileDiagTraceController(ILogger<MobileDiagTraceController> log) :
         string DeviceId,
         string? ApiBaseUrl,
         bool? HasConfig,
-        bool? HasProvisioning,
         bool? HasPairing,
         string? UserAgent,
         JsonElement Trace,           // array de entries do cdb-sync-trace
@@ -52,11 +51,10 @@ public class MobileDiagTraceController(ILogger<MobileDiagTraceController> log) :
         // #2367: endpoint anônimo. Nada do cadastro do aparelho entra no log nem na resposta,
         // para não servir de oráculo. Campos livres perdem quebra de linha para não forjar linhas de log.
         log.LogInformation(
-            "MobileDiagTrace recebido | device={DeviceId} apiBaseUrl={ApiBaseUrl} hasConfig={HasConfig} hasProvisioning={HasProvisioning} hasPairing={HasPairing} ua={UserAgent} notes={Notes} trace={Trace}",
+            "MobileDiagTrace recebido | device={DeviceId} apiBaseUrl={ApiBaseUrl} hasConfig={HasConfig} hasPairing={HasPairing} ua={UserAgent} notes={Notes} trace={Trace}",
             ParaLog(req.DeviceId, 100),
             ParaLog(req.ApiBaseUrl, 200),
             req.HasConfig?.ToString() ?? "?",
-            req.HasProvisioning?.ToString() ?? "?",
             req.HasPairing?.ToString() ?? "?",
             ParaLog(req.UserAgent, 200),
             ParaLog(req.Notes, 2_000),

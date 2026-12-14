@@ -18,7 +18,7 @@ registerHooks({
 const { situacaoConversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
 const { combinaResponsavel, conversasDoBalcao, conversasEncerradasDoBalcao, conversasBloqueadasDoBalcao } = await import('../src/dominio/conversa.js')
 const { estadoDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
-const { PAUSA_POR_OUTRO } = await import('../src/dominio/automatico.js')
+const { PAUSA_POR_OUTRO } = await import('../src/dominio/atencao.js')
 const { comApi } = await import('../src/aplicacao/acoesApi.js')
 const { reducer } = await import('../src/aplicacao/reducer.js')
 const usuario = { id: 'a', nome: 'Ana' }, outro = { id: 'b', nome: 'Ana' }
@@ -42,7 +42,7 @@ assert.equal(conversasDoBalcao([minha], { ...filtros, responsavel: 'minhas', bus
 console.log('ok Todas por padrão, Minhas por ID, Sem dono, nomes, homônimos, canais, busca e grupos')
 globalThis.sessionStorage = { getItem: () => JSON.stringify({ usuario, expiraEm: Date.now() + 60000 }) }
 const resposta = (data, status = 200) => new Response(JSON.stringify({ data }), { status, headers: { 'Content-Type': 'application/json' } })
-let estado = { conversas: [livre], automaticoPausado: {}, filtros, rascunhos: { livre: 'rascunho preservado' } }
+let estado = { conversas: [livre], assumidas: {}, filtros, rascunhos: { livre: 'rascunho preservado' } }
 const api = comApi({}, { despachar: a => { estado = reducer(estado, a) }, agoraRef: { current: Date.now() }, estadoRef: { current: estado } })
 let confirmar
 globalThis.fetch = async () => new Promise(resolve => { confirmar = resolve })
@@ -53,10 +53,8 @@ confirmar(resposta({ situacao: 'Assumida', assumidaPorUsuarioId: 'a', naoLidas: 
 await assumindo
 assert.equal(combinaResponsavel(estado.conversas[0], 'minhas', usuario), true)
 assert.equal(estado.conversas[0].responsavel, 'Ana')
-globalThis.fetch = async () => resposta({ situacao: 'Automatica', assumidaPorUsuarioId: null, naoLidas: 0 })
-await api.devolverAutomatico('livre')
-assert.equal(combinaResponsavel(estado.conversas[0], 'sem-dono', usuario), true)
 assert.equal(estado.rascunhos.livre, 'rascunho preservado')
+estado = { ...estado, conversas: [livre] }
 for (const status of [403, 409, 500]) {
   globalThis.fetch = async () => resposta(null, status)
   await api.assumirAtendimento('livre')
@@ -64,4 +62,4 @@ for (const status of [403, 409, 500]) {
 }
 globalThis.fetch = async url => { assert.equal(url, '/api/atendimento/atendentes'); return resposta([{ usuarioId: 'a', nome: 'Ana' }]) }
 assert.equal((await api.listarAtendentes())[0].nome, 'Ana')
-console.log('ok atribuição confirmada, liberação, recusas, rascunho e lista real de atendentes')
+console.log('ok atribuição confirmada, recusas, rascunho e lista real de atendentes')

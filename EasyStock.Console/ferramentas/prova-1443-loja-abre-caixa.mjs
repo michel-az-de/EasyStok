@@ -212,7 +212,7 @@ await confere('fechar no horário recusado (403) devolve o motivo da API', async
 })
 
 await confere('reducer guarda e limpa o gesto pedido', () => {
-  let estado = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
+  let estado = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } })
   estado = reducer(estado, { tipo: acao.PEDIR_GESTO_LOJA, gesto: 'abrir' })
   assert.equal(estado.ui.gestoLoja, 'abrir')
   estado = reducer(estado, { tipo: acao.FECHAR_GESTO_LOJA })

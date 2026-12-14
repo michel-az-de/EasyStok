@@ -37,7 +37,11 @@ public sealed class RemocaoCobrancaPix(IEfiPixService pix, ILogger<RemocaoCobran
         foreach (var txid in txids)
         {
             try { await CobrancaPixEfi.GarantirInativaAsync(pix, txid, ct); }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (UseCaseValidationException)
+            {
+                logger.LogWarning("Pix {Txid} de conta a receber ajustada pelo pedido ja foi pago: confira se a baixa entrou na conta.", txid);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) // o prazo do HttpClient chega como TaskCanceledException
             {
                 logger.LogError(ex, "Pix {Txid} de conta a receber ajustada pelo pedido nao foi removido na Efi: remova na Efi, o QR segue pagavel.", txid);
             }

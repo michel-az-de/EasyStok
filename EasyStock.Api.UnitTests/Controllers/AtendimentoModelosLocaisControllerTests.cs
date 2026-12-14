@@ -3,7 +3,7 @@ using EasyStock.Api.Controllers;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
-using EasyStock.Application.UseCases.Atendimento.Automacoes;
+using EasyStock.Application.UseCases.Atendimento.Mensagens;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums;
 using FluentAssertions;

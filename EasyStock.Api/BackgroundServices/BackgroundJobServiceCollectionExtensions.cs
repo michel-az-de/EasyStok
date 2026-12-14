@@ -23,6 +23,10 @@ public static class BackgroundJobServiceCollectionExtensions
         if (options.EnableAnalisadorEstoque)
             services.AddHostedService<AnalisadorEstoqueBackgroundService>();
 
+        // S43: lembretes internos da dona (pagamento sem baixa, cliente sem resposta, manuais vencidos).
+        if (options.EnableAvaliadorLembretes)
+            services.AddHostedService<AvaliadorLembretesBackgroundService>();
+
         if (options.EnableCacheWarmup)
             services.AddHostedService<CacheWarmupService>();
 
@@ -100,10 +104,6 @@ public static class BackgroundJobServiceCollectionExtensions
         if (options.EnableAtendimentoCaixaEmail)
             services.AddHostedService<AtendimentoCaixaEmailBackgroundService>();
 
-        // S43: lembretes internos da dona (pagamento sem baixa, cliente sem resposta, manuais vencidos).
-        if (options.EnableAvaliadorLembretes)
-            services.AddHostedService<AvaliadorLembretesBackgroundService>();
-
         // #3564: de madrugada, encerra a conversa parada há 24 h (janela vencida, sem pedido em andamento).
         if (options.EnableEncerramentoNoturno)
             services.AddHostedService<EncerramentoNoturnoBackgroundService>();
@@ -115,14 +115,6 @@ public static class BackgroundJobServiceCollectionExtensions
         // S30: campanhas — primeira onda no horário agendado, conciliação com o outbox, encerramento e lembrete.
         if (options.EnableCampanhaJob)
             services.AddHostedService<CampanhaJob>();
-
-        // Atendimento WhatsApp (S06): drena a fila do turno do agente, mesmo motivo (fila em memoria).
-        if (options.EnableAtendimentoTurnoAgente)
-        {
-            services.AddHostedService<AtendimentoFilaTurnoAgenteBackgroundService>();
-            // #3068: acha a conversa parada com a equipe e põe o turno de retomada na mesma fila.
-            services.AddHostedService<AtendimentoRetomadaAssistenteBackgroundService>();
-        }
 
         // Chat do site (S36): apaga as sessões vencidas.
         if (options.EnableLimpezaSessoesChatSite)

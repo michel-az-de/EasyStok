@@ -1,7 +1,7 @@
 namespace EasyStock.Application.Ports.Output.Atendimento;
 
 /// <summary>
-/// Cliente da Cloud API da Meta usado pelo agente de atendimento (S06) e pelo console (S07) para
+/// Cliente da Cloud API da Meta usado pelo console (S07) para
 /// mensagem rica — imagem, botões interativos, template e mídia recebida. O provider de
 /// notificações (<c>MetaCloudWhatsAppProvider</c>) delega a este cliente em vez de falar HTTP
 /// direto com a Meta.

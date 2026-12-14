@@ -2,8 +2,7 @@
 // Prova da #1563 (itens da #1544 no console):
 //   1. estorno online pendente que nunca foi ao Mercado Pago ganha "Descartar": rota própria, sem
 //      corpo, com confirmação, só para quem pode estornar e só enquanto `enviadoEm` é nulo;
-//   2. mensagem programada e lembrete leem a hora digitada como hora DA LOJA: o mesmo valor dá o
-//      mesmo instante com o aparelho em UTC, em São Paulo ou em Tóquio;
+//   2. (removido: mensagem programada e lembrete automatico sairam do produto)
 //   3. apagar o mínimo do insumo manda `limparMinimo: true` (null é "não mexe"; zero venceria a
 //      herança da categoria); com valor, o corpo é o de antes;
 //   4. `obterItemCardapio` (morto, devolvia null no erro) saiu.
@@ -37,8 +36,6 @@ globalThis.sessionStorage = { getItem: () => JSON.stringify({ token: 'teste', ex
 
 const { descartarEstornoOnline } = await import('../src/infra/api/estornosOnlineApi.js')
 const { criarGestaoInsumos } = await import('../src/aplicacao/insumos.js')
-const programada = await import('../src/dominio/mensagemProgramada.js')
-const lembrete = await import('../src/dominio/lembrete.js')
 const formato = await import('../src/dominio/formato.js')
 
 const RAIZ = new URL('../src/', import.meta.url)
@@ -164,46 +161,9 @@ await confere('a troca de fuso do aparelho vale nesta prova (senão ela não med
   const doAparelho = emCadaFuso(() => new Date(2026, 9, 8, 9, 30).toISOString())
   assert.equal(new Set(doAparelho).size, FUSOS.length, `fuso do aparelho não mudou: ${doAparelho.join(' ')}`)
 })
-await confere('mensagem programada: 09:30 digitado é 09:30 da loja em qualquer aparelho', () => {
-  assert.deepEqual(emCadaFuso(() => programada.horarioLocalParaUtc('2026-10-08T09:30')),
-    FUSOS.map(() => '2026-10-08T12:30:00.000Z'))
-  assert.equal(programada.horarioLocalParaUtc(''), null)
-  assert.equal(programada.horarioLocalParaUtc('inválido'), null)
-})
-await confere('mensagem programada: o horário sugerido é o relógio da loja, e ida e volta fecham', () => {
-  const agora = Date.parse('2026-10-09T01:30:30Z') // 22:30 do dia 8 na loja; no UTC já é dia 9
-  assert.deepEqual(emCadaFuso(() => programada.horarioLocalPadrao(agora)), FUSOS.map(() => '2026-10-08T23:31'))
-  assert.deepEqual(emCadaFuso(() => programada.horarioLocalParaUtc(programada.horarioLocalPadrao(agora))),
-    FUSOS.map(() => '2026-10-09T02:31:00.000Z'))
-})
-await confere('a lista mostra a mesma hora que foi digitada', () => {
-  assert.deepEqual(emCadaFuso(() => formato.dataHora(Date.parse(programada.horarioLocalParaUtc('2026-10-08T09:30')))),
-    emCadaFuso(() => formato.dataHora(Date.parse('2026-10-08T12:30:00Z'))))
-  assert.match(formato.dataHora(Date.parse(programada.horarioLocalParaUtc('2026-10-08T09:30'))), /08\/10\/2026.*09:30/)
-})
 
 const MANHA = Date.parse('2026-10-08T11:00:00Z') // 08:00 na loja
 const NOITE = Date.parse('2026-10-09T01:30:00Z') // 22:30 do dia 8 na loja
-await confere('lembrete "outro horário": hora da loja, hoje se ainda não passou, amanhã se passou', () => {
-  assert.deepEqual(emCadaFuso(() => iso(lembrete.quandoDoHorario('09:30', MANHA))), FUSOS.map(() => '2026-10-08T12:30:00.000Z'))
-  assert.deepEqual(emCadaFuso(() => iso(lembrete.quandoDoHorario('07:00', MANHA))), FUSOS.map(() => '2026-10-09T10:00:00.000Z'))
-  assert.deepEqual(emCadaFuso(() => iso(lembrete.quandoDoHorario('23:00', NOITE))), FUSOS.map(() => '2026-10-09T02:00:00.000Z'))
-  assert.deepEqual(emCadaFuso(() => iso(lembrete.quandoDoHorario('22:30', NOITE))), FUSOS.map(() => '2026-10-10T01:30:00.000Z'))
-})
-await confere('lembrete "amanhã": 9 h do dia seguinte DA LOJA', () => {
-  assert.deepEqual(emCadaFuso(() => iso(lembrete.quandoDaOpcao('amanha', NOITE))), FUSOS.map(() => '2026-10-09T12:00:00.000Z'))
-  assert.deepEqual(emCadaFuso(() => iso(lembrete.quandoDaOpcao('30min', NOITE))), FUSOS.map(() => '2026-10-09T02:00:00.000Z'))
-})
-await confere('os rótulos da modal e o prazo do sininho falam a hora da loja', () => {
-  assert.deepEqual(emCadaFuso(() => lembrete.rotuloDoHorario('23:00', NOITE)), FUSOS.map(() => 'Hoje · 23h00'))
-  assert.deepEqual(emCadaFuso(() => lembrete.rotuloDoHorario('07:00', NOITE)), FUSOS.map(() => 'Amanhã · 7h00'))
-  assert.deepEqual(emCadaFuso(() => lembrete.rotuloDaOpcao('amanha', NOITE)), FUSOS.map(() => 'Amanhã · 9h00'))
-  assert.deepEqual(emCadaFuso(() => lembrete.rotuloDaOpcao('10min', NOITE)), FUSOS.map(() => 'Em 10 min · 22h40'))
-  const depoisDeAmanha = Date.parse('2026-10-10T12:00:00Z') // dia 10, 09:00 na loja
-  const prazos = emCadaFuso(() => lembrete.descreverPrazo(depoisDeAmanha, NOITE))
-  assert.equal(new Set(prazos).size, 1, prazos.join(' | '))
-  assert.match(prazos[0], /10\/10.*09:00/)
-})
 await confere('relógio da loja -> instante: ida e volta com partesNoFuso, e dia que transborda o mês', () => {
   const ms = formato.instanteNoFuso({ ano: 2026, mes: 10, dia: 8, horas: 9, minutos: 30 })
   assert.equal(iso(ms), '2026-10-08T12:30:00.000Z')

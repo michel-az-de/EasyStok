@@ -22,7 +22,7 @@ public class ResumoAtendimentoHtmlTests
     private static ResumoAtendimentoImpresso Exemplo(
         IReadOnlyList<ResumoVendaImpresso>? vendas = null, string? anotacao = "Prefere entrega à tarde", string cliente = "Felipe Azevedo") => new(
         cliente, "WhatsApp · +5511982254398", "AT-0012", new DateTime(2026, 10, 15, 9, 58, 0), "13 d", "20:09 a 10:00",
-        10, 13, 8, 263m, 0m, 0m, "Sim", true,
+        10, 13, 263m, 0m, 0m, "Sim", true,
         vendas ?? [new ResumoVendaImpresso("5", "1x Lasanha Bolonhesa Clássica 800 g, 1x Ravioli 500 g", "Pix", 263m, "Entregue")],
         263m, [new ResumoMarcoImpresso("10:19", "Pagamento confirmado")], "Positiva", "Bom", anotacao);
 
@@ -43,7 +43,7 @@ public class ResumoAtendimentoHtmlTests
     {
         var html = await Renderizar(Exemplo(), modelo);
         html.Should().Contain("Atendimento AT-0012").And.Contain("Felipe Azevedo").And.Contain("R$ 263,00");
-        html.Should().Contain("Cliente 10 · Você 13 · Automático 8");
+        html.Should().Contain("Cliente 10 · Você 13");
     }
 
     [Fact]

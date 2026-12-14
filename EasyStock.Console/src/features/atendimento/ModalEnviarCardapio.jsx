@@ -147,7 +147,7 @@ export function ModalEnviarCardapio({
         <details>
         <summary>Detalhes do link</summary>
         {pronto.daLoja ? (
-          // #1353: o mesmo link que o agente manda (S48). Vale 24 h e um pedido.
+          // #1353: o link do cardápio da loja (S48). Vale 24 h e um pedido.
           <p>
             É o pedido pessoal no site da Casa da Baba (<strong>{endereco}</strong>). Cliente e
             atendimento acompanham os mesmos itens. Cada link aceita uma confirmação; outro link permite

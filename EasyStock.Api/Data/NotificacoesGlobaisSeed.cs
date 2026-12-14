@@ -562,7 +562,7 @@ public static class NotificacoesGlobaisSeed
             corpoTemplate: "Saldo de abertura {{ valor_abertura }}. Feche o caixa para não acumular vendas no dia errado.")
             .ComVersao(2); // #2258: o corpo não repete a data do título e o valor sai em reais ("R$ 300,03").
 
-        // ===== Atendimento por WhatsApp (S07): o agente escalou a conversa para a dona. Push para todas
+        // ===== Atendimento por WhatsApp (S07): a conversa foi escalada para a dona. Push para todas
         // as subscriptions da empresa (payload sem usuarioId => destinatario "empresa:{id}"). =====
         // #1807 (v2): só o primeiro nome e o evento, porque aparece na tela de bloqueio (o cliente podia ser o
         // telefone e o motivo, texto livre); a tag é a da notificação do console, que é substituída e não duplicada.
@@ -674,16 +674,6 @@ public static class NotificacoesGlobaisSeed
             assuntoTemplate: "Pagamento em disputa no Mercado Pago",
             corpoTemplate: "{{ nome }} abriu uma disputa do pagamento do pedido {{ referencia }} no Mercado Pago. O pedido segue como está; responda a disputa no painel do Mercado Pago.");
 
-        // ===== Pagamento confirmado sem resposta do canal (#2004): a automática pode não ter chegado ao cliente e o aviso
-        // S13 não sai para não duplicar. Sino da equipe (In-App, audiência "gestores"); só primeiro nome e referência. Interno. =====
-        yield return TemplateNotificacao.Criar(
-            codigo: "pagamento_sem_aviso_ao_cliente_inapp_v1",
-            nome: "Pagamento Sem Confirmação ao Cliente — In-App",
-            canal: CanalNotificacao.InApp,
-            tipoEvento: TipoEventoNotificacao.PagamentoSemAvisoAoCliente,
-            assuntoTemplate: "Confira se o cliente recebeu a confirmação do pagamento",
-            corpoTemplate: "O pagamento do pedido {{ referencia }} de {{ nome }} foi confirmado, mas o WhatsApp não respondeu ao enviar a confirmação e ela pode não ter chegado. Abra a conversa e confira.");
-
         // ===== Campanhas (S30): carregam a mensagem da onda e o lembrete do encerramento pelo WhatsApp. Sem
         // rotina: o EnfileiradorMensagensCampanha escreve direto no outbox (categoria Marketing) e monta os
         // metadados da Meta (campanha_generica / campanha_lembrete ou o template da propria campanha). =====
@@ -702,80 +692,6 @@ public static class NotificacoesGlobaisSeed
             tipoEvento: TipoEventoNotificacao.CampanhaLembreteEncerramento,
             assuntoTemplate: "",
             corpoTemplate: "{{ nome }}, a campanha {{ campanha }} está terminando. Ainda dá tempo de pedir!\n\nPara não receber mais, responda SAIR.");
-
-        // ===== Avisos de status do pedido ao cliente pelo WhatsApp (S13). Corpo = texto dentro da janela de
-        // 24 h; MetadadosJson = template aprovado na Meta (onda 0.3) e parametros, usados fora da janela. =====
-        yield return ComMetadados(TemplateNotificacao.Criar(
-            codigo: "pedido_pago_whatsapp_v1",
-            nome: "Pedido Pago — WhatsApp",
-            canal: CanalNotificacao.WhatsApp,
-            tipoEvento: TipoEventoNotificacao.PedidoPagoConfirmado,
-            assuntoTemplate: "",
-            corpoTemplate: "Oi, {{ nome }}! Recebemos seu pagamento. Pedido nº {{ numero }} confirmado, previsão de entrega: {{ previsao }}. Obrigada pela preferência!"),
-            """{"template":"pedido_pago","idioma":"pt_BR","param1":"{{ nome }}","param2":"{{ numero }}","param3":"{{ previsao }}","clienteId":"{{ clienteId }}"}""").ComVersao(2);
-
-        yield return ComMetadados(TemplateNotificacao.Criar(
-            codigo: "pedido_em_preparo_whatsapp_v1",
-            nome: "Pedido Em Preparo — WhatsApp",
-            canal: CanalNotificacao.WhatsApp,
-            tipoEvento: TipoEventoNotificacao.PedidoEmPreparo,
-            assuntoTemplate: "",
-            corpoTemplate: "{{ nome }}, seu pedido nº {{ numero }} já está em preparo na nossa cozinha. Previsão de entrega: {{ previsao }}."),
-            """{"template":"pedido_em_preparo","idioma":"pt_BR","param1":"{{ nome }}","param2":"{{ numero }}","param3":"{{ previsao }}"}""");
-
-        // Texto livre; fora da janela de 24 h depende de configurar um template aprovado na Meta.
-        var comandaAtualizada = TemplateNotificacao.Criar(
-            codigo: "comanda_atualizada_whatsapp_v1",
-            nome: "Comanda Atualizada",
-            canal: CanalNotificacao.WhatsApp,
-            tipoEvento: TipoEventoNotificacao.ComandaAtualizada,
-            assuntoTemplate: "",
-            corpoTemplate: "{{ nome }}, comanda nº {{ numero }}. {{ mensagem }}");
-        // #2074: fora da janela usa o modelo "pedido_atualizado" (corpo de submissão em docs/plan/notificacoes-sistema/
-        // 08-catalogo-mensagens.md). Os textos de "mensagem" são de uma linha, como a Meta exige no parâmetro.
-        comandaAtualizada.DefinirMetadados(
-            """{"template":"pedido_atualizado","idioma":"pt_BR","param1":"{{ nome }}","param2":"{{ numero }}","param3":"{{ mensagem }}","clienteId":"{{ clienteId }}"}""");
-        yield return comandaAtualizada.ComVersao(2);
-
-        yield return TemplateNotificacao.Criar(
-            codigo: "pedido_reagendado_whatsapp_v1",
-            nome: "Pedido Reagendado",
-            canal: CanalNotificacao.WhatsApp,
-            tipoEvento: TipoEventoNotificacao.PedidoReagendado,
-            assuntoTemplate: "",
-            corpoTemplate: "{{ nome }}, seu pedido nº {{ numero }} foi reagendado. Nova previsão de entrega: {{ previsao }}.")
-            .ComMetadados(
-                """{"template":"pedido_reagendado","idioma":"pt_BR","param1":"{{ nome }}","param2":"{{ numero }}","param3":"{{ previsao }}"}""")
-            .ComVersao(2); // #2074: modelo para fora da janela de 24 h.
-
-        yield return ComMetadados(TemplateNotificacao.Criar(
-            codigo: "pedido_saiu_whatsapp_v1",
-            nome: "Pedido Saiu Para Entrega — WhatsApp",
-            canal: CanalNotificacao.WhatsApp,
-            tipoEvento: TipoEventoNotificacao.PedidoSaiuParaEntrega,
-            assuntoTemplate: "",
-            corpoTemplate: "{{ nome }}, seu pedido nº {{ numero }} saiu para entrega e logo chega até você."),
-            """{"template":"pedido_saiu","idioma":"pt_BR","param1":"{{ nome }}","param2":"{{ numero }}"}""");
-
-        yield return ComMetadados(TemplateNotificacao.Criar(
-            codigo: "pedido_entregue_whatsapp_v1",
-            nome: "Pedido Entregue — WhatsApp",
-            canal: CanalNotificacao.WhatsApp,
-            tipoEvento: TipoEventoNotificacao.PedidoEntregue,
-            assuntoTemplate: "",
-            corpoTemplate: """Pedido nº {{ numero }} entregue. Obrigada pela preferência, {{ nome }}!{{ if instagram != "" }} Siga a gente no Instagram: {{ instagram }}{{ end }}"""),
-            """{"template":"pedido_entregue","idioma":"pt_BR","param1":"{{ nome }}"}""");
-
-        // S26: avaliação em dois botões 30 min após a entrega. Dentro da janela sai interativa com os botões;
-        // fora, o template "avaliacao" com os mesmos payloads como quick reply (voltam em button.payload).
-        yield return ComMetadados(TemplateNotificacao.Criar(
-            codigo: "avaliacao_whatsapp_v1",
-            nome: "Pedido de Avaliação — WhatsApp",
-            canal: CanalNotificacao.WhatsApp,
-            tipoEvento: TipoEventoNotificacao.AvaliacaoSolicitada,
-            assuntoTemplate: "",
-            corpoTemplate: "{{ nome }}, o que achou do pedido nº {{ numero }}? É só tocar num botão."),
-            """{"template":"avaliacao","idioma":"pt_BR","param1":"{{ nome }}","botao1":"acao:avaliacao:positiva:{{ pedidoId }}|Gostei","botao2":"acao:avaliacao:negativa:{{ pedidoId }}|Não gostei"}""");
 
         // #1292: aviso de reembolso da ocorrencia (S27). Fora da janela de 24 h usa o modelo "reembolso_efetuado",
         // que precisa ser aprovado no WhatsApp Manager como os da onda 0.3.
@@ -1300,37 +1216,6 @@ public static class NotificacoesGlobaisSeed
         yield return MakeRotina("pagamento_em_mediacao_global", "Pagamento em Disputa",
             TipoEventoNotificacao.PagamentoEmMediacao, "pagamento_em_mediacao_inapp_v1",
             CategoriaConteudoNotificacao.Operacional, "[\"InApp\"]", ModoTodos("gestores"));
-
-        // ===== Pagamento sem confirmação ao cliente (#2004): sino da equipe. Rollback: Ativa=false. =====
-        yield return MakeRotina("pagamento_sem_aviso_ao_cliente_global", "Pagamento Sem Confirmação ao Cliente",
-            TipoEventoNotificacao.PagamentoSemAvisoAoCliente, "pagamento_sem_aviso_ao_cliente_inapp_v1",
-            CategoriaConteudoNotificacao.Operacional, "[\"InApp\"]", ModoTodos("gestores"));
-
-
-        // ===== Avisos de status do pedido ao cliente (S13): transacionais, so WhatsApp, sem janela de horario
-        // (aviso de status nao espera). Rollback: desativar a rotina (Ativa=false). =====
-        yield return MakeRotina("pedido_pago_confirmado_global", "Pedido Pago — Aviso ao Cliente",
-            TipoEventoNotificacao.PedidoPagoConfirmado, "pedido_pago_whatsapp_v1",
-            CategoriaConteudoNotificacao.Transacional, "[\"WhatsApp\"]");
-        yield return MakeRotina("pedido_em_preparo_global", "Pedido Em Preparo — Aviso ao Cliente",
-            TipoEventoNotificacao.PedidoEmPreparo, "pedido_em_preparo_whatsapp_v1",
-            CategoriaConteudoNotificacao.Transacional, "[\"WhatsApp\"]");
-        yield return MakeRotina("pedido_reagendado_global", "Pedido Reagendado",
-            TipoEventoNotificacao.PedidoReagendado, "pedido_reagendado_whatsapp_v1",
-            CategoriaConteudoNotificacao.Transacional, "[\"WhatsApp\"]");
-
-        yield return MakeRotina("comanda_atualizada_global", "Comanda Atualizada — Aviso ao Cliente",
-            TipoEventoNotificacao.ComandaAtualizada, "comanda_atualizada_whatsapp_v1",
-            CategoriaConteudoNotificacao.Transacional, "[\"WhatsApp\"]");
-        yield return MakeRotina("pedido_saiu_para_entrega_global", "Pedido Saiu Para Entrega — Aviso ao Cliente",
-            TipoEventoNotificacao.PedidoSaiuParaEntrega, "pedido_saiu_whatsapp_v1",
-            CategoriaConteudoNotificacao.Transacional, "[\"WhatsApp\"]");
-        yield return MakeRotina("pedido_entregue_global", "Pedido Entregue — Agradecimento ao Cliente",
-            TipoEventoNotificacao.PedidoEntregue, "pedido_entregue_whatsapp_v1",
-            CategoriaConteudoNotificacao.Transacional, "[\"WhatsApp\"]");
-        yield return MakeRotina("avaliacao_solicitada_global", "Pedido de Avaliação — 30 min após a entrega",
-            TipoEventoNotificacao.AvaliacaoSolicitada, "avaliacao_whatsapp_v1",
-            CategoriaConteudoNotificacao.Transacional, "[\"WhatsApp\"]");
 
         // ===== Reembolso da ocorrencia (S27, #1292): transacional, so WhatsApp. Rollback: Ativa=false. =====
         yield return MakeRotina("reembolso_efetuado_global", "Reembolso Efetuado — Aviso ao Cliente",

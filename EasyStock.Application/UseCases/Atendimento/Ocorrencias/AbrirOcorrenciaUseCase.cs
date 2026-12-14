@@ -15,8 +15,7 @@ public sealed record AbrirOcorrenciaInput(
     Guid? ConversaId);
 
 /// <summary>
-/// Abre a ocorrência do pedido (S27, US-049): avaliação negativa (S28), ferramenta
-/// <c>abrir_ocorrencia</c> do agente (S06) ou a dona no console. Com conversa, escala para a dona
+/// Abre a ocorrência do pedido (S27, US-049): avaliação negativa (S28) ou a dona no console. Com conversa, escala para a dona
 /// (<see cref="IEscaladorConversa"/>, S07) na mesma unidade de trabalho; depois do commit publica
 /// <c>ocorrencia.aberta</c> (S18). Pedido sem cliente não abre: a ocorrência vai para o cadastro.
 /// </summary>

@@ -8,7 +8,6 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -32,7 +31,7 @@ public sealed class CodigoDePareamentoLojaDaEmpresaTests : IDisposable
         usuario.Nivel.Returns(NivelAcesso.Gerente);
         _db = new EasyStockDbContext(
             new DbContextOptionsBuilder<EasyStockDbContext>().UseInMemoryDatabase($"pareamento-{Guid.NewGuid()}").Options, usuario);
-        _controller = new DevicePairingController(_db, usuario, new ConfigurationBuilder().Build(),
+        _controller = new DevicePairingController(_db, usuario,
             NullLogger<DevicePairingController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }

@@ -6,8 +6,7 @@ namespace EasyStock.Application.Services.Notifications;
 public interface IContatoDaEquipeAvisada
 {
     /// <summary>
-    /// O contato da conversa (telefone ou wa_id) é de alguém da equipe inscrito num aviso da equipe? Nesse caso o robô
-    /// não responde e a escalada não gera outro aviso: a resposta da pessoa ao aviso não vira atendimento nem laço.
+    /// O contato da conversa (telefone ou wa_id) é de alguém da equipe inscrito num aviso da equipe? Nesse caso a escalada não gera outro aviso: a resposta da pessoa ao aviso não vira atendimento nem laço.
     /// </summary>
     Task<bool> EhInscritoAsync(Guid empresaId, string? contato, CancellationToken ct = default);
 }

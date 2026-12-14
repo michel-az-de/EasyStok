@@ -22,21 +22,3 @@ export function pratosParaOferecer({ favorito = null, ultimoPedido = null } = {}
   for (const item of ultimoPedido?.itens ?? []) entrar(item?.nome, 'Pediu no último pedido')
   return lista
 }
-
-// A pergunta ao Assistente é autossuficiente e leva só o que a ficha já mostra: primeiro nome, estágio, pratos e a
-// restrição alimentar (para não sugerir o que a contraria). Vai sem conversa, então o histórico de mensagens não segue.
-// A resposta volta só para a tela, nunca ao cliente.
-const PEDIDOS = {
-  pratos: 'Com base só nesses dados, diga em 3 linhas o que vale oferecer à pessoa agora e por quê. Não invente pratos fora da lista.',
-  recompra: 'Escreva uma mensagem curta e calorosa de WhatsApp (até 3 linhas) convidando para pedir de novo. Use só os pratos da lista. Não prometa desconto.',
-}
-export function perguntaSobreOCliente(modo, { primeiroNome, leitura, pratos, restricoes = [] }) {
-  const linhas = [
-    `Cliente: ${primeiroNome || 'sem nome'}.`,
-    leitura ? `Estágio: ${leitura.estagio}${leitura.emRisco ? ' (em risco: está há tempo sem pedir)' : ''}.` : null,
-    leitura?.ultimaCompra ? `${leitura.ultimaCompra}.` : null,
-    restricoes.length ? `Restrições alimentares: ${restricoes.join(', ')}. Não sugira nada que as contrarie.` : null,
-    pratos.length ? `Pratos que a pessoa pede: ${pratos.map((p) => `${p.nome} (${p.motivo.toLocaleLowerCase('pt-BR')})`).join('; ')}.` : 'Sem pratos conhecidos.',
-  ].filter(Boolean)
-  return `${linhas.join(' ')} ${PEDIDOS[modo] ?? PEDIDOS.pratos}`
-}

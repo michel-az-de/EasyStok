@@ -107,23 +107,21 @@ const conversa = {
   responsavel: 'Thatiane', mensagens: [], bloqueio: null,
   pedido: {
     numero: '2026-0001', estado: 'pago', janela: 'j3', entregador: null,
-    itens: [], agradecimentoEnviado: false, pagamentos: [],
+    itens: [], pagamentos: [],
   },
 }
 const inicio = estadoInicial({
-  conversas: [conversa], catalogo: { janelas: [] }, regras: [], modoAgente: 'sugerir',
+  conversas: [conversa], catalogo: { janelas: [] },
 })
 const doPedido = (estado) => estado.conversas.find((c) => c.id === 'c1')
 const soltar = (estado, destino) => reducer(estado, {
-  tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: destino, agora: AGORA, mensagemId: 'm-' + destino, posEntregaId: 'p-' + destino,
+  tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: destino, agora: AGORA, mensagemId: 'm-' + destino,
 })
 
-confere('reducer: soltar aceito em "Em preparo" muda o pedido e avisa o cliente, igual ao botão', () => {
-  const antes = doPedido(inicio).mensagens.length
+confere('reducer: soltar aceito em "Em preparo" muda o pedido, igual ao botão', () => {
   assert.equal(respostaAoSoltar('pago', 'preparo', LIVRE).aceita, true)
   const depois = soltar(inicio, 'preparo')
   assert.equal(doPedido(depois).pedido.estado, 'preparo')
-  assert.ok(doPedido(depois).mensagens.length > antes, 'o aviso ao cliente (RN-32) saiu')
 })
 
 const bloqueado = reducer(inicio, {

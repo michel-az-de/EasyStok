@@ -40,7 +40,7 @@ const AGORA = Date.parse('2026-09-30T15:00:00Z')
 confere('fotos persistidas chegam à galeria após sincronizar o cardápio', () => {
   const fotos = [1, 2, 3, 4].map((n) => `https://fotos.test/${n}.webp`)
   const produto = produtoDaApi({ id: 'foto-item', nome: 'Lasanha', precoCentavos: 5000, imagemUrl: fotos[0], fotos })
-  const estado = reducer(estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] }), { tipo: acao.SINCRONIZAR_CARDAPIO, cardapio: [produto] })
+  const estado = reducer(estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } }), { tipo: acao.SINCRONIZAR_CARDAPIO, cardapio: [produto] })
   assert.equal(produto.foto, fotos[0])
   assert.deepEqual(estado.catalogo.galeria.map((p) => p.foto), fotos)
   assert.ok(estado.catalogo.galeria.every((p) => p.doCardapio))

@@ -180,7 +180,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
         var payloads = await db.OutboxEventosIntegracao
             .Where(e => e.EmpresaId == s.EmpresaId && e.TipoEvento == "pedido.mudou_status" && e.AggregateId == pedidoId)
             .Select(e => e.PayloadJson).ToListAsync();
-        // Mesma leitura do consumidor (NotificarClienteStatusPedidoHandler): camelCase.
+        // Mesma leitura dos consumidores do evento: camelCase.
         var camel = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         return [.. payloads.Select(p => JsonSerializer.Deserialize<PedidoMudouStatusEvent>(p, camel)!)];
     }

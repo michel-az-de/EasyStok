@@ -2,7 +2,7 @@ namespace EasyStock.Application.Ports.Output.Notifications;
 
 /// <summary>
 /// Recusas que o provider de WhatsApp do outbox devolve em <see cref="ResultadoEnvio.ErroDetalhado"/> antes de chamar a
-/// Meta. Ficam aqui para quem lê o resultado (#2875: o aviso não entregue na conversa) não depender do texto solto.
+/// Meta. Ficam aqui para quem lê o resultado não depender do texto solto.
 /// </summary>
 public static class RecusasEnvioWhatsApp
 {
@@ -17,8 +17,4 @@ public static class RecusasEnvioWhatsApp
 
     /// <summary>Texto livre fora da janela de 24 h, sem modelo aprovado para mandar no lugar.</summary>
     public const string ForaDaJanelaSemModelo = "fora_da_janela_24h_sem_template";
-
-    /// <summary>O cliente pediu para não receber: a recusa não é falha a reenviar.</summary>
-    public static bool PorConsentimento(string? erro) =>
-        erro is ClienteBloqueado or TransacionalRevogado or MarketingRevogado;
 }

@@ -5,7 +5,7 @@
 //   2. Escolher provedor no despacho, cotação e chamada simuladas.
 //   3. Status da corrida move a esteira sozinho: "coletado" tira o pedido
 //      para "Em entrega" com aviso ao cliente (RN-32/D8); "entregue" fecha
-//      com agradecimento (UC-10), sem toque da dona.
+//      (UC-10), sem toque da dona.
 //   4. Corrida liga ao NÚMERO DO PEDIDO, como o iFood (áudio 06/homologação).
 // Domínio puro, infra simulada e reducer de verdade, sem tela.
 //
@@ -139,7 +139,7 @@ confere('consultarStatus: com a sorte virada, cai em falha antes de coletar', as
 const AGORA = Date.parse('2026-09-27T12:00:00-03:00')
 const pedidoBase = (numero, estado) => ({
   numero, estado, janela: 'j1', entregador: null, itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '' }],
-  agradecimentoEnviado: false, pagamentos: [],
+  pagamentos: [],
 })
 const conversaBase = (id, numero, estado = 'embalado') => ({
   id, cadastroId: 'cad-' + id, nome: 'Cliente ' + id, estado: 'Em atendimento', responsavel: 'Thatiane',
@@ -148,9 +148,7 @@ const conversaBase = (id, numero, estado = 'embalado') => ({
 })
 const inicio = estadoInicial({
   conversas: [conversaBase('c1', '2026-0421')],
-  catalogo: { janelas: [{ id: 'j1', faixa: '12h30 às 13h30', capacidade: 5 }], cardapio: [], regras: [] },
-  regras: [{ id: 'agradecimento-pos-entrega', gatilho: 'pos-entrega', ativa: false, texto: '', esperaMin: 0 }],
-  modoAgente: 'sugerir',
+  catalogo: { janelas: [{ id: 'j1', faixa: '12h30 às 13h30', capacidade: 5 }], cardapio: [] },
 })
 const achar = (estado, id) => estado.conversas.find((c) => c.id === id)
 
@@ -167,7 +165,7 @@ confere('chamar com provedor integrado grava cotação, código e status "procur
   assert.equal(chamado.cotacao.preco, 12.9)
 })
 
-confere('"coletado" tira o pedido para "Em entrega" sozinho, com aviso ao cliente (RN-32/D8)', () => {
+confere('"coletado" tira o pedido para "Em entrega" sozinho (D8)', () => {
   let e = reducer(inicio, { tipo: acao.CRIAR_VIAGEM, id: 'c1', viagemId: 'v1', modo: 'entregador' })
   e = reducer(e, {
     tipo: acao.CHAMAR_ENTREGADOR_PROVEDOR, viagemId: 'v1', agora: AGORA, provedor: 'lalamove',
@@ -182,10 +180,9 @@ confere('"coletado" tira o pedido para "Em entrega" sozinho, com aviso ao client
   const c1 = achar(e, 'c1')
   assert.equal(c1.pedido.estado, 'entrega', 'coletado = saiu para entrega, sem ela clicar em nada')
   assert.equal(c1.pedido.entregador.nome, 'Rafael Souza', 'o entregador achado pela corrida chega ao pedido')
-  assert.ok(c1.mensagens.at(-1).automatica, 'aviso automático ao cliente')
 })
 
-confere('"entregue" fecha sozinho com agradecimento (UC-10), sem confirmação da dona', () => {
+confere('"entregue" fecha sozinho (UC-10), sem confirmação da dona', () => {
   let e = reducer(inicio, { tipo: acao.CRIAR_VIAGEM, id: 'c1', viagemId: 'v1', modo: 'entregador' })
   e = reducer(e, {
     tipo: acao.CHAMAR_ENTREGADOR_PROVEDOR, viagemId: 'v1', agora: AGORA, provedor: 'lalamove',
@@ -197,7 +194,6 @@ confere('"entregue" fecha sozinho com agradecimento (UC-10), sem confirmação d
   e = reducer(e, { tipo: acao.AVANCAR_CORRIDA, viagemId: 'v1', agora: AGORA + 10 * 60000, status: 'entregue', mensagemId: 'm2' })
   const c1 = achar(e, 'c1')
   assert.equal(c1.pedido.estado, 'entregue')
-  assert.ok(c1.mensagens.some((m) => m.automatica), 'mensagem automática de entrega saiu sozinha (UC-10, sem toque)')
 })
 
 confere('falha fica visível (não desaparece calada) e "escolher outro provedor" zera o chamado', () => {
