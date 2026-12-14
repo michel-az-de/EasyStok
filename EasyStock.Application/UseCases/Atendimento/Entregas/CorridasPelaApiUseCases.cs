@@ -182,7 +182,7 @@ public enum DesfechoCancelamento
     Cancelada,
     /// <summary>Cancelada no provedor, mas a reconsulta falhou: o estado local ainda não reflete.</summary>
     CanceladaSemReconsulta,
-    /// <summary>A reconsulta prévia mostrou a corrida encerrada (outro caminho já resolveu): nada a cancelar.</summary>
+    /// <summary>A reconsulta mostrou a corrida encerrada por outro caminho: nada a cancelar.</summary>
     JaEncerrada,
     /// <summary>Ativa, mas a Lalamove não cancela mais por aqui (janela passada, já coletou, ainda confirmando).</summary>
     SemComoCancelar,
@@ -205,6 +205,8 @@ public sealed class CancelarCorridaUseCase(
     public async Task<CorridaApiResult> ExecuteAsync(Guid empresaId, Guid viagemId, Guid corridaId, CancellationToken ct = default)
     {
         var r = await CancelarSobTravaAsync(empresaId, viagemId, corridaId, exigirEstadoLido: false, ct);
+        if (r.Desfecho == DesfechoCancelamento.CanceladaSemReconsulta)
+            throw new UseCaseValidationException("A Lalamove aceitou o cancelamento, mas ainda não mostrou a corrida cancelada. Não precisa cancelar de novo: a tela atualiza em instantes.");
         if (r.Erro is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(r.Erro);
         if (r.Desfecho == DesfechoCancelamento.SemComoCancelar) throw new UseCaseValidationException(MotivoSemComoCancelar(r.Corrida));
         return CorridaApiResult.De(r.Corrida, relogio.GetUtcNow().UtcDateTime);
@@ -215,7 +217,7 @@ public sealed class CancelarCorridaUseCase(
     /// uma vez e reconsulta. <paramref name="viagemId"/> nulo vale para quem já achou a corrida pela viagem.
     /// Com <paramref name="exigirEstadoLido"/>, consulta que falhou ou voltou vazia (404) não autoriza o cancelamento; sem ele
     /// vale o estado gravado, porque a janela sem custo é de 5 minutos e não espera a consulta voltar. Recusa do provedor é
-    /// definitiva (<see cref="DesfechoCancelamento.SemComoCancelar"/>); sem resposta, a reconsulta diz se ele cancelou.
+    /// definitiva (<see cref="DesfechoCancelamento.SemComoCancelar"/>), menos 408 e 429; sem resposta, a reconsulta diz se ele cancelou.
     /// Erro do provedor não lança: vem em <see cref="ResultadoCancelamento.Erro"/> para a transação gravar a reconsulta.
     /// </summary>
     public Task<ResultadoCancelamento> CancelarSobTravaAsync(
@@ -247,13 +249,14 @@ public sealed class CancelarCorridaUseCase(
                 await sincronizar.ExecuteAsync(empresaId, corridaId, token);
                 if (falha is null || corrida.Status == StatusCorrida.Cancelada)
                     return new ResultadoCancelamento(DesfechoCancelamento.Cancelada, corrida);
+                if (!corrida.Ativa) return new ResultadoCancelamento(DesfechoCancelamento.JaEncerrada, corrida);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 if (falha is null) return new ResultadoCancelamento(DesfechoCancelamento.CanceladaSemReconsulta, corrida, ex);
             }
             return new ResultadoCancelamento(
-                falha is LogisticaRecusadaException ? DesfechoCancelamento.SemComoCancelar : DesfechoCancelamento.FalhaNoCancelamento,
+                falha is LogisticaRecusadaException { Codigo: not ("408" or "429") } ? DesfechoCancelamento.SemComoCancelar : DesfechoCancelamento.FalhaNoCancelamento,
                 corrida, Provedor.ParaOOperador(falha!));
         }, ct);
 
@@ -370,14 +373,15 @@ public sealed class SincronizarCorridaUseCase(
     private async Task AplicarAsync(CorridaExterna corrida, SituacaoCorridaProvedor situacao, CancellationToken ct)
     {
         var viagem = await viagens.ObterAsync(corrida.EmpresaId, corrida.ViagemId, ct) ?? throw new ViagemNaoEncontradaException(corrida.ViagemId);
-        corrida.AplicarStatus(situacao.Status, Agora);
-
+        // Antes do status: se o motorista não carrega, a corrida fica como estava. Com o status já trocado, outro commit do
+        // mesmo contexto gravaria a corrida encerrada sem o custo e sem a viagem (#3789).
+        MotoristaCorrida? motorista = null;
         if (situacao.MotoristaIdExterno is { } motoristaId && corrida.MotoristaIdExterno != motoristaId && corrida.IdExterno is { } idExterno)
-        {
-            // Sem os dados do motorista ainda, nada é gravado: a próxima reconsulta busca de novo (#2168).
-            var motorista = await Provedor.ChamarAsync(() => gateway.ObterMotoristaAsync(corrida.EmpresaId, idExterno, motoristaId, ct));
-            if (motorista is not null) corrida.AtribuirMotorista(motoristaId, motorista.Nome, motorista.Telefone, motorista.Placa);
-        }
+            motorista = await Provedor.ChamarAsync(() => gateway.ObterMotoristaAsync(corrida.EmpresaId, idExterno, motoristaId, ct));
+
+        corrida.AplicarStatus(situacao.Status, Agora);
+        // Sem os dados do motorista ainda, nada é gravado: a próxima reconsulta busca de novo (#2168).
+        if (motorista is not null) corrida.AtribuirMotorista(situacao.MotoristaIdExterno, motorista.Nome, motorista.Telefone, motorista.Placa);
 
         // O preço do provedor já traz a gorjeta: entra no custo enquanto a corrida anda e no fim (#2168).
         if (situacao.ValorCentavos is { } valor && (corrida.Ativa || corrida.Status == StatusCorrida.Entregue))

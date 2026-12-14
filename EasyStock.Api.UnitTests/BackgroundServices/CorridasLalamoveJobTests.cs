@@ -24,23 +24,24 @@ public sealed class CorridasLalamoveJobTests
     [InlineData(StatusPedidoMapper.Pronto, 0)]
     public async Task Rodada_tenta_cancelar_de_novo_so_a_corrida_de_pedido_cancelado(string statusDoPedido, int cancelamentos)
     {
-        var (gateway, _) = await RodarAsync(statusDoPedido, () => StatusCorrida.ProcurandoMotorista);
+        var (gateway, _, tenantsPorPasso) = await RodarAsync(statusDoPedido, () => StatusCorrida.ProcurandoMotorista);
 
         await gateway.ReceivedWithAnyArgs(cancelamentos).CancelarAsync(default, default!, default);
+        Assert.Equal(2, tenantsPorPasso); // cada passo tem escopo próprio e fixa nele a loja da corrida
     }
 
     /// <summary>#3789: com a Lalamove fora o sincronismo lança; a tentativa de cancelar roda antes e a operação é avisada.</summary>
     [Fact]
     public async Task Lalamove_fora_do_ar_avisa_a_operacao_da_corrida_de_pedido_cancelado()
     {
-        var (gateway, notificador) = await RodarAsync(StatusPedidoMapper.Cancelado, () => throw new LogisticaIndisponivelException("fora"));
+        var (gateway, notificador, _) = await RodarAsync(StatusPedidoMapper.Cancelado, () => throw new LogisticaIndisponivelException("fora"));
 
         await gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
         await notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.AlertaOperacao, Arg.Any<Guid>(),
             Arg.Is<string>(p => p.Contains("a cada 2 minutos")), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
     }
 
-    private static async Task<(ILogisticaGateway Gateway, INotificadorService Notificador)> RodarAsync(string statusDoPedido, Func<StatusCorrida> provedorDiz)
+    private static async Task<(ILogisticaGateway Gateway, INotificadorService Notificador, int TenantsDaLoja)> RodarAsync(string statusDoPedido, Func<StatusCorrida> provedorDiz)
     {
         var empresaId = Guid.NewGuid();
         var pedido = Pedido.Criar(empresaId);
@@ -64,9 +65,10 @@ public sealed class CorridasLalamoveJobTests
         gateway.ConsultarAsync(empresaId, "ord-1", Arg.Any<CancellationToken>())
             .Returns(_ => new SituacaoCorridaProvedor("ord-1", provedorDiz(), null, null, null, null));
         var notificador = Substitute.For<INotificadorService>();
+        var tenant = Substitute.For<ITenantContextAccessor>();
         await using var provider = new ServiceCollection().AddLogging().AddOptions()
             .AddSingleton(corridas).AddSingleton(viagens).AddSingleton(pedidos).AddSingleton(gateway).AddSingleton(TimeProvider.System)
-            .AddSingleton(Substitute.For<ITenantContextAccessor>()).AddSingleton(Substitute.For<IUnitOfWork>())
+            .AddSingleton(tenant).AddSingleton(Substitute.For<IUnitOfWork>())
             .AddSingleton(Substitute.For<IPublicadorEventoIntegracao>()).AddSingleton(notificador)
             .AddSingleton(Substitute.For<IEventoNotificacaoRepository>())
             .AddScoped<SincronizarCorridaUseCase>().AddScoped<CancelarCorridaUseCase>().AddScoped<ReconciliarCorridaDePedidoCanceladoUseCase>()
@@ -74,6 +76,6 @@ public sealed class CorridasLalamoveJobTests
 
         await new CorridasLalamoveJob(provider, NullLogger<CorridasLalamoveJob>.Instance).ProcessarAsync(CancellationToken.None);
 
-        return (gateway, notificador);
+        return (gateway, notificador, tenant.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(ITenantContextAccessor.SetCurrentTenant) && empresaId.Equals(c.GetArguments()[0])));
     }
 }

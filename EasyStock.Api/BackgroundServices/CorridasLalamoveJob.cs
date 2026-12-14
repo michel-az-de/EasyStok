@@ -8,7 +8,7 @@ namespace EasyStock.Api.BackgroundServices;
 /// Consulta de contingência das corridas da Lalamove (#2160, R6). O webhook chega fora de ordem, pode não chegar, e
 /// a Lalamove desativa a URL depois de 10 falhas: a cada 2 min, cada corrida da API em curso é reconsultada pelo mesmo
 /// <see cref="SincronizarCorridaUseCase"/> do webhook. A corrida que ficou "solicitando" sem o id do pedido não entra:
-/// só a atendente, conferindo o painel da Lalamove, a libera (#2168). Depois de cada sincronismo, a corrida que segue
+/// só a atendente, conferindo o painel da Lalamove, a libera (#2168). Antes de cada sincronismo, a corrida que segue
 /// ativa com todos os pedidos cancelados é cancelada de novo (#3789). Advisory lock: só um host roda a rodada.
 /// Desligado por <c>BackgroundJobs:EnableCorridasLalamove=false</c>.
 /// </summary>

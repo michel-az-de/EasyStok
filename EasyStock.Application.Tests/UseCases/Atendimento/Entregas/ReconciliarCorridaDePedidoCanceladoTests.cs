@@ -47,6 +47,8 @@ public class ReconciliarCorridaDePedidoCanceladoTests
             .Returns(_ => _pedidosDaViagem.ToList());
         _pedidos.GetByIdAsync(_empresaId, Arg.Any<Guid>()).Returns(c => _pedidosDaViagem.Single(p => p.Id == c.ArgAt<Guid>(1)));
         _pedidos.When(p => p.AddEventoAsync(Arg.Any<PedidoEvento>())).Do(c => _trilha.Add(c.Arg<PedidoEvento>()));
+        _pedidos.ExisteEventoAsync(_empresaId, Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(c => _trilha.Any(e => e.PedidoId == c.ArgAt<Guid>(1) && e.Tipo == c.ArgAt<string>(2)));
         _gateway.Provedor.Returns(EmpresaEntregador.Lalamove);
         Provedor(StatusCorrida.ProcurandoMotorista);
         _eventos.ExisteCorrelacaoAsync(_empresaId, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(c => _avisos.Contains(c.ArgAt<string>(1)));
@@ -81,6 +83,9 @@ public class ReconciliarCorridaDePedidoCanceladoTests
             new CancelarCorridaUseCase(_corridas, _gateway, sincronizar, relogio), _uow, _notificador, _eventos,
             Options.Create(new PrazosOptions()), relogio, NullLogger<ReconciliarCorridaDePedidoCanceladoUseCase>.Instance).ExecuteAsync(_empresaId, _corrida.Id);
     }
+
+    private void ConsultaFalha(Exception erro) =>
+        _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns<SituacaoCorridaProvedor?>(_ => throw erro);
 
     private void CancelarNoProvedorMuda() =>
         _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ => { Provedor(StatusCorrida.Cancelada); return Task.CompletedTask; });
@@ -144,6 +149,110 @@ public class ReconciliarCorridaDePedidoCanceladoTests
         await _gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
         _trilha.Should().ContainSingle(e => e.Tipo == CancelarCorridaDoPedidoUseCase.EventoCancelada);
         _avisos.Should().BeEmpty();
+    }
+
+    /// <summary>O cancelamento do pedido já gravou a trilha enquanto o job esperava a trava da corrida.</summary>
+    [Fact]
+    public async Task Trilha_que_ja_diz_cancelada_nao_recebe_o_segundo_evento()
+    {
+        _trilha.Add(new PedidoEvento { PedidoId = _pedidosDaViagem[0].Id, Tipo = CancelarCorridaDoPedidoUseCase.EventoCancelada });
+        Provedor(StatusCorrida.Cancelada);
+
+        await Rodar();
+
+        _corrida.Status.Should().Be(StatusCorrida.Cancelada);
+        _trilha.Should().ContainSingle();
+    }
+
+    /// <summary>A Lalamove aceitou e só a reconsulta falhou: a trilha fecha já, porque o sincronismo pode tirar a corrida da lista.</summary>
+    [Fact]
+    public async Task Cancelamento_aceito_sem_reconsulta_grava_a_trilha_uma_vez()
+    {
+        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ => { ConsultaFalha(new LogisticaIndisponivelException("fora")); return Task.CompletedTask; });
+        await Rodar();
+        _trilha.Should().ContainSingle(e => e.Tipo == CancelarCorridaDoPedidoUseCase.EventoCancelada);
+
+        Provedor(StatusCorrida.Cancelada);
+        await Rodar();
+
+        _trilha.Should().ContainSingle();
+        _avisos.Should().BeEmpty();
+        await _gateway.Received(1).CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>Chave recusada não volta sozinha: o aviso diz o motivo, senão a operação só espera.</summary>
+    [Fact]
+    public async Task Aviso_de_nova_tentativa_leva_o_motivo_da_lalamove()
+    {
+        ConsultaFalha(new LogisticaRecusadaException("A Lalamove recusou a chave da loja.", "401"));
+
+        await Rodar();
+
+        _textos.Should().ContainSingle().Which.Should().Contain("recusou a chave da loja").And.Contain("a cada 2 minutos");
+    }
+
+    [Fact]
+    public async Task Consulta_que_falha_com_a_janela_fechada_manda_falar_com_o_motorista()
+    {
+        _corrida.AplicarStatus(StatusCorrida.MotoristaACaminho, Agora.AddMinutes(-6));
+        ConsultaFalha(new LogisticaIndisponivelException("fora"));
+
+        await Rodar();
+        await Rodar();
+
+        _textos.Should().ContainSingle().Which.Should().Contain("Fale com o motorista").And.NotContain("a cada 2 minutos");
+    }
+
+    [Fact]
+    public async Task Corrida_que_entregou_avisa_que_foi_cobrada()
+    {
+        Provedor(StatusCorrida.Entregue);
+
+        await Rodar();
+
+        _textos.Should().ContainSingle().Which.Should().Contain("entregado e foi cobrada").And.NotContain("segue ativa");
+        _trilha.Should().NotContain(e => e.Tipo == CancelarCorridaDoPedidoUseCase.EventoCancelada);
+    }
+
+    [Theory]
+    [InlineData("408")]
+    [InlineData("429")]
+    public async Task Recusa_passageira_nao_gasta_o_aviso_final(string codigo)
+    {
+        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ => throw new LogisticaRecusadaException("A Lalamove recusou o pedido.", codigo));
+
+        await Rodar();
+
+        _textos.Should().ContainSingle().Which.Should().Contain("a cada 2 minutos");
+    }
+
+    [Fact]
+    public async Task Recusa_de_corrida_que_ja_expirou_nao_avisa_que_ela_segue_ativa()
+    {
+        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            Provedor(StatusCorrida.Expirada);
+            throw new LogisticaRecusadaException("A Lalamove não deixa mais cancelar esta corrida.", "ERR_CANCELLATION_FORBIDDEN");
+        });
+
+        await Rodar();
+
+        _corrida.Status.Should().Be(StatusCorrida.Expirada);
+        _avisos.Should().BeEmpty();
+    }
+
+    /// <summary>O commit do aviso não pode levar o status sem o custo e sem a viagem: corrida encerrada não sincroniza mais.</summary>
+    [Fact]
+    public async Task Motorista_que_nao_carregou_nao_deixa_a_corrida_pela_metade()
+    {
+        _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>())
+            .Returns(new SituacaoCorridaProvedor("ord-1", StatusCorrida.Entregue, null, 2500, "mot-1", null));
+        _gateway.ObterMotoristaAsync(_empresaId, "ord-1", "mot-1", Arg.Any<CancellationToken>()).Returns<MotoristaCorrida?>(_ => throw new LogisticaIndisponivelException("fora"));
+
+        await Rodar();
+
+        _corrida.Status.Should().Be(StatusCorrida.ProcurandoMotorista);
+        _avisos.Should().ContainSingle();
     }
 
     /// <summary>O provedor cancelou e só a resposta se perdeu: a reconsulta decide, sem aviso nem segundo cancelamento.</summary>

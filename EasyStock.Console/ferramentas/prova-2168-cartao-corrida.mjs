@@ -363,6 +363,9 @@ for (const [caso, corrida] of [
   api = novaApi({ corridas: [corrida] })
   await confere(caso, {}, async (t) => assert.doesNotMatch(t.texto(), /foi cancelado/))
 }
+api = novaApi({ corridas: [corridaApi('Solicitando', { pedidosCancelados: 1, conferirNoProvedor: true })] })
+await confere('9h. corrida que a Lalamove não confirmou: cancelar no painel dela', {}, async (t) =>
+  assert.match(t.texto(), /O pedido foi cancelado\. Se a corrida estiver no painel da Lalamove, cancele por lá\./))
 
 console.log(`\n${passou} verificações passaram.`)
 assert.deepEqual(falhas, [], `falharam: ${falhas.join('; ')}`)

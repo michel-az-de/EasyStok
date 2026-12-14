@@ -377,7 +377,7 @@ public class CorridasPelaApiUseCasesTests
         var act = () => new CancelarCorridaUseCase(_corridas, _gateway, Sincronizar(), new Relogio(() => _agora))
             .ExecuteAsync(_empresaId, _viagem.Id, corrida.Id);
 
-        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Contain("fora"); // a reconsulta depois
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Contain("aceitou o cancelamento").And.NotContain("fora");
         await _gateway.Received(1).CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>());
     }
 
