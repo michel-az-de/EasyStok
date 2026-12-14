@@ -50,6 +50,7 @@ public sealed class GetVendasHojeQuery(
             .AsNoTracking()
             .Where(i => i.Venda!.EmpresaId == empresaId
                      && i.Venda.DataVenda >= hoje
+                     && i.Venda.CanceladaEm == null // #3754
                      && i.Venda.DataVenda < amanha   // mesmo intervalo BRT
                      && (lojaId == null || i.Venda.LojaId == lojaId))
             .GroupBy(i => new { i.ProdutoId, Descricao = i.DescricaoSnapshot })
