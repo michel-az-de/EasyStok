@@ -34,10 +34,12 @@ public class ListarPedidosKdsUseCase(IKdsPedidoQueries queries, TimeProvider rel
 
         var agora = relogio.GetUtcNow().UtcDateTime;
         var hoje = HorarioBrasil.DataOperacional(agora);
-        // Padrão: hoje e os que ficaram abertos de ontem (os status padrão não são terminais).
+        // Padrão: ontem e hoje para os encerrados; o pedido aberto não tem limite inferior e fica na cozinha
+        // até ser encerrado (#3765). Com data explícita, vale só aquele dia.
         var (dataInicial, dataFinal) = query.Data is { } d ? (d, d) : (hoje.AddDays(-1), hoje);
 
-        var pedidos = await queries.ListarAsync(query.EmpresaId, ParsearStatus(query.Status), dataInicial, dataFinal, ct);
+        var pedidos = await queries.ListarAsync(
+            query.EmpresaId, ParsearStatus(query.Status), dataInicial, dataFinal, ct, semLimiteInferior: query.Data is null);
 
         var linha = NormalizarLinha(query.Linha);
         return pedidos

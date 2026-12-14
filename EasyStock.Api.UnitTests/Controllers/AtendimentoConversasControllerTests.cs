@@ -1214,6 +1214,8 @@ public partial class AtendimentoConversasControllerTests
         public Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ConversaVencida>>([]);
 
+        public Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) => Task.FromResult(false);
+
         public Task<IReadOnlyList<MensagemNaoEntregue>> ListarNaoEntreguesAsync(Guid empresaId, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<MensagemNaoEntregue>>(Mensagens
                 .Where(m => m.EmpresaId == empresaId && m.Direcao == DirecaoMensagem.Saida && m.Status == StatusMensagem.Falhou)
