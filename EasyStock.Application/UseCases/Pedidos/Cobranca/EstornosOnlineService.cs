@@ -330,11 +330,6 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             Tipo = "devolucao_online", OcorridoEm = Agora, UsuarioId = estorno.UsuarioId, UsuarioNome = estorno.UsuarioNome,
             Origem = "mercadopago", Detalhes = $"Devolução confirmada: {estorno.Valor.ToString("C", Cultura.PtBr)}. Motivo: {estorno.Motivo}. Estorno: {estorno.EstornoExternoId}. Operação: {estorno.Id}" });
         if (total == pagamento.Valor) await repo.MarcarCobrancaEstornadaAsync(estorno.EmpresaId, pagamento.CobrancaId, Agora, ct);
-        // #3759: a devolucao devolve saldo ao pedido; a conta a receber dele volta a refletir o saldo (o estorno
-        // confirmado ja esta rastreado, e e o que o saldo le).
-        if (contasReceber is not null) await uow.CommitAsync();
-        if (contasReceber is not null && await pedidos.GetByIdWithDetailsAsync(estorno.EmpresaId, estorno.PedidoId) is { } pedido)
-            await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, estorno.UsuarioId, ct);
         if (avisoCliente is not null)
             await avisoCliente.EnfileirarAsync(TipoEventoNotificacao.ComandaAtualizada, estorno.EmpresaId, estorno.PedidoId,
                 $"estorno:{estorno.Id:N}:confirmado", ct,
@@ -355,6 +350,13 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             var r = await acao(await repo.RecebimentosAsync(empresaId, pedidoId, token),
                 (await repo.ListarAsync(empresaId, pedidoId, token)).ToList(), token);
             await uow.CommitAsync();
+            // #3759: a devolucao confirmada devolve saldo ao pedido. Depois do commit o saldo ja le o estorno gravado
+            // (o importado e o confirmado na resposta do provedor so sao gravados pelos chamadores); idempotente.
+            if (contasReceber is not null && await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId) is { } pedido)
+            {
+                await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, null, token);
+                await uow.CommitAsync();
+            }
             return r;
         }, ct);
 
