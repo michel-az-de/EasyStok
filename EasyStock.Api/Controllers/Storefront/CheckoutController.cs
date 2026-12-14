@@ -81,7 +81,7 @@ public sealed class CheckoutController(
         {
             idempotencyKey = parsedKey;
 
-            contentHash = HashDoConteudo(Request.Headers["X-Content-Hash"].ToString());
+            contentHash = HashDoConteudo(Request.Headers["X-Content-Hash"].ToString(), body);
         }
 
         // ── Executar use case ─────────────────────────────────────────────
@@ -113,8 +113,18 @@ public sealed class CheckoutController(
         }
     }
 
-    /// <summary>#3759: hash ausente ou em branco vale como "sem hash": string vazia casaria com o de outro carrinho.</summary>
-    public static string? HashDoConteudo(string? header) => string.IsNullOrWhiteSpace(header) ? null : header;
+    /// <summary>
+    /// #3759: hash ausente ou em branco nao vira string vazia (casava com o de outro carrinho) nem null (pulava a
+    /// idempotencia). O servidor calcula o hash do corpo: a mesma chave com o mesmo carrinho deduplica, e com carrinho
+    /// diferente cai no conflito de conteudo diferente.
+    /// </summary>
+    public static string HashDoConteudo(string? header, CheckoutRequestBody body)
+    {
+        if (!string.IsNullOrWhiteSpace(header)) return header;
+        var itens = string.Join(',', body.Items.OrderBy(i => i.CardapioItemId).Select(i => $"{i.CardapioItemId}:{i.Qtd}"));
+        var bruto = $"{itens}|{body.JanelaId}|{body.DataEntrega:O}|{body.Cep}|{body.Numero}|{body.Observacoes}|{body.Endereco}";
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(bruto)));
+    }
 
     /// <summary>
     /// Inicia checkout GUEST (sem login): reserva a vaga da janela, cria o pedido em
