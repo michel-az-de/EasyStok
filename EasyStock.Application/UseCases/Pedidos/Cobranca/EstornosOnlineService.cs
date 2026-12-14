@@ -14,7 +14,8 @@ namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnlineRepository repo,
     ICobrancaPedidoRepository cobrancas, IMercadoPagoClient mp, ICaixaRepository caixa, IUnitOfWork uow,
     ITenantContextAccessor tenant, TimeProvider relogio, SaldoFinanceiroPedido? saldos = null,
-    AvisoStatusPedidoCliente? avisoCliente = null, IOperacaoEventPublisher? eventos = null) : IEstornosOnlineService
+    AvisoStatusPedidoCliente? avisoCliente = null, IOperacaoEventPublisher? eventos = null,
+    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null) : IEstornosOnlineService
 {
     private DateTime Agora => relogio.GetUtcNow().UtcDateTime;
 
@@ -329,6 +330,11 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             Tipo = "devolucao_online", OcorridoEm = Agora, UsuarioId = estorno.UsuarioId, UsuarioNome = estorno.UsuarioNome,
             Origem = "mercadopago", Detalhes = $"Devolução confirmada: {estorno.Valor.ToString("C", Cultura.PtBr)}. Motivo: {estorno.Motivo}. Estorno: {estorno.EstornoExternoId}. Operação: {estorno.Id}" });
         if (total == pagamento.Valor) await repo.MarcarCobrancaEstornadaAsync(estorno.EmpresaId, pagamento.CobrancaId, Agora, ct);
+        // #3759: a devolucao devolve saldo ao pedido; a conta a receber dele volta a refletir o saldo (o estorno
+        // confirmado ja esta rastreado, e e o que o saldo le).
+        if (contasReceber is not null) await uow.CommitAsync();
+        if (contasReceber is not null && await pedidos.GetByIdWithDetailsAsync(estorno.EmpresaId, estorno.PedidoId) is { } pedido)
+            await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, estorno.UsuarioId, ct);
         if (avisoCliente is not null)
             await avisoCliente.EnfileirarAsync(TipoEventoNotificacao.ComandaAtualizada, estorno.EmpresaId, estorno.PedidoId,
                 $"estorno:{estorno.Id:N}:confirmado", ct,

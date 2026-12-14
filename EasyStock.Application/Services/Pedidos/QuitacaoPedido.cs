@@ -30,7 +30,8 @@ public sealed class QuitacaoPedido(
     CalculadoraInicioPrevistoPedido inicioPrevisto,
     SaldoFinanceiroPedido? saldos = null,
     ExpiracaoPreferenciaMercadoPago? expiracao = null,
-    INotificadorService? notificador = null)
+    INotificadorService? notificador = null,
+    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null)
 {
     public const string Marco = "quitacao_confirmada";
 
@@ -171,6 +172,8 @@ public sealed class QuitacaoPedido(
 
     public async Task ReabrirManualAsync(Pedido pedido, DateTime agora, CancellationToken ct)
     {
+        // #3759: o saldo voltou ao pedido; a conta a receber dele volta a cobrar (antes do commit do chamador).
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, null, ct);
         if (pedido.TotalPago >= pedido.Total.Valor) return;
         var lista = await cobrancas.ListarDoPedidoAsync(pedido.EmpresaId, pedido.Id, ct);
         foreach (var c in lista.Where(c => !c.EhOnline && c.Status == StatusCobrancaPedido.Paga))

@@ -151,4 +151,61 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         conta.Parcelas.Single(p => p.Status == StatusParcela.Pendente).Valor.Should().Be(100m);
         conta.Parcelas.Single(p => p.Status == StatusParcela.Cancelada).Numero.Should().Be(1);
     }
+
+    // Caminho comum do DesfazerPagamentoManual e do RemoverPagamento: tira o pagamento do pedido e chama ReabrirManualAsync.
+    private static async Task EstornarPagamentosAsync(EasyStockDbContext db, Guid empresaId, Pedido pedido)
+    {
+        pedido.Pagamentos.Clear();
+        var quitacao = new QuitacaoPedido(Substitute.For<IPedidoRepository>(), Substitute.For<ICobrancaPedidoRepository>(),
+            Substitute.For<IConversaRepository>(), Substitute.For<IImpressaoPendenteRepository>(),
+            Substitute.For<IPublicadorEventoIntegracao>(), Substitute.For<IOperacaoEventPublisher>(),
+            new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()),
+            contasReceber: new ContaReceberRepository(db));
+        await quitacao.ReabrirManualAsync(pedido, DateTime.UtcNow, CancellationToken.None);
+        await db.SaveChangesAsync();
+    }
+
+    [SkippableFact]
+    public async Task Estornar_o_pagamento_que_quitou_reabre_a_conta_com_parcela_no_valor_devido()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, pedido, contaId) = await SemearAsync(100m);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            await PagarAsync(db, empresaId, pedido, 100m);
+        }
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            await EstornarPagamentosAsync(db, empresaId, pedido);
+        }
+
+        var conta = await LerAsync(empresaId, contaId);
+        conta.Status.Should().Be(StatusContaFinanceira.Aberta);
+        conta.ValorTotal.Should().Be(100m);
+        conta.Parcelas.Should().ContainSingle(p => p.Status == StatusParcela.Pendente && p.Valor == 100m);
+    }
+
+    [SkippableFact]
+    public async Task Estornar_o_pagamento_parcial_devolve_a_parcela_ao_valor_cheio()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, pedido, contaId) = await SemearAsync(100m);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            await PagarAsync(db, empresaId, pedido, 30m);
+        }
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            await EstornarPagamentosAsync(db, empresaId, pedido);
+        }
+
+        var conta = await LerAsync(empresaId, contaId);
+        conta.Status.Should().Be(StatusContaFinanceira.Aberta);
+        conta.ValorTotal.Should().Be(100m);
+        conta.Parcelas.Should().ContainSingle().Which.Valor.Should().Be(100m);
+    }
 }

@@ -3,7 +3,6 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.Pedidos;
-using EasyStock.Domain.Enums.Financeiro;
 using EasyStock.Domain.Sales;
 
 namespace EasyStock.Application.UseCases.RegistrarPagamentoPedido;
@@ -196,26 +195,8 @@ public class RegistrarPagamentoPedidoUseCase(
     /// pedido deixa de cobrar (baixar as duas lancaria a entrada duas vezes no caixa). So cancela a que ainda nao teve
     /// baixa; a paga ou parcial segue como esta, com o aviso no log. O saldo do pedido continua no proprio pedido.
     /// </summary>
-    private async Task CancelarContaReceberDoPedidoAsync(EasyStock.Domain.Entities.Pedido pedido, Guid? userId, CancellationToken ct)
-    {
-        if (contaReceberRepo is null) return;
-        var cr = await contaReceberRepo.GetByOrigemAsync(pedido.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id, ct);
-        if (cr is null) return;
-        if (cr.Status is StatusContaFinanceira.Aberta or StatusContaFinanceira.Vencida or StatusContaFinanceira.Rascunho)
-        {
-            // Quitou: cancela a conta e as parcelas. Parcial: a parcela passa a valer o saldo e a conta segue cobrando.
-            var saldo = saldos is null ? pedido.AReceberPelosPagamentos : await saldos.AReceberAsync(pedido, ct);
-            if (saldo > 0m)
-            {
-                if (!cr.AjustarSaldoDaParcelaAberta(saldo)) return;
-            }
-            else cr.Cancelar(EasyStock.Application.UseCases.Financeiro.Integracao.GerarContaReceberDePedidoUseCase.MotivoQuitadoPeloPedido, userId);
-            await contaReceberRepo.UpdateAsync(cr, ct);
-        }
-        else if (cr.Status is not StatusContaFinanceira.Cancelada)
-            logger.LogWarning("Pedido {Id} recebeu pagamento, mas a ContaReceber {CrId} esta {Status}: confira para nao lancar duas vezes no caixa.",
-                pedido.Id, cr.Id, cr.Status);
-    }
+    private Task CancelarContaReceberDoPedidoAsync(EasyStock.Domain.Entities.Pedido pedido, Guid? userId, CancellationToken ct) =>
+        ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, userId, ct);
 
     /// <summary>
     /// #2007 (item 6): o sinal da encomenda registrado à mão avisa o cliente como o pago pelo Mercado Pago, pelo mesmo

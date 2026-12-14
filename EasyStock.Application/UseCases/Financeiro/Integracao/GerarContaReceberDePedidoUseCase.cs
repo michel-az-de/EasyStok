@@ -50,8 +50,8 @@ public class GerarContaReceberDePedidoUseCase(
             // #3759: estorno do pagamento que quitou o pedido: o saldo volta a ter conta a receber (o indice por origem
             // impede criar outra; a mesma conta reabre com uma parcela do saldo).
             var saldo = saldos is not null ? await saldos.AReceberAsync(pedido, ct) : pedido.AReceberPelosPagamentos;
-            if (saldo <= 0m) return ContaReceberResult.De(cancelada);
-            cancelada.Reabrir(saldo, HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.Hoje().AddDays(7)));
+            if (!cancelada.AjustarAoSaldoDoPedido(saldo, MotivoQuitadoPeloPedido, null,
+                    HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.Hoje().AddDays(7)))) return ContaReceberResult.De(cancelada);
             await contaRepo.UpdateAsync(cancelada, ct);
             await uow.CommitAsync();
             return ContaReceberResult.De(cancelada);

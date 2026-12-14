@@ -10,7 +10,8 @@ public sealed record RegistrarEstornoManualInput(Guid EmpresaId, Guid PedidoId, 
     Guid UsuarioId, string? UsuarioNome, NivelAcesso NivelSolicitante);
 
 public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICobrancaPedidoRepository cobrancas,
-    ICaixaRepository caixa, IUnitOfWork uow, TimeProvider relogio, SaldoFinanceiroPedido? saldos = null)
+    ICaixaRepository caixa, IUnitOfWork uow, TimeProvider relogio, SaldoFinanceiroPedido? saldos = null,
+    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null)
 {
     public Task<PedidoEstornoManual> ExecuteAsync(RegistrarEstornoManualInput input, CancellationToken ct = default)
     {
@@ -95,6 +96,9 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
                 UsuarioId = estorno.UsuarioId, UsuarioNome = estorno.UsuarioNome, Origem = "web",
                 Detalhes = $"Devolução confirmada: {estorno.Valor.ToString("C", Cultura.PtBr)} ({estorno.Metodo}). Motivo: {estorno.Motivo}. Referência: {(estorno.Referencia.Length > 0 ? estorno.Referencia : "sem referência")}. Operação: {estorno.Id}"
             });
+            await uow.CommitAsync();
+            // #3759: a devolucao devolve saldo ao pedido; o saldo le o estorno ja gravado, entao ajusta e grava de novo na transacao.
+            await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, input.UsuarioId, token);
             await uow.CommitAsync();
             return estorno;
         }, ct);

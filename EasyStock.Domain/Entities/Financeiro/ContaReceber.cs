@@ -187,6 +187,26 @@ public class ContaReceber
         AlteradoEm = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// #3759: a unica regra da conta a receber do pedido diante do saldo dele (pagamento ou estorno). Conta ativa: cobra
+    /// o saldo (cancela quando e zero). Conta cancelada pela quitacao: reabre se o saldo voltou. Outra: nao mexe.
+    /// </summary>
+    public bool AjustarAoSaldoDoPedido(decimal saldo, string motivoQuitado, Guid? userId, DateTime vencimentoDaReabertura)
+    {
+        switch (Status)
+        {
+            case StatusContaFinanceira.Aberta or StatusContaFinanceira.Vencida or StatusContaFinanceira.Rascunho:
+                if (saldo > 0m) return AjustarSaldoDaParcelaAberta(saldo);
+                Cancelar(motivoQuitado, userId);
+                return true;
+            case StatusContaFinanceira.Cancelada when saldo > 0m && MotivoCancelamento == motivoQuitado:
+                Reabrir(saldo, vencimentoDaReabertura);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     public void Cancelar(string motivo, Guid? userId)
     {
         if (Status == StatusContaFinanceira.Cancelada) return;
