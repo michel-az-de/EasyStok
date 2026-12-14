@@ -179,6 +179,19 @@ public sealed class ValidarOtpUseCase(
                 fingerprint: fingerprint);
 
             await clienteSessionRepository.AddAsync(session, token);
+
+            // seguranca-sessao-13 (#3756): o cookie é sobrescrito no aparelho; a sessão antiga não pode seguir valendo
+            // no banco para quem copiou o cookie. Só chega aqui com OTP provado; vai no mesmo commit da sessão nova.
+            if (input.SessaoAnteriorId is { } anteriorId && anteriorId != session.Id)
+            {
+                var anterior = await clienteSessionRepository.GetByIdAsync(anteriorId, token);
+                if (anterior is not null)
+                {
+                    anterior.Revogar("novo_login");
+                    await clienteSessionRepository.UpdateAsync(anterior, token);
+                }
+            }
+
             await unitOfWork.CommitAsync();
 
             logger.LogInformation(

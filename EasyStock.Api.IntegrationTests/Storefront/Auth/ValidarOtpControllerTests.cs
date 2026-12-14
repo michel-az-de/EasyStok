@@ -382,7 +382,77 @@ public sealed class ValidarOtpControllerTests : IAsyncLifetime
             ComandaClienteUseCase.Ler<RascunhoComandaCliente>(link.RascunhoJson).Should().BeEquivalentTo(
                 ComandaClienteUseCase.Ler<RascunhoComandaCliente>(rascunho), o => o.WithStrictOrdering());
             link.Revisao.Should().Be(1); link.UsadoEm.Should().BeNull();
+            // seguranca-sessao-2 (#3756): login recusado (403/401) não deixa sessão válida sem dono no banco.
+            if (!sucesso)
+                (await db.ClienteSessions.IgnoreQueryFilters().Where(s => s.EmpresaId == empresaId).ToListAsync())
+                    .Should().OnlyContain(s => s.Revogada);
         }
+    }
+
+    private static async Task<string> LogarAsync(HttpClient client, string? cookieAnterior = null)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/{SlugTeste}/auth/validar-otp")
+        {
+            Content = JsonContent.Create(new { Telefone = TelefoneE164, Codigo = CodigoValido }),
+        };
+        if (cookieAnterior is not null) req.Headers.Add("Cookie", cookieAnterior);
+        var login = await client.SendAsync(req);
+        login.StatusCode.Should().Be(HttpStatusCode.OK);
+        return login.Headers.GetValues("Set-Cookie")
+            .First(c => c.StartsWith("__Host-cdb_session=", StringComparison.Ordinal)).Split(';')[0];
+    }
+
+    private static async Task<HttpStatusCode> MeusPedidosAsync(HttpClient client, string cookie)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"/api/storefront/{SlugTeste}/pedidos");
+        req.Headers.Add("Cookie", cookie);
+        return (await client.SendAsync(req)).StatusCode;
+    }
+
+    [SkippableFact]
+    public async Task Cliente_bloqueado_depois_do_login_perde_a_sessao_de_30_dias()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        var empresaId = await SeedDadosAsync(factory.Services, BCrypt.Net.BCrypt.HashPassword(CodigoValido));
+        using var client = factory.CreateClient();
+        var cookie = await LogarAsync(client);
+        (await MeusPedidosAsync(client, cookie)).Should().Be(HttpStatusCode.OK);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var bypass = db.UseRowLevelSecurityBypass();
+            var cliente = await db.Clientes.IgnoreQueryFilters().SingleAsync(c => c.EmpresaId == empresaId);
+            cliente.Bloquear("teste", DateTime.UtcNow);
+            await db.SaveChangesAsync();
+        }
+
+        (await MeusPedidosAsync(client, cookie)).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [SkippableFact]
+    public async Task Novo_login_com_cookie_anterior_revoga_a_sessao_antiga()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        var empresaId = await SeedDadosAsync(factory.Services, BCrypt.Net.BCrypt.HashPassword(CodigoValido));
+        using var client = factory.CreateClient();
+        var cookieA = await LogarAsync(client);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var bypass = db.UseRowLevelSecurityBypass();
+            db.ClienteOtps.Add(ClienteOtp.Criar(empresaId, ClienteOtp.CalcularTelefoneHash(TelefoneE164),
+                BCrypt.Net.BCrypt.HashPassword(CodigoValido), TimeProvider.System));
+            await db.SaveChangesAsync();
+        }
+
+        var cookieB = await LogarAsync(client, cookieA);
+
+        cookieB.Should().NotBe(cookieA);
+        (await MeusPedidosAsync(client, cookieA)).Should().Be(HttpStatusCode.Unauthorized);
+        (await MeusPedidosAsync(client, cookieB)).Should().Be(HttpStatusCode.OK);
     }
 
     private sealed record ValidarOtpResponseDto(string TelefoneOfuscado, string PrimeiroNome);

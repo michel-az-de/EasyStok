@@ -204,10 +204,23 @@ public sealed class AuthController(
                 Codigo: request.Codigo,
                 IpOrigem: ip,
                 UserAgent: string.IsNullOrWhiteSpace(ua) ? null : ua,
-                AcceptLanguage: string.IsNullOrWhiteSpace(al) ? null : al), ct);
+                AcceptLanguage: string.IsNullOrWhiteSpace(al) ? null : al,
+                SessaoAnteriorId: Guid.TryParse(Request.Cookies["__Host-cdb_session"], out var anterior) ? anterior : null), ct);
 
             if (request.TokenComanda is not null)
-                await vincularComanda.ExecuteAsync(slug, result.SessionId, request.TokenComanda, ct);
+            {
+                try
+                {
+                    await vincularComanda.ExecuteAsync(slug, result.SessionId, request.TokenComanda, ct);
+                }
+                catch (VinculoComandaInvalidoException)
+                {
+                    // seguranca-sessao-2 (#3756): a resposta é 403 sem cookie; a sessão recém-criada não pode ficar válida
+                    // no banco sem dono. O OTP segue consumido (prova de posse não se reaproveita).
+                    await encerrarSessaoUseCase.ExecuteAsync(slug, result.SessionId, null, CancellationToken.None, "vinculo_comanda_invalido");
+                    throw;
+                }
+            }
             else try
             {
                 await vincularChat.ExecuteAsync(slug, result.SessionId, Request.Headers["X-Chat-Token"].ToString(), ct);

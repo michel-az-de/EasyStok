@@ -49,8 +49,76 @@ public class ClienteSessionCancelamentoTests : IDisposable
 
         await _repo.Received(1).GetByIdAsync(sessao.Id, _cts.Token);
         // A renovação não herda o cancelamento do cliente: token não cancelável (ADR-0013).
-        await _repo.Received(1).UpdateAsync(sessao, Arg.Is<CancellationToken>(t => !t.CanBeCanceled));
-        await _uow.Received(1).CommitAsync();
+        await _repo.Received(1).RenovarUsoAsync(sessao.Id, Arg.Any<DateTime>(), Arg.Is<CancellationToken>(t => !t.CanBeCanceled));
+    }
+
+    [Fact]
+    public async Task Middleware_renova_so_a_sessao_e_nunca_comita_o_unit_of_work_da_requisicao()
+    {
+        // seguranca-sessao-4 (#3756): um use case que lançou exceção de domínio com entidade alterada e rastreada
+        // não pode ser gravado pelo middleware junto com UltimoUsoEm.
+        var sessao = Sessao();
+        _repo.GetByIdAsync(sessao.Id, Arg.Any<CancellationToken>()).Returns(sessao);
+        var ctx = Ctx();
+        ctx.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+            [new System.Security.Claims.Claim("sid", sessao.Id.ToString())], ClienteSessionAuthenticationHandler.SchemeName));
+
+        await new ClienteSessionMiddleware(_ => throw new InvalidOperationException("domínio")).Invoking(m => m.InvokeAsync(ctx))
+            .Should().ThrowAsync<InvalidOperationException>();
+        await new ClienteSessionMiddleware(_ => Task.CompletedTask).InvokeAsync(ctx);
+
+        await _uow.DidNotReceive().CommitAsync();
+        await _repo.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+        await _repo.Received(1).RenovarUsoAsync(sessao.Id, Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Middleware_nao_renova_sessao_revogada()
+    {
+        var sessao = Sessao();
+        sessao.Revogar("logout");
+        _repo.GetByIdAsync(sessao.Id, Arg.Any<CancellationToken>()).Returns(sessao);
+        var ctx = Ctx();
+        ctx.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+            [new System.Security.Claims.Claim("sid", sessao.Id.ToString())], ClienteSessionAuthenticationHandler.SchemeName));
+
+        await new ClienteSessionMiddleware(_ => Task.CompletedTask).InvokeAsync(ctx);
+
+        await _repo.DidNotReceiveWithAnyArgs().RenovarUsoAsync(default, default, default);
+    }
+
+    private async Task<AuthenticateResult> Autenticar(ClienteSession sessao, bool clienteELojaAtivos)
+    {
+        _repo.GetByIdAsync(sessao.Id, Arg.Any<CancellationToken>()).Returns(sessao);
+        _repo.ClienteELojaAtivosAsync(sessao.EmpresaId, sessao.ClienteId, Arg.Any<CancellationToken>()).Returns(clienteELojaAtivos);
+        var ctx = Ctx();
+        ctx.Request.Headers.Cookie = $"{ClienteSessionAuthenticationHandler.CookieName}={sessao.Id}";
+        var options = Substitute.For<IOptionsMonitor<AuthenticationSchemeOptions>>();
+        options.Get(Arg.Any<string>()).Returns(new AuthenticationSchemeOptions());
+        var handler = new ClienteSessionAuthenticationHandler(options, NullLoggerFactory.Instance, UrlEncoder.Default);
+        await handler.InitializeAsync(
+            new AuthenticationScheme(ClienteSessionAuthenticationHandler.SchemeName, null, typeof(ClienteSessionAuthenticationHandler)), ctx);
+        return await handler.AuthenticateAsync();
+    }
+
+    [Fact]
+    public async Task Handler_autentica_sessao_de_cliente_e_loja_ativos()
+    {
+        var sessao = Sessao();
+
+        (await Autenticar(sessao, clienteELojaAtivos: true)).Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Handler_recusa_sessao_valida_de_cliente_bloqueado_ou_loja_inativa()
+    {
+        // seguranca-sessao-3 (#3756): bloqueio e loja inativa derrubam o cookie já emitido.
+        var sessao = Sessao();
+
+        var resultado = await Autenticar(sessao, clienteELojaAtivos: false);
+
+        resultado.Succeeded.Should().BeFalse();
+        resultado.Failure!.Message.Should().Contain("bloqueado");
     }
 
     [Fact]

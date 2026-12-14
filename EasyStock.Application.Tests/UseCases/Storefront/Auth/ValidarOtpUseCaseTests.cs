@@ -199,6 +199,38 @@ public class ValidarOtpUseCaseTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ComSessaoAnterior_RevogaAAnteriorNoMesmoCommitDaNova()
+    {
+        // seguranca-sessao-13 (#3756): novo login no aparelho não deixa a sessão do cookie antigo valendo no banco.
+        var f = BuildFakes();
+        var anterior = ClienteSession.Criar(Guid.NewGuid(), f.EmpresaId, f.Time);
+        f.ClienteSessionRepository.GetByIdAsync(anterior.Id, Arg.Any<CancellationToken>()).Returns(anterior);
+
+        var result = await BuildUseCase(f).ExecuteAsync(Input() with { SessaoAnteriorId = anterior.Id });
+
+        anterior.Revogada.Should().BeTrue();
+        anterior.MotivoRevogacao.Should().Be("novo_login");
+        await f.ClienteSessionRepository.Received(1).UpdateAsync(anterior, Arg.Any<CancellationToken>());
+        result.SessionId.Should().NotBe(anterior.Id);
+        f.UnitOfWork.CommitCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CodigoErradoComSessaoAnterior_NaoRevogaAAnterior()
+    {
+        // Quem erra o código não pode derrubar a sessão de quem já estava logado.
+        var f = BuildFakes();
+        var anterior = ClienteSession.Criar(Guid.NewGuid(), f.EmpresaId, f.Time);
+        f.ClienteSessionRepository.GetByIdAsync(anterior.Id, Arg.Any<CancellationToken>()).Returns(anterior);
+
+        await BuildUseCase(f).Invoking(u => u.ExecuteAsync(Input(codigo: "000000") with { SessaoAnteriorId = anterior.Id }))
+            .Should().ThrowAsync<OtpInvalidoException>();
+
+        anterior.Revogada.Should().BeFalse();
+        await f.ClienteSessionRepository.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_OtpConsumidoPorOutraRequisicao_LancaOtpInvalidoSemSessao()
     {
         // #1781: dois POST com o código certo em paralelo; o banco entrega o OTP a um só.
