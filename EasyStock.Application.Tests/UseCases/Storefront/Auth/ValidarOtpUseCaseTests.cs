@@ -161,6 +161,35 @@ public class ValidarOtpUseCaseTests
         cliente.TelefoneHash.Should().Be(ClienteOtp.CalcularTelefoneHash(TelefoneE164));
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ClienteBloqueadoOuDesativadoRecebeCodigoInvalidoESemSessao(bool bloquear, bool desativar)
+    {
+        var cliente = Cliente.Criar(Guid.NewGuid(), "Ana");
+        cliente.TelefoneHash = ClienteOtp.CalcularTelefoneHash(TelefoneE164);
+        if (bloquear) cliente.Bloquear("teste", Inicio.UtcDateTime);
+        if (desativar) cliente.Desativar();
+        var f = BuildFakes(clienteExistente: cliente);
+
+        await BuildUseCase(f).Invoking(u => u.ExecuteAsync(Input())).Should().ThrowAsync<OtpInvalidoException>();
+
+        await f.ClienteSessionRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        f.UnitOfWork.CommitCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ClienteAtivoExistenteContinuaLogando()
+    {
+        var cliente = Cliente.Criar(Guid.NewGuid(), "Ana");
+        cliente.TelefoneHash = ClienteOtp.CalcularTelefoneHash(TelefoneE164);
+        var f = BuildFakes(clienteExistente: cliente);
+
+        await BuildUseCase(f).ExecuteAsync(Input());
+
+        await f.ClienteSessionRepository.Received(1).AddAsync(Arg.Any<ClienteSession>(), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task ExecuteAsync_HappyPath_CriaClienteESession()
     {
