@@ -453,6 +453,28 @@ public sealed class ValidarOtpControllerTests : IAsyncLifetime
         (await MeusPedidosAsync(client, cookie)).Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [SkippableFact]
+    public async Task Loja_desativada_depois_do_login_perde_a_sessao()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        await SeedDadosAsync(factory.Services, BCrypt.Net.BCrypt.HashPassword(CodigoValido));
+        using var client = factory.CreateClient();
+        var cookie = await LogarAsync(client);
+        (await MeusPedidosAsync(client, cookie)).Should().Be(HttpStatusCode.OK);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var bypass = db.UseRowLevelSecurityBypass();
+            var loja = await db.Storefronts.IgnoreQueryFilters().SingleAsync(s => s.Slug == SlugTeste);
+            loja.Desativar();
+            await db.SaveChangesAsync();
+        }
+
+        (await MeusPedidosAsync(client, cookie)).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     [SkippableTheory]
     [InlineData(false)]
     [InlineData(true)]
