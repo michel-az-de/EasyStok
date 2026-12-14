@@ -1,3 +1,4 @@
+using EasyStock.Api.Services.Storefront;
 using EasyStock.Application.UseCases.Storefront.Auth;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Domain.Exceptions.Storefront;
@@ -212,12 +213,13 @@ public sealed class AuthController(
                 {
                     await vincularComanda.ExecuteAsync(slug, result.SessionId, request.TokenComanda, ct);
                 }
-                catch (VinculoComandaInvalidoException)
+                catch (Exception ex)
                 {
-                    // seguranca-sessao-2 (#3756): a resposta é 403 sem cookie; a sessão recém-criada não pode ficar válida
-                    // no banco sem dono. O OTP segue consumido (prova de posse não se reaproveita).
-                    // Falha ao encerrar é logada: não pode trocar o 403 por 500.
-                    await EncerrarSemFalharAsync(slug, result.SessionId, "vinculo_comanda_invalido");
+                    // seguranca-sessao-2 (#3756) e #3773: sem cookie na resposta (403 do vínculo inválido ou erro inesperado),
+                    // a sessão recém-criada não pode ficar válida no banco sem dono. O OTP segue consumido (prova de posse
+                    // não se reaproveita). Falha ao encerrar é logada: não pode trocar a resposta por 500.
+                    await EncerrarSemFalharAsync(slug, result.SessionId,
+                        ex is VinculoComandaInvalidoException ? "vinculo_comanda_invalido" : "vinculo_comanda_falhou");
                     throw;
                 }
             }
@@ -236,14 +238,7 @@ public sealed class AuthController(
             if (Guid.TryParse(Request.Cookies["__Host-cdb_session"], out var anterior) && anterior != result.SessionId)
                 await EncerrarSemFalharAsync(slug, anterior, "novo_login");
 
-            Response.Cookies.Append("__Host-cdb_session", result.SessionId.ToString(), new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = true,
-                SameSite = SameSiteMode.Lax,
-                MaxAge = TimeSpan.FromSeconds(result.MaxAgeSecs),
-                Path = "/",
-            });
+            SessaoClienteDoSite.EmitirCookie(Response, result.SessionId);
 
             return Ok(new ValidarOtpResponse(result.TelefoneOfuscado, result.PrimeiroNome));
         }

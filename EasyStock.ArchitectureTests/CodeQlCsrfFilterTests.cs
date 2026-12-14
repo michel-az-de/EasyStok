@@ -27,9 +27,9 @@ public class CodeQlCsrfFilterTests
     private static readonly Regex ReinclusaoRegex = new(
         @"^\s*\+(?<arquivo>EasyStock\.Api/\S+\.cs):" + Regex.Escape(Regra) + @"\s*$", RegexOptions.Compiled);
 
-    /// <summary>Leitura ou escrita de cookie, ou opt-in no esquema de sessao por cookie.</summary>
+    /// <summary>Leitura ou escrita de cookie.</summary>
     private static readonly Regex UsoDeCookieRegex = new(
-        @"\.Cookies\b|ClienteSessionAuthenticationHandler\.SchemeName|""ClienteSession""", RegexOptions.Compiled);
+        @"\.Cookies\b|""ClienteSession""", RegexOptions.Compiled);
 
     /// <summary>
     /// Infra do esquema de sessao por cookie. Nao tem action POST, entao a regra do CodeQL nao
@@ -37,9 +37,6 @@ public class CodeQlCsrfFilterTests
     /// </summary>
     private static readonly HashSet<string> InfraDoEsquema = new(StringComparer.OrdinalIgnoreCase)
     {
-        "EasyStock.Api/Authentication/ClienteSessionAuthenticationHandler.cs",
-        "EasyStock.Api/Configuration/ApiServiceCollectionExtensions.cs",
-        "EasyStock.Api/Middleware/ClienteSessionMiddleware.cs",
         // A propria defesa CSRF (ADR-0053): le o cookie so para decidir se exige mesma origem.
         "EasyStock.Api/Middleware/ProtecaoCsrfCookieMiddleware.cs",
     };

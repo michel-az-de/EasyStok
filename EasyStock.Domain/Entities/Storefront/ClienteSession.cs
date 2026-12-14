@@ -25,6 +25,9 @@ public class ClienteSession
 {
     public static readonly TimeSpan SlidingWindow = TimeSpan.FromDays(30);
 
+    /// <summary>#3773: o uso só é regravado (e o cookie reemitido) se o último foi há mais que isto.</summary>
+    public static readonly TimeSpan IntervaloDeRenovacao = TimeSpan.FromDays(1);
+
     public Guid Id { get; private set; }
     public Guid ClienteId { get; private set; }
     public Guid EmpresaId { get; private set; }
