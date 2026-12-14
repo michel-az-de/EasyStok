@@ -118,17 +118,30 @@ public class RegistrarMovimentoCaixaUseCase(
         // #1547: duas saídas simultâneas liam o mesmo saldo e as duas passavam do teto. #2613: o fechamento toma a
         // mesma trava; a guarda de dia fechado só vale lida atrás dela, senão o lançamento cai depois do retrato.
         // #2629: vale também para o sync do mobile.
+        var referenciaMobile = origem == "mobile" && cmd.Referencia is { } r && r.StartsWith(PrefixoMobile, StringComparison.Ordinal) ? r : null;
+        try
+        {
         return await uow.ExecuteInTransactionSemRetryAsync(async ct =>
         {
             await repo.TravarSaidasAsync(cmd.EmpresaId, cmd.LojaId, ct);
             // #3592: o lançamento do aparelho entra uma vez; duplo Promover ou Promover junto do sync lê o que o outro gravou.
-            if (origem == "mobile" && cmd.Referencia is { } referencia && referencia.StartsWith(PrefixoMobile, StringComparison.Ordinal)
-                && await repo.GetMovimentoAtivoPorReferenciaAsync(cmd.EmpresaId, referencia, ct) is { } existente)
+            if (referenciaMobile is not null
+                && await repo.GetMovimentoAtivoPorReferenciaAsync(cmd.EmpresaId, referenciaMobile, ct) is { } existente)
                 return AbrirCaixaUseCase.Map(existente);
             await CaixaFechadoGuard.ExigirDiaAbertoAsync(repo, cmd.EmpresaId, dataMov, cmd.LojaId, diaFechado);
             if (saida) await ConferirSaldoParaSaidaAsync(cmd, data);
             return await GravarAsync(cmd, tipo, origem, dataMov);
         });
+        }
+        // #3764 (banco-modelo-3): duas gravacoes da mesma referencia do aparelho leram "nao existe"; o indice unico
+        // barrou a segunda. A transacao abortou: descarta o pendente e devolve o movimento que a primeira gravou.
+        catch (Exception ex) when (referenciaMobile is not null && uow.EhViolacaoDeUnicidade(ex))
+        {
+            uow.DescartarAlteracoesPendentes();
+            var gravado = await repo.GetMovimentoAtivoPorReferenciaAsync(cmd.EmpresaId, referenciaMobile);
+            if (gravado is null) throw;
+            return AbrirCaixaUseCase.Map(gravado);
+        }
     }
 
     private async Task ConferirSaldoParaSaidaAsync(RegistrarMovimentoCaixaCommand cmd, DateOnly data)
