@@ -262,9 +262,8 @@ public class MobileSaleSyncService(
     }
 
     /// <summary>
-    /// Cancelamento de pedido entregue: registra observação na Venda
-    /// existente e leva o valor dela ao estorno do estoque, que abate o caixa do dia do cancelamento
-    /// (<see cref="VincularSaidasEstornadasAsync"/>). Não deleta — preserva audit trail. A devolução ao
+    /// Cancelamento de pedido entregue: marca a Venda existente como cancelada (<see cref="Venda.CanceladaEm"/>), que
+    /// o caixa abate no dia do cancelamento (pwa-mobile-1), e registra a observação. Não deleta — preserva audit trail. A devolução ao
     /// estoque já é tratada pelo MobileStockReconciler (Onda 2.2) ou pela esteira do ERP.
     /// </summary>
     public async Task<bool> CancelVendaForOrderAsync(Order order, CancellationToken ct = default)
@@ -274,15 +273,14 @@ public class MobileSaleSyncService(
             if (!order.ErpVendaId.HasValue) return false;
 
             // IgnoreQueryFilters: endpoint mobile sem JWT (CurrentTenantId=Empty).
-            var venda = await _db.Set<Venda>().IgnoreQueryFilters().Include(v => v.ItensVenda)
+            var venda = await _db.Set<Venda>().IgnoreQueryFilters()
                 .FirstOrDefaultAsync(v => v.Id == order.ErpVendaId, ct);
             if (venda == null) return false;
-            // #1543: o vinculo chama de novo a cada reenvio do pedido cancelado; a marca entra uma vez.
-            if (venda.Observacoes?.StartsWith("[CANCELADO no mobile", StringComparison.Ordinal) == true) return false;
+            // #1543: o vinculo chama de novo a cada reenvio do pedido cancelado; o cancelamento entra uma vez.
+            var agora = DateTime.UtcNow;
+            if (!venda.Cancelar(agora)) return false;
 
-            var prefix = "[CANCELADO no mobile em " + DateTime.UtcNow.ToString("dd/MM HH:mm") + "] ";
-            venda.Observacoes = prefix + (venda.Observacoes ?? "");
-            await VincularSaidasEstornadasAsync(venda, order, ct);
+            venda.Observacoes = "[CANCELADO no mobile em " + agora.ToString("dd/MM HH:mm") + "] " + (venda.Observacoes ?? "");
 
             _log.LogInformation(
                 "Onda 3: Venda {VendaId} marcada como cancelada (pedido mobile {OrderId})",
@@ -296,67 +294,5 @@ public class MobileSaleSyncService(
                 order.Id);
             return false;
         }
-    }
-
-    /// <summary>
-    /// pwa-mobile-1: o caixa só abate o estorno de saída que carrega <c>VendaId</c> (e com o valor de venda). A baixa do
-    /// pedido do aparelho nasce sem Venda e com o custo; a da esteira do ERP, sem Venda. Ao cancelar, as saídas que este
-    /// cancelamento estornou passam a levar a Venda e o valor dela, repartido entre os produtos pelo que cada um vendeu
-    /// e, dentro do produto, pela quantidade de cada lote: a soma estornada é o <c>Venda.ValorTotal</c>. Só entra
-    /// saída estornada depois da Venda (ciclo anterior de baixa e devolução não conta) e ainda sem Venda; sem saída,
-    /// nada abate. Dia de caixa já fechado não muda: o abatimento cai no dia do estorno.
-    /// </summary>
-    private async Task VincularSaidasEstornadasAsync(Venda venda, Order order, CancellationToken ct)
-    {
-        var pedidoDoErp = order.ErpPedidoId is { } id ? $"{id}:" : null;
-        // O estorno pode ser deste mesmo lote do sync, ainda sem commit: o EstornadaEm é lido do que está rastreado.
-        var saidas = (await _db.Set<MovimentacaoEstoque>().IgnoreQueryFilters()
-                .Where(m => m.EmpresaId == venda.EmpresaId && m.VendaId == null
-                            && m.Tipo == TipoMovimentacaoEstoque.Saida && m.Natureza == NaturezaMovimentacaoEstoque.Venda
-                            && m.DocumentoReferencia != null
-                            && (m.DocumentoReferencia == order.Id
-                                || (pedidoDoErp != null && m.DocumentoReferencia.StartsWith(pedidoDoErp))))
-                .ToListAsync(ct))
-            .Where(m => m.EstornadaEm >= venda.CriadoEm)
-            .ToList();
-        var porProduto = saidas.GroupBy(s => s.ProdutoId)
-            .Select(g => (Saidas: g.ToList(), Vendido: venda.ItensVenda.Where(i => i.ProdutoId == g.Key).Sum(i => i.PrecoTotal.Valor),
-                NaVenda: venda.ItensVenda.Any(i => i.ProdutoId == g.Key)))
-            .Where(g => g.NaVenda)
-            .ToList();
-        if (porProduto.Count == 0)
-        {
-            _log.LogWarning("Venda {VendaId} cancelada sem saída de estoque estornada: o caixa não abate o valor dela (pedido mobile {OrderId}).",
-                venda.Id, order.Id);
-            return;
-        }
-
-        var totaisDosProdutos = Repartir(venda.ValorTotal.Valor, porProduto.Select(g => g.Vendido).ToList());
-        for (var i = 0; i < porProduto.Count; i++)
-        {
-            var doProduto = porProduto[i].Saidas;
-            var totaisDasSaidas = Repartir(totaisDosProdutos[i], doProduto.Select(s => s.Quantidade.Value).ToList());
-            for (var j = 0; j < doProduto.Count; j++)
-            {
-                doProduto[j].VendaId = venda.Id;
-                doProduto[j].ValorTotal = Dinheiro.FromDecimal(totaisDasSaidas[j]);
-            }
-        }
-    }
-
-    /// <summary>Reparte <paramref name="total"/> pelos <paramref name="pesos"/> sem perder centavo: o último leva o resíduo.</summary>
-    private static List<decimal> Repartir(decimal total, IReadOnlyList<decimal> pesos)
-    {
-        var soma = pesos.Sum();
-        var partes = new List<decimal>(pesos.Count);
-        var acumulado = 0m;
-        for (var i = 0; i < pesos.Count - 1; i++)
-        {
-            var parte = soma == 0m ? 0m : Math.Min(Math.Round(total * pesos[i] / soma, 2, MidpointRounding.AwayFromZero), total - acumulado);
-            partes.Add(parte);
-            acumulado += parte;
-        }
-        partes.Add(total - acumulado);
-        return partes;
     }
 }

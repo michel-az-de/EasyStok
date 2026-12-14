@@ -12,6 +12,7 @@ using EasyStock.Application.UseCases.RegistrarEntradaEstoque;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Enums;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.DependencyInjection;
 using EasyStock.Infra.Postgre.Repositories;
@@ -474,10 +475,10 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         (await Saldo(s)).Should().Be(10m, "a baixa que falhou no meio não vai ao banco com o pedido seguinte");
     }
 
-    // pwa-mobile-1 (#3754): o pedido do console, com frete e desconto, entregue e cancelado pelo aparelho. O estorno abate
-    // exatamente o valor da Venda (só os pratos), não o total do pedido, e o caixa do dia do cancelamento zera.
+    // pwa-mobile-1 (#3754): o pedido do console, com frete e desconto, entregue e cancelado pelo aparelho, com as saídas já
+    // ligadas à Venda. O cancelamento abate exatamente o valor da Venda (só os pratos), uma vez, e o caixa de hoje zera.
     [SkippableFact]
-    public async Task PedidoDoConsoleComFreteEDesconto_CanceladoPeloAparelho_EstornoAbateOValorDaVenda()
+    public async Task PedidoDoConsoleComFreteEDesconto_CanceladoPeloAparelho_AbateOValorDaVendaUmaVez()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         await fixture.ResetDatabaseAsync();
@@ -501,16 +502,27 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         var hoje = HorarioBrasil.DataOperacional(DateTime.UtcNow);
         (await TotalVendasDoDia(provider, s, hoje)).Should().Be(60m, "a Venda leva só os pratos");
 
+        await using (var ligacao = fixture.CreateDbContext())
+        {
+            ligacao.SetMobileTenantContext(s.EmpresaId);
+            var vendaId = (await ligacao.Set<Venda>().SingleAsync()).Id;
+            var saidas = await ligacao.Set<MovimentacaoEstoque>()
+                .Where(m => m.Tipo == TipoMovimentacaoEstoque.Saida && m.Natureza == NaturezaMovimentacaoEstoque.Venda).ToListAsync();
+            saidas.Should().NotBeEmpty();
+            for (var i = 0; i < saidas.Count; i++)
+            {
+                saidas[i].VendaId = vendaId;
+                saidas[i].ValorTotal = Dinheiro.FromDecimal(i == 0 ? 60m : 0m);
+            }
+            await ligacao.SaveChangesAsync();
+        }
+
         await EcoarDoAparelho(provider, s, "cancelado");
 
         await using var leitura = fixture.CreateDbContext();
         leitura.SetMobileTenantContext(s.EmpresaId);
-        var venda = await leitura.Set<Venda>().SingleAsync();
-        var estornadas = await leitura.Set<MovimentacaoEstoque>()
-            .Where(m => m.VendaId == venda.Id && m.Tipo == TipoMovimentacaoEstoque.Saida && m.EstornadaEm != null).ToListAsync();
-        estornadas.Should().NotBeEmpty();
-        estornadas.Sum(m => m.ValorTotal!.Valor).Should().Be(venda.ValorTotal.Valor);
-        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m);
+        (await leitura.Set<Venda>().SingleAsync()).CanceladaEm.Should().NotBeNull();
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m, "o estorno das saídas e o cancelamento da Venda abatem os R$ 60 uma vez só");
     }
 
     private async Task<decimal> TotalVendasDoDia(ServiceProvider provider, Semente s, DateOnly dia)

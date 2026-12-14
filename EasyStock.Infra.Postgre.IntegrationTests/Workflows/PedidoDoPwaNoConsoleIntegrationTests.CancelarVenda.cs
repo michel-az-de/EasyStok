@@ -1,61 +1,202 @@
+using EasyStock.Api.Mobile.DTOs;
+using EasyStock.Api.Mobile.Services;
 using EasyStock.Application.Common;
 using EasyStock.Application.UseCases.ObterCaixaDia;
 using EasyStock.Domain.Entities;
+using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Enums;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
-using Microsoft.Extensions.DependencyInjection;
 using FluentAssertions;
+using FluentAssertions.Execution;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
 
 public partial class PedidoDoPwaNoConsoleIntegrationTests
 {
-    // pwa-mobile-1 (#3754): cancelar o pedido entregue só carimbava texto na Venda e a receita seguia no caixa. As
-    // saídas do pedido do aparelho levam a Venda e o valor dela, e o estorno que já existe abate no dia do cancelamento.
+    // pwa-mobile-1 (#3754): cancelar o pedido entregue só carimbava texto na Venda e a receita seguia no caixa. A Venda
+    // guarda o cancelamento (CanceladaEm) e o caixa abate o valor dela no dia do cancelamento, com ou sem saída de estoque.
+    // As saídas do estoque não mudam: nem VendaId, nem ValorTotal.
+    private static DateOnly Hoje => HorarioBrasil.DataOperacional(DateTime.UtcNow);
+    private static DateOnly Ontem => HorarioBrasil.DataOperacional(DateTime.UtcNow.AddDays(-1));
+
     [SkippableFact]
-    public async Task PedidoDoAparelhoEntregueECancelado_OValorDaVendaSaiDoCaixaDeHoje()
+    public async Task PedidoDoAparelhoEntregueECancelado_ProdutoComLote_OCaixaDeHojeZeraESaidasFicamComoEstavam()
     {
         var (s, provider) = await ComecarAsync();
         await using var _ = provider;
-        await AparelhoManda(provider, s, "pronto", metodo: "dinheiro");
-        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
-        var hoje = HorarioBrasil.DataOperacional(DateTime.UtcNow);
-        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(60m, "a entrega põe a Venda no caixa");
+        await EntregarAsync(provider, s);
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(60m, "a entrega põe a Venda no caixa");
+        var antes = await SaidasDeVenda(s);
+        antes.Should().NotBeEmpty();
 
         await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
 
-        await using var leitura = fixture.CreateDbContext();
-        leitura.SetMobileTenantContext(s.EmpresaId);
-        var venda = await leitura.Set<Venda>().SingleAsync();
-        var estornadas = await leitura.Set<MovimentacaoEstoque>()
-            .Where(m => m.VendaId == venda.Id && m.Tipo == TipoMovimentacaoEstoque.Saida && m.EstornadaEm != null).ToListAsync();
-        estornadas.Should().NotBeEmpty();
-        estornadas.Sum(m => m.ValorTotal!.Valor).Should().Be(venda.ValorTotal.Valor, "o estorno abate exatamente o valor da Venda");
-        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m, "o valor sai do caixa de hoje");
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m, "o valor sai do caixa de hoje");
+        (await SaidasDeVenda(s)).Should().BeEquivalentTo(antes, "o cancelamento não vincula nem reescreve saída");
+        (await CanceladaEm(s)).Should().NotBeNull();
         (await Saldo(s)).Should().Be(10m);
     }
 
-    // Reenvio do mesmo cancelamento (o aparelho repete até confirmar): o abatimento entra uma vez só.
+    [SkippableFact]
+    public async Task PedidoDoAparelhoEntregueECancelado_ProdutoSemLote_OCaixaDeHojeZera()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await SemearProdutoAsync(provider, s, Pizza, estoque: 0m);
+        List<OrderItemDto> itens = [new(NoAparelho(Pizza), Pizza, null, "un", 2, 30m)];
+        await AparelhoManda(provider, s, "pronto", itens, comVinculo: false, metodo: "dinheiro");
+        await AparelhoManda(provider, s, "entregue", itens, comVinculo: false, metodo: "dinheiro");
+        (await SaidasDeVenda(s)).Should().BeEmpty("sem lote não há saída de estoque");
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(60m);
+
+        await AparelhoManda(provider, s, "cancelado", itens, comVinculo: false, metodo: "dinheiro");
+
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m, "sem saída, quem abate é a Venda");
+    }
+
+    // O aparelho repete o cancelamento até confirmar: nem o reenvio nem a segunda chamada ao serviço abatem de novo.
     [SkippableFact]
     public async Task CancelamentoReenviado_NaoAbateOCaixaDuasVezes()
     {
         var (s, provider) = await ComecarAsync();
         await using var _ = provider;
+        await EntregarAsync(provider, s);
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        var primeiro = await CanceladaEm(s);
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        await Escopo(provider, s.EmpresaId, async sp =>
+        {
+            var db = sp.GetRequiredService<EasyStockDbContext>();
+            var pedido = await db.Set<Order>().IgnoreQueryFilters().SingleAsync(o => o.Id == PedidoNoAparelho);
+            var servico = new MobileSaleSyncService(db, NullLogger<MobileSaleSyncService>.Instance);
+            (await servico.CancelVendaForOrderAsync(pedido)).Should().BeFalse("a guarda do serviço reconhece a Venda já cancelada");
+            await db.SaveChangesAsync();
+        });
+
+        (await CanceladaEm(s)).Should().Be(primeiro);
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m, "o segundo envio não abate de novo");
+    }
+
+    // Parte do valor entrou fora da Venda (recebimento de ontem): a Venda só põe o resto no caixa, e só o resto sai.
+    [SkippableFact]
+    public async Task VendaComParteRecebidaFora_CanceladaAbateSoOValorNoCaixa()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await EntregarAsync(provider, s);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var pagamento = await db.Set<PedidoPagamento>().IgnoreQueryFilters().SingleAsync();
+            pagamento.Valor = 20m;
+            pagamento.PagoEm = DateTime.UtcNow.AddDays(-1);
+            await db.SaveChangesAsync();
+        }
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(40m, "R$ 20 já entraram ontem fora da Venda");
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m, "abate só os R$ 40 que a Venda pôs no caixa");
+    }
+
+    // Saída estornada à mão ontem (já abateu ontem) e Venda cancelada hoje: ontem não muda, hoje abate só o resto.
+    [SkippableFact]
+    public async Task SaidaEstornadaAMaoOntem_VendaCanceladaHoje_OntemNaoMudaEHojeAbateSoOResto()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await EntregarAsync(provider, s);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var vendaId = (await db.Set<Venda>().SingleAsync()).Id;
+            var saida = (await db.Set<MovimentacaoEstoque>().Where(m => m.Tipo == TipoMovimentacaoEstoque.Saida
+                && m.Natureza == NaturezaMovimentacaoEstoque.Venda).ToListAsync()).First();
+            saida.VendaId = vendaId;
+            saida.ValorTotal = Dinheiro.FromDecimal(20m);
+            saida.EstornadaEm = DateTime.UtcNow.AddDays(-1);
+            await db.SaveChangesAsync();
+        }
+        var ontemAntes = await TotalVendasDoDia(provider, s, Ontem);
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+
+        using (new AssertionScope())
+        {
+            (await TotalVendasDoDia(provider, s, Ontem)).Should().Be(ontemAntes, "nenhum dia anterior ao cancelamento muda");
+            (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(20m, "hoje fica a Venda de 60 menos o resto de 40 que o cancelamento abate");
+        }
+    }
+
+    [SkippableFact]
+    public async Task VendaCanceladaOntem_NaoMudaOTotalDeHoje()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await EntregarAsync(provider, s);
+        await MoverVendaAsync(s, vendaEm: null, canceladaEm: DateTime.UtcNow.AddDays(-1));
+
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(60m, "o cancelamento de ontem não abate hoje");
+        (await TotalVendasDoDia(provider, s, Ontem)).Should().Be(-60m, "o abatimento cai no dia do cancelamento");
+    }
+
+    [SkippableFact]
+    public async Task VendaDeOntemCanceladaHoje_AbateHoje()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await EntregarAsync(provider, s);
+        await MoverVendaAsync(s, vendaEm: DateTime.UtcNow.AddDays(-1), canceladaEm: null);
+        (await TotalVendasDoDia(provider, s, Ontem)).Should().Be(60m);
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+
+        using (new AssertionScope())
+        {
+            (await TotalVendasDoDia(provider, s, Ontem)).Should().Be(60m, "o dia da venda não muda");
+            (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(-60m, "hoje abate o que ontem entrou");
+        }
+    }
+
+    private async Task EntregarAsync(ServiceProvider provider, Semente s)
+    {
         await AparelhoManda(provider, s, "pronto", metodo: "dinheiro");
         await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
-        var hoje = HorarioBrasil.DataOperacional(DateTime.UtcNow);
+    }
 
-        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
-        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+    /// <summary>Recua a Venda (e o recebimento dela, para seguir representado por ela) e/ou grava o cancelamento.</summary>
+    private async Task MoverVendaAsync(Semente s, DateTime? vendaEm, DateTime? canceladaEm)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        if (vendaEm is { } dia)
+        {
+            await db.Set<Venda>().IgnoreQueryFilters().ExecuteUpdateAsync(x => x.SetProperty(v => v.DataVenda, dia));
+            await db.Set<PedidoPagamento>().IgnoreQueryFilters().ExecuteUpdateAsync(x => x.SetProperty(p => p.PagoEm, dia));
+        }
+        if (canceladaEm is { } quando)
+            await db.Set<Venda>().IgnoreQueryFilters().ExecuteUpdateAsync(x => x.SetProperty(v => v.CanceladaEm, quando));
+    }
 
-        await using var leitura = fixture.CreateDbContext();
-        leitura.SetMobileTenantContext(s.EmpresaId);
-        var venda = await leitura.Set<Venda>().SingleAsync();
-        var estornadas = await leitura.Set<MovimentacaoEstoque>()
-            .Where(m => m.VendaId == venda.Id && m.Tipo == TipoMovimentacaoEstoque.Saida && m.EstornadaEm != null).ToListAsync();
-        estornadas.Sum(m => m.ValorTotal!.Valor).Should().Be(venda.ValorTotal.Valor);
-        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m, "o segundo envio não abate de novo");
+    private async Task<DateTime?> CanceladaEm(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        return (await db.Set<Venda>().IgnoreQueryFilters().SingleAsync()).CanceladaEm;
+    }
+
+    private async Task<List<(Guid Id, Guid? VendaId, decimal Valor)>> SaidasDeVenda(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        var saidas = await db.Set<MovimentacaoEstoque>().IgnoreQueryFilters().Where(m => m.EmpresaId == s.EmpresaId
+            && m.Tipo == TipoMovimentacaoEstoque.Saida && m.Natureza == NaturezaMovimentacaoEstoque.Venda).ToListAsync();
+        return saidas.Select(m => (m.Id, m.VendaId, m.ValorTotal?.Valor ?? 0m)).OrderBy(m => m.Id).ToList();
     }
 
     private async Task<decimal> TotalVendasDoDia(ServiceProvider provider, Semente s, DateOnly dia)
