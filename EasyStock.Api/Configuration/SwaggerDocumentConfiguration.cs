@@ -525,7 +525,6 @@ public sealed class TagDescriptionsDocumentFilter : IDocumentFilter
         ["MobileEstoque"]       = "Visão de estoque do tablet (read-mostly, sync com ERP).",
         ["MobileOrders"]        = "Pedidos do tablet (Casa da Baba): rascunho, pago, entregue.",
         ["MobileProducts"]      = "Catálogo de produtos do tablet (cardápio + variações).",
-        ["MobileQuickReports"]  = "Relatórios resumo offline para o tablet (vendas, fechamento).",
         ["Operation"]           = "Operações cross-device do módulo mobile (comandos remotos, broadcast).",
 
         // ── Storefront público (OTP + checkout) ──────────────────────────────
