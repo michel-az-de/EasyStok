@@ -47,6 +47,7 @@ module.exports = function ({ test, assert }) {
       _temCanalDeBackupNativo: () => false, // #2184: gate de backup pre-sync coberto em sync-backup-pre-envio.test.js
       syncHeldForImport: () => review, getApiKey: () => paired ? 'fixture' : null,
       loadQueue: () => queue.slice(), saveQueue: items => { queue = items; },
+      _descartarRetidos() {},
       API_BASE_URL: 'https://example.invalid', API_PREFIX: '/api/mobile', deviceId: 'fixture',
       baseHeaders: headers => headers, updateServerTimeFromResponse() {},
       localStorage: { getItem: () => null, setItem: (key, value) => writes.push({ key, value }) },

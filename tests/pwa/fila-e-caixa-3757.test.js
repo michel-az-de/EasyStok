@@ -286,6 +286,52 @@ module.exports = function ({ test, sandbox, assert, runInSandbox }) {
     }
   });
 
+  test('#3757 re-revisao-1: stock.delta aceita nao descarta o product.upsert retido do mesmo produto', async () => {
+    const S = sandbox.window.cdbSync;
+    const state = { products: [], clients: [], orders: [], cashEntries: [], batches: [], cashClosings: [] };
+    const orig = sandbox.window.cdbApp, origQs = sandbox.window.cdbQueueStore, reloadOrig = sandbox.location.reload;
+    sandbox.location.reload = () => {};
+    sandbox.window.cdbApp = Object.assign({}, orig, { getState: () => state, setPendingSync() {}, markAllSynced() {}, showToast() {}, onSyncConflict() {}, getOperator: () => 'x' });
+    sandbox.AbortController = AbortController; sandbox.URLSearchParams = URLSearchParams;
+    try {
+      sandbox.localStorage.setItem('cdb-pull-retidos', JSON.stringify({ 'product:p-3757': { id: 'm-p', deviceId: 'web', type: 'product.upsert', ts: 1,
+        payload: { id: 'p-3757', name: 'Nome novo', price: 12 } } }));
+      sandbox.localStorage.setItem('cdb-pull-cursor', '5000');
+      sandbox.localStorage.setItem(QUEUE_KEY, JSON.stringify([{ id: 'mut_sd', deviceId: 'd', type: 'stock.delta', payload: { id: 'sd_1', productId: 'p-3757', qty: -1 }, ts: 2 }]));
+      await S._internal.initQueueStore();
+      sandbox.fetch = async (url, opts) => String(url).indexOf('/sync/pull') >= 0
+        ? fakeResp({ serverTime: 6000, mutations: [] }) : fakeResp({ acceptedIds: JSON.parse(opts.body).mutations.map(m => m.id) });
+      await S.flush();
+      assert.ok(sandbox.localStorage.getItem('cdb-pull-retidos'), 'a delta e incremento: o upsert retido do produto continua guardado');
+    } finally {
+      sandbox.fetch = () => Promise.reject(new Error('fetch nao implementado em testes'));
+      delete sandbox.AbortController; delete sandbox.URLSearchParams;
+      sandbox.location.reload = reloadOrig;
+      sandbox.localStorage.removeItem('cdb-pull-retidos');
+      if (orig) sandbox.window.cdbApp = orig; else delete sandbox.window.cdbApp;
+      if (origQs) sandbox.window.cdbQueueStore = origQs; else delete sandbox.window.cdbQueueStore;
+      S.clearQueue();
+    }
+  });
+
+  test('#3757 re-revisao-3: lote 1 ok sem acceptedIds (fila igual) e lote 2 falha conta como falha', async () => {
+    await enfileirar(250);
+    const r = await flushLotes(async (S) => {
+      let post = 0;
+      sandbox.fetch = async (url) => {
+        if (String(url).indexOf('/sync/pull') >= 0) return fakeResp({ serverTime: 0, mutations: [] });
+        post++;
+        if (post === 1) return fakeResp({});
+        throw new Error('rede caiu');
+      };
+      const status = await S.flush();
+      return { status, falhas: S._internal.falhasConsecutivas(), fila: S.queueSize() };
+    });
+    assert.strictEqual(r.status, 'retry');
+    assert.strictEqual(r.fila, 250, 'nada saiu da fila');
+    assert.strictEqual(r.falhas, 1, 'sem a fila diminuir nao houve progresso: a falha conta');
+  });
+
   // mobile-sync-12: a trava de cancelar pedido entregue olha o dia da ENTREGA, nao o updatedAt de hoje.
   test('#3757 mobile-sync-12: cancelar pedido entregue em dia de caixa fechado e barrado mesmo com updatedAt de hoje', () => {
     const r = JSON.parse(runInSandbox(`(() => {

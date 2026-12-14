@@ -991,12 +991,14 @@
   // #3757 revisao: o backup pre-sync roda so no primeiro lote do ciclo; lote que falha depois de
   // algum aceito e progresso (nao conta falha consecutiva) e o resto da fila fica para o proximo ciclo.
   async function _flushEmLotes() {
+    let antes = loadQueue().length;
     let resultado = await _flushInner(true);
     let houveProgresso = false;
     while (resultado === 'ok') {
-      const antes = loadQueue().length;
-      if (antes === 0) break;
-      houveProgresso = true;
+      const depois = loadQueue().length;
+      if (depois < antes) houveProgresso = true; // so a fila que diminui de fato e progresso
+      if (depois === 0) break;
+      antes = depois;
       resultado = await _flushInner(false);
       if (loadQueue().length >= antes) break;
     }
@@ -1099,8 +1101,8 @@
         const currentQueue = loadQueue();
         const remaining = currentQueue.filter(m => !accepted.has(m.id));
         saveQueue(remaining);
-        // #3757 revisao-3: o servidor passa a ter o dado novo do item; o retido guarda a versao antiga dele.
-        try { _descartarRetidos(currentQueue.filter(m => accepted.has(m.id))); } catch (e) { console.warn('[sync] retidos:', e && e.message); }
+        // #3757 revisao-3: o upsert aceito substitui o registro no servidor; o retido guarda a versao antiga dele.
+        _descartarRetidos(currentQueue.filter(m => accepted.has(m.id)));
       }
       // Se acceptedIds ausente, mantém a fila intacta (melhor reenviar do que perder).
       // #2209: o pull nunca devolve a este aparelho o lote que ele lançou; o número vem aqui.
@@ -1239,7 +1241,8 @@
   function _descartarRetidos(mutations) {
     const retidos = _lerRetidos();
     let mudou = false;
-    mutations.forEach(m => { try { const k = _chaveDaMutacao(m); if (k in retidos) { delete retidos[k]; mudou = true; } } catch (_) {} });
+    // So mutation que substitui o registro inteiro (*.upsert) torna o retido obsoleto; stock.delta e incremento e cashEntry.delete e lapide.
+    mutations.forEach(m => { try { if (!/\.upsert$/.test(m.type)) return; const k = _chaveDaMutacao(m); if (k in retidos) { delete retidos[k]; mudou = true; } } catch (_) {} });
     if (mudou) _gravarRetidos(retidos);
   }
   async function _pullInner() {
