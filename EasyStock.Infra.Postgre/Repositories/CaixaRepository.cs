@@ -294,7 +294,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 var antes = jaEstornadas.Where(m => m.VendaId == venda.Id && m.EstornadaEm < venda.CanceladaEm)
                     .Sum(m => m.ValorTotal == null ? 0m : m.ValorTotal.Valor);
                 var resto = Math.Max(0m, ValorNoCaixa(venda.ValorTotal?.Valor ?? 0m, recebidoFora.GetValueOrDefault(venda.Id)) - antes);
-                if (resto > 0m) abatimentos.Add(new VendaEstornadaCaixa(venda.Id, venda.CanceladaEm, resto, venda.FormaPagamentoPrincipal));
+                if (resto > 0m) abatimentos.Add(new VendaEstornadaCaixa(venda.Id, venda.CanceladaEm, resto, venda.FormaPagamentoPrincipal, Cancelada: true));
             }
             return abatimentos;
         }
@@ -435,7 +435,7 @@ namespace EasyStock.Infra.Postgre.Repositories
 
             return abatimentos
                 .GroupBy(s => s.VendaId)
-                .Select(g => new VendaEstornadaCaixa(g.Key, g.Min(s => s.EstornadaEm), g.Sum(s => s.Valor), g.First().FormaPagamento))
+                .Select(g => new VendaEstornadaCaixa(g.Key, g.Min(s => s.EstornadaEm), g.Sum(s => s.Valor), g.First().FormaPagamento, g.Any(s => s.Cancelada)))
                 .OrderBy(e => e.EstornadaEm)
                 .ToList();
         }
