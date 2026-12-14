@@ -37,6 +37,21 @@ public class GlobalExceptionHandlerTests
     }
 
     [Fact]
+    public async Task Deve_explicar_o_conflito_do_endpoint_de_push_em_vez_do_texto_generico()
+    {
+        var handler = CriarHandler();
+        var context = CriarHttpContext("/api/pwa/push/subscribe", "corr-push");
+        var pg = new Npgsql.PostgresException("duplicate key", "ERROR", "ERROR", "23505", constraintName: "ux_web_push_endpoint");
+
+        await handler.TryHandleAsync(context, new DbUpdateException("save", pg), CancellationToken.None);
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        var payload = await LerRespostaAsync(context);
+        payload.RootElement.GetProperty("error").GetProperty("detail").GetString()
+            .Should().Contain("avisos").And.NotContain("SKU");
+    }
+
+    [Fact]
     public async Task Deve_remover_sufixo_Parameter_de_ArgumentException()
     {
         var handler = CriarHandler();

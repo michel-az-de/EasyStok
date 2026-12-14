@@ -16,7 +16,7 @@ public enum FonteFuso
 /// <summary>
 /// #2018: o fuso de Brasilia (America/Sao_Paulo) resolvido num lugar so. Domain, Application (HorarioBrasil, que delega
 /// para ca), a agenda da loja (ExpedienteLoja) e os e-mails de seguranca da conta usam a mesma zona, com a mesma
-/// ordem de fallback: IANA, Windows, fixo -03:00. Nenhum outro ponto chama <c>FindSystemTimeZoneById</c> para Brasilia.
+/// ordem de fallback: IANA, Windows, fixo -03:00. Fora de Domain e Application, so EasyStock.Web (Helpers/BrazilTime.cs) repete essa resolucao, porque nao referencia Domain.
 /// O valor canonico do TZ vive em <see cref="OperacionalDefaults.Timezone"/>.
 /// </summary>
 public static class OperacionalFuso
@@ -24,6 +24,10 @@ public static class OperacionalFuso
     private const string WindowsId = "E. South America Standard Time";
 
     private static readonly (TimeZoneInfo Tz, FonteFuso Fonte) Resolvido = Resolver(TimeZoneInfo.FindSystemTimeZoneById);
+
+    /// <summary>O texto e um identificador de fuso que este sistema reconhece (o de Brasilia sempre vale, mesmo sem tzdata).</summary>
+    public static bool IdentificadorValido(string id)
+        => id == OperacionalDefaults.Timezone || TimeZoneInfo.TryFindSystemTimeZoneById(id, out _);
 
     /// <summary>A zona de Brasilia deste processo.</summary>
     public static TimeZoneInfo Zona => Resolvido.Tz;

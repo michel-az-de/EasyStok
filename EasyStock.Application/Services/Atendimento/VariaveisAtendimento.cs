@@ -18,9 +18,6 @@ namespace EasyStock.Application.Services.Atendimento;
 /// </summary>
 public sealed class VariaveisAtendimento(IClienteRepository clientes, IPedidoRepository pedidos, ILogger<VariaveisAtendimento>? logger = null)
 {
-    /// <summary>Brasil sem horário de verão desde 2019: offset fixo, sem depender do banco de fusos do SO.</summary>
-    private static readonly TimeSpan FusoSaoPaulo = TimeSpan.FromHours(-3);
-
     public async Task<IReadOnlyDictionary<string, string?>> ResolverAsync(
         Guid empresaId, Conversa conversa, Guid? clienteId = null, Guid? pedidoId = null, CancellationToken ct = default,
         bool recibo = false)
@@ -40,7 +37,7 @@ public sealed class VariaveisAtendimento(IClienteRepository clientes, IPedidoRep
             if (recibo) pedidoDoRecibo = await LerComDetalhesAsync(empresaId, p);
             var pedido = pedidoDoRecibo ?? await pedidos.GetByIdAsync(empresaId, p);
             if (pedido?.AgendadoParaEm is { } agendado)
-                faixa = DateTime.SpecifyKind(agendado, DateTimeKind.Utc).Add(FusoSaoPaulo)
+                faixa = HorarioBrasil.ConverterParaBrasilia(agendado)
                     .ToString("dd/MM 'às' HH:mm", CultureInfo.InvariantCulture);
         }
 
@@ -83,7 +80,7 @@ public sealed class VariaveisAtendimento(IClienteRepository clientes, IPedidoRep
         if (pagamentos.Count > 0)
         {
             valores["forma_pagamento"] = FormasDoPagamento(pagamentos);
-            valores["data"] = DateTime.SpecifyKind(pagamentos[0].PagoEm, DateTimeKind.Utc).Add(FusoSaoPaulo)
+            valores["data"] = HorarioBrasil.ConverterParaBrasilia(pagamentos[0].PagoEm)
                 .ToString("dd/MM 'às' HH:mm", CultureInfo.InvariantCulture);
         }
 
