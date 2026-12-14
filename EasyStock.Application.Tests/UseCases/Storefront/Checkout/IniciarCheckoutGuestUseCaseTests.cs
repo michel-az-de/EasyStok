@@ -427,6 +427,32 @@ public class IniciarCheckoutGuestUseCaseTests
         await f.Uow.Received().CommitAsync();
     }
 
+    /// <summary>#3759 entregas-5: o guest tambem nao fecha com frete recotado (R$ 5,00) acima do que viu.</summary>
+    [Fact]
+    public async Task FreteRecotadoMaiorQueOVisto_RecusaSemCriarPedido()
+    {
+        var f = new Fixture();
+
+        var act = () => f.UseCase().ExecuteAsync(Input() with { FreteVisto = 4.99m });
+
+        (await act.Should().ThrowAsync<EasyStock.Application.Services.Storefront.FreteAlteradoCheckoutException>())
+            .Which.Frete.Should().Be(5m);
+        f.Pedidos.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(5.00)]
+    [InlineData(7.50)]
+    [InlineData(null)]
+    public async Task FreteRecotadoNaoMaiorQueOVistoOuSemCampo_CriaPedido(double? visto)
+    {
+        var f = new Fixture();
+
+        await f.UseCase().ExecuteAsync(Input() with { FreteVisto = visto is null ? null : (decimal)visto });
+
+        f.Pedidos.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task SemJanela_SubtotalVistoDiferenteRecusaSemCriarPedido()
     {

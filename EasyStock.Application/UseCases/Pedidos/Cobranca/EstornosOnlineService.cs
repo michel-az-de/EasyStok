@@ -14,7 +14,9 @@ namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnlineRepository repo,
     ICobrancaPedidoRepository cobrancas, IMercadoPagoClient mp, ICaixaRepository caixa, IUnitOfWork uow,
     ITenantContextAccessor tenant, TimeProvider relogio, SaldoFinanceiroPedido? saldos = null,
-    AvisoStatusPedidoCliente? avisoCliente = null, IOperacaoEventPublisher? eventos = null) : IEstornosOnlineService
+    AvisoStatusPedidoCliente? avisoCliente = null, IOperacaoEventPublisher? eventos = null,
+    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null,
+    EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix? remocaoPix = null) : IEstornosOnlineService
 {
     private DateTime Agora => relogio.GetUtcNow().UtcDateTime;
 
@@ -85,7 +87,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             };
             await repo.AdicionarAsync(nova, token);
             return nova;
-        }, ct);
+        }, ct, input.UsuarioId);
         return operacao;
     }
 
@@ -120,7 +122,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 Tipo = "devolucao_online_descartada", OcorridoEm = Agora, UsuarioId = usuarioId, UsuarioNome = usuarioNome,
                 Origem = "web", Detalhes = $"Solicitação de devolução descartada antes do envio: {atual.Valor.ToString("C", Cultura.PtBr)}. Motivo original: {atual.Motivo}. Operação: {atual.Id}" });
             return atual;
-        }, ct);
+        }, ct, usuarioId);
     }
 
     private async Task<PedidoEstornoOnline> ProcessarAsync(PedidoEstornoOnline operacao, CancellationToken ct)
@@ -163,7 +165,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 else atual.EnviadoEm ??= Agora;
                 await repo.AtualizarAsync(atual, token);
                 return atual;
-            }, ct);
+            }, ct, operacao.UsuarioId);
             if (operacao.Situacao != PedidoEstornoOnline.Pendente) return operacao;
 
             var resposta = operacao.EstornoExternoId is { } id
@@ -212,7 +214,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             }
             await repo.AtualizarAsync(atual, token);
             return atual;
-        }, ct);
+        }, ct, operacao.UsuarioId);
 
     private async Task<PedidoEstornoOnline> DetalharAsync(PedidoEstornoOnline operacao, string detalhe, CancellationToken ct, bool recusado = false)
     {
@@ -228,7 +230,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                     atual.PedidoId, $"estorno:{atual.Id:N}:recusado", token,
                     mensagem: $"A devolução de {atual.Valor.ToString("C", Cultura.PtBr)} foi recusada. Nenhuma devolução foi confirmada. Fale com o atendimento.");
             return atual;
-        }, ct);
+        }, ct, operacao.UsuarioId);
         await AvisarAtualizacaoAsync(resultado.EmpresaId, resultado.PedidoId, ct);
         return resultado;
     }
@@ -338,9 +340,12 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
     private Task AvisarAtualizacaoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct) =>
         eventos?.PublicarAsync(EventosOperacao.PedidoEstornoAtualizado, empresaId, new { pedidoId }, ct) ?? Task.CompletedTask;
 
-    private Task<T> ComPedidoTravadoAsync<T>(Guid empresaId, Guid pedidoId,
-        Func<IReadOnlyList<RecebimentoOnline>, List<PedidoEstornoOnline>, CancellationToken, Task<T>> acao, CancellationToken ct) =>
-        uow.ExecuteInTransactionSemRetryAsync(async token =>
+    private async Task<T> ComPedidoTravadoAsync<T>(Guid empresaId, Guid pedidoId,
+        Func<IReadOnlyList<RecebimentoOnline>, List<PedidoEstornoOnline>, CancellationToken, Task<T>> acao, CancellationToken ct,
+        Guid? usuarioId = null)
+    {
+        var pixARemover = new List<string>();
+        var resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
             UseCaseGuards.EnsureEmpresaId(empresaId);
             UseCaseGuards.EnsureNotEmpty(pedidoId, "PedidoId");
@@ -349,8 +354,20 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             var r = await acao(await repo.RecebimentosAsync(empresaId, pedidoId, token),
                 (await repo.ListarAsync(empresaId, pedidoId, token)).ToList(), token);
             await uow.CommitAsync();
+            // #3759: a devolucao confirmada devolve saldo ao pedido. Depois do SaveChanges o saldo ja le o estorno gravado.
+            // Os dois SaveChanges ficam na MESMA transacao (ExecuteInTransactionSemRetryAsync so comita no fim): o processo
+            // nao cai entre o estorno e a conta. usuarioId nulo so na importacao e no webhook.
+            if (contasReceber is not null && await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId) is { } pedido)
+            {
+                await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, usuarioId, pixARemover, token);
+                await uow.CommitAsync();
+            }
             return r;
         }, ct);
+        // #3759: Pix obsoleto da conta do pedido sai na Efi depois do commit; a falha so registra.
+        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover, CancellationToken.None);
+        return resultado;
+    }
 
     private async Task ConferirPedidoAsync(Guid empresaId, Guid pedidoId)
     {

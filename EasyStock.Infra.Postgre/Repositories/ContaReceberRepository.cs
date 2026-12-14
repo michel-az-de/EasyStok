@@ -59,6 +59,7 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
 
     public Task<ContaReceber?> GetByOrigemAsync(Guid empresaId, OrigemContaFinanceira origem, Guid origemRefId, CancellationToken ct = default)
         => db.ContasReceber
+            .Include(c => c.Parcelas) // #3759: cancelar/ajustar/reabrir a conta mexe nas parcelas; sem elas o total zerava e a parcela seguia aberta.
             .FirstOrDefaultAsync(c =>
                 c.EmpresaId == empresaId &&
                 c.Origem == origem &&
@@ -182,6 +183,16 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
             .Include(p => p.ContaReceber!).ThenInclude(c => c.Parcelas).ThenInclude(p2 => p2.Pagamentos)
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.EmpresaId == empresaId && p.Id == parcelaId, ct);
+
+    public async Task RecarregarContaAsync(ContaReceber conta, CancellationToken ct = default)
+    {
+        await db.Entry(conta).ReloadAsync(ct);
+        foreach (var parcela in conta.Parcelas)
+        {
+            await db.Entry(parcela).ReloadAsync(ct);
+            await db.Entry(parcela).Collection(p => p.Pagamentos).LoadAsync(ct);
+        }
+    }
 
     public Task<ParcelaReceber?> GetParcelaByEfiTxidAsync(string txid, CancellationToken ct = default)
         => db.ParcelasReceber
