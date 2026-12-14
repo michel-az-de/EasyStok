@@ -1217,6 +1217,18 @@
     pullPromise.then(() => { if (gravouCursor) setTimeout(() => conferir().catch(() => {}), 0); }, () => {});
     return pullPromise;
   }
+  const PULL_RETIDOS_KEY = 'cdb-pull-retidos';
+  function _chaveDaMutacao(m) {
+    return m.type === 'stock.delta' ? 'product:' + m.payload.productId : m.type.split('.')[0] + ':' + m.payload.id;
+  }
+  function _lerRetidos() {
+    try { const v = JSON.parse(localStorage.getItem(PULL_RETIDOS_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; }
+    catch (_) { return {}; }
+  }
+  function _gravarRetidos(v) {
+    try { if (Object.keys(v).length) localStorage.setItem(PULL_RETIDOS_KEY, JSON.stringify(v)); else localStorage.removeItem(PULL_RETIDOS_KEY); }
+    catch (_) {}
+  }
   async function _pullInner() {
     _lastPullAt = Date.now();
     if (syncHeldForImport() || (window.CDB_CONFIG?.isPilot && !getApiKey())) return;
@@ -1256,10 +1268,19 @@
       let unresolved = [];
       const qs = window.cdbQueueStore;
       if (qs && qs.ready && !qs.degraded) unresolved = (await qs.getConflicts()).concat(await qs.getDeadletter());
-      if (!applyServerMutations(data.mutations, unresolved)) {
+      // #3757 pwa-mobile-8: registro em conflito/deadletter não é aplicado (protege o saldo local, #2069), mas também não
+      // pode segurar o cursor: nenhuma tela resolve esses itens. Fica retido e entra quando o conflito sair da fila.
+      const retidosAntes = _lerRetidos();
+      const bloqueadas = new Set(unresolved.map(_chaveDaMutacao));
+      const liberadas = Object.keys(retidosAntes).filter(k => !bloqueadas.has(k)).map(k => retidosAntes[k]);
+      const retidosAgora = {};
+      if (!applyServerMutations(liberadas.concat(data.mutations), unresolved, retidosAgora)) {
         if (_pullDeferred) return;
         throw new Error('Não foi possível gravar todos os dados recebidos. A sincronização será repetida.');
       }
+      const retidos = {};
+      Object.keys(retidosAntes).forEach(k => { if (bloqueadas.has(k)) retidos[k] = retidosAntes[k]; });
+      _gravarRetidos(Object.assign(retidos, retidosAgora));
       localStorage.setItem(PULL_CURSOR_KEY, String(serverTime));
       localStorage.removeItem(FULL_PULL_TIMEOUTS_KEY);
       _consecutivePullFailures = 0;
@@ -1470,11 +1491,11 @@
     setTimeout(tentar, 100);
   }
 
-  function applyServerMutations(mutations, unresolved = []) {
+  function applyServerMutations(mutations, unresolved = [], retidas = {}) {
     _pullDeferred = syncHeldForImport();
     if (_pullDeferred) return false;
-    const pending = new Set(loadQueue().concat(unresolved).map(m => m.type === 'stock.delta'
-      ? 'product:' + m.payload.productId : m.type.split('.')[0] + ':' + m.payload.id));
+    const pending = new Set(loadQueue().map(_chaveDaMutacao));
+    const emConflito = new Set(unresolved.map(_chaveDaMutacao));
     if (!mutations.length) return true;
     if (!window.cdbApp) return false;
     const state = window.cdbApp.getState();
@@ -1485,6 +1506,7 @@
       try {
         const [type, op] = m.type.split('.');
         if (pending.has(type + ':' + m.payload.id)) { _pullDeferred = true; return; }
+        if (emConflito.has(type + ':' + m.payload.id)) { retidas[type + ':' + m.payload.id] = m; return; }
         const map = _SERVER_MUTATION_MAP[type];
         if (!map) return; // tipo desconhecido — ignora silenciosamente
         const coll = state[map.stateKey];

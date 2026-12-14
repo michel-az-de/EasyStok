@@ -1981,6 +1981,21 @@ function isToday(ts) {
   return d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
 }
 
+// #3757 pwa-mobile-9: o pedido não guarda data de entrega e o updatedAt é renovado a cada edição (inclusive as do
+// servidor). A entrega é o último evento 'entregue' do history; pedido antigo sem history cai em updatedAt.
+function diaBrasilia(ms) {
+  if (!Number.isFinite(Number(ms))) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+}
+function entregueEm(o) {
+  const ev = (Array.isArray(o.history) ? o.history : []).filter(e => e && e.action === STATUS.ENTREGUE && e.at);
+  return ev.length ? ev[ev.length - 1].at : o.updatedAt;
+}
+function entregueHoje(o) {
+  const dia = diaBrasilia(entregueEm(o));
+  return o.status === STATUS.ENTREGUE && dia !== '' && dia === diaBrasilia(Date.now());
+}
+
 // F5 — Badge "📅 ter 14:00" pra pedidos agendados. Vermelho/atrasado se a data
 // agendada já passou e o pedido continua aberto. Usa Intl pra formato pt-BR
 // curto (3 letras do dia da semana minusculas).
@@ -2366,7 +2381,7 @@ function renderHomeSummaryBar() {
   const ticket = sum.ordersCount > 0 ? sum.sold / sum.ordersCount : 0;
   // Produto mais pedido hoje: agrega itens dos pedidos entregues hoje por nome.
   const freq = {};
-  (orders || []).filter(function (o) { return o.status === 'entregue' && isToday(o.updatedAt); })
+  (orders || []).filter(entregueHoje)
     .forEach(function (o) {
       (o.items || []).forEach(function (it) {
         const k = it.name || 'Item';
@@ -3002,7 +3017,7 @@ function renderHomeInsights() {
     .filter(b => !b.deleted && (b.createdAt || 0) >= todayStart.getTime())
     .reduce((sum, b) => sum + (b.items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0), 0);
   const soldToday = orders
-    .filter(o => o.status === 'entregue' && isToday(o.updatedAt))
+    .filter(entregueHoje)
     .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
   const conferWarn = pendingConfer > 0 || etiquetasPendentes > 0;
@@ -3325,7 +3340,7 @@ function renderMiniStats() {
   document.getElementById('msProduced').textContent = totalProduced;
 
   // vendido hoje = soma dos pedidos entregues hoje
-  const sold = orders.filter(o => o.status === 'entregue' && isToday(o.updatedAt)).reduce((s, o) => s + o.total, 0);
+  const sold = orders.filter(entregueHoje).reduce((s, o) => s + o.total, 0);
   document.getElementById('msRevenue').textContent = money(sold).replace(',00','');
 }
 
@@ -3422,7 +3437,7 @@ function renderCash() {
   // Vendas: pedidos entregues hoje (o momento da entrega é quando o
   // dinheiro entra de fato — o que vai pro saldo).
   const sold = orders
-    .filter(o => o.status === 'entregue' && isToday(o.updatedAt))
+    .filter(entregueHoje)
     .reduce((s, o) => s + (Number(o.total) || 0), 0);
 
   // A receber: pedidos em "pronto" hoje (já produzidos, aguardando
@@ -4865,7 +4880,7 @@ function renderCashDetails() {
   }
 
   const todayOrders = (orders || [])
-    .filter(o => o.status === STATUS.ENTREGUE && isToday(o.updatedAt))
+    .filter(entregueHoje)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   const ordHost = document.getElementById('cashDetailsOrders');
   if (!todayOrders.length) {

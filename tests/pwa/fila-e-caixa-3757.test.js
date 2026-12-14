@@ -65,4 +65,100 @@ module.exports = function ({ test, sandbox, assert, runInSandbox }) {
     assert.strictEqual(runInSandbox("orders.length"), 0, 'pedido de hoje saiu do aparelho');
     cdbSync.clearQueue();
   });
+
+  // pwa-mobile-8: conflito/deadletter sem tela de resolucao segurava o cursor para sempre.
+  async function puxarComPendente(pendenteNaFila, naConflitos) {
+    const S = sandbox.window.cdbSync;
+    const orig = sandbox.window.cdbApp, origQs = sandbox.window.cdbQueueStore, reloadOrig = sandbox.location.reload;
+    const state = { products: [], clients: [], orders: [], cashEntries: [], batches: [], cashClosings: [] };
+    const alvo = { id: 'o-3757-8', type: 'order.upsert', payload: { id: 'o-3757-8' }, ts: 1 };
+    sandbox.location.reload = () => {};
+    sandbox.window.cdbApp = Object.assign({}, orig, { getState: () => state, setPendingSync() {}, markAllSynced() {}, showToast() {}, getOperator: () => 'x' });
+    sandbox.window.cdbQueueStore = { ready: true, degraded: false, saveAll: async () => {}, getDeadletter: async () => [], getConflicts: async () => naConflitos ? [alvo] : [] };
+    sandbox.AbortController = AbortController;
+    sandbox.URLSearchParams = URLSearchParams;
+    sandbox.fetch = async (url) => fakeResp(String(url).indexOf('/sync/pull') >= 0
+      ? { serverTime: 5000, mutations: [{ id: 'm-8', deviceId: 'web', type: 'order.upsert', ts: 1,
+          payload: { id: 'o-3757-8', clientId: null, clientSnapshot: { name: 'Ana', phone: null }, items: [], notes: null, total: 20, status: 'aguardando', createdAt: 1000, updatedAt: 1000 } }] }
+      : { acceptedIds: [] });
+    try {
+      cdbSyncLimpa();
+      if (pendenteNaFila) sandbox.localStorage.setItem(QUEUE_KEY, JSON.stringify([alvo]));
+      await S._internal.initQueueStore();
+      sandbox.localStorage.setItem('cdb-pull-cursor', '500');
+      await S.pull();
+      return { cursor: sandbox.localStorage.getItem('cdb-pull-cursor'), pedidos: state.orders.map(o => o.id) };
+    } finally {
+      sandbox.fetch = () => Promise.reject(new Error('fetch nao implementado em testes'));
+      delete sandbox.AbortController; delete sandbox.URLSearchParams;
+      sandbox.location.reload = reloadOrig;
+      if (orig) sandbox.window.cdbApp = orig; else delete sandbox.window.cdbApp;
+      if (origQs) sandbox.window.cdbQueueStore = origQs; else delete sandbox.window.cdbQueueStore;
+      cdbSyncLimpa();
+    }
+  }
+  function cdbSyncLimpa() { sandbox.window.cdbSync.clearQueue(); }
+
+  test('#3757 pwa-mobile-8: registro em conflito nao trava o cursor e o dado do servidor entra', async () => {
+    const r = await puxarComPendente(false, true);
+    assert.strictEqual(r.cursor, '5000', 'cursor avancou');
+    assert.deepStrictEqual(r.pedidos, [], 'registro em conflito nao e aplicado por cima do local (#2069)');
+    assert.ok(sandbox.localStorage.getItem('cdb-pull-retidos'), 'registro do servidor ficou retido');
+  });
+
+  test('#3757 pwa-mobile-8: conflito resolvido libera o registro retido no pull seguinte', async () => {
+    const S = sandbox.window.cdbSync;
+    const state = { products: [], clients: [], orders: [], cashEntries: [], batches: [], cashClosings: [] };
+    const orig = sandbox.window.cdbApp, origQs = sandbox.window.cdbQueueStore, reloadOrig = sandbox.location.reload;
+    sandbox.location.reload = () => {};
+    sandbox.window.cdbApp = Object.assign({}, orig, { getState: () => state, setPendingSync() {}, markAllSynced() {}, showToast() {}, getOperator: () => 'x' });
+    sandbox.window.cdbQueueStore = { ready: true, degraded: false, saveAll: async () => {}, getDeadletter: async () => [], getConflicts: async () => [] };
+    sandbox.AbortController = AbortController; sandbox.URLSearchParams = URLSearchParams;
+    sandbox.fetch = async () => fakeResp({ serverTime: 6000, mutations: [] });
+    try {
+      sandbox.localStorage.setItem('cdb-pull-retidos', JSON.stringify({ 'order:o-3757-8': { id: 'm-8', deviceId: 'web', type: 'order.upsert', ts: 1,
+        payload: { id: 'o-3757-8', clientId: null, clientSnapshot: { name: 'Ana', phone: null }, items: [], notes: null, total: 20, status: 'aguardando', createdAt: 1000, updatedAt: 1000 } } }));
+      sandbox.localStorage.setItem('cdb-pull-cursor', '5000');
+      await S.pull();
+      assert.deepStrictEqual(state.orders.map(o => o.id), ['o-3757-8'], 'registro retido foi aplicado');
+      assert.strictEqual(sandbox.localStorage.getItem('cdb-pull-retidos'), null, 'retidos esvaziou');
+    } finally {
+      sandbox.fetch = () => Promise.reject(new Error('fetch nao implementado em testes'));
+      delete sandbox.AbortController; delete sandbox.URLSearchParams;
+      sandbox.location.reload = reloadOrig;
+      if (orig) sandbox.window.cdbApp = orig; else delete sandbox.window.cdbApp;
+      if (origQs) sandbox.window.cdbQueueStore = origQs; else delete sandbox.window.cdbQueueStore;
+    }
+  });
+
+  test('#3757 pwa-mobile-8: registro ainda na fila continua segurando o cursor', async () => {
+    const r = await puxarComPendente(true, false);
+    assert.strictEqual(r.cursor, '500', 'cursor nao avancou');
+    assert.deepStrictEqual(r.pedidos, [], 'nada aplicado por cima da mutacao pendente');
+  });
+
+  // pwa-mobile-9: "vendido hoje" usava updatedAt, que o servidor renova a cada edicao.
+  test('#3757 pwa-mobile-9: pedido entregue ontem e editado hoje nao entra em vendido hoje', () => {
+    const r = JSON.parse(runInSandbox(`(() => {
+      const agora = Date.now(), ontem = agora - 26 * 3600 * 1000;
+      const base = { status: STATUS.ENTREGUE, total: 50, createdAt: ontem, updatedAt: agora };
+      const ped = [
+        Object.assign({ id: 'a' }, base, { history: [{ at: ontem, action: STATUS.ENTREGUE }] }),
+        Object.assign({ id: 'b' }, base, { history: [{ at: ontem, action: STATUS.ENTREGUE }, { at: agora, action: STATUS.CONFERIDO }] }),
+        Object.assign({ id: 'c' }, base, { history: [{ at: agora, action: STATUS.ENTREGUE }] }),
+        Object.assign({ id: 'd' }, base, { history: undefined })
+      ];
+      return JSON.stringify(ped.filter(entregueHoje).map(o => o.id));
+    })()`));
+    assert.deepStrictEqual(r, ['c', 'd'], 'a e b foram entregues ontem; d (sem historico) cai em updatedAt');
+  });
+
+  test('#3757 pwa-mobile-9: o dia conta no fuso de Brasilia', () => {
+    const r = runInSandbox(`(() => {
+      // 02:30 UTC de 15/12 = 23:30 de 14/12 em Brasilia
+      const ms = Date.UTC(2026, 11, 15, 2, 30);
+      return [diaBrasilia(ms), diaBrasilia(ms + 3 * 3600 * 1000)].join(',');
+    })()`);
+    assert.strictEqual(r, '2026-12-14,2026-12-15');
+  });
 };
