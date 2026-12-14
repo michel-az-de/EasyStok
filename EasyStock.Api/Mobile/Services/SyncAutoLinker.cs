@@ -52,7 +52,10 @@ public class SyncAutoLinker(
         var autoLinkCash   = _appConfig.GetValue<bool>("MobileSync:AutoLink:CashEntry", true);
 
         if (empresaId is { } empresa && !string.IsNullOrEmpty(deviceId))
+        {
             (productIds, clientIds, orderIds) = await ComOrfaosAsync(empresa, deviceId, productIds, clientIds, orderIds);
+            (batchIds, cashIds) = await LotesECaixaOrfaosAsync(empresa, deviceId, batchIds, cashIds);
+        }
 
         if (autoLinkProd   && productIds.Count > 0) await _productLinker.ExecuteAsync(productIds, empresaId);
         if (autoLinkClient && clientIds.Count  > 0) await _clientLinker.ExecuteAsync(clientIds, empresaId, documentosDosClientes);
@@ -194,6 +197,23 @@ public class SyncAutoLinker(
 
         static HashSet<string> Uniao(HashSet<string> doEnvio, List<string> orfaos) =>
             new(doEnvio.Concat(orfaos), StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// #3760 (mobile-sync-3): lote e lançamento de caixa cujo vínculo falhou também voltam a ser tentados no envio
+    /// seguinte do mesmo aparelho (os mais recentes, até <see cref="OrfaosPorEnvio"/>), como produto, cliente e pedido.
+    /// </summary>
+    private async Task<(HashSet<string>, HashSet<string>)> LotesECaixaOrfaosAsync(
+        Guid empresaId, string deviceId, HashSet<string> batchIds, HashSet<string> cashIds)
+    {
+        var lotes = await _db.Set<Batch>().IgnoreQueryFilters().AsNoTracking()
+            .Where(b => b.EmpresaId == empresaId && b.LastDeviceId == deviceId && b.ErpLoteId == null)
+            .OrderByDescending(b => b.ServerUpdatedAt).Take(OrfaosPorEnvio).Select(b => b.Id).ToListAsync();
+        var caixa = await _db.Set<CashEntry>().IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.EmpresaId == empresaId && c.LastDeviceId == deviceId && c.ErpMovimentoCaixaId == null && c.NaoPromoverEm == null)
+            .OrderByDescending(c => c.ServerUpdatedAt).Take(OrfaosPorEnvio).Select(c => c.Id).ToListAsync();
+        return (new HashSet<string>(batchIds.Concat(lotes), StringComparer.Ordinal),
+            new HashSet<string>(cashIds.Concat(caixa), StringComparer.Ordinal));
     }
 
     /// <summary>
