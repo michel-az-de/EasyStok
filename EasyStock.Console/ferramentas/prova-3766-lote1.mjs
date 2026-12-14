@@ -1,0 +1,48 @@
+/* eslint-disable no-console */
+// Prova da #3766 (F12a, lote 1): a pendencia do lote de papel so fecha quando nada ficou de fora.
+//
+//   node ferramentas/prova-3766-lote1.mjs
+
+import { registerHooks } from 'node:module'
+import assert from 'node:assert/strict'
+
+await import('./ambienteDoVite.mjs')
+registerHooks({
+  resolve(especificador, contexto, proximo) {
+    if (especificador.startsWith('.') && !/\.[a-z]+$/i.test(especificador)) {
+      try { return proximo(especificador + '.js', contexto) } catch { /* cai no original */ }
+    }
+    return proximo(especificador, contexto)
+  },
+})
+
+let passou = 0
+const falhas = []
+const confere = async (descricao, fn) => {
+  try {
+    await fn()
+    passou += 1
+    console.log('ok    ' + descricao)
+  } catch (erro) {
+    falhas.push(descricao)
+    console.log(`FALHA ${descricao}\n      ${String(erro.message).split('\n').filter(Boolean).slice(0, 3).join(' ')}`)
+  }
+}
+
+await confere('console-atendimento-4: pedido recusado deixa a pendencia do lote aberta', async () => {
+  const { criarAcoesLoteApi } = await import('../src/aplicacao/api/lote.js')
+  const acao = await import('../src/aplicacao/acoes.js')
+  const despachos = []
+  const estadoRef = { current: {
+    conversas: [{ id: 'c1', pedido: { numero: '12', estado: 'pago' } }],
+    conexao: { pedidosAbertos: ['12'], voltouEm: 0 },
+    catalogo: { janelas: [] },
+  } }
+  const { lancarLotePapel } = criarAcoesLoteApi({ despachar: (a) => despachos.push(a), estadoRef })
+  const r = await lancarLotePapel({ c1: 'preparo' }, 0)
+  assert.equal(r.rejeitados.length, 1)
+  assert.ok(!despachos.some((d) => d.tipo === acao.LOTE_PAPEL_LANCADO_API), 'a pendencia nao pode fechar com recusa')
+})
+
+console.log(`\n${passou} ok, ${falhas.length} falha(s)`)
+process.exit(falhas.length ? 1 : 0)

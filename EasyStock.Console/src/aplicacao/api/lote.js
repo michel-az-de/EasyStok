@@ -62,8 +62,9 @@ export function criarAcoesLoteApi({ despachar, estadoRef }) {
       } catch { /* a próxima sincronização traz */ }
     }))
 
-    despachar({ tipo: acao.LOTE_PAPEL_LANCADO_API })
-    if (rejeitados.length > 0) {
+    // #3766: com recusa a faixa 'pedidos para lançar' fica, para ela ajustar e tentar de novo.
+    if (rejeitados.length === 0) despachar({ tipo: acao.LOTE_PAPEL_LANCADO_API })
+    else {
       avisar(`Lote de papel: não lançou ${rejeitados.map((r) => `${r.numero} (${r.motivo})`).join(', ')}.`)
     }
     return { aplicados: resultado?.aplicados ?? 0, rejeitados }
