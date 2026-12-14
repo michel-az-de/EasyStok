@@ -51,8 +51,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var cached = await GetCachedAsync<DashboardResumo>(cacheKey);
         if (cached is not null) return cached;
 
-        // #3792: dias civis de Brasilia, hoje incluido, como no resumo do dia.
-        var (de, ate) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias);
+        var ate = DateTime.UtcNow;
+        var de = ate.AddDays(-periodoDias);
 
         // Estoque
         var estoqueQuery = dbContext.ItensEstoque
@@ -114,7 +114,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             vencidosQuery = vencidosQuery.Where(i => i.LojaId == lojaId.Value);
         var alertasVencidos = await vencidosQuery.CountAsync();
 
-        var receitaEstimada = (await dbContext.FaturamentoAsync(empresaId, de, ate, lojaId)).Total(); // #3792
+        // #3792: dias civis de Brasilia, hoje incluido, como no resumo do dia.
+        var (faturadoDe, faturadoAte) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias);
+        var receitaEstimada = (await dbContext.FaturamentoAsync(empresaId, faturadoDe, faturadoAte, lojaId)).Total();
 
         // Unidades vendidas no período — filtra Natureza=Venda para excluir Perda,
         // Prejuizo, Vencimento, Doacao e UsoInterno da média diária.
@@ -124,7 +126,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de &&
-                m.DataMovimentacao < ate)
+                m.DataMovimentacao <= ate)
             .Where(NaoEstornadaNemDeVendaCancelada);
         if (lojaId.HasValue)
             movQuery = movQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);

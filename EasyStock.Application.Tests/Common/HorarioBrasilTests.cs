@@ -126,11 +126,12 @@ public class HorarioBrasilTests
     [InlineData(30, 29)]
     [InlineData(1, 0)]
     [InlineData(0, 0)]
-    public void JanelaUltimosDiasUtc_vai_da_meia_noite_do_primeiro_dia_ate_o_fim_de_hoje(int dias, int diasAntesDeHoje)
+    public void JanelaUltimosDiasUtc_vai_da_meia_noite_do_primeiro_dia_ate_agora(int dias, int diasAntesDeHoje)
     {
-        var hoje = HorarioBrasil.Hoje();
+        var (ini, fim) = HorarioBrasil.JanelaUltimosDiasUtc(dias);
 
-        HorarioBrasil.JanelaUltimosDiasUtc(dias).Should().Be(
-            (HorarioBrasil.InicioRealDoDiaUtc(hoje.AddDays(-diasAntesDeHoje)), HorarioBrasil.InicioRealDoDiaUtc(hoje.AddDays(1))));
+        ini.Should().Be(HorarioBrasil.InicioRealDoDiaUtc(HorarioBrasil.DataOperacional(fim).AddDays(-diasAntesDeHoje)));
+        fim.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+        fim.Kind.Should().Be(DateTimeKind.Utc);
     }
 }

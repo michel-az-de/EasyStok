@@ -6,6 +6,15 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// <summary>O que uma loja faturou na janela. <c>LojaId</c> nulo: pedido ou venda sem loja.</summary>
 internal sealed record FaturamentoLoja(Guid? LojaId, int PedidosEntregues, int VendasAvulsas, decimal Valor);
 
+/// <summary>Um pedido entregue ou uma venda avulsa.</summary>
+internal sealed class LancamentoFaturado
+{
+    public Guid? LojaId { get; init; }
+    public DateTime Em { get; init; }
+    public decimal Valor { get; init; }
+    public decimal Itens { get; init; }
+}
+
 /// <summary>
 /// #3792: a regra única do faturamento dos relatórios. Conta o pedido entregue, no instante da entrega, mais a venda
 /// comercial sem pedido, no instante da venda. A venda que nasceu de um pedido não entra: quem conta é o pedido.
@@ -13,39 +22,68 @@ internal sealed record FaturamentoLoja(Guid? LojaId, int PedidosEntregues, int V
 /// </summary>
 internal static class FaturamentoQueries
 {
-    private static IQueryable<Pedido> PedidosEntregues(EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId) =>
-        db.Pedidos.AsNoTracking().Where(p => p.EmpresaId == empresaId && (lojaId == null || p.LojaId == lojaId)
-            && p.Status == "entregue" // #3758: entregue e cancelado depois mantem EntreguEm
-            && p.EntreguEm >= iniUtc && p.EntreguEm < fimUtc);
+    private static IQueryable<LancamentoFaturado> PedidosEntregues(EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId) =>
+        db.Pedidos.AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId
+                && p.Status == "entregue" // #3758: entregue e cancelado depois mantem EntreguEm
+                && p.EntreguEm >= iniUtc && p.EntreguEm < fimUtc)
+            .Select(p => new LancamentoFaturado
+            {
+                LojaId = p.LojaId,
+                Em = p.EntreguEm!.Value,
+                Valor = (decimal)p.Total,
+                Itens = p.Itens.Where(i => !(i.CardapioItemId == null && i.ProdutoId == null && i.LinhaSnapshot == null
+                    && i.Nome.StartsWith(PedidoItem.PrefixoDoFrete))).Sum(i => i.Quantidade)
+            })
+            .DaLoja(db, empresaId, lojaId);
 
-    private static IQueryable<Venda> VendasAvulsas(EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId) =>
-        db.Vendas.AsNoTracking().Where(v => v.EmpresaId == empresaId && (lojaId == null || v.LojaId == lojaId)
-            && v.Natureza == NaturezaMovimentacaoEstoque.Venda && v.CanceladaEm == null // #2844, #3754
-            && v.DataVenda >= iniUtc && v.DataVenda < fimUtc
-            && !db.Pedidos.Any(p => p.EmpresaId == empresaId && p.VendaId == v.Id)
-            && !db.Set<Order>().Any(o => o.EmpresaId == empresaId && o.ErpVendaId == v.Id && o.ErpPedidoId != null));
+    private static IQueryable<LancamentoFaturado> VendasAvulsas(EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId)
+    {
+        // O estorno do Web marca so a saida; a venda segue sem CanceladaEm. Vale o que nao voltou, como no caixa.
+        var estornadas = db.MovimentacoesEstoque.Where(m => m.EmpresaId == empresaId && m.Tipo == TipoMovimentacaoEstoque.Saida
+            && m.Natureza == NaturezaMovimentacaoEstoque.Venda && m.EstornadaEm != null);
+        return (from v in db.Vendas.AsNoTracking()
+                where v.EmpresaId == empresaId
+                    && v.Natureza == NaturezaMovimentacaoEstoque.Venda && v.CanceladaEm == null // #2844, #3754
+                    && v.DataVenda >= iniUtc && v.DataVenda < fimUtc
+                    && !db.Pedidos.Any(p => p.EmpresaId == empresaId && p.VendaId == v.Id)
+                    && !db.Set<Order>().Any(o => o.EmpresaId == empresaId && o.ErpVendaId == v.Id && o.ErpPedidoId != null)
+                select new LancamentoFaturado
+                {
+                    LojaId = v.LojaId,
+                    Em = v.DataVenda,
+                    Valor = (decimal)v.ValorTotal - estornadas.Where(m => m.VendaId == v.Id).Sum(m => (decimal?)m.ValorTotal ?? 0m),
+                    Itens = v.ItensVenda.Sum(i => (decimal)i.Quantidade) - estornadas.Where(m => m.VendaId == v.Id).Sum(m => (decimal)m.Quantidade)
+                })
+            .Where(l => l.Valor > 0)
+            .DaLoja(db, empresaId, lojaId);
+    }
+
+    /// <summary>Pedido do site e do aparelho nasce sem loja: numa empresa de uma loja só, ele conta nela.</summary>
+    private static IQueryable<LancamentoFaturado> DaLoja(this IQueryable<LancamentoFaturado> lancamentos, EasyStockDbContext db, Guid empresaId, Guid? lojaId) =>
+        lojaId is null
+            ? lancamentos
+            : lancamentos.Where(l => l.LojaId == lojaId
+                || (l.LojaId == null && !db.Lojas.Any(o => o.EmpresaId == empresaId && o.Ativa && o.Id != lojaId)));
 
     /// <summary>O faturamento da janela, somado no banco por loja.</summary>
     public static async Task<IReadOnlyList<FaturamentoLoja>> FaturamentoAsync(
         this EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId = null)
     {
-        var entregues = await PedidosEntregues(db, empresaId, iniUtc, fimUtc, lojaId).GroupBy(p => p.LojaId)
-            .Select(g => new FaturamentoLoja(g.Key, g.Count(), 0, g.Sum(p => (decimal)p.Total))).ToListAsync();
-        var avulsas = await VendasAvulsas(db, empresaId, iniUtc, fimUtc, lojaId).GroupBy(v => v.LojaId)
-            .Select(g => new FaturamentoLoja(g.Key, 0, g.Count(), g.Sum(v => (decimal)v.ValorTotal))).ToListAsync();
+        var entregues = await PedidosEntregues(db, empresaId, iniUtc, fimUtc, lojaId).GroupBy(l => l.LojaId)
+            .Select(g => new FaturamentoLoja(g.Key, g.Count(), 0, g.Sum(l => l.Valor))).ToListAsync();
+        var avulsas = await VendasAvulsas(db, empresaId, iniUtc, fimUtc, lojaId).GroupBy(l => l.LojaId)
+            .Select(g => new FaturamentoLoja(g.Key, 0, g.Count(), g.Sum(l => l.Valor))).ToListAsync();
         return [.. entregues, .. avulsas];
     }
 
     /// <summary>Cada pedido entregue e cada venda avulsa da janela, para agrupar por dia ou mês no fuso de quem pede.</summary>
-    public static async Task<IReadOnlyList<(DateTime Em, decimal Valor)>> LancamentosDeFaturamentoAsync(
-        this EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId)
-    {
-        var entregues = await PedidosEntregues(db, empresaId, iniUtc, fimUtc, lojaId)
-            .Select(p => new { Em = p.EntreguEm!.Value, Valor = (decimal)p.Total }).ToListAsync();
-        var avulsas = await VendasAvulsas(db, empresaId, iniUtc, fimUtc, lojaId)
-            .Select(v => new { Em = v.DataVenda, Valor = (decimal)v.ValorTotal }).ToListAsync();
-        return [.. entregues.Concat(avulsas).Select(x => (x.Em, x.Valor))];
-    }
+    public static async Task<IReadOnlyList<LancamentoFaturado>> LancamentosDeFaturamentoAsync(
+        this EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId) =>
+    [
+        .. await PedidosEntregues(db, empresaId, iniUtc, fimUtc, lojaId).ToListAsync(),
+        .. await VendasAvulsas(db, empresaId, iniUtc, fimUtc, lojaId).ToListAsync()
+    ];
 
     public static decimal Total(this IEnumerable<FaturamentoLoja> faturamento) => faturamento.Sum(f => f.Valor);
 

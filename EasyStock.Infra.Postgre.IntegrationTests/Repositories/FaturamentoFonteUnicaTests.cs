@@ -1,26 +1,32 @@
 using EasyStock.Application.Common;
+using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.Analytics.DashboardFull;
+using EasyStock.Application.UseCases.Analytics.ReceitaCusto;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Enums;
 using EasyStock.Domain.ValueObjects;
+using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories;
 using FluentAssertions;
 using FluentAssertions.Execution;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 
 /// <summary>
-/// #3792: resumo do dia, KPIs e resumo do período devolvem o mesmo faturamento: pedido entregue, pelo instante da entrega,
-/// mais venda avulsa, pelo instante da venda. A venda que nasceu de um pedido não conta de novo.
+/// #3792: resumo do dia, KPIs, resumo do período, gráfico e receita por mês devolvem o mesmo faturamento: pedido entregue, pelo
+/// instante da entrega, mais venda avulsa, pelo instante da venda. A venda que nasceu de um pedido não conta de novo.
 /// </summary>
 [Collection("PostgreSqlTestCollection")]
 public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture)
 {
-    private sealed record Leitura(ResumoDia Dia, DashboardKpis Kpis, DashboardKpisDelta Delta, DashboardResumo Resumo, decimal? Loja, decimal Serie);
+    private sealed record Leitura(ResumoDia Dia, DashboardKpis Kpis, DashboardKpisDelta Delta, DashboardResumo Resumo, decimal? Loja, decimal Serie,
+        IReadOnlyList<ReceitaPorPeriodo> Meses);
 
     private sealed class Cenario(Guid empresaId)
     {
@@ -47,19 +53,28 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
             return v.Id;
         }
 
-        public void PedidoDoAparelho(Guid erpPedidoId, Guid vendaId) => Registros.Add(new Order
+        public void PedidoDoAparelho(Guid? erpPedidoId, Guid vendaId) => Registros.Add(new Order
         {
             Id = Guid.NewGuid().ToString("N"), EmpresaId = empresaId, ClientSnapshotName = "Cliente", Status = "entregue",
             ErpPedidoId = erpPedidoId, ErpVendaId = vendaId
         });
     }
 
-    private async Task<Leitura> LerAsync(Action<Cenario> montar, int dias = 1, Guid? lojaId = null)
+    /// <summary>O SuperAdmin desliga o filtro global de empresa e o papel dos testes não aplica RLS: sobra a empresa que cada consulta passa.</summary>
+    private EasyStockDbContext ContextoSemFiltroDeEmpresa()
     {
-        await using var db = fixture.CreateDbContext();
+        var admin = Substitute.For<ICurrentUserAccessor>();
+        admin.IsAuthenticated.Returns(true);
+        admin.Nivel.Returns(NivelAcesso.SuperAdmin);
+        return new EasyStockDbContext(new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql(fixture.ConnectionString).Options, admin);
+    }
+
+    private async Task<Leitura> LerAsync(Action<Cenario> montar, int dias = 1, Guid? lojaId = null, bool? outraLojaAtiva = null)
+    {
+        await using var db = ContextoSemFiltroDeEmpresa();
         var empresaId = Guid.NewGuid();
-        db.SetMobileTenantContext(empresaId);
         db.Empresas.Add(new Empresa { Id = empresaId, Nome = "Faturamento", Documento = empresaId.ToString("N")[..14] });
+        if (outraLojaAtiva is { } ativa) db.Lojas.Add(new Loja { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = "Outra", Ativa = ativa });
         if (lojaId is { } id) db.Lojas.Add(new Loja { Id = id, EmpresaId = empresaId, Nome = "Loja", Ativa = true });
         await db.SaveChangesAsync();
         var cenario = new Cenario(empresaId);
@@ -68,8 +83,6 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
         await db.SaveChangesAsync();
 
         var repo = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)));
-        var hoje = HorarioBrasil.Hoje();
-        var (de, ate) = HorarioBrasil.JanelaPeriodoUtc(hoje.AddDays(1 - dias), hoje);
         var painel = await new GetDashboardFullUseCase(repo, NullLogger<GetDashboardFullUseCase>.Instance)
             .ExecuteAsync(new GetDashboardFullCommand(empresaId, dias, lojaId, 180));
         return new Leitura(
@@ -77,7 +90,8 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
             painel.Kpis, painel.Delta,
             await repo.GetDashboardResumoAsync(empresaId, dias, lojaId),
             (await repo.GetComparacaoLojasAsync(empresaId, dias)).SingleOrDefault(l => l.LojaId == lojaId)?.ReceitaPeriodo,
-            (await repo.GetReceitaCustoSerieAsync(empresaId, de, ate, lojaId, 180)).Sum(d => d.Receita));
+            (await new GetReceitaCustoUseCase(repo).ExecuteAsync(new GetReceitaCustoCommand(empresaId, dias, lojaId, 180))).Sum(d => d.Receita),
+            await repo.GetReceitaPorPeriodoAsync(empresaId, 12, lojaId));
     }
 
     private static DateTime Hoje => HorarioBrasil.JanelaDiaUtc().IniUtc.AddMinutes(1);
@@ -94,7 +108,9 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
             c.Venda(30m, Hoje);                                                      // avulsa
             c.Pedido(70m, Hoje, vendaId: c.Venda(70m, Hoje));                        // venda ligada pelo pedido
             c.PedidoDoAparelho(c.Pedido(20m, Hoje).Id, c.Venda(20m, Hoje));          // venda ligada pelo pedido do aparelho
-            c.Pedido(60m, Hoje, "cancelado");
+            c.PedidoDoAparelho(null, c.Venda(5m, Hoje));                             // o aparelho vendeu sem pedido no ERP: avulsa
+            c.Pedido(60m, Hoje, "cancelado", vendaId: c.Venda(60m, Hoje));
+            c.Pedido(80m, Hoje, "pronto", vendaId: c.Venda(80m, Hoje));              // so conta quando entregar
             c.Venda(40m, Hoje, cancelada: true);
             c.Venda(100m, Hoje, NaturezaMovimentacaoEstoque.Doacao);
             c.Pedido(15m, FimDeOntem);
@@ -102,13 +118,15 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
         });
 
         using var _ = new AssertionScope();
-        r.Dia.FaturamentoHoje.Should().Be(170m);
-        r.Kpis.Receita.Should().Be(170m);
-        r.Resumo.ReceitaEstimadaPeriodo.Should().Be(170m);
-        r.Serie.Should().Be(170m);
+        r.Dia.FaturamentoHoje.Should().Be(175m);
+        r.Kpis.Receita.Should().Be(175m);
+        r.Resumo.ReceitaEstimadaPeriodo.Should().Be(175m);
+        r.Serie.Should().Be(175m);
         r.Dia.PedidosEntreguesHoje.Should().Be(3);
-        r.Dia.TicketMedioHoje.Should().Be(42.5m); // 170 por 3 pedidos e 1 venda avulsa
-        r.Kpis.TicketMedio.Should().Be(42.5m);
+        r.Dia.TicketMedioHoje.Should().Be(35m); // 175 por 3 pedidos e 2 vendas avulsas
+        r.Kpis.TicketMedio.Should().Be(35m);
+        r.Meses.Sum(m => m.ReceitaBruta).Should().Be(215m); // com os 40 de ontem
+        r.Meses.Sum(m => m.TotalVendas).Should().Be(7);
     }
 
     [SkippableFact]
@@ -121,7 +139,7 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
         {
             c.Pedido(15m, FimDeOntem);
             c.Venda(25m, inicioDeOntem);
-            c.Pedido(900m, inicioDeOntem.AddMinutes(-1)); // anteontem
+            c.Pedido(900m, inicioDeOntem.AddDays(-2).AddMinutes(1)); // o primeiro dos dois dias anteriores
         }, dias: 2);
 
         using var _ = new AssertionScope();
@@ -143,12 +161,65 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
             c.Venda(30m, Hoje, lojaId: lojaId);
             c.Pedido(500m, Hoje);
             c.Venda(300m, Hoje);
-        }, lojaId: lojaId);
+        }, lojaId: lojaId, outraLojaAtiva: true);
 
         using var _ = new AssertionScope();
         r.Dia.FaturamentoHoje.Should().Be(80m);
         r.Kpis.Receita.Should().Be(80m);
         r.Loja.Should().Be(80m); // a comparacao de lojas
         r.Resumo.ReceitaEstimadaPeriodo.Should().Be(80m);
+        r.Meses.Sum(m => m.ReceitaBruta).Should().Be(80m);
+    }
+
+    // Pedido do site e do aparelho nasce sem loja: em 14/12/2026 eram 71 dos 71 entregues em producao, numa empresa de uma loja.
+    [SkippableFact]
+    public async Task Com_uma_loja_so_o_que_nao_tem_loja_conta_nela()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
+        var lojaId = Guid.NewGuid();
+
+        var r = await LerAsync(c =>
+        {
+            c.Pedido(50m, Hoje);
+            c.Venda(30m, Hoje);
+            c.Pedido(20m, Hoje, lojaId: lojaId);
+        }, lojaId: lojaId, outraLojaAtiva: false); // a loja desativada nao conta como segunda loja
+
+        using var _ = new AssertionScope();
+        r.Dia.FaturamentoHoje.Should().Be(100m);
+        r.Kpis.Receita.Should().Be(100m);
+        r.Loja.Should().Be(100m);
+        r.Resumo.ReceitaEstimadaPeriodo.Should().Be(100m);
+        r.Serie.Should().Be(100m);
+    }
+
+    // 23h30 do ultimo dia do mes em Brasilia ja e o mes seguinte em UTC.
+    [SkippableFact]
+    public async Task Receita_por_mes_usa_o_mes_de_Brasilia()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
+        var hoje = HorarioBrasil.Hoje();
+        var viradaDoMes = HorarioBrasil.JanelaMesUtc(hoje).IniUtc;
+
+        var r = await LerAsync(c => c.Pedido(50m, viradaDoMes.AddMinutes(-30)));
+
+        var anterior = hoje.AddMonths(-1);
+        r.Meses.Should().ContainSingle().Which.Should().Match<ReceitaPorPeriodo>(m => m.Ano == anterior.Year && m.Mes == anterior.Month);
+    }
+
+    [SkippableFact]
+    public async Task Itens_do_mes_vem_do_pedido_entregue_sem_a_linha_de_frete()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason);
+
+        var r = await LerAsync(c =>
+        {
+            var pedido = c.Pedido(50m, Hoje);
+            pedido.Itens.Add(new PedidoItem { Id = Guid.NewGuid(), Nome = "Lasanha", Quantidade = 1.5m, PrecoUnitario = 20m, Subtotal = 30m, CriadoEm = Hoje });
+            pedido.Itens.Add(new PedidoItem { Id = Guid.NewGuid(), Nome = PedidoItem.PrefixoDoFrete + "Centro", Quantidade = 1m, PrecoUnitario = 20m, Subtotal = 20m, CriadoEm = Hoje });
+        });
+
+        r.Meses.Should().ContainSingle().Which.Should().Match<ReceitaPorPeriodo>(m =>
+            m.ReceitaBruta == 50m && m.TotalVendas == 1 && m.TotalItensVendidos == 1.5m && m.TicketMedio == 50m);
     }
 }
