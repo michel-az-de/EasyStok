@@ -105,6 +105,7 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
             .AsNoTracking()
             .Where(m => m.EmpresaId == empresaId &&
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
+                m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de &&
                 m.ValorUnitario != null)
             .Where(MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext));
@@ -140,7 +141,8 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
                 var precoMedio = g.Average(x => x.PrecoVenda);
                 var qtdVendida = g.Sum(x => x.Quantidade);
                 var margemAbs = precoMedio - custoMedio;
-                var margemPct = custoMedio > 0 ? margemAbs / custoMedio * 100m : 0m;
+                // Margem bruta sobre o preco, a mesma do dashboard (nao markup sobre o custo).
+                var margemPct = precoMedio > 0 ? margemAbs / precoMedio * 100m : 0m;
                 return new MargemPorProduto(
                     ProdutoId: g.Key.ProdutoId,
                     NomeProduto: g.Key.NomeProduto,

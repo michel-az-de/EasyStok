@@ -1,3 +1,4 @@
+using EasyStock.Domain.Defaults;
 using EasyStock.Application.Common;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -128,7 +129,7 @@ public sealed class LivroSaidasHandler(
             var cofins        = temAgregado ? agregado.Cofins : 0m;
 
             yield return new LivroSaidasRow(
-                DataAutorizacao:   doc.DataAutorizacao,
+                DataAutorizacao:   doc.DataAutorizacao is { } autorizada ? OperacionalFuso.ParaBrasilia(autorizada) : null, // #3758: Brasilia, nao UTC
                 Numero:            doc.Numero,
                 Serie:             doc.Serie,
                 ChaveAcesso:       doc.ChaveAcesso,
