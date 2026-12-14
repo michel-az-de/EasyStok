@@ -1,23 +1,13 @@
 /* eslint-disable no-console */
-// Prova da issue #41 (varredura R13, "Precisa de você deixa de fora pergunta
-// de cliente sem resposta"). Duas metades do mesmo achado:
+// Prova da fila "Precisa de você": pergunta de cliente sem resposta entra na fila mesmo
+// com um aviso de esteira (preparo, embalado...) como última mensagem da lista. O aviso de
+// esteira sai sozinho e não conta como resposta, tanto no contador quanto no selo do cartão
+// e no lembrete de responder.
 //
-//   1. Pergunta real do cliente ("Consegue entregar na hora do almoço?",
-//      "Cadê meu pedido?") fica de fora de "Precisa de você" enquanto o
-//      automático segue "ligado" na conversa (não pausado), porque a regra
-//      só contava espera com o automático pausado (RN-04).
-//   2. Aviso transacional de esteira (preparo, embalado...) sai sozinho
-//      (RN-05) e vira a ÚLTIMA mensagem da lista: isso apagava o "sem
-//      resposta" tanto do contador quanto do selo do cartão e do lembrete
-//      automático de responder, mesmo a pergunta nunca tendo sido respondida.
-//
-// Testa as MESMAS funções de domínio que a tela usa (automatico.js,
-// lembrete.js, mensagem.js), sem duplicar a conta em JS solto: contador,
-// selo e lembrete têm que bater entre si (aceite da issue).
+// Testa as MESMAS funções de domínio que a tela usa (atencao.js, lembrete.js, mensagem.js):
+// contador, selo e lembrete têm que bater entre si.
 //
 //   node ferramentas/prova-r13-precisa.mjs
-//
-// Mesmo gancho de resolução de `prova-bloqueio-preparo.mjs`.
 
 process.env.TZ = 'America/Sao_Paulo'
 
@@ -34,7 +24,7 @@ registerHooks({
 })
 
 const { mensagensSemRespostaReal, respondeAoCliente } = await import('../src/dominio/mensagem.js')
-const { motivoDePrecisar, precisaDeVoce, MINUTOS_DE_ESPERA } = await import('../src/dominio/automatico.js')
+const { motivoDePrecisar, precisaDeVoce, SLA_RESPOSTA_PADRAO } = await import('../src/dominio/atencao.js')
 const { lembretesAutomaticos, MINUTOS_SEM_RESPOSTA } = await import('../src/dominio/lembrete.js')
 
 const AGORA = Date.parse('2026-09-27T12:00:00-03:00')
@@ -60,9 +50,8 @@ const jose = () => ({
   ],
 })
 
-// Laís Ferreira (massa real, #c3): a dona já respondeu de verdade, o cliente
-// só agradeceu depois. Não pode virar pendência (cuidado do brief: "obrigado"
-// depois de resposta de verdade não é pergunta parada).
+// Laís Ferreira (massa real, #c3): a equipe já respondeu de verdade e o cliente só agradeceu
+// depois. O silêncio é da equipe, então conta mesmo sem "?".
 const lais = () => ({
   id: 'c-lais', nome: 'Laís Ferreira', estado: 'Em atendimento', bloqueio: null,
   pedido: { numero: '2026-0181', estado: 'entrega' },
@@ -99,11 +88,11 @@ const comNotaDeSistema = () => ({
   ],
 })
 
-// Passou para a dona (US-016/RN-11 style) e o aviso de esteira sai no meio da
+// Passou para a dona e o aviso de esteira sai no meio da
 // espera: o lembrete "Responder Fulano" não pode sumir por causa disso.
 const comPassagemEEsteira = () => ({
   id: 'c-passagem', nome: 'Renata Bicudo', estado: 'Em atendimento', bloqueio: null,
-  passagem: { motivo: 'Pergunta fora do roteiro automático, sem resposta pronta.', em: minutosAtras(30), assumida: false },
+  passagem: { motivo: 'Pergunta sobre entrega no feriado, sem resposta pronta.', em: minutosAtras(30), assumida: false },
   pedido: { estado: 'preparo' },
   mensagens: [
     { id: 'p1', dir: 'in', texto: 'Vocês entregam no feriado?', em: minutosAtras(30) },
@@ -118,8 +107,8 @@ const comPassagemEEsteira = () => ({
 confere('esteira-preparo não é resposta que conversa com o cliente', () => {
   assert.equal(respondeAoCliente({ dir: 'out', automatica: true, regra: 'esteira-preparo' }), false)
 })
-confere('resposta automática que não é de esteira conta como resposta', () => {
-  assert.equal(respondeAoCliente({ dir: 'out', automatica: true, regra: 'faq-horario' }), true)
+confere('resposta escrita pela equipe conta como resposta', () => {
+  assert.equal(respondeAoCliente({ dir: 'out', texto: 'Já saiu, chega em 15 min!', status: 'lida' }), true)
 })
 confere('José: aviso de esteira no meio não esconde a pergunta pendente', () => {
   const pendentes = mensagensSemRespostaReal(jose())
@@ -136,38 +125,35 @@ confere('nota de sistema também não esconde a pergunta pendente', () => {
 })
 
 // --- 2. Contador "Precisa de você" (motivoDePrecisar / precisaDeVoce) --------
-confere('José precisa de você mesmo com o automático ligado (não pausado)', () => {
-  const motivo = motivoDePrecisar(jose(), AGORA, false)
+confere('José precisa de você: o aviso de esteira não esconde a pergunta', () => {
+  const motivo = motivoDePrecisar(jose(), AGORA)
   assert.equal(motivo?.chave, 'esperando')
-  assert.equal(precisaDeVoce(jose(), AGORA, false), true)
+  assert.equal(precisaDeVoce(jose(), AGORA), true)
 })
-confere('Aline (nota de sistema no meio) também precisa de você, não pausada', () => {
-  assert.equal(precisaDeVoce(comNotaDeSistema(), AGORA, false), true)
+confere('Aline (nota de sistema no meio) também precisa de você', () => {
+  assert.equal(precisaDeVoce(comNotaDeSistema(), AGORA), true)
 })
-confere('Laís não vira pendência: "obrigada" depois de resposta de verdade não é pergunta', () => {
-  assert.equal(motivoDePrecisar(lais(), AGORA, false), null)
-})
-confere('Laís pausada (RN-04, ela assumiu): silêncio já é dela, conta mesmo sem "?"', () => {
-  assert.equal(motivoDePrecisar(lais(), AGORA, true)?.chave, 'esperando')
+confere('Laís precisa de você: o silêncio depois do "obrigada" é da equipe, mesmo sem "?"', () => {
+  assert.equal(motivoDePrecisar(lais(), AGORA)?.chave, 'esperando')
 })
 confere('Fábio não precisa de você: a resposta de verdade depois da esteira já resolveu', () => {
-  assert.equal(motivoDePrecisar(fabio(), AGORA, false), null)
+  assert.equal(motivoDePrecisar(fabio(), AGORA), null)
 })
-confere('dentro dos 5 min de graça (MINUTOS_DE_ESPERA) o automático ainda tem chance', () => {
+confere('dentro do prazo de primeira resposta a conversa ainda não precisa de você', () => {
   const recemChegado = jose()
   recemChegado.mensagens[0].em = minutosAtras(2)
-  assert.equal(motivoDePrecisar(recemChegado, AGORA, false), null)
-  assert.equal(MINUTOS_DE_ESPERA, 5)
+  assert.equal(motivoDePrecisar(recemChegado, AGORA), null)
+  assert.equal(SLA_RESPOSTA_PADRAO, 5)
 })
 
 // --- 3. Selo do cartão bate com o contador (mesma fonte, dominio/mensagem.js)
 confere('selo (contagem) e contador concordam: José tem 1 pendente e precisa de você', () => {
   assert.equal(mensagensSemRespostaReal(jose()).length, 1)
-  assert.equal(precisaDeVoce(jose(), AGORA, false), true)
+  assert.equal(precisaDeVoce(jose(), AGORA), true)
 })
 confere('selo e contador concordam: Fábio tem 0 pendentes e não precisa de você', () => {
   assert.equal(mensagensSemRespostaReal(fabio()).length, 0)
-  assert.equal(precisaDeVoce(fabio(), AGORA, false), false)
+  assert.equal(precisaDeVoce(fabio(), AGORA), false)
 })
 
 // --- 4. Lembrete automático (dominio/lembrete.js) segue o mesmo cálculo -------

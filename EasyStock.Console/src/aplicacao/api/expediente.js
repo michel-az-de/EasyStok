@@ -133,7 +133,7 @@ export function criarAcoesExpedienteApi({ despachar, estadoRef }) {
     },
 
     // Devolve a promessa: a aba mostra "salvando" e o erro junto do botão.
-    salvarMensagensExpediente: ({ mensagemForaDoHorario, mensagemLojaFechada }) =>
-      gravar(() => atualizarExpediente({ mensagemForaDoHorario, mensagemLojaFechada }, { identidadeEsperada: identidade })).then(sincronizar),
+    salvarMensagemLojaFechada: ({ mensagemLojaFechada }) =>
+      gravar(() => atualizarExpediente({ mensagemLojaFechada }, { identidadeEsperada: identidade })).then(sincronizar),
   }
 }

@@ -134,11 +134,6 @@ async function receber(id) {
   await agir(`/api/pedidos/${id}/pagamentos`, 'POST', () => modal.getByRole('button', { name: 'Marcar pago', exact: true }).click())
   return modal
 }
-async function abrirAssistente() {
-  const painel = page.getByRole('region', { name: 'Assistente', exact: true })
-  if (!await painel.isVisible()) await page.getByRole('button', { name: 'Abrir assistente', exact: true }).click()
-  return painel
-}
 async function assumir() {
   const botao = page.getByRole('button', { name: 'Assumir conversa', exact: true })
   if (!await botao.isVisible()) return
@@ -151,7 +146,7 @@ async function assumir() {
     await botao.waitFor({ state: 'hidden' })
   } finally { page.off('dialog', confirmarNativo) }
 }
-const modulos = ['src/aplicacao/api/comanda.js', 'src/infra/api/comandaApi.js', 'src/features/ficha-cliente/ExtratoDoPedido.jsx', 'src/features/gestao/caixa/AbaCaixaApi.jsx', 'src/features/cozinha/RegistrarAtraso.jsx', 'src/features/agente/PainelAgente.jsx']
+const modulos = ['src/aplicacao/api/comanda.js', 'src/infra/api/comandaApi.js', 'src/features/ficha-cliente/ExtratoDoPedido.jsx', 'src/features/gestao/caixa/AbaCaixaApi.jsx', 'src/features/cozinha/RegistrarAtraso.jsx']
 const hashDoConteudo = sha
 async function hashesServidos() {
   const resposta = await page.request.get(origem + '/'); assert.ok(resposta.ok())
@@ -336,42 +331,6 @@ try {
     await page.getByText(/13:00 às 16:00|13h–16h/).first().waitFor()
     registrar('E02', { ocorrencia, fila: c, antes: antes.atual, depois: depois.atual, capacidadeAntes: antes.janelas, capacidadeDepois: depois.janelas,
       recuperacao: 'Falha offline preservou janela antiga e escolha; repetição confirmou mudança única; Cozinha, Entregas e Atendimento concordam.', origemUI: 'Dona na Cozinha → Ver comanda → Registrar atraso → confirmação API → fila Atendimento da mesma conversa.', perfil: 'Dona, com capability gerenciarOcorrencias; perfil Cozinha não recebe privilégio gerencial.' })
-  }
-  etapa = 'A01'
-  if (!feito('A01')) {
-    await assumir()
-    const id = prova.pedidos.excecoes, antes = await detalhe(id), msgs = await mensagens(conversaId)
-    const campo = page.getByRole('textbox', { name: 'Mensagem para o cliente', exact: true }), rascunho = await campo.inputValue()
-    const caminho = `/api/atendimento/conversas/${conversaId}/sugestao`, painel = await abrirAssistente()
-    const sugestao = await agir(caminho, 'POST', () => painel.getByRole('button', { name: 'Sugerir resposta', exact: true }).click())
-    await painel.getByRole('button', { name: 'Descartar', exact: true }).waitFor(); assert.match(sugestao.texto, /Confira os dados atuais da sua comanda:/)
-    const pedidoConsultado = JSON.parse(sugestao.texto.slice(sugestao.texto.indexOf('{')))
-    const reais = valor => Number(String(valor).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'))
-    assert.equal(pedidoConsultado.pedidoId, id)
-    assert.equal(pedidoConsultado.status, antes.pedido.status)
-    assert.equal(reais(pedidoConsultado.total), antes.pedido.total)
-    assert.equal(reais(pedidoConsultado.pago), antes.pedido.totalPago)
-    assert.equal(reais(pedidoConsultado.faltaPagar), antes.pedido.total - antes.pedido.totalPago)
-    assert.ok(reais(pedidoConsultado.faltaPagar) > 0, 'Impedimento financeiro preparado e confirmado pela ferramenta real')
-    // SugerirRespostaAgenteUseCase aplica TextoWhatsApp.SemTravessao no texto final.
-    assert.deepEqual(pedidoConsultado.itens.map(i => ({ nome: i.nome, quantidade: i.quantidade })),
-      antes.itens.map(i => ({ nome: i.nome.replace(/\s+[—–]\s+/g, ', '), quantidade: i.quantidade })),
-      'Itens reais, incluindo entrega, após o acabamento TextoWhatsApp.SemTravessao')
-    assert.deepEqual(await detalhe(id), antes); assert.deepEqual(await mensagens(conversaId), msgs); assert.equal(await campo.inputValue(), rascunho)
-    await foto('A01-previa-sem-efeitos'); await painel.getByRole('button', { name: 'Descartar', exact: true }).click()
-    await page.route(`**${caminho}`, rota => rota.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'AGENTE_INDISPONIVEL', message: 'Assistente indisponível na prova controlada.', details: null, traceId: null } }) }))
-    await painel.getByRole('button', { name: 'Sugerir resposta', exact: true }).click(); await painel.getByRole('alert').waitFor(); await foto('A01-503-fallback')
-    await page.unroute(`**${caminho}`)
-    let chegou, liberar, terminou
-    const respostaPronta = new Promise(r => { chegou = r }), retida = new Promise(r => { liberar = r }), respostaEncerrada = new Promise(r => { terminou = r })
-    await page.route(`**${caminho}`, async rota => { const resposta = await rota.fetch(); chegou(); await retida; await rota.fulfill({ response: resposta }).catch(() => {}); terminou() })
-    await painel.getByRole('button', { name: 'Tentar novamente', exact: true }).click(); await respostaPronta
-    await selecionar(fixture.conversaOperacionalId); liberar(); await respostaEncerrada; await page.unroute(`**${caminho}`)
-    assert.equal(await page.getByRole('button', { name: 'Usar no rascunho', exact: true }).count(), 0, 'Resposta antiga não oferece aplicação na outra conversa')
-    await selecionar(fixture.conversaExcecoesId)
-    await campo.fill('Conferi manualmente o atraso. Vou confirmar o novo horário antes de prometer a entrega.')
-    assert.deepEqual(await detalhe(id), antes); assert.deepEqual(await mensagens(conversaId), msgs); await foto('A01-manual-sem-envio')
-    registrar('A01', { sugestao, pedidoConsultado, pedidoId: id, impedimento: 'Saldo financeiro pendente real; consultar_pedido não expõe a ocorrência de atraso e a prova não lhe atribui essa informação.', controles: ['prévia', 'descarte', '503 controlado no código real', 'resposta real retida até trocar conversa', 'rascunho manual'], efeitos: 'Pedido e mensagens iguais antes/depois; sem inferência externa, LLM controlado chama consultar_pedido real.' })
   }
   etapa = 'E03'
   if (!feito('E03')) {

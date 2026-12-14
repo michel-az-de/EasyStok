@@ -1,6 +1,5 @@
 // Prova da #2850: a mensagem de fábrica não promete o que não vai junto e não vaza instrução interna.
 //  - "Segue o link" ou "Segue nosso cardápio" só com o link de verdade ({linkCardapio}) no texto.
-//  - Nenhuma automática manda ao cliente a anotação "sem prometer prazo".
 //  - Nenhuma resposta rápida traz horário fixo de janela: a janela muda na loja e o texto ficaria errado.
 //
 // Roda com: node ferramentas/prova-2850-copy-mensagens.mjs
@@ -25,12 +24,10 @@ const raiz = process.env.PROVA_SRC ? process.env.PROVA_SRC.replace(/[\/]$/, '') 
 const importar = (caminho) => import(pathToFileURL(join(raiz, caminho)).href)
 
 const { RESPOSTAS_RAPIDAS, TEMPLATES_INTERNOS } = await importar('infra/catalogo.js')
-const { REGRAS_PADRAO } = await importar('dominio/automacao.js')
 
 const mensagens = [
   ...RESPOSTAS_RAPIDAS.map((r) => ({ origem: `rápida "${r.titulo}"`, texto: r.texto })),
   ...TEMPLATES_INTERNOS.map((t) => ({ origem: `interno "${t.nome}"`, texto: t.texto })),
-  ...REGRAS_PADRAO.map((r) => ({ origem: `automática "${r.nome}"`, texto: r.texto })),
 ]
 
 let ok = 0
@@ -42,11 +39,6 @@ const caso = (nome, fn) => {
 caso('promessa de link só com o link no texto', () => {
   const prometem = mensagens.filter((m) => /segue (o|nosso) (link|cardápio)/i.test(m.texto) && !m.texto.includes('{linkCardapio}'))
   assert.deepEqual(prometem.map((m) => m.origem), [])
-})
-
-caso('automática sem instrução interna', () => {
-  const vazam = mensagens.filter((m) => /sem prometer/i.test(m.texto))
-  assert.deepEqual(vazam.map((m) => m.origem), [])
 })
 
 caso('resposta rápida sem horário fixo de janela', () => {

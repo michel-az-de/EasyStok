@@ -8,7 +8,7 @@ export async function lerInboxDoHub(sinal) {
   const vistas = new Map()
   for (let pagina = 1; pagina <= 10; pagina += 1) {
     const itens = await chamarApi(`/api/atendimento/conversas?limite=100&pagina=${pagina}`, { sinal })
-    if (!Array.isArray(itens) || itens.some((item) => !item?.id || !['Automatica', 'Assumida', 'Encerrada'].includes(item.situacao) || typeof item.aguardaResposta !== 'boolean')) throw new Error('Não foi possível conferir as conversas.')
+    if (!Array.isArray(itens) || itens.some((item) => !item?.id || !['Assumida', 'Encerrada'].includes(item.situacao) || typeof item.aguardaResposta !== 'boolean')) throw new Error('Não foi possível conferir as conversas.')
     for (const item of itens) vistas.set(item.id, item)
     if (itens.length < 100) return { itens: [...vistas.values()], parcial: false }
   }

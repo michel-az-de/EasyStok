@@ -232,7 +232,7 @@ public class CheckoutCoreServiceTests
     [Fact]
     public async Task ItemComPorcoes_SemPorcaoInformada_UsaAPadrao()
     {
-        // Site e agente de hoje não conhecem porções: caem na padrão (ADR-0035).
+        // O site de hoje não conhece porções: caem na padrão (ADR-0035).
         var c = new Cenario();
         var (p300, _, _) = ComPorcoes(c);
 

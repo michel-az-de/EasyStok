@@ -42,7 +42,7 @@ public sealed class RegistrarInteresseItemUseCase(
     }
 
     /// <summary>
-    /// Adiciona sem gravar: a ferramenta do agente usa este caminho porque o commit é do turno.
+    /// Adiciona sem gravar: o commit é de quem chama.
     /// </summary>
     /// <exception cref="ClienteNaoEncontradoParaInteresseException">Cliente de outra empresa ou inexistente.</exception>
     /// <exception cref="UseCaseValidationException">Sem item identificável e sem descrição.</exception>

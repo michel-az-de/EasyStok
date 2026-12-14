@@ -5,11 +5,11 @@ const GUIAS = {
   atendimento: [
     'Escolha o cliente em Conversas. A conversa reúne as mensagens; a Ficha guarda os dados do cliente e o pedido.',
     'Use Respostas para inserir um texto pronto. Confira o destinatário e o texto antes de enviar.',
-    'Peça sugestões ao Assistente. Revise cada proposta antes de usar ou enviar ao cliente.',
+    'Na Ficha, a IA organiza os dados da conversa quando você pede. Revise cada proposta antes de gravar.',
   ],
   cardapio: [
     'Abra a foto ou o nome do prato para editar fotos, informações e porções, conforme seu acesso.',
-    'Hoje controla a oferta do prato no dia. No site controla a exibição para o cliente. Um prato em validação precisa ser validado para o assistente oferecê-lo.',
+    'Hoje controla a oferta do prato no dia. No site controla a exibição para o cliente. Em validação marca o prato novo que falta conferir.',
   ],
   producao: [
     'Estoque do dia mostra o que há disponível; Produção do dia registra o que foi preparado.',
@@ -37,8 +37,8 @@ const GUIAS = {
 }
 
 const TELAS = {
-  'atendimento/horarios': ['Use Ajustar horários da semana para conferir o expediente e Salvar horários para confirmar. As mudanças valem para o atendimento da empresa.', 'Mensagens e ajustes do automático também precisam de Salvar. Um rascunho fica mantido nesta sessão ao trocar de tela; use Desfazer edição na seção desejada para recuperar os valores salvos.'],
-  'atendimento/respostas': ['Crie ou edite respostas prontas com título, atalho e texto. Use a busca para encontrar uma mensagem.', 'As automáticas têm texto e estado próprios. Confira a prévia antes de ligá-las.'],
+  'atendimento/horarios': ['Use Ajustar horários da semana para conferir o expediente e Salvar horários para confirmar. As mudanças valem para o atendimento da empresa.', 'As mensagens também precisam de Salvar. Um rascunho fica mantido nesta sessão ao trocar de tela; use Desfazer edição na seção desejada para recuperar os valores salvos.'],
+  'atendimento/respostas': ['Crie ou edite respostas prontas com título, atalho e texto. Use a busca para encontrar uma mensagem.', 'Confira a prévia da mensagem antes de usá-la no atendimento.'],
   'cardapio/categorias': ['Organize as categorias que agrupam os pratos no cardápio.', 'Só uma categoria vazia pode ser excluída. Mude os pratos de categoria antes de excluir.'],
   'producao/receitas': ['Escolha o prato e confira o rendimento e a unidade da receita.', 'Associe os insumos com suas quantidades. O custo por porção depende dessas informações.'],
   'producao/insumos': ['Cadastre ingredientes, intermediários e embalagens com a unidade que você usa na produção.', 'Confira saldo, custo e unidades antes de salvar. Uma embalagem é consumida por unidade.'],

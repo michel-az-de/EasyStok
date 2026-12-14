@@ -13,7 +13,7 @@ const URL_CONSOLE = process.env.CONSOLE_TEST_URL ?? 'http://localhost:5735'
 const pessoas = ['Ana Paula', 'Bruno Lima', 'Carla Souza'].map((nome, i) => ({ id: `cli-${i}`, revisao: 1, nome, telefone: `+551199999000${i}`, email: '', ativo: true, orderCount: i }))
 const conversaDe = (p) => ({
   id: `conv-${p.id}`, contatoNome: p.nome, contatoIdExterno: p.telefone.slice(1), clienteId: p.id, vinculoRevisao: 1, canal: 'WhatsApp',
-  situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null,
+  situacao: 'Assumida', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null,
 })
 
 const browser = await chromium.launch({ headless: true })

@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
-// #2476 (onda 2 da revisão de Cadastros): documento com máscara sem perder o que não é CPF/CNPJ, pílula só no
-// estado que pede ação, automática sem variável que o EasyStok não preenche e um tamanho de página só.
+// Cadastros: documento com máscara sem perder o que não é CPF/CNPJ, pílula só no estado que pede ação
+// e um tamanho de página só.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -19,7 +19,6 @@ registerHooks({
 const {
   corpoCliente, corpoFornecedor, documentoNaTela, documentoParaApi, situacaoDaLinha, TAMANHO_PAGINA_CADASTRO, temProximaPagina,
 } = await import('../src/dominio/cadastros.js')
-const { bloqueioDaAutomatica } = await import('../src/dominio/automacao.js')
 
 const raiz = fileURLToPath(new URL('../src/', import.meta.url))
 const ler = (arquivo) => readFileSync(join(raiz, arquivo), 'utf8')
@@ -61,24 +60,6 @@ const painel = ler('features/gestao/cadastros/PainelCadastros.jsx')
 assert.match(painel, /situacaoDaLinha\(/, 'A linha usa a regra do domínio')
 assert.doesNotMatch(painel, /tomDaSituacao/, 'Regra de tom não fica no componente')
 
-// U8: Cadastros › Modelos mostra só as respostas prontas; as automáticas ficam no trilho.
-assert.match(ler('features/gestao/ModalGestao.jsx'), /respostas=\{<AbaRespostas comAutomaticas=\{false\} \/>\}/)
-const aba = ler('features/gestao/respostas/AbaRespostas.jsx')
-assert.match(aba, /comAutomaticas && <SecaoAutomaticas/, 'Seção de automáticas só quando pedida')
-
-// U8: variável que o EasyStok não preenche não sai para o cliente: a automática não liga nem salva com ela.
-assert.equal(bloqueioDaAutomatica('Oi {nome}, pedido {pedido} sai {faixa}.'), null)
-assert.equal(bloqueioDaAutomatica(''), null)
-assert.equal(bloqueioDaAutomatica('Cardápio: {linkCardapio}'), 'Troque ou apague {linkCardapio}: o EasyStok não preenche e o cliente leria assim.')
-assert.equal(bloqueioDaAutomatica('Abrimos {abre}. {linkCardapio}'), 'Troque ou apague {abre}, {linkCardapio}: o EasyStok não preenche e o cliente leria assim.')
-assert.equal(bloqueioDaAutomatica('Cardápio: {linkCardapio}', false), 'Tem {linkCardapio}, que o EasyStok não preenche: assim ela não liga.', 'Quem não edita não recebe ordem de editar')
-// A trava no componente (o Chromium da prova-2476-automaticas-navegador cobre a Aba; o modal segue a mesma regra).
-const modalAutomacoes = ler('features/automacoes/ModalAutomacoes.jsx')
-assert.match(modalAutomacoes, /const naoLiga = !regra\.ativa && fonteApi && Boolean\(bloqueioDaAutomatica\(regra\.texto, true, regra\.gatilho\)\)/, 'Só trava ligar; desligar segue livre')
-assert.match(modalAutomacoes, /disabled=\{!editavel \|\| naoLiga\}/, 'Chave travada com variável solta')
-assert.match(ler('componentes/EditorDeAutomatica.jsx'), /disabled=\{!alterado \|\| !rascunho\.trim\(\) \|\| salvando \|\| Boolean\(bloqueio\)\}/, 'Salvar travado com variável solta')
-assert.match(modalAutomacoes, /aria-describedby=\{naoLiga \? idBloqueio : undefined\}/, 'A chave travada aponta o motivo')
-
 // A4: uma constante de página para a API e para as listas.
 assert.equal(TAMANHO_PAGINA_CADASTRO, 20)
 assert.equal(temProximaPagina(1, 20), false)
@@ -88,4 +69,4 @@ for (const arquivo of ['infra/api/cadastrosApi.js', 'features/gestao/cadastros/P
   assert.doesNotMatch(ler(arquivo), /pageSize: 20|\* 20\b/, `${arquivo}: página fixa em 20`)
 }
 
-console.log('#2476: documento com máscara, pílula de ação, automática sem variável solta e página única conferidos.')
+console.log('Cadastros: documento com máscara, pílula de ação e página única conferidos.')

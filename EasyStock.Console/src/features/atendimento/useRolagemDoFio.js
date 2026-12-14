@@ -19,7 +19,7 @@ function areaRolavel(no) {
 // a conversa aparecia no topo. Ao ficar visível, o fio vai para a última mensagem. E fala nova que chega
 // com quem lê mais acima devolve `novas`, que a Thread mostra como botão "Novas mensagens".
 export function useRolagemDoFio(fimRef, {
-  mensagens, chaveRolagem, digitando, totalDeNotas, visivel = true,
+  mensagens, chaveRolagem, totalDeNotas, visivel = true,
 }) {
   const noFim = useRef(true)
   const anterior = useRef(null)
@@ -66,7 +66,7 @@ export function useRolagemDoFio(fimRef, {
       }
     }
     anterior.current = depois
-  }, [fimRef, zerarNovas, chaveRolagem, total, ultimaId, ultimaDaCasa, digitando, totalDeNotas, visivel])
+  }, [fimRef, zerarNovas, chaveRolagem, total, ultimaId, ultimaDaCasa, totalDeNotas, visivel])
 
   useEffect(() => {
     if (deveRolarAoFicarVisivel(eraVisivel.current, visivel)) {

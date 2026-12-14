@@ -3,14 +3,8 @@
 // editar ali na hora e até cadastrar uma nova"). Junta resposta rápida e
 // texto interno num catálogo só, editável e arquivável, no mesmo molde do
 // cardápio editável (dominio/cardapio.js): nunca apaga, arquivar alterna.
-//
-// Mensagem automática (regra de dominio/automacao.js) NÃO nasce aqui, nem
-// ganha cópia: a biblioteca só lê `estado.regras` e edita pela mesma porta
-// que `features/automacoes/ModalAutomacoes.jsx` já usa (EDITAR_REGRA,
-// ALTERNAR_REGRA), então editar uma automática na biblioteca É editar a
-// mesma que a outra tela mostra.
 import { primeiroNome } from './mensagem.js'
-import { VARIAVEIS, VARIAVEIS_DA_API, sugestaoDeVariavel } from './automacao.js'
+import { VARIAVEIS, VARIAVEIS_DA_API, sugestaoDeVariavel } from './variaveisDeResposta.js'
 
 const semAcento = (texto) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '')
 
@@ -116,17 +110,14 @@ export function alternarArquivamentoRespostaPronta(lista, id) {
 
 // ---------------------------------------------------------------------------
 // Variáveis {nome} e {pedido}: resolve pela conversa aberta, e diz o que
-// faltou em vez de inventar um valor. A automática tem contexto próprio, com
-// respiro seguro (dominio/automacao.js, contextoDePrevia) porque dispara sem
-// ninguém olhar antes; aqui é a atendente quem vê o texto antes de mandar, e
+// faltou em vez de inventar um valor. É a atendente quem vê o texto antes de mandar, e
 // prefere ver o aviso a mandar um valor errado calado.
 // ---------------------------------------------------------------------------
 const ROTULO_VARIAVEL = { nome: 'nome do cliente', pedido: 'número do pedido', faixa: 'janela de entrega' }
 
 // `extras` recebe variável já resolvida por quem chama (ex.: `faixa`, que
-// ModalBiblioteca já calcula com o mesmo respiro de contextoDePrevia): entra
-// no mesmo balaio de nome/pedido, sem sujeito próprio de "faltando" para não
-// duplicar aviso que a automática já trata do jeito dela.
+// ModalBiblioteca já calcula): entra
+// no mesmo balaio de nome/pedido, sem sujeito próprio de "faltando" para não duplicar aviso.
 export function resolverVariaveis(texto, conversa, extras = {}) {
   // `faixa` sempre entra (vazia quando a conversa não tem janela): assim a falta é apontada, nunca calada.
   const valores = {
@@ -180,61 +171,8 @@ export function avisoDeVariaveisNaoResolvidas(texto) {
 }
 
 // ---------------------------------------------------------------------------
-// Leitura unificada para a biblioteca (Modal e atalho "/" no composer):
-// resposta pronta (ativa, ou também arquivada quando pedido) e automática do
-// sistema, um item por linha, mesmo formato pras duas telas nunca divergirem.
-// ---------------------------------------------------------------------------
-export const CATEGORIA_AUTOMATICA = 'Automáticas do sistema'
-
-export const ID_ITEM_COBRANCA_PIX = 'cobranca-pix'
-
-// ---------------------------------------------------------------------------
-// Item D (banca 10): a etiqueta "automática" do balão da conversa
-// (features/atendimento/Balao.jsx) leva direto à definição, sem procurar
-// pelo nome. `mensagem.regra` (aplicacao/reducer.js) é o elo: id de
-// REGRAS_PADRAO na maioria dos casos, `esteira-<passo>` ou `cobranca-pix`
-// para os itens que este arquivo acabou de somar. O que não bate com nada
-// aqui (resumo de atendimento, cancelamento, a resposta do agente de fora de
-// área) devolve `null`: quem chama abre a biblioteca inteira, sem foco, e
-// ainda é uma ação de verdade, não nada.
-// ---------------------------------------------------------------------------
-const PREFIXO_ESTEIRA = 'esteira-'
-// 'captura' (rodada 11, registro 92): as perguntas do automático que montam o
-// cadastro saem de `dominio/captura.js`, não de uma regra editável.
-const SEM_DEFINICAO_NA_BIBLIOTECA = new Set(['resumo', 'cancelamento', 'fora-de-area', 'saudacao-recorrente', 'captura'])
-
-export function itemDaBibliotecaPelaRegra(regra) {
-  if (!regra) return null
-  if (regra === ID_ITEM_COBRANCA_PIX) return ID_ITEM_COBRANCA_PIX
-  if (regra.startsWith(PREFIXO_ESTEIRA)) return `passo-${regra.slice(PREFIXO_ESTEIRA.length)}`
-  if (SEM_DEFINICAO_NA_BIBLIOTECA.has(regra)) return null
-  return `regra-${regra}`
-}
-
-// Automáticas do sistema sempre primeiro (foi o pedido que trouxe a
-// biblioteca inteira), o resto em ordem alfabética do nome da categoria.
-const ORDEM_CATEGORIA = [CATEGORIA_AUTOMATICA]
-
-export function agruparPorCategoria(itens) {
-  const porCategoria = new Map()
-  for (const item of itens) {
-    const lista = porCategoria.get(item.categoria) ?? []
-    lista.push(item)
-    porCategoria.set(item.categoria, lista)
-  }
-  const categorias = [...porCategoria.keys()].sort((a, b) => {
-    const pa = ORDEM_CATEGORIA.indexOf(a)
-    const pb = ORDEM_CATEGORIA.indexOf(b)
-    if (pa !== -1 || pb !== -1) return (pa === -1 ? 99 : pa) - (pb === -1 ? 99 : pb)
-    return a.localeCompare(b, 'pt-BR')
-  })
-  return categorias.map((categoria) => ({ categoria, itens: porCategoria.get(categoria) }))
-}
-
-// ---------------------------------------------------------------------------
 // Seletor rápido do compositor (#1441, homologação de 07/10: "uma resposta
-// rápida e já bem direta"). Só resposta pronta ativa: automática é do sistema
-// e mora na Gestão, não no caminho do atendimento. Ordem: atalho que começa
+// rápida e já bem direta"). Só resposta pronta ativa; o resto mora na Gestão, não no caminho do atendimento. Ordem: atalho que começa
 // com o termo, depois título que começa, depois quem só contém; empate pelo
 // título. Sem termo, ordem alfabética do título.
 // ---------------------------------------------------------------------------

@@ -126,8 +126,7 @@ public class RemetenteWhatsAppDoTenantIntegrationTests(PostgreSqlDatabaseFixture
     [SkippableFact]
     public async Task LerOTokenNoEnvioNaoSalvaAsEntidadesRastreadasDoEscopo()
     {
-        // #1417 (revisão da PR #1418): a leitura roda no meio do turno do agente. Comitar a unidade de trabalho
-        // ali gravaria pela metade o que o turno ainda vai decidir.
+        // #1417 (revisão da PR #1418): a leitura roda no meio de uma unidade de trabalho. Comitar ali⏎gravaria pela metade o que ela ainda vai decidir.
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
         await fixture.ResetDatabaseAsync();
 

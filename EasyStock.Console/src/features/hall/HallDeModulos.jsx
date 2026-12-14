@@ -317,12 +317,11 @@ function HallPersonalizado({ fonteApi = false, sessao = null, agora, ajuda, pain
             </div>}
           </DragOverlay>
         </DndContext>}
-        {!buscando && !organizar && fonteApi && <MesaDoDia fontes={fontes} idsDoPulso={idsDoPulso} verPedidos={verPedidos}
-          assistente={permite('atendimento')} movimentos={preferencia.movimentos} aoTentarDeNovo={atualizarPulso} />}
+        {!buscando && !organizar && fonteApi && <MesaDoDia fontes={fontes} verPedidos={verPedidos} aoTentarDeNovo={atualizarPulso} />}
         {!buscando && !organizar && todos.length > 0 && <div className={css.rodapeHall}>
           {anterior && <Botao variante="texto" onClick={() => desfazer(ajustarRef)}>Desfazer</Botao>}
           <Botao ref={ajustarRef} variante="texto" onClick={() => setPersonalizando(true)}><MarcaIcone nome="configuracoes" tamanho={20} />Ajustar tela inicial</Botao>
-          {/* #3457: Respostas automáticas saiu daqui. Desde o trilho único (#3004) ela é item do trilho, com a mesma
+          {/* #3457: Respostas prontas saiu daqui. Desde o trilho único (#3004) ela é item do trilho, com a mesma
               regra de acesso, no desktop e no menu do celular; a vaga foi para o link do Radar (teto de 20 controles). */}
           {/* #2232 (H10): Configurações é link de rodapé. */}
           {linksDoRodape.map((modulo) => <a key={modulo.id} className={css.linkRodape} href={modulo.href}>

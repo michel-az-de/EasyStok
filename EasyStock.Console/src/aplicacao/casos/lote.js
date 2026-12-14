@@ -9,8 +9,8 @@ const mapear = (estado, id, transformar) => ({
   conversas: estado.conversas.map((c) => (c.id === id ? transformar(c) : c)),
 })
 
-// Mesma forma de `comMensagem` do reducer.js, duplicada aqui pelo mesmo
-// motivo já registrado em `casos/simulacao.js`: nenhuma frente exporta função
+// Mesma forma de `comMensagem` do reducer.js, duplicada aqui porque
+// nenhuma frente exporta função
 // de dentro do reducer, e reducer.js nunca importa de um `casos/*.js`.
 function comMensagem(conversa, mensagem, { id, agora }) {
   return {
@@ -31,12 +31,11 @@ export const casosLote = {
     )
     const comLancamentos = lancamentos.reduce((acc, lanc, indice) => mapear(acc, lanc.conversaId, (c) => ({
       ...comMensagem(c, {
-        dir: 'out', status: 'lida', automatica: true, regra: 'lote-papel', texto: lanc.mensagem,
+        dir: 'out', status: 'lida', regra: 'lote-papel', texto: lanc.mensagem,
       }, { id: `${loteId}-${indice}`, agora }),
       pedido: {
         ...c.pedido,
         estado: lanc.para,
-        agradecimentoEnviado: lanc.para === 'entregue' ? true : c.pedido.agradecimentoEnviado,
       },
     })), estado)
     return { ...comLancamentos, conexao: { ...comLancamentos.conexao, pedidosAbertos: [], offlineDesde: null } }

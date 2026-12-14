@@ -65,9 +65,6 @@ claims = json.loads(base64.urlsafe_b64decode(TOKEN.split(".")[1] + "=="))
 EMPRESA = claims["empresaId"]
 passo("Login da dona", bool(TOKEN))
 
-cfg = api("GET", "/api/atendimento/configuracao")
-passo("Agente automatico nasce desligado (F2b)", cfg.get("ativo") is False, f"ativo={cfg.get('ativo')}")
-
 # 1. Abrir loja e caixa
 api("POST", "/api/atendimento/expediente/controle", {"controle": "ForcarAberta"})
 if not api("GET", "/api/caixa/dia").get("aberto"):

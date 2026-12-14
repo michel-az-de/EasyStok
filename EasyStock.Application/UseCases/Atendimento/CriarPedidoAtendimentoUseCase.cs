@@ -7,14 +7,13 @@ using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento.Endereco;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Domain.Entities.Atendimento;
-using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Sales;
 using EasyStock.Domain.Entities.Storefront;
 
 namespace EasyStock.Application.UseCases.Atendimento;
 
 /// <summary>
-/// Pedido fechado na conversa (S10): endereço do cliente, janela e data vêm do agente. <see cref="ClienteId"/> nulo é o
+/// Pedido fechado na conversa (S10): endereço do cliente, janela e data vêm da comanda do console. <see cref="ClienteId"/> nulo é o
 /// pedido do visitante do site em conferência (#3651): sem cliente, com nome, telefone e endereço da própria conversa.
 /// </summary>
 public sealed record CriarPedidoAtendimentoInput(
@@ -26,7 +25,7 @@ public sealed record CriarPedidoAtendimentoInput(
     DateOnly DataEntrega,
     Guid? EnderecoId,
     string? Observacoes = null, decimal? FreteCombinado = null,
-    long? VinculoRevisaoEsperada = null, SituacaoConversa? SituacaoEsperada = null,
+    long? VinculoRevisaoEsperada = null,
     decimal? SubtotalItensVisto = null,
     int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem,
     TimeOnly? HorarioRetirada = null)
@@ -47,9 +46,8 @@ public sealed class ContextoPedidoAtendimentoAlteradoException(string message) :
 ///
 /// <para>
 /// Um pedido por vez na conversa (#1238): a checagem de "sem pedido em andamento" e a gravação do novo
-/// rodam numa transação com a linha da conversa travada (<c>FOR UPDATE</c>). Clique duplo no console, ou
-/// console e ferramenta do agente ao mesmo tempo, esperam um pelo outro e o segundo é recusado. Lock em vez
-/// de <c>xmin</c>: a conversa é atualizada o tempo todo pelo webhook e pelo agente, e um token de
+/// rodam numa transação com a linha da conversa travada (<c>FOR UPDATE</c>). Clique duplo no console, ou dois pedidos da mesma conversa ao mesmo tempo, esperam um pelo outro e o segundo é recusado. Lock em vez
+/// de <c>xmin</c>: a conversa é atualizada o tempo todo pelo webhook, e um token de
 /// concorrência na entidade inteira daria 409 espúrio no fluxo de mensagens.
 /// </para>
 ///
@@ -120,8 +118,6 @@ public sealed class CriarPedidoAtendimentoUseCase(
             if (conversa.EmpresaId != input.EmpresaId || conversa.ClienteId != clienteId || conversa.VinculoEmRevisao
                 || conversa.VinculoRevisao != revisaoVinculo)
                 throw new ContextoPedidoAtendimentoAlteradoException("A identidade mudou. Confira a pessoa antes de criar o pedido.");
-            if (input.SituacaoEsperada is { } situacao && conversa.Situacao != situacao)
-                throw new ContextoPedidoAtendimentoAlteradoException("A situação da conversa mudou. Atualize antes de criar o pedido.");
             await GarantirSemPedidoEmAndamentoAsync(input.EmpresaId, emAndamento);
             return await ReservarAsync(input, conversa, new DestinoPedido(cliente.Id, cliente.Nome, cliente.Telefone, cliente.Apt,
                 endereco?.Cep ?? string.Empty, endereco?.Numero, endereco is null ? null : DadosEnderecoEntrega.De(endereco)),
@@ -147,8 +143,6 @@ public sealed class CriarPedidoAtendimentoUseCase(
                 ?? throw new RegraDeDominioVioladaException("Conversa não encontrada.");
             if (conversa.EmpresaId != input.EmpresaId || !conversa.ConferenciaDeVisitanteDoSite || conversa.VinculoRevisao != revisaoVinculo)
                 throw new ContextoPedidoAtendimentoAlteradoException("A identidade mudou. Confira a pessoa antes de criar o pedido.");
-            if (input.SituacaoEsperada is { } situacao && conversa.Situacao != situacao)
-                throw new ContextoPedidoAtendimentoAlteradoException("A situação da conversa mudou. Atualize antes de criar o pedido.");
 
             var telefone = conversa.ContatoTelefoneInformado;
             if (string.IsNullOrWhiteSpace(telefone) || string.IsNullOrWhiteSpace(conversa.ContatoNome))

@@ -1,8 +1,6 @@
-using System.Text.Json;
 using EasyStock.Application.Events.Pedidos;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
-using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.Sales;
 
@@ -107,46 +105,4 @@ public class PagamentoAMenorESinalTests
         r.Should().Be(ResultadoExpiracaoCobranca.AguardandoAtendente, "com dinheiro recebido a equipe decide o acerto");
         f.Pedido.Status.Should().Be(StatusPedidoMapper.AguardandoPagamento);
     }
-
-    [Fact]
-    public async Task Sinal_pago_pelo_link_avisa_o_cliente_uma_vez_com_o_sinal_e_o_restante()
-    {
-        var f = Encomenda();
-        await f.Gerar().ExecuteAsync(new GerarCobrancaPedidoInput(f.EmpresaId, f.Pedido.Id));
-        var uc = f.Confirmar(f.AvisoCliente());
-
-        await uc.ExecuteAsync(Aprovado(f.Pedido.Id, 12.5m));
-        await uc.ExecuteAsync(Aprovado(f.Pedido.Id, 12.5m));
-
-        var mensagem = Mensagens(f).Should().ContainSingle().Subject;
-        mensagem.Should().Be($"Recebemos o sinal de {12.5m.ToString("C", Cultura.PtBr)}. " +
-            $"O restante de {12.5m.ToString("C", Cultura.PtBr)} fica para a entrega.");
-    }
-
-    [Fact]
-    public async Task Pagamento_que_quita_a_encomenda_nao_manda_aviso_de_sinal()
-    {
-        var f = Encomenda();
-        f.AdicionarOnline(referencia: "pref-total");
-
-        var r = await f.Confirmar(f.AvisoCliente()).ExecuteAsync(Aprovado(f.Pedido.Id, 25m));
-
-        r.Confirmado.Should().BeTrue();
-        Mensagens(f).Should().BeEmpty();
-    }
-
-    private static CobrancaPedidoFixture Encomenda()
-    {
-        var f = new CobrancaPedidoFixture();
-        f.Pedido.CriadoEm = CobrancaPedidoFixture.Agora;
-        f.Pedido.AgendadoParaEm = CobrancaPedidoFixture.Agora.AddDays(2);
-        return f;
-    }
-
-    private static List<string?> Mensagens(CobrancaPedidoFixture f) => f.Notificador.ReceivedCalls()
-        .Where(c => c.GetMethodInfo().Name == "EnfileirarEventoAsync"
-            && (TipoEventoNotificacao)c.GetArguments()[0]! == TipoEventoNotificacao.ComandaAtualizada)
-        .Select(c => JsonSerializer.Deserialize<Dictionary<string, string?>>((string)c.GetArguments()[2]!)!
-            .GetValueOrDefault("mensagem"))
-        .ToList();
 }

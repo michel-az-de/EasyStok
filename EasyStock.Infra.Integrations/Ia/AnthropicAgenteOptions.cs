@@ -4,8 +4,7 @@ namespace EasyStock.Infra.Integrations.Ia;
 
 /// <summary>
 /// Seção <c>Anthropic</c> (a mesma do gerador de descrições). <see cref="Enabled"/> e
-/// <see cref="ApiKey"/> são compartilhados; <see cref="AgenteAtendimentoEnabled"/> desliga só o agente
-/// de atendimento sem afetar o resto. Chave nunca em código, teste ou log.
+/// <see cref="ApiKey"/> são compartilhados; <see cref="AgenteAtendimentoEnabled"/> desliga só este cliente do modelo sem afetar o resto. Chave nunca em código, teste ou log.
 /// </summary>
 public sealed class AnthropicAgenteOptions
 {
@@ -16,7 +15,7 @@ public sealed class AnthropicAgenteOptions
     public string? ApiKey { get; set; }
 
     /// <summary>
-    /// Chave só do agente, para apontar <see cref="BaseUrl"/> a outro provedor no formato Anthropic Messages
+    /// Chave própria deste cliente, para apontar <see cref="BaseUrl"/> a outro provedor no formato Anthropic Messages
     /// (ex.: Fireworks) sem tirar o gerador de descrições da Anthropic. Vazia = usa <see cref="ApiKey"/>.
     /// </summary>
     public string? ApiKeyAgente { get; set; }

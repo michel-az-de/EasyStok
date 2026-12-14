@@ -4,10 +4,8 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
-using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
-using EasyStock.Application.UseCases.Atendimento.Webhook;
 using EasyStock.Application.UseCases.FeatureFlags;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
@@ -28,7 +26,7 @@ public sealed record MensagemChatSiteResult(
     string Autor = "equipe")
 {
     /// <summary>
-    /// #2876: <c>Autor</c> é <c>visitante</c>, <c>assistente</c> (resposta do agente) ou <c>equipe</c> (console ou aviso do sistema).
+    /// #2876: <c>Autor</c> é <c>visitante</c>, <c>assistente</c> (mensagem antiga do agente) ou <c>equipe</c> (console ou aviso do sistema).
     /// </summary>
     public static MensagemChatSiteResult De(Mensagem m) =>
         new(m.Id, m.Direcao == DirecaoMensagem.Entrada, m.Texto, m.EnviadaEm,
@@ -126,7 +124,7 @@ public sealed class AbrirSessaoChatSiteUseCase(
 
 /// <summary>
 /// S36: mensagem do visitante. Abre (ou reaproveita) a conversa do canal <c>ChatSite</c> e a põe na
-/// fila humana sem responsável: o agente ainda envia direto pelo WhatsApp e não responde aqui.
+/// fila humana sem responsável.
 /// </summary>
 public sealed class EnviarMensagemVisitanteUseCase(
     AcessoChatSite acesso,
@@ -134,8 +132,7 @@ public sealed class EnviarMensagemVisitanteUseCase(
     IOperacaoEventPublisher eventPublisher,
     IUnitOfWork unitOfWork,
     ILogger<EnviarMensagemVisitanteUseCase> logger,
-    EasyStock.Application.Services.Atendimento.ConversaChatSiteService conversaChat,
-    IQueueService? fila = null)
+    EasyStock.Application.Services.Atendimento.ConversaChatSiteService conversaChat)
 {
     public const int TextoTamanhoMaximo = 1000;
     public const string PrefixoConfirmacaoRecebimento = "chatsite:recepcao:";
@@ -159,7 +156,6 @@ public sealed class EnviarMensagemVisitanteUseCase(
         sessao.RegistrarUso(agora);
 
         // A trava de contato do serviço dura até entrada e confirmação estarem persistidas.
-        var assistenteAtende = false;
         var mensagem = await unitOfWork.ExecuteInTransactionSemRetryAsync(async tokenCt =>
         {
             Conversa conversa;
@@ -184,23 +180,15 @@ public sealed class EnviarMensagemVisitanteUseCase(
             var entrada = Mensagem.Entrada(sessao.EmpresaId, conversa.Id, agora, TipoConteudoMensagem.Texto, limpo);
             conversa.RegistrarEntrada(agora);
             await conversaRepository.AddMensagemAsync(entrada, tokenCt);
-            // #2876: com o Assistente atendendo ESTA conversa, ele responde no turno e a confirmação automática não entra.
-            // Conversa em conferência, escalada ou assumida pela equipe não tem turno: sem a confirmação o visitante ficaria no silêncio.
-            assistenteAtende = await conversaChat.AssistenteAtendeAsync(sessao.EmpresaId)
-                && !PortoesDoAssistente.DaConversa(conversa, agora).Any(etapa => etapa.Barra);
             var confirmacaoId = PrefixoConfirmacaoRecebimento + conversa.Id.ToString("N");
             // #1991-4: 1 µs depois da entrada (a precisão do timestamp no banco): com o mesmo instante a ordem do chat variava.
-            if (!assistenteAtende && await conversaRepository.ObterMensagemPorExternoIdAsync(sessao.EmpresaId, confirmacaoId, tokenCt) is null)
+            if (await conversaRepository.ObterMensagemPorExternoIdAsync(sessao.EmpresaId, confirmacaoId, tokenCt) is null)
                 await conversaRepository.AddMensagemAsync(Mensagem.Saida(sessao.EmpresaId, conversa.Id,
                     AutorMensagem.Sistema, agora.AddTicks(TimeSpan.TicksPerMicrosecond), TipoConteudoMensagem.Texto,
                     "Recebemos sua mensagem. A equipe da loja responde por aqui.", confirmacaoId), tokenCt);
             await unitOfWork.CommitAsync();
             return entrada;
         }, ct);
-
-        // #2876: o turno roda depois do commit, para o agente já enxergar a mensagem do visitante.
-        if (assistenteAtende && fila is not null)
-            await fila.EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, new ProcessarTurnoAgenteJob(sessao.EmpresaId, mensagem.ConversaId));
 
         try
         {
@@ -230,7 +218,7 @@ public sealed record IdentificacaoVisitanteResult(string Nome, string Telefone, 
 /// (<see cref="EasyStock.Application.Services.Atendimento.ConversaChatSiteService"/>).
 /// #2876: o formulário também cria o Cliente (lead do site, com o aceite do canal e aviso à equipe). Telefone que já é de
 /// um cadastro, ou compartilhado, não é provado só por ter sido digitado: a conversa fica em conferência, sem cliente
-/// ligado, e passa para a equipe. Sem cliente ligado o Assistente não carrega dossiê, histórico, endereço nem pedidos.
+/// ligado, e passa para a equipe. Sem cliente ligado a equipe não vê dossiê, histórico, endereço nem pedidos.
 /// </summary>
 public sealed class IdentificarVisitanteChatSiteUseCase(
     AcessoChatSite acesso, IConversaRepository conversaRepository, IUnitOfWork unitOfWork,
@@ -317,7 +305,7 @@ public sealed class IdentificarVisitanteChatSiteUseCase(
         return cliente.Nome;
     }
 
-    // #3651: a conversa segue no automático (o Assistente atende sem o cadastro); a equipe só é avisada, no mesmo commit.
+    // #3651: a equipe é avisada, no mesmo commit, para conferir o cadastro.
     private async Task ExigirConferenciaAsync(Guid empresaId, Conversa conversa, ContatoInformadoVisitante contato, CancellationToken ct)
     {
         conversa.ExigirConferenciaCliente();

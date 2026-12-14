@@ -6,7 +6,7 @@ using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.UseCases.Atendimento.Endereco;
 
-/// <summary>Endereço como o agente extraiu do texto livre do cliente (S14). Só o CEP é obrigatório.</summary>
+/// <summary>Endereço como veio do texto livre (S14). Só o CEP é obrigatório.</summary>
 public sealed record ValidarEnderecoInput(
     Guid EmpresaId,
     string? Cep,

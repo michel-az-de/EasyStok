@@ -1,6 +1,5 @@
 using EasyStock.Application.Ports.Output.Pdf;
 using EasyStock.Application.Ports.Output.Storage;
-using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.Services.Notifications.Anexos;
 using Microsoft.Extensions.Configuration;
 

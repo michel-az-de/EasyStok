@@ -1,7 +1,7 @@
 /* eslint-disable no-console */
 // Prova da issue #1427: SLA de primeira resposta configurável por loja, cartão
 // que pisca quando estoura e contagem que pausa fora do expediente. Importa as
-// MESMAS funções que a tela usa (dominio/funcionamento.js, automatico.js,
+// MESMAS funções que a tela usa (dominio/funcionamento.js, atencao.js,
 // conversa.js, a tradução da API e a regra de classes do cartão):
 //
 //   node ferramentas/prova-1427-sla-resposta.mjs
@@ -29,8 +29,8 @@ registerHooks({
 
 const { minutosAbertos, FUNCIONAMENTO_PADRAO } = await import('../src/dominio/funcionamento.js')
 const {
-  SLA_RESPOSTA_PADRAO, MINUTOS_DE_ESPERA, motivoDePrecisar, respostaAtrasada, slaDaConversa,
-} = await import('../src/dominio/automatico.js')
+  SLA_RESPOSTA_PADRAO, motivoDePrecisar, respostaAtrasada, slaDaConversa,
+} = await import('../src/dominio/atencao.js')
 const { ordenarBalcao } = await import('../src/dominio/conversa.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
 const { classesDoCartao } = await import('../src/features/caixa-de-entrada/classesDoCartao.js')
@@ -76,7 +76,6 @@ confere('a conta para assim que passa do limite (quem pergunta só quer saber se
 // --- 2. SLA da loja no lugar da constante ------------------------------------
 confere('sem SLA na conversa vale o padrão de 5 min (o nome antigo segue igual)', () => {
   assert.equal(SLA_RESPOSTA_PADRAO, 5)
-  assert.equal(MINUTOS_DE_ESPERA, 5)
   assert.equal(slaDaConversa({}), 5)
   assert.equal(motivoDePrecisar(conversa('a', 5), AGORA), null)
   assert.equal(motivoDePrecisar(conversa('a', 6), AGORA)?.chave, 'esperando')

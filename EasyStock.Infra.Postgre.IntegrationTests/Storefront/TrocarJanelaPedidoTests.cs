@@ -9,8 +9,6 @@ using EasyStock.Application.UseCases.AlterarAgendamentoPedido;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Storefront;
-using EasyStock.Domain.Entities.Notifications;
-using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Exceptions.Storefront;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.DependencyInjection;
@@ -186,23 +184,6 @@ public sealed class TrocarJanelaPedidoTests(PostgreSqlDatabaseFixture fixture)
     }
 
     [SkippableFact]
-    public async Task Aviso_persiste_na_mesma_transacao_com_faixa_nova_e_chave_por_troca()
-    {
-        var c = await PrepararAsync();
-        await using var provider = Provider();
-        var cmd = new TrocarJanelaPedidoCommand(c.Empresa, c.Pedidos[0], c.Nova.Id, c.DataNova, true);
-        (await Executar(provider, cmd))!.AvisoEnfileirado.Should().BeTrue();
-        (await Executar(provider, cmd))!.Alterado.Should().BeFalse();
-        await Executar(provider, cmd with { JanelaId = c.Antiga.Id, Data = c.DataAntiga });
-        await Executar(provider, cmd);
-        await using var db = fixture.CreateDbContext();
-        var avisos = await db.NotifEventos.IgnoreQueryFilters().Where(e => e.EmpresaId == c.Empresa && e.Tipo == TipoEventoNotificacao.PedidoReagendado).ToListAsync();
-        avisos.Should().HaveCount(3);
-        avisos.Select(e => System.Text.Json.JsonDocument.Parse(e.PayloadJson).RootElement.GetProperty("chaveIdempotencia").GetString()).Distinct().Should().HaveCount(3);
-        avisos.Count(e => e.PayloadJson.Contains(c.DataNova.ToString("dd/MM/yyyy"))).Should().Be(2);
-    }
-
-    [SkippableFact]
     public async Task Janela_de_outra_empresa_nao_pode_ser_usada()
     {
         var c = await PrepararAsync();
@@ -211,19 +192,6 @@ public sealed class TrocarJanelaPedidoTests(PostgreSqlDatabaseFixture fixture)
         await FluentActions.Invoking(() => Executar(provider, new(c.Empresa, c.Pedidos[0], outra.Nova.Id, outra.DataNova)))
             .Should().ThrowAsync<UseCaseValidationException>();
         await ConferirPreservado(c, c.Pedidos[0]);
-    }
-
-    [SkippableFact]
-    public async Task Falha_ao_gravar_aviso_reverte_inclusive_a_nova_vaga_ja_inserida()
-    {
-        var c = await PrepararAsync();
-        await using var provider = Provider(falharAviso: true);
-        await FluentActions.Invoking(() => Executar(provider, new(c.Empresa, c.Pedidos[0], c.Nova.Id, c.DataNova, true)))
-            .Should().ThrowAsync<InvalidOperationException>().WithMessage("Falha controlada ao gravar aviso");
-        await ConferirPreservado(c, c.Pedidos[0]);
-        await using var db = fixture.CreateDbContext();
-        (await db.VagasOcupadas.CountAsync(v => v.PedidoId == c.Pedidos[0])).Should().Be(1);
-        await _eventos.DidNotReceiveWithAnyArgs().PublicarAsync(default!, default, default!, default);
     }
 
     [SkippableFact]
@@ -278,7 +246,7 @@ public sealed class TrocarJanelaPedidoTests(PostgreSqlDatabaseFixture fixture)
         return new(empresa, antiga, nova, dataAntiga, dataNova, pedidos.Select(p => p.Id).ToArray());
     }
 
-    private ServiceProvider Provider(DateTimeOffset? agora = null, bool falharAviso = false)
+    private ServiceProvider Provider(DateTimeOffset? agora = null)
     {
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
@@ -291,13 +259,6 @@ public sealed class TrocarJanelaPedidoTests(PostgreSqlDatabaseFixture fixture)
         services.AddEasyStockPostgreInfrastructure(fixture.ConnectionString, config);
         services.AddEasyStockApplication();
         services.AddSingleton(Substitute.For<IRendererTemplate>());
-        if (falharAviso)
-        {
-            var repositorio = Substitute.For<IEventoNotificacaoRepository>();
-            repositorio.AddAsync(Arg.Any<EventoNotificacao>(), Arg.Any<CancellationToken>())
-                .Returns(Task.FromException(new InvalidOperationException("Falha controlada ao gravar aviso")));
-            services.AddSingleton(repositorio);
-        }
         if (agora is { } instante) services.AddSingleton<TimeProvider>(new Relogio(instante));
         services.AddSingleton(_eventos);
         return services.BuildServiceProvider();

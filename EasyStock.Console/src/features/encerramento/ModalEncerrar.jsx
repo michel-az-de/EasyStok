@@ -16,9 +16,8 @@ import { conversaEncerrada } from '../../dominio/conversa'
 import { permissaoDeEscrita } from '../../dominio/janela'
 import { pedidoEncerrado } from '../../dominio/pedido'
 import {
-  PEDE_TEXTO_DA_DESPEDIDA, avisoDaNotaAoEncerrar, avisoDoEstornoAoEncerrar, avisoDoPedidoAoEncerrar, despedirAoEncerrar, faltaTextoDaDespedida, montarResumoAtendimento, resumoParaImpresso,
+  PEDE_TEXTO_DA_DESPEDIDA, avisoDaNotaAoEncerrar, avisoDoEstornoAoEncerrar, avisoDoPedidoAoEncerrar, faltaTextoDaDespedida, montarResumoAtendimento, resumoParaImpresso,
 } from '../../dominio/resumoAtendimento'
-import { GATILHOS, contextoDePrevia, regraDoGatilho, textoDaRegra } from '../../dominio/automacao'
 import { FolhaResumo } from './FolhaResumo'
 import css from './encerramento.module.css'
 
@@ -35,7 +34,7 @@ const RASCUNHO_PADRAO = { avaliacaoCliente: null, autoavaliacao: null, anotacao:
 // (depois de clicar, lido de `conversa.atendimentos.at(-1)`, já congelado) e a
 // cópia impressa (sempre somente leitura, com só a opção marcada, seção 5).
 export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = [], aoFechar }) {
-  const { conversas, agora, regras, fonteApi } = useAtendimento()
+  const { conversas, agora, fonteApi } = useAtendimento()
   const { canais, cardapio } = useCatalogo()
   const {
     salvarAvaliacaoCliente, salvarAutoavaliacao, salvarAnotacaoFechamento,
@@ -50,29 +49,17 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
   const rascunho = conversa?.fechamentoRascunho ?? RASCUNHO_PADRAO
 
   // Confirmação de encerrar (decisão 46, "Encerrar" v2): escolha de mandar a
-  // mensagem de despedida, com o texto pronto da regra de automação
-  // (gatilho ENCERRAMENTO) já editável na hora. Reseta ao trocar de conversa,
-  // mesmo padrão do formulário de cadastro rápido em BlocoCliente.jsx.
-  const regraEncerramento = regraDoGatilho(regras, GATILHOS.ENCERRAMENTO)
-  // #2185 (E08): janela de 24 h fechada, cadastro bloqueado ou canal sem regra: a despedida não sai. A caixa
-  // nasce desmarcada e desligada, com o motivo, em vez de concluir "com ressalva" depois do toque.
+  // mensagem de despedida, escrita por quem atende. A caixa nasce sempre desmarcada (#3745).
+  // Reseta ao trocar de conversa, mesmo padrão do formulário de cadastro rápido em BlocoCliente.jsx.
+  // #2185 (E08): janela de 24 h fechada ou cadastro bloqueado: a despedida não sai. A caixa
+  // fica desligada, com o motivo, em vez de concluir "com ressalva" depois do toque.
   const escrita = permissaoDeEscrita(conversa, agora, canalDaConversa(canais, conversa))
   const podeDespedir = !conversa || escrita.pode
-  // #3339 (R1D-01): com estorno em aberto ou ocorrência aberta, a caixa nasce desmarcada. No modo API a ocorrência
-  // vem de uma leitura ao abrir; se ela chega antes de a dona mexer na caixa, a caixa se desmarca.
-  // Enquanto a leitura não chega, ou se ela falha, não se sabe se há estorno pendente: a caixa nasce desmarcada.
+  // #3339 (R1D-01): no modo API a ocorrência vem de uma leitura ao abrir; com estorno pendente o modal avisa.
   const pedidoParaLer = fonteApi && numeroAtendimento == null ? conversa?.pedido?.pedidoId ?? null : null
   const { lista: ocorrenciasDoPedido, estado: estadoDasOcorrencias } = useOcorrenciasDoPedido(pedidoParaLer)
-  const ocorrenciasIncertas = estadoDasOcorrencias === 'lendo' || estadoDasOcorrencias === 'falhou'
-  const [enviarMensagem, setEnviarMensagem] = useState(despedirAoEncerrar(conversa, { regra: regraEncerramento, podeDespedir, ocorrenciasIncertas }))
-  const mexeuNaCaixa = useRef(false)
-  useEffect(() => {
-    if (!mexeuNaCaixa.current) setEnviarMensagem(despedirAoEncerrar(conversa, { regra: regraEncerramento, podeDespedir, ocorrenciasDoPedido, ocorrenciasIncertas }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- só reage à leitura da ocorrência
-  }, [ocorrenciasDoPedido, estadoDasOcorrencias])
-  const [textoMensagem, setTextoMensagem] = useState(() => (regraEncerramento
-    ? textoDaRegra(regraEncerramento, contextoDePrevia(conversa, null, agora))
-    : ''))
+  const [enviarMensagem, setEnviarMensagem] = useState(false)
+  const [textoMensagem, setTextoMensagem] = useState('')
   // #1683: cancelar o pedido sem pagamento é escolha de quem atende. A caixa nasce sempre
   // desmarcada (decisão de 22/10); quem quiser cancelar marca.
   const [cancelarMarcado, setCancelarMarcado] = useState(false)
@@ -80,9 +67,8 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
   useEffect(() => {
     setCancelarMarcado(false)
     pedidoJaCancelado.current = false
-    mexeuNaCaixa.current = false
-    setEnviarMensagem(despedirAoEncerrar(conversa, { regra: regraEncerramento, podeDespedir, ocorrenciasIncertas: Boolean(pedidoParaLer) }))
-    setTextoMensagem(regraEncerramento ? textoDaRegra(regraEncerramento, contextoDePrevia(conversa, null, agora)) : '')
+    setEnviarMensagem(false)
+    setTextoMensagem('')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só reseta ao trocar de conversa, não a cada tecla
   }, [conversaId])
 
@@ -241,7 +227,7 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
                     checked={despedir}
                     disabled={!podeDespedir}
                     aria-describedby={podeDespedir ? undefined : 'sem-despedida'}
-                    onChange={(e) => { mexeuNaCaixa.current = true; setEnviarMensagem(e.target.checked) }}
+                    onChange={(e) => setEnviarMensagem(e.target.checked)}
                   />
                   Mandar mensagem de encerramento ao cliente
                 </label>

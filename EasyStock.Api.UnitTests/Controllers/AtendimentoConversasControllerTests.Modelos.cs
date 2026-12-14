@@ -111,7 +111,7 @@ public partial class AtendimentoConversasControllerTests
         var conversa = _repositorio.Conversas.Should().ContainSingle().Subject;
         ok.Value.Should().BeOfType<ApiResponse<ConversaResumoResult>>().Which.Data.Id.Should().Be(conversa.Id);
         conversa.ClienteId.Should().Be(cliente.Id);
-        // #2902: o Assistente não responde na conversa que a dona abriu para atender.
+        // #2902: a conversa que a dona abriu para atender nasce assumida.
         conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
         conversa.AssumidaPorUsuarioId.Should().Be(_currentUser.UsuarioId);
         _repositorio.Mensagens.Should().BeEmpty();

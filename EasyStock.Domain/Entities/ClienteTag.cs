@@ -14,7 +14,7 @@ namespace EasyStock.Domain.Entities
         public const int TagTamanhoMaximo = 40;
 
         /// <summary>
-        /// Tags oferecidas ao console e ao agente como ponto de partida. Não viram linha no banco:
+        /// Tags oferecidas ao console como ponto de partida. Não viram linha no banco:
         /// tag só existe presa a um cliente.
         /// </summary>
         public static readonly IReadOnlyList<string> Sugeridas =

@@ -38,7 +38,6 @@ await contexto.route('**/api/**', async route => {
     return ok(pessoa)
   }
   // A tela pede a sugestão ao abrir a conversa: aqui volta sem texto, e nenhuma IA é chamada.
-  if (req.method() === 'POST' && path.endsWith('/sugestao')) return ok(null)
   assert.ok(req.method() === 'GET' || path.endsWith('/marcar-lida'), `Escrita inesperada: ${req.method()} ${path}`)
   if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento', 'cadastros', 'cardapio'].map(id => ({ id, liberado: true })), acoes: { verCadastrosProdutos: true, editarCadastrosProdutos: true, verPedidos: true } })
   if (path === '/api/clientes/buscar') return ok([pessoa])

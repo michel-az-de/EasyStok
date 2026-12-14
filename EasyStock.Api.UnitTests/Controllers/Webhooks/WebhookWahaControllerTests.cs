@@ -15,7 +15,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -43,7 +42,6 @@ public class WebhookWahaControllerTests
             Substitute.For<IConfiguracaoAtendimentoRepository>(),
             Substitute.For<IConversaRepository>(),
             _recebidos,
-            Substitute.For<IWhatsAppCloudClient>(),
             Substitute.For<IQueueService>(),
             Substitute.For<IOperacaoEventPublisher>(),
             Substitute.For<ITenantContextAccessor>(),
@@ -52,12 +50,9 @@ public class WebhookWahaControllerTests
                 Substitute.For<IClienteRepository>(),
                 Substitute.For<IClienteStorefrontRepository>(),
                 Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.IVinculoClienteConversaRepository>(), NullLogger<IdentificarClientePorTelefoneUseCase>.Instance),
-            new SaudacaoAtendimento(Substitute.For<IStorefrontRepository>(), new ConfigurationBuilder().Build()),
-            new RoteadorAcoesBotao([], NullLogger<RoteadorAcoesBotao>.Instance),
             new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), Substitute.For<IConversaRepository>(),
                 new ResolvedorCanal([]), unitOfWork, NullLogger<OptOutPorPalavra>.Instance),
             Substitute.For<IEscaladorConversa>(),
-            Substitute.For<IExpedienteLojaRepository>(),
             TimeProvider.System,
             NullLogger<ProcessarEventoWhatsAppUseCase>.Instance);
 

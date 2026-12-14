@@ -1,6 +1,5 @@
 using EasyStock.Domain.Sales;
 using EasyStock.Application.Tests.Helpers;
-using EasyStock.Application.Tests.Services.Atendimento;
 using EasyStock.Application.Events.Atendimento;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output;
@@ -10,7 +9,6 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
-using EasyStock.Application.Services.Atendimento.AcoesBotao;
 using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Webhook;
 using EasyStock.Domain.ValueObjects;
@@ -19,7 +17,6 @@ using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Application.Seguranca;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -50,8 +47,10 @@ public class ProcessarEventoWhatsAppUseCaseTests
     private readonly INotificadorService _notificador = Substitute.For<INotificadorService>();
     private readonly IPublicadorEventoIntegracao _publicadorEventos = Substitute.For<IPublicadorEventoIntegracao>();
     private readonly IExpedienteLojaRepository _expedientes = Substitute.For<IExpedienteLojaRepository>();
+    private readonly ILembreteRepository _lembretes = Substitute.For<ILembreteRepository>();
+    private readonly EasyStock.Application.Services.Notifications.IContatoDaEquipeAvisada _equipe =
+        Substitute.For<EasyStock.Application.Services.Notifications.IContatoDaEquipeAvisada>();
     private readonly IPedidoRepository _pedidoRepository = Substitute.For<IPedidoRepository>();
-    private readonly IRegraAutomaticaRepository _regrasAutomaticas = Substitute.For<IRegraAutomaticaRepository>();
     // 12:00 em São Paulo: dentro do expediente padrão (08–22 h); quem testa loja fechada muda o relógio.
     private readonly FakeTimeProvider _relogio = new(new DateTimeOffset(2026, 10, 8, 15, 0, 0, TimeSpan.Zero));
     private readonly Guid _empresaId = Guid.NewGuid();
@@ -61,7 +60,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
     {
         // Antes de construir: o ResolvedorCanal indexa os adaptadores pelo Canal no construtor.
         _canalWhatsApp.Canal.Returns(CanalConversa.WhatsApp);
-        _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem, ConfiguracaoAtendimento, IdentificacaoCliente?)>();
+        _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem, IdentificacaoCliente?)>();
 
         _useCase = CriarUseCase();
         ConfigurarCenario();
@@ -113,37 +112,29 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _conversaRepository.Received(1).AddAsync(Arg.Any<Conversa>(), Arg.Any<CancellationToken>());
         await _clienteRepository.DidNotReceiveWithAnyArgs().AddAsync(default!);
         await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+        _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
     }
 
-    private ProcessarEventoWhatsAppUseCase CriarUseCase(EasyStock.Application.Ports.Output.Ai.ITranscritorAudio? transcritor = null,
-        PerfilClienteWhatsApp? perfil = null, RespostaSemIa? respostaSemIa = null,
-        ILogger<ProcessarEventoWhatsAppUseCase>? logger = null, ILembreteRepository? lembretes = null) =>
+    private ProcessarEventoWhatsAppUseCase CriarUseCase(PerfilClienteWhatsApp? perfil = null,
+        ILogger<ProcessarEventoWhatsAppUseCase>? logger = null) =>
         new ProcessarEventoWhatsAppUseCase(
             _empresaRepository, _featureFlagRepository, _configuracaoRepository, _conversaRepository,
-            _webhookRecebidoRepository, _cloudClient, _queueService, _eventPublisher, _tenantContext,
+            _webhookRecebidoRepository, _queueService, _eventPublisher, _tenantContext,
             _unitOfWork,
             new IdentificarClientePorTelefoneUseCase(
                 _clienteRepository, _clienteStorefrontRepository,
                 _vinculos, NullLogger<IdentificarClientePorTelefoneUseCase>.Instance),
-            new SaudacaoAtendimento(_storefrontRepository, new ConfigurationBuilder().Build()),
-            new RoteadorAcoesBotao(
-                [new ConfirmarEnderecoAcaoBotao(new EscalarConversaUseCase(_conversaRepository, Substitute.For<INotificadorService>(), Substitute.For<IOperacaoEventPublisher>()), ConfirmacaoEnderecoFake.Nova(), _conversaRepository)],
-                NullLogger<RoteadorAcoesBotao>.Instance),
             new OptOutPorPalavra(_consentimentoRepository, _conversaRepository, new ResolvedorCanal([_canalWhatsApp]),
                 _unitOfWork, NullLogger<OptOutPorPalavra>.Instance),
             new EscalarConversaUseCase(_conversaRepository, _notificador, _eventPublisher),
-            _expedientes,
             _relogio,
             logger ?? NullLogger<ProcessarEventoWhatsAppUseCase>.Instance,
             _publicadorEventos,
-            transcritor,
             _pedidoRepository,
-            _regrasAutomaticas,
             perfil,
-            respostaSemIa,
             _notificador,
-            lembretes: lembretes);
+            lembreteLojaFechada: new LembreteDeLojaFechada(_lembretes, _expedientes),
+            contatoDaEquipe: _equipe);
 
     private void ConfigurarCenario()
     {
@@ -166,7 +157,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
             .Returns(callInfo => WebhookRecebido.Criar("meta_whatsapp", callInfo.ArgAt<string>(1), callInfo.ArgAt<string>(2)));
     }
 
-    /// <summary>#2885: a janela de 24 h do Assistente lê o relógio real (DateTime.UtcNow); o payload padrão é de 2023.</summary>
+    /// <summary>#2885: a janela de 24 h lê o relógio real (DateTime.UtcNow); o payload padrão é de 2023.</summary>
     private static string PayloadTextoAgora(string wamid, string texto) =>
         PayloadTexto(wamid, texto).Replace("\"timestamp\":\"1700000000\"", $"\"timestamp\":\"{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}\"");
 
@@ -306,10 +297,10 @@ public class ProcessarEventoWhatsAppUseCaseTests
             Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Saida && m.Autor == AutorMensagem.Dona
                 && m.ExternoId == "wamid.eco1" && m.Texto == "Já separo o seu bolo" && m.Status == StatusMensagem.Enviada),
             Arg.Any<CancellationToken>());
-        conversa.Situacao.Should().Be(SituacaoConversa.Assumida, "a loja respondeu pelo celular: o agente não fala por cima");
+        conversa.Situacao.Should().Be(SituacaoConversa.Assumida, "a loja respondeu pelo celular: a conversa fica assumida");
         conversa.NaoLidas.Should().Be(0);
         await _unitOfWork.Received(1).CommitAsync();
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+        _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
         await _cloudClient.DidNotReceiveWithAnyArgs().MarcarComoLidaAsync(default!, default);
         await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
     }
@@ -336,7 +327,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
             Arg.Is<Conversa>(c => c.ContatoIdExterno == ContatoWaId && c.Situacao == SituacaoConversa.Assumida
                 && c.UltimaMensagemEntradaEm == null),
             Arg.Any<CancellationToken>());
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+        _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
         await _publicadorEventos.DidNotReceiveWithAnyArgs().PublicarAsync<ConversaAbertaEvent>(
             default, default!, default!, default, default!, default, default, default, default);
     }
@@ -390,44 +381,6 @@ public class ProcessarEventoWhatsAppUseCaseTests
     }
 
     [Fact]
-    public async Task TextoEnfileiraAgente()
-    {
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.texto1", "Oi, tudo bem?"));
-
-        await _conversaRepository.Received(1).AddAsync(Arg.Any<Conversa>(), Arg.Any<CancellationToken>());
-        await _conversaRepository.Received(1).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.TipoConteudo == TipoConteudoMensagem.Texto && m.Texto == "Oi, tudo bem?"),
-            Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(
-            FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        await _webhookRecebidoRepository.Received(1).MarcarProcessadoAsync(
-            Arg.Any<Guid>(), sucesso: true, Arg.Any<string?>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task RequisicaoCanceladaDepoisDeGravarAindaEnfileiraOAgente()
-    {
-        // #2280: a Meta desiste da requisição enquanto a entrada grava. A reentrega acha a mensagem e não refaz os
-        // efeitos, então o turno do agente, o "processado" e o aviso ao console não podem depender do token da requisição.
-        using var requisicao = new CancellationTokenSource();
-        _conversaRepository.AddMensagemAsync(Arg.Any<Mensagem>(), Arg.Any<CancellationToken>())
-            .Returns(_ => { requisicao.Cancel(); return Task.CompletedTask; });
-        _webhookRecebidoRepository.MarcarProcessadoAsync(Arg.Any<Guid>(), Arg.Any<bool>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(ci => { ci.ArgAt<CancellationToken>(3).ThrowIfCancellationRequested(); return Task.CompletedTask; });
-        _eventPublisher.PublicarAsync(Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<object>(), Arg.Any<CancellationToken>())
-            .Returns(ci => { ci.ArgAt<CancellationToken>(3).ThrowIfCancellationRequested(); return Task.CompletedTask; });
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.cancelada1", "Oi, tudo bem?"), requisicao.Token);
-
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        await _webhookRecebidoRepository.Received(1).MarcarProcessadoAsync(
-            Arg.Any<Guid>(), sucesso: true, Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        // O catch dos efeitos engole a exceção do publicador; só o token recebido prova que ele não veio cancelado.
-        await _eventPublisher.Received(1).PublicarAsync("conversa.mensagem_recebida", _empresaId, Arg.Any<object>(),
-            Arg.Is<CancellationToken>(t => !t.IsCancellationRequested));
-    }
-
-    [Fact]
     public async Task TextoAcimaDoLimiteEGravadoCortado()
     {
         // #1615: o texto longo estourava a regra do domínio, o webhook respondia 200 e a mensagem sumia.
@@ -455,47 +408,9 @@ public class ProcessarEventoWhatsAppUseCaseTests
             Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task BotaoAcaoNaoChamaAgente()
-    {
-        await _useCase.ExecuteAsync(PayloadBotaoAcao("wamid.botao1", "acao:confirmar_endereco:123"));
-
-        await _queueService.DidNotReceiveWithAnyArgs().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, default(ProcessarTurnoAgenteJob)!);
-        await _conversaRepository.Received(1).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.BotaoId == "acao:confirmar_endereco:123"), Arg.Any<CancellationToken>());
-        // S06: o roteador resolveu a ação (stub que escala até a S14) sem enfileirar o agente.
-        await _conversaRepository.Received(1).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.Texto!.Contains("confirmou o endereço 123")),
-            Arg.Any<CancellationToken>());
-    }
-
     private static string PayloadAudio(string wamid, string mediaId) =>
         PayloadImagem(wamid, mediaId).Replace("\"type\":\"image\",\"image\"", "\"type\":\"audio\",\"audio\"")
             .Replace("image/jpeg", "audio/ogg");
-
-    [Fact]
-    public async Task AudioComTranscritor_NaoEnfileiraTurnoNoWebhook()
-    {
-        // #1406: o turno sai do job de midia depois da transcricao, senao o agente responde ao "[audio recebido]".
-        var transcritor = Substitute.For<EasyStock.Application.Ports.Output.Ai.ITranscritorAudio>();
-        transcritor.Disponivel.Returns(true);
-
-        await CriarUseCase(transcritor).ExecuteAsync(PayloadAudio("wamid.audio1", "media-a"));
-
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.MidiaWhatsApp, Arg.Any<ArmazenarMidiaWhatsAppJob>());
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    [Fact]
-    public async Task AudioSemTranscritor_EnfileiraTurnoNoWebhook()
-    {
-        var transcritor = Substitute.For<EasyStock.Application.Ports.Output.Ai.ITranscritorAudio>();
-        transcritor.Disponivel.Returns(false);
-
-        await CriarUseCase(transcritor).ExecuteAsync(PayloadAudio("wamid.audio2", "media-b"));
-
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
 
     [Fact]
     public async Task ImagemArmazena()
@@ -507,6 +422,38 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _queueService.Received(1).EnqueueAsync(
             FilaAtendimentoNomes.MidiaWhatsApp,
             Arg.Is<ArmazenarMidiaWhatsAppJob>(j => j.Wamid == "wamid.imagem1" && j.MediaId == "media-1"));
+    }
+
+    [Fact]
+    public async Task TextoRecebido_GravaIncrementaNaoLidasEmiteSseENaoEnfileiraNada()
+    {
+        Conversa? aberta = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => aberta = c), Arg.Any<CancellationToken>());
+
+        (await _useCase.ExecuteAsync(PayloadTexto("wamid.regressao-texto", "Oi, tem lasanha?"))).Should().BeTrue();
+
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Entrada && m.Autor == AutorMensagem.Cliente
+                && m.TipoConteudo == TipoConteudoMensagem.Texto && m.Texto == "Oi, tem lasanha?"),
+            Arg.Any<CancellationToken>());
+        aberta.Should().NotBeNull();
+        aberta!.NaoLidas.Should().Be(1);
+        aberta.Situacao.Should().Be(SituacaoConversa.Assumida, "a conversa nasce com a equipe, sem atendimento automático");
+        await _eventPublisher.Received(1).PublicarAsync("conversa.mensagem_recebida", _empresaId, Arg.Any<object>(), Arg.Any<CancellationToken>());
+        _queueService.ReceivedCalls().Should().BeEmpty("nada de job nem de resposta automática");
+        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
+    }
+
+    [Fact]
+    public async Task AudioRecebido_SoArmazenaAMidia_SemTranscricaoNemTurno()
+    {
+        await _useCase.ExecuteAsync(PayloadAudio("wamid.regressao-audio", "media-audio"));
+
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.TipoConteudo == TipoConteudoMensagem.Audio && m.Transcricao == null), Arg.Any<CancellationToken>());
+        await _queueService.Received(1).EnqueueAsync(
+            FilaAtendimentoNomes.MidiaWhatsApp, Arg.Is<ArmazenarMidiaWhatsAppJob>(j => j.Wamid == "wamid.regressao-audio"));
+        _queueService.ReceivedCalls().Should().HaveCount(1, "só o job de mídia; ninguém transcreve nem responde o áudio");
     }
 
     [Fact]
@@ -525,7 +472,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _useCase.ExecuteAsync(PayloadTexto(wamid, "Oi de novo"));
 
         await _conversaRepository.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
-        await _queueService.DidNotReceiveWithAnyArgs().EnqueueAsync(default!, default(ProcessarTurnoAgenteJob)!);
+        _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
     }
 
     [Theory]
@@ -632,364 +579,6 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _conversaRepository.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
     }
 
-    [Fact]
-    public async Task PrimeiraMensagemSaudaAntesDoAgente()
-    {
-        var existente = ClienteEntity.Criar(_empresaId, "Maria Silva");
-        _clienteStorefrontRepository
-            .GetByTelefoneHashAsync(_empresaId, ClienteOtp.CalcularTelefoneHash("+" + ContatoWaId), Arg.Any<CancellationToken>())
-            .Returns(existente);
-
-        var ordem = new List<string>();
-        var relogio = System.Diagnostics.Stopwatch.StartNew();
-        TimeSpan? saudacaoEm = null;
-        string? textoSaudacao = null;
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(ci =>
-            {
-                saudacaoEm ??= relogio.Elapsed;
-                textoSaudacao = ci.ArgAt<string>(1);
-                ordem.Add("saudacao");
-                return new EnvioWhatsAppResult("wamid.saudacao");
-            });
-        await _queueService.EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Do<ProcessarTurnoAgenteJob>(_ => ordem.Add("agente")));
-        Conversa? conversaAberta = null;
-        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversaAberta = c), Arg.Any<CancellationToken>());
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.primeira", "Oi"));
-
-        ordem.Should().Equal("saudacao", "agente");
-        saudacaoEm.Should().NotBeNull().And.BeLessThan(TimeSpan.FromSeconds(5));
-        textoSaudacao.Should().Contain("Maria").And.NotContain("/cardapio"); // #2544 (D1): o link não vai na saudação
-        conversaAberta!.ClienteId.Should().Be(existente.Id);
-        await _conversaRepository.Received(1).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Saida && m.Autor == AutorMensagem.Sistema
-                                  && m.ExternoId == "wamid.saudacao" && m.Texto == textoSaudacao),
-            Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task SaudacaoMarcaASaidaNaConversaAntesDeChamarOCanal()
-    {
-        // #2072: a saudação de reserva do outbox (#2004) só sai se a conversa não tem saída depois da entrada. O envio
-        // pode demorar (na ponte do WAHA há "digitando" antes); sem a marca gravada antes da rede, o cliente novo
-        // recebia duas saudações.
-        Conversa? conversaAberta = null;
-        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversaAberta = c), Arg.Any<CancellationToken>());
-        var commitsComSaida = 0;
-        _unitOfWork.When(u => u.CommitAsync()).Do(_ =>
-        {
-            if (conversaAberta is { } c && c.UltimaMensagemEm > c.UltimaMensagemEntradaEm) commitsComSaida++;
-        });
-        bool? saidaGravadaAntesDoEnvio = null;
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(_ =>
-            {
-                saidaGravadaAntesDoEnvio ??= commitsComSaida > 0;
-                return new EnvioWhatsAppResult("wamid.saudacao");
-            });
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.primeira", "Oi"));
-
-        saidaGravadaAntesDoEnvio.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task PrimeiraMensagemDeClienteBloqueadoEscalaSemSaudacaoNemAgente()
-    {
-        var bloqueado = ClienteEntity.Criar(_empresaId, "Maria Silva");
-        bloqueado.Bloquear("golpe do Pix", DateTime.UtcNow.AddDays(-1));
-        _clienteStorefrontRepository
-            .GetByTelefoneHashAsync(_empresaId, ClienteOtp.CalcularTelefoneHash("+" + ContatoWaId), Arg.Any<CancellationToken>())
-            .Returns(bloqueado);
-        Conversa? conversaAberta = null;
-        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversaAberta = c), Arg.Any<CancellationToken>());
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.bloqueado", "Oi"));
-
-        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        conversaAberta!.Situacao.Should().Be(SituacaoConversa.Assumida);
-        await _conversaRepository.Received(1).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.ExternoId == null
-                                  && m.Texto!.Contains("cliente bloqueado: golpe do Pix")),
-            Arg.Any<CancellationToken>());
-        await _notificador.Received(1).EnfileirarEventoAsync(
-            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.ConversaEscalada, _empresaId,
-            Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
-        await _unitOfWork.Received(1).CommitAsync();
-    }
-
-    [Fact]
-    public async Task ConversaNovaDePessoaEncaminhadaNasceComAEquipeSemSaudacaoNemAgente()
-    {
-        // #2249: depois de encaminhada à responsável, a pessoa não recebe saudação de cliente nem o cardápio.
-        var pausado = ClienteEntity.Criar(_empresaId, "Joao Fornecedor");
-        pausado.PausarAtendimentoAutomatico("orçamento de embalagens", DateTime.UtcNow.AddDays(-1));
-        _clienteStorefrontRepository
-            .GetByTelefoneHashAsync(_empresaId, ClienteOtp.CalcularTelefoneHash("+" + ContatoWaId), Arg.Any<CancellationToken>())
-            .Returns(pausado);
-        Conversa? conversaAberta = null;
-        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversaAberta = c), Arg.Any<CancellationToken>());
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.pausado", "Oi, alguma novidade?"));
-
-        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        conversaAberta!.Situacao.Should().Be(SituacaoConversa.Assumida);
-        await _conversaRepository.Received(1).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.Texto!.Contains("orçamento de embalagens")),
-            Arg.Any<CancellationToken>());
-        await _notificador.Received(1).EnfileirarEventoAsync(
-            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.ConversaEscalada, _empresaId,
-            Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task PrimeiraMensagemDeDesconhecidoSaudaPrimeiroContatoECriaLead()
-    {
-        string? textoSaudacao = null;
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Do<string>(t => textoSaudacao = t), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(new EnvioWhatsAppResult("wamid.saudacao"));
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.lead", "Oi"));
-
-        await _clienteRepository.Received(1).AddAsync(Arg.Is<ClienteEntity>(c => c.Nome == "Fulano" && c.OrderCount == 0));
-        textoSaudacao.Should().StartWith(ConfiguracaoAtendimento.CriarPadrao(_empresaId).SaudacaoPrimeiroContato.Split('{')[0]);
-    }
-
-    [Fact]
-    public async Task PrimeiraMensagemForaDoHorarioMandaOAvisoDoExpedienteNoLugarDaSaudacao()
-    {
-        // #1474 B3: 00:00 em São Paulo, expediente das 08 às 22 h. A frase de espera ("já te ajudo") prometeria
-        // uma resposta que não vem; sai o aviso do expediente, com {abre} preenchido.
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 3, 0, 0, TimeSpan.Zero));
-        var expediente = ExpedienteLoja.CriarPadrao(_empresaId);
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(expediente);
-        string? enviado = null;
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Do<string>(t => enviado = t), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(new EnvioWhatsAppResult("wamid.expediente"));
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.madrugada", "Oi"));
-
-        enviado.Should().Be(expediente.MensagemParaCliente(_relogio.GetUtcNow().UtcDateTime))
-            .And.Contain("hoje às 08:00")
-            .And.NotContain(ConfiguracaoAtendimento.CriarPadrao(_empresaId).FraseEspera);
-        await _conversaRepository.Received(1).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.ExternoId == "wamid.expediente" && m.Texto == enviado),
-            Arg.Any<CancellationToken>());
-    }
-
-    // #3683: loja fechada às 00:00 de São Paulo. O aviso ao cliente já sai pela saudação; aqui nasce o lembrete e a equipe é avisada.
-    private (ProcessarEventoWhatsAppUseCase UseCase, EasyStock.Application.Tests.UseCases.Atendimento.Lembretes.LembreteRepositoryEmMemoria Lembretes)
-        CenarioLojaFechada()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 3, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        var lembretes = new EasyStock.Application.Tests.UseCases.Atendimento.Lembretes.LembreteRepositoryEmMemoria();
-        return (CriarUseCase(lembretes: lembretes), lembretes);
-    }
-
-    [Fact]
-    public async Task PrimeiraEntradaComLojaFechada_CriaOLembreteDaAbertura_AvisaAEquipeUmaVez_ESoUmAvisoAoCliente()
-    {
-        var (useCase, lembretes) = CenarioLojaFechada();
-        Conversa? aberta = null;
-        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => aberta = c), Arg.Any<CancellationToken>());
-
-        await useCase.ExecuteAsync(PayloadTexto("wamid.fechada-lembrete", "Oi"));
-
-        var lembrete = lembretes.Todos.Should().ContainSingle().Subject;
-        lembrete.Tipo.Should().Be(EasyStock.Domain.Enums.Atendimento.TipoLembrete.LojaFechadaRetomar);
-        lembrete.ConversaId.Should().Be(aberta!.Id);
-        lembrete.VenceEm.Should().Be(new DateTime(2026, 10, 9, 11, 0, 0, DateTimeKind.Utc), "08:00 em São Paulo");
-        await _notificador.Received(1).EnfileirarEventoAsync(
-            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.ConversaEscalada, _empresaId,
-            Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
-        await _conversaRepository.Received(1).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.Texto!.StartsWith(EscalarConversaUseCase.PrefixoAviso)),
-            Arg.Any<CancellationToken>());
-        // O webhook não envia um segundo aviso ao cliente: só a saudação (aviso de expediente) sai.
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task PrimeiraEntradaComLojaAberta_NaoCriaLembreteNemAvisaAEquipe()
-    {
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        var lembretes = new EasyStock.Application.Tests.UseCases.Atendimento.Lembretes.LembreteRepositoryEmMemoria();
-
-        await CriarUseCase(lembretes: lembretes).ExecuteAsync(PayloadTexto("wamid.aberta-sem-lembrete", "Oi"));
-
-        lembretes.Todos.Should().BeEmpty();
-        await _notificador.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!, default, default, default);
-    }
-
-    [Fact]
-    public async Task ClienteBloqueadoComLojaFechada_SoEscala_SemLembreteNemSegundoAviso()
-    {
-        var (useCase, lembretes) = CenarioLojaFechada();
-        var bloqueado = ClienteEntity.Criar(_empresaId, "Maria Silva");
-        bloqueado.Bloquear("golpe do Pix", DateTime.UtcNow.AddDays(-1));
-        _clienteStorefrontRepository
-            .GetByTelefoneHashAsync(_empresaId, ClienteOtp.CalcularTelefoneHash("+" + ContatoWaId), Arg.Any<CancellationToken>())
-            .Returns(bloqueado);
-
-        await useCase.ExecuteAsync(PayloadTexto("wamid.bloqueado-fechada", "Oi"));
-
-        lembretes.Todos.Should().BeEmpty();
-        await _notificador.Received(1).EnfileirarEventoAsync(
-            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.ConversaEscalada, _empresaId,
-            Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
-    }
-
-    [Fact]
-    public async Task ConversaQueJaExiste_ComLojaFechada_NaoReivindicaNoWebhook()
-    {
-        var (useCase, lembretes) = CenarioLojaFechada();
-        Conversa? aberta = null;
-        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => aberta = c), Arg.Any<CancellationToken>());
-        await useCase.ExecuteAsync(PayloadTexto("wamid.fechada-1", "Oi"));
-        _conversaRepository.ObterAbertaPorContatoComLockAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
-            .Returns(aberta);
-        _conversaRepository.ObterPorIdComLockAsync(_empresaId, aberta!.Id, Arg.Any<CancellationToken>()).Returns(aberta);
-        _notificador.ClearReceivedCalls();
-
-        await useCase.ExecuteAsync(PayloadTexto("wamid.fechada-2", "Ainda aí?"));
-
-        lembretes.Todos.Should().ContainSingle("o da primeira entrada; a segunda mensagem é do turno");
-        await _notificador.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!, default, default, default);
-    }
-
-    [Fact]
-    public async Task PrimeiraMensagemComALojaFechadaNaMaoMandaOAvisoDeLojaFechada()
-    {
-        var expediente = ExpedienteLoja.CriarPadrao(_empresaId);
-        expediente.DefinirControle(EasyStock.Domain.Enums.Storefront.ControleManualLoja.ForcarFechada, null, DateTime.UtcNow);
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(expediente);
-        string? enviado = null;
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Do<string>(t => enviado = t), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(new EnvioWhatsAppResult("wamid.fechada"));
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.fechada-na-mao", "Oi"));
-
-        enviado.Should().Be(expediente.MensagemLojaFechada);
-    }
-
-    [Fact]
-    public async Task PrimeiraMensagemComALojaAbertaMandaASaudacao()
-    {
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        string? enviado = null;
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Do<string>(t => enviado = t), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(new EnvioWhatsAppResult("wamid.saudacao"));
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.meio-dia", "Oi"));
-
-        var padrao = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
-        enviado.Should().StartWith("Olá, ").And.Contain("Seja bem-vindo! Em que posso te ajudar?")
-            .And.NotContain("/cardapio")
-            .And.NotContain(padrao.FraseEspera);
-    }
-
-    // ── #2004 atendimento-01: a automática de primeira entrada e a saudação direta não saem as duas ──────────
-
-    private void LigarAutomatica(GatilhoAutomacao gatilho) =>
-        _regrasAutomaticas.ObterPorGatilhoAsync(_empresaId, gatilho, Arg.Any<CancellationToken>())
-            .Returns(RegraAutomatica.Criar(_empresaId, gatilho, "Texto da dona.", ligada: true, DateTime.UtcNow));
-
-    [Fact]
-    public async Task ForaDoHorarioComAutomaticaLigada_OAvisoDoExpedienteNaoSaiDuasVezes()
-    {
-        // 00:00 em São Paulo: sem a correção o cliente lia o aviso do expediente aqui e, em até 30 s, o da automática.
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 3, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        LigarAutomatica(GatilhoAutomacao.ForaDoHorario);
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.dupla-fora", "Oi"));
-
-        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-        await _publicadorEventos.Received(1).PublicarAsync(_empresaId, ConversaAbertaEvent.TipoEvento, "Conversa",
-            Arg.Any<Guid>(), Arg.Any<ConversaAbertaEvent>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    [Fact]
-    public async Task LojaFechadaNaMaoComAutomaticaLigada_OAvisoDeLojaFechadaNaoSaiDuasVezes()
-    {
-        var expediente = ExpedienteLoja.CriarPadrao(_empresaId);
-        expediente.DefinirControle(EasyStock.Domain.Enums.Storefront.ControleManualLoja.ForcarFechada, null, DateTime.UtcNow);
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(expediente);
-        LigarAutomatica(GatilhoAutomacao.LojaFechada);
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.dupla-fechada", "Oi"));
-
-        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-    }
-
-    [Fact]
-    public async Task LojaAbertaComPrimeiroContatoLigado_ASaudacaoNaoSaiDuasVezes()
-    {
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        LigarAutomatica(GatilhoAutomacao.PrimeiroContato);
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.dupla-aberta", "Oi"));
-
-        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-    }
-
-    [Fact]
-    public async Task AutomaticaDeOutraSituacaoLigada_ASaudacaoSaiNormalmente()
-    {
-        // Só vale a regra da situação de agora: loja aberta usa o primeiro contato, não o fora do horário.
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        LigarAutomatica(GatilhoAutomacao.ForaDoHorario);
-        LigarAutomatica(GatilhoAutomacao.LojaFechada);
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.outra-regra", "Oi"));
-
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task SemPublicadorDeEventos_ASaudacaoSaiMesmoComAutomaticaLigada()
-    {
-        // Sem o outbox a automática não dispara; a saudação não pode ceder a quem não vai falar.
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        LigarAutomatica(GatilhoAutomacao.PrimeiroContato);
-        var semOutbox = new ProcessarEventoWhatsAppUseCase(
-            _empresaRepository, _featureFlagRepository, _configuracaoRepository, _conversaRepository,
-            _webhookRecebidoRepository, _cloudClient, _queueService, _eventPublisher, _tenantContext, _unitOfWork,
-            new IdentificarClientePorTelefoneUseCase(_clienteRepository, _clienteStorefrontRepository,
-                _vinculos, NullLogger<IdentificarClientePorTelefoneUseCase>.Instance),
-            new SaudacaoAtendimento(_storefrontRepository, new ConfigurationBuilder().Build()),
-            new RoteadorAcoesBotao([], NullLogger<RoteadorAcoesBotao>.Instance),
-            new OptOutPorPalavra(_consentimentoRepository, _conversaRepository, new ResolvedorCanal([_canalWhatsApp]),
-                _unitOfWork, NullLogger<OptOutPorPalavra>.Instance),
-            new EscalarConversaUseCase(_conversaRepository, _notificador, _eventPublisher),
-            _expedientes, _relogio, NullLogger<ProcessarEventoWhatsAppUseCase>.Instance,
-            publicadorEventos: null, transcritor: null, pedidos: _pedidoRepository, regrasAutomaticas: _regrasAutomaticas);
-
-        await semOutbox.ExecuteAsync(PayloadTexto("wamid.sem-outbox", "Oi"));
-
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ConversaAbertaNaoRepeteSaudacao()
-    {
-        var aberta = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddMinutes(-5), "Fulano");
-        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
-            .Returns(aberta);
-        _conversaRepository.DevolverAberta(aberta);
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.segunda", "Quero um bolo"));
-
-        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-        await _clienteRepository.DidNotReceiveWithAnyArgs().AddAsync(default!);
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
     /// <summary>
     /// #1408: a loja chamou o cliente por modelo (conversa aberta pela loja, assumida, sem entrada). A resposta dele cai
     /// nesta conversa, abre a janela de 24 h, não dispara saudação e a conversa segue com a atendente.
@@ -1018,50 +607,33 @@ public class ProcessarEventoWhatsAppUseCaseTests
     }
 
     /// <summary>
-    /// #2992: na conversa assumida, o cliente diz que não quer mais o pedido que aguarda pagamento. A equipe é avisada
-    /// uma vez e a conversa guarda a desistência, que é o que para o lembrete e o link novo daquele pedido.
+    /// #2992: o cliente diz que não quer mais o pedido que aguarda pagamento. A equipe é avisada uma vez e a conversa
+    /// guarda a desistência, que é o que para o link novo daquele pedido.
     /// </summary>
     [Theory]
     [InlineData("não quero mais o pedido", 1)]
     [InlineData("pode mandar o pedido hoje", 0)]
-    public async Task DesistenciaNaConversaAssumidaAvisaAEquipeUmaVez(string texto, int avisos)
+    public async Task DesistenciaNaConversaAvisaAEquipeUmaVez(string texto, int avisos)
     {
         var pedido = Pedido.Criar(_empresaId, origem: "whatsapp");
         pedido.Status = StatusPedidoMapper.AguardandoPagamento;
         _pedidoRepository.GetByIdAsync(_empresaId, pedido.Id).Returns(pedido);
-        var assumida = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddHours(-2), "Ana", Guid.NewGuid());
-        assumida.DefinirPedidoEmAndamento(pedido.Id);
-        assumida.Assumir(DateTime.UtcNow.AddHours(-1), Guid.NewGuid());
+        var aberta = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddHours(-2), "Ana", Guid.NewGuid());
+        aberta.DefinirPedidoEmAndamento(pedido.Id);
         _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
-            .Returns(assumida);
-        _conversaRepository.DevolverAberta(assumida);
+            .Returns(aberta);
+        _conversaRepository.DevolverAberta(aberta);
 
         await _useCase.ExecuteAsync(PayloadTexto("wamid.desiste1", texto));
         await _useCase.ExecuteAsync(PayloadTexto("wamid.desiste2", texto));
 
-        assumida.ClienteDesistiuDoPedido(pedido.Id).Should().Be(avisos == 1);
+        aberta.ClienteDesistiuDoPedido(pedido.Id).Should().Be(avisos == 1);
         await _notificador.Received(avisos).EnfileirarEventoAsync(
             EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeAtencaoAtendimento, _empresaId,
-            Arg.Is<string>(p => p.Contains("O cliente desistiu do pedido") && p.Contains(assumida.Id.ToString())),
-            assumida.Id, Arg.Any<CancellationToken>(), Arg.Any<string?>());
+            Arg.Is<string>(p => p.Contains("O cliente desistiu do pedido") && p.Contains(aberta.Id.ToString())),
+            aberta.Id, Arg.Any<CancellationToken>(), Arg.Any<string?>());
         await _conversaRepository.Received(2).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.ConversaId == assumida.Id && m.Direcao == DirecaoMensagem.Entrada), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task FalhaNaSaudacaoNaoImpedeAgente()
-    {
-        _cloudClient.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns<EnvioWhatsAppResult>(_ => throw new HttpRequestException("meta fora"));
-
-        await _useCase.ExecuteAsync(PayloadTexto("wamid.falha", "Oi"));
-
-        await _conversaRepository.Received(1).AddMensagemAsync(
-            Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.Status == StatusMensagem.Falhou),
-            Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        await _webhookRecebidoRepository.DidNotReceive().MarcarProcessadoAsync(
-            Arg.Any<Guid>(), sucesso: false, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+            Arg.Is<Mensagem>(m => m.ConversaId == aberta.Id && m.Direcao == DirecaoMensagem.Entrada), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -1139,18 +711,6 @@ public class ProcessarEventoWhatsAppUseCaseTests
             "\"location\":{\"latitude\":-25.4284,\"longitude\":-49.2733,\"name\":\"Prédio azul\"}"));
 
         AfirmarSoORastro(logger, "perfil do cliente não foi completado");
-    }
-
-    [Fact]
-    public async Task FalhaAoEnfileirarDepoisDaMensagemNaoLevaOWamidAoLog()
-    {
-        var logger = new LoggerQueGuarda();
-        _queueService.EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>())
-            .Returns<Task>(_ => throw new InvalidOperationException("fila fora"));
-
-        await CriarUseCase(logger: logger).ExecuteAsync(PayloadTexto(WamidComContato, "quero pedir"));
-
-        AfirmarSoORastro(logger, "falhou ao enfileirar");
     }
 
     [Fact]
@@ -1242,7 +802,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
 
         completo.Should().BeTrue();
         await _conversaRepository.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
-        await _queueService.DidNotReceiveWithAnyArgs().EnqueueAsync(default!, default(ProcessarTurnoAgenteJob)!);
+        _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
         await _webhookRecebidoRepository.Received(1).MarcarProcessadoAsync(
             registroEmVoo.Id, sucesso: true, Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
@@ -1266,9 +826,9 @@ public class ProcessarEventoWhatsAppUseCaseTests
     }
 
     [Fact]
-    public async Task SairDeClienteIdentificadoRevogaMarketingENaoAcionaAgente()
+    public async Task SairDeClienteIdentificadoRevogaMarketingEConfirmaPeloCanal()
     {
-        // S38: "sair" revoga o marketing do WhatsApp, confirma pelo canal e o agente não responde.
+        // S38: "sair" revoga o marketing do WhatsApp e confirma pelo canal.
         var clienteId = Guid.NewGuid();
         var aberta = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddMinutes(-5), "Fulano");
         aberta.VincularCliente(clienteId);
@@ -1285,7 +845,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
                 && c.Finalidade == FinalidadeContato.Marketing && c.Situacao == SituacaoConsentimento.Revogado),
             Arg.Any<CancellationToken>());
         await _canalWhatsApp.Received(1).EnviarTextoAsync(ContatoWaId, OptOutPorPalavra.Confirmacao, Arg.Any<CancellationToken>());
-        await _queueService.DidNotReceiveWithAnyArgs().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, default(ProcessarTurnoAgenteJob)!);
+        _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
     }
 
     [Fact]
@@ -1351,56 +911,14 @@ public class ProcessarEventoWhatsAppUseCaseTests
     [InlineData("system", "\"system\":{\"body\":\"Cliente trocou de número\",\"type\":\"user_changed_number\"}")]
     public async Task ReacaoSemSuporteOuSistemaGravaSemAcionarAgente(string tipo, string conteudoJson)
     {
-        // Issue 1285: o LLM respondia a um emoji. Fica gravado para a dona ver, sem turno do agente
-        // e sem saudação ("já te respondo") que nada viria cumprir.
+        // Issue 1285: o LLM respondia a um emoji. Fica gravado para a dona ver, sem saudação ("já te respondo") que nada viria cumprir.
         await _useCase.ExecuteAsync(PayloadTipo($"wamid.{tipo}", tipo, conteudoJson));
 
         await _conversaRepository.Received(1).AddMensagemAsync(
             Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Entrada && m.TipoConteudo == TipoConteudoMensagem.Outro),
             Arg.Any<CancellationToken>());
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+        _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
         await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-    }
-
-    // #2869: figurinha e vídeo sem legenda não trazem nada que o agente leia; o turno seria respondido no escuro.
-    [Fact]
-    public async Task FigurinhaNaoEnfileiraTurnoDoAgente()
-    {
-        await _useCase.ExecuteAsync(PayloadTipo("wamid.figurinha", "sticker",
-            "\"sticker\":{\"id\":\"media-figurinha\",\"mime_type\":\"image/webp\"}"));
-
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    [Fact]
-    public async Task VideoSemLegendaNaoEnfileiraTurnoDoAgente()
-    {
-        await _useCase.ExecuteAsync(PayloadTipo("wamid.video", "video",
-            "\"video\":{\"id\":\"media-video\",\"mime_type\":\"video/mp4\"}"));
-
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    [Fact]
-    public async Task VideoComLegendaEnfileiraTurnoDoAgente()
-    {
-        await _useCase.ExecuteAsync(PayloadTipo("wamid.video.legenda", "video",
-            "\"video\":{\"id\":\"media-video\",\"mime_type\":\"video/mp4\",\"caption\":\"olha o defeito\"}"));
-
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    [Fact]
-    public async Task ConversaNovaAbertaPorBotaoAcaoNaoSaudaNemPublicaConversaAberta()
-    {
-        // Issue 1285: botão "acao:" de template (ex.: avaliação) numa conversa nova saía com a
-        // saudação "já te respondo" e a automática de entrada, mas o agente nunca era enfileirado.
-        await _useCase.ExecuteAsync(PayloadBotaoAcao("wamid.botao-novo", "acao:confirmar_endereco:123"));
-
-        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-        await _publicadorEventos.DidNotReceiveWithAnyArgs().PublicarAsync<ConversaAbertaEvent>(
-            default, default!, default!, default, default!, default, default, default, default);
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
     }
 
     [Fact]
@@ -1411,6 +929,97 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _publicadorEventos.Received(1).PublicarAsync(
             _empresaId, ConversaAbertaEvent.TipoEvento, "Conversa", Arg.Any<Guid>(), Arg.Any<ConversaAbertaEvent>(),
             Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    private const string MotivoConversaNova = "conversa nova no WhatsApp";
+    private const string MotivoLojaFechada = "escreveu com a loja fechada; retome na abertura";
+
+    private Task AvisosDaConversaNova(int vezes, string trechoDoMotivo) =>
+        _notificador.Received(vezes).EnfileirarEventoAsync(
+            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeAtencaoAtendimento, _empresaId,
+            Arg.Is<string>(p => p.Contains(trechoDoMotivo)), Arg.Any<Guid>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
+
+    [Fact]
+    public async Task ConversaNovaAvisaAEquipeUmaVezSemLembreteComALojaAberta()
+    {
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.aviso1", "Oi"));
+
+        await AvisosDaConversaNova(1, MotivoConversaNova);
+        await _notificador.Received(1).EnfileirarEventoAsync(
+            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.AvisoEquipeAtencaoAtendimento, _empresaId,
+            Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>(),
+            Arg.Is<string?>(chave => chave != null && chave.Contains("conversa-nova")));
+        await _lembretes.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task ConversaNovaComALojaFechadaCriaOLembreteEAvisaUmaVezComOMotivoDaAbertura()
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 1, 30, 0, TimeSpan.Zero)); // 22:30 em São Paulo
+        Conversa? aberta = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => aberta = c), Arg.Any<CancellationToken>());
+
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.fechada1", "Oi"));
+
+        await _lembretes.Received(1).AddAsync(
+            Arg.Is<Lembrete>(l => l.Tipo == TipoLembrete.LojaFechadaRetomar && l.ConversaId == aberta!.Id
+                && l.Texto == "Fulano escreveu com a loja fechada; retome na abertura"),
+            Arg.Any<CancellationToken>());
+        await AvisosDaConversaNova(1, MotivoLojaFechada);
+        await AvisosDaConversaNova(0, MotivoConversaNova);
+    }
+
+    [Fact]
+    public async Task ConversaNovaComTelefoneCompartilhadoSoTemOAvisoDaPropriaEscalada()
+    {
+        _clienteRepository.TemTelefoneCompartilhadoAsync(_empresaId, Arg.Any<IReadOnlyList<string>>(),
+            Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.aviso-escalada", "Sou Ana"));
+
+        await AvisosDaConversaNova(0, MotivoConversaNova);
+        await AvisosDaConversaNova(1, "Telefone compartilhado");
+    }
+
+    [Theory]
+    [InlineData("reaction", "\"reaction\":{\"message_id\":\"wamid.saida\",\"emoji\":\"x\"}")]
+    [InlineData("system", "\"system\":{\"body\":\"Cliente trocou de número\",\"type\":\"user_changed_number\"}")]
+    public async Task EntradaSoDeRegistroNaoAvisaNemCriaLembrete(string tipo, string conteudoJson)
+    {
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 1, 30, 0, TimeSpan.Zero));
+
+        await _useCase.ExecuteAsync(PayloadTipo($"wamid.registro-{tipo}", tipo, conteudoJson));
+
+        _notificador.ReceivedCalls().Should().BeEmpty();
+        await _lembretes.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task ContatoDaEquipeInscritaNoAvisoNaoGeraOutroAviso()
+    {
+        // A equipe responde ao aviso pelo WhatsApp da loja: sem esta trava, a resposta viraria outro aviso (laço).
+        _equipe.EhInscritoAsync(_empresaId, ContatoWaId, Arg.Any<CancellationToken>()).Returns(true);
+
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.equipe1", "ok, vi"));
+
+        _notificador.ReceivedCalls().Should().BeEmpty();
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Entrada), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ConversaQueJaExisteNaoGeraAvisoDeConversaNova()
+    {
+        var aberta = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddHours(-1), "Ana", Guid.NewGuid());
+        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
+            .Returns(aberta);
+        _conversaRepository.DevolverAberta(aberta);
+        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 1, 30, 0, TimeSpan.Zero));
+
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.existente1", "Oi de novo"));
+
+        _notificador.ReceivedCalls().Should().BeEmpty();
+        await _lembretes.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
     [Fact]
@@ -1436,316 +1045,67 @@ public class ProcessarEventoWhatsAppUseCaseTests
         mensagem.ProximoReenvioEm.Should().Be(agendado);
     }
 
-    [Fact]
-    public async Task FalhaNaAcaoDeBotaoDescartaAlteracoesPendentes()
+    // S24: cliente bloqueado: a conversa nasce com a equipe, com nota interna e o aviso da escalada. Sem o aviso de
+    // "contato novo" e, com a loja fechada, sem o lembrete de retomada.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PrimeiraMensagemDeClienteBloqueadoSoEscala_SemAvisoDeContatoNovoNemLembrete(bool lojaFechada)
     {
-        // #1787: a ação pela metade não pode entrar no commit da próxima mensagem do lote.
-        _conversaRepository.AddMensagemAsync(Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema), Arg.Any<CancellationToken>())
-            .Returns<Task>(_ => throw new InvalidOperationException("banco caiu"));
-
-        await _useCase.ExecuteAsync(PayloadBotaoAcao("wamid.botao-falha", "acao:confirmar_endereco:123"));
-
-        _unitOfWork.Received().DescartarAlteracoesPendentes();
-    }
-
-    // ── #2885 (S75): saudação solta sem modelo ─────────────────────────────────────────────────────────────
-
-    private readonly EasyStock.Application.Ports.Output.Persistence.Atendimento.ITurnoAgenteRepository _turnos =
-        Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.ITurnoAgenteRepository>();
-    private readonly List<Mensagem> _historicoSemIa = [];
-
-    private RespostaSemIa CriarRespostaSemIa()
-    {
-        // Assistente ligado na loja: com ele desligado a loja barra e nenhuma saudação dispensa o modelo.
-        var configuracao = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
-        configuracao.Ativo = true;
-        _configuracaoRepository.GetByEmpresaIdAsync(_empresaId).Returns(configuracao);
-        var llm =Substitute.For<EasyStock.Application.Ports.Output.Ai.IAgenteLlmClient>();
-        llm.Disponivel.Returns(true); llm.DisponivelAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
-        return new RespostaSemIa(_regrasAutomaticas, _configuracaoRepository, _conversaRepository, _clienteRepository, _turnos,
-            llm, new ResolvedorCanal([_canalWhatsApp]), _unitOfWork, NullLogger<RespostaSemIa>.Instance,
-            Microsoft.Extensions.Options.Options.Create(new LimiteRespostasAgenteOptions()), null,
-            new EnvioCardapioConversaService(_storefrontRepository,
-                new LinkCardapioConversaService(new LinkCardapioConversaServiceTests.RepositorioEmMemoria(),
-                    new SaudacaoAtendimento(_storefrontRepository, new ConfigurationBuilder().Build())),
-                _cloudClient, _conversaRepository));
-    }
-
-    /// <summary>#3449 (S77): mensagem mista grava o cardápio como Sistema, para a entrada seguir pendente ao modelo.</summary>
-    [Fact]
-    public async Task PedidoDeCardapioEmMensagemMistaGravaSistemaEAEntradaFicaPendente()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa())
-            .ExecuteAsync(PayloadTextoAgora("wamid.cardapio-autor", "oi, manda o cardápio e quanto é a entrega?"));
-
-        await _conversaRepository.Received(1).AddMensagemAsync(Arg.Is<Mensagem>(m =>
-            m.Direcao == DirecaoMensagem.Saida && m.Autor == AutorMensagem.Sistema && (m.Texto ?? "").Contains("Escolha os itens")),
-            Arg.Any<CancellationToken>());
-        await _conversaRepository.DidNotReceive().AddMensagemAsync(Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Agente),
-            Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    /// <summary>#3449 (S77): com o Assistente desligado na loja, o pedido não manda o cardápio e o modelo segue.</summary>
-    [Fact]
-    public async Task PedidoDeCardapioComAssistenteDesligadoNaoManda()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        var respostaSemIa = CriarRespostaSemIa();
-        var desligado = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
-        desligado.Ativo = false;
-        _configuracaoRepository.GetByEmpresaIdAsync(_empresaId).Returns(desligado);
-
-        await CriarUseCase(respostaSemIa: respostaSemIa).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-desligado", "manda o cardápio"));
-
-        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    /// <summary>#3449 (S77): conversa assumida pela equipe não recebe o cardápio automático.</summary>
-    [Fact]
-    public async Task PedidoDeCardapioEmConversaAssumidaPelaEquipeNaoManda()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        var assumida = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddHours(-2), "Ana", Guid.NewGuid());
-        assumida.Assumir(DateTime.UtcNow.AddHours(-1), Guid.NewGuid());
-        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
-            .Returns(assumida);
-        _conversaRepository.DevolverAberta(assumida);
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-humano", "manda o cardápio"));
-
-        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-    }
-
-    /// <summary>#3449 (S77): "sair" é opt-out, não pedido de cardápio; quem revoga o marketing não recebe o cardápio automático.</summary>
-    [Fact]
-    public async Task SairNaoDisparaOCardapio()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-sair", "sair"));
-
-        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-    }
-
-    /// <summary>#2004: com a automática de primeiro contato ligada, ela fala no lugar do cardápio; o modelo segue.</summary>
-    [Fact]
-    public async Task PedidoDeCardapioComAAutomaticaDePrimeiroContatoCedeAELaEOModeloSegue()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        LigarAutomatica(GatilhoAutomacao.PrimeiroContato);
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-automatica", "manda o cardápio"));
-
-        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    /// <summary>#3449 (S77): falha ao enviar o cardápio não é gravada como enviada; a mensagem segue para o modelo.</summary>
-    [Fact]
-    public async Task FalhaAoEnviarOCardapioNaoGravaEnvioESegueParaOModelo()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns<EnvioWhatsAppResult>(_ => throw new InvalidOperationException("canal fora do ar"));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-falha", "manda o cardápio"));
-
-        await _conversaRepository.DidNotReceive().AddMensagemAsync(Arg.Is<Mensagem>(m => (m.Texto ?? "").Contains("Escolha os itens")),
-            Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    /// <summary>#3449 (S77): com o Assistente desligado o cardápio não sai; a saudação mantém a frase de espera.</summary>
-    [Fact]
-    public async Task PedidoDeCardapioComAssistenteDesligadoMantemFraseDeEsperaNaSaudacao()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        var respostaSemIa = CriarRespostaSemIa();
-        var desligado = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
-        desligado.Ativo = false;
-        desligado.FraseEspera = "Já te respondo com calma.";
-        _configuracaoRepository.GetByEmpresaIdAsync(_empresaId).Returns(desligado);
-
-        await CriarUseCase(respostaSemIa: respostaSemIa).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-desligado-oi", "oi, manda o cardápio"));
-
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Já te respondo com calma.")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-    }
-
-    /// <summary>#3449 (S77): "oi, manda o cardápio" dispensa o modelo, então a saudação sai sem a frase de espera.</summary>
-    [Fact]
-    public async Task PrimeiroContatoComOiEPedidoDeCardapioSaiSemFraseDeEspera()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
+        if (lojaFechada) _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 1, 30, 0, TimeSpan.Zero)); // 22:30 em São Paulo
+        var bloqueado = ClienteEntity.Criar(_empresaId, "Maria Silva");
+        bloqueado.Bloquear("golpe do Pix", DateTime.UtcNow.AddDays(-1));
         _clienteStorefrontRepository
             .GetByTelefoneHashAsync(_empresaId, ClienteOtp.CalcularTelefoneHash("+" + ContatoWaId), Arg.Any<CancellationToken>())
-            .Returns(ClienteEntity.Criar(_empresaId, "Maria Silva"));
+            .Returns(bloqueado);
+        Conversa? conversaAberta = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversaAberta = c), Arg.Any<CancellationToken>());
 
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa())
-            .ExecuteAsync(PayloadTextoAgora("wamid.cardapio-oi", "oi, manda o cardápio"));
-
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Maria") && !t.Contains(ConfiguracaoAtendimento.FraseEsperaPadrao)),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    /// <summary>#3449 (S77): o pedido de cardápio sai pelo código com o link; dentro do expediente, sem o modelo quando é só o pedido.</summary>
-    [Fact]
-    public async Task PedidoDeCardapioSoMandaAComandaEDispensaOModelo()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-so", "manda o cardápio"));
-
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    /// <summary>#3449 (S77): pedido misto manda o cardápio e segue para o modelo.</summary>
-    [Fact]
-    public async Task PedidoDeCardapioEmMensagemMistaManda_MasSegueParaOModelo()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 15, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa())
-            .ExecuteAsync(PayloadTextoAgora("wamid.cardapio-misto", "oi, manda o cardápio e quanto é a entrega?"));
-
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    /// <summary>#3449 (S77): fora do expediente o cardápio não sai; o turno do modelo segue como hoje.</summary>
-    [Fact]
-    public async Task PedidoDeCardapioForaDoExpedienteNaoManda()
-    {
-        _relogio.SetUtcNow(new DateTimeOffset(2026, 10, 9, 3, 0, 0, TimeSpan.Zero));
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.cardapio-madrugada", "manda o cardápio"));
-
-        await _cloudClient.DidNotReceive().EnviarTextoAsync(ContatoWaId, Arg.Is<string>(t => t.Contains("Escolha os itens")),
-            Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-    }
-
-    [Fact]
-    public async Task ConversaNovaComOiEAutomaticaDesligada_SaudacaoSemFraseDeEsperaESemModelo()
-    {
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        var padrao = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
-        string? enviado = null;
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Do<string>(t => enviado = t), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(new EnvioWhatsAppResult("wamid.saudacao-sem-ia"));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.sem-ia-off", "Oi"));
-
-        enviado.Should().StartWith("Olá, ").And.Contain("Seja bem-vindo! Em que posso te ajudar?").And.NotContain(padrao.FraseEspera);
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        await _turnos.Received(1).AddAsync(Arg.Is<TurnoAgente>(t => t.Desfecho == DesfechoTurnoAgente.SemIa), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ConversaNovaComOiEAutomaticaLigada_TurnoVaiParaOAgenteSemRegistroSemIa()
-    {
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        LigarAutomatica(GatilhoAutomacao.PrimeiroContato);
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.sem-ia-on", "Oi"));
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.bloqueado", "Oi"));
 
         await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        await _turnos.DidNotReceive().AddAsync(Arg.Any<TurnoAgente>(), Arg.Any<CancellationToken>());
+        conversaAberta!.Situacao.Should().Be(SituacaoConversa.Assumida);
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.ExternoId == null
+                                  && m.Texto!.Contains("cliente bloqueado: golpe do Pix")),
+            Arg.Any<CancellationToken>());
+        await _notificador.Received(1).EnfileirarEventoAsync(
+            EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao.ConversaEscalada, _empresaId,
+            Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
+        await AvisosDaConversaNova(0, MotivoConversaNova);
+        await AvisosDaConversaNova(0, MotivoLojaFechada);
+        await _lembretes.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _unitOfWork.Received(1).CommitAsync();
+    }
+
+    // #2280: a Meta desiste da requisição enquanto a entrada grava. A reentrega acha a mensagem e não refaz os efeitos,
+    // então o "processado" e o aviso ao console não podem depender do token da requisição.
+    [Fact]
+    public async Task RequisicaoCanceladaDepoisDeGravarAindaMarcaProcessadoEAvisaOConsole()
+    {
+        using var requisicao = new CancellationTokenSource();
+        _conversaRepository.AddMensagemAsync(Arg.Any<Mensagem>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { requisicao.Cancel(); return Task.CompletedTask; });
+        _webhookRecebidoRepository.MarcarProcessadoAsync(Arg.Any<Guid>(), Arg.Any<bool>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(ci => { ci.ArgAt<CancellationToken>(3).ThrowIfCancellationRequested(); return Task.CompletedTask; });
+        _eventPublisher.PublicarAsync(Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .Returns(ci => { ci.ArgAt<CancellationToken>(3).ThrowIfCancellationRequested(); return Task.CompletedTask; });
+
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.cancelada1", "Oi, tudo bem?"), requisicao.Token);
+
+        await _webhookRecebidoRepository.Received(1).MarcarProcessadoAsync(
+            Arg.Any<Guid>(), sucesso: true, Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        // O catch dos efeitos engole a exceção do publicador; só o token recebido prova que ele não veio cancelado.
+        await _eventPublisher.Received(1).PublicarAsync("conversa.mensagem_recebida", _empresaId, Arg.Any<object>(),
+            Arg.Is<CancellationToken>(t => !t.IsCancellationRequested));
     }
 
     [Fact]
-    public async Task ConversaNovaComPerguntaDeVerdade_SegueParaOAgenteComAFraseDeEspera()
+    public async Task PrimeiraMensagemDeDesconhecidoCriaOLeadSemResponderAoCliente()
     {
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        var padrao = ConfiguracaoAtendimento.CriarPadrao(_empresaId);
-        string? enviado = null;
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Do<string>(t => enviado = t), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(new EnvioWhatsAppResult("wamid.saudacao-pedido"));
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.lead", "Oi"));
 
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.sem-ia-pedido", "Oi, quero 2 bolos"));
-
-        enviado.Should().NotContain(padrao.FraseEspera);
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        await _turnos.DidNotReceive().AddAsync(Arg.Any<TurnoAgente>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ConversaParadaComOiERegraLigada_RespondeSemModeloENaoEnfileiraOAgente()
-    {
-        var conversa = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddHours(-1), "Ana Souza");
-        conversa.RegistrarEntrada(DateTime.UtcNow.AddMinutes(-5));
-        _historicoSemIa.Clear();
-        _conversaRepository.ObterAbertaPorContatoComLockAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
-            .Returns(conversa);
-        _conversaRepository.ObterPorIdComLockAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
-        _conversaRepository.AddMensagemAsync(Arg.Do<Mensagem>(m => _historicoSemIa.Add(m)), Arg.Any<CancellationToken>())
-            .Returns(Task.CompletedTask);
-        _conversaRepository.ObterComMensagensAsync(_empresaId, conversa.Id, Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(_ => new ConversaComMensagens(conversa, _historicoSemIa.ToList()));
-        _regrasAutomaticas.ObterPorGatilhoAsync(_empresaId, GatilhoAutomacao.SaudacaoSolta, Arg.Any<CancellationToken>())
-            .Returns(RegraAutomatica.Criar(_empresaId, GatilhoAutomacao.SaudacaoSolta, "Oi! Como posso te ajudar?", ligada: true, DateTime.UtcNow));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.parada-oi", "Oi"));
-
-        await _canalWhatsApp.Received(1).EnviarTextoAsync(ContatoWaId, "Oi! Como posso te ajudar?", Arg.Any<CancellationToken>());
-        await _queueService.DidNotReceive().EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        await _turnos.Received(1).AddAsync(Arg.Is<TurnoAgente>(t => t.Desfecho == DesfechoTurnoAgente.SemIa), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ConversaNovaComOiEAutomaticaDesligadaEEnvioFalha_TurnoVaiParaOAgenteSemRegistroSemIa()
-    {
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns<Task<EnvioWhatsAppResult>>(_ => throw new HttpRequestException("canal indisponível"));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.sem-ia-falha", "Oi"));
-
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
-        await _turnos.DidNotReceive().AddAsync(Arg.Any<TurnoAgente>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ConversaNovaComOiEFalhaAoDecidirOModelo_SaudacaoSaiEOTurnoVaiParaOAgente()
-    {
-        _expedientes.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(ExpedienteLoja.CriarPadrao(_empresaId));
-        _cloudClient.EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
-            .Returns(new EnvioWhatsAppResult("wamid.saudacao-decisao"));
-        _conversaRepository.ContarRespostasDoAgenteDesdeAsync(_empresaId, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
-            .Returns<Task<int>>(_ => throw new InvalidOperationException("banco caiu"));
-
-        await CriarUseCase(respostaSemIa: CriarRespostaSemIa()).ExecuteAsync(PayloadTextoAgora("wamid.sem-ia-decisao", "Oi"));
-
-        await _cloudClient.Received(1).EnviarTextoAsync(ContatoWaId, Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
-        await _queueService.Received(1).EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, Arg.Any<ProcessarTurnoAgenteJob>());
+        await _clienteRepository.Received(1).AddAsync(Arg.Is<ClienteEntity>(c => c.Nome == "Fulano" && c.OrderCount == 0));
+        await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
     }
 }

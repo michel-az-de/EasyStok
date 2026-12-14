@@ -37,9 +37,7 @@ registerHooks({
   },
 })
 const { SelecaoCompartilhada, ConfirmacaoPedidoCompartilhado } = await import('../src/features/ficha-cliente/ComandaDoCliente.jsx')
-const { ConsultaTransporte } = await import('../src/features/ficha-cliente/BlocoFreteApi.jsx')
 const { ContextoRascunhosDosAjustes } = await import('../src/aplicacao/rascunhosDosAjustes.js')
-const { ContextoAcessoModulos } = await import('../src/aplicacao/acessoModulos.jsx')
 const { ContextoAcoes } = await import('../src/aplicacao/contextos.js')
 const comanda = {
   linkId: 'link-a', revisao: 4, podeEditar: true, ajudaSolicitada: true, totalPrevisto: 38,
@@ -100,13 +98,6 @@ provar('entrega completa recolhe campos; horário ou frete pendentes mantêm os 
 provar('pedido persistido não oferece encaminhamento pré-confirmação', () => {
   const html = renderizar({ podeEditar: false, pedido: { total: 38, alocado: 38 } })
   assert.doesNotMatch(html, /Combinar entrega dos itens|Confirmar frete combinado/)
-})
-// #1891: a consulta à Lalamove está congelada (dominio/congelados.js); o bloco não renderiza nada,
-// com ou sem permissão em Entregas. Ao descongelar, volta a orientar o registro da corrida na viagem.
-provar('consulta de transporte congelada não renderiza, com ou sem acesso a Entregas', () => {
-  const render = permite => renderToStaticMarkup(createElement(ContextoAcessoModulos.Provider, { value: { permite: () => permite } }, createElement(ConsultaTransporte)))
-  assert.equal(render(true), '')
-  assert.equal(render(false), '')
 })
 provar('seleção sem janela mostra a criação bloqueada com requisito explícito', () => {
   const html = renderizar({ freteCombinado: 0 })

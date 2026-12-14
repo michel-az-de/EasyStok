@@ -35,16 +35,16 @@
 .pratos li { display: grid; gap: 1px; padding: var(--e-2) var(--e-3); border-radius: var(--r-2); background: var(--elevado); }
 .pratos small { color: var(--tinta-2); font-size: var(--t-apoio); }
 .vazio { margin: 0; color: var(--tinta); font-size: var(--t-corpo); }
-.assistente { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
-.quem { display: inline-flex; align-items: center; gap: var(--e-2); font-weight: 600; font-size: var(--t-apoio); }
-.resposta:empty { display: none; }
-.resposta { display: grid; gap: var(--e-2); padding: var(--e-3); border: 1px solid var(--linha-media); border-radius: var(--r-2); background: var(--elevado); }
-.resposta p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-.respostaAcoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--e-1) var(--e-2); }
-.respostaAcoes small { flex: 1 1 160px; color: var(--tinta); font-size: var(--t-apoio); }
-.erro { margin: 0; color: var(--erro); font-size: var(--t-apoio); }
-.assistente button[aria-pressed='true'] { border: 1px solid var(--marca, var(--tinta)); font-weight: 600; }
-@media (max-width: 899px) { .assistente > button, .respostaAcoes > button { min-height: var(--toque); } }
+
+
+
+
+
+
+
+
+
+
 @media (max-width: 599px) {
   .painel { padding: var(--e-3); }
   .leitura { grid-template-columns: minmax(0, 1fr); }

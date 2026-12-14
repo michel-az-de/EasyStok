@@ -1,4 +1,8 @@
+using EasyStock.Api.BackgroundServices;
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Pagamentos;
+using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Concurrency;
@@ -104,6 +108,61 @@ public sealed class JobsEmDoisHostsIntegrationTests(PostgreSqlDatabaseFixture fi
         logger.ReceivedCalls().Should().NotBeEmpty("com a trava livre a rodada roda e registra o resultado");
     }
 
+    [SkippableFact]
+    public async Task CobrancasVencidas_ComATravaDoOutroHost_PulaARodada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var cobrancas = Substitute.For<ICobrancaPedidoRepository>();
+        cobrancas.ListarPendentesVencidasAsync(default, default, default, default).ReturnsForAnyArgs([]);
+        await using var provider = BuildProvider(fixture.ConnectionString, s => ComCobrancas(s, cobrancas));
+        var job = new CobrancaPedidoJob(provider, TimeProvider.System, Substitute.For<ILogger<CobrancaPedidoJob>>());
+
+        await using (await DeterTravaAsync(CobrancaPedidoJob.LockKeyJob))
+            await job.RodadaAsync(CancellationToken.None);
+
+        cobrancas.ReceivedCalls().Should().BeEmpty("o outro host está na rodada");
+
+        await job.RodadaAsync(CancellationToken.None);
+
+        await cobrancas.ReceivedWithAnyArgs(1).ListarPendentesVencidasAsync(default, default, default, default);
+    }
+
+    [SkippableFact]
+    public async Task CobrancasVencidas_CanceladaNoMeio_SoltaATravaParaOOutroHost()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        using var parada = new CancellationTokenSource();
+        var cobrancas = Substitute.For<ICobrancaPedidoRepository>();
+        cobrancas.ExisteAguardandoCredencialAsync(default).ReturnsForAnyArgs<Task<bool>>(_ =>
+        {
+            parada.Cancel();
+            throw new OperationCanceledException(parada.Token);
+        });
+        await using var provider = BuildProvider(fixture.ConnectionString, s => ComCobrancas(s, cobrancas));
+        var job = new CobrancaPedidoJob(provider, TimeProvider.System, Substitute.For<ILogger<CobrancaPedidoJob>>());
+
+        var rodada = () => job.RodadaAsync(parada.Token);
+
+        await rodada.Should().ThrowAsync<OperationCanceledException>();
+        (await OutroHostConsegueATravaAsync(CobrancaPedidoJob.LockKeyJob)).Should().BeTrue("parar no meio da rodada não deixa a trava presa");
+    }
+
+    private static void ComCobrancas(IServiceCollection servicos, ICobrancaPedidoRepository cobrancas)
+    {
+        servicos.AddScoped(_ => cobrancas);
+        servicos.AddSingleton(Substitute.For<IMercadoPagoClient>());
+        servicos.AddScoped<RetomarCobrancasAguardandoCredencialUseCase>();
+    }
+
+    private async Task<bool> OutroHostConsegueATravaAsync(long chave)
+    {
+        await using var conexao = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { Pooling = false }.ConnectionString);
+        await conexao.OpenAsync();
+        await using var cmd = new NpgsqlCommand("SELECT pg_try_advisory_lock(@k)", conexao);
+        cmd.Parameters.AddWithValue("k", chave);
+        return (bool)(await cmd.ExecuteScalarAsync())!;
+    }
+
     /// <summary>
     /// Outra sessão segurando a trava, como o outro host no meio da rodada. Sem pool, para a trava não ficar
     /// presa numa conexão ociosa.
@@ -149,7 +208,7 @@ public sealed class JobsEmDoisHostsIntegrationTests(PostgreSqlDatabaseFixture fi
         return await db.Set<EntityAlteracao>().IgnoreQueryFilters().AnyAsync(a => a.Id == alteracaoId);
     }
 
-    private static ServiceProvider BuildProvider(string connectionString)
+    private static ServiceProvider BuildProvider(string connectionString, Action<IServiceCollection>? trocar = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection([]).Build();
         var services = new ServiceCollection();
@@ -160,6 +219,7 @@ public sealed class JobsEmDoisHostsIntegrationTests(PostgreSqlDatabaseFixture fi
         services.AddSingleton(Substitute.For<ICurrentUserAccessor>()); // sem JWT, como no job
         services.AddSingleton(Substitute.For<ICacheService>());
         services.AddEasyStockPostgreInfrastructure(connectionString, config);
+        trocar?.Invoke(services);
         return services.BuildServiceProvider();
     }
 }

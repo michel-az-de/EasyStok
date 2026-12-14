@@ -5,10 +5,9 @@ import { Modal } from '../../componentes/Modal'
 import { EscolhaJanelaPedido } from '../../componentes/EscolhaJanelaPedido'
 import { useReagendamentoPedido } from '../../aplicacao/useReagendamentoPedido'
 import {
-  faixaParaCliente, motivoDoBloqueio, ocupacaoDeHoje, proximaLivre, rotuloDaOcupacao,
+  motivoDoBloqueio, ocupacaoDeHoje, proximaLivre, rotuloDaOcupacao,
 } from '../../dominio/entrega'
 import css from './dashboard.module.css'
-import { textoAvisoDeAgendamento } from '../../aplicacao/acoes/entregas'
 
 export function ModalAlterarAgendamentoApi({ pedidoId, nome, aoFechar, aoAlterado }) {
   const campos = useReagendamentoPedido(pedidoId, null, aoAlterado)
@@ -28,12 +27,7 @@ export function ModalAlterarAgendamento({
   conversa, conversas, janelas, agora, cardapio, aoFechar, aoAlterar,
 }) {
   const [escolhida, setEscolhida] = useState(conversa.pedido.janela)
-  const [avisar, setAvisar] = useState(true)
   const ocupacoes = ocupacaoDeHoje(janelas, conversas, agora, conversa.pedido.janela, cardapio)
-  const faixaBruta = ocupacoes.find((o) => o.id === escolhida)?.faixa ?? ''
-  // RN-06 e RN-22 (US-028): o aviso de reagendamento é prazo prometido ao
-  // cliente, então passa pelo respiro, ponto único em dominio/entrega.js.
-  const faixaEscolhida = faixaBruta ? faixaParaCliente(faixaBruta, agora) : ''
 
   return (
     <Modal
@@ -41,7 +35,7 @@ export function ModalAlterarAgendamento({
       aoFechar={aoFechar}
       rodape={(
         <>
-          <Botao variante="primario" disabled={escolhida === conversa.pedido.janela} onClick={() => aoAlterar(escolhida, avisar, textoAvisoDeAgendamento(faixaEscolhida))}>
+          <Botao variante="primario" disabled={escolhida === conversa.pedido.janela} onClick={() => aoAlterar(escolhida)}>
             Alterar
           </Botao>
           <Botao variante="texto" onClick={aoFechar}>Voltar</Botao>
@@ -74,10 +68,7 @@ export function ModalAlterarAgendamento({
       </ul>
 
       {escolhida !== conversa.pedido.janela && (
-        <label className={css.previaAviso}>
-          <input type="checkbox" checked={avisar} onChange={(e) => setAvisar(e.target.checked)} />
-          <span>Avisar {conversa.nome}: "{textoAvisoDeAgendamento(faixaEscolhida)}"</span>
-        </label>
+        <p>Depois de alterar, avise {conversa.nome} pela conversa.</p>
       )}
     </Modal>
   )

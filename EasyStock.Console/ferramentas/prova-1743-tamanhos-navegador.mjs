@@ -71,9 +71,9 @@ page.setDefaultTimeout(10000)
 // #2814: abrir e recarregar a página dependem do Vite e da máquina, não do que a prova confere. Com a máquina
 // carregada, o goto passava de 10 s. Só a navegação ganha folga; as esperas da tela seguem em 10 s.
 page.setDefaultNavigationTimeout(60000)
-// #2437: abrir a conversa marca como lida e pede a sugestão da Assistente; nenhuma das duas mexe no pedido.
-// #2814: essas duas saem quando o aplicativo quer, então a prova conta só as escritas que mudam o pedido.
-const escritaNoPedido = c => c.metodo !== 'GET' && !c.path.endsWith('/marcar-lida') && !c.path.endsWith('/sugestao')
+// #2437: abrir a conversa marca como lida; isso não mexe no pedido.
+// #2814: a marcação sai quando o aplicativo quer, então a prova conta só as escritas que mudam o pedido.
+const escritaNoPedido = c => c.metodo !== 'GET' && !c.path.endsWith('/marcar-lida')
 // #2437: no celular a aba "Pedido" virou "Cliente", e a comanda é um resumo que se abre em "Revisar comanda".
 const recolherPedido = async () => { // a comanda aberta fica sobre o cardápio e é lembrada entre recargas
   const recolher = page.getByRole('button', { name: /^Recolher Comanda/ })

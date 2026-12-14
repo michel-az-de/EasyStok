@@ -96,11 +96,7 @@ confere('L8  hora neutra; alerta só com o prazo estourado', () => {
   assert.match(regra('.topo time.horaAtrasada'), /color:\s*var\(--alerta\)/)
 })
 
-confere('L9  chip curto do motivo, sem a frase do automático', () => {
-  const origem = origemDaPassagem({ origem: 'agente', motivo: 'Restrição alimentar, o automático não responde isso', em: '2026-11-04T14:05:00Z' })
-  assert.equal(origem.chip, 'Restrição alimentar')
-  assert.match(origem.longo, /não soube responder/, 'a frase inteira continua para a conversa')
-  assert.equal(origemDaPassagem({ origem: 'agente', motivo: 'Endereço pendente' }).chip, 'Endereço pendente')
+confere('L9  o cartão usa o chip curto da origem', () => {
   assert.match(jsxCartao, /origem\?\.chip/)
 })
 

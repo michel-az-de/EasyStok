@@ -50,21 +50,6 @@ confere('avatar e chip seguem em pílula', () => {
   assert.match(fonte('componentes/Chip.module.css'), /border-radius:\s*var\(--r-pilula\)/)
 })
 
-confere('contadores, pontos, chips, selos e tags dos módulos em pílula', () => {
-  const pilulas = [
-    ['features/caixa-de-entrada/caixa.module.css', ['.pontoOrdem', '.chipFiltro', '.pontoPrecisa']],
-    ['features/cozinha/cozinha.module.css', ['.pontoVivo']],
-    ['features/ficha-cliente/cliente.module.css', ['.seloCaptado', '.seloPontos', '.seloInformado']],
-    ['features/ficha-cliente/ficha.module.css', ['.tagsCliente li']],
-    ['features/lembretes/lembretes.module.css', ['.ponto', 'button.pilula']],
-  ]
-  for (const [arquivo, seletores] of pilulas) {
-    const css = fonte(arquivo)
-    for (const seletor of seletores) {
-      assert.match(regra(css, seletor), /border-radius:\s*var\(--r-pilula\)/, `${arquivo} ${seletor}`)
-    }
-  }
-})
 
 confere('painel móvel flutuante usa o raio de painel', () => {
   assert.match(regra(fonte('componentes/PainelMovel.module.css'), '.painel'), /border-radius:\s*var\(--r-3\)/)
@@ -74,11 +59,6 @@ confere('ponto de aviso do aparelho é redondo', () => {
   assert.match(regra(fonte('features/notificacoes/notificacoes.module.css'), '.pontoAparelho'), /border-radius:\s*var\(--r-pilula\)/)
 })
 
-confere('bolinhas e botão do interruptor são redondos', () => {
-  assert.match(regra(fonte('features/automacoes/automacoes.module.css'), ".chave input[type='checkbox']::after"), /border-radius:\s*var\(--r-pilula\)/, 'botão do interruptor')
-  assert.match(regra(fonte('features/cozinha/cozinha.module.css'), '.marcaEtapa'), /border-radius:\s*var\(--r-pilula\)/, 'marca da etapa')
-  assert.match(regra(atendimento, '.sistema'), /border-radius:\s*var\(--r-pilula\)/, 'aviso do sistema é pílula central')
-})
 
 confere('cartão da comanda e gaveta da ficha arredondados', () => {
   assert.match(regra(fonte('features/ficha-cliente/comanda.module.css'), '.comanda, .papelSelecao'), /border-radius:\s*var\(--r-2\)/, 'comanda')

@@ -15,7 +15,7 @@
 //      chega pelo CONFIRMAR_PAGAMENTO; maquininha e vale andam a esteira; a
 //      conversa só sobe para "Precisa de você" quando há observação.
 //
-// Mesmo gancho de `prova-r11-atendimento.mjs`: o código de `src/` importa sem
+// Mesmo gancho de `prova-r11-cozinha.mjs`: o código de `src/` importa sem
 // extensão (o Vite resolve, o Node puro não).
 //
 // Roda com: node ferramentas/prova-r12-cardapio-cliente.mjs
@@ -36,8 +36,7 @@ const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const acao = await import('../src/aplicacao/acoes.js')
 const link = await import('../src/dominio/cardapioLink.js')
 const { fotoDoPrato } = await import('../src/dominio/arteCardapio.js')
-const { precisaDeVoce } = await import('../src/dominio/automatico.js')
-const { REGRAS_PADRAO } = await import('../src/dominio/automacao.js')
+const { precisaDeVoce } = await import('../src/dominio/atencao.js')
 const {
   CARDAPIO, CANAIS, JANELAS_ENTREGA, LINHAS_PRODUTO, MEIOS_DE_PAGAMENTO, PREFIXOS_CEP_ATENDIDOS,
 } = await import('../src/infra/catalogo.js')
@@ -141,7 +140,7 @@ const clienteDoWhatsApp = {
   cliente: { desde: '2025', endereco: null, telefone: '(11) 90000-0000', pedidos: 3, tags: [], notas: [] },
 }
 let estado = estadoInicial({
-  conversas: [clienteDoWhatsApp], catalogo, regras: REGRAS_PADRAO, modoAgente: 'sugerir', lojaAberta: true,
+  conversas: [clienteDoWhatsApp], catalogo, lojaAberta: true,
 })
 const conversa = () => estado.conversas.find((c) => c.id === 'c-norma')
 
@@ -212,7 +211,7 @@ confere('reducer: "Simular pagamento" da página dá baixa pelo CONFIRMAR_PAGAME
 })
 
 const sergio = { ...clienteDoWhatsApp, id: 'c-sergio', cadastroId: 'c-sergio', nome: 'Sérgio Prado', passagem: null }
-estado = reducer(estado, { tipo: acao.SIMULAR_CONVERSA, conversa: sergio })
+estado = { ...estado, conversas: [...estado.conversas, sergio] }
 const conversaSergio = () => estado.conversas.find((c) => c.id === 'c-sergio')
 enviarPedido('c-sergio', '2026-0302', [{ sku: 'PAP-RAG', qtd: 1, obs: '', acrescimo: false, entrouEm: null }], 'maquininha')
 

@@ -43,8 +43,7 @@ const agoraRef = { current: Date.now() }
 const estadoRef = { current: { conversas: [] } }
 const despachar = () => {}
 const locais = criarAcoes({
-  despachar, agoraRef, estadoRef, pendentes: { current: [] },
-  consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {},
+  despachar, agoraRef, estadoRef, pendentes: { current: [] }, pedirNotificacaoDoNavegador: async () => {},
 })
 const api = comApi(locais, { despachar, agoraRef, estadoRef })
 const ROTA = '/api/atendimento/conversas/c1/link-cardapio'
@@ -124,17 +123,6 @@ await caso('conversa encerrada: nada sai e nada é gerado', () => {
   const s = situacao({ url: URL_VIGENTE, podeReenviar: false, motivo: 'conversa_encerrada' })
   assert.deepEqual([s.encerrada, s.mesmoLink], [true, false])
   assert.match(s.aviso, /encerrada.*reabra/i)
-})
-
-await caso('a ação do assistente não promete link sempre novo e não pede novo=true', async () => {
-  const { ACOES_DO_ASSISTENTE, descreverAcaoDoAssistente, executarAcaoDoAssistente } = await import('../src/dominio/acoesDoAssistente.js')
-  const acao = { tipo: ACOES_DO_ASSISTENTE.ENVIAR_CARDAPIO }
-  assert.doesNotMatch(JSON.stringify(descreverAcaoDoAssistente(acao, 'Maria')), /nov[oa]/i)
-  const pedidos = []
-  await executarAcaoDoAssistente(acao, { id: 'c1', nome: 'Maria' }, {
-    obterLinkCardapio: async (...args) => { pedidos.push(args); return { url: URL_VIGENTE } }, enviar: async () => true,
-  })
-  assert.deepEqual(pedidos, [['c1']])
 })
 
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)

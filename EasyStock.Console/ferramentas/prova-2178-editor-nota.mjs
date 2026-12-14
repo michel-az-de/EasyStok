@@ -33,7 +33,7 @@ return <><nav><button onClick={()=>abrir('Marina')}>Nota Marina</button><button 
 function ProvaFoco(){const[nota,anotar]=useState(false);const[cliente,trocar]=useState('Marina');const[visivel,mostrar]=useState(true);const[mobile,celular]=useState(true);const[campo,escrever]=useState('Mensagem pública preservada');const agora=Date.now();const noop=()=>{};
 const conversa={id:cliente,nome:cliente,canal:'WhatsApp',estado:'Aberto',conta:'cliente',cliente:{tags:[],notas:[],pedidos:1},pedido:null,passagem:null,mensagens:[{id:'m1',dir:'in',texto:'Bom dia!',em:new Date(agora-60000).toISOString()}],ultimaEm:new Date(agora-60000).toISOString()};
 const acoes={descarregarRascunho:({texto})=>escrever(texto),enviarMidia:noop,definirRascunho:noop,devolverAutomatico:noop,selecionar:noop,abrirEncerramento:noop,reabrir:noop,listarAtendentes:async()=>[],enviar:noop,assumirAtendimento:async()=>true};
-const estado={selecionada:conversa,visiveis:[conversa],agora,automaticoPausado:{[cliente]:true},rascunho:campo,escritaDeFora:0,fonteApi:false};const catalogo={janelas:[],canais:CANAIS,respostasProntas:[{id:'cardapio',titulo:'Cardápio',atalho:'/cardapio',texto:'Cardápio de hoje',arquivada:false}],cardapio:[],linhas:[],adicionais:[]};
+const estado={selecionada:conversa,visiveis:[conversa],agora,assumidas:{[cliente]:true},rascunho:campo,escritaDeFora:0,fonteApi:false};const catalogo={janelas:[],canais:CANAIS,respostasProntas:[{id:'cardapio',titulo:'Cardápio',atalho:'/cardapio',texto:'Cardápio de hoje',arquivada:false}],cardapio:[],linhas:[],adicionais:[]};
 return <ContextoEstado value={estado}><ContextoAcoes value={acoes}><ContextoCatalogo value={catalogo}>
 <button onClick={()=>{trocar('Carlos');anotar(false)}}>Trocar cliente durante nota</button><button onClick={()=>mostrar(true)}>Voltar ao painel</button><button onClick={()=>{celular(false);anotar(false)}}>Modo desktop</button>
 <section hidden={!visivel} style={{display:visivel?'flex':'none',height:600,flexDirection:'column',overflow:'hidden'}}>
@@ -46,7 +46,7 @@ function ProvaCadastro(){
  window.montarCadastro=mostrar;window.trocarClienteCadastro=trocar;
  const conversa={id:cliente,clienteId:'cadastro-'+cliente,cadastroId:'cadastro-'+cliente,nome:cliente,canal:'WhatsApp',estado:'Aberto',conta:'cliente',
  cliente:{tags:[],notas:[],pedidos:0,pontos:0,telefone:'(11) 90000-0000',endereco:'Rua de teste, 100'},pedido:null,mensagens:[]};
- const estado={fonteApi:true,conversas:[conversa],historico:[],agora:Date.now(),automaticoPausado:{},fidelidade:{recompensas:[],sorteios:[],resgatesPorCadastro:{}}};
+ const estado={fonteApi:true,conversas:[conversa],historico:[],agora:Date.now(),assumidas:{},fidelidade:{recompensas:[],sorteios:[],resgatesPorCadastro:{}}};
  const acoes={salvarNota:async(id,texto)=>{window.gravacoesCadastro.push({id,texto});return new Promise(resolve=>{window.responderCadastro=resolve})},
  editarDadoCliente:async(id,campo,texto)=>{window.gravacoesCampos.push({id,campo,texto});return new Promise(resolve=>{window.responderCampo=resolve})}};
  return <ContextoRascunhosDosAjustes value={{rascunhos,definir:guardar,...gravacoes}}><ContextoEstado value={estado}><ContextoAcoes value={acoes}><ContextoCatalogo value={{canais:CANAIS,motivosBloqueio:[],prefixosCepAtendidos:[],restricoes:[]}}>
