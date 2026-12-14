@@ -35,8 +35,22 @@ public sealed class LimitePedidosAcesso(ICacheService cache)
 
         var chave = Chave(ip, balde);
         var contagem = await cache.IncrementAsync(chave);
-        if (contagem == 1) await cache.SetExpiryAsync(chave, Janela);
+        if (contagem == 1) await DefinirJanelaAsync(chave);
         return contagem <= PedidosPorJanela;
+    }
+
+    // Contador sem TTL nunca zera: se o TTL não pôde ser definido, a chave sai do cache e a falha sobe.
+    private async Task DefinirJanelaAsync(string chave)
+    {
+        try
+        {
+            await cache.SetExpiryAsync(chave, Janela);
+        }
+        catch
+        {
+            await cache.RemoveAsync(chave);
+            throw;
+        }
     }
 
     /// <summary>Conta o pedido e lança <see cref="LimitePedidosAcessoExcedidoException"/> quando o IP passou do teto.</summary>

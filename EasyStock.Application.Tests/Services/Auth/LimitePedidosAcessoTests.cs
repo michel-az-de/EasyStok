@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output;
 using EasyStock.TestHelpers;
 using EasyStock.Application.Services.Auth;
 
@@ -33,6 +34,21 @@ public class LimitePedidosAcessoTests
         _relogio.Advance(TimeSpan.FromMinutes(15) + TimeSpan.FromSeconds(1));
 
         (await _limite.TentarAsync("203.0.113.7")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task FalhaAoDefinirOTtlNaoDeixaAChaveImortal()
+    {
+        // #3761 seguranca-sessao-12: contador sem TTL bloquearia o IP (Wi-Fi da loja) para sempre.
+        var cache = Substitute.For<ICacheService>();
+        cache.IncrementAsync(Arg.Any<string>(), Arg.Any<long>()).Returns(1L);
+        cache.SetExpiryAsync(Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromException(new IOException("cache fora")));
+        var limite = new LimitePedidosAcesso(cache);
+
+        var act = () => limite.TentarAsync("203.0.113.7");
+
+        await act.Should().ThrowAsync<IOException>();
+        await cache.Received(1).RemoveAsync(LimitePedidosAcesso.Chave("203.0.113.7"));
     }
 
     [Fact]
