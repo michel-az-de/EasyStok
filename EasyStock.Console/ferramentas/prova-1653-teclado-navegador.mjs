@@ -167,7 +167,7 @@ try {
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('tab', { name: 'Cliente', exact: true }).click() // #2437: a aba Ficha virou Cliente
-  // #2437: a Ficha (agora aba Cliente) trocou os blocos sanfonados por gatilhos que abrem/fecham (Ações, Assistente, Notas).
+  // #2437: a Ficha (agora aba Cliente) trocou os blocos sanfonados por gatilhos que abrem/fecham (Ações, Notas).
   // #2734: sem nota escondida, o cabeçalho "Notas" é só título, sem aria-expanded; a altura de toque segue medida.
   // #2792: esse título é h3 (antes, botão com aria-disabled).
   const blocos = await page.locator('button[aria-expanded], [data-voltar-notas]').evaluateAll(ns => ns.filter(n => n.getClientRects().length)

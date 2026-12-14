@@ -7,7 +7,7 @@
 //   C5  baixa manual com cobrança online pendente cancela o link (na_entrega) antes do pagamento;
 //   C6  legenda da foto sem peso duplicado e sem "Foto N";
 //   C9  saldo sem valor vira "Sem saldo" (#2792), não "null porções";
-//   C11 automáticas de entrada dizem a verdade sobre a saudação; carregando/erro/vazio separados;
+//   C11 (removido: automaticas de entrada); carregando/erro/vazio separados;
 //   C12 sugestão de tag já presente some; "cliente_vip" aparece "cliente vip";
 //   C13 aviso velho some quando a ação seguinte dá certo; vitrine desligada vira texto acionável;
 //   C14 pedido novo nasce sem janela inventada;
@@ -85,7 +85,6 @@ const { pedidoDaApi } = await import('../src/infra/api/comandaApi.js')
 const cobranca = await import('../src/dominio/cobranca.js')
 const vitrine = await import('../src/dominio/vitrineCardapio.js')
 const producao = await import('../src/dominio/producao.js')
-const automacao = await import('../src/dominio/automacao.js')
 const cliente = await import('../src/dominio/cliente.js')
 const { novoPedido } = await import('../src/dominio/pedido.js')
 const caixa = await import('../src/dominio/caixa.js')
@@ -107,11 +106,6 @@ await confere('C1 nota interna do sistema vira evento (dir sistema), sem status 
   assert.equal(m.dir, 'sistema')
   assert.equal(m.status, undefined)
   assert.equal(m.automatica, undefined)
-})
-await confere('C1 automática do sistema que saiu ao canal continua balão automático', () => {
-  const m = mensagemDaApi({ ...NOTA_INTERNA, status: 'Enviada', externoId: 'wamid.1' }, 'c1')
-  assert.equal(m.dir, 'out')
-  assert.equal(m.automatica, true)
 })
 await confere('C1 nota interna não vira prévia "Automático:" nem resposta ao cliente', () => {
   const nota = mensagemDaApi(NOTA_INTERNA, 'c1')
@@ -255,28 +249,6 @@ await confere('C9 saldo sem valor vira "Sem saldo" (#2792: sem travessão)', () 
   assert.equal(producao.rotuloDoSaldo(0), '0 porções')
 })
 
-// ── C11 ────────────────────────────────────────────────────────────────────
-await confere('C11 automáticas de entrada avisam da saudação e de duas mensagens', () => {
-  // K7: a saudação é do primeiro contato; fora do horário leva a mensagem do expediente.
-  const entrada = { gatilho: automacao.GATILHOS.PRIMEIRO_CONTATO, ativa: false, texto: '' }
-  assert.equal(automacao.ehAutomaticaDeEntrada(entrada), true)
-  assert.equal(automacao.ehAutomaticaDeEntrada({ gatilho: automacao.GATILHOS.PEDIDO_GERADO }), false)
-  assert.equal(automacao.avisoDaAutomaticaDeEntrada(entrada),
-    'Mesmo desligada, a primeira mensagem já leva a saudação de Horários e mensagens.')
-  assert.match(automacao.avisoDaAutomaticaDeEntrada({ ...entrada, ativa: true, texto: 'Oi' }), /duas mensagens/)
-})
-await confere('C11 carga das automáticas: ok com lista vazia, erro quando falha', async () => {
-  const ok = reducer({ regras: [] }, { tipo: acao.REGRAS_DA_API, regras: [] })
-  assert.equal(ok.cargaDasRegras?.estado, 'ok')
-  respostaFetch = () => ({ status: 500, corpo: { error: { message: 'Fora do ar' } } })
-  const despachos = []
-  const api = criarAcoesRespostasApi({ despachar: (a) => despachos.push(a), estadoRef: { current: { regras: [] } } })
-  await api.recarregarRespostas()
-  const falha = despachos.find((d) => d.tipo === acao.REGRAS_FALHARAM)
-  assert.ok(falha, despachos.map((d) => d.tipo).join(', '))
-  assert.equal(reducer({ regras: [] }, falha).cargaDasRegras.estado, 'erro')
-  respostaFetch = () => ({ data: null })
-})
 
 // ── C12 ────────────────────────────────────────────────────────────────────
 await confere('C12 sugestão já presente (sem acento/caixa) some; "_" vira espaço', () => {
@@ -442,14 +414,6 @@ await confere('K5 resposta velha da fila (Hoje) não sobrescreve a nova (Amanhã
   assert.equal(g.vale(hoje), false)
   assert.equal(g.vale(amanha), true)
 })
-await confere('K7 aviso da automática de entrada aponta a mensagem certa por gatilho', () => {
-  const desligada = (gatilho) => automacao.avisoDaAutomaticaDeEntrada({ gatilho, ativa: false, texto: '' })
-  assert.match(desligada(automacao.GATILHOS.PRIMEIRO_CONTATO), /saudação/)
-  assert.match(desligada(automacao.GATILHOS.FORA_DO_HORARIO), /Horários e mensagens › Fora do horário/)
-  assert.doesNotMatch(desligada(automacao.GATILHOS.FORA_DO_HORARIO), /saudação/)
-  assert.match(desligada(automacao.GATILHOS.LOJA_FECHADA), /Horários e mensagens › Loja fechada/)
-  assert.match(automacao.avisoDaAutomaticaDeEntrada({ gatilho: automacao.GATILHOS.LOJA_FECHADA, ativa: true, texto: 'Oi' }), /duas mensagens/)
-})
 await confere('K7 guarda de variável bloqueia só as do sistema, com acento e espaço', () => {
   assert.deepEqual(respostas.variaveisNaoResolvidas('Use {CUPOM10} no pedido {1}.'), [])
   assert.deepEqual(respostas.variaveisNaoResolvidas('Oi { nome }, seu {Pedido} e {endereço}.'), ['{ nome }', '{Pedido}', '{endereço}'])
@@ -478,31 +442,7 @@ await confere('K9 aviso persistente (loja online desligada) sobrevive à limpeza
   assert.equal(e.sincronizacao.avisoFixo, null)
 })
 
-await confere('pagamento e entrega: automática desligada não diz que nada sai (o aviso do pedido sai)', async () => {
-  const { avisoDaAutomaticaDeEntrada: aviso, GATILHOS: G } = await import('../src/dominio/automacao.js')
-  assert.match(aviso({ gatilho: G.PAGAMENTO_CONFIRMADO, ativa: false }), /já recebe o aviso de pagamento confirmado/)
-  assert.match(aviso({ gatilho: G.POS_ENTREGA, ativa: true, texto: 'Obrigada!' }), /duas mensagens/)
-  // #2007 (11d): ligada, a automática de pagamento sai no lugar do aviso do pedido; uma mensagem só.
-  const pago = aviso({ gatilho: G.PAGAMENTO_CONFIRMADO, ativa: true, texto: 'Recebemos!' })
-  assert.doesNotMatch(pago, /duas mensagens/)
-  assert.match(pago, /substitui o aviso de pagamento confirmado/)
-  assert.equal(aviso({ gatilho: G.ENCERRAMENTO, ativa: false }), null)
-})
 
-await confere('#1610 lembrete do link aparece nas automáticas com nome, descrição e o texto da API', async () => {
-  const { regraDaApi } = await import('../src/infra/api/traducaoRespostas.js')
-  const texto = 'Oi! O link de pagamento do pedido {pedido} vence em poucos minutos.'
-  const regra = regraDaApi({ gatilho: 'CobrancaVencendo', ligada: true, texto, alteradaEm: null })
-  assert.equal(regra.gatilho, automacao.GATILHOS.COBRANCA_VENCENDO)
-  assert.equal(regra.nome, 'Link de pagamento vencendo')
-  assert.match(regra.descricao, /10 minutos antes/)
-  assert.match(regra.descricao, /não reemite nem cancela/)
-  assert.equal(regra.ativa, true, 'nasce ligada')
-  assert.equal(regra.texto, texto)
-  assert.equal(regra.sugestao, null)
-  assert.deepEqual(automacao.variaveisForaDaApi(regra.texto), [])
-  assert.equal(automacao.avisoDaAutomaticaDeEntrada(regra), null)
-})
 
 if (falhas.length > 0) {
   console.error(`\n${passou} ok, ${falhas.length} falha(s)`)

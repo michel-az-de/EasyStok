@@ -1,17 +1,6 @@
 // Textos e contas do topo e das abas do celular (#2232, banca UX/UI). Puro: nada de React aqui, para
 // a prova poder conferir cada rótulo sem montar a tela.
-import { contarAtivas } from '../dominio/automacao'
 import { fecharLojaPedeJustificativa } from '../dominio/aberturaDaLoja'
-
-// L3: "Auto" sem estado era botão mudo. Com regras, diz "ligadas" ou "desligadas"; sem regras (modo
-// API, F06) não há o que afirmar, então não diz nada em vez de inventar.
-export const estadoDasAutomaticas = (regras) => (regras ? (contarAtivas(regras) > 0 ? 'ligadas' : 'desligadas') : null)
-
-export function nomeDasAutomaticas(regras) {
-  if (!regras) return 'Respostas automáticas'
-  const n = contarAtivas(regras)
-  return `Respostas automáticas, ${n} ${n === 1 ? 'ligada' : 'ligadas'}`
-}
 
 // L2: o número visível do contador entra no nome acessível, na mesma ordem em que é lido.
 export const nomeComContador = (nome, quantidade, complemento = '') =>

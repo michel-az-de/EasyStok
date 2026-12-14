@@ -8,7 +8,7 @@ namespace EasyStock.Infra.Integrations.WhatsApp;
 
 /// <summary>
 /// #2515: menu numerado pendente da conexão provisória, por sessão e contato, no cache da aplicação (24 h, só a resposta seguinte).
-/// A interpretação do "2" é a mesma da ponte WAHA (#2072). O webhook e o turno do agente rodam na API, então o cache em
+/// A interpretação do "2" é a mesma da ponte WAHA (#2072). O webhook roda na API, então o cache em
 /// memória também serve.
 /// </summary>
 public sealed class MenuNumeradoWppConnect(IDistributedCache cache, ILogger<MenuNumeradoWppConnect> logger) : IMenusNumeradosWppConnect
@@ -24,7 +24,7 @@ public sealed class MenuNumeradoWppConnect(IDistributedCache cache, ILogger<Menu
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "WPPConnect: menu numerado não guardado; a resposta chega ao agente como texto.");
+            logger.LogWarning(ex, "WPPConnect: menu numerado não guardado; a resposta chega como texto.");
         }
     }
 

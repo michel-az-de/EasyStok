@@ -70,13 +70,14 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
     ICreditoClienteComandaRepository creditos, GerarCobrancaPedidoUseCase cobrar, IUnitOfWork uow,
     ITenantContextAccessor tenant, IOperacaoEventPublisher eventos, TimeProvider relogio,
     CalculadoraInicioPrevistoPedido inicioPrevisto, QuitacaoPedido quitacao, LinkCardapioConversaService gerarLink,
-    IEstornoOnlineRepository estornos, AvisoStatusPedidoCliente avisoCliente, CadastrarClienteDaConversaUseCase cadastrarCliente,
+    IEstornoOnlineRepository estornos, CadastrarClienteDaConversaUseCase cadastrarCliente,
     TrocarFormaPagamentoPedidoUseCase trocarForma, AvisoCobrancaConversa avisoCanal, ICobrancaPedidoRepository cobrancasPedido,
     ILogger<ComandaClienteUseCase> logger, ExpiracaoPreferenciaMercadoPago expiracao)
 {
     private const string RevisaoEntregaACombinar = "comandaEntregaACombinarRevisao";
     private const string FreteCombinadoChave = "comandaFreteCombinado";
     private const string AjudaSolicitadaChave = Conversa.ChaveAjudaComandaSolicitadaEm;
+    private const string MotivoAjuda = "Cliente pediu ajuda pela comanda. Confira a conversa e a seleção antes de continuar.";
     public const string Evento = "conversa.comanda_atualizada";
     public const string PrefixoAvisoChatSite = CanalChatSite.PrefixoIdExterno + "comanda:";
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -250,7 +251,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             && (pedido is null || PodeAlterar(pedido));
         var freteCombinado = ContextoConversaJson.Ler<FreteCombinadoComanda>(conversa, FreteCombinadoChave);
         var valorCombinado = freteCombinado?.LinkId == link.Id && freteCombinado.Revisao == link.Revisao ? freteCombinado.Valor : (decimal?)null;
-        var ajudaEm = ContextoConversaJson.Ler<DateTime?>(conversa, AjudaSolicitadaChave);
+        var ajudaEm = AjudaPendenteDesde(conversa);
         var cupons = cliente is null ? [] : await leitura.ObterAsync("cupons", cliente.Id, async () =>
             (IReadOnlyList<CupomComandaCliente>)(await creditos.ListarAsync(link.EmpresaId, cliente.Id, ct))
                 .Select(c => new CupomComandaCliente(c.Codigo, c.Saldo, c.Valor, c.CriadoEm)).ToList());
@@ -259,7 +260,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             envio, cupons,
             pedido is null ? selecao.Sum(i => i.Qtd * i.Preco) + (valorCombinado ?? 0m) : pedido.TotalComPratos(selecao.Sum(i => i.Qtd * i.Preco)), conversa.NumeroComanda, conversa.Id, financeiro, acerto,
             cliente is null, valorCombinado is null && ContextoConversaJson.Ler<EntregaACombinarComanda>(conversa, RevisaoEntregaACombinar) == new EntregaACombinarComanda(link.Id, link.Revisao), valorCombinado,
-            ajudaEm is not null && conversa.Situacao == SituacaoConversa.Assumida, ajudaEm,
+            ajudaEm is not null, ajudaEm,
             encerrado is null ? null : StatusPedidoMapper.Format(encerrado.StatusEnum), conversa.Canal == CanalConversa.ChatSite);
     }
 
@@ -463,7 +464,6 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
                     await pedidos.UpdateAsync(pedido);
                     efeitos = await quitacao.PrepararCreditoAsync(pedido, link.ConversaId, agora, t);
                     resultado = new(pedido.Id, "pedido_confirmado", pedido.Total.Valor, saldo, CupomAplicado: cupomAplicado);
-                    if (cupomAplicado is not null) await AvisarCupomAsync(pedido.EmpresaId, pedido.Id, cupomAplicado, t);
                     confirmacaoNoCanal = await ConfirmarNaConversaAsync(link, $"pedido:{pedido.Id:N}",
                         TextoPedidoChatSite(pedido, resultado, null, agora), agora, t);
                 }
@@ -601,7 +601,6 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
                     TipoConteudoMensagem.Texto, "Pagamento online indisponível (Mercado Pago não configurado). O pedido da comanda " +
                     $"entrou na fila para pagar na entrega: receba {resultado.Saldo.ToString("C", Cultura.PtBr)} na entrega. " +
                     "O resumo acima previa o link de pagamento; não vale mais."), t);
-            if (provisorio.CupomAplicado is { } cupom) await AvisarCupomAsync(acesso.EmpresaId, pedido.Id, cupom, t);
             var texto = await ConfirmarNaConversaAsync(link, $"pedido:{pedido.Id:N}", TextoPedidoChatSite(pedido, resultado, cobranca, agora), agora, t);
             link.RegistrarResultado(resultado.PedidoId, JsonSerializer.Serialize(resultado, Json));
             await uow.CommitAsync();
@@ -818,6 +817,13 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         return await EstadoAsync(acesso, ct);
     }
 
+    /// <summary>
+    /// Desde quando o pedido de ajuda espera a equipe; nulo se ninguém pediu ou se alguém já assumiu (o motivo some com
+    /// quem assume ou recebe a conversa). A partir daí o cliente pode pedir ajuda de novo.
+    /// </summary>
+    private static DateTime? AjudaPendenteDesde(Conversa conversa) =>
+        conversa.MotivoEscalada == MotivoAjuda ? ContextoConversaJson.Ler<DateTime?>(conversa, AjudaSolicitadaChave) : null;
+
     public async Task<ComandaClienteResult> PedirAjudaAsync(string token, CancellationToken ct)
     {
         var acesso = await AcessoAsync(token, ct);
@@ -827,10 +833,9 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             var conversa = await conversas.ObterPorIdComLockAsync(acesso.EmpresaId, acesso.ConversaId, t)
                 ?? throw new LinkCardapioConversaIndisponivelException();
             await AcessoAsync(token, t);
-            if (conversa.Situacao == SituacaoConversa.Assumida
-                && ContextoConversaJson.Ler<DateTime?>(conversa, AjudaSolicitadaChave) is not null) return true;
+            if (AjudaPendenteDesde(conversa) is not null) return true;
             var agora = relogio.GetUtcNow().UtcDateTime;
-            conversa.Escalar(agora, "Cliente pediu ajuda pela comanda. Confira a conversa e a seleção antes de continuar.");
+            conversa.Escalar(agora, MotivoAjuda);
             ContextoConversaJson.Gravar(conversa, AjudaSolicitadaChave, agora);
             await conversas.AddMensagemAsync(Mensagem.Saida(acesso.EmpresaId, acesso.ConversaId, AutorMensagem.Sistema,
                 agora, TipoConteudoMensagem.Texto, "Cliente pediu ajuda pela comanda. A solicitação chegou ao atendimento; seleção preservada, sem confirmar pedido ou pagamento."), t);
@@ -843,7 +848,6 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
 
     /// <summary>
     /// Usa o cupom no pedido, sem avisar o cliente: o envio ainda pode ser desfeito (cobrança depois do commit, #1971).
-    /// Quem chama avisa com <see cref="AvisarCupomAsync"/> quando o envio fica de pé.
     /// </summary>
     public async Task<CupomAplicadoComandaCliente?> AplicarCupomAsync(PedidoEntity pedido, string? codigo, CancellationToken ct)
     {
@@ -877,12 +881,6 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         if (valor <= 0) throw new UseCaseValidationException("Não há saldo a pagar com esse cupom.");
         return (credito, valor);
     }
-
-    /// <summary>Aviso ao cliente do cupom usado no pedido; a chave do uso evita repetir.</summary>
-    public Task AvisarCupomAsync(Guid empresaId, Guid pedidoId, CupomAplicadoComandaCliente cupom, CancellationToken ct) =>
-        avisoCliente.EnfileirarAsync(Domain.Enums.Notifications.TipoEventoNotificacao.ComandaAtualizada,
-            empresaId, pedidoId, $"cupom-usado:{cupom.UsoId:N}", ct,
-            mensagem: $"Cupom {cupom.Codigo}: crédito de {cupom.Valor.ToString("C", Cultura.PtBr)} aplicado neste pedido. Saldo do cupom: {cupom.SaldoCupom.ToString("C", Cultura.PtBr)}.");
 
     public async Task<IReadOnlyList<ItemSelecionadoComanda>> SelecionarAsync(Guid empresaId, IReadOnlyList<ItemPedidoCheckout> itens,
         PedidoEntity? pedido, CancellationToken ct, bool validar = true,

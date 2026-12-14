@@ -132,7 +132,7 @@ public class ListarConversasAtendimentoUseCaseTests
     }
 
     private static AtualizarConfiguracaoAtendimentoCommand NovoSla(Guid empresa, int minutos) =>
-        new(empresa, null, null, null, null, null, null, null, null, null, SlaRespostaMinutos: minutos);
+        new(empresa, null, null, null, SlaRespostaMinutos: minutos);
 
     [Fact]
     public async Task CacheForaDoArNaoDerrubaOSalvarDaConfiguracao()

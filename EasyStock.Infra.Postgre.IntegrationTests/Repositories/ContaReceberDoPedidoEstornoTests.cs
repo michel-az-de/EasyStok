@@ -93,7 +93,7 @@ public sealed class ContaReceberDoPedidoEstornoTests(PostgreSqlDatabaseFixture f
     {
         var tenant = Substitute.For<ITenantContextAccessor>();
         return new EstornosOnlineService(new PedidoRepository(db), new EstornoOnlineRepository(db), new CobrancaPedidoRepository(db),
-            mp, new CaixaRepository(db), db, tenant, TimeProvider.System, Saldos(db), null, null, new ContaReceberRepository(db));
+            mp, new CaixaRepository(db), db, tenant, TimeProvider.System, Saldos(db), null, new ContaReceberRepository(db));
     }
 
     private static IMercadoPagoClient ProvedorCom(Guid pedidoId, params EstornoMercadoPagoResult[] estornos)

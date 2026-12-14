@@ -72,34 +72,6 @@ assert.match(fonte('aplicacao/AtendimentoProvider.jsx'), /comDesacertos: podeVer
 console.log('Perfis: a atendente não vê Janelas de entrega nem pede integrações, janelas e desacertos sem a ação.')
 
 
-// #1966 (frente D da #1889): `PUT api/atendimento/automacoes/{gatilho}` exige Gerente (PR #1965). Quem não é da gerência
-// do atendimento não liga, não desliga nem edita a automática (a API recusaria); na demonstração a matriz não decide.
-assert.equal(acesso.podeEditarAutomacoes(ATENDENTE), false)
-assert.equal(acesso.podeEditarAutomacoes(DONA), true)
-assert.equal(acesso.podeEditarAutomacoes({ ...ATENDENTE, controlarLoja: true }), true, 'gerente do atendimento edita')
-assert.equal(acesso.podeEditarAutomacoes({ ...DONA, editarAutomacoes: false }), false, 'a chave do servidor vale sobre a da gerência')
-assert.equal(acesso.podeEditarAutomacoes({ ...ATENDENTE, editarAutomacoes: true }), true)
-assert.equal(acesso.podeEditarAutomacoes(null), false)
-assert.equal(acesso.automacoesEditaveis({ fonteApi: true, acoes: ATENDENTE }), false)
-assert.equal(acesso.automacoesEditaveis({ fonteApi: true, acoes: DONA }), true)
-assert.equal(acesso.automacoesEditaveis({ fonteApi: false, acoes: {} }), true, 'na demonstração a matriz não decide')
-const modalAutomacoes = fonte('features/automacoes/ModalAutomacoes.jsx')
-assert.match(modalAutomacoes, /const editavel = automacoesEditaveis\(\{ fonteApi, acoes \}\)/)
-assert.match(modalAutomacoes, /checked=\{regra\.ativa\}\s+disabled=\{!editavel(?: \|\| naoLiga)?\}/, 'a chave da regra segue ativa para o Operador')
-const editorAutomatica = fonte('componentes/EditorDeAutomatica.jsx')
-assert.match(editorAutomatica, /\{editavel && \(\s*<div className=\{css\.acoes\}>/, 'Salvar texto segue à vista para o Operador (#2783: no editor único)')
-assert.match(editorAutomatica, /readOnly=\{!editavel\}/)
-assert.match(modalAutomacoes, /<EditorDeAutomatica[\s\S]*editavel=\{editavel\}/, 'o modal passa o editavel ao editor único')
-const abaRespostas = fonte('features/gestao/respostas/AbaRespostas.jsx')
-assert.match(abaRespostas, /const editavel = automacoesEditaveis\(\{ fonteApi, acoes \}\)/)
-assert.match(abaRespostas, /disabled=\{salvando \|\| !editavel(?: \|\| naoLiga)?\}/, 'a chave da linha segue ativa para o Operador')
-assert.match(abaRespostas, /\) : editavel && \(\s*<div className=\{css\.acoesLinha\}>/, '"Editar texto" segue à vista para o Operador')
-assert.match(abaRespostas, /<LinhaAutomatica key=\{r\.id\} regra=\{r\} fonteApi=\{fonteApi\} editavel=\{editavel\}/, 'a regra é calculada uma vez, na seção')
-assert.equal(abaRespostas.match(/automacoesEditaveis\(/g).length, 1)
-// Na mesma modal, abrir e fechar a loja é da gerência (`controlarLoja`), como em Horários e mensagens.
-assert.match(modalAutomacoes, /const podeControlarLoja = !fonteApi \|\| acoes\.controlarLoja === true/)
-assert.match(modalAutomacoes, /\{podeControlarLoja && \(\s*<div className=\{css\.acoesLoja\}>/, '"Fechar loja agora" segue à vista para o Operador')
-console.log('Perfis: só a gerência do atendimento liga, desliga e edita as mensagens automáticas.')
 
 // #1992 (#1265-11, decisão do Felipe): respostas prontas e mensagens programadas são da gerência; a atendente usa.
 // A API recusa criar, editar e arquivar resposta e agendar e cancelar programada para o Operador.
@@ -110,6 +82,7 @@ assert.equal(acesso.podeEditarRespostas({ ...DONA, editarRespostas: false }), fa
 assert.equal(acesso.podeEditarRespostas({ ...ATENDENTE, editarRespostas: true }), true)
 assert.equal(acesso.respostasEditaveis({ fonteApi: true, acoes: ATENDENTE }), false)
 assert.equal(acesso.respostasEditaveis({ fonteApi: false, acoes: {} }), true, 'na demonstração a matriz não decide')
+const abaRespostas = fonte('features/gestao/respostas/AbaRespostas.jsx')
 assert.match(abaRespostas, /const editavel = respostasEditaveis\(\{ fonteApi, acoes \}\)/)
 assert.match(abaRespostas, /\{editavel && <Botao ref=\{novaRef\} variante="primario" icone="plus"/, '"Nova resposta" segue à vista para o Operador')
 assert.match(abaRespostas, /\{editavel && <div className=\{css\.acoesLinha\}>/, 'Editar e Arquivar seguem à vista para o Operador')

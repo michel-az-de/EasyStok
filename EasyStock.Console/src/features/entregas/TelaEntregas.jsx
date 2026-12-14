@@ -32,14 +32,13 @@ export function TelaEntregas() {
 }
 
 function TelaEntregasPronta({ estado, acoes }) {
-  const agoraLocal = useRelogio(estado.catalogo.instanteInicial)
-  const agora = agoraLocal + (estado.relogio?.deslocamentoMs ?? 0)
+  const agora = useRelogio(estado.catalogo.instanteInicial)
   const aberta = estaAberta(agora, { funcionamento: estado.funcionamento, lojaAberta: estado.lojaAberta })
 
   // Achado 1 (rodada 10, P0): mesmo som e destaque da Cozinha, nesta janela.
   const destacados = useAvisoSonoro({
-    conversas: estado.conversas, som: estado.som, agora, aberta, janelas: estado.catalogo.janelas,
-    automaticoPausado: estado.automaticoPausado,
+    conversas: estado.conversas, agora, aberta, janelas: estado.catalogo.janelas,
+    assumidas: estado.assumidas,
   })
 
   const acoesComAgora = {

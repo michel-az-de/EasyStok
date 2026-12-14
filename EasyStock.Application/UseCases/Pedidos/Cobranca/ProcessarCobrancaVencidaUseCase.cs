@@ -44,7 +44,7 @@ public enum ResultadoExpiracaoCobranca
     /// </summary>
     AguardandoAtendente = 7,
 
-    /// <summary>#2992: o cliente desistiu do pedido na conversa assumida. Sem link novo, sem cancelamento.</summary>
+    /// <summary>#2992: o cliente desistiu do pedido na conversa. Sem link novo, sem cancelamento.</summary>
     ClienteDesistiu = 8,
 }
 
@@ -177,7 +177,7 @@ public sealed class ProcessarCobrancaVencidaUseCase(
             return (ResultadoExpiracaoCobranca.Expirada, null, null);
         }
 
-        // #2992: o cliente desistiu do pedido na conversa assumida. A equipe já foi avisada na entrada; aqui não há
+        // #2992: o cliente desistiu do pedido na conversa. A equipe já foi avisada na entrada; aqui não há
         // link novo, aviso de link vencido nem cancelamento. O pedido segue AguardandoPagamento.
         if (cobranca.ConversaId is { } conversaDaCobranca && await ClienteDesistiuDoPedidoAsync(item, conversaDaCobranca, pedido.Id, ct))
         {

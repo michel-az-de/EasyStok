@@ -2,7 +2,7 @@ import './prova-1742-origem-chat.mjs'
 import assert from 'node:assert/strict'
 const { mensagemDaApi, conversaDaApi, situacaoConversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
 const { origemDaPassagem } = await import('../src/dominio/passagem.js')
-const { modoDoAtendimento } = await import('../src/dominio/automatico.js')
+const { modoDoAtendimento } = await import('../src/dominio/atencao.js')
 const { mensagensSemRespostaReal } = await import('../src/dominio/mensagem.js')
 const { previaDaConversa } = await import('../src/dominio/conversa.js')
 const entrada = {id:'entrada',direcao:'Entrada',autor:'Cliente',texto:'Preciso de ajuda',enviadaEm:'2026-10-13T12:00:00Z'}

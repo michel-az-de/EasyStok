@@ -73,8 +73,7 @@
   min-height: var(--toque); font-size: var(--t-apoio); font-weight: 600;
 }
 .chave input { width: 20px; height: 20px; accent-color: var(--marca); }
-/* Integração 72: a mesma cápsula das Automáticas (banca da rodada 6, item 9).
-   Continua sendo o mesmo checkbox, só com o desenho de interruptor. */
+/* Continua sendo o mesmo checkbox, só com o desenho de interruptor. */
 .chave input[type='checkbox'] {
   appearance: none; -webkit-appearance: none; flex-shrink: 0; cursor: pointer; margin: 0;
   position: relative; width: 44px; height: 26px; border-radius: var(--r-pilula);

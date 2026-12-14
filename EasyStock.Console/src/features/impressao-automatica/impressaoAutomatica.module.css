@@ -1,5 +1,4 @@
-/* Indicador da impressão automática (#2096): pequeno, no canto, sem pegar clique. Só aparece no
-   aparelho em que ela foi ligada. */
+/* aparelho em que ela foi ligada. */
 .indicador {
   position: fixed; left: var(--e-3); bottom: var(--e-3); z-index: 25;
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--e-2);

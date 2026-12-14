@@ -4,7 +4,7 @@
 //
 // Retrato: Map de id da conversa -> { pago, precisa, ultimaMensagemClienteId, etapa, nome, motivo }.
 // O aviso leva só nome e evento, nunca o texto da mensagem do cliente.
-import { EVENTOS_DE_SOM } from './automatico.js'
+import { EVENTOS_DE_SOM } from './atencao.js'
 import { primeiroNome } from './mensagem.js'
 import { mudancasDoRetrato } from './avisoSonoro.js'
 import { rotuloDoEstado } from './pedido.js'

@@ -6,8 +6,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace EasyStock.Api.Controllers;
 
 /// <summary>
-/// Interesse do cliente num item indisponível, registrado pela dona (S31). O agente registra pela
-/// ferramenta <c>registrar_interesse</c>. Quando o item volta, o console é avisado; nada vai ao cliente sozinho.
+/// Interesse do cliente num item indisponível, registrado pela dona (S31). Quando o item volta, o console é avisado; nada vai ao cliente sozinho.
 /// A dona fecha o interesse aqui; o pagamento do pedido com o item fecha sozinho (#1228).
 /// </summary>
 [SwaggerTag("Customer interest in unavailable items")]

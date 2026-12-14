@@ -2,7 +2,7 @@
 // #3419 (crítica de navegação, P1-1 e P1-2): o trilho só tem lugares, iguais em toda rota, e todo item é link que
 // navega. Os comandos do Atendimento (Loja, Lembretes, Entregas de hoje, Gestão, Disposição) moram numa barra do próprio
 // Atendimento, fora do trilho, e abrem o que abriam. O lugar se chama "Atendimento" (h1 e título da aba). No tablet,
-// Cozinha e Respostas automáticas navegam. O Assistente aberto não cobre a barra; a conversa a 1024x768 segue alta.
+// Cozinha navega. A conversa a 1024x768 segue alta.
 // Uso: node ferramentas/prova-3419-trilho-so-lugares.mjs
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -123,24 +123,7 @@ try {
     await p.close()
   }
 
-  // 4. Assistente aberto a 1280x800 não cobre a barra do Atendimento.
-  {
-    const p = await abrir(1280, 800, ATENDIMENTO)
-    await p.getByRole('button', { name: 'Abrir assistente' }).click()
-    await p.waitForTimeout(600)
-    for (const [nome, padrao] of [['Loja', /^Loja (aberta|fechada)$/], ['Gestão', /^Gestão$/], ['Disposição', /^Disposição$/], ['Lembretes', /^Lembretes/]]) {
-      const alvo = await comando(p, padrao)
-      const responde = alvo && await p.evaluate(({ x, y }) => {
-        const no = document.elementFromPoint(x, y)
-        return Boolean(no && no.closest('[data-prova-3419]'))
-      }, alvo)
-      cobrar(Boolean(responde), `1280x800, Assistente aberto: ${nome} da barra não fica coberto`)
-      await p.evaluate(() => document.querySelectorAll('[data-prova-3419]').forEach((n) => n.removeAttribute('data-prova-3419')))
-    }
-    await p.close()
-  }
-
-  // 5. Tablet: no Menu todo item é link; Cozinha e Respostas automáticas do topo navegam.
+  // 4. Tablet: no Menu todo item é link; Cozinha do topo navega.
   {
     const p = await abrir(1024, 768, ATENDIMENTO)
     const altura = await p.evaluate(() => {
@@ -152,7 +135,7 @@ try {
       const topo = document.querySelector('header')
       const achar = (re) => [...topo.querySelectorAll('a, button')].find((el) => re.test((el.getAttribute('aria-label') ?? el.textContent).trim()))
       const descrever = (el) => (el ? { tag: el.tagName.toLowerCase(), href: el.getAttribute('href') } : null)
-      return { cozinha: descrever(achar(/^Cozinha$/)), respostas: descrever(achar(/^Respostas automáticas/)) }
+      return { cozinha: descrever(achar(/^Cozinha$/)) }
     })
     for (const [nome, el] of Object.entries(doTopo)) {
       cobrar(el?.tag === 'a' && el.href?.startsWith('#/m/'), `1024 px, topo do Atendimento: ${nome} à vista e navega (${JSON.stringify(el)})`)

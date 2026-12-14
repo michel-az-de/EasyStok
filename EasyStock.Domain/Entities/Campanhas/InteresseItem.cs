@@ -1,6 +1,6 @@
 namespace EasyStock.Domain.Entities.Campanhas;
 
-/// <summary>Quem registrou o interesse (S31): o agente de atendimento ou a dona pelo console.</summary>
+/// <summary>Quem registrou o interesse (S31): a dona pelo console (<c>agente</c> só existe em registro antigo).</summary>
 public static class OrigemInteresse
 {
     public const string Agente = "agente";

@@ -115,7 +115,7 @@ confere('entregador: quem foi digitado hoje entra nos conhecidos, sem repetir o 
 const AGORA = Date.parse('2026-09-26T12:00:00-03:00')
 const pedidoBase = (numero, estado) => ({
   numero, estado, janela: 'j1', entregador: null, itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '' }],
-  agradecimentoEnviado: false, pagamentos: [],
+  pagamentos: [],
 })
 const conversaBase = (id, numero, endereco, estado = 'embalado') => ({
   id, cadastroId: 'cad-' + id, nome: 'Cliente ' + id, estado: 'Em atendimento', responsavel: 'Thatiane',
@@ -128,33 +128,29 @@ const inicio = estadoInicial({
     conversaBase('c3', '2026-0303', 'Rua C, 30, Vila Madalena, 05433-000'),
   ],
   catalogo: { janelas: [{ id: 'j1', faixa: '12h30 às 13h30', capacidade: 5 }], cardapio: [] },
-  regras: [], modoAgente: 'sugerir',
 })
 const achar = (estado, id) => estado.conversas.find((c) => c.id === id)
 const jose99 = despacho.montarEntregador({ nome: 'José Ribamar', veiculo: 'moto', placa: 'EZT8H40', empresa: '99' })
 
 const saiu = reducer(inicio, {
   tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: 'entrega', agora: AGORA, entregador: jose99,
-  mensagemId: 'm-saiu', posEntregaId: 'p-saiu',
+  mensagemId: 'm-saiu',
 })
 
-confere('reducer: despacho grava o registro inteiro do entregador no pedido e avisa com o nome', () => {
+confere('reducer: despacho grava o registro inteiro do entregador no pedido', () => {
   const c = achar(saiu, 'c1')
   assert.equal(c.pedido.estado, 'entrega')
   assert.deepEqual(c.pedido.entregador, jose99)
-  assert.ok(c.mensagens.at(-1).texto.includes('José Ribamar'))
 })
 
 const entregue = reducer(saiu, {
   tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: 'entregue', agora: AGORA + 30 * 60000,
-  mensagemId: 'm-entregue', posEntregaId: 'p-entregue',
+  mensagemId: 'm-entregue',
 })
 
-confere('registro da entrega: quem levou, a hora que saiu e a hora que chegou', () => {
+confere('registro da entrega: quem levou', () => {
   const registro = despacho.registroDaEntrega(achar(entregue, 'c1'))
   assert.equal(registro.entregador.placa, 'EZT8H40')
-  assert.equal(Date.parse(registro.saiuEm), AGORA)
-  assert.equal(Date.parse(registro.entregueEm), AGORA + 30 * 60000)
   assert.equal(despacho.registroDaEntrega(achar(inicio, 'c2')), null, 'sem despacho, sem registro')
 })
 
@@ -171,7 +167,6 @@ confere('viagem: o entregador achado pelo chamado chega ao pedido com veículo, 
     assert.equal(p.estado, 'entrega')
     assert.equal(p.entregador.placa, carlos.placa)
     assert.equal(p.entregador.empresa, 'lalamove')
-    assert.ok(achar(e, id).mensagens.at(-1).texto.includes(carlos.nome))
   }
 })
 

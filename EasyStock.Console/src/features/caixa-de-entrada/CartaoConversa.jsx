@@ -7,7 +7,7 @@ import { Pilula } from '../../componentes/Pilula'
 import { useCatalogo } from '../../aplicacao/contextos'
 import { useFotoCliente } from '../../aplicacao/useFotoCliente'
 import { previaDaConversa, tagCorrespondida } from '../../dominio/conversa'
-import { motivoDePrecisar, respostaAtrasada, tomDoMotivo } from '../../dominio/automatico'
+import { motivoDePrecisar, respostaAtrasada, tomDoMotivo } from '../../dominio/atencao'
 import { contextoDaLinha, estadoDaLinha, pendentesDaLinha } from '../../dominio/linhaDoBalcao'
 import { canalDaConversa, fotoDoCliente } from '../../dominio/canal'
 import { estadoDaJanela } from '../../dominio/janela'
@@ -79,8 +79,8 @@ export const CartaoConversa = memo(function CartaoConversa({
   // aviso de esteira e nota não zeram a contagem.
   const pendentes = pendentesDaLinha(conversa)
   // #1868: o genérico "Visitante do site" cede o nome à comanda; a etiqueta da passagem vira o
-  // ícone ao lado da hora (#2420, sem traço lateral) e o texto fica no nome acessível. #1899: Automático e
-  // Com você também saem da etiqueta (quem conduz está na BarraModo).
+  // ícone ao lado da hora (#2420, sem traço lateral) e o texto fica no nome acessível. #1899:
+  // Com você também sai da etiqueta (quem conduz está na BarraModo).
   const nome = nomeDoCartao(conversa)
   const etiqueta = mostraEtiquetaDoEstado(estado)
   // #2232 (L8): "21:48", "ontem", "26 out"; o alerta de cor fica só para o prazo estourado.
@@ -151,13 +151,10 @@ export const CartaoConversa = memo(function CartaoConversa({
         <AssuntoEmail assunto={conversa.assunto} />
         <span className={css.linhaPrevia}>
           <span className={css.previa}>
-            {/* Quem escreveu por último: "Você:" e "Sistema:" por extenso;
-                o Assistente vira o raio, já que a linha do estado diz a palavra. */}
+            {/* Quem escreveu por último: "Você:" e "Sistema:" por extenso; */}
             {previa.prefixo && (
               <span className={css.prefixo}>
-                {previa.prefixo.startsWith('Assistente')
-                  ? <><Icone nome="agente" tamanho={16} /><span className="sr">{previa.prefixo}</span></>
-                  : previa.prefixo.trim()}
+                {previa.prefixo.trim()}
               </span>
             )}
             {previa.corpo}

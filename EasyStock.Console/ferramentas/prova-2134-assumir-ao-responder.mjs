@@ -1,14 +1,11 @@
 /* eslint-disable no-console */
 // Prova da #2134 (Onda 0 da #2130, banca B captura 02): responder é assumir.
-//   1. com o Assistente atendendo, o estado e o botão Assumir ficam fixos no topo da conversa:
+//   1. na conversa sem responsável, o estado e o botão Assumir ficam fixos no topo da conversa:
 //      não rolam junto das mensagens (antes: y=-228 px em 1280x720);
-//   2. enviar com o Assistente atendendo assume ANTES (assumir e depois enviar, nessa ordem) e
+//   2. enviar numa conversa sem responsável assume ANTES (assumir e depois enviar, nessa ordem) e
 //      avisa "Você assumiu a conversa"; se assumir falhar a mensagem NÃO sai, o texto fica no
 //      campo e o erro aparece junto do campo; conversa que já é da atendente não assume de novo;
-//   3. o completar com Tab tem chave para desligar, por usuário e por navegador: desligado,
-//      nenhuma chamada ao provedor sai; a escolha sobrevive ao recarregar e não vale para
-//      outro usuário;
-//   4. o botão de fechar do painel do cardápio tem nome (aria-label e title).
+//   3. o botão de fechar do painel do cardápio tem nome (aria-label e title).
 //
 // Componentes reais (PainelAtendimento, Composer, BarraModo, PainelCardapio) com CSS real, em
 // Chromium, com ações de mentira que anotam a ordem das chamadas. Nenhum servidor: o roteiro
@@ -36,7 +33,7 @@ import { ContextoAcoes, ContextoCatalogo, ContextoEstado } from '/src/aplicacao/
 import { PainelAtendimento } from '/src/features/atendimento/PainelAtendimento.jsx'
 import { PainelCardapio } from '/src/features/cardapio/PainelCardapio.jsx'
 import { CANAIS } from '/src/infra/catalogo.js'
-import { PAUSA_POR_ASSUMIR } from '/src/dominio/automatico.js'
+import { PAUSA_POR_ASSUMIR } from '/src/dominio/atencao.js'
 import moldura from '/src/app/moldura.module.css'
 import '/src/estilos/base.css'
 
@@ -78,7 +75,7 @@ function Cena() {
     },
   }
   const estado = {
-    selecionada: conversa, visiveis: [conversa], agora, automaticoPausado: { c1: pausado },
+    selecionada: conversa, visiveis: [conversa], agora, assumidas: { c1: pausado },
     rascunho: campo.texto, escritaDeFora: campo.escritaDeFora, fonteApi: q.get('demo') !== '1',
   }
   const catalogo = { janelas: [], canais: CANAIS, respostasProntas: [], cardapio: [], linhas: [], adicionais: [] }
@@ -127,24 +124,12 @@ async function contexto({ width = 1280, height = 720 } = {}) {
     const u = new URLSearchParams(location.search).get('u') ?? 'usuario-1'
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa' }, usuario: { id: u } }))
   })
-  const chamadasIA = []
-  const chamadasProativas = []
   await ctx.route(ORIGEM + '/**', async (rota) => {
     const url = new URL(rota.request().url())
     if (!url.pathname.startsWith('/api/')) return rota.fulfill({ contentType: 'text/html', body: pagina })
-    if (url.pathname.endsWith('/sugestao')) {
-      chamadasProativas.push(url.pathname)
-      return rota.fulfill({ json: { success: true, data: { texto: 'Vou verificar o horário de retirada para você.' } } })
-    }
-    if (url.pathname.endsWith('/assistente')) {
-      const corpo = rota.request().postDataJSON()
-      chamadasIA.push(corpo)
-      const trecho = corpo.pergunta.split('\nTRECHO:\n')[1] ?? ''
-      return rota.fulfill({ json: { success: true, data: { resposta: '', acoes: [{ tipo: 'rascunho', texto: trecho + 'confirmar os detalhes?' }] } } })
-    }
     return rota.fulfill({ json: { success: true, data: [] } })
   })
-  return { ctx, chamadasIA, chamadasProativas }
+  return { ctx }
 }
 async function abrir(ctx, consulta = '') {
   const pagina = await ctx.newPage()
@@ -180,7 +165,7 @@ try {
   }
 
   // --- 2. responder é assumir -------------------------------------------------------------------
-  await confere('2. enviar com o Assistente atendendo assume antes e avisa "Você assumiu a conversa"', async () => {
+  await confere('2. enviar numa conversa sem responsável assume antes e avisa "Você assumiu a conversa"', async () => {
     const { ctx } = await contexto()
     const p = await abrir(ctx)
     const campo = p.getByLabel('Mensagem para o cliente', { exact: true })
@@ -287,69 +272,6 @@ try {
     await ctx.close()
   })
 
-  // --- 3. chave do completar com Tab ------------------------------------------------------------
-  const texto = 'Bom dia! Podemos '
-  await confere('3. ligado (padrão): digitar chama o provedor; desligar na chave corta a chamada, lembra e é por usuário', async () => {
-    const { ctx, chamadasIA } = await contexto()
-    const p = await abrir(ctx, 'pausado=1&u=usuario-1')
-    const campo = p.getByLabel('Mensagem para o cliente', { exact: true })
-    await campo.fill(texto)
-    await p.getByRole('button', { name: 'Usar sugestão' }).waitFor({ timeout: 6000 })
-    assert.equal(chamadasIA.length, 1, 'ligado: uma chamada ao provedor')
-
-    // #2185: a chave é item do menu "Mais ferramentas", e o menu fecha ao escolher.
-    const chaveDe = (pagina) => pagina.getByRole('menuitemcheckbox', { name: /sugestões do assistente/i }) // #2437: rótulo da #2187
-    const ferramentas = (pagina) => pagina.getByRole('button', { name: 'Mais ferramentas', exact: true })
-    await ferramentas(p).click()
-    assert.equal(await chaveDe(p).count(), 1, 'falta a chave para desligar o completar com Tab')
-    assert.equal(await chaveDe(p).getAttribute('aria-checked'), 'true')
-    await chaveDe(p).click()
-    await ferramentas(p).click()
-    assert.equal(await chaveDe(p).getAttribute('aria-checked'), 'false')
-    await p.keyboard.press('Escape')
-    assert.equal(await p.getByRole('button', { name: 'Usar sugestão' }).count(), 0, 'a sugestão em tela some ao desligar')
-
-    chamadasIA.length = 0
-    await campo.fill(texto + 'confirmar o horário do pedido de hoje')
-    await p.waitForTimeout(2600)
-    assert.equal(chamadasIA.length, 0, 'desligado: nenhuma chamada ao provedor')
-
-    const p2 = await abrir(ctx, 'pausado=1&u=usuario-1')
-    await ferramentas(p2).click()
-    assert.equal(await chaveDe(p2).getAttribute('aria-checked'), 'false', 'a escolha sobrevive ao recarregar')
-    const p3 = await abrir(ctx, 'pausado=1&u=usuario-2')
-    await ferramentas(p3).click()
-    assert.equal(await chaveDe(p3).getAttribute('aria-checked'), 'true', 'outro usuário no mesmo navegador segue com o padrão')
-    await ctx.close()
-  })
-
-  // --- 4. fechar do cardápio com nome -----------------------------------------------------------
-  await confere('2178. sugestão ativa só preenche o rascunho após toque humano', async () => {
-    const { ctx, chamadasProativas } = await contexto({ width: 390, height: 844 })
-    const p = await abrir(ctx, 'pausado=1')
-    const usar = p.getByRole('button', { name: 'Usar no rascunho', exact: true })
-    await usar.waitFor({ timeout: 6000 })
-    assert.equal(chamadasProativas.length, 1)
-    const campo = p.getByLabel('Mensagem para o cliente', { exact: true })
-    assert.equal(await campo.inputValue(), '')
-    await usar.click()
-    assert.equal(await campo.inputValue(), 'Vou verificar o horário de retirada para você.')
-    assert.deepEqual(await ordemDe(p), [], 'aceitar não assume nem envia')
-    await ctx.close()
-  })
-  for (const width of [320, 390, 1024, 1440]) {
-    await confere(`2178. ${width}px: retomar nota e enviar cabem na tela`, async () => {
-      const { ctx } = await contexto({ width, height: 844 })
-      const p = await abrir(ctx, 'demo=1&nota=1&pausado=1')
-      await p.getByLabel('Mensagem para o cliente', { exact: true }).fill('Mensagem de teste')
-      for (const nome of ['Retomar nota interna', 'Enviar mensagem']) {
-        const caixa = await p.getByRole('button', { name: nome, exact: true }).boundingBox()
-        assert.ok(caixa && caixa.x >= 0 && caixa.x + caixa.width <= width, `${nome} fora da tela`)
-      }
-      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-      await ctx.close()
-    })
-  }
   await confere('4. o botão de fechar do cardápio tem aria-label e title', async () => {
     const { ctx } = await contexto()
     const p = await ctx.newPage()

@@ -30,8 +30,8 @@ public static class DisponibilidadeDosPassos
 
         return passo switch
         {
-            // editarAtendimento: expediente, configuração do atendimento e caderno do agente.
-            ConfiguracaoInicial.Horarios or ConfiguracaoInicial.Atendimento or ConfiguracaoInicial.Agente =>
+            // editarAtendimento: expediente e configuração do atendimento.
+            ConfiguracaoInicial.Horarios or ConfiguracaoInicial.Atendimento =>
                 Exigir(usuario, administrador, Modulo.Atendimento),
             ConfiguracaoInicial.Cardapio => Exigir(usuario, gerente, Modulo.Cardapio), // editarCardapio
             ConfiguracaoInicial.Producao => Exigir(usuario, gerente, Modulo.Producao), // editarProducao

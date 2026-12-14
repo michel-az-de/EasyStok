@@ -306,7 +306,7 @@ await confere('D o fio usa a regra: nada de rolar a cada mensagem', () => {
   const thread = fonte('features/atendimento/Thread.jsx')
   assert.ok(!thread.includes('scrollIntoView'), 'Thread ainda rola direto')
   // #2185 (F31) e #2232 (A5): o hook recebe `visivel` (painel escondido na aba do celular). A regra segue no hook: o fio não rola por mensagem.
-  assert.match(thread, /useRolagemDoFio\(fim, \{ mensagens, chaveRolagem, digitando, totalDeNotas: notas\.length, visivel \}\)/)
+  assert.match(thread, /useRolagemDoFio\(fim, \{ mensagens, chaveRolagem, totalDeNotas: notas\.length, visivel \}\)/)
   const hook = fonte('features/atendimento/useRolagemDoFio.js')
   assert.match(hook, /if \(deveRolarParaOFim\(anterior\.current, depois, noFim\.current\)\) \{\s*fimRef\.current\?\.scrollIntoView\(\{ block: 'end' \}\)/)
   // Os outros caminhos que rolam, e nenhum é "a cada mensagem": quem estava no fim e o painel escondido reaparece (#2185 F31),

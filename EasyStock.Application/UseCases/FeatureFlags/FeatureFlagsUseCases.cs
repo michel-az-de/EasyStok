@@ -92,7 +92,7 @@ public static class FeatureCatalogo
     public const string ModuloComercial = "modulo.comercial";
     public const string ModuloCrm = "modulo.crm";
 
-    /// <summary>Atendimento por WhatsApp (ADR-0050): agente, conversa e handoff pelo console.</summary>
+    /// <summary>Atendimento por WhatsApp (ADR-0050): conversas, comanda e respostas da equipe pelo console.</summary>
     public const string ModuloAtendimento = "modulo.atendimento";
 
     /// <summary>Instagram Direct e Messenger como canais (S35, ADR-0051). Exigem também <see cref="ModuloAtendimento"/>.</summary>
@@ -118,7 +118,7 @@ public static class FeatureCatalogo
     [
         new(ModuloComercial, "Propostas, contratos e catálogo de serviços (B2B)."),
         new(ModuloCrm, "Clientes PJ, pipeline e oportunidades (B2B)."),
-        new(ModuloAtendimento, "Atendimento por WhatsApp: agente, conversa e handoff pelo console."),
+        new(ModuloAtendimento, "Atendimento por WhatsApp: conversas, comanda e respostas da equipe pelo console."),
         new(CanalInstagram, "Instagram Direct: a loja atende as mensagens do perfil pelo console."),
         new(CanalMessenger, "Messenger: a loja atende as mensagens da página do Facebook pelo console."),
         new(CanalChatSite, "Chat do site: o visitante conversa com a loja pela vitrine."),

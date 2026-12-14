@@ -29,6 +29,7 @@ public static class BlocosMontagemFicha
 {
     public const string NomeFerramenta = "montar_ficha";
     public const int MaximoBlocos = 6;
+    public const int TamanhoMaximoRascunho = 1000;
     public static readonly FerramentaLlm Ferramenta = new(NomeFerramenta,
         "Organiza de 1 a 6 blocos úteis na ordem de leitura da atendente. Só propõe; não salva, envia ou altera pedidos. " +
         "Comanda e frete exibem os dados reais do sistema, não números gerados. Nota é proposta interna. " +
@@ -70,7 +71,7 @@ public static class BlocosMontagemFicha
                 };
             else if (bloco.TryGetProperty("acao", out _)) throw new FormatException("Ação não permitida neste bloco.");
             var limite = tipo == TipoBlocoMontagemFicha.Nota ? ClienteNota.TextoTamanhoMaximo
-                : acao == AcaoBlocoMontagemFicha.Rascunho ? PropostasAssistenteDona.TamanhoMaximoRascunho
+                : acao == AcaoBlocoMontagemFicha.Rascunho ? TamanhoMaximoRascunho
                 : tipo == TipoBlocoMontagemFicha.Resumo ? 500 : 180;
             var texto = Texto(bloco, "texto", limite);
             UseCaseGuards.EnsureSemTagsHtml(texto, "Bloco da ficha");

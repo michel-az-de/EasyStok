@@ -50,26 +50,11 @@ public class AtendimentoConfiguracaoController(
         {
             var resultado = await atualizarUseCase.ExecuteAsync(new AtualizarConfiguracaoAtendimentoCommand(
                 currentUser.EmpresaId,
-                body.Tom,
-                body.NivelSugestao,
-                body.SaudacaoPrimeiroContato,
-                body.SaudacaoRetorno,
-                body.FraseEspera,
                 body.MensagemForaArea,
                 body.RespiroMinutos,
                 body.TempoPreparoPadraoMinutos,
-                body.Ativo,
                 body.SlaRespostaMinutos,
-                body.MensagemEscalada,
-                body.MensagemEncaminhamento,
-                body.NomeDona,
-                body.ModeloAgente,
-                body.CotaTokensMes,
-                body.Roteiro,
-                body.ObservacoesLoja,
-                body.FerramentasDesligadas,
-                body.FraseFechoCanhoto,
-                body.Dicionario));
+                body.FraseFechoCanhoto));
 
             return DataOk(resultado);
         }
@@ -81,25 +66,10 @@ public class AtendimentoConfiguracaoController(
 }
 
 public sealed record AtualizarConfiguracaoAtendimentoBody(
-    string? Tom,
-    EasyStock.Domain.Enums.Atendimento.NivelSugestaoAtendimento? NivelSugestao,
-    string? SaudacaoPrimeiroContato,
-    string? SaudacaoRetorno,
-    string? FraseEspera,
     string? MensagemForaArea,
     int? RespiroMinutos,
     int? TempoPreparoPadraoMinutos,
-    bool? Ativo,
     int? SlaRespostaMinutos = null,
-    string? MensagemEscalada = null,
-    string? MensagemEncaminhamento = null,
-    string? NomeDona = null,
-    string? ModeloAgente = null,
-    long? CotaTokensMes = null,
-    IReadOnlyList<EasyStock.Application.Services.Atendimento.EtapaRoteiroAtendimento>? Roteiro = null,
-    string? ObservacoesLoja = null,
-    IReadOnlyList<string>? FerramentasDesligadas = null,
-    string? FraseFechoCanhoto = null,
-    IReadOnlyList<EasyStock.Application.Services.Atendimento.TermoDoDicionario>? Dicionario = null);
+    string? FraseFechoCanhoto = null);
 
 public sealed record ModeloRetomadaBody(string? Nome, string? Idioma);

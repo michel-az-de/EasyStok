@@ -22,8 +22,8 @@ public sealed record HorarioFuncionamento(int DiaDaSemana, TimeOnly Abre, TimeOn
 ///
 /// <para>
 /// O manual vence o relógio e <strong>não volta sozinho</strong> (protótipo:
-/// <c>app/Moldura.jsx</c>, <c>ALTERNAR_LOJA</c>). O horário governa o atendimento (mensagem de
-/// fora do horário do agente e das automações); o checkout do site, que é sempre agendado, só é
+/// <c>app/Moldura.jsx</c>, <c>ALTERNAR_LOJA</c>). O horário governa o atendimento (avisos e
+/// lembretes internos da equipe); o checkout do site, que é sempre agendado, só é
 /// recusado com <see cref="ControleManualLoja.ForcarFechada"/>.
 /// </para>
 ///
@@ -32,7 +32,6 @@ public sealed record HorarioFuncionamento(int DiaDaSemana, TimeOnly Abre, TimeOn
 public class ExpedienteLoja
 {
     public const int MensagemTamanhoMaximo = 500;
-    public const string MarcadorAbre = "{abre}";
 
     private static TimeZoneInfo Fuso => OperacionalFuso.Zona;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -46,11 +45,7 @@ public class ExpedienteLoja
     public Guid? ControleAlteradoPorUsuarioId { get; private set; }
     public DateTime? ControleAlteradoEm { get; private set; }
 
-    /// <summary>Enviada fora do horário; <c>{abre}</c> vira a próxima abertura ("amanhã às 08:00").</summary>
-    public string MensagemForaDoHorario { get; private set; } =
-        "Oi! A Casa está fechada agora e abre {abre}. Sua mensagem fica guardada, e a resposta vem na abertura.";
-
-    /// <summary>Enviada com a loja fechada na mão (sem hora para voltar).</summary>
+    /// <summary>O site mostra ao cliente que tenta fechar o pedido com a loja fechada na mão (sem hora para voltar).</summary>
     public string MensagemLojaFechada { get; private set; } =
         "Oi! A Casa não está atendendo hoje. Sua mensagem fica guardada, e a resposta vem por aqui na volta.";
 
@@ -113,9 +108,8 @@ public class ExpedienteLoja
         AlteradoEm = DateTime.UtcNow;
     }
 
-    public void DefinirMensagens(string? foraDoHorario, string? lojaFechada)
+    public void DefinirMensagemLojaFechada(string? lojaFechada)
     {
-        if (!string.IsNullOrWhiteSpace(foraDoHorario)) MensagemForaDoHorario = Limitar(foraDoHorario);
         if (!string.IsNullOrWhiteSpace(lojaFechada)) MensagemLojaFechada = Limitar(lojaFechada);
         AlteradoEm = DateTime.UtcNow;
     }
@@ -188,20 +182,6 @@ public class ExpedienteLoja
         return null;
     }
 
-    /// <summary>
-    /// Aviso ao cliente quando a loja não está aberta; nulo quando aberta. Fechada na mão usa
-    /// <see cref="MensagemLojaFechada"/>; fora do horário usa <see cref="MensagemForaDoHorario"/>.
-    /// </summary>
-    public string? MensagemParaCliente(DateTime agoraUtc)
-    {
-        if (EstaAberta(agoraUtc)) return null;
-        if (ControleManual == ControleManualLoja.ForcarFechada) return MensagemLojaFechada;
-
-        var proxima = ProximaAberturaLocal(agoraUtc);
-        var quando = proxima is { } p ? DescreverAbertura(ParaLocal(agoraUtc), p) : "em breve";
-        return MensagemForaDoHorario.Replace(MarcadorAbre, quando, StringComparison.Ordinal);
-    }
-
     private bool DentroDoHorario(DateTime local)
     {
         var hora = TimeOnly.FromDateTime(local);
@@ -219,29 +199,6 @@ public class ExpedienteLoja
         }
         return false;
     }
-
-    private static string DescreverAbertura(DateTime agoraLocal, DateTime abertura)
-    {
-        var dias = (abertura.Date - agoraLocal.Date).Days;
-        var hora = abertura.ToString("HH:mm", CultureInfo.InvariantCulture);
-        return dias switch
-        {
-            0 => $"hoje às {hora}",
-            1 => $"amanhã às {hora}",
-            _ => $"{NomeDoDia(abertura.DayOfWeek)} às {hora}",
-        };
-    }
-
-    private static string NomeDoDia(DayOfWeek dia) => dia switch
-    {
-        DayOfWeek.Sunday => "domingo",
-        DayOfWeek.Monday => "segunda",
-        DayOfWeek.Tuesday => "terça",
-        DayOfWeek.Wednesday => "quarta",
-        DayOfWeek.Thursday => "quinta",
-        DayOfWeek.Friday => "sexta",
-        _ => "sábado",
-    };
 
     private void GravarHorarios(IEnumerable<HorarioFuncionamento> horarios) =>
         HorariosJson = JsonSerializer.Serialize(

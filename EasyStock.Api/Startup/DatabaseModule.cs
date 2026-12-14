@@ -68,7 +68,7 @@ public static class DatabaseModule
                 // Atendimento WhatsApp (S02) — cliente da Cloud API que MetaCloudWhatsAppProvider delega.
                 builder.Services.AddEasyStockWhatsAppCloudClient(builder.Configuration);
                 builder.Services.AddEasyStockMetaMensageria(builder.Configuration);
-                // Atendimento WhatsApp (S06) — LLM do agente (Anthropic:*; desligado sem chave).
+                // LLM da IA por clique (Anthropic:*; desligado sem chave).
                 builder.Services.AddEasyStockAgenteLlm(builder.Configuration);
                 // Integrações por loja (F16, #1246): teste de conexão de cada provider e chaves globais.
                 builder.Services.AddEasyStockTestesIntegracao();

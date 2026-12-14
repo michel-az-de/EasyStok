@@ -3,7 +3,7 @@ import { dataIsoNoFuso } from '../dominio/formato'
 import {
   ESPERA_ENTRE_FOLHAS_MS, FILA_SAUDAVEL, INTERVALO_DA_FILA_MS, NOME_DA_TRAVA, pendentesParaImprimir, registrarListagem, somarImpressa,
 } from '../dominio/impressaoAutomatica'
-import { EVENTOS_DE_SOM } from '../dominio/automatico'
+import { EVENTOS_DE_SOM } from '../dominio/atencao'
 import { DOCUMENTO_COZINHA } from '../dominio/impressos'
 import { tocarAviso } from '../infra/som'
 import {

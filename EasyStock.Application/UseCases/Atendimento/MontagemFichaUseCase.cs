@@ -14,10 +14,13 @@ public sealed record MontagemFichaCommand(Guid EmpresaId, Guid ConversaId, strin
 public sealed class MontagemFichaIndisponivelException()
     : InvalidOperationException("Não foi possível organizar a ficha com IA agora. Tente de novo.");
 
-/// <summary>Uma inferência nova e somente de leitura. As propostas voltam ao console; nenhuma ferramenta do agente é executada.</summary>
+/// <summary>Uma inferência nova e somente de leitura. As propostas voltam ao console; nenhuma ação é executada.</summary>
 public sealed class MontagemFichaUseCase(IMontagemFichaLlmClient llm, IConversaRepository conversas,
     ObterDossieClienteUseCase dossies, ILogger<MontagemFichaUseCase> logger)
 {
+    public const int TamanhoMaximoOrientacao = 2000;
+    public const int MensagensDeContexto = 20;
+
     public const string SystemPrompt =
         "Você organiza a ficha interna de atendimento de uma casa de massas, em português brasileiro. " +
         "Use somente a ferramenta montar_ficha, uma vez, com 1 a 6 blocos úteis na ordem que ajuda a atender agora. " +
@@ -39,9 +42,9 @@ public sealed class MontagemFichaUseCase(IMontagemFichaLlmClient llm, IConversaR
         UseCaseGuards.EnsureEmpresaId(command.EmpresaId);
         UseCaseGuards.EnsureNotEmpty(command.ConversaId, "ConversaId");
         var orientacao = command.Orientacao?.Trim() ?? string.Empty;
-        if (orientacao.Length > AssistenteDonaUseCase.TamanhoMaximoPergunta)
+        if (orientacao.Length > TamanhoMaximoOrientacao)
             throw new UseCaseValidationException("A orientação não pode passar de 2000 caracteres.");
-        var dados = await conversas.ObterComMensagensAsync(command.EmpresaId, command.ConversaId, AssistenteDonaUseCase.MensagensDeContexto, ct);
+        var dados = await conversas.ObterComMensagensAsync(command.EmpresaId, command.ConversaId, MensagensDeContexto, ct);
         if (dados is null || dados.Conversa.EmpresaId != command.EmpresaId)
             throw new ConversaNaoEncontradaException(command.ConversaId);
         var dossie = await dossies.ObterPorConversaAsync(command.EmpresaId, command.ConversaId, ct)
@@ -50,9 +53,9 @@ public sealed class MontagemFichaUseCase(IMontagemFichaLlmClient llm, IConversaR
         var contexto = JsonSerializer.Serialize(new
         {
             orientacao = orientacao.Length > 0 ? orientacao : "Organize a ficha para atender esta conversa.",
-            cadastro = ResumoDossieParaAgente.Montar(dossie),
+            cadastro = ResumoDossieParaIa.Montar(dossie),
             mensagens = dados.Mensagens.Where(m => !string.IsNullOrWhiteSpace(m.Texto)).OrderBy(m => m.EnviadaEm)
-                .TakeLast(AssistenteDonaUseCase.MensagensDeContexto)
+                .TakeLast(MensagensDeContexto)
                 .Select(m => new { origem = m.Direcao == DirecaoMensagem.Entrada ? "cliente" : "loja", texto = m.Texto!.Length > 2000 ? m.Texto[..2000] : m.Texto })
         });
         var tempo = Stopwatch.StartNew();

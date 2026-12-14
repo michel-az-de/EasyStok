@@ -208,7 +208,7 @@ confere('H10  módulos na ordem de uso, grade completa e Configurações como li
 
 confere('M3  o Início mostra "Hoje · N precisam de você" com as leituras do hall (#2258, auditoria H1)', () => {
   const fontes = {
-    atendimento: { estado: 'ok', dados: { itens: [{ situacao: 'Assumida' }, { situacao: 'Automatica' }, { situacao: 'Encerrada' }] } },
+    atendimento: { estado: 'ok', dados: { itens: [{ situacao: 'Assumida' }, { situacao: 'Assumida', assumidaPorUsuarioId: 'eu' }, { situacao: 'Encerrada' }] } },
     pedidos: { estado: 'ok', dados: { itens: [{ status: 'aguardando' }, { status: 'preparando' }, { status: 'pronto' }, { status: 'entregue' }] } },
   }
   // #2258 (auditoria H1): o resumo é a soma dos cartões (1 conversa + 2 na fila + 1 pronto).

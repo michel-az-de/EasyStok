@@ -16,8 +16,7 @@ public sealed record CardapioDaComandaResult(
     IReadOnlyDictionary<Guid, IReadOnlyList<PorcaoDaComanda>> Porcoes);
 
 /// <summary>
-/// Cardápio da comanda do console (F03): o mesmo menu público da vitrine da empresa logada, que o agente
-/// consulta (<c>consultar_cardapio</c>) e o site mostra. Os ids são os <c>cardapio_item_id</c> que o
+/// Cardápio da comanda do console (F03): o mesmo menu público da vitrine da empresa logada, que o site mostra. Os ids são os <c>cardapio_item_id</c> que o
 /// pedido da conversa recebe. Sem vitrine ativa: <see cref="StorefrontNaoEncontradoException"/>.
 /// M1.4b (#1531): traz também as porções, que só a comanda vê por enquanto.
 /// </summary>

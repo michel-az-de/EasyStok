@@ -36,7 +36,7 @@ const dossie = {
   const estadoRef = { current: { conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, funcionamento: {}, lojaAberta: true, sincronizacao: { estado: 'ok', aviso: null } } }
   const despachar = (a) => despachados.push(a)
   const agoraRef = { current: Date.parse('2026-11-21T12:00:00Z') }
-  const locais = criarAcoes({ despachar, agoraRef, estadoRef, pendentes: { current: [] }, consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {} })
+  const locais = criarAcoes({ despachar, agoraRef, estadoRef, pendentes: { current: [] }, pedirNotificacaoDoNavegador: async () => {} })
   comApi(locais, { despachar, agoraRef, estadoRef }).abrirJanelaDoPedido({ id: 'conv-1', clienteId: CLIENTE, contatoNome: 'Gabi Prova' }, { clienteId: CLIENTE, nome: 'Gabi Prova' })
   await new Promise((r) => setTimeout(r, 20))
   assert.ok(chamadas.some((c) => c.url.endsWith('/conversas/conv-1/dossie')), 'abrir a janela não leu o dossiê')
@@ -61,7 +61,7 @@ for (const caso of ['vínculo novo', 'leitura antiga em voo', 'conversa fora do 
   const estadoRef = { current: { conversas: caso === 'conversa fora do estado' ? [] : [antiga], catalogo: { cardapio: [], janelas: [], canais: [] }, funcionamento: {}, lojaAberta: true, sincronizacao: { estado: 'ok', aviso: null } } }
   const despachar = (a) => despachados.push(a)
   const agoraRef = { current: Date.parse('2026-11-21T12:00:00Z') }
-  const locais = criarAcoes({ despachar, agoraRef, estadoRef, pendentes: { current: [] }, consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {} })
+  const locais = criarAcoes({ despachar, agoraRef, estadoRef, pendentes: { current: [] }, pedirNotificacaoDoNavegador: async () => {} })
   const acoes = comApi(locais, { despachar, agoraRef, estadoRef })
   if (caso === 'leitura antiga em voo') acoes.carregarClienteDaConversa('conv-1')
   acoes.abrirJanelaDoPedido({ id: 'conv-1', clienteId: CLIENTE, contatoNome: 'Gabi Prova', vinculoRevisao: 2 }, { clienteId: CLIENTE, nome: 'Gabi Prova' })

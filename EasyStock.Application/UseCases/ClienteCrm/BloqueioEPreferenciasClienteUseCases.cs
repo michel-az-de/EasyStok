@@ -2,7 +2,7 @@ namespace EasyStock.Application.UseCases.ClienteCrm;
 
 /// <summary>
 /// Bloqueio do cliente (S24). Vale em todos os canais: a primeira mensagem de uma conversa nova vai
-/// direto para a dona, sem saudação, e <c>criar_pedido</c> recusa com <c>cliente_bloqueado</c>.
+/// direto para a dona, sem saudação, e o pedido pela conversa é recusado (<c>CLIENTE_BLOQUEADO</c>).
 /// </summary>
 public sealed class DefinirBloqueioClienteUseCase(IClienteRepository clientes, IUnitOfWork unitOfWork, TimeProvider relogio)
 {

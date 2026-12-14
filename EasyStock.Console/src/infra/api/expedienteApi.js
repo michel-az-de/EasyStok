@@ -1,15 +1,15 @@
 import { chamarApi } from './cliente'
 import { DIAS_DA_SEMANA } from '../../dominio/funcionamento'
 
-// Expediente da loja (S40): `api/atendimento/expediente`. Horário por dia, mensagens de
-// fora do horário e loja fechada, e o controle manual que vence o relógio.
+// Expediente da loja (S40): `api/atendimento/expediente`. Horário por dia, mensagem de
+// loja fechada e o controle manual que vence o relógio.
 const BASE = '/api/atendimento/expediente'
 
 export const obterExpediente = () => chamarApi(BASE)
 
-// Horários omitidos mantêm os atuais na API; por isso as mensagens sozinhas não mexem na semana.
-export const atualizarExpediente = ({ horarios, mensagemForaDoHorario, mensagemLojaFechada }, { identidadeEsperada = null } = {}) =>
-  chamarApi(BASE, { metodo: 'PUT', corpo: { horarios, mensagemForaDoHorario, mensagemLojaFechada }, identidadeEsperada })
+// Horários omitidos mantêm os atuais na API; por isso a mensagem sozinha não mexe na semana.
+export const atualizarExpediente = ({ horarios, mensagemLojaFechada }, { identidadeEsperada = null } = {}) =>
+  chamarApi(BASE, { metodo: 'PUT', corpo: { horarios, mensagemLojaFechada }, identidadeEsperada })
 
 // `justificativa` só vale para fechar dentro do horário (#1443); sem ela o corpo é o de sempre.
 export const definirControleExpediente = (controle, justificativa) =>
@@ -35,7 +35,6 @@ export function expedienteDaApi(e) {
   return {
     funcionamento,
     lojaAberta: LOJA_ABERTA_DO_CONTROLE[e.controleManual] ?? null,
-    mensagemForaDoHorario: e.mensagemForaDoHorario ?? '',
     mensagemLojaFechada: e.mensagemLojaFechada ?? '',
   }
 }

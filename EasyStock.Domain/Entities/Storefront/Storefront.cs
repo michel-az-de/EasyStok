@@ -120,7 +120,7 @@ public class Storefront
     public DateTime CriadoEm { get; private set; }
     public DateTime AlteradoEm { get; private set; }
 
-    /// <summary>URL pública da imagem do cardápio — o agente (S06) envia como anexo no WhatsApp.</summary>
+    /// <summary>URL pública da imagem do cardápio.</summary>
     public string? CardapioImagemUrl { get; private set; }
 
     /// <summary>Perfil do Instagram da loja: convite às redes no agradecimento de pedido entregue (S13).</summary>

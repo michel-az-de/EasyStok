@@ -157,7 +157,7 @@ confere('4  faixa de modo: estado inteiro, Assumir à vista e demais ações no 
   // #3436: a frase da restrição ganha `.modoTextoRisco` (vermelho) quando o tom é perigo.
   assert.match(barra, /className=\{!mostrarLinha \? 'sr' : resumo\.motivo === 'restricao' \? `\$\{css\.modoTexto\} \$\{css\.modoTextoAviso\}\$\{resumo\.tom === 'perigo' \? ` \$\{css\.modoTextoRisco\}` : ''\}` : css\.modoTexto\}/)
   // #3234 (C5): a regra da frase mora em apresentacaoDoModo, que também decide o selo no cabeçalho.
-  assert.match(fonte('dominio/resumoDoModo.js'), /const mostrarLinha = semAssistente \|\| resumo\.chave === MODOS\.COM_VOCE/)
+  assert.match(fonte('dominio/resumoDoModo.js'), /const mostrarLinha = resumo\.chave === MODOS\.COM_VOCE \|\| Boolean\(resumo\.precisa\)/)
   assert.match(barra, /apresentacaoDoModo\(conversa, pausado, bloqueada/)
   assert.match(barra, /\{acoes\.assumir && \([\s\S]*?Assumir/)
   // Devolver e Concluir moram no menu ⋮ do cabeçalho: nenhum segundo menu na barra.

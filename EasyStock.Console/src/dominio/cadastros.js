@@ -35,7 +35,7 @@ export const bloqueiaRepeticaoDoCadastro = (tela, dados, erro) => {
 }
 export const MENSAGEM_CADASTRO_REPETIDO = 'Este cadastro já foi enviado com outros dados. Confira a lista antes de salvar de novo.'
 export const novoModeloCadastro = (novaOperacao = () => crypto.randomUUID()) =>
-  ({ nome: '', codigo: '', canal: 'Email', tipoEvento: 'PedidoEntregue', assuntoTemplate: '', corpoTemplate: '', requestId: novaOperacao() })
+  ({ nome: '', codigo: '', canal: 'Email', tipoEvento: 'ReembolsoEfetuado', assuntoTemplate: '', corpoTemplate: '', requestId: novaOperacao() })
 export const relacionamentoCadastro = (cliente) => !Number.isInteger(cliente.orderCount) || cliente.orderCount < 0 ? 'Histórico não informado' : cliente.orderCount === 0 ? 'Lead' : 'Cliente'
 
 export function corpoCliente(dados, empresaId) {
@@ -268,8 +268,7 @@ export const TEXTOS_CADASTRO = {
 export const TITULOS_CADASTROS = { clientes: 'Leads e clientes', produtos: 'Produtos', categorias: 'Categorias de produto', fornecedores: 'Fornecedores', bancos: 'Contas bancárias', pagamentos: 'Formas de pagamento', modelos: 'Modelos' }
 export const NOMES_CANAIS_MODELO = { Email: 'E-mail', Sms: 'SMS', WhatsApp: 'WhatsApp', 1: 'E-mail', 2: 'SMS', 3: 'WhatsApp' }
 export const EVENTOS_MODELO = [
-  ['PedidoPagoConfirmado', 'Pagamento do pedido confirmado'], ['PedidoEmPreparo', 'Pedido em preparo'], ['PedidoSaiuParaEntrega', 'Pedido saiu para entrega'],
-  ['PedidoEntregue', 'Pedido entregue'], ['ReembolsoEfetuado', 'Reembolso efetuado'], ['CampanhaMarketing', 'Campanha'],
+  ['ReembolsoEfetuado', 'Reembolso efetuado'], ['CampanhaMarketing', 'Campanha'],
   ['ProdutoVencendo', 'Produto próximo do vencimento'], ['AlertaEstoqueCritico', 'Estoque crítico'], ['ContaPagarVencendo', 'Conta a pagar vencendo'],
   ['ContaReceberVencendo', 'Conta a receber vencendo'],
 ].map(([valor, rotulo]) => ({ valor, rotulo }))

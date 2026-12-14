@@ -5,7 +5,7 @@ namespace EasyStock.Application.UseCases.Atendimento.Inbox;
 
 /// <summary>
 /// "Enviar cardápio" do console (#1353): gera o link do cardápio da loja ligado à conversa, o mesmo
-/// que o agente manda (<see cref="LinkCardapioConversaService"/>, S48). Conversa de outra empresa é 404
+/// que <see cref="LinkCardapioConversaService"/> monta (S48). Conversa de outra empresa é 404
 /// e não grava link. #3509: conversa encerrada é recusada (409) e o link vigente já enviado volta sem gerar outro;
 /// <c>novo</c> é a escolha explícita que vence o anterior.
 /// </summary>

@@ -25,7 +25,7 @@ const EM_ANDAMENTO = new Set(['pago', 'aguardando', 'preparo', 'entrega'])
 const primeiroNome = (nome) => nome.split(' ')[0]
 
 // "1× Lasanha clássica" -> "Lasanha clássica" (a casa fala em quantidade só
-// no recibo automático; no bate-papo o cliente pede pelo nome do prato).
+// no recibo; no bate-papo o cliente pede pelo nome do prato).
 const semQuantidade = (itemTexto) => itemTexto.replace(/^\d+×\s*/, '')
 const itensNatural = (itens) => itens.map(semQuantidade).join(' e ')
 
@@ -165,7 +165,7 @@ function atendimentoDoPedido(conversaId, nomeCliente, pedido, indiceMensagemInic
     ate: new Date(encerradoEm).toISOString(),
     duracaoTexto: duracao(encerradoEm - new Date(desde).getTime()),
     faixaHorario: `${horaCurta(desde)} a ${horaCurta(encerradoEm)}`,
-    mensagens: { cliente, voce, automatico: 0, total: cliente + voce },
+    mensagens: { cliente, voce, total: cliente + voce },
     receita: { bruto, estorno: 0, liquido: bruto, faltaReceber: 0 },
     vendas: [{
       numero: pedido.numero,

@@ -25,10 +25,6 @@ export const moeda = (v) => {
 const REAIS_CHEIOS = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 export const moedaCheia = (v) => (v == null || Math.abs(v) < 1 ? moeda(v) : REAIS_CHEIOS.format(v))
 
-// #2853: custo do Assistente, que o provedor cobra em dólar ("US$ 1,23"). Só para esse custo; o resto é real.
-const DOLARES = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' })
-export const dolar = (v) => (v == null ? 'Sem valor' : DOLARES.format(v))
-
 // O mesmo valor quando ele chega em centavos (frete, corrida, fechamento).
 export const moedaDosCentavos = (centavos) => moeda(centavos == null ? null : centavos / 100)
 

@@ -20,7 +20,6 @@ public sealed class ChamadaIa
     /// <summary>Modelo que a API diz ter respondido.</summary>
     public string ModeloRespondido { get; private set; } = null!;
     public FinalidadeIa Finalidade { get; private set; }
-    public Guid? TurnoAgenteId { get; private set; }
     public int TokensEntrada { get; private set; }
     public int TokensSaida { get; private set; }
     public int TokensCacheLido { get; private set; }
@@ -34,14 +33,11 @@ public sealed class ChamadaIa
 
     private ChamadaIa() { }
 
-    /// <summary>
-    /// #3365 (D2): o custo da chamada em 6 casas, como a linha o guarda. Quem calcula o custo para devolver ao turno usa esta
-    /// regra, para o valor somado no turno ser o mesmo de <c>chamada_ia.custo_usd</c>.
-    /// </summary>
+    /// <summary>#3365 (D2): o custo da chamada em 6 casas, como <c>chamada_ia.custo_usd</c> o guarda.</summary>
     public static decimal ArredondarCusto(decimal custoUsd) => decimal.Round(custoUsd, LimitesIa.CasasValor);
 
     public static ChamadaIa Registrar(Guid empresaId, Guid? provedorId, Guid? modeloId, string? modeloRespondido,
-        FinalidadeIa finalidade, Guid? turnoAgenteId, int tokensEntrada, int tokensSaida, int tokensCacheLido,
+        FinalidadeIa finalidade, int tokensEntrada, int tokensSaida, int tokensCacheLido,
         int tokensCacheEscrito, decimal? custoUsd, int duracaoMs, DesfechoChamadaIa desfecho, DateTime agora)
     {
         if (empresaId == Guid.Empty)
@@ -65,7 +61,6 @@ public sealed class ChamadaIa
             ModeloId = modeloId,
             ModeloRespondido = nome,
             Finalidade = finalidade,
-            TurnoAgenteId = turnoAgenteId,
             TokensEntrada = tokensEntrada,
             TokensSaida = tokensSaida,
             TokensCacheLido = tokensCacheLido,

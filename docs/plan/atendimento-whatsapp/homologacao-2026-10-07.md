@@ -162,7 +162,7 @@ continuam gravadas com o host antigo (inferência a medir no banco).
 ### 3.4 Treino e RAG com o histórico de conversas (proposta curta)
 
 - **Fontes:** respostas da dona nas conversas do EasyStok, pedidos fechados, cardápio, respostas
-  prontas e o caderno da loja ([14-caderno-da-loja.md](14-caderno-da-loja.md), que já prevê busca
+  prontas e o caderno da loja (caderno da loja (spec removida), que já prevê busca
   semântica na S56).
 - **Privacidade (LGPD):** usar só o que serve ao atendimento; tirar nome, telefone, endereço e
   documento antes de indexar (troca por marcador); nada sai do servidor da loja além da chamada ao

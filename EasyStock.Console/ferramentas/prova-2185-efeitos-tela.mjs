@@ -1,21 +1,16 @@
 /* eslint-disable no-console */
 // Prova da #2185, pacote de efeitos, parte de tela (relatórios F-2185-efeitos-paridade e E-2185-estado-acao).
-// Componentes reais (PainelAtendimento, Composer, BalaoAssistente, PainelConversas, ModalEncerrar, ModalCliente,
+// Componentes reais (PainelAtendimento, Composer, PainelConversas, ModalEncerrar, ModalCliente,
 // PilhaDeAvisos) com CSS real, em Chromium, sobre o reducer de verdade e ações que anotam as chamadas.
 // Cada conferência leva o id do achado (Fxx = Axx do relatório F, Exx = Axx do E).
 //
 //   F2/F23  digitar e enviar outra coisa não apaga o campo; letras durante o "assumir" ficam
-//   F6      Esc no campo de mensagem não fecha o Assistente nem rouba o foco
-//   F13/E11 "Usar no rascunho" anexa e não vale com o campo fechado
-//   E10     "Ver comanda" em conversa concluída fica desligado com o motivo
 //   E08/F32 a despedida do Concluir nasce desmarcada quando não pode sair; modal órfão fecha
 //   F9      anexo escolhido sobrevive à troca de conversa
 //   F11     Instagram no modo API não oferece gravar áudio
 //   F16     Esc e toque no fundo não descartam o que foi digitado
 //   F22     "Reabrindo…" é da conversa que pediu
 //   E19     (#3206) conversa sem cadastro também oferece a mensagem padrão
-//   E18     sugestão proativa não roda com o Assistente respondendo
-//   E25     selo "Assistente" só é botão quando há regra para abrir
 //   F25/F18 conversa aberta a partir de "Concluídas" ganha destaque; título e chip dizem o mesmo número
 //   F26     abrir pelo aviso na tela leva o foco ao campo
 //   F28     o aviso na tela espera o ponteiro
@@ -48,7 +43,6 @@ import { reducer } from '/src/aplicacao/reducer.js'
 import { estadoInicial } from '/src/aplicacao/reducer/estadoInicial.js'
 import * as A from '/src/aplicacao/acoes.js'
 import { PainelAtendimento } from '/src/features/atendimento/PainelAtendimento.jsx'
-import { BalaoAssistente } from '/src/features/assistente/BalaoAssistente.jsx'
 import { PainelConversas } from '/src/features/caixa-de-entrada/PainelConversas.jsx'
 import { ModalEncerrar } from '/src/features/encerramento/ModalEncerrar.jsx'
 import { ModalCliente } from '/src/features/ficha-cliente/ModalCliente.jsx'
@@ -65,9 +59,8 @@ import { chaveDaAssistencia } from '/src/aplicacao/contextoAssistencia.js'
 import { useTamanhoTela } from '/src/hooks/useTamanhoTela.js'
 import { largurasDaTela } from '/src/hooks/larguras.js'
 import { CANAIS } from '/src/infra/catalogo.js'
-import { REGRAS_PADRAO } from '/src/dominio/automacao.js'
 import { TIPOS_DE_AVISO } from '/src/dominio/aviso.js'
-import { PAUSA_POR_ASSUMIR } from '/src/dominio/automatico.js'
+import { PAUSA_POR_ASSUMIR } from '/src/dominio/atencao.js'
 import { conversasDoBalcao, conversasEncerradasDoBalcao, conversasBloqueadasDoBalcao } from '/src/dominio/conversa.js'
 import moldura from '/src/app/moldura.module.css'
 import '/src/estilos/base.css'
@@ -89,10 +82,6 @@ function conversa(id, extra = {}) {
     mensagens: [{ id: 'm0-' + id, dir: 'in', texto: 'Oi, tem lasanha hoje?', em: h(10) }], ultimaEm: h(10), ...extra,
   }
 }
-const AUTOMATICAS = [
-  { id: 'au1', dir: 'out', texto: 'Resposta do agente sem regra', em: h(9), automatica: true, origemAutomatica: 'agente' },
-  { id: 'au2', dir: 'out', texto: 'Seu pedido entrou no preparo', em: h(8), automatica: true, regra: 'esteira-preparo' },
-]
 const MUITAS = Array.from({ length: 40 }, (_, i) => ({ id: 'mm' + i, dir: i % 2 ? 'out' : 'in', texto: 'Mensagem ' + i + ' do fio para rolar', em: h(300 - i) }))
 const LISTA = [
   ...Array.from({ length: 4 }, (_, i) => conversa('aberta' + i)),
@@ -102,7 +91,7 @@ const LISTA = [
 const CONVERSAS = [
   // #3234 (E31): cabecalhoCheio=1 dá a 'meu' nome longo e comanda, o pior caso da linha do cabeçalho.
   // #3234 (E32): falhas=1 dá a 'meu' quatro envios seguidos que esgotaram o tempo, como na produção.
-  conversa('robo'), conversa('meu', {
+  conversa('livre'), conversa('meu', {
     ...(q.get('cabecalhoCheio') === '1' ? { nome: 'Maria Aparecida dos Santos Albuquerque', numeroComanda: 4821 } : {}),
     ...(q.get('falhas') === '1' ? { mensagens: [{ id: 'm0-meu', dir: 'in', texto: 'Oi, tem lasanha hoje?', em: h(10) }, ...[9, 8, 7, 6].map((min, i) => ({ id: 'mf' + i, dir: 'out', texto: 'Tem sim, separo uma?', status: 'falhou', erro: 'The operation was canceled. Envio incerto.', em: h(min) }))] } : {}),
     // falhas=2: uma recusa seguida de um tempo esgotado com o mesmo texto; reenviar a recusa a deixa igual à vizinha.
@@ -115,29 +104,28 @@ const CONVERSAS = [
   conversa('leadjanela', { conta: 'lead', clienteId: null, mensagens: [{ id: 'mlj', dir: 'in', texto: 'Oi', em: h(60 * 72) }], ultimaEm: h(60 * 72) }),
   conversa('insta', { canal: 'Instagram' }),
   conversa('enc1', { estado: 'Encerrado' }), conversa('enc2', { estado: 'Encerrado' }),
-  conversa('auto', { mensagens: [{ id: 'mx', dir: 'in', texto: 'Oi', em: h(12) }, ...AUTOMATICAS] }),
   conversa('longa', { mensagens: MUITAS }),
   ...LISTA,
 ]
 // #3234 (E33): passagem=1 dá a 'meu' uma transferência com motivo, que continua na faixa abaixo do cabeçalho.
-// #3374 (E33): respondida=1 põe a última fala na loja em 'robo' (Assistente) e 'meu' (atendente). Sem cliente esperando
+// #3374 (E33): respondida=1 põe a última fala na loja em 'livre' e 'meu' (atendente). Sem cliente esperando
 // não há motivo à vista (#3318), e o modo sobe para o selo do cabeçalho.
 if (q.get('respondida') === '1') {
-  for (const [id, extra] of [['robo', { automatica: true, origemAutomatica: 'agente' }], ['meu', {}]]) {
+  for (const [id, extra] of [['livre', {}], ['meu', {}]]) {
     const c = CONVERSAS.find((x) => x.id === id)
     c.mensagens = [...c.mensagens, { id: 'resp-' + id, dir: 'out', texto: 'Temos sim, sai em 20 min.', em: h(5), ...extra }]
     c.ultimaEm = h(5)
   }
 }
 if (q.get('passagem') === '1') CONVERSAS.find((c) => c.id === 'meu').passagem = { motivo: 'Restrição alimentar: alergia a camarão', em: null, assumida: false }
-const PAUSADAS = { meu: PAUSA_POR_ASSUMIR, janela: PAUSA_POR_ASSUMIR, lead: PAUSA_POR_ASSUMIR, leadjanela: PAUSA_POR_ASSUMIR, insta: PAUSA_POR_ASSUMIR, auto: PAUSA_POR_ASSUMIR, longa: PAUSA_POR_ASSUMIR }
+const PAUSADAS = { meu: PAUSA_POR_ASSUMIR, janela: PAUSA_POR_ASSUMIR, lead: PAUSA_POR_ASSUMIR, leadjanela: PAUSA_POR_ASSUMIR, insta: PAUSA_POR_ASSUMIR, longa: PAUSA_POR_ASSUMIR }
 const memoriaDeNotas = criarRascunhosDeNotas('e1:u1', null)
 window.memoriaDeNotas = memoriaDeNotas
 const catalogo = { janelas: [], canais: CANAIS, respostasProntas: [], cardapio: [], linhas: [], adicionais: {}, galeria: [], motivosBloqueio: [], prefixosCepAtendidos: [] }
 
 function iniciar() {
-  const base = estadoInicial({ conversas: CONVERSAS, catalogo, regras: REGRAS_PADRAO, modoAgente: 'simulado' })
-  return { ...base, selecionadaId: q.get('inicial') ?? 'robo', automaticoPausado: PAUSADAS }
+  const base = estadoInicial({ conversas: CONVERSAS, catalogo })
+  return { ...base, selecionadaId: q.get('inicial') ?? 'livre', assumidas: PAUSADAS }
 }
 
 function Nota() {
@@ -187,7 +175,7 @@ function Cena() {
       despachar({ tipo: A.CONFIRMAR_RESPONSAVEL_API, id, situacao: { pausaApi: PAUSA_POR_ASSUMIR } })
       return true
     },
-    devolverAutomatico: noop, selecionar: (id) => { chamadas.push(['selecionar', id]); despachar({ tipo: A.SELECIONAR_CONVERSA, id }) },
+    selecionar: (id) => { chamadas.push(['selecionar', id]); despachar({ tipo: A.SELECIONAR_CONVERSA, id }) },
     abrirEncerramento: (id) => despachar({ tipo: A.ABRIR_ENCERRAMENTO, id }),
     fecharEncerramento: () => { chamadas.push(['fecharEncerramento']); despachar({ tipo: A.FECHAR_ENCERRAMENTO }) },
     encerrarComResumo: async () => undefined, cancelarPedido: async () => ({ ok: true }),
@@ -197,7 +185,6 @@ function Cena() {
     listarNaoEntregues: async () => [],
     obterLinkCardapio: async (id) => ({ url: 'https://loja.test/c/' + id, numeroComanda: null, daLoja: true }),
     salvarNota: async () => true,
-    perguntarAssistente: async () => ({ texto: 'Posso sugerir.', acoes: JSON.parse(window.respostaAssistente ?? '[]') }),
     listarProgramadas: async () => [], programarMensagem: async () => ({ id: 'p1' }), cancelarProgramada: async () => ({}),
     listarModelos: async () => [], carregarClienteDaConversa: async () => true,
     salvarCadastroRapido: async () => ({}), editarDadoCliente: noop,
@@ -216,7 +203,7 @@ function Cena() {
   }), [])
   const selecionada = estado.conversas.find((c) => c.id === estado.selecionadaId) ?? null
   const usuario = SESSAO.usuario
-  const visiveis = conversasDoBalcao(estado.conversas, estado.filtros, agora, estado.automaticoPausado, true, [], null, usuario)
+  const visiveis = conversasDoBalcao(estado.conversas, estado.filtros, agora, estado.assumidas, true, [], null, usuario)
   const ctx = {
     ...estado, selecionada, agora, aberta: true, rascunho: estado.rascunhos[estado.selecionadaId] ?? '', escritaDeFora: estado.escritasDeFora[estado.selecionadaId] ?? 0, horarioDaLoja: null, fonteApi: true, sessao: SESSAO, historico: [],
     visiveis, encerradasDoBalcao: conversasEncerradasDoBalcao(estado.conversas, estado.filtros, usuario),
@@ -230,7 +217,7 @@ function Cena() {
   const cena = q.get('cena') ?? 'painel'
   return (
     <ContextoAcessoModulos.Provider value={acesso}><ContextoEstado value={ctx}><ContextoAcoes value={acoes}><ContextoCatalogo value={catalogo}>
-      {cena === 'encerrar' && <ProvedorDeAviso><ModalEncerrar conversaId={q.get('conversa') ?? 'robo'} aoFechar={acoes.fecharEncerramento} /></ProvedorDeAviso>}
+      {cena === 'encerrar' && <ProvedorDeAviso><ModalEncerrar conversaId={q.get('conversa') ?? 'livre'} aoFechar={acoes.fecharEncerramento} /></ProvedorDeAviso>}
       {cena === 'ficha' && selecionada && <ModalCliente conversa={nomeSincronizado ? { ...selecionada, nome: nomeSincronizado } : selecionada} aoFechar={() => chamadas.push(['fecharFicha'])} />}
       {cena === 'bloco' && selecionada && (
         <BlocoColaborativoIa
@@ -243,8 +230,8 @@ function Cena() {
         <>
           <Moldura
             tamanho={tamanho} aoAbrirNota={noop} aoAbrirGaleria={noop} aoAbrirBiblioteca={noop} aoAbrirCardapio={noop}
-            aoAbrirAutomacoes={noop} aoAbrirGestao={() => abrirGestao(true)} aoAbrirEntregas={noop} aoAbrirAjuda={noop} aoRascunho={noop}
-            simulando={false} aoAlternarSimulacoes={null} larguras={larguras} aoRedimensionar={noop}
+            aoAbrirGestao={() => abrirGestao(true)} aoAbrirEntregas={noop} aoAbrirAjuda={noop} aoRascunho={noop}
+            larguras={larguras} aoRedimensionar={noop}
             slotEditorNota={null} solicitacaoPainel={null}
           />
           <PilhaDeAvisos />
@@ -263,7 +250,6 @@ function Cena() {
           </div>
           {/* #3234 (E33): ficha=1 ocupa a coluna do cliente (360 px), e a conversa fica com a largura real do Balcão. */}
           {q.get('ficha') === '1' && <aside aria-hidden="true" style={{ width: 360, flexShrink: 0 }} />}
-          <BalaoAssistente sugestaoAgente={null} aoAbrirTela={(tela) => chamadas.push(['abrirTela', tela])} areaDoBalcao={{ tela: 1280, balcao: 340, ficha: 360, colunas: true }} />
           <PilhaDeAvisos />
         </div>
       )}
@@ -314,14 +300,9 @@ async function abrir(consulta = '', { width = 1280, height = 760, toque = false 
   await ctx.addInitScript(() => {
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova', expiraEm: Date.now() + 3600000, empresa: { id: 'e1' }, usuario: { id: 'u1', nome: 'Eu' } }))
   })
-  const rede = { sugestoes: 0 }
   await ctx.route(ORIGEM + '/**', (rota) => {
     const url = new URL(rota.request().url())
     if (!url.pathname.startsWith('/api/')) return rota.fulfill({ contentType: 'text/html', body: pagina })
-    if (url.pathname.endsWith('/sugestao')) {
-      rede.sugestoes += 1
-      return rota.fulfill({ json: { success: true, data: { texto: 'Vou verificar o horário de retirada para você.' } } })
-    }
     return rota.fulfill({ json: { success: true, data: [] } })
   })
   const p = await ctx.newPage()
@@ -329,12 +310,11 @@ async function abrir(consulta = '', { width = 1280, height = 760, toque = false 
   p.on('pageerror', (e) => erros.push('pageerror: ' + e.message))
   p.on('console', (m) => { if (m.type() === 'error') erros.push('console: ' + m.text().slice(0, 300)) })
   await p.goto(`${ORIGEM}/?${consulta}`)
-  return { ctx, p, rede }
+  return { ctx, p }
 }
 const campo = (p) => p.getByLabel('Mensagem para o cliente', { exact: true })
 const chamadasDe = (p) => p.evaluate(() => window.chamadas.slice())
 const esperarPainel = async (p) => { await campo(p).waitFor() }
-const respostaAssistente = (p, acoes) => p.evaluate((a) => { window.respostaAssistente = JSON.stringify(a) }, acoes)
 
 try {
   // --- F2: o texto digitado sobrevive ao envio do cardápio --------------------------------------------
@@ -361,7 +341,7 @@ try {
     await ctx.close()
   })
 
-  // #3282: com o Assistente atendendo, a 1a vez da sessão pergunta antes de assumir; o diálogo confirma com o verbo do botão.
+  // #3282: com a conversa ainda por assumir, a 1a vez da sessão pergunta antes de assumir; o diálogo confirma com o verbo do botão.
   const confirmarEnvio = async (p) => {
     const dialogo = p.getByRole('dialog', { name: 'Enviar e assumir esta conversa?' })
     await dialogo.waitFor({ timeout: 3000 })
@@ -370,7 +350,7 @@ try {
 
   // --- F23: letras digitadas enquanto o servidor assume --------------------------------------------------------
   await confere('F23. o que ela digita enquanto o assumir espera fica no campo; só o texto enviado sai', async () => {
-    const { ctx, p } = await abrir('inicial=robo&lento=1')
+    const { ctx, p } = await abrir('inicial=livre&lento=1')
     await esperarPainel(p)
     await campo(p).fill('Primeira mensagem')
     await campo(p).press('Enter')
@@ -386,80 +366,12 @@ try {
     await ctx.close()
   })
 
-  // --- F6: Esc no campo de mensagem ---------------------------------------------------------------------------
-  // #3363 (S2): o Esc no campo agora leva o foco ao cartão da conversa aberta (a atendente "desiste" de digitar e volta à
-  // lista). O que o F6 protege continua: o Esc do campo não fecha o Assistente nem manda o foco para o gatilho dele.
-  await confere('F6. Esc no campo de mensagem não fecha o Assistente nem leva o foco ao gatilho dele; vai ao cartão da conversa aberta', async () => {
-    const { ctx, p } = await abrir('inicial=meu')
-    await esperarPainel(p)
-    await p.getByRole('button', { name: 'Abrir assistente', exact: true }).click()
-    await p.getByRole('dialog', { name: /Assistente/ }).waitFor()
-    await campo(p).click()
-    await campo(p).press('Escape')
-    assert.equal(await p.getByRole('dialog', { name: /Assistente/ }).isVisible(), true, 'o Assistente segue aberto')
-    assert.equal(await p.evaluate(() => Boolean(document.activeElement?.matches('[role=list] button[aria-current="true"]'))), true, 'o foco foi ao cartão da conversa aberta')
-    assert.equal(await p.evaluate(() => Boolean(document.activeElement?.closest('[role=dialog]'))), false, 'o foco foi para dentro do painel do Assistente')
-    await ctx.close()
-  })
-  await confere('F6. Esc dentro do painel do Assistente continua fechando e devolve o foco ao gatilho', async () => {
-    const { ctx, p } = await abrir('inicial=meu')
-    await esperarPainel(p)
-    await p.getByRole('button', { name: 'Abrir assistente', exact: true }).click()
-    const pergunta = p.getByLabel('Pergunte ao assistente sobre esta conversa')
-    await pergunta.waitFor()
-    await pergunta.press('Escape')
-    await p.getByRole('dialog', { name: /Assistente/ }).waitFor({ state: 'detached' })
-    assert.equal(await p.getByRole('button', { name: 'Abrir assistente', exact: true }).evaluate((el) => document.activeElement === el), true)
-    await ctx.close()
-  })
-
-  // --- F13 / E11 / E10: ações propostas pelo Assistente --------------------------------------------------------
-  const pedirAoAssistente = async (p, acoes) => {
-    await respostaAssistente(p, acoes)
-    await p.getByRole('button', { name: 'Abrir assistente', exact: true }).click()
-    const pergunta = p.getByLabel('Pergunte ao assistente sobre esta conversa')
-    await pergunta.fill('sugira')
-    await pergunta.press('Control+Enter')
-  }
-  await confere('F13. "Usar no rascunho" soma ao que ela já escreveu', async () => {
-    const { ctx, p } = await abrir('inicial=meu')
-    await esperarPainel(p)
-    await campo(p).fill('Oi Maria,')
-    await pedirAoAssistente(p, [{ tipo: 'rascunho', texto: 'Confirmo às 12h.' }])
-    await p.getByRole('button', { name: 'Usar no rascunho', exact: true }).click()
-    await p.waitForFunction(() => document.querySelector('textarea[id]')?.value?.includes('Confirmo'))
-    assert.equal(await campo(p).inputValue(), 'Oi Maria, Confirmo às 12h.')
-    await ctx.close()
-  })
-  await confere('E11. com o campo fechado (janela de 24 h) "Usar no rascunho" nasce desligado, com o motivo', async () => {
-    const { ctx, p } = await abrir('inicial=janela')
-    await campo(p).waitFor()
-    await pedirAoAssistente(p, [{ tipo: 'rascunho', texto: 'Confirmo às 12h.' }])
-    const botao = p.getByRole('button', { name: 'Usar no rascunho', exact: true })
-    await botao.waitFor()
-    assert.equal(await botao.isDisabled(), true)
-    const id = await botao.getAttribute('aria-describedby')
-    assert.match(await p.locator(`[id="${id}"]`).innerText(), /Janela|janela/)
-    await ctx.close()
-  })
-  await confere('E10. "Abrir cardápio" em conversa concluída fica desligado com o motivo', async () => {
-    const { ctx, p } = await abrir('inicial=enc1')
-    await p.getByText('Conversa concluída').waitFor()
-    await pedirAoAssistente(p, [{ tipo: 'abrir_tela', tela: 'cardapio' }])
-    const botao = p.getByRole('button', { name: 'Abrir cardápio', exact: true })
-    await botao.waitFor()
-    assert.equal(await botao.isDisabled(), true)
-    const id = await botao.getAttribute('aria-describedby')
-    assert.equal(await p.locator(`[id="${id}"]`).innerText(), 'Conversa concluída: não há pedido para montar.')
-    await ctx.close()
-  })
-
   // --- E08 / F32: modal Concluir --------------------------------------------------------------------------------
-  await confere('E08. despedida nasce marcada quando a mensagem pode sair', async () => {
+  await confere('E08. despedida nasce desmarcada (#3745), mas habilitada quando a mensagem pode sair', async () => {
     const { ctx, p } = await abrir('cena=encerrar&conversa=meu&inicial=meu')
     const caixa = p.getByRole('checkbox', { name: 'Mandar mensagem de encerramento ao cliente' })
     await caixa.waitFor()
-    assert.equal(await caixa.isChecked(), true)
+    assert.equal(await caixa.isChecked(), false)
     assert.equal(await caixa.isDisabled(), false)
     await ctx.close()
   })
@@ -487,8 +399,8 @@ try {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
     await p.locator('input[type="file"]').setInputFiles({ name: 'bolo.png', mimeType: 'image/png', buffer: png })
     await p.getByText('bolo.png', { exact: true }).waitFor()
-    await p.evaluate(() => window.trocar('robo'))
-    // #3318: "robo" tem pergunta sem resposta há 10 min; a barra diz o mesmo "Precisa de você" do cartão.
+    await p.evaluate(() => window.trocar('livre'))
+    // #3318: "livre" tem pergunta sem resposta há 10 min; a barra diz o mesmo "Precisa de você" do cartão.
     await p.locator('[data-controle-conversa]').getByText('Precisa de você').first().waitFor()
     assert.equal(await p.getByText('bolo.png', { exact: true }).count(), 0, 'a prévia é da outra conversa')
     await p.evaluate(() => window.trocar('meu'))
@@ -499,7 +411,7 @@ try {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
   const midias = async (p) => (await chamadasDe(p)).filter((c) => c[0] === 'midia').length
   await confere('F23. foto com legenda: o que ela digita durante o assumir fica no campo', async () => {
-    const { ctx, p } = await abrir('inicial=robo&lento=1')
+    const { ctx, p } = await abrir('inicial=livre&lento=1')
     await esperarPainel(p)
     await p.locator('input[type="file"]').setInputFiles({ name: 'bolo.png', mimeType: 'image/png', buffer: PNG })
     await p.getByText('bolo.png', { exact: true }).waitFor()
@@ -515,7 +427,7 @@ try {
     await ctx.close()
   })
   await confere('F23. foto removida enquanto o assumir espera não sai', async () => {
-    const { ctx, p } = await abrir('inicial=robo&lento=1')
+    const { ctx, p } = await abrir('inicial=livre&lento=1')
     await esperarPainel(p)
     await p.locator('input[type="file"]').setInputFiles({ name: 'bolo.png', mimeType: 'image/png', buffer: PNG })
     await p.getByText('bolo.png', { exact: true }).waitFor()
@@ -791,30 +703,6 @@ try {
     await ctx.close()
   })
 
-  // --- E18 --------------------------------------------------------------------------------------------------------------------------
-  await confere('E18. sugestão proativa não roda com o Assistente respondendo; roda quando a conversa é dela', async () => {
-    const { ctx, p, rede } = await abrir('inicial=robo')
-    await esperarPainel(p)
-    await p.waitForTimeout(2600)
-    assert.equal(rede.sugestoes, 0)
-    assert.equal(await p.getByRole('button', { name: 'Usar no rascunho', exact: true }).count(), 0)
-    await p.evaluate(() => window.trocar('meu'))
-    await p.getByRole('button', { name: 'Usar no rascunho', exact: true }).waitFor({ timeout: 6000 })
-    assert.equal(rede.sugestoes, 1)
-    await ctx.close()
-  })
-
-  // --- E25 --------------------------------------------------------------------------------------------------------------------------
-  await confere('E25. selo "Assistente" só é botão quando há regra para abrir', async () => {
-    const { ctx, p } = await abrir('inicial=auto')
-    await p.getByText('Resposta do agente sem regra').waitFor()
-    const fio = p.getByRole('log', { name: 'Mensagens da conversa' })
-    const comoBotao = await fio.getByRole('button', { name: /Assistente/ }).count()
-    assert.equal(comoBotao, 1, 'só a mensagem da regra esteira-preparo')
-    assert.equal(await fio.getByText('Assistente', { exact: true }).count(), 2, 'as duas mostram o selo')
-    await ctx.close()
-  })
-
   // --- F25 / F18 ---------------------------------------------------------------------------------------------------------------------
   await confere('F25. conversa aberta a partir de "Concluídas" ganha o destaque da selecionada', async () => {
     const { ctx, p } = await abrir('inicial=meu')
@@ -837,7 +725,7 @@ try {
 
   // --- F26 / F28 --------------------------------------------------------------------------------------------------------------------------
   await confere('F26. abrir pelo aviso na tela leva a conversa e o foco ao campo de mensagem', async () => {
-    const { ctx, p } = await abrir('inicial=robo&aviso=1')
+    const { ctx, p } = await abrir('inicial=livre&aviso=1')
     await esperarPainel(p)
     assert.equal(await p.evaluate(() => document.activeElement?.tagName), 'BODY', 'antes de abrir o foco não está no campo')
     // O aviso na tela, não o cartão de mesmo nome na lista.
@@ -848,7 +736,7 @@ try {
   })
 
   await confere('F28. ponteiro ou foco em cima do aviso na tela pausa o relógio; sair retoma', async () => {
-    const { ctx, p } = await abrir('inicial=robo&aviso=1')
+    const { ctx, p } = await abrir('inicial=livre&aviso=1')
     await esperarPainel(p)
     const aviso = p.getByRole('status', { name: 'Avisos do atendimento' }).getByRole('button', { name: 'Cliente meu Oi de novo' })
     const eventos = async () => (await chamadasDe(p)).map((c) => c[0]).filter((n) => n.endsWith('Avisos'))
@@ -864,7 +752,7 @@ try {
     await ctx.close()
   })
   await confere('F28. clicar na pilha com o mouse não deixa os avisos presos: tirar o ponteiro retoma', async () => {
-    const { ctx, p } = await abrir('inicial=robo&aviso=1&dois=1')
+    const { ctx, p } = await abrir('inicial=livre&aviso=1&dois=1')
     await esperarPainel(p)
     const pilha = p.getByRole('status', { name: 'Avisos do atendimento' })
     await pilha.getByRole('button', { name: 'Avisar também com o console minimizado' }).click()
@@ -988,8 +876,8 @@ try {
   // thread para em 880 px, centrada. (1268 = 1920 - 100 - 260 - 292: o `min-width` de 260 do Balcão vence o 244.)
   for (const [nome, salvas, coluna] of [['padrão', '', 880], ['244/292 salvos', '&larguras=' + encodeURIComponent('{"balcao":244,"ficha":292}'), 1268]]) {
     await confere(`C6. 1920 com ${nome}: a leitura da conversa para em 880 px, centrada`, async () => {
-      // A conversa "auto" tem a mensagem do cliente e duas respostas da loja: os dois lados do fio.
-      const { ctx, p } = await abrir('cena=moldura&inicial=auto' + salvas, { width: 1920, height: 1080 })
+      // A conversa "longa" tem mensagens do cliente e da loja: os dois lados do fio.
+      const { ctx, p } = await abrir('cena=moldura&inicial=longa' + salvas, { width: 1920, height: 1080 })
       await p.locator('[role=log]').waitFor()
       const m = await p.evaluate(() => {
         const log = document.querySelector('[role=log]')
@@ -1042,13 +930,13 @@ try {
       }
     })
     for (const [largura, altura] of [[1280, 800], [1440, 900], [1920, 1080]]) {
-      // #3374: depois da #3318, a 'robo' mostra o motivo ("Cliente falou por último…"), e o motivo à vista fica na
+      // #3374: depois da #3318, a 'livre' mostra o motivo ("Cliente falou por último…"), e o motivo à vista fica na
       // faixa (conferido logo abaixo). O selo no cabeçalho vale para o modo sem motivo nem transferência.
       {
-        const { ctx, p } = await abrir('inicial=robo', { width: largura, height: altura })
+        const { ctx, p } = await abrir('inicial=livre', { width: largura, height: altura })
         await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor()
         const m = await medir(p)
-        const cena = `robo em ${largura}: ${JSON.stringify(m)}`
+        const cena = `livre em ${largura}: ${JSON.stringify(m)}`
         assert.equal(m.noCabecalho, false, `o motivo de precisar de você subiu para o selo e sumiu da vista (${cena})`)
         assert.match(m.texto, /Precisa de você/, cena)
         assert.match(m.texto, /Cliente falou por último/, cena)
@@ -1058,10 +946,10 @@ try {
       // #3374: com o Assumir na tela o modo fica na faixa, como o código do selo decide (`!acoesTela.assumir`): selo e
       // Assumir juntos quebram a linha em 1280 e 1440 (crítica de 23/11). O cabeçalho com o Assumir é a C8 do plano.
       {
-        const { ctx, p } = await abrir('inicial=robo&respondida=1', { width: largura, height: altura })
+        const { ctx, p } = await abrir('inicial=livre&respondida=1', { width: largura, height: altura })
         await p.getByRole('region', { name: 'Quem responde esta conversa' }).waitFor()
         const m = await medir(p)
-        const cena = `robo respondida em ${largura}: ${JSON.stringify(m)}`
+        const cena = `livre respondida em ${largura}: ${JSON.stringify(m)}`
         assert.equal(m.noCabecalho, false, `selo e Assumir subiram juntos para o cabeçalho (${cena})`)
         assert.equal(m.assumirCabe, true, cena)
         await ctx.close()

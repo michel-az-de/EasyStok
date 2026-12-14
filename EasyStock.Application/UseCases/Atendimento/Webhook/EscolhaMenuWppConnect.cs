@@ -5,7 +5,7 @@ namespace EasyStock.Application.UseCases.Atendimento.Webhook;
 /// <summary>
 /// #2515: na conexão provisória o menu sai numerado no texto. Texto do cliente que escolhe uma opção do menu pendente
 /// volta como o toque no botão (<c>interactive</c> sem texto, como o clique da Meta), e a ação do botão roda em vez de o
-/// "2" chegar solto ao agente.
+/// "2" chegar solto como texto.
 /// </summary>
 public static class EscolhaMenuWppConnect
 {

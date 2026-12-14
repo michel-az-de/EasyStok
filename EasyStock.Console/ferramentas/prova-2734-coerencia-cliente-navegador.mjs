@@ -44,7 +44,7 @@ const dossie = () => ({
   enderecos: [], tags: tags.map(tag => ({ tag, origem: 'manual', criadoEm: '2026-11-10T12:00:00' })), notas, ultimosPedidos: [],
   itemFavorito: { nome: 'Feijoada', pedidos: 3 }, ultimaCompraEm: '2026-11-10T15:30:00', totalPedidos: 7, bloqueado: true,
   conversasRecentes: [
-    { id: 'C1', canal: 'ChatSite', situacao: 'Automatica', iniciadaEm: '2026-11-12T20:00:00', ultimaMensagemEm: '2026-11-12T21:05:00' },
+    { id: 'C1', canal: 'ChatSite', situacao: 'Assumida', iniciadaEm: '2026-11-12T20:00:00', ultimaMensagemEm: '2026-11-12T21:05:00' },
     { id: 'C0', canal: 'WhatsApp', situacao: 'Encerrada', iniciadaEm: '2026-11-01T12:00:00', ultimaMensagemEm: '2026-11-01T13:00:00' },
   ],
   pedidoEmAndamento: null, contatoInformado: null, totalGasto: 412.5,
@@ -145,7 +145,7 @@ try {
   // Conversas recentes: só a que está carregada no Atendimento abre daqui.
   await editor.getByRole('tab', { name: /^Conversas/ }).click() // #3249: cada parte da ficha é uma aba
   const secaoConversas = editor.getByRole('region', { name: 'Conversas recentes', exact: true })
-  await secaoConversas.getByText('Chat do site · Aberto · 12/11, 18:05').waitFor()
+  await secaoConversas.getByText('Chat do site · Em atendimento · 12/11, 18:05').waitFor()
   await secaoConversas.getByText('WhatsApp · Encerrado · 01/11, 10:00').waitFor()
   assert.equal(await secaoConversas.getByRole('button', { name: /^Abrir conversa/ }).count(), 1)
   // A conversa sem botão tem explicação: a pessoa não fica procurando como abrir.

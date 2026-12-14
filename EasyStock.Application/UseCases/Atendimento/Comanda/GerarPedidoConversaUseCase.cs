@@ -37,20 +37,17 @@ public sealed record GerarPedidoConversaInput(
 
 /// <param name="Cobranca">Cobrança da forma escolhida. Mercado Pago fora: <see cref="MercadoPagoIndisponivelException"/> com o pedido já desfeito (#1301).</param>
 /// <param name="EnviadoAoCliente">O resumo saiu pelo canal da conversa (falso fora da janela ou com o canal fora).</param>
-/// <param name="ResumoNaFila">#2871: fora da janela do WhatsApp o resumo foi para a fila de avisos e sai pelo modelo aprovado.</param>
 public sealed record PedidoConversaGeradoResult(
     Guid PedidoId,
     decimal Total,
     string Forma,
     CobrancaPedidoResult? Cobranca,
-    bool EnviadoAoCliente,
-    bool ResumoNaFila = false);
+    bool EnviadoAoCliente);
 
 /// <summary>
 /// F03 do console: a operadora fecha a comanda da conversa. O pedido nasce pelo caminho da conversa
 /// (S10, <see cref="CriarPedidoAtendimentoUseCase"/>), a cobrança pela S11 na forma escolhida e o resumo,
-/// com o link quando houver, sai ao cliente pela porta do canal (<see cref="AvisoCobrancaConversa"/>). Fora da janela
-/// do WhatsApp, pela fila de avisos (<see cref="ResumoPedidoForaDaJanela"/>, #2871).
+/// com o link quando houver, sai ao cliente pela porta do canal (<see cref="AvisoCobrancaConversa"/>).
 ///
 /// <para>
 /// Um pedido por vez: com pedido em andamento ainda não finalizado na conversa, recusa (clique duplo
@@ -65,7 +62,6 @@ public sealed class GerarPedidoConversaUseCase(
     TrocarFormaPagamentoPedidoUseCase trocarForma,
     AvisoCobrancaConversa aviso,
     TimeProvider relogio,
-    ResumoPedidoForaDaJanela? foraDaJanela = null,
     INotificadorService? notificador = null,
     IUnitOfWork? unitOfWork = null,
     IOptions<PrazosOptions>? prazos = null,
@@ -109,13 +105,10 @@ public sealed class GerarPedidoConversaUseCase(
         await AvisarEquipeDoRegistroAsync(reservado, input.DataEntrega, forma, cobranca);
         var texto = TextoAoCliente(reservado, input.DataEntrega, forma, cobranca);
         var agora = relogio.GetUtcNow().UtcDateTime;
-        var naFila = input.EnviarAoCliente && foraDaJanela is not null && ResumoPedidoForaDaJanela.Atende(conversa, agora)
-            && await foraDaJanela.EnfileirarAsync(input.EmpresaId, reservado.Pedido.Id, texto, ct);
-        // Sem a fila (sem celular, WhatsApp revogado), o envio direto registra a falha na conversa, como antes.
-        var enviado = input.EnviarAoCliente && !naFila
+        var enviado = input.EnviarAoCliente
             && await aviso.EnviarAsync(input.EmpresaId, conversa.Id, texto, agora, ct, input.UsuarioId);
 
-        return new PedidoConversaGeradoResult(reservado.Pedido.Id, reservado.Total, forma, cobranca, enviado, naFila);
+        return new PedidoConversaGeradoResult(reservado.Pedido.Id, reservado.Total, forma, cobranca, enviado);
     }
 
     /// <summary>

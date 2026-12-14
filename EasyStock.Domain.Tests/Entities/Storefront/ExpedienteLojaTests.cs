@@ -25,6 +25,23 @@ public class ExpedienteLojaTests
     }
 
     [Fact]
+    public void FechadaNoHorarioConfigurado_SoValeComTurnoCadastradoEFechada()
+    {
+        var noite = DateTimeOffset.Parse("2026-10-06T22:30:00-03:00").UtcDateTime;
+        var tarde = DateTimeOffset.Parse("2026-10-06T12:00:00-03:00").UtcDateTime;
+        var expediente = ExpedienteLoja.CriarPadrao(Empresa);
+        expediente.FechadaNoHorarioConfigurado(noite).Should().BeTrue();
+        expediente.FechadaNoHorarioConfigurado(tarde).Should().BeFalse();
+
+        expediente.DefinirControle(ControleManualLoja.ForcarFechada, null, tarde);
+        expediente.FechadaNoHorarioConfigurado(tarde).Should().BeTrue("fechada na mão vence o relógio");
+
+        expediente.DefinirControle(ControleManualLoja.Automatico, null, tarde);
+        expediente.DefinirHorarios([]);
+        expediente.FechadaNoHorarioConfigurado(noite).Should().BeFalse("sem turno cadastrado não há horário para comparar");
+    }
+
+    [Fact]
     public void Sla_TurnosCurtosContamMaisDeUmaSemana_SemDuplicarMadrugada()
     {
         var expediente = ExpedienteLoja.CriarPadrao(Empresa);
@@ -106,24 +123,11 @@ public class ExpedienteLojaTests
     }
 
     [Fact]
-    public void MensagemForaDoHorario_TrocaAbrePelaProximaAbertura()
+    public void ForcarFechada_NaoTemProximaAbertura()
     {
         var expediente = ExpedienteLoja.CriarPadrao(Empresa);
-        expediente.DefinirMensagens(foraDoHorario: "Estamos fechados. Abrimos {abre}.", lojaFechada: null);
-
-        expediente.MensagemParaCliente(Local(28, 12)).Should().BeNull("aberta não manda aviso");
-        expediente.MensagemParaCliente(Local(28, 23)).Should().Be("Estamos fechados. Abrimos amanhã às 08:00.");
-        expediente.MensagemParaCliente(Local(28, 6)).Should().Be("Estamos fechados. Abrimos hoje às 08:00.");
-    }
-
-    [Fact]
-    public void MensagemComForcarFechada_UsaLojaFechadaESemProximaAbertura()
-    {
-        var expediente = ExpedienteLoja.CriarPadrao(Empresa);
-        expediente.DefinirMensagens(foraDoHorario: null, lojaFechada: "Hoje não estamos atendendo.");
         expediente.DefinirControle(ControleManualLoja.ForcarFechada, null, Local(28, 12));
 
-        expediente.MensagemParaCliente(Local(28, 12)).Should().Be("Hoje não estamos atendendo.");
         expediente.ProximaAberturaLocal(Local(28, 12)).Should().BeNull("fechada na mão não tem hora para voltar");
     }
 
@@ -161,5 +165,26 @@ public class ExpedienteLojaTests
             new HorarioFuncionamento(1, new TimeOnly(14, 0), new TimeOnly(18, 0))]);
 
         act.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
+    // #2895: o texto padrão que o site mostra ao cliente com a loja fechada na mão segue a voz da marca: quem fala é a
+    // Casa, sem emoji no lugar de texto e sem primeira pessoa.
+    [Theory]
+    [InlineData("bem-vindo(a)")]
+    [InlineData("Obrigada pela preferência")]
+    [InlineData("Até a próxima")]
+    [InlineData("me chama")]
+    [InlineData("te ajudo")]
+    [InlineData("estamos")]
+    [InlineData("fechamos")]
+    [InlineData("voltarmos")]
+    [InlineData("respondemos")]
+    [InlineData("Recebemos")]
+    public void MensagemLojaFechadaPadraoFalaComoACasa(string foraDaVoz)
+    {
+        var texto = ExpedienteLoja.CriarPadrao(Empresa).MensagemLojaFechada;
+
+        texto.Should().NotContainEquivalentOf(foraDaVoz);
+        texto.Any(c => char.IsSurrogate(c) || c > 0x2000).Should().BeFalse("não usa emoji no lugar de texto");
     }
 }

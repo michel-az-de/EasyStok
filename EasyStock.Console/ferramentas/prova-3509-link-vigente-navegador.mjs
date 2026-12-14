@@ -25,7 +25,7 @@ const fechada=new URLSearchParams(location.search).has('fechada');
 const nova=(id,nome)=>({id,nome,canal:'WhatsApp',numeroComanda:72,mensagens:[],janelaExpiraEm:new Date(Date.now()+(fechada?-1:1)*3600000).toISOString()});
 const conversas={c1:nova('c1','Maria Souza'),c2:nova('c2','Joana Lima')};
 const refs={despachar:()=>{},agoraRef:{current:Date.now()},estadoRef:{current:{conversas:Object.values(conversas)}}};
-const acoes=comApi(criarAcoes({...refs,pendentes:{current:[]},consultarAgente:async()=>{},perguntarAssistente:async()=>'',pedirNotificacaoDoNavegador:async()=>{}}),refs);
+const acoes=comApi(criarAcoes({...refs,pendentes:{current:[]},pedirNotificacaoDoNavegador:async()=>{}}),refs);
 const canais=[{nome:'WhatsApp',temJanela:true,horasJanela:24,aceitaModelo:true}];
 function Tela(){const[id,setId]=useState('c1');const[aberto,setAberto]=useState(true);window.trocar=setId;
 return aberto?<ModalCompartilharComanda conversa={conversas[id]} aoFechar={()=>setAberto(false)}/>:<p>modal fechado</p>}

@@ -168,7 +168,6 @@ export function pedidoDaApi(p, anterior = null) {
     }))),
     observacoes: p.observacoes ?? '',
     trocoPara: naEntregaGravado?.trocoPara ?? null,
-    agradecimentoEnviado: anterior?.agradecimentoEnviado ?? false,
     pagamentos: [],
     totalPagoApi: p.totalPago ?? 0,
     alocadoApi: p.alocado ?? undefined,
@@ -226,9 +225,9 @@ export async function listarJanelasPedido(pedidoId, data = '') {
   }
 }
 
-export const trocarJanelaPedido = (pedidoId, janela, avisarCliente) =>
+export const trocarJanelaPedido = (pedidoId, janela) =>
   chamarApi(`/api/pedidos/${pedidoId}/janela`, {
-    metodo: 'PATCH', corpo: { ...janelaDoId(janela), avisarCliente }, sinal: AbortSignal.timeout(15000),
+    metodo: 'PATCH', corpo: janelaDoId(janela), sinal: AbortSignal.timeout(15000),
   })
 
 // Comanda local → corpo do POST. Itens com o mesmo sku e anotações diferentes seguem como

@@ -19,7 +19,7 @@ namespace EasyStock.Api.IntegrationTests.Atendimento;
 public sealed partial class PedidoConversaConcorrenciaTests
 {
     // #1725-6: com o Mercado Pago lento, a conversa ficava travada (FOR UPDATE) até o provedor responder, e o
-    // webhook, o agente e a atendente esperavam junto. O provedor fica parado aqui até outra transação travar a conversa.
+    // webhook e a atendente esperavam junto. O provedor fica parado aqui até outra transação travar a conversa.
     [SkippableFact]
     public async Task Comanda_ConversaNaoFicaTravadaDuranteAChamadaAoProvedor()
     {

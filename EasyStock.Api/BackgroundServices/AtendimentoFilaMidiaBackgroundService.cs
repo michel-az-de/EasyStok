@@ -8,7 +8,6 @@ namespace EasyStock.Api.BackgroundServices;
 /// Drena a fila em processo <see cref="FilaAtendimentoNomes.MidiaWhatsApp"/> (S03): o webhook
 /// enfileira, este loop chama <see cref="ProcessarMidiaWhatsAppJobUseCase"/> fora da requisição.
 /// Também drena <see cref="FilaAtendimentoNomes.FotoPerfilWhatsApp"/> (#2155).
-/// <see cref="FilaAtendimentoNomes.TurnoAgente"/> tem consumidor próprio (<c>AtendimentoFilaTurnoAgenteBackgroundService</c>, S06).
 /// Roda no processo da API, e não no Worker, porque <c>BackgroundQueueService</c> é em memória: só o
 /// processo que enfileira enxerga a fila. A fila não sobrevive a restart: por isso a pendência também fica na
 /// mensagem e a varredura (na partida e a cada <c>Atendimento:FilaMidia:VarreduraIntervalSeconds</c>) retoma os

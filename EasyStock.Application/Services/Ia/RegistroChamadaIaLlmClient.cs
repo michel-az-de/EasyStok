@@ -11,8 +11,7 @@ namespace EasyStock.Application.Services.Ia;
 /// #3063 (S2a de #2948): envolve o cliente de LLM e grava cada tentativa em <c>chamada_ia</c>. A resposta e a exceção
 /// passam intactas; cancelamento e o que não saiu (#3064, A1) não gravam; falha ao gravar só vira log. Provedor e modelo
 /// cadastrado ficam nulos: é o caminho do <c>.env</c>; o caminho por loja grava no <see cref="RoteadorIaLlmClient"/>.
-/// #3365 (D2): o custo da chamada sai da tabela <c>Anthropic:Precos</c>, calculado aqui uma vez, gravado na linha e devolvido
-/// em <see cref="RespostaLlm.CustoUsd"/>; o turno só o soma.
+/// #3365 (D2): o custo da chamada sai da tabela <c>Anthropic:Precos</c>, calculado aqui e gravado na linha.
 /// </summary>
 public sealed class RegistroChamadaIaLlmClient(
     IAgenteLlmClient interno,
@@ -49,16 +48,13 @@ public sealed class RegistroChamadaIaLlmClient(
             await GravarAsync(requisicao, null, null, GravacaoChamadaIa.Desfecho(ex), cronometro.ElapsedMilliseconds);
             throw;
         }
-        // #3365 (D2): o custo nasce aqui, uma vez, antes e fora da gravação: a linha e o turno recebem o mesmo valor, e
-        // linha perdida (erro, prazo, empresa vazia) não tira o custo do turno.
-        var custo = CustoDaResposta(resposta);
-        await GravarAsync(requisicao, resposta, custo, DesfechoChamadaIa.Ok, cronometro.ElapsedMilliseconds);
-        return custo is null ? resposta : resposta with { CustoUsd = custo };
+        await GravarAsync(requisicao, resposta, CustoDaResposta(resposta), DesfechoChamadaIa.Ok, cronometro.ElapsedMilliseconds);
+        return resposta;
     }
 
     /// <summary>
-    /// Entrada e escrita de cache pelo preço de entrada, como o turno fazia; em 6 casas, a regra da linha. Modelo sem preço
-    /// dá nulo, nunca zero, para o painel não mostrar "grátis".
+    /// Entrada e escrita de cache pelo preço de entrada; em 6 casas, a regra da linha. Modelo sem preço dá nulo, nunca
+    /// zero, para o painel não mostrar "grátis".
     /// </summary>
     private decimal? CustoDaResposta(RespostaLlm resposta) =>
         precos.Value.Estimar(resposta.Modelo, resposta.TokensEntrada + resposta.TokensCacheEscrito, resposta.TokensSaida,
@@ -74,7 +70,7 @@ public sealed class RegistroChamadaIaLlmClient(
         ChamadaIa chamada;
         try
         {
-            chamada = ChamadaIa.Registrar(requisicao.EmpresaId, null, null, resposta?.Modelo, requisicao.Finalidade, requisicao.TurnoAgenteId,
+            chamada = ChamadaIa.Registrar(requisicao.EmpresaId, null, null, resposta?.Modelo, requisicao.Finalidade,
                 resposta?.TokensEntrada ?? 0, resposta?.TokensSaida ?? 0, resposta?.TokensCacheLido ?? 0,
                 resposta?.TokensCacheEscrito ?? 0, custo, (int)Math.Min(duracaoMs, int.MaxValue), desfecho,
                 relogio.GetUtcNow().UtcDateTime);

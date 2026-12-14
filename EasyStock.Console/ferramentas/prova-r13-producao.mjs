@@ -136,7 +136,7 @@ const conversa = () => ({
   id: 'c1', mensagens: [], pedido: null,
 })
 const inicio = () => estadoInicial({
-  conversas: [conversa()], catalogo: { cardapio: CARDAPIO }, regras: [], modoAgente: 'sugerir',
+  conversas: [conversa()], catalogo: { cardapio: CARDAPIO },
 })
 
 confere('reducer: estado nasce com producao vazia', () => {

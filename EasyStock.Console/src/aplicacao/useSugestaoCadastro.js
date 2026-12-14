@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { inferirCadastroDaConversa } from '../infra/api/assistenteApi'
+import { inferirCadastroDaConversa } from '../infra/api/iaApi'
 import { identidadeDaAssistencia, useContextoAssistencia } from './contextoAssistencia'
 
 export function useSugestaoCadastro({ conversa, conversaId, clienteId = null, vinculoRevisao = 0, revisaoFormulario = '', aoAplicar }) {
@@ -35,12 +35,12 @@ export function useSugestaoCadastro({ conversa, conversaId, clienteId = null, vi
         !['nome', 'telefone', 'email'].includes(c?.campo) || typeof c.valor !== 'string' || !c.valor.trim()
         || typeof c.evidencia !== 'string' || !c.evidencia.trim() || typeof c.mensagemId !== 'string')
         || new Set(dados.campos.map(c => c.campo)).size !== dados.campos.length)
-        throw new Error('O Assistente não trouxe uma sugestão válida. Tente novamente.')
+        throw new Error('A IA não trouxe uma sugestão válida. Tente novamente.')
       setResposta({ chave, campos: dados.campos })
       return true
     } catch (e) {
       if (!controle.signal.aborted && aindaAtual()) setErro(e.codigo === 'ASSISTENTE_INDISPONIVEL'
-        ? 'O Assistente está indisponível. Você pode preencher o cadastro.' : e.message || 'Não foi possível consultar o Assistente.')
+        ? 'A IA está indisponível. Você pode preencher o cadastro.' : e.message || 'Não foi possível consultar a IA.')
       return false
     } finally {
       if (pedido.current === controle) {

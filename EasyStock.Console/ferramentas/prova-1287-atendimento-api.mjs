@@ -182,7 +182,7 @@ function montarEnvio() {
   return { api, chamadas, despachados }
 }
 
-for (const [rotulo, opcoes] of [['modelo aprovado', { modelo: true }], ['mensagem automática', { automatica: true, regra: 'r1' }]]) {
+for (const [rotulo, opcoes] of [['modelo aprovado', { modelo: true }]]) {
   await confere(`5. ${rotulo} no modo API avisa e não vira texto livre`, async () => {
     const { api, chamadas, despachados } = montarEnvio()
     api.enviar('conv-1', 'Olá, tudo bem?', opcoes)
@@ -263,12 +263,8 @@ await confere('#2320 ATD-6: prévia distingue minha mensagem da equipe pelo ID',
   assert.equal(previaDaConversa(conversa(usuario.id), { nome: 'Ana' }).prefixo, 'Equipe: ', 'nome igual sem ID não comprova autoria')
 })
 
-await confere('#2320 ATD-6: prévia conserva assistente, cliente, notas e modo local', () => {
+await confere('#2320 ATD-6: prévia conserva cliente, notas e modo local', () => {
   const usuario = { id: 'u-atual' }
-  for (const autor of ['Agente', 'Sistema']) {
-    const mensagem = mensagemDaApi({ id: 'm-auto', direcao: 'Saida', autor, status: 'Enviada', externoId: 'wamid.1', texto: 'Aviso', enviadaPorUsuarioId: usuario.id })
-    assert.equal(previaDaConversa({ situacaoApi: 'Assumida', mensagens: [mensagem] }, usuario).prefixo, 'Assistente: ')
-  }
   const cliente = mensagemDaApi({ id: 'm-in', direcao: 'Entrada', autor: 'Cliente', texto: 'Quero uma lasanha' })
   const nota = mensagemDaApi({ id: 'm-nota', direcao: 'Saida', autor: 'Sistema', status: 'Pendente', texto: 'Conversa assumida' })
   assert.deepEqual(previaDaConversa({ mensagens: [cliente, nota] }, usuario), { prefixo: '', corpo: 'Quero uma lasanha' })

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { tocarAviso } from '../infra/som'
-import { motivoVisivel, precisaDeVoce } from '../dominio/automatico'
+import { motivoVisivel, precisaDeVoce } from '../dominio/atencao'
 import { notificar } from '../infra/notificacaoNavegador'
 import { TIPOS_DE_AVISO, avisosDoRetrato } from '../dominio/aviso'
 import { pagamentoDoRetrato } from '../dominio/avisoSonoro'
@@ -17,7 +17,7 @@ import { pagamentoDoRetrato } from '../dominio/avisoSonoro'
 //   mensagem nova do cliente em qualquer conversa (UC-05 passo 1);
 //   conversa que passou a precisar dela: passagem, reclamação aberta, entrega
 //   ou pedido atrasado, ou Pix vencendo, o mesmo motivo que acende "Precisa
-//   de você" no Balcão (`precisaDeVoce`, dominio/automatico.js) — não só o
+//   de você" no Balcão (`precisaDeVoce`, dominio/atencao.js), não só o
 //   campo `passagem`.
 //
 // Rodada 10: chamado também de dentro das janelas espelho (Cozinha,
@@ -40,7 +40,7 @@ const avisarSoNoNavegador = (aviso) => {
 }
 
 export function useAvisoSonoro({
-  conversas, som, agora, aberta = true, janelas = [], expediente = null, automaticoPausado = SEM_PAUSAS, aoTocar,
+  conversas, agora, aberta = true, janelas = [], expediente = null, assumidas = SEM_PAUSAS, aoTocar,
   aoAvisar = avisarSoNoNavegador,
 }) {
   const anterior = useRef(null)
@@ -62,7 +62,7 @@ export function useAvisoSonoro({
       const ultimaDoCliente = (c.mensagens ?? []).filter((m) => m.dir === 'in').at(-1)
       // #2135: a pausa é a da conversa, a mesma que o Balcão usa para contar; um `true` fixo tocava
       // para conversa que o chip não contava.
-      const pausado = automaticoPausado[c.id] ?? false
+      const pausado = assumidas[c.id] ?? false
       const precisa = precisaDeVoce(c, agora, pausado, aberta, janelas, expediente)
       return [c.id, {
         ...pagamentoDoRetrato(c.pedido),
@@ -78,14 +78,14 @@ export function useAvisoSonoro({
     // Primeira volta (ou lista ainda vazia, modo API) é só retrato: `dominio/avisoSonoro.js`.
     for (const aviso of avisosDoRetrato(antes, retrato)) {
       if (aviso.som) {
-        tocarAviso(aviso.som, som)
+        tocarAviso(aviso.som)
         aoTocar?.(aviso.som, aviso.conversaId)
       }
       if (aviso.destaca) destacarPorInstante(aviso.conversaId)
       aoAvisar?.(aviso)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversas, som, agora, aberta, janelas, expediente, automaticoPausado])
+  }, [conversas, agora, aberta, janelas, expediente, assumidas])
 
   return destacados
 }

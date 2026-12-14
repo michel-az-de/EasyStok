@@ -44,9 +44,8 @@ quando alguém junta os dois à mão.
 
 ## Consequências
 
-- O que veio junto e não é tela fica isolado e marcado: `servidor/agente.mjs` (agente local de
-  demonstração; o agente real é o do S06), `Dockerfile.api-falsa` e `dados/` (massa sintética).
-  Saem quando o módulo correspondente estiver ligado.
+- O que veio junto e não é tela fica isolado e marcado: `dados/` (massa sintética). Sai quando o
+  módulo correspondente estiver ligado.
 - Os geradores de uso único (`ferramentas/*.py`) e as saídas de avaliação não vieram; estão no
   repositório de origem.
 - Deploy do console (`app.easystok.online`) e login JWT com tenant entram na F01, com issue própria.

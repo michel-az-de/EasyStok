@@ -16,14 +16,13 @@ public sealed record ExpedienteLojaResult(
     ControleManualLoja ControleManual,
     Guid? ControleAlteradoPorUsuarioId,
     DateTime? ControleAlteradoEm,
-    string MensagemForaDoHorario,
     string MensagemLojaFechada,
     bool EstaAberta,
     DateTime? ProximaAberturaLocal)
 {
     internal static ExpedienteLojaResult De(ExpedienteLoja e, DateTime agoraUtc) => new(
         e.EmpresaId, e.Horarios, e.ControleManual, e.ControleAlteradoPorUsuarioId, e.ControleAlteradoEm,
-        e.MensagemForaDoHorario, e.MensagemLojaFechada, e.EstaAberta(agoraUtc), e.ProximaAberturaLocal(agoraUtc));
+        e.MensagemLojaFechada, e.EstaAberta(agoraUtc), e.ProximaAberturaLocal(agoraUtc));
 }
 
 /// <summary>S40: devolve o expediente; sem registro, o padrão em memória (nunca 404).</summary>
@@ -39,10 +38,9 @@ public sealed class ObterExpedienteLojaUseCase(IExpedienteLojaRepository reposit
 public sealed record AtualizarExpedienteLojaCommand(
     Guid EmpresaId,
     IReadOnlyList<HorarioFuncionamento>? Horarios,
-    string? MensagemForaDoHorario,
     string? MensagemLojaFechada);
 
-/// <summary>S40: grava horários e mensagens (<c>EDITAR_FUNCIONAMENTO</c> do protótipo).</summary>
+/// <summary>S40: grava horários e a mensagem de loja fechada (<c>EDITAR_FUNCIONAMENTO</c> do protótipo).</summary>
 public sealed class AtualizarExpedienteLojaUseCase(
     IExpedienteLojaRepository repository, IUnitOfWork unitOfWork, IOperacaoEventPublisher publisher, TimeProvider relogio)
 {
@@ -53,7 +51,7 @@ public sealed class AtualizarExpedienteLojaUseCase(
         try
         {
             if (command.Horarios is not null) expediente.DefinirHorarios(command.Horarios);
-            expediente.DefinirMensagens(command.MensagemForaDoHorario, command.MensagemLojaFechada);
+            expediente.DefinirMensagemLojaFechada(command.MensagemLojaFechada);
         }
         catch (RegraDeDominioVioladaException ex)
         {

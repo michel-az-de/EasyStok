@@ -259,7 +259,7 @@ namespace EasyStock.Domain.Entities
 
         // ── Confirmação da encomenda pelo cliente (#2096) ───────────────
 
-        /// <summary>Quando o cliente confirmou a encomenda (pela equipe ou pelo agente). Nulo = ainda não.</summary>
+        /// <summary>Quando a equipe registrou que o cliente confirmou a encomenda. Nulo = ainda não.</summary>
         public DateTime? ConfirmadoPeloClienteEm { get; private set; }
 
         /// <summary>

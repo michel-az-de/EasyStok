@@ -5,32 +5,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
 import { Botao } from '../../../componentes/Botao'
-import { CampoArea, CampoSelecao, CampoTexto } from '../../../componentes/Campo'
+import { CampoArea, CampoTexto } from '../../../componentes/Campo'
 import { algumPassaDoLimite } from '../../../componentes/limiteDoCampo'
 import { Pilula } from '../../../componentes/Pilula'
 import { useAcoes, useAtendimento } from '../../../aplicacao/contextos'
 import css from './abaAtendimento.module.css'
-import { PainelAssistente } from './PainelAssistente'
 import { ROTULOS } from '../../../dominio/rotulos'
 
-// Igual a ConfiguracaoAtendimento.FraseEsperaPadrao: o servidor não anexa a frase padrão (#3379).
-const FRASE_ESPERA_PADRAO = 'Um instante, a Casa já responde.'
 const TAMANHO_MENSAGEM = 500
 // #2792: limites que espelham o servidor; passar deles avisa no campo e trava o Salvar (sem `maxLength`).
-const TAMANHO_NOME_DONA = 60
 const TAMANHO_FECHO_CANHOTO = 60
 const TAMANHO_MODELO_RETOMADA = 512
-
-const NIVEIS_DE_SUGESTAO = [
-  { valor: 'Discreto', rotulo: 'Discreto: só responde o que perguntam' },
-  { valor: 'Ativo', rotulo: 'Ativo: oferece cardápio, adicionais e lembretes' },
-]
-
 const OCIOSO = { estado: 'ocioso' }
 const CAMPOS_CONFIGURACAO = [
-  'ativo', 'tom', 'nivelSugestao', 'saudacaoPrimeiroContato', 'saudacaoRetorno',
-  'fraseEspera', 'mensagemForaArea', 'mensagemEscalada', 'mensagemEncaminhamento', 'nomeDona', 'fraseFechoCanhoto', 'modeloRetomadaNome', 'respiroMinutos',
-  'tempoPreparoPadraoMinutos', 'slaRespostaMinutos',
+  'mensagemForaArea', 'fraseFechoCanhoto', 'modeloRetomadaNome', 'respiroMinutos', 'tempoPreparoPadraoMinutos', 'slaRespostaMinutos',
 ]
 const valorComparavel = (valor) => String(valor ?? '')
 const camposMudaram = (atual, salvo, campos) => campos.some((campo) => valorComparavel(atual?.[campo]) !== valorComparavel(salvo?.[campo]))
@@ -110,19 +98,16 @@ function LojaAgora({ horariosAtendimento }) {
   )
 }
 
-function MensagensDoExpediente() {
+function MensagemDeLojaFechada() {
   const { expediente } = useAtendimento()
-  const { salvarMensagensExpediente, recarregarExpediente } = useAcoes()
+  const { salvarMensagemLojaFechada, recarregarExpediente } = useAcoes()
   const [rascunho, setRascunho] = useRascunhoDoAjuste('mensagens-expediente')
   const [situacao, salvar, limpar, gravando] = useSalvar('expediente-atendimento')
   const expedienteDuranteGravacao = useRef(null)
 
-  const valor = rascunho ?? {
-    mensagemForaDoHorario: expediente.mensagemForaDoHorario,
-    mensagemLojaFechada: expediente.mensagemLojaFechada,
-  }
-  const pendente = camposMudaram(valor, expediente, ['mensagemForaDoHorario', 'mensagemLojaFechada'])
-  const passaDoLimite = algumPassaDoLimite([valor.mensagemForaDoHorario, TAMANHO_MENSAGEM], [valor.mensagemLojaFechada, TAMANHO_MENSAGEM])
+  const valor = rascunho ?? { mensagemLojaFechada: expediente.mensagemLojaFechada }
+  const pendente = camposMudaram(valor, expediente, ['mensagemLojaFechada'])
+  const passaDoLimite = algumPassaDoLimite([valor.mensagemLojaFechada, TAMANHO_MENSAGEM])
   useAtualizarAposLimparRascunho(rascunho, situacao, recarregarExpediente, gravando)
   useEffect(() => {
     if (gravando) { expedienteDuranteGravacao.current = expediente; return }
@@ -133,13 +118,13 @@ function MensagensDoExpediente() {
   const mudar = (campo) => (e) => {
     limpar()
     const proximo = { ...valor, [campo]: e.target.value }
-    setRascunho(gravando || camposMudaram(proximo, expediente, ['mensagemForaDoHorario', 'mensagemLojaFechada']) ? proximo : null)
+    setRascunho(gravando || camposMudaram(proximo, expediente, ['mensagemLojaFechada']) ? proximo : null)
   }
 
   async function aoSalvar(evento) {
     evento.preventDefault()
     if (!expediente.carregado || !pendente || passaDoLimite || gravando || situacao.estado === 'salvando') return
-    const { ok } = await salvar(() => salvarMensagensExpediente(valor))
+    const { ok } = await salvar(() => salvarMensagemLojaFechada(valor))
     if (ok) setRascunho((atual) => atual === rascunho ? null : atual)
   }
 
@@ -149,16 +134,8 @@ function MensagensDoExpediente() {
       <Pendencia visivel={pendente && situacao.estado !== 'salvando'} />
       {!expediente.carregado && <output className={css.descricao}>Carregando o expediente…</output>}
       <CampoArea
-        rotulo="Fora do horário"
-        dica="Substitui a saudação na primeira mensagem fora do horário. {abre} vira a próxima abertura, por exemplo: amanhã às 08:00."
-        limite={TAMANHO_MENSAGEM}
-        value={valor.mensagemForaDoHorario}
-        disabled={!expediente.carregado || situacao.estado === 'salvando'}
-        onChange={mudar('mensagemForaDoHorario')}
-      />
-      <CampoArea
         rotulo="Loja fechada manualmente"
-        dica="Substitui a saudação na primeira mensagem enquanto a loja estiver fechada à mão."
+        dica="Aparece para o cliente que tenta fechar o pedido no site enquanto a loja estiver fechada à mão."
         limite={TAMANHO_MENSAGEM}
         value={valor.mensagemLojaFechada}
         disabled={!expediente.carregado || situacao.estado === 'salvando'}
@@ -170,12 +147,12 @@ function MensagensDoExpediente() {
           tipo="submit"
           className={css.toque}
           disabled={!expediente.carregado || !pendente || passaDoLimite || gravando || situacao.estado === 'salvando'}
-          motivo={passaDoLimite ? 'Encurte as mensagens que passam do limite.' : undefined}
+          motivo={passaDoLimite ? 'Encurte a mensagem que passa do limite.' : undefined}
         >
-          Salvar mensagens
+          Salvar mensagem
         </Botao>
         <Botao variante="texto" disabled={!pendente || situacao.estado === 'salvando'} onClick={() => { setRascunho(null); limpar() }}>
-          Desfazer edição das mensagens
+          Desfazer edição da mensagem
         </Botao>
         <Retorno situacao={situacao} gravando={gravando} />
       </div>
@@ -183,7 +160,7 @@ function MensagensDoExpediente() {
   )
 }
 
-function ConfiguracaoDoAtendimento() {
+function OperacaoDoAtendimento() {
   const { carregarConfiguracao, salvarConfiguracao } = useAcoes()
   const [carga, setCarga] = useState({ estado: 'carregando' })
   const [rascunho, setRascunho] = useRascunhoDoAjuste('configuracao-atendimento')
@@ -240,22 +217,8 @@ function ConfiguracaoDoAtendimento() {
   }
   const pendente = camposMudaram(form, gravado, CAMPOS_CONFIGURACAO)
   const passaDoLimite = algumPassaDoLimite(
-    [form.nomeDona, TAMANHO_NOME_DONA], [form.fraseFechoCanhoto, TAMANHO_FECHO_CANHOTO], [form.mensagemEscalada, TAMANHO_MENSAGEM],
-    [form.mensagemEncaminhamento, TAMANHO_MENSAGEM], [form.modeloRetomadaNome, TAMANHO_MODELO_RETOMADA],
+    [form.fraseFechoCanhoto, TAMANHO_FECHO_CANHOTO], [form.modeloRetomadaNome, TAMANHO_MODELO_RETOMADA],
   )
-  // Prévia: o mesmo que SaudacaoAtendimento.Montar faz no primeiro contato (cliente ainda sem nome): {nome} sai
-  // vazio, {link} vira o link do cardápio e a frase de espera escrita pela loja vem depois. Nada mais é trocado.
-  const fraseEspera = form.fraseEspera?.trim()
-  const saudacaoMontada = (form.saudacaoPrimeiroContato ?? '').trim()
-    .replaceAll('{nome}', '')
-    .replaceAll('{link}', 'link do cardápio')
-  // #3680: quando o cliente só cumprimenta, a saudação sai sozinha (#2885); quando já pergunta, vem a frase de espera.
-  // Com o Assistente desligado os portões barram (PortoesDoAssistente), e a frase de espera vai mesmo no "oi".
-  const previaSoCumprimento = saudacaoMontada.trim()
-  const separaCumprimento = form.ativo
-  const previaComPergunta = fraseEspera && fraseEspera !== FRASE_ESPERA_PADRAO && previaSoCumprimento
-    ? `${previaSoCumprimento}\n\n${fraseEspera}`
-    : previaSoCumprimento
 
   async function aoSalvar(evento) {
     evento.preventDefault()
@@ -271,7 +234,7 @@ function ConfiguracaoDoAtendimento() {
     const { ok, resultado } = await salvar(async () => {
       atual = ++consulta.current
       const confirmado = await salvarConfiguracao(form)
-      if (!confirmado || typeof confirmado.ativo !== 'boolean') throw new Error('O EasyStok não confirmou a configuração. Tente novamente; sua edição continua nesta tela.')
+      if (!confirmado || typeof confirmado.respiroMinutos !== 'number') throw new Error('O EasyStok não confirmou a configuração. Tente novamente; sua edição continua nesta tela.')
       return confirmado
     })
     if (ok) {
@@ -284,58 +247,11 @@ function ConfiguracaoDoAtendimento() {
     <form className={css.secao} aria-labelledby="gestao-atend-config" onSubmit={aoSalvar}>
       <fieldset disabled={situacao.estado === 'salvando'} className={css.campos}>
         <div className={css.topo}>
-          <h3 id="gestao-atend-config">Como o Assistente atende</h3>
+          <h3 id="gestao-atend-config">Operação do atendimento</h3>
         </div>
         <Pendencia visivel={pendente && situacao.estado !== 'salvando'} />
         <div className={css.grupo}>
-          <h4 className={css.grupoTitulo}>Assistente ligado</h4>
-          {/* #1475: o backend lê este campo; desligado, o agente não responde e a conversa vai para a dona. */}
-          <label className={css.chave}>
-            <input
-              type="checkbox"
-              checked={form.ativo}
-              aria-describedby="gestao-atend-config-efeito"
-              onChange={mudar('ativo', (e) => e.target.checked)}
-            />
-            Responder os clientes no WhatsApp
-          </label>
-          <p id="gestao-atend-config-efeito" className={css.descricao}>
-            {form.ativo
-              ? 'Ele responde e chama você quando precisa. A mudança só vale depois de salvar.'
-              : 'As conversas ficam com você; a saudação continua automática. A mudança só vale depois de salvar.'}
-          </p>
-        </div>
-        <div className={css.grupo}>
-          <h4 className={css.grupoTitulo}>Como ele fala</h4>
-          <p className={css.descricao}>São as palavras que o cliente lê no WhatsApp.</p>
-          <CampoTexto
-            rotulo="Tom"
-            dica="Exemplos: acolhedor, direto, sem gírias."
-            value={form.tom}
-            required
-            onChange={mudar('tom')}
-          />
-          <CampoTexto
-            rotulo="Nome da dona"
-            dica="Como o cliente vai ver seu nome, por exemplo Michele. Entra só nas mensagens de quando o Assistente chama você, onde você escreve {dona}; a saudação não usa seu nome."
-            value={form.nomeDona ?? ''}
-            limite={TAMANHO_NOME_DONA}
-            onChange={mudar('nomeDona')}
-          />
-          <CampoArea
-            rotulo="Saudação no primeiro contato"
-            value={form.saudacaoPrimeiroContato}
-            required
-            onChange={mudar('saudacaoPrimeiroContato')}
-          />
-          <CampoArea rotulo="Saudação para quem volta" value={form.saudacaoRetorno} required onChange={mudar('saudacaoRetorno')} />
-          <CampoArea
-            rotulo="Frase de espera"
-            dica="Enviada com a saudação, antes da resposta automática."
-            value={form.fraseEspera}
-            required
-            onChange={mudar('fraseEspera')}
-          />
+          <h4 className={css.grupoTitulo}>Imagem do pedido e entrega</h4>
           <CampoTexto
             rotulo="Frase de fecho do canhoto"
             dica="Fecha a imagem do pedido que a cliente recebe quando paga, por exemplo Boa massa! Em branco, a imagem sai sem fecho."
@@ -343,61 +259,16 @@ function ConfiguracaoDoAtendimento() {
             limite={TAMANHO_FECHO_CANHOTO}
             onChange={mudar('fraseFechoCanhoto')}
           />
-          <CampoArea rotulo="Mensagem para endereço fora da área" value={form.mensagemForaArea} required onChange={mudar('mensagemForaArea')} />
-          <div className={css.previa}>
-            <p className={css.previaTitulo}>Prévia</p>
-            {previaSoCumprimento ? (
-              <>
-                <p className={css.descricao}>Se o cliente só cumprimenta:</p>
-                <p className={css.bolha}>{separaCumprimento ? previaSoCumprimento : previaComPergunta}</p>
-                {separaCumprimento && previaComPergunta !== previaSoCumprimento && (
-                  <>
-                    <p className={css.descricao}>Se o cliente já pergunta algo:</p>
-                    <p className={css.bolha}>{previaComPergunta}</p>
-                  </>
-                )}
-              </>
-            ) : (
-              <p className={css.bolha}>Escreva a saudação para ver como ela chega ao cliente.</p>
-            )}
-            <p className={css.descricao}>
-              É o que o cliente lê no primeiro contato, quando a loja ainda não sabe o nome dele. Fora do horário ou com a loja fechada, vai a mensagem de Quando a loja não atende no lugar da saudação; com a automática de primeiro contato ligada, vai ela.
-            </p>
-          </div>
-        </div>
-        <div className={css.grupo}>
-          <h4 className={css.grupoTitulo}>Quanto ele oferece</h4>
-          <p className={css.descricao}>
-            {form.nivelSugestao === 'Ativo'
-              ? 'Ele também sugere cardápio, adicionais e lembretes. Isso muda como ele vende.'
-              : 'Ele só responde o que o cliente perguntar.'}
-          </p>
-          <CampoSelecao
-            rotulo="Sugestões"
-            opcoes={NIVEIS_DE_SUGESTAO}
-            value={form.nivelSugestao}
-            onChange={mudar('nivelSugestao')}
+          <CampoArea
+            rotulo="Mensagem para endereço fora da área"
+            dica="Aparece quando o endereço de um cadastro está fora da área de entrega."
+            value={form.mensagemForaArea}
+            required
+            onChange={mudar('mensagemForaArea')}
           />
         </div>
         <div className={css.grupo}>
-          <h4 className={css.grupoTitulo}>Quando chama você</h4>
-          <p className={css.descricao}>Mensagens e prazos que definem quando a conversa volta para a loja.</p>
-          <CampoArea
-            rotulo="Ao passar o cliente para a equipe"
-            dica="Enviada quando o cliente pede uma pessoa ou o Assistente não sabe responder. Escreva {nome} para o primeiro nome do cliente e {dona} para o seu (sem nome preenchido, sai a equipe)."
-            value={form.mensagemEscalada ?? ''}
-            required
-            limite={TAMANHO_MENSAGEM}
-            onChange={mudar('mensagemEscalada')}
-          />
-          <CampoArea
-            rotulo="Ao encaminhar quem não é cliente"
-            dica="Fornecedor, orçamento ou assunto pessoal. O Assistente fica em silêncio com essa pessoa até você devolver a conversa a ele. Escreva {nome} para o primeiro nome e {dona} para o seu (sem nome preenchido, sai a equipe)."
-            value={form.mensagemEncaminhamento ?? ''}
-            required
-            limite={TAMANHO_MENSAGEM}
-            onChange={mudar('mensagemEncaminhamento')}
-          />
+          <h4 className={css.grupoTitulo}>Equipe</h4>
           <CampoTexto
             rotulo="Modelo de retomada (WhatsApp)"
             dica={`Nome da ${ROTULOS.MENSAGEM_PADRAO} aprovada pela Meta, com o primeiro nome do cliente. Reabre a conversa quando o WhatsApp bloqueia uma resposta depois de 24 h. A mensagem pendente segue quando o cliente responder. Vazio desliga.`}
@@ -465,11 +336,10 @@ export function AbaAtendimento({ horariosAtendimento = null }) {
   return (
     <div className={css.aba}>
       <LojaAgora horariosAtendimento={horariosAtendimento} />
-      <PainelAssistente podeEditar={acoes.editarAtendimento === true} />
       {acoes.editarAtendimento === true ? <>
-        <MensagensDoExpediente />
-        <ConfiguracaoDoAtendimento />
-      </> : <p className={css.descricao}>Peça à administração da loja para alterar horários e mensagens.</p>}
+        <MensagemDeLojaFechada />
+        <OperacaoDoAtendimento />
+      </> : <p className={css.descricao}>Peça à administração da loja para alterar horários e mensagem.</p>}
     </div>
   )
 }
