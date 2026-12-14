@@ -10,9 +10,13 @@ public sealed record ContatoCorrida(string Nome, string Telefone);
 /// <summary>Uma coleta e uma entrega (R7: uma parada por corrida). Sem <paramref name="AgendarPara"/>, é para agora.</summary>
 public sealed record PedidoCotacaoCorrida(PontoCorrida Coleta, PontoCorrida Entrega, VeiculoCorrida Veiculo, DateTimeOffset? AgendarPara);
 
-/// <summary>Cotação do provedor, já em centavos. Os ids das paradas voltam na chamada.</summary>
+/// <summary>
+/// Cotação do provedor, já em centavos. Os ids das paradas voltam na chamada. <paramref name="Coleta"/> e
+/// <paramref name="Entrega"/> são os pontos que o provedor guardou: a chamada confere com a viagem (entregas-4).
+/// </summary>
 public sealed record CotacaoCorrida(
-    string CotacaoId, int ValorCentavos, DateTimeOffset ExpiraEm, int? DistanciaMetros, string ColetaParadaId, string EntregaParadaId);
+    string CotacaoId, int ValorCentavos, DateTimeOffset ExpiraEm, int? DistanciaMetros, string ColetaParadaId, string EntregaParadaId,
+    PontoCorrida? Coleta = null, PontoCorrida? Entrega = null);
 
 /// <summary>
 /// Chamada de uma cotação. <paramref name="CorridaId"/> vai no <c>metadata</c> do pedido (R4): num timeout,

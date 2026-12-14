@@ -102,6 +102,9 @@ public sealed class ChamarCorridaUseCase(
         var cotacao = await Provedor.ChamarAsync(() => gateway.ObterCotacaoAsync(input.EmpresaId, input.CotacaoId, ct));
         if (cotacao.ExpiraEm <= relogio.GetUtcNow())
             throw new UseCaseValidationException("A cotação venceu. Cote de novo para ver o preço atual.");
+        // entregas-4: a cotação guarda o destino e a coleta de quando foi feita; outra viagem ou parada trocada depois não vale.
+        if (!MesmoPonto(cotacao.Coleta, dados.Coleta) || !MesmoPonto(cotacao.Entrega, dados.Entrega))
+            throw new UseCaseValidationException("Esta cotação é de outro endereço (a parada mudou depois de cotar). Cote de novo.");
 
         var corrida = Regra.Validar(() => CorridaExterna.SolicitarPorApi(
             dados.Viagem, gateway.Provedor, input.Veiculo, cotacao.CotacaoId, cotacao.ValorCentavos, input.UsuarioId, Agora));
@@ -139,6 +142,10 @@ public sealed class ChamarCorridaUseCase(
         await unitOfWork.CommitAsync();
         return CorridaApiResult.De(corrida, Agora);
     }
+
+    /// <summary>~11 m: a margem do arredondamento do provedor; sem o ponto na cotação não há como conferir, e recusa.</summary>
+    private static bool MesmoPonto(PontoCorrida? cotado, PontoCorrida viagem) =>
+        cotado is not null && Math.Abs(cotado.Lat - viagem.Lat) < 1e-4 && Math.Abs(cotado.Lng - viagem.Lng) < 1e-4;
 
     public const string SemConfirmacao =
         "A Lalamove não confirmou a corrida. Não chame de novo: confira no painel da Lalamove se ela foi criada.";

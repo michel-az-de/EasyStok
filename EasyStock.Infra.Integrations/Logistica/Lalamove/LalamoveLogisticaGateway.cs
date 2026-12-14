@@ -232,8 +232,14 @@ public sealed class LalamoveLogisticaGateway(
         if (r.Stops.Count < 2 || r.Stops[0].StopId is not { } coleta || r.Stops[^1].StopId is not { } entrega)
             throw new LogisticaRecusadaException("A cotação da Lalamove veio sem as paradas.");
         var metros = r.Distance is { Unit: "m" } d && int.TryParse(d.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var m) ? m : (int?)null;
-        return new CotacaoCorrida(r.QuotationId, Centavos(r.PriceBreakdown), r.ExpiresAt, metros, coleta, entrega);
+        return new CotacaoCorrida(r.QuotationId, Centavos(r.PriceBreakdown), r.ExpiresAt, metros, coleta, entrega,
+            Ponto(r.Stops[0]), Ponto(r.Stops[^1]));
     }
+
+    private static PontoCorrida? Ponto(LalamoveParada p) =>
+        double.TryParse(p.Coordinates?.Lat, NumberStyles.Float, CultureInfo.InvariantCulture, out var lat)
+        && double.TryParse(p.Coordinates.Lng, NumberStyles.Float, CultureInfo.InvariantCulture, out var lng)
+            ? new PontoCorrida(lat, lng, p.Address) : null;
 
     private static int Centavos(LalamovePreco preco)
     {

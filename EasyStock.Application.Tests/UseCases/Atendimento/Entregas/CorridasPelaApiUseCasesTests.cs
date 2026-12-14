@@ -65,8 +65,13 @@ public class CorridasPelaApiUseCasesTests
         _gateway.Provedor.Returns(EmpresaEntregador.Lalamove);
         _gateway.ConectadoAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(true);
         _gateway.ObterCotacaoAsync(_empresaId, "cot-1", Arg.Any<CancellationToken>())
-            .Returns(new CotacaoCorrida("cot-1", 1890, new DateTimeOffset(Agora.AddMinutes(5)), 3200, "s1", "s2"));
+            .Returns(CotacaoDe(-23.55, -46.63));
     }
+
+    // Coleta = a loja do setup; entrega = o endereço do pedido do setup.
+    private static CotacaoCorrida CotacaoDe(double entregaLat, double entregaLng) => new("cot-1", 1890,
+        new DateTimeOffset(Agora.AddMinutes(5)), 3200, "s1", "s2",
+        new PontoCorrida(-23.56, -46.64, "Loja"), new PontoCorrida(entregaLat, entregaLng, "Cliente"));
 
     private sealed class Relogio(Func<DateTime> agora) : TimeProvider
     {
@@ -234,6 +239,36 @@ public class CorridasPelaApiUseCasesTests
         _pedido.StatusEnum.Should().Be(StatusPedido.SaiuParaEntrega);
         await _publicador.Received(1).PublicarAsync(_empresaId, "pedido.mudou_status", "pedido", _pedido.Id,
             Arg.Any<EasyStock.Application.Events.Pedidos.PedidoMudouStatusEvent>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Chamar_recusa_cotacao_de_outro_endereco_de_entrega()
+    {
+        // entregas-4: a cotação foi feita para outro destino (a parada trocou depois de cotar, ou é de outra viagem).
+        _gateway.ObterCotacaoAsync(_empresaId, "cot-1", Arg.Any<CancellationToken>()).Returns(CotacaoDe(-23.40, -46.50));
+        ProvedorAceita();
+
+        var act = () => Chamar().ExecuteAsync(Input());
+
+        await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*Cote de novo*");
+        _gravadas.Should().BeEmpty("nada é gravado nem chamado no provedor");
+        await _gateway.DidNotReceiveWithAnyArgs().ChamarAsync(default, default!, default);
+    }
+
+    [Fact]
+    public async Task Entregue_pelo_provedor_deixa_o_saldo_a_receber_visivel_no_pedido()
+    {
+        // entregas-2: o fato da entrega não espera o saldo; o que falta receber segue calculado pelo pagamento, não pelo status.
+        _pedido.Total = EasyStock.Domain.ValueObjects.Dinheiro.FromDecimal(50m);
+        _pedido.Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = _pedido.Id, Metodo = "pix", Valor = 20 });
+        var corrida = await ChamadaAsync();
+        ProvedorDiz(StatusCorrida.Entregue, valor: 2140);
+
+        await Sincronizar().ExecuteAsync(_empresaId, corrida.Id);
+
+        _pedido.StatusEnum.Should().Be(StatusPedido.Entregue);
+        _pedido.AReceberPelosPagamentos.Should().Be(30m);
+        EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido.AReceber(_pedido, new(20m, 0m, 0m, 0m, 0m)).Should().Be(30m);
     }
 
     [Fact]
