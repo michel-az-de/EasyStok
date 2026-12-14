@@ -86,7 +86,9 @@ public sealed class SolicitarOtpUseCase(
         // ── 3. Idempotência (janela 60s) ────────────────────────────────
         var otpExistente = await clienteOtpRepository.GetAtivoPorTelefoneHashAsync(
             empresaId, telefoneHash, agora);
-        if (otpExistente is not null && (agora - otpExistente.CriadoEm) < JanelaIdempotencia)
+        // seguranca-sessao-1 (#3756): OTP com as tentativas gastas é morto; reaproveitá-lo deixaria o cliente sem código por 60s.
+        // Emitir outro continua sob o rate limit abaixo (3/hora).
+        if (otpExistente is { Tentativas: < ClienteOtp.MaxTentativas } && (agora - otpExistente.CriadoEm) < JanelaIdempotencia)
         {
             var ttlRestante = Math.Max(0, (int)(otpExistente.ExpiraEm - agora).TotalSeconds);
             logger.LogInformation(

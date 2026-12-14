@@ -353,6 +353,47 @@ public class SolicitarOtpUseCaseTests
             TelefoneE164, Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
+    // seguranca-sessao-1 (#3756): OTP com as 5 tentativas gastas não é "reaproveitável": o cliente ficaria 60s sem código.
+    private static ClienteOtp OtpEsgotado(Fakes f, string telefoneHash)
+    {
+        var otp = ClienteOtp.Criar(f.EmpresaId, telefoneHash, "hash:000000", f.Time);
+        for (var i = 0; i < ClienteOtp.MaxTentativas; i++) otp.RegistrarTentativa();
+        f.Time.Advance(TimeSpan.FromSeconds(20));
+        f.ClienteOtpRepository
+            .GetAtivoPorTelefoneHashAsync(f.EmpresaId, telefoneHash, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(otp);
+        return otp;
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_OtpRecenteComTentativasEsgotadas_EmiteCodigoNovo()
+    {
+        var f = BuildFakes();
+        OtpEsgotado(f, ClienteOtp.CalcularTelefoneHash(TelefoneE164));
+
+        var result = await BuildUseCase(f).ExecuteAsync(Input());
+
+        result.Reaproveitado.Should().BeFalse();
+        await f.ClienteOtpRepository.Received(1).AddAsync(Arg.Any<ClienteOtp>(), Arg.Any<CancellationToken>());
+        await f.WhatsAppSender.Received(1).EnviarOtpAsync(TelefoneE164, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_OtpRecenteComTentativasEsgotadas_ContinuaSujeitoAoRateLimit()
+    {
+        var f = BuildFakes();
+        OtpEsgotado(f, ClienteOtp.CalcularTelefoneHash(TelefoneE164));
+        f.ClienteOtpRepository
+            .ContarCriadosDesdeAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(SolicitarOtpUseCase.MaxOtpsPorJanela);
+
+        var act = () => BuildUseCase(f).ExecuteAsync(Input());
+
+        await act.Should().ThrowAsync<OtpRateLimitExcedidoException>();
+        await f.ClienteOtpRepository.DidNotReceive().AddAsync(Arg.Any<ClienteOtp>(), Arg.Any<CancellationToken>());
+        await f.WhatsAppSender.DidNotReceive().EnviarOtpAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
     // ── Provider failure ───────────────────────────────────────────────
 
     [Fact]
