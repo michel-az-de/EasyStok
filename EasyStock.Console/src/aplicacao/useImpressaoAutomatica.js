@@ -12,6 +12,7 @@ import {
 import {
   gravarContagemAutomatica, lerContagemAutomatica, lerPreferenciasImpressao, ouvirPreferenciasImpressao,
 } from '../infra/preferenciasImpressao'
+import { FONTE_API } from '../infra/fonteDados'
 import { temSessaoNativa } from '../infra/sessaoNativa'
 import { EVENTO_SESSAO_ALTERADA, identidadeDaSessao, lerSessao } from '../infra/api/sessao'
 
@@ -43,23 +44,32 @@ const gravarSemConfirmar = (ids) => {
 // #3766 (console-atendimento-1): canhoto cujo diálogo demorou espera a conferência da pessoa; guardado aqui
 // pelo mesmo motivo do `semConfirmar`: recarregar a página não pode imprimi-lo de novo. O item leva o `pedidoId`,
 // então fica separado por empresa e usuário da sessão (navegador compartilhado): a leitura só devolve o da sessão
-// atual e a gravação só troca a fatia dela. Sem sessão (demonstração) vale o escopo 'demo'.
+// atual e a gravação só troca a fatia dela. A fatia 'demo' é só do modo demonstração: com a API e sem sessão
+// o escopo é null e nada é lido nem gravado. O escopo é fixado quando a impressão começa e segue com ela.
 const CHAVE_CONFERIR = 'easystok.impressao.conferir'
-const escopoDaSessao = () => { const sessao = lerSessao(); return sessao ? identidadeDaSessao(sessao) : 'demo' }
+export const escopoDaSessao = (sessao, fonteApi) => {
+  if (sessao) return identidadeDaSessao(sessao)
+  return fonteApi ? null : 'demo'
+}
+const escopoAtual = () => escopoDaSessao(lerSessao(), FONTE_API)
+// Resultado de impressão que chega depois da troca de sessão: só aparece para a sessão de origem e é gravado
+// na fatia dela (a dona vê ao voltar). Sem escopo de origem não grava.
+export const destinoDoConferir = (origem, atual) => ({ mostrar: origem !== null && origem === atual, gravarEm: origem })
 const lerTodosConferir = () => {
   try {
     const todos = JSON.parse(globalThis.localStorage?.getItem(CHAVE_CONFERIR) ?? '{}')
     return todos && typeof todos === 'object' && !Array.isArray(todos) ? todos : {}
   } catch { return {} }
 }
-export const lerConferir = () => {
-  const lista = lerTodosConferir()[escopoDaSessao()]
+export const lerConferir = (escopo = escopoAtual()) => {
+  const lista = escopo === null ? null : lerTodosConferir()[escopo]
   return Array.isArray(lista) ? lista.filter((item) => typeof item?.id === 'string') : []
 }
-export const gravarConferir = (itens) => {
+export const gravarConferir = (itens, escopo = escopoAtual()) => {
+  if (escopo === null) return
   try {
-    const todos = { ...lerTodosConferir(), [escopoDaSessao()]: itens.slice(-50) }
-    if (itens.length === 0) delete todos[escopoDaSessao()]
+    const todos = { ...lerTodosConferir(), [escopo]: itens.slice(-50) }
+    if (itens.length === 0) delete todos[escopo]
     globalThis.localStorage?.setItem(CHAVE_CONFERIR, JSON.stringify(todos))
   } catch { /* sem armazenamento */ }
 }
@@ -74,12 +84,13 @@ export function useImpressaoAutomatica({ imprimir }) {
   const [fila, setFila] = useState(FILA_SAUDAVEL)
   const filaRef = useRef(FILA_SAUDAVEL)
   const acoesRef = useRef({})
-  const tentadas = useRef(new Set(lerConferir().map((item) => item.id)))
+  const [escopo, setEscopo] = useState(escopoAtual)
+  const tentadas = useRef(new Set())
   const imprimirRef = useRef(imprimir)
   useEffect(() => { imprimirRef.current = imprimir }, [imprimir])
   // Outra pessoa entrou sem recarregar a página: a lista a conferir passa a ser a dela.
   useEffect(() => {
-    const recarregar = () => setConferir(lerConferir())
+    const recarregar = () => { setEscopo(escopoAtual()); setConferir(lerConferir()) }
     globalThis.addEventListener?.(EVENTO_SESSAO_ALTERADA, recarregar)
     return () => globalThis.removeEventListener?.(EVENTO_SESSAO_ALTERADA, recarregar)
   }, [])
@@ -99,6 +110,8 @@ export function useImpressaoAutomatica({ imprimir }) {
     if (!ligada) return undefined
     const controle = new AbortController()
     const { signal: sinal } = controle
+    // A fila desta sessão: o escopo fixado aqui segue com cada impressão; trocar de sessão reinicia o laço.
+    tentadas.current = new Set(lerConferir(escopo).map((item) => item.id))
 
     const imprimirUma = async (item) => {
       tentadas.current.add(item.id)
@@ -118,8 +131,9 @@ export function useImpressaoAutomatica({ imprimir }) {
       }
       if (destino === 'dialogo-lento') {
         // Sem `--kiosk-printing` o diálogo abriu: não dá para saber se saiu. Não confirma sozinho.
-        setConferir((lista) => (lista.some((outra) => outra.id === item.id) ? lista : [...lista, item]))
-        gravarConferir([...lerConferir().filter((outra) => outra.id !== item.id), item])
+        const { mostrar, gravarEm } = destinoDoConferir(escopo, escopoAtual())
+        if (mostrar) setConferir((lista) => (lista.some((outra) => outra.id === item.id) ? lista : [...lista, item]))
+        gravarConferir([...lerConferir(gravarEm).filter((outra) => outra.id !== item.id), item], gravarEm)
         tocarAviso(EVENTOS_DE_SOM.PASSOU_PARA_VOCE)
         return
       }
@@ -183,7 +197,7 @@ export function useImpressaoAutomatica({ imprimir }) {
     if (travas?.request) travas.request(NOME_DA_TRAVA, { signal: sinal }, trabalhar).catch(() => {})
     else trabalhar()
     return () => controle.abort()
-  }, [ligada, desde])
+  }, [ligada, desde, escopo])
 
   const resolverConferencia = useCallback(async (item, acao) => {
     setConferir((lista) => lista.filter((outra) => outra.id !== item.id))
