@@ -172,7 +172,8 @@ public sealed class CheckoutController(
             Observacoes: body.Observacoes,
             Campanha: body.Campanha,
             SubtotalItensVisto: body.SubtotalItensVisto,
-            DescontoPrimeiroPedido: body.DescontoPrimeiroPedido);
+            DescontoPrimeiroPedido: body.DescontoPrimeiroPedido,
+            FreteVisto: body.FreteVisto);
 
         try
         {
@@ -338,7 +339,8 @@ public sealed record CheckoutGuestRequestBody(
     EnderecoCheckout? Endereco = null,
     CampanhaInput? Campanha = null,
     decimal? SubtotalItensVisto = null,
-    bool DescontoPrimeiroPedido = false);
+    bool DescontoPrimeiroPedido = false,
+    decimal? FreteVisto = null);
 
 /// <summary>Body do POST /checkout/desconto-primeiro-pedido (#3545): só os pratos, nunca telefone.</summary>
 public sealed record PreviaDescontoRequestBody(IReadOnlyList<CheckoutItemRequestBody>? Items);
