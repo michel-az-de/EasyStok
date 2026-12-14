@@ -285,4 +285,26 @@ module.exports = function ({ test, sandbox, assert, runInSandbox }) {
       S.clearQueue();
     }
   });
+
+  // mobile-sync-12: a trava de cancelar pedido entregue olha o dia da ENTREGA, nao o updatedAt de hoje.
+  test('#3757 mobile-sync-12: cancelar pedido entregue em dia de caixa fechado e barrado mesmo com updatedAt de hoje', () => {
+    const r = JSON.parse(runInSandbox(`(() => {
+      const agora = Date.now(), semana = agora - 7 * 24 * 3600 * 1000;
+      const hoje = diaBrasilia(agora), diaEnt = diaBrasilia(semana);
+      const toasts = [], salvoOrders = orders, salvoClosings = cashClosings, salvoConfirm = window.confirm, salvoToast = showToast;
+      showToast = m => toasts.push(m);
+      window.confirm = () => true;
+      try {
+        const ped = { id: 'x1', status: STATUS.ENTREGUE, total: 40, items: [], createdAt: semana, updatedAt: agora,
+          history: [{ at: semana, action: STATUS.ENTREGUE }] };
+        orders = [ped];
+        cashClosings = [{ dateKey: diaEnt }];
+        cancelOrder('x1');
+        return JSON.stringify({ status: ped.status, hoje: isCashClosedFor(hoje), toast: toasts[0] || '' });
+      } finally { orders = salvoOrders; cashClosings = salvoClosings; window.confirm = salvoConfirm; showToast = salvoToast; }
+    })()`));
+    assert.strictEqual(r.hoje, false, 'caixa de hoje esta aberto');
+    assert.strictEqual(r.status, 'entregue', 'pedido nao foi cancelado');
+    assert.ok(/fechado/.test(r.toast), 'avisou do caixa fechado: ' + r.toast);
+  });
 };
