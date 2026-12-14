@@ -77,5 +77,11 @@ await confere('console-atendimento-1: canhoto em conferencia sobrevive ao recarr
   assert.deepEqual(lerConferir(), [])
 })
 
+await confere('caixa: a linha estornada mostra o texto do servidor (Venda cancelada)', async () => {
+  const { tituloDaLinhaExtra } = await import('../src/dominio/caixa.js')
+  assert.equal(tituloDaLinhaExtra({ tipo: 'estorno', descricao: 'Venda cancelada', origem: 'Venda' }), 'Venda cancelada')
+  assert.equal(tituloDaLinhaExtra({ tipo: 'estorno', descricao: '', origem: 'Venda' }), 'Estorno de venda')
+})
+
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)
 process.exit(falhas.length ? 1 : 0)
