@@ -71,6 +71,21 @@ public sealed class MobileApiKeyPadraoPorAmbienteTests
         else contexto.Result.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("Production", true)]
+    [InlineData("Development", false)]
+    public void AppsettingsBaseReal_semAChave_SoProducaoExige(string ambiente, bool esperado)
+    {
+        // O appsettings.json base sempre carrega: se ele fixar a chave em false, o padrão de Production nunca entra.
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "EasyStok.CI.slnf")))
+            raiz = raiz.Parent;
+        raiz.Should().NotBeNull("o teste lê o appsettings da API a partir da raiz do repositório");
+        var config = new ConfigurationBuilder().AddJsonFile(Path.Combine(raiz!.FullName, "EasyStock.Api", "appsettings.json")).Build();
+
+        MobileApiKeyPolicy.Exige(config, Ambiente(ambiente)).Should().Be(esperado);
+    }
+
     private sealed class Servicos : Dictionary<Type, object>, IServiceProvider
     {
         public object? GetService(Type serviceType) => TryGetValue(serviceType, out var s) ? s : null;

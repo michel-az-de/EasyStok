@@ -279,72 +279,79 @@ public class DevicePairingController(
             return Conflict(new { error = "dispositivo já pertence a outra empresa" });
 
         // #3762: uso único sob concorrência. Só quem zera o código no banco segue; a outra chamada leva a mesma recusa do código já usado.
-        if (!await ConsumirCodigoAsync(device, code, ct))
+        // Consumo do código e gravação na MESMA transação: se algo falhar depois, o código volta a valer.
+        var consumido = await EmTransacaoAsync(async () =>
+        {
+            if (!await ConsumirCodigoAsync(device, code, ct)) return false;
+
+            if (jaPareado is not null)
+            {
+                jaPareado.ApiKeyHash = apiKeyHash;
+                jaPareado.SessaoNativaId = null; // código manual autoriza uma credencial independente da sessão encerrada
+                jaPareado.EmpresaId = device.EmpresaId;
+                jaPareado.LojaId = device.LojaId;
+                jaPareado.PairedByUserId = device.PairedByUserId;
+                if (!string.IsNullOrWhiteSpace(req.Label)) jaPareado.Label = req.Label;
+                else if (!string.IsNullOrWhiteSpace(device.Label)) jaPareado.Label = device.Label;
+                jaPareado.Revoked = false;
+                jaPareado.RevokedAt = null;
+                jaPareado.RevokedByUserId = null;
+                jaPareado.PairingCode = null;
+                jaPareado.PairingExpiresAt = null;
+                jaPareado.PairedAt = now;
+                jaPareado.LastSeenAt = now;
+                jaPareado.LastSeenIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+                jaPareado.UpdatedAt = now;
+                _db.Set<MobileDevice>().Remove(device);
+                await _db.SaveChangesAsync(ct);
+                device = jaPareado;
+            }
+            else if (device.Id.StartsWith("pending-"))
+            {
+                // Como Id é PK, não podemos UPDATE — vamos inserir novo + remover antigo
+                // num único batch transacional. Em compensação, mantém EmpresaId etc.
+                var newDevice = new MobileDevice
+                {
+                    Id = deviceFromApp,
+                    ApiKeyHash = apiKeyHash,
+                    EmpresaId = device.EmpresaId,
+                    LojaId = device.LojaId,
+                    PairedByUserId = device.PairedByUserId,
+                    Label = !string.IsNullOrWhiteSpace(req.Label) ? req.Label : device.Label,
+                    DefaultOperatorName = device.DefaultOperatorName,
+                    PairingCode = null,
+                    PairingExpiresAt = null,
+                    PairedAt = now,
+                    LastSeenAt = now,
+                    LastSeenIp = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    CreatedAt = device.CreatedAt,
+                    UpdatedAt = now
+                };
+                _db.Set<MobileDevice>().Remove(device);
+                _db.Set<MobileDevice>().Add(newDevice);
+                await _db.SaveChangesAsync(ct);
+                device = newDevice;
+            }
+            else
+            {
+                device.ApiKeyHash = apiKeyHash;
+                device.SessaoNativaId = null;
+                device.PairingCode = null;
+                device.PairingExpiresAt = null;
+                device.PairedAt = now;
+                device.LastSeenAt = now;
+                device.LastSeenIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+                device.UpdatedAt = now;
+                if (!string.IsNullOrWhiteSpace(req.Label)) device.Label = req.Label;
+                await _db.SaveChangesAsync(ct);
+            }
+
+            return true;
+        }, ct);
+        if (!consumido)
         {
             _log.LogWarning("Pair perdeu a disputa pelo código. ip={IP}", HttpContext.Connection.RemoteIpAddress);
             return Unauthorized(new { error = "código inválido ou já usado" });
-        }
-
-        if (jaPareado is not null)
-        {
-            jaPareado.ApiKeyHash = apiKeyHash;
-            jaPareado.SessaoNativaId = null; // código manual autoriza uma credencial independente da sessão encerrada
-            jaPareado.EmpresaId = device.EmpresaId;
-            jaPareado.LojaId = device.LojaId;
-            jaPareado.PairedByUserId = device.PairedByUserId;
-            if (!string.IsNullOrWhiteSpace(req.Label)) jaPareado.Label = req.Label;
-            else if (!string.IsNullOrWhiteSpace(device.Label)) jaPareado.Label = device.Label;
-            jaPareado.Revoked = false;
-            jaPareado.RevokedAt = null;
-            jaPareado.RevokedByUserId = null;
-            jaPareado.PairingCode = null;
-            jaPareado.PairingExpiresAt = null;
-            jaPareado.PairedAt = now;
-            jaPareado.LastSeenAt = now;
-            jaPareado.LastSeenIp = HttpContext.Connection.RemoteIpAddress?.ToString();
-            jaPareado.UpdatedAt = now;
-            _db.Set<MobileDevice>().Remove(device);
-            await _db.SaveChangesAsync(ct);
-            device = jaPareado;
-        }
-        else if (device.Id.StartsWith("pending-"))
-        {
-            // Como Id é PK, não podemos UPDATE — vamos inserir novo + remover antigo
-            // num único batch transacional. Em compensação, mantém EmpresaId etc.
-            var newDevice = new MobileDevice
-            {
-                Id = deviceFromApp,
-                ApiKeyHash = apiKeyHash,
-                EmpresaId = device.EmpresaId,
-                LojaId = device.LojaId,
-                PairedByUserId = device.PairedByUserId,
-                Label = !string.IsNullOrWhiteSpace(req.Label) ? req.Label : device.Label,
-                DefaultOperatorName = device.DefaultOperatorName,
-                PairingCode = null,
-                PairingExpiresAt = null,
-                PairedAt = now,
-                LastSeenAt = now,
-                LastSeenIp = HttpContext.Connection.RemoteIpAddress?.ToString(),
-                CreatedAt = device.CreatedAt,
-                UpdatedAt = now
-            };
-            _db.Set<MobileDevice>().Remove(device);
-            _db.Set<MobileDevice>().Add(newDevice);
-            await _db.SaveChangesAsync(ct);
-            device = newDevice;
-        }
-        else
-        {
-            device.ApiKeyHash = apiKeyHash;
-            device.SessaoNativaId = null;
-            device.PairingCode = null;
-            device.PairingExpiresAt = null;
-            device.PairedAt = now;
-            device.LastSeenAt = now;
-            device.LastSeenIp = HttpContext.Connection.RemoteIpAddress?.ToString();
-            device.UpdatedAt = now;
-            if (!string.IsNullOrWhiteSpace(req.Label)) device.Label = req.Label;
-            await _db.SaveChangesAsync(ct);
         }
 
         _log.LogInformation("Device pareado: id={DeviceId} empresa={EmpresaId} loja={LojaId}",
@@ -362,6 +369,22 @@ public class DevicePairingController(
             EmpresaNome: empresaNome,
             LojaNome: lojaNome
         ));
+    }
+
+    /// <summary>
+    /// Transação única no padrão do repo (<c>CreateExecutionStrategy</c> + <c>BeginTransactionAsync</c>, como o
+    /// <c>LegacySnapshotImportService</c>). O provedor em memória não tem transação: roda direto.
+    /// </summary>
+    private async Task<T> EmTransacaoAsync<T>(Func<Task<T>> acao, CancellationToken ct)
+    {
+        if (!_db.Database.IsRelational()) return await acao();
+        return await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var resultado = await acao();
+            await tx.CommitAsync(ct);
+            return resultado;
+        });
     }
 
     /// <summary>

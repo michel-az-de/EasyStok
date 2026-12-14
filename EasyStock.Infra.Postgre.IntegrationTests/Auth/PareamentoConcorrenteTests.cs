@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.RegularExpressions;
 using EasyStock.Api.Mobile.Controllers;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Domain.Entities;
@@ -52,6 +53,24 @@ public sealed class PareamentoConcorrenteTests(PostgreSqlDatabaseFixture fixture
         Assert.Null(aparelho.PairingCode);
     }
 
+    [SkippableTheory]
+    [InlineData("pending-3762", "disp-3762-novo")]
+    [InlineData("disp-3762-fixo", "disp-3762-fixo")]
+    public async Task FalhaDepoisDoConsumo_OCodigoContinuaValidoENovaTentativaPareia(string idDoRegistro, string deviceId)
+    {
+        await Semear(idDoRegistro);
+        await using (var quebrado = Contexto(new FalhaNoSaveChanges()))
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => NovoController(quebrado).Pair(new(Codigo, deviceId, null), CancellationToken.None));
+
+        await using (var verificar = fixture.CreateDbContext())
+            Assert.Equal(Codigo, (await verificar.Set<MobileDevice>().IgnoreQueryFilters().SingleAsync()).PairingCode);
+
+        await using var db = fixture.CreateDbContext();
+        var resposta = (await NovoController(db).Pair(new(Codigo, deviceId, null), CancellationToken.None)).Result;
+        Assert.IsType<OkObjectResult>(resposta);
+    }
+
     private async Task Semear(string idDoRegistro)
     {
         Skip.IfNot(fixture.IsAvailable, fixture.UnavailableReason);
@@ -73,15 +92,19 @@ public sealed class PareamentoConcorrenteTests(PostgreSqlDatabaseFixture fixture
         using var ambasLeram = new CountdownEvent(2);
         async Task<IActionResult> Tentar()
         {
-            await using var db = new EasyStockDbContext(new DbContextOptionsBuilder<EasyStockDbContext>()
-                .UseNpgsql(fixture.ConnectionString).AddInterceptors(new BarreiraNaLeituraDoCodigo(ambasLeram)).Options);
-            var controller = new DevicePairingController(db, Substitute.For<ICurrentUserAccessor>(), new ConfigurationBuilder().Build(),
-                NullLogger<DevicePairingController>.Instance)
-            { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+            await using var db = Contexto(new BarreiraNaLeituraDoCodigo(ambasLeram));
+            var controller = NovoController(db);
             return (await controller.Pair(new(Codigo, deviceId, null), CancellationToken.None)).Result!;
         }
         return await Task.WhenAll(Tentar(), Tentar());
     }
+
+    private EasyStockDbContext Contexto(IInterceptor interceptor) => new(new DbContextOptionsBuilder<EasyStockDbContext>()
+        .UseNpgsql(fixture.ConnectionString).AddInterceptors(interceptor).Options);
+
+    private static DevicePairingController NovoController(EasyStockDbContext db) =>
+        new(db, Substitute.For<ICurrentUserAccessor>(), new ConfigurationBuilder().Build(), NullLogger<DevicePairingController>.Instance)
+        { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
 
     /// <summary>Segura a leitura do aparelho pelo código até as duas chamadas terem lido, para forçar a corrida.</summary>
     private sealed class BarreiraNaLeituraDoCodigo(CountdownEvent ambas) : DbCommandInterceptor
@@ -89,12 +112,20 @@ public sealed class PareamentoConcorrenteTests(PostgreSqlDatabaseFixture fixture
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("\"PairingCode\" = @") && !ambas.IsSet)
+            if (Regex.IsMatch(command.CommandText, "pairing_code\"? = @") && !ambas.IsSet)
             {
                 ambas.Signal();
                 await Task.Run(() => ambas.Wait(TimeSpan.FromSeconds(10)), cancellationToken);
             }
             return result;
         }
+    }
+
+    /// <summary>Simula a queda entre o consumo do código e a gravação do aparelho.</summary>
+    private sealed class FalhaNoSaveChanges : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("falha forçada após o consumo do código");
     }
 }
