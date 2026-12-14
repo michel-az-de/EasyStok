@@ -142,6 +142,7 @@ public class ContaReceberTests
 
     [Theory]
     [InlineData(-3, 7, true)]  // já venceu: ganha o prazo novo e volta a ser lembrada
+    [InlineData(3, 7, true)]   // vence em menos de 7 dias: ganha o prazo novo
     [InlineData(30, 30, false)] // ainda vai vencer: o prazo combinado não encurta
     public void Conta_paga_reaberta_cobra_na_mesma_parcela_sem_encurtar_o_prazo(int venceEm, int esperado, bool lembraDeNovo)
     {
