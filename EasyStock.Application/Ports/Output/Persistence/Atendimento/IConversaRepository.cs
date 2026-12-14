@@ -197,6 +197,9 @@ public interface IConversaRepository
     /// </summary>
     Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default);
 
+    /// <summary>Mesma regra de "pedido em andamento segura a conversa" da listagem acima, para reler sob a trava (#3765).</summary>
+    Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default);
+
     /// <summary>
     /// #3746: conversas <see cref="SituacaoConversa.Assumida"/> que pedem a equipe (cliente falou por último, pelo critério da inbox,
     /// ou sem responsável), como o <c>pulsoDoHall</c> do console. <c>Desde</c> é o instante mais antigo dessa espera; nulo se não há.

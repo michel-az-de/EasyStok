@@ -44,6 +44,47 @@ public class ResetarSenhaUseCaseTests
     }
 
     [Fact]
+    public async Task ConsumoEATrocaDaSenhaVaoNaMesmaTransacao()
+    {
+        // #3761 seguranca-sessao-9: se a troca falhar, o rollback tem de levar o UPDATE do link junto.
+        var usuario = _c.CriarUsuario();
+        var (token, _) = await _c.PedirAsync(usuario);
+        var consumiuEmTransacao = false;
+        _c.Tokens.AoConsumir = () => consumiuEmTransacao = _c.UnitOfWork.EmTransacao;
+
+        await Resetar(token);
+
+        consumiuEmTransacao.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SuperadminNaoRedefinePorLink()
+    {
+        // #3761 seguranca-sessao-7: a mesma regra do reset por codigo; a conta de maior poder fica so no e-mail.
+        var usuario = _c.CriarUsuario();
+        var (token, _) = await _c.PedirAsync(usuario);
+        CenarioDeAcesso.TornarSuperAdmin(usuario);
+
+        var act = () => Resetar(token);
+
+        await act.Should().ThrowAsync<RegraDeDominioVioladaException>();
+        usuario.SenhaHash.Should().Be(FakePasswordHasher.MakeHash("Senha@12345"));
+    }
+
+    [Fact]
+    public async Task ContaComConvitePendenteNaoRedefinePorLink()
+    {
+        var usuario = _c.CriarUsuario();
+        var (token, _) = await _c.PedirAsync(usuario);
+        var hashAnterior = usuario.SenhaHash = Usuario.MarcadorDeConvite + "x";
+
+        var act = () => Resetar(token);
+
+        await act.Should().ThrowAsync<RegraDeDominioVioladaException>();
+        usuario.SenhaHash.Should().Be(hashAnterior);
+    }
+
+    [Fact]
     public async Task TokenDeOutraFinalidadeNaoServe()
     {
         var usuario = _c.CriarUsuarioElegivelAoCodigo();
