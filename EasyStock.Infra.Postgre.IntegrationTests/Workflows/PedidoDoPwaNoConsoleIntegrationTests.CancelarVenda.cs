@@ -163,6 +163,53 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         }
     }
 
+    // Pedido cancelado que volta a entregue: a Venda cancelada fica de trilha (abatida no dia do cancelamento) e a nova
+    // entrega cria outra Venda, que volta a contar no caixa. Nada de reativar a antiga.
+    [SkippableFact]
+    public async Task PedidoCanceladoEntregueDeNovo_CriaNovaVendaEOCaixaContaUmaVez()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await EntregarAsync(provider, s);
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m);
+
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+
+        var vendas = await VendasDoPedido(s);
+        using (new AssertionScope())
+        {
+            vendas.Should().HaveCount(2);
+            vendas.Count(v => v.CanceladaEm != null).Should().Be(1, "a antiga segue cancelada, como trilha");
+            vendas.Count(v => v.CanceladaEm == null).Should().Be(1);
+            (await PedidoApontaPara(s)).Should().Be(vendas.Single(v => v.CanceladaEm == null).Id);
+            (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(60m, "a venda reentregue conta uma vez");
+        }
+
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+        (await VendasDoPedido(s)).Should().HaveCount(2, "reenviar o entregue não cria terceira Venda");
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(60m);
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        (await VendasDoPedido(s)).Should().OnlyContain(v => v.CanceladaEm != null);
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m, "cada venda abate uma vez só");
+    }
+
+    private async Task<List<(Guid Id, DateTime? CanceladaEm)>> VendasDoPedido(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        var vendas = await db.Set<Venda>().IgnoreQueryFilters().Where(v => v.EmpresaId == s.EmpresaId).ToListAsync();
+        return vendas.Select(v => (v.Id, v.CanceladaEm)).ToList();
+    }
+
+    private async Task<Guid?> PedidoApontaPara(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        return (await db.Set<Order>().IgnoreQueryFilters().SingleAsync(o => o.Id == PedidoNoAparelho)).ErpVendaId;
+    }
+
     private async Task EntregarAsync(ServiceProvider provider, Semente s)
     {
         await AparelhoManda(provider, s, "pronto", metodo: "dinheiro");

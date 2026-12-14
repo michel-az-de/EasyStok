@@ -76,7 +76,10 @@ public class MobileSaleSyncService(
     {
         try
         {
-            if (order.ErpVendaId.HasValue) return false; // idempotente
+            // Idempotente, salvo a Venda cancelada: o pedido entregue de novo ganha uma Venda nova (a cancelada fica de trilha).
+            if (order.ErpVendaId is { } ligada
+                && !await _db.Set<Venda>().IgnoreQueryFilters().AnyAsync(v => v.Id == ligada && v.CanceladaEm != null, ct))
+                return false;
             if (order.EmpresaId == null) return false;
             if (items == null || items.Count == 0) return false;
 
