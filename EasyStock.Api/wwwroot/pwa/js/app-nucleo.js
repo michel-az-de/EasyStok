@@ -1991,8 +1991,9 @@ function entregueEm(o) {
   const ev = (Array.isArray(o.history) ? o.history : []).filter(e => e && e.action === STATUS.ENTREGUE && e.at);
   return ev.length ? ev[ev.length - 1].at : o.updatedAt;
 }
+function diaEntrega(o) { return diaBrasilia(entregueEm(o)); }
 function entregueHoje(o) {
-  const dia = diaBrasilia(entregueEm(o));
+  const dia = diaEntrega(o);
   return o.status === STATUS.ENTREGUE && dia !== '' && dia === diaBrasilia(Date.now());
 }
 
@@ -3550,8 +3551,8 @@ function cancelOrder(id) {
   const prev = o.status;
   const wasDelivered = prev === STATUS.ENTREGUE;
   // Trava se cancela pedido entregue de um dia com caixa ja fechado
-  if (wasDelivered && o.updatedAt) {
-    const orderDay = dateKeyOf(o.updatedAt);
+  const orderDay = wasDelivered ? diaEntrega(o) : '';
+  if (orderDay) {
     if (isCashClosedFor(orderDay)) {
       showToast(`Caixa de ${fmtDateKey(orderDay)} fechado. Reabra primeiro pra cancelar este pedido.`);
       return;
@@ -4653,7 +4654,7 @@ function isCashClosedToday() { return isCashClosedFor(dateKeyOf()); }
 // detalhes (dia especifico), banner de dias em aberto.
 function calcCashSummary(dateKey) {
   const k = dateKey || dateKeyOf();
-  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && o.updatedAt && dateKeyOf(o.updatedAt) === k);
+  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && diaEntrega(o) === k);
   const dayEntries = (cashEntries || []).filter(e => dateKeyOf(e.createdAt) === k);
   const sold = dayOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
   const inX = dayEntries.filter(e => e.type === 'income').reduce((s, e) => s + (Number(e.amount) || 0), 0);
@@ -4690,9 +4691,9 @@ function getOpenPriorDays() {
   const seen = new Set();
   // Coleta dateKeys com movimentacao
   (orders || []).forEach(o => {
-    if (o.status === STATUS.ENTREGUE && o.updatedAt) {
-      const k = dateKeyOf(o.updatedAt);
-      if (k !== today) seen.add(k);
+    if (o.status === STATUS.ENTREGUE) {
+      const k = diaEntrega(o);
+      if (k && k !== today) seen.add(k);
     }
   });
   (cashEntries || []).forEach(e => {
@@ -13092,7 +13093,7 @@ function cashClosingPlainText(dateKey) {
   const sum = calcCashSummary(k);
   const closing = getActiveCashClosing(k);
   const empresa = getEmpresaName() || 'Easy Stock Mobile';
-  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && o.updatedAt && dateKeyOf(o.updatedAt) === k);
+  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && diaEntrega(o) === k);
   const dayEntries = (cashEntries || []).filter(e => dateKeyOf(e.createdAt) === k);
   const lines = [];
   lines.push('=== FECHAMENTO DE CAIXA ===');
@@ -13171,7 +13172,7 @@ function cashClosingPrintHtml(dateKey) {
   const sum = calcCashSummary(k);
   const closing = getActiveCashClosing(k);
   const empresa = (getEmpresaName() || 'Easy Stock Mobile').toUpperCase();
-  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && o.updatedAt && dateKeyOf(o.updatedAt) === k);
+  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && diaEntrega(o) === k);
   const dayEntries = (cashEntries || []).filter(e => dateKeyOf(e.createdAt) === k);
   const ordersHtml = dayOrders.length
     ? dayOrders.map(o => `<div class="pa-item"><span class="pi-main"><span class="pi-name">#${escapeHtml((o.id||'').slice(-8))} ${escapeHtml(o.clientSnapshot?.name || 'Cliente')}</span></span><span class="pi-price">${money(o.total)}</span></div>`).join('')

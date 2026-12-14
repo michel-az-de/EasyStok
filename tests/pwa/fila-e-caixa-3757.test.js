@@ -161,4 +161,26 @@ module.exports = function ({ test, sandbox, assert, runInSandbox }) {
     })()`);
     assert.strictEqual(r, '2026-12-14,2026-12-15');
   });
+  // pwa-mobile-9 (relatorios e fechamento): mesmo defeito em calcCashSummary, dias em aberto e cancelamento.
+  test('#3757 pwa-mobile-9: fechamento e dias em aberto usam o dia da entrega, nao o updatedAt', () => {
+    const r = JSON.parse(runInSandbox(`(() => {
+      const agora = Date.now(), ontem = agora - 26 * 3600 * 1000;
+      const hoje = diaBrasilia(agora), diaOntem = diaBrasilia(ontem);
+      const base = { status: STATUS.ENTREGUE, createdAt: ontem, updatedAt: agora };
+      orders = [
+        Object.assign({ id: 'a', total: 50, history: [{ at: ontem, action: STATUS.ENTREGUE }] }, base),
+        Object.assign({ id: 'd', total: 7, history: undefined }, base)
+      ];
+      cashEntries = []; cashClosings = [];
+      return JSON.stringify({
+        ontem: calcCashSummary(diaOntem).sold, hoje: calcCashSummary(hoje).sold,
+        abertos: getOpenPriorDays(),
+        html: cashClosingPrintHtml(diaOntem).indexOf('R$ 50') >= 0 || cashClosingPrintHtml(diaOntem).indexOf('50,00') >= 0
+      });
+    })()`));
+    assert.strictEqual(r.ontem, 50, 'pedido a entra no fechamento de ontem');
+    assert.strictEqual(r.hoje, 7, 'so o pedido sem history (updatedAt) entra em hoje');
+    assert.ok(r.html, 'a impressao do fechamento de ontem lista o pedido a');
+    assert.ok(r.abertos.length >= 1, 'ontem aparece como dia em aberto');
+  });
 };
