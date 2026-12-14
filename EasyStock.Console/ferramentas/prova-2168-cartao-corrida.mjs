@@ -8,7 +8,8 @@
 //   5. a gorjeta é total: só os valores acima da atual ficam disponíveis;
 //   6. o polling de 15 s só roda com corrida em curso e a aba visível, e para ao desmontar (contagem exata);
 //   7. leitura que falha oferece "Tentar de novo"; link de rastreio que não é https não vira link;
-//   8. pedido que não está pronto não oferece a Lalamove.
+//   8. pedido que não está pronto não oferece a Lalamove;
+//   9. corrida ativa de pedido cancelado avisa o que fazer, conforme a janela e o resto da viagem (#3789).
 //
 //   node ferramentas/prova-2168-cartao-corrida.mjs
 
@@ -342,6 +343,25 @@ await confere('8. pedido que não está pronto não oferece a Lalamove', { pedid
   assert.equal(t.botoes('Ver preço').length, 0)
   assert.match(t.texto(), /ainda não está pronto/)
 })
+
+// 9 (#3789): o pedido foi cancelado e a corrida segue ativa e cobrando; o cartão diz o que fazer.
+const duasParadas = viagem({ paradas: [{ pedidoId: 'p1' }, { pedidoId: 'p2' }] })
+for (const [caso, corrida, props, texto] of [
+  ['9a. pedido cancelado com a janela aberta: o sistema tenta de novo', { pedidosCancelados: 1, podeCancelar: true }, {}, /O pedido foi cancelado e a corrida segue ativa\. O sistema tenta cancelar de novo a cada 2 minutos\./],
+  ['9b. pedido cancelado sem janela: falar com o motorista ou o suporte', { pedidosCancelados: 1 }, {}, /a Lalamove não cancela mais por aqui\. Fale com o motorista ou com o suporte/],
+  ['9c. só um dos pedidos cancelado: avisar o motorista', { pedidosCancelados: 1, podeCancelar: true }, { viagem: duasParadas }, /Um pedido desta viagem foi cancelado\. Avise o motorista/],
+]) {
+  api = novaApi({ corridas: [corridaApi('MotoristaACaminho', corrida)] })
+  await confere(caso, props, async (t) => assert.match(t.texto(), texto))
+}
+for (const [caso, corrida] of [
+  ['9d. nenhum pedido cancelado não avisa', corridaApi('MotoristaACaminho', { pedidosCancelados: 0 })],
+  ['9e. resposta sem a contagem (API antiga) não avisa', corridaApi('MotoristaACaminho')],
+  ['9f. corrida encerrada não avisa', corridaApi('Cancelada', { pedidosCancelados: 1 })],
+]) {
+  api = novaApi({ corridas: [corrida] })
+  await confere(caso, {}, async (t) => assert.doesNotMatch(t.texto(), /foi cancelado/))
+}
 
 console.log(`\n${passou} verificações passaram.`)
 assert.deepEqual(falhas, [], `falharam: ${falhas.join('; ')}`)

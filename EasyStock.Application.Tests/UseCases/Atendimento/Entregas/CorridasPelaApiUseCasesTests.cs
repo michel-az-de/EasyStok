@@ -61,6 +61,7 @@ public class CorridasPelaApiUseCasesTests
         _corridas.ObterAsync(_empresaId, Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(c => _gravadas.FirstOrDefault(x => x.Id == c.ArgAt<Guid>(1)));
         _uow.CommitAsync().Returns(1).AndDoes(_ => _ordem.Add("commit"));
+        _corridas.ExecutaSemTrava();
 
         _gateway.Provedor.Returns(EmpresaEntregador.Lalamove);
         _gateway.ConectadoAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(true);
@@ -102,6 +103,11 @@ public class CorridasPelaApiUseCasesTests
     private void ProvedorDiz(StatusCorrida status, string? motorista = null, int? valor = null) =>
         _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>())
             .Returns(new SituacaoCorridaProvedor("ord-1", status, "https://share/x", valor, motorista, null));
+
+    // #3789: o cancelamento reconsulta o provedor antes (ativa) e depois (cancelada).
+    private void ProvedorCancelaAoCancelar() =>
+        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>())
+            .Returns(_ => { ProvedorDiz(StatusCorrida.Cancelada); return Task.CompletedTask; });
 
     private async Task<CorridaExterna> ChamadaAsync()
     {
@@ -254,7 +260,7 @@ public class CorridasPelaApiUseCasesTests
     public async Task Cancelar_o_pedido_cancela_a_corrida_ativa_no_provedor()
     {
         var corrida = await ChamadaAsync();
-        ProvedorDiz(StatusCorrida.Cancelada);
+        ProvedorCancelaAoCancelar();
 
         await CancelarComOPedido().ExecuteAsync(_empresaId, _pedido.Id, _operadora);
 
@@ -293,6 +299,26 @@ public class CorridasPelaApiUseCasesTests
     }
 
     [Fact]
+    public async Task Lista_da_viagem_conta_os_pedidos_cancelados_so_na_corrida_ativa()
+    {
+        var encerrada = await ChamadaAsync();
+        ProvedorDiz(StatusCorrida.Cancelada);
+        await Sincronizar().ExecuteAsync(_empresaId, encerrada.Id);
+        ProvedorAceita("ord-2");
+        await Chamar().ExecuteAsync(Input());
+        var outro = Pedido.Criar(_empresaId);
+        outro.Status = StatusPedidoMapper.Cancelado;
+        _viagem.IncluirParada(outro.Id, clienteBloqueado: false);
+        _pedidos.ListarPorIdsAsync(_empresaId, Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(_pedido.Id) && ids.Contains(outro.Id)), Arg.Any<CancellationToken>())
+            .Returns(new[] { _pedido, outro });
+        _corridas.ListarDaViagemAsync(_empresaId, _viagem.Id, Arg.Any<CancellationToken>()).Returns(_gravadas);
+
+        var lista = await new ListarCorridasDaViagemUseCase(_viagens, _corridas, _pedidos, new Relogio(() => _agora)).ExecuteAsync(_empresaId, _viagem.Id);
+
+        lista.Select(c => (c.Ativa, c.PedidosCancelados)).Should().BeEquivalentTo([(false, 0), (true, 1)]);
+    }
+
+    [Fact]
     public async Task Chamar_segue_quando_a_cotacao_volta_sem_o_ponto()
     {
         // entregas-4: o provedor pode não devolver as coordenadas; sem o ponto não há como conferir e a chamada não trava.
@@ -309,7 +335,12 @@ public class CorridasPelaApiUseCasesTests
     public async Task Sincronizacao_que_falha_depois_de_cancelar_no_provedor_nao_diz_que_a_lalamove_nao_respondeu()
     {
         await ChamadaAsync();
-        _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns<SituacaoCorridaProvedor?>(_ => throw new LogisticaIndisponivelException("fora"));
+        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns<SituacaoCorridaProvedor?>(_ => throw new LogisticaIndisponivelException("fora"));
+                return Task.CompletedTask;
+            });
 
         await CancelarComOPedido().ExecuteAsync(_empresaId, _pedido.Id, _operadora);
 
@@ -317,6 +348,19 @@ public class CorridasPelaApiUseCasesTests
         await _pedidos.Received(1).AddEventoAsync(Arg.Is<EasyStock.Domain.Entities.PedidoEvento>(e =>
             e.Tipo == CancelarCorridaDoPedidoUseCase.EventoAConferir && e.Detalhes!.Contains("foi cancelada na Lalamove")
             && !e.Detalhes.Contains("não respondeu")));
+    }
+
+    [Fact]
+    public async Task Consulta_previa_que_falha_nao_cancela_e_devolve_o_erro_ao_operador()
+    {
+        var corrida = await ChamadaAsync();
+        _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns<SituacaoCorridaProvedor?>(_ => throw new LogisticaIndisponivelException("fora"));
+
+        var act = () => new CancelarCorridaUseCase(_corridas, _gateway, Sincronizar(), new Relogio(() => _agora))
+            .ExecuteAsync(_empresaId, _viagem.Id, corrida.Id);
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Contain("fora");
+        await _gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
     }
 
     [Fact]
@@ -621,7 +665,7 @@ public class CorridasPelaApiUseCasesTests
     public async Task Cancelar_procurando_motorista_cancela_no_provedor_e_reconsulta()
     {
         var corrida = await ChamadaAsync();
-        ProvedorDiz(StatusCorrida.Cancelada);
+        ProvedorCancelaAoCancelar();
 
         var r = await new CancelarCorridaUseCase(_corridas, _gateway, Sincronizar(), new Relogio(() => _agora))
             .ExecuteAsync(_empresaId, _viagem.Id, corrida.Id);

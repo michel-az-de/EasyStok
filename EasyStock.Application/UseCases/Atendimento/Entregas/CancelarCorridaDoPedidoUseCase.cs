@@ -25,7 +25,8 @@ public sealed class CancelarCorridaDoPedidoUseCase(
                 .FirstOrDefault(c => c.Origem == OrigemCorridaExterna.Api && c.Ativa);
             if (ativa is null) return;
 
-            var (tipo, detalhes) = await TentarCancelarAsync(empresaId, viagem.Id, ativa.Id, viagem.Paradas.Count, ct);
+            var evento = await TentarCancelarAsync(empresaId, viagem.Id, ativa.Id, viagem.Paradas.Count, ct);
+            if (evento is not var (tipo, detalhes)) return;
             await pedidos.AddEventoAsync(new Domain.Entities.PedidoEvento
             {
                 Id = Guid.NewGuid(), PedidoId = pedidoId, Tipo = tipo, Detalhes = detalhes, UsuarioId = usuarioId,
@@ -39,30 +40,27 @@ public sealed class CancelarCorridaDoPedidoUseCase(
         }
     }
 
-    private async Task<(string Tipo, string Detalhes)> TentarCancelarAsync(
+    /// <summary>Nulo quando a corrida já estava encerrada (nada a cancelar nem a conferir).</summary>
+    private async Task<(string Tipo, string Detalhes)?> TentarCancelarAsync(
         Guid empresaId, Guid viagemId, Guid corridaId, int paradas, CancellationToken ct)
     {
         if (paradas > 1)
             return (EventoAConferir, "A viagem tem outros pedidos e a corrida segue ativa na Lalamove. Confira no painel da Lalamove.");
-        try
+        var r = await cancelar.CancelarSobTravaAsync(empresaId, viagemId, corridaId, exigirEstadoLido: false, ct);
+        switch (r.Desfecho)
         {
-            await cancelar.CancelarNoProvedorAsync(empresaId, viagemId, corridaId, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Corrida {Corrida} não cancelada no provedor junto com o pedido.", corridaId);
-            var motivo = ex is UseCaseValidationException ? ex.Message : "A Lalamove não respondeu ao cancelamento.";
-            return (EventoAConferir, $"Pedido cancelado, mas a corrida pode seguir cobrando. {motivo} Cancele no painel da Lalamove.");
-        }
-        try
-        {
-            await cancelar.SincronizarAsync(empresaId, corridaId, ct);
-            return (EventoCancelada, "Pedido cancelado: a corrida da Lalamove foi cancelada junto.");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Corrida {Corrida} cancelada no provedor, mas a reconsulta falhou.", corridaId);
-            return (EventoAConferir, "Pedido cancelado e a corrida foi cancelada na Lalamove, mas o estado dela não foi atualizado aqui. Confira a corrida na viagem.");
+            case DesfechoCancelamento.JaEncerrada:
+                return null;
+            case DesfechoCancelamento.Cancelada:
+                return (EventoCancelada, "Pedido cancelado: a corrida da Lalamove foi cancelada junto.");
+            case DesfechoCancelamento.CanceladaSemReconsulta:
+                logger.LogWarning(r.Erro, "Corrida {Corrida} cancelada no provedor, mas a reconsulta falhou.", corridaId);
+                return (EventoAConferir, "Pedido cancelado e a corrida foi cancelada na Lalamove, mas o estado dela não foi atualizado aqui. Confira a corrida na viagem.");
+            default:
+                logger.LogWarning(r.Erro, "Corrida {Corrida} não cancelada no provedor junto com o pedido.", corridaId);
+                var motivo = r.Desfecho == DesfechoCancelamento.SemComoCancelar ? cancelar.MotivoSemComoCancelar(r.Corrida)
+                    : r.Erro is UseCaseValidationException ? r.Erro.Message : "A Lalamove não respondeu ao cancelamento.";
+                return (EventoAConferir, $"Pedido cancelado, mas a corrida pode seguir cobrando. {motivo} Cancele no painel da Lalamove.");
         }
     }
 }

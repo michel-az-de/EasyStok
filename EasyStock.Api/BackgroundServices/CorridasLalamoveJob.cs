@@ -8,7 +8,8 @@ namespace EasyStock.Api.BackgroundServices;
 /// Consulta de contingência das corridas da Lalamove (#2160, R6). O webhook chega fora de ordem, pode não chegar, e
 /// a Lalamove desativa a URL depois de 10 falhas: a cada 2 min, cada corrida da API em curso é reconsultada pelo mesmo
 /// <see cref="SincronizarCorridaUseCase"/> do webhook. A corrida que ficou "solicitando" sem o id do pedido não entra:
-/// só a atendente, conferindo o painel da Lalamove, a libera (#2168). Advisory lock: só um host roda a rodada.
+/// só a atendente, conferindo o painel da Lalamove, a libera (#2168). Depois de cada sincronismo, a corrida que segue
+/// ativa com todos os pedidos cancelados é cancelada de novo (#3789). Advisory lock: só um host roda a rodada.
 /// Desligado por <c>BackgroundJobs:EnableCorridasLalamove=false</c>.
 /// </summary>
 public sealed class CorridasLalamoveJob(IServiceProvider serviceProvider, ILogger<CorridasLalamoveJob> logger) : BackgroundService
@@ -42,7 +43,7 @@ public sealed class CorridasLalamoveJob(IServiceProvider serviceProvider, ILogge
     private Task RodarComTravaAsync(CancellationToken ct) =>
         PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(serviceProvider.GetRequiredService<IServiceScopeFactory>(), LockKeyJob, ProcessarAsync, ct);
 
-    private async Task ProcessarAsync(CancellationToken ct)
+    public async Task ProcessarAsync(CancellationToken ct)
     {
         IReadOnlyList<CorridaLocalizada> emCurso;
         using (var scope = serviceProvider.CreateScope())
@@ -58,6 +59,8 @@ public sealed class CorridasLalamoveJob(IServiceProvider serviceProvider, ILogge
                 using var scope = serviceProvider.CreateScope();
                 scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(corrida.EmpresaId);
                 await scope.ServiceProvider.GetRequiredService<SincronizarCorridaUseCase>().ExecuteAsync(corrida.EmpresaId, corrida.CorridaId, ct);
+                // #3789: corrida ativa de viagem cujos pedidos foram todos cancelados volta a tentar o cancelamento.
+                await scope.ServiceProvider.GetRequiredService<ReconciliarCorridaDePedidoCanceladoUseCase>().ExecuteAsync(corrida.EmpresaId, corrida.CorridaId, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
