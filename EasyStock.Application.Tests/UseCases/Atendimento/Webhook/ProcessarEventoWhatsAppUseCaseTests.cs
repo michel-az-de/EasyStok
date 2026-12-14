@@ -61,6 +61,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
         // Antes de construir: o ResolvedorCanal indexa os adaptadores pelo Canal no construtor.
         _canalWhatsApp.Canal.Returns(CanalConversa.WhatsApp);
         _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem, IdentificacaoCliente?)>();
+        _unitOfWork.SetupExecuteInTransactionSemRetry<Mensagem?>();
 
         _useCase = CriarUseCase();
         ConfigurarCenario();
@@ -316,6 +317,42 @@ public class ProcessarEventoWhatsAppUseCaseTests
         completo.Should().BeTrue();
         await _conversaRepository.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
         await _unitOfWork.DidNotReceive().CommitAsync();
+    }
+
+    [Fact]
+    public async Task EcoDeEnvioQueOConsoleGravouAntesDaTravaNaoGrava()
+    {
+        // #3778: o console gravou a saída entre a 1ª conferência do wamid e a trava da conversa.
+        var conversa = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddMinutes(-5));
+        var doConsole = Mensagem.Saida(_empresaId, conversa.Id, AutorMensagem.Atendente, DateTime.UtcNow, TipoConteudoMensagem.Texto, "Oi", "wamid.eco9");
+        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
+            .Returns(conversa);
+        _conversaRepository.ObterPorIdComLockAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
+        _conversaRepository.ObterMensagemPorExternoIdAsync(_empresaId, "wamid.eco9", Arg.Any<CancellationToken>())
+            .Returns((Mensagem?)null, doConsole);
+
+        var completo = await _useCase.ExecuteAsync(PayloadEco("wamid.eco9", "Oi"));
+
+        completo.Should().BeTrue();
+        await _conversaRepository.Received(1).ObterPorIdComLockAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>());
+        await _conversaRepository.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
+        await _unitOfWork.DidNotReceive().CommitAsync();
+    }
+
+    [Fact]
+    public async Task EcoDeConversaEncerradaAntesDaTravaFicaNoHistoricoSemReabrir()
+    {
+        var conversa = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddMinutes(-5));
+        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
+            .Returns(conversa);
+        _conversaRepository.ObterPorIdComLockAsync(_empresaId, conversa.Id, Arg.Any<CancellationToken>())
+            .Returns(_ => { conversa.Encerrar(DateTime.UtcNow); return conversa; });
+
+        var completo = await _useCase.ExecuteAsync(PayloadEco("wamid.eco10", "Oi"));
+
+        completo.Should().BeTrue();
+        conversa.EstaAberta.Should().BeFalse();
+        await _conversaRepository.Received(1).AddMensagemAsync(Arg.Is<Mensagem>(m => m.ExternoId == "wamid.eco10"), Arg.Any<CancellationToken>());
     }
 
     [Fact]
