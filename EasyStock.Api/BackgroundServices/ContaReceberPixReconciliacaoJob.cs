@@ -1,3 +1,4 @@
+using EasyStock.Infra.Postgre.Concurrency;
 ﻿using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Infra.Postgre.Data;
 
@@ -50,37 +51,8 @@ public sealed class ContaReceberPixReconciliacaoJob(
         }
     }
 
-    private async Task RunWithAdvisoryLockAsync(long key, Func<CancellationToken, Task> action, CancellationToken ct)
-    {
-        using var scope = serviceProvider.CreateScope();
-        var db = scope.ServiceProvider.GetService<EasyStockDbContext>();
-        if (db is null || !db.Database.IsNpgsql())
-        {
-            await action(ct);
-            return;
-        }
-
-        await db.Database.OpenConnectionAsync(ct);
-        try
-        {
-            var conn = db.Database.GetDbConnection();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT pg_try_advisory_lock(@k)";
-            var p = cmd.CreateParameter(); p.ParameterName = "k"; p.Value = key; cmd.Parameters.Add(p);
-
-            var got = (bool?)await cmd.ExecuteScalarAsync(ct);
-            if (got != true) return;
-            try { await action(ct); }
-            finally
-            {
-                await using var rel = conn.CreateCommand();
-                rel.CommandText = "SELECT pg_advisory_unlock(@k)";
-                var rp = rel.CreateParameter(); rp.ParameterName = "k"; rp.Value = key; rel.Parameters.Add(rp);
-                await rel.ExecuteScalarAsync(ct);
-            }
-        }
-        finally { await db.Database.CloseConnectionAsync(); }
-    }
+    private Task RunWithAdvisoryLockAsync(long key, Func<CancellationToken, Task> action, CancellationToken ct) =>
+        PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(serviceProvider.GetRequiredService<IServiceScopeFactory>(), key, action, ct);
 
     private async Task ProcessarAsync(CancellationToken ct)
     {

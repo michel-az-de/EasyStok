@@ -1,3 +1,4 @@
+using EasyStock.Infra.Postgre.Concurrency;
 using EasyStock.Api.Configuration;
 using EasyStock.Application.Ports.Output.Notifications;
 using Microsoft.Extensions.Options;
@@ -63,41 +64,8 @@ public sealed class ContaFinanceiraVencimentoJob(
         }
     }
 
-    private async Task RunWithAdvisoryLockAsync(long key, Func<CancellationToken, Task> action, CancellationToken ct)
-    {
-        using var scope = serviceProvider.CreateScope();
-        var db = scope.ServiceProvider.GetService<EasyStockDbContext>();
-        if (db is null || !db.Database.IsNpgsql())
-        {
-            await action(ct);
-            return;
-        }
-
-        await db.Database.OpenConnectionAsync(ct);
-        try
-        {
-            var conn = db.Database.GetDbConnection();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT pg_try_advisory_lock(@k)";
-            var p = cmd.CreateParameter(); p.ParameterName = "k"; p.Value = key; cmd.Parameters.Add(p);
-
-            var got = (bool?)await cmd.ExecuteScalarAsync(ct);
-            if (got != true)
-            {
-                logger.LogInformation("ContaFinanceiraVencimentoJob: outra instancia ja rodando — pulando.");
-                return;
-            }
-            try { await action(ct); }
-            finally
-            {
-                await using var rel = conn.CreateCommand();
-                rel.CommandText = "SELECT pg_advisory_unlock(@k)";
-                var rp = rel.CreateParameter(); rp.ParameterName = "k"; rp.Value = key; rel.Parameters.Add(rp);
-                await rel.ExecuteScalarAsync(ct);
-            }
-        }
-        finally { await db.Database.CloseConnectionAsync(); }
-    }
+    private Task RunWithAdvisoryLockAsync(long key, Func<CancellationToken, Task> action, CancellationToken ct) =>
+        PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(serviceProvider.GetRequiredService<IServiceScopeFactory>(), key, action, ct);
 
     /// <summary>Uma rodada do job (sem o advisory lock). Pública para os testes de integração; o loop diário a chama.</summary>
     public async Task ProcessarAsync(CancellationToken ct)
