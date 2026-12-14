@@ -27,6 +27,13 @@ public static class DataUtc
         _ => DateTime.SpecifyKind(d, DateTimeKind.Utc)
     };
 
+    /// <summary>
+    /// Instante de um agendamento digitado pela atendente (#3763, entregas-7): sem offset (Kind Unspecified) é a hora
+    /// de parede de Brasília, como nos filtros de período; Utc e Local só normalizam.
+    /// </summary>
+    public static DateTime? AgendamentoParaUtc(DateTime? d) =>
+        d is { Kind: DateTimeKind.Unspecified } sem ? DeBrasiliaParaUtc(sem) : ParaUtcOpcional(d);
+
     /// <summary>Versão para datas opcionais — null permanece null.</summary>
     public static DateTime? ParaUtcOpcional(DateTime? d) => d.HasValue ? ParaUtc(d.Value) : null;
 

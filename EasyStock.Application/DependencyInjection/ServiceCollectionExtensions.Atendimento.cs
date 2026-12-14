@@ -38,6 +38,10 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<CanhotoPedidoCliente>(); // #2937: canhoto em imagem no pagamento
         // #2007: o registro de pagamento (muitos hosts) só materializa o aviso no ramo do sinal manual.
         services.AddScoped(sp => new Lazy<AvisoStatusPedidoCliente>(() => sp.GetRequiredService<AvisoStatusPedidoCliente>()));
+        // Quem cancela pedido cancela a corrida junto e precisa do gateway em todo host; a API registra o real (Lalamove) por cima.
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<
+            EasyStock.Application.Ports.Output.Integration.Logistica.ILogisticaGateway,
+            EasyStock.Application.UseCases.Atendimento.Entregas.GatewayLogisticaIndisponivel>(services);
         services.AddScoped(sp => new Lazy<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>(() => sp.GetRequiredService<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>()));
         services.AddScoped<AvisoPedidoNaConversa>(); // #1991-1: o mesmo aviso no chat do site
         services.AddScoped<ResumoPedidoForaDaJanela>(); // #2871: resumo do pedido pela fila fora da janela de 24 h

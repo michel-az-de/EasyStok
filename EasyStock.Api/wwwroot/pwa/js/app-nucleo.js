@@ -1981,6 +1981,22 @@ function isToday(ts) {
   return d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
 }
 
+// #3757 pwa-mobile-9: o pedido não guarda data de entrega e o updatedAt é renovado a cada edição (inclusive as do
+// servidor). A entrega é o último evento 'entregue' do history; pedido antigo sem history cai em updatedAt.
+function diaBrasilia(ms) {
+  if (!Number.isFinite(Number(ms))) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+}
+function entregueEm(o) {
+  const ev = (Array.isArray(o.history) ? o.history : []).filter(e => e && e.action === STATUS.ENTREGUE && e.at);
+  return ev.length ? ev[ev.length - 1].at : o.updatedAt;
+}
+function diaEntrega(o) { return diaBrasilia(entregueEm(o)); }
+function entregueHoje(o) {
+  const dia = diaEntrega(o);
+  return o.status === STATUS.ENTREGUE && dia !== '' && dia === diaBrasilia(Date.now());
+}
+
 // F5 — Badge "📅 ter 14:00" pra pedidos agendados. Vermelho/atrasado se a data
 // agendada já passou e o pedido continua aberto. Usa Intl pra formato pt-BR
 // curto (3 letras do dia da semana minusculas).
@@ -2366,7 +2382,7 @@ function renderHomeSummaryBar() {
   const ticket = sum.ordersCount > 0 ? sum.sold / sum.ordersCount : 0;
   // Produto mais pedido hoje: agrega itens dos pedidos entregues hoje por nome.
   const freq = {};
-  (orders || []).filter(function (o) { return o.status === 'entregue' && isToday(o.updatedAt); })
+  (orders || []).filter(entregueHoje)
     .forEach(function (o) {
       (o.items || []).forEach(function (it) {
         const k = it.name || 'Item';
@@ -3002,7 +3018,7 @@ function renderHomeInsights() {
     .filter(b => !b.deleted && (b.createdAt || 0) >= todayStart.getTime())
     .reduce((sum, b) => sum + (b.items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0), 0);
   const soldToday = orders
-    .filter(o => o.status === 'entregue' && isToday(o.updatedAt))
+    .filter(entregueHoje)
     .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
   const conferWarn = pendingConfer > 0 || etiquetasPendentes > 0;
@@ -3325,7 +3341,7 @@ function renderMiniStats() {
   document.getElementById('msProduced').textContent = totalProduced;
 
   // vendido hoje = soma dos pedidos entregues hoje
-  const sold = orders.filter(o => o.status === 'entregue' && isToday(o.updatedAt)).reduce((s, o) => s + o.total, 0);
+  const sold = orders.filter(entregueHoje).reduce((s, o) => s + o.total, 0);
   document.getElementById('msRevenue').textContent = money(sold).replace(',00','');
 }
 
@@ -3422,7 +3438,7 @@ function renderCash() {
   // Vendas: pedidos entregues hoje (o momento da entrega é quando o
   // dinheiro entra de fato — o que vai pro saldo).
   const sold = orders
-    .filter(o => o.status === 'entregue' && isToday(o.updatedAt))
+    .filter(entregueHoje)
     .reduce((s, o) => s + (Number(o.total) || 0), 0);
 
   // A receber: pedidos em "pronto" hoje (já produzidos, aguardando
@@ -3535,8 +3551,8 @@ function cancelOrder(id) {
   const prev = o.status;
   const wasDelivered = prev === STATUS.ENTREGUE;
   // Trava se cancela pedido entregue de um dia com caixa ja fechado
-  if (wasDelivered && o.updatedAt) {
-    const orderDay = dateKeyOf(o.updatedAt);
+  const orderDay = wasDelivered ? diaEntrega(o) : '';
+  if (orderDay) {
     if (isCashClosedFor(orderDay)) {
       showToast(`Caixa de ${fmtDateKey(orderDay)} fechado. Reabra primeiro pra cancelar este pedido.`);
       return;
@@ -4551,31 +4567,18 @@ function clearTestData() {
   const todayEntries = (cashEntries || []).filter(e => isToday(e.createdAt));
   const total = todayOrders.length + todayBatches.length + todayEntries.length;
   if (!total) { showToast('Nenhum dado de hoje pra limpar'); return; }
-  if (!confirm(`🧪 Limpar dados de TESTE criados HOJE?\n\n- ${todayOrders.length} pedido(s)\n- ${todayBatches.length} lote(s)\n- ${todayEntries.length} lançamento(s)\n\nÚtil pra demo após testes. Irreversível.`)) return;
+  if (!confirm(`🧪 Limpar dados de TESTE criados HOJE?\n\n- ${todayOrders.length} pedido(s)\n- ${todayBatches.length} lote(s)\n- ${todayEntries.length} lançamento(s)\n\nSó some deste aparelho: o estoque e o que já foi enviado ao servidor não mudam. Irreversível.`)) return;
   if (!confirm('Tem certeza? Última chance — não há como desfazer.')) return;
-  // Reverte estoque dos batches removidos (efeito colateral igual a deleteBatch)
-  todayBatches.forEach(b => {
-    (b.items || []).forEach(it => {
-      const p = products.find(x => x.id === it.productId);
-      if (p) p.stock = Math.max(0, (p.stock || 0) - (Number(it.qty) || 0));
-    });
-  });
-  // Reverte estoque dos pedidos pronto/entregue de hoje
-  todayOrders.forEach(o => {
-    if (o.status === STATUS.PRONTO || o.status === STATUS.ENTREGUE) {
-      (o.items || []).forEach(it => {
-        const p = products.find(x => x.id === it.productId);
-        if (p) p.stock = (p.stock || 0) + (Number(it.qty) || 0);
-      });
-    }
-  });
+  // #3757 pwa-mobile-4: o estoque NAO e revertido. Pedidos, lotes e caixa saem so do aparelho
+  // (nao ha mutation de exclusao) e continuam no servidor; reverter o saldo geraria stock.delta
+  // e deixaria o servidor com a venda e com o saldo alterado.
   orders      = orders.filter(o => !isToday(o.createdAt));
   batches     = batches.filter(b => !isToday(b.createdAt));
   cashEntries = cashEntries.filter(e => !isToday(e.createdAt));
   persistAll();
   logAction({
     action: 'op.clear_tests', entityType: 'settings',
-    summary: `Limpou ${todayOrders.length} pedidos, ${todayBatches.length} lotes, ${todayEntries.length} lançamentos de hoje (estoque revertido)`
+    summary: `Limpou ${todayOrders.length} pedidos, ${todayBatches.length} lotes, ${todayEntries.length} lançamentos de hoje (so no aparelho, estoque mantido)`
   });
   renderHome();
   if (typeof renderHistoricoScreen === 'function') renderHistoricoScreen();
@@ -4628,7 +4631,8 @@ async function factoryReset() {
 
 // ===== FECHAMENTO DE CAIXA DO DIA =====
 // cashClosings[]: { id, dateKey, closedAt, closedBy, summary, notes, reopenedAt?, reopenedBy? }
-// dateKey: 'YYYY-MM-DD' do fuso local. Snapshot do dia preservado.
+// dateKey: 'YYYY-MM-DD' do fuso local do aparelho (premissa: aparelhos no fuso de Brasilia, igual ao diaBrasilia da
+// venda). Nao trocar por diaBrasilia: startOfLocalDay e as chaves de fechamento ja gravadas usam o dia local. Snapshot do dia preservado.
 // reopenedAt setado != null indica que esta closing foi reaberta (nao bloqueia).
 function dateKeyOf(ms) {
   const d = new Date(ms || Date.now());
@@ -4651,7 +4655,7 @@ function isCashClosedToday() { return isCashClosedFor(dateKeyOf()); }
 // detalhes (dia especifico), banner de dias em aberto.
 function calcCashSummary(dateKey) {
   const k = dateKey || dateKeyOf();
-  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && o.updatedAt && dateKeyOf(o.updatedAt) === k);
+  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && diaEntrega(o) === k);
   const dayEntries = (cashEntries || []).filter(e => dateKeyOf(e.createdAt) === k);
   const sold = dayOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
   const inX = dayEntries.filter(e => e.type === 'income').reduce((s, e) => s + (Number(e.amount) || 0), 0);
@@ -4688,9 +4692,9 @@ function getOpenPriorDays() {
   const seen = new Set();
   // Coleta dateKeys com movimentacao
   (orders || []).forEach(o => {
-    if (o.status === STATUS.ENTREGUE && o.updatedAt) {
-      const k = dateKeyOf(o.updatedAt);
-      if (k !== today) seen.add(k);
+    if (o.status === STATUS.ENTREGUE) {
+      const k = diaEntrega(o);
+      if (k && k !== today) seen.add(k);
     }
   });
   (cashEntries || []).forEach(e => {
@@ -4878,7 +4882,7 @@ function renderCashDetails() {
   }
 
   const todayOrders = (orders || [])
-    .filter(o => o.status === STATUS.ENTREGUE && isToday(o.updatedAt))
+    .filter(entregueHoje)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   const ordHost = document.getElementById('cashDetailsOrders');
   if (!todayOrders.length) {
@@ -13090,7 +13094,7 @@ function cashClosingPlainText(dateKey) {
   const sum = calcCashSummary(k);
   const closing = getActiveCashClosing(k);
   const empresa = getEmpresaName() || 'Easy Stock Mobile';
-  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && o.updatedAt && dateKeyOf(o.updatedAt) === k);
+  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && diaEntrega(o) === k);
   const dayEntries = (cashEntries || []).filter(e => dateKeyOf(e.createdAt) === k);
   const lines = [];
   lines.push('=== FECHAMENTO DE CAIXA ===');
@@ -13169,7 +13173,7 @@ function cashClosingPrintHtml(dateKey) {
   const sum = calcCashSummary(k);
   const closing = getActiveCashClosing(k);
   const empresa = (getEmpresaName() || 'Easy Stock Mobile').toUpperCase();
-  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && o.updatedAt && dateKeyOf(o.updatedAt) === k);
+  const dayOrders = (orders || []).filter(o => o.status === STATUS.ENTREGUE && diaEntrega(o) === k);
   const dayEntries = (cashEntries || []).filter(e => dateKeyOf(e.createdAt) === k);
   const ordersHtml = dayOrders.length
     ? dayOrders.map(o => `<div class="pa-item"><span class="pi-main"><span class="pi-name">#${escapeHtml((o.id||'').slice(-8))} ${escapeHtml(o.clientSnapshot?.name || 'Cliente')}</span></span><span class="pi-price">${money(o.total)}</span></div>`).join('')

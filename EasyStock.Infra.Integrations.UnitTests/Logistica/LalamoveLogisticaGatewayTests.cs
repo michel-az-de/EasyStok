@@ -233,7 +233,8 @@ public class LalamoveLogisticaGatewayTests
         var cotacao = await Sut().CotarAsync(Empresa, new PedidoCotacaoCorrida(
             new PontoCorrida(-23.5, -46.6, "Loja"), new PontoCorrida(-23.6, -46.7, "Cliente"), VeiculoCorrida.Carro, null));
 
-        cotacao.Should().Be(new CotacaoCorrida("q9", 3100, DateTimeOffset.Parse("2025-10-31T17:05:00Z", CultureInfo.InvariantCulture), 5000, "a", "b"));
+        cotacao.Should().Be(new CotacaoCorrida("q9", 3100, DateTimeOffset.Parse("2025-10-31T17:05:00Z", CultureInfo.InvariantCulture), 5000, "a", "b",
+            new PontoCorrida(-23.5, -46.6, "Loja"), new PontoCorrida(-23.6, -46.7, "Cliente")));
         using var corpo = JsonDocument.Parse(_producao.Chamadas.Single(c => c.Metodo == HttpMethod.Post).Corpo!);
         corpo.RootElement.GetProperty("data").GetProperty("serviceType").GetString().Should().Be("CAR");
     }

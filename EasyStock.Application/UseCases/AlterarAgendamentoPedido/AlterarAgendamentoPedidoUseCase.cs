@@ -34,7 +34,7 @@ public class AlterarAgendamentoPedidoUseCase(
 
         // Normaliza pra UTC: a data vem do cliente com Kind=Unspecified e o Postgres
         // timestamptz rejeita no save (mesma classe de bug já corrigida no CriarPedido).
-        var agendado = DataUtc.ParaUtcOpcional(cmd.AgendadoParaEm);
+        var agendado = DataUtc.AgendamentoParaUtc(cmd.AgendadoParaEm);
         if (agendado.HasValue && agendado.Value <= DateTime.UtcNow)
             throw new UseCaseValidationException("Data agendada precisa ser no futuro.");
 
