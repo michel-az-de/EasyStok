@@ -32,7 +32,8 @@ public class CancelarPedidoUseCase(
     IPublicadorEventoIntegracao publicadorEventos,
     IOperacaoEventPublisher operacaoEventos,
     SaldoFinanceiroPedido? saldos = null,
-    ExpiracaoPreferenciaMercadoPago? expiracao = null)
+    ExpiracaoPreferenciaMercadoPago? expiracao = null,
+    Atendimento.Entregas.CancelarCorridaDoPedidoUseCase? corridaDoPedido = null)
 {
     /// <summary>#1717-5: tipo do evento da trilha com o valor recebido a devolver ao cliente.</summary>
     public const string EventoDevolucaoAFazer = "devolucao_a_fazer";
@@ -110,6 +111,8 @@ public class CancelarPedidoUseCase(
             // Chamado pelo ProcessarCobrancaVencidaUseCase dentro da transacao externa dele: ali o commit deste use case
             // ainda nao e o definitivo, e a expiracao roda antes do commit externo (best-effort, a falha so loga).
             if (expiracao is not null) await expiracao.ExpirarAsync(preferenciasCanceladas, CancellationToken.None);
+            // entregas-3: a corrida ativa no provedor cancela junto; depois do commit, sem lançar (a falha vira evento na trilha).
+            if (corridaDoPedido is not null) await corridaDoPedido.ExecuteAsync(cmd.EmpresaId, cmd.Id, cmd.UsuarioId, CancellationToken.None);
             logger.LogInformation("Pedido {Id} cancelado por {UsuarioId}.", cmd.Id, cmd.UsuarioId);
         }
         return resultado;

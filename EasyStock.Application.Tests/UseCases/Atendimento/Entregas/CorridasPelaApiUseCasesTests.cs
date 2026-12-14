@@ -84,6 +84,15 @@ public class CorridasPelaApiUseCasesTests
     private SincronizarCorridaUseCase Sincronizar() => new(_corridas, _viagens, _pedidos, _publicador, _gateway, _uow,
         new Relogio(() => _agora), NullLogger<SincronizarCorridaUseCase>.Instance);
 
+    private CancelarCorridaDoPedidoUseCase CancelarComOPedido()
+    {
+        _viagens.ObterAtivaDoPedidoAsync(_empresaId, _pedido.Id, Arg.Any<CancellationToken>()).Returns(_viagem);
+        _corridas.ListarDaViagemAsync(_empresaId, _viagem.Id, Arg.Any<CancellationToken>()).Returns(_ => _gravadas.ToList());
+        var relogio = new Relogio(() => _agora);
+        return new(_viagens, _corridas, new CancelarCorridaUseCase(_corridas, _gateway, Sincronizar(), relogio),
+            _pedidos, _uow, relogio, NullLogger<CancelarCorridaDoPedidoUseCase>.Instance);
+    }
+
     private ChamarCorridaInput Input() => new(_empresaId, _operadora, _viagem.Id, "cot-1", VeiculoCorrida.Moto, null);
 
     private void ProvedorAceita(string id = "ord-1") =>
@@ -239,6 +248,48 @@ public class CorridasPelaApiUseCasesTests
         _pedido.StatusEnum.Should().Be(StatusPedido.SaiuParaEntrega);
         await _publicador.Received(1).PublicarAsync(_empresaId, "pedido.mudou_status", "pedido", _pedido.Id,
             Arg.Any<EasyStock.Application.Events.Pedidos.PedidoMudouStatusEvent>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Cancelar_o_pedido_cancela_a_corrida_ativa_no_provedor()
+    {
+        var corrida = await ChamadaAsync();
+        ProvedorDiz(StatusCorrida.Cancelada);
+
+        await CancelarComOPedido().ExecuteAsync(_empresaId, _pedido.Id, _operadora);
+
+        await _gateway.Received(1).CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>());
+        corrida.Status.Should().Be(StatusCorrida.Cancelada);
+        await _pedidos.Received(1).AddEventoAsync(Arg.Is<EasyStock.Domain.Entities.PedidoEvento>(e =>
+            e.PedidoId == _pedido.Id && e.Tipo == CancelarCorridaDoPedidoUseCase.EventoCancelada));
+    }
+
+    [Fact]
+    public async Task Falha_do_provedor_no_cancelamento_vira_aviso_na_trilha_e_nao_lanca()
+    {
+        var corrida = await ChamadaAsync();
+        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ => throw new LogisticaIndisponivelException("fora do ar"));
+
+        var act = () => CancelarComOPedido().ExecuteAsync(_empresaId, _pedido.Id, _operadora);
+
+        await act.Should().NotThrowAsync();
+        corrida.Ativa.Should().BeTrue("o provedor falhou: a corrida segue e a equipe é avisada");
+        await _pedidos.Received(1).AddEventoAsync(Arg.Is<EasyStock.Domain.Entities.PedidoEvento>(e =>
+            e.Tipo == CancelarCorridaDoPedidoUseCase.EventoAConferir && e.Detalhes!.Contains("painel da Lalamove")));
+    }
+
+    [Fact]
+    public async Task Viagem_com_outros_pedidos_nao_tem_a_corrida_cancelada_so_avisa()
+    {
+        var corrida = await ChamadaAsync();
+        _viagem.IncluirParada(Guid.NewGuid(), clienteBloqueado: false);
+
+        await CancelarComOPedido().ExecuteAsync(_empresaId, _pedido.Id, _operadora);
+
+        await _gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
+        corrida.Ativa.Should().BeTrue();
+        await _pedidos.Received(1).AddEventoAsync(Arg.Is<EasyStock.Domain.Entities.PedidoEvento>(e =>
+            e.Tipo == CancelarCorridaDoPedidoUseCase.EventoAConferir));
     }
 
     [Fact]
