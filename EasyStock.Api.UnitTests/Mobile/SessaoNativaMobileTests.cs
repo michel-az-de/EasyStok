@@ -55,7 +55,7 @@ public sealed class SessaoNativaMobileTests : IDisposable
     [Fact]
     public async Task ChaveVinculadaAFamiliaEncerradaRecebe401SemEntrarNaAcao()
     {
-        var servicos = new ServiceCollection().AddSingleton(_db).AddSingleton(_config).AddSingleton(_validador).AddLogging().BuildServiceProvider();
+        var servicos = new ServiceCollection().AddSingleton(_db).AddSingleton(_config).AddSingleton(NSubstitute.Substitute.For<Microsoft.Extensions.Hosting.IHostEnvironment>()).AddSingleton(_validador).AddLogging().BuildServiceProvider();
         var filtro = (IAsyncActionFilter)new MobileApiKeyAttribute().CreateInstance(servicos);
         async Task<bool> Chamar()
         {

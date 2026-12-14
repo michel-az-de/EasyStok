@@ -275,11 +275,18 @@ public class DevicePairingController(
                 jaPareado = await _db.Set<MobileDevice>().FirstOrDefaultAsync(d => d.Id == deviceFromApp, ct);
         }
         _db.SetMobileTenantContext(device.EmpresaId);
+        if (jaPareado is not null && jaPareado.EmpresaId != device.EmpresaId)
+            return Conflict(new { error = "dispositivo já pertence a outra empresa" });
+
+        // #3762: uso único sob concorrência. Só quem zera o código no banco segue; a outra chamada leva a mesma recusa do código já usado.
+        if (!await ConsumirCodigoAsync(device, code, ct))
+        {
+            _log.LogWarning("Pair perdeu a disputa pelo código. ip={IP}", HttpContext.Connection.RemoteIpAddress);
+            return Unauthorized(new { error = "código inválido ou já usado" });
+        }
+
         if (jaPareado is not null)
         {
-            if (jaPareado.EmpresaId != device.EmpresaId)
-                return Conflict(new { error = "dispositivo já pertence a outra empresa" });
-
             jaPareado.ApiKeyHash = apiKeyHash;
             jaPareado.SessaoNativaId = null; // código manual autoriza uma credencial independente da sessão encerrada
             jaPareado.EmpresaId = device.EmpresaId;
@@ -355,6 +362,22 @@ public class DevicePairingController(
             EmpresaNome: empresaNome,
             LojaNome: lojaNome
         ));
+    }
+
+    /// <summary>
+    /// Consumo atômico do código de pareamento: UPDATE condicional (<c>pairing_code = @code</c>) que devolve se esta
+    /// chamada foi quem zerou o código. O provedor em memória (testes de unidade) é de uma chamada por vez: vale a leitura.
+    /// </summary>
+    private async Task<bool> ConsumirCodigoAsync(MobileDevice device, string code, CancellationToken ct)
+    {
+        if (!_db.Database.IsRelational()) return true;
+        using (_db.UseRowLevelSecurityBypass())
+        {
+            var id = device.Id;
+            return await _db.Set<MobileDevice>()
+                .Where(d => d.Id == id && d.PairingCode == code && !d.Revoked)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.PairingCode, (string?)null), ct) == 1;
+        }
     }
 
     /// <summary>

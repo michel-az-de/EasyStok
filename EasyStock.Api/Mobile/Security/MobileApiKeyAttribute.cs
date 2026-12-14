@@ -41,6 +41,7 @@ internal sealed class MobileApiKeyFilter(
     EasyStockDbContext db,
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
+    Microsoft.Extensions.Hosting.IHostEnvironment environment,
     ILogger<MobileApiKeyFilter> logger,
     EasyStock.Api.Authentication.ValidadorSessaoUsuario? sessoes = null) : IAsyncActionFilter
 {
@@ -49,7 +50,7 @@ internal sealed class MobileApiKeyFilter(
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        var requireApiKey = configuration.GetValue<bool>("Mobile:RequireApiKey", false);
+        var requireApiKey = MobileApiKeyPolicy.Exige(configuration, environment);
         var http = context.HttpContext;
 
         if (!http.Request.Headers.TryGetValue(MobileAuth.HeaderName, out var provided)
