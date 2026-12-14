@@ -138,14 +138,45 @@ public class ParcelaReceber
         AlteradoEm = hojeUtc;
     }
 
-    /// <summary>#3759: reduz (ou corrige) o valor de parcela ainda sem baixa, como quando o pedido recebe pagamento parcial.</summary>
+    /// <summary>#3759: reduz (ou corrige) o valor da parcela aberta, como quando o pedido recebe pagamento parcial.</summary>
     public void AjustarValor(decimal novoValor)
     {
-        if (Status is not (StatusParcela.Pendente or StatusParcela.Vencida) || ValorPago > 0m)
-            throw new RegraDeDominioVioladaException("So a parcela aberta e sem pagamento pode ter o valor ajustado.");
-        if (novoValor <= 0m)
-            throw new RegraDeDominioVioladaException("Valor da parcela deve ser positivo.");
+        if (Status is StatusParcela.Paga or StatusParcela.Cancelada)
+            throw new RegraDeDominioVioladaException("So a parcela aberta pode ter o valor ajustado.");
+        if (novoValor <= ValorPago)
+            throw new RegraDeDominioVioladaException("Valor da parcela deve ser maior que o ja recebido.");
         Valor = Math.Round(novoValor, 2, MidpointRounding.AwayFromZero);
+        AlteradoEm = DateTime.UtcNow;
+    }
+
+    /// <summary>#3783: nada mais a cobrar: a parcela com baixa parcial passa a valer o que recebeu e fica paga.</summary>
+    public void FecharNoRecebido()
+    {
+        if (Status is StatusParcela.Paga or StatusParcela.Cancelada || ValorPago <= 0m)
+            throw new RegraDeDominioVioladaException("So a parcela aberta com recebimento fecha no valor recebido.");
+        Valor = ValorPago;
+        Status = StatusParcela.Paga;
+        DataPagamentoTotal = DateTime.UtcNow;
+        AlteradoEm = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// #3783: o saldo do pedido voltou: a parcela paga cobra de novo, alem do que ja recebeu. O prazo nunca fica antes de
+    /// <paramref name="vencimentoMinimo"/>; se muda, os lembretes valem de novo. O Pix antigo fica: quem ajusta a conta o
+    /// tira aqui e na Efi (a baixa manual nao mexe nele e o QR pode seguir ativo).
+    /// </summary>
+    public void Reabrir(decimal aCobrar, DateTime vencimentoMinimo)
+    {
+        if (Status != StatusParcela.Paga || aCobrar <= 0m)
+            throw new RegraDeDominioVioladaException("So a parcela paga volta a cobrar, e com valor positivo.");
+        Valor = Math.Round(ValorPago + aCobrar, 2, MidpointRounding.AwayFromZero);
+        Status = StatusParcela.ParcialmentePaga;
+        DataPagamentoTotal = null;
+        if (DataVencimento < vencimentoMinimo)
+        {
+            DataVencimento = vencimentoMinimo;
+            NotificadaD3Em = NotificadaD1Em = NotificadaVencidaEm = null;
+        }
         AlteradoEm = DateTime.UtcNow;
     }
 

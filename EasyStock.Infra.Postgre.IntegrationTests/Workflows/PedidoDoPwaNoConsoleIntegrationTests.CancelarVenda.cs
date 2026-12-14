@@ -369,6 +369,62 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         }
     }
 
+    // #3794: original W (sinal Pix R$ 20 no dia 0, R$ 40 em dinheiro no dia 1, cancelada no dia 2), primeira reentrega V1
+    // (dia 3, cancelada hoje) e segunda reentrega V2 (hoje). O pedido do ERP segue em W e Order.ErpVendaId passa para V2:
+    // a segunda reentrega não pode soltar V1 de W, senão V1 entraria cheia no dia 3 e o abatimento de hoje também.
+    [SkippableFact]
+    public async Task SegundaReentrega_NaoMudaOsDiasAnteriores()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        var dias = Enumerable.Range(0, 4).Select(i => HorarioBrasil.DataOperacional(DateTime.UtcNow.AddDays(i - 4))).ToArray();
+        await EntregarAsync(provider, s);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var entrega = await db.Set<PedidoPagamento>().IgnoreQueryFilters().SingleAsync();
+            entrega.Valor = 40m;
+            entrega.PagoEm = DateTime.UtcNow.AddDays(-3);
+            db.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = entrega.PedidoId, Metodo = "pix",
+                Valor = 20m, PagoEm = DateTime.UtcNow.AddDays(-4) });
+            await db.SaveChangesAsync();
+            var em = DateTime.UtcNow.AddDays(-3);
+            await db.Set<Venda>().IgnoreQueryFilters().ExecuteUpdateAsync(x => x.SetProperty(v => v.DataVenda, em));
+        }
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        await MoverVendaAsync(s, vendaEm: null, canceladaEm: DateTime.UtcNow.AddDays(-2));
+        var original = (await VendasDoPedido(s)).Single().Id;
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+        var primeira = (await VendasDoPedido(s)).Single(v => v.CanceladaEm == null).Id;
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var dia3 = DateTime.UtcNow.AddDays(-1);
+            await db.Set<Venda>().IgnoreQueryFilters().Where(v => v.Id == primeira)
+                .ExecuteUpdateAsync(x => x.SetProperty(v => v.DataVenda, dia3));
+        }
+        var diasAntes = new List<(decimal Vendas, decimal Pagamentos)>();
+        foreach (var d in dias) diasAntes.Add(await CaixaDoDia(provider, s, d));
+        var hojeAntes = await CaixaDoDia(provider, s, Hoje);
+        diasAntes.Should().Equal([(0m, 20m), (40m, 0m), (-40m, 0m), (40m, 0m)],
+            "V1 entra no dia 3 só com o que faltava, pois W já contou o sinal de R$ 20");
+        (hojeAntes.Vendas + hojeAntes.Pagamentos).Should().Be(-40m, "o cancelamento de V1 abate só o que ela pôs");
+
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+
+        var diasDepois = new List<(decimal Vendas, decimal Pagamentos)>();
+        foreach (var d in dias) diasDepois.Add(await CaixaDoDia(provider, s, d));
+        var hojeDepois = await CaixaDoDia(provider, s, Hoje);
+        using (new AssertionScope())
+        {
+            (await VendasDoPedido(s)).Should().HaveCount(3);
+            (await VendaDoPedidoErp(s)).Should().Be(original, "o pedido do ERP segue em W");
+            diasDepois.Should().Equal(diasAntes, "a segunda reentrega não mexe nos dias anteriores");
+            (hojeDepois.Vendas + hojeDepois.Pagamentos).Should().Be(0m, "-40 do abatimento de V1 e +40 de V2, que herda o sinal de W");
+        }
+    }
+
     // Painel (#3754): pelo fluxo real do aparelho, a venda cancelada sai da receita E do custo (margem e série), sem
     // custo novo no dia do cancelamento, e a reentrega conta receita e custo UMA vez. Lasanha: 2 x R$ 30, lote a R$ 4.
     [SkippableFact]

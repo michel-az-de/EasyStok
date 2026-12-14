@@ -81,6 +81,7 @@ public class MobileSaleSyncService(
             // nova e a cancelada fica de trilha. A cancelada no legado (só a marca) o caixa nunca abateu: reaproveita a
             // mesma Venda, com a marca neutralizada, para um cancelamento futuro abater uma vez só.
             Venda? anterior = null;
+            Guid? vendaOrigemId = null;
             if (order.ErpVendaId is { } ligada)
             {
                 anterior = await _db.Set<Venda>().IgnoreQueryFilters().FirstOrDefaultAsync(v => v.Id == ligada, ct);
@@ -91,6 +92,12 @@ public class MobileSaleSyncService(
                         anterior.Observacoes = $"[REENTREGUE no mobile em {HorarioBrasil.Agora():dd/MM HH:mm}] {anterior.Observacoes}";
                     return false;
                 }
+                // #3794: a reentrega guarda a raiz (a Venda em que o pedido do ERP e os recebimentos estão ligados),
+                // porque Order.ErpVendaId passa para a Venda nova e a cancelada perderia o vínculo.
+                vendaOrigemId = await _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+                    .Where(p => p.Id == order.ErpPedidoId && p.EmpresaId == order.EmpresaId && p.VendaId != null)
+                    .Select(p => p.VendaId).FirstOrDefaultAsync(ct)
+                    ?? anterior.VendaOrigemId ?? anterior.Id;
             }
             if (order.EmpresaId == null) return false;
             if (items == null || items.Count == 0) return false;
@@ -148,6 +155,7 @@ public class MobileSaleSyncService(
                 // #1630-1: a mesma forma que o PedidoPagamento do pedido recebe (OrderLinker, #1493).
                 formaPagamentoPrincipal: FormaPagamentoMobile.ParaErp(order.Metodo));
             venda.LojaId = order.LojaId;
+            venda.VendaOrigemId = vendaOrigemId;
             // #3776 (pwa-mobile-7): nada vai ao contexto antes do fim; falha no meio nao deixa Venda sem itens para o SaveChanges do lote.
             var novos = new List<object> { venda };
 

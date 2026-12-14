@@ -9,7 +9,6 @@ using EasyStock.Application.Reporting.Definitions.Fiscal.XmlBulkDownload;
 using EasyStock.Application.Reporting.Definitions.VendasPorPeriodo;
 using EasyStock.Api.Services.Relatorios;
 using EasyStock.Application.UseCases.Reports;
-using EasyStock.Infra.Async.Reporting.QuickReports;
 using EasyStock.Infra.Async.Reporting;
 using EasyStock.Infra.Async.Reporting.Handlers;
 using EasyStock.Infra.Async.Reporting.Handlers.Fiscal;
@@ -77,13 +76,6 @@ public static class ReportingApiExtensions
         // ── Link de download do artefato (#2668): token assinado no storage local, pré-assinada no S3 ──
         services.AddSingleton<IRelatorioDownloadLink, RelatorioDownloadLink>();
         services.AddScoped<BaixarArtefatoRelatorioUseCase>();
-
-        // ── Quick Reports (mobile/PWA — síncronos, sem fila, §27.7) ─────────────
-        services.AddScoped<GetVendasHojeQuery>();
-        services.AddScoped<GetCaixaTurnoQuery>();
-        services.AddScoped<GetEstoqueBuscaQuery>();
-        services.AddScoped<GetNfceHojeQuery>();
-        services.AddScoped<GetVendasVendedorTurnoQuery>();
 
         return services;
     }
