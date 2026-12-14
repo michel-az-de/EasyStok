@@ -10,7 +10,7 @@ registerHooks({
   },
 })
 const { leituraDoCliente, proximoPassoDoCliente } = await import('../src/dominio/leituraDoCliente.js')
-const { pratosParaOferecer, perguntaSobreOCliente, pedidoValido } = await import('../src/dominio/pratosParaOferecer.js')
+const { pratosParaOferecer, pedidoValido } = await import('../src/dominio/pratosParaOferecer.js')
 
 let falhas = 0
 const caso = (nome, corpo) => { try { corpo(); console.log(`ok    ${nome}`) } catch (e) { falhas++; console.log(`FALHA ${nome}: ${e.message.split('\n')[0]}`) } }
@@ -58,16 +58,6 @@ caso('sem compra não há prato', () => {
 })
 caso('pedido cancelado não conta', () => {
   assert.equal(pedidoValido({ status: 'cancelado' }), false); assert.equal(pedidoValido({ status: 'entregue' }), true); assert.equal(pedidoValido(null), false)
-})
-caso('pergunta ao Assistente leva só nome próprio, estágio e pratos; recompra proíbe desconto', () => {
-  const leitura = leituraDoCliente({ estagio: 'recorrente', emRisco: true, compras: 3, ultimaCompraEm: '2026-10-26T12:00:00Z' }, agora)
-  const q = perguntaSobreOCliente('recompra', { primeiroNome: 'Andreza', leitura, pratos: pratosParaOferecer({ favorito: 'Molho bechamel' }) })
-  assert.match(q, /Andreza/); assert.match(q, /Molho bechamel \(costuma pedir\)/); assert.match(q, /Não prometa desconto/)
-  assert.doesNotMatch(q, /\d{4,}/)
-})
-caso('restrição alimentar entra na pergunta e proíbe o que a contraria', () => {
-  const q = perguntaSobreOCliente('pratos', { primeiroNome: 'Ana', leitura: null, pratos: pratosParaOferecer({ favorito: 'Lasanha' }), restricoes: ['sem lactose'] })
-  assert.match(q, /Restrições alimentares: sem lactose/); assert.match(q, /contrarie/)
 })
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1) }

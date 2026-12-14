@@ -17,7 +17,7 @@ public static class AnexosNotificacaoServiceCollectionExtensions
     public static IServiceCollection AddAnexosDeNotificacao(this IServiceCollection services, IConfiguration? configuration = null)
     {
         services.TryAddSingleton<IRenderizadorCanhoto, CanhotoDocumentoRenderer>();
-        // #2544: o resumo do pedido do Assistente sobe pelo mesmo armazenamento público dos anexos.
+        // #2544: o resumo do pedido sobe pelo mesmo armazenamento público dos anexos.
         services.TryAddSingleton<IRenderizadorResumoPedido, ResumoPedidoRenderer>();
         // #2962: PDF do pedido e comprovante; o publicador só existe onde há armazenamento (sem ele a cobrança segue em texto).
         services.TryAddSingleton<IRenderizadorPdfPedido, PdfPedidoRenderer>();

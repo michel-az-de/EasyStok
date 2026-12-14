@@ -357,11 +357,11 @@ public sealed partial class PedidoConversaConcorrenciaTests
 
     private sealed class R4LlmControlado : IAgenteLlmClient
     {
-        private readonly LlmBrowserControlado _operacao = new();
         public bool Disponivel => true;
         public Task<RespostaLlm> EnviarAsync(RequisicaoLlm requisicao, CancellationToken ct = default)
         {
-            if (!requisicao.Ferramentas.Any(f => f.Nome == "propor_cadastro")) return _operacao.EnviarAsync(requisicao, ct);
+            if (!requisicao.Ferramentas.Any(f => f.Nome == "propor_cadastro"))
+                return Task.FromResult(new RespostaLlm("end_turn", [new BlocoTextoLlm("Resposta controlada.")], 1, 1));
             var texto = requisicao.Mensagens.Last().Conteudo.OfType<BlocoTextoLlm>().Single().Texto;
             using var fontes = JsonDocument.Parse(texto);
             var campos = new List<object>();

@@ -1,4 +1,4 @@
-// #3381 (r3 P1-3): o aviso de restrição alimentar diz o que evitar, curto ("Sem lactose: confira os ingredientes"),
+// Aviso de restrição alimentar: diz o que evitar, curto ("Sem lactose: confira os ingredientes"),
 // a partir da fala do cliente; sem item reconhecido cai no texto genérico. O motivo inteiro segue no detalhe (title).
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
@@ -10,8 +10,8 @@ registerHooks({
     return proximo(spec, contexto)
   },
 })
-const { itemDaRestricao } = await import('../src/dominio/agente.js')
-const { avisoDeRestricao } = await import('../src/dominio/automatico.js')
+const { itemDaRestricao } = await import('../src/dominio/sinaisDoCliente.js')
+const { avisoDeRestricao } = await import('../src/dominio/atencao.js')
 const fala = (...textos) => ({ mensagens: textos.map((texto) => ({ dir: 'in', texto })) })
 
 assert.equal(itemDaRestricao(fala('Bom dia. Vocês têm alguma massa sem leite na receita?', 'É pra minha esposa, ela não pode lactose de jeito nenhum.')), 'lactose', 'vale o item dito por último')
@@ -21,13 +21,13 @@ assert.equal(itemDaRestricao(fala('meu neto não pode comer amendoim')), 'amendo
 assert.equal(itemDaRestricao(fala('tenho alergia a camarão')), 'camarão')
 assert.equal(itemDaRestricao(fala('Quanto custa a lasanha?')), null)
 assert.equal(itemDaRestricao(fala('Claro, sem pressa')), null)
-// Revisão da #3381: lista fechada; palavra livre não vira item, "sem" pede espaço, e o item dito lá atrás ainda vale.
+// Lista fechada: palavra livre não vira item, "sem" pede espaço, e o item dito lá atrás ainda vale.
 assert.equal(itemDaRestricao(fala('não consigo abrir o link')), null)
 assert.equal(itemDaRestricao(fala('não posso esperar')), null)
 assert.equal(itemDaRestricao(fala('no semestre que vem')), null)
 assert.equal(itemDaRestricao(fala('não pode ingerir lactose')), 'lactose')
 assert.equal(itemDaRestricao(fala('ela é alérgica a camarão', 'ok', 'pode ser às 19h', 'e o pix?')), 'camarão')
-// Segunda revisão: plural, nozes, frutos do mar, intolerância e "zero"; a alergia vence um "sem X" de pergunta depois.
+// Plural, nozes, frutos do mar, intolerância e "zero"; a alergia vence um "sem X" de pergunta depois.
 assert.equal(itemDaRestricao(fala('alergia a camarões')), 'camarão')
 assert.equal(itemDaRestricao(fala('alergia a peixes')), 'peixe')
 assert.equal(itemDaRestricao(fala('alergia a nozes')), 'nozes')

@@ -58,8 +58,7 @@ export function TelaCardapioLink() {
 }
 
 function TelaCardapioLinkPronta({ estado, conversaId, acoes }) {
-  const agoraLocal = useRelogio(estado.catalogo.instanteInicial)
-  const agora = agoraLocal + (estado.relogio?.deslocamentoMs ?? 0)
+  const agora = useRelogio(estado.catalogo.instanteInicial)
   const conversa = estado.conversas.find((c) => c.id === conversaId)
 
   if (!conversa) {

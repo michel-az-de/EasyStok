@@ -1,5 +1,3 @@
-using EasyStock.Application.Events.Atendimento;
-using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Domain.Entities.Atendimento;
@@ -13,10 +11,9 @@ public class EncerrarConversasVencidasUseCaseTests
     private static readonly DateTimeOffset Agora = new(2026, 12, 2, 7, 0, 0, TimeSpan.Zero);
     private readonly Guid _empresa = Guid.NewGuid();
     private readonly IConversaRepository _conversas = Substitute.For<IConversaRepository>();
-    private readonly IPublicadorEventoIntegracao _publicador = Substitute.For<IPublicadorEventoIntegracao>();
     private readonly FakeUnitOfWork _uow = new();
     private readonly FakeTimeProvider _relogio = new(Agora);
-    private EncerrarConversasVencidasUseCase UseCase => new(_conversas, _uow, _relogio, _publicador);
+    private EncerrarConversasVencidasUseCase UseCase => new(_conversas, _uow, _relogio);
 
     private Conversa Aberta(CanalConversa canal, TimeSpan entradaHa, TimeSpan? saidaHa = null)
     {
@@ -39,8 +36,6 @@ public class EncerrarConversasVencidasUseCaseTests
 
         encerrou.Should().BeTrue();
         conversa.EstaAberta.Should().BeFalse();
-        await _publicador.Received(1).PublicarAsync<ConversaEncerradaEvent>(_empresa, ConversaEncerradaEvent.TipoEvento, "Conversa", conversa.Id,
-            Arg.Is<ConversaEncerradaEvent>(e => e.DespedidaNoConsole), ct: Arg.Any<CancellationToken>());
         await _conversas.Received(1).AddMensagemAsync(
             Arg.Is<Mensagem>(m => m.Autor == AutorMensagem.Sistema && m.Texto!.Contains("24 h")), Arg.Any<CancellationToken>());
     }
@@ -54,7 +49,6 @@ public class EncerrarConversasVencidasUseCaseTests
 
         encerrou.Should().BeFalse();
         conversa.EstaAberta.Should().BeTrue();
-        await _publicador.DidNotReceiveWithAnyArgs().PublicarAsync<ConversaEncerradaEvent>(default, default!, default!, default, default!, ct: default);
     }
 
     [Fact]
@@ -94,7 +88,6 @@ public class EncerrarConversasVencidasUseCaseTests
         conversa.Encerrar(Agora.UtcDateTime);
 
         (await Encerrar(conversa)).Should().BeFalse();
-        await _publicador.DidNotReceiveWithAnyArgs().PublicarAsync<ConversaEncerradaEvent>(default, default!, default!, default, default!, ct: default);
     }
 
     [Fact]

@@ -18,10 +18,9 @@ public class RegraUnicaNoBackendTests
 
     private static readonly Regex NumeroCurtoEscritoAMao = new(@"ToString\(""N""\)\[\.\.8\]", RegexOptions.Compiled);
 
-    /// <summary>Outros ids (item do caderno do agente, ping do diagnóstico, produto do Web congelado), não o pedido.</summary>
+    /// <summary>Outros ids (ping do diagnóstico, produto do Web congelado), não o pedido.</summary>
     private static readonly string[] NumeroCurtoDeOutroId =
     [
-        "EasyStock.Domain/Entities/Atendimento/TrechoCaderno.cs",
         "EasyStock.Api/Controllers/DiagnosticoController.cs",
         "EasyStock.Web/Models/Api/SugestaoReposicaoApi.cs",
     ];

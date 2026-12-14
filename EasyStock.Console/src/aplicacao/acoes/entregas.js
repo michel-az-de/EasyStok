@@ -27,10 +27,8 @@ export function criarAcoesEntregas(despachar) {
     }),
     aplicarOrdemDaViagem: (viagemId, ids) => despachar({ tipo: acao.APLICAR_ORDEM_VIAGEM, viagemId, ids }),
 
-    // `avisar` monta a mensagem com o texto pronto que a tela já mostrou na
-    // prévia (seção 6, caixa "Avisar Vanessa"): o domínio não escreve copy.
-    alterarAgendamentoEntrega: (id, janela, avisar, texto, agora) => despachar({
-      tipo: acao.ALTERAR_AGENDAMENTO_ENTREGA, id, janela, avisar, texto, agora, mensagemId: novoId(),
+    alterarAgendamentoEntrega: (id, janela) => despachar({
+      tipo: acao.ALTERAR_AGENDAMENTO_ENTREGA, id, janela,
     }),
 
     // Chamar entregador (simulado, estudo 18 § 2.6): aqui só abre o chamado
@@ -59,7 +57,3 @@ export function criarAcoesEntregas(despachar) {
     }),
   }
 }
-
-// Texto da mensagem "sua entrega mudou de horário" (seção 6, caixa "Avisar
-// Vanessa": "Sua entrega mudou para 18h30 às 19h30. Tudo certo?").
-export const textoAvisoDeAgendamento = (faixa) => `Sua entrega mudou para ${faixa}. Tudo certo?`

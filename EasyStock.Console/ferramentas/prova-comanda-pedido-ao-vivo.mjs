@@ -61,7 +61,7 @@ async function montar({ selecionada = null, memoria = criarMemoriaDoLaco(), aloc
       return Response.json({ data: dados })
     } finally { s.emVoo -= 1 }
   }
-  let estado = estadoInicial({ conversas: [], catalogo: { janelas: [] }, regras: [] })
+  let estado = estadoInicial({ conversas: [], catalogo: { janelas: [] } })
   const acoes = []
   useSincronizacaoApi({ ativo: true, usuario: { id: 'atendente' }, selecionadaId: selecionada, memoria,
     despachar: a => { acoes.push(a); estado = reducer(estado, a) } })

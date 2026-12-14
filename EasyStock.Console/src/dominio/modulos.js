@@ -18,9 +18,9 @@ import { podeAjustarEntrega } from './acessoModulos'
 import { FUSO } from './formato'
 
 // #2258 (auditoria de UX, dicionário de nomes): um nome por conceito, em constante única. A tela
-// inicial é "Início" em todo lugar; as respostas e mensagens que saem sozinhas são "Respostas automáticas".
+// inicial é "Início" em todo lugar; as respostas prontas são "Respostas prontas".
 export const NOME_INICIO = 'Início'
-export const NOME_RESPOSTAS_AUTOMATICAS = 'Respostas automáticas'
+export const NOME_RESPOSTAS = 'Respostas prontas'
 // A tela de regras do Atendimento não pode se chamar "Avisos", como o sino do cabeçalho.
 export const NOME_REGRAS_DE_AVISO = 'Regras de aviso'
 
@@ -95,8 +95,7 @@ export const MODULOS = [
       { id: 'horarios', rotulo: 'Horários e mensagens', tipo: TELA_AJUSTE, aba: 'atendimento', soApi: true },
       // #2096: o que chama a dona e o gerente (aparelho, e-mail e sino); mesma permissão do módulo.
       { id: 'avisos', rotulo: NOME_REGRAS_DE_AVISO, tipo: TELA_AJUSTE, aba: 'avisos', soApi: true },
-      // #1441: criar, editar e arquivar respostas prontas; ligar e escrever as automáticas.
-      { id: 'respostas', rotulo: NOME_RESPOSTAS_AUTOMATICAS, tipo: TELA_AJUSTE, aba: 'respostas' },
+      { id: 'respostas', rotulo: NOME_RESPOSTAS, tipo: TELA_AJUSTE, aba: 'respostas' },
     ],
   },
   {
@@ -183,7 +182,7 @@ const PODE_NA_TELA = {
   verCategoriasFinanceiras: verContas,
   verCentrosCusto: verContas,
   // #2813: `GET api/mobile/legacy-import/fechamentos` é da policy Gerente e não tem módulo (ModulosConvention). Até o servidor
-  // mandar `verFechamentosLegados`, vale a gerência da loja (`controlarLoja`, mesmo nível Gerente), como em `podeEditarAutomacoes`.
+  // mandar `verFechamentosLegados`, vale a gerência da loja (`controlarLoja`, mesmo nível Gerente).
   // #3717: `GET api/mobile/devices` também é da policy Gerente: mesma regra, até o servidor mandar `verAparelhos`.
   verAparelhos: (acoes) => (acoes?.verAparelhos ?? acoes?.controlarLoja) === true,
   verFechamentosLegados: (acoes) => (acoes?.verFechamentosLegados ?? acoes?.controlarLoja) === true,

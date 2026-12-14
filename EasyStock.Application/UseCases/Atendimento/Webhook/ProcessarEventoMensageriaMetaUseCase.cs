@@ -13,7 +13,7 @@ namespace EasyStock.Application.UseCases.Atendimento.Webhook;
 /// Processa o webhook da Meta para Instagram e Messenger (S35), já com a assinatura conferida pelo
 /// controller. Roteia o tenant pelo <c>recipient.id</c> (conta do Instagram ou página), exige a flag
 /// do módulo e a do canal, grava a mensagem com idempotência pelo <c>mid</c> e põe a conversa na fila
-/// humana sem responsável. O agente não responde nestes canais: ele envia direto pelo WhatsApp.
+/// humana sem responsável.
 /// </summary>
 public sealed class ProcessarEventoMensageriaMetaUseCase(
     IEmpresaRepository empresaRepository,
@@ -120,7 +120,7 @@ public sealed class ProcessarEventoMensageriaMetaUseCase(
     private async Task<Conversa> AbrirAsync(Guid empresaId, MensagemRecebidaMeta msg, DateTime enviadaEm, CancellationToken ct)
     {
         var conversa = Conversa.Abrir(empresaId, msg.SenderId, enviadaEm, canal: msg.Canal);
-        conversa.Assumir(enviadaEm); // fila humana, sem responsável: o agente não responde aqui
+        conversa.Assumir(enviadaEm); // fila humana, sem responsável
         await conversaRepository.AddAsync(conversa, ct);
         return conversa;
     }

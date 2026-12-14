@@ -72,14 +72,14 @@ async function contextoNovo() {
 }
 
 // 35 conversas assumidas pela própria atendente, como na medição: a rede simulada responde só o que o Balcão pede.
-async function abrirApi({ quantas = 35, naoLidas = 11, todas = true, abrir = 'Pessoa 05', naFilaDaEquipe = false, atrasoAssumirMs = 0, primeiraAutomatica = false } = {}) {
+async function abrirApi({ quantas = 35, naoLidas = 11, todas = true, abrir = 'Pessoa 05', naFilaDaEquipe = false, primeiraDeOutra = false, atrasoAssumirMs = 0 } = {}) {
   const contexto = await contextoNovo()
   await contexto.addInitScript(() => {
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja da fila' }, usuario: { id: 'dona', nome: 'Dona' } }))
     sessionStorage.setItem('easystok.confirmouEnviarAssumindo.v1:empresa:dona', '1')
   })
   const agora = Date.now()
-  const conversas = Array.from({ length: quantas }, (_, i) => ({ id: `c${i}`, contatoNome: `Pessoa ${String(i).padStart(2, '0')}`, contatoIdExterno: `551199999${String(i).padStart(4, '0')}`, canal: 'WhatsApp', situacao: i === 0 && primeiraAutomatica ? 'Automatica' : 'Assumida', assumidaPorUsuarioId: naFilaDaEquipe ? null : 'dona', ultimaMensagemEm: new Date(agora - i * 60000).toISOString(), naoLidas: i < naoLidas ? 1 : 0 }))
+  const conversas = Array.from({ length: quantas }, (_, i) => ({ id: `c${i}`, contatoNome: `Pessoa ${String(i).padStart(2, '0')}`, contatoIdExterno: `551199999${String(i).padStart(4, '0')}`, canal: 'WhatsApp', situacao: 'Assumida', ...(i === 0 && primeiraDeOutra ? { assumidaPorUsuarioId: 'colega', assumidaPorNome: 'Colega' } : { assumidaPorUsuarioId: naFilaDaEquipe ? null : 'dona' }), ultimaMensagemEm: new Date(agora - i * 60000).toISOString(), naoLidas: i < naoLidas ? 1 : 0 }))
   await contexto.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (!path.startsWith('/api/')) return route.continue()
@@ -475,9 +475,9 @@ try {
   })
 
   await confere('S3h (modo API): trocar de conversa enquanto o envio assume cancela o avanço e não leva o foco', async () => {
-    // c0 com o Assistente atendendo (enviar assume antes, 1,5 s) e c1, c2 na fila da equipe (a mais antiga, c2, é o topo).
+    // c0 com uma colega (enviar assume antes, 1,5 s) e c1, c2 na fila da equipe (a mais antiga, c2, é o topo).
     // Ctrl+Enter na c0 e, no meio, ela abre a c1: o avanço é da c0 e iria ao topo (c2), não à c1 que ela escolheu.
-    const { contexto, pagina } = await abrirApi({ quantas: 3, naoLidas: 3, todas: true, abrir: 'Pessoa 00', naFilaDaEquipe: true, primeiraAutomatica: true, atrasoAssumirMs: 1500 })
+    const { contexto, pagina } = await abrirApi({ quantas: 3, naoLidas: 3, todas: true, abrir: 'Pessoa 00', naFilaDaEquipe: true, primeiraDeOutra: true, atrasoAssumirMs: 1500 })
     try {
       assert.equal(await idAberto(pagina), 'c0', 'a c0 não estava aberta')
       let assumiu = 0

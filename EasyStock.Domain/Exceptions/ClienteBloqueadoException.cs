@@ -1,8 +1,7 @@
 namespace EasyStock.Domain.Exceptions
 {
     /// <summary>
-    /// Cliente bloqueado (S24) tentou fechar pedido. <see cref="Codigo"/> é o que a ferramenta
-    /// <c>criar_pedido</c> devolve ao agente; o motivo do bloqueio é interno e não vai na mensagem.
+    /// Cliente bloqueado (S24) tentou fechar pedido. <see cref="Codigo"/> é o que a comanda e o checkout devolvem; o motivo do bloqueio é interno e não vai na mensagem.
     /// </summary>
     public class ClienteBloqueadoException : RegraDeDominioVioladaException
     {

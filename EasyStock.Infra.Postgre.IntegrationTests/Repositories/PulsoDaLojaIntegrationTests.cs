@@ -92,11 +92,11 @@ public sealed class PulsoDaLojaIntegrationTests(PostgreSqlDatabaseFixture fixtur
         // assumida sem dona, a última palavra é nossa: entra, desde a última mensagem da conversa
         var semDona = Nova(empresa, "5511977770003", 35);
         semDona.Escalar(Agora.AddMinutes(-40), "pediu humano"); semDona.RegistrarSaida(Agora.AddMinutes(-35));
-        // encerrada e automática com cliente esperando: não entram
+        // encerrada não entra; conversa nova sem dona com cliente esperando entra (não há mais modo automático)
         var encerrada = Nova(empresa, "5511977770004", 60);
         encerrada.Assumir(Agora.AddMinutes(-60), ana); encerrada.RegistrarEntrada(Agora.AddMinutes(-60)); encerrada.Encerrar(Agora.AddMinutes(-5));
-        var automatica = Nova(empresa, "5511977770005", 90);
-        automatica.RegistrarEntrada(Agora.AddMinutes(-90));
+        var novaSemDona = Nova(empresa, "5511977770005", 90);
+        novaSemDona.RegistrarEntrada(Agora.AddMinutes(-90));
         // tenant alheio, mais antigo: não entra nem puxa o "desde"
         var daAlheia = Nova(alheia, "5511977770006", 120);
         daAlheia.Assumir(Agora.AddMinutes(-120), ana); daAlheia.RegistrarEntrada(Agora.AddMinutes(-120));
@@ -106,10 +106,10 @@ public sealed class PulsoDaLojaIntegrationTests(PostgreSqlDatabaseFixture fixtur
         await using (var seed = fixture.CreateDbContext())
         {
             seed.SetMobileTenantContext(empresa);
-            seed.AtendimentoConversas.AddRange(esperando, respondida, semDona, encerrada, automatica);
+            seed.AtendimentoConversas.AddRange(esperando, respondida, semDona, encerrada, novaSemDona);
             seed.AtendimentoMensagens.AddRange(
                 Entrada(empresa, esperando, 50), Entrada(empresa, respondida, 40), Saida(empresa, respondida, 30),
-                Saida(empresa, semDona, 35), Entrada(empresa, encerrada, 60), Entrada(empresa, automatica, 90));
+                Saida(empresa, semDona, 35), Entrada(empresa, encerrada, 60), Entrada(empresa, novaSemDona, 90));
             await seed.SaveChangesAsync();
         }
         await using (var seedAlheia = fixture.CreateDbContext())
@@ -124,8 +124,8 @@ public sealed class PulsoDaLojaIntegrationTests(PostgreSqlDatabaseFixture fixtur
         db.SetMobileTenantContext(empresa);
         var r = await new ConversaRepository(db).ContarAguardandoAtendimentoAsync(empresa);
 
-        r.Quantidade.Should().Be(2);
-        r.Desde.Should().Be(Agora.AddMinutes(-50), "a mais antiga entre a que espera resposta e a sem dona");
+        r.Quantidade.Should().Be(3);
+        r.Desde.Should().Be(Agora.AddMinutes(-90), "a mais antiga é a conversa nova sem dona com o cliente esperando");
 
         await using var comoAlheia = fixture.CreateDbContext();
         comoAlheia.SetMobileTenantContext(alheia);

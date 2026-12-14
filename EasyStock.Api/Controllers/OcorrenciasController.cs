@@ -13,7 +13,7 @@ public sealed record ResolverOcorrenciaRequest(string? Resolucao, bool Reembolsa
 public sealed record ApurarOcorrenciaRequest(Guid? EmpresaId = null);
 
 /// <summary>
-/// Ocorrências de pedido (S27, US-049, US-050). Abertura automática (avaliação negativa, agente) ou pela
+/// Ocorrências de pedido (S27, US-049, US-050). Abertura automática (avaliação negativa) ou pela
 /// dona; resolução só aqui, com ou sem reembolso. Estorno recusado pelo gateway devolve 502 e a
 /// ocorrência continua aberta. Pedido pago fora do gateway resolve com <c>reembolso_manual_necessario</c>.
 /// </summary>

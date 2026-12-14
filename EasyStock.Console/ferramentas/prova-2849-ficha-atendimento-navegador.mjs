@@ -22,7 +22,7 @@ const busca=new URLSearchParams(location.search);const cena=busca.get('cena');co
 window.__fechou=0;
 const conversa={id:'C1',clienteId:lead?null:'${ID}',cadastroId:lead?null:'${ID}',nome:'Marina Teste',canal:'WhatsApp',estado:'Aberto',conta:lead?'lead':'cliente',
 cliente:{tags:[],notas:[],pedidos:7,pontos:0,telefone:'(11) 99999-8888',endereco:'Rua de teste, 100'},pedido:null,mensagens:[]};
-const estado={fonteApi:true,conversas:[conversa],selecionada:conversa,historico:[],agora:Date.now(),automaticoPausado:{},fidelidade:{recompensas:[],sorteios:[],resgatesPorCadastro:{},config:{}}};
+const estado={fonteApi:true,conversas:[conversa],selecionada:conversa,historico:[],agora:Date.now(),assumidas:{},fidelidade:{recompensas:[],sorteios:[],resgatesPorCadastro:{},config:{}}};
 const acoes={salvarNota:async()=>false,editarDadoCliente:async()=>false,carregarClienteDaConversa:async()=>true,relerClienteDaConversa:async()=>true,selecionar:()=>{}};
 const renderizar=props=><EditorCadastro {...props} restricoes={[]}/>;
 function Cena(){const [aberto,mostrar]=useState(true);const [rascunhos,guardar]=useState({});const gravacoes=useGravacoesDosAjustes();

@@ -4,10 +4,6 @@ import { MenuDeAcoes } from '../../componentes/MenuDeAcoes'
 import { Tooltip } from '../../componentes/Tooltip'
 import { useAviso } from '../../componentes/Aviso'
 import { CampoArea } from '../../componentes/Campo'
-import { SugestaoDeTexto } from '../../componentes/SugestaoDeTexto'
-import { useComplementoDeTexto } from '../../aplicacao/useComplementoDeTexto'
-import { useSugestaoProativa } from '../../aplicacao/useSugestaoProativa'
-import { useComplementoLigado } from '../../aplicacao/preferenciaDoComplemento'
 import { Icone } from '../../componentes/Icone'
 import { Modal } from '../../componentes/Modal'
 import { useChaveDaSessao } from '../../aplicacao/useChaveDaSessao'
@@ -38,7 +34,6 @@ import { ModalProgramarMensagem } from './ModalProgramarMensagem'
 import { PainelMensagensPadrao } from './PainelMensagensPadrao'
 import { acoesDoComposer } from './apresentacaoDaConversa'
 import { devolverFocoAoCartaoAberto } from './focoDaLista'
-import { revisaoDoContexto } from '../../dominio/contextoDaSugestao'
 import { primeiroNomeDaConversa } from '../../dominio/nomeDoContato'
 import css from './atendimento.module.css'
 
@@ -126,9 +121,9 @@ export function Composer({
     }
   }
 
-  // #2134: responder com o Assistente atendendo é assumir. `aoAssumirAntes` só vem preenchido nesse
-  // caso e assume pelo mesmo caminho do botão Assumir. Se falhar, nada sai e o erro fica aqui,
-  // junto do campo (o aviso da barra de modo pode estar fora da tela).
+  // #2134: responder a conversa de um colega, ou uma sem responsável, é assumir. `aoAssumirAntes` só vem
+  // preenchido nesses casos e assume pelo mesmo caminho do botão Assumir. Se falhar, nada sai e o erro
+  // fica aqui, junto do campo (o aviso da barra de modo pode estar fora da tela).
   const assumindoRef = useRef(false)
   // #3339 (R1D-09): o Enviar vira Gravar no mesmo lugar quando o campo esvazia; o 2º clique de um duplo clique
   // cairia nele e pediria o microfone. Gravar logo depois de um envio não começa a gravação.
@@ -227,26 +222,6 @@ export function Composer({
   const gravandoAgora = useRef(false)
   useEffect(() => { gravandoAgora.current = gravando && !enviandoAudio }, [gravando, enviandoAudio])
   useEffect(() => () => { if (gravandoAgora.current) aviso.mostrar({ texto: 'Gravação descartada: a conversa mudou.' }) }, [aviso])
-  const [complementoLigado, alternarComplemento] = useComplementoLigado()
-  const sugestao = useComplementoDeTexto({
-    texto: rascunho, contexto: 'cliente', conversaId: conversa.id,
-    revisaoContexto: revisaoDoContexto(conversa),
-    ativo: visivel && fonteApi && podeEscrever && !barra.aberto && !anexo && !gravando && !enviandoAudio && !modeloAberto && !programarEm,
-    aoCompletar: aoMudarRascunho,
-  })
-  // #2185 (E18): com o Assistente respondendo (ou a conversa com um colega) a sugestão proativa gastaria IA
-  // numa resposta paralela à que já saiu; ela passa a valer quando a conversa é da atendente.
-  const proativa = useSugestaoProativa({
-    conversa, ativo: visivel && fonteApi && podeEscrever && !modeloAberto && !programarEm && !aoAssumirAntes,
-    campoEmUso: Boolean(rascunho || barra.aberto || anexo || gravando || enviandoAudio || assumindo),
-  })
-  function usarProposta() {
-    const atual = proativa.obterSugestaoAtual()
-    if (!atual || rascunho.trim()) return
-    aoMudarRascunho(atual.texto)
-    proativa.dispensar()
-    campoRef.current?.querySelector('textarea')?.focus({ preventScroll: true })
-  }
   async function aoEnviarAudio() {
     setErroAnexo(null)
     setEnviandoAudio(true)
@@ -359,10 +334,6 @@ export function Composer({
           {erroAnexo && <p className={css.restricao} role="alert">{erroAnexo}</p>}
           {variavelSobrando && <p className={css.restricao} role="alert">{variavelSobrando}</p>}
           {limite && <p className={css.restricao} role={limite.acima ? 'alert' : undefined}>{limite.texto}</p>}
-          <SugestaoDeTexto
-            sugestao={{ complemento: proativa.sugestao?.texto, aceitar: usarProposta, dispensar: proativa.dispensar }}
-            rotuloAcao="Usar no rascunho" atalho={null} compacta
-          />
 
           {/* Rodada 6d: composer em uma linha, como no Mensagens. Ícones à
               esquerda, o campo numa pílula que cresce com o texto, o enviar
@@ -388,8 +359,7 @@ export function Composer({
                     // quebrava em três linhas no campo (rodada 10, integração).
                     : `Escreva para ${primeiroNomeDaConversa(conversa)}`}
                 onChange={(e) => { digitar(e.target.value); setAssumiu(false); setErroAssumir(null) }}
-                onFocus={sugestao.aoFocar}
-                onBlur={() => { sugestao.aoSair(); descarregar() }}
+                onBlur={descarregar}
                 onKeyDown={(e) => {
                   if (e.isComposing || e.nativeEvent?.isComposing || e.keyCode === 229 || e.altKey) return
                   // #3363 (S3): Ctrl ou Meta com Enter (sem Shift) envia e avança; com a barra de respostas aberta ela tem a
@@ -399,13 +369,11 @@ export function Composer({
                     return
                   }
                   if (barra.aoTeclar(e)) return
-                  if (sugestao.aoTeclar(e)) return
                   // #3363 (S2): barra, menu e sugestão já fecharam o que estava aberto e saíram acima; sobrando o Esc, ele leva à lista.
                   if (e.key === 'Escape' && !e.shiftKey) { if (devolverFocoAoCartaoAberto()) e.preventDefault(); return }
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviarComposer() }
                 }}
               />
-              <SugestaoDeTexto sugestao={sugestao} />
               {/* `portal`: mede o retângulo deste wrapper (via parentElement
                   do próprio Popover) e planta o conteúdo em document.body,
                   fora do recorte de `.composer`. Visual idêntico ao de antes,
@@ -457,18 +425,12 @@ export function Composer({
                       : programadasEditaveis && conversa.bloqueio ? 'Cliente bloqueado.' : null,
                     aoEscolher: () => setProgramarEm(conversa.id),
                   },
-                  // #2134: chave do completar com Tab. Só existe no modo API (é lá que a sugestão chama
-                  // o provedor). Desligada, nenhuma chamada sai; vale por usuário, neste navegador.
-                  fonteApi && {
-                    chave: 'sugestoes', rotulo: 'Sugestões do Assistente', icone: 'agente', marcado: complementoLigado,
-                    aoEscolher: alternarComplemento,
-                  },
                 ]}
               />
               {/* Rodada 10, pedido literal do dono (25/09 23h42): "não vi pra
                   enviar uma lista de mensagens do sistema". O ícone sozinho
                   (rótulo escondido, decisão 60) não foi achado por ele. Só
-                  este botão ganha rótulo visível, mesma ideia de "Automáticas"
+                  este botão ganha rótulo visível, mesma ideia de "Respostas prontas"
                   no trilho (ícone e palavra juntos); os vizinhos (Anexar,
                   Fotos, Cardápio, Nota, Enviar) continuam ícone só. */}
               <Tooltip texto={podeEscrever ? 'Respostas prontas (atalho: / no campo)' : 'Janela fechada: só modelos aprovados pelo WhatsApp saem até o cliente responder'}><Botao

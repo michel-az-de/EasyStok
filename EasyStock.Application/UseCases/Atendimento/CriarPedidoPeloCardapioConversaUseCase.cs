@@ -40,7 +40,7 @@ public sealed record PedidoPeloCardapioConversaResult(
 /// Pedido que o cliente monta no cardápio do site a partir do link da conversa (S48). O token amarra o
 /// carrinho à <see cref="Conversa"/>: o pedido nasce pelo caminho da conversa (S10,
 /// <see cref="CriarPedidoAtendimentoUseCase"/>, que grava <c>Conversa.PedidoEmAndamentoId</c>), o resumo
-/// fica como <c>Mensagem(Sistema)</c> sem id externo (nota para a operadora e para o agente, não sai
+/// fica como <c>Mensagem(Sistema)</c> sem id externo (nota para a operadora, não sai
 /// para o cliente) e a cobrança segue pela S11 na forma escolhida. Depois do commit, o console é avisado
 /// pelo SSE (S18) com <see cref="EventosOperacao.ConversaPedidoPelaPagina"/> e
 /// <see cref="EventosOperacao.ConversaMensagemRecebida"/> (a mensagem de resumo).

@@ -62,14 +62,13 @@ export const casosEncerramento = {
   // v2): congela o resumo do trecho inteiro, fecha a conversa de verdade (RN
   // do cabeçalho: sai de "Precisa de você", fica em "Encerrado") e, se ela
   // marcou "guardar nas notas", grava a anotação também no cadastro — mesmo
-  // formato de SALVAR_NOTA (reducer.js), duplicado aqui pelo mesmo motivo de
-  // `comMensagemLocal` em casos/simulacao.js: nenhuma frente lê de dentro do
+  // formato de SALVAR_NOTA (reducer.js), duplicado aqui porque nenhuma frente lê de dentro do
   // reducer.
   //
   // Mensagem de encerramento, e-mail e SMS (decisão 46): a modal já decidiu
   // o quê (texto editado, avisos ligados no cadastro); aqui só entra no fio
   // ANTES do resumo ser calculado, porque são parte DESTE atendimento, não
-  // do próximo — mesma ordem que o agradecimento pós-entrega já usa.
+  // do próximo.
   //
   // Número do atendimento (seção 5, "Nº AT-0412"): sequencial simples,
   // contando quantos resumos já existem em QUALQUER conversa — não é um
@@ -85,7 +84,7 @@ export const casosEncerramento = {
     const registros = []
     if (mensagemEnviada) {
       registros.push({
-        dir: 'out', status: 'lida', automatica: true, regra: 'encerramento', texto: textoLimpo,
+        dir: 'out', status: 'lida', regra: 'encerramento', texto: textoLimpo,
       })
     }
     if (avisoEmail) registros.push({ dir: 'sistema', texto: 'E-mail de encerramento enviado (simulado).' })
@@ -124,10 +123,6 @@ export const casosEncerramento = {
     return mapear(estado, id, () => ({
       ...comRegistros,
       estado: 'Encerrado',
-      // Resposta automática ainda "digitando" (registro 92) é deste
-      // atendimento: encerrar descarta a fila, como Assumir já faz, para nada
-      // sair em nome da casa depois do fechamento (registro 101).
-      respostaPendente: [],
       atendimentos: [...(comRegistros.atendimentos ?? []), resumo],
       fechamentoRascunho: RASCUNHO_PADRAO,
       cliente: notaNova.length ? { ...comRegistros.cliente, notas: [...notaNova, ...comRegistros.cliente.notas] } : comRegistros.cliente,
@@ -160,7 +155,6 @@ export const casosEncerramento = {
     return mapear(acumulado, id, (c) => ({
       ...c,
       estado: 'Encerrado',
-      respostaPendente: [], // mesma regra do encerramento manual (registro 101)
       atendimentos: [...(c.atendimentos ?? []), resumo],
       fechamentoRascunho: RASCUNHO_PADRAO,
     }))

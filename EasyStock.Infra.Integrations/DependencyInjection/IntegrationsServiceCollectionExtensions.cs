@@ -32,7 +32,7 @@ namespace EasyStock.Infra.Integrations.DependencyInjection;
 /// <para>
 /// #2177: pagamento, rota e IA reagem também à resposta transitória (5xx, 408, 429), não só à exceção
 /// (<see cref="FalhaHttpTransitoria"/>). Leitura repete; escrita do Mercado Pago só tem disjuntor e timeout; a
-/// Anthropic só tem disjuntor, porque o timeout do agente é o do <c>HttpClient</c> (<c>Anthropic:TimeoutSegundos</c>).
+/// Anthropic só tem disjuntor, porque o timeout da chamada é o do <c>HttpClient</c> (<c>Anthropic:TimeoutSegundos</c>).
 /// </para>
 /// </summary>
 public static class IntegrationsServiceCollectionExtensions

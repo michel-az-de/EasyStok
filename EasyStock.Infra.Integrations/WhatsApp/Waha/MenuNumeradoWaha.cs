@@ -11,7 +11,7 @@ namespace EasyStock.Infra.Integrations.WhatsApp.Waha;
 /// Botões na ponte (#2072). Conta comum do WhatsApp não manda botão interativo: as opções saem numeradas no texto e a
 /// resposta "2" (ou o título da opção) volta para o atendimento como o clique no segundo botão. O menu fica guardado
 /// por contato durante 24 h e vale para uma resposta só. O cache é o da aplicação: com Redis vale entre a API e o
-/// Worker; sem Redis, só no processo que mandou o menu, e a resposta de um menu do Worker chega ao agente como texto.
+/// Worker; sem Redis, só no processo que mandou o menu, e a resposta de um menu do Worker chega como texto.
 /// </summary>
 public sealed class MenuNumeradoWaha(IDistributedCache cache, IOptions<WahaOptions> options, ILogger<MenuNumeradoWaha> logger)
 {
@@ -40,7 +40,7 @@ public sealed class MenuNumeradoWaha(IDistributedCache cache, IOptions<WahaOptio
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Ponte WAHA: menu numerado não guardado; a resposta chega ao agente como texto.");
+            logger.LogWarning(ex, "Ponte WAHA: menu numerado não guardado; a resposta chega como texto.");
         }
     }
 

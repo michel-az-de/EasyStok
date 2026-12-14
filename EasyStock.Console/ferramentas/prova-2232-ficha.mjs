@@ -72,7 +72,7 @@ const conversa = (alteracoes = {}, cliente = {}) => ({
 })
 const comContextos = (selecionada, filho, { fonteApi = true } = {}) =>
   h(ContextoAcessoModulos.Provider, { value: { acoes: {} } },
-    h(ContextoEstado.Provider, { value: { selecionada, visiveis: [selecionada], conversas: [selecionada], alertasEstoque: [], automaticoPausado: {},
+    h(ContextoEstado.Provider, { value: { selecionada, visiveis: [selecionada], conversas: [selecionada], alertasEstoque: [], assumidas: {},
       agora: AGORA, fonteApi, fidelidade: { ativa: false }, historico: [] } },
     h(ContextoCatalogo.Provider, { value: { cardapio: [], canais: CANAIS, linhas: LINHAS_PRODUTO, janelas: [], entregadores: [], meiosDePagamento: [], restricoes: [] } },
     h(ContextoAcoes.Provider, { value: {} }, filho))))

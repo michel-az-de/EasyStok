@@ -1,63 +1,30 @@
-using EasyStock.Application.Events.Atendimento;
-using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento;
-using EasyStock.Application.UseCases.Atendimento.Webhook;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.UseCases.Atendimento.Inbox;
 
 /// <param name="UsuarioNome">Nome de quem agiu, para as notas internas que a dona lê no fio (#1474: nunca o id).</param>
-public sealed record AcaoConversaCommand(Guid EmpresaId, Guid UsuarioId, Guid ConversaId, string? UsuarioNome = null, bool Confirmada = false,
-    bool DespedidaNoConsole = false)
+public sealed record AcaoConversaCommand(Guid EmpresaId, Guid UsuarioId, Guid ConversaId, string? UsuarioNome = null, bool Confirmada = false)
 {
     /// <summary>Nome para a nota; sem nome, "a equipe" (o id não diz nada a quem lê).</summary>
     public string QuemAgiu => string.IsNullOrWhiteSpace(UsuarioNome) ? "a equipe" : UsuarioNome.Trim();
 }
 
 /// <summary>
-/// Ações da dona sobre a conversa (S07): assumir sem escrever, devolver ao agente (D4: a retomada é
-/// decisão dela, nunca por tempo), encerrar e marcar como lida. Cada ação confirma sozinha.
-/// Encerrar enfileira <see cref="ConversaEncerradaEvent"/> no outbox do mesmo commit (S42, ADR-0030).
+/// Ações da dona sobre a conversa (S07): assumir sem escrever, encerrar e marcar como lida. Cada ação confirma sozinha.
 /// </summary>
 public sealed class GerenciarConversaAtendimentoUseCase(
-    IConversaRepository conversaRepository, IUnitOfWork unitOfWork, IPublicadorEventoIntegracao? publicador = null,
-    IQueueService? fila = null, ResolvedorCanal? resolvedorCanal = null,
-    ILogger<GerenciarConversaAtendimentoUseCase>? logger = null, IClienteRepository? clientes = null,
-    IAtendenteRepository? atendentes = null)
+    IConversaRepository conversaRepository, IUnitOfWork unitOfWork, ResolvedorCanal? resolvedorCanal = null,
+    ILogger<GerenciarConversaAtendimentoUseCase>? logger = null, IAtendenteRepository? atendentes = null)
 {
-    public const string PrefixoLiberacao = "atendimento automático retomado por ";
-
     public Task<ConversaSituacaoResult> AssumirAsync(AcaoConversaCommand command, CancellationToken ct = default) =>
         ExecutarAsync(command, async (conversa, agora) =>
         {
             await GuardaAtribuicaoConversa.GarantirAsync(atendentes, conversa, command.UsuarioId, command.Confirmada, ct);
             conversa.Assumir(agora, command.UsuarioId);
         }, ct);
-
-    /// <summary>Volta a <see cref="SituacaoConversa.Automatica"/> e deixa nota interna com quem liberou.</summary>
-    public async Task<ConversaSituacaoResult> LiberarAutomaticoAsync(AcaoConversaCommand command, CancellationToken ct = default)
-    {
-        var retomou = false;
-        var resultado = await ExecutarAsync(command, async (conversa, agora) =>
-        {
-            retomou = conversa.Situacao != SituacaoConversa.Automatica;
-            conversa.LiberarAutomatico();
-            // #2249: devolver ao robô também devolve a pessoa encaminhada à responsável.
-            if (clientes is not null && conversa.ClienteId is { } clienteId
-                && await clientes.GetByIdAsync(command.EmpresaId, clienteId) is { AtendimentoAutomaticoPausado: true } cliente)
-                cliente.RetomarAtendimentoAutomatico(agora);
-            await conversaRepository.AddMensagemAsync(
-                Mensagem.Saida(command.EmpresaId, conversa.Id, AutorMensagem.Sistema, agora,
-                    TipoConteudoMensagem.Texto, PrefixoLiberacao + command.QuemAgiu),
-                ct);
-        }, ct);
-        // A entrada pendente já pode estar na conversa quando a atendente devolve à IA.
-        if (retomou && fila is not null)
-            await fila.EnqueueAsync(FilaAtendimentoNomes.TurnoAgente, new ProcessarTurnoAgenteJob(command.EmpresaId, command.ConversaId));
-        return resultado;
-    }
 
     public const string PrefixoLiberacaoForaDeArea = "entrega fora da área liberada por ";
 
@@ -79,9 +46,8 @@ public sealed class GerenciarConversaAtendimentoUseCase(
         }, ct);
 
     /// <summary>
-    /// Sem reabertura explícita, a próxima mensagem do contato abre outra conversa Automatica (S05). Idempotente também no
-    /// evento: conversa já encerrada não publica de novo (a automática de encerramento sairia 2x, #1292).
-    /// #1786: lida sob trava, como na reabertura. Dois encerramentos ao mesmo tempo publicam o evento uma vez só.
+    /// Sem reabertura explícita, a próxima mensagem do contato abre outra conversa (S05). Idempotente: conversa já encerrada não muda.
+    /// #1786: lida sob trava, como na reabertura.
     /// </summary>
     public Task<ConversaSituacaoResult> EncerrarAsync(AcaoConversaCommand command, CancellationToken ct = default) =>
         unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
@@ -91,9 +57,6 @@ public sealed class GerenciarConversaAtendimentoUseCase(
             if (!conversa.EstaAberta) return ConversaSituacaoResult.De(conversa);
 
             conversa.Encerrar(DateTime.UtcNow);
-            if (publicador is not null)
-                await publicador.PublicarAsync(command.EmpresaId, ConversaEncerradaEvent.TipoEvento, "Conversa", conversa.Id,
-                    new ConversaEncerradaEvent(conversa.Id, conversa.ClienteId, command.DespedidaNoConsole), ct: token);
             await unitOfWork.CommitAsync();
             return ConversaSituacaoResult.De(conversa);
         }, ct);

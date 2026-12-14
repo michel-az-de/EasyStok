@@ -61,8 +61,8 @@ public class WebhookWppConnectSemEfeitoTests
 
         // Só o que os caminhos sem efeito tocam: nenhum deles chega a gravar, enfileirar ou responder.
         var tenant = Substitute.For<ITenantContextAccessor>();
-        var evento = new ProcessarEventoWhatsAppUseCase(_empresas, _flags, null!, _conversas, _recebidos, null!, null!, null!,
-            tenant, _unitOfWork, null!, null!, null!, null!, null!, null!, TimeProvider.System, _logEvento,
+        var evento = new ProcessarEventoWhatsAppUseCase(_empresas, _flags, null!, _conversas, _recebidos, null!, null!,
+            tenant, _unitOfWork, null!, null!, null!, TimeProvider.System, _logEvento,
             metricas: _metricas);
         _useCase = new ProcessarWebhookWppConnectUseCase(_credenciais, tenant, _ponte,
             evento, logger: _logPonte, metricas: _metricas, recebidos: _recebidos);
@@ -194,8 +194,7 @@ public class WebhookWppConnectSemEfeitoTests
 
     /// <summary>
     /// Adendo da #3117: depois de Desconectar e Conectar, <c>InicioDaCaptura</c> anda para frente e o que chegou no
-    /// intervalo volta como <c>unreadmessages</c> com data anterior. Decisão: não recuperar (o robô responderia a
-    /// mensagem velha), mas o descarte deixa de ser calado.
+    /// intervalo volta como <c>unreadmessages</c> com data anterior. Decisão: não recuperar (responder a mensagem velha seria pior), mas o descarte deixa de ser calado.
     /// </summary>
     [Fact]
     public async Task Nao_lida_anterior_ao_inicio_da_captura_e_descartada_com_registro()
@@ -272,7 +271,7 @@ public class WebhookWppConnectSemEfeitoTests
     {
         _recebidos.TryRegistrarAsync(default!, default!, default!, default)
             .ReturnsForAnyArgs(c => WebhookRecebido.Criar(c.ArgAt<string>(0), c.ArgAt<string>(1), c.ArgAt<string>(2)));
-        _unitOfWork.ExecuteInTransactionSemRetryAsync<(Conversa, Mensagem, ConfiguracaoAtendimento, IdentificacaoCliente?)>(default!, default)
+        _unitOfWork.ExecuteInTransactionSemRetryAsync<(Conversa, Mensagem, IdentificacaoCliente?)>(default!, default)
             .ThrowsAsyncForAnyArgs(new RegraDeDominioVioladaException("contato inválido"));
 
         (await _useCase.ExecuteAsync(Mensagem("onmessage", $"{Telefone}@c.us", 1793000100))).Should().BeTrue();

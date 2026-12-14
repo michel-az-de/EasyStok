@@ -35,7 +35,7 @@ public sealed class AnthropicMessagesClient(
     {
         ArgumentNullException.ThrowIfNull(requisicao);
         if (!Disponivel)
-            throw new ProvedorIaIndisponivelException("Agente de atendimento desligado (Anthropic:Enabled/ApiKey).");
+            throw new ProvedorIaIndisponivelException("IA desligada (Anthropic:Enabled/ApiKey).");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint);
         if (_opcoes.AutenticacaoBearer)
@@ -56,7 +56,7 @@ public sealed class AnthropicMessagesClient(
         catch (BrokenCircuitException ex)
         {
             // #3064 (A1): não saiu, então o registro de uso não grava Erro.
-            throw new ProvedorIaIndisponivelException("Anthropic temporariamente indisponível; o agente não foi chamado.", ex);
+            throw new ProvedorIaIndisponivelException("Anthropic temporariamente indisponível; a IA não foi chamada.", ex);
         }
         using var response = enviada;
         var corpo = await response.Content.ReadAsStringAsync(ct);
@@ -65,7 +65,7 @@ public sealed class AnthropicMessagesClient(
         {
             // #3273 (R12): o provedor pode ser outro que a Anthropic (Fireworks) e ecoar a chave; sanitiza antes de cortar.
             var limpo = ClienteProvedorIa.Sanitizar(corpo, _opcoes.ChaveDoAgente ?? string.Empty);
-            logger.LogWarning("Anthropic retornou {StatusCode} para o agente de atendimento: {Erro}",
+            logger.LogWarning("Anthropic retornou {StatusCode} para a IA: {Erro}",
                 (int)response.StatusCode, limpo.Length > 500 ? limpo[..500] : limpo);
             throw new HttpRequestException($"Anthropic respondeu {(int)response.StatusCode}.", null, response.StatusCode);
         }
@@ -78,11 +78,7 @@ public sealed class AnthropicMessagesClient(
     }
 
     internal byte[] MontarCorpo(RequisicaoLlm requisicao) =>
-        MontarCorpo(requisicao, ModeloDe(requisicao.Modelo), TetoDeSaida(requisicao, _opcoes.MaxTokensAgente));
-
-    /// <summary>#3273: o teto configurado, ou o piso da requisição quando for maior (nova tentativa depois de <c>max_tokens</c>).</summary>
-    internal static int TetoDeSaida(RequisicaoLlm requisicao, int configurado) =>
-        Math.Max(configurado, requisicao.MaxTokensMinimo ?? 0);
+        MontarCorpo(requisicao, ModeloDe(requisicao.Modelo), _opcoes.MaxTokensAgente);
 
     /// <summary>#3064: o mesmo corpo para o cliente do <c>.env</c> e para o provedor da loja.</summary>
     internal static byte[] MontarCorpo(RequisicaoLlm requisicao, string modelo, int maxTokens)
@@ -93,27 +89,7 @@ public sealed class AnthropicMessagesClient(
             w.WriteStartObject();
             w.WriteString("model", modelo);
             w.WriteNumber("max_tokens", maxTokens);
-            if (string.IsNullOrEmpty(requisicao.SystemVolatil))
-            {
-                w.WriteString("system", requisicao.System);
-            }
-            else
-            {
-                // #2862: o breakpoint no bloco estável cobre ferramentas e system (vêm antes no prefixo). O bloco volátil fica depois.
-                w.WriteStartArray("system");
-                w.WriteStartObject();
-                w.WriteString("type", "text");
-                w.WriteString("text", requisicao.System);
-                w.WriteStartObject("cache_control");
-                w.WriteString("type", "ephemeral");
-                w.WriteEndObject();
-                w.WriteEndObject();
-                w.WriteStartObject();
-                w.WriteString("type", "text");
-                w.WriteString("text", requisicao.SystemVolatil);
-                w.WriteEndObject();
-                w.WriteEndArray();
-            }
+            w.WriteString("system", requisicao.System);
 
             w.WriteStartArray("messages");
             foreach (var mensagem in requisicao.Mensagens)
@@ -160,32 +136,12 @@ public sealed class AnthropicMessagesClient(
                 w.WriteString("text", texto.Texto);
                 w.WriteEndObject();
                 break;
-            case BlocoUsoFerramentaLlm uso:
-                w.WriteStartObject();
-                w.WriteString("type", "tool_use");
-                w.WriteString("id", uso.Id);
-                w.WriteString("name", uso.Nome);
-                w.WritePropertyName("input");
-                uso.Entrada.WriteTo(w);
-                w.WriteEndObject();
-                break;
-            case BlocoResultadoFerramentaLlm resultado:
-                w.WriteStartObject();
-                w.WriteString("type", "tool_result");
-                w.WriteString("tool_use_id", resultado.UsoFerramentaId);
-                w.WriteString("content", resultado.Conteudo);
-                if (resultado.EhErro) w.WriteBoolean("is_error", true);
-                w.WriteEndObject();
-                break;
-            case BlocoOpacoLlm opaco:
-                opaco.Bruto.WriteTo(w);
-                break;
             default:
                 throw new NotSupportedException($"Bloco não suportado: {bloco.GetType().Name}.");
         }
     }
 
-    /// <summary>S68 (#2597): o modelo pedido pelo turno (já na lista aprovada) ou o configurado.</summary>
+    /// <summary>O modelo da requisição ou, sem ele, o configurado.</summary>
     private string ModeloDe(string? pedido) => string.IsNullOrWhiteSpace(pedido) ? _opcoes.ModeloAgente : pedido;
 
     internal static RespostaLlm LerResposta(string corpo, string modeloPedido)

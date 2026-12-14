@@ -1,12 +1,11 @@
 import { useCallback, useState } from 'react'
 
 // Lado, modo e largura dos painéis do Balcão (#1806), lembrados por aparelho. Uma chave por
-// painel: o cardápio mora em `app/App.jsx` e o assistente na própria feature, e dois hooks
+// painel: o cardápio mora em `app/App.jsx` e os outros na própria feature, e dois hooks
 // gravando a mesma chave se pisariam (mesmo motivo de `hooks/useLarguras.js`).
 // Leitura e escrita dentro de try/catch: o navegador pode negar o acesso (modo privado, cota
 // cheia) ou não ter storage; a tela segue de pé com o padrão.
 export const CHAVE_CARDAPIO = 'cdb.painel.cardapio.v1'
-export const CHAVE_ASSISTENTE = 'cdb.painel.assistente.v1'
 
 const armazenamentoDe = (armazenamento) => (armazenamento === undefined ? globalThis.localStorage : armazenamento)
 

@@ -25,11 +25,10 @@ function Grupo({ rotulo, fila }) {
 // Rostos da fila do Atendimento no cartão: quem precisa de você e quem está com a IA. Nada aqui é link nem botão: o
 // cartão inteiro já leva ao Atendimento.
 export function RostosDaFila({ rostos }) {
-  if (!rostos || (!rostos.precisa.total && !rostos.ia.total && !rostos.leads)) return null
+  if (!rostos || (!rostos.precisa.total && !rostos.leads)) return null
   return (
     <div className={css.rostos} data-rostos="">
       <Grupo rotulo={rostos.rotulo} fila={rostos.precisa} />
-      <Grupo rotulo="Com a IA" fila={rostos.ia} />
       {rostos.leadsTexto && <span className={css.leads}>{rostos.leadsTexto}</span>}
     </div>
   )

@@ -57,7 +57,7 @@ const { estadoInicial } = await import('../src/aplicacao/reducer.js')
 const { CANAIS } = await import('../src/infra/catalogo.js')
 
 const AGORA = Date.parse('2026-11-03T21:30:00-03:00')
-const { filtros } = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
+const { filtros } = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } })
 const conversa = {
   id: 'c1', nome: 'Marina Souza', canal: 'WhatsApp', estado: 'Aberto', conta: 'cliente',
   cliente: { tags: [], notas: [], pedidos: 1 }, pedido: null, passagem: null,
@@ -68,7 +68,7 @@ const conversa = {
 function balcao({ estado, conversas = [], fonteApi = true }) {
   const valor = {
     conversas, visiveis: conversas, encerradasDoBalcao: [], bloqueadasDoBalcao: [], selecionadaId: null, filtros,
-    agora: AGORA, automaticoPausado: {}, aberta: true, horarioDaLoja: null, pagamentosNaoVistos: new Set(),
+    agora: AGORA, assumidas: {}, aberta: true, horarioDaLoja: null, pagamentosNaoVistos: new Set(),
     fonteApi, sincronizacao: { estado, mensagem: null, aviso: null }, sessao: { usuario: { id: 'u1', nome: 'Felipe' } },
   }
   const acoes = { mudarFiltro() {}, selecionar() {}, listarNaoEntregues: async () => [], reenviar: async () => {} }

@@ -1,13 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Atendimento;
-using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output;
-using EasyStock.Application.Ports.Output.Persistence;
-using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento;
-using EasyStock.Application.Services.Atendimento.Ferramentas;
 using EasyStock.Application.Services.Notifications.Orchestrators;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
@@ -36,7 +32,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
         Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
         var mp = Provedor(new());
         var estornos = new EstornosBrowserControlados(mp);
-        var llm = new LlmBrowserControlado();
         var mensagens = new ConcurrentQueue<string>();
         var cloud = Substitute.For<IWhatsAppCloudClient>();
         cloud.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(c =>
@@ -53,8 +48,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
             b.ConfigureTestServices(s =>
             {
                 s.AddSingleton(cloud);
-                s.AddSingleton<IAgenteLlmClient>(llm);
-                s.AddSingleton<IStartupFilter>(new ComandaBrowserBridge(mp, mensagens, estornos, llm));
+                s.AddSingleton<IStartupFilter>(new ComandaBrowserBridge(mp, mensagens, estornos));
             });
         });
         factory.UseKestrel(0);
@@ -96,13 +90,10 @@ public sealed partial class PedidoConversaConcorrenciaTests
     }
 
     private sealed record PagamentoBrowser(Guid PedidoId, decimal Valor, string? PagamentoExternoId = null);
-    private sealed record AgenteBrowser(Guid ConversaId);
-    private sealed record TurnoBrowser(Guid ConversaId, string Texto, string? RespostaControlada = null, bool RepetirUltimoTurno = false,
-        bool ConsultarAntesDaRespostaControlada = false);
     private sealed record EstornoBrowser(Guid PedidoId, string Situacao);
 
     private sealed class ComandaBrowserBridge(EasyStock.Application.Ports.Output.Pagamentos.IMercadoPagoClient mp,
-        ConcurrentQueue<string> mensagens, EstornosBrowserControlados estornos, LlmBrowserControlado llm,
+        ConcurrentQueue<string> mensagens, EstornosBrowserControlados estornos,
         ConcurrentQueue<MensagemCanalGoLive>? detalhes = null) : IStartupFilter
     {
         private int _pagamentoId = 800000;
@@ -192,23 +183,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
                     }
                     await context.Response.WriteAsJsonAsync(new { conciliado = true }); return;
                 }
-                if (context.Request.Method == "POST" && context.Request.Path == "/__comanda-teste/atendimento-automatico")
-                {
-                    var dados = (await context.Request.ReadFromJsonAsync<TurnoBrowser>())!;
-                    var resultados = llm.IniciarTurno(dados.RespostaControlada, dados.ConsultarAntesDaRespostaControlada);
-                    var db = context.RequestServices.GetRequiredService<EasyStockDbContext>();
-                    var conversa = await db.AtendimentoConversas.SingleAsync(c => c.EmpresaId == EmpresaId && c.Id == dados.ConversaId);
-                    if (!dados.RepetirUltimoTurno)
-                    {
-                        conversa.LiberarAutomatico(); conversa.RegistrarEntrada(DateTime.UtcNow);
-                        db.AtendimentoMensagens.Add(Mensagem.Entrada(EmpresaId, conversa.Id, DateTime.UtcNow,
-                            TipoConteudoMensagem.Texto, dados.Texto, $"wamid.fixture.in.{Guid.NewGuid():N}"));
-                    }
-                    await db.SaveChangesAsync();
-                    var resultado = await context.RequestServices.GetRequiredService<AgenteAtendimentoService>()
-                        .ProcessarTurnoAsync(EmpresaId, conversa.Id, DateTime.UtcNow);
-                    await context.Response.WriteAsJsonAsync(new { resultado, ferramentas = resultados.ToArray() }); return;
-                }
                 if (context.Request.Method == "POST" && context.Request.Path == "/__comanda-teste/pagamento")
                 {
                     var dados = (await context.Request.ReadFromJsonAsync<PagamentoBrowser>())!;
@@ -226,16 +200,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
                         .ExecuteAsync(new(dados.PedidoId, id, "approved", dados.Valor, "pix"));
                     await context.Response.WriteAsJsonAsync(new { resultado.Situacao, resultado.CobrancaId, resultado.StatusPedido,
                         resultado.Confirmado, pagamentoExternoId = id }); return;
-                }
-                if (context.Request.Method == "POST" && context.Request.Path == "/__comanda-teste/compartilhar-agente")
-                {
-                    var dados = (await context.Request.ReadFromJsonAsync<AgenteBrowser>())!;
-                    var conversa = await context.RequestServices.GetRequiredService<IConversaRepository>().ObterPorIdAsync(EmpresaId, dados.ConversaId);
-                    var resultado = await context.RequestServices.GetServices<IFerramentaAgente>().OfType<EnviarCardapioImagemFerramenta>().Single()
-                        .ExecutarAsync(new(EmpresaId, conversa!, DateTime.UtcNow), JsonSerializer.SerializeToElement(new { }));
-                    await context.RequestServices.GetRequiredService<IUnitOfWork>().CommitAsync();
-                    context.Response.ContentType = "application/json";
-                    await context.Response.WriteAsync(resultado); return;
                 }
                 context.Response.StatusCode = 404;
             });

@@ -54,6 +54,7 @@ public enum TipoEventoNotificacao
 
     // Avisos de status do pedido ao cliente pelo WhatsApp (S13). 42-45 seguem reservados pelo plano
     // (docs/plan/atendimento-whatsapp: avaliacao, reembolso, campanhas).
+    // #3745: 38 a 42, 83, 84 e 90 não têm mais quem os emita; ficam só para ler as linhas já gravadas.
     PedidoPagoConfirmado = 38,
     PedidoEmPreparo = 39,
     PedidoSaiuParaEntrega = 40,
@@ -65,7 +66,7 @@ public enum TipoEventoNotificacao
     CampanhaMarketing = 44,
     CampanhaLembreteEncerramento = 45,
 
-    // Atendimento por WhatsApp (S07): o agente passou a conversa para a dona.
+    // Atendimento por WhatsApp (S07): a conversa foi escalada para a dona.
     ConversaEscalada = 46,
 
     // Avaliacao de um toque (S26): pedido de avaliacao ao cliente 30 min apos a entrega.
@@ -111,7 +112,7 @@ public enum TipoEventoNotificacao
     AlertaOperacao = 91,
 
     // #2211: avisos da equipe sobre o atendimento, pelo WhatsApp da loja, para quem a dona inscreveu. Internos.
-    /// <summary>O atendimento automático passou a conversa para uma pessoa (dúvida, limite, falha ou pedido do cliente).</summary>
+    /// <summary>Conversa que pede uma pessoa da equipe: ajuda pedida, cliente bloqueado, desistência ou ocorrência.</summary>
     AvisoEquipeAtencaoAtendimento = 92,
 
     /// <summary>Pedido pago com o canhoto de produção anexado (modelo de anexo <c>canhoto</c>).</summary>

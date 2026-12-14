@@ -4,7 +4,7 @@ namespace EasyStock.Domain.Entities.Atendimento;
 
 /// <summary>
 /// Reclamação ligada a um pedido (S27, US-049, US-050, RN-35, RN-36). Entidade própria e enxuta: não
-/// reaproveita <c>AdminTicket</c> (suporte SaaS com SLA). Abre sozinha (avaliação negativa, agente) ou pela
+/// reaproveita <c>AdminTicket</c> (suporte SaaS com SLA). Abre sozinha (avaliação negativa) ou pela
 /// dona; só a dona resolve, com ou sem reembolso. Comida não volta: o reembolso devolve o dinheiro e o
 /// motivo fica gravado aqui e numa <c>ClienteNota</c>. O instante vem sempre por parâmetro.
 /// </summary>

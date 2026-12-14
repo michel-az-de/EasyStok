@@ -67,7 +67,7 @@ public sealed class ConversaVinculoClienteTests
     [Fact]
     public void ConferenciaDeVisitanteDoSite_SoNoSiteEmRevisaoSemCliente()
     {
-        // #3651: o mesmo predicado decide o portão do Assistente e a proteção do turno.
+        // #3651: o mesmo predicado decide o portão da conferência de visitante e a proteção da troca de cliente.
         var empresa = Guid.NewGuid();
         var site = Conversa.Abrir(empresa, "sessao-1", DateTime.UtcNow, "Visitante", canal: CanalConversa.ChatSite);
         site.ConferenciaDeVisitanteDoSite.Should().BeFalse("sem revisão pendente");
@@ -91,6 +91,6 @@ public sealed class ConversaVinculoClienteTests
 
         site.VinculoEmRevisao.Should().BeTrue();
         site.ClienteId.Should().BeNull();
-        site.ConferenciaDeVisitanteDoSite.Should().BeFalse("troca de cliente pelo console continua barrando o Assistente");
+        site.ConferenciaDeVisitanteDoSite.Should().BeFalse("troca de cliente pelo console continua barrando");
     }
 }

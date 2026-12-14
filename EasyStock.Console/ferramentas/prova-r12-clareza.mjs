@@ -1,16 +1,12 @@
 /* eslint-disable no-console */
-// Prova da clareza das telas (rodada 12, issue #16, áudio da Thatiane de
-// 26/09/2026). Importa as MESMAS funções que a tela usa e confere o texto que
-// responde cada dúvida dela:
+// Prova da clareza das telas. Importa as MESMAS funções que a tela usa e confere o texto:
 //
-//   - origem do "Passou para você" (quem passou, por quê, a que horas),
-//     igual no cartão do Balcão, na barra da conversa e no lembrete;
-//   - próximo passo depois que ela responde (encerrar x aguardar o cliente);
+//   - origem do "Passou para você" (por quê e a que horas), igual no cartão do Balcão,
+//     na barra da conversa e no lembrete;
+//   - próximo passo depois que a equipe responde (encerrar x aguardar o cliente);
 //   - resumo do dia dos entregues, que NÃO lança no caixa.
 //
 //   node ferramentas/prova-r12-clareza.mjs
-//
-// Mesmo gancho de resolução de `prova-contadores-canal.mjs`.
 
 process.env.TZ = 'America/Sao_Paulo'
 
@@ -33,7 +29,7 @@ registerHooks({
 const { origemDaPassagem } = await import('../src/dominio/passagem.js')
 const {
   MODOS, PAUSA_POR_ASSUMIR, modoDoAtendimento, proximoPassoDepoisDeResponder,
-} = await import('../src/dominio/automatico.js')
+} = await import('../src/dominio/atencao.js')
 const { lembretesAutomaticos } = await import('../src/dominio/lembrete.js')
 const { resumoDoDia, textoDoResumoDoDia } = await import('../src/dominio/resumoDoDia.js')
 const { CARDAPIO, INSTANTE_INICIAL } = await import('../src/infra/catalogo.js')
@@ -45,18 +41,18 @@ let passos = 0
 const ok = (texto) => { passos += 1; console.log(`ok ${passos} - ${texto}`) }
 
 // --- 1. Origem da passagem ---------------------------------------------------
-const passagem = { motivo: 'Restrição alimentar, o Assistente não responde isso', em: iso(0), assumida: false }
+const passagem = { motivo: 'Restrição alimentar, confira os ingredientes', em: iso(0), assumida: false }
 const origem = origemDaPassagem(passagem)
 assert.equal(origem.hora, '11:05')
-assert.match(origem.longo, /^O Assistente não soube responder e passou para você às 11:05\./)
-assert.match(origem.longo, /Motivo: restrição alimentar, o Assistente não responde isso\.$/)
-assert.equal(origem.curto, 'Assistente não soube responder (11:05): restrição alimentar, o Assistente não responde isso')
-ok('origem da passagem diz quem passou, a hora e o motivo')
+assert.match(origem.longo, /^A conversa passou para você às 11:05\./)
+assert.match(origem.longo, /Motivo: restrição alimentar, confira os ingredientes\.$/)
+assert.equal(origem.curto, 'Passou para você (11:05): restrição alimentar, confira os ingredientes')
+ok('origem da passagem diz a hora e o motivo')
 
 assert.equal(origemDaPassagem(null), null)
 const semHora = origemDaPassagem({ motivo: null, assumida: false })
 assert.equal(semHora.hora, null)
-assert.match(semHora.curto, /^Assistente não soube responder: o Assistente preferiu não responder sozinho$/)
+assert.match(semHora.curto, /^Passou para você: a conversa passou para a equipe$/)
 ok('passagem antiga, sem hora nem motivo, cai no texto padrão sem inventar hora')
 
 // --- 2. A barra da conversa conta a mesma origem ------------------------------
@@ -72,15 +68,9 @@ ok('barra "Passou para você" mostra a mesma origem do cartão')
 // --- 3. O lembrete também conta a origem --------------------------------------
 const lembrete = lembretesAutomaticos([beatriz], AGORA).find((l) => l.origem === 'passagem')
 assert.equal(lembrete.detalhe, origem.curto)
-ok('lembrete "Responder Beatriz" diz que veio do automático, com hora e motivo')
+ok('lembrete "Responder Beatriz" diz a origem, com hora e motivo')
 
-// --- 4. Automático ligado se explica -----------------------------------------
-const ligado = modoDoAtendimento({ ...beatriz, passagem: null }, false, false)
-assert.equal(ligado.chave, MODOS.LIGADO)
-assert.match(ligado.detalhe, /Assistente responde/)
-ok('automático ligado explica quem responde e como assumir')
-
-// --- 5. Próximo passo depois de ela responder ---------------------------------
+// --- 4. Próximo passo depois de ela responder ---------------------------------
 const respondeu = (extra) => ({
   ...beatriz,
   passagem: { ...passagem, assumida: true },
@@ -92,13 +82,13 @@ const respondeu = (extra) => ({
   ...extra,
 })
 assert.equal(proximoPassoDepoisDeResponder(beatriz, PAUSA_POR_ASSUMIR), null, 'cliente falou por último: nada a sugerir')
-assert.equal(proximoPassoDepoisDeResponder(respondeu(), false), null, 'automático ligado: não é ela quem conduz')
+assert.equal(proximoPassoDepoisDeResponder(respondeu(), false), null, 'conversa não assumida: não é ela quem conduz')
 const semPedido = proximoPassoDepoisDeResponder(respondeu(), PAUSA_POR_ASSUMIR)
 assert.equal(semPedido.chave, 'encerrar-ou-aguardar')
 assert.match(semPedido.texto, /Você respondeu\./)
 assert.match(semPedido.texto, /conclua a conversa/)
-assert.match(semPedido.texto, /devolva ao Assistente/)
-ok('sem pedido em andamento: sugere encerrar se acabou, ou devolver e aguardar o cliente')
+assert.match(semPedido.texto, /se ainda espera o cliente, aguarde/)
+ok('sem pedido em andamento: sugere encerrar se acabou, ou aguardar o cliente')
 
 const comPedido = proximoPassoDepoisDeResponder(respondeu({ pedido: { estado: 'preparo', itens: [] } }), true)
 assert.equal(comPedido.chave, 'aguardar')
@@ -111,7 +101,7 @@ const entregue = proximoPassoDepoisDeResponder(respondeu({ pedido: { estado: 'en
 assert.equal(entregue.chave, 'encerrar-ou-aguardar')
 ok('pedido entregue volta a sugerir encerrar')
 
-// --- 6. Resumo do dia dos entregues -------------------------------------------
+// --- 5. Resumo do dia dos entregues -------------------------------------------
 const pago = (valor, meio, pagaEm = iso(30)) => ({ id: `cob-${valor}-${meio}`, valor, valorPago: valor, meio, pagaEm })
 const conversas = [
   { id: 'a', nome: 'Ana Souza', pedido: { numero: '2026-0181', estado: 'entregue', itens: [{ sku: 'LAS-CLA', qtd: 1 }], cobranca: pago(85, 'pix') } },

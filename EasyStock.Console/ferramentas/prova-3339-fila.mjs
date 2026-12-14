@@ -2,11 +2,11 @@
 // Prova da issue #3339 (estresse do atendimento de 25/11, console). Regras de fila no domínio puro,
 // que valem na demonstração e em produção (mesmo `dominio/`, o ramo API só traduz o dado).
 //
-//   5a. R1C-03: balão automático de cobrança (regra `cobranca-*` na demonstração, `origemAutomatica`
-//       `sistema` na API) não conta como resposta ao cliente: "Mandei o pix" segue em "Diz que pagou".
+//   5a. R1C-03: balão automático de cobrança (regra `cobranca-*`, que só a demonstração informa) não conta
+//       como resposta ao cliente: "Mandei o pix" segue em "Diz que pagou".
 //   5b. R3R-01: Pix pago a menos ("Valor diferente") sobe na fila com o motivo próprio.
 //   5c. R2F-03: o motivo genérico "Pergunta fora do roteiro" não vence "Diz que pagou" nem devolução.
-//   6.  R1D-04: o prazo da reclamação e da devolução conta com o automático ligado, antes de Assumir.
+//   6.  R1D-04: o prazo da reclamação e da devolução conta antes de Assumir.
 //   7.  R2F-02: "não consigo abrir" sem "?" é pergunta sem resposta (palavra de impedimento).
 //
 //   node ferramentas/prova-3339-fila.mjs
@@ -24,7 +24,7 @@ registerHooks({
 })
 
 const { mensagensSemRespostaReal, MOTIVO_PERGUNTA_FORA_DO_ROTEIRO } = await import('../src/dominio/mensagem.js')
-const { motivoDePrecisar, respostaAtrasada, MINUTOS_DE_ESPERA } = await import('../src/dominio/automatico.js')
+const { motivoDePrecisar, respostaAtrasada, SLA_RESPOSTA_PADRAO } = await import('../src/dominio/atencao.js')
 
 const AGORA = Date.parse('2026-11-25T12:00:00-03:00')
 const minutosAtras = (m) => new Date(AGORA - m * 60000).toISOString()
@@ -67,7 +67,7 @@ const conversaSemPedido = (texto, minutos) => ({
   mensagens: [{ id: 'x1', dir: 'in', texto, em: minutosAtras(minutos) }],
 })
 
-const ATRASO = MINUTOS_DE_ESPERA + 60
+const ATRASO = SLA_RESPOSTA_PADRAO + 60
 
 // --- 5a. Link automático de cobrança não é resposta --------------------------
 
@@ -77,16 +77,15 @@ confere('5a demo: link automático com regra cobranca-pix não conta como respos
   assert.equal(motivoDePrecisar(c, AGORA, false)?.chave, 'diz-que-pagou')
 })
 
-// Revisão da PR: na API toda saída do autor Sistema vira `origemAutomatica: 'sistema'` (FAQ por gatilho, boas-vindas,
-// avisos de pedido, cobrança). A resposta não traz o que distingue a cobrança, então a API segue como antes: a
-// saída do Sistema conta como resposta. Separar a cobrança na API pede um campo no servidor (fica fora desta subida).
+// Na API, a saída do autor Sistema chega só com `automatica: true`, sem a regra que distingue a cobrança: ela segue
+// contando como resposta. Separar a cobrança na API pede um campo no servidor.
 confere('5a API: saída do Sistema sem regra segue contando como resposta (a API não distingue a cobrança)', () => {
-  const c = conversaComLinkAutomatico({ origemAutomatica: 'sistema' })
+  const c = conversaComLinkAutomatico()
   assert.equal(mensagensSemRespostaReal(c).length, 0)
 })
 
-confere('5a guarda: resposta automática do Assistente (origem agente) ainda conta como resposta', () => {
-  const c = conversaComLinkAutomatico({ origemAutomatica: 'agente', regra: 'captura' })
+confere('5a guarda: saída automática com regra que não é de cobrança ainda conta como resposta', () => {
+  const c = conversaComLinkAutomatico({ regra: 'captura' })
   assert.equal(mensagensSemRespostaReal(c).length, 0)
 })
 
@@ -132,33 +131,32 @@ confere('5c guarda: passagem com motivo específico (restrição) continua na fr
 
 // --- 6. Prazo da reclamação conta antes de Assumir ---------------------------
 
-confere('6: reclamação "quero meu dinheiro de volta" há 2 h, automático ligado: respostaAtrasada', () => {
+confere('6: reclamação "quero meu dinheiro de volta" há 2 h, sem responsável: respostaAtrasada', () => {
   const c = conversaSemPedido('Quero meu dinheiro de volta', ATRASO)
   assert.equal(respostaAtrasada(c, AGORA, false), true)
 })
 
-confere('6 guarda: agradecimento sem pergunta há 2 h, automático ligado: não estoura', () => {
+confere('6: agradecimento sem pergunta há 2 h estoura: toda fala pendente conta', () => {
   const c = conversaSemPedido('Obrigada, pode demorar, sem pressa', ATRASO)
-  assert.equal(respostaAtrasada(c, AGORA, false), false)
+  assert.equal(respostaAtrasada(c, AGORA, false), true)
 })
 
 // --- 7. Palavra de impedimento mantém a espera -------------------------------
 
-confere('7: "não consigo abrir o link" sem "?" há 2 h, automático ligado: fica em Precisa de você', () => {
+confere('7: "não consigo abrir o link" sem "?" há 2 h: fica em Precisa de você', () => {
   const c = conversaSemPedido('Não consigo abrir o link', ATRASO)
   assert.equal(respostaAtrasada(c, AGORA, false), true)
   assert.equal(motivoDePrecisar(c, AGORA, false)?.chave, 'esperando')
 })
 
-confere('7 guarda: "obrigada" sem pergunta nem impedimento não entra', () => {
+confere('7: "obrigada" sem pergunta nem impedimento também entra: toda fala pendente conta', () => {
   const c = conversaSemPedido('Obrigada', ATRASO)
-  assert.equal(motivoDePrecisar(c, AGORA, false), null)
+  assert.equal(motivoDePrecisar(c, AGORA, false)?.chave, 'esperando')
 })
 
-// Revisão da PR: a palavra de impedimento termina em limite de palavra, senão "abrem" e "verificar" entravam na fila.
-confere('7 guarda: "vocês não abrem domingo" e "não consigo verificar" não entram', () => {
+confere('7: "vocês não abrem domingo" e "não consigo verificar" também entram: toda fala pendente conta', () => {
   for (const fala of ['Vocês não abrem domingo', 'Não consigo verificar agora']) {
-    assert.equal(motivoDePrecisar(conversaSemPedido(fala, ATRASO), AGORA, false), null, fala)
+    assert.equal(motivoDePrecisar(conversaSemPedido(fala, ATRASO), AGORA, false)?.chave, 'esperando', fala)
   }
 })
 

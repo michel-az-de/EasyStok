@@ -1,4 +1,4 @@
-import { precisaDeVoce, respostaAtrasada, restricaoSemResposta } from './automatico'
+import { precisaDeVoce, respostaAtrasada, restricaoSemResposta } from './atencao'
 import { inicioDoPedidoAtivo } from './entrega'
 import { pedidoEncerrado } from './pedido'
 import { normalizarBuscaCadastro, termoBuscaCadastro, telefoneCadastro } from './cadastros'
@@ -14,8 +14,7 @@ const ROTULO_DO_FORMATO = {
 }
 
 // Prefixo em 600 diz quem escreveu por último sem abrir a conversa:
-// "Assistente:" quando foi automático, "Você:" quando o usuário enviou,
-// Nome confirmado ou "Equipe:" para outro autor humano, nada quando foi o cliente. Devolve `{ prefixo, corpo }` em vez de uma
+// "Você:" quando o usuário enviou, Nome confirmado ou "Equipe:" para outro autor humano, "Automática:" para fala do sistema, nada quando foi o cliente. Devolve `{ prefixo, corpo }` em vez de uma
 // string só porque só o prefixo é 600 (seção 1); quem monta o texto plano
 // (título, aria-label) faz `prefixo + corpo`.
 //
@@ -32,7 +31,7 @@ export function previaDaConversa(conversa, usuario = null) {
     && ultima.enviadaPorUsuarioId === conversa.assumidaPorUsuarioId
     ? conversa.assumidaPorNome : null
   const prefixo = ultima.dir === 'out'
-    ? (ultima.automatica ? 'Assistente: ' : deOutro ? `${nomeDaAutora || 'Equipe'}: ` : 'Você: ')
+    ? (ultima.automatica ? 'Automática: ' : deOutro ? `${nomeDaAutora || 'Equipe'}: ` : 'Você: ')
     : ''
   return { prefixo, corpo: ROTULO_DO_FORMATO[ultima.formato] ?? ultima.texto }
 }
@@ -69,7 +68,6 @@ const telefoneDaBusca = valor => {
   const digitos = String(valor ?? '').replace(/\D/g, '')
   return /^55\d{10,11}$/.test(digitos) ? digitos.slice(2) : digitos
 }
-
 
 const telefoneDoTermo = busca => {
   const numero = termoBuscaCadastro(busca)
@@ -128,16 +126,15 @@ export function combinaResponsavel(conversa, filtro, usuario) {
 const foraDoTopo = (conversa) => estaBloqueada(conversa) || conversa.estado === 'Encerrado'
 
 // Lista principal do Balcão: nunca traz bloqueado nem encerrado (grupo próprio
-// no fim de "Todas"), respeita canal e busca sempre, e a aba "Precisa de você"
-// some com quem o automático ainda vai responder sozinho.
+// no fim de "Todas"), respeita canal e busca sempre.
 export function conversasDoBalcao(
-  conversas, filtros, agora, automaticoPausado = {}, aberta = true, janelas = [], expediente = null, usuario = null,
+  conversas, filtros, agora, assumidas = {}, aberta = true, janelas = [], expediente = null, usuario = null,
 ) {
   const base = conversas.filter((c) =>
     !foraDoTopo(c) && combinaCanal(c, filtros.canais) && combinaBusca(c, filtros.busca)
     && combinaResponsavel(c, filtros.responsavel, usuario))
   if (filtros.aba !== 'precisa') return base
-  return base.filter((c) => precisaDeVoce(c, agora, automaticoPausado[c.id] ?? false, aberta, janelas, expediente))
+  return base.filter((c) => precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente))
 }
 
 // Os dois grupos recolhidos do fim de "Todas" (seção 1): mesma busca e mesmo
@@ -164,14 +161,14 @@ export const contarAbertasDoBalcao = (conversas, filtros, usuario = null) =>
 // lista de cima (nem encerrada nem bloqueada) e, dentro disso, quantas
 // precisam de você. Ignora busca e canal ligado de propósito: ligar um canal
 // ou digitar na busca não pode mudar o número dos outros canais.
-export function contarPorCanal(conversas, canais, agora, automaticoPausado = {}, aberta = true, janelas = [], expediente = null) {
+export function contarPorCanal(conversas, canais, agora, assumidas = {}, aberta = true, janelas = [], expediente = null) {
   return (canais ?? []).map((canal) => {
     const abertas = conversas.filter((c) => c.canal === canal.nome && !foraDoTopo(c))
     return {
       nome: canal.nome,
       abertas: abertas.length,
       precisam: abertas
-        .filter((c) => precisaDeVoce(c, agora, automaticoPausado[c.id] ?? false, aberta, janelas, expediente)).length,
+        .filter((c) => precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).length,
     }
   })
 }
@@ -185,18 +182,18 @@ export function contarPorCanal(conversas, canais, agora, automaticoPausado = {},
 // #3436: acima dele, a conversa que precisa de você com a restrição alimentar nas falas ainda sem
 // resposta: risco à saúde passa na frente de atraso. Respondida, ela volta à regra do #1427.
 export function ordenarBalcao(conversas, agora, {
-  ordenacao = 'urgencia', automaticoPausado = {}, janelas = [], aberta = true, expediente = null, aba = null,
+  ordenacao = 'urgencia', assumidas = {}, janelas = [], aberta = true, expediente = null, aba = null,
 } = {}) {
   // Uma conta por conversa, não uma por comparação do sort: com expediente, o
   // SLA anda pelo horário da loja.
   const atrasadas = new Set(conversas
-    .filter((c) => respostaAtrasada(c, agora, automaticoPausado[c.id] ?? false, expediente)).map((c) => c.id))
+    .filter((c) => respostaAtrasada(c, agora, assumidas[c.id] ?? false, expediente)).map((c) => c.id))
   const atrasada = (c) => atrasadas.has(c.id)
   const restritas = new Set(conversas.filter((c) => restricaoSemResposta(c)
-    && precisaDeVoce(c, agora, automaticoPausado[c.id] ?? false, aberta, janelas, expediente)).map((c) => c.id))
+    && precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).map((c) => c.id))
   const restrita = (c) => restritas.has(c.id)
   const ordenada = ordenarSemSla([...conversas], agora, {
-    ordenacao, automaticoPausado, janelas, aberta, expediente, atrasada, restrita,
+    ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita,
   })
   if (aba !== 'precisa' || ordenacao === 'urgencia') return ordenada
   return [
@@ -206,7 +203,7 @@ export function ordenarBalcao(conversas, agora, {
   ]
 }
 
-function ordenarSemSla(lista, agora, { ordenacao, automaticoPausado, janelas, aberta, expediente, atrasada, restrita }) {
+function ordenarSemSla(lista, agora, { ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita }) {
   if (ordenacao === 'recentes') {
     return lista.sort((a, b) => new Date(b.ultimaEm).getTime() - new Date(a.ultimaEm).getTime())
   }
@@ -221,7 +218,7 @@ function ordenarSemSla(lista, agora, { ordenacao, automaticoPausado, janelas, ab
   // Padrão "Urgência": restrição alimentar sem resposta (#3436), SLA de resposta estourado (#1427),
   // depois quem precisa dela, e dentro de cada grupo quem espera há mais tempo sobe.
   const prioridades = new Map(lista.map((c) => [c.id, restrita(c) ? 3 : atrasada(c) ? 2
-    : precisaDeVoce(c, agora, automaticoPausado[c.id] ?? false, aberta, janelas, expediente) ? 1 : 0]))
+    : precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente) ? 1 : 0]))
   return lista.sort((a, b) => {
     const prioridadeA = prioridades.get(a.id)
     const prioridadeB = prioridades.get(b.id)
@@ -234,20 +231,16 @@ function ordenarSemSla(lista, agora, { ordenacao, automaticoPausado, janelas, ab
 // e mesma ordem, inclusive o SLA estourado no topo), com o canal e o responsável ligados; ignora a aba exibida e a busca,
 // porque Ctrl+Enter vai à próxima que precisa dela e não à que a atendente estava procurando.
 export function proximaDaFila(conversas, atualId, filtros, agora, {
-  automaticoPausado = {}, aberta = true, janelas = [], expediente = null, usuario = null,
+  assumidas = {}, aberta = true, janelas = [], expediente = null, usuario = null,
 } = {}) {
   const fila = conversasDoBalcao(
-    conversas, { ...filtros, aba: 'precisa', busca: '' }, agora, automaticoPausado, aberta, janelas, expediente, usuario,
+    conversas, { ...filtros, aba: 'precisa', busca: '' }, agora, assumidas, aberta, janelas, expediente, usuario,
   )
   const ordenada = ordenarBalcao(fila, agora, {
-    ordenacao: filtros.ordenacao, automaticoPausado, janelas, aberta, expediente, aba: 'precisa',
+    ordenacao: filtros.ordenacao, assumidas, janelas, aberta, expediente, aba: 'precisa',
   })
   return ordenada.find((c) => c.id !== atualId)?.id ?? null
 }
-
-// Só é cliente da casa quem já recebeu alguma coisa. Confirmar endereço cria
-// cadastro, não cria histórico, e a ficha não pode dizer o contrário.
-export const jaComprou = (cliente) => cliente.pedidos > 0 && Boolean(cliente.desde)
 
 // --- Bloqueio de cadastro (RN-14) -------------------------------------------
 // O bloqueio é do cadastro, nunca de uma conversa só: vale ao mesmo tempo em

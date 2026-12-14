@@ -6,8 +6,7 @@ namespace EasyStock.Application.UseCases.Atendimento.Avisos;
 public sealed record ConfirmacaoEncomendaResult(Guid PedidoId, DateTime? ConfirmadoPeloClienteEm, bool Mudou);
 
 /// <summary>
-/// Marca ou desfaz a confirmação da encomenda pelo cliente (#2096). Quem marca é a equipe (botão "Cliente confirmou") ou o
-/// agente, quando o cliente confirma na conversa. Encomenda confirmada sai do aviso "sem confirmação" da vigia.
+/// Marca ou desfaz a confirmação da encomenda pelo cliente (#2096). Quem marca é a equipe (botão "Cliente confirmou"). Encomenda confirmada sai do aviso "sem confirmação" da vigia.
 /// Pedido de outra empresa responde como inexistente.
 /// </summary>
 public sealed class ConfirmarEncomendaPeloClienteUseCase(
@@ -15,7 +14,7 @@ public sealed class ConfirmarEncomendaPeloClienteUseCase(
     IUnitOfWork unitOfWork,
     TimeProvider relogio)
 {
-    /// <param name="clienteId">Quando vem do agente: só pedido deste cliente (o id do pedido vem do LLM).</param>
+    /// <param name="clienteId">Quando informado, só pedido deste cliente.</param>
     public Task<ConfirmacaoEncomendaResult?> ConfirmarAsync(
         Guid empresaId, Guid pedidoId, CancellationToken ct = default, Guid? clienteId = null) =>
         AplicarAsync(empresaId, pedidoId, confirmar: true, clienteId, ct);

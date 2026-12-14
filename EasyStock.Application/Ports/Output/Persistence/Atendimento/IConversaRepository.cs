@@ -82,8 +82,8 @@ public interface IConversaRepository
     Task<Guid?> TravarParaPedidoAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 
     /// <summary>
-    /// Situacao gravada no banco, sem tracking (nulo se a conversa nao existe). O turno do agente rele
-    /// antes de enviar: a dona pode ter assumido enquanto o LLM respondia (#1288).
+    /// Situacao gravada no banco, sem tracking (nulo se a conversa nao existe). Quem envia rele
+    /// antes: a dona pode ter assumido enquanto isso (#1288).
     /// </summary>
     Task<SituacaoConversa?> ObterSituacaoAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 
@@ -95,9 +95,6 @@ public interface IConversaRepository
     /// para a entrada depois do encerramento voltar ao atendimento que ainda tem pedido em andamento.
     /// </summary>
     Task<Conversa?> ObterUltimaEncerradaPorContatoAsync(Guid empresaId, CanalConversa canal, string contatoIdExterno, CancellationToken ct = default);
-
-    /// <summary>#2285: respostas do agente (saída, autor Agente) na conversa desde <paramref name="desde"/>; base do anti-loop.</summary>
-    Task<int> ContarRespostasDoAgenteDesdeAsync(Guid empresaId, Guid conversaId, DateTime desde, CancellationToken ct = default);
 
     Task<ConversaComMensagens?> ObterComMensagensAsync(Guid empresaId, Guid id, int ultimasN, CancellationToken ct = default);
 

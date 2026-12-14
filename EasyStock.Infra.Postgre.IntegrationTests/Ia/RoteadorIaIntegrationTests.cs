@@ -133,7 +133,7 @@ public class RoteadorIaIntegrationTests(PostgreSqlDatabaseFixture fixture) : ICl
     public async Task GastoDoMesSegueOMesDeBrasiliaNasTresUltimasHorasDoMes()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
-        // #3295 (R6): o mês da cota em US$ é o de Brasília, o mesmo da cota de tokens. 01/12 01:30 UTC ainda é 30/11 22:30 lá.
+        // #3295 (R6): o mês da cota em US$ é o de Brasília. 01/12 01:30 UTC ainda é 30/11 22:30 lá.
         var empresa = Guid.NewGuid();
         var (provedor, padrao, _) = await SemearLojaAsync(empresa, 10m);
         await using var sp = Provedor();
@@ -147,7 +147,7 @@ public class RoteadorIaIntegrationTests(PostgreSqlDatabaseFixture fixture) : ICl
                      (new DateTime(2026, 12, 1, 3, 30, 0, DateTimeKind.Utc), 4m),
                  })
             await registro.RegistrarAsync(ChamadaIa.Registrar(empresa, provedor, padrao, "deepseek-flash", FinalidadeIa.Atendimento,
-                null, 100, 20, 0, 0, custo, 10, DesfechoChamadaIa.Ok, instante));
+                100, 20, 0, 0, custo, 10, DesfechoChamadaIa.Ok, instante));
 
         var rotas = sp.GetRequiredService<IRotasIa>();
         // Último milissegundo de 30/11 em Brasília (02:59:59.999 UTC de 01/12): ainda novembro. Entram 1 + 2 + 8 (a desse
@@ -215,7 +215,7 @@ public class RoteadorIaIntegrationTests(PostgreSqlDatabaseFixture fixture) : ICl
         await using var sp = Provedor();
         await Roteador(sp, empresa, HttpFalso()).EnviarAsync(Requisicao(empresa));
         await sp.GetRequiredService<IRegistroChamadaIa>().RegistrarAsync(ChamadaIa.Registrar(empresa, null, null,
-            "claude-sonnet-5", FinalidadeIa.Atendimento, null, 100, 20, 0, 0, 5m, 10, DesfechoChamadaIa.Ok, Agora.UtcDateTime));
+            "claude-sonnet-5", FinalidadeIa.Atendimento, 100, 20, 0, 0, 5m, 10, DesfechoChamadaIa.Ok, Agora.UtcDateTime));
 
         (await sp.GetRequiredService<IRotasIa>().GastoDoMesAsync(empresa, provedor, Agora.UtcDateTime)).Should().Be(0.75m);
     }

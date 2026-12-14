@@ -14,7 +14,7 @@ assert.match(readFileSync(resolve(import.meta.dirname, '../src/main.jsx'), 'utf8
 
 const pessoas = ['Ana Paula', 'Bruno Lima'].map((nome, i) => ({ id: `cli-${i}`, revisao: 1, nome, telefone: `+551199999000${i}`, email: '', ativo: true, orderCount: i }))
 const bolo = { id: 'bolo', nome: 'Bolo de pote', precoCentavos: 1200, estoqueAtual: 20, disponivel: true, linha: 'paraServir' }
-const conversaDe = (p) => ({ id: `conv-${p.id}`, contatoNome: p.nome, contatoIdExterno: p.telefone.slice(1), clienteId: p.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
+const conversaDe = (p) => ({ id: `conv-${p.id}`, contatoNome: p.nome, contatoIdExterno: p.telefone.slice(1), clienteId: p.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Assumida', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
 
 const browser = await chromium.launch({ headless: true })
 const erros = []

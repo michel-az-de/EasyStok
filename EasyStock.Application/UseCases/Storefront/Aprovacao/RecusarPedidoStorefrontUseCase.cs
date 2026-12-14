@@ -162,7 +162,7 @@ public sealed class RecusarPedidoStorefrontUseCase(
             await efeitos.AplicarAsync(pedido, $"recusado_baba: {motivoCanonical}", input.UsuarioId, innerCt);
             await RegistrarDevolucaoAFazerAsync(pedido, estornadas, input, agora, innerCt);
 
-            // 8. Outbox: o evento de status que a esteira (log, automações, avisos) já consome.
+            // 8. Outbox: o evento de status que a esteira (log, avisos) já consome.
             await publicadorEventos.PublicarAsync(
                 empresaId: pedido.EmpresaId,
                 tipoEvento: "pedido.mudou_status",

@@ -49,17 +49,10 @@ export const GRUPOS_DE_AVISOS = [
     ],
   },
   {
-    id: 'ia', titulo: 'Assistente',
-    avisos: [
-      ligado('reclamacaoCliente', 'O Assistente percebeu reclamação do cliente'),
-      ligado('suspeitaAtendimento', 'O Assistente percebeu algo suspeito na conversa'),
-    ],
-  },
-  {
     // #2211: saem pelo WhatsApp da loja só para quem está inscrito em "Quem recebe no WhatsApp".
     id: 'equipe', titulo: 'WhatsApp da equipe',
     avisos: [
-      ligado('equipeAtencao', 'Atendimento precisa de atenção', 'Quando o Assistente tem dúvida ou chama uma pessoa.'),
+      ligado('equipeAtencao', 'Atendimento precisa de atenção'),
       // #3539: só o pedido gerado pela equipe avisa no registro; os outros, quando a via da cozinha nasce ou na quitação.
       ligado('equipePedido', 'Avisos de pedido',
         'Pedido gerado pela equipe na conversa ou em Novo pedido: avisa no registro, com o link da cozinha, mesmo aguardando pagamento, e quando é pago. '

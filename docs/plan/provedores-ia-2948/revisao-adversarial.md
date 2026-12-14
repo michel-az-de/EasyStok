@@ -6,7 +6,7 @@ Três revisores independentes, somente leitura, contra o master `6c93bfe0a`: pre
 
 | # | Achado | Evidência | Correção |
 |---|---|---|---|
-| B1 | A tabela `uso_ia` já existe: é o agregado mensal `UsoIa` (Ano, Mes, TotalGeracoes, TotalTokens), gravado a cada turno | `Domain/Entities/UsoIa.cs`, `UsoIaConfiguration.cs:7,18`, `AgenteAtendimentoService.cs:371-393`, ADR-0066:45 | Nova tabela `chamada_ia`. Definir uma fonte única de soma (hoje são `TurnoAgente` e `UsoIa`) |
+| B1 | A tabela `uso_ia` já existe: é o agregado mensal `UsoIa` (Ano, Mes, TotalGeracoes, TotalTokens), gravado a cada turno | `Domain/Entities/UsoIa.cs`, `UsoIaConfiguration.cs:7,18`, `AgenteAtendimentoService.cs:371-393` | Nova tabela `chamada_ia`. Definir uma fonte única de soma (hoje são `TurnoAgente` e `UsoIa`) |
 | B2 | `Ia = 6` colide com `Mapas = 6` | `CategoriaIntegracao.cs:26` | `Ia = 7` |
 | B3 | `IAgenteLlmClient.Disponivel` é global, sem loja, e é lido em 12 pontos | `IAgenteLlmClient.cs:17`, `PortoesDoAssistente.cs:138`, `ConversaChatSiteService.cs:80`, `AssistenteDoCardapioUseCase.cs:44,71`, `AssistenteDonaUseCase.cs:68`, `ObterFluxoAssistenteUseCase.cs:42` e outros | `DisponivelAsync(empresaId, ct)`. Listar os 12 pontos na S2 |
 | B4 | SSRF: a `base_url` editável faz a API enviar a chave para qualquer host, inclusive a rede interna da VPS | Nenhuma validação de destino no código. O corpo do erro vai ao log (`AnthropicMessagesClient.cs:66-68`) | Só https na porta 443, sem redirect, bloqueio de IP privado e de metadata no `ConnectCallback`, `url_saldo` no mesmo host. Lista de hosts permitidos (Anthropic, DeepSeek, Fireworks); qualquer outro só por SuperAdmin |

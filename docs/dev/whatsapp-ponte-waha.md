@@ -115,7 +115,7 @@ scripts/deploy/waha-deploy.sh status
 ```
 
 No log da API, procure `Ponte WAHA`: sessão fora do ar, conta conectada a outro número e restrições do WhatsApp. Com a
-sessão fora do ar as mensagens continuam chegando no celular; só o atendimento automático para.
+sessão fora do ar as mensagens continuam chegando no celular; só não entram no Balcão.
 
 ## Desligar e voltar para a Meta
 

@@ -100,7 +100,7 @@ public static class WebhookWhatsAppParser
                 {
                     midiaId = GetString(media, "id");
                     midiaMime = GetString(media, "mime_type");
-                    // Legenda de imagem, documento e vídeo: o agente e o console leem junto do marcador.
+                    // Legenda de imagem, documento e vídeo: o console lê junto do marcador.
                     texto = GetString(media, "caption");
                 }
                 break;

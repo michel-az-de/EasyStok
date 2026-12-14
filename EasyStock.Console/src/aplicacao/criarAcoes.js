@@ -2,12 +2,11 @@ import { podeAlterarMeio } from '../dominio/cobranca'
 import { totalDoPedido } from '../dominio/pedido'
 import { proximoId, proximoNumeroPedido } from '../infra/numeracao'
 import { emitirCobranca } from '../infra/provedoresDeCobranca'
-import { tocarAmostra } from '../infra/som'
 import * as acao from './acoes'
 import { demonstracao } from '../infra/demonstracao'
 import { criarAcoesDaTela } from './acoes/locais'
 
-// As ações do lado do navegador. As que o modo API também usa (filtro, rascunho, comanda em rascunho, som,
+// As ações do lado do navegador. As que o modo API também usa (filtro, rascunho, comanda em rascunho,
 // modal de encerramento...) ficam aqui; as que só a demonstração usa (esteira, Pix, entregas simuladas...)
 // vêm de `src/demonstracao/`, que o build de produção não carrega. Ver `infra/demonstracao.js`.
 export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotificacaoDoNavegador, guardarRascunhoJa }) {
@@ -32,8 +31,6 @@ export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotifica
     },
     removerItem: (id, chave) => despachar({ tipo: acao.REMOVER_ITEM, id, chave }),
     fecharAlerta: (alertaId) => despachar({ tipo: acao.FECHAR_ALERTA, alertaId }),
-    trocarModoAgente: (modo) => despachar({ tipo: acao.TROCAR_MODO_AGENTE, modo }),
-    limparAgente: () => despachar({ tipo: acao.AGENTE_LIMPOU }),
     // numeroPedido vem de uma série própria (infra/repositorioConversas.js),
     // separada do contador de mensagem/nota/alerta: só entra no pedido
     // quando a conversa ainda não tem um (o reducer ignora o valor se já
@@ -85,10 +82,6 @@ export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotifica
       tipo: acao.FORCAR_ENCAIXE, id, janela, faixa, motivo,
       agora: agoraRef.current, mensagemId: proximoId('sis'),
     }),
-    alternarSom: (ligado) => despachar({ tipo: acao.ALTERNAR_SOM, ligado }),
-    // Amostra sob demanda (US-010): não muda estado, só toca. Passa pela
-    // camada de ações porque features não importa infra direto.
-    ouvirAmostraDeSom: (evento) => tocarAmostra(evento),
     // Rodada 5 · passo zero da direção visual (seção 8). `ui.encerrando`
     // abre a modal de encerramento (seção 5) de qualquer lugar: cabeçalho
     // da conversa, menu do pedido e barra do Pedido.

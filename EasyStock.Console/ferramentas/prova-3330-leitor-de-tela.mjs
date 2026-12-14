@@ -46,7 +46,7 @@ async function abrir(opcoes = {}, { indice = 2, altura = 900 } = {}) {
   const pagina = await contexto.newPage()
   await pagina.goto(`${origem}/#/m/atendimento/balcao`, { waitUntil: 'networkidle', timeout: 120_000 })
   await pagina.waitForSelector('[class*=contextoLinha]', { timeout: 30_000 })
-  // A 3ª conversa da demonstração é atendida pelo Assistente: tem "Assumir conversa".
+  // A 3ª conversa da demonstração não tem responsável: tem "Assumir conversa".
   await pagina.locator('[class*=contextoLinha]').nth(indice).click()
   await pagina.waitForSelector('[role=log]', { timeout: 10_000 })
   await pagina.waitForTimeout(1200)
@@ -131,7 +131,7 @@ const areaDoFio = (pagina) => pagina.locator('[role=log]').locator('xpath=..')
 
 // --- c. área de rolagem do fio: Tab, papel, nome, foco visível e rolagem por teclado --------------------------------------
 {
-  const { contexto, pagina } = await abrir({}, { altura: 560 })
+  const { contexto, pagina } = await abrir({}, { altura: 560, indice: 0 })
   const area = areaDoFio(pagina)
   const dados = await area.evaluate((no) => ({
     tabindex: no.getAttribute('tabindex'), nome: (no.getAttribute('aria-label') ?? '').trim(),

@@ -4,7 +4,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using EasyStock.Api.Services;
 using EasyStock.Application.Ports.Output;
-using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
@@ -70,7 +69,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
     {
         var mp = Provedor(new());
         var estornos = new EstornosBrowserControlados(mp);
-        var llm = new LlmBrowserControlado();
         var mensagens = new ConcurrentQueue<string>();
         var detalhes = new ConcurrentQueue<MensagemCanalGoLive>();
         var cloud = Substitute.For<IWhatsAppCloudClient>();
@@ -94,8 +92,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
                 s.AddAuthentication(o => { o.DefaultAuthenticateScheme = GoLiveAuthHandler.SchemeName; o.DefaultChallengeScheme = GoLiveAuthHandler.SchemeName; })
                     .AddScheme<AuthenticationSchemeOptions, GoLiveAuthHandler>(GoLiveAuthHandler.SchemeName, _ => { });
                 s.AddSingleton(cloud);
-                s.AddSingleton<IAgenteLlmClient>(llm);
-                s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter>(new ComandaBrowserBridge(mp, mensagens, estornos, llm, detalhes));
+                s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter>(new ComandaBrowserBridge(mp, mensagens, estornos, detalhes));
             });
         });
     }
