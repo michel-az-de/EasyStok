@@ -7,6 +7,7 @@ using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Lookup;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.CancelarPedido;
+using EasyStock.Application.UseCases.ObterCaixaDia;
 using EasyStock.Application.UseCases.RegistrarEntradaEstoque;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
@@ -471,6 +472,54 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         (await StatusDoPedido(s)).Should().Be("preparando", "o primeiro passo valeu; o segundo falhou na baixa");
         (await StatusDoPedido(s with { PedidoId = seguinteId })).Should().Be("preparando", "o pedido seguinte segue o seu caminho");
         (await Saldo(s)).Should().Be(10m, "a baixa que falhou no meio não vai ao banco com o pedido seguinte");
+    }
+
+    // pwa-mobile-1 (#3754): o pedido do console, com frete e desconto, entregue e cancelado pelo aparelho. O estorno abate
+    // exatamente o valor da Venda (só os pratos), não o total do pedido, e o caixa do dia do cancelamento zera.
+    [SkippableFact]
+    public async Task PedidoDoConsoleComFreteEDesconto_CanceladoPeloAparelho_EstornoAbateOValorDaVenda()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var pedido = await db.Pedidos.SingleAsync(p => p.Id == s.PedidoId);
+            db.Set<PedidoItem>().Add(new PedidoItem
+            {
+                Id = Guid.NewGuid(), PedidoId = pedido.Id, Nome = $"{PedidoItem.PrefixoDoFrete}Centro", Quantidade = 1m,
+                PrecoUnitario = 8m, Subtotal = 8m, CriadoEm = DateTime.UtcNow
+            });
+            pedido.AplicarDescontoPrimeiroPedido(60m, 10m, "primeiro");
+            await db.SaveChangesAsync();
+        }
+        await using var provider = BuildProductionProvider();
+        await AbastecerAsync(provider, s, 10m);
+
+        await EcoarDoAparelho(provider, s, "entregue");
+        var hoje = HorarioBrasil.DataOperacional(DateTime.UtcNow);
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(60m, "a Venda leva só os pratos");
+
+        await EcoarDoAparelho(provider, s, "cancelado");
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(s.EmpresaId);
+        var venda = await leitura.Set<Venda>().SingleAsync();
+        var estornadas = await leitura.Set<MovimentacaoEstoque>()
+            .Where(m => m.VendaId == venda.Id && m.Tipo == TipoMovimentacaoEstoque.Saida && m.EstornadaEm != null).ToListAsync();
+        estornadas.Should().NotBeEmpty();
+        estornadas.Sum(m => m.ValorTotal!.Valor).Should().Be(venda.ValorTotal.Valor);
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m);
+    }
+
+    private async Task<decimal> TotalVendasDoDia(ServiceProvider provider, Semente s, DateOnly dia)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(s.EmpresaId);
+        var caixa = await scope.ServiceProvider.GetRequiredService<ObterCaixaDiaUseCase>()
+            .ExecuteAsync(new ObterCaixaDiaQuery(s.EmpresaId, dia));
+        return caixa.TotalVendas;
     }
 
     private Task AbastecerAsync(ServiceProvider provider, Semente s, decimal quantidade) =>
