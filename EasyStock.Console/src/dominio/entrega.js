@@ -1,7 +1,7 @@
 // Extensão .js: este arquivo é alcançado por agente.js, que o Node carrega
 // direto (ferramentas/avaliar-agente.mjs), e o ESM do Node não resolve
 // caminho sem extensão.
-import { horaMono, noDiaDaLojaAs } from './formato.js'
+import { horaMono, noDiaDaLojaAs, partesNoFuso } from './formato.js'
 import { itemPorSku } from './cardapio.js'
 
 export const janelaPorId = (janelas, id) => janelas.find((j) => j.id === id) ?? null
@@ -294,7 +294,8 @@ export const TODOS_OS_DIAS = DIAS_DA_SEMANA.map((d) => d.valor)
 // `ajustarRespiroMinimo` é o único lugar que aplica esse piso.
 export const RESPIRO_MINIMO_RN22 = 40
 
-export const diaDaSemanaDe = (agora) => new Date(agora).getDay()
+// Dia da semana da loja (Brasília), não o do aparelho: perto da meia-noite os dois divergem.
+export const diaDaSemanaDe = (agora) => partesNoFuso(agora).diaDaSemana
 
 // "11:30" (formato do <input type="time">) -> 690 minutos desde 0h. Parser
 // único: quem lê hora de formulário passa por aqui, ninguém escreve regex

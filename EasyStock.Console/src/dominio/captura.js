@@ -19,6 +19,7 @@
 // cadastro nasce, a conta continua `lead`).
 
 import { mascaraCep, mascaraTelefone, moeda } from './formato'
+import { primeiroNome } from './mensagem.js'
 import { disponivelHoje, oferecivelPeloAutomatico } from './cardapio'
 
 export const CAMPOS = { NOME: 'nome', TELEFONE: 'telefone', ENDERECO: 'endereco', PEDIDO: 'pedido' }
@@ -178,7 +179,7 @@ export const cadastroCompleto = (conversa) => {
   return Boolean(cliente.captado?.nome && (cliente.telefone || cliente.telefoneCanal) && cliente.endereco)
 }
 
-const primeiro = (nome) => String(nome ?? '').split(' ')[0] || 'você'
+const primeiro = (nome) => primeiroNome(nome) || 'você'
 
 const PERGUNTAS = {
   [CAMPOS.NOME]: () => 'Pra eu já deixar seu cadastro pronto: como você se chama?',
