@@ -214,7 +214,7 @@ public class ContaReceberDoPedidoComBaixaTests
 
         c.Conta.Pendente.Should().Be(30m);
         c.Conta.Parcelas.Single().EfiTxid.Should().BeNull();
-        c.Eventos.Should().Contain(e => e.TipoEvento == TipoEventoContaFinanceira.PixLimpado && e.Descricao.Contains("cr-qr-100"));
+        c.Eventos.Should().Contain(e => e.TipoEvento == TipoEventoContaFinanceira.PixLimpado && e.Descricao!.Contains("cr-qr-100"));
         Received.InOrder(() =>
         {
             uow.CommitAsync();
