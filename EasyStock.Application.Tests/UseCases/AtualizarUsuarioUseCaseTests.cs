@@ -97,6 +97,24 @@ public class AtualizarUsuarioUseCaseTests
     }
 
     [Fact]
+    public async Task Admin_DaEmpresaB_Altera_QuemTemVinculoAtivoNaBEInativoNaA()
+    {
+        // #3761 (seguranca-3), caso inverso: a guarda exige vinculo ATIVO com a empresa do token, e aqui ele existe.
+        var empresaA = Guid.NewGuid();
+        var empresaB = Guid.NewGuid();
+        var alvoId = Guid.NewGuid();
+        var alvo = UsuarioDaEmpresa(alvoId, empresaA);
+        alvo.Empresas.Single().Ativo = false;
+        alvo.Empresas.Add(new UsuarioEmpresa { Id = Guid.NewGuid(), UsuarioId = alvoId, EmpresaId = empresaB, Ativo = true, CriadoEm = DateTime.UtcNow });
+        _repo.GetByIdAsync(alvoId).Returns(alvo);
+        ComoAdmin(empresaB);
+
+        await CriarUseCase().ExecuteAsync(new AtualizarUsuarioCommand(alvoId, "Nome Pela B", null));
+
+        await _repo.Received(1).UpdateAsync(Arg.Is<Usuario>(u => u.Nome == "Nome Pela B"));
+    }
+
+    [Fact]
     public async Task SuperAdmin_Altera_Usuario_DeQualquerTenant()
     {
         var alvoId = Guid.NewGuid();
