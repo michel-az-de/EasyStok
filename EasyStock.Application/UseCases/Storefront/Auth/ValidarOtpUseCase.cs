@@ -162,7 +162,8 @@ public sealed class ValidarOtpUseCase(
                     "Novo cliente storefront criado: empresaId={EmpresaId} clienteId={ClienteId} telefone={Telefone}",
                     empresaId, cliente.Id, telefoneMascarado);
             }
-            if (cliente.EmpresaId != empresaId)
+            // #3756: bloqueado ou desativado não ganha sessão, com a mesma resposta do código inválido.
+            if (cliente.EmpresaId != empresaId || cliente.Bloqueado || !cliente.Ativo)
                 throw new OtpInvalidoException();
             cliente.RegistrarAcessoStorefront(timeProvider);
             if (!clienteNovo)
@@ -179,6 +180,7 @@ public sealed class ValidarOtpUseCase(
                 fingerprint: fingerprint);
 
             await clienteSessionRepository.AddAsync(session, token);
+
             await unitOfWork.CommitAsync();
 
             logger.LogInformation(

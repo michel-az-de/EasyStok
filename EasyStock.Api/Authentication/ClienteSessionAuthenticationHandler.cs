@@ -64,6 +64,15 @@ public class ClienteSessionAuthenticationHandler(
             return AuthenticateResult.Fail("Fingerprint de sessão inválido.");
         }
 
+        // seguranca-sessao-3 (#3756): bloqueio do cliente e loja inativa derrubam a sessão já emitida (sem revogar: reversível).
+        if (!await sessionRepo.ClienteELojaAtivosAsync(session.EmpresaId, session.ClienteId, Context.RequestAborted))
+        {
+            Logger.LogWarning(
+                "Sessão recusada: cliente bloqueado/inexistente ou loja inativa. sessionId={SessionId} clienteId={ClienteId}",
+                session.Id, session.ClienteId);
+            return AuthenticateResult.Fail("Cliente bloqueado ou loja inativa.");
+        }
+
         var claims = new[]
         {
             new Claim("sid", session.Id.ToString()),

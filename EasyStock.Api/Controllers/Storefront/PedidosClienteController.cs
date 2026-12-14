@@ -62,7 +62,8 @@ public sealed class PedidosClienteController(
             });
 
         var session = await clienteSessionRepository.GetByIdAsync(sessionId.Value, ct);
-        if (session is null || !session.EstaValida(timeProvider))
+        if (session is null || !session.EstaValida(timeProvider)
+            || !await clienteSessionRepository.ClienteELojaAtivosAsync(session.EmpresaId, session.ClienteId, ct)) // seguranca-sessao-3 (#3756)
             return Unauthorized(new ProblemDetails
             {
                 Status = StatusCodes.Status401Unauthorized,
@@ -155,7 +156,8 @@ public sealed class PedidosClienteController(
             });
 
         var session = await clienteSessionRepository.GetByIdAsync(sessionId.Value, ct);
-        if (session is null || !session.EstaValida(timeProvider))
+        if (session is null || !session.EstaValida(timeProvider)
+            || !await clienteSessionRepository.ClienteELojaAtivosAsync(session.EmpresaId, session.ClienteId, ct)) // seguranca-sessao-3 (#3756)
             return Unauthorized(new ProblemDetails
             {
                 Status = StatusCodes.Status401Unauthorized,
@@ -241,7 +243,8 @@ public sealed class PedidosClienteController(
                     });
 
                 var session = await clienteSessionRepository.GetByIdAsync(sessionId.Value, ct);
-                if (session is null || !session.EstaValida(timeProvider))
+                if (session is null || !session.EstaValida(timeProvider)
+                    || !await clienteSessionRepository.ClienteELojaAtivosAsync(session.EmpresaId, session.ClienteId, ct)) // seguranca-sessao-3 (#3756)
                     return Unauthorized(new ProblemDetails
                     {
                         Status = StatusCodes.Status401Unauthorized,
