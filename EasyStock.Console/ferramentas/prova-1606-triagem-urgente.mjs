@@ -1,8 +1,8 @@
 /* eslint-disable no-console */
 // Prova da issue #1606: estorno, restrição alimentar, insistência sobre o
 // pedido e "paguei" com cobrança aberta sobem para "Precisa de você" na hora,
-// com o motivo escrito, mesmo com o automático ligado e sem "?" no fim.
-// Importa as MESMAS funções que o Balcão usa (dominio/automatico.js):
+// com o motivo escrito, mesmo com a conversa sem responsável e sem "?" no fim.
+// Importa as MESMAS funções que o Balcão usa (dominio/atencao.js):
 //
 //   node ferramentas/prova-1606-triagem-urgente.mjs
 //
@@ -26,7 +26,7 @@ registerHooks({
   },
 })
 
-const { motivoDePrecisar, precisaDeVoce } = await import('../src/dominio/automatico.js')
+const { motivoDePrecisar, precisaDeVoce } = await import('../src/dominio/atencao.js')
 
 let passou = 0
 const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + descricao) }
@@ -40,7 +40,7 @@ const conversa = (mensagens, extra = {}) => ({
 })
 const cobrancaAberta = { valor: 106, criadaEm: AGORA - 10 * 60000, expiraEm: AGORA + 20 * 60000 }
 const cobrancaPaga = { ...cobrancaAberta, pagaEm: AGORA - 5 * 60000, valorPago: 106 }
-// Automático LIGADO (pausado = false) é o caso que escapava: nada aqui passou do SLA de 5 min.
+// Conversa sem responsável (pausado = false) é o caso que escapava: nada aqui passou do SLA de 5 min.
 const motivo = (c) => motivoDePrecisar(c, AGORA, false)
 
 confere('estorno pedido sem "?" sobe na hora com motivo próprio', () => {
@@ -94,7 +94,7 @@ confere('cliente que insiste sobre pedido em andamento sobe na hora', () => {
 assert.match(m.texto, /pedido 0187\b/)
 })
 
-confere('uma pergunta só sobre o pedido ainda é do automático (espera o SLA)', () => {
+confere('uma pergunta só sobre o pedido ainda espera o SLA (conversa sem responsável)', () => {
   const c = conversa([cliente('Quanto tempo falta?', 1)],
     { pedido: { numero: '2026-0181', estado: 'em-entrega', cobranca: cobrancaPaga } })
   assert.equal(precisaDeVoce(c, AGORA, false), false)
@@ -127,7 +127,7 @@ confere('conversa encerrada não sobe', () => {
 
 confere('passagem gravada continua mandando no motivo', () => {
   const m = motivo(conversa([cliente('Pode devolver o valor.', 1)],
-    { passagem: { assumida: false, motivo: 'Motivo do agente' } }))
+    { passagem: { assumida: false, motivo: 'Motivo da passagem' } }))
   assert.equal(m?.chave, 'passagem')
 })
 

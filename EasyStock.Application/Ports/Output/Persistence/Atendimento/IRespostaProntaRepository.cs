@@ -1,5 +1,4 @@
 using EasyStock.Domain.Entities.Atendimento;
-using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Ports.Output.Persistence.Atendimento;
 
@@ -15,15 +14,4 @@ public interface IRespostaProntaRepository
 
     /// <summary>Atalho (já normalizado) em uso por outra resposta da empresa, arquivada ou não.</summary>
     Task<bool> ExisteAtalhoAsync(Guid empresaId, string atalho, Guid? excetoId, CancellationToken ct = default);
-}
-
-/// <summary>Mensagens automáticas por gatilho (S42): uma regra por gatilho e empresa.</summary>
-public interface IRegraAutomaticaRepository
-{
-    Task AddAsync(RegraAutomatica regra, CancellationToken ct = default);
-
-    /// <summary>Rastreado.</summary>
-    Task<RegraAutomatica?> ObterPorGatilhoAsync(Guid empresaId, GatilhoAutomacao gatilho, CancellationToken ct = default);
-
-    Task<IReadOnlyList<RegraAutomatica>> ListarAsync(Guid empresaId, CancellationToken ct = default);
 }

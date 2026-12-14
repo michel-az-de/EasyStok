@@ -32,7 +32,6 @@ public static class ConfiguracaoInicial
     public const string DadosDaLoja = "dados-da-loja";
     public const string Atendimento = "atendimento";
     public const string Respostas = "respostas";
-    public const string Agente = "agente";
     public const string Producao = "producao";
     public const string Estoque = "estoque";
     public const string Entregadores = "entregadores";
@@ -54,7 +53,6 @@ public static class ConfiguracaoInicial
         (DadosDaLoja, ParteDaConfiguracaoInicial.Ajustes),
         (Atendimento, ParteDaConfiguracaoInicial.Ajustes),
         (Respostas, ParteDaConfiguracaoInicial.Ajustes),
-        (Agente, ParteDaConfiguracaoInicial.Ajustes),
         (Producao, ParteDaConfiguracaoInicial.Ajustes),
         (Estoque, ParteDaConfiguracaoInicial.Ajustes),
         (Entregadores, ParteDaConfiguracaoInicial.Ajustes),

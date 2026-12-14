@@ -38,7 +38,7 @@ export const editarItem = (id, dados) => chamarApi(ITEM(id), { metodo: 'PUT', co
 export const definirVisivel = (id, visivel) =>
   chamarApi(`${ITEM(id)}/visivel`, { metodo: 'POST', corpo: { visivel } })
 
-// M1.2 (#1482): tirar arquiva (≠ ocultar do site); validar libera o item novo para o agente.
+// M1.2 (#1482): tirar arquiva (≠ ocultar do site); validar libera o item novo para a venda.
 export const definirArquivado = (id, arquivado) =>
   chamarApi(`${ITEM(id)}/arquivar`, { metodo: 'POST', corpo: { arquivado } })
 export const validarItem = (id) => chamarApi(`${ITEM(id)}/validar`, { metodo: 'POST' })

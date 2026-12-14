@@ -3,10 +3,10 @@
 // E-2185-estado-acao.md). Parte sem navegador: regra de domínio, reducer e ações do modo API com o HTTP
 // controlado na fronteira. Cada conferência leva o id do achado (Fxx = Axx do relatório F, Exx = Axx do E).
 //
-//   F2   enviar cardápio, Assistente ou despedida não apaga o que ela estava digitando
+//   F2   enviar cardápio ou despedida não apaga o que ela estava digitando
 //   F23  letras digitadas durante o "assumir" ficam no campo depois do envio
 //   F12/E09  uma regra só de assumir antes de qualquer envio humano, no caminho do envio
-//   F13  "Usar no rascunho" anexa ao que já estava escrito
+//   F13  juntar texto pronto ao rascunho anexa ao que já estava escrito
 //   F3   pedido aguardando aprovação não aparece como "Pago" e conta em "Precisa de você"
 //   F4   cliente com duas conversas: bloqueio, nome e notas valem nas duas
 //   E05  cadastro bloqueado: "Cobrar" nasce desabilitado com o motivo
@@ -54,10 +54,9 @@ const { reducer } = await import('../src/aplicacao/reducer.js')
 const { estadoInicial } = await import('../src/aplicacao/reducer/estadoInicial.js')
 const { comApi } = await import('../src/aplicacao/acoesApi.js')
 const { CANAIS } = await import('../src/infra/catalogo.js')
-const { PAUSA_POR_ASSUMIR, PAUSA_POR_OUTRO, precisaDeVoce, motivoDePrecisar } = await import('../src/dominio/automatico.js')
+const { PAUSA_POR_ASSUMIR, PAUSA_POR_OUTRO, precisaDeVoce, motivoDePrecisar } = await import('../src/dominio/atencao.js')
 const { acoesDaConversa } = await import('../src/dominio/acoesDaConversa.js')
 const { resumoDoModo } = await import('../src/dominio/resumoDoModo.js')
-const { executarAcaoDoAssistente, ACOES_DO_ASSISTENTE } = await import('../src/dominio/acoesDoAssistente.js')
 const { juntarAoRascunho, restoDoEnvio } = await import('../src/dominio/rascunho.js').catch(() => ({}))
 const { marcaDoPedido } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
 const { pendenciaAntesDeCobrar } = await import('../src/dominio/resumoPedido.js')
@@ -86,15 +85,14 @@ const confere = async (descricao, fn) => {
   }
 }
 
-const WHATSAPP = CANAIS.find((c) => c.nome === 'WhatsApp')
 const conversa = (extra = {}) => ({ id: 'c1', nome: 'Maria Souza', canal: 'WhatsApp', estado: 'Aberto', mensagens: [], cliente: { notas: [] }, ...extra })
 const estadoCom = (conversas, extra = {}) => ({
-  ...estadoInicial({ conversas, catalogo: { canais: CANAIS }, regras: [], modoAgente: 'simulado' }), ...extra,
+  ...estadoInicial({ conversas, catalogo: { canais: CANAIS } }), ...extra,
 })
 const AGORA = Date.parse('2026-11-02T15:00:00Z')
 
 // --- F2: o texto digitado sobrevive ao envio de outra mensagem ------------------------------------
-await confere('F2. enviar outro texto (cardápio, Assistente, despedida) não apaga o rascunho digitado', () => {
+await confere('F2. enviar outro texto (cardápio, despedida) não apaga o rascunho digitado', () => {
   const partida = { ...estadoCom([conversa()]), rascunhos: { c1: 'Bom dia, Maria, tudo bem?' } }
   const enviou = reducer(partida, { tipo: acao.ENVIAR_MENSAGEM, id: 'c1', texto: 'Cardápio de hoje: https://x.test/c', mensagemId: 'm1', agora: AGORA })
   assert.equal(enviou.rascunhos.c1, 'Bom dia, Maria, tudo bem?')
@@ -106,11 +104,6 @@ await confere('F2. enviar o próprio rascunho continua limpando o campo', () => 
   const enviou = reducer(partida, { tipo: acao.ENVIAR_MENSAGEM, id: 'c1', texto: 'Bom dia, Maria', mensagemId: 'm1', agora: AGORA })
   assert.equal(enviou.rascunhos.c1, '')
   assert.equal(enviou.escritasDeFora.c1, 1)
-})
-await confere('F2. mensagem automática da demonstração também não apaga o rascunho', () => {
-  const partida = { ...estadoCom([conversa()]), rascunhos: { c1: 'Rascunho meu' } }
-  const enviou = reducer(partida, { tipo: acao.ENVIAR_MENSAGEM, id: 'c1', texto: 'Aviso do sistema', mensagemId: 'm1', agora: AGORA, automatica: true })
-  assert.equal(enviou.rascunhos.c1, 'Rascunho meu')
 })
 
 // --- F23: o que ela digita enquanto o servidor assume não se perde ---------------------------------
@@ -129,21 +122,18 @@ await confere('F13. juntarAoRascunho anexa depois do que já estava escrito, com
   assert.equal(juntarAoRascunho(undefined, 'Resposta pronta'), 'Resposta pronta')
   assert.equal(juntarAoRascunho('   ', 'Resposta pronta'), 'Resposta pronta')
 })
-await confere('F13. a ação "rascunho" do Assistente não apaga o que ela escreveu', async () => {
-  const chamadas = []
-  await executarAcaoDoAssistente(
-    { tipo: ACOES_DO_ASSISTENTE.RASCUNHO, texto: 'Confirmo para as 12h.' }, { id: 'c1', nome: 'Maria' },
-    { rascunhoAtual: () => 'Oi Maria,', definirRascunho: (id, texto) => chamadas.push([id, texto]) },
-  )
-  assert.deepEqual(chamadas, [['c1', 'Oi Maria, Confirmo para as 12h.']])
-})
 
 // --- F12 / E09: assumir antes de qualquer envio humano, no caminho do envio ----------------------------
 await confere('F12. a conta de "assumir antes de enviar" vem da mesma função da barra', () => {
-  const dados = (c, pausado, extra = {}) => acoesDaConversa({ conversa: c, canal: WHATSAPP, pausado, ...extra }).assumirAntesDeEnviar
-  assert.equal(dados(conversa(), false), true, 'Assistente respondendo')
+  const dados = (c, pausado, extra = {}) => acoesDaConversa({ conversa: c, pausado, ...extra }).assumirAntesDeEnviar
+  assert.equal(dados(conversa(), false), true, 'ninguém assumiu')
   assert.equal(dados(conversa(), PAUSA_POR_ASSUMIR), false, 'já é dela')
   assert.equal(dados(conversa({ responsavel: 'Ana' }), PAUSA_POR_OUTRO), true, 'conversa de colega')
+  const naFila = conversa({ situacaoApi: 'Assumida', assumidaPorUsuarioId: null })
+  assert.equal(dados(naFila, true), true, 'na fila, sem responsável')
+  assert.equal(dados({ ...naFila, passagem: { motivo: 'x', em: null, assumida: false, origem: 'fila' } }, true), true, 'na fila, com a passagem à vista')
+  assert.equal(dados({ ...naFila, assumidaPorUsuarioId: 'u1' }, PAUSA_POR_ASSUMIR), false, 'assumida por ela')
+  assert.equal(dados(naFila, true, { bloqueada: true }), false, 'na fila, bloqueada')
   assert.equal(dados(conversa({ estado: 'Encerrado' }), false), false, 'concluída')
   assert.equal(dados(conversa(), false, { bloqueada: true }), false, 'bloqueada')
 })
@@ -168,13 +158,13 @@ function rede({ assumir = 'ok', demora = 0 } = {}) {
 }
 function montar(pausado, extraConversa = {}) {
   const despachados = []
-  const estadoRef = { current: estadoCom([conversa(extraConversa)], { automaticoPausado: { c1: pausado } }) }
+  const estadoRef = { current: estadoCom([conversa(extraConversa)], { assumidas: { c1: pausado } }) }
   const api = comApi({}, { despachar: (a) => despachados.push(a), agoraRef: { current: AGORA }, estadoRef })
   return { api, despachados, estadoRef }
 }
 const FOTO = 'data:image/png;base64,iVBORw0KGgo='
 
-await confere('F12. texto com o Assistente atendendo: assume e só então envia', async () => {
+await confere('F12. texto com ninguém à frente da conversa: assume e só então envia', async () => {
   const chamadas = rede()
   const { api } = montar(false)
   assert.equal(await api.enviar('c1', 'Segue o cardápio'), true)
@@ -247,7 +237,7 @@ await confere('F12. trocar para pagar na entrega não fala com o cliente: não a
   assert.equal(chamadas.includes('POST assumir'), false)
   assert.equal(chamadas.length > 0, true, 'a troca foi ao servidor')
 })
-await confere('F12. modelo aprovado com o Assistente atendendo assume antes; sem assumir, não sai', async () => {
+await confere('F12. modelo aprovado com a conversa por assumir assume antes; sem assumir, não sai', async () => {
   const MODELO = { nome: 'retomada', idioma: 'pt_BR', parametros: [] }
   let chamadas = rede()
   let { api } = montar(false)

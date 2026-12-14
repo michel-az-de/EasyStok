@@ -79,7 +79,7 @@ public class SugerirCadastroConversaUseCaseTests
     public async Task ProvedorDesligadoNaoInventaSugestao()
     {
         _llm.Disponivel.Returns(false); _llm.DisponivelAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(false);
-        await Criar().Invoking(c => c.ExecuteAsync(new(_empresa, _conversa.Id))).Should().ThrowAsync<AssistenteDonaIndisponivelException>();
+        await Criar().Invoking(c => c.ExecuteAsync(new(_empresa, _conversa.Id))).Should().ThrowAsync<SugestaoCadastroIndisponivelException>();
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class SugerirCadastroConversaUseCaseTests
     {
         _llm.EnviarAsync(Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>()).Returns(new RespostaLlm(RespostaLlm.StopToolUse,
             [new BlocoUsoFerramentaLlm("fora", "criar_pedido", JsonSerializer.SerializeToElement(new { }))], 1, 1));
-        await Criar().Invoking(c => c.ExecuteAsync(new(_empresa, _conversa.Id))).Should().ThrowAsync<AssistenteDonaIndisponivelException>();
+        await Criar().Invoking(c => c.ExecuteAsync(new(_empresa, _conversa.Id))).Should().ThrowAsync<SugestaoCadastroIndisponivelException>();
         await _conversas.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
     }
 

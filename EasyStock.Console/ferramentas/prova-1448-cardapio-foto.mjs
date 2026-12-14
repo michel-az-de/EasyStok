@@ -134,7 +134,7 @@ const ROTA = '/api/public/cardapio/fotos/e/s/i/angulo.webp'
   const agoraRef = { current: AGORA }
   const locais = criarAcoes({
     despachar, agoraRef, estadoRef, pendentes: { current: [] },
-    consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {},
+    pedirNotificacaoDoNavegador: async () => {},
   })
   const api = comApi(locais, { despachar, agoraRef, estadoRef })
 

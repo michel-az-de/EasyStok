@@ -38,7 +38,7 @@ public static class AgenteLlmServiceCollectionExtensions
             client.DefaultRequestHeaders.UserAgent.ParseAdd("EasyStok/1.0 (+https://easystok.online)");
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
-        services.AddEasyStockIntegrationResilience(); // #2177: o agente passa pelo disjuntor da Anthropic
+        services.AddEasyStockIntegrationResilience(); // #2177: a chamada passa pelo disjuntor da Anthropic
         services.AddHttpClient<AnthropicMessagesClient>((sp, client) =>
         {
             var opts = sp.GetRequiredService<IOptions<AnthropicAgenteOptions>>().Value;

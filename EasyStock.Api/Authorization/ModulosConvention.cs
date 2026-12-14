@@ -111,9 +111,9 @@ public sealed class ModulosConvention : IApplicationModelConvention
             "AtendimentoSecoesCardapio", "Storefront.TenantVitrineCardapio");
         Associar(Modulo.Producao, "Producao", "ProdutoComposicao", "Lotes", "ItemEstoque", "Movimentacao",
             "EstoqueDesacertos", "ListasCompras", "EtiquetaTemplates", "EtiquetasPdf", "AtendimentoProducao", "AtendimentoProducaoPesquisa");
-        Associar(Modulo.Atendimento, "AtendimentoAtendentes", "AtendimentoCaderno", "AtendimentoAssistente",
+        Associar(Modulo.Atendimento, "AtendimentoAtendentes", "AtendimentoIa",
             "AtendimentoAvisos", "AtendimentoComanda", "AtendimentoComandasCliente", "AtendimentoConfiguracao", "AtendimentoConsentimentos", "AtendimentoConversas",
-            "AtendimentoAutomacoes", "AtendimentoEsteira", "AtendimentoExpediente", "AtendimentoMensagensProgramadas",
+            "AtendimentoEsteira", "AtendimentoExpediente", "AtendimentoMensagensProgramadas",
             "AtendimentoLembretes", "AtendimentoModelosLocais", "AtendimentoRespostasProntas","Clientes", "ClientesFoto", "ClientesFrete", "ClientesViagem", "ClientesCrm", "ClienteInteresses",
             "Ocorrencias", "Pedidos", "PedidosCobranca", "PedidosResumo", "PedidoReciboCliente");
         Associar(Modulo.Atendimento, "AtendimentoVinculoCliente");

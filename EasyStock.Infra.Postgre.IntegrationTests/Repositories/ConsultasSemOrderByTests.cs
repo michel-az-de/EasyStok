@@ -12,7 +12,6 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
-using EasyStock.Infra.Postgre.Repositories.Atendimento;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 
@@ -37,16 +36,6 @@ public sealed class ConsultasSemOrderByTests(PostgreSqlDatabaseFixture fixture)
     }
 
     private void Disponivel() => Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");
-
-    [SkippableFact]
-    public async Task Soma_de_turnos_do_agente_nao_dispara_First_sem_OrderBy()
-    {
-        Disponivel(); var empresa = Guid.NewGuid();
-        await using var db = Contexto(empresa);
-        var agora = DateTime.UtcNow;
-        var act = () => new TurnoAgenteRepository(db).SomarAsync(empresa, agora.AddDays(-1), agora);
-        await act.Should().NotThrowAsync();
-    }
 
     [SkippableFact]
     public async Task Resumo_do_dia_nao_dispara_First_sem_OrderBy()

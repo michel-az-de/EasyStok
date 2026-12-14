@@ -191,7 +191,7 @@
 }
 
 /* Gaveta da fila automática do pagamento (RN-27, FilaCanhotos.jsx, decisão 31
-   item 4): NÃO é modal, nunca trava a tela. Painel fixo com o contador e um
+item 4): NÃO é modal, nunca trava a tela. Painel fixo com o contador e um
    "Imprimir" que dispara na hora — dez pagamentos seguidos empilham no
    contador, nunca em dez modais. */
 .gavetaCanhoto {

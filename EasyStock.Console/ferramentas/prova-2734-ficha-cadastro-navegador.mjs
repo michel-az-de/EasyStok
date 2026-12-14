@@ -30,7 +30,7 @@ function Cadastro(){const [aberto,mostrar]=useState(true);const [rascunhos,guard
 const lead=cena==='lead';
 const conversa={id:'conversa',clienteId:lead?null:'${ID}',cadastroId:lead?null:'${ID}',nome:'Marina',canal:'WhatsApp',estado:'Aberto',conta:lead?'lead':'cliente',
 cliente:{tags:[],notas:[],pedidos:0,pontos:0,telefone:'(11) 90000-0000',endereco:'Rua de teste, 100'},pedido:null,mensagens:[]};
-const estado={fonteApi:true,conversas:[conversa],historico:[],agora:Date.now(),automaticoPausado:{},fidelidade:{recompensas:[],sorteios:[],resgatesPorCadastro:{},config:{}}};
+const estado={fonteApi:true,conversas:[conversa],historico:[],agora:Date.now(),assumidas:{},fidelidade:{recompensas:[],sorteios:[],resgatesPorCadastro:{},config:{}}};
 const acoes={salvarNota:async()=>false,editarDadoCliente:async()=>false,carregarClienteDaConversa:async()=>true};
 return <ContextoAcessoModulos.Provider value={{acoes:{},permite:(modulo)=>busca.get('acesso')!=='nao'||modulo!=='cadastros'}}>
 <ContextoRascunhosDosAjustes.Provider value={{rascunhos,definir:(c,v)=>guardar(e=>{const d={...e};if(v===null)delete d[c];else d[c]=v;return d}),...gravacoes}}>

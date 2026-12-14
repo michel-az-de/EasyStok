@@ -1,5 +1,3 @@
-using EasyStock.Application.Events.Atendimento;
-using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
@@ -13,7 +11,7 @@ namespace EasyStock.Application.UseCases.Atendimento.Inbox;
 /// reabrir. Encerra sem despedida: fora da janela o texto livre nem sairia. Cross-tenant: o host lista com bypass de RLS e encerra uma a uma, cada uma num escopo com o tenant dela.
 /// </summary>
 public sealed class EncerrarConversasVencidasUseCase(
-    IConversaRepository conversas, IUnitOfWork unitOfWork, TimeProvider relogio, IPublicadorEventoIntegracao? publicador = null)
+    IConversaRepository conversas, IUnitOfWork unitOfWork, TimeProvider relogio)
 {
     public const int LotePadrao = 200;
     public const int HorasSemMensagem = 24;
@@ -38,9 +36,6 @@ public sealed class EncerrarConversasVencidasUseCase(
             await conversas.AddMensagemAsync(
                 Mensagem.Saida(item.EmpresaId, conversa.Id, AutorMensagem.Sistema, agora, TipoConteudoMensagem.Texto, TextoNota), token);
             conversa.Encerrar(agora);
-            if (publicador is not null)
-                await publicador.PublicarAsync(item.EmpresaId, ConversaEncerradaEvent.TipoEvento, "Conversa", conversa.Id,
-                    new ConversaEncerradaEvent(conversa.Id, conversa.ClienteId, DespedidaNoConsole: true), ct: token);
             await unitOfWork.CommitAsync();
             return true;
         }, ct);

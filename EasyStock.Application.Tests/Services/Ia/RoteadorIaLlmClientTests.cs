@@ -112,7 +112,7 @@ public class RoteadorIaLlmClientTests
     }
 
     [Fact]
-    public async Task FalhaAoLerAFlagSegueNoEnvSemDerrubarOTurno()
+    public async Task FalhaAoLerAFlagSegueNoEnvSemDerrubarAChamada()
     {
         _flags.ListarAtivasAsync(Empresa, Arg.Any<CancellationToken>())
             .Returns<Task<IReadOnlyList<string>>>(_ => throw new TimeoutException("banco lento"));
@@ -179,64 +179,47 @@ public class RoteadorIaLlmClientTests
         _gravadas.Should().ContainSingle().Which.CustoUsd.Should().Be(0.42m);
     }
 
-    [Theory]
-    [InlineData(false, "0.21")] // segunda, 11h UTC: fora do pico
-    [InlineData(true, "0.42")] // terça, 07h UTC: pico
-    public async Task RespostaDaLojaVoltaComOMesmoCustoQueFoiGravadoNaLinha(bool noPico, string custo)
-    {
-        // #3365 (D2): o custo nasce na chamada, uma vez; o turno soma o que a resposta traz e não recalcula.
-        if (noPico) _relogio.SetUtcNow(new DateTimeOffset(2026, 11, 24, 7, 0, 0, TimeSpan.Zero));
-        var esperado = decimal.Parse(custo, System.Globalization.CultureInfo.InvariantCulture);
-
-        var resposta = await Roteador().EnviarAsync(Requisicao());
-
-        resposta.CustoUsd.Should().Be(esperado);
-        _gravadas.Should().ContainSingle().Which.CustoUsd.Should().Be(resposta.CustoUsd);
-        resposta.Modelo.Should().Be("deepseek-flash", "só o custo muda na resposta");
-    }
-
     [Fact]
-    public async Task CustoDevolvidoSaiArredondadoEmSeisCasasComoALinha()
+    public async Task CustoDaLinhaSaiArredondadoEmSeisCasas()
     {
-        // 7 tokens de saída × 1,20 / 1M × 0,5 (fora do pico) = 0,0000042: a linha guarda 0,000004 e o turno soma o mesmo valor.
+        // 7 tokens de saída × 1,20 / 1M × 0,5 (fora do pico) = 0,0000042: a linha guarda 0,000004.
         _provedores.EnviarAsync(Arg.Any<DestinoIa>(), Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
             .Returns(new RespostaLlm("end_turn", [], 0, 7, 0, "deepseek-flash"));
 
-        var resposta = await Roteador().EnviarAsync(Requisicao());
+        await Roteador().EnviarAsync(Requisicao());
 
-        resposta.CustoUsd.Should().Be(0.000004m);
         _gravadas.Should().ContainSingle().Which.CustoUsd.Should().Be(0.000004m);
     }
 
     [Fact]
     public async Task EscritaDeCacheFicaForaDoCustoDaLoja()
     {
-        // O preço do banco não tem campo para a escrita de cache; a cota em US$ já era assim e o turno passa a seguir a mesma conta.
+        // O preço do banco não tem campo para a escrita de cache; a cota em US$ segue a mesma conta.
         _provedores.EnviarAsync(Arg.Any<DestinoIa>(), Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
             .Returns(new RespostaLlm("end_turn", [new BlocoTextoLlm("ok")], 1_000_000, 100_000, 0, "deepseek-flash", 500_000));
 
-        var resposta = await Roteador().EnviarAsync(Requisicao());
+        await Roteador().EnviarAsync(Requisicao());
 
-        resposta.CustoUsd.Should().Be(0.21m);
         _gravadas.Should().ContainSingle().Which.CustoUsd.Should().Be(0.21m);
     }
 
     [Fact]
-    public async Task FalhaAoGravarNaoAnulaOCustoDevolvidoAoTurno()
+    public async Task FalhaAoGravarNaoDerrubaAResposta()
     {
         _registro.RegistrarAsync(Arg.Any<ChamadaIa>(), Arg.Any<CancellationToken>())
             .Returns<Task>(_ => throw new InvalidOperationException("banco fora"));
 
         var resposta = await Roteador().EnviarAsync(Requisicao());
 
-        resposta.CustoUsd.Should().Be(0.21m, "o custo é do turno mesmo quando a linha se perde");
+        resposta.Modelo.Should().Be("deepseek-flash");
+        _log.Erros.Should().Contain(e => e.Contains("RegistroChamadaIa perdido"));
     }
 
     [Fact]
-    public async Task LinhaRecusadaPeloTetoDaColunaNaoTiraOCustoDoTurno()
+    public async Task LinhaRecusadaPeloTetoDaColunaNaoDerrubaAResposta()
     {
-        // O custo passa do teto de numeric(12,6): a linha é recusada pelo domínio e vira log, mas a conta é feita antes e fora
-        // do try, e o turno recebe o valor (4M tokens de entrada a 999.999 por milhão, ×0,5 fora do pico).
+        // O custo passa do teto de numeric(12,6): a linha é recusada pelo domínio e vira log
+        // (4M tokens de entrada a 999.999 por milhão, ×0,5 fora do pico).
         var caro = ModeloIa.Criar(Empresa, Provedor, "deepseek-flash", "Flash", 999_999m, 1.20m, 0.006m, 0.5m, ForaDoPico.UtcDateTime);
         _rotas.ObterAsync(Empresa, Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(new RotaIa(Provedor, "https://api.deepseek.com/anthropic", AutenticacaoProvedorIa.XApiKey, 10m, caro, false, null));
@@ -245,22 +228,20 @@ public class RoteadorIaLlmClientTests
 
         var resposta = await Roteador().EnviarAsync(Requisicao());
 
-        resposta.CustoUsd.Should().Be(1_999_998m);
+        resposta.Conteudo.Should().ContainSingle();
         _gravadas.Should().BeEmpty();
         _log.Erros.Should().Contain(e => e.Contains("RegistroChamadaIa perdido"));
     }
 
     [Fact]
-    public async Task RespostaComTokenNegativoNaoDerrubaOTurnoESaiSemCusto()
+    public async Task RespostaComTokenNegativoNaoDerrubaAChamada()
     {
-        // Resposta malformada: a conta do preço recusa token negativo. Como antes, a linha se perde em log e a resposta segue;
-        // sem custo calculado, o turno fica sem preço em vez de somar lixo.
+        // Resposta malformada: a conta do preço recusa token negativo. A linha se perde em log e a resposta segue.
         _provedores.EnviarAsync(Arg.Any<DestinoIa>(), Arg.Any<RequisicaoLlm>(), Arg.Any<CancellationToken>())
             .Returns(new RespostaLlm("end_turn", [new BlocoTextoLlm("ok")], -1, 5, 0, "deepseek-flash"));
 
         var resposta = await Roteador().EnviarAsync(Requisicao());
 
-        resposta.CustoUsd.Should().BeNull();
         resposta.Conteudo.Should().ContainSingle();
         _gravadas.Should().BeEmpty();
         _log.Erros.Should().Contain(e => e.Contains("RegistroChamadaIa perdido"));
@@ -340,7 +321,7 @@ public class RoteadorIaLlmClientTests
             .Returns(decimal.Parse(gasto, System.Globalization.CultureInfo.InvariantCulture));
         var roteador = Roteador();
 
-        // Como os chamadores reais: checam o portão e, com false, a equipe atende sem chamar EnviarAsync.
+        // Como os chamadores reais: checam o portão e, com false, não chamam EnviarAsync.
         (await roteador.DisponivelAsync(Empresa)).Should().BeFalse();
         (await roteador.DisponivelAsync(Empresa)).Should().BeFalse();
         var c = _gravadas.Should().ContainSingle("o portão grava cota_estourada uma vez por escopo").Subject;
@@ -408,10 +389,9 @@ public class RoteadorIaLlmClientTests
     {
         _rotas.ObterAsync(Empresa, Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(Rota(orcamento: null, comPreco: false));
 
-        var resposta = await Roteador().EnviarAsync(Requisicao());
+        await Roteador().EnviarAsync(Requisicao());
 
-        _gravadas.Should().ContainSingle().Which.CustoUsd.Should().BeNull();
-        resposta.CustoUsd.Should().BeNull("sem preço no banco o turno fica sem custo, nunca zero (#3365)");
+        _gravadas.Should().ContainSingle().Which.CustoUsd.Should().BeNull("sem preço no banco não há custo, nunca zero (#3365)");
         await _rotas.DidNotReceiveWithAnyArgs().GastoDoMesAsync(default, default, default, default);
     }
 
@@ -474,7 +454,7 @@ public class RoteadorIaLlmClientTests
     [Fact]
     public async Task GastoDoMesESomadoUmaVezPorEscopo()
     {
-        // #3287 (R10): até 7 somas num turno de 6 voltas; o gasto lido no começo vale pelo escopo (cota suave, D6).
+        // #3287 (R10): o gasto lido no começo vale pelo escopo (cota suave, D6).
         var roteador = Roteador();
         for (var i = 0; i < 3; i++)
         {
@@ -503,16 +483,6 @@ public class RoteadorIaLlmClientTests
 
         (await roteador.DisponivelAsync(Empresa)).Should().BeFalse();
         (await roteador.DisponivelAsync(Empresa)).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task ChamadaDoTurnoGravaOIdDoTurno()
-    {
-        var turno = Guid.NewGuid();
-
-        await Roteador().EnviarAsync(Requisicao() with { TurnoAgenteId = turno });
-
-        _gravadas.Should().ContainSingle().Which.TurnoAgenteId.Should().Be(turno);
     }
 
     [Fact]

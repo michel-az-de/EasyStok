@@ -442,42 +442,6 @@
 .botoesPrimarios { justify-items: start; }
 .botoesPrimarios > button { width: auto; padding: 0 var(--e-4); }
 
-/* Rodada 11 (issue #8, registro 92): faixa "Atendimento automático" no topo
-   da ficha. Trilho do automático (marca, mesma cor da bolha automática) em vez
-   de fundo pastel, como o resto da ficha; os cinco passos numa linha que
-   quebra em 390 px sem rolar de lado. O passo que o automático está pedindo
-   pulsa de leve; movimento reduzido (base.css) corta o pulso e o contorno
-   continua marcando. */
-.capturaAuto {
-  margin: 0 var(--e-3); padding: var(--e-3);
-  border-radius: var(--r-2);
-  background: var(--elevado); display: grid; gap: var(--e-2);
-}
-.capturaTitulo {
-  margin: 0; display: flex; align-items: center; gap: var(--e-2);
-  font-size: var(--t-apoio); font-weight: 600; color: var(--tinta);
-}
-.capturaTitulo svg { color: var(--marca); }
-.capturaPassos {
-  margin: 0; padding: 0; list-style: none;
-  display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-2);
-}
-.capturaPassos li {
-  display: inline-flex; align-items: center; gap: var(--e-1);
-  padding: var(--e-1) var(--e-3) var(--e-1) var(--e-1); border-radius: var(--r-1);
-  font-size: var(--t-micro); color: var(--tinta-3);
-  border: var(--b-1) solid var(--linha-media);
-}
-.passoMarca {
-  width: 16px; height: 16px; border-radius: var(--r-pilula); display: grid; place-items: center;
-  border: var(--b-1) solid var(--linha-forte);
-}
-.capturaPassos .passoFeito { color: var(--sucesso); border-color: transparent; background: var(--sucesso-pastel); }
-.passoFeito .passoMarca { border-color: transparent; background: var(--sucesso); color: var(--papel); }
-.capturaPassos .passoAgora {
-  color: var(--marca); border-color: var(--marca); font-weight: 600;
-}
-.passoAgora .passoMarca { border-color: var(--marca); }
 
 /* Rodada 13 · campo "Cupom" da Cobrança (Fidelidade e cupons, issue #45,
    registro 107). */
@@ -490,7 +454,6 @@
   font-size: var(--t-apoio);
 }
 .cupomAplicado b { color: var(--tinta); }
-.capturaStatus { margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); }
 
 /* F03: erro de carga das janelas da API, ao lado da lista. */
 .avisoErro { display: block; font-size: var(--t-apoio); color: var(--erro); }
@@ -574,5 +537,3 @@
 }
 .linkMotivo:hover { color: var(--tinta); }
 
-/* #2185 (R05): o estado da captação é a `Pilula`; aqui só o lugar dele, à direita do título. */
-.capturaSelo { margin-left: auto; }

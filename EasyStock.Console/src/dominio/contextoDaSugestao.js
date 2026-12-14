@@ -10,9 +10,3 @@ export function revisaoDoContexto(conversa) {
       (p.itens ?? []).map(i => [i.sku, i.qtd, i.obs, i.precoUnitario])] : null,
   ])
 }
-
-export function contextoDaSugestao(conversa, identidade) {
-  const ultima = conversa?.mensagens?.filter(m => m.dir === 'in' || m.dir === 'out').at(-1)
-  if (!identidade || !conversa?.id || conversa.estado === 'Encerrado' || ultima?.dir !== 'in') return null
-  return { conversaId: conversa.id, identidade, chave: JSON.stringify([identidade, conversa.id, ultima.id, revisaoDoContexto(conversa)]) }
-}

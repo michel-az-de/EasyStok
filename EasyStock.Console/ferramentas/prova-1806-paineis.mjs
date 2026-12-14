@@ -1,12 +1,12 @@
 /* eslint-disable no-console */
-// Prova da issue #1806, item 1 (revisão gravada de 14/10): o Cardápio de hoje e o Assistente
-// trocam de lado, mudam de largura e ampliam, e nenhum dos dois cobre a conversa inteira.
+// Prova da issue #1806, item 1 (revisão gravada de 14/10): o Cardápio de hoje
+// troca de lado, muda de largura e amplia, e não cobre a conversa inteira.
 //
 //   1  lado e modo inválidos caem no padrão;
 //   2  preferência corrompida, storage bloqueado ou ausente não quebram a tela;
 //   3  em 1280x720 e 1440x900 a largura máxima de cada painel deixa a conversa com 320 px;
 //   4  o modo flutuante fica dentro da tela;
-//   5  a composição usa a regra (App, PainelCardapio, BalaoAssistente).
+//   5  a composição usa a regra (App, PainelCardapio).
 //
 // A geometria vem do CSS da moldura (trilho de 100 px em --largura-trilho, vão de 12 px, conversa com 320 px no
 // mínimo); a prova confere esses números no próprio CSS para não divergirem em silêncio.
@@ -50,9 +50,9 @@ await confere('0  a regra pura existe em dominio/paineis e a preferência em apl
 
 if (paineis && preferencia && larguras) {
   const {
-    CONVERSA_MINIMA, TRILHO, VAO, CARDAPIO, ASSISTENTE, MARGEM_ASSISTENTE,
-    ladoValido, normalizarCardapio, normalizarAssistente, larguraMaxima, conversaVisivel,
-    larguraDoCardapio, posicaoDentroDaTela, LADOS_CARDAPIO, LADOS_ASSISTENTE,
+    CONVERSA_MINIMA, TRILHO, VAO, CARDAPIO,
+    ladoValido, normalizarCardapio, larguraMaxima, conversaVisivel,
+    larguraDoCardapio, LADOS_CARDAPIO,
   } = paineis
 
   // --- 1. Lado e modo ------------------------------------------------------------------------
@@ -61,7 +61,6 @@ if (paineis && preferencia && larguras) {
     assert.equal(ladoValido('cima', LADOS_CARDAPIO, 'esquerda'), 'esquerda')
     assert.equal(ladoValido(undefined, LADOS_CARDAPIO, 'esquerda'), 'esquerda')
     assert.equal(ladoValido('flutuante', LADOS_CARDAPIO, 'esquerda'), 'esquerda', 'cardápio não flutua')
-    assert.equal(ladoValido('flutuante', LADOS_ASSISTENTE, 'direita'), 'flutuante')
   })
 
   await confere('1  cardápio: padrão do lado do Balcão e compacto; lixo cai no padrão', () => {
@@ -73,16 +72,6 @@ if (paineis && preferencia && larguras) {
     assert.deepEqual(normalizarCardapio({ lado: 'direita', modo: 'amplo' }), { lado: 'direita', modo: 'amplo' })
   })
 
-  await confere('1  assistente: padrão à esquerda (#3392), largura limitada, posição só número finito', () => {
-    const padrao = { lado: 'esquerda', largura: ASSISTENTE.padrao, x: null, y: null }
-    assert.deepEqual(normalizarAssistente(undefined), padrao)
-    assert.deepEqual(normalizarAssistente({ lado: 'meio', largura: 'larga', x: 'a', y: Infinity }), padrao)
-    assert.equal(normalizarAssistente({ largura: 9999 }).largura, ASSISTENTE.max)
-    assert.equal(normalizarAssistente({ largura: 10 }).largura, ASSISTENTE.min)
-    assert.deepEqual(normalizarAssistente({ lado: 'flutuante', largura: 400, x: 300, y: 120 }),
-      { lado: 'flutuante', largura: 400, x: 300, y: 120 })
-  })
-
   // --- 2. Preferência guardada -------------------------------------------------------------
   const memoria = () => {
     const dados = new Map()
@@ -92,11 +81,10 @@ if (paineis && preferencia && larguras) {
     getItem() { throw new Error('SecurityError') },
     setItem() { throw new Error('QuotaExceededError') },
   }
-  const { lerPreferencia, gravarPreferencia, CHAVE_CARDAPIO, CHAVE_ASSISTENTE } = preferencia
+  const { lerPreferencia, gravarPreferencia, CHAVE_CARDAPIO } = preferencia
 
   await confere('2  storage bloqueado: ler devolve o padrão e gravar devolve false sem lançar', () => {
     assert.deepEqual(lerPreferencia(CHAVE_CARDAPIO, normalizarCardapio, bloqueado), normalizarCardapio(null))
-    assert.deepEqual(lerPreferencia(CHAVE_ASSISTENTE, normalizarAssistente, bloqueado), normalizarAssistente(null))
     assert.equal(gravarPreferencia(CHAVE_CARDAPIO, { lado: 'direita' }, normalizarCardapio, bloqueado), false)
   })
 
@@ -104,10 +92,6 @@ if (paineis && preferencia && larguras) {
     const s = memoria()
     s.setItem(CHAVE_CARDAPIO, '{lado:')
     assert.deepEqual(lerPreferencia(CHAVE_CARDAPIO, normalizarCardapio, s), normalizarCardapio(null))
-    s.setItem(CHAVE_ASSISTENTE, '"flutuante"')
-    assert.deepEqual(lerPreferencia(CHAVE_ASSISTENTE, normalizarAssistente, s), normalizarAssistente(null))
-    s.setItem(CHAVE_ASSISTENTE, 'null')
-    assert.deepEqual(lerPreferencia(CHAVE_ASSISTENTE, normalizarAssistente, s), normalizarAssistente(null))
   })
 
   await confere('2  sem localStorage nenhum (fora do navegador) a leitura não quebra', () => {
@@ -120,7 +104,6 @@ if (paineis && preferencia && larguras) {
     assert.equal(gravarPreferencia(CHAVE_CARDAPIO, { lado: 'direita', modo: 'amplo', lixo: 1 }, normalizarCardapio, s), true)
     assert.deepEqual(JSON.parse(s.dados.get(CHAVE_CARDAPIO)), { lado: 'direita', modo: 'amplo' })
     assert.deepEqual(lerPreferencia(CHAVE_CARDAPIO, normalizarCardapio, s), { lado: 'direita', modo: 'amplo' })
-    assert.notEqual(CHAVE_CARDAPIO, CHAVE_ASSISTENTE, 'uma chave por painel: um não reseta o outro')
   })
 
   // --- 3. Conversa sempre legível ----------------------------------------------------------
@@ -137,13 +120,12 @@ if (paineis && preferencia && larguras) {
     assert.match(fonte('main.jsx'), /tokensDaGeometria\(\)/, 'a partida aplica o token')
     assert.match(fonte('componentes/AlcaLargura.module.css'), new RegExp(`width: ${VAO}px`))
     assert.match(fonte('estilos/tokens.css'), new RegExp(`--e-3: ${VAO}px`), 'padding do palco = vão')
-    assert.match(fonte('estilos/tokens.css'), new RegExp(`--e-4: ${MARGEM_ASSISTENTE}px`), 'margem do assistente')
     assert.equal(CONVERSA_MINIMA, 320)
   })
 
   // Trilho de 76 px e colunas aprovadas: a conversa mantém pelo menos 320 px ao abrir painéis.
-  const telas = [{ tela: 1280, esperado: { cardEsq: 568, cardDir: CARDAPIO.max, assEsq: 552, assDir: ASSISTENTE.max } },
-    { tela: 1440, esperado: { cardEsq: CARDAPIO.max, cardDir: CARDAPIO.max, assEsq: ASSISTENTE.max, assDir: ASSISTENTE.max } }]
+  const telas = [{ tela: 1280, esperado: { cardEsq: 568, cardDir: CARDAPIO.max } },
+    { tela: 1440, esperado: { cardEsq: CARDAPIO.max, cardDir: CARDAPIO.max } }]
   for (const { tela, esperado } of telas) {
     const { balcao, ficha } = larguras.padraoPorTela(tela)
     const area = { tela, balcao, ficha, colunas: true }
@@ -151,8 +133,6 @@ if (paineis && preferencia && larguras) {
       ['cardápio à esquerda', { lado: 'esquerda', empurra: true, faixa: CARDAPIO }, esperado.cardEsq],
       // #1828: à direita o cardápio alarga o Resumo, como à esquerda alarga o Balcão.
       ['cardápio à direita', { lado: 'direita', empurra: true, faixa: CARDAPIO }, esperado.cardDir],
-      ['assistente à esquerda', { lado: 'esquerda', margem: MARGEM_ASSISTENTE, faixa: ASSISTENTE }, esperado.assEsq],
-      ['assistente à direita', { lado: 'direita', margem: MARGEM_ASSISTENTE, faixa: ASSISTENTE }, esperado.assDir],
     ]
     for (const [nome, painel, maxEsperada] of casos) {
       await confere(`3  ${tela}: ${nome} vai até ${maxEsperada} px e a conversa fica com ${CONVERSA_MINIMA} px ou mais`, () => {
@@ -185,13 +165,13 @@ if (paineis && preferencia && larguras) {
     const area = { tela: 1180, balcao: 480, ficha: 520, colunas: true }
     assert.equal(larguraMaxima({ ...area, lado: 'esquerda', empurra: true, faixa: CARDAPIO }), CARDAPIO.min)
     assert.equal(larguraMaxima({ ...area, lado: 'direita', empurra: true, faixa: CARDAPIO }), CARDAPIO.min)
-    assert.equal(larguraMaxima({ ...area, lado: 'direita', margem: MARGEM_ASSISTENTE, faixa: ASSISTENTE }), ASSISTENTE.min)
   })
 
+  const FAIXA = { min: 320, max: 560 }
   await confere('3  sem as três colunas (tablet) a máxima é a tela menos as margens', () => {
-    assert.equal(larguraMaxima({ tela: 900, colunas: false, lado: 'direita', margem: 20, faixa: ASSISTENTE }), ASSISTENTE.max)
-    assert.equal(larguraMaxima({ tela: 500, colunas: false, lado: 'direita', margem: 20, faixa: ASSISTENTE }), 460)
-    assert.equal(larguraMaxima({ tela: 300, colunas: false, lado: 'direita', margem: 20, faixa: ASSISTENTE }), ASSISTENTE.min)
+    assert.equal(larguraMaxima({ tela: 900, colunas: false, lado: 'direita', margem: 20, faixa: FAIXA }), FAIXA.max)
+    assert.equal(larguraMaxima({ tela: 500, colunas: false, lado: 'direita', margem: 20, faixa: FAIXA }), 460)
+    assert.equal(larguraMaxima({ tela: 300, colunas: false, lado: 'direita', margem: 20, faixa: FAIXA }), FAIXA.min)
   })
 
   await confere('3  cardápio compacto usa a largura guardada dentro dos limites; amplo usa a máxima', () => {
@@ -201,16 +181,6 @@ if (paineis && preferencia && larguras) {
     assert.equal(larguraDoCardapio({ modo: 'compacto', guardada: undefined, maxima: 600 }), CARDAPIO.padrao)
     assert.equal(larguraDoCardapio({ modo: 'amplo', guardada: 460, maxima: 592 }), 592)
     assert.equal(larguraDoCardapio({ modo: 'outro', guardada: 460, maxima: 592 }), 460)
-  })
-
-  // --- 4. Flutuante dentro da tela ---------------------------------------------------------
-  await confere('4  flutuante: posição fora da tela volta para dentro; sem posição nasce no canto inferior direito', () => {
-    const base = { largura: 432, altura: 500, tela: 1280, alturaTela: 720, margem: 20 }
-    assert.deepEqual(posicaoDentroDaTela({ ...base, x: -300, y: -50 }), { x: 0, y: 0 })
-    assert.deepEqual(posicaoDentroDaTela({ ...base, x: 5000, y: 5000 }), { x: 1280 - 432, y: 720 - 500 })
-    assert.deepEqual(posicaoDentroDaTela({ ...base, x: 400, y: 100 }), { x: 400, y: 100 })
-    assert.deepEqual(posicaoDentroDaTela({ ...base, x: null, y: null }), { x: 1280 - 432 - 20, y: 720 - 500 - 20 })
-    assert.deepEqual(posicaoDentroDaTela({ ...base, altura: 900, x: 10, y: 10 }), { x: 10, y: 0 }, 'mais alto que a tela: cola no topo')
   })
 
   // --- 5. Composição -----------------------------------------------------------------------
@@ -233,15 +203,6 @@ if (paineis && preferencia && larguras) {
     assert.match(painel, /aria-label=\{`\$\{amplo \? 'Reduzir' : 'Ampliar'\} o cardápio`\}/)
   })
 
-  await confere('5  Assistente: três posições, alça de largura, barra de título arrastável e Escape mantido', () => {
-    const balao = fonte('features/assistente/BalaoAssistente.jsx')
-    assert.match(balao, /usePreferenciaDePainel\(CHAVE_ASSISTENTE, normalizarAssistente\)/)
-    assert.match(balao, /<AlcaLargura/)
-    assert.match(balao, /posicaoDentroDaTela\(/)
-    assert.match(balao, /aria-label="Mover assistente"/)
-    for (const rotulo of ['Encaixar à esquerda', 'Flutuante', 'Encaixar à direita']) assert.ok(balao.includes(rotulo), rotulo)
-    assert.match(balao, /useEscape\(aberto,/)
-  })
 }
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)

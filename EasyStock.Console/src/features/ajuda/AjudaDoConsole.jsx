@@ -76,7 +76,7 @@ export function AjudaDoConsole({ rota, fonteApi, aoFechar }) {
         <details className={css.detalhes}>
           <summary>Usar pelo teclado</summary>
           <p><kbd>Tab</kbd> e <kbd>Shift</kbd> + <kbd>Tab</kbd> percorrem os controles. <kbd>Enter</kbd> abre links; <kbd>Enter</kbd> ou <kbd>Espaço</kbd> aciona botões. <kbd>Esc</kbd> fecha a janela ou menu aberto.</p>
-          {rota.tipo === 'principal' && <><p>No campo da mensagem, <kbd>/</kbd> busca respostas prontas. Nas abas do celular, as setas movem o foco; <kbd>Enter</kbd> ou <kbd>Espaço</kbd> escolhe a aba.</p><p>No Assistente, <kbd>Enter</kbd> cria uma nova linha; <kbd>Ctrl</kbd> + <kbd>Enter</kbd> faz a pergunta.</p></>}
+          {rota.tipo === 'principal' && <><p>No campo da mensagem, <kbd>/</kbd> busca respostas prontas. Nas abas do celular, as setas movem o foco; <kbd>Enter</kbd> ou <kbd>Espaço</kbd> escolhe a aba.</p></>}
         </details>
         <details className={`${css.detalhes} ${css.suporte}`}>
           <summary>Pedir ajuda à equipe</summary>

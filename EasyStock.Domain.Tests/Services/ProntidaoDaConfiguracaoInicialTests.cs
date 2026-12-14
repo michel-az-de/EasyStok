@@ -51,7 +51,6 @@ public class ProntidaoDaConfiguracaoInicialTests
     [InlineData("dados-da-loja")]
     [InlineData("atendimento")]
     [InlineData("respostas")]
-    [InlineData("agente")]
     [InlineData("producao")]
     [InlineData("estoque")]
     [InlineData("entregadores")]

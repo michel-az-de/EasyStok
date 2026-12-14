@@ -1,7 +1,7 @@
 /* eslint-disable no-console */
-// Prova da #3374 (Atendimento 35/36): mede a tela do balcão em 8 condições (claro e escuro x 1440x900 e 1920x1080 x
-// conversa aberta e Assistente aberto) e grava a medida em .build/atendimento-35/medidas.json, com um print por condição.
-// Mede dentro do Atendimento (fila + conversa + ficha, mais o painel do Assistente quando aberto):
+// Prova da #3374 (Atendimento 35/36): mede a tela do balcão em 4 condições (claro e escuro x 1440x900 e 1920x1080,
+// conversa aberta) e grava a medida em .build/atendimento-35/medidas.json, com um print por condição.
+// Mede dentro do Atendimento (fila + conversa + ficha):
 //   a laranjas  botões visíveis com fundo cheio da cor de ação/marca     b espaçamentos  valores distintos de gap/padding/margin
 //   c fundos    cores de fundo distintas                                  d fonteMin      menor tamanho de fonte
 //   e aninhados cartão (borda + raio + fundo) dentro de outro igual       f contraste     textos com contraste < 4,5
@@ -32,7 +32,7 @@ const ESTADOS_PERMITIDOS = 5 // fundos de estado (sucesso, alerta, erro, info, e
 
 // Roda no navegador: recebe a escala e devolve as 8 medidas.
 function medir({ escala, inteira = false }) {
-  // `inteira` (#3381): a página toda, para contar o laranja do botão flutuante do Assistente, que mora fora do <main>.
+  // `inteira` (#3381): a página toda, para contar o laranja dos botões que moram fora do <main>.
   const raizes = inteira ? [document.body] : [document.querySelector('main[aria-label="Atendimento"]'), ...document.querySelectorAll('section[role=dialog]')].filter(Boolean)
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   ctx.canvas.width = ctx.canvas.height = 1
@@ -64,9 +64,7 @@ function medir({ escala, inteira = false }) {
 
   // Exceções explícitas (C7 e r1), as únicas: (1) `.sr`, o texto só para leitor de tela, que base.css recorta em 1 px com margem -1 px;
   // (2) `Pilula`, componente compartilhado (`componentes/Pilula.module.css`, fora da lista 1.2 do plano) com padding 3/6 px.
-  // (3) a margem lateral do palco com o Assistente encaixado: é a reserva da largura do painel (C9), não espaçamento.
   const excecao = (e, p, v) => e.matches('.sr') || (e.className.toString().includes('_pilula_') && p.startsWith('padding') && (v === 3 || v === 6))
-    || (e.matches('#conteudo-principal[data-palco-atendimento]') && (p === 'marginRight' || p === 'marginLeft') && document.documentElement.dataset.assistenteEmpurra)
   const espacos = new Set(); const foraDaEscala = new Set(); const origemFora = {}
   for (const e of todos) {
     const s = getComputedStyle(e)
@@ -84,7 +82,7 @@ function medir({ escala, inteira = false }) {
 
   const fundos = new Set(todos.map((e) => rgba(getComputedStyle(e).backgroundColor)).filter((c) => c[3] > 0).map((c) => c.map((v, i) => i < 3 ? Math.round(v) : Math.round(v * 100) / 100).join(',')))
 
-  // C6: toda bolha de saída (escrita pelo atendente ou pelo Assistente) tem o mesmo fundo; o selo diz quem mandou.
+  // C6: toda bolha de saída (escrita pela equipe) tem o mesmo fundo; o selo diz quem mandou.
   const fundosSaida = new Set(todos.filter((e) => /(^|\s)_?saida_/.test(String(e.className))).map((e) => rgba(getComputedStyle(e).backgroundColor).join(',')))
 
   const comTexto = todos.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
@@ -137,9 +135,8 @@ function medir({ escala, inteira = false }) {
 
 const fixas = []
 
-// Crítica r1 (sempre cobradas): (a) nenhum botão visível sobre outro, (b) rótulo curto de botão numa linha só e
-// (d) nenhum texto do painel do Assistente coberto (pelo rodapé ou por outra camada). Mede só a parte que aparece
-// (recortada pelos ancestrais que rolam ou cortam), para texto rolado para fora não contar como coberto.
+// Crítica r1 (sempre cobradas): (a) nenhum botão visível sobre outro e (b) rótulo curto de botão numa linha só.
+// Mede só a parte que aparece, recortada pelos ancestrais que rolam ou cortam.
 function layout() {
   const raizes = [document.querySelector('main[aria-label="Atendimento"]'), ...document.querySelectorAll('section[role=dialog]')].filter(Boolean)
   // checkVisibility: o conteúdo de um <details> fechado tem caixa, mas não aparece.
@@ -185,32 +182,17 @@ function layout() {
       if (linhas.size > 1) quebrados.push(`"${texto.slice(0, 30)}" em ${linhas.size} linhas`)
     }
   }
-  const cobertos = []
-  for (const painel of document.querySelectorAll('section[role=dialog]')) {
-    for (const e of painel.querySelectorAll('*')) {
-      if (!visivel(e) || e.matches('.sr') || ![...e.childNodes].some((t) => t.nodeType === 3 && t.textContent.trim())) continue
-      const r = e.getBoundingClientRect(); const c = recorte(e); if (!c) continue
-      const [x, y] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2]
-      if (x < c.x1 || x > c.x2 || y < c.y1 || y > c.y2) continue // o centro foi rolado para fora: não está à vista, não está coberto
-      const no = document.elementFromPoint(x, y)
-      if (no && no !== e && !e.contains(no)) cobertos.push(`"${(e.textContent ?? '').trim().slice(0, 30)}" sob ${no.tagName.toLowerCase()}.${String(no.className).split(' ')[0].slice(0, 30)}`)
-    }
-  }
-  return { sobrepostos, quebrados, cobertos }
+  return { sobrepostos, quebrados }
 }
 const cobrarLayout = async (p, nome) => {
   const l = await p.evaluate(layout)
   fixas.push([l.sobrepostos.length === 0, `${nome}: botões sobrepostos: ${l.sobrepostos.slice(0, 4).join(' | ')}`])
   fixas.push([l.quebrados.length === 0, `${nome}: rótulo de botão quebrado: ${l.quebrados.slice(0, 4).join(' | ')}`])
-  fixas.push([l.cobertos.length === 0, `${nome}: texto do Assistente coberto: ${l.cobertos.slice(0, 4).join(' | ')}`])
 }
 const condicoes = []
-for (const tema of ['light', 'dark']) for (const [w, h] of [[1440, 900], [1920, 1080]]) for (const cena of ['conversa', 'assistente']) condicoes.push({ tema, w, h, cena })
-// Entre 1180 e 1307 px não cabem as três colunas e o painel: ele toma o lugar da ficha e o Assumir segue à vista (crítica r1).
-condicoes.push({ tema: 'light', w: 1280, h: 800, cena: 'assistente', estreita: true })
+for (const tema of ['light', 'dark']) for (const [w, h] of [[1440, 900], [1920, 1080]]) for (const cena of ['conversa']) condicoes.push({ tema, w, h, cena })
 
 const medidas = []
-let devolverProvado = 0
 for (const c of condicoes) {
   const nome = `${c.tema === 'light' ? 'claro' : 'escuro'}-${c.w}-${c.cena}`
   const p = await navegador.newPage({ viewport: { width: c.w, height: c.h } })
@@ -221,11 +203,6 @@ for (const c of condicoes) {
   await p.getByRole('button', { name: /^Abrir .+/ }).first().click()
   await p.locator('section[aria-label^="Conversa com"]').waitFor({ timeout: 30000 })
   await p.locator('section[aria-label="Ficha"]').waitFor()
-  if (c.cena === 'assistente') {
-    await p.getByRole('button', { name: /Abrir assistente/i }).first().click()
-    await p.locator('section[role=dialog]').first().waitFor()
-    await p.mouse.move(0, 0) // mede em repouso: o cursor parado sobre o botão que abriu o painel contaria o hover como fundo
-  }
   await p.waitForTimeout(600)
   const m = await p.evaluate(medir, { escala: ESCALA })
   await cobrarLayout(p, nome)
@@ -243,54 +220,17 @@ for (const c of condicoes) {
     await p.getByRole('button', { name: /^Assumir conversa/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
     fixas.push([(await p.getByRole('button', { name: /^Assumir conversa/ }).count()) === 0, `${nome}: a tecla A não assumiu a conversa`])
     const assumida = await contar()
-    // r2 P1-3: assumida, o Devolver ao Assistente que o ⋮ oferece também fica à vista na conversa (não só no menu).
-    await p.getByRole('button', { name: 'Mais opções da conversa' }).first().click()
-    const devolverNoMenu = await p.getByRole('menuitem', { name: 'Devolver ao Assistente' }).count()
-    await p.keyboard.press('Escape')
-    const devolverAVista = await p.locator('main[aria-label="Atendimento"]').getByRole('button', { name: /^Devolver ao Assistente$/ }).first().isVisible().catch(() => false)
-    fixas.push([devolverNoMenu === 0 || devolverAVista, `${nome}: Devolver ao Assistente só no ⋮ depois de assumir`])
-    if (devolverNoMenu) devolverProvado += 1
     await p.locator('main[aria-label="Atendimento"] textarea').first().fill('oi')
     const comTexto = await contar()
     await cobrarLayout(p, `${nome} com texto`)
     porEstado = { antes, assumida, comTexto }
   }
-  // C9 e C10 (sempre cobradas, são baratas e estáveis): com o Assistente aberto o Assumir fica à vista e clicável (o centro dele cai nele
-// e o painel não o cobre) e o Esc fecha o painel devolvendo o foco ao botão que o abriu.
-if (c.cena === 'assistente') {
-const painelLargura = await p.locator('section[role=dialog]').first().boundingBox().then((b) => b && Math.round(b.width))
-fixas.push([painelLargura >= 320, `${nome}: painel com ${painelLargura} px (mínimo 320)`])
-const assumir = p.getByRole('button', { name: /^Assumir conversa/ }).first()
-const cx = await assumir.boundingBox().then((b) => b && { x: b.x + b.width / 2, y: b.y + b.height / 2 })
-const clicavel = cx ? await p.evaluate(({ x, y }) => { const el = document.elementFromPoint(x, y); return !!el?.closest('button')?.textContent.startsWith('Assumir conversa') }, cx) : false
-const painel = await p.locator('section[role=dialog]').first().boundingBox()
-const sobrepoe = !!(cx && painel && cx.x >= painel.x && cx.x <= painel.x + painel.width && cx.y >= painel.y && cx.y <= painel.y + painel.height)
-const conversa = await p.locator('section[aria-label^="Conversa com"]').boundingBox()
-const largura = await p.evaluate(() => document.documentElement.clientWidth)
-// #3392: o painel encaixado abre à esquerda; não pode cobrir a conversa de nenhum dos lados.
-const folga = painel ? { esq: Math.round(painel.x), dir: Math.round(painel.x + painel.width), conversaIni: conversa ? Math.round(conversa.x) : null, conversaFim: conversa ? Math.round(conversa.x + conversa.width) : null } : null
-fixas.push([clicavel && !sobrepoe, `${nome}: Assumir ${cx ? '' : 'invisível, '}${clicavel ? '' : 'coberto, '}${sobrepoe ? 'sob o painel' : ''}`])
-// r2 P1-5: com o Assistente aberto a conversa continua legível (>= 560 px), em toda condição.
-const conversaLargura = conversa ? Math.round(conversa.width) : null
-fixas.push([conversaLargura !== null && conversaLargura >= 560, `${nome}: conversa com ${conversaLargura} px (mínimo 560)`])
-fixas.push([!folga || folga.conversaFim === null || folga.conversaFim <= folga.esq + 1 || folga.dir <= folga.conversaIni + 1, `${nome}: painel (${folga?.esq} a ${folga?.dir}) fora da conversa (${folga?.conversaIni} a ${folga?.conversaFim})`])
-fixas.push([!(await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)), `${nome}: rolagem horizontal da página (${largura} px)`])
-// #3386 (r8 P2-2): sem espaço no cabeçalho (menos de 24 rem) a dica "Esc" sai e o X fica com o nome "Fechar (Esc)".
-const escVisivel = await p.locator('section[role=dialog] kbd', { hasText: /^Esc$/ }).first().isVisible()
-// #3386 (r9): uma regra só em toda largura: o texto "Esc" não aparece e o X visível se chama "Fechar (Esc)".
-    fixas.push([!escVisivel && await p.getByRole('button', { name: 'Fechar (Esc)' }).first().isVisible(), `${nome}: X nomeado "Fechar (Esc)" visível e sem a dica "Esc" solta`])
-await p.keyboard.press('Escape')
-await p.waitForTimeout(200)
-const fechou = (await p.locator('section[role=dialog]').count()) === 0
-const foco = await p.evaluate(() => document.activeElement?.getAttribute('aria-label'))
-fixas.push([fechou && foco === 'Abrir assistente', `${nome}: Esc ${fechou ? 'fechou' : 'não fechou'}, foco em "${foco}" (esperado "Abrir assistente")`])
-}
-medidas.push({ condicao: nome, ...c, ...m, laranjasPorEstado: porEstado, errosDePagina: erros })
+  medidas.push({ condicao: nome, ...c, ...m, laranjasPorEstado: porEstado, errosDePagina: erros })
   await p.close()
 }
 
 // #3381 (r3 P1-1): um laranja por estado também (a) na conversa com pedido aguardando pagamento (Assumir x Reenviar cobrança)
-// e (b) na tela inicial sem conversa aberta (Abrir <cliente> x botão Assistente). Claro/escuro x 1440/1920 e 1280.
+// e (b) na tela inicial sem conversa aberta (só o Abrir <cliente>). Claro/escuro x 1440/1920 e 1280.
 for (const [tema, w, h] of [['light', 1440, 900], ['light', 1920, 1080], ['dark', 1440, 900], ['dark', 1920, 1080], ['light', 1280, 800]]) {
   const rotulo = `${tema === 'light' ? 'claro' : 'escuro'}-${w}`
   const p = await navegador.newPage({ viewport: { width: w, height: h } })
@@ -322,14 +262,12 @@ for (const [tema, w, h] of [['light', 1440, 900], ['light', 1920, 1080], ['dark'
 }
 
 // #3381 (r3 P1-3): o aviso de restrição alimentar do cabeçalho diz o item a evitar e não é cortado (a 1280 e 1440, com o
-// Assistente aberto, que é quando o cabeçalho mais aperta). Marcelo Teixeira: "ela não pode lactose".
+// conversa aberta). Marcelo Teixeira: "ela não pode lactose".
 for (const w of [1280, 1440]) {
   const p = await navegador.newPage({ viewport: { width: w, height: 800 } })
   await p.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 90000 })
   await p.locator('main[aria-label="Atendimento"]').getByText('Marcelo Teixeira').first().click()
   await p.locator('section[aria-label="Conversa com Marcelo Teixeira"]').waitFor({ timeout: 30000 })
-  await p.getByRole('button', { name: /Abrir assistente/i }).first().click()
-  await p.locator('section[role=dialog]').first().waitFor()
   await p.mouse.move(0, 0)
   await p.waitForTimeout(500)
   const aviso = await p.evaluate(() => {
@@ -349,8 +287,7 @@ for (const w of [1280, 1440]) {
   await p.close()
 }
 
-// r2 P1-3: numa conversa que o Assistente pode retomar (só o WhatsApp tem Assistente; a Renan é do Chat do site), assumida,
-// o Devolver fica à vista na conversa, além do ⋮.
+// r2 P1-3: conversa assumida (Bianca): o layout segue sem sobreposição.
 {
   const p = await navegador.newPage({ viewport: { width: 1440, height: 900 } })
   await p.goto(`${origem}/#/m/atendimento/balcao`, { timeout: 90000 })
@@ -359,13 +296,8 @@ for (const w of [1280, 1440]) {
   await p.evaluate(() => document.activeElement?.blur())
   await p.keyboard.press('a')
   await p.getByRole('button', { name: /^Assumir conversa/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
-  await p.getByRole('button', { name: 'Mais opções da conversa' }).first().click()
-  devolverProvado = await p.getByRole('menuitem', { name: 'Devolver ao Assistente' }).count()
-  await p.keyboard.press('Escape')
-  const aVista = await p.locator('main[aria-label="Atendimento"]').getByRole('button', { name: /^Devolver ao Assistente$/ }).first().isVisible().catch(() => false)
-  fixas.push([aVista, 'claro-1440 Bianca assumida: Devolver ao Assistente só no ⋮'])
   await cobrarLayout(p, 'claro-1440 Bianca assumida')
-  await p.screenshot({ path: resolve(pasta, 'claro-1440-devolver.png') })
+  await p.screenshot({ path: resolve(pasta, 'claro-1440-assumida.png') })
   await p.close()
 }
 writeFileSync(resolve(pasta, 'medidas.json'), `${JSON.stringify({ geradoEm: new Date().toISOString(), alvo: { laranjas: 1, espacamentos: ESCALA, fundosMax: 3 + ESTADOS_PERMITIDOS, fonteMin: 13 }, medidas }, null, 2)}\n`)
@@ -391,10 +323,9 @@ for (const m of medidas) {
   falha(m.errosDePagina.length === 0, `erros de página: ${m.errosDePagina.join(' | ')}`)
 }
 console.log(`Medida gravada em ${resolve(pasta, 'medidas.json')}`)
-fixas.push([devolverProvado > 0, 'nenhuma condição ofereceu Devolver ao Assistente: a prova do P1-3 não rodou'])
 const quebradas = fixas.filter(([ok]) => !ok).map(([, t]) => t)
 if (quebradas.length) { console.log(['', `C9/C10: ${quebradas.length} falha(s)`, ...quebradas.map((l) => `  ${l}`)].join('\n')); process.exit(1) }
-console.log(`C9/C10 e r1 ok (${fixas.length} verificações: Assumir à vista com o painel, conversa fora do painel, Esc devolve o foco, botões sem sobreposição e em 1 linha, Assistente sem texto coberto)`)
+console.log(`C9/C10 e r1 ok (${fixas.length} verificações: botões sem sobreposição e em 1 linha)`)
 if (cobranca.length) { console.log(`\nAlvo: ${cobranca.length} não atingido(s)\n${cobranca.map((l) => `  ${l}`).join('\n')}`); process.exit(1) }
 console.log('Alvo: todos atingidos')
 process.exit(0)

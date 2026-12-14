@@ -12,7 +12,6 @@ public class ExpedienteLojaConfiguration : IEntityTypeConfiguration<ExpedienteLo
         builder.Ignore(x => x.Horarios);
         builder.Property(x => x.HorariosJson).HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.ControleManual).HasConversion<int>().IsRequired();
-        builder.Property(x => x.MensagemForaDoHorario).IsRequired().HasMaxLength(ExpedienteLoja.MensagemTamanhoMaximo);
         builder.Property(x => x.MensagemLojaFechada).IsRequired().HasMaxLength(ExpedienteLoja.MensagemTamanhoMaximo);
         builder.Property(x => x.CriadoEm).IsRequired();
         builder.Property(x => x.AlteradoEm).IsRequired();

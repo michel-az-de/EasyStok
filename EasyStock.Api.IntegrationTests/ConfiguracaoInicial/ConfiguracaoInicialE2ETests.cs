@@ -193,9 +193,9 @@ public sealed class ConfiguracaoInicialE2ETests(ConfiguracaoInicialApiFixture fx
         var passos = dados.GetProperty("passos").EnumerateArray().ToList();
         passos.Select(p => p.GetProperty("passo").GetString()).Should().Equal(
             "boas-vindas", "horarios", "site-e-impressos", "cardapio", "janelas", "frete", "equipe",
-            "dados-da-loja", "atendimento", "respostas", "agente", "producao", "estoque", "entregadores", "impressora", "avisos",
+            "dados-da-loja", "atendimento", "respostas", "producao", "estoque", "entregadores", "impressora", "avisos",
             "pronto");
-        passos.Select(p => p.GetProperty("ordem").GetInt32()).Should().Equal(Enumerable.Range(1, 17));
+        passos.Select(p => p.GetProperty("ordem").GetInt32()).Should().Equal(Enumerable.Range(1, 16));
         passos.Should().AllSatisfy(p => p.EnumerateObject().Select(c => c.Name).Should().Equal(
             "passo", "parte", "ordem", "situacao", "em", "porNome", "disponivel", "motivo", "prontidao"));
 

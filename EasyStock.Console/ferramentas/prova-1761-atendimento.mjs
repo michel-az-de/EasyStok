@@ -13,7 +13,7 @@ import { comSnapshotDaFicha } from './snapshotDaFichaNaProva.mjs'
 //   D  erro do canal em português, com o caminho do modelo aprovado fora da janela;
 //   F  encerrar não aceita a caixa da despedida marcada com o campo vazio;
 //   G  endereço que a Ficha não separa é recusado com o formato, sem ir nulo ao EasyStok;
-//   H  painel de lembretes dentro da janela; linha do aviso de prazo sem duas contas de tempo;
+//   H  (removido: lembretes); linha do aviso de prazo sem duas contas de tempo;
 //   I  perfil: o que a matriz de ações já nega não é pedido; textos da Ficha e da faixa.
 //   J  layout do Balcão: prazo no cabeçalho, modelos à vista, devolver ao automático, linha
 //      zerada da Ficha, chip de canal, porção repetida e a hora de fechar o cardápio.
@@ -47,20 +47,15 @@ globalThis.window = globalThis.window ?? { dispatchEvent: () => {} }
 const { criarAcoesClienteApi } = await import('../src/aplicacao/api/cliente.js')
 const { pedidoDaApi } = await import('../src/infra/api/comandaApi.js')
 const { conversaDaApi, mensagemDaApi, naoEntregueDaApi } = await import('../src/infra/api/traducaoConversas.js')
-const { lembreteDaApi } = await import('../src/infra/api/traducaoNotificacoes.js')
 const resumoDom = await import('../src/dominio/resumoAtendimento.js')
 const { tiqueDaMensagem } = await import('../src/dominio/mensagem.js')
-const { AUTOMATICO_DESLIGADO, motivoDeEscalada, notaDeSistema } = await import('../src/dominio/motivoDeEscalada.js')
-const { origemDaPassagem } = await import('../src/dominio/passagem.js')
-const { resumoDoModo } = await import('../src/dominio/resumoDoModo.js')
-const { PAUSA_POR_ASSUMIR, modoDoAtendimento, proximoPassoDepoisDeResponder } = await import('../src/dominio/automatico.js')
+const { notaDeSistema } = await import('../src/dominio/motivoDeEscalada.js')
+const { PAUSA_POR_ASSUMIR, modoDoAtendimento, proximoPassoDepoisDeResponder } = await import('../src/dominio/atencao.js')
 const { FRASE_DA_FALHA, TIPOS_DE_FALHA, falhaDeEnvio, fraseDoReenvio, pedeModeloAprovado, textoDaFalhaDeEnvio } = await import('../src/dominio/falhaDeEnvio.js')
 const { FORMATO_DO_ENDERECO, recusaDoEndereco } = await import('../src/dominio/cliente.js')
-const { encaixeNaJanela, tempoDoItem } = await import('../src/dominio/lembrete.js')
 const { podeVerAvisosDoCliente, podeVerItensFora } = await import('../src/dominio/acessoModulos.js')
 const { pedidoAcabouDeNascer, porcaoForaDoNome, tituloDaComanda } = await import('../src/dominio/pedido.js')
 const { esperaNoCabecalho, estadoDaJanela, modelosAVista, permissaoDeEscrita, prazoFolgado, prazoNoCabecalho } = await import('../src/dominio/janela.js')
-const { automaticoDesligadoNaConversa } = await import('../src/dominio/motivoDeEscalada.js')
 const { mostraHistorico, resumoDasTags } = await import('../src/dominio/ficha.js')
 const { mostraChipDoCanal } = await import('../src/dominio/conversa.js')
 
@@ -160,35 +155,10 @@ await confere('B  Status 4 do banco (Lida) chega ao balão como "lida"', () => {
 
 // ── C  Motivo da passagem ────────────────────────────────────────────────────
 const MOTIVO_CRU = 'agente desligado (LLM indisponível)'
-await confere('C  motivo conhecido vira frase da casa; desconhecido perde o trecho entre parênteses', () => {
-  assert.equal(motivoDeEscalada(MOTIVO_CRU), 'o Assistente está desligado')
-  assert.equal(motivoDeEscalada('atendimento automático desligado na configuração'), AUTOMATICO_DESLIGADO)
-  assert.equal(motivoDeEscalada('cliente pediu prazo especial (tool_call falhou: 503)'), 'cliente pediu prazo especial')
-  assert.equal(motivoDeEscalada('cliente avaliou o pedido como negativo'), 'cliente avaliou o pedido como negativo')
-  assert.equal(motivoDeEscalada(''), null)
-  assert.equal(motivoDeEscalada(null), null)
-})
-await confere('C  nota de sistema da conversa: "Passou para você: ...", sem "escalado" nem "LLM"', () => {
-  assert.equal(notaDeSistema('escalado para a dona: ' + MOTIVO_CRU), 'Passou para você: o Assistente está desligado')
-  assert.equal(notaDeSistema('Conversa reaberta por Ana.'), 'Conversa reaberta por Ana.')
-  const m = mensagemDaApi({ id: 'n', direcao: 'Saida', autor: 'Sistema', status: 'Pendente', texto: 'escalado para a dona: ' + MOTIVO_CRU, enviadaEm: '2026-10-13T21:16:38Z' })
-  assert.equal(m.dir, 'sistema')
-  assert.equal(m.texto, 'Passou para você: o Assistente está desligado')
-})
-await confere('C  cartão, faixa e linha longa da conversa da API não trazem "LLM" nem "não soube responder"', () => {
-  const resumo = { id: 'c7', situacao: 'Assumida', assumidaPorUsuarioId: null, motivoEscalada: MOTIVO_CRU, canal: 'WhatsApp', contatoNome: 'Marina', ultimaMensagemEm: '2026-10-13T21:40:00Z', naoLidas: 1 }
-  const conversa = conversaDaApi(resumo, [], { id: 'u1', nome: 'Dona' }, AGORA)
-  const origem = origemDaPassagem(conversa.passagem)
-  assert.equal(origem.curto, 'Sem Assistente')
-  assert.equal(resumoDoModo(conversa, false, false).linha, 'o Assistente está desligado')
-  for (const texto of [origem.curto, origem.longo, origem.motivo]) assert.ok(!/LLM|agente desligado|não soube responder/i.test(texto), texto)
-  // Motivo de verdade do agente segue com a frase de antes.
-  assert.equal(origemDaPassagem({ motivo: 'Cliente perguntou sobre alergia' }).curto, 'Assistente não soube responder: cliente perguntou sobre alergia')
-})
 await confere('C  "esteira" saiu da barra de modo e do aviso de encerrar; o número é o da comanda', () => {
   const pausada = modoDoAtendimento({ estado: 'Em atendimento', mensagens: [] }, PAUSA_POR_ASSUMIR, false)
   assert.ok(!/esteira/i.test(pausada.detalhe), pausada.detalhe)
-  assert.ok(/preparo e entrega/.test(pausada.detalhe))
+  assert.ok(/imagem do pedido continua saindo/.test(pausada.detalhe))
   const conversa = conversaDaMarina()
   assert.equal(resumoDom.avisoDoPedidoAoEncerrar(conversa, { fonteApi: true }), 'A comanda 3 segue em preparo e entrega depois de concluir.')
   const aguardando = { ...conversa, pedido: { ...conversa.pedido, estado: 'aguardando' } }
@@ -261,26 +231,6 @@ await confere('G  a ação devolve a recusa e não manda POST com endereço nulo
   assert.equal(post.corpo.endereco.logradouro, 'Rua Cardeal Arcoverde')
 })
 
-// ── H  Lembretes ─────────────────────────────────────────────────────────────
-await confere('H  painel de 630 px aberto em 476 px numa janela de 900 sobe e cabe; em 720 também', () => {
-  const em900 = encaixeNaJanela({ topo: 476, altura: 630, janela: 900 })
-  assert.ok(476 - em900.sobe + em900.alturaMaxima <= 900 - 12, JSON.stringify(em900))
-  assert.equal(em900.alturaMaxima, 630)
-  const em720 = encaixeNaJanela({ topo: 476, altura: 504, janela: 720 })
-  assert.ok(476 - em720.sobe + em720.alturaMaxima <= 720 - 12, JSON.stringify(em720))
-  // Não cabe nem subindo tudo: encosta na margem de cima e rola por dentro.
-  const apertado = encaixeNaJanela({ topo: 100, altura: 900, janela: 720 })
-  assert.deepEqual(apertado, { sobe: 88, alturaMaxima: 696 })
-  assert.equal(encaixeNaJanela({ topo: 60, altura: 300, janela: 900 }), null)
-})
-await confere('H  aviso de cliente sem resposta diz a hora do aviso, sem segunda conta de minutos', () => {
-  const quando = '2026-10-13T21:31:36Z'
-  const aviso = lembreteDaApi({ id: 'l1', tipo: 'ClienteSemResposta', texto: 'Sergio Sete está há 5 min sem resposta.', venceEm: quando, conversaId: 'c6' })
-  const linha = tempoDoItem(aviso, Date.parse(quando) + 30000)
-  assert.ok(/^avisado às \d{2}:\d{2}$/.test(linha), linha)
-  const manual = lembreteDaApi({ id: 'l2', tipo: 'Manual', texto: 'Ligar para o fornecedor', venceEm: quando })
-  assert.equal(tempoDoItem(manual, Date.parse(quando) + 12 * 60000), 'há 12 min')
-})
 
 // ── I  Perfil e textos ───────────────────────────────────────────────────────
 const OPERADOR = { editarAtendimento: false, controlarLoja: false, reabrirConversa: true }
@@ -366,17 +316,6 @@ await confere('J  "Modelos aprovados" fixo só com menos de 1 h de janela, ou co
   assert.equal(modelosAVista(estadoDaJanela({ mensagens: [] }, AGORA, SITE)), false)
   assert.equal(modelosAVista(null), false)
 })
-await confere('J  "Devolver ao automático" some quando a conversa veio com o automático desligado', () => {
-  const nota = (motivo) => ({ dir: 'sistema', texto: notaDeSistema('escalado para a dona: ' + motivo) })
-  assert.equal(automaticoDesligadoNaConversa({ passagem: { motivo: AUTOMATICO_DESLIGADO } }), true)
-  assert.equal(automaticoDesligadoNaConversa({ passagem: { motivo: 'cliente perguntou sobre alergia' } }), false)
-  // Depois de assumir a passagem some do resumo; vale a nota que o EasyStok deixou na conversa.
-  assert.equal(automaticoDesligadoNaConversa({ passagem: null, mensagens: [{ dir: 'in', texto: 'oi' }, nota(MOTIVO_CRU)] }), true)
-  // A passagem mais recente manda: se o agente passou depois por outro motivo, ele está ligado.
-  assert.equal(automaticoDesligadoNaConversa({ passagem: null, mensagens: [nota(MOTIVO_CRU), nota('cliente pediu desconto')] }), false)
-  assert.equal(automaticoDesligadoNaConversa({ passagem: null, mensagens: [{ dir: 'in', texto: 'oi' }] }), false)
-  assert.equal(automaticoDesligadoNaConversa(null), false)
-})
 await confere('J  linha zerada da Ficha: tags vira convite, Histórico vazio sai', () => {
   assert.equal(resumoDasTags(0), 'Adicionar tag')
   assert.equal(resumoDasTags(1), '1 tag')
@@ -405,11 +344,6 @@ await confere('J  o cardápio fecha quando o pedido nasce na conversa aberta, e 
   assert.equal(pedidoAcabouDeNascer({ conversaId: 'c1', pedidoId: null }, { conversaId: 'c1', pedidoId: null }), false)
 })
 
-await confere('K  automático desligado continua valendo depois de reabrir a conversa', () => {
-  const nota = { dir: 'sistema', texto: 'Passou para você: o Assistente está desligado' }
-  assert.equal(automaticoDesligadoNaConversa({ passagem: { motivo: 'Conversa reaberta para atendimento.' }, mensagens: [nota] }), true)
-  assert.equal(automaticoDesligadoNaConversa({ passagem: { motivo: 'cliente pediu atendente' }, mensagens: [] }), false)
-})
 
 await confere('K  reenvio que demora de novo não afirma que não saiu', () => {
   assert.match(fraseDoReenvio("The operation didn't complete within the allowed timeout of '00:00:30'."), /Pode ter chegado/)
@@ -417,8 +351,8 @@ await confere('K  reenvio que demora de novo não afirma que não saiu', () => {
 })
 
 await confere('K  a prévia do cartão passa pelo tradutor da nota', () => {
-  assert.equal(notaDeSistema('escalado para a dona: agente desligado (LLM indisponível)'),
-    'Passou para você: o Assistente está desligado')
+  assert.equal(notaDeSistema('escalado para a dona: cliente pediu a responsável (detalhe técnico)'),
+    'Passou para você: cliente pediu a responsável')
 })
 
 await confere('M  maquininha na entrega sem nada recebido não é "Pago em parte" nem "Sinal pago"', () => {
@@ -430,11 +364,6 @@ await confere('M  maquininha na entrega sem nada recebido não é "Pago em parte
 await confere('M  demonstração: pedido nascido pago, sem registro de pagamento, segue "Pago"', () => {
   const venda = resumoDom.vendaDoTrecho({ numero: '2026-0001', estado: 'pago', itens: [{ sku: LASANHA, qtd: 1 }] }, CARDAPIO, 0)
   if (venda) assert.equal(venda.situacao ?? venda[2], 'Pago')
-})
-await confere('M  o sinal de automático desligado acaba quando o automático volta a responder', () => {
-  const nota = { dir: 'sistema', texto: 'Passou para você: o Assistente está desligado' }
-  assert.equal(automaticoDesligadoNaConversa({ passagem: null, mensagens: [nota, { dir: 'out', origemAutomatica: 'sistema' }] }), true)
-  assert.equal(automaticoDesligadoNaConversa({ passagem: null, mensagens: [nota, { dir: 'out', origemAutomatica: 'agente' }] }), false)
 })
 await confere('M  "envio incerto" não vira "não foi enviada"; porção só some com o nome trazendo ela inteira', () => {
   assert.equal(falhaDeEnvio('Envio incerto (sem resposta do canal): The operation was canceled.').tipo, TIPOS_DE_FALHA.TEMPO_ESGOTADO)

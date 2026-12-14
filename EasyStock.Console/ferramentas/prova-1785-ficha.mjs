@@ -49,7 +49,7 @@ const conversa = {
 function renderizar(alteracoes = {}, fonteApi = true) {
   const selecionada = { ...conversa, ...alteracoes }
   return renderToStaticMarkup(h(ContextoAcessoModulos.Provider, { value: { acoes: {} } },
-    h(ContextoEstado.Provider, { value: { selecionada, visiveis: [selecionada], conversas: [selecionada], alertasEstoque: [], automaticoPausado: {},
+    h(ContextoEstado.Provider, { value: { selecionada, visiveis: [selecionada], conversas: [selecionada], alertasEstoque: [], assumidas: {},
       agora: Date.parse('2026-10-14T12:00:00Z'), fonteApi, fidelidade: { ativa: false }, historico: [] } },
     h(ContextoCatalogo.Provider, { value: { cardapio: [], canais: CANAIS, linhas: LINHAS_PRODUTO, janelas: [], entregadores: [], restricoes: ['Lactose', 'Glúten'] } },
     h(ContextoAcoes.Provider, { value: {} }, h(PainelFicha, { aoAbrirCardapio() {} }))))))

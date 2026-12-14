@@ -1,4 +1,5 @@
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Infra.Postgre.Data.Configurations.Atendimento;
@@ -24,7 +25,9 @@ public class ConversaConfiguration : IEntityTypeConfiguration<Conversa>
         builder.Property(c => c.Assunto).HasMaxLength(Mensagem.AssuntoTamanhoMaximo); // #1432
         builder.Property(c => c.MotivoEscalada).HasMaxLength(Conversa.MotivoEscaladaTamanhoMaximo);
         builder.Property(c => c.Canal).HasConversion<int>().IsRequired();
-        builder.Property(c => c.Situacao).HasConversion<int>().IsRequired();
+        // #3745: 1 era a conversa no automático. A imagem anterior volta a gravar 1 se for restaurada; aqui ele é lido como da equipe.
+        builder.Property(c => c.Situacao)
+            .HasConversion(s => (int)s, v => v == 1 ? SituacaoConversa.Assumida : (SituacaoConversa)v).IsRequired();
         builder.Property(c => c.ContextoJson).HasColumnType("jsonb").IsRequired();
         builder.OwnsOne(c => c.OrigemAnuncio, OrigemAnuncioMapeamento.Mapear); // #2928
         builder.Property(c => c.IniciadaEm).IsRequired();

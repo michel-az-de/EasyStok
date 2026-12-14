@@ -71,8 +71,7 @@ export function SeletorJanela({ pedido, editavel, aoEscolher, aoForcarEncaixe })
         })}
       </ul>
 
-      {/* Encaixe fora de vaga é decisão dela, com confirmação e registro. No
-          atendimento automático isso não existe: o agente passa para ela. */}
+      {/* Encaixe fora de vaga é decisão dela, com confirmação e registro. */}
       {encaixe && (
         <Modal
           titulo="Encaixar fora de vaga?"

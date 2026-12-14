@@ -325,8 +325,7 @@ caso('T19 T20 A4  textos do histórico', () => {
   const historico = ler('features/ficha-cliente/ModalHistorico.jsx')
   assert.doesNotMatch(historico, /Contato desde/)
   assert.match(historico, /Contato \{quandoRelativo/) // quandoRelativo já devolve "há 10 dias", "hoje" ou "ontem"
-  // #2185: o ator tem um nome só no Atendimento, "Assistente" (guarda atorForaDoVocabulario).
-  assert.match(historico, /\{ id: 'automaticas', rotulo: 'Assistente'/)
+  // #2185: o histórico não usa rótulo "Automáticas" (guarda atorForaDoVocabulario).
   assert.doesNotMatch(historico, /rotulo: '(?:Respostas )?[Aa]utom[áà]ticas'/)
   assert.match(historico, /comandaAberta\(/)
 })
@@ -335,12 +334,5 @@ caso('T20  ficha sem pedido, mas com comanda aberta, diz "1 comanda aberta (R$ 4
   assert.equal(cartao.comandaAbertaNoHistorico, undefined, 'a regra mora no domínio, não no cartão')
 })
 
-caso('T21  o assistente tem uma entrada só, com rótulo', () => {
-  const balao = ler('features/assistente/BalaoAssistente.jsx')
-  assert.match(balao, /<span className=\{css\.rotuloGatilho\}>Assistente<\/span>/)
-  assert.doesNotMatch(balao, /cabecalhoDoAtendimento && <span className=\{css\.rotuloGatilho\}/, 'o rótulo não depende do cabeçalho')
-  const composer = ler('features/atendimento/Composer.jsx')
-  assert.doesNotMatch(composer, /<Icone nome="sparkles" \/><span className=\{css\.rotuloAcao\}>Sugestões de IA/, 'a chave do completar não repete a faísca do assistente')
-})
 
 console.log(`\n${ok} casos ok`)

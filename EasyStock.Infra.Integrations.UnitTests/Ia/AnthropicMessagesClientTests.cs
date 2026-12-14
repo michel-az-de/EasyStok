@@ -34,15 +34,10 @@ public class AnthropicMessagesClientTests
     {
         var handler = new CapturaHandler(HttpStatusCode.OK, RespostaToolUse);
         var client = Criar(handler);
-        var entradaAnterior = JsonDocument.Parse("""{"x":1}""").RootElement;
 
         var resposta = await client.EnviarAsync(new RequisicaoLlm(
             "Você é o atendente.",
-            [
-                new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("quanto tempo falta?")]),
-                new MensagemLlm(MensagemLlm.Assistente, [new BlocoUsoFerramentaLlm("toolu_0", "consultar_cardapio", entradaAnterior)]),
-                new MensagemLlm(MensagemLlm.Usuario, [new BlocoResultadoFerramentaLlm("toolu_0", "[]", EhErro: true)])
-            ],
+            [new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("quanto tempo falta?")])],
             [new FerramentaLlm("consultar_pedido", "Consulta o pedido", """{"type":"object","properties":{"pedido_id":{"type":"string"}}}""")]));
 
         handler.Requisicao!.RequestUri!.AbsoluteUri.Should().Be("https://anthropic.test/v1/messages");
@@ -61,16 +56,10 @@ public class AnthropicMessagesClientTests
         ferramenta.GetProperty("input_schema").GetProperty("type").GetString().Should().Be("object");
 
         var mensagens = raiz.GetProperty("messages");
-        mensagens.GetArrayLength().Should().Be(3);
+        mensagens.GetArrayLength().Should().Be(1);
+        mensagens[0].GetProperty("role").GetString().Should().Be("user");
         mensagens[0].GetProperty("content")[0].GetProperty("type").GetString().Should().Be("text");
-        var usoAnterior = mensagens[1].GetProperty("content")[0];
-        usoAnterior.GetProperty("type").GetString().Should().Be("tool_use");
-        usoAnterior.GetProperty("input").GetProperty("x").GetInt32().Should().Be(1);
-        var resultado = mensagens[2].GetProperty("content")[0];
-        resultado.GetProperty("type").GetString().Should().Be("tool_result");
-        resultado.GetProperty("tool_use_id").GetString().Should().Be("toolu_0");
-        resultado.GetProperty("content").GetString().Should().Be("[]");
-        resultado.GetProperty("is_error").GetBoolean().Should().BeTrue();
+        mensagens[0].GetProperty("content")[0].GetProperty("text").GetString().Should().Be("quanto tempo falta?");
 
         resposta.StopReason.Should().Be("tool_use");
         resposta.TokensEntrada.Should().Be(120);
@@ -81,28 +70,6 @@ public class AnthropicMessagesClientTests
         uso.Id.Should().Be("toolu_1");
         uso.Nome.Should().Be("consultar_pedido");
         uso.Entrada.GetProperty("pedido_id").GetString().Should().Be("p-1");
-    }
-
-    [Fact]
-    public async Task BlocoOpacoVoltaInalterado()
-    {
-        var handler = new CapturaHandler(HttpStatusCode.OK, RespostaToolUse);
-        var client = Criar(handler);
-        var primeira = await client.EnviarAsync(new RequisicaoLlm("s",
-            [new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("oi")])], []));
-
-        await client.EnviarAsync(new RequisicaoLlm("s",
-        [
-            new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("oi")]),
-            new MensagemLlm(MensagemLlm.Assistente, primeira.Conteudo),
-            new MensagemLlm(MensagemLlm.Usuario, [new BlocoResultadoFerramentaLlm("toolu_1", "ok")])
-        ], []));
-
-        using var corpo = JsonDocument.Parse(handler.Corpo!);
-        var thinking = corpo.RootElement.GetProperty("messages")[1].GetProperty("content")[0];
-        thinking.GetProperty("type").GetString().Should().Be("thinking");
-        thinking.GetProperty("signature").GetString().Should().Be("sig-abc");
-        corpo.RootElement.TryGetProperty("tools", out _).Should().BeFalse();
     }
 
     [Theory]
@@ -173,44 +140,6 @@ public class AnthropicMessagesClientTests
         """;
 
     [Fact]
-    public async Task SystemVolatilVaiEmOutroBlocoEBreakpointSoNoEstavel()
-    {
-        var handler = new CapturaHandler(HttpStatusCode.OK, RespostaToolUse);
-        var client = Criar(handler);
-
-        await client.EnviarAsync(new RequisicaoLlm("Prompt estável.",
-            [new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("oi")])], [],
-            SystemVolatil: "Agora: 19/11/2026 10:00"));
-
-        using var corpo = JsonDocument.Parse(handler.Corpo!);
-        var system = corpo.RootElement.GetProperty("system");
-        system.ValueKind.Should().Be(JsonValueKind.Array);
-        system.GetArrayLength().Should().Be(2);
-        system[0].GetProperty("type").GetString().Should().Be("text");
-        system[0].GetProperty("text").GetString().Should().Be("Prompt estável.");
-        system[0].GetProperty("cache_control").GetProperty("type").GetString().Should().Be("ephemeral");
-        system[1].GetProperty("type").GetString().Should().Be("text");
-        system[1].GetProperty("text").GetString().Should().Be("Agora: 19/11/2026 10:00");
-        system[1].TryGetProperty("cache_control", out _).Should().BeFalse();
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task SemSystemVolatilCorpoFicaComSystemTexto(string? volatil)
-    {
-        var handler = new CapturaHandler(HttpStatusCode.OK, RespostaToolUse);
-        var client = Criar(handler);
-
-        await client.EnviarAsync(new RequisicaoLlm("Você é o atendente.",
-            [new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("oi")])], [], SystemVolatil: volatil));
-
-        using var corpo = JsonDocument.Parse(handler.Corpo!);
-        corpo.RootElement.GetProperty("system").ValueKind.Should().Be(JsonValueKind.String);
-        corpo.RootElement.GetProperty("system").GetString().Should().Be("Você é o atendente.");
-    }
-
-    [Fact]
     public async Task LeCacheEscritaDaResposta()
     {
         var client = Criar(new CapturaHandler(HttpStatusCode.OK, RespostaComCache));
@@ -231,7 +160,7 @@ public class AnthropicMessagesClientTests
             PipelinesDeTeste.Reais(), logger);
 
         await client.EnviarAsync(new RequisicaoLlm("s",
-            [new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("texto-secreto-do-cliente")])], [], SystemVolatil: "v"));
+            [new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("texto-secreto-do-cliente")])], []));
 
         var linha = logger.Mensagens.Should().ContainSingle(m => m.StartsWith("Anthropic uso")).Subject;
         linha.Should().Contain("modelo=claude-sonnet-5").And.Contain("entrada=40").And.Contain("saida=8")
@@ -255,7 +184,7 @@ public class AnthropicMessagesClientTests
     [Fact]
     public async Task DevolveOModeloQueRespondeuEOCacheLido()
     {
-        // S67 (#2534): o registro do turno guarda o modelo que respondeu e o cache lido, que tem preço próprio.
+        // S67 (#2534): o registro da chamada guarda o modelo que respondeu e o cache lido, que tem preço próprio.
         const string corpo = """
             {"id":"msg_2","type":"message","role":"assistant","model":"claude-sonnet-5-20261101",
              "content":[{"type":"text","text":"Oi"}],"stop_reason":"end_turn",
@@ -273,7 +202,6 @@ public class AnthropicMessagesClientTests
     [Fact]
     public async Task ModeloDaRequisicaoSubstituiOConfigurado()
     {
-        // S68 (#2597): o turno pede o modelo da loja, já conferido na lista aprovada; sem ele, vale o configurado.
         var handler = new CapturaHandler(HttpStatusCode.OK, """{"content":[],"stop_reason":"end_turn"}""");
 
         var resposta = await Criar(handler).EnviarAsync(RequisicaoSimples() with { Modelo = "claude-haiku-5" });
@@ -294,30 +222,22 @@ public class AnthropicMessagesClientTests
     }
 
     [Fact]
-    public async Task PisoDaRequisicaoSobeOTetoDeSaidaMasNuncaOBaixa()
+    public async Task SemFerramentasOCorpoSaiSemToolsEComOTetoConfigurado()
     {
-        // #3273 (R1): a nova tentativa depois de max_tokens pede teto maior; configuração maior que o piso vale.
         var handler = new CapturaHandler(HttpStatusCode.OK, """{"content":[],"stop_reason":"end_turn"}""");
         var cliente = Criar(handler, new AnthropicAgenteOptions { Enabled = true, ApiKey = "k", MaxTokensAgente = 4096 });
 
-        await cliente.EnviarAsync(RequisicaoSimples() with { MaxTokensMinimo = 16384 });
-        using (var corpo = JsonDocument.Parse(handler.Corpo!))
-            corpo.RootElement.GetProperty("max_tokens").GetInt32().Should().Be(16384);
-
         await cliente.EnviarAsync(RequisicaoSimples());
-        using (var corpo = JsonDocument.Parse(handler.Corpo!))
-            corpo.RootElement.GetProperty("max_tokens").GetInt32().Should().Be(4096);
 
-        var grande = Criar(handler, new AnthropicAgenteOptions { Enabled = true, ApiKey = "k", MaxTokensAgente = 32000 });
-        await grande.EnviarAsync(RequisicaoSimples() with { MaxTokensMinimo = 16384 });
-        using (var corpo = JsonDocument.Parse(handler.Corpo!))
-            corpo.RootElement.GetProperty("max_tokens").GetInt32().Should().Be(32000);
+        using var corpo = JsonDocument.Parse(handler.Corpo!);
+        corpo.RootElement.GetProperty("max_tokens").GetInt32().Should().Be(4096);
+        corpo.RootElement.TryGetProperty("tools", out _).Should().BeFalse();
     }
 
     [Fact]
     public async Task CorpoDeErroNaoLevaAChaveParaOLog()
     {
-        // #3273 (R12): o provedor do agente pode ecoar a chave; o log sai sanitizado, como no caminho por loja.
+        // #3273 (R12): o provedor pode ecoar a chave; o log sai sanitizado, como no caminho por loja.
         var logger = new CapturaLogger();
         var http = new HttpClient(new CapturaHandler(HttpStatusCode.Unauthorized, """{"error":"chave invalida: chave-secreta-xyz"}"""))
         { BaseAddress = new Uri("https://anthropic.test/") };

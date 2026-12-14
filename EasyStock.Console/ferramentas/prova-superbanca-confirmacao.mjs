@@ -1,5 +1,5 @@
-// Executa as ações reais e controla HTTP na fronteira: aceitar uma proposta
-// não pode exibir sucesso antes da confirmação, nem duplicar uma nota já salva.
+// Executa as ações reais e controla HTTP na fronteira: enviar mensagem e salvar nota
+// não podem exibir sucesso antes da confirmação do HTTP, nem duplicar uma nota já salva.
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
@@ -18,7 +18,6 @@ registerHooks({
   },
 })
 const { comApi } = await import('../src/aplicacao/acoesApi.js')
-const { executarAcaoDoAssistente, ACOES_DO_ASSISTENTE } = await import('../src/dominio/acoesDoAssistente.js')
 const acao = await import('../src/aplicacao/acoes.js')
 globalThis.sessionStorage = { getItem: () => JSON.stringify({ token: 'fixture', expiraEm: Date.now() + 60000, empresa: { id: 'empresa-fixture' } }) }
 const conversa = { id: 'c1', nome: 'Cliente fixture', clienteId: 'cli1', mensagens: [] }
@@ -85,19 +84,4 @@ await provar('nota só é confirmada após o POST, com corpo e cliente corretos'
   assert.equal(chamadas[0].url, '/api/clientes/cli1/notas')
   assert.equal(JSON.parse(chamadas[0].corpo).texto, 'Prefere sem cebola fixture.')
 })
-await provar('executor não conclui proposta cujo efeito foi recusado', async () => {
-  await assert.rejects(executarAcaoDoAssistente({ tipo: ACOES_DO_ASSISTENTE.ENVIAR_CARDAPIO }, conversa, {
-    obterLinkCardapio: async () => ({ url: 'https://fixture.test/cardapio' }), enviar: async () => false,
-  }), /confirma|envio/i)
-  await assert.rejects(executarAcaoDoAssistente({ tipo: ACOES_DO_ASSISTENTE.NOTA_INTERNA, texto: 'Nota' }, conversa, { salvarNota: async () => false }), /confirma|nota/i)
-})
-await provar('executor aguarda envio real, mantém conversa de origem e compatibilidade local', async () => {
-  const espera = pendente(); let terminou = false, alvo
-  const efeito = executarAcaoDoAssistente({ tipo: ACOES_DO_ASSISTENTE.ENVIAR_CARDAPIO }, conversa, {
-    obterLinkCardapio: async () => ({ url: 'https://fixture.test/cardapio' }), enviar: (id, texto) => { alvo = { id, texto }; return espera.promise },
-  }).then(() => { terminou = true })
-  await turno(); assert.equal(terminou, false); assert.equal(alvo.id, conversa.id)
-  espera.resolver(true); await efeito; assert.equal(terminou, true)
-  await executarAcaoDoAssistente({ tipo: ACOES_DO_ASSISTENTE.NOTA_INTERNA, texto: 'Nota local' }, conversa, { salvarNota: () => undefined })
-})
-console.log(`${provas} cenários de confirmação das ações reais aprovados.`)
+console.log(`${provas} cenários de confirmação de envio e nota aprovados.`)

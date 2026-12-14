@@ -47,7 +47,7 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
 
     public async Task<Guid?> TravarParaPedidoAsync(Guid empresaId, Guid id, CancellationToken ct = default)
     {
-        // Leitura escalar de propósito: a entidade já rastreada no escopo (agente, console) não é
+        // Leitura escalar de propósito: a entidade já rastreada no escopo (webhook, console) não é
         // relida pelo EF, e recarregá-la descartaria mudanças pendentes. Só esta coluna decide.
         var linhas = await db.Database
             .SqlQuery<Guid?>($"""
@@ -356,7 +356,7 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
     public async Task<ConversasAguardando> ContarAguardandoAtendimentoAsync(Guid empresaId, CancellationToken ct = default)
     {
         var desde = await db.AtendimentoConversas.AsNoTracking()
-            .Where(c => c.EmpresaId == empresaId && c.Situacao == SituacaoConversa.Assumida)
+            .Where(c => c.EmpresaId == empresaId && c.Situacao != SituacaoConversa.Encerrada)
             .Select(c => new
             {
                 c.AssumidaPorUsuarioId,
@@ -397,11 +397,6 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
         db.AtendimentoConversas.AsNoTracking().AnyAsync(c => c.EmpresaId == empresaId && c.Id == conversaId
             && c.PedidoEmAndamentoId != null
             && db.Pedidos.Any(p => p.EmpresaId == empresaId && p.Id == c.PedidoEmAndamentoId && StatusDePedidoEmAndamento.Contains(p.Status)), ct);
-
-    // #2285: usa o índice (ConversaId, EnviadaEm).
-    public Task<int> ContarRespostasDoAgenteDesdeAsync(Guid empresaId, Guid conversaId, DateTime desde, CancellationToken ct = default) =>
-        db.AtendimentoMensagens.CountAsync(m => m.EmpresaId == empresaId && m.ConversaId == conversaId
-            && m.Direcao == DirecaoMensagem.Saida && m.Autor == AutorMensagem.Agente && m.EnviadaEm >= desde, ct);
 
     public Task<bool> ExisteAguardandoClienteAsync(
         Guid empresaId, CanalConversa canal, string contatoIdExterno, Guid? clienteId, DateTime desde, CancellationToken ct = default) =>

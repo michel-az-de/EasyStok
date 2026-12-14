@@ -21,8 +21,8 @@ registerHooks({
   },
 })
 
-const { itemDaRestricao, restricaoForte } = await import('../src/dominio/agente.js')
-const { avisoDeRestricao, motivoDePrecisar, restricaoSemResposta, sinalUrgente } = await import('../src/dominio/automatico.js')
+const { itemDaRestricao, restricaoForte } = await import('../src/dominio/sinaisDoCliente.js')
+const { avisoDeRestricao, motivoDePrecisar, restricaoSemResposta, sinalUrgente } = await import('../src/dominio/atencao.js')
 const { ordenarBalcao, proximaDaFila } = await import('../src/dominio/conversa.js')
 const { MOTIVO_PERGUNTA_FORA_DO_ROTEIRO } = await import('../src/dominio/mensagem.js')
 const { mensagemDaApi } = await import('../src/infra/api/traducaoConversas.js')
@@ -282,7 +282,7 @@ confere('risco dito de outro jeito sobe e fica vermelho', () => {
 })
 
 // Revisão 8 da PR #3448: verbo sem palavra de saúde fica como no master (âmbar, sem subir). Pergunta e declaração
-// usam as mesmas palavras, e cada rodada achou outra forma de pergunta que subia vermelha (ver agente.js).
+// usam as mesmas palavras, e cada rodada achou outra forma de pergunta que subia vermelha.
 confere('restrição sem declaração afirmativa de alergia: aviso âmbar, sem subir', () => {
   for (const falas of [['ela não pode consumir glúten'], ['meu filho não pode ter leite'], ['não posso com lactose'],
     ['minha filha passa mal com leite'], ['leite me faz mal, o bolo leva?'], ['ela não consome lactose'],

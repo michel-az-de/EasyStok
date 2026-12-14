@@ -8,7 +8,7 @@ Legenda: **fato** = lido no `path:linha` citado; **inferência** = dedução nã
 
 ## 1. Veredito
 
-**O CAIXA TEM UM BACKEND SÓ, MAS QUATRO FÓRMULAS DE SALDO E DOIS ARMAZENAMENTOS.** A F14 liga o console
+**O CAIXA TEM UM BACKEND SÓ, MAS TRÊS FÓRMULAS DE SALDO E DOIS ARMAZENAMENTOS.** A F14 liga o console
 no `api/caixa`; o que falta para a PWA sair é: venda avulsa pela API, uma fonte única de saldo,
 conferência do que está na gaveta, reabertura, relatórios e o extrato. A PWA não fala com `api/caixa`:
 ela grava `CashEntry` local e sincroniza, e o servidor promove para `MovimentoCaixa`.
@@ -59,7 +59,7 @@ fontes. A poda já cita esse débito (#950, #954, #934 em `07-poda.md:69`). A F1
 `SaldoAtendimento` (sem vendas do PDV), mas o card do Dashboard (`AnalyticsRepository.ResumoDia.cs:66`)
 continua com a fórmula antiga.
 
-### 2.2 As quatro fórmulas de saldo
+### 2.2 As três fórmulas de saldo
 
 | Quem | Fórmula | Onde |
 |---|---|---|
@@ -153,7 +153,7 @@ para `entregue` (`FinalizarVendaBalcaoUseCase.cs:63,199-210`). A F14 adiou o con
 
 ## M5.3 · Fonte única do saldo · tier baixo · backend
 
-**Problema.** Quatro fórmulas (§2.2), dupla contagem provável do pedido da PWA (§2.1), relatório rápido do app (removido, #3781)
+**Problema.** Três fórmulas (§2.2), dupla contagem provável do pedido da PWA (§2.1), relatório rápido do app (removido, #3781)
 sem pagamentos. O número do Dashboard, do Web e do console não batem entre si.
 
 **Abordagem.**
@@ -348,7 +348,7 @@ mais o caixa). Linhas 2, 5, 6 e 7 são do M2 e travam a M5.9 tanto quanto o caix
 | # | Contradição | Fontes |
 |---|---|---|
 | 1 | A F14 diz que o console usa "o caixa do EasyStok que a PWA já usa (`api/caixa`)". A PWA não chama `api/caixa`: escreve `CashEntry` pelo sync | branch F14 `infra/api/caixaApi.js:3`; `sync.js:392`; grep sem `api/caixa` na PWA |
-| 2 | Quatro fórmulas de saldo, nenhuma mede a gaveta | §2.2 |
+| 2 | Três fórmulas de saldo, nenhuma mede a gaveta | §2.2 |
 | 3 | Suprimento listado como saída no protótipo; é entrada no backend | `dominio/caixa.js:23`; `CaixaUseCasesTests.cs:298-299` |
 | 4 | Pull reverso traduz `abertura` como receita para a PWA | `SyncReversePullService.cs:151` |
 | 5 | PWA declara `cashClosing.upsert` crítico; o servidor só aceita o prefixo `closing` e lança "Entidade desconhecida" | `sync.js:1756`; `SyncMutationDispatcher.cs:42,44` |

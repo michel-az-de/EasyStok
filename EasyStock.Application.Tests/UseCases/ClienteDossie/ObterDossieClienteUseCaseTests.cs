@@ -154,7 +154,7 @@ public class ObterDossieClienteUseCaseTests
 
         dossie!.Domicilio.Should().Equal(vizinho);
         dossie.ConversasRecentes.Should().ContainSingle()
-            .Which.Should().Be(new ConversaRecenteDossie(conversa.Id, CanalConversa.WhatsApp, SituacaoConversa.Automatica, Base, Base));
+            .Which.Should().Be(new ConversaRecenteDossie(conversa.Id, CanalConversa.WhatsApp, SituacaoConversa.Assumida, Base, Base));
         dossie.PedidoEmAndamento.Should().Be(pedidoAberto);
     }
 

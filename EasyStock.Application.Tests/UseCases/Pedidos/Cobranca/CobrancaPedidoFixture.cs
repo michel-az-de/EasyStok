@@ -206,24 +206,14 @@ internal sealed class CobrancaPedidoFixture
     /// <summary>Clientes do aviso de status; o pedido da fixture tem telefone e não tem cliente cadastrado.</summary>
     public IClienteRepository ClienteRepo { get; } = Substitute.For<IClienteRepository>();
 
-    /// <summary>Aviso ao cliente pelo canal do pedido, sobre o <see cref="Notificador"/> falso.</summary>
-    public AvisoStatusPedidoCliente AvisoCliente()
-    {
-        Pedido.ClienteTelefone ??= "11987654321";
-        PedidoRepo.GetByIdAsync(EmpresaId, Pedido.Id).Returns(Pedido);
-        return new(PedidoRepo, ClienteRepo, VagaRepo, StorefrontRepo,
-            new PoliticaEnvioCliente(Substitute.For<IConsentimentoContatoRepository>()), Notificador, Tenant,
-            NullLogger<AvisoStatusPedidoCliente>.Instance);
-    }
-
     /// <param name="calculadora">Início previsto e número do dia; sem ela, a calculadora sem numerador.</param>
     /// <remarks>Com o <see cref="Saldos"/>, como a DI da produção monta o use case.</remarks>
-    public ConfirmarPagamentoPedidoUseCase Confirmar(AvisoStatusPedidoCliente? avisoCliente = null, CalculadoraInicioPrevistoPedido? calculadora = null) =>
+    public ConfirmarPagamentoPedidoUseCase Confirmar(CalculadoraInicioPrevistoPedido? calculadora = null) =>
         new(CobrancaRepo, PedidoStorefrontRepo,
             new RegistrarPagamentoPedidoUseCase(PedidoRepo, Uow, NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
                 new CalculadoraInicioPrevistoPedido(PrazoQueries), Quitacao()),
             Publicador, OperacaoEventos, Quitacao(), Tenant, Uow, Relogio, NullLogger<ConfirmarPagamentoPedidoUseCase>.Instance,
-            calculadora ?? new CalculadoraInicioPrevistoPedido(PrazoQueries), Estorno, Aviso(), PedidoRepo, Saldos(), avisoCliente);
+            calculadora ?? new CalculadoraInicioPrevistoPedido(PrazoQueries), Estorno, Aviso(), PedidoRepo, Saldos());
 
     public NotificarAtrasoPedidoUseCase NotificarAtraso() =>
         new(PedidoStorefrontRepo, OperacaoEventos, Tenant, Uow, Notificador, Options.Create(Prazos), Relogio,

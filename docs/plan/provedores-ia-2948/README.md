@@ -3,7 +3,7 @@
 - Status: proposta v2, revisada por uma revisão adversarial (`revisao-adversarial.md`); aprovada pelo Felipe em 21/11 ("Sim, aprovo", https://github.com/michel-az-de/EasyStok/issues/2948#issuecomment-7066321177). Cada PR de tier alto segue esperando a label `aprovado`
 - Data: 2026-11-20
 - Tier: alto (migração, cofre, `Program.cs` e DI)
-- Relacionados: ADR-0010 (RLS), ADR-0061 (cofre e conexões), ADR-0066 (modelo por loja e cota), #1305 (DeepSeek via Fireworks), S67 (`TurnoAgente`)
+- Relacionados: ADR-0010 (RLS), ADR-0061 (cofre e conexões), #1305 (DeepSeek via Fireworks), S67 (`TurnoAgente`)
 
 ## 1. Problema
 
@@ -75,7 +75,7 @@ credencial_integracao (existe)            provedor_ia
 | Um modelo padrão por loja | Índice único parcial `modelo_ia (empresa_id) WHERE padrao`. A troca de padrão desmarca e marca na mesma transação |
 | Sem referência entre lojas | FK compostas `(empresa_id, provedor_id)` e `(empresa_id, modelo_id)` |
 | Soma do mês sem ler a tabela | Índice `chamada_ia (empresa_id, provedor_id, criado_em) INCLUDE (custo_usd)` |
-| Nome | `chamada_ia`, porque `uso_ia` já existe: é o agregado mensal `UsoIa` (Ano, Mes, TotalGeracoes, TotalTokens), que continua como está (ADR-0066). A cota em US$ soma só `chamada_ia` |
+| Nome | `chamada_ia`, porque `uso_ia` já existe: é o agregado mensal `UsoIa` (Ano, Mes, TotalGeracoes, TotalTokens), que continua como está. A cota em US$ soma só `chamada_ia` |
 | Retenção | Fica tudo até medir volume. Hoje são algumas centenas de chamadas por dia |
 | O que não grava (S2b, #3064) | Chamada que não saiu (disjuntor aberto, cliente desligado, loja sem rota ou sem chave) não grava: não tem token nem custo e só inflaria a contagem; vira log. Cancelamento de quem chamou também não grava, porque os tokens são desconhecidos; o estouro possível é o das chamadas em voo (D6). Orçamento estourado grava `cota_estourada`, que é evento de negócio. Vale também para o caminho do `.env`, inclusive para loja sem flag: o disjuntor aberto deixa de contar como Erro, e o cliente desligado passa a lançar `ProvedorIaIndisponivelException` (antes `InvalidOperationException`; os chamadores já checam a disponibilidade antes). O retry do turno não repete essa exceção |
 | Cota no portão (S2b, #3064) | Os chamadores checam `DisponivelAsync` antes de enviar, então é o portão que grava `cota_estourada`, uma vez por requisição e provedor (finalidade `outra`); o envio na mesma requisição não duplica. O portão avalia o modelo padrão da loja; um modelo pedido em outro provedor só é avaliado no envio. Telas que só checam o status (fluxo do assistente, diagnóstico) e cada mensagem do chat do site também gravam essa linha enquanto a cota estiver estourada; a S5 (painel) separa por finalidade ou passa a finalidade real ao portão |

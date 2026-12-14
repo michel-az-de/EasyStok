@@ -7,7 +7,6 @@
 .identidadeTextos { flex: 1; min-width: 0; }
 .situacao { display: block; font-size: var(--t-apoio); color: var(--tinta-3); }
 
-
 .avisoBloqueio {
   margin: var(--e-3) 0; padding: var(--e-3);
   background: var(--elevado); border-radius: var(--r-1);
@@ -229,27 +228,10 @@
 .az_whatsapp { background: var(--canal-whatsapp-fundo); }
 .az_instagram { background: var(--canal-instagram-fundo); }
 
-/* Rodada 11 (issue #8, registro 92): campo que o automático captou da
-   conversa. Selo pequeno ao lado do rótulo, no verde de "feito", e um realce
-   curto na linha no instante em que o dado chega (a linha remonta pela
-   `key`, então o realce toca uma vez por dado novo). Movimento reduzido
-   (base.css) corta o realce; o selo continua. */
-.seloCaptado {
-  display: inline-flex; align-items: center; gap: var(--e-1); margin-left: var(--e-1);
-  padding: var(--e-1) var(--e-2); border-radius: var(--r-pilula); vertical-align: middle;
-  font-size: var(--t-micro); font-weight: 600; line-height: 1.5; white-space: nowrap;
-  color: var(--sucesso); background: var(--sucesso-pastel);
-}
-.captadoAgora { animation: realceCaptado 1.6s var(--ease-saida, ease-out); }
-@keyframes realceCaptado {
-  0% { background-color: var(--sucesso-pastel); }
-  100% { background-color: transparent; }
-}
-
 /* Rodada 13 · Fidelidade e cupons (issue #45, registro 107): selo discreto de
    saldo de pontos na ficha, ao lado dos números do cliente, e a lista de
    recompensas da modal de resgate. Discreto de propósito (pedido do Felipe:
-   "sem sujar a UX atual"), mesmo tom pastel do selo captado acima. */
+   "sem sujar a UX atual"). */
 .seloPontos {
   display: inline-flex; align-items: center; gap: var(--e-1); padding: var(--e-1) var(--e-2);
   border-radius: var(--r-pilula); font-size: var(--t-micro); font-weight: 600;

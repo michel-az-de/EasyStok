@@ -70,7 +70,7 @@ public class ReceberEmailAtendimentoUseCaseTests
         conversa.ContatoIdExterno.Should().Be("maria@exemplo.com");
         conversa.ContatoNome.Should().Be("Maria Souza");
         conversa.ClienteId.Should().Be(clienteId);
-        conversa.Situacao.Should().Be(SituacaoConversa.Assumida, "no e-mail não há agente: a conversa nasce com a dona");
+        conversa.Situacao.Should().Be(SituacaoConversa.Assumida, "no e-mail a conversa nasce com a dona");
         conversa.AssumidaPorUsuarioId.Should().BeNull();
         conversa.Assunto.Should().Be("Encomenda de bolo");
         conversa.NaoLidas.Should().Be(1);

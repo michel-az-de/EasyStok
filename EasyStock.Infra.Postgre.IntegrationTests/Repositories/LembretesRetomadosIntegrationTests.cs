@@ -8,7 +8,7 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 
 /// <summary>
 /// #3683: o lembrete de loja fechada só sai quando a equipe retoma a conversa (resposta de dona ou atendente depois do
-/// lembrete), em Postgres real. Assistente, mensagem automática e encerramento não retomam, resposta anterior ao
+/// lembrete), em Postgres real. Mensagem do sistema e encerramento não retomam, resposta anterior ao
 /// lembrete não conta e a conversa é sempre casada pela empresa do lembrete.
 /// </summary>
 public class LembretesRetomadosIntegrationTests(PostgreSqlDatabaseFixture fixture)

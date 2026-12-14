@@ -2,7 +2,7 @@ import { Botao } from './Botao'
 import { CampoSelecao, CampoTexto } from './Campo'
 
 export function EscolhaJanelaPedido({ data, mudarData, leitura, escolhida, escolher,
-  avisar, mudarAviso, erro, aviso, enviando, salvar, recarregar, min, max }) {
+  erro, aviso, enviando, salvar, recarregar, min, max }) {
   const alternativas = leitura?.janelas.filter((j) => j.id !== leitura.atual?.id) ?? []
   return (
     <div>
@@ -22,9 +22,7 @@ export function EscolhaJanelaPedido({ data, mudarData, leitura, escolhida, escol
               .map((j) => ({ valor: j.id, rotulo: `${j.rotulo} · ${j.vagas} ${j.vagas === 1 ? 'vaga livre' : 'vagas livres'}` })),
           ]} />
       )}
-      <p><label><input type="checkbox" checked={avisar} disabled={enviando}
-        onChange={(e) => mudarAviso(e.target.checked)} /> Solicitar aviso por WhatsApp</label></p>
-      {avisar && <p>O envio depende do canal e das preferências do cliente. Fora das 24 horas, exige mensagem padrão do WhatsApp.</p>}
+      <p>Depois de confirmar, avise o cliente pela conversa.</p>
       <Botao variante="primario" disabled={enviando || !leitura || !escolhida || escolhida === leitura.atual?.id} onClick={salvar}>
         {enviando ? 'Alterando…' : 'Confirmar agendamento'}
       </Botao>

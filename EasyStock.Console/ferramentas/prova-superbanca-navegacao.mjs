@@ -32,7 +32,7 @@ const provar = async (nome, fn) => { await fn(); resultados.push({ nome, resulta
 const rota = rotaDaHash('#/m/atendimento/balcao', { fonteApi: true })
 const local = comItem(comItem(novoPedido('fixture-local'), 'prato-fixture', { obs: 'sem queijo fixture' }), 'prato-fixture', { obs: 'sem queijo fixture' })
 const conversa = pedido => ({ id: 'conversa-fixture', nome: 'Nome atual fixture', clienteId: 'cliente-fixture', mensagens: [{ id: 'msg-fixture', texto: 'Texto atual fixture' }], pedido })
-const estado = conversas => estadoInicial({ conversas, catalogo: { cardapio: [], canais: [], janelas: [] }, regras: [], modoAgente: 'simulado' })
+const estado = conversas => estadoInicial({ conversas, catalogo: { cardapio: [], canais: [], janelas: [] } })
 const sincronizar = (atual, recebidas, memoria) => {
   const evento = { tipo: SINCRONIZAR_CONVERSAS, conversas: recebidas }
   return reducer(restaurarComandasDaVisita(atual, evento, memoria), evento)

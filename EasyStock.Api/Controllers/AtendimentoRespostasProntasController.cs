@@ -1,4 +1,4 @@
-using EasyStock.Application.UseCases.Atendimento.Automacoes;
+using EasyStock.Application.UseCases.Atendimento.Mensagens;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Application.UseCases.Common;
 using Swashbuckle.AspNetCore.Annotations;

@@ -1,18 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'
 import { Vazio } from '../../../componentes/Vazio'
 import { FormResposta } from '../../../componentes/FormResposta'
 import { CampoTexto } from '../../../componentes/Campo'
 import { useAcoes, useAtendimento, useCatalogo } from '../../../aplicacao/contextos'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
-import { automacoesEditaveis, respostasEditaveis } from '../../../dominio/acessoModulos'
-import {
-  VARIAVEIS, analisarAutomatica, avisoDaAutomaticaDeEntrada, bloqueioDaAutomatica, exemploDaPrevia, previaDoServidor, variaveisDaApi,
-} from '../../../dominio/automacao'
-import { EditorDeAutomatica, SelosDeVariaveis, TextoDaPrevia } from '../../../componentes/EditorDeAutomatica'
+import { respostasEditaveis } from '../../../dominio/acessoModulos'
 import { plural } from '../../../dominio/formato'
 import { REGRAS_DO_FORM, categoriasUsadas, normalizarBusca } from '../../../dominio/respostas'
-import { hashDoModulo, NOME_RESPOSTAS_AUTOMATICAS } from '../../../dominio/modulos'
 import { SecaoMensagensPadrao } from './SecaoMensagensPadrao'
 import css from './abaRespostas.module.css'
 
@@ -21,12 +16,6 @@ import css from './abaRespostas.module.css'
 // A ação do modo API devolve `false` quando não gravou (o aviso já foi para a faixa);
 // a da demonstração não devolve nada. Nos dois casos sem `false`, o formulário fecha.
 const depois = (resultado, fechar) => Promise.resolve(resultado).then((ok) => { if (ok !== false) fechar() })
-
-// #2783: o editor da automática e as peças da prévia vivem em componentes/EditorDeAutomatica; daqui saem como sempre.
-export { SelosDeVariaveis }
-export function TextoPreenchido({ texto, exemplo, fonteApi, gatilho, ...resto }) {
-  return <TextoDaPrevia partes={previaDoServidor(texto, exemplo, fonteApi ? variaveisDaApi(gatilho) : VARIAVEIS)} {...resto} />
-}
 
 function SecaoRespostas() {
   const { respostasProntas } = useCatalogo()
@@ -163,134 +152,11 @@ function SecaoRespostas() {
   )
 }
 
-function LinhaAutomatica({ regra, fonteApi, emFoco, editavel, exemplo }) {
-  const { alternarRegra, editarRegra } = useAcoes()
-  const { sincronizacao } = useAtendimento()
-  const linhaRef = useRef(null)
-  const [rascunho, setRascunho] = useState(null)
-  const [salvando, setSalvando] = useState(false)
-  const editando = rascunho !== null
-  // #2476 (U8): variável que o EasyStok não preenche sairia escrita para o cliente: não salva nem liga.
-  const bloqueio = fonteApi && !editando ? bloqueioDaAutomatica(regra.texto, editavel, regra.gatilho) : null
-  const idBloqueio = useId()
-  const idExemplo = useId()
-  const naoLiga = !regra.ativa && fonteApi && Boolean(bloqueioDaAutomatica(regra.texto, true, regra.gatilho))
-  // #1474: no modo API a saudação de Horários e mensagens sai sempre na primeira mensagem.
-  const avisoEntrada = fonteApi ? avisoDaAutomaticaDeEntrada(regra) : null
-
-  useEffect(() => {
-    if (!emFoco) return
-    const quadro = requestAnimationFrame(() => {
-      linhaRef.current?.focus({ preventScroll: true })
-      linhaRef.current?.scrollIntoView({ block: 'center' })
-    })
-    return () => cancelAnimationFrame(quadro)
-  }, [emFoco])
-
-  // A chave da linha fica parada enquanto o editor grava (o motivo de uma recusa aparece dentro dele).
-  const gravar = (texto) => {
-    setSalvando(true)
-    return Promise.resolve(editarRegra(regra.id, { texto })).finally(() => setSalvando(false))
-  }
-
-  return (
-    <li ref={linhaRef} tabIndex={emFoco ? -1 : undefined}
-      className={`${css.linha} ${regra.ativa ? '' : css.desligada} ${emFoco ? css.emFoco : ''}`}>
-      <div className={css.resumo}>
-        <span className={css.titulo}>{regra.nome}</span>
-        <label className={`${css.chave} ${css.chaveLinha}`}>
-          <input
-            type="checkbox"
-            aria-label={`${regra.nome}, ${regra.ativa ? 'ligada' : 'desligada'}`}
-            checked={regra.ativa}
-            disabled={salvando || !editavel || naoLiga}
-            aria-describedby={naoLiga ? idBloqueio : undefined}
-            onChange={() => alternarRegra(regra.id)}
-          />
-          {regra.ativa ? 'Ligada' : 'Desligada'}
-        </label>
-        <span className={css.quando}>{regra.descricao}</span>
-        {!editando && (
-          regra.texto
-            ? (
-              <span className={css.textoDaLinha}>
-                <span id={idExemplo} className={css.rotuloPrevia}>Exemplo de como o cliente lê</span>
-                <TextoPreenchido texto={regra.texto} exemplo={exemplo} fonteApi={fonteApi} gatilho={regra.gatilho} className={css.textoInteiro} rotuloId={idExemplo} />
-              </span>
-            )
-            : !avisoEntrada && <span className={css.semTexto}>Sem texto: não sai nada para o cliente.</span>
-        )}
-        {!editando && avisoEntrada && <span className={css.semTexto}>{avisoEntrada}</span>}
-        {bloqueio && <span id={idBloqueio} className={css.alerta}>{bloqueio}</span>}
-      </div>
-
-      {editando ? (
-        <EditorDeAutomatica
-          regra={regra} inicial={rascunho} editavel={editavel}
-          analisar={(texto) => analisarAutomatica({ regra, texto, fonteApi, editavel, valores: exemplo })}
-          avisoApi={sincronizacao?.aviso ?? null} idBloqueio={idBloqueio} aoSalvar={gravar}
-          aoSalvou={() => setRascunho(null)} aoCancelar={() => setRascunho(null)} autoFocus
-        />
-      ) : editavel && (
-        <div className={css.acoesLinha}>
-          <Botao variante="texto" icone="lapis" onClick={() => setRascunho(regra.texto || regra.sugestao || '')}>
-            {regra.texto ? 'Editar texto' : 'Escrever texto'}
-          </Botao>
-        </div>
-      )}
-    </li>
-  )
-}
-
-function SecaoAutomaticas({ focoInicial }) {
-  const { regras, fonteApi, cargaDasRegras, agora, funcionamento } = useAtendimento()
-  const exemplo = useMemo(() => exemploDaPrevia({ agora, funcionamento, origem: window.location.origin }), [agora, funcionamento])
-  const { acoes } = useAcessoModulos()
-  // #1966: ligar, desligar e editar é da gerência do atendimento (a API recusa o Operador).
-  const editavel = automacoesEditaveis({ fonteApi, acoes })
-  // #1474: lista vazia não é "carregando": separa a espera, o erro e o vazio de verdade.
-  const vazio = cargaDasRegras?.estado === 'carregando'
-    ? 'Carregando as respostas automáticas…'
-    : cargaDasRegras?.estado === 'erro'
-      ? `Não foi possível carregar as respostas automáticas. ${cargaDasRegras.mensagem ?? ''} Recarregue a página para tentar de novo.`.replace('  ', ' ')
-      : 'Nenhuma resposta automática configurada para esta loja.'
-  return (
-    <section className={css.secao} aria-labelledby="gestao-automaticas">
-      <header className={css.topo}>
-        <div>
-          <h3 id="gestao-automaticas">Mensagens que saem sozinhas</h3>
-          <p className={css.descricao}>
-            Saem sozinhas, só até 24 h depois da última mensagem do cliente e nunca para cliente bloqueado.
-            Na conversa aparecem com a etiqueta automática.
-          </p>
-          {!editavel && (
-            <p className={css.descricao}>Somente a gerência pode ativar, desativar e editar mensagens automáticas.</p>
-          )}
-        </div>
-      </header>
-      {regras.length === 0 ? (
-        <p className={css.vazio} role={cargaDasRegras?.estado === 'erro' ? 'alert' : undefined}>{vazio}</p>
-      ) : (
-        <ul className={css.lista}>
-          {regras.map((r) => <LinhaAutomatica key={r.id} regra={r} fonteApi={fonteApi} editavel={editavel} exemplo={exemplo} emFoco={focoInicial === `regra-${r.id}`} />)}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-// #2476 (U8): em Cadastros › Modelos só as respostas prontas; as automáticas têm lugar próprio e não se repetem.
-export function AbaRespostas({ focoInicial = null, comAutomaticas = true }) {
+export function AbaRespostas() {
   return (
     <div className={css.aba}>
-      {comAutomaticas && <SecaoAutomaticas focoInicial={focoInicial} />}
       <SecaoRespostas />
       <SecaoMensagensPadrao />
-      {!comAutomaticas && (
-        <p className={css.descricao}>
-          As mensagens que saem sozinhas ficam em <a href={hashDoModulo('atendimento', 'respostas')}>{NOME_RESPOSTAS_AUTOMATICAS}</a>.
-        </p>
-      )}
     </div>
   )
 }

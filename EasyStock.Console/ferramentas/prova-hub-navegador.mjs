@@ -49,7 +49,6 @@ async function preparar({ permitidos = catalogo, modo = 'normal', segura = false
       return ok(controle.modo === 'vazio' ? [] : [
         { id: 'humano-1', situacao: 'Assumida', aguardaResposta: true, assumidaPorUsuarioId: usuario },
         { id: 'humano-2', situacao: 'Assumida', aguardaResposta: false },
-        { id: 'automatico', situacao: 'Automatica', aguardaResposta: true },
         { id: 'encerrada', situacao: 'Encerrada', aguardaResposta: true },
       ])
     }

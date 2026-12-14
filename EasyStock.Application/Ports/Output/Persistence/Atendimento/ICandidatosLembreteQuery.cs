@@ -13,8 +13,7 @@ public sealed record PedidoAgendadoLembrete(
     Guid? ConversaId, ExpedienteLoja? Expediente, bool PreparoIniciado = false);
 
 /// <summary>
-/// Conversa assumida, ou automática esperando há menos de uma semana (#1622-4: o turno do agente roda em memória e
-/// se perde num deploy), cuja última mensagem que conta (nota interna do sistema não conta) é do cliente (S43). <see cref="MensagemEntradaId"/> é a referência do lembrete: se o cliente escrever de
+/// Conversa aberta cuja última mensagem que conta (nota interna do sistema não conta) é do cliente (S43). <see cref="MensagemEntradaId"/> é a referência do lembrete: se o cliente escrever de
 /// novo depois de respondido, é outro fato e outro lembrete.
 /// <see cref="EntradaEm"/> é quando o cliente falou; <see cref="SlaRespostaMinutos"/> é o prazo da loja
 /// (<c>ConfiguracaoAtendimento</c>, #1427), nulo quando a loja ainda não gravou configuração.
@@ -48,7 +47,7 @@ public interface ICandidatosLembreteQuery
     /// <summary>
     /// #3683: dos lembretes dados, os que a equipe já retomou: a conversa tem mensagem de saída de dona ou atendente, enviada
     /// de fato (não falhou, não está pendente, não é programada nem foi apagada), depois do <see cref="LembreteDeConversa.CriadoEm"/>.
-    /// Fala do Assistente, mensagem automática e encerramento não contam: o Assistente e a rotina de vencidas também encerram.
+    /// Mensagem do sistema e encerramento não contam: a rotina de vencidas também encerra.
     /// Devolve os <see cref="LembreteDeConversa.LembreteId"/>.
     /// </summary>
     Task<IReadOnlyCollection<Guid>> ListarLembretesRetomadosAsync(

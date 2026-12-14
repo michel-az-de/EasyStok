@@ -45,7 +45,7 @@ async function abrir(largura, altura, { semCelular = false } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: altura }, isMobile: toque, hasTouch: toque, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce', colorScheme: 'light' })
   await contexto.addInitScript(() => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja do layout' }, usuario: { id: 'tatiana', nome: 'Atendente de teste' } })))
   const cadastrado = semCelular ? { ...ANA, telefone: null } : ANA
-  const conversa = () => ({ id: 'conv-cli-0', contatoNome: ANA.nome, contatoIdExterno: semCelular ? 'visita-do-site' : ANA.telefone.slice(1), clienteId: ANA.id, vinculoRevisao: 1, canal: semCelular ? 'Chat' : 'WhatsApp', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
+  const conversa = () => ({ id: 'conv-cli-0', contatoNome: ANA.nome, contatoIdExterno: semCelular ? 'visita-do-site' : ANA.telefone.slice(1), clienteId: ANA.id, vinculoRevisao: 1, canal: semCelular ? 'Chat' : 'WhatsApp', situacao: 'Assumida', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
   let abertas = [comanda], aberta = false, gerado = false
   const escritas = []
   await contexto.route('**/api/**', async (route) => {

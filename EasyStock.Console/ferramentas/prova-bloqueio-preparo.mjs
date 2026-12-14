@@ -53,15 +53,15 @@ const conversa = {
   responsavel: 'Thatiane', mensagens: [], bloqueio: null,
   pedido: {
     numero: '2026-0001', estado: 'pago', janela: 'j3', entregador: null,
-    itens: [], agradecimentoEnviado: false, pagamentos: [],
+    itens: [], pagamentos: [],
   },
 }
 const inicio = estadoInicial({
-  conversas: [conversa], catalogo: { janelas: [] }, regras: [], modoAgente: 'sugerir',
+  conversas: [conversa], catalogo: { janelas: [] },
 })
 const estadoDoPedido = (estado) => estado.conversas.find((c) => c.id === 'c1').pedido.estado
 const avancar = (estado, passo) => reducer(estado, {
-  tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo, agora: AGORA, mensagemId: 'm-' + passo, posEntregaId: 'p-' + passo,
+  tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo, agora: AGORA, mensagemId: 'm-' + passo,
 })
 
 const bloqueado = reducer(inicio, {

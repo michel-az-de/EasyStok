@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
-using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using NSubstitute;
 
@@ -8,7 +6,7 @@ namespace EasyStock.Api.IntegrationTests.Atendimento;
 
 public sealed partial class PedidoConversaConcorrenciaTests
 {
-    // Apenas fronteiras externas controladas. Serviço de agente, ferramentas, ledger e dispatcher são reais.
+    // Apenas fronteiras externas controladas; o resto é real.
     private sealed class EstornosBrowserControlados
     {
         private readonly ConcurrentDictionary<string, EstornoMercadoPagoResult> _porChave = new();
@@ -36,39 +34,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
             DefinirModo(situacao, [pagamentoId]);
             foreach (var entrada in _porChave.Where(p => p.Value.PagamentoId == pagamentoId))
                 _porChave[entrada.Key] = entrada.Value with { Status = situacao };
-        }
-    }
-
-    private sealed class LlmBrowserControlado : IAgenteLlmClient
-    {
-        public bool Disponivel => true;
-        public ConcurrentQueue<string> Resultados { get; } = new();
-        private readonly AsyncLocal<ConcurrentQueue<string>?> _turno = new();
-        private readonly AsyncLocal<string?> _resposta = new();
-        private readonly AsyncLocal<bool> _consultarAntesDaResposta = new();
-        public ConcurrentQueue<string> IniciarTurno(string? respostaControlada = null, bool consultarAntesDaResposta = false)
-        {
-            var resultados = new ConcurrentQueue<string>();
-            _turno.Value = resultados; _resposta.Value = respostaControlada;
-            _consultarAntesDaResposta.Value = consultarAntesDaResposta;
-            return resultados;
-        }
-        public Task<RespostaLlm> EnviarAsync(RequisicaoLlm requisicao, CancellationToken ct = default)
-        {
-            if (_resposta.Value is { } resposta && !_consultarAntesDaResposta.Value)
-                return Task.FromResult(new RespostaLlm("end_turn", [new BlocoTextoLlm(resposta)], 1, 1));
-            var resultado = requisicao.Mensagens.Last().Conteudo.OfType<BlocoResultadoFerramentaLlm>().FirstOrDefault();
-            if (resultado is not null)
-            {
-                Resultados.Enqueue(resultado.Conteudo);
-                _turno.Value?.Enqueue(resultado.Conteudo);
-                return Task.FromResult(new RespostaLlm("end_turn", [new BlocoTextoLlm(_resposta.Value ?? "Confira os dados atuais da sua comanda: " + resultado.Conteudo)], 1, 1));
-            }
-            var texto = string.Join(" ", requisicao.Mensagens.Last().Conteudo.OfType<BlocoTextoLlm>().Select(b => b.Texto));
-            var ferramenta = !_consultarAntesDaResposta.Value && (texto.Contains("adicionar", StringComparison.OrdinalIgnoreCase) || texto.Contains("cardápio", StringComparison.OrdinalIgnoreCase)
-                || texto.Contains("montar", StringComparison.OrdinalIgnoreCase)) ? "enviar_cardapio_imagem" : "consultar_pedido";
-            return Task.FromResult(new RespostaLlm(RespostaLlm.StopToolUse,
-                [new BlocoUsoFerramentaLlm("toolu.controlado", ferramenta, JsonSerializer.SerializeToElement(new { }))], 1, 1));
         }
     }
 }
