@@ -1,8 +1,8 @@
 /* eslint-disable no-console */
 // Prova da #2134 (Onda 0 da #2130, banca B captura 02): responder é assumir.
-//   1. com o Assistente atendendo, o estado e o botão Assumir ficam fixos no topo da conversa:
+//   1. na conversa sem responsável, o estado e o botão Assumir ficam fixos no topo da conversa:
 //      não rolam junto das mensagens (antes: y=-228 px em 1280x720);
-//   2. enviar com o Assistente atendendo assume ANTES (assumir e depois enviar, nessa ordem) e
+//   2. enviar numa conversa sem responsável assume ANTES (assumir e depois enviar, nessa ordem) e
 //      avisa "Você assumiu a conversa"; se assumir falhar a mensagem NÃO sai, o texto fica no
 //      campo e o erro aparece junto do campo; conversa que já é da atendente não assume de novo;
 //   3. o botão de fechar do painel do cardápio tem nome (aria-label e title).
@@ -165,7 +165,7 @@ try {
   }
 
   // --- 2. responder é assumir -------------------------------------------------------------------
-  await confere('2. enviar com o Assistente atendendo assume antes e avisa "Você assumiu a conversa"', async () => {
+  await confere('2. enviar numa conversa sem responsável assume antes e avisa "Você assumiu a conversa"', async () => {
     const { ctx } = await contexto()
     const p = await abrir(ctx)
     const campo = p.getByLabel('Mensagem para o cliente', { exact: true })

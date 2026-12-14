@@ -73,12 +73,12 @@ const entrada = (id, texto, minutos = 30) => ({
 })
 const daApi = (id, texto, extra = {}) => conversaDaApi(resumo(id, extra), [entrada('m-' + id, texto)], USUARIO, AGORA)
 const sincronizar = (estado, conversas) => reducer(estado, { tipo: acao.SINCRONIZAR_CONVERSAS, conversas })
-const vazio = () => estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
+const vazio = () => estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } })
 
 // --- 1. Abre sem escolher por ela ------------------------------------------------------------
 await confere('1. o estado inicial não seleciona conversa nenhuma, mesmo com a lista cheia', () => {
   const conversas = [daApi('c-1', 'oi?'), daApi('c-2', 'olá?')]
-  const inicio = estadoInicial({ conversas, catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
+  const inicio = estadoInicial({ conversas, catalogo: { cardapio: [], janelas: [], canais: [] } })
   assert.equal(inicio.selecionadaId, null)
 })
 

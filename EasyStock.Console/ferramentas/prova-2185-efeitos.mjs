@@ -85,10 +85,9 @@ const confere = async (descricao, fn) => {
   }
 }
 
-const WHATSAPP = CANAIS.find((c) => c.nome === 'WhatsApp')
 const conversa = (extra = {}) => ({ id: 'c1', nome: 'Maria Souza', canal: 'WhatsApp', estado: 'Aberto', mensagens: [], cliente: { notas: [] }, ...extra })
 const estadoCom = (conversas, extra = {}) => ({
-  ...estadoInicial({ conversas, catalogo: { canais: CANAIS }, regras: [], modoAgente: 'simulado' }), ...extra,
+  ...estadoInicial({ conversas, catalogo: { canais: CANAIS } }), ...extra,
 })
 const AGORA = Date.parse('2026-11-02T15:00:00Z')
 
@@ -126,7 +125,7 @@ await confere('F13. juntarAoRascunho anexa depois do que já estava escrito, com
 
 // --- F12 / E09: assumir antes de qualquer envio humano, no caminho do envio ----------------------------
 await confere('F12. a conta de "assumir antes de enviar" vem da mesma função da barra', () => {
-  const dados = (c, pausado, extra = {}) => acoesDaConversa({ conversa: c, canal: WHATSAPP, pausado, ...extra }).assumirAntesDeEnviar
+  const dados = (c, pausado, extra = {}) => acoesDaConversa({ conversa: c, pausado, ...extra }).assumirAntesDeEnviar
   assert.equal(dados(conversa(), false), true, 'ninguém assumiu')
   assert.equal(dados(conversa(), PAUSA_POR_ASSUMIR), false, 'já é dela')
   assert.equal(dados(conversa({ responsavel: 'Ana' }), PAUSA_POR_OUTRO), true, 'conversa de colega')

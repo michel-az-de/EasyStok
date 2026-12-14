@@ -231,7 +231,7 @@ function Cena() {
           <Moldura
             tamanho={tamanho} aoAbrirNota={noop} aoAbrirGaleria={noop} aoAbrirBiblioteca={noop} aoAbrirCardapio={noop}
             aoAbrirGestao={() => abrirGestao(true)} aoAbrirEntregas={noop} aoAbrirAjuda={noop} aoRascunho={noop}
-            simulando={false} aoAlternarSimulacoes={null} larguras={larguras} aoRedimensionar={noop}
+            larguras={larguras} aoRedimensionar={noop}
             slotEditorNota={null} solicitacaoPainel={null}
           />
           <PilhaDeAvisos />

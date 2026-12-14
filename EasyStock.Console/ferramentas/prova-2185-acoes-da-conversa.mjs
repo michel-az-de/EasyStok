@@ -31,13 +31,6 @@ const { PAUSA_POR_ASSUMIR, PAUSA_POR_OUTRO } = await import('../src/dominio/aten
 const { resumoDoModo } = await import('../src/dominio/resumoDoModo.js')
 const { origemDaPassagem } = await import('../src/dominio/passagem.js')
 const { situacaoConversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
-const { CANAIS } = await import('../src/infra/catalogo.js')
-
-const canalDe = (nome) => CANAIS.find((c) => c.nome === nome)
-const WHATSAPP = canalDe('WhatsApp')
-const SITE = canalDe('Chat do site')
-const EMAIL = canalDe('E-mail')
-const INSTAGRAM = canalDe('Instagram')
 
 const conversa = (extra = {}) => ({ id: 'c1', nome: 'Maria Souza', estado: 'Aberto', mensagens: [], ...extra })
 const FILA = { motivo: 'Restrição alimentar', em: null, assumida: false }
@@ -45,18 +38,18 @@ const FILA = { motivo: 'Restrição alimentar', em: null, assumida: false }
 // #3374 (C12): Concluir só depois de assumir: onde ainda há Assumir, o Concluir some (H5, prevenção).
 // Chave: [assumir, confirmar ao assumir, concluir, enviar cardápio, passar]
 const MATRIZ = [
-  ['ninguém assumiu', { conversa: conversa(), canal: WHATSAPP }, [1, 0, 0, 1, 1]],
-  ['você assumiu', { conversa: conversa(), canal: WHATSAPP, pausado: PAUSA_POR_ASSUMIR }, [0, 0, 1, 1, 1]],
-  ['você escreveu', { conversa: conversa(), canal: WHATSAPP, pausado: true }, [0, 0, 1, 1, 1]],
-  ['outro atendente', { conversa: conversa({ responsavel: 'Ana' }), canal: WHATSAPP, pausado: PAUSA_POR_OUTRO }, [1, 1, 0, 1, 1]],
-  ['passou para você', { conversa: conversa({ passagem: FILA }), canal: WHATSAPP, pausado: true }, [1, 0, 0, 1, 1]],
-  ['chat do site na fila', { conversa: conversa({ passagem: { ...FILA, origem: 'chat-site' } }), canal: SITE, pausado: true }, [1, 0, 0, 1, 1]],
-  ['chat do site assumido', { conversa: conversa(), canal: SITE, pausado: PAUSA_POR_ASSUMIR }, [0, 0, 1, 1, 1]],
-  ['e-mail na fila', { conversa: conversa({ passagem: FILA }), canal: EMAIL, pausado: true }, [1, 0, 0, 1, 1]],
-  ['Instagram assumido', { conversa: conversa(), canal: INSTAGRAM, pausado: PAUSA_POR_ASSUMIR }, [0, 0, 1, 1, 1]],
-  ['concluída', { conversa: conversa({ estado: 'Encerrado' }), canal: WHATSAPP }, [0, 0, 0, 0, 0]],
-  ['bloqueada', { conversa: conversa(), canal: WHATSAPP, pausado: true, bloqueada: true }, [0, 0, 1, 0, 0]],
-  ['concluída com cadastro bloqueado', { conversa: conversa({ estado: 'Encerrado' }), canal: WHATSAPP, pausado: true, bloqueada: true }, [0, 0, 0, 0, 0]],
+  ['ninguém assumiu', { conversa: conversa() }, [1, 0, 0, 1, 1]],
+  ['você assumiu', { conversa: conversa(), pausado: PAUSA_POR_ASSUMIR }, [0, 0, 1, 1, 1]],
+  ['você escreveu', { conversa: conversa(), pausado: true }, [0, 0, 1, 1, 1]],
+  ['outro atendente', { conversa: conversa({ responsavel: 'Ana' }), pausado: PAUSA_POR_OUTRO }, [1, 1, 0, 1, 1]],
+  ['passou para você', { conversa: conversa({ passagem: FILA }), pausado: true }, [1, 0, 0, 1, 1]],
+  ['chat do site na fila', { conversa: conversa({ canal: 'Chat do site', passagem: { ...FILA, origem: 'chat-site' } }), pausado: true }, [1, 0, 0, 1, 1]],
+  ['chat do site assumido', { conversa: conversa({ canal: 'Chat do site' }), pausado: PAUSA_POR_ASSUMIR }, [0, 0, 1, 1, 1]],
+  ['e-mail na fila', { conversa: conversa({ canal: 'E-mail', passagem: FILA }), pausado: true }, [1, 0, 0, 1, 1]],
+  ['Instagram assumido', { conversa: conversa({ canal: 'Instagram' }), pausado: PAUSA_POR_ASSUMIR }, [0, 0, 1, 1, 1]],
+  ['concluída', { conversa: conversa({ estado: 'Encerrado' }) }, [0, 0, 0, 0, 0]],
+  ['bloqueada', { conversa: conversa(), pausado: true, bloqueada: true }, [0, 0, 1, 0, 0]],
+  ['concluída com cadastro bloqueado', { conversa: conversa({ estado: 'Encerrado' }), pausado: true, bloqueada: true }, [0, 0, 0, 0, 0]],
 ]
 
 let passou = 0
@@ -83,7 +76,7 @@ for (const [estado, entrada, esperado] of MATRIZ) {
 }
 
 await confere('passar conversa depende da permissão, em qualquer estado aberto', () => {
-  assert.equal(acoesDaConversa({ conversa: conversa(), canal: WHATSAPP, permitePassar: false }).passar, false)
+  assert.equal(acoesDaConversa({ conversa: conversa(), permitePassar: false }).passar, false)
 })
 
 await confere('fila sem responsável depois de reabrir pedido entregue oferece Assumir', () => {
@@ -93,7 +86,7 @@ await confere('fila sem responsável depois de reabrir pedido entregue oferece A
     pedido: { estado: 'entregue', status: 'entregue' },
     mensagens: [{ id: 'm1', dir: 'out', texto: 'Obrigada', em: '2026-11-01T10:00:00Z' }],
   })
-  assert.equal(acoesDaConversa({ conversa: reaberta, canal: WHATSAPP, pausado: true }).assumir, true)
+  assert.equal(acoesDaConversa({ conversa: reaberta, pausado: true }).assumir, true)
   assert.notEqual(resumoDoModo(reaberta, true).rotulo, 'Você respondendo')
 })
 

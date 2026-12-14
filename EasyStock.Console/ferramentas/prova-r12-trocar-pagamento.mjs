@@ -114,7 +114,6 @@ const inicio = estadoInicial({
     canais: catalogo.CANAIS, cardapio: catalogo.CARDAPIO, janelas: catalogo.JANELAS_ENTREGA,
     linhas: catalogo.LINHAS_PRODUTO,
   },
-  regras: [], modoAgente: 'sugerir',
 })
 const pedidoDe = (estado) => estado.conversas[0].pedido
 let seq = 0

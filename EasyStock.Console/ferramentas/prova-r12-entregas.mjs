@@ -128,7 +128,6 @@ const inicio = estadoInicial({
     conversaBase('c3', '2026-0303', 'Rua C, 30, Vila Madalena, 05433-000'),
   ],
   catalogo: { janelas: [{ id: 'j1', faixa: '12h30 às 13h30', capacidade: 5 }], cardapio: [] },
-  regras: [], modoAgente: 'sugerir',
 })
 const achar = (estado, id) => estado.conversas.find((c) => c.id === id)
 const jose99 = despacho.montarEntregador({ nome: 'José Ribamar', veiculo: 'moto', placa: 'EZT8H40', empresa: '99' })

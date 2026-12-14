@@ -36,11 +36,6 @@ async function abrirConversa(p, nome) {
   await p.locator('button[data-conversa-id]', { hasText: nome }).first().click()
   await p.waitForTimeout(700)
 }
-async function abrirAssistente(p) {
-  await abrirConversa(p, 'Marcelo')
-  await p.getByRole('button', { name: /Abrir assistente/i }).first().click()
-  await p.waitForTimeout(800)
-}
 
 const medirLinhas = (p) => p.evaluate(() => [...document.querySelectorAll('button[data-conversa-id]')].map((b) => {
   const linha = b.querySelector('[class*=contextoLinha]')
@@ -98,7 +93,7 @@ try {
         return { vis, parcial, reticencia, titulo: t.title, icone: Boolean(t.querySelector('svg')), texto: t.textContent.trim() }
       })
       const sem = await medir()
-      cobrar(Boolean(sem && !sem.reticencia && sem.parcial.length === 0 && /Sem lactose/.test(sem.texto)), `${w} px ${tema}: sem Assistente, alerta sem corte (${JSON.stringify(sem)})`)
+      cobrar(Boolean(sem && !sem.reticencia && sem.parcial.length === 0 && /Sem lactose/.test(sem.texto)), `${w} px ${tema}: alerta sem corte (${JSON.stringify(sem)})`)
       await p.close()
     }
   }

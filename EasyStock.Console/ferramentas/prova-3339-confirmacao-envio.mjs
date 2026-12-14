@@ -1,6 +1,5 @@
 /* eslint-disable no-console */
-// Prova do texto da confirmação de "Enviar e assumir": diz com quem a conversa está e que enviar assume,
-// sem repetir fala da conversa.
+// Prova do texto da confirmação de "Enviar e assumir": diz com quem a conversa está e que enviar assume.
 //
 //   node ferramentas/prova-3339-confirmacao-envio.mjs
 
@@ -23,11 +22,9 @@ registerHooks({
 
 const { descricaoDaConfirmacao } = await import('../src/features/atendimento/confirmacaoDeEnvioAssumindo.js')
 
-const agora = new Date('2026-11-25T10:00:00-03:00').getTime()
-const iso = (m) => new Date(agora - m * 60_000).toISOString()
 const base = {
   id: 'c1', nome: 'Maria Souza', canal: 'WhatsApp', estado: 'Aberto', responsavel: null, passagem: null,
-  cliente: { tags: [], notas: [] }, pedido: null,
+  cliente: { tags: [], notas: [] }, pedido: null, mensagens: [],
 }
 
 let passou = 0
@@ -43,30 +40,15 @@ const caso = (descricao, fn) => {
   }
 }
 
-const conversaCom = (mensagens, extra = {}) => ({ ...base, mensagens, ...extra })
-
 caso('sem responsável: a confirmação diz que a conversa ainda não tem dono e que enviar assume', () => {
-  const descricao = descricaoDaConfirmacao(conversaCom([{ id: 'm1', dir: 'in', texto: 'Oi, a entrega é que horas?', em: iso(5) }]))
+  const descricao = descricaoDaConfirmacao(base)
   assert.match(descricao, /Maria ainda não tem responsável/)
   assert.match(descricao, /você assume a conversa/)
 })
 
 caso('com responsável: a confirmação diz com quem a conversa está', () => {
-  const descricao = descricaoDaConfirmacao(conversaCom([{ id: 'm1', dir: 'in', texto: 'Oi', em: iso(5) }], { responsavel: 'Thati' }))
+  const descricao = descricaoDaConfirmacao({ ...base, responsavel: 'Thati' })
   assert.match(descricao, /A conversa de Maria está com Thati/)
-})
-
-caso('última fala da atendente ou aviso da esteira não entram na confirmação', () => {
-  const atendente = conversaCom([
-    { id: 'm1', dir: 'in', texto: 'Oi', em: iso(5) },
-    { id: 'm2', dir: 'out', texto: 'Oi, já te respondo', em: iso(4) },
-  ])
-  assert.doesNotMatch(descricaoDaConfirmacao(atendente), /Oi, já te respondo/)
-  const esteira = conversaCom([
-    { id: 'm1', dir: 'in', texto: 'Oi', em: iso(5) },
-    { id: 'm2', dir: 'out', automatica: true, regra: 'esteira-saiu', texto: 'Pedido saiu para entrega', em: iso(4) },
-  ])
-  assert.doesNotMatch(descricaoDaConfirmacao(esteira), /Pedido saiu/)
 })
 
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)

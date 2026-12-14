@@ -17,7 +17,7 @@ const servidor = await createServer({ root: raiz, logLevel: 'silent', appType: '
 try {
   const { ModalConfirmar } = await servidor.ssrLoadModule('/src/componentes/ModalConfirmar.jsx')
   const html = renderToStaticMarkup(createElement(ModalConfirmar, {
-    titulo: 'Desligar a ferramenta?', descricao: 'O Assistente deixa de usar.', rotuloConfirmar: 'Desligar ferramenta', aoConfirmar() {}, aoFechar() {},
+    titulo: 'Desligar a ferramenta?', descricao: 'A ferramenta deixa de ser usada.', rotuloConfirmar: 'Desligar ferramenta', aoConfirmar() {}, aoFechar() {},
   }))
   assert.match(html, /<h2[^>]*>Desligar a ferramenta\?<\/h2>/, 'título')
   assert.match(html, /<button[^>]*data-foco-inicial[^>]*>Cancelar<\/button>/, 'foco inicial no botão seguro (Cancelar)')

@@ -1,9 +1,9 @@
 /* eslint-disable no-console */
-// Prova da #3234 (C5, A3): o modo da conversa ("Assistente respondendo", "Você respondendo") ocupava uma faixa
+// Prova da #3234 (C5, A3): o modo da conversa ("Você respondendo") ocupava uma faixa
 // própria de 40 px abaixo do cabeçalho só para uma pílula. Sem transferência nem frase à vista, ele cabe no
-// cabeçalho como selo. A faixa da transferência (quem passou e por quê) e "O Assistente está desligado" ficam
+// cabeçalho como selo. A faixa da transferência (quem passou e por quê) fica
 // na faixa. Só regra pura, sem navegador (a prova-2185 E33 mede a tela).
-//   a  Assistente respondendo, Você respondendo, outro atendente, concluída e bloqueada vão para o cabeçalho;
+//   a  Você respondendo, outro atendente, concluída e bloqueada vão para o cabeçalho;
 //   b  transferência com motivo fica na faixa, com a frase à vista.
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'

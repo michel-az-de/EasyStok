@@ -57,7 +57,7 @@ const conversa = {
   },
 }
 const inicio = estadoInicial({
-  conversas: [conversa], catalogo: { janelas: [] }, regras: [], modoAgente: 'sugerir',
+  conversas: [conversa], catalogo: { janelas: [] },
 })
 const estadoDoPedido = (estado) => estado.conversas.find((c) => c.id === 'c1').pedido.estado
 const avancar = (estado, passo) => reducer(estado, {

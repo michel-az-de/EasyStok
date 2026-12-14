@@ -78,20 +78,20 @@ confere('L1  o controle diz "Loja aberta" / "Loja fechada" por escrito, com pont
   assert.ok(!/lojaTextoCurto|lojaTextoLongo/.test(molduraCss + moldura), 'o texto curto sem contexto do celular continua')
 })
 
-// #3282: no celular o topo leva só sino, Mais, filtro e Assistente (no máximo 4 controles); a loja e as
-// respostas automáticas viram itens do menu Mais, com o estado escrito, e a conversa ganha a seta de voltar.
+// #3282: no celular o topo leva só sino, Mais e filtro (no máximo 4 controles); a loja
+// vira item do menu Mais, com o estado escrito, e a conversa ganha a seta de voltar.
 confere('N1  celular: Loja sai do topo e viram itens do menu Mais com o estado', () => {
   assert.match(moldura, /\{!celular && <ControleLoja /, 'a loja ainda ocupa o topo do celular')
   const base = { tema: 'light', permite: () => true, aoSair: () => {}, celular: true, atendente: 'Thatiane', casa: 'Casa da Baba' }
   const itens = (args) => menu.gruposDoMenuMais(args).flatMap((g) => g.itens)
-  const aberta = itens({ ...base, lojaAberta: true, estadoAuto: 'ligadas' })
+  const aberta = itens({ ...base, lojaAberta: true })
   assert.equal(aberta.find((i) => i.chave === '__loja')?.titulo, 'Loja aberta')
-  const fechada = itens({ ...base, lojaAberta: false, estadoAuto: 'desligadas' })
+  const fechada = itens({ ...base, lojaAberta: false })
   assert.equal(fechada.find((i) => i.chave === '__loja')?.titulo, 'Loja fechada')
-  assert.ok(!itens({ ...base, celular: false, lojaAberta: true, estadoAuto: 'ligadas' }).some((i) => ['__loja'].includes(i.chave)), 'tablet e desktop não mudam')
+  assert.ok(!itens({ ...base, celular: false, lojaAberta: true }).some((i) => ['__loja'].includes(i.chave)), 'tablet e desktop não mudam')
   assert.match(moldura, /CHAVES_DO_MENU\.loja\) aoAlternarLoja\?\.\(\)/, 'a loja alterna pelo mesmo caminho do topo (com confirmação ao fechar)')
-  // A folha com os dois itens a mais continua sem rolagem: 48 px por linha, o grupo da loja e o da conta sem título visível.
-  const altura = menu.alturaDaFolha(menu.gruposDoMenuMais({ ...base, lojaAberta: true, estadoAuto: 'ligadas' }))
+  // A folha com o item a mais continua sem rolagem: 48 px por linha, o grupo da loja e o da conta sem título visível.
+  const altura = menu.alturaDaFolha(menu.gruposDoMenuMais({ ...base, lojaAberta: true }))
   assert.ok(altura <= 667 - 96, `folha de ${altura} px não cabe em 667 px com a margem do topo`)
 })
 confere('N2  celular: a conversa tem a seta "Voltar para as conversas" (alvo de 44 px ou mais) que volta à aba da lista e devolve o foco', () => {

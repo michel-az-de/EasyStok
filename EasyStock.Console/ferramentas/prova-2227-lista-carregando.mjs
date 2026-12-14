@@ -57,7 +57,7 @@ const { estadoInicial } = await import('../src/aplicacao/reducer.js')
 const { CANAIS } = await import('../src/infra/catalogo.js')
 
 const AGORA = Date.parse('2026-11-03T21:30:00-03:00')
-const { filtros } = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
+const { filtros } = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } })
 const conversa = {
   id: 'c1', nome: 'Marina Souza', canal: 'WhatsApp', estado: 'Aberto', conta: 'cliente',
   cliente: { tags: [], notas: [], pedidos: 1 }, pedido: null, passagem: null,

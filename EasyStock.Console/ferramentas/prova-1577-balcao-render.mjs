@@ -267,7 +267,7 @@ await confere('A. reducer: despacho do campo com o texto que o global já tem de
 await confere('A. reducer de verdade: sugestão soma o carimbo, o campo atrasado perde para ela e o envio limpa somando', () => {
   // #2135: a tela abre sem conversa escolhida; aqui a atendente já abriu a primeira.
   const conversas = carregarConversas()
-  const partida = { ...estadoInicial({ conversas, catalogo: carregarCatalogo(), regras: [], modoAgente: 'simulado' }), selecionadaId: conversas[0].id }
+  const partida = { ...estadoInicial({ conversas, catalogo: carregarCatalogo() }), selecionadaId: conversas[0].id }
   const id = partida.selecionadaId
   assert.deepEqual(partida.escritasDeFora, {})
   const digitou = reducer(partida, { tipo: acao.DEFINIR_RASCUNHO, id, texto: 'vou ver', doCampo: true, escritaVista: 0 })
@@ -534,7 +534,7 @@ async function montar(filhos) {
     // #2135: a tela abre sem conversa escolhida; a prova começa com a primeira aberta, como a atendente faria.
     inicial: () => {
       const conversas = carregarConversas()
-      const base = estadoInicial({ conversas, catalogo: carregarCatalogo(), regras: [], modoAgente: 'simulado' })
+      const base = estadoInicial({ conversas, catalogo: carregarCatalogo() })
       // #2232 (L5): a lista abre em "Precisa de você"; a prova mede o re-render com a massa inteira, em "Todas".
       return { ...base, filtros: { ...base.filtros, aba: 'todas' }, selecionadaId: conversas[0].id }
     },
@@ -621,7 +621,7 @@ await confere('A. tela: nenhuma letra se perde quando o despacho atrasado volta 
 
 await confere('A. tela: Enter envia o que está no campo sem esperar a pausa, e o campo limpa', naTela(atendimento, async (t) => {
   const id = t.estado.selecionadaId
-  // #3282: a conversa da demonstração é do Assistente e a 1a vez da sessão pergunta antes de assumir; aqui a
+  // #3282: a 1a vez da sessão pergunta antes de "Enviar e assumir"; aqui a
   // pessoa já confirmou nesta sessão (a pergunta em si é provada em prova-2134).
   guardado.set('easystok.sessao', JSON.stringify({ token: 'prova', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa' }, usuario: { id: 'u1' } }))
   guardado.set('easystok.confirmouEnviarAssumindo.v1:empresa:u1', '1')
@@ -659,7 +659,7 @@ await confere('A. tela: "usar sugestão" no meio da digitação chega ao campo e
   assert.equal(t.estado.rascunhos[id], 'Sua marmita sai às 12h, Maria. Pode ser?', 'depois da sugestão ela segue digitando')
 }))
 
-// #2185 (F2): mudou de propósito. Antes qualquer envio (cardápio, Assistente, despedida) apagava o que ela
+// #2185 (F2): mudou de propósito. Antes qualquer envio (cardápio, despedida) apagava o que ela
 // estava digitando; agora só o envio do próprio rascunho esvazia o campo (ver o caso abaixo).
 await confere('A. tela: mensagem que sai por outro botão NÃO apaga o que ela estava digitando', naTela(atendimento, async (t) => {
   const id = t.estado.selecionadaId

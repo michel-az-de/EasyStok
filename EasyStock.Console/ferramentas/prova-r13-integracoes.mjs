@@ -148,7 +148,7 @@ const conversaBase = (id, numero, estado = 'embalado') => ({
 })
 const inicio = estadoInicial({
   conversas: [conversaBase('c1', '2026-0421')],
-  catalogo: { janelas: [{ id: 'j1', faixa: '12h30 às 13h30', capacidade: 5 }], cardapio: [], regras: [] },
+  catalogo: { janelas: [{ id: 'j1', faixa: '12h30 às 13h30', capacidade: 5 }], cardapio: [] },
 })
 const achar = (estado, id) => estado.conversas.find((c) => c.id === id)
 

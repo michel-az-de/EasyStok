@@ -111,7 +111,7 @@ const conversa = {
   },
 }
 const inicio = estadoInicial({
-  conversas: [conversa], catalogo: { janelas: [] }, regras: [], modoAgente: 'sugerir',
+  conversas: [conversa], catalogo: { janelas: [] },
 })
 const doPedido = (estado) => estado.conversas.find((c) => c.id === 'c1')
 const soltar = (estado, destino) => reducer(estado, {

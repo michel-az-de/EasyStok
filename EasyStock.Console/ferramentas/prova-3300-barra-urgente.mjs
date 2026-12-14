@@ -30,7 +30,7 @@ await caso('a linha da barra é o mesmo motivo do cartão da lista', () => {
   assert.equal(r.linha, cartao.texto)
 })
 
-await caso('o motivo da restrição não promete que o Assistente não responde (no modo API ele responde com a ficha)', () => {
+await caso('o motivo da restrição não promete que a casa "não responde"', () => {
   const cartao = motivoDePrecisar(restricao, agora, false)
   assert.doesNotMatch(cartao.texto, /não responde/)
 })

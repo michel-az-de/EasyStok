@@ -407,21 +407,6 @@ public class ConversaTests
         conversa.MotivoEscalada.Should().Be("endereço pendente");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Escalar_SoTiraAResponsavelQuandoNaoPedeParaManter(bool manter)
-    {
-        var responsavel = Guid.NewGuid();
-        var conversa = Nova();
-        conversa.Assumir(Agora, responsavel);
-
-        conversa.Escalar(Agora.AddMinutes(1), "cliente pediu ajuda", manterResponsavel: manter);
-
-        conversa.AssumidaPorUsuarioId.Should().Be(manter ? responsavel : null);
-        conversa.MotivoEscalada.Should().Be("cliente pediu ajuda");
-    }
-
     [Fact]
     public void Transferir_LimpaOMotivo()
     {

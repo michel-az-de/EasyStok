@@ -109,7 +109,7 @@ function servidor({ conversas = [], mensagens = {}, pedidos = {} } = {}) {
 
 // Uma "montagem" do Balcão: o estado nasce como no Provider do modo API (lista vazia) e o laço despacha nele.
 const estadoVazio = () => ({
-  ...estadoInicial({ conversas: [], catalogo: { janelas: [] }, regras: [], modoAgente: 'simulado' }),
+  ...estadoInicial({ conversas: [], catalogo: { janelas: [] } }),
   sincronizacao: { estado: 'carregando', mensagem: null, aviso: null },
 })
 async function montar({ memoria, dono = USUARIO.id, estado = estadoVazio(), selecionada = null, estaVivo } = {}) {

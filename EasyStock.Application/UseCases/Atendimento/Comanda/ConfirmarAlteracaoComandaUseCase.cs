@@ -271,6 +271,9 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
 
         return await uow.ExecuteInTransactionSemRetryAsync(async t =>
         {
+            // Alteração que entrou sozinha não tem atendente na tela: o aviso devolve a conversa à fila. Trava a conversa
+            // antes do link, na ordem dos outros caminhos da comanda.
+            var chamar = input.Automatico ? await conversas.ObterPorIdComLockAsync(input.EmpresaId, input.ConversaId, t) : null;
             var link = await links.ObterComLockAsync(input.EmpresaId, input.LinkId, t)
                 ?? throw new ComandaClienteConflitoException("Alteração não encontrada.");
             // Outro aceite já gravou o resultado final com o mesmo link: não repete aviso nem mensagem.
@@ -289,18 +292,20 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
                 if (saldo > 0 || !emAndamento)
                     await AvisarEquipeAsync(input, emAndamento
                         ? $"A cobrança da alteração da comanda não saiu: faltam {saldo.ToString("C", Cultura.PtBr)}. Use Link de pagamento na Ficha."
-                        : "A alteração da comanda foi aplicada, mas o pedido foi encerrado antes da cobrança. Confira o pedido na Ficha.", agora, t);
+                        : "A alteração da comanda foi aplicada, mas o pedido foi encerrado antes da cobrança. Confira o pedido na Ficha.", agora, t, chamar);
             }
             else if (cobranca is { PixDiretoSemChave: true })
                 await AvisarEquipeAsync(input, $"A loja está sem chave Pix cadastrada: o Pix direto da alteração da comanda foi cancelado e " +
-                    $"{cobranca.Valor.ToString("C", Cultura.PtBr)} ficam para receber na entrega. Cadastre a chave em Integrações ou use Link de pagamento na Ficha.", agora, t);
+                    $"{cobranca.Valor.ToString("C", Cultura.PtBr)} ficam para receber na entrega. Cadastre a chave em Integrações ou use Link de pagamento na Ficha.", agora, t, chamar);
             else if (cobranca?.Provedor == CobrancaPedido.ProvedorNaEntrega)
                 await AvisarEquipeAsync(input, $"Link do Mercado Pago indisponível na alteração da comanda: {cobranca.Valor.ToString("C", Cultura.PtBr)} " +
-                    "ficam para receber na entrega. Para mandar um link, use Link de pagamento na Ficha.", agora, t);
-            // A comanda do cliente não mostra o Pix na chave da loja: sem esta nota ele paga o código do valor antigo.
-            else if (cobranca is { Provedor: CobrancaPedido.ProvedorPixDireto, Reutilizada: false })
-                await AvisarEquipeAsync(input, "A alteração da comanda mudou o valor do Pix na chave da loja: o código anterior não vale mais. " +
-                    "Copie o novo na Ficha e mande ao cliente.", agora, t);
+                    "ficam para receber na entrega. Para mandar um link, use Link de pagamento na Ficha.", agora, t, chamar);
+            // A comanda do cliente não mostra o Pix na chave da loja: sem esta nota ele paga o código do valor antigo. Vale o
+            // Pix criado depois do envio, mesmo reaproveitado por um segundo aceite.
+            else if (cobranca is { Provedor: CobrancaPedido.ProvedorPixDireto } &&
+                (await cobrancas.ListarDoPedidoAsync(input.EmpresaId, provisorio.PedidoId, t)).Any(c => c.Id == cobranca.CobrancaId && c.CriadaEm >= link.UsadoEm))
+                await AvisarEquipeAsync(input, "A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e mande ao cliente: " +
+                    "o anterior cobra o valor antigo.", agora, t, chamar);
             link.RegistrarResultado(resposta.PedidoId, JsonSerializer.Serialize(resposta, ComandaClienteUseCase.Json));
             await uow.CommitAsync();
             return resposta;
@@ -346,9 +351,13 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
         }
     }
 
-    private Task AvisarEquipeAsync(ConfirmarAlteracaoComandaInput input, string texto, DateTime agora, CancellationToken ct) =>
-        conversas.AddMensagemAsync(Mensagem.Saida(input.EmpresaId, input.ConversaId, AutorMensagem.Sistema, agora,
+    /// <param name="chamar">Conversa que volta para "Precisa de você", com o aviso como motivo; nula quando a atendente está na tela.</param>
+    private Task AvisarEquipeAsync(ConfirmarAlteracaoComandaInput input, string texto, DateTime agora, CancellationToken ct, Conversa? chamar = null)
+    {
+        if (chamar is { EstaAberta: true }) chamar.Escalar(agora, texto);
+        return conversas.AddMensagemAsync(Mensagem.Saida(input.EmpresaId, input.ConversaId, AutorMensagem.Sistema, agora,
             TipoConteudoMensagem.Texto, texto), ct);
+    }
 
     public static bool SomenteAcrescimos(IEnumerable<PedidoItem> antigos, IReadOnlyList<ItemSelecionadoComanda> selecao) =>
         antigos.GroupBy(a => (a.CardapioItemId, a.CardapioItemVariacaoId)).All(g =>

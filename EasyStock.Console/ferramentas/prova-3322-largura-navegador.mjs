@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-// Prova da #3322 no navegador (demonstração): o botão Largura muda a largura do Assistente e do Cardápio sem arrastar,
+// Prova da #3322 no navegador (demonstração): o botão Largura muda a largura do Cardápio sem arrastar,
 // o controle segue preso ao botão quando o painel cresce, Escape fecha e devolve o foco, e a barra do Cardápio cabe
 // na largura mínima (440 px) sem quebrar o título.
 import { createRequire } from 'node:module'

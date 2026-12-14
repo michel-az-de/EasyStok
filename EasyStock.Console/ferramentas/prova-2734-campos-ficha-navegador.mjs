@@ -129,7 +129,7 @@ try {
   await p.close()
 
   // Tag gravada pelo EasyStok ("sem_gluten", "cliente_antiga"): rótulo com espaço em todo lugar, e a restrição
-  // segue restrição (alerta e primeiro lugar) no cartão do Resumo, na Ficha e no cartão do Assistente.
+  // segue restrição (alerta e primeiro lugar) no cartão do Resumo, e na Ficha.
   p = await abrir('gravadas')
   // O cartão é o resumo e a Ficha é a lista que se edita: cada uma tem o seu nome, e o alerta tem nome nas duas.
   const noCartao = p.locator('section[aria-label^="Pedido de "] ul[aria-label="Resumo das tags do cliente"] li')

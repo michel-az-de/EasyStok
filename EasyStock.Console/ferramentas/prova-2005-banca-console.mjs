@@ -179,7 +179,7 @@ const mensagem = (id, minutosAtras, extra = {}) => ({
   enviadaEm: hora(minutosAtras), status: 'Recebida', ...extra,
 })
 const estadoCom = (...resumos) => estadoInicial({
-  conversas: resumos.map((r) => conversaDaApi(r, [], USUARIO)), catalogo: { janelas: [] }, regras: [], modoAgente: 'simulado',
+  conversas: resumos.map((r) => conversaDaApi(r, [], USUARIO)), catalogo: { janelas: [] },
 })
 const sincronizar = (estado, resumos, extra = {}) =>
   reducer(estado, { tipo: acao.SINCRONIZAR_CONVERSAS, conversas: resumos.map((r) => conversaDaApi(r, [], USUARIO)), ...extra })

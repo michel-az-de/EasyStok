@@ -63,7 +63,7 @@ const conversa = (extra = {}) => ({
 // #2232 (banca UX, L5): a banca pediu a fila de ação primeiro; reverte a decisão de 07/10.
 await confere('1. o Balcão abre em "Precisa de você"', () => {
   assert.ok(estadoInicial, 'estadoInicial não exportado')
-  const inicio = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
+  const inicio = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } })
   assert.equal(inicio.filtros.aba, 'precisa')
 })
 
@@ -170,7 +170,7 @@ await confere(`5. todas as linhas do banner cabem em ${LIMITE} caracteres`, () =
     assert.doesNotMatch(r.linha, /Próximo passo sugerido/)
   }
 })
-await confere('5. você assumiu: "Você respondendo", automático pausado, aviso do pedido segue', () => {
+await confere('5. você assumiu: "Você respondendo", aviso do pedido segue', () => {
   const r = modo.resumoDoModo(conversa(), PAUSA_POR_ASSUMIR, false)
   assert.equal(r.rotulo, 'Você respondendo')
   assert.match(r.linha, /Você está respondendo/)

@@ -6,6 +6,7 @@ using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Entities;
+using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.ValueObjects.Pix;
@@ -36,6 +37,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         using var client = factory.CreateClient();
         var c = await SemearAsync(factory, dataEntrega: EasyStock.Application.Common.HorarioBrasil.Hoje().AddDays(1));
         var pedidoId = await PedidoComPixDiretoAsync(factory, client, c, itens: 1, pago: 0m, lojaComChave: true);
+        (await client.PostAsync($"/api/atendimento/conversas/{c.ConversaId}/assumir", null)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         var envio = await AlterarAsync(factory, client, c, itens: 2);
 
@@ -47,6 +49,55 @@ public sealed partial class PedidoConversaConcorrenciaTests
         pendente.Valor.Should().Be(25m);
         pendente.PixCopiaCola.Should().Be(PixDiretoDoPedido.CopiaECola(RecebedorDaLoja, pedidoId, 25m));
         (await TemNotaDoPixNovoAsync(factory, c)).Should().BeTrue("o cliente ainda tem o código antigo, de outro valor");
+        var conversa = await ConversaDoCenarioAsync(factory, c);
+        conversa.AssumidaPorUsuarioId.Should().BeNull("a alteração entrou sozinha: a conversa volta para a fila e chama a equipe");
+        conversa.MotivoEscalada.Should().Contain("Pix novo");
+    }
+
+    [SkippableFact]
+    public async Task AlteracaoPixDireto_AceitaPelaAtendenteAnotaSemTirarAConversaDela()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory(Provedor(new()));
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory, dataEntrega: EasyStock.Application.Common.HorarioBrasil.Hoje().AddDays(1));
+        await PedidoComPixDiretoAsync(factory, client, c, itens: 3, pago: 0m, lojaComChave: true);
+        (await client.PostAsync($"/api/atendimento/conversas/{c.ConversaId}/assumir", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await AlterarAsync(factory, client, c, itens: 2);
+
+        (await TemNotaDoPixNovoAsync(factory, c)).Should().BeTrue("a redução mudou o valor do Pix");
+        var conversa = await ConversaDoCenarioAsync(factory, c);
+        conversa.AssumidaPorUsuarioId.Should().NotBeNull("quem confirmou está com a alteração na tela");
+        conversa.MotivoEscalada.Should().BeNull();
+    }
+
+    [SkippableFact]
+    public async Task AlteracaoPixDireto_AceiteQueParouDepoisDeGravarOPixAindaAnota()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory(Provedor(new()));
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory, dataEntrega: EasyStock.Application.Common.HorarioBrasil.Hoje().AddDays(1));
+        await PedidoComPixDiretoAsync(factory, client, c, itens: 1, pago: 0m, lojaComChave: true);
+        var envio = await AlterarAsync(factory, client, c, itens: 2);
+        Guid linkId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            // Simula a parada: resultado de volta ao provisório, com o Pix novo gravado e a nota ainda por sair.
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            db.SetMobileTenantContext(EmpresaId);
+            var link = await db.LinksCardapioConversa.OrderByDescending(l => l.UsadoEm).FirstAsync(l => l.ConversaId == c.ConversaId);
+            linkId = link.Id;
+            link.RegistrarResultado(envio.PedidoId, JsonSerializer.Serialize(envio with { EmCobranca = true }, ComandaClienteUseCase.Json));
+            db.AtendimentoMensagens.RemoveRange(db.AtendimentoMensagens.Where(m => m.ConversaId == c.ConversaId && m.Texto!.Contains(NotaDoPixNovo)));
+            await db.SaveChangesAsync();
+        }
+
+        (await client.PostAsJsonAsync($"/api/atendimento/conversas/{c.ConversaId}/comandas-cliente/{linkId}/confirmar", new { Aceitar = true }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await TemNotaDoPixNovoAsync(factory, c)).Should().BeTrue("o Pix é desta alteração, mesmo reaproveitado no segundo aceite");
     }
 
     [SkippableFact]
@@ -125,6 +176,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         db.SetMobileTenantContext(EmpresaId);
         (await db.AtendimentoMensagens.AsNoTracking().AnyAsync(m => m.ConversaId == c.ConversaId
             && m.Texto!.Contains("sem chave Pix"))).Should().BeTrue("a equipe sabe que o Pix direto caiu");
+        (await ConversaDoCenarioAsync(factory, c)).MotivoEscalada.Should().Contain("sem chave Pix", "ninguém está olhando a alteração que entrou sozinha");
     }
 
     /// <summary>
@@ -172,6 +224,16 @@ public sealed partial class PedidoConversaConcorrenciaTests
         return (await Estado(client, token)).Envio!;
     }
 
+    private const string NotaDoPixNovo = "gerou um Pix novo";
+
+    private static async Task<Conversa> ConversaDoCenarioAsync(WebApplicationFactory<Program> factory, Cenario c)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        db.SetMobileTenantContext(EmpresaId);
+        return await db.AtendimentoConversas.AsNoTracking().SingleAsync(x => x.Id == c.ConversaId);
+    }
+
     /// <summary>Nota que pede à equipe para mandar o Pix novo ao cliente.</summary>
     private static async Task<bool> TemNotaDoPixNovoAsync(WebApplicationFactory<Program> factory, Cenario c)
     {
@@ -179,7 +241,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
         db.SetMobileTenantContext(EmpresaId);
         return await db.AtendimentoMensagens.AsNoTracking()
-            .AnyAsync(m => m.ConversaId == c.ConversaId && m.Texto!.Contains("o código anterior não vale mais"));
+            .AnyAsync(m => m.ConversaId == c.ConversaId && m.Texto!.Contains(NotaDoPixNovo));
     }
 
     private static async Task<List<CobrancaPedido>> Pendentes(WebApplicationFactory<Program> factory, Guid pedidoId)

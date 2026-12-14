@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
-// Prova da issue #1806, item 1 (revisão gravada de 14/10): o Cardápio de hoje e o Assistente
-// trocam de lado, mudam de largura e ampliam, e nenhum dos dois cobre a conversa inteira.
+// Prova da issue #1806, item 1 (revisão gravada de 14/10): o Cardápio de hoje
+// troca de lado, muda de largura e amplia, e não cobre a conversa inteira.
 //
 //   1  lado e modo inválidos caem no padrão;
 //   2  preferência corrompida, storage bloqueado ou ausente não quebram a tela;

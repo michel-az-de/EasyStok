@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
-// Prova da #3318: a barra da conversa aberta mostra o mesmo motivo de fila do cartão (`motivoDePrecisar`), também com o
-// Assistente pausado. Em produção (25/11) o cartão dizia "Esperando você" e a barra só "Com <atendente>" e "Assistente pausado.".
+// Prova da #3318: a barra da conversa aberta mostra o mesmo motivo de fila do cartão (`motivoDePrecisar`), também com a conversa assumida.
+// Em produção (25/11) o cartão dizia "Esperando você" e a barra só "Com <atendente>".
 import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'

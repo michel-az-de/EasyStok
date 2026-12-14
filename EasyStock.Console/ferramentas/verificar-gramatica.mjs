@@ -33,7 +33,7 @@
 //      folha nem script define. Classe montada por concatenacao nao e lida.
 //   l. raio e ponto fora do token (#2185, R17): `border-radius` so por `--r-*` (ou 0), e ponto de
 //      estado so com `--ponto`, nas folhas da casca, dos componentes e das telas do Atendimento.
-//   m. elevacao e borda das camadas (#2185, R19): camada flutuante (painel do Assistente, painel de
+//   m. elevacao e borda das camadas (#2185, R19): camada flutuante (painel de
 //      Lembretes) separa por sombra (`--sombra-media`, `--sombra-alta`) e por espaco, nunca por
 //      borda de 1px nem pela sombra pequena de superficie.
 //   n. largura de Modal fora das tres (#2185, R14): `largura="sm"`, `"md"` ou `"lg"` (tokens
@@ -42,8 +42,8 @@
 //   h. botao so de icone fora do `BotaoIcone` (#2185, R02): `<Botao>` ou `<button>` cujo unico
 //      filho e um `<Icone/>`, ou `<Botao icone=... />` sem texto. O BotaoIcone da o nome acessivel,
 //      a dica e o alvo de `--toque`.
-//   o. icone do ator na tela do Atendimento (#2185, plano secao 3.2): o Assistente e `agente` (robo, #2864),
-//      concluir e `circle-check`. `raio` fica com o modulo Automaticas e `log-out` com sair da conta.
+//   o. icone do ator na tela do Atendimento (#2185, plano secao 3.2): concluir e `circle-check`;
+//      `raio` e `log-out` (sair da conta) nao entram nessas pastas.
 //
 // Le o codigo como texto, sem dependencia. As contagens b, c e d sao heuristicas de
 // proposito: o que importa e que o numero so desca.
@@ -544,7 +544,7 @@ const GUARDAS = [
   ['raioForaDoToken', 'border-radius literal ou ponto fora de --ponto', contarRaiosForaDoToken(estilos)],
   ['camadaComBordaOuSombraPequena', 'camada flutuante com borda de 1px ou sombra pequena', contarCamadasComBordaOuSombraPequena(estilos)],
   ['larguraDeModalLiteral', 'Modal com largura fora de sm, md e lg', contarLarguraDeModalLiteral(fontes)],
-  ['iconeDoAtorForaDoPlano', 'icone do Assistente ou de concluir fora do plano (secao 3.2)', contarIconeDoAtorForaDoPlano(fontes)],
+  ['iconeDoAtorForaDoPlano', 'icone do ator fora do plano (secao 3.2)', contarIconeDoAtorForaDoPlano(fontes)],
 ]
 
 let reprovou = false

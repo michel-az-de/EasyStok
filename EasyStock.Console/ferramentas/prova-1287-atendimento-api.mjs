@@ -263,7 +263,7 @@ await confere('#2320 ATD-6: prévia distingue minha mensagem da equipe pelo ID',
   assert.equal(previaDaConversa(conversa(usuario.id), { nome: 'Ana' }).prefixo, 'Equipe: ', 'nome igual sem ID não comprova autoria')
 })
 
-await confere('#2320 ATD-6: prévia conserva assistente, cliente, notas e modo local', () => {
+await confere('#2320 ATD-6: prévia conserva cliente, notas e modo local', () => {
   const usuario = { id: 'u-atual' }
   const cliente = mensagemDaApi({ id: 'm-in', direcao: 'Entrada', autor: 'Cliente', texto: 'Quero uma lasanha' })
   const nota = mensagemDaApi({ id: 'm-nota', direcao: 'Saida', autor: 'Sistema', status: 'Pendente', texto: 'Conversa assumida' })

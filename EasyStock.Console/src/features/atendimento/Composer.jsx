@@ -121,9 +121,9 @@ export function Composer({
     }
   }
 
-  // #2134: responder a conversa de um colega é assumir. `aoAssumirAntes` só vem preenchido nesse
-  // caso e assume pelo mesmo caminho do botão Assumir. Se falhar, nada sai e o erro fica aqui,
-  // junto do campo (o aviso da barra de modo pode estar fora da tela).
+  // #2134: responder a conversa de um colega, ou uma sem responsável, é assumir. `aoAssumirAntes` só vem
+  // preenchido nesses casos e assume pelo mesmo caminho do botão Assumir. Se falhar, nada sai e o erro
+  // fica aqui, junto do campo (o aviso da barra de modo pode estar fora da tela).
   const assumindoRef = useRef(false)
   // #3339 (R1D-09): o Enviar vira Gravar no mesmo lugar quando o campo esvazia; o 2º clique de um duplo clique
   // cairia nele e pediria o microfone. Gravar logo depois de um envio não começa a gravação.

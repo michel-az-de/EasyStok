@@ -204,7 +204,7 @@ confere('sem cardápio (chamador antigo), capacidadePorLinha some sem quebrar', 
 // --- Reducer: CRUD de janela ----------------------------------------------------
 function estadoComJanelas(janelas, conversas = []) {
   return estadoInicial({
-    conversas, catalogo: { janelas, cardapio: CARDAPIO_TESTE, respiroMinutos: 40 }, regras: [], modoAgente: 'sugerir',
+    conversas, catalogo: { janelas, cardapio: CARDAPIO_TESTE, respiroMinutos: 40 },
   })
 }
 
@@ -263,7 +263,7 @@ confere('reducer AVANCAR_ESTEIRA leva o pedido a "em preparo" com o respiro do c
     pedido: { numero: '2026-0001', estado: 'pago', janela: 'j1', entregador: null, itens: [], pagamentos: [] },
   }
   const base = estadoInicial({
-    conversas: [conversa], catalogo: { janelas: [j1], cardapio: [], respiroMinutos: 90 }, regras: [], modoAgente: 'sugerir',
+    conversas: [conversa], catalogo: { janelas: [j1], cardapio: [], respiroMinutos: 90 },
   })
   const agora = Date.parse('2026-09-27T00:10:00-03:00')
   const depois = reducer(base, {

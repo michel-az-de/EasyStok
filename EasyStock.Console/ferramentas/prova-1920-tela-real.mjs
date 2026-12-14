@@ -6,7 +6,7 @@
 //      Últimos fechamentos punha R$ 373,00 ao lado de "Contado na gaveta: R$ 173,00" (`saldoFinal`);
 //   3  pedido na entrega, sem nada pago, aparecia "Sinal pago" no Resumo da Ficha;
 //   4  o cartão do cliente repetia "Ainda não comprou com a casa" (a IA devolve com ponto final);
-//   5  cardápio e assistente cobriam 16 px do trilho (`left: 84px`; o trilho tem 100 px);
+//   5  o cardápio cobria 16 px do trilho (`left: 84px`; o trilho tem 100 px);
 //   6  telefone cru "+5511987650101" na Ficha, e editar corrompia para "(55) 11987-6501";
 //   7  o hall dizia "Saldo no caixa" para o total com Pix e cartão.
 //

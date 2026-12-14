@@ -41,7 +41,7 @@ assert.equal(chamadas[0].url, `/api/pedidos/${pedidoId}/janela`)
 assert.deepEqual(JSON.parse(chamadas[0].body), { janelaId, data: janela.data })
 assert.equal(despachos.at(-1).pedido.janela, `${janelaId}|${janela.data}`)
 assert.equal(despachos.at(-1).pedido.totalPagoApi, 10)
-const anterior = estadoInicial({ conversas: estadoRef.current.conversas, catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
+const anterior = estadoInicial({ conversas: estadoRef.current.conversas, catalogo: { cardapio: [], janelas: [], canais: [] } })
 assert.equal(reducer(anterior, despachos.at(-1)).conversas[0].pedido.janela, `${janelaId}|${janela.data}`, 'vaga do servidor vence a antiga')
 assert.equal(pedidoDaApi(respostaPedido).janela, `${janelaId}|${janela.data}`, 'recarga sem estado local conserva a vaga')
 for (const status of [400, 403, 409, 503]) {

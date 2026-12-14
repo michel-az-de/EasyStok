@@ -85,6 +85,8 @@ export const disponivelHoje = (item) => item?.disponivelHoje !== false
 
 // Situação completa do item: junta disponibilidade e saldo numa resposta só, com
 // rótulo em texto. Cor nunca informa sozinha.
+// Vendável não é o mesmo que disponível: saldo zero continua vendendo à mão
+// (D7 e RN-48), item desligado do dia não. Quem desligou foi ela, de propósito.
 export function situacaoDoItem(item) {
   if (!disponivelHoje(item)) {
     return {
@@ -115,9 +117,6 @@ export function situacaoDoItem(item) {
     vendavel: true, alerta: false,
   }
 }
-
-// Vendável não é o mesmo que disponível: saldo zero continua vendendo à mão
-// (D7 e RN-48), item desligado do dia não. Quem desligou foi ela, de propósito.
 
 export function alternarDisponibilidade(cardapio, sku) {
   return cardapio.map((item) => (item.sku === sku

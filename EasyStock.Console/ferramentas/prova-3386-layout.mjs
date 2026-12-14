@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 // #3386 (crítica r5, P2): layout do Atendimento medido no navegador, modo demonstração.
-// Itens: 3 sinal de prazo igual em toda largura, 4 rodapé da Ficha não cobre linhas, 6 Assistente no tablet,
+// Itens: 3 sinal de prazo igual em toda largura, 4 rodapé da Ficha não cobre linhas,
 // 8 anel/ícone/dicas, 9 rótulo do painel inteiro, 10 aviso de "sem resposta" à vista. ITENS=3,4 roda só alguns.
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'

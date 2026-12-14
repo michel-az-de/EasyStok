@@ -184,7 +184,7 @@ for (const [descricao, id, molde] of [
 {
   const { mensagemDePeca } = await import('../src/dominio/anexos.js')
   const URL_ANTIGA = 'https://ez-api.92.113.33.60.sslip.io/files/cardapios/e/s/i/angulo.webp'
-  let estado = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
+  let estado = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } })
   estado = reducer(estado, { tipo: acao.SINCRONIZAR_CARDAPIO, cardapio: [{ sku: 'item-1', nome: 'Lasanha', porcao: '600 g', fotos: ['https://x.test/capa.webp', URL_ANTIGA] }] })
   const peca = estado.catalogo.galeria[1]
   confere('galeria do cardápio guarda o id do item e o índice da foto', peca?.cardapioItemId === 'item-1' && peca?.indice === 1,
@@ -211,7 +211,7 @@ for (const [descricao, id, molde] of [
 
 // 5. O aviso sobrevive à sincronização e some quando a dona fecha.
 {
-  let estado = { ...estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] }), sincronizacao: { estado: 'ok', aviso: null } }
+  let estado = { ...estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } }), sincronizacao: { estado: 'ok', aviso: null } }
   estado = reducer(estado, { tipo: acao.AVISO_API, mensagem: 'Pedido não criado: x' })
   estado = reducer(estado, { tipo: acao.SINCRONIZAR_CONVERSAS, conversas: [] })
   confere('aviso sobrevive à sincronização de 5 s', estado.sincronizacao.aviso === 'Pedido não criado: x', String(estado.sincronizacao.aviso))

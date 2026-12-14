@@ -835,7 +835,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             await AcessoAsync(token, t);
             if (AjudaPendenteDesde(conversa) is not null) return true;
             var agora = relogio.GetUtcNow().UtcDateTime;
-            conversa.Escalar(agora, MotivoAjuda, manterResponsavel: true);
+            conversa.Escalar(agora, MotivoAjuda);
             ContextoConversaJson.Gravar(conversa, AjudaSolicitadaChave, agora);
             await conversas.AddMensagemAsync(Mensagem.Saida(acesso.EmpresaId, acesso.ConversaId, AutorMensagem.Sistema,
                 agora, TipoConteudoMensagem.Texto, "Cliente pediu ajuda pela comanda. A solicitação chegou ao atendimento; seleção preservada, sem confirmar pedido ou pagamento."), t);

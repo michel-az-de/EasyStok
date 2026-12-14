@@ -94,8 +94,7 @@ const mensagem = (extra) => ({ id: 'm1', dir: 'out', texto: 'oi', em: EM, status
 const balao = (extra, props = {}) => html(h(Balao, { mensagem: mensagem(extra), ...props }))
 const passagem = { motivo: 'Restrição alimentar', em: EM }
 const conversaComVoce = { id: 'c1', nome: 'Thais Regina', estado: 'Aberto', passagem, mensagens: [], pedido: null }
-const COM_ASSISTENTE = { temAssistente: true }
-const acoesDe = (conversa, pausado = false, bloqueada = false) => modo.acoesDaConversa({ conversa, pausado, bloqueada, canal: COM_ASSISTENTE })
+const acoesDe = (conversa, pausado = false, bloqueada = false) => modo.acoesDaConversa({ conversa, pausado, bloqueada })
 const barra = (conversa, pausado = false, bloqueada = false) => html(h(BarraModo, {
   conversa, pausado, bloqueada, acoes: acoesDe(conversa, pausado, bloqueada), aoAssumir() {},
 }))
@@ -173,7 +172,7 @@ await confere('A5  a visibilidade desce do painel até o hook e o botão "Novas 
 await confere('A6  balão com no máximo 75 %, cor própria de saída e ponta por geometria (sem raio)', () => {
   assert.match(regra('.balao'), /max-width:\s*min\(75%,/)
   assert.match(regra('.saida'), /background:\s*var\(--sucesso-pastel\)/, 'o enviado tem cor própria')
-  assert.doesNotMatch(css, /\.doAutomatico/, '#3374 (C6): a saída tem uma cor só; o selo Assistente distingue o automático')
+  assert.doesNotMatch(css, /\.doAutomatico/, '#3374 (C6): a saída tem uma cor só')
   for (const lado of ['saida', 'entrada']) {
     const ponta = regra(`.${lado}::after`)
     assert.match(ponta, /clip-path:\s*polygon\(/, `ponta do .${lado} por clip-path`)
@@ -188,7 +187,7 @@ await confere('A6  balão com no máximo 75 %, cor própria de saída e ponta po
 await confere('A7  já atende: com texto ou anexo o botão é "Enviar"; vazio, é o microfone', () => {
   const composer = fonte('features/atendimento/Composer.jsx')
   assert.match(composer, /\{temTexto \|\| anexo \|\| !acoes\.audio \? \(/)
-  // #3282: com o Assistente atendendo o botão diz que assume; o nome acessível contém o texto visível (WCAG 2.5.3).
+  // #3282: sem responsável o botão diz que assume; o nome acessível contém o texto visível (WCAG 2.5.3).
   assert.match(composer, /aria-label=\{enviaAssumindo \? 'Enviar e assumir a conversa' : 'Enviar mensagem'\}[\s\S]*?>\{enviaAssumindo \? 'Enviar e assumir' : 'Enviar'\}<\/Botao>/)
   // #2185 (R15): o microfone tem ícone e palavra ("Gravar"), na largura do Enviar; o nome acessível segue.
   assert.match(composer, /aria-label="Gravar áudio"[\s\S]*?icone="mic"[\s\S]*?>Gravar<\/Botao>/)

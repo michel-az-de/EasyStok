@@ -111,7 +111,6 @@ const inicio = estadoInicial({
     canais: catalogo.CANAIS, cardapio: catalogo.CARDAPIO, janelas: catalogo.JANELAS_ENTREGA,
     linhas: catalogo.LINHAS_PRODUTO,
   },
-  regras: [], modoAgente: 'sugerir',
 })
 const enviar = (estado, emissao) => {
   let depois = reducer(estado, {

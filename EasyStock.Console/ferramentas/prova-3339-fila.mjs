@@ -6,7 +6,7 @@
 //       `sistema` na API) não conta como resposta ao cliente: "Mandei o pix" segue em "Diz que pagou".
 //   5b. R3R-01: Pix pago a menos ("Valor diferente") sobe na fila com o motivo próprio.
 //   5c. R2F-03: o motivo genérico "Pergunta fora do roteiro" não vence "Diz que pagou" nem devolução.
-//   6.  R1D-04: o prazo da reclamação e da devolução conta com o automático ligado, antes de Assumir.
+//   6.  R1D-04: o prazo da reclamação e da devolução conta antes de Assumir.
 //   7.  R2F-02: "não consigo abrir" sem "?" é pergunta sem resposta (palavra de impedimento).
 //
 //   node ferramentas/prova-3339-fila.mjs
@@ -85,8 +85,8 @@ confere('5a API: saída do Sistema sem regra segue contando como resposta (a API
   assert.equal(mensagensSemRespostaReal(c).length, 0)
 })
 
-confere('5a guarda: resposta automática do Assistente (origem agente) ainda conta como resposta', () => {
-  const c = conversaComLinkAutomatico({ origemAutomatica: 'agente', regra: 'captura' })
+confere('5a guarda: saída automática com regra que não é de cobrança ainda conta como resposta', () => {
+  const c = conversaComLinkAutomatico({ regra: 'captura' })
   assert.equal(mensagensSemRespostaReal(c).length, 0)
 })
 
@@ -132,7 +132,7 @@ confere('5c guarda: passagem com motivo específico (restrição) continua na fr
 
 // --- 6. Prazo da reclamação conta antes de Assumir ---------------------------
 
-confere('6: reclamação "quero meu dinheiro de volta" há 2 h, automático ligado: respostaAtrasada', () => {
+confere('6: reclamação "quero meu dinheiro de volta" há 2 h, sem responsável: respostaAtrasada', () => {
   const c = conversaSemPedido('Quero meu dinheiro de volta', ATRASO)
   assert.equal(respostaAtrasada(c, AGORA, false), true)
 })
