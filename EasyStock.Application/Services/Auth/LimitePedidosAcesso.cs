@@ -9,11 +9,12 @@ public sealed class LimitePedidosAcessoExcedidoException(int retryAfterSeconds)
 
 /// <summary>
 /// Teto por IP dos pedidos de acesso (N8): 5 em 15 min, somando <c>forgot-password</c>, <c>reset-password</c> e
-/// <c>reset-password-code</c>. Conta em <see cref="ICacheService"/> (<c>IncrementAsync</c> e <c>SetExpiryAsync</c>), com a
-/// chave no hash do IP, nunca o IP. O balde <c>auth</c> do ASP.NET (20 por minuto) segue como teto grosso. Sem IP
-/// (jobs, testes) não limita.
+/// <c>reset-password-code</c>. Conta em <see cref="ICacheService"/> com a chave no hash do IP, nunca o IP. O contador e o fim
+/// da janela vão juntos num só valor gravado com a validade restante: uma gravação só, então a chave nunca fica sem validade
+/// (queda do processo no meio) e contar de novo não estende nem encurta a janela. O balde <c>auth</c> do ASP.NET (20 por
+/// minuto) segue como teto grosso. Sem IP (jobs, testes) não limita.
 /// </summary>
-public sealed class LimitePedidosAcesso(ICacheService cache)
+public sealed class LimitePedidosAcesso(ICacheService cache, TimeProvider? relogio = null)
 {
     public const int PedidosPorJanela = 5;
 
@@ -25,6 +26,14 @@ public sealed class LimitePedidosAcesso(ICacheService cache)
     /// <summary>#2201: a chave de acesso conta à parte, para forgot-password no Wi-Fi da loja não travar a entrada.</summary>
     public const string BaldeChaveDeAcesso = "chave-acesso";
 
+    /// <summary>Contagem da janela e o instante em que ela fecha.</summary>
+    public sealed record ContadorDaJanela(int Contagem, DateTimeOffset FimDaJanela);
+
+    // Serializa o ler-e-gravar dentro do processo (como o lock do incremento do cache).
+    private static readonly SemaphoreSlim Trava = new(1, 1);
+
+    private readonly TimeProvider _relogio = relogio ?? TimeProvider.System;
+
     public static string Chave(string ip, string balde = BaldePedidos) =>
         $"auth:{balde}:v1:{TokenHashHelper.ComputeSha256Hash(ip)}";
 
@@ -34,22 +43,20 @@ public sealed class LimitePedidosAcesso(ICacheService cache)
         if (string.IsNullOrWhiteSpace(ip)) return true;
 
         var chave = Chave(ip, balde);
-        var contagem = await cache.IncrementAsync(chave);
-        if (contagem == 1) await DefinirJanelaAsync(chave);
-        return contagem <= PedidosPorJanela;
-    }
-
-    // Contador sem TTL nunca zera: se o TTL não pôde ser definido, a chave sai do cache e a falha sobe.
-    private async Task DefinirJanelaAsync(string chave)
-    {
+        await Trava.WaitAsync(ct);
         try
         {
-            await cache.SetExpiryAsync(chave, Janela);
+            var agora = _relogio.GetUtcNow();
+            var atual = await cache.GetAsync<ContadorDaJanela>(chave);
+            var vivo = atual is not null && atual.FimDaJanela > agora;
+            var fim = vivo ? atual!.FimDaJanela : agora + Janela;
+            var contagem = vivo ? atual!.Contagem + 1 : 1;
+            await cache.SetAsync(chave, new ContadorDaJanela(contagem, fim), fim - agora);
+            return contagem <= PedidosPorJanela;
         }
-        catch
+        finally
         {
-            await cache.RemoveAsync(chave);
-            throw;
+            Trava.Release();
         }
     }
 

@@ -152,11 +152,31 @@ internal sealed class FakeCacheComRelogio(TimeProvider relogio) : ICacheService
     private bool Vivo(string key) =>
         _itens.TryGetValue(key, out var item) && (item.Expira is null || item.Expira > relogio.GetUtcNow());
 
-    public Task SetAsync<T>(string key, T value, TimeSpan? ttl = null) => Task.CompletedTask;
-    public Task<T?> GetAsync<T>(string key) => Task.FromResult<T?>(default);
-    public Task RemoveAsync(string key) { _itens.TryRemove(key, out _); return Task.CompletedTask; }
+    /// <summary>Valores por chave, com o TTL contado pelo relógio do teste (SetAsync/GetAsync).</summary>
+    private readonly ConcurrentDictionary<string, (object? Valor, DateTimeOffset? Expira)> _objetos = new();
+
+    /// <summary>Validade que a chave guardou por SetAsync (null quando sem TTL ou ausente).</summary>
+    public DateTimeOffset? ExpiraDoObjeto(string key) => _objetos.TryGetValue(key, out var o) ? o.Expira : null;
+
+    /// <summary>Simula a queda do processo: deixa a chave guardada sem validade nenhuma.</summary>
+    public void SemValidade(string key)
+    {
+        if (_objetos.TryGetValue(key, out var o)) _objetos[key] = (o.Valor, null);
+    }
+
+    public Task SetAsync<T>(string key, T value, TimeSpan? ttl = null)
+    {
+        _objetos[key] = (value, ttl is null ? null : relogio.GetUtcNow().Add(ttl.Value));
+        return Task.CompletedTask;
+    }
+
+    public Task<T?> GetAsync<T>(string key) =>
+        Task.FromResult(_objetos.TryGetValue(key, out var o) && (o.Expira is null || o.Expira > relogio.GetUtcNow())
+            && o.Valor is T valor ? valor : default);
+
+    public Task RemoveAsync(string key) { _itens.TryRemove(key, out _); _objetos.TryRemove(key, out _); return Task.CompletedTask; }
     public Task<bool> ExistsAsync(string key) => Task.FromResult(Vivo(key));
-    public Task RemoveAsync(IEnumerable<string> keys) { foreach (var k in keys) _itens.TryRemove(k, out _); return Task.CompletedTask; }
+    public Task RemoveAsync(IEnumerable<string> keys) { foreach (var k in keys) RemoveAsync(k); return Task.CompletedTask; }
 
     public Task<long> IncrementAsync(string key, long value = 1)
     {

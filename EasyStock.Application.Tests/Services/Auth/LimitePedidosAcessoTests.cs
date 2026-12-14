@@ -1,4 +1,3 @@
-using EasyStock.Application.Ports.Output;
 using EasyStock.TestHelpers;
 using EasyStock.Application.Services.Auth;
 
@@ -13,7 +12,7 @@ public class LimitePedidosAcessoTests
     public LimitePedidosAcessoTests()
     {
         _cache = new FakeCacheComRelogio(_relogio);
-        _limite = new LimitePedidosAcesso(_cache);
+        _limite = new LimitePedidosAcesso(_cache, _relogio);
     }
 
     [Fact]
@@ -37,18 +36,32 @@ public class LimitePedidosAcessoTests
     }
 
     [Fact]
-    public async Task FalhaAoDefinirOTtlNaoDeixaAChaveImortal()
+    public async Task ChaveSemValidadeDepoisDaQuedaDoProcessoRecebeValidadeNaProximaContagem()
     {
-        // #3761 seguranca-sessao-12: contador sem TTL bloquearia o IP (Wi-Fi da loja) para sempre.
-        var cache = Substitute.For<ICacheService>();
-        cache.IncrementAsync(Arg.Any<string>(), Arg.Any<long>()).Returns(1L);
-        cache.SetExpiryAsync(Arg.Any<string>(), Arg.Any<TimeSpan>()).Returns(Task.FromException(new IOException("cache fora")));
-        var limite = new LimitePedidosAcesso(cache);
+        // #3761 seguranca-sessao-12: a chave ficou sem validade (o processo caiu antes de gravar a janela);
+        // sem cura o IP (Wi-Fi da loja) ficaria bloqueado para sempre.
+        var chave = LimitePedidosAcesso.Chave("203.0.113.7");
+        await _limite.TentarAsync("203.0.113.7");
+        _cache.SemValidade(chave);
 
-        var act = () => limite.TentarAsync("203.0.113.7");
+        await _limite.TentarAsync("203.0.113.7");
 
-        await act.Should().ThrowAsync<IOException>();
-        await cache.Received(1).RemoveAsync(LimitePedidosAcesso.Chave("203.0.113.7"));
+        _cache.ExpiraDoObjeto(chave).Should().NotBeNull("a chave se cura sozinha na próxima contagem");
+        _relogio.Advance(LimitePedidosAcesso.Janela + TimeSpan.FromSeconds(1));
+        (await _limite.TentarAsync("203.0.113.7")).Should().BeTrue("a janela fecha e o IP volta a entrar");
+    }
+
+    [Fact]
+    public async Task ChaveComValidadeNaoTemAJanelaRenovada()
+    {
+        var chave = LimitePedidosAcesso.Chave("203.0.113.7");
+        await _limite.TentarAsync("203.0.113.7");
+        var validadeInicial = _cache.ExpiraDoObjeto(chave);
+
+        _relogio.Advance(TimeSpan.FromMinutes(5));
+        await _limite.TentarAsync("203.0.113.7");
+
+        _cache.ExpiraDoObjeto(chave).Should().Be(validadeInicial, "contar de novo não estende nem encurta o bloqueio");
     }
 
     [Fact]
