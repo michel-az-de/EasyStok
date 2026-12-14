@@ -7150,6 +7150,11 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasIndex("LojaId");
 
+                    b.HasIndex("EmpresaId", "Referencia")
+                        .IsUnique()
+                        .HasDatabaseName("ix_movimentos_caixa_referencia_mobile_unica")
+                        .HasFilter("\"Referencia\" LIKE 'mobile:%' AND \"EstornadoEm\" IS NULL");
+
                     b.ToTable("movimentos_caixa", (string)null);
                 });
 
@@ -8831,6 +8836,11 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasIndex("PedidoId");
 
+                    b.HasIndex("EmpresaId", "PagamentoId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pedido_estornos_online_pendente_unico")
+                        .HasFilter("\"Situacao\" = 'pendente'");
+
                     b.HasIndex("EmpresaId", "PedidoId");
 
                     b.HasIndex("EmpresaId", "PagamentoExternoId", "EstornoExternoId")
@@ -9108,6 +9118,11 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PedidoId");
+
+                    b.HasIndex("PedidoId", "Referencia")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pedido_pagamentos_pedido_referencia_unica")
+                        .HasFilter("\"Referencia\" IS NOT NULL AND \"Referencia\" <> ''");
 
                     b.ToTable("pedido_pagamentos", (string)null);
                 });
