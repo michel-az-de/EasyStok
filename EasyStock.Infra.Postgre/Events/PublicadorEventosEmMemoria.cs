@@ -4,6 +4,10 @@ using Microsoft.Extensions.Logging;
 
 namespace EasyStock.Infra.Postgre.Events
 {
+    /// <summary>
+    /// Ponto de extensao deliberado (assincrono-3, #3768): hoje so registra em log e nao ha ouvintes. Os casos de uso exigem
+    /// <see cref="IPublicadorEventos"/>; o registro vive em AddEasyStockPostgreInfrastructure (API, Worker e testes).
+    /// </summary>
     internal sealed class PublicadorEventosEmMemoria(ILogger<PublicadorEventosEmMemoria> logger)
         : IPublicadorEventos
     {
