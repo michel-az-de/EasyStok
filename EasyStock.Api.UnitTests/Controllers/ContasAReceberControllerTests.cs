@@ -49,7 +49,7 @@ public class ContasAReceberControllerTests
             new RegistrarPagamentoParcelaReceberUseCase(_contaRepo, _caixaRepo, _uow, NullLogger<RegistrarPagamentoParcelaReceberUseCase>.Instance),
             new EstornarPagamentoParcelaReceberUseCase(_contaRepo, _caixaRepo, _uow, NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance),
             new GerarPixQrParcelaReceberUseCase(_contaRepo, efiPix, _uow, NullLogger<GerarPixQrParcelaReceberUseCase>.Instance),
-            new LimparPixParcelaReceberUseCase(_contaRepo, _uow),
+            new LimparPixParcelaReceberUseCase(_contaRepo, Substitute.For<IEfiPixService>(), _uow, NullLogger<LimparPixParcelaReceberUseCase>.Instance),
             new ReconciliarPixParcelaReceberUseCase(_contaRepo, _caixaRepo, efiPix, _uow, NullLogger<ReconciliarPixParcelaReceberUseCase>.Instance),
             _currentUser);
     }

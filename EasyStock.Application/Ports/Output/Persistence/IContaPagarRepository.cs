@@ -32,6 +32,12 @@ public interface IContaPagarRepository
     Task<ParcelaPagar?> GetParcelaAsync(Guid empresaId, Guid parcelaId, CancellationToken ct = default);
     Task<ParcelaPagar?> GetParcelaWithContaAsync(Guid empresaId, Guid parcelaId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Relê do banco a conta, as parcelas e os pagamentos já carregados. Chamar atrás da trava do caixa, dentro da
+    /// transação: quem esperou a trava enxerga o pagamento que o outro clique gravou (#3759 checkout-pedido-1).
+    /// </summary>
+    Task RecarregarContaAsync(ContaPagar conta, CancellationToken ct = default);
+
     Task AddEventoAsync(ContaFinanceiraEvento evento, CancellationToken ct = default);
     Task AddAlteracaoAsync(ContaPagarAlteracao alteracao, CancellationToken ct = default);
 

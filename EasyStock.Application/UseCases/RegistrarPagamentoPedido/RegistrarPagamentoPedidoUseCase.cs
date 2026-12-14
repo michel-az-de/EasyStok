@@ -41,7 +41,8 @@ public class RegistrarPagamentoPedidoUseCase(
     SaldoFinanceiroPedido? saldos = null,
     Lazy<EasyStock.Application.Services.Atendimento.AvisoStatusPedidoCliente>? avisoCliente = null,
     EasyStock.Application.UseCases.ListarFechamentosCaixa.ListarFechamentosCaixaUseCase? fechamentos = null,
-    ICadastrosFinanceirosRepository? cadastrosFinanceiros = null)
+    ICadastrosFinanceirosRepository? cadastrosFinanceiros = null,
+    IContaReceberRepository? contaReceberRepo = null)
 {
     private static readonly HashSet<string> MetodosValidos = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -156,6 +157,8 @@ public class RegistrarPagamentoPedidoUseCase(
                 Detalhes = $"+{pag.Valor.ToString("C", Cultura.PtBr)} via {metodo}"
             });
 
+            await CancelarContaReceberDoPedidoAsync(pedido, cmd.RegistradoPorUserId, token);
+
             // #1230: pagamento manual (Pix, dinheiro, cartão) em pedido da fila vira compromisso como no
             // Mercado Pago: grava o início previsto (agregado rastreado, sai no flush abaixo). O pagamento do
             // provedor chega do ConfirmarPagamentoPedidoUseCase, que já gravou antes de chamar este use case.
@@ -186,6 +189,14 @@ public class RegistrarPagamentoPedidoUseCase(
         if (sinalManual is { } sinal) await AvisarSinalManualAsync(sinal.Pedido, sinal.Pagamento, ct);
         return resultado;
     }
+
+    /// <summary>
+    /// #3759 (checkout-pedido-3): o dinheiro entrou pelo pagamento do pedido, entao a conta a receber gerada do mesmo
+    /// pedido deixa de cobrar (baixar as duas lancaria a entrada duas vezes no caixa). So cancela a que ainda nao teve
+    /// baixa; a paga ou parcial segue como esta, com o aviso no log. O saldo do pedido continua no proprio pedido.
+    /// </summary>
+    private Task CancelarContaReceberDoPedidoAsync(EasyStock.Domain.Entities.Pedido pedido, Guid? userId, CancellationToken ct) =>
+        ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, userId, quitacao.CobrancasPixARemover, ct);
 
     /// <summary>
     /// #2007 (item 6): o sinal da encomenda registrado à mão avisa o cliente como o pago pelo Mercado Pago, pelo mesmo

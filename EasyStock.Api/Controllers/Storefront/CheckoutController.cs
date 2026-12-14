@@ -82,7 +82,7 @@ public sealed class CheckoutController(
         {
             idempotencyKey = parsedKey;
 
-            contentHash = Request.Headers["X-Content-Hash"].ToString();
+            contentHash = HashDoConteudo(Request.Headers["X-Content-Hash"].ToString(), body);
         }
 
         // ── Executar use case ─────────────────────────────────────────────
@@ -99,7 +99,8 @@ public sealed class CheckoutController(
             Campanha: body.Campanha,
             SubtotalItensVisto: body.SubtotalItensVisto,
             DescontoPrimeiroPedido: body.DescontoPrimeiroPedido,
-            DescontoVisto: body.DescontoVisto / 100m);
+            DescontoVisto: body.DescontoVisto / 100m,
+            FreteVisto: body.FreteVisto);
 
         try
         {
@@ -111,6 +112,19 @@ public sealed class CheckoutController(
         {
             return resposta;
         }
+    }
+
+    /// <summary>
+    /// #3759: hash ausente ou em branco nao vira string vazia (casava com o de outro carrinho) nem null (pulava a
+    /// idempotencia). O servidor calcula o hash do corpo: a mesma chave com o mesmo carrinho deduplica, e com carrinho
+    /// diferente cai no conflito de conteudo diferente.
+    /// </summary>
+    public static string HashDoConteudo(string? header, CheckoutRequestBody body)
+    {
+        if (!string.IsNullOrWhiteSpace(header)) return header;
+        var itens = string.Join(',', body.Items.OrderBy(i => i.CardapioItemId).Select(i => $"{i.CardapioItemId}:{i.Qtd}"));
+        var bruto = $"{itens}|{body.JanelaId}|{body.DataEntrega:O}|{body.Cep}|{body.Numero}|{body.Observacoes}|{body.Endereco}";
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(bruto)));
     }
 
     /// <summary>
@@ -158,7 +172,8 @@ public sealed class CheckoutController(
             Observacoes: body.Observacoes,
             Campanha: body.Campanha,
             SubtotalItensVisto: body.SubtotalItensVisto,
-            DescontoPrimeiroPedido: body.DescontoPrimeiroPedido);
+            DescontoPrimeiroPedido: body.DescontoPrimeiroPedido,
+            FreteVisto: body.FreteVisto);
 
         try
         {
@@ -223,6 +238,9 @@ public sealed class CheckoutController(
                 return true;
             case PrecoAlteradoCheckoutException preco:
                 resposta = StatusCode(StatusCodes.Status409Conflict, PrecoAlteradoProblema.De(preco));
+                return true;
+            case FreteAlteradoCheckoutException frete:
+                resposta = StatusCode(StatusCodes.Status409Conflict, FreteAlteradoProblema.De(frete));
                 return true;
             case DescontoPrimeiroPedidoIndisponivelException desconto:
                 resposta = StatusCode(StatusCodes.Status409Conflict, DescontoPrimeiroPedidoProblema.De(desconto));
@@ -303,7 +321,8 @@ public sealed record CheckoutRequestBody(
     CampanhaInput? Campanha = null,
     decimal? SubtotalItensVisto = null,
     bool DescontoPrimeiroPedido = false,
-    int? DescontoVisto = null);
+    int? DescontoVisto = null,
+    decimal? FreteVisto = null);
 
 public sealed record CheckoutItemRequestBody(Guid CardapioItemId, int Qtd);
 
@@ -320,7 +339,8 @@ public sealed record CheckoutGuestRequestBody(
     EnderecoCheckout? Endereco = null,
     CampanhaInput? Campanha = null,
     decimal? SubtotalItensVisto = null,
-    bool DescontoPrimeiroPedido = false);
+    bool DescontoPrimeiroPedido = false,
+    decimal? FreteVisto = null);
 
 /// <summary>Body do POST /checkout/desconto-primeiro-pedido (#3545): só os pratos, nunca telefone.</summary>
 public sealed record PreviaDescontoRequestBody(IReadOnlyList<CheckoutItemRequestBody>? Items);

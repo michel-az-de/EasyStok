@@ -62,6 +62,13 @@ public interface IEfiPixService
         CancellationToken ct = default);
 
     /// <summary>
+    /// Remove uma cobranca ATIVA via <c>PATCH /v2/cob/{txid}</c> com
+    /// <c>status = REMOVIDA_PELO_USUARIO_RECEBEDOR</c>: o QR deixa de ser pagavel.
+    /// Lanca se a Efi recusar ou nao responder (inclusive 409 quando a cobranca ja nao esta ATIVA).
+    /// </summary>
+    Task CancelarCobrancaAsync(string txid, CancellationToken ct = default);
+
+    /// <summary>
     /// Solicita estorno de pagamento Pix recebido via
     /// <c>PUT /v2/pix/{e2eId}/devolucao/{idSolicitacao}</c>. Permitido
     /// ate 90 dias apos o pagamento. Estorno parcial e aceito.

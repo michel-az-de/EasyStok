@@ -20,6 +20,7 @@ public sealed record IniciarCheckoutInput(
     EasyStock.Domain.ValueObjects.OrigemAnuncio? OrigemDaConversa = null,
     decimal? SubtotalItensVisto = null,
     bool DescontoPrimeiroPedido = false,
-    decimal? DescontoVisto = null);
+    decimal? DescontoVisto = null,
+    decimal? FreteVisto = null);
 
 public sealed record CheckoutItemInput(Guid CardapioItemId, int Qtd);
