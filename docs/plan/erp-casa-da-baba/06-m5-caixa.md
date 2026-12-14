@@ -38,7 +38,6 @@ ela grava `CashEntry` local e sincroniza, e o servidor promove para `MovimentoCa
 | Consumidor da venda de balcão | só o Web (`/pedidos/balcao.json`) | `Web/Services/PedidosService.cs:71`, `Web/Views/Pedidos/Index.cshtml:1550` |
 | Caixa esquecido | job diário 07:00 BRT, só avisa no sino in-app, 1 aviso por sessão | `Api/BackgroundServices/CaixaEsquecidoJob.cs:11-12,21-23,33` |
 | Extrato PDF | renderer QuestPDF registrado no DI e **sem nenhum consumidor** (ocioso); cor Indigo, hora em "UTC" | `Infra.Async/DependencyInjection/ServiceCollectionExtensions.cs:77`; `Infra.Async/Pdf/FechamentoCaixaExtratoTemplate.cs:61,72` |
-| Quick report `caixa-turno` | `api/mobile/reports/quick/caixa-turno`: soma abertura como entrada, soma `Venda` e **ignora `PedidoPagamento`** | `Mobile/Controllers/MobileQuickReportsController.cs:73`; `Infra.Async/Reporting/QuickReports/GetCaixaTurnoQuery.cs:37-55` |
 | `vendas-por-canal` | agrupa `Venda` (PDV) por `Canal`, não `Pedido` por `Origem`: WhatsApp e site ficam fora | `AnalyticsController.cs:311`; `Infra.Postgre/Repositories/ReceitaAnalyticsQueries.cs:158-178` |
 | Web | `/caixa` e `/caixa/historico` (mesmo backend) + painel `/caixa-mobile` (promover/desligar `CashEntry`) | `Web/Controllers/CaixaController.cs:10-91`; `Web/Controllers/CaixaMobileController.cs:10,22,32` |
 
@@ -66,7 +65,6 @@ continua com a fórmula antiga.
 |---|---|---|
 | `CaixaSaldoCalculator` (Web `/caixa`, Dashboard, `api/caixa/dia.saldoEsperado`) | inicial + vendas PDV + pagamentos + entradas − saídas | `CaixaSaldoCalculator.cs:106` |
 | F14 `SaldoAtendimento` (console) | inicial + pagamentos + entradas − saídas | branch F14, `CaixaSaldoCalculator.cs` (+9 linhas) |
-| `caixa-turno` (mobile) | (abertura + entradas + vendas PDV) − saídas | `GetCaixaTurnoQuery.cs:37-57` |
 | PWA local | pedidos entregues + income − expense (sem abertura própria; recebe a do servidor como income) | `index.html:13012-13040` |
 
 Nenhuma delas é **o dinheiro que está na gaveta**: todas somam Pix e cartão junto com espécie.
@@ -155,7 +153,7 @@ para `entregue` (`FinalizarVendaBalcaoUseCase.cs:63,199-210`). A F14 adiou o con
 
 ## M5.3 · Fonte única do saldo · tier baixo · backend
 
-**Problema.** Quatro fórmulas (§2.2), dupla contagem provável do pedido da PWA (§2.1), `caixa-turno`
+**Problema.** Quatro fórmulas (§2.2), dupla contagem provável do pedido da PWA (§2.1), relatório rápido do app (removido, #3781)
 sem pagamentos. O número do Dashboard, do Web e do console não batem entre si.
 
 **Abordagem.**
@@ -164,12 +162,12 @@ sem pagamentos. O número do Dashboard, do Web e do console não batem entre si.
 - Não somar `Venda` cujo `Pedido` já tem `PedidoPagamento` (vínculo `Pedido.VendaId`, já existe no
   resultado de `CriarPedidoUseCase.cs:202`). `SaldoAtendimento` da F14 vira o `SaldoEsperado` padrão;
   o campo antigo some só na M5.9 (contrato aditivo).
-- `AnalyticsRepository.ResumoDia` e `GetCaixaTurnoQuery` passam a chamar o mesmo calculador.
+- `AnalyticsRepository.ResumoDia` passa a chamar o calculador (o relatório rápido do app foi removido, #3781).
 - Teste de caracterização antes (Red): pedido da PWA entregue conta duas vezes hoje.
 
 **Aceite.**
 - [ ] Teste: pedido mobile entregue com `Venda` e `PedidoPagamento` conta uma vez no saldo.
-- [ ] Teste: `caixa-turno`, `ResumoDia` e `api/caixa/dia` devolvem o mesmo saldo para o mesmo dia.
+- [ ] Teste: `ResumoDia` e `api/caixa/dia` devolvem o mesmo saldo para o mesmo dia.
 - [ ] `saldoDinheiro` = abertura + pagamentos em dinheiro + entradas em dinheiro − saídas em dinheiro.
 
 **Depende.** F14. **Tamanho.** M.
@@ -287,7 +285,7 @@ mostrar zero mutação por 14 dias seguidos.
 | `Api/Mobile` | 16 controllers, 58 endpoints, 36 arquivos, 6.730 linhas | `Api/Mobile/**` |
 | Painéis do Web que consomem `api/mobile` | `/caixa-mobile`, `/clientes-mobile`, `/lotes-mobile`, `/produtos-mobile` (+ divergências), `/pedidos-mobile` | `Web/Controllers/*MobileController.cs`, `Web/Services/{Caixa,Clientes,Lotes,MobileProducts,Pedidos}Service.cs`, `Web/Views/*Mobile/` |
 | Caixa do Web | `/caixa`, `/caixa/historico` (conforme D-M5-04) | `Web/Controllers/CaixaController.cs` |
-| Fórmula antiga | `caixa-turno`, campo `saldoEsperado` antigo, soma de `Venda` no saldo | `GetCaixaTurnoQuery.cs`, `CaixaSaldoCalculator.cs:106` |
+| Fórmula antiga | campo `saldoEsperado` antigo, soma de `Venda` no saldo | `CaixaSaldoCalculator.cs:106` |
 
 **Acoplamentos que precisam sair antes (medido).** `Pedido.MobileOrderId` (`CriarPedidoUseCase.cs:26,100`;
 `PedidoResult.cs:17`; `IPedidoRepository.FindByMobileOrderIdAsync`); `OperacaoCriterios.cs:2,19,51`

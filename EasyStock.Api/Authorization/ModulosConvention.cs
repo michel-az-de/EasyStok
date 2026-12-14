@@ -21,7 +21,7 @@ public sealed class ModulosConvention : IApplicationModelConvention
         // O backup PWA usa o contrato próprio de dispositivo/loja, fora do shell do Console.
         "Mobile.DeviceBackup", "Mobile.DevicePairing", "Mobile.MobileBatches", "Mobile.MobileCalculadora",
         "Mobile.MobileCash", "Mobile.MobileClients", "Mobile.MobileDiagnostics", "Mobile.MobileDiagTrace",
-        "Mobile.MobileEstoque", "Mobile.MobileOrders", "Mobile.MobileProducts", "Mobile.MobileQuickReports",
+        "Mobile.MobileEstoque", "Mobile.MobileOrders", "Mobile.MobileProducts",
         "Mobile.MobileVendas", "Mobile.MobileVersion", "Mobile.Operation", "Mobile.Sync", "Mobile.LegacySnapshot",
         "Mobile.PushReceipts", "Mobile.MobileImpressao", "Mobile.LegacyCashClosings", "Mobile.MobileCanhotoCliente",
         // #3638: cópia do perfil de impressora entre aparelhos da loja, no mesmo contrato de dispositivo do backup.
