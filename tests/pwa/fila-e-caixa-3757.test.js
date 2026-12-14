@@ -183,4 +183,106 @@ module.exports = function ({ test, sandbox, assert, runInSandbox }) {
     assert.ok(r.html, 'a impressao do fechamento de ontem lista o pedido a');
     assert.ok(r.abertos.length >= 1, 'ontem aparece como dia em aberto');
   });
+
+  // ---- Ajustes da revisao independente (#3782) ----
+  async function flushLotes(fn) {
+    const cdbSync = sandbox.window.cdbSync;
+    const app = sandbox.cdbApp;
+    sandbox.cdbApp = Object.assign({}, app, { showToast() {}, setPendingSync() {}, markAllSynced() {}, onSyncConflict() {} });
+    sandbox.AbortController = AbortController;
+    sandbox.URLSearchParams = URLSearchParams;
+    try { return await fn(cdbSync); } finally {
+      if (app) sandbox.cdbApp = app; else delete sandbox.cdbApp;
+      sandbox.fetch = () => Promise.reject(new Error('fetch nao implementado em testes'));
+      cdbSync.clearQueue();
+    }
+  }
+  async function enfileirar(n) {
+    sandbox.localStorage.setItem(QUEUE_KEY, JSON.stringify(Array.from({ length: n }, (_, i) => mut(i))));
+    await sandbox.window.cdbSync._internal.initQueueStore();
+  }
+
+  test('#3757 revisao-1: fila de 250 mutations grava um backup pre-sync so', async () => {
+    const anterior = sandbox.window.Capacitor;
+    let backups = 0;
+    sandbox.window.Capacitor = { Plugins: { PublicBackup: { async writePublicBackup() { backups++; return { documentsUri: 'content://documents', downloadsUri: null }; } } } };
+    try {
+      await enfileirar(250);
+      await flushLotes(async (S) => {
+        sandbox.fetch = async (url, opts) => {
+          if (String(url).indexOf('/sync/pull') >= 0) return fakeResp({ serverTime: 0, mutations: [] });
+          if (String(url).indexOf('/diagnostics/') >= 0) return fakeResp(null);
+          return fakeResp({ acceptedIds: JSON.parse(opts.body).mutations.map(m => m.id) });
+        };
+        await S.flush();
+        assert.strictEqual(S.queueSize(), 0, 'fila esvaziou');
+      });
+    } finally { sandbox.window.Capacitor = anterior; }
+    assert.strictEqual(backups, 1, 'um backup por ciclo de flush');
+  });
+
+  // Lote 1 aceito, lote 2 falha (rede ou 4xx), lote 3 nem chega a sair.
+  async function falhaNoLote2(modo) {
+    await enfileirar(250);
+    return flushLotes(async (S) => {
+      let post = 0;
+      const vistos = [];
+      sandbox.fetch = async (url, opts) => {
+        if (String(url).indexOf('/sync/pull') >= 0) return fakeResp({ serverTime: 0, mutations: [] });
+        post++;
+        const ids = JSON.parse(opts.body).mutations.map(m => m.id);
+        vistos.push(ids);
+        if (post === 2) {
+          if (modo === 'rede') throw new Error('rede caiu');
+          return { ok: false, status: 400, headers: { get() { return null; } }, json: async () => ({}), text: async () => '{}' };
+        }
+        return fakeResp({ acceptedIds: ids });
+      };
+      const status = await S.flush();
+      const fila = JSON.parse(sandbox.localStorage.getItem(QUEUE_KEY) || '[]').map(m => m.id);
+      return { status, fila, vistos, falhas: S._internal.falhasConsecutivas() };
+    });
+  }
+  for (const modo of ['rede', '4xx']) {
+    test('#3757 revisao-4/5: falha no lote 2 (' + modo + ') nao perde, duplica nem desordena e nao conta falha', async () => {
+      const r = await falhaNoLote2(modo);
+      assert.strictEqual(r.status, 'retry');
+      assert.strictEqual(r.vistos.length, 2, 'lote 3 nao saiu');
+      const esperada = Array.from({ length: 150 }, (_, i) => 'mut_' + (i + 100));
+      assert.deepStrictEqual(r.fila, esperada, 'so o lote 1 saiu; o resto segue na ordem, sem duplicar');
+      assert.deepStrictEqual(r.vistos[1], esperada.slice(0, 100), 'o lote 2 reenvia do inicio da fila');
+      assert.strictEqual(r.falhas, 0, 'houve progresso: nao conta falha consecutiva');
+    });
+  }
+
+  test('#3757 revisao-3: mutation aceita do mesmo item descarta o registro retido', async () => {
+    const S = sandbox.window.cdbSync;
+    const state = { products: [], clients: [], orders: [{ id: 'o-3757-r3', total: 99, status: 'aguardando', items: [], createdAt: 1, updatedAt: 9 }], cashEntries: [], batches: [], cashClosings: [] };
+    const orig = sandbox.window.cdbApp, origQs = sandbox.window.cdbQueueStore, reloadOrig = sandbox.location.reload;
+    sandbox.location.reload = () => {};
+    sandbox.window.cdbApp = Object.assign({}, orig, { getState: () => state, setPendingSync() {}, markAllSynced() {}, showToast() {}, onSyncConflict() {}, getOperator: () => 'x' });
+    sandbox.AbortController = AbortController; sandbox.URLSearchParams = URLSearchParams;
+    try {
+      sandbox.localStorage.setItem('cdb-pull-retidos', JSON.stringify({ 'order:o-3757-r3': { id: 'm-r3', deviceId: 'web', type: 'order.upsert', ts: 1,
+        payload: { id: 'o-3757-r3', clientId: null, clientSnapshot: { name: 'Ana', phone: null }, items: [], notes: null, total: 20, status: 'aguardando', createdAt: 1, updatedAt: 1 } } }));
+      sandbox.localStorage.setItem('cdb-pull-cursor', '5000');
+      sandbox.localStorage.setItem(QUEUE_KEY, JSON.stringify([{ id: 'mut_r3', deviceId: 'd', type: 'order.upsert', payload: { id: 'o-3757-r3' }, ts: 2 }]));
+      await S._internal.initQueueStore();
+      sandbox.fetch = async (url, opts) => String(url).indexOf('/sync/pull') >= 0
+        ? fakeResp({ serverTime: 6000, mutations: [] }) : fakeResp({ acceptedIds: JSON.parse(opts.body).mutations.map(m => m.id) });
+      await S.flush();
+      assert.strictEqual(sandbox.localStorage.getItem('cdb-pull-retidos'), null, 'retido do item descartado');
+      sandbox.window.cdbQueueStore = { ready: true, degraded: false, saveAll: async () => {}, getDeadletter: async () => [], getConflicts: async () => [] };
+      await S.pull();
+      assert.strictEqual(state.orders[0].total, 99, 'dado local mais novo nao e sobrescrito pela versao antiga do servidor');
+    } finally {
+      sandbox.fetch = () => Promise.reject(new Error('fetch nao implementado em testes'));
+      delete sandbox.AbortController; delete sandbox.URLSearchParams;
+      sandbox.location.reload = reloadOrig;
+      sandbox.localStorage.removeItem('cdb-pull-retidos');
+      if (orig) sandbox.window.cdbApp = orig; else delete sandbox.window.cdbApp;
+      if (origQs) sandbox.window.cdbQueueStore = origQs; else delete sandbox.window.cdbQueueStore;
+      S.clearQueue();
+    }
+  });
 };

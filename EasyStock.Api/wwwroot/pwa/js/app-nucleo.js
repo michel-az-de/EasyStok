@@ -4631,7 +4631,8 @@ async function factoryReset() {
 
 // ===== FECHAMENTO DE CAIXA DO DIA =====
 // cashClosings[]: { id, dateKey, closedAt, closedBy, summary, notes, reopenedAt?, reopenedBy? }
-// dateKey: 'YYYY-MM-DD' do fuso local. Snapshot do dia preservado.
+// dateKey: 'YYYY-MM-DD' do fuso local do aparelho (premissa: aparelhos no fuso de Brasilia, igual ao diaBrasilia da
+// venda). Nao trocar por diaBrasilia: startOfLocalDay e as chaves de fechamento ja gravadas usam o dia local. Snapshot do dia preservado.
 // reopenedAt setado != null indica que esta closing foi reaberta (nao bloqueia).
 function dateKeyOf(ms) {
   const d = new Date(ms || Date.now());

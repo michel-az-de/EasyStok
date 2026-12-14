@@ -988,18 +988,23 @@
   // #3757 mobile-sync-9: o POST leva no maximo MAX_LOTE_FLUSH mutations. Fila grande num so POST
   // estoura os 15 s, o servidor cancela o lote inteiro e a fila nunca esvazia. Repete enquanto
   // o lote anterior foi aceito e a fila diminuiu (sem progresso, para: o proximo ciclo tenta).
+  // #3757 revisao: o backup pre-sync roda so no primeiro lote do ciclo; lote que falha depois de
+  // algum aceito e progresso (nao conta falha consecutiva) e o resto da fila fica para o proximo ciclo.
   async function _flushEmLotes() {
-    let resultado = await _flushInner();
+    let resultado = await _flushInner(true);
+    let houveProgresso = false;
     while (resultado === 'ok') {
       const antes = loadQueue().length;
       if (antes === 0) break;
-      resultado = await _flushInner();
+      houveProgresso = true;
+      resultado = await _flushInner(false);
       if (loadQueue().length >= antes) break;
     }
+    if (houveProgresso && resultado === 'retry') _consecutiveFlushFailures = 0;
     return resultado;
   }
 
-  async function _flushInner() {
+  async function _flushInner(fazerBackup = true) {
     if (syncHeldForImport()) return 'review';
     if (window.CDB_CONFIG?.isPilot && !getApiKey()) return 'auth';
     if (_pairingInvalid) return 'auth'; // backoff até re-parear
@@ -1013,7 +1018,7 @@
     // #2184: backup local antes de qualquer envio. Sem canal nativo (navegador)
     // nao ha onde gravar, entao segue como antes. A mesma fila ja coberta pelo
     // ultimo backup pre-sync (ex: retry) nao grava de novo.
-    if (_temCanalDeBackupNativo()) {
+    if (fazerBackup && _temCanalDeBackupNativo()) {
       const chaveFila = queue.map((m) => m.id).join('|');
       if (chaveFila !== _chaveBackupPreSync) {
         let backup = null;
@@ -1094,6 +1099,8 @@
         const currentQueue = loadQueue();
         const remaining = currentQueue.filter(m => !accepted.has(m.id));
         saveQueue(remaining);
+        // #3757 revisao-3: o servidor passa a ter o dado novo do item; o retido guarda a versao antiga dele.
+        try { _descartarRetidos(currentQueue.filter(m => accepted.has(m.id))); } catch (e) { console.warn('[sync] retidos:', e && e.message); }
       }
       // Se acceptedIds ausente, mantém a fila intacta (melhor reenviar do que perder).
       // #2209: o pull nunca devolve a este aparelho o lote que ele lançou; o número vem aqui.
@@ -1228,6 +1235,12 @@
   function _gravarRetidos(v) {
     try { if (Object.keys(v).length) localStorage.setItem(PULL_RETIDOS_KEY, JSON.stringify(v)); else localStorage.removeItem(PULL_RETIDOS_KEY); }
     catch (_) {}
+  }
+  function _descartarRetidos(mutations) {
+    const retidos = _lerRetidos();
+    let mudou = false;
+    mutations.forEach(m => { try { const k = _chaveDaMutacao(m); if (k in retidos) { delete retidos[k]; mudou = true; } } catch (_) {} });
+    if (mudou) _gravarRetidos(retidos);
   }
   async function _pullInner() {
     _lastPullAt = Date.now();
@@ -3514,6 +3527,7 @@
     conferir, versoesDoAparelho,
     _internal: {
       resumirIds, idsParaConferir, inicioDaJanelaEmMs, heartbeatSeVencido, sendHeartbeat, versoesDoAparelho, // #3735
+      falhasConsecutivas: () => _consecutiveFlushFailures,
       saveQueue, setPullDeferred: v => { _pullDeferred = !!v; }, pairingInvalid: () => _pairingInvalid,
       setPairingInvalid: v => { _pairingInvalid = !!v; }, setLastPullAt: v => { _lastPullAt = v; },
       setLastHeartbeatAt: v => { _lastHeartbeatAt = v; },
