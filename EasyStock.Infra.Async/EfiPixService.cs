@@ -191,6 +191,38 @@ public sealed class EfiPixService(
         return new EfiCobrancaResult(txid, pixCopiaCola, qrCodeBase64, expiracaoEm);
     }
 
+    /// <summary>Doc Efi, "Revisar cobranca imediata": <c>PATCH /v2/cob/:txid</c> com <c>{"status":"REMOVIDA_PELO_USUARIO_RECEBEDOR"}</c>.</summary>
+    public async Task CancelarCobrancaAsync(string txid, CancellationToken ct = default)
+    {
+        var (response, content) = await RemoverCobrancaAsync(txid, forceTokenRefresh: false, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            response.Dispose();
+            (response, content) = await RemoverCobrancaAsync(txid, forceTokenRefresh: true, ct);
+        }
+
+        using (response)
+        {
+            if (response.IsSuccessStatusCode) return;
+            logger.LogError("Efi retornou {Status} ao remover cobranca {Txid}: {Body}", (int)response.StatusCode, txid, content);
+            throw new InvalidOperationException($"Falha ao remover cobranca Pix: {(int)response.StatusCode} — {content}");
+        }
+    }
+
+    private async Task<(HttpResponseMessage Response, string Content)> RemoverCobrancaAsync(
+        string txid, bool forceTokenRefresh, CancellationToken ct)
+    {
+        if (forceTokenRefresh) cache.Remove(TokenCacheKey);
+        var token = await ObterTokenAsync(ct);
+        var request = new HttpRequestMessage(HttpMethod.Patch, $"/v2/cob/{txid}")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { status = "REMOVIDA_PELO_USUARIO_RECEBEDOR" }), Encoding.UTF8, "application/json")
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await http.SendAsync(request, ct);
+        return (response, await response.Content.ReadAsStringAsync(ct));
+    }
+
     private async Task<(HttpResponseMessage Response, string Content)> EnviarCobrancaAsync(
         string txid, decimal valor, string descricao, bool forceTokenRefresh, CancellationToken ct)
     {
@@ -260,6 +292,9 @@ public sealed class NoopEfiPixService(ILogger<NoopEfiPixService> logger) : IEfiP
         logger.LogDebug("NoopEfiPixService: consulta {Txid} → Desconhecido (gateway nao configurado).", txid);
         return Task.FromResult(new EfiCobrancaStatusResult(txid, EfiCobrancaStatus.Desconhecido));
     }
+
+    public Task CancelarCobrancaAsync(string txid, CancellationToken ct = default) =>
+        Task.FromException(new InvalidOperationException("Gateway Pix nao configurado."));
 
     public Task<EfiEstornoResult> EstornarAsync(string e2eId, string idSolicitacao, decimal valor, CancellationToken ct = default)
     {

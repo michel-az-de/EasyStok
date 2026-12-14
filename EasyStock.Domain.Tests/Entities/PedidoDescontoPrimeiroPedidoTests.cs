@@ -187,6 +187,24 @@ public class PedidoDescontoPrimeiroPedidoTests
     }
 
     [Fact]
+    public void Remover_item_mantem_o_desconto_em_reais_e_nunca_cobra_mais_do_que_o_cliente_viu()
+    {
+        // #3759 dinheiro-5, decisao conservadora: o desconto e o valor em reais que o cliente viu e aceitou. Recalcular o
+        // percentual depois da remocao cobraria mais do que ele viu. O teto no subtotal impede total negativo.
+        var tirado = Prato(60m);
+        var pedido = Com(Prato(40m), tirado, Frete(8m));
+        pedido.AplicarDescontoPrimeiroPedido(100m, 10m, Chave);
+        pedido.RecalcularTotal();
+        pedido.Total.Valor.Should().Be(98m);
+
+        pedido.Itens.Remove(tirado);
+        pedido.RecalcularTotal();
+
+        pedido.Desconto.Should().Be(10m);
+        pedido.Total.Valor.Should().Be(38m, "40 de prato + 8 de frete - 10 de desconto");
+    }
+
+    [Fact]
     public void Sem_desconto_todos_os_totais_continuam_os_de_antes()
     {
         var pedido = Com(Prato(45m), Frete(8m));

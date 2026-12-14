@@ -215,6 +215,21 @@ public class CheckoutCoreServiceTests
     }
 
     [Fact]
+    public async Task PrecoComMaisDeDuasCasas_ArredondaOSubtotalDaLinhaComoOResto()
+    {
+        // #3759 dinheiro-4: 3 x 10,005 = 30,015 gravava sem arredondar; PedidoItem.RecalcularSubtotal da 30,02.
+        var c = new Cenario();
+        typeof(CardapioItem).GetProperty(nameof(CardapioItem.PrecoStorefront))!.SetValue(c.CardapioItem, 10.005m);
+        var itens = new List<ItemPedidoCheckout> { new(CardapioItemId, 3) };
+
+        var reservado = await c.Servico().CriarPedidoComReservaAsync(Input(c) with { Itens = itens });
+
+        reservado.Itens.Single().Subtotal.Should().Be(30.02m);
+        CheckoutCoreService.SubtotalDosItens(itens, new Dictionary<Guid, CardapioItem> { [CardapioItemId] = c.CardapioItem })
+            .Should().Be(30.02m);
+    }
+
+    [Fact]
     public async Task ItemComPorcoes_SemPorcaoInformada_UsaAPadrao()
     {
         // Site e agente de hoje não conhecem porções: caem na padrão (ADR-0035).

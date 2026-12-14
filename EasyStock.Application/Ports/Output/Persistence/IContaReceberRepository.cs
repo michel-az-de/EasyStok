@@ -32,6 +32,12 @@ public interface IContaReceberRepository
     Task<ParcelaReceber?> GetParcelaAsync(Guid empresaId, Guid parcelaId, CancellationToken ct = default);
     Task<ParcelaReceber?> GetParcelaWithContaAsync(Guid empresaId, Guid parcelaId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Relê do banco a conta, as parcelas e os pagamentos já carregados. Chamar atrás da trava do caixa, dentro da
+    /// transação: quem esperou a trava enxerga o recebimento que o outro clique gravou, igual ao lado Pagar (#3759).
+    /// </summary>
+    Task RecarregarContaAsync(ContaReceber conta, CancellationToken ct = default);
+
     /// <summary>Webhook usa essa busca cross-tenant via UNIQUE em <c>EfiTxid</c>.</summary>
     Task<ParcelaReceber?> GetParcelaByEfiTxidAsync(string txid, CancellationToken ct = default);
 

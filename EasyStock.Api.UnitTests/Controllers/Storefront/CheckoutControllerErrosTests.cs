@@ -57,6 +57,28 @@ public class CheckoutControllerErrosTests
         { new RegraDeDominioVioladaException("x"), 422 },
     };
 
+    private static CheckoutRequestBody Corpo(int qtd = 1, string? obs = null) =>
+        new([new CheckoutItemRequestBody(Guid.Parse("11111111-1111-1111-1111-111111111111"), qtd)],
+            Guid.Parse("22222222-2222-2222-2222-222222222222"), new DateOnly(2026, 12, 20), "01001000", obs);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void HashDoConteudo_Ausente_NuncaVazioENuncaNulo_EMesmoCarrinhoDaMesmoHash(string? header)
+    {
+        // #3759 checkout-pedido-4: vazio casava com o de outro carrinho; null pulava a idempotencia.
+        var h = CheckoutController.HashDoConteudo(header, Corpo());
+        h.Should().NotBeNullOrWhiteSpace();
+        CheckoutController.HashDoConteudo(header, Corpo()).Should().Be(h, "o reenvio do mesmo carrinho deduplica pela chave");
+        CheckoutController.HashDoConteudo(header, Corpo(qtd: 2)).Should().NotBe(h, "carrinho diferente nao reaproveita o pedido");
+        CheckoutController.HashDoConteudo(header, Corpo(obs: "sem cebola")).Should().NotBe(h);
+    }
+
+    [Fact]
+    public void HashDoConteudo_Informado_SegueComoVeio() =>
+        CheckoutController.HashDoConteudo("abc123", Corpo()).Should().Be("abc123");
+
     [Fact]
     public void CarrinhoAlterado_LevaOEnvelopeErrorEOProblemDetailsNoMesmoCorpo()
     {

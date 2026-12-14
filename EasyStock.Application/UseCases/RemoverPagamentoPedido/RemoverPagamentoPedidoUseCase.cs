@@ -82,7 +82,7 @@ public class RemoverPagamentoPedidoUseCase(
                 Detalhes = $"-{pag.Valor.ToString("C", Cultura.PtBr)} ({pag.Metodo})"
         });
 
-        await quitacao.ReabrirManualAsync(pedido, agora, token);
+        await quitacao.ReabrirManualAsync(pedido, agora, cmd.UsuarioId, token);
         await uow.CommitAsync();
         logger.LogInformation("Pedido {Id}: pagamento {Pag} removido.", pedido.Id, pag.Id);
         return CriarPedidoUseCase.Map(pedido);

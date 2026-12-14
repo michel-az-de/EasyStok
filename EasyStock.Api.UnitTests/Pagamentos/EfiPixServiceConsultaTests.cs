@@ -36,17 +36,48 @@ public sealed class EfiPixServiceConsultaTests
         r.Status.Should().Be(EfiCobrancaStatus.Desconhecido);
     }
 
-    private static EfiPixService Servico(HttpStatusCode status)
+    [Fact]
+    public async Task CancelarCobranca_envia_patch_com_status_removida()
+    {
+        var resposta = new Resposta(HttpStatusCode.OK);
+
+        await Servico(resposta).CancelarCobrancaAsync("txid-1");
+
+        resposta.Metodo.Should().Be(HttpMethod.Patch);
+        resposta.Caminho.Should().Be("/v2/cob/txid-1");
+        resposta.Corpo.Should().Contain("\"status\":\"REMOVIDA_PELO_USUARIO_RECEBEDOR\"");
+    }
+
+    [Fact]
+    public async Task CancelarCobranca_recusada_lanca()
+    {
+        var act = () => Servico(new Resposta(HttpStatusCode.Conflict)).CancelarCobrancaAsync("txid-1");
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    private static EfiPixService Servico(HttpStatusCode status) => Servico(new Resposta(status));
+
+    private static EfiPixService Servico(Resposta handler)
     {
         var cache = new MemoryCache(new MemoryCacheOptions());
         cache.Set("efi:access_token", "token-teste");
-        var http = new HttpClient(new Resposta(status)) { BaseAddress = new Uri("https://efi.teste") };
+        var http = new HttpClient(handler) { BaseAddress = new Uri("https://efi.teste") };
         return new EfiPixService(http, cache, new ConfigurationBuilder().Build(), NullLogger<EfiPixService>.Instance);
     }
 
     private sealed class Resposta(HttpStatusCode status) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent("{}") });
+        public HttpMethod? Metodo { get; private set; }
+        public string? Caminho { get; private set; }
+        public string? Corpo { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Metodo = request.Method;
+            Caminho = request.RequestUri?.AbsolutePath;
+            Corpo = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(status) { Content = new StringContent("{}") };
+        }
     }
 }

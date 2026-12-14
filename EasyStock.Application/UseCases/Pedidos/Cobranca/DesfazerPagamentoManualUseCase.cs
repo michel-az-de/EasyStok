@@ -126,7 +126,7 @@ public sealed class DesfazerPagamentoManualUseCase(
                 correlationId: pedido.Id.ToString(), ct: ct);
         }
 
-        await quitacao.ReabrirManualAsync(pedido, agora, ct);
+        await quitacao.ReabrirManualAsync(pedido, agora, input.UsuarioId, ct);
         await unitOfWork.CommitAsync();
         return (new DesfazerPagamentoManualResult(pedido.Id, pedido.Status, pagamento.Id), mudanca);
     }

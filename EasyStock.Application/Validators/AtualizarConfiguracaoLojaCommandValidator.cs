@@ -1,4 +1,5 @@
 using EasyStock.Application.UseCases.ConfiguracoesLoja;
+using EasyStock.Domain.Defaults;
 using FluentValidation;
 
 namespace EasyStock.Application.Validators;
@@ -31,5 +32,12 @@ public class AtualizarConfiguracaoLojaCommandValidator : AbstractValidator<Atual
             .Must((cmd, critica) => critica!.Value < cmd.QuantidadeMinimaPadrao!.Value)
             .When(x => x.QuantidadeCriticaPadrao.HasValue && x.QuantidadeMinimaPadrao.HasValue)
             .WithMessage("O nível crítico deve ser menor que o mínimo de estoque.");
+
+        // atend-operacao-4 (#3768): o fuso é gravado e devolvido; texto que não é identificador de fuso é recusado.
+        RuleFor(x => x.Timezone)
+            .Must(FusoValido).When(x => !string.IsNullOrWhiteSpace(x.Timezone))
+            .WithMessage("Fuso horário inválido. Use um identificador como America/Sao_Paulo.");
     }
+
+    private static bool FusoValido(string? timezone) => OperacionalFuso.IdentificadorValido(timezone!.Trim());
 }

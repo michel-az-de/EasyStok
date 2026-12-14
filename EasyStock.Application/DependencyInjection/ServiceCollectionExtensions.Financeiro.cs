@@ -17,6 +17,7 @@ public static partial class ServiceCollectionExtensions
     public static IServiceCollection AddEasyStockFinanceiroUseCases(this IServiceCollection services)
     {
         // Categorias
+        services.AddScoped<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>();
         services.AddScoped<CriarCategoriaFinanceiraUseCase>();
         services.AddScoped<AtualizarCategoriaFinanceiraUseCase>();
         services.AddScoped<InativarCategoriaFinanceiraUseCase>();
