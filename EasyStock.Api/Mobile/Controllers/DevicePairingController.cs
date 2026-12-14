@@ -171,6 +171,16 @@ public class DevicePairingController(
             return BadRequest(new { error = "loja não pertence à empresa ou está desativada" });
         var userId = ResolveUserId();
 
+        // #3762: o Id é PK global. Id já existente (desta ou de outra empresa) estourava a PK em 500 e, com o de
+        // outra empresa, revelava por erro que ele existe lá: mesma recusa nos dois casos.
+        if (req.DeviceId is not null)
+        {
+            bool idEmUso;
+            using (_db.UseRowLevelSecurityBypass())
+                idEmUso = await _db.Set<MobileDevice>().IgnoreQueryFilters().AnyAsync(d => d.Id == req.DeviceId, ct);
+            if (idEmUso) return Conflict(new { error = "deviceId já está em uso" });
+        }
+
         var code = GeneratePairingCode();
         // Placeholder também é hash — entry vira inválida até o pareamento real
         // sobrescrever com o hash da apiKey definitiva. Um valor único garante
