@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -71,6 +72,32 @@ public sealed class PareamentoConcorrenteTests(PostgreSqlDatabaseFixture fixture
         Assert.IsType<OkObjectResult>(resposta);
     }
 
+    /// <summary>
+    /// A produção registra EnableRetryOnFailure: uma estratégia que repete reexecutaria o bloco com o rastreador sujo
+    /// (Add do mesmo Id duas vezes, ou chave devolvida que o banco não guardou). O bloco roda uma vez só.
+    /// </summary>
+    [SkippableFact]
+    public async Task EstrategiaQueRepete_FalhaTransitoriaNoPending_BlocoNaoReexecutaECodigoContinuaValido()
+    {
+        await Semear("pending-3762");
+        var falha = new FalhaTransitoriaUmaVez();
+        await using (var db = new EasyStockDbContext(new DbContextOptionsBuilder<EasyStockDbContext>()
+            .UseNpgsql(fixture.ConnectionString, o => o.ExecutionStrategy(d => new EstrategiaQueRepete(d)))
+            .AddInterceptors(falha).Options))
+            await Assert.ThrowsAsync<ExcecaoTransitoriaDoTeste>(
+                () => NovoController(db).Pair(new(Codigo, "disp-3762-novo", null), CancellationToken.None));
+
+        Assert.Equal(1, falha.Chamadas);
+        await using (var verificar = fixture.CreateDbContext())
+            Assert.Equal(Codigo, (await verificar.Set<MobileDevice>().IgnoreQueryFilters().SingleAsync()).PairingCode);
+
+        await using var novo = fixture.CreateDbContext();
+        var ok = Assert.IsType<OkObjectResult>((await NovoController(novo).Pair(new(Codigo, "disp-3762-novo", null), CancellationToken.None)).Result);
+        await using var depois = fixture.CreateDbContext();
+        var aparelho = await depois.Set<MobileDevice>().IgnoreQueryFilters().SingleAsync();
+        Assert.Equal(EasyStock.Application.UseCases.Common.TokenHashHelper.ComputeSha256Hash(((PairResponse)ok.Value!).ApiKey), aparelho.ApiKeyHash);
+    }
+
     private async Task Semear(string idDoRegistro)
     {
         Skip.IfNot(fixture.IsAvailable, fixture.UnavailableReason);
@@ -127,5 +154,24 @@ public sealed class PareamentoConcorrenteTests(PostgreSqlDatabaseFixture fixture
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
             InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("falha forçada após o consumo do código");
+    }
+
+    private sealed class ExcecaoTransitoriaDoTeste() : Exception("falha transitória do teste");
+
+    private sealed class EstrategiaQueRepete(ExecutionStrategyDependencies dependencias)
+        : ExecutionStrategy(dependencias, maxRetryCount: 3, maxRetryDelay: TimeSpan.FromMilliseconds(10))
+    {
+        protected override bool ShouldRetryOn(Exception exception) => exception is ExcecaoTransitoriaDoTeste;
+    }
+
+    /// <summary>Falha transitória só na primeira gravação; conta as chamadas.</summary>
+    private sealed class FalhaTransitoriaUmaVez : SaveChangesInterceptor
+    {
+        private int _chamadas;
+        public int Chamadas => _chamadas;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            Interlocked.Increment(ref _chamadas) == 1 ? throw new ExcecaoTransitoriaDoTeste() : ValueTask.FromResult(result);
     }
 }

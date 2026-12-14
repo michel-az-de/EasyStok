@@ -280,9 +280,9 @@ public class DevicePairingController(
 
         // #3762: uso único sob concorrência. Só quem zera o código no banco segue; a outra chamada leva a mesma recusa do código já usado.
         // Consumo do código e gravação na MESMA transação: se algo falhar depois, o código volta a valer.
-        var consumido = await EmTransacaoAsync(async () =>
+        Func<CancellationToken, Task<bool>> parear = async token =>
         {
-            if (!await ConsumirCodigoAsync(device, code, ct)) return false;
+            if (!await ConsumirCodigoAsync(device, code, token)) return false;
 
             if (jaPareado is not null)
             {
@@ -303,7 +303,7 @@ public class DevicePairingController(
                 jaPareado.LastSeenIp = HttpContext.Connection.RemoteIpAddress?.ToString();
                 jaPareado.UpdatedAt = now;
                 _db.Set<MobileDevice>().Remove(device);
-                await _db.SaveChangesAsync(ct);
+                await _db.SaveChangesAsync(token);
                 device = jaPareado;
             }
             else if (device.Id.StartsWith("pending-"))
@@ -329,7 +329,7 @@ public class DevicePairingController(
                 };
                 _db.Set<MobileDevice>().Remove(device);
                 _db.Set<MobileDevice>().Add(newDevice);
-                await _db.SaveChangesAsync(ct);
+                await _db.SaveChangesAsync(token);
                 device = newDevice;
             }
             else
@@ -343,11 +343,13 @@ public class DevicePairingController(
                 device.LastSeenIp = HttpContext.Connection.RemoteIpAddress?.ToString();
                 device.UpdatedAt = now;
                 if (!string.IsNullOrWhiteSpace(req.Label)) device.Label = req.Label;
-                await _db.SaveChangesAsync(ct);
+                await _db.SaveChangesAsync(token);
             }
 
             return true;
-        }, ct);
+        };
+        // Sem reexecução: o bloco não é reexecutável (rastreador sujo); o provedor em memória não tem transação.
+        var consumido = _db.Database.IsRelational() ? await _db.ExecuteInTransactionSemRetryAsync(parear, ct) : await parear(ct);
         if (!consumido)
         {
             _log.LogWarning("Pair perdeu a disputa pelo código. ip={IP}", HttpContext.Connection.RemoteIpAddress);
@@ -369,22 +371,6 @@ public class DevicePairingController(
             EmpresaNome: empresaNome,
             LojaNome: lojaNome
         ));
-    }
-
-    /// <summary>
-    /// Transação única no padrão do repo (<c>CreateExecutionStrategy</c> + <c>BeginTransactionAsync</c>, como o
-    /// <c>LegacySnapshotImportService</c>). O provedor em memória não tem transação: roda direto.
-    /// </summary>
-    private async Task<T> EmTransacaoAsync<T>(Func<Task<T>> acao, CancellationToken ct)
-    {
-        if (!_db.Database.IsRelational()) return await acao();
-        return await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
-            var resultado = await acao();
-            await tx.CommitAsync(ct);
-            return resultado;
-        });
     }
 
     /// <summary>
