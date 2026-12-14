@@ -216,6 +216,19 @@ public class ValidarOtpUseCaseTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_SessaoAnteriorDeOutraEmpresa_NaoRevogaAAnterior()
+    {
+        var f = BuildFakes();
+        var anterior = ClienteSession.Criar(Guid.NewGuid(), Guid.NewGuid(), f.Time);
+        f.ClienteSessionRepository.GetByIdAsync(anterior.Id, Arg.Any<CancellationToken>()).Returns(anterior);
+
+        await BuildUseCase(f).ExecuteAsync(Input() with { SessaoAnteriorId = anterior.Id });
+
+        anterior.Revogada.Should().BeFalse();
+        await f.ClienteSessionRepository.DidNotReceive().UpdateAsync(anterior, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task ExecuteAsync_CodigoErradoComSessaoAnterior_NaoRevogaAAnterior()
     {
         // Quem erra o código não pode derrubar a sessão de quem já estava logado.

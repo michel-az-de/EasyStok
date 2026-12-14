@@ -185,7 +185,7 @@ public sealed class ValidarOtpUseCase(
             if (input.SessaoAnteriorId is { } anteriorId && anteriorId != session.Id)
             {
                 var anterior = await clienteSessionRepository.GetByIdAsync(anteriorId, token);
-                if (anterior is not null)
+                if (anterior is not null && anterior.EmpresaId == empresaId)
                 {
                     anterior.Revogar("novo_login");
                     await clienteSessionRepository.UpdateAsync(anterior, token);
