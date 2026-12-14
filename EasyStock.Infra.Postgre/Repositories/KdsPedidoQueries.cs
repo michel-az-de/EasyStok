@@ -12,7 +12,7 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// </summary>
 public sealed class KdsPedidoQueries(EasyStockDbContext db) : IKdsPedidoQueries
 {
-    /// <summary>Teto de cards por consulta: a cozinha não opera mais que isso num dia.</summary>
+    /// <summary>Teto de cards <b>encerrados</b> por consulta (só vem encerrado se o status for pedido). Pedido aberto nunca é cortado.</summary>
     private const int Limite = 200;
 
     public async Task<IReadOnlyList<KdsPedidoLeitura>> ListarAsync(
@@ -28,7 +28,7 @@ public sealed class KdsPedidoQueries(EasyStockDbContext db) : IKdsPedidoQueries
 
         // Dia de produção: vaga ativa manda (pedido do storefront); sem vaga, agendamento; sem ele, criação.
         // Aguardando aprovação não tem corte (#1238): a dona aprova hoje o pedido de daqui a 3 dias.
-        var pedidos = await db.Pedidos
+        var consulta = db.Pedidos
             .AsNoTracking()
             .Include(p => p.Itens)
             .Include(p => p.Pagamentos)
@@ -40,12 +40,17 @@ public sealed class KdsPedidoQueries(EasyStockDbContext db) : IKdsPedidoQueries
                 || (!db.VagasOcupadas.Any(v => v.PedidoId == p.Id && v.LiberadoEm == null)
                     && (p.AgendadoParaEm ?? p.CriadoEm) >= iniUtc
                     && (p.AgendadoParaEm ?? p.CriadoEm) < fimUtc))
-            // #1709-1: o corte guarda os mais novos (o pedido que acabou de entrar não some); a tela segue do mais
-            // antigo para o mais novo.
-            .OrderByDescending(p => p.CriadoEm)
-            .Take(Limite)
-            .AsSplitQuery()
-            .ToListAsync(ct);
+            .AsSplitQuery();
+
+        // #3765: pedido aberto nunca some da cozinha, então não entra no corte. #1709-1: o teto guarda os
+        // encerrados mais novos; a tela segue do mais antigo para o mais novo.
+        var encerrados = statusLista.Where(EhEncerrado).ToList();
+        var pedidos = await consulta.Where(p => !encerrados.Contains(p.Status)).ToListAsync(ct);
+        if (encerrados.Count > 0)
+        {
+            pedidos.AddRange(await consulta.Where(p => encerrados.Contains(p.Status))
+                .OrderByDescending(p => p.CriadoEm).Take(Limite).ToListAsync(ct));
+        }
 
         if (pedidos.Count == 0) return [];
         pedidos = pedidos.OrderBy(p => p.CriadoEm).ToList();
@@ -124,6 +129,9 @@ public sealed class KdsPedidoQueries(EasyStockDbContext db) : IKdsPedidoQueries
                 ConfirmadoPeloClienteEm: p.ConfirmadoPeloClienteEm);
         }).ToList();
     }
+
+    private static bool EhEncerrado(string status) =>
+        StatusPedidoMapper.TryParse(status, out var st) && StatusPedidoVocabulario.EhTerminal(st);
 
     private sealed record ClienteDoPedido(string? Nome, string? Endereco);
 
