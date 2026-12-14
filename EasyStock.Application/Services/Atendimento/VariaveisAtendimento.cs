@@ -18,8 +18,6 @@ namespace EasyStock.Application.Services.Atendimento;
 /// </summary>
 public sealed class VariaveisAtendimento(IClienteRepository clientes, IPedidoRepository pedidos, ILogger<VariaveisAtendimento>? logger = null)
 {
-    /// <summary>Brasil sem horário de verão desde 2019: offset fixo, sem depender do banco de fusos do SO.</summary>
-
     public async Task<IReadOnlyDictionary<string, string?>> ResolverAsync(
         Guid empresaId, Conversa conversa, Guid? clienteId = null, Guid? pedidoId = null, CancellationToken ct = default,
         bool recibo = false)

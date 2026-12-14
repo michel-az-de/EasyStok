@@ -1,5 +1,5 @@
-using EasyStock.Infra.Postgre.Concurrency;
 ﻿using EasyStock.Application.UseCases.Financeiro.Pagamentos;
+using EasyStock.Infra.Postgre.Concurrency;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Api.BackgroundServices;
