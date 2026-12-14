@@ -1,6 +1,7 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Infra.Postgre.Data;
+using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.ValueObjects;
@@ -363,20 +364,44 @@ namespace EasyStock.Infra.Postgre.Repositories
 
         private sealed record VendaDoPedido(Guid Id, DateTime DataVenda, string? Forma);
 
+        // Reentrega (#3754): o pedido entregue, cancelado e entregue de novo ganha uma Venda nova V, mas Pedido.VendaId
+        // segue na Venda cancelada W e e so por ele que o recebimento se liga a venda. V herda o recebido fora de W
+        // (contra a data e a forma de W), senao entraria cheia e o sinal contaria duas vezes. W nunca muda, entao nao ha cadeia.
+        private async Task<Dictionary<Guid, VendaDoPedido>> VendaCanceladaDeOrigemAsync(
+            Guid empresaId, IReadOnlyList<Guid> vendaIds)
+        {
+            var ligacoes = await db.Set<Order>().AsNoTracking()
+                .Where(o => o.EmpresaId == empresaId && o.ErpVendaId != null && o.ErpPedidoId != null
+                            && vendaIds.Contains(o.ErpVendaId.Value))
+                .Join(db.Pedidos.AsNoTracking(), o => o.ErpPedidoId, p => (Guid?)p.Id, (o, p) => new { Nova = o.ErpVendaId!.Value, Antiga = p.VendaId, p.EmpresaId })
+                .Where(x => x.EmpresaId == empresaId && x.Antiga != null && x.Antiga != x.Nova)
+                .Join(db.Vendas.AsNoTracking(), x => x.Antiga, v => (Guid?)v.Id,
+                      (x, v) => new { x.Nova, v.Id, v.DataVenda, v.FormaPagamentoPrincipal, v.EmpresaId, v.CanceladaEm })
+                .Where(x => x.EmpresaId == empresaId && x.CanceladaEm != null)
+                .ToListAsync();
+            return ligacoes.GroupBy(x => x.Nova)
+                .ToDictionary(g => g.Key, g => { var x = g.First(); return new VendaDoPedido(x.Id, x.DataVenda, x.FormaPagamentoPrincipal); });
+        }
+
         private async Task<Dictionary<Guid, decimal>> RecebidoForaDaVendaPorVendaAsync(
             Guid empresaId, IReadOnlyList<VendaDoPedido> vendas)
         {
             if (vendas.Count == 0) return [];
-            var ids = vendas.Select(v => v.Id).ToList();
+            var origem = await VendaCanceladaDeOrigemAsync(empresaId, vendas.Select(v => v.Id).ToList());
+            var efetiva = vendas.ToDictionary(v => v.Id, v => origem.GetValueOrDefault(v.Id) ?? v);
+            var porEfetiva = efetiva.Values.DistinctBy(v => v.Id).ToDictionary(v => v.Id);
+            var ids = porEfetiva.Keys.ToList();
             var recebimentos = await PagamentosQueContam(empresaId, null)
                 .Where(x => x.Pedido.VendaId != null && ids.Contains(x.Pedido.VendaId.Value))
                 .Select(x => new { VendaId = x.Pedido.VendaId!.Value, x.Pagamento.PagoEm, x.Pagamento.Metodo, x.Pagamento.Valor })
                 .ToListAsync();
-            var venda = vendas.ToDictionary(v => v.Id);
-            return recebimentos
-                .Where(r => !RepresentadoPelaVenda(r.PagoEm, r.Metodo, venda[r.VendaId].DataVenda, venda[r.VendaId].Forma))
+            var somaPorEfetiva = recebimentos
+                .Where(r => !RepresentadoPelaVenda(r.PagoEm, r.Metodo, porEfetiva[r.VendaId].DataVenda, porEfetiva[r.VendaId].Forma))
                 .GroupBy(r => r.VendaId)
                 .ToDictionary(g => g.Key, g => g.Sum(r => r.Valor));
+            return efetiva
+                .Where(e => somaPorEfetiva.ContainsKey(e.Value.Id))
+                .ToDictionary(e => e.Key, e => somaPorEfetiva[e.Value.Id]);
         }
 
         // ── Linhas para a lista "Movimentos do dia" (BUG-5) ───────────

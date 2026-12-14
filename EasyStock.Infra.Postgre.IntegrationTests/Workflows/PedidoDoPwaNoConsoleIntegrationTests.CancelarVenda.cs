@@ -342,7 +342,27 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             (await PagamentosDoPedido(s)).Should().Equal(pagamentosAntes);
             (await VendaDoPedidoErp(s)).Should().Be(vendaAntiga, "o pedido do ERP segue na Venda cancelada");
             HorarioBrasil.DataOperacional(await DataDaVenda(s, nova.Id)).Should().Be(Hoje);
-            (dia3.Vendas + dia3.Pagamentos).Should().BeGreaterThan(0m);
+            (dia3.Vendas + dia3.Pagamentos).Should().Be(40m, "a reentrega herda o sinal de R$ 20 que a venda cancelada já contou");
+            (diasDepois.Sum(d => d.Vendas + d.Pagamentos) + dia3.Vendas + dia3.Pagamentos).Should().Be(60m, "soma = o que foi recebido");
+        }
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        var dia4 = Hoje.AddDays(1);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var quando = DateTime.UtcNow.AddDays(1);
+            await db.Set<Venda>().IgnoreQueryFilters().Where(v => v.Id == nova.Id)
+                .ExecuteUpdateAsync(x => x.SetProperty(v => v.CanceladaEm, quando));
+        }
+        var abate = await CaixaDoDia(provider, s, dia4);
+        var soma = (await CaixaDoDia(provider, s, dia0)).Vendas + (await CaixaDoDia(provider, s, dia0)).Pagamentos
+            + diasDepois.Skip(1).Sum(d => d.Vendas + d.Pagamentos) + dia3.Vendas + dia3.Pagamentos
+            + abate.Vendas + abate.Pagamentos;
+        using (new AssertionScope())
+        {
+            (abate.Vendas + abate.Pagamentos).Should().Be(-40m, "cancelar a reentrega abate só o que ela pôs no caixa");
+            soma.Should().Be(20m, "sobra só o sinal, que nenhuma venda devolve");
         }
     }
 
