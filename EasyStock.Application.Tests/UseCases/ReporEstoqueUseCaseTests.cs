@@ -63,6 +63,39 @@ public class ReporEstoqueUseCaseTests
     }
 
     [Fact]
+    public async Task Deve_repor_quantidade_fracionada_de_kg_sem_truncar()
+    {
+        var produtoRepository = Substitute.For<IProdutoRepository>();
+        var itemRepository = Substitute.For<IItemEstoqueRepository>();
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var empresaId = Guid.NewGuid();
+        var produto = new Produto { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = "Farinha", Status = StatusProduto.Ativo };
+        var item = new ItemEstoque
+        {
+            Id = Guid.NewGuid(),
+            EmpresaId = empresaId,
+            ProdutoId = produto.Id,
+            QuantidadeAtual = Quantidade.From(0.5m),
+            QuantidadeInicial = Quantidade.From(0.5m),
+            CustoUnitario = Dinheiro.FromDecimal(10m),
+            Status = StatusItemEstoque.Ok,
+            EntradaEm = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc)
+        };
+        itemRepository.GetByIdAsync(item.Id).Returns(item);
+        produtoRepository.GetByIdAsync(produto.Id).Returns(produto);
+        var movimentacoes = Substitute.For<IMovimentacaoEstoqueRepository>();
+        var useCase = new ReporEstoqueUseCase(produtoRepository, itemRepository, movimentacoes, unitOfWork);
+
+        var result = await useCase.ExecuteAsync(new ReporEstoqueCommand(
+            empresaId, item.Id, 2.5m, null, null,
+            new DateTime(2026, 4, 3, 10, 0, 0, DateTimeKind.Utc),
+            null, null, null, null, null, null, null));
+
+        result.QuantidadeAtual.Should().Be(3m);
+        await movimentacoes.Received(1).InsertAsync(Arg.Is<MovimentacaoEstoque>(m => m.Quantidade.Value == 2.5m));
+    }
+
+    [Fact]
     public async Task Deve_falhar_quando_item_nao_pertence_a_empresa()
     {
         var produtoRepository = Substitute.For<IProdutoRepository>();

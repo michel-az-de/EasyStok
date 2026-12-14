@@ -6,7 +6,7 @@ namespace EasyStock.Application.UseCases.ReporEstoque
     public sealed record ReporEstoqueCommand(
         Guid EmpresaId,
         Guid ItemEstoqueId,
-        int QuantidadeAdicional,
+        decimal QuantidadeAdicional,
         decimal? NovoCustoUnitario,
         decimal? NovoPrecoVendaSugerido,
         DateTime DataReposicao,
