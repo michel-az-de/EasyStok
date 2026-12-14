@@ -2,6 +2,7 @@ using System.Globalization;
 using EasyStock.Application.UseCases.Financeiro.Integracao;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums.Financeiro;
+using EasyStock.Domain.Sales;
 
 namespace EasyStock.Application.Services.Pedidos;
 
@@ -19,7 +20,9 @@ public static class ContaReceberDoPedido
         if (contas is null) return;
         var conta = await contas.GetByOrigemAsync(pedido.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id, ct);
         if (conta is null) return;
-        var saldo = saldos is null ? pedido.AReceberPelosPagamentos : await saldos.AReceberAsync(pedido, ct);
+        // #3783: pedido cancelado nao deve nada; sem isto, devolver o pagamento dele reabria a conta.
+        var saldo = pedido.StatusEnum == StatusPedido.Cancelado ? 0m
+            : saldos is null ? pedido.AReceberPelosPagamentos : await saldos.AReceberAsync(pedido, ct);
         var vencimento = HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.Hoje().AddDays(7));
         var statusAntes = conta.Status;
         var antes = conta.Parcelas.ToDictionary(p => p.Id, p => (p.Status, p.Valor));
@@ -30,8 +33,10 @@ public static class ContaReceberDoPedido
         {
             (not StatusContaFinanceira.Cancelada, StatusContaFinanceira.Cancelada) =>
                 (TipoEventoContaFinanceira.Cancelada, $"Conta cancelada pelo pedido: {GerarContaReceberDePedidoUseCase.MotivoQuitadoPeloPedido}."),
-            (StatusContaFinanceira.Cancelada, _) =>
+            (StatusContaFinanceira.Cancelada or StatusContaFinanceira.Paga, _) =>
                 (TipoEventoContaFinanceira.Reaberta, "Conta reaberta: o saldo do pedido voltou."),
+            (_, StatusContaFinanceira.Paga) =>
+                (TipoEventoContaFinanceira.ParcelaAjustada, "Conta encerrada no valor já recebido: o pedido não deve mais." + RecebidoAMais(conta.TotalRecebido - saldo)),
             _ => (TipoEventoContaFinanceira.ParcelaAjustada, "Parcela ajustada ao saldo do pedido."),
         };
         var (valorAntes, valorDepois) = (Texto(antes.Values.Where(v => v.Status is not StatusParcela.Cancelada).Sum(v => v.Valor)),
@@ -50,6 +55,9 @@ public static class ContaReceberDoPedido
         }
         await contas.UpdateAsync(conta, ct);
     }
+
+    private static string RecebidoAMais(decimal valor) => valor <= 0m ? ""
+        : $" Entraram {valor.ToString("C", Cultura.PtBr)} a mais, somando a conta e o pedido: confira se é para devolver.";
 
     private static string Texto(decimal valor) => valor.ToString("0.00", CultureInfo.InvariantCulture);
 

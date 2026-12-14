@@ -111,4 +111,42 @@ public class ContaReceberTests
         c.ValorTotal.Should().Be(555m);  // ValorTotal "sujo" preservado
         c.Pendente.Should().Be(0m);      // getter respeita o status Cancelada
     }
+
+    // #3783: 30 recebidos na primeira parcela, 10 dos 30 da segunda e nada dos 40 da terceira.
+    private static ContaReceber ComTresParcelas()
+    {
+        var c = NovaRascunho();
+        decimal[] valores = [30m, 30m, 40m], recebidos = [30m, 10m, 0m];
+        for (var i = 0; i < valores.Length; i++)
+        {
+            var parcela = c.AdicionarParcela(i + 1, valores[i], DateTime.UtcNow.AddDays(30));
+            if (recebidos[i] > 0m)
+                parcela.RegistrarPagamento(PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, recebidos[i], "pix", DateTime.UtcNow), DateTime.UtcNow);
+        }
+        c.Emitir();
+        c.AtualizarStatusPorParcelas();
+        return c;
+    }
+
+    [Fact]
+    public void Pedido_quitado_fecha_a_conta_de_varias_parcelas_no_que_ela_recebeu()
+    {
+        var c = ComTresParcelas();
+
+        c.AjustarAoSaldoDoPedido(0m, "quitado", userId: null, DateTime.UtcNow).Should().BeTrue();
+
+        (c.Status, c.ValorTotal, c.TotalRecebido, c.Pendente).Should().Be((StatusContaFinanceira.Paga, 40m, 40m, 0m));
+        c.Parcelas.OrderBy(p => p.Numero).Select(p => (p.Status, p.Valor)).Should().Equal(
+            (StatusParcela.Paga, 30m), (StatusParcela.Paga, 10m), (StatusParcela.Cancelada, 40m));
+    }
+
+    [Fact]
+    public void Saldo_com_mais_de_uma_parcela_aberta_nao_escolhe_qual_ajustar()
+    {
+        var c = ComTresParcelas();
+
+        c.AjustarAoSaldoDoPedido(70m, "quitado", userId: null, DateTime.UtcNow).Should().BeFalse();
+
+        (c.Status, c.ValorTotal, c.Pendente).Should().Be((StatusContaFinanceira.ParcialmentePaga, 100m, 60m));
+    }
 }

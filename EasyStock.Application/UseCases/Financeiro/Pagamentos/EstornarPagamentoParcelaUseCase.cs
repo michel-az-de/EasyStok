@@ -1,3 +1,4 @@
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.Financeiro.Common;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Domain.Entities.Financeiro;
@@ -90,7 +91,10 @@ public class EstornarPagamentoParcelaReceberUseCase(
     IContaReceberRepository contaRepo,
     ICaixaRepository caixaRepo,
     IUnitOfWork uow,
-    ILogger<EstornarPagamentoParcelaReceberUseCase> logger)
+    ILogger<EstornarPagamentoParcelaReceberUseCase> logger,
+    IPedidoRepository? pedidos = null,
+    SaldoFinanceiroPedido? saldos = null,
+    RemocaoCobrancaPix? remocaoPix = null)
 {
     public async Task<bool> ExecuteAsync(EstornarPagamentoParcelaReceberCommand cmd, CancellationToken ct = default)
     {
@@ -136,8 +140,15 @@ public class EstornarPagamentoParcelaReceberUseCase(
                 usuarioId: cmd.UserId, usuarioNome: cmd.UserNome,
                 origem: "api"), ct);
 
+            // #3783: sem a baixa, a conta do pedido volta a cobrar so o que o pedido ainda deve.
+            var pixARemover = new List<string>();
+            if (pedidos is not null && conta is { Origem: OrigemContaFinanceira.Pedido, OrigemRefId: { } pedidoId }
+                && await pedidos.GetByIdWithDetailsAsync(cmd.EmpresaId, pedidoId) is { } pedido)
+                await ContaReceberDoPedido.AjustarAoSaldoAsync(contaRepo, saldos, pedido, cmd.UserId, pixARemover, ct);
+
             await contaRepo.UpdateAsync(conta, ct);
             await uow.CommitAsync();
+            if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover, CancellationToken.None);
 
             logger.LogInformation("Pagamento {PagId} (CR) estornado (parcela={ParcId}, CR={ContaId}, mov={MovId}).",
                 pag.Id, parcela.Id, conta.Id, pag.MovimentoCaixaId);
