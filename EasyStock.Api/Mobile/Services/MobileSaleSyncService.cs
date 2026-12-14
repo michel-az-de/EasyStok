@@ -161,6 +161,7 @@ public class MobileSaleSyncService(
                     .Where(ie => ie.EmpresaId == order.EmpresaId &&
                                  ie.ProdutoId == produtoId &&
                                  (ie.LojaId == null || ie.LojaId == order.LojaId))
+                    .OrderBy(ie => ie.LojaId == null).ThenBy(ie => ie.Id) // #3776: lote da loja primeiro, depois o menor Id
                     .FirstOrDefaultAsync(ct);
 
                 if (itemEstoque == null)

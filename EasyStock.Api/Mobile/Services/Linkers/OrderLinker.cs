@@ -1,3 +1,4 @@
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Application.Events.Pedidos;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
@@ -300,6 +301,32 @@ public sealed class OrderLinker(
 
     private static readonly HashSet<string> StatusQueOAparelhoManda = ["aguardando", "preparando", "pronto", "entregue", "cancelado"];
 
+    /// <summary>
+    /// #3776 (pwa-mobile-3): o espelho do status do aparelho segue a esteira do ERP (<see cref="PedidoStateMachine"/>):
+    /// um envio atrasado ("pronto" de um pedido que o console já entregou ou cancelou) não reescreve o pedido para trás.
+    /// Salto pela linha da cozinha vale (o aparelho junta os toques). Exceção única: cancelado → entregue, a reentrega
+    /// do pedido cancelado que o aparelho entregou (#3771). Status que o ERP não reconhece não bloqueia (como antes).
+    /// </summary>
+    public static bool StatusDoAparelhoValeParaOPedido(string? statusAtual, string statusAlvo)
+    {
+        if (!StatusPedidoMapper.TryParse(statusAtual, out var atual)
+            || !StatusPedidoMapper.TryParse(statusAlvo, out var alvo)) return true;
+        if (atual == StatusPedido.Cancelado && alvo == StatusPedido.Entregue) return true;
+        return PedidoStateMachine.CaminhoPelaCozinha(atual, alvo) is not null;
+    }
+
+    /// <summary>
+    /// #3776 (mobile-sync-6): o pedido do aparelho só se liga ao cliente do ERP de mesmo nome quando o telefone bate,
+    /// em dígitos, e é um só. Nome sem telefone junta homônimos e leva histórico e aviso à pessoa errada.
+    /// </summary>
+    public static Guid? ClienteQueCasa(IReadOnlyList<(Guid Id, string? Telefone)> candidatosDeMesmoNome, string? telefoneDoPedido)
+    {
+        var digitos = TelefoneE164.SoDigitos(telefoneDoPedido);
+        if (string.IsNullOrEmpty(digitos)) return null;
+        var casam = candidatosDeMesmoNome.Where(c => TelefoneE164.SoDigitos(c.Telefone) == digitos).Select(c => c.Id).Take(2).ToList();
+        return casam.Count == 1 ? casam[0] : null;
+    }
+
     /// <summary>Início da observação do recebimento que este vínculo registra sozinho na entrega (F7-A).</summary>
     public const string MarcaDoRecebimentoAutomatico = "Auto-registrado pelo F7-A";
 
@@ -428,16 +455,25 @@ public sealed class OrderLinker(
         {
             var antes = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
                 .Where(p => p.Id == pedidoId).Select(p => new { p.Status, p.LojaId }).FirstOrDefaultAsync();
+            // #3776 (pwa-mobile-3): envio velho não reescreve o pedido para trás; a hora no futuro vira o agora do servidor.
+            if (antes is null) return null;
+            if (!StatusDoAparelhoValeParaOPedido(antes.Status, alvo))
+            {
+                log.LogInformation("F8-F Status do aparelho ignorado: pedido={ErpId} {Atual} → {Alvo} não é transição válida", pedidoId, antes.Status, alvo);
+                return null;
+            }
+            var instante = InstanteNoCaixa.Saneado(mobileO.UpdatedAt, DateTime.UtcNow);
+            var statusAntes = antes.Status;
             var rows = await db.Set<Pedido>().IgnoreQueryFilters()
-                .Where(p => p.Id == pedidoId && p.Status != alvo)
+                .Where(p => p.Id == pedidoId && p.Status != alvo && p.Status == statusAntes)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(p => p.Status, alvo)
                     .SetProperty(p => p.AlteradoEm, DateTime.UtcNow)
                     .SetProperty(p => p.EntreguEm, p =>
-                        alvo == "entregue" ? (DateTime?)mobileO.UpdatedAt : p.EntreguEm)
+                        alvo == "entregue" ? (DateTime?)instante : p.EntreguEm)
                     .SetProperty(p => p.CanceladoEm, p =>
-                        alvo == "cancelado" ? (DateTime?)mobileO.UpdatedAt : p.CanceladoEm));
-            if (rows == 0 || antes is null) return null;
+                        alvo == "cancelado" ? (DateTime?)instante : p.CanceladoEm));
+            if (rows == 0) return null;
             log.LogInformation("F8-F Status sincronizado: pedido={ErpId} → {Status}", pedidoId, alvo);
             return (antes.Status, antes.LojaId);
         }
@@ -559,15 +595,14 @@ public sealed class OrderLinker(
             var candidatos = await db.Set<Cliente>().IgnoreQueryFilters().AsNoTracking()
                 .Where(c => c.EmpresaId == pedido.EmpresaId
                          && c.Nome.ToLower() == nome.ToLower())
-                .Select(c => c.Id).OrderBy(id => id).Take(2).ToListAsync();
-            if (candidatos.Count != 1) return;
-
-            var clienteId = candidatos[0];
+                .Select(c => new { c.Id, c.Telefone }).OrderBy(c => c.Id).Take(20).ToListAsync();
+            // #3776 (mobile-sync-6): nome sozinho junta homônimos; só liga quando o telefone do pedido bate.
+            if (ClienteQueCasa(candidatos.Select(c => (c.Id, c.Telefone)).ToList(), pedido.ClienteTelefone) is not { } clienteId) return;
             var rows = await db.Set<Pedido>().IgnoreQueryFilters()
                 .Where(p => p.Id == pedidoId && p.ClienteId == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.ClienteId, clienteId));
             if (rows > 0)
-                log.LogInformation("F9-B: Pedido {PedidoId} linkado ao Cliente {ClienteId} por nome={Nome}",
+                log.LogInformation("F9-B: Pedido {PedidoId} linkado ao Cliente {ClienteId} por nome+telefone nome={Nome}",
                     pedidoId, clienteId, nome);
         }
         catch (Exception ex)

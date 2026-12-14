@@ -33,4 +33,30 @@ public class CancelarPedidoComContaParcialTests
         conta.Status.Should().NotBe(StatusContaFinanceira.Cancelada);
         await repo.DidNotReceive().UpdateAsync(Arg.Any<ContaReceber>());
     }
+
+    [Fact]
+    public async Task Conta_com_uma_parcela_quitada_e_outra_aberta_cancela_como_antes()
+    {
+        var empresaId = Guid.NewGuid();
+        var pedido = Pedido.Criar(empresaId, null, Guid.NewGuid(), "web");
+        var conta = ContaReceber.Criar(empresaId, null, Guid.NewGuid(), "Pedido", DateTime.UtcNow,
+            origem: OrigemContaFinanceira.Pedido, origemRefId: pedido.Id);
+        var quitada = conta.AdicionarParcela(1, 50m, DateTime.UtcNow.AddDays(1));
+        var aberta = conta.AdicionarParcela(2, 50m, DateTime.UtcNow.AddDays(5));
+        conta.Emitir();
+        quitada.RegistrarPagamento(
+            PagamentoParcela.CriarConfirmado(empresaId, TipoLadoFinanceiro.Receber, 50m, "pix", DateTime.UtcNow), DateTime.UtcNow);
+        quitada.Status.Should().Be(StatusParcela.Paga);
+        var repo = Substitute.For<IContaReceberRepository>();
+        repo.GetByOrigemAsync(empresaId, OrigemContaFinanceira.Pedido, pedido.Id).Returns(conta);
+        var efeitos = new EfeitosCancelamentoPedido(repo, Substitute.For<IVagaOcupadaRepository>(),
+            NullLogger<EfeitosCancelamentoPedido>.Instance);
+
+        var cancelada = await efeitos.AplicarAsync(pedido, "cliente desistiu", null);
+
+        cancelada.Should().BeTrue();
+        aberta.Status.Should().Be(StatusParcela.Cancelada);
+        conta.Status.Should().Be(StatusContaFinanceira.Cancelada);
+        await repo.Received(1).UpdateAsync(conta);
+    }
 }
