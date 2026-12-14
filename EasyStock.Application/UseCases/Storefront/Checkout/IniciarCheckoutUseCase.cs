@@ -105,7 +105,7 @@ public sealed class IniciarCheckoutUseCase(
                     Observacoes: input.Observacoes, Numero: input.Numero, EnderecoEntrega: input.EnderecoEntrega,
                     Campanha: input.Campanha, OrigemDaConversa: input.OrigemDaConversa,
                     SubtotalItensVisto: input.SubtotalItensVisto,
-                    DescontoPrimeiroPedidoChave: chaveDesconto, DescontoVisto: input.DescontoVisto),
+                    DescontoPrimeiroPedidoChave: chaveDesconto, DescontoVisto: input.DescontoVisto, FreteVisto: input.FreteVisto),
                 ct);
             }
             // Corrida: outro pedido do número gravou antes. O índice único recusa o INSERT; nada fica ocupado.

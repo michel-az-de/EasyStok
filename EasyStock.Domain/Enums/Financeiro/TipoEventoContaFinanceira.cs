@@ -16,5 +16,7 @@ public enum TipoEventoContaFinanceira
     PixGerado = 11,
     PixLimpado = 12,
     PixReconciliado = 13,
-    Cancelada = 14
+    Cancelada = 14,
+    Reaberta = 15,
+    ParcelaAjustada = 16
 }

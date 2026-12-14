@@ -299,6 +299,8 @@ public sealed class AtendimentoCozinhaIntegrationTests(PostgreSqlDatabaseFixture
         services.AddSingleton(Substitute.For<ICacheService>());
         services.AddEasyStockPostgreInfrastructure(fixture.ConnectionString, config);
         services.AddEasyStockApplication();
+        // #3759: IEfiPixService e da Infra.Async (so a API a registra); a remocao de Pix da quitacao precisa de um duble.
+        services.AddSingleton(Substitute.For<IEfiPixService>());
         services.AddSingleton<IRendererTemplate, ScribanRenderer>();
         var relogio = Substitute.For<TimeProvider>();
         relogio.GetUtcNow().Returns(new DateTimeOffset(HorarioBrasil.InstanteUtc(cenario.Data, new TimeOnly(6, 0))));

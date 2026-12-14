@@ -6,6 +6,7 @@ namespace EasyStock.Web.Helpers;
 // ainda era 15/05.
 public static class BrazilTime
 {
+    // morto-back-3 (#3768): copia deliberada de EasyStock.Domain.Defaults.OperacionalFuso (Web nao referencia Domain).
     // String literal pra evitar reference a EasyStock.Domain (camada inferior).
     // O valor canonico vive em EasyStock.Domain.Defaults.OperacionalDefaults.Timezone.
     private const string IanaId = "America/Sao_Paulo";

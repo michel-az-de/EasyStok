@@ -24,4 +24,5 @@ public sealed record IniciarCheckoutGuestInput(
     EasyStock.Application.UseCases.Common.CampanhaInput? Campanha = null,
     EasyStock.Domain.ValueObjects.OrigemAnuncio? OrigemDaConversa = null,
     decimal? SubtotalItensVisto = null,
-    bool DescontoPrimeiroPedido = false);
+    bool DescontoPrimeiroPedido = false,
+    decimal? FreteVisto = null);

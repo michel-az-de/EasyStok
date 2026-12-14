@@ -28,6 +28,7 @@ public sealed class ClientLinker(
         var created = 0;
         var idempotentSkip = 0;
         var errorSkip = 0;
+        var vinculadosNestaRodada = new HashSet<Guid>();
         foreach (var cid in idsList)
         {
             try
@@ -44,10 +45,31 @@ public sealed class ClientLinker(
                     .Select(c => new { c.Id, c.Nome, c.Telefone })
                     .ToListAsync();
                 // Telefone manda: só casa por nome quando nenhum dos dois tem telefone (CLI-7, CLI-6).
-                var matchId = chaveApp.Length > 0
-                    ? candidatos.FirstOrDefault(c => ChaveDeTelefone.De(c.Telefone) == chaveApp)?.Id
-                    : candidatos.FirstOrDefault(c => ChaveDeTelefone.De(c.Telefone).Length == 0
-                        && string.Equals(c.Nome, mobileC.Name, StringComparison.OrdinalIgnoreCase))?.Id;
+                // #3760: ambiguidade não funde. Telefone repetido (de casa) desempata pelo nome e, sem
+                // desempate, nasce um Cliente novo; homônimo sem telefone só casa com Cliente do ERP que
+                // nenhum outro cliente do app já ocupa.
+                Guid? matchId;
+                if (chaveApp.Length > 0)
+                {
+                    var porTelefone = candidatos.Where(c => ChaveDeTelefone.De(c.Telefone) == chaveApp).ToList();
+                    matchId = porTelefone.Count <= 1
+                        ? porTelefone.FirstOrDefault()?.Id
+                        : porTelefone.Where(c => string.Equals(c.Nome, mobileC.Name, StringComparison.OrdinalIgnoreCase))
+                            .Select(c => (Guid?)c.Id).Take(2).ToList() is [var unico] ? unico : null;
+                }
+                else
+                {
+                    var porNome = candidatos.Where(c => ChaveDeTelefone.De(c.Telefone).Length == 0
+                        && string.Equals(c.Nome, mobileC.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+                    matchId = null;
+                    if (porNome.Count == 1)
+                    {
+                        var ocupado = vinculadosNestaRodada.Contains(porNome[0].Id)
+                            || await db.Set<Client>().AnyAsync(c => c.EmpresaId == empresaId
+                                && c.ErpClienteId == porNome[0].Id && c.Id != cid);
+                        if (!ocupado) matchId = porNome[0].Id;
+                    }
+                }
 
                 // CLI-5: documento que o app mandou neste envio (mobile_clients nao guarda).
                 string? documento = null;
@@ -57,11 +79,13 @@ public sealed class ClientLinker(
                 if (matchId is { } erpMatchId)
                 {
                     mobileC.ErpClienteId = erpMatchId;
+                    vinculadosNestaRodada.Add(erpMatchId);
                     if (documento != null)
                     {
                         var existente = await db.Set<Cliente>().IgnoreQueryFilters()
                             .FirstOrDefaultAsync(c => c.Id == erpMatchId && c.EmpresaId == empresaId);
-                        if (existente != null) existente.Documento = documento;
+                        // #3760: o documento que o ERP já tem não é trocado pelo do app (sem auditoria, seria de outra pessoa).
+                        if (existente != null && string.IsNullOrWhiteSpace(existente.Documento)) existente.Documento = documento;
                     }
                     matched++;
                     log.LogInformation("AutoLink Cliente matched: mobile={MobileId} → erp={ErpId}", cid, erpMatchId);

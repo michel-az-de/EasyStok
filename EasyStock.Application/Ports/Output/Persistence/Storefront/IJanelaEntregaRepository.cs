@@ -12,6 +12,9 @@ public interface IJanelaEntregaRepository
     Task AddAsync(JanelaEntrega janela, CancellationToken ct = default);
     Task UpdateAsync(JanelaEntrega janela, CancellationToken ct = default);
 
+    /// <summary>Há vaga ainda ocupada (não liberada) nesta janela para hoje ou depois? Pedido reservado que a agenda precisa continuar mostrando.</summary>
+    Task<bool> TemVagaAtivaAPartirDeAsync(Guid janelaId, DateOnly aPartirDe, CancellationToken ct = default);
+
     /// <summary>#1440: a janela já tem vaga (ativa ou liberada) ou bloqueio apontando para ela.</summary>
     Task<bool> TemUsoAsync(Guid janelaId, CancellationToken ct = default);
 

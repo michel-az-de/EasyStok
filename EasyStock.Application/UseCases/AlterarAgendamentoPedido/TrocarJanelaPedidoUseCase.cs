@@ -6,6 +6,7 @@ using EasyStock.Application.UseCases.Storefront.Agendamento;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Exceptions.Storefront;
+using EasyStock.Domain.Sales;
 
 namespace EasyStock.Application.UseCases.AlterarAgendamentoPedido;
 
@@ -63,6 +64,9 @@ public sealed class TrocarJanelaPedidoUseCase(
             if (pedido is null || pedido.EmpresaId != cmd.EmpresaId) return null;
             if (pedido.Status is "entregue" or "cancelado")
                 throw new UseCaseValidationException("Não é possível reagendar pedido entregue ou cancelado.");
+
+            if (pedido.Modalidade == ModalidadeDoPedido.Retirada)
+                throw new UseCaseValidationException("Pedido de retirada não tem janela de entrega. Ajuste o horário em Agendamento.");
 
             var anterior = (await vagas.GetByPedidoIdsAsync([pedido.Id], token)).GetValueOrDefault(pedido.Id);
             // Reenvio da mesma troca não libera vaga nem duplica auditoria ou aviso.

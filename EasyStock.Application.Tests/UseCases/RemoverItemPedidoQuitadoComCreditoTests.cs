@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services;
+using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.RemoverItemPedido;
@@ -27,6 +28,7 @@ public class RemoverItemPedidoQuitadoComCreditoTests
 
     public RemoverItemPedidoQuitadoComCreditoTests()
     {
+        _uow.SetupExecuteInTransactionSemRetry<EasyStock.Application.UseCases.Pedidos.PedidoResult?>();
         _pedido = Pedido.Criar(_empresaId);
         _item = new PedidoItem { Id = Guid.NewGuid(), PedidoId = _pedido.Id, Nome = "Bolo", Quantidade = 1,
             PrecoUnitario = 50m, Subtotal = 50m, CriadoEm = DateTime.UtcNow };
