@@ -86,7 +86,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             };
             await repo.AdicionarAsync(nova, token);
             return nova;
-        }, ct);
+        }, ct, input.UsuarioId);
         return operacao;
     }
 
@@ -121,7 +121,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 Tipo = "devolucao_online_descartada", OcorridoEm = Agora, UsuarioId = usuarioId, UsuarioNome = usuarioNome,
                 Origem = "web", Detalhes = $"Solicitação de devolução descartada antes do envio: {atual.Valor.ToString("C", Cultura.PtBr)}. Motivo original: {atual.Motivo}. Operação: {atual.Id}" });
             return atual;
-        }, ct);
+        }, ct, usuarioId);
     }
 
     private async Task<PedidoEstornoOnline> ProcessarAsync(PedidoEstornoOnline operacao, CancellationToken ct)
@@ -164,7 +164,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 else atual.EnviadoEm ??= Agora;
                 await repo.AtualizarAsync(atual, token);
                 return atual;
-            }, ct);
+            }, ct, operacao.UsuarioId);
             if (operacao.Situacao != PedidoEstornoOnline.Pendente) return operacao;
 
             var resposta = operacao.EstornoExternoId is { } id
@@ -213,7 +213,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             }
             await repo.AtualizarAsync(atual, token);
             return atual;
-        }, ct);
+        }, ct, operacao.UsuarioId);
 
     private async Task<PedidoEstornoOnline> DetalharAsync(PedidoEstornoOnline operacao, string detalhe, CancellationToken ct, bool recusado = false)
     {
@@ -229,7 +229,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                     atual.PedidoId, $"estorno:{atual.Id:N}:recusado", token,
                     mensagem: $"A devolução de {atual.Valor.ToString("C", Cultura.PtBr)} foi recusada. Nenhuma devolução foi confirmada. Fale com o atendimento.");
             return atual;
-        }, ct);
+        }, ct, operacao.UsuarioId);
         await AvisarAtualizacaoAsync(resultado.EmpresaId, resultado.PedidoId, ct);
         return resultado;
     }
@@ -340,7 +340,8 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
         eventos?.PublicarAsync(EventosOperacao.PedidoEstornoAtualizado, empresaId, new { pedidoId }, ct) ?? Task.CompletedTask;
 
     private Task<T> ComPedidoTravadoAsync<T>(Guid empresaId, Guid pedidoId,
-        Func<IReadOnlyList<RecebimentoOnline>, List<PedidoEstornoOnline>, CancellationToken, Task<T>> acao, CancellationToken ct) =>
+        Func<IReadOnlyList<RecebimentoOnline>, List<PedidoEstornoOnline>, CancellationToken, Task<T>> acao, CancellationToken ct,
+        Guid? usuarioId = null) =>
         uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
             UseCaseGuards.EnsureEmpresaId(empresaId);
@@ -350,11 +351,12 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             var r = await acao(await repo.RecebimentosAsync(empresaId, pedidoId, token),
                 (await repo.ListarAsync(empresaId, pedidoId, token)).ToList(), token);
             await uow.CommitAsync();
-            // #3759: a devolucao confirmada devolve saldo ao pedido. Depois do commit o saldo ja le o estorno gravado
-            // (o importado e o confirmado na resposta do provedor so sao gravados pelos chamadores); idempotente.
+            // #3759: a devolucao confirmada devolve saldo ao pedido. Depois do SaveChanges o saldo ja le o estorno gravado.
+            // Os dois SaveChanges ficam na MESMA transacao (ExecuteInTransactionSemRetryAsync so comita no fim): o processo
+            // nao cai entre o estorno e a conta. usuarioId nulo so na importacao e no webhook.
             if (contasReceber is not null && await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId) is { } pedido)
             {
-                await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, null, token);
+                await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, usuarioId, token);
                 await uow.CommitAsync();
             }
             return r;
