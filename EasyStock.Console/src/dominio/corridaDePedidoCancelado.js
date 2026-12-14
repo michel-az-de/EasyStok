@@ -3,9 +3,12 @@ const TODOS_COM_JANELA = 'O pedido foi cancelado e a corrida segue ativa. O sist
 const TODOS_SEM_JANELA = 'O pedido foi cancelado e a Lalamove não cancela mais por aqui. Fale com o motorista ou com o suporte da Lalamove.'
 const PARTE = 'Um pedido desta viagem foi cancelado. Avise o motorista para pular essa parada.'
 
-/** `paradas` desconhecido conta como viagem com mais pedidos: só avisa, sem prometer o cancelamento. */
-export function avisoDaCorridaDePedidoCancelado({ ativa, pedidosCancelados, paradas, podeCancelar }) {
-  if (!ativa || !(pedidosCancelados > 0)) return null
+/**
+ * `paradas` desconhecido conta como viagem com mais pedidos: só avisa, sem prometer o cancelamento. Corrida que a Lalamove
+ * ainda não confirmou não tem motorista nem o que cancelar: o cartão já diz que ela está sendo pedida.
+ */
+export function avisoDaCorridaDePedidoCancelado({ ativa, status, pedidosCancelados, paradas, podeCancelar }) {
+  if (!ativa || status === 'Solicitando' || !(pedidosCancelados > 0)) return null
   if (!(paradas > 0) || pedidosCancelados < paradas) return PARTE
   return podeCancelar ? TODOS_COM_JANELA : TODOS_SEM_JANELA
 }

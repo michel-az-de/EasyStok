@@ -188,7 +188,7 @@ public enum DesfechoCancelamento
     SemComoCancelar,
     /// <summary>A consulta ao provedor falhou ou voltou vazia quando se exigia o estado lido: não se cancela às cegas.</summary>
     EstadoNaoLido,
-    /// <summary>O provedor recusou ou não respondeu ao cancelamento: a corrida pode seguir cobrando.</summary>
+    /// <summary>O provedor não respondeu ao cancelamento: a corrida pode seguir cobrando, e vale tentar de novo.</summary>
     FalhaNoCancelamento,
 }
 
@@ -213,7 +213,9 @@ public sealed class CancelarCorridaUseCase(
     /// <summary>
     /// Dentro da trava: relê a corrida, reconsulta o provedor e só então, se ela segue ativa e <c>PodeCancelar</c>, cancela
     /// uma vez e reconsulta. <paramref name="viagemId"/> nulo vale para quem já achou a corrida pela viagem.
-    /// Com <paramref name="exigirEstadoLido"/>, consulta que falhou ou voltou vazia (404) não autoriza o cancelamento.
+    /// Com <paramref name="exigirEstadoLido"/>, consulta que falhou ou voltou vazia (404) não autoriza o cancelamento; sem ele
+    /// vale o estado gravado, porque a janela sem custo é de 5 minutos e não espera a consulta voltar. Recusa do provedor é
+    /// definitiva (<see cref="DesfechoCancelamento.SemComoCancelar"/>); sem resposta, a reconsulta diz se ele cancelou.
     /// Erro do provedor não lança: vem em <see cref="ResultadoCancelamento.Erro"/> para a transação gravar a reconsulta.
     /// </summary>
     public Task<ResultadoCancelamento> CancelarSobTravaAsync(
@@ -230,30 +232,29 @@ public sealed class CancelarCorridaUseCase(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                return new ResultadoCancelamento(DesfechoCancelamento.EstadoNaoLido, corrida, ex);
+                if (exigirEstadoLido) return new ResultadoCancelamento(DesfechoCancelamento.EstadoNaoLido, corrida, ex);
             }
 
             if (!corrida.Ativa) return new ResultadoCancelamento(DesfechoCancelamento.JaEncerrada, corrida);
             if (!corrida.PodeCancelar(relogio.GetUtcNow().UtcDateTime))
                 return new ResultadoCancelamento(DesfechoCancelamento.SemComoCancelar, corrida);
 
-            try
-            {
-                await Provedor.ChamarAsync(() => gateway.CancelarAsync(empresaId, corrida.IdExterno!, token));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                return new ResultadoCancelamento(DesfechoCancelamento.FalhaNoCancelamento, corrida, ex);
-            }
+            Exception? falha = null;
+            try { await gateway.CancelarAsync(empresaId, corrida.IdExterno!, token); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { falha = ex; }
             try
             {
                 await sincronizar.ExecuteAsync(empresaId, corridaId, token);
-                return new ResultadoCancelamento(DesfechoCancelamento.Cancelada, corrida);
+                if (falha is null || corrida.Status == StatusCorrida.Cancelada)
+                    return new ResultadoCancelamento(DesfechoCancelamento.Cancelada, corrida);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                return new ResultadoCancelamento(DesfechoCancelamento.CanceladaSemReconsulta, corrida, ex);
+                if (falha is null) return new ResultadoCancelamento(DesfechoCancelamento.CanceladaSemReconsulta, corrida, ex);
             }
+            return new ResultadoCancelamento(
+                falha is LogisticaRecusadaException ? DesfechoCancelamento.SemComoCancelar : DesfechoCancelamento.FalhaNoCancelamento,
+                corrida, Provedor.ParaOOperador(falha!));
         }, ct);
 
     /// <summary>Por que a Lalamove não cancela mais por aqui, na frase que vai para a operação.</summary>
@@ -445,9 +446,11 @@ internal static class Provedor
     public static async Task<T> ChamarAsync<T>(Func<Task<T>> chamada)
     {
         try { return await chamada(); }
-        catch (LogisticaRecusadaException ex) { throw new UseCaseValidationException(ex.Message); }
-        catch (LogisticaIndisponivelException ex) { throw new UseCaseValidationException(ex.Message); }
+        catch (Exception ex) when (ex is LogisticaRecusadaException or LogisticaIndisponivelException) { throw ParaOOperador(ex); }
     }
+
+    public static Exception ParaOOperador(Exception ex) =>
+        ex is LogisticaRecusadaException or LogisticaIndisponivelException ? new UseCaseValidationException(ex.Message) : ex;
 
     public static async Task ChamarAsync(Func<Task> chamada) =>
         await ChamarAsync(async () => { await chamada(); return true; });

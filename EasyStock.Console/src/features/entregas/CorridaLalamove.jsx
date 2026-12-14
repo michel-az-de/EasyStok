@@ -28,7 +28,7 @@ export function CorridaLalamove({ corrida, paradas, travado, atualizadaEm, semRe
     setConfirmando(null)
   }
   const pedidoCancelado = avisoDaCorridaDePedidoCancelado({
-    ativa: corrida.ativa, pedidosCancelados: corrida.pedidosCancelados, paradas, podeCancelar: corrida.podeCancelar,
+    ativa: corrida.ativa, status: corrida.status, pedidosCancelados: corrida.pedidosCancelados, paradas, podeCancelar: corrida.podeCancelar,
   })
   const veiculo = corrida.veiculo === 'Carro' ? 'carro' : 'moto'
 

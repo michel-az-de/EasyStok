@@ -284,6 +284,24 @@ public class CorridasPelaApiUseCasesTests
             e.Tipo == CancelarCorridaDoPedidoUseCase.EventoAConferir && e.Detalhes!.Contains("painel da Lalamove")));
     }
 
+    /// <summary>#3789: cancelar o pedido tarde demais ou sem conseguir a trava da corrida também deixa a equipe avisada.</summary>
+    [Theory]
+    [InlineData(true, "já tinha entregado")]
+    [InlineData(false, "pode seguir cobrando")]
+    public async Task Corrida_que_ja_entregou_ou_trava_que_nao_veio_vira_aviso_na_trilha(bool entregou, string detalhe)
+    {
+        var corrida = await ChamadaAsync();
+        if (entregou) ProvedorDiz(StatusCorrida.Entregue);
+        else _corridas.ComTravaAsync(_empresaId, corrida.Id, Arg.Any<Func<CancellationToken, Task<ResultadoCancelamento>>>(), Arg.Any<CancellationToken>())
+            .Returns<ResultadoCancelamento>(_ => throw new TimeoutException());
+
+        await CancelarComOPedido().ExecuteAsync(_empresaId, _pedido.Id, _operadora);
+
+        await _gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
+        await _pedidos.Received(1).AddEventoAsync(Arg.Is<EasyStock.Domain.Entities.PedidoEvento>(e =>
+            e.Tipo == CancelarCorridaDoPedidoUseCase.EventoAConferir && e.Detalhes!.Contains(detalhe)));
+    }
+
     [Fact]
     public async Task Viagem_com_outros_pedidos_nao_tem_a_corrida_cancelada_so_avisa()
     {
@@ -351,7 +369,7 @@ public class CorridasPelaApiUseCasesTests
     }
 
     [Fact]
-    public async Task Consulta_previa_que_falha_nao_cancela_e_devolve_o_erro_ao_operador()
+    public async Task Consulta_previa_que_falha_nao_impede_o_cancelamento_do_operador()
     {
         var corrida = await ChamadaAsync();
         _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns<SituacaoCorridaProvedor?>(_ => throw new LogisticaIndisponivelException("fora"));
@@ -359,8 +377,8 @@ public class CorridasPelaApiUseCasesTests
         var act = () => new CancelarCorridaUseCase(_corridas, _gateway, Sincronizar(), new Relogio(() => _agora))
             .ExecuteAsync(_empresaId, _viagem.Id, corrida.Id);
 
-        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Contain("fora");
-        await _gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Contain("fora"); // a reconsulta depois
+        await _gateway.Received(1).CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>());
     }
 
     [Fact]

@@ -35,7 +35,11 @@ public class CancelarPedidoCancelaCorridaTests
         _f.Uow.CommitAsync().Returns(1).AndDoes(_ => _ordem.Add("commit"));
         _gateway.Provedor.Returns(EmpresaEntregador.Lalamove);
         _gateway.ConsultarAsync(_f.EmpresaId, "ord-1", Arg.Any<CancellationToken>())
-            .Returns(new SituacaoCorridaProvedor("ord-1", StatusCorrida.ProcurandoMotorista, null, null, null, null));
+            .Returns(_ =>
+            {
+                _ordem.Add("consulta");
+                return new SituacaoCorridaProvedor("ord-1", StatusCorrida.ProcurandoMotorista, null, null, null, null);
+            });
         _gateway.CancelarAsync(_f.EmpresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ =>
         {
             _ordem.Add("provedor");
@@ -51,7 +55,8 @@ public class CancelarPedidoCancelaCorridaTests
         await Cancelar().ExecuteAsync(new CancelarPedidoCommand(_f.EmpresaId, _f.Pedido.Id));
 
         await _gateway.Received(1).CancelarAsync(_f.EmpresaId, "ord-1", Arg.Any<CancellationToken>());
-        _ordem.IndexOf("provedor").Should().BeGreaterThan(_ordem.IndexOf("commit"), "falha do provedor não pode desfazer o cancelamento");
+        _ordem.IndexOf("consulta").Should().BeGreaterThan(_ordem.IndexOf("commit"), "nenhuma chamada ao provedor roda com o pedido travado");
+        _ordem.IndexOf("provedor").Should().BeGreaterThan(_ordem.IndexOf("consulta"));
     }
 
     [Fact]

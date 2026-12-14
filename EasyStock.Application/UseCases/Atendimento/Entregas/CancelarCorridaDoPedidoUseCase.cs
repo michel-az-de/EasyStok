@@ -40,17 +40,25 @@ public sealed class CancelarCorridaDoPedidoUseCase(
         }
     }
 
-    /// <summary>Nulo quando a corrida já estava encerrada (nada a cancelar nem a conferir).</summary>
+    /// <summary>Nulo quando a corrida já tinha terminado sem entregar (nada a cancelar nem a conferir).</summary>
     private async Task<(string Tipo, string Detalhes)?> TentarCancelarAsync(
         Guid empresaId, Guid viagemId, Guid corridaId, int paradas, CancellationToken ct)
     {
         if (paradas > 1)
             return (EventoAConferir, "A viagem tem outros pedidos e a corrida segue ativa na Lalamove. Confira no painel da Lalamove.");
-        var r = await cancelar.CancelarSobTravaAsync(empresaId, viagemId, corridaId, exigirEstadoLido: false, ct);
+        ResultadoCancelamento r;
+        try { r = await cancelar.CancelarSobTravaAsync(empresaId, viagemId, corridaId, exigirEstadoLido: false, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Corrida {Corrida}: o cancelamento junto com o pedido não terminou.", corridaId);
+            return (EventoAConferir, "Pedido cancelado, mas a corrida pode seguir cobrando. Confira no painel da Lalamove.");
+        }
         switch (r.Desfecho)
         {
             case DesfechoCancelamento.JaEncerrada:
-                return null;
+                return r.Corrida.Status == StatusCorrida.Entregue
+                    ? (EventoAConferir, "Pedido cancelado, mas a corrida já tinha entregado e foi cobrada.")
+                    : null;
             case DesfechoCancelamento.Cancelada:
                 return (EventoCancelada, "Pedido cancelado: a corrida da Lalamove foi cancelada junto.");
             case DesfechoCancelamento.CanceladaSemReconsulta:
@@ -58,8 +66,9 @@ public sealed class CancelarCorridaDoPedidoUseCase(
                 return (EventoAConferir, "Pedido cancelado e a corrida foi cancelada na Lalamove, mas o estado dela não foi atualizado aqui. Confira a corrida na viagem.");
             default:
                 logger.LogWarning(r.Erro, "Corrida {Corrida} não cancelada no provedor junto com o pedido.", corridaId);
-                var motivo = r.Desfecho == DesfechoCancelamento.SemComoCancelar ? cancelar.MotivoSemComoCancelar(r.Corrida)
-                    : r.Erro is UseCaseValidationException ? r.Erro.Message : "A Lalamove não respondeu ao cancelamento.";
+                var motivo = r.Erro is UseCaseValidationException ? r.Erro.Message
+                    : r.Desfecho == DesfechoCancelamento.SemComoCancelar ? cancelar.MotivoSemComoCancelar(r.Corrida)
+                    : "A Lalamove não respondeu ao cancelamento.";
                 return (EventoAConferir, $"Pedido cancelado, mas a corrida pode seguir cobrando. {motivo} Cancele no painel da Lalamove.");
         }
     }

@@ -358,6 +358,7 @@ for (const [caso, corrida] of [
   ['9d. nenhum pedido cancelado não avisa', corridaApi('MotoristaACaminho', { pedidosCancelados: 0 })],
   ['9e. resposta sem a contagem (API antiga) não avisa', corridaApi('MotoristaACaminho')],
   ['9f. corrida encerrada não avisa', corridaApi('Cancelada', { pedidosCancelados: 1 })],
+  ['9g. corrida ainda sem confirmação da Lalamove não manda falar com motorista', corridaApi('Solicitando', { pedidosCancelados: 1 })],
 ]) {
   api = novaApi({ corridas: [corrida] })
   await confere(caso, {}, async (t) => assert.doesNotMatch(t.texto(), /foi cancelado/))

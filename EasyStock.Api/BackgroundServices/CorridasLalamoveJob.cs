@@ -53,21 +53,28 @@ public sealed class CorridasLalamoveJob(IServiceProvider serviceProvider, ILogge
         var falhas = 0;
         foreach (var corrida in emCurso)
         {
-            // Um escopo por corrida: DbContext limpo e o tenant da corrida só nele. Uma falha não pula as outras.
-            try
-            {
-                using var scope = serviceProvider.CreateScope();
-                scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(corrida.EmpresaId);
-                await scope.ServiceProvider.GetRequiredService<SincronizarCorridaUseCase>().ExecuteAsync(corrida.EmpresaId, corrida.CorridaId, ct);
-                // #3789: corrida ativa de viagem cujos pedidos foram todos cancelados volta a tentar o cancelamento.
-                await scope.ServiceProvider.GetRequiredService<ReconciliarCorridaDePedidoCanceladoUseCase>().ExecuteAsync(corrida.EmpresaId, corrida.CorridaId, ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-            {
-                falhas++;
-                logger.LogWarning(ex, "CorridasLalamoveJob: corrida {CorridaId} não sincronizou.", corrida.CorridaId);
-            }
+            // #3789: a corrida de viagem com todos os pedidos cancelados volta a tentar o cancelamento. Vem antes e separada do
+            // sincronismo: com a Lalamove fora do ar ele falha, e é aí que a operação precisa do aviso.
+            if (!await TentarAsync<ReconciliarCorridaDePedidoCanceladoUseCase>(corrida, uc => uc.ExecuteAsync(corrida.EmpresaId, corrida.CorridaId, ct), ct)) falhas++;
+            if (!await TentarAsync<SincronizarCorridaUseCase>(corrida, uc => uc.ExecuteAsync(corrida.EmpresaId, corrida.CorridaId, ct), ct)) falhas++;
         }
         logger.LogInformation("CorridasLalamoveJob: em curso={Total} falhas={Falhas}", emCurso.Count, falhas);
+    }
+
+    /// <summary>Um escopo por passo: DbContext limpo e o tenant da corrida só nele. Uma falha não pula o resto.</summary>
+    private async Task<bool> TentarAsync<T>(CorridaLocalizada corrida, Func<T, Task> passo, CancellationToken ct) where T : notnull
+    {
+        try
+        {
+            using var scope = serviceProvider.CreateScope();
+            scope.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(corrida.EmpresaId);
+            await passo(scope.ServiceProvider.GetRequiredService<T>());
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "CorridasLalamoveJob: {Passo} falhou na corrida {CorridaId}.", typeof(T).Name, corrida.CorridaId);
+            return false;
+        }
     }
 }

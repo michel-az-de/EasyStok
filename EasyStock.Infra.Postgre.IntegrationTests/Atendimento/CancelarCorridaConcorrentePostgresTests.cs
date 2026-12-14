@@ -57,7 +57,7 @@ public sealed class CancelarCorridaConcorrentePostgresTests(PostgreSqlDatabaseFi
             TimeProvider.System);
         var job = new ReconciliarCorridaDePedidoCanceladoUseCase(new ViagemRepository(dbJob), new CorridaExternaRepository(dbJob), pedidos,
             Cancelar(dbJob), dbJob, Substitute.For<INotificadorService>(), Substitute.For<IEventoNotificacaoRepository>(),
-            Options.Create(new PrazosOptions()), TimeProvider.System);
+            Options.Create(new PrazosOptions()), TimeProvider.System, NullLogger<ReconciliarCorridaDePedidoCanceladoUseCase>.Instance);
 
         await Task.WhenAll(
             Cancelar(dbBotao).ExecuteAsync(empresaId, viagemId, corridaId),

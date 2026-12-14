@@ -9,6 +9,7 @@ using EasyStock.Application.UseCases.Atendimento.Entregas;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Sales;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,6 +23,24 @@ public sealed class CorridasLalamoveJobTests
     [InlineData(StatusPedidoMapper.Cancelado, 1)] // #3789: a Lalamove falhou junto com o cancelamento do pedido
     [InlineData(StatusPedidoMapper.Pronto, 0)]
     public async Task Rodada_tenta_cancelar_de_novo_so_a_corrida_de_pedido_cancelado(string statusDoPedido, int cancelamentos)
+    {
+        var (gateway, _) = await RodarAsync(statusDoPedido, () => StatusCorrida.ProcurandoMotorista);
+
+        await gateway.ReceivedWithAnyArgs(cancelamentos).CancelarAsync(default, default!, default);
+    }
+
+    /// <summary>#3789: com a Lalamove fora o sincronismo lança; a tentativa de cancelar roda antes e a operação é avisada.</summary>
+    [Fact]
+    public async Task Lalamove_fora_do_ar_avisa_a_operacao_da_corrida_de_pedido_cancelado()
+    {
+        var (gateway, notificador) = await RodarAsync(StatusPedidoMapper.Cancelado, () => throw new LogisticaIndisponivelException("fora"));
+
+        await gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
+        await notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.AlertaOperacao, Arg.Any<Guid>(),
+            Arg.Is<string>(p => p.Contains("a cada 2 minutos")), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>());
+    }
+
+    private static async Task<(ILogisticaGateway Gateway, INotificadorService Notificador)> RodarAsync(string statusDoPedido, Func<StatusCorrida> provedorDiz)
     {
         var empresaId = Guid.NewGuid();
         var pedido = Pedido.Criar(empresaId);
@@ -43,17 +62,18 @@ public sealed class CorridasLalamoveJobTests
         var gateway = Substitute.For<ILogisticaGateway>();
         gateway.Provedor.Returns(EmpresaEntregador.Lalamove);
         gateway.ConsultarAsync(empresaId, "ord-1", Arg.Any<CancellationToken>())
-            .Returns(new SituacaoCorridaProvedor("ord-1", StatusCorrida.ProcurandoMotorista, null, null, null, null));
+            .Returns(_ => new SituacaoCorridaProvedor("ord-1", provedorDiz(), null, null, null, null));
+        var notificador = Substitute.For<INotificadorService>();
         await using var provider = new ServiceCollection().AddLogging().AddOptions()
             .AddSingleton(corridas).AddSingleton(viagens).AddSingleton(pedidos).AddSingleton(gateway).AddSingleton(TimeProvider.System)
             .AddSingleton(Substitute.For<ITenantContextAccessor>()).AddSingleton(Substitute.For<IUnitOfWork>())
-            .AddSingleton(Substitute.For<IPublicadorEventoIntegracao>()).AddSingleton(Substitute.For<INotificadorService>())
+            .AddSingleton(Substitute.For<IPublicadorEventoIntegracao>()).AddSingleton(notificador)
             .AddSingleton(Substitute.For<IEventoNotificacaoRepository>())
             .AddScoped<SincronizarCorridaUseCase>().AddScoped<CancelarCorridaUseCase>().AddScoped<ReconciliarCorridaDePedidoCanceladoUseCase>()
             .BuildServiceProvider();
 
         await new CorridasLalamoveJob(provider, NullLogger<CorridasLalamoveJob>.Instance).ProcessarAsync(CancellationToken.None);
 
-        await gateway.Received(cancelamentos).CancelarAsync(empresaId, "ord-1", Arg.Any<CancellationToken>());
+        return (gateway, notificador);
     }
 }

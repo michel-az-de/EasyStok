@@ -8,6 +8,7 @@ using EasyStock.Application.UseCases.Atendimento.Entregas;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -27,6 +28,7 @@ public class ReconciliarCorridaDePedidoCanceladoTests
     private readonly INotificadorService _notificador = Substitute.For<INotificadorService>();
     private readonly IEventoNotificacaoRepository _eventos = Substitute.For<IEventoNotificacaoRepository>();
     private readonly List<string> _avisos = [];
+    private readonly List<string> _textos = [];
     private readonly List<PedidoEvento> _trilha = [];
     private readonly Viagem _viagem;
     private readonly CorridaExterna _corrida;
@@ -43,13 +45,14 @@ public class ReconciliarCorridaDePedidoCanceladoTests
         _corridas.ObterAsync(_empresaId, _corrida.Id, Arg.Any<CancellationToken>()).Returns(_corrida);
         _pedidos.ListarPorIdsAsync(_empresaId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(_ => _pedidosDaViagem.ToList());
+        _pedidos.GetByIdAsync(_empresaId, Arg.Any<Guid>()).Returns(c => _pedidosDaViagem.Single(p => p.Id == c.ArgAt<Guid>(1)));
         _pedidos.When(p => p.AddEventoAsync(Arg.Any<PedidoEvento>())).Do(c => _trilha.Add(c.Arg<PedidoEvento>()));
         _gateway.Provedor.Returns(EmpresaEntregador.Lalamove);
         Provedor(StatusCorrida.ProcurandoMotorista);
         _eventos.ExisteCorrelacaoAsync(_empresaId, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(c => _avisos.Contains(c.ArgAt<string>(1)));
         _notificador.When(n => n.EnfileirarEventoAsync(Arg.Any<EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao>(), _empresaId,
                 Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string?>()))
-            .Do(c => _avisos.Add(c.ArgAt<string>(5)));
+            .Do(c => { _textos.Add(c.ArgAt<string>(2)); _avisos.Add(c.ArgAt<string>(5)); });
     }
 
     private Pedido NovoPedido(string status)
@@ -76,7 +79,7 @@ public class ReconciliarCorridaDePedidoCanceladoTests
             _gateway, _uow, relogio, NullLogger<SincronizarCorridaUseCase>.Instance);
         return new ReconciliarCorridaDePedidoCanceladoUseCase(_viagens, _corridas, _pedidos,
             new CancelarCorridaUseCase(_corridas, _gateway, sincronizar, relogio), _uow, _notificador, _eventos,
-            Options.Create(new PrazosOptions()), relogio).ExecuteAsync(_empresaId, _corrida.Id);
+            Options.Create(new PrazosOptions()), relogio, NullLogger<ReconciliarCorridaDePedidoCanceladoUseCase>.Instance).ExecuteAsync(_empresaId, _corrida.Id);
     }
 
     private void CancelarNoProvedorMuda() =>
@@ -109,37 +112,75 @@ public class ReconciliarCorridaDePedidoCanceladoTests
     }
 
     [Fact]
-    public async Task Consulta_que_falhou_nao_autoriza_o_cancelamento()
+    public async Task Consulta_que_falhou_nao_autoriza_o_cancelamento_e_avisa_uma_vez()
     {
         _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns<SituacaoCorridaProvedor?>(_ => throw new LogisticaIndisponivelException("fora"));
 
         await Rodar();
+        await Rodar();
 
         await _gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
-        _avisos.Should().BeEmpty();
+        _textos.Should().ContainSingle().Which.Should().Contain("a cada 2 minutos");
     }
 
     [Fact]
-    public async Task Consulta_vazia_nao_autoriza_o_cancelamento()
+    public async Task Consulta_vazia_nao_autoriza_o_cancelamento_e_avisa()
     {
         _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns((SituacaoCorridaProvedor?)null);
 
         await Rodar();
 
         await _gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
-        _avisos.Should().BeEmpty();
+        _textos.Should().ContainSingle().Which.Should().Contain("a cada 2 minutos");
     }
 
     [Fact]
-    public async Task Corrida_ja_cancelada_no_provedor_nao_recebe_segundo_cancelamento()
+    public async Task Corrida_ja_cancelada_no_provedor_nao_recebe_segundo_cancelamento_e_fecha_a_trilha()
     {
         Provedor(StatusCorrida.Cancelada);
 
         await Rodar();
 
         await _gateway.DidNotReceiveWithAnyArgs().CancelarAsync(default, default!, default);
-        _trilha.Should().BeEmpty();
+        _trilha.Should().ContainSingle(e => e.Tipo == CancelarCorridaDoPedidoUseCase.EventoCancelada);
         _avisos.Should().BeEmpty();
+    }
+
+    /// <summary>O provedor cancelou e só a resposta se perdeu: a reconsulta decide, sem aviso nem segundo cancelamento.</summary>
+    [Fact]
+    public async Task Resposta_perdida_do_cancelamento_vale_o_que_a_reconsulta_diz()
+    {
+        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            Provedor(StatusCorrida.Cancelada);
+            throw new LogisticaIndisponivelException("fora");
+        });
+
+        await Rodar();
+
+        _corrida.Status.Should().Be(StatusCorrida.Cancelada);
+        _trilha.Should().ContainSingle(e => e.Tipo == CancelarCorridaDoPedidoUseCase.EventoCancelada);
+        _avisos.Should().BeEmpty();
+    }
+
+    /// <summary>O aviso que pede ação da equipe sai mesmo que a 1ª rodada já tenha avisado "o sistema tenta de novo".</summary>
+    [Theory]
+    [InlineData(true)]  // a Lalamove recusou: tentar de novo não adianta
+    [InlineData(false)] // o motorista coletou: a janela fechou
+    public async Task Depois_de_uma_falha_o_aviso_final_ainda_sai(bool recusado)
+    {
+        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ => throw new LogisticaIndisponivelException("fora"));
+        await Rodar();
+        if (recusado) _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ => throw new LogisticaRecusadaException("A Lalamove não deixa mais cancelar esta corrida.", "ERR_CANCELLATION_FORBIDDEN"));
+        else Provedor(StatusCorrida.Coletada);
+
+        await Rodar();
+        await Rodar();
+
+        _textos.Should().HaveCount(2);
+        _textos[0].Should().Contain("a cada 2 minutos");
+        _textos[1].Should().Contain("suporte da Lalamove").And.Contain(recusado ? "deixa mais cancelar" : "cancela mais por aqui").And.NotContain("a cada 2 minutos");
+        _textos.Should().OnlyContain(t => t.Contains(CodigoCurto.De(_pedidosDaViagem[0].Id)));
     }
 
     [Fact]
