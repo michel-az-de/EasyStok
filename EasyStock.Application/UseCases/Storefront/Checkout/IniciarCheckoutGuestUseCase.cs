@@ -126,7 +126,7 @@ public sealed class IniciarCheckoutGuestUseCase(
                     Numero: input.Numero,
                     EnderecoEntrega: input.EnderecoEntrega,
                     Campanha: input.Campanha, OrigemDaConversa: input.OrigemDaConversa,
-                    SubtotalItensVisto: input.SubtotalItensVisto),
+                    SubtotalItensVisto: input.SubtotalItensVisto, FreteVisto: input.FreteVisto),
                 ct);
 
             var pedidoNovo = reservaNova.Pedido;

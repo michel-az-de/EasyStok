@@ -184,6 +184,16 @@ public sealed class ContaPagarRepository(EasyStockDbContext db, TimeProvider? re
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.EmpresaId == empresaId && p.Id == parcelaId, ct);
 
+    public async Task RecarregarContaAsync(ContaPagar conta, CancellationToken ct = default)
+    {
+        await db.Entry(conta).ReloadAsync(ct);
+        foreach (var parcela in conta.Parcelas)
+        {
+            await db.Entry(parcela).ReloadAsync(ct);
+            await db.Entry(parcela).Collection(p => p.Pagamentos).LoadAsync(ct);
+        }
+    }
+
     public Task AddEventoAsync(ContaFinanceiraEvento evento, CancellationToken ct = default)
     {
         db.ContasFinanceirasEventos.Add(evento);

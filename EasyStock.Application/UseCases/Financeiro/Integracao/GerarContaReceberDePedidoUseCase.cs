@@ -31,8 +31,12 @@ public class GerarContaReceberDePedidoUseCase(
     IConfiguracaoLojaRepository configRepo,
     CriarContaReceberUseCase criarContaUseCase,
     ILogger<GerarContaReceberDePedidoUseCase> logger,
-    EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido? saldos = null)
+    EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido? saldos = null,
+    EasyStock.Application.Ports.Output.Persistence.IUnitOfWork? uow = null)
 {
+    /// <summary>#3759: motivo do cancelamento por quitacao; so a conta cancelada por ele volta a cobrar se o saldo reaparecer.</summary>
+    public const string MotivoQuitadoPeloPedido = "Pedido recebido pelo pagamento do proprio pedido.";
+
     public async Task<ContaReceberResult?> ExecuteAsync(GerarContaReceberDePedidoCommand cmd, CancellationToken ct = default)
     {
         UseCaseGuards.EnsureEmpresaId(cmd.EmpresaId);
@@ -40,6 +44,18 @@ public class GerarContaReceberDePedidoUseCase(
 
         // Idempotencia: ja existe CR pra esse pedido?
         var existente = await contaRepo.GetByOrigemAsync(cmd.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id, ct);
+        if (existente is { Status: StatusContaFinanceira.Cancelada } cancelada
+            && cancelada.MotivoCancelamento == MotivoQuitadoPeloPedido && uow is not null)
+        {
+            // #3759: estorno do pagamento que quitou o pedido: o saldo volta a ter conta a receber (o indice por origem
+            // impede criar outra; a mesma conta reabre com uma parcela do saldo).
+            var saldo = saldos is not null ? await saldos.AReceberAsync(pedido, ct) : pedido.AReceberPelosPagamentos;
+            if (!cancelada.AjustarAoSaldoDoPedido(saldo, MotivoQuitadoPeloPedido, null,
+                    HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.Hoje().AddDays(7)))) return ContaReceberResult.De(cancelada);
+            await contaRepo.UpdateAsync(cancelada, ct);
+            await uow.CommitAsync();
+            return ContaReceberResult.De(cancelada);
+        }
         if (existente is not null)
         {
             logger.LogDebug("Pedido {PedidoId} ja tem ContaReceber {ContaId} — no-op.", pedido.Id, existente.Id);

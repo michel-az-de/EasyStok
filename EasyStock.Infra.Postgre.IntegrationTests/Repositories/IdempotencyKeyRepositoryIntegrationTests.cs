@@ -153,6 +153,33 @@ public sealed class IdempotencyKeyRepositoryIntegrationTests(PostgreSqlDatabaseF
         restantes.Should().ContainSingle(x => x.Key == "valida");
     }
 
+    [SkippableFact]
+    public async Task TryBeginAsync_com_chave_expirada_ainda_nao_limpa_reserva_de_novo_em_vez_de_lancar()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+
+        var empresaId = Guid.NewGuid();
+        Guid idExpirada;
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            var expirada = IdempotencyKey.CriarPendente("chave-24h", empresaId, "POST /api/pedidos", null, TimeSpan.FromSeconds(-1));
+            idExpirada = expirada.Id;
+            db.IdempotencyKeys.Add(expirada);
+            await db.SaveChangesAsync();
+        }
+
+        var (nova, reservado) = await TryBeginAsync(empresaId, "chave-24h", "POST /api/pedidos");
+
+        reservado.Should().BeTrue("a linha expirada nao vale mais: o reenvio da mesma chave e uma nova reserva");
+        nova.Id.Should().NotBe(idExpirada);
+        await using var assertDb = fixture.CreateDbContext();
+        assertDb.SetMobileTenantContext(empresaId);
+        var linhas = await assertDb.IdempotencyKeys.AsNoTracking().Where(x => x.Key == "chave-24h").ToListAsync();
+        linhas.Should().ContainSingle().Which.Id.Should().Be(nova.Id);
+    }
+
     private async Task<(IdempotencyKey Entry, bool Reservado)> TryBeginAsync(Guid empresaId, string key, string metodoRecurso)
     {
         await using var db = fixture.CreateDbContext();

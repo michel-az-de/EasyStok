@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
+using EasyStock.Domain.Enums.Financeiro;
 using Microsoft.Extensions.Logging;
 
 namespace EasyStock.Application.Tests.UseCases.Financeiro;
@@ -27,6 +28,8 @@ public class GerarPixQrParcelaReceberUseCaseTests
         var pix = Substitute.For<IEfiPixService>();
         pix.CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(ci => new EfiCobrancaResult(ci.ArgAt<string>(0), "copia-e-cola", "qr", DateTime.UtcNow.AddHours(1)));
+        pix.ConsultarCobrancaAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(ci => new EfiCobrancaStatusResult(ci.ArgAt<string>(0), EfiCobrancaStatus.Ativa));
         var uow = Substitute.For<IUnitOfWork>();
         var uc = new GerarPixQrParcelaReceberUseCase(contaRepo, pix, uow,
             Substitute.For<ILogger<GerarPixQrParcelaReceberUseCase>>());
@@ -44,7 +47,7 @@ public class GerarPixQrParcelaReceberUseCaseTests
 
         r.Should().NotBeNull();
         r!.Valor.Should().Be(100m);
-        r.Txid.Should().StartWith("cr").And.HaveLength(26);
+        r.Txid.Should().StartWith("cr").And.HaveLength(31);
         c.Parcela.EfiTxid.Should().Be(r.Txid);
         await c.Pix.Received(1).CriarCobrancaAsync(r.Txid, 100m, Arg.Any<string>(), Arg.Any<CancellationToken>());
         await c.Uow.Received(1).CommitAsync();
@@ -60,6 +63,119 @@ public class GerarPixQrParcelaReceberUseCaseTests
 
         segundo!.Txid.Should().Be(primeiro!.Txid);
         await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    // #3759 (checkout-pedido-2): baixa manual depois do QR muda o saldo; o QR antigo (R$ 100) nao pode voltar com Valor=70,
+    // e o txid novo evita o PUT /v2/cob/{txid} em cobranca que a Efi ja conhece com outro valor.
+    [Fact]
+    public async Task Saldo_mudou_depois_do_qr_gera_cobranca_nova_do_saldo_atual()
+    {
+        var c = Montar();
+        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
+        c.Parcela.RegistrarPagamento(PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, 30m, "pix",
+            DateTime.UtcNow, "Manual", null, null, null, null), DateTime.UtcNow);
+
+        var segundo = await c.Uc.ExecuteAsync(Cmd(c));
+
+        segundo!.Valor.Should().Be(70m);
+        segundo.Txid.Should().NotBe(primeiro!.Txid);
+        await c.Pix.Received(1).CriarCobrancaAsync(segundo.Txid, 70m, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    private static void MudarSaldo(Cenario c) =>
+        c.Parcela.RegistrarPagamento(PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, 30m, "pix",
+            DateTime.UtcNow, "Manual", null, null, null, null), DateTime.UtcNow);
+
+    // #3759: o QR antigo continua pagavel na Efi; sem remove-lo, o dinheiro entra sem a parcela reconhecer o txid.
+    [Fact]
+    public async Task Anterior_ativa_e_saldo_mudou_remove_a_antiga_antes_de_criar_a_nova()
+    {
+        var c = Montar();
+        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
+        MudarSaldo(c);
+
+        var segundo = await c.Uc.ExecuteAsync(Cmd(c));
+
+        Received.InOrder(() =>
+        {
+            c.Pix.CancelarCobrancaAsync(primeiro!.Txid, Arg.Any<CancellationToken>());
+            c.Pix.CriarCobrancaAsync(segundo!.Txid, 70m, Arg.Any<string>(), Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task Anterior_concluida_nao_gera_outra_e_mantem_o_txid()
+    {
+        var c = Montar();
+        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
+        MudarSaldo(c);
+        c.Pix.ConsultarCobrancaAsync(primeiro!.Txid, Arg.Any<CancellationToken>())
+            .Returns(new EfiCobrancaStatusResult(primeiro.Txid, EfiCobrancaStatus.Concluida));
+
+        var act = () => c.Uc.ExecuteAsync(Cmd(c));
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Contain("ja foi pago");
+        c.Parcela.EfiTxid.Should().Be(primeiro.Txid);
+        await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await c.Pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Cancelamento_falha_nao_gera_outra_e_mantem_o_txid()
+    {
+        var c = Montar();
+        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
+        MudarSaldo(c);
+        c.Pix.CancelarCobrancaAsync(primeiro!.Txid, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("Efi 500")));
+
+        var act = () => c.Uc.ExecuteAsync(Cmd(c));
+
+        await act.Should().ThrowAsync<UseCaseValidationException>();
+        c.Parcela.EfiTxid.Should().Be(primeiro.Txid);
+        await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Consulta_da_anterior_falha_nao_gera_outra()
+    {
+        var c = Montar();
+        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
+        MudarSaldo(c);
+        c.Pix.ConsultarCobrancaAsync(primeiro!.Txid, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<EfiCobrancaStatusResult>(new HttpRequestException("Efi fora")));
+
+        var act = () => c.Uc.ExecuteAsync(Cmd(c));
+
+        await act.Should().ThrowAsync<UseCaseValidationException>();
+        c.Parcela.EfiTxid.Should().Be(primeiro.Txid);
+        await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Anterior_removida_segue_sem_cancelar_de_novo()
+    {
+        var c = Montar();
+        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
+        MudarSaldo(c);
+        c.Pix.ConsultarCobrancaAsync(primeiro!.Txid, Arg.Any<CancellationToken>())
+            .Returns(new EfiCobrancaStatusResult(primeiro.Txid, EfiCobrancaStatus.RemovidaPeloUsuario));
+
+        var segundo = await c.Uc.ExecuteAsync(Cmd(c));
+
+        segundo!.Valor.Should().Be(70m);
+        await c.Pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Parcela_sem_pix_anterior_nao_consulta_nem_cancela()
+    {
+        var c = Montar();
+
+        await c.Uc.ExecuteAsync(Cmd(c));
+
+        await c.Pix.DidNotReceiveWithAnyArgs().ConsultarCobrancaAsync(default!, default);
+        await c.Pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);
     }
 
     [Fact]

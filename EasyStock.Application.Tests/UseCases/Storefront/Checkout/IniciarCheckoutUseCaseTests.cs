@@ -273,6 +273,33 @@ public class IniciarCheckoutUseCaseTests
         await f.PedidoRepo.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
+    /// <summary>#3759 entregas-5: o frete recotado (R$ 5,00) passou do que o cliente viu; o pedido não fecha com o valor novo.</summary>
+    [Fact]
+    public async Task ExecuteAsync_FreteRecotadoMaiorQueOVisto_RecusaSemCriarPedido()
+    {
+        var f = BuildFakes();
+
+        var act = () => BuildUseCase(f).ExecuteAsync(InputValido() with { FreteVisto = 4.99m });
+
+        (await act.Should().ThrowAsync<EasyStock.Application.Services.Storefront.FreteAlteradoCheckoutException>())
+            .Which.Frete.Should().Be(5m);
+        await f.PedidoRepo.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    /// <summary>Frete igual ou menor que o visto fecha; o pedido grava o frete atual, nunca mais que o visto.</summary>
+    [Theory]
+    [InlineData(5.00)]
+    [InlineData(7.50)]
+    public async Task ExecuteAsync_FreteRecotadoNaoMaiorQueOVisto_CriaPedidoComFreteAtual(double visto)
+    {
+        var f = BuildFakes();
+
+        await BuildUseCase(f).ExecuteAsync(InputValido() with { FreteVisto = (decimal)visto });
+
+        await f.PedidoRepo.Received(1).AddAsync(
+            Arg.Is<EasyStock.Domain.Entities.Pedido>(p => p.Total.Valor == 25m), Arg.Any<CancellationToken>());
+    }
+
     /// <summary>#3545: loja com 10% e número confirmado; a gravação do pedido falha com a exceção dada.</summary>
     private static Fakes CenarioDeCorridaDoDesconto(Exception falhaAoGravar, bool violacaoDeUnicidade)
     {

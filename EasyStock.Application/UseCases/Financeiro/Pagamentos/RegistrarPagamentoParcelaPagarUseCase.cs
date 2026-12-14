@@ -75,6 +75,10 @@ public class RegistrarPagamentoParcelaPagarUseCase(
                 // do dinheiro da gaveta, mas só com o dia aberto. Dia fechado ou nunca aberto não recusa: o pagamento
                 // segue aceito e cai em PosFechamento (#2319), sem conferir teto.
                 await caixaRepo.TravarSaidasAsync(cmd.EmpresaId, conta.LojaId, tx);
+                // #3759 (checkout-pedido-1): a parcela foi lida antes da trava; outro clique pode ter pago enquanto
+                // esta chamada esperava. Relê atrás da trava e valida de novo, senão a saída entra duas vezes.
+                await contaRepo.RecarregarContaAsync(conta, tx);
+                conta.GarantirAceitaPagamento();
                 if (GavetaCaixa.EhDinheiro(metodo))
                 {
                     var dia = await obterCaixaDia.ExecuteAsync(
