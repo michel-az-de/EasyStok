@@ -403,7 +403,11 @@ public sealed class CheckoutCoreService(
 
     /// <summary>Soma dos itens com o preço de cada linha (o da porção quando há), a conta que grava o pedido.</summary>
     public static decimal SubtotalDosItens(IEnumerable<ItemPedidoCheckout> itens, IReadOnlyDictionary<Guid, CardapioItem> cardapioItens) =>
-        itens.Sum(i => i.Qtd * PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId).Preco);
+        itens.Sum(i => SubtotalDaLinha(i.Qtd, PorcaoEPreco(cardapioItens[i.CardapioItemId], i.VariacaoId).Preco));
+
+    /// <summary>#3759: centavos como <c>PedidoItem.RecalcularSubtotal</c>: a linha e o total somam o mesmo valor.</summary>
+    private static decimal SubtotalDaLinha(int qtd, decimal precoUnit) =>
+        Math.Round(qtd * precoUnit, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>
     /// #3479: com o subtotal que o cliente viu, recusa antes de criar o pedido quando o cardápio já cobra outro.
@@ -626,7 +630,7 @@ public sealed class CheckoutCoreService(
                 Nome = ci.NomeEfetivo() ?? $"Item {ci.ProdutoId}",
                 Quantidade = inputItem.Qtd,
                 PrecoUnitario = precoUnit,
-                Subtotal = inputItem.Qtd * precoUnit,
+                Subtotal = SubtotalDaLinha(inputItem.Qtd, precoUnit),
                 Observacao = string.IsNullOrWhiteSpace(inputItem.Observacao) ? null : inputItem.Observacao.Trim(),
                 CriadoEm = DateTime.UtcNow,
             };
