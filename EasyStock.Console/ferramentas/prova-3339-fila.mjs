@@ -2,8 +2,8 @@
 // Prova da issue #3339 (estresse do atendimento de 25/11, console). Regras de fila no domínio puro,
 // que valem na demonstração e em produção (mesmo `dominio/`, o ramo API só traduz o dado).
 //
-//   5a. R1C-03: balão automático de cobrança (regra `cobranca-*` na demonstração, `origemAutomatica`
-//       `sistema` na API) não conta como resposta ao cliente: "Mandei o pix" segue em "Diz que pagou".
+//   5a. R1C-03: balão automático de cobrança (regra `cobranca-*`, que só a demonstração informa) não conta
+//       como resposta ao cliente: "Mandei o pix" segue em "Diz que pagou".
 //   5b. R3R-01: Pix pago a menos ("Valor diferente") sobe na fila com o motivo próprio.
 //   5c. R2F-03: o motivo genérico "Pergunta fora do roteiro" não vence "Diz que pagou" nem devolução.
 //   6.  R1D-04: o prazo da reclamação e da devolução conta antes de Assumir.
@@ -77,11 +77,10 @@ confere('5a demo: link automático com regra cobranca-pix não conta como respos
   assert.equal(motivoDePrecisar(c, AGORA, false)?.chave, 'diz-que-pagou')
 })
 
-// Revisão da PR: na API toda saída do autor Sistema vira `origemAutomatica: 'sistema'` (FAQ por gatilho, boas-vindas,
-// avisos de pedido, cobrança). A resposta não traz o que distingue a cobrança, então a API segue como antes: a
-// saída do Sistema conta como resposta. Separar a cobrança na API pede um campo no servidor (fica fora desta subida).
+// Na API, a saída do autor Sistema chega só com `automatica: true`, sem a regra que distingue a cobrança: ela segue
+// contando como resposta. Separar a cobrança na API pede um campo no servidor.
 confere('5a API: saída do Sistema sem regra segue contando como resposta (a API não distingue a cobrança)', () => {
-  const c = conversaComLinkAutomatico({ origemAutomatica: 'sistema' })
+  const c = conversaComLinkAutomatico()
   assert.equal(mensagensSemRespostaReal(c).length, 0)
 })
 

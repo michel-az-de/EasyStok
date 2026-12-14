@@ -300,14 +300,9 @@ async function abrir(consulta = '', { width = 1280, height = 760, toque = false 
   await ctx.addInitScript(() => {
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova', expiraEm: Date.now() + 3600000, empresa: { id: 'e1' }, usuario: { id: 'u1', nome: 'Eu' } }))
   })
-  const rede = { sugestoes: 0 }
   await ctx.route(ORIGEM + '/**', (rota) => {
     const url = new URL(rota.request().url())
     if (!url.pathname.startsWith('/api/')) return rota.fulfill({ contentType: 'text/html', body: pagina })
-    if (url.pathname.endsWith('/sugestao')) {
-      rede.sugestoes += 1
-      return rota.fulfill({ json: { success: true, data: { texto: 'Vou verificar o horário de retirada para você.' } } })
-    }
     return rota.fulfill({ json: { success: true, data: [] } })
   })
   const p = await ctx.newPage()
@@ -315,7 +310,7 @@ async function abrir(consulta = '', { width = 1280, height = 760, toque = false 
   p.on('pageerror', (e) => erros.push('pageerror: ' + e.message))
   p.on('console', (m) => { if (m.type() === 'error') erros.push('console: ' + m.text().slice(0, 300)) })
   await p.goto(`${ORIGEM}/?${consulta}`)
-  return { ctx, p, rede }
+  return { ctx, p }
 }
 const campo = (p) => p.getByLabel('Mensagem para o cliente', { exact: true })
 const chamadasDe = (p) => p.evaluate(() => window.chamadas.slice())

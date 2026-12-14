@@ -24,7 +24,7 @@ function Cena(){
     editarRespostaPronta:async(id,d)=>{window.__chamadas.push(['editar',id,d]);await espera(150);setLista(l=>l.map(r=>r.id===id?{...r,...d}:r))},
     alternarArquivamentoRespostaPronta:async(id)=>{window.__chamadas.push(['alternar',id]);await espera(400);setLista(l=>l.map(r=>r.id===id?{...r,arquivada:!r.arquivada}:r))},
   }),[]);
-  return <ContextoEstado.Provider value={{fonteApi:false}}><ContextoAcoes.Provider value={acoes}><ContextoCatalogo.Provider value={{respostasProntas:lista}}><AbaRespostas comAutomaticas={false}/></ContextoCatalogo.Provider></ContextoAcoes.Provider></ContextoEstado.Provider>
+  return <ContextoEstado.Provider value={{fonteApi:false}}><ContextoAcoes.Provider value={acoes}><ContextoCatalogo.Provider value={{respostasProntas:lista}}><AbaRespostas/></ContextoCatalogo.Provider></ContextoAcoes.Provider></ContextoEstado.Provider>
 }
 createRoot(document.getElementById('root')).render(<Cena/>);
 `)

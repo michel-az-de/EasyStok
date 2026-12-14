@@ -121,7 +121,7 @@ function CenaGestao() {
   const acesso = { permite: () => true, acoes: { editarRespostas: q.get('papel') !== 'operador' }, aoSair: null }
   return (
     <ContextoAcessoModulos value={acesso}><ContextoEstado value={estado}><ContextoAcoes value={acoes}><ContextoCatalogo value={cat}>
-      <main style={{ padding: 16, height: '100dvh', overflow: 'auto', boxSizing: 'border-box' }}><div style={{ maxWidth: 960, margin: '0 auto' }}><AbaRespostas comAutomaticas={false} /></div></main>
+      <main style={{ padding: 16, height: '100dvh', overflow: 'auto', boxSizing: 'border-box' }}><div style={{ maxWidth: 960, margin: '0 auto' }}><AbaRespostas /></div></main>
     </ContextoCatalogo></ContextoAcoes></ContextoEstado></ContextoAcessoModulos>
   )
 }

@@ -131,6 +131,78 @@ public sealed partial class PedidoConversaConcorrenciaTests
             .Where(x => x.PedidoId == envio.PedidoId && x.Status == StatusCobrancaPedido.Pendente).ToListAsync();
         pendentes.Should().ContainSingle().Which.Provedor.Should().Be(CobrancaPedido.ProvedorNaEntrega);
         pendentes.Single().Valor.Should().Be(25m);
+        (await NotaNaConversaAsync(factory, c, "Link do Mercado Pago indisponível")).Should().BeTrue("a equipe é avisada na conversa");
+        (await ConversaDoCenarioAsync(factory, c)).MotivoEscalada.Should().StartWith("Link do Mercado Pago indisponível", "ninguém está na tela");
+    }
+
+    [SkippableFact]
+    public async Task Alteracao_CobrancaQueNaoSaiuChamaAEquipe()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        var semId = false;
+        var mp = Substitute.For<IMercadoPagoClient>();
+        // Resposta sem o identificador: a cobrança não pode ser gravada, e não é o provedor fora do ar.
+        mp.CriarPreferenceAsync(Arg.Any<CriarPreferenceCommand>(), Arg.Any<CancellationToken>()).Returns(c =>
+            new PreferenceCriadaResult(semId ? "" : c.Arg<CriarPreferenceCommand>().IdempotencyKey!, "https://www.mercadopago.com.br/checkout/teste"));
+        await using var factory = CriarFactory(mp);
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory);
+        var (ajuste, _) = await AlteracaoComAcrescimoAsync(factory, client, c);
+        semId = true;
+
+        var envio = await Enviar(client, ajuste, 1);
+
+        envio.EmCobranca.Should().BeFalse("o resultado não fica preso no provisório");
+        envio.LinkPagamento.Should().BeNull();
+        envio.Saldo.Should().Be(25m);
+        (await NotaNaConversaAsync(factory, c, "A cobrança da alteração da comanda não saiu")).Should().BeTrue();
+        (await ConversaDoCenarioAsync(factory, c)).MotivoEscalada.Should().StartWith("A cobrança da alteração da comanda não saiu");
+    }
+
+    // A conversa pode ser concluída enquanto o provedor responde: o aviso fica no histórico e o resultado é gravado.
+    [SkippableFact]
+    public async Task Alteracao_ConversaConcluidaDuranteACobrancaGravaOResultadoSemReabrir()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        Func<Task>? concluir = null;
+        var mp = Substitute.For<IMercadoPagoClient>();
+        mp.CriarPreferenceAsync(Arg.Any<CriarPreferenceCommand>(), Arg.Any<CancellationToken>()).Returns(async c =>
+        {
+            if (concluir is null) return new PreferenceCriadaResult(c.Arg<CriarPreferenceCommand>().IdempotencyKey!, "https://www.mercadopago.com.br/checkout/teste");
+            await concluir();
+            throw new HttpRequestException("Provedor temporariamente indisponível");
+        });
+        await using var factory = CriarFactory(mp);
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory);
+        var (ajuste, linkId) = await AlteracaoComAcrescimoAsync(factory, client, c);
+        concluir = async () =>
+        {
+            using var outra = factory.Services.CreateScope();
+            var banco = outra.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            banco.SetMobileTenantContext(EmpresaId);
+            (await banco.AtendimentoConversas.SingleAsync(x => x.Id == c.ConversaId)).Encerrar(DateTime.UtcNow);
+            await banco.SaveChangesAsync();
+        };
+
+        await client.PostAsJsonAsync($"{Rota(ajuste)}/confirmar", new { revisao = 1 });
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        db.SetMobileTenantContext(EmpresaId);
+        var gravado = (await db.LinksCardapioConversa.AsNoTracking().SingleAsync(l => l.Id == linkId)).ResultadoJson;
+        System.Text.Json.JsonSerializer.Deserialize<EnvioComandaCliente>(gravado!, ComandaClienteUseCase.Json)!.EmCobranca
+            .Should().BeFalse("o resultado final é gravado");
+        (await ConversaDoCenarioAsync(factory, c)).EstaAberta.Should().BeFalse();
+        (await NotaNaConversaAsync(factory, c, "Link do Mercado Pago indisponível")).Should().BeTrue();
+    }
+
+    private static async Task<bool> NotaNaConversaAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory, Cenario c, string trecho)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        db.SetMobileTenantContext(EmpresaId);
+        return await db.AtendimentoMensagens.AsNoTracking().AnyAsync(m => m.ConversaId == c.ConversaId && m.Texto!.Contains(trecho));
     }
 
     // A comanda nova com cupom: o aviso "cupom aplicado" saía antes da cobrança e chegava ao cliente mesmo com o envio

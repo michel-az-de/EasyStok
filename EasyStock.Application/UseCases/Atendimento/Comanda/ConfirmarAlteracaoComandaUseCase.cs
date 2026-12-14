@@ -271,9 +271,10 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
 
         return await uow.ExecuteInTransactionSemRetryAsync(async t =>
         {
-            // Alteração que entrou sozinha não tem atendente na tela: o aviso devolve a conversa à fila. Trava a conversa
-            // antes do link, na ordem dos outros caminhos da comanda.
-            var chamar = input.Automatico ? await conversas.ObterPorIdComLockAsync(input.EmpresaId, input.ConversaId, t) : null;
+            // O aviso à equipe grava na conversa: ela trava antes do link, na ordem dos outros caminhos da comanda. Alteração
+            // que entrou sozinha não tem atendente na tela, e o aviso também devolve a conversa à fila.
+            var conversa = await conversas.ObterPorIdComLockAsync(input.EmpresaId, input.ConversaId, t);
+            var chamar = input.Automatico ? conversa : null;
             var link = await links.ObterComLockAsync(input.EmpresaId, input.LinkId, t)
                 ?? throw new ComandaClienteConflitoException("Alteração não encontrada.");
             // Outro aceite já gravou o resultado final com o mesmo link: não repete aviso nem mensagem.
@@ -300,10 +301,11 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             else if (cobranca?.Provedor == CobrancaPedido.ProvedorNaEntrega)
                 await AvisarEquipeAsync(input, $"Link do Mercado Pago indisponível na alteração da comanda: {cobranca.Valor.ToString("C", Cultura.PtBr)} " +
                     "ficam para receber na entrega. Para mandar um link, use Link de pagamento na Ficha.", agora, t, chamar);
-            // A comanda do cliente não mostra o Pix na chave da loja: sem esta nota ele paga o código do valor antigo. Vale o
-            // Pix criado depois do envio, mesmo reaproveitado por um segundo aceite.
+            // A comanda do cliente não mostra o Pix na chave da loja: sem esta nota ele paga o código do valor antigo. O Pix que
+            // caiu pelo valor depois do envio diz que o código mudou, mesmo quando um segundo aceite reaproveita o novo.
             else if (cobranca is { Provedor: CobrancaPedido.ProvedorPixDireto } &&
-                (await cobrancas.ListarDoPedidoAsync(input.EmpresaId, provisorio.PedidoId, t)).Any(c => c.Id == cobranca.CobrancaId && c.CriadaEm >= link.UsadoEm))
+                (await cobrancas.ListarDoPedidoAsync(input.EmpresaId, provisorio.PedidoId, t)).Any(c =>
+                    c.EhPixDireto && c.Motivo == GerarCobrancaPedidoUseCase.MotivoValorAlterado && c.AtualizadaEm >= link.UsadoEm))
                 await AvisarEquipeAsync(input, "A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e mande ao cliente: " +
                     "o anterior cobra o valor antigo.", agora, t, chamar);
             link.RegistrarResultado(resposta.PedidoId, JsonSerializer.Serialize(resposta, ComandaClienteUseCase.Json));
@@ -351,10 +353,13 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
         }
     }
 
-    /// <param name="chamar">Conversa que volta para "Precisa de você", com o aviso como motivo; nula quando a atendente está na tela.</param>
+    /// <param name="chamar">
+    /// Conversa que volta para "Precisa de você", com o aviso como motivo; nula quando a atendente está na tela. Se ela já
+    /// espera a equipe por outro motivo (a ajuda que o cliente pediu), o motivo fica e o aviso entra só como nota.
+    /// </param>
     private Task AvisarEquipeAsync(ConfirmarAlteracaoComandaInput input, string texto, DateTime agora, CancellationToken ct, Conversa? chamar = null)
     {
-        if (chamar is { EstaAberta: true }) chamar.Escalar(agora, texto);
+        if (chamar is { EstaAberta: true, MotivoEscalada: null }) chamar.Escalar(agora, texto);
         return conversas.AddMensagemAsync(Mensagem.Saida(input.EmpresaId, input.ConversaId, AutorMensagem.Sistema, agora,
             TipoConteudoMensagem.Texto, texto), ct);
     }

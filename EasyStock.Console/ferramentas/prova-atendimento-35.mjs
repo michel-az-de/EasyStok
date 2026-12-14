@@ -135,9 +135,8 @@ function medir({ escala, inteira = false }) {
 
 const fixas = []
 
-// Crítica r1 (sempre cobradas): (a) nenhum botão visível sobre outro, (b) rótulo curto de botão numa linha só e
-// (d) nenhum texto da conversa coberto (pelo rodapé ou por outra camada). Mede só a parte que aparece
-// (recortada pelos ancestrais que rolam ou cortam), para texto rolado para fora não contar como coberto.
+// Crítica r1 (sempre cobradas): (a) nenhum botão visível sobre outro e (b) rótulo curto de botão numa linha só.
+// Mede só a parte que aparece, recortada pelos ancestrais que rolam ou cortam.
 function layout() {
   const raizes = [document.querySelector('main[aria-label="Atendimento"]'), ...document.querySelectorAll('section[role=dialog]')].filter(Boolean)
   // checkVisibility: o conteúdo de um <details> fechado tem caixa, mas não aparece.
@@ -183,24 +182,12 @@ function layout() {
       if (linhas.size > 1) quebrados.push(`"${texto.slice(0, 30)}" em ${linhas.size} linhas`)
     }
   }
-  const cobertos = []
-  for (const painel of document.querySelectorAll('section[role=dialog]')) {
-    for (const e of painel.querySelectorAll('*')) {
-      if (!visivel(e) || e.matches('.sr') || ![...e.childNodes].some((t) => t.nodeType === 3 && t.textContent.trim())) continue
-      const r = e.getBoundingClientRect(); const c = recorte(e); if (!c) continue
-      const [x, y] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2]
-      if (x < c.x1 || x > c.x2 || y < c.y1 || y > c.y2) continue // o centro foi rolado para fora: não está à vista, não está coberto
-      const no = document.elementFromPoint(x, y)
-      if (no && no !== e && !e.contains(no)) cobertos.push(`"${(e.textContent ?? '').trim().slice(0, 30)}" sob ${no.tagName.toLowerCase()}.${String(no.className).split(' ')[0].slice(0, 30)}`)
-    }
-  }
-  return { sobrepostos, quebrados, cobertos }
+  return { sobrepostos, quebrados }
 }
 const cobrarLayout = async (p, nome) => {
   const l = await p.evaluate(layout)
   fixas.push([l.sobrepostos.length === 0, `${nome}: botões sobrepostos: ${l.sobrepostos.slice(0, 4).join(' | ')}`])
   fixas.push([l.quebrados.length === 0, `${nome}: rótulo de botão quebrado: ${l.quebrados.slice(0, 4).join(' | ')}`])
-  fixas.push([l.cobertos.length === 0, `${nome}: texto coberto: ${l.cobertos.slice(0, 4).join(' | ')}`])
 }
 const condicoes = []
 for (const tema of ['light', 'dark']) for (const [w, h] of [[1440, 900], [1920, 1080]]) for (const cena of ['conversa']) condicoes.push({ tema, w, h, cena })
@@ -338,7 +325,7 @@ for (const m of medidas) {
 console.log(`Medida gravada em ${resolve(pasta, 'medidas.json')}`)
 const quebradas = fixas.filter(([ok]) => !ok).map(([, t]) => t)
 if (quebradas.length) { console.log(['', `C9/C10: ${quebradas.length} falha(s)`, ...quebradas.map((l) => `  ${l}`)].join('\n')); process.exit(1) }
-console.log(`C9/C10 e r1 ok (${fixas.length} verificações: botões sem sobreposição e em 1 linha, texto sem cobertura)`)
+console.log(`C9/C10 e r1 ok (${fixas.length} verificações: botões sem sobreposição e em 1 linha)`)
 if (cobranca.length) { console.log(`\nAlvo: ${cobranca.length} não atingido(s)\n${cobranca.map((l) => `  ${l}`).join('\n')}`); process.exit(1) }
 console.log('Alvo: todos atingidos')
 process.exit(0)

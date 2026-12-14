@@ -73,6 +73,51 @@ public sealed partial class PedidoConversaConcorrenciaTests
     }
 
     [SkippableFact]
+    public async Task AlteracaoPixDireto_PixTrocadoPelaEquipeAntesDoAceiteNaoAnota()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory(Provedor(new()));
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory, dataEntrega: EasyStock.Application.Common.HorarioBrasil.Hoje().AddDays(1));
+        var pedidoId = await PedidoComPixDiretoAsync(factory, client, c, itens: 1, pago: 0m, lojaComChave: true);
+        var token = await Link(factory, c.ConversaId);
+        var estado = await Estado(client, token);
+        await Salvar(client, token, estado, estado.Rascunho with { Observacoes = "Sem granulado" });
+        (await Enviar(client, token, 1)).Situacao.Should().Be(ConfirmarAlteracaoComandaUseCase.SituacaoAguardandoConfirmacao);
+        using (var scope = factory.Services.CreateScope())
+        {
+            // A equipe refaz a forma de pagamento entre o envio e o aceite: Pix novo, de mesmo valor, que ela mesma manda.
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            db.SetMobileTenantContext(EmpresaId);
+            var velho = await db.CobrancasPedido.SingleAsync(x => x.PedidoId == pedidoId && x.Status == StatusCobrancaPedido.Pendente);
+            velho.Cancelar("troca_forma: pix_direto", DateTime.UtcNow);
+            db.CobrancasPedido.Add(CobrancaPedido.CriarPixDireto(EmpresaId, pedidoId, velho.Valor, RecebedorDaLoja, DateTime.UtcNow, c.ConversaId, velho.Valor));
+            await db.SaveChangesAsync();
+        }
+
+        (await client.PostAsJsonAsync($"/api/atendimento/conversas/{c.ConversaId}/comandas-cliente/{estado.LinkId}/confirmar", new { Aceitar = true }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await TemNotaDoPixNovoAsync(factory, c)).Should().BeFalse("o valor não mudou: o código que a equipe mandou continua valendo");
+    }
+
+    [SkippableFact]
+    public async Task AlteracaoPixDireto_AvisoNaoTomaOLugarDoPedidoDeAjuda()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory(Provedor(new()));
+        using var client = factory.CreateClient();
+        var c = await SemearAsync(factory, dataEntrega: EasyStock.Application.Common.HorarioBrasil.Hoje().AddDays(1));
+        await PedidoComPixDiretoAsync(factory, client, c, itens: 1, pago: 0m, lojaComChave: true);
+        (await client.PostAsync($"{Rota(await Link(factory, c.ConversaId))}/pedir-ajuda", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await AlterarAsync(factory, client, c, itens: 2);
+
+        (await TemNotaDoPixNovoAsync(factory, c)).Should().BeTrue();
+        (await ConversaDoCenarioAsync(factory, c)).MotivoEscalada.Should().Contain("pediu ajuda", "a ajuda segue pendente na fila e na página do cliente");
+    }
+
+    [SkippableFact]
     public async Task AlteracaoPixDireto_AceiteQueParouDepoisDeGravarOPixAindaAnota()
     {
         Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
@@ -235,14 +280,8 @@ public sealed partial class PedidoConversaConcorrenciaTests
     }
 
     /// <summary>Nota que pede à equipe para mandar o Pix novo ao cliente.</summary>
-    private static async Task<bool> TemNotaDoPixNovoAsync(WebApplicationFactory<Program> factory, Cenario c)
-    {
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
-        db.SetMobileTenantContext(EmpresaId);
-        return await db.AtendimentoMensagens.AsNoTracking()
-            .AnyAsync(m => m.ConversaId == c.ConversaId && m.Texto!.Contains(NotaDoPixNovo));
-    }
+    private static Task<bool> TemNotaDoPixNovoAsync(WebApplicationFactory<Program> factory, Cenario c) =>
+        NotaNaConversaAsync(factory, c, NotaDoPixNovo);
 
     private static async Task<List<CobrancaPedido>> Pendentes(WebApplicationFactory<Program> factory, Guid pedidoId)
     {

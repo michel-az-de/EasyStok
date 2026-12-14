@@ -57,6 +57,16 @@ const MOTIVOS = [
     'Conversa reaberta para atendimento.', 'Conversa reaberta'],
   [`${UC}ChatSite/ChatSiteUseCases.cs`, '"Telefone do formulário do site já tem cadastro:',
     'Telefone do formulário do site já tem cadastro: confira a pessoa antes de atender.', 'Conferir cadastro'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '"A alteração da comanda gerou um Pix novo',
+    'A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e mande ao cliente: o anterior cobra o valor antigo.', 'Mandar o Pix novo'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '$"A cobrança da alteração da comanda não saiu:',
+    'A cobrança da alteração da comanda não saiu: faltam R$ 25,00. Use Link de pagamento na Ficha.', 'Cobrar a alteração'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '"A alteração da comanda foi aplicada, mas o pedido foi encerrado',
+    'A alteração da comanda foi aplicada, mas o pedido foi encerrado antes da cobrança. Confira o pedido na Ficha.', 'Conferir o pedido'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '$"A loja está sem chave Pix cadastrada:',
+    'A loja está sem chave Pix cadastrada: o Pix direto da alteração da comanda foi cancelado e R$ 25,00 ficam para receber na entrega.', 'Loja sem chave Pix'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '$"Link do Mercado Pago indisponível na alteração da comanda:',
+    'Link do Mercado Pago indisponível na alteração da comanda: R$ 25,00 ficam para receber na entrega.', 'Link não saiu'],
 ]
 
 for (const [arquivo, trecho, gravado, esperado] of MOTIVOS) {
@@ -79,8 +89,9 @@ caso('nenhum ponto de escalada novo na API sem rótulo curto', () => {
   const saida = execSync('git grep -c -E "EscalarAsync\\(|\\.Escalar\\(" -- "EasyStock.Application/*.cs" "EasyStock.Domain/*.cs"',
     { cwd: new URL(raiz).pathname.replace(/^\/([A-Za-z]:)/, '$1'), encoding: 'utf8' })
   const total = saida.trim().split('\n').reduce((soma, linha) => soma + Number(linha.split(':').pop()), 0)
-  // 9: a declaração e a implementação de EscalarAsync, a fila do chat do site, os dois pontos da comanda, a ocorrência e o webhook.
-  assert.equal(total, 9, 'mudou o número de chamadas de escalada: mapeie o motivo novo em motivoDeEscalada.js e ajuste este número')
+  // 10: a declaração e a implementação de EscalarAsync, a fila do chat do site, os dois pontos da comanda, o aviso da
+  // alteração que entrou sozinha, a ocorrência e o webhook.
+  assert.equal(total, 10, 'mudou o número de chamadas de escalada: mapeie o motivo novo em motivoDeEscalada.js e ajuste este número')
 })
 
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)
