@@ -12,10 +12,9 @@ public class GetDashboardFullUseCase(
 
         var stopwatch = Stopwatch.StartNew();
 
-        var now = DateTime.UtcNow; // janela em instantes UTC; o fuso (tz) só agrupa no repositório (#2561)
-        var ate = now;
-        var de = ate.AddDays(-cmd.PeriodoDias);
-        var dePrev = de.AddDays(-cmd.PeriodoDias);
+        // #3792: dias civis de Brasilia, hoje incluido, como no resumo do dia; antes deles, o mesmo numero de dias.
+        var (de, ate) = HorarioBrasil.JanelaUltimosDiasUtc(cmd.PeriodoDias);
+        var (dePrev, _) = HorarioBrasil.JanelaUltimosDiasUtc(2 * cmd.PeriodoDias);
 
         // BUG 1 (diag): cliente reportou que periodo=365 zera Receita/Pedidos/Lotes/
         // ClientesAtivos enquanto periodo=30 retorna valores. Log inclui janela e

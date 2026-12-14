@@ -120,4 +120,17 @@ public class HorarioBrasilTests
     {
         HorarioBrasil.ZonaId.Should().NotBeNullOrWhiteSpace();
     }
+
+    // #3792: "ultimos N dias" sao dias civis de Brasilia, hoje incluido. Zero e negativo valem um dia.
+    [Theory]
+    [InlineData(30, 29)]
+    [InlineData(1, 0)]
+    [InlineData(0, 0)]
+    public void JanelaUltimosDiasUtc_vai_da_meia_noite_do_primeiro_dia_ate_o_fim_de_hoje(int dias, int diasAntesDeHoje)
+    {
+        var hoje = HorarioBrasil.Hoje();
+
+        HorarioBrasil.JanelaUltimosDiasUtc(dias).Should().Be(
+            (HorarioBrasil.InicioRealDoDiaUtc(hoje.AddDays(-diasAntesDeHoje)), HorarioBrasil.InicioRealDoDiaUtc(hoje.AddDays(1))));
+    }
 }

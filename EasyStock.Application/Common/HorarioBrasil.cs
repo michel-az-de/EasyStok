@@ -79,6 +79,13 @@ public static class HorarioBrasil
     public static (DateTime IniUtc, DateTime FimUtc) JanelaPeriodoUtc(DateOnly de, DateOnly ate) =>
         (InicioRealDoDiaUtc(de), InicioRealDoDiaUtc(ate.AddDays(1)));
 
+    /// <summary>#3792: janela UTC [ini, fim) dos ultimos <paramref name="dias"/> dias civis de Brasilia, hoje incluido. Um dia = hoje.</summary>
+    public static (DateTime IniUtc, DateTime FimUtc) JanelaUltimosDiasUtc(int dias)
+    {
+        var hoje = Hoje();
+        return JanelaPeriodoUtc(hoje.AddDays(1 - Math.Max(1, dias)), hoje);
+    }
+
     /// <summary>#2268: janela UTC [ini, fim) do mes civil de Brasilia que contem o dia, para colunas de instante real.</summary>
     public static (DateTime IniUtc, DateTime FimUtc) JanelaMesUtc(DateOnly dia)
     {

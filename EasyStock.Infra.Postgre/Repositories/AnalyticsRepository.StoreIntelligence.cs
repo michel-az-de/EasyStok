@@ -1,3 +1,4 @@
+using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 
 namespace EasyStock.Infra.Postgre.Repositories
@@ -26,8 +27,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             if (lojas.Count == 0)
                 return [];
 
-            var ate = DateTime.UtcNow;
-            var de = ate.AddDays(-periodoDias);
+            var (de, ate) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias); // #3792: os mesmos dias do faturamento
             var dias = Math.Max(1, periodoDias);
             var cutoffValidade = ate.AddDays(30);
             var cutoffParado = ate.AddDays(-90);
@@ -64,10 +64,10 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .Select(g => new
                 {
                     LojaId = g.Key,
-                    TotalSaidas = g.Sum(m => (decimal)m.Quantidade),
-                    ReceitaTotal = g.Sum(m => (decimal?)m.ValorTotal ?? 0m)
+                    TotalSaidas = g.Sum(m => (decimal)m.Quantidade)
                 })
                 .ToDictionaryAsync(x => x.LojaId);
+            var faturamentoPorLoja = (await dbContext.FaturamentoAsync(empresaId, de, ate)).ToLookup(f => f.LojaId); // #3792
 
             // Company-wide average daily sales for velocity scoring
             var totalEmpresaSaidas = salesByLoja.Values.Sum(s => s.TotalSaidas);
@@ -88,7 +88,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 var itensParados = stock?.ItensParados ?? 0;
                 var valorVencendo = stock?.ValorVencendo ?? 0m;
                 var totalSaidas = sales?.TotalSaidas ?? 0;
-                var receita = sales?.ReceitaTotal ?? 0m;
+                var receita = faturamentoPorLoja[loja.Id].Total();
                 var mediaDiaria = (decimal)totalSaidas / dias;
 
                 var alertasTotal = alertasCriticos + alertasVencimento + itensParados + itensAbaixoMinimo;
@@ -132,8 +132,7 @@ namespace EasyStock.Infra.Postgre.Repositories
 
             var dashboard = await _dashboard.GetDashboardResumoAsync(empresaId, periodoDias, lojaId);
 
-            var ate = DateTime.UtcNow;
-            var de = ate.AddDays(-periodoDias);
+            var (de, ate) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias); // #3792: os mesmos dias do faturamento
             var dias = Math.Max(1, periodoDias);
             var cutoffValidade = ate.AddDays(30);
             var cutoffParado = ate.AddDays(-90);
