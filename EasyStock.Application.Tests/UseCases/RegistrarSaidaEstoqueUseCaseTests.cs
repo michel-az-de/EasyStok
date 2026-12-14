@@ -1012,4 +1012,78 @@ public class RegistrarSaidaEstoqueUseCaseTests
             e.Quantidade == 3 &&
             e.Motivo == "Pedido importante"));
     }
+
+    [Fact]
+    public async Task Venda_com_produto_so_de_lote_bloqueado_falha_e_nao_some_com_a_linha()
+    {
+        var (useCase, itemRepository, produtoRepository, empresaId) = MontarSaidaSemRetry();
+        var comLote = ProdutoAtivo(empresaId);
+        var soBloqueado = ProdutoAtivo(empresaId);
+        produtoRepository.GetByIdAsync(comLote.Id).Returns(comLote);
+        produtoRepository.GetByIdAsync(soBloqueado.Id).Returns(soBloqueado);
+        itemRepository.GetLotesDisponiveisParaSaidaAsync(empresaId, comLote.Id, null, Arg.Any<bool>())
+            .Returns([LoteDe(comLote, 5, StatusItemEstoque.Ok)]);
+        // O repositorio ja filtra o bloqueado: a lista da saida vem vazia, mas o produto TEM lote.
+        itemRepository.GetByProdutoAsync(empresaId, soBloqueado.Id)
+            .Returns([LoteDe(soBloqueado, 5, StatusItemEstoque.Bloqueado)]);
+
+        var act = () => useCase.ExecuteAsync(ComandoDeVenda(empresaId,
+            new RegistrarSaidaEstoqueItemCommand(comLote.Id, null, 1, 10m, "A"),
+            new RegistrarSaidaEstoqueItemCommand(soBloqueado.Id, null, 2, 10m, "B")));
+
+        await act.Should().ThrowAsync<EstoqueInsuficienteException>();
+    }
+
+    [Fact]
+    public async Task Venda_de_produto_com_lote_bloqueado_e_lote_valido_consome_o_valido()
+    {
+        var (useCase, itemRepository, produtoRepository, empresaId) = MontarSaidaSemRetry();
+        var produto = ProdutoAtivo(empresaId);
+        var valido = LoteDe(produto, 5, StatusItemEstoque.Ok);
+        produtoRepository.GetByIdAsync(produto.Id).Returns(produto);
+        itemRepository.GetLotesDisponiveisParaSaidaAsync(empresaId, produto.Id, null, Arg.Any<bool>()).Returns([valido]);
+
+        var result = await useCase.ExecuteAsync(ComandoDeVenda(empresaId,
+            new RegistrarSaidaEstoqueItemCommand(produto.Id, null, 2, 10m, "A")));
+
+        result.Itens.Single().QuantidadeSaida.Should().Be(2);
+        valido.QuantidadeAtual.Value.Should().Be(3);
+    }
+
+    private static Produto ProdutoAtivo(Guid empresaId) =>
+        new() { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = "Item", Status = StatusProduto.Ativo };
+
+    private static ItemEstoque LoteDe(Produto produto, decimal quantidade, StatusItemEstoque status) => new()
+    {
+        Id = Guid.NewGuid(),
+        EmpresaId = produto.EmpresaId,
+        ProdutoId = produto.Id,
+        QuantidadeAtual = Quantidade.From(quantidade),
+        QuantidadeInicial = Quantidade.From(quantidade),
+        QuantidadeMinima = 1,
+        CustoUnitario = Dinheiro.FromDecimal(5m),
+        Status = status,
+        EntradaEm = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc)
+    };
+
+    private static RegistrarSaidaEstoqueCommand ComandoDeVenda(Guid empresaId, params RegistrarSaidaEstoqueItemCommand[] itens) => new(
+        empresaId, itens,
+        new DateTime(2026, 4, 3, 12, 0, 0, DateTimeKind.Utc),
+        new DateTime(2026, 4, 3, 12, 5, 0, DateTimeKind.Utc),
+        null, null, NaturezaMovimentacaoEstoque.Venda, CanalVenda.Outro, "Venda", PermitirDescoberto: true);
+
+    private static (RegistrarSaidaEstoqueUseCase UseCase, IItemEstoqueRepository Itens, IProdutoRepository Produtos, Guid EmpresaId) MontarSaidaSemRetry()
+    {
+        var itens = Substitute.For<IItemEstoqueRepository>();
+        var produtos = Substitute.For<IProdutoRepository>();
+        var movimentacoes = Substitute.For<IMovimentacaoEstoqueRepository>();
+        movimentacoes.GetTaxaSaidaDiariaAsync(default, default, default, default).ReturnsForAnyArgs(0m);
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        unitOfWork.SetupExecuteInTransactionSemRetry<RegistrarSaidaEstoqueResult>();
+        var useCase = new RegistrarSaidaEstoqueUseCase(
+            produtos, itens, Substitute.For<IVendaRepository>(), Substitute.For<IItemVendaRepository>(),
+            movimentacoes, unitOfWork, Substitute.For<ILogger<RegistrarSaidaEstoqueUseCase>>(),
+            publicadorEventos: Substitute.For<IPublicadorEventos>());
+        return (useCase, itens, produtos, Guid.NewGuid());
+    }
 }
