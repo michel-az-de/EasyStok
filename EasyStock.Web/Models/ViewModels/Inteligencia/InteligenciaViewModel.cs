@@ -5,7 +5,7 @@ namespace EasyStock.Web.Models.ViewModels.Inteligencia;
 public class InteligenciaViewModel
 {
     // Board KPIs
-    public int QuantidadeEmEstoque { get; set; }
+    public decimal QuantidadeEmEstoque { get; set; }
     public decimal ValorTotalEstoque { get; set; }
     public decimal MediaVendasDiaria { get; set; }
     public decimal ProjecaoReceitaPeriodo { get; set; }
