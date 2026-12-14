@@ -91,20 +91,7 @@ public class GerarPixQrParcelaReceberUseCase(
 
         try
         {
-            var status = (await pix.ConsultarCobrancaAsync(anterior, ct)).Status;
-            switch (status)
-            {
-                case EfiCobrancaStatus.Concluida:
-                    throw new UseCaseValidationException(
-                        "O Pix anterior desta parcela ja foi pago: aguarde a conciliacao em vez de gerar outro QR.");
-                case EfiCobrancaStatus.Ativa:
-                    await pix.CancelarCobrancaAsync(anterior, ct);
-                    break;
-                case EfiCobrancaStatus.RemovidaPeloUsuario or EfiCobrancaStatus.RemovidaPeloPsp:
-                    break;
-                default:
-                    throw new InvalidOperationException($"Efi nao confirmou o estado da cobranca {anterior}.");
-            }
+            await CobrancaPixEfi.GarantirInativaAsync(pix, anterior, ct);
         }
         catch (Exception ex) when (ex is not UseCaseValidationException and not OperationCanceledException)
         {
@@ -131,7 +118,9 @@ public sealed record LimparPixParcelaReceberCommand(Guid EmpresaId, Guid Parcela
 
 public class LimparPixParcelaReceberUseCase(
     IContaReceberRepository contaRepo,
-    IUnitOfWork uow)
+    IEfiPixService pix,
+    IUnitOfWork uow,
+    ILogger<LimparPixParcelaReceberUseCase> logger)
 {
     public async Task<bool> ExecuteAsync(LimparPixParcelaReceberCommand cmd, CancellationToken ct = default)
     {
@@ -139,6 +128,19 @@ public class LimparPixParcelaReceberUseCase(
         var parcela = await contaRepo.GetParcelaWithContaAsync(cmd.EmpresaId, cmd.ParcelaId, ct);
         if (parcela is null) return false;
         if (string.IsNullOrWhiteSpace(parcela.EfiTxid)) return true;
+
+        // #3759: o txid leva o minuto da geracao, entao limpar so o local deixaria o QR ativo na Efi e o proximo "gerar" abriria
+        // um segundo. Remove na Efi primeiro; se nao der, o txid fica e nada e limpo.
+        try
+        {
+            await CobrancaPixEfi.GarantirInativaAsync(pix, parcela.EfiTxid, ct);
+        }
+        catch (Exception ex) when (ex is not UseCaseValidationException and not OperationCanceledException)
+        {
+            logger.LogError(ex, "Pix da parcela {ParcId} (txid {Txid}) nao pode ser removido na Efi ao limpar.", parcela.Id, parcela.EfiTxid);
+            throw new UseCaseValidationException(
+                "Nao foi possivel remover o Pix desta parcela na Efi. Tente de novo em instantes; o Pix nao foi limpo.");
+        }
 
         parcela.LimparPix();
 
