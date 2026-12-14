@@ -30,6 +30,24 @@ public sealed class ListarPedidosKdsUseCaseTests
     }
 
     [Fact]
+    public async Task JanelaPadraoAlcancaOPedidoAbertoHaDias()
+    {
+        // #3765 (atend-operacao-2): os status padrão não são terminais; o pedido preso desde anteontem
+        // não pode sumir da cozinha só porque a janela padrão era hoje e ontem.
+        var empresaId = Guid.NewGuid();
+        var hoje = HorarioBrasil.DataOperacional(DateTime.UtcNow);
+        var queries = Substitute.For<IKdsPedidoQueries>();
+        DateOnly? dataInicial = null;
+        queries.ListarAsync(empresaId, Arg.Any<IReadOnlyCollection<string>>(), Arg.Do<DateOnly>(d => dataInicial = d), Arg.Any<DateOnly>(), Arg.Any<CancellationToken>())
+            .Returns(new List<KdsPedidoLeitura>());
+
+        await new ListarPedidosKdsUseCase(queries, TimeProvider.System)
+            .ExecuteAsync(new ListarPedidosKdsQuery(empresaId));
+
+        dataInicial.Should().BeOnOrBefore(hoje.AddDays(-3));
+    }
+
+    [Fact]
     public async Task SemStatusPedeOAprovadoPelaDonaJuntoDaFila()
     {
         // #2055: o pedido fora da área pago e aprovado em Entregas vira aprovado_baba e espera o preparo

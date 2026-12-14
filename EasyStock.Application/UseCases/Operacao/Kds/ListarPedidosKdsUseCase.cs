@@ -18,6 +18,9 @@ public sealed record ListarPedidosKdsQuery(
 /// </summary>
 public class ListarPedidosKdsUseCase(IKdsPedidoQueries queries, TimeProvider relogio)
 {
+    /// <summary>Quantos dias para trás a lista padrão alcança: pedido aberto mais antigo que isso exige o filtro de data.</summary>
+    private const int DiasAbertosNoPadrao = 30;
+
     // #2055: aprovado_baba é o pedido fora da área pago e aprovado pela dona; espera o preparo como o aguardando.
     private static readonly string[] StatusPadrao =
     [
@@ -34,8 +37,8 @@ public class ListarPedidosKdsUseCase(IKdsPedidoQueries queries, TimeProvider rel
 
         var agora = relogio.GetUtcNow().UtcDateTime;
         var hoje = HorarioBrasil.DataOperacional(agora);
-        // Padrão: hoje e os que ficaram abertos de ontem (os status padrão não são terminais).
-        var (dataInicial, dataFinal) = query.Data is { } d ? (d, d) : (hoje.AddDays(-1), hoje);
+        // Padrão: hoje e os que ficaram abertos nos últimos dias (os status padrão não são terminais; #3765).
+        var (dataInicial, dataFinal) = query.Data is { } d ? (d, d) : (hoje.AddDays(-DiasAbertosNoPadrao), hoje);
 
         var pedidos = await queries.ListarAsync(query.EmpresaId, ParsearStatus(query.Status), dataInicial, dataFinal, ct);
 
