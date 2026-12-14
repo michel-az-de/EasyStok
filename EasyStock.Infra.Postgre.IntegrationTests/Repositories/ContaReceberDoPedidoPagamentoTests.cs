@@ -1,5 +1,4 @@
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
-using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence;
