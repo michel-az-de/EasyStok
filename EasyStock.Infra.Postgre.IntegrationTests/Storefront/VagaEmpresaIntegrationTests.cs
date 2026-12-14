@@ -89,8 +89,9 @@ public sealed class VagaEmpresaIntegrationTests(PostgreSqlDatabaseFixture fixtur
     {
         var (a, b) = await DuasEmpresasComVagaAsync();
         // Vaga de pedido da empresa B pendurada na janela da A: dado errado que o RLS esconde, mas a consulta não deve somar.
+        var alheio = await NovoPedidoAsync(b.EmpresaId);
         await using (var seed = fixture.CreateDbContext())
-            await new VagaOcupadaRepository(seed).OcuparAsync(a.JanelaId, Segunda, b.PedidoId);
+            await new VagaOcupadaRepository(seed).OcuparAsync(a.JanelaId, Segunda, alheio);
 
         await using var db = fixture.CreateDbContext();
         var contagem = await new VagaOcupadaRepository(db).ContarPorJanelaPeriodoAsync([a.JanelaId], Segunda, Segunda);
@@ -102,8 +103,9 @@ public sealed class VagaEmpresaIntegrationTests(PostgreSqlDatabaseFixture fixtur
     public async Task Ocupar_NaoSomaNaCapacidadeAVagaDePedidoDeOutraEmpresa()
     {
         var (a, b) = await DuasEmpresasComVagaAsync(capacidade: 2);
+        var alheio = await NovoPedidoAsync(b.EmpresaId);
         await using (var seed = fixture.CreateDbContext())
-            await new VagaOcupadaRepository(seed).OcuparAsync(a.JanelaId, Segunda, b.PedidoId);
+            await new VagaOcupadaRepository(seed).OcuparAsync(a.JanelaId, Segunda, alheio);
         var novo = await NovoPedidoAsync(a.EmpresaId);
 
         await using var db = fixture.CreateDbContext();
