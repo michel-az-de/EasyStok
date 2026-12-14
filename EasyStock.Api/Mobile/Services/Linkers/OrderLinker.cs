@@ -302,28 +302,14 @@ public sealed class OrderLinker(
     private static readonly HashSet<string> StatusQueOAparelhoManda = ["aguardando", "preparando", "pronto", "entregue", "cancelado"];
 
     /// <summary>
-    /// #3776 (pwa-mobile-3): o espelho do status do aparelho segue a esteira do ERP (<see cref="PedidoStateMachine"/>):
-    /// um envio atrasado ("pronto" de um pedido que o console já entregou ou cancelou) não reescreve o pedido para trás.
-    /// Salto pela linha da cozinha vale (o aparelho junta os toques). Exceção única: cancelado → entregue, a reentrega
-    /// do pedido cancelado que o aparelho entregou (#3771). Status que o ERP não reconhece não bloqueia (como antes).
-    /// </summary>
-    public static bool StatusDoAparelhoValeParaOPedido(string? statusAtual, string statusAlvo)
-    {
-        if (!StatusPedidoMapper.TryParse(statusAtual, out var atual)
-            || !StatusPedidoMapper.TryParse(statusAlvo, out var alvo)) return true;
-        if (atual == StatusPedido.Cancelado && alvo == StatusPedido.Entregue) return true;
-        return PedidoStateMachine.CaminhoPelaCozinha(atual, alvo) is not null;
-    }
-
-    /// <summary>
-    /// #3776 (mobile-sync-6): o pedido do aparelho só se liga ao cliente do ERP de mesmo nome quando o telefone bate,
-    /// em dígitos, e é um só. Nome sem telefone junta homônimos e leva histórico e aviso à pessoa errada.
+    /// #3776 (mobile-sync-6): o pedido do aparelho só se liga ao cliente do ERP de mesmo nome quando o telefone bate
+    /// (mesmo celular em qualquer grafia: DDI 55, zero do tronco, nono dígito, #3341) e é um só. Nome sem telefone junta homônimos e leva histórico e aviso à pessoa errada.
     /// </summary>
     public static Guid? ClienteQueCasa(IReadOnlyList<(Guid Id, string? Telefone)> candidatosDeMesmoNome, string? telefoneDoPedido)
     {
-        var digitos = TelefoneE164.SoDigitos(telefoneDoPedido);
-        if (string.IsNullOrEmpty(digitos)) return null;
-        var casam = candidatosDeMesmoNome.Where(c => TelefoneE164.SoDigitos(c.Telefone) == digitos).Select(c => c.Id).Take(2).ToList();
+        var formas = TelefoneE164.FormasDeBusca(telefoneDoPedido);
+        if (formas.Count == 0) return null;
+        var casam = candidatosDeMesmoNome.Where(c => TelefoneE164.FormasDeBusca(c.Telefone).Intersect(formas).Any()).Select(c => c.Id).Take(2).ToList();
         return casam.Count == 1 ? casam[0] : null;
     }
 
@@ -455,13 +441,8 @@ public sealed class OrderLinker(
         {
             var antes = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
                 .Where(p => p.Id == pedidoId).Select(p => new { p.Status, p.LojaId }).FirstOrDefaultAsync();
-            // #3776 (pwa-mobile-3): envio velho não reescreve o pedido para trás; a hora no futuro vira o agora do servidor.
+            // #3776 (pwa-mobile-3): a hora no futuro vira o agora do servidor; a guarda de status evita sobrescrever troca concorrente.
             if (antes is null) return null;
-            if (!StatusDoAparelhoValeParaOPedido(antes.Status, alvo))
-            {
-                log.LogInformation("F8-F Status do aparelho ignorado: pedido={ErpId} {Atual} → {Alvo} não é transição válida", pedidoId, antes.Status, alvo);
-                return null;
-            }
             var instante = InstanteNoCaixa.Saneado(mobileO.UpdatedAt, DateTime.UtcNow);
             var statusAntes = antes.Status;
             var rows = await db.Set<Pedido>().IgnoreQueryFilters()
@@ -592,9 +573,14 @@ public sealed class OrderLinker(
             var nome = pedido.ClienteNome.Trim();
             if (string.Equals(nome, "Avulso", StringComparison.OrdinalIgnoreCase)) return;
 
+            // O filtro do telefone vai antes do Take: homônimos sem o número não ocupam as 20 vagas.
+            var formas = TelefoneE164.FormasDeBusca(pedido.ClienteTelefone).ToArray();
+            if (formas.Length == 0) return;
             var candidatos = await db.Set<Cliente>().IgnoreQueryFilters().AsNoTracking()
                 .Where(c => c.EmpresaId == pedido.EmpresaId
-                         && c.Nome.ToLower() == nome.ToLower())
+                         && c.Nome.ToLower() == nome.ToLower()
+                         && c.Telefone != null
+                         && formas.Contains(c.Telefone.Replace("(", "").Replace(")", "").Replace("+", "").Replace("-", "").Replace(".", "").Replace(" ", "")))
                 .Select(c => new { c.Id, c.Telefone }).OrderBy(c => c.Id).Take(20).ToListAsync();
             // #3776 (mobile-sync-6): nome sozinho junta homônimos; só liga quando o telefone do pedido bate.
             if (ClienteQueCasa(candidatos.Select(c => (c.Id, c.Telefone)).ToList(), pedido.ClienteTelefone) is not { } clienteId) return;

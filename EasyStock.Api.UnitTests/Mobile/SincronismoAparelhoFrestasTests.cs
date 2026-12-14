@@ -32,18 +32,6 @@ public sealed class SincronismoAparelhoFrestasTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    [Theory]
-    [InlineData("entregue", "pronto", false)]
-    [InlineData("cancelado", "pronto", false)]
-    [InlineData("cancelado", "aguardando", false)]
-    [InlineData("pronto", "aguardando", false)]
-    [InlineData("cancelado", "entregue", true)]
-    [InlineData("aguardando", "pronto", true)]
-    [InlineData("pronto", "entregue", true)]
-    [InlineData("entregue", "cancelado", true)]
-    public void Status_velho_do_aparelho_nao_reescreve_o_pedido_para_tras(string atual, string alvo, bool vale) =>
-        OrderLinker.StatusDoAparelhoValeParaOPedido(atual, alvo).Should().Be(vale);
-
     [Fact]
     public void Cliente_so_casa_com_telefone_igual_em_digitos_e_unico()
     {
@@ -51,6 +39,9 @@ public sealed class SincronismoAparelhoFrestasTests : IDisposable
         var b = Guid.NewGuid();
         OrderLinker.ClienteQueCasa([(a, "(11) 98888-7777")], "11988887777").Should().Be(a);
         OrderLinker.ClienteQueCasa([(a, "11 98888-7777")], null).Should().BeNull();
+        OrderLinker.ClienteQueCasa([(a, "+55 11 98888-7777")], "11988887777").Should().Be(a);
+        OrderLinker.ClienteQueCasa([(a, "(11) 8888-7777")], "11988887777").Should().Be(a, "sem o nono dígito é o mesmo celular");
+        OrderLinker.ClienteQueCasa([(a, "+55 11 98888-7777"), (b, "011 988887777")], "11988887777").Should().BeNull();
         OrderLinker.ClienteQueCasa([(a, "11977776666")], "11988887777").Should().BeNull();
         OrderLinker.ClienteQueCasa([(a, "11988887777"), (b, "(11)98888-7777")], "11988887777").Should().BeNull();
     }
