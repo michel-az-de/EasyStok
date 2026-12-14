@@ -49,11 +49,16 @@ public sealed class ResetarSenhaPorCodigoUseCase(
         if (!SegredosDeAcesso.CodigoConfere(token.Id, command.Codigo, token.TokenHash))
             throw Recusa("codigo errado", usuario.Id);
 
-        if (!await resetTokenRepository.ConsumirAsync(token.Id, agora))
-            throw Recusa("codigo ja consumido", usuario.Id);
+        // Mesma transação do link (#3761): falha ao concluir devolve o código junto com o rollback.
+        await unitOfWork.ExecuteInTransactionSemRetryAsync(async _ =>
+        {
+            if (!await resetTokenRepository.ConsumirAsync(token.Id, agora))
+                throw Recusa("codigo ja consumido", usuario.Id);
 
-        await concluidor.ConcluirAsync(usuario, command.NovaSenha, "reset-password-code", command.Ip, command.UserAgent);
-        await unitOfWork.CommitAsync();
+            await concluidor.ConcluirAsync(usuario, command.NovaSenha, "reset-password-code", command.Ip, command.UserAgent);
+            await unitOfWork.CommitAsync();
+            return true;
+        });
 
         return new ResetarSenhaResult(true);
     }

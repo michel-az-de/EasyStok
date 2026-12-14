@@ -157,7 +157,7 @@ assert.equal(fin.motivoContaInvalida({ ...formulario, centavos: 0 }), 'Informe o
 assert.equal(fin.motivoContaInvalida({ ...formulario, centavos: 2, quantidade: 3 }), 'Cada parcela precisa de pelo menos R$ 0,01.')
 assert.deepEqual(fin.mesFinanceiro('2026-10-27'), { inicio: '2026-10-01', fim: '2026-10-31' }, 'C4: relatório no mês inteiro')
 assert.deepEqual(fin.mesFinanceiro('2028-02-10'), { inicio: '2028-02-01', fim: '2028-02-29' })
-assert.equal(fin.diaMais('2026-12-31', 1), '2027-01-01')
+assert.equal((await import('../src/dominio/formato.js')).somarDiasIso('2026-12-31', 1), '2027-01-01')
 const tecnica = "Cannot write DateTime with Kind=Unspecified to PostgreSQL type 'timestamp with time zone', only UTC is supported."
 assert.doesNotMatch(fin.mensagemFinanceira(tecnica), /Cannot|Kind|PostgreSQL/, 'F4: texto do Npgsql não vai para a tela')
 assert.doesNotMatch(fin.mensagemFinanceira('System.InvalidOperationException: x'), /Exception/)

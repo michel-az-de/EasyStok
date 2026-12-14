@@ -44,8 +44,9 @@ const { rotaDaHash } = await import('../src/dominio/rota.js')
 
 // --- Domínio puro: grupos por dia e lugar do painel ---------------------------------------------------------
 {
-  const agora = new Date(2026, 10, 27, 15, 0).getTime()
-  const em = (dia, hora) => new Date(2026, 10, dia, hora, 0).toISOString()
+  // Dia de Brasília (UTC-3, sem horário de verão em novembro), não o do aparelho: o CI roda em UTC.
+  const agora = Date.parse('2026-11-27T15:00:00-03:00')
+  const em = (dia, hora) => new Date(`2026-11-${String(dia).padStart(2, '0')}T${String(hora).padStart(2, '0')}:00:00-03:00`).toISOString()
   const grupos = agruparAvisos([
     { id: 'a', createdAt: em(27, 14) }, { id: 'b', createdAt: em(27, 0) }, { id: 'c', createdAt: em(26, 23) },
     { id: 'd', createdAt: em(20, 9) }, { id: 'e', createdAt: null },

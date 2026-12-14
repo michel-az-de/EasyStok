@@ -1,6 +1,7 @@
 import { corpoDaPerda, estornarSaida, lancarPerda, obterPerdas, obterVencidos, resumoDePerdasDaApi, vencidoDaApi } from '../infra/api/producaoApi'
 import { criarChaveDeEnvio } from './chaveDeEnvio'
 import { moeda } from '../dominio/formato'
+import { lerCusto } from './insumos'
 
 // Perdas no modo API (M2.6, #1511). D-M2-02: o motivo vem da lista e "Outro" pede texto; acima de
 // R$ 50 o EasyStok devolve 403 e a tela avisa que é do Gerente (D-M2-06). Desfazer é o estorno de
@@ -65,7 +66,8 @@ export function mensagemDoVencido(v) {
   return `Perda por vencimento registrada: ${quanto}${deQue}${lote}.`
 }
 
-const numero = (texto) => (String(texto ?? '').trim() === '' ? NaN : Number(String(texto).replace(',', '.')))
+// A quantidade lê como o custo: "1.500" é mil e quinhentos, não 1,5 (console-gestao-1).
+const numero = (texto) => lerCusto(texto) ?? NaN
 
 // M1.4c (#1540): o saldo de prato com porções é de cada porção, então a perda diz de qual saiu.
 // A chave separa "ainda não escolheu" de "o que ficou sem porção" (estoque antigo).

@@ -256,6 +256,15 @@ public class Mensagem
     /// <summary>S57: tira do agendamento antes de enviar, para outro processo não pegar a mesma mensagem.</summary>
     public void ReservarReenvio() => ProximoReenvioEm = null;
 
+    /// <summary>#3765: prazo que a reserva dá ao reenvio; vencido sem desfecho, a fila retoma a mensagem.</summary>
+    public static readonly TimeSpan LeaseReenvio = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// #3765: a reserva do serviço de fundo. Em vez de zerar o agendamento, empurra-o por <see cref="LeaseReenvio"/>:
+    /// se o processo cair antes do envio, a mensagem não fica órfã. O desfecho do envio sobrescreve o lease.
+    /// </summary>
+    public void ReservarReenvioComLease(DateTime agora) => ProximoReenvioEm = Utc(agora) + LeaseReenvio;
+
     /// <summary>S57: o reenvio saiu. Saída de <see cref="StatusMensagem.Falhou"/> para texto reenviável.</summary>
     public void RegistrarReenviada(string externoId)
     {

@@ -2,7 +2,7 @@
 // do KDS (S19, com endereço e aprovação da S12/S14) e viagens da S44. Nada de
 // rede aqui; quem busca é `infra/api/entregasApi.js`.
 import { faixaDeHorarios, minutosDoDia } from './entrega'
-import { dataIsoNoFuso, horaCurta, lerReais, moeda, textoDosCentavos } from './formato'
+import { dataIsoNoFuso, horaCurta, lerReais, moeda, soDigitos, textoDosCentavos } from './formato'
 import { normalizarBusca } from './respostas'
 
 // Status que a gaveta pede ao KDS: aprovação manual, pronto e em rota.
@@ -114,7 +114,6 @@ export function motivoDeSaida(viagem) {
 const hora = (h) => (h.length === 5 ? `${h}:00` : h)
 // Distância (km) e fator de rota. Reais NÃO passam por aqui: todo valor em dinheiro lê por `lerReais`.
 const numero = (v) => Number(String(v).replace(',', '.'))
-const digitos = (v) => String(v ?? '').replace(/\D/g, '')
 
 // S45: corpos no formato dos inputs da API (`JanelaEntregaInput`, `FreteZonaInput`, `BloqueioEntregaInput`).
 export const corpoJanela = (f) => ({
@@ -132,8 +131,8 @@ export function corpoZona(f) {
     valor: lerReais(f.valor) / 100,
     tempoEstimadoMinutos: Number(f.tempoEstimadoMinutos),
     ordem: Number(f.ordem),
-    cepInicio: porCep ? digitos(f.cepInicio) : null,
-    cepFim: porCep ? digitos(f.cepFim) : null,
+    cepInicio: porCep ? soDigitos(f.cepInicio) : null,
+    cepFim: porCep ? soDigitos(f.cepFim) : null,
     bairros: porCep ? null : f.bairros.split(',').map((b) => b.trim()).filter(Boolean),
   }
 }
@@ -216,8 +215,8 @@ export const camposDaZona = (z) => ({
 export function avisoDeSobreposicao(f, zonas, propria = null) {
   const outras = (zonas ?? []).filter((z) => z.id !== propria && z.ativa)
   if (f.cobertura === 'cep') {
-    const ini = Number(digitos(f.cepInicio))
-    const fim = Number(digitos(f.cepFim))
+    const ini = Number(soDigitos(f.cepInicio))
+    const fim = Number(soDigitos(f.cepFim))
     if (!ini || !fim) return null
     const z = outras.find((o) => o.cepInicio && Number(o.cepInicio) <= fim && ini <= Number(o.cepFim))
     return z ? `Esta faixa cruza com a zona ${z.label}. Vale a de menor ordem.` : null
@@ -256,7 +255,7 @@ export function formularioDoFreteRaio(config) {
 
 // As mesmas regras do `ConfigurarFreteRaioUseCase`, ditas antes de chamar a API.
 export function erroDoFormularioFreteRaio(f, cozinhaGravada) {
-  const cep = digitos(f.cep)
+  const cep = soDigitos(f.cep)
   if (!cep && !preenchido(f.numero)) {
     if (!cozinhaGravada) return 'Informe o CEP e o número da cozinha.'
   } else {
@@ -283,7 +282,7 @@ export function erroDoFormularioFreteRaio(f, cozinhaGravada) {
 }
 
 export const corpoFreteRaio = (f) => ({
-  cep: digitos(f.cep) || null,
+  cep: soDigitos(f.cep) || null,
   numero: String(f.numero ?? '').trim() || null,
   raioMaxMetros: emMetros(f.raioKm),
   faixaGratisMetros: emMetros(f.gratisKm),
@@ -333,7 +332,7 @@ export function estadoDoDesconto(c, hoje = dataIsoNoFuso(Date.now())) {
   return { situacao: 'ligado', texto: `Ligado: ${pct}% até ${dataBr(ate)}` }
 }
 
-export const corpoTesteDeFrete = (f) => ({ cep: digitos(f.cep), numero: String(f.numero ?? '').trim() })
+export const corpoTesteDeFrete = (f) => ({ cep: soDigitos(f.cep), numero: String(f.numero ?? '').trim() })
 
 const emKm = (metros) =>
   `${(metros / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`

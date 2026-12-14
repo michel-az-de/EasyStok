@@ -1,4 +1,5 @@
 using System.Text.Json;
+using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Security;
@@ -82,13 +83,14 @@ public sealed class LembretesPedidoAgendadoTick(
             .ToListAsync(ct);
     }
 
+    /// <summary>O dia local (Brasilia) de <paramref name="agoraUtc"/> já é o da entrega.</summary>
+    public static bool ChegouODiaDaEntrega(DateTime agoraUtc, DateTime entregaUtc) =>
+        HorarioBrasil.ConverterParaBrasilia(agoraUtc).Date >= HorarioBrasil.ConverterParaBrasilia(entregaUtc).Date;
+
     private async Task ProcessarAgendamentoAsync(AgendamentoSnapshot snap, DateTime agora, CancellationToken ct)
     {
-        // Lembrete "no dia": dispara 24h antes do horario agendado. Janela
-        // ampla cobre fuso BR (UTC-3) sem precisar saber TZ da empresa —
-        // pedido pra 19h BR (22h UTC) ja entra no radar a partir das 22h UTC
-        // do dia anterior, que cobre todo o expediente do dia local.
-        var diaVencido = snap.NotificadoDiaEm is null && agora >= snap.ScheduledDeliveryAt.AddHours(-24);
+        // Lembrete "no dia" (#3765): só a partir da meia-noite de Brasilia do dia da entrega.
+        var diaVencido = snap.NotificadoDiaEm is null && ChegouODiaDaEntrega(agora, snap.ScheduledDeliveryAt);
         var umaHoraVencido = snap.Notificado1hEm is null && agora >= snap.ScheduledDeliveryAt.AddHours(-1);
         var dezMinutosVencido = snap.Notificado10minEm is null && agora >= snap.ScheduledDeliveryAt.AddMinutes(-10);
         if (!diaVencido && !umaHoraVencido && !dezMinutosVencido) return;

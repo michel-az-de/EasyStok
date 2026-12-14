@@ -1,6 +1,7 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Infra.Postgre.Data;
+using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.ValueObjects;
@@ -234,25 +235,69 @@ namespace EasyStock.Infra.Postgre.Repositories
                 vendas.Select(v => new VendaDoPedido(v.Id, v.DataVenda, v.FormaPagamentoPrincipal)).ToList());
             var bruto = vendas.Sum(v => ValorNoCaixa(v.ValorTotal == null ? 0m : v.ValorTotal.Valor, recebidoFora.GetValueOrDefault(v.Id)));
 
-            var estornados = await SaidasDeVendaEstornadasNoIntervalo(empresaId, iniUtc, fimUtc, lojaId)
-                .Select(m => m.ValorTotal).ToListAsync();
-            var estornado = estornados.Sum(v => v == null ? 0m : v.Valor);
+            var estornado = (await AbatimentosDoCaixaAsync(empresaId, iniUtc, fimUtc, lojaId)).Sum(e => e.Valor);
 
             return bruto - estornado;
         }
 
         // Estorno de saida devolve o dinheiro no dia do estorno (fluxo de caixa): abate das vendas
-        // estornadas dentro da janela, independentemente do dia em que a venda foi feita. Base unica
-        // do total (GetTotalVendasNoIntervaloAsync) e das linhas (GetVendasEstornadasNoIntervaloAsync).
+        // estornadas dentro da janela, independentemente do dia em que a venda foi feita. A saida de venda
+        // cancelada estornada junto ou depois do cancelamento sai da conta: quem abate e a propria venda.
         private IQueryable<MovimentacaoEstoque> SaidasDeVendaEstornadasNoIntervalo(Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId)
         {
             var qe = db.MovimentacoesEstoque.AsNoTracking()
                 .Where(m => m.EmpresaId == empresaId && m.VendaId != null
                             && m.Tipo == TipoMovimentacaoEstoque.Saida && m.Natureza == NaturezaMovimentacaoEstoque.Venda
-                            && m.EstornadaEm != null && m.EstornadaEm >= iniUtc && m.EstornadaEm < fimUtc);
+                            && m.EstornadaEm != null && m.EstornadaEm >= iniUtc && m.EstornadaEm < fimUtc
+                            && !db.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null && m.EstornadaEm >= v.CanceladaEm));
             if (lojaId.HasValue)
                 qe = qe.Where(m => db.Vendas.Any(v => v.Id == m.VendaId && v.LojaId == lojaId));
             return qe;
+        }
+
+        // pwa-mobile-1: base unica do total (GetTotalVendasNoIntervaloAsync) e das linhas (GetVendasEstornadasNoIntervaloAsync).
+        // Estorno de saida abate no dia do estorno. A venda cancelada abate no dia do cancelamento o que pos no caixa
+        // (ValorNoCaixa) menos o que as saidas dela, estornadas antes do cancelamento, ja abateram: abate uma vez so,
+        // com ou sem saida de estoque, e nenhum dia anterior muda.
+        private async Task<List<VendaEstornadaCaixa>> AbatimentosDoCaixaAsync(Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId)
+        {
+            var estornos = await SaidasDeVendaEstornadasNoIntervalo(empresaId, iniUtc, fimUtc, lojaId)
+                .Join(db.Vendas.AsNoTracking(), m => m.VendaId, v => (Guid?)v.Id, (m, v) => new
+                {
+                    VendaId = v.Id,
+                    EstornadaEm = m.EstornadaEm!.Value,
+                    m.ValorTotal,
+                    Forma = v.FormaPagamentoPrincipal,
+                })
+                .ToListAsync();
+            var abatimentos = estornos
+                .Select(e => new VendaEstornadaCaixa(e.VendaId, e.EstornadaEm, e.ValorTotal == null ? 0m : e.ValorTotal.Valor, e.Forma))
+                .ToList();
+
+            var qc = db.Vendas.AsNoTracking()
+                .Where(v => v.EmpresaId == empresaId && v.Natureza == NaturezaMovimentacaoEstoque.Venda
+                            && v.CanceladaEm != null && v.CanceladaEm >= iniUtc && v.CanceladaEm < fimUtc);
+            if (lojaId.HasValue) qc = qc.Where(v => v.LojaId == lojaId);
+            var canceladas = await qc.Select(v => new { v.Id, v.DataVenda, v.FormaPagamentoPrincipal, v.ValorTotal, CanceladaEm = v.CanceladaEm!.Value }).ToListAsync();
+            if (canceladas.Count == 0) return abatimentos;
+
+            var recebidoFora = await RecebidoForaDaVendaPorVendaAsync(empresaId,
+                canceladas.Select(v => new VendaDoPedido(v.Id, v.DataVenda, v.FormaPagamentoPrincipal)).ToList());
+            var ids = canceladas.Select(v => v.Id).ToList();
+            var jaEstornadas = await db.MovimentacoesEstoque.AsNoTracking()
+                .Where(m => m.EmpresaId == empresaId && m.VendaId != null && ids.Contains(m.VendaId.Value)
+                            && m.Tipo == TipoMovimentacaoEstoque.Saida && m.Natureza == NaturezaMovimentacaoEstoque.Venda
+                            && m.EstornadaEm != null)
+                .Select(m => new { VendaId = m.VendaId!.Value, EstornadaEm = m.EstornadaEm!.Value, m.ValorTotal })
+                .ToListAsync();
+            foreach (var venda in canceladas)
+            {
+                var antes = jaEstornadas.Where(m => m.VendaId == venda.Id && m.EstornadaEm < venda.CanceladaEm)
+                    .Sum(m => m.ValorTotal == null ? 0m : m.ValorTotal.Valor);
+                var resto = Math.Max(0m, ValorNoCaixa(venda.ValorTotal?.Valor ?? 0m, recebidoFora.GetValueOrDefault(venda.Id)) - antes);
+                if (resto > 0m) abatimentos.Add(new VendaEstornadaCaixa(venda.Id, venda.CanceladaEm, resto, venda.FormaPagamentoPrincipal, Cancelada: true));
+            }
+            return abatimentos;
         }
 
         public Task<decimal> GetTotalPagamentosPedidosDoDiaAsync(Guid empresaId, DateOnly data, Guid? lojaId = null)
@@ -319,20 +364,44 @@ namespace EasyStock.Infra.Postgre.Repositories
 
         private sealed record VendaDoPedido(Guid Id, DateTime DataVenda, string? Forma);
 
+        // Reentrega (#3754): o pedido entregue, cancelado e entregue de novo ganha uma Venda nova V, mas Pedido.VendaId
+        // segue na Venda cancelada W e e so por ele que o recebimento se liga a venda. V herda o recebido fora de W
+        // (contra a data e a forma de W), senao entraria cheia e o sinal contaria duas vezes. W nunca muda, entao nao ha cadeia.
+        private async Task<Dictionary<Guid, VendaDoPedido>> VendaCanceladaDeOrigemAsync(
+            Guid empresaId, IReadOnlyList<Guid> vendaIds)
+        {
+            var ligacoes = await db.Set<Order>().AsNoTracking()
+                .Where(o => o.EmpresaId == empresaId && o.ErpVendaId != null && o.ErpPedidoId != null
+                            && vendaIds.Contains(o.ErpVendaId.Value))
+                .Join(db.Pedidos.AsNoTracking(), o => o.ErpPedidoId, p => (Guid?)p.Id, (o, p) => new { Nova = o.ErpVendaId!.Value, Antiga = p.VendaId, p.EmpresaId })
+                .Where(x => x.EmpresaId == empresaId && x.Antiga != null && x.Antiga != x.Nova)
+                .Join(db.Vendas.AsNoTracking(), x => x.Antiga, v => (Guid?)v.Id,
+                      (x, v) => new { x.Nova, v.Id, v.DataVenda, v.FormaPagamentoPrincipal, v.EmpresaId, v.CanceladaEm })
+                .Where(x => x.EmpresaId == empresaId && x.CanceladaEm != null)
+                .ToListAsync();
+            return ligacoes.GroupBy(x => x.Nova)
+                .ToDictionary(g => g.Key, g => { var x = g.First(); return new VendaDoPedido(x.Id, x.DataVenda, x.FormaPagamentoPrincipal); });
+        }
+
         private async Task<Dictionary<Guid, decimal>> RecebidoForaDaVendaPorVendaAsync(
             Guid empresaId, IReadOnlyList<VendaDoPedido> vendas)
         {
             if (vendas.Count == 0) return [];
-            var ids = vendas.Select(v => v.Id).ToList();
+            var origem = await VendaCanceladaDeOrigemAsync(empresaId, vendas.Select(v => v.Id).ToList());
+            var efetiva = vendas.ToDictionary(v => v.Id, v => origem.GetValueOrDefault(v.Id) ?? v);
+            var porEfetiva = efetiva.Values.DistinctBy(v => v.Id).ToDictionary(v => v.Id);
+            var ids = porEfetiva.Keys.ToList();
             var recebimentos = await PagamentosQueContam(empresaId, null)
                 .Where(x => x.Pedido.VendaId != null && ids.Contains(x.Pedido.VendaId.Value))
                 .Select(x => new { VendaId = x.Pedido.VendaId!.Value, x.Pagamento.PagoEm, x.Pagamento.Metodo, x.Pagamento.Valor })
                 .ToListAsync();
-            var venda = vendas.ToDictionary(v => v.Id);
-            return recebimentos
-                .Where(r => !RepresentadoPelaVenda(r.PagoEm, r.Metodo, venda[r.VendaId].DataVenda, venda[r.VendaId].Forma))
+            var somaPorEfetiva = recebimentos
+                .Where(r => !RepresentadoPelaVenda(r.PagoEm, r.Metodo, porEfetiva[r.VendaId].DataVenda, porEfetiva[r.VendaId].Forma))
                 .GroupBy(r => r.VendaId)
                 .ToDictionary(g => g.Key, g => g.Sum(r => r.Valor));
+            return efetiva
+                .Where(e => somaPorEfetiva.ContainsKey(e.Value.Id))
+                .ToDictionary(e => e.Key, e => somaPorEfetiva[e.Value.Id]);
         }
 
         // ── Linhas para a lista "Movimentos do dia" (BUG-5) ───────────
@@ -387,20 +456,11 @@ namespace EasyStock.Infra.Postgre.Repositories
         // bater com o total (que ja desconta o estorno).
         public async Task<IReadOnlyList<VendaEstornadaCaixa>> GetVendasEstornadasNoIntervaloAsync(Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId = null)
         {
-            var saidas = await SaidasDeVendaEstornadasNoIntervalo(empresaId, iniUtc, fimUtc, lojaId)
-                .Join(db.Vendas.AsNoTracking(), m => m.VendaId, v => (Guid?)v.Id, (m, v) => new
-                {
-                    VendaId = v.Id,
-                    EstornadaEm = m.EstornadaEm!.Value,
-                    m.ValorTotal,
-                    Forma = v.FormaPagamentoPrincipal,
-                })
-                .ToListAsync();
+            var abatimentos = await AbatimentosDoCaixaAsync(empresaId, iniUtc, fimUtc, lojaId);
 
-            return saidas
+            return abatimentos
                 .GroupBy(s => s.VendaId)
-                .Select(g => new VendaEstornadaCaixa(
-                    g.Key, g.Min(s => s.EstornadaEm), g.Sum(s => s.ValorTotal == null ? 0m : s.ValorTotal.Valor), g.First().Forma))
+                .Select(g => new VendaEstornadaCaixa(g.Key, g.Min(s => s.EstornadaEm), g.Sum(s => s.Valor), g.First().FormaPagamento, g.Any(s => s.Cancelada)))
                 .OrderBy(e => e.EstornadaEm)
                 .ToList();
         }

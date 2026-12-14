@@ -26,7 +26,7 @@ public sealed class AcoesNaMensagemUseCase(
         {
             var (conversa, mensagem) = await CarregarAsync(cmd.EmpresaId, cmd.ConversaId, cmd.MensagemId, ct);
             var emoji = mensagem.ValidarReacao(cmd.Emoji);
-            await NoCanalAsync(conversa, acoes => acoes.ReagirAsync(conversa.ContatoIdExterno, mensagem.ExternoId!, emoji, ct));
+            await NoCanalAsync(conversa, acoes => acoes.ReagirAsync(conversa.ContatoIdExterno, mensagem.ExternoId!, emoji, ct), ct);
             mensagem.Reagir(emoji);
             await unitOfWork.CommitAsync();
             return MensagemAtendimentoResult.De(mensagem);
@@ -38,7 +38,7 @@ public sealed class AcoesNaMensagemUseCase(
             var (conversa, mensagem) = await CarregarAsync(cmd.EmpresaId, cmd.ConversaId, cmd.MensagemId, ct);
             var agora = relogio.GetUtcNow().UtcDateTime;
             mensagem.ValidarApagarParaTodos(agora);
-            await NoCanalAsync(conversa, acoes => acoes.ApagarParaTodosAsync(conversa.ContatoIdExterno, mensagem.ExternoId!, ct));
+            await NoCanalAsync(conversa, acoes => acoes.ApagarParaTodosAsync(conversa.ContatoIdExterno, mensagem.ExternoId!, ct), ct);
             mensagem.ApagarParaTodos(cmd.UsuarioId, agora);
             await unitOfWork.CommitAsync();
             return MensagemAtendimentoResult.De(mensagem);
@@ -54,7 +54,7 @@ public sealed class AcoesNaMensagemUseCase(
         return (conversa, mensagem);
     }
 
-    private async Task NoCanalAsync(Conversa conversa, Func<ICanalComAcoesNaMensagem, Task> acao)
+    private async Task NoCanalAsync(Conversa conversa, Func<ICanalComAcoesNaMensagem, Task> acao, CancellationToken ct)
     {
         if (resolvedorCanal.Obter(conversa.Canal) is not ICanalComAcoesNaMensagem acoes)
             throw new AcaoNaoSuportadaWhatsAppException("Este canal não reage nem apaga mensagens.");
@@ -67,6 +67,12 @@ public sealed class AcoesNaMensagemUseCase(
             throw new ForaDaJanelaAtendimentoException("Fora da janela de 24 h do WhatsApp.", ex);
         }
         catch (WhatsAppCloudException ex)
+        {
+            throw new FalhaEnvioCanalException(ex.Message, ex);
+        }
+        // #3765: timeout e queda de rede da ponte também são falha do canal; cancelar o próprio pedido não é.
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException
+            || ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
             throw new FalhaEnvioCanalException(ex.Message, ex);
         }

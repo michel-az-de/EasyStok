@@ -7,6 +7,7 @@ using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Lookup;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.CancelarPedido;
+using EasyStock.Application.UseCases.ObterCaixaDia;
 using EasyStock.Application.UseCases.RegistrarEntradaEstoque;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
@@ -471,6 +472,86 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         (await StatusDoPedido(s)).Should().Be("preparando", "o primeiro passo valeu; o segundo falhou na baixa");
         (await StatusDoPedido(s with { PedidoId = seguinteId })).Should().Be("preparando", "o pedido seguinte segue o seu caminho");
         (await Saldo(s)).Should().Be(10m, "a baixa que falhou no meio não vai ao banco com o pedido seguinte");
+    }
+
+    // pwa-mobile-1 (#3754): o fluxo real do console, com frete e desconto: as saídas do pedido ficam sem VendaId e sem
+    // valor forçado. Só o cancelamento da Venda abate o caixa; a regra antiga (abate pelas saídas estornadas) abatia zero.
+    [SkippableFact]
+    public async Task PedidoDoConsoleComFreteEDesconto_CanceladoPeloAparelho_AbateOValorDaVendaUmaVez()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var pedido = await db.Pedidos.SingleAsync(p => p.Id == s.PedidoId);
+            db.Set<PedidoItem>().Add(new PedidoItem
+            {
+                Id = Guid.NewGuid(), PedidoId = pedido.Id, Nome = $"{PedidoItem.PrefixoDoFrete}Centro", Quantidade = 1m,
+                PrecoUnitario = 8m, Subtotal = 8m, CriadoEm = DateTime.UtcNow
+            });
+            pedido.AplicarDescontoPrimeiroPedido(60m, 10m, "primeiro");
+            await db.SaveChangesAsync();
+        }
+        await using var provider = BuildProductionProvider();
+        await AbastecerAsync(provider, s, 10m);
+
+        await EcoarDoAparelho(provider, s, "entregue");
+        var hoje = HorarioBrasil.DataOperacional(DateTime.UtcNow);
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(60m, "a Venda leva só os pratos");
+        await using (var conferencia = fixture.CreateDbContext())
+        {
+            conferencia.SetMobileTenantContext(s.EmpresaId);
+            (await conferencia.Set<MovimentacaoEstoque>().Where(m => m.Natureza == NaturezaMovimentacaoEstoque.Venda).ToListAsync())
+                .Should().OnlyContain(m => m.VendaId == null, "no fluxo do console as saídas não são ligadas à Venda");
+        }
+
+        await EcoarDoAparelho(provider, s, "cancelado");
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m, "o cancelamento da Venda abate os R$ 60, mesmo sem saída ligada");
+
+        await EcoarDoAparelho(provider, s, "cancelado");
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m, "reenviar o cancelamento não abate de novo");
+    }
+
+    // pwa-mobile-1 (#3754): cancelado é terminal no ERP (PedidoStateMachine, Cancelado → vazio). O pedido do console entregue,
+    // cancelado e "entregue de novo" pelo aparelho é recusado pela esteira: não nasce Venda nova (o OrderLinker só cria Venda
+    // quando a esteira aceita), o caixa segue em zero e o estoque não baixa outra vez. A reentrega com Venda nova só existe
+    // para o pedido nascido no aparelho (MobileSaleSyncService).
+    [SkippableFact]
+    public async Task PedidoDoConsole_EntregueCanceladoEEntregueDeNovo_EsteiraRecusa_CaixaSegueEmZero()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using var provider = BuildProductionProvider();
+        await AbastecerAsync(provider, s, 10m);
+        var hoje = HorarioBrasil.DataOperacional(DateTime.UtcNow);
+
+        await EcoarDoAparelho(provider, s, "entregue");
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(60m);
+        await EcoarDoAparelho(provider, s, "cancelado");
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m);
+        (await Saldo(s)).Should().Be(10m);
+
+        await EcoarDoAparelho(provider, s, "entregue");
+
+        (await StatusDoPedido(s)).Should().Be("cancelado", "cancelado é terminal no ERP");
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m, "sem entrega aceita não há venda nova no caixa");
+        (await Saldo(s)).Should().Be(10m, "o estoque não baixa de novo");
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        (await db.Set<Venda>().Where(v => v.EmpresaId == s.EmpresaId).ToListAsync())
+            .Should().ContainSingle().Which.CanceladaEm.Should().NotBeNull();
+    }
+
+    private async Task<decimal> TotalVendasDoDia(ServiceProvider provider, Semente s, DateOnly dia)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(s.EmpresaId);
+        var caixa = await scope.ServiceProvider.GetRequiredService<ObterCaixaDiaUseCase>()
+            .ExecuteAsync(new ObterCaixaDiaQuery(s.EmpresaId, dia));
+        return caixa.TotalVendas;
     }
 
     private Task AbastecerAsync(ServiceProvider provider, Semente s, decimal quantidade) =>
