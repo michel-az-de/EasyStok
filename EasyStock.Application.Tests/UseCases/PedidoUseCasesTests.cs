@@ -451,7 +451,7 @@ public class PedidoUseCasesTests
                 .Should().ThrowAsync<UnauthorizedAccessException>();
             pedido.Status.Should().Be("aguardando");
             await _uow.DidNotReceive().CommitAsync();
-            await _vagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default!, default);
+            await _vagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default, default!, default);
         }
         await _pedidoRepo.Received(1).TravarAsync(pedido.EmpresaId, pedido.Id, Arg.Any<CancellationToken>());
     }
@@ -527,7 +527,7 @@ public class PedidoUseCasesTests
 
         await CancelarUC().ExecuteAsync(new CancelarPedidoCommand(empresaId, pedido.Id, Motivo: "cliente desistiu"));
 
-        await _vagaRepo.Received(1).LiberarPorPedidoAsync(pedido.Id,
+        await _vagaRepo.Received(1).LiberarPorPedidoAsync(Arg.Any<Guid>(), pedido.Id,
             Arg.Is<string>(m => m.Contains("cliente desistiu")), Arg.Any<CancellationToken>());
         await _uow.Received(1).CommitAsync();
     }

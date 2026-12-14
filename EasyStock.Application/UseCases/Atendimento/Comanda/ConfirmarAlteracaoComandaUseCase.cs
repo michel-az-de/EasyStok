@@ -111,7 +111,7 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             var devolucao = Math.Max(0, saldoAnterior.Alocado - novoTotal);
             // E10: data ou janela nova escolhida pelo link. Não se aprova sozinha: a equipe confere, e a troca segue a regra
             // de vaga depois do commit (TrocarJanelaPedidoUseCase).
-            var vagaAtual = (await vagas.GetByPedidoIdsAsync([pedido.Id], t)).GetValueOrDefault(pedido.Id).Vaga;
+            var vagaAtual = (await vagas.GetByPedidoIdsAsync(pedido.EmpresaId, [pedido.Id], t)).GetValueOrDefault(pedido.Id).Vaga;
             var novaJanela = vagaAtual is { LiberadoEm: null }
                 ? dados.DataPedidaPeloCliente(vagaAtual.JanelaEntregaId, vagaAtual.DataEntrega)
                 : dados.DataPedidaPeloCliente(null, null);

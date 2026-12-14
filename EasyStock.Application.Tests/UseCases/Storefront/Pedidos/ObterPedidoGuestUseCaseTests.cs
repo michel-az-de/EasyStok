@@ -52,7 +52,7 @@ public class ObterPedidoGuestUseCaseTests
                 new Dictionary<Guid, PedidoAvaliacao>()));
 
         var vagaRepo = Substitute.For<IVagaOcupadaRepository>();
-        vagaRepo.GetByPedidoIdsAsync(
+        vagaRepo.GetByPedidoIdsAsync(Arg.Any<Guid>(), 
                 Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<Guid, (VagaOcupada, JanelaEntrega)>>(
                 new Dictionary<Guid, (VagaOcupada, JanelaEntrega)>()));

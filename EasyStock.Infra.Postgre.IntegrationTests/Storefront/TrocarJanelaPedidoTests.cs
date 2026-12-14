@@ -50,7 +50,7 @@ public sealed class TrocarJanelaPedidoTests(PostgreSqlDatabaseFixture fixture)
         historico.Should().ContainSingle(v => v.LiberadoEm == null && v.JanelaEntregaId == c.Nova.Id);
         historico.Should().ContainSingle(v => v.LiberadoEm != null && v.MotivoLiberacao == "reagendado");
         (await db.Set<PedidoEvento>().CountAsync(e => e.PedidoId == pedido.Id && e.Tipo == "agendamento_alterado")).Should().Be(1);
-        var principal = await scope.ServiceProvider.GetRequiredService<IVagaOcupadaRepository>().GetByPedidoIdsAsync([pedido.Id]);
+        var principal = await scope.ServiceProvider.GetRequiredService<IVagaOcupadaRepository>().GetByPedidoIdsAsync(c.Empresa, [pedido.Id]);
         principal[pedido.Id].Vaga.JanelaEntregaId.Should().Be(c.Nova.Id);
         var kds = scope.ServiceProvider.GetRequiredService<IKdsPedidoQueries>();
         (await kds.ListarAsync(c.Empresa, ["aguardando"], c.DataAntiga, c.DataAntiga)).Should().NotContain(p => p.Id == pedido.Id);

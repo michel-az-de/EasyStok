@@ -60,7 +60,7 @@ public sealed class ObterPedidoClienteUseCase(
 
         // ── Lookups de avaliação + vaga/janela (reuso do mapper do list) ──
         var avaliacoes = await avaliacaoRepository.GetByPedidoIdsAsync(new[] { pedido.Id }, ct);
-        var vagas = await vagaOcupadaRepository.GetByPedidoIdsAsync(new[] { pedido.Id }, ct);
+        var vagas = await vagaOcupadaRepository.GetByPedidoIdsAsync(storefront.EmpresaId, new[] { pedido.Id }, ct);
 
         avaliacoes.TryGetValue(pedido.Id, out var avaliacao);
         vagas.TryGetValue(pedido.Id, out var vagaInfo);

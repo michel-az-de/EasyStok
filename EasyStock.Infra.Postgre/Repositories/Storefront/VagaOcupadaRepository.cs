@@ -1,4 +1,4 @@
-﻿using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Domain.Entities.Storefront;
 using EasyStock.Domain.Exceptions.Storefront;
 using EasyStock.Domain.Sales;
@@ -31,7 +31,19 @@ public sealed class VagaOcupadaRepository(EasyStockDbContext db) : IVagaOcupadaR
         db.VagasOcupadas
             .IgnoreQueryFilters()
             .Where(v => v.LiberadoEm == null
-                && !db.Pedidos.IgnoreQueryFilters().Any(p => p.Id == v.PedidoId && p.Status == StatusPedidoMapper.Entregue));
+                && db.Pedidos.IgnoreQueryFilters().Any(p => p.Id == v.PedidoId
+                    && p.Status != StatusPedidoMapper.Entregue
+                    && db.JanelasEntrega.IgnoreQueryFilters().Any(j => j.Id == v.JanelaEntregaId
+                        && db.Storefronts.IgnoreQueryFilters().Any(s => s.Id == j.StorefrontId && s.EmpresaId == p.EmpresaId))));
+
+    /// <summary>Vagas dos pedidos da empresa. A empresa vem de quem chama; vazia é erro, não "sem vagas".</summary>
+    private IQueryable<VagaOcupada> VagasDaEmpresa(Guid empresaId)
+    {
+        if (empresaId == Guid.Empty)
+            throw new ArgumentException("A empresa do pedido é obrigatória para consultar a vaga.", nameof(empresaId));
+        return db.VagasOcupadas.IgnoreQueryFilters()
+            .Where(v => db.Pedidos.IgnoreQueryFilters().Any(p => p.Id == v.PedidoId && p.EmpresaId == empresaId));
+    }
 
     public Task<VagaOcupada?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         db.VagasOcupadas.IgnoreQueryFilters().FirstOrDefaultAsync(v => v.Id == id, ct);
@@ -116,10 +128,9 @@ public sealed class VagaOcupadaRepository(EasyStockDbContext db) : IVagaOcupadaR
         }
     }
 
-    public async Task<bool> LiberarPorPedidoAsync(Guid pedidoId, string motivo, CancellationToken ct = default)
+    public async Task<bool> LiberarPorPedidoAsync(Guid empresaId, Guid pedidoId, string motivo, CancellationToken ct = default)
     {
-        var vaga = await db.VagasOcupadas
-            .IgnoreQueryFilters()
+        var vaga = await VagasDaEmpresa(empresaId)
             .FirstOrDefaultAsync(v => v.PedidoId == pedidoId && v.LiberadoEm == null, ct);
 
         if (vaga is null) return false;
@@ -128,9 +139,9 @@ public sealed class VagaOcupadaRepository(EasyStockDbContext db) : IVagaOcupadaR
         return true;
     }
 
-    public async Task<bool> ReativarPorPedidoAsync(Guid pedidoId, string motivoLiberacao, CancellationToken ct = default)
+    public async Task<bool> ReativarPorPedidoAsync(Guid empresaId, Guid pedidoId, string motivoLiberacao, CancellationToken ct = default)
     {
-        var doPedido = db.VagasOcupadas.IgnoreQueryFilters().Where(v => v.PedidoId == pedidoId);
+        var doPedido = VagasDaEmpresa(empresaId).Where(v => v.PedidoId == pedidoId);
         if (await doPedido.AnyAsync(v => v.LiberadoEm == null, ct)) return false;
 
         var vaga = await doPedido
@@ -168,6 +179,7 @@ public sealed class VagaOcupadaRepository(EasyStockDbContext db) : IVagaOcupadaR
     }
 
     public async Task<IReadOnlyDictionary<Guid, (VagaOcupada Vaga, JanelaEntrega Janela)>> GetByPedidoIdsAsync(
+        Guid empresaId,
         IReadOnlyCollection<Guid> pedidoIds,
         CancellationToken ct = default)
     {
@@ -178,9 +190,8 @@ public sealed class VagaOcupadaRepository(EasyStockDbContext db) : IVagaOcupadaR
 
         // Join na app pra evitar carregar JanelaEntrega via Include (sem navigation property
         // configurada no domínio). Anti-N+1: 2 queries (vagas + janelas), não 2×N.
-        var vagas = await db.VagasOcupadas
+        var vagas = await VagasDaEmpresa(empresaId)
             .AsNoTracking()
-            .IgnoreQueryFilters()
             .Where(v => ids.Contains(v.PedidoId))
             .OrderBy(v => v.LiberadoEm != null)
             .ThenByDescending(v => v.OcupadoEm)
