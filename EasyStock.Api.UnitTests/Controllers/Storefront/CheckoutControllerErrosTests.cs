@@ -57,6 +57,20 @@ public class CheckoutControllerErrosTests
         { new RegraDeDominioVioladaException("x"), 422 },
     };
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void HashDoConteudo_Ausente_NaoViraStringVazia(string? header)
+    {
+        // #3759 checkout-pedido-4: hash vazio casava com o de outro carrinho e devolvia o pedido do primeiro.
+        CheckoutController.HashDoConteudo(header).Should().BeNull();
+    }
+
+    [Fact]
+    public void HashDoConteudo_Informado_SegueComoVeio() =>
+        CheckoutController.HashDoConteudo("abc123").Should().Be("abc123");
+
     [Fact]
     public void CarrinhoAlterado_LevaOEnvelopeErrorEOProblemDetailsNoMesmoCorpo()
     {

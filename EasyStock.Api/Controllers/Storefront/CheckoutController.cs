@@ -81,7 +81,7 @@ public sealed class CheckoutController(
         {
             idempotencyKey = parsedKey;
 
-            contentHash = Request.Headers["X-Content-Hash"].ToString();
+            contentHash = HashDoConteudo(Request.Headers["X-Content-Hash"].ToString());
         }
 
         // ── Executar use case ─────────────────────────────────────────────
@@ -111,6 +111,9 @@ public sealed class CheckoutController(
             return resposta;
         }
     }
+
+    /// <summary>#3759: hash ausente ou em branco vale como "sem hash": string vazia casaria com o de outro carrinho.</summary>
+    public static string? HashDoConteudo(string? header) => string.IsNullOrWhiteSpace(header) ? null : header;
 
     /// <summary>
     /// Inicia checkout GUEST (sem login): reserva a vaga da janela, cria o pedido em
