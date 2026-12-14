@@ -16,6 +16,9 @@ namespace EasyStock.Domain.Entities
         public string? Observacoes { get; set; }
         public DateTime CriadoEm { get; set; }
 
+        /// <summary>Instante (UTC) em que a venda foi cancelada; null enquanto vale. O caixa abate a venda no dia deste instante.</summary>
+        public DateTime? CanceladaEm { get; private set; }
+
         // --- Colunas de relatório (PR-B) --- adicionadas para suportar relatório
         // vendas.por-periodo. Nullable: vendas legadas anteriores ao PR-B ficam NULL.
 
@@ -94,6 +97,14 @@ namespace EasyStock.Domain.Entities
             ItensVenda ??= new List<ItemVenda>();
             ItensVenda.Add(item);
             RecalcularValorTotal();
+        }
+
+        /// <summary>Marca a venda como cancelada. Idempotente: só a primeira chamada grava; devolve se gravou.</summary>
+        public bool Cancelar(DateTime agoraUtc)
+        {
+            if (CanceladaEm.HasValue) return false;
+            CanceladaEm = agoraUtc;
+            return true;
         }
 
         public void RecalcularValorTotal()

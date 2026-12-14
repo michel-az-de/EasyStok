@@ -24,6 +24,7 @@ public sealed class GetVendasHojeQuery(
         var vendasQuery = db.Vendas
             .AsNoTracking()
             .Where(v => v.EmpresaId == empresaId
+                     && v.CanceladaEm == null // #3754
                      && v.DataVenda >= hoje
                      && v.DataVenda < amanha);
 
@@ -49,6 +50,7 @@ public sealed class GetVendasHojeQuery(
             .AsNoTracking()
             .Where(i => i.Venda!.EmpresaId == empresaId
                      && i.Venda.DataVenda >= hoje
+                     && i.Venda.CanceladaEm == null // #3754
                      && i.Venda.DataVenda < amanha   // mesmo intervalo BRT
                      && (lojaId == null || i.Venda.LojaId == lojaId))
             .GroupBy(i => new { i.ProdutoId, Descricao = i.DescricaoSnapshot })

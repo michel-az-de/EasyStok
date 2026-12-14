@@ -1254,6 +1254,25 @@ public class CaixaUseCasesTests
         estorno.Hora.Should().Be(ini.AddHours(14));
     }
 
+    [Fact]
+    public async Task GetLinhasExtras_VendaCancelada_LeVendaCanceladaEEstornoDeSaidaSegueEstorno()
+    {
+        var empresaId = Guid.NewGuid();
+        var ini = DateTime.UtcNow.Date;
+        var fim = ini.AddDays(1);
+        _repo.GetVendasNoIntervaloAsync(empresaId, ini, fim, null).Returns(Array.Empty<Venda>());
+        _repo.GetVendasEstornadasNoIntervaloAsync(empresaId, ini, fim, null).Returns(new[]
+        {
+            new VendaEstornadaCaixa(Guid.NewGuid(), ini.AddHours(14), 60m, "dinheiro", Cancelada: true),
+            new VendaEstornadaCaixa(Guid.NewGuid(), ini.AddHours(15), 20m, "pix")
+        });
+
+        var linhas = await new CaixaSaldoCalculator(_repo).GetLinhasExtrasAsync(empresaId, ini, fim);
+
+        linhas.Single(l => l.Valor == -60m).Descricao.Should().Be("Venda cancelada");
+        linhas.Single(l => l.Valor == -20m).Descricao.Should().Be("Estorno de venda");
+    }
+
     private EstornarMovimentoCaixaUseCase NovoEstornar() => new(_repo, _uow,
         new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
         Substitute.For<ILogger<EstornarMovimentoCaixaUseCase>>());
