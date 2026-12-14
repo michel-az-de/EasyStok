@@ -73,7 +73,10 @@ public class RegistrarPagamentoPedidoUseCase(
         EfeitosQuitacao? efeito = null;
         PedidoMudouStatusOperacao? mudanca = null;
         (EasyStock.Domain.Entities.Pedido Pedido, PedidoPagamento Pagamento)? sinalManual = null;
-        var resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
+        PedidoResult? resultado;
+        try
+        {
+        resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
             if (!cmd.ConfirmadoPeloProvedor) await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, token);
             var pedido = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
@@ -185,6 +188,21 @@ public class RegistrarPagamentoPedidoUseCase(
             if (antesDoCommit is not null) await antesDoCommit(resposta, token);
             return resposta;
         }, ct);
+        }
+        // #3764 (banco-modelo-1): a mesma referencia no mesmo pedido entrou duas vezes (webhook repetido em paralelo).
+        // O indice unico barrou a segunda e a transacao abortou. Do provedor, devolve o pedido com o que a primeira
+        // gravou; digitado, a repeticao e pedido para revisar (400), nao erro de servidor.
+        catch (Exception ex) when (!string.IsNullOrEmpty(cmd.Referencia) && uow.EhViolacaoDeUnicidade(ex))
+        {
+            // Descartar e seguro: o GetForUpdateAsync serializa quem confirma o pagamento e a checagem jaPaga barra a
+            // repeticao antes de gravar, entao so a instancia que perdeu a corrida chega aqui, sem nada a preservar.
+            uow.DescartarAlteracoesPendentes();
+            var atual = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
+            if (atual is null || !atual.Pagamentos.Any(p => p.Referencia == cmd.Referencia)) throw;
+            if (!cmd.ConfirmadoPeloProvedor)
+                throw new UseCaseValidationException("Já existe pagamento com esta referência neste pedido. Revise a referência informada.");
+            return CriarPedidoUseCase.Map(atual);
+        }
         await quitacao.PublicarAsync(cmd.EmpresaId, efeito, ct, mudanca);
         if (sinalManual is { } sinal) await AvisarSinalManualAsync(sinal.Pedido, sinal.Pagamento, ct);
         return resultado;

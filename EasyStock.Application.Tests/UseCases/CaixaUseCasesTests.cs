@@ -626,6 +626,24 @@ public class CaixaUseCasesTests
         await _repo.DidNotReceive().AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
     }
 
+    [Fact]
+    public async Task RegistrarMovimento_MobileCorridaBarradaPeloUnico_DevolveOGravadoPelaPrimeira()
+    {
+        var empresaId = Guid.NewGuid();
+        var gravado = MovimentoCaixa.Criar(empresaId, "entrada", 30m);
+        // as duas leram "nao existe"; a segunda gravacao estoura o unico (23505) e a transacao aborta.
+        _uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<MovimentoCaixaResult>>>(), Arg.Any<CancellationToken>())
+            .Returns<Task<MovimentoCaixaResult>>(_ => throw new InvalidOperationException("23505"));
+        _uow.EhViolacaoDeUnicidade(Arg.Any<Exception>()).Returns(true);
+        _repo.GetMovimentoAtivoPorReferenciaAsync(empresaId, "mobile:c1", Arg.Any<CancellationToken>()).Returns(gravado);
+
+        var r = await UcRegistrar().ExecuteAsync(new RegistrarMovimentoCaixaCommand(empresaId, "entrada", 30m,
+            Origem: "mobile", Referencia: "mobile:c1"));
+
+        r.Id.Should().Be(gravado.Id);
+        _uow.Received(1).DescartarAlteracoesPendentes();
+    }
+
     [Theory]
     [InlineData("mobile", "mobile:c1")] // estornado: o repositório não devolve movimento ativo
     [InlineData("mobile", "outra:c1")]

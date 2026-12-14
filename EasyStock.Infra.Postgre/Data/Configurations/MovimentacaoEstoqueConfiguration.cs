@@ -59,10 +59,17 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
             // do check ExisteReferenciaAsync do ProcessarRecebimento. Restringir a Compra e
             // necessario (#822): a SAIDA cria 1 movimentacao POR LOTE consumido no FIFO, entao
             // vender 2 lotes do mesmo produto na mesma NF colidia no indice sem ser retry.
+            // #3764: a variacao tambem distingue a linha (duas variacoes do mesmo produto no mesmo documento sao
+            // entradas legitimas). NULL conta como distinto no unico, entao sao dois indices parciais: sem variacao
+            // (chave antiga) e com variacao (chave alargada). A repeticao da MESMA movimentacao segue barrada.
             builder.HasIndex(m => new { m.EmpresaId, m.ProdutoId, m.Natureza, m.DocumentoReferencia })
                 .IsUnique()
-                .HasFilter("\"DocumentoReferencia\" IS NOT NULL AND \"Natureza\" = 'Compra'")
+                .HasFilter("\"DocumentoReferencia\" IS NOT NULL AND \"Natureza\" = 'Compra' AND \"ProdutoVariacaoId\" IS NULL")
                 .HasDatabaseName("ux_mov_estoque_referencia");
+            builder.HasIndex(m => new { m.EmpresaId, m.ProdutoId, m.ProdutoVariacaoId, m.Natureza, m.DocumentoReferencia })
+                .IsUnique()
+                .HasFilter("\"DocumentoReferencia\" IS NOT NULL AND \"Natureza\" = 'Compra' AND \"ProdutoVariacaoId\" IS NOT NULL")
+                .HasDatabaseName("ux_mov_estoque_referencia_variacao");
         }
     }
 }
