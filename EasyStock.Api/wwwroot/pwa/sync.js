@@ -20,6 +20,7 @@
   const API_PREFIX = '/api/mobile';
   const DEVICE_ID_KEY = 'cdb-device-id';
   const QUEUE_KEY = 'cdb-sync-queue';
+  const MAX_LOTE_FLUSH = 100;
   const LAST_FULL_SYNC_KEY = 'cdb-last-sync';
   // #1474: cursor do pull separado do carimbo do flush. Antes o pull usava
   // cdb-last-sync (Date.now() do aparelho no fim de cada flush) como `since`:
@@ -980,8 +981,22 @@
   async function flush() {
     // F10-C-1: re-entry retorna a MESMA promise pendente. Sem race.
     if (flushPromise) return flushPromise;
-    flushPromise = _flushInner().finally(() => { flushPromise = null; });
+    flushPromise = _flushEmLotes().finally(() => { flushPromise = null; });
     return flushPromise;
+  }
+
+  // #3757 mobile-sync-9: o POST leva no maximo MAX_LOTE_FLUSH mutations. Fila grande num so POST
+  // estoura os 15 s, o servidor cancela o lote inteiro e a fila nunca esvazia. Repete enquanto
+  // o lote anterior foi aceito e a fila diminuiu (sem progresso, para: o proximo ciclo tenta).
+  async function _flushEmLotes() {
+    let resultado = await _flushInner();
+    while (resultado === 'ok') {
+      const antes = loadQueue().length;
+      if (antes === 0) break;
+      resultado = await _flushInner();
+      if (loadQueue().length >= antes) break;
+    }
+    return resultado;
   }
 
   async function _flushInner() {
@@ -1029,7 +1044,7 @@
         resp = await fetch(url, {
           method: 'POST',
           headers: baseHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ deviceId, operatorName, mutations: queue }),
+          body: JSON.stringify({ deviceId, operatorName, mutations: queue.slice(0, MAX_LOTE_FLUSH) }),
           signal: ctrl.signal
         });
       } finally {

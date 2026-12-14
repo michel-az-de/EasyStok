@@ -4551,31 +4551,18 @@ function clearTestData() {
   const todayEntries = (cashEntries || []).filter(e => isToday(e.createdAt));
   const total = todayOrders.length + todayBatches.length + todayEntries.length;
   if (!total) { showToast('Nenhum dado de hoje pra limpar'); return; }
-  if (!confirm(`🧪 Limpar dados de TESTE criados HOJE?\n\n- ${todayOrders.length} pedido(s)\n- ${todayBatches.length} lote(s)\n- ${todayEntries.length} lançamento(s)\n\nÚtil pra demo após testes. Irreversível.`)) return;
+  if (!confirm(`🧪 Limpar dados de TESTE criados HOJE?\n\n- ${todayOrders.length} pedido(s)\n- ${todayBatches.length} lote(s)\n- ${todayEntries.length} lançamento(s)\n\nSó some deste aparelho: o estoque e o que já foi enviado ao servidor não mudam. Irreversível.`)) return;
   if (!confirm('Tem certeza? Última chance — não há como desfazer.')) return;
-  // Reverte estoque dos batches removidos (efeito colateral igual a deleteBatch)
-  todayBatches.forEach(b => {
-    (b.items || []).forEach(it => {
-      const p = products.find(x => x.id === it.productId);
-      if (p) p.stock = Math.max(0, (p.stock || 0) - (Number(it.qty) || 0));
-    });
-  });
-  // Reverte estoque dos pedidos pronto/entregue de hoje
-  todayOrders.forEach(o => {
-    if (o.status === STATUS.PRONTO || o.status === STATUS.ENTREGUE) {
-      (o.items || []).forEach(it => {
-        const p = products.find(x => x.id === it.productId);
-        if (p) p.stock = (p.stock || 0) + (Number(it.qty) || 0);
-      });
-    }
-  });
+  // #3757 pwa-mobile-4: o estoque NAO e revertido. Pedidos, lotes e caixa saem so do aparelho
+  // (nao ha mutation de exclusao) e continuam no servidor; reverter o saldo geraria stock.delta
+  // e deixaria o servidor com a venda e com o saldo alterado.
   orders      = orders.filter(o => !isToday(o.createdAt));
   batches     = batches.filter(b => !isToday(b.createdAt));
   cashEntries = cashEntries.filter(e => !isToday(e.createdAt));
   persistAll();
   logAction({
     action: 'op.clear_tests', entityType: 'settings',
-    summary: `Limpou ${todayOrders.length} pedidos, ${todayBatches.length} lotes, ${todayEntries.length} lançamentos de hoje (estoque revertido)`
+    summary: `Limpou ${todayOrders.length} pedidos, ${todayBatches.length} lotes, ${todayEntries.length} lançamentos de hoje (so no aparelho, estoque mantido)`
   });
   renderHome();
   if (typeof renderHistoricoScreen === 'function') renderHistoricoScreen();
