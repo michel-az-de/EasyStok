@@ -12,10 +12,10 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// <summary>Consultas de analytics para dashboard e movimentações.</summary>
 internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, IDistributedCache? cache = null)
 {
-    // #3754: movimento de estoque de venda cancelada nao conta em receita nem em custo. A venda cancelada so pela
-    // marca legada em Observacoes (sem CanceladaEm) continua contando (sem backfill).
+    // #3754: saida estornada (o cancelamento no aparelho a carimba, sem VendaId) ou de venda cancelada nao conta em
+    // receita nem em custo. A venda cancelada so pela marca legada em Observacoes (sem CanceladaEm) continua (sem backfill).
     private Expression<Func<MovimentacaoEstoque, bool>> NaoEDeVendaCancelada =>
-        m => !dbContext.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null);
+        m => m.EstornadaEm == null && !dbContext.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -412,8 +412,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var custoQuery = dbContext.MovimentacoesEstoque.AsNoTracking()
             .Where(m => m.EmpresaId == empresaId &&
                 m.Tipo == TipoMovimentacaoEstoque.Entrada &&
-                m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
-            .Where(NaoEDeVendaCancelada); // #3754
+                m.Natureza != NaturezaMovimentacaoEstoque.Estorno && // #3754: estorno de venda nao e compra
+                m.DataMovimentacao >= de && m.DataMovimentacao <= ate);
         if (lojaId.HasValue)
             custoQuery = custoQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 

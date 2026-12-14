@@ -52,14 +52,18 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
             };
             if (cancelada) venda.Cancelar(agora);
             db.Vendas.Add(venda);
-            if (cancelada) db.MovimentacoesEstoque.Add(Movimento(empresaId, item.Id, produto.Id, venda.Id, TipoMovimentacaoEstoque.Entrada, 5m, agora)); // estorno do cancelamento
-            db.MovimentacoesEstoque.Add(new MovimentacaoEstoque
+            // Como o aparelho grava: a saida nasce sem VendaId; o cancelamento a carimba e gera o estorno (Entrada, Natureza Estorno).
+            var saida = new MovimentacaoEstoque
             {
-                Id = Guid.NewGuid(), EmpresaId = empresaId, VendaId = venda.Id, ItemEstoqueId = item.Id, ProdutoId = produto.Id,
+                Id = Guid.NewGuid(), EmpresaId = empresaId, VendaId = cancelada ? null : venda.Id, ItemEstoqueId = item.Id, ProdutoId = produto.Id,
                 Tipo = TipoMovimentacaoEstoque.Saida, Natureza = NaturezaMovimentacaoEstoque.Venda,
                 Quantidade = Quantidade.From(1), ValorUnitario = Dinheiro.FromDecimal(valor),
                 ValorTotal = Dinheiro.FromDecimal(valor), DataMovimentacao = agora, CriadoEm = agora
-            });
+            };
+            db.MovimentacoesEstoque.Add(saida);
+            if (!cancelada) continue;
+            saida.EstornadaEm = agora;
+            db.MovimentacoesEstoque.Add(MovimentacaoEstoque.CriarEstorno(Guid.NewGuid(), saida, agora, null, agora));
         }
         db.MovimentacoesEstoque.Add(Movimento(empresaId, item.Id, produto.Id, null, TipoMovimentacaoEstoque.Entrada, 7m, agora)); // compra
         await db.SaveChangesAsync();
@@ -123,12 +127,12 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
     }
 
     [SkippableFact]
-    public async Task ReceitaCustoSerie_custo_naoContaMovimentoDeVendaCancelada()
+    public async Task ReceitaCustoSerie_custo_naoContaEstornoDeVenda()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         var (_, repo, empresaId) = await PrepararAsync();
         var serie = await repo.GetReceitaCustoSerieAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
-        serie.Sum(d => d.Custo).Should().Be(7m); // so a compra; a entrada ligada a venda cancelada (5) fica fora
+        serie.Sum(d => d.Custo).Should().Be(7m); // so a compra; o estorno da venda cancelada (5) nao e compra
     }
 
     [SkippableFact]
