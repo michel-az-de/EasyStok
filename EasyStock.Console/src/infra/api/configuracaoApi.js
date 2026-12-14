@@ -26,21 +26,12 @@ const salvarGeral = (c, identidadeEsperada) => chamarApi(BASE, {
   identidadeEsperada,
   sinal: AbortSignal.timeout(15000),
   corpo: {
-    fraseEspera: c.fraseEspera,
     mensagemForaArea: c.mensagemForaArea,
-    // #2249: o que o robô diz ao passar a conversa para a equipe e a quem não é cliente.
-    mensagemEscalada: c.mensagemEscalada,
-    mensagemEncaminhamento: c.mensagemEncaminhamento,
-    // S68 (#2597): como o robô chama a dona; null mantém, vazio volta a "a equipe".
-    nomeDona: c.nomeDona ?? null,
     // #2937: fecho do canhoto em imagem; null mantém, vazio tira.
     fraseFechoCanhoto: c.fraseFechoCanhoto ?? null,
     respiroMinutos: Number(c.respiroMinutos),
     tempoPreparoPadraoMinutos: Number(c.tempoPreparoPadraoMinutos),
     // #1427: SLA de primeira resposta da loja (1..240); vazio mantém o atual.
     slaRespostaMinutos: c.slaRespostaMinutos == null || c.slaRespostaMinutos === '' ? null : Number(c.slaRespostaMinutos),
-    ativo: c.ativo,
   },
 })
-
-// `cotaTokensMes` 0 tira a cota; `roteiro` vazio volta ao padrão; `ferramentasDesligadas` vazio liga todas.

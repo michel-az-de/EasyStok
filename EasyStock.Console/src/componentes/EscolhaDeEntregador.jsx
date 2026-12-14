@@ -23,7 +23,7 @@ const LIMITE_PLACA = 10
 // registro chegam por `dominio/despacho.js: opcoesDoDespacho`, que cada tela
 // que despacha espalha aqui.
 export function EscolhaDeEntregador({
-  aoEscolher, pergunta = 'Quem vai entregar, para avisar o cliente?',
+  aoEscolher, pergunta = 'Quem vai entregar?',
   empresas = [], veiculos = [], conhecidos = [], validar = () => null, montar, aviso,
 }) {
   const [outroAberto, setOutroAberto] = useState(conhecidos.length === 0)

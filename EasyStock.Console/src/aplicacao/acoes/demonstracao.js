@@ -40,7 +40,6 @@ export function criarAcoesDaDemonstracao({
     despachar({
       tipo: acao.ENVIAR_MENSAGEM, id, texto, mensagemId, agora: agoraRef.current, ...opcoes,
     })
-    if (opcoes.automatica) return
     const t = setTimeout(() => {
       despachar({ tipo: acao.CONFIRMAR_ENTREGA, id, mensagemId })
     }, 900)
@@ -79,15 +78,15 @@ export function criarAcoesDaDemonstracao({
       tipo: acao.ENVIAR_MIDIA, id, formato, arte, texto, ...extra,
       agora: agoraRef.current, mensagemId: proximoId('mid'),
     }),
-    desfazerEsteira: (id, mensagemId, posEntregaId) => despachar({
-      tipo: acao.DESFAZER_ESTEIRA, id, mensagemId, posEntregaId,
+    desfazerEsteira: (id, mensagemId) => despachar({
+      tipo: acao.DESFAZER_ESTEIRA, id, mensagemId,
     }),
     corrigirPasso: (id) => despachar({ tipo: acao.CORRIGIR_PASSO, id }),
     reabrir: (id) => despachar({ tipo: acao.REABRIR_CONVERSA, id }),
     trocarJanela: (id, janela) => despachar({ tipo: acao.TROCAR_JANELA, id, janela }),
     avancarEsteira: (id, passo, entregador) => despachar({
       tipo: acao.AVANCAR_ESTEIRA, id, passo, entregador,
-      agora: agoraRef.current, mensagemId: proximoId('msg'), posEntregaId: proximoId('msg'),
+      agora: agoraRef.current, mensagemId: proximoId('msg'),
     }),
     // Gerar o pedido manda o resumo E a cobrança de verdade. A emissão do Pix
     // é efeito e nasce aqui fora, igual à do botão Gerar cobrança: redutor

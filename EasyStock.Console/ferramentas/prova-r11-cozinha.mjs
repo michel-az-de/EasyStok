@@ -107,7 +107,7 @@ const conversa = {
   responsavel: 'Thatiane', mensagens: [], bloqueio: null,
   pedido: {
     numero: '2026-0001', estado: 'pago', janela: 'j3', entregador: null,
-    itens: [], agradecimentoEnviado: false, pagamentos: [],
+    itens: [], pagamentos: [],
   },
 }
 const inicio = estadoInicial({
@@ -115,7 +115,7 @@ const inicio = estadoInicial({
 })
 const doPedido = (estado) => estado.conversas.find((c) => c.id === 'c1')
 const soltar = (estado, destino) => reducer(estado, {
-  tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: destino, agora: AGORA, mensagemId: 'm-' + destino, posEntregaId: 'p-' + destino,
+  tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: destino, agora: AGORA, mensagemId: 'm-' + destino,
 })
 
 confere('reducer: soltar aceito em "Em preparo" muda o pedido, igual ao botão', () => {

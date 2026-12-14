@@ -40,7 +40,8 @@ public class RegistrarPagamentoPedidoUseCase(
     ICaixaRepository? caixaRepo = null,
     SaldoFinanceiroPedido? saldos = null,
     EasyStock.Application.UseCases.ListarFechamentosCaixa.ListarFechamentosCaixaUseCase? fechamentos = null,
-    ICadastrosFinanceirosRepository? cadastrosFinanceiros = null)
+    ICadastrosFinanceirosRepository? cadastrosFinanceiros = null,
+    IContaReceberRepository? contaReceberRepo = null)
 {
     private static readonly HashSet<string> MetodosValidos = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -70,7 +71,10 @@ public class RegistrarPagamentoPedidoUseCase(
 
         EfeitosQuitacao? efeito = null;
         PedidoMudouStatusOperacao? mudanca = null;
-        var resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
+        PedidoResult? resultado;
+        try
+        {
+        resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
             if (!cmd.ConfirmadoPeloProvedor) await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, token);
             var pedido = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
@@ -154,6 +158,8 @@ public class RegistrarPagamentoPedidoUseCase(
                 Detalhes = $"+{pag.Valor.ToString("C", Cultura.PtBr)} via {metodo}"
             });
 
+            await CancelarContaReceberDoPedidoAsync(pedido, cmd.RegistradoPorUserId, token);
+
             // #1230: pagamento manual (Pix, dinheiro, cartão) em pedido da fila vira compromisso como no
             // Mercado Pago: grava o início previsto (agregado rastreado, sai no flush abaixo). O pagamento do
             // provedor chega do ConfirmarPagamentoPedidoUseCase, que já gravou antes de chamar este use case.
@@ -179,9 +185,32 @@ public class RegistrarPagamentoPedidoUseCase(
             if (antesDoCommit is not null) await antesDoCommit(resposta, token);
             return resposta;
         }, ct);
+        }
+        // #3764 (banco-modelo-1): a mesma referencia no mesmo pedido entrou duas vezes (webhook repetido em paralelo).
+        // O indice unico barrou a segunda e a transacao abortou. Do provedor, devolve o pedido com o que a primeira
+        // gravou; digitado, a repeticao e pedido para revisar (400), nao erro de servidor.
+        catch (Exception ex) when (!string.IsNullOrEmpty(cmd.Referencia) && uow.EhViolacaoDeUnicidade(ex))
+        {
+            // Descartar e seguro: o GetForUpdateAsync serializa quem confirma o pagamento e a checagem jaPaga barra a
+            // repeticao antes de gravar, entao so a instancia que perdeu a corrida chega aqui, sem nada a preservar.
+            uow.DescartarAlteracoesPendentes();
+            var atual = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
+            if (atual is null || !atual.Pagamentos.Any(p => p.Referencia == cmd.Referencia)) throw;
+            if (!cmd.ConfirmadoPeloProvedor)
+                throw new UseCaseValidationException("Já existe pagamento com esta referência neste pedido. Revise a referência informada.");
+            return CriarPedidoUseCase.Map(atual);
+        }
         await quitacao.PublicarAsync(cmd.EmpresaId, efeito, ct, mudanca);
         return resultado;
     }
+
+    /// <summary>
+    /// #3759 (checkout-pedido-3): o dinheiro entrou pelo pagamento do pedido, entao a conta a receber gerada do mesmo
+    /// pedido deixa de cobrar (baixar as duas lancaria a entrada duas vezes no caixa). So cancela a que ainda nao teve
+    /// baixa; a paga ou parcial segue como esta, com o aviso no log. O saldo do pedido continua no proprio pedido.
+    /// </summary>
+    private Task CancelarContaReceberDoPedidoAsync(EasyStock.Domain.Entities.Pedido pedido, Guid? userId, CancellationToken ct) =>
+        ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, userId, quitacao.CobrancasPixARemover, ct);
 
     /// <summary>
     /// #1724-12: o recebimento do provedor vale na data da aprovação. Não volta para um dia de Caixa já fechado: o

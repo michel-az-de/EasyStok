@@ -68,8 +68,8 @@ confere('1  "Chat do site" sai da origem (o selo do avatar já diz); as outras o
   assert.match(naoSoube.curto, /^Passou para você \(.+\): pediu desconto/)
 })
 // #1899: a função recebe o estado da linha (que herda a chave do motivo quando há motivo).
-confere('1  etiqueta do estado some na passagem, no Automático e no Com você; motivos, Bloqueado, Encerrada e Outro ficam', () => {
-  for (const chave of ['passagem', 'atencao', 'voce']) assert.equal(cartao.mostraEtiquetaDoEstado({ chave }), false, chave)
+confere('1  etiqueta do estado some na passagem, e no Com você; motivos, Bloqueado, Encerrada e Outro ficam', () => {
+  for (const chave of ['passagem', 'voce']) assert.equal(cartao.mostraEtiquetaDoEstado({ chave }), false, chave)
   for (const chave of ['reclamacao', 'cobranca', 'esperando', 'pedido-atrasado', 'atraso-entrega', 'aguardando-abertura', 'bloqueado', 'encerrada', 'outro']) {
     assert.equal(cartao.mostraEtiquetaDoEstado({ chave }), true, chave)
   }

@@ -12,7 +12,7 @@ import { faixaDaTransferencia } from './faixaDeTransferencia'
 import { ROTULOS } from './rotulos'
 
 const ROTULO = {
-  get [MODOS.LIGADO]() { return ROTULOS.EM_ABERTO },
+  get [MODOS.ABERTO]() { return ROTULOS.EM_ABERTO },
   [MODOS.PAUSADO]: 'Você respondendo',
   [MODOS.COM_VOCE]: 'Passou para você',
   [MODOS.ENCERRADO]: 'Concluída',
@@ -20,8 +20,8 @@ const ROTULO = {
 }
 
 const LINHA = {
-  [MODOS.LIGADO]: 'Ninguém assumiu ainda.',
-  [MODOS.PAUSADO]: 'Você está respondendo; os avisos do pedido continuam.',
+  [MODOS.ABERTO]: 'Ninguém assumiu ainda.',
+  [MODOS.PAUSADO]: 'Você está respondendo; a imagem do pedido continua saindo.',
   [MODOS.ENCERRADO]: 'Reabra a conversa para retomar o atendimento.',
   [MODOS.BLOQUEADO]: 'Envios bloqueados. A gerência desbloqueia na ficha.',
 }
@@ -69,13 +69,14 @@ export function resumoDoModo(conversa, pausado = false, bloqueada = false, { pod
   else if (modo.chave === MODOS.PAUSADO && motivo) linha = motivo
 
   // #3318: a barra mostra o mesmo motivo do cartão (`motivoDePrecisar`, calculado por quem chama com os mesmos dados).
-  const ligado = modo.chave === MODOS.LIGADO
-  const emAndamento = modo.chave === MODOS.LIGADO || modo.chave === MODOS.PAUSADO
+  const semDono = modo.chave === MODOS.ABERTO
+  const emAndamento = semDono || modo.chave === MODOS.PAUSADO
   const daFila = !emAndamento ? null
     : motivoDaFila !== undefined ? motivoDaFila
-      : agora != null && ligado ? sinalUrgente(conversa, agora) : null
+      : agora != null && semDono ? sinalUrgente(conversa, agora) : null
+  // Sem dono ainda: o motivo da fila vira "Precisa de você" (#3300). Assumida: a conversa já é de
   // alguém; fica o rótulo ("Com Thatiane", "Você respondendo") e a linha diz o motivo, que vence o próximo passo.
-  const urgente = ligado ? daFila : null
+  const urgente = semDono ? daFila : null
   if (daFila) linha = daFila.texto
   // O `title` da pílula e da linha e o leitor de tela leem o `detalhe`: ele começa pelo motivo.
   const detalheFinal = urgente ? `Precisa de você. ${urgente.detalhe ?? urgente.texto}.` : daFila ? `${daFila.detalhe ?? daFila.texto}. ${detalhe}` : detalhe
@@ -96,7 +97,7 @@ export function resumoDoModo(conversa, pausado = false, bloqueada = false, { pod
 }
 
 // O que a barra "Quem responde esta conversa" mostra: a faixa da transferência (quem passou e por quê), a frase
-// prometem o que não acontece. #3234 (C5): sem faixa nem frase à vista sobra só a pílula (e o Assumir), que no
+// (à vista ou só para o leitor de tela) e a pílula. #3234 (C5): sem faixa nem frase à vista sobra só a pílula (e o Assumir), que no
 // desktop cabe no cabeçalho como selo, em vez de ocupar uma faixa de 40 px.
 // #3386 (revisão): a frase da restrição vira uma parte essencial curta e inteira ("Sem lactose", "Restrição alimentar") e o
 // resto (": confira os ingredientes", ", confira ... antes de responder"), que a barra mostra só se couber. Separa no primeiro ": "

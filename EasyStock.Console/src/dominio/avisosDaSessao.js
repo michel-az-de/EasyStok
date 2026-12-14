@@ -2,6 +2,7 @@
 // quem chama a API ficam em `features/notificacoes` e `aplicacao/useNotificacoesDaSessao.js`.
 
 import { podeVerDesacertos } from './acessoModulos'
+import { inicioDoDiaNoFuso } from './formato'
 import { hashDoModulo, moduloPorId } from './modulos'
 import { ROTA_MODULO, rotaDaHash } from './rota'
 
@@ -10,6 +11,7 @@ const GRUPOS = ['Hoje', 'Ontem', 'Anteriores']
 // #3402: como nas redes, tocar no aviso abre a coisa avisada. `tipo` é o nome de TipoAlertaEstoque que a API manda
 // (NotificacaoController: `TipoAlerta.ToString()`), com os três apelidos do enum, porque o banco guarda o texto e
 // Enum.ToString não garante qual nome sai. O Console não tem rota por item: `referenciaId` (o produto ou o lote, no
+// GeradorNotificacoesAutomaticas) não entra no destino, que é a tela onde a coisa se resolve.
 //   Estoque do dia: abaixo do mínimo, reposição, validade perto e lote parado.
 //   Perdas: o lote vencido com saldo, que a própria tela lista para lançar a perda.
 // Sem tela no Console, o aviso fica só com a leitura: pedido ao fornecedor (PedidoAtrasado, PedidoRecebido, este
@@ -40,23 +42,16 @@ export function destinoDoAviso(aviso, { permite, acoes } = {}) {
   return { hash, tela, chamada: `Ver ${preposicao} ${tela}` }
 }
 
-const inicioDoDia = (instante) => {
-  const dia = new Date(instante)
-  dia.setHours(0, 0, 0, 0)
-  return dia.getTime()
-}
-
 // Como no Instagram e no Facebook, a lista se lê por dia. A ordem que a API mandou (mais novo primeiro) fica
 // dentro de cada grupo, e grupo vazio não aparece. Data que não se lê vai para Anteriores, nunca para Hoje.
 export function agruparAvisos(avisos, agora) {
-  const hoje = inicioDoDia(agora)
-  const ontem = new Date(hoje)
-  ontem.setDate(ontem.getDate() - 1)
+  const hoje = inicioDoDiaNoFuso(agora)
+  const ontem = inicioDoDiaNoFuso(hoje - 1)
   const grupoDe = (aviso) => {
     const instante = aviso.createdAt ? new Date(aviso.createdAt).getTime() : NaN
     if (Number.isNaN(instante)) return 'Anteriores'
     if (instante >= hoje) return 'Hoje'
-    return instante >= ontem.getTime() ? 'Ontem' : 'Anteriores'
+    return instante >= ontem ? 'Ontem' : 'Anteriores'
   }
   const porGrupo = new Map(GRUPOS.map((titulo) => [titulo, []]))
   for (const aviso of avisos) porGrupo.get(grupoDe(aviso)).push(aviso)

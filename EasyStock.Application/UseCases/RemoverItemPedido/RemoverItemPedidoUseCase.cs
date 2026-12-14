@@ -1,4 +1,6 @@
+using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
+using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.CriarPedido;
@@ -20,7 +22,9 @@ public class RemoverItemPedidoUseCase(
     PedidoEstoqueIntegrationService estoqueIntegration,
     IUnitOfWork uow,
     ILogger<RemoverItemPedidoUseCase> logger,
-    SaldoFinanceiroPedido? saldos = null)
+    SaldoFinanceiroPedido? saldos = null,
+    ICobrancaPedidoRepository? cobrancas = null,
+    ExpiracaoPreferenciaMercadoPago? expiracao = null)
 {
     public async Task<PedidoResult?> ExecuteAsync(RemoverItemPedidoCommand cmd)
     {
@@ -28,6 +32,23 @@ public class RemoverItemPedidoUseCase(
         UseCaseGuards.EnsureNotEmpty(cmd.PedidoId, "PedidoId");
         UseCaseGuards.EnsureNotEmpty(cmd.ItemId, "ItemId");
 
+        var preferenciasSubstituidas = new List<string>();
+        var resultado = await uow.ExecuteInTransactionSemRetryAsync(async ct =>
+        {
+            preferenciasSubstituidas.Clear();
+            // dinheiro-2: a trava do pedido e a mesma do webhook de pagamento. Ler e checar o valor recebido so depois
+            // dela evita remover o item de um pedido que acabou de receber pagamento.
+            await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, ct);
+            return await RemoverAsync(cmd, preferenciasSubstituidas, ct);
+        });
+
+        // #3694 / #1717-8: o link substituido para de aceitar pagamento no provedor depois do commit (best-effort).
+        if (expiracao is not null) await expiracao.ExpirarAsync(preferenciasSubstituidas, CancellationToken.None);
+        return resultado;
+    }
+
+    private async Task<PedidoResult?> RemoverAsync(RemoverItemPedidoCommand cmd, List<string> preferenciasSubstituidas, CancellationToken ct)
+    {
         var pedido = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
         if (pedido == null) return null;
         if (pedido.EstaFinalizado)
@@ -58,6 +79,31 @@ public class RemoverItemPedidoUseCase(
         // commit final falhasse, deixava o item apagado com o Total antigo inconsistente. #768
         pedido.Itens.Remove(item);
         pedido.RecalcularTotal();
+
+        // dinheiro-2: a cobranca pendente guarda o total velho; cancela-la na mesma transacao impede o cliente de pagar
+        // a mais pelo link antigo. A cobranca nova com o valor certo sai pelo fluxo normal de gerar cobranca.
+        if (cobrancas is not null)
+        {
+            var agora = DateTime.UtcNow;
+            var naEntrega = false;
+            CobrancaPedido? pixDireto = null;
+            foreach (var cobranca in (await cobrancas.ListarDoPedidoAsync(cmd.EmpresaId, pedido.Id, ct)).Where(c => c.EstaPendente))
+            {
+                // Mesmo padrao da comanda (ConfirmarAlteracaoComandaUseCase): o Pix na chave da loja segue combinado.
+                if (cobranca.EhPixDireto) { pixDireto = cobranca; continue; }
+                cobranca.Cancelar(GerarCobrancaPedidoUseCase.MotivoValorAlterado, agora);
+                if (cobranca is { EhOnline: true, ReferenciaExterna: { } preferencia }) preferenciasSubstituidas.Add(preferencia);
+                naEntrega |= !cobranca.EhOnline;
+            }
+            // Pedido sem pagamento (guarda acima): o saldo e o total novo. Combinado para pagar na entrega, a cobranca
+            // pendente continua, com o valor certo (o canhoto depende dela para mostrar "nao pago").
+            // O Pix na chave da loja com o valor velho deixaria o cliente pagar a mais: cancela quando o valor mudou (o cliente
+            // gera outro com o saldo novo). Se o valor ainda confere, segue pendente.
+            if (pixDireto is not null && (naEntrega || pedido.Total.Valor <= 0m || pixDireto.Valor != pedido.Total.Valor))
+                pixDireto.Cancelar(GerarCobrancaPedidoUseCase.MotivoValorAlterado, agora);
+            if (naEntrega && pedido.Total.Valor > 0m)
+                await cobrancas.AddAsync(CobrancaPedido.CriarNaEntrega(cmd.EmpresaId, pedido.Id, pedido.Total.Valor, agora), ct);
+        }
 
         await repo.AddEventoAsync(new PedidoEvento
         {

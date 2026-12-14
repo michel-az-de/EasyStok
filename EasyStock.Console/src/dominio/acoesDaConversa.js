@@ -1,5 +1,5 @@
-// #2185: o que cada estado da conversa oferece. Uma função só para a barra, o menu ⋮, a Ficha e o
-// ferramentas/prova-2185-acoes-da-conversa.mjs.
+// #2185: o que cada estado da conversa oferece. Uma função só para a barra, o menu ⋮, a Ficha: cada um fazia a sua conta e a mesma conversa
+// mostrava ações diferentes.
 //
 // Puro. `pausado` é o valor CRU de `assumidas`: a marca separa "assumi" de "é de outra pessoa".
 
@@ -25,14 +25,15 @@ export function acoesDaConversa({ conversa, pausado = false, bloqueada = false, 
   const deOutro = pausada && pausado === PAUSA_POR_OUTRO
   const semResponsavel = pausada && naFilaSemResponsavel(conversa)
   return {
-    assumir: chave === MODOS.LIGADO || chave === MODOS.COM_VOCE || deOutro || semResponsavel,
+    assumir: chave === MODOS.ABERTO || chave === MODOS.COM_VOCE || deOutro || semResponsavel,
     // O botão Assumir na conversa de um colega pede confirmação: é de outra pessoa. Enviar por cima assume
     // sem perguntar (`assumirAntesDeEnviar`, abaixo).
     confirmarAoAssumir: deOutro,
-    assumirAntesDeEnviar: chave === MODOS.LIGADO || deOutro,
+    assumirAntesDeEnviar: chave === MODOS.ABERTO || deOutro,
     // Cadastro bloqueado também se conclui: o que trava é o envio, não o fim do atendimento.
+    // #3374 (C12): só depois de assumir. Onde ainda há Assumir (fila, colega), concluir
     // fecha a conversa de quem não a pegou; o bloqueado não tem Assumir e segue concluível.
-    concluir: aberta && !(chave === MODOS.LIGADO || chave === MODOS.COM_VOCE || deOutro || semResponsavel),
+    concluir: aberta && !(chave === MODOS.ABERTO || chave === MODOS.COM_VOCE || deOutro || semResponsavel),
     enviarCardapio: livre,
     passar: livre && permitePassar,
   }

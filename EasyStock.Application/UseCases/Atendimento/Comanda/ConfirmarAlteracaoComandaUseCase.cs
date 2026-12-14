@@ -277,18 +277,17 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             if (ComandaClienteUseCase.Ler<EnvioComandaCliente>(link.ResultadoJson) is { EmCobranca: false } final) return final;
             var resposta = provisorio with { LinkPagamento = cobranca?.LinkPagamento, EmCobranca = false };
             var agora = relogio.GetUtcNow().UtcDateTime;
-            var avisarCliente = true;
             if (semCobranca is not null)
             {
                 var pedido = await pedidos.GetByIdWithDetailsAsync(input.EmpresaId, provisorio.PedidoId);
                 var saldo = pedido is null ? 0 : pedido.Total.Valor - (await saldos.ConsultarAsync(pedido, t)).Alocado;
-                avisarCliente = pedido is not null && !PedidoStateMachine.EstaFinalizado(pedido.StatusEnum);
+                var emAndamento = pedido is not null && !PedidoStateMachine.EstaFinalizado(pedido.StatusEnum);
                 resposta = saldo > 0 ? resposta with { Saldo = saldo } : resposta with { Situacao = "alteracao_confirmada", Saldo = 0 };
                 // #2684: o Pix direto mantido na alteração cobra o valor antigo; sem cobrança nova, ele cai.
                 foreach (var pix in (await cobrancas.ListarDoPedidoAsync(input.EmpresaId, provisorio.PedidoId, t)).Where(c => c.EstaPendente && c.EhPixDireto))
                     pix.Cancelar(GerarCobrancaPedidoUseCase.MotivoValorAlterado, agora);
-                if (saldo > 0 || !avisarCliente)
-                    await AvisarEquipeAsync(input, avisarCliente
+                if (saldo > 0 || !emAndamento)
+                    await AvisarEquipeAsync(input, emAndamento
                         ? $"A cobrança da alteração da comanda não saiu: faltam {saldo.ToString("C", Cultura.PtBr)}. Use Link de pagamento na Ficha."
                         : "A alteração da comanda foi aplicada, mas o pedido foi encerrado antes da cobrança. Confira o pedido na Ficha.", agora, t);
             }
@@ -327,7 +326,7 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
         try
         {
             await trocarJanela.ExecuteAsync(new(input.EmpresaId, pedidoId, janelaId, data,
-                AvisarCliente: true, UsuarioId: input.UsuarioId == Guid.Empty ? null : input.UsuarioId, UsuarioNome: input.UsuarioNome),
+                UsuarioId: input.UsuarioId == Guid.Empty ? null : input.UsuarioId, UsuarioNome: input.UsuarioNome),
                 CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -352,20 +351,4 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             selecao.Any(n => n.CardapioItemId == g.Key.CardapioItemId && n.VariacaoId == g.Key.CardapioItemVariacaoId
                 && n.Qtd >= g.Sum(a => a.Quantidade) && g.All(a => (n.Observacao ?? "") == (a.Observacao ?? ""))));
     public static Guid IdEstorno(Guid linkId, Guid pagamentoId) => new(SHA256.HashData(Encoding.UTF8.GetBytes($"comanda:{linkId:N}:{pagamentoId:N}"))[..16]);
-    /// <param name="valorDoLink">Quanto o link cobra; menor que o saldo na encomenda que cobra o sinal (#1717-7).</param>
-    /// <param name="naEntrega">Diferença combinada para receber na entrega (pedido na entrega ou link indisponível).</param>
-    public static string Texto(EnvioComandaCliente r, decimal devolucao = 0, decimal? valorDoLink = null, bool naEntrega = false,
-        string? textoPix = null, bool pixNovo = true) => r.Situacao == "alteracao_recusada"
-        ? "A alteração precisa de outro ajuste. Seu pedido original foi mantido; fale com o atendimento."
-        : $"Seu pedido foi atualizado. Total: {r.Total.ToString("C", Cultura.PtBr)}.\n" + (r.CodigoCupom is { } cupom
-            ? $"Você tem {devolucao.ToString("C", Cultura.PtBr)} de crédito para uma próxima compra.\nCódigo do cupom: {cupom}\nEsse crédito não é uma devolução em dinheiro."
-            : r.Situacao == "estorno_pendente" ? $"Solicitamos a devolução de {devolucao.ToString("C", Cultura.PtBr)} pelo Mercado Pago. Aguarde a confirmação."
-            // #2684: o Pix direto manda o copia e cola do valor novo; o código anterior cobrava o valor antigo.
-            : r.Saldo > 0 && textoPix is { } pix ? (pixNovo ? "O código Pix anterior não vale mais. " : "") + pix
-            : r.LinkPagamento is { } link && valorDoLink is { } sinal && sinal < r.Saldo
-                ? $"Falta pagar {r.Saldo.ToString("C", Cultura.PtBr)}. Sinal de {sinal.ToString("C", Cultura.PtBr)} pelo link: {link}\nRestante na entrega: {(r.Saldo - sinal).ToString("C", Cultura.PtBr)}."
-            : r.LinkPagamento is { } diferenca ? $"Falta pagar {Math.Max(0, r.Saldo).ToString("C", Cultura.PtBr)}. Pague apenas essa diferença: {diferenca}"
-            : r.Saldo > 0 && naEntrega ? $"Falta pagar {r.Saldo.ToString("C", Cultura.PtBr)} na entrega."
-            : r.Saldo > 0 ? $"Falta pagar {r.Saldo.ToString("C", Cultura.PtBr)}. Combine o pagamento com a equipe."
-            : "Não há mais valor a pagar por esse pedido.");
 }

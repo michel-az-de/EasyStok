@@ -130,9 +130,9 @@ public class ProcessarMidiaWhatsAppJobUseCaseTests
     }
 
     [Fact]
-    public async Task AudioArmazenado_GuardaAMidiaESemTranscricao()
+    public async Task AudioArmazenadoETranscrito()
     {
-        // Sem atendimento automático: o áudio é só armazenado para a atendente ouvir; ninguém o transcreve.
+        // #1398: depois do commit da mídia, o áudio é transcrito e o texto vai para a mensagem, para a atendente ler.
         var empresaId = Guid.NewGuid();
         var conversaId = Guid.NewGuid();
         var mensagem = Domain.Entities.Atendimento.Mensagem.Entrada(
@@ -152,15 +152,20 @@ public class ProcessarMidiaWhatsAppJobUseCaseTests
                     $"{req.BucketPath}/{req.FileName}", "https://storage.test/x", req.ContentType, req.Content.Length));
             });
         fileStorage.DownloadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new byte[] { 1, 2 });
+        var transcritor = Substitute.For<EasyStock.Application.Ports.Output.Ai.ITranscritorAudio>();
+        transcritor.Disponivel.Returns(true);
+        transcritor.TranscreverAsync(Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns("oi, tudo bem?");
         var unitOfWork = Substitute.For<IUnitOfWork>();
         var processador = new ProcessarMidiaWhatsAppJobUseCase(
             conversaRepository, new ArmazenadorMidiaWhatsApp(cloudClient, fileStorage),
-            Substitute.For<ITenantContextAccessor>(), unitOfWork, TimeProvider.System, NullLogger<ProcessarMidiaWhatsAppJobUseCase>.Instance);
+            Substitute.For<ITenantContextAccessor>(), unitOfWork, TimeProvider.System, NullLogger<ProcessarMidiaWhatsAppJobUseCase>.Instance,
+            new TranscricaoAudioWhatsApp(transcritor, fileStorage, unitOfWork, NullLogger<TranscricaoAudioWhatsApp>.Instance));
 
         await processador.ExecuteAsync(new ArmazenarMidiaWhatsAppJob(empresaId, conversaId, "wamid.a1", "media-a"));
 
         mensagem.MidiaChave.Should().NotBeNull();
-        mensagem.Transcricao.Should().BeNull();
+        mensagem.Transcricao.Should().Be("oi, tudo bem?");
     }
 
     [Fact]
@@ -313,5 +318,45 @@ public class ProcessarMidiaWhatsAppJobUseCaseTests
             Func<TState, Exception?, string> formatter) =>
             Linhas.Add(formatter(state, exception) + " | " + string.Join(" | ",
                 (state as IEnumerable<KeyValuePair<string, object?>>)?.Select(kv => $"{kv.Key}={kv.Value}") ?? []));
+    }
+
+    [Fact]
+    public async Task CancelamentoNaTranscricao_NaoMarcaErroNoAnexoSalvo()
+    {
+        // #1411: a mídia já foi gravada; cancelar a transcrição não pode virar erro de mídia nem reagendar o download.
+        var empresaId = Guid.NewGuid();
+        var mensagem = Domain.Entities.Atendimento.Mensagem.Entrada(
+            empresaId, Guid.NewGuid(), DateTime.UtcNow, TipoConteudoMensagem.Audio, externoId: "wamid.c");
+        var conversaRepository = Substitute.For<IConversaRepository>();
+        conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, "wamid.c", Arg.Any<CancellationToken>()).Returns(mensagem);
+        var cloudClient = Substitute.For<IWhatsAppCloudClient>();
+        cloudClient.BaixarMidiaAsync("media-c", Arg.Any<CancellationToken>())
+            .Returns(((Stream)new MemoryStream([1, 2]), "audio/ogg"));
+        var fileStorage = Substitute.For<IFileStorage>();
+        fileStorage.UploadAsync(Arg.Any<FileUploadRequest>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var req = ci.Arg<FileUploadRequest>();
+                return Task.FromResult(new StoredFileResult(
+                    $"{req.BucketPath}/{req.FileName}", "https://storage.test/x", req.ContentType, req.Content.Length));
+            });
+        fileStorage.DownloadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new byte[] { 1, 2 });
+        using var cts = new CancellationTokenSource();
+        var transcritor = Substitute.For<EasyStock.Application.Ports.Output.Ai.ITranscritorAudio>();
+        transcritor.Disponivel.Returns(true);
+        transcritor.TranscreverAsync(Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<Task<string?>>(_ => { cts.Cancel(); throw new OperationCanceledException(cts.Token); });
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var processador = new ProcessarMidiaWhatsAppJobUseCase(
+            conversaRepository, new ArmazenadorMidiaWhatsApp(cloudClient, fileStorage),
+            Substitute.For<ITenantContextAccessor>(), unitOfWork, TimeProvider.System, NullLogger<ProcessarMidiaWhatsAppJobUseCase>.Instance,
+            new TranscricaoAudioWhatsApp(transcritor, fileStorage, unitOfWork, NullLogger<TranscricaoAudioWhatsApp>.Instance));
+
+        await Record.ExceptionAsync(() =>
+            processador.ExecuteAsync(new ArmazenarMidiaWhatsAppJob(empresaId, mensagem.ConversaId, "wamid.c", "media-c"), cts.Token));
+
+        mensagem.MidiaChave.Should().NotBeNull();
+        mensagem.ErroMidia.Should().BeNull();
+        mensagem.TentativasMidia.Should().Be(0);
     }
 }

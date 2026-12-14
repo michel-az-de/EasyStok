@@ -58,6 +58,7 @@ const ehNotaDeReabertura = (m) => Boolean(m.enviadaPorUsuarioId) && (m.texto ?? 
 export function mensagemDaApi(m, conversaId = null) {
   const saida = m.direcao === 'Saida'
   // #1474: nota interna do sistema (ex.: escalada para a dona) nunca vai ao canal: sem id externo
+  // e Pendente para sempre. Vira evento na conversa.
   if (saida && m.autor === 'Sistema' && ((!m.externoId && m.status === 'Pendente')
       || m.externoId?.startsWith('chatsite:recepcao:') || m.externoId?.startsWith('chatsite:comanda:'))) {
     const reabertura = ehNotaDeReabertura(m)
@@ -78,7 +79,7 @@ export function mensagemDaApi(m, conversaId = null) {
     ...(avaliacao ? { formato: 'avaliacaoResposta', valor: avaliacao } : {}),
     em: instante(m.enviadaEm),
     ...(saida ? { status: STATUS_DA_MENSAGEM[m.status] ?? 'enviada' } : {}),
-    ...(saida && m.autor === 'Sistema' ? { automatica: true, origemAutomatica: 'sistema' } : {}),
+    ...(saida && (m.autor === 'Sistema' || m.autor === 'Agente') ? { automatica: true } : {}),
     // #1424: saiu pelo disparo da mensagem programada; o balão mostra o selo.
     ...(saida && m.programada ? { programada: true } : {}),
     // #3234 (A2b): sem texto, o balão mostra o rótulo; a marca deixa esse modelo fora do grupo de falhas iguais.
@@ -119,9 +120,11 @@ function janelaExpiraEm(resumo, mensagens) {
 function passagemDaApi(resumo) {
   if (resumo.situacao !== 'Assumida' || resumo.assumidaPorUsuarioId) return null
   return {
+    // #1761: o motivo gravado pelo EasyStok é texto de sistema; cartão, faixa e lembrete leem o traduzido.
     motivo: motivoDeEscalada(resumo.motivoEscalada), em: null, assumida: false,
     ...(resumo.motivoEscalada === 'Conversa reaberta para atendimento.' ? { origem: 'reabertura' }
       : resumo.canal === 'ChatSite' ? { origem: 'chat-site', motivo: resumo.motivoEscalada || 'Visitante do site aguardando atendimento da equipe.' }
+        // #2185: fora do WhatsApp a conversa já nasce na fila da equipe.
         : resumo.canal !== 'WhatsApp' ? { origem: 'fila', motivo: resumo.motivoEscalada || 'Cliente aguardando atendimento da equipe.' } : {}),
   }
 }
@@ -142,6 +145,7 @@ export function situacaoConversaDaApi(resumo, usuario) {
 
 // `agora` só pesa em `atrasada` (#1427): retrato do SLA na sincronização (a
 // cada 5 s), no relógio inteiro. O cartão recalcula a cada tique com o
+// expediente da loja (`respostaAtrasada`, dominio/atencao.js).
 export function conversaDaApi(resumo, mensagensDaApi, usuario, agora = Date.now()) {
   const mensagens = (mensagensDaApi ?? []).map((m) => mensagemDaApi(m, resumo.id)).sort(cronologica)
   const conversa = {
@@ -157,6 +161,7 @@ export function conversaDaApi(resumo, mensagensDaApi, usuario, agora = Date.now(
     contato: resumo.contatoIdExterno,
     assunto: resumo.assunto ?? null, // #1432: assunto do último e-mail (canal E-mail)
     canal: NOME_DO_CANAL[resumo.canal] ?? resumo.canal,
+    // F07, item 3: quem assumiu a conversa (você, outro atendente ou a escalada) e a passagem.
     ...situacaoConversaDaApi(resumo, usuario),
     janelaExpiraEm: janelaExpiraEm(resumo, mensagens),
     ultimaEm: instante(resumo.ultimaMensagemEm),

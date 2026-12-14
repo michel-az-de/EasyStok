@@ -2,7 +2,7 @@
 // Prova da issue #1606: estorno, restrição alimentar, insistência sobre o
 // pedido e "paguei" com cobrança aberta sobem para "Precisa de você" na hora,
 // com o motivo escrito, mesmo com o automático ligado e sem "?" no fim.
-// Importa as MESMAS funções que o Balcão usa (dominio/automatico.js):
+// Importa as MESMAS funções que o Balcão usa (dominio/atencao.js):
 //
 //   node ferramentas/prova-1606-triagem-urgente.mjs
 //

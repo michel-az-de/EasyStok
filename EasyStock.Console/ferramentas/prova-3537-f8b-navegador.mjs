@@ -38,7 +38,7 @@ async function abrir(largura, altura, { telefoneNaConversa = true, telefoneNoCad
   const semNumero = { ...ANA, telefone: null }
   const cadastrado = telefoneNoCadastro ? ANA : semNumero
   const noDossie = telefoneNaConversa ? ANA : semNumero
-  const conversa = () => ({ id: 'conv-cli-0', contatoNome: ANA.nome, contatoIdExterno: telefoneNaConversa ? ANA.telefone.slice(1) : 'visita-do-site', clienteId: ANA.id, vinculoRevisao: 1, canal: telefoneNaConversa ? 'WhatsApp' : 'Chat', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
+  const conversa = () => ({ id: 'conv-cli-0', contatoNome: ANA.nome, contatoIdExterno: telefoneNaConversa ? ANA.telefone.slice(1) : 'visita-do-site', clienteId: ANA.id, vinculoRevisao: 1, canal: telefoneNaConversa ? 'WhatsApp' : 'Chat', situacao: 'Assumida', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
   // `simulacao`: 'ok', 'recusa', 'combinar' ou 'segurada' (fica no ar até `soltar()`).
   const mock = { simulacao: 'ok', soltar: null, corpos: [] }
   let abertas = [comanda], aberta = false, gerado = false

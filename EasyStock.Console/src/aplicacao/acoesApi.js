@@ -27,7 +27,7 @@ import { criarAcoesCardapioApi } from './api/cardapio'
 import { criarAcoesMensagensProgramadasApi } from './api/mensagensProgramadas'
 import { criarAcoesModelosApi } from './api/modelos'
 import { criarAcoesMensagensAnterioresApi } from './api/mensagensAnteriores'
-import { criarAvisosNaoLigadas, envioNaoLigado, textoNaoLigado } from './api/naoLigadas'
+import { criarAvisosNaoLigadas } from './api/naoLigadas'
 import { criarAssumirAntesDeEnviar } from './api/assumirAntesDeEnviar'
 import { criarChavesDeMensagem } from './chavesDeMensagem'
 import { proximoInstante } from './relogioDeLeitura'
@@ -62,6 +62,7 @@ const falhaDoEnvio = (id, mensagemId, erro) => ({
 })
 
 // Modo API (F01, F02, F03, F06, #1276, #1420, #1424): as ações que a caixa de entrada, o expediente, a
+// configuração, os avisos da Ficha, a comanda (pedido e cobrança), o cadastro do
 // cliente, o encerramento, a foto e a mensagem programada já ligam passam a valer no EasyStok.
 // O despacho local vem antes, para a tela responder na hora; a próxima sincronização
 // traz o estado do servidor. As ações ainda não ligadas (lista única em
@@ -126,6 +127,7 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
     ...criarAcoesOcorrenciasApi(),
     ...criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnviar: assumirDaConversa.antesDeEnviar }),
     ...clienteApi,
+    // #1441: respostas prontas e tags do cliente.
     ...criarAcoesRespostasApi({ despachar, estadoRef }),
     ...criarAcoesLembretesApi({ despachar }),
     ...criarAcoesTagsApi({ despachar, estadoRef }),
@@ -138,14 +140,10 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
     // #2005 (console-09): "Ver mensagens anteriores" no topo do fio.
     ...criarAcoesMensagensAnterioresApi({ despachar, estadoRef }),
     enviar: (id, texto, opcoes = {}) => {
+      // #1287: texto vazio a API recusa (400).
       if (!texto?.trim()) return false
       if (opcoes.modelo) {
         despachar({ tipo: acao.AVISO_API, mensagem: 'Escolha o modelo e preencha os parâmetros em Modelos aprovados.' })
-        return false
-      }
-      const naoLigado = envioNaoLigado(opcoes)
-      if (naoLigado) {
-        despachar({ tipo: acao.AVISO_API, mensagem: textoNaoLigado(naoLigado) })
         return false
       }
       // #1474: defesa em profundidade do composer. Variável sem valor não sai literal ao cliente.
@@ -155,6 +153,7 @@ export function comApi(acoes, { despachar, agoraRef, estadoRef, comItensForaRef 
         return false
       }
       if (envioRecusado(id)) return false
+      // #2185 (F12): cardápio e campo assumem antes de falar; sem o que assumir, sai na hora.
       return assumirDaConversa.antesDeEnviar(id, () => {
         let mensagemId = proximoId('msg')
         let chaveEnvio

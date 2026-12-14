@@ -27,6 +27,22 @@ public class MensagemTests
         mensagem.ChaveEnvio.Should().Be(chave);
     }
 
+    [Fact]
+    public void TranscricaoSoFicaEmAudioAparadaEIgnoraVazia()
+    {
+        var audio = Mensagem.Entrada(Empresa, Conversa, Em, TipoConteudoMensagem.Audio, externoId: "wamid.a");
+        audio.RegistrarTranscricao("   ");
+        audio.Transcricao.Should().BeNull();
+        audio.RegistrarTranscricao("  quero um bolo  ");
+        audio.Transcricao.Should().Be("quero um bolo");
+        audio.RegistrarTranscricao(new string('x', Mensagem.TextoTamanhoMaximo + 50));
+        audio.Transcricao.Should().HaveLength(Mensagem.TextoTamanhoMaximo);
+
+        var texto = Mensagem.Entrada(Empresa, Conversa, Em, TipoConteudoMensagem.Texto, "oi", "wamid.t");
+        var registrar = () => texto.RegistrarTranscricao("oi");
+        registrar.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(121)]

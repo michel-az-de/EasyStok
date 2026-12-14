@@ -1,7 +1,7 @@
 /* eslint-disable no-console */
 // Prova da issue #1608: as três filas do painel "Agora" da entrada do console
 // (Responder, Cozinhar, Despachar) saem das MESMAS regras do Balcão e da
-// Cozinha (dominio/automatico.js e dominio/cozinha.js):
+// Cozinha (dominio/atencao.js e dominio/cozinha.js):
 //
 //   node ferramentas/prova-1608-painel-agora.mjs
 //

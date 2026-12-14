@@ -170,7 +170,7 @@ const BASE_MS = Date.parse('2026-10-23T14:50:00Z')
 const hora = (minutosAtras) => new Date(BASE_MS - minutosAtras * 60000).toISOString()
 const resumo = (id, extra = {}) => ({
   id, canal: 'WhatsApp', contatoNome: `Cliente ${id}`, contatoIdExterno: `55119${id}`, clienteId: null,
-  situacao: 'Automatica', assumidaPorUsuarioId: null, naoLidas: 0, dentroDaJanela: true,
+  situacao: 'Assumida', assumidaPorUsuarioId: null, naoLidas: 0, dentroDaJanela: true,
   ultimaMensagemEm: hora(0), ultimaMensagemTexto: 'oi', aguardaResposta: false,
   pedidoEmAndamentoId: null, ...extra,
 })

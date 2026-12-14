@@ -6,6 +6,7 @@ import css from './AjusteLargura.module.css'
 
 // #3322 (WCAG 2.5.7): a `AlcaLargura` só muda a largura arrastando (o teclado já tinha setas). Este botão
 // abre um controle deslizante com os mesmos limites e a mesma função da alça, no padrão da Disposição
+// (`Moldura.jsx`). `nome` completa o rótulo: "Largura do cardápio".
 export function PainelLargura({ nome, valor, min, max, padrao, aoMudar }) {
   return (
     <div className={css.ajuste}>

@@ -20,7 +20,6 @@ registerHooks({
 
 const { apresentacaoDoModo } = await import('../src/dominio/resumoDoModo.js')
 const { PAUSA_POR_ASSUMIR, PAUSA_POR_OUTRO } = await import('../src/dominio/atencao.js')
-const { AUTOMATICO_DESLIGADO } = await import('../src/dominio/motivoDeEscalada.js')
 
 let passou = 0
 const falhas = []

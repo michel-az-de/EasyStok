@@ -102,4 +102,44 @@ public class RespostaProntaTests
         resposta.Editar("T", "/p", "x", Agora.AddMinutes(2), null);
         resposta.Categoria.Should().BeNull();
     }
+
+    [Fact]
+    public void CategoriaNoLimiteAceitaEAcimaRecusa()
+    {
+        RespostaPronta.Criar(Empresa, "T", "/p", "x", Agora, new string('a', RespostaPronta.CategoriaTamanhoMaximo))
+            .Categoria.Should().HaveLength(RespostaPronta.CategoriaTamanhoMaximo);
+
+        var act = () => RespostaPronta.Criar(Empresa, "T", "/p", "x", Agora, new string('a', RespostaPronta.CategoriaTamanhoMaximo + 1));
+        act.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
+    [Theory]
+    [InlineData("Entrega\nrápida")]
+    [InlineData("Entrega\r\nrápida")]
+    public void CategoriaComQuebraDeLinhaRecusa(string categoria)
+    {
+        var act = () => RespostaPronta.Criar(Empresa, "T", "/p", "x", Agora, categoria);
+        act.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
+    // #2781: resposta antiga com chave que o servidor não preenche; editar só o título não recusa o texto já gravado.
+    [Fact]
+    public void EditarRespostaComTextoAntigoMantemSalva()
+    {
+        var r = RespostaPronta.Criar(Empresa, "Titulo", "atalho", "Oi, {nome}", Agora);
+        typeof(RespostaPronta).GetProperty(nameof(RespostaPronta.Texto))!.SetValue(r, "Oi {loja}");
+
+        r.Editar("Novo titulo", "atalho", "Oi {loja}", Agora);
+
+        r.Titulo.Should().Be("Novo titulo");
+        ((Action)(() => r.Editar("Novo titulo", "atalho", "Oi {outra}", Agora))).Should().Throw<RegraDeDominioVioladaException>();
+    }
+
+    [Fact]
+    public void ChaveDeTotalEhRecusadaNaRespostaPronta()
+    {
+        var act = () => RespostaPronta.Criar(Empresa, "T", "/p", "Total {total}", Agora);
+
+        act.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*{total}*");
+    }
 }

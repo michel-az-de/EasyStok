@@ -7,7 +7,7 @@ public sealed record ClienteTagResult(string Tag, string Origem, DateTime Criado
 
 public sealed record TagsClienteResult(IReadOnlyList<ClienteTagResult> Tags, IReadOnlyList<string> Sugeridas);
 
-/// <summary>Projeção da nota interna. Só o console a recebe (nunca storefront nem ferramenta do agente).</summary>
+/// <summary>Projeção da nota interna. Só o console a recebe (nunca storefront).</summary>
 public sealed record ClienteNotaResult(Guid Id, string Texto, string Autor, Guid? PedidoId, Guid? MensagemId, DateTime CriadoEm)
 {
     public static ClienteNotaResult De(ClienteNota nota) =>

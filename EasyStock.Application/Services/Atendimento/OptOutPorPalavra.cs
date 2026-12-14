@@ -19,7 +19,7 @@ public sealed class OptOutPorPalavra(
     public const string Confirmacao =
         "Pronto! Você não vai mais receber novidades por aqui. Avisos do seu pedido continuam chegando normalmente.";
 
-    /// <returns><c>true</c> quando era opt-out e foi tratado (o chamador não aciona o agente).</returns>
+    /// <returns><c>true</c> quando era opt-out e foi tratado (o chamador não segue com a mensagem).</returns>
     public async Task<bool> TentarAsync(Guid empresaId, Conversa conversa, string? texto, DateTime agoraUtc, CancellationToken ct = default)
     {
         if (!PoliticaConsentimento.EhPedidoDeOptOut(texto) || conversa.ClienteId is not { } clienteId)

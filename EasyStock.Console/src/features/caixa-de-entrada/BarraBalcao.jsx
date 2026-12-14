@@ -79,7 +79,7 @@ export function BarraBalcao({ filtros, aoMudar, acoesCabecalho, semContagem = fa
     .filter((c) => precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, horarioDaLoja)).length
 
   // Tempo real: derivado de `conversas` a cada render, sem contador guardado
-  // que possa divergir. Conversa nova da simulação (F2) já sobe o número.
+  // que possa divergir.
   const contagemPorCanal = contarPorCanal(doResponsavel, canais, agora, assumidas, aberta, janelas, horarioDaLoja)
 
   function trocarCanal(nome) {

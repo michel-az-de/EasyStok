@@ -179,8 +179,8 @@ public class MobileStockReconciler(
     // de consumo e de ConsumoDeLotes (#2003), nao daqui.
     private async Task<List<ItemEstoque>> LotesDaLojaAsync(AlvoNoErp alvo, Guid? lojaDoPedido, CancellationToken ct) =>
         await db.Set<ItemEstoque>().IgnoreQueryFilters()
-            .Where(i => i.EmpresaId == alvo.EmpresaId && i.ProdutoId == alvo.ProdutoId
-                        && i.Status != StatusItemEstoque.Bloqueado && i.Status != StatusItemEstoque.Descartado)
+            .Where(i => i.EmpresaId == alvo.EmpresaId && i.ProdutoId == alvo.ProdutoId)
+            .Where(EstoqueVendavel.Consumivel)
             .Where(EstoqueDaLoja.Pertence(lojaDoPedido))
             .ToListAsync(ct);
 

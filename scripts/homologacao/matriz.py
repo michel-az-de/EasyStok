@@ -41,6 +41,7 @@ M = [
     ("MA08", "MA", "Preparo, saiu e entregue chegam ao cliente", "~", "M-19: em lote a cada 2 min"),
     ("MA09", "MA", "Link vencido: novo link sozinho", "P", ""),
     ("MA10", "MA", "Pagamento duplicado: estorno automático e aviso", "P", ""),
+    ("MA11", "MA", "Lembrete 'pagamento sem baixa' à dona", "P", "Texto genérico"),
     ("MA12", "MA", "Alerta à dona fora da tela (push)", "F", "A-10: sem VAPID, sem plano B"),
     ("MA13", "MA", "Avaliação 30 min depois da entrega e toque no botão", "P", "Pedido pesquisado às 15:48, 30 min depois; botão gravou a avaliação"),
     # ---------- PE
@@ -72,6 +73,7 @@ M = [
     ("CN08", "CN", "Respostas prontas reais", "F", "A-03"),
     ("CN09", "CN", "Galeria sem peças que a casa não vende", "F", "M-20"),
     ("CN10", "CN", "Expediente igual ao do servidor", "F", "M-14"),
+    ("CN11", "CN", "Lembretes", "P", ""),
     ("CN12", "CN", "Imagem do cliente aparece", "P", "Com a Meta falsa servindo a mídia; Meta real pendente"),
     ("CN13", "CN", "Nota do cliente persiste", "F", "A-09"),
     ("CN14", "CN", "Responder visitante do chat do site", "P", ""),

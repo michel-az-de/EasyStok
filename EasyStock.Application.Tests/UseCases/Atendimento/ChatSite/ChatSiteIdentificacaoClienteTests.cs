@@ -121,7 +121,7 @@ public class ChatSiteIdentificacaoClienteTests
         var conversa = _criadas.Should().ContainSingle().Subject;
         conversa.ClienteId.Should().BeNull("o telefone digitado não prova quem é o visitante");
         conversa.VinculoEmRevisao.Should().BeTrue();
-        // #3651: o Assistente atende sem os dados do cadastro; a equipe só é avisada, a conversa não sai do automático.
+        // #3651: a equipe só é avisada; a conversa nasce assumida, sem os dados do cadastro.
         conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
         await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
         await _notificador.Received(1).EnfileirarEventoAsync(Arg.Any<TipoEventoNotificacao>(), _loja.EmpresaId, Arg.Any<string>(),

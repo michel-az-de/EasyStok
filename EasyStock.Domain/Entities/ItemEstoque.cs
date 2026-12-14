@@ -135,7 +135,7 @@ namespace EasyStock.Domain.Entities
             Dinheiro? novoPrecoVendaSugerido,
             DateTime alteradoEm)
         {
-            QuantidadeAtual = QuantidadeAtual.Add(quantidadeAdicional);
+            CreditarAbatendoDescoberto(quantidadeAdicional);
             VariacaoDescricao = NormalizarTexto(variacaoDescricao) ?? VariacaoDescricao;
             Cor = NormalizarTexto(cor) ?? Cor;
             Tamanho = NormalizarTexto(tamanho) ?? Tamanho;
@@ -234,6 +234,20 @@ namespace EasyStock.Domain.Entities
         /// </summary>
         public void RestaurarSaidaEstornada(Quantidade quantidade, DateTime alteradoEm)
         {
+            CreditarAbatendoDescoberto(quantidade);
+
+            UltimaMovimentacaoEm = alteradoEm;
+            AlteradoEm = alteradoEm;
+            RecalcularIndicadores(alteradoEm);
+        }
+
+        /// <summary>
+        /// Entrada no lote (estorno ou reposicao): o <see cref="QuantidadeDescoberta"/> (#540) ja saiu para o
+        /// cliente sem estar no saldo, entao a entrada o abate primeiro e so o excedente vira
+        /// <see cref="QuantidadeAtual"/>. Sem isso o saldo ficava superestimado (#3755 estoque-4).
+        /// </summary>
+        private void CreditarAbatendoDescoberto(Quantidade quantidade)
+        {
             var abatida = Math.Min(QuantidadeDescoberta.Value, quantidade.Value);
             if (abatida > 0m)
                 QuantidadeDescoberta = Quantidade.From(QuantidadeDescoberta.Value - abatida);
@@ -241,10 +255,6 @@ namespace EasyStock.Domain.Entities
             var resto = quantidade.Value - abatida;
             if (resto > 0m)
                 QuantidadeAtual = QuantidadeAtual.Add(Quantidade.From(resto));
-
-            UltimaMovimentacaoEm = alteradoEm;
-            AlteradoEm = alteradoEm;
-            RecalcularIndicadores(alteradoEm);
         }
 
         public void RestaurarQuantidade(Quantidade quantidade, DateTime alteradoEm)

@@ -38,7 +38,7 @@ public static class AgenteLlmServiceCollectionExtensions
             client.DefaultRequestHeaders.UserAgent.ParseAdd("EasyStok/1.0 (+https://easystok.online)");
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
-        services.AddEasyStockIntegrationResilience(); // #2177: o agente passa pelo disjuntor da Anthropic
+        services.AddEasyStockIntegrationResilience(); // #2177: a chamada passa pelo disjuntor da Anthropic
         services.AddHttpClient<AnthropicMessagesClient>((sp, client) =>
         {
             var opts = sp.GetRequiredService<IOptions<AnthropicAgenteOptions>>().Value;
@@ -55,6 +55,15 @@ public static class AgenteLlmServiceCollectionExtensions
         // #3063 (S2a): toda chamada do .env passa pelo registro de uso em chamada_ia. #3064: por fora, o roteador por loja,
         // scoped para a flag e a rota ficarem em memória durante a requisição.
         services.AddScoped<IAgenteLlmClient>(sp => ComRoteador(sp, ComRegistro(sp, sp.GetRequiredService<AnthropicMessagesClient>())));
+
+        // #1398: transcrição de áudio no faster-whisper da VPS (ADR-0058); a Fireworks desativou o áudio.
+        services.Configure<TranscricaoAudioOptions>(configuration.GetSection(TranscricaoAudioOptions.Secao));
+        services.AddHttpClient<ITranscritorAudio, FireworksTranscritorAudio>((sp, client) =>
+        {
+            var opts = sp.GetRequiredService<IOptions<TranscricaoAudioOptions>>().Value;
+            client.BaseAddress = new Uri(opts.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSegundos);
+        });
 
         return services;
     }

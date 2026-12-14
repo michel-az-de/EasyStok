@@ -29,6 +29,8 @@ public sealed class EncerrarConversasVencidasUseCase(
             var agora = relogio.GetUtcNow().UtcDateTime;
             var conversa = await conversas.ObterPorIdComLockAsync(item.EmpresaId, item.ConversaId, token);
             if (conversa is null || !Vencida(conversa, agora)) return false;
+            // #3765: a equipe pode ter vinculado um pedido entre a listagem e a trava.
+            if (await conversas.TemPedidoEmAndamentoAsync(item.EmpresaId, conversa.Id, token)) return false;
 
             // A nota vai antes do carimbo: registrar saída em conversa encerrada é recusado.
             await conversas.AddMensagemAsync(

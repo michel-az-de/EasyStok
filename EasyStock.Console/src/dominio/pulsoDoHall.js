@@ -68,7 +68,8 @@ export function pendenciaDoModulo(id, fontes) {
   return null
 }
 
-// #3459: rostos da fila do Atendimento, da mesma leitura do número. "Precisa de você" usa a regra do cartão; "com a IA" é
+// #3459: rostos da fila do Atendimento, da mesma leitura do número. "Precisa de você" usa a regra do cartão; lead é a
+// conversa aberta de quem ainda não tem cadastro (o sentido do Atendimento). Sem nome,
 // fica a inicial vazia: o telefone do contato nunca vira rótulo. Falha não mostra rosto velho.
 const MAX_ROSTOS = 4
 // Identidade em revisão (vínculo com o cadastro não confirmado): sem nome, como no Atendimento; nunca o telefone.

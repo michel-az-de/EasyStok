@@ -128,7 +128,7 @@ const conversaBase = () => ({
   pedido: {
     numero: '2026-0001', estado: 'aguardando', janela: 'j3', entregador: null,
     itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '', acrescimo: false, entrouEm: null }],
-    agradecimentoEnviado: false, pagamentos: [],
+    pagamentos: [],
   },
 })
 

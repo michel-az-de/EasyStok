@@ -15,7 +15,7 @@ import { useAtalhoBarra } from '../../aplicacao/useAtalhoBarra'
 import { useRascunhoLocal } from '../../aplicacao/useRascunhoLocal'
 import { aceitaFormato, motivoDeAnexo, motivoDeAudio, motivoDeFormato, restricoesDoCanal } from '../../dominio/canal'
 import { motivoDoCampoFechado } from '../../dominio/janela'
-import { restoDoEnvio } from '../../dominio/rascunho'
+import { anexoSaiu, restoDoEnvio } from '../../dominio/rascunho'
 import { anexosEmEspera, chaveDoAnexo } from '../../aplicacao/anexosEmEspera'
 import {
   mensagemDeArquivoAnexado, mensagemDeAudio, mensagemDeImagemAnexada, tipoDeArquivo, validarArquivo,
@@ -81,6 +81,7 @@ export function Composer({
   const [anexo, setAnexoNaTela] = useState(() => anexosEmEspera.ler(chaveAnexo))
   const setAnexo = (novo) => { anexosEmEspera.guardar(chaveAnexo, novo); setAnexoNaTela(novo) }
   const [erroAnexo, setErroAnexo] = useState(null)
+  const enviandoMidia = useRef(false)
   const aviso = useAviso()
   // O Composer remonta por conversa (#1510): o "Desfazer" do anexo não vale na conversa seguinte.
   const avisoDoAnexo = useRef(null)
@@ -120,6 +121,7 @@ export function Composer({
     }
   }
 
+  // #2134: responder a conversa de um colega é assumir. `aoAssumirAntes` só vem preenchido nesse
   // caso e assume pelo mesmo caminho do botão Assumir. Se falhar, nada sai e o erro fica aqui,
   // junto do campo (o aviso da barra de modo pode estar fora da tela).
   const assumindoRef = useRef(false)
@@ -178,6 +180,8 @@ export function Composer({
     // #1474: {pedido} sem valor sairia literal para o cliente (texto ou legenda); o aviso está
     // acima do campo e o Enviar fica desligado até ela trocar.
     if (variavelSobrando || excedeLimite || assumindoRef.current) return false
+    // Mídia em voo: um segundo Enter não manda a mesma mídia duas vezes.
+    if (enviandoMidia.current) return false
     if (confirmandoEnvio && !jaPerguntou) return false
     // Enter com o campo vazio não manda balão vazio (#1287).
     if (!anexo && !rascunho.trim()) return false
@@ -192,7 +196,11 @@ export function Composer({
       const molde = comLegenda
         ? mensagemDeImagemAnexada({ nomeArquivo: anexo.nome, dataUrl: anexo.dataUrl, legenda: enviado })
         : mensagemDeArquivoAnexado({ nomeArquivo: anexo.nome, tamanho: anexo.tamanho, dataUrl: anexo.dataUrl })
-      enviarMidia(conversa.id, molde)
+      setErroAnexo(null)
+      enviandoMidia.current = true
+      const saiu = await anexoSaiu(enviarMidia(conversa.id, molde)).finally(() => { enviandoMidia.current = false })
+      // Recusa ou falha: a prévia e a legenda ficam onde estão para tentar de novo; o motivo está no balão.
+      if (!saiu) { setErroAnexo('A mídia não foi enviada. A prévia e a legenda continuam aqui para tentar de novo.'); return false }
       setAnexo(null)
       // Só a legenda sai com a mídia: arquivo não leva texto, e o que está no campo continua lá.
       if (comLegenda) aoMudarRascunho(restoDoEnvio(lerTexto(), enviado))
@@ -422,7 +430,7 @@ export function Composer({
               {/* Rodada 10, pedido literal do dono (25/09 23h42): "não vi pra
                   enviar uma lista de mensagens do sistema". O ícone sozinho
                   (rótulo escondido, decisão 60) não foi achado por ele. Só
-                  este botão ganha rótulo visível, mesma ideia de "Automáticas"
+                  este botão ganha rótulo visível, mesma ideia de "Respostas prontas"
                   no trilho (ícone e palavra juntos); os vizinhos (Anexar,
                   Fotos, Cardápio, Nota, Enviar) continuam ícone só. */}
               <Tooltip texto={podeEscrever ? 'Respostas prontas (atalho: / no campo)' : 'Janela fechada: só modelos aprovados pelo WhatsApp saem até o cliente responder'}><Botao

@@ -105,7 +105,7 @@ const conversaInicial = {
   cliente: { notas: [], tags: [] },
   pedido: {
     numero: '2026-0902', estado: 'aguardando', janela: 'j3', entregador: null, meio: null,
-    itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '' }], agradecimentoEnviado: false, pagamentos: [], cobranca: null,
+    itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '' }], pagamentos: [], cobranca: null,
   },
 }
 const inicio = estadoInicial({

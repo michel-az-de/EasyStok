@@ -44,7 +44,6 @@ public class WebhookWhatsAppControllerTests
             Substitute.For<IConfiguracaoAtendimentoRepository>(),
             Substitute.For<IConversaRepository>(),
             _webhookRecebidoRepository,
-            Substitute.For<IWhatsAppCloudClient>(),
             Substitute.For<IQueueService>(),
             Substitute.For<IOperacaoEventPublisher>(),
             Substitute.For<ITenantContextAccessor>(),
@@ -56,7 +55,6 @@ public class WebhookWhatsAppControllerTests
             new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), Substitute.For<IConversaRepository>(),
                 new ResolvedorCanal([]), _unitOfWork, NullLogger<OptOutPorPalavra>.Instance),
             Substitute.For<IEscaladorConversa>(),
-            Substitute.For<IExpedienteLojaRepository>(),
             TimeProvider.System,
             NullLogger<ProcessarEventoWhatsAppUseCase>.Instance);
 

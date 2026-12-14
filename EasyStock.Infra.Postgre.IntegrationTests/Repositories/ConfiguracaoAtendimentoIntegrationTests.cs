@@ -1,17 +1,17 @@
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
+using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 
 /// <summary>
-/// #1889: o agente automático nasce desligado. A coluna <c>Ativo</c> tem default <c>true</c> no banco; o EF não pode
-/// tratar o <c>false</c> da entidade como "não informado" e religar o agente ao gravar a configuração.
+/// #1889: a configuração padrão do atendimento grava e volta do Postgres com os valores da entidade, sem o EF tratá-los como "não informado".
 /// </summary>
 public class ConfiguracaoAtendimentoIntegrationTests(PostgreSqlDatabaseFixture fixture) : IClassFixture<PostgreSqlDatabaseFixture>
 {
     [SkippableFact]
-    public async Task PadraoDesligadoPersisteDesligado()
+    public async Task PadraoPersisteComOsValoresPadrao()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
         var empresa = Guid.NewGuid();
@@ -26,6 +26,9 @@ public class ConfiguracaoAtendimentoIntegrationTests(PostgreSqlDatabaseFixture f
         await using var conferir = fixture.CreateDbContext();
         conferir.SetMobileTenantContext(empresa);
         var salva = await conferir.ConfiguracoesAtendimento.AsNoTracking().SingleAsync(c => c.EmpresaId == empresa);
+        salva.SlaRespostaMinutos.Should().Be(ConfiguracaoAtendimento.SlaRespostaPadraoMinutos);
+        salva.TempoPreparoPadraoMinutos.Should().Be(60);
+        salva.RespiroMinutos.Should().Be(40);
     }
 
 }

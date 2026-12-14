@@ -47,9 +47,6 @@ import { ROTULOS } from '../../dominio/rotulos'
 const dataCurta = (iso) =>
   new Date(iso + (iso.length === 10 ? 'T12:00:00' : '')).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
 
-// da conversa. A dona vê de onde veio o dado sem abrir a conversa (US-017),
-// e confere antes de usar (o campo continua editável ao lado).
-
 const NADA_RECOLHIDO = { contato: false, tags: false, historico: false }
 
 function SecaoCliente({ integrado, titulo, chave, children, ...resto }) {
@@ -116,17 +113,12 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
   // Mostrar TAMBÉM o formulário completo aqui virava dois blocos cadastrando
   // ao mesmo tempo, sem um saber do outro. Com o banner ativo, esta seção cai
   // para os campos comuns (linha 214 adiante), editáveis um a um.
-  //
-  // conversa (`conversa.captura`), a ficha mostra as linhas de dado, que
-  // preenchem à vista campo a campo com o selo "captado da conversa", em vez
-  // do formulário vazio esperando a dona digitar o que o cliente já disse.
-  const captado = cliente.captado ?? {}
   // #1430: o visitante do chat do site já informou nome e contato; a confirmação toma o lugar do formulário.
   const informado = lead ? conversa.contatoInformado : null
-  // #3207: "Cadastrar cliente" abre o formulário mesmo com captura ou contato informado: um caminho só.
+  // #3207: "Cadastrar cliente" abre o formulário mesmo com contato informado: um caminho só.
   const cadastroForcado = forcarCadastro && lead
   const precisaCadastro = Boolean(rascunhoRapido) || cadastroForcado || (!edicaoTelefone && !edicaoEndereco && lead && (!cliente.telefone || !cliente.endereco) && !cliente.enderecoCapturado
-    && !conversa.captura && !informado)
+    && !informado)
   const domicilio = mesmoDomicilio(conversa, conversas)
   const financeiro = resumoFinanceiro(historico)
 
@@ -256,7 +248,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
         <div className={css.identidade}>
           <Avatar nome={conversa.nome} foto={fotoCadastro ?? fotoDoCliente(canal, cliente)} tamanho="enorme" />
           <div className={css.identidadeTextos}>
-            <div key={`nome-${captado.nome ?? ''}`} ref={nomeRef} className={captado.nome ? css.captadoAgora : undefined}>
+            <div ref={nomeRef}>
               <CampoEmLinha key={chaveCadastro} chaveRascunho={`${chaveCadastro}:nome`} conversa={fonteApi ? conversa : undefined} rotulo="Nome do cliente" aoMudarSujo={sujoEmLinha.nome} valor={conversa.nome} validar={validarNome} dica="Nome e sobrenome" limite={LIMITE_DO_NOME}
                 aoSalvar={(v, identidade) => editarDadoCliente(conversa.id, 'nome', v.trim(), agora, identidade)} />
              
@@ -376,7 +368,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
           </div>
         ) : (
           <div className={css.dadosCliente} data-dados-cliente>
-            <div key={`tel-${captado.telefone ?? ''}`} data-campo-ficha="telefone cadastro" className={`${css.linhaDado} ${captado.telefone ? css.captadoAgora : ''}`}>
+            <div data-campo-ficha="telefone cadastro" className={css.linhaDado}>
               <span className={`${css.azulejo} ${css.azVerde}`} aria-hidden="true"><Icone nome="phone" tamanho={16} /></span>
               <span className={css.rotuloDado}>{ROTULOS.CELULAR}</span>
               <CampoEmLinha key={chaveCadastro} chaveRascunho={`${chaveCadastro}:telefone`} conversa={fonteApi ? conversa : undefined} rotulo={ROTULOS.CELULAR} aoMudarSujo={sujoEmLinha.telefone} valor={cliente.telefone}
@@ -384,9 +376,8 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
                 validar={validarTelefone} aoSalvar={(v, identidade) => editarDadoCliente(conversa.id, 'telefone', v, agora, identidade)} />
             </div>
             <div
-              key={`end-${captado.endereco ?? ''}`}
               data-campo-ficha="endereco"
-              className={`${css.linhaDado} ${enderecoPendente ? css.linhaDadoPendente : ''} ${captado.endereco ? css.captadoAgora : ''}`}
+              className={`${css.linhaDado} ${enderecoPendente ? css.linhaDadoPendente : ''}`}
             >
               <span className={`${css.azulejo} ${css.azAzul}`} aria-hidden="true"><Icone nome="map-pin" tamanho={16} /></span>
               <span className={css.rotuloDado}>Endereço</span>

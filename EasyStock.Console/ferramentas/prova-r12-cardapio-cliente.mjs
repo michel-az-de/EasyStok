@@ -15,7 +15,7 @@
 //      chega pelo CONFIRMAR_PAGAMENTO; maquininha e vale andam a esteira; a
 //      conversa só sobe para "Precisa de você" quando há observação.
 //
-// Mesmo gancho de `prova-r11-atendimento.mjs`: o código de `src/` importa sem
+// Mesmo gancho de `prova-r11-cozinha.mjs`: o código de `src/` importa sem
 // extensão (o Vite resolve, o Node puro não).
 //
 // Roda com: node ferramentas/prova-r12-cardapio-cliente.mjs
@@ -211,7 +211,7 @@ confere('reducer: "Simular pagamento" da página dá baixa pelo CONFIRMAR_PAGAME
 })
 
 const sergio = { ...clienteDoWhatsApp, id: 'c-sergio', cadastroId: 'c-sergio', nome: 'Sérgio Prado', passagem: null }
-estado = reducer(estado, { tipo: acao.SIMULAR_CONVERSA, conversa: sergio })
+estado = { ...estado, conversas: [...estado.conversas, sergio] }
 const conversaSergio = () => estado.conversas.find((c) => c.id === 'c-sergio')
 enviarPedido('c-sergio', '2026-0302', [{ sku: 'PAP-RAG', qtd: 1, obs: '', acrescimo: false, entrouEm: null }], 'maquininha')
 

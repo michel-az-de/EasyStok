@@ -1,4 +1,5 @@
 using EasyStock.Api.Mobile.Services.Linkers;
+using EasyStock.Application.Common;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
@@ -76,7 +77,21 @@ public class MobileSaleSyncService(
     {
         try
         {
-            if (order.ErpVendaId.HasValue) return false; // idempotente
+            // Idempotente, salvo a Venda cancelada de verdade (CanceladaEm): o pedido entregue de novo ganha uma Venda
+            // nova e a cancelada fica de trilha. A cancelada no legado (só a marca) o caixa nunca abateu: reaproveita a
+            // mesma Venda, com a marca neutralizada, para um cancelamento futuro abater uma vez só.
+            Venda? anterior = null;
+            if (order.ErpVendaId is { } ligada)
+            {
+                anterior = await _db.Set<Venda>().IgnoreQueryFilters().FirstOrDefaultAsync(v => v.Id == ligada, ct);
+                if (anterior is null) return false;
+                if (anterior.CanceladaEm == null)
+                {
+                    if (CanceladaNoLegado(anterior))
+                        anterior.Observacoes = $"[REENTREGUE no mobile em {HorarioBrasil.Agora():dd/MM HH:mm}] {anterior.Observacoes}";
+                    return false;
+                }
+            }
             if (order.EmpresaId == null) return false;
             if (items == null || items.Count == 0) return false;
 
@@ -114,7 +129,8 @@ public class MobileSaleSyncService(
             // dia do aparelho, vale o instante do registro, como o pagamento e o lançamento (#2030).
             // #950: pedido já recebido por inteiro (ex.: entregue com item sem vínculo e consolidado depois) leva o
             // instante do recebimento, senão o dinheiro sairia do dia em que entrou e apareceria no da consolidação.
-            var dataVenda = await InstanteDoRecebimentoIntegralAsync(order, ct)
+            // Reentrega após cancelamento: o recebimento é o da primeira entrega (dia antigo); a Venda nova vale o instante da reentrega.
+            var dataVenda = (anterior is null ? await InstanteDoRecebimentoIntegralAsync(order, ct) : null)
                 ?? await InstanteNoCaixa.DoRegistroAsync(_db, order.EmpresaId.Value, order.UpdatedAt, order.LojaId);
 
             // Cria a Venda
@@ -132,7 +148,8 @@ public class MobileSaleSyncService(
                 // #1630-1: a mesma forma que o PedidoPagamento do pedido recebe (OrderLinker, #1493).
                 formaPagamentoPrincipal: FormaPagamentoMobile.ParaErp(order.Metodo));
             venda.LojaId = order.LojaId;
-            _db.Add(venda);
+            // #3776 (pwa-mobile-7): nada vai ao contexto antes do fim; falha no meio nao deixa Venda sem itens para o SaveChanges do lote.
+            var novos = new List<object> { venda };
 
             // Pra criar ItemVenda precisa de ItemEstoqueId. Localiza por Produto+Loja.
             // Se não tem ItemEstoque, item vai pro log e segue (sem item, sem ERP stock match).
@@ -144,6 +161,7 @@ public class MobileSaleSyncService(
                     .Where(ie => ie.EmpresaId == order.EmpresaId &&
                                  ie.ProdutoId == produtoId &&
                                  (ie.LojaId == null || ie.LojaId == order.LojaId))
+                    .OrderBy(ie => ie.LojaId == null).ThenBy(ie => ie.Id) // #3776: lote da loja primeiro, depois o menor Id
                     .FirstOrDefaultAsync(ct);
 
                 if (itemEstoque == null)
@@ -185,7 +203,7 @@ public class MobileSaleSyncService(
                         observacoes: $"Auto-criado pela Onda 3 — produto vendido (pedido mobile {order.Id}) sem entrada previa de estoque",
                         criadoEm: DateTime.UtcNow);
                     if (order.LojaId.HasValue) novoItem.LojaId = order.LojaId;
-                    _db.Add(novoItem);
+                    novos.Add(novoItem);
                     itemEstoque = novoItem;
                     _log.LogInformation(
                         "Onda 3: ItemEstoque auto-criado (qtd=0) pra produto {ErpId} (mobile {MobileId}) loja {LojaId} pedido {OrderId}",
@@ -206,9 +224,10 @@ public class MobileSaleSyncService(
                     CriadoEm = DateTime.UtcNow
                 };
                 venda.AdicionarItem(itemVenda);
-                _db.Add(itemVenda);
+                novos.Add(itemVenda);
             }
 
+            _db.AddRange(novos);
             order.ErpVendaId = vendaId;
 
             // F9-D: auditoria — registra criacao da Venda em venda_alteracoes.
@@ -261,10 +280,18 @@ public class MobileSaleSyncService(
         return recebimentos.Max(r => r.PagoEm);
     }
 
+    private const string MarcaDeCancelamentoLegada = "[CANCELADO no mobile";
+
+    /// <summary>Cancelada pelo estado ou, na venda anterior ao <c>CanceladaEm</c>, pela marca em Observações (sem backfill).</summary>
+    private static bool JaCancelada(Venda v) => v.CanceladaEm != null || CanceladaNoLegado(v);
+
+    private static bool CanceladaNoLegado(Venda v) =>
+        v.Observacoes?.StartsWith(MarcaDeCancelamentoLegada, StringComparison.Ordinal) ?? false;
+
     /// <summary>
-    /// Cancelamento de pedido entregue: registra observação na Venda
-    /// existente. Não deleta — preserva audit trail. Movimentação de
-    /// estoque já é tratada pelo MobileStockReconciler (Onda 2.2).
+    /// Cancelamento de pedido entregue: marca a Venda existente como cancelada (<see cref="Venda.CanceladaEm"/>), que
+    /// o caixa abate no dia do cancelamento (pwa-mobile-1), e registra a observação. Não deleta — preserva audit trail. A devolução ao
+    /// estoque já é tratada pelo MobileStockReconciler (Onda 2.2) ou pela esteira do ERP.
     /// </summary>
     public async Task<bool> CancelVendaForOrderAsync(Order order, CancellationToken ct = default)
     {
@@ -276,11 +303,12 @@ public class MobileSaleSyncService(
             var venda = await _db.Set<Venda>().IgnoreQueryFilters()
                 .FirstOrDefaultAsync(v => v.Id == order.ErpVendaId, ct);
             if (venda == null) return false;
-            // #1543: o vinculo chama de novo a cada reenvio do pedido cancelado; a marca entra uma vez.
-            if (venda.Observacoes?.StartsWith("[CANCELADO no mobile", StringComparison.Ordinal) == true) return false;
+            // #1543: o vinculo chama de novo a cada reenvio do pedido cancelado; o cancelamento entra uma vez.
+            if (JaCancelada(venda)) return false;
+            var agora = DateTime.UtcNow;
+            if (!venda.Cancelar(agora)) return false;
 
-            var prefix = "[CANCELADO no mobile em " + DateTime.UtcNow.ToString("dd/MM HH:mm") + "] ";
-            venda.Observacoes = prefix + (venda.Observacoes ?? "");
+            venda.Observacoes = MarcaDeCancelamentoLegada + " em " + agora.ToString("dd/MM HH:mm") + "] " + (venda.Observacoes ?? "");
 
             _log.LogInformation(
                 "Onda 3: Venda {VendaId} marcada como cancelada (pedido mobile {OrderId})",

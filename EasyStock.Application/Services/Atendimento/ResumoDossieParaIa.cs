@@ -6,13 +6,20 @@ namespace EasyStock.Application.Services.Atendimento;
 
 /// <summary>
 /// Versão curta do <see cref="DossieClienteDto"/> para o contexto do LLM da IA disparada por clique humano
-/// (resumo do cliente, ficha). Toda nota interna sai numa linha só, prefixada por <see cref="MarcadorInterno"/>.
+/// (resumo do cliente, ficha). Toda nota interna sai numa linha só, prefixada por <see cref="MarcadorInterno"/>. A nota
+/// que o atendimento automático antigo gravou continua no cadastro e não é fato da equipe: sai com
+/// <see cref="RotuloNotaNaoConfirmada"/> (#1292) e, por nascer da conversa com o cliente, passa por
+/// <see cref="TextoExternoPrompt.Linha"/> (#2285).
 /// O sinal de mesmo domicílio fica de fora (D10): a IA não recebe nome nem dado de outro cadastro.
 /// </summary>
 public static class ResumoDossieParaIa
 {
     public const int PedidosNoResumo = 3;
     public const string MarcadorInterno = "[interno]";
+    public const string RotuloNotaNaoConfirmada = "nota do atendimento automático (não confirmada pela equipe)";
+
+    /// <summary>Autor gravado nas notas antigas do atendimento automático.</summary>
+    private const string AutorAutomatico = "agente";
 
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -42,7 +49,9 @@ public static class ResumoDossieParaIa
         {
             sb.AppendLine("Notas internas do cadastro:");
             foreach (var nota in dossie.Notas)
-                sb.AppendLine($"- {interno} {Data(nota.CriadoEm)}: {UmaLinha(nota.Texto)}");
+                sb.AppendLine(nota.Autor == AutorAutomatico
+                    ? $"- {interno} {Data(nota.CriadoEm)}, {RotuloNotaNaoConfirmada}: {TextoExternoPrompt.Linha(nota.Texto)}"
+                    : $"- {interno} {Data(nota.CriadoEm)}: {UmaLinha(nota.Texto)}");
         }
 
         return sb.ToString().TrimEnd();

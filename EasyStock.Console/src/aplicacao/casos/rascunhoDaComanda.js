@@ -156,7 +156,7 @@ export const casosRascunhoDaComanda = {
       ? { ...c, pedido: { ...c.pedido, janela, encaixeForcado: null } }
       : c)),
 
-  // dona (D7 e RN-53). Aqui ela força, com confirmação, e fica registrado o que
+  // Encaixe fora de vaga (D7 e RN-53): ela força, com confirmação, e fica registrado o que
   // estourou, quando e por quê. Registro na conversa também, porque quem vê a
   // conversa depois precisa entender por que aquela janela tem gente demais.
   [acao.FORCAR_ENCAIXE]: (estado, { id, janela, faixa, motivo, agora, mensagemId }) =>

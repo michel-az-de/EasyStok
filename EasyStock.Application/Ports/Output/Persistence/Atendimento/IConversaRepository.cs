@@ -96,9 +96,6 @@ public interface IConversaRepository
     /// </summary>
     Task<Conversa?> ObterUltimaEncerradaPorContatoAsync(Guid empresaId, CanalConversa canal, string contatoIdExterno, CancellationToken ct = default);
 
-    /// <summary>#2285: respostas do agente (saída, autor Agente) na conversa desde <paramref name="desde"/>; base do anti-loop.</summary>
-    Task<int> ContarRespostasDoAgenteDesdeAsync(Guid empresaId, Guid conversaId, DateTime desde, CancellationToken ct = default);
-
     Task<ConversaComMensagens?> ObterComMensagensAsync(Guid empresaId, Guid id, int ultimasN, CancellationToken ct = default);
 
     /// <summary>Mais recentes primeiro (por <c>UltimaMensagemEm</c>), paginado.</summary>
@@ -196,6 +193,9 @@ public interface IConversaRepository
     /// <paramref name="semMensagemDesde"/> e sem pedido ainda em andamento. Exige bypass de RLS; a regra é refeita sob trava.
     /// </summary>
     Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default);
+
+    /// <summary>Mesma regra de "pedido em andamento segura a conversa" da listagem acima, para reler sob a trava (#3765).</summary>
+    Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default);
 
     /// <summary>
     /// #3746: conversas <see cref="SituacaoConversa.Assumida"/> que pedem a equipe (cliente falou por último, pelo critério da inbox,

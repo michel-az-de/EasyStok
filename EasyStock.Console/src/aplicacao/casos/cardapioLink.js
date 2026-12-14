@@ -12,10 +12,7 @@ import { criarCobranca } from '../../dominio/cobranca'
 import {
   MOTIVO_CONFERIR_PEDIDO_LINK, pedidoDoCarrinho, pedidoPrecisaConferir, textoCartaoPedidoLink,
 } from '../../dominio/cardapioLink'
-// Rodada 10 (registro 79, frente Simulação): o eco em "in" do pedido fechado
-// no cardápio por link mora no domínio novo do cliente simulado, ao lado,
-// não aqui. Este arquivo continua da Frente Cardápio por link; o único
-// acréscimo é chamar o texto pronto.
+// Eco em "in" do pedido fechado no cardápio por link.
 const textoEcoPedidoCardapioLink = (linhas) => `Oi! Fechei o pedido pelo cardápio: ${linhas.map((l) => `${l.qtd}× ${l.produto?.nome ?? l.sku}${l.obs ? ` (${l.obs})` : ''}`).join(', ')}. Pode confirmar pra mim?`
 
 function mapear(estado, id, transformar) {

@@ -5,7 +5,7 @@
 //      a sincronização da API nunca escolhe a primeira do servidor, que pode estar fora da fila;
 //   2  abrir uma conversa pelo cartão leva o foco ao campo de mensagem no desktop (clique e teclado)
 //      e não no celular, para não abrir o teclado sem pedido;
-//   3  "Precisa de você" tem UMA decisão (`dominio/automatico.js`): o chip conta o que o cartão
+//   3  "Precisa de você" tem UMA decisão (`dominio/atencao.js`): o chip conta o que o cartão
 //      destaca, o modo API segue a pausa que o servidor manda e conversa encerrada ou bloqueada não
 //      conta (a lista de cima nunca a mostra);
 //   4  o controle da loja no topo do celular tem alvo de 44 x 44 px e rótulo visível.
@@ -96,14 +96,14 @@ await confere('1. a escolhida segue escolhida; se ela sai da lista, nenhuma fica
 })
 
 // --- 3. Uma decisão só -----------------------------------------------------------------------
-await confere('3. o modo API segue a pausa do servidor, não a que o chamador supõe', () => {
-  // Automático ligado no servidor e o cliente disse só "obrigada": não é pergunta, ele ainda conduz.
-  const ligado = daApi('c-3', 'Obrigada!', { situacao: 'Aberta' })
-  assert.equal(ligado.pausaApi, false)
-  assert.equal(motivoDePrecisar(ligado, AGORA, false), null)
-  assert.equal(motivoDePrecisar(ligado, AGORA, true), null, 'o chamador dizer "pausado" não pode contradizer o servidor')
-  assert.equal(respostaAtrasada(ligado, AGORA, true), false)
-  // Ela assumiu no servidor: o silêncio já é dela, mesmo que o chamador não saiba.
+await confere('3. no modo API toda fala do cliente sem resposta além do prazo conta, assumida no servidor ou não', () => {
+  // Pergunta ou não ("obrigada"), conversa aberta com o cliente esperando além do prazo sobe: ninguém responde sozinho.
+  const aberta = daApi('c-3', 'Obrigada!', { situacao: 'Aberta' })
+  assert.equal(aberta.pausaApi, false)
+  assert.equal(motivoDePrecisar(aberta, AGORA, false)?.chave, 'esperando')
+  assert.equal(motivoDePrecisar(aberta, AGORA, true)?.chave, 'esperando')
+  assert.equal(respostaAtrasada(aberta, AGORA, true), true)
+  // Ela assumiu no servidor: o silêncio também é dela, mesmo que o chamador não saiba.
   const assumida = daApi('c-4', 'Obrigada!', { situacao: 'Assumida', assumidaPorUsuarioId: USUARIO.id })
   assert.ok(assumida.pausaApi)
   assert.equal(motivoDePrecisar(assumida, AGORA, false)?.chave, 'esperando')

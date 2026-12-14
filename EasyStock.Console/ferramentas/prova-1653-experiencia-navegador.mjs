@@ -12,10 +12,7 @@ const empresa = '11111111-1111-4111-8111-111111111111'
 const usuario = '22222222-2222-4222-8222-222222222222'
 const modulos = ['cardapio', 'producao', 'atendimento', 'cozinha', 'financeiro', 'campanhas', 'configuracoes', 'entregas']
 const configuracaoInicial = {
-  empresaId: empresa, ativo: true, tom: 'acolhedor, direto, sem gíria', nivelSugestao: 'Discreto',
-  saudacaoPrimeiroContato: 'Olá! Veja nosso cardápio: {link}', saudacaoRetorno: 'Olá, {nome}! Veja: {link}',
-  fraseEspera: 'Só um instante que já te ajudo!', mensagemForaArea: 'Por enquanto entregamos em algumas regiões.',
-  mensagemEscalada: 'Já chamo alguém da equipe, {nome}.', mensagemEncaminhamento: 'Oi, {nome}! Vou passar seu recado para a responsável.', // #2437: obrigatório desde a #2249
+  empresaId: empresa, mensagemForaArea: 'Por enquanto entregamos em algumas regiões.', fraseFechoCanhoto: 'Boa massa!',
   respiroMinutos: 40, tempoPreparoPadraoMinutos: 60, slaRespostaMinutos: 5,
   modeloRetomadaNome: null, modeloRetomadaIdioma: 'pt_BR', webhookVerificadoEm: null, ultimaMensagemRecebidaEm: null,
 }
@@ -27,7 +24,7 @@ async function preparar({ permitidos = modulos, editar = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, reducedMotion: 'reduce', hasTouch: true })
   const estado = {
     configuracao: { ...configuracaoInicial }, falhar: false, aguardar: null, aguardarHorarios: null,
-    expediente: { controleManual: 'Automatico', horarios: [{ diaDaSemana: 1, abre: '08:00', fecha: '18:00' }], mensagemForaDoHorario: 'Voltamos em nosso horário.', mensagemLojaFechada: 'A loja está fechada.' },
+    expediente: { controleManual: 'Automatico', horarios: [{ diaDaSemana: 1, abre: '08:00', fecha: '18:00' }], mensagemLojaFechada: 'A loja está fechada.' },
     escritas: [], leituras: new Set(), erros: [],
   }
   await context.addInitScript(({ empresa, usuario }) => {
@@ -83,7 +80,7 @@ async function esperarValor(campo, valor) {
 async function ajustes(page) {
   await page.evaluate(() => { window.location.hash = '#/m/atendimento/horarios' })
   await page.getByRole('button', { name: 'Ajustar horários da semana' }).waitFor()
-  await page.getByLabel('Fora do horário', { exact: true }).waitFor({ state: 'visible' })
+  await page.getByLabel('Loja fechada manualmente', { exact: true }).waitFor({ state: 'visible' })
 }
 async function foto(page, nome) {
   await page.evaluate(async () => { await document.fonts.ready })
@@ -120,7 +117,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 960 })
   })
   await ajustes(page)
-  const fora = page.getByLabel('Fora do horário', { exact: true })
+  const fora = page.getByLabel('Loja fechada manualmente', { exact: true })
   await conferir('rascunho das mensagens sobrevive à ida ao início e volta', async () => {
     await fora.fill('Rascunho para um dia difícil.')
     // #2437: o link do trilho que leva ao hall ('Módulos') hoje se chama 'Ir para o Início' (#2258).
@@ -150,13 +147,13 @@ try {
   })
   await conferir('falha ao salvar conserva mensagem, reenvio confirmado limpa pendência', async () => {
     estado.falhar = true
-    await page.getByRole('button', { name: 'Salvar mensagens', exact: true }).click()
+    await page.getByRole('button', { name: 'Salvar mensagem', exact: true }).click()
     await page.getByRole('alert').filter({ hasText: 'Não foi possível confirmar o salvamento' }).waitFor()
     assert.equal(await fora.inputValue(), 'Rascunho para um dia difícil.')
     estado.falhar = false
-    await page.getByRole('button', { name: 'Salvar mensagens', exact: true }).click()
+    await page.getByRole('button', { name: 'Salvar mensagem', exact: true }).click()
     await page.getByText('Salvo no EasyStok.', { exact: true }).waitFor()
-    assert.equal(await page.getByRole('button', { name: 'Salvar mensagens', exact: true }).isDisabled(), true)
+    assert.equal(await page.getByRole('button', { name: 'Salvar mensagem', exact: true }).isDisabled(), true)
   })
   await conferir('horários abrem aqui e fecham devolvendo o foco', async () => {
     const abrir = page.getByRole('button', { name: 'Ajustar horários da semana' })
@@ -166,6 +163,9 @@ try {
     await page.keyboard.press('Escape')
     assert.equal(await abrir.evaluate(el => el === document.activeElement), true)
   })
+  const config = page.getByRole('form', { name: 'Operação do atendimento' })
+  const fecho = page.getByLabel('Frase de fecho do canhoto', { exact: true })
+  const foraDaArea = page.getByLabel('Mensagem para endereço fora da área', { exact: true })
   await conferir('horários preservam edição, exigem preenchimento e só confirmam após salvar', async () => {
     const antes = estado.escritas.length
     await page.getByRole('button', { name: 'Ajustar horários da semana' }).click()
@@ -222,6 +222,47 @@ try {
     assert.equal(estado.expediente.horarios.find(dia => dia.diaDaSemana === 1).abre, '10:00')
     await dialogo.getByRole('button', { name: 'Fechar', exact: true }).click()
   })
+  await conferir('número vazio, mensagem só com espaços e modelo inválido não enviam PUT', async () => {
+    const antes = estado.escritas.length
+    await page.getByLabel('Preparo padrão (min)').fill('')
+    await config.getByRole('button', { name: 'Salvar configuração', exact: true }).click()
+    assert.equal(await page.getByLabel('Preparo padrão (min)').evaluate(el => el.validity.valueMissing), true)
+    await page.getByLabel('Preparo padrão (min)').fill('60')
+    await foraDaArea.fill('   ')
+    await config.getByRole('button', { name: 'Salvar configuração', exact: true }).click()
+    assert.equal(estado.escritas.length, antes)
+    await foraDaArea.fill('Entregamos só em algumas regiões.')
+    await page.getByLabel('Modelo de retomada (WhatsApp)').fill('Nome Inválido')
+    await config.getByRole('button', { name: 'Salvar configuração', exact: true }).click()
+    assert.equal(await page.getByLabel('Modelo de retomada (WhatsApp)').evaluate(el => el.validity.patternMismatch), true)
+    assert.equal(estado.escritas.length, antes)
+    await config.getByRole('button', { name: 'Desfazer edição da configuração' }).click()
+  })
+  await conferir('PUT atrasado não apaga edição mais nova depois de sair e voltar', async () => {
+    await fecho.fill('Primeira edição enviada')
+    let liberar
+    estado.aguardar = new Promise(resolve => { liberar = resolve })
+    const respostaPendente = page.waitForResponse(resposta => resposta.url().endsWith('/api/atendimento/configuracao') && resposta.request().method() === 'PUT', { timeout: 30000 }).then(() => null, erro => erro)
+    await config.getByRole('button', { name: 'Salvar configuração', exact: true }).click()
+    await config.getByText('Salvando…', { exact: true }).waitFor()
+    await page.getByRole('link', { name: 'Ir para o Início', exact: true }).click()
+    await page.getByLabel('Buscar módulo ou tela').waitFor()
+    await ajustes(page)
+    await fecho.fill('Edição nova preservada')
+    assert.equal(await config.getByRole('button', { name: /Salvar configuração|Salvando/ }).isDisabled(), true)
+    liberar()
+    estado.aguardar = null
+    const erroResposta = await respostaPendente
+    if (erroResposta) throw erroResposta
+    await esperarValor(fecho, 'Edição nova preservada')
+    await page.getByRole('link', { name: 'Ir para o Início', exact: true }).click()
+    await page.getByLabel('Buscar módulo ou tela').waitFor()
+    await ajustes(page)
+    await esperarValor(fecho, 'Edição nova preservada')
+    await foto(page, 'configuracao-rascunho-desktop')
+    await config.getByRole('button', { name: 'Desfazer edição da configuração' }).click()
+    await esperarValor(fecho, 'Primeira edição enviada')
+  })
   await conferir('celular, tema escuro e fonte a 200% mantêm os controles acessíveis', async () => {
     await page.setViewportSize({ width: 390, height: 844 })
     // #2437: o tema mora no menu da conta desde a #2258.
@@ -249,6 +290,7 @@ try {
     await restrito.page.evaluate(() => { window.location.hash = '#/m/atendimento/horarios' })
     await restrito.page.getByRole('heading', { name: 'Horários e mensagens', exact: true }).waitFor()
     assert.equal(await restrito.page.getByRole('button', { name: 'Ajustar horários da semana' }).count(), 0)
+    assert.equal(await restrito.page.getByRole('button', { name: 'Salvar configuração', exact: true }).count(), 0)
     assert.deepEqual(restrito.estado.escritas, [])
     await restrito.context.close()
   })

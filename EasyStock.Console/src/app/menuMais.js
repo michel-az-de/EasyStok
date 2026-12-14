@@ -34,6 +34,7 @@ export function gruposDoMenuMais({
   ].filter(Boolean)
   return [
     { titulo: 'Ir para', itens: ir },
+    // #3282: no celular o topo só leva sino, Mais, filtro; a loja e as respostas prontas
     // moram aqui, lado a lado e sem título visível (uma linha só, para a folha seguir sem rolagem), com o
     // estado no próprio nome.
     // O título "Conta" também fica só para o leitor de tela no celular: os 32 px dele pagam a linha nova.

@@ -1,5 +1,6 @@
 // Itens do trilho lateral do Console (#3004). Uma definição só, pura, para o Início, o Atendimento e os
 // módulos: a mesma lista e a mesma ordem em toda rota. #3419: o trilho só tem lugares e todo item é link que navega;
+// os comandos do Atendimento (Loja, Lembretes, Entregas de hoje, Gestão, Disposição) moram no próprio
 // Atendimento, em vez de virar aqui links que levavam ao Balcão sem abrir o que prometiam.
 //
 // `onde`: 'hall' (Início), 'balcao' ou { moduloId, telaId } da rota do módulo.

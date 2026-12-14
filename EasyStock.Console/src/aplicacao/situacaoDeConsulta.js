@@ -1,5 +1,6 @@
 import { mesmoConteudo } from './igualdade'
 
+// Situação de uma consulta que se repete sozinha (#1565): lembretes a cada 15 s, notificações a cada
 // 30 s. Quando a recarga não traz novidade a situação fica a MESMA, senão cada tick re-renderiza quem lê.
 const semTrocar = (situacao, proxima) => (mesmoConteudo(situacao, proxima) ? situacao : proxima)
 

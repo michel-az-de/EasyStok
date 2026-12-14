@@ -42,7 +42,6 @@ public class WebhookWahaControllerTests
             Substitute.For<IConfiguracaoAtendimentoRepository>(),
             Substitute.For<IConversaRepository>(),
             _recebidos,
-            Substitute.For<IWhatsAppCloudClient>(),
             Substitute.For<IQueueService>(),
             Substitute.For<IOperacaoEventPublisher>(),
             Substitute.For<ITenantContextAccessor>(),
@@ -54,7 +53,6 @@ public class WebhookWahaControllerTests
             new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), Substitute.For<IConversaRepository>(),
                 new ResolvedorCanal([]), unitOfWork, NullLogger<OptOutPorPalavra>.Instance),
             Substitute.For<IEscaladorConversa>(),
-            Substitute.For<IExpedienteLojaRepository>(),
             TimeProvider.System,
             NullLogger<ProcessarEventoWhatsAppUseCase>.Instance);
 

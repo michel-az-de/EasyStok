@@ -182,7 +182,7 @@ function montarEnvio() {
   return { api, chamadas, despachados }
 }
 
-for (const [rotulo, opcoes] of [['modelo aprovado', { modelo: true }], ['mensagem automática', { automatica: true, regra: 'r1' }]]) {
+for (const [rotulo, opcoes] of [['modelo aprovado', { modelo: true }]]) {
   await confere(`5. ${rotulo} no modo API avisa e não vira texto livre`, async () => {
     const { api, chamadas, despachados } = montarEnvio()
     api.enviar('conv-1', 'Olá, tudo bem?', opcoes)

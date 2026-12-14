@@ -158,7 +158,7 @@ const MOTIVO_CRU = 'agente desligado (LLM indisponível)'
 await confere('C  "esteira" saiu da barra de modo e do aviso de encerrar; o número é o da comanda', () => {
   const pausada = modoDoAtendimento({ estado: 'Em atendimento', mensagens: [] }, PAUSA_POR_ASSUMIR, false)
   assert.ok(!/esteira/i.test(pausada.detalhe), pausada.detalhe)
-  assert.ok(/preparo e entrega/.test(pausada.detalhe))
+  assert.ok(/imagem do pedido continua saindo/.test(pausada.detalhe))
   const conversa = conversaDaMarina()
   assert.equal(resumoDom.avisoDoPedidoAoEncerrar(conversa, { fonteApi: true }), 'A comanda 3 segue em preparo e entrega depois de concluir.')
   const aguardando = { ...conversa, pedido: { ...conversa.pedido, estado: 'aguardando' } }

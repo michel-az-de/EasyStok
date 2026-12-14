@@ -1,4 +1,5 @@
 import { primeiroNomeDaConversa } from '../../dominio/nomeDoContato'
+// #3282 (crítica da tela de atendimento, P1): enviar numa conversa sem responsável assume a conversa. A primeira
 // vez da sessão a atendente confirma; depois o "Enviar e assumir" basta. A escolha é de uma empresa e de um
 // usuário, como a dispensa de #2285. Armazenamento bloqueado só faz a pergunta voltar.
 const PREFIXO = 'easystok.confirmouEnviarAssumindo.v1'

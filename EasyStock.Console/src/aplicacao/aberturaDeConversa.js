@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 
+// #2185 (F8, F26): abrir uma conversa por fora da lista (sino de lembretes, aviso na tela, "Não entregues")
 // só trocava a seleção. No celular a aba continuava em "Conversas" e no computador o foco ficava no sino ou
 // caía no corpo da página. Quem abre a conversa avisa aqui, depois de selecionar; a moldura leva à aba da
 // conversa e a lista leva o foco ao campo de mensagem, como já fazia ao abrir pelo clique na lista (#2135).

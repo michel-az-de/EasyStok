@@ -180,10 +180,6 @@ export const itensRemovidos = (cardapio) => cardapio.filter(estaRemovido)
 
 export const estaEmValidacao = (item) => Boolean(item.emValidacao)
 
-// oferecido depois que a dona confirma, e item tirado do cardápio nunca.
-export const oferecivelPeloAutomatico = (item) =>
-  item.estoque > 0 && !estaRemovido(item) && !estaEmValidacao(item)
-
 export const ehNovidade = (item, agora) => {
   if (!item.novidadeAte) return false
   return new Date(item.novidadeAte).getTime() >= agora

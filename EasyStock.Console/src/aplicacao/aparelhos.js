@@ -50,6 +50,7 @@ export function estadoDosAparelhos(aparelhos = [], agora = Date.now()) {
   if (ativos.length === 0) return 'Nenhum aparelho conectado'
   if (ativos.length > 1) return `${ativos.length} aparelhos conectados`
   const [a] = ativos
+  // O pareamento automático grava o rótulo técnico "auto-provisioned": não é nome de aparelho.
   return `${nomeDoAparelho(a)} · ${vistoEm(a.lastSeenAt, agora)}`
 }
 

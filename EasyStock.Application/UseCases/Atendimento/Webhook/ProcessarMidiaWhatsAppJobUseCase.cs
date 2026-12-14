@@ -8,6 +8,7 @@ namespace EasyStock.Application.UseCases.Atendimento.Webhook;
 /// <summary>
 /// Drena um <see cref="ArmazenarMidiaWhatsAppJob"/> da fila (S03): baixa a mídia pelo
 /// <see cref="ArmazenadorMidiaWhatsApp"/> (S02) e anexa a chave na <c>Mensagem</c> correspondente.
+/// #1398: áudio guardado é transcrito em seguida, para a atendente ler o texto sob o player.
 /// </summary>
 public sealed class ProcessarMidiaWhatsAppJobUseCase(
     IConversaRepository conversaRepository,
@@ -15,7 +16,8 @@ public sealed class ProcessarMidiaWhatsAppJobUseCase(
     ITenantContextAccessor tenantContext,
     IUnitOfWork unitOfWork,
     TimeProvider relogio,
-    ILogger<ProcessarMidiaWhatsAppJobUseCase> logger)
+    ILogger<ProcessarMidiaWhatsAppJobUseCase> logger,
+    TranscricaoAudioWhatsApp? transcricao = null)
 {
     public async Task ExecuteAsync(ArmazenarMidiaWhatsAppJob job, CancellationToken ct = default)
     {
@@ -54,6 +56,9 @@ public sealed class ProcessarMidiaWhatsAppJobUseCase(
             await unitOfWork.CommitAsync();
             return;
         }
+
+        // #1411: fora do try do armazenamento; falha aqui não é erro de mídia de um anexo já salvo.
+        if (transcricao is not null) await transcricao.TranscreverAsync(mensagem, ct); // #1398
     }
 
     /// <summary>

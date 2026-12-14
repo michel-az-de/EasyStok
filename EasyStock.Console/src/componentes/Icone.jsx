@@ -38,7 +38,7 @@ const PROPRIOS = {
 
 const ICONES = {
   // Conceitos da tabela 3.2 do plano: a chave antiga passa a desenhar o ícone do conceito.
-  automacao: Settings, settings: Settings,
+  settings: Settings,
   lupa: Search, search: Search, busca: Search,
   'list-filter': ListFilter,
   ellipsis: EllipsisVertical, 'ellipsis-vertical': EllipsisVertical,

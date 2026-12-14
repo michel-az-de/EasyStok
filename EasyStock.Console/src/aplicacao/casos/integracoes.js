@@ -25,7 +25,7 @@ const mapear = (estado, id, transformar) => ({
 const grupoDaViagem = (estado, viagemId) => viagensDeHoje(estado.conversas).find((v) => v.id === viagemId)
 
 // --- Coletado: mesma transição de SAIR_PARA_ENTREGA (casos/entregas.js), sem
-// duplicar a regra de negócio: bloqueio (RN-14/US-019) continua valendo, o
+// duplicar a regra de negócio: bloqueio (RN-14/US-019) continua valendo,
 // e quem já passou de "entrega" não
 // volta. A diferença é só QUEM aciona: o status do provedor, não o toque dela
 // (RN-32, D8, issue #46).
@@ -42,6 +42,7 @@ function marcarColetado(estado, grupo) {
   }), estado)
 }
 
+// --- Entregue automático: mesma transição de MARCAR_PARADA_ENTREGUE, aplicada
 // a cada parada da corrida (UC-10, E1: "sem confirmação, marca na mão" só
 // quando ela precisar corrigir depois; aqui quem confirmou foi o provedor).
 function marcarEntregue(estado, grupo) {
@@ -105,7 +106,7 @@ export const casosIntegracoes = {
   // `acoes/integracoes.js`). Este caso só decide o EFEITO na esteira, que é
   // regra de negócio (RN-32/D8/UC-10) e por isso mora aqui, não na tela.
   [acao.AVANCAR_CORRIDA]: (estado, {
-    viagemId, agora, status, codigo, entregador, mensagemId,
+    viagemId, status, codigo, entregador,
   }) => {
     const grupo = grupoDaViagem(estado, viagemId)
     if (!grupo?.chamado) return estado
@@ -132,7 +133,7 @@ export const casosIntegracoes = {
     })), estado)
     const grupoAtualizado = { ...grupo, chamado: { ...chamadoAnterior, status } }
     if (statusMoveParaEntrega(status)) return marcarColetado(comStatus, grupoAtualizado)
-    if (statusMoveParaEntregue(status)) return marcarEntregue(comStatus, grupoAtualizado, { agora, mensagemId })
+    if (statusMoveParaEntregue(status)) return marcarEntregue(comStatus, grupoAtualizado)
     return comStatus
   },
 }

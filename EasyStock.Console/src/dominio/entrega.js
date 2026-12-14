@@ -1,5 +1,6 @@
+// Extensão .js: as provas em Node carregam este arquivo direto, e o ESM do Node não resolve
 // caminho sem extensão.
-import { horaMono, noDiaDaLojaAs } from './formato.js'
+import { horaMono, noDiaDaLojaAs, partesNoFuso } from './formato.js'
 import { itemPorSku } from './cardapio.js'
 
 export const janelaPorId = (janelas, id) => janelas.find((j) => j.id === id) ?? null
@@ -55,6 +56,7 @@ export const RESPIRO_MINUTOS = 40
 
 // Terceiro parâmetro OPCIONAL (rodada 13, issue #42): quem já chama esta
 // função sem o terceiro argumento continua com o chão do RN-22 (40 min),
+// ninguém quebra. Quem tem o catálogo em mãos (reducer) pode passar
 // `catalogo.respiroMinutos` para refletir o que a Thati ajustou na tela de
 // Janelas, sempre `>= RESPIRO_MINIMO_RN22` (mais abaixo): regra escrita não
 // desce, só pode subir.
@@ -291,7 +293,8 @@ export const TODOS_OS_DIAS = DIAS_DA_SEMANA.map((d) => d.valor)
 // `ajustarRespiroMinimo` é o único lugar que aplica esse piso.
 export const RESPIRO_MINIMO_RN22 = 40
 
-export const diaDaSemanaDe = (agora) => new Date(agora).getDay()
+// Dia da semana da loja (Brasília), não o do aparelho: perto da meia-noite os dois divergem.
+export const diaDaSemanaDe = (agora) => partesNoFuso(agora).diaDaSemana
 
 // "11:30" (formato do <input type="time">) -> 690 minutos desde 0h. Parser
 // único: quem lê hora de formulário passa por aqui, ninguém escreve regex

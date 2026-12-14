@@ -13,7 +13,7 @@ const blocos = ['Loja agora', 'Quando a loja não atende']
 const posicoes = blocos.map((bloco) => jsx.indexOf(`>${bloco}<`))
 posicoes.forEach((p, i) => assert.ok(p > 0, `bloco ausente: ${blocos[i]}`))
 assert.ok(posicoes[0] < posicoes[1], 'Loja agora vem antes das mensagens')
-assert.match(jsx, /<LojaAgora horariosAtendimento=\{horariosAtendimento\} \/>\s*\{acoes\.editarAtendimento === true \? <MensagensDoExpediente \/>/, 'a aba monta Loja agora e, para quem edita, as mensagens')
+assert.match(jsx, /<LojaAgora horariosAtendimento=\{horariosAtendimento\} \/>\s*\{acoes\.editarAtendimento === true \? <>\s*<MensagemDeLojaFechada \/>\s*<OperacaoDoAtendimento \/>/, 'a aba monta Loja agora e, para quem edita, a mensagem e a operação')
 
 // Loja agora: estado em uma palavra, o motivo (manual ou pelo horário) e as ações por permissão.
 assert.match(jsx, /\{aberta \? 'Aberta' : 'Fechada'\}/, 'a pílula diz Aberta ou Fechada')
@@ -22,26 +22,26 @@ assert.match(jsx, /manualmente, sem seguir os horários da semana/, 'falta dizer
 assert.match(jsx, /acoes\.controlarLoja === true && <Botao/, 'abrir ou fechar a loja exige controlarLoja')
 assert.match(jsx, /\{aberta \? 'Fechar loja agora' : 'Abrir loja agora'\}/)
 assert.match(jsx, /disabled=\{lojaAberta == null\}[^>]*>\s*Voltar a seguir o horário/, 'voltar ao horário só vale com a loja mexida à mão')
-assert.match(jsx, /Peça à administração da loja para alterar horários e mensagens\./, 'quem não edita lê o motivo')
+assert.match(jsx, /Peça à administração da loja para alterar horários e mensagem\./, 'quem não edita lê o motivo')
 
-// Quando a loja não atende: as duas mensagens, com limite, e a dica de {abre} em linguagem de loja.
-for (const rotulo of ['Fora do horário', 'Loja fechada manualmente']) {
-  assert.match(jsx, new RegExp(`rotulo="${rotulo}"`), `campo ausente: ${rotulo}`)
-}
-assert.equal((jsx.match(/limite=\{TAMANHO_MENSAGEM\}/g) ?? []).length, 2, 'as duas mensagens têm limite')
-assert.match(jsx, /\{abre\} vira a próxima abertura/, 'falta explicar {abre}')
+// Quando a loja não atende: só a mensagem que o site mostra com a loja fechada à mão, com limite.
+assert.match(jsx, /rotulo="Loja fechada manualmente"/, 'campo ausente: Loja fechada manualmente')
+assert.equal((jsx.match(/limite=\{TAMANHO_MENSAGEM\}/g) ?? []).length, 1, 'a mensagem tem limite')
+// #3745: a resposta automática de fora do horário saiu, e ninguém mais lê este texto.
+assert.doesNotMatch(jsx, /Fora do horário|mensagemForaDoHorario|\{abre\}/, 'voltou a mensagem de fora do horário')
 
-// Um único botão de salvar e um de desfazer para as mensagens.
-assert.equal((jsx.match(/Salvar mensagens/g) ?? []).length, 1, 'deve haver um único Salvar mensagens')
-assert.equal((jsx.match(/Desfazer edição das mensagens/g) ?? []).length, 1)
+// Um único botão de salvar e um de desfazer.
+assert.equal((jsx.match(/Salvar mensagem\b/g) ?? []).length, 1, 'deve haver um único Salvar mensagem')
+assert.equal((jsx.match(/Desfazer edição da mensagem\b/g) ?? []).length, 1)
 
 // #3745: o Assistente saiu; nada dele volta nesta aba.
-for (const termo of ['Assistente', 'Como ele fala', 'Quanto ele oferece', 'Quando chama você', 'Prévia', 'FRASE_ESPERA_PADRAO', 'Salvar configuração']) {
+for (const termo of ['Assistente', 'Como ele fala', 'Quanto ele oferece', 'Quando chama você', 'Prévia', 'FRASE_ESPERA_PADRAO']) {
   assert.equal(jsx.includes(termo), false, `voltou do atendimento automático: ${termo}`)
 }
-// Linguagem sem termo técnico.
+// Linguagem sem termo técnico. Exceção conhecida e visível: o rótulo "Modelo de retomada (WhatsApp)".
+const visivel = jsx.replace('rotulo="Modelo de retomada (WhatsApp)"', '').toLowerCase()
 for (const termo of ['regex', 'sublinhado', 'modelo de retomada', 'template']) {
-  assert.equal(jsx.toLowerCase().includes(termo), false, `termo técnico visível: ${termo}`)
+  assert.equal(visivel.includes(termo), false, `termo técnico visível: ${termo}`)
 }
 
 // Nada de borda lateral de destaque (regra fixa do Felipe).

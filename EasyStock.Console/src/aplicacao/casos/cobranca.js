@@ -68,6 +68,7 @@ export const casosCobranca = {
   // cobrança combinada de maquininha/vale sem trocar de meio nem contar como
   // reenvio ao cliente (que não existe, porque não há link para reenviar) —
   // por exemplo, o valor mudou antes de ela cair. Reusa `reemitirCobranca`
+  // (mesma conta de tentativa do Pix), sem mensagem: não há nada
   // para reenviar a quem não recebe link.
   [acao.REFAZER_COBRANCA]: (estado, { id, agora, emissao }) => {
     const conversa = estado.conversas.find((c) => c.id === id)

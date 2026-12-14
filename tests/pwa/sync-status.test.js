@@ -43,10 +43,11 @@ module.exports = function ({ test, assert }) {
     const toasts = [], writes = [], events = [], refused = []; let requests = 0;
     const context = {
       navigator: { onLine: online }, pendingSync: queue.length,
-      flushPromise: null, _pairingInvalid: false, _consecutiveFlushFailures: 0,
+      flushPromise: null, MAX_LOTE_FLUSH: 100, _pairingInvalid: false, _consecutiveFlushFailures: 0,
       _temCanalDeBackupNativo: () => false, // #2184: gate de backup pre-sync coberto em sync-backup-pre-envio.test.js
       syncHeldForImport: () => review, getApiKey: () => paired ? 'fixture' : null,
       loadQueue: () => queue.slice(), saveQueue: items => { queue = items; },
+      _descartarRetidos() {},
       API_BASE_URL: 'https://example.invalid', API_PREFIX: '/api/mobile', deviceId: 'fixture',
       baseHeaders: headers => headers, updateServerTimeFromResponse() {},
       localStorage: { getItem: () => null, setItem: (key, value) => writes.push({ key, value }) },

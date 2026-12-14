@@ -51,6 +51,7 @@ export function criarAcoesEncerramentoEMidiaApi({
 
   async function despedir(id, texto) {
     if (envioRecusado(id)) return false
+    // #2185 (F12): a despedida é uma fala humana; assume antes.
     if (!(await assumirParaEnviar(id))) return false
     const mensagemId = proximoId('msg')
     despachar({ tipo: acao.ENVIAR_MENSAGEM, id, texto, mensagemId, agora: agoraRef.current })

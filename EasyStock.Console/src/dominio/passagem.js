@@ -1,9 +1,12 @@
 // Origem do "Passou para você" (rodada 12, issue #16). Pergunta da Thatiane no
 // áudio de 26/09/2026: o cartão da Beatriz dizia "Passou para você" e não
 // dizia QUEM passou, POR QUÊ nem QUANDO. A resposta é uma frase só, a mesma
+// no cartão do Balcão, na barra da conversa e no lembrete, para as três
 // telas nunca contarem histórias diferentes.
 //
+// Arquivo próprio porque `atencao.js` e `lembrete.js` precisam dele.
 //
+// Puro. A hora sai de `passagem.em`, gravada quando a conversa passou para a equipe.
 
 import { horaCurta } from './formato'
 import { rotuloCurtoDoMotivo } from './motivoDeEscalada'
@@ -46,6 +49,7 @@ export function origemDaPassagem(passagem) {
   const motivo = passagem.motivo ?? MOTIVO_PADRAO
   const hora = passagem.em ? horaCurta(passagem.em) : null
   if (passagem.origem === 'chat-site') return { motivo, hora, curto: 'Chat do site', longo: motivo, chip: null }
+  // #2185: na fila ninguém "não soube responder": a conversa é da equipe desde o início.
   if (passagem.origem === 'fila') return { motivo, hora, curto: AGUARDANDO_EQUIPE, longo: motivo, chip: null }
   if (passagem.origem === 'reabertura') return { motivo, hora, curto: motivo, longo: motivo, chip: chipDoMotivo(motivo) }
   return {

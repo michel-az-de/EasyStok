@@ -200,6 +200,8 @@ function AbaNotas({ conversa, ocupado, iniciarGravacao, texto, aoMudarTexto }) {
   )
 }
 
+// #1441: o que a casa mandou sozinha nesta conversa (avisos do
+// pedido). A API grava cada envio como mensagem; o gatilho de cada uma e os
 // disparos que não saíram (fora da janela, desligada) ainda não ficam registrados.
 
 export function ModalHistorico({ conversa, historico, agora, aoFechar, embutido = false, aoOcupar, aoMudarSujo }) {

@@ -215,14 +215,14 @@ namespace EasyStock.Infra.Postgre.Repositories
                      (skuExato != null && i.Produto.SkuBase == skuExato))));
         }
 
-        public async Task<(int QuantidadeEmEstoque, decimal ValorTotalEstoque, decimal TicketMedioSugerido)> GetResumoEstoqueAsync(Guid empresaId)
+        public async Task<(decimal QuantidadeEmEstoque, decimal ValorTotalEstoque, decimal TicketMedioSugerido)> GetResumoEstoqueAsync(Guid empresaId)
         {
             var resumo = await dbContext.ItensEstoque
                 .AsNoTracking()
                 .Where(i => i.EmpresaId == empresaId && i.Status != StatusItemEstoque.Vencido)
                 .Select(i => new
                 {
-                    Quantidade = (int)i.QuantidadeAtual,
+                    Quantidade = (decimal)i.QuantidadeAtual,
                     ValorTotal = ((decimal?)i.PrecoVendaSugerido ?? (decimal)i.CustoUnitario * FallbackMargemPrecoSugerido) * (decimal)i.QuantidadeAtual,
                     PrecoReferencia = (decimal?)i.PrecoVendaSugerido
                         ?? (decimal)i.CustoUnitario * FallbackMargemPrecoSugerido
@@ -371,6 +371,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                     WHERE ""EmpresaId"" = {{0}}
                       AND ""ProdutoId"" = {{1}}
                       AND ""QuantidadeAtual"" > 0
+                      AND ""Status"" NOT IN ('Bloqueado', 'Descartado')
                       {variacaoFilter}
                       {filtroVencido}
                       {filtroLoja}

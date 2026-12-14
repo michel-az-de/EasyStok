@@ -56,7 +56,6 @@ public sealed class CanhotoPedidoCliente(
     /// <summary>Tipo do <see cref="PedidoEvento"/> que registra o envio; um por pedido.</summary>
     public const string Marco = "canhoto_enviado";
 
-    /// <summary>Não começa como o resumo do pedido: não conta como o resumo que pede o ok antes do link.</summary>
     public static string Legenda(Guid pedidoId) => $"Canhoto do pedido {ResumoPedidoAtendimento.Codigo(pedidoId)}.";
 
     /// <summary>#2962: o PDF "Pago" que substitui a imagem no pagamento.</summary>

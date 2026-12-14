@@ -96,7 +96,7 @@ try {
   assert.equal(retorno.pedidos.find(p => p.id === pedido('Iris').id).status, 'pronto')
   evidencias.push({ pedido: 'Iris', cenario: 'Falha, retorno, devolvido e pedido pronto; frete pago permanece separado do reembolso', despachoId: iris.id, movimentoId: caixaIris })
   await http(`${base}/politica`, 'PUT', { automatico: false, tetoCentavos: 100000, permitirAgrupar: false })
-  const automatico = { pedidoIds: [pedido('João').id], agrupar: false, chaveIdempotencia: chave('atencao', pedido('João').id) }
+  const automatico = { pedidoIds: [pedido('João').id], agrupar: false, chaveIdempotencia: chave('automatico', pedido('João').id) }
   const bloqueioAutomatico = await http(`${base}/automatico`, 'POST', automatico, 400)
   assert.match(JSON.stringify(bloqueioAutomatico), /desativad|configur/i)
   await http(`${base}/politica`, 'PUT', { automatico: true, tetoCentavos: 100000, permitirAgrupar: false })

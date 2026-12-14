@@ -25,7 +25,6 @@
   padding: var(--e-16); border: 0; border-radius: var(--r-1); background: var(--elevado);
 }
 .linha > .form { flex: 1 1 100%; }
-.emFoco { padding-inline: var(--e-3); border-radius: var(--r-1); background: var(--marca-claro); }
 
 .resumo {
   flex: 1 1 320px; min-width: 0;
@@ -38,14 +37,8 @@
   grid-column: 1 / -1; font-size: var(--t-apoio); color: var(--tinta-2);
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere;
 }
-.textoDaLinha { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--e-1); }
-.textoInteiro { grid-column: 1 / -1; font-size: var(--t-apoio); color: var(--tinta-2); white-space: pre-line; }
-.quando { grid-column: 1 / -1; font-size: var(--t-micro); color: var(--tinta-3); }
-.semTexto { grid-column: 1 / -1; font-size: var(--t-apoio); color: var(--alerta); }
-.chaveLinha { min-height: var(--toque); justify-self: start; grid-column: 2 / -1; }
 
 .arquivada .titulo, .arquivada .texto { color: var(--tinta-3); }
-.desligada .titulo { color: var(--tinta-2); }
 
 .acoesLinha { display: flex; gap: var(--e-1); margin-left: auto; flex-wrap: wrap; }
 
@@ -53,7 +46,6 @@
 .acoes { display: flex; gap: var(--e-2); flex-wrap: wrap; }
 .rotuloPrevia { margin: 0; font-size: var(--t-apoio); color: var(--tinta-3); }
 .alerta { grid-column: 1 / -1; margin: 0; font-size: var(--t-apoio); color: var(--alerta); }
-.vazio { margin: 0; font-size: var(--t-apoio); color: var(--tinta-2); }
 
 @media (max-width: 759px) {
   .filtros > .chave { margin-top: 0; }

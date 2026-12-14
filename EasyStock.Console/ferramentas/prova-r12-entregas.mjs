@@ -115,7 +115,7 @@ confere('entregador: quem foi digitado hoje entra nos conhecidos, sem repetir o 
 const AGORA = Date.parse('2026-09-26T12:00:00-03:00')
 const pedidoBase = (numero, estado) => ({
   numero, estado, janela: 'j1', entregador: null, itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '' }],
-  agradecimentoEnviado: false, pagamentos: [],
+  pagamentos: [],
 })
 const conversaBase = (id, numero, endereco, estado = 'embalado') => ({
   id, cadastroId: 'cad-' + id, nome: 'Cliente ' + id, estado: 'Em atendimento', responsavel: 'Thatiane',
@@ -135,7 +135,7 @@ const jose99 = despacho.montarEntregador({ nome: 'José Ribamar', veiculo: 'moto
 
 const saiu = reducer(inicio, {
   tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: 'entrega', agora: AGORA, entregador: jose99,
-  mensagemId: 'm-saiu', posEntregaId: 'p-saiu',
+  mensagemId: 'm-saiu',
 })
 
 confere('reducer: despacho grava o registro inteiro do entregador no pedido', () => {
@@ -146,7 +146,7 @@ confere('reducer: despacho grava o registro inteiro do entregador no pedido', ()
 
 const entregue = reducer(saiu, {
   tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: 'entregue', agora: AGORA + 30 * 60000,
-  mensagemId: 'm-entregue', posEntregaId: 'p-entregue',
+  mensagemId: 'm-entregue',
 })
 
 confere('registro da entrega: quem levou', () => {

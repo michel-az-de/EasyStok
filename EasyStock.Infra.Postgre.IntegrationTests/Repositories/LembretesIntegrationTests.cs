@@ -173,7 +173,7 @@ public class LembretesIntegrationTests(PostgreSqlDatabaseFixture fixture)
         var entradaEsperando = Mensagem.Entrada(empresa.Id, esperando.Id, agora.AddMinutes(-11), TipoConteudoMensagem.Texto, "oi?");
         var notaInterna = Mensagem.Saida(empresa.Id, esperando.Id, AutorMensagem.Sistema, agora.AddMinutes(-10.5), TipoConteudoMensagem.Texto, "escalado");
 
-        // Assumida e respondida pela dona; automática respondida pelo agente; e assumida com o cliente esperando há pouco.
+        // Assumida e respondida pela dona; aberta e respondida por mensagem antiga do agente; e assumida com o cliente esperando há pouco.
         var respondida = Conversa.Abrir(empresa.Id, "5511999990002", agora.AddMinutes(-20));
         respondida.Assumir(agora.AddMinutes(-19), atendente);
         var entradaRespondida = Mensagem.Entrada(empresa.Id, respondida.Id, agora.AddMinutes(-12), TipoConteudoMensagem.Texto, "oi");

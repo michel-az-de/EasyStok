@@ -1,4 +1,7 @@
+// Impressão automática do canhoto (#2096): o PC da cozinha imprime sozinho cada pedido que entra
 // na fila de impressão da API (S20). Aqui só as regras puras; o laço mora em
+// `aplicacao/useImpressaoAutomatica.js` e o papel em `componentes/htmlNoNavegador.js`.
+
 import { horaCurta } from './formato.js'
 
 // Uma aba só imprime: as outras esperam este nome na Locks API.
@@ -8,6 +11,7 @@ export const INTERVALO_DA_FILA_MS = 10000
 export const ESPERA_ENTRE_FOLHAS_MS = 3000
 
 // O que sai agora: pendentes ainda não tentadas nesta visita, criadas depois de ligar a impressão
+// automática, das mais antigas para as mais novas.
 export function pendentesParaImprimir(lista, { tentadas = new Set(), desde = null } = {}) {
   const limite = desde ? Date.parse(desde) : Number.NaN
   return (Array.isArray(lista) ? lista : [])

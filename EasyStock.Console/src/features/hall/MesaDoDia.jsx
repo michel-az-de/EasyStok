@@ -5,13 +5,12 @@ import { MarcaIcone } from '../../componentes/MarcaIcone'
 import { itensDoRadar } from '../../dominio/radarDoHall'
 import css from './mesaDoDia.module.css'
 
-// #3435: Mesa do dia, abaixo da grade do Início. Um painel só com duas colunas: o Radar da casa (o que ficou de dias
-// e o botão Perguntar à casa, e o Início fica no teto de 20 controles; campo, sugestões e resposta só existem depois
+// #3435: Mesa do dia, abaixo da grade do Início: o Radar da casa, o que ficou de dias anteriores, com o link da lista de Pedidos (#3457).
 export function MesaDoDia({ fontes, verPedidos = false, aoTentarDeNovo }) {
   if (!verPedidos) return null
   const radar = itensDoRadar({ parados: fontes?.parados })
   return (
-    <section className={css.mesa} aria-label="Mesa do dia" data-colunas={1}>
+    <section className={css.mesa} aria-label="Mesa do dia">
       <RadarDaCasa radar={radar} aoTentarDeNovo={aoTentarDeNovo} />
     </section>
   )

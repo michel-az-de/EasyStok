@@ -8,6 +8,7 @@ export const pertoDoFim = ({ alturaTotal, topo, alturaVisivel }, folga = FOLGA_D
   alturaTotal - topo - alturaVisivel <= folga
 
 // O que a decisão precisa saber do fio. "Da casa" é a mensagem que alguém da loja mandou por
+// aqui; o aviso do sistema chega sozinho e não é motivo para tirar a leitura de quem está acima.
 export function retratoDoFio(conversaId, mensagens = []) {
   const ultima = mensagens.at(-1) ?? null
   return {

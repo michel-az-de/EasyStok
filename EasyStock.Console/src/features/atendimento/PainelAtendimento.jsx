@@ -295,7 +295,7 @@ function PainelDaConversa({
           enviando como pessoa. #3234 (C5): no desktop, só com a pílula, sobe para o cabeçalho. */}
       {!modoNoCabecalho && barraModo}
 
-      {/* Uma área rolável só: conversa e painel do agente rolam juntos, e o composer fica
+      {/* Uma área rolável só: a conversa rola e o composer fica
           preso no pé da coluna em qualquer largura. */}
       {/* #3330 (F22): área que rola precisa de foco para quem só usa o teclado, e de nome para o leitor de tela. */}
       <section className={css.rolagemCentro} aria-label={`Conversa com ${selecionada.nome}`} tabIndex={0}>
@@ -327,6 +327,7 @@ function PainelDaConversa({
         podeEscrever={pode}
         motivo={motivo}
         // #1577: o texto digitado mora no campo; daqui desce o rascunho global e o carimbo de quem
+        // escreveu nele de fora (resposta pronta, limpar do envio).
         rascunho={rascunho}
         escritaDeFora={escritaDeFora}
         aoEnviar={(texto) => enviar(selecionada.id, texto.trim())}
@@ -337,6 +338,8 @@ function PainelDaConversa({
           const proxima = aoVivo.proximaDaFila(selecionada.id)
           if (proxima) { selecionar(proxima); devolverFocoAoCampoDepoisDeFechar() }
         }}
+        // #2134: responder é assumir, pelo mesmo caminho do botão Assumir.
+        // #2185 (F12): a mesma conta do caminho do envio (`acoesDaConversa`).
         aoAssumirAntes={acoesTela.assumirAntesDeEnviar ? () => assumirAtendimento(selecionada.id) : null}
         podeEnviarModelo={podeEnviarModelo}
         modelosFixos={modelosAVista(janela)}

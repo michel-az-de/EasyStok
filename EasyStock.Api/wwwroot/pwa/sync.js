@@ -20,6 +20,7 @@
   const API_PREFIX = '/api/mobile';
   const DEVICE_ID_KEY = 'cdb-device-id';
   const QUEUE_KEY = 'cdb-sync-queue';
+  const MAX_LOTE_FLUSH = 100;
   const LAST_FULL_SYNC_KEY = 'cdb-last-sync';
   // #1474: cursor do pull separado do carimbo do flush. Antes o pull usava
   // cdb-last-sync (Date.now() do aparelho no fim de cada flush) como `since`:
@@ -980,11 +981,32 @@
   async function flush() {
     // F10-C-1: re-entry retorna a MESMA promise pendente. Sem race.
     if (flushPromise) return flushPromise;
-    flushPromise = _flushInner().finally(() => { flushPromise = null; });
+    flushPromise = _flushEmLotes().finally(() => { flushPromise = null; });
     return flushPromise;
   }
 
-  async function _flushInner() {
+  // #3757 mobile-sync-9: o POST leva no maximo MAX_LOTE_FLUSH mutations. Fila grande num so POST
+  // estoura os 15 s, o servidor cancela o lote inteiro e a fila nunca esvazia. Repete enquanto
+  // o lote anterior foi aceito e a fila diminuiu (sem progresso, para: o proximo ciclo tenta).
+  // #3757 revisao: o backup pre-sync roda so no primeiro lote do ciclo; lote que falha depois de
+  // algum aceito e progresso (nao conta falha consecutiva) e o resto da fila fica para o proximo ciclo.
+  async function _flushEmLotes() {
+    let antes = loadQueue().length;
+    let resultado = await _flushInner(true);
+    let houveProgresso = false;
+    while (resultado === 'ok') {
+      const depois = loadQueue().length;
+      if (depois < antes) houveProgresso = true; // so a fila que diminui de fato e progresso
+      if (depois === 0) break;
+      antes = depois;
+      resultado = await _flushInner(false);
+      if (loadQueue().length >= antes) break;
+    }
+    if (houveProgresso && resultado === 'retry') _consecutiveFlushFailures = 0;
+    return resultado;
+  }
+
+  async function _flushInner(fazerBackup = true) {
     if (syncHeldForImport()) return 'review';
     if (window.CDB_CONFIG?.isPilot && !getApiKey()) return 'auth';
     if (_pairingInvalid) return 'auth'; // backoff até re-parear
@@ -998,7 +1020,7 @@
     // #2184: backup local antes de qualquer envio. Sem canal nativo (navegador)
     // nao ha onde gravar, entao segue como antes. A mesma fila ja coberta pelo
     // ultimo backup pre-sync (ex: retry) nao grava de novo.
-    if (_temCanalDeBackupNativo()) {
+    if (fazerBackup && _temCanalDeBackupNativo()) {
       const chaveFila = queue.map((m) => m.id).join('|');
       if (chaveFila !== _chaveBackupPreSync) {
         let backup = null;
@@ -1029,7 +1051,7 @@
         resp = await fetch(url, {
           method: 'POST',
           headers: baseHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ deviceId, operatorName, mutations: queue }),
+          body: JSON.stringify({ deviceId, operatorName, mutations: queue.slice(0, MAX_LOTE_FLUSH) }),
           signal: ctrl.signal
         });
       } finally {
@@ -1079,6 +1101,8 @@
         const currentQueue = loadQueue();
         const remaining = currentQueue.filter(m => !accepted.has(m.id));
         saveQueue(remaining);
+        // #3757 revisao-3: o upsert aceito substitui o registro no servidor; o retido guarda a versao antiga dele.
+        _descartarRetidos(currentQueue.filter(m => accepted.has(m.id)));
       }
       // Se acceptedIds ausente, mantém a fila intacta (melhor reenviar do que perder).
       // #2209: o pull nunca devolve a este aparelho o lote que ele lançou; o número vem aqui.
@@ -1202,6 +1226,25 @@
     pullPromise.then(() => { if (gravouCursor) setTimeout(() => conferir().catch(() => {}), 0); }, () => {});
     return pullPromise;
   }
+  const PULL_RETIDOS_KEY = 'cdb-pull-retidos';
+  function _chaveDaMutacao(m) {
+    return m.type === 'stock.delta' ? 'product:' + m.payload.productId : m.type.split('.')[0] + ':' + m.payload.id;
+  }
+  function _lerRetidos() {
+    try { const v = JSON.parse(localStorage.getItem(PULL_RETIDOS_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; }
+    catch (_) { return {}; }
+  }
+  function _gravarRetidos(v) {
+    try { if (Object.keys(v).length) localStorage.setItem(PULL_RETIDOS_KEY, JSON.stringify(v)); else localStorage.removeItem(PULL_RETIDOS_KEY); }
+    catch (_) {}
+  }
+  function _descartarRetidos(mutations) {
+    const retidos = _lerRetidos();
+    let mudou = false;
+    // So mutation que substitui o registro inteiro (*.upsert) torna o retido obsoleto; stock.delta e incremento e cashEntry.delete e lapide.
+    mutations.forEach(m => { try { if (!/\.upsert$/.test(m.type)) return; const k = _chaveDaMutacao(m); if (k in retidos) { delete retidos[k]; mudou = true; } } catch (_) {} });
+    if (mudou) _gravarRetidos(retidos);
+  }
   async function _pullInner() {
     _lastPullAt = Date.now();
     if (syncHeldForImport() || (window.CDB_CONFIG?.isPilot && !getApiKey())) return;
@@ -1241,10 +1284,19 @@
       let unresolved = [];
       const qs = window.cdbQueueStore;
       if (qs && qs.ready && !qs.degraded) unresolved = (await qs.getConflicts()).concat(await qs.getDeadletter());
-      if (!applyServerMutations(data.mutations, unresolved)) {
+      // #3757 pwa-mobile-8: registro em conflito/deadletter não é aplicado (protege o saldo local, #2069), mas também não
+      // pode segurar o cursor: nenhuma tela resolve esses itens. Fica retido e entra quando o conflito sair da fila.
+      const retidosAntes = _lerRetidos();
+      const bloqueadas = new Set(unresolved.map(_chaveDaMutacao));
+      const liberadas = Object.keys(retidosAntes).filter(k => !bloqueadas.has(k)).map(k => retidosAntes[k]);
+      const retidosAgora = {};
+      if (!applyServerMutations(liberadas.concat(data.mutations), unresolved, retidosAgora)) {
         if (_pullDeferred) return;
         throw new Error('Não foi possível gravar todos os dados recebidos. A sincronização será repetida.');
       }
+      const retidos = {};
+      Object.keys(retidosAntes).forEach(k => { if (bloqueadas.has(k)) retidos[k] = retidosAntes[k]; });
+      _gravarRetidos(Object.assign(retidos, retidosAgora));
       localStorage.setItem(PULL_CURSOR_KEY, String(serverTime));
       localStorage.removeItem(FULL_PULL_TIMEOUTS_KEY);
       _consecutivePullFailures = 0;
@@ -1455,11 +1507,11 @@
     setTimeout(tentar, 100);
   }
 
-  function applyServerMutations(mutations, unresolved = []) {
+  function applyServerMutations(mutations, unresolved = [], retidas = {}) {
     _pullDeferred = syncHeldForImport();
     if (_pullDeferred) return false;
-    const pending = new Set(loadQueue().concat(unresolved).map(m => m.type === 'stock.delta'
-      ? 'product:' + m.payload.productId : m.type.split('.')[0] + ':' + m.payload.id));
+    const pending = new Set(loadQueue().map(_chaveDaMutacao));
+    const emConflito = new Set(unresolved.map(_chaveDaMutacao));
     if (!mutations.length) return true;
     if (!window.cdbApp) return false;
     const state = window.cdbApp.getState();
@@ -1470,6 +1522,7 @@
       try {
         const [type, op] = m.type.split('.');
         if (pending.has(type + ':' + m.payload.id)) { _pullDeferred = true; return; }
+        if (emConflito.has(type + ':' + m.payload.id)) { retidas[type + ':' + m.payload.id] = m; return; }
         const map = _SERVER_MUTATION_MAP[type];
         if (!map) return; // tipo desconhecido — ignora silenciosamente
         const coll = state[map.stateKey];
@@ -3477,6 +3530,7 @@
     conferir, versoesDoAparelho,
     _internal: {
       resumirIds, idsParaConferir, inicioDaJanelaEmMs, heartbeatSeVencido, sendHeartbeat, versoesDoAparelho, // #3735
+      falhasConsecutivas: () => _consecutiveFlushFailures,
       saveQueue, setPullDeferred: v => { _pullDeferred = !!v; }, pairingInvalid: () => _pairingInvalid,
       setPairingInvalid: v => { _pairingInvalid = !!v; }, setLastPullAt: v => { _lastPullAt = v; },
       setLastHeartbeatAt: v => { _lastHeartbeatAt = v; },

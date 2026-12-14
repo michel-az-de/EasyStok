@@ -11,6 +11,7 @@ export function useRascunhoLocal({ conversaId, rascunho, escritaDeFora }) {
   }))
   const texto = useSyncExternalStore(campo.assinar, campo.texto)
 
+  // Antes de pintar: resposta pronta e o limpar do envio chegam ao campo no mesmo quadro.
   useLayoutEffect(() => {
     campo.ver({ conversaId, rascunho, escritaDeFora })
   }, [campo, conversaId, rascunho, escritaDeFora])

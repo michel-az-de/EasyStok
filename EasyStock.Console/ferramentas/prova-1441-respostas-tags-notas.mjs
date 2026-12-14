@@ -276,12 +276,11 @@ await confere('nota mais nova que todas as mensagens fica no fim', () => {
 // ── 6. O que o automático mandou ─────────────────────────────────────────────
 const base = { direcao: 'Saida', status: 'Enviada', enviadaEm: '2026-10-07T14:00:00Z', tipoConteudo: 'Texto' }
 
-await confere('mensagem do Sistema chega marcada como automática do sistema', () => {
+await confere('mensagem do Sistema chega marcada como automática', () => {
   const m = mensagemDaApi({ ...base, id: 's1', autor: 'Sistema', texto: 'Pagamento confirmado!' })
   assert.equal(m.automatica, true)
-  assert.equal(m.origemAutomatica, 'sistema')
   const a = mensagemDaApi({ ...base, id: 'a1', autor: 'Agente', texto: 'Oi' })
-  assert.equal(a.automatica, undefined, 'autor Agente antigo aparece como mensagem da loja')
+  assert.equal(a.automatica, true, 'mensagem antiga do autor Agente segue marcada como automática')
   const d = mensagemDaApi({ ...base, id: 'd1', autor: 'Dona', texto: 'Oi' })
   assert.equal(d.automatica, undefined)
 })

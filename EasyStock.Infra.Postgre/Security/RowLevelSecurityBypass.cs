@@ -11,6 +11,6 @@ namespace EasyStock.Infra.Postgre.Security;
 /// </summary>
 public sealed class RowLevelSecurityBypass(EasyStockDbContext db) : IRowLevelSecurityBypass
 {
-    public IDisposable Begin() => db.UseRowLevelSecurityBypass();
+    public IDisposable Begin() => db.UseRowLevelSecurityBypassConectado();
     public ValueTask<IAsyncDisposable> BeginAsync(CancellationToken ct = default) => db.UseRowLevelSecurityBypassAsync(ct);
 }

@@ -1,5 +1,6 @@
 // #1808: explicação curta de cada controle da lista de Itens e a dica estática do prato. Os códigos
 // de pendência vêm do servidor (CardapioItem.PendenciasDeApresentacao); o texto espelha a dica
+// estática do AssistenteDoCardapioUseCase, que é o que a IA devolve quando não está configurada.
 export const DESCRICAO_MINIMA = 40
 
 const TEXTO_DA_PENDENCIA = {

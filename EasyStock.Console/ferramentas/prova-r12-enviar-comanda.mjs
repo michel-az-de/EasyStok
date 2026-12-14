@@ -34,7 +34,7 @@ const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + des
 const AGORA = Date.parse('2026-09-26T15:00:00-03:00')
 const pedidoBase = {
   numero: '2026-0901', estado: 'aguardando', janela: 'j3', entregador: null, meio: null,
-  itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '' }], agradecimentoEnviado: false, pagamentos: [],
+  itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '' }], pagamentos: [],
   cobranca: null,
 }
 

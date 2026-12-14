@@ -18,6 +18,21 @@ public class DispararOndaCampanhaUseCaseTests
     public DispararOndaCampanhaUseCaseTests() => _c.Relogio.SetUtcNow(CenarioDisparoCampanha.Disparo);
 
     [Fact]
+    public async Task PendenteDeClienteInativadoNaoEntraEmPendentesRestantes()
+    {
+        var campanha = _c.Campanha(tamanhoOnda: 1);
+        _c.Pendente(campanha, "Ana");
+        var inativado = _c.Pendente(campanha, "Zeca");
+        _c.Candidatos.Remove(inativado);
+        _c.Pendente(campanha, "Bia");
+
+        var resultado = await _c.Disparar().ExecuteAsync(_c.EmpresaId, campanha.Id, OrigemOndaCampanha.Agendamento);
+
+        resultado.Enfileirados.Should().Be(1);
+        resultado.PendentesRestantes.Should().Be(1);
+    }
+
+    [Fact]
     public async Task PrimeiraOndaPrioridadeETamanho()
     {
         var itemId = Guid.NewGuid();

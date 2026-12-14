@@ -8,6 +8,7 @@ import { pratosParaOferecer } from '../../../dominio/pratosParaOferecer'
 import css from './leituraDoCliente.module.css'
 
 // #3344: o painel que abre a Ficha. Leitura do cliente com as palavras da lista de Clientes (estágio, risco, última
+// compra, reclamações), o que oferecer (só de compra real) e o Assistente de IA, que age só no clique e devolve texto
 // para revisar. O editor remonta o painel por cliente (key), então o estado nasce limpo a cada ficha. `relacao` é a linha da lista; sem ela (ficha aberta fora da lista) o painel mostra só o que o dossiê sabe.
 export function LeituraDoCliente({ cliente, relacao, relacionamento, contexto, agora, restricoes = [] }) {
   const { acoes } = useAcessoModulos()
@@ -22,6 +23,7 @@ export function LeituraDoCliente({ cliente, relacao, relacionamento, contexto, a
 
   // #3387: a leitura vira o destaque da ficha. Primeiro o que não pode passar batido (restrição alimentar), depois o
   // número que decide a conversa (há quantos dias pediu, ao lado do ritmo que a API calculou), a régua do estágio com
+  // os nomes dos passos, e o próximo passo em frase. "O que oferecer" e o Assistente seguem abaixo, como antes.
   return <section className={css.painel} aria-label="Leitura do cliente" data-leitura-do-cliente>
     {alergias.length > 0 && <p className={css.restricao} data-restricao-da-ficha>
       <Icone nome="alerta" tamanho={20} /><span><strong>Restrição alimentar</strong> {alergias.join(', ')}</span>

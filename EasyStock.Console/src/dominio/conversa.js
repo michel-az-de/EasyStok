@@ -14,7 +14,7 @@ const ROTULO_DO_FORMATO = {
 }
 
 // Prefixo em 600 diz quem escreveu por último sem abrir a conversa:
-// Nome confirmado ou "Equipe:" para outro autor humano, nada quando foi o cliente. Devolve `{ prefixo, corpo }` em vez de uma
+// "Você:" quando o usuário enviou, Nome confirmado ou "Equipe:" para outro autor humano, "Automática:" para fala do sistema, nada quando foi o cliente. Devolve `{ prefixo, corpo }` em vez de uma
 // string só porque só o prefixo é 600 (seção 1); quem monta o texto plano
 // (título, aria-label) faz `prefixo + corpo`.
 //
@@ -31,7 +31,7 @@ export function previaDaConversa(conversa, usuario = null) {
     && ultima.enviadaPorUsuarioId === conversa.assumidaPorUsuarioId
     ? conversa.assumidaPorNome : null
   const prefixo = ultima.dir === 'out'
-    ? (deOutro ? `${nomeDaAutora || 'Equipe'}: ` : 'Você: ')
+    ? (ultima.automatica ? 'Automática: ' : deOutro ? `${nomeDaAutora || 'Equipe'}: ` : 'Você: ')
     : ''
   return { prefixo, corpo: ROTULO_DO_FORMATO[ultima.formato] ?? ultima.texto }
 }
@@ -127,7 +127,7 @@ export function combinaResponsavel(conversa, filtro, usuario) {
 const foraDoTopo = (conversa) => estaBloqueada(conversa) || conversa.estado === 'Encerrado'
 
 // Lista principal do Balcão: nunca traz bloqueado nem encerrado (grupo próprio
-// no fim de "Todas"), respeita canal e busca sempre, e a aba "Precisa de você"
+// no fim de "Todas"), respeita canal e busca sempre.
 export function conversasDoBalcao(
   conversas, filtros, agora, assumidas = {}, aberta = true, janelas = [], expediente = null, usuario = null,
 ) {

@@ -9,7 +9,7 @@ const GUIAS = {
   ],
   cardapio: [
     'Abra a foto ou o nome do prato para editar fotos, informações e porções, conforme seu acesso.',
-    'Hoje controla a oferta do prato no dia. No site controla a exibição para o cliente. Um prato em validação precisa ser validado para aparecer no cardápio oferecê-lo.',
+    'Hoje controla a oferta do prato no dia. No site controla a exibição para o cliente. Um prato em validação precisa ser validado para aparecer no site.',
   ],
   producao: [
     'Estoque do dia mostra o que há disponível; Produção do dia registra o que foi preparado.',

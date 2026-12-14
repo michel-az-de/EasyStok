@@ -223,6 +223,8 @@ public class FinalizarVendaBalcaoIntegrationTests(PostgreSqlDatabaseFixture fixt
         services.AddSingleton(Substitute.For<EasyStock.Application.Ports.Output.ICacheService>());
         services.AddEasyStockPostgreInfrastructure(fixture.ConnectionString, config);
         services.AddEasyStockApplication();
+        // #3759: IEfiPixService e da Infra.Async (so a API a registra); a remocao de Pix da quitacao precisa de um duble.
+        services.AddSingleton(Substitute.For<IEfiPixService>());
         // #2211: a quitação avisa a equipe; o renderer real vem de AddNotificationsInfra (API e Worker), aqui basta o dublê.
         services.AddSingleton(Substitute.For<EasyStock.Application.Ports.Output.Notifications.IRendererTemplate>());
         // #1560: criar pedido registra o endereco de entrega; CEP e geocoding sao registrados pela API, nao por este provedor.

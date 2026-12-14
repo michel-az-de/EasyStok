@@ -7,7 +7,6 @@ export function useReagendamentoPedido(pedidoId, aoSalvar = null, aoAlterado = n
   const [hoje] = useState(() => dataIsoNoFuso(Date.now()))
   const [leitura, setLeitura] = useState(null)
   const [escolhida, setEscolhida] = useState('')
-  const [avisar, setAvisar] = useState(false)
   const [erro, setErro] = useState(null)
   const [aviso, setAviso] = useState(null)
   const [enviando, setEnviando] = useState(false)
@@ -31,10 +30,10 @@ export function useReagendamentoPedido(pedidoId, aoSalvar = null, aoAlterado = n
     setErro(null)
     setAviso(null)
     try {
-      const resultado = await (aoSalvar ? aoSalvar(escolhida, avisar) : trocarJanelaPedido(pedidoId, escolhida, avisar))
+      const resultado = await (aoSalvar ? aoSalvar(escolhida) : trocarJanelaPedido(pedidoId, escolhida))
       if (resultado?.erro) { setErro(resultado.erro); return }
       setAviso(!resultado.alterado ? 'Este agendamento já está confirmado.'
-        : 'Agendamento alterado. Avise o cliente se necessário.')
+        : 'Agendamento alterado. Avise o cliente pela conversa.')
       setEscolhida('')
       setRevisao((v) => v + 1)
       // Uma falha de recarga não desfaz a troca já confirmada pela API.
@@ -48,6 +47,6 @@ export function useReagendamentoPedido(pedidoId, aoSalvar = null, aoAlterado = n
   }
 
   return { data, min: hoje, max: somarDiasIso(hoje, 14), mudarData: (valor) => { setData(valor); setEscolhida(''); setErro(null) },
-    leitura, escolhida, escolher: setEscolhida, avisar, mudarAviso: setAvisar, erro, aviso, enviando, salvar,
+    leitura, escolhida, escolher: setEscolhida, erro, aviso, enviando, salvar,
     recarregar: () => { setErro(null); setRevisao((v) => v + 1) } }
 }

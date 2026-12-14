@@ -1,6 +1,6 @@
 namespace EasyStock.Domain.Enums.Atendimento;
 
-/// <summary>Quem abriu a ocorrência (S27): avaliação negativa, agente que detectou reclamação ou a dona.</summary>
+/// <summary>Quem abriu a ocorrência (S27): avaliação negativa ou a dona (<c>Agente</c> só existe em ocorrência antiga).</summary>
 public enum OrigemOcorrencia
 {
     Avaliacao = 0,

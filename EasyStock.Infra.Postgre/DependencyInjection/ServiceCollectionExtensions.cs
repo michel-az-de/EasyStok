@@ -329,9 +329,8 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
             services.AddScoped<AbrirPaginaAvaliacaoUseCase>();
             services.AddScoped<CriarAvaliacaoPedidoUseCase>();
             services.AddScoped<ListarAvaliacoesPublicoUseCase>();
-            // #1519: o pedido de avaliação sai pelo outbox (S26, AvaliacaoSolicitada 30 min após Entregue, com
-            // botões). O job antigo do link +24h foi aposentado: nunca enviou (a varredura esbarrava na RLS) e,
-            // consertado, mandaria um segundo pedido de avaliação com link para página que o site não tem.
+            // #1519: nada envia o link de avaliação ao cliente. O job do link +24h foi aposentado: nunca enviou (a
+            // varredura esbarrava na RLS) e apontava para uma página que o site não tem.
 
             return services;
         }

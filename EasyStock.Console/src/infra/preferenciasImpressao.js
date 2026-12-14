@@ -24,6 +24,7 @@ export function gravarPreferenciasImpressao(preferencias, armazenamento) {
     (armazenamento ?? globalThis.localStorage).setItem(CHAVE_PREFERENCIAS_IMPRESSAO, JSON.stringify(daVisita))
     guardou = true
   } catch { guardou = false }
+  // #2096: a impressão automática desta aba fica sabendo na hora; as outras abas, pelo `storage`.
   try { globalThis.dispatchEvent?.(new Event(EVENTO_PREFERENCIAS_IMPRESSAO)) } catch { /* sem janela (prova em Node) */ }
   return guardou
 }

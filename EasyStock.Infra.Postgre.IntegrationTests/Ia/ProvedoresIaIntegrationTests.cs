@@ -41,7 +41,7 @@ public class ProvedoresIaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         var p = Provedor(empresa);
         db.ProvedoresIa.Add(p);
         db.ChamadasIa.Add(ChamadaIa.Registrar(empresa, p.Id, null, "deepseek-flash", FinalidadeIa.Atendimento,
-            null, 10, 5, 0, 0, 0.00001m, 100, DesfechoChamadaIa.Ok, Agora));
+            10, 5, 0, 0, 0.00001m, 100, DesfechoChamadaIa.Ok, Agora));
         await db.SaveChangesAsync();
         return p;
     }

@@ -52,6 +52,7 @@ public sealed class EnviarReciboClienteUseCaseTests
         public ResumoPedidoDto? Resumo { get; private set; }
         public Func<Task<string>> Envio { get; set; } = () => Task.FromResult("wamid.pdf");
         public string Codigo => ResumoPedidoAtendimento.Codigo(Pedido.Id);
+        public IConversaRepository Conversas { get; } = Substitute.For<IConversaRepository>();
         private readonly EnviarReciboClienteUseCase _useCase;
 
         public Cenario(DateTime? ultimaEntrada = null, bool semModelo = false, Guid? donoDaConversa = null,
@@ -77,7 +78,7 @@ public sealed class EnviarReciboClienteUseCaseTests
             var unitOfWork = Substitute.For<IUnitOfWork>();
             unitOfWork.SetupExecuteInTransactionSemRetry<Conversa>().SetupExecuteInTransactionSemRetry<ReciboClienteResult?>();
 
-            var conversas = Substitute.For<IConversaRepository>();
+            var conversas = Conversas;
             conversas.ObterAbertaPorContatoAsync(EmpresaId, CanalConversa.WhatsApp, Arg.Any<string>(), Arg.Any<CancellationToken>())
                 .Returns(Conversa);
             conversas.DevolverAberta(Conversa);
@@ -332,6 +333,18 @@ public sealed class EnviarReciboClienteUseCaseTests
             .Which.Codigo.Should().Be(ReciboClienteRecusadoException.CanalIndisponivel);
         c.Envios().Should().Be(0);
         c.Notificador.ReceivedCalls().Should().BeEmpty("sem atendimento automático, o recibo não vai pela fila");
+    }
+
+    [Fact]
+    public async Task SemConversaAbertaNoCanalOficial_RecusaSemDeixarConversaVazia()
+    {
+        var c = new Cenario();
+        c.Conversas.ObterAbertaPorContatoAsync(default, default, default!, default).ReturnsForAnyArgs((Conversa?)null);
+        c.Conversas.ObterAbertaPorContatoComLockAsync(default, default, default!, default).ReturnsForAnyArgs((Conversa?)null);
+
+        await RecusaCom(c, "canal_indisponivel");
+
+        await c.Conversas.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
     [Theory]

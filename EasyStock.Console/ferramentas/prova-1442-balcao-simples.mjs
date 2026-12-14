@@ -175,7 +175,7 @@ await confere('5. você assumiu: "Você respondendo", automático pausado, aviso
   assert.equal(r.rotulo, 'Você respondendo')
   assert.match(r.linha, /Você está respondendo/)
   assert.match(r.detalhe, /Você respondendo/)
-  assert.match(r.detalhe, /avisos de preparo e entrega do pedido continuam saindo/)
+  assert.match(r.detalhe, /A imagem do pedido continua saindo/)
 })
 await confere('5. você respondeu, sem pedido: encerrar ou devolver, e oferece Encerrar', () => {
   const r = modo.resumoDoModo(respondeu(), PAUSA_POR_ASSUMIR, false)

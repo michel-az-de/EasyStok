@@ -35,6 +35,24 @@ public sealed class EncerrarSessaoUseCaseTests
     }
 
     [Fact]
+    public async Task Encerrar_com_motivo_grava_o_motivo_na_sessao()
+    {
+        var empresaId = Guid.NewGuid();
+        var storefront = StorefrontEntity.Criar(empresaId, "casa-da-baba", "Casa da Baba", 0m);
+        var session = ClienteSession.Criar(Guid.NewGuid(), empresaId, TimeProvider.System);
+        var storefrontRepo = Substitute.For<IStorefrontRepository>();
+        storefrontRepo.GetBySlugAsync("casa-da-baba", Arg.Any<CancellationToken>()).Returns(storefront);
+        var sessionRepo = Substitute.For<IClienteSessionRepository>();
+        sessionRepo.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+        var sut = new EncerrarSessaoUseCase(storefrontRepo, sessionRepo, Substitute.For<ISessaoChatSiteRepository>(), new FakeUnitOfWork(), TimeProvider.System);
+
+        await sut.ExecuteAsync("casa-da-baba", session.Id, null, CancellationToken.None, "vinculo_comanda_invalido");
+
+        session.Revogada.Should().BeTrue();
+        session.MotivoRevogacao.Should().Be("vinculo_comanda_invalido");
+    }
+
+    [Fact]
     public async Task Sem_cookie_nao_consulta_nem_revoga_sessao()
     {
         var storefrontRepo = Substitute.For<IStorefrontRepository>();

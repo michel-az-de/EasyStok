@@ -6,7 +6,7 @@ namespace EasyStock.Application.UseCases.ReporEstoque
     public sealed record ReporEstoqueCommand(
         Guid EmpresaId,
         Guid ItemEstoqueId,
-        int QuantidadeAdicional,
+        decimal QuantidadeAdicional,
         decimal? NovoCustoUnitario,
         decimal? NovoPrecoVendaSugerido,
         DateTime DataReposicao,
@@ -33,7 +33,9 @@ namespace EasyStock.Application.UseCases.ReporEstoque
         public async Task<ReporEstoqueResult> ExecuteAsync(ReporEstoqueCommand command)
         {
             UseCaseGuards.EnsureEmpresaId(command.EmpresaId);
-            if (command.QuantidadeAdicional <= 0) throw new QuantidadeInvalidaException(command.QuantidadeAdicional);
+            // A coluna e numeric(18,3): normaliza antes de usar, para saldo e movimentacao gravarem o mesmo valor.
+            var quantidade = Math.Round(command.QuantidadeAdicional, 3, MidpointRounding.AwayFromZero);
+            if (quantidade <= 0) throw new QuantidadeInvalidaException(command.QuantidadeAdicional);
             if (command.NovoCustoUnitario is < 0)
                 throw new UseCaseValidationException("Custo unitário não pode ser negativo.");
             if (command.NovoPrecoVendaSugerido is < 0)
@@ -56,7 +58,7 @@ namespace EasyStock.Application.UseCases.ReporEstoque
 
             var quantidadeAnterior = item.QuantidadeAtual.Value;
             var agora = DateTime.UtcNow;
-            var quantidadeAdicional = Quantidade.From(command.QuantidadeAdicional);
+            var quantidadeAdicional = Quantidade.From(quantidade);
             item.RegistrarReposicao(
                 quantidadeAdicional,
                 command.DataReposicao,

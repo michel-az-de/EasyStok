@@ -3,8 +3,7 @@ using EasyStock.Domain.Entities.Atendimento;
 namespace EasyStock.Application.Services.Atendimento;
 
 /// <summary>
-/// Passa a conversa para a dona (ferramenta <c>escalar_para_dona</c>, limite de iterações do
-/// agente e ações de botão ainda sem handler automático). Não faz commit: quem chama confirma.
+/// Passa a conversa para a dona (ocorrência aberta com conversa e cliente bloqueado). Não faz commit: quem chama confirma.
 /// Implementação: <see cref="UseCases.Atendimento.EscalarConversaUseCase"/> (S07).
 /// </summary>
 public interface IEscaladorConversa

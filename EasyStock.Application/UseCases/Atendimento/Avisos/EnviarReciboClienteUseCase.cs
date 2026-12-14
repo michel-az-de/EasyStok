@@ -57,6 +57,7 @@ public sealed class EnviarReciboClienteUseCase(
     private const string EmEnvio = "Recibo ao cliente em envio.";
     private const string EnviadoEmPdf = "Recibo enviado ao cliente em PDF.";
     private const string EnviadoEmTexto = "Recibo enviado ao cliente em texto, sem o PDF.";
+    /// <summary>Só em recibo antigo: hoje, fora da janela de 24 h, o canal oficial recusa.</summary>
     private const string NaFila = "Recibo na fila de avisos (fora da janela de 24 h).";
     private const string Incerto = "Recibo com envio incerto: não será repetido.";
 
@@ -91,6 +92,14 @@ public sealed class EnviarReciboClienteUseCase(
             && (await cobrancas.ListarDoPedidoAsync(empresaId, pedidoId, ct)).Any(c => c.EstaPendente && c.EhOnline))
             throw Recusa("pagamento_pendente", "O pagamento online está pendente: o link vai no resumo do pedido.");
 
+        // O canal oficial só aceita texto até 24 h da última mensagem do cliente; a ponte (sem modelo ou sessão web) manda
+        // direto. Confere antes de abrir a conversa: recibo recusado não deixa uma vazia.
+        var canal = canais.Obter(CanalConversa.WhatsApp);
+        if (canal is not ICanalSemModeloAprovado
+            && (remetente is null || await remetente.ObterSessaoWebAsync(ct) is null)
+            && (await conversas.ObterAbertaPorContatoAsync(empresaId, CanalConversa.WhatsApp, contato, ct))?.DentroDaJanela(Agora()) != true)
+            throw Recusa(ReciboClienteRecusadoException.CanalIndisponivel, "Fora da janela de 24 h o recibo não sai: peça para o cliente escrever primeiro.");
+
         Conversa conversa;
         try
         {
@@ -102,11 +111,6 @@ public sealed class EnviarReciboClienteUseCase(
         }
 
         var resumo = await ResumoAsync(pedido, aReceber, ct);
-        var canal = canais.Obter(conversa.Canal);
-        // O canal oficial fora da janela só aceita modelo aprovado. A ponte (sem modelo ou sessão web) manda direto.
-        var direto = conversa.DentroDaJanela(Agora()) || canal is ICanalSemModeloAprovado
-            || remetente is not null && await remetente.ObterSessaoWebAsync(ct) is not null;
-
         PedidoEvento? reserva = null;
         var anterior = await unitOfWork.ExecuteInTransactionSemRetryAsync<ReciboClienteResult?>(async token =>
         {
@@ -117,18 +121,14 @@ public sealed class EnviarReciboClienteUseCase(
             reserva = new PedidoEvento
             {
                 Id = Guid.NewGuid(), PedidoId = pedidoId, Tipo = Marco, OcorridoEm = Agora(), Origem = "console",
-                UsuarioId = usuarioId, Detalhes = direto ? EmEnvio : NaFila,
+                UsuarioId = usuarioId, Detalhes = EmEnvio,
             };
             await pedidos.AddEventoAsync(reserva);
-            if (!direto)
-                throw Recusa(ReciboClienteRecusadoException.CanalIndisponivel, "Fora da janela de 24 h o recibo não sai: peça para o cliente escrever primeiro.");
-
             await unitOfWork.CommitAsync();
             return null;
         }, ct);
 
         if (anterior is not null) return anterior;
-        if (!direto) return new("na_fila", false, conversa.Id);
         var legenda = Legenda(NomesDeContato.PrimeiroNome(cliente.Nome), resumo);
         return await MandarAsync(conversa, canal, resumo, legenda, reserva!, usuarioId, ct);
     }

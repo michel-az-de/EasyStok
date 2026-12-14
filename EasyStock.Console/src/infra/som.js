@@ -16,8 +16,7 @@ import { EVENTOS_DE_SOM, ROTULO_DO_SOM } from '../dominio/atencao'
 //   alternados, quadrada, mais insistente sem virar irritante.
 //
 // Quem chama: src/aplicacao/useAvisoSonoro.js, nos três momentos do domínio,
-// e os botões "Ouvir" do ModalAutomacoes, para ela reconhecer os três antes
-// de confiar na chave.
+// e `useImpressaoAutomatica.js`.
 //
 // Limitação real, registrada aqui e em auditoria/decisoes/27-som.md: o
 // navegador SUSPENDE o áudio quando a aba vai para segundo plano, e no
@@ -112,20 +111,10 @@ function tocarTimbre(evento) {
   TIMBRES[evento]?.(ctx)
 }
 
-// Toca o aviso do evento quando a chave está ligada. Devolve se tocou (ou
-// teria tocado), para quem quiser medir sem depender do alto-falante.
-export function tocarAviso(evento, ligado = true) {
-  if (!ligado) return false
+// Toca o aviso do evento. Devolve se tocou (ou teria tocado), para quem quiser
+// medir sem depender do alto-falante.
+export function tocarAviso(evento) {
   if (!ROTULO_DO_SOM[evento]) return false
-  tocarTimbre(evento)
-  return true
-}
-
-// Amostra sob demanda, para ela reconhecer o som antes de confiar na chave.
-// Toca mesmo com "Som da cozinha" desligado: é um pedido explícito de ouvir,
-export function tocarAmostra(evento) {
-  if (!ROTULO_DO_SOM[evento]) return false
-  destravarAudio()
   tocarTimbre(evento)
   return true
 }

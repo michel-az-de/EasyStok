@@ -16,7 +16,6 @@ export const casosEsteira = {
       mensagens: c.mensagens.map((m) => (m.id === mensagemId ? { ...m, status: 'lida' } : m)),
     })),
 
-  // saíram: nenhuma tela despachava, e caso sem consumidor diverge calado.
   // Integração 48: `reabertaNaMao` segura o encerramento por janela (46). Sem
   // ela, conversa de janela vencida reabria e fechava de novo no mesmo tique,
   // e "Reabrir conversa" não fazia nada na tela.
@@ -61,9 +60,8 @@ export const casosEsteira = {
   },
 
   // Desfazer de verdade: volta o passo e apaga a mensagem que a casa mandou.
-  // Sem isto, marcar por engano é irreversível e o cliente já leu. Quando o
-  // sobra um "obrigada pela preferência" sem entrega nenhuma por trás.
-  [acao.DESFAZER_ESTEIRA]: (estado, { id, mensagemId, posEntregaId }) =>
+  // Sem isto, marcar por engano é irreversível e o cliente já leu.
+  [acao.DESFAZER_ESTEIRA]: (estado, { id, mensagemId }) =>
     mapear(estado, id, (c) => {
       if (!c.pedido) return c
       const anterior = passoAnterior(c.pedido.estado)
@@ -73,16 +71,13 @@ export const casosEsteira = {
         pedido: {
           ...c.pedido,
           estado: anterior,
-          // Aqui a mensagem some de verdade (apagada duas linhas abaixo), diferente
-          // de CORRIGIR_PASSO: então a marca de agradecimento também some, senão o
-          // próximo "Entregue" de verdade fica mudo.
-          ...(c.pedido.estado === 'entregue' ? { agradecimentoEnviado: false } : {}),
         },
-        mensagens: c.mensagens.filter((m) => m.id !== mensagemId && m.id !== posEntregaId),
+        mensagens: c.mensagens.filter((m) => m.id !== mensagemId),
       }
     }),
 
   // Correção deliberada, fora da janela de 10s do desfazer: ela percebe o
+  // erro depois, com a mensagem do passo já lida pelo cliente. Só volta o
   // passo, nunca apaga mensagem, diferente do DESFAZER_ESTEIRA (P1, QA2-13).
   [acao.CORRIGIR_PASSO]: (estado, { id }) =>
     mapear(estado, id, (c) => {

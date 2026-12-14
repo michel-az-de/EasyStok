@@ -255,7 +255,7 @@ public partial class AtendimentoConversasControllerTests
     [Fact]
     public async Task AbaFechadaDuranteOEnvioAindaGravaAMensagem()
     {
-        // #1787: o POST à Meta já saiu quando a dona fecha a aba. Sem o registro, o agente seguiria respondendo.
+        // #1787: o POST à Meta já saiu quando a dona fecha a aba. Sem o registro, a conversa não ficaria assumida.
         var conversa = ConversaComClienteAgora();
         using var request = new CancellationTokenSource();
         _canal.EnviarTextoAsync(WaId, Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -446,7 +446,7 @@ public partial class AtendimentoConversasControllerTests
 
         var link = Dados<LinkCardapioConversaGerado>(await _controller.LinkCardapio(conversa.Id, default));
 
-        // #1353: o mesmo link que o agente manda (S48), não a tela do console.
+        // #1353: o link da loja (S48), não a tela do console.
         link.Url.Should().StartWith($"https://casadababa.com/comanda.html?c=");
         await _links.Received(1).AddAsync(Arg.Is<LinkCardapioConversa>(l => l.ConversaId == conversa.Id), Arg.Any<CancellationToken>());
         await _unitOfWork.Received(1).CommitAsync();
@@ -985,7 +985,7 @@ public partial class AtendimentoConversasControllerTests
         await _fileStorage.DidNotReceiveWithAnyArgs().DownloadAsync(default!, default);
     }
 
-    /// <summary>Repositório em memória: basta para os use cases e para o turno do agente.</summary>
+    /// <summary>Repositório em memória: basta para os use cases.</summary>
     private sealed class ConversaRepositoryEmMemoria : IConversaRepository
     {
         public List<Conversa> Conversas { get; } = [];
@@ -1025,10 +1025,6 @@ public partial class AtendimentoConversasControllerTests
             return Task.FromResult(Conversas.FirstOrDefault(c =>
                 c.EmpresaId == empresaId && c.Canal == canal && c.ContatoIdExterno == contato && c.EstaAberta));
         }
-
-        public Task<int> ContarRespostasDoAgenteDesdeAsync(Guid empresaId, Guid conversaId, DateTime desde, CancellationToken ct = default) =>
-            Task.FromResult(Mensagens.Count(m => m.EmpresaId == empresaId && m.ConversaId == conversaId
-                && m.Direcao == DirecaoMensagem.Saida && m.Autor == AutorMensagem.Agente && m.EnviadaEm >= desde));
 
         public async Task<ConversaComMensagens?> ObterComMensagensAsync(Guid empresaId, Guid id, int ultimasN, CancellationToken ct = default)
         {
@@ -1096,6 +1092,8 @@ public partial class AtendimentoConversasControllerTests
 
         public Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ConversaVencida>>([]);
+
+        public Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) => Task.FromResult(false);
 
         public Task<IReadOnlyList<MensagemNaoEntregue>> ListarNaoEntreguesAsync(Guid empresaId, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<MensagemNaoEntregue>>(Mensagens

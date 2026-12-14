@@ -67,23 +67,6 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
         return uow is null ? await Gerar(ct) : await uow.ExecuteInTransactionSemRetryAsync(Gerar, ct);
     }
 
-    /// <summary>
-    /// Quantas vezes a comanda foi oferecida na janela de 24 h (#3340: o segundo reenvio vai para a equipe): o maior
-    /// entre os links gerados e as mensagens sem falha que os levaram, porque o reenvio do mesmo link não cria outro (#3509).
-    /// </summary>
-    public async Task<int> ContarNaJanelaAsync(
-        IConversaRepository mensagens, Guid empresaId, Guid conversaId, DateTime agora, CancellationToken ct = default)
-    {
-        var links = await repository.ListarDaConversaAsync(empresaId, conversaId, agora.AddDays(-1), ct);
-        if (links.Count == 0) return 0;
-        // Saídas gravadas juntas compartilham o EnviadaEm e contam como um envio só; envios da atendente têm instantes próprios.
-        var envios = (await SaidasDesdeOLinkAsync(mensagens, links.MinBy(l => l.CriadoEm)!, ct))
-            .Where(m => links.Any(l => LevaOLink(m.Texto, l)))
-            .DistinctBy(m => m.EnviadaEm)
-            .Count();
-        return Math.Max(links.Count, envios);
-    }
-
     /// <summary>Comanda aberta mais recente da conversa (não usada e não vencida), ou <c>null</c> (#2516).</summary>
     public async Task<LinkCardapioConversa?> VigenteAsync(Guid empresaId, Guid conversaId, DateTime agora, CancellationToken ct = default) =>
         (await repository.ListarDaConversaAsync(empresaId, conversaId, agora - LinkCardapioConversa.Validade, ct))
@@ -123,14 +106,6 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
             .Where(m => m.Direcao == DirecaoMensagem.Saida && m.Status != StatusMensagem.Falhou).ToList();
 
     /// <summary>
-    /// O texto leva a URL da comanda deste link (#2516). O banco guarda só o hash, então só a mensagem que saiu com o
-    /// token prova que o cliente recebeu aquele link.
-    /// </summary>
-    public static bool LevaOLink(string? texto, LinkCardapioConversa link) =>
-        !string.IsNullOrEmpty(texto) && TokenDaComanda().Matches(texto)
-            .Any(m => string.Equals(AcessoChatSite.HashDoToken(m.Groups["token"].Value), link.TokenHash, StringComparison.Ordinal));
-
-    /// <summary>
     /// #2876: a URL da comanda deste link que já saiu em alguma das mensagens (o banco guarda só o hash, então só o texto
     /// enviado carrega o token). Nula quando a comanda ainda não foi mandada.
     /// </summary>
@@ -142,9 +117,6 @@ public sealed partial class LinkCardapioConversaService(ILinkCardapioConversaRep
 
     [GeneratedRegex(@"(?<url>https://[^\s/]+/comanda\.html\?c=(?<token>[A-Za-z0-9_-]{20,512}))")]
     private static partial Regex UrlDaComanda();
-
-    [GeneratedRegex(@"comanda\.html\?c=(?<token>[A-Za-z0-9_-]+)")]
-    private static partial Regex TokenDaComanda();
 
     /// <summary>Link válido pelo token. Inexistente, vencido ou já usado: <see cref="LinkCardapioConversaIndisponivelException"/>.</summary>
     public async Task<LinkCardapioConversa> ValidarAsync(string? token, DateTime agora, CancellationToken ct = default)

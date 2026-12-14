@@ -29,8 +29,8 @@ public class CriarPedidoAtendimentoUseCaseTests
         var clientes = Substitute.For<IClienteRepository>();
         clientes.GetByIdWithDetailsAsync(empresa, cliente.Id).Returns(cliente);
         var conversa = Conversa.Abrir(empresa, "5511999990001", Agora, clienteId: cliente.Id);
-        var revisaoDoTurno = conversa.VinculoRevisao;
-        conversa.CorrigirVinculoCliente(null, revisaoDoTurno);
+        var revisaoVista = conversa.VinculoRevisao;
+        conversa.CorrigirVinculoCliente(null, revisaoVista);
         conversa.CorrigirVinculoCliente(cliente.Id, conversa.VinculoRevisao);
         var conversas = Substitute.For<IConversaRepository>();
         conversas.EspelharLeituraComLock();
@@ -39,7 +39,7 @@ public class CriarPedidoAtendimentoUseCaseTests
 
         await useCase.Invoking(s => s.ExecuteAsync(new(empresa, conversa.Id, cliente.Id,
             [new(c.CardapioItemId, 2)], c.JanelaId, c.DataEntrega, endereco.Id,
-            VinculoRevisaoEsperada: revisaoDoTurno, SituacaoEsperada: SituacaoConversa.Assumida)))
+            VinculoRevisaoEsperada: revisaoVista)))
             .Should().ThrowAsync<RegraDeDominioVioladaException>();
 
         c.PedidosAdicionados.Should().BeEmpty();

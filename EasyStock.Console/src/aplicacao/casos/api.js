@@ -72,6 +72,7 @@ export const casosApi = {
       nome: nome || c.nome,
       // #1474: o bloqueio do cadastro vem do dossiê; sem o campo, fica o que estava.
       bloqueio: bloqueio === undefined ? c.bloqueio : bloqueio,
+      // O endereço captado numa conversa só some daquela; a outra mantém o dela.
       cliente: { ...c.cliente, ...cliente, enderecoCapturado: c.id === id ? null : (c.cliente?.enderecoCapturado ?? null), daApi: true },
     })),
   }),
@@ -141,6 +142,7 @@ export const casosApi = {
     })),
 
   // #1474: aviso de configuração (loja online desligada) é `persistente` e mora em `avisoFixo`:
+  // só sai quando a dona fecha (`fixo: true`). A limpeza automática (trocar de tela, ação que
   // deu certo) apaga só o aviso de ação, que é o `aviso`.
   [acao.AVISO_API]: (estado, { mensagem, persistente }) => ({
     ...estado,
@@ -178,11 +180,11 @@ export const casosApi = {
     mapear(estado, id, (c) => ({ ...c, pedido: pedidoMesclado(c.pedido, pedido) })),
 
   // A API é a verdade do expediente: horário e controle manual substituem o local.
-  [acao.SINCRONIZAR_EXPEDIENTE]: (estado, { funcionamento, lojaAberta, mensagemForaDoHorario, mensagemLojaFechada }) => ({
+  [acao.SINCRONIZAR_EXPEDIENTE]: (estado, { funcionamento, lojaAberta, mensagemLojaFechada }) => ({
     ...estado,
     funcionamento,
     lojaAberta,
-    expediente: { carregado: true, mensagemForaDoHorario, mensagemLojaFechada },
+    expediente: { carregado: true, mensagemLojaFechada },
   }),
 
   // #1441: modo API. A lista lida do EasyStok substitui a da demonstração inteira.
@@ -195,5 +197,11 @@ export const casosApi = {
   // nada entra na conversa. O pedido novo chega pela releitura; aqui só fecha a pendência.
   [acao.LOTE_PAPEL_LANCADO_API]: (estado) => ({
     ...estado, conexao: { ...estado.conexao, pedidosAbertos: [], offlineDesde: null },
+  }),
+
+  // #3766: recusa parcial. O que o EasyStok aplicou sai da pendência (a faixa e o modal contam só o que
+  // falta e a nova tentativa não reenvia passo aplicado); fica aberto só o que ele recusou.
+  [acao.LOTE_PAPEL_PARCIAL_API]: (estado, { abertos }) => ({
+    ...estado, conexao: { ...estado.conexao, pedidosAbertos: abertos },
   }),
 }

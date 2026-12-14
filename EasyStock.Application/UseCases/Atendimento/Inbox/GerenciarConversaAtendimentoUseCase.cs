@@ -47,7 +47,7 @@ public sealed class GerenciarConversaAtendimentoUseCase(
 
     /// <summary>
     /// Sem reabertura explícita, a próxima mensagem do contato abre outra conversa (S05). Idempotente: conversa já encerrada não muda.
-    /// #1786: lida sob trava, como na reabertura. Dois encerramentos ao mesmo tempo publicam o evento uma vez só.
+    /// #1786: lida sob trava, como na reabertura.
     /// </summary>
     public Task<ConversaSituacaoResult> EncerrarAsync(AcaoConversaCommand command, CancellationToken ct = default) =>
         unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>

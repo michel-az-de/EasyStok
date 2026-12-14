@@ -2,12 +2,11 @@ import { podeAlterarMeio } from '../dominio/cobranca'
 import { totalDoPedido } from '../dominio/pedido'
 import { proximoId, proximoNumeroPedido } from '../infra/numeracao'
 import { emitirCobranca } from '../infra/provedoresDeCobranca'
-import { tocarAmostra } from '../infra/som'
 import * as acao from './acoes'
 import { demonstracao } from '../infra/demonstracao'
 import { criarAcoesDaTela } from './acoes/locais'
 
-// As ações do lado do navegador. As que o modo API também usa (filtro, rascunho, comanda em rascunho, som,
+// As ações do lado do navegador. As que o modo API também usa (filtro, rascunho, comanda em rascunho,
 // modal de encerramento...) ficam aqui; as que só a demonstração usa (esteira, Pix, entregas simuladas...)
 // vêm de `src/demonstracao/`, que o build de produção não carrega. Ver `infra/demonstracao.js`.
 export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotificacaoDoNavegador, guardarRascunhoJa }) {
@@ -83,10 +82,6 @@ export function criarAcoesLocais({ despachar, agoraRef, estadoRef, pedirNotifica
       tipo: acao.FORCAR_ENCAIXE, id, janela, faixa, motivo,
       agora: agoraRef.current, mensagemId: proximoId('sis'),
     }),
-    alternarSom: (ligado) => despachar({ tipo: acao.ALTERNAR_SOM, ligado }),
-    // Amostra sob demanda (US-010): não muda estado, só toca. Passa pela
-    // camada de ações porque features não importa infra direto.
-    ouvirAmostraDeSom: (evento) => tocarAmostra(evento),
     // Rodada 5 · passo zero da direção visual (seção 8). `ui.encerrando`
     // abre a modal de encerramento (seção 5) de qualquer lugar: cabeçalho
     // da conversa, menu do pedido e barra do Pedido.

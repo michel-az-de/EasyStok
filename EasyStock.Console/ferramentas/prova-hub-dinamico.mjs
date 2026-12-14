@@ -38,7 +38,6 @@ const carregando = indicadoresDoHall({}, ids)
 assert.ok(carregando.every((item) => item.valor === null && !item.atual))
 const fontes = {
   atendimento: { estado: 'ok', dados: { itens: [
-    { situacao: 'Automatica', aguardaResposta: true },
     { situacao: 'Assumida', aguardaResposta: true, assumidaPorUsuarioId: 'outro' },
     { situacao: 'Assumida', aguardaResposta: false },
     { situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: 'eu' },

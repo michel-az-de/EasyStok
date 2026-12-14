@@ -4,6 +4,7 @@ import { canalDaConversa } from '../../dominio/canal'
 import { envioBloqueado } from '../../dominio/janela'
 
 // #2185 (F12, E09): uma regra só de "responder é assumir", no caminho do envio. Texto, foto, galeria,
+// cardápio, despedida e cobrança chegam todos aqui antes de falar com o cliente; antes só o
 // texto e o áudio do campo assumiam, e as outras portas deixavam duas vozes falando ao mesmo tempo.
 //
 // `assumirNaApi(id)` fala com o EasyStok e devolve `true` quando a conversa passou a ser dela.

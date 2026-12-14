@@ -273,7 +273,7 @@ public sealed class TradutorEventoWaha(
         if (status is "SCAN_QR_CODE" or "FAILED" or "STOPPED")
         {
             logger.LogError(
-                "Ponte WAHA fora do ar (sessão {Status}). As mensagens seguem chegando no celular da loja, mas o atendimento automático parou. Reconecte pelo guia docs/dev/whatsapp-ponte-waha.md.",
+                "Ponte WAHA fora do ar (sessão {Status}). As mensagens seguem chegando no celular da loja, mas não entram no Balcão. Reconecte pelo guia docs/dev/whatsapp-ponte-waha.md.",
                 status);
             return;
         }

@@ -62,10 +62,10 @@ public class EscalarConversaUseCaseTests
     {
         var conversa = NovaConversa();
 
-        await _useCase.EscalarAsync(_empresaId, conversa, "o agente não conseguiu responder", Agora);
+        await _useCase.EscalarAsync(_empresaId, conversa, "cliente bloqueado", Agora);
 
-        conversa.MotivoEscalada.Should().Be("o agente não conseguiu responder");
-        (await ResumoDaInboxAsync(conversa)).MotivoEscalada.Should().Be("o agente não conseguiu responder");
+        conversa.MotivoEscalada.Should().Be("cliente bloqueado");
+        (await ResumoDaInboxAsync(conversa)).MotivoEscalada.Should().Be("cliente bloqueado");
     }
 
     private static async Task<ConversaResumoResult> ResumoDaInboxAsync(Conversa conversa)

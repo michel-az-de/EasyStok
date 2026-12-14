@@ -73,7 +73,7 @@ public class AuthControllerTests
         var alterarSenhaLogger = Substitute.For<ILogger<AlterarSenhaUseCase>>();
         var jwtServiceApp = Substitute.For<EasyStock.Application.Ports.Output.IJwtTokenService>();
 
-        var emailTokenRepo = Substitute.For<IEmailConfirmationTokenRepository>();
+        var emailTokenRepo = _tokensDeEmail;
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -89,7 +89,6 @@ public class AuthControllerTests
         var empresaDoEvento = new EmpresaDoEventoAnonimo(
             Substitute.For<IEmpresaPadraoResolver>(), Substitute.For<ITenantContextAccessor>(),
             Substitute.For<ILogger<EmpresaDoEventoAnonimo>>());
-        _cacheDoLimite.IncrementAsync(Arg.Any<string>(), Arg.Any<long>()).Returns(1L);
         _acessoTokens.ContarPedidosAsync(Arg.Any<Guid>(), Arg.Any<DateTime>()).Returns(new ContagemPedidosReset(0, 0, null));
         _notificador.EnfileirarEventoAsync(
                 Arg.Any<EasyStock.Domain.Enums.Notifications.TipoEventoNotificacao>(), Arg.Any<Guid>(), Arg.Any<string>(),
@@ -403,7 +402,7 @@ public class AuthControllerTests
     // Esta guarda pega a regra que mudar só de um lado.
     private static readonly (string Passo, string Acao)[] PassosComAcao =
     [
-        ("horarios", "editarAtendimento"), ("atendimento", "editarAtendimento"), ("agente", "editarAtendimento"),
+        ("horarios", "editarAtendimento"), ("atendimento", "editarAtendimento"),
         ("cardapio", "editarCardapio"), ("producao", "editarProducao"), ("respostas", "editarRespostas"),
         ("janelas", "ajustarEntrega"), ("frete", "ajustarEntrega"),
         ("site-e-impressos", "configurarLoja"), ("equipe", "configurarLoja"), ("dados-da-loja", "configurarLoja"),
@@ -534,11 +533,41 @@ public class AuthControllerTests
         await _acessoTokens.Received().AddAsync(Arg.Is<ResetToken>(t => t.IpCriacao == "198.51.100.77" && t.UserAgent == "TesteNavegador/1.0"));
     }
 
+    private readonly IEmailConfirmationTokenRepository _tokensDeEmail = Substitute.For<IEmailConfirmationTokenRepository>();
+
+    // #3761 seguranca-4: o token de confirmar e-mail vem no corpo; a query segue valendo para os links ja enviados.
+    [Theory]
+    [InlineData("do-corpo", null, "do-corpo")]
+    [InlineData(null, "da-query", "da-query")]
+    [InlineData("do-corpo", "da-query", "do-corpo")]
+    [InlineData("", "da-query", "da-query")]
+    [InlineData("  ", "da-query", "da-query")]
+    public async Task ConfirmarEmailLeOTokenDoCorpoOuDaQueryString(string? corpo, string? query, string esperado)
+    {
+        var resposta = await _controller.ConfirmarEmail(query, corpo is null ? null : new ConfirmEmailCommand(corpo));
+
+        await _tokensDeEmail.Received(1).GetByTokenAsync(esperado);
+        resposta.Should().BeOfType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>("o repositório não achou o token: o fluxo chegou ao caso de uso");
+    }
+
+    [Fact]
+    public async Task ConfirmarEmailSemTokenNenhumRespondeOErroQueJaExistia()
+    {
+        var resposta = await _controller.ConfirmarEmail(null, null);
+
+        await _tokensDeEmail.Received(1).GetByTokenAsync(string.Empty);
+        resposta.Should().BeOfType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>();
+    }
+
+    private void EstourarLimiteDeIp() =>
+        _cacheDoLimite.GetAsync<LimitePedidosAcesso.ContadorDaJanela>(Arg.Any<string>()).Returns(
+            new LimitePedidosAcesso.ContadorDaJanela(LimitePedidosAcesso.PedidosPorJanela, DateTimeOffset.UtcNow.AddMinutes(10)));
+
     [Fact]
     public async Task ResetPasswordCodeMapeiaLimiteParaQuatrocentosEVinteENove()
     {
         UsarContextoHttp();
-        _cacheDoLimite.IncrementAsync(Arg.Any<string>(), Arg.Any<long>()).Returns(6L);
+        EstourarLimiteDeIp();
 
         var resposta = await _controller.ResetPasswordCode(new ResetarSenhaPorCodigoRequest("ana@casadababa.com", "123456", "Nova@Senha123"))
             as Microsoft.AspNetCore.Mvc.ObjectResult;
@@ -551,7 +580,7 @@ public class AuthControllerTests
     public async Task ForgotPasswordMapeiaLimiteDeIpParaQuatrocentosEVinteENove()
     {
         UsarContextoHttp();
-        _cacheDoLimite.IncrementAsync(Arg.Any<string>(), Arg.Any<long>()).Returns(6L);
+        EstourarLimiteDeIp();
 
         var resposta = await _controller.ForgotPassword(new EsqueciSenhaRequest("ana@casadababa.com")) as Microsoft.AspNetCore.Mvc.ObjectResult;
 
@@ -671,7 +700,7 @@ public class AuthControllerTests
         [
             nameof(AuthController.Login), nameof(AuthController.LoginGoogle), nameof(AuthController.LoginChaveAcesso),
             nameof(AuthController.ListarEmpresasParaLogin), nameof(AuthController.ForgotPassword),
-            nameof(AuthController.ResetPassword), nameof(AuthController.ResetPasswordCode), nameof(AuthController.AceitarConvite),
+            nameof(AuthController.ResetPassword), nameof(AuthController.ResetPasswordCode), nameof(AuthController.AceitarConvite), nameof(AuthController.ConfirmarEmail),
         ];
         conferemCredencial.Select(a => (a, Politica(a))).Should().AllSatisfy(p => p.Item2.Should().Be("auth", p.a));
         Politica(nameof(AuthController.Refresh)).Should().Be("auth-refresh");

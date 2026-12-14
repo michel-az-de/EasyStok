@@ -26,6 +26,7 @@ operador é o console React em `EasyStock.Console/` (ADR-0054), ligado à API m�
 | 9 | [12-impressos.md](12-impressos.md) | S49–S53 | Impressos da Casa da Baba: motor de modelos por papel (etiqueta 10×15, cupom 58 mm, A4 econômico), o Pedido e a Comanda (número do dia, alergia do cadastro, congelado à parte); backlog dos demais documentos |
 | Homologação | [13-homologacao-organica.md](13-homologacao-organica.md) | H00–H16 | Aderência medida do atendimento (61 %), 14 achados Altos e spec de correção revisada por banca de 5 lentes |
 | 11 | [15-reenvio-mensagens.md](15-reenvio-mensagens.md) | S57 | Reenvio de mensagens que falharam: automático em 1/5/15/60 min para falha temporária, nunca para permanente ou incerta; botão "Reenviar" no console |
+| 12 | [16-retomada-nao-entregues-sms.md](16-retomada-nao-entregues-sms.md) | S58–S60 | Janela vencida: modelo de retomada e reenvio quando o cliente responde; painel "Não entregues"; reserva por SMS pronta e desligada |
 | 17 | [23-atendimento-coerente.md](23-atendimento-coerente.md) | S79–S86 | Atendimento coerente: mensagem padrão local no formato da Meta, enviada como texto pela ponte com a janela fechada (emenda ao ADR-0062); lista no botão Respostas no lugar da modal; cadastro do lead num botão; respostas rápidas com categoria; cartão "Quem é"; emoji por categoria e Assistente em painel móvel (#3203) |
 
 Ordem: 1 → 2 → 3 → 4 → 5 → 6. S32 (Mercado Pago, doc 08) entra logo após S11. A onda 7 pode correr em paralelo a partir da onda 4 (P05 depende de S18/S19).

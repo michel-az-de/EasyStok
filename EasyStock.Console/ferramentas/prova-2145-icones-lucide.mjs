@@ -104,8 +104,7 @@ try {
     assert.ok(canais.every((i) => i.desenhos > 0))
   })
   await confere('Atendimento: a chave de conceito desenha o ícone da tabela 3.2', async () => {
-    // Conceitos presentes neste cenário. A Assistente usa AvatarAssistente e o botão de
-    // completar com o robô só existe na API; seus dois aliases são provados no host abaixo.
+    // Conceitos presentes neste cenário. O alias `sparkles` (com e sem rótulo) é provado no host abaixo.
     // #2437: o atalho de cardápio (book-open) saiu do Atendimento; `respostas` (message-square-text) o substituiu na tela.
     for (const nome of ['message-square-text', 'bike', 'sticky-note']) {
       assert.ok(atendimento.some((i) => i.classe.split(' ').includes('lucide-' + nome)), 'falta lucide-' + nome)

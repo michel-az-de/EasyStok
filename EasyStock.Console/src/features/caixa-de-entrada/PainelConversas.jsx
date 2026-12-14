@@ -101,6 +101,7 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
 
   // #3392: J e K abrem a próxima e a anterior na ordem da fila (a do DOM), sem dar a volta; "/" leva ao campo de busca.
   // Pelo `defaultPrevented`, o j e k com o foco num cartão ficam com o foco itinerante acima. Abre sem puxar o foco para o
+  // campo de mensagem, senão a próxima tecla K viraria letra. Com a fila escondida (celular) J e K seguem.
   const abrirPorAtalho = useChamadaEstavel((id, nome) => {
     selecionar(id)
     aoAbrir?.(id)

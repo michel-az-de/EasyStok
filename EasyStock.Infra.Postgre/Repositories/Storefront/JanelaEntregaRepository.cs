@@ -41,6 +41,9 @@ public sealed class JanelaEntregaRepository(EasyStockDbContext db) : IJanelaEntr
         await db.VagasOcupadas.AnyAsync(v => v.JanelaEntregaId == janelaId, ct)
         || await db.BloqueiosEntrega.AnyAsync(b => b.JanelaEspecificaId == janelaId, ct);
 
+    public async Task<bool> TemVagaAtivaAPartirDeAsync(Guid janelaId, DateOnly aPartirDe, CancellationToken ct = default) =>
+        await db.VagasOcupadas.AnyAsync(v => v.JanelaEntregaId == janelaId && v.LiberadoEm == null && v.DataEntrega >= aPartirDe, ct);
+
     public Task RemoveAsync(JanelaEntrega janela, CancellationToken ct = default)
     {
         db.JanelasEntrega.Remove(janela);

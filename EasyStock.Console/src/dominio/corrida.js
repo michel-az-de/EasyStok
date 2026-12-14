@@ -38,11 +38,12 @@ export const proximoStatusCorrida = (status) => SEQUENCIA[SEQUENCIA.indexOf(stat
 export const corridaEhFinal = (status) => status === 'entregue' || status === 'falha' || status === 'cancelado'
 
 // "Coletado" é o marco que move a esteira sozinho, sem ela clicar (RN-32,
+// D8): pedido embalado -> em entrega, com o aviso automático de sempre. É a
 // mesma transição que "Sair agora" faz no modo próprio, só que disparada pelo
 // status do provedor em vez do toque dela.
 export const statusMoveParaEntrega = (status) => status === 'coletado'
 
-// "Entregue" fecha sozinho, com agradecimento (UC-10, E1: sem confirmação da
+// "Entregue" fecha sozinho (UC-10, E1: sem confirmação da
 // dona, marca na mão só quando ela precisar corrigir depois).
 export const statusMoveParaEntregue = (status) => status === 'entregue'
 

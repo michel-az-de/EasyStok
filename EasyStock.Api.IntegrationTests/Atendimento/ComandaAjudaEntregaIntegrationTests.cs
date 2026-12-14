@@ -313,16 +313,20 @@ public sealed partial class PedidoConversaConcorrenciaTests
         (await banco.AtendimentoMensagens.CountAsync(x => x.ConversaId == conversaId && x.Texto!.StartsWith("Cliente pediu ajuda"))).Should().Be(1);
         (await banco.Pedidos.CountAsync()).Should().Be(0);
         (await banco.CobrancasPedido.CountAsync()).Should().Be(0);
+        (await client.PostAsync($"/api/atendimento/conversas/{conversaId}/assumir", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var assumida = await Estado(client, token);
+        assumida.AjudaSolicitada.Should().BeFalse("quem assumiu atendeu o pedido, e o cliente pode pedir ajuda de novo");
+        assumida.AjudaSolicitadaEm.Should().BeNull();
         var novas = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => client.PostAsync($"{Rota(token)}/pedir-ajuda", null)));
         foreach (var resposta in novas)
             resposta.StatusCode.Should().Be(HttpStatusCode.OK, await resposta.Content.ReadAsStringAsync());
         var novaAjuda = await Estado(client, token);
         novaAjuda.AjudaSolicitada.Should().BeTrue();
-        novaAjuda.AjudaSolicitadaEm.Should().Be(ajuda.AjudaSolicitadaEm);
+        novaAjuda.AjudaSolicitadaEm.Should().BeAfter(ajuda.AjudaSolicitadaEm!.Value);
         novaAjuda.Rascunho.Should().BeEquivalentTo(editado.Rascunho);
         await banco.Entry(conversa).ReloadAsync();
-        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
-        (await banco.AtendimentoMensagens.CountAsync(x => x.ConversaId == conversaId && x.Texto!.StartsWith("Cliente pediu ajuda"))).Should().Be(1);
+        conversa.MotivoEscalada.Should().Contain("pediu ajuda", "o segundo pedido volta para a fila da equipe");
+        (await banco.AtendimentoMensagens.CountAsync(x => x.ConversaId == conversaId && x.Texto!.StartsWith("Cliente pediu ajuda"))).Should().Be(2);
     }
 
     [SkippableFact]

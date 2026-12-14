@@ -20,7 +20,7 @@ import { ROTULOS } from '../../dominio/rotulos'
 // EasyStok, que cobra pelo Mercado Pago e manda o resumo com o link pela conversa. Depois
 // disso o pedido é do EasyStok: a polling traz pago, expirado e o resto da esteira.
 //
-// A esteira (#1474) anda pelo mesmo PATCH da Cozinha; o aviso ao cliente sai do EasyStok.
+// A esteira (#1474) anda pelo mesmo PATCH da Cozinha; o EasyStok só manda sozinho o canhoto do pedido.
 // O que ainda não está ligado (estorno, voltar etapa, comprovante) não mexe na
 // memória do navegador com pedido já criado: avisa e deixa como está, e a Ficha nem mostra
 // o botão (`acaoDisponivel`).
@@ -38,9 +38,6 @@ const LINK_CANCELADO_ESPERA_APROVACAO = 'O link foi cancelado e o pedido agora e
   + 'Use "Aprovar pedido" na Ficha e registre o pagamento de novo.'
 
 const MESMA_FORMA = 'A cobrança já está nessa forma de pagamento. Nada mudou.'
-
-// #2871: fora do prazo de 24 h o resumo do pedido vai pela fila de avisos, no mensagem padrão do WhatsApp.
-const RESUMO_NA_FILA = 'O resumo sai pelo WhatsApp em instantes (conversa fora do prazo de 24 h).'
 
 // #1942 (#1923): 409 que o EasyStok recusou antes de criar o pedido. Mostra o motivo, sem reler. O resto dos
 // 409 (PEDIDO_EM_ANDAMENTO, a corrida do clique duplo, e código desconhecido) pode ter criado: relê.
@@ -129,6 +126,7 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   })
 
   // #2185 (F12): trocar para o link online faz o EasyStok mandar o link na conversa (`TextoLinkTrocado`). É fala
+  // humana como a cobrança: assume antes. Pagar na entrega não fala com o cliente.
   // #2233: o Pix direto também fala (manda o copia e cola), então também assume antes.
   const trocarFormaFalando = (id, meio) => (formaDoMeio(meio) !== FORMA_NA_ENTREGA
     ? antesDeEnviar(id, () => trocarForma(id, meio), {
@@ -189,16 +187,13 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
         if (!gerado?.cobranca && corpo.forma === FORMA_ONLINE) {
           faltas.push('a cobrança não saiu (Mercado Pago fora do ar). Use "' + ROTULOS.GERAR_COBRANCA + '" para emitir o link')
         }
-        // #2871: fora do prazo de 24 h o resumo vai pela fila de avisos (mensagem padrão do WhatsApp) e sai em instantes.
-        const resumoNaFila = Boolean(gerado?.resumoNaFila)
-        if (!gerado?.enviadoAoCliente && !resumoNaFila) {
+        if (!gerado?.enviadoAoCliente) {
           if (gerado?.pedidoId) semResumo.add(gerado.pedidoId)
           if (enviarAoCliente) faltas.push('o cliente não foi avisado: o resumo não saiu (conversa fora do prazo de 24 h sem mensagem padrão do WhatsApp, ou canal fora do ar)')
         }
         const aviso = faltas.length > 0 ? `Pedido criado no EasyStok, mas ${faltas.join('; e ')}.` : null
         limparAviso()
-        if (aviso) avisar(resumoNaFila ? `${aviso} ${RESUMO_NA_FILA}` : aviso)
-        else if (resumoNaFila) avisar(`Pedido criado. ${RESUMO_NA_FILA}`)
+        if (aviso) avisar(aviso)
         else if (!enviarAoCliente) avisar(gerado?.cobranca?.linkPagamento
           ? 'Pedido e cobrança criados sem envio. Abra Pagamento para copiar o link ou usar uma mensagem padrão do WhatsApp.'
           : 'Pedido e cobrança criados sem envio. Confira a forma de recebimento em Pagamento.')
@@ -260,7 +255,8 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
 
   // Com pedido criado, gerar ou reenviar a cobrança troca a forma (S11), sem cobrança online emite
   // o link e com o link vencido manda um novo (#1924). Link ainda valendo não sai de novo sozinho.
-  // atendendo, assume antes. Gerar sem enviar não fala com ninguém.
+  // #2185 (F12): a cobrança que manda o resumo ou o link ao cliente é fala humana: assume antes. Gerar sem enviar
+  // não fala com ninguém.
   const cobrar = (id, meio, enviarAoCliente = true) => {
     if (!pedidoCriado(id)) {
       const proposta = pedidoDe(id)
@@ -317,7 +313,7 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   }
 
   // #1474 (R1): a esteira da Ficha anda pelo mesmo PATCH da Cozinha (máquina de estados da
-  // API). O aviso ao cliente em preparo, saída e entrega sai do EasyStok. O erro volta para a
+  // API). O canhoto do pedido em preparo sai do EasyStok. O erro volta para a
   // barra mostrar ao lado do botão; nada muda na tela até a API responder.
   // #1776 (item 19): "Marcar entregue" com saldo a receber volta `saldoAReceber` para a barra perguntar;
   // a confirmação reenvia com `confirmarSaldoAReceber`.
@@ -365,10 +361,10 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
   }
 
   return {
-    escolherJanela: (id, janela, avisarCliente = false) => {
+    escolherJanela: (id, janela) => {
       if (!pedidoCriado(id)) { limparAviso(); return acoes.escolherJanela(id, janela) }
       return umaPorConversa(id, 'reagendar', async () => {
-        const resultado = await trocarJanelaPedido(pedidoCriado(id), janela, avisarCliente)
+        const resultado = await trocarJanelaPedido(pedidoCriado(id), janela)
         limparAviso()
         await recarregar(id).catch(() => avisar('Agendamento alterado. Não foi possível atualizar a Ficha; consulte novamente.'))
         return resultado

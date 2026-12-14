@@ -1,4 +1,4 @@
-// Atendimento (ADR-0050, ADR-0051). Use case, ferramenta do agente e tratador de botão entram por
+// Atendimento (ADR-0050, ADR-0051). Use case entra por
 // convenção (ServiceCollectionExtensions.AtendimentoConvencao.cs, #1178): spec nova NÃO edita este
 // arquivo para eles. Aqui fica só o que tem interface própria, outro ciclo de vida ou não é use case.
 
@@ -23,6 +23,10 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<LinkCardapioConversaService>();
         services.AddScoped<EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido>();
         services.AddScoped<ArmazenadorMidiaWhatsApp>();
+        services.AddScoped<LembreteDeLojaFechada>(); // #3683: lembrete interno da abertura quando o cliente escreve com a loja fechada
+        // #1398: transcrição de áudio, nula por padrão; a Infra troca pelo faster-whisper quando configurado.
+        services.TryAddSingleton<EasyStock.Application.Ports.Output.Ai.ITranscritorAudio, TranscritorAudioNulo>();
+        services.AddScoped<TranscricaoAudioWhatsApp>();
         services.AddScoped<ResolvedorCanal>();
         // S60: reserva por SMS, desligada por padrão; a Api liga só com chave e provedor real.
         services.TryAddSingleton(ReservaSmsOpcoes.Desligada);
@@ -31,7 +35,10 @@ public static partial class ServiceCollectionExtensions
         // S38: consentimento do cliente final por canal e opt-out por palavra.
         services.AddScoped<PoliticaEnvioCliente>();
         services.AddScoped<CanhotoPedidoCliente>(); // #2937: canhoto em imagem no pagamento
-        // #2007: o registro de pagamento (muitos hosts) só materializa o aviso no ramo do sinal manual.
+        // Quem cancela pedido cancela a corrida junto e precisa do gateway em todo host; a API registra o real (Lalamove) por cima.
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<
+            EasyStock.Application.Ports.Output.Integration.Logistica.ILogisticaGateway,
+            EasyStock.Application.UseCases.Atendimento.Entregas.GatewayLogisticaIndisponivel>(services);
         services.AddScoped(sp => new Lazy<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>(() => sp.GetRequiredService<EasyStock.Application.UseCases.CancelarPedido.CancelarPedidoUseCase>()));
         services.AddScoped<ConversaWhatsAppDoCliente>(); // #1408/#2871: conversa do WhatsApp com cliente cadastrado
         services.AddScoped<AvisoEquipeNoAparelho>(); // #1807: avisos do Balcão no aparelho (Web Push)
@@ -43,16 +50,13 @@ public static partial class ServiceCollectionExtensions
 
         // S42: variáveis e CRUDs agrupados (*UseCases, fora do sufixo da convenção).
         services.AddScoped<VariaveisAtendimento>();
-        services.AddScoped<EasyStock.Application.UseCases.Atendimento.Automacoes.RespostasProntasUseCases>();
-        services.AddScoped<EasyStock.Application.UseCases.Atendimento.Automacoes.ModelosMensagemLocaisUseCases>();
+        services.AddScoped<EasyStock.Application.UseCases.Atendimento.Mensagens.RespostasProntasUseCases>();
+        services.AddScoped<EasyStock.Application.UseCases.Atendimento.Mensagens.ModelosMensagemLocaisUseCases>();
 
         // Custo estimado das chamadas de IA pela tabela Anthropic:Precos; sem a tabela, custo nulo.
         services.AddOptions<PrecosModelosAgenteOptions>()
             .Configure<IConfiguration>((opcoes, configuracao) => opcoes.Ler(configuracao));
         services.AddScoped<IEscaladorConversa, EscalarConversaUseCase>(); // S07: Assumir + nota + Push + SSE
-
-        // S26: avaliação de um toque (use case em UseCases.Storefront, fora da convenção do atendimento).
-        services.AddScoped<EasyStock.Application.UseCases.Storefront.Avaliacao.RegistrarAvaliacaoSimplesUseCase>();
 
         // S31: interesse em item (use cases em UseCases.Campanhas, fora da convenção do atendimento).
         services.AddScoped<EasyStock.Application.UseCases.Campanhas.Interesse.RegistrarInteresseItemUseCase>();

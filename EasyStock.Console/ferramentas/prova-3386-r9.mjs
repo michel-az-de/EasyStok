@@ -133,7 +133,10 @@ try {
       let achado = null
       const total = await p.locator('button[data-conversa-id]').count()
       for (let i = 0; i < Math.min(total, 20) && !achado; i++) {
-        await p.locator('button[data-conversa-id]').nth(i).click()
+        // No celular a conversa aberta cobre a lista: volta a ela antes do próximo cartão.
+        const cartao = p.locator('button[data-conversa-id]').nth(i)
+        if (!await cartao.isVisible()) await p.locator('[data-voltar-conversas]').first().click()
+        await cartao.click()
         await p.waitForTimeout(350)
         achado = await p.evaluate(() => {
           const t = [...document.querySelectorAll('[class*=modoTextoAviso]')].find((e) => e.getBoundingClientRect().width > 0)

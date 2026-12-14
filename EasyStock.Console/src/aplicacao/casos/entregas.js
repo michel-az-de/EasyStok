@@ -13,6 +13,7 @@ import { estaBloqueada } from '../../dominio/conversa'
 import { entregadorResolvido, viagensDeHoje } from '../../dominio/viagem'
 
 // Mesmo padrão de `reducer.js` (que não exporta o dele): mapear uma conversa
+// por id, e marcar mensagem do sistema nela.
 const mapear = (estado, id, transformar) => ({
   ...estado,
   conversas: estado.conversas.map((c) => (c.id === id ? transformar(c) : c)),
@@ -23,14 +24,6 @@ const mapearVarias = (estado, ids, transformar) => {
   return {
     ...estado,
     conversas: estado.conversas.map((c) => (alvo.has(c.id) ? transformar(c) : c)),
-  }
-}
-
-function comMensagem(conversa, mensagem, { id, agora }) {
-  return {
-    ...conversa,
-    ultimaEm: new Date(agora).toISOString(),
-    mensagens: [...conversa.mensagens, { id, em: new Date(agora).toISOString(), ...mensagem }],
   }
 }
 
@@ -123,18 +116,9 @@ export const casosEntregas = {
   // Trocar a janela é sempre permitido; se a entrega estava numa viagem, ela
   // sai (a viagem foi montada em cima do horário antigo, e não recalculamos
   // rota aqui — sem âncora exata de "não cabe", decisão de protótipo).
-  [acao.ALTERAR_AGENDAMENTO_ENTREGA]: (estado, {
-    id, janela, avisar, texto, agora, mensagemId,
-  }) => mapear(estado, id, (c) => {
-    if (!c.pedido) return c
-    const comJanela = { ...c, pedido: { ...c.pedido, janela, viagem: null } }
-    if (!avisar) return comJanela
-    return comMensagem(
-      comJanela,
-      { dir: 'out', texto, status: 'lida', regra: 'agendamento-entrega' },
-      { id: mensagemId, agora },
-    )
-  }),
+  [acao.ALTERAR_AGENDAMENTO_ENTREGA]: (estado, { id, janela }) => mapear(estado, id, (c) => (
+    c.pedido ? { ...c, pedido: { ...c.pedido, janela, viagem: null } } : c
+  )),
 
   [acao.CHAMAR_ENTREGADOR]: (estado, { viagemId, agora }) => {
     const grupo = grupoDaViagem(estado, viagemId)

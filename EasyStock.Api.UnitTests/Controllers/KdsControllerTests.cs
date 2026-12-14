@@ -68,6 +68,32 @@ public class KdsControllerTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     [Fact]
+    public async Task PedidoAbertoAntigoNaoSomeNoCorteDosCards()
+    {
+        var antigo = PedidoPersistido(EmpresaA, StatusPedidoMapper.Preparando, "paraServir");
+        antigo.CriadoEm = DateTime.UtcNow.AddDays(-10);
+        for (var i = 0; i < 205; i++) PedidoPersistido(EmpresaA, StatusPedidoMapper.Aguardando, "paraServir");
+        await _db.SaveChangesAsync();
+
+        var result = await _controller.GetPedidos(status: null, linha: null, data: null, empresaId: null, CancellationToken.None);
+
+        var cards = OkData<IReadOnlyList<KdsPedidoDto>>(result);
+        cards.Should().HaveCount(206);
+        cards.Select(c => c.Id).Should().Contain(antigo.Id);
+    }
+
+    [Fact]
+    public async Task EncerradosPedidosExplicitamenteSeguemCortadosEmDuzentos()
+    {
+        for (var i = 0; i < 205; i++) PedidoPersistido(EmpresaA, StatusPedidoMapper.Entregue, "paraServir");
+        await _db.SaveChangesAsync();
+
+        var result = await _controller.GetPedidos(status: "entregue", linha: null, data: null, empresaId: null, CancellationToken.None);
+
+        OkData<IReadOnlyList<KdsPedidoDto>>(result).Should().HaveCount(200);
+    }
+
+    [Fact]
     public async Task ListaPorEmpresaComRotulo()
     {
         var daEmpresa = PedidoPersistido(EmpresaA, StatusPedidoMapper.Preparando, "paraServir", "prepararEmCasa");

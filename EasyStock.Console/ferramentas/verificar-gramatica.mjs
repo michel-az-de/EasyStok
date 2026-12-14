@@ -15,10 +15,8 @@
 //      tokens de movimento moram;
 //   e. menu de opcoes fora do `MenuDeAcoes` (#2185): icone de reticencias ou o rotulo
 //      "Mais acoes" em outro componente. Eram 7 implementacoes, 5 rotulos e 3 icones.
-//   f. vocabulario do Atendimento (#2185, R07 e R08): quem responde sozinho e o "Assistente"
-//      (nao "atencao", nem "agente") e o fim da conversa e "Concluir conversa", "Concluida",
-//      "Concluidas" (nao "Encerrada", nem "Encerrar atendimento"). "Automaticas" no plural e o
-//      modulo de regras e continua valendo. Conta texto visivel (JSX, atributos e literais) nas
+//   f. vocabulario do Atendimento (#2185, R07 e R08): o fim da conversa e "Concluir conversa", "Concluida",
+//      "Concluidas" (nao "Encerrada", nem "Encerrar atendimento"). Conta texto visivel (JSX, atributos e literais) nas
 //      pastas e arquivos da tela; identificador, rota e chave de dado nao contam.
 //   g. icone fora da escala (#2185, R03): `<Icone tamanho={N}>` so com 16, 20, 24 ou 32 e
 //      `tamanhoIcone={N}` so com 16, 20 ou 24, e `svg { width }` em CSS no mesmo conjunto. Sem
@@ -81,16 +79,16 @@ const ICONE = join(RAIZ, 'componentes', 'Icone.jsx')
 const MARCA_ICONE = join(RAIZ, 'componentes', 'MarcaIcone.jsx')
 const PASTAS_SEM_BOTAO_CRU = ['features/atendimento', 'features/caixa-de-entrada']
 const TOKENS = 'estilos/tokens.css'
-// Superficies do Atendimento (conversa, lista, ficha, encerramento, assistente) e o dominio que
-// escreve o texto delas. Gestao, Automaticas, Hall e Ajuda falam de regra, nao de quem responde.
+// Superficies do Atendimento (conversa, lista, ficha, encerramento) e o dominio que
+// escreve o texto delas. Gestao, Hall e Ajuda falam de regra, nao de quem responde.
 const PASTAS_DO_VOCABULARIO = [
   'features/atendimento', 'features/caixa-de-entrada', 'features/ficha-cliente', 'features/encerramento',
-  'features/agente', 'features/lembretes', 'features/notas',
+  'features/lembretes', 'features/notas',
 ]
 const ARQUIVOS_DO_VOCABULARIO = [
-  'dominio/conversa.js', 'dominio/linhaDoBalcao.js', 'dominio/atencao.js', 'dominio/agente.js',
-  'dominio/captura.js', 'dominio/mensagem.js', 'dominio/motivoDeEscalada.js', 'dominio/resumoAtendimento.js',
-  'dominio/resumoDoModo.js', 'dominio/janela.js', 'dominio/simulacoes.js', 'dominio/acoesDaConversa.js',
+  'dominio/conversa.js', 'dominio/linhaDoBalcao.js', 'dominio/atencao.js',
+  'dominio/mensagem.js', 'dominio/motivoDeEscalada.js', 'dominio/resumoAtendimento.js',
+  'dominio/resumoDoModo.js', 'dominio/janela.js', 'dominio/acoesDaConversa.js',
   'aplicacao/casos/atendimentoLocal.js', 'aplicacao/api/encerramentoEMidia.js',
 ]
 // A ocorrencia (reclamacao do cliente) tem o proprio vocabulario: ela "encerra", a conversa "conclui".
@@ -105,7 +103,6 @@ const LARGURA_DE_MODAL_EXCECOES = {
   'componentes/ModalFrete.jsx': 'demonstracao congelada (Lalamove), fora do Atendimento',
 }
 const ATOR_FORA_DO_VOCABULARIO = [
-  ['automático/automática', /(?<![\p{L}\d_])autom[áà]tic[oa](?![\p{L}\d_])/iu],
   ['agente', /(?<![\p{L}\d_-])agentes?(?![\p{L}\d_-])/iu],
   ['Encerrada/Encerrar atendimento', /(?<![\p{L}\d_])Encerradas?(?![\p{L}\d_])|Encerrar atendimento|[Cc]onversa encerrada|encerrado por/u],
 ]

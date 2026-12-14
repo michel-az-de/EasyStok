@@ -97,15 +97,12 @@ using EasyStock.Domain.ValueObjects;
         public const int MotivoBloqueioTamanhoMaximo = 255;
 
         /// <summary>
-        /// Bloqueio que vale em todos os canais: o agente não saúda nem cria pedido; a conversa vai
-        /// direto para a dona. Muda só por <see cref="Bloquear"/> e <see cref="Desbloquear"/>.
+        /// Bloqueio que vale em todos os canais: não saúda nem cria pedido; a conversa vai direto para a dona. Muda só por <see cref="Bloquear"/> e <see cref="Desbloquear"/>.
         /// </summary>
         public bool Bloqueado { get; private set; }
 
         public DateTime? BloqueadoEm { get; private set; }
         public string? MotivoBloqueio { get; private set; }
-
-        public const int MotivoPausaTamanhoMaximo = 255;
 
         /// <summary>
         /// Avisos de andamento do pedido (preparando, saiu para entrega). O agradecimento da entrega sai

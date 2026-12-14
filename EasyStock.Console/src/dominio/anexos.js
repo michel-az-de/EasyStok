@@ -79,7 +79,7 @@ export function amplitudeSimulada(indice) {
 }
 
 // Codificador base64 sem `Buffer` nem `btoa`: este arquivo roda no navegador
-// (chamado de dentro do reducer, via `casos/simulacao.js`) E no teste Node
+// (chamado de dentro do reducer) E no teste Node
 // puro. Alfabeto padrão RFC 4648.
 const ALFABETO_BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 

@@ -10,8 +10,7 @@ namespace EasyStock.Domain.Tests.Entities.Atendimento;
 /// Testes do agregado <see cref="Conversa"/> (S04, ADR-0050).
 ///
 /// Uma conversa e o estado de atendimento de um contato de WhatsApp: nasce
-/// <c>Automatica</c> (o agente responde), passa a <c>Assumida</c> quando a dona
-/// escreve ou o agente escala, e termina <c>Encerrada</c>. A janela de 24 h da
+/// <c>Automatica</c>, passa a <c>Assumida</c> quando a dona⏎escreve ou a conversa é escalada, e termina <c>Encerrada</c>. A janela de 24 h da
 /// Meta e derivada da ultima mensagem de entrada. O instante vem sempre por
 /// parametro: o dominio nao le relogio ambiente.
 /// </summary>

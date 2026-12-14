@@ -12,6 +12,7 @@ import css from './atendimento.module.css'
 // da conversa (RN-04, D4). O que cada estado oferece vem de `acoesDaConversa`; Devolver e Concluir
 // moram no menu ⋮ do cabeçalho (#2185: a faixa tinha um segundo menu para a mesma conversa).
 //
+// #2232 (A2): quando a conversa passa para a equipe, a faixa diz quem passou, por quê e quando, em
 // vez da pílula "Passou para você". #2232 (A4): o Assumir é "Assumir conversa".
 // O motivo da passagem fica à vista: "Passou para você" sem dizer "alergia a camarão" obrigava a
 // procurar o porquê. A frase dos outros estados repetia a pílula e fica para o leitor de tela e o

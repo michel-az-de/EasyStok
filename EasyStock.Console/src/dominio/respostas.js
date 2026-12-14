@@ -1,4 +1,5 @@
 // Biblioteca de respostas prontas (pedido do dono, 24/09/2026: "respostas
+// deveria abrir todas as respostas automáticas com possibilidade de enviar,
 // editar ali na hora e até cadastrar uma nova"). Junta resposta rápida e
 // texto interno num catálogo só, editável e arquivável, no mesmo molde do
 // cardápio editável (dominio/cardapio.js): nunca apaga, arquivar alterna.
@@ -109,15 +110,14 @@ export function alternarArquivamentoRespostaPronta(lista, id) {
 
 // ---------------------------------------------------------------------------
 // Variáveis {nome} e {pedido}: resolve pela conversa aberta, e diz o que
-// respiro seguro (dominio/automacao.js, contextoDePrevia) porque dispara sem
-// ninguém olhar antes; aqui é a atendente quem vê o texto antes de mandar, e
+// faltou em vez de inventar um valor. É a atendente quem vê o texto antes de mandar, e
 // prefere ver o aviso a mandar um valor errado calado.
 // ---------------------------------------------------------------------------
 const ROTULO_VARIAVEL = { nome: 'nome do cliente', pedido: 'número do pedido', faixa: 'janela de entrega' }
 
 // `extras` recebe variável já resolvida por quem chama (ex.: `faixa`, que
-// ModalBiblioteca já calcula com o mesmo respiro de contextoDePrevia): entra
-// no mesmo balaio de nome/pedido, sem sujeito próprio de "faltando" para não
+// ModalBiblioteca já calcula): entra
+// no mesmo balaio de nome/pedido, sem sujeito próprio de "faltando" para não duplicar aviso.
 export function resolverVariaveis(texto, conversa, extras = {}) {
   // `faixa` sempre entra (vazia quando a conversa não tem janela): assim a falta é apontada, nunca calada.
   const valores = {
@@ -172,7 +172,7 @@ export function avisoDeVariaveisNaoResolvidas(texto) {
 
 // ---------------------------------------------------------------------------
 // Seletor rápido do compositor (#1441, homologação de 07/10: "uma resposta
-// e mora na Gestão, não no caminho do atendimento. Ordem: atalho que começa
+// rápida e já bem direta"). Só resposta pronta ativa; o resto mora na Gestão, não no caminho do atendimento. Ordem: atalho que começa
 // com o termo, depois título que começa, depois quem só contém; empate pelo
 // título. Sem termo, ordem alfabética do título.
 // ---------------------------------------------------------------------------

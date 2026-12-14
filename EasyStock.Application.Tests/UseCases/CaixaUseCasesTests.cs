@@ -626,6 +626,24 @@ public class CaixaUseCasesTests
         await _repo.DidNotReceive().AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
     }
 
+    [Fact]
+    public async Task RegistrarMovimento_MobileCorridaBarradaPeloUnico_DevolveOGravadoPelaPrimeira()
+    {
+        var empresaId = Guid.NewGuid();
+        var gravado = MovimentoCaixa.Criar(empresaId, "entrada", 30m);
+        // as duas leram "nao existe"; a segunda gravacao estoura o unico (23505) e a transacao aborta.
+        _uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<MovimentoCaixaResult>>>(), Arg.Any<CancellationToken>())
+            .Returns<Task<MovimentoCaixaResult>>(_ => throw new InvalidOperationException("23505"));
+        _uow.EhViolacaoDeUnicidade(Arg.Any<Exception>()).Returns(true);
+        _repo.GetMovimentoAtivoPorReferenciaAsync(empresaId, "mobile:c1", Arg.Any<CancellationToken>()).Returns(gravado);
+
+        var r = await UcRegistrar().ExecuteAsync(new RegistrarMovimentoCaixaCommand(empresaId, "entrada", 30m,
+            Origem: "mobile", Referencia: "mobile:c1"));
+
+        r.Id.Should().Be(gravado.Id);
+        _uow.Received(1).DescartarAlteracoesPendentes();
+    }
+
     [Theory]
     [InlineData("mobile", "mobile:c1")] // estornado: o repositório não devolve movimento ativo
     [InlineData("mobile", "outra:c1")]
@@ -1252,6 +1270,25 @@ public class CaixaUseCasesTests
         estorno.Valor.Should().Be(-50m);
         estorno.Metodo.Should().Be("dinheiro");
         estorno.Hora.Should().Be(ini.AddHours(14));
+    }
+
+    [Fact]
+    public async Task GetLinhasExtras_VendaCancelada_LeVendaCanceladaEEstornoDeSaidaSegueEstorno()
+    {
+        var empresaId = Guid.NewGuid();
+        var ini = DateTime.UtcNow.Date;
+        var fim = ini.AddDays(1);
+        _repo.GetVendasNoIntervaloAsync(empresaId, ini, fim, null).Returns(Array.Empty<Venda>());
+        _repo.GetVendasEstornadasNoIntervaloAsync(empresaId, ini, fim, null).Returns(new[]
+        {
+            new VendaEstornadaCaixa(Guid.NewGuid(), ini.AddHours(14), 60m, "dinheiro", Cancelada: true),
+            new VendaEstornadaCaixa(Guid.NewGuid(), ini.AddHours(15), 20m, "pix")
+        });
+
+        var linhas = await new CaixaSaldoCalculator(_repo).GetLinhasExtrasAsync(empresaId, ini, fim);
+
+        linhas.Single(l => l.Valor == -60m).Descricao.Should().Be("Venda cancelada");
+        linhas.Single(l => l.Valor == -20m).Descricao.Should().Be("Estorno de venda");
     }
 
     private EstornarMovimentoCaixaUseCase NovoEstornar() => new(_repo, _uow,

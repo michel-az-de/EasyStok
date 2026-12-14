@@ -7,7 +7,6 @@ using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
-using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.UseCases.FeatureFlags;
@@ -21,7 +20,7 @@ namespace EasyStock.Application.UseCases.Atendimento.Webhook;
 /// <summary>
 /// Processa um payload já validado (assinatura conferida pelo controller) do webhook da Meta:
 /// resolve o tenant por <c>phone_number_id</c>, persiste mensagens e status com idempotência por
-/// <c>wamid</c>, e enfileira o que roda fora da requisição (agente, mídia). Cada mensagem é
+/// <c>wamid</c>, e enfileira o que roda fora da requisição (mídia). Cada mensagem é
 /// isolada: uma falha descarta só o que ela deixou rastreado e não impede as demais.
 /// </summary>
 public sealed class ProcessarEventoWhatsAppUseCase(
@@ -30,7 +29,6 @@ public sealed class ProcessarEventoWhatsAppUseCase(
     IConfiguracaoAtendimentoRepository configuracaoAtendimentoRepository,
     IConversaRepository conversaRepository,
     IWebhookRecebidoRepository webhookRecebidoRepository,
-    IWhatsAppCloudClient cloudClient,
     IQueueService queueService,
     IOperacaoEventPublisher eventPublisher,
     ITenantContextAccessor tenantContext,
@@ -38,14 +36,15 @@ public sealed class ProcessarEventoWhatsAppUseCase(
     IdentificarClientePorTelefoneUseCase identificarCliente,
     OptOutPorPalavra optOut,
     IEscaladorConversa escalador,
-    IExpedienteLojaRepository expedientes,
     TimeProvider relogio,
     ILogger<ProcessarEventoWhatsAppUseCase> logger,
     IPublicadorEventoIntegracao? publicadorEventos = null,
     IPedidoRepository? pedidos = null,
     PerfilClienteWhatsApp? perfilCliente = null,
     INotificadorService? notificador = null,
-    Ports.Output.Observability.IOperationalMetrics? metricas = null)
+    Ports.Output.Observability.IOperationalMetrics? metricas = null,
+    LembreteDeLojaFechada? lembreteLojaFechada = null,
+    IContatoDaEquipeAvisada? contatoDaEquipe = null)
 {
     public const string Provedor = "meta_whatsapp";
 
@@ -279,6 +278,30 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         return true;
     }
 
+    /// <summary>
+    /// Conversa nova no WhatsApp da loja: com a loja fechada nasce o lembrete interno da abertura (#3683) e a equipe inscrita
+    /// recebe o aviso "Atendimento precisa de atenção", uma vez por conversa, no outbox do commit da mensagem. Quem é da equipe
+    /// inscrita não gera aviso: a resposta dela ao aviso não pode virar outro (#2211). Os dois são opcionais: falha vai ao
+    /// log e não derruba a gravação da mensagem do cliente.
+    /// </summary>
+    private async Task AvisarEquipeDeConversaNovaAsync(Guid empresaId, Conversa conversa, string? nomePerfil, CancellationToken ct)
+    {
+        try
+        {
+            var fechada = lembreteLojaFechada is not null
+                && await lembreteLojaFechada.RegistrarAsync(empresaId, conversa, relogio.GetUtcNow().UtcDateTime, ct);
+            if (notificador is null) return;
+            if (contatoDaEquipe is not null && await contatoDaEquipe.EhInscritoAsync(empresaId, conversa.ContatoIdExterno, ct)) return;
+            await new PublicadorAvisoEquipe(notificador).AtencaoNoAtendimentoAsync(empresaId, conversa.Id, nomePerfil,
+                fechada ? "escreveu com a loja fechada; retome na abertura" : "conversa nova no WhatsApp", ct,
+                chave: $"aviso-equipe-conversa-nova:{conversa.Id:N}");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Webhook WhatsApp: conversa {ConversaId} nova, aviso à equipe falhou.", conversa.Id);
+        }
+    }
+
     /// <summary>S24: identidade pendente ou cliente bloqueado não abre aviso nem recebe o opt-out.</summary>
     private static bool ContatoBarrado(IdentificacaoCliente? identificacao) =>
         identificacao?.IdentidadePendente == true
@@ -364,7 +387,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             }
         }
 
-        // S24: cliente bloqueado não é saudado nem atendido pelo agente; a conversa nasce com a
+        // S24: cliente bloqueado: a conversa nasce com a
         // dona (Assumir + nota interna + aviso). O evento entra no outbox deste mesmo commit (ADR-0030).
         if (identificacao?.IdentidadePendente == true)
             await escalador.EscalarAsync(empresaId, conversa,
@@ -373,11 +396,14 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             await escalador.EscalarAsync(empresaId, conversa, EscalarConversaUseCase.MotivoClienteBloqueado(identificacao.Cliente), DateTime.UtcNow, ct);
 
         // S42: conversa nova vira o aviso "Contato novo" à equipe (#1807) pelo outbox deste mesmo commit.
-        // Cliente bloqueado não gera o aviso (S24), nem entrada só de registro (botão "acao:", reação; issue 1285).
-        if (existenteConversa is null && !ContatoBarrado(identificacao)
-            && !EntradaSoDeRegistro(msg.Tipo) && publicadorEventos is not null)
-            await publicadorEventos.PublicarAsync(empresaId, ConversaAbertaEvent.TipoEvento, "Conversa", conversa.Id,
-                new ConversaAbertaEvent(conversa.Id, conversa.ClienteId), ct: ct);
+        // Cliente bloqueado não gera o aviso (S24), nem entrada só de registro (reação, tipo sem suporte; issue 1285).
+        if (existenteConversa is null && !ContatoBarrado(identificacao) && !EntradaSoDeRegistro(msg.Tipo))
+        {
+            if (publicadorEventos is not null)
+                await publicadorEventos.PublicarAsync(empresaId, ConversaAbertaEvent.TipoEvento, "Conversa", conversa.Id,
+                    new ConversaAbertaEvent(conversa.Id, conversa.ClienteId), ct: ct);
+            await AvisarEquipeDeConversaNovaAsync(empresaId, conversa, nomePerfil, ct);
+        }
 
         await AtualizarUltimaMensagemRecebidaAsync(empresaId, enviadaEm);
 

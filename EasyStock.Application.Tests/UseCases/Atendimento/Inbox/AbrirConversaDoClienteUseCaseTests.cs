@@ -60,7 +60,7 @@ public class AbrirConversaDoClienteUseCaseTests
         await _conversas.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
     }
 
-    /// <summary>#2902: a dona abriu a conversa para atender pessoalmente; o Assistente não pode responder nela.</summary>
+    /// <summary>#2902: a dona abriu a conversa para atender pessoalmente; ela nasce assumida.</summary>
     [Fact]
     public async Task ConversaCriada_NasceAssumidaPeloUsuarioQueClicou()
     {
@@ -72,7 +72,7 @@ public class AbrirConversaDoClienteUseCaseTests
         r.Situacao.Should().Be(SituacaoConversa.Assumida);
     }
 
-    /// <summary>#2902: reaproveitar não tira do Assistente uma conversa que já existia.</summary>
+    /// <summary>#2902: reaproveitar não altera a situação de uma conversa que já existia.</summary>
     [Fact]
     public async Task ConversaAutomaticaExistente_ContinuaAutomatica()
     {

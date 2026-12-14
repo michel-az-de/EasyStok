@@ -30,8 +30,6 @@ namespace EasyStock.Application.Ports.Output.Persistence
             DateTime? entregaDesde = null,
             DateTime? entregaAte = null);
 
-        Task<IEnumerable<Pedido>> ListByClienteAsync(Guid empresaId, Guid clienteId, int max = 50);
-
         Task AddAsync(Pedido pedido);
         Task UpdateAsync(Pedido pedido);
 

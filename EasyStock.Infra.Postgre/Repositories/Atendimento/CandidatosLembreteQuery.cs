@@ -73,7 +73,7 @@ public sealed class CandidatosLembreteQuery(EasyStockDbContext db) : ICandidatos
     {
         var linhas = await (
             from c in db.AtendimentoConversas.IgnoreQueryFilters()
-            where c.Situacao == SituacaoConversa.Assumida
+            where c.Situacao != SituacaoConversa.Encerrada
             let ultima = db.AtendimentoMensagens.IgnoreQueryFilters()
                 .Where(m => m.EmpresaId == c.EmpresaId && m.ConversaId == c.Id)
                 .Where(UltimaPalavraConversa.Conta)
@@ -101,7 +101,7 @@ public sealed class CandidatosLembreteQuery(EasyStockDbContext db) : ICandidatos
 
     // #3683: uma consulta para todos os lembretes. Sempre casa a conversa pela empresa do lembrete; conversa de outra empresa
     // com o mesmo id não conta. Só resposta de dona ou atendente que saiu de fato retoma. Encerramento e conversa ausente não
-    // concluem: o Assistente e a rotina de vencidas também encerram, e ausência pode ser só filtro de tenant.
+    // concluem: a rotina de vencidas também encerra, e ausência pode ser só filtro de tenant.
     public async Task<IReadOnlyCollection<Guid>> ListarLembretesRetomadosAsync(
         IReadOnlyCollection<LembreteDeConversa> lembretes, CancellationToken ct = default)
     {

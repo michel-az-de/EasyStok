@@ -30,8 +30,7 @@ export function TelaCozinha() {
 }
 
 function TelaCozinhaPronta({ estado, acoes }) {
-  const agoraLocal = useRelogio(estado.catalogo.instanteInicial)
-  const agora = agoraLocal + (estado.relogio?.deslocamentoMs ?? 0)
+  const agora = useRelogio(estado.catalogo.instanteInicial)
   // Mesma conta do Balcão (`AtendimentoProvider.jsx`), com os mesmos dois
   // campos que já viajam no estado espelhado: "Precisa de você" e o aviso
   // sonoro precisam da MESMA resposta em toda janela.
@@ -40,7 +39,7 @@ function TelaCozinhaPronta({ estado, acoes }) {
   // Achado 1 (rodada 10, P0): som e destaque também nesta janela, ouvindo o
   // MESMO estado que `conectarEspelho` já entrega, sem abrir conversa nenhuma.
   const destacados = useAvisoSonoro({
-    conversas: estado.conversas, som: estado.som, agora, aberta, janelas: estado.catalogo.janelas,
+    conversas: estado.conversas, agora, aberta, janelas: estado.catalogo.janelas,
     assumidas: estado.assumidas,
   })
 

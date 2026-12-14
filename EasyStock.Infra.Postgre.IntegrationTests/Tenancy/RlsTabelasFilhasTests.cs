@@ -196,7 +196,7 @@ public class RlsTabelasFilhasTests(PostgreSqlDatabaseFixture fixture)
     /// INSERT por SQL cru: usa as colunas informadas e completa as demais NOT NULL sem default
     /// com um valor neutro pelo tipo, para nao acoplar o teste ao shape de cada entidade.
     /// </summary>
-    private static async Task InserirAsync(
+    internal static async Task InserirAsync(
         EasyStockDbContext ctx, string tabela, params (string Coluna, object Valor)[] valores)
     {
         var informadas = valores.Select(v => v.Coluna).ToHashSet(StringComparer.Ordinal);
@@ -248,7 +248,7 @@ public class RlsTabelasFilhasTests(PostgreSqlDatabaseFixture fixture)
         _ => "'x'",
     };
 
-    private static async Task SetTenantManualAsync(EasyStockDbContext ctx, Guid tenantId)
+    internal static async Task SetTenantManualAsync(EasyStockDbContext ctx, Guid tenantId)
     {
         // Simula o interceptor, isolando a camada do banco (mesmo padrao de RowLevelSecurityTests).
 #pragma warning disable EF1002

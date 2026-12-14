@@ -15,8 +15,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace EasyStock.Api.Controllers;
 
 /// <summary>
-/// API da inbox do console de atendimento (S07, ADR-0050): a dona lê, responde, assume, devolve ao
-/// agente e encerra conversas. A tela é do console novo (outro repositório); aqui só a API.
+/// API da inbox do console de atendimento (S07, ADR-0050): a dona lê, responde, assume e encerra conversas. A tela é do console novo (outro repositório); aqui só a API.
 /// Ações que mexem na conversa exigem <see cref="Permissao.AtenderConversas"/> (S41); ler basta a policy.
 /// </summary>
 [SwaggerTag("Attendance inbox (console)")]

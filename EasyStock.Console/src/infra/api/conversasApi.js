@@ -108,6 +108,7 @@ export const marcarLida = (id) => chamarApi(`${BASE}/${id}/marcar-lida`, { metod
 export const abrirConversaDoCliente = (clienteId, celular) =>
   chamarApi(`${BASE}/do-cliente`, { metodo: 'POST', corpo: celular ? { clienteId, celular } : { clienteId } })
 
+// Link do cardápio da loja ligado à conversa (#1353, S48).
 // #3509: sem `novo`, o servidor devolve o link já enviado que ainda serve; `novo` vence o anterior.
 export const gerarLinkCardapio = (id, { novo = false } = {}) =>
   chamarApi(`${BASE}/${id}/link-cardapio${novo ? '?novo=true' : ''}`, { metodo: 'POST' })
@@ -120,7 +121,6 @@ export const cadastrarClienteDaConversa = (id, corpo) => chamarApi(`${BASE}/${id
 export const obterDossie = (id) => chamarApi(`${BASE}/${id}/dossie`)
 // #1839: uma ou duas frases sobre o cliente, pela IA; texto nulo com a IA desligada.
 export const obterResumoDoCliente = (id, sinal) => chamarApi(`${BASE}/${id}/resumo-cliente`, { sinal, prazoComCancelamento: true })
-// #2496: etapas do turno do robô nesta conversa, chave da loja, prompt exato e ferramentas. Só lê.
 // #1436: nota interna no cadastro do cliente (o cliente nunca vê).
 export const adicionarNotaCliente = (clienteId, texto) =>
   chamarApi(`/api/clientes/${clienteId}/notas`, { metodo: 'POST', corpo: { texto } })

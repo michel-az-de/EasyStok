@@ -13,7 +13,6 @@ import * as acao from '../acoes'
 
 export const SO_DA_TELA = [
   'mudarFiltro', 'definirRascunho', 'descarregarRascunho', 'abrirEncerramento', 'fecharEncerramento', 'fecharAlerta',
-  'alternarSom', 'ouvirAmostraDeSom',
   'pedirNotificacaoDoNavegador',
   // Rascunho da comanda: o meio escolhido segue no corpo do pedido (F03).
   'escolherMeioPagamento',
@@ -84,13 +83,6 @@ export const SO_NO_EASYSTOK = {
 // Fora do modo API toda ação é da demonstração e vale.
 export const acaoDisponivel = (nome, { fonteApi = false } = {}) =>
   !fonteApi || !(nome in NAO_LIGADAS || nome in SO_NO_EASYSTOK)
-
-export const ENVIOS_NAO_LIGADOS = {
-  automatica: 'Mensagem automática pela biblioteca',
-}
-
-export const envioNaoLigado = (opcoes = {}) =>
-  Object.entries(ENVIOS_NAO_LIGADOS).find(([chave]) => opcoes[chave])?.[1] ?? null
 
 // Cada não ligada vira um aviso na faixa, sem despacho local e sem chamada à API.
 export function criarAvisosNaoLigadas(despachar) {

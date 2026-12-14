@@ -11,7 +11,7 @@ using EasyStock.Domain.Enums.Notifications;
 namespace EasyStock.Application.UseCases.Atendimento;
 
 /// <summary>
-/// Escalada para a dona (S07, US-013): <see cref="Conversa.Escalar"/> (o agente cala, RN-04, e o motivo
+/// Escalada para a dona (S07, US-013): <see cref="Conversa.Escalar"/> (a conversa fica assumida, RN-04, e o motivo
 /// fica na conversa para o resumo da inbox, #1238),
 /// <c>Mensagem(Sistema, motivo)</c> interna (sem <c>wamid</c>, nunca enviada ao cliente), evento
 /// <see cref="TipoEventoNotificacao.ConversaEscalada"/> e SSE <c>conversa.escalada</c>.

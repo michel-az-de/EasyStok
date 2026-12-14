@@ -1,9 +1,12 @@
+using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using EasyStock.Api.Data;
-using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output;
-using EasyStock.Application.Services.Notifications.Orchestrators;
+using EasyStock.Application.UseCases.Atendimento.Comanda;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
+using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Notifications;
 using EasyStock.Domain.Enums;
 using EasyStock.Domain.Enums.Notifications;
@@ -30,12 +33,49 @@ public sealed partial class PedidoConversaConcorrenciaTests
         await db.SaveChangesAsync();
     }
 
-    private static async Task DespacharAvisos(WebApplicationFactory<Program> factory)
+    /// <summary>O estorno que o Mercado Pago confirma depois chega ao recibo aberto pelo cliente (GET eventos), sem novo clique.</summary>
+    [SkippableFact]
+    public async Task Comanda_ConciliacaoExternaAtualizaReciboEStreamSemNovoClique()
     {
-        using var scope = factory.Services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<IIntegrationEventDispatcher>().ExecutarRodadaAsync(100, CancellationToken.None);
-        await scope.ServiceProvider.GetRequiredService<INotificacoesAvaliadorOrchestrator>().ExecutarRodadaAsync(TimeSpan.FromMinutes(1));
-        await scope.ServiceProvider.GetRequiredService<INotificacoesDispatcherOrchestrator>().ExecutarRodadaAsync(1, 100);
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        var mp = Provedor(new());
+        await using var factory = CriarFactory(mp, NivelAcesso.Admin); using var client = factory.CreateClient();
+        var c = await SemearAsync(factory); var token = await Link(factory, c.ConversaId); var estado = await Estado(client, token);
+        await Salvar(client, token, estado, estado.Rascunho with { Itens = [new(c.CardapioItemId, 3)], JanelaId = c.JanelaId, DataEntrega = c.DataEntrega });
+        var envio = await Enviar(client, token, 1);
+        var pagamento = new PagamentoMercadoPago("600001", "approved", null, envio.PedidoId.ToString(), 35, DateTime.UtcNow, "pix", "bank_transfer");
+        mp.ConsultarPagamentoAsync("600001", Arg.Any<CancellationToken>()).Returns(pagamento);
+        mp.ListarEstornosAsync("600001", Arg.Any<CancellationToken>()).Returns(Array.Empty<EstornoMercadoPagoResult>());
+        mp.EstornarAsync("600001", 20, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new EstornoMercadoPagoResult("960001", 20, "pending", "600001", DateTime.UtcNow));
+        await ConfirmarPagamento(factory, envio.PedidoId, "600001", 35);
+        var ajuste = await Link(factory, c.ConversaId); estado = await Estado(client, ajuste);
+        await Salvar(client, ajuste, estado, estado.Rascunho with { Itens = [new(c.CardapioItemId, 1)], Acerto = "estorno" }); await Enviar(client, ajuste, 1);
+        var resposta = await client.PostAsJsonAsync($"/api/atendimento/conversas/{c.ConversaId}/comandas-cliente/{estado.LinkId}/confirmar", new { Aceitar = true });
+        resposta.StatusCode.Should().Be(HttpStatusCode.OK, await resposta.Content.ReadAsStringAsync());
+        estado = await Estado(client, ajuste);
+        estado.Acerto!.Valor.Should().Be(20); estado.Acerto.Situacao.Should().Be("pendente");
+        estado.Financeiro!.Devolvido.Should().Be(0); estado.Financeiro.Reservado.Should().Be(20);
+
+        using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        using var stream = await client.GetAsync($"{Rota(ajuste)}/eventos", HttpCompletionOption.ResponseHeadersRead, prazo.Token);
+        using var leitor = new StreamReader(await stream.Content.ReadAsStreamAsync(prazo.Token));
+        await leitor.ReadLineAsync(prazo.Token); await leitor.ReadLineAsync(prazo.Token);
+        mp.ConsultarEstornoAsync("600001", "960001", Arg.Any<CancellationToken>()).Returns(new EstornoMercadoPagoResult("960001", 20, "approved", "600001", DateTime.UtcNow));
+        for (var i = 0; i < 2; i++)
+        {
+            using var scope = factory.Services.CreateScope();
+            (await scope.ServiceProvider.GetRequiredService<IEstornosOnlineService>().SincronizarPagamentoAsync(pagamento)).Should().BeTrue();
+        }
+        string? linha;
+        do { linha = await leitor.ReadLineAsync(prazo.Token); } while (linha is not null && !linha.StartsWith("data:", StringComparison.Ordinal));
+        var recebido = JsonSerializer.Deserialize<ComandaClienteResult>(linha![5..], ComandaClienteUseCase.Json)!;
+        recebido.Envio!.Situacao.Should().Be("estorno_confirmado");
+        recebido.Acerto!.Devolucoes.Should().ContainSingle().Which.Meio.Should().Be("pix");
+        recebido.Financeiro!.Devolvido.Should().Be(20); recebido.Financeiro.Alocado.Should().Be(15);
+        using (var scope = factory.Services.CreateScope())
+            (await scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().Set<PedidoEstornoOnline>().SingleAsync())
+                .Situacao.Should().Be(PedidoEstornoOnline.Confirmado);
+        (await client.PostAsJsonAsync($"{Rota(ajuste)}/nova-edicao", new { })).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [SkippableFact]

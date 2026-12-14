@@ -33,7 +33,7 @@ export function comDevolucaoDeProducao(producao, sku, quantidade) {
   return { ...producao, lotes: devolverLotesFifo(producao.lotes, sku, quantidade).lotes }
 }
 
-// Cadastro bloqueado não tem caminho de envio nenhum: nem composer, nem painel
+// Cadastro bloqueado não tem caminho de envio nenhum: nem composer, nem mensagem programada. Quem decide é a
 // MESMA permissão de escrita que o composer consulta, e não uma segunda conta
 // feita aqui dentro.
 export const recusaEnvio = (estado, id, agora) => {
@@ -42,15 +42,13 @@ export const recusaEnvio = (estado, id, agora) => {
   return envioBloqueado(conversa, agora, canalDaConversa(estado.catalogo.canais, conversa))
 }
 
+// Mensagem que ela manda ao cliente grava o dono (RN-04).
 // Vale para texto, mídia e programada: as três são a casa falando por ela.
-// `aguardandoAbertura` (Frente Horário e loja) some quando ela mesma
-// escreve: a fila era "ninguém olhou ainda", e agora alguém olhou.
 export const comEscritaDaCasa = (estado, id) => ({
   ...mapear(estado, id, (c) => ({
     ...c,
     estado: c.estado === 'Aberto' ? 'Em atendimento' : c.estado,
     responsavel: c.responsavel ?? ATENDENTE,
-    aguardandoAbertura: false,
   })),
   assumidas: { ...estado.assumidas, [id]: true },
 })

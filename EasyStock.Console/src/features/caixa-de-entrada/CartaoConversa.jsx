@@ -18,6 +18,7 @@ import css from './caixa.module.css'
 import { classesDoCartao } from './classesDoCartao'
 import { marcaDoPedido, mostraEtiquetaDoEstado, motivoResumido, nomeDoCartao, origemNoCartao, rotuloDoCartao, temLinhaDeContexto, pilulasDaLinha, medidaDaLinha } from './apresentacaoDoCartao'
 
+// DEN-06: cobrança vencida repete o aviso do pedido e do lembrete de
 // pagamento em outro lugar da tela, então não pede o vermelho de alarme aqui
 // dentro: vira estado neutro, com o rótulo escrito.
 function motivoDaLinha(motivo, origem) {
@@ -78,7 +79,8 @@ export const CartaoConversa = memo(function CartaoConversa({
   // aviso de esteira e nota não zeram a contagem.
   const pendentes = pendentesDaLinha(conversa)
   // #1868: o genérico "Visitante do site" cede o nome à comanda; a etiqueta da passagem vira o
-  // Com você também saem da etiqueta (quem conduz está na BarraModo).
+  // ícone ao lado da hora (#2420, sem traço lateral) e o texto fica no nome acessível. #1899:
+  // Com você também sai da etiqueta (quem conduz está na BarraModo).
   const nome = nomeDoCartao(conversa)
   const etiqueta = mostraEtiquetaDoEstado(estado)
   // #2232 (L8): "21:48", "ontem", "26 out"; o alerta de cor fica só para o prazo estourado.

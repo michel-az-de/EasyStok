@@ -149,15 +149,17 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
                 .HasForeignKey(i => i.PedidoId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            // #3764: o banco barra DELETE de pedido com evento ou pagamento (FK Restrict/NO ACTION). Pagamentos usa ClientCascade:
+            // o EF ainda apaga o pagamento tirado da colecao (desfazer pagamento); com Restrict ele lancaria "association severed".
             b.HasMany(p => p.Eventos)
                 .WithOne(e => e.Pedido)
                 .HasForeignKey(e => e.PedidoId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
 
             b.HasMany(p => p.Pagamentos)
                 .WithOne(pg => pg.Pedido)
                 .HasForeignKey(pg => pg.PedidoId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.ClientCascade);
         }
     }
 
@@ -218,6 +220,14 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
             b.Property(x => x.Referencia).HasMaxLength(120);
             b.Property(x => x.Observacao).HasColumnType("text");
             b.Property(x => x.RegistradoPorNome).HasMaxLength(120);
+            // O unico parcial nao serve a busca por pedido (so cobre linhas com referencia): mantem o indice da FK.
+            b.HasIndex(x => x.PedidoId);
+            // #3764 (banco-modelo-1): o mesmo recebimento (id do provedor) entra uma vez por pedido. Parcial: sem
+            // referencia (dinheiro, parcial) repete.
+            b.HasIndex(x => new { x.PedidoId, x.Referencia })
+                .IsUnique()
+                .HasDatabaseName("ix_pedido_pagamentos_pedido_referencia_unica")
+                .HasFilter("\"Referencia\" IS NOT NULL AND \"Referencia\" <> ''");
         }
     }
 }

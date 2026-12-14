@@ -5,7 +5,7 @@ namespace EasyStock.Application.UseCases.Cliente.Dossie;
 
 /// <summary>
 /// Dossiê do cliente (S25): uma projeção só para o painel lateral da conversa, a lista de clientes do
-/// console e o resumo do agente (<see cref="Services.Atendimento.ResumoDossieParaIa"/>).
+/// console e o resumo para a IA (<see cref="Services.Atendimento.ResumoDossieParaIa"/>).
 /// Tem notas internas: é do console autenticado, nunca do storefront.
 /// <c>TotalGasto</c> soma as compras analisadas (sem cancelado e rascunho), a mesma base de <c>TotalPedidos</c> (#1839).
 /// </summary>

@@ -1,19 +1,25 @@
 // Aba Atendimento da Gestão (F02, só no modo API): o expediente da loja (S40) e a
 // configuração do atendimento (S08) gravados no EasyStok. Os horários chegam pela
 // composição do App, sem acoplar os editores de áreas diferentes.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAcessoModulos } from '../../../aplicacao/acessoModulos'
 import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../../aplicacao/rascunhosDosAjustes'
 import { Botao } from '../../../componentes/Botao'
-import { CampoArea } from '../../../componentes/Campo'
+import { CampoArea, CampoTexto } from '../../../componentes/Campo'
 import { algumPassaDoLimite } from '../../../componentes/limiteDoCampo'
 import { Pilula } from '../../../componentes/Pilula'
 import { useAcoes, useAtendimento } from '../../../aplicacao/contextos'
 import css from './abaAtendimento.module.css'
+import { ROTULOS } from '../../../dominio/rotulos'
 
 const TAMANHO_MENSAGEM = 500
 // #2792: limites que espelham o servidor; passar deles avisa no campo e trava o Salvar (sem `maxLength`).
+const TAMANHO_FECHO_CANHOTO = 60
+const TAMANHO_MODELO_RETOMADA = 512
 const OCIOSO = { estado: 'ocioso' }
+const CAMPOS_CONFIGURACAO = [
+  'mensagemForaArea', 'fraseFechoCanhoto', 'modeloRetomadaNome', 'respiroMinutos', 'tempoPreparoPadraoMinutos', 'slaRespostaMinutos',
+]
 const valorComparavel = (valor) => String(valor ?? '')
 const camposMudaram = (atual, salvo, campos) => campos.some((campo) => valorComparavel(atual?.[campo]) !== valorComparavel(salvo?.[campo]))
 
@@ -92,19 +98,16 @@ function LojaAgora({ horariosAtendimento }) {
   )
 }
 
-function MensagensDoExpediente() {
+function MensagemDeLojaFechada() {
   const { expediente } = useAtendimento()
-  const { salvarMensagensExpediente, recarregarExpediente } = useAcoes()
+  const { salvarMensagemLojaFechada, recarregarExpediente } = useAcoes()
   const [rascunho, setRascunho] = useRascunhoDoAjuste('mensagens-expediente')
   const [situacao, salvar, limpar, gravando] = useSalvar('expediente-atendimento')
   const expedienteDuranteGravacao = useRef(null)
 
-  const valor = rascunho ?? {
-    mensagemForaDoHorario: expediente.mensagemForaDoHorario,
-    mensagemLojaFechada: expediente.mensagemLojaFechada,
-  }
-  const pendente = camposMudaram(valor, expediente, ['mensagemForaDoHorario', 'mensagemLojaFechada'])
-  const passaDoLimite = algumPassaDoLimite([valor.mensagemForaDoHorario, TAMANHO_MENSAGEM], [valor.mensagemLojaFechada, TAMANHO_MENSAGEM])
+  const valor = rascunho ?? { mensagemLojaFechada: expediente.mensagemLojaFechada }
+  const pendente = camposMudaram(valor, expediente, ['mensagemLojaFechada'])
+  const passaDoLimite = algumPassaDoLimite([valor.mensagemLojaFechada, TAMANHO_MENSAGEM])
   useAtualizarAposLimparRascunho(rascunho, situacao, recarregarExpediente, gravando)
   useEffect(() => {
     if (gravando) { expedienteDuranteGravacao.current = expediente; return }
@@ -115,13 +118,13 @@ function MensagensDoExpediente() {
   const mudar = (campo) => (e) => {
     limpar()
     const proximo = { ...valor, [campo]: e.target.value }
-    setRascunho(gravando || camposMudaram(proximo, expediente, ['mensagemForaDoHorario', 'mensagemLojaFechada']) ? proximo : null)
+    setRascunho(gravando || camposMudaram(proximo, expediente, ['mensagemLojaFechada']) ? proximo : null)
   }
 
   async function aoSalvar(evento) {
     evento.preventDefault()
     if (!expediente.carregado || !pendente || passaDoLimite || gravando || situacao.estado === 'salvando') return
-    const { ok } = await salvar(() => salvarMensagensExpediente(valor))
+    const { ok } = await salvar(() => salvarMensagemLojaFechada(valor))
     if (ok) setRascunho((atual) => atual === rascunho ? null : atual)
   }
 
@@ -131,16 +134,8 @@ function MensagensDoExpediente() {
       <Pendencia visivel={pendente && situacao.estado !== 'salvando'} />
       {!expediente.carregado && <output className={css.descricao}>Carregando o expediente…</output>}
       <CampoArea
-        rotulo="Fora do horário"
-        dica="Substitui a saudação na primeira mensagem fora do horário. {abre} vira a próxima abertura, por exemplo: amanhã às 08:00."
-        limite={TAMANHO_MENSAGEM}
-        value={valor.mensagemForaDoHorario}
-        disabled={!expediente.carregado || situacao.estado === 'salvando'}
-        onChange={mudar('mensagemForaDoHorario')}
-      />
-      <CampoArea
         rotulo="Loja fechada manualmente"
-        dica="Substitui a saudação na primeira mensagem enquanto a loja estiver fechada à mão."
+        dica="Aparece para o cliente que tenta fechar o pedido no site enquanto a loja estiver fechada à mão."
         limite={TAMANHO_MENSAGEM}
         value={valor.mensagemLojaFechada}
         disabled={!expediente.carregado || situacao.estado === 'salvando'}
@@ -152,15 +147,183 @@ function MensagensDoExpediente() {
           tipo="submit"
           className={css.toque}
           disabled={!expediente.carregado || !pendente || passaDoLimite || gravando || situacao.estado === 'salvando'}
-          motivo={passaDoLimite ? 'Encurte as mensagens que passam do limite.' : undefined}
+          motivo={passaDoLimite ? 'Encurte a mensagem que passa do limite.' : undefined}
         >
-          Salvar mensagens
+          Salvar mensagem
         </Botao>
         <Botao variante="texto" disabled={!pendente || situacao.estado === 'salvando'} onClick={() => { setRascunho(null); limpar() }}>
-          Desfazer edição das mensagens
+          Desfazer edição da mensagem
         </Botao>
         <Retorno situacao={situacao} gravando={gravando} />
       </div>
+    </form>
+  )
+}
+
+function OperacaoDoAtendimento() {
+  const { carregarConfiguracao, salvarConfiguracao } = useAcoes()
+  const [carga, setCarga] = useState({ estado: 'carregando' })
+  const [rascunho, setRascunho] = useRascunhoDoAjuste('configuracao-atendimento')
+  const [gravado, setGravado] = useState(null)
+  const form = rascunho ?? gravado
+  const [situacao, salvar, limpar, gravando, estaGravando] = useSalvar('configuracao-atendimento')
+  const consulta = useRef(0)
+
+  const buscar = useCallback(() => {
+    const atual = ++consulta.current
+    const semGravacao = !estaGravando()
+    return carregarConfiguracao()
+      .then((c) => {
+        if (atual !== consulta.current) return
+        // Consulta repetida ou atrasada não substitui um rascunho já aberto.
+        setGravado(c)
+        if (semGravacao && !estaGravando()) setRascunho((atual) => atual && camposMudaram(atual, c, CAMPOS_CONFIGURACAO) ? atual : null)
+        setCarga({ estado: 'ok' })
+      })
+      .catch((erro) => {
+        if (atual === consulta.current) setCarga({ estado: 'erro', mensagem: erro.message })
+      })
+  }, [carregarConfiguracao, setRascunho, estaGravando])
+
+  useEffect(() => {
+    buscar()
+    return () => { consulta.current++ }
+  }, [buscar])
+
+  const tentarDeNovo = () => {
+    setCarga({ estado: 'carregando' })
+    buscar()
+  }
+
+  useAtualizarAposLimparRascunho(rascunho, situacao, buscar, gravando)
+
+  if (carga.estado === 'carregando') return <p className={css.descricao}>Carregando a configuração…</p>
+  if (carga.estado === 'erro') {
+    return (
+      <div className={css.secao} role="alert">
+        <p className={css.erro}>A configuração não carregou: {carga.mensagem}</p>
+        <div className={css.acoes}>
+          <Botao className={css.toque} onClick={tentarDeNovo}>Tentar de novo</Botao>
+        </div>
+      </div>
+    )
+  }
+
+  const mudar = (campo, lerValor = (e) => e.target.value) => (e) => {
+    e.target.setCustomValidity?.('')
+    limpar()
+    const proximo = { ...form, [campo]: lerValor(e) }
+    setRascunho(gravando || camposMudaram(proximo, gravado, CAMPOS_CONFIGURACAO) ? proximo : null)
+  }
+  const pendente = camposMudaram(form, gravado, CAMPOS_CONFIGURACAO)
+  const passaDoLimite = algumPassaDoLimite(
+    [form.fraseFechoCanhoto, TAMANHO_FECHO_CANHOTO], [form.modeloRetomadaNome, TAMANHO_MODELO_RETOMADA],
+  )
+
+  async function aoSalvar(evento) {
+    evento.preventDefault()
+    if (!pendente || passaDoLimite || gravando || situacao.estado === 'salvando') return
+    // Texto em branco é ignorado pela API. Impedir aqui evita confirmar uma alteração que não aconteceu.
+    for (const campo of evento.currentTarget.querySelectorAll('[required]')) {
+      campo.setCustomValidity(campo.value.trim() ? '' : 'Preencha este campo antes de salvar.')
+    }
+    if (!evento.currentTarget.reportValidity()) return
+    // Uma leitura iniciada ao desfazer não pode substituir a confirmação desta gravação.
+    let atual
+    // A resposta é o que ficou gravado: o formulário passa a mostrar isso.
+    const { ok, resultado } = await salvar(async () => {
+      atual = ++consulta.current
+      const confirmado = await salvarConfiguracao(form)
+      if (!confirmado || typeof confirmado.respiroMinutos !== 'number') throw new Error('O EasyStok não confirmou a configuração. Tente novamente; sua edição continua nesta tela.')
+      return confirmado
+    })
+    if (ok) {
+      if (atual === consulta.current) setGravado(resultado)
+      setRascunho((atual) => atual === rascunho ? null : atual)
+    }
+  }
+
+  return (
+    <form className={css.secao} aria-labelledby="gestao-atend-config" onSubmit={aoSalvar}>
+      <fieldset disabled={situacao.estado === 'salvando'} className={css.campos}>
+        <div className={css.topo}>
+          <h3 id="gestao-atend-config">Operação do atendimento</h3>
+        </div>
+        <Pendencia visivel={pendente && situacao.estado !== 'salvando'} />
+        <div className={css.grupo}>
+          <h4 className={css.grupoTitulo}>Imagem do pedido e entrega</h4>
+          <CampoTexto
+            rotulo="Frase de fecho do canhoto"
+            dica="Fecha a imagem do pedido que a cliente recebe quando paga, por exemplo Boa massa! Em branco, a imagem sai sem fecho."
+            value={form.fraseFechoCanhoto ?? ''}
+            limite={TAMANHO_FECHO_CANHOTO}
+            onChange={mudar('fraseFechoCanhoto')}
+          />
+          <CampoArea
+            rotulo="Mensagem para endereço fora da área"
+            dica="Aparece quando o endereço de um cadastro está fora da área de entrega."
+            value={form.mensagemForaArea}
+            required
+            onChange={mudar('mensagemForaArea')}
+          />
+        </div>
+        <div className={css.grupo}>
+          <h4 className={css.grupoTitulo}>Equipe</h4>
+          <CampoTexto
+            rotulo="Modelo de retomada (WhatsApp)"
+            dica={`Nome da ${ROTULOS.MENSAGEM_PADRAO} aprovada pela Meta, com o primeiro nome do cliente. Reabre a conversa quando o WhatsApp bloqueia uma resposta depois de 24 h. A mensagem pendente segue quando o cliente responder. Vazio desliga.`}
+            value={form.modeloRetomadaNome ?? ''}
+            limite={TAMANHO_MODELO_RETOMADA}
+            pattern="[a-z0-9_]+"
+            title="Só letras minúsculas, números e _, sem espaço. Deixe vazio para desligar."
+            onChange={mudar('modeloRetomadaNome')}
+          />
+          <CampoTexto
+            rotulo="Prazo de primeira resposta (min)"
+            dica="De 1 a 240 minutos. Ao vencer, a conversa ganha destaque. A contagem pausa fora do horário da loja."
+            tipo="number"
+            min={1}
+            max={240}
+            required
+            inputMode="numeric"
+            value={form.slaRespostaMinutos ?? 5}
+            onChange={mudar('slaRespostaMinutos')}
+          />
+        </div>
+        <div className={css.grupo}>
+          <h4 className={css.grupoTitulo}>Horários e preparo</h4>
+          <p className={css.descricao}>Tempo que a cozinha precisa para cada pedido.</p>
+          <div className={css.numeros}>
+            <CampoTexto
+              rotulo="Tempo extra de preparo (min)"
+              tipo="number"
+              min={0}
+              required
+              inputMode="numeric"
+              value={form.respiroMinutos}
+              onChange={mudar('respiroMinutos')}
+            />
+            <CampoTexto
+              rotulo="Preparo padrão (min)"
+              tipo="number"
+              min={1}
+              required
+              inputMode="numeric"
+              value={form.tempoPreparoPadraoMinutos}
+              onChange={mudar('tempoPreparoPadraoMinutos')}
+            />
+          </div>
+        </div>
+        <div className={css.acoes}>
+          <Botao variante="primario" tipo="submit" className={css.toque} disabled={!pendente || passaDoLimite || gravando || situacao.estado === 'salvando'} motivo={passaDoLimite ? 'Encurte os campos que passam do limite.' : undefined}>
+            Salvar configuração
+          </Botao>
+          <Botao variante="texto" disabled={!pendente || situacao.estado === 'salvando'} onClick={() => { setRascunho(null); limpar() }}>
+            Desfazer edição da configuração
+          </Botao>
+          <Retorno situacao={situacao} gravando={gravando} />
+        </div>
+      </fieldset>
     </form>
   )
 }
@@ -173,7 +336,10 @@ export function AbaAtendimento({ horariosAtendimento = null }) {
   return (
     <div className={css.aba}>
       <LojaAgora horariosAtendimento={horariosAtendimento} />
-      {acoes.editarAtendimento === true ? <MensagensDoExpediente /> : <p className={css.descricao}>Peça à administração da loja para alterar horários e mensagens.</p>}
+      {acoes.editarAtendimento === true ? <>
+        <MensagemDeLojaFechada />
+        <OperacaoDoAtendimento />
+      </> : <p className={css.descricao}>Peça à administração da loja para alterar horários e mensagem.</p>}
     </div>
   )
 }

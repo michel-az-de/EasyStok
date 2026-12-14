@@ -18,7 +18,6 @@ registerHooks({
 const fonte = (caminho) => readFileSync(new URL(`../src/${caminho}`, import.meta.url), 'utf8')
 const { nomeExibido, nomeDaConversa, clienteSemNome } = await import('../src/dominio/nomeDoContato.js')
 const { resumoDoModo } = await import('../src/dominio/resumoDoModo.js')
-const { AUTOMATICO_DESLIGADO } = await import('../src/dominio/motivoDeEscalada.js')
 
 // E1-13
 assert.equal(nomeExibido({ nome: 'Cliente WhatsApp', telefone: '+5511988887777' }), '+55 (11) 98888-7777')

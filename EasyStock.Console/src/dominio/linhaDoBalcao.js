@@ -5,6 +5,7 @@
 // contexto (pedido, entrega, janela, tag) numa linha miúda só quando existe.
 //
 // Puro: o motivo de precisar e o passo do pedido chegam já calculados, para a
+// regra deles continuar morando em atencao.js e esteira.js.
 
 import { PAUSA_POR_OUTRO } from './atencao'
 import { mensagensSemRespostaReal } from './mensagem'

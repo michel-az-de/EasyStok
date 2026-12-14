@@ -18,6 +18,7 @@ import { podeAjustarEntrega } from './acessoModulos'
 import { FUSO } from './formato'
 
 // #2258 (auditoria de UX, dicionário de nomes): um nome por conceito, em constante única. A tela
+// inicial é "Início" em todo lugar; as respostas prontas são "Respostas prontas".
 export const NOME_INICIO = 'Início'
 export const NOME_RESPOSTAS = 'Respostas prontas'
 // A tela de regras do Atendimento não pode se chamar "Avisos", como o sino do cabeçalho.
@@ -181,7 +182,7 @@ const PODE_NA_TELA = {
   verCategoriasFinanceiras: verContas,
   verCentrosCusto: verContas,
   // #2813: `GET api/mobile/legacy-import/fechamentos` é da policy Gerente e não tem módulo (ModulosConvention). Até o servidor
-  // mandar `verFechamentosLegados`, vale a gerência da loja (`controlarLoja`, mesmo nível Gerente), como em `podeEditarAutomacoes`.
+  // mandar `verFechamentosLegados`, vale a gerência da loja (`controlarLoja`, mesmo nível Gerente).
   // #3717: `GET api/mobile/devices` também é da policy Gerente: mesma regra, até o servidor mandar `verAparelhos`.
   verAparelhos: (acoes) => (acoes?.verAparelhos ?? acoes?.controlarLoja) === true,
   verFechamentosLegados: (acoes) => (acoes?.verFechamentosLegados ?? acoes?.controlarLoja) === true,

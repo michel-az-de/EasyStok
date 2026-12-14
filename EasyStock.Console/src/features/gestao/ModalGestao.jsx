@@ -293,6 +293,7 @@ export function PainelDeAjuste({ aba, focoInicial = null, janelasApi = null, aoA
     atendimento: <AbaAtendimento horariosAtendimento={horariosAtendimento} />,
     // #2096: avisos da operação para a dona e o gerente (só modo API).
     avisos: <AbaAvisos />,
+    // #1441: respostas prontas, fora do caminho do atendimento.
     respostas: <AbaRespostas focoInicial={focoInicial} />,
     producao: AbaProducao && <AbaProducao />,
     // #1443: no modo API o caixa é o do EasyStok; a demonstração segue com a massa local.
@@ -331,7 +332,7 @@ export function PainelDeAjuste({ aba, focoInicial = null, janelasApi = null, aoA
   }), [fonteApi, focoInicial, janelasApi, aoAbrirAba, renderizarEditorCardapio, horariosAtendimento, AbaCaixa, AbaFidelidade, AbaIntegracoes, AbaJanelas, AbaProducao])
   if (fonteApi && aba?.startsWith('financeiro-')) return <PainelFinanceiro key={aba} tela={aba.slice('financeiro-'.length)} />
   if (fonteApi && aba === 'cadastros-pedidos') return <PainelPedidos key={aba} aoAbrirConversa={aoAbrirConversa} />
-  if (fonteApi && aba?.startsWith('cadastros-')) return <PainelCadastros key={aba} tela={aba.slice('cadastros-'.length)} respostas={<AbaRespostas comAutomaticas={false} />} impressao={<AbaImpressao />} aoAbrirConversa={aoAbrirConversa} />
+  if (fonteApi && aba?.startsWith('cadastros-')) return <PainelCadastros key={aba} tela={aba.slice('cadastros-'.length)} respostas={<AbaRespostas />} impressao={<AbaImpressao />} aoAbrirConversa={aoAbrirConversa} />
   const painel = painelDaAba[aba] ?? null
   if (fonteApi && AINDA_NAO_LIGADO[aba]) return <AbaNaoLigada {...AINDA_NAO_LIGADO[aba]} />
   // #2362: as telas de configuração da Produção mostram no topo o que falta configurar, nas duas casas (rota e Gestão).

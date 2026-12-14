@@ -63,7 +63,7 @@ public sealed record OrdemItemResult(Guid CardapioItemId, double Ordem);
 /// <summary>
 /// Itens do cardápio pelo console (#1241, M1.1, M1.2). Decisões do Felipe (08/10/2026): incluir,
 /// editar e tirar item são do Gerente; tirar <b>arquiva</b> e é diferente de ocultar do site
-/// (D-M1-07); item novo nasce em validação e o agente não oferece até ela confirmar (D-M1-08).
+/// (D-M1-07); item novo nasce em validação até ela confirmar (D-M1-08).
 /// Reusa os use cases da vitrine (mesmas validações e guardas de HTML) na vitrine da empresa logada.
 /// </summary>
 public sealed class ItensDoCardapioComandaUseCase(
@@ -99,7 +99,7 @@ public sealed class ItensDoCardapioComandaUseCase(
             empresaId, Linha: dados.Linha, TempoPreparoMinutos: dados.TempoPreparoMinutos,
             InstrucaoFinalizacao: dados.InstrucaoFinalizacao, Opcoes: opcoes, SecaoId: secaoId));
 
-        // RN-15: nasce em validação (o agente não oferece) e, se ela pediu, já como novidade.
+        // RN-15: nasce em validação e, se ela pediu, já como novidade.
         item.MarcarEmValidacao();
         if (dados.MexerNovidade) item.DefinirNovidade(dados.NovidadeAte);
         AplicarEmbalagens(item, dados.Porcoes);
@@ -227,7 +227,7 @@ public sealed class ItensDoCardapioComandaUseCase(
         return new ArquivamentoItemResult(item.Id, item.EstaArquivado);
     }
 
-    /// <summary>RN-15: a dona confirma que o item novo vale ficar; o agente passa a oferecer.</summary>
+    /// <summary>RN-15: a dona confirma que o item novo vale ficar.</summary>
     public async Task ConfirmarValidacaoAsync(Guid empresaId, Guid itemId, CancellationToken ct = default)
     {
         var loja = await LojaAsync(empresaId, ct);

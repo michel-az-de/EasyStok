@@ -1,5 +1,6 @@
 import { normalizarCategoria } from '../../dominio/respostas'
 
+// Respostas prontas entre o console e o EasyStok (S42, #1441).
 // O console mostra o atalho sempre com "/" na frente; a API guarda o que a
 // dona escreveu, normalizado (minúsculo, sem espaço), e aceita com ou sem "/".
 

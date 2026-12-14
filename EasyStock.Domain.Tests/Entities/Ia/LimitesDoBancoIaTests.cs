@@ -71,7 +71,7 @@ public class LimitesDoBancoIaTests
     public void CustoDaChamadaArredondaParaSeisCasasComoOBanco()
     {
         var c = ChamadaIa.Registrar(Guid.NewGuid(), null, null, "deepseek-chat", FinalidadeIa.Atendimento,
-            null, 10, 0, 0, 0, 0.0000028m, 1, DesfechoChamadaIa.Ok, Agora);
+            10, 0, 0, 0, 0.0000028m, 1, DesfechoChamadaIa.Ok, Agora);
         c.CustoUsd.Should().Be(0.000003m);
     }
 
@@ -85,15 +85,15 @@ public class LimitesDoBancoIaTests
         var arredondado = ChamadaIa.ArredondarCusto(decimal.Parse(custo, System.Globalization.CultureInfo.InvariantCulture));
         arredondado.Should().Be(decimal.Parse(esperado, System.Globalization.CultureInfo.InvariantCulture));
         ChamadaIa.Registrar(Guid.NewGuid(), null, null, "deepseek-chat", FinalidadeIa.Atendimento,
-            null, 10, 0, 0, 0, decimal.Parse(custo, System.Globalization.CultureInfo.InvariantCulture), 1, DesfechoChamadaIa.Ok, Agora)
-            .CustoUsd.Should().Be(arredondado, "o turno soma o mesmo valor que a linha guarda");
+            10, 0, 0, 0, decimal.Parse(custo, System.Globalization.CultureInfo.InvariantCulture), 1, DesfechoChamadaIa.Ok, Agora)
+            .CustoUsd.Should().Be(arredondado, "é o valor que a linha guarda");
     }
 
     [Fact]
     public void CustoDaChamadaForaDeNumeric12x6EhRecusado()
     {
         var act = () => ChamadaIa.Registrar(Guid.NewGuid(), null, null, "deepseek-chat", FinalidadeIa.Atendimento,
-            null, 10, 0, 0, 0, 1_000_000m, 1, DesfechoChamadaIa.Ok, Agora);
+            10, 0, 0, 0, 1_000_000m, 1, DesfechoChamadaIa.Ok, Agora);
         act.Should().Throw<RegraDeDominioVioladaException>();
     }
 }

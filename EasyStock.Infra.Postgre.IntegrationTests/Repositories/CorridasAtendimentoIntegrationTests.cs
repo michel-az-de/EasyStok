@@ -240,13 +240,13 @@ public class CorridasAtendimentoIntegrationTests(PostgreSqlDatabaseFixture fixtu
         canal.Canal.Returns(CanalConversa.WhatsApp);
         return new ProcessarEventoWhatsAppUseCase(
             empresas, flags, Substitute.For<IConfiguracaoAtendimentoRepository>(), conversas,
-            new WebhookRecebidoRepository(db), Substitute.For<IWhatsAppCloudClient>(), Substitute.For<IQueueService>(),
+            new WebhookRecebidoRepository(db), Substitute.For<IQueueService>(),
             Substitute.For<IOperacaoEventPublisher>(), Substitute.For<ITenantContextAccessor>(), db,
             new IdentificarClientePorTelefoneUseCase(Substitute.For<IClienteRepository>(),
                 Substitute.For<IClienteStorefrontRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.IVinculoClienteConversaRepository>(), NullLogger<IdentificarClientePorTelefoneUseCase>.Instance),
             new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), conversas, new ResolvedorCanal([canal]),
                 db, NullLogger<OptOutPorPalavra>.Instance),
-            Substitute.For<IEscaladorConversa>(), Substitute.For<IExpedienteLojaRepository>(), TimeProvider.System,
+            Substitute.For<IEscaladorConversa>(), TimeProvider.System,
             NullLogger<ProcessarEventoWhatsAppUseCase>.Instance);
     }
 

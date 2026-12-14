@@ -416,10 +416,6 @@ public sealed class ConfirmarPagamentoPedidoUseCase(
         return (resultado, null, null, alvo.ConversaId);
     }
 
-    /// <summary>Aviso ao cliente do sinal da encomenda pago pelo link (decisão do Felipe, 22/10).</summary>
-    public static string TextoSinalRecebido(decimal sinal, decimal restante) =>
-        $"Recebemos o sinal de {sinal.ToString("C", Cultura.PtBr)}. O restante de {restante.ToString("C", Cultura.PtBr)} fica para a entrega.";
-
     /// <summary>
     /// #1724-7: pagamento aprovado abaixo do valor da cobrança. Antes só era recusado e o dinheiro ficava retido no
     /// Mercado Pago sem recebimento nem caminho de devolução. Agora o valor entra como recebimento do Mercado Pago

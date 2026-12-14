@@ -8,7 +8,7 @@ import { pedidoAtrasado } from './cozinha.js'
 import { AGUARDANDO_EQUIPE, MOTIVO_PADRAO, origemDaPassagem, passagemPendente } from './passagem.js'
 import { numeroCurto, pedidoEncerrado } from './pedido.js'
 import { rotuloDoPedido } from './rotulos.js'
-import { MOTIVO_PERGUNTA_FORA_DO_ROTEIRO, ehPerguntaSemResposta, mensagensSemRespostaReal, ultimaFala } from './mensagem.js'
+import { MOTIVO_PERGUNTA_FORA_DO_ROTEIRO, mensagensSemRespostaReal, ultimaFala } from './mensagem.js'
 import { minutosAbertos } from './funcionamento.js'
 import { INTENCOES, classificarIntencao, itemDaRestricao, restricaoForte, sinalDoCliente } from './sinaisDoCliente.js'
 
@@ -40,7 +40,7 @@ export function prazoDoPagamento(conversa, agora) {
 const MOTIVO_RESTRICAO = 'Restrição alimentar, confira os ingredientes antes de responder'
 
 export const MODOS = {
-  LIGADO: 'ligado',
+  ABERTO: 'aberto',
   PAUSADO: 'pausado',
   COM_VOCE: 'com-voce',
   ENCERRADO: 'encerrado',
@@ -51,21 +51,17 @@ export const MODOS = {
 // botão Assumir. Escrever na conversa continua gravando `true`.
 export const PAUSA_POR_ASSUMIR = 'assumiu'
 
-// também está calado, mas não foi ela que assumiu.
+// Modo API (F07, item 3): outro atendente assumiu a conversa, não foi ela.
 export const PAUSA_POR_OUTRO = 'outro'
 
 // Pausa que a situação da conversa na API significa para quem está logado.
-// gente) e a conversa é dela; o texto sai da `passagem`, não da pausa.
+// `Assumida` sem responsável é a fila humana (o canal pediu gente) e a conversa é dela; o texto sai da
+// `passagem`, não da pausa.
 export function pausaDaSituacao({ situacao, assumidaPorUsuarioId } = {}, usuarioId = null) {
   if (situacao !== 'Assumida') return false
   if (!assumidaPorUsuarioId) return true
   return assumidaPorUsuarioId === usuarioId ? PAUSA_POR_ASSUMIR : PAUSA_POR_OUTRO
 }
-
-// #2135: a pausa que vale para a conversa. No modo API o servidor manda (`pausaApi`, lida da situação
-// da conversa a cada sincronização) e o `pausado` do chamador só vale na demonstração. Assim o chip, o
-export const pausaDaConversa = (conversa, pausado = true) =>
-  conversa?.situacaoApi != null ? (conversa.pausaApi ?? false) : pausado
 
 // Os três momentos que pedem som na cozinha (D6). O nome mora aqui, no
 // domínio, porque a tela precisa listar e infra precisa tocar, e nenhuma das
@@ -85,22 +81,21 @@ export const ROTULO_DO_SOM = {
 export const listaDeEventosDeSom = () => Object.values(EVENTOS_DE_SOM)
 
 const DESCRICOES = {
-  [MODOS.LIGADO]: {
+  [MODOS.ABERTO]: {
     rotulo: 'Em atendimento',
     tom: 'ok',
-    // isso muda para ela.
     detalhe: 'Toque em Assumir para responder.',
   },
   [MODOS.PAUSADO]: {
     rotulo: 'Você respondendo',
     tom: 'info',
-    detalhe: 'Os avisos de preparo e entrega do pedido continuam saindo.',
+    detalhe: 'A imagem do pedido continua saindo.',
   },
   // Mesma pausa, outra porta de entrada: ela apertou Assumir sem escrever nada.
   assumiu: {
     rotulo: 'Você respondendo',
     tom: 'info',
-    detalhe: 'Os avisos de preparo e entrega do pedido continuam saindo.',
+    detalhe: 'A imagem do pedido continua saindo.',
   },
   // Modo API: a conversa está com outro atendente (F07, item 3).
   outro: {
@@ -131,9 +126,10 @@ const DESCRICOES = {
 const DESCRICAO_DA_PAUSA = { [PAUSA_POR_ASSUMIR]: DESCRICOES.assumiu, [PAUSA_POR_OUTRO]: DESCRICOES.outro }
 
 // Precedência: bloqueio cala todo o resto, depois conversa encerrada, depois
+// passou para você, depois pausa, e por último a conversa aberta sem dono. `bloqueada`
 // chega por parâmetro para o domínio não fazer duas contas da mesma pergunta.
 export function modoDoAtendimento(conversa, pausado = false, bloqueada = false) {
-  if (!conversa) return { chave: MODOS.LIGADO, ...DESCRICOES[MODOS.LIGADO] }
+  if (!conversa) return { chave: MODOS.ABERTO, ...DESCRICOES[MODOS.ABERTO] }
   if (bloqueada) {
     return { chave: MODOS.BLOQUEADO, ...DESCRICOES[MODOS.BLOQUEADO] }
   }
@@ -143,6 +139,7 @@ export function modoDoAtendimento(conversa, pausado = false, bloqueada = false) 
   const motivo = conversa.passagem?.motivo ?? null
   // Passou para você e ninguém pegou ainda: é o estado que grita. A linha
   // diz a origem inteira (quem, por quê, que horas), a mesma do cartão do
+  // Balcão e do lembrete (dominio/passagem.js, rodada 12).
   if (passagemPendente(conversa)) {
     const base = DESCRICOES[MODOS.COM_VOCE]
     return { chave: MODOS.COM_VOCE, ...base,
@@ -157,11 +154,12 @@ export function modoDoAtendimento(conversa, pausado = false, bloqueada = false) 
       detalhe: motivo ? `${motivo}. ${base.detalhe}` : base.detalhe,
     }
   }
-  return { chave: MODOS.LIGADO, ...DESCRICOES[MODOS.LIGADO] }
+  return { chave: MODOS.ABERTO, ...DESCRICOES[MODOS.ABERTO] }
 }
 
 // --- Próximo passo depois de ela responder -----------------------------------
 // Rodada 12 (issue #16), dúvida da Thatiane: "respondi, e agora? encerro ou
+// espero?". Só aparece quando é ELA quem conduz (conversa assumida) e a
 // última fala da conversa é dela. Nota interna e aviso do sistema não contam
 // como fala. Pedido em andamento nunca sugere encerrar: a conversa ainda vai
 // levar os avisos da esteira até a entrega.
@@ -202,6 +200,7 @@ export function proximoPassoDepoisDeResponder(conversa, pausado) {
 }
 
 // --- Precisa de você ---------------------------------------------------------
+// TRÊS motivos, não um. Contar só a passagem marcava 0 com quatro
 // cobranças vencidas na fila e gente esperando resposta há nove minutos, e um
 // filtro que marca zero com trabalho na mesa é um filtro que ninguém liga.
 //
@@ -209,6 +208,7 @@ export function proximoPassoDepoisDeResponder(conversa, pausado) {
 // dois. O texto sai escrito no cartão, porque "precisa de você" sem o porquê
 // obriga a abrir a conversa para descobrir o que era.
 
+// Silêncio que já pede a voz dela. Abaixo disso a conversa ainda não está atrasada.
 // #1427: é o SLA de primeira resposta da loja, um só (não por canal), que a
 // dona edita na aba Atendimento. Chega em `conversa.slaMinutos` (a API manda
 // em cada linha da inbox); sem ele, o padrão. O nome antigo fica para quem
@@ -247,37 +247,10 @@ function ultimaSemResposta(conversa) {
 const foraDeAlcance = (conversa) =>
   Boolean(conversa.bloqueio) || conversa.estado === 'Encerrado'
 
-// `true` porque a maioria dos chamadores ainda não carrega
-// `assumidas`; a Frente A do Balcão passa o valor real.
-//
-// Rodada 13 (issue #41, varredura): contar só quando pausado deixava de fora
-// roteiro, RN correspondente) enquanto ele segue "ligado" na conversa — José
-// Moretti perguntou "Consegue entregar na hora do almoço?" e ficou fora de
-// "Precisa de você" até alguém pausar manualmente. `mensagensSemRespostaReal`
-// (dominio/mensagem.js) já resolve a outra metade do achado: aviso de
-// esteira que sai sozinho durante a espera não conta como resposta e não
-// zera a pendência.
-//
-// pendente tem cara de pergunta de verdade (`ehPerguntaSemResposta`, mesmo
-// heurístico do fallback de `aplicacao/casos/simulacao.js`): ele ainda pode
-// estar conduzindo um fluxo normal (captura de endereço, por exemplo), e um
-// "obrigada" ou uma frase qualquer não pode virar pendência só por ele não
-// ter respondido nada depois. Pausado (RN-04, ela escreveu ou assumiu) o
-// silêncio já é dela: qualquer mensagem pendente conta, pergunta ou não.
-// palavras de impedimento ("não consigo abrir o link") são pergunta sem resposta, sem o "?".
-// Só o impedimento de usar o link ou a comanda (não "não consigo decidir"), para não encher a fila.
-const IMPEDIMENTO = /\bn[aã]o (consigo (abrir|acessar|pagar|entrar|ver|enviar|copiar|usar|finalizar|fechar)|abre|funciona|carrega)\b/
-
-function esperaDoCliente(conversa, agora, pausado = true, expediente = null) {
+// Cliente falou por último e a espera passou do SLA da loja: toda fala pendente conta, pergunta ou não.
+function esperaDoCliente(conversa, agora, expediente = null) {
   const ultima = ultimaSemResposta(conversa)
   if (!ultima) return null
-  if (!pausado) {
-    const texto = (ultima.texto ?? '').toLowerCase()
-    const pendentes = mensagensSemRespostaReal(conversa).filter((m) => m.texto)
-    const urgente = sinalDoCliente({ ...conversa, mensagens: pendentes }).paraDona === 'devolucao'
-    const impedido = IMPEDIMENTO.test(texto)
-    if (!urgente && !impedido && !ehPerguntaSemResposta(ultima.texto ?? '')) return null
-  }
   const sla = slaDaConversa(conversa)
   if (minutosDeEspera(ultima.em, agora, sla, expediente) <= sla) return null
   return {
@@ -297,6 +270,7 @@ function esperaDoCliente(conversa, agora, pausado = true, expediente = null) {
 // Ocorrência aberta no pedido (seção 1 e 7, RN-35/RN-36; rodada 10 achado 7):
 // reclamação de cliente OU entrega que passou do prometido, mesmo slot (só
 // uma ocorrência por pedido de cada vez), rótulo por origem. A ocorrência real
+// mora em `pedido.ocorrencia` (dominio/ocorrencia.js), aberta automaticamente.
 function ocorrenciaPendente(conversa) {
   const ocorrencia = conversa.pedido?.ocorrencia
   if (!ocorrenciaAberta(ocorrencia)) return null
@@ -344,6 +318,7 @@ function aguardandoAprovacao(conversa) {
 }
 
 // Pix vencido nos dois mundos: com Pix emitido vale o relógio dele, e sem
+// Pix vale o prazo da comanda gerada, que é o mesmo do lembrete de pagamento.
 function cobrancaVencida(conversa, agora) {
   const pedido = conversa.pedido
   if (!pedido) return null
@@ -360,23 +335,8 @@ function cobrancaVencida(conversa, agora) {
   }
 }
 
-// Escreveu com a loja fechada ou fora do horário (dominio/simulacoes.js
-// marca `conversa.aguardandoAbertura`, pedido do dono 24/09/2026): fica de
-// fora de "Precisa de você" enquanto a loja segue fechada (é fila, não
-// urgência) e sobe assim que `aberta` vira `true` de novo, sem precisar de
-// nenhuma ação própria no reducer — o mesmo `agora`/estado da loja que já
-// roda a cada tique decide.
-function aguardandoAbertura(conversa, aberta) {
-  if (!aberta || !conversa.aguardandoAbertura) return null
-  return {
-    chave: 'aguardando-abertura',
-    rotulo: 'Loja abriu',
-    tom: 'aviso',
-    texto: 'Escreveu com a loja fechada, confira antes de responder',
-  }
-}
-
 // #3339 (R3R-01): Pix pago a menos que a dona ainda não aceitou ou cobrou sobe na fila. A ficha já
+// mostra "Valor diferente".
 function valorDiferente(conversa, agora) {
   const cobranca = conversa.pedido?.cobranca
   if (!cobranca || situacaoDaCobranca(cobranca, agora).chave !== 'divergente') return null
@@ -390,6 +350,7 @@ function valorDiferente(conversa, agora) {
 
 // #1606: fala pendente que a casa nunca resolve sozinha sobe NA HORA, sem
 // esperar o SLA e sem depender de terminar em "?" ou de a passagem ter sido
+// gravada. É o classificador de dominio/sinaisDoCliente.js, lido só nas
 // mensagens ainda sem resposta. Sem texto carregado (resumo da API), não opina.
 const COBRANCA_SEM_PAGAMENTO = ['aguardando', 'expirada']
 
@@ -466,6 +427,7 @@ export function sinalUrgente(conversa, agora) {
 
 // Pergunta é a fala com "?" ou a que começa perguntando sem ele ("cadê", "já saiu", "que horas
 // chega"); "pode demorar, sem pressa" não é. Andamento: "Quer saber do pedido" do classificador
+// ou saída e chegada ("saiu", "chega").
 const semAcento = (texto) => texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 const PERGUNTA_SEM_INTERROGACAO = /^(e ai,?\s+)?(cade\b|ja saiu|saiu\b|quanto tempo|que horas|quando (chega|sai)|previsao)/
 const SAIDA_OU_CHEGADA = /\b(saiu|sai|chega|chegar|chegando)\b/
@@ -484,10 +446,11 @@ function leituraDaPergunta(mensagem) {
 // `expediente` (#1427) é `{ funcionamento, lojaAberta }`: com ele, o SLA de
 // resposta pausa fora do horário. Default `null` conta o relógio inteiro.
 //
-// e bloqueada saem antes de tudo (a lista de cima nunca as mostra, então o chip não pode contá-las). No
-// modo API o servidor manda primeiro: a passagem que ele gravou vence, e a pausa vem da situação da
-// conversa (`pausaDaConversa`), não do que o chamador supõe. A leitura de texto do navegador
-// restrição alimentar declarada e sem resposta (#3486): ela vence a passagem, cujo motivo segue na faixa da conversa.
+// #2135: UMA decisão para o chip, o destaque do cartão, a ordem e o som. Encerrada
+// e bloqueada saem antes de tudo (a lista de cima nunca as mostra, então o chip não pode contá-las). O servidor
+// manda primeiro: a passagem que ele gravou vence. A leitura de texto do navegador (`sinalUrgente`) só entra
+// depois, onde o servidor não escalou. A exceção é a restrição alimentar declarada e sem resposta (#3486): ela
+// vence a passagem, cujo motivo segue na faixa da conversa.
 export function motivoDePrecisar(conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) {
   if (!conversa) return null
   if (foraDeAlcance(conversa)) return null
@@ -500,17 +463,17 @@ export function motivoDePrecisar(conversa, agora, pausado = true, aberta = true,
   if (passagem && passagem.texto !== MOTIVO_PERGUNTA_FORA_DO_ROTEIRO) {
     return (restricaoSemResposta(conversa) && sinalUrgente(conversa, agora)) || passagem
   }
-  return aguardandoAbertura(conversa, aberta)
-    ?? ocorrenciaPendente(conversa)
+  return ocorrenciaPendente(conversa)
     ?? sinalUrgente(conversa, agora)
     ?? valorDiferente(conversa, agora)
     ?? passagem
     ?? aguardandoAprovacao(conversa)
     ?? pedidoAtrasadoVisivel(conversa, janelas, agora)
-    ?? esperaDoCliente(conversa, agora, pausaDaConversa(conversa, pausado), expediente)
+    ?? esperaDoCliente(conversa, agora, expediente)
     ?? cobrancaVencida(conversa, agora)
 }
 
+// DEN-06: cobrança vencida repete o aviso do pedido e do lembrete de pagamento: neutra no cartão e na barra (#3318).
 export const tomDoMotivo = (motivo) => (motivo?.chave === 'cobranca' ? 'neutro' : motivo?.tom)
 
 export const precisaDeVoce = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
@@ -525,7 +488,7 @@ export const motivoVisivel = (conversa, agora, pausado = true, aberta = true, ja
 // porque quem espera é o mesmo cliente.
 export const esperaAtrasada = (conversa, agora, pausado = true, expediente = null) =>
   Boolean(conversa) && !foraDeAlcance(conversa)
-    ? esperaDoCliente(conversa, agora, pausaDaConversa(conversa, pausado), expediente)
+    ? esperaDoCliente(conversa, agora, expediente)
     : null
 export const respostaAtrasada = (conversa, agora, pausado = true, expediente = null) =>
   esperaAtrasada(conversa, agora, pausado, expediente) != null

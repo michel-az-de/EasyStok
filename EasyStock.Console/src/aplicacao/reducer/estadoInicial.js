@@ -5,7 +5,7 @@ import { REGRA_FIDELIDADE_PADRAO } from '../../dominio/fidelidade'
 export const ATENDENTE = 'Thatiane'
 
 export function estadoInicial({
-  conversas, catalogo, som = true,
+  conversas, catalogo,
   funcionamento = FUNCIONAMENTO_PADRAO, lojaAberta = null,
   // Exemplos de fidelidade vêm só da demonstração (#2391); produção nasce vazia.
   fidelidadeSemente = { cupons: [], recompensas: [], sorteios: [] },
@@ -34,9 +34,6 @@ export function estadoInicial({
     // "Entendi" no primeiro não podem apagar um ao outro (QA2-16).
     alertasEstoque: [],
     ultimoAvanco: null,
-    // Preferência de "Som da cozinha" (US-010): quem chama `estadoInicial`
-    // decide o valor de partida; lida do localStorage em AtendimentoProvider.
-    som,
     lembretes: [],
     lembretesConcluidos: {},
     // Visto do sininho, guardado por `id`+`quando` (seção 8): lembrete adiado, em horário novo, conta
@@ -46,11 +43,8 @@ export function estadoInicial({
     // conversa cuja modal de encerramento (seção 5) está aberta, ou `null`;
     // abre e fecha de QUALQUER lugar da tela (cabeçalho, menu do pedido,
     // barra do Pedido), então mora no estado, não num `useState` de um
-    // componente só. `relogio.deslocamentoMs` é o painel de simulações
-    // (seção 7, "+10 min", "+30 min", "Agora") empurrando o relógio da tela
-    // sem esperar de verdade; zero não muda nada hoje.
+    // componente só.
     ui: { encerrando: null },
-    relogio: { deslocamentoMs: 0 },
     // Lote de papel (rodada 8, US-042, D6, UC-04 E1): `pedidosAbertos` é a
     // foto (números de pedido) tirada no instante em que caiu, não o estado
     // atual — casos/lote.js e dominio/loteDePapel.js decidem sozinhos, este

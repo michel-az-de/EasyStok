@@ -52,6 +52,17 @@ public class EncerrarConversasVencidasUseCaseTests
     }
 
     [Fact]
+    public async Task MantemQuandoUmPedidoEmAndamentoFoiVinculadoDepoisDaListagem()
+    {
+        var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromHours(30));
+        _conversas.TemPedidoEmAndamentoAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(true);
+
+        (await Encerrar(conversa)).Should().BeFalse();
+
+        conversa.EstaAberta.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task MantemDentroDaJanela_ReavaliadaSobTrava()
     {
         var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromHours(3)); // a lista estava velha: o cliente escreveu depois

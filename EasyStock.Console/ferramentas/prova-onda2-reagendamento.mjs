@@ -32,13 +32,13 @@ globalThis.fetch = async (url, opcoes) => {
   if (opcoes.method === 'PATCH') { await espera; return json({ data: { alterado: true, janela } }) }
   return json({ data: respostaPedido })
 }
-const primeira = acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`, false)
-const segunda = acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`, false)
+const primeira = acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`)
+const segunda = acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`)
 liberar()
 await Promise.all([primeira, segunda])
 assert.equal(chamadas.filter(c => c.method === 'PATCH').length, 1)
 assert.equal(chamadas[0].url, `/api/pedidos/${pedidoId}/janela`)
-assert.deepEqual(JSON.parse(chamadas[0].body), { janelaId, data: janela.data, avisarCliente: false })
+assert.deepEqual(JSON.parse(chamadas[0].body), { janelaId, data: janela.data })
 assert.equal(despachos.at(-1).pedido.janela, `${janelaId}|${janela.data}`)
 assert.equal(despachos.at(-1).pedido.totalPagoApi, 10)
 const anterior = estadoInicial({ conversas: estadoRef.current.conversas, catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
@@ -47,11 +47,11 @@ assert.equal(pedidoDaApi(respostaPedido).janela, `${janelaId}|${janela.data}`, '
 for (const status of [400, 403, 409, 503]) {
   despachos.length = 0
   globalThis.fetch = async () => json({ error: { message: 'Troca recusada' } }, status)
-  await assert.rejects(acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`, true), /Troca recusada/)
+  await assert.rejects(acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`), /Troca recusada/)
   assert.ok(despachos.every(a => a.tipo !== acao.SINCRONIZAR_PEDIDO))
 }
 globalThis.fetch = async (_url, opcoes) => opcoes.method === 'PATCH'
   ? json({ data: { alterado: true, janela } }) : json({ error: { message: 'Falha de consulta' } }, 503)
-assert.equal((await acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`, true)).alterado, true)
+assert.equal((await acoes.escolherJanela('conversa', `${janelaId}|${janela.data}`)).alterado, true)
 assert.match(despachos.at(-1).mensagem, /Agendamento alterado.*atualizar/)
 console.log('Reagendamento: vaga persistida, recarga, pagamento preservado, duplo clique, recusas e falha de consulta aprovados.')

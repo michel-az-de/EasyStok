@@ -77,6 +77,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
     private const string RevisaoEntregaACombinar = "comandaEntregaACombinarRevisao";
     private const string FreteCombinadoChave = "comandaFreteCombinado";
     private const string AjudaSolicitadaChave = Conversa.ChaveAjudaComandaSolicitadaEm;
+    private const string MotivoAjuda = "Cliente pediu ajuda pela comanda. Confira a conversa e a seleção antes de continuar.";
     public const string Evento = "conversa.comanda_atualizada";
     public const string PrefixoAvisoChatSite = CanalChatSite.PrefixoIdExterno + "comanda:";
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -250,7 +251,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             && (pedido is null || PodeAlterar(pedido));
         var freteCombinado = ContextoConversaJson.Ler<FreteCombinadoComanda>(conversa, FreteCombinadoChave);
         var valorCombinado = freteCombinado?.LinkId == link.Id && freteCombinado.Revisao == link.Revisao ? freteCombinado.Valor : (decimal?)null;
-        var ajudaEm = ContextoConversaJson.Ler<DateTime?>(conversa, AjudaSolicitadaChave);
+        var ajudaEm = AjudaPendenteDesde(conversa);
         var cupons = cliente is null ? [] : await leitura.ObterAsync("cupons", cliente.Id, async () =>
             (IReadOnlyList<CupomComandaCliente>)(await creditos.ListarAsync(link.EmpresaId, cliente.Id, ct))
                 .Select(c => new CupomComandaCliente(c.Codigo, c.Saldo, c.Valor, c.CriadoEm)).ToList());
@@ -259,7 +260,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             envio, cupons,
             pedido is null ? selecao.Sum(i => i.Qtd * i.Preco) + (valorCombinado ?? 0m) : pedido.TotalComPratos(selecao.Sum(i => i.Qtd * i.Preco)), conversa.NumeroComanda, conversa.Id, financeiro, acerto,
             cliente is null, valorCombinado is null && ContextoConversaJson.Ler<EntregaACombinarComanda>(conversa, RevisaoEntregaACombinar) == new EntregaACombinarComanda(link.Id, link.Revisao), valorCombinado,
-            ajudaEm is not null && conversa.Situacao == SituacaoConversa.Assumida, ajudaEm,
+            ajudaEm is not null, ajudaEm,
             encerrado is null ? null : StatusPedidoMapper.Format(encerrado.StatusEnum), conversa.Canal == CanalConversa.ChatSite);
     }
 
@@ -816,6 +817,13 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
         return await EstadoAsync(acesso, ct);
     }
 
+    /// <summary>
+    /// Desde quando o pedido de ajuda espera a equipe; nulo se ninguém pediu ou se alguém já assumiu (o motivo some com
+    /// quem assume ou recebe a conversa). A partir daí o cliente pode pedir ajuda de novo.
+    /// </summary>
+    private static DateTime? AjudaPendenteDesde(Conversa conversa) =>
+        conversa.MotivoEscalada == MotivoAjuda ? ContextoConversaJson.Ler<DateTime?>(conversa, AjudaSolicitadaChave) : null;
+
     public async Task<ComandaClienteResult> PedirAjudaAsync(string token, CancellationToken ct)
     {
         var acesso = await AcessoAsync(token, ct);
@@ -825,10 +833,9 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
             var conversa = await conversas.ObterPorIdComLockAsync(acesso.EmpresaId, acesso.ConversaId, t)
                 ?? throw new LinkCardapioConversaIndisponivelException();
             await AcessoAsync(token, t);
-            if (conversa.Situacao == SituacaoConversa.Assumida
-                && ContextoConversaJson.Ler<DateTime?>(conversa, AjudaSolicitadaChave) is not null) return true;
+            if (AjudaPendenteDesde(conversa) is not null) return true;
             var agora = relogio.GetUtcNow().UtcDateTime;
-            conversa.Escalar(agora, "Cliente pediu ajuda pela comanda. Confira a conversa e a seleção antes de continuar.");
+            conversa.Escalar(agora, MotivoAjuda);
             ContextoConversaJson.Gravar(conversa, AjudaSolicitadaChave, agora);
             await conversas.AddMensagemAsync(Mensagem.Saida(acesso.EmpresaId, acesso.ConversaId, AutorMensagem.Sistema,
                 agora, TipoConteudoMensagem.Texto, "Cliente pediu ajuda pela comanda. A solicitação chegou ao atendimento; seleção preservada, sem confirmar pedido ou pagamento."), t);

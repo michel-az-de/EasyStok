@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace EasyStock.Application.Services.Atendimento;
 
 /// <summary>
-/// #1330: acabamento do texto que o agente manda ao cliente. O modelo usa travessão mesmo quando o
+/// #1330: acabamento do texto gerado pelo modelo. O modelo usa travessão mesmo quando o
 /// prompt proíbe, então a troca é determinística: entre palavras vira vírgula, no início da linha vira
 /// marcador "-", colado em pontuação ou no fim da linha some, e o que sobra vira hífen.
 /// </summary>

@@ -194,6 +194,7 @@ export const Balao = memo(function Balao({
       <span className={css.meta}>
         {mensagem.modelo && <span className={css.selo} title={mensagem.modeloNome}><Icone nome="modelo" /> modelo</span>}
         {mensagem.programada && <span className={css.selo}><Icone nome="relogio" /> programada</span>}
+        {mensagem.automatica && !mensagem.modelo && <span className={css.selo}><Icone nome="settings" /> automática</span>}
         <time dateTime={mensagem.em}>{horaCurta(mensagem.em)}</time>
         {mensagem.status === 'falhou' && (rotuloDaTentativa ? (
           <span className={css.falhou}><Icone nome="alerta" tamanho={16} /> {rotuloDaTentativa}</span>

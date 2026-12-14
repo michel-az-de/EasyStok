@@ -52,7 +52,7 @@ if (paineis && preferencia && larguras) {
   const {
     CONVERSA_MINIMA, TRILHO, VAO, CARDAPIO,
     ladoValido, normalizarCardapio, larguraMaxima, conversaVisivel,
-    larguraDoCardapio, posicaoDentroDaTela, LADOS_CARDAPIO,
+    larguraDoCardapio, LADOS_CARDAPIO,
   } = paineis
 
   // --- 1. Lado e modo ------------------------------------------------------------------------
@@ -181,16 +181,6 @@ if (paineis && preferencia && larguras) {
     assert.equal(larguraDoCardapio({ modo: 'compacto', guardada: undefined, maxima: 600 }), CARDAPIO.padrao)
     assert.equal(larguraDoCardapio({ modo: 'amplo', guardada: 460, maxima: 592 }), 592)
     assert.equal(larguraDoCardapio({ modo: 'outro', guardada: 460, maxima: 592 }), 460)
-  })
-
-  // --- 4. Flutuante dentro da tela ---------------------------------------------------------
-  await confere('4  flutuante: posição fora da tela volta para dentro; sem posição nasce no canto inferior direito', () => {
-    const base = { largura: 432, altura: 500, tela: 1280, alturaTela: 720, margem: 20 }
-    assert.deepEqual(posicaoDentroDaTela({ ...base, x: -300, y: -50 }), { x: 0, y: 0 })
-    assert.deepEqual(posicaoDentroDaTela({ ...base, x: 5000, y: 5000 }), { x: 1280 - 432, y: 720 - 500 })
-    assert.deepEqual(posicaoDentroDaTela({ ...base, x: 400, y: 100 }), { x: 400, y: 100 })
-    assert.deepEqual(posicaoDentroDaTela({ ...base, x: null, y: null }), { x: 1280 - 432 - 20, y: 720 - 500 - 20 })
-    assert.deepEqual(posicaoDentroDaTela({ ...base, altura: 900, x: 10, y: 10 }), { x: 10, y: 0 }, 'mais alto que a tela: cola no topo')
   })
 
   // --- 5. Composição -----------------------------------------------------------------------

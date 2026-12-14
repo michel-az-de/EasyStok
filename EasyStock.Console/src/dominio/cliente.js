@@ -15,7 +15,7 @@ export function recusaDoEndereco(texto) {
   return partesDoEndereco(texto).cep ? null : FORMATO_DO_ENDERECO
 }
 
-// (RN-52): vem sempre primeiro entre as tags. Substring sem caixa porque a
+// Restrição decide campanha (RN-39): vem sempre primeiro entre as tags. Substring sem caixa porque a
 // tag digitada varia ("Lactose", "Alergia a lactose").
 // #2734: compara pela chave (sem acento nem "_"). O EasyStok devolve "sem_gluten" e "celiaco", e a
 // comparação com acento deixava justamente Glúten e Celíaco sem o alerta de restrição.

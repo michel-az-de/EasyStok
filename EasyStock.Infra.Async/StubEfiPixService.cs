@@ -44,6 +44,8 @@ public sealed class StubEfiPixService(ILogger<StubEfiPixService> logger) : IEfiP
     public Task<EfiCobrancaStatusResult> ConsultarCobrancaAsync(string txid, CancellationToken ct = default) =>
         Task.FromResult(new EfiCobrancaStatusResult(txid, EfiCobrancaStatus.Ativa));
 
+    public Task CancelarCobrancaAsync(string txid, CancellationToken ct = default) => Task.CompletedTask;
+
     public Task<EfiEstornoResult> EstornarAsync(string e2eId, string idSolicitacao, decimal valor, CancellationToken ct = default) =>
         Task.FromResult(new EfiEstornoResult(true, Id: "stub-" + idSolicitacao, Status: "DEVOLVIDO", Mensagem: "Estorno simulado (DEV)."));
 }

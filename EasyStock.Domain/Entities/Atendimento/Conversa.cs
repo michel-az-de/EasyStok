@@ -8,8 +8,7 @@ namespace EasyStock.Domain.Entities.Atendimento;
 /// Conversa de atendimento com um contato num canal (S04, ADR-0050; multicanal na S34, ADR-0051).
 ///
 /// <para>
-/// E o estado que o agente e o console precisam: se a dona assumiu (o agente cala,
-/// RN-04), qual pedido esta em andamento, o contexto do carrinho e a janela de 24 h
+/// E o estado que o console precisa: se a dona assumiu (RN-04), qual pedido esta em andamento, o contexto do carrinho e a janela de 24 h
 /// da Meta (contada da ultima mensagem de entrada). Uma conversa fica aberta ate ser
 /// encerrada; sem reabertura explícita, a proxima mensagem do contato abre outra. A unicidade "uma aberta por
 /// canal, contato e empresa" e garantida por indice parcial no banco.
@@ -84,8 +83,8 @@ public class Conversa
     public Guid? AssumidaPorUsuarioId { get; private set; }
 
     /// <summary>
-    /// Por que o agente (ou o escalador) passou a conversa para humano. Some quando alguém assume, recebe
-    /// a transferência ou devolve ao automático: aí deixa de ser pendência da fila "Precisa de você".
+    /// Por que a conversa passou para humano (escalada). Some quando alguém assume ou recebe
+    /// a transferência: aí deixa de ser pendência da fila "Precisa de você".
     /// </summary>
     public string? MotivoEscalada { get; private set; }
 
@@ -93,7 +92,7 @@ public class Conversa
 
     /// <summary>
     /// O cliente falou por ultimo e a conversa segue aberta: e o que o SLA de primeira resposta da loja
-    /// conta (#1427). Qualquer saida registrada depois (agente, dona ou sistema) zera a espera.
+    /// conta (#1427). Qualquer saida registrada depois (dona ou sistema) zera a espera.
     /// </summary>
     public bool AguardaResposta =>
         EstaAberta && UltimaMensagemEntradaEm is { } entrada && entrada >= UltimaMensagemEm;
@@ -256,7 +255,7 @@ public class Conversa
     }
 
     /// <summary>
-    /// A dona assumiu (escreveu pelo console) ou o agente escalou. Idempotente.
+    /// A dona assumiu (escreveu pelo console) ou a conversa foi escalada. Idempotente.
     /// Em conversa encerrada e erro: quem quer falar de novo abre outra conversa.
     /// </summary>
     public void Assumir(DateTime agora, Guid? usuarioId = null)
@@ -272,7 +271,7 @@ public class Conversa
     }
 
     /// <summary>
-    /// O agente ou o escalador passou a conversa para a fila humana, sem responsável, guardando o motivo
+    /// O escalador passou a conversa para a fila humana, sem responsável, guardando o motivo
     /// (aparado e cortado em <see cref="MotivoEscaladaTamanhoMaximo"/>).
     /// </summary>
     public void Escalar(DateTime agora, string? motivo)
@@ -284,7 +283,7 @@ public class Conversa
     }
 
     /// <summary>
-    /// Passa a conversa para outro atendente (S41). Fica assumida: o agente continua calado. Quem
+    /// Passa a conversa para outro atendente (S41). Fica assumida. Quem
     /// pode receber (permissao de atender) e decidido fora do dominio.
     /// </summary>
     public void Transferir(Guid paraUsuarioId, DateTime agora)
@@ -328,7 +327,7 @@ public class Conversa
         NaoLidas++;
     }
 
-    /// <summary>Mensagem nossa (agente, dona ou sistema): nao mexe na janela nem nas nao lidas.</summary>
+    /// <summary>Mensagem nossa (dona ou sistema): nao mexe na janela nem nas nao lidas.</summary>
     public void RegistrarSaida(DateTime em)
     {
         GarantirAberta("registrar mensagem em");

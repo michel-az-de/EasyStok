@@ -191,6 +191,7 @@ export function permissaoDeEscrita(conversa, agora, canal) {
   return { pode: true, ofereceModelo: false, janela, motivo: null }
 }
 
+// Encerramento automático (rodada 5, "Encerrar" v2, pedido do dono 24/09):
 // conversa aberta cuja janela de resposta fechou (sem mensagem do cliente
 // além da janela de 24 h do canal) encerra sozinha. Reaproveita a MESMA conta
 // que já barra o composer (`estadoDaJanela`) para decidir quem fecha: tom
@@ -208,6 +209,7 @@ export function conversasParaEncerrarPorJanela(conversas, agora, canais) {
 export const MOTIVO_BLOQUEIO = 'bloqueio'
 
 // Uma pergunta, uma resposta: "esta conversa pode receber envio?". Quem decide é
+// a MESMA função que o composer consulta. Antes o reducer e a barra do composer
 // respondiam por conta própria, e mensagem saía para cadastro bloqueado.
 export const envioBloqueado = (conversa, agora, canal) =>
   permissaoDeEscrita(conversa, agora, canal).motivo?.acao === MOTIVO_BLOQUEIO

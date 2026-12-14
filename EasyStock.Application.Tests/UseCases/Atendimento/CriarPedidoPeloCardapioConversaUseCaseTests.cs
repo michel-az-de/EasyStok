@@ -132,7 +132,7 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
         resumo.ConversaId.Should().Be(c.Conversa.Id);
         resumo.Autor.Should().Be(AutorMensagem.Sistema);
         resumo.Direcao.Should().Be(DirecaoMensagem.Saida);
-        resumo.ExternoId.Should().BeNull("é nota para a operadora e para o agente, não sai para o cliente");
+        resumo.ExternoId.Should().BeNull("é nota para a operadora, não sai para o cliente");
         resumo.Texto.Should().Contain("cardápio").And.Contain("2x Brigadeiro").And.Contain("25,00");
 
         resultado.Total.Should().Be(25m);

@@ -37,14 +37,12 @@ public sealed record GerarPedidoConversaInput(
 
 /// <param name="Cobranca">Cobrança da forma escolhida. Mercado Pago fora: <see cref="MercadoPagoIndisponivelException"/> com o pedido já desfeito (#1301).</param>
 /// <param name="EnviadoAoCliente">O resumo saiu pelo canal da conversa (falso fora da janela ou com o canal fora).</param>
-/// <param name="ResumoNaFila">#2871: fora da janela do WhatsApp o resumo foi para a fila de avisos e sai pelo modelo aprovado.</param>
 public sealed record PedidoConversaGeradoResult(
     Guid PedidoId,
     decimal Total,
     string Forma,
     CobrancaPedidoResult? Cobranca,
-    bool EnviadoAoCliente,
-    bool ResumoNaFila = false);
+    bool EnviadoAoCliente);
 
 /// <summary>
 /// F03 do console: a operadora fecha a comanda da conversa. O pedido nasce pelo caminho da conversa
@@ -110,7 +108,7 @@ public sealed class GerarPedidoConversaUseCase(
         var enviado = input.EnviarAoCliente
             && await aviso.EnviarAsync(input.EmpresaId, conversa.Id, texto, agora, ct, input.UsuarioId);
 
-        return new PedidoConversaGeradoResult(reservado.Pedido.Id, reservado.Total, forma, cobranca, enviado, false);
+        return new PedidoConversaGeradoResult(reservado.Pedido.Id, reservado.Total, forma, cobranca, enviado);
     }
 
     /// <summary>

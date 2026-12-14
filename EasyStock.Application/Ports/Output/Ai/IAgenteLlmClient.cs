@@ -3,17 +3,13 @@ using System.Text.Json;
 namespace EasyStock.Application.Ports.Output.Ai;
 
 /// <summary>
-/// Chamada ao LLM com ferramentas usada pelo agente de atendimento (S06). A implementação real
-/// fala com a API Messages da Anthropic (<c>AnthropicMessagesClient</c>); o modelo, a chave e o
-/// liga/desliga vêm de configuração (<c>Anthropic:*</c>). Exceção (S68): o turno pode pedir
-/// <see cref="RequisicaoLlm.Modelo"/>, sempre um da lista aprovada; nulo usa o configurado.
+/// Chamada ao LLM usada pelas ações de IA por clique. A implementação real fala com a API
+/// Messages da Anthropic (<c>AnthropicMessagesClient</c>); o modelo, a chave e o liga/desliga
+/// vêm de configuração (<c>Anthropic:*</c>).
 /// </summary>
 public interface IAgenteLlmClient
 {
-    /// <summary>
-    /// Falso quando <c>Anthropic:Enabled=false</c> ou sem <c>Anthropic:ApiKey</c>: o turno não chama o
-    /// LLM e o webhook segue só persistindo mensagens (rollback da S06).
-    /// </summary>
+    /// <summary>Falso quando <c>Anthropic:Enabled=false</c> ou sem chave: a ação de IA fica indisponível.</summary>
     bool Disponivel { get; }
 
     /// <summary>
@@ -25,44 +21,27 @@ public interface IAgenteLlmClient
     Task<RespostaLlm> EnviarAsync(RequisicaoLlm requisicao, CancellationToken ct = default);
 }
 
-/// <summary>
-/// <paramref name="System"/> é a parte estável do prompt (a que o provedor pode guardar em cache). <paramref name="SystemVolatil"/>
-/// é o que muda a cada turno (data, hora, dossiê): vai num bloco à parte, depois do breakpoint de cache. Nulo ou vazio
-/// mantém o corpo de antes, com <c>system</c> como texto único.
-/// </summary>
+/// <summary><paramref name="Modelo"/> nulo usa o configurado.</summary>
 public sealed record RequisicaoLlm(
     string System,
     IReadOnlyList<MensagemLlm> Mensagens,
     IReadOnlyList<FerramentaLlm> Ferramentas,
-    string? Modelo = null,
-    string? SystemVolatil = null)
+    string? Modelo = null)
 {
-    /// <summary>Modelo do agente quando a configuração não diz outro (<c>Anthropic:ModeloAgente</c> ausente).</summary>
+    /// <summary>Modelo padrão quando a configuração não diz outro (<c>Anthropic:ModeloAgente</c> ausente).</summary>
     public const string ModeloPadrao = "claude-sonnet-5";
 
     /// <summary>#3063: loja que paga a chamada. Vazio não grava <c>chamada_ia</c> (só testes antigos).</summary>
     public Guid EmpresaId { get; init; }
 
-    /// <summary>
-    /// #3273 (R1): piso do teto de saída desta chamada, para a nova tentativa depois de <c>max_tokens</c>. Nulo usa só o teto
-    /// configurado; o cliente nunca baixa o configurado por causa dele.
-    /// </summary>
-    public int? MaxTokensMinimo { get; init; }
-
-    /// <summary>
-    /// #3287 (R5): legado: coluna <c>turno_agente_id</c> de <c>chamada_ia</c> (sem tabela correspondente; sempre nulo hoje).
-    /// </summary>
-    public Guid? TurnoAgenteId { get; init; }
-
     /// <summary>#3063: para que a chamada serve, no registro de uso.</summary>
     public EasyStock.Domain.Enums.Ia.FinalidadeIa Finalidade { get; init; } = EasyStock.Domain.Enums.Ia.FinalidadeIa.Outra;
 }
 
-/// <summary><paramref name="Papel"/> é <c>user</c> ou <c>assistant</c>.</summary>
+/// <summary><paramref name="Papel"/> é o <c>role</c> da API.</summary>
 public sealed record MensagemLlm(string Papel, IReadOnlyList<BlocoLlm> Conteudo)
 {
     public const string Usuario = "user";
-    public const string Assistente = "assistant";
 }
 
 /// <summary><paramref name="SchemaJson"/> é o JSON Schema do <c>input_schema</c>.</summary>
@@ -74,12 +53,7 @@ public sealed record BlocoTextoLlm(string Texto) : BlocoLlm;
 
 public sealed record BlocoUsoFerramentaLlm(string Id, string Nome, JsonElement Entrada) : BlocoLlm;
 
-public sealed record BlocoResultadoFerramentaLlm(string UsoFerramentaId, string Conteudo, bool EhErro = false) : BlocoLlm;
-
-/// <summary>
-/// Bloco que o agente não interpreta (ex.: <c>thinking</c>) e precisa voltar inalterado na
-/// continuação do mesmo turno.
-/// </summary>
+/// <summary>Bloco que quem chama o modelo não interpreta (ex.: <c>thinking</c>).</summary>
 public sealed record BlocoOpacoLlm(JsonElement Bruto) : BlocoLlm;
 
 /// <summary>
@@ -96,22 +70,4 @@ public sealed record RespostaLlm(
     int TokensCacheEscrito = 0)
 {
     public const string StopToolUse = "tool_use";
-
-    /// <summary>#3273 (R1): o modelo parou porque o teto de saída acabou; o texto, se houver, está cortado.</summary>
-    public const string StopMaxTokens = "max_tokens";
-
-    /// <summary>#3321 (D4): o modelo recusou responder; o texto, se houver, não é resposta e nunca vai ao cliente.</summary>
-    public const string StopRefusal = "refusal";
-
-    /// <summary>
-    /// #3313: o teto desta chamada já era o máximo que o modelo aceita (o <c>saida_max</c> cadastrado), então pedir um teto
-    /// maior não o sobe e repetir depois de <c>max_tokens</c> sairia igual. Falso quando o cliente não sabe (caminho do <c>.env</c>).
-    /// </summary>
-    public bool TetoNoMaximo { get; init; }
-
-    /// <summary>
-    /// #3365 (D2): custo em US$ desta chamada, calculado uma vez por quem a registra em <c>chamada_ia</c> (6 casas, como a linha).
-    /// Nulo quando o modelo não tem preço ou quando nenhum registro envolve o cliente; o turno soma e nunca recalcula.
-    /// </summary>
-    public decimal? CustoUsd { get; init; }
 }

@@ -1,5 +1,6 @@
 import { chamarApi } from './cliente'
 
+// Biblioteca de respostas prontas (S42).
 const RESPOSTAS = '/api/atendimento/respostas-prontas'
 
 export const listarRespostasProntas = () => chamarApi(`${RESPOSTAS}?arquivadas=true`)

@@ -12,6 +12,7 @@
 //   encerrada-sem-estorno     Alternativo A: não era defeito, é preferência.
 //                             Vira nota interna, nunca estorno.
 //
+// A abertura é automática (US-049, RN-35): "não é botão, é entrar e ver o que
 // aconteceu". Puro, sem rede: quem decide `agora` e persiste é a aplicação.
 
 import { faixaDaJanela } from './entrega.js'
@@ -19,7 +20,8 @@ import { noDiaDaLojaAs } from './formato.js'
 
 // Mesmo cálculo de `dominio/viagem.js: fimDaFaixa`, copiado em vez de
 // importado: `viagem.js` puxa `esteira.js`/`entrega.js` sem extensão, o que
-// extensão fechada). Duas linhas de regex, o mesmo espírito de
+// quebra as provas em Node puro, que só carregam módulo com import de
+// extensão fechada. Duas linhas de regex, o mesmo espírito de
 // `dominio/cozinha.js: ICONE_DO_PASSO` (duplicado de propósito, comentado).
 function fimDaFaixaSimples(faixa, agora) {
   const casado = /às\s*(\d{1,2})h(\d{2})?/.exec(faixa ?? '')
@@ -129,6 +131,7 @@ export function encerrarSemEstorno(ocorrencia, { preferencia }, agora) {
 
 export const ocorrenciaAberta = (ocorrencia) => Boolean(ocorrencia) && !ocorrencia.encerradaEm
 
+// Motivo curto para o cartão de "Precisa de você" (dominio/atencao.js):
 // mesma fala do cliente que abriu a ocorrência, resumida em uma linha.
 export function motivoDaOcorrencia(ocorrencia) {
   if (!ocorrenciaAberta(ocorrencia)) return null

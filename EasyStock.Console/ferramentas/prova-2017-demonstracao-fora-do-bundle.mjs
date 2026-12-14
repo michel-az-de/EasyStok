@@ -29,7 +29,7 @@ const rel = (arquivo) => relative(src, arquivo).replaceAll('\\', '/')
 const SO_DA_DEMONSTRACAO = [
   'aplicacao/acoes/anexos.js', 'aplicacao/acoes/areaEntrega.js', 'aplicacao/acoes/caixa.js', 'aplicacao/acoes/cardapio.js',
   'aplicacao/acoes/cardapioLink.js', 'aplicacao/acoes/cliente.js', 'aplicacao/acoes/cobranca.js',
-  'aplicacao/acoes/demonstracao.js', 'aplicacao/acoes/encerramento.js', 'aplicacao/acoes/fidelidade.js',
+  'aplicacao/acoes/demonstracao.js', 'aplicacao/acoes/encerramento.js', 'aplicacao/acoes/entregas.js', 'aplicacao/acoes/fidelidade.js',
   'aplicacao/acoes/funcionamento.js', 'aplicacao/acoes/integracoes.js', 'aplicacao/acoes/janelas.js',
   'aplicacao/acoes/lote.js', 'aplicacao/acoes/producao.js', 'aplicacao/acoes/respostas.js', 
   'aplicacao/casos/anexos.js', 'aplicacao/casos/areaEntrega.js', 'aplicacao/casos/atendimentoLocal.js',

@@ -19,6 +19,12 @@ public sealed class PedidoEstornoOnlineConfiguration : IEntityTypeConfiguration<
         b.Property(e => e.Detalhe).HasMaxLength(300);
         b.HasIndex(e => new { e.EmpresaId, e.PedidoId });
         b.HasIndex(e => new { e.EmpresaId, e.PagamentoExternoId, e.EstornoExternoId }).IsUnique();
+        // #3764 (banco-modelo-2): o unico acima nao barra pendentes (EstornoExternoId nulo; NULL e distinto). So uma
+        // solicitacao pendente por recebimento; confirmada e recusada repetem (devolucao parcial em varias vezes).
+        b.HasIndex(e => new { e.EmpresaId, e.PagamentoId })
+            .IsUnique()
+            .HasDatabaseName("ix_pedido_estornos_online_pendente_unico")
+            .HasFilter("\"Situacao\" = 'pendente'");
         b.HasOne<Pedido>().WithMany().HasForeignKey(e => e.PedidoId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PedidoPagamento>().WithMany().HasForeignKey(e => e.PagamentoId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<MovimentoCaixa>().WithOne().HasForeignKey<PedidoEstornoOnline>(e => e.MovimentoCaixaId).OnDelete(DeleteBehavior.Restrict);

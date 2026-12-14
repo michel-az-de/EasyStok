@@ -25,7 +25,7 @@ using StorefrontEntity = EasyStock.Domain.Entities.Storefront.Storefront;
 namespace EasyStock.Api.IntegrationTests.Atendimento;
 
 /// <summary>
-/// F08 item 1 (#1238): clique duplo no "Gerar pedido" do console (ou console + ferramenta do agente)
+/// F08 item 1 (#1238): clique duplo no "Gerar pedido" do console
 /// não pode criar dois pedidos na mesma conversa. Postgres real, requisições HTTP em paralelo.
 /// </summary>
 public sealed partial class PedidoConversaConcorrenciaTests : IAsyncLifetime

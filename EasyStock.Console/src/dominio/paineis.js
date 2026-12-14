@@ -1,4 +1,5 @@
-// trocam de lado, mudam de largura e ampliam sem cobrir a conversa. Puro: a preferência chega
+// Painel reposicionável do Balcão (#1806, revisão de 14/10): o Cardápio de hoje
+// troca de lado, muda de largura e amplia sem cobrir a conversa. Puro: a preferência chega
 // por parâmetro e sai normalizada; quem guarda é `aplicacao/preferenciaDosPaineis.js`.
 //
 // Geometria medida no CSS da moldura (`app/moldura.module.css` e o trilho de `componentes/Trilho.module.css`),
@@ -73,14 +74,4 @@ export function larguraMaxima({ tela, balcao = 0, ficha = 0, colunas = true, lad
 export function larguraDoCardapio({ modo, guardada, maxima }) {
   if (modo === 'amplo') return maxima
   return limitar(numero(guardada) ?? CARDAPIO.padrao, CARDAPIO.min, Math.max(CARDAPIO.min, maxima))
-}
-
-// inferior direito, onde o balão sempre abriu. Mais alto que a tela, cola no topo.
-export function posicaoDentroDaTela({ x, y, largura, altura, tela, alturaTela, margem = 0 }) {
-  const xPadrao = tela - largura - margem
-  const yPadrao = alturaTela - altura - margem
-  return {
-    x: Math.max(0, Math.min(numero(x) ?? xPadrao, tela - largura)),
-    y: Math.max(0, Math.min(numero(y) ?? yPadrao, alturaTela - altura)),
-  }
 }

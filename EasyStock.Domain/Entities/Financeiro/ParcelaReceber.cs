@@ -138,6 +138,17 @@ public class ParcelaReceber
         AlteradoEm = hojeUtc;
     }
 
+    /// <summary>#3759: reduz (ou corrige) o valor de parcela ainda sem baixa, como quando o pedido recebe pagamento parcial.</summary>
+    public void AjustarValor(decimal novoValor)
+    {
+        if (Status is not (StatusParcela.Pendente or StatusParcela.Vencida) || ValorPago > 0m)
+            throw new RegraDeDominioVioladaException("So a parcela aberta e sem pagamento pode ter o valor ajustado.");
+        if (novoValor <= 0m)
+            throw new RegraDeDominioVioladaException("Valor da parcela deve ser positivo.");
+        Valor = Math.Round(novoValor, 2, MidpointRounding.AwayFromZero);
+        AlteradoEm = DateTime.UtcNow;
+    }
+
     public void Cancelar()
     {
         if (Status == StatusParcela.Cancelada) return;

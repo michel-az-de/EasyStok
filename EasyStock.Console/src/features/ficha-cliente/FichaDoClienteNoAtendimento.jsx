@@ -10,6 +10,7 @@ import { ModalCliente } from './ModalCliente'
 import css from './ModalCliente.module.css'
 
 // #2849: no Atendimento, quem já tem cadastro abre a MESMA ficha de Cadastros e do Buscar na Casa, lida pelo
+// cliente e não pela conversa. O que só a conversa sabe (avisos, endereço que
 // chegou pela conversa) entra como complemento, depois do resumo. Lead, modo demonstração e leitura que
 // falhou seguem com a ficha da conversa: o clique nunca morre.
 export function FichaDoClienteNoAtendimento({ conversa, aoFechar, editarAoAbrir = false, cadastrarLead = false, children }) {

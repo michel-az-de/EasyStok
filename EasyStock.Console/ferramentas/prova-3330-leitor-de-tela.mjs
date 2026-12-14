@@ -131,7 +131,7 @@ const areaDoFio = (pagina) => pagina.locator('[role=log]').locator('xpath=..')
 
 // --- c. área de rolagem do fio: Tab, papel, nome, foco visível e rolagem por teclado --------------------------------------
 {
-  const { contexto, pagina } = await abrir({}, { altura: 560 })
+  const { contexto, pagina } = await abrir({}, { altura: 560, indice: 0 })
   const area = areaDoFio(pagina)
   const dados = await area.evaluate((no) => ({
     tabindex: no.getAttribute('tabindex'), nome: (no.getAttribute('aria-label') ?? '').trim(),

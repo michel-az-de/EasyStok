@@ -260,14 +260,14 @@ confere('reducer AVANCAR_ESTEIRA leva o pedido a "em preparo" com o respiro do c
   const conversa = {
     id: 'c1', cadastroId: 'cad-1', nome: 'Cliente Teste', estado: 'Em atendimento',
     responsavel: 'Thatiane', mensagens: [], bloqueio: null,
-    pedido: { numero: '2026-0001', estado: 'pago', janela: 'j1', entregador: null, itens: [], agradecimentoEnviado: false, pagamentos: [] },
+    pedido: { numero: '2026-0001', estado: 'pago', janela: 'j1', entregador: null, itens: [], pagamentos: [] },
   }
   const base = estadoInicial({
     conversas: [conversa], catalogo: { janelas: [j1], cardapio: [], respiroMinutos: 90 }, regras: [], modoAgente: 'sugerir',
   })
   const agora = Date.parse('2026-09-27T00:10:00-03:00')
   const depois = reducer(base, {
-    tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: 'preparo', agora, mensagemId: 'm1', posEntregaId: 'p1',
+    tipo: acao.AVANCAR_ESTEIRA, id: 'c1', passo: 'preparo', agora, mensagemId: 'm1',
   })
   assert.equal(depois.conversas[0].pedido.estado, 'preparo')
 })

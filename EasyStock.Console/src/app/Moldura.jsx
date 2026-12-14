@@ -77,6 +77,7 @@ function Coluna({ variante, titulo, contagem, semTitulo = false, children }) {
   )
 }
 
+// Abaixo de 1024 px o topo não comporta todos os controles: fica Respostas prontas, que é o trabalho do
 // dia, e o resto desce para este menu. Um gatilho, uma camada, nenhuma barra quebrada em três linhas.
 // Rodada 5 (seção 1, passo zero): "Canais" saiu daqui (e do topo largo) — o canal vira chip dentro
 // do próprio Balcão, e "Dois lugares para a mesma pergunta" era exatamente o problema que a direção
@@ -150,6 +151,7 @@ function ControleLoja({ aberta, aoAlternar }) {
 const MODULO_ATENDIMENTO = moduloPorId('atendimento')
 const MODULO_COZINHA = moduloPorId('cozinha')
 
+// #3419: Cozinha e Respostas prontas do topo navegam, como no trilho (link com cara de botão).
 const HASH_COZINHA = hashDoModulo('cozinha')
 const HASH_RESPOSTAS = hashDoModulo('atendimento', 'respostas')
 const classeDeBotao = (variante, extra = '') => [cssBotao.botao, cssBotao[variante], extra].filter(Boolean).join(' ')
@@ -192,10 +194,11 @@ function Cabecalho({
           <span className={css.respostaTexto}>
             <IconeDoModulo modulo={MODULO_ATENDIMENTO} telaId="respostas" tamanho={20} />
             <span className={css.rotuloLongo}>{NOME_RESPOSTAS}</span>
+            <span className={css.rotuloCurto} aria-hidden="true">Respostas</span>
           </span>
         </a>}
         {/* Casca da rodada 13 (issue das 5 frentes): mesmo lugar de
-            Automáticas, ao lado dela. Rodada 13, achado da validação
+            Respostas prontas, ao lado dela. Rodada 13, achado da validação
             independente: no topo COMPACTO este botão empurrava "Mais" para
             fora da tela a 390 px (issue de regressão). Só sobrevive aqui no
             topo largo (tablet 1024-1179 px, sem MenuMais); no compacto,

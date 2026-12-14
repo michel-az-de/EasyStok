@@ -21,7 +21,7 @@ const acao = await import('../src/aplicacao/acoes.js')
 const BASE = '/api/atendimento/expediente'
 const resposta = (abre = '08:00', campos = {}) => ({
   horarios: [{ diaDaSemana: 1, abre, fecha: '18:00' }], controleManual: 'Automatico',
-  mensagemForaDoHorario: 'Voltamos amanhã', mensagemLojaFechada: 'Fechada por hoje', ...campos,
+  mensagemLojaFechada: 'Fechada por hoje', ...campos,
 })
 const adiado = () => {
   let resolver, rejeitar
@@ -82,7 +82,7 @@ await prova('falha de GET substituído acompanha confirmação recente sem aviso
 
 const mutacoes = [
   { nome: 'horários', executar: (a) => a.salvarHorariosExpediente(expedienteDaApi(resposta('10:00')).funcionamento), metodo: 'PUT', corpo: { horarios: [{ diaDaSemana: 1, abre: '10:00', fecha: '18:00' }] }, resposta: resposta('10:00') },
-  { nome: 'mensagens', executar: (a) => a.salvarMensagensExpediente({ mensagemForaDoHorario: 'Voltamos às dez', mensagemLojaFechada: 'Até amanhã' }), metodo: 'PUT', corpo: { mensagemForaDoHorario: 'Voltamos às dez', mensagemLojaFechada: 'Até amanhã' }, resposta: resposta('08:00', { mensagemForaDoHorario: 'Voltamos às dez', mensagemLojaFechada: 'Até amanhã' }) },
+  { nome: 'mensagens', executar: (a) => a.salvarMensagemLojaFechada({ mensagemLojaFechada: 'Até amanhã' }), metodo: 'PUT', corpo: { mensagemLojaFechada: 'Até amanhã' }, resposta: resposta('08:00', { mensagemLojaFechada: 'Até amanhã' }) },
   { nome: 'controle automático', executar: (a) => a.voltarAoHorario(), metodo: 'POST', corpo: { controle: 'Automatico' }, resposta: resposta() },
   { nome: 'abertura manual', executar: (a) => a.abrirLojaComCaixa({ caixaJaAberto: true }), metodo: 'POST', corpo: { controle: 'ForcarAberta' }, resposta: resposta('08:00', { controleManual: 'ForcarAberta' }) },
   { nome: 'fechamento manual', executar: (a) => a.fecharLojaComJustificativa('  Encerramos mais cedo  '), metodo: 'POST', corpo: { controle: 'ForcarFechada', justificativa: 'Encerramos mais cedo' }, resposta: resposta('08:00', { controleManual: 'ForcarFechada' }) },
@@ -102,7 +102,7 @@ for (const mutacao of mutacoes) {
       if (mutacao.nome === 'horários') assert.equal(escrita.opcoes.identidadeEsperada, `${g.sessao.empresa.id}:dona`)
       escrita.resolver(mutacao.resposta)
       await gravacao
-      consulta.resolver(resposta('06:00', { mensagemForaDoHorario: 'Antiga', controleManual: 'ForcarFechada' }))
+      consulta.resolver(resposta('06:00', { mensagemLojaFechada: 'Antiga', controleManual: 'ForcarFechada' }))
       assert.equal(await leitura, undefined, 'leitura invalidada não finge confirmação')
       assert.deepEqual(h.sincronizacoes(), [{ tipo: acao.SINCRONIZAR_EXPEDIENTE, ...expedienteDaApi(mutacao.resposta) }])
     })
@@ -182,7 +182,7 @@ await prova('GET antigo passa a devolver leitura fresca iniciada após gravaçã
 })
 
 await prova('falha de gravação invalida GET em voo e preserva erro da ação', async () => {
-  const h = preparar(), gravacao = h.acoes.salvarMensagensExpediente({ mensagemForaDoHorario: 'Nova' })
+  const h = preparar(), gravacao = h.acoes.salvarMensagemLojaFechada({ mensagemLojaFechada: 'Nova' })
   const leitura = h.acoes.recarregarExpediente(), erro = new Error('Sem conexão')
   h.chamadas[0].rejeitar(erro)
   await assert.rejects(gravacao, (e) => e === erro)

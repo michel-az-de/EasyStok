@@ -16,7 +16,7 @@ const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
 const USUARIO = { id: 'u-1', nome: 'Thati' }
 const resumo = (id) => ({
-  id, canal: 'WhatsApp', contatoNome: `Cliente ${id}`, contatoIdExterno: `55119${id}`, clienteId: null, situacao: 'Automatica',
+  id, canal: 'WhatsApp', contatoNome: `Cliente ${id}`, contatoIdExterno: `55119${id}`, clienteId: null, situacao: 'Assumida',
   assumidaPorUsuarioId: null, naoLidas: 0, dentroDaJanela: true, ultimaMensagemEm: new Date().toISOString(), ultimaMensagemTexto: 'oi',
   aguardaResposta: false, pedidoEmAndamentoId: null,
 })

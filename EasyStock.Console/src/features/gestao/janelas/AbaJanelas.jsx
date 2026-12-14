@@ -3,6 +3,7 @@
 // (infra/catalogo.js) e regra pura (dominio/entrega.js): esta tela é onde a
 // Thati cria, edita, pausa/reativa e ajusta capacidade, corte e respiro sem
 // mexer em código. Mudar aqui reflete na hora no seletor da ficha, no
+// Balcão/Entregas, porque todos leem
 // `estado.catalogo.janelas` e `ocupacaoDeHoje` (mesmas funções de sempre).
 import { useEffect, useId, useRef, useState } from 'react'
 import { Botao } from '../../../componentes/Botao'

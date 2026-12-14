@@ -18,7 +18,7 @@ public static partial class ServiceCollectionExtensions
         // Quarentena (N1): prazos por tipo; sobrescritas em Notifications:Quarentena:Prazos (bind em AddNotificationsCore).
         services.TryAddSingleton<PoliticaValidadeNotificacao>();
         services.AddScoped<IResolvedorAudiencia, ResolvedorAudiencia>();
-        // #2211: avisos da equipe pelo WhatsApp da loja (quem é inscrito, para o robô não atender a resposta dela).
+        // #2211: avisos da equipe pelo WhatsApp da loja (quem é inscrito, para a escalada não gerar outro aviso).
         services.AddScoped<IContatoDaEquipeAvisada, ContatoDaEquipeAvisada>();
         services.AddScoped<NotificadorService>();
         // #2096: o interruptor da loja (tela Avisos) fica na frente do motor; sem a chave "aviso" no payload, passa direto.

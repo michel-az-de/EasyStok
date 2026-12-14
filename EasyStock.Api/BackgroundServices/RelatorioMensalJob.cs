@@ -1,3 +1,5 @@
+using EasyStock.Infra.Postgre.Data;
+
 namespace EasyStock.Api.BackgroundServices;
 
 /// <summary>
@@ -39,6 +41,8 @@ public sealed class RelatorioMensalJob(
     private async Task GerarRelatoriosMensaisAsync(CancellationToken cancellationToken)
     {
         using var scope = serviceProvider.CreateScope();
+        // #3768: job sem usuario; sem o bypass a policy RLS zera o Analytics e o relatorio sai com zeros.
+        using var _ = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().UseRowLevelSecurityBypass();
         var analyticsRepo = scope.ServiceProvider.GetRequiredService<IAnalyticsRepository>();
         var empresaRepo = scope.ServiceProvider.GetRequiredService<IEmpresaRepository>();
         var storageService = scope.ServiceProvider.GetRequiredService<IStorageService>();

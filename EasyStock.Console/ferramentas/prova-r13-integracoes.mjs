@@ -5,7 +5,7 @@
 //   2. Escolher provedor no despacho, cotação e chamada simuladas.
 //   3. Status da corrida move a esteira sozinho: "coletado" tira o pedido
 //      para "Em entrega" com aviso ao cliente (RN-32/D8); "entregue" fecha
-//      com agradecimento (UC-10), sem toque da dona.
+//      (UC-10), sem toque da dona.
 //   4. Corrida liga ao NÚMERO DO PEDIDO, como o iFood (áudio 06/homologação).
 // Domínio puro, infra simulada e reducer de verdade, sem tela.
 //
@@ -139,7 +139,7 @@ confere('consultarStatus: com a sorte virada, cai em falha antes de coletar', as
 const AGORA = Date.parse('2026-09-27T12:00:00-03:00')
 const pedidoBase = (numero, estado) => ({
   numero, estado, janela: 'j1', entregador: null, itens: [{ sku: 'LAS-CLA', qtd: 1, obs: '' }],
-  agradecimentoEnviado: false, pagamentos: [],
+  pagamentos: [],
 })
 const conversaBase = (id, numero, estado = 'embalado') => ({
   id, cadastroId: 'cad-' + id, nome: 'Cliente ' + id, estado: 'Em atendimento', responsavel: 'Thatiane',
@@ -149,8 +149,6 @@ const conversaBase = (id, numero, estado = 'embalado') => ({
 const inicio = estadoInicial({
   conversas: [conversaBase('c1', '2026-0421')],
   catalogo: { janelas: [{ id: 'j1', faixa: '12h30 às 13h30', capacidade: 5 }], cardapio: [], regras: [] },
-  regras: [{ id: 'agradecimento-pos-entrega', gatilho: 'pos-entrega', ativa: false, texto: '', esperaMin: 0 }],
-  modoAgente: 'sugerir',
 })
 const achar = (estado, id) => estado.conversas.find((c) => c.id === id)
 

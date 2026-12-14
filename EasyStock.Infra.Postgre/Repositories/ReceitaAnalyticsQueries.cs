@@ -47,7 +47,8 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
 
         var vendasQuery = dbContext.Vendas
             .AsNoTracking()
-            .Where(v => v.EmpresaId == empresaId && v.DataVenda >= de && v.Natureza == NaturezaMovimentacaoEstoque.Venda); // #2844: doação, perda e ajuste não são receita
+            .Where(v => v.EmpresaId == empresaId && v.DataVenda >= de && v.Natureza == NaturezaMovimentacaoEstoque.Venda
+                && v.CanceladaEm == null); // #2844: doação, perda e ajuste não são receita. #3754: venda cancelada também não
         if (lojaId.HasValue)
             vendasQuery = vendasQuery.Where(v => v.LojaId == lojaId.Value);
 
@@ -104,8 +105,10 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
             .AsNoTracking()
             .Where(m => m.EmpresaId == empresaId &&
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
+                m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de &&
-                m.ValorUnitario != null);
+                m.ValorUnitario != null)
+            .Where(MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext));
         if (lojaId.HasValue)
             movQuery = movQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 
@@ -138,7 +141,8 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
                 var precoMedio = g.Average(x => x.PrecoVenda);
                 var qtdVendida = g.Sum(x => x.Quantidade);
                 var margemAbs = precoMedio - custoMedio;
-                var margemPct = custoMedio > 0 ? margemAbs / custoMedio * 100m : 0m;
+                // Margem bruta sobre o preco, a mesma do dashboard (nao markup sobre o custo).
+                var margemPct = precoMedio > 0 ? margemAbs / precoMedio * 100m : 0m;
                 return new MargemPorProduto(
                     ProdutoId: g.Key.ProdutoId,
                     NomeProduto: g.Key.NomeProduto,
@@ -163,7 +167,7 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
 
         var vendasQuery = dbContext.Vendas
             .AsNoTracking()
-            .Where(v => v.EmpresaId == empresaId && v.Natureza == NaturezaMovimentacaoEstoque.Venda && // #2844
+            .Where(v => v.EmpresaId == empresaId && v.Natureza == NaturezaMovimentacaoEstoque.Venda && v.CanceladaEm == null && // #2844, #3754
                 v.DataVenda >= DateTime.SpecifyKind(de, DateTimeKind.Utc) &&
                 v.DataVenda <= DateTime.SpecifyKind(ate, DateTimeKind.Utc));
         if (lojaId.HasValue)

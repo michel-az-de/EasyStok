@@ -124,6 +124,47 @@ public sealed class LoteMobileEntradaEstoqueTests : IDisposable
                     && m.Natureza == NaturezaMovimentacaoEstoque.Producao);
 
     [Fact]
+    public async Task ProdutoAindaSemVinculoErp_LoteFicaPendente_EEntraNoEstoqueQuandoOProdutoVincula()
+    {
+        // #3760 (mobile-sync-2): o lote nascia com ProdutoId nulo, ErpLoteId gravado e nunca mais entrava no linker.
+        var produto = _db.Set<Product>().Single(p => p.Id == ProdutoMobileId);
+        produto.ErpProductId = null;
+        await _db.SaveChangesAsync();
+
+        await SincronizarLoteAsync("b-1", 5);
+
+        _db.Set<Batch>().IgnoreQueryFilters().Single(b => b.Id == "b-1").ErpLoteId
+            .Should().BeNull("o produto ainda não tem vínculo: o lote espera, não nasce sem estoque");
+        SaldoDoProdutoNaLoja().Should().Be(0);
+
+        _db.Set<Product>().Single(p => p.Id == ProdutoMobileId).ErpProductId = _produtoErpId;
+        await _db.SaveChangesAsync();
+        await _linker.ExecuteAsync(["b-1"], _empresaId);
+        await _db.SaveChangesAsync();
+
+        SaldoDoProdutoNaLoja().Should().Be(5);
+        _db.Set<Batch>().IgnoreQueryFilters().Single(b => b.Id == "b-1").ErpLoteId.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task EnvioSemOLote_RepescaOLotePendenteDoMesmoAparelho()
+    {
+        // #3760 (mobile-sync-3): lote que falhou no vínculo só era refeito pelo backfill manual.
+        var produto = _db.Set<Product>().Single(p => p.Id == ProdutoMobileId);
+        produto.ErpProductId = null;
+        await _db.SaveChangesAsync();
+        await SincronizarLoteAsync("b-1", 5);
+        produto.ErpProductId = _produtoErpId;
+        await _db.SaveChangesAsync();
+
+        var autoLinker = new SyncAutoLinker(_db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
+            NullLogger<SyncAutoLinker>.Instance, null!, null!, null!, _linker, null!);
+        await autoLinker.RunAsync([], [], [], [], [], _empresaId, null, "dev-1");
+
+        SaldoDoProdutoNaLoja().Should().Be(5, "o próximo envio do aparelho refaz o lote pendente");
+    }
+
+    [Fact]
     public async Task DoisLotesDoMesmoProduto_EntramUmaVezCadaNoEstoqueDoErp()
     {
         await SincronizarLoteAsync("b-1", 5);

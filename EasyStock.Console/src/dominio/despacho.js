@@ -111,6 +111,7 @@ const ultimaDaRegra = (mensagens, regra) => [...(mensagens ?? [])].reverse().fin
 // Quem levou este pedido, quando saiu e quando chegou. O registro é o próprio
 // `pedido.entregador`, gravado no despacho (`aplicacao/reducer.js:
 // AVANCAR_ESTEIRA` e `casos/entregas.js: SAIR_PARA_ENTREGA`); as horas vêm
+// dos avisos automáticos que o despacho e a entrega já mandam ao cliente, sem
 // campo novo no estado.
 export function registroDaEntrega(conversa) {
   const pedido = conversa?.pedido

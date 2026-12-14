@@ -137,28 +137,27 @@ confere('6: reclamação "quero meu dinheiro de volta" há 2 h, automático liga
   assert.equal(respostaAtrasada(c, AGORA, false), true)
 })
 
-confere('6 guarda: agradecimento sem pergunta há 2 h, automático ligado: não estoura', () => {
+confere('6: agradecimento sem pergunta há 2 h estoura: toda fala pendente conta', () => {
   const c = conversaSemPedido('Obrigada, pode demorar, sem pressa', ATRASO)
-  assert.equal(respostaAtrasada(c, AGORA, false), false)
+  assert.equal(respostaAtrasada(c, AGORA, false), true)
 })
 
 // --- 7. Palavra de impedimento mantém a espera -------------------------------
 
-confere('7: "não consigo abrir o link" sem "?" há 2 h, automático ligado: fica em Precisa de você', () => {
+confere('7: "não consigo abrir o link" sem "?" há 2 h: fica em Precisa de você', () => {
   const c = conversaSemPedido('Não consigo abrir o link', ATRASO)
   assert.equal(respostaAtrasada(c, AGORA, false), true)
   assert.equal(motivoDePrecisar(c, AGORA, false)?.chave, 'esperando')
 })
 
-confere('7 guarda: "obrigada" sem pergunta nem impedimento não entra', () => {
+confere('7: "obrigada" sem pergunta nem impedimento também entra: toda fala pendente conta', () => {
   const c = conversaSemPedido('Obrigada', ATRASO)
-  assert.equal(motivoDePrecisar(c, AGORA, false), null)
+  assert.equal(motivoDePrecisar(c, AGORA, false)?.chave, 'esperando')
 })
 
-// Revisão da PR: a palavra de impedimento termina em limite de palavra, senão "abrem" e "verificar" entravam na fila.
-confere('7 guarda: "vocês não abrem domingo" e "não consigo verificar" não entram', () => {
+confere('7: "vocês não abrem domingo" e "não consigo verificar" também entram: toda fala pendente conta', () => {
   for (const fala of ['Vocês não abrem domingo', 'Não consigo verificar agora']) {
-    assert.equal(motivoDePrecisar(conversaSemPedido(fala, ATRASO), AGORA, false), null, fala)
+    assert.equal(motivoDePrecisar(conversaSemPedido(fala, ATRASO), AGORA, false)?.chave, 'esperando', fala)
   }
 })
 

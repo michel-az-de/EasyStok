@@ -1,3 +1,4 @@
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Application.Events.Pedidos;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
@@ -300,6 +301,18 @@ public sealed class OrderLinker(
 
     private static readonly HashSet<string> StatusQueOAparelhoManda = ["aguardando", "preparando", "pronto", "entregue", "cancelado"];
 
+    /// <summary>
+    /// #3776 (mobile-sync-6): o pedido do aparelho só se liga ao cliente do ERP de mesmo nome quando o telefone bate
+    /// (mesmo celular em qualquer grafia: DDI 55, zero do tronco, nono dígito, #3341) e é um só. Nome sem telefone junta homônimos e leva histórico e aviso à pessoa errada.
+    /// </summary>
+    public static Guid? ClienteQueCasa(IReadOnlyList<(Guid Id, string? Telefone)> candidatosDeMesmoNome, string? telefoneDoPedido)
+    {
+        var formas = TelefoneE164.FormasDeBusca(telefoneDoPedido);
+        if (formas.Count == 0) return null;
+        var casam = candidatosDeMesmoNome.Where(c => TelefoneE164.FormasDeBusca(c.Telefone).Intersect(formas).Any()).Select(c => c.Id).Take(2).ToList();
+        return casam.Count == 1 ? casam[0] : null;
+    }
+
     /// <summary>Início da observação do recebimento que este vínculo registra sozinho na entrega (F7-A).</summary>
     public const string MarcaDoRecebimentoAutomatico = "Auto-registrado pelo F7-A";
 
@@ -428,16 +441,20 @@ public sealed class OrderLinker(
         {
             var antes = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
                 .Where(p => p.Id == pedidoId).Select(p => new { p.Status, p.LojaId }).FirstOrDefaultAsync();
+            // #3776 (pwa-mobile-3): a hora no futuro vira o agora do servidor; a guarda de status evita sobrescrever troca concorrente.
+            if (antes is null) return null;
+            var instante = InstanteNoCaixa.Saneado(mobileO.UpdatedAt, DateTime.UtcNow);
+            var statusAntes = antes.Status;
             var rows = await db.Set<Pedido>().IgnoreQueryFilters()
-                .Where(p => p.Id == pedidoId && p.Status != alvo)
+                .Where(p => p.Id == pedidoId && p.Status != alvo && p.Status == statusAntes)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(p => p.Status, alvo)
                     .SetProperty(p => p.AlteradoEm, DateTime.UtcNow)
                     .SetProperty(p => p.EntreguEm, p =>
-                        alvo == "entregue" ? (DateTime?)mobileO.UpdatedAt : p.EntreguEm)
+                        alvo == "entregue" ? (DateTime?)instante : p.EntreguEm)
                     .SetProperty(p => p.CanceladoEm, p =>
-                        alvo == "cancelado" ? (DateTime?)mobileO.UpdatedAt : p.CanceladoEm));
-            if (rows == 0 || antes is null) return null;
+                        alvo == "cancelado" ? (DateTime?)instante : p.CanceladoEm));
+            if (rows == 0) return null;
             log.LogInformation("F8-F Status sincronizado: pedido={ErpId} → {Status}", pedidoId, alvo);
             return (antes.Status, antes.LojaId);
         }
@@ -556,18 +573,22 @@ public sealed class OrderLinker(
             var nome = pedido.ClienteNome.Trim();
             if (string.Equals(nome, "Avulso", StringComparison.OrdinalIgnoreCase)) return;
 
+            // O filtro do telefone vai antes do Take: homônimos sem o número não ocupam as 20 vagas.
+            var formas = TelefoneE164.FormasDeBusca(pedido.ClienteTelefone).ToArray();
+            if (formas.Length == 0) return;
             var candidatos = await db.Set<Cliente>().IgnoreQueryFilters().AsNoTracking()
                 .Where(c => c.EmpresaId == pedido.EmpresaId
-                         && c.Nome.ToLower() == nome.ToLower())
-                .Select(c => c.Id).OrderBy(id => id).Take(2).ToListAsync();
-            if (candidatos.Count != 1) return;
-
-            var clienteId = candidatos[0];
+                         && c.Nome.ToLower() == nome.ToLower()
+                         && c.Telefone != null
+                         && formas.Contains(c.Telefone.Replace("(", "").Replace(")", "").Replace("+", "").Replace("-", "").Replace(".", "").Replace(" ", "")))
+                .Select(c => new { c.Id, c.Telefone }).OrderBy(c => c.Id).Take(20).ToListAsync();
+            // #3776 (mobile-sync-6): nome sozinho junta homônimos; só liga quando o telefone do pedido bate.
+            if (ClienteQueCasa(candidatos.Select(c => (c.Id, c.Telefone)).ToList(), pedido.ClienteTelefone) is not { } clienteId) return;
             var rows = await db.Set<Pedido>().IgnoreQueryFilters()
                 .Where(p => p.Id == pedidoId && p.ClienteId == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.ClienteId, clienteId));
             if (rows > 0)
-                log.LogInformation("F9-B: Pedido {PedidoId} linkado ao Cliente {ClienteId} por nome={Nome}",
+                log.LogInformation("F9-B: Pedido {PedidoId} linkado ao Cliente {ClienteId} por nome+telefone nome={Nome}",
                     pedidoId, clienteId, nome);
         }
         catch (Exception ex)

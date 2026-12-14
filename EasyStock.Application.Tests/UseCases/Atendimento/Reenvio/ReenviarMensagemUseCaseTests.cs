@@ -171,7 +171,7 @@ public class ClassificadorFalhaEnvioTests
 public class ReservarReenviosUseCaseTests
 {
     [Fact]
-    public async Task TiraOAgendamentoEDevolveAsReservadas()
+    public async Task ReservaComLeaseEDevolveAsReservadas()
     {
         var agora = new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc);
         var m = Mensagem.Saida(Guid.NewGuid(), Guid.NewGuid(), AutorMensagem.Agente, agora, TipoConteudoMensagem.Texto, "Oi");
@@ -183,7 +183,7 @@ public class ReservarReenviosUseCaseTests
         var r = await new ReservarReenviosUseCase(repo, uow, new FakeTimeProvider(new DateTimeOffset(agora))).ExecuteAsync(20);
 
         r.Should().ContainSingle().Which.Should().Be(new ReenvioReservado(m.EmpresaId, m.ConversaId, m.Id));
-        m.ProximoReenvioEm.Should().BeNull();
+        m.ProximoReenvioEm.Should().Be(agora.AddMinutes(10), "se o processo cair antes do envio, o lease vence e a fila retoma a mensagem");
         uow.CommitCount.Should().Be(1);
     }
 }
@@ -439,6 +439,6 @@ public class ReservarReenviosRespondidasTests
 
         m.AguardaClienteDesde.Should().BeNull();
         r.Should().ContainSingle().Which.MensagemId.Should().Be(m.Id);
-        m.ProximoReenvioEm.Should().BeNull("a reserva tira o agendamento");
+        m.ProximoReenvioEm.Should().Be(agora + Mensagem.LeaseReenvio, "a reserva adia o agendamento pelo lease");
     }
 }

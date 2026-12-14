@@ -25,7 +25,8 @@ const PALAVRAS_VAZIAS = new Set(['para', 'extra', 'ralado'])
 const palavrasChave = (nome) => normalizar(nome).split(/[^a-z]+/)
   .filter((p) => p.length >= 4 && !PALAVRAS_VAZIAS.has(p))
 
-// restrição. Lista de palavra por ingrediente não fecha (sempre falta uma),
+// Decisão do dono, 22/09/2026: composição ou restrição vai sempre para a dona.
+// Lista de palavra por ingrediente não fecha (sempre falta uma),
 // então a lógica inverte: pergunta no formato "tem/leva/contém X?" ou "sem X"
 // é bloqueada por padrão, mesmo sem nenhuma palavra de restrição conhecida.
 // "tem X?" fica de fora de propósito: pergunta de disponibilidade ("tem
@@ -338,6 +339,7 @@ function itensCitados(conversa, catalogo, filtro) {
 export const itensSemSaldoCitados = (conversa, catalogo) =>
   itensCitados(conversa, catalogo, (item) => item.estoque === 0)
 
+// Situações que pedem a dona, além de restrição e saldo:
 // comida com problema, devolução, mexer em pedido fechado, desligar avisos.
 const PISTAS_PARA_DONA = [
   'estragad', 'virad', 'azed', 'passad', 'devolu', 'reembols', 'estorn', 'cozida demais', 'crua',
@@ -414,6 +416,8 @@ export function pedidoParaDona(conversa) {
 // o painel mostrava cheia.
 //
 // Janela que a ficha não deixa escolher vale zero aqui, seja por lotação, seja
+// por ter passado do corte: o seletor de janela precisa dar a mesma
+// resposta. Sem medida nenhuma a casa não promete vaga.
 
 export function classificarIntencao(conversa) {
   const ultima = ultimaDoCliente(conversa)
@@ -449,6 +453,7 @@ export function classificarIntencao(conversa) {
 }
 
 // #1606: o que as falas do cliente pedem da dona, sem precisar de catálogo. O
+// Balcão (dominio/atencao.js) passa só as mensagens ainda sem resposta e usa
 // isto para subir a conversa mesmo quando a passagem não foi gravada. Saldo e
 // área ficam de fora de propósito: dependem do catálogo e já viram passagem.
 const PISTAS_DE_PAGAMENTO_FEITO = ['paguei', 'comprovante', 'mandei o pix', 'fiz o pix', 'transferi']

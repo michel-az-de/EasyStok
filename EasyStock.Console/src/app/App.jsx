@@ -61,6 +61,7 @@ import { PainelAgora } from '../features/agora/PainelAgora'
 import { avisoDeResponder, filasDoAgora } from '../dominio/agora'
 import { juntarAoRascunho } from '../dominio/rascunho'
 import { hashDoModulo } from '../dominio/modulos'
+import { deveAbrirBusca } from '../dominio/estadoDeTela'
 import { MolduraDoModulo } from '../features/hall/MolduraDoModulo'
 import { AtalhoDoDesconto } from '../features/entregas/AtalhoDoDesconto'
 import { GavetaEntregasApi } from '../features/entregas/GavetaEntregasApi'
@@ -123,13 +124,6 @@ function Composicao({ rota }) {
   const [focoBiblioteca, setFocoBiblioteca] = useState(null)
   const [abaGestao, setAbaGestao] = useState(null)
   const [pratoArrastando, setPratoArrastando] = useState(null)
-  // por aqui, com a gaveta aberta ou fechada.
-  // Rodada 11 (registro 92): o roteiro do cenário mora aqui em cima, não
-  // dentro da gaveta. Antes ele morria ao fechar a gaveta, e a gaveta aberta
-  // cobria a conversa: a automação rodava sem ninguém ver. Agora a gaveta
-  // fecha ao iniciar o cenário e o roteiro segue.
-  // Painel de simulações (seção 7): NÃO é modal, o Balcão continua clicável
-  // ao lado, então tem estado próprio em vez de dividir o `modal` acima com
   const tamanho = useTamanhoTela()
   const celular = tamanho === CELULAR
   const notaSelecionada = notas.find((nota) => nota.id === selecionada?.id)
@@ -602,9 +596,10 @@ function AppComAcesso({ rota, sessao, aoSair }) {
   const [buscaAberta, abrirBusca] = useState(false)
   const [conversaEncontrada, guardarConversaEncontrada] = useState(null)
   const consumirConversaEncontrada = useCallback(() => guardarConversaEncontrada(null), [])
+  const modulosProntos = useRef(false)
   useEffect(() => {
     const atalho = evento => {
-      if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === 'k' && !evento.altKey) {
+      if (deveAbrirBusca(evento, modulosProntos.current)) {
         evento.preventDefault(); abrirBusca(true)
       }
     }
@@ -667,6 +662,7 @@ function AppComAcesso({ rota, sessao, aoSair }) {
   const agora = useRelogio(INICIO_DO_RELOGIO, undefined, { real: true })
   const { dados, erro, tentarNovamente } = useModulosDaSessao(sessao)
   const permitirModulo = useCallback(id => permiteModulo(dados, id), [dados])
+  useEffect(() => { modulosProntos.current = Boolean(dados) }, [dados])
   if (!dados) return (
     <><main className={css.estadoAcesso} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label={erro ? 'Falha ao carregar acesso' : 'Carregando módulos'} aria-busy={!erro}>
     <Vazio titulo={erro ? 'Não foi possível carregar seu acesso' : 'Carregando seus módulos'}

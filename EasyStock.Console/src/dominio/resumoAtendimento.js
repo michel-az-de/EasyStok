@@ -22,6 +22,7 @@ const emMs = (iso) => new Date(iso).getTime()
 export const totalDaVenda = (pedido, cardapio) => pedido?.totalApi ?? totalDoPedido(pedido, cardapio)
 
 // Mensagens do trecho, separadas em quem falou (seção 5, "Como cada número é
+// calculado"). `in` é o cliente, `out` sem `automatica` é ela, `automatica` é
 // a casa sozinha. Nota interna não mora em `mensagens` (vive em
 // `cliente.notas`) e aviso de sistema (`dir: 'sistema'`) não bate em nenhum
 // dos três baldes, então nem entra na conta — as duas exclusões que a direção
@@ -148,12 +149,13 @@ export function vendaDoTrecho(pedido, cardapio, desde) {
   }
 }
 
+// Rótulo curto de cada marco (seção 5: "Horários das mensagens automáticas
 // marcadas: cobrança, avisos de esteira, pagamento"). Chave é `mensagem.regra`
+// (aplicacao/reducer.js já marca toda mensagem automática com um
 // destes IDs); sem rótulo mapeado, mostra o próprio ID em vez de inventar
 // texto.
 const ROTULO_MARCO = {
   recibo: 'pagamento confirmado',
-  agradecimento: 'agradecimento enviado',
   'cobranca-pix': 'cobrança enviada',
   resumo: 'pedido confirmado',
   cancelamento: 'pedido cancelado',
@@ -161,6 +163,7 @@ const ROTULO_MARCO = {
   encerramento: 'mensagem de encerramento',
 }
 
+// Marcos do trecho (seção 5): a primeira mensagem, mais até 7 automáticas.
 // Nunca mais que 8 no total, como a direção pede. Mesmo trecho já recortado
 // por índice que `mensagensDoTrecho` recebe (ver o comentário lá).
 export function marcosDoTrecho(mensagensDoAtendimento) {
@@ -178,7 +181,7 @@ export function marcosDoTrecho(mensagensDoAtendimento) {
 // "Converteu" (seção 5): lead que virou cliente NESTE trecho, calculado, nunca
 // editável. RN-03/UC-01 passo 10 (rodada 10, item P1.4): `conta` vira
 // 'cliente' só na PRIMEIRA compra confirmada (`comPagamentoReconhecido`,
-// reducer.js, e o gêmeo simulado em aplicacao/casos/simulacao.js), nunca ao
+// reducer.js), nunca ao
 // confirmar endereço, que deixa uma marca fixa na própria conversa (mensagem
 // de sistema); com essa marca dá para saber se a virada aconteceu ANTES ou
 // DENTRO do trecho, mesmo depois que `conta` já mudou. Sem marca nenhuma e
@@ -318,7 +321,6 @@ export function resumoParaImpresso({ nomeCliente, canalNome, telefone, resumo, c
     faixa: resumo.faixaHorario,
     mensagensCliente: mensagens.cliente,
     mensagensVoce: mensagens.voce,
-    mensagensAutomatico: mensagens.automatico,
     receita: receita.liquido,
     estorno: receita.estorno ?? 0,
     faltaReceber: receita.faltaReceber ?? 0,

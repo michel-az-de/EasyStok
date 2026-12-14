@@ -7,6 +7,7 @@ import css from './resumoDoDia.module.css'
 // Rodada 12 (issue #16), dúvida da Thatiane no áudio de 26/09/2026: o total
 // dos entregues "vai para o fluxo de caixa?". Não vai, e a tela diz isso na
 // mesma linha do número. "Copiar resumo do dia" leva o texto para ela colar
+// onde confere o caixa (planilha, caderno, WhatsApp).
 export function ResumoDoDia({ conversas, cardapio, agora }) {
   const [copiado, setCopiado] = useState(null)
   const resumo = resumoDoDia(conversas, cardapio)

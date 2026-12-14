@@ -2,6 +2,7 @@
 // segue) recebe o texto na pausa da digitação, ou na hora em blur, envio, troca de conversa e saída da tela.
 // Antes cada tecla despachava no estado global e o Balcão inteiro re-renderizava.
 //
+// Quem escreve de fora do campo (o limpar do envio, as respostas prontas) soma um carimbo por
 // conversa em `escritasDeFora`. É pelo carimbo, não pelo texto, que o campo sabe que tem de adotar o global:
 // o eco do próprio despacho não mexe no carimbo, então nunca pisa nas letras digitadas depois dele.
 

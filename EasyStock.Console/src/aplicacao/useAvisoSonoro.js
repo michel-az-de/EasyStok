@@ -17,6 +17,7 @@ import { pagamentoDoRetrato } from '../dominio/avisoSonoro'
 //   mensagem nova do cliente em qualquer conversa (UC-05 passo 1);
 //   conversa que passou a precisar dela: passagem, reclamação aberta, entrega
 //   ou pedido atrasado, ou Pix vencendo, o mesmo motivo que acende "Precisa
+//   de você" no Balcão (`precisaDeVoce`, dominio/atencao.js), não só o
 //   campo `passagem`.
 //
 // Rodada 10: chamado também de dentro das janelas espelho (Cozinha,
@@ -39,7 +40,7 @@ const avisarSoNoNavegador = (aviso) => {
 }
 
 export function useAvisoSonoro({
-  conversas, som, agora, aberta = true, janelas = [], expediente = null, assumidas = SEM_PAUSAS, aoTocar,
+  conversas, agora, aberta = true, janelas = [], expediente = null, assumidas = SEM_PAUSAS, aoTocar,
   aoAvisar = avisarSoNoNavegador,
 }) {
   const anterior = useRef(null)
@@ -77,14 +78,14 @@ export function useAvisoSonoro({
     // Primeira volta (ou lista ainda vazia, modo API) é só retrato: `dominio/avisoSonoro.js`.
     for (const aviso of avisosDoRetrato(antes, retrato)) {
       if (aviso.som) {
-        tocarAviso(aviso.som, som)
+        tocarAviso(aviso.som)
         aoTocar?.(aviso.som, aviso.conversaId)
       }
       if (aviso.destaca) destacarPorInstante(aviso.conversaId)
       aoAvisar?.(aviso)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversas, som, agora, aberta, janelas, expediente, assumidas])
+  }, [conversas, agora, aberta, janelas, expediente, assumidas])
 
   return destacados
 }

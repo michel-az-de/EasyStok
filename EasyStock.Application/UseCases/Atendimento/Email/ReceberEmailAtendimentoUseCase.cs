@@ -23,7 +23,7 @@ public enum DesfechoEmailRecebido
 
 /// <summary>
 /// Um e-mail da caixa de suporte vira mensagem de entrada na conversa do canal E-mail (#1432). Acha a conversa
-/// aberta do remetente ou abre outra na fila humana sem responsável (no e-mail não há agente), já ligada ao
+/// aberta do remetente ou abre outra na fila humana sem responsável, já ligada ao
 /// cliente que tem o mesmo e-mail. Guarda o assunto, o texto sem o histórico citado e cada anexo como uma
 /// mensagem com a mídia no storage privado (mesmo lugar da mídia do WhatsApp). Tudo num commit só: o
 /// Message-ID único por empresa impede o mesmo e-mail de entrar duas vezes.

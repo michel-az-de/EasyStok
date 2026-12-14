@@ -37,17 +37,15 @@ export const AJUSTAR_SALDO = 'ajustar-saldo'
 // Rodada 2 · janelas de entrega com capacidade.
 export const ESCOLHER_JANELA = 'escolher-janela'
 export const FORCAR_ENCAIXE = 'forcar-encaixe'
-export const PASSAR_PARA_DONA = 'passar-para-dona'
+// Assumir o atendimento (RN-04, D4).
 export const ASSUMIR_ATENDIMENTO = 'assumir-atendimento'
-export const ALTERNAR_SOM = 'alternar-som'
-
-
 
 // Bloqueio de cliente por cadastro.
 export const BLOQUEAR_CLIENTE = 'bloquear-cliente'
 export const DESBLOQUEAR_CLIENTE = 'desbloquear-cliente'
 
 // Rodada 3 · passo zero da direção visual (seção 10): ações novas que as três
+// frentes (cobrança/esteira, lembretes, comanda) vão consumir.
 export const CANCELAR_PEDIDO = 'cancelar-pedido'
 export const MARCAR_ESTORNO = 'marcar-estorno'
 export const ENCERRAR_ATENDIMENTO = 'encerrar-atendimento'
@@ -106,7 +104,9 @@ export const ENCERRAR_COM_RESUMO = 'encerrar-com-resumo'
 export const SALVAR_AVALIACAO_CLIENTE = 'salvar-avaliacao-cliente'
 export const SALVAR_AUTOAVALIACAO = 'salvar-autoavaliacao'
 export const SALVAR_ANOTACAO_FECHAMENTO = 'salvar-anotacao-fechamento'
+// "Encerrar" v2 (decisão 46): encerramento automático por janela de 24h sem
 // mensagem do cliente. Despachada direto pelo Provider (mesmo padrão de
+// SINCRONIZAR_LEMBRETES), sem criador em acoes/encerramento.js: não é ação de
 // clique, é o relógio da tela reconferindo sozinho.
 export const ENCERRAR_POR_JANELA = 'encerrar-por-janela'
 
@@ -126,18 +126,11 @@ export const ATUALIZAR_CHAMADO = 'atualizar-chamado'
 export const SAIR_PARA_ENTREGA = 'sair-para-entrega'
 export const MARCAR_PARADA_ENTREGUE = 'marcar-parada-entregue'
 
-// Frente 7 · Menu de simulações (nomes já dados pela seção 7 da direção).
-export const SIMULAR_CONVERSA = 'simular-conversa'
-export const SIMULAR_MENSAGEM = 'simular-mensagem'
-export const SIMULAR_PAGAMENTO = 'simular-pagamento'
-export const DESLOCAR_RELOGIO = 'deslocar-relogio'
-
 // Área de entrega (rodada 5, RN-09/RN-10/RN-11, UC-02): as três ações de um
 // toque da dona na ficha, quando o CEP capturado está fora ou no limite.
 export const DECIDIR_AREA_ENTREGA = 'decidir-area-entrega'
 
 // Frente Reclamação · ocorrência de pedido entregue (RN-34 a RN-38, UC-06).
-// clique (US-049): "não é botão, é entrar e ver o que aconteceu".
 export const ABRIR_OCORRENCIA = 'abrir-ocorrencia'
 export const APURAR_OCORRENCIA = 'apurar-ocorrencia'
 export const ENCERRAR_OCORRENCIA_SEM_ESTORNO = 'encerrar-ocorrencia-sem-estorno'
@@ -177,32 +170,22 @@ export const INCLUIR_RESPOSTA_PRONTA = 'incluir-resposta-pronta'
 export const EDITAR_RESPOSTA_PRONTA = 'editar-resposta-pronta'
 export const ALTERNAR_ARQUIVAMENTO_RESPOSTA_PRONTA = 'alternar-arquivamento-resposta-pronta'
 
-// Frente Lote de papel (rodada 8, US-042, D6, UC-04 E1): "Internet cai" no
-// Simular, e o lançamento dos status marcados no papel quando a conexão volta.
+// Frente Lote de papel (rodada 8, US-042, D6, UC-04 E1): o lançamento dos
+// status marcados no papel quando a conexão volta.
 export const CONEXAO_CAIU = 'conexao-caiu'
 export const CONEXAO_VOLTOU = 'conexao-voltou'
 export const LANCAR_LOTE_PAPEL = 'lancar-lote-papel'
 // #1241: no modo API o EasyStok aplicou o lote; a tela só fecha a pendência, sem mensagem.
 export const LOTE_PAPEL_LANCADO_API = 'lote-papel-lancado-api'
+export const LOTE_PAPEL_PARCIAL_API = 'lote-papel-parcial-api'
 // #1241: alertas de produto vendido sem saldo lidos do EasyStok (S22).
 export const ALERTAS_DE_ESTOQUE_DA_API = 'alertas-de-estoque-da-api'
-
-// Frente Simulação (rodada 10, pedido do dono 25/09/2026 23h42): o cliente
-// simulado reage às ações da Thatiane, não só manda falas por tempo fixo.
-// Uma ação só, genérica (mensagem "in" ou "out" do próprio cliente/casa,
-// formato às vezes especial para a avaliação de um toque), despachada por
-// `aplicacao/useReacaoClienteSimulado.js` e resolvida em
-// `aplicacao/casos/simulacao.js` (dona: frente 79).
-export const SIMULAR_EVENTO_CLIENTE = 'simular-evento-cliente'
 
 // Rodada 13 · Produção e cardápio (issue #43, UC-08, UC-09, RN-44 a RN-51):
 // registrar o dia de produção em lote e ajustar a contagem física com
 // motivo. Ver `dominio/producao.js` e `casos/producao.js`.
 export const PRODUCAO_REGISTRAR_LOTE = 'producao-registrar-lote'
 export const PRODUCAO_AJUSTAR_CONTAGEM = 'producao-ajustar-contagem'
-
-// `conversa.respostaPendente` e sai uma de cada vez por esta ação, despachada
-// (Assumir, ela escrevendo), a fila some em vez de sair.
 
 // Rodada 13 · configuração das janelas de entrega pela Thati (issue #42,
 // registro 104). Casos em `aplicacao/casos/janelas.js`, ações em
@@ -279,5 +262,6 @@ export const VINCULO_CLIENTE_DA_API = 'vinculo-cliente-da-api'
 export const RENOMEAR_LEAD_API = 'renomear-lead-api'
 // #1430: nome e contato que o visitante do chat do site informou, até a dona confirmar o cadastro.
 export const CONTATO_INFORMADO_API = 'contato-informado-api'
+// #1441: respostas prontas como o EasyStok devolveu (S42).
 export const RESPOSTAS_DA_API = 'respostas-da-api'
 export const EDITAR_REGRA_FIDELIDADE = 'editar-regra-fidelidade'

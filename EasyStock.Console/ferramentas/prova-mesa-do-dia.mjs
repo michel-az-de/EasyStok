@@ -1,5 +1,5 @@
 // #3435: Mesa do dia no Início. Radar da casa (pedidos abertos de dias anteriores, com a data de corte no dia da
-// loja) e Assistente da casa (pergunta só no clique, com um retrato de contagens e nunca dado de cliente).
+// loja).
 // Domínio em Node, primeira vista renderizada (HTML estático, como a prova-premium-hall) e console real com a API
 // interceptada por context.route. PLAYWRIGHT_MODULE aponta o Playwright; CONSOLE_URL aponta o Vite em modo API.
 //   node ferramentas/rodar-provas.mjs mesa-do-dia
@@ -36,8 +36,7 @@ registerHooks({
 })
 
 const {
-  STATUS_ABERTOS, SUGESTOES_DA_CASA, LIMITE_PERGUNTA_DA_CASA, LIMITE_PEDIDO_DA_CASA,
-  consultaDePedidosParados, itensDoRadar, mensagemDaIa, ontemNaLoja, perguntaDaCasa, retratoDoDia,
+  STATUS_ABERTOS, consultaDePedidosParados, itensDoRadar, ontemNaLoja,
 } = await import('../src/dominio/radarDoHall.js')
 const { indicadoresDoHall } = await import('../src/dominio/pulsoDoHall.js')
 
@@ -115,70 +114,6 @@ const TELEFONE = '+5511987654321'
   for (const status of STATUS_ABERTOS) assert.notEqual(rotuloDaSituacao(status), 'Em aberto', status)
   console.log('ok domínio: o link do radar abre Pedidos no mesmo recorte (status e entregaAte iguais, sem outro filtro)')
 }
-{
-  // #3457 (nit da #3443): o retrato diz o estado do caixa e não chama leitura parcial de número fechado.
-  const caixa = (dados) => indicadoresDoHall({ financeiro: { estado: 'ok', dados: { saldoEsperado: 300, saldoInicial: 300, linhasExtras: [], ...dados } } }, ['financeiro'])
-  assert.match(retratoDoDia(caixa({ aberto: true, fechado: false }), null, 0), /Dinheiro na gaveta: [^\n]*\. Dinheiro na gaveta agora\./)
-  assert.match(retratoDoDia(caixa({ aberto: true, fechado: true }), null, 0), /Dinheiro na gaveta: [^\n]*\. Caixa fechado hoje\./)
-  assert.match(retratoDoDia(caixa({ aberto: false, fechado: false }), null, 0), /Dinheiro na gaveta: [^\n]*\. Caixa do dia ainda não aberto\./)
-  assert.match(retratoDoDia(caixa({ aberto: true, fechado: false, esquecidoAberto: true }), null, 0), /Dinheiro na gaveta: [^\n]*\. Caixa de outro dia ainda aberto\./)
-  assert.match(retratoDoDia(indicadoresDoHall({ financeiro: { estado: 'erro', erro: 'x' } }, ['financeiro']), null, 0), /Dinheiro na gaveta: sem leitura agora\.$/m)
-  const pedidos = (parcial, itens) => indicadoresDoHall({ pedidos: { estado: 'ok', dados: { parcial, itens } } }, ['entregas'])
-  assert.match(retratoDoDia(pedidos(true, [{ id: 'p', status: 'pronto' }]), null, 0), /Pedidos prontos para sair: pelo menos 1 \(leitura parcial\)\./)
-  assert.match(retratoDoDia(pedidos(true, []), null, 0), /Pedidos prontos para sair: sem leitura completa agora\./)
-  assert.match(retratoDoDia(pedidos(false, []), null, 0), /Pedidos prontos para sair: 0\./)
-  console.log('ok domínio: retrato com os 4 estados do caixa e leitura parcial marcada')
-}
-{
-  // Fontes com nome e telefone de cliente: o retrato leva só contagens.
-  const fontes = {
-    atendimento: { estado: 'ok', dados: { parcial: false, itens: [
-      { id: 'c1', situacao: 'Assumida', aguardaResposta: true, clienteNome: NOME, telefone: TELEFONE },
-      { id: 'c2', situacao: 'Automatica', aguardaResposta: true, clienteNome: 'Outra Pessoa' },
-    ] } },
-    pedidos: { estado: 'ok', dados: { parcial: false, itens: [{ id: 'p1', status: 'aguardando', clienteNome: NOME, clienteTelefone: TELEFONE }, { id: 'p2', status: 'pronto' }] } },
-    financeiro: { estado: 'erro', erro: 'falhou' },
-  }
-  const indicadores = indicadoresDoHall(fontes, ['atendimento', 'cozinha', 'entregas', 'financeiro'])
-  const radar = itensDoRadar({ parados: { estado: 'ok', dados: { total: 4, maisAntigoEm: '2026-11-25T13:00:00Z', clienteNome: NOME, clienteTelefone: TELEFONE } } })
-  const retrato = retratoDoDia(indicadores, radar, Date.parse('2026-11-29T01:00:00Z'))
-  assert.doesNotMatch(retrato, /Maria|Souza|Outra Pessoa|98765|5511|c1|p1/)
-  assert.match(retrato, /28\/11\/2026/)
-  assert.match(retrato, /Pedidos abertos de dias anteriores: 4\./)
-  assert.match(retrato, /Dinheiro na gaveta: sem leitura agora\./)
-  assert.match(retrato, /Pedidos prontos para sair: 1\./)
-  assert.doesNotMatch(retratoDoDia(indicadores, null, Date.now()), /dias anteriores/, 'sem acesso ao radar, o retrato não fala dele')
-  assert.match(retratoDoDia([], { estado: 'falhou', itens: [] }, Date.now()), /dias anteriores: sem leitura agora/)
-
-  const pergunta = perguntaDaCasa('  O que faço primeiro?  ', retrato)
-  assert.ok(pergunta.startsWith('Retrato da loja agora (somente leitura):\n'))
-  assert.ok(pergunta.endsWith('\n\nPedido da dona: O que faço primeiro?'))
-  // Teto do backend (2000): o pedido da dona fica inteiro (até 400) e o retrato é que encurta.
-  const longo = 'x'.repeat(LIMITE_PEDIDO_DA_CASA + 50)
-  const cheia = perguntaDaCasa(longo, 'linha de retrato\n'.repeat(400))
-  assert.ok(cheia.length <= LIMITE_PERGUNTA_DA_CASA, `${cheia.length} caracteres`)
-  assert.equal(LIMITE_PERGUNTA_DA_CASA, 2000)
-  assert.ok(cheia.endsWith(`Pedido da dona: ${'x'.repeat(LIMITE_PEDIDO_DA_CASA)}`))
-  assert.equal(perguntaDaCasa('   ', retrato), null, 'pedido vazio não vira pergunta')
-  console.log('ok domínio: retrato só com contagens e pergunta até 2000 caracteres')
-}
-{
-  const indisponivel = mensagemDaIa({ status: 503, message: 'Assistente indisponível: configure Anthropic:Enabled=true e Anthropic:ApiKey no servidor.' })
-  assert.doesNotMatch(indisponivel, /Anthropic|ApiKey|Enabled/)
-  assert.match(indisponivel, /cota do mês/)
-  assert.match(mensagemDaIa({ status: 429 }), /Espere um minuto/)
-  assert.match(mensagemDaIa({ status: 0, code: 'SEM_CONEXAO' }, { demorou: true }), /demorou/)
-  assert.equal(mensagemDaIa({ status: 400, message: 'A pergunta não pode passar de 2000 caracteres.' }), 'A pergunta não pode passar de 2000 caracteres.')
-  assert.equal(mensagemDaIa({ status: 500, message: 'NullReferenceException at AssistenteDonaUseCase' }), 'A IA não respondeu. Tente de novo.')
-  assert.equal(mensagemDaIa({ status: 404, message: 'Cannot POST /api/atendimento/assistente' }), 'A IA não respondeu. Tente de novo.')
-  assert.equal(mensagemDaIa({ status: 0, code: 'SEM_CONEXAO', message: 'Sem conexão com o EasyStok.' }), 'Sem conexão com o EasyStok.')
-  assert.equal(mensagemDaIa({ status: 401, code: 'CONTA_REVALIDADA', message: 'Sua conta foi reconectada. Tente essa ação novamente.' }), 'Sua conta foi reconectada. Tente essa ação novamente.')
-  assert.equal(mensagemDaIa(new Error('O Assistente não respondeu. Tente de novo.')), 'A IA não respondeu. Tente de novo.', 'erro sem status vira a frase da casa')
-  assert.equal(mensagemDaIa(new TypeError('x.texto is undefined')), 'A IA não respondeu. Tente de novo.')
-  assert.deepEqual(SUGESTOES_DA_CASA.map((s) => s.rotulo), ['Resuma meu dia', 'O que faço primeiro?', 'Convite para quem sumiu'])
-  for (const s of SUGESTOES_DA_CASA) assert.ok(s.pedido.length <= LIMITE_PEDIDO_DA_CASA)
-  console.log('ok domínio: erros legíveis (503 sem chave ou cota, 429) e as 3 sugestões')
-}
 
 // --- Primeira vista renderizada -----------------------------------------------------------------------------------
 {
@@ -189,15 +124,15 @@ const TELEFONE = '+5511987654321'
   const { ContextoAcessoModulos } = await import('../src/aplicacao/acessoModulos.jsx')
   globalThis.document ??= { documentElement: { dataset: { theme: 'light' } } }
   const fontes = { parados: { estado: 'ok', dados: { total: 4, maisAntigoEm: '2026-11-25T13:00:00Z' } } }
-  const mesa = renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: true, assistente: true, movimentos: true, aoTentarDeNovo: () => {} }))
+  const mesa = renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: true, movimentos: true, aoTentarDeNovo: () => {} }))
   const controles = (mesa.match(/<(a|button|input|summary|select|textarea)[\s>]/g) ?? []).length
   assert.ok(controles <= 3, `${controles} controles na primeira vista da Mesa (teto 3)`)
   assert.equal(controles, 1, 'só o link do radar (a Mesa não tem mais assistente)')
   assert.match(mesa, /<a [^>]*href="#\/m\/cadastros\/pedidos\/abertos-de-dias-anteriores"/)
   assert.match(mesa, /4<\/strong> pedidos abertos de dias anteriores/)
   assert.doesNotMatch(mesa, /Atualizado às|Peça algo à casa/)
-  assert.equal(renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: false, assistente: false })), '', 'sem sinal de pedidos, a Mesa some')
-  const semRadar = renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: false, assistente: true }))
+  assert.equal(renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: false })), '', 'sem sinal de pedidos, a Mesa some')
+  const semRadar = renderToStaticMarkup(h(MesaDoDia, { fontes, idsDoPulso: [], verPedidos: false }))
   assert.doesNotMatch(semRadar, /merece atenção|cadastros\/pedidos/)
   const demonstracao = renderToStaticMarkup(h(ContextoAcessoModulos.Provider, { value: { permite: () => true, acoes: { verPedidos: true }, aoSair: () => {} } },
     h(HallDeModulos, { fonteApi: false, sessao: null, agora: Date.parse('2026-10-14T18:00:00Z') })))
@@ -226,7 +161,7 @@ let ultimaPagina
 
 async function abrir({ largura = 1440, altura = 900, tema = 'light', acoes = { verPedidos: true } } = {}) {
   const context = await browser.newContext({ viewport: { width: largura, height: altura }, colorScheme: tema, reducedMotion: 'no-preference' })
-  const estado = { pedidos: 'sinais', assistente: 'ok', soltar: null, chamadas: [], escritas: [] }
+  const estado = { pedidos: 'sinais', chamadas: [], escritas: [] }
   await context.addInitScript(({ empresa, usuario }) => {
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000, empresa: { id: empresa }, usuario: { id: usuario, nome: 'Dona da casa' } }))
   }, { empresa, usuario })
@@ -239,11 +174,7 @@ async function abrir({ largura = 1440, altura = 900, tema = 'light', acoes = { v
     const ok = (data) => route.fulfill({ json: { data } })
     if (metodo !== 'GET') {
       estado.escritas.push({ path: url.pathname, corpo: request.postDataJSON() })
-      assert.equal(url.pathname, '/api/atendimento/assistente', `escrita fora do Assistente: ${metodo} ${url.pathname}`)
-      if (estado.assistente === 'lento') await new Promise((resolve) => { estado.soltar = resolve })
-      if (estado.assistente === '429') return route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMIT', message: 'Too Many Requests' } } }).catch(() => {})
-      if (estado.assistente === '503') return route.fulfill({ status: 503, json: { error: { code: 'ASSISTENTE_INDISPONIVEL', message: 'Assistente indisponível: configure Anthropic:Enabled=true e Anthropic:ApiKey no servidor.' } } }).catch(() => {})
-      return ok({ resposta: RESPOSTA, acoes: [] }).catch(() => {})
+      assert.fail(`escrita inesperada na Mesa do dia: ${metodo} ${url.pathname}`)
     }
     if (url.pathname === '/api/auth/me/modulos') return route.fulfill({ json: { data: { modulos: catalogo.map((id) => ({ id, liberado: true })), acoes } } })
     if (url.pathname === '/api/pedidos') {
@@ -309,8 +240,6 @@ try {
     })
     const noInicio = nomesNoInicio.length
     assert.ok(noInicio <= 20, `${noInicio} controles no Início com o radar aceso (teto 20): ${nomesNoInicio.join(' | ')}`)
-    // #3457: a vaga do link veio do botão Respostas automáticas do rodapé, que repetia o item do trilho.
-    assert.equal(nomesNoInicio.filter((nome) => nome.startsWith('Respostas automáticas')).length, 0, 'o rodapé do Início não repete o trilho')
     assert.equal(await page.getByText(/Atualizado às/).count(), 0)
     assert.equal(estado.escritas.length, 0, 'a Mesa não escreve nada')
     assert.ok(await semRolagemLateral(page))
@@ -495,7 +424,7 @@ try {
       await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 60_000 })
       await page.waitForTimeout(1_500)
       assert.equal(await page.getByRole('region', { name: 'Mesa do dia' }).count(), 0, 'a Mesa não existe na demonstração')
-      assert.deepEqual(chamadas.filter((c) => c === '/api/pedidos' || c === '/api/atendimento/assistente'), [], 'nenhuma leitura nem pergunta nova na demonstração')
+      assert.deepEqual(chamadas.filter((c) => c === '/api/pedidos'), [], 'nenhuma leitura nova na demonstração')
       await context.close()
       console.log(`ok navegador: demonstração sem Mesa e sem chamada nova (${chamadas.length} chamadas /api no total)`)
     } finally { await demo.close() }

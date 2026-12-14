@@ -1,5 +1,6 @@
 // Motivo da passagem para a equipe na fala do balcão (#1761). O EasyStok grava o motivo como o
-// "escalado para a dona: ". A atendente lia "LLM" e "escalado" no cartão, na faixa e na conversa.
+// sistema escreve e a nota interna com o prefixo
+// "escalado para a dona: ". A atendente lia "escalado" no cartão, na faixa e na conversa.
 // Puro: recebe o texto gravado, devolve o que a tela mostra.
 
 import { dataHora } from './formato'
@@ -16,11 +17,6 @@ export function motivoDeEscalada(motivo) {
 // ele, o chip cortava a frase em 28 letras ("Contato encaminhado à…"). A frase inteira continua na
 // barra da conversa. `ferramentas/prova-2543-chip-do-motivo.mjs` confere cada trecho no C#.
 const ROTULOS_CURTOS = [
-  [/^(contato )?encaminhado à responsável/i, 'Com a responsável'],
-  [/^contato da equipe/i, 'Contato da equipe'],
-  [/^cliente avaliou o pedido como negativo/i, 'Avaliação negativa'],
-  [/^botão de avaliação/i, 'Avaliação a conferir'],
-  [/^cliente confirmou o endereço/i, 'Endereço não gravado'],
   [FRASES_DA_API.AJUDA_PELA_COMANDA, () => ROTULOS.CHIP_AJUDA_NO_PEDIDO],
   [/^conversa reaberta/i, 'Conversa reaberta'],
   [/^telefone do formulário do site já tem cadastro/i, 'Conferir cadastro'],

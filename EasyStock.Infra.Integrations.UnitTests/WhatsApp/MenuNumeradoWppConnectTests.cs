@@ -36,7 +36,7 @@ public class MenuNumeradoWppConnectTests
     }
 
     /// <summary>
-    /// #2515 (revisão): o menu vale para a resposta seguinte. Se o cliente fala outra coisa, o agente segue a conversa,
+    /// #2515 (revisão): o menu vale para a resposta seguinte. Se o cliente fala outra coisa, a conversa segue,
     /// e um "2" de outra pergunta ("quantas?") não vira a escolha de uma janela antiga.
     /// </summary>
     [Fact]

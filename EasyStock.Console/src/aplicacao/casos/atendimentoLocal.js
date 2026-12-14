@@ -8,7 +8,8 @@ import * as acao from '../acoes'
 import { comMensagem, mapear } from '../reducer/auxiliares'
 import { ATENDENTE } from '../reducer/estadoInicial'
 
-// assumir e devolver, ocorrência e bloqueio feitos só no navegador. No modo API o EasyStok é a fonte.
+// SÓ DA DEMONSTRAÇÃO (carregado por `src/demonstracao/`, fora do build de produção): nota,
+// assumir, ocorrência e bloqueio feitos só no navegador. No modo API o EasyStok é a fonte.
 
 export const casosAtendimentoLocal = {
   [acao.SALVAR_NOTA]: (estado, { id, texto, agora, notaId }) =>
@@ -44,7 +45,7 @@ export const casosAtendimentoLocal = {
     }))
   },
 
-  // (RN-04). Aviso de esteira continua saindo, que é a RN-05.
+  // Assumir é um toque: a conversa fica com ela (RN-04). Aviso de esteira continua saindo, que é a RN-05.
   [acao.ASSUMIR_ATENDIMENTO]: (estado, { id }) => ({
     ...mapear(estado, id, (c) => ({
       ...c,
@@ -56,7 +57,7 @@ export const casosAtendimentoLocal = {
   }),
 
   // RN-14: bloquear é do cadastro, não da conversa. Toda conversa do mesmo
-  // desligado. Rodada 5 (seção 2, passo zero): o alvo é `cadastroId`, não
+  // cadastro, em qualquer canal, fica bloqueada junto. Rodada 5 (seção 2, passo zero): o alvo é `cadastroId`, não
   // mais `nome` (renomear na edição em linha não pode quebrar o bloqueio).
   [acao.BLOQUEAR_CLIENTE]: (estado, { cadastroId, motivo, em, por, agora, mensagemId }) => {
     const alvos = conversasDoCadastro(estado.conversas, cadastroId)
@@ -78,7 +79,6 @@ export const casosAtendimentoLocal = {
     }
   },
 
-  // um cadastro que já deu problema é ela, num segundo gesto.
   [acao.DESBLOQUEAR_CLIENTE]: (estado, { cadastroId, por, agora, mensagemId }) => {
     const alvos = conversasDoCadastro(estado.conversas, cadastroId)
     if (alvos.length === 0) return estado

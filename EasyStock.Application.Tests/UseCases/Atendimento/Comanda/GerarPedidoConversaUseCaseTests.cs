@@ -270,7 +270,6 @@ public class GerarPedidoConversaUseCaseTests
 
         var resultado = await c.UseCase.ExecuteAsync(c.Input());
 
-        resultado.ResumoNaFila.Should().BeFalse("sem atendimento automático, nada de aviso ao cliente pela fila");
         resultado.EnviadoAoCliente.Should().BeFalse();
         c.Fila.Should().BeEmpty();
         c.Mensagens.Should().ContainSingle().Which.Status.Should().Be(StatusMensagem.Falhou, "o aviso fora da janela fica como falha para a atendente");
@@ -285,7 +284,6 @@ public class GerarPedidoConversaUseCaseTests
         var resultado = await c.UseCase.ExecuteAsync(c.Input());
 
         resultado.EnviadoAoCliente.Should().BeTrue();
-        resultado.ResumoNaFila.Should().BeFalse();
         c.Fila.Should().BeEmpty();
     }
 
@@ -308,7 +306,6 @@ public class GerarPedidoConversaUseCaseTests
 
         var resultado = await c.UseCase.ExecuteAsync(c.Input());
 
-        resultado.ResumoNaFila.Should().BeFalse();
         resultado.EnviadoAoCliente.Should().BeFalse();
         c.Fila.Should().BeEmpty();
         c.Mensagens.Should().ContainSingle().Which.Status.Should().Be(StatusMensagem.Falhou);

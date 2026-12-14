@@ -66,7 +66,7 @@ await confere('1. demonstração: o relógio do protótipo segue instante fixo +
 // --- Item 2: status da mensagem ---------------------------------------------
 const resumo = (extra = {}) => ({
   id: 'conv-1', canal: 'WhatsApp', contatoIdExterno: '5511999990000', contatoNome: 'Maria',
-  clienteId: null, situacao: 'Automatica', naoLidas: 0, ultimaMensagemEm: '2026-09-30T11:58:00',
+  clienteId: null, situacao: 'Assumida', naoLidas: 0, ultimaMensagemEm: '2026-09-30T11:58:00',
   ultimaMensagemTexto: 'oi', pedidoEmAndamentoId: null, assumidaPorUsuarioId: null, dentroDaJanela: true,
   ...extra,
 })
@@ -121,7 +121,7 @@ await confere('3. outro atendente assumiu: o texto não diz que foi você', () =
   assert.equal(modo.rotulo, 'Outro atendente respondendo')
 })
 
-await confere('3. o automático escalou com motivo: "Passou para você" e o selo com o motivo', () => {
+await confere('3. passou para a equipe com motivo: "Passou para você" e o selo com o motivo', () => {
   const { conversa, pausa } = sincronizada(resumo({
     situacao: 'Assumida', assumidaPorUsuarioId: null, motivoEscalada: 'Cliente perguntou sobre glúten',
   }))
@@ -138,11 +138,6 @@ await confere('3. escalada sem `motivoEscalada` (API anterior à F08) usa o moti
   const { conversa, pausa } = sincronizada(resumo({ situacao: 'Assumida', assumidaPorUsuarioId: null }))
   assert.equal(modoDoAtendimento(conversa, pausa).chave, MODOS.COM_VOCE)
   assert.equal(motivoDePrecisar(conversa, T0, pausa).texto, MOTIVO_PADRAO)
-})
-
-await confere('3. conversa automática segue com o automático ligado', () => {
-  const { conversa, pausa } = sincronizada(resumo())
-  assert.equal(modoDoAtendimento(conversa, pausa).chave, MODOS.LIGADO)
 })
 
 // --- Item 5: meio da cobrança -----------------------------------------------

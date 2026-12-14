@@ -17,6 +17,7 @@ export const PASSOS_PAPEL = ['preparo', 'embalado', 'entrega', 'entregue']
 // (UC-04 E1, "em qualquer passo depois do 2"): pago ou além, ainda não
 // encerrado. Vira `conexao.pedidosAbertos` e é ESSA lista, não o estado
 // atual, que decide quem entra no lote — um pedido só pago DEPOIS da queda
+// nunca teve canhoto impresso pela fila automática (RN-27 exige o app rodando
 // pra detectar o pagamento), então não é candidato a papel.
 export function pedidosAbertosParaPapel(conversas) {
   return conversas

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace EasyStock.Application.Tests.UseCases.Atendimento.Inbox;
 
 /// <summary>
-/// #1353: "Enviar cardápio" do console pede à API o mesmo link da loja que o agente usa (S48),
+/// #1353: "Enviar cardápio" do console pede à API o mesmo link da loja (S48),
 /// em vez de montar um link para a tela do próprio console.
 /// </summary>
 public class GerarLinkCardapioConversaUseCaseTests

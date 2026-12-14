@@ -25,6 +25,7 @@ export const moeda = (v) => {
 const REAIS_CHEIOS = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 export const moedaCheia = (v) => (v == null || Math.abs(v) < 1 ? moeda(v) : REAIS_CHEIOS.format(v))
 
+// #2853: custo do Assistente, que o provedor cobra em dólar ("US$ 1,23"). Só para esse custo; o resto é real.
 const DOLARES = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' })
 export const dolar = (v) => (v == null ? 'Sem valor' : DOLARES.format(v))
 
@@ -89,6 +90,9 @@ export const inicioDoDiaNoFuso = (ms) => noDiaDaLojaAs(ms)
 export const diasDeCalendarioEntre = (de, ate) => Math.round((inicioDoDiaNoFuso(ate) - inicioDoDiaNoFuso(de)) / 86400000)
 
 // "2026-09-30" do dia da loja, não do UTC (depois das 21 h o UTC já é amanhã).
+// Só os dígitos de um texto (telefone, CEP, CPF); nulo vira ''. Uma cópia só (#3767).
+export const soDigitos = (valor) => String(valor ?? '').replace(/\D/g, '')
+
 export const dataIsoNoFuso = (ms) => {
   const { ano, mes, dia } = partesNoFuso(ms)
   return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
@@ -98,6 +102,7 @@ export const somarDiasIso = (data, quantidade) =>
   new Date(new Date(`${data}T12:00:00Z`).getTime() + quantidade * 86400000).toISOString().slice(0, 10)
 
 // Hora em mono sem dois-pontos ("12h30"), para o contexto do cartão do Balcão
+// (seção 1, rodada 5) e o sininho. Mesma conta de `horaComH` em dominio/lembrete.js,
 // exportada aqui porque os dois passam a precisar dela.
 export const horaMono = (ms) => {
   const { horas, minutos } = partesNoFuso(ms)

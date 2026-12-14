@@ -20,6 +20,15 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
             b.HasOne(x => x.Empresa).WithMany().HasForeignKey(x => x.EmpresaId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne(x => x.Loja).WithMany().HasForeignKey(x => x.LojaId).OnDelete(DeleteBehavior.SetNull);
 
+            // O unico parcial nao serve a busca por empresa (so cobre referencia do aparelho): mantem o indice da FK.
+            b.HasIndex(x => x.EmpresaId);
+            // #3764 (banco-modelo-3): o lancamento do aparelho ("mobile:<id>") entra uma vez por empresa. Parcial: so a
+            // referencia do aparelho (as digitadas repetem) e so o movimento ativo (o estornado libera a referencia).
+            b.HasIndex(x => new { x.EmpresaId, x.Referencia })
+                .IsUnique()
+                .HasDatabaseName("ix_movimentos_caixa_referencia_mobile_unica")
+                .HasFilter("\"Referencia\" LIKE 'mobile:%' AND \"EstornadoEm\" IS NULL");
+
             // Ignore prop derivada
             b.Ignore(x => x.Ativo);
             b.Ignore(x => x.SinalNoCaixa);
