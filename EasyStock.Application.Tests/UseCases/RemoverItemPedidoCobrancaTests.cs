@@ -89,7 +89,7 @@ public class RemoverItemPedidoCobrancaTests
     }
 
     [Fact]
-    public async Task Remover_item_poupa_o_pix_direto_pendente_como_a_comanda()
+    public async Task Remover_item_cancela_o_pix_direto_pendente_que_ficou_com_o_valor_velho()
     {
         var recebedor = RecebedorPix.Criar(ChavePix.Criar(TipoChavePix.Email, "loja@exemplo.com"), "Casa de Doces", "Sao Paulo");
         var pix = CobrancaPedido.CriarPixDireto(_empresaId, _pedido.Id, 100m, recebedor, DateTime.UtcNow);
@@ -98,7 +98,7 @@ public class RemoverItemPedidoCobrancaTests
 
         await UseCase().ExecuteAsync(new RemoverItemPedidoCommand(_empresaId, _pedido.Id, _bebida.Id));
 
-        pix.EstaPendente.Should().BeTrue("o combinado de Pix na chave da loja segue; a cobranca nova reaproveita ou regera o codigo");
+        pix.EstaPendente.Should().BeFalse("o Pix de R$ 100 ficou maior que o total novo de R$ 60: o cliente gera outro com o valor certo");
         await _cobrancas.DidNotReceive().AddAsync(Arg.Any<CobrancaPedido>(), Arg.Any<CancellationToken>());
     }
 

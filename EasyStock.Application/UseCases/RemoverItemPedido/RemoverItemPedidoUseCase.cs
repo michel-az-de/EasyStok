@@ -97,7 +97,10 @@ public class RemoverItemPedidoUseCase(
             }
             // Pedido sem pagamento (guarda acima): o saldo e o total novo. Combinado para pagar na entrega, a cobranca
             // pendente continua, com o valor certo (o canhoto depende dela para mostrar "nao pago").
-            if (naEntrega || pedido.Total.Valor <= 0m) pixDireto?.Cancelar(GerarCobrancaPedidoUseCase.MotivoValorAlterado, agora);
+            // O Pix na chave da loja com o valor velho deixaria o cliente pagar a mais: cancela quando o valor mudou (o cliente
+            // gera outro com o saldo novo). Se o valor ainda confere, segue pendente.
+            if (pixDireto is not null && (naEntrega || pedido.Total.Valor <= 0m || pixDireto.Valor != pedido.Total.Valor))
+                pixDireto.Cancelar(GerarCobrancaPedidoUseCase.MotivoValorAlterado, agora);
             if (naEntrega && pedido.Total.Valor > 0m)
                 await cobrancas.AddAsync(CobrancaPedido.CriarNaEntrega(cmd.EmpresaId, pedido.Id, pedido.Total.Valor, agora), ct);
         }
