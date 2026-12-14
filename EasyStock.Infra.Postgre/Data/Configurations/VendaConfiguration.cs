@@ -11,6 +11,7 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
             builder.Property(v => v.Canal).HasConversion<string>().IsRequired().HasMaxLength(50);
             builder.Property(v => v.Natureza).HasConversion<string>().IsRequired().HasMaxLength(50);
             builder.Property(v => v.NumeroNotaFiscal).HasMaxLength(80);
+            builder.Property(v => v.CanceladaEm);
             builder.Property(v => v.ValorTotal)
                 .HasConversion(d => d.Valor, value => Dinheiro.FromDecimal(value))
                 .HasColumnType("decimal(18,2)");
