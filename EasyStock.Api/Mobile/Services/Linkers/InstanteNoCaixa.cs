@@ -11,8 +11,21 @@ namespace EasyStock.Api.Mobile.Services.Linkers;
 /// </summary>
 internal static class InstanteNoCaixa
 {
-    public static async Task<DateTime> DoRegistroAsync(EasyStockDbContext db, Guid empresaId, DateTime instanteUtc, Guid? lojaId) =>
-        await DiaFechadoAsync(db, empresaId, instanteUtc, lojaId) ? DateTime.UtcNow : instanteUtc;
+    /// <summary>#3776: tolerância de relógio adiantado do aparelho; passou disso, o instante vale o agora do servidor.</summary>
+    public static readonly TimeSpan Tolerancia = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// #3776 (mobile-sync-7): o aparelho trabalha offline, então a hora dele é a do fato quando o envio atrasa e se mantém;
+    /// só o futuro (relógio adiantado) é recusado, com o agora do servidor como teto.
+    /// </summary>
+    public static DateTime Saneado(DateTime instanteUtc, DateTime agoraUtc) =>
+        instanteUtc > agoraUtc + Tolerancia ? agoraUtc : instanteUtc;
+
+    public static async Task<DateTime> DoRegistroAsync(EasyStockDbContext db, Guid empresaId, DateTime instanteUtc, Guid? lojaId)
+    {
+        var instante = Saneado(instanteUtc, DateTime.UtcNow);
+        return await DiaFechadoAsync(db, empresaId, instante, lojaId) ? DateTime.UtcNow : instante;
+    }
 
     /// <summary>O dia operacional (Brasília) deste instante já tem fechamento da loja ou da empresa (#1598).</summary>
     public static Task<bool> DiaFechadoAsync(EasyStockDbContext db, Guid empresaId, DateTime instanteUtc, Guid? lojaId)

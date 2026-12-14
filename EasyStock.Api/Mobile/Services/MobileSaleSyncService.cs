@@ -148,7 +148,8 @@ public class MobileSaleSyncService(
                 // #1630-1: a mesma forma que o PedidoPagamento do pedido recebe (OrderLinker, #1493).
                 formaPagamentoPrincipal: FormaPagamentoMobile.ParaErp(order.Metodo));
             venda.LojaId = order.LojaId;
-            _db.Add(venda);
+            // #3776 (pwa-mobile-7): nada vai ao contexto antes do fim; falha no meio nao deixa Venda sem itens para o SaveChanges do lote.
+            var novos = new List<object> { venda };
 
             // Pra criar ItemVenda precisa de ItemEstoqueId. Localiza por Produto+Loja.
             // Se não tem ItemEstoque, item vai pro log e segue (sem item, sem ERP stock match).
@@ -160,6 +161,7 @@ public class MobileSaleSyncService(
                     .Where(ie => ie.EmpresaId == order.EmpresaId &&
                                  ie.ProdutoId == produtoId &&
                                  (ie.LojaId == null || ie.LojaId == order.LojaId))
+                    .OrderBy(ie => ie.LojaId == null).ThenBy(ie => ie.Id) // #3776: lote da loja primeiro, depois o menor Id
                     .FirstOrDefaultAsync(ct);
 
                 if (itemEstoque == null)
@@ -201,7 +203,7 @@ public class MobileSaleSyncService(
                         observacoes: $"Auto-criado pela Onda 3 — produto vendido (pedido mobile {order.Id}) sem entrada previa de estoque",
                         criadoEm: DateTime.UtcNow);
                     if (order.LojaId.HasValue) novoItem.LojaId = order.LojaId;
-                    _db.Add(novoItem);
+                    novos.Add(novoItem);
                     itemEstoque = novoItem;
                     _log.LogInformation(
                         "Onda 3: ItemEstoque auto-criado (qtd=0) pra produto {ErpId} (mobile {MobileId}) loja {LojaId} pedido {OrderId}",
@@ -222,9 +224,10 @@ public class MobileSaleSyncService(
                     CriadoEm = DateTime.UtcNow
                 };
                 venda.AdicionarItem(itemVenda);
-                _db.Add(itemVenda);
+                novos.Add(itemVenda);
             }
 
+            _db.AddRange(novos);
             order.ErpVendaId = vendaId;
 
             // F9-D: auditoria — registra criacao da Venda em venda_alteracoes.
