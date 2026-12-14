@@ -114,7 +114,7 @@ try {
   await page.getByRole('button', { name: 'Conferir cadastro', exact: true }).click()
   const editor = page.getByRole('dialog').last()
   await editor.getByText('Usa até 20 mensagens recentes recebidas com texto nesta conversa para sugerir nome, telefone e e-mail.', { exact: true }).waitFor()
-  const inferencia = page.waitForResponse(r => r.url().endsWith('/assistente/cadastro') && r.request().method() === 'POST')
+  const inferencia = page.waitForResponse(r => r.url().endsWith('/ia/cadastro') && r.request().method() === 'POST')
   await editor.getByRole('button', { name: 'Consultar com IA', exact: true }).click()
   assert.equal((await inferencia).status(), 200)
   await editor.getByRole('button', { name: 'Usar este dado', exact: true }).first().waitFor()

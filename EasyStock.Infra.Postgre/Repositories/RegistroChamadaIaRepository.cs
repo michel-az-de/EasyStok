@@ -23,7 +23,7 @@ public sealed class RegistroChamadaIaRepository(IServiceScopeFactory escopos) : 
 
     public async Task<UsoMensalIa> SomarMesAsync(Guid empresaId, DateTime agoraUtc, CancellationToken ct = default)
     {
-        // #3295 (R6): o mês é o de Brasília, o mesmo da cota de tokens (PortoesDoAssistente.UsadosNoMesAsync).
+        // #3295 (R6): o mês é o de Brasília.
         var (inicio, fim) = HorarioBrasil.JanelaMesUtc(HorarioBrasil.DataOperacional(agoraUtc));
         await using var escopo = escopos.CreateAsyncScope();
         var db = escopo.ServiceProvider.GetRequiredService<EasyStockDbContext>();

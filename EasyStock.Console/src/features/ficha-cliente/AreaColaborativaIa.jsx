@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AvatarAssistente } from '../../componentes/AvatarAssistente'
 import { Botao } from '../../componentes/Botao'
 import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { CampoTexto } from '../../componentes/Campo'
@@ -106,17 +105,17 @@ export function AreaColaborativaIa({ conversaId, blocosSoltos = [], ...callbacks
   const visivel = montagem?.conversaId === conversaId && montagem.identidadeSessao === identidade && montagem.contextoAssistencia === chave ? montagem : null
   const movidos = new Set(blocosSoltos)
   if (!aberta) return null
-  return <section className={css.area} aria-label="Organizar a ficha com o Assistente">
+  return <section className={css.area} aria-label="Organizar a ficha com a IA">
     <form onSubmit={organizar}>
-      <header className={css.cabecalho}><AvatarAssistente tamanho={32} decorativo /><h3>Assistente</h3>
-        <Botao type="submit" aria-label={carregando ? 'Organizando ficha' : 'Organizar com o Assistente'} data-organizar-ficha-ia={conversaId} disabled={!fonteApi || selecionada?.id !== conversaId || carregando || algumPassaDoLimite([orientacao, LIMITE_ORIENTACAO])}>{carregando ? 'Organizando…' : 'Organizar'}</Botao>
+      <header className={css.cabecalho}><h3>IA</h3>
+        <Botao type="submit" aria-label={carregando ? 'Organizando ficha' : 'Organizar com a IA'} data-organizar-ficha-ia={conversaId} disabled={!fonteApi || selecionada?.id !== conversaId || carregando || algumPassaDoLimite([orientacao, LIMITE_ORIENTACAO])}>{carregando ? 'Organizando…' : 'Organizar'}</Botao>
       </header>
       <details className={css.orientar}><summary>Orientar</summary>
         <CampoTexto rotulo="Orientação (opcional)" placeholder="Ex.: preparar a retirada de sábado" limite={LIMITE_ORIENTACAO}
           value={orientacao} disabled={carregando} onChange={(e) => setOrientacao(e.target.value)} />
       </details>
     </form>
-    {!fonteApi && <p>Conecte a loja para usar o Assistente.</p>}
+    {!fonteApi && <p>Conecte a loja para usar a IA.</p>}
     {carregando && <p role="status">Organizando a ficha…</p>}
     {erro && <p role="alert" className={css.erro}>{erro}</p>}
     {visivel && <><p className={css.data}>Proposta das {horaCurta(visivel.geradoEm)}</p><div className={css.blocos}>

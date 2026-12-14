@@ -2,7 +2,7 @@
 // Prova da #2232 (banca UX/UI do Atendimento), Tela 2: a conversa, no celular (558x684).
 // Uma verificação por achado, nomeada com o id da banca. Falha antes da mudança, passa depois.
 //
-//   A2  faixa "O automático passou para você · motivo", sem pílula com quadrado de 8 px
+//   A2  faixa "A conversa passou para você · motivo", sem pílula com quadrado de 8 px
 //   A3  uma ação primária ("Assumir conversa"); o resto no menu ⋮
 //   A4  um menu só na conversa (o do cabeçalho)
 //   A5  a conversa abre na última mensagem (também quando o painel estava escondido) e avisa "Novas mensagens"
@@ -92,10 +92,9 @@ const regra = (seletor) => {
 const EM = '2026-10-29T13:02:00.000Z'
 const mensagem = (extra) => ({ id: 'm1', dir: 'out', texto: 'oi', em: EM, status: 'entregue', ...extra })
 const balao = (extra, props = {}) => html(h(Balao, { mensagem: mensagem(extra), ...props }))
-const passagem = { motivo: 'Restrição alimentar', origem: 'agente', em: EM }
+const passagem = { motivo: 'Restrição alimentar', em: EM }
 const conversaComVoce = { id: 'c1', nome: 'Thais Regina', estado: 'Aberto', passagem, mensagens: [], pedido: null }
-const COM_ASSISTENTE = { temAssistente: true }
-const acoesDe = (conversa, pausado = false, bloqueada = false) => modo.acoesDaConversa({ conversa, pausado, bloqueada, canal: COM_ASSISTENTE })
+const acoesDe = (conversa, pausado = false, bloqueada = false) => modo.acoesDaConversa({ conversa, pausado, bloqueada })
 const barra = (conversa, pausado = false, bloqueada = false) => html(h(BarraModo, {
   conversa, pausado, bloqueada, acoes: acoesDe(conversa, pausado, bloqueada), aoAssumir() {},
 }))
@@ -105,43 +104,40 @@ const SERVIDOR = 'Resumo do seu pedido:\n- 2x Lasanha 600 g (sem cebola): R$ 76,
 const MERCADO_PAGO = 'https://link.mercadopago.com.br/casadababa/cdbcartao2026000101'
 
 // --- A2 -------------------------------------------------------------------------------------------
-await confere('A2  a faixa de transferência diz "O automático passou para você · motivo"', () => {
+await confere('A2  a faixa de transferência diz "A conversa passou para você · motivo"', () => {
   existe(transferencia, 'faixaDaTransferencia')
   const faixa = transferencia.faixaDaTransferencia(passagem)
-  assert.equal(faixa.texto, 'O automático passou para você · Restrição alimentar')
-  assert.match(faixa.longo, /não soube responder e passou para você/, 'a frase longa continua no title')
+  assert.equal(faixa.texto, 'A conversa passou para você · Restrição alimentar')
+  assert.match(faixa.longo, /A conversa passou para você.*Motivo: restrição alimentar/, 'a frase longa continua no title')
   assert.equal(transferencia.faixaDaTransferencia(null), null)
 })
 await confere('A2  a barra da conversa renderiza a faixa, sem a pílula "Passou para você"', () => {
   const marcado = barra(conversaComVoce)
-  assert.match(tira(marcado), /O automático passou para você · Restrição alimentar/)
+  assert.match(tira(marcado), /A conversa passou para você · Restrição alimentar/)
   assert.doesNotMatch(marcado, /Passou para você/)
   // #2420: sem traço lateral; o cartão tem ícone, título em negrito e o motivo embaixo.
   assert.doesNotMatch(regra('.faixaTransferencia'), /border-left:/, 'a faixa não tem traço lateral')
-  assert.match(marcado, /<strong>O automático passou para você<\/strong>/)
+  assert.match(marcado, /<strong>A conversa passou para você<\/strong>/)
 })
 
 // --- A3 e A4 --------------------------------------------------------------------------------------
-await confere('A3  uma ação primária: "Assumir conversa"; Devolver e o resto não ficam na faixa', () => {
+await confere('A3  uma ação primária: "Assumir conversa"; o resto não fica na faixa', () => {
   existe(modo, 'acoesDaConversa')
   const marcado = barra(conversaComVoce)
   assert.match(marcado, />Assumir conversa <kbd[^>]*aria-hidden="true"[^>]*>A<\/kbd></) // C10: a dica da tecla A fica no botão
   assert.equal((marcado.match(/<button/g) ?? []).length, 1, 'um botão só na faixa')
-  assert.doesNotMatch(marcado, /Devolver ao Assistente|Concluir conversa|Mais ações/)
+  assert.doesNotMatch(marcado, /Concluir conversa|Mais ações/)
   const acoes = acoesDe(conversaComVoce)
   assert.equal(acoes.assumir, true)
-  assert.equal(acoes.devolver, true)
 })
-await confere('A4  um menu só: a faixa não abre menu e o ⋮ do cabeçalho leva Devolver ao Assistente', () => {
+await confere('A4  um menu só: a faixa não abre menu; o do cabeçalho é o MenuDeAcoes', () => {
   assert.doesNotMatch(barra(conversaComVoce), /<details/)
   const painel = fonte('features/atendimento/PainelAtendimento.jsx')
   assert.doesNotMatch(painel, /<details/, 'o menu da conversa é o MenuDeAcoes, sem <details> próprio')
   assert.equal((painel.match(/<MenuDeAcoes\b/g) ?? []).length, 1, 'um menu só na conversa')
-  assert.match(painel, /acoesTela\.devolver && \{ chave: 'devolver', rotulo: 'Devolver ao Assistente'/)
-  assert.match(painel, /<ModalDevolverAssistente conversa=\{selecionada\}/)
   assert.doesNotMatch(fonte('features/atendimento/BarraModo.jsx'), /maisAcoesModo|Mais ações/)
   const bloqueada = acoesDe({ ...conversaComVoce, estado: 'Aberto' }, false, true)
-  assert.deepEqual([bloqueada.assumir, bloqueada.devolver], [false, false], 'bloqueada não oferece assumir nem devolver')
+  assert.equal(bloqueada.assumir, false, 'bloqueada não oferece assumir')
 })
 
 // --- A5 -------------------------------------------------------------------------------------------
@@ -176,7 +172,7 @@ await confere('A5  a visibilidade desce do painel até o hook e o botão "Novas 
 await confere('A6  balão com no máximo 75 %, cor própria de saída e ponta por geometria (sem raio)', () => {
   assert.match(regra('.balao'), /max-width:\s*min\(75%,/)
   assert.match(regra('.saida'), /background:\s*var\(--sucesso-pastel\)/, 'o enviado tem cor própria')
-  assert.doesNotMatch(css, /\.doAutomatico/, '#3374 (C6): a saída tem uma cor só; o selo Assistente distingue o automático')
+  assert.doesNotMatch(css, /\.doAutomatico/, '#3374 (C6): a saída tem uma cor só')
   for (const lado of ['saida', 'entrada']) {
     const ponta = regra(`.${lado}::after`)
     assert.match(ponta, /clip-path:\s*polygon\(/, `ponta do .${lado} por clip-path`)
@@ -191,7 +187,7 @@ await confere('A6  balão com no máximo 75 %, cor própria de saída e ponta po
 await confere('A7  já atende: com texto ou anexo o botão é "Enviar"; vazio, é o microfone', () => {
   const composer = fonte('features/atendimento/Composer.jsx')
   assert.match(composer, /\{temTexto \|\| anexo \|\| !acoes\.audio \? \(/)
-  // #3282: com o Assistente atendendo o botão diz que assume; o nome acessível contém o texto visível (WCAG 2.5.3).
+  // #3282: sem responsável o botão diz que assume; o nome acessível contém o texto visível (WCAG 2.5.3).
   assert.match(composer, /aria-label=\{enviaAssumindo \? 'Enviar e assumir a conversa' : 'Enviar mensagem'\}[\s\S]*?>\{enviaAssumindo \? 'Enviar e assumir' : 'Enviar'\}<\/Botao>/)
   // #2185 (R15): o microfone tem ícone e palavra ("Gravar"), na largura do Enviar; o nome acessível segue.
   assert.match(composer, /aria-label="Gravar áudio"[\s\S]*?icone="mic"[\s\S]*?>Gravar<\/Botao>/)

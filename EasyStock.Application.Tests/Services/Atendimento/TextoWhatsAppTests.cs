@@ -2,7 +2,7 @@ using EasyStock.Application.Services.Atendimento;
 
 namespace EasyStock.Application.Tests.Services.Atendimento;
 
-/// <summary>#1330: o agente não manda travessão nem meia-risca ao cliente, obedecendo ou não o prompt.</summary>
+/// <summary>#1330: o texto do modelo sai sem travessão nem meia-risca, obedecendo ou não o prompt.</summary>
 public class TextoWhatsAppTests
 {
     [Theory]

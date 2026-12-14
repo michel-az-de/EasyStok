@@ -55,11 +55,11 @@ public class ObterLinkCardapioConversaUseCaseTests
     {
         var relogio = new FakeTimeProvider(Criado + depois);
         var servico = new LinkCardapioConversaService(_links,
-            new SaudacaoAtendimento(_vitrines, new ConfigurationBuilder().Build()));
+            _vitrines, new ConfigurationBuilder().Build());
         // Sem cadastro nem pedido, o estado da comanda só lê conversa, vitrine, cardápio e relógio.
         var comanda = new ComandaClienteUseCase(_links, _conversas, null!, null!, _vitrines, _pratos,
             null!, null!, null!, null!, null!, null!, null!, null!, null!, relogio,
-            null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
+            null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
         return new ObterLinkCardapioConversaUseCase(_conversas, servico, comanda, relogio).ExecuteAsync(EmpresaId, conversaId);
     }
 

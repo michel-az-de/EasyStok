@@ -69,14 +69,14 @@ const dossie = {
   notas: [{ id: 'N1', texto: 'Alergia a camarao.', autor: 'Felipe', pedidoId: null, mensagemId: null, criadoEm: '2026-11-12T21:00:00' }],
   ultimosPedidos: [], itemFavorito: { nome: 'Lasanha', pedidos: 3 }, ultimaCompraEm: '2026-11-10T15:30:00',
   totalPedidos: 7, bloqueado: true, totalGasto: 1234.5,
-  conversasRecentes: [{ id: 'C1', canal: 'ChatSite', situacao: 'Automatica', iniciadaEm: '2026-11-12T20:00:00', ultimaMensagemEm: '2026-11-12T21:05:00' }],
+  conversasRecentes: [{ id: 'C1', canal: 'ChatSite', situacao: 'Assumida', iniciadaEm: '2026-11-12T20:00:00', ultimaMensagemEm: '2026-11-12T21:05:00' }],
 }
 const lido = relacionamentoDoDossie(dossie)
 assert.deepEqual(lido.tags, ['alergico'])
 assert.deepEqual(lido.notas.map(n => [n.id, n.texto, n.autor, n.em]), [['N1', 'Alergia a camarao.', 'Felipe', '12/11, 18:00']])
 assert.deepEqual(lido.bloqueio, { motivo: 'Pedido não pago', em: null, por: null, alcance: 'todos os canais' })
 assert.deepEqual([lido.pedidos, lido.totalGasto, lido.favorito], [7, 1234.5, 'Lasanha'])
-assert.deepEqual(lido.conversas, [{ id: 'C1', canal: 'Chat do site', estado: 'Aberto', em: '12/11, 18:05' }])
+assert.deepEqual(lido.conversas, [{ id: 'C1', canal: 'Chat do site', estado: 'Em atendimento', em: '12/11, 18:05' }])
 assert.equal(relacionamentoDoDossie({}), null)
 assert.equal(relacionamentoDoDossie({ ...dossie, bloqueado: false, conversasRecentes: undefined }).bloqueio, null)
 assert.deepEqual(relacionamentoDoDossie({ ...dossie, conversasRecentes: undefined }).conversas, [])

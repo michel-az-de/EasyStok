@@ -43,7 +43,7 @@ async function abrir(tema = 'light', largura = 1440, altura = 900, opcoes = {}) 
   const pagina = await contexto.newPage()
   await pagina.goto(`${origem}/#/m/atendimento/balcao`, { waitUntil: 'networkidle', timeout: 120_000 })
   await pagina.waitForSelector('[class*=contextoLinha]', { timeout: 30_000 })
-  // A 3ª conversa da demonstração é atendida pelo Assistente: tem "Assumir conversa" e o modal de "Enviar e assumir".
+  // A 3ª conversa da demonstração não tem responsável: tem "Assumir conversa" e o modal de "Enviar e assumir".
   await pagina.locator('[class*=contextoLinha]').nth(2).click()
   await pagina.waitForSelector('textarea[aria-label], label:has-text("Mensagem para o cliente")', { state: 'attached', timeout: 10_000 }).catch(() => {})
   await pagina.waitForTimeout(500)

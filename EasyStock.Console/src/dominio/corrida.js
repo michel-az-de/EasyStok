@@ -43,7 +43,7 @@ export const corridaEhFinal = (status) => status === 'entregue' || status === 'f
 // status do provedor em vez do toque dela.
 export const statusMoveParaEntrega = (status) => status === 'coletado'
 
-// "Entregue" fecha sozinho, com agradecimento (UC-10, E1: sem confirmação da
+// "Entregue" fecha sozinho (UC-10, E1: sem confirmação da
 // dona, marca na mão só quando ela precisar corrigir depois).
 export const statusMoveParaEntregue = (status) => status === 'entregue'
 

@@ -27,6 +27,22 @@ public class MensagemTests
         mensagem.ChaveEnvio.Should().Be(chave);
     }
 
+    [Fact]
+    public void TranscricaoSoFicaEmAudioAparadaEIgnoraVazia()
+    {
+        var audio = Mensagem.Entrada(Empresa, Conversa, Em, TipoConteudoMensagem.Audio, externoId: "wamid.a");
+        audio.RegistrarTranscricao("   ");
+        audio.Transcricao.Should().BeNull();
+        audio.RegistrarTranscricao("  quero um bolo  ");
+        audio.Transcricao.Should().Be("quero um bolo");
+        audio.RegistrarTranscricao(new string('x', Mensagem.TextoTamanhoMaximo + 50));
+        audio.Transcricao.Should().HaveLength(Mensagem.TextoTamanhoMaximo);
+
+        var texto = Mensagem.Entrada(Empresa, Conversa, Em, TipoConteudoMensagem.Texto, "oi", "wamid.t");
+        var registrar = () => texto.RegistrarTranscricao("oi");
+        registrar.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(121)]
@@ -128,7 +144,6 @@ public class MensagemTests
         msg.Texto.Should().Be("oi, tem lasanha?");
         msg.ExternoId.Should().Be("wamid.1");
         msg.EnviadaEm.Should().Be(Em);
-        msg.ProcessadaEm.Should().BeNull();
     }
 
     [Fact]
@@ -198,10 +213,8 @@ public class MensagemTests
 
         var imagem = Mensagem.Entrada(Empresa, Conversa, Em, TipoConteudoMensagem.Imagem, texto: null, externoId: "wamid.5");
         imagem.AnexarMidia("atendimento/e/c/wamid.5.jpg", "image/jpeg");
-        imagem.MarcarProcessada(Em.AddSeconds(3));
 
         imagem.MidiaChave.Should().Be("atendimento/e/c/wamid.5.jpg");
         imagem.MidiaMime.Should().Be("image/jpeg");
-        imagem.ProcessadaEm.Should().Be(Em.AddSeconds(3));
     }
 }

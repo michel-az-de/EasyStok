@@ -16,7 +16,7 @@ const pessoa = { id: 'cli-0', revisao: 1, nome: 'Ana Paula', telefone: '+5511999
 // A busca e a lista dizem Lead; o detalhe não traz `ehCliente` e conta 3 pedidos.
 const naBusca = { ...pessoa, orderCount: 3, ehCliente: false }
 const endereco = { id: 'end-1', padrao: true, logradouro: 'Rua das Flores', numero: '100', bairro: 'Pinheiros', cidade: 'São Paulo', estado: 'SP', cep: '05422010' }
-const conversa = () => ({ id: 'conv-cli-0', contatoNome: pessoa.nome, contatoIdExterno: pessoa.telefone.slice(1), clienteId: pessoa.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
+const conversa = () => ({ id: 'conv-cli-0', contatoNome: pessoa.nome, contatoIdExterno: pessoa.telefone.slice(1), clienteId: pessoa.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Assumida', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
 const prato = (id, nome) => ({ id, nome, categoria: 'Salgados', precoCentavos: 1800, estoqueAtual: 5, disponivel: true, linha: 'paraServir' })
 const cardapio = { itens: [prato('coxinha', 'Coxinha'), prato('empada', 'Empada')], porcoes: {} }
 const comanda = (linkId, nome, cardapioItemId, qtd) => ({ linkId, nome, podeEditar: true, expiraEm: new Date(Date.now() + 3600000).toISOString(),

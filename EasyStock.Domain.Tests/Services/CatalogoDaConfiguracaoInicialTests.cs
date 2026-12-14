@@ -20,7 +20,6 @@ public class CatalogoDaConfiguracaoInicialTests
             ("dados-da-loja", ParteDaConfiguracaoInicial.Ajustes),
             ("atendimento", ParteDaConfiguracaoInicial.Ajustes),
             ("respostas", ParteDaConfiguracaoInicial.Ajustes),
-            ("agente", ParteDaConfiguracaoInicial.Ajustes),
             ("producao", ParteDaConfiguracaoInicial.Ajustes),
             ("estoque", ParteDaConfiguracaoInicial.Ajustes),
             ("entregadores", ParteDaConfiguracaoInicial.Ajustes),
@@ -31,7 +30,7 @@ public class CatalogoDaConfiguracaoInicialTests
 
     [Fact]
     public void OrdemEhSequencialAPartirDeUm() =>
-        ConfiguracaoInicial.Passos.Select(p => p.Ordem).Should().Equal(Enumerable.Range(1, 17));
+        ConfiguracaoInicial.Passos.Select(p => p.Ordem).Should().Equal(Enumerable.Range(1, 16));
 
     [Fact]
     public void IdsSaoKebabCaseECabemNaColuna() =>
@@ -43,7 +42,7 @@ public class CatalogoDaConfiguracaoInicialTests
 
     [Theory]
     [InlineData("cardapio", 4)]
-    [InlineData("pronto", 17)]
+    [InlineData("pronto", 16)]
     public void EncontrarDevolveOPassoDoCatalogo(string id, int ordem) =>
         ConfiguracaoInicial.Encontrar(id)!.Ordem.Should().Be(ordem);
 

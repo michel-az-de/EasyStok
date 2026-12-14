@@ -66,7 +66,7 @@ const despachos = []
 const montar = () => {
   const argumentos = {
     despachar: (a) => despachos.push(a), agoraRef: { current: Date.now() }, estadoRef, pendentes: { current: [] },
-    consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {},
+    pedirNotificacaoDoNavegador: async () => {},
   }
   const locais = { ...criarAcoes(argumentos), ...criarAcoesDaDemonstracao(argumentos) }
   return { locais, api: comApi(locais, { despachar: (a) => despachos.push(a), agoraRef: { current: Date.now() }, estadoRef }) }

@@ -96,7 +96,7 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
                 NullLogger<TrocarFormaPagamentoPedidoUseCase>.Instance, new EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido(Substitute.For<EasyStock.Application.Ports.Output.Persistence.IPrazoPreparoPedidoQueries>()), Substitute.For<IOperacaoEventPublisher>(), QuitacaoPedidoTeste.Criar(Substitute.For<IPedidoRepository>()), Substitute.For<IConferenciaPagamentoPedido>());
 
             LinkService = new LinkCardapioConversaService(Links,
-                new SaudacaoAtendimento(Checkout.StorefrontRepo, new ConfigurationBuilder().Build()));
+                Checkout.StorefrontRepo, new ConfigurationBuilder().Build());
 
             UseCase = new CriarPedidoPeloCardapioConversaUseCase(
                 LinkService, Tenant, ConversaRepo, clienteRepo,
@@ -132,7 +132,7 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
         resumo.ConversaId.Should().Be(c.Conversa.Id);
         resumo.Autor.Should().Be(AutorMensagem.Sistema);
         resumo.Direcao.Should().Be(DirecaoMensagem.Saida);
-        resumo.ExternoId.Should().BeNull("é nota para a operadora e para o agente, não sai para o cliente");
+        resumo.ExternoId.Should().BeNull("é nota para a operadora, não sai para o cliente");
         resumo.Texto.Should().Contain("cardápio").And.Contain("2x Brigadeiro").And.Contain("25,00");
 
         resultado.Total.Should().Be(25m);

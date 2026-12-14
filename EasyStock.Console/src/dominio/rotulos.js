@@ -10,8 +10,7 @@ export const ROTULOS = {
   CELULAR: 'Celular (com DDD)',
   SEM_NOME: 'Contato sem nome',
   CHIP_AJUDA_NO_PEDIDO: 'Ajuda no pedido',
-  ASSISTENTE_RESPONDENDO: 'Assistente respondendo',
-  CONVERSA_ASSUMIDA_POR_VOCE: 'Conversa assumida por você',
+  EM_ABERTO: 'Em aberto',
 }
 
 // "Pedido 0194": o nome do pedido que a tela diz (a chave de dado segue `numeroComanda`). Sem o prefixo de ano

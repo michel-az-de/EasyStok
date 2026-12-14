@@ -1,6 +1,6 @@
-// Prova do redesenho de "Horários e mensagens" (#3677): a dona decide por grupos, lê linguagem de loja,
-// vê a prévia da mensagem e tem um único Salvar com estado. Os contratos que outras provas leem continuam
-// nos mesmos rótulos (ver o plano D15 e prova-1653-configuracoes.mjs).
+// Prova de "Horários e mensagens" (#3677), reescrita na #3745: sem o Assistente, a aba fica com dois blocos que a
+// dona decide, na ordem em que decide: a loja agora (aberta ou fechada, à mão ou pelo horário) e as mensagens de
+// quando a loja não atende. Cada bloco tem um único Salvar, a linguagem é de loja e nada volta do Assistente.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -8,46 +8,43 @@ const ler = (caminho) => readFileSync(new URL(`../${caminho}`, import.meta.url),
 const jsx = ler('src/features/gestao/atendimento/AbaAtendimento.jsx')
 const css = ler('src/features/gestao/atendimento/abaAtendimento.module.css')
 
-// Grupos pelo que a dona decide, na ordem em que ela decide.
-for (const grupo of ['Assistente ligado', 'Como ele fala', 'Quanto ele oferece', 'Quando chama você', 'Horários e preparo']) {
-  assert.match(jsx, new RegExp(`>${grupo}<|'${grupo}'|"${grupo}"`), `grupo ausente: ${grupo}`)
+// Blocos pelo que a dona decide, na ordem em que ela decide.
+const blocos = ['Loja agora', 'Quando a loja não atende']
+const posicoes = blocos.map((bloco) => jsx.indexOf(`>${bloco}<`))
+posicoes.forEach((p, i) => assert.ok(p > 0, `bloco ausente: ${blocos[i]}`))
+assert.ok(posicoes[0] < posicoes[1], 'Loja agora vem antes das mensagens')
+assert.match(jsx, /<LojaAgora horariosAtendimento=\{horariosAtendimento\} \/>\s*\{acoes\.editarAtendimento === true \? <>\s*<MensagemDeLojaFechada \/>\s*<OperacaoDoAtendimento \/>/, 'a aba monta Loja agora e, para quem edita, a mensagem e a operação')
+
+// Loja agora: estado em uma palavra, o motivo (manual ou pelo horário) e as ações por permissão.
+assert.match(jsx, /\{aberta \? 'Aberta' : 'Fechada'\}/, 'a pílula diz Aberta ou Fechada')
+assert.match(jsx, /'Segue os horários da semana\.'/, 'falta dizer quando a loja segue o horário')
+assert.match(jsx, /manualmente, sem seguir os horários da semana/, 'falta dizer quando a loja foi mexida à mão')
+assert.match(jsx, /acoes\.controlarLoja === true && <Botao/, 'abrir ou fechar a loja exige controlarLoja')
+assert.match(jsx, /\{aberta \? 'Fechar loja agora' : 'Abrir loja agora'\}/)
+assert.match(jsx, /disabled=\{lojaAberta == null\}[^>]*>\s*Voltar a seguir o horário/, 'voltar ao horário só vale com a loja mexida à mão')
+assert.match(jsx, /Peça à administração da loja para alterar horários e mensagem\./, 'quem não edita lê o motivo')
+
+// Quando a loja não atende: só a mensagem que o site mostra com a loja fechada à mão, com limite.
+assert.match(jsx, /rotulo="Loja fechada manualmente"/, 'campo ausente: Loja fechada manualmente')
+assert.equal((jsx.match(/limite=\{TAMANHO_MENSAGEM\}/g) ?? []).length, 1, 'a mensagem tem limite')
+// #3745: a resposta automática de fora do horário saiu, e ninguém mais lê este texto.
+assert.doesNotMatch(jsx, /Fora do horário|mensagemForaDoHorario|\{abre\}/, 'voltou a mensagem de fora do horário')
+
+// Um único botão de salvar e um de desfazer.
+assert.equal((jsx.match(/Salvar mensagem\b/g) ?? []).length, 1, 'deve haver um único Salvar mensagem')
+assert.equal((jsx.match(/Desfazer edição da mensagem\b/g) ?? []).length, 1)
+
+// #3745: o Assistente saiu; nada dele volta nesta aba.
+for (const termo of ['Assistente', 'Como ele fala', 'Quanto ele oferece', 'Quando chama você', 'Prévia', 'FRASE_ESPERA_PADRAO']) {
+  assert.equal(jsx.includes(termo), false, `voltou do atendimento automático: ${termo}`)
 }
-
-// Prévia do que o cliente lê, montada como SaudacaoAtendimento.Montar no primeiro contato: {nome} sai vazio,
-// {link} vira o link, e nem {dona} nem "a equipe" são trocados (o servidor não troca, revisão da PR #3679).
-assert.match(jsx, /Prévia/, 'falta a prévia da mensagem')
-assert.match(jsx, /replaceAll\('\{nome\}', ''\)/, 'a prévia deve tirar {nome} como o servidor faz no primeiro contato')
-assert.match(jsx, /replaceAll\('\{link\}'/, 'a prévia deve trocar {link}')
-assert.equal(/replaceAll\('\{dona\}'|replaceAll\('a equipe'/.test(jsx), false, 'a prévia não pode trocar o que o servidor não troca')
-assert.match(jsx, /FRASE_ESPERA_PADRAO/, 'a prévia deve anexar só a frase de espera escrita pela loja')
-// A constante do Console é a mesma do servidor: mudar uma sem a outra quebra a prévia.
-const dominio = readFileSync(new URL('../../EasyStock.Domain/Entities/Atendimento/ConfiguracaoAtendimento.cs', import.meta.url), 'utf8')
-const padraoServidor = dominio.match(/FraseEsperaPadrao = "([^"]+)"/)?.[1]
-assert.ok(padraoServidor && jsx.includes(`FRASE_ESPERA_PADRAO = '${padraoServidor}'`), 'FRASE_ESPERA_PADRAO difere de ConfiguracaoAtendimento.FraseEsperaPadrao')
-// {dona} só vale nas mensagens de escalada e encaminhamento (MoldeMensagemContato); a dica não pode mandar usar na saudação.
-assert.equal(/nas mensagens abaixo, escreva \{dona\}/.test(jsx), false, 'dica de {dona} induz uso na saudação, que não troca {dona}')
-
-// Linguagem sem termo técnico nas dicas e rótulos novos. Exceção conhecida e visível: o rótulo "Modelo de
-// retomada (WhatsApp)" e o `pattern` do campo são contrato da prova-1653-configuracoes (props.rotulo e
-// props.pattern); trocar o rótulo pede mudar aquela prova junto, fora desta PR.
-const visivel = jsx
-  .replace('rotulo="Modelo de retomada (WhatsApp)"', '')
-  .replace('pattern="[a-z0-9_]+"', '')
-for (const termo of ['modelo de retomada', 'regex', 'sublinhado']) {
+// Linguagem sem termo técnico. Exceção conhecida e visível: o rótulo "Modelo de retomada (WhatsApp)".
+const visivel = jsx.replace('rotulo="Modelo de retomada (WhatsApp)"', '').toLowerCase()
+for (const termo of ['regex', 'sublinhado', 'modelo de retomada', 'template']) {
   assert.equal(visivel.includes(termo), false, `termo técnico visível: ${termo}`)
 }
-assert.equal(visivel.includes('Modelo de retomada (WhatsApp)'), false, 'rótulo técnico fora do contrato')
-
-// Um único botão de salvar para a tela de configuração.
-assert.equal((jsx.match(/Salvar configuração/g) ?? []).length, 1, 'deve haver um único Salvar configuração')
 
 // Nada de borda lateral de destaque (regra fixa do Felipe).
 assert.equal(/border-left\s*:\s*(?!0)/.test(css), false, 'border-left de destaque proibido')
 
-// #3680: o servidor tira a frase de espera quando o cliente só cumprimenta (#2885) e manda a mensagem de loja
-// fechada fora do horário. A prévia mostra os dois casos de saudação e avisa do horário, sem prometer mais.
-assert.match(jsx, /Se o cliente só cumprimenta/, 'falta o caso da saudação sozinha, sem a frase de espera')
-assert.match(jsx, /Se o cliente já pergunta algo/, 'falta o caso da saudação com a frase de espera')
-assert.match(jsx, /const previaSoCumprimento = saudacaoMontada\.trim\(\)/, 'a saudação sozinha não pode levar a frase de espera')
-assert.match(jsx, /const separaCumprimento = form\.ativo/, 'com o Assistente desligado o oi também leva a frase de espera (portões)')
-assert.match(jsx, /Fora do horário ou com a loja fechada, vai a mensagem de Quando a loja não atende/, 'a prévia deve avisar que fora do horário vai outra mensagem')
+console.log('ok  prova-3677-horarios-dona')

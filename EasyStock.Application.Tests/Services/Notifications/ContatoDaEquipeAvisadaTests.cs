@@ -4,7 +4,7 @@ using EasyStock.Domain.Entities.Notifications;
 
 namespace EasyStock.Application.Tests.Services.Notifications;
 
-/// <summary>#2211: a pessoa inscrita no aviso da equipe também escreve para a loja; o robô não a atende.</summary>
+/// <summary>#2211: a pessoa inscrita no aviso da equipe também escreve para a loja; a escalada não gera outro aviso.</summary>
 public class ContatoDaEquipeAvisadaTests
 {
     private readonly Guid _empresaId = Guid.NewGuid();
@@ -46,7 +46,7 @@ public class ContatoDaEquipeAvisadaTests
     }
 
     [Fact]
-    public async Task QuemDesligouOAvisoVoltaASerAtendidaPeloRobo()
+    public async Task QuemDesligouOAvisoNaoEhMaisContatoDaEquipe()
     {
         Inscrever(AvisosDaEquipe.PedidoComCanhoto.RotinaCodigo, habilitada: false);
 

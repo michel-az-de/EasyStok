@@ -2,7 +2,7 @@
 
 Data: 28/10/2026. Base: master `c59b696e5`. Status: APROVADO pelo Felipe em 28/10 com as 6 recomendações da seção 9. Issue #2130.
 Banca: 4 agentes (inventário no código, tela real medida, pesquisa de mercado, IA). Custo medido: 1,18 milhão de tokens.
-Relatórios completos da banca em `banca/` (A inventário, B tela real, C pesquisa, D IA); as capturas PNG da B ficaram fora do repo. Este plano absorve a #1766 e a parte do Balcão da #1777.
+Relatórios completos da banca em `banca/` (A inventário, B tela real, C pesquisa; a parte D, da IA, saiu com o atendimento automático na #3745); as capturas PNG da B ficaram fora do repo. Este plano absorve a #1766 e a parte do Balcão da #1777.
 
 ## 1. Diagnóstico em números
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   closestCenter, DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
@@ -17,20 +17,16 @@ import { useRelogio } from '../hooks/useRelogio'
 import { CELULAR, DESKTOP, useTamanhoTela } from '../hooks/useTamanhoTela'
 import { INSTANTE_INICIAL, LINHAS_PRODUTO, RESTRICOES } from '../infra/catalogo'
 import { FONTE_API } from '../infra/fonteDados'
-import { demonstracao } from '../infra/demonstracao'
 import { telasDaDemonstracao } from './demonstracao'
 import { identidadeDaSessao } from '../infra/api/sessao'
 import { gravarVisita, lerVisita } from '../infra/api/visitaDaSessao'
 import { useSessaoApi } from '../aplicacao/useSessaoApi'
 import { useRascunhosDeNotas } from '../aplicacao/useRascunhosDeNotas'
 import { useNotificacoesDaSessao } from '../aplicacao/useNotificacoesDaSessao'
-import { identidadeDaAssistencia, useContextoAssistencia } from '../aplicacao/contextoAssistencia'
 import { useAvisosNoAparelho } from '../aplicacao/useAvisosNoAparelho'
 import { SinoDaSessao } from '../features/notificacoes/SinoDaSessao'
 import { ContextoAcessoModulos, useAcessoModulos, useModulosDaSessao } from '../aplicacao/acessoModulos'
 import { ContextoFichaUnicaDoCliente } from '../aplicacao/fichaUnicaDoCliente'
-import { ContextoPainelDoAssistente } from '../aplicacao/painelDoAssistente'
-import { fraseSemResposta } from '../dominio/mensagem'
 import { moduloDaRota, permiteModulo, permiteRota, podeAjustarEntrega } from '../dominio/acessoModulos'
 import { Vazio } from '../componentes/Vazio'
 import { Botao } from '../componentes/Botao'
@@ -41,13 +37,10 @@ import { TelaConvite } from '../features/login/TelaConvite'
 import { ehRotaDeConvite, tokenDoConvite } from '../dominio/usuarios'
 import { googleDoConvite } from '../aplicacao/convite'
 import { AvisoDaAcaoApi, FaixaApi, LimparAvisoAoNavegar } from './FaixaApi'
-import { contarPrecisaDeVoce, precisaDeVoce } from '../dominio/automatico'
+import { contarPrecisaDeVoce } from '../dominio/atencao'
 import { useTituloDaAba } from '../aplicacao/useTituloDaAba'
 import { TITULO_BASE, tituloDaAba } from '../dominio/tituloDaAba'
 import { chaveDoToque, pedidoAcabouDeNascer } from '../dominio/pedido'
-import { canalDaConversa } from '../dominio/canal'
-import { permissaoDeEscrita } from '../dominio/janela'
-import { juntarAoRascunho } from '../dominio/rascunho'
 import { conversaEncerrada } from '../dominio/conversa'
 import {
   HASH_HALL, ROTA_CARDAPIO_LINK, ROTA_COZINHA, ROTA_ENTREGAS, ROTA_HALL, ROTA_PRINCIPAL, rotaDaHash,
@@ -56,18 +49,17 @@ import { EditorItemCardapio } from '../features/cardapio/EditorItemCardapio'
 import { CartaoArrasto, PainelCardapio } from '../features/cardapio/PainelCardapio'
 import { ModalNota } from '../features/notas/ModalNota'
 import { PainelGaleria } from '../features/anexos/PainelGaleria'
-import { ModalAutomacoes } from '../features/automacoes/ModalAutomacoes'
 import { ModalCompartilharComanda } from '../features/atendimento/CompartilharComanda'
 import { focarCampoDeMensagem, focaOCampoAoAbrir, temPonteiroFino } from '../features/caixa-de-entrada/focoDoCampo'
-import { ModalHorariosDaSemana } from '../features/automacoes/ModalHorariosDaSemana'
+import { ModalHorariosDaSemana } from '../features/gestao/ModalHorariosDaSemana'
 import { ModalGestao, PainelDeAjuste } from '../features/gestao/ModalGestao'
 import { HallDeModulos } from '../features/hall/HallDeModulos'
 import { BuscaNaCasa } from '../features/busca/BuscaNaCasa'
 import { EditorCadastro } from '../features/gestao/cadastros/EditorCadastro'
 import { DetalhePedido } from '../features/gestao/cadastros/DetalhePedido'
-import { PainelAssistente } from '../features/gestao/atendimento/PainelAssistente'
 import { PainelAgora } from '../features/agora/PainelAgora'
 import { avisoDeResponder, filasDoAgora } from '../dominio/agora'
+import { juntarAoRascunho } from '../dominio/rascunho'
 import { hashDoModulo } from '../dominio/modulos'
 import { deveAbrirBusca } from '../dominio/estadoDeTela'
 import { MolduraDoModulo } from '../features/hall/MolduraDoModulo'
@@ -82,8 +74,6 @@ import { FilaCanhotos } from '../features/ficha-cliente/FilaCanhotos'
 import { ImpressaoAutomatica } from '../features/impressao-automatica/ImpressaoAutomatica'
 import { GestoLoja } from '../features/loja/GestoLoja'
 import { ModalLoteDePapel } from '../features/lote-papel/ModalLoteDePapel'
-import { PainelAgente } from '../features/agente/PainelAgente'
-import { BalaoAssistente } from '../features/assistente/BalaoAssistente'
 import { Moldura } from './Moldura'
 import { PilhaDeAvisos } from './PilhaDeAvisos'
 import { AvisosDoDispositivo } from './AvisosDoDispositivo'
@@ -94,15 +84,10 @@ import css from './moldura.module.css'
 
 // Modo demonstração (laboratório local, issue #2017): as telas e os ganchos dele só existem fora do build de
 // produção (`VITE_FONTE_DADOS=api`). Com `demonstracao` nulo viram vazio, e os ramos `!FONTE_API` abaixo nem rodam.
-const semEfeito = () => {}
 // #2849: a ficha única do cliente. A Busca e o Atendimento desenham o cliente por esta mesma função.
 const renderizarFichaUnica = props => <EditorCadastro {...props} restricoes={RESTRICOES} />
-// #2855: o painel do Assistente também abre no modal da conversa.
-const renderizarPainelDoAssistente = props => <PainelAssistente {...props} />
-const { useReacaoClienteSimulado = semEfeito, useDigitacaoAutomatica = semEfeito } = demonstracao ?? {}
 const {
   TelaCardapioLink = null, TelaCozinha = null, GavetaEntregas = null, TelaEntregas = null,
-  PainelSimulacoes = null, useRoteiro = semEfeito,
   AbaCaixa, AbaFidelidade, AbaIntegracoes, AbaJanelas, AbaProducao,
 } = telasDaDemonstracao ?? {}
 // As abas de Gestão que só a demonstração tem; o `PainelDeAjuste` as usa no lugar das abas da API.
@@ -111,18 +96,18 @@ const abasDaDemonstracao = { AbaCaixa, AbaFidelidade, AbaIntegracoes, AbaJanelas
 // Só o topo conhece todas as features. Feature nenhuma importa outra feature.
 function Composicao({ rota }) {
   const {
-    selecionada, regras, encerrando, encerrandoNumero, agente, modoAgente, agora, aberta, horarioDaLoja,
-    conversas, automaticoPausado, sessao, rascunho,
+    selecionada, encerrando, encerrandoNumero, agora, aberta, horarioDaLoja,
+    conversas, assumidas, sessao, rascunho,
   } = useAtendimento()
   const {
-    salvarNota, adicionarItem, ajustarQuantidade, alternarRegra, fecharEncerramento,
-    consultarAgente, interromperConsultaAgente, limparAgente, trocarModoAgente, definirRascunho, selecionar,
+    salvarNota, adicionarItem, ajustarQuantidade, fecharEncerramento,
+    definirRascunho, selecionar,
   } = useAcoes()
-  const { canais, janelas } = useCatalogo()
+  const { janelas } = useCatalogo()
 
   // Item 8 (rodada 10): título da aba com a contagem de "Precisa de você",
   // para quem trocou de janela no mesmo computador (US-010, saber sem olhar).
-  useTituloDaAba(tituloDaAba(rota, contarPrecisaDeVoce(conversas, agora, automaticoPausado, aberta, janelas, horarioDaLoja)))
+  useTituloDaAba(tituloDaAba(rota, contarPrecisaDeVoce(conversas, agora, assumidas, aberta, janelas, horarioDaLoja)))
   const [modal, setModal] = useState(null)
   const { rascunhos: notas, ativa: notaAtiva, memoria: memoriaNotas } = useRascunhosDeNotas(sessao)
   const [solicitacaoPainel, setSolicitacaoPainel] = useState(null)
@@ -136,27 +121,8 @@ function Composicao({ rota }) {
     pedidoVisto.current = { conversaId: pedidoNaTela.conversaId, pedidoId: pedidoNaTela.pedidoId }
     if (nasceu) setModal((atual) => (atual === 'cardapio' ? null : atual))
   }, [pedidoNaTela.conversaId, pedidoNaTela.pedidoId])
-  const [focoBiblioteca, setFocoBiblioteca] = useState(null)
   const [abaGestao, setAbaGestao] = useState(null)
   const [pratoArrastando, setPratoArrastando] = useState(null)
-  // Rodada 10 (registro 79): o cliente simulado que reage às ações da
-  // Thatiane, sempre ativo (não só quando a gaveta Simulações está aberta).
-  // Modo API (F01): nada de cliente simulado nem resposta automática inventada
-  // em conversa de verdade. O automático real é o agente do EasyStok (S06).
-  const conversasSimuladas = FONTE_API ? SEM_CONVERSAS : conversas
-  useReacaoClienteSimulado({ conversas: conversasSimuladas, agora })
-  // Rodada 11 (issue #8, registro 92): a resposta automática "digitando" sai
-  // por aqui, com a gaveta aberta ou fechada.
-  useDigitacaoAutomatica({ conversas: conversasSimuladas, agora })
-  // Rodada 11 (registro 92): o roteiro do cenário mora aqui em cima, não
-  // dentro da gaveta. Antes ele morria ao fechar a gaveta, e a gaveta aberta
-  // cobria a conversa: a automação rodava sem ninguém ver. Agora a gaveta
-  // fecha ao iniciar o cenário e o roteiro segue.
-  const roteiro = useRoteiro()
-  // Painel de simulações (seção 7): NÃO é modal, o Balcão continua clicável
-  // ao lado, então tem estado próprio em vez de dividir o `modal` acima com
-  // nota/cardápio/automáticas/entregas (esses sim se excluem entre si).
-  const [simulando, setSimulando] = useState(false)
   const tamanho = useTamanhoTela()
   const celular = tamanho === CELULAR
   const notaSelecionada = notas.find((nota) => nota.id === selecionada?.id)
@@ -262,47 +228,12 @@ function Composicao({ rota }) {
     }
   }
 
-  // O antigo painel "Sugerir" (US-004/D2) saiu do fio da conversa e passou a
-  // morar no balão flutuante (rodada 7, fala do dono 24/09/2026 04h12):
-  // montado aqui, não em `features/assistente/`, porque feature nenhuma
-  // importa outra feature (`ferramentas/verificar-camadas.mjs`); o balão só
-  // recebe o resultado pronto pelo slot `sugestaoAgente`.
-  const { chave: chaveAssistencia, identidade: identidadeAssistencia } = useContextoAssistencia(selecionada)
-  const contextoAssistenciaRef = useRef(chaveAssistencia)
-  useLayoutEffect(() => { contextoAssistenciaRef.current = chaveAssistencia }, [chaveAssistencia])
-  useEffect(() => () => interromperConsultaAgente?.(), [chaveAssistencia, interromperConsultaAgente])
-  const agenteAtual = agente.conversaId === selecionada?.id && (!FONTE_API || agente.contextoAssistencia === chaveAssistencia)
-  const passouParaVoceAgora = selecionada ? precisaDeVoce(selecionada, agora, automaticoPausado[selecionada.id] ?? false, aberta, janelas, horarioDaLoja) : false
-  const sugestaoAgente = selecionada ? (
-    <PainelAgente
-      key={chaveAssistencia}
-      // #3384 (revisão): a frase só quando a conversa é da atendente; com o Assistente respondendo, ele responde sozinho.
-      semResposta={passouParaVoceAgora ? fraseSemResposta(selecionada) : null}
-      passouParaVoce={passouParaVoceAgora}
-      // #2185 (E11): "Usar no rascunho" também não vale com o campo fechado (janela de 24 h, concluída, bloqueio).
-      bloqueada={!permissaoDeEscrita(selecionada, agora, canalDaConversa(canais, selecionada)).pode}
-      modo={FONTE_API ? 'api' : modoAgente}
-      estado={agenteAtual ? agente.estado : 'ocioso'}
-      sugestao={agenteAtual ? agente.sugestao : null}
-      erro={agenteAtual ? agente.erro : null}
-      esperado={selecionada.esperado ?? null}
-      aoConsultar={() => consultarAgente(selecionada.id)}
-      aoTrocarModo={trocarModoAgente}
-      aoUsar={(texto) => {
-        if (!agenteAtual || contextoAssistenciaRef.current !== chaveAssistencia || identidadeDaAssistencia() !== identidadeAssistencia) return
-        definirRascunho(selecionada.id, juntarAoRascunho(rascunho, texto)); limparAgente()
-      }}
-      aoDescartar={limparAgente}
-    />
-  ) : null
-
-  // #1445: "abrir o cardápio/comanda" pedido ao assistente, só depois do clique no cartão.
   // A comanda mora na Ficha (`#comanda-pedido`); sem ela na tela (sem pedido ainda, ou Ficha
   // em gaveta fechada), abre o cardápio, que é por onde a comanda começa.
   // #2185 (E10): a comanda abre pelo mesmo pedido de painel da Ficha (`solicitarPainel`), que a solta nas três
   // larguras; procurar `#comanda-pedido` só achava a comanda com o painel solto e, fora disso, abria o Cardápio.
   // Conversa concluída não monta comanda.
-  const abrirTelaDoAssistente = (tela) => {
+  const abrirTelaDaComanda = (tela) => {
     if (conversaEncerrada(selecionada)) return
     if (tela === 'comanda' && selecionada?.pedido) { solicitarPainel('ficha', 'comanda'); return }
     setModal('cardapio')
@@ -317,7 +248,7 @@ function Composicao({ rota }) {
     const destino = destinoDoNovoPedido(novoPedidoNaConversa, selecionada?.id)
     if (destino === 'nada' || destino === 'esperar') return
     pedirNovoPedido(null)
-    if (destino === 'abrir') abrirTelaDoAssistente('comanda')
+    if (destino === 'abrir') abrirTelaDaComanda('comanda')
   }, [novoPedidoNaConversa, selecionada?.id])
 
   return (
@@ -343,16 +274,11 @@ function Composicao({ rota }) {
         solicitacaoPainel={solicitacaoPainel}
         aoRascunho={(texto) => { if (selecionada && typeof texto === 'string') definirRascunho(selecionada.id, juntarAoRascunho(rascunho, texto)) }}
         aoAbrirGaleria={() => setModal('galeria')}
-        aoAbrirBiblioteca={(foco) => { setFocoBiblioteca(foco ?? null); setModal('respostas') }}
+        aoAbrirBiblioteca={() => setModal('respostas')}
         aoAbrirCardapio={() => setModal('cardapio')}
-        aoAbrirAutomacoes={() => setModal('automacoes')}
         aoAbrirGestao={() => { setAbaGestao(null); setModal('gestao') }}
         aoAbrirEntregas={() => setModal('entregas')}
         aoAbrirAjuda={() => setModal('ajuda')}
-        simulando={simulando}
-        // Modo API (F06): sem Simular. Cenário simulado em conversa de verdade some em 5 s
-        // e desloca o relógio; sem o gatilho, nem o botão nem o F2 aparecem.
-        aoAlternarSimulacoes={FONTE_API ? null : () => setSimulando((v) => !v)}
         larguras={{ ...larguras, cardapio: larguraCardapio }}
         largurasPadrao={largurasPadrao}
         aoRedimensionar={aoRedimensionar}
@@ -389,10 +315,6 @@ function Composicao({ rota }) {
         />
       )}
 
-      {modal === 'automacoes' && (
-        <ModalAutomacoes regras={regras} aoAlternar={alternarRegra} aoFechar={fechar} horariosApi={<AjustarHorariosAtendimento />} />
-      )}
-
       {modal === 'ajuda' && <AjudaDoConsole rota={rota} fonteApi={FONTE_API} aoFechar={fechar} />}
 
       {modal === 'gestao' && (
@@ -411,12 +333,12 @@ function Composicao({ rota }) {
 
       {modal === 'respostas' && (
         <Modal
-          titulo="Respostas e automáticas"
+          titulo="Respostas prontas"
           largura="lg"
           aoFechar={fechar}
           rodape={<><AvisoDaAcaoApi /><Botao onClick={fechar}>Fechar</Botao></>}
         >
-          <PainelDeAjuste aba="respostas" focoInicial={focoBiblioteca} />
+          <PainelDeAjuste aba="respostas" />
         </Modal>
       )}
 
@@ -436,7 +358,6 @@ function Composicao({ rota }) {
 
       {/* Rodada 5, seção 7 (passo zero): painel vazio, a F7 constrói os
           cenários. Só existe para o botão "Simular" ter o que abrir. */}
-      {simulando && !FONTE_API && <PainelSimulacoes roteiro={roteiro} aoFechar={() => setSimulando(false)} />}
 
       {/* #1443: abrir a loja abre o caixa; fechar no horário pede justificativa. Só o modo API pede. */}
       {FONTE_API && <GestoLoja />}
@@ -448,9 +369,6 @@ function Composicao({ rota }) {
       {/* US-042, D6, UC-04 E1: banner de queda + lançamento em lote ao
           voltar. Global pelo mesmo motivo de FilaCanhotos, um degrau acima. */}
       <ModalLoteDePapel />
-
-      <BalaoAssistente sugestaoAgente={sugestaoAgente} aoAbrirTela={abrirTelaDoAssistente} areaDoBalcao={areaDoBalcao} />
-
       <DragOverlay>
         {pratoArrastando && <CartaoArrasto item={pratoArrastando} />}
       </DragOverlay>
@@ -471,7 +389,6 @@ function Composicao({ rota }) {
 // `if`, para não chamar hook condicionalmente) reage a `hashchange`, e
 // `rotaDaHash` (domínio puro) decide a tela a cada troca, sem recarregar.
 
-const SEM_CONVERSAS = []
 
 function AvisoDaRota({ rota }) {
   return rota.aviso ? <Vazio como="output" variante="linha" titulo={rota.aviso}
@@ -518,11 +435,11 @@ function TelaDaRota({ rota }) {
 // (`traducaoConversas.js`), então Cozinhar e Despachar só aparecem na demonstração: fila que
 // marcasse zero com pedido no fogo mentiria. Responder vale nos dois modos.
 function AgoraDoHall() {
-  const { conversas, agora, aberta, horarioDaLoja, automaticoPausado, sincronizacao } = useAtendimento()
+  const { conversas, agora, aberta, horarioDaLoja, assumidas, sincronizacao } = useAtendimento()
   const { selecionar } = useAcoes()
   const { janelas } = useCatalogo()
   const { permite } = useAcessoModulos()
-  const filas = filasDoAgora(conversas, agora, { automaticoPausado, aberta, janelas, expediente: horarioDaLoja })
+  const filas = filasDoAgora(conversas, agora, { assumidas, aberta, janelas, expediente: horarioDaLoja })
   return (
     <PainelAgora filas={filas}
       avisoResponder={avisoDeResponder({ fonteApi: FONTE_API, estado: sincronizacao.estado, total: conversas.length })}
@@ -772,7 +689,7 @@ function AppComAcesso({ rota, sessao, aoSair }) {
   else tela = <AppPrincipal rota={rota} sessao={sessao} ultimaConversa={ultimaConversa} aoLembrarConversa={lembrarConversa} lerComandasDaVisita={lerComandasDaVisita} aoGuardarComandas={guardarComandas} lerFiltrosDaVisita={lerFiltrosDaVisita} aoGuardarFiltros={guardarFiltrosDaVisita} lerRascunhosDaVisita={lerRascunhosDaVisita} aoGuardarRascunhos={guardarRascunhosDaVisita} memoriaDoLaco={memoriaDoLaco} visitaSoNaMemoria={visitaSoNaMemoria} conversaEncontrada={conversaEncontrada} aoConsumirConversa={consumirConversaEncontrada} />
   return <ContextoAcessoModulos.Provider value={acesso}>
     <ContextoRascunhosDosAjustes.Provider value={{ rascunhos: rascunhosDosAjustes, definir: definirRascunho, ...gravacoesDosAjustes }}>
-      <ContextoFichaUnicaDoCliente.Provider value={renderizarFichaUnica}><ContextoPainelDoAssistente.Provider value={renderizarPainelDoAssistente}>{tela}</ContextoPainelDoAssistente.Provider></ContextoFichaUnicaDoCliente.Provider>{confirmacaoSaida}
+      <ContextoFichaUnicaDoCliente.Provider value={renderizarFichaUnica}>{tela}</ContextoFichaUnicaDoCliente.Provider>{confirmacaoSaida}
       {buscaAberta && <BuscaNaCasa aoFechar={() => abrirBusca(false)} renderizarCadastro={renderizarFichaUnica} renderizarPedido={props => <DetalhePedido {...props} />} aoAbrirConversa={resumo => {
         memoriaDoLaco.dono = sessao.usuario?.id ?? null
         memoriaDoLaco.resumos.set(resumo.id, resumo)

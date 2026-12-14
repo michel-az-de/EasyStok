@@ -13,7 +13,7 @@ import css from './ficha.module.css'
 const categorias = { produto_improprio: 'Produto impróprio', atraso: 'Atraso', preferencia: 'Preferência', outro: 'Outro' }
 // #2792: o limite espelha o servidor; sem `maxLength`, o texto colado fica inteiro e o envio trava.
 const LIMITE_TEXTO = 1000
-const origens = { dona: 'Loja', avaliacao: 'Avaliação', agente: 'Assistente' }
+const origens = { dona: 'Loja', avaliacao: 'Avaliação', agente: 'Loja' }
 
 function NovaOcorrencia({ ocupado, abrir }) {
   const [formulario, setFormulario] = useState(false)

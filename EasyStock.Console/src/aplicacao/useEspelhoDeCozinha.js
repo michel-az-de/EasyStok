@@ -32,7 +32,7 @@ export function useEspelhoDeCozinha() {
     // O cliente só é avisado quando ela marca (RN-32, D8): o mesmo reducer da
     // esteira do Balcão cuida disso, esta ponte só entrega a ação.
     avancarEsteira: (id, passo, agora, entregador) => despachar({
-      tipo: acao.AVANCAR_ESTEIRA, id, passo, agora, entregador, mensagemId: novoId(), posEntregaId: novoId(),
+      tipo: acao.AVANCAR_ESTEIRA, id, passo, agora, entregador, mensagemId: novoId(),
     }),
   }
 

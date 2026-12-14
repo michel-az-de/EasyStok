@@ -32,8 +32,8 @@ public sealed class RoteadorIaLlmClient(
     private readonly Dictionary<Guid, bool> _flag = [];
     private readonly Dictionary<(Guid, string), RotaIa?> _rotas = [];
     private readonly HashSet<(Guid, Guid)> _cotaGravada = [];
-    // #3287 (R10): o gasto do mês lido uma vez por escopo (até 7 somas num turno de 6 voltas). A cota é suave (D6): o turno
-    // que cruza o orçamento termina, e o gasto fresco vale a partir do próximo escopo.
+    // #3287 (R10): o gasto do mês lido uma vez por escopo. A cota é suave (D6): a chamada que cruza o orçamento termina, e
+    // o gasto fresco vale a partir do próximo escopo.
     private readonly Dictionary<(Guid, Guid), decimal> _gasto = [];
 
     public IAgenteLlmClient DoEnv => doEnv;
@@ -56,7 +56,7 @@ public sealed class RoteadorIaLlmClient(
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            // Banco ou cofre com falha: indisponível (a equipe atende), nunca 500 no portão.
+            // Banco ou cofre com falha: indisponível, nunca 500 no portão.
             logger.LogError(ex, "IA da empresa {EmpresaId}: falha ao checar provedor, gasto ou chave; fica indisponível.", empresaId);
             return false;
         }
@@ -97,9 +97,8 @@ public sealed class RoteadorIaLlmClient(
             await GravarAsync(requisicao, rota, null, GravacaoChamadaIa.Desfecho(ex), cronometro.ElapsedMilliseconds);
             throw;
         }
-        // #3365 (D2): o custo nasce na gravação, uma vez, e a resposta o leva ao turno, que só soma.
-        var custo = await GravarAsync(requisicao, rota, resposta, DesfechoChamadaIa.Ok, cronometro.ElapsedMilliseconds);
-        return custo is null ? resposta : resposta with { CustoUsd = custo };
+        await GravarAsync(requisicao, rota, resposta, DesfechoChamadaIa.Ok, cronometro.ElapsedMilliseconds);
+        return resposta;
     }
 
     private async Task<bool> PorLojaAsync(Guid empresaId, CancellationToken ct)
@@ -112,10 +111,9 @@ public sealed class RoteadorIaLlmClient(
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            // Sem conseguir ler a flag, a loja segue no .env, como antes da S2b: a leitura nunca derruba o turno.
-            // DECISÃO (R9, #3287): o turno usa a chave global do .env pelo resto da requisição. A cota de tokens da loja
-            // continua valendo; fica de fora só o orçamento em US$ do provedor. Rever quando o .env sair (S5b do #2948):
-            // sem chave global, a falha daqui passa a ser "indisponível" e a equipe atende.
+            // Sem conseguir ler a flag, a loja segue no .env, como antes da S2b: a leitura nunca derruba a chamada.
+            // DECISÃO (R9, #3287): vale a chave global do .env pelo resto da requisição, sem o orçamento em US$ do provedor.
+            // Rever quando o .env sair (S5b do #2948): sem chave global, a falha daqui passa a ser "indisponível".
             logger.LogError(ex, "IA da empresa {EmpresaId}: falha ao ler a flag {Flag}; segue pelo .env.", empresaId,
                 FeatureCatalogo.IaProvedorPorLoja);
             ligada = false;
@@ -137,7 +135,7 @@ public sealed class RoteadorIaLlmClient(
         var rota = await RotaAsync(empresaId, modeloPedido, ct);
         if (rota is null)
         {
-            logger.LogWarning("IA da empresa {EmpresaId} sem provedor ligado ou modelo padrão: a equipe atende.", empresaId);
+            logger.LogWarning("IA da empresa {EmpresaId} sem provedor ligado ou modelo padrão.", empresaId);
             throw new ProvedorIaIndisponivelException("A loja não tem provedor de IA ligado.");
         }
 
@@ -200,41 +198,34 @@ public sealed class RoteadorIaLlmClient(
 
     /// <summary>
     /// #3365 (D2): custo da chamada pelo preço do banco e pela faixa horária do instante; nulo sem preço, nunca zero. Em 6
-    /// casas, a regra da linha, para o turno somar o mesmo valor que <c>chamada_ia.custo_usd</c> guarda.
+    /// casas, como <c>chamada_ia.custo_usd</c> guarda.
     /// </summary>
     private static decimal? CustoDaResposta(RotaIa rota, RespostaLlm resposta, DateTime agora) =>
         rota.Modelo.Custo(resposta.TokensEntrada, resposta.TokensSaida, resposta.TokensCacheLido, FaixaHorariaIa.ForaDoPico(agora))
             is { } custo ? ChamadaIa.ArredondarCusto(custo) : null;
 
     private static ChamadaIa Chamada(Guid empresaId, FinalidadeIa finalidade, RotaIa rota, RespostaLlm? resposta,
-        DesfechoChamadaIa desfecho, long duracaoMs, DateTime agora, decimal? custo = null, Guid? turnoAgenteId = null) =>
+        DesfechoChamadaIa desfecho, long duracaoMs, DateTime agora, decimal? custo = null) =>
         ChamadaIa.Registrar(empresaId, rota.ProvedorId, rota.Modelo.Id, resposta?.Modelo ?? rota.Modelo.IdExterno,
-            finalidade, turnoAgenteId, resposta?.TokensEntrada ?? 0, resposta?.TokensSaida ?? 0, resposta?.TokensCacheLido ?? 0,
+            finalidade, resposta?.TokensEntrada ?? 0, resposta?.TokensSaida ?? 0, resposta?.TokensCacheLido ?? 0,
             resposta?.TokensCacheEscrito ?? 0, custo, (int)Math.Min(duracaoMs, int.MaxValue), desfecho, agora);
 
-    /// <summary>
-    /// Grava a linha e devolve o custo da chamada. O custo é calculado antes de a linha ser montada e gravada, e fica fora
-    /// dessa falha: linha perdida (validação, banco, prazo) vira log e não tira o custo do turno. Resposta malformada (token
-    /// negativo) falha na própria conta: sem linha e sem custo, como antes.
-    /// </summary>
-    private async Task<decimal?> GravarAsync(RequisicaoLlm requisicao, RotaIa rota, RespostaLlm? resposta, DesfechoChamadaIa desfecho, long duracaoMs)
+    /// <summary>Linha perdida (validação, resposta malformada, banco, prazo) vira log e não derruba a chamada.</summary>
+    private async Task GravarAsync(RequisicaoLlm requisicao, RotaIa rota, RespostaLlm? resposta, DesfechoChamadaIa desfecho, long duracaoMs)
     {
         ChamadaIa chamada;
-        decimal? custo = null;
         try
         {
             var agora = Agora();
-            if (resposta is not null) custo = CustoDaResposta(rota, resposta, agora);
-            chamada = Chamada(requisicao.EmpresaId, requisicao.Finalidade, rota, resposta, desfecho, duracaoMs, agora, custo,
-                requisicao.TurnoAgenteId);
+            chamada = Chamada(requisicao.EmpresaId, requisicao.Finalidade, rota, resposta, desfecho, duracaoMs, agora,
+                resposta is null ? null : CustoDaResposta(rota, resposta, agora));
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "RegistroChamadaIa perdido: falha ao registrar chamada de IA da empresa {EmpresaId} ({Finalidade}).",
                 requisicao.EmpresaId, requisicao.Finalidade);
-            return custo;
+            return;
         }
         await GravacaoChamadaIa.GravarAsync(registro, chamada, null, logger);
-        return custo;
     }
 }

@@ -19,8 +19,7 @@ public sealed record EnviarAudioConsoleCommand(Guid EmpresaId, Guid UsuarioId, G
 
 /// <summary>
 /// A dona responde pelo console (S07, RN-04, D4): envia pela porta do canal da conversa (S34), grava
-/// <c>Mensagem(Saida, Dona ou Atendente)</c> com o id externo e marca a conversa <see cref="SituacaoConversa.Assumida"/>,
-/// o que cala o agente até ela liberar o automático.
+/// <c>Mensagem(Saida, Dona ou Atendente)</c> com o id externo e marca a conversa <see cref="SituacaoConversa.Assumida"/>.
 ///
 /// <para>
 /// Fora da janela de atendimento (domínio recusa, ou a Meta devolve 131047) nada é gravado como enviado e a
@@ -170,7 +169,7 @@ public sealed class EnviarMensagemConsoleUseCase(
     /// Envia e grava. Na falha do canal (#1396) grava a mensagem <see cref="StatusMensagem.Falhou"/> com o erro
     /// (temporária agenda o reenvio, S57) e devolve o id real na exceção, para o botão Reenviar do console.
     /// #1787: daqui em diante o cancelamento do request não vale. A Meta pode ter entregue mesmo com a aba
-    /// fechada, e sem o registro a conversa não fica Assumida e o agente segue respondendo (RN-04).
+    /// fechada, e sem o registro a conversa não fica Assumida (RN-04).
     /// </summary>
     private async Task<MensagemAtendimentoResult> EnviarERegistrarAsync(
         Conversa conversa, Guid usuarioId, DateTime agora, Func<CancellationToken, Task<string>> envio,

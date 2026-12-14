@@ -313,14 +313,12 @@ public sealed partial class PedidoConversaConcorrenciaTests
         (await banco.AtendimentoMensagens.CountAsync(x => x.ConversaId == conversaId && x.Texto!.StartsWith("Cliente pediu ajuda"))).Should().Be(1);
         (await banco.Pedidos.CountAsync()).Should().Be(0);
         (await banco.CobrancasPedido.CountAsync()).Should().Be(0);
-        (await client.PostAsync($"/api/atendimento/conversas/{conversaId}/liberar-automatico", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        var retomada = await Estado(client, token);
-        retomada.AjudaSolicitada.Should().BeFalse();
-        retomada.AjudaSolicitadaEm.Should().BeNull();
         (await client.PostAsync($"/api/atendimento/conversas/{conversaId}/assumir", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        var reassumida = await Estado(client, token);
-        reassumida.AjudaSolicitada.Should().BeFalse("assumir por conta própria não reativa um pedido de ajuda anterior");
-        reassumida.AjudaSolicitadaEm.Should().BeNull();
+        var assumida = await Estado(client, token);
+        assumida.AjudaSolicitada.Should().BeFalse("quem assumiu atendeu o pedido, e o cliente pode pedir ajuda de novo");
+        assumida.AjudaSolicitadaEm.Should().BeNull();
+        await banco.Entry(conversa).ReloadAsync();
+        conversa.AssumidaPorUsuarioId.Should().NotBeNull();
         var novas = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => client.PostAsync($"{Rota(token)}/pedir-ajuda", null)));
         foreach (var resposta in novas)
             resposta.StatusCode.Should().Be(HttpStatusCode.OK, await resposta.Content.ReadAsStringAsync());
@@ -329,7 +327,8 @@ public sealed partial class PedidoConversaConcorrenciaTests
         novaAjuda.AjudaSolicitadaEm.Should().BeAfter(ajuda.AjudaSolicitadaEm!.Value);
         novaAjuda.Rascunho.Should().BeEquivalentTo(editado.Rascunho);
         await banco.Entry(conversa).ReloadAsync();
-        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
+        conversa.MotivoEscalada.Should().Contain("pediu ajuda");
+        conversa.AssumidaPorUsuarioId.Should().BeNull("o segundo pedido chama a equipe como o primeiro: a conversa volta para a fila");
         (await banco.AtendimentoMensagens.CountAsync(x => x.ConversaId == conversaId && x.Texto!.StartsWith("Cliente pediu ajuda"))).Should().Be(2);
     }
 

@@ -97,8 +97,8 @@
 
 /* Linha 3, miúda: quem está com a conversa (ou o motivo de precisar dela)
    e o contexto que existir, cada um na sua `Pilula` em linha. */
-/* #1761 (L16): etiqueta de contexto que não cabe inteira some, em vez de cortar em "Automático
-   não s…". A linha quebra e só as duas primeiras fileiras aparecem (#3386 r8); o texto todo segue no `title`. */
+/* #1761 (L16): etiqueta de contexto que não cabe inteira some, em vez de cortar no meio da palavra.
+A linha quebra e só as duas primeiras fileiras aparecem (#3386 r8); o texto todo segue no `title`. */
 .contextoLinha {
   display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; column-gap: var(--e-1); min-width: 0; overflow: hidden;
   font-size: var(--t-micro); line-height: 1.35; min-height: 1.75em; max-height: 3.5em; color: var(--tinta-3); white-space: nowrap; /* #3282: a pílula ganhou 3 px de respiro vertical; a fileira cresce junto */

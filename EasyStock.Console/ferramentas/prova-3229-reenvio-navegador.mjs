@@ -48,7 +48,7 @@ function Cena() {
     abrirEncerramento: noop, reabrir: noop, listarAtendentes: async () => [], enviar: noop,
     ...criarAcoesModelosApi({ despachar: noop }),
   }), [])
-  const estado = { selecionada: conversa, visiveis: [conversa], agora, automaticoPausado: { c1: false }, rascunho: '', escritaDeFora: 0, fonteApi: true }
+  const estado = { selecionada: conversa, visiveis: [conversa], agora, assumidas: { c1: false }, rascunho: '', escritaDeFora: 0, fonteApi: true }
   const cat = { janelas: [], canais: CANAIS, respostasProntas: [], cardapio: [], linhas: [], adicionais: [] }
   const acesso = { permite: () => true, acoes: { reabrirConversa: true, editarRespostas: true }, aoSair: null }
   return (

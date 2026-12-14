@@ -105,6 +105,5 @@ public class PixDiretoPostgresTests(PostgreSqlDatabaseFixture fixture) : IClassF
         await using var semTenant = fixture.CreateDbContext();
         var repo = new CobrancaPedidoRepository(semTenant);
         (await repo.ListarPendentesVencidasAsync(Agora.AddDays(30), 500)).Should().NotContain(v => v.CobrancaId == pixId);
-        (await repo.ListarPendentesVencendoAsync(Agora, TimeSpan.FromDays(30), 500)).Should().NotContain(v => v.CobrancaId == pixId);
     }
 }

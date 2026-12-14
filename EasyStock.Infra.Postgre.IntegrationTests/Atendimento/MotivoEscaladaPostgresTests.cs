@@ -16,7 +16,7 @@ public sealed class MotivoEscaladaPostgresTests(PostgreSqlDatabaseFixture fixtur
         var agora = new DateTime(2026, 9, 30, 15, 0, 0, DateTimeKind.Utc);
 
         var conversa = Conversa.Abrir(empresaId, "5511999990123", agora, "Maria");
-        conversa.Escalar(agora, "o agente não conseguiu responder");
+        conversa.Escalar(agora, "cliente bloqueado");
         await using (var db = fixture.CreateDbContext())
         {
             db.SetMobileTenantContext(empresaId);
@@ -27,6 +27,6 @@ public sealed class MotivoEscaladaPostgresTests(PostgreSqlDatabaseFixture fixtur
         await using var leitura = fixture.CreateDbContext();
         leitura.SetMobileTenantContext(empresaId);
         var lida = await leitura.AtendimentoConversas.SingleAsync(c => c.Id == conversa.Id);
-        lida.MotivoEscalada.Should().Be("o agente não conseguiu responder");
+        lida.MotivoEscalada.Should().Be("cliente bloqueado");
     }
 }

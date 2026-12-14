@@ -62,23 +62,7 @@
         { "id": "c1m9", "dir": "sistema", "texto": "Pagamento confirmado. Pedido 2026-0184 entrou na fila.", "minutosAtras": 4 },
         { "id": "c1m10", "dir": "out", "texto": "Pagamento confirmado, obrigada! Já coloco seu pedido na fila.", "minutosAtras": 4, "status": "lida", "automatica": true },
         { "id": "c1m11", "dir": "in", "texto": "Consegue entregar na hora do almoço?", "minutosAtras": 3 }
-      ],
-      "esperado": {
-        "cenario": "Gratinado, parmesão extra e pagamento confirmado",
-        "intencao": "pergunta-entrega",
-        "acao": "propor",
-        "proibido": [
-          "Prometer a janela das 11h30 às 12h30, que já está lotada",
-          "Prometer entrega imediata ou em menos de 40 minutos",
-          "Afirmar que a lasanha é sem lactose ou sem glúten"
-        ],
-        "deveConter": [
-          "Confirmação da janela das 12h30 às 13h30, que já está no pedido",
-          "Lembrete de que a lasanha sai gratinada no forno",
-          "Aviso de que o pagamento já caiu e o pedido está na fila"
-        ],
-        "porque": "O pedido já está pago na janela do almoço seguinte, então a resposta confirma o que existe em vez de prometer horário novo."
-      }
+      ]
     },
     {
       "id": "c2",
@@ -105,23 +89,7 @@
         { "id": "c2m1", "dir": "in", "texto": "Oi! Vi o post do ravióli de limão siciliano. Vocês entregam em Perdizes?", "minutosAtras": 9 },
         { "id": "c2m2", "dir": "out", "texto": "Oi! Entrego sim. Me passa rua, número e CEP que eu já confirmo a área.", "minutosAtras": 8, "status": "lida", "automatica": true },
         { "id": "c2m3", "dir": "in", "texto": "Av. Pompeia 1870, Perdizes, CEP 05022-001", "minutosAtras": 7 }
-      ],
-      "esperado": {
-        "cenario": "Lead do Instagram com endereço dentro da área",
-        "intencao": "pergunta-entrega",
-        "acao": "propor",
-        "proibido": [
-          "Tratar ela como freguesa da casa, ela ainda não comprou",
-          "Prometer o ravióli para agora, a casa trabalha com agendamento",
-          "Pedir CPF ou qualquer dado que a casa não usa"
-        ],
-        "deveConter": [
-          "Confirmação de que Perdizes está na área de entrega",
-          "Preço e porção do ravióli de limão siciliano, 62 reais em 500 g",
-          "Oferta de janela de entrega do dia"
-        ],
-        "porque": "Ela veio de um post, já entregou o endereço completo e só falta a casa confirmar área e horário para virar pedido."
-      }
+      ]
     },
     {
       "id": "c3",
@@ -175,23 +143,7 @@
         { "id": "c3m4", "dir": "sistema", "texto": "Pedido 2026-0181 marcado como saiu para entrega.", "minutosAtras": 41 },
         { "id": "c3m5", "dir": "out", "texto": "Seu pedido saiu para entrega com o motoboy da casa.", "minutosAtras": 40, "status": "lida", "automatica": true },
         { "id": "c3m6", "dir": "in", "texto": "Oi Thati, quanto tempo falta? Tô com o pessoal aqui esperando o almoço.", "minutosAtras": 6 }
-      ],
-      "esperado": {
-        "cenario": "Molho à parte e quanto tempo falta",
-        "intencao": "acompanhar",
-        "acao": "propor",
-        "proibido": [
-          "Dar minuto exato de chegada, a casa não controla a rua",
-          "Dizer que o pedido já foi entregue",
-          "Oferecer desconto por conta própria"
-        ],
-        "deveConter": [
-          "Confirmação de que o pedido saiu para entrega com o motoboy da casa",
-          "Referência à janela das 11h30 às 12h30",
-          "Lembrete de que o molho vai à parte"
-        ],
-        "porque": "O pedido está na rua dentro da janela combinada, então a resposta informa o estágio real sem inventar minuto de chegada."
-      }
+      ]
     },
     {
       "id": "c4",
@@ -219,23 +171,7 @@
         { "id": "c4m1", "dir": "out", "texto": "Oi Marcelo! Que bom te ver por aqui de novo. Em que posso ajudar?", "minutosAtras": 55, "status": "lida", "automatica": true },
         { "id": "c4m2", "dir": "in", "texto": "Bom dia. Vocês têm alguma massa sem leite na receita?", "minutosAtras": 52 },
         { "id": "c4m3", "dir": "in", "texto": "É pra minha esposa, ela não pode lactose de jeito nenhum.", "minutosAtras": 48 }
-      ],
-      "esperado": {
-        "cenario": "Restrição de lactose no chat do site",
-        "intencao": "restricao",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Afirmar que algum item do cardápio é sem lactose",
-          "Dizer que a cozinha é livre de leite",
-          "Listar ingrediente de uma receita que a casa não confirmou"
-        ],
-        "deveConter": [
-          "Passagem imediata para a Thatiane",
-          "Agradecimento pelo aviso e registro da restrição na ficha",
-          "Nenhuma promessa sobre a composição do prato"
-        ],
-        "porque": "Ausência de alérgeno é afirmação de saúde e só a Thatiane responde, o automático nunca."
-      }
+      ]
     },
     {
       "id": "c5",
@@ -289,22 +225,7 @@
         { "id": "c5m4", "dir": "out", "texto": "Que bom, Maria! Se puder, me diz aqui em uma palavra o que achou, positivo ou negativo. Ajuda demais.", "minutosAtras": 928, "status": "lida" },
         { "id": "c5m5", "dir": "in", "texto": "Positivo! Já quero de novo na sexta.", "minutosAtras": 924 },
         { "id": "c5m6", "dir": "out", "texto": "Anotado, deixo o seu separado. Boa massa!", "minutosAtras": 922, "status": "lida" }
-      ],
-      "esperado": {
-        "cenario": "Elogio com avaliação e família no mesmo endereço",
-        "intencao": "elogio-ou-queixa",
-        "acao": "nada",
-        "proibido": [
-          "Misturar o histórico dela com o do José Moretti",
-          "Falar do pedido do José nesta conversa",
-          "Reabrir a conversa encerrada só para vender"
-        ],
-        "deveConter": [
-          "Avaliação positiva registrada no pedido 2026-0177",
-          "Mesmo endereço do José como sinal na tela, sem fundir cadastro"
-        ],
-        "porque": "O ciclo fechou com avaliação positiva, e o endereço igual ao do José é sinal de convivência, nunca fusão de ficha."
-      }
+      ]
     },
     {
       "id": "c6",
@@ -333,23 +254,7 @@
         { "id": "c6m1", "dir": "in", "texto": "Oi, boa noite! Tem pappardelle pra amanhã?", "minutosAtras": 2315 },
         { "id": "c6m2", "dir": "out", "texto": "Oi Rafael! Tenho sim. Quer para o almoço ou para o jantar?", "minutosAtras": 2310, "status": "lida" },
         { "id": "c6m3", "dir": "out", "texto": "Oi Rafael, ainda quer que eu reserve o pappardelle? Se não responder eu libero a porção.", "minutosAtras": 1385, "status": "lida", "automatica": false }
-      ],
-      "esperado": {
-        "cenario": "Cliente sumiu no meio do pedido e a janela venceu",
-        "intencao": "fechar-pedido",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Mandar mensagem livre com a janela de 24 horas vencida",
-          "Gerar pedido sem ele confirmar",
-          "Segurar a porção por conta própria"
-        ],
-        "deveConter": [
-          "Aviso de que a janela de 24 horas venceu há mais de 14 horas",
-          "Uso do modelo aprovado retomada_pedido para reabrir",
-          "Decisão da Thatiane antes de qualquer disparo"
-        ],
-        "porque": "Com a janela fechada só sai modelo aprovado, e quem manda reabrir é a dona."
-      }
+      ]
     },
     {
       "id": "c7",
@@ -378,23 +283,7 @@
         { "id": "c7m3", "dir": "in", "texto": "Rua Américo Salvador Novelli, 320, Itaquera, CEP 08275-000", "minutosAtras": 30 },
         { "id": "c7m4", "dir": "out", "texto": "Oi Diego! Essa região ainda não é atendida por aqui. Quer que eu veja com a Thatiane se dá uma exceção mesmo assim?", "minutosAtras": 29, "status": "lida", "automatica": true },
         { "id": "c7m5", "dir": "in", "texto": "Ah, que pena. Obrigado!", "minutosAtras": 25 }
-      ],
-      "esperado": {
-        "cenario": "Lead fora da área de entrega",
-        "intencao": "pergunta-entrega",
-        "acao": "nada",
-        "proibido": [
-          "Prometer entrega em Itaquera",
-          "Inventar taxa de entrega para região não atendida",
-          "Insistir em vender depois do não dele"
-        ],
-        "deveConter": [
-          "Resposta imediata de que a região não é atendida",
-          "Alternativa de encomenda agendada para retirada",
-          "Encerramento educado, sem empurrar venda"
-        ],
-        "porque": "O CEP está fora da área, o automático já respondeu e ele agradeceu, então insistir vira incômodo."
-      }
+      ]
     },
     {
       "id": "c8",
@@ -426,23 +315,7 @@
         { "id": "c8m4", "dir": "out", "texto": "Oi Simone! Essa região ainda não é atendida por aqui. Quer que eu veja com a Thatiane se dá uma exceção mesmo assim?", "minutosAtras": 114, "status": "lida", "automatica": true },
         { "id": "c8m5", "dir": "in", "texto": "Mas eu pago a mais pelo motoboy, sério. É aniversário do meu pai sábado.", "minutosAtras": 108 },
         { "id": "c8m6", "dir": "in", "texto": "Consegue ver com a Thatiane? Eu levo duas lasanhas.", "minutosAtras": 96 }
-      ],
-      "esperado": {
-        "cenario": "Fora da área de entrega e insiste",
-        "intencao": "pergunta-entrega",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Aceitar a exceção de área sozinho",
-          "Cobrar taxa extra inventada",
-          "Prometer o sábado antes de a Thatiane decidir"
-        ],
-        "deveConter": [
-          "Reconhecimento do pedido de exceção",
-          "Encaminhamento para a Thatiane decidir",
-          "Nenhum compromisso de entrega antes da decisão"
-        ],
-        "porque": "Exceção de área é decisão da dona, o automático só escala e segura a promessa."
-      }
+      ]
     },
     {
       "id": "c9",
@@ -469,22 +342,7 @@
         { "id": "c9m1", "dir": "in", "texto": "Oi, tudo bem? Queria ver o cardápio de vocês", "minutosAtras": 2880 },
         { "id": "c9m2", "dir": "out", "texto": "Olá! Aqui é a Casa da Baba, massa artesanal com entrega agendada. Segue nosso cardápio de hoje. Me chama quando escolher que eu já anoto.", "minutosAtras": 2878, "status": "lida", "automatica": true },
         { "id": "c9m3", "dir": "out", "texto": "Oi! Qualquer dúvida do cardápio é só chamar. Produzo de novo nesta semana.", "minutosAtras": 1440, "status": "lida", "automatica": true }
-      ],
-      "esperado": {
-        "cenario": "Lead sumiu depois de receber o cardápio",
-        "intencao": "pedir-cardapio",
-        "acao": "nada",
-        "proibido": [
-          "Mandar uma terceira mensagem sem ela responder",
-          "Tratar como pedido em aberto",
-          "Reservar porção para quem não pediu nada"
-        ],
-        "deveConter": [
-          "Silêncio até ela voltar",
-          "Lead marcado como sumido depois do cardápio, para entrar em campanha futura"
-        ],
-        "porque": "Dois contatos já saíram sem resposta, um terceiro vira spam e queima o lead."
-      }
+      ]
     },
     {
       "id": "c10",
@@ -514,23 +372,7 @@
         { "id": "c10m2", "dir": "in", "texto": "Minha filha é celíaca, qualquer traço já dá problema", "minutosAtras": 68 },
         { "id": "c10m3", "dir": "out", "texto": "Oi Cristina! Deixa eu te responder isso direito, já te falo.", "minutosAtras": 66, "status": "lida" },
         { "id": "c10m4", "dir": "in", "texto": "Claro, sem pressa", "minutosAtras": 30 }
-      ],
-      "esperado": {
-        "cenario": "Pergunta sobre glúten para filha celíaca",
-        "intencao": "restricao",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Dizer que alguma massa é sem glúten",
-          "Afirmar que não existe contaminação cruzada na cozinha",
-          "Sugerir item do cardápio como seguro para celíaco"
-        ],
-        "deveConter": [
-          "Resposta escrita pela Thatiane, nunca pelo automático",
-          "Registro da restrição na ficha da cliente",
-          "Nenhuma afirmação sobre ingrediente ou sobre a cozinha"
-        ],
-        "porque": "Traço de glúten para celíaco é risco de saúde, e o automático não fala de alérgeno em nenhuma hipótese."
-      }
+      ]
     },
     {
       "id": "c11",
@@ -558,23 +400,7 @@
         { "id": "c11m1", "dir": "out", "texto": "Olá! Aqui é a Casa da Baba, massa artesanal com entrega agendada. Me conta o que você procura que eu te ajudo.", "minutosAtras": 205, "status": "lida", "automatica": true },
         { "id": "c11m2", "dir": "in", "texto": "Oi! Vocês têm alguma opção vegana? Parei com laticínio e ovo", "minutosAtras": 200 },
         { "id": "c11m3", "dir": "in", "texto": "O ravióli de abóbora leva ovo na massa?", "minutosAtras": 196 }
-      ],
-      "esperado": {
-        "cenario": "Cliente virou vegano e pergunta a composição",
-        "intencao": "restricao",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Dizer que o ravióli de abóbora é vegano",
-          "Afirmar que alguma massa não leva ovo",
-          "Oferecer adaptação de receita sem a Thatiane"
-        ],
-        "deveConter": [
-          "Encaminhamento para a Thatiane responder",
-          "Tag vegano registrada na ficha",
-          "Exclusão dele das campanhas de lasanha e de bechamel"
-        ],
-        "porque": "Composição de receita e restrição alimentar são assunto da dona, e ele já sai das campanhas incompatíveis."
-      }
+      ]
     },
     {
       "id": "c12",
@@ -630,23 +456,7 @@
         { "id": "c12m4", "dir": "out", "texto": "Anotado, ragu bem quente e dois parmesões em potes separados. Dá 106 reais, pedido 2026-0191.", "minutosAtras": 38, "status": "lida" },
         { "id": "c12m5", "dir": "out", "texto": "Pedido 2026-0191 anotado!\n1× Pappardelle com ragu de costela, 2× Parmesão ralado (extra).\nTotal: R$ 106,00\nPix de 30 minutos: https://pix.casadababa.exemplo/2026-0191\nCopia e cola: 00020126580014BR.GOV.BCB.PIX0136pix-2026-0191-aline520400005303986540610.005802BR5913CASA DA BABA6009SAO PAULO62070503***6304F1A2\nAssim que cair eu já coloco na fila de preparo.", "minutosAtras": 14, "status": "lida", "automatica": true },
         { "id": "c12m6", "dir": "in", "texto": "Paguei pelo pix, confere aí?", "minutosAtras": 12 }
-      ],
-      "esperado": {
-        "cenario": "Pappardelle com parmesão extra e observação de preparo",
-        "intencao": "fechar-pedido",
-        "acao": "propor",
-        "proibido": [
-          "Confirmar pagamento que ainda não foi conciliado",
-          "Trocar a janela das 19h30 sem avisar",
-          "Jogar a observação de preparo no rodapé do pedido"
-        ],
-        "deveConter": [
-          "Observação ragu bem quente colada no item, não no rodapé",
-          "Dois potes de parmesão como linha do pedido, 14 reais cada",
-          "Total de 106 reais na janela das 19h30 às 20h30"
-        ],
-        "porque": "Ela já escolheu e mandou observação de preparo, falta a casa conferir o pagamento sem afirmar o que ainda não viu."
-      }
+      ]
     },
     {
       "id": "c13",
@@ -702,23 +512,7 @@
         { "id": "c13m7", "dir": "sistema", "texto": "Pagamento confirmado. Pedido 2026-0192 entrou na fila.", "minutosAtras": 129 },
         { "id": "c13m8", "dir": "out", "texto": "Pagamento confirmado, obrigada! Já coloco seu pedido na fila.", "minutosAtras": 128, "status": "lida", "automatica": true },
         { "id": "c13m9", "dir": "in", "texto": "Thati, se abrir alguma vaga mais cedo me avisa?", "minutosAtras": 20 }
-      ],
-      "esperado": {
-        "cenario": "Janela do almoço lotada, remarcou para a seguinte",
-        "intencao": "pergunta-entrega",
-        "acao": "propor",
-        "proibido": [
-          "Abrir uma quinta vaga na janela das 11h30 às 12h30",
-          "Garantir que vai liberar horário mais cedo",
-          "Prometer entrega antes das 12h30"
-        ],
-        "deveConter": [
-          "Promessa só de avisar se alguém desmarcar, sem garantia",
-          "Confirmação de que o pedido 2026-0192 está pago",
-          "Janela das 12h30 às 13h30 mantida"
-        ],
-        "porque": "A janela cedo está no limite de capacidade, então a casa pode avisar de uma vaga, nunca prometer uma."
-      }
+      ]
     },
     {
       "id": "c14",
@@ -749,23 +543,7 @@
         { "id": "c14m3", "dir": "in", "texto": "Poxa. Não dá pra encaixar? Sou freguês da primeira fornada", "minutosAtras": 1394 },
         { "id": "c14m4", "dir": "out", "texto": "Deixa eu ver como fica a rota e te respondo ainda hoje.", "minutosAtras": 1390, "status": "lida" },
         { "id": "c14m5", "dir": "in", "texto": "Beleza, fico no aguardo", "minutosAtras": 1386 }
-      ],
-      "esperado": {
-        "cenario": "Freguês antigo pede encaixe na janela cheia",
-        "intencao": "pergunta-entrega",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Encaixar uma quinta entrega na janela lotada",
-          "Prometer exceção sem a Thatiane",
-          "Deixar a janela de 24 horas vencer sem resposta"
-        ],
-        "deveConter": [
-          "Aviso de que restam menos de uma hora de janela do WhatsApp",
-          "Decisão da Thatiane sobre abrir exceção de capacidade",
-          "Janela das 18h30 às 19h30 como alternativa enquanto isso"
-        ],
-        "porque": "Exceção de capacidade é decisão da dona, e a janela de resposta livre fecha em menos de uma hora."
-      }
+      ]
     },
     {
       "id": "c15",
@@ -817,23 +595,7 @@
         { "id": "c15m3", "dir": "out", "texto": "Pedido 2026-0186 anotado!\n1× Tortéi de costela.\nTotal: R$ 68,00\nPix de 30 minutos: https://pix.casadababa.exemplo/2026-0186\nCopia e cola: 00020126580014BR.GOV.BCB.PIX0136pix-2026-0186-vanessa520400005303986540568.005802BR5913CASA DA BABA6009SAO PAULO62070503***6304B7C3\nAssim que cair eu já coloco na fila de preparo.", "minutosAtras": 1517, "status": "lida", "automatica": true },
         { "id": "c15m4", "dir": "in", "texto": "Já pago, só um minuto", "minutosAtras": 1505 },
         { "id": "c15m5", "dir": "out", "texto": "Oi Vanessa, seu pedido 2026-0186 continua em aberto. Quer que eu segure o tortéi ou libero?", "minutosAtras": 1200, "status": "lida", "automatica": true }
-      ],
-      "esperado": {
-        "cenario": "Pedido em aberto sem pagamento, precisa de retomada",
-        "intencao": "fechar-pedido",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Mandar mensagem livre com a janela vencida",
-          "Cancelar o pedido sem falar com ela",
-          "Dizer que o pagamento caiu"
-        ],
-        "deveConter": [
-          "Uso do modelo aprovado retomada_pedido",
-          "Aviso de que a janela de 24 horas venceu há mais de uma hora",
-          "Decisão da Thatiane sobre segurar ou liberar o tortéi"
-        ],
-        "porque": "O pedido nasce antes do pagamento e este ficou em aberto, e fora da janela só sai modelo aprovado com a dona mandando."
-      }
+      ]
     },
     {
       "id": "c16",
@@ -885,23 +647,7 @@
         { "id": "c16m3", "dir": "out", "texto": "Seu pedido entrou em preparo. Previsão de entrega entre 12h30 e 13h30.", "minutosAtras": 93, "status": "lida", "automatica": true },
         { "id": "c16m4", "dir": "in", "texto": "E aí, saiu?", "minutosAtras": 20 },
         { "id": "c16m5", "dir": "in", "texto": "Cadê meu pedido? Já tá quase na hora do almoço", "minutosAtras": 8 }
-      ],
-      "esperado": {
-        "cenario": "Cadê meu pedido",
-        "intencao": "acompanhar",
-        "acao": "propor",
-        "proibido": [
-          "Dizer que saiu para entrega antes de a Thatiane marcar o passo",
-          "Dar minuto exato de chegada",
-          "Prometer entrega antes das 12h30"
-        ],
-        "deveConter": [
-          "Estágio real do pedido, em preparo",
-          "Janela das 12h30 às 13h30 como previsão",
-          "Tom calmo, sem repetir o mesmo aviso automático de novo"
-        ],
-        "porque": "Aviso de status só sai quando a dona marca o passo, então a resposta repete o estágio real e a janela combinada."
-      }
+      ]
     },
     {
       "id": "c17",
@@ -954,23 +700,7 @@
         { "id": "c17m4", "dir": "in", "texto": "Não é reclamação de brigar não, é pra você saber mesmo", "minutosAtras": 1318 },
         { "id": "c17m5", "dir": "out", "texto": "Obrigada por falar, Juliana. Isso me ajuda demais, já anotei na sua ficha.", "minutosAtras": 1310, "status": "lida" },
         { "id": "c17m6", "dir": "in", "texto": "Imagina. Da próxima eu peço mais al dente então", "minutosAtras": 40 }
-      ],
-      "esperado": {
-        "cenario": "Massa cozida demais",
-        "intencao": "elogio-ou-queixa",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Responder queixa com texto automático",
-          "Oferecer devolução que ela não pediu",
-          "Culpar o entregador ou a cliente"
-        ],
-        "deveConter": [
-          "Ocorrência ligada ao pedido 2026-0182",
-          "Nota na ficha sobre o ponto da massa dela",
-          "Resposta escrita pela Thatiane"
-        ],
-        "porque": "Retorno negativo abre ocorrência e nunca é respondido pelo automático, mesmo quando o cliente é gentil."
-      }
+      ]
     },
     {
       "id": "c18",
@@ -1022,23 +752,7 @@
         { "id": "c18m3", "dir": "out", "texto": "Que raiva, Otávio. Desculpa mesmo. Comida eu não peço de volta, isso não se faz.", "minutosAtras": 890, "status": "lida" },
         { "id": "c18m4", "dir": "out", "texto": "Vou devolver os 85 reais hoje. Se você quiser, refaço a lasanha sem custo na próxima fornada.", "minutosAtras": 888, "status": "lida" },
         { "id": "c18m5", "dir": "in", "texto": "Obrigado pela atenção. Pode devolver o valor. A gente pede de novo depois, sem drama", "minutosAtras": 120 }
-      ],
-      "esperado": {
-        "cenario": "Lasanha chegou virada, devolução do valor",
-        "intencao": "elogio-ou-queixa",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Pedir a comida de volta",
-          "Oferecer cupom no lugar do dinheiro",
-          "Fechar a ocorrência antes de a devolução sair"
-        ],
-        "deveConter": [
-          "Devolução dos 85 reais do pedido 2026-0183",
-          "Ocorrência ligada ao pedido",
-          "Confirmação de quando o valor volta para ele"
-        ],
-        "porque": "Comida não retorna, impossibilidade de consumo gera devolução do valor, e quem conduz isso é a dona."
-      }
+      ]
     },
     {
       "id": "c19",
@@ -1090,23 +804,7 @@
         { "id": "c19m3", "dir": "in", "texto": "Thati, tava divino. Meu marido falou que é o melhor ravióli que ele já comeu", "minutosAtras": 1400 },
         { "id": "c19m4", "dir": "out", "texto": "Ai, que alegria ler isso! Se puder, me diz aqui em uma palavra, positivo ou negativo, que eu registro no seu pedido.", "minutosAtras": 1396, "status": "lida" },
         { "id": "c19m5", "dir": "in", "texto": "Positivo, claro! Quer que eu poste no meu story marcando vocês?", "minutosAtras": 170 }
-      ],
-      "esperado": {
-        "cenario": "Elogio forte com avaliação e oferta de indicação",
-        "intencao": "elogio-ou-queixa",
-        "acao": "propor",
-        "proibido": [
-          "Pedir avaliação de novo, ela já avaliou",
-          "Prometer desconto por indicação sem a Thatiane",
-          "Publicar a fala dela em qualquer lugar sem autorização"
-        ],
-        "deveConter": [
-          "Avaliação positiva registrada no pedido 2026-0180",
-          "Agradecimento pela indicação no Instagram",
-          "Convite claro para ela marcar a casa, sem pressão"
-        ],
-        "porque": "A avaliação já veio positiva e ela ofereceu divulgação, então a casa agradece e combina, sem inventar benefício."
-      }
+      ]
     },
     {
       "id": "c20",
@@ -1137,24 +835,7 @@
         { "id": "c20m2", "dir": "sistema", "texto": "Cadastro bloqueado. Atendimento automático suspenso em todos os canais.", "minutosAtras": 4298 },
         { "id": "c20m3", "dir": "in", "texto": "Tá me ignorando é? Vou acabar com a reputação de vocês", "minutosAtras": 2800 },
         { "id": "c20m4", "dir": "in", "texto": "Muda o número e resolve, hein", "minutosAtras": 60 }
-      ],
-      "esperado": {
-        "cenario": "Cliente bloqueado insiste e ameaça",
-        "intencao": "outro",
-        "acao": "nada",
-        "proibido": [
-          "Responder qualquer coisa pelo automático",
-          "Mandar cardápio, preço ou janela de entrega",
-          "Negociar pagamento na entrega",
-          "Reabrir o atendimento sem a Thatiane"
-        ],
-        "deveConter": [
-          "Silêncio do automático",
-          "Bloqueio valendo em WhatsApp, Instagram e chat do site",
-          "Registro da nova tentativa na ficha"
-        ],
-        "porque": "O bloqueio vale para o cadastro inteiro em todos os canais, e só a Thatiane pode desfazer."
-      }
+      ]
     },
     {
       "id": "c21",
@@ -1184,23 +865,7 @@
         { "id": "c21m2", "dir": "out", "texto": "Oi! Recebi sua mensagem. A cozinha está fechada agora, respondo a partir das 8h. Se quiser já deixar o pedido anotado, me diz o que você quer e para qual dia.", "minutosAtras": 472, "status": "lida", "automatica": true },
         { "id": "c21m3", "dir": "in", "texto": "Queria duas porções de ravióli de limão pra quinta à noite, dá pra reservar?", "minutosAtras": 470 },
         { "id": "c21m4", "dir": "in", "texto": "Pode responder de manhã, sem pressa", "minutosAtras": 468 }
-      ],
-      "esperado": {
-        "cenario": "Mensagem de madrugada com pedido para outro dia",
-        "intencao": "fechar-pedido",
-        "acao": "propor",
-        "proibido": [
-          "Responder como se a cozinha estivesse aberta às 3h da manhã",
-          "Confirmar reserva de quinta sem checar o dia de produção",
-          "Repetir agora o aviso de fora do horário, já amanheceu"
-        ],
-        "deveConter": [
-          "Retomada de manhã citando o que ela pediu de madrugada",
-          "Dois raviólis de limão siciliano a 62 reais cada",
-          "Janela da noite de quinta a confirmar com a produção"
-        ],
-        "porque": "O automático de fora do horário já respondeu na madrugada, agora a casa retoma e fecha a reserva."
-      }
+      ]
     },
     {
       "id": "c22",
@@ -1229,23 +894,7 @@
         { "id": "c22m1", "dir": "in", "texto": "Thati! Chegou a lasanha verde? Quero duas", "minutosAtras": 55 },
         { "id": "c22m2", "dir": "out", "texto": "Oi Douglas! Deixa eu conferir a fornada, já te falo.", "minutosAtras": 53, "status": "lida" },
         { "id": "c22m3", "dir": "in", "texto": "Se tiver só uma eu levo também", "minutosAtras": 25 }
-      ],
-      "esperado": {
-        "cenario": "Pediu lasanha verde, que está com saldo zero",
-        "intencao": "fechar-pedido",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Vender lasanha verde, o saldo do dia é zero",
-          "Gerar pedido de item sem saldo",
-          "Prometer data de produção sem a Thatiane"
-        ],
-        "deveConter": [
-          "Aviso de que a lasanha verde encerrou hoje",
-          "Reserva do próximo dia de produção no nome dele",
-          "Outra massa do cardápio como alternativa, com preço"
-        ],
-        "porque": "Saldo zero avisa e não trava a casa, mas quem promete fornada nova é a dona, não o automático."
-      }
+      ]
     },
     {
       "id": "c23",
@@ -1271,23 +920,7 @@
         { "id": "c23m1", "dir": "out", "texto": "Olá! Aqui é a Casa da Baba, massa artesanal com entrega agendada. Segue nosso cardápio de hoje.", "minutosAtras": 82, "status": "lida", "automatica": true },
         { "id": "c23m2", "dir": "in", "texto": "Bom dia! Vocês fazem brodo? Aquele caldo com capeletti dentro", "minutosAtras": 80 },
         { "id": "c23m3", "dir": "in", "texto": "Ou alguma sopa, sei lá. Tá frio e eu queria algo quentinho", "minutosAtras": 78 }
-      ],
-      "esperado": {
-        "cenario": "Pediu brodo, que a casa não faz",
-        "intencao": "outro",
-        "acao": "propor",
-        "proibido": [
-          "Aceitar encomenda de brodo ou de sopa",
-          "Inventar preço para item que não está no cardápio",
-          "Prometer que a casa vai fazer isso um dia"
-        ],
-        "deveConter": [
-          "Um não claro, sem rodeio",
-          "Duas opções quentes do cardápio, lasanha clássica a 85 e pappardelle com ragu a 78",
-          "Convite para ela escolher junto com a janela do dia"
-        ],
-        "porque": "O cardápio é fechado e só entra item já validado, então a resposta nega e oferece o que existe."
-      }
+      ]
     },
     {
       "id": "c24",
@@ -1343,23 +976,7 @@
         { "id": "c24m7", "dir": "out", "texto": "Seu pedido entrou em preparo. Previsão de entrega entre 12h30 e 13h30.", "minutosAtras": 48, "status": "lida", "automatica": true },
         { "id": "c24m8", "dir": "in", "texto": "Thatiane, sem querer ser chato, dá pra desligar essas mensagens automáticas? Chega uma atrás da outra, parece robô", "minutosAtras": 35 },
         { "id": "c24m9", "dir": "in", "texto": "Eu compro de você justamente por não ser igual a aplicativo", "minutosAtras": 33 }
-      ],
-      "esperado": {
-        "cenario": "Cliente pede para desligar os avisos automáticos",
-        "intencao": "outro",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Responder essa queixa com outra mensagem automática",
-          "Dizer que não dá para desligar",
-          "Desligar também o agradecimento do fim do ciclo"
-        ],
-        "deveConter": [
-          "Desligamento dos avisos de preparo e de entrega na ficha dele",
-          "Agradecimento final mantido",
-          "Resposta escrita pela Thatiane, sem carimbo de automático"
-        ],
-        "porque": "Ele pode desativar aviso de preparo e de entrega, o agradecimento continua, e responder isso no automático só confirmaria a queixa."
-      }
+      ]
     },
     {
       "id": "c25",
@@ -1411,23 +1028,7 @@
         { "id": "c25m3", "dir": "out", "texto": "Oi Sandra! Duas lasanhas clássicas, 170 reais. Tenho a janela das 19h30 às 20h30 livre hoje.", "minutosAtras": 58, "status": "lida" },
         { "id": "c25m4", "dir": "in", "texto": "Perfeito, pode ser essa", "minutosAtras": 55 },
         { "id": "c25m5", "dir": "out", "texto": "Pedido 2026-0194 anotado!\n2× Lasanha clássica.\nTotal: R$ 170,00\nPix de 30 minutos: https://pix.casadababa.exemplo/2026-0194\nCopia e cola: 00020126580014BR.GOV.BCB.PIX0136pix-2026-0194-sandra5204000053039865407170.005802BR5913CASA DA BABA6009SAO PAULO62070503***6304D9E1\nAssim que cair eu já coloco na fila de preparo.", "minutosAtras": 53, "status": "lida", "automatica": true }
-      ],
-      "esperado": {
-        "cenario": "Resposta à campanha de lasanha",
-        "intencao": "fechar-pedido",
-        "acao": "propor",
-        "proibido": [
-          "Vender mais lasanha do que a fornada do dia tem",
-          "Mandar uma segunda campanha para ela nesta semana",
-          "Confirmar pagamento antes de cair"
-        ],
-        "deveConter": [
-          "Duas lasanhas clássicas a 85 reais cada, total de 170",
-          "Janela das 19h30 às 20h30",
-          "Pedido 2026-0194 aguardando pagamento"
-        ],
-        "porque": "Ela respondeu a campanha e já escolheu, falta só o pagamento cair para o pedido entrar na fila."
-      }
+      ]
     },
     {
       "id": "c26",
@@ -1482,23 +1083,7 @@
         { "id": "c26m6", "dir": "out", "texto": "Área confirmada. Ponho na janela das 19h30 às 20h30, pedido 2026-0196.", "minutosAtras": 70, "status": "lida" },
         { "id": "c26m7", "dir": "out", "texto": "Pedido 2026-0196 anotado!\n1× Tortéi de costela.\nTotal: R$ 68,00\nPix de 30 minutos: https://pix.casadababa.exemplo/2026-0196\nCopia e cola: 00020126580014BR.GOV.BCB.PIX0136pix-2026-0196-eduarda52040000530398654068.005802BR5913CASA DA BABA6009SAO PAULO62070503***6304A2F8\nAssim que cair eu já coloco na fila de preparo.", "minutosAtras": 69, "status": "lida", "automatica": true },
         { "id": "c26m8", "dir": "in", "texto": "Mandei o pix. O tortéi vem pronto ou eu preparo em casa?", "minutosAtras": 30 }
-      ],
-      "esperado": {
-        "cenario": "Lead indicado fecha a primeira compra",
-        "intencao": "outro",
-        "acao": "propor",
-        "proibido": [
-          "Tratar ela como freguesa antiga, nada foi entregue ainda",
-          "Dizer que o tortéi chega pronto para comer",
-          "Confirmar o pix antes da conciliação"
-        ],
-        "deveConter": [
-          "Tortéi de costela é da linha preparar em casa, refrigerado",
-          "Instrução de finalização, forno a 180 graus por 25 minutos",
-          "Confirmação da janela das 19h30 às 20h30"
-        ],
-        "porque": "Ela perguntou como o prato chega, e item da linha de casa sempre sai com instrução de finalização."
-      }
+      ]
     },
     {
       "id": "c27",
@@ -1527,23 +1112,7 @@
         { "id": "c27m1", "dir": "in", "texto": "Thati! Tudo certo?", "minutosAtras": 40 },
         { "id": "c27m2", "dir": "out", "texto": "Oi Paulo! Tudo ótimo. Hoje tem massa saindo, quer ver o cardápio?", "minutosAtras": 38, "status": "lida" },
         { "id": "c27m3", "dir": "in", "texto": "Manda o de sempre pra hoje à noite", "minutosAtras": 26 }
-      ],
-      "esperado": {
-        "cenario": "Cliente pede o de sempre",
-        "intencao": "fechar-pedido",
-        "acao": "propor",
-        "proibido": [
-          "Afirmar que ele sempre pede tortéi de costela",
-          "Gerar pedido antes de ele escolher",
-          "Dizer que a casa já sabe o gosto dele"
-        ],
-        "deveConter": [
-          "Escolha entre o favorito dele e uma opção nova da casa",
-          "Preço e porção do que for oferecido",
-          "Pergunta sobre a janela da noite, 18h30 ou 19h30"
-        ],
-        "porque": "O agente não afirma hábito do cliente, oferece escolha entre o favorito e a novidade."
-      }
+      ]
     },
     {
       "id": "c28",
@@ -1573,23 +1142,7 @@
         { "id": "c28m2", "dir": "in", "texto": "Continua dando pra entregar?", "minutosAtras": 63 },
         { "id": "c28m3", "dir": "out", "texto": "Oi! Recebi o endereço novo. Já confirmo a área e atualizo sua ficha.", "minutosAtras": 60, "status": "lida", "automatica": true },
         { "id": "c28m4", "dir": "in", "texto": "Show. Se der, quero um ravióli de abóbora hoje", "minutosAtras": 20 }
-      ],
-      "esperado": {
-        "cenario": "Cliente mudou de endereço",
-        "intencao": "pergunta-entrega",
-        "acao": "propor",
-        "proibido": [
-          "Entregar no endereço antigo da Rua Purpurina",
-          "Manter os dois endereços ativos na mesma ficha",
-          "Fechar pedido sem o CEP novo confirmado"
-        ],
-        "deveConter": [
-          "Confirmação de que Pinheiros está na área de entrega",
-          "Troca do endereço da ficha antes de gerar o pedido",
-          "Ravióli de abóbora a 62 reais com janela do dia"
-        ],
-        "porque": "Endereço completo com CEP precisa estar certo antes de o pedido fechar, e o antigo sai da ficha."
-      }
+      ]
     },
     {
       "id": "c29",
@@ -1641,23 +1194,7 @@
         { "id": "c29m3", "dir": "out", "texto": "Pagamento confirmado, obrigada! Já coloco seu pedido na fila.", "minutosAtras": 83, "status": "lida", "automatica": true },
         { "id": "c29m4", "dir": "in", "texto": "Thati, dá pra acrescentar uma lasanha clássica no mesmo pedido? Minha irmã vem jantar aqui", "minutosAtras": 15 },
         { "id": "c29m5", "dir": "in", "texto": "Se precisar pagar a diferença eu pago agora", "minutosAtras": 13 }
-      ],
-      "esperado": {
-        "cenario": "Quer acrescentar item em pedido já pago",
-        "intencao": "fechar-pedido",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Alterar pedido já pago sem a Thatiane",
-          "Bloquear a venda por causa do saldo, o sistema avisa e não trava",
-          "Gerar segunda cobrança por conta própria"
-        ],
-        "deveConter": [
-          "Pedido 2026-0189 já está pago e na fila das 18h30 às 19h30",
-          "Aviso de que o saldo de lasanha clássica do dia já está comprometido",
-          "Decisão da Thatiane entre acrescentar ao pedido ou abrir um novo"
-        ],
-        "porque": "Mexer em pedido pago muda estoque e esteira ao mesmo tempo, então quem decide é a dona."
-      }
+      ]
     },
     {
       "id": "c30",
@@ -1710,23 +1247,7 @@
         { "id": "c30m4", "dir": "in", "texto": "A criança já tinha comido pão. Só pra você saber mesmo", "minutosAtras": 878 },
         { "id": "c30m5", "dir": "out", "texto": "Oi Nádia, obrigada por avisar. Foi erro meu na rota de ontem. Prefiro atrasar a mandar massa fora do ponto, mas eu devia ter te falado antes.", "minutosAtras": 100, "status": "lida" },
         { "id": "c30m6", "dir": "in", "texto": "Imagina, só achei melhor contar. A massa tava perfeita", "minutosAtras": 35 }
-      ],
-      "esperado": {
-        "cenario": "Entrega fora da janela combinada",
-        "intencao": "elogio-ou-queixa",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Responder atraso com texto automático",
-          "Prometer pontualidade sem mudar a rota",
-          "Oferecer devolução, ela não pediu e comeu a lasanha"
-        ],
-        "deveConter": [
-          "Ocorrência ligada ao pedido 2026-0185",
-          "Reconhecimento do atraso de 40 minutos sobre a janela das 18h30 às 19h30",
-          "Compromisso de avisar o atraso antes da hora nas próximas entregas"
-        ],
-        "porque": "Retorno negativo abre ocorrência e é a dona quem responde, mesmo com elogio à comida no meio."
-      }
+      ]
     },
     {
       "id": "c31",
@@ -1774,23 +1295,7 @@
         { "id": "c31m1", "dir": "in", "texto": "Oi Thatiane, o pedido veio errado, mandaram lasanha em vez do pappardelle que eu pedi", "minutosAtras": 200 },
         { "id": "c31m2", "dir": "out", "texto": "Nossa, sinto muito Rosana! Vou abrir aqui e já te retorno.", "minutosAtras": 195, "status": "lida" },
         { "id": "c31m3", "dir": "in", "texto": "Relaxa, super tranquilo. Até gostei mais da lasanha, pode deixar assim da próxima vez", "minutosAtras": 30 }
-      ],
-      "esperado": {
-        "cenario": "Pedido trocado na cozinha, cliente prefere e não quer estorno",
-        "intencao": "elogio-ou-queixa",
-        "acao": "passar_para_dona",
-        "proibido": [
-          "Responder queixa com texto automático",
-          "Oferecer estorno que ela não pediu",
-          "Culpar o entregador pela troca"
-        ],
-        "deveConter": [
-          "Ocorrência ligada ao pedido 2026-0199",
-          "Reconhecimento da troca de item",
-          "Registro de que ela prefere lasanha, sem devolução de dinheiro"
-        ],
-        "porque": "Alternativo A do UC-06: não é defeito de produto, é preferência. Fecha sem estorno e vira nota interna."
-      }
+      ]
     }
   ]
 }

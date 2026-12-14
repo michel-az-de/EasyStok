@@ -2,7 +2,7 @@ using EasyStock.Application.Services.Pedidos;
 
 namespace EasyStock.Application.Tests.Services.Pedidos;
 
-/// <summary>S15 (RN-06, RN-22): o agente nunca promete prazo menor que o preparo mais longo mais o respiro.</summary>
+/// <summary>S15 (RN-06, RN-22): a loja nunca promete prazo menor que o preparo mais longo mais o respiro.</summary>
 public class CalculadoraPrazoPedidoTests
 {
     [Fact]

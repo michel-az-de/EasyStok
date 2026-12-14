@@ -5,7 +5,7 @@ using EasyStock.Domain.Enums.Atendimento;
 namespace EasyStock.Application.UseCases.Atendimento.Inbox;
 
 /// <summary>Linha da inbox do console (S07).</summary>
-/// <param name="MotivoEscalada">Por que o agente passou para humano (#1238); nulo depois que alguém assume.</param>
+/// <param name="MotivoEscalada">Por que a conversa pede a equipe (#1238); nulo depois que alguém assume ou responde.</param>
 /// <param name="UltimaMensagemEntradaEm">Última fala do cliente (#1427): de onde o SLA de primeira resposta conta.</param>
 /// <param name="AguardaResposta">O cliente falou por último e a conversa segue aberta (#1427).</param>
 /// <param name="SlaRespostaMinutos">SLA de primeira resposta da loja (#1427), o mesmo em toda linha: a rota é de

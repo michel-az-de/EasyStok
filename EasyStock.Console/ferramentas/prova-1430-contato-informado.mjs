@@ -231,7 +231,7 @@ await confere('selecionar a conversa do lead no modo API busca o dossiê e guard
   const agoraRef = { current: Date.parse('2026-10-07T12:00:00Z') }
   const locais = criarAcoes({
     despachar, agoraRef, estadoRef, pendentes: { current: [] },
-    consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {},
+    pedirNotificacaoDoNavegador: async () => {},
   })
   comApi(locais, { despachar, agoraRef, estadoRef }).selecionar('conv-1')
   await esperar()
