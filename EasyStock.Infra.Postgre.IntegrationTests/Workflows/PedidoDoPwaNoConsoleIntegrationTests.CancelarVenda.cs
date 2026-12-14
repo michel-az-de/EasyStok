@@ -1,6 +1,7 @@
 using EasyStock.Api.Mobile.DTOs;
 using EasyStock.Api.Mobile.Services;
 using EasyStock.Application.Common;
+using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.ObterCaixaDia;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
@@ -366,6 +367,63 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             soma.Should().Be(20m, "sobra só o sinal, que nenhuma venda devolve");
             (dia3Depois.Vendas + dia3Depois.Pagamentos).Should().Be(40m, "o segundo cancelamento não muda o dia 3");
         }
+    }
+
+    // Painel (#3754): pelo fluxo real do aparelho, a venda cancelada sai da receita E do custo (margem e série), sem
+    // custo novo no dia do cancelamento, e a reentrega conta receita e custo UMA vez. Lasanha: 2 x R$ 30, lote a R$ 4.
+    [SkippableFact]
+    public async Task PainelDoPedidoDoAparelho_EntregueCanceladoReentregue_ReceitaECustoContamUmaVez()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        var margemCustoUmaVez = 86.7m; // (60 - 8) / 60
+        await EntregarAsync(provider, s);
+
+        var entregue = await PainelAsync(provider, s);
+        (entregue.Receita, entregue.Margem, entregue.ReceitaSerie, entregue.CustoSerie).Should().Be((60m, margemCustoUmaVez, 60m, 0m));
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+
+        var fatos = await MovimentosDeLasanha(s);
+        var cancelado = await PainelAsync(provider, s);
+        using (new AssertionScope())
+        {
+            fatos.Should().ContainSingle(m => m.Tipo == TipoMovimentacaoEstoque.Saida && m.EstornadaEm && m.VendaId == null,
+                "o cancelamento do aparelho carimba EstornadaEm na saída original, que nasceu sem VendaId");
+            fatos.Should().ContainSingle(m => m.Tipo == TipoMovimentacaoEstoque.Entrada && m.Natureza == NaturezaMovimentacaoEstoque.Estorno
+                && m.VendaId == null, "o estorno nasce Entrada, Natureza Estorno, sem VendaId");
+            (cancelado.Receita, cancelado.Margem, cancelado.ReceitaSerie).Should().Be((0m, null, 0m));
+            cancelado.CustoSerie.Should().Be(0m, "estorno não é compra: sem custo novo no dia do cancelamento");
+        }
+
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+
+        var reentregue = await PainelAsync(provider, s);
+        (reentregue.Receita, reentregue.Margem, reentregue.ReceitaSerie, reentregue.CustoSerie)
+            .Should().Be((60m, margemCustoUmaVez, 60m, 0m), "receita e custo da reentrega contam uma vez, sem somar a saída cancelada");
+    }
+
+    private int _passoDoPainel;
+
+    // O deslocamento de fuso entra na chave do cache da série: um valor por chamada evita ler a série anterior do cache.
+    private async Task<(decimal Receita, decimal? Margem, decimal ReceitaSerie, decimal CustoSerie)> PainelAsync(ServiceProvider provider, Semente s)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(s.EmpresaId);
+        var repo = scope.ServiceProvider.GetRequiredService<IAnalyticsRepository>();
+        var (de, ate) = (DateTime.UtcNow.AddHours(-12), DateTime.UtcNow.AddHours(12));
+        var kpis = await repo.GetDashboardKpisAsync(s.EmpresaId, de, ate);
+        var serie = await repo.GetReceitaCustoSerieAsync(s.EmpresaId, de, ate, null, ++_passoDoPainel);
+        return (kpis.Receita, kpis.MargemBruta, serie.Sum(d => d.Receita), serie.Sum(d => d.Custo));
+    }
+
+    private async Task<List<(TipoMovimentacaoEstoque Tipo, NaturezaMovimentacaoEstoque Natureza, Guid? VendaId, bool EstornadaEm)>> MovimentosDeLasanha(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        var produtoId = s.Produtos[Lasanha];
+        var todos = await db.Set<MovimentacaoEstoque>().IgnoreQueryFilters().Where(m => m.ProdutoId == produtoId).ToListAsync();
+        return todos.Select(m => (m.Tipo, m.Natureza, m.VendaId, m.EstornadaEm != null)).ToList();
     }
 
     private async Task<(decimal Vendas, decimal Pagamentos)> CaixaDoDia(ServiceProvider provider, Semente s, DateOnly dia)
