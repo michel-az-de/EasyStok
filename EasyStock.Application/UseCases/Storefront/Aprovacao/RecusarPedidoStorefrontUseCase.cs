@@ -159,7 +159,7 @@ public sealed class RecusarPedidoStorefrontUseCase(
             await pedidoRepository.UpdateAsync(pedido, innerCt);
 
             // 7. Cupom devolvido, ContaReceber cancelada e vaga liberada na mesma transação (idempotente).
-            await efeitos.AplicarAsync(pedido, $"recusado_baba: {motivoCanonical}", input.UsuarioId, innerCt);
+            var efeitosAplicados = await efeitos.AplicarAsync(pedido, $"recusado_baba: {motivoCanonical}", input.UsuarioId, innerCt);
             await RegistrarDevolucaoAFazerAsync(pedido, estornadas, input, agora, innerCt);
 
             // 8. Outbox: o evento de status que a esteira (log, avisos) já consome.
@@ -190,7 +190,8 @@ public sealed class RecusarPedidoStorefrontUseCase(
                 Refund: new RefundEnfileirado(
                     estornadas.Count > 0,
                     estornadas.Count > 0 ? RefundEstornado : RefundSemPagamento),
-                NotificacaoCliente: new NotificacaoCliente(Enfileirada: false, Evento: nameof(AvisoCobrancaConversa)));
+                NotificacaoCliente: new NotificacaoCliente(Enfileirada: false, Evento: nameof(AvisoCobrancaConversa)),
+                Avisos: efeitosAplicados.Aviso is null ? null : [efeitosAplicados.Aviso]);
         }, ct);
 
         // #1265-8: depois do commit, a operação (cozinha, Balcão) move o card sem recarregar.

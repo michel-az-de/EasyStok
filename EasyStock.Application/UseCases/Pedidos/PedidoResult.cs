@@ -41,7 +41,9 @@ public sealed record PedidoResult(
     // #3545: desconto de primeiro pedido em reais (0 sem desconto); o Total já sai líquido.
     decimal Desconto = 0m,
     // #3611: só a lista com sinais preenche; se cancelar exige a gerência, pela regra do CancelarPedidoUseCase.
-    bool? ExigeGerenciaParaCancelar = null
+    bool? ExigeGerenciaParaCancelar = null,
+    // #3800: só o cancelamento preenche: o que o operador ainda precisa fazer (ex.: estornar o valor recebido na conta).
+    IReadOnlyList<string>? Avisos = null
 );
 
 public sealed record PedidoItemNaLista(string Nome, decimal Quantidade, string? Unidade);

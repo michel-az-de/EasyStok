@@ -5,6 +5,8 @@ using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.CancelarPedido;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
+using EasyStock.Domain.Entities.Financeiro;
+using EasyStock.Domain.Enums.Financeiro;
 using EasyStock.Domain.Sales;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -70,12 +72,34 @@ public class CancelamentoComRecebidoTests
         (await Consultar(f).ExecuteAsync(f.EmpresaId, f.Pedido.Id)).ADevolver.Should().Be(0m);
     }
 
+    [Fact]
+    public async Task Cancelar_com_conta_paga_devolve_o_aviso_no_resultado()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Aguardando);
+        f.AdicionarPagamento("pix-direto", 25m);
+        var conta = ContaReceber.Criar(f.EmpresaId, null, Guid.NewGuid(), "Pedido", DateTime.UtcNow,
+            origem: OrigemContaFinanceira.Pedido, origemRefId: f.Pedido.Id);
+        var parcela = conta.AdicionarParcela(1, 25m, DateTime.UtcNow.AddDays(1));
+        conta.Emitir();
+        parcela.RegistrarPagamento(
+            PagamentoParcela.CriarConfirmado(f.EmpresaId, TipoLadoFinanceiro.Receber, 25m, "pix", DateTime.UtcNow), DateTime.UtcNow);
+        conta.AtualizarStatusPorParcelas();
+        var contas = Substitute.For<IContaReceberRepository>();
+        contas.GetByOrigemAsync(f.EmpresaId, OrigemContaFinanceira.Pedido, f.Pedido.Id).Returns(conta);
+
+        var resultado = await Cancelar(f, contas).ExecuteAsync(new CancelarPedidoCommand(f.EmpresaId, f.Pedido.Id,
+            Motivo: "Cliente desistiu", NivelSolicitante: NivelAcesso.Gerente));
+
+        resultado!.Status.Should().Be(StatusPedidoMapper.Cancelado);
+        resultado.Avisos.Should().ContainSingle().Which.Should().Contain(25m.ToString("C", Cultura.PtBr));
+    }
+
     private static SaldoFinanceiroPedido Saldos(CobrancaPedidoFixture f) =>
         new(f.PedidoRepo, Substitute.For<IEstornoOnlineRepository>(), f.Creditos);
 
     private static ConsultarEstornosManuaisUseCase Consultar(CobrancaPedidoFixture f) => new(f.PedidoRepo, f.CobrancaRepo, Saldos(f));
 
-    private static CancelarPedidoUseCase Cancelar(CobrancaPedidoFixture f)
+    private static CancelarPedidoUseCase Cancelar(CobrancaPedidoFixture f, IContaReceberRepository? contas = null)
     {
         f.Uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<PedidoResult?>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<Func<CancellationToken, Task<PedidoResult?>>>()(ci.Arg<CancellationToken>()));
@@ -83,7 +107,7 @@ public class CancelamentoComRecebidoTests
             Substitute.For<IMovimentacaoEstoqueRepository>(), f.Publicador, Options.Create(new PedidoEstoqueOptions()),
             NullLogger<PedidoEstoqueIntegrationService>.Instance);
         return new CancelarPedidoUseCase(f.PedidoRepo, estoque,
-            new EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance),
+            new EfeitosCancelamentoPedido(contas ?? Substitute.For<IContaReceberRepository>(), f.VagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance),
             f.Uow, NullLogger<CancelarPedidoUseCase>.Instance, f.CobrancaRepo, f.Publicador, f.OperacaoEventos, Saldos(f));
     }
 }

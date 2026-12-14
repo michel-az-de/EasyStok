@@ -35,8 +35,11 @@ public class EfeitosCancelamentoPedido(
             throw new UnauthorizedAccessException("Só a dona ou um gerente pode cancelar pedido com pagamento, inclusive parcial.");
     }
 
-    /// <returns>Se a ContaReceber do pedido foi cancelada agora.</returns>
-    public async Task<bool> AplicarAsync(Pedido pedido, string? motivo, Guid? usuarioId, CancellationToken ct = default)
+    /// <summary>#3800: o que o cancelamento fez com a conta e o aviso ao operador quando sobra valor recebido nela.</summary>
+    public readonly record struct Resultado(bool ContaCancelada, string? Aviso = null);
+
+    /// <returns>Se a ContaReceber do pedido foi cancelada agora e o aviso de valor recebido que sobrou nela (#3800).</returns>
+    public async Task<Resultado> AplicarAsync(Pedido pedido, string? motivo, Guid? usuarioId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
         var motivoTexto = string.IsNullOrWhiteSpace(motivo) ? "Pedido cancelado" : motivo;
@@ -58,7 +61,12 @@ public class EfeitosCancelamentoPedido(
 
         var contaReceber = await contaReceberRepo.GetByOrigemAsync(
             pedido.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id);
-        if (contaReceber is null || contaReceber.Status == StatusContaFinanceira.Cancelada) return false;
+        if (contaReceber is null || contaReceber.Status == StatusContaFinanceira.Cancelada) return new(false);
+        // #3800: o recebido (pagamento estornado já saiu da soma) não se cancela aqui; o operador precisa saber que falta estornar.
+        var recebido = contaReceber.TotalRecebido;
+        var aviso = recebido > 0m
+            ? $"Pedido cancelado, mas a conta tem {recebido.ToString("C", Cultura.PtBr)} recebidos. Estorne o pagamento em Devoluções."
+            : null;
 
         // #3776: so a parcela com recebimento que nao esta Paga lanca ao cancelar (ParcelaReceber.Cancelar); a quitada a conta pula.
         if (contaReceber.Status == StatusContaFinanceira.Paga || contaReceber.Parcelas.Any(p =>
@@ -67,13 +75,13 @@ public class EfeitosCancelamentoPedido(
             logger.LogWarning(
                 "Pedido {Id} cancelado, mas ContaReceber {CrId} tem recebimento ({Status}) — nao cancelada automaticamente. " +
                 "Estorne os pagamentos da conta manualmente.", pedido.Id, contaReceber.Id, contaReceber.Status);
-            return false;
+            return new(false, aviso);
         }
 
         // Cancelar lanca se a conta estiver Paga; sem recebimento, os demais status (Aberta/Rascunho/Vencida)
         // sao cancelaveis.
         contaReceber.Cancelar(motivoTexto, usuarioId);
         await contaReceberRepo.UpdateAsync(contaReceber);
-        return true;
+        return new(true, aviso);
     }
 }

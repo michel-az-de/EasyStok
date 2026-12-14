@@ -103,8 +103,10 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
     if (!motivoDoCancelamentoValido(motivo)) { cancelar({ ...cancelando, erro: ERRO_MOTIVO_CANCELAMENTO }); return }
     cancelar({ ...cancelando, ocupado: true, erro: null })
     try {
-      await cancelarPedido(item.id, motivo.trim())
+      const resposta = await cancelarPedido(item.id, motivo.trim())
       cancelar(null); consulta.recarregar(); globalThis.dispatchEvent(new Event('easystok:sincronizar-agora'))
+      // #3800: cancelado, mas sobrou valor recebido na conta; o aviso do servidor usa a faixa de avisos da tela.
+      if (resposta?.avisos?.[0]) falhar(resposta.avisos[0])
     } catch (e) { cancelar({ ...cancelando, ocupado: false, erro: e.message || 'Não foi possível cancelar o pedido. Tente de novo.' }) }
   }
 

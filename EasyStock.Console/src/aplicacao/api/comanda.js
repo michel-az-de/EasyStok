@@ -374,8 +374,9 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
       if (!pedidoCriado(id)) return soNoEasyStok('Cancelar pedido')(id)
       if (!motivoDoCancelamentoValido(motivo)) return Promise.resolve({ erro: ERRO_MOTIVO_CANCELAMENTO })
       return umaPorConversa(id, 'cancelar', async () => {
+        let resposta
         try {
-          await cancelarPedido(pedidoCriado(id), motivo.trim())
+          resposta = await cancelarPedido(pedidoCriado(id), motivo.trim())
         } catch (erro) {
           if (semConfirmacao(erro)) {
             avisar('Não foi possível confirmar o cancelamento. Conferindo o pedido.')
@@ -385,6 +386,8 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
         }
         limparAviso()
         await recarregar(id).catch(() => avisar('Pedido cancelado. Não foi possível atualizar a tela; consulte novamente.'))
+        // #3800: o cancelamento vale, mas sobrou valor recebido na conta; o aviso do servidor fica à vista.
+        if (resposta?.avisos?.[0]) avisar(resposta.avisos[0])
         return { ok: true }
       })
     },
