@@ -71,4 +71,17 @@ public class VendaTests
         // null-forgive reflete o invariant de runtime sem mascarar NRE real (CI usa -warnaserror).
         venda.Subtotal!.Valor.Should().Be(100m);
     }
+
+    [Fact]
+    public void Cancelar_grava_so_na_primeira_chamada()
+    {
+        var venda = Venda.Criar(Guid.NewGuid(), Guid.NewGuid(), CanalVenda.MercadoLivre, NaturezaMovimentacaoEstoque.Venda,
+            new DateTime(2026, 4, 3, 0, 0, 0, DateTimeKind.Utc), null, null, null, DateTime.UtcNow);
+        var primeiro = new DateTime(2026, 4, 4, 10, 0, 0, DateTimeKind.Utc);
+
+        venda.Cancelar(primeiro).Should().BeTrue();
+        venda.Cancelar(primeiro.AddHours(5)).Should().BeFalse();
+
+        venda.CanceladaEm.Should().Be(primeiro);
+    }
 }

@@ -23,6 +23,7 @@ public sealed class GetVendasVendedorTurnoQuery(
         var query = db.Vendas
             .AsNoTracking()
             .Where(v => v.EmpresaId == empresaId
+                     && v.CanceladaEm == null // #3754
                      && v.DataVenda >= hoje
                      && v.DataVenda <  amanha);
 

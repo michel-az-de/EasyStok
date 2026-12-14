@@ -20,8 +20,9 @@ import {
 } from './areaEntrega'
 import { FUNCIONAMENTO_PADRAO, descreverProximaAbertura, estaAberta } from './funcionamento'
 import { linkDoCardapio } from './cardapioLink'
+import { primeiroNome as primeiroNomeDoContato } from './mensagem.js'
 
-export const primeiroNome = (nome) => (nome ?? '').split(' ')[0] || 'você'
+export const primeiroNome = (nome) => primeiroNomeDoContato(nome) || 'você'
 
 // --- Área de entrega (RN-10, RN-11, US-012, US-013) ------------------------
 // A checagem é a mesma da frente Área de entrega (`dominio/areaEntrega.js`):

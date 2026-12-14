@@ -166,7 +166,7 @@ public sealed class CaixaSaldoCalculator(ICaixaRepository repo) : ICaixaSaldoCal
         // #1630-4: o total do dia desconta a venda estornada; a linha negativa na forma da venda faz
         // a soma por forma bater com ele (e o dinheiro devolvido sair da gaveta).
         linhas.AddRange(estornos.Select(e => new CaixaLinhaExtraResult(
-            e.EstornadaEm, "estorno", -e.Valor, "Estorno de venda", e.FormaPagamento, "Venda")));
+            e.EstornadaEm, "estorno", -e.Valor, e.Cancelada ? "Venda cancelada" : "Estorno de venda", e.FormaPagamento, "Venda")));
 
         return linhas.OrderBy(l => l.Hora).ToList();
     }
