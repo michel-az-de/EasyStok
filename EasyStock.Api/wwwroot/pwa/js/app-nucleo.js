@@ -7625,7 +7625,7 @@ async function diagBackupNow() {
 // Pré-condição operacional: device deve estar pareado E backup local
 // recente — confirmação dupla aqui pra evitar acidente.
 // CONTINGÊNCIA — Diagnostico estendido: copia trace, envia ao server,
-// força pareamento manual quando auto-pair não rolou.
+// força pareamento manual quando o pareamento não rolou.
 async function diagCopyTrace() {
   try {
     const text = (window.cdbSync && window.cdbSync.exportTraceText)
@@ -7667,7 +7667,6 @@ async function diagSendTrace() {
       deviceId: localStorage.getItem('cdb-device-id') || '(unknown)',
       apiBaseUrl: apiBase,
       hasConfig: typeof window.CDB_CONFIG !== 'undefined',
-      hasProvisioning: !!cfg.forcedProvisioningSecret,
       hasPairing: !!pair,
       userAgent: (navigator.userAgent || '').slice(0, 300),
       trace: window.cdbSync.getTrace(),
@@ -7683,26 +7682,6 @@ async function diagSendTrace() {
   } catch (e) {
     try { logError(e, 'diagSendTrace'); } catch (_) {}
     showToast('Falha ao enviar trace: ' + (e.message || e) + '. Use "Copiar trace".');
-  }
-}
-
-async function diagForcePairNow() {
-  try {
-    if (!window.cdbSync || !window.cdbSync.forcePairNow) {
-      showToast('sync.js antigo — atualize o app.');
-      return;
-    }
-    showToast('Tentando parear...');
-    const result = await window.cdbSync.forcePairNow();
-    if (result && result.apiKey) {
-      showToast(textoPareadoCom(result));
-      setTimeout(() => location.reload(), 1500);
-    } else {
-      showToast('O pareamento não respondeu. Tente de novo em instantes.');
-    }
-  } catch (e) {
-    try { logError(e, 'diagForcePairNow'); } catch (_) {}
-    showToast('O pareamento falhou: ' + (e.message || e) + '. Tente de novo em instantes.');
   }
 }
 
@@ -7986,8 +7965,7 @@ function openDiagnostics() {
               : '')
           + (p
               ? '<button class="diag-action danger" onclick="unpairDevice()">Desparear</button>'
-              : '<button class="diag-action" onclick="diagForcePairNow()">Forçar pareamento agora</button>'
-              + '<button class="diag-action" onclick="pairDevicePrompt().catch(e => showToast(\'Falha: \' + (e && e.message ? e.message : \'erro desconhecido\')))">Parear com código</button>')
+              : '<button class="diag-action" onclick="pairDevicePrompt().catch(e => showToast(\'Falha: \' + (e && e.message ? e.message : \'erro desconhecido\')))">Parear com código</button>')
         , '');
       })()
     + section('Erros do sistema', d.errors.length ? 'warn' : 'ok', ''
@@ -14909,7 +14887,7 @@ function showToast(msg) {
 // ============================================================
 // MODAL DE RELATORIO PULL INICIAL
 // ============================================================
-// Disparado por sync.js apos pareamento (pairAuto/pairWithCode) ter feito
+// Disparado por sync.js apos pareamento (pairWithCode) ter feito
 // pull inicial. Le contadores atuais do state, mostra modal com auto-dismiss
 // 3s. Botao "Detalhes" expande info de pareamento. Botao "OK" fecha imediato.
 let _iprDismissTimer = null;

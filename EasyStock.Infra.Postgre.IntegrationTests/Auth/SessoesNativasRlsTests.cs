@@ -304,7 +304,7 @@ public sealed class SessoesNativasRlsTests(PostgreSqlDatabaseFixture fixture)
             var admin = Substitute.For<ICurrentUserAccessor>();
             admin.EmpresaId.Returns(d.A);
             admin.Nivel.Returns(NivelAcesso.SuperAdmin);
-            var controller = new EasyStock.Api.Mobile.Controllers.DevicePairingController(db, admin, Config,
+            var controller = new EasyStock.Api.Mobile.Controllers.DevicePairingController(db, admin,
                 NullLogger<EasyStock.Api.Mobile.Controllers.DevicePairingController>.Instance)
             { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", d.Usuario.ToString())], "teste")) } } };
             Assert.IsType<NoContentResult>(await controller.Revoke("rls-b-2184", CancellationToken.None));
@@ -324,7 +324,7 @@ public sealed class SessoesNativasRlsTests(PostgreSqlDatabaseFixture fixture)
         using var preAuth = Servicos();
         using var pairScope = preAuth.CreateScope();
         var pairDb = pairScope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
-        var pair = new EasyStock.Api.Mobile.Controllers.DevicePairingController(pairDb, Substitute.For<ICurrentUserAccessor>(), Config,
+        var pair = new EasyStock.Api.Mobile.Controllers.DevicePairingController(pairDb, Substitute.For<ICurrentUserAccessor>(),
             NullLogger<EasyStock.Api.Mobile.Controllers.DevicePairingController>.Instance)
         { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
         var resposta = await pair.Pair(new("218401", "rls-b-2184", null), CancellationToken.None);
@@ -373,7 +373,7 @@ public sealed class SessoesNativasRlsTests(PostgreSqlDatabaseFixture fixture)
             using var scope = provider.CreateScope();
             return await chamada(scope.ServiceProvider.GetRequiredService<EasyStockDbContext>());
         }
-        EasyStock.Api.Mobile.Controllers.DevicePairingController Painel(EasyStockDbContext db) => new(db, admin, Config,
+        EasyStock.Api.Mobile.Controllers.DevicePairingController Painel(EasyStockDbContext db) => new(db, admin,
             NullLogger<EasyStock.Api.Mobile.Controllers.DevicePairingController>.Instance) { ControllerContext = http };
 
         static List<object> Itens(object? retorno) => ((System.Collections.IEnumerable)retorno!).Cast<object>().ToList();

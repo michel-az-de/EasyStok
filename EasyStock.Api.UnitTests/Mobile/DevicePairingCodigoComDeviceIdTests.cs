@@ -8,7 +8,6 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -35,7 +34,7 @@ public sealed class DevicePairingCodigoComDeviceIdTests : IDisposable
             new DbContextOptionsBuilder<EasyStockDbContext>().UseInMemoryDatabase($"pair-devid-{Guid.NewGuid()}").Options, usuario);
         _db.Add(new Loja { Id = _loja, EmpresaId = _empresa, Nome = "Loja", Ativa = true });
         _db.SaveChanges();
-        _controller = new DevicePairingController(_db, usuario, new ConfigurationBuilder().Build(),
+        _controller = new DevicePairingController(_db, usuario,
             NullLogger<DevicePairingController>.Instance)
         { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
     }

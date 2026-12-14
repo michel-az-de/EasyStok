@@ -21197,67 +21197,6 @@
         }
       }
     },
-    "/api/mobile/devices/pair-auto": {
-      "post": {
-        "tags": [
-          "DevicePairing"
-        ],
-        "summary": "Auto-provisionamento de device a partir de token compartilhado.\r\n            \r\nCasa da Baba (e qualquer cliente cujo APK é gerado pré-configurado)\r\nembute um secret de longa vida no APK + config das envs no server\r\napontando a empresa/loja default. O app pareia sozinho no primeiro\r\nboot, sem operador digitar codigo de 6 digitos.\r\n            \r\nServer precisa de 3 env vars (ou seção `AppProvisioning` em\r\nappsettings):\r\n  `AppProvisioning:Secret`     — token compartilhado (>= 16 chars)\r\n  `AppProvisioning:EmpresaId`  — Guid da empresa default\r\n  `AppProvisioning:LojaId`     — Guid da loja default\r\nSe qualquer uma faltar, retorna 503. Comparação do secret é\r\ntime-constant. Rate limit `mobile-anonymous` cobre brute-force.\r\nIdempotente: mesmo deviceId chamando 2x rotaciona apiKey sem duplicar.",
-        "parameters": [
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for distributed tracing.",
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairAutoRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairAutoRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairAutoRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/mobile/devices/pair-codes": {
       "post": {
         "tags": [
@@ -33787,10 +33726,6 @@
             "type": "boolean",
             "nullable": true
           },
-          "hasProvisioning": {
-            "type": "boolean",
-            "nullable": true
-          },
           "hasPairing": {
             "type": "boolean",
             "nullable": true
@@ -34426,24 +34361,6 @@
         },
         "additionalProperties": false,
         "description": "KPIs agregados do painel /operacao."
-      },
-      "EasyStock.Api.Mobile.Controllers.PairAutoRequest": {
-        "type": "object",
-        "properties": {
-          "provisioningSecret": {
-            "type": "string",
-            "nullable": true
-          },
-          "deviceId": {
-            "type": "string",
-            "nullable": true
-          },
-          "label": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
       },
       "EasyStock.Api.Mobile.Controllers.PairCodeResponse": {
         "type": "object",
