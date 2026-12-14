@@ -551,6 +551,49 @@ public class ItemEstoqueRepositoryIntegrationTests(PostgreSqlDatabaseFixture fix
         comVencido.Should().HaveCount(2, "incluirVencidos=true e usado pelas naturezas de baixa/descarte (#983)");
     }
     [SkippableFact]
+    public async Task GetLotesDisponiveisParaSaidaAsync_nao_devolve_lote_bloqueado_nem_descartado()
+    {
+        // #3755 estoque-2: o lote Bloqueado com validade menor vinha primeiro no FEFO e o guard do dominio
+        // derrubava a saida/baixa de insumos inteira, havendo lote Ok suficiente logo depois.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+
+        await using var context = fixture.CreateDbContext();
+        var empresaId = Guid.NewGuid();
+        var categoriaId = Guid.NewGuid();
+        var produtoId = Guid.NewGuid();
+        context.SetMobileTenantContext(empresaId);
+
+        context.Empresas.Add(new Empresa { Id = empresaId, Nome = "Empresa Bloqueio", Documento = "333", CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+        context.Categorias.Add(new Categoria { Id = categoriaId, EmpresaId = empresaId, Nome = "Insumos", CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+        context.Produtos.Add(new Produto
+        {
+            Id = produtoId, EmpresaId = empresaId, CategoriaId = categoriaId, Nome = "Farinha",
+            Tipo = TipoProduto.Fisico, Status = StatusProduto.Ativo, CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
+        });
+
+        ItemEstoque Lote(StatusItemEstoque status, int diasValidade) => new()
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produtoId,
+            QuantidadeInicial = Quantidade.From(5), QuantidadeAtual = Quantidade.From(5),
+            CustoUnitario = Dinheiro.FromDecimal(2m), ValidadeEm = Validade.From(DateTime.UtcNow.AddDays(diasValidade)),
+            Status = status, EntradaEm = DateTime.UtcNow.AddDays(-1), CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow
+        };
+        var bloqueado = Lote(StatusItemEstoque.Bloqueado, 2);
+        var descartado = Lote(StatusItemEstoque.Descartado, 3);
+        var ok = Lote(StatusItemEstoque.Ok, 10);
+        context.ItensEstoque.AddRange(bloqueado, descartado, ok);
+        await context.SaveChangesAsync();
+
+        var repository = new ItemEstoqueRepository(context);
+
+        (await repository.GetLotesDisponiveisParaSaidaAsync(empresaId, produtoId, null))
+            .Select(l => l.Id).Should().Equal(ok.Id);
+        (await repository.GetLotesDisponiveisParaSaidaAsync(empresaId, produtoId, null, incluirVencidos: true))
+            .Select(l => l.Id).Should().Equal([ok.Id], "Bloqueado/Descartado barram ate na baixa de lote vencido");
+    }
+
+    [SkippableFact]
     public async Task GetLotesDisponiveisParaSaidaAsync_com_loja_nao_enxerga_lote_de_outra_loja()
     {
         // #2575: a saida da loja A consumia o lote da loja B. Mesma regra de EstoqueDaLoja: lote da loja ou sem loja.
