@@ -149,8 +149,8 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
                 .HasForeignKey(i => i.PedidoId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            // #3764: pedido com dinheiro ou trilha registrados nao se apaga. Nenhum caminho da aplicacao apaga pedido
-            // (cancelar e mudar de status), entao o Restrict so barra DELETE de script ou limpeza manual.
+            // #3764: o banco barra DELETE de pedido com evento ou pagamento (FK Restrict/NO ACTION). Pagamentos usa ClientCascade:
+            // o EF ainda apaga o pagamento tirado da colecao (desfazer pagamento); com Restrict ele lancaria "association severed".
             b.HasMany(p => p.Eventos)
                 .WithOne(e => e.Pedido)
                 .HasForeignKey(e => e.PedidoId)
@@ -159,7 +159,7 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
             b.HasMany(p => p.Pagamentos)
                 .WithOne(pg => pg.Pedido)
                 .HasForeignKey(pg => pg.PedidoId)
-                .OnDelete(DeleteBehavior.Restrict);
+                .OnDelete(DeleteBehavior.ClientCascade);
         }
     }
 

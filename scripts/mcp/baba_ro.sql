@@ -41,7 +41,8 @@ BEGIN
   END LOOP;
 END $$;
 -- #3727: leitura por COLUNA (o REVOKE ALL acima apaga o que a migracao ConcederLeituraBabaRoMedicao concedeu).
--- vaga_ocupada entra sem RLS porque as 6 colunas liberadas sao ids e datas; MotivoLiberacao fica de fora por ser texto livre
+-- vaga_ocupada tem RLS pela mae (#3764: a politica consulta pedidos, que o papel le pela lista de tabelas acima); as 6 colunas liberadas
+-- sao ids e datas; MotivoLiberacao fica de fora por ser texto livre
 -- (pode ter nome e telefone de cliente). __EFMigrationsHistory e excecao aceita sem RLS (sem dado pessoal); mobile_devices vai por coluna
 -- para esconder segredo (api_key_hash, pairing_code, push_token, IP e ids de usuario). Manter igual ao UpSql da migracao (ha teste de paridade).
 -- mobile_devices tem RLS com FORCE (AddRlsTabelasMobile, #2180): o baba_ro (NOBYPASSRLS) so ve as linhas da empresa em app.empresa_id,

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace EasyStock.Infra.Postgre.Migrations
 {
     [DbContext(typeof(EasyStockDbContext))]
-    [Migration("20261214075234_AddUnicidadeVariacaoRestrictPedidoRlsVaga3764")]
+    [Migration("20261214085022_AddUnicidadeVariacaoRestrictPedidoRlsVaga3764")]
     partial class AddUnicidadeVariacaoRestrictPedidoRlsVaga3764
     {
         /// <inheritdoc />
@@ -13817,7 +13817,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasOne("EasyStock.Domain.Entities.Pedido", "Pedido")
                         .WithMany("Pagamentos")
                         .HasForeignKey("PedidoId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired();
 
                     b.Navigation("Pedido");

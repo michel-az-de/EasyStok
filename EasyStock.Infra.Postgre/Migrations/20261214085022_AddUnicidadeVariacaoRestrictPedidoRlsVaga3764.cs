@@ -49,8 +49,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                 table: "pedido_pagamentos",
                 column: "PedidoId",
                 principalTable: "pedidos",
-                principalColumn: "Id",
-                onDelete: ReferentialAction.Restrict);
+                principalColumn: "Id");
 
             // #3764 (banco-modelo-7): vaga_ocupada nao tem EmpresaId; a empresa vem do pedido (mae obrigatoria, PedidoId),
             // no molde de RlsTabelasFilhasBabaRo. Sem coluna nova e sem backfill.
@@ -66,11 +65,37 @@ namespace EasyStock.Infra.Postgre.Migrations
                     OR EXISTS (SELECT 1 FROM pedidos p WHERE p."Id" = vaga_ocupada."PedidoId"
                       AND p."EmpresaId" = NULLIF(current_setting('app.empresa_id', true), '')::uuid));
                 """);
+
+            // #3764: a politica da vaga_ocupada consulta pedidos com o privilegio de quem le; o baba_ro precisa ler Id e EmpresaId
+            // (em producao o scripts/mcp/baba_ro.sql ja da SELECT de tabela). Sai sem erro se o papel nao existe.
+            migrationBuilder.Sql("""
+                DO $baba$
+                BEGIN
+                  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'baba_ro') THEN RETURN; END IF;
+                  BEGIN
+                    GRANT SELECT ("Id", "EmpresaId") ON public."pedidos" TO baba_ro;
+                  EXCEPTION WHEN insufficient_privilege THEN
+                    RAISE WARNING 'baba_ro: sem privilegio para conceder a leitura de pedidos (#3764): %', SQLERRM;
+                  END;
+                END $baba$;
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                DO $baba$
+                BEGIN
+                  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'baba_ro') THEN RETURN; END IF;
+                  BEGIN
+                    REVOKE SELECT ("Id", "EmpresaId") ON public."pedidos" FROM baba_ro;
+                  EXCEPTION WHEN insufficient_privilege THEN
+                    RAISE WARNING 'baba_ro: sem privilegio para revogar a leitura de pedidos (#3764): %', SQLERRM;
+                  END;
+                END $baba$;
+                """);
+
             migrationBuilder.Sql("""
                 DROP POLICY IF EXISTS tenant_isolation ON vaga_ocupada;
                 ALTER TABLE vaga_ocupada NO FORCE ROW LEVEL SECURITY;

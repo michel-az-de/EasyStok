@@ -95,6 +95,21 @@ public class BancoUnicidadeRlsLote2Tests(PostgreSqlDatabaseFixture fixture)
     }
 
     [SkippableFact]
+    public async Task Pagamento_tirado_da_colecao_do_pedido_e_apagado_pelo_EF_sem_excecao()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await using var ctx = fixture.CreateDbContext();
+        var pedidoId = await SeedPedidoAsync(ctx, await SeedEmpresaAsync(ctx));
+        await Inserir(ctx, "pedido_pagamentos", ("Id", Guid.NewGuid()), ("PedidoId", pedidoId));
+
+        var pedido = await ctx.Pedidos.IgnoreQueryFilters().Include(p => p.Pagamentos).SingleAsync(p => p.Id == pedidoId);
+        pedido.Pagamentos.Clear();
+        await ctx.SaveChangesAsync();
+
+        (await ctx.Database.SqlQuery<int>($"SELECT COUNT(*)::int AS \"Value\" FROM pedido_pagamentos WHERE \"PedidoId\" = {pedidoId}").FirstAsync()).Should().Be(0);
+    }
+
+    [SkippableFact]
     public async Task Vaga_ocupada_tem_RLS_pela_mae_e_uma_empresa_nao_le_nem_ocupa_vaga_da_outra()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
