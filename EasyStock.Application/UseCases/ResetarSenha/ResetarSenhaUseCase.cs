@@ -43,15 +43,20 @@ public sealed class ResetarSenhaUseCase(
             throw new RegraDeDominioVioladaException(MensagemDeRecusa);
         }
 
-        // Consome ANTES de trocar a senha: quem perde a corrida do UPDATE sai aqui, sem tocar na conta.
-        if (!await resetTokenRepository.ConsumirAsync(token.Id, agora))
+        // Consome ANTES de trocar a senha, mas na mesma transação: quem perde a corrida do UPDATE sai aqui, sem tocar na
+        // conta, e se a troca falhar o rollback devolve o link (#3761).
+        await unitOfWork.ExecuteInTransactionSemRetryAsync(async _ =>
         {
-            logger.LogWarning("Reset de senha recusado: token do usuario {UsuarioId} ja consumido", usuario.Id);
-            throw new RegraDeDominioVioladaException(MensagemDeRecusa);
-        }
+            if (!await resetTokenRepository.ConsumirAsync(token.Id, agora))
+            {
+                logger.LogWarning("Reset de senha recusado: token do usuario {UsuarioId} ja consumido", usuario.Id);
+                throw new RegraDeDominioVioladaException(MensagemDeRecusa);
+            }
 
-        await concluidor.ConcluirAsync(usuario, command.NovaSenha, "reset-password", command.Ip, command.UserAgent);
-        await unitOfWork.CommitAsync();
+            await concluidor.ConcluirAsync(usuario, command.NovaSenha, "reset-password", command.Ip, command.UserAgent);
+            await unitOfWork.CommitAsync();
+            return true;
+        });
 
         return new ResetarSenhaResult(true);
     }

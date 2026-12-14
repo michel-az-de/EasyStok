@@ -96,8 +96,12 @@ internal sealed class FakeResetTokenRepository : IResetTokenRepository
                                                      && l.Canal == "Email" && l.CriadoEm > desde));
     }
 
+    /// <summary>#3761: o teste lê aqui se o consumo aconteceu dentro da transação (para o rollback levar o UPDATE junto).</summary>
+    public Action? AoConsumir { get; set; }
+
     public Task<bool> ConsumirAsync(Guid id, DateTime agora)
     {
+        AoConsumir?.Invoke();
         lock (_trava)
         {
             var linha = Linhas.FirstOrDefault(l => l.Id == id);
