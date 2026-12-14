@@ -46,6 +46,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         pendente.Provedor.Should().Be(CobrancaPedido.ProvedorPixDireto);
         pendente.Valor.Should().Be(25m);
         pendente.PixCopiaCola.Should().Be(PixDiretoDoPedido.CopiaECola(RecebedorDaLoja, pedidoId, 25m));
+        (await TemNotaDoPixNovoAsync(factory, c)).Should().BeTrue("o cliente ainda tem o código antigo, de outro valor");
     }
 
     [SkippableFact]
@@ -65,6 +66,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         pendente.Valor.Should().Be(25m, "a cobrança guarda o saldo; o Pix pede o sinal");
         pendente.PixCopiaCola.Should().Be(PixDiretoDoPedido.CopiaECola(RecebedorDaLoja, pedidoId, 12.5m),
             "encomenda sem nada pago pede o sinal de 50% do total novo");
+        (await TemNotaDoPixNovoAsync(factory, c)).Should().BeTrue("o sinal mudou e o cliente ainda tem o código antigo");
     }
 
     [SkippableFact]
@@ -82,6 +84,7 @@ public sealed partial class PedidoConversaConcorrenciaTests
         var pendente = (await Pendentes(factory, pedidoId)).Should().ContainSingle().Subject;
         pendente.Id.Should().Be(antes.Id, "o saldo não mudou: o código que o cliente tem continua valendo");
         pendente.PixCopiaCola.Should().Be(antes.PixCopiaCola);
+        (await TemNotaDoPixNovoAsync(factory, c)).Should().BeFalse("não há código novo para mandar");
     }
 
     [SkippableFact]
@@ -167,6 +170,16 @@ public sealed partial class PedidoConversaConcorrenciaTests
             $"/api/atendimento/conversas/{c.ConversaId}/comandas-cliente/{estado.LinkId}/confirmar", new { Aceitar = true });
         resposta.StatusCode.Should().Be(HttpStatusCode.OK, await resposta.Content.ReadAsStringAsync());
         return (await Estado(client, token)).Envio!;
+    }
+
+    /// <summary>Nota que pede à equipe para mandar o Pix novo ao cliente.</summary>
+    private static async Task<bool> TemNotaDoPixNovoAsync(WebApplicationFactory<Program> factory, Cenario c)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        db.SetMobileTenantContext(EmpresaId);
+        return await db.AtendimentoMensagens.AsNoTracking()
+            .AnyAsync(m => m.ConversaId == c.ConversaId && m.Texto!.Contains("o código anterior não vale mais"));
     }
 
     private static async Task<List<CobrancaPedido>> Pendentes(WebApplicationFactory<Program> factory, Guid pedidoId)

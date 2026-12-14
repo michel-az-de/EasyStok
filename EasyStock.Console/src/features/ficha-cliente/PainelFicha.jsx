@@ -232,7 +232,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
   // Quem cancela pedido sem pagamento é a própria modal (faixa da seção 5).
   // #3374 (C12): Concluir só depois de assumir (mesma conta do ⋮ da conversa); sem a ação, os botões não aparecem.
   const concluivel = acoesDaConversa({
-    conversa: selecionada, pausado: assumidas?.[selecionada.id] ?? false, canal: canalDaConversa(canais, selecionada),
+    conversa: selecionada, pausado: assumidas?.[selecionada.id] ?? false,
     bloqueada: estaBloqueada(selecionada),
   }).concluir
   const aoEncerrarAtendimento = concluivel ? () => { setSecao(null); abrirEncerramento(selecionada.id) } : undefined

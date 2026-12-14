@@ -372,7 +372,7 @@ export function EditorItemCardapio({ item = null, aoFechar, aoSalvar, aoGravar, 
               {comNovidade && <CampoDaFicha rotulo="Novidade até"><input type="date" required value={novidade} onChange={(e) => setNovidade(e.target.value)} /></CampoDaFicha>}
               {fonteApi && <p className={css.vinculo}><MarcaIcone nome="produto" tamanho={24} /><span><strong>{detalhe?.produtoId ? 'Vinculado ao estoque' : 'Item sem vínculo com estoque'}</strong>{detalhe?.produtoId ? 'As porções mantêm seus vínculos de saldo. A receita e os insumos ficam em Produção.' : 'A disponibilidade é controlada manualmente. Este cadastro não cria saldo ou receita.'}</span></p>}
               {!fonteApi && extras.length > 0 && <fieldset className={css.secao}><legend>Adicionais do prato</legend>{extras.map((a) => <label key={a.sku} className={css.opcao}><input type="checkbox" checked={selecionados.includes(a.sku)} onChange={() => setSelecionados((s) => s.includes(a.sku) ? s.filter((v) => v !== a.sku) : [...s, a.sku])} />{a.nome} · {moeda(a.preco)}</label>)}</fieldset>}
-              {!item && <p className={css.ajuda}>O prato entra em validação. Depois de salvar, confirme no cardápio para ele aparecer no cardápio.</p>}
+              {!item && <p className={css.ajuda}>O prato entra em validação: depois de salvar, confira e valide no cardápio. Para esconder do cliente até lá, desligue No site.</p>}
             </section>
           </fieldset>
         </form>

@@ -2,6 +2,7 @@
 // Puro. Conversa antiga, sem os campos novos, cai no padrão seguro: nada de "precisa de você".
 
 import { aguardaAprovacao, rotuloDeVencido, situacaoDaCobranca } from './cobranca'
+import { prazoDoPagamento } from './lembrete'
 import { duracao, moeda } from './formato'
 import { ehAtrasoDeEntrega, motivoDaOcorrencia, ocorrenciaAberta } from './ocorrencia.js'
 import { pedidoAtrasado } from './cozinha.js'
@@ -11,31 +12,6 @@ import { rotuloDoPedido } from './rotulos.js'
 import { MOTIVO_PERGUNTA_FORA_DO_ROTEIRO, mensagensSemRespostaReal, ultimaFala } from './mensagem.js'
 import { minutosAbertos } from './funcionamento.js'
 import { INTENCOES, classificarIntencao, itemDaRestricao, restricaoForte, sinalDoCliente } from './sinaisDoCliente.js'
-
-const MINUTOS_SEM_PAGAMENTO = 15
-
-function instanteDaCobranca(conversa, agora) {
-  const mensagens = conversa.mensagens ?? []
-  const daCasa = [...mensagens].reverse()
-  const marcada = daCasa.find((m) => m.regra === 'cobranca' || m.regra === 'resumo')
-  // Com cobrança emitida, o relógio é o dela; sem cobrança nem comanda
-  // enviada, não há prazo nenhum correndo (integração: comanda recém-aberta
-  // aparecia como "Cobrança venceu" contando da última mensagem da casa).
-  if (!conversa.pedido?.cobranca && !marcada) return null
-  const referencia = marcada ?? daCasa.find((m) => m.dir === 'out')
-  return referencia ? new Date(referencia.em).getTime() : agora
-}
-
-// pagamento. Duas contas para o mesmo prazo divergem no dia em que alguem mexe
-// so numa delas.
-export function prazoDoPagamento(conversa, agora) {
-  const pedido = conversa.pedido
-  if (!pedido || pedido.estado !== 'aguardando') return null
-  if ((pedido.itens?.length ?? 0) === 0) return null
-  const instante = instanteDaCobranca(conversa, agora)
-  return instante == null ? null : instante + MINUTOS_SEM_PAGAMENTO * 60000
-}
-
 
 const MOTIVO_RESTRICAO = 'Restrição alimentar, confira os ingredientes antes de responder'
 
@@ -77,8 +53,6 @@ export const ROTULO_DO_SOM = {
   [EVENTOS_DE_SOM.PAGAMENTO_CONFIRMADO]: 'pagamento confirmado',
   [EVENTOS_DE_SOM.PASSOU_PARA_VOCE]: 'passou para você',
 }
-
-export const listaDeEventosDeSom = () => Object.values(EVENTOS_DE_SOM)
 
 const DESCRICOES = {
   [MODOS.ABERTO]: {
@@ -211,10 +185,8 @@ export function proximoPassoDepoisDeResponder(conversa, pausado) {
 // Silêncio que já pede a voz dela. Abaixo disso a conversa ainda não está atrasada.
 // #1427: é o SLA de primeira resposta da loja, um só (não por canal), que a
 // dona edita na aba Atendimento. Chega em `conversa.slaMinutos` (a API manda
-// em cada linha da inbox); sem ele, o padrão. O nome antigo fica para quem
-// ainda importa.
+// em cada linha da inbox); sem ele, o padrão.
 export const SLA_RESPOSTA_PADRAO = 5
-export const MINUTOS_DE_ESPERA = SLA_RESPOSTA_PADRAO
 
 export const slaDaConversa = (conversa) =>
   Number.isFinite(conversa?.slaMinutos) && conversa.slaMinutos > 0 ? conversa.slaMinutos : SLA_RESPOSTA_PADRAO

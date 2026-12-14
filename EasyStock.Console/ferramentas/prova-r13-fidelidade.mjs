@@ -23,7 +23,7 @@ registerHooks({
 const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const acao = await import('../src/aplicacao/acoes.js')
 const {
-  historicoElegivelParaFidelidade, novoCupom, pontosGanhos, pontosGanhosNoPedido,
+  historicoElegivelParaFidelidade, novoCupom, pontosGanhos,
   saldoDePontos, totalComDesconto, validarCupom, valorDoDesconto,
 } = await import('../src/dominio/fidelidade.js')
 const { diferencaAposPagamento } = await import('../src/dominio/pagamento.js')
@@ -113,11 +113,6 @@ confere('domínio: pedido AO VIVO estornado sai da conta de fidelidade (pagament
   assert.equal(historicoElegivelParaFidelidade(historico, vivoEstornado).length, 0)
   const vivoIntacto = { numero: '2026-0001', cobranca: { estornadaEm: null } }
   assert.equal(historicoElegivelParaFidelidade(historico, vivoIntacto).length, 1)
-})
-
-confere('domínio: pontos ganhos por pedido isolado só existem na regra "valor" (RN-40, mensagem transacional)', () => {
-  assert.equal(pontosGanhosNoPedido(85, { tipo: 'valor', valorPorPonto: 10, pontosPorFaixa: 1 }), 8)
-  assert.equal(pontosGanhosNoPedido(85, { tipo: 'pedidos', pedidosPorPonto: 5, pontosPorPedidos: 20 }), 0)
 })
 
 // --- Reducer -------------------------------------------------------------------

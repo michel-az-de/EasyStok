@@ -31,7 +31,7 @@ const { proximoInstante } = await import('../src/hooks/relogio.js')
 const { deveRelerMensagens } = await import('../src/aplicacao/planoDeSincronizacao.js')
 const { conversaDaApi, mensagemDaApi } = await import('../src/infra/api/traducaoConversas.js')
 const { modoDoAtendimento, motivoDePrecisar, MODOS } = await import('../src/dominio/atencao.js')
-const { MOTIVO_PADRAO } = await import('../src/dominio/passagem.js')
+const { origemDaPassagem } = await import('../src/dominio/passagem.js')
 const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const acao = await import('../src/aplicacao/acoes.js')
 const { pedidoDaApi } = await import('../src/infra/api/comandaApi.js')
@@ -134,10 +134,12 @@ await confere('3. passou para a equipe com motivo: "Passou para você" e o selo 
   assert.equal(selo.texto, 'Cliente perguntou sobre glúten')
 })
 
-await confere('3. escalada sem `motivoEscalada` (API anterior à F08) usa o motivo padrão', () => {
+await confere('3. conversa nova do WhatsApp, sem motivo gravado, aparece na fila da equipe', () => {
   const { conversa, pausa } = sincronizada(resumo({ situacao: 'Assumida', assumidaPorUsuarioId: null }))
   assert.equal(modoDoAtendimento(conversa, pausa).chave, MODOS.COM_VOCE)
-  assert.equal(motivoDePrecisar(conversa, T0, pausa).texto, MOTIVO_PADRAO)
+  assert.equal(motivoDePrecisar(conversa, T0, pausa).texto, 'Cliente aguardando atendimento da equipe.')
+  const { curto, chip } = origemDaPassagem(conversa.passagem)
+  assert.deepEqual({ curto, chip }, { curto: 'Aguardando equipe', chip: null })
 })
 
 // --- Item 5: meio da cobrança -----------------------------------------------

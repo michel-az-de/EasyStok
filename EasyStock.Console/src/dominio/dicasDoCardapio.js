@@ -49,7 +49,7 @@ export const EXPLICACAO_DOS_CONTROLES = {
   hoje: 'Ligado, o prato pode ser oferecido hoje. Desligado, só volta quando você religar.',
   noSite: 'Controla se o cliente vê o prato no site. Oculto continua no cadastro.',
   arquivar: 'Tira o prato do cardápio sem apagar. Você pode repor depois.',
-  validar: 'Libera o prato novo para aparecer no cardápio dos clientes.',
+  validar: 'Confirma que você conferiu o prato novo. Quem mostra ou esconde do cliente é No site.',
   ordem: 'Sobe ou desce o prato na ordem do cardápio do site.',
   foto: 'Abre a ficha do prato na parte da foto para adicionar ou trocar.',
   editar: 'Abre a ficha do prato: nome, preço, porções, categoria e descrição.',

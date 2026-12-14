@@ -124,8 +124,8 @@ function passagemDaApi(resumo) {
     motivo: motivoDeEscalada(resumo.motivoEscalada), em: null, assumida: false,
     ...(resumo.motivoEscalada === 'Conversa reaberta para atendimento.' ? { origem: 'reabertura' }
       : resumo.canal === 'ChatSite' ? { origem: 'chat-site', motivo: resumo.motivoEscalada || 'Visitante do site aguardando atendimento da equipe.' }
-        // #2185: fora do WhatsApp a conversa já nasce na fila da equipe.
-        : resumo.canal !== 'WhatsApp' ? { origem: 'fila', motivo: resumo.motivoEscalada || 'Cliente aguardando atendimento da equipe.' } : {}),
+        // Sem motivo gravado ninguém passou a conversa: ela nasceu na fila da equipe.
+        : resumo.canal !== 'WhatsApp' || !resumo.motivoEscalada ? { origem: 'fila', motivo: resumo.motivoEscalada || 'Cliente aguardando atendimento da equipe.' } : {}),
   }
 }
 

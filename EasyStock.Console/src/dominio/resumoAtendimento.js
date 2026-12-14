@@ -22,11 +22,9 @@ const emMs = (iso) => new Date(iso).getTime()
 export const totalDaVenda = (pedido, cardapio) => pedido?.totalApi ?? totalDoPedido(pedido, cardapio)
 
 // Mensagens do trecho, separadas em quem falou (seção 5, "Como cada número é
-// calculado"). `in` é o cliente, `out` sem `automatica` é ela, `automatica` é
-// a casa sozinha. Nota interna não mora em `mensagens` (vive em
-// `cliente.notas`) e aviso de sistema (`dir: 'sistema'`) não bate em nenhum
-// dos três baldes, então nem entra na conta — as duas exclusões que a direção
-// pede saem de graça da própria forma dos dados.
+// calculado"): `in` é o cliente, `out` sem `automatica` é ela. Mensagem do
+// sistema, aviso (`dir: 'sistema'`) e nota interna (vive em `cliente.notas`)
+// não entram na conta.
 //
 // Recebe o trecho JÁ recortado (por índice, `indiceInicioDoAtendimento` em
 // dominio/conversa.js), não a conversa inteira mais um horário de corte: duas
@@ -36,7 +34,7 @@ export const totalDaVenda = (pedido, cardapio) => pedido?.totalApi ?? totalDoPed
 export function mensagensDoTrecho(mensagensDoAtendimento) {
   const doTrecho = mensagensDoAtendimento ?? []
   const cliente = doTrecho.filter((m) => m.dir === 'in').length
-  const voce = doTrecho.filter((m) => m.dir === 'out').length
+  const voce = doTrecho.filter((m) => m.dir === 'out' && !m.automatica).length
   return { cliente, voce, total: cliente + voce }
 }
 

@@ -297,6 +297,10 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             else if (cobranca?.Provedor == CobrancaPedido.ProvedorNaEntrega)
                 await AvisarEquipeAsync(input, $"Link do Mercado Pago indisponível na alteração da comanda: {cobranca.Valor.ToString("C", Cultura.PtBr)} " +
                     "ficam para receber na entrega. Para mandar um link, use Link de pagamento na Ficha.", agora, t);
+            // A comanda do cliente não mostra o Pix na chave da loja: sem esta nota ele paga o código do valor antigo.
+            else if (cobranca is { Provedor: CobrancaPedido.ProvedorPixDireto, Reutilizada: false })
+                await AvisarEquipeAsync(input, "A alteração da comanda mudou o valor do Pix na chave da loja: o código anterior não vale mais. " +
+                    "Copie o novo na Ficha e mande ao cliente.", agora, t);
             link.RegistrarResultado(resposta.PedidoId, JsonSerializer.Serialize(resposta, ComandaClienteUseCase.Json));
             await uow.CommitAsync();
             return resposta;

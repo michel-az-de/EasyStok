@@ -18,12 +18,7 @@ export const INTENCOES = {
   OUTRO: { chave: 'outro', rotulo: 'Assunto fora do roteiro' },
 }
 
-
 const normalizar = (texto) => texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-
-const PALAVRAS_VAZIAS = new Set(['para', 'extra', 'ralado'])
-const palavrasChave = (nome) => normalizar(nome).split(/[^a-z]+/)
-  .filter((p) => p.length >= 4 && !PALAVRAS_VAZIAS.has(p))
 
 // Decisão do dono, 22/09/2026: composição ou restrição vai sempre para a dona.
 // Lista de palavra por ingrediente não fecha (sempre falta uma),
@@ -314,30 +309,6 @@ export function restricaoForte(conversa) {
   }
   return false
 }
-
-// Itens do cardápio citados nas últimas falas do cliente e que estão sem
-// saldo. Exigir todas as palavras do nome juntas deixa passar apelido ou nome
-// parcial ("a de carne", "aquela lasanha"). Uma palavra-chave de 5+ letras já
-// basta, mas só quando ela é exclusiva daquele item no cardápio: "lasanha"
-// sozinha não decide entre a clássica (com saldo) e a verde (sem saldo).
-function itensCitados(conversa, catalogo, filtro) {
-  const texto = falaRecenteDoCliente(conversa)
-  if (!texto) return []
-  const usoDaPalavra = new Map()
-  catalogo.cardapio.forEach((item) => palavrasChave(item.nome)
-    .forEach((p) => usoDaPalavra.set(p, (usoDaPalavra.get(p) ?? 0) + 1)))
-  return catalogo.cardapio.filter((item) => {
-    if (!filtro(item)) return false
-    const palavras = palavrasChave(item.nome)
-    const citadoPorInteiro = palavras.every((p) => texto.includes(p))
-    const citadoPorApelido = palavras
-      .some((p) => p.length >= 5 && usoDaPalavra.get(p) === 1 && texto.includes(p))
-    return citadoPorInteiro || citadoPorApelido
-  })
-}
-
-export const itensSemSaldoCitados = (conversa, catalogo) =>
-  itensCitados(conversa, catalogo, (item) => item.estoque === 0)
 
 // Situações que pedem a dona, além de restrição e saldo:
 // comida com problema, devolução, mexer em pedido fechado, desligar avisos.

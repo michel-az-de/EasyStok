@@ -29,7 +29,8 @@ export function acoesDaConversa({ conversa, pausado = false, bloqueada = false, 
     // O botão Assumir na conversa de um colega pede confirmação: é de outra pessoa. Enviar por cima assume
     // sem perguntar (`assumirAntesDeEnviar`, abaixo).
     confirmarAoAssumir: deOutro,
-    assumirAntesDeEnviar: chave === MODOS.ABERTO || deOutro,
+    // Na fila também: duas atendentes enviando juntas, a segunda é avisada antes de a mensagem sair.
+    assumirAntesDeEnviar: chave === MODOS.ABERTO || deOutro || (livre && naFilaSemResponsavel(conversa)),
     // Cadastro bloqueado também se conclui: o que trava é o envio, não o fim do atendimento.
     // #3374 (C12): só depois de assumir. Onde ainda há Assumir (fila, colega), concluir
     // fecha a conversa de quem não a pegou; o bloqueado não tem Assumir e segue concluível.

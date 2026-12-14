@@ -2,7 +2,7 @@
 // dono, 24/09/2026). Puro: nenhum import fora de `dominio`, "agora" sempre
 // chega por parâmetro.
 
-import { diasDeCalendarioEntre, horaCurta, instanteNoFuso, partesNoFuso } from './formato.js'
+import { partesNoFuso } from './formato.js'
 
 export const DIAS_DA_SEMANA = [
   { chave: 'domingo', indice: 0, rotulo: 'Domingo' },
@@ -102,34 +102,4 @@ export function minutosAbertos(inicioMs, fimMs, { funcionamento = FUNCIONAMENTO_
     instante = ate
   }
   return total
-}
-
-// Próxima abertura pelo HORÁRIO CONFIGURADO (ignora o estado manual da loja
-// de propósito: é o que a regra "Fora do horário" promete ao cliente, e o
-// dono pode abrir ou fechar na mão antes disso, mas o texto fala do
-// horário). Varre até 8 dias; `null` quando a semana inteira está fechada.
-export function proximaAbertura(agora, funcionamento = FUNCIONAMENTO_PADRAO) {
-  // #1600: dia da semana e hora de abrir são os da loja, como em `dentroDoHorario`.
-  const hoje = partesNoFuso(agora)
-  for (let offset = 0; offset <= 7; offset += 1) {
-    const dia = funcionamento[diaPorIndice((hoje.diaDaSemana + offset) % 7).chave]
-    if (!dia || dia.fechado || !dia.abre) continue
-    const [horas, minutos] = dia.abre.split(':').map(Number)
-    const abertura = instanteNoFuso({ ano: hoje.ano, mes: hoje.mes, dia: hoje.dia + offset, horas, minutos })
-    if (abertura > agora) return abertura
-  }
-  return null
-}
-
-// Texto curto para a regra "Fora do horário" (dono, 24/09: "a de fora do
-// horário diz quando abre"): "hoje às 20h", "amanhã às 8h" ou o dia por
-// extenso, sempre em pt-BR.
-export function descreverProximaAbertura(agora, funcionamento = FUNCIONAMENTO_PADRAO) {
-  const abertura = proximaAbertura(agora, funcionamento)
-  if (abertura == null) return 'ainda não temos o próximo horário configurado'
-  const diffDias = diasDeCalendarioEntre(agora, abertura)
-  const hora = horaCurta(abertura)
-  if (diffDias === 0) return `hoje às ${hora}`
-  if (diffDias === 1) return `amanhã às ${hora}`
-  return `${diaPorIndice(partesNoFuso(abertura).diaDaSemana).rotulo} às ${hora}`
 }

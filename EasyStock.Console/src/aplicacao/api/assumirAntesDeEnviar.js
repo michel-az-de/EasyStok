@@ -38,7 +38,7 @@ export function criarAssumirAntesDeEnviar({ despachar, estadoRef, agoraRef, assu
     if (!conversa) return false
     const canal = canalDaConversa(estado.catalogo?.canais, conversa)
     return acoesDaConversa({
-      conversa, canal, pausado: estado.assumidas[id] ?? false,
+      conversa, pausado: estado.assumidas[id] ?? false,
       bloqueada: envioBloqueado(conversa, agoraRef.current, canal),
     }).assumirAntesDeEnviar
   }

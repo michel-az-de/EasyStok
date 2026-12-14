@@ -272,12 +272,13 @@ public class Conversa
 
     /// <summary>
     /// O escalador passou a conversa para a fila humana, sem responsável, guardando o motivo
-    /// (aparado e cortado em <see cref="MotivoEscaladaTamanhoMaximo"/>).
+    /// (aparado e cortado em <see cref="MotivoEscaladaTamanhoMaximo"/>). Com <paramref name="manterResponsavel"/>,
+    /// quem já atende continua com a conversa.
     /// </summary>
-    public void Escalar(DateTime agora, string? motivo)
+    public void Escalar(DateTime agora, string? motivo, bool manterResponsavel = false)
     {
         Assumir(agora);
-        AssumidaPorUsuarioId = null;
+        if (!manterResponsavel) AssumidaPorUsuarioId = null;
         var limpo = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
         MotivoEscalada = limpo is { Length: > MotivoEscaladaTamanhoMaximo } ? limpo[..MotivoEscaladaTamanhoMaximo] : limpo;
     }

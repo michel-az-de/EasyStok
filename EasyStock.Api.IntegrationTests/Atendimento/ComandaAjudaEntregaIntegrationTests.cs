@@ -317,6 +317,9 @@ public sealed partial class PedidoConversaConcorrenciaTests
         var assumida = await Estado(client, token);
         assumida.AjudaSolicitada.Should().BeFalse("quem assumiu atendeu o pedido, e o cliente pode pedir ajuda de novo");
         assumida.AjudaSolicitadaEm.Should().BeNull();
+        await banco.Entry(conversa).ReloadAsync();
+        var responsavel = conversa.AssumidaPorUsuarioId;
+        responsavel.Should().NotBeNull();
         var novas = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => client.PostAsync($"{Rota(token)}/pedir-ajuda", null)));
         foreach (var resposta in novas)
             resposta.StatusCode.Should().Be(HttpStatusCode.OK, await resposta.Content.ReadAsStringAsync());
@@ -325,7 +328,8 @@ public sealed partial class PedidoConversaConcorrenciaTests
         novaAjuda.AjudaSolicitadaEm.Should().BeAfter(ajuda.AjudaSolicitadaEm!.Value);
         novaAjuda.Rascunho.Should().BeEquivalentTo(editado.Rascunho);
         await banco.Entry(conversa).ReloadAsync();
-        conversa.MotivoEscalada.Should().Contain("pediu ajuda", "o segundo pedido volta para a fila da equipe");
+        conversa.MotivoEscalada.Should().Contain("pediu ajuda");
+        conversa.AssumidaPorUsuarioId.Should().Be(responsavel, "quem já atende continua com a conversa quando o cliente pede ajuda de novo");
         (await banco.AtendimentoMensagens.CountAsync(x => x.ConversaId == conversaId && x.Texto!.StartsWith("Cliente pediu ajuda"))).Should().Be(2);
     }
 

@@ -29,7 +29,7 @@ registerHooks({
 
 const { minutosAbertos, FUNCIONAMENTO_PADRAO } = await import('../src/dominio/funcionamento.js')
 const {
-  SLA_RESPOSTA_PADRAO, MINUTOS_DE_ESPERA, motivoDePrecisar, respostaAtrasada, slaDaConversa,
+  SLA_RESPOSTA_PADRAO, motivoDePrecisar, respostaAtrasada, slaDaConversa,
 } = await import('../src/dominio/atencao.js')
 const { ordenarBalcao } = await import('../src/dominio/conversa.js')
 const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
@@ -76,7 +76,6 @@ confere('a conta para assim que passa do limite (quem pergunta só quer saber se
 // --- 2. SLA da loja no lugar da constante ------------------------------------
 confere('sem SLA na conversa vale o padrão de 5 min (o nome antigo segue igual)', () => {
   assert.equal(SLA_RESPOSTA_PADRAO, 5)
-  assert.equal(MINUTOS_DE_ESPERA, 5)
   assert.equal(slaDaConversa({}), 5)
   assert.equal(motivoDePrecisar(conversa('a', 5), AGORA), null)
   assert.equal(motivoDePrecisar(conversa('a', 6), AGORA)?.chave, 'esperando')

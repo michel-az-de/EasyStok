@@ -523,13 +523,6 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 .programadaTopo button { margin-left: auto; }
 .programadaTexto { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tinta-2); }
 
-@container composer (max-width: 439px) {
-    .rotuloAcao {
-    position: absolute; width: 1px; height: 1px; overflow: hidden;
-    clip: rect(0 0 0 0); white-space: nowrap;
-  }
-}
-
 /* Nota interna é um evento compacto. Só a expansão mostra o papel manuscrito. */
 .postIt {
   align-self: center; max-width: 100%;

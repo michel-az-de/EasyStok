@@ -24,7 +24,7 @@ registerHooks({
 })
 
 const { mensagensSemRespostaReal, MOTIVO_PERGUNTA_FORA_DO_ROTEIRO } = await import('../src/dominio/mensagem.js')
-const { motivoDePrecisar, respostaAtrasada, MINUTOS_DE_ESPERA } = await import('../src/dominio/atencao.js')
+const { motivoDePrecisar, respostaAtrasada, SLA_RESPOSTA_PADRAO } = await import('../src/dominio/atencao.js')
 
 const AGORA = Date.parse('2026-11-25T12:00:00-03:00')
 const minutosAtras = (m) => new Date(AGORA - m * 60000).toISOString()
@@ -67,7 +67,7 @@ const conversaSemPedido = (texto, minutos) => ({
   mensagens: [{ id: 'x1', dir: 'in', texto, em: minutosAtras(minutos) }],
 })
 
-const ATRASO = MINUTOS_DE_ESPERA + 60
+const ATRASO = SLA_RESPOSTA_PADRAO + 60
 
 // --- 5a. Link automático de cobrança não é resposta --------------------------
 

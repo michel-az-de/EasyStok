@@ -55,10 +55,6 @@ export const respondeAoCliente = (mensagem) => mensagem.dir === 'out' && !['falh
 // alimenta o contador de "Precisa de você" (dominio/atencao.js) e o selo
 // "N mensagens sem resposta" (features/caixa-de-entrada/CartaoConversa.jsx),
 // para as contas baterem entre si.
-export function fraseSemResposta(conversa) {
-  const n = mensagensSemRespostaReal(conversa).length
-  return n === 0 ? null : `${n} ${n === 1 ? 'mensagem sem resposta' : 'mensagens sem resposta'}`
-}
 
 export function mensagensSemRespostaReal(conversa) {
   const mensagens = conversa?.mensagens ?? []

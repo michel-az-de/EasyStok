@@ -1,11 +1,14 @@
 import { primeiroNomeDaConversa } from '../../dominio/nomeDoContato'
-// #3282 (crítica da tela de atendimento, P1): enviar numa conversa sem responsável assume a conversa. A primeira
+// #3282 (crítica da tela de atendimento, P1): enviar numa conversa que não é sua assume a conversa. A primeira
 // vez da sessão a atendente confirma; depois o "Enviar e assumir" basta. A escolha é de uma empresa e de um
 // usuário, como a dispensa de #2285. Armazenamento bloqueado só faz a pergunta voltar.
 const PREFIXO = 'easystok.confirmouEnviarAssumindo.v1'
 
 export function descricaoDaConfirmacao(conversa) {
-  return `${primeiroNomeDaConversa(conversa)} ainda não tem responsável. Ao enviar, você assume a conversa.`
+  const nome = primeiroNomeDaConversa(conversa)
+  return conversa.responsavel
+    ? `A conversa de ${nome} está com ${conversa.responsavel}. Ao enviar, você assume a conversa.`
+    : `${nome} ainda não tem responsável. Ao enviar, você assume a conversa.`
 }
 
 export function chaveDaConfirmacao(sessao) {

@@ -56,6 +56,11 @@ caso('#3745: a caixa "Mandar mensagem de encerramento" nasce desmarcada', () => 
   assert.match(modal, /\[enviarMensagem, setEnviarMensagem\] = useState\(false\)/)
 })
 
+caso('o resumo conta como "Você" só o que a equipe escreveu', () => {
+  const trecho = [{ dir: 'in' }, { dir: 'out' }, { dir: 'out', automatica: true }, { dir: 'sistema' }]
+  assert.deepEqual(dominio.mensagensDoTrecho(trecho), { cliente: 1, voce: 1, total: 2 })
+})
+
 caso('R1D-01: o modal mostra a linha do estorno não marcado', () => {
   assert.equal(typeof avisoDoEstornoAoEncerrar, 'function', 'avisoDoEstornoAoEncerrar não existe')
   assert.match(avisoDoEstornoAoEncerrar(otavio), /^Estorno de R\$\s85,00 não marcado$/)

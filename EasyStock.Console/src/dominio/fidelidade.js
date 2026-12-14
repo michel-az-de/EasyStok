@@ -145,16 +145,6 @@ export function pontosGanhos(pedidosElegiveis, regra = REGRA_FIDELIDADE_PADRAO) 
   return pedidosElegiveis.reduce((soma, p) => soma + pontosDoPedidoUnico(p.total, regra), 0)
 }
 
-// Pontos ganhos por ESTE pedido isolado, para caber na mensagem transacional
-// de pagamento confirmado (RN-40, anti-spam: nunca dispara mensagem própria
-// de marketing sozinha, só soma uma linha na que já ia sair). Só a regra
-// 'valor' informa isso por pedido: a regra 'pedidos' só fecha faixa depois de
-// somar vários pedidos, então um pedido isolado não anuncia nada sozinho.
-export function pontosGanhosNoPedido(valorPago, regra = REGRA_FIDELIDADE_PADRAO) {
-  if (regra.tipo !== 'valor') return 0
-  return pontosDoPedidoUnico(valorPago, regra)
-}
-
 export const pontosResgatados = (resgates) => (resgates ?? []).reduce((soma, r) => soma + r.custoPontos, 0)
 
 // Saldo de verdade: ganhos menos o que já foi trocado por recompensa.

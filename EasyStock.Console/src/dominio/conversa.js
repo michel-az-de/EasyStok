@@ -69,7 +69,6 @@ const telefoneDaBusca = valor => {
   return /^55\d{10,11}$/.test(digitos) ? digitos.slice(2) : digitos
 }
 
-
 const telefoneDoTermo = busca => {
   const numero = termoBuscaCadastro(busca)
   return /^\d+$/.test(numero) ? telefoneDaBusca(numero) : ''
@@ -242,10 +241,6 @@ export function proximaDaFila(conversas, atualId, filtros, agora, {
   })
   return ordenada.find((c) => c.id !== atualId)?.id ?? null
 }
-
-// Só é cliente da casa quem já recebeu alguma coisa. Confirmar endereço cria
-// cadastro, não cria histórico, e a ficha não pode dizer o contrário.
-export const jaComprou = (cliente) => cliente.pedidos > 0 && Boolean(cliente.desde)
 
 // --- Bloqueio de cadastro (RN-14) -------------------------------------------
 // O bloqueio é do cadastro, nunca de uma conversa só: vale ao mesmo tempo em

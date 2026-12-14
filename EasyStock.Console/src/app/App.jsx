@@ -121,7 +121,6 @@ function Composicao({ rota }) {
     pedidoVisto.current = { conversaId: pedidoNaTela.conversaId, pedidoId: pedidoNaTela.pedidoId }
     if (nasceu) setModal((atual) => (atual === 'cardapio' ? null : atual))
   }, [pedidoNaTela.conversaId, pedidoNaTela.pedidoId])
-  const [focoBiblioteca, setFocoBiblioteca] = useState(null)
   const [abaGestao, setAbaGestao] = useState(null)
   const [pratoArrastando, setPratoArrastando] = useState(null)
   const tamanho = useTamanhoTela()
@@ -275,7 +274,7 @@ function Composicao({ rota }) {
         solicitacaoPainel={solicitacaoPainel}
         aoRascunho={(texto) => { if (selecionada && typeof texto === 'string') definirRascunho(selecionada.id, juntarAoRascunho(rascunho, texto)) }}
         aoAbrirGaleria={() => setModal('galeria')}
-        aoAbrirBiblioteca={(foco) => { setFocoBiblioteca(foco ?? null); setModal('respostas') }}
+        aoAbrirBiblioteca={() => setModal('respostas')}
         aoAbrirCardapio={() => setModal('cardapio')}
         aoAbrirGestao={() => { setAbaGestao(null); setModal('gestao') }}
         aoAbrirEntregas={() => setModal('entregas')}
@@ -339,7 +338,7 @@ function Composicao({ rota }) {
           aoFechar={fechar}
           rodape={<><AvisoDaAcaoApi /><Botao onClick={fechar}>Fechar</Botao></>}
         >
-          <PainelDeAjuste aba="respostas" focoInicial={focoBiblioteca} />
+          <PainelDeAjuste aba="respostas" />
         </Modal>
       )}
 

@@ -164,7 +164,7 @@ export function AbaCardapioApi({ renderizarEditor }) {
           </div>
           <details className={css.ajuda}>
             <summary>Entenda os controles</summary>
-            <p>Fotos, preços e disponibilidade dos pratos. <strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. Um prato em validação só aparece no cardápio depois de validado.</p>
+            <p>Fotos, preços e disponibilidade dos pratos. <strong>Hoje</strong> permite oferecer o prato; desligado, ele só volta quando você religar. <strong>No site</strong> controla a exibição para o cliente. <strong>Arquivar</strong> tira do cardápio e permite repor depois. <strong>Em validação</strong> marca o prato novo que falta conferir; para esconder do cliente, desligue No site.</p>
           </details>
         </div>
         </div>
