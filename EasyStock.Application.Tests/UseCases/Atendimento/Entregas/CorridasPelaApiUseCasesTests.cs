@@ -293,6 +293,33 @@ public class CorridasPelaApiUseCasesTests
     }
 
     [Fact]
+    public async Task Chamar_segue_quando_a_cotacao_volta_sem_o_ponto()
+    {
+        // entregas-4: o provedor pode não devolver as coordenadas; sem o ponto não há como conferir e a chamada não trava.
+        _gateway.ObterCotacaoAsync(_empresaId, "cot-1", Arg.Any<CancellationToken>())
+            .Returns(CotacaoDe(-23.55, -46.63) with { Coleta = null, Entrega = null });
+        ProvedorAceita();
+
+        var resultado = await Chamar().ExecuteAsync(Input());
+
+        resultado.LinkRastreio.Should().Be("https://share/x");
+    }
+
+    [Fact]
+    public async Task Sincronizacao_que_falha_depois_de_cancelar_no_provedor_nao_diz_que_a_lalamove_nao_respondeu()
+    {
+        await ChamadaAsync();
+        _gateway.ConsultarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns<SituacaoCorridaProvedor?>(_ => throw new LogisticaIndisponivelException("fora"));
+
+        await CancelarComOPedido().ExecuteAsync(_empresaId, _pedido.Id, _operadora);
+
+        await _gateway.Received(1).CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>());
+        await _pedidos.Received(1).AddEventoAsync(Arg.Is<EasyStock.Domain.Entities.PedidoEvento>(e =>
+            e.Tipo == CancelarCorridaDoPedidoUseCase.EventoAConferir && e.Detalhes!.Contains("foi cancelada na Lalamove")
+            && !e.Detalhes.Contains("não respondeu")));
+    }
+
+    [Fact]
     public async Task Chamar_recusa_cotacao_de_outro_endereco_de_entrega()
     {
         // entregas-4: a cotação foi feita para outro destino (a parada trocou depois de cotar, ou é de outra viagem).
