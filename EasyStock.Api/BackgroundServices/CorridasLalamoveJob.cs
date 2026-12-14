@@ -1,6 +1,6 @@
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Entregas;
-using EasyStock.Infra.Postgre.Data;
+using EasyStock.Infra.Postgre.Concurrency;
 
 namespace EasyStock.Api.BackgroundServices;
 
@@ -39,31 +39,8 @@ public sealed class CorridasLalamoveJob(IServiceProvider serviceProvider, ILogge
         }
     }
 
-    private async Task RodarComTravaAsync(CancellationToken ct)
-    {
-        using var scope = serviceProvider.CreateScope();
-        var db = scope.ServiceProvider.GetService<EasyStockDbContext>();
-        if (db is null || !db.Database.IsNpgsql()) return;
-
-        await db.Database.OpenConnectionAsync(ct);
-        try
-        {
-            var conn = db.Database.GetDbConnection();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT pg_try_advisory_lock(@k)";
-            var p = cmd.CreateParameter(); p.ParameterName = "k"; p.Value = LockKeyJob; cmd.Parameters.Add(p);
-            if ((bool?)await cmd.ExecuteScalarAsync(ct) != true) return;
-            try { await ProcessarAsync(ct); }
-            finally
-            {
-                await using var rel = conn.CreateCommand();
-                rel.CommandText = "SELECT pg_advisory_unlock(@k)";
-                var rp = rel.CreateParameter(); rp.ParameterName = "k"; rp.Value = LockKeyJob; rel.Parameters.Add(rp);
-                await rel.ExecuteScalarAsync(ct);
-            }
-        }
-        finally { await db.Database.CloseConnectionAsync(); }
-    }
+    private Task RodarComTravaAsync(CancellationToken ct) =>
+        PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(serviceProvider.GetRequiredService<IServiceScopeFactory>(), LockKeyJob, ProcessarAsync, ct);
 
     private async Task ProcessarAsync(CancellationToken ct)
     {
