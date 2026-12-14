@@ -60,16 +60,17 @@ public class EfeitosCancelamentoPedido(
             pedido.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id);
         if (contaReceber is null || contaReceber.Status == StatusContaFinanceira.Cancelada) return false;
 
-        if (contaReceber.Status == StatusContaFinanceira.Paga)
+        // #3776: parcela com recebimento parcial tambem nao cancela (a parcela lanca); o estorno e manual.
+        if (contaReceber.Status == StatusContaFinanceira.Paga || contaReceber.Parcelas.Any(p => p.ValorPago > 0m))
         {
             logger.LogWarning(
-                "Pedido {Id} cancelado, mas ContaReceber {CrId} esta PAGA — nao cancelada automaticamente. " +
-                "Estorne os pagamentos da conta manualmente.", pedido.Id, contaReceber.Id);
+                "Pedido {Id} cancelado, mas ContaReceber {CrId} tem recebimento ({Status}) — nao cancelada automaticamente. " +
+                "Estorne os pagamentos da conta manualmente.", pedido.Id, contaReceber.Id, contaReceber.Status);
             return false;
         }
 
-        // Cancelar lanca se a conta estiver Paga; os demais status (Aberta/Rascunho/
-        // ParcialmentePaga/Vencida) sao cancelaveis.
+        // Cancelar lanca se a conta estiver Paga; sem recebimento, os demais status (Aberta/Rascunho/Vencida)
+        // sao cancelaveis.
         contaReceber.Cancelar(motivoTexto, usuarioId);
         await contaReceberRepo.UpdateAsync(contaReceber);
         return true;
