@@ -1,6 +1,6 @@
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
-using EasyStock.Infra.Postgre.Data;
+using EasyStock.Infra.Postgre.Concurrency;
 
 namespace EasyStock.Api.BackgroundServices;
 
@@ -25,7 +25,7 @@ public sealed class CobrancaPedidoJob(
     TimeProvider relogio,
     ILogger<CobrancaPedidoJob> logger) : BackgroundService
 {
-    private const long LockKeyJob = 0x436F6250656449L; // "CobPedI"
+    public const long LockKeyJob = 0x436F6250656449L; // "CobPedI"
     private const int MaximoPorRodada = 50;
     private int _pularVencidas;
     private DateTime? _limiteVencidas;
@@ -41,7 +41,7 @@ public sealed class CobrancaPedidoJob(
         {
             try
             {
-                await RunWithAdvisoryLockAsync(ProcessarRodadaAsync, stoppingToken);
+                await RodadaAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex)
@@ -54,42 +54,8 @@ public sealed class CobrancaPedidoJob(
         }
     }
 
-    private async Task RunWithAdvisoryLockAsync(Func<CancellationToken, Task> action, CancellationToken ct)
-    {
-        using var scope = serviceProvider.CreateScope();
-        var db = scope.ServiceProvider.GetService<EasyStockDbContext>();
-        if (db is null || !db.Database.IsNpgsql())
-        {
-            await action(ct);
-            return;
-        }
-
-        await db.Database.OpenConnectionAsync(ct);
-        try
-        {
-            var conn = db.Database.GetDbConnection();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT pg_try_advisory_lock(@k)";
-            var p = cmd.CreateParameter(); p.ParameterName = "k"; p.Value = LockKeyJob; cmd.Parameters.Add(p);
-
-            var got = (bool?)await cmd.ExecuteScalarAsync(ct);
-            if (got != true) return;
-            try { await action(ct); }
-            finally
-            {
-                await using var rel = conn.CreateCommand();
-                rel.CommandText = "SELECT pg_advisory_unlock(@k)";
-                var rp = rel.CreateParameter(); rp.ParameterName = "k"; rp.Value = LockKeyJob; rel.Parameters.Add(rp);
-                await rel.ExecuteScalarAsync(ct);
-            }
-        }
-        finally { await db.Database.CloseConnectionAsync(); }
-    }
-
-    private async Task ProcessarRodadaAsync(CancellationToken ct)
-    {
-        await ProcessarVencidasAsync(ct);
-    }
+    public Task<bool> RodadaAsync(CancellationToken ct) => PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(
+        serviceProvider.GetRequiredService<IServiceScopeFactory>(), LockKeyJob, ProcessarVencidasAsync, ct);
 
     private async Task ProcessarVencidasAsync(CancellationToken ct)
     {
