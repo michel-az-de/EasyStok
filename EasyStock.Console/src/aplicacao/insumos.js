@@ -27,7 +27,8 @@ export function ondeOInsumoEUsado({ receitas = 0, porcoes = 0 }) {
 export const rotuloDaEmbalagem = ({ receitas = 0, porcoes = 0 }) =>
   (porcoes > 0 && receitas === 0 ? 'Embalagem de porção, uma por porção produzida' : 'Embalagem usada em toda produção')
 
-const numeroOuNulo = (texto) => (String(texto ?? '').trim() === '' ? null : Number(String(texto).replace(',', '.')))
+// Mínimo, saldo e quantidade da compra leem como o custo: "1.500" é mil e quinhentos (console-gestao-1).
+const numeroOuNulo = (texto) => lerCusto(texto)
 
 // #2081 (E9): o custo segue a leitura do campo de dinheiro (`lerMoeda`, #1510): "1.500" é mil e
 // quinhentos, não 1,5 como antes. A leitura não arredonda: a validação abaixo impede que o ERP

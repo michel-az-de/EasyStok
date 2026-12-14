@@ -2,6 +2,8 @@
 // o que quem está na tela pode fazer com ela e como cada linha da auditoria vira frase.
 // #2070: o que cada um pode fazer vem da política de hierarquia da API (`acoes` de cada linha); aqui só se lê.
 
+import { primeiroNome } from './mensagem.js'
+
 export const SITUACAO = {
   convite: { rotulo: 'Convite enviado', tom: 'aviso' },
   ativo: { rotulo: 'Ativo', tom: 'ok' },
@@ -39,7 +41,6 @@ export const AVISO_DE_VERSAO_ANTIGA = 'A lista veio de uma versão antiga do sis
 // "Dona" é a marca do vínculo, não um perfil; a sessão do suporte é a de nível SuperAdmin.
 export const ehDona = (usuario) => usuario?.dona === true
 export const ehSuporteDaSessao = (sessao) => sessao?.usuario?.nivel === 'SuperAdmin'
-const primeiroNome = (nome) => String(nome ?? '').trim().split(/\s+/)[0]
 
 // Os perfis da casa primeiro, na ordem em que a dona pensa neles; os demais (legado) depois, por nome.
 const ORDEM_DA_CASA = ['administracao', 'gerencia', 'atendimento', 'cozinha']

@@ -2,6 +2,7 @@
 // quem chama a API ficam em `features/notificacoes` e `aplicacao/useNotificacoesDaSessao.js`.
 
 import { podeVerDesacertos } from './acessoModulos'
+import { inicioDoDiaNoFuso } from './formato'
 import { hashDoModulo, moduloPorId } from './modulos'
 import { ROTA_MODULO, rotaDaHash } from './rota'
 
@@ -41,23 +42,16 @@ export function destinoDoAviso(aviso, { permite, acoes } = {}) {
   return { hash, tela, chamada: `Ver ${preposicao} ${tela}` }
 }
 
-const inicioDoDia = (instante) => {
-  const dia = new Date(instante)
-  dia.setHours(0, 0, 0, 0)
-  return dia.getTime()
-}
-
 // Como no Instagram e no Facebook, a lista se lê por dia. A ordem que a API mandou (mais novo primeiro) fica
 // dentro de cada grupo, e grupo vazio não aparece. Data que não se lê vai para Anteriores, nunca para Hoje.
 export function agruparAvisos(avisos, agora) {
-  const hoje = inicioDoDia(agora)
-  const ontem = new Date(hoje)
-  ontem.setDate(ontem.getDate() - 1)
+  const hoje = inicioDoDiaNoFuso(agora)
+  const ontem = inicioDoDiaNoFuso(hoje - 1)
   const grupoDe = (aviso) => {
     const instante = aviso.createdAt ? new Date(aviso.createdAt).getTime() : NaN
     if (Number.isNaN(instante)) return 'Anteriores'
     if (instante >= hoje) return 'Hoje'
-    return instante >= ontem.getTime() ? 'Ontem' : 'Anteriores'
+    return instante >= ontem ? 'Ontem' : 'Anteriores'
   }
   const porGrupo = new Map(GRUPOS.map((titulo) => [titulo, []]))
   for (const aviso of avisos) porGrupo.get(grupoDe(aviso)).push(aviso)

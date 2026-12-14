@@ -68,7 +68,7 @@ public sealed class VendasPorPeriodoHandler(
 
         // ADR-R07: query explícita com WHERE EmpresaId; IgnoreQueryFilters() via tenantQuery.Query<T>()
         var query = tenantQuery.Query<EasyStock.Domain.Entities.Venda>()
-            .Where(v => v.DataVenda >= de && v.DataVenda < ate);
+            .Where(v => v.DataVenda >= de && v.DataVenda < ate && v.CanceladaEm == null); // #3754
 
         if (parametros.LojaId.HasValue)
             query = query.Where(v => v.LojaId == parametros.LojaId.Value);

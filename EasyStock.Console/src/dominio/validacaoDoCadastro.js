@@ -2,11 +2,11 @@
 // campo, para a tela mostrar o erro no próprio campo em vez de deixar o botão mudo.
 
 import { LIMITE_DO_NOME_DO_CLIENTE, partesDoTelefone } from './cadastros.js'
+import { soDigitos } from './formato.js'
 
 // #2734 (A11): o mesmo limite (e a mesma frase) de Cadastros: a coluna do servidor tem 150.
 export const LIMITE_DO_NOME = LIMITE_DO_NOME_DO_CLIENTE
 
-const digitos = (valor) => String(valor ?? '').replace(/\D/g, '')
 
 export function erroDoNome(nome) {
   const texto = String(nome ?? '').trim()
@@ -49,7 +49,7 @@ export function avisoDeCelularBr(telefone) {
 
 // O CEP é opcional; preenchido, tem 8 dígitos.
 export function erroDoCep(cep) {
-  const quantos = digitos(cep).length
+  const quantos = soDigitos(cep).length
   return quantos > 0 && quantos < 8 ? 'CEP precisa de 8 dígitos' : null
 }
 
@@ -87,7 +87,7 @@ function documentoValido(numeros) {
 // Como o servidor (DocumentoValidator, política "tem forma"): erro só para 11 dígitos (CPF) ou 14 (CNPJ) com dígito verificador
 // errado. Qualquer outro formato (RG, passaporte, CNPJ alfanumérico, dado legado) salva.
 export function erroDoDocumentoDoCadastro(documento) {
-  const numeros = digitos(documento).split('').map(Number)
+  const numeros = soDigitos(documento).split('').map(Number)
   return (numeros.length === 11 || numeros.length === 14) && !documentoValido(numeros) ? 'Informe um CPF ou CNPJ válido: o dígito verificador não confere.' : null
 }
 
@@ -95,5 +95,5 @@ export const AVISO_DOCUMENTO_CURTO = 'Confira o documento: CPF tem 11 dígitos e
 // Valor curto, só com números e máscara: não parece documento nenhum (o servidor aceita), então avisa sem bloquear.
 export function avisoDoDocumentoDoCadastro(documento) {
   const texto = String(documento ?? '').trim()
-  return texto && !/[a-z]/i.test(texto) && digitos(texto).length < 8 ? AVISO_DOCUMENTO_CURTO : null
+  return texto && !/[a-z]/i.test(texto) && soDigitos(texto).length < 8 ? AVISO_DOCUMENTO_CURTO : null
 }

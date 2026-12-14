@@ -90,6 +90,9 @@ export const inicioDoDiaNoFuso = (ms) => noDiaDaLojaAs(ms)
 export const diasDeCalendarioEntre = (de, ate) => Math.round((inicioDoDiaNoFuso(ate) - inicioDoDiaNoFuso(de)) / 86400000)
 
 // "2026-09-30" do dia da loja, não do UTC (depois das 21 h o UTC já é amanhã).
+// Só os dígitos de um texto (telefone, CEP, CPF); nulo vira ''. Uma cópia só (#3767).
+export const soDigitos = (valor) => String(valor ?? '').replace(/\D/g, '')
+
 export const dataIsoNoFuso = (ms) => {
   const { ano, mes, dia } = partesNoFuso(ms)
   return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
