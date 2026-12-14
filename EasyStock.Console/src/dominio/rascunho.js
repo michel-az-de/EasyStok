@@ -14,3 +14,9 @@ export function restoDoEnvio(atual, enviado) {
   if (campo === enviado) return ''
   return campo.startsWith(enviado) ? campo.slice(enviado.length).trimStart() : campo
 }
+
+// #3766 (console-atendimento-2): a mídia só sai da tela depois que a API aceitou. `false` (recusa) ou erro
+// devolvem a prévia e a legenda; sem retorno (demonstração) conta como enviada.
+export async function anexoSaiu(envio) {
+  try { return (await envio) !== false } catch { return false }
+}

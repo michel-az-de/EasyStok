@@ -22,6 +22,9 @@ export function totalDoPedido(pedido, cardapio) {
     .reduce((soma, linha) => soma + (itemPorSku(cardapio, linha.sku)?.preco ?? 0) * linha.qtd, 0)
 }
 
+// #3766: o total que a tela mostra é o do servidor (frete e desconto inclusos); sem ele, a soma pelo cardápio.
+export const totalExibido = (pedido, cardapio) => pedido?.totalApi ?? totalDoPedido(pedido, cardapio)
+
 // #2258 (T20): total da comanda a partir do retrato das linhas, para a Ficha mostrar o valor quando o
 // servidor não mandou `totalApi`. Linha sem preço gravado não se chuta: devolve null.
 export function totalDaComanda(pedido) {

@@ -22,7 +22,7 @@ import {
   horaCurta, lerMoeda, moeda, moedaAltaDemais,
 } from '../../dominio/formato'
 import { diferencaAposPagamento, extratoDoPedido, restanteDoSinal, saldoApi } from '../../dominio/pagamento'
-import { totalDoPedido } from '../../dominio/pedido'
+import { totalExibido } from '../../dominio/pedido'
 import { encontrarCupom, validarCupom } from '../../dominio/fidelidade'
 import { EscolhaDeMeio } from './EscolhaDeMeio'
 import { RelogioPix } from './RelogioPix'
@@ -316,7 +316,7 @@ export function BlocoCobranca({
   const cancelado = pedido.estado === 'cancelado'
   const cobranca = pedido.cobranca ?? null
   const situacao = situacaoDaCobranca(cobranca, agora)
-  const total = totalDoPedido(pedido, cardapio)
+  const total = totalExibido(pedido, cardapio)
   // #2005 (console-05): a espera de 700 ms é só da demonstração.
   const geracao = useEmissao(aoGerar, { semEspera: fonteApi })
   const reenvio = useEmissao(aoReenviar, { semEspera: fonteApi })

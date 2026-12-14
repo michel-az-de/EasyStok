@@ -203,4 +203,10 @@ export const casosApi = {
   [acao.LOTE_PAPEL_LANCADO_API]: (estado) => ({
     ...estado, conexao: { ...estado.conexao, pedidosAbertos: [], offlineDesde: null },
   }),
+
+  // #3766: recusa parcial. O que o EasyStok aplicou sai da pendência (a faixa e o modal contam só o que
+  // falta e a nova tentativa não reenvia passo aplicado); fica aberto só o que ele recusou.
+  [acao.LOTE_PAPEL_PARCIAL_API]: (estado, { abertos }) => ({
+    ...estado, conexao: { ...estado.conexao, pedidosAbertos: abertos },
+  }),
 }
