@@ -4,6 +4,7 @@ using EasyStock.Application.Services.Storefront;
 using EasyStock.Api.Mobile.DTOs;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.Specifications;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Api.Mobile.Services;
@@ -135,7 +136,8 @@ public class SyncReversePullService(
     {
         if (produtoIds.Count == 0) return [];
         var q = _db.Set<ItemEstoque>().IgnoreQueryFilters().AsNoTracking()
-            .Where(i => i.EmpresaId == empresaId && produtoIds.Contains(i.ProdutoId));
+            .Where(i => i.EmpresaId == empresaId && produtoIds.Contains(i.ProdutoId))
+            .Where(EstoqueVendavel.Consumivel);
         if (lojaId.HasValue) q = q.Where(i => i.LojaId == lojaId || i.LojaId == null);
         var itens = await q.ToListAsync();
         return itens.GroupBy(i => i.ProdutoId).ToDictionary(g => g.Key, g => g.Sum(i => i.QuantidadeAtual?.Value ?? 0m));
