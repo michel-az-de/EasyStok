@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Collections.Concurrent;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -166,13 +167,20 @@ internal sealed class FakeCacheComRelogio(TimeProvider relogio) : ICacheService
 
     public Task SetAsync<T>(string key, T value, TimeSpan? ttl = null)
     {
-        _objetos[key] = (value, ttl is null ? null : relogio.GetUtcNow().Add(ttl.Value));
+        GravarJson(key, JsonSerializer.Serialize(value, JsonDoCache), ttl);
         return Task.CompletedTask;
     }
 
+    /// <summary>Mesmo JSON do <c>RedisCacheService</c> (camelCase): o que o cache real guarda é texto, não objeto.</summary>
+    private static readonly JsonSerializerOptions JsonDoCache = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>Grava texto cru, como uma chave que o deploy anterior deixou no Redis.</summary>
+    public void GravarJson(string key, string json, TimeSpan? ttl = null) =>
+        _objetos[key] = (json, ttl is null ? null : relogio.GetUtcNow().Add(ttl.Value));
+
     public Task<T?> GetAsync<T>(string key) =>
         Task.FromResult(_objetos.TryGetValue(key, out var o) && (o.Expira is null || o.Expira > relogio.GetUtcNow())
-            && o.Valor is T valor ? valor : default);
+            && o.Valor is string json ? JsonSerializer.Deserialize<T>(json, JsonDoCache) : default);
 
     public Task RemoveAsync(string key) { _itens.TryRemove(key, out _); _objetos.TryRemove(key, out _); return Task.CompletedTask; }
     public Task<bool> ExistsAsync(string key) => Task.FromResult(Vivo(key));

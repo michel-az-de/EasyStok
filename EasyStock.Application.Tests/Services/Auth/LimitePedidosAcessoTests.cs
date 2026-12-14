@@ -74,6 +74,54 @@ public class LimitePedidosAcessoTests
     [Fact]
     public void ChaveGuardaOHashDoIpNuncaOIp()
     {
-        LimitePedidosAcesso.Chave("203.0.113.7").Should().NotContain("203.0.113.7").And.StartWith("auth:pedido-acesso:v1:");
+        LimitePedidosAcesso.Chave("203.0.113.7").Should().NotContain("203.0.113.7").And.StartWith("auth:pedido-acesso:v2:");
+    }
+
+    [Fact]
+    public async Task ChaveLegadaV1ComLongNaoDerrubaOLimiteNemEhLida()
+    {
+        // O Redis sobrevive ao deploy: a chave v1 viva guarda um long, e o cache real desserializa em JSON.
+        _cache.GravarJson("auth:pedido-acesso:v1:" + TokenHashHelper.ComputeSha256Hash("203.0.113.7"), "4", TimeSpan.FromMinutes(10));
+
+        for (var i = 0; i < 5; i++)
+            (await _limite.TentarAsync("203.0.113.7")).Should().BeTrue($"a v1 não conta: o pedido {i + 1} cabe nos 5");
+        (await _limite.TentarAsync("203.0.113.7")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ValorLongNaChaveDoFormatoNovoSeriaIlegivelNoFakeComoNoRedis()
+    {
+        _cache.GravarJson("x", "4");
+        var ler = () => _cache.GetAsync<LimitePedidosAcesso.ContadorDaJanela>("x");
+        await ler.Should().ThrowAsync<System.Text.Json.JsonException>();
+    }
+
+    [Fact]
+    public async Task TravaPresaDeUmaChaveNaoSegraOutraFaixa()
+    {
+        var ipPreso = "203.0.113.7";
+        var ipLivre = Enumerable.Range(1, 500).Select(n => $"198.51.100.{n}")
+            .First(ip => !ReferenceEquals(LimitePedidosAcesso.TravaDa(LimitePedidosAcesso.Chave(ip)),
+                LimitePedidosAcesso.TravaDa(LimitePedidosAcesso.Chave(ipPreso))));
+        var trava = LimitePedidosAcesso.TravaDa(LimitePedidosAcesso.Chave(ipPreso));
+        await trava.WaitAsync();
+        try
+        {
+            (await _limite.TentarAsync(ipLivre).WaitAsync(TimeSpan.FromSeconds(2))).Should().BeTrue();
+        }
+        finally { trava.Release(); }
+    }
+
+    [Fact]
+    public async Task EsperaPelaTravaPresaEstouraComTimeoutException()
+    {
+        var limite = new LimitePedidosAcesso(_cache, _relogio, TimeSpan.FromMilliseconds(50));
+        var trava = LimitePedidosAcesso.TravaDa(LimitePedidosAcesso.Chave("203.0.113.7"));
+        await trava.WaitAsync();
+        try
+        {
+            await limite.Invoking(l => l.TentarAsync("203.0.113.7")).Should().ThrowAsync<TimeoutException>();
+        }
+        finally { trava.Release(); }
     }
 }
