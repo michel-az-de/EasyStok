@@ -156,55 +156,68 @@ public class ContaReceber
     }
 
     /// <summary>
-    /// #3759: pagamento parcial do pedido de origem. A conta com uma unica parcela aberta e sem baixa passa a cobrar so o
-    /// saldo; com mais de uma (ou com baixa) o ajuste seria chute e a conta fica como esta. Devolve se ajustou.
+    /// #3759: pagamento parcial do pedido de origem. A conta com uma unica parcela aberta passa a cobrar so o que falta,
+    /// alem do que a parcela ja recebeu; com mais de uma o ajuste seria chute e a conta fica como esta. Devolve se ajustou.
     /// </summary>
-    public bool AjustarSaldoDaParcelaAberta(decimal saldo)
+    public bool AjustarSaldoDaParcelaAberta(decimal aCobrar)
     {
-        var abertas = Parcelas.Where(p => p.Status is StatusParcela.Pendente or StatusParcela.Vencida).ToList();
-        if (abertas.Count != 1 || abertas[0].ValorPago > 0m) return false;
-        abertas[0].AjustarValor(saldo);
+        var abertas = Parcelas.Where(p => p.Status is not (StatusParcela.Paga or StatusParcela.Cancelada)).ToList();
+        if (abertas.Count != 1 || abertas[0].Saldo == aCobrar) return false;
+        abertas[0].AjustarValor(abertas[0].ValorPago + aCobrar);
         RecalcularValorTotal();
         AlteradoEm = DateTime.UtcNow;
         return true;
     }
 
     /// <summary>
-    /// #3759: o saldo do pedido voltou (estorno do pagamento que quitou): a conta cancelada ganha uma parcela nova com o
-    /// saldo e volta a Aberta. As parcelas canceladas ficam como historico.
+    /// #3759 e #3783: o saldo do pedido voltou (estorno do pagamento que quitou): a conta encerrada volta a cobrar. A parcela
+    /// paga cobra de novo, para a conta do pedido nunca ficar com duas abertas; so com canceladas, ganha uma nova com o saldo.
     /// </summary>
     public void Reabrir(decimal saldo, DateTime vencimento)
     {
-        if (Status != StatusContaFinanceira.Cancelada)
-            throw new RegraDeDominioVioladaException($"So conta Cancelada pode ser reaberta (status atual: {Status}).");
-        var numero = Parcelas.Select(p => p.Numero).DefaultIfEmpty(0).Max() + 1;
-        Parcelas.Add(ParcelaReceber.Criar(Id, EmpresaId, numero, saldo, vencimento));
+        if (Status is not (StatusContaFinanceira.Cancelada or StatusContaFinanceira.Paga))
+            throw new RegraDeDominioVioladaException($"So conta Cancelada ou Paga pode ser reaberta (status atual: {Status}).");
+        if (Parcelas.Where(p => p.Status == StatusParcela.Paga).MaxBy(p => p.Numero) is { } paga) paga.Reabrir(saldo, vencimento);
+        else Parcelas.Add(ParcelaReceber.Criar(Id, EmpresaId, Parcelas.Select(p => p.Numero).DefaultIfEmpty(0).Max() + 1, saldo, vencimento));
         RecalcularValorTotal();
         Status = StatusContaFinanceira.Aberta;
         CanceladaEm = null;
         CanceladaPorUserId = null;
         MotivoCancelamento = null;
-        AlteradoEm = DateTime.UtcNow;
+        AtualizarStatusPorParcelas(); // com recebimento anterior volta como parcialmente paga
     }
 
     /// <summary>
-    /// #3759: a unica regra da conta a receber do pedido diante do saldo dele (pagamento ou estorno). Conta ativa: cobra
-    /// o saldo (cancela quando e zero). Conta cancelada pela quitacao: reabre se o saldo voltou. Outra: nao mexe.
+    /// #3759 e #3783: a unica regra da conta a receber do pedido diante do saldo dele (pagamento ou estorno). A conta cobra
+    /// o que o pedido deve menos o que ela mesma ja recebeu. Nada a cobrar: cancela, ou fecha no recebido se houve baixa.
+    /// Conta paga ou cancelada pela quitacao reabre se voltou a faltar. Cancelada por outro motivo: nao mexe.
     /// </summary>
     public bool AjustarAoSaldoDoPedido(decimal saldo, string motivoQuitado, Guid? userId, DateTime vencimentoDaReabertura)
     {
-        switch (Status)
+        var recebido = TotalRecebido;
+        var aCobrar = Math.Max(0m, saldo - recebido);
+        if (Status is StatusContaFinanceira.Paga or StatusContaFinanceira.Cancelada)
         {
-            case StatusContaFinanceira.Aberta or StatusContaFinanceira.Vencida or StatusContaFinanceira.Rascunho:
-                if (saldo > 0m) return AjustarSaldoDaParcelaAberta(saldo);
-                Cancelar(motivoQuitado, userId);
-                return true;
-            case StatusContaFinanceira.Cancelada when saldo > 0m && MotivoCancelamento == motivoQuitado:
-                Reabrir(saldo, vencimentoDaReabertura);
-                return true;
-            default:
-                return false;
+            if (aCobrar == 0m || (Status == StatusContaFinanceira.Cancelada && MotivoCancelamento != motivoQuitado)) return false;
+            Reabrir(aCobrar, vencimentoDaReabertura);
+            return true;
         }
+        if (aCobrar > 0m) return AjustarSaldoDaParcelaAberta(aCobrar);
+        if (recebido > 0m) FecharNoRecebido();
+        else Cancelar(motivoQuitado, userId);
+        return true;
+    }
+
+    /// <summary>#3783: a conta com baixa nao e cancelada (o dinheiro entrou por ela): fecha valendo o que recebeu.</summary>
+    private void FecharNoRecebido()
+    {
+        foreach (var p in Parcelas.Where(p => p.Status is not (StatusParcela.Paga or StatusParcela.Cancelada)))
+        {
+            if (p.ValorPago > 0m) p.FecharNoRecebido();
+            else p.Cancelar();
+        }
+        RecalcularValorTotal();
+        AtualizarStatusPorParcelas();
     }
 
     public void Cancelar(string motivo, Guid? userId)
