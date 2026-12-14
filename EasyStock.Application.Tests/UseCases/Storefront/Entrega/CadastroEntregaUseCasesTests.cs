@@ -27,7 +27,7 @@ public class CadastroEntregaUseCasesTests
         _lojas.GetByEmpresaAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(_loja);
     }
 
-    private CadastroJanelasEntregaUseCase Janelas() => new(_lojas, _janelas, _uow);
+    private CadastroJanelasEntregaUseCase Janelas() => new(_lojas, _janelas, _uow, _relogio);
     private CadastroZonasFreteUseCase Zonas() => new(_lojas, _zonas, _uow);
     // 15/10/2026, 9 h em Brasília (quinta-feira): o "hoje" da loja nos bloqueios (#1776, item 21).
     private readonly FakeTimeProvider _relogio = new(new DateTimeOffset(2026, 10, 15, 12, 0, 0, TimeSpan.Zero));
@@ -228,6 +228,31 @@ public class CadastroEntregaUseCasesTests
 
         await act.Should().ThrowAsync<UseCaseValidationException>();
         almoco.HoraFim.Should().Be(new TimeOnly(14, 0));
+    }
+
+    [Fact]
+    public async Task AtualizarJanela_MudarDiaComVagaAtiva_Recusa()
+    {
+        var terca = JanelaDaLoja(2, 12, 14);
+        JanelasDaLoja(terca);
+        _janelas.TemVagaAtivaAPartirDeAsync(terca.Id, new DateOnly(2026, 10, 15), Arg.Any<CancellationToken>()).Returns(true);
+
+        var act = () => Janelas().AtualizarAsync(_empresaId, terca.Id, new JanelaEntregaInput(3, new TimeOnly(12, 0), new TimeOnly(14, 0), 6, "12h"));
+
+        await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*pedido reservado*");
+        terca.DiaDaSemana.Should().Be(2);
+        await _uow.DidNotReceive().CommitAsync();
+    }
+
+    [Fact]
+    public async Task AtualizarJanela_MudarDiaSemVagaAtiva_Aceita()
+    {
+        var terca = JanelaDaLoja(2, 12, 14);
+        JanelasDaLoja(terca);
+
+        await Janelas().AtualizarAsync(_empresaId, terca.Id, new JanelaEntregaInput(3, new TimeOnly(12, 0), new TimeOnly(14, 0), 6, "12h"));
+
+        terca.DiaDaSemana.Should().Be(3);
     }
 
     [Fact]

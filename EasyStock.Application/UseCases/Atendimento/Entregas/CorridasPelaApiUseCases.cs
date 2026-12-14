@@ -102,6 +102,12 @@ public sealed class ChamarCorridaUseCase(
         var cotacao = await Provedor.ChamarAsync(() => gateway.ObterCotacaoAsync(input.EmpresaId, input.CotacaoId, ct));
         if (cotacao.ExpiraEm <= relogio.GetUtcNow())
             throw new UseCaseValidationException("A cotação venceu. Cote de novo para ver o preço atual.");
+        if (cotacao.Coleta is null || cotacao.Entrega is null)
+            logger.LogWarning("Cotação {CotacaoId} da viagem {ViagemId} voltou sem o ponto de {Ponto}: o endereço não foi conferido.",
+                cotacao.CotacaoId, input.ViagemId, cotacao.Coleta is null ? "coleta" : "entrega");
+        // entregas-4: a cotação guarda o destino e a coleta de quando foi feita; outra viagem ou parada trocada depois não vale.
+        if (PontoDivergente(cotacao.Coleta, dados.Coleta) || PontoDivergente(cotacao.Entrega, dados.Entrega))
+            throw new UseCaseValidationException("Esta cotação é de outro endereço (a parada mudou depois de cotar). Cote de novo.");
 
         var corrida = Regra.Validar(() => CorridaExterna.SolicitarPorApi(
             dados.Viagem, gateway.Provedor, input.Veiculo, cotacao.CotacaoId, cotacao.ValorCentavos, input.UsuarioId, Agora));
@@ -140,6 +146,13 @@ public sealed class ChamarCorridaUseCase(
         return CorridaApiResult.De(corrida, Agora);
     }
 
+    /// <summary>~11 m: a margem do arredondamento do provedor. Cotação sem o ponto não há como conferir: passa (avisa no log).</summary>
+    private bool PontoDivergente(PontoCorrida? cotado, PontoCorrida viagem)
+    {
+        if (cotado is null) return false;
+        return Math.Abs(cotado.Lat - viagem.Lat) >= 1e-4 || Math.Abs(cotado.Lng - viagem.Lng) >= 1e-4;
+    }
+
     public const string SemConfirmacao =
         "A Lalamove não confirmou a corrida. Não chame de novo: confira no painel da Lalamove se ela foi criada.";
 
@@ -168,6 +181,13 @@ public sealed class CancelarCorridaUseCase(
 {
     public async Task<CorridaApiResult> ExecuteAsync(Guid empresaId, Guid viagemId, Guid corridaId, CancellationToken ct = default)
     {
+        var corrida = await CancelarNoProvedorAsync(empresaId, viagemId, corridaId, ct);
+        return await SincronizarAsync(empresaId, corrida.Id, ct);
+    }
+
+    /// <summary>Só o cancelamento no provedor; separado da reconsulta para quem precisa dizer qual das duas falhou.</summary>
+    public async Task<CorridaExterna> CancelarNoProvedorAsync(Guid empresaId, Guid viagemId, Guid corridaId, CancellationToken ct = default)
+    {
         var corrida = await CorridaDaApi.ObterAsync(corridas, empresaId, viagemId, corridaId, ct);
         var agora = relogio.GetUtcNow().UtcDateTime;
         if (!corrida.PodeCancelar(agora))
@@ -177,8 +197,12 @@ public sealed class CancelarCorridaUseCase(
                 ? "A corrida ainda está sendo confirmada pela Lalamove. Espere um instante."
                 : "A Lalamove só cancela sem custo até 5 minutos depois de achar o motorista. Fale com o motorista ou com o suporte da Lalamove.");
         await Provedor.ChamarAsync(() => gateway.CancelarAsync(empresaId, corrida.IdExterno!, ct));
-        return await sincronizar.ExecuteAsync(empresaId, corrida.Id, ct);
+        return corrida;
     }
+
+    /// <summary>Reconsulta a corrida no provedor e grava o estado dela.</summary>
+    public Task<CorridaApiResult> SincronizarAsync(Guid empresaId, Guid corridaId, CancellationToken ct = default) =>
+        sincronizar.ExecuteAsync(empresaId, corridaId, ct);
 }
 
 /// <summary>
