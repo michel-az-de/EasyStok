@@ -214,6 +214,26 @@ public class Mensagem
         TentativasEnvio = Math.Max(0, TentativasEnvio - 1);
     }
 
+    /// <summary>
+    /// #3778: o eco do celular chegou antes de o console gravar o próprio envio. A linha do eco fica, com o id e o status de
+    /// entrega que já tem, e recebe o que só o console sabe: conversa, autor, quem enviou, arquivo e chave de envio.
+    /// </summary>
+    public void CompletarComEnvioDoConsole(Mensagem envio)
+    {
+        if (ExternoId is null || ExternoId != envio.ExternoId || EmpresaId != envio.EmpresaId || Direcao != DirecaoMensagem.Saida)
+            throw new RegraDeDominioVioladaException("Só o eco do mesmo envio recebe os dados do console.");
+        ConversaId = envio.ConversaId;
+        Autor = envio.Autor;
+        EnviadaPorUsuarioId = envio.EnviadaPorUsuarioId;
+        EnviadaEm = envio.EnviadaEm;
+        TipoConteudo = envio.TipoConteudo;
+        Texto = envio.Texto;
+        Assunto = envio.Assunto;
+        MidiaChave = envio.MidiaChave;
+        MidiaMime = envio.MidiaMime;
+        ChaveEnvio = envio.ChaveEnvio;
+    }
+
     /// <summary>Callback de status da Meta. Nunca regride; <see cref="StatusMensagem.Falhou"/> e terminal.</summary>
     public void AtualizarStatusEntrega(StatusMensagem novo, string? erro = null)
     {
