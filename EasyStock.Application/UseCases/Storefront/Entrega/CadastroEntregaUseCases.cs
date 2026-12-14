@@ -57,7 +57,7 @@ internal static class LojaDoTenant
 
 /// <summary>S45: janelas de entrega da loja. Desativar tira do checkout sem apagar o histórico de vagas.</summary>
 public sealed class CadastroJanelasEntregaUseCase(
-    IStorefrontRepository lojas, IJanelaEntregaRepository janelas, IUnitOfWork unitOfWork)
+    IStorefrontRepository lojas, IJanelaEntregaRepository janelas, IUnitOfWork unitOfWork, TimeProvider? relogio = null)
 {
     public async Task<IReadOnlyList<JanelaEntregaResult>> ListarAsync(Guid empresaId, CancellationToken ct = default)
     {
@@ -79,6 +79,12 @@ public sealed class CadastroJanelasEntregaUseCase(
     {
         var loja = await LojaDoTenant.ObterAsync(lojas, empresaId, ct);
         var atual = await ObterDaLojaAsync(janelas, loja.Id, id, ct);
+        // #3763 (entregas-1): a agenda acha o pedido pelo dia da semana da janela; mudar o dia com vaga reservada o esconde.
+        if (atual.DiaDaSemana != input.DiaDaSemana
+            && await janelas.TemVagaAtivaAPartirDeAsync(id, HorarioBrasil.DataOperacional((relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime), ct))
+            throw new UseCaseValidationException(
+                "Esta janela tem pedido reservado para hoje ou dias à frente. Não dá para mudar o dia da semana dela: "
+                + "pause esta janela e crie outra no novo dia.");
         // Só quem muda dia ou horário confere: janela duplicada de antes da regra ainda troca vagas e nome.
         if (atual.DiaDaSemana != input.DiaDaSemana || atual.HoraInicio != input.HoraInicio || atual.HoraFim != input.HoraFim)
             await ExigirSemSobreposicaoAsync(loja.Id, input, id, ct);
