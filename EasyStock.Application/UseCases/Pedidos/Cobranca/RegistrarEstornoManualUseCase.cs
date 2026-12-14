@@ -98,8 +98,11 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
             });
             await uow.CommitAsync();
             // #3759: a devolucao devolve saldo ao pedido; o saldo le o estorno ja gravado, entao ajusta e grava de novo na transacao.
-            await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, input.UsuarioId, token);
-            await uow.CommitAsync();
+            if (contasReceber is not null)
+            {
+                await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, input.UsuarioId, token);
+                await uow.CommitAsync();
+            }
             return estorno;
         }, ct);
     }
