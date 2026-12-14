@@ -184,7 +184,9 @@ export function Composer({
   async function enviarComposer(jaPerguntou = false, avancar = false) {
     // #1474: {pedido} sem valor sairia literal para o cliente (texto ou legenda); o aviso está
     // acima do campo e o Enviar fica desligado até ela trocar.
-    if (variavelSobrando || excedeLimite || assumindoRef.current || enviandoMidia.current) return false
+    if (variavelSobrando || excedeLimite || assumindoRef.current) return false
+    // Mídia em voo: um segundo Enter não manda a mesma mídia duas vezes.
+    if (enviandoMidia.current) return false
     if (confirmandoEnvio && !jaPerguntou) return false
     // Enter com o campo vazio não manda balão vazio (#1287).
     if (!anexo && !rascunho.trim()) return false
