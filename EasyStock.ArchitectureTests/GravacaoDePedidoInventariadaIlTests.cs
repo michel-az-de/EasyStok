@@ -71,7 +71,6 @@ public class GravacaoDePedidoInventariadaIlTests
 
         // Mobile
         "EasyStock.Api.Mobile.Services.LegacySnapshotImportService",
-        "EasyStock.Api.Mobile.Services.MobileSaleSyncService",
         "EasyStock.Api.Mobile.Services.Linkers.OrderLinker",
 
         // Jobs

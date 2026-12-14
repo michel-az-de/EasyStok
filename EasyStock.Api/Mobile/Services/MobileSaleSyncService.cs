@@ -1,4 +1,5 @@
 using EasyStock.Api.Mobile.Services.Linkers;
+using EasyStock.Application.Common;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
@@ -87,7 +88,7 @@ public class MobileSaleSyncService(
                 if (anterior.CanceladaEm == null)
                 {
                     if (CanceladaNoLegado(anterior))
-                        anterior.Observacoes = $"[REENTREGUE no mobile em {DateTime.UtcNow:dd/MM HH:mm}] {anterior.Observacoes}";
+                        anterior.Observacoes = $"[REENTREGUE no mobile em {HorarioBrasil.Agora():dd/MM HH:mm}] {anterior.Observacoes}";
                     return false;
                 }
             }
@@ -148,7 +149,6 @@ public class MobileSaleSyncService(
                 formaPagamentoPrincipal: FormaPagamentoMobile.ParaErp(order.Metodo));
             venda.LojaId = order.LojaId;
             _db.Add(venda);
-            if (anterior is not null) await ReceberDeNovoNaReentregaAsync(order, dataVenda, ct);
 
             // Pra criar ItemVenda precisa de ItemEstoqueId. Localiza por Produto+Loja.
             // Se não tem ItemEstoque, item vai pro log e segue (sem item, sem ERP stock match).
@@ -226,13 +226,6 @@ public class MobileSaleSyncService(
             }
 
             order.ErpVendaId = vendaId;
-            // Reentrega: o pedido do ERP ligado passa à Venda ativa, para o recebido fora valer nela.
-            if (anterior is not null && order.ErpPedidoId is { } pedidoId)
-            {
-                var pedido = await _db.Set<Pedido>().IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(p => p.Id == pedidoId && p.VendaId == anterior.Id, ct);
-                if (pedido is not null) pedido.VendaId = vendaId;
-            }
 
             // F9-D: auditoria — registra criacao da Venda em venda_alteracoes.
             // AlteradoPorUserId nullable; usa LastOperatorName do mobile como nome.
@@ -282,19 +275,6 @@ public class MobileSaleSyncService(
             .ToListAsync(ct);
         if (recebimentos.Count == 0 || recebimentos.Sum(r => r.Valor) < total.Valor) return null;
         return recebimentos.Max(r => r.PagoEm);
-    }
-
-    /// <summary>
-    /// Reentrega após cancelamento: o dinheiro da primeira entrega voltou com o cancelamento (a Venda antiga já o abateu).
-    /// O recebimento do pedido acompanha a Venda nova; preso ao dia 1, o caixa o contaria lá de novo, como sinal, e a
-    /// Venda do dia da reentrega entraria abatida dele.
-    /// </summary>
-    private async Task ReceberDeNovoNaReentregaAsync(Order order, DateTime instante, CancellationToken ct)
-    {
-        if (order.ErpPedidoId is not { } pedidoId) return;
-        var antigos = await _db.Set<PedidoPagamento>().IgnoreQueryFilters()
-            .Where(pg => pg.PedidoId == pedidoId && pg.PagoEm < instante).ToListAsync(ct);
-        foreach (var pg in antigos) pg.PagoEm = instante;
     }
 
     private const string MarcaDeCancelamentoLegada = "[CANCELADO no mobile";

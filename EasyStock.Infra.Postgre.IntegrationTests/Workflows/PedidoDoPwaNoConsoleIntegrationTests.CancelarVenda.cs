@@ -296,6 +296,80 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         }
     }
 
+    // Sinal Pix no dia 0, entrega em dinheiro no dia 1 (R$ 40), cancelamento no dia 2, reentrega no dia 3: a reentrega
+    // não toca no dinheiro que já entrou. Os dias 0, 1 e 2 ficam idênticos, o PedidoPagamento não muda e o pedido segue na Venda antiga.
+    [SkippableFact]
+    public async Task ReentregaComSinal_NaoMudaDiaPassadoNemReescrevePagamento()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        var dia0 = HorarioBrasil.DataOperacional(DateTime.UtcNow.AddDays(-3));
+        var dia1 = HorarioBrasil.DataOperacional(DateTime.UtcNow.AddDays(-2));
+        var dia2 = HorarioBrasil.DataOperacional(DateTime.UtcNow.AddDays(-1));
+        await EntregarAsync(provider, s);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var entrega = await db.Set<PedidoPagamento>().IgnoreQueryFilters().SingleAsync();
+            entrega.Valor = 40m;
+            entrega.PagoEm = DateTime.UtcNow.AddDays(-2);
+            db.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = entrega.PedidoId, Metodo = "pix",
+                Valor = 20m, PagoEm = DateTime.UtcNow.AddDays(-3) });
+            await db.SaveChangesAsync();
+        }
+        await MoverVendaAsync(s, vendaEm: null, canceladaEm: null);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var em = DateTime.UtcNow.AddDays(-2);
+            await db.Set<Venda>().IgnoreQueryFilters().ExecuteUpdateAsync(x => x.SetProperty(v => v.DataVenda, em));
+        }
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        await MoverVendaAsync(s, vendaEm: null, canceladaEm: DateTime.UtcNow.AddDays(-1));
+        var diasAntes = new[] { await CaixaDoDia(provider, s, dia0), await CaixaDoDia(provider, s, dia1), await CaixaDoDia(provider, s, dia2) };
+        var pagamentosAntes = await PagamentosDoPedido(s);
+        var vendaAntiga = (await VendasDoPedido(s)).Single().Id;
+        diasAntes.Should().Equal([(0m, 20m), (40m, 0m), (-40m, 0m)], "sinal no dia 0, Venda de R$ 40 no dia 1 e abatimento no dia 2");
+
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+
+        var diasDepois = new[] { await CaixaDoDia(provider, s, dia0), await CaixaDoDia(provider, s, dia1), await CaixaDoDia(provider, s, dia2) };
+        var nova = (await VendasDoPedido(s)).Single(v => v.CanceladaEm == null);
+        var dia3 = await CaixaDoDia(provider, s, Hoje);
+        using (new AssertionScope())
+        {
+            diasDepois.Should().Equal(diasAntes);
+            (await PagamentosDoPedido(s)).Should().Equal(pagamentosAntes);
+            (await VendaDoPedidoErp(s)).Should().Be(vendaAntiga, "o pedido do ERP segue na Venda cancelada");
+            HorarioBrasil.DataOperacional(await DataDaVenda(s, nova.Id)).Should().Be(Hoje);
+            (dia3.Vendas + dia3.Pagamentos).Should().BeGreaterThan(0m);
+        }
+    }
+
+    private async Task<(decimal Vendas, decimal Pagamentos)> CaixaDoDia(ServiceProvider provider, Semente s, DateOnly dia)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(s.EmpresaId);
+        var caixa = await scope.ServiceProvider.GetRequiredService<ObterCaixaDiaUseCase>()
+            .ExecuteAsync(new ObterCaixaDiaQuery(s.EmpresaId, dia));
+        return (caixa.TotalVendas, caixa.TotalPagamentosPedidos);
+    }
+
+    private async Task<List<(string Metodo, decimal Valor, DateTime PagoEm)>> PagamentosDoPedido(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        var todos = await db.Set<PedidoPagamento>().IgnoreQueryFilters().ToListAsync();
+        return todos.OrderBy(p => p.PagoEm).Select(p => (p.Metodo, p.Valor, p.PagoEm)).ToList();
+    }
+
+    private async Task<Guid?> VendaDoPedidoErp(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        return (await db.Set<Pedido>().IgnoreQueryFilters().SingleAsync(p => p.EmpresaId == s.EmpresaId)).VendaId;
+    }
+
     private async Task<DateTime> DataDaVenda(Semente s, Guid vendaId)
     {
         await using var db = fixture.CreateDbContext();
