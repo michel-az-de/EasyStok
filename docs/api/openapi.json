@@ -21197,67 +21197,6 @@
         }
       }
     },
-    "/api/mobile/devices/pair-auto": {
-      "post": {
-        "tags": [
-          "DevicePairing"
-        ],
-        "summary": "Auto-provisionamento de device a partir de token compartilhado.\r\n            \r\nCasa da Baba (e qualquer cliente cujo APK é gerado pré-configurado)\r\nembute um secret de longa vida no APK + config das envs no server\r\napontando a empresa/loja default. O app pareia sozinho no primeiro\r\nboot, sem operador digitar codigo de 6 digitos.\r\n            \r\nServer precisa de 3 env vars (ou seção `AppProvisioning` em\r\nappsettings):\r\n  `AppProvisioning:Secret`     — token compartilhado (>= 16 chars)\r\n  `AppProvisioning:EmpresaId`  — Guid da empresa default\r\n  `AppProvisioning:LojaId`     — Guid da loja default\r\nSe qualquer uma faltar, retorna 503. Comparação do secret é\r\ntime-constant. Rate limit `mobile-anonymous` cobre brute-force.\r\nIdempotente: mesmo deviceId chamando 2x rotaciona apiKey sem duplicar.",
-        "parameters": [
-          {
-            "name": "X-Correlation-Id",
-            "in": "header",
-            "description": "Optional correlation ID for distributed tracing.",
-            "style": "simple",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairAutoRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairAutoRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairAutoRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EasyStock.Api.Mobile.Controllers.PairResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/mobile/devices/pair-codes": {
       "post": {
         "tags": [
@@ -33379,10 +33318,6 @@
             "type": "boolean",
             "nullable": true
           },
-          "hasProvisioning": {
-            "type": "boolean",
-            "nullable": true
-          },
           "hasPairing": {
             "type": "boolean",
             "nullable": true
@@ -33833,24 +33768,6 @@
         },
         "additionalProperties": false,
         "description": "KPIs agregados do painel /operacao."
-      },
-      "EasyStock.Api.Mobile.Controllers.PairAutoRequest": {
-        "type": "object",
-        "properties": {
-          "provisioningSecret": {
-            "type": "string",
-            "nullable": true
-          },
-          "deviceId": {
-            "type": "string",
-            "nullable": true
-          },
-          "label": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
       },
       "EasyStock.Api.Mobile.Controllers.PairCodeResponse": {
         "type": "object",
@@ -39105,7 +39022,7 @@
     },
     {
       "name": "MobileDiagTrace",
-      "description": "Recebe trace de sync.js de devices que ainda nao conseguiram parear OU\r\nquerem reportar problema sem depender de auth. Endpoint anonimo, rate-limited.\r\n            \r\nUso tipico: APK pre-configurado mas auto-pair nao funcionou (CORS, deploy\r\nerrado, secret divergente). Operador toca \"Copiar trace\" no Diagnostico\r\ne cola via formulario externo OU o proprio app POSTa aqui.\r\n            \r\nO trace e' so logado via Serilog — visivel no painel Render/Fly. Server\r\nnao persiste em DB (volume baixo, conteudo curto, e o trace local ja\r\nsobrevive em localStorage do mobile pra retry posterior)."
+      "description": "Recebe trace de sync.js de devices que ainda nao conseguiram parear OU\r\nquerem reportar problema sem depender de auth. Endpoint anonimo, rate-limited.\r\n            \r\nUso tipico: APK instalado mas pareamento nao funcionou (CORS, deploy\r\nerrado, sem rede). Operador toca \"Copiar trace\" no Diagnostico\r\ne cola via formulario externo OU o proprio app POSTa aqui.\r\n            \r\nO trace e' so logado via Serilog — visivel no painel Render/Fly. Server\r\nnao persiste em DB (volume baixo, conteudo curto, e o trace local ja\r\nsobrevive em localStorage do mobile pra retry posterior)."
     },
     {
       "name": "MobileEstoque",
@@ -39125,7 +39042,7 @@
     },
     {
       "name": "MobileTickets",
-      "description": "Abertura automatica de tickets a partir do app mobile (sem usuario humano\r\nlogado). Usado por sync.js quando detecta erros graves (auto-pair 3x\r\nfalhas, sync 5x falhas, exception nao capturada) e quer notificar suporte.\r\n            \r\nDiferencas pro TicketsController web:\r\n - Auth via X-Mobile-Api-Key (device pareado), nao JWT humano.\r\n - empresaId vem do device, nao do JWT.\r\n - autorId da mensagem busca PairedByUserId, com fallback pra primeiro\r\n   usuario ativo da empresa (FK Restrict em admin_ticket_mensagens)."
+      "description": "Abertura automatica de tickets a partir do app mobile (sem usuario humano\r\nlogado). Usado por sync.js quando detecta erros graves (pareamento 3x\r\nfalhas, sync 5x falhas, exception nao capturada) e quer notificar suporte.\r\n            \r\nDiferencas pro TicketsController web:\r\n - Auth via X-Mobile-Api-Key (device pareado), nao JWT humano.\r\n - empresaId vem do device, nao do JWT.\r\n - autorId da mensagem busca PairedByUserId, com fallback pra primeiro\r\n   usuario ativo da empresa (FK Restrict em admin_ticket_mensagens)."
     },
     {
       "name": "MobileVendas",

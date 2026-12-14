@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -130,7 +129,7 @@ public sealed class PareamentoConcorrenteTests(PostgreSqlDatabaseFixture fixture
         .UseNpgsql(fixture.ConnectionString).AddInterceptors(interceptor).Options);
 
     private static DevicePairingController NovoController(EasyStockDbContext db) =>
-        new(db, Substitute.For<ICurrentUserAccessor>(), new ConfigurationBuilder().Build(), NullLogger<DevicePairingController>.Instance)
+        new(db, Substitute.For<ICurrentUserAccessor>(), NullLogger<DevicePairingController>.Instance)
         { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
 
     /// <summary>Segura a leitura do aparelho pelo código até as duas chamadas terem lido, para forçar a corrida.</summary>

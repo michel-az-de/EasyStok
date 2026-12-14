@@ -609,7 +609,7 @@ public sealed class SessoesNativasConcorrenciaTests(PostgreSqlDatabaseFixture fi
             new Claim("sub", dados.Usuario.ToString()), new Claim(ClaimTypes.NameIdentifier, dados.Usuario.ToString()),
             new Claim("sid", dados.Sessao.Id.ToString()), new Claim("sessaoNativa", "true"), new Claim("dispositivoId", dados.Sessao.DispositivoId)], "prova")) };
         if (chave is not null) http.Request.Headers[MobileAuth.HeaderName] = chave;
-        return new DevicePairingController(db, current, new ConfigurationBuilder().Build(), NullLogger<DevicePairingController>.Instance)
+        return new DevicePairingController(db, current, NullLogger<DevicePairingController>.Instance)
         { ControllerContext = new ControllerContext { HttpContext = http } };
     }
 }

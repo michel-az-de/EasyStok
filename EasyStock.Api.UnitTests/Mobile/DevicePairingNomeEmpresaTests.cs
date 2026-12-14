@@ -7,7 +7,6 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -36,8 +35,8 @@ public sealed class DevicePairingNomeEmpresaTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private DevicePairingController Controller(IConfiguration? config = null) =>
-        new(_db, Substitute.For<ICurrentUserAccessor>(), config ?? new ConfigurationBuilder().Build(),
+    private DevicePairingController Controller() =>
+        new(_db, Substitute.For<ICurrentUserAccessor>(),
             NullLogger<DevicePairingController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
@@ -115,11 +114,9 @@ public sealed class DevicePairingNomeEmpresaTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task Pareamento_recusa_dispositivo_de_outra_empresa_sem_alterar_registros(bool automatico, bool revogado)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pareamento_recusa_dispositivo_de_outra_empresa_sem_alterar_registros(bool revogado)
     {
         await SeedAsync("Casa da Baba");
         var outraEmpresa = Guid.NewGuid();
@@ -130,16 +127,8 @@ public sealed class DevicePairingNomeEmpresaTests : IDisposable
             LojaId = outraLoja, Revoked = revogado, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
         });
         await _db.SaveChangesAsync();
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["AppProvisioning:Secret"] = "segredo-de-teste-com-mais-de-32-caracteres",
-            ["AppProvisioning:EmpresaId"] = _empresaId.ToString(),
-            ["AppProvisioning:LojaId"] = _lojaId.ToString(),
-        }).Build();
 
-        var result = automatico
-            ? await Controller(config).PairAuto(new PairAutoRequest("segredo-de-teste-com-mais-de-32-caracteres", "dev-outra-empresa", null), CancellationToken.None)
-            : await Controller().Pair(new PairRequest("123456", "dev-outra-empresa", null), CancellationToken.None);
+        var result = await Controller().Pair(new PairRequest("123456", "dev-outra-empresa", null), CancellationToken.None);
 
         result.Result.Should().BeOfType<ConflictObjectResult>();
         _db.ChangeTracker.Clear();

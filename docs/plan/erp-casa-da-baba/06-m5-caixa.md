@@ -334,7 +334,7 @@ Estado no destino: ✅ existe no console · 🟡 parcial · ⬜ falta · ✖ mor
 | 16 | Backup do aparelho | `index.html:9982`; `sync.js` | `api/mobile/devices/me/backup` | morre | ✖ |
 | 17 | Suporte (chamado com diagnóstico) | `index.html:7736,15947` | `POST api/mobile/tickets` (`sync.js:2271`): **nenhuma rota com "ticket" existe** | morre (já quebrado) | ✖ |
 | 18 | Diagnóstico, heartbeat, trace de erro | `sync.js:1662,1831`; `index.html:15325` | `api/mobile/diagnostics/*`, `diag/trace` | morre | ✖ |
-| 19 | Parear aparelho, trocar de loja | `sync.js` | `api/mobile/devices/{pair,pair-auto,me/lojas-disponiveis,me/switch-loja}` | morre (login do M0, tenant fixo) | ✖ |
+| 19 | Parear aparelho, trocar de loja | `sync.js` | `api/mobile/devices/{pair,me/lojas-disponiveis,me/switch-loja}` | morre (login do M0, tenant fixo) | ✖ |
 | 20 | Comandos remotos e SSE | `sync.js:1406-1582` | `api/mobile/operation/{stream,sse-token,pending-commands}` | morre (console tem SSE próprio) | ✖ |
 | 21 | Versão e atualização | `sw.js`; `index.html` | `api/mobile/version` | morre | ✖ |
 | 22 | Notificação push | `push-subscribe.js` | `api/pwa/push/*` (`PwaPushController.cs:15`) | **decidir** (D-M5-07) | ⬜ |
