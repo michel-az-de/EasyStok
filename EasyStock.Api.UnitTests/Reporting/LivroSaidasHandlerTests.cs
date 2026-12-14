@@ -127,4 +127,19 @@ public class LivroSaidasHandlerTests
 
         linhas.Should().ContainSingle().Which.Data.Should().Be(new DateOnly(2026, 11, 30));
     }
+
+    // #3758 relatorios-3: a coluna Data Autorizacao sai em horario de Brasilia, nao em UTC.
+    [Fact]
+    public async Task Data_de_autorizacao_sai_em_horario_de_Brasilia()
+    {
+        Nota(20, StatusNfe.Autorizada, new DateTime(2026, 12, 1, 1, 0, 0, DateTimeKind.Utc)); // 30/11 22h BRT
+        await _db.SaveChangesAsync();
+
+        var handler = new LivroSaidasHandler(_db, _tenantQuery);
+        var linhas = new List<LivroSaidasRow>();
+        await foreach (var linha in handler.StreamAsync(new LivroSaidasParams(new DateOnly(2026, 11, 30), new DateOnly(2026, 11, 30)), default))
+            linhas.Add(linha);
+
+        linhas.Single().DataAutorizacao.Should().Be(new DateTime(2026, 11, 30, 22, 0, 0));
+    }
 }

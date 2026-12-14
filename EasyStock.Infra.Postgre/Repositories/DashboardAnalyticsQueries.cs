@@ -12,10 +12,8 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// <summary>Consultas de analytics para dashboard e movimentações.</summary>
 internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, IDistributedCache? cache = null)
 {
-    // #3754: saida estornada (o cancelamento no aparelho a carimba, sem VendaId) ou de venda cancelada nao conta em
-    // receita nem em custo. A venda cancelada so pela marca legada em Observacoes (sem CanceladaEm) continua (sem backfill).
-    private Expression<Func<MovimentacaoEstoque, bool>> NaoEDeVendaCancelada =>
-        m => m.EstornadaEm == null && !dbContext.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null);
+    private Expression<Func<MovimentacaoEstoque, bool>> NaoEstornadaNemDeVendaCancelada =>
+        MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -73,7 +71,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             Quantidade = g.Sum(i => (int)i.QuantidadeAtual),
             ValorCusto = g.Sum(i => (decimal)i.CustoUnitario * (decimal)i.QuantidadeAtual),
             ValorVenda = g.Sum(i => ((decimal?)i.PrecoVendaSugerido ?? (decimal)i.CustoUnitario * OperacionalDefaults.FallbackMargemPrecoSugerido) * (decimal)i.QuantidadeAtual),
-            AlertasBaixo = g.Count(i => i.Status == StatusItemEstoque.Critical || i.Status == StatusItemEstoque.Esgotado)
+            AlertasBaixo = g.Count(i => StatusCriticos.Contains(i.Status))
         }).SingleOrDefaultAsync();
 
         var totalSkus = estoqueData?.TotalSkus ?? 0;
@@ -125,7 +123,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de &&
                 m.DataMovimentacao <= ate)
-            .Where(NaoEDeVendaCancelada);
+            .Where(NaoEstornadaNemDeVendaCancelada);
         if (lojaId.HasValue)
             movQuery = movQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 
@@ -186,7 +184,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
-            .Where(NaoEDeVendaCancelada); // #3754
+            .Where(NaoEstornadaNemDeVendaCancelada); // #3754
         if (lojaId.HasValue)
             custoQuery = custoQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 
@@ -202,25 +200,22 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         // Pedidos
         var pedidosQuery = dbContext.Pedidos.AsNoTracking()
-            .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.CriadoEm <= ate);
+            .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.CriadoEm <= ate
+                && p.Status != "cancelado" && p.Status != "rascunho"); // #3758: so pedido que vale (como Clientes ativos)
         if (lojaId.HasValue)
             pedidosQuery = pedidosQuery.Where(p => p.LojaId == lojaId.Value);
 
         var pedidosData = await pedidosQuery.Select(p => new { p.Status }).ToListAsync();
         var pedidosTotal = pedidosData.Count;
         var pedidosEntregues = pedidosData.Count(p => p.Status == "entregue");
-        var pedidosPendentes = pedidosData.Count(p => p.Status != "entregue" && p.Status != "cancelado");
+        var pedidosPendentes = pedidosData.Count(p => p.Status != "entregue"); // cancelado e rascunho ja saem na consulta
 
         // Estoque (snapshot atual, não histórico). Filtra QuantidadeAtual > 0
         // pra alinhar com a base usada pelo GetEstoqueStatusDistribuicaoAsync
         // (donut "Situação do estoque" + insight "X% do estoque está crítico").
         // Antes esta query incluía lotes vazios (qty == 0) e podia dar 100%
         // crítico enquanto o donut mostrava 88% — duas verdades diferentes.
-        var estoqueQuery = dbContext.ItensEstoque.AsNoTracking()
-            .Where(i => i.EmpresaId == empresaId
-                && i.Status != StatusItemEstoque.Vencido
-                && i.Status != StatusItemEstoque.Descartado
-                && (decimal)i.QuantidadeAtual > 0);
+        var estoqueQuery = EstoqueVivo(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
         if (lojaId.HasValue)
             estoqueQuery = estoqueQuery.Where(i => i.LojaId == lojaId.Value);
 
@@ -228,9 +223,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         {
             Total = g.Sum(i => (int)i.QuantidadeAtual),
             Custo = g.Sum(i => (decimal)i.CustoUnitario * (decimal)i.QuantidadeAtual),
-            Critico = g.Count(i => i.Status == StatusItemEstoque.Critical
-                                   || i.Status == StatusItemEstoque.Esgotado
-                                   || (decimal)i.QuantidadeAtual < i.QuantidadeMinima),
+            Critico = g.Count(i => StatusCriticos.Contains(i.Status)),
             Count = g.Count()
         }).SingleOrDefaultAsync();
 
@@ -268,10 +261,20 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             LotesAtivos: estoqueAgg?.Count ?? 0);
     }
 
+    // #3758 relatorios-9: "estoque critico" = Critical + Esgotado, em dois contratos de proposito.
+    // Card (AlertasBaixo): tudo que nao venceu, para casar com o filtro "critico" da listagem (BUG-05, #674).
+    // KPI e donut: fatia do estoque vivo (sem vencido nem descartado, COM saldo), a mesma base entre si;
+    // o lote esgotado fica fora, senao volta o 100% critico dos lotes vazios. Abaixo da minima e "atencao".
+    private static readonly StatusItemEstoque[] StatusCriticos = [StatusItemEstoque.Critical, StatusItemEstoque.Esgotado];
+
+    private static IQueryable<ItemEstoque> EstoqueVivo(IQueryable<ItemEstoque> query) =>
+        query.Where(i => i.Status != StatusItemEstoque.Vencido
+            && i.Status != StatusItemEstoque.Descartado
+            && (decimal)i.QuantidadeAtual > 0);
+
     public async Task<EstoqueStatusDistribuicao> GetEstoqueStatusDistribuicaoAsync(Guid empresaId, Guid? lojaId = null)
     {
-        var query = dbContext.ItensEstoque.AsNoTracking()
-            .Where(i => i.EmpresaId == empresaId && (decimal)i.QuantidadeAtual > 0);
+        var query = EstoqueVivo(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
         if (lojaId.HasValue)
             query = query.Where(i => i.LojaId == lojaId.Value);
 
@@ -283,7 +286,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         var ok = data.Where(d => d.Status == StatusItemEstoque.Ok).Sum(d => d.Count);
         var atencao = data.Where(d => d.Status == StatusItemEstoque.Warn).Sum(d => d.Count);
-        var critico = data.Where(d => d.Status == StatusItemEstoque.Critical || d.Status == StatusItemEstoque.Esgotado).Sum(d => d.Count);
+        var critico = data.Where(d => StatusCriticos.Contains(d.Status)).Sum(d => d.Count);
         var parado = data.Where(d => d.Status == StatusItemEstoque.Slow).Sum(d => d.Count);
         var total = data.Sum(d => d.Count);
 
@@ -303,11 +306,14 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         if (lojaId.HasValue)
             query = query.Where(p => p.LojaId == lojaId.Value);
 
-        var pedidos = await query.OrderByDescending(p => p.CriadoEm).Take(200).ToListAsync();
-
-        return pedidos
-            .Where(p => p.TotalPago < (decimal)p.Total)
+        // #3758: pendente = soma dos pagamentos menor que o total, filtrado no SQL: so a pagina vem do banco.
+        var pendentes = await query
+            .Where(p => p.Status != "rascunho" && p.Pagamentos.Sum(x => x.Valor) < (decimal)p.Total)
+            .OrderByDescending(p => p.CriadoEm).ThenBy(p => p.Id)
             .Take(pageSize)
+            .ToListAsync();
+
+        return pendentes
             .Select(p => new PedidoPendenteResumo(
                 Id: p.Id,
                 ClienteNome: p.ClienteNome,
@@ -593,7 +599,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate &&
-                m.ItemEstoque != null);
+                m.ItemEstoque != null)
+            .Where(NaoEstornadaNemDeVendaCancelada);
         if (lojaId.HasValue)
             query = query.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 

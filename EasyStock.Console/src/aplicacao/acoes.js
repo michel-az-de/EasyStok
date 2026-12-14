@@ -199,6 +199,7 @@ export const CONEXAO_VOLTOU = 'conexao-voltou'
 export const LANCAR_LOTE_PAPEL = 'lancar-lote-papel'
 // #1241: no modo API o EasyStok aplicou o lote; a tela só fecha a pendência, sem mensagem.
 export const LOTE_PAPEL_LANCADO_API = 'lote-papel-lancado-api'
+export const LOTE_PAPEL_PARCIAL_API = 'lote-papel-parcial-api'
 // #1241: alertas de produto vendido sem saldo lidos do EasyStok (S22).
 export const ALERTAS_DE_ESTOQUE_DA_API = 'alertas-de-estoque-da-api'
 

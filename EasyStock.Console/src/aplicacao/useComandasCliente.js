@@ -6,8 +6,13 @@ export { idDaJanela, janelaDoId } from '../infra/api/comandaApi'
 
 const RECONECTAR_COMANDAS_MS = 5000
 
+// #3766: a leitura guarda de qual conversa veio; ao trocar de conversa a lista da anterior não aparece
+// (nem serve de base para confirmar/combinar frete com o conversaId novo) até a leitura nova chegar.
+export const comandasDaConversa = (lidas, conversaId) => (lidas.conversaId === conversaId ? lidas.lista : [])
+
 export function useComandasCliente(conversaId, ativo) {
-  const [dados, setDados] = useState([])
+  const [lidas, setLidas] = useState({ conversaId: null, lista: [] })
+  const dados = comandasDaConversa(lidas, conversaId)
   const [erro, setErro] = useState('')
   const [erroLeitura, setErroLeitura] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -16,7 +21,7 @@ export function useComandasCliente(conversaId, ativo) {
   // #2379: reler depois da ação não reabre o SSE; o efeito expõe a leitura por aqui.
   const lerAgora = useRef(null)
   useEffect(() => {
-    if (!ativo || !conversaId) { setDados([]); return undefined }
+    if (!ativo || !conversaId) { setLidas({ conversaId: null, lista: [] }); return undefined }
     setCarregando(true)
     let vivo = true
     let lendo = false
@@ -27,7 +32,7 @@ export function useComandasCliente(conversaId, ativo) {
     async function carregar() {
       if (lendo) { novamente = true; return }
       lendo = true
-      try { const resposta = await listarComandasCliente(conversaId); if (vivo) { setDados(resposta ?? []); setErroLeitura('') } }
+      try { const resposta = await listarComandasCliente(conversaId); if (vivo) { setLidas({ conversaId, lista: resposta ?? [] }); setErroLeitura('') } }
       catch (e) { if (vivo) setErroLeitura(e.message) }
       finally { lendo = false; if (vivo) setCarregando(false); if (novamente && vivo) { novamente = false; carregar() } }
     }

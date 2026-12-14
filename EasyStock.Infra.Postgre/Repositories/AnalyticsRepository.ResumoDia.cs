@@ -71,6 +71,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             var entreguesHoje = await dbContext.Pedidos.AsNoTracking()
                 .Where(p => p.EmpresaId == empresaId
                          && (lojaId == null || p.LojaId == lojaId)
+                         && p.Status == "entregue" // #3758: entregue e cancelado depois mantem EntreguEm
                          && p.EntreguEm != null
                          && p.EntreguEm >= hojeIni && p.EntreguEm < hojeFim)
                 .Select(p => p.Total)
@@ -85,7 +86,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             var pendentes = await dbContext.Pedidos.AsNoTracking()
                 .Where(p => p.EmpresaId == empresaId
                          && (lojaId == null || p.LojaId == lojaId)
-                         && p.Status != "entregue" && p.Status != "cancelado")
+                         && p.Status != "entregue" && p.Status != "cancelado" && p.Status != "rascunho")
                 .Select(p => p.Total)
                 .ToListAsync();
             var pedidosPendentes = pendentes.Count;
@@ -95,6 +96,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             // Contagem e soma ficam no PostgreSQL, sem materializar cada recebimento.
             var pixHoje = await dbContext.Pedidos.AsNoTracking()
                 .Where(p => p.EmpresaId == empresaId
+                         && p.Status != "cancelado"
                          && (lojaId == null || p.LojaId == lojaId))
                 .SelectMany(p => p.Pagamentos)
                 .Where(pp => pp.Metodo == "pix" && pp.PagoEm >= hojeIni && pp.PagoEm < hojeFim)
