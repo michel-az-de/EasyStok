@@ -98,7 +98,8 @@ public sealed class CheckoutController(
             Campanha: body.Campanha,
             SubtotalItensVisto: body.SubtotalItensVisto,
             DescontoPrimeiroPedido: body.DescontoPrimeiroPedido,
-            DescontoVisto: body.DescontoVisto / 100m);
+            DescontoVisto: body.DescontoVisto / 100m,
+            FreteVisto: body.FreteVisto);
 
         try
         {
@@ -226,6 +227,9 @@ public sealed class CheckoutController(
             case PrecoAlteradoCheckoutException preco:
                 resposta = StatusCode(StatusCodes.Status409Conflict, PrecoAlteradoProblema.De(preco));
                 return true;
+            case FreteAlteradoCheckoutException frete:
+                resposta = StatusCode(StatusCodes.Status409Conflict, FreteAlteradoProblema.De(frete));
+                return true;
             case DescontoPrimeiroPedidoIndisponivelException desconto:
                 resposta = StatusCode(StatusCodes.Status409Conflict, DescontoPrimeiroPedidoProblema.De(desconto));
                 return true;
@@ -305,7 +309,8 @@ public sealed record CheckoutRequestBody(
     CampanhaInput? Campanha = null,
     decimal? SubtotalItensVisto = null,
     bool DescontoPrimeiroPedido = false,
-    int? DescontoVisto = null);
+    int? DescontoVisto = null,
+    decimal? FreteVisto = null);
 
 public sealed record CheckoutItemRequestBody(Guid CardapioItemId, int Qtd);
 
