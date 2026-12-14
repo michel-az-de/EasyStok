@@ -1,6 +1,7 @@
 using EasyStock.Application.DependencyInjection;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Financeiro;
@@ -67,8 +68,10 @@ public sealed class BaixasSimultaneasParcelaIntegrationTests(PostgreSqlDatabaseF
 
         concorrenteNaFila.Should().BeTrue("a segunda baixa leu a parcela em aberto e esperou a trava do Caixa");
         await vencedor;
-        await FluentActions.Invoking(() => concorrente).Should().ThrowAsync<DbUpdateConcurrencyException>(
-            "a parcela mudou desde a leitura e o token de concorrência barra a gravação");
+        // #3759: a segunda baixa relê a parcela atrás da trava do Caixa e recusa com "conta paga" (400), nos dois lados.
+        // O token de concorrência segue de reserva: Token_de_concorrencia_barra_gravacao_com_leitura_velha.
+        (await FluentActions.Invoking(() => concorrente).Should().ThrowAsync<UseCaseValidationException>())
+            .Which.Message.Should().Contain("Paga");
 
         await using var conferir = fixture.CreateDbContext();
         conferir.SetMobileTenantContext(empresaId);
@@ -95,6 +98,36 @@ public sealed class BaixasSimultaneasParcelaIntegrationTests(PostgreSqlDatabaseF
                 (e.ContaPagarId == contaId || e.ContaReceberId == contaId)
                 && e.TipoEvento == TipoEventoContaFinanceira.PagamentoConfirmado))
             .Should().Be(1);
+    }
+
+    /// <summary>Reserva da releitura: gravação feita com a parcela lida antes do commit do outro é barrada pelo xmin.</summary>
+    [SkippableTheory]
+    [InlineData(TipoLadoFinanceiro.Pagar)]
+    [InlineData(TipoLadoFinanceiro.Receber)]
+    public async Task Token_de_concorrencia_barra_gravacao_com_leitura_velha(TipoLadoFinanceiro lado)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, _, parcelaId) = await SemearAsync(lado);
+        await using var velho = fixture.CreateDbContext();
+        velho.SetMobileTenantContext(empresaId);
+        await using var outro = fixture.CreateDbContext();
+        outro.SetMobileTenantContext(empresaId);
+        if (lado == TipoLadoFinanceiro.Pagar)
+        {
+            var lida = await velho.ParcelasPagar.SingleAsync(p => p.Id == parcelaId);
+            (await outro.ParcelasPagar.SingleAsync(p => p.Id == parcelaId)).ValorPago = 100m;
+            await outro.SaveChangesAsync();
+            lida.ValorPago = 100m;
+        }
+        else
+        {
+            var lida = await velho.ParcelasReceber.SingleAsync(p => p.Id == parcelaId);
+            (await outro.ParcelasReceber.SingleAsync(p => p.Id == parcelaId)).ValorPago = 100m;
+            await outro.SaveChangesAsync();
+            lida.ValorPago = 100m;
+        }
+
+        await FluentActions.Invoking(() => velho.SaveChangesAsync()).Should().ThrowAsync<DbUpdateConcurrencyException>();
     }
 
     private async Task<(Guid EmpresaId, Guid ContaId, Guid ParcelaId)> SemearAsync(TipoLadoFinanceiro lado)

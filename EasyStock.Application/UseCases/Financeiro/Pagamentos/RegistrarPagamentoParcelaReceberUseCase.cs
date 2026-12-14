@@ -59,6 +59,10 @@ public class RegistrarPagamentoParcelaReceberUseCase(
             {
                 // #2736: o recebimento toma a trava do Caixa, que o fechamento também toma (dia fechado não recusa).
                 await caixaRepo.TravarSaidasAsync(cmd.EmpresaId, conta.LojaId, tx);
+                // #3759: igual ao lado Pagar. Relê atrás da trava e valida de novo: a segunda baixa recusa com
+                // "conta paga" (400) em vez de depender só do token de concorrência (409).
+                await contaRepo.RecarregarContaAsync(conta, tx);
+                conta.GarantirAceitaPagamento();
 
                 var pagamento = PagamentoParcela.CriarConfirmado(
                     cmd.EmpresaId, TipoLadoFinanceiro.Receber,

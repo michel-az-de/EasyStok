@@ -184,6 +184,16 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.EmpresaId == empresaId && p.Id == parcelaId, ct);
 
+    public async Task RecarregarContaAsync(ContaReceber conta, CancellationToken ct = default)
+    {
+        await db.Entry(conta).ReloadAsync(ct);
+        foreach (var parcela in conta.Parcelas)
+        {
+            await db.Entry(parcela).ReloadAsync(ct);
+            await db.Entry(parcela).Collection(p => p.Pagamentos).LoadAsync(ct);
+        }
+    }
+
     public Task<ParcelaReceber?> GetParcelaByEfiTxidAsync(string txid, CancellationToken ct = default)
         => db.ParcelasReceber
             .IgnoreQueryFilters()
