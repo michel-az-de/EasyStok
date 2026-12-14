@@ -7,8 +7,8 @@ namespace EasyStock.Api.Mobile.Controllers;
 /// Recebe trace de sync.js de devices que ainda nao conseguiram parear OU
 /// querem reportar problema sem depender de auth. Endpoint anonimo, rate-limited.
 ///
-/// Uso tipico: APK pre-configurado mas pareamento nao funcionou (CORS, deploy
-/// errado, secret divergente). Operador toca "Copiar trace" no Diagnostico
+/// Uso tipico: APK instalado mas pareamento nao funcionou (CORS, deploy
+/// errado, sem rede). Operador toca "Copiar trace" no Diagnostico
 /// e cola via formulario externo OU o proprio app POSTa aqui.
 ///
 /// O trace e' so logado via Serilog — visivel no painel Render/Fly. Server

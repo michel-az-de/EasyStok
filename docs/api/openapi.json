@@ -39615,7 +39615,7 @@
     },
     {
       "name": "MobileDiagTrace",
-      "description": "Recebe trace de sync.js de devices que ainda nao conseguiram parear OU\r\nquerem reportar problema sem depender de auth. Endpoint anonimo, rate-limited.\r\n            \r\nUso tipico: APK pre-configurado mas auto-pair nao funcionou (CORS, deploy\r\nerrado, secret divergente). Operador toca \"Copiar trace\" no Diagnostico\r\ne cola via formulario externo OU o proprio app POSTa aqui.\r\n            \r\nO trace e' so logado via Serilog — visivel no painel Render/Fly. Server\r\nnao persiste em DB (volume baixo, conteudo curto, e o trace local ja\r\nsobrevive em localStorage do mobile pra retry posterior)."
+      "description": "Recebe trace de sync.js de devices que ainda nao conseguiram parear OU\r\nquerem reportar problema sem depender de auth. Endpoint anonimo, rate-limited.\r\n            \r\nUso tipico: APK instalado mas pareamento nao funcionou (CORS, deploy\r\nerrado, sem rede). Operador toca \"Copiar trace\" no Diagnostico\r\ne cola via formulario externo OU o proprio app POSTa aqui.\r\n            \r\nO trace e' so logado via Serilog — visivel no painel Render/Fly. Server\r\nnao persiste em DB (volume baixo, conteudo curto, e o trace local ja\r\nsobrevive em localStorage do mobile pra retry posterior)."
     },
     {
       "name": "MobileEstoque",
@@ -39639,7 +39639,7 @@
     },
     {
       "name": "MobileTickets",
-      "description": "Abertura automatica de tickets a partir do app mobile (sem usuario humano\r\nlogado). Usado por sync.js quando detecta erros graves (auto-pair 3x\r\nfalhas, sync 5x falhas, exception nao capturada) e quer notificar suporte.\r\n            \r\nDiferencas pro TicketsController web:\r\n - Auth via X-Mobile-Api-Key (device pareado), nao JWT humano.\r\n - empresaId vem do device, nao do JWT.\r\n - autorId da mensagem busca PairedByUserId, com fallback pra primeiro\r\n   usuario ativo da empresa (FK Restrict em admin_ticket_mensagens)."
+      "description": "Abertura automatica de tickets a partir do app mobile (sem usuario humano\r\nlogado). Usado por sync.js quando detecta erros graves (pareamento 3x\r\nfalhas, sync 5x falhas, exception nao capturada) e quer notificar suporte.\r\n            \r\nDiferencas pro TicketsController web:\r\n - Auth via X-Mobile-Api-Key (device pareado), nao JWT humano.\r\n - empresaId vem do device, nao do JWT.\r\n - autorId da mensagem busca PairedByUserId, com fallback pra primeiro\r\n   usuario ativo da empresa (FK Restrict em admin_ticket_mensagens)."
     },
     {
       "name": "MobileVendas",
