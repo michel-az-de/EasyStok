@@ -29,16 +29,50 @@ const esperar = (ms, sinal) => new Promise((ok) => {
 const hoje = () => dataIsoNoFuso(Date.now())
 
 // Folha que saiu mas a API ainda não soube: fica guardada neste aparelho para não sair de novo ao recarregar
-// a página ou quando outra aba assumir, e a confirmação é repetida a cada volta da fila.
+// a página ou quando outra aba assumir, e a confirmação é repetida a cada volta da fila. #3793: separada só por
+// EMPRESA (o servidor procura a impressão na empresa do token; por usuário, outra pessoa da mesma empresa neste
+// computador não veria o id e a folha sairia de novo). Guarda `{ [empresaId]: ids }`; a lista antiga, global (um
+// array), é adotada pela primeira empresa que ler.
 const CHAVE_SEM_CONFIRMAR = 'easystok.impressao.semConfirmar'
-const lerSemConfirmar = () => {
+export const empresaDoEscopo = (escopo) => (typeof escopo === 'string' ? escopo.split(':')[0] : null)
+const soIds = (lista) => (Array.isArray(lista) ? lista.filter((id) => typeof id === 'string') : [])
+const lerTodosSemConfirmar = () => {
   try {
-    const lista = JSON.parse(globalThis.localStorage?.getItem(CHAVE_SEM_CONFIRMAR) ?? '[]')
-    return Array.isArray(lista) ? lista.filter((id) => typeof id === 'string') : []
-  } catch { return [] }
+    const bruto = JSON.parse(globalThis.localStorage?.getItem(CHAVE_SEM_CONFIRMAR) ?? '{}')
+    return { antiga: Array.isArray(bruto) ? soIds(bruto) : [], porEmpresa: bruto && typeof bruto === 'object' && !Array.isArray(bruto) ? bruto : {} }
+  } catch { return { antiga: [], porEmpresa: {} } }
 }
-const gravarSemConfirmar = (ids) => {
-  try { globalThis.localStorage?.setItem(CHAVE_SEM_CONFIRMAR, JSON.stringify([...new Set(ids)].slice(-200))) } catch { /* sem armazenamento */ }
+const gravarTodosSemConfirmar = (porEmpresa) => {
+  try { globalThis.localStorage?.setItem(CHAVE_SEM_CONFIRMAR, JSON.stringify(porEmpresa)) } catch { /* sem armazenamento */ }
+}
+export const lerSemConfirmar = (empresa) => {
+  if (empresa === null) return []
+  const { antiga, porEmpresa } = lerTodosSemConfirmar()
+  const propria = soIds(porEmpresa[empresa])
+  if (antiga.length === 0) return propria
+  const adotada = [...new Set([...antiga, ...propria])]
+  gravarTodosSemConfirmar({ [empresa]: adotada.slice(-200) })
+  return adotada
+}
+export const gravarSemConfirmar = (ids, empresa) => {
+  if (empresa === null) return
+  const { porEmpresa } = lerTodosSemConfirmar()
+  const proximo = { ...porEmpresa, [empresa]: [...new Set(ids)].slice(-200) }
+  if (ids.length === 0) delete proximo[empresa]
+  gravarTodosSemConfirmar(proximo)
+}
+// A folha já saiu: repete a confirmação até a API aceitar, sem imprimir de novo. 404 = o id não existe nesta
+// empresa e nunca vai ser aceito: sai da fila. Rede fora e outros erros ficam para a próxima volta.
+export const confirmarFila = async (empresa, confirmar, tentadas) => {
+  for (const id of lerSemConfirmar(empresa)) {
+    tentadas.add(id)
+    try {
+      await confirmar(id)
+    } catch (erro) {
+      if (erro?.status !== 404) continue
+    }
+    gravarSemConfirmar(lerSemConfirmar(empresa).filter((outro) => outro !== id), empresa)
+  }
 }
 
 // #3766 (console-atendimento-1): canhoto cujo diálogo demorou espera a conferência da pessoa; guardado aqui
@@ -111,6 +145,7 @@ export function useImpressaoAutomatica({ imprimir }) {
     const controle = new AbortController()
     const { signal: sinal } = controle
     // A fila desta sessão: o escopo fixado aqui segue com cada impressão; trocar de sessão reinicia o laço.
+    const empresa = empresaDoEscopo(escopo)
     tentadas.current = new Set(lerConferir(escopo).map((item) => item.id))
 
     const imprimirUma = async (item) => {
@@ -141,23 +176,14 @@ export function useImpressaoAutomatica({ imprimir }) {
     }
 
     const registrarSaida = async (item) => {
-      gravarSemConfirmar([...lerSemConfirmar(), item.id])
+      gravarSemConfirmar([...lerSemConfirmar(empresa), item.id], empresa)
       const proxima = somarImpressa(lerContagemAutomatica(hoje()), hoje())
       gravarContagemAutomatica(proxima)
       setContagem(proxima)
       await confirmarPendentes()
     }
 
-    // A folha já saiu: repete a confirmação até a API aceitar, sem imprimir de novo.
-    const confirmarPendentes = async () => {
-      for (const id of lerSemConfirmar()) {
-        tentadas.current.add(id)
-        try {
-          await confirmarImpressao(id)
-          gravarSemConfirmar(lerSemConfirmar().filter((outro) => outro !== id))
-        } catch { /* rede fora: tenta na próxima volta */ }
-      }
-    }
+    const confirmarPendentes = () => confirmarFila(empresa, confirmarImpressao, tentadas.current)
 
     const marcarListagem = (ok) => {
       const anterior = filaRef.current
