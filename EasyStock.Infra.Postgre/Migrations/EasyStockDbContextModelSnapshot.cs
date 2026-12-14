@@ -7007,7 +7007,12 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasIndex("EmpresaId", "ProdutoId", "Natureza", "DocumentoReferencia")
                         .IsUnique()
                         .HasDatabaseName("ux_mov_estoque_referencia")
-                        .HasFilter("\"DocumentoReferencia\" IS NOT NULL AND \"Natureza\" = 'Compra'");
+                        .HasFilter("\"DocumentoReferencia\" IS NOT NULL AND \"Natureza\" = 'Compra' AND \"ProdutoVariacaoId\" IS NULL");
+
+                    b.HasIndex("EmpresaId", "ProdutoId", "ProdutoVariacaoId", "Natureza", "DocumentoReferencia")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mov_estoque_referencia_variacao")
+                        .HasFilter("\"DocumentoReferencia\" IS NOT NULL AND \"Natureza\" = 'Compra' AND \"ProdutoVariacaoId\" IS NOT NULL");
 
                     b.ToTable("movimentacoes_estoque", (string)null);
                 });
@@ -13751,7 +13756,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasOne("EasyStock.Domain.Entities.Pedido", "Pedido")
                         .WithMany("Eventos")
                         .HasForeignKey("PedidoId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Pedido");
@@ -13809,7 +13814,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasOne("EasyStock.Domain.Entities.Pedido", "Pedido")
                         .WithMany("Pagamentos")
                         .HasForeignKey("PedidoId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Pedido");

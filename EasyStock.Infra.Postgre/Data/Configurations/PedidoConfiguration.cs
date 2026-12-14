@@ -149,15 +149,17 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
                 .HasForeignKey(i => i.PedidoId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            // #3764: pedido com dinheiro ou trilha registrados nao se apaga. Nenhum caminho da aplicacao apaga pedido
+            // (cancelar e mudar de status), entao o Restrict so barra DELETE de script ou limpeza manual.
             b.HasMany(p => p.Eventos)
                 .WithOne(e => e.Pedido)
                 .HasForeignKey(e => e.PedidoId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
 
             b.HasMany(p => p.Pagamentos)
                 .WithOne(pg => pg.Pedido)
                 .HasForeignKey(pg => pg.PedidoId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 
