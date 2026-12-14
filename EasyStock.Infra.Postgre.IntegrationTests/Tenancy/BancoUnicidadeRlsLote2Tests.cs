@@ -86,11 +86,11 @@ public class BancoUnicidadeRlsLote2Tests(PostgreSqlDatabaseFixture fixture)
 
         foreach (var id in new[] { comPagamento, comEvento })
         {
-            var apagar = () => ctx.Database.ExecuteSqlRawAsync($"DELETE FROM pedidos WHERE \"Id\" = '{id}'");
+            var apagar = () => ctx.Database.ExecuteSqlAsync($"DELETE FROM pedidos WHERE \"Id\" = {id}");
             await apagar.Should().ThrowAsync<PostgresException>().Where(e => e.SqlState == "23503");
         }
-        (await ctx.Database.SqlQueryRaw<int>($"SELECT COUNT(*)::int AS \"Value\" FROM pedido_pagamentos WHERE \"PedidoId\" = '{comPagamento}'").FirstAsync()).Should().Be(1);
-        (await ctx.Database.ExecuteSqlRawAsync($"DELETE FROM pedidos WHERE \"Id\" = '{simples}'")).Should().Be(1);
+        (await ctx.Database.SqlQuery<int>($"SELECT COUNT(*)::int AS \"Value\" FROM pedido_pagamentos WHERE \"PedidoId\" = {comPagamento}").FirstAsync()).Should().Be(1);
+        (await ctx.Database.ExecuteSqlAsync($"DELETE FROM pedidos WHERE \"Id\" = {simples}")).Should().Be(1);
     }
 
     [SkippableFact]
@@ -100,7 +100,7 @@ public class BancoUnicidadeRlsLote2Tests(PostgreSqlDatabaseFixture fixture)
         await using var dono = fixture.CreateDbContext();
         var (empresaA, pedidoA, vagaA) = await SeedVagaAsync(dono, "a");
         var (_, pedidoB, vagaB) = await SeedVagaAsync(dono, "b");
-        var janelaA = await dono.Database.SqlQueryRaw<Guid>($"SELECT \"JanelaEntregaId\" AS \"Value\" FROM vaga_ocupada WHERE \"Id\" = '{vagaA}'").FirstAsync();
+        var janelaA = await dono.Database.SqlQuery<Guid>($"SELECT \"JanelaEntregaId\" AS \"Value\" FROM vaga_ocupada WHERE \"Id\" = {vagaA}").FirstAsync();
 
         await using var ctx = fixture.CreateRlsClientDbContext();
         await ctx.Database.OpenConnectionAsync();
