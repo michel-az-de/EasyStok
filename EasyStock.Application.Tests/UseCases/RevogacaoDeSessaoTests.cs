@@ -44,6 +44,7 @@ public class RevogacaoDeSessaoTests
             _usuarios, _refreshTokens, _cache, new FakeTimeProvider(Agora), Substitute.For<ILogger<RevogadorSessoes>>());
         _usuario = Usuario.Criar("Ana", "ana@casadababa.com", FakePasswordHasher.MakeHash("SenhaAntiga@123"));
         _usuarios.GetByIdAsync(_usuario.Id).Returns(_usuario);
+        _usuarios.ReservarTentativaDeSenhaAsync(_usuario.Id, Arg.Any<DateTime>()).Returns(true);
     }
 
     /// <summary>

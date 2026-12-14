@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Collections.Concurrent;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -96,8 +97,12 @@ internal sealed class FakeResetTokenRepository : IResetTokenRepository
                                                      && l.Canal == "Email" && l.CriadoEm > desde));
     }
 
+    /// <summary>#3761: o teste lê aqui se o consumo aconteceu dentro da transação (para o rollback levar o UPDATE junto).</summary>
+    public Action? AoConsumir { get; set; }
+
     public Task<bool> ConsumirAsync(Guid id, DateTime agora)
     {
+        AoConsumir?.Invoke();
         lock (_trava)
         {
             var linha = Linhas.FirstOrDefault(l => l.Id == id);
@@ -148,11 +153,38 @@ internal sealed class FakeCacheComRelogio(TimeProvider relogio) : ICacheService
     private bool Vivo(string key) =>
         _itens.TryGetValue(key, out var item) && (item.Expira is null || item.Expira > relogio.GetUtcNow());
 
-    public Task SetAsync<T>(string key, T value, TimeSpan? ttl = null) => Task.CompletedTask;
-    public Task<T?> GetAsync<T>(string key) => Task.FromResult<T?>(default);
-    public Task RemoveAsync(string key) { _itens.TryRemove(key, out _); return Task.CompletedTask; }
+    /// <summary>Valores por chave, com o TTL contado pelo relógio do teste (SetAsync/GetAsync).</summary>
+    private readonly ConcurrentDictionary<string, (object? Valor, DateTimeOffset? Expira)> _objetos = new();
+
+    /// <summary>Validade que a chave guardou por SetAsync (null quando sem TTL ou ausente).</summary>
+    public DateTimeOffset? ExpiraDoObjeto(string key) => _objetos.TryGetValue(key, out var o) ? o.Expira : null;
+
+    /// <summary>Simula a queda do processo: deixa a chave guardada sem validade nenhuma.</summary>
+    public void SemValidade(string key)
+    {
+        if (_objetos.TryGetValue(key, out var o)) _objetos[key] = (o.Valor, null);
+    }
+
+    public Task SetAsync<T>(string key, T value, TimeSpan? ttl = null)
+    {
+        GravarJson(key, JsonSerializer.Serialize(value, JsonDoCache), ttl);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Mesmo JSON do <c>RedisCacheService</c> (camelCase): o que o cache real guarda é texto, não objeto.</summary>
+    private static readonly JsonSerializerOptions JsonDoCache = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>Grava texto cru, como uma chave que o deploy anterior deixou no Redis.</summary>
+    public void GravarJson(string key, string json, TimeSpan? ttl = null) =>
+        _objetos[key] = (json, ttl is null ? null : relogio.GetUtcNow().Add(ttl.Value));
+
+    public Task<T?> GetAsync<T>(string key) =>
+        Task.FromResult(_objetos.TryGetValue(key, out var o) && (o.Expira is null || o.Expira > relogio.GetUtcNow())
+            && o.Valor is string json ? JsonSerializer.Deserialize<T>(json, JsonDoCache) : default);
+
+    public Task RemoveAsync(string key) { _itens.TryRemove(key, out _); _objetos.TryRemove(key, out _); return Task.CompletedTask; }
     public Task<bool> ExistsAsync(string key) => Task.FromResult(Vivo(key));
-    public Task RemoveAsync(IEnumerable<string> keys) { foreach (var k in keys) _itens.TryRemove(k, out _); return Task.CompletedTask; }
+    public Task RemoveAsync(IEnumerable<string> keys) { foreach (var k in keys) RemoveAsync(k); return Task.CompletedTask; }
 
     public Task<long> IncrementAsync(string key, long value = 1)
     {

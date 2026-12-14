@@ -30,6 +30,20 @@ public class AceitarConviteUseCaseTests
     private Task<AceitarConviteResult> Aceitar(string token, string senha = NovaSenha, string? ip = Ip) =>
         _c.AceitarConvite().ExecuteAsync(new AceitarConviteCommand(token, senha, ip, "Navegador/2.0"));
 
+    [Fact]
+    public async Task ConsumoEGravacaoDaContaVaoNaMesmaTransacao()
+    {
+        // #3761 seguranca-sessao-9: falha ao gravar a conta nao pode deixar o convite queimado.
+        var usuario = _c.CriarConvidado(telefone: "+5511999991234");
+        var (email, _) = await EmitirAsync(usuario);
+        var consumiuEmTransacao = false;
+        _c.Tokens.AoConsumir = () => consumiuEmTransacao = _c.UnitOfWork.EmTransacao;
+
+        await Aceitar(email);
+
+        consumiuEmTransacao.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("Email")]
     [InlineData("WhatsApp")]

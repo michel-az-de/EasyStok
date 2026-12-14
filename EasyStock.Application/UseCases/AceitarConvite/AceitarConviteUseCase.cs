@@ -57,33 +57,38 @@ public sealed class AceitarConviteUseCase(
         if (porWhatsApp && usuario.Telefone is null)
             throw Recusar($"usuario {usuario.Id} sem telefone para verificar");
 
-        // Consome ANTES de mexer na conta: quem perde a corrida do UPDATE sai aqui, sem tocar em nada.
-        if (!await resetTokenRepository.ConsumirAsync(token.Id, agora))
-            throw Recusar($"convite do usuario {usuario.Id} ja consumido");
-
-        var senhaHash = passwordHasher.Hash(command.NovaSenha);
-        if (porWhatsApp)
+        // Consome ANTES de mexer na conta, na mesma transação (#3761): quem perde a corrida do UPDATE sai aqui, sem
+        // tocar em nada, e se a gravação falhar o rollback devolve o convite.
+        await unitOfWork.ExecuteInTransactionSemRetryAsync(async _ =>
         {
-            usuario.AceitarConvite(senhaHash, ViaDoConvite.WhatsApp(usuario.Telefone!), agora);
-            usuario.MarcarTelefoneVerificado(agora);
-            await GravarOptInsDaVerificacaoAsync(usuario, command.Ip);
-        }
-        else
-        {
-            usuario.AceitarConvite(senhaHash, ViaDoConvite.Email, agora);
-            usuario.EmailConfirmado = true;
-        }
+            if (!await resetTokenRepository.ConsumirAsync(token.Id, agora))
+                throw Recusar($"convite do usuario {usuario.Id} ja consumido");
 
-        await usuarioRepository.UpdateAsync(usuario);
+            var senhaHash = passwordHasher.Hash(command.NovaSenha);
+            if (porWhatsApp)
+            {
+                usuario.AceitarConvite(senhaHash, ViaDoConvite.WhatsApp(usuario.Telefone!), agora);
+                usuario.MarcarTelefoneVerificado(agora);
+                await GravarOptInsDaVerificacaoAsync(usuario, command.Ip);
+            }
+            else
+            {
+                usuario.AceitarConvite(senhaHash, ViaDoConvite.Email, agora);
+                usuario.EmailConfirmado = true;
+            }
 
-        // O convite do outro canal (e qualquer reenvio anterior) morre junto: um aceite só.
-        await convites.RevogarAbertosAsync(usuario.Id);
+            await usuarioRepository.UpdateAsync(usuario);
 
-        await auditLogRepository.AddAsync(AuditLog.Criar(
-            usuario.Id, "aceitar-convite", true,
-            $"Convite aceito por {(porWhatsApp ? "WhatsApp" : "e-mail")}; senha definida e canal verificado.",
-            command.Ip, command.UserAgent));
-        await unitOfWork.CommitAsync();
+            // O convite do outro canal (e qualquer reenvio anterior) morre junto: um aceite só.
+            await convites.RevogarAbertosAsync(usuario.Id);
+
+            await auditLogRepository.AddAsync(AuditLog.Criar(
+                usuario.Id, "aceitar-convite", true,
+                $"Convite aceito por {(porWhatsApp ? "WhatsApp" : "e-mail")}; senha definida e canal verificado.",
+                command.Ip, command.UserAgent));
+            await unitOfWork.CommitAsync();
+            return true;
+        });
 
         logger.LogInformation("Convite aceito pelo usuario {UsuarioId} (via WhatsApp: {PorWhatsApp})", usuario.Id, porWhatsApp);
         return new AceitarConviteResult(true);
