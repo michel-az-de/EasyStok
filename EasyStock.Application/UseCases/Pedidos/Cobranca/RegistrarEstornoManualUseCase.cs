@@ -11,7 +11,8 @@ public sealed record RegistrarEstornoManualInput(Guid EmpresaId, Guid PedidoId, 
 
 public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICobrancaPedidoRepository cobrancas,
     ICaixaRepository caixa, IUnitOfWork uow, TimeProvider relogio, SaldoFinanceiroPedido? saldos = null,
-    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null)
+    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null,
+    EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix? remocaoPix = null)
 {
     public Task<PedidoEstornoManual> ExecuteAsync(RegistrarEstornoManualInput input, CancellationToken ct = default)
     {
@@ -37,7 +38,8 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
         if (input.UsuarioNome?.Length > 120)
             throw new UseCaseValidationException("Nome do responsável excede 120 caracteres.");
 
-        return uow.ExecuteInTransactionSemRetryAsync(async token =>
+        var pixARemover = new List<string>();
+        return DepoisDoCommitAsync(uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
             // Recebimento, remoção e devolução compartilham o lock do pedido.
             await pedidos.TravarAsync(input.EmpresaId, input.PedidoId, token);
@@ -100,10 +102,18 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
             // #3759: a devolucao devolve saldo ao pedido; o saldo le o estorno ja gravado, entao ajusta e grava de novo na transacao.
             if (contasReceber is not null)
             {
-                await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, input.UsuarioId, token);
+                await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, input.UsuarioId, pixARemover, token);
                 await uow.CommitAsync();
             }
             return estorno;
-        }, ct);
+        }, ct), pixARemover);
+    }
+
+    // #3759: Pix obsoleto da conta do pedido sai na Efi depois do commit; a falha so registra.
+    private async Task<PedidoEstornoManual> DepoisDoCommitAsync(Task<PedidoEstornoManual> transacao, List<string> pixARemover)
+    {
+        var estorno = await transacao;
+        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover, CancellationToken.None);
+        return estorno;
     }
 }

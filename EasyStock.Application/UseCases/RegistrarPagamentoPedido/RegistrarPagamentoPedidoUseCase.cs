@@ -196,7 +196,7 @@ public class RegistrarPagamentoPedidoUseCase(
     /// baixa; a paga ou parcial segue como esta, com o aviso no log. O saldo do pedido continua no proprio pedido.
     /// </summary>
     private Task CancelarContaReceberDoPedidoAsync(EasyStock.Domain.Entities.Pedido pedido, Guid? userId, CancellationToken ct) =>
-        ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, userId, ct);
+        ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, userId, quitacao.CobrancasPixARemover, ct);
 
     /// <summary>
     /// #2007 (item 6): o sinal da encomenda registrado à mão avisa o cliente como o pago pelo Mercado Pago, pelo mesmo

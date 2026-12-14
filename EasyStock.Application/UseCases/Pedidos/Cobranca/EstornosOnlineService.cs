@@ -15,7 +15,8 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
     ICobrancaPedidoRepository cobrancas, IMercadoPagoClient mp, ICaixaRepository caixa, IUnitOfWork uow,
     ITenantContextAccessor tenant, TimeProvider relogio, SaldoFinanceiroPedido? saldos = null,
     AvisoStatusPedidoCliente? avisoCliente = null, IOperacaoEventPublisher? eventos = null,
-    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null) : IEstornosOnlineService
+    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null,
+    EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix? remocaoPix = null) : IEstornosOnlineService
 {
     private DateTime Agora => relogio.GetUtcNow().UtcDateTime;
 
@@ -339,10 +340,12 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
     private Task AvisarAtualizacaoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct) =>
         eventos?.PublicarAsync(EventosOperacao.PedidoEstornoAtualizado, empresaId, new { pedidoId }, ct) ?? Task.CompletedTask;
 
-    private Task<T> ComPedidoTravadoAsync<T>(Guid empresaId, Guid pedidoId,
+    private async Task<T> ComPedidoTravadoAsync<T>(Guid empresaId, Guid pedidoId,
         Func<IReadOnlyList<RecebimentoOnline>, List<PedidoEstornoOnline>, CancellationToken, Task<T>> acao, CancellationToken ct,
-        Guid? usuarioId = null) =>
-        uow.ExecuteInTransactionSemRetryAsync(async token =>
+        Guid? usuarioId = null)
+    {
+        var pixARemover = new List<string>();
+        var resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
             UseCaseGuards.EnsureEmpresaId(empresaId);
             UseCaseGuards.EnsureNotEmpty(pedidoId, "PedidoId");
@@ -356,11 +359,15 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             // nao cai entre o estorno e a conta. usuarioId nulo so na importacao e no webhook.
             if (contasReceber is not null && await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId) is { } pedido)
             {
-                await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, usuarioId, token);
+                await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, usuarioId, pixARemover, token);
                 await uow.CommitAsync();
             }
             return r;
         }, ct);
+        // #3759: Pix obsoleto da conta do pedido sai na Efi depois do commit; a falha so registra.
+        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover, CancellationToken.None);
+        return resultado;
+    }
 
     private async Task ConferirPedidoAsync(Guid empresaId, Guid pedidoId)
     {

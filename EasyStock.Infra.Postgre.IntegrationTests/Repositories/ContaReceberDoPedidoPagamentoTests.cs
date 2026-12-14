@@ -161,7 +161,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
             Substitute.For<IPublicadorEventoIntegracao>(), Substitute.For<IOperacaoEventPublisher>(),
             new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>()),
             contasReceber: new ContaReceberRepository(db));
-        await quitacao.ReabrirManualAsync(pedido, DateTime.UtcNow, CancellationToken.None);
+        await quitacao.ReabrirManualAsync(pedido, DateTime.UtcNow, null, CancellationToken.None);
         await db.SaveChangesAsync();
     }
 

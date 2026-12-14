@@ -31,8 +31,12 @@ public sealed class QuitacaoPedido(
     SaldoFinanceiroPedido? saldos = null,
     ExpiracaoPreferenciaMercadoPago? expiracao = null,
     INotificadorService? notificador = null,
-    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null)
+    EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository? contasReceber = null,
+    EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix? remocaoPix = null)
 {
+    /// <summary>#3759: Pix da Efi que a conta do pedido deixou obsoleto nesta operacao; sai em <see cref="PublicarAsync"/>, depois do commit.</summary>
+    public List<string> CobrancasPixARemover { get; } = [];
+
     public const string Marco = "quitacao_confirmada";
 
     public async Task<bool> PodeReceberSinalManualAsync(Pedido pedido, CancellationToken ct)
@@ -170,10 +174,10 @@ public sealed class QuitacaoPedido(
         return new(pedido.Id, anterior, pedido.Status);
     }
 
-    public async Task ReabrirManualAsync(Pedido pedido, DateTime agora, CancellationToken ct)
+    public async Task ReabrirManualAsync(Pedido pedido, DateTime agora, Guid? usuarioId, CancellationToken ct)
     {
         // #3759: o saldo voltou ao pedido; a conta a receber dele volta a cobrar (antes do commit do chamador).
-        await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, null, ct);
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(contasReceber, saldos, pedido, usuarioId, CobrancasPixARemover, ct);
         if (pedido.TotalPago >= pedido.Total.Valor) return;
         var lista = await cobrancas.ListarDoPedidoAsync(pedido.EmpresaId, pedido.Id, ct);
         foreach (var c in lista.Where(c => !c.EhOnline && c.Status == StatusCobrancaPedido.Paga))
@@ -187,5 +191,10 @@ public sealed class QuitacaoPedido(
         if (efeito?.Impressao is { } impressao) await eventos.PublicarAsync(EventosOperacao.ImpressaoPendente, empresaId, impressao, ct);
         if (efeito?.PreferenciasSubstituidas is { Count: > 0 } preferencias && expiracao is not null)
             await expiracao.ExpirarAsync(preferencias, ct);
+        if (CobrancasPixARemover.Count > 0 && remocaoPix is not null)
+        {
+            await remocaoPix.RemoverAsync(CobrancasPixARemover.ToArray(), ct);
+            CobrancasPixARemover.Clear();
+        }
     }
 }
