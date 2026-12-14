@@ -76,12 +76,20 @@ public class MobileSaleSyncService(
     {
         try
         {
-            // Idempotente, salvo a Venda cancelada: o pedido entregue de novo ganha uma Venda nova (a cancelada fica de trilha).
+            // Idempotente, salvo a Venda cancelada de verdade (CanceladaEm): o pedido entregue de novo ganha uma Venda
+            // nova e a cancelada fica de trilha. A cancelada no legado (só a marca) o caixa nunca abateu: reaproveita a
+            // mesma Venda, com a marca neutralizada, para um cancelamento futuro abater uma vez só.
             Venda? anterior = null;
             if (order.ErpVendaId is { } ligada)
             {
                 anterior = await _db.Set<Venda>().IgnoreQueryFilters().FirstOrDefaultAsync(v => v.Id == ligada, ct);
-                if (anterior is null || !JaCancelada(anterior)) return false;
+                if (anterior is null) return false;
+                if (anterior.CanceladaEm == null)
+                {
+                    if (CanceladaNoLegado(anterior))
+                        anterior.Observacoes = $"[REENTREGUE no mobile em {DateTime.UtcNow:dd/MM HH:mm}] {anterior.Observacoes}";
+                    return false;
+                }
             }
             if (order.EmpresaId == null) return false;
             if (items == null || items.Count == 0) return false;
@@ -120,7 +128,8 @@ public class MobileSaleSyncService(
             // dia do aparelho, vale o instante do registro, como o pagamento e o lançamento (#2030).
             // #950: pedido já recebido por inteiro (ex.: entregue com item sem vínculo e consolidado depois) leva o
             // instante do recebimento, senão o dinheiro sairia do dia em que entrou e apareceria no da consolidação.
-            var dataVenda = await InstanteDoRecebimentoIntegralAsync(order, ct)
+            // Reentrega após cancelamento: o recebimento é o da primeira entrega (dia antigo); a Venda nova vale o instante da reentrega.
+            var dataVenda = (anterior is null ? await InstanteDoRecebimentoIntegralAsync(order, ct) : null)
                 ?? await InstanteNoCaixa.DoRegistroAsync(_db, order.EmpresaId.Value, order.UpdatedAt, order.LojaId);
 
             // Cria a Venda
@@ -139,6 +148,7 @@ public class MobileSaleSyncService(
                 formaPagamentoPrincipal: FormaPagamentoMobile.ParaErp(order.Metodo));
             venda.LojaId = order.LojaId;
             _db.Add(venda);
+            if (anterior is not null) await ReceberDeNovoNaReentregaAsync(order, dataVenda, ct);
 
             // Pra criar ItemVenda precisa de ItemEstoqueId. Localiza por Produto+Loja.
             // Se não tem ItemEstoque, item vai pro log e segue (sem item, sem ERP stock match).
@@ -274,11 +284,26 @@ public class MobileSaleSyncService(
         return recebimentos.Max(r => r.PagoEm);
     }
 
+    /// <summary>
+    /// Reentrega após cancelamento: o dinheiro da primeira entrega voltou com o cancelamento (a Venda antiga já o abateu).
+    /// O recebimento do pedido acompanha a Venda nova; preso ao dia 1, o caixa o contaria lá de novo, como sinal, e a
+    /// Venda do dia da reentrega entraria abatida dele.
+    /// </summary>
+    private async Task ReceberDeNovoNaReentregaAsync(Order order, DateTime instante, CancellationToken ct)
+    {
+        if (order.ErpPedidoId is not { } pedidoId) return;
+        var antigos = await _db.Set<PedidoPagamento>().IgnoreQueryFilters()
+            .Where(pg => pg.PedidoId == pedidoId && pg.PagoEm < instante).ToListAsync(ct);
+        foreach (var pg in antigos) pg.PagoEm = instante;
+    }
+
     private const string MarcaDeCancelamentoLegada = "[CANCELADO no mobile";
 
     /// <summary>Cancelada pelo estado ou, na venda anterior ao <c>CanceladaEm</c>, pela marca em Observações (sem backfill).</summary>
-    private static bool JaCancelada(Venda v) =>
-        v.CanceladaEm != null || (v.Observacoes?.Contains(MarcaDeCancelamentoLegada, StringComparison.Ordinal) ?? false);
+    private static bool JaCancelada(Venda v) => v.CanceladaEm != null || CanceladaNoLegado(v);
+
+    private static bool CanceladaNoLegado(Venda v) =>
+        v.Observacoes?.StartsWith(MarcaDeCancelamentoLegada, StringComparison.Ordinal) ?? false;
 
     /// <summary>
     /// Cancelamento de pedido entregue: marca a Venda existente como cancelada (<see cref="Venda.CanceladaEm"/>), que

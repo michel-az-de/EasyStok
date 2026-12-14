@@ -197,19 +197,23 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m, "cada venda abate uma vez só");
     }
 
+    private const string MarcaLegada = "[CANCELADO no mobile em 01/01 10:00] ";
+
+    private async Task MarcarComoLegadoAsync(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        await db.Set<Venda>().IgnoreQueryFilters().ExecuteUpdateAsync(x => x.SetProperty(v => v.Observacoes, v => MarcaLegada + v.Observacoes));
+    }
+
     // Venda cancelada antes do CanceladaEm existir: só a marca em Observacoes. O reenvio do cancelamento não a abate hoje.
     [SkippableFact]
-    public async Task VendaCanceladaNoLegado_ReenvioDoCancelamentoNaoMudaNada_ReentregaCriaNovaVenda()
+    public async Task VendaCanceladaNoLegado_ReenvioDoCancelamentoNaoMudaNada()
     {
         var (s, provider) = await ComecarAsync();
         await using var _ = provider;
         await EntregarAsync(provider, s);
-        const string marca = "[CANCELADO no mobile em 01/01 10:00] ";
-        await using (var db = fixture.CreateDbContext())
-        {
-            db.SetMobileTenantContext(s.EmpresaId);
-            await db.Set<Venda>().IgnoreQueryFilters().ExecuteUpdateAsync(x => x.SetProperty(v => v.Observacoes, v => marca + v.Observacoes));
-        }
+        await MarcarComoLegadoAsync(s);
         var obsAntes = await ObservacoesDaVenda(s);
 
         await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
@@ -220,13 +224,83 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             (await ObservacoesDaVenda(s)).Should().Be(obsAntes, "não ganha segundo prefixo");
             (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(60m);
         }
+    }
+
+    // O caixa nunca abateu a venda do legado: reentregar reaproveita a mesma Venda (Venda nova contaria 60 + 60) e
+    // neutraliza a marca, para o próximo cancelamento abater uma vez, no dia dele.
+    [SkippableFact]
+    public async Task VendaDoLegadoDeOntemReentregueHoje_ContinuaUmaVendaSoEUmCancelamentoFuturoAbateUmaVez()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await EntregarAsync(provider, s);
+        await MoverVendaAsync(s, vendaEm: DateTime.UtcNow.AddDays(-1), canceladaEm: null);
+        await MarcarComoLegadoAsync(s);
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
 
         await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
-        (await VendasDoPedido(s)).Should().HaveCount(2, "a legada conta como cancelada: nasce Venda nova");
-        var comNova = await TotalVendasDoDia(provider, s, Hoje);
+
+        using (new AssertionScope())
+        {
+            (await VendasDoPedido(s)).Should().HaveCount(1, "a venda legada não foi abatida: reaproveita, não cria outra");
+            (await TotalVendasDoDia(provider, s, Ontem)).Should().Be(60m);
+            (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m, "sem contagem dupla");
+            (await ObservacoesDaVenda(s)).Should().NotStartWith("[CANCELADO no mobile", "a marca deixa de casar com a guarda");
+            (await ObservacoesDaVenda(s)).Should().Contain("[REENTREGUE no mobile").And.Contain("[CANCELADO no mobile", "o texto antigo fica de trilha");
+        }
 
         await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
-        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(comNova - 60m, "a nova abate uma vez só");
+
+        using (new AssertionScope())
+        {
+            (await CanceladaEm(s)).Should().NotBeNull();
+            (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(-60m);
+            (await TotalVendasDoDia(provider, s, Ontem)).Should().Be(60m);
+        }
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        using (new AssertionScope())
+        {
+            (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(-60m, "reenviar o cancelamento não abate de novo");
+            (await TotalVendasDoDia(provider, s, Ontem)).Should().Be(60m);
+        }
+    }
+
+    // Entregue no dia 1, cancelado no dia 2, entregue de novo no dia 3: a Venda nova entra no dia 3, não no PagoEm antigo.
+    [SkippableFact]
+    public async Task PedidoEntregueDia1CanceladoDia2EntregueDia3_OCaixaContaCadaDiaUmaVez()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        var dia1 = HorarioBrasil.DataOperacional(DateTime.UtcNow.AddDays(-2));
+        var dia2 = HorarioBrasil.DataOperacional(DateTime.UtcNow.AddDays(-1));
+        await EntregarAsync(provider, s);
+        await MoverVendaAsync(s, vendaEm: DateTime.UtcNow.AddDays(-2), canceladaEm: null);
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        await MoverVendaAsync(s, vendaEm: null, canceladaEm: DateTime.UtcNow.AddDays(-1));
+
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+
+        var vendas = await VendasDoPedido(s);
+        var nova = vendas.Single(v => v.CanceladaEm == null);
+        using (new AssertionScope())
+        {
+            vendas.Should().HaveCount(2);
+            (await TotalVendasDoDia(provider, s, dia1)).Should().Be(60m);
+            (await TotalVendasDoDia(provider, s, dia2)).Should().Be(-60m);
+            (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(60m, "a venda nova cai no dia da reentrega");
+            (await TotalComRecebimentosDoDia(provider, s, dia1)).Should().Be(60m, "o recebimento não conta de novo no dia 1");
+            (await TotalComRecebimentosDoDia(provider, s, dia2)).Should().Be(-60m);
+            (await TotalComRecebimentosDoDia(provider, s, Hoje)).Should().Be(60m);
+            HorarioBrasil.DataOperacional(await DataDaVenda(s, nova.Id)).Should().Be(Hoje);
+        }
+    }
+
+    private async Task<DateTime> DataDaVenda(Semente s, Guid vendaId)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        return (await db.Set<Venda>().IgnoreQueryFilters().SingleAsync(v => v.Id == vendaId)).DataVenda;
     }
 
     private async Task<string?> ObservacoesDaVenda(Semente s)
@@ -285,6 +359,15 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         var saidas = await db.Set<MovimentacaoEstoque>().IgnoreQueryFilters().Where(m => m.EmpresaId == s.EmpresaId
             && m.Tipo == TipoMovimentacaoEstoque.Saida && m.Natureza == NaturezaMovimentacaoEstoque.Venda).ToListAsync();
         return saidas.Select(m => (m.Id, m.VendaId, m.ValorTotal?.Valor ?? 0m)).OrderBy(m => m.Id).ToList();
+    }
+
+    private async Task<decimal> TotalComRecebimentosDoDia(ServiceProvider provider, Semente s, DateOnly dia)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(s.EmpresaId);
+        var caixa = await scope.ServiceProvider.GetRequiredService<ObterCaixaDiaUseCase>()
+            .ExecuteAsync(new ObterCaixaDiaQuery(s.EmpresaId, dia));
+        return caixa.TotalVendas + caixa.TotalPagamentosPedidos;
     }
 
     private async Task<decimal> TotalVendasDoDia(ServiceProvider provider, Semente s, DateOnly dia)
