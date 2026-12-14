@@ -1,0 +1,121 @@
+using EasyStock.Application.UseCases.Caixa;
+using EasyStock.Domain.Entities;
+using EasyStock.Domain.Enums;
+using EasyStock.Domain.ValueObjects;
+using EasyStock.Infra.Postgre.Data;
+using EasyStock.Infra.Postgre.Repositories;
+using FluentAssertions;
+
+namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
+
+/// <summary>
+/// #3754: a reentrega de um pedido cancelado deixa DUAS vendas (a cancelada e a nova), de R$ 60 cada. Relatório de receita
+/// só conta a que vale. Cenário: cancelada 60 (fora), reentrega 60 (conta) e uma venda legada de R$ 10 marcada só em
+/// Observacoes, sem CanceladaEm (conta, sem backfill). Esperado: receita 70, 2 vendas.
+/// </summary>
+[Collection("PostgreSqlTestCollection")]
+public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture fixture)
+{
+    private async Task<(EasyStockDbContext Db, AnalyticsRepository Repo, Guid EmpresaId)> PrepararAsync()
+    {
+        var db = fixture.CreateDbContext();
+        var repo = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)));
+        var empresaId = Guid.NewGuid();
+        var agora = DateTime.UtcNow;
+        db.SetMobileTenantContext(empresaId);
+        var categoriaId = Guid.NewGuid();
+        var lojaId = Guid.NewGuid();
+        db.Empresas.Add(new Empresa { Id = empresaId, Nome = "Empresa Cancelada", Documento = empresaId.ToString("N")[..14], CriadoEm = agora, AlteradoEm = agora });
+        db.Categorias.Add(new Categoria { Id = categoriaId, EmpresaId = empresaId, Nome = "Cat", CriadoEm = agora, AlteradoEm = agora });
+        db.Lojas.Add(new Loja { Id = lojaId, EmpresaId = empresaId, Nome = "Loja", Ativa = true, CriadoEm = agora, AlteradoEm = agora });
+        var produto = new Produto
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, CategoriaId = categoriaId, Nome = "Prod", Tipo = TipoProduto.Fisico,
+            SkuBase = CodigoSku.From("SKU3754"), Status = StatusProduto.Ativo, CriadoEm = agora, AlteradoEm = agora
+        };
+        db.Produtos.Add(produto);
+        var item = new ItemEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produto.Id, LojaId = lojaId,
+            QuantidadeAtual = Quantidade.From(10), QuantidadeInicial = Quantidade.From(10),
+            CustoUnitario = Dinheiro.FromDecimal(5m), PrecoVendaSugerido = Dinheiro.FromDecimal(10m),
+            EntradaEm = agora, Status = StatusItemEstoque.Ok, CriadoEm = agora, AlteradoEm = agora
+        };
+        db.ItensEstoque.Add(item);
+        foreach (var (valor, cancelada, obs) in new[] { (60m, true, (string?)null), (60m, false, null), (10m, false, "Venda cancelada (legado)") })
+        {
+            var venda = new Venda
+            {
+                Id = Guid.NewGuid(), EmpresaId = empresaId, LojaId = lojaId, Canal = CanalVenda.LojaPropria,
+                Natureza = NaturezaMovimentacaoEstoque.Venda, DataVenda = agora,
+                ValorTotal = Dinheiro.FromDecimal(valor), Observacoes = obs, CriadoEm = agora
+            };
+            if (cancelada) venda.Cancelar(agora);
+            db.Vendas.Add(venda);
+            db.MovimentacoesEstoque.Add(new MovimentacaoEstoque
+            {
+                Id = Guid.NewGuid(), EmpresaId = empresaId, VendaId = venda.Id, ItemEstoqueId = item.Id, ProdutoId = produto.Id,
+                Tipo = TipoMovimentacaoEstoque.Saida, Natureza = NaturezaMovimentacaoEstoque.Venda,
+                Quantidade = Quantidade.From(1), ValorUnitario = Dinheiro.FromDecimal(valor),
+                ValorTotal = Dinheiro.FromDecimal(valor), DataMovimentacao = agora, CriadoEm = agora
+            });
+        }
+        await db.SaveChangesAsync();
+        return (db, repo, empresaId);
+    }
+
+    [SkippableFact]
+    public async Task ReceitaPorPeriodo_naoContaVendaCancelada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (_, repo, empresaId) = await PrepararAsync();
+        var mes = (await repo.GetReceitaPorPeriodoAsync(empresaId, 12)).Single();
+        mes.ReceitaBruta.Should().Be(70m);
+        mes.TotalVendas.Should().Be(2);
+    }
+
+    [SkippableFact]
+    public async Task VendasPorCanal_naoContaVendaCancelada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (_, repo, empresaId) = await PrepararAsync();
+        var canal = (await repo.GetVendasPorCanalAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1))).Single();
+        canal.ReceitaTotal.Should().Be(70m);
+        canal.TotalVendas.Should().Be(2);
+    }
+
+    [SkippableFact]
+    public async Task DashboardKpis_naoContaVendaCancelada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (_, repo, empresaId) = await PrepararAsync();
+        var kpis = await repo.GetDashboardKpisAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
+        kpis.Receita.Should().Be(70m);
+        kpis.TicketMedio.Should().Be(35m);
+    }
+
+    [SkippableFact]
+    public async Task ReceitaCustoSerie_naoContaVendaCancelada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (_, repo, empresaId) = await PrepararAsync();
+        var serie = await repo.GetReceitaCustoSerieAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
+        serie.Sum(d => d.Receita).Should().Be(70m);
+    }
+
+    [SkippableFact]
+    public async Task DashboardResumo_receitaEstimada_naoContaVendaCancelada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (_, repo, empresaId) = await PrepararAsync();
+        (await repo.GetDashboardResumoAsync(empresaId, 30)).ReceitaEstimadaPeriodo.Should().Be(70m);
+    }
+
+    [SkippableFact]
+    public async Task ComparacaoLojas_receitaDoPeriodo_naoContaVendaCancelada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (_, repo, empresaId) = await PrepararAsync();
+        (await repo.GetComparacaoLojasAsync(empresaId, 30)).Single().ReceitaPeriodo.Should().Be(70m);
+    }
+}

@@ -117,6 +117,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             .Where(m => m.EmpresaId == empresaId &&
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
+                !dbContext.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null) && // #3754
                 m.DataMovimentacao >= de &&
                 m.DataMovimentacao <= ate);
         if (lojaId.HasValue)
@@ -164,7 +165,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         // Receita via Vendas (fonte canônica — fix BUG 1)
         var vendasQuery = dbContext.Vendas.AsNoTracking()
-            .Where(v => v.EmpresaId == empresaId && v.DataVenda >= de && v.DataVenda <= ate && v.Natureza == NaturezaMovimentacaoEstoque.Venda); // #2844
+            .Where(v => v.EmpresaId == empresaId && v.DataVenda >= de && v.DataVenda <= ate && v.Natureza == NaturezaMovimentacaoEstoque.Venda && v.CanceladaEm == null); // #2844, #3754
         if (lojaId.HasValue)
             vendasQuery = vendasQuery.Where(v => v.LojaId == lojaId.Value);
 
@@ -392,7 +393,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         // Receita por dia ou mês
         var vendasQuery = dbContext.Vendas.AsNoTracking()
-            .Where(v => v.EmpresaId == empresaId && v.DataVenda >= de && v.DataVenda <= ate && v.Natureza == NaturezaMovimentacaoEstoque.Venda); // #2844
+            .Where(v => v.EmpresaId == empresaId && v.DataVenda >= de && v.DataVenda <= ate && v.Natureza == NaturezaMovimentacaoEstoque.Venda && v.CanceladaEm == null); // #2844, #3754
         if (lojaId.HasValue)
             vendasQuery = vendasQuery.Where(v => v.LojaId == lojaId.Value);
 

@@ -24,6 +24,7 @@ public sealed class GetVendasHojeQuery(
         var vendasQuery = db.Vendas
             .AsNoTracking()
             .Where(v => v.EmpresaId == empresaId
+                     && v.CanceladaEm == null // #3754
                      && v.DataVenda >= hoje
                      && v.DataVenda < amanha);
 
