@@ -77,9 +77,12 @@ public class MobileSaleSyncService(
         try
         {
             // Idempotente, salvo a Venda cancelada: o pedido entregue de novo ganha uma Venda nova (a cancelada fica de trilha).
-            if (order.ErpVendaId is { } ligada
-                && !await _db.Set<Venda>().IgnoreQueryFilters().AnyAsync(v => v.Id == ligada && v.CanceladaEm != null, ct))
-                return false;
+            Venda? anterior = null;
+            if (order.ErpVendaId is { } ligada)
+            {
+                anterior = await _db.Set<Venda>().IgnoreQueryFilters().FirstOrDefaultAsync(v => v.Id == ligada, ct);
+                if (anterior is null || !JaCancelada(anterior)) return false;
+            }
             if (order.EmpresaId == null) return false;
             if (items == null || items.Count == 0) return false;
 
@@ -213,6 +216,13 @@ public class MobileSaleSyncService(
             }
 
             order.ErpVendaId = vendaId;
+            // Reentrega: o pedido do ERP ligado passa à Venda ativa, para o recebido fora valer nela.
+            if (anterior is not null && order.ErpPedidoId is { } pedidoId)
+            {
+                var pedido = await _db.Set<Pedido>().IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(p => p.Id == pedidoId && p.VendaId == anterior.Id, ct);
+                if (pedido is not null) pedido.VendaId = vendaId;
+            }
 
             // F9-D: auditoria — registra criacao da Venda em venda_alteracoes.
             // AlteradoPorUserId nullable; usa LastOperatorName do mobile como nome.
@@ -264,6 +274,12 @@ public class MobileSaleSyncService(
         return recebimentos.Max(r => r.PagoEm);
     }
 
+    private const string MarcaDeCancelamentoLegada = "[CANCELADO no mobile";
+
+    /// <summary>Cancelada pelo estado ou, na venda anterior ao <c>CanceladaEm</c>, pela marca em Observações (sem backfill).</summary>
+    private static bool JaCancelada(Venda v) =>
+        v.CanceladaEm != null || (v.Observacoes?.Contains(MarcaDeCancelamentoLegada, StringComparison.Ordinal) ?? false);
+
     /// <summary>
     /// Cancelamento de pedido entregue: marca a Venda existente como cancelada (<see cref="Venda.CanceladaEm"/>), que
     /// o caixa abate no dia do cancelamento (pwa-mobile-1), e registra a observação. Não deleta — preserva audit trail. A devolução ao
@@ -280,10 +296,11 @@ public class MobileSaleSyncService(
                 .FirstOrDefaultAsync(v => v.Id == order.ErpVendaId, ct);
             if (venda == null) return false;
             // #1543: o vinculo chama de novo a cada reenvio do pedido cancelado; o cancelamento entra uma vez.
+            if (JaCancelada(venda)) return false;
             var agora = DateTime.UtcNow;
             if (!venda.Cancelar(agora)) return false;
 
-            venda.Observacoes = "[CANCELADO no mobile em " + agora.ToString("dd/MM HH:mm") + "] " + (venda.Observacoes ?? "");
+            venda.Observacoes = MarcaDeCancelamentoLegada + " em " + agora.ToString("dd/MM HH:mm") + "] " + (venda.Observacoes ?? "");
 
             _log.LogInformation(
                 "Onda 3: Venda {VendaId} marcada como cancelada (pedido mobile {OrderId})",

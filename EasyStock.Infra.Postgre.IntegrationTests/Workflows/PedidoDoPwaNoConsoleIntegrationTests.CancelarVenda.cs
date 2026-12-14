@@ -174,6 +174,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
         (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m);
 
+        var saidasAntes = (await SaidasDeVenda(s)).Count;
         await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
 
         var vendas = await VendasDoPedido(s);
@@ -184,6 +185,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             vendas.Count(v => v.CanceladaEm == null).Should().Be(1);
             (await PedidoApontaPara(s)).Should().Be(vendas.Single(v => v.CanceladaEm == null).Id);
             (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(60m, "a venda reentregue conta uma vez");
+            (await SaidasDeVenda(s)).Count.Should().Be(saidasAntes + 1, "só o ApplyStockRule baixa de novo; a Venda nova não gera saída");
         }
 
         await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
@@ -193,6 +195,45 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
         (await VendasDoPedido(s)).Should().OnlyContain(v => v.CanceladaEm != null);
         (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(0m, "cada venda abate uma vez só");
+    }
+
+    // Venda cancelada antes do CanceladaEm existir: só a marca em Observacoes. O reenvio do cancelamento não a abate hoje.
+    [SkippableFact]
+    public async Task VendaCanceladaNoLegado_ReenvioDoCancelamentoNaoMudaNada_ReentregaCriaNovaVenda()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await EntregarAsync(provider, s);
+        const string marca = "[CANCELADO no mobile em 01/01 10:00] ";
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            await db.Set<Venda>().IgnoreQueryFilters().ExecuteUpdateAsync(x => x.SetProperty(v => v.Observacoes, v => marca + v.Observacoes));
+        }
+        var obsAntes = await ObservacoesDaVenda(s);
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+
+        using (new AssertionScope())
+        {
+            (await CanceladaEm(s)).Should().BeNull("sem backfill");
+            (await ObservacoesDaVenda(s)).Should().Be(obsAntes, "não ganha segundo prefixo");
+            (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(60m);
+        }
+
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+        (await VendasDoPedido(s)).Should().HaveCount(2, "a legada conta como cancelada: nasce Venda nova");
+        var comNova = await TotalVendasDoDia(provider, s, Hoje);
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        (await TotalVendasDoDia(provider, s, Hoje)).Should().Be(comNova - 60m, "a nova abate uma vez só");
+    }
+
+    private async Task<string?> ObservacoesDaVenda(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        return (await db.Set<Venda>().IgnoreQueryFilters().SingleAsync()).Observacoes;
     }
 
     private async Task<List<(Guid Id, DateTime? CanceladaEm)>> VendasDoPedido(Semente s)
