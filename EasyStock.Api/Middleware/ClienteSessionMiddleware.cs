@@ -31,16 +31,15 @@ public class ClienteSessionMiddleware(RequestDelegate next)
             if (Guid.TryParse(sidClaim, out var sessionId))
             {
                 var sessionRepo = context.RequestServices.GetRequiredService<IClienteSessionRepository>();
-                var unitOfWork = context.RequestServices.GetRequiredService<IUnitOfWork>();
                 var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
 
                 var session = await sessionRepo.GetByIdAsync(sessionId, context.RequestAborted);
                 if (session is not null && session.EstaValida(timeProvider))
                 {
-                    session.RegistrarUso(timeProvider);
-                    // Se o cliente abortou, a leitura acima já cancelou e a renovação fica para a próxima requisição; UpdateAsync não faz I/O (ADR-0013).
-                    await sessionRepo.UpdateAsync(session, CancellationToken.None);
-                    await unitOfWork.CommitAsync();
+                    // Se o cliente abortou, a leitura acima já cancelou e a renovação fica para a próxima requisição (ADR-0013).
+                    // seguranca-sessao-4 (#3756): UPDATE só de UltimoUsoEm. Nunca CommitAsync do unit of work da requisição:
+                    // ele gravaria a alteração parcial de um use case que lançou exceção de domínio depois de mexer numa entidade.
+                    await sessionRepo.RenovarUsoAsync(session.Id, timeProvider.GetUtcNow().UtcDateTime, CancellationToken.None);
                 }
             }
         }

@@ -12,8 +12,8 @@ public class ReposicaoFormViewModel
     public decimal EstoqueAtual { get; set; }
 
     [Required(ErrorMessage = "Quantidade é obrigatória")]
-    [Range(1, int.MaxValue, ErrorMessage = "Quantidade deve ser maior que zero")]
-    public int Qty { get; set; }
+    [Range(0.001, 999999.999, ErrorMessage = "Quantidade deve ser maior que zero")]
+    public decimal Qty { get; set; }
 
     public decimal? Custo { get; set; }
     public decimal? Preco { get; set; }

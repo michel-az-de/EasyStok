@@ -26,4 +26,19 @@ public sealed class ClienteSessionRepository(EasyStockDbContext db) : IClienteSe
         entry.Property(s => s.MotivoRevogacao).IsModified = session.Revogada;
         return Task.CompletedTask;
     }
+
+    public async Task RenovarUsoAsync(Guid id, DateTime agora, CancellationToken ct = default) =>
+        // UPDATE só da coluna: não passa pelo ChangeTracker, então não leva junto o que outro use case deixou pendente.
+        await db.ClienteSessions
+            .Where(s => s.Id == id && !s.Revogada)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UltimoUsoEm, agora), ct);
+
+    public async Task<bool> ClienteELojaAtivosAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    {
+        // Autenticação roda antes do tenant: o bypass de RLS vale só para esta leitura, sempre presa a empresa + cliente.
+        using (db.UseRowLevelSecurityBypass())
+            return await db.Clientes.IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(c => c.Id == clienteId && c.EmpresaId == empresaId && c.Ativo && !c.Bloqueado
+                    && db.Storefronts.IgnoreQueryFilters().Any(l => l.EmpresaId == empresaId && l.Ativo), ct);
+    }
 }

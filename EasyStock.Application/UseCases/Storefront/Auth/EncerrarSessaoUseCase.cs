@@ -11,7 +11,7 @@ public sealed class EncerrarSessaoUseCase(
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider)
 {
-    public async Task ExecuteAsync(string slug, Guid? sessionId, string? chatToken = null, CancellationToken ct = default)
+    public async Task ExecuteAsync(string slug, Guid? sessionId, string? chatToken = null, CancellationToken ct = default, string motivo = "logout")
     {
         if (sessionId is null && string.IsNullOrWhiteSpace(chatToken)) return;
         var storefront = await storefrontRepository.GetBySlugAsync(slug, ct);
@@ -22,7 +22,7 @@ public sealed class EncerrarSessaoUseCase(
             var session = await sessionRepository.GetByIdAsync(sessionId.Value, ct);
             if (session is not null && session.EmpresaId == storefront.EmpresaId && !session.Revogada)
             {
-                session.Revogar("logout");
+                session.Revogar(motivo);
                 await sessionRepository.UpdateAsync(session, ct);
                 mudou = true;
             }
