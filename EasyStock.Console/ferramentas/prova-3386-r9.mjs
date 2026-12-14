@@ -1,14 +1,13 @@
 /* eslint-disable no-console */
 // #3386 (crítica r9): provas renderizadas do Atendimento em 1024, 1280 e 1440 px, claro e escuro.
 // A: no tablet o cartão de duas fileiras mede até 100 px e a fila mostra 4 conversas inteiras a 1024 x 768.
-// B: o cabeçalho do Assistente mostra o nome inteiro (ou a forma curta da fila), sem "Esc" solto, e o X leva "Fechar (Esc)".
 // C: "Enviar e assumir" desabilitado sem contorno (#3392), cursor not-allowed.
-// D: o chip "Precisa de você" aparece inteiro em toda largura, com o Assistente aberto ou fechado.
+// D: o chip "Precisa de você" aparece inteiro em toda largura.
 // E: a ordem do Tab no campo de mensagem segue a ordem visual, sem tabindex positivo.
 // F (revisão do PR): o alerta de restrição tem sempre uma parte essencial curta e inteira, e o title nunca é vazio (390, 1024, 1280).
 // G: a 1280 x 800 o cartão de alerta (tom negativo, foto, dica do CDC) nunca fica recolhido sem dizer o estado em texto.
 // H: reserva de altura da linha de contexto (zero sem linha), filtro de chips repetidos só com texto.
-// Uso: node ferramentas/prova-3386-r9.mjs [A|B|C|D|E|F|G|H ...]  (sem argumento roda A, B e C)
+// Uso: node ferramentas/prova-3386-r9.mjs [A|C|D|E|F|G|H ...]  (sem argumento roda A e C)
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
@@ -18,7 +17,7 @@ const { createServer } = await import('vite')
 // num processo próprio. Inteira, a prova passava do teto de 180 s do rodar-provas no runner lento do CI (148 s no master,
 // estourou na PR #3407); com D a H juntos, a parte2 ainda levava 134 s (#3398).
 const pedidos = process.argv.slice(2).map((s) => s.toUpperCase())
-const itens = new Set(pedidos.length ? pedidos : ['A', 'B', 'C'])
+const itens = new Set(pedidos.length ? pedidos : ['A', 'C'])
 const roda = (i) => itens.has(i)
 const raiz = fileURLToPath(new URL('..', import.meta.url))
 const servidor = await createServer({ root: raiz, logLevel: 'error', ssr: { external: ['react', 'react-dom'] }, server: { host: '127.0.0.1', port: 5824, strictPort: false } })
@@ -43,12 +42,6 @@ async function abrirConversa(p, nome) {
   await p.locator('button[data-conversa-id]', { hasText: nome }).first().click()
   await p.waitForTimeout(700)
 }
-async function abrirAssistente(p) {
-  await abrirConversa(p, 'Marcelo')
-  await p.getByRole('button', { name: /Abrir assistente/i }).first().click()
-  await p.waitForTimeout(800)
-}
-
 try {
   if (roda('A')) for (const tema of TEMAS) {
     const p = await abrir(1024, tema)
@@ -64,25 +57,6 @@ try {
     })
     cobrar(m.duas.length > 0 && Math.max(...m.duas) <= 100, `1024 px ${tema}: cartão de 2 fileiras com no máximo 100 px (${m.duas.join(',')})`)
     cobrar(m.inteiras >= 4, `1024 px ${tema}: ao menos 4 conversas inteiras na fila (${m.inteiras})`)
-    await p.close()
-  }
-
-  if (roda('B')) for (const w of LARGURAS) for (const tema of TEMAS) {
-    const p = await abrir(w, tema)
-    await abrirAssistente(p)
-    const m = await p.evaluate(() => {
-      const nome = document.querySelector('[class*=clienteDoPainel]')
-      const cab = nome?.closest('[class*=cabecalho]')
-      if (!cab) return null
-      const x = [...cab.querySelectorAll('button')].find((b) => /^Fechar/.test(b.getAttribute('aria-label') ?? ''))
-      return {
-        nome: nome.textContent.trim(), cortado: nome.scrollWidth > nome.clientWidth + 1,
-        esc: [...cab.querySelectorAll('*')].some((e) => e.children.length === 0 && /^Esc$/.test(e.textContent.trim()) && e.getBoundingClientRect().width > 0),
-        rotuloX: x?.getAttribute('aria-label'),
-      }
-    })
-    cobrar(Boolean(m) && m.nome && !m.cortado && /^Marcelo T(eixeira|\.)/.test(m.nome), `${w} px ${tema}: nome do cliente inteiro ou curto, sem corte (${JSON.stringify(m)})`)
-    cobrar(Boolean(m) && !m.esc && m.rotuloX === 'Fechar (Esc)', `${w} px ${tema}: nunca o texto "Esc"; X com "Fechar (Esc)"`)
     await p.close()
   }
 
@@ -108,9 +82,9 @@ try {
     await p.close()
   }
 
-  if (roda('D')) for (const w of LARGURAS) for (const tema of TEMAS) for (const comAssistente of [false, true]) {
+  if (roda('D')) for (const w of LARGURAS) for (const tema of TEMAS) {
     const p = await abrir(w, tema)
-    if (comAssistente) await abrirAssistente(p); else await abrirConversa(p, 'Marcelo')
+    await abrirConversa(p, 'Marcelo')
     const m = await p.evaluate(() => {
       const b = [...document.querySelectorAll('main button')].find((e) => /^Precisa de você/.test(e.textContent.trim()))
       if (!b) return null
@@ -120,7 +94,7 @@ try {
       const rc = c.getBoundingClientRect()
       return { dir: Math.round(r.right), limite: Math.round(rc.right), esq: Math.round(r.left), limiteEsq: Math.round(rc.left), texto: b.textContent.trim() }
     })
-    cobrar(Boolean(m) && m.dir <= m.limite + 1 && m.esq >= m.limiteEsq - 1, `${w} px ${tema} ${comAssistente ? 'com' : 'sem'} Assistente: chip "Precisa de você" inteiro (${JSON.stringify(m)})`)
+    cobrar(Boolean(m) && m.dir <= m.limite + 1 && m.esq >= m.limiteEsq - 1, `${w} px ${tema} com a conversa aberta: chip "Precisa de você" inteiro (${JSON.stringify(m)})`)
     await p.close()
   }
 
@@ -145,7 +119,7 @@ try {
 
   if (roda('F')) {
     const { partesDoAvisoDeRestricao } = await servidor.ssrLoadModule('/src/dominio/resumoDoModo.js')
-    const { avisoDeRestricao } = await servidor.ssrLoadModule('/src/dominio/automatico.js')
+    const { avisoDeRestricao } = await servidor.ssrLoadModule('/src/dominio/atencao.js')
     const genericoTexto = avisoDeRestricao(null).texto
     const g = typeof partesDoAvisoDeRestricao === 'function' ? partesDoAvisoDeRestricao(genericoTexto) : null
     cobrar(g?.essencial === 'Restrição alimentar' && `${g.essencial}${g.resto}` === genericoTexto, `restrição sem item: essencial curto e inteiro, o resto no detalhe (${JSON.stringify(g)})`)
@@ -159,7 +133,10 @@ try {
       let achado = null
       const total = await p.locator('button[data-conversa-id]').count()
       for (let i = 0; i < Math.min(total, 20) && !achado; i++) {
-        await p.locator('button[data-conversa-id]').nth(i).click()
+        // No celular a conversa aberta cobre a lista: volta a ela antes do próximo cartão.
+        const cartao = p.locator('button[data-conversa-id]').nth(i)
+        if (!await cartao.isVisible()) await p.locator('[data-voltar-conversas]').first().click()
+        await cartao.click()
         await p.waitForTimeout(350)
         achado = await p.evaluate(() => {
           const t = [...document.querySelectorAll('[class*=modoTextoAviso]')].find((e) => e.getBoundingClientRect().width > 0)
@@ -170,26 +147,6 @@ try {
       cobrar(Boolean(achado) && !achado.cortado && achado.title.length > 0, `${w} px: essencial da restrição sem corte e com title (${JSON.stringify(achado)})`)
       await p.close()
     }
-  }
-
-  if (roda('G')) {
-    // Tela baixa (1280 x 800): o cartão chamado com `matchMedia` de altura < 900 nasce recolhido; o de alerta não pode.
-    globalThis.window = { matchMedia: () => ({ matches: true }) }
-    const req = createRequire(import.meta.url)
-    const { createElement: h } = req('react')
-    const { renderToString } = req('react-dom/server')
-    const C = await servidor.ssrLoadModule('/src/features/assistente/Cartoes.jsx')
-    const visivel = (html) => html.replace(/<div[^>]*hidden=""[^>]*>[\s\S]*?<\/div>/g, '').replace(/<[^>]+>/g, ' ')
-    const casos = [
-      ['Tom negativo', h(C.CartaoSentimento, { dado: { classificacao: 'negativo', trecho: 'péssimo' }, aoDispensar() {} }), /Negativo/],
-      ['Dica do CDC', h(C.CartaoCDC, { dado: { titulo: 'Direito de arrependimento', artigo: 'Art. 49', dica: 'Sete dias.' }, aoDispensar() {} }), /Art\. 49/],
-      ['Foto não analisada', h(C.CartaoFotoSuspeita, { dado: { confianca: 0.8, motivos: ['a'] }, aoDispensar() {} }), /não foi analisada/],
-    ]
-    for (const [nome, el, esperado] of casos) {
-      const html = renderToString(el)
-      cobrar(esperado.test(visivel(html)), `tela baixa: "${nome}" diz o estado em texto à vista, mesmo recolhido`)
-    }
-    delete globalThis.window
   }
 
   if (roda('H')) {

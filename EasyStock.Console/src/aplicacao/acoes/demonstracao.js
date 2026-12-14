@@ -21,7 +21,6 @@ import { criarAcoesJanelas } from './janelas'
 import { criarAcoesLote } from './lote'
 import { criarAcoesProducao } from './producao'
 import { criarAcoesRespostas } from './respostas'
-import { criarAcoesSimulacao } from './simulacao'
 
 // SÓ DA DEMONSTRAÇÃO (carregado por `src/demonstracao/`, fora do build de produção): as ações que escrevem no
 // estado do navegador. No modo API cada uma delas é trocada por uma que fala com o EasyStok
@@ -34,14 +33,13 @@ const mesPorExtenso = (ms) =>
   new Date(ms).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
 
 export function criarAcoesDaDemonstracao({
-  despachar, agoraRef, estadoRef, pendentes, consultarAgente, perguntarAssistente,
+  despachar, agoraRef, estadoRef, pendentes,
 }) {
   const enviar = (id, texto, opcoes = {}) => {
     const mensagemId = proximoId('msg')
     despachar({
       tipo: acao.ENVIAR_MENSAGEM, id, texto, mensagemId, agora: agoraRef.current, ...opcoes,
     })
-    if (opcoes.automatica) return
     const t = setTimeout(() => {
       despachar({ tipo: acao.CONFIRMAR_ENTREGA, id, mensagemId })
     }, 900)
@@ -64,8 +62,14 @@ export function criarAcoesDaDemonstracao({
     enviarModelo: async () => { throw new Error('Modelos aprovados exigem a conexão real com o EasyStok.') },
     prepararOutroModelo: () => {},
     listarAtendentes: async () => [{ nome: ATENDENTE }],
-    consultarAgente,
-    perguntarAssistente,
+    criarLembrete: (lembrete) => despachar({
+      tipo: acao.CRIAR_LEMBRETE, lembrete: { ...lembrete, id: proximoId('lem') },
+    }),
+    concluirLembrete: (lembrete) => despachar({
+      tipo: acao.CONCLUIR_LEMBRETE, lembreteId: lembrete.id, titulo: lembrete.titulo,
+      conversaId: lembrete.conversaId, agora: agoraRef.current, mensagemId: proximoId('sis'),
+    }),
+    marcarLembretesVistos: (chaves) => despachar({ tipo: acao.MARCAR_LEMBRETES_VISTOS, chaves }),
     selecionar: (id) => despachar({ tipo: acao.SELECIONAR_CONVERSA, id }),
     // `...extra` (rodada 7, frente Anexos): campos que só alguns formatos
     // carregam (duracaoMs do áudio, nome/descrição da peça, tamanho do
@@ -74,16 +78,15 @@ export function criarAcoesDaDemonstracao({
       tipo: acao.ENVIAR_MIDIA, id, formato, arte, texto, ...extra,
       agora: agoraRef.current, mensagemId: proximoId('mid'),
     }),
-    desfazerEsteira: (id, mensagemId, posEntregaId) => despachar({
-      tipo: acao.DESFAZER_ESTEIRA, id, mensagemId, posEntregaId,
+    desfazerEsteira: (id, mensagemId) => despachar({
+      tipo: acao.DESFAZER_ESTEIRA, id, mensagemId,
     }),
     corrigirPasso: (id) => despachar({ tipo: acao.CORRIGIR_PASSO, id }),
     reabrir: (id) => despachar({ tipo: acao.REABRIR_CONVERSA, id }),
     trocarJanela: (id, janela) => despachar({ tipo: acao.TROCAR_JANELA, id, janela }),
-    alternarRegra: (regraId) => despachar({ tipo: acao.ALTERNAR_REGRA, regraId }),
     avancarEsteira: (id, passo, entregador) => despachar({
       tipo: acao.AVANCAR_ESTEIRA, id, passo, entregador,
-      agora: agoraRef.current, mensagemId: proximoId('msg'), posEntregaId: proximoId('msg'),
+      agora: agoraRef.current, mensagemId: proximoId('msg'),
     }),
     // Gerar o pedido manda o resumo E a cobrança de verdade. A emissão do Pix
     // é efeito e nasce aqui fora, igual à do botão Gerar cobrança: redutor
@@ -197,15 +200,6 @@ export function criarAcoesDaDemonstracao({
     alternarDisponibilidade: (sku) => despachar({ tipo: acao.ALTERNAR_DISPONIBILIDADE, sku }),
     ajustarSaldo: (sku, delta) => despachar({ tipo: acao.AJUSTAR_SALDO, sku, delta }),
     assumirAtendimento: (id) => despachar({ tipo: acao.ASSUMIR_ATENDIMENTO, id }),
-    devolverAutomatico: (id) => despachar({ tipo: acao.DEVOLVER_AUTOMATICO, id }),
-    editarRegra: (regraId, campos) => despachar({ tipo: acao.EDITAR_REGRA, regraId, campos }),
-    criarLembrete: (lembrete) => despachar({
-      tipo: acao.CRIAR_LEMBRETE, lembrete: { ...lembrete, id: proximoId('lem') },
-    }),
-    concluirLembrete: (lembrete) => despachar({
-      tipo: acao.CONCLUIR_LEMBRETE, lembreteId: lembrete.id, titulo: lembrete.titulo,
-      conversaId: lembrete.conversaId, agora: agoraRef.current, mensagemId: proximoId('sis'),
-    }),
     // Bloqueio é por cadastro, nunca por conversa: uma ação só alcança
     // WhatsApp, Instagram e chat do site da mesma pessoa. Quem chama ainda
     // manda `nome` (rodada 4, `BlocoCliente.jsx`); o passo zero traduz para
@@ -232,7 +226,6 @@ export function criarAcoesDaDemonstracao({
     ...criarAcoesCobranca(despachar),
     ...criarAcoesEncerramento(despachar),
     ...criarAcoesEntregas(despachar),
-    ...criarAcoesSimulacao(despachar),
     ...criarAcoesAreaEntrega(despachar),
     ...criarAcoesFuncionamento(despachar),
     ...criarAcoesAnexos(despachar),
@@ -261,6 +254,5 @@ export function criarAcoesDaDemonstracao({
       agora: agoraRef.current, notaId: proximoId('nota'),
     }),
     encerrarAtendimento: (id) => despachar({ tipo: acao.ENCERRAR_ATENDIMENTO, id }),
-    marcarLembretesVistos: (chaves) => despachar({ tipo: acao.MARCAR_LEMBRETES_VISTOS, chaves }),
   }
 }

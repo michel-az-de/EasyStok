@@ -41,7 +41,7 @@ const { ROTULO_GERAR_E_ENVIAR } = await import('../src/dominio/resumoPedido.js')
 assert.equal(ROTULO_GERAR_E_ENVIAR, 'Gerar cobrança e enviar')
 
 // Item 2: "modelo aprovado" sai da exibição e o termo vem do glossário.
-for (const arquivo of ['features/atendimento/ModalEnviarModelo.jsx', 'features/gestao/atendimento/AbaAtendimento.jsx', 'features/atendimento/ModalProgramarMensagem.jsx', 'dominio/mensagemProgramada.js']) {
+for (const arquivo of ['features/atendimento/ModalEnviarModelo.jsx', 'features/atendimento/ModalProgramarMensagem.jsx', 'dominio/mensagemProgramada.js']) {
   const texto = fonte(arquivo).replace(/^\s*\/\/.*$/gm, '')
   assert.doesNotMatch(texto, /modelos? aprovados?/i, `${arquivo} não diz "modelo aprovado"`)
   assert.match(texto, /ROTULOS\.MENSAGEM_PADRAO/, `${arquivo} usa o glossário`)
@@ -51,7 +51,7 @@ assert.match(faltaParaProgramar({ agendadaPara: '2999-01-01T10:00', agoraMs: 0, 
 
 // Item 3: o campo do celular da cliente diz "Celular (com DDD)".
 assert.equal(ROTULOS.CELULAR, 'Celular (com DDD)')
-for (const arquivo of ['features/ficha-cliente/BlocoCliente.jsx', 'features/ficha-cliente/BlocoCapturaAutomatica.jsx', 'features/ficha-cliente/ContatoInformado.jsx']) {
+for (const arquivo of ['features/ficha-cliente/BlocoCliente.jsx', 'features/ficha-cliente/ContatoInformado.jsx']) {
   const texto = fonte(arquivo)
   assert.match(texto, /ROTULOS\.CELULAR/, `${arquivo} usa Celular (com DDD)`)
   assert.doesNotMatch(texto, /rotulo="Telefone"|rotulo: 'Telefone'|<dt>Telefone<\/dt>|>Telefone </, `${arquivo} não diz Telefone no campo`)

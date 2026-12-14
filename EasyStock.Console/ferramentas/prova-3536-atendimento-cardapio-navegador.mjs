@@ -209,8 +209,7 @@ try {
     console.log(`ok    Atendimento a ${largura}: estados conferidos`)
   }
   assert.deepEqual(erros, [], 'erros de página')
-  // O Assistente pede sugestão sozinho ao abrir a conversa: não é escrita do cardápio.
-  assert.deepEqual(escritas.filter((e) => !e.endsWith('/sugestao')), [], 'nenhuma escrita além de simulação, foto e marcar-lida')
+  assert.deepEqual(escritas, [], 'nenhuma escrita além de simulação, foto e marcar-lida')
 
   // Tolerância zero acima da variação: nenhum pixel pode passar de 3 de 255 (só a variação de antisserrilhado
   // até 3 é aceita). Um ícone trocado tem variação maior e falha.

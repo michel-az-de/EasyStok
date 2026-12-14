@@ -383,7 +383,7 @@ const { Thread } = await import('../src/features/atendimento/Thread.jsx')
 
 const noContexto = ({ fonteApi = true, selecionada = null, acoes = {} } = {}, filho) =>
   h(ContextoAcessoModulos.Provider, { value: { acoes: {} } },
-    h(ContextoEstado.Provider, { value: { selecionada, visiveis: selecionada ? [selecionada] : [], conversas: selecionada ? [selecionada] : [], alertasEstoque: [], automaticoPausado: {},
+    h(ContextoEstado.Provider, { value: { selecionada, visiveis: selecionada ? [selecionada] : [], conversas: selecionada ? [selecionada] : [], alertasEstoque: [], assumidas: {},
       agora: Date.parse('2026-10-23T15:00:00Z'), fonteApi, fidelidade: { ativa: false, cupons: [] }, historico: [] } },
     h(ContextoCatalogo.Provider, { value: { cardapio: [], canais: CANAIS, linhas: LINHAS_PRODUTO, janelas: [], entregadores: [], meiosDePagamento: [] } },
     h(ContextoAcoes.Provider, { value: acoes }, filho))))

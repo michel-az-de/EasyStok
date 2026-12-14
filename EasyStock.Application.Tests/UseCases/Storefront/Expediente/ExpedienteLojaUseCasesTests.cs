@@ -147,14 +147,14 @@ public class ExpedienteLojaUseCasesTests
         var useCase = new AtualizarExpedienteLojaUseCase(_repo, _uow, _publisher, _relogio);
 
         var act = () => useCase.ExecuteAsync(new AtualizarExpedienteLojaCommand(
-            _empresaId, [new HorarioFuncionamento(9, new TimeOnly(8, 0), new TimeOnly(22, 0))], null, null));
+            _empresaId, [new HorarioFuncionamento(9, new TimeOnly(8, 0), new TimeOnly(22, 0))], null));
 
         await act.Should().ThrowAsync<UseCaseValidationException>();
         _uow.CommitCount.Should().Be(0);
     }
 
     [Fact]
-    public async Task Atualizar_RegistroExistente_AtualizaHorariosEMensagens()
+    public async Task Atualizar_RegistroExistente_AtualizaHorariosEMensagemDeLojaFechada()
     {
         var existente = ExpedienteLoja.CriarPadrao(_empresaId);
         _repo.GetByEmpresaIdAsync(_empresaId, Arg.Any<CancellationToken>()).Returns(existente);
@@ -163,11 +163,10 @@ public class ExpedienteLojaUseCasesTests
         var resultado = await useCase.ExecuteAsync(new AtualizarExpedienteLojaCommand(
             _empresaId,
             [new HorarioFuncionamento(1, new TimeOnly(11, 0), new TimeOnly(15, 0))],
-            "Fechado. Abrimos {abre}.",
-            null));
+            "Hoje não abrimos."));
 
         resultado.Horarios.Should().ContainSingle().Which.DiaDaSemana.Should().Be(1);
-        resultado.MensagemForaDoHorario.Should().Be("Fechado. Abrimos {abre}.");
+        resultado.MensagemLojaFechada.Should().Be("Hoje não abrimos.");
         resultado.EstaAberta.Should().BeTrue("segunda 12:00 cai no turno das 11 às 15");
         await _repo.Received(1).UpdateAsync(existente, Arg.Any<CancellationToken>());
     }

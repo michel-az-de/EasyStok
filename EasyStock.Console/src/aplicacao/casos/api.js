@@ -13,11 +13,11 @@ export const casosApi = {
   [acao.VINCULO_CLIENTE_DA_API]: (estado, { id, vinculo }) => mapear(estado, id, c => aplicarVinculoConfirmado(c, vinculo)),
   [acao.CONFIRMAR_RESPONSAVEL_API]: (estado, { id, situacao, confirmadaEm }) => ({
     ...mapear(estado, id, (c) => ({ ...c, ...situacao, ...(confirmadaEm != null ? { confirmadaEm } : null) })),
-    automaticoPausado: { ...estado.automaticoPausado, [id]: situacao.pausaApi ?? false },
+    assumidas: { ...estado.assumidas, [id]: situacao.pausaApi ?? false },
   }),
   [acao.CONFIRMAR_REABERTURA_API]: (estado, { id, situacao, confirmadaEm }) => ({
     ...mapear(estado, id, (c) => ({ ...c, ...situacao, ...(confirmadaEm != null ? { confirmadaEm } : null) })),
-    automaticoPausado: { ...estado.automaticoPausado, [id]: situacao.pausaApi ?? false },
+    assumidas: { ...estado.assumidas, [id]: situacao.pausaApi ?? false },
   }),
   // `lidaEm`: id da conversa -> instante em que saiu a leitura do resumo dela (console-08).
   [acao.SINCRONIZAR_CONVERSAS]: (estado, { conversas, semMensagens, lidaEm }) => {
@@ -43,7 +43,7 @@ export const casosApi = {
     const selecionadaId = aindaExiste || esperando ? estado.selecionadaId : null
     const selecaoPendente = esperando ? { id: pendente.id, voltas: pendente.voltas + 1 } : null
     const pausas = Object.fromEntries(mescladas.map((c) => [c.id, c.pausaApi ?? false]))
-    const automaticoPausado = mesmoConteudo(estado.automaticoPausado, pausas) ? estado.automaticoPausado : pausas
+    const assumidas = mesmoConteudo(estado.assumidas, pausas) ? estado.assumidas : pausas
     // O aviso de ação recusada fica até a dona fechar (F06): o ciclo de 5 s não o apaga.
     const emDia = estado.sincronizacao?.estado === 'ok' && estado.sincronizacao.mensagem == null
     const sincronizacao = emDia ? estado.sincronizacao : {
@@ -53,8 +53,8 @@ export const casosApi = {
     // #1565: volta sem novidade devolve o mesmo estado; o Provider não recalcula nem a tela re-renderiza.
     if (mescladas === estado.conversas && selecionadaId === estado.selecionadaId && selecaoPendente === (estado.selecaoPendente ?? null)
       && selecaoRetida === (estado.selecaoRetida ?? null)
-      && automaticoPausado === estado.automaticoPausado && sincronizacao === estado.sincronizacao) return estado
-    return { ...estado, conversas: mescladas, selecionadaId, selecaoPendente, selecaoRetida, automaticoPausado, sincronizacao }
+      && assumidas === estado.assumidas && sincronizacao === estado.sincronizacao) return estado
+    return { ...estado, conversas: mescladas, selecionadaId, selecaoPendente, selecaoRetida, assumidas, sincronizacao }
   },
 
   [acao.ABRIR_JANELA_DO_PEDIDO]: (estado, { janela }) => ({ ...estado, janelaDoPedido: janela }),
@@ -72,7 +72,7 @@ export const casosApi = {
       nome: nome || c.nome,
       // #1474: o bloqueio do cadastro vem do dossiê; sem o campo, fica o que estava.
       bloqueio: bloqueio === undefined ? c.bloqueio : bloqueio,
-      // O endereço que o automático captou numa conversa só some daquela; a outra mantém o dela.
+      // O endereço captado numa conversa só some daquela; a outra mantém o dela.
       cliente: { ...c.cliente, ...cliente, enderecoCapturado: c.id === id ? null : (c.cliente?.enderecoCapturado ?? null), daApi: true },
     })),
   }),
@@ -180,11 +180,11 @@ export const casosApi = {
     mapear(estado, id, (c) => ({ ...c, pedido: pedidoMesclado(c.pedido, pedido) })),
 
   // A API é a verdade do expediente: horário e controle manual substituem o local.
-  [acao.SINCRONIZAR_EXPEDIENTE]: (estado, { funcionamento, lojaAberta, mensagemForaDoHorario, mensagemLojaFechada }) => ({
+  [acao.SINCRONIZAR_EXPEDIENTE]: (estado, { funcionamento, lojaAberta, mensagemLojaFechada }) => ({
     ...estado,
     funcionamento,
     lojaAberta,
-    expediente: { carregado: true, mensagemForaDoHorario, mensagemLojaFechada },
+    expediente: { carregado: true, mensagemLojaFechada },
   }),
 
   // #1441: modo API. A lista lida do EasyStok substitui a da demonstração inteira.
@@ -192,11 +192,6 @@ export const casosApi = {
     ...estado,
     catalogo: { ...estado.catalogo, respostasProntas: respostas },
   }),
-
-  [acao.REGRAS_DA_API]: (estado, { regras }) => ({ ...estado, regras, cargaDasRegras: { estado: 'ok', mensagem: null } }),
-
-  // #1474: a lista que não veio fica como erro, não como "carregando" para sempre.
-  [acao.REGRAS_FALHARAM]: (estado, { mensagem }) => ({ ...estado, cargaDasRegras: { estado: 'erro', mensagem } }),
 
   // #1241 (modo API): o EasyStok já aplicou os passos e não avisa o cliente retroativo, então
   // nada entra na conversa. O pedido novo chega pela releitura; aqui só fecha a pendência.

@@ -1,6 +1,5 @@
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Pedidos;
-using EasyStock.Application.UseCases.Atendimento.Comanda;
 using EasyStock.Application.UseCases.FeatureFlags;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Entities.Pagamentos;
@@ -284,7 +283,6 @@ public class TrocarFormaPagamentoPixDiretoTests
         var valorDoPix = encomenda ? PlanoPagamentoEncomenda.Sinal(total) : total;
         nova.PixCopiaCola.Should().Be(BrCodePix.Estatico(Recebedor(), valorDoPix, BrCodePix.TxidDoPedido(f.Pedido.Id)));
         r.Provedor.Should().Be(CobrancaPedido.ProvedorPixDireto);
-        r.TextoPix.Should().Contain(nova.PixCopiaCola).And.Contain("Casa de Doces");
     }
 
     [Fact]
@@ -297,7 +295,6 @@ public class TrocarFormaPagamentoPixDiretoTests
 
         r.Reutilizada.Should().BeTrue();
         f.Cobrancas.Should().ContainSingle();
-        r.TextoPix.Should().Contain(f.Cobrancas.Single().PixCopiaCola);
     }
 
     [Fact]
@@ -312,15 +309,5 @@ public class TrocarFormaPagamentoPixDiretoTests
         erro.Which.Codigo.Should().Be(CobrancaPedidoConflitoException.FormaPixDireto);
         erro.Which.Message.Should().Contain("Pix na chave da loja").And.NotContain("na entrega").And.NotContain(ChaveFicticia);
         f.Cobrancas.Should().ContainSingle(c => c.Status == StatusCobrancaPedido.Pendente);
-    }
-
-    [Fact]
-    public void TextoDaAlteracao_ComPixDireto_MandaOCopiaECola()
-    {
-        var resposta = new EnvioComandaCliente(Guid.NewGuid(), "aguardando_pagamento", 35m, 35m);
-
-        var texto = ConfirmarAlteracaoComandaUseCase.Texto(resposta, textoPix: "Pagamento de R$ 35,00 pelo Pix. 000201NOVO");
-
-        texto.Should().Contain("000201NOVO").And.Contain("anterior não vale mais").And.NotContain("Combine o pagamento");
     }
 }

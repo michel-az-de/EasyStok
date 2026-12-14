@@ -3,7 +3,6 @@ using EasyStock.Application.Ports.Output.Storage;
 using EasyStock.Application.UseCases.Atendimento.Email;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Atendimento;
-using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
@@ -23,7 +22,6 @@ using EasyStock.Infra.Postgre.Repositories;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -219,7 +217,7 @@ public class CorridasAtendimentoIntegrationTests(PostgreSqlDatabaseFixture fixtu
     // ---------- montagem ----------
 
     private static GerenciarConversaAtendimentoUseCase Gerenciar(EasyStockDbContext db) =>
-        new(new ConversaRepository(db), db, Substitute.For<IPublicadorEventoIntegracao>());
+        new(new ConversaRepository(db), db);
 
     private static ReenviarMensagemUseCase Reenviar(EasyStockDbContext db, ICanalMensageria canal)
     {
@@ -242,15 +240,13 @@ public class CorridasAtendimentoIntegrationTests(PostgreSqlDatabaseFixture fixtu
         canal.Canal.Returns(CanalConversa.WhatsApp);
         return new ProcessarEventoWhatsAppUseCase(
             empresas, flags, Substitute.For<IConfiguracaoAtendimentoRepository>(), conversas,
-            new WebhookRecebidoRepository(db), Substitute.For<IWhatsAppCloudClient>(), Substitute.For<IQueueService>(),
+            new WebhookRecebidoRepository(db), Substitute.For<IQueueService>(),
             Substitute.For<IOperacaoEventPublisher>(), Substitute.For<ITenantContextAccessor>(), db,
             new IdentificarClientePorTelefoneUseCase(Substitute.For<IClienteRepository>(),
                 Substitute.For<IClienteStorefrontRepository>(), Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.IVinculoClienteConversaRepository>(), NullLogger<IdentificarClientePorTelefoneUseCase>.Instance),
-            new SaudacaoAtendimento(Substitute.For<IStorefrontRepository>(), new ConfigurationBuilder().Build()),
-            new RoteadorAcoesBotao([], NullLogger<RoteadorAcoesBotao>.Instance),
             new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), conversas, new ResolvedorCanal([canal]),
                 db, NullLogger<OptOutPorPalavra>.Instance),
-            Substitute.For<IEscaladorConversa>(), Substitute.For<IExpedienteLojaRepository>(), TimeProvider.System,
+            Substitute.For<IEscaladorConversa>(), TimeProvider.System,
             NullLogger<ProcessarEventoWhatsAppUseCase>.Instance);
     }
 

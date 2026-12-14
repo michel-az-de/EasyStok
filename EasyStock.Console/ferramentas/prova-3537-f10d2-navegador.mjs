@@ -44,7 +44,7 @@ async function abrir(largura, altura) {
     if (sessionStorage.getItem('easystok.sessao')) return
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'fixture-controlada', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa', nome: 'Loja do fecho' }, usuario: { id: 'tatiana', nome: 'Atendente de teste' } }))
   })
-  const conversa = () => ({ id: 'conv-cli-0', contatoNome: ANA.nome, contatoIdExterno: ANA.telefone.slice(1), clienteId: ANA.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemPreview: '', precisaDeVoce: false })
+  const conversa = () => ({ id: 'conv-cli-0', contatoNome: ANA.nome, contatoIdExterno: ANA.telefone.slice(1), clienteId: ANA.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Assumida', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemPreview: '', precisaDeVoce: false })
   const mock = { escritas: [], corpos: [] }
   let aberta = false, gerado = false
   await contexto.route('**/api/**', async (route) => {

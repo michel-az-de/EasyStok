@@ -4,7 +4,6 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Domain.Sales;
-using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.Services.Atendimento;
 
@@ -59,30 +58,6 @@ public sealed class AvisoEquipeNoAparelho(
 
         await EnfileirarAsync(TipoEventoNotificacao.PedidoPagoNoBalcao, empresaId, alvo.Referencia, pedidoId, TagPagamento,
             alvo.Nome, "pago", null, ct);
-    }
-
-    /// <summary>
-    /// #2004: a automática de pagamento confirmado não teve resposta do canal e pode não ter chegado ao cliente. Sino da
-    /// equipe (audiência <c>gestores</c>) com o primeiro nome e a referência do pedido, uma vez por pedido.
-    /// </summary>
-    public async Task PagamentoSemAvisoAoClienteAsync(Guid empresaId, Guid pedidoId, CancellationToken ct)
-    {
-        tenantContext.SetCurrentTenant(empresaId);
-        var pedido = await pedidos.GetByIdAsync(empresaId, pedidoId);
-        if (pedido is null || pedido.EmpresaId != empresaId)
-        {
-            logger.LogWarning("Aviso de pagamento sem confirmação ao cliente sem pedido: pedidoId={PedidoId}", pedidoId);
-            return;
-        }
-
-        var chave = $"pagamento-sem-aviso:{pedido.Id:N}";
-        var payload = JsonSerializer.Serialize(new Dictionary<string, string>
-        {
-            ["nome"] = NomesDeContato.PrimeiroNome(pedido.ClienteNome, NomeSemContato),
-            ["referencia"] = CodigoCurto.De(pedido.Id),
-            [NotificadorService.ChaveIdempotenciaPayload] = chave,
-        });
-        await notificador.EnfileirarEventoAsync(TipoEventoNotificacao.PagamentoSemAvisoAoCliente, empresaId, payload, pedido.Id, ct, chave);
     }
 
     public async Task EtapaDoPedidoAsync(Guid empresaId, Guid pedidoId, string statusNovo, CancellationToken ct)

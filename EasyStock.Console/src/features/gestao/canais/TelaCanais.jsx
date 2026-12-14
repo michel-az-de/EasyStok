@@ -17,7 +17,7 @@ const LIGADAS = [
   { href: hashDoModulo('atendimento'), icone: 'conversa', titulo: 'Conversas', detalhe: 'As conversas do WhatsApp chegam aqui' },
   {
     href: hashDoModulo('atendimento', 'horarios'), icone: 'relogio',
-    titulo: 'Horários e mensagens', detalhe: 'O que o cliente recebe com a loja fechada',
+    titulo: 'Horários e mensagens', detalhe: 'Horário da loja e imagem do pedido',
   },
   { href: hashDoModulo('financeiro'), icone: 'dollar-sign', titulo: 'Caixa do dia', detalhe: 'Pagamentos dos pedidos fechados na conversa' },
 ]

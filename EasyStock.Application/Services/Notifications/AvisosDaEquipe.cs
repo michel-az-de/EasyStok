@@ -15,8 +15,7 @@ namespace EasyStock.Application.Services.Notifications;
 public sealed record AvisoDaEquipe(string Chave, string Nome, TipoEventoNotificacao Tipo, string RotinaCodigo, string TemplateCodigo);
 
 /// <summary>
-/// Catálogo dos avisos da equipe (#2211). Uma fonte só para o seed, a tela de configuração, a audiência e a proteção
-/// contra laço do agente. Aviso novo entra aqui, no enum e no seed; o motor não muda.
+/// Catálogo dos avisos da equipe (#2211). Uma fonte só para o seed, a tela de configuração, a audiência e a proteção contra laço de aviso. Aviso novo entra aqui, no enum e no seed; o motor não muda.
 /// </summary>
 public static class AvisosDaEquipe
 {

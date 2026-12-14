@@ -90,13 +90,6 @@ namespace EasyStock.Infra.Postgre.Repositories
             return (pedidos, total);
         }
 
-        public async Task<IEnumerable<Pedido>> ListByClienteAsync(Guid empresaId, Guid clienteId, int max = 50) =>
-            await db.Pedidos.AsNoTracking()
-                .Where(p => p.EmpresaId == empresaId && p.ClienteId == clienteId)
-                .OrderByDescending(p => p.CriadoEm)
-                .Take(max)
-                .ToListAsync();
-
         public Task AddAsync(Pedido pedido) { db.Pedidos.Add(pedido); return Task.CompletedTask; }
         public Task UpdateAsync(Pedido pedido) { db.Pedidos.Update(pedido); return Task.CompletedTask; }
 

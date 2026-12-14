@@ -58,12 +58,11 @@ public class CobrancaPedidoPixDiretoTests
     }
 
     [Fact]
-    public void Nunca_vence_nem_entra_no_aviso_de_vencimento()
+    public void Nunca_vence()
     {
         var c = PixDireto();
 
         c.Venceu(Agora.AddYears(1)).Should().BeFalse();
-        c.VenceEmBreve(Agora.AddYears(1), TimeSpan.FromDays(400)).Should().BeFalse();
     }
 
     [Fact]

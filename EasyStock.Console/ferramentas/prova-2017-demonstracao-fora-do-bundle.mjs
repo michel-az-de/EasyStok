@@ -29,20 +29,20 @@ const rel = (arquivo) => relative(src, arquivo).replaceAll('\\', '/')
 const SO_DA_DEMONSTRACAO = [
   'aplicacao/acoes/anexos.js', 'aplicacao/acoes/areaEntrega.js', 'aplicacao/acoes/caixa.js', 'aplicacao/acoes/cardapio.js',
   'aplicacao/acoes/cardapioLink.js', 'aplicacao/acoes/cliente.js', 'aplicacao/acoes/cobranca.js',
-  'aplicacao/acoes/demonstracao.js', 'aplicacao/acoes/encerramento.js', 'aplicacao/acoes/fidelidade.js',
+  'aplicacao/acoes/demonstracao.js', 'aplicacao/acoes/encerramento.js', 'aplicacao/acoes/entregas.js', 'aplicacao/acoes/fidelidade.js',
   'aplicacao/acoes/funcionamento.js', 'aplicacao/acoes/integracoes.js', 'aplicacao/acoes/janelas.js',
-  'aplicacao/acoes/lote.js', 'aplicacao/acoes/producao.js', 'aplicacao/acoes/respostas.js', 'aplicacao/acoes/simulacao.js',
+  'aplicacao/acoes/lote.js', 'aplicacao/acoes/producao.js', 'aplicacao/acoes/respostas.js', 
   'aplicacao/casos/anexos.js', 'aplicacao/casos/areaEntrega.js', 'aplicacao/casos/atendimentoLocal.js',
   'aplicacao/casos/caixa.js', 'aplicacao/casos/cardapio.js', 'aplicacao/casos/cardapioLink.js', 'aplicacao/casos/cliente.js',
   'aplicacao/casos/cobranca.js', 'aplicacao/casos/encerramento.js', 'aplicacao/casos/entregas.js',
   'aplicacao/casos/esteira.js', 'aplicacao/casos/fidelidade.js', 'aplicacao/casos/integracoes.js',
   'aplicacao/casos/janelas.js', 'aplicacao/casos/lote.js', 'aplicacao/casos/pagamentoPix.js', 'aplicacao/casos/producao.js',
-  'aplicacao/casos/respostas.js', 'aplicacao/casos/simulacao.js',
-  'aplicacao/useDigitacaoAutomatica.js', 'aplicacao/useEspelhoCardapioLink.js', 'aplicacao/useEspelhoDeCozinha.js',
-  'aplicacao/useEspelhoDeEntregas.js', 'aplicacao/useReacaoClienteSimulado.js',
+  'aplicacao/casos/respostas.js', 
+  'aplicacao/useEspelhoCardapioLink.js', 'aplicacao/useEspelhoDeCozinha.js',
+  'aplicacao/useEspelhoDeEntregas.js', 
   'componentes/EscolhaDeProvedorEntrega.jsx',
   'demonstracao/casos.js', 'demonstracao/conversas.js', 'demonstracao/dados.js', 'demonstracao/telas.js',
-  'dominio/alcance.js', 'dominio/clienteSimulado.js', 'dominio/corrida.js', 'dominio/resumoDoDia.js', 'dominio/simulacoes.js',
+  'dominio/alcance.js', 'dominio/corrida.js', 'dominio/resumoDoDia.js', 
   'features/cardapio-link/TelaCardapioLink.jsx',
   'features/cozinha/CartaoCozinha.jsx', 'features/cozinha/ConteudoCozinha.jsx', 'features/cozinha/TelaCozinha.jsx',
   'features/entregas/CartaoEntrega.jsx', 'features/entregas/ConteudoEntregas.jsx', 'features/entregas/GavetaEntregas.jsx',
@@ -51,11 +51,11 @@ const SO_DA_DEMONSTRACAO = [
   'features/gestao/caixa/AbaCaixa.jsx', 'features/gestao/caixa/ModalVendaAvulsa.jsx',
   'features/gestao/fidelidade/AbaFidelidade.jsx', 'features/gestao/integracoes/AbaIntegracoes.jsx',
   'features/gestao/janelas/AbaJanelas.jsx', 'features/gestao/producao/AbaProducao.jsx',
-  'features/simulacoes/PainelSimulacoes.jsx', 'features/simulacoes/useRoteiro.js',
+  
   'infra/atendimentosAntigos.js', 'infra/avaliacaoSemente.js', 'infra/canalEntreJanelas.js', 'infra/conversasSemente.js',
   'infra/entregadoresSemente.js', 'infra/fidelidadeSemente.js',
   'infra/historicoPedidos.js', 'infra/massaClientesGerados.js', 'infra/massaConversas.js', 'infra/provedoresDeEntrega.js',
-  'infra/roteirosSimulacao.js',
+  
 ]
 // `infra/api/caixaEmailApi.js` fica de fora: ninguém o alcança (nem a demonstração) e só a prova 1432 o usa.
 
@@ -65,7 +65,6 @@ const TEXTOS_DA_DEMONSTRACAO = [
   'cdb-estado-v1', // infra/canalEntreJanelas.js
   'Cadastro rápido salvo pela dona.', // aplicacao/casos/cliente.js
   'Gratinada no forno', // infra/historicoPedidos.js
-  'Chegou tudo errado dessa vez', // infra/roteirosSimulacao.js
   'apto 71, Vila Madalena', // dados/massa-conversas.json e infra/conversasSemente.js
 ]
 
@@ -111,7 +110,7 @@ if (process.argv.includes('--demonstracao-ligada')) {
   for (const chave of Object.keys(casosDaDemonstracao)) assert.equal(CASOS_COMPOSTOS[chave], casosDaDemonstracao[chave], chave)
   const argumentos = {
     despachar: () => {}, agoraRef: { current: 1 }, estadoRef: { current: { conversas: [], catalogo: {} } }, pendentes: { current: [] },
-    consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {},
+    pedirNotificacaoDoNavegador: async () => {},
   }
   const acoes = criarAcoes(argumentos)
   for (const chave of [...Object.keys(criarAcoesLocais(argumentos)), ...Object.keys(criarAcoesDaDemonstracao(argumentos))]) {
@@ -119,8 +118,6 @@ if (process.argv.includes('--demonstracao-ligada')) {
   }
   const conversas = carregarConversas()
   assert.ok(conversas.length >= 30, `a massa da demonstração carrega (${conversas.length} conversas)`)
-  assert.equal(typeof demonstracao.useReacaoClienteSimulado, 'function')
-  assert.equal(typeof demonstracao.useDigitacaoAutomatica, 'function')
   assert.equal(typeof demonstracao.conectarPrincipal, 'function')
   assert.deepEqual(demonstracao.carregarHistorico('c1').length > 0, true, 'o histórico da massa chega pela porta')
   console.log(`demonstração ligada: ${Object.keys(CASOS_COMPOSTOS).length} casos, ${Object.keys(acoes).length} ações, ${conversas.length} conversas`)
@@ -260,7 +257,7 @@ await confere('toda ação que o código do modo API despacha tem caso no reduce
   const constantes = Object.keys(acao)
   const despachantes = [
     'aplicacao/acoesApi.js', 'aplicacao/AtendimentoProvider.jsx', 'aplicacao/useSincronizacaoApi.js',
-    'aplicacao/cicloDeSincronizacao.js', 'aplicacao/comandasDaVisita.js', 'aplicacao/useLembretesApi.js',
+    'aplicacao/cicloDeSincronizacao.js', 'aplicacao/comandasDaVisita.js', 
     'aplicacao/criarAcoes.js', 'aplicacao/acoes/locais.js',
     ...readdirSync(join(src, 'aplicacao/api')).map((nome) => `aplicacao/api/${nome}`),
   ]
@@ -279,7 +276,7 @@ await confere('toda ação que o código do modo API despacha tem caso no reduce
 await confere('o modo API tem as mesmas ações com e sem a demonstração, e cada ação só da demonstração é trocada', () => {
   const argumentos = {
     despachar: () => {}, agoraRef: { current: 1 }, estadoRef: { current: { conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } } },
-    pendentes: { current: [] }, consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {},
+    pendentes: { current: [] }, pedirNotificacaoDoNavegador: async () => {},
   }
   const contexto = { despachar: () => {}, agoraRef: { current: 1 }, estadoRef: argumentos.estadoRef }
   const soApi = criarAcoes(argumentos)

@@ -551,8 +551,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
         var db = finalScope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
         (await db.Pedidos.CountAsync()).Should().Be(1);
         (await db.Set<PedidoPagamento>().CountAsync()).Should().Be(2);
-        (await db.NotifEventos.AsNoTracking().ToListAsync()).Count(e => e.PayloadJson.Contains("pagamento:") && e.PayloadJson.Contains("100002"))
-            .Should().Be(1, "pagamento complementar tem marco próprio e seu replay não enfileira outro aviso");
 
         async Task Etapa(string status)
         {
@@ -675,14 +673,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
             var operacao = await db.Set<PedidoEstornoOnline>().SingleAsync();
             operacaoId = operacao.Id;
             operacao.Situacao.Should().Be(PedidoEstornoOnline.Pendente);
-            var avisos = await db.NotifEventos.Where(e => e.RefEntidadeId == envio.PedidoId)
-                .Select(e => e.PayloadJson).ToListAsync();
-            var payload = avisos.Single(p => p.Contains($"comanda:{estado.LinkId:N}:estorno_pendente"));
-            using var aviso = JsonDocument.Parse(payload);
-            aviso.RootElement.GetProperty("mensagem").GetString().Should()
-                .Contain("Seu pedido foi atualizado. Total: R$ 15,00.")
-                .And.Contain("Solicitamos a devolução de R$ 20,00 pelo Mercado Pago. Aguarde a confirmação.")
-                .And.NotContain("foi devolvido");
             operacao.EstornoExternoId.Should().BeNull();
             operacao.MovimentoCaixaId.Should().BeNull();
             operacao.Detalhe.Should().Contain("sem confirmação válida");

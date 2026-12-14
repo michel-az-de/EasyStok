@@ -58,7 +58,7 @@ function navegarAbas(evento, itens, indice, escolher, botoes, vertical = false) 
 // PainelDeAjuste. Trocar uma aba aqui mantém a conversa e o pedido montados.
 // #2832: no modo API o início abre no painel "Agora" (Turno de hoje); "Todas as telas" é o índice de antes.
 // `renderizarEnviarCardapio` vem do App: o modal de enviar o cardápio é da feature do atendimento.
-export function ModalGestao({ aoFechar, abaInicial = null, aoTrocarAba = null, focoInicial = null, janelasApi = null, avisosApi = null, renderizarEditorCardapio, horariosAtendimento, abasDaDemonstracao = null, renderizarEnviarCardapio = null }) {
+export function ModalGestao({ aoFechar, abaInicial = null, aoTrocarAba = null, janelasApi = null, avisosApi = null, renderizarEditorCardapio, horariosAtendimento, abasDaDemonstracao = null, renderizarEnviarCardapio = null }) {
   const { fonteApi } = useAtendimento()
   const { permite, acoes } = useAcessoModulos()
   const areas = useMemo(() => MODULOS
@@ -245,7 +245,7 @@ export function ModalGestao({ aoFechar, abaInicial = null, aoTrocarAba = null, f
               className={css.painelGestao}
               onClickCapture={seguirLink}
             >
-              <PainelDeAjuste aba={tela.aba} focoInicial={focoInicial} janelasApi={janelasApi} aoAbrirAba={abrirAba} aoAbrirConversa={aoFechar} renderizarEditorCardapio={renderizarEditorCardapio} horariosAtendimento={horariosAtendimento} abasDaDemonstracao={abasDaDemonstracao} />
+              <PainelDeAjuste aba={tela.aba} janelasApi={janelasApi} aoAbrirAba={abrirAba} aoAbrirConversa={aoFechar} renderizarEditorCardapio={renderizarEditorCardapio} horariosAtendimento={horariosAtendimento} abasDaDemonstracao={abasDaDemonstracao} />
             </div>
           </section>
         </div>
@@ -286,15 +286,15 @@ function AbaNaoLigada({ texto, saida = null }) {
 // da S45 (o mesmo de Entregas › Janelas e frete), no lugar da aba de demonstração.
 // `abasDaDemonstracao` (#2017): as abas que só a demonstração tem (caixa, janelas, integrações, produção e
 // fidelidade com dados do navegador). O App as entrega; no build de produção não existem.
-export function PainelDeAjuste({ aba, focoInicial = null, janelasApi = null, aoAbrirAba = null, aoAbrirConversa = null, renderizarEditorCardapio, horariosAtendimento, abasDaDemonstracao = null }) {
+export function PainelDeAjuste({ aba, janelasApi = null, aoAbrirAba = null, aoAbrirConversa = null, renderizarEditorCardapio, horariosAtendimento, abasDaDemonstracao = null }) {
   const { fonteApi } = useAtendimento()
   const { AbaCaixa, AbaFidelidade, AbaIntegracoes, AbaJanelas, AbaProducao } = abasDaDemonstracao ?? {}
   const painelDaAba = useMemo(() => ({
     atendimento: <AbaAtendimento horariosAtendimento={horariosAtendimento} />,
     // #2096: avisos da operação para a dona e o gerente (só modo API).
     avisos: <AbaAvisos />,
-    // #1441: respostas prontas e automáticas, fora do caminho do atendimento.
-    respostas: <AbaRespostas focoInicial={focoInicial} />,
+    // #1441: respostas prontas, fora do caminho do atendimento.
+    respostas: <AbaRespostas />,
     producao: AbaProducao && <AbaProducao />,
     // #1443: no modo API o caixa é o do EasyStok; a demonstração segue com a massa local.
     caixa: fonteApi ? <AbaCaixaApi /> : AbaCaixa && <AbaCaixa />,
@@ -329,10 +329,10 @@ export function PainelDeAjuste({ aba, focoInicial = null, janelasApi = null, aoA
     planejamento: <AbaPlanejamentoApi aoAbrirAba={aoAbrirAba} />,
     // M2.6 (#1511): controle de perdas (só modo API).
     perdas: <AbaPerdasApi />,
-  }), [fonteApi, focoInicial, janelasApi, aoAbrirAba, renderizarEditorCardapio, horariosAtendimento, AbaCaixa, AbaFidelidade, AbaIntegracoes, AbaJanelas, AbaProducao])
+  }), [fonteApi, janelasApi, aoAbrirAba, renderizarEditorCardapio, horariosAtendimento, AbaCaixa, AbaFidelidade, AbaIntegracoes, AbaJanelas, AbaProducao])
   if (fonteApi && aba?.startsWith('financeiro-')) return <PainelFinanceiro key={aba} tela={aba.slice('financeiro-'.length)} />
   if (fonteApi && aba === 'cadastros-pedidos') return <PainelPedidos key={aba} aoAbrirConversa={aoAbrirConversa} />
-  if (fonteApi && aba?.startsWith('cadastros-')) return <PainelCadastros key={aba} tela={aba.slice('cadastros-'.length)} respostas={<AbaRespostas comAutomaticas={false} />} impressao={<AbaImpressao />} aoAbrirConversa={aoAbrirConversa} />
+  if (fonteApi && aba?.startsWith('cadastros-')) return <PainelCadastros key={aba} tela={aba.slice('cadastros-'.length)} respostas={<AbaRespostas />} impressao={<AbaImpressao />} aoAbrirConversa={aoAbrirConversa} />
   const painel = painelDaAba[aba] ?? null
   if (fonteApi && AINDA_NAO_LIGADO[aba]) return <AbaNaoLigada {...AINDA_NAO_LIGADO[aba]} />
   // #2362: as telas de configuração da Produção mostram no topo o que falta configurar, nas duas casas (rota e Gestão).

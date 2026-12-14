@@ -29,7 +29,7 @@ public class CodeQlCsrfFilterTests
 
     /// <summary>Leitura ou escrita de cookie.</summary>
     private static readonly Regex UsoDeCookieRegex = new(
-        @"\.Cookies\b|""ClienteSession""", RegexOptions.Compiled);
+        @"\.Cookies\b|""ClienteSession""|\bSessaoClienteDoSite\s+\w+", RegexOptions.Compiled);
 
     /// <summary>
     /// Infra do esquema de sessao por cookie. Nao tem action POST, entao a regra do CodeQL nao

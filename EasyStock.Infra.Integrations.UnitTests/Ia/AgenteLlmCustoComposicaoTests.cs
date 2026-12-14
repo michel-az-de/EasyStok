@@ -14,9 +14,9 @@ using NSubstitute;
 namespace EasyStock.Infra.Integrations.UnitTests.Ia;
 
 /// <summary>
-/// #3365 (D2 da revisão #3271): o custo do turno nasce no registro da chamada, com a tabela <c>Anthropic:Precos</c>. O guard
-/// de arquitetura vê o construtor, mas não a fiação: com o decorador ausente ou a tabela não ligada à configuração o custo
-/// do turno ficaria nulo em silêncio. Aqui a composição de produção (Application + AgenteLlm) devolve a resposta com custo.
+/// #3365 (D2 da revisão #3271): o custo nasce no registro da chamada, com a tabela <c>Anthropic:Precos</c>. O guard de
+/// arquitetura vê o construtor, mas não a fiação: com o decorador ausente ou a tabela não ligada à configuração a linha
+/// sairia sem custo em silêncio. Aqui a composição de produção (Application + AgenteLlm) grava a linha com custo.
 /// </summary>
 public class AgenteLlmCustoComposicaoTests
 {
@@ -56,28 +56,29 @@ public class AgenteLlmCustoComposicaoTests
         { EmpresaId = Guid.NewGuid(), Finalidade = FinalidadeIa.Atendimento };
 
     [Fact]
-    public async Task ComRegistroEPrecosNaConfiguracaoARespostaSaiComOMesmoCustoDaLinha()
+    public async Task ComRegistroEPrecosNaConfiguracaoALinhaSaiComCusto()
     {
         var gravadas = new List<ChamadaIa>();
         var registro = Substitute.For<IRegistroChamadaIa>();
         registro.RegistrarAsync(Arg.Do<ChamadaIa>(gravadas.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         await using var provider = Provedor(Precos(), registro);
 
-        var resposta = await provider.GetRequiredService<IAgenteLlmClient>().EnviarAsync(Requisicao());
+        await provider.GetRequiredService<IAgenteLlmClient>().EnviarAsync(Requisicao());
 
-        resposta.CustoUsd.Should().Be(0.00396m);
         gravadas.Should().ContainSingle().Which.CustoUsd.Should().Be(0.00396m);
     }
 
     [Fact]
-    public async Task SemTabelaDePrecosNaConfiguracaoARespostaSaiSemCustoNuncaZero()
+    public async Task SemTabelaDePrecosNaConfiguracaoALinhaSaiSemCustoNuncaZero()
     {
+        var gravadas = new List<ChamadaIa>();
         var registro = Substitute.For<IRegistroChamadaIa>();
+        registro.RegistrarAsync(Arg.Do<ChamadaIa>(gravadas.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         await using var provider = Provedor([], registro);
 
-        var resposta = await provider.GetRequiredService<IAgenteLlmClient>().EnviarAsync(Requisicao());
+        await provider.GetRequiredService<IAgenteLlmClient>().EnviarAsync(Requisicao());
 
-        resposta.CustoUsd.Should().BeNull();
+        gravadas.Should().ContainSingle().Which.CustoUsd.Should().BeNull();
     }
 
     private sealed class RespostaFixaHandler(string corpo) : HttpMessageHandler

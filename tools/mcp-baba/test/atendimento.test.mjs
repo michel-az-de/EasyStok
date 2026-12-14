@@ -19,7 +19,6 @@ test('consultas: caminhos e validacao', () => {
   assert.throws(() => consultas.mensagens({}), /obrigatorio/);
   assert.throws(() => consultas.mensagens({ conversa_id: U, antes_de: 'ontem' }), /antes_de/);
   assert.throws(() => consultas.agenda({ de: '2026-11-14' }), /obrigatoria/);
-  assert.throws(() => consultas.assistente_uso({ mes: 13 }), /mes/);
 });
 
 test('cliente: GET liberado nas rotas de leitura; escrita e dados sensiveis recusados', async () => {
@@ -28,11 +27,11 @@ test('cliente: GET liberado nas rotas de leitura; escrita e dados sensiveis recu
   await new Promise(r => s.listen(0, '127.0.0.1', r));
   try {
     const c = criarCliente({ base: `http://127.0.0.1:${s.address().port}`, env });
-    for (const f of [consultas.conversas({}), consultas.mensagens({ conversa_id: U }), consultas.assistente_turno({ conversa_id: U }), consultas.viagem({ viagem_id: U }), consultas.expediente(), consultas.assistente_historico({}), consultas.assistente_uso({})])
+    for (const f of [consultas.conversas({}), consultas.mensagens({ conversa_id: U }), consultas.viagem({ viagem_id: U }), consultas.expediente()])
       await c.get(f);
     for (const p of [`/api/atendimento/conversas/${U}/dossie`, `/api/atendimento/conversas/${U}/mensagens/${U}/midia`, `/api/atendimento/entregadores`, '/api/atendimento/avisos/equipe', '/api/atendimento/conversas/../x'])
       await assert.rejects(() => c.get(p), /nao permitido/, p);
-    for (const p of [`/api/atendimento/conversas/${U}/mensagens`, `/api/atendimento/conversas/${U}/encerrar`, '/api/atendimento/producao/receitas/x/ligar', '/api/atendimento/assistente', '/api/atendimento/producao/insumos'])
+    for (const p of [`/api/atendimento/conversas/${U}/mensagens`, `/api/atendimento/conversas/${U}/encerrar`, '/api/atendimento/producao/receitas/x/ligar', '/api/atendimento/automacoes', '/api/atendimento/producao/insumos'])
       await assert.rejects(() => c.post(p, {}), /nao permitido/, p);
   } finally { s.close(); }
   assert.ok(vistos.every(v => !v.startsWith('POST') || v.includes('/auth/login')));

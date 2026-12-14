@@ -13,7 +13,7 @@ const registro = join(saida, 'f4c-medidas.jsonl')
 rmSync(registro, { force: true })
 
 const pessoa = { id: 'cli-0', revisao: 1, nome: 'Ana Paula', telefone: '+5511999990000', email: '', ativo: true, orderCount: 0 }
-const conversa = () => ({ id: 'conv-cli-0', contatoNome: pessoa.nome, contatoIdExterno: pessoa.telefone.slice(1), clienteId: pessoa.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Automatica', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
+const conversa = () => ({ id: 'conv-cli-0', contatoNome: pessoa.nome, contatoIdExterno: pessoa.telefone.slice(1), clienteId: pessoa.id, vinculoRevisao: 1, canal: 'WhatsApp', situacao: 'Assumida', ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: null })
 const FOTO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" fill="#b4532a"/><circle cx="36" cy="36" r="22" fill="#f2c14e"/></svg>')
 const prato = (id, nome, categoria, mais = {}) => ({ id, nome, categoria, precoCentavos: 1800, estoqueAtual: 5, disponivel: true, linha: 'paraServir', ...mais })
 const porcao = (id, rotulo, preco, mais = {}) => ({ id, rotulo, preco, disponivel: true, padrao: false, ...mais })

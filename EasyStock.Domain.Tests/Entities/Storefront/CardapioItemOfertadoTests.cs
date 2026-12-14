@@ -4,7 +4,7 @@ using FluentAssertions;
 namespace EasyStock.Domain.Tests.Entities.Storefront;
 
 /// <summary>
-/// #2018 (comanda-09): "o item pode ser vendido" tinha quatro cópias (listagem, checkout, agente e aviso de interesse) com
+/// #2018 (comanda-09): "o item pode ser vendido" tinha quatro cópias (listagem, checkout e aviso de interesse) com
 /// critérios diferentes. É <see cref="CardapioItem.EstaOfertado"/>: visível, não arquivado, disponível, com ao menos uma
 /// porção à venda e fora de categoria escondida.
 /// </summary>

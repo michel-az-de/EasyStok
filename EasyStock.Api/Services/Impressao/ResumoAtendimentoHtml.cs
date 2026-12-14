@@ -23,7 +23,6 @@ public sealed record ResumoAtendimentoImpresso(
     string Faixa,
     int MensagensCliente,
     int MensagensVoce,
-    int MensagensAutomatico,
     decimal Receita,
     decimal Estorno,
     decimal FaltaReceber,
@@ -53,7 +52,7 @@ public sealed class ResumoAtendimentoHtml(IRendererTemplate renderer)
         !string.IsNullOrWhiteSpace(r.Cliente) && Cabe(r.Cliente, TextoCurto) && Cabe(r.Contato, TextoCurto) && Cabe(r.Numero, 40)
         && Cabe(r.Duracao, 40) && Cabe(r.Faixa, 40) && Cabe(r.Converteu, 40) && Cabe(r.AvaliacaoCliente, 40)
         && Cabe(r.Autoavaliacao, 40) && Cabe(r.Anotacao, TextoLongo)
-        && r.MensagensCliente >= 0 && r.MensagensVoce >= 0 && r.MensagensAutomatico >= 0
+        && r.MensagensCliente >= 0 && r.MensagensVoce >= 0
         && r.Vendas is { Count: <= MaxLinhas } && r.Vendas.All(v => v is not null && Cabe(v.Numero, 40) && Cabe(v.Itens, TextoLongo)
             && Cabe(v.Meio, 40) && Cabe(v.Situacao, 60))
         && r.Marcos is { Count: <= MaxLinhas } && r.Marcos.All(m => m is not null && Cabe(m.Hora, 10) && Cabe(m.Rotulo, TextoCurto));
@@ -103,8 +102,7 @@ public sealed class ResumoAtendimentoHtml(IRendererTemplate renderer)
         {
             ["cliente"] = r.MensagensCliente,
             ["voce"] = r.MensagensVoce,
-            ["automatico"] = r.MensagensAutomatico,
-            ["total"] = r.MensagensCliente + r.MensagensVoce + r.MensagensAutomatico,
+            ["total"] = r.MensagensCliente + r.MensagensVoce,
         },
         ["vendas"] = r.Vendas.Select(v => new Dictionary<string, object?>
         {

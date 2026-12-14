@@ -10,9 +10,8 @@ import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
 import { useNovoPedidoDoCliente } from '../../aplicacao/novoPedidoDoCliente'
 import { useGravacaoDoAjuste, useRascunhoDoAjuste } from '../../aplicacao/rascunhosDosAjustes'
 import { ehLead } from '../../dominio/conversa'
-import { enviosAutomaticos } from '../../dominio/automacao'
 import { diasEntre, quandoRelativo, resumoFinanceiro } from '../../dominio/cliente'
-import { FUSO, diaMesHora, moeda } from '../../dominio/formato'
+import { FUSO, moeda } from '../../dominio/formato'
 import { pedidoEncerrado, rotuloDoEstado, totalDaComanda } from '../../dominio/pedido'
 import { numeroParaEntregador, textoDoEntregador } from '../../dominio/despacho'
 import css from './cliente.module.css'
@@ -201,27 +200,9 @@ function AbaNotas({ conversa, ocupado, iniciarGravacao, texto, aoMudarTexto }) {
   )
 }
 
-// #1441: o que a casa mandou sozinha nesta conversa (automáticas do EasyStok, avisos do
-// pedido e o agente). A API grava cada envio como mensagem; o gatilho de cada uma e os
+// #1441: o que a casa mandou sozinha nesta conversa (avisos do
+// pedido). A API grava cada envio como mensagem; o gatilho de cada uma e os
 // disparos que não saíram (fora da janela, desligada) ainda não ficam registrados.
-const ROTULO_ORIGEM = { agente: 'Assistente', sistema: 'Assistente' }
-const horaCompleta = diaMesHora
-
-function AbaAutomaticas({ envios }) {
-  if (envios.length === 0) return <p className={css.corpoBloco}>Nada do Assistente nesta conversa.</p>
-  return (
-    <ul className={css.listaNotas}>
-      {envios.map((m) => (
-        <li key={m.id} className={css.linhaNota}>
-          <span className={css.quemNota}>
-            {ROTULO_ORIGEM[m.origemAutomatica] ?? 'Assistente'} · {horaCompleta(m.em)}{m.status === 'falhou' ? ' · não entregue' : ''}
-          </span>
-          {m.texto}
-        </li>
-      ))}
-    </ul>
-  )
-}
 
 export function ModalHistorico({ conversa, historico, agora, aoFechar, embutido = false, aoOcupar, aoMudarSujo }) {
   const id = useId()
@@ -239,7 +220,6 @@ export function ModalHistorico({ conversa, historico, agora, aoFechar, embutido 
   const { cliente } = conversa
   const lead = ehLead(conversa)
   const financeiro = resumoFinanceiro(historico)
-  const automaticas = enviosAutomaticos(conversa.mensagens)
   const aberta = comandaAberta(conversa)
 
   const conteudo = (
@@ -265,7 +245,6 @@ export function ModalHistorico({ conversa, historico, agora, aoFechar, embutido 
           { id: 'pedidos', rotulo: 'Pedidos', contador: cliente.pedidos },
           ...(fonteApi ? [] : [{ id: 'atendimentos', rotulo: 'Atendimentos', contador: (conversa.atendimentos ?? []).length }]),
           { id: 'notas', rotulo: 'Notas', contador: cliente.notas.length },
-          { id: 'automaticas', rotulo: 'Assistente', contador: automaticas.length },
         ]}
         ativa={aba}
         aoTrocar={(novaAba) => { if (!salvandoNota) setAba(novaAba) }}
@@ -280,7 +259,6 @@ export function ModalHistorico({ conversa, historico, agora, aoFechar, embutido 
           <AbaNotas conversa={conversa} ocupado={salvandoNota} iniciarGravacao={iniciarGravacao}
             texto={textoNota} aoMudarTexto={(texto) => definirNota(texto ? { texto } : null)} />
         </div>
-        {aba === 'automaticas' && <AbaAutomaticas envios={automaticas} />}
       </div>
     </>
   )

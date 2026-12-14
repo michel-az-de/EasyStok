@@ -53,7 +53,7 @@ export const precoDaLinha = (linha) => (linha.precoUnitario ?? linha.produto?.pr
 // sem ninguém ter escolhido janela nenhuma.
 export const novoPedido = (numero) => ({
   numero, estado: 'aguardando', janela: null, entregador: null, itens: [],
-  agradecimentoEnviado: false, pagamentos: [],
+  pagamentos: [],
 })
 
 // Item repetido soma quantidade em vez de virar segunda linha, MAS só quando

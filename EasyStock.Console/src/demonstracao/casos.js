@@ -16,7 +16,6 @@ import { casosLote } from '../aplicacao/casos/lote'
 import { casosPagamentoPix } from '../aplicacao/casos/pagamentoPix'
 import { casosProducao } from '../aplicacao/casos/producao'
 import { casosRespostas } from '../aplicacao/casos/respostas'
-import { casosSimulacao } from '../aplicacao/casos/simulacao'
 
 // Os casos do reducer que só a demonstração despacha: no modo API o EasyStok faz esse trabalho (cobra, anda a
 // esteira, cadastra, entrega) e a tela só mostra o que ele devolve. Os que os dois modos usam ficam em
@@ -40,5 +39,4 @@ export const casosDaDemonstracao = {
   ...casosPagamentoPix,
   ...casosProducao,
   ...casosRespostas,
-  ...casosSimulacao,
 }

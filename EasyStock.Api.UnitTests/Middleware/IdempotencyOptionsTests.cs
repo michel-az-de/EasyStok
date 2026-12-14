@@ -7,7 +7,6 @@ public class IdempotencyOptionsTests
 {
     [Theory]
     [InlineData("/api/atendimento/mensagens-programadas")]
-    [InlineData("/api/atendimento/lembretes")]
     public void Programacao_usa_a_protecao_de_retentativa(string rota)
     {
         EasyStock.Api.Hosting.PipelineExtensions.ConfigurarRotasIdempotentes(new IdempotencyOptions())

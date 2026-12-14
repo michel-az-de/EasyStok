@@ -35,10 +35,9 @@ public sealed class ClienteSessionRepository(EasyStockDbContext db) : IClienteSe
 
     public async Task<bool> ClienteELojaAtivosAsync(Guid empresaId, Guid clienteId, string slug, CancellationToken ct = default)
     {
-        // Autenticação roda antes do tenant: o bypass de RLS vale só para esta leitura, sempre presa a empresa + cliente.
-        using (db.UseRowLevelSecurityBypass())
-            return await db.Clientes.IgnoreQueryFilters().AsNoTracking()
-                .AnyAsync(c => c.Id == clienteId && c.EmpresaId == empresaId && c.Ativo && !c.Bloqueado
-                    && db.Storefronts.IgnoreQueryFilters().Any(l => l.EmpresaId == empresaId && l.Slug == slug && l.Ativo), ct);
+        // O chamador já roda com o tenant fixado (RLS vale); o filtro explícito por empresa e cliente é a segunda trava.
+        return await db.Clientes.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(c => c.Id == clienteId && c.EmpresaId == empresaId && c.Ativo && !c.Bloqueado
+                && db.Storefronts.IgnoreQueryFilters().Any(l => l.EmpresaId == empresaId && l.Slug == slug && l.Ativo), ct);
     }
 }

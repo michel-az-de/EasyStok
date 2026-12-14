@@ -48,7 +48,7 @@ const acoes = {
   descarregarRascunho: noop, enviarMidia: noop, definirRascunho: noop, devolverAutomatico: noop, selecionar: noop,
   abrirEncerramento: noop, reabrir: noop, listarAtendentes: async () => [], enviar: noop,
 }
-const estado = { selecionada: conversa, visiveis: [conversa], agora, automaticoPausado: { c1: false }, rascunho: '', escritaDeFora: 0, fonteApi: true, sincronizacao: {} }
+const estado = { selecionada: conversa, visiveis: [conversa], agora, assumidas: { c1: false }, rascunho: '', escritaDeFora: 0, fonteApi: true, sincronizacao: {} }
 const cat = { janelas: [], canais: CANAIS, respostasProntas: [], cardapio: [], linhas: [], adicionais: [] }
 const acesso = { permite: () => true, acoes: { reabrirConversa: true }, aoSair: null }
 createRoot(document.getElementById('root')).render(

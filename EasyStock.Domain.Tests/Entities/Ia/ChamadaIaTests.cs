@@ -11,7 +11,7 @@ public class ChamadaIaTests
 
     private static ChamadaIa Registrar(Guid? empresaId = null, int entrada = 100, string? modelo = "deepseek-flash") =>
         ChamadaIa.Registrar(empresaId ?? Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), modelo, FinalidadeIa.Atendimento,
-            null, entrada, 20, 5, 0, 0.0001m, 900, DesfechoChamadaIa.Ok, Agora);
+            entrada, 20, 5, 0, 0.0001m, 900, DesfechoChamadaIa.Ok, Agora);
 
     [Fact]
     public void GuardaNumerosEDesfechoEmUtc()
@@ -28,7 +28,7 @@ public class ChamadaIaTests
     {
         // S2a grava com o cliente e o .env atuais, antes de existir provedor cadastrado.
         var c = ChamadaIa.Registrar(Guid.NewGuid(), null, null, "deepseek-v4p1-flash", FinalidadeIa.Descricao,
-            null, 1, 1, 0, 0, null, 10, DesfechoChamadaIa.Erro, Agora);
+            1, 1, 0, 0, null, 10, DesfechoChamadaIa.Erro, Agora);
         c.ProvedorId.Should().BeNull();
         c.CustoUsd.Should().BeNull();
     }

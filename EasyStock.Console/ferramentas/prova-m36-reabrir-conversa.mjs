@@ -22,7 +22,7 @@ registerHooks({
 const { comApi } = await import('../src/aplicacao/acoesApi.js')
 const { reducer } = await import('../src/aplicacao/reducer.js')
 const { acaoDisponivel } = await import('../src/aplicacao/api/naoLigadas.js')
-const { precisaDeVoce } = await import('../src/dominio/automatico.js')
+const { precisaDeVoce } = await import('../src/dominio/atencao.js')
 const { origemDaPassagem } = await import('../src/dominio/passagem.js')
 const { permissaoDeEscrita } = await import('../src/dominio/janela.js')
 const { situacaoConversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
@@ -36,7 +36,7 @@ const original = {
 const resposta = (data, status = 200) => new Response(JSON.stringify({ data }), { status, headers: { 'Content-Type': 'application/json' } })
 const resumo = { id: 'c1', situacao: 'Assumida', assumidaPorUsuarioId: null, naoLidas: 0, motivoEscalada: 'Conversa reaberta para atendimento.' }
 function montar() {
-  let estado = { conversas: [structuredClone(original)], automaticoPausado: {}, sincronizacao: {} }
+  let estado = { conversas: [structuredClone(original)], assumidas: {}, sincronizacao: {} }
   const despachos = []
   const api = comApi({}, {
     despachar: (a) => { despachos.push(a); estado = reducer(estado, a) },

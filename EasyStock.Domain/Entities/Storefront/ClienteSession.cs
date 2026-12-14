@@ -42,7 +42,7 @@ public class ClienteSession
 
     /// <summary>
     /// SHA-256 hex de (UserAgent + Accept-Language) no momento da emissão.
-    /// Validado pelo middleware a cada request — divergência força re-login (anti-hijacking).
+    /// Só registro: nenhuma checagem lê este valor hoje (decisão da #3773; ver <c>SessaoClienteDoSite</c>).
     /// Pode ser null para sessões legadas ou quando UA/AL não disponíveis.
     /// </summary>
     public string? Fingerprint { get; private set; }

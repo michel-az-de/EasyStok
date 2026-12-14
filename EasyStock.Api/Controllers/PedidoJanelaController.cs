@@ -22,10 +22,10 @@ public sealed class PedidoJanelaController(TrocarJanelaPedidoUseCase useCase, IC
     public async Task<IActionResult> Trocar(Guid id, [FromBody] TrocarJanelaBody body, CancellationToken ct)
     {
         if (!TryResolveEmpresaId(currentUser, body.EmpresaId, out var empresaId, out var erro)) return erro!;
-        var resultado = await useCase.ExecuteAsync(new(empresaId, id, body.JanelaId, body.Data, body.AvisarCliente,
+        var resultado = await useCase.ExecuteAsync(new(empresaId, id, body.JanelaId, body.Data,
             currentUser.UsuarioId == Guid.Empty ? null : currentUser.UsuarioId, User.Identity?.Name), ct);
         return resultado is null ? DataNotFound("Pedido não encontrado.") : DataOk(resultado);
     }
 }
 
-public sealed record TrocarJanelaBody(Guid JanelaId, DateOnly Data, bool AvisarCliente = false, Guid? EmpresaId = null);
+public sealed record TrocarJanelaBody(Guid JanelaId, DateOnly Data, Guid? EmpresaId = null);

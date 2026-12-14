@@ -91,44 +91,6 @@ public class ClienteProvedorIaTests
         MaxTokensEnviado(handler).Should().Be(512, "o teto do modelo vale mesmo abaixo do global: o provedor recusaria um max_tokens maior");
     }
 
-    [Theory]
-    [InlineData(2048, 16384, 2048)]
-    [InlineData(32000, 16384, 32000)]
-    [InlineData(16384, 16384, 16384)]
-    public async Task NovaTentativaNuncaPassaDoMaximoDoModelo(int saidaMax, int piso, int esperado)
-    {
-        var handler = new FilaHandler((HttpStatusCode.OK, RespostaTexto));
-
-        await Criar(handler).EnviarAsync(Destino() with { SaidaMax = saidaMax }, Requisicao() with { MaxTokensMinimo = piso });
-
-        MaxTokensEnviado(handler).Should().Be(esperado,
-            "o saida_max cadastrado é o máximo que o modelo aceita: o piso da nova tentativa depois de max_tokens não o ultrapassa");
-    }
-
-    [Theory]
-    [InlineData(2048, true)]
-    [InlineData(32000, true)]
-    [InlineData(null, false)]
-    public async Task RespostaDizSeOTetoJaEraOMaximoDoModelo(int? saidaMax, bool noMaximo)
-    {
-        // #3313: com saida_max cadastrado toda chamada sai com ele, então a geração não repete depois de max_tokens; sem ele o teto sobe.
-        var handler = new FilaHandler((HttpStatusCode.OK, RespostaTexto));
-
-        var resposta = await Criar(handler).EnviarAsync(Destino() with { SaidaMax = saidaMax }, Requisicao());
-
-        resposta.TetoNoMaximo.Should().Be(noMaximo);
-    }
-
-    [Fact]
-    public async Task SemTetoDoModeloOPisoDaNovaTentativaSobeOGlobalComoAntes()
-    {
-        var handler = new FilaHandler((HttpStatusCode.OK, RespostaTexto));
-
-        await Criar(handler).EnviarAsync(Destino(), Requisicao() with { MaxTokensMinimo = 16384 });
-
-        MaxTokensEnviado(handler).Should().Be(16384, "sem saida_max cadastrado o caminho do .env segue igual (#3273)");
-    }
-
     [Fact]
     public async Task CancelamentoDeQuemChamaNaoViraFalhaDePrazoDoProvedor()
     {
@@ -179,34 +141,13 @@ public class ClienteProvedorIaTests
     }
 
     [Fact]
-    public async Task SegundoTurnoComToolResultDevolveOThinkingIntactoAntesDoToolUse()
+    public async Task RespostaComThinkingEToolUseEntregaAFerramentaPedida()
     {
-        var handler = new FilaHandler((HttpStatusCode.OK, RespostaToolUseDeepSeek), (HttpStatusCode.OK, RespostaTexto));
-        var cliente = Criar(handler);
-        var destino = Destino();
-        var pergunta = new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("cadê meu pedido?")]);
+        var resposta = await Criar(new FilaHandler((HttpStatusCode.OK, RespostaToolUseDeepSeek))).EnviarAsync(Destino(), Requisicao());
 
-        var primeira = await cliente.EnviarAsync(destino, Requisicao(pergunta));
-        primeira.StopReason.Should().Be(RespostaLlm.StopToolUse);
-        primeira.TokensCacheLido.Should().Be(40);
-        var uso = primeira.Conteudo.OfType<BlocoUsoFerramentaLlm>().Single();
-        uso.Id.Should().Be("call_00_abc123");
-
-        await cliente.EnviarAsync(destino, Requisicao(pergunta,
-            new MensagemLlm(MensagemLlm.Assistente, primeira.Conteudo),
-            new MensagemLlm(MensagemLlm.Usuario, [new BlocoResultadoFerramentaLlm(uso.Id, """{"status":"em preparo"}""")])));
-
-        using var corpo = JsonDocument.Parse(handler.Requisicoes[1].Corpo);
-        var mensagens = corpo.RootElement.GetProperty("messages");
-        var assistente = mensagens[1].GetProperty("content");
-        assistente[0].GetProperty("type").GetString().Should().Be("thinking");
-        assistente[0].GetProperty("thinking").GetString().Should().Be("Preciso consultar o pedido.");
-        assistente[0].GetProperty("signature").GetString().Should().Be("sig-ds-1");
-        assistente[1].GetProperty("type").GetString().Should().Be("tool_use");
-        assistente[1].GetProperty("id").GetString().Should().Be("call_00_abc123");
-        var resultado = mensagens[2].GetProperty("content")[0];
-        resultado.GetProperty("type").GetString().Should().Be("tool_result");
-        resultado.GetProperty("tool_use_id").GetString().Should().Be("call_00_abc123");
+        resposta.StopReason.Should().Be(RespostaLlm.StopToolUse);
+        resposta.TokensCacheLido.Should().Be(40);
+        resposta.Conteudo.OfType<BlocoUsoFerramentaLlm>().Single().Id.Should().Be("call_00_abc123");
     }
 
     [Theory]

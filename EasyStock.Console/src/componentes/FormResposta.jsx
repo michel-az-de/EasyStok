@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Botao } from './Botao'
 import { CampoArea, CampoTexto } from './Campo'
-import { SelosDeVariaveis } from './EditorDeAutomatica'
+import { SelosDeVariaveis } from './SelosDeVariaveis'
 import { algumPassaDoLimite } from './limiteDoCampo'
 import css from './formResposta.module.css'
 

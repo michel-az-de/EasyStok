@@ -91,7 +91,6 @@ public class ChamadaIaConfiguration : IEntityTypeConfiguration<ChamadaIa>
         b.Property(c => c.ModeloId).HasColumnName("modelo_id");
         b.Property(c => c.ModeloRespondido).HasColumnName("modelo_respondido").HasMaxLength(ChamadaIa.ModeloTamanhoMaximo).IsRequired();
         b.Property(c => c.Finalidade).HasColumnName("finalidade").HasConversion<int>().IsRequired();
-        b.Property(c => c.TurnoAgenteId).HasColumnName("turno_agente_id");
         b.Property(c => c.TokensEntrada).HasColumnName("tokens_entrada").IsRequired();
         b.Property(c => c.TokensSaida).HasColumnName("tokens_saida").IsRequired();
         b.Property(c => c.TokensCacheLido).HasColumnName("tokens_cache_lido").IsRequired();

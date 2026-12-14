@@ -215,7 +215,7 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
   </>}>
     {erro && <p className={css.erro} role="alert">{erro}</p>}
     {novoPedido?.erro && <p ref={novoPedido.refDoErro} tabIndex={-1} className={css.erro} role="alert">{novoPedido.erro}</p>}
-    {tela === 'clientes' && editor.conflito && <section className={css.assistente} aria-label="Conferir versão do cadastro">
+    {tela === 'clientes' && editor.conflito && <section className={css.areaIa} aria-label="Conferir versão do cadastro">
       <p>Outra edição foi salva para esta pessoa. Conferir a versão atual não grava nem descarta o que você digitou.</p>
       <Botao disabled={conferindo} onClick={carregarVersaoAtual}>{conferindo ? 'Carregando versão…' : 'Conferir versão atual'}</Botao>
       {versaoAtual && <>
@@ -237,10 +237,10 @@ export function EditorCadastro({ tela, editor, aoMudar, contexto, conversa, pode
     {/* #2849: o que só a tela que abriu sabe (no Atendimento: apontamentos, avisos, endereço da conversa). */}
     {ehFicha && complemento}
     {/* `key`: o atalho por endereço troca a pessoa sem desmontar o editor; modal, aviso e notas abertas não passam adiante. */}
-    {/* #3344: leitura, o que oferecer e o Assistente abrem a coluna; a linha da lista (editor.relacao) dá estágio e risco. */}
+    {/* #3344: leitura e o que oferecer abrem a coluna; a linha da lista (editor.relacao) dá estágio e risco. */}
     {comRelacionamento && !formularioAberto && <LeituraDoCliente key={`leitura:${id}`} cliente={dados} relacao={editor.relacao} relacionamento={relacionamento.dados} contexto={contexto} restricoes={restricoes} />}
     {comRelacionamento && <RelacionamentoCliente key={id} clienteId={id} relacionamento={relacionamento} contexto={contexto} podeEditar={podeEditar} aoGravar={aoGravarRelacionamento} aoRascunhar={aoRascunharRelacionamento} restricoes={restricoes} />}
-    {conversa && podeEditar && formularioAberto && <section className={css.assistente} aria-label="Assistência ao cadastro">
+    {conversa && podeEditar && formularioAberto && <section className={css.areaIa} aria-label="Assistência ao cadastro">
       <div className={css.barra}><strong>Conferir dados da conversa</strong><Botao icone="conversa" disabled={salvando || sugestao.carregando} onClick={sugestao.consultar}>{sugestao.carregando ? 'Consultando…' : 'Consultar com IA'}</Botao></div>
       <p>Usa até 20 mensagens recentes recebidas com texto nesta conversa para sugerir nome, telefone e e-mail.</p>
       {sugestao.erro && <p className={css.erro} role="alert">{sugestao.erro}</p>}

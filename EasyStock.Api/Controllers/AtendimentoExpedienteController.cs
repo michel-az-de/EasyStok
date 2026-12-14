@@ -31,7 +31,7 @@ public class AtendimentoExpedienteController(
     public async Task<IActionResult> Get(CancellationToken ct)
         => DataOk(await obterUseCase.ExecuteAsync(currentUser.EmpresaId, ct));
 
-    [SwaggerOperation(Summary = "Update opening hours and closed messages (Admin only)",
+    [SwaggerOperation(Summary = "Update opening hours and closed message (Admin only)",
         Description = "Horários omitidos mantêm os atuais; lista vazia = nenhum turno (sempre fora do horário). Horas em HH:mm; fecha antes de abre = vira a meia-noite.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -43,7 +43,7 @@ public class AtendimentoExpedienteController(
         {
             var horarios = body.Horarios?.Select(ParaHorario).ToList();
             var resultado = await atualizarUseCase.ExecuteAsync(new AtualizarExpedienteLojaCommand(
-                currentUser.EmpresaId, horarios, body.MensagemForaDoHorario, body.MensagemLojaFechada), ct);
+                currentUser.EmpresaId, horarios, body.MensagemLojaFechada), ct);
             return DataOk(resultado);
         }
         catch (UseCaseValidationException ex)
@@ -91,7 +91,6 @@ public sealed record HorarioBody(int DiaDaSemana, string Abre, string Fecha);
 
 public sealed record AtualizarExpedienteBody(
     IReadOnlyList<HorarioBody>? Horarios,
-    string? MensagemForaDoHorario,
     string? MensagemLojaFechada);
 
 public sealed record DefinirControleExpedienteBody(ControleManualLoja Controle, string? Justificativa = null);

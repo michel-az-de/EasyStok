@@ -30,7 +30,7 @@ const { CANAIS } = await import('../src/infra/catalogo.js')
 const AGORA = new Date('2026-09-22T11:05:00-03:00')
 
 // Conversa mínima. `passagem` não assumida é o motivo mais direto de
-// "Precisa de você" no domínio (automatico.js, motivoDePrecisar).
+// "Precisa de você" no domínio (atencao.js, motivoDePrecisar).
 let proximoId = 1
 const conversa = (canal, { estado = 'Em atendimento', precisa = false, bloqueada = false } = {}) => ({
   id: `c${proximoId++}`,

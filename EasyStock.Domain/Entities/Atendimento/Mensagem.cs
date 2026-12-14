@@ -8,7 +8,7 @@ namespace EasyStock.Domain.Entities.Atendimento;
 ///
 /// <para>
 /// Entrada vem do cliente e ja chegou (nasce <see cref="StatusMensagem.Entregue"/>).
-/// Saida e do agente, da dona ou do sistema: nasce <see cref="StatusMensagem.Pendente"/>
+/// Saida e da dona, da equipe ou do sistema: nasce <see cref="StatusMensagem.Pendente"/>
 /// ate a Meta devolver o <c>wamid</c> (<see cref="ConfirmarEnvio"/>) e depois so avanca
 /// de status; a Meta pode entregar "read" antes de "delivered" e um status menor
 /// nunca regride o maior. <see cref="StatusMensagem.Falhou"/> e terminal e guarda o erro.
@@ -67,8 +67,6 @@ public class Mensagem
 
     /// <summary>Saiu de uma mensagem programada (S39): o console mostra o selo "programada".</summary>
     public bool Programada { get; private set; }
-    public DateTime? ProcessadaEm { get; private set; }
-
     /// <summary>Usuário do console que enviou a mensagem (S41) ou praticou a ação registrada em nota interna.</summary>
     public Guid? EnviadaPorUsuarioId { get; private set; }
 
@@ -355,8 +353,6 @@ public class Mensagem
         if (string.IsNullOrWhiteSpace(texto)) return;
         Transcricao = Truncar(texto.Trim(), TextoTamanhoMaximo);
     }
-
-    public void MarcarProcessada(DateTime em) => ProcessadaEm = Utc(em);
 
     /// <summary>#1432: assunto do e-mail recebido (aparado, cortado em <see cref="AssuntoTamanhoMaximo"/>).</summary>
     public void DefinirAssunto(string? assunto) => Assunto = NormalizarAssunto(assunto);

@@ -41,44 +41,8 @@ const UC = `${APP}UseCases/Atendimento/`
 
 // [arquivo C#, trecho que precisa existir nele, motivo como a API grava, chip esperado]
 const MOTIVOS = [
-  [`${UC}EscalarConversaUseCase.cs`, '"contato encaminhado à responsável"',
-    'contato encaminhado à responsável (pediu orçamento); o robô volta quando a equipe devolver a conversa', 'Com a responsável'],
-  [`${ATD}Ferramentas/EncaminharParaResponsavelFerramenta.cs`, '"encaminhado à responsável: "',
-    'encaminhado à responsável: orçamento de bolo de casamento', 'Com a responsável'],
-  [`${ATD}AgenteAtendimentoService.cs`, '"contato da equipe que recebe os avisos: o robô não responde"',
-    'contato da equipe que recebe os avisos: o robô não responde', 'Contato da equipe'],
   [`${UC}EscalarConversaUseCase.cs`, '$"cliente bloqueado: {cliente.MotivoBloqueio}"',
     'cliente bloqueado: não pagou o último pedido', 'Cliente bloqueado'],
-  [`${ATD}AgenteAtendimentoService.cs`, '$"o robô respondeu {maximo} vezes nesta conversa na última hora;',
-    'o robô respondeu 20 vezes nesta conversa na última hora; parou para não gastar sem limite (possível loop)', 'Limite de respostas'],
-  [`${UC}ProcessarTurnoAgenteUseCase.cs`, '"o Assistente falhou ao responder;',
-    'o Assistente falhou ao responder; leia a mensagem do cliente e responda você', 'Assistente falhou'],
-  [`${ATD}GeracaoAgenteAtendimento.cs`, '"o agente não conseguiu responder (falha ao chamar o LLM)"',
-    'o agente não conseguiu responder (falha ao chamar o LLM)', 'Assistente falhou'],
-  [`${ATD}GeracaoAgenteAtendimento.cs`, '$"o agente não produziu resposta (stop_reason=',
-    'o agente não produziu resposta (stop_reason=max_tokens)', 'Assistente sem resposta'],
-  [`${ATD}GeracaoAgenteAtendimento.cs`, 'MotivoRecusa = "o modelo recusou responder"',
-    'o modelo recusou responder (refusal)', 'Modelo recusou'],
-  [`${ATD}FinalizacaoDoTurno.cs`, '$"resposta do agente barrada ({barrada}); precisa de conferência humana"',
-    'resposta do agente barrada (preço fora da tabela); precisa de conferência humana', 'Resposta para conferir'],
-  [`${ATD}FinalizacaoDoTurno.cs`, '$"o agente atingiu o limite de {AgenteAtendimentoService.MaximoIteracoes} iterações',
-    'o agente atingiu o limite de 8 iterações sem concluir a resposta', 'Assistente não concluiu'],
-  [`${ATD}FinalizacaoDoTurno.cs`, '"o menu de janelas não saiu ao cliente;',
-    'o menu de janelas não saiu ao cliente; precisa de conferência humana', 'Menu não enviado'],
-  [`${ATD}PortoesDoAssistente.cs`, '$"o canal {conversa.Canal} não tem agente"',
-    'o canal Instagram não tem agente', 'Canal sem Assistente'],
-  [`${ATD}AgenteAtendimentoService.cs`, '"agente desligado (LLM indisponível)"',
-    'agente desligado (LLM indisponível)', 'Sem automático'],
-  [`${ATD}AgenteAtendimentoService.cs`, '"atendimento automático desligado na configuração"',
-    'atendimento automático desligado na configuração', 'Sem automático'],
-  [`${ATD}AcoesBotao/AvaliacaoAcaoBotao.cs`, '"cliente avaliou o pedido como negativo"',
-    'cliente avaliou o pedido como negativo', 'Avaliação negativa'],
-  [`${ATD}AcoesBotao/AvaliacaoAcaoBotao.cs`, '"botão de avaliação sem pedido reconhecido"',
-    'botão de avaliação sem pedido reconhecido', 'Avaliação a conferir'],
-  [`${ATD}AcoesBotao/AvaliacaoAcaoBotao.cs`, '"botão de avaliação para pedido não elegível"',
-    'botão de avaliação para pedido não elegível', 'Avaliação a conferir'],
-  [`${ATD}AcoesBotao/ConfirmarEnderecoAcaoBotao.cs`, '$"cliente confirmou o endereço {payload} pelo botão, mas não foi possível gravar',
-    'cliente confirmou o endereço Rua das Flores, 10 pelo botão, mas não foi possível gravar (timeout)', 'Endereço não gravado'],
   [`${UC}Webhook/ProcessarEventoWhatsAppUseCase.cs`, '"Telefone compartilhado: confira a pessoa',
     'Telefone compartilhado: confira a pessoa e escolha o cadastro antes de continuar.', 'Telefone compartilhado'],
   [`${UC}Comanda/ComandaClienteUseCase.cs`, '"Endereço pendente. Peça o endereço',
@@ -91,14 +55,18 @@ const MOTIVOS = [
     'ocorrência aberta (atraso): o bolo não chegou', 'Ocorrência aberta'],
   ['EasyStock.Domain/Entities/Atendimento/Conversa.cs', '"Conversa reaberta para atendimento."',
     'Conversa reaberta para atendimento.', 'Conversa reaberta'],
-  [`${ATD}PortoesDoAssistente.cs`, '"cota mensal de tokens do Assistente esgotada:',
-    'cota mensal de tokens do Assistente esgotada: a equipe responde até virar o mês', 'Cota do mês esgotada'],
   [`${UC}ChatSite/ChatSiteUseCases.cs`, '"Telefone do formulário do site já tem cadastro:',
     'Telefone do formulário do site já tem cadastro: confira a pessoa antes de atender.', 'Conferir cadastro'],
-  [`${ATD}Ferramentas/CriarPedidoFerramenta.cs`, '"cliente pediu outro pedido com um pedido em andamento"',
-    'cliente pediu outro pedido com um pedido em andamento', 'Outro pedido em andamento'],
-  [`${ATD}Ferramentas/EnviarLinkPagamentoFerramenta.cs`, '"pedido lançado pela equipe: o Assistente não cobra o que não cotou"',
-    'pedido lançado pela equipe: o Assistente não cobra o que não cotou', 'Pedido lançado pela equipe'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '"A alteração da comanda gerou um Pix novo',
+    'A alteração da comanda gerou um Pix novo na chave da loja. Copie o código na Ficha e mande ao cliente: o anterior cobra o valor antigo.', 'Mandar o Pix novo'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '$"A cobrança da alteração da comanda não saiu:',
+    'A cobrança da alteração da comanda não saiu: faltam R$ 25,00. Use Link de pagamento na Ficha.', 'Cobrar a alteração'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '"A alteração da comanda foi aplicada, mas o pedido foi encerrado',
+    'A alteração da comanda foi aplicada, mas o pedido foi encerrado antes da cobrança. Confira o pedido na Ficha.', 'Conferir o pedido'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '$"A loja está sem chave Pix cadastrada:',
+    'A loja está sem chave Pix cadastrada: o Pix direto da alteração da comanda foi cancelado e R$ 25,00 ficam para receber na entrega.', 'Loja sem chave Pix'],
+  [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '$"Link do Mercado Pago indisponível na alteração da comanda:',
+    'Link do Mercado Pago indisponível na alteração da comanda: R$ 25,00 ficam para receber na entrega.', 'Link não saiu'],
 ]
 
 for (const [arquivo, trecho, gravado, esperado] of MOTIVOS) {
@@ -110,7 +78,7 @@ for (const [arquivo, trecho, gravado, esperado] of MOTIVOS) {
   })
 }
 
-caso('motivo livre (ferramenta de escalar do Assistente) segue o corte em 28 letras', () => {
+caso('motivo livre gravado antes (ferramenta de escalar) segue o corte em 28 letras', () => {
   assert.equal(chip('Restrição alimentar, cliente celíaca'), 'Restrição alimentar')
   assert.equal(chip('cliente quer mudar o sabor do bolo de aniversário da filha'), 'Cliente quer mudar o sabor…')
 })
@@ -121,9 +89,9 @@ caso('nenhum ponto de escalada novo na API sem rótulo curto', () => {
   const saida = execSync('git grep -c -E "EscalarAsync\\(|\\.Escalar\\(" -- "EasyStock.Application/*.cs" "EasyStock.Domain/*.cs"',
     { cwd: new URL(raiz).pathname.replace(/^\/([A-Za-z]:)/, '$1'), encoding: 'utf8' })
   const total = saida.trim().split('\n').reduce((soma, linha) => soma + Number(linha.split(':').pop()), 0)
-  // 21 desde a #3682: AvisarOuPararAsync delega ao EscalarAsync do próprio caso de uso, com o mesmo motivo (nenhum rótulo novo).
-  // 23 desde a #3748: outro pedido com um em andamento e pedido lançado pela equipe, os dois mapeados acima.
-  assert.equal(total, 23, 'mudou o número de chamadas de escalada: mapeie o motivo novo em motivoDeEscalada.js e ajuste este número')
+  // 10: a declaração e a implementação de EscalarAsync, a fila do chat do site, os dois pontos da comanda, o aviso da
+  // alteração que entrou sozinha, a ocorrência e o webhook.
+  assert.equal(total, 10, 'mudou o número de chamadas de escalada: mapeie o motivo novo em motivoDeEscalada.js e ajuste este número')
 })
 
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)

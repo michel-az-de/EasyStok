@@ -46,7 +46,7 @@ const cliente = await import('../src/dominio/cliente.js')
 const alcance = await import('../src/dominio/alcance.js')
 const caixa = await import('../src/dominio/caixa.js')
 const { mensagensSemRespostaReal } = await import('../src/dominio/mensagem.js')
-const { precisaDeVoce } = await import('../src/dominio/automatico.js')
+const { precisaDeVoce } = await import('../src/dominio/atencao.js')
 const { pendentesDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
 const { mensagemDaApi } = await import('../src/infra/api/traducaoConversas.js')
 
@@ -177,37 +177,6 @@ await confere('entrega passou do prazo: decide pelo fim da janela na hora da loj
   assert.deepEqual(emCadaFuso(() => ocorrencia.entregaPassouDoPrazo(conversa, janelas, passouUmMinuto)), todos(true))
 })
 
-await confere('próxima abertura: dia e hora da loja, coerente com dentroDoHorario', () => {
-  const padrao = funcionamento.FUNCIONAMENTO_PADRAO // 08:00 às 22:00 todo dia
-  assert.deepEqual(emCadaFuso(() => iso(funcionamento.proximaAbertura(NOITE, padrao))), todos('2026-10-09T11:00:00.000Z'))
-  assert.deepEqual(emCadaFuso(() => iso(funcionamento.proximaAbertura(MADRUGADA, padrao))), todos('2026-10-09T11:00:00.000Z'))
-  assert.deepEqual(emCadaFuso(() => iso(funcionamento.proximaAbertura(MEIO_DIA, padrao))), todos('2026-10-09T11:00:00.000Z'))
-  const cedo = Date.parse('2026-10-08T10:00:00Z') // 07:00 na loja
-  assert.deepEqual(emCadaFuso(() => iso(funcionamento.proximaAbertura(cedo, padrao))), todos('2026-10-08T11:00:00.000Z'))
-  assert.deepEqual(emCadaFuso(() => funcionamento.dentroDoHorario(funcionamento.proximaAbertura(NOITE, padrao), padrao)), todos(true))
-})
-await confere('"hoje", "amanhã" e o dia da semana da abertura são os da loja', () => {
-  const padrao = funcionamento.FUNCIONAMENTO_PADRAO
-  assert.deepEqual(emCadaFuso(() => funcionamento.descreverProximaAbertura(NOITE, padrao)), todos('amanhã às 08:00'))
-  assert.deepEqual(emCadaFuso(() => funcionamento.descreverProximaAbertura(VIRADA, padrao)), todos('amanhã às 08:00'))
-  assert.deepEqual(emCadaFuso(() => funcionamento.descreverProximaAbertura(MADRUGADA, padrao)), todos('hoje às 08:00'))
-  const fechado = { fechado: true }
-  const soEm = (chave, abre) => ({
-    domingo: fechado, segunda: fechado, terca: fechado, quarta: fechado, quinta: fechado, sexta: fechado, sabado: fechado,
-    [chave]: { abre, fecha: '22:00', fechado: false },
-  })
-  // Quinta 22:30 na loja. Só abre sexta: é amanhã (no UTC e em Tóquio "hoje" já seria sexta).
-  assert.deepEqual(emCadaFuso(() => funcionamento.descreverProximaAbertura(NOITE, soEm('sexta', '10:00'))), todos('amanhã às 10:00'))
-  assert.deepEqual(emCadaFuso(() => iso(funcionamento.proximaAbertura(NOITE, soEm('sexta', '10:00')))), todos('2026-10-09T13:00:00.000Z'))
-  // Só abre sábado: depois de amanhã, pelo nome do dia.
-  assert.deepEqual(emCadaFuso(() => funcionamento.descreverProximaAbertura(NOITE, soEm('sabado', '10:00'))), todos('Sábado às 10:00'))
-  // Sábado às 22h da loja já é domingo no UTC e em Tóquio: o nome do dia é o da loja.
-  assert.deepEqual(emCadaFuso(() => funcionamento.descreverProximaAbertura(NOITE, soEm('sabado', '22:00'))), todos('Sábado às 22:00'))
-  // Só abre quinta e já passou das 8h de quinta: a próxima é a quinta que vem.
-  assert.deepEqual(emCadaFuso(() => iso(funcionamento.proximaAbertura(NOITE, soEm('quinta', '08:00')))), todos('2026-10-15T11:00:00.000Z'))
-  assert.deepEqual(emCadaFuso(() => funcionamento.proximaAbertura(NOITE, soEm('quinta', null))), todos(null))
-})
-
 await confere('separador de dia da conversa: Hoje, Ontem e a data são os da loja', () => {
   // Mensagem das 22:00 de quinta lida à 00:30 de sexta.
   assert.deepEqual(emCadaFuso(() => formato.rotuloDoDia('2026-10-09T01:00:00Z', MADRUGADA)), todos('Ontem'))
@@ -263,10 +232,10 @@ await confere('registro sem data não derruba a tela: dá NaN e fica fora do dia
   assert.equal(caixa.movimentosDoDia([{ id: 'm1', tipo: caixa.TIPOS_MOVIMENTO.ABERTURA }], NOITE).length, 0)
   assert.ok(Number.isNaN(cliente.diasEntre(undefined, NOITE)))
 })
-await confere('nenhum setHours no domínio fora do relógio do painel de simulações', () => {
-  const comSetHours = ['entrega', 'funcionamento', 'ocorrencia', 'viagem', 'alcance', 'caixa', 'cliente', 'formato', 'simulacoes']
+await confere('nenhum setHours no domínio', () => {
+  const comSetHours = ['entrega', 'funcionamento', 'ocorrencia', 'viagem', 'alcance', 'caixa', 'cliente', 'formato']
     .filter((nome) => ler(`dominio/${nome}.js`).split('\n').some((linha) => !linha.trim().startsWith('//') && linha.includes('.setHours(')))
-  assert.deepEqual(comSetHours, ['simulacoes'])
+  assert.deepEqual(comSetHours, [])
 })
 if (fusoOriginal === undefined) delete process.env.TZ
 else process.env.TZ = fusoOriginal

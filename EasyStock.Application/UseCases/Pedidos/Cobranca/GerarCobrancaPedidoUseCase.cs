@@ -41,13 +41,6 @@ public sealed record CobrancaPedidoResult(
     /// </summary>
     public string? PixCopiaCola { get; init; }
 
-    /// <summary>
-    /// #2684: mensagem pronta ao cliente quando a cobrança é Pix direto (valor, recebedor e copia e cola), para quem
-    /// avisa na conversa. Leva a chave da loja: nunca sai na resposta da API.
-    /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string? TextoPix { get; init; }
-
     /// <summary>#2684: o Pix direto pendente caiu porque a loja ficou sem chave; a cobrança voltou para a entrega.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool PixDiretoSemChave { get; init; }
@@ -419,13 +412,13 @@ public sealed class GerarCobrancaPedidoUseCase(
         var valor = dados.Total - dados.Alocado;
         var valorDoPix = PixDiretoDoPedido.ValorDoPix(dados.AgendadoParaEm, dados.CriadoEm, dados.Total, valor);
         if (pendente.Valor == valor && pendente.PixCopiaCola == PixDiretoDoPedido.CopiaECola(recebedor, dados.PedidoId, valorDoPix))
-            return CobrancaPedidoResult.De(pendente, reutilizada: true) with { TextoPix = PixDiretoDoPedido.Texto(pendente, recebedor, valorDoPix) };
+            return CobrancaPedidoResult.De(pendente, reutilizada: true);
         pendente.Cancelar(MotivoValorAlterado, agora);
         var nova = CobrancaPedido.CriarPixDireto(dados.EmpresaId, dados.PedidoId, valor, recebedor, agora,
             conversaId ?? pendente.ConversaId, valorDoPix);
         await cobrancaRepository.AddAsync(nova, ct);
         await unitOfWork.CommitAsync();
-        return CobrancaPedidoResult.De(nova) with { TextoPix = PixDiretoDoPedido.Texto(nova, recebedor, valorDoPix) };
+        return CobrancaPedidoResult.De(nova);
     }
 
     private Task<RecebedorPix?> RecebedorPixAsync(DadosCobranca dados) =>

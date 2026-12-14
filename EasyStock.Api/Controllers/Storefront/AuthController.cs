@@ -33,6 +33,7 @@ public sealed class AuthController(
     EncerrarSessaoUseCase encerrarSessaoUseCase,
     VincularChatAposLoginUseCase vincularChat,
     VincularComandaAposOtpUseCase vincularComanda,
+    IUnitOfWork unitOfWork,
     ILogger<AuthController> logger) : EasyStockControllerBase
 {
     [HttpGet("csrf")]
@@ -272,6 +273,8 @@ public sealed class AuthController(
     {
         try
         {
+            // A falha que trouxe até aqui pode ter deixado alterações rastreadas que o commit do encerramento repetiria.
+            unitOfWork.DescartarAlteracoesPendentes();
             await encerrarSessaoUseCase.ExecuteAsync(slug, sessionId, null, CancellationToken.None, motivo);
         }
         catch (Exception ex)

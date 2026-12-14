@@ -51,15 +51,59 @@ public sealed class SessaoClienteDoSiteTests
     }
 
     [Fact]
-    public async Task Segundo_uso_no_mesmo_dia_nao_grava_nem_reemite_o_cookie()
+    public async Task Uso_sem_gravacao_no_mesmo_dia_ainda_reemite_o_cookie()
     {
+        // Se a resposta que gravou se perdeu, a seguinte ainda empurra a validade do cookie no navegador.
         var http = new DefaultHttpContext();
-        SessaoDoCookie(http);
+        var sessao = SessaoDoCookie(http);
         _repo.RenovarUsoAsync(default, default, default, default).ReturnsForAnyArgs(false);
 
         var resultado = await _servico.ObterAsync(http, Slug, CancellationToken.None);
 
         resultado.Should().NotBeNull();
+        http.Response.Headers.SetCookie.ToString().Should().Contain($"{SessaoClienteDoSite.CookieName}={sessao.Id}");
+    }
+
+    [Fact]
+    public async Task Cookie_reemitido_nunca_vai_para_cache()
+    {
+        var http = new DefaultHttpContext();
+        SessaoDoCookie(http);
+
+        await _servico.ObterAsync(http, Slug, CancellationToken.None);
+
+        http.Response.Headers.CacheControl.ToString().Should().Contain("no-store").And.Contain("private");
+    }
+
+    // #3096 (ADR-0013): a leitura herda o cancelamento do cliente; a renovação não.
+    [Fact]
+    public async Task Leitura_usa_o_token_da_requisicao_e_a_renovacao_nao_herda_o_cancelamento()
+    {
+        using var cts = new CancellationTokenSource();
+        var http = new DefaultHttpContext();
+        var sessao = SessaoDoCookie(http);
+
+        await _servico.ObterAsync(http, Slug, cts.Token);
+
+        await _repo.Received(1).GetByIdAsync(sessao.Id, cts.Token);
+        await _repo.Received(1).ClienteELojaAtivosAsync(EmpresaId, ClienteId, Slug, cts.Token);
+        await _repo.Received(1).RenovarUsoAsync(sessao.Id, Arg.Any<DateTime>(), Arg.Any<DateTime>(),
+            Arg.Is<CancellationToken>(t => !t.CanBeCanceled));
+    }
+
+    [Fact]
+    public async Task Pedido_cancelado_propaga_o_cancelamento_sem_gravar_nem_reemitir()
+    {
+        using var cts = new CancellationTokenSource();
+        var http = new DefaultHttpContext();
+        var sessao = SessaoDoCookie(http);
+        cts.Cancel();
+        _repo.GetByIdAsync(sessao.Id, cts.Token).Returns<ClienteSession?>(_ => throw new OperationCanceledException(cts.Token));
+
+        var acao = () => _servico.ObterAsync(http, Slug, cts.Token);
+
+        await acao.Should().ThrowAsync<OperationCanceledException>();
+        await _repo.DidNotReceiveWithAnyArgs().RenovarUsoAsync(default, default, default, default);
         http.Response.Headers.SetCookie.ToString().Should().BeEmpty();
     }
 

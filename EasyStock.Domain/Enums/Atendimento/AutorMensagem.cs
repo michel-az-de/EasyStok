@@ -13,6 +13,6 @@ public enum AutorMensagem
 
 public static class AutorMensagemExtensions
 {
-    /// <summary>Gente da empresa respondendo (dona ou equipe): cala o agente e guarda quem enviou.</summary>
+    /// <summary>Gente da empresa respondendo (dona ou equipe): guarda quem enviou.</summary>
     public static bool EhHumanoDaEmpresa(this AutorMensagem autor) => autor is AutorMensagem.Dona or AutorMensagem.Atendente;
 }

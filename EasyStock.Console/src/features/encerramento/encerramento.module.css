@@ -87,7 +87,7 @@
   border-bottom: var(--b-1) solid var(--linha);
 }
 /* `min-width: 0` desarma o mínimo automático de item de grid (senão "Já era
-   cliente"/"Não, segue lead" empurra a coluna e vaza da folha em vez de
+cliente"/"Não, segue lead" empurra a coluna e vaza da folha em vez de
    quebrar linha). */
 .estatistica { display: flex; flex-direction: column; gap: var(--e-1); min-width: 0; }
 .rotuloEstatistica {
@@ -121,7 +121,6 @@
 .parteMensagem:last-child { border-right: 0; }
 .parteCliente { background: var(--marca-claro); flex-grow: var(--peso, 1); }
 .parteVoce { background: var(--elevado); flex-grow: var(--peso, 1); }
-.parteAutomatico { background: var(--sucesso-pastel); flex-grow: var(--peso, 1); }
 .semMensagem { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }
 
 .tabelaVendas { width: 100%; border-collapse: collapse; font-size: var(--t-apoio); }
