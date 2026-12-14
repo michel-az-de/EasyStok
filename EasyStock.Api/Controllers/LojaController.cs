@@ -19,7 +19,7 @@ public class LojaController(
     ListarLojasUseCase listarUseCase,
     ICurrentUserAccessor currentUser) : EasyStockControllerBase
 {
-    [SwaggerOperation(Summary = "List stores (Gerente only)")]
+    [SwaggerOperation(Summary = "List stores of the company (any authenticated role; Web login and PWA/Console need it)")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [HttpGet]
