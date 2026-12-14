@@ -256,7 +256,7 @@ public sealed class CancelarCorridaUseCase(
                 if (falha is null) return new ResultadoCancelamento(DesfechoCancelamento.CanceladaSemReconsulta, corrida, ex);
             }
             return new ResultadoCancelamento(
-                falha is LogisticaRecusadaException { Codigo: not ("408" or "429") } ? DesfechoCancelamento.SemComoCancelar : DesfechoCancelamento.FalhaNoCancelamento,
+                falha is LogisticaRecusadaException { Passageira: false } ? DesfechoCancelamento.SemComoCancelar : DesfechoCancelamento.FalhaNoCancelamento,
                 corrida, Provedor.ParaOOperador(falha!));
         }, ct);
 

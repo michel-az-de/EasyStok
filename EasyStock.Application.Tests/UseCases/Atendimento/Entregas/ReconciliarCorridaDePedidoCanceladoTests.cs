@@ -214,12 +214,10 @@ public class ReconciliarCorridaDePedidoCanceladoTests
         _trilha.Should().NotContain(e => e.Tipo == CancelarCorridaDoPedidoUseCase.EventoCancelada);
     }
 
-    [Theory]
-    [InlineData("408")]
-    [InlineData("429")]
-    public async Task Recusa_passageira_nao_gasta_o_aviso_final(string codigo)
+    [Fact]
+    public async Task Recusa_passageira_nao_gasta_o_aviso_final()
     {
-        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ => throw new LogisticaRecusadaException("A Lalamove recusou o pedido.", codigo));
+        _gateway.CancelarAsync(_empresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ => throw new LogisticaRecusadaException("A Lalamove recusou o pedido.", "ERR_LIMITE", passageira: true));
 
         await Rodar();
 
