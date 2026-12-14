@@ -22,6 +22,7 @@ export function ModalLoteDePapel() {
   const [selecoes, setSelecoes] = useState({})
   // #1241 (modo API): o EasyStok responde o que recusou; a modal mostra antes de fechar.
   const [recusas, setRecusas] = useState([])
+  const [aplicados, setAplicados] = useState(0)
   const [lancando, setLancando] = useState(false)
   const eraOnlineRef = useRef(conexao.online)
   const faixaRef = useRef(null)
@@ -74,7 +75,7 @@ export function ModalLoteDePapel() {
     setLancando(false)
     if (resultado === null) return
     setSelecoes({})
-    if (resultado?.rejeitados?.length) setRecusas(resultado.rejeitados)
+    if (resultado?.rejeitados?.length) { setRecusas(resultado.rejeitados); setAplicados(resultado.aplicados ?? 0) }
     else fechar()
   }
 
@@ -126,7 +127,7 @@ export function ModalLoteDePapel() {
         >
           {recusas.length > 0 && (
             <div role="alert">
-              <p>O resto foi lançado. Estes ficaram de fora, ajuste no pedido:</p>
+              <p>{aplicados > 0 ? 'O resto foi lançado. ' : ''}Estes ficaram de fora, ajuste no pedido:</p>
               <ul className={css.lista}>
                 {recusas.map((r) => <li key={r.numero} className={css.avisoCancelado}>{r.numero}: {r.motivo}</li>)}
               </ul>

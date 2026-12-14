@@ -546,7 +546,7 @@ export function conferenciaDoFechamento(centavosContados, naGaveta, esquecido = 
 
 // #2113 (#2098): a linha do pagamento de pedido diz qual pedido, com o número que a cozinha fala.
 export function tituloDaLinhaExtra(linha) {
-  if (linha.tipo === 'estorno') return 'Estorno de venda'
+  if (linha.tipo === 'estorno') return linha.descricao || 'Estorno de venda' // #3766: o servidor diz "Venda cancelada" quando foi cancelamento
   if (linha.origem !== 'Pedido') return 'Venda'
   const numero = numeroDoDiaNaTela(linha.pedidoNumeroDoDia)
   return numero ? `Pagamento do pedido nº ${numero}` : 'Pagamento de pedido'

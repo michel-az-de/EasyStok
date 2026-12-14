@@ -62,8 +62,10 @@ export function criarAcoesLoteApi({ despachar, estadoRef }) {
       } catch { /* a próxima sincronização traz */ }
     }))
 
-    despachar({ tipo: acao.LOTE_PAPEL_LANCADO_API })
-    if (rejeitados.length > 0) {
+    // #3766: com recusa fica aberto só o que o EasyStok recusou, para ela ajustar e tentar de novo.
+    if (rejeitados.length === 0) despachar({ tipo: acao.LOTE_PAPEL_LANCADO_API })
+    else {
+      despachar({ tipo: acao.LOTE_PAPEL_PARCIAL_API, abertos: rejeitados.map((r) => r.numero) })
       avisar(`Lote de papel: não lançou ${rejeitados.map((r) => `${r.numero} (${r.motivo})`).join(', ')}.`)
     }
     return { aplicados: resultado?.aplicados ?? 0, rejeitados }
