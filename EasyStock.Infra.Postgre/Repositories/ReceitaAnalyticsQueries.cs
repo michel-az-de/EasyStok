@@ -106,7 +106,8 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
             .Where(m => m.EmpresaId == empresaId &&
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
                 m.DataMovimentacao >= de &&
-                m.ValorUnitario != null);
+                m.ValorUnitario != null)
+            .Where(MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext));
         if (lojaId.HasValue)
             movQuery = movQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 

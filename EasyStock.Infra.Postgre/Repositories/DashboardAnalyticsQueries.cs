@@ -12,10 +12,8 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// <summary>Consultas de analytics para dashboard e movimentações.</summary>
 internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, IDistributedCache? cache = null)
 {
-    // #3754: saida estornada (o cancelamento no aparelho a carimba, sem VendaId) ou de venda cancelada nao conta em
-    // receita nem em custo. A venda cancelada so pela marca legada em Observacoes (sem CanceladaEm) continua (sem backfill).
-    private Expression<Func<MovimentacaoEstoque, bool>> NaoEDeVendaCancelada =>
-        m => m.EstornadaEm == null && !dbContext.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null);
+    private Expression<Func<MovimentacaoEstoque, bool>> NaoEstornadaNemDeVendaCancelada =>
+        MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -125,7 +123,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de &&
                 m.DataMovimentacao <= ate)
-            .Where(NaoEDeVendaCancelada);
+            .Where(NaoEstornadaNemDeVendaCancelada);
         if (lojaId.HasValue)
             movQuery = movQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 
@@ -186,7 +184,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
-            .Where(NaoEDeVendaCancelada); // #3754
+            .Where(NaoEstornadaNemDeVendaCancelada); // #3754
         if (lojaId.HasValue)
             custoQuery = custoQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 
@@ -593,7 +591,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate &&
-                m.ItemEstoque != null);
+                m.ItemEstoque != null)
+            .Where(NaoEstornadaNemDeVendaCancelada);
         if (lojaId.HasValue)
             query = query.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 
