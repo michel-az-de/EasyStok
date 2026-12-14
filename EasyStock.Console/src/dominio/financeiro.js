@@ -1,4 +1,5 @@
 import { tituloDaLinhaExtra } from './caixa.js'
+import { dataIsoNoFuso, somarDiasIso } from './formato.js'
 
 export const STATUS_CONTAS = ['Rascunho', 'Aberta', 'ParcialmentePaga', 'Paga', 'Vencida', 'Cancelada']
 // #2095 (C10): conta a receber fala de receber.
@@ -19,11 +20,7 @@ export const palavrasDoLado = (lado) => lado === 'receber'
   ? { verbo: 'Receber', registro: 'recebimento', registros: 'recebimentos', feito: 'Recebido', forma: 'Forma de recebimento', data: 'Data do recebimento', jaFeito: 'Já foi recebida', emitir: EMITIR, emitirDica: 'Desmarcado, ela fica como rascunho e só aparece em Todas.' }
   : { verbo: 'Pagar', registro: 'pagamento', registros: 'pagamentos', feito: 'Pago', forma: 'Forma de pagamento', data: 'Data do pagamento', jaFeito: 'Já foi paga', emitir: EMITIR, emitirDica: 'Desmarcado, ela fica como rascunho e só aparece em Todas.' }
 
-export function diaFinanceiro(instante = Date.now()) {
-  const partes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(instante))
-  const valor = (tipo) => partes.find((parte) => parte.type === tipo).value
-  return `${valor('year')}-${valor('month')}-${valor('day')}`
-}
+export const diaFinanceiro = (instante = Date.now()) => dataIsoNoFuso(instante)
 
 export const instanteFinanceiro = (dia, fim = false) => new Date(`${dia}T${fim ? '23:59:59.999' : '00:00:00'}-03:00`).toISOString()
 export const periodoFinanceiro = () => { const hoje = diaFinanceiro(); return { inicio: hoje.slice(0, 7) + '-01', fim: hoje } }
@@ -31,10 +28,6 @@ export const periodoFinanceiro = () => { const hoje = diaFinanceiro(); return { 
 export function mesFinanceiro(hoje = diaFinanceiro()) {
   const [ano, mes] = hoje.split('-').map(Number)
   return { inicio: hoje.slice(0, 7) + '-01', fim: new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10) }
-}
-export function diaMais(dia, dias) {
-  const [ano, mes, d] = dia.split('-').map(Number)
-  return new Date(Date.UTC(ano, mes - 1, d + dias)).toISOString().slice(0, 10)
 }
 
 // ------------------------------------------------------------ lista orientada a vencimento (#2095)
@@ -49,7 +42,7 @@ export function faixaDaParcela(parcela, hoje = diaFinanceiro()) {
   const dia = diaFinanceiro(parcela.dataVencimento)
   if (dia < hoje) return 'vencida'
   if (dia === hoje) return 'hoje'
-  return dia <= diaMais(hoje, 7) ? 'semana' : 'depois'
+  return dia <= somarDiasIso(hoje, 7) ? 'semana' : 'depois'
 }
 export function statusDaConta(conta, hoje = diaFinanceiro()) {
   if (!STATUS_EM_ABERTO.includes(conta.status)) return conta.status
@@ -111,7 +104,7 @@ export function planoDoChip(chip, hoje = diaFinanceiro()) {
   const naFaixa = (faixa) => (conta) => contaEmAberto(conta) && conta.parcelas.some((parcela) => faixaDaParcela(parcela, hoje) === faixa)
   if (chip === 'vencidas') return { api: {}, emAberto: true, local: naFaixa('vencida') }
   if (chip === 'hoje') return { api: { vencimentoDe: instanteFinanceiro(hoje), vencimentoAte: instanteFinanceiro(hoje, true) }, emAberto: true, local: naFaixa('hoje') }
-  if (chip === 'semana') return { api: { vencimentoDe: instanteFinanceiro(diaMais(hoje, 1)), vencimentoAte: instanteFinanceiro(diaMais(hoje, 7), true) }, emAberto: true, local: naFaixa('semana') }
+  if (chip === 'semana') return { api: { vencimentoDe: instanteFinanceiro(somarDiasIso(hoje, 1)), vencimentoAte: instanteFinanceiro(somarDiasIso(hoje, 7), true) }, emAberto: true, local: naFaixa('semana') }
   if (chip === 'abertas') return { api: {}, emAberto: true, local: contaEmAberto }
   return { api: {}, emAberto: false, local: null }
 }
@@ -206,8 +199,8 @@ export function parcelasFinanceiras(centavos, quantidade, primeiroDia) {
 // vira janelas de até 366 dias; período invertido não tem janela (nada a consultar).
 export function janelasDoPeriodo(inicio, fim, dias = 366) {
   const janelas = []
-  for (let de = inicio; de <= fim; de = diaMais(de, dias)) {
-    const ate = diaMais(de, dias - 1)
+  for (let de = inicio; de <= fim; de = somarDiasIso(de, dias)) {
+    const ate = somarDiasIso(de, dias - 1)
     janelas.push({ inicio: de, fim: ate < fim ? ate : fim })
   }
   return janelas
