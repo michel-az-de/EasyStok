@@ -4,10 +4,6 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using DotNet.Testcontainers.Builders;
 using EasyStock.Application.Ports.Output;
-using EasyStock.Application.Ports.Output.Persistence;
-using EasyStock.Application.Ports.Output.Persistence.Atendimento;
-using EasyStock.Application.Ports.Output.Persistence.Storefront;
-using EasyStock.Application.Services.Atendimento;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Entities.Storefront;
@@ -29,7 +25,7 @@ using StorefrontEntity = EasyStock.Domain.Entities.Storefront.Storefront;
 namespace EasyStock.Api.IntegrationTests.Atendimento;
 
 /// <summary>
-/// F08 item 1 (#1238): clique duplo no "Gerar pedido" do console (ou console + ferramenta do agente)
+/// F08 item 1 (#1238): clique duplo no "Gerar pedido" do console
 /// não pode criar dois pedidos na mesma conversa. Postgres real, requisições HTTP em paralelo.
 /// </summary>
 public sealed partial class PedidoConversaConcorrenciaTests : IAsyncLifetime
@@ -153,31 +149,6 @@ public sealed partial class PedidoConversaConcorrenciaTests : IAsyncLifetime
         return expediente;
     }
 
-    [SkippableFact]
-    public async Task AvisoDeLojaFechada_23h30Brasilia_LojaAbertaSemMensagemDeFechada()
-    {
-        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
-
-        await using var factory = CriarFactory();
-        var cenario = await SemearAsync(factory);
-        var agoraBrasilia2330 = new DateTime(2026, 12, 13, 2, 30, 0, DateTimeKind.Utc);
-
-        using var scope = factory.Services.CreateScope();
-        var provedor = scope.ServiceProvider;
-        var conversa = await provedor.GetRequiredService<EasyStockDbContext>().AtendimentoConversas
-            .SingleAsync(c => c.Id == cenario.ConversaId);
-        var aviso = new AvisoDeLojaFechada(
-            provedor.GetRequiredService<ILembreteRepository>(),
-            provedor.GetRequiredService<IExpedienteLojaRepository>(),
-            provedor.GetRequiredService<IEscaladorConversa>(),
-            provedor.GetRequiredService<IUnitOfWork>());
-
-        var periodo = await aviso.ReivindicarAsync(EmpresaId, conversa, agoraBrasilia2330, comitar: false);
-
-        periodo.LojaFechada.Should().BeFalse("o expediente cadastrado deixa a loja aberta às 23h30");
-        periodo.MensagemAoCliente.Should().BeNull("nenhuma mensagem de loja fechada sai");
-    }
-
     private static async Task<Cenario> SemearAsync(WebApplicationFactory<Program> factory, string? slug = null, DateOnly? dataEntrega = null)
     {
         using var scope = factory.Services.CreateScope();
@@ -233,9 +204,7 @@ public sealed partial class PedidoConversaConcorrenciaTests : IAsyncLifetime
         var conversa = Conversa.Abrir(EmpresaId, "5511999998888", agora, "Maria", cliente.Id);
         db.AtendimentoConversas.Add(conversa);
 
-        // #1889: o agente automático nasce desligado; estes cenários exercitam a loja que o ligou no console.
         var atendimento = ConfiguracaoAtendimento.CriarPadrao(EmpresaId);
-        atendimento.Ativo = true;
         db.ConfiguracoesAtendimento.Add(atendimento);
 
         await db.SaveChangesAsync();

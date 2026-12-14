@@ -17,10 +17,7 @@ cobrança, esteira, CRM e campanhas. Depois disso, o protótipo do console (`pro
 | Abrir e fechar a loja: horário por dia e controle manual que vale por cima do relógio | `dominio/funcionamento.js`, `app/Moldura.jsx:287` | Ausente |
 | Atribuição de conversa a uma atendente | `aplicacao/reducer.js:121-128` | Só o `usuarioId` opcional em `Conversa.Assumir` |
 | Entregadores, viagens com paradas e chamado de entregador | `dominio/viagem.js`, `dominio/entrega.js` | Ausente |
-| Respostas prontas com variáveis e mensagens automáticas por gatilho | `dominio/respostas.js`, `dominio/automacao.js` | Em parte no S06 e no S13 |
-| Lembretes da dona (pagamento sem baixa, cliente sem resposta) | `dominio/lembrete.js` | Ausente |
 | Lote de papel, para quando a conexão cai | `dominio/loteDePapel.js` | Ausente |
-| Assistente da dona | `dominio/assistente.js` | Ausente |
 
 Em 26/09/2026 o Felipe decidiu três coisas:
 
@@ -55,9 +52,8 @@ Em 26/09/2026 o Felipe decidiu três coisas:
    marketing), com opt-out pela palavra "SAIR". Esse modelo substitui o booleano
    `Cliente.ConsentiuMarketing`. As campanhas (S28–S31) passam a filtrar por ele.
 7. **As features operacionais do protótipo viram fatias do backend.** São elas: expediente da loja,
-   atendentes e atribuição, entregadores e viagens, respostas prontas e automações, lembretes, lote
-   de papel, assistente da dona e os cadastros que no protótipo são só semente (canais, janelas e
-   zonas). As fatias estão em `docs/plan/atendimento-whatsapp/09-sistema-completo.md` (S34–S47).
+   atendentes e atribuição, entregadores e viagens, lote de papel e os cadastros que no protótipo
+   são só semente (canais, janelas e zonas). As fatias estão em `docs/plan/atendimento-whatsapp/09-sistema-completo.md` (S34–S46).
 
 ## Alternativas consideradas
 

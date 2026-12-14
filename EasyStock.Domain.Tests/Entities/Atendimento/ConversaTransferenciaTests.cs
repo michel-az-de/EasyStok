@@ -6,8 +6,7 @@ using FluentAssertions;
 namespace EasyStock.Domain.Tests.Entities.Atendimento;
 
 /// <summary>
-/// Atribuição de conversa (S41): transferir troca o responsável e deixa a conversa assumida (o agente
-/// cala). A mensagem de saída humana guarda quem enviou.
+/// Atribuição de conversa (S41): transferir troca o responsável e deixa a conversa assumida. A mensagem de saída humana guarda quem enviou.
 /// </summary>
 public class ConversaTransferenciaTests
 {

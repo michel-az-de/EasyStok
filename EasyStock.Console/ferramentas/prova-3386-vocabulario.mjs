@@ -13,7 +13,7 @@ registerHooks({
   },
 })
 const { rotuloDoPedido } = await import('../src/dominio/rotulos.js')
-const { motivoDePrecisar } = await import('../src/dominio/automatico.js')
+const { motivoDePrecisar } = await import('../src/dominio/atencao.js')
 const { situacaoDaCobranca } = await import('../src/dominio/cobranca.js')
 const { moeda } = await import('../src/dominio/formato.js')
 const { motivoResumido } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')

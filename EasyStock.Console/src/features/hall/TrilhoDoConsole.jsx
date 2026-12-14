@@ -12,19 +12,18 @@ import { IconeDoModulo } from './IconeDoModulo'
 import css from './trilhoDoConsole.module.css'
 
 // #3419: o lugar atual segue link, marcado como página atual, mas sai da ordem de Tab: quem está nele não precisa parar ali a
-// caminho da fila (S1a da #3363, no máximo 25 paradas até o campo). `selo` (opcional) é o estado do lugar, como a
-// contagem de Respostas automáticas ligadas, com o nome acessível que o leva.
-function ItemDeLink({ item, selo, aoNavegar }) {
+// caminho da fila (S1a da #3363, no máximo 25 paradas até o campo).
+function ItemDeLink({ item, aoNavegar }) {
   return (
     <a href={item.href} onClick={aoNavegar} className={`${css.item} ${item.atual ? css.atual : ''}`} aria-current={item.atual ? 'page' : undefined}
-      tabIndex={item.atual ? -1 : undefined} title={item.nome} aria-label={selo?.nome}>
-      <IconeDoModulo modulo={item.modulo} telaId={item.telaId} tamanho={24} /><span>{item.rotulo}</span>{selo?.no}
+      tabIndex={item.atual ? -1 : undefined} title={item.nome}>
+      <IconeDoModulo modulo={item.modulo} telaId={item.telaId} tamanho={24} /><span>{item.rotulo}</span>
     </a>
   )
 }
 
 export function TrilhoDoConsole({
-  onde, fonteApi = false, rotuloNav = 'Navegação', aoNavegar, aoAbrirAjuda, atendente = null, emModal = false, selos = {},
+  onde, fonteApi = false, rotuloNav = 'Navegação', aoNavegar, aoAbrirAjuda, atendente = null, emModal = false,
 }) {
   const { permite, acoes, aoSair, sessaoPersistente, conta } = useAcessoModulos()
   const itens = itensDoTrilho({ permite, acoes, fonteApi, onde })
@@ -37,7 +36,7 @@ export function TrilhoDoConsole({
               <Marca compacta /><span>{NOME_INICIO}</span>
             </a>
           }
-          return <ItemDeLink key={item.id} item={item} selo={selos[item.id]} aoNavegar={aoNavegar} />
+          return <ItemDeLink key={item.id} item={item} aoNavegar={aoNavegar} />
         })}
       </div>
       <div className={css.conta}>

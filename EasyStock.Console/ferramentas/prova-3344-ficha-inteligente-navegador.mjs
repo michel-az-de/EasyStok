@@ -1,5 +1,5 @@
-// #3344: a Ficha do cliente lê o cliente (estágio, risco, última compra), sugere pratos de compra real e o Assistente
-// age só no clique, devolvendo texto para revisar. Em 1440 e 390, sem erro de página e sem rolagem horizontal.
+// A Ficha do cliente lê o cliente (estágio, risco, última compra, reclamação aberta) e lista pratos de compra real.
+// Em 1440 e 390, sem erro de página e sem rolagem horizontal.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
@@ -37,7 +37,6 @@ const dossie = {
 // Só a prova de 1440 usa o histórico; as medidas de rolagem seguem com o mesmo cliente medido no master.
 const HISTORICO = [{ id: 'H1', campo: 'E-mail', alteradoPorNome: 'Operadora', valorAntigo: 'marina@antigo.com', valorNovo: 'marina.perfil@exemplo.com', alteradoEm: '2026-11-09T12:00:00' }]
 const pedidos = Array.from({ length: 5 }, (_, i) => ({ id: `P${i + 1}`, numeroDoDia: 10 + i, dataNumero: `2026-11-0${i + 1}`, criadoEm: `2026-11-0${i + 1}T12:00:00Z`, status: 'Entregue', total: 90 + i * 10, clienteNome: cliente.nome }))
-const perguntas = []
 const browser = await chromium.launch({ headless: true })
 const erros = []
 
@@ -58,7 +57,6 @@ async function abrirFicha(largura, altura, { alteracoes = [] } = {}) {
     if (path === `/api/clientes/${ID}`) return ok({ cliente, enderecos, telefones, documentos: [], alteracoes })
     if (path === `/api/clientes/${ID}/dossie`) return ok(dossie)
     if (path === '/api/pedidos/P1') return ok({ pedido: { ...pedidos[0] }, itens: [{ id: 'I1', nome: 'Lasanha de frango', quantidade: 2, unidade: 'un', precoUnitario: 45 }, { id: 'I2', nome: 'Feijoada', quantidade: 1, unidade: 'un', precoUnitario: 30 }, { id: 'I3', nome: 'Pudim', quantidade: 1, unidade: 'un', precoUnitario: 12 }], eventos: [], pagamentos: [] })
-    if (path === '/api/atendimento/assistente' && req.method() === 'POST') { perguntas.push(JSON.parse(req.postData() ?? '{}')); return route.fulfill({ json: { data: { resposta: 'Oi, Marina! Sentimos sua falta. A Feijoada e a Lasanha estão saindo hoje, quer que eu reserve?', acoes: [] } } }) }
     if (path === '/api/pedidos') return ok(pedidos, { meta: { totalCount: 12, total: 12, page: 1, limit: 5 } })
     return ok([], { meta: { totalCount: 0, total: 0, page: 1, limit: 20 } })
   })
@@ -87,7 +85,7 @@ const item = async (nome, corpo) => {
 }
 
 
-await item('1440: leitura, pratos de compra real e Assistente só no clique', async () => {
+await item('1440: leitura do cliente e pratos de compra real', async () => {
   const { contexto, page, ficha } = await abrirFicha(1440, 900)
   const painel = ficha.getByRole('region', { name: 'Leitura do cliente', exact: true })
   await painel.getByText('Recorrente', { exact: true }).waitFor()
@@ -99,15 +97,7 @@ await item('1440: leitura, pratos de compra real e Assistente só no clique', as
   await painel.getByRole('listitem').filter({ hasText: 'Lasanha de frango' }).waitFor()
   assert.equal(await painel.getByRole('listitem').filter({ hasText: 'Feijoada' }).count(), 1, 'favorito e último pedido não repetem Feijoada')
   assert.equal(await painel.getByRole('listitem').count(), 3, 'no máximo 3 pratos')
-  assert.equal(perguntas.length, 0, 'a IA não roda ao abrir a ficha')
-  await painel.getByRole('button', { name: 'Escrever mensagem de recompra', exact: true }).click()
-  await painel.getByText('Sentimos sua falta', { exact: false }).waitFor()
-  assert.equal(perguntas.length, 1); assert.equal(perguntas[0].conversaId, null, 'sem conversa: o histórico de mensagens não segue'); assert.match(perguntas[0].pergunta, /Marina/); assert.match(perguntas[0].pergunta, /Feijoada/)
-  assert.doesNotMatch(perguntas[0].pergunta, /marina\.perfil@|99999|12345678909/, 'a pergunta não leva e-mail, telefone nem documento')
-  await painel.getByText('Nada foi enviado ao cliente.', { exact: false }).waitFor()
   await page.screenshot({ path: `${pasta}/leitura-1440.png` })
-  await painel.getByRole('button', { name: 'Descartar', exact: true }).click()
-  assert.equal(await painel.getByText('Sentimos sua falta', { exact: false }).count(), 0)
   await contexto.close()
 })
 
@@ -117,8 +107,6 @@ await item('390: sem rolagem horizontal e com o painel à vista', async () => {
   const pagina = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   const medida = await miolo(ficha)
   assert.equal(pagina, 0, 'sem rolagem horizontal na página'); assert.ok(medida.scrollWidth <= medida.clientWidth + 1, 'sem rolagem horizontal no modal')
-  const alvo = await ficha.getByRole('button', { name: 'Sugerir oferta', exact: true }).boundingBox()
-  assert.ok(alvo.height >= 44, `alvo de toque de ${Math.round(alvo.height)} px`)
   await page.screenshot({ path: `${pasta}/leitura-390.png` })
   await contexto.close()
 })
@@ -126,4 +114,4 @@ await item('390: sem rolagem horizontal e com o painel à vista', async () => {
 await browser.close()
 if (erros.length) falhas.push(`erros de página: ${erros.slice(0, 3).join(' | ')}`)
 if (falhas.length) { console.log(`\n${falhas.length} falha(s)`); process.exit(1) }
-console.log('\n#3344 ficha inteligente: leitura, pratos e Assistente conferidos.')
+console.log('\nFicha do cliente: leitura e pratos conferidos em 1440 e 390.')

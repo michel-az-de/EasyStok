@@ -70,7 +70,7 @@ function Cena() {
   const [conversa] = useState(CENA)
   const acoes = useMemo(() => new Proxy({}, { get: (alvo, nome) => (nome in alvo ? alvo[nome] : async () => ({})) }), [])
   const estado = {
-    selecionada: conversa, visiveis: [conversa], conversas: [conversa], historico: [], agora, automaticoPausado: { c1: false },
+    selecionada: conversa, visiveis: [conversa], conversas: [conversa], historico: [], agora, assumidas: { c1: false },
     fonteApi: true, sessao: { usuario: { id: 'u1' } }, alertasEstoque: [], fidelidade: { cupons: [], resgatesPorCadastro: {} },
     rascunho: '', escritaDeFora: 0,
   }

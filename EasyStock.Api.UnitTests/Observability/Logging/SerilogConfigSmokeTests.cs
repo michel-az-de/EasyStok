@@ -47,8 +47,7 @@ public class SerilogConfigSmokeTests
             "ao menos um sink RedactedFile precisa proteger logs at-rest");
     }
 
-    // #3175: o console é o log do contêiner em produção. Sem a correlação no template, as linhas de um turno do
-    // Assistente não se juntam. {Properties} fica de fora: despejaria tudo o que o escopo carrega.
+    // #3175: o console é o log do contêiner em produção. Sem a correlação no template, as linhas de uma mesma requisição não se juntam. {Properties} fica de fora: despejaria tudo o que o escopo carrega.
     [Theory]
     [InlineData("appsettings.json")]
     [InlineData("appsettings.Production.json")]

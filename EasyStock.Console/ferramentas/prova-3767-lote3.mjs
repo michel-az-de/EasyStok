@@ -35,10 +35,8 @@ await confere('morto-front-6: primeiroNome ignora espaco a esquerda e duplo e ac
   const { primeiroNome } = await import('../src/dominio/mensagem.js')
   assert.deepEqual(ENTRADAS.map(primeiroNome), ['Ana', 'Ana', 'Ana', 'Ana', '', '', '', ''])
 })
-await confere('morto-front-6: simulacoes, captura e aviso mantem o seu texto de reserva', async () => {
-  const { primeiroNome } = await import('../src/dominio/simulacoes.js')
-  assert.deepEqual([' Ana Silva', '', null].map(primeiroNome), ['Ana', 'você', 'você'])
-  assert.ok(!/const primeiro = .*split/.test(fonte('dominio/captura.js')) && !/const primeiro = .*split/.test(fonte('dominio/aviso.js')))
+await confere('morto-front-6: aviso mantem o seu texto de reserva', async () => {
+  assert.ok(!/const primeiro = .*split/.test(fonte('dominio/aviso.js')))
   for (const arq of ['dominio/usuarios.js', 'dominio/recompra.js']) assert.ok(!/const primeiroNome = /.test(fonte(arq)), arq)
 })
 await confere('morto-front-6: soDigitos vive em formato.js e as 4 copias iguais sairam', async () => {

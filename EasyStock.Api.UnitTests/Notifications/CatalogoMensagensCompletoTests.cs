@@ -27,13 +27,9 @@ public class CatalogoMensagensCompletoTests
         TipoEventoNotificacao.LojaFechadaNoHorario, TipoEventoNotificacao.ContatoNovoNoBalcao,
         TipoEventoNotificacao.PedidoPagoNoBalcao, TipoEventoNotificacao.PedidoMudouEtapaNoBalcao,
         TipoEventoNotificacao.CobrancaAguardandoEquipe, TipoEventoNotificacao.PagamentoEmMediacao,
-        TipoEventoNotificacao.PagamentoSemAvisoAoCliente,
         TipoEventoNotificacao.ContaPagarVencendo, TipoEventoNotificacao.ContaPagarVencida,
         TipoEventoNotificacao.ContaReceberVencendo, TipoEventoNotificacao.ContaReceberVencida,
-        TipoEventoNotificacao.PedidoPagoConfirmado, TipoEventoNotificacao.PedidoEmPreparo,
-        TipoEventoNotificacao.PedidoSaiuParaEntrega, TipoEventoNotificacao.PedidoEntregue,
-        TipoEventoNotificacao.PedidoReagendado, TipoEventoNotificacao.ComandaAtualizada,
-        TipoEventoNotificacao.AvaliacaoSolicitada, TipoEventoNotificacao.ReembolsoEfetuado,
+        TipoEventoNotificacao.ReembolsoEfetuado,
         // #2211: avisos da equipe pelo WhatsApp.
         TipoEventoNotificacao.AvisoEquipeAtencaoAtendimento, TipoEventoNotificacao.AvisoEquipePedidoComCanhoto,
         TipoEventoNotificacao.AvisoEquipeProblemaPagamento,
@@ -152,16 +148,6 @@ public class CatalogoMensagensCompletoTests
         // O "entrar com Google" só entra junto com o botão na tela do convite (#2070).
         convite.CorpoTemplate.Should().Contain("{{ expira_em_dias }} dias").And.Contain("convite novo").And.NotContain("Google");
         convite.Versao.Should().BeGreaterThan(2, "o seed só atualiza o banco existente quando a versão sobe");
-    }
-
-    [Theory]
-    [InlineData("comanda_atualizada_whatsapp_v1", "pedido_atualizado")]
-    [InlineData("pedido_reagendado_whatsapp_v1", "pedido_reagendado")]
-    public void Aviso_ao_cliente_tem_modelo_para_fora_da_janela(string codigo, string modelo)
-    {
-        var t = NotificacoesGlobaisSeed.BuildDefaultTemplates().Single(x => x.Codigo == codigo);
-        t.MetadadosJson.Should().Contain($"\"template\":\"{modelo}\"").And.Contain("\"idioma\":\"pt_BR\"");
-        t.Versao.Should().BeGreaterThan(1, "o seed só atualiza o banco existente quando a versão sobe");
     }
 
     [Theory]

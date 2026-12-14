@@ -11,6 +11,9 @@ public sealed class BackgroundJobOptions
     /// em hora. Ligado por padrão e em produção; <c>false</c> é o rollback.
     /// </summary>
     public bool EnableAnalisadorEstoque { get; set; } = true;
+    /// <summary>S43: avaliador dos lembretes da dona. Desligar é o rollback.</summary>
+    public bool EnableAvaliadorLembretes { get; set; } = true;
+
     public bool EnableCacheWarmup { get; set; } = true;
     public bool EnableHealthSnapshot { get; set; } = true;
     public bool EnableLogStorage { get; set; } = true;
@@ -28,9 +31,6 @@ public sealed class BackgroundJobOptions
     /// todo o acumulado não lido como conversa e marca tudo como lido na caixa, sem volta.
     /// </summary>
     public bool EnableAtendimentoCaixaEmail { get; set; }
-
-    /// <summary>S43: avaliador dos lembretes da dona. Desligar é o rollback.</summary>
-    public bool EnableAvaliadorLembretes { get; set; } = true;
 
     /// <summary>#3564: encerra de madrugada as conversas paradas há 24 h, para a tela mostrar só as prioridades. Desligar é o rollback.</summary>
     public bool EnableEncerramentoNoturno { get; set; } = true;
@@ -114,12 +114,6 @@ public sealed class BackgroundJobOptions
     /// (só notifica, não fecha — ADR-0034 / issue #641). Default true em producao.
     /// </summary>
     public bool EnableCaixaEsquecidoJob { get; set; } = true;
-
-    /// <summary>
-    /// Drena a fila em memória do turno do agente de atendimento (S06). Roda na Api porque o webhook
-    /// que enfileira está aqui e <c>BackgroundQueueService</c> não atravessa processos.
-    /// </summary>
-    public bool EnableAtendimentoTurnoAgente { get; set; } = true;
 
     /// <summary>Apaga, de hora em hora, as sessões do chat do site vencidas há mais de um dia (S36).</summary>
     public bool EnableLimpezaSessoesChatSite { get; set; } = true;

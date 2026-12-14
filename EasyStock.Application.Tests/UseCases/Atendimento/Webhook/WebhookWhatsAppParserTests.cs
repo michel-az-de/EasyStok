@@ -3,7 +3,7 @@ using EasyStock.Application.UseCases.Atendimento.Webhook;
 namespace EasyStock.Application.Tests.UseCases.Atendimento.Webhook;
 
 /// <summary>
-/// Issue 1285: legenda de mídia e localização eram descartadas; o agente e o console viam só
+/// Issue 1285: legenda de mídia e localização eram descartadas; o console via só
 /// "[imagem recebida]". Agora vão para o texto da mensagem.
 /// </summary>
 public class WebhookWhatsAppParserTests

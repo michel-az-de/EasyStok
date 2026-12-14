@@ -11,7 +11,7 @@ public static class OrigemPedido
     /// <summary>Checkout sem login do site (<c>IniciarCheckoutGuestUseCase</c>, #680).</summary>
     public const string StorefrontGuest = "storefront-guest";
 
-    /// <summary>Pedido fechado na conversa pelo agente do atendimento (S10).</summary>
+    /// <summary>Pedido fechado na conversa do WhatsApp pela equipe (S10).</summary>
     public const string WhatsApp = "whatsapp";
 
     /// <summary>O chat do site conserva a origem do storefront; os demais canais mantêm a origem do atendimento.</summary>

@@ -93,7 +93,7 @@ function CenaConversa() {
     descarregarRascunho: noop, enviarMidia: noop, definirRascunho: noop, devolverAutomatico: noop, selecionar: noop,
     abrirEncerramento: noop, reabrir: noop, listarAtendentes: async () => [], enviar: noop, ...acoesResp,
   }), [acoesResp])
-  const estado = { selecionada: conversa, visiveis: [conversa], agora, automaticoPausado: { c1: false }, rascunho: '', escritaDeFora: 0, fonteApi: true, sincronizacao: aviso ? { aviso } : {} }
+  const estado = { selecionada: conversa, visiveis: [conversa], agora, assumidas: { c1: false }, rascunho: '', escritaDeFora: 0, fonteApi: true, sincronizacao: aviso ? { aviso } : {} }
   const cat = { janelas: [], canais: CANAIS, respostasProntas: lista, cardapio: [], linhas: [], adicionais: [] }
   const acesso = { permite: () => true, acoes: { reabrirConversa: true, editarRespostas: q.get('semedicao') !== '1' }, aoSair: null }
   return (
@@ -114,7 +114,7 @@ function CenaGestao() {
   const acesso = { permite: () => true, acoes: { editarRespostas: true }, aoSair: null }
   return (
     <ContextoAcessoModulos value={acesso}><ContextoEstado value={estado}><ContextoAcoes value={acoes}><ContextoCatalogo value={cat}>
-      <main style={{ padding: 16, height: '100dvh', overflow: 'auto', boxSizing: 'border-box' }}><div style={{ maxWidth: 960, margin: '0 auto' }}><AbaRespostas comAutomaticas={false} /></div></main>
+      <main style={{ padding: 16, height: '100dvh', overflow: 'auto', boxSizing: 'border-box' }}><div style={{ maxWidth: 960, margin: '0 auto' }}><AbaRespostas /></div></main>
     </ContextoCatalogo></ContextoAcoes></ContextoEstado></ContextoAcessoModulos>
   )
 }

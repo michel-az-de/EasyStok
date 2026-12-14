@@ -420,7 +420,7 @@ export function BarraProximoPasso({
           {pedindoEntregador && precisaDeEntregador && (
             <EscolhaDeEntregador
               {...opcoesDoDespacho(conversas, entregadores)}
-              pergunta={`Quem leva o pedido ${numeroParaEntregador(pedido)}? O cliente é avisado com o nome.`}
+              pergunta={`Quem leva o pedido ${numeroParaEntregador(pedido)}?`}
               aoEscolher={(entregador) => { setPedindoEntregador(false); aoAvancar(proximo.id, entregador) }}
             />
           )}

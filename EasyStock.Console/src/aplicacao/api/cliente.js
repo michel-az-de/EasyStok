@@ -170,7 +170,7 @@ export function criarAcoesClienteApi({ despachar, estadoRef }) {
       return cadastrar(id, { ...dados, nome }, identidade)
     },
 
-    // Endereço que o automático capturou na conversa; no WhatsApp o telefone vem do canal.
+    // No WhatsApp o telefone vem do canal.
     cadastrarEndereco: (id, identidade, endereco) => {
       const conflito = conferirIdentidade(id, identidade)
       if (conflito) return conflito

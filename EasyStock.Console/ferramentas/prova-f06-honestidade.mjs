@@ -77,7 +77,7 @@ function montar() {
   const agoraRef = { current: AGORA }
   const argumentos = {
     despachar, agoraRef, estadoRef, pendentes: { current: [] },
-    consultarAgente: async () => {}, perguntarAssistente: async () => '', pedirNotificacaoDoNavegador: async () => {},
+    pedirNotificacaoDoNavegador: async () => {},
   }
   const locais = { ...criarAcoes(argumentos), ...criarAcoesDaDemonstracao(argumentos) }
   const api = comApi(locais, { despachar, agoraRef, estadoRef })
@@ -126,7 +126,7 @@ function montar() {
   const rotas = chamadas.map((c) => `${c.metodo} ${c.url}`)
   confere('Encerrar manda a despedida pelo envio real', rotas[0] === 'POST /api/atendimento/conversas/c1/mensagens'
     && JSON.parse(chamadas[0].corpo).texto === 'Obrigada!', rotas.join(', '))
-  confere('Encerrar faz POST .../c1/encerrar', rotas.includes('POST /api/atendimento/conversas/c1/encerrar?despedidaNoConsole=true'), rotas.join(', ') || 'nenhuma chamada')
+  confere('Encerrar faz POST .../c1/encerrar', rotas.includes('POST /api/atendimento/conversas/c1/encerrar'), rotas.join(', ') || 'nenhuma chamada')
   confere('Encerrar não grava resumo local nem e-mail simulado', !despachos.some((d) => d.tipo === acao.ENCERRAR_COM_RESUMO),
     despachos.map((d) => d.tipo).join(', '))
 }
@@ -135,7 +135,7 @@ function montar() {
   chamadas.length = 0
   api.encerrarComResumo('c1', AGORA, { enviarMensagem: false, textoMensagem: 'Obrigada!' })
   await esvaziar()
-  confere('Encerrar sem despedida não manda mensagem', chamadas.length === 1 && chamadas[0].url.endsWith('/c1/encerrar?despedidaNoConsole=true'),
+  confere('Encerrar sem despedida não manda mensagem', chamadas.length === 1 && chamadas[0].url.endsWith('/c1/encerrar'),
     chamadas.map((c) => c.url).join(', '))
 }
 
@@ -184,7 +184,7 @@ for (const [descricao, id, molde] of [
 {
   const { mensagemDePeca } = await import('../src/dominio/anexos.js')
   const URL_ANTIGA = 'https://ez-api.92.113.33.60.sslip.io/files/cardapios/e/s/i/angulo.webp'
-  let estado = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] })
+  let estado = estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } })
   estado = reducer(estado, { tipo: acao.SINCRONIZAR_CARDAPIO, cardapio: [{ sku: 'item-1', nome: 'Lasanha', porcao: '600 g', fotos: ['https://x.test/capa.webp', URL_ANTIGA] }] })
   const peca = estado.catalogo.galeria[1]
   confere('galeria do cardápio guarda o id do item e o índice da foto', peca?.cardapioItemId === 'item-1' && peca?.indice === 1,
@@ -211,7 +211,7 @@ for (const [descricao, id, molde] of [
 
 // 5. O aviso sobrevive à sincronização e some quando a dona fecha.
 {
-  let estado = { ...estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] }, regras: [] }), sincronizacao: { estado: 'ok', aviso: null } }
+  let estado = { ...estadoInicial({ conversas: [], catalogo: { cardapio: [], janelas: [], canais: [] } }), sincronizacao: { estado: 'ok', aviso: null } }
   estado = reducer(estado, { tipo: acao.AVISO_API, mensagem: 'Pedido não criado: x' })
   estado = reducer(estado, { tipo: acao.SINCRONIZAR_CONVERSAS, conversas: [] })
   confere('aviso sobrevive à sincronização de 5 s', estado.sincronizacao.aviso === 'Pedido não criado: x', String(estado.sincronizacao.aviso))

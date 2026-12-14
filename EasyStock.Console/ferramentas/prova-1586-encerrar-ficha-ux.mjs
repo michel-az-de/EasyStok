@@ -147,7 +147,6 @@ const { acaoDisponivel } = await import('../src/aplicacao/api/naoLigadas.js')
 const { pedidoDaApi } = await import('../src/infra/api/comandaApi.js')
 const clienteDom = await import('../src/dominio/cliente.js')
 const cobrancaDom = await import('../src/dominio/cobranca.js')
-const { GATILHOS } = await import('../src/dominio/automacao.js')
 const { montarResumoAtendimento } = await import('../src/dominio/resumoAtendimento.js')
 const { CANAIS } = await import('../src/infra/catalogo.js')
 
@@ -182,7 +181,7 @@ const posts = (fim) => chamadas.filter((c) => c.metodo === 'POST' && c.url.endsW
 
 await confere('A  encerrar recusado devolve { erro } ao modal e não fecha a conversa na tela', async () => {
   const { api, despachos } = montarAcoes()
-  atender = (c) => (c.url.includes('/encerrar?despedidaNoConsole=true') ? resposta('A conversa mudou em outra tela.', 409) : resposta(MENSAGEM_API))
+  atender = (c) => (c.url.includes('/encerrar') ? resposta('A conversa mudou em outra tela.', 409) : resposta(MENSAGEM_API))
   const r = await api.encerrarComResumo('c1', AGORA, { enviarMensagem: true, textoMensagem: 'Obrigada!' })
   assert.equal(r?.erro, 'Conversa não concluída: A conversa mudou em outra tela.')
   assert.equal(r.despedidaSaiu, true, 'o modal precisa saber que a despedida já foi')
@@ -199,10 +198,10 @@ await confere('A  dois toques com o primeiro em voo: uma despedida e um encerrar
   espera.resolver()
   await Promise.all([primeiro, segundo])
   assert.equal(posts('/c1/mensagens').length, 1, 'despedida saiu mais de uma vez')
-  assert.equal(posts('/c1/encerrar?despedidaNoConsole=true').length, 1)
+  assert.equal(posts('/c1/encerrar').length, 1)
   // Terminada a primeira, a trava solta: um novo encerramento roda.
   await api.encerrarComResumo('c1', AGORA, { enviarMensagem: false })
-  assert.equal(posts('/c1/encerrar?despedidaNoConsole=true').length, 2)
+  assert.equal(posts('/c1/encerrar').length, 2)
 })
 await confere('B  encerrar que deu certo não acende a faixa nem fala em "não são guardados"', async () => {
   const { api, despachos } = montarAcoes()
@@ -317,9 +316,8 @@ const botao = (tela, rotulo) => nos(tela.arvore).find((n) => (n.type === 'button
   && (texto(n).includes(rotulo) || n.props['aria-label'] === rotulo || n.props.rotulo === rotulo))
 const alertas = (tela) => nos(tela.arvore).filter((n) => n.props?.role === 'alert').map(texto)
 
-const REGRA_ENCERRAMENTO = { id: 'encerramento', gatilho: GATILHOS.ENCERRAMENTO, ativa: true, texto: 'Obrigada, {nome}!' }
 const comoApi = (conversas = [conversaBase()]) => {
-  ctx.atendimento = { fonteApi: true, conversas, agora: AGORA, regras: [REGRA_ENCERRAMENTO] }
+  ctx.atendimento = { fonteApi: true, conversas, agora: AGORA }
   // #2185 (E08): a despedida só nasce marcada se o canal da conversa existe no catálogo e aceita escrever.
   ctx.catalogo = { canais: CANAIS, cardapio: [], entregadores: [] }
 }
@@ -327,12 +325,19 @@ const comoDemonstracao = (conversas = [conversaBase()]) => { comoApi(conversas);
 const nada = () => {}
 const acoesDoModal = (extra) => ({ salvarAvaliacaoCliente: nada, salvarAutoavaliacao: nada, salvarAnotacaoFechamento: nada, cancelarPedido: nada, ...extra })
 
+// #3745: sem despedida automática, a caixa "Mandar mensagem de encerramento" nasce desmarcada, como no master.
+const nasceSemDespedida = (tela) => {
+  const caixa = nos(tela.arvore).find((n) => n.type === 'label' && texto(n).includes('Mandar mensagem de encerramento'))?.props.children.find?.((f) => f?.type === 'input')
+  assert.ok(caixa, 'caixa "Mandar mensagem de encerramento" não apareceu')
+  assert.equal(caixa.props.checked, false, 'a caixa de despedida nasceu marcada')
+}
 await confere('A  modal: o segundo toque em Encerrar não chama de novo, e o botão espera', async () => {
   comoApi()
   const espera = pendente()
   const idas = []
   ctx.acoes = acoesDoModal({ encerrarComResumo: (...args) => { idas.push(args); return espera.promise } })
   const tela = new Tela(ModalEncerrar, { conversaId: 'c1', aoFechar: nada })
+  nasceSemDespedida(tela)
   const toque = botao(tela, 'Concluir conversa')
   assert.equal(toque.props.disabled, false)
   const primeiro = toque.props.onClick()
@@ -341,7 +346,7 @@ await confere('A  modal: o segundo toque em Encerrar não chama de novo, e o bot
   tela.renderizar()
   assert.equal(idas.length, 1, 'encerrarComResumo chamado mais de uma vez')
   assert.equal(botao(tela, 'Concluindo…').props.disabled, true)
-  assert.deepEqual(idas[0][2], { enviarMensagem: true, textoMensagem: 'Obrigada, Ana!', avisoEmail: false, avisoSms: false, pedidoCancelado: false })
+  assert.deepEqual(idas[0][2], { enviarMensagem: false, textoMensagem: '', avisoEmail: false, avisoSms: false, pedidoCancelado: false })
   espera.resolver(undefined); await primeiro; tela.encerrar()
 })
 await confere('A  modal: o erro aparece dentro dele e a nova tentativa não repete a despedida', async () => {
@@ -350,6 +355,7 @@ await confere('A  modal: o erro aparece dentro dele e a nova tentativa não repe
   let devolver = { erro: 'Conversa não concluída: Sem conexão com o EasyStok.', despedidaSaiu: true }
   ctx.acoes = acoesDoModal({ encerrarComResumo: async (...args) => { idas.push(args); return devolver } })
   const tela = new Tela(ModalEncerrar, { conversaId: 'c1', aoFechar: nada })
+  nasceSemDespedida(tela)
   await botao(tela, 'Concluir conversa').props.onClick()
   tela.renderizar()
   const rodape = doTipo(tela, 'Modal')[0].props.rodape
@@ -367,6 +373,7 @@ await confere('A  modal: promessa rejeitada também vira erro dentro dele e solt
   comoApi()
   ctx.acoes = acoesDoModal({ encerrarComResumo: () => Promise.reject(new Error('Conexão interrompida')) })
   const tela = new Tela(ModalEncerrar, { conversaId: 'c1', aoFechar: nada })
+  nasceSemDespedida(tela)
   await botao(tela, 'Concluir conversa').props.onClick()
   tela.renderizar()
   assert.deepEqual(alertas(tela), ['Conexão interrompida'])
@@ -500,9 +507,9 @@ await confere('B  histórico: a aba "Atendimentos" some no modo API e fica na de
     return ids
   }
   comoApi()
-  assert.deepEqual(abasDe(), ['pedidos', 'notas', 'automaticas'])
+  assert.deepEqual(abasDe(), ['pedidos', 'notas'])
   comoDemonstracao()
-  assert.deepEqual(abasDe(), ['pedidos', 'atendimentos', 'notas', 'automaticas'])
+  assert.deepEqual(abasDe(), ['pedidos', 'atendimentos', 'notas'])
 })
 await confere('A  modal na demonstração: ações síncronas seguem valendo, sem erro e sem espera presa', async () => {
   const comPedido = conversaBase({ pedido: { estado: 'aguardando', numero: '2026-0001', itens: [], cobranca: null } })
@@ -510,6 +517,7 @@ await confere('A  modal na demonstração: ações síncronas seguem valendo, se
   const ordem = []
   ctx.acoes = acoesDoModal({ cancelarPedido: () => { ordem.push('cancelar') }, encerrarComResumo: () => { ordem.push('encerrar') } })
   const tela = new Tela(ModalEncerrar, { conversaId: 'c1', aoFechar: nada })
+  nasceSemDespedida(tela)
   marcarCancelar(tela)
   await botao(tela, 'Concluir conversa').props.onClick()
   tela.renderizar()

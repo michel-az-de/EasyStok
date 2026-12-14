@@ -1,7 +1,7 @@
 /* eslint-disable no-console */
 // #3386 (crítica r7, 28/40 para 29): provas renderizadas do Atendimento em 1024, 1280 e 1440 px, claro e escuro.
-// A: nenhum chip da fila aparece cortado. B: o título do Assistente cabe. C: o trilho mostra todos os itens sem rolagem escondida.
-// D: ao assumir, "Enviar cardápio" e "Assistente" não mudam de lugar.
+// A: nenhum chip da fila aparece cortado. B: removida. C: o trilho mostra todos os itens sem rolagem escondida.
+// D: ao assumir, "Enviar cardápio" não muda de lugar.
 // Uso: node ferramentas/prova-3386-r7.mjs [A|B|C|D ...]  (sem argumento roda tudo)
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -60,21 +60,6 @@ try {
       await p.close()
     }
   }
-  if (roda('B')) {
-    for (const tema of TEMAS) for (const w of LARGURAS) {
-      const p = await abrir(w, tema)
-      await abrirConversa(p, 'Marcelo')
-      await p.getByRole('button', { name: /Abrir assistente/i }).first().click()
-      await p.waitForTimeout(700)
-      const m = await p.evaluate(() => {
-        const s = document.querySelector('[class*=colunaPainel] [class*=cabecalho] h2 > span')
-        if (!s) return null
-        return { texto: s.textContent.trim(), cortado: s.scrollWidth > s.clientWidth + 1, largura: Math.round(s.clientWidth) }
-      })
-      cobrar(m && !m.cortado && m.largura > 60, `${w} px ${tema}: título do Assistente inteiro (${m ? `${m.largura} px, cortado ${m.cortado}` : 'não achado'})`)
-      await p.close()
-    }
-  }
   if (roda('C')) {
     const contagem = {}
     for (const tema of TEMAS) for (const w of [1280, 1440]) {
@@ -105,14 +90,14 @@ try {
       await abrirConversa(p, 'Marcelo')
       const pos = () => p.evaluate(() => {
         const x = (re) => { const b = [...document.querySelectorAll('header button')].find((e) => re.test(e.innerText + (e.getAttribute('aria-label') ?? ''))); return b ? Math.round(b.getBoundingClientRect().left) : null }
-        return { cardapio: x(/Enviar cardápio/), assistente: x(/Assistente/) }
+        return { cardapio: x(/Enviar cardápio/) }
       })
       const antes = await pos()
       await p.getByRole('button', { name: /^Assumir conversa/ }).click()
       await p.waitForTimeout(800)
       const depois = await pos()
-      cobrar(antes.cardapio !== null && antes.cardapio === depois.cardapio && antes.assistente === depois.assistente,
-        `${w} px ${tema}: botões do cabeçalho no mesmo lugar ao assumir (cardápio ${antes.cardapio} para ${depois.cardapio}, Assistente ${antes.assistente} para ${depois.assistente})`)
+      cobrar(antes.cardapio !== null && antes.cardapio === depois.cardapio,
+        `${w} px ${tema}: botão do cabeçalho no mesmo lugar ao assumir (cardápio ${antes.cardapio} para ${depois.cardapio})`)
       await p.close()
     }
   }

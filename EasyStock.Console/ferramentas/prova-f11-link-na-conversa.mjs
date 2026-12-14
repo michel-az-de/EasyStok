@@ -58,7 +58,6 @@ await confere('o resumo do pedido pela página entra como mensagem automática d
   }, 'c1')
   assert.equal(m.dir, 'out')
   assert.equal(m.automatica, true)
-  assert.equal(m.origemAutomatica, 'sistema')
   assert.match(m.texto, /pela página/)
 })
 

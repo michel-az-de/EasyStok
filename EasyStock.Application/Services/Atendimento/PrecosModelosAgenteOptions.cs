@@ -7,7 +7,7 @@ namespace EasyStock.Application.Services.Atendimento;
 public sealed record PrecoModeloAgente(decimal Entrada, decimal Saida, decimal CacheLido);
 
 /// <summary>
-/// S67 (#2534): tabela de preço do Assistente, versionada na configuração em <c>Anthropic:Precos:&lt;modelo&gt;</c>
+/// S67 (#2534): tabela de preço dos modelos de IA, versionada na configuração em <c>Anthropic:Precos:&lt;modelo&gt;</c>
 /// (<c>Entrada</c>, <c>Saida</c>, <c>CacheLido</c>, por milhão de tokens). O provedor responde com a versão datada
 /// (<c>claude-sonnet-5-20261101</c>): vale o nome cadastrado mais longo que é prefixo dela. Modelo sem preço dá custo
 /// nulo, nunca zero, para o painel não mostrar "grátis".

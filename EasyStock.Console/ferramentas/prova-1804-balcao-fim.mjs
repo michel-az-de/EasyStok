@@ -33,7 +33,7 @@ registerHooks({
   },
 })
 
-const { motivoDePrecisar } = await import('../src/dominio/automatico.js')
+const { motivoDePrecisar } = await import('../src/dominio/atencao.js')
 const { motivoAntesDeCobrar } = await import('../src/dominio/resumoPedido.js')
 
 let passos = 0
@@ -281,7 +281,7 @@ await confere('#1966 Devoluções mostra o valor a devolver do pedido cancelado'
 
 await confere('#1989-7 respondeu no meio da venda: a faixa não sugere encerrar', async () => {
   const { resumoDoModo } = await import('../src/dominio/resumoDoModo.js')
-  const { PAUSA_POR_ASSUMIR } = await import('../src/dominio/automatico.js')
+  const { PAUSA_POR_ASSUMIR } = await import('../src/dominio/atencao.js')
   const em = (min) => new Date(AGORA - min * 60000).toISOString()
   const venda = (extra = {}) => ({ id: 'v1', nome: 'Rita', estado: 'Em atendimento', canal: 'WhatsApp', pedido: null, mensagens: [
     { id: 'a', dir: 'in', texto: 'Oi, quero dois raviólis de abóbora para hoje', em: em(6) },

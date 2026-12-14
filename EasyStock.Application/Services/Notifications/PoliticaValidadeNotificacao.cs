@@ -98,8 +98,6 @@ public sealed class PoliticaValidadeNotificacao
         }
     }
 
-    public TimeSpan PrazoDe(TipoEventoNotificacao tipo) => _prazos.GetValueOrDefault(tipo, PrazoPadrao);
-
     /// <summary>
     /// Os tipos agrupados por prazo, do mais curto ao mais longo: o repositório faz uma consulta por grupo, com o
     /// prazo no <c>WHERE</c>, em vez de trazer o backlog inteiro para decidir tipo a tipo.

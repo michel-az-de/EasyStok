@@ -26,7 +26,7 @@ export function criarAcoesModelosApi({ despachar, antesDeEnviar = (_id, fazer) =
     listarModelos,
     prepararOutroModelo: limparTentativaModelo,
     prepararOutroModeloDoCliente: (clienteId) => limparTentativaModelo(chaveDoCliente(clienteId)),
-    // #2185 (F12): o modelo é fala humana como o texto; com o Assistente atendendo, assume antes de sair.
+    // #2185 (F12): o modelo é fala humana como o texto; assume antes de sair.
     enviarModelo: (id, dados) => {
       const corpo = corpoDoModelo(dados)
       return Promise.resolve(antesDeEnviar(id, () => comTentativa(id, corpo, (tentativaId) => enviarModelo(id, { ...corpo, tentativaId }).then(m => {

@@ -30,8 +30,8 @@ registerHooks({
 const { proximoInstante } = await import('../src/hooks/relogio.js')
 const { deveRelerMensagens } = await import('../src/aplicacao/planoDeSincronizacao.js')
 const { conversaDaApi, mensagemDaApi } = await import('../src/infra/api/traducaoConversas.js')
-const { modoDoAtendimento, motivoDePrecisar, MODOS } = await import('../src/dominio/automatico.js')
-const { MOTIVO_PADRAO } = await import('../src/dominio/passagem.js')
+const { modoDoAtendimento, motivoDePrecisar, MODOS } = await import('../src/dominio/atencao.js')
+const { origemDaPassagem } = await import('../src/dominio/passagem.js')
 const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const acao = await import('../src/aplicacao/acoes.js')
 const { pedidoDaApi } = await import('../src/infra/api/comandaApi.js')
@@ -66,7 +66,7 @@ await confere('1. demonstração: o relógio do protótipo segue instante fixo +
 // --- Item 2: status da mensagem ---------------------------------------------
 const resumo = (extra = {}) => ({
   id: 'conv-1', canal: 'WhatsApp', contatoIdExterno: '5511999990000', contatoNome: 'Maria',
-  clienteId: null, situacao: 'Automatica', naoLidas: 0, ultimaMensagemEm: '2026-09-30T11:58:00',
+  clienteId: null, situacao: 'Assumida', naoLidas: 0, ultimaMensagemEm: '2026-09-30T11:58:00',
   ultimaMensagemTexto: 'oi', pedidoEmAndamentoId: null, assumidaPorUsuarioId: null, dentroDaJanela: true,
   ...extra,
 })
@@ -104,7 +104,7 @@ const sincronizada = (r) => {
   const estado = reducer({ ...estadoInicial, conversas: [], selecionadaId: r.id },
     { tipo: acao.SINCRONIZAR_CONVERSAS, conversas: [conversa] })
   const local = estado.conversas[0]
-  return { conversa: local, pausa: estado.automaticoPausado[r.id] }
+  return { conversa: local, pausa: estado.assumidas[r.id] }
 }
 
 await confere('3. você assumiu: "Pausado porque você assumiu"', () => {
@@ -121,7 +121,7 @@ await confere('3. outro atendente assumiu: o texto não diz que foi você', () =
   assert.equal(modo.rotulo, 'Outro atendente respondendo')
 })
 
-await confere('3. o automático escalou com motivo: "Passou para você" e o selo com o motivo', () => {
+await confere('3. passou para a equipe com motivo: "Passou para você" e o selo com o motivo', () => {
   const { conversa, pausa } = sincronizada(resumo({
     situacao: 'Assumida', assumidaPorUsuarioId: null, motivoEscalada: 'Cliente perguntou sobre glúten',
   }))
@@ -134,15 +134,12 @@ await confere('3. o automático escalou com motivo: "Passou para você" e o selo
   assert.equal(selo.texto, 'Cliente perguntou sobre glúten')
 })
 
-await confere('3. escalada sem `motivoEscalada` (API anterior à F08) usa o motivo padrão', () => {
+await confere('3. conversa nova do WhatsApp, sem motivo gravado, aparece na fila da equipe', () => {
   const { conversa, pausa } = sincronizada(resumo({ situacao: 'Assumida', assumidaPorUsuarioId: null }))
   assert.equal(modoDoAtendimento(conversa, pausa).chave, MODOS.COM_VOCE)
-  assert.equal(motivoDePrecisar(conversa, T0, pausa).texto, MOTIVO_PADRAO)
-})
-
-await confere('3. conversa automática segue com o automático ligado', () => {
-  const { conversa, pausa } = sincronizada(resumo())
-  assert.equal(modoDoAtendimento(conversa, pausa).chave, MODOS.LIGADO)
+  assert.equal(motivoDePrecisar(conversa, T0, pausa).texto, 'Cliente aguardando atendimento da equipe.')
+  const { curto, chip } = origemDaPassagem(conversa.passagem)
+  assert.deepEqual({ curto, chip }, { curto: 'Aguardando equipe', chip: null })
 })
 
 // --- Item 5: meio da cobrança -----------------------------------------------

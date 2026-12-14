@@ -242,8 +242,8 @@ export function ConteudoEntregas({
           conversa={conversaDoAgendamento} conversas={conversas} janelas={janelas} agora={agora}
           cardapio={cardapio}
           aoFechar={() => setAgendamentoDe(null)}
-          aoAlterar={(janela, avisar, texto) => {
-            acoes.alterarAgendamentoEntrega(conversaDoAgendamento.id, janela, avisar, texto, agora)
+          aoAlterar={(janela) => {
+            acoes.alterarAgendamentoEntrega(conversaDoAgendamento.id, janela)
             setAgendamentoDe(null)
           }}
         />

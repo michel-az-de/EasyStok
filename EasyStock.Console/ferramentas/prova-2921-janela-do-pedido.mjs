@@ -31,7 +31,7 @@ const { somarNaJanela, ajustarNaJanela } = await import('../src/aplicacao/janela
   assert.equal(somarNaJanela(acoes, null, { sku: 'bolo' }), false)
   const { casosApi } = await import('../src/aplicacao/casos/api.js')
   const acao = await import('../src/aplicacao/acoes.js')
-  const base = { conversas: [{ id: 'da-janela', pedido: { itens: [{ sku: 'bolo', qtd: 2 }] } }], selecionadaId: null, automaticoPausado: {}, sincronizacao: { estado: 'ok', mensagem: null } }
+  const base = { conversas: [{ id: 'da-janela', pedido: { itens: [{ sku: 'bolo', qtd: 2 }] } }], selecionadaId: null, assumidas: {}, sincronizacao: { estado: 'ok', mensagem: null } }
   const comJanela = casosApi[acao.SINCRONIZAR_CONVERSAS]({ ...base, janelaDoPedido: { conversaId: 'da-janela' } }, { conversas: [] })
   assert.deepEqual(comJanela.conversas.map(c => c.id), ['da-janela'], 'a volta de 5 s retém a conversa da janela')
   assert.equal(comJanela.conversas[0].pedido.itens[0].qtd, 2, 'e a montagem')

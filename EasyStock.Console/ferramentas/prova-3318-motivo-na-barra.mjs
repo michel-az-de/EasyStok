@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
-// Prova da #3318: a barra da conversa aberta mostra o mesmo motivo de fila do cartão (`motivoDePrecisar`), também com o
-// Assistente pausado. Em produção (25/11) o cartão dizia "Esperando você" e a barra só "Com <atendente>" e "Assistente pausado.".
+// Prova da #3318: a barra da conversa aberta mostra o mesmo motivo de fila do cartão (`motivoDePrecisar`), também com a conversa assumida.
+// Em produção (25/11) o cartão dizia "Esperando você" e a barra só "Com <atendente>".
 import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -35,9 +35,8 @@ registerHooks({
 })
 
 const { resumoDoModo } = await import('../src/dominio/resumoDoModo.js')
-const automatico = await import('../src/dominio/automatico.js')
-const { motivoDePrecisar, PAUSA_POR_OUTRO } = automatico
-const { AUTOMATICO_DESLIGADO } = await import('../src/dominio/motivoDeEscalada.js')
+const atencao = await import('../src/dominio/atencao.js')
+const { motivoDePrecisar, PAUSA_POR_OUTRO } = atencao
 const { BarraModo } = await import('../src/features/atendimento/BarraModo.jsx')
 
 const agora = new Date('2026-11-25T10:00:00-03:00').getTime()
@@ -79,7 +78,7 @@ await caso('pausado por outra atendente: "Com Thatiane" e a linha com o motivo, 
 await caso('cobrança vencida sai neutra na barra, como no cartão', () => {
   const motivo = { chave: 'cobranca', rotulo: 'Cobrança vencida', tom: 'perigo', texto: 'Cobrança do pedido 11 venceu' }
   assert.equal(resumoDoModo(esperando, true, false, { agora, motivo }).tom, 'neutro')
-  assert.equal(automatico.tomDoMotivo(motivo), 'neutro')
+  assert.equal(atencao.tomDoMotivo(motivo), 'neutro')
 })
 
 await caso('ligado com motivo do cartão: "Precisa de você" e a mesma linha', () => {
@@ -91,9 +90,9 @@ await caso('ligado com motivo do cartão: "Precisa de você" e a mesma linha', (
   assert.equal(r.linha, motivo.texto)
 })
 
-await caso('o motivo vence "Assistente desligado" na barra', () => {
+await caso('o motivo vence a nota de passagem na barra', () => {
   const desligado = { ...esperando, mensagens: [
-    { id: 's0', dir: 'sistema', texto: `Passou para você: ${AUTOMATICO_DESLIGADO}`, em: iso(200) }, ...esperando.mensagens,
+    { id: 's0', dir: 'sistema', texto: `Passou para você: contato da equipe`, em: iso(200) }, ...esperando.mensagens,
   ] }
   const motivo = motivoDePrecisar(desligado, agora, true)
   assert.ok(motivo, 'o cartão sobe')

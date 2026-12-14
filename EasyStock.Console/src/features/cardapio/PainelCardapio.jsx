@@ -47,7 +47,7 @@ export function CartaoArrasto({ item }) {
 // Gerir o dia (US-020): além de saldo e disponibilidade (rodada 2), a dona
 // inclui item, edita, marca novidade e tira do cardápio sem apagar
 // histórico. RN-15: item recém-criado nasce em validação, com "Confirmar" e
-// "Tirar" lado a lado — a decisão é sempre dela, nunca automática.
+// "Tirar" lado a lado: a decisão é sempre dela.
 function Gerir({
   cardapio, removidos, linhas, adicionais, agora, aoAlternar, aoAjustar,
   aoAbrirNovo, aoAbrirEditar, aoTirar, aoRepor, aoConfirmarValidacao,

@@ -15,7 +15,7 @@ namespace EasyStock.Application.UseCases.Storefront.Frete;
 /// <param name="EtaLabel">Texto legível do tempo estimado ("30 min", "1h30").</param>
 /// <param name="ZonaLabel">Nome humano da zona ("Centro", "Butantã proximidade").</param>
 /// <param name="TempoEstimadoMinutos">Minutos numéricos do <paramref name="EtaLabel"/>, para uso interno
-/// (S14, agente de atendimento). Fora do JSON público: o contrato do storefront não muda.</param>
+/// (S14, atendimento). Fora do JSON público: o contrato do storefront não muda.</param>
 /// <param name="GeocodeConfiavel">O frete saiu do raio, com o endereço localizado com precisão (I2.2).
 /// <see langword="false"/> no frete por zona.</param>
 /// <param name="DistanciaMetros">Distância de rota usada na faixa (medida, ou linha reta × fator). Só no raio.</param>

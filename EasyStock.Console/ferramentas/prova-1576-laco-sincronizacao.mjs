@@ -57,7 +57,7 @@ const BASE_MS = Date.parse('2026-09-30T14:50:00Z')
 const hora = (minutosAtras) => new Date(BASE_MS - minutosAtras * 60000).toISOString()
 const resumo = (id, extra = {}) => ({
   id, canal: 'WhatsApp', contatoNome: `Cliente ${id}`, contatoIdExterno: `55119${id}`, clienteId: null,
-  situacao: 'Automatica', assumidaPorUsuarioId: null, naoLidas: 0, dentroDaJanela: true,
+  situacao: 'Assumida', assumidaPorUsuarioId: null, naoLidas: 0, dentroDaJanela: true,
   ultimaMensagemEm: hora(0), ultimaMensagemTexto: 'oi', aguardaResposta: false,
   pedidoEmAndamentoId: null, ...extra,
 })
@@ -109,7 +109,7 @@ function servidor({ conversas = [], mensagens = {}, pedidos = {} } = {}) {
 
 // Uma "montagem" do Balcão: o estado nasce como no Provider do modo API (lista vazia) e o laço despacha nele.
 const estadoVazio = () => ({
-  ...estadoInicial({ conversas: [], catalogo: { janelas: [] }, regras: [], modoAgente: 'simulado' }),
+  ...estadoInicial({ conversas: [], catalogo: { janelas: [] } }),
   sincronizacao: { estado: 'carregando', mensagem: null, aviso: null },
 })
 async function montar({ memoria, dono = USUARIO.id, estado = estadoVazio(), selecionada = null, estaVivo } = {}) {
@@ -241,7 +241,7 @@ await confere('1. conversa nova e mensagem nova da página 1 chegam na volta rá
   const m = await montar()
   await m.lenta()
   const nova = resumo('nova', { ultimaMensagemEm: hora(-2) })
-  const reaberta = { ...s.conversas[140], situacao: 'Automatica', ultimaMensagemEm: hora(-1) }
+  const reaberta = { ...s.conversas[140], situacao: 'Assumida', ultimaMensagemEm: hora(-1) }
   s.conversas = [nova, reaberta, ...s.conversas.filter((r) => r.id !== reaberta.id)]
   s.mensagens = { nova: [mensagem('m-nova')], [reaberta.id]: [mensagem('m-reaberta')] }
   s.zerar()

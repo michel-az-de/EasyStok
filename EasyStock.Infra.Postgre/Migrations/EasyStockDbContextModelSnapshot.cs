@@ -576,11 +576,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.Property<DateTime>("AlteradoEm")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("Ativo")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(true);
-
                     b.Property<string>("Avisos")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -588,52 +583,17 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnName("avisos_operacao")
                         .HasDefaultValueSql("'{}'::jsonb");
 
-                    b.Property<long?>("CotaTokensMes")
-                        .HasColumnType("bigint");
-
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("DicionarioJson")
-                        .HasColumnType("jsonb");
-
-                    b.Property<string>("FerramentasDesligadasJson")
-                        .HasColumnType("jsonb");
-
-                    b.Property<string>("FraseEspera")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("FraseFechoCanhoto")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
-                    b.Property<string>("MensagemEncaminhamento")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasDefaultValue("Oi, {nome}! Eu sou o atendimento automático da Casa da Baba. Já passei sua mensagem para a responsável, que te responde por aqui.");
-
-                    b.Property<string>("MensagemEscalada")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasDefaultValue("Vou encaminhar sua mensagem para a equipe conferir e responder por aqui.");
-
                     b.Property<string>("MensagemForaArea")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
-
-                    b.Property<string>("ModeloAgente")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<Guid?>("ModeloIaId")
-                        .HasColumnType("uuid");
 
                     b.Property<string>("ModeloRetomadaIdioma")
                         .IsRequired()
@@ -646,34 +606,10 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<int>("NivelSugestao")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("NomeDona")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)");
-
-                    b.Property<string>("ObservacoesLoja")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
                     b.Property<int>("RespiroMinutos")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(40);
-
-                    b.Property<string>("RoteiroJson")
-                        .HasColumnType("jsonb");
-
-                    b.Property<string>("SaudacaoPrimeiroContato")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<string>("SaudacaoRetorno")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
 
                     b.Property<int>("SlaRespostaMinutos")
                         .ValueGeneratedOnAdd()
@@ -685,11 +621,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(60);
 
-                    b.Property<string>("Tom")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
                     b.Property<DateTime?>("UltimaMensagemRecebidaEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -697,8 +628,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("EmpresaId");
-
-                    b.HasIndex("EmpresaId", "ModeloIaId");
 
                     b.ToTable("configuracoes_atendimento", (string)null);
                 });
@@ -1438,9 +1367,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.Property<string>("ModeloJson")
                         .HasColumnType("jsonb");
 
-                    b.Property<DateTime?>("ProcessadaEm")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<bool>("Programada")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -1805,41 +1731,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.ToTable("logistica_politicas", (string)null);
                 });
 
-            modelBuilder.Entity("EasyStock.Domain.Entities.Atendimento.RegraAutomatica", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AlteradaEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("CriadaEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("EmpresaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Gatilho")
-                        .HasColumnType("integer");
-
-                    b.Property<bool>("Ligada")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Texto")
-                        .IsRequired()
-                        .HasMaxLength(1024)
-                        .HasColumnType("character varying(1024)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmpresaId", "Gatilho")
-                        .IsUnique()
-                        .HasDatabaseName("ux_regras_automaticas_empresa_gatilho");
-
-                    b.ToTable("regras_automaticas", (string)null);
-                });
-
             modelBuilder.Entity("EasyStock.Domain.Entities.Atendimento.RespostaPronta", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1942,116 +1833,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasDatabaseName("uq_sessoes_chat_site_token_hash");
 
                     b.ToTable("sessoes_chat_site", (string)null);
-                });
-
-            modelBuilder.Entity("EasyStock.Domain.Entities.Atendimento.TrechoCaderno", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AlteradoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("Arquivado")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("EmpresaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<bool>("Nucleo")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("PalavrasChave")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
-
-                    b.Property<string>("Texto")
-                        .IsRequired()
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
-
-                    b.Property<string>("Titulo")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmpresaId", "Arquivado")
-                        .HasDatabaseName("ix_caderno_trechos_empresa_arquivado");
-
-                    b.ToTable("caderno_trechos", (string)null);
-                });
-
-            modelBuilder.Entity("EasyStock.Domain.Entities.Atendimento.TurnoAgente", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ConversaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<decimal?>("CustoEstimado")
-                        .HasPrecision(18, 8)
-                        .HasColumnType("numeric(18,8)");
-
-                    b.Property<int>("Desfecho")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("DuracaoMs")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid>("EmpresaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("FerramentasJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("Ferramentas");
-
-                    b.Property<Guid?>("MensagemClienteId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("MensagemRespostaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Modelo")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<string>("Motivo")
-                        .HasMaxLength(48)
-                        .HasColumnType("character varying(48)");
-
-                    b.Property<int>("Passos")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("TokensCacheLido")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("TokensEntrada")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("TokensSaida")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EmpresaId", "CriadoEm")
-                        .HasDatabaseName("ix_atendimento_turnos_agente_empresa_criado");
-
-                    b.HasIndex("EmpresaId", "ConversaId", "CriadoEm")
-                        .HasDatabaseName("ix_atendimento_turnos_agente_empresa_conversa_criado");
-
-                    b.ToTable("atendimento_turnos_agente", (string)null);
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Entities.Atendimento.UsoCreditoClienteComanda", b =>
@@ -2382,9 +2163,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
-                    b.Property<DateTime?>("AtendimentoAutomaticoPausadoEm")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<bool>("Ativo")
                         .HasColumnType("boolean");
 
@@ -2459,10 +2237,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("MotivoBloqueio")
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
-
-                    b.Property<string>("MotivoPausaAtendimento")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
@@ -4938,10 +4712,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.Property<int>("TokensSaida")
                         .HasColumnType("integer")
                         .HasColumnName("tokens_saida");
-
-                    b.Property<Guid?>("TurnoAgenteId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("turno_agente_id");
 
                     b.HasKey("Id");
 
@@ -10401,11 +10171,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
-                    b.Property<string>("MensagemForaDoHorario")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
                     b.Property<string>("MensagemLojaFechada")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -12130,13 +11895,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasForeignKey("EmpresaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.HasOne("EasyStock.Domain.Entities.Ia.ModeloIa", null)
-                        .WithMany()
-                        .HasForeignKey("EmpresaId", "ModeloIaId")
-                        .HasPrincipalKey("EmpresaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_configuracoes_atendimento_modelo_ia");
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Entities.Atendimento.ConsentimentoContato", b =>

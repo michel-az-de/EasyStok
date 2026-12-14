@@ -110,7 +110,7 @@ public sealed class FichaClientePdfRendererTests
         new[] { Ped("cancelado", 1, 50, ("Brigadeiro", 2)) }
             .Concat(Enumerable.Range(2, 9).Select(i => Ped(i % 2 == 0 ? "aguardando_pagamento" : "saiu_para_entrega", i, 38, ("Ravióli", 1)))).ToList(),
         new("Ravióli", 7, 9), Consulta.AddDays(-2), 25, bloqueado, new(true, true, Consulta), [],
-        [new(Guid.NewGuid(), CanalConversa.WhatsApp, SituacaoConversa.Automatica, Consulta, Consulta)], null,
+        [new(Guid.NewGuid(), CanalConversa.WhatsApp, SituacaoConversa.Assumida, Consulta, Consulta)], null,
         TotalGasto: 950, Ritmo: ritmo, PrimeiraCompraEm: new DateTime(2025, 3, 10, 15, 0, 0, DateTimeKind.Utc));
 
     private static async Task<string> TextoDe(DossieClienteDto dossie)

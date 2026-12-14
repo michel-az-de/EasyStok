@@ -402,7 +402,7 @@ public class AuthControllerTests
     // Esta guarda pega a regra que mudar só de um lado.
     private static readonly (string Passo, string Acao)[] PassosComAcao =
     [
-        ("horarios", "editarAtendimento"), ("atendimento", "editarAtendimento"), ("agente", "editarAtendimento"),
+        ("horarios", "editarAtendimento"), ("atendimento", "editarAtendimento"),
         ("cardapio", "editarCardapio"), ("producao", "editarProducao"), ("respostas", "editarRespostas"),
         ("janelas", "ajustarEntrega"), ("frete", "ajustarEntrega"),
         ("site-e-impressos", "configurarLoja"), ("equipe", "configurarLoja"), ("dados-da-loja", "configurarLoja"),

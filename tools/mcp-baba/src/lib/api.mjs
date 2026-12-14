@@ -5,7 +5,7 @@ const QUERY = '(\\?[A-Za-z0-9=&_.:%-]*)?$';
 const SEG = '[a-z0-9-]+';
 // Por metodo: leitura em varias areas, escrita so nas rotas que um MCP expoe (nunca por prefixo).
 const PERMITIDO = {
-  GET: new RegExp(`^/api/(caixa/[a-z/]+|atendimento/(producao/${SEG}(/${SEG})*|conversas(/${SEG})?(/(mensagens|assistente))?|assistente/(historico|uso)|expediente|viagens(/${SEG})?|agenda))` + QUERY),
+  GET: new RegExp(`^/api/(caixa/[a-z/]+|atendimento/(producao/${SEG}(/${SEG})*|conversas(/${SEG})?(/mensagens)?|expediente|viagens(/${SEG})?|agenda))` + QUERY),
   POST: /^\/api\/(auth\/login|caixa\/(abrir|fechar|movimentos)|atendimento\/producao\/perdas)$/,
 };
 

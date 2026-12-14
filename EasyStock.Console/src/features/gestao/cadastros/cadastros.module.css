@@ -68,7 +68,7 @@
 .historico ul { padding-left: var(--e-5); }
 .historico li { margin-bottom: var(--e-3); }
 .historico small { display: block; color: var(--tinta-2); overflow-wrap: anywhere; }
-.assistente { padding: var(--e-4); border-radius: var(--r-2); border: 1px solid var(--linha); background: var(--elevado); margin-bottom: var(--e-4); }
+.areaIa { padding: var(--e-4); border-radius: var(--r-2); border: 1px solid var(--linha); background: var(--elevado); margin-bottom: var(--e-4); }
 .barra { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); flex-wrap: wrap; }
 .barra > div { min-width: min(240px, 100%); }
 .sugestao { display: flex; justify-content: space-between; align-items: center; gap: var(--e-3); margin-top: var(--e-3); padding-top: var(--e-3); border-top: 1px solid var(--linha); }

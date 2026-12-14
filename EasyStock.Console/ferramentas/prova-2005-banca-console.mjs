@@ -170,7 +170,7 @@ const BASE_MS = Date.parse('2026-10-23T14:50:00Z')
 const hora = (minutosAtras) => new Date(BASE_MS - minutosAtras * 60000).toISOString()
 const resumo = (id, extra = {}) => ({
   id, canal: 'WhatsApp', contatoNome: `Cliente ${id}`, contatoIdExterno: `55119${id}`, clienteId: null,
-  situacao: 'Automatica', assumidaPorUsuarioId: null, naoLidas: 0, dentroDaJanela: true,
+  situacao: 'Assumida', assumidaPorUsuarioId: null, naoLidas: 0, dentroDaJanela: true,
   ultimaMensagemEm: hora(0), ultimaMensagemTexto: 'oi', aguardaResposta: false,
   pedidoEmAndamentoId: null, ...extra,
 })
@@ -179,7 +179,7 @@ const mensagem = (id, minutosAtras, extra = {}) => ({
   enviadaEm: hora(minutosAtras), status: 'Recebida', ...extra,
 })
 const estadoCom = (...resumos) => estadoInicial({
-  conversas: resumos.map((r) => conversaDaApi(r, [], USUARIO)), catalogo: { janelas: [] }, regras: [], modoAgente: 'simulado',
+  conversas: resumos.map((r) => conversaDaApi(r, [], USUARIO)), catalogo: { janelas: [] },
 })
 const sincronizar = (estado, resumos, extra = {}) =>
   reducer(estado, { tipo: acao.SINCRONIZAR_CONVERSAS, conversas: resumos.map((r) => conversaDaApi(r, [], USUARIO)), ...extra })
@@ -565,7 +565,7 @@ await confere('08. resumo lido antes da confirmação não devolve o responsáve
   assert.equal(c.responsavel, USUARIO.nome, 'o botão não volta a "Assumir"')
   assert.equal(c.estado, 'Em atendimento')
   assert.equal(c.assumidaPorUsuarioId, USUARIO.id)
-  assert.ok(atrasado.automaticoPausado.a, 'o automático segue pausado')
+  assert.ok(atrasado.assumidas.a, 'o automático segue pausado')
 })
 
 await confere('08. a leitura que saiu depois da confirmação vale, inclusive quando outro atendente mudou a conversa', () => {

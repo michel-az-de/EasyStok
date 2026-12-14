@@ -38,22 +38,6 @@ function SeparadorDeDia({ rotulo }) {
   )
 }
 
-// Rodada 11 (issue #8, registro 92): a casa "digitando" antes da resposta
-// automática sair, do lado de quem responde, com o mesmo selo "automática"
-// da bolha que vem a seguir. Sem isto a resposta caía pronta junto da fala do
-// cliente e ninguém via o Assistente trabalhar. Os três pontos animam; com
-// movimento reduzido (base.css) ficam parados e o texto continua dizendo.
-function Digitando() {
-  return (
-    <div className={`${css.balao} ${css.saida} ${css.digitando}`}>
-      <span className={css.pontos} aria-hidden="true"><i /><i /><i /></span>
-      <span className={css.meta}>
-        <span className={css.selo}><Icone nome="agente" /> Assistente digitando</span>
-      </span>
-    </div>
-  )
-}
-
 // Nota interna como post-it (#1441): entra no fio pela hora em que foi escrita, do
 // lado de quem atende, e nunca vai ao cliente. A nota é do cadastro, então uma nota
 // de outra conversa do mesmo cliente também aparece aqui, na hora dela.
@@ -77,7 +61,7 @@ function ultimaEm(mensagens) {
 }
 
 export function Thread({
-  mensagens, chaveRolagem, fronteiras = [], agora, aoAbrirDefinicaoAutomatica, aoReenviar, aoAbrirModelos, digitando = false, notas = [], visivel = true,
+  mensagens, chaveRolagem, fronteiras = [], agora, aoReenviar, aoAbrirModelos, notas = [], visivel = true,
   temAnteriores = false, abrindoAnteriores = false, aoVerAnteriores, numeroComanda = null, aoReagir, aoApagar,
 }) {
   const fim = useRef(null)
@@ -98,7 +82,6 @@ export function Thread({
     return () => clearTimeout(espera)
   }, [silencio.rodada])
   // #1577: o pai recria os dois handlers a cada render; com identidade fixa o `memo` do balão segura.
-  const abrirDefinicaoAutomatica = useChamadaEstavel(aoAbrirDefinicaoAutomatica)
   const reenviar = useChamadaEstavel(aoReenviar)
   const abrirModelos = useChamadaEstavel(aoAbrirModelos)
   const reagir = useChamadaEstavel(aoReagir)
@@ -115,7 +98,7 @@ export function Thread({
 
   // #1587: não rola mais a cada mensagem; a regra está no hook.
   // #2232 (A5): `visivel` é o painel aberto na aba; ao abrir, o fio vai para a última mensagem.
-  const { novas, irParaNovas } = useRolagemDoFio(fim, { mensagens, chaveRolagem, digitando, totalDeNotas: notas.length, visivel })
+  const { novas, irParaNovas } = useRolagemDoFio(fim, { mensagens, chaveRolagem, totalDeNotas: notas.length, visivel })
 
   // Intercala as divisórias na posição certa: por ÍNDICE (`aposIndice`), não
   // por horário — o relógio simulado anda em passos e duas mensagens de
@@ -181,7 +164,6 @@ export function Thread({
     if (l.tipo === 'assunto') return <AssuntoEmail key={l.chave} assunto={l.assunto} noFio />
     const comuns = {
       numeroComanda,
-      aoAbrirDefinicaoAutomatica: abrirDefinicaoAutomatica,
       // #1761: só onde o compositor já oferece Modelos aprovados.
       aoAbrirModelos: aoAbrirModelos ? abrirModelos : undefined,
       // #2833: reagir e apagar para todos só com a API.
@@ -214,7 +196,6 @@ export function Thread({
       {grupos.map((g) => (g.solto
         ? g.itens.map(desenhar)
         : <div key={g.chave} className={css.grupoDia}>{g.itens.map(desenhar)}</div>))}
-      {digitando && <Digitando />}
       {novas > 0 && (
         <Botao variante="primario" icone="arrow-up" className={css.novasMensagens} onClick={irParaNovas}>
           Novas mensagens ({novas})

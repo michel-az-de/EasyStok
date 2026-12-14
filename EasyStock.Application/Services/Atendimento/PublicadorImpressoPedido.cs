@@ -1,7 +1,6 @@
 using EasyStock.Application.Ports.Output.Impressao;
 using EasyStock.Application.Ports.Output.Pdf;
 using EasyStock.Application.Ports.Output.Storage;
-using EasyStock.Application.Services.Atendimento.Ferramentas;
 using Microsoft.Extensions.Configuration;
 
 namespace EasyStock.Application.Services.Atendimento;

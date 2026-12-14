@@ -5,11 +5,10 @@
 //   3. o menu fecha ao escolher, no Esc (foco volta ao gatilho) e ao clicar fora, e anda com as setas;
 //   4. conversa de colega: Assumir pede confirmação nomeando quem está com ela; Cancelar não assume;
 //   5. Assumir com toque duplo chama o servidor uma vez;
-//   6. o lugar do Assistente vem antes do menu em toda conversa (não troca de lado);
-//   7. trocar de conversa fecha o modal aberto pelo menu;
+//   6. trocar de conversa fecha o modal aberto pelo menu;
 //   8. "Anexar" abre o seletor de arquivos mesmo com o menu fechando no clique;
 //   9. o gatilho tem o mesmo tamanho no topo e no composer: 36 px no mouse, 48 px no toque;
-//  10. item desligado explica o motivo por escrito; chave de ligar mostra o estado.
+//  10. item desligado explica o motivo por escrito.
 //
 // Componentes reais (PainelAtendimento, BarraModo, Composer, MenuDeAcoes) com CSS real, em Chromium.
 //   PLAYWRIGHT_MODULE=<pasta do playwright> node ferramentas/prova-2185-menu-de-acoes.mjs
@@ -32,7 +31,7 @@ import { createRoot } from 'react-dom/client'
 import { ContextoAcoes, ContextoCatalogo, ContextoEstado } from '/src/aplicacao/contextos.js'
 import { PainelAtendimento } from '/src/features/atendimento/PainelAtendimento.jsx'
 import { CANAIS } from '/src/infra/catalogo.js'
-import { PAUSA_POR_ASSUMIR, PAUSA_POR_OUTRO } from '/src/dominio/automatico.js'
+import { PAUSA_POR_ASSUMIR, PAUSA_POR_OUTRO } from '/src/dominio/atencao.js'
 import moldura from '/src/app/moldura.module.css'
 import '/src/estilos/base.css'
 
@@ -43,7 +42,7 @@ window.chamadas = chamadas
 const msg = [{ id: 'm0', dir: 'in', texto: 'Oi, tem lasanha hoje?', em: new Date(agora - 600000).toISOString() }]
 const FILA = { motivo: 'Restrição alimentar: alergia a camarão', em: null, assumida: false }
 const CENAS = {
-  robo: { conversa: { canal: 'WhatsApp' }, pausado: false },
+  livre: { conversa: { canal: 'WhatsApp' }, pausado: false },
   meu: { conversa: { canal: 'WhatsApp', clienteId: 'cl1' }, pausado: PAUSA_POR_ASSUMIR },
   outro: { conversa: { canal: 'WhatsApp', responsavel: 'Ana Lima' }, pausado: PAUSA_POR_OUTRO },
   fila: { conversa: { canal: 'WhatsApp', passagem: FILA }, pausado: true },
@@ -57,18 +56,17 @@ const montar = (cena) => ({
 })
 
 function Cena() {
-  const [cena, setCena] = useState(new URLSearchParams(location.search).get('cena') ?? 'robo')
+  const [cena, setCena] = useState(new URLSearchParams(location.search).get('cena') ?? 'livre')
   window.trocar = setCena
   const conversa = montar(cena)
   const acoes = {
     descarregarRascunho: noop, enviarMidia: noop, definirRascunho: noop, selecionar: noop, reabrir: noop,
     listarAtendentes: async () => [], enviar: noop, transferirConversa: async () => ({ ok: true }),
     abrirEncerramento: (id) => chamadas.push('concluir:' + id),
-    devolverAutomatico: (id) => chamadas.push('devolver:' + id),
     assumirAtendimento: async (id) => { chamadas.push('assumir:' + id); await new Promise((r) => setTimeout(r, window.atrasoAssumir ?? 60)); return true },
   }
   const estado = {
-    selecionada: conversa, visiveis: [conversa], agora, automaticoPausado: { [conversa.id]: CENAS[cena].pausado },
+    selecionada: conversa, visiveis: [conversa], agora, assumidas: { [conversa.id]: CENAS[cena].pausado },
     rascunho: '', escritaDeFora: 0, fonteApi: true,
   }
   const catalogo = { janelas: [], canais: CANAIS, respostasProntas: [], cardapio: [], linhas: [], adicionais: [] }
@@ -108,7 +106,7 @@ const confere = async (descricao, fn) => {
   }
 }
 
-async function abrir(cena = 'robo', { width = 1280, height = 720, toque = false } = {}) {
+async function abrir(cena = 'livre', { width = 1280, height = 720, toque = false } = {}) {
   const ctx = await navegador.newContext({ viewport: { width, height }, reducedMotion: 'reduce', serviceWorkers: 'block', hasTouch: toque, isMobile: toque })
   await ctx.addInitScript(() => {
     sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova', expiraEm: Date.now() + 3600000, empresa: { id: 'empresa' }, usuario: { id: 'u1' } }))
@@ -136,20 +134,18 @@ const itensDoMenu = async (p) => {
 }
 const chamadas = (p) => p.evaluate(() => window.chamadas.slice())
 
-// #2496: "Checar o Assistente" em toda conversa aberta (modo API), antes de Concluir; concluída segue sem menu.
 // #3374 (C12): Concluir só depois de assumir: com Assumir à vista, o menu não traz "Concluir conversa".
 // #3381 (A4): no desktop o "Enviar cardápio" sai do ⋮ e vira botão secundário no cabeçalho (assert 1b abaixo).
-const TODOS = ['Passar conversa', 'Checar o Assistente']
-const COM_DEVOLVER_SEM_CONCLUIR = ['Passar conversa', 'Devolver ao Assistente', 'Checar o Assistente']
-const COM_DEVOLVER = [...COM_DEVOLVER_SEM_CONCLUIR, 'Concluir conversa']
+const SO_PASSAR = ['Passar conversa']
+const PASSAR_E_CONCLUIR = ['Passar conversa', 'Concluir conversa']
 const MATRIZ = [
-  ['robo', TODOS, true],
-  ['meu', COM_DEVOLVER, false],
-  ['outro', TODOS, true],
-  ['fila', COM_DEVOLVER_SEM_CONCLUIR, true],
-  ['site', TODOS, true],
+  ['livre', SO_PASSAR, true],
+  ['meu', PASSAR_E_CONCLUIR, false],
+  ['outro', SO_PASSAR, true],
+  ['fila', SO_PASSAR, true],
+  ['site', SO_PASSAR, true],
   ['concluida', [], false],
-  ['bloqueada', ['Checar o Assistente', 'Concluir conversa'], false],
+  ['bloqueada', ['Concluir conversa'], false],
 ]
 
 try {
@@ -193,7 +189,7 @@ try {
   })
 
   await confere('2. não sobra "Mais ações" nem <details> de menu na tela', async () => {
-    for (const cena of ['robo', 'meu', 'fila']) {
+    for (const cena of ['livre', 'meu', 'fila']) {
       const { ctx, p } = await abrir(cena)
       assert.equal(await p.getByText('Mais ações').count(), 0, cena)
       assert.equal(await p.locator('[data-cabecalho-conversa] details, [data-controle-conversa] details, [data-area-envio] details').count(), 0, cena)
@@ -230,7 +226,9 @@ try {
     const foco = () => p.evaluate(() => document.activeElement.innerText.trim())
     assert.equal(await foco(), 'Passar conversa')
     await p.keyboard.press('ArrowDown')
-    assert.equal(await foco(), 'Devolver ao Assistente')
+    assert.equal(await foco(), 'Concluir conversa')
+    await p.keyboard.press('Home')
+    assert.equal(await foco(), 'Passar conversa')
     await p.keyboard.press('End')
     assert.equal(await foco(), 'Concluir conversa')
     await p.keyboard.press('ArrowDown')
@@ -254,15 +252,15 @@ try {
   })
 
   await confere('5. Assumir com toque duplo chama o servidor uma vez', async () => {
-    const { ctx, p } = await abrir('robo')
+    const { ctx, p } = await abrir('livre')
     await p.getByRole('button', { name: 'Assumir conversa', exact: true }).dblclick({ force: true })
     await p.waitForTimeout(150)
-    assert.deepEqual(await chamadas(p), ['assumir:robo'])
+    assert.deepEqual(await chamadas(p), ['assumir:livre'])
     await ctx.close()
   })
 
   await confere('5. Assumir em andamento numa conversa não trava o Assumir de outra', async () => {
-    const { ctx, p } = await abrir('robo')
+    const { ctx, p } = await abrir('livre')
     await p.evaluate(() => { window.atrasoAssumir = 800 })
     await p.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
     await p.evaluate(() => window.trocar('fila'))
@@ -270,44 +268,19 @@ try {
     const assumir = p.getByRole('button', { name: 'Assumir conversa', exact: true })
     assert.equal(await assumir.isDisabled(), false)
     await assumir.click()
-    assert.deepEqual(await chamadas(p), ['assumir:robo', 'assumir:fila'])
+    assert.deepEqual(await chamadas(p), ['assumir:livre', 'assumir:fila'])
     await ctx.close()
   })
-  await confere('6. o lugar do Assistente vem antes do menu em toda conversa', async () => {
-    const { ctx, p } = await abrir('robo')
-    for (const cena of ['robo', 'meu', 'fila', 'outro', 'robo']) {
-      await p.evaluate((c) => window.trocar(c), cena)
-      await p.waitForTimeout(60)
-      const antes = await p.evaluate(() => {
-        const ancora = document.querySelector('[data-ancora-assistente]')
-        const menu = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Mais opções da conversa')
-        return Boolean(ancora.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING)
-      })
-      assert.equal(antes, true, cena)
-    }
-    await ctx.close()
-  })
-
   await confere('7. trocar de conversa fecha o modal aberto pelo menu', async () => {
     const { ctx, p } = await abrir('meu')
     await gatilho(p).click()
-    await p.getByRole('menuitem', { name: 'Devolver ao Assistente' }).click()
-    await p.getByRole('dialog', { name: 'Devolver ao Assistente?' }).waitFor()
+    await p.getByRole('menuitem', { name: 'Passar conversa' }).click()
+    await p.getByRole('dialog').waitFor()
     await p.evaluate(() => window.trocar('fila'))
     await p.waitForTimeout(60)
     assert.equal(await p.getByRole('dialog').count(), 0)
     await ctx.close()
   })
-  await confere('7. devolver confirma antes e chama o servidor uma vez', async () => {
-    const { ctx, p } = await abrir('meu')
-    await gatilho(p).click()
-    await p.getByRole('menuitem', { name: 'Devolver ao Assistente' }).click()
-    assert.deepEqual(await chamadas(p), [])
-    await p.getByRole('dialog').getByRole('button', { name: 'Devolver ao Assistente', exact: true }).click()
-    assert.deepEqual(await chamadas(p), ['devolver:meu'])
-    await ctx.close()
-  })
-
   await confere('8. "Anexar" abre o seletor de arquivos, mesmo o menu fechando no clique', async () => {
     const { ctx, p } = await abrir('meu')
     await p.getByRole('button', { name: 'Mais ferramentas', exact: true }).click()
@@ -330,7 +303,7 @@ try {
   }
 
   await confere('10. item desligado explica o motivo por escrito, ligado ao item', async () => {
-    const { ctx, p } = await abrir('robo')
+    const { ctx, p } = await abrir('livre')
     await p.getByRole('button', { name: 'Mais ferramentas', exact: true }).click()
     // A prova roda sem permissão de editar: o item se chama "Programadas" e só consulta.
     const programar = p.getByRole('menuitem', { name: 'Programadas' })
@@ -362,12 +335,6 @@ try {
     await p.evaluate(() => window.trocar('meu'))
     await gatilho(p).waitFor()
     assert.equal(await p.getByRole('menu', { name: GATILHO }).count(), 0)
-    await ctx.close()
-  })
-  await confere('10. chave de ligar mostra o estado no menu', async () => {
-    const { ctx, p } = await abrir('meu')
-    await p.getByRole('button', { name: 'Mais ferramentas', exact: true }).click()
-    assert.equal(await p.getByRole('menuitemcheckbox', { name: 'Sugestões do Assistente' }).getAttribute('aria-checked'), 'true')
     await ctx.close()
   })
 } finally {

@@ -96,14 +96,10 @@ export const listarNaoEntregues = ({ limite = 50 } = {}) => chamarApi(`${BASE}/n
 
 export const assumir = (id) => comConfirmacaoDeOutra((confirmar) =>
   chamarApi(`${BASE}/${id}/assumir${confirmar ? '?confirmar=true' : ''}`, { metodo: 'POST' }))
-export const liberarAutomatico = (id) => chamarApi(`${BASE}/${id}/liberar-automatico`, { metodo: 'POST' })
 // #1239 (S41): passa a conversa para outro atendente da empresa.
 export const transferir = (id, paraUsuarioId) => comConfirmacaoDeOutra((confirmar) =>
   chamarApi(`${BASE}/${id}/transferir`, { metodo: 'POST', corpo: confirmar ? { paraUsuarioId, confirmar } : { paraUsuarioId } }))
-// #3513: `despedidaNoConsole` avisa que o modal já decidiu a despedida (mandou o texto ou a caixa ficou desmarcada);
-// sem ele o servidor manda a automática de encerramento.
-export const encerrar = (id, { despedidaNoConsole = false } = {}) =>
-  chamarApi(`${BASE}/${id}/encerrar${despedidaNoConsole ? '?despedidaNoConsole=true' : ''}`, { metodo: 'POST' })
+export const encerrar = (id) => chamarApi(`${BASE}/${id}/encerrar`, { metodo: 'POST' })
 export const reabrir = (id) => chamarApi(`${BASE}/${id}/reabrir`, { metodo: 'POST' })
 export const marcarLida = (id) => chamarApi(`${BASE}/${id}/marcar-lida`, { metodo: 'POST' })
 // #2871: "Novo pedido" do cliente que pediu pelo WhatsApp pessoal da dona. Abre (ou reaproveita) a conversa do WhatsApp
@@ -112,12 +108,7 @@ export const marcarLida = (id) => chamarApi(`${BASE}/${id}/marcar-lida`, { metod
 export const abrirConversaDoCliente = (clienteId, celular) =>
   chamarApi(`${BASE}/do-cliente`, { metodo: 'POST', corpo: celular ? { clienteId, celular } : { clienteId } })
 
-// Sugestão do agente para a dona (#1420): `{ texto, tokens, latenciaMs }`. Nada sai ao cliente.
-// Sem a chave da Anthropic na API, 503 com a mensagem que o painel mostra.
-export const sugerirResposta = (id, { sinal, identidadeEsperada } = {}) =>
-  chamarApi(`${BASE}/${id}/sugestao`, { metodo: 'POST', sinal, identidadeEsperada })
-
-// Link do cardápio da loja ligado à conversa, o mesmo que o agente manda (#1353, S48).
+// Link do cardápio da loja ligado à conversa (#1353, S48).
 // #3509: sem `novo`, o servidor devolve o link já enviado que ainda serve; `novo` vence o anterior.
 export const gerarLinkCardapio = (id, { novo = false } = {}) =>
   chamarApi(`${BASE}/${id}/link-cardapio${novo ? '?novo=true' : ''}`, { metodo: 'POST' })
@@ -130,8 +121,6 @@ export const cadastrarClienteDaConversa = (id, corpo) => chamarApi(`${BASE}/${id
 export const obterDossie = (id) => chamarApi(`${BASE}/${id}/dossie`)
 // #1839: uma ou duas frases sobre o cliente, pela IA; texto nulo com a IA desligada.
 export const obterResumoDoCliente = (id, sinal) => chamarApi(`${BASE}/${id}/resumo-cliente`, { sinal, prazoComCancelamento: true })
-// #2496: etapas do turno do robô nesta conversa, chave da loja, prompt exato e ferramentas. Só lê.
-export const checarAssistente = (id, sinal) => chamarApi(`${BASE}/${id}/assistente`, { sinal, prazoComCancelamento: true })
 // #1436: nota interna no cadastro do cliente (o cliente nunca vê).
 export const adicionarNotaCliente = (clienteId, texto) =>
   chamarApi(`/api/clientes/${clienteId}/notas`, { metodo: 'POST', corpo: { texto } })

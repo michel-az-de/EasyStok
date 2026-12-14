@@ -71,7 +71,7 @@ Inferência a confirmar: qual dos dois textos chega ao cliente depende de qual c
 
 ## 6. Script de atendimento
 
-`RoteiroAtendimento.Padrao` tem as 8 etapas da spec `docs/plan/atendimento-whatsapp/20-processo-de-atendimento.md` (Acolher, Entender, Mostrar, Montar, Entrega, Confirmar, Pagar, Acompanhar). Sem achado. Lacuna: o script é do assistente; não há roteiro escrito para a atendente humana.
+O roteiro de 8 etapas era do assistente e saiu com ele na #3745. Lacuna: não há roteiro escrito para a atendente humana.
 
 ## 7. Proposta de pacote (não iniciado)
 

@@ -21,9 +21,9 @@ if (!origem) {
 }
 
 const MENSAGEM = 'Conversa com Bia. Confirme para assumir.'
-const conversa = (situacao) => ({
-  id: 'conv-bia', contatoNome: 'Bia Souza', contatoIdExterno: '5511999990001', clienteId: null, canal: 'WhatsApp', situacao,
-  assumidaPorUsuarioId: situacao === 'Assumida' ? 'tatiana' : null, assumidaPorNome: situacao === 'Assumida' ? 'Atendente de teste' : null,
+const conversa = (deOutra) => ({
+  id: 'conv-bia', contatoNome: 'Bia Souza', contatoIdExterno: '5511999990001', clienteId: null, canal: 'WhatsApp', situacao: 'Assumida',
+  assumidaPorUsuarioId: deOutra ? 'tatiana' : null, assumidaPorNome: deOutra ? 'Atendente de teste' : null,
   ultimaMensagemEm: new Date().toISOString(), naoLidas: 0, ultimaMensagemTexto: 'Oi', dentroDaJanela: true,
 })
 
@@ -37,7 +37,7 @@ if (servidor) { // aquece o Vite próprio: a primeira página pré-empacota as d
 }
 const erros = []
 
-async function preparar(situacao) {
+async function preparar(deOutra) {
   const chamadas = []
   const nativos = []
   const contexto = await navegador.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' })
@@ -57,7 +57,7 @@ async function preparar(situacao) {
     }
     if (req.method() === 'POST' && path.endsWith('/marcar-lida')) return ok(null)
     if (path === '/api/auth/me/modulos') return ok({ modulos: [{ id: 'atendimento', liberado: true }], acoes: { atenderConversas: true } })
-    if (path === '/api/atendimento/conversas') return ok([conversa(situacao)])
+    if (path === '/api/atendimento/conversas') return ok([conversa(deOutra)])
     if (path.endsWith('/mensagens')) return ok([])
     if (path.endsWith('/pedido')) return ok(null)
     if (path.endsWith('/dossie')) return ok({ cliente: null, enderecos: [], totalPedidos: 0, notas: [], tags: [] })
@@ -78,14 +78,14 @@ async function preparar(situacao) {
 
 const dialogo = (page) => page.getByRole('dialog', { name: 'Conversa de outra atendente' })
 const casos = {
-  assumir: { situacao: 'Automatica', abrir: (p) => p.getByRole('button', { name: 'Assumir conversa' }), disparar: (b) => b.click(), caminho: '/assumir' },
-  responder: { situacao: 'Assumida', abrir: (p) => p.getByRole('textbox', { name: 'Mensagem para o cliente' }), disparar: async (c) => { await c.fill('Posso ajudar?'); await c.press('Enter') }, caminho: '/mensagens' },
+  assumir: { deOutra: false, abrir: (p) => p.getByRole('button', { name: 'Assumir conversa' }), disparar: (b) => b.click(), caminho: '/assumir' },
+  responder: { deOutra: true, abrir: (p) => p.getByRole('textbox', { name: 'Mensagem para o cliente' }), disparar: async (c) => { await c.fill('Posso ajudar?'); await c.press('Enter') }, caminho: '/mensagens' },
 }
 
 try {
   for (const [nome, caso] of Object.entries(casos)) {
     for (const saida of ['cancelar', 'esc']) {
-      const { contexto, page, chamadas, nativos } = await preparar(caso.situacao)
+      const { contexto, page, chamadas, nativos } = await preparar(caso.deOutra)
       const origemDoFoco = caso.abrir(page)
       await origemDoFoco.waitFor()
       await caso.disparar(origemDoFoco)
@@ -111,7 +111,7 @@ try {
   }
   // Camada de API: recusa rejeita com CONFIRMACAO_RECUSADA (status e cause do original); sem anfitrião fica CONVERSA_DE_OUTRA.
   {
-    const { contexto, page, chamadas } = await preparar('Automatica')
+    const { contexto, page, chamadas } = await preparar(false)
     await page.evaluate(() => { location.hash = '#/m/inicio' })
     await dialogo(page).waitFor({ state: 'detached' }).catch(() => {})
     const r = await page.evaluate(async () => {

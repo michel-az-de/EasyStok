@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.UseCases.Atendimento.Comanda;
 using EasyStock.Domain.Entities;
@@ -89,15 +88,6 @@ public sealed partial class PedidoConversaConcorrenciaTests
             (await db.Set<CreditoClienteComanda>().CountAsync()).Should().Be(nivel == NivelAcesso.Admin ? 1 : 0);
             if (nivel == NivelAcesso.Admin)
             {
-                var cupom = await db.Set<CreditoClienteComanda>().SingleAsync();
-                var eventos = await db.NotifEventos.Where(e => e.RefEntidadeId == pedido.Id).ToListAsync();
-                var mensagem = eventos.Select(e => JsonSerializer.Deserialize<Dictionary<string, string?>>(e.PayloadJson)!)
-                    .Where(e => e.ContainsKey("mensagem")).Select(e => e["mensagem"])
-                    .Single(m => m!.Contains(cupom.Codigo));
-                mensagem.Should().Contain("Seu pedido foi atualizado. Total: R$ 25,00.")
-                    .And.Contain($"Código do cupom: {cupom.Codigo}")
-                    .And.Contain("Você tem R$ 15,00 de crédito para uma próxima compra.")
-                    .And.Contain("Esse crédito não é uma devolução em dinheiro.");
             }
         }
     }

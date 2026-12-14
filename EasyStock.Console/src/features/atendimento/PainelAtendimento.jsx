@@ -9,7 +9,7 @@ import { Vazio } from '../../componentes/Vazio'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcaoDisponivel } from '../../aplicacao/useAcaoDisponivel'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
-import { esperaAtrasada, motivoDePrecisar } from '../../dominio/automatico'
+import { esperaAtrasada, motivoDePrecisar } from '../../dominio/atencao'
 import { acoesDaConversa } from '../../dominio/acoesDaConversa'
 import { conversaEncerrada, fronteirasDoFio } from '../../dominio/conversa'
 import { podeEnviarModelo as regraPodeEnviarModelo } from '../../dominio/mensagensPadrao'
@@ -18,7 +18,6 @@ import { canalDaConversa, fotoDoCliente } from '../../dominio/canal'
 import { apresentacaoDoNome, nomeDaConversa } from '../../dominio/nomeDoContato'
 import { cargaDaLista } from '../../dominio/cargaDaLista'
 import { NomeDoContato } from '../../componentes/NomeDoContato'
-import { itemDaBibliotecaPelaRegra } from '../../dominio/respostas'
 import { AnfitriaoDeConfirmacao } from './AnfitriaoDeConfirmacao'
 import { apresentacaoDoModo, motivoDaBarra } from '../../dominio/resumoDoModo'
 import { DESKTOP, useTamanhoTela } from '../../hooks/useTamanhoTela'
@@ -26,8 +25,6 @@ import { BarraModo } from './BarraModo'
 import { useAssumirSemRepetir } from './useAssumirSemRepetir'
 import { Composer } from './Composer'
 import { ModalCompartilharComanda } from './CompartilharComanda'
-import { ModalAssistente } from './ModalAssistente'
-import { ModalDevolverAssistente } from './ModalDevolverAssistente'
 import { ModalPassarConversa } from './PassarConversa'
 import { rotuloDoPedido } from '../../dominio/rotulos'
 import { Thread } from './Thread'
@@ -55,11 +52,11 @@ function PainelDaConversa({
   slotEditorNota, editorNotaVisivel = false, notaEmRascunho = false, visivel = true,
 }) {
   const {
-    selecionada, visiveis, conversas, agora, automaticoPausado, rascunho, escritaDeFora, fonteApi, sincronizacao, sessao,
+    selecionada, visiveis, conversas, agora, assumidas, rascunho, escritaDeFora, fonteApi, sincronizacao,
     aberta, horarioDaLoja, proximaDaFila,
   } = useAtendimento()
   const {
-    enviar, reabrir, assumirAtendimento, devolverAutomatico,
+    enviar, reabrir, assumirAtendimento,
     selecionar, abrirEncerramento, reenviar, carregarMensagensAnteriores, transferirConversa, reagir, apagar,
   } = useAcoes()
   const { canais, janelas } = useCatalogo()
@@ -200,20 +197,17 @@ function PainelDaConversa({
   // Valor CRU, não booleano: a marca PAUSA_POR_ASSUMIR é o que separa "pausado
   // porque você escreveu" de "pausado porque você assumiu". O Boolean() de
   // antes apagava a diferença e a barra dizia a frase errada.
-  const pausado = automaticoPausado[selecionada.id] ?? false
+  const pausado = assumidas[selecionada.id] ?? false
   // #3318: a barra diz o mesmo motivo do cartão da lista, com os mesmos dados (CartaoConversa).
   const motivoDaFila = motivoDePrecisar(selecionada, agora, pausado, aberta, janelas, horarioDaLoja)
   const encerrada = conversaEncerrada(selecionada)
   // Uma conta só na tela: quem diz que a conversa está bloqueada é a mesma
   // permissao de escrita que decide o composer e o reducer.
   const bloqueada = motivo?.acao === MOTIVO_BLOQUEIO
-  const acoesTela = acoesDaConversa({ conversa: selecionada, pausado, bloqueada, canal, permitePassar: Boolean(transferirConversa) })
+  const acoesTela = acoesDaConversa({ conversa: selecionada, pausado, bloqueada, permitePassar: Boolean(transferirConversa) })
   const abrirModal = (tipo) => setModalDoMenu({ tipo, conversaId: selecionada.id })
   const fecharModal = () => setModalDoMenu(null)
   const modalAberto = modalDoMenu?.conversaId === selecionada.id ? modalDoMenu.tipo : null
-  // Rodada 11 (registro 92): resposta automática na fila e automático ainda
-  // conduzindo. Assumir apaga o "digitando" no mesmo toque.
-  const digitando = Boolean(selecionada.respostaPendente?.length) && !pausado && !bloqueada
   // #1551: modelo aprovado só existe com a API; na demonstração o botão só devolvia erro.
   // #3206: lead sem cadastro também envia; o servidor decide.
   const podeEnviarModelo = regraPodeEnviarModelo({ fonteApi, podeReabrir, aceitaModelo: canal.aceitaModelo, encerrada, bloqueada })
@@ -238,7 +232,6 @@ function PainelDaConversa({
         motivo={motivoDaBarraAtual}
         acoes={acoesTela}
         aoAssumir={aoAssumirDaBarra}
-        aoDevolver={() => abrirModal('devolver')}
         assumirSemRepetir={assumirSemRepetir}
         noCabecalho={modoNoCabecalho}
       />
@@ -248,10 +241,6 @@ function PainelDaConversa({
   const itensDoMenu = [
     acoesTela.enviarCardapio && !cardapioNoCabecalho && { chave: 'cardapio', rotulo: 'Enviar cardápio', icone: 'cardapio', abreJanela: true, aoEscolher: () => abrirModal('cardapio') },
     acoesTela.passar && { chave: 'passar', rotulo: 'Passar conversa', icone: 'user-plus', abreJanela: true, aoEscolher: () => abrirModal('passar') },
-    acoesTela.devolver && { chave: 'devolver', rotulo: 'Devolver ao Assistente', icone: 'agente', abreJanela: true, aoEscolher: () => abrirModal('devolver') },
-    // #2496: só a API sabe as etapas do robô; na demonstração não há o que checar. Conversa concluída
-    // fica sem menu (#2185): a próxima mensagem abre outra, que começa com o robô.
-    fonteApi && !encerrada && { chave: 'assistente', rotulo: 'Checar o Assistente', icone: 'settings', abreJanela: true, aoEscolher: () => abrirModal('assistente') },
     acoesTela.concluir && { chave: 'concluir', rotulo: 'Concluir conversa', icone: 'circle-check', abreJanela: true, aoEscolher: () => abrirEncerramento(selecionada.id) },
   ]
 
@@ -286,17 +275,14 @@ function PainelDaConversa({
         </span>
         <div className={css.direita}>
           {/* #2437: "Bloqueado" fica só na barra de modo, com o motivo; aqui repetia a palavra (#2185). */}
-          {/* O balão planta o gatilho do Assistente aqui. Com lugar próprio, ele não troca de lado com
-              o menu conforme a conversa (#2185: a ordem dependia de quem montou por último). */}
           {modoNoCabecalho && barraModo}
           {/* #3381 (A4): no desktop o cardápio sai do ⋮ e fica à vista, em contorno (o laranja é da ação da tela). */}
           {cardapioNoCabecalho && <Botao variante="secundario" className={css.cardapioNoCabecalho} aria-haspopup="dialog" onClick={() => abrirModal('cardapio')}>
             <Icone nome="cardapio" tamanho={20} /><span className={css.rotuloCardapio}>Enviar cardápio</span>
           </Botao>}
           {/* #3392: no tablet a Moldura planta aqui o botão da Ficha (gaveta); no desktop e no celular fica vazia. */}
-          <span className={css.ancoraAssistente} data-ancora-ficha />
-          <span className={css.ancoraAssistente} data-ancora-assistente />
-          {/* #3386 (r7, H4): sem itens o menu não existe e, ao assumir, ele entrava e empurrava "Enviar cardápio" e o Assistente 48 px;
+          <span className={css.ancoraFicha} data-ancora-ficha />
+          {/* #3386 (r7, H4): sem itens o menu não existe e, ao assumir, ele entrava e empurrava "Enviar cardápio" 48 px;
               a reserva do mesmo tamanho mantém os dois onde estavam (só no desktop, onde o cardápio está no cabeçalho). */}
           {itensDoMenu.some(Boolean)
             ? <MenuDeAcoes rotulo="Mais opções da conversa" itens={itensDoMenu} />
@@ -306,10 +292,10 @@ function PainelDaConversa({
 
       {/* #2134: quem responde a conversa e o Assumir ficam fixos entre o cabeçalho e a conversa.
           Dentro da área que rola, o aviso saía da tela (y=-228 px em 1280x720) e o campo seguia
-          enviando como pessoa por cima do Assistente. #3234 (C5): no desktop, só com a pílula, sobe para o cabeçalho. */}
+          enviando como pessoa. #3234 (C5): no desktop, só com a pílula, sobe para o cabeçalho. */}
       {!modoNoCabecalho && barraModo}
 
-      {/* Uma área rolável só: conversa e painel do agente rolam juntos, e o composer fica
+      {/* Uma área rolável só: a conversa rola e o composer fica
           preso no pé da coluna em qualquer largura. */}
       {/* #3330 (F22): área que rola precisa de foco para quem só usa o teclado, e de nome para o leitor de tela. */}
       <section className={css.rolagemCentro} aria-label={`Conversa com ${selecionada.nome}`} tabIndex={0}>
@@ -319,12 +305,10 @@ function PainelDaConversa({
           numeroComanda={selecionada.numeroComanda}
           fronteiras={fronteirasDoFio(selecionada.atendimentos)}
           agora={agora}
-          aoAbrirDefinicaoAutomatica={(regra) => aoAbrirBiblioteca(itemDaBibliotecaPelaRegra(regra))}
           aoReenviar={reenviar ? (mensagemId) => reenviar(selecionada.id, mensagemId) : undefined}
           aoReagir={reagir && noWhatsApp ? (mensagemId, emoji) => reagir(selecionada.id, mensagemId, emoji) : undefined}
           aoApagar={apagar && noWhatsApp && !encerrada ? (mensagemId) => apagar(selecionada.id, mensagemId) : undefined}
           aoAbrirModelos={podeEnviarModelo ? () => setModelosDe(selecionada.id) : undefined}
-          digitando={digitando}
           visivel={visivel}
           notas={selecionada.cliente?.notas ?? []}
           temAnteriores={Boolean(selecionada.temAnteriores) && !selecionada.anterioresEsgotadas}
@@ -343,7 +327,7 @@ function PainelDaConversa({
         podeEscrever={pode}
         motivo={motivo}
         // #1577: o texto digitado mora no campo; daqui desce o rascunho global e o carimbo de quem
-        // escreveu nele de fora (sugestão, assistente, limpar do envio).
+        // escreveu nele de fora (resposta pronta, limpar do envio).
         rascunho={rascunho}
         escritaDeFora={escritaDeFora}
         aoEnviar={(texto) => enviar(selecionada.id, texto.trim())}
@@ -354,8 +338,8 @@ function PainelDaConversa({
           const proxima = aoVivo.proximaDaFila(selecionada.id)
           if (proxima) { selecionar(proxima); devolverFocoAoCampoDepoisDeFechar() }
         }}
-        // #2134: responder com o Assistente atendendo é assumir, pelo mesmo caminho do botão Assumir.
-        // #2185 (F12): a mesma conta do caminho do envio (`acoesDaConversa`): Assistente atendendo ou conversa de colega.
+        // #2134: responder é assumir, pelo mesmo caminho do botão Assumir.
+        // #2185 (F12): a mesma conta do caminho do envio (`acoesDaConversa`).
         aoAssumirAntes={acoesTela.assumirAntesDeEnviar ? () => assumirAtendimento(selecionada.id) : null}
         podeEnviarModelo={podeEnviarModelo}
         modelosFixos={modelosAVista(janela)}
@@ -379,8 +363,6 @@ function PainelDaConversa({
 
       {modalAberto === 'cardapio' && <ModalCompartilharComanda conversa={selecionada} aoFechar={fecharModal} />}
       {modalAberto === 'passar' && <ModalPassarConversa conversa={selecionada} aoFechar={fecharModal} />}
-      {modalAberto === 'devolver' && <ModalDevolverAssistente conversa={selecionada} aoFechar={fecharModal} aoConfirmar={() => devolverAutomatico(selecionada.id)} />}
-      {modalAberto === 'assistente' && <ModalAssistente key={selecionada.id} conversa={selecionada} aoFechar={fecharModal} escopoMovel={`assistente:${sessao?.empresa?.id ?? 'demo'}:${sessao?.usuario?.id ?? 'demo'}`} />}
     </>
   )
 }

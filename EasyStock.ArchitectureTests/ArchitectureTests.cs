@@ -172,8 +172,7 @@ public class ArchitectureTests
     }
 
     /// <summary>
-    /// S24: <c>ClienteNota.Texto</c> é da equipe. Nenhum tipo do storefront nem das ferramentas do
-    /// agente lê a propriedade; a nota só chega ao agente pelo dossiê, marcada <c>[interno]</c> (S06, S25).
+    /// S24: <c>ClienteNota.Texto</c> é da equipe. Nenhum tipo do storefront lê a propriedade (S25).
     /// Varre o IL (Mono.Cecil) atrás de <c>get_Texto</c> da nota, inclusive em lambdas, state machines
     /// de async e árvores de expressão do EF (<c>ldtoken</c>).
     /// </summary>
@@ -194,7 +193,7 @@ public class ArchitectureTests
 
         leitores
             .Where(tipo => proibidos.Any(ns => tipo == ns || tipo.StartsWith(ns + ".", StringComparison.Ordinal)))
-            .Should().BeEmpty("nota interna não pode ser projetada para o cliente (storefront nem ferramenta do agente)");
+            .Should().BeEmpty("nota interna não pode ser projetada para o cliente (storefront)");
     }
 
     private static List<string> LeitoresDoTextoDaNota(string caminhoAssembly)

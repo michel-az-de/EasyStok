@@ -135,7 +135,7 @@ await provar('chamada sem identidadeEsperada conserva o contrato existente', asy
   assert.deepEqual(await chamarApi('/consulta'), { confirmado: true })
   assert.equal(chamadas[0].token, `Bearer ${conta.token}`)
 })
-const expediente = { horarios: [{ diaDaSemana: 1, abre: '10:00:00', fecha: '18:00:00' }], controleManual: 'Automatico', mensagemForaDoHorario: 'Voltamos às dez', mensagemLojaFechada: 'Até amanhã' }
+const expediente = { horarios: [{ diaDaSemana: 1, abre: '10:00:00', fecha: '18:00:00' }], controleManual: 'Automatico', mensagemLojaFechada: 'Até amanhã' }
 const prepararExpediente = () => {
   const eventos = []
   const acoes = criarAcoesExpedienteApi({ despachar: (e) => eventos.push(e), estadoRef: { current: expedienteDaApi(expediente) } })
@@ -143,7 +143,7 @@ const prepararExpediente = () => {
 }
 for (const [nome, salvar] of [
   ['horários', (acoes) => acoes.salvarHorariosExpediente(expedienteDaApi(expediente).funcionamento)],
-  ['mensagens', (acoes) => acoes.salvarMensagensExpediente(expediente)],
+  ['mensagens', (acoes) => acoes.salvarMensagemLojaFechada(expediente)],
 ]) {
   await provar(`${nome}: ação criada em A não envia edição após entrar em B`, async () => {
     abrir()

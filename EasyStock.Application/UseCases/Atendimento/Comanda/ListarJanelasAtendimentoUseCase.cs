@@ -20,8 +20,7 @@ public sealed record JanelasAtendimentoResult(
 
 /// <summary>
 /// Janelas com vaga que respeitam o prazo mínimo do pedido (S16, RN-21: maior preparo dos itens mais o
-/// respiro da configuração), para a vitrine da empresa. Um caminho só para o agente
-/// (<c>listar_janelas</c>) e para a comanda do console (F03).
+/// respiro da configuração), para a vitrine da empresa. Usado pela comanda do console (F03).
 /// </summary>
 public sealed class ListarJanelasAtendimentoUseCase(
     IStorefrontRepository storefrontRepository,

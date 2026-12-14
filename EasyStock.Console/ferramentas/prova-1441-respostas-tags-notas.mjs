@@ -34,7 +34,6 @@ const acao = await import('../src/aplicacao/acoes.js')
 const { NAO_LIGADAS } = await import('../src/aplicacao/api/naoLigadas.js')
 const { reducer, estadoInicial } = await import('../src/aplicacao/reducer.js')
 const respostas = await import('../src/dominio/respostas.js')
-const automacao = await import('../src/dominio/automacao.js')
 const notas = await import('../src/dominio/notas.js')
 const traducao = await import('../src/infra/api/traducaoRespostas.js')
 const { clienteDoDossie } = await import('../src/infra/api/traducaoCliente.js')
@@ -108,27 +107,8 @@ await confere('resposta pronta da API vira item do catálogo com atalho "/"', ()
   assert.equal(traducao.corpoDaResposta({ titulo: ' Pix ', atalho: '/pix', texto: ' Chave ' }).atalho, 'pix')
 })
 
-await confere('automática da API vira regra com id, gatilho e descrição do EasyStok', () => {
-  const r = traducao.regraDaApi({ gatilho: 'PagamentoConfirmado', ligada: true, texto: 'Pago, {nome}!', alteradaEm: null })
-  assert.equal(r.id, 'recibo')
-  assert.equal(r.gatilho, automacao.GATILHOS.PAGAMENTO_CONFIRMADO)
-  assert.equal(r.gatilhoApi, 'PagamentoConfirmado')
-  assert.equal(r.ativa, true)
-  assert.equal(r.texto, 'Pago, {nome}!')
-  assert.ok(r.descricao.length > 10)
-})
 
-await confere('automática sem regra na API vem desligada, sem texto e com sugestão', () => {
-  const r = traducao.regraDaApi({ gatilho: 'Encerramento', ligada: false, texto: null })
-  assert.equal(r.ativa, false)
-  assert.equal(r.texto, '')
-  assert.ok(r.sugestao)
-})
 
-await confere('variável que o EasyStok não preenche é apontada', () => {
-  assert.deepEqual(automacao.variaveisForaDaApi('Oi {nome}, voltamos {abre}. {linkCardapio}'), ['abre', 'linkCardapio'])
-  assert.deepEqual(automacao.variaveisForaDaApi('Pedido {pedido} entre {faixa}'), [])
-})
 
 // ── 3. Ações de respostas e automáticas ──────────────────────────────────────
 function montarFetch(rotas) {
@@ -155,7 +135,6 @@ const AUTOMACOES_API = [
 const rotasRespostas = (extra = []) => [
   ...extra,
   [(m, u) => m === 'GET' && u.includes('/api/atendimento/respostas-prontas'), { data: LISTA_API }],
-  [(m, u) => m === 'GET' && u.includes('/api/atendimento/automacoes'), { data: AUTOMACOES_API }],
 ]
 
 function montarRespostas(rotas, estado = {}) {
@@ -164,7 +143,6 @@ function montarRespostas(rotas, estado = {}) {
   const estadoRef = {
     current: {
       catalogo: { respostasProntas: traducao.respostaDaApi(LISTA_API[0]) ? [traducao.respostaDaApi(LISTA_API[0])] : [] },
-      regras: AUTOMACOES_API.map(traducao.regraDaApi),
       ...estado,
     },
   }
@@ -172,17 +150,6 @@ function montarRespostas(rotas, estado = {}) {
   return { acoes, chamadas, despachados }
 }
 
-await confere('recarregarRespostas lê as duas listas e despacha para o estado', async () => {
-  const { acoes, chamadas, despachados } = montarRespostas(rotasRespostas())
-  await acoes.recarregarRespostas()
-  assert.ok(chamadas.some((c) => c.url.includes('/api/atendimento/respostas-prontas?arquivadas=true')))
-  assert.ok(chamadas.some((c) => c.url.endsWith('/api/atendimento/automacoes')))
-  const r = despachados.find((a) => a.tipo === acao.RESPOSTAS_DA_API)
-  const g = despachados.find((a) => a.tipo === acao.REGRAS_DA_API)
-  assert.ok(r && g, 'não despachou as duas listas')
-  assert.equal(r.respostas[0].atalho, '/pix')
-  assert.equal(g.regras.find((x) => x.gatilhoApi === 'PrimeiroContato').id, 'boas-vindas')
-})
 
 await confere('incluir resposta faz POST com título, atalho e texto e relê', async () => {
   const { acoes, chamadas } = montarRespostas(rotasRespostas([[(m) => m === 'POST', { data: LISTA_API[0] }]]))
@@ -217,28 +184,8 @@ await confere('arquivar alterna pelo estado atual', async () => {
   assert.ok(chamadas.some((c) => c.metodo === 'POST' && c.url.endsWith('/respostas-prontas/g1/arquivar?arquivada=true')))
 })
 
-await confere('ligar automática faz PUT no gatilho com o texto atual', async () => {
-  const { acoes, chamadas } = montarRespostas(rotasRespostas([[(m) => m === 'PUT', { data: AUTOMACOES_API[1] }]]))
-  await acoes.alternarRegra('recibo')
-  const put = chamadas.find((c) => c.metodo === 'PUT')
-  assert.match(put.url, /\/api\/atendimento\/automacoes\/PagamentoConfirmado$/)
-  assert.deepEqual(put.corpo, { texto: 'Pago!', ligada: true })
-})
 
-await confere('ligar automática sem texto avisa e não chama a API', async () => {
-  const { acoes, chamadas, despachados } = montarRespostas(rotasRespostas())
-  await acoes.alternarRegra('encerramento')
-  assert.equal(chamadas.filter((c) => c.metodo === 'PUT').length, 0)
-  assert.ok(despachados.some((a) => a.tipo === acao.AVISO_API && /texto/i.test(a.mensagem)))
-})
 
-await confere('editar automática mantém ligada/desligada', async () => {
-  const { acoes, chamadas } = montarRespostas(rotasRespostas([[(m) => m === 'PUT', { data: AUTOMACOES_API[0] }]]))
-  await acoes.editarRegra('boas-vindas', { texto: 'Olá {nome}!' })
-  const put = chamadas.find((c) => c.metodo === 'PUT')
-  assert.match(put.url, /\/automacoes\/PrimeiroContato$/)
-  assert.deepEqual(put.corpo, { texto: 'Olá {nome}!', ligada: true })
-})
 
 // ── 4. Tags ──────────────────────────────────────────────────────────────────
 const CLIENTE = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
@@ -329,34 +276,16 @@ await confere('nota mais nova que todas as mensagens fica no fim', () => {
 // ── 6. O que o automático mandou ─────────────────────────────────────────────
 const base = { direcao: 'Saida', status: 'Enviada', enviadaEm: '2026-10-07T14:00:00Z', tipoConteudo: 'Texto' }
 
-await confere('mensagem do Sistema chega marcada como automática do sistema', () => {
+await confere('mensagem do Sistema chega marcada como automática', () => {
   const m = mensagemDaApi({ ...base, id: 's1', autor: 'Sistema', texto: 'Pagamento confirmado!' })
   assert.equal(m.automatica, true)
-  assert.equal(m.origemAutomatica, 'sistema')
   const a = mensagemDaApi({ ...base, id: 'a1', autor: 'Agente', texto: 'Oi' })
-  assert.equal(a.origemAutomatica, 'agente')
+  assert.equal(a.automatica, true, 'mensagem antiga do autor Agente segue marcada como automática')
   const d = mensagemDaApi({ ...base, id: 'd1', autor: 'Dona', texto: 'Oi' })
   assert.equal(d.automatica, undefined)
 })
 
-await confere('histórico lista só os envios automáticos, do mais novo ao mais antigo', () => {
-  const lista = automacao.enviosAutomaticos([
-    { id: 'm1', dir: 'in', em: '2026-10-07T13:00:00Z' },
-    { id: 's1', dir: 'out', automatica: true, origemAutomatica: 'sistema', em: '2026-10-07T14:00:00Z' },
-    { id: 'd1', dir: 'out', em: '2026-10-07T14:10:00Z' },
-    { id: 'a1', dir: 'out', automatica: true, origemAutomatica: 'agente', em: '2026-10-07T14:20:00Z' },
-  ])
-  assert.deepEqual(lista.map((m) => m.id), ['a1', 's1'])
-})
 
-// ── 7. Reducer ───────────────────────────────────────────────────────────────
-await confere('reducer guarda respostas e regras lidas da API', () => {
-  const inicial = estadoInicial({ conversas: [], catalogo: { respostasProntas: [] }, regras: [] })
-  const comRespostas = reducer(inicial, { tipo: acao.RESPOSTAS_DA_API, respostas: [{ id: 'g1' }] })
-  assert.deepEqual(comRespostas.catalogo.respostasProntas, [{ id: 'g1' }])
-  const comRegras = reducer(comRespostas, { tipo: acao.REGRAS_DA_API, regras: [{ id: 'recibo' }] })
-  assert.deepEqual(comRegras.regras, [{ id: 'recibo' }])
-})
 
 await esvaziar()
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)

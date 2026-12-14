@@ -12,8 +12,8 @@ public sealed record ResumoClienteResult(string? Texto, bool PorIa);
 
 /// <summary>
 /// Resumo do cliente no topo do Resumo do Balcão (#1839): quem é, como costuma comprar e o que pede.
-/// Lê o mesmo dossiê do painel (<see cref="ObterDossieClienteUseCase"/>) e o mesmo texto que o agente
-/// recebe (<see cref="ResumoDossieParaAgente"/>), numa chamada só, sem ferramentas. Nunca sai para o
+/// Lê o mesmo dossiê do painel (<see cref="ObterDossieClienteUseCase"/>) e o mesmo texto que a IA
+/// recebe (<see cref="ResumoDossieParaIa"/>), numa chamada só, sem ferramentas. Nunca sai para o
 /// cliente. Sem IA configurada ou com falha, devolve texto nulo: a tela mostra só os números. O texto fica 12 h
 /// em cache por cliente, pedidos, última compra e notas: abrir de novo não paga outra chamada.
 /// </summary>
@@ -42,7 +42,7 @@ public sealed class ResumirClienteUseCase(
         {
             var resposta = await llm.EnviarAsync(new RequisicaoLlm(
                 SystemPrompt,
-                [new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm(ResumoDossieParaAgente.Montar(dossie))])],
+                [new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm(ResumoDossieParaIa.Montar(dossie))])],
                 [])
             { EmpresaId = empresaId, Finalidade = FinalidadeIa.ResumoCliente }, ct);
             var texto = TextoWhatsApp.SemTravessao(

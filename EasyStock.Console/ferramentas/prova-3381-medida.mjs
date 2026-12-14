@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-// Medida da #3381 (B1..B4), no Console em modo demonstração. Sai 1 se algum item não for atendido.
+// Medida da #3381 (B1..B3), no Console em modo demonstração. Sai 1 se algum item não for atendido.
 // B1, B3 e B4 não reproduziam (a medida abaixo passa sem mudança de código) e ficam como guarda; B2 reproduzia e foi corrigido.
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -121,32 +121,5 @@ if (quer('B3')) for (const [w, h] of [[1024, 600], [1024, 700], [1024, 768], [12
   await p.close()
 }
 
-// B4: "Bancada de teste" do Assistente fica toda à vista: o centro do rótulo cai nele.
-if (quer('B4')) for (const [w, h] of [[1024, 600], [1024, 700], [1024, 768], [1280, 720], [1280, 800], [1440, 900]]) {
-  const p = await abrir(w, h)
-  await p.getByRole('button', { name: /^Abrir .+/ }).first().click()
-  await p.getByRole('button', { name: /Abrir assistente/i }).first().click()
-  await p.locator('section[role=dialog]').first().waitFor()
-  await p.waitForTimeout(500)
-  const r = await p.evaluate(async () => {
-    const el = [...document.querySelectorAll('summary')].find((e) => /Bancada de teste/.test(e.textContent))
-    if (!el) return { achou: false }
-    const n0 = el.getBoundingClientRect(); const natural = el.contains(document.elementFromPoint(n0.x + n0.width / 2, n0.y + n0.height / 2)) && n0.bottom <= innerHeight && n0.top >= 0
-    for (let n = el.parentElement; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) n.scrollTop = n.scrollHeight
-    el.scrollIntoView({ block: 'nearest' })
-    await new Promise((t) => setTimeout(t, 150))
-    const b = el.getBoundingClientRect()
-    // área esmaecida (mask-image) por onde o rótulo passa: o que cai nela aparece "meio coberto"
-    let esmaecido = 0
-    for (let n = el.parentElement; n; n = n.parentElement) { if (getComputedStyle(n).maskImage !== 'none') { const k = n.getBoundingClientRect(); const faixa = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0 + 24; esmaecido = Math.max(esmaecido, Math.max(0, b.bottom - Math.max(b.top, k.bottom - faixa))) } }
-    const no = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)
-    // o rótulo inteiro, não só o centro: os 4 cantos internos
-    const cantos = [[b.x + 2, b.y + 2], [b.right - 2, b.y + 2], [b.x + 2, b.bottom - 2], [b.right - 2, b.bottom - 2]].filter(([x, y]) => { const n = document.elementFromPoint(x, y); return !(n && el.contains(n)) }).length
-    return { achou: true, rect: [b.x, b.y, b.right, b.bottom].map(Math.round), vh: innerHeight, centro: !!(no && el.contains(no)), cobertoPor: no && `${no.tagName}.${String(no.className).slice(0, 30)}`, natural, cantosCobertos: cantos, esmaecido: Math.round(esmaecido) }
-  })
-  console.log('B4', w, JSON.stringify(r))
-  cobrar(r.achou && r.centro && r.cantosCobertos === 0 && r.esmaecido === 0, `B4 ${w}: Bancada de teste ${r.achou ? 'coberta por ' + r.cobertoPor + ', ' + r.esmaecido + ' px sob o esmaecido' : 'não existe'}`)
-  await p.close()
-}
 await navegador.close(); await servidor.close()
 process.exit(falhas.length ? 1 : 0)

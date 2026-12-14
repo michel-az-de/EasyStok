@@ -6,7 +6,7 @@ namespace EasyStock.Domain.Tests.Entities.Atendimento;
 
 /// <summary>
 /// #2992: a desistência do cliente fica marcada na própria conversa (no <c>ContextoJson</c>, sem coluna nova),
-/// amarrada ao pedido. Só vale com a conversa assumida pela equipe e com o pedido em andamento da conversa.
+/// amarrada ao pedido. Só vale com a conversa aberta e com o pedido em andamento da conversa.
 /// </summary>
 public class ConversaDesistenciaPedidoTests
 {
@@ -45,15 +45,14 @@ public class ConversaDesistenciaPedidoTests
     }
 
     [Fact]
-    public void ConversaAutomaticaNaoMarcaDesistencia()
+    public void ConversaEncerradaNaoMarcaDesistencia()
     {
         var pedidoId = Guid.NewGuid();
-        var conversa = Conversa.Abrir(Empresa, "5511999990003", Agora, contatoNome: "Tatiana");
-        conversa.RegistrarEntrada(Agora);
-        conversa.DefinirPedidoEmAndamento(pedidoId);
+        var conversa = AssumidaComPedido(pedidoId);
+        conversa.Encerrar(Agora.AddMinutes(2));
 
-        conversa.Situacao.Should().Be(SituacaoConversa.Automatica);
-        conversa.MarcarClienteDesistiuDoPedido(pedidoId).Should().BeFalse("só a equipe assumida recebe o aviso da desistência");
+        conversa.Situacao.Should().Be(SituacaoConversa.Encerrada);
+        conversa.MarcarClienteDesistiuDoPedido(pedidoId).Should().BeFalse("conversa encerrada não recebe desistência");
         conversa.ClienteDesistiuDoPedido(pedidoId).Should().BeFalse();
     }
 

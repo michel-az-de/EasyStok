@@ -48,10 +48,8 @@ public sealed class ClienteProvedorIa(
             request.Headers.Add("x-api-key", destino.Chave);
         request.Headers.Add("anthropic-version", AnthropicMessagesClient.AnthropicVersion);
         // #3304 (R8): o teto e o prazo do modelo e do provedor da loja valem; sem eles, o global do .env é a reserva.
-        // O teto do modelo é o MÁXIMO que ele aceita: nem o piso da nova tentativa depois de max_tokens passa dele.
-        var teto = AnthropicMessagesClient.TetoDeSaida(requisicao, destino.SaidaMax ?? config.MaxTokensAgente);
-        if (destino.SaidaMax is { } maximoDoModelo) teto = Math.Min(teto, maximoDoModelo);
-        request.Content = new ByteArrayContent(AnthropicMessagesClient.MontarCorpo(requisicao, destino.Modelo, teto));
+        request.Content = new ByteArrayContent(AnthropicMessagesClient.MontarCorpo(requisicao, destino.Modelo,
+            destino.SaidaMax ?? config.MaxTokensAgente));
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
 
         var http = fabrica.CreateClient(NomeHttp);
@@ -85,8 +83,7 @@ public sealed class ClienteProvedorIa(
             throw new HttpRequestException($"O provedor de IA respondeu {(int)response.StatusCode}.", null, response.StatusCode);
         }
 
-        // #3313: com saida_max cadastrado toda chamada saiu com ele (o piso da nova tentativa não o passa); a geração não repete.
-        var resposta = AnthropicMessagesClient.LerResposta(corpo, destino.Modelo) with { TetoNoMaximo = destino.SaidaMax is not null };
+        var resposta = AnthropicMessagesClient.LerResposta(corpo, destino.Modelo);
         logger.LogInformation("IA uso: provedor={ProvedorId} modelo={Modelo} entrada={Entrada} saida={Saida} cache_lido={CacheLido}",
             destino.ProvedorId, resposta.Modelo, resposta.TokensEntrada, resposta.TokensSaida, resposta.TokensCacheLido);
         return resposta;

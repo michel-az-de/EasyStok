@@ -7,9 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace EasyStock.Api.UnitTests.Repositories;
 
 /// <summary>
-/// #1311: a tag nova entra pela coleção do cliente já rastreado (<c>registrar_restricao</c> do agente).
+/// #1311: a tag nova entra pela coleção do cliente já rastreado.
 /// Com o Id gerado no app, o EF precisa inserir a tag; antes ele tentava um UPDATE de 0 linhas e o turno
-/// inteiro do agente falhava com <see cref="DbUpdateConcurrencyException"/>.
+/// inteiro falhava com <see cref="DbUpdateConcurrencyException"/>.
 /// </summary>
 public sealed class ClienteCrmRepositoryTagTests : IDisposable
 {

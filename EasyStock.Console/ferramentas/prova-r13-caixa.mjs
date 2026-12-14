@@ -97,7 +97,7 @@ confere('metodoCaixaDoMeio traduz os meios da cobrança por conversa para os 6 d
 // --- Reducer: dia, lançamentos e estorno ---------------------------------------
 
 const estadoBase = () => estadoInicial({
-  conversas: [], catalogo: { cardapio: catalogo.CARDAPIO.map((i) => ({ ...i })) }, regras: [], modoAgente: 'sugerir',
+  conversas: [], catalogo: { cardapio: catalogo.CARDAPIO.map((i) => ({ ...i })) },
 })
 
 confere('ABRIR_CAIXA grava a abertura; lançar antes de abrir não faz nada', () => {

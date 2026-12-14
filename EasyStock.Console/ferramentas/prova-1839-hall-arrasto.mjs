@@ -95,7 +95,7 @@ provar('mover para o mesmo lugar ou para id estranho não muda nada', () => {
 const conversas = { estado: 'ok', dados: { itens: [
   { situacao: 'Assumida', aguardaResposta: true, assumidaPorUsuarioId: 'u' },
   { situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: null },
-  { situacao: 'Automatica', aguardaResposta: true },
+  { situacao: 'Assumida', aguardaResposta: false, assumidaPorUsuarioId: 'u' },
 ] } }
 const pedidos = { estado: 'ok', dados: { itens: [{ status: 'aguardando' }, { status: 'preparando' }, { status: 'pronto' }, { status: 'entregue' }] } }
 const cardapio = { estado: 'ok', dados: { itens: [

@@ -15,6 +15,10 @@ public sealed record CampoCadastroSugerido(string Campo, string Valor, Guid Mens
 public sealed record SugestaoCadastroConversaResult(Guid ConversaId, Guid? ClienteId, long VinculoRevisao,
     IReadOnlyList<CampoCadastroSugerido> Campos);
 
+/// <summary>Sem o cliente de IA configurado a sugestão não responde (HTTP 503).</summary>
+public sealed class SugestaoCadastroIndisponivelException()
+    : InvalidOperationException("IA indisponível: configure Anthropic:Enabled=true e Anthropic:ApiKey no servidor.");
+
 /// <summary>Propõe campos com origem verificável. Não resolve identidade, vincula nem grava cadastros.</summary>
 public sealed class SugerirCadastroConversaUseCase(IMontagemFichaLlmClient llm, IConversaRepository conversas,
     ILogger<SugerirCadastroConversaUseCase> logger)
@@ -34,17 +38,17 @@ public sealed class SugerirCadastroConversaUseCase(IMontagemFichaLlmClient llm, 
         ArgumentNullException.ThrowIfNull(command);
         UseCaseGuards.EnsureEmpresaId(command.EmpresaId);
         UseCaseGuards.EnsureNotEmpty(command.ConversaId, "ConversaId");
-        var dados = await conversas.ObterComMensagensAsync(command.EmpresaId, command.ConversaId, AssistenteDonaUseCase.MensagensDeContexto, ct);
+        var dados = await conversas.ObterComMensagensAsync(command.EmpresaId, command.ConversaId, MontagemFichaUseCase.MensagensDeContexto, ct);
         if (dados is null || dados.Conversa.EmpresaId != command.EmpresaId)
             throw new ConversaNaoEncontradaException(command.ConversaId);
         var clienteId = dados.Conversa.ClienteId;
         var revisao = dados.Conversa.VinculoRevisao;
         var fontes = dados.Mensagens.Where(m => m.EmpresaId == command.EmpresaId && m.ConversaId == command.ConversaId
                 && m.Direcao == DirecaoMensagem.Entrada && m.Autor == AutorMensagem.Cliente && !string.IsNullOrWhiteSpace(m.Texto))
-            .OrderBy(m => m.EnviadaEm).TakeLast(AssistenteDonaUseCase.MensagensDeContexto)
+            .OrderBy(m => m.EnviadaEm).TakeLast(MontagemFichaUseCase.MensagensDeContexto)
             .ToDictionary(m => m.Id, m => m.Texto!);
         if (fontes.Count == 0) return new(command.ConversaId, clienteId, revisao, []);
-        if (!await llm.DisponivelAsync(command.EmpresaId, ct)) throw new AssistenteDonaIndisponivelException();
+        if (!await llm.DisponivelAsync(command.EmpresaId, ct)) throw new SugestaoCadastroIndisponivelException();
         var tempo = Stopwatch.StartNew();
         try
         {
@@ -61,7 +65,7 @@ public sealed class SugerirCadastroConversaUseCase(IMontagemFichaLlmClient llm, 
         {
             logger.LogWarning("Sugestão de cadastro indisponível: empresa {EmpresaId}, conversa {ConversaId}, motivo {Tipo}",
                 command.EmpresaId, command.ConversaId, ex.GetType().Name);
-            throw new AssistenteDonaIndisponivelException();
+            throw new SugestaoCadastroIndisponivelException();
         }
     }
 

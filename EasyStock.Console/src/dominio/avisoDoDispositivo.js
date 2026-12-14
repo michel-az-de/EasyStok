@@ -1,8 +1,8 @@
-// #2393: avisos que a dona precisa ver fora do ModalAutomacoes: som bloqueado e notificação negada.
+// #2393: avisos que a dona precisa ver: som bloqueado e notificação negada.
 // #3005: texto curto (a faixa é de uma linha); o passo a passo fica no `detalhe`, que vira dica da faixa.
-export function avisosDoDispositivo({ som, audioBloqueado, permissaoNotificacao }) {
+export function avisosDoDispositivo({ audioBloqueado, permissaoNotificacao }) {
   const avisos = []
-  if (som && audioBloqueado) avisos.push({ id: 'som', texto: 'Som bloqueado pelo navegador.', detalhe: 'O som está bloqueado pelo navegador. Clique ou toque em qualquer parte da tela para ligar.' })
+  if (audioBloqueado) avisos.push({ id: 'som', texto: 'Som bloqueado pelo navegador.', detalhe: 'O som está bloqueado pelo navegador. Clique ou toque em qualquer parte da tela para ligar.' })
   if (permissaoNotificacao === 'denied') avisos.push({ id: 'notificacao', texto: 'Avisos bloqueados: use o cadeado ao lado do endereço.', detalhe: 'Os avisos do navegador estão bloqueados. Clique no cadeado ao lado do endereço, permita notificações e recarregue a página.' })
   return avisos
 }
