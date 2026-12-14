@@ -76,6 +76,18 @@ public sealed class QuantidadeFracionadaIntegrationTests(PostgreSqlDatabaseFixtu
         painel.ValorCustoEstoque.Should().Be(10m, "2,5 × R$ 4");
     }
 
+    [SkippableFact]
+    public async Task ResumoDoEstoque_SomaOSaldoFracionadoEmVezDeArredondarPorLote()
+    {
+        var s = await SemearAsync(saldo: 0.4m);
+
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+
+        var (quantidade, _, _) = await new ItemEstoqueRepository(db).GetResumoEstoqueAsync(s.EmpresaId);
+        quantidade.Should().Be(0.4m, "o (int) arredondava 0,4 kg para 0 (#3755 banco-modelo-6)");
+    }
+
     private async Task<Semente> SemearAsync(decimal saldo, decimal preco = 10m, decimal custo = 4m, decimal[]? saidas = null)
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");

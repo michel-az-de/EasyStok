@@ -29,7 +29,7 @@
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
     <div class="ws">
         <div class="kpi-lbl">Itens em estoque</div>
-        <div class="kpi-val">@Model.QuantidadeEmEstoque</div>
+        <div class="kpi-val">@Model.QuantidadeEmEstoque.AsQuantity("")</div>
     </div>
     <div class="ws">
         <div class="kpi-lbl">Valor em estoque (a preço de venda)</div>
