@@ -58,5 +58,24 @@ await confere('console-atendimento-3: o total da cobranca e o do servidor, mesmo
   assert.equal(totalExibido({ itens: [] }, []), 0)
 })
 
+await confere('console-atendimento-2: so conta como enviada a midia que a API aceitou', async () => {
+  const { anexoSaiu } = await import('../src/dominio/rascunho.js')
+  assert.equal(await anexoSaiu(Promise.resolve(false)), false)
+  assert.equal(await anexoSaiu(Promise.reject(new Error('rede'))), false)
+  assert.equal(await anexoSaiu(Promise.resolve(true)), true)
+  assert.equal(await anexoSaiu(undefined), true, 'a demonstracao nao devolve nada e segue como enviada')
+})
+
+await confere('console-atendimento-1: canhoto em conferencia sobrevive ao recarregar', async () => {
+  const guardado = new Map()
+  globalThis.localStorage = { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, String(v)) }
+  const { lerConferir, gravarConferir } = await import('../src/aplicacao/useImpressaoAutomatica.js')
+  assert.deepEqual(lerConferir(), [])
+  gravarConferir([{ id: 'i1', pedidoId: 'p1' }])
+  assert.deepEqual(lerConferir(), [{ id: 'i1', pedidoId: 'p1' }])
+  gravarConferir(lerConferir().filter((o) => o.id !== 'i1'))
+  assert.deepEqual(lerConferir(), [])
+})
+
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)
 process.exit(falhas.length ? 1 : 0)
