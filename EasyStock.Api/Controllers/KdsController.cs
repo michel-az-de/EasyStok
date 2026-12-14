@@ -24,7 +24,7 @@ public class KdsController(
 {
     private const string Origem = "kds";
 
-    [SwaggerOperation(Summary = "Cards do KDS (padrão: aguardando, preparando, pronto e saiu para entrega de hoje e abertos dos últimos 30 dias)")]
+    [SwaggerOperation(Summary = "Cards do KDS (padrão: aguardando, preparando, pronto e saiu para entrega de hoje e todo pedido aberto atrasado, sem limite de dias; encerrados de ontem e hoje, até 200)")]
     [HttpGet("pedidos")]
     public async Task<IActionResult> GetPedidos(
         [FromQuery] string? status,

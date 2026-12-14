@@ -10,14 +10,16 @@ public interface IKdsPedidoQueries
     /// [<paramref name="dataInicial"/>, <paramref name="dataFinal"/>] (datas civis de Brasília).
     /// Dia de produção: a data da vaga ativa (<c>VagaOcupada.DataEntrega</c>); sem vaga,
     /// <c>AgendadoParaEm</c>; sem agendamento, <c>CriadoEm</c>. <c>aguardando_aprovacao_baba</c> não tem corte
-    /// de data: a aprovação acontece antes do dia de produção.
+    /// de data: a aprovação acontece antes do dia de produção. Com <paramref name="semLimiteInferior"/>, o
+    /// pedido de status aberto (não encerrado) também não tem limite inferior; o superior vale sempre (#3765).
     /// </summary>
     Task<IReadOnlyList<KdsPedidoLeitura>> ListarAsync(
         Guid empresaId,
         IReadOnlyCollection<string> status,
         DateOnly dataInicial,
         DateOnly dataFinal,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        bool semLimiteInferior = false);
 }
 
 /// <param name="DataProducao">Dia de produção (data civil de Brasília), conforme <see cref="IKdsPedidoQueries.ListarAsync"/>.</param>

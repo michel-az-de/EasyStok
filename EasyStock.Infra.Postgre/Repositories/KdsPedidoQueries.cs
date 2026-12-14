@@ -20,35 +20,27 @@ public sealed class KdsPedidoQueries(EasyStockDbContext db) : IKdsPedidoQueries
         IReadOnlyCollection<string> status,
         DateOnly dataInicial,
         DateOnly dataFinal,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool semLimiteInferior = false)
     {
         var statusLista = status.ToList();
-        var (iniUtc, _) = HorarioBrasil.JanelaDiaUtc(dataInicial);
-        var (_, fimUtc) = HorarioBrasil.JanelaDiaUtc(dataFinal);
+        var encerrados = statusLista.Where(EhEncerrado).ToList();
+        var abertos = statusLista.Except(encerrados).ToList();
 
-        // Dia de produção: vaga ativa manda (pedido do storefront); sem vaga, agendamento; sem ele, criação.
-        // Aguardando aprovação não tem corte (#1238): a dona aprova hoje o pedido de daqui a 3 dias.
-        var consulta = db.Pedidos
+        var baseQuery = db.Pedidos
             .AsNoTracking()
             .Include(p => p.Itens)
             .Include(p => p.Pagamentos)
-            .Where(p => p.EmpresaId == empresaId && statusLista.Contains(p.Status))
-            .Where(p =>
-                p.Status == StatusPedidoMapper.AguardandoAprovacaoBaba
-                || db.VagasOcupadas.Any(v => v.PedidoId == p.Id && v.LiberadoEm == null
-                                          && v.DataEntrega >= dataInicial && v.DataEntrega <= dataFinal)
-                || (!db.VagasOcupadas.Any(v => v.PedidoId == p.Id && v.LiberadoEm == null)
-                    && (p.AgendadoParaEm ?? p.CriadoEm) >= iniUtc
-                    && (p.AgendadoParaEm ?? p.CriadoEm) < fimUtc))
             .AsSplitQuery();
 
-        // #3765: pedido aberto nunca some da cozinha, então não entra no corte. #1709-1: o teto guarda os
-        // encerrados mais novos; a tela segue do mais antigo para o mais novo.
-        var encerrados = statusLista.Where(EhEncerrado).ToList();
-        var pedidos = await consulta.Where(p => !encerrados.Contains(p.Status)).ToListAsync(ct);
+        // #3765: pedido aberto não tem limite inferior de data na visão padrão (atrasado fica na cozinha até
+        // encerrar) e não entra no teto. #1709-1: o teto guarda os encerrados mais novos; a tela segue do
+        // mais antigo para o mais novo.
+        var pedidos = await NaJanela(baseQuery, empresaId, abertos, semLimiteInferior ? null : dataInicial, dataFinal)
+            .ToListAsync(ct);
         if (encerrados.Count > 0)
         {
-            pedidos.AddRange(await consulta.Where(p => encerrados.Contains(p.Status))
+            pedidos.AddRange(await NaJanela(baseQuery, empresaId, encerrados, dataInicial, dataFinal)
                 .OrderByDescending(p => p.CriadoEm).Take(Limite).ToListAsync(ct));
         }
 
@@ -128,6 +120,29 @@ public sealed class KdsPedidoQueries(EasyStockDbContext db) : IKdsPedidoQueries
                 NumeroDoDia: p.NumeroDoDia,
                 ConfirmadoPeloClienteEm: p.ConfirmadoPeloClienteEm);
         }).ToList();
+    }
+
+    /// <summary>
+    /// Dia de produção: vaga ativa manda (pedido do storefront); sem vaga, agendamento; sem ele, criação.
+    /// Aguardando aprovação não tem corte (#1238): a dona aprova hoje o pedido de daqui a 3 dias.
+    /// <paramref name="dataInicial"/> nulo = sem limite inferior; o superior vale sempre.
+    /// </summary>
+    private IQueryable<Pedido> NaJanela(IQueryable<Pedido> consulta, Guid empresaId, List<string> status, DateOnly? dataInicial, DateOnly dataFinal)
+    {
+        var ini = dataInicial ?? DateOnly.MinValue;
+        var iniUtc = dataInicial is { } d
+            ? HorarioBrasil.JanelaDiaUtc(d).Item1
+            : DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc);
+        var fimUtc = HorarioBrasil.JanelaDiaUtc(dataFinal).Item2;
+        return consulta
+            .Where(p => p.EmpresaId == empresaId && status.Contains(p.Status))
+            .Where(p =>
+                p.Status == StatusPedidoMapper.AguardandoAprovacaoBaba
+                || db.VagasOcupadas.Any(v => v.PedidoId == p.Id && v.LiberadoEm == null
+                                          && v.DataEntrega >= ini && v.DataEntrega <= dataFinal)
+                || (!db.VagasOcupadas.Any(v => v.PedidoId == p.Id && v.LiberadoEm == null)
+                    && (p.AgendadoParaEm ?? p.CriadoEm) >= iniUtc
+                    && (p.AgendadoParaEm ?? p.CriadoEm) < fimUtc));
     }
 
     private static bool EhEncerrado(string status) =>
