@@ -96,6 +96,8 @@ public static class RowLevelSecurityScope
                     catch (PostgresException ex) when (ex.SqlState == "25P02" && db.Database.CurrentTransaction is not null)
                     {
                         // A transação já falhou: o rollback desfaz o SET do escopo; não mascarar o erro original.
+                        // Com transação abortada (25P02) aberta dentro do escopo o valor não volta aqui e fica até a conexão fechar;
+                        // não passa a outra requisição: o interceptor zera no fechamento e regrava na abertura.
                     }
                     catch
                     {

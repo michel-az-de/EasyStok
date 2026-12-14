@@ -194,6 +194,8 @@ public class RegistrarPagamentoPedidoUseCase(
         // gravou; digitado, a repeticao e pedido para revisar (400), nao erro de servidor.
         catch (Exception ex) when (!string.IsNullOrEmpty(cmd.Referencia) && uow.EhViolacaoDeUnicidade(ex))
         {
+            // Descartar e seguro: o GetForUpdateAsync serializa quem confirma o pagamento e a checagem jaPaga barra a
+            // repeticao antes de gravar, entao so a instancia que perdeu a corrida chega aqui, sem nada a preservar.
             uow.DescartarAlteracoesPendentes();
             var atual = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
             if (atual is null || !atual.Pagamentos.Any(p => p.Referencia == cmd.Referencia)) throw;

@@ -1,5 +1,6 @@
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Data.Interceptors;
+using EasyStock.Infra.Postgre.Repositories.Storefront;
 using EasyStock.Infra.Postgre.Security;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -112,6 +113,72 @@ public class BancoUnicidadeRlsLote2Tests(PostgreSqlDatabaseFixture fixture)
         var ocuparNoPedidoDeB = () => Inserir(ctx, "vaga_ocupada", ("Id", Guid.NewGuid()), ("JanelaEntregaId", janelaA), ("PedidoId", pedidoB));
         await ocuparNoPedidoDeB.Should().ThrowAsync<PostgresException>().Where(e => e.SqlState == "42501");
         pedidoA.Should().NotBeEmpty();
+    }
+
+    private static async Task<Guid> SeedJanelaAsync(EasyStockDbContext ctx, Guid empresa)
+    {
+        var storefront = Guid.NewGuid();
+        await Inserir(ctx, "storefront", ("Id", storefront), ("EmpresaId", empresa), ("Slug", $"p-{storefront:N}"), ("TituloPublico", "L"));
+        var janela = Guid.NewGuid();
+        await Inserir(ctx, "janela_entrega", ("Id", janela), ("StorefrontId", storefront), ("HoraInicio", "08:00"), ("HoraFim", "10:00"), ("CapacidadeMaxima", 10));
+        return janela;
+    }
+
+    private static async Task<EasyStockDbContext> AbrirComoEmpresaAsync(PostgreSqlDatabaseFixture fixture, Guid empresa)
+    {
+        var ctx = fixture.CreateRlsClientDbContext();
+        await ctx.Database.OpenConnectionAsync();
+        await RlsTabelasFilhasTests.SetTenantManualAsync(ctx, empresa);
+        return ctx;
+    }
+
+    [SkippableFact]
+    public async Task Vaga_ocupada_empresa_ocupa_no_proprio_pedido_e_le_de_volta_inclusive_com_o_pedido_na_mesma_transacao()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await using var dono = fixture.CreateDbContext();
+        var empresa = await SeedEmpresaAsync(dono);
+        var pedidoExistente = await SeedPedidoAsync(dono, empresa);
+        var janela = await SeedJanelaAsync(dono, empresa);
+
+        await using var ctx = await AbrirComoEmpresaAsync(fixture, empresa);
+
+        var vaga1 = Guid.NewGuid();
+        await Inserir(ctx, "vaga_ocupada", ("Id", vaga1), ("JanelaEntregaId", janela), ("PedidoId", pedidoExistente));
+        (await ContarAsync(ctx, $"SELECT COUNT(*)::int AS \"Value\" FROM vaga_ocupada WHERE \"Id\" = '{vaga1}'")).Should().Be(1);
+
+        await ctx.ExecuteInTransactionAsync(async _ =>
+        {
+            var pedidoNovo = await SeedPedidoAsync(ctx, empresa);
+            var vaga2 = Guid.NewGuid();
+            await Inserir(ctx, "vaga_ocupada", ("Id", vaga2), ("JanelaEntregaId", janela), ("PedidoId", pedidoNovo));
+            (await ContarAsync(ctx, $"SELECT COUNT(*)::int AS \"Value\" FROM vaga_ocupada WHERE \"Id\" = '{vaga2}'")).Should().Be(1);
+        });
+    }
+
+    [SkippableFact]
+    public async Task VagaOcupadaRepository_sob_RLS_ocupa_e_conta_por_janela_sem_somar_a_vaga_da_outra_empresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await using var dono = fixture.CreateDbContext();
+        var empresaA = await SeedEmpresaAsync(dono);
+        var empresaB = await SeedEmpresaAsync(dono);
+        var pedidoA = await SeedPedidoAsync(dono, empresaA);
+        var pedidoB = await SeedPedidoAsync(dono, empresaB);
+        var janelaA = await SeedJanelaAsync(dono, empresaA);
+        var janelaB = await SeedJanelaAsync(dono, empresaB);
+        var data = new DateOnly(2030, 1, 15);
+        await Inserir(dono, "vaga_ocupada", ("Id", Guid.NewGuid()), ("JanelaEntregaId", janelaB), ("PedidoId", pedidoB), ("DataEntrega", "2030-01-15"));
+
+        await using var ctx = await AbrirComoEmpresaAsync(fixture, empresaA);
+        var repo = new VagaOcupadaRepository(ctx);
+
+        var vaga = await repo.OcuparAsync(janelaA, data, pedidoA);
+
+        vaga.PedidoId.Should().Be(pedidoA);
+        var contagem = await repo.ContarPorJanelaPeriodoAsync([janelaA, janelaB], data, data);
+        contagem.Should().ContainKey((janelaA, data)).WhoseValue.Should().Be(1);
+        contagem.Should().NotContainKey((janelaB, data), "a vaga da empresa B nao entra na conta de A");
     }
 
     [SkippableFact]
