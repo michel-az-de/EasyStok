@@ -1,9 +1,9 @@
-using EasyStock.Domain.Defaults;
 using EasyStock.Application.Common;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using EasyStock.Application.Reporting;
 using EasyStock.Application.Reporting.Definitions.Fiscal.LivroSaidas;
+using EasyStock.Domain.Defaults;
 using EasyStock.Domain.Fiscal;
 using EasyStock.Domain.Reporting;
 using EasyStock.Infra.Postgre.Data;

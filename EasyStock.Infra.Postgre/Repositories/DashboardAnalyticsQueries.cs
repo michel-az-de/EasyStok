@@ -55,9 +55,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var de = ate.AddDays(-periodoDias);
 
         // Estoque
-        var estoqueQuery = dbContext.ItensEstoque
-            .AsNoTracking()
-            .Where(i => i.EmpresaId == empresaId && i.Status != StatusItemEstoque.Vencido);
+        var estoqueQuery = EstoqueBase(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
         if (lojaId.HasValue)
             estoqueQuery = estoqueQuery.Where(i => i.LojaId == lojaId.Value);
 
@@ -215,7 +213,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         // (donut "Situação do estoque" + insight "X% do estoque está crítico").
         // Antes esta query incluía lotes vazios (qty == 0) e podia dar 100%
         // crítico enquanto o donut mostrava 88% — duas verdades diferentes.
-        var estoqueQuery = EstoqueVivo(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
+        var estoqueQuery = EstoqueBase(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
         if (lojaId.HasValue)
             estoqueQuery = estoqueQuery.Where(i => i.LojaId == lojaId.Value);
 
@@ -224,7 +222,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             Total = g.Sum(i => (int)i.QuantidadeAtual),
             Custo = g.Sum(i => (decimal)i.CustoUnitario * (decimal)i.QuantidadeAtual),
             Critico = g.Count(i => StatusCriticos.Contains(i.Status)),
-            Count = g.Count()
+            Count = g.Count(),
+            ComSaldo = g.Count(i => (decimal)i.QuantidadeAtual > 0)
         }).SingleOrDefaultAsync();
 
         var itensEmEstoque = estoqueAgg?.Total ?? 0;
@@ -258,21 +257,20 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             LotesProduzidos: lotesProduzidos,
             ClientesAtivos: clientesAtivos,
             PercentualCritico: pctCritico,
-            LotesAtivos: estoqueAgg?.Count ?? 0);
+            LotesAtivos: estoqueAgg?.ComSaldo ?? 0);
     }
 
     // #3758 relatorios-9: "estoque critico" e uma regra so (Critical + Esgotado, BUG-05) sobre a mesma base de lotes
-    // (com saldo, sem vencido nem descartado), no KPI e no donut. Abaixo da minima e "atencao" (Warn), nao critico.
+    // (sem vencido nem descartado, com ou sem saldo: o Esgotado tem qtd 0), no card, no KPI e no donut.
+    // Abaixo da minima e "atencao" (Warn), nao critico.
     private static readonly StatusItemEstoque[] StatusCriticos = [StatusItemEstoque.Critical, StatusItemEstoque.Esgotado];
 
-    private static IQueryable<ItemEstoque> EstoqueVivo(IQueryable<ItemEstoque> query) =>
-        query.Where(i => i.Status != StatusItemEstoque.Vencido
-            && i.Status != StatusItemEstoque.Descartado
-            && (decimal)i.QuantidadeAtual > 0);
+    private static IQueryable<ItemEstoque> EstoqueBase(IQueryable<ItemEstoque> query) =>
+        query.Where(i => i.Status != StatusItemEstoque.Vencido && i.Status != StatusItemEstoque.Descartado);
 
     public async Task<EstoqueStatusDistribuicao> GetEstoqueStatusDistribuicaoAsync(Guid empresaId, Guid? lojaId = null)
     {
-        var query = EstoqueVivo(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
+        var query = EstoqueBase(dbContext.ItensEstoque.AsNoTracking().Where(i => i.EmpresaId == empresaId));
         if (lojaId.HasValue)
             query = query.Where(i => i.LojaId == lojaId.Value);
 
@@ -291,8 +289,6 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         return new EstoqueStatusDistribuicao(ok, atencao, critico, parado, total);
     }
 
-    private const int LotePedidosPendentes = 200;
-
     public async Task<IReadOnlyList<PedidoPendenteResumo>> GetPedidosPendentesAsync(
         Guid empresaId, int periodoDias = 30, Guid? lojaId = null, int pageSize = 50)
     {
@@ -306,19 +302,14 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         if (lojaId.HasValue)
             query = query.Where(p => p.LojaId == lojaId.Value);
 
-        query = query.Where(p => p.Status != "rascunho").OrderByDescending(p => p.CriadoEm).ThenBy(p => p.Id); // #3758
-        var pendentes = new List<Pedido>();
-        // #3758: TotalPago e calculado e nao traduz em SQL, entao o filtro e em memoria. Em lotes de 200 ate
-        // fechar a pagina: o corte antes do filtro escondia o pendente antigo atras de 200 quitados mais novos.
-        for (var lote = 0; pendentes.Count < pageSize; lote++)
-        {
-            var pagina = await query.Skip(lote * LotePedidosPendentes).Take(LotePedidosPendentes).ToListAsync();
-            pendentes.AddRange(pagina.Where(p => p.TotalPago < (decimal)p.Total));
-            if (pagina.Count < LotePedidosPendentes) break;
-        }
+        // #3758: pendente = soma dos pagamentos menor que o total, filtrado no SQL: so a pagina vem do banco.
+        var pendentes = await query
+            .Where(p => p.Status != "rascunho" && p.Pagamentos.Sum(x => x.Valor) < (decimal)p.Total)
+            .OrderByDescending(p => p.CriadoEm).ThenBy(p => p.Id)
+            .Take(pageSize)
+            .ToListAsync();
 
         return pendentes
-            .Take(pageSize)
             .Select(p => new PedidoPendenteResumo(
                 Id: p.Id,
                 ClienteNome: p.ClienteNome,

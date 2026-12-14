@@ -45,6 +45,33 @@ public sealed class MargemEEstoqueCriticoTests(PostgreSqlDatabaseFixture fixture
     }
 
     [SkippableFact]
+    public async Task Esgotado_conta_como_critico_no_card_no_kpi_e_no_donut_e_descartado_em_nenhum()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresa = Guid.NewGuid();
+        var outra = Guid.NewGuid();
+        await SemearAsync(empresa, "Ok", 5m, 10, StatusItemEstoque.Ok, 1);
+        await SemearAsync(empresa, "Esgotado", 5m, 0, StatusItemEstoque.Esgotado, 1);
+        await SemearAsync(empresa, "Critico", 5m, 1, StatusItemEstoque.Critical, 0);
+        await SemearAsync(empresa, "Descartado", 5m, 4, StatusItemEstoque.Descartado, 0);
+        await SemearAsync(outra, "Esgotado de outra", 5m, 0, StatusItemEstoque.Esgotado, 1);
+        await SemearAsync(outra, "Esgotado de outra 2", 5m, 0, StatusItemEstoque.Esgotado, 1);
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresa);
+        var repo = new AnalyticsRepository(leitura, new CaixaSaldoCalculator(new CaixaRepository(leitura)));
+        var card = await repo.GetDashboardResumoAsync(empresa, 30);
+        var kpis = await repo.GetDashboardKpisAsync(empresa, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
+        var donut = await repo.GetEstoqueStatusDistribuicaoAsync(empresa);
+
+        card.AlertasEstoqueBaixo.Should().Be(2, "Critical + Esgotado; o descartado e a outra empresa ficam fora");
+        donut.Critico.Should().Be(2);
+        donut.Total.Should().Be(3);
+        kpis.PercentualCritico.Should().Be(66.7m, "2 de 3 lotes da base");
+        kpis.LotesAtivos.Should().Be(2, "so os lotes com saldo");
+    }
+
+    [SkippableFact]
     public async Task Estoque_critico_do_kpi_e_do_donut_usam_a_mesma_regra_e_a_mesma_base()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");

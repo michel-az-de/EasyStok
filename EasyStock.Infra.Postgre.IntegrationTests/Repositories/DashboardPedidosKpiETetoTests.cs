@@ -50,6 +50,20 @@ public sealed class DashboardPedidosKpiETetoTests(PostgreSqlDatabaseFixture fixt
             "o corte de 200 vinha antes de tirar o quitado e escondia o pendente mais antigo");
     }
 
+    [SkippableFact]
+    public async Task A_receber_vem_vazio_quando_nao_ha_pendente()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresa = Guid.NewGuid();
+        await GravarAsync(empresa, Quitado(Novo(empresa, 10m, "entregue")), Quitado(Novo(empresa, 20m, "entregue")));
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresa);
+        var repo = new AnalyticsRepository(leitura, new CaixaSaldoCalculator(new CaixaRepository(leitura)));
+
+        (await repo.GetPedidosPendentesAsync(empresa, 30)).Should().BeEmpty();
+    }
+
     private async Task GravarAsync(Guid empresa, params Pedido[] pedidos)
     {
         await using var db = fixture.CreateDbContext();
