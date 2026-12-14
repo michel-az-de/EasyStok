@@ -23,10 +23,10 @@ public class CriarSugestaoCompraUseCaseTests
 
     private CriarSugestaoCompraUseCase Build()
     {
-        _uow.ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>())
+        _uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<IReadOnlyList<PedidoCriadoResult>>>>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
-                var action = callInfo.Arg<Func<CancellationToken, Task>>();
+                var action = callInfo.Arg<Func<CancellationToken, Task<IReadOnlyList<PedidoCriadoResult>>>>();
                 return action(CancellationToken.None);
             });
         return new CriarSugestaoCompraUseCase(_pedidoRepo, _fornecedorRepo, _produtoRepo, _publicador, _uow, _logger);
@@ -120,6 +120,21 @@ public class CriarSugestaoCompraUseCaseTests
             "uuid-abc",
             Arg.Any<Guid?>(),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Cria_os_pedidos_numa_transacao_sem_retry_para_nao_duplicar_apos_falha_transitoria()
+    {
+        // #3755 estoque-5: o bloco adiciona entidades com Guid novo; a execution strategy reexecutaria o delegate.
+        var empresaId = Guid.NewGuid();
+        var fornecedor = Fornecedor.Criar(empresaId, "Acougue do Joao");
+        _fornecedorRepo.GetByIdAsync(empresaId, fornecedor.Id).Returns(fornecedor);
+
+        await Build().ExecuteAsync(BuildCommand(empresaId, fornecedor.Id));
+
+        await _uow.Received(1).ExecuteInTransactionSemRetryAsync(
+            Arg.Any<Func<CancellationToken, Task<IReadOnlyList<PedidoCriadoResult>>>>(), Arg.Any<CancellationToken>());
+        await _uow.DidNotReceive().ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

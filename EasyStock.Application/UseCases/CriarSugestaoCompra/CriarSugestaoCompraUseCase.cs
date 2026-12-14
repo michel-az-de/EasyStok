@@ -7,7 +7,7 @@ namespace EasyStock.Application.UseCases.CriarSugestaoCompra;
 
 /// <summary>
 /// Cria N PedidoFornecedor (1 por grupo) com seus itens, all-or-nothing via
-/// IUnitOfWork.ExecuteInTransactionAsync. Se 1 fornecedor for invalido (cross-tenant,
+/// IUnitOfWork.ExecuteInTransactionSemRetryAsync. Se 1 fornecedor for invalido (cross-tenant,
 /// inativo ou inexistente), nenhum PF e criado. Publica evento de integracao
 /// (pedido_fornecedor.criado_via_calculadora) por PF criado — worker existente
 /// processa Outbox para notificar fornecedores via WhatsApp/Email.
@@ -71,10 +71,11 @@ public class CriarSugestaoCompraUseCase(
             fornecedoresValidados.Add((grupo, fornecedor));
         }
 
-        var pedidosCriados = new List<PedidoCriadoResult>();
-
-        await unitOfWork.ExecuteInTransactionAsync(async innerCt =>
+        // SemRetry (#3755 estoque-5): o bloco cria PedidoFornecedor/itens com Guid novo no mesmo DbContext;
+        // reexecutar o delegate numa falha transitoria pos-SaveChanges duplicaria pedidos e a lista de retorno.
+        var pedidosCriados = await unitOfWork.ExecuteInTransactionSemRetryAsync<IReadOnlyList<PedidoCriadoResult>>(async innerCt =>
         {
+            var pedidosDoBloco = new List<PedidoCriadoResult>();
             var agora = DateTime.UtcNow;
             foreach (var (grupo, fornecedor) in fornecedoresValidados)
             {
@@ -147,7 +148,7 @@ public class CriarSugestaoCompraUseCase(
                     causationEventId: null,
                     ct: innerCt);
 
-                pedidosCriados.Add(new PedidoCriadoResult(
+                pedidosDoBloco.Add(new PedidoCriadoResult(
                     PedidoFornecedorId: pf.Id,
                     FornecedorId: fornecedor.Id,
                     FornecedorNome: fornecedor.Nome,
@@ -156,6 +157,7 @@ public class CriarSugestaoCompraUseCase(
             }
 
             await unitOfWork.CommitAsync();
+            return pedidosDoBloco;
         }, ct);
 
         logger.LogInformation(
