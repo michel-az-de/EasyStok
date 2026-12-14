@@ -13,6 +13,7 @@ import {
   gravarContagemAutomatica, lerContagemAutomatica, lerPreferenciasImpressao, ouvirPreferenciasImpressao,
 } from '../infra/preferenciasImpressao'
 import { temSessaoNativa } from '../infra/sessaoNativa'
+import { EVENTO_SESSAO_ALTERADA, identidadeDaSessao, lerSessao } from '../infra/api/sessao'
 
 // Impressão automática do canhoto (#2096). Ligada em Configurações › Impressão, NESTE aparelho:
 // a aba que segura a trava lê a fila de impressão da API a cada 10 s, imprime cada pendente nova
@@ -40,16 +41,27 @@ const gravarSemConfirmar = (ids) => {
 }
 
 // #3766 (console-atendimento-1): canhoto cujo diálogo demorou espera a conferência da pessoa; guardado aqui
-// pelo mesmo motivo do `semConfirmar`: recarregar a página não pode imprimi-lo de novo.
+// pelo mesmo motivo do `semConfirmar`: recarregar a página não pode imprimi-lo de novo. O item leva o `pedidoId`,
+// então fica separado por empresa e usuário da sessão (navegador compartilhado): a leitura só devolve o da sessão
+// atual e a gravação só troca a fatia dela. Sem sessão (demonstração) vale o escopo 'demo'.
 const CHAVE_CONFERIR = 'easystok.impressao.conferir'
-export const lerConferir = () => {
+const escopoDaSessao = () => { const sessao = lerSessao(); return sessao ? identidadeDaSessao(sessao) : 'demo' }
+const lerTodosConferir = () => {
   try {
-    const lista = JSON.parse(globalThis.localStorage?.getItem(CHAVE_CONFERIR) ?? '[]')
-    return Array.isArray(lista) ? lista.filter((item) => typeof item?.id === 'string') : []
-  } catch { return [] }
+    const todos = JSON.parse(globalThis.localStorage?.getItem(CHAVE_CONFERIR) ?? '{}')
+    return todos && typeof todos === 'object' && !Array.isArray(todos) ? todos : {}
+  } catch { return {} }
+}
+export const lerConferir = () => {
+  const lista = lerTodosConferir()[escopoDaSessao()]
+  return Array.isArray(lista) ? lista.filter((item) => typeof item?.id === 'string') : []
 }
 export const gravarConferir = (itens) => {
-  try { globalThis.localStorage?.setItem(CHAVE_CONFERIR, JSON.stringify(itens.slice(-50))) } catch { /* sem armazenamento */ }
+  try {
+    const todos = { ...lerTodosConferir(), [escopoDaSessao()]: itens.slice(-50) }
+    if (itens.length === 0) delete todos[escopoDaSessao()]
+    globalThis.localStorage?.setItem(CHAVE_CONFERIR, JSON.stringify(todos))
+  } catch { /* sem armazenamento */ }
 }
 
 export function useImpressaoAutomatica({ imprimir }) {
@@ -65,6 +77,12 @@ export function useImpressaoAutomatica({ imprimir }) {
   const tentadas = useRef(new Set(lerConferir().map((item) => item.id)))
   const imprimirRef = useRef(imprimir)
   useEffect(() => { imprimirRef.current = imprimir }, [imprimir])
+  // Outra pessoa entrou sem recarregar a página: a lista a conferir passa a ser a dela.
+  useEffect(() => {
+    const recarregar = () => setConferir(lerConferir())
+    globalThis.addEventListener?.(EVENTO_SESSAO_ALTERADA, recarregar)
+    return () => globalThis.removeEventListener?.(EVENTO_SESSAO_ALTERADA, recarregar)
+  }, [])
 
   useEffect(() => ouvirPreferenciasImpressao(() => {
     setPreferencias(lerPreferenciasImpressao())
