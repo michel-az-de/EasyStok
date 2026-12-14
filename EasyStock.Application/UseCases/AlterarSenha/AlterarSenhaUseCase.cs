@@ -27,7 +27,7 @@ public sealed class AlterarSenhaUseCase(
             throw new RegraDeDominioVioladaException("Usuario nao encontrado.");
         }
 
-        if (!passwordHasher.Verify(command.SenhaAtual, usuario.SenhaHash))
+        if (!await usuarioRepository.ConfereAsync(passwordHasher, usuario, command.SenhaAtual))
         {
             throw new CredenciaisInvalidasException("Senha atual incorreta.");
         }
