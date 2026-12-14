@@ -162,6 +162,22 @@ public class ItemEstoqueTests
         item.QuantidadeDescoberta.Value.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(10, 3, 7, 0)]   // repoe mais que a divida: so o excedente vira saldo
+    [InlineData(2, 3, 0, 1)]    // repoe menos que a divida: abate parte, saldo segue zero
+    public void Reposicao_com_descoberto_abate_a_divida_antes_de_somar_ao_saldo(
+        int reposto, int descoberto, int saldoEsperado, int descobertoEsperado)
+    {
+        var item = CriarItem(status: StatusItemEstoque.Ok, quantidadeAtual: 0);
+        item.RegistrarSaidaPermitindoDescoberto(Quantidade.From(descoberto), new DateTime(2026, 4, 3, 0, 0, 0, DateTimeKind.Utc), DateTime.UtcNow);
+
+        item.RegistrarReposicao(Quantidade.From(reposto), new DateTime(2026, 4, 4, 0, 0, 0, DateTimeKind.Utc),
+            null, null, null, null, null, null, null, null, DateTime.UtcNow);
+
+        item.QuantidadeAtual.Value.Should().Be(saldoEsperado);
+        item.QuantidadeDescoberta.Value.Should().Be(descobertoEsperado);
+    }
+
     [Fact]
     public void Saidas_sucessivas_com_descoberto_acumulam_a_falta()
     {
