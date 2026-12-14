@@ -131,7 +131,7 @@ public class CobrancaContaRecebedoraTests
         cobranca.Status.Should().Be(StatusCobrancaPedido.Pendente);
         cobranca.AguardandoCredencial.Should().BeTrue();
         f.Pedido.Status.Should().Be(StatusPedidoMapper.AguardandoPagamento);
-        await f.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default!, default);
+        await f.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default, default!, default);
         await f.MpClient.DidNotReceive().BuscarPagamentosPorReferenciaAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 

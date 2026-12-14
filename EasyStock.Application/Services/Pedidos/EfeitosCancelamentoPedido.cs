@@ -41,7 +41,7 @@ public class EfeitosCancelamentoPedido(
         ArgumentNullException.ThrowIfNull(pedido);
         var motivoTexto = string.IsNullOrWhiteSpace(motivo) ? "Pedido cancelado" : motivo;
 
-        await vagaOcupadaRepo.LiberarPorPedidoAsync(pedido.Id, $"Pedido cancelado: {motivoTexto}", ct);
+        await vagaOcupadaRepo.LiberarPorPedidoAsync(pedido.EmpresaId, pedido.Id, $"Pedido cancelado: {motivoTexto}", ct);
         // estoque-03: o pedido cancelado sai da viagem; a da logística contratada tem o retorno próprio e não é mexida.
         if (viagens is not null && await viagens.ObterAtivaDoPedidoAsync(pedido.EmpresaId, pedido.Id, ct) is { } viagem
             && !await viagens.VinculadaLogisticaAsync(pedido.EmpresaId, viagem.Id, ct))

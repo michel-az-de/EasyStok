@@ -202,7 +202,7 @@ public sealed class EnviarReciboClienteUseCase(
         var loja = await NomeDaLojaAsync(pedido.EmpresaId, ct);
         var resumo = ResumoPedidoAtendimento.Montar(pedido, loja, pago: aReceber <= 0m)
             with { SituacaoPagamento = new SituacaoPagamentoDto(aReceber) };
-        var ocupadas = await vagas.GetByPedidoIdsAsync([pedido.Id], ct);
+        var ocupadas = await vagas.GetByPedidoIdsAsync(pedido.EmpresaId, [pedido.Id], ct);
         return ocupadas.TryGetValue(pedido.Id, out var ocupada)
             ? resumo with
             {

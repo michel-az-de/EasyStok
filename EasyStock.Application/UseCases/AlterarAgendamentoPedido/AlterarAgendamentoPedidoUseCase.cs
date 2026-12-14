@@ -44,7 +44,7 @@ public class AlterarAgendamentoPedidoUseCase(
         var pedido = await pedidoRepo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
         if (pedido == null || pedido.EmpresaId != cmd.EmpresaId) return null;
 
-        var atual = (await vagas.GetByPedidoIdsAsync([pedido.Id])).GetValueOrDefault(pedido.Id);
+        var atual = (await vagas.GetByPedidoIdsAsync(pedido.EmpresaId, [pedido.Id])).GetValueOrDefault(pedido.Id);
         if (atual.Vaga is { LiberadoEm: null })
             throw new UseCaseValidationException("Este pedido tem uma vaga de entrega. Use a troca de janela para reagendar.");
 

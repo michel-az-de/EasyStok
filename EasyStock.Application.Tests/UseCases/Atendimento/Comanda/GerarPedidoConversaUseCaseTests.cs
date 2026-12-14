@@ -472,7 +472,7 @@ public class GerarPedidoConversaUseCaseTests
         await act.Should().ThrowAsync<InvalidOperationException>();
         var pedido = c.Checkout.PedidosAdicionados.Should().ContainSingle().Subject;
         pedido.Status.Should().Be(StatusPedidoMapper.Cancelado);
-        await c.Checkout.VagaRepo.Received(1).LiberarPorPedidoAsync(
+        await c.Checkout.VagaRepo.Received(1).LiberarPorPedidoAsync(Arg.Any<Guid>(), 
             pedido.Id, Arg.Is<string>(m => m.Contains("cobranca_falhou")), Arg.Any<CancellationToken>());
     }
 
@@ -500,7 +500,7 @@ public class GerarPedidoConversaUseCaseTests
         await act.Should().ThrowAsync<InvalidOperationException>();
         c.Checkout.PedidosAdicionados.Should().ContainSingle().Which.Status.Should().NotBe(StatusPedidoMapper.Cancelado);
         c.Cobrancas.Should().ContainSingle().Which.EstaPendente.Should().BeTrue();
-        await c.Checkout.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default!, default);
+        await c.Checkout.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default, default!, default);
     }
 
     // #3478: o desfazer relê o pedido sob trava e só alcança o que ainda espera pagamento.
@@ -524,7 +524,7 @@ public class GerarPedidoConversaUseCaseTests
         var act = () => c.UseCase.ExecuteAsync(c.Input(forma: "na_entrega"));
 
         await act.Should().ThrowAsync<InvalidOperationException>();
-        await c.Checkout.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default!, default);
+        await c.Checkout.VagaRepo.DidNotReceiveWithAnyArgs().LiberarPorPedidoAsync(default, default, default!, default);
     }
 
     private static async Task<T> GravarEFalhar<T>(Func<CancellationToken, Task<T>> gravar)
@@ -595,7 +595,7 @@ public class GerarPedidoConversaUseCaseTests
             "a operadora recebe 503 e tenta de novo");
         var pedido = c.Checkout.PedidosAdicionados.Should().ContainSingle().Subject;
         pedido.Status.Should().Be(StatusPedidoMapper.Cancelado);
-        await c.Checkout.VagaRepo.Received(1).LiberarPorPedidoAsync(
+        await c.Checkout.VagaRepo.Received(1).LiberarPorPedidoAsync(Arg.Any<Guid>(), 
             pedido.Id, Arg.Is<string>(m => m.Contains("mercado_pago_indisponivel")), Arg.Any<CancellationToken>());
         await c.Canal.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default);
     }

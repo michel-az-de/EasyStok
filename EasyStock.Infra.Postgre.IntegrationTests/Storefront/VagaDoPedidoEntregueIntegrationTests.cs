@@ -54,7 +54,7 @@ public sealed class VagaDoPedidoEntregueIntegrationTests(PostgreSqlDatabaseFixtu
         var c = await ComecarAsync();
 
         await using var db = fixture.CreateDbContext();
-        var porPedido = await new VagaOcupadaRepository(db).GetByPedidoIdsAsync(c.PedidosEntregues);
+        var porPedido = await new VagaOcupadaRepository(db).GetByPedidoIdsAsync(c.EmpresaId, c.PedidosEntregues);
 
         porPedido.Keys.Should().BeEquivalentTo(c.PedidosEntregues);
         porPedido.Values.Should().OnlyContain(v => v.Vaga.IsAtiva() && v.Janela.Id == c.JanelaId,
