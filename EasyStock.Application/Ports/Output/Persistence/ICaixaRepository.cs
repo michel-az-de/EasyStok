@@ -137,5 +137,5 @@ namespace EasyStock.Application.Ports.Output.Persistence
     }
 
     /// <summary>Uma venda estornada no caixa: quanto voltou, quando e em que forma a venda foi paga.</summary>
-    public sealed record VendaEstornadaCaixa(Guid VendaId, DateTime EstornadaEm, decimal Valor, string? FormaPagamento);
+    public sealed record VendaEstornadaCaixa(Guid VendaId, DateTime EstornadaEm, decimal Valor, string? FormaPagamento, bool Cancelada = false);
 }

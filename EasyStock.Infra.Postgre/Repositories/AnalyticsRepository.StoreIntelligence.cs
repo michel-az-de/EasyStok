@@ -57,6 +57,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .Where(m => m.EmpresaId == empresaId &&
                     m.Tipo == EasyStock.Domain.Enums.TipoMovimentacaoEstoque.Saida &&
                     m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
+                    m.EstornadaEm == null && !dbContext.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null) && // #3754
                     m.DataMovimentacao >= de && m.DataMovimentacao <= ate &&
                     m.ItemEstoque != null && m.ItemEstoque.LojaId != null)
                 .GroupBy(m => m.ItemEstoque!.LojaId!.Value)

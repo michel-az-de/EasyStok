@@ -69,6 +69,7 @@ import { PainelAssistente } from '../features/gestao/atendimento/PainelAssistent
 import { PainelAgora } from '../features/agora/PainelAgora'
 import { avisoDeResponder, filasDoAgora } from '../dominio/agora'
 import { hashDoModulo } from '../dominio/modulos'
+import { deveAbrirBusca } from '../dominio/estadoDeTela'
 import { MolduraDoModulo } from '../features/hall/MolduraDoModulo'
 import { AtalhoDoDesconto } from '../features/entregas/AtalhoDoDesconto'
 import { GavetaEntregasApi } from '../features/entregas/GavetaEntregasApi'
@@ -677,9 +678,10 @@ function AppComAcesso({ rota, sessao, aoSair }) {
   const [buscaAberta, abrirBusca] = useState(false)
   const [conversaEncontrada, guardarConversaEncontrada] = useState(null)
   const consumirConversaEncontrada = useCallback(() => guardarConversaEncontrada(null), [])
+  const modulosProntos = useRef(false)
   useEffect(() => {
     const atalho = evento => {
-      if ((evento.ctrlKey || evento.metaKey) && evento.key.toLowerCase() === 'k' && !evento.altKey) {
+      if (deveAbrirBusca(evento, modulosProntos.current)) {
         evento.preventDefault(); abrirBusca(true)
       }
     }
@@ -742,6 +744,7 @@ function AppComAcesso({ rota, sessao, aoSair }) {
   const agora = useRelogio(INICIO_DO_RELOGIO, undefined, { real: true })
   const { dados, erro, tentarNovamente } = useModulosDaSessao(sessao)
   const permitirModulo = useCallback(id => permiteModulo(dados, id), [dados])
+  useEffect(() => { modulosProntos.current = Boolean(dados) }, [dados])
   if (!dados) return (
     <><main className={css.estadoAcesso} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label={erro ? 'Falha ao carregar acesso' : 'Carregando módulos'} aria-busy={!erro}>
     <Vazio titulo={erro ? 'Não foi possível carregar seu acesso' : 'Carregando seus módulos'}

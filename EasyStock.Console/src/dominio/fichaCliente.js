@@ -1,18 +1,17 @@
 // #2495 (S6, I4): regras da ficha do cliente no editor de Cadastros. A API só adiciona e remove endereço e
 // telefone extra (`POST` e `DELETE` em /api/clientes/{id}/enderecos e /telefones): não há edição de item gravado.
 import { chaveDaTag, recusaDoEndereco } from './cliente'
-import { dataHora, moeda, partesDoEndereco, plural } from './formato'
+import { dataHora, moeda, partesDoEndereco, plural, soDigitos } from './formato'
 import { erroDoCep, erroDoTelefone } from './validacaoDoCadastro'
 
 const texto = (valor) => String(valor ?? '').trim() || null
-const digitos = (valor) => String(valor ?? '').replace(/\D/g, '')
 
 export const ENDERECO_VAZIO = { logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', estado: '', cep: '', referencia: '' }
 
 export function errosDoEndereco(form) {
   const erros = {}
   if (!texto(form.logradouro)) erros.logradouro = 'Informe a rua ou avenida.'
-  const cep = erroDoCep(form.cep) ?? (digitos(form.cep).length > 8 ? 'CEP precisa de 8 dígitos' : null)
+  const cep = erroDoCep(form.cep) ?? (soDigitos(form.cep).length > 8 ? 'CEP precisa de 8 dígitos' : null)
   if (cep) erros.cep = cep
   if (texto(form.estado) && !/^[A-Za-z]{2}$/.test(texto(form.estado))) erros.estado = 'Use a sigla com 2 letras, como SP.'
   return erros
@@ -22,7 +21,7 @@ export function errosDoEndereco(form) {
 export const corpoDoEndereco = (form, empresaId, padrao) => ({
   empresaId, logradouro: texto(form.logradouro), numero: texto(form.numero), complemento: texto(form.complemento),
   bairro: texto(form.bairro), cidade: texto(form.cidade), estado: texto(form.estado)?.toUpperCase() ?? null,
-  cep: digitos(form.cep) || null, referencia: texto(form.referencia), padrao: Boolean(padrao),
+  cep: soDigitos(form.cep) || null, referencia: texto(form.referencia), padrao: Boolean(padrao),
 })
 
 // Vai como padrão quando nenhum endereço que sobrou é o padrão (lista vazia ou o padrão foi removido).
@@ -37,7 +36,7 @@ export function aplicarNaFicha(listas, acao, alvo, corpo, id) {
 }
 
 export function cepNaTela(cep) {
-  const d = digitos(cep)
+  const d = soDigitos(cep)
   return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : d
 }
 
@@ -45,7 +44,7 @@ export function linhaDoEndereco(e) {
   const rua = [texto(e.logradouro), texto(e.numero)].filter(Boolean).join(', ')
   const principal = texto(e.complemento) ? `${rua} - ${texto(e.complemento)}` : rua
   const cidade = texto(e.cidade) && texto(e.estado) ? `${texto(e.cidade)}/${texto(e.estado)}` : texto(e.cidade) ?? texto(e.estado)
-  const detalhe = [texto(e.bairro), cidade, digitos(e.cep) && `CEP ${cepNaTela(e.cep)}`].filter(Boolean).join(' · ')
+  const detalhe = [texto(e.bairro), cidade, soDigitos(e.cep) && `CEP ${cepNaTela(e.cep)}`].filter(Boolean).join(' · ')
   return { principal: principal || 'Endereço sem rua', detalhe }
 }
 
