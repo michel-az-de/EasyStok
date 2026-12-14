@@ -356,6 +356,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
                 .ExecuteUpdateAsync(x => x.SetProperty(v => v.CanceladaEm, quando));
         }
         var abate = await CaixaDoDia(provider, s, dia4);
+        var dia3Depois = await CaixaDoDia(provider, s, Hoje);
         var soma = (await CaixaDoDia(provider, s, dia0)).Vendas + (await CaixaDoDia(provider, s, dia0)).Pagamentos
             + diasDepois.Skip(1).Sum(d => d.Vendas + d.Pagamentos) + dia3.Vendas + dia3.Pagamentos
             + abate.Vendas + abate.Pagamentos;
@@ -363,6 +364,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         {
             (abate.Vendas + abate.Pagamentos).Should().Be(-40m, "cancelar a reentrega abate só o que ela pôs no caixa");
             soma.Should().Be(20m, "sobra só o sinal, que nenhuma venda devolve");
+            (dia3Depois.Vendas + dia3Depois.Pagamentos).Should().Be(40m, "o segundo cancelamento não muda o dia 3");
         }
     }
 
