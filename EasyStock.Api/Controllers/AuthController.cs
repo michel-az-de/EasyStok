@@ -527,7 +527,7 @@ public class AuthController(
         {
             // #3761: o token vai no corpo (a query string cai em log de acesso e de proxy); a query segue aceita
             // porque os links de 24 h ja enviados ao usuario precisam continuar valendo.
-            var command = new ConfirmEmailCommand(corpo?.Token ?? token ?? string.Empty);
+            var command = new ConfirmEmailCommand(!string.IsNullOrWhiteSpace(corpo?.Token) ? corpo.Token : token ?? string.Empty);
             var result = await confirmEmailUseCase.ExecuteAsync(command);
             return Ok(result);
         }

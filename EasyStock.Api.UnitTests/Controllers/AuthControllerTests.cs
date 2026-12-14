@@ -540,6 +540,8 @@ public class AuthControllerTests
     [InlineData("do-corpo", null, "do-corpo")]
     [InlineData(null, "da-query", "da-query")]
     [InlineData("do-corpo", "da-query", "do-corpo")]
+    [InlineData("", "da-query", "da-query")]
+    [InlineData("  ", "da-query", "da-query")]
     public async Task ConfirmarEmailLeOTokenDoCorpoOuDaQueryString(string? corpo, string? query, string esperado)
     {
         var resposta = await _controller.ConfirmarEmail(query, corpo is null ? null : new ConfirmEmailCommand(corpo));
