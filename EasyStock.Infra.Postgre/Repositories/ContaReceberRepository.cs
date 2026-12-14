@@ -59,6 +59,7 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
 
     public Task<ContaReceber?> GetByOrigemAsync(Guid empresaId, OrigemContaFinanceira origem, Guid origemRefId, CancellationToken ct = default)
         => db.ContasReceber
+            .Include(c => c.Parcelas) // #3759: cancelar/ajustar/reabrir a conta mexe nas parcelas; sem elas o total zerava e a parcela seguia aberta.
             .FirstOrDefaultAsync(c =>
                 c.EmpresaId == empresaId &&
                 c.Origem == origem &&

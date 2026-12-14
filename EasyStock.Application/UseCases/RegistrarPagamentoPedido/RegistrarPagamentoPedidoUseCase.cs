@@ -203,7 +203,13 @@ public class RegistrarPagamentoPedidoUseCase(
         if (cr is null) return;
         if (cr.Status is StatusContaFinanceira.Aberta or StatusContaFinanceira.Vencida or StatusContaFinanceira.Rascunho)
         {
-            cr.Cancelar("Pedido recebido pelo pagamento do proprio pedido.", userId);
+            // Quitou: cancela a conta e as parcelas. Parcial: a parcela passa a valer o saldo e a conta segue cobrando.
+            var saldo = saldos is null ? pedido.AReceberPelosPagamentos : await saldos.AReceberAsync(pedido, ct);
+            if (saldo > 0m)
+            {
+                if (!cr.AjustarSaldoDaParcelaAberta(saldo)) return;
+            }
+            else cr.Cancelar(EasyStock.Application.UseCases.Financeiro.Integracao.GerarContaReceberDePedidoUseCase.MotivoQuitadoPeloPedido, userId);
             await contaReceberRepo.UpdateAsync(cr, ct);
         }
         else if (cr.Status is not StatusContaFinanceira.Cancelada)
