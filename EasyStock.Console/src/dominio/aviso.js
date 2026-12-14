@@ -5,6 +5,7 @@
 // Retrato: Map de id da conversa -> { pago, precisa, ultimaMensagemClienteId, etapa, nome, motivo }.
 // O aviso leva só nome e evento, nunca o texto da mensagem do cliente.
 import { EVENTOS_DE_SOM } from './automatico.js'
+import { primeiroNome } from './mensagem.js'
 import { mudancasDoRetrato } from './avisoSonoro.js'
 import { rotuloDoEstado } from './pedido.js'
 import { indiceDoPasso } from './esteira.js'
@@ -21,7 +22,7 @@ export const TIPOS_DE_AVISO = {
 // Mais que isso na pilha vira parede; o mais velho sai.
 export const LIMITE_DE_AVISOS = 4
 
-const primeiro = (nome) => String(nome ?? '').trim().split(/\s+/)[0] || 'Cliente'
+const primeiro = (nome) => primeiroNome(nome) || 'Cliente'
 
 const criar = (tipo, conversaId, titulo, corpo, som, destaca = false) => ({ tipo, conversaId, titulo, corpo, som, destaca })
 
