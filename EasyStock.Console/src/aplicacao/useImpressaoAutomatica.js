@@ -34,7 +34,7 @@ const hoje = () => dataIsoNoFuso(Date.now())
 // computador não veria o id e a folha sairia de novo). Guarda `{ [empresaId]: ids }`; a lista antiga, global (um
 // array), é adotada pela primeira empresa que ler.
 const CHAVE_SEM_CONFIRMAR = 'easystok.impressao.semConfirmar'
-export const empresaDoEscopo = (escopo) => (typeof escopo === 'string' ? escopo.split(':')[0] : null)
+const empresaDoEscopo = (escopo) => (typeof escopo === 'string' ? escopo.split(':')[0] : null)
 const soIds = (lista) => (Array.isArray(lista) ? lista.filter((id) => typeof id === 'string') : [])
 const lerTodosSemConfirmar = () => {
   try {
@@ -62,12 +62,14 @@ export const gravarSemConfirmar = (ids, empresa) => {
   gravarTodosSemConfirmar(proximo)
 }
 // A folha já saiu: repete a confirmação até a API aceitar, sem imprimir de novo. 404 = o id não existe nesta
-// empresa e nunca vai ser aceito: sai da fila. Rede fora e outros erros ficam para a próxima volta.
-export const confirmarFila = async (empresa, confirmar, tentadas) => {
+// empresa e nunca vai ser aceito: sai da fila. Rede fora e outros erros ficam para a próxima volta. A confirmação
+// leva a identidade do laço: folha que termina depois da troca de conta é recusada aqui (401) e espera a dona.
+export const confirmarFila = async (escopo, tentadas, confirmar = confirmarImpressao) => {
+  const empresa = empresaDoEscopo(escopo)
   for (const id of lerSemConfirmar(empresa)) {
     tentadas.add(id)
     try {
-      await confirmar(id)
+      await confirmar(id, { identidadeEsperada: escopo })
     } catch (erro) {
       if (erro?.status !== 404) continue
     }
@@ -183,7 +185,7 @@ export function useImpressaoAutomatica({ imprimir }) {
       await confirmarPendentes()
     }
 
-    const confirmarPendentes = () => confirmarFila(empresa, confirmarImpressao, tentadas.current)
+    const confirmarPendentes = () => confirmarFila(escopo, tentadas.current)
 
     const marcarListagem = (ok) => {
       const anterior = filaRef.current
