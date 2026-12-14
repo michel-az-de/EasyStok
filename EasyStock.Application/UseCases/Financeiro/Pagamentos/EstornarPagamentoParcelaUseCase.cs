@@ -100,6 +100,15 @@ public class EstornarPagamentoParcelaReceberUseCase(
     {
         UseCaseGuards.EnsureEmpresaId(cmd.EmpresaId);
         ValidacaoFinanceira.Texto(cmd.Motivo, ValidacaoFinanceira.MotivoMax, "Motivo do estorno");
+        var pixARemover = new List<string>();
+        var estornado = pedidos is null ? await EstornarAsync(cmd, pixARemover, ct)
+            : await uow.ExecuteInTransactionSemRetryAsync(t => EstornarAsync(cmd, pixARemover, t), ct);
+        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover, CancellationToken.None);
+        return estornado;
+    }
+
+    private async Task<bool> EstornarAsync(EstornarPagamentoParcelaReceberCommand cmd, List<string> pixARemover, CancellationToken ct)
+    {
         var parcela = await contaRepo.GetParcelaWithContaAsync(cmd.EmpresaId, cmd.ParcelaId, ct);
         if (parcela is null) return false;
         var conta = parcela.ContaReceber
@@ -140,15 +149,17 @@ public class EstornarPagamentoParcelaReceberUseCase(
                 usuarioId: cmd.UserId, usuarioNome: cmd.UserNome,
                 origem: "api"), ct);
 
-            // #3783: sem a baixa, a conta do pedido volta a cobrar so o que o pedido ainda deve.
-            var pixARemover = new List<string>();
-            if (pedidos is not null && conta is { Origem: OrigemContaFinanceira.Pedido, OrigemRefId: { } pedidoId }
-                && await pedidos.GetByIdWithDetailsAsync(cmd.EmpresaId, pedidoId) is { } pedido)
-                await ContaReceberDoPedido.AjustarAoSaldoAsync(contaRepo, saldos, pedido, cmd.UserId, pixARemover, ct);
+            // #3783: sem a baixa, a conta do pedido volta a cobrar so o que o pedido ainda deve. A trava do pedido (a mesma do
+            // pagamento dele) vem antes de ler o saldo: o pagamento simultaneo ve a conta paga e nao a ajusta.
+            if (pedidos is not null && conta is { Origem: OrigemContaFinanceira.Pedido, OrigemRefId: { } pedidoId })
+            {
+                await pedidos.TravarAsync(cmd.EmpresaId, pedidoId, ct);
+                if (await pedidos.GetByIdWithDetailsAsync(cmd.EmpresaId, pedidoId) is { } pedido)
+                    await ContaReceberDoPedido.AjustarAoSaldoAsync(contaRepo, saldos, pedido, cmd.UserId, pixARemover, ct);
+            }
 
             await contaRepo.UpdateAsync(conta, ct);
             await uow.CommitAsync();
-            if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover, CancellationToken.None);
 
             logger.LogInformation("Pagamento {PagId} (CR) estornado (parcela={ParcId}, CR={ContaId}, mov={MovId}).",
                 pag.Id, parcela.Id, conta.Id, pag.MovimentoCaixaId);

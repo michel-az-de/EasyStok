@@ -1,5 +1,7 @@
+using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.Financeiro.Integracao;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
@@ -30,6 +32,31 @@ public class ContaReceberDoPedidoComBaixaTests
         {
             Id = Guid.NewGuid(), PedidoId = Pedido.Id, Metodo = "dinheiro", Valor = valor, PagoEm = DateTime.UtcNow
         });
+
+        /// <summary>Estorna a última baixa; as anteriores seguem valendo. A parcela estornada é lida com os pagamentos dela.</summary>
+        public async Task EstornarBaixaAsync(IEfiPixService? efi = null, params decimal[] baixas)
+        {
+            var parcela = Conta.Parcelas.Single(p => p.ValorPago > 0m);
+            parcela.ContaReceber = Conta;
+            foreach (var valor in baixas.DefaultIfEmpty(parcela.ValorPago))
+                parcela.Pagamentos.Add(PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, valor, "pix", DateTime.UtcNow));
+            Contas.GetParcelaWithContaAsync(Empresa, parcela.Id, Arg.Any<CancellationToken>()).Returns(parcela);
+            var pedidos = Substitute.For<IPedidoRepository>();
+            pedidos.GetByIdWithDetailsAsync(Empresa, Pedido.Id).Returns(Pedido);
+            var uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
+
+            (await new EstornarPagamentoParcelaReceberUseCase(Contas, Substitute.For<ICaixaRepository>(), uow,
+                    NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos, saldos: null,
+                    efi is null ? null : new RemocaoCobrancaPix(efi, NullLogger<RemocaoCobrancaPix>.Instance))
+                .ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(Empresa, parcela.Id, parcela.Pagamentos.Last().Id, "Baixa em dobro", Usuario)))
+                .Should().BeTrue();
+            Received.InOrder(() =>
+            {
+                pedidos.TravarAsync(Empresa, Pedido.Id, Arg.Any<CancellationToken>());
+                pedidos.GetByIdWithDetailsAsync(Empresa, Pedido.Id);
+                uow.CommitAsync();
+            });
+        }
     }
 
     private static Cenario Montar(decimal baixa, bool vencida = false, string? txid = null)
@@ -125,8 +152,28 @@ public class ContaReceberDoPedidoComBaixaTests
         await c.AjustarAsync();
 
         (c.Conta.Status, c.Conta.TotalRecebido, c.Conta.Pendente).Should().Be((StatusContaFinanceira.ParcialmentePaga, 40m, 60m));
-        c.Conta.Parcelas.Should().ContainSingle(p => p.Status == StatusParcela.Pendente && p.Valor == 60m);
+        var parcela = c.Conta.Parcelas.Should().ContainSingle("a mesma parcela volta a cobrar").Subject;
+        (parcela.Status, parcela.Valor, parcela.DataPagamentoTotal).Should().Be((StatusParcela.ParcialmentePaga, 100m, (DateTime?)null));
         c.Eventos.Should().ContainSingle(e => e.TipoEvento == TipoEventoContaFinanceira.Reaberta && e.UsuarioId == Usuario);
+    }
+
+    [Theory]
+    [InlineData(40, 60, 40)]  // a conta fechou no recebido e o pedido recebeu de novo o que ela já tinha recebido
+    [InlineData(100, 0, 100)] // a conta recebeu tudo e o pedido foi pago inteiro
+    public async Task Pedido_pago_com_a_conta_ja_paga_avisa_o_que_entrou_a_mais(decimal baixa, decimal antes, decimal aMais)
+    {
+        var c = Montar(baixa);
+        if (antes > 0m) c.PagarPeloPedido(antes);
+        await c.AjustarAsync();
+        c.Eventos.Clear();
+
+        c.PagarPeloPedido(aMais);
+        await c.AjustarAsync();
+
+        (c.Conta.Status, c.Conta.TotalRecebido, c.Conta.Pendente).Should().Be((StatusContaFinanceira.Paga, baixa, 0m));
+        var evento = c.Eventos.Should().ContainSingle().Subject;
+        evento.UsuarioId.Should().Be(Usuario);
+        evento.Descricao.Should().Contain($"{aMais:0},00 a mais");
     }
 
     [Fact]
@@ -139,9 +186,11 @@ public class ContaReceberDoPedidoComBaixaTests
 
         var gerar = new GerarContaReceberDePedidoUseCase(c.Contas, null!, null!, null!,
             NullLogger<GerarContaReceberDePedidoUseCase>.Instance, uow: Substitute.For<IUnitOfWork>());
-        await gerar.ExecuteAsync(new GerarContaReceberDePedidoCommand(Empresa, c.Pedido));
+        c.Eventos.Clear();
+        await gerar.ExecuteAsync(new GerarContaReceberDePedidoCommand(Empresa, c.Pedido, Usuario));
 
         c.Conta.Pendente.Should().Be(30m);
+        c.Eventos.Should().ContainSingle(e => e.TipoEvento == TipoEventoContaFinanceira.Reaberta && e.UsuarioId == Usuario);
     }
 
     [Fact]
@@ -179,19 +228,66 @@ public class ContaReceberDoPedidoComBaixaTests
         var c = Montar(baixa: 40m);
         c.PagarPeloPedido(100m);
         await c.AjustarAsync();
-        var parcela = c.Conta.Parcelas.Single();
-        parcela.ContaReceber = c.Conta;
-        var baixa = PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, 40m, "pix", DateTime.UtcNow);
-        parcela.Pagamentos.Add(baixa);
-        c.Contas.GetParcelaWithContaAsync(Empresa, parcela.Id, Arg.Any<CancellationToken>()).Returns(parcela);
-        var pedidos = Substitute.For<IPedidoRepository>();
-        pedidos.GetByIdWithDetailsAsync(Empresa, c.Pedido.Id).Returns(c.Pedido);
 
-        var estorno = new EstornarPagamentoParcelaReceberUseCase(c.Contas, Substitute.For<ICaixaRepository>(), Substitute.For<IUnitOfWork>(),
-            NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos);
-        await estorno.ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(Empresa, parcela.Id, baixa.Id, "Baixa em dobro", Usuario));
+        await c.EstornarBaixaAsync();
 
         (c.Conta.Status, c.Conta.TotalRecebido, c.Conta.Pendente).Should().Be((StatusContaFinanceira.Cancelada, 0m, 0m));
         c.Conta.MotivoCancelamento.Should().Be(GerarContaReceberDePedidoUseCase.MotivoQuitadoPeloPedido);
+    }
+
+    [Fact]
+    public async Task Estorno_da_baixa_total_cobra_so_o_que_o_pedido_ainda_deve()
+    {
+        var c = Montar(baixa: 100m);
+        c.PagarPeloPedido(30m);
+        await c.AjustarAsync();
+
+        await c.EstornarBaixaAsync();
+
+        (c.Conta.Status, c.Conta.TotalRecebido, c.Conta.Pendente).Should().Be((StatusContaFinanceira.Aberta, 0m, 70m));
+    }
+
+    [Fact]
+    public async Task Estorno_da_baixa_de_pedido_cancelado_encerra_a_conta_com_o_motivo_do_cancelamento()
+    {
+        var c = Montar(baixa: 40m);
+        c.Pedido.Status = "cancelado";
+
+        await c.EstornarBaixaAsync();
+
+        (c.Conta.Status, c.Conta.Pendente, c.Conta.MotivoCancelamento).Should().Be((StatusContaFinanceira.Cancelada, 0m, ContaReceberDoPedido.MotivoPedidoCancelado));
+    }
+
+    [Fact]
+    public async Task Estorno_de_uma_das_baixas_tira_na_Efi_o_pix_que_deixou_de_valer()
+    {
+        var c = Montar(baixa: 100m, txid: "cr-qr-60");
+        c.PagarPeloPedido(100m);
+        await c.AjustarAsync();
+        var efi = Substitute.For<IEfiPixService>();
+
+        await c.EstornarBaixaAsync(efi, 40m, 60m);
+
+        (c.Conta.Status, c.Conta.TotalRecebido, c.Conta.Pendente).Should().Be((StatusContaFinanceira.Paga, 40m, 0m));
+        c.Conta.Parcelas.Single().EfiTxid.Should().BeNull();
+        efi.ReceivedCalls().Should().NotBeEmpty("a cobrança de 60 segue pagável na Efí até ser removida");
+    }
+
+    // A conta nunca fica com duas parcelas abertas: com duas, o ajuste parcial parava e ela cobrava 100 de quem devia 50.
+    [Fact]
+    public async Task Baixa_estornada_depois_da_reabertura_segue_cobrando_so_o_saldo_do_pedido()
+    {
+        var c = Montar(baixa: 40m);
+        c.PagarPeloPedido(100m);
+        await c.AjustarAsync();
+        c.Pedido.Pagamentos.Clear();
+        await c.AjustarAsync();
+        await c.EstornarBaixaAsync();
+        c.Conta.Pendente.Should().Be(100m);
+
+        c.PagarPeloPedido(50m);
+        await c.AjustarAsync();
+
+        (c.Conta.Status, c.Conta.Pendente, c.Conta.Parcelas.Count).Should().Be((StatusContaFinanceira.Aberta, 50m, 1));
     }
 }

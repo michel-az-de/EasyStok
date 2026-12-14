@@ -1,3 +1,4 @@
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.Financeiro.Common;
 using EasyStock.Application.UseCases.Financeiro.ContasReceber;
 using EasyStock.Domain.Enums.Financeiro;
@@ -34,7 +35,7 @@ public class GerarContaReceberDePedidoUseCase(
     EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido? saldos = null,
     EasyStock.Application.Ports.Output.Persistence.IUnitOfWork? uow = null)
 {
-    /// <summary>#3759: motivo do cancelamento por quitacao; so a conta cancelada por ele volta a cobrar se o saldo reaparecer.</summary>
+    /// <summary>#3759: motivo do cancelamento por quitacao. Se o saldo reaparece, volta a cobrar a conta paga ou a cancelada por ele.</summary>
     public const string MotivoQuitadoPeloPedido = "Pedido recebido pelo pagamento do proprio pedido.";
 
     public async Task<ContaReceberResult?> ExecuteAsync(GerarContaReceberDePedidoCommand cmd, CancellationToken ct = default)
@@ -46,13 +47,9 @@ public class GerarContaReceberDePedidoUseCase(
         var existente = await contaRepo.GetByOrigemAsync(cmd.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id, ct);
         if (existente is { Status: StatusContaFinanceira.Cancelada or StatusContaFinanceira.Paga } encerrada && uow is not null)
         {
-            // #3759: estorno do pagamento que quitou o pedido: o saldo volta a ter conta a receber (o indice por origem
-            // impede criar outra; a mesma conta reabre com uma parcela do saldo).
-            var saldo = saldos is not null ? await saldos.AReceberAsync(pedido, ct) : pedido.AReceberPelosPagamentos;
-            if (!encerrada.AjustarAoSaldoDoPedido(saldo, MotivoQuitadoPeloPedido, null,
-                    HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.Hoje().AddDays(7)))) return ContaReceberResult.De(encerrada);
-            await contaRepo.UpdateAsync(encerrada, ct);
-            await uow.CommitAsync();
+            // #3759: o saldo do pedido voltou: a mesma conta reabre (o indice por origem impede criar outra). Conta encerrada
+            // nao tem Pix ativo para remover na Efi.
+            if (await ContaReceberDoPedido.AjustarAoSaldoAsync(contaRepo, saldos, pedido, cmd.UserId, [], ct)) await uow.CommitAsync();
             return ContaReceberResult.De(encerrada);
         }
         if (existente is not null)

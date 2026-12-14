@@ -170,15 +170,15 @@ public class ContaReceber
     }
 
     /// <summary>
-    /// #3759: o saldo do pedido voltou (estorno do pagamento que quitou): a conta encerrada ganha uma parcela nova com o
-    /// saldo e volta a cobrar. As parcelas pagas e canceladas ficam como historico.
+    /// #3759 e #3783: o saldo do pedido voltou (estorno do pagamento que quitou): a conta encerrada volta a cobrar. A parcela
+    /// paga cobra de novo, para a conta do pedido nunca ficar com duas abertas; so com canceladas, ganha uma nova com o saldo.
     /// </summary>
     public void Reabrir(decimal saldo, DateTime vencimento)
     {
         if (Status is not (StatusContaFinanceira.Cancelada or StatusContaFinanceira.Paga))
             throw new RegraDeDominioVioladaException($"So conta Cancelada ou Paga pode ser reaberta (status atual: {Status}).");
-        var numero = Parcelas.Select(p => p.Numero).DefaultIfEmpty(0).Max() + 1;
-        Parcelas.Add(ParcelaReceber.Criar(Id, EmpresaId, numero, saldo, vencimento));
+        if (Parcelas.Where(p => p.Status == StatusParcela.Paga).MaxBy(p => p.Numero) is { } paga) paga.Reabrir(saldo, vencimento);
+        else Parcelas.Add(ParcelaReceber.Criar(Id, EmpresaId, Parcelas.Select(p => p.Numero).DefaultIfEmpty(0).Max() + 1, saldo, vencimento));
         RecalcularValorTotal();
         Status = StatusContaFinanceira.Aberta;
         CanceladaEm = null;

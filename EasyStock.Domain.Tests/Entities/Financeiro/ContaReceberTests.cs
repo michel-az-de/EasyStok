@@ -140,6 +140,41 @@ public class ContaReceberTests
             (StatusParcela.Paga, 30m), (StatusParcela.Paga, 10m), (StatusParcela.Cancelada, 40m));
     }
 
+    [Theory]
+    [InlineData(-3, 7, true)]  // já venceu: ganha o prazo novo e volta a ser lembrada
+    [InlineData(30, 30, false)] // ainda vai vencer: o prazo combinado não encurta
+    public void Conta_paga_reaberta_cobra_na_mesma_parcela_sem_encurtar_o_prazo(int venceEm, int esperado, bool lembraDeNovo)
+    {
+        var hoje = DateTime.UtcNow.Date;
+        var c = NovaRascunho();
+        var parcela = c.AdicionarParcela(1, 40m, hoje.AddDays(venceEm));
+        parcela.RegistrarPagamento(PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, 40m, "pix", hoje), hoje);
+        (parcela.EfiTxid, parcela.NotificadaVencidaEm) = ("cr-pago", hoje);
+        c.Emitir();
+        c.AtualizarStatusPorParcelas();
+
+        c.AjustarAoSaldoDoPedido(100m, "quitado", userId: null, hoje.AddDays(7)).Should().BeTrue();
+
+        (c.Status, c.ValorTotal, c.Pendente).Should().Be((StatusContaFinanceira.ParcialmentePaga, 100m, 60m));
+        c.Parcelas.Should().ContainSingle().Which.Should().BeSameAs(parcela);
+        (parcela.Status, parcela.DataVencimento, parcela.DataPagamentoTotal).Should().Be((StatusParcela.ParcialmentePaga, hoje.AddDays(esperado), (DateTime?)null));
+        (parcela.NotificadaVencidaEm is null).Should().Be(lembraDeNovo);
+        parcela.EfiTxid.Should().BeNull("o Pix dela já foi pago: a cobrança nova gera outro");
+    }
+
+    [Fact]
+    public void Conta_de_varias_parcelas_reabre_cobrando_so_na_ultima_paga()
+    {
+        var c = ComTresParcelas();
+        c.AjustarAoSaldoDoPedido(0m, "quitado", userId: null, DateTime.UtcNow);
+
+        c.AjustarAoSaldoDoPedido(100m, "quitado", userId: null, DateTime.UtcNow).Should().BeTrue();
+
+        (c.Status, c.TotalRecebido, c.Pendente).Should().Be((StatusContaFinanceira.ParcialmentePaga, 40m, 60m));
+        c.Parcelas.OrderBy(p => p.Numero).Select(p => (p.Status, p.Valor)).Should().Equal(
+            (StatusParcela.Paga, 30m), (StatusParcela.ParcialmentePaga, 70m), (StatusParcela.Cancelada, 40m));
+    }
+
     [Fact]
     public void Saldo_com_mais_de_uma_parcela_aberta_nao_escolhe_qual_ajustar()
     {

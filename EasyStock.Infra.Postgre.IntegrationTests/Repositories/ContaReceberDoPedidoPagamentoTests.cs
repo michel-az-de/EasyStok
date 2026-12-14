@@ -249,7 +249,8 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
 
         var reaberta = await LerAsync(empresaId, contaId);
         (reaberta.Status, reaberta.TotalRecebido, reaberta.Pendente).Should().Be((StatusContaFinanceira.ParcialmentePaga, 40m, 60m));
-        reaberta.Parcelas.Should().ContainSingle(p => p.Status == StatusParcela.Pendente && p.Valor == 60m);
+        var cobra = reaberta.Parcelas.Should().ContainSingle().Subject;
+        (cobra.Id, cobra.Status, cobra.Valor).Should().Be((parcela.Id, StatusParcela.ParcialmentePaga, 100m));
     }
 
     [SkippableFact]
@@ -278,5 +279,41 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         var conta = await LerAsync(empresaId, contaId);
         (conta.Status, conta.TotalRecebido, conta.Pendente).Should().Be((StatusContaFinanceira.Cancelada, 0m, 0m));
         conta.Parcelas.Should().ContainSingle().Which.Status.Should().Be(StatusParcela.Cancelada);
+    }
+
+    // O pagamento do pedido vê a conta paga e não a ajusta; sem esperar a trava dele, o estorno lia o saldo velho e a conta
+    // voltava a cobrar um pedido quitado.
+    [SkippableFact]
+    public async Task Estorno_da_baixa_espera_o_pagamento_do_pedido_em_curso_e_nao_volta_a_cobrar()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, pedido, contaId) = await SemearAsync(100m);
+        var baixaId = await BaixarNaContaAsync(empresaId, contaId, 100m);
+        var parcelaId = (await LerAsync(empresaId, contaId)).Parcelas.Single().Id;
+        await using var caixaDoPedido = fixture.CreateDbContext();
+        caixaDoPedido.SetMobileTenantContext(empresaId);
+        caixaDoPedido.Pedidos.Add(pedido);
+        await caixaDoPedido.SaveChangesAsync();
+
+        Task<bool> estorno = null!;
+        await caixaDoPedido.ExecuteInTransactionSemRetryAsync(async ct =>
+        {
+            await new PedidoRepository(caixaDoPedido).TravarAsync(empresaId, pedido.Id, ct);
+            estorno = Task.Run(async () =>
+            {
+                await using var db = fixture.CreateDbContext();
+                db.SetMobileTenantContext(empresaId);
+                return await new EstornarPagamentoParcelaReceberUseCase(new ContaReceberRepository(db), Substitute.For<ICaixaRepository>(), db,
+                        NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, new PedidoRepository(db))
+                    .ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(empresaId, parcelaId, baixaId, "Baixa em dobro"), ct);
+            }, ct);
+            (await Task.WhenAny(estorno, Task.Delay(1500, ct))).Should().NotBeSameAs(estorno, "o estorno espera a trava do pedido");
+            caixaDoPedido.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = pedido.Id, Metodo = "dinheiro", Valor = 100m, PagoEm = DateTime.UtcNow });
+            return await caixaDoPedido.SaveChangesAsync(ct);
+        });
+        (await estorno).Should().BeTrue();
+
+        var conta = await LerAsync(empresaId, contaId);
+        (conta.Status, conta.TotalRecebido, conta.Pendente).Should().Be((StatusContaFinanceira.Cancelada, 0m, 0m));
     }
 }

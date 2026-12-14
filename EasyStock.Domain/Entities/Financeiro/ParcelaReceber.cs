@@ -160,6 +160,25 @@ public class ParcelaReceber
         AlteradoEm = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// #3783: o saldo do pedido voltou: a parcela paga cobra de novo, alem do que ja recebeu. O prazo so muda para nao nascer
+    /// vencida (e ai os lembretes valem de novo); o Pix dela ja foi pago, a cobranca nova gera outro.
+    /// </summary>
+    public void Reabrir(decimal aCobrar, DateTime vencimentoMinimo)
+    {
+        if (Status != StatusParcela.Paga || aCobrar <= 0m)
+            throw new RegraDeDominioVioladaException("So a parcela paga volta a cobrar, e com valor positivo.");
+        Valor = Math.Round(ValorPago + aCobrar, 2, MidpointRounding.AwayFromZero);
+        Status = StatusParcela.ParcialmentePaga;
+        DataPagamentoTotal = null;
+        if (DataVencimento < vencimentoMinimo)
+        {
+            DataVencimento = vencimentoMinimo;
+            NotificadaD3Em = NotificadaD1Em = NotificadaVencidaEm = null;
+        }
+        LimparPix();
+    }
+
     public void Cancelar()
     {
         if (Status == StatusParcela.Cancelada) return;
