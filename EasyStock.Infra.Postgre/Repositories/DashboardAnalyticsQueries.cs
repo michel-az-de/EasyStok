@@ -3,6 +3,7 @@ using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Domain.Defaults;
 using EasyStock.Infra.Postgre.Data;
 using Microsoft.Extensions.Caching.Distributed;
+using System.Linq.Expressions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -11,6 +12,11 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// <summary>Consultas de analytics para dashboard e movimentações.</summary>
 internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, IDistributedCache? cache = null)
 {
+    // #3754: movimento de estoque de venda cancelada nao conta em receita nem em custo. A venda cancelada so pela
+    // marca legada em Observacoes (sem CanceladaEm) continua contando (sem backfill).
+    private Expression<Func<MovimentacaoEstoque, bool>> NaoEDeVendaCancelada =>
+        m => !dbContext.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null);
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         Converters = { new JsonStringEnumConverter() }
@@ -117,9 +123,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             .Where(m => m.EmpresaId == empresaId &&
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
-                !dbContext.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null) && // #3754
                 m.DataMovimentacao >= de &&
-                m.DataMovimentacao <= ate);
+                m.DataMovimentacao <= ate)
+            .Where(NaoEDeVendaCancelada);
         if (lojaId.HasValue)
             movQuery = movQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 
@@ -179,7 +185,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             .Where(m => m.EmpresaId == empresaId &&
                 m.Tipo == TipoMovimentacaoEstoque.Saida &&
                 m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
-                m.DataMovimentacao >= de && m.DataMovimentacao <= ate);
+                m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
+            .Where(NaoEDeVendaCancelada); // #3754
         if (lojaId.HasValue)
             custoQuery = custoQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 
@@ -405,7 +412,8 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var custoQuery = dbContext.MovimentacoesEstoque.AsNoTracking()
             .Where(m => m.EmpresaId == empresaId &&
                 m.Tipo == TipoMovimentacaoEstoque.Entrada &&
-                m.DataMovimentacao >= de && m.DataMovimentacao <= ate);
+                m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
+            .Where(NaoEDeVendaCancelada); // #3754
         if (lojaId.HasValue)
             custoQuery = custoQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 

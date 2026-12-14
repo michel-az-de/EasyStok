@@ -52,6 +52,7 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
             };
             if (cancelada) venda.Cancelar(agora);
             db.Vendas.Add(venda);
+            if (cancelada) db.MovimentacoesEstoque.Add(Movimento(empresaId, item.Id, produto.Id, venda.Id, TipoMovimentacaoEstoque.Entrada, 5m, agora)); // estorno do cancelamento
             db.MovimentacoesEstoque.Add(new MovimentacaoEstoque
             {
                 Id = Guid.NewGuid(), EmpresaId = empresaId, VendaId = venda.Id, ItemEstoqueId = item.Id, ProdutoId = produto.Id,
@@ -60,9 +61,17 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
                 ValorTotal = Dinheiro.FromDecimal(valor), DataMovimentacao = agora, CriadoEm = agora
             });
         }
+        db.MovimentacoesEstoque.Add(Movimento(empresaId, item.Id, produto.Id, null, TipoMovimentacaoEstoque.Entrada, 7m, agora)); // compra
         await db.SaveChangesAsync();
         return (db, repo, empresaId);
     }
+
+    private static MovimentacaoEstoque Movimento(Guid empresaId, Guid itemId, Guid produtoId, Guid? vendaId, TipoMovimentacaoEstoque tipo, decimal valor, DateTime agora) => new()
+    {
+        Id = Guid.NewGuid(), EmpresaId = empresaId, VendaId = vendaId, ItemEstoqueId = itemId, ProdutoId = produtoId,
+        Tipo = tipo, Natureza = NaturezaMovimentacaoEstoque.Venda, Quantidade = Quantidade.From(1),
+        ValorUnitario = Dinheiro.FromDecimal(valor), ValorTotal = Dinheiro.FromDecimal(valor), DataMovimentacao = agora, CriadoEm = agora
+    };
 
     [SkippableFact]
     public async Task ReceitaPorPeriodo_naoContaVendaCancelada()
@@ -95,12 +104,31 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
     }
 
     [SkippableFact]
+    public async Task DashboardKpis_custoEMargem_naoContamVendaCancelada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (_, repo, empresaId) = await PrepararAsync();
+        var kpis = await repo.GetDashboardKpisAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
+        // custo unitario 5: reentrega conta UMA vez (5) + legado (5) = 10; a cancelada (5) fica fora. Margem (70-10)/70.
+        kpis.MargemBruta.Should().Be(85.7m);
+    }
+
+    [SkippableFact]
     public async Task ReceitaCustoSerie_naoContaVendaCancelada()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         var (_, repo, empresaId) = await PrepararAsync();
         var serie = await repo.GetReceitaCustoSerieAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
         serie.Sum(d => d.Receita).Should().Be(70m);
+    }
+
+    [SkippableFact]
+    public async Task ReceitaCustoSerie_custo_naoContaMovimentoDeVendaCancelada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (_, repo, empresaId) = await PrepararAsync();
+        var serie = await repo.GetReceitaCustoSerieAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
+        serie.Sum(d => d.Custo).Should().Be(7m); // so a compra; a entrada ligada a venda cancelada (5) fica fora
     }
 
     [SkippableFact]
