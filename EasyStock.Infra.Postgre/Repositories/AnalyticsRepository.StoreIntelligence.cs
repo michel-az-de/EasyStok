@@ -163,6 +163,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                     m.Tipo == EasyStock.Domain.Enums.TipoMovimentacaoEstoque.Saida &&
                     m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                     m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
+                .Where(MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext))
                 .SumAsync(m => (decimal)m.Quantidade);
             var lojasCount = await dbContext.Lojas.AsNoTracking()
                 .CountAsync(l => l.EmpresaId == empresaId && l.Ativa);
@@ -225,6 +226,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                     m.Natureza == NaturezaMovimentacaoEstoque.Venda &&
                     m.DataMovimentacao >= de && m.DataMovimentacao <= ate &&
                     m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId)
+                .Where(MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext))
                 .Join(dbContext.Produtos.AsNoTracking(), m => m.ProdutoId, p => p.Id, (m, p) => new
                 {
                     m.ProdutoId,

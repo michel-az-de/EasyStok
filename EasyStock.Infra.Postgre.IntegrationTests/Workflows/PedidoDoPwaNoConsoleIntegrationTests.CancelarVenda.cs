@@ -403,6 +403,40 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             .Should().Be((60m, margemCustoUmaVez, 60m, 0m), "receita e custo da reentrega contam uma vez, sem somar a saída cancelada");
     }
 
+    // Rankings (#3758, da revisao da #3771): top produtos e margem por produto leem a saida de estoque, que o cancelamento
+    // do aparelho so carimba com EstornadaEm (sem VendaId). Entregue, cancelado e reentregue: a quantidade conta uma vez.
+    [SkippableFact]
+    public async Task RankingsDoPedidoDoAparelho_EntregueCanceladoReentregue_QuantidadeContaUmaVez()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await EntregarAsync(provider, s);
+        var entregue = await RankingsAsync(provider, s);
+        entregue.TopQuantidade.Should().Be(2, "a lasanha entregue sai 2 vezes do lote");
+
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        var cancelado = await RankingsAsync(provider, s);
+        using (new AssertionScope())
+        {
+            cancelado.TopQuantidade.Should().Be(0, "saida estornada nao entra no top produtos");
+            cancelado.MargemQuantidade.Should().Be(0, "saida estornada nao entra na margem por produto");
+        }
+
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+        var reentregue = await RankingsAsync(provider, s);
+        reentregue.Should().Be(entregue, "a reentrega conta uma vez, sem somar a saida estornada");
+    }
+
+    private async Task<(int TopQuantidade, decimal MargemQuantidade)> RankingsAsync(ServiceProvider provider, Semente s)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(s.EmpresaId);
+        var repo = scope.ServiceProvider.GetRequiredService<IAnalyticsRepository>();
+        var top = await repo.GetTopProdutosAsync(s.EmpresaId, DateTime.UtcNow.AddHours(-12), DateTime.UtcNow.AddHours(12));
+        var (margem, _) = await repo.GetMargemPorProdutoAsync(s.EmpresaId, 1);
+        return (top.Sum(t => t.Quantidade), margem.Sum(m => m.QuantidadeVendida));
+    }
+
     private int _passoDoPainel;
 
     // O deslocamento de fuso entra na chave do cache da série: um valor por chamada evita ler a série anterior do cache.

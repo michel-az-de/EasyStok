@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using EasyStock.Application.Reporting;
 using EasyStock.Application.Reporting.Definitions.VendasPorPeriodo;
+using EasyStock.Domain.Defaults;
+using EasyStock.Domain.Enums;
 using EasyStock.Domain.Reporting;
 using EasyStock.Infra.Postgre.Data;
 using Microsoft.EntityFrameworkCore;
@@ -68,7 +70,8 @@ public sealed class VendasPorPeriodoHandler(
 
         // ADR-R07: query explícita com WHERE EmpresaId; IgnoreQueryFilters() via tenantQuery.Query<T>()
         var query = tenantQuery.Query<EasyStock.Domain.Entities.Venda>()
-            .Where(v => v.DataVenda >= de && v.DataVenda < ate && v.CanceladaEm == null); // #3754
+            .Where(v => v.DataVenda >= de && v.DataVenda < ate && v.CanceladaEm == null // #3754
+                && v.Natureza == NaturezaMovimentacaoEstoque.Venda); // #3758: como o dashboard (#2844), sem doacao, perda e ajuste
 
         if (parametros.LojaId.HasValue)
             query = query.Where(v => v.LojaId == parametros.LojaId.Value);
@@ -103,7 +106,7 @@ public sealed class VendasPorPeriodoHandler(
         await foreach (var r in projected.WithCancellation(ct))
         {
             yield return new VendasPorPeriodoRow(
-                DataVenda:               r.DataVenda,
+                DataVenda:               OperacionalFuso.ParaBrasilia(r.DataVenda), // #3758: exibe em Brasilia, nao em UTC
                 NumeroNotaFiscal:        r.NumeroNotaFiscal,
                 IdCurto:                 r.Id.ToString()[..8],
                 LojaNome:                r.LojaNome,

@@ -317,7 +317,8 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
                 && m.Tipo == TipoMovimentacaoEstoque.Saida
                 && m.Natureza == NaturezaMovimentacaoEstoque.Venda
                 && m.DataMovimentacao >= deVenda
-                && m.DataMovimentacao <= agora);
+                && m.DataMovimentacao <= agora)
+            .Where(MovimentacaoAnalyticsFiltros.NaoEstornadaNemDeVendaCancelada(dbContext));
         if (lojaId.HasValue)
             vendaQuery = vendaQuery.Where(m => m.ItemEstoque != null
                 && (m.ItemEstoque.LojaId == lojaId.Value || m.ItemEstoque.LojaId == null));
