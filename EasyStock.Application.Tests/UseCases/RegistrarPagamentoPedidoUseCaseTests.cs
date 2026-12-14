@@ -96,6 +96,30 @@ public class RegistrarPagamentoPedidoUseCaseTests
         eventos.ReceivedCalls().Should().BeEmpty();
     }
 
+    // #3759 (checkout-pedido-3): a CR gerada do pedido nao tinha ligacao com o PedidoPagamento; baixar as duas
+    // lancava a entrada duas vezes no caixa. O pagamento do pedido agora cancela a CR ainda sem baixa.
+    [Theory]
+    [InlineData(100, 100)]
+    [InlineData(100, 30)]
+    public async Task Pagamento_CancelaContaReceberAbertaGeradaDoPedido(decimal totalCr, decimal pago)
+    {
+        var empresaId = Guid.NewGuid();
+        var pedido = NovoPedidoOperacional(empresaId);
+        var cr = EasyStock.Domain.Entities.Financeiro.ContaReceber.Criar(empresaId, null, Guid.NewGuid(), "Pedido", DateTime.UtcNow);
+        cr.AdicionarParcela(1, totalCr, DateTime.UtcNow.AddDays(7));
+        cr.Emitir();
+        var contas = Substitute.For<IContaReceberRepository>();
+        contas.GetByOrigemAsync(empresaId, EasyStock.Domain.Enums.Financeiro.OrigemContaFinanceira.Pedido, pedido.Id, Arg.Any<CancellationToken>())
+            .Returns(cr);
+        var uc = new RegistrarPagamentoPedidoUseCase(_repo, _uow, Substitute.For<ILogger<RegistrarPagamentoPedidoUseCase>>(),
+            new CalculadoraInicioPrevistoPedido(_prazoQueries), QuitacaoPedidoTeste.Criar(_repo), contaReceberRepo: contas);
+
+        await uc.ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", pago));
+
+        cr.Status.Should().Be(EasyStock.Domain.Enums.Financeiro.StatusContaFinanceira.Cancelada);
+        await contas.Received(1).UpdateAsync(cr, Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task PedidoDeOutraEmpresa_NaoRecebePagamentoMesmoSeRepositorioDevolver()
     {
