@@ -39,17 +39,30 @@ const gravarSemConfirmar = (ids) => {
   try { globalThis.localStorage?.setItem(CHAVE_SEM_CONFIRMAR, JSON.stringify([...new Set(ids)].slice(-200))) } catch { /* sem armazenamento */ }
 }
 
+// #3766 (console-atendimento-1): canhoto cujo diálogo demorou espera a conferência da pessoa; guardado aqui
+// pelo mesmo motivo do `semConfirmar`: recarregar a página não pode imprimi-lo de novo.
+const CHAVE_CONFERIR = 'easystok.impressao.conferir'
+export const lerConferir = () => {
+  try {
+    const lista = JSON.parse(globalThis.localStorage?.getItem(CHAVE_CONFERIR) ?? '[]')
+    return Array.isArray(lista) ? lista.filter((item) => typeof item?.id === 'string') : []
+  } catch { return [] }
+}
+export const gravarConferir = (itens) => {
+  try { globalThis.localStorage?.setItem(CHAVE_CONFERIR, JSON.stringify(itens.slice(-50))) } catch { /* sem armazenamento */ }
+}
+
 export function useImpressaoAutomatica({ imprimir }) {
   const [preferencias, setPreferencias] = useState(lerPreferenciasImpressao)
   const [contagem, setContagem] = useState(() => lerContagemAutomatica(hoje()))
   const [nestaAba, setNestaAba] = useState(false)
   const [falhas, setFalhas] = useState(0)
   // #2377: folhas cujo `print()` demorou (diálogo humano): ninguém sabe se saiu, a pessoa confirma.
-  const [conferir, setConferir] = useState([])
+  const [conferir, setConferir] = useState(lerConferir)
   const [fila, setFila] = useState(FILA_SAUDAVEL)
   const filaRef = useRef(FILA_SAUDAVEL)
   const acoesRef = useRef({})
-  const tentadas = useRef(new Set())
+  const tentadas = useRef(new Set(lerConferir().map((item) => item.id)))
   const imprimirRef = useRef(imprimir)
   useEffect(() => { imprimirRef.current = imprimir }, [imprimir])
 
@@ -88,6 +101,7 @@ export function useImpressaoAutomatica({ imprimir }) {
       if (destino === 'dialogo-lento') {
         // Sem `--kiosk-printing` o diálogo abriu: não dá para saber se saiu. Não confirma sozinho.
         setConferir((lista) => (lista.some((outra) => outra.id === item.id) ? lista : [...lista, item]))
+        gravarConferir([...lerConferir().filter((outra) => outra.id !== item.id), item])
         tocarAviso(EVENTOS_DE_SOM.PASSOU_PARA_VOCE)
         return
       }
@@ -155,6 +169,7 @@ export function useImpressaoAutomatica({ imprimir }) {
 
   const resolverConferencia = useCallback(async (item, acao) => {
     setConferir((lista) => lista.filter((outra) => outra.id !== item.id))
+    gravarConferir(lerConferir().filter((outra) => outra.id !== item.id))
     await acoesRef.current[acao]?.(item)
   }, [])
 
