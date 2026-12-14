@@ -165,6 +165,7 @@ public class ItemEstoqueTests
     [Theory]
     [InlineData(10, 3, 7, 0)]   // repoe mais que a divida: so o excedente vira saldo
     [InlineData(2, 3, 0, 1)]    // repoe menos que a divida: abate parte, saldo segue zero
+    [InlineData(3, 3, 0, 0)]    // repoe exatamente a divida: zera o descoberto, saldo segue zero
     public void Reposicao_com_descoberto_abate_a_divida_antes_de_somar_ao_saldo(
         int reposto, int descoberto, int saldoEsperado, int descobertoEsperado)
     {
