@@ -210,7 +210,7 @@ public class SyncAutoLinker(
             .Where(b => b.EmpresaId == empresaId && b.LastDeviceId == deviceId && b.ErpLoteId == null)
             .OrderByDescending(b => b.ServerUpdatedAt).Take(OrfaosPorEnvio).Select(b => b.Id).ToListAsync();
         var caixa = await _db.Set<CashEntry>().IgnoreQueryFilters().AsNoTracking()
-            .Where(c => c.EmpresaId == empresaId && c.LastDeviceId == deviceId && c.ErpMovimentoCaixaId == null && c.NaoPromoverEm == null)
+            .Where(c => c.EmpresaId == empresaId && c.LastDeviceId == deviceId && c.ErpMovimentoCaixaId == null && c.NaoPromoverEm == null && c.DeletedAt == null)
             .OrderByDescending(c => c.ServerUpdatedAt).Take(OrfaosPorEnvio).Select(c => c.Id).ToListAsync();
         return (new HashSet<string>(batchIds.Concat(lotes), StringComparer.Ordinal),
             new HashSet<string>(cashIds.Concat(caixa), StringComparer.Ordinal));
@@ -237,7 +237,7 @@ public class SyncAutoLinker(
             .Select(b => b.Id).ToListAsync(ct);
         // #2813: o arquivo do histórico importado (NaoPromoverEm) não é pendência de promoção ao caixa.
         var cashIds = await _db.Set<CashEntry>().IgnoreQueryFilters()
-            .Where(c => c.EmpresaId == empresaId && c.ErpMovimentoCaixaId == null && c.NaoPromoverEm == null)
+            .Where(c => c.EmpresaId == empresaId && c.ErpMovimentoCaixaId == null && c.NaoPromoverEm == null && c.DeletedAt == null)
             .Select(c => c.Id).ToListAsync(ct);
 
         _log.LogInformation("Backfill empresa={EmpresaId}: products={P} clients={C} orders={O} batches={B} cash={CE}",
