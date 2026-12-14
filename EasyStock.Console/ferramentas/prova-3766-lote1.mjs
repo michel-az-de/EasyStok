@@ -44,5 +44,19 @@ await confere('console-atendimento-4: pedido recusado deixa a pendencia do lote 
   assert.ok(!despachos.some((d) => d.tipo === acao.LOTE_PAPEL_LANCADO_API), 'a pendencia nao pode fechar com recusa')
 })
 
+await confere('console-estado-1: comandas de outra conversa nao aparecem ao trocar de conversa', async () => {
+  const { comandasDaConversa } = await import('../src/aplicacao/useComandasCliente.js')
+  const lidas = { conversaId: 'A', lista: [{ linkId: 'la' }] }
+  assert.deepEqual(comandasDaConversa(lidas, 'A'), [{ linkId: 'la' }])
+  assert.deepEqual(comandasDaConversa(lidas, 'B'), [])
+})
+
+await confere('console-atendimento-3: o total da cobranca e o do servidor, mesmo com item fora do cardapio', async () => {
+  const { totalExibido } = await import('../src/dominio/pedido.js')
+  const pedido = { pedidoId: 'p1', totalApi: 87.5, itens: [{ sku: 'saiu-do-cardapio', qtd: 2 }] }
+  assert.equal(totalExibido(pedido, []), 87.5)
+  assert.equal(totalExibido({ itens: [] }, []), 0)
+})
+
 console.log(`\n${passou} ok, ${falhas.length} falha(s)`)
 process.exit(falhas.length ? 1 : 0)
