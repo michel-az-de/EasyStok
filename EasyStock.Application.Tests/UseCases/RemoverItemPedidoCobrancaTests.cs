@@ -7,6 +7,8 @@ using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Application.UseCases.RemoverItemPedido;
 using EasyStock.Domain.Entities.Pagamentos;
+using EasyStock.Domain.Enums.Pagamentos;
+using EasyStock.Domain.ValueObjects.Pix;
 using Microsoft.Extensions.Logging;
 
 namespace EasyStock.Application.Tests.UseCases;
@@ -70,6 +72,34 @@ public class RemoverItemPedidoCobrancaTests
         result!.Total.Should().Be(60m);
         cobranca.EstaPendente.Should().BeFalse("o link de R$ 100 nao pode aceitar pagamento com o pedido em R$ 60");
         await _mp.Received(1).ExpirarPreferenciaAsync("pref-123", Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Remover_item_de_pedido_para_pagar_na_entrega_recria_a_cobranca_com_o_valor_novo()
+    {
+        var naEntrega = CobrancaPedido.CriarNaEntrega(_empresaId, _pedido.Id, 100m, DateTime.UtcNow);
+        _cobrancas.ListarDoPedidoAsync(_empresaId, _pedido.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<CobrancaPedido> { naEntrega });
+
+        await UseCase().ExecuteAsync(new RemoverItemPedidoCommand(_empresaId, _pedido.Id, _bebida.Id));
+
+        naEntrega.EstaPendente.Should().BeFalse("a cobranca de R$ 100 ficou velha");
+        await _cobrancas.Received(1).AddAsync(
+            Arg.Is<CobrancaPedido>(c => !c.EhOnline && !c.EhPixDireto && c.EstaPendente && c.Valor == 60m), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Remover_item_poupa_o_pix_direto_pendente_como_a_comanda()
+    {
+        var recebedor = RecebedorPix.Criar(ChavePix.Criar(TipoChavePix.Email, "loja@exemplo.com"), "Casa de Doces", "Sao Paulo");
+        var pix = CobrancaPedido.CriarPixDireto(_empresaId, _pedido.Id, 100m, recebedor, DateTime.UtcNow);
+        _cobrancas.ListarDoPedidoAsync(_empresaId, _pedido.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<CobrancaPedido> { pix });
+
+        await UseCase().ExecuteAsync(new RemoverItemPedidoCommand(_empresaId, _pedido.Id, _bebida.Id));
+
+        pix.EstaPendente.Should().BeTrue("o combinado de Pix na chave da loja segue; a cobranca nova reaproveita ou regera o codigo");
+        await _cobrancas.DidNotReceive().AddAsync(Arg.Any<CobrancaPedido>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

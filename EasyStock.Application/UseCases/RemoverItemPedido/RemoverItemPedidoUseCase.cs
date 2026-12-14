@@ -1,5 +1,6 @@
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
+using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Application.Services;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.CriarPedido;
@@ -84,11 +85,21 @@ public class RemoverItemPedidoUseCase(
         if (cobrancas is not null)
         {
             var agora = DateTime.UtcNow;
+            var naEntrega = false;
+            CobrancaPedido? pixDireto = null;
             foreach (var cobranca in (await cobrancas.ListarDoPedidoAsync(cmd.EmpresaId, pedido.Id, ct)).Where(c => c.EstaPendente))
             {
+                // Mesmo padrao da comanda (ConfirmarAlteracaoComandaUseCase): o Pix na chave da loja segue combinado.
+                if (cobranca.EhPixDireto) { pixDireto = cobranca; continue; }
                 cobranca.Cancelar(GerarCobrancaPedidoUseCase.MotivoValorAlterado, agora);
                 if (cobranca is { EhOnline: true, ReferenciaExterna: { } preferencia }) preferenciasSubstituidas.Add(preferencia);
+                naEntrega |= !cobranca.EhOnline;
             }
+            // Pedido sem pagamento (guarda acima): o saldo e o total novo. Combinado para pagar na entrega, a cobranca
+            // pendente continua, com o valor certo (o canhoto depende dela para mostrar "nao pago").
+            if (naEntrega || pedido.Total.Valor <= 0m) pixDireto?.Cancelar(GerarCobrancaPedidoUseCase.MotivoValorAlterado, agora);
+            if (naEntrega && pedido.Total.Valor > 0m)
+                await cobrancas.AddAsync(CobrancaPedido.CriarNaEntrega(cmd.EmpresaId, pedido.Id, pedido.Total.Valor, agora), ct);
         }
 
         await repo.AddEventoAsync(new PedidoEvento
