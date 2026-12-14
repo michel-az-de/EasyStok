@@ -10,7 +10,6 @@ namespace EasyStock.Application.UseCases.Storefront.Auth;
 ///   <item><see cref="IpOrigem"/>: IP do cliente (logging + auditoria).</item>
 ///   <item><see cref="UserAgent"/>: UA do navegador — compõe o fingerprint de sessão.</item>
 ///   <item><see cref="AcceptLanguage"/>: header Accept-Language — compõe o fingerprint de sessão.</item>
-///   <item><see cref="SessaoAnteriorId"/>: sessão do cookie que o aparelho já tinha; o novo login a revoga (seguranca-sessao-13).</item>
 /// </list>
 /// </summary>
 public sealed record ValidarOtpInput(
@@ -19,5 +18,4 @@ public sealed record ValidarOtpInput(
     string Codigo,
     string? IpOrigem,
     string? UserAgent,
-    string? AcceptLanguage,
-    Guid? SessaoAnteriorId = null);
+    string? AcceptLanguage);

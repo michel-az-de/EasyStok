@@ -204,8 +204,7 @@ public sealed class AuthController(
                 Codigo: request.Codigo,
                 IpOrigem: ip,
                 UserAgent: string.IsNullOrWhiteSpace(ua) ? null : ua,
-                AcceptLanguage: string.IsNullOrWhiteSpace(al) ? null : al,
-                SessaoAnteriorId: Guid.TryParse(Request.Cookies["__Host-cdb_session"], out var anterior) ? anterior : null), ct);
+                AcceptLanguage: string.IsNullOrWhiteSpace(al) ? null : al), ct);
 
             if (request.TokenComanda is not null)
             {
@@ -217,7 +216,8 @@ public sealed class AuthController(
                 {
                     // seguranca-sessao-2 (#3756): a resposta é 403 sem cookie; a sessão recém-criada não pode ficar válida
                     // no banco sem dono. O OTP segue consumido (prova de posse não se reaproveita).
-                    await encerrarSessaoUseCase.ExecuteAsync(slug, result.SessionId, null, CancellationToken.None, "vinculo_comanda_invalido");
+                    // Falha ao encerrar é logada: não pode trocar o 403 por 500.
+                    await EncerrarSemFalharAsync(slug, result.SessionId, "vinculo_comanda_invalido");
                     throw;
                 }
             }
@@ -230,6 +230,11 @@ public sealed class AuthController(
                 // Um chat vencido não invalida o OTP já comprovado. O widget abre nova sessão.
                 logger.LogInformation("Login concluido com chat indisponivel.");
             }
+
+            // seguranca-sessao-13 (#3756): o cookie é sobrescrito no aparelho; a sessão antiga não segue valendo no banco.
+            // Só depois do vínculo da comanda: se ele falhar, quem já estava logado mantém a sessão.
+            if (Guid.TryParse(Request.Cookies["__Host-cdb_session"], out var anterior) && anterior != result.SessionId)
+                await EncerrarSemFalharAsync(slug, anterior, "novo_login");
 
             Response.Cookies.Append("__Host-cdb_session", result.SessionId.ToString(), new CookieOptions
             {
@@ -265,6 +270,18 @@ public sealed class AuthController(
         catch (VinculoComandaInvalidoException ex)
         {
             return StatusCode(403, new { error = new { code = "COMANDA_VERIFICACAO_INVALIDA", message = ex.Message } });
+        }
+    }
+
+    private async Task EncerrarSemFalharAsync(string slug, Guid sessionId, string motivo)
+    {
+        try
+        {
+            await encerrarSessaoUseCase.ExecuteAsync(slug, sessionId, null, CancellationToken.None, motivo);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Falha ao encerrar sessao storefront: motivo={Motivo}", motivo);
         }
     }
 }

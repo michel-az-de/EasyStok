@@ -431,6 +431,48 @@ public sealed class ValidarOtpControllerTests : IAsyncLifetime
         (await MeusPedidosAsync(client, cookie)).Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Vinculo_de_comanda_invalido_devolve_403_e_preserva_a_sessao_anterior(bool encerramentoFalha)
+    {
+        // seguranca-sessao-2/13 (#3756): o 403 não derruba quem já estava logado, nem vira 500 se o encerramento falhar.
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        var empresaId = await SeedDadosAsync(factory.Services, BCrypt.Net.BCrypt.HashPassword(CodigoValido));
+        using var client = factory.CreateClient();
+        var cookieA = await LogarAsync(client);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        using var bypass = db.UseRowLevelSecurityBypass();
+        db.ClienteOtps.Add(ClienteOtp.Criar(empresaId, ClienteOtp.CalcularTelefoneHash(TelefoneE164),
+            BCrypt.Net.BCrypt.HashPassword(CodigoValido), TimeProvider.System));
+        await db.SaveChangesAsync();
+        if (encerramentoFalha)
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE FUNCTION falha_update_sessao() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'falha'; END $$ LANGUAGE plpgsql; " +
+                "CREATE TRIGGER trg_falha_update_sessao BEFORE UPDATE ON cliente_session FOR EACH ROW EXECUTE FUNCTION falha_update_sessao();");
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/{SlugTeste}/auth/validar-otp")
+            {
+                Content = JsonContent.Create(new { Telefone = TelefoneE164, Codigo = CodigoValido, TokenComanda = AcessoChatSite.NovoToken() }),
+            };
+            req.Headers.Add("Cookie", cookieA);
+
+            var response = await client.SendAsync(req);
+
+            response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            response.Headers.Contains("Set-Cookie").Should().BeFalse();
+            (await MeusPedidosAsync(client, cookieA)).Should().Be(HttpStatusCode.OK);
+        }
+        finally
+        {
+            if (encerramentoFalha)
+                await db.Database.ExecuteSqlRawAsync("DROP TRIGGER trg_falha_update_sessao ON cliente_session; DROP FUNCTION falha_update_sessao();");
+        }
+    }
+
     [SkippableFact]
     public async Task Novo_login_com_cookie_anterior_revoga_a_sessao_antiga()
     {
