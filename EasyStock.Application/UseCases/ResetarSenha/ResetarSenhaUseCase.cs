@@ -37,9 +37,10 @@ public sealed class ResetarSenhaUseCase(
         }
 
         var usuario = await usuarioRepository.GetByIdAsync(token.UsuarioId);
-        if (usuario is null || !usuario.Ativo)
+        // Mesma regra do reset por codigo (#3761): superadmin e convidado sem senha nao redefinem por link.
+        if (usuario is null || !usuario.Ativo || usuario.EhSuperAdmin() || usuario.ConvitePendente)
         {
-            logger.LogWarning("Reset de senha recusado: usuario {UsuarioId} inexistente ou inativo", token.UsuarioId);
+            logger.LogWarning("Reset de senha recusado: usuario {UsuarioId} inexistente, inativo, superadmin ou com convite pendente", token.UsuarioId);
             throw new RegraDeDominioVioladaException(MensagemDeRecusa);
         }
 
