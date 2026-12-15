@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using System.Net;
 using System.Text;
 using EasyStock.Api.Controllers;
 using EasyStock.Application.Ports.Output;
@@ -8,7 +8,7 @@ using EasyStock.Domain.Entities;
 using EasyStock.Domain.Enums;
 using EasyStock.Infra.Postgre.Security;
 using FluentAssertions;
-using Microsoft.AspNetCore.Hosting;
+using EasyStock.Infra.Async.Pagamentos.Webhooks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +20,7 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Pagamentos;
 
 /// <summary>
 /// Webhook Pix E2E contra Postgres real: valida camadas do controller
-/// (assinatura HMAC, replay protection) + processor (valor parcial, sobrepagamento,
+/// (credencial da Efi: hmac da URL e IP de origem, #3784) + processor (valor parcial, sobrepagamento,
 /// idempotencia). Diferente dos testes de processor isolado: estes exercitam o
 /// <see cref="WebhookPixController.Pix"/> com <see cref="DefaultHttpContext"/>
 /// e dependencias reais (repos contra DB).
@@ -28,7 +28,8 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Pagamentos;
 public class WebhookPixControllerE2ETests(PostgreSqlDatabaseFixture fixture)
     : IClassFixture<PostgreSqlDatabaseFixture>
 {
-    private const string WebhookSecret = "segredo-super-secreto-teste-42";
+    private const string WebhookHmac = "hmac-super-secreto-teste-42";
+    private const string IpDaEfi = "34.193.116.226";
 
     [SkippableFact]
     public async Task Txid_de_cobranca_de_assinatura_antiga_responde_200_sem_alterar_nada()
@@ -43,10 +44,9 @@ public class WebhookPixControllerE2ETests(PostgreSqlDatabaseFixture fixture)
         var (empresaId, _) = await SeedAsync(txid, valor: 100m, dataFimAssinatura: dataFimInicial);
 
         var payload = BuildPayloadJson([(txid, "100.00")]);
-        var (timestamp, signature) = GerarAssinaturaEfi(payload, WebhookSecret);
 
         var controller = CriarController();
-        ConfigurarRequest(controller, payload, timestamp, signature);
+        ConfigurarRequest(controller, payload, WebhookHmac, IpDaEfi);
 
         var result = await controller.Pix(CancellationToken.None);
         result.Should().BeOfType<OkResult>();
@@ -62,7 +62,7 @@ public class WebhookPixControllerE2ETests(PostgreSqlDatabaseFixture fixture)
     }
 
     [SkippableFact]
-    public async Task Assinatura_invalida_retorna_401()
+    public async Task Hmac_errado_retorna_401()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         await fixture.ResetDatabaseAsync();
@@ -73,9 +73,7 @@ public class WebhookPixControllerE2ETests(PostgreSqlDatabaseFixture fixture)
         var payload = BuildPayloadJson([(txid, "100.00")]);
 
         var controller = CriarController();
-        // Assinatura errada (outro secret)
-        var (timestamp, signature) = GerarAssinaturaEfi(payload, "outro-secret");
-        ConfigurarRequest(controller, payload, timestamp, signature);
+        ConfigurarRequest(controller, payload, "outro-hmac", IpDaEfi);
 
         var result = await controller.Pix(CancellationToken.None);
         result.Should().BeOfType<UnauthorizedResult>();
@@ -83,12 +81,13 @@ public class WebhookPixControllerE2ETests(PostgreSqlDatabaseFixture fixture)
         await using var assert = fixture.CreateDbContext();
         var cobranca = await assert.CobrancasAssinatura.AsNoTracking()
             .IgnoreQueryFilters().FirstAsync(c => c.Txid == txid);
-        cobranca.Status.Should().Be(StatusCobranca.Pendente, "assinatura invalida nao deve processar nada");
+        cobranca.Status.Should().Be(StatusCobranca.Pendente, "hmac errado nao deve processar nada");
     }
 
     [SkippableFact]
-    public async Task Replay_timestamp_fora_da_janela_retorna_401()
+    public async Task Ip_fora_da_lista_da_Efi_retorna_401()
     {
+        // O hmac vai na URL e pode parar em log de proxy: fora do IP da Efi ele sozinho nao basta.
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         await fixture.ResetDatabaseAsync();
 
@@ -97,12 +96,8 @@ public class WebhookPixControllerE2ETests(PostgreSqlDatabaseFixture fixture)
 
         var payload = BuildPayloadJson([(txid, "100.00")]);
 
-        // Timestamp de 10 minutos atras (fora da janela de 5 min)
-        var oldTimestamp = DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeMilliseconds().ToString();
-        var (_, signature) = GerarAssinaturaEfi(payload, WebhookSecret, oldTimestamp);
-
         var controller = CriarController();
-        ConfigurarRequest(controller, payload, oldTimestamp, signature);
+        ConfigurarRequest(controller, payload, WebhookHmac, "203.0.113.7");
 
         var result = await controller.Pix(CancellationToken.None);
         result.Should().BeOfType<UnauthorizedResult>();
@@ -177,13 +172,10 @@ public class WebhookPixControllerE2ETests(PostgreSqlDatabaseFixture fixture)
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Efi:WebhookSecret"] = WebhookSecret,
-                ["Efi:WebhookAllowUnsigned"] = "false",
+                ["Efi:WebhookHmac"] = WebhookHmac,
+                ["Efi:WebhookIps"] = IpDaEfi,
             })
             .Build();
-
-        var env = Substitute.For<IWebHostEnvironment>();
-        env.EnvironmentName.Returns("Development");
 
         var ctx = fixture.CreateDbContext();
 
@@ -196,33 +188,20 @@ public class WebhookPixControllerE2ETests(PostgreSqlDatabaseFixture fixture)
 
         return new WebhookPixController(
             config,
-            reconciliarPixUc,
-            NullLogger<WebhookPixController>.Instance,
-            env,
-            new RowLevelSecurityBypass(ctx));
+            new EfiPixWebhookProcessor(reconciliarPixUc, ctx, new RowLevelSecurityBypass(ctx), NullLogger<EfiPixWebhookProcessor>.Instance),
+            NullLogger<WebhookPixController>.Instance);
     }
 
-    private static void ConfigurarRequest(WebhookPixController controller, string body, string timestamp, string signature)
+    // A Efi chama a URL cadastrada (?hmac=...&ignorar=) a partir do IP dela; o corpo nao e assinado.
+    private static void ConfigurarRequest(WebhookPixController controller, string body, string hmac, string ip)
     {
         var httpCtx = new DefaultHttpContext();
         httpCtx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
-        httpCtx.Request.Headers["X-Efi-Signature"] = signature;
-        httpCtx.Request.Headers["X-Efi-Timestamp"] = timestamp;
+        httpCtx.Request.QueryString = new QueryString($"?hmac={Uri.EscapeDataString(hmac)}&ignorar=/pix");
+        httpCtx.Connection.RemoteIpAddress = IPAddress.Parse(ip);
         httpCtx.Request.ContentType = "application/json";
 
         controller.ControllerContext = new ControllerContext { HttpContext = httpCtx };
-    }
-
-    private static (string timestamp, string signature) GerarAssinaturaEfi(string body, string secret, string? timestamp = null)
-    {
-        var ts = timestamp ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
-        var toSign = $"{ts}.{body}";
-
-        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
-        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(toSign));
-        var sig = Convert.ToHexString(hash).ToLowerInvariant();
-
-        return (ts, sig);
     }
 
     private static string BuildPayloadJson(IEnumerable<(string txid, string valor)> items)

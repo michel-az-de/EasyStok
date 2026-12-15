@@ -1,3 +1,6 @@
+using EasyStock.Application.Ports.Output.Notifications;
+using EasyStock.Application.Ports.Output.Persistence;
+using NSubstitute;
 using EasyStock.Application.DependencyInjection;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Infra.Async.DependencyInjection;
@@ -27,6 +30,11 @@ public class RemocaoCobrancaPixRegistroTests
         services.AddLogging();
         services.AddEasyStockApplication();
         services.AddEasyStockAsyncInfrastructure(configuration);
+        // #3784: o aviso de Pix pago sem registro passa pelo notificador e grava pelo banco; no host real os repositorios
+        // vem do Infra.Postgre, que este teste nao monta.
+        services.AddScoped(_ => Substitute.For<IUnitOfWork>());
+        services.AddScoped(_ => Substitute.For<IEventoNotificacaoRepository>());
+        services.AddScoped(_ => Substitute.For<INotificadorService>());
         using var provider = services.BuildServiceProvider();
         using var escopo = provider.CreateScope();
 

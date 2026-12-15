@@ -32,4 +32,22 @@ public class MercadoPagoWebhookRegistroTests
         services.Where(d => d.ServiceType == typeof(IGatewayWebhookProcessor))
             .Should().ContainSingle(d => d.ImplementationType == typeof(MercadoPagoWebhookProcessor));
     }
+
+    /// <summary>#3784 (ADR-0074): a Efí entra só por /api/webhooks/pix; o endpoint genérico não tem validador nem processor dela.</summary>
+    [Fact]
+    public void Endpoint_generico_so_conhece_o_Mercado_Pago()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ASPNETCORE_ENVIRONMENT"] = "Development",
+        }).Build();
+        var services = new ServiceCollection();
+
+        services.AddEasyStockAsyncInfrastructure(configuration);
+
+        services.Where(d => d.ServiceType == typeof(IWebhookSignatureValidator)).Select(d => d.ImplementationType)
+            .Should().Equal(typeof(MercadoPagoSignatureValidator));
+        services.Where(d => d.ServiceType == typeof(IGatewayWebhookProcessor)).Select(d => d.ImplementationType)
+            .Should().Equal(typeof(MercadoPagoWebhookProcessor));
+    }
 }

@@ -49,9 +49,9 @@ public class GerarContaReceberDePedidoUseCase(
         if (existente is { Status: StatusContaFinanceira.Cancelada or StatusContaFinanceira.Paga } encerrada && uow is not null)
         {
             // #3759: o saldo do pedido voltou: a mesma conta reabre (o indice por origem impede criar outra).
-            var pixARemover = new List<string>();
+            var pixARemover = new List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta>();
             if (await ContaReceberDoPedido.AjustarAoSaldoAsync(contaRepo, saldos, pedido, cmd.UserId, pixARemover, ct)) await uow.CommitAsync();
-            if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.Value.RemoverAsync(pixARemover, CancellationToken.None);
+            if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.Value.RemoverAsync(pixARemover);
             return ContaReceberResult.De(encerrada);
         }
         if (existente is not null)

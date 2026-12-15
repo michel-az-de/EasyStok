@@ -340,7 +340,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
         Func<IReadOnlyList<RecebimentoOnline>, List<PedidoEstornoOnline>, CancellationToken, Task<T>> acao, CancellationToken ct,
         Guid? usuarioId = null)
     {
-        var pixARemover = new List<string>();
+        var pixARemover = new List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta>();
         var resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
             UseCaseGuards.EnsureEmpresaId(empresaId);
@@ -361,7 +361,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             return r;
         }, ct);
         // #3759: Pix obsoleto da conta do pedido sai na Efi depois do commit; a falha so registra.
-        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover, CancellationToken.None);
+        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover);
         return resultado;
     }
 

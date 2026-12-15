@@ -29,6 +29,7 @@ public static class AlertaOperacaoEvento
         CodigosAviso.EncomendaProxima => "ep",
         CodigosAviso.EncomendaSemConfirmacao => "ec",
         CodigosAviso.EstoqueParaConferir => "es",
+        CodigosAviso.PixPagoSemRegistro => "pp",
         CodigosAviso.ReclamacaoCliente => "rc",
         CodigosAviso.SuspeitaAtendimento => "sa",
         CodigosAviso.CadastroComProblema => "cp",

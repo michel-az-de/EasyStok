@@ -166,9 +166,9 @@ public class RlsBypassAllowlistTests
         "EasyStock.Application/UseCases/Reports/GetReportRunQuery.cs",
         "EasyStock.Application/UseCases/Reports/CancelReportRunCommand.cs",
 
-        // #2743: o webhook Pix da Efi e anonimo e o processor generico roda sem usuario; a parcela e achada pelo txid
-        // do payload (o tenant e descoberto por ela), e a policy RLS de parcelas_receber zera a busca sem o bypass.
-        "EasyStock.Api/Controllers/WebhookPixController.cs",
+        // #2743: o webhook Pix da Efi e anonimo e roda sem usuario; a parcela e achada pelo txid do payload (o tenant e
+        // descoberto por ela), e a policy RLS de parcelas_receber zera a busca sem o bypass. #3784: o controller so
+        // confere a credencial e entrega ao processor, o unico que liga o bypass.
         "EasyStock.Infra.Async/Pagamentos/Webhooks/EfiPixWebhookProcessor.cs",
     };
 
