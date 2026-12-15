@@ -35,8 +35,12 @@ mesmo segredo. As duas usavam o `valor` do corpo para dar baixa.
 ## Consequências
 
 - O `hmac` vai na URL e pode aparecer em log de proxy. Sozinho ele não basta: o IP e o mTLS cobrem esse vazamento.
-- O IP vale porque a API não publica porta: o tráfego de fora chega pelo Caddy compartilhado, que escreve o
-  `X-Forwarded-For`.
+- O IP vale porque a API não publica porta: o tráfego de fora chega pelo Caddy compartilhado, que por padrão troca o
+  `X-Forwarded-For` do cliente pelo IP de quem conectou, e a API só aceita esse cabeçalho vindo de rede privada, uma
+  posição só. Se o Caddyfile passar a confiar em outro proxy ou repassar o cabeçalho do cliente, o IP deixa de valer:
+  conferir isso na VPS, e tirar o `hmac` do log de acesso, faz parte da #3828.
+- A remoção que a Efí não confirma, ou que encontra o Pix já pago, vira aviso à operação com o txid: o webhook de um
+  QR que saiu da conta não acha parcela.
 - Trocar o `hmac` exige cadastrar o webhook de novo na Efí.
 - Uma notificação forjada com a credencial certa não cria dinheiro: o valor vem da Efí e a baixa é idempotente por txid.
 - O Pix da Efí segue desligado até o aceite da #3828.

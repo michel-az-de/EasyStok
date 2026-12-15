@@ -111,6 +111,23 @@ public class ContaReceberDoPedidoPixTests
         await pix.Received(1).CancelarCobrancaAsync("ok", Arg.Any<CancellationToken>());
     }
 
+    /// <summary>#3784: a Efi que nao confirma o cancelamento deixa o QR pagavel, e o webhook nao acharia a parcela: a operacao recebe o aviso.</summary>
+    [Fact]
+    public async Task Remocao_que_a_Efi_nao_confirma_avisa_a_operacao_que_o_qr_segue_pagavel()
+    {
+        var pix = Substitute.For<IEfiPixService>();
+        pix.ConsultarCobrancaAsync("vivo", Arg.Any<CancellationToken>()).Returns(new EfiCobrancaStatusResult("vivo", EfiCobrancaStatus.Ativa));
+        pix.CancelarCobrancaAsync("vivo", Arg.Any<CancellationToken>()).Returns(Task.FromException(new HttpRequestException("efi")));
+        var (notificador, uow, parcela) = (Substitute.For<INotificadorService>(), Substitute.For<IUnitOfWork>(), Guid.NewGuid());
+
+        await RemocaoCobrancaPixTeste.Criar(pix, notificador: notificador, uow: uow).RemoverAsync([new(Empresa, parcela, "vivo")]);
+
+        await notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.AlertaOperacao, Empresa,
+            Arg.Is<string>(p => p.Contains(CodigosAviso.PixPagoSemRegistro) && p.Contains("vivo") && p.Contains("cancelamento")), parcela,
+            Arg.Any<CancellationToken>(), Arg.Is<string?>(c => c != null && c.Contains("aberto-vivo")));
+        await uow.Received(1).CommitAsync();
+    }
+
     /// <summary>
     /// #3783: a parcela que reabre pode trazer um Pix ja pago. Nao ha QR vivo: o alerta de erro fica para quando ha.
     /// #3784: o dinheiro entrou e a parcela perdeu o txid, entao a conciliacao nao acha onde lancar: a operacao recebe o aviso.

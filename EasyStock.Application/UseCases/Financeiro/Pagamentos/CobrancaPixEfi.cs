@@ -54,31 +54,37 @@ public sealed class RemocaoCobrancaPix(
             catch (UseCaseValidationException)
             {
                 logger.LogWarning("Pix {Txid} de conta a receber ajustada pelo pedido ja foi pago: o valor nao entrou em parcela.", cobranca.Txid);
-                await AvisarPagoSemRegistroAsync(cobranca);
+                await AvisarAsync(cobranca, cobranca.Txid,
+                    titulo: "Pix pago sem registro",
+                    resumoCurto: "Um Pix foi pago depois de sair da conta a receber",
+                    texto: $"O Pix {cobranca.Txid} já estava pago na Efí quando a conta a receber foi ajustada pelo pedido, e o valor "
+                        + "não entrou em parcela nenhuma. Confira o extrato da Efí e registre ou devolva o valor.");
             }
             catch (Exception ex) // o prazo do HttpClient chega como TaskCanceledException
             {
                 logger.LogError(ex, "Pix {Txid} de conta a receber ajustada pelo pedido nao foi removido na Efi: remova na Efi, o QR segue pagavel.", cobranca.Txid);
+                // #3784: pago depois, o webhook nao acha parcela com esse txid; a operacao fica sabendo agora, com o txid.
+                await AvisarAsync(cobranca, "aberto-" + cobranca.Txid,
+                    titulo: "Pix não cancelado na Efí",
+                    resumoCurto: "Um Pix fora da conta a receber segue pagável",
+                    texto: $"O Pix {cobranca.Txid} saiu da conta a receber quando ela foi ajustada pelo pedido, mas a Efí não confirmou o "
+                        + "cancelamento e o QR segue pagável. Cancele na Efí; se já foi pago, registre ou devolva o valor.");
             }
         }
     }
 
-    private async Task AvisarPagoSemRegistroAsync(CobrancaPixObsoleta cobranca)
+    /// <summary>O sufixo leva o txid: dois Pix da mesma parcela geram dois avisos.</summary>
+    private async Task AvisarAsync(CobrancaPixObsoleta cobranca, string sufixo, string titulo, string resumoCurto, string texto)
     {
         try
         {
             if (await AlertaOperacaoEvento.EnfileirarAsync(notificador, eventos, prazos.Value, CodigosAviso.PixPagoSemRegistro,
-                    cobranca.EmpresaId, cobranca.ParcelaId,
-                    titulo: "Pix pago sem registro",
-                    resumoCurto: "Um Pix foi pago depois de sair da conta a receber",
-                    texto: $"O Pix {cobranca.Txid} já estava pago na Efí quando a conta a receber foi ajustada pelo pedido, e o valor "
-                        + "não entrou em parcela nenhuma. Confira o extrato da Efí e registre ou devolva o valor.",
-                    CancellationToken.None))
+                    cobranca.EmpresaId, cobranca.ParcelaId, titulo, resumoCurto, texto, CancellationToken.None, sufixo: sufixo))
                 await uow.CommitAsync();
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Pix {Txid} pago sem registro: o aviso a operacao nao foi gravado.", cobranca.Txid);
+            logger.LogError(ex, "Pix {Txid} fora da conta a receber: o aviso a operacao nao foi gravado.", cobranca.Txid);
         }
     }
 }
