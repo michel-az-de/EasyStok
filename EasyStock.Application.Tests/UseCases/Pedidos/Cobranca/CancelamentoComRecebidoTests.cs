@@ -73,16 +73,17 @@ public class CancelamentoComRecebidoTests
     }
 
     [Fact]
-    public async Task Cancelar_com_conta_paga_devolve_o_aviso_no_resultado()
+    public async Task Cancelar_com_conta_paga_devolve_o_aviso_e_grava_o_evento()
     {
         var f = new CobrancaPedidoFixture(StatusPedidoMapper.Aguardando);
         f.AdicionarPagamento("pix-direto", 25m);
         var conta = ContaReceber.Criar(f.EmpresaId, null, Guid.NewGuid(), "Pedido", DateTime.UtcNow,
             origem: OrigemContaFinanceira.Pedido, origemRefId: f.Pedido.Id);
-        var parcela = conta.AdicionarParcela(1, 25m, DateTime.UtcNow.AddDays(1));
+        // A baixa da conta (40) não é o pagamento do pedido (25): o aviso mede a da conta e manda ao Financeiro, não às Devoluções.
+        var parcela = conta.AdicionarParcela(1, 40m, DateTime.UtcNow.AddDays(1));
         conta.Emitir();
         parcela.RegistrarPagamento(
-            PagamentoParcela.CriarConfirmado(f.EmpresaId, TipoLadoFinanceiro.Receber, 25m, "pix", DateTime.UtcNow), DateTime.UtcNow);
+            PagamentoParcela.CriarConfirmado(f.EmpresaId, TipoLadoFinanceiro.Receber, 40m, "pix", DateTime.UtcNow), DateTime.UtcNow);
         conta.AtualizarStatusPorParcelas();
         var contas = Substitute.For<IContaReceberRepository>();
         contas.GetByOrigemAsync(f.EmpresaId, OrigemContaFinanceira.Pedido, f.Pedido.Id).Returns(conta);
@@ -91,7 +92,10 @@ public class CancelamentoComRecebidoTests
             Motivo: "Cliente desistiu", NivelSolicitante: NivelAcesso.Gerente));
 
         resultado!.Status.Should().Be(StatusPedidoMapper.Cancelado);
-        resultado.Avisos.Should().ContainSingle().Which.Should().Contain(25m.ToString("C", Cultura.PtBr));
+        var aviso = resultado.Avisos.Should().ContainSingle().Subject;
+        aviso.Should().Contain(40m.ToString("C", Cultura.PtBr)).And.Contain("Financeiro").And.NotContain("Devoluções");
+        f.Eventos.Should().ContainSingle(e => e.Tipo == EfeitosCancelamentoPedido.EventoAvisoCancelamento)
+            .Which.Should().Match<PedidoEvento>(e => e.Detalhes == aviso && e.Origem == "sistema");
     }
 
     private static SaldoFinanceiroPedido Saldos(CobrancaPedidoFixture f) =>

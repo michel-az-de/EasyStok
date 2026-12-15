@@ -161,6 +161,9 @@ public sealed class RecusarPedidoStorefrontUseCase(
             // 7. Cupom devolvido, ContaReceber cancelada e vaga liberada na mesma transação (idempotente).
             var efeitosAplicados = await efeitos.AplicarAsync(pedido, $"recusado_baba: {motivoCanonical}", input.UsuarioId, innerCt);
             await RegistrarDevolucaoAFazerAsync(pedido, estornadas, input, agora, innerCt);
+            if (efeitosAplicados.Aviso is not null)
+                await pedidoRepository.AddEventoAsync(
+                    EfeitosCancelamentoPedido.EventoDoAviso(pedido, efeitosAplicados.Aviso, input.UsuarioId, input.UsuarioNome, agora), innerCt);
 
             // 8. Outbox: o evento de status que a esteira (log, avisos) já consome.
             await publicadorEventos.PublicarAsync(

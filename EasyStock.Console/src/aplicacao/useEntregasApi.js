@@ -47,6 +47,8 @@ export function useEntregasApi({ comVitrine = true } = {}) {
   const [entregadores, setEntregadores] = useState([])
   const [chamados, setChamados] = useState([])
   const [erro, setErro] = useState(null)
+  // #3800: aviso do servidor depois de uma ação que valeu (recusa com valor recebido na conta); não é erro e a releitura não o apaga.
+  const [aviso, setAviso] = useState(null)
   const [aoVivo, setAoVivo] = useState(false)
   const [emVoo, setEmVoo] = useState(0)
   // #2379: ação em voo é contada; o boolean soltava os botões quando a primeira terminava, com outra viajando.
@@ -239,14 +241,14 @@ export function useEntregasApi({ comVitrine = true } = {}) {
     atenderChamado: (id) => executar(() => api.atenderChamado(id), 'O chamado não mudou'),
     cancelarChamado: (id) => executar(() => api.cancelarChamado(id), 'O chamado não mudou'),
     aprovar: (id) => executar(() => api.aprovarPedido(id), 'O pedido não foi aprovado'),
-    recusar: (id) => executar(() => api.recusarPedido(id, 'operacional'), 'O pedido não foi recusado'),
+    recusar: (id) => executar(() => api.recusarPedido(id, 'operacional').then((r) => setAviso(r?.avisos?.[0] ?? null)), 'O pedido não foi recusado'),
     // #2096: confirmação da encomenda pelo cliente (marcar e desfazer). Relê a operação na resposta.
     confirmarPeloCliente: (pedidoId) => executar(() => api.marcarConfirmacaoDoCliente(pedidoId), 'A confirmação não foi registrada'),
     desfazerConfirmacaoDoCliente: (pedidoId) => executar(() => api.desfazerConfirmacaoDoCliente(pedidoId), 'A confirmação não foi desfeita'),
   }
 
   return {
-    pedidos, viagens, entregadores, chamados, erro, aoVivo, ocupado, acoes, limparErro: () => setErro(null),
+    pedidos, viagens, entregadores, chamados, erro, aviso, aoVivo, ocupado, acoes, limparErro: () => setErro(null), limparAviso: () => setAviso(null),
     dia, mudarDia, doDia,
   }
 }

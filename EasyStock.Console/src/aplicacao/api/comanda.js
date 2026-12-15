@@ -387,8 +387,9 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
         limparAviso()
         await recarregar(id).catch(() => avisar('Pedido cancelado. Não foi possível atualizar a tela; consulte novamente.'))
         // #3800: o cancelamento vale, mas sobrou valor recebido na conta; o aviso do servidor fica à vista.
-        if (resposta?.avisos?.[0]) avisar(resposta.avisos[0])
-        return { ok: true }
+        const aviso = resposta?.avisos?.[0]
+        if (aviso) avisar(aviso)
+        return aviso ? { ok: true, aviso } : { ok: true }
       })
     },
     confirmarPagamento: receber,

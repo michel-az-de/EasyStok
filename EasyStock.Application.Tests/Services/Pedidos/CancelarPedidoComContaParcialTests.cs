@@ -55,6 +55,7 @@ public class CancelarPedidoComContaParcialTests
         var cancelada = await efeitos.AplicarAsync(pedido, "cliente desistiu", null);
 
         cancelada.ContaCancelada.Should().BeTrue();
+        cancelada.Aviso.Should().Contain(50m.ToString("C", Cultura.PtBr));
         aberta.Status.Should().Be(StatusParcela.Cancelada);
         conta.Status.Should().Be(StatusContaFinanceira.Cancelada);
         await repo.Received(1).UpdateAsync(conta);

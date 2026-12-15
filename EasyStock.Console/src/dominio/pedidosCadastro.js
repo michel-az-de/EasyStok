@@ -223,6 +223,7 @@ const TEXTO_DO_EVENTO = {
   comanda_cliente_alterada: (e) => comDetalhe('Cliente alterou a comanda', e.detalhes),
   aprovado_storefront: (e) => comDetalhe('Aprovado no site', e.detalhes),
   recusado_storefront: (e) => comDetalhe('Recusado no site', e.detalhes),
+  cancelamento_com_recebido: (e) => comDetalhe('Cancelado com valor recebido', e.detalhes),
   celular: (e) => comDetalhe('Alterado no celular', e.detalhes),
   texto: (e) => e.detalhes || 'Anotação',
 }

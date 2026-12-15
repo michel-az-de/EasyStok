@@ -5,7 +5,7 @@ import { assert, caso, fim, fonte } from './prova-2944-base.mjs'
 globalThis.sessionStorage = { getItem: () => JSON.stringify({ token: 'teste', expiraEm: Date.now() + 60000, empresa: { id: 'empresa' } }) }
 const { criarAcoesComandaApi } = await import('../src/aplicacao/api/comanda.js')
 const pedidoId = '11111111-1111-1111-1111-111111111111'
-const AVISO = 'Pedido cancelado, mas a conta tem R$ 25,00 recebidos. Estorne o pagamento em Devoluções.'
+const AVISO = 'Pedido cancelado, mas a conta tem R$ 25,00 recebidos. Estorne o pagamento em Financeiro, Contas a receber, Parcelas e histórico.'
 const json = (dados) => new Response(JSON.stringify(dados), { status: 200 })
 
 const cancelar = async (corpo) => {
@@ -21,6 +21,7 @@ await caso('comanda: o aviso do servidor fica na faixa de avisos depois do cance
   const { resultado, despachos } = await cancelar({ status: 'cancelado', avisos: [AVISO] })
   assert.equal(resultado.ok, true, 'o cancelamento continua valendo')
   assert.equal(despachos.at(-1).mensagem, AVISO)
+  assert.equal(resultado.aviso, AVISO, 'o aviso volta para quem encerra o atendimento')
 })
 await caso('comanda: sem aviso do servidor, nenhuma mensagem fica na faixa', async () => {
   const { resultado, despachos } = await cancelar({ status: 'cancelado' })
@@ -30,6 +31,22 @@ await caso('comanda: sem aviso do servidor, nenhuma mensagem fica na faixa', asy
 await caso('painel de Pedidos: lê o aviso da resposta e o mostra na faixa de avisos da tela', () => {
   const painel = fonte('features/gestao/cadastros/PainelPedidos.jsx')
   assert.match(painel, /const resposta = await cancelarPedido\(/)
-  assert.match(painel, /resposta\?\.avisos\?\.\[0\]\) falhar\(resposta\.avisos\[0\]\)/)
+  assert.match(painel, /resposta\?\.avisos\?\.\[0\]\) avisar\(resposta\.avisos\[0\]\)/)
+  assert.match(painel, /<output className=\{base\.avisoDuplicado\}>/, 'faixa neutra, não a de erro')
+})
+await caso('Entregas: a recusa lê o aviso da resposta e a tela o mostra fora da faixa de erro', () => {
+  const hook = fonte('aplicacao/useEntregasApi.js')
+  assert.match(hook, /api\.recusarPedido\(id, 'operacional'\)\.then\(\(r\) => setAviso\(r\?\.avisos\?\.\[0\] \?\? null\)\)/)
+  assert.match(hook, /erro, aviso, aoVivo/)
+  const tela = fonte('features/entregas/ConteudoEntregasApi.jsx')
+  assert.match(tela, /\{aviso && \(\s*<output className=\{css\.faixa\}>/)
+})
+await caso('Encerrar atendimento: o aviso do cancelamento entra nas ressalvas e não é apagado', () => {
+  const modal = fonte('features/encerramento/ModalEncerrar.jsx')
+  assert.match(modal, /avisoDoCancelamento\.current = cancelamento\?\.aviso \?\? null/)
+  assert.match(modal, /avisoDoCancelamento: avisoDoCancelamento\.current/)
+  const encerramento = fonte('aplicacao/api/encerramentoEMidia.js')
+  assert.match(encerramento, /if \(avisoDoCancelamento\) ressalvas\.push\(avisoDoCancelamento\)/)
+  assert.match(encerramento, /if \(ressalvas\.length > 0\) avisar\(/)
 })
 fim()

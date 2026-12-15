@@ -35,6 +35,15 @@ public class EfeitosCancelamentoPedido(
             throw new UnauthorizedAccessException("Só a dona ou um gerente pode cancelar pedido com pagamento, inclusive parcial.");
     }
 
+    /// <summary>#3800: tipo do evento da trilha com o aviso de valor recebido que sobrou na conta; sobrevive ao timeout do POST.</summary>
+    public const string EventoAvisoCancelamento = "cancelamento_com_recebido";
+
+    public static PedidoEvento EventoDoAviso(Pedido pedido, string aviso, Guid? usuarioId, string? usuarioNome, DateTime ocorridoEm) => new()
+    {
+        Id = Guid.NewGuid(), PedidoId = pedido.Id, Tipo = EventoAvisoCancelamento, Detalhes = aviso,
+        UsuarioId = usuarioId, UsuarioNome = usuarioNome, Origem = "sistema", OcorridoEm = ocorridoEm
+    };
+
     /// <summary>#3800: o que o cancelamento fez com a conta e o aviso ao operador quando sobra valor recebido nela.</summary>
     public readonly record struct Resultado(bool ContaCancelada, string? Aviso = null);
 
@@ -65,7 +74,7 @@ public class EfeitosCancelamentoPedido(
         // #3800: o recebido (pagamento estornado já saiu da soma) não se cancela aqui; o operador precisa saber que falta estornar.
         var recebido = contaReceber.TotalRecebido;
         var aviso = recebido > 0m
-            ? $"Pedido cancelado, mas a conta tem {recebido.ToString("C", Cultura.PtBr)} recebidos. Estorne o pagamento em Devoluções."
+            ? $"Pedido cancelado, mas a conta tem {recebido.ToString("C", Cultura.PtBr)} recebidos. Estorne o pagamento em Financeiro, Contas a receber, Parcelas e histórico."
             : null;
 
         // #3776: so a parcela com recebimento que nao esta Paga lanca ao cancelar (ParcelaReceber.Cancelar); a quitada a conta pula.

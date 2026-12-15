@@ -96,7 +96,7 @@ export function criarAcoesEncerramentoEMidiaApi({
   // despedida já saiu, para a nova tentativa não mandar outra. `pedidoCancelado` vem do modal,
   // que cancela o pedido sem pagamento antes de encerrar, só quando a atendente marca (#1683).
   async function encerrarPeloModal(id, {
-    enviarMensagem = false, textoMensagem = '', avisoEmail = false, avisoSms = false, pedidoCancelado = false,
+    enviarMensagem = false, textoMensagem = '', avisoEmail = false, avisoSms = false, pedidoCancelado = false, avisoDoCancelamento = null,
   } = {}) {
     const texto = textoMensagem.trim()
     const despedidaSaiu = enviarMensagem && texto ? await despedir(id, texto) : null
@@ -112,6 +112,8 @@ export function criarAcoesEncerramentoEMidiaApi({
     despachar({ tipo: acao.FECHAR_ENCERRAMENTO })
     // Só ressalva acende a faixa: encerrar que deu certo não sai em tom de alerta.
     const ressalvas = []
+    // #3800: o aviso do cancelamento (valor recebido na conta) sobrevive ao encerramento, junto das ressalvas.
+    if (avisoDoCancelamento) ressalvas.push(avisoDoCancelamento)
     if (despedidaSaiu === false) ressalvas.push('A despedida não saiu.')
     if (!pedidoCancelado && pedido?.pedidoId && pedido.estado === 'aguardando') ressalvas.push('O pedido sem pagamento segue aberto no EasyStok.')
     if (avisoEmail || avisoSms) ressalvas.push('O aviso por e-mail e SMS ainda não sai nesta versão.')
