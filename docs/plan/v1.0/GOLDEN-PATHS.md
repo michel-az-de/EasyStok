@@ -113,7 +113,7 @@
 3. Receber OTP no canal (Email v1.0).
 4. Digitar OTP e confirmar.
 
-**Resultado esperado:** cookie `ClienteSession` setado via `ClienteSessionMiddleware` (sliding 30d, ADR-0019 / `ExpirarClienteSessionsBackgroundService`).
+**Resultado esperado:** cookie `__Host-cdb_session` setado no login e reemitido a cada uso por `SessaoClienteDoSite` (sliding 30d, ADR-0019 / `ExpirarClienteSessionsBackgroundService`).
 
 **Critério de sucesso E2E:**
 - `POST /api/storefront/{slug}/auth/solicitar-otp` retorna 200.

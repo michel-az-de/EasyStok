@@ -1,3 +1,4 @@
+using EasyStock.Api.Services.Storefront;
 using System.Text.Json;
 using EasyStock.Api.Controllers.Storefront;
 using EasyStock.Application.Services.Storefront;
@@ -19,7 +20,7 @@ namespace EasyStock.Api.UnitTests.Controllers.Storefront;
 /// </summary>
 public class CheckoutControllerErrosTests
 {
-    private readonly CheckoutController _controller = new(null!, null!, null!, TimeProvider.System)
+    private readonly CheckoutController _controller = new(null!, null!, new SessaoClienteDoSite(null!, TimeProvider.System))
     {
         ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
     };

@@ -130,11 +130,7 @@ public static class ApiServiceCollectionExtensions
             // S20: bridge de impressão (X-Impressao-Api-Key), só nas rotas da policy ImpressaoFila.
             .AddImpressaoApiKeyScheme(configuration)
             // #3599: deck Ulanzi (X-Painel-Deck-Api-Key), só na rota da policy PainelDeck.
-            .AddPainelDeckApiKeyScheme(configuration)
-            // Sessões server-side do storefront (ADR-0012) — cookie __Host-cdb_session
-            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions,
-                EasyStock.Api.Authentication.ClienteSessionAuthenticationHandler>(
-                EasyStock.Api.Authentication.ClienteSessionAuthenticationHandler.SchemeName, _ => { });
+            .AddPainelDeckApiKeyScheme(configuration);
 
         services.AddAuthorization(opts =>
         {

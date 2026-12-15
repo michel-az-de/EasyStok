@@ -15,6 +15,7 @@ public sealed class LiberarVagaOnPedidoCanceladoHandler(
     public async Task HandleAsync(PedidoCanceladoEvent evento, CancellationToken ct = default)
     {
         var liberou = await vagaOcupadaRepository.LiberarPorPedidoAsync(
+            evento.EmpresaId,
             evento.PedidoId,
             $"Pedido cancelado: {evento.Motivo}",
             ct);

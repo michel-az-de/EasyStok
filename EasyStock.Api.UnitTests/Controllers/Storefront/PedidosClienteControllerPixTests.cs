@@ -1,3 +1,4 @@
+using EasyStock.Api.Services.Storefront;
 using EasyStock.TestHelpers;
 using EasyStock.Api.Controllers.Storefront;
 using EasyStock.Application.Ports.Output.Pagamentos;
@@ -58,7 +59,7 @@ public sealed class PedidosClienteControllerPixTests
         avaliacoes.GetByPedidoIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<Guid, PedidoAvaliacao>>(new Dictionary<Guid, PedidoAvaliacao>()));
         var vagas = Substitute.For<IVagaOcupadaRepository>();
-        vagas.GetByPedidoIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+        vagas.GetByPedidoIdsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<Guid, (VagaOcupada, JanelaEntrega)>>(new Dictionary<Guid, (VagaOcupada, JanelaEntrega)>()));
         _cobrancas.ListarDoPedidoAsync(EmpresaId, PedidoId, Arg.Any<CancellationToken>())
             .Returns(new List<CobrancaPedido>());
@@ -76,7 +77,7 @@ public sealed class PedidosClienteControllerPixTests
         var obter = new ObterPedidoClienteUseCase(storefrontRepo, pedidoStorefrontRepo, avaliacoes, vagas,
             NullLogger<ObterPedidoClienteUseCase>.Instance, _cobrancas);
 
-        _controller = new PedidosClienteController(null!, obter, guest, _tokens, _sessoes, TimeProvider.System)
+        _controller = new PedidosClienteController(null!, obter, guest, _tokens, new SessaoClienteDoSite(_sessoes, TimeProvider.System))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -167,7 +168,7 @@ public sealed class PedidosClienteControllerPixTests
         var sessao = ClienteSession.Criar(ClienteId, EmpresaId, relogio);
         _controller.ControllerContext.HttpContext.Request.Headers.Cookie = $"__Host-cdb_session={sessao.Id}";
         _sessoes.GetByIdAsync(sessao.Id, Arg.Any<CancellationToken>()).Returns(sessao);
-        _sessoes.ClienteELojaAtivosAsync(EmpresaId, ClienteId, Arg.Any<CancellationToken>()).Returns(true);
+        _sessoes.ClienteELojaAtivosAsync(EmpresaId, ClienteId, Slug, Arg.Any<CancellationToken>()).Returns(true);
         return sessao;
     }
 

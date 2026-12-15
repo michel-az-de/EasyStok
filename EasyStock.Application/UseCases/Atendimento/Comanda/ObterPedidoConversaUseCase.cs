@@ -101,7 +101,7 @@ public sealed class ObterPedidoConversaUseCase(
     {
         if (pedido.EmpresaId != conversa.EmpresaId)
             throw new InvalidOperationException("Pedido e conversa de empresas diferentes.");
-        var janela = (await vagas.GetByPedidoIdsAsync([pedido.Id], ct)).GetValueOrDefault(pedido.Id);
+        var janela = (await vagas.GetByPedidoIdsAsync(pedido.EmpresaId, [pedido.Id], ct)).GetValueOrDefault(pedido.Id);
 
         // #1724-7: o registro do pagamento a menor não é a cobrança do pedido; o valor aparece no total pago.
         var todasAsCobrancas = await cobrancaRepository.ListarDoPedidoAsync(conversa.EmpresaId, pedido.Id, ct);

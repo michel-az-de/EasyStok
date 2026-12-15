@@ -77,7 +77,7 @@ public sealed class ComandaClienteUseCase(ILinkCardapioConversaRepository links,
     private const string RevisaoEntregaACombinar = "comandaEntregaACombinarRevisao";
     private const string FreteCombinadoChave = "comandaFreteCombinado";
     private const string AjudaSolicitadaChave = Conversa.ChaveAjudaComandaSolicitadaEm;
-    private const string MotivoAjuda = "Cliente pediu ajuda pela comanda. Confira a conversa e a seleção antes de continuar.";
+    internal const string MotivoAjuda = "Cliente pediu ajuda pela comanda. Confira a conversa e a seleção antes de continuar.";
     public const string Evento = "conversa.comanda_atualizada";
     public const string PrefixoAvisoChatSite = CanalChatSite.PrefixoIdExterno + "comanda:";
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
