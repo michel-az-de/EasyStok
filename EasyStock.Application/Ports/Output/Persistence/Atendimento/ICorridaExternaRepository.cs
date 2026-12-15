@@ -16,6 +16,13 @@ public interface ICorridaExternaRepository
     /// </summary>
     Task<CorridaLocalizada?> LocalizarPorIdExternoAsync(EmpresaEntregador provedor, string idExterno, CancellationToken ct = default);
 
+    /// <summary>
+    /// Roda <paramref name="acao"/> numa transação com a trava da corrida (advisory lock de transação): dois caminhos que
+    /// cancelam a mesma corrida (botão, cancelamento do pedido, nova tentativa do job) não andam juntos. A corrida que o
+    /// contexto já rastreia é recarregada do banco depois da trava, para a ação decidir sobre o valor de agora.
+    /// </summary>
+    Task<T> ComTravaAsync<T>(Guid empresaId, Guid corridaId, Func<CancellationToken, Task<T>> acao, CancellationToken ct = default);
+
     /// <summary>Consulta de contingência (R6): corridas da API em curso em todas as lojas, a mais antiga primeiro.</summary>
     Task<IReadOnlyList<CorridaLocalizada>> ListarEmCursoAsync(int maximo, CancellationToken ct = default);
 }

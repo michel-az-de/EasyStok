@@ -58,7 +58,7 @@ export function CorridasDaViagem({ viagem, entregadores, ocupado, pedido = null 
       {(corridas ?? []).length > 0 && (
         <ul className={css.lista}>
           {corridas.map((corrida) => corridaDaApi(corrida) ? (
-            <CorridaLalamove key={corrida.id} corrida={corrida} travado={travado} atualizadaEm={atualizadaEm} semResposta={semResposta}
+            <CorridaLalamove key={corrida.id} corrida={corrida} paradas={viagem.paradas?.length} travado={travado} atualizadaEm={atualizadaEm} semResposta={semResposta}
               cancelar={cancelar} gorjeta={gorjeta} liberar={liberar} atualizarAgora={atualizarAgora} />
           ) : (
             <li key={corrida.id} className={`${css.cartao} ${css.linha}`}>

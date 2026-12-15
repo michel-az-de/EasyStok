@@ -268,7 +268,8 @@ public sealed class LalamoveLogisticaGateway(
         catch (LalamoveErroException ex) when (ex.StatusCode is { } s && (int)s is >= 400 and < 500)
         {
             logger.LogWarning("Lalamove recusou ({Status} {Erro}).", (int)s, ex.ErroId);
-            throw new LogisticaRecusadaException(Mensagem(s, ex.ErroId), ex.ErroId ?? ((int)s).ToString(CultureInfo.InvariantCulture));
+            throw new LogisticaRecusadaException(Mensagem(s, ex.ErroId), ex.ErroId ?? ((int)s).ToString(CultureInfo.InvariantCulture),
+                passageira: s is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {

@@ -175,34 +175,101 @@ public sealed class DescartarSolicitacaoCorridaUseCase(ICorridaExternaRepository
     }
 }
 
-/// <summary>Cancela sem custo: procurando motorista, ou até 5 minutos depois do match. Depois reconsulta.</summary>
+/// <summary>Como terminou a tentativa de cancelar uma corrida sob a trava dela.</summary>
+public enum DesfechoCancelamento
+{
+    /// <summary>Cancelada no provedor e reconsultada.</summary>
+    Cancelada,
+    /// <summary>Cancelada no provedor, mas a reconsulta falhou: o estado local ainda não reflete.</summary>
+    CanceladaSemReconsulta,
+    /// <summary>A reconsulta mostrou a corrida encerrada por outro caminho: nada a cancelar.</summary>
+    JaEncerrada,
+    /// <summary>Ativa, mas a Lalamove não cancela mais por aqui (janela passada, já coletou, ainda confirmando).</summary>
+    SemComoCancelar,
+    /// <summary>A consulta ao provedor falhou ou voltou vazia quando se exigia o estado lido: não se cancela às cegas.</summary>
+    EstadoNaoLido,
+    /// <summary>O provedor não respondeu ao cancelamento: a corrida pode seguir cobrando, e vale tentar de novo.</summary>
+    FalhaNoCancelamento,
+}
+
+public sealed record ResultadoCancelamento(DesfechoCancelamento Desfecho, CorridaExterna Corrida, Exception? Erro = null);
+
+/// <summary>
+/// Cancela sem custo: procurando motorista, ou até 5 minutos depois do match. Depois reconsulta. Todo cancelamento passa
+/// por <see cref="CancelarSobTravaAsync"/>: a trava da corrida, a reconsulta prévia e o cancelamento são um bloco só, então
+/// o botão, o cancelamento do pedido e a nova tentativa do job nunca cancelam a mesma corrida duas vezes (#3789).
+/// </summary>
 public sealed class CancelarCorridaUseCase(
     ICorridaExternaRepository corridas, ILogisticaGateway gateway, SincronizarCorridaUseCase sincronizar, TimeProvider relogio)
 {
     public async Task<CorridaApiResult> ExecuteAsync(Guid empresaId, Guid viagemId, Guid corridaId, CancellationToken ct = default)
     {
-        var corrida = await CancelarNoProvedorAsync(empresaId, viagemId, corridaId, ct);
-        return await SincronizarAsync(empresaId, corrida.Id, ct);
+        var r = await CancelarSobTravaAsync(empresaId, viagemId, corridaId, exigirEstadoLido: false, ct);
+        if (r.Desfecho == DesfechoCancelamento.CanceladaSemReconsulta)
+            throw new UseCaseValidationException("A Lalamove aceitou o cancelamento, mas ainda não mostrou a corrida cancelada. Não precisa cancelar de novo: a tela atualiza em instantes.");
+        if (r.Erro is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(r.Erro);
+        if (r.Desfecho == DesfechoCancelamento.SemComoCancelar) throw new UseCaseValidationException(MotivoSemComoCancelar(r.Corrida));
+        return CorridaApiResult.De(r.Corrida, relogio.GetUtcNow().UtcDateTime);
     }
 
-    /// <summary>Só o cancelamento no provedor; separado da reconsulta para quem precisa dizer qual das duas falhou.</summary>
-    public async Task<CorridaExterna> CancelarNoProvedorAsync(Guid empresaId, Guid viagemId, Guid corridaId, CancellationToken ct = default)
+    /// <summary>
+    /// Dentro da trava: relê a corrida, reconsulta o provedor e só então, se ela segue ativa e <c>PodeCancelar</c>, cancela
+    /// uma vez e reconsulta. <paramref name="viagemId"/> nulo vale para quem já achou a corrida pela viagem.
+    /// Com <paramref name="exigirEstadoLido"/>, consulta que falhou ou voltou vazia (404) não autoriza o cancelamento; sem ele
+    /// vale o estado gravado, porque a janela sem custo é de 5 minutos e não espera a consulta voltar. Recusa do provedor é
+    /// definitiva (<see cref="DesfechoCancelamento.SemComoCancelar"/>), menos 408 e 429; sem resposta, a reconsulta diz se ele cancelou.
+    /// Erro do provedor não lança: vem em <see cref="ResultadoCancelamento.Erro"/> para a transação gravar a reconsulta.
+    /// </summary>
+    public Task<ResultadoCancelamento> CancelarSobTravaAsync(
+        Guid empresaId, Guid? viagemId, Guid corridaId, bool exigirEstadoLido, CancellationToken ct = default) =>
+        corridas.ComTravaAsync(empresaId, corridaId, async token =>
+        {
+            var corrida = viagemId is { } viagem
+                ? await CorridaDaApi.ObterAsync(corridas, empresaId, viagem, corridaId, token)
+                : await corridas.ObterAsync(empresaId, corridaId, token) ?? throw new CorridaExternaNaoEncontradaException(corridaId);
+            try
+            {
+                var (_, lido) = await sincronizar.ExecuteComLeituraAsync(empresaId, corridaId, token);
+                if (!lido && exigirEstadoLido) return new ResultadoCancelamento(DesfechoCancelamento.EstadoNaoLido, corrida);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (exigirEstadoLido) return new ResultadoCancelamento(DesfechoCancelamento.EstadoNaoLido, corrida, ex);
+            }
+
+            if (!corrida.Ativa) return new ResultadoCancelamento(DesfechoCancelamento.JaEncerrada, corrida);
+            if (!corrida.PodeCancelar(relogio.GetUtcNow().UtcDateTime))
+                return new ResultadoCancelamento(DesfechoCancelamento.SemComoCancelar, corrida);
+
+            Exception? falha = null;
+            try { await gateway.CancelarAsync(empresaId, corrida.IdExterno!, token); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { falha = ex; }
+            try
+            {
+                await sincronizar.ExecuteAsync(empresaId, corridaId, token);
+                if (falha is null || corrida.Status == StatusCorrida.Cancelada)
+                    return new ResultadoCancelamento(DesfechoCancelamento.Cancelada, corrida);
+                if (!corrida.Ativa) return new ResultadoCancelamento(DesfechoCancelamento.JaEncerrada, corrida);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (falha is null) return new ResultadoCancelamento(DesfechoCancelamento.CanceladaSemReconsulta, corrida, ex);
+            }
+            return new ResultadoCancelamento(
+                falha is LogisticaRecusadaException { Passageira: false } ? DesfechoCancelamento.SemComoCancelar : DesfechoCancelamento.FalhaNoCancelamento,
+                corrida, Provedor.ParaOOperador(falha!));
+        }, ct);
+
+    /// <summary>Por que a Lalamove não cancela mais por aqui, na frase que vai para a operação.</summary>
+    public string MotivoSemComoCancelar(CorridaExterna corrida)
     {
-        var corrida = await CorridaDaApi.ObterAsync(corridas, empresaId, viagemId, corridaId, ct);
         var agora = relogio.GetUtcNow().UtcDateTime;
-        if (!corrida.PodeCancelar(agora))
-            throw new UseCaseValidationException(corrida.AguardaConferencia(agora)
-                ? "A Lalamove não confirmou a corrida: confira no painel da Lalamove e cancele por lá, ou libere a viagem se ela não estiver lá."
-                : corrida.Status == StatusCorrida.Solicitando
-                ? "A corrida ainda está sendo confirmada pela Lalamove. Espere um instante."
-                : "A Lalamove só cancela sem custo até 5 minutos depois de achar o motorista. Fale com o motorista ou com o suporte da Lalamove.");
-        await Provedor.ChamarAsync(() => gateway.CancelarAsync(empresaId, corrida.IdExterno!, ct));
-        return corrida;
+        return corrida.AguardaConferencia(agora)
+            ? "A Lalamove não confirmou a corrida: confira no painel da Lalamove e cancele por lá, ou libere a viagem se ela não estiver lá."
+            : corrida.Status == StatusCorrida.Solicitando
+            ? "A corrida ainda está sendo confirmada pela Lalamove. Espere um instante."
+            : "A Lalamove só cancela sem custo até 5 minutos depois de achar o motorista. Fale com o motorista ou com o suporte da Lalamove.";
     }
-
-    /// <summary>Reconsulta a corrida no provedor e grava o estado dela.</summary>
-    public Task<CorridaApiResult> SincronizarAsync(Guid empresaId, Guid corridaId, CancellationToken ct = default) =>
-        sincronizar.ExecuteAsync(empresaId, corridaId, ct);
 }
 
 /// <summary>
@@ -245,15 +312,21 @@ public sealed class SincronizarCorridaUseCase(
         return await ExecuteAsync(empresaId, corridaId, ct);
     }
 
-    public async Task<CorridaApiResult> ExecuteAsync(Guid empresaId, Guid corridaId, CancellationToken ct = default)
+    public async Task<CorridaApiResult> ExecuteAsync(Guid empresaId, Guid corridaId, CancellationToken ct = default) =>
+        (await ExecuteComLeituraAsync(empresaId, corridaId, ct)).Resultado;
+
+    /// <summary>Igual a <see cref="ExecuteAsync(Guid, Guid, CancellationToken)"/>, dizendo se o provedor respondeu (404 volta vazio).</summary>
+    public async Task<(CorridaApiResult Resultado, bool Lido)> ExecuteComLeituraAsync(Guid empresaId, Guid corridaId, CancellationToken ct = default)
     {
         var corrida = await corridas.ObterAsync(empresaId, corridaId, ct) ?? throw new CorridaExternaNaoEncontradaException(corridaId);
         if (corrida.Origem != OrigemCorridaExterna.Api) throw new CorridaExternaNaoEncontradaException(corridaId);
 
+        var lido = true;
         if (corrida.Ativa && corrida.IdExterno is { } idExterno)
         {
             var situacao = await Provedor.ChamarAsync(() => gateway.ConsultarAsync(empresaId, idExterno, ct));
             if (situacao is not null) await AplicarAsync(corrida, situacao, ct);
+            else lido = false;
         }
         else if (corrida.AguardaConferencia(Agora))
         {
@@ -262,7 +335,7 @@ public sealed class SincronizarCorridaUseCase(
             logger.LogWarning("Corrida {CorridaId} sem confirmação da Lalamove; aguarda a conferência da atendente.", corrida.Id);
         }
         await unitOfWork.CommitAsync();
-        return CorridaApiResult.De(corrida, Agora);
+        return (CorridaApiResult.De(corrida, Agora), lido);
     }
 
     /// <summary>ORDER_REPLACED: o suporte da Lalamove trocou o pedido. A corrida segue com o id novo.</summary>
@@ -300,14 +373,15 @@ public sealed class SincronizarCorridaUseCase(
     private async Task AplicarAsync(CorridaExterna corrida, SituacaoCorridaProvedor situacao, CancellationToken ct)
     {
         var viagem = await viagens.ObterAsync(corrida.EmpresaId, corrida.ViagemId, ct) ?? throw new ViagemNaoEncontradaException(corrida.ViagemId);
-        corrida.AplicarStatus(situacao.Status, Agora);
-
+        // Antes do status: se o motorista não carrega, a corrida fica como estava. Com o status já trocado, outro commit do
+        // mesmo contexto gravaria a corrida encerrada sem o custo e sem a viagem (#3789).
+        MotoristaCorrida? motorista = null;
         if (situacao.MotoristaIdExterno is { } motoristaId && corrida.MotoristaIdExterno != motoristaId && corrida.IdExterno is { } idExterno)
-        {
-            // Sem os dados do motorista ainda, nada é gravado: a próxima reconsulta busca de novo (#2168).
-            var motorista = await Provedor.ChamarAsync(() => gateway.ObterMotoristaAsync(corrida.EmpresaId, idExterno, motoristaId, ct));
-            if (motorista is not null) corrida.AtribuirMotorista(motoristaId, motorista.Nome, motorista.Telefone, motorista.Placa);
-        }
+            motorista = await Provedor.ChamarAsync(() => gateway.ObterMotoristaAsync(corrida.EmpresaId, idExterno, motoristaId, ct));
+
+        corrida.AplicarStatus(situacao.Status, Agora);
+        // Sem os dados do motorista ainda, nada é gravado: a próxima reconsulta busca de novo (#2168).
+        if (motorista is not null) corrida.AtribuirMotorista(situacao.MotoristaIdExterno, motorista.Nome, motorista.Telefone, motorista.Placa);
 
         // O preço do provedor já traz a gorjeta: entra no custo enquanto a corrida anda e no fim (#2168).
         if (situacao.ValorCentavos is { } valor && (corrida.Ativa || corrida.Status == StatusCorrida.Entregue))
@@ -376,9 +450,11 @@ internal static class Provedor
     public static async Task<T> ChamarAsync<T>(Func<Task<T>> chamada)
     {
         try { return await chamada(); }
-        catch (LogisticaRecusadaException ex) { throw new UseCaseValidationException(ex.Message); }
-        catch (LogisticaIndisponivelException ex) { throw new UseCaseValidationException(ex.Message); }
+        catch (Exception ex) when (ex is LogisticaRecusadaException or LogisticaIndisponivelException) { throw ParaOOperador(ex); }
     }
+
+    public static Exception ParaOOperador(Exception ex) =>
+        ex is LogisticaRecusadaException or LogisticaIndisponivelException ? new UseCaseValidationException(ex.Message) : ex;
 
     public static async Task ChamarAsync(Func<Task> chamada) =>
         await ChamarAsync(async () => { await chamada(); return true; });

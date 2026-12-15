@@ -5,6 +5,7 @@ import { Selo } from '../../componentes/Selo'
 import {
   ETAPAS_CORRIDA, cancelamentoDaCorrida, gorjetasDaCorrida, iniciaisDoMotorista, linkDeRastreio, statusDaCorrida,
 } from '../../dominio/entregasApi'
+import { avisoDaCorridaDePedidoCancelado } from '../../dominio/corridaDePedidoCancelado'
 import { horaCurta, moedaDosCentavos, telefoneDoE164 } from '../../dominio/formato'
 import css from './corridas.module.css'
 
@@ -13,7 +14,7 @@ const SEM_CONFIRMACAO = { rotulo: 'Sem confirmação da Lalamove', tom: 'alerta'
 // A corrida chamada pela API (#2162, redesenho #2168): Selo do status, linha do tempo das quatro etapas,
 // motorista com placa e telefone, e só o que a Lalamove ainda aceita. Cancelar, dar gorjeta e liberar a
 // viagem custam ou desfazem: pedem confirmação em linha. Encerrada, vira uma linha só.
-export function CorridaLalamove({ corrida, travado, atualizadaEm, semResposta, cancelar, gorjeta, liberar, atualizarAgora }) {
+export function CorridaLalamove({ corrida, paradas, travado, atualizadaEm, semResposta, cancelar, gorjeta, liberar, atualizarAgora }) {
   const status = corrida.conferirNoProvedor ? SEM_CONFIRMACAO : statusDaCorrida(corrida)
   const [confirmando, setConfirmando] = useState(null) // { tipo: 'cancelar' | 'liberar' } | { tipo: 'gorjeta', centavos }
   const confirmar = (acao) => acao().then((ok) => { if (ok) setConfirmando(null) })
@@ -26,6 +27,10 @@ export function CorridaLalamove({ corrida, travado, atualizadaEm, semResposta, c
     setStatusDaPergunta(corrida.status)
     setConfirmando(null)
   }
+  const pedidoCancelado = avisoDaCorridaDePedidoCancelado({
+    ativa: corrida.ativa, status: corrida.status, conferirNoProvedor: corrida.conferirNoProvedor,
+    pedidosCancelados: corrida.pedidosCancelados, paradas, podeCancelar: corrida.podeCancelar,
+  })
   const veiculo = corrida.veiculo === 'Carro' ? 'carro' : 'moto'
 
   if (!corrida.ativa) {
@@ -139,6 +144,10 @@ export function CorridaLalamove({ corrida, travado, atualizadaEm, semResposta, c
           )}
           {cancelamento && !cancelamento.pode && <p className={css.apoio}>{cancelamento.texto}</p>}
         </div>
+      )}
+
+      {pedidoCancelado && (
+        <p className={css.aviso} role="status"><span><Icone nome="alerta" tamanho={16} /> {pedidoCancelado}</span></p>
       )}
 
       <div className={css.rodape}>

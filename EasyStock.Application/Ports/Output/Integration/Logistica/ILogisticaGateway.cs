@@ -70,9 +70,12 @@ public sealed class LogisticaNaoConectadaException(string provedor)
 /// O provedor recusou com resposta definitiva (4xx): nada foi criado. A mensagem é para o operador e nunca
 /// carrega o corpo da resposta.
 /// </summary>
-public sealed class LogisticaRecusadaException(string mensagem, string? codigo = null) : Exception(mensagem)
+public sealed class LogisticaRecusadaException(string mensagem, string? codigo = null, bool passageira = false) : Exception(mensagem)
 {
     public string? Codigo { get; } = codigo;
+
+    /// <summary>408 ou 429: nada foi feito, mas o mesmo pedido pode passar daqui a pouco.</summary>
+    public bool Passageira { get; } = passageira;
 }
 
 /// <summary>Timeout ou 5xx: não se sabe se o provedor criou o pedido. Não repetir o POST (R4).</summary>
