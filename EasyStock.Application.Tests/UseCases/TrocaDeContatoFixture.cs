@@ -53,7 +53,7 @@ internal sealed class TrocaDeContatoFixture
 
         Servico = new TrocaDeContatoService(
             Usuarios, Tokens, Notificador, EmpresaPadrao, Tenant, UsuarioAtual, new FakePasswordHasher(), UnitOfWork,
-            new ConfigurationBuilder().AddInMemoryCollection(configuracao ?? []).Build(),
+            new ConfigurationBuilder().AddInMemoryCollection(configuracao ?? new() { ["Auth:TrustedLinkOrigins:0"] = "https://app.easystok.com.br" }).Build(),
             new FakeTimeProvider(new DateTimeOffset(2026, 10, 2, 17, 30, 0, TimeSpan.Zero)),
             Substitute.For<ILogger<TrocaDeContatoService>>());
     }

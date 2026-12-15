@@ -82,6 +82,13 @@ public sealed class AnalyticsAgregacaoTests(PostgreSqlDatabaseFixture fixture, I
                 CriadoEm = agora, AlteradoEm = agora
             };
             db.ItensEstoque.Add(estoqueOutraLoja);
+            // #3792: a receita vem da venda, nao da saida: 40 vendas de 55,53 (2221,20) na loja e uma de 999 na outra.
+            foreach (var (onde, valor) in Enumerable.Repeat((loja.Id, 55.53m), 40).Append((outraLoja.Id, 999m)))
+                db.Vendas.Add(new Venda
+                {
+                    Id = Guid.NewGuid(), EmpresaId = empresaId, LojaId = onde, Canal = CanalVenda.LojaPropria, Natureza = NaturezaMovimentacaoEstoque.Venda,
+                    DataVenda = agora.AddDays(-1), ValorTotal = Dinheiro.FromDecimal(valor), CriadoEm = agora
+                });
             db.MovimentacoesEstoque.Add(Movimento(estoqueOutraLoja, 999, 999m, agora.AddDays(-1)));
             if (incluirPerda)
             {
@@ -163,7 +170,7 @@ public sealed class AnalyticsAgregacaoTests(PostgreSqlDatabaseFixture fixture, I
         resumo.MediaVendasDiaria.Should().Be(6.67m);
         resumo.AlertasEstoqueBaixo.Should().Be(0);
         output.WriteLine($"Dashboard: consultas={medidor.Consultas}, leituras={medidor.Leituras}");
-        medidor.Leituras.Should().BeLessThanOrEqualTo(12, "o volume lido deve depender dos agregados, não dos lotes/vendas");
+        medidor.Leituras.Should().BeLessThanOrEqualTo(14, "o volume lido deve depender dos agregados (pedidos e vendas somam no banco, #3792), não dos lotes/vendas");
     }
 
     [SkippableFact]

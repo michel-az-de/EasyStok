@@ -32,7 +32,7 @@ public sealed class AtualizarUsuarioAtualUseCase(
         {
             await trocaDeContato.ExigirSenhaAtualAsync(usuario, command.SenhaAtual);
             var empresaId = await trocaDeContato.ResolverEmpresaDoEventoAsync();
-            await trocaDeContato.SolicitarTrocaDeEmailAsync(usuario, command.Email, command.BaseUrl, empresaId);
+            await trocaDeContato.SolicitarTrocaDeEmailAsync(usuario, command.Email, empresaId);
         }
 
         if (!string.IsNullOrWhiteSpace(command.Nome))

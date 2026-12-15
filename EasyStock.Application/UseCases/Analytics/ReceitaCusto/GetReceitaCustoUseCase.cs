@@ -6,8 +6,8 @@ public class GetReceitaCustoUseCase(IAnalyticsRepository analyticsRepository)
     {
         UseCaseGuards.EnsureEmpresaId(cmd.EmpresaId);
 
-        var ate = DateTime.UtcNow; // janela em instantes UTC; o fuso (tz) só agrupa no repositório (#2561)
-        var de = ate.AddDays(-cmd.PeriodoDias);
+        // Janela em instantes UTC, a mesma dos KPIs (#3792); o fuso (tz) só agrupa no repositório (#2561).
+        var (de, ate) = HorarioBrasil.JanelaUltimosDiasUtc(cmd.PeriodoDias);
 
         return await analyticsRepository.GetReceitaCustoSerieAsync(cmd.EmpresaId, de, ate, cmd.LojaId, cmd.TimezoneOffsetMinutes);
     }

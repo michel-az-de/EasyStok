@@ -5,11 +5,15 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using DotNet.Testcontainers.Builders;
+using EasyStock.Api.Data;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Auth;
+using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Enums;
+using EasyStock.Domain.Enums.Notifications;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
@@ -291,6 +295,41 @@ public sealed class HierarquiaUsuariosHttpTests : IAsyncLifetime
     }
 
     // ── cenário ───────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>#3777: do pedido de troca ao botão do e-mail. O link leva o token no fragmento, e a API só o aceita no corpo.</summary>
+    [SkippableFact]
+    public async Task Link_da_troca_de_email_confirma_o_endereco_novo()
+    {
+        Skip.If(!_isAvailable, "Docker indisponível.");
+        var e = await SemearAsync();
+        var novo = $"nova-{Guid.NewGuid():N}@exemplo.test";
+        using var gestora = Cliente(e.EmpresaId, e.Gestora, NivelAcesso.Admin);
+        (await gestora.PatchAsJsonAsync("/api/auth/me", new { email = novo, senhaAtual = Senha })).EnsureSuccessStatusCode();
+
+        string payload;
+        using (var db = Banco())
+        {
+            using var _ = db.UseRowLevelSecurityBypass();
+            payload = await db.NotifEventos.IgnoreQueryFilters().AsNoTracking()
+                .Where(n => n.EmpresaId == e.EmpresaId && n.Tipo == TipoEventoNotificacao.ConfirmacaoEmail).Select(n => n.PayloadJson).SingleAsync();
+        }
+        using var json = JsonDocument.Parse(payload);
+        var corpo = await _factory!.Services.GetRequiredService<IRendererTemplate>().RenderizarAsync(
+            EmailTemplateLoader.LoadBody("confirmacao_email_email_v3"),
+            json.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value.ToString()), htmlEscape: true);
+        const string pagina = "https://app.exemplo.test/#/confirmar-email?t=";
+        var link = WebUtility.HtmlDecode(Regex.Match(corpo, "href=\"([^\"]*)\"").Groups[1].Value);
+        link.Should().StartWith(pagina, "é o endereço do botão no e-mail");
+        var token = Uri.UnescapeDataString(link[pagina.Length..]);
+
+        using var anonimo = _factory.CreateClient();
+        (await anonimo.PostAsJsonAsync($"/api/auth/confirmar-email?token={token}", new { })).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a query string não vale mais");
+        (await EmailAsync(e.Gestora)).Should().NotBe(novo);
+
+        (await anonimo.PostAsJsonAsync("/api/auth/confirmar-email", new { token })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await EmailAsync(e.Gestora)).Should().Be(novo);
+        (await anonimo.PostAsJsonAsync("/api/auth/confirmar-email", new { token })).StatusCode.Should().Be(HttpStatusCode.BadRequest, "o link vale uma vez");
+    }
 
     private sealed record Empresa2070(
         Guid EmpresaId, Guid Dona, Guid DonaConvidada, Guid Gestora, Guid AdmConvidada, Guid Operador, Guid Suporte,

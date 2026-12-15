@@ -521,13 +521,11 @@ public class AuthController(
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
     [HttpPost("confirmar-email")]
-    public async Task<IActionResult> ConfirmarEmail([FromQuery] string? token = null, [FromBody] ConfirmEmailCommand? corpo = null)
+    public async Task<IActionResult> ConfirmarEmail([FromBody] ConfirmEmailCommand command)
     {
+        // #3761, #3777: o token so entra pelo corpo; a query string cai no log de acesso e no do proxy.
         try
         {
-            // #3761: o token vai no corpo (a query string cai em log de acesso e de proxy); a query segue aceita
-            // porque os links de 24 h ja enviados ao usuario precisam continuar valendo.
-            var command = new ConfirmEmailCommand(!string.IsNullOrWhiteSpace(corpo?.Token) ? corpo.Token : token ?? string.Empty);
             var result = await confirmEmailUseCase.ExecuteAsync(command);
             return Ok(result);
         }

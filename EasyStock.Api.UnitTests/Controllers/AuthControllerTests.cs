@@ -535,28 +535,16 @@ public class AuthControllerTests
 
     private readonly IEmailConfirmationTokenRepository _tokensDeEmail = Substitute.For<IEmailConfirmationTokenRepository>();
 
-    // #3761 seguranca-4: o token de confirmar e-mail vem no corpo; a query segue valendo para os links ja enviados.
-    [Theory]
-    [InlineData("do-corpo", null, "do-corpo")]
-    [InlineData(null, "da-query", "da-query")]
-    [InlineData("do-corpo", "da-query", "do-corpo")]
-    [InlineData("", "da-query", "da-query")]
-    [InlineData("  ", "da-query", "da-query")]
-    public async Task ConfirmarEmailLeOTokenDoCorpoOuDaQueryString(string? corpo, string? query, string esperado)
-    {
-        var resposta = await _controller.ConfirmarEmail(query, corpo is null ? null : new ConfirmEmailCommand(corpo));
-
-        await _tokensDeEmail.Received(1).GetByTokenAsync(esperado);
-        resposta.Should().BeOfType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>("o repositório não achou o token: o fluxo chegou ao caso de uso");
-    }
-
+    // #3777: o token so entra pelo corpo; a query string cai no log de acesso e no do proxy.
     [Fact]
-    public async Task ConfirmarEmailSemTokenNenhumRespondeOErroQueJaExistia()
+    public async Task ConfirmarEmailLeOTokenSoDoCorpo()
     {
-        var resposta = await _controller.ConfirmarEmail(null, null);
+        var resposta = await _controller.ConfirmarEmail(new ConfirmEmailCommand("do-corpo"));
 
-        await _tokensDeEmail.Received(1).GetByTokenAsync(string.Empty);
-        resposta.Should().BeOfType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>();
+        await _tokensDeEmail.Received(1).GetByTokenAsync("do-corpo");
+        resposta.Should().BeOfType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>("o repositório não achou o token: o fluxo chegou ao caso de uso");
+        typeof(AuthController).GetMethod(nameof(AuthController.ConfirmarEmail))!.GetParameters()
+            .Should().ContainSingle().Which.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.FromBodyAttribute), false).Should().ContainSingle();
     }
 
     private void EstourarLimiteDeIp() =>
