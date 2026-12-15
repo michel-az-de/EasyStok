@@ -18,7 +18,7 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 [Collection("PostgreSqlTestCollection")]
 public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture fixture)
 {
-    private async Task<(EasyStockDbContext Db, AnalyticsRepository Repo, Guid EmpresaId)> PrepararAsync()
+    private async Task<(EasyStockDbContext Db, AnalyticsRepository Repo, Guid EmpresaId)> PrepararAsync(bool loteSemLoja = false)
     {
         var db = fixture.CreateDbContext();
         var repo = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)));
@@ -38,7 +38,7 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
         db.Produtos.Add(produto);
         var item = new ItemEstoque
         {
-            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produto.Id, LojaId = lojaId,
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produto.Id, LojaId = loteSemLoja ? null : lojaId,
             QuantidadeAtual = Quantidade.From(10), QuantidadeInicial = Quantidade.From(10),
             CustoUnitario = Dinheiro.FromDecimal(5m), PrecoVendaSugerido = Dinheiro.FromDecimal(10m),
             EntradaEm = agora, Status = StatusItemEstoque.Ok, CriadoEm = agora, AlteradoEm = agora
@@ -116,6 +116,17 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
         var (_, repo, empresaId) = await PrepararAsync();
         var kpis = await repo.GetDashboardKpisAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
         // custo unitario 5: reentrega conta UMA vez (5) + legado (5) = 10; a cancelada (5) fica fora. Margem (70-10)/70.
+        kpis.MargemBruta.Should().Be(85.7m);
+    }
+
+    // #3792: em 14/12/2026 os 127 lotes de produção estavam sem loja. Com uma loja só, o custo deles entra na margem dela.
+    [SkippableFact]
+    public async Task DashboardKpis_daLojaUnica_contaOCustoDoLoteSemLoja()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (db, repo, empresaId) = await PrepararAsync(loteSemLoja: true);
+        var lojaId = await db.Lojas.Where(l => l.EmpresaId == empresaId).Select(l => l.Id).SingleAsync();
+        var kpis = await repo.GetDashboardKpisAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1), lojaId);
         kpis.MargemBruta.Should().Be(85.7m);
     }
 

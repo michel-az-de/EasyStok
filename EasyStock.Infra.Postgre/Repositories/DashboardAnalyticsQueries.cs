@@ -174,7 +174,10 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
             .Where(NaoEstornadaNemDeVendaCancelada); // #3754
         if (lojaId.HasValue)
-            custoQuery = custoQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
+        {
+            var lotesDaLoja = dbContext.ItensEstoque.Where(i => i.EmpresaId == empresaId).DaLoja(dbContext, empresaId, lojaId);
+            custoQuery = custoQuery.Where(m => lotesDaLoja.Any(i => i.Id == m.ItemEstoqueId));
+        }
 
         var custoVendas = await custoQuery
             .Where(m => m.ItemEstoque != null)
@@ -187,11 +190,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             : null;
 
         // Pedidos
-        var pedidosQuery = dbContext.Pedidos.AsNoTracking()
+        var pedidosQuery = dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.CriadoEm <= ate
                 && p.Status != "cancelado" && p.Status != "rascunho"); // #3758: so pedido que vale (como Clientes ativos)
-        if (lojaId.HasValue)
-            pedidosQuery = pedidosQuery.Where(p => p.LojaId == lojaId.Value);
 
         var pedidosData = await pedidosQuery.Select(p => new { p.Status }).ToListAsync();
         var pedidosTotal = pedidosData.Count;

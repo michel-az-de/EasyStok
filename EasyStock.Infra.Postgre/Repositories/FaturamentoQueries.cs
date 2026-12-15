@@ -23,7 +23,7 @@ internal sealed class LancamentoFaturado
 internal static class FaturamentoQueries
 {
     private static IQueryable<LancamentoFaturado> PedidosEntregues(EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId) =>
-        db.Pedidos.AsNoTracking()
+        db.Pedidos.AsNoTracking().DaLoja(db, empresaId, lojaId)
             .Where(p => p.EmpresaId == empresaId
                 && p.Status == "entregue" // #3758: entregue e cancelado depois mantem EntreguEm
                 && p.EntreguEm >= iniUtc && p.EntreguEm < fimUtc)
@@ -34,15 +34,14 @@ internal static class FaturamentoQueries
                 Valor = (decimal)p.Total,
                 Itens = p.Itens.Where(i => !(i.CardapioItemId == null && i.ProdutoId == null && i.LinhaSnapshot == null
                     && i.Nome.StartsWith(PedidoItem.PrefixoDoFrete))).Sum(i => i.Quantidade)
-            })
-            .DaLoja(db, empresaId, lojaId);
+            });
 
     private static IQueryable<LancamentoFaturado> VendasAvulsas(EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId)
     {
         // O estorno do Web marca so a saida; a venda segue sem CanceladaEm. Vale o que nao voltou, como no caixa.
         var estornadas = db.MovimentacoesEstoque.Where(m => m.EmpresaId == empresaId && m.Tipo == TipoMovimentacaoEstoque.Saida
             && m.Natureza == NaturezaMovimentacaoEstoque.Venda && m.EstornadaEm != null);
-        return (from v in db.Vendas.AsNoTracking()
+        return (from v in db.Vendas.AsNoTracking().DaLoja(db, empresaId, lojaId)
                 where v.EmpresaId == empresaId
                     && v.Natureza == NaturezaMovimentacaoEstoque.Venda && v.CanceladaEm == null // #2844, #3754
                     && v.DataVenda >= iniUtc && v.DataVenda < fimUtc
@@ -55,16 +54,18 @@ internal static class FaturamentoQueries
                     Valor = (decimal)v.ValorTotal - estornadas.Where(m => m.VendaId == v.Id).Sum(m => (decimal?)m.ValorTotal ?? 0m),
                     Itens = v.ItensVenda.Sum(i => (decimal)i.Quantidade) - estornadas.Where(m => m.VendaId == v.Id).Sum(m => (decimal)m.Quantidade)
                 })
-            .Where(l => l.Valor > 0)
-            .DaLoja(db, empresaId, lojaId);
+            .Where(l => l.Valor > 0);
     }
 
-    /// <summary>Pedido do site e do aparelho nasce sem loja: numa empresa de uma loja só, ele conta nela.</summary>
-    private static IQueryable<LancamentoFaturado> DaLoja(this IQueryable<LancamentoFaturado> lancamentos, EasyStockDbContext db, Guid empresaId, Guid? lojaId) =>
+    /// <summary>
+    /// Filtro de loja do faturamento e do que aparece ao lado dele (pedidos, pix e custo). Pedido do site e do aparelho nasce sem
+    /// loja: numa empresa de uma loja só, ele conta nela.
+    /// </summary>
+    public static IQueryable<T> DaLoja<T>(this IQueryable<T> registros, EasyStockDbContext db, Guid empresaId, Guid? lojaId) where T : class =>
         lojaId is null
-            ? lancamentos
-            : lancamentos.Where(l => l.LojaId == lojaId
-                || (l.LojaId == null && !db.Lojas.Any(o => o.EmpresaId == empresaId && o.Ativa && o.Id != lojaId)));
+            ? registros
+            : registros.Where(r => EF.Property<Guid?>(r, "LojaId") == lojaId
+                || (EF.Property<Guid?>(r, "LojaId") == null && !db.Lojas.Any(o => o.EmpresaId == empresaId && o.Ativa && o.Id != lojaId)));
 
     /// <summary>O faturamento da janela, somado no banco por loja.</summary>
     public static async Task<IReadOnlyList<FaturamentoLoja>> FaturamentoAsync(

@@ -94,7 +94,7 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
             await repo.GetReceitaPorPeriodoAsync(empresaId, 12, lojaId));
     }
 
-    private static DateTime Hoje => HorarioBrasil.JanelaDiaUtc().IniUtc.AddMinutes(1);
+    private static DateTime Hoje => HorarioBrasil.JanelaDiaUtc().IniUtc;
     private static DateTime FimDeOntem => HorarioBrasil.JanelaDiaUtc().IniUtc.AddMinutes(-30); // 23h30 de Brasilia, ja "hoje" em UTC
 
     [SkippableFact]
@@ -161,10 +161,13 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
             c.Venda(30m, Hoje, lojaId: lojaId);
             c.Pedido(500m, Hoje);
             c.Venda(300m, Hoje);
+            c.Pedido(15m, Hoje, "pronto");
         }, lojaId: lojaId, outraLojaAtiva: true);
 
         using var _ = new AssertionScope();
         r.Dia.FaturamentoHoje.Should().Be(80m);
+        r.Dia.PedidosPendentes.Should().Be(0);
+        r.Kpis.Pedidos.Should().Be(1);
         r.Kpis.Receita.Should().Be(80m);
         r.Loja.Should().Be(80m); // a comparacao de lojas
         r.Resumo.ReceitaEstimadaPeriodo.Should().Be(80m);
@@ -180,14 +183,17 @@ public sealed class FaturamentoFonteUnicaTests(PostgreSqlDatabaseFixture fixture
 
         var r = await LerAsync(c =>
         {
-            c.Pedido(50m, Hoje);
+            c.Pedido(50m, Hoje).Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), Metodo = "pix", Valor = 50m, PagoEm = Hoje });
             c.Venda(30m, Hoje);
             c.Pedido(20m, Hoje, lojaId: lojaId);
+            c.Pedido(15m, Hoje, "pronto");
         }, lojaId: lojaId, outraLojaAtiva: false); // a loja desativada nao conta como segunda loja
 
         using var _ = new AssertionScope();
         r.Dia.FaturamentoHoje.Should().Be(100m);
+        (r.Dia.PedidosEntreguesHoje, r.Dia.PedidosPendentes, r.Dia.ValorPedidosPendentes, r.Dia.ValorPixHoje).Should().Be((2, 1, 15m, 50m));
         r.Kpis.Receita.Should().Be(100m);
+        (r.Kpis.Pedidos, r.Kpis.PedidosEntregues, r.Kpis.PedidosPendentes).Should().Be((3, 2, 1));
         r.Loja.Should().Be(100m);
         r.Resumo.ReceitaEstimadaPeriodo.Should().Be(100m);
         r.Serie.Should().Be(100m);

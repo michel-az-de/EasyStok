@@ -73,9 +73,8 @@ namespace EasyStock.Infra.Postgre.Repositories
             var ticketMedioHoje = faturadoHoje.TicketMedio();
 
             // Pendentes (qualquer status pre-entrega)
-            var pendentes = await dbContext.Pedidos.AsNoTracking()
+            var pendentes = await dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
                 .Where(p => p.EmpresaId == empresaId
-                         && (lojaId == null || p.LojaId == lojaId)
                          && p.Status != "entregue" && p.Status != "cancelado" && p.Status != "rascunho")
                 .Select(p => p.Total)
                 .ToListAsync();
@@ -84,10 +83,8 @@ namespace EasyStock.Infra.Postgre.Repositories
 
             // Pix é uma métrica do dia civil, inclusive antes da abertura do caixa.
             // Contagem e soma ficam no PostgreSQL, sem materializar cada recebimento.
-            var pixHoje = await dbContext.Pedidos.AsNoTracking()
-                .Where(p => p.EmpresaId == empresaId
-                         && p.Status != "cancelado"
-                         && (lojaId == null || p.LojaId == lojaId))
+            var pixHoje = await dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
+                .Where(p => p.EmpresaId == empresaId && p.Status != "cancelado")
                 .SelectMany(p => p.Pagamentos)
                 .Where(pp => pp.Metodo == "pix" && pp.PagoEm >= hojeIni && pp.PagoEm < hojeFim)
                 .GroupBy(pp => 1)
