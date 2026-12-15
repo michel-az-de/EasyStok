@@ -38,6 +38,7 @@ public class GravacaoDePedidoInventariadaIlTests
         "EasyStock.Application.Services.Pedidos.CalculadoraInicioPrevistoPedido",
         "EasyStock.Application.Services.Pedidos.CanhotoClienteDoApp",
         "EasyStock.Application.UseCases.Atendimento.Entregas.CancelarCorridaDoPedidoUseCase",
+        "EasyStock.Application.UseCases.Atendimento.Entregas.ReconciliarCorridaDePedidoCanceladoUseCase",
         "EasyStock.Application.Services.Pedidos.EnderecoEntregaPedido",
         "EasyStock.Application.Services.Pedidos.NumeradorPedidoDoDia",
         "EasyStock.Application.Services.Pedidos.QuitacaoPedido",

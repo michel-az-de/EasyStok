@@ -246,7 +246,6 @@ public class ValidadorSessaoUsuarioTests
 
         public Task RemoveAsync(IEnumerable<string> keys) => throw new NotSupportedException();
         public Task<bool> ExistsAsync(string key) => throw new NotSupportedException();
-        public Task<long> IncrementAsync(string key, long value = 1) => throw new NotSupportedException();
-        public Task SetExpiryAsync(string key, TimeSpan ttl) => throw new NotSupportedException();
+        public Task<long> IncrementAsync(string key, TimeSpan janela) => throw new NotSupportedException();
     }
 }

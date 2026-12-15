@@ -613,7 +613,7 @@ public sealed class ValidarOtpControllerTests : IAsyncLifetime
             {
                 Items = new[] { new { CardapioItemId = Guid.NewGuid(), Qtd = 1 } },
                 JanelaId = Guid.NewGuid(),
-                DataEntrega = "2026-12-30",
+                DataEntrega = DateTime.UtcNow.AddDays(7).ToString("yyyy-MM-dd"),
                 Cep = "01001000",
             }),
         };

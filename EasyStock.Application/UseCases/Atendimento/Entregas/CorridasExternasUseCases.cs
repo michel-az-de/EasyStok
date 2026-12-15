@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output.Integration.Logistica;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Domain.Sales;
 
 namespace EasyStock.Application.UseCases.Atendimento.Entregas;
 
@@ -15,7 +16,7 @@ public sealed record CorridaExternaResult(
     Guid RegistradoPorUsuarioId, DateTime RegistradoEm, Guid? CorrigidoPorUsuarioId, DateTime? CorrigidoEm,
     StatusCorrida? Status = null, VeiculoCorrida? Veiculo = null, int? CustoCotadoCentavos = null, string? LinkRastreio = null,
     string? MotoristaTelefone = null, string? MotoristaPlaca = null, bool Ativa = false, bool PodeCancelar = false,
-    int GorjetaCentavos = 0, DateTime? CancelaSemCustoAte = null, bool ConferirNoProvedor = false)
+    int GorjetaCentavos = 0, DateTime? CancelaSemCustoAte = null, bool ConferirNoProvedor = false, int PedidosCancelados = 0)
 {
     internal static CorridaExternaResult De(CorridaExterna c, DateTime? agora = null) => new(
         c.Id, c.ViagemId, c.Provedor, c.Origem, c.CustoCentavos, c.Motorista,
@@ -67,13 +68,20 @@ public sealed class CorrigirCorridaExternaUseCase(
     }
 }
 
-public sealed class ListarCorridasDaViagemUseCase(IViagemRepository viagens, ICorridaExternaRepository corridas, TimeProvider relogio)
+public sealed class ListarCorridasDaViagemUseCase(
+    IViagemRepository viagens, ICorridaExternaRepository corridas, IPedidoRepository pedidos, TimeProvider relogio)
 {
     public async Task<IReadOnlyList<CorridaExternaResult>> ExecuteAsync(Guid empresaId, Guid viagemId, CancellationToken ct = default)
     {
-        _ = await viagens.ObterAsync(empresaId, viagemId, ct) ?? throw new ViagemNaoEncontradaException(viagemId);
+        var viagem = await viagens.ObterAsync(empresaId, viagemId, ct) ?? throw new ViagemNaoEncontradaException(viagemId);
         var agora = relogio.GetUtcNow().UtcDateTime;
-        return (await corridas.ListarDaViagemAsync(empresaId, viagemId, ct)).Select(c => CorridaExternaResult.De(c, agora)).ToList();
+        var lista = await corridas.ListarDaViagemAsync(empresaId, viagemId, ct);
+        // #3789: a parada fica na viagem enquanto a corrida está ativa; a tela avisa quantos pedidos dela já foram cancelados.
+        var cancelados = lista.Any(c => c.Ativa)
+            ? (await pedidos.ListarPorIdsAsync(empresaId, viagem.Paradas.Select(p => p.PedidoId).ToList(), ct))
+                .Count(p => p.StatusEnum == StatusPedido.Cancelado)
+            : 0;
+        return lista.Select(c => CorridaExternaResult.De(c, agora) with { PedidosCancelados = c.Ativa ? cancelados : 0 }).ToList();
     }
 }
 

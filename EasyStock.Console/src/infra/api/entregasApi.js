@@ -44,7 +44,9 @@ export const conexaoDespacho = () => chamarApi('/api/atendimento/corridas/conexa
 export const cotarCorrida = (id, veiculo) => chamarApi(`${V}/${id}/corridas/cotacao`, { metodo: 'POST', corpo: { veiculo } })
 export const chamarCorrida = (id, corpo) => chamarApi(`${V}/${id}/corridas/chamar`, { metodo: 'POST', corpo })
 export const atualizarCorrida = (id, corridaId) => chamarApi(`${V}/${id}/corridas/${corridaId}`)
-export const cancelarCorrida = (id, corridaId) => chamarApi(`${V}/${id}/corridas/${corridaId}/cancelar`, { metodo: 'POST' })
+// #3789: o servidor consulta, cancela e consulta de novo na Lalamove, com 15 s em cada chamada.
+export const cancelarCorrida = (id, corridaId) =>
+  chamarApi(`${V}/${id}/corridas/${corridaId}/cancelar`, { metodo: 'POST', prazoMs: 50000 })
 // #2168: a corrida que a Lalamove não confirmou só sai com a atendente dizendo que conferiu o painel.
 export const liberarCorrida = (id, corridaId) => chamarApi(`${V}/${id}/corridas/${corridaId}/liberar`, { metodo: 'POST' })
 export const gorjetaCorrida = (id, corridaId, centavos) =>

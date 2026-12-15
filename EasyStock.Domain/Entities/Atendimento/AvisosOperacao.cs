@@ -101,6 +101,7 @@ public static class CodigosAviso
     public const string ReclamacaoCliente = "reclamacao_cliente";
     public const string SuspeitaAtendimento = "suspeita_atendimento";
     public const string CadastroComProblema = "cadastro_com_problema";
+    public const string CorridaDePedidoCancelado = "corrida_de_pedido_cancelado";
     public const string EquipeAtencao = "equipe_atencao";
     public const string EquipePedido = "equipe_pedido";
     public const string EquipePagamento = "equipe_pagamento";

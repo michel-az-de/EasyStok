@@ -81,13 +81,14 @@ await confere('prazo: chamada com prazoMs usa o prazo próprio e as rotas de IA 
   assert.equal(prazoDaChamada({ metodo: 'POST', prazoMs: 120000 }), 120000)
   assert.equal(prazoDaChamada({ metodo: 'POST' }), 30000)
   const { sugerirAssociacoes, dicaDoPrato } = await import('../src/infra/api/acervoApi.js')
-  for (const chamar of [() => sugerirAssociacoes(), () => dicaDoPrato('i1')]) {
+  const { cancelarCorrida } = await import('../src/infra/api/entregasApi.js') // #3789: até três chamadas de 15 s à Lalamove
+  for (const chamar of [() => sugerirAssociacoes(), () => dicaDoPrato('i1'), () => cancelarCorrida('v1', 'c1')]) {
     const pedidos = []
     const original = AbortSignal.timeout
     AbortSignal.timeout = (ms) => { pedidos.push(ms); return original.call(AbortSignal, ms) }
     globalThis.fetch = async () => new Response(JSON.stringify({ data: {} }))
     try { await chamar() } finally { AbortSignal.timeout = original }
-    assert.ok(pedidos.length === 1 && pedidos[0] > 30000, `prazo ${pedidos}`)
+    assert.ok(pedidos.length === 1 && pedidos[0] > 45000, `prazo ${pedidos}`)
   }
 })
 

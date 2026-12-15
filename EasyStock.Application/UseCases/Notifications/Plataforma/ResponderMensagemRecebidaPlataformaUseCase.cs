@@ -28,8 +28,7 @@ public sealed class ResponderMensagemRecebidaPlataformaUseCase(
 
         // Hash do número: o telefone nunca vira chave de cache nem entra no log.
         var chave = "plataforma:autoresposta:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(mensagem.De)));
-        if (await cache.IncrementAsync(chave) != 1) return;
-        await cache.SetExpiryAsync(chave, Janela);
+        if (await cache.IncrementAsync(chave, Janela) != 1) return;
 
         var r = await cliente.EnviarTextoPlataformaAsync(mensagem.De, TextoResposta, ct);
         if (r.Desfecho != DesfechoEnvio.Enviado)
