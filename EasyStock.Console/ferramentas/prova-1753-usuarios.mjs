@@ -34,10 +34,10 @@ const escritas = () => api.chamadas.filter((c) => c.metodo !== 'GET').map(({ met
 
 const {
   ACOES_DA_LINHA, AVISO_DE_VERSAO_ANTIGA, CONTROLES_DA_LINHA, acoesDoUsuario, agruparPorDia, condensarAuditoria, confirmacaoDaMarcaDeDona,
-  controlesDaPessoa, podeGerarCodigo, ehRotaDeConvite, ehSuporteDaSessao, erroDoConvite, erroDoMotivo, estadoDoConvite, falhaDoConvite, fraseDeFalha,
+  controlesDaPessoa, podeGerarCodigo, ehRotaDoLink, ehSuporteDaSessao, erroDoConvite, erroDoMotivo, estadoDoConvite, falhaDoConvite, fraseDeFalha,
   fraseDeRetorno, instanteDaApi, juntarPaginas, linhaDeAuditoria, listaDeVersaoAntiga, mensagemDaFalha, MENSAGEM_DO_CODIGO, opcoesDePessoas,
   opcoesDoPerfilDaPessoa, ordenarPerfis, perfisAtribuiveis, podeConvidarComoDona, regrasDaSenha, resumoDoPerfil, senhaValida,
-  SAIDAS_DO_CONVITE, situacaoDoUsuario, tokenDoConvite, DICA_DO_EMAIL_DO_CONVITE,
+  SAIDAS_DO_CONVITE, situacaoDoUsuario, tokenDoLink, DICA_DO_EMAIL_DO_CONVITE,
 } = await import('../src/dominio/usuarios.js')
 
 let passaram = 0
@@ -610,12 +610,15 @@ conferir('a senha segue a mesma política da API', () => {
   assert.equal(senhaValida('Casa-da-Baba1'), true)
 })
 
-conferir('o token do convite vem do fragmento e a rota é reconhecida sem ele', () => {
-  assert.equal(tokenDoConvite('#/convite?t=abc.DEF-1'), 'abc.DEF-1')
-  assert.equal(tokenDoConvite('#/convite'), null)
-  assert.equal(tokenDoConvite('#/m/configuracoes/usuarios'), null)
-  assert.equal(ehRotaDeConvite('#/convite'), true)
-  assert.equal(ehRotaDeConvite('#/convites'), false)
+conferir('o token do link vem do fragmento e a rota é reconhecida sem ele', () => {
+  assert.equal(tokenDoLink('#/convite?t=abc.DEF-1', 'convite'), 'abc.DEF-1')
+  assert.equal(tokenDoLink('#/convite', 'convite'), null)
+  assert.equal(tokenDoLink('#/m/configuracoes/usuarios', 'convite'), null)
+  assert.equal(tokenDoLink('#/convite?t=abc', 'confirmar-email'), null)
+  assert.equal(tokenDoLink('#/confirmar-email?t=%20abc%20', 'confirmar-email'), 'abc')
+  assert.equal(ehRotaDoLink('#/convite', 'convite'), true)
+  assert.equal(ehRotaDoLink('#/convites', 'convite'), false)
+  assert.equal(ehRotaDoLink(null, 'convite'), false)
 })
 
 conferir('data da API sem fuso é lida como UTC', () => {

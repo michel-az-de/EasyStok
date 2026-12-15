@@ -78,7 +78,7 @@ public sealed class TrocaDeContatoService(
     /// enfileira a confirmação para o endereço NOVO e o aviso, com o endereço novo mascarado, para o ANTIGO.
     /// </summary>
     public async Task SolicitarTrocaDeEmailAsync(
-        Usuario usuario, string novoEmail, string? baseUrl, Guid empresaId, CancellationToken ct = default)
+        Usuario usuario, string novoEmail, Guid empresaId, CancellationToken ct = default)
     {
         EmailValidator.EnsureValidDeUsuario(novoEmail);
         var novo = novoEmail.Trim();
@@ -87,23 +87,25 @@ public sealed class TrocaDeContatoService(
         if (existente is not null && existente.Id != usuario.Id)
             throw new UseCaseValidationException("Email ja cadastrado.");
 
+        // Sem link ninguém confirma: recusa antes de gravar, como no convite.
+        var token = Guid.NewGuid().ToString();
+        var link = LinkConfirmacaoEmail.Montar(configuration, token);
+        if (link is null)
+        {
+            logger.LogError(
+                "Troca de e-mail sem base de link: configure {Chave} ou uma origem em Auth:TrustedLinkOrigins.", LinkConfirmacaoEmail.Chave);
+            throw new UseCaseValidationException(
+                "CONFIRMACAO_SEM_LINK", $"Não há link seguro para confirmar o e-mail: configure {LinkConfirmacaoEmail.Chave}.");
+        }
+
         var emailAntigo = usuario.Email;
         usuario.SolicitarTrocaDeEmail(novo);
         await usuarios.UpdateAsync(usuario);
 
         // Um novo pedido invalida o link anterior.
         await tokens.DeleteAllByUsuarioIdAsync(usuario.Id);
-        var token = Guid.NewGuid().ToString();
         await tokens.AddAsync(EmailConfirmationToken.Criar(
             usuario.Id, TokenHashHelper.ComputeSha256Hash(token), usuarioAtual.Ip, usuarioAtual.UserAgent));
-
-        // Nunca confiar no BaseUrl do corpo: só compõe o link quando o host está na allowlist (#765); sem ele, token puro.
-        var baseConfiavel = LinkBaseUrlResolver.ResolveTrusted(baseUrl, configuration);
-        if (!string.IsNullOrEmpty(baseUrl) && baseConfiavel is null)
-            logger.LogWarning("BaseUrl da confirmacao de e-mail ignorado por nao estar na allowlist de origens confiaveis.");
-        var link = baseConfiavel is not null
-            ? $"{baseConfiavel}/auth/confirmar-email?token={Uri.EscapeDataString(token)}"
-            : token;
 
         await notificador.EnfileirarEventoAsync(
             TipoEventoNotificacao.ConfirmacaoEmail, empresaId,

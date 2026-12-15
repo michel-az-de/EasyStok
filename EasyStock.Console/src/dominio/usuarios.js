@@ -219,14 +219,27 @@ export const SAIDAS_DO_CONVITE = {
   },
 }
 
-// O token do convite chega no fragmento (`#/convite?t=...`), fora do log de acesso do servidor.
-export function tokenDoConvite(hash) {
-  const achado = /^#\/convite\?(.*)$/.exec(hash ?? '')
-  if (!achado) return null
-  const token = new URLSearchParams(achado[1]).get('t')
-  return token && token.trim() ? token.trim() : null
+// #3777: o que a página de confirmar o e-mail novo diz em cada fase. Um botão só em todas.
+export const FASES_DA_CONFIRMACAO = {
+  pedindo: {
+    titulo: 'Confirme o e-mail novo', botao: 'Confirmar e-mail',
+    texto: 'Depois de confirmar, você entra com o e-mail que recebeu este link. A senha continua a mesma.',
+  },
+  pronto: { titulo: 'E-mail confirmado', botao: 'Entrar', texto: 'Agora é só entrar com o e-mail novo e a senha de sempre.' },
+  invalido: {
+    titulo: 'Este link já não vale', botao: 'Entrar',
+    texto: 'Ele vale por 24 horas e uma vez só. Se você já confirmou, é só entrar. Se não, peça a troca de e-mail de novo.',
+  },
+  semToken: { titulo: 'Abra o link do e-mail de novo', botao: 'Entrar', texto: 'Use o botão do e-mail que você recebeu.' },
+  limitado: { titulo: 'Muitas tentativas seguidas', botao: 'Entrar', texto: 'Espere uns minutos e abra o link do e-mail de novo.' },
 }
-export const ehRotaDeConvite = (hash) => /^#\/convite(\?|$)/.test(hash ?? '')
+
+// O token de um link de e-mail chega no fragmento (`#/convite?t=...`), fora do log de acesso do servidor.
+export const ehRotaDoLink = (hash, rota) => (hash ?? '').split('?')[0] === `#/${rota}`
+export function tokenDoLink(hash, rota) {
+  if (!ehRotaDoLink(hash, rota)) return null
+  return new URLSearchParams(hash.split('?')[1]).get('t')?.trim() || null
+}
 
 // #2070: o convite também se aceita entrando com a conta Google do e-mail convidado (o caso de uso fica em
 // `aplicacao/convite`). A API ainda não confere se a conta que entrou é a do convite: quem tiver conta entra. Antes de

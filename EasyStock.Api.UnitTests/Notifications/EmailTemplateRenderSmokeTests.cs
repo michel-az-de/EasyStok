@@ -30,7 +30,7 @@ public class EmailTemplateRenderSmokeTests
         "convite_csat_email_v2",
         // Relatorios / auth
         "relatorio_pronto_email_v2", "relatorio_falhou_email_v2",
-        "reset_senha_email_v2", "confirmacao_email_email_v2",
+        "reset_senha_email_v2", "confirmacao_email_email_v3",
         // Catalogo de plataforma (N13)
         "convite_acesso_email_v3", "contato_alterado_email_v1", "incidente_sistema_email_v1", "prazo_estourado_email_v2", "resumo_diario_email_v1",
         // Contas a pagar e a receber (#2074)
@@ -54,6 +54,20 @@ public class EmailTemplateRenderSmokeTests
         var render = await renderer.RenderizarAsync(body, VariaveisRepresentativas(), htmlEscape: true);
 
         render.Should().NotBeNullOrWhiteSpace($"o corpo renderizado de {codigo} nao pode sair vazio");
+    }
+
+    /// <summary>#3777: com as variáveis que a troca de e-mail manda, o botão leva ao link. Antes saía sem endereço.</summary>
+    [Fact]
+    public async Task Confirmacao_de_email_leva_o_link_no_botao()
+    {
+        const string link = "https://app.exemplo.test/#/confirmar-email?t=abc";
+        var modelo = NotificacoesGlobaisSeed.BuildDefaultTemplates().Single(t => t.Codigo == "confirmacao_email_email_v1");
+        modelo.Versao.Should().BeGreaterThan(2, "o seed só troca o modelo já gravado quando a versão sobe");
+        var corpo = await new ScribanRenderer(NullLogger<ScribanRenderer>.Instance).RenderizarAsync(
+            modelo.CorpoTemplate,
+            new Dictionary<string, object?> { ["nome"] = "Ana", ["link_confirmacao"] = link, ["expira_em_horas"] = 24 }, htmlEscape: true);
+
+        corpo.Should().Contain($"href=\"{link}\"").And.Contain("expira em 24 horas");
     }
 
     // Superset das variaveis usadas pelos templates. Variavel ausente vira "" no Scriban (nao
