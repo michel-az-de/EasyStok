@@ -12,10 +12,9 @@ public class GetDashboardFullUseCase(
 
         var stopwatch = Stopwatch.StartNew();
 
-        var now = DateTime.UtcNow; // janela em instantes UTC; o fuso (tz) só agrupa no repositório (#2561)
-        var ate = now;
-        var de = ate.AddDays(-cmd.PeriodoDias);
-        var dePrev = de.AddDays(-cmd.PeriodoDias);
+        // #3792: dias civis de Brasilia, hoje incluido, como no resumo do dia; compara com os mesmos dias, ate a mesma hora, do periodo anterior.
+        var (de, ate) = HorarioBrasil.JanelaUltimosDiasUtc(cmd.PeriodoDias);
+        var (dePrev, atePrev) = (de.AddDays(-cmd.PeriodoDias), ate.AddDays(-cmd.PeriodoDias));
 
         // BUG 1 (diag): cliente reportou que periodo=365 zera Receita/Pedidos/Lotes/
         // ClientesAtivos enquanto periodo=30 retorna valores. Log inclui janela e
@@ -28,7 +27,7 @@ public class GetDashboardFullUseCase(
         // DbContext scoped não é thread-safe. Queries executadas sequencialmente.
         // A maioria responde do cache Redis (5min TTL) então o custo total fica baixo.
         var kpis = await analyticsRepository.GetDashboardKpisAsync(cmd.EmpresaId, de, ate, cmd.LojaId);
-        var kpisPrev = await analyticsRepository.GetDashboardKpisAsync(cmd.EmpresaId, dePrev, de, cmd.LojaId);
+        var kpisPrev = await analyticsRepository.GetDashboardKpisAsync(cmd.EmpresaId, dePrev, atePrev, cmd.LojaId);
 
         // BUG 1 (diag): se algum KPI principal vier zerado em periodo > 90 dias
         // (zona suspeita), logamos como Warning pra subir o sinal no observability.

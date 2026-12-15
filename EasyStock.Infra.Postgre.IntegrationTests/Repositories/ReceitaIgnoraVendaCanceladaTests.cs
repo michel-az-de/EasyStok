@@ -5,6 +5,8 @@ using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories;
 using FluentAssertions;
+using FluentAssertions.Execution;
+using Microsoft.EntityFrameworkCore;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 
@@ -16,7 +18,7 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 [Collection("PostgreSqlTestCollection")]
 public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture fixture)
 {
-    private async Task<(EasyStockDbContext Db, AnalyticsRepository Repo, Guid EmpresaId)> PrepararAsync()
+    private async Task<(EasyStockDbContext Db, AnalyticsRepository Repo, Guid EmpresaId)> PrepararAsync(bool loteSemLoja = false)
     {
         var db = fixture.CreateDbContext();
         var repo = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)));
@@ -36,7 +38,7 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
         db.Produtos.Add(produto);
         var item = new ItemEstoque
         {
-            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produto.Id, LojaId = lojaId,
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produto.Id, LojaId = loteSemLoja ? null : lojaId,
             QuantidadeAtual = Quantidade.From(10), QuantidadeInicial = Quantidade.From(10),
             CustoUnitario = Dinheiro.FromDecimal(5m), PrecoVendaSugerido = Dinheiro.FromDecimal(10m),
             EntradaEm = agora, Status = StatusItemEstoque.Ok, CriadoEm = agora, AlteradoEm = agora
@@ -117,6 +119,17 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
         kpis.MargemBruta.Should().Be(85.7m);
     }
 
+    // #3792: em 14/12/2026 os 127 lotes de produção estavam sem loja. Com uma loja só, o custo deles entra na margem dela.
+    [SkippableFact]
+    public async Task DashboardKpis_daLojaUnica_contaOCustoDoLoteSemLoja()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (db, repo, empresaId) = await PrepararAsync(loteSemLoja: true);
+        var lojaId = await db.Lojas.Where(l => l.EmpresaId == empresaId).Select(l => l.Id).SingleAsync();
+        var kpis = await repo.GetDashboardKpisAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1), lojaId);
+        kpis.MargemBruta.Should().Be(85.7m);
+    }
+
     [SkippableFact]
     public async Task ReceitaCustoSerie_naoContaVendaCancelada()
     {
@@ -124,6 +137,18 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
         var (_, repo, empresaId) = await PrepararAsync();
         var serie = await repo.GetReceitaCustoSerieAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
         serie.Sum(d => d.Receita).Should().Be(70m);
+    }
+
+    // #3792: o grafico receita x custo segue a regra do KPI de margem; com uma loja so, o lote sem loja conta nela.
+    [SkippableFact]
+    public async Task ReceitaCustoSerie_daLojaUnica_contaOCustoDoLoteSemLoja()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (db, repo, empresaId) = await PrepararAsync(loteSemLoja: true);
+        var lojaId = await db.Lojas.Where(l => l.EmpresaId == empresaId).Select(l => l.Id).SingleAsync();
+        var serie = await repo.GetReceitaCustoSerieAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1), lojaId);
+        serie.Sum(d => d.Receita).Should().Be(70m);
+        serie.Sum(d => d.Custo).Should().Be(7m);
     }
 
     [SkippableFact]
@@ -149,5 +174,31 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         var (_, repo, empresaId) = await PrepararAsync();
         (await repo.GetComparacaoLojasAsync(empresaId, 30)).Single().ReceitaPeriodo.Should().Be(70m);
+    }
+
+    /// <summary>#3792: o estorno do Web marca só a saída (<c>EstornadaEm</c>); a venda segue sem <c>CanceladaEm</c>. O faturamento perde o que voltou.</summary>
+    [SkippableTheory]
+    [InlineData(10, 60, 1, 0)] // toda a venda de 10: ela sai da conta
+    [InlineData(4, 66, 2, 1)]  // parte dela: um dos dois itens voltou
+    public async Task Faturamento_abate_a_saida_estornada_da_venda_avulsa(decimal estornado, decimal esperado, int vendas, int itens)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (db, repo, empresaId) = await PrepararAsync();
+        var saida = await db.MovimentacoesEstoque.SingleAsync(m => m.EmpresaId == empresaId && m.Venda!.Observacoes != null);
+        (saida.ValorTotal, saida.EstornadaEm) = (Dinheiro.FromDecimal(estornado), DateTime.UtcNow);
+        db.ItensVenda.Add(new ItemVenda
+        {
+            Id = Guid.NewGuid(), VendaId = saida.VendaId!.Value, ItemEstoqueId = saida.ItemEstoqueId, ProdutoId = saida.ProdutoId,
+            Quantidade = Quantidade.From(2), PrecoUnitario = Dinheiro.FromDecimal(5m), PrecoTotal = Dinheiro.FromDecimal(10m), CriadoEm = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        using var _ = new AssertionScope();
+        (await repo.GetResumoDiaAsync(empresaId)).FaturamentoHoje.Should().Be(esperado);
+        (await repo.GetDashboardKpisAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow)).Receita.Should().Be(esperado);
+        (await repo.GetDashboardResumoAsync(empresaId, 30)).ReceitaEstimadaPeriodo.Should().Be(esperado);
+        (await repo.GetReceitaCustoSerieAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow)).Sum(d => d.Receita).Should().Be(esperado);
+        var mes = (await repo.GetReceitaPorPeriodoAsync(empresaId, 12)).Single();
+        (mes.ReceitaBruta, mes.TotalVendas, mes.TotalItensVendidos).Should().Be((esperado, vendas, (decimal)itens));
     }
 }
