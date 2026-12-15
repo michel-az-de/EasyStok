@@ -31,5 +31,6 @@ public class RemocaoCobrancaPixRegistroTests
         using var escopo = provider.CreateScope();
 
         escopo.ServiceProvider.GetRequiredService<RemocaoCobrancaPix>().Should().NotBeNull();
+        escopo.ServiceProvider.GetRequiredService<Lazy<RemocaoCobrancaPix>>().Value.Should().NotBeNull(); // #3783: a entrega do pedido
     }
 }

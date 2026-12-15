@@ -27,8 +27,8 @@ namespace EasyStock.Application.UseCases.Storefront.Auth;
 ///
 /// <para>
 /// <strong>Fingerprint de sessão</strong>: SHA-256(UA + Accept-Language) gravado
-/// em <see cref="ClienteSession.Fingerprint"/>. Middleware valida a cada request
-/// autenticado — divergência força re-login (heurística anti-hijacking).
+/// em <see cref="ClienteSession.Fingerprint"/>. Só registro: nenhuma checagem o compara
+/// depois do login (decisão da #3773).
 /// </para>
 ///
 /// <para>

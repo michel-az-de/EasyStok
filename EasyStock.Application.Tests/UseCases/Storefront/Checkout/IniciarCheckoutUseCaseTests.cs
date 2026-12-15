@@ -581,7 +581,7 @@ public class IniciarCheckoutUseCaseTests
 
         var pedido = pedidos.Should().ContainSingle().Subject;
         pedido.Status.Should().Be(StatusPedidoMapper.Cancelado);
-        await f.VagaRepo.Received(1).LiberarPorPedidoAsync(
+        await f.VagaRepo.Received(1).LiberarPorPedidoAsync(Arg.Any<Guid>(), 
             pedido.Id, Arg.Is<string>(m => m.Contains("mercado_pago_indisponivel")), Arg.Any<CancellationToken>());
         await f.PedidoRepo.Received(1).AddEventoAsync(
             Arg.Is<EasyStock.Domain.Entities.PedidoEvento>(e =>

@@ -355,7 +355,7 @@ public sealed class CheckoutCoreService(
         var statusAntigo = pedido.Status;
 
         // A liberação só marca a vaga; o SaveChanges do UpdateAsync grava vaga e pedido juntos.
-        await vagaOcupadaRepository.LiberarPorPedidoAsync(pedido.Id, $"Pedido cancelado: {motivo}", ct);
+        await vagaOcupadaRepository.LiberarPorPedidoAsync(pedido.EmpresaId, pedido.Id, $"Pedido cancelado: {motivo}", ct);
         pedido.Cancelar();
         await pedidoRepository.UpdateAsync(pedido, ct);
         await pedidoRepository.AddEventoAsync(new PedidoEvento

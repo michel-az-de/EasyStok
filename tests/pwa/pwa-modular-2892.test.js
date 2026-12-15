@@ -23,7 +23,7 @@ module.exports = function ({ test, assert }) {
     const { arquivosDoApp, versaoDoArquivo } = montagem();
     const arquivos = arquivosDoApp(html());
     assert.deepStrictEqual(arquivos, ['css/app.css', 'js/app-nucleo.js', 'js/app-fonte-etiqueta.js', 'js/app-arranque.js']);
-    const errados = arquivos.filter(a => {
+    const errados = [...arquivos, 'sync.js'].filter(a => {
       const esperado = versaoDoArquivo(fs.readFileSync(path.join(PWA_DIR, a), 'utf8'));
       return !html().includes(a + '?v=' + esperado + '"');
     }).map(a => a + ' (use ?v=' + versaoDoArquivo(fs.readFileSync(path.join(PWA_DIR, a), 'utf8')) + ')');

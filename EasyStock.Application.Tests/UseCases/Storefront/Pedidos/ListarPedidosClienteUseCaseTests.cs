@@ -65,7 +65,7 @@ public class ListarPedidosClienteUseCaseTests
                 avaliacoes ?? new Dictionary<Guid, PedidoAvaliacao>()));
 
         var vagaRepo = Substitute.For<IVagaOcupadaRepository>();
-        vagaRepo.GetByPedidoIdsAsync(
+        vagaRepo.GetByPedidoIdsAsync(Arg.Any<Guid>(), 
                 Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyDictionary<Guid, (VagaOcupada, JanelaEntrega)>>(
                 vagas ?? new Dictionary<Guid, (VagaOcupada, JanelaEntrega)>()));
@@ -132,10 +132,10 @@ public class ListarPedidosClienteUseCaseTests
 
         var execucao = sut.UseCase.ExecuteAsync(new ListarPedidosClienteInput(Slug, ClienteId));
 
-        await sut.VagaRepo.DidNotReceive().GetByPedidoIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>());
+        await sut.VagaRepo.DidNotReceive().GetByPedidoIdsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>());
         avaliacoes.SetResult(new Dictionary<Guid, PedidoAvaliacao>());
         (await execucao).Pedidos.Should().ContainSingle();
-        await sut.VagaRepo.Received(1).GetByPedidoIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>());
+        await sut.VagaRepo.Received(1).GetByPedidoIdsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>());
     }
 
     // ── #2813: o quitado do histórico no site da loja ───────────────────────

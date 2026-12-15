@@ -81,7 +81,7 @@ public sealed class ListarPedidosClienteUseCase(
         // Um depois do outro (#1725): os dois repositórios dividem o DbContext do escopo, que recusa duas
         // consultas ao mesmo tempo.
         var avaliacoes = await avaliacaoRepository.GetByPedidoIdsAsync(pedidoIds, ct);
-        var vagas = await vagaOcupadaRepository.GetByPedidoIdsAsync(pedidoIds, ct);
+        var vagas = await vagaOcupadaRepository.GetByPedidoIdsAsync(storefront.EmpresaId, pedidoIds, ct);
 
         // ── Montar DTOs ──────────────────────────────────────────────────
         var resultado = new List<PedidoStorefrontDto>(pedidos.Count);

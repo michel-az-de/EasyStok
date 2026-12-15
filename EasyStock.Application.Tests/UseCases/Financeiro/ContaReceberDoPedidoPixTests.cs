@@ -6,6 +6,7 @@ using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums.Financeiro;
 using EasyStock.Domain.ValueObjects;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EasyStock.Application.Tests.UseCases.Financeiro;
@@ -90,17 +91,33 @@ public class ContaReceberDoPedidoPixTests
         eventos.Should().NotContain(e => e.TipoEvento == TipoEventoContaFinanceira.PixLimpado);
     }
 
-    [Fact]
-    public async Task Remocao_depois_do_commit_chama_a_efi_e_a_falha_nao_propaga()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // #3783: o prazo do HttpClient chega como TaskCanceledException
+    public async Task Remocao_depois_do_commit_chama_a_efi_e_a_falha_nao_propaga(bool estourouOPrazo)
     {
         var pix = Substitute.For<IEfiPixService>();
         pix.ConsultarCobrancaAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(ci => new EfiCobrancaStatusResult(ci.ArgAt<string>(0), EfiCobrancaStatus.Ativa));
-        pix.CancelarCobrancaAsync("falha", Arg.Any<CancellationToken>()).Returns(Task.FromException(new HttpRequestException("efi")));
+        pix.CancelarCobrancaAsync("falha", Arg.Any<CancellationToken>()).Returns(Task.FromException(estourouOPrazo ? new TaskCanceledException() : new HttpRequestException("efi")));
         var remocao = new RemocaoCobrancaPix(pix, NullLogger<RemocaoCobrancaPix>.Instance);
 
         await remocao.RemoverAsync(["falha", "ok"], CancellationToken.None);
 
         await pix.Received(1).CancelarCobrancaAsync("ok", Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>#3783: a parcela que reabre pode trazer um Pix ja pago. Nao ha QR vivo: o alerta de erro fica para quando ha.</summary>
+    [Fact]
+    public async Task Remocao_de_pix_ja_pago_pede_para_conferir_a_baixa_e_nao_diz_que_o_qr_segue_pagavel()
+    {
+        var pix = Substitute.For<IEfiPixService>();
+        pix.ConsultarCobrancaAsync("pago", Arg.Any<CancellationToken>()).Returns(new EfiCobrancaStatusResult("pago", EfiCobrancaStatus.Concluida));
+        var log = Substitute.For<ILogger<RemocaoCobrancaPix>>();
+
+        await new RemocaoCobrancaPix(pix, log).RemoverAsync(["pago"], CancellationToken.None);
+
+        await pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);
+        log.ReceivedCalls().Select(c => c.GetArguments()[0]).Should().Equal(LogLevel.Warning);
     }
 }

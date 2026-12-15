@@ -104,7 +104,7 @@ public sealed class EnviarReciboClienteUseCaseTests
             var janela = JanelaEntrega.Criar(Guid.NewGuid(), 3, new TimeOnly(14, 0), new TimeOnly(18, 0), 10, "Tarde");
             var vaga = VagaOcupada.Ocupar(janela.Id, new DateOnly(2026, 12, 2), Pedido.Id);
             var vagas = Substitute.For<IVagaOcupadaRepository>();
-            vagas.GetByPedidoIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            vagas.GetByPedidoIdsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
                 .Returns(new Dictionary<Guid, (VagaOcupada Vaga, JanelaEntrega Janela)> { [Pedido.Id] = (vaga, janela) });
             var storefronts = Substitute.For<IStorefrontRepository>();
             storefronts.GetByEmpresaAsync(EmpresaId, Arg.Any<CancellationToken>())

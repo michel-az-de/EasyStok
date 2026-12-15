@@ -38,7 +38,7 @@ public sealed class TrocarJanelaPedidoUseCase(
         UseCaseGuards.EnsureEmpresaId(empresaId);
         var pedido = await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId);
         if (pedido is null || pedido.EmpresaId != empresaId) return null;
-        var atual = (await vagas.GetByPedidoIdsAsync([pedidoId], ct)).GetValueOrDefault(pedidoId);
+        var atual = (await vagas.GetByPedidoIdsAsync(empresaId, [pedidoId], ct)).GetValueOrDefault(pedidoId);
         var resultado = await DisponiveisAsync(pedido, dataInicio, dataFim, ct);
         return resultado with
         {
@@ -65,7 +65,7 @@ public sealed class TrocarJanelaPedidoUseCase(
             if (pedido.Modalidade == ModalidadeDoPedido.Retirada)
                 throw new UseCaseValidationException("Pedido de retirada não tem janela de entrega. Ajuste o horário em Agendamento.");
 
-            var anterior = (await vagas.GetByPedidoIdsAsync([pedido.Id], token)).GetValueOrDefault(pedido.Id);
+            var anterior = (await vagas.GetByPedidoIdsAsync(pedido.EmpresaId, [pedido.Id], token)).GetValueOrDefault(pedido.Id);
             // Reenvio da mesma troca não libera vaga nem duplica auditoria.
             if (anterior.Vaga is { LiberadoEm: null } v && v.JanelaEntregaId == cmd.JanelaId && v.DataEntrega == cmd.Data)
                 return new(false, JanelaPedidoResult.De(v, anterior.Janela));
@@ -76,7 +76,7 @@ public sealed class TrocarJanelaPedidoUseCase(
                 throw new UseCaseValidationException("Janela indisponível para este pedido. Confira a data, os bloqueios e o prazo de preparo.");
             if (janela.Esgotado) throw new JanelaSemVagasException("Esta janela ficou sem vagas. Escolha outra janela.");
 
-            await vagas.LiberarPorPedidoAsync(pedido.Id, "reagendado", token);
+            await vagas.LiberarPorPedidoAsync(pedido.EmpresaId, pedido.Id, "reagendado", token);
             // A unique de vaga ativa exige gravar a liberação antes do INSERT. Ambos continuam
             // na mesma transação: lotação concorrente ou qualquer falha restaura a vaga anterior.
             await uow.CommitAsync();

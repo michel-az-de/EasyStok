@@ -1,4 +1,4 @@
-using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Api.Services.Storefront;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.Storefront.Checkout;
 using EasyStock.Application.UseCases.Storefront.Pedidos;
@@ -29,10 +29,8 @@ public sealed class PedidosClienteController(
     ObterPedidoClienteUseCase obterUseCase,
     ObterPedidoGuestUseCase obterGuestUseCase,
     AcompanhamentoTokenService acompanhamentoTokenService,
-    IClienteSessionRepository clienteSessionRepository,
-    TimeProvider timeProvider) : EasyStockControllerBase
+    SessaoClienteDoSite sessaoCliente) : EasyStockControllerBase
 {
-    private const string SessionCookieName = "__Host-cdb_session";
 
     /// <summary>
     /// Lista os pedidos do cliente autenticado, ordenados por CriadoEm DESC.
@@ -52,24 +50,9 @@ public sealed class PedidosClienteController(
         CancellationToken ct)
     {
         // ── Auth: validar sessão via cookie ──────────────────────────────
-        var sessionId = ObterSessionId();
-        if (sessionId is null)
-            return Unauthorized(new ProblemDetails
-            {
-                Status = StatusCodes.Status401Unauthorized,
-                Title = "Sessão necessária",
-                Detail = "Cookie __Host-cdb_session ausente. Faça login via OTP.",
-            });
-
-        var session = await clienteSessionRepository.GetByIdAsync(sessionId.Value, ct);
-        if (session is null || !session.EstaValida(timeProvider)
-            || !await clienteSessionRepository.ClienteELojaAtivosAsync(session.EmpresaId, session.ClienteId, ct)) // seguranca-sessao-3 (#3756)
-            return Unauthorized(new ProblemDetails
-            {
-                Status = StatusCodes.Status401Unauthorized,
-                Title = "Sessão inválida ou expirada",
-                Detail = "Sessão não encontrada ou expirada. Refaça o login.",
-            });
+        var session = await sessaoCliente.ObterAsync(HttpContext, slug, ct);
+        if (session is null)  // #3773: sessão, cliente e loja ativos, renovação e cookie num ponto só
+            return Unauthorized(SessaoClienteDoSite.Recusa());
 
         // ── Executar use case ─────────────────────────────────────────────
         try
@@ -146,24 +129,9 @@ public sealed class PedidosClienteController(
         }
 
         // ── Caminho LOGADO: cookie de sessao (path antigo, inalterado) ────
-        var sessionId = ObterSessionId();
-        if (sessionId is null)
-            return Unauthorized(new ProblemDetails
-            {
-                Status = StatusCodes.Status401Unauthorized,
-                Title = "Sessão necessária",
-                Detail = "Cookie __Host-cdb_session ausente. Faça login via OTP.",
-            });
-
-        var session = await clienteSessionRepository.GetByIdAsync(sessionId.Value, ct);
-        if (session is null || !session.EstaValida(timeProvider)
-            || !await clienteSessionRepository.ClienteELojaAtivosAsync(session.EmpresaId, session.ClienteId, ct)) // seguranca-sessao-3 (#3756)
-            return Unauthorized(new ProblemDetails
-            {
-                Status = StatusCodes.Status401Unauthorized,
-                Title = "Sessão inválida ou expirada",
-                Detail = "Sessão não encontrada ou expirada. Refaça o login.",
-            });
+        var session = await sessaoCliente.ObterAsync(HttpContext, slug, ct);
+        if (session is null)  // #3773: sessão, cliente e loja ativos, renovação e cookie num ponto só
+            return Unauthorized(SessaoClienteDoSite.Recusa());
 
         try
         {
@@ -233,24 +201,9 @@ public sealed class PedidosClienteController(
             }
             else
             {
-                var sessionId = ObterSessionId();
-                if (sessionId is null)
-                    return Unauthorized(new ProblemDetails
-                    {
-                        Status = StatusCodes.Status401Unauthorized,
-                        Title = "Sessão necessária",
-                        Detail = "Cookie __Host-cdb_session ausente. Faça login via OTP.",
-                    });
-
-                var session = await clienteSessionRepository.GetByIdAsync(sessionId.Value, ct);
-                if (session is null || !session.EstaValida(timeProvider)
-                    || !await clienteSessionRepository.ClienteELojaAtivosAsync(session.EmpresaId, session.ClienteId, ct)) // seguranca-sessao-3 (#3756)
-                    return Unauthorized(new ProblemDetails
-                    {
-                        Status = StatusCodes.Status401Unauthorized,
-                        Title = "Sessão inválida ou expirada",
-                        Detail = "Sessão não encontrada ou expirada. Refaça o login.",
-                    });
+                var session = await sessaoCliente.ObterAsync(HttpContext, slug, ct);
+                if (session is null)  // #3773: sessão, cliente e loja ativos, renovação e cookie num ponto só
+                    return Unauthorized(SessaoClienteDoSite.Recusa());
 
                 if (await obterUseCase.ExecuteAsync(new ObterPedidoClienteInput(slug, session.ClienteId, pedidoId), ct) is null)
                     return DataNotFound("Pedido não encontrado.");
@@ -283,14 +236,6 @@ public sealed class PedidosClienteController(
         return StatusCode(status, problema);
     }
 
-    /// <summary>
-    /// Lê o cookie de sessão: o Guid da <c>ClienteSession</c> que o <c>AuthController</c> grava. #2370: o antigo
-    /// parse de JWT sem validar assinatura saiu; o cookie nunca foi JWT e decodificar sem assinatura é convite a forjar.
-    /// </summary>
-    private Guid? ObterSessionId() =>
-        Request.Cookies.TryGetValue(SessionCookieName, out var cookieValue) && Guid.TryParse(cookieValue, out var guid)
-            ? guid
-            : null;
 }
 
 /// <summary>Corpo do Pix: <c>t</c> é o token de acompanhamento do pedido guest; sem ele vale o cookie de sessão.</summary>

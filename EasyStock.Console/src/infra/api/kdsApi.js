@@ -29,7 +29,8 @@ export const listarImpressoesPendentes = (desde) =>
 export const listarCanhotosPendentesDoPedido = (pedidoId) =>
   chamarApi(`/api/impressao/pendentes?limite=50&pedidoId=${encodeURIComponent(pedidoId)}`)
 
-export const confirmarImpressao = (id) => chamarApi(`/api/impressao/${id}/impressa`, { metodo: 'POST' })
+export const confirmarImpressao = (id, { identidadeEsperada = null } = {}) =>
+  chamarApi(`/api/impressao/${id}/impressa`, { metodo: 'POST', identidadeEsperada })
 
 // #2096: a impressão automática não conseguiu imprimir; a dona reimprime pelo console.
 export const registrarFalhaImpressao = (id, erro) =>

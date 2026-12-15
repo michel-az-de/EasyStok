@@ -1,6 +1,6 @@
+using EasyStock.Api.Services.Storefront;
 using EasyStock.Application.Services.Storefront;
 using EasyStock.Application.UseCases.Atendimento.ChatSite;
-using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Storefront.Checkout;
 using EasyStock.Application.UseCases.Storefront.Checkout.Idempotency;
 using EasyStock.Application.UseCases.Common;
@@ -27,10 +27,8 @@ namespace EasyStock.Api.Controllers.Storefront;
 public sealed class CheckoutController(
     CheckoutSiteUseCase checkoutSite,
     PreviaDescontoPrimeiroPedidoUseCase previaDesconto,
-    IClienteSessionRepository clienteSessionRepository,
-    TimeProvider timeProvider) : EasyStockControllerBase
+    SessaoClienteDoSite sessaoCliente) : EasyStockControllerBase
 {
-    private const string SessionCookieName = "__Host-cdb_session";
 
     /// <summary>
     /// Inicia checkout: valida sessão, cria pedido (3 fases), retorna init_point MP.
@@ -54,24 +52,9 @@ public sealed class CheckoutController(
         CancellationToken ct)
     {
         // ── Auth: validar sessão via cookie ──────────────────────────────
-        var sessionId = ObterSessionId();
-        if (sessionId is null)
-            return Unauthorized(new ProblemDetails
-            {
-                Status = StatusCodes.Status401Unauthorized,
-                Title = "Sessão necessária",
-                Detail = "Cookie __Host-cdb_session ausente. Faça login via OTP.",
-            });
-
-        var session = await clienteSessionRepository.GetByIdAsync(sessionId.Value, ct);
-        if (session is null || !session.EstaValida(timeProvider)
-            || !await clienteSessionRepository.ClienteELojaAtivosAsync(session.EmpresaId, session.ClienteId, ct)) // seguranca-sessao-3 (#3756)
-            return Unauthorized(new ProblemDetails
-            {
-                Status = StatusCodes.Status401Unauthorized,
-                Title = "Sessão inválida ou expirada",
-                Detail = "Sessão não encontrada ou expirada. Refaça o login.",
-            });
+        var session = await sessaoCliente.ObterAsync(HttpContext, slug, ct);
+        if (session is null)  // #3773: sessão, cliente e loja ativos, renovação e cookie num ponto só
+            return Unauthorized(SessaoClienteDoSite.Recusa());
 
         // ── Idempotency headers (opcionais, mas X-Content-Hash obrigatório com Key) ──
         Guid? idempotencyKey = null;
@@ -298,14 +281,6 @@ public sealed class CheckoutController(
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private Guid? ObterSessionId()
-    {
-        if (!Request.Cookies.TryGetValue(SessionCookieName, out var cookieValue)
-            || string.IsNullOrWhiteSpace(cookieValue))
-            return null;
-
-        return Guid.TryParse(cookieValue, out var guid) ? guid : null;
-    }
 
 }
 

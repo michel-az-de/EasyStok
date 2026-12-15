@@ -479,8 +479,8 @@ public sealed class OrderLinker(
                 .Where(p => p.Id == pedidoId && p.EmpresaId == empresaId).Select(p => p.Status).FirstOrDefaultAsync();
             if (status is null) return;
             var mudou = status == StatusPedidoMapper.Cancelado
-                ? await vagas.LiberarPorPedidoAsync(pedidoId, MotivoVagaCanceladaNoAparelho)
-                : await vagas.ReativarPorPedidoAsync(pedidoId, MotivoVagaCanceladaNoAparelho);
+                ? await vagas.LiberarPorPedidoAsync(empresaId, pedidoId, MotivoVagaCanceladaNoAparelho)
+                : await vagas.ReativarPorPedidoAsync(empresaId, pedidoId, MotivoVagaCanceladaNoAparelho);
             if (mudou) await db.SaveChangesAsync();
         }
         catch (Exception ex)

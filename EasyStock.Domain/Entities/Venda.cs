@@ -19,6 +19,12 @@ namespace EasyStock.Domain.Entities
         /// <summary>Instante (UTC) em que a venda foi cancelada; null enquanto vale. O caixa abate a venda no dia deste instante.</summary>
         public DateTime? CanceladaEm { get; private set; }
 
+        /// <summary>
+        /// Reentrega (#3794): a Venda raiz, a mesma a que <c>Pedido.VendaId</c> aponta e em que os recebimentos se ligam.
+        /// Null na venda comum e nas reentregas anteriores à coluna (o caixa as acha pelo pedido do aparelho).
+        /// </summary>
+        public Guid? VendaOrigemId { get; set; }
+
         // --- Colunas de relatório (PR-B) --- adicionadas para suportar relatório
         // vendas.por-periodo. Nullable: vendas legadas anteriores ao PR-B ficam NULL.
 

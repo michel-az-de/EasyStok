@@ -224,7 +224,7 @@ public class RecusarPedidoStorefrontUseCaseTests
         pedido.Status.Should().Be(StatusPedidoMapper.AguardandoAprovacaoBaba, "sem estorno a dona decide de novo");
         cobranca.Status.Should().Be(StatusCobrancaPedido.Paga);
         await sut.PedidoRepo.DidNotReceive().UpdateAsync(Arg.Any<Pedido>(), Arg.Any<CancellationToken>());
-        await sut.VagaRepo.DidNotReceive().LiberarPorPedidoAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await sut.VagaRepo.DidNotReceive().LiberarPorPedidoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public class RecusarPedidoStorefrontUseCaseTests
 
         await sut.UseCase.ExecuteAsync(InputValido(motivo: MotivoRecusa.Operacional));
 
-        await sut.VagaRepo.Received(1).LiberarPorPedidoAsync(
+        await sut.VagaRepo.Received(1).LiberarPorPedidoAsync(Arg.Any<Guid>(), 
             PedidoId, Arg.Is<string>(m => m.Contains("recusado_baba") && m.Contains("operacional")),
             Arg.Any<CancellationToken>());
     }

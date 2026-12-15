@@ -215,8 +215,8 @@ public sealed class EnviarMensagemConsoleUseCase(
                 atual.Assumir(agora, usuarioId);
                 atual.RegistrarSaida(agora);
             }
-            await conversaRepository.AddMensagemAsync(mensagem, token);
+            var gravada = await conversaRepository.AdicionarAsync(mensagem, token);
             await unitOfWork.CommitAsync();
-            return MensagemAtendimentoResult.De(mensagem);
+            return MensagemAtendimentoResult.De(gravada);
         }, ct);
 }
