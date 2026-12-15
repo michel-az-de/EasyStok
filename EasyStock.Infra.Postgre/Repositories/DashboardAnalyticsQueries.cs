@@ -114,8 +114,12 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             vencidosQuery = vencidosQuery.Where(i => i.LojaId == lojaId.Value);
         var alertasVencidos = await vencidosQuery.CountAsync();
 
-        // Receita do período — filtra Natureza=Venda para excluir Perda,
-        // Prejuizo, Vencimento, Doacao e UsoInterno do cálculo de receita.
+        // #3792: dias civis de Brasilia, hoje incluido, como no resumo do dia.
+        var (faturadoDe, faturadoAte) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias);
+        var receitaEstimada = (await dbContext.FaturamentoAsync(empresaId, faturadoDe, faturadoAte, lojaId)).Total();
+
+        // Unidades vendidas no período — filtra Natureza=Venda para excluir Perda,
+        // Prejuizo, Vencimento, Doacao e UsoInterno da média diária.
         var movQuery = dbContext.MovimentacoesEstoque
             .AsNoTracking()
             .Where(m => m.EmpresaId == empresaId &&
@@ -127,16 +131,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         if (lojaId.HasValue)
             movQuery = movQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
 
-        var movData = await movQuery.GroupBy(_ => 1)
-            .Select(g => new
-            {
-                Quantidade = g.Sum(m => (decimal)m.Quantidade),
-                ValorTotal = g.Sum(m => (decimal?)m.ValorTotal ?? 0m)
-            })
-            .SingleOrDefaultAsync();
-
-        var totalSaidasQtd = movData?.Quantidade ?? 0;
-        var receitaEstimada = movData?.ValorTotal ?? 0m;
+        var totalSaidasQtd = await movQuery.SumAsync(m => (decimal)m.Quantidade);
         var dias = Math.Max(1, periodoDias);
         var mediaVendasDiaria = (decimal)totalSaidasQtd / dias;
 
@@ -167,16 +162,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         ate = DateTime.SpecifyKind(ate, DateTimeKind.Utc);
         var periodoDias = Math.Max(1, (int)(ate - de).TotalDays);
 
-        // Receita via Vendas (fonte canônica — fix BUG 1)
-        var vendasQuery = dbContext.Vendas.AsNoTracking()
-            .Where(v => v.EmpresaId == empresaId && v.DataVenda >= de && v.DataVenda <= ate && v.Natureza == NaturezaMovimentacaoEstoque.Venda && v.CanceladaEm == null); // #2844, #3754
-        if (lojaId.HasValue)
-            vendasQuery = vendasQuery.Where(v => v.LojaId == lojaId.Value);
-
-        var vendasData = await vendasQuery.Select(v => new { Total = (decimal)v.ValorTotal }).ToListAsync();
-        var receita = vendasData.Sum(v => v.Total);
-        var totalVendas = vendasData.Count;
-        var ticketMedio = totalVendas > 0 ? Math.Round(receita / totalVendas, 2) : 0m;
+        var faturamento = await dbContext.FaturamentoAsync(empresaId, de, ate, lojaId); // #3792
+        var receita = faturamento.Total();
+        var ticketMedio = faturamento.TicketMedio();
 
         // Custo via MovimentacoesEstoque (entradas no período para COGS aproximado)
         var custoQuery = dbContext.MovimentacoesEstoque.AsNoTracking()
@@ -186,7 +174,10 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate)
             .Where(NaoEstornadaNemDeVendaCancelada); // #3754
         if (lojaId.HasValue)
-            custoQuery = custoQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
+        {
+            var lotesDaLoja = dbContext.ItensEstoque.Where(i => i.EmpresaId == empresaId).DaLoja(dbContext, empresaId, lojaId);
+            custoQuery = custoQuery.Where(m => lotesDaLoja.Any(i => i.Id == m.ItemEstoqueId));
+        }
 
         var custoVendas = await custoQuery
             .Where(m => m.ItemEstoque != null)
@@ -199,11 +190,9 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             : null;
 
         // Pedidos
-        var pedidosQuery = dbContext.Pedidos.AsNoTracking()
+        var pedidosQuery = dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.CriadoEm <= ate
                 && p.Status != "cancelado" && p.Status != "rascunho"); // #3758: so pedido que vale (como Clientes ativos)
-        if (lojaId.HasValue)
-            pedidosQuery = pedidosQuery.Where(p => p.LojaId == lojaId.Value);
 
         var pedidosData = await pedidosQuery.Select(p => new { p.Status }).ToListAsync();
         var pedidosTotal = pedidosData.Count;
@@ -405,14 +394,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         if (cached is not null) return cached;
 
         // Receita por dia ou mês
-        var vendasQuery = dbContext.Vendas.AsNoTracking()
-            .Where(v => v.EmpresaId == empresaId && v.DataVenda >= de && v.DataVenda <= ate && v.Natureza == NaturezaMovimentacaoEstoque.Venda && v.CanceladaEm == null); // #2844, #3754
-        if (lojaId.HasValue)
-            vendasQuery = vendasQuery.Where(v => v.LojaId == lojaId.Value);
-
-        var vendasRaw = await vendasQuery
-            .Select(v => new { v.DataVenda, Valor = (decimal)v.ValorTotal })
-            .ToListAsync();
+        var lancamentos = await dbContext.LancamentosDeFaturamentoAsync(empresaId, de, ate, lojaId); // #3792
 
         // Custo (entradas de estoque no período)
         var custoQuery = dbContext.MovimentacoesEstoque.AsNoTracking()
@@ -421,7 +403,11 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Natureza != NaturezaMovimentacaoEstoque.Estorno && // #3754: estorno de venda nao e compra
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate);
         if (lojaId.HasValue)
-            custoQuery = custoQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
+        {
+            // #3792: a mesma regra da loja unica da receita acima e do custo da margem.
+            var lotesDaLoja = dbContext.ItensEstoque.Where(i => i.EmpresaId == empresaId).DaLoja(dbContext, empresaId, lojaId);
+            custoQuery = custoQuery.Where(m => lotesDaLoja.Any(i => i.Id == m.ItemEstoqueId));
+        }
 
         var custoRaw = await custoQuery
             .Select(m => new { m.DataMovimentacao, Valor = (decimal?)m.ValorTotal ?? 0m })
@@ -459,13 +445,13 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 buckets[d] = (0m, 0m);
         }
 
-        foreach (var v in vendasRaw)
+        foreach (var l in lancamentos)
         {
             // ToLocal em ambos os casos: o bucket mensal tambem precisa do fuso do cliente.
-            // Antes, no modo mensal, DataVenda (UTC) podia cair no bucket do mes seguinte
+            // Antes, no modo mensal, o instante (UTC) podia cair no bucket do mes seguinte
             // para vendas de 22h-23h59 BRT no ultimo dia do mes.
-            var k = BucketKey(ToLocal(v.DataVenda));
-            if (buckets.TryGetValue(k, out var b)) buckets[k] = (b.Receita + v.Valor, b.Custo);
+            var k = BucketKey(ToLocal(l.Em));
+            if (buckets.TryGetValue(k, out var b)) buckets[k] = (b.Receita + l.Valor, b.Custo);
         }
         foreach (var c in custoRaw)
         {

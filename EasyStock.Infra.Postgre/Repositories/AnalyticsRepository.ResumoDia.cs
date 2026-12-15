@@ -67,25 +67,14 @@ namespace EasyStock.Infra.Postgre.Repositories
             decimal saldoCaixa = caixaBreakdown.SaldoEsperado;
 
             // ── Pedidos ────────────────────────────────────────────────────
-            // Entregues hoje (= vendas consolidadas do dia)
-            var entreguesHoje = await dbContext.Pedidos.AsNoTracking()
-                .Where(p => p.EmpresaId == empresaId
-                         && (lojaId == null || p.LojaId == lojaId)
-                         && p.Status == "entregue" // #3758: entregue e cancelado depois mantem EntreguEm
-                         && p.EntreguEm != null
-                         && p.EntreguEm >= hojeIni && p.EntreguEm < hojeFim)
-                .Select(p => p.Total)
-                .ToListAsync();
-            var pedidosEntreguesHoje = entreguesHoje.Count;
-            var faturamentoHoje = entreguesHoje.Sum(t => (decimal)t);
-            var ticketMedioHoje = pedidosEntreguesHoje == 0
-                ? 0m
-                : Math.Round(faturamentoHoje / pedidosEntreguesHoje, 2);
+            var faturadoHoje = await dbContext.FaturamentoAsync(empresaId, hojeIni, hojeFim, lojaId); // #3792
+            var pedidosEntreguesHoje = faturadoHoje.Sum(f => f.PedidosEntregues);
+            var faturamentoHoje = faturadoHoje.Total();
+            var ticketMedioHoje = faturadoHoje.TicketMedio();
 
             // Pendentes (qualquer status pre-entrega)
-            var pendentes = await dbContext.Pedidos.AsNoTracking()
+            var pendentes = await dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
                 .Where(p => p.EmpresaId == empresaId
-                         && (lojaId == null || p.LojaId == lojaId)
                          && p.Status != "entregue" && p.Status != "cancelado" && p.Status != "rascunho")
                 .Select(p => p.Total)
                 .ToListAsync();
@@ -94,10 +83,8 @@ namespace EasyStock.Infra.Postgre.Repositories
 
             // Pix é uma métrica do dia civil, inclusive antes da abertura do caixa.
             // Contagem e soma ficam no PostgreSQL, sem materializar cada recebimento.
-            var pixHoje = await dbContext.Pedidos.AsNoTracking()
-                .Where(p => p.EmpresaId == empresaId
-                         && p.Status != "cancelado"
-                         && (lojaId == null || p.LojaId == lojaId))
+            var pixHoje = await dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
+                .Where(p => p.EmpresaId == empresaId && p.Status != "cancelado")
                 .SelectMany(p => p.Pagamentos)
                 .Where(pp => pp.Metodo == "pix" && pp.PagoEm >= hojeIni && pp.PagoEm < hojeFim)
                 .GroupBy(pp => 1)
