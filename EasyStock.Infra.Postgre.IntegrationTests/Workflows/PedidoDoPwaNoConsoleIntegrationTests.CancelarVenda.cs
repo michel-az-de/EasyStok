@@ -425,6 +425,34 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         }
     }
 
+    // #3794: a Venda criada pelo backfill não fica ligada ao pedido do ERP (Pedido.VendaId nulo), então nenhum recebimento
+    // está nela e a reentrega não tem origem: o pedido se liga à Venda nova. Apontá-la para a cancelada contaria de novo os R$ 60.
+    [SkippableFact]
+    public async Task ReentregaDePedidoSemVendaLigada_NaoContaORecebimentoDeNovo()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await EntregarAsync(provider, s);
+        await MoverVendaAsync(s, vendaEm: DateTime.UtcNow.AddDays(-2), canceladaEm: null);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            await db.Set<Pedido>().IgnoreQueryFilters().ExecuteUpdateAsync(x => x.SetProperty(p => p.VendaId, (Guid?)null));
+        }
+        await AparelhoManda(provider, s, "cancelado", metodo: "dinheiro");
+        await MoverVendaAsync(s, vendaEm: null, canceladaEm: DateTime.UtcNow.AddDays(-1));
+
+        await AparelhoManda(provider, s, "entregue", metodo: "dinheiro");
+
+        var nova = (await VendasDoPedido(s)).Single(v => v.CanceladaEm == null).Id;
+        var hoje = await CaixaDoDia(provider, s, Hoje);
+        using (new AssertionScope())
+        {
+            (await VendaDoPedidoErp(s)).Should().Be(nova, "o pedido estava sem venda e se liga à nova");
+            (hoje.Vendas + hoje.Pagamentos).Should().Be(0m, "os R$ 60 já entraram no dia em que foram recebidos");
+        }
+    }
+
     // Painel (#3754): pelo fluxo real do aparelho, a venda cancelada sai da receita E do custo (margem e série), sem
     // custo novo no dia do cancelamento, e a reentrega conta receita e custo UMA vez. Lasanha: 2 x R$ 30, lote a R$ 4.
     [SkippableFact]

@@ -93,11 +93,11 @@ public class MobileSaleSyncService(
                     return false;
                 }
                 // #3794: a reentrega guarda a raiz (a Venda em que o pedido do ERP e os recebimentos estão ligados),
-                // porque Order.ErpVendaId passa para a Venda nova e a cancelada perderia o vínculo.
+                // porque Order.ErpVendaId passa para a Venda nova e a cancelada perderia o vínculo. Pedido sem Venda
+                // (backfill) não tem raiz: nenhum recebimento está na cancelada e ele se liga direto à nova.
                 vendaOrigemId = await _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
-                    .Where(p => p.Id == order.ErpPedidoId && p.EmpresaId == order.EmpresaId && p.VendaId != null)
-                    .Select(p => p.VendaId).FirstOrDefaultAsync(ct)
-                    ?? anterior.VendaOrigemId ?? anterior.Id;
+                    .Where(p => p.Id == order.ErpPedidoId && p.EmpresaId == order.EmpresaId)
+                    .Select(p => p.VendaId).FirstOrDefaultAsync(ct);
             }
             if (order.EmpresaId == null) return false;
             if (items == null || items.Count == 0) return false;
