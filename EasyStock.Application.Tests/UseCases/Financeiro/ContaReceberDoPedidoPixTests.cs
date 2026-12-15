@@ -18,6 +18,9 @@ namespace EasyStock.Application.Tests.UseCases.Financeiro;
 public class ContaReceberDoPedidoPixTests
 {
     private static readonly Guid Empresa = Guid.NewGuid();
+
+    /// <summary>#3784: txid no tamanho maximo da Efi (35); a correlacao do aviso tem ate 64 caracteres.</summary>
+    private const string TxidReal = "cr0123456789abcdef0123456789abcdefz";
     private static readonly Guid Usuario = Guid.NewGuid();
 
     private static (IContaReceberRepository Repo, ContaReceber Conta, Pedido Pedido, List<ContaFinanceiraEvento> Eventos) Montar(decimal pago, string? txid)
@@ -116,15 +119,15 @@ public class ContaReceberDoPedidoPixTests
     public async Task Remocao_que_a_Efi_nao_confirma_avisa_a_operacao_que_o_qr_segue_pagavel()
     {
         var pix = Substitute.For<IEfiPixService>();
-        pix.ConsultarCobrancaAsync("vivo", Arg.Any<CancellationToken>()).Returns(new EfiCobrancaStatusResult("vivo", EfiCobrancaStatus.Ativa));
-        pix.CancelarCobrancaAsync("vivo", Arg.Any<CancellationToken>()).Returns(Task.FromException(new HttpRequestException("efi")));
+        pix.ConsultarCobrancaAsync(TxidReal, Arg.Any<CancellationToken>()).Returns(new EfiCobrancaStatusResult(TxidReal, EfiCobrancaStatus.Ativa));
+        pix.CancelarCobrancaAsync(TxidReal, Arg.Any<CancellationToken>()).Returns(Task.FromException(new HttpRequestException("efi")));
         var (notificador, uow, parcela) = (Substitute.For<INotificadorService>(), Substitute.For<IUnitOfWork>(), Guid.NewGuid());
 
-        await RemocaoCobrancaPixTeste.Criar(pix, notificador: notificador, uow: uow).RemoverAsync([new(Empresa, parcela, "vivo")]);
+        await RemocaoCobrancaPixTeste.Criar(pix, notificador: notificador, uow: uow).RemoverAsync([new(Empresa, parcela, TxidReal)]);
 
         await notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.AlertaOperacao, Empresa,
-            Arg.Is<string>(p => p.Contains(CodigosAviso.PixPagoSemRegistro) && p.Contains("vivo") && p.Contains("cancelamento")), parcela,
-            Arg.Any<CancellationToken>(), Arg.Is<string?>(c => c != null && c.Contains("aberto-vivo")));
+            Arg.Is<string>(p => p.Contains(CodigosAviso.PixPagoSemRegistro) && p.Contains(TxidReal) && p.Contains("cancelamento")), parcela,
+            Arg.Any<CancellationToken>(), Arg.Is<string?>(c => c != null && c.Contains(":aberto-")));
         await uow.Received(1).CommitAsync();
     }
 
@@ -136,17 +139,17 @@ public class ContaReceberDoPedidoPixTests
     public async Task Remocao_de_pix_ja_pago_avisa_a_operacao_e_nao_diz_que_o_qr_segue_pagavel()
     {
         var pix = Substitute.For<IEfiPixService>();
-        pix.ConsultarCobrancaAsync("pago", Arg.Any<CancellationToken>()).Returns(new EfiCobrancaStatusResult("pago", EfiCobrancaStatus.Concluida));
+        pix.ConsultarCobrancaAsync(TxidReal, Arg.Any<CancellationToken>()).Returns(new EfiCobrancaStatusResult(TxidReal, EfiCobrancaStatus.Concluida));
         var log = Substitute.For<ILogger<RemocaoCobrancaPix>>();
         var (notificador, uow, parcela) = (Substitute.For<INotificadorService>(), Substitute.For<IUnitOfWork>(), Guid.NewGuid());
 
-        await RemocaoCobrancaPixTeste.Criar(pix, log, notificador, uow).RemoverAsync([new(Empresa, parcela, "pago")]);
+        await RemocaoCobrancaPixTeste.Criar(pix, log, notificador, uow).RemoverAsync([new(Empresa, parcela, TxidReal)]);
 
         await pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);
         log.ReceivedCalls().Select(c => c.GetArguments()[0]).Should().Equal(LogLevel.Warning);
         await notificador.Received(1).EnfileirarEventoAsync(TipoEventoNotificacao.AlertaOperacao, Empresa,
-            Arg.Is<string>(p => p.Contains(CodigosAviso.PixPagoSemRegistro) && p.Contains("pago")), parcela,
-            Arg.Any<CancellationToken>(), Arg.Any<string?>());
+            Arg.Is<string>(p => p.Contains(CodigosAviso.PixPagoSemRegistro) && p.Contains(TxidReal)), parcela,
+            Arg.Any<CancellationToken>(), Arg.Is<string?>(c => c != null && c.Contains(":pago-")));
         await uow.Received(1).CommitAsync();
     }
 

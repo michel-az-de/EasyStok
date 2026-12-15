@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Domain.Entities.Atendimento;
@@ -54,7 +56,7 @@ public sealed class RemocaoCobrancaPix(
             catch (UseCaseValidationException)
             {
                 logger.LogWarning("Pix {Txid} de conta a receber ajustada pelo pedido ja foi pago: o valor nao entrou em parcela.", cobranca.Txid);
-                await AvisarAsync(cobranca, cobranca.Txid,
+                await AvisarAsync(cobranca, "pago-" + SufixoDoTxid(cobranca.Txid),
                     titulo: "Pix pago sem registro",
                     resumoCurto: "Um Pix foi pago depois de sair da conta a receber",
                     texto: $"O Pix {cobranca.Txid} já estava pago na Efí quando a conta a receber foi ajustada pelo pedido, e o valor "
@@ -64,7 +66,7 @@ public sealed class RemocaoCobrancaPix(
             {
                 logger.LogError(ex, "Pix {Txid} de conta a receber ajustada pelo pedido nao foi removido na Efi: remova na Efi, o QR segue pagavel.", cobranca.Txid);
                 // #3784: pago depois, o webhook nao acha parcela com esse txid; a operacao fica sabendo agora, com o txid.
-                await AvisarAsync(cobranca, "aberto-" + cobranca.Txid,
+                await AvisarAsync(cobranca, "aberto-" + SufixoDoTxid(cobranca.Txid),
                     titulo: "Pix não cancelado na Efí",
                     resumoCurto: "Um Pix fora da conta a receber segue pagável",
                     texto: $"O Pix {cobranca.Txid} saiu da conta a receber quando ela foi ajustada pelo pedido, mas a Efí não confirmou o "
@@ -73,7 +75,7 @@ public sealed class RemocaoCobrancaPix(
         }
     }
 
-    /// <summary>O sufixo leva o txid: dois Pix da mesma parcela geram dois avisos.</summary>
+    /// <summary>O sufixo leva o hash do txid: dois Pix da mesma parcela, ou os dois avisos do mesmo Pix, nao se suprimem.</summary>
     private async Task AvisarAsync(CobrancaPixObsoleta cobranca, string sufixo, string titulo, string resumoCurto, string texto)
     {
         try
@@ -84,7 +86,12 @@ public sealed class RemocaoCobrancaPix(
         }
         catch (Exception ex)
         {
+            uow.DescartarAlteracoesPendentes(); // o aviso que nao gravou nao fica rastreado para outro commit
             logger.LogError(ex, "Pix {Txid} fora da conta a receber: o aviso a operacao nao foi gravado.", cobranca.Txid);
         }
     }
+
+    /// <summary>A correlacao do aviso tem ate 64 caracteres e o txid da Efi chega a 35: doze hexadecimais do hash bastam.</summary>
+    private static string SufixoDoTxid(string txid) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(txid)))[..12].ToLowerInvariant();
 }
