@@ -364,22 +364,31 @@ namespace EasyStock.Infra.Postgre.Repositories
 
         private sealed record VendaDoPedido(Guid Id, DateTime DataVenda, string? Forma);
 
-        // Reentrega (#3754): o pedido entregue, cancelado e entregue de novo ganha uma Venda nova V, mas Pedido.VendaId
+        // Reentrega (#3754, #3794): o pedido entregue, cancelado e entregue de novo ganha uma Venda nova V, mas Pedido.VendaId
         // segue na Venda cancelada W e e so por ele que o recebimento se liga a venda. V herda o recebido fora de W
-        // (contra a data e a forma de W), senao entraria cheia e o sinal contaria duas vezes. W nunca muda, entao nao ha cadeia.
+        // (contra a data e a forma de W), senao entraria cheia e o sinal contaria duas vezes. A ligacao e Venda.VendaOrigemId,
+        // gravada na reentrega: sobrevive a uma segunda reentrega. Reentrega anterior a coluna cai no pedido do aparelho
+        // (Order.ErpVendaId), que so enxerga a ultima. W nunca muda, entao nao ha cadeia.
         private async Task<Dictionary<Guid, VendaDoPedido>> VendaCanceladaDeOrigemAsync(
             Guid empresaId, IReadOnlyList<Guid> vendaIds)
         {
-            var ligacoes = await db.Set<Order>().AsNoTracking()
+            var gravadas = await db.Vendas.AsNoTracking()
+                .Where(v => v.EmpresaId == empresaId && vendaIds.Contains(v.Id) && v.VendaOrigemId != null)
+                .Join(db.Vendas.AsNoTracking(), v => v.VendaOrigemId, o => (Guid?)o.Id,
+                      (v, o) => new { Nova = v.Id, o.Id, o.DataVenda, o.FormaPagamentoPrincipal, o.EmpresaId, o.CanceladaEm })
+                .Where(x => x.EmpresaId == empresaId && x.CanceladaEm != null && x.Id != x.Nova)
+                .ToListAsync();
+            var resto = vendaIds.Except(gravadas.Select(x => x.Nova)).ToList();
+            var ligacoes = resto.Count == 0 ? [] : await db.Set<Order>().AsNoTracking()
                 .Where(o => o.EmpresaId == empresaId && o.ErpVendaId != null && o.ErpPedidoId != null
-                            && vendaIds.Contains(o.ErpVendaId.Value))
+                            && resto.Contains(o.ErpVendaId.Value))
                 .Join(db.Pedidos.AsNoTracking(), o => o.ErpPedidoId, p => (Guid?)p.Id, (o, p) => new { Nova = o.ErpVendaId!.Value, Antiga = p.VendaId, p.EmpresaId })
                 .Where(x => x.EmpresaId == empresaId && x.Antiga != null && x.Antiga != x.Nova)
                 .Join(db.Vendas.AsNoTracking(), x => x.Antiga, v => (Guid?)v.Id,
                       (x, v) => new { x.Nova, v.Id, v.DataVenda, v.FormaPagamentoPrincipal, v.EmpresaId, v.CanceladaEm })
                 .Where(x => x.EmpresaId == empresaId && x.CanceladaEm != null)
                 .ToListAsync();
-            return ligacoes.GroupBy(x => x.Nova)
+            return gravadas.Concat(ligacoes).GroupBy(x => x.Nova)
                 .ToDictionary(g => g.Key, g => { var x = g.First(); return new VendaDoPedido(x.Id, x.DataVenda, x.FormaPagamentoPrincipal); });
         }
 
