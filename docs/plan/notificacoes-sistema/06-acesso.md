@@ -208,7 +208,7 @@ POST reset-password / reset-password-code ─► UPDATE condicional (uso único)
    AND "Tentativas" < 5` com o novo valor devolvido. A comparação do código é em tempo constante.
 5. **Invalida os anteriores.** Cada pedido marca como usados os segredos abertos do usuário (`Reset` e `ResetCodigo`) antes de
    criar o novo, e um reset concluído invalida todos.
-6. **Limites próprios.** Por IP: 5 pedidos em 15 min, contados por `ICacheService` (`IncrementAsync` e `SetExpiryAsync`, chave com
+6. **Limites próprios.** Por IP: 5 pedidos em 15 min, contados por `ICacheService` (contagem e fim da janela num valor só, chave com
    o hash do IP), 429 além disso, valendo também para `reset-password` e `reset-password-code`. O balde `auth` de 20 por minuto
    continua como teto grosso. Por conta: 3 por hora, 6 por dia e 60 s entre pedidos, contados nas linhas de `reset_tokens`
    (`CriadoEm`), sem tabela nova. Excedeu por conta: responde 202 sem enviar e audita `forgot-password-limitado`.
