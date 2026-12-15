@@ -325,8 +325,8 @@ public static class NotificacoesGlobaisSeed
             canal: CanalNotificacao.Email,
             tipoEvento: TipoEventoNotificacao.ConfirmacaoEmail,
             assuntoTemplate: "EasyStok — Confirme seu e-mail",
-            corpoTemplate: EmailTemplateLoader.LoadBody("confirmacao_email_email_v2"))
-            .ComVersao(2); // #2850: português com acento.
+            corpoTemplate: EmailTemplateLoader.LoadBody("confirmacao_email_email_v3"))
+            .ComVersao(3); // #2850: português com acento. #3777: o botão saía sem endereço (a variável tinha ganhado acento).
 
         // ===== Operacional faltante =====
         yield return TemplateNotificacao.Criar(

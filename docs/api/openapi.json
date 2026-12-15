@@ -7871,14 +7871,6 @@
         "description": "Validates and marks an email address as confirmed using a token. Allows login access.",
         "parameters": [
           {
-            "name": "token",
-            "in": "query",
-            "style": "form",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "X-Correlation-Id",
             "in": "header",
             "description": "Optional correlation ID for distributed tracing.",
@@ -7889,6 +7881,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyStock.Application.UseCases.ConfirmEmail.ConfirmEmailCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyStock.Application.UseCases.ConfirmEmail.ConfirmEmailCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/EasyStock.Application.UseCases.ConfirmEmail.ConfirmEmailCommand"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success"
@@ -36211,6 +36222,16 @@
           },
           "ativa": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EasyStock.Application.UseCases.ConfirmEmail.ConfirmEmailCommand": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

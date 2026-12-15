@@ -2,13 +2,11 @@ using EasyStock.Application.Services.Auth;
 
 namespace EasyStock.Application.UseCases.AtualizarUsuario
 {
-    /// <param name="BaseUrl">Origem do front para o link de confirmação do e-mail novo, aceita só se estiver na allowlist.</param>
     /// <param name="Motivo">Justificativa do suporte ao trocar o e-mail da dona (#2070, 10+ caracteres).</param>
     public sealed record AtualizarUsuarioCommand(
         Guid UsuarioId,
         string Nome,
         string? Email,
-        string? BaseUrl = null,
         string? Motivo = null);
 
     /// <param name="SuporteTrocouEmailDaDona">O suporte trocou o e-mail da dona: vai também para a auditoria da plataforma.</param>
@@ -80,7 +78,7 @@ namespace EasyStock.Application.UseCases.AtualizarUsuario
                         }
 
                         // Mesmo fluxo de duas etapas e mesmo aviso: o Email so muda no clique do link enviado ao endereco novo.
-                        await trocaDeContato.SolicitarTrocaDeEmailAsync(alvo, command.Email!, command.BaseUrl, empresaId);
+                        await trocaDeContato.SolicitarTrocaDeEmailAsync(alvo, command.Email!, empresaId);
 
                         // Auditoria: quem pediu a troca, de quem, e por qual nivel (o SuperAdmin segue cross-tenant, com rastro).
                         await auditLogRepository.AddAsync(AuditLog.Criar(

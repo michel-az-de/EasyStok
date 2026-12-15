@@ -22,11 +22,12 @@ public class TrocaDeEmailInvalidaLinksAnterioresTests
         var servico = new TrocaDeContatoService(
             usuarios, tokens, Substitute.For<INotificadorService>(), Substitute.For<IEmpresaPadraoResolver>(),
             Substitute.For<ITenantContextAccessor>(), Substitute.For<ICurrentUserAccessor>(), Substitute.For<IPasswordHasher>(),
-            Substitute.For<IUnitOfWork>(), new ConfigurationBuilder().Build(), TimeProvider.System,
+            Substitute.For<IUnitOfWork>(),
+            new ConfigurationBuilder().AddInMemoryCollection([new("Auth:TrustedLinkOrigins:0", "https://app.exemplo.test")]).Build(), TimeProvider.System,
             Substitute.For<ILogger<TrocaDeContatoService>>());
         var ana = Usuario.Criar("Ana", "ana@casadababa.com", "hash");
 
-        await servico.SolicitarTrocaDeEmailAsync(ana, "y@casadababa.com", null, Guid.NewGuid());
+        await servico.SolicitarTrocaDeEmailAsync(ana, "y@casadababa.com", Guid.NewGuid());
 
         Received.InOrder(() =>
         {

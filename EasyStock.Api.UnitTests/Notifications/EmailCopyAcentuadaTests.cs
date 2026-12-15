@@ -34,6 +34,17 @@ public class EmailCopyAcentuadaTests
         achados.Should().BeEmpty("e-mail para a pessoa sai em português com acento (#2850)");
     }
 
+    // #3777: a troca em massa da #2850 acentuou tambem o nome de uma variavel, e variavel desconhecida sai vazia, sem erro.
+    [Fact]
+    public void NomeDeVariavel_NaoLevaAcento()
+    {
+        var achados = NotificacoesGlobaisSeed.BuildDefaultTemplates()
+            .SelectMany(t => Variavel.Matches(t.AssuntoTemplate + t.CorpoTemplate).Where(m => !m.Value.All(char.IsAscii)).Select(m => $"{t.Codigo}: {m.Value}"))
+            .ToList();
+
+        achados.Should().BeEmpty("o payload manda as chaves sem acento");
+    }
+
     [Fact]
     public void AssuntoDoEmail_UsaAMarcaDoCabecalho()
     {

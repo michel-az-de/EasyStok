@@ -10,10 +10,7 @@ namespace EasyStock.Application.Tests.UseCases;
 /// <summary>N4: trocar o e-mail da conta pede a senha atual, vira duas etapas e avisa o endereço antigo.</summary>
 public class AtualizarUsuarioAtualUseCaseTests
 {
-    private readonly TrocaDeContatoFixture _f = new(new()
-    {
-        ["Auth:TrustedLinkOrigins:0"] = "https://app.easystok.com.br"
-    });
+    private readonly TrocaDeContatoFixture _f = new();
     private readonly Usuario _ana;
 
     public AtualizarUsuarioAtualUseCaseTests()
@@ -26,7 +23,7 @@ public class AtualizarUsuarioAtualUseCaseTests
         new(_f.Usuarios, _f.UsuarioAtual, _f.UnitOfWork, _f.Servico, Substitute.For<ILogger<AtualizarUsuarioAtualUseCase>>());
 
     private static AtualizarUsuarioAtualCommand Troca(string email, string? senha = TrocaDeContatoFixture.SenhaCerta) =>
-        new(null, email, SenhaAtual: senha, BaseUrl: "https://app.easystok.com.br");
+        new(null, email, SenhaAtual: senha);
 
     [Theory]
     [InlineData(null)]
@@ -90,26 +87,31 @@ public class AtualizarUsuarioAtualUseCaseTests
         var confirmacao = _f.Eventos.Single(e => e.Tipo == TipoEventoNotificacao.ConfirmacaoEmail);
         confirmacao.EmpresaId.Should().Be(_f.EmpresaId);
         confirmacao.Payload["email"].GetString().Should().Be("nova@casadababa.com");
-        confirmacao.Payload["link_confirmacao"].GetString().Should().StartWith("https://app.easystok.com.br/auth/confirmar-email?token=");
+        confirmacao.Payload["link_confirmacao"].GetString().Should().StartWith("https://app.easystok.com.br/#/confirmar-email?t=");
         confirmacao.Payload["expira_em_horas"].GetInt32().Should().Be(24);
 
         var aviso = _f.Eventos.Single(e => e.Tipo == TipoEventoNotificacao.ContatoAlterado);
         aviso.Payload["email"].GetString().Should().Be("ana@casadababa.com");
         aviso.Payload["contato"].GetString().Should().Be("e-mail");
         aviso.Payload["novo_mascarado"].GetString().Should().Be("n***@casadababa.com");
-        aviso.Payload.Values.Select(v => v.ToString()).Should().NotContain(v => v.Contains("nova@casadababa.com") && !v.Contains("token="),
+        aviso.Payload.Values.Select(v => v.ToString()).Should().NotContain(v => v.Contains("nova@casadababa.com") && !v.Contains("?t="),
             "o aviso nunca revela o endereço novo inteiro");
         aviso.Payload["quando"].GetString().Should().Be("02/10/2026 14:30", "horário de Brasília");
     }
 
     [Fact]
-    public async Task BaseUrlForaDaAllowlistDegradaParaTokenPuro()
+    public async Task SemOrigemParaOLinkRecusaAntesDeGravar()
     {
-        await Criar().ExecuteAsync(new AtualizarUsuarioAtualCommand(
-            null, "nova@casadababa.com", SenhaAtual: TrocaDeContatoFixture.SenhaCerta, BaseUrl: "https://evil.example"));
+        var f = new TrocaDeContatoFixture(configuracao: []);
+        var ana = f.NovoUsuario();
+        f.UsuarioAtual.UsuarioId.Returns(ana.Id);
+        var acao = () => new AtualizarUsuarioAtualUseCase(f.Usuarios, f.UsuarioAtual, f.UnitOfWork, f.Servico, Substitute.For<ILogger<AtualizarUsuarioAtualUseCase>>())
+            .ExecuteAsync(Troca("nova@casadababa.com"));
 
-        var link = _f.Eventos.Single(e => e.Tipo == TipoEventoNotificacao.ConfirmacaoEmail).Payload["link_confirmacao"].GetString();
-        link.Should().NotContain("evil.example").And.NotContain("http");
+        (await acao.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be("CONFIRMACAO_SEM_LINK");
+        ana.EmailPendente.Should().BeNull("sem link ninguem confirma");
+        f.TokensGravados.Should().BeEmpty();
+        f.Eventos.Should().BeEmpty();
     }
 
     [Fact]
