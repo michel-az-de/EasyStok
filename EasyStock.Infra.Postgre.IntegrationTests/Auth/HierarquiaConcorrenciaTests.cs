@@ -288,20 +288,22 @@ public sealed class HierarquiaConcorrenciaTests(PostgreSqlDatabaseFixture fixtur
         var usuarios = new UsuarioRepository(db);
         var contato = new TrocaDeContatoService(usuarios, new EmailConfirmationTokenRepository(db), Substitute.For<INotificadorService>(),
             Substitute.For<IEmpresaPadraoResolver>(), Substitute.For<ITenantContextAccessor>(), atual, Substitute.For<IPasswordHasher>(),
-            db, new ConfigurationBuilder().Build(), TimeProvider.System, NullLogger<TrocaDeContatoService>.Instance);
+            db, ComLink, TimeProvider.System, NullLogger<TrocaDeContatoService>.Instance);
         return new AtualizarUsuarioUseCase(usuarios, atual, db, contato, Convites(db), hierarquia, new AuditLogRepository(db),
             NullLogger<AtualizarUsuarioUseCase>.Instance);
     }
 
-    /// <summary>Convites com o link configurado (o cadastro e o reenvio exigem a base do link) e o motor de notificação falso.</summary>
+    /// <summary>O cadastro, o reenvio e a troca de e-mail exigem a base do link.</summary>
+    private static readonly IConfiguration ComLink = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Auth:LinkConvite"] = "https://app.exemplo.test/#/convite?t={0}",
+    }).Build();
+
+    /// <summary>Convites com o link configurado e o motor de notificação falso.</summary>
     private static ConvitesDeAcesso Convites(EasyStockDbContext db) => new(
         new ResetTokenRepository(db), Substitute.For<INotificadorService>(), Substitute.For<IConsentimentoRepository>(),
         Substitute.For<IEmpresaRepository>(),
-        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Auth:LinkConvite"] = "https://app.exemplo.test/#/convite?t={0}",
-        }).Build(),
-        TimeProvider.System, NullLogger<ConvitesDeAcesso>.Instance);
+        ComLink, TimeProvider.System, NullLogger<ConvitesDeAcesso>.Instance);
 
     /// <summary>Barreira de um participante só: quem não corre contra ninguém passa direto.</summary>
     private static Barreira Sozinho() => new(1, TimeSpan.Zero);

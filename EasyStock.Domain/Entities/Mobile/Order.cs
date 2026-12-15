@@ -35,6 +35,13 @@ public class Order
     [Required, MaxLength(16)]
     public string Status { get; set; } = "aguardando";
 
+    /// <summary>
+    /// #3798: último status do aparelho que o Pedido do ERP aceitou. O reenvio com esse mesmo status não volta o pedido
+    /// que o console mudou depois. NULL = nada levado ainda; o pedido que nasceu no ERP segue a esteira e não usa.
+    /// </summary>
+    [Column("status_levado_ao_erp"), MaxLength(16)]
+    public string? StatusLevadoAoErp { get; set; }
+
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

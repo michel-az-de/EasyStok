@@ -20,6 +20,16 @@ public sealed class CorridaExternaRepository(EasyStockDbContext db) : ICorridaEx
             .OrderBy(c => c.RegistradoEm)
             .ToListAsync(ct);
 
+    public Task<T> ComTravaAsync<T>(Guid empresaId, Guid corridaId, Func<CancellationToken, Task<T>> acao, CancellationToken ct = default) =>
+        db.ExecuteInTransactionSemRetryAsync(async token =>
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"corrida:" + empresaId + corridaId}, 0))", token);
+            // O rastreio guarda o valor lido antes da trava: só o banco diz o que o outro caminho já fez.
+            foreach (var rastreada in db.ChangeTracker.Entries<CorridaExterna>().Where(e => e.Entity.Id == corridaId).ToList())
+                await rastreada.ReloadAsync(token);
+            return await acao(token);
+        }, ct);
+
     public async Task<CorridaLocalizada?> LocalizarPorIdExternoAsync(EmpresaEntregador provedor, string idExterno, CancellationToken ct = default)
     {
         using var _ = db.UseRowLevelSecurityBypass();

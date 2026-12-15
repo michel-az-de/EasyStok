@@ -186,7 +186,6 @@ public class ListarConversasAtendimentoUseCaseTests
         public Task RemoveAsync(string key) { Conferir(); _itens.Remove(key); return Task.CompletedTask; }
         public Task RemoveAsync(IEnumerable<string> keys) { Conferir(); foreach (var k in keys) _itens.Remove(k); return Task.CompletedTask; }
         public Task<bool> ExistsAsync(string key) => Task.FromResult(_itens.ContainsKey(key));
-        public Task<long> IncrementAsync(string key, long value = 1) => throw new NotSupportedException();
-        public Task SetExpiryAsync(string key, TimeSpan ttl) => Task.CompletedTask;
+        public Task<long> IncrementAsync(string key, TimeSpan janela) => throw new NotSupportedException();
     }
 }

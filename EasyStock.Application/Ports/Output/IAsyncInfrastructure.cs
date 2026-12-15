@@ -20,11 +20,11 @@ public interface ICacheService
     /// <summary>Verifica se uma chave existe no cache.</summary>
     Task<bool> ExistsAsync(string key);
 
-    /// <summary>Incrementa um valor num�rico no cache.</summary>
-    Task<long> IncrementAsync(string key, long value = 1);
-
-    /// <summary>Define TTL para uma chave existente.</summary>
-    Task SetExpiryAsync(string key, TimeSpan ttl);
+    /// <summary>
+    /// Soma 1 ao contador e devolve o total. A janela abre na primeira contagem e contar de novo não a estende; quando ela
+    /// fecha, a conta recomeça do 1.
+    /// </summary>
+    Task<long> IncrementAsync(string key, TimeSpan janela);
 
     /// <summary>Remove m�ltiplas chaves do cache.</summary>
     Task RemoveAsync(IEnumerable<string> keys);

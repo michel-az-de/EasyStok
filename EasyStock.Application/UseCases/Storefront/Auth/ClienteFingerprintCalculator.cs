@@ -9,13 +9,12 @@ namespace EasyStock.Application.UseCases.Storefront.Auth;
 /// <para>
 /// Fingerprint = SHA-256 hex de (UserAgent + Accept-Language).
 /// Determinístico — mesmo par de valores sempre produz o mesmo hash.
-/// Usado pelo middleware para detectar possível session hijacking:
-/// mudança de UA ou Accept-Language força re-login.
+/// Só registro na emissão da sessão: nenhuma checagem o compara depois do login (decisão da #3773).
 /// </para>
 ///
 /// <para>
 /// Retorna null se ambos os campos forem vazios/nulos — sessões sem
-/// contexto de browser não têm fingerprint e o middleware ignora a verificação.
+/// contexto de browser não têm fingerprint.
 /// </para>
 /// </summary>
 public static class ClienteFingerprintCalculator

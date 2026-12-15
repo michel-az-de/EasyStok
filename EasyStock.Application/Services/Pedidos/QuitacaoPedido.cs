@@ -35,7 +35,7 @@ public sealed class QuitacaoPedido(
     EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix? remocaoPix = null)
 {
     /// <summary>#3759: Pix da Efi que a conta do pedido deixou obsoleto nesta operacao; sai em <see cref="PublicarAsync"/>, depois do commit.</summary>
-    public List<string> CobrancasPixARemover { get; } = [];
+    public List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta> CobrancasPixARemover { get; } = [];
 
     public const string Marco = "quitacao_confirmada";
 
@@ -193,7 +193,7 @@ public sealed class QuitacaoPedido(
             await expiracao.ExpirarAsync(preferencias, ct);
         if (CobrancasPixARemover.Count > 0 && remocaoPix is not null)
         {
-            await remocaoPix.RemoverAsync(CobrancasPixARemover.ToArray(), ct);
+            await remocaoPix.RemoverAsync(CobrancasPixARemover.ToArray()); // #3784: sem o token da requisicao
             CobrancasPixARemover.Clear();
         }
     }

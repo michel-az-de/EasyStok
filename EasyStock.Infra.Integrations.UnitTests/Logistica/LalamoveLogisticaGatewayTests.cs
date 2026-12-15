@@ -141,6 +141,20 @@ public class LalamoveLogisticaGatewayTests
         await act.Should().ThrowAsync<LogisticaIndisponivelException>();
     }
 
+    // #3789: o id do erro substitui o status no codigo; quem decide se vale tentar de novo e o status.
+    [Theory]
+    [InlineData(408, true)]
+    [InlineData(429, true)]
+    [InlineData(409, false)]
+    public async Task Recusa_diz_se_vale_tentar_de_novo(int status, bool passageira)
+    {
+        _producao.Quando(HttpMethod.Delete, "/v3/orders/1").Responde((HttpStatusCode)status, """{"errors":[{"id":"ERR_LIMITE"}]}""");
+
+        var act = () => Sut().CancelarAsync(Empresa, "1");
+
+        (await act.Should().ThrowAsync<LogisticaRecusadaException>()).Which.Passageira.Should().Be(passageira);
+    }
+
     [Fact]
     public async Task Cancelar_fora_da_janela_vira_recusa_com_mensagem_e_nao_indisponivel()
     {

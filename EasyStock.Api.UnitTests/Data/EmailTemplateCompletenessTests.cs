@@ -19,7 +19,7 @@ public class EmailTemplateCompletenessTests
         "sla_violado_email_v2",
         "bug_fix_criado_email_v2",
         "reset_senha_email_v2",
-        "confirmacao_email_email_v2",
+        "confirmacao_email_email_v3",
         "produto_vencido_email_v1",
         "ticket_criado_email_v2",
         "relatorio_pronto_email_v2",

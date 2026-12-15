@@ -29,6 +29,15 @@ public class EfiPixWebhookProcessorTests
         return parcela;
     }
 
+    // #3784: o valor do corpo nao vale; a conciliacao consulta a Efi, que confirma os 100 pagos de cada txid.
+    private static IEfiPixService EfiConfirma100()
+    {
+        var efi = Substitute.For<IEfiPixService>();
+        efi.ConsultarCobrancaAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ci =>
+            new EfiCobrancaStatusResult(ci.ArgAt<string>(0), EfiCobrancaStatus.Concluida, 100m, 100m, PagoEm: DateTime.UtcNow));
+        return efi;
+    }
+
     [Fact]
     public async Task Txid_que_falha_e_descartado_antes_de_o_seguinte_gravar()
     {
@@ -48,7 +57,7 @@ public class EfiPixWebhookProcessorTests
         uow.CommitAsync().Returns(_ => { passos.Add("gravar"); return Task.FromResult(1); });
 
         var reconciliar = new ReconciliarPixParcelaReceberUseCase(contas, Substitute.For<ICaixaRepository>(),
-            Substitute.For<IEfiPixService>(), uow, NullLogger<ReconciliarPixParcelaReceberUseCase>.Instance);
+            EfiConfirma100(), uow, NullLogger<ReconciliarPixParcelaReceberUseCase>.Instance);
         var processor = new EfiPixWebhookProcessor(reconciliar, uow, bypass, NullLogger<EfiPixWebhookProcessor>.Instance);
 
         var act = () => processor.ProcessarAsync(
@@ -69,7 +78,7 @@ public class EfiPixWebhookProcessorTests
         var uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<ReconciliarPixResult>();
         var bypass = Substitute.For<IRowLevelSecurityBypass>();
         var reconciliar = new ReconciliarPixParcelaReceberUseCase(contas, Substitute.For<ICaixaRepository>(),
-            Substitute.For<IEfiPixService>(), uow, NullLogger<ReconciliarPixParcelaReceberUseCase>.Instance);
+            EfiConfirma100(), uow, NullLogger<ReconciliarPixParcelaReceberUseCase>.Instance);
         var processor = new EfiPixWebhookProcessor(reconciliar, uow, bypass, NullLogger<EfiPixWebhookProcessor>.Instance);
 
         var r = await processor.ProcessarAsync("""{"pix":[{"txid":"cr-boa","valor":"100.00"}]}""",

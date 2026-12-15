@@ -261,16 +261,16 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
     [SkippableFact]
     public async Task AparelhoAtrasadoLevaOStatusDeVolta_CancelarPeloConsoleAindaDevolve()
     {
-        // No pedido do aparelho o status do ERP espelha o dele. Um aparelho atrasado reenvia o pedido
-        // em "aguardando" depois de o console ter dado pronto: a baixa fica e o status regride. O
-        // cancelamento devolvia pelo status e deixava a baixa para trás.
+        // No pedido do aparelho o toque no aparelho manda. Um aparelho atrasado, que ainda via o pedido em
+        // "aguardando", toca "preparando" depois de o console ter dado pronto: a baixa fica e o status regride. O
+        // cancelamento devolvia pelo status e deixava a baixa para trás. (#3798: o reenvio sem toque não regride.)
         var (s, provider) = await ComecarAsync();
         await using var _ = provider;
         await AparelhoManda(provider, s, "aguardando");
         await ConsoleAvanca(provider, s, "preparando");
         await ConsoleAvanca(provider, s, "pronto");
-        await AparelhoManda(provider, s, "aguardando");
-        ((await Saldo(s)), (await StatusNoErp(s))).Should().Be((8m, "aguardando"));
+        await AparelhoManda(provider, s, "preparando");
+        ((await Saldo(s)), (await StatusNoErp(s))).Should().Be((8m, "preparando"));
 
         await ConsoleCancela(provider, s);
 

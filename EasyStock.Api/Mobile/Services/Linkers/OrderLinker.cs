@@ -256,6 +256,11 @@ public sealed class OrderLinker(
                 // deixou pela metade e descartado sem levar o vinculo junto.
                 if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync();
                 var nasceuNoErp = await SyncMutationDispatcher.PedidoNasceuNoErpAsync(db, empresaId, pedidoIdResolvido.Value);
+                if (!nasceuNoErp && await ReenvioDoStatusJaLevadoAsync(pedidoIdResolvido.Value, mobileO))
+                {
+                    await EnsureClienteLinkAsync(pedidoIdResolvido.Value, mobileO);
+                    continue;
+                }
 
                 // F8-F: o status do aparelho chega ao Pedido do ERP.
                 var erpAcompanhou = true;
@@ -454,6 +459,7 @@ public sealed class OrderLinker(
                         alvo == "entregue" ? (DateTime?)instante : p.EntreguEm)
                     .SetProperty(p => p.CanceladoEm, p =>
                         alvo == "cancelado" ? (DateTime?)instante : p.CanceladoEm));
+            await MarcarStatusLevadoAsync(pedidoId, mobileO, alvo);
             if (rows == 0) return null;
             log.LogInformation("F8-F Status sincronizado: pedido={ErpId} → {Status}", pedidoId, alvo);
             return (antes.Status, antes.LojaId);
@@ -462,6 +468,41 @@ public sealed class OrderLinker(
         {
             log.LogWarning(ex, "F8-F Status sync falhou pedido={ErpId}: {Msg}", pedidoId, ex.Message);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// #3798: o aparelho reenvia o pedido inteiro com o último status que viu. Se esse status já chegou ao ERP e o pedido
+    /// está em outro, quem mudou foi o console: o reenvio não volta o pedido nem refaz recebimento, venda, vaga ou baixa.
+    /// Toque novo no aparelho (status diferente do levado) segue valendo.
+    /// </summary>
+    private async Task<bool> ReenvioDoStatusJaLevadoAsync(Guid pedidoId, Order mobileO)
+    {
+        if (!string.Equals(mobileO.StatusLevadoAoErp, mobileO.Status, StringComparison.OrdinalIgnoreCase)) return false;
+        var noErp = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.Id == pedidoId && p.EmpresaId == mobileO.EmpresaId).Select(p => p.Status).FirstOrDefaultAsync();
+        if (noErp is null || string.Equals(noErp, mobileO.Status, StringComparison.OrdinalIgnoreCase)) return false;
+        log.LogInformation("Pedido do ERP {ErpId}: o aparelho reenviou {Status}, já levado, e o console deixou o pedido em {NoErp}. Fica como está.",
+            pedidoId, mobileO.Status, noErp);
+        return true;
+    }
+
+    /// <summary>
+    /// #3798: depois da tentativa de espelho, o status do aparelho conta como levado, mesmo quando o console trocou o pedido
+    /// no meio: vale o console (decisão 2A), e o reenvio do mesmo status não desfaz a troca.
+    /// </summary>
+    private async Task MarcarStatusLevadoAsync(Guid pedidoId, Order mobileO, string alvo)
+    {
+        try
+        {
+            await db.Set<Order>().IgnoreQueryFilters()
+                .Where(o => o.Id == mobileO.Id && o.EmpresaId == mobileO.EmpresaId)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.StatusLevadoAoErp, alvo));
+        }
+        catch (Exception ex)
+        {
+            // Sem a marca, o próximo reenvio leva o status de novo, como antes do #3798.
+            log.LogWarning(ex, "Pedido do ERP {ErpId}: o status {Status} do aparelho não ficou marcado como levado: {Msg}", pedidoId, alvo, ex.Message);
         }
     }
 

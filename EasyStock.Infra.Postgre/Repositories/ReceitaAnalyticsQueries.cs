@@ -43,41 +43,23 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
         var cached = await GetCachedAsync<List<ReceitaPorPeriodo>>(cacheKey);
         if (cached is not null) return cached;
 
-        var de = DateTime.SpecifyKind(DateTime.UtcNow.AddMonths(-meses), DateTimeKind.Utc);
+        // #3792: a regra unica do faturamento. O mes e o de Brasilia: agrupar por Year/Month em UTC jogava a venda das
+        // 22h as 23h59 no mes seguinte, na virada.
+        var agora = DateTime.UtcNow;
+        var lancamentos = await dbContext.LancamentosDeFaturamentoAsync(empresaId, agora.AddMonths(-meses), agora, lojaId);
 
-        var vendasQuery = dbContext.Vendas
-            .AsNoTracking()
-            .Where(v => v.EmpresaId == empresaId && v.DataVenda >= de && v.Natureza == NaturezaMovimentacaoEstoque.Venda
-                && v.CanceladaEm == null); // #2844: doação, perda e ajuste não são receita. #3754: venda cancelada também não
-        if (lojaId.HasValue)
-            vendasQuery = vendasQuery.Where(v => v.LojaId == lojaId.Value);
-
-        // Busca DataVenda completa (timestamptz Kind=Utc) para converter ao mes BRT em memoria.
-        // Antes, groupBy por v.DataVenda.Year/Month (UTC) jogava vendas de 22h-23h59 BRT
-        // no bucket do mes seguinte na virada de mes.
-        var raw = await vendasQuery
-            .Select(v => new
-            {
-                v.DataVenda,
-                ValorTotal = (decimal)v.ValorTotal,
-                TotalItens = v.ItensVenda != null ? v.ItensVenda.Sum(i => (decimal)i.Quantidade) : 0
-            })
-            .ToListAsync();
-
-        var result = raw
-            .GroupBy(v => { var d = HorarioBrasil.DataOperacional(v.DataVenda); return new { d.Year, d.Month }; })
+        var result = lancamentos
+            .GroupBy(l => { var d = HorarioBrasil.DataOperacional(l.Em); return new { d.Year, d.Month }; })
             .Select(g =>
             {
-                var totalVendas = g.Count();
-                var receita = g.Sum(v => v.ValorTotal);
-                var totalItens = g.Sum(v => v.TotalItens);
+                var receita = g.Sum(l => l.Valor);
                 return new ReceitaPorPeriodo(
                     Ano: g.Key.Year,
                     Mes: g.Key.Month,
                     ReceitaBruta: Math.Round(receita, 2),
-                    TotalVendas: totalVendas,
-                    TotalItensVendidos: totalItens,
-                    TicketMedio: totalVendas > 0 ? Math.Round(receita / totalVendas, 2) : 0m);
+                    TotalVendas: g.Count(),
+                    TotalItensVendidos: g.Sum(l => l.Itens),
+                    TicketMedio: Math.Round(receita / g.Count(), 2));
             })
             .OrderBy(x => x.Ano).ThenBy(x => x.Mes)
             .ToList();

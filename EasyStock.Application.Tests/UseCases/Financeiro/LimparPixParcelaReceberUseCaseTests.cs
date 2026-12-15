@@ -52,6 +52,24 @@ public class LimparPixParcelaReceberUseCaseTests
         c.Parcela.EfiTxid.Should().BeNull();
     }
 
+    /// <summary>#3784: o "limpar" de um Pix ja pago nao fala em gerar outro QR; diz que o dinheiro entrou e espera a conciliacao.</summary>
+    [Fact]
+    public async Task Limpar_pix_ja_pago_mantem_o_txid_e_diz_que_o_dinheiro_entrou()
+    {
+        var c = Montar();
+        var qr = await c.Gerar.ExecuteAsync(new(Empresa, c.Parcela.Id));
+        c.Pix.ConsultarCobrancaAsync(qr!.Txid, Arg.Any<CancellationToken>())
+            .Returns(new EfiCobrancaStatusResult(qr.Txid, EfiCobrancaStatus.Concluida));
+        c.Uow.ClearReceivedCalls();
+
+        var act = () => c.Limpar.ExecuteAsync(new(Empresa, c.Parcela.Id));
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Be(CobrancaPixEfi.MensagemJaPago);
+        c.Parcela.EfiTxid.Should().Be(qr.Txid);
+        await c.Pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);
+        await c.Uow.DidNotReceive().CommitAsync();
+    }
+
     [Fact]
     public async Task Falha_na_remocao_nao_zera_o_txid_e_devolve_erro_claro()
     {

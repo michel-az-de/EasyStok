@@ -31,11 +31,11 @@ namespace EasyStock.Api.Hosting;
 ///   <item>HttpsRedirection + StaticFiles (incluindo storage local pra uploaded files)</item>
 ///   <item>Mobile PWA static files</item>
 ///   <item>Cors + RateLimiter + Authentication + Authorization</item>
-///   <item>ClienteSession sliding window + Idempotency</item>
+///   <item>Idempotency</item>
 ///   <item>MapControllers + MapGet redirects (/, /console, /api-docs)</item>
 ///   <item>MapHealthChecks (/health, /health/live, /health/ready, /health/api, /health/dispatcher)</item>
 ///   <item>MapGet /health/version (PWA OTA schema gate)</item>
-///   <item>Production warnings: Mobile:RequireApiKey=false, Efi WebhookSecret/AllowUnsigned</item>
+///   <item>Production warnings: Mobile:RequireApiKey=false, Efi WebhookHmac</item>
 /// </list>
 ///
 /// Ordem dos middlewares é load-bearing — divergência da ordem original deve ser commit
@@ -252,8 +252,6 @@ public static class PipelineExtensions
         app.UseMiddleware<ProtecaoCsrfCookieMiddleware>();
         app.UseAutenticacaoELimiteDeTaxa();
         app.UseAuthorization();
-        // Sliding window: atualiza UltimoUsoEm da ClienteSession após cada request autenticado (ADR-0012).
-        app.UseMiddleware<ClienteSessionMiddleware>();
         // Idempotencia: aplicado APOS auth para que ICurrentUserAccessor.EmpresaId esteja disponivel.
         // Whitelist de POSTs criticos (R5: dedup retry de mobile/web).
         IdempotencyMiddlewareExtensions.UseIdempotency(app, opts => ConfigurarRotasIdempotentes(opts));
@@ -376,11 +374,11 @@ public static class PipelineExtensions
                 "que todos os APKs estiverem pareados via /dispositivos.");
         }
 
-        // Fail-fast Efi: so exige WebhookSecret quando o modulo Efi esta EFETIVAMENTE
+        // Fail-fast Efi: so exige WebhookHmac quando o modulo Efi esta EFETIVAMENTE
         // configurado (ClientId ou ClientSecret presentes). Sem credenciais Efi, o
-        // webhook /api/webhooks/pix nem processa nada util — exigir secret bloquearia
-        // ambientes que nao usam PIX (ex: Render de teste, dev). Quando Efi for
-        // configurado e Sandbox=false, ai sim aborta sem secret.
+        // webhook /api/webhooks/pix nem processa nada util; exigir o hmac bloquearia
+        // ambientes que nao usam PIX. Quando Efi for configurado e Sandbox=false, ai sim
+        // aborta sem hmac.
         if (app.Environment.IsProduction())
         {
             var efiClientId = app.Configuration["Efi:ClientId"];
@@ -388,37 +386,30 @@ public static class PipelineExtensions
             var efiConfigurado = !string.IsNullOrWhiteSpace(efiClientId)
                                 || !string.IsNullOrWhiteSpace(efiClientSecret);
 
-            var efiSecret = app.Configuration["Efi:WebhookSecret"];
-            var efiAllowUnsigned = app.Configuration.GetValue<bool>("Efi:WebhookAllowUnsigned", false);
+            // #3784 (ADR-0074): sem Efi:WebhookHmac o webhook recusa tudo (401), em qualquer ambiente.
+            var efiHmac = app.Configuration["Efi:WebhookHmac"];
             var efiSandbox = app.Configuration.GetValue<bool>("Efi:Sandbox", true);
 
             if (!efiConfigurado)
             {
                 app.Logger.LogInformation(
-                    "[Efi] Modulo nao configurado (ClientId/ClientSecret vazios) — webhook PIX " +
-                    "fica inerte. Setar Efi__ClientId/ClientSecret/WebhookSecret quando ativar PIX.");
+                    "[Efi] Modulo nao configurado (ClientId/ClientSecret vazios): webhook PIX " +
+                    "fica inerte. Setar Efi__ClientId/ClientSecret/WebhookHmac quando ativar PIX.");
             }
-            else if (string.IsNullOrWhiteSpace(efiSecret) && !efiAllowUnsigned)
+            else if (string.IsNullOrWhiteSpace(efiHmac))
             {
                 if (efiSandbox)
                 {
                     app.Logger.LogWarning(
-                        "[Efi] WebhookSecret vazio em Sandbox — /api/webhooks/pix vai aceitar requests " +
-                        "sem HMAC. OK em ambiente de teste; configure Efi__WebhookSecret antes de virar Sandbox=false.");
+                        "[Efi] WebhookHmac vazio em Sandbox: /api/webhooks/pix recusa toda notificacao " +
+                        "ate configurar Efi__WebhookHmac e cadastrar o webhook na Efi com ?hmac=.");
                 }
                 else
                 {
                     throw new InvalidOperationException(
-                        "Efi:WebhookSecret vazio em Production com Sandbox=false e Efi:WebhookAllowUnsigned=false. " +
-                        "Configurar Efi__WebhookSecret antes de receber PIX real ou setar explicitamente " +
-                        "Efi__WebhookAllowUnsigned=true (NAO recomendado).");
+                        "Efi:WebhookHmac vazio com Sandbox=false: o webhook recusaria todo Pix pago. " +
+                        "Configurar Efi__WebhookHmac e cadastrar o webhook na Efi com ?hmac= antes de receber PIX real.");
                 }
-            }
-            else if (efiAllowUnsigned)
-            {
-                app.Logger.LogWarning(
-                    "Efi:WebhookAllowUnsigned=true em Production — /api/webhooks/pix aceita " +
-                    "requests sem HMAC. Configurar Efi__WebhookSecret e desativar essa flag.");
             }
         }
     }

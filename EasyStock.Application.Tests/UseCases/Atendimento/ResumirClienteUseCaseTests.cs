@@ -40,8 +40,7 @@ public class ResumirClienteUseCaseTests
         public Task<T?> GetAsync<T>(string key) => Task.FromResult(_itens.TryGetValue(key, out var v) ? (T?)v : default);
         public Task RemoveAsync(string key) { _itens.Remove(key); return Task.CompletedTask; }
         public Task<bool> ExistsAsync(string key) => Task.FromResult(_itens.ContainsKey(key));
-        public Task<long> IncrementAsync(string key, long value = 1) => throw new NotSupportedException();
-        public Task SetExpiryAsync(string key, TimeSpan ttl) => Task.CompletedTask;
+        public Task<long> IncrementAsync(string key, TimeSpan janela) => throw new NotSupportedException();
         public Task RemoveAsync(IEnumerable<string> keys) { foreach (var k in keys) _itens.Remove(k); return Task.CompletedTask; }
     }
 

@@ -7,7 +7,7 @@ namespace EasyStock.Application.Services.Auth;
 /// <c>Auth:LinkRedefinirSenha</c>, um modelo com <c>{0}</c> no lugar do token (hoje a origem do Web mais
 /// <c>/auth/redefinir-senha?token={0}</c>; quando o console tiver a tela, <c>{origem}/#/redefinir?t={0}</c>, com o token no
 /// fragmento, que não chega ao servidor nem ao log do proxy). Sem o modelo, usa a primeira origem confiável
-/// (<c>Auth:TrustedLinkOrigins</c> e, no fallback, <c>Cors:AllowedOrigins</c>, as mesmas do <c>LinkBaseUrlResolver</c>)
+/// (<c>Auth:TrustedLinkOrigins</c> e, no fallback, <c>Cors:AllowedOrigins</c>)
 /// com o caminho do Web. Sem nenhum dos dois não há link seguro e o chamador não publica.
 /// </summary>
 public static class LinkRedefinicaoSenha

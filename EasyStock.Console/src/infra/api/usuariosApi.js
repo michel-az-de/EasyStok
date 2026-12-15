@@ -50,6 +50,10 @@ export const listarAuditoria = ({ usuarioId = null, pagina = 1, tamanho = 50 } =
 export const aceitarConvite = (token, novaSenha) =>
   chamarApi('/api/auth/aceitar-convite', { metodo: 'POST', corpo: { token, novaSenha }, autenticado: false })
 
+// #3777: anônimo, como o convite. O token vai no corpo: na query string ele cairia no log de acesso.
+export const confirmarEmail = (token) =>
+  chamarApi('/api/auth/confirmar-email', { metodo: 'POST', corpo: { token }, autenticado: false })
+
 // #2070: entrar pelo Google no convite troca a sessão de quem estava no aparelho; esta encerra a anterior no servidor
 // (o `sair` da autenticação só encerra a sessão atual).
 export const encerrarSessaoAnterior = (refreshToken) =>

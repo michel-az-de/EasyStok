@@ -1,3 +1,4 @@
+using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 
 namespace EasyStock.Infra.Postgre.Repositories
@@ -64,10 +65,14 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .Select(g => new
                 {
                     LojaId = g.Key,
-                    TotalSaidas = g.Sum(m => (decimal)m.Quantidade),
-                    ReceitaTotal = g.Sum(m => (decimal?)m.ValorTotal ?? 0m)
+                    TotalSaidas = g.Sum(m => (decimal)m.Quantidade)
                 })
                 .ToDictionaryAsync(x => x.LojaId);
+
+            // #3792: com uma loja so, o filtro dela ja traz o que nasceu sem loja.
+            var lojaUnica = lojas.Count == 1 ? lojas[0].Id : (Guid?)null;
+            var (faturadoDe, faturadoAte) = HorarioBrasil.JanelaUltimosDiasUtc(periodoDias);
+            var faturamento = await dbContext.FaturamentoAsync(empresaId, faturadoDe, faturadoAte, lojaUnica);
 
             // Company-wide average daily sales for velocity scoring
             var totalEmpresaSaidas = salesByLoja.Values.Sum(s => s.TotalSaidas);
@@ -88,7 +93,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 var itensParados = stock?.ItensParados ?? 0;
                 var valorVencendo = stock?.ValorVencendo ?? 0m;
                 var totalSaidas = sales?.TotalSaidas ?? 0;
-                var receita = sales?.ReceitaTotal ?? 0m;
+                var receita = faturamento.Where(f => lojaUnica is not null || f.LojaId == loja.Id).Total();
                 var mediaDiaria = (decimal)totalSaidas / dias;
 
                 var alertasTotal = alertasCriticos + alertasVencimento + itensParados + itensAbaixoMinimo;

@@ -42,6 +42,7 @@ Entradas: `PedidosController.cs` 86 (criar), 101 (balcão), 118 (status), 136 (c
 | `CalculadoraInicioPrevistoPedido` | `Application/Services/Pedidos/CalculadoraInicioPrevistoPedido.cs:29,41` | início previsto | dom (`DefinirInicioPrevisto`) |
 | `CanhotoClienteDoApp` | `.../Services/Pedidos/CanhotoClienteDoApp.cs:46` | evento | repo (`AddEventoAsync`) |
 | `CancelarCorridaDoPedidoUseCase` | `.../Atendimento/Entregas/CancelarCorridaDoPedidoUseCase.cs:29` | evento (corrida cancelada ou a conferir) | repo (`AddEventoAsync`) |
+| `ReconciliarCorridaDePedidoCanceladoUseCase` | `.../Atendimento/Entregas/ReconciliarCorridaDePedidoCanceladoUseCase.cs` | evento (corrida cancelada, nova tentativa do job, #3789) | repo (`AddEventoAsync`) |
 | `EnderecoEntregaPedido` | `.../Services/Pedidos/EnderecoEntregaPedido.cs:31-40` | endereço, lat/lng | set |
 | `NumeradorPedidoDoDia` | `.../Services/Pedidos/NumeradorPedidoDoDia.cs:35` | número do dia | dom (`DefinirNumeroDoDia`) |
 | `QuitacaoPedido` | `.../Services/Pedidos/QuitacaoPedido.cs:52,94,140,164` | status (volta e quitação), evento | dom + repo |

@@ -541,5 +541,161 @@ public sealed class ValidarOtpControllerTests : IAsyncLifetime
         (await MeusPedidosAsync(client, cookieB)).Should().Be(HttpStatusCode.OK);
     }
 
+    private static async Task<HttpResponseMessage> PedidosAsync(HttpClient client, string cookie)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"/api/storefront/{SlugTeste}/pedidos");
+        req.Headers.Add("Cookie", cookie);
+        return await client.SendAsync(req);
+    }
+
+    private static async Task<DateTime> UltimoUsoAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        using var bypass = db.UseRowLevelSecurityBypass();
+        return await db.ClienteSessions.IgnoreQueryFilters().AsNoTracking().Select(s => s.UltimoUsoEm).SingleAsync();
+    }
+
+    private static async Task RecuarUsoAsync(IServiceProvider services, TimeSpan quanto)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        using var bypass = db.UseRowLevelSecurityBypass();
+        var alvo = DateTime.UtcNow - quanto;
+        await db.ClienteSessions.IgnoreQueryFilters().ExecuteUpdateAsync(s => s.SetProperty(x => x.UltimoUsoEm, alvo));
+    }
+
+    private static void ReemitiuCookie(HttpResponseMessage r) =>
+        r.Headers.GetValues("Set-Cookie").Should().Contain(c => c.StartsWith("__Host-cdb_session=", StringComparison.Ordinal));
+
+    [SkippableFact]
+    public async Task Uso_regrava_o_ultimo_uso_so_depois_de_um_dia_e_sempre_reemite_o_cookie()
+    {
+        // #3773: prova o UPDATE real. Inverter a comparação do repositório quebra os dois lados deste teste.
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        await SeedDadosAsync(factory.Services, BCrypt.Net.BCrypt.HashPassword(CodigoValido));
+        using var client = factory.CreateClient();
+        var cookie = await LogarAsync(client);
+        var inicial = await UltimoUsoAsync(factory.Services);
+
+        var mesmoDia = await PedidosAsync(client, cookie);
+        mesmoDia.StatusCode.Should().Be(HttpStatusCode.OK);
+        ReemitiuCookie(mesmoDia);
+        (await UltimoUsoAsync(factory.Services)).Should().Be(inicial, "no mesmo dia não regrava");
+
+        await RecuarUsoAsync(factory.Services, TimeSpan.FromDays(2));
+        var recuado = await UltimoUsoAsync(factory.Services);
+        var depoisDeDoisDias = await PedidosAsync(client, cookie);
+        depoisDeDoisDias.StatusCode.Should().Be(HttpStatusCode.OK);
+        ReemitiuCookie(depoisDeDoisDias);
+        var renovado = await UltimoUsoAsync(factory.Services);
+        renovado.Should().BeAfter(recuado.AddDays(1), "passado mais de um dia, regrava");
+
+        (await PedidosAsync(client, cookie)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await UltimoUsoAsync(factory.Services)).Should().Be(renovado, "logo depois da renovação não regrava");
+    }
+
+    [SkippableFact]
+    public async Task Checkout_renova_a_sessao_e_reemite_o_cookie()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        await SeedDadosAsync(factory.Services, BCrypt.Net.BCrypt.HashPassword(CodigoValido));
+        using var client = factory.CreateClient();
+        var cookie = await LogarAsync(client);
+        await RecuarUsoAsync(factory.Services, TimeSpan.FromDays(2));
+        var recuado = await UltimoUsoAsync(factory.Services);
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/{SlugTeste}/checkout")
+        {
+            Content = JsonContent.Create(new
+            {
+                Items = new[] { new { CardapioItemId = Guid.NewGuid(), Qtd = 1 } },
+                JanelaId = Guid.NewGuid(),
+                DataEntrega = DateTime.UtcNow.AddDays(7).ToString("yyyy-MM-dd"),
+                Cep = "01001000",
+            }),
+        };
+        req.Headers.Add("Cookie", cookie);
+        req.Headers.Add("Sec-Fetch-Site", "same-origin");
+        var response = await client.SendAsync(req);
+
+        // O pedido em si falha (item e janela não existem); o que importa é a sessão ter sido aceita e renovada.
+        response.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized).And.NotBe(HttpStatusCode.Forbidden);
+        ReemitiuCookie(response);
+        (await UltimoUsoAsync(factory.Services)).Should().BeAfter(recuado.AddDays(1));
+    }
+
+    [SkippableFact]
+    public async Task Sessao_vale_so_para_a_loja_da_rota_mesmo_com_outra_loja_ativa_na_empresa()
+    {
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        var empresaId = await SeedDadosAsync(factory.Services, BCrypt.Net.BCrypt.HashPassword(CodigoValido));
+        const string outraLoja = "outra-loja-validar-otp";
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var bypass = db.UseRowLevelSecurityBypass();
+            var segunda = EasyStock.Domain.Entities.Storefront.Storefront.Criar(empresaId, outraLoja, "Segunda loja", 0m);
+            segunda.Ativar();
+            db.Storefronts.Add(segunda);
+            await db.SaveChangesAsync();
+        }
+        using var client = factory.CreateClient();
+        var cookie = await LogarAsync(client);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var bypass = db.UseRowLevelSecurityBypass();
+            (await db.Storefronts.IgnoreQueryFilters().SingleAsync(l => l.Slug == SlugTeste)).Desativar();
+            await db.SaveChangesAsync();
+        }
+
+        (await MeusPedidosAsync(client, cookie)).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [SkippableFact]
+    public async Task Falha_inesperada_no_vinculo_da_comanda_revoga_a_sessao_recem_criada_e_nao_entrega_cookie()
+    {
+        // #3773 (AuthController): sem cookie na resposta, a sessão criada não pode ficar válida sem dono.
+        Skip.If(!_isAvailable, "Docker/PostgreSQL unavailable");
+        await using var factory = CriarFactory();
+        var empresaId = await SeedDadosAsync(factory.Services, BCrypt.Net.BCrypt.HashPassword(CodigoValido));
+        var token = AcessoChatSite.NovoToken();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        using var bypass = db.UseRowLevelSecurityBypass();
+        var cliente = Cliente.Criar(empresaId, "Cadastro preservado");
+        cliente.Telefone = TelefoneE164;
+        db.Clientes.Add(cliente);
+        var conversa = Conversa.Abrir(empresaId, "visitante-otp", DateTime.UtcNow, canal: CanalConversa.ChatSite);
+        var link = LinkCardapioConversa.Gerar(empresaId, conversa.Id, AcessoChatSite.HashDoToken(token), DateTime.UtcNow);
+        link.SalvarRascunho(0, JsonSerializer.Serialize(new RascunhoComandaCliente([new ItemPedidoCheckout(Guid.NewGuid(), 2, null)],
+            Observacoes: null, Nome: "Maria", Telefone: TelefoneE164), ComandaClienteUseCase.Json), DateTime.UtcNow);
+        db.AtendimentoConversas.Add(conversa); db.LinksCardapioConversa.Add(link);
+        await db.SaveChangesAsync();
+        // Erro que não é de domínio: gravar o vínculo na conversa estoura no banco.
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE FUNCTION falha_update_conversa() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'falha'; END $$ LANGUAGE plpgsql; " +
+            "CREATE TRIGGER trg_falha_update_conversa BEFORE UPDATE ON atendimento_conversas FOR EACH ROW EXECUTE FUNCTION falha_update_conversa();");
+        try
+        {
+            using var client = factory.CreateClient();
+            var response = await client.PostAsJsonAsync($"/api/storefront/{SlugTeste}/auth/validar-otp",
+                new { Telefone = TelefoneE164, Codigo = CodigoValido, TokenComanda = token });
+
+            ((int)response.StatusCode).Should().BeGreaterThanOrEqualTo(500);
+            response.Headers.Contains("Set-Cookie").Should().BeFalse();
+            (await db.ClienteSessions.IgnoreQueryFilters().AsNoTracking().Where(s => s.EmpresaId == empresaId).ToListAsync())
+                .Should().NotBeEmpty().And.OnlyContain(s => s.Revogada);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER trg_falha_update_conversa ON atendimento_conversas; DROP FUNCTION falha_update_conversa();");
+        }
+    }
+
     private sealed record ValidarOtpResponseDto(string TelefoneOfuscado, string PrimeiroNome);
 }

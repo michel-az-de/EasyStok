@@ -1,3 +1,4 @@
+using System.Net;
 using System.Reflection;
 using System.Text;
 using EasyStock.Api.BackgroundServices;
@@ -14,7 +15,6 @@ using EasyStock.Infra.Postgre.Data.Interceptors;
 using EasyStock.Infra.Postgre.Repositories;
 using EasyStock.Infra.Postgre.Security;
 using FluentAssertions;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -26,7 +26,7 @@ using NSubstitute;
 namespace EasyStock.Infra.Postgre.IntegrationTests.Tenancy;
 
 /// <summary>
-/// #2743: o webhook Pix, o processor generico e o job horario rodam SEM usuario autenticado
+/// #2743: o webhook Pix, o processor dele e o job horario rodam SEM usuario autenticado
 /// (CurrentTenantId = Guid.Empty). <c>GetParcelaByEfiTxidAsync</c> so ignora o filtro EF; a policy RLS de
 /// <c>parcelas_receber</c> (FORCE) zera as linhas, a parcela "some" e o Pix pago nunca baixa. Os tres pontos
 /// de entrada precisam ligar <c>UseRowLevelSecurityBypass</c> antes da primeira query.
@@ -42,7 +42,7 @@ public class ReconciliarPixSemTenantRlsTests(PostgreSqlDatabaseFixture fixture)
         var (empresaId, parcelaId, txid) = await SemearParcelaComPixAsync();
 
         await using var db = CriarContextoSemUsuario();
-        var processor = new EfiPixWebhookProcessor(CriarReconciliar(db), db, new RowLevelSecurityBypass(db), NullLogger<EfiPixWebhookProcessor>.Instance);
+        var processor = new EfiPixWebhookProcessor(CriarReconciliar(db, txid), db, new RowLevelSecurityBypass(db), NullLogger<EfiPixWebhookProcessor>.Instance);
 
         await processor.ProcessarAsync(Payload(txid), new Dictionary<string, string?>());
 
@@ -58,14 +58,15 @@ public class ReconciliarPixSemTenantRlsTests(PostgreSqlDatabaseFixture fixture)
         await using var db = CriarContextoSemUsuario();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Efi:WebhookAllowUnsigned"] = "true",
+            ["Efi:WebhookHmac"] = "hmac-do-teste",
+            ["Efi:WebhookIps"] = "34.193.116.226",
         }).Build();
-        var ambiente = Substitute.For<IWebHostEnvironment>();
-        ambiente.EnvironmentName.Returns("Development");
         var http = new DefaultHttpContext();
         http.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(Payload(txid)));
-        var controller = new WebhookPixController(config, CriarReconciliar(db),
-            NullLogger<WebhookPixController>.Instance, ambiente, new RowLevelSecurityBypass(db))
+        http.Request.QueryString = new QueryString("?hmac=hmac-do-teste&ignorar=/pix");
+        http.Connection.RemoteIpAddress = IPAddress.Parse("34.193.116.226");
+        var processor = new EfiPixWebhookProcessor(CriarReconciliar(db, txid), db, new RowLevelSecurityBypass(db), NullLogger<EfiPixWebhookProcessor>.Instance);
+        var controller = new WebhookPixController(config, processor, NullLogger<WebhookPixController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = http },
         };
@@ -105,9 +106,14 @@ public class ReconciliarPixSemTenantRlsTests(PostgreSqlDatabaseFixture fixture)
     private static string Payload(string txid) =>
         "{\"pix\":[{\"txid\":\"" + txid + "\",\"valor\":\"100.00\"}]}";
 
-    private static ReconciliarPixParcelaReceberUseCase CriarReconciliar(EasyStockDbContext db) =>
-        new(new ContaReceberRepository(db), new CaixaRepository(db), Substitute.For<IEfiPixService>(), db,
-            NullLogger<ReconciliarPixParcelaReceberUseCase>.Instance);
+    // #3784: o valor do corpo nao vale; a conciliacao pergunta a Efi, que confirma os 100 pagos.
+    private static ReconciliarPixParcelaReceberUseCase CriarReconciliar(EasyStockDbContext db, string txid)
+    {
+        var efi = Substitute.For<IEfiPixService>();
+        efi.ConsultarCobrancaAsync(txid, Arg.Any<CancellationToken>()).Returns(
+            new EfiCobrancaStatusResult(txid, EfiCobrancaStatus.Concluida, 100m, 100m, PagoEm: DateTime.UtcNow));
+        return new(new ContaReceberRepository(db), new CaixaRepository(db), efi, db, NullLogger<ReconciliarPixParcelaReceberUseCase>.Instance);
+    }
 
     // Como o escopo do webhook/job: rls_test_client (sujeito a RLS), interceptor e usuario nao autenticado.
     private EasyStockDbContext CriarContextoSemUsuario()

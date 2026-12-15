@@ -6251,6 +6251,11 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<string>("StatusLevadoAoErp")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status_levado_ao_erp");
+
                     b.Property<decimal>("Total")
                         .HasColumnType("numeric(10,2)");
 
@@ -10961,6 +10966,9 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.Property<decimal>("ValorTotal")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<Guid?>("VendaOrigemId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("VendedorId")
                         .HasColumnType("uuid");
 
@@ -10969,6 +10977,8 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasIndex("EmpresaId");
 
                     b.HasIndex("LojaId");
+
+                    b.HasIndex("VendaOrigemId");
 
                     b.HasIndex("VendedorId");
 
@@ -14155,6 +14165,11 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasOne("EasyStock.Domain.Entities.Loja", "Loja")
                         .WithMany("Vendas")
                         .HasForeignKey("LojaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("EasyStock.Domain.Entities.Venda", null)
+                        .WithMany()
+                        .HasForeignKey("VendaOrigemId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("EasyStock.Domain.Entities.Usuario", "Vendedor")
