@@ -148,13 +148,11 @@ internal sealed class FakeResetTokenRepository : IResetTokenRepository
 /// <summary>Cache em memória que respeita o TTL pelo relógio do teste.</summary>
 internal sealed class FakeCacheComRelogio(TimeProvider relogio) : ICacheService
 {
-    private readonly ConcurrentDictionary<string, (long Valor, DateTimeOffset? Expira)> _itens = new();
-
-    private bool Vivo(string key) =>
-        _itens.TryGetValue(key, out var item) && (item.Expira is null || item.Expira > relogio.GetUtcNow());
-
     /// <summary>Valores por chave, com o TTL contado pelo relógio do teste (SetAsync/GetAsync).</summary>
     private readonly ConcurrentDictionary<string, (object? Valor, DateTimeOffset? Expira)> _objetos = new();
+
+    private bool Vivo(string key, out (object? Valor, DateTimeOffset? Expira) item) =>
+        _objetos.TryGetValue(key, out item) && (item.Expira is null || item.Expira > relogio.GetUtcNow());
 
     /// <summary>Validade que a chave guardou por SetAsync (null quando sem TTL ou ausente).</summary>
     public DateTimeOffset? ExpiraDoObjeto(string key) => _objetos.TryGetValue(key, out var o) ? o.Expira : null;
@@ -179,26 +177,12 @@ internal sealed class FakeCacheComRelogio(TimeProvider relogio) : ICacheService
         _objetos[key] = (json, ttl is null ? null : relogio.GetUtcNow().Add(ttl.Value));
 
     public Task<T?> GetAsync<T>(string key) =>
-        Task.FromResult(_objetos.TryGetValue(key, out var o) && (o.Expira is null || o.Expira > relogio.GetUtcNow())
-            && o.Valor is string json ? JsonSerializer.Deserialize<T>(json, JsonDoCache) : default);
+        Task.FromResult(Vivo(key, out var o) && o.Valor is string json ? JsonSerializer.Deserialize<T>(json, JsonDoCache) : default);
 
-    public Task RemoveAsync(string key) { _itens.TryRemove(key, out _); _objetos.TryRemove(key, out _); return Task.CompletedTask; }
-    public Task<bool> ExistsAsync(string key) => Task.FromResult(Vivo(key));
+    public Task RemoveAsync(string key) { _objetos.TryRemove(key, out _); return Task.CompletedTask; }
+    public Task<bool> ExistsAsync(string key) => Task.FromResult(Vivo(key, out _));
     public Task RemoveAsync(IEnumerable<string> keys) { foreach (var k in keys) RemoveAsync(k); return Task.CompletedTask; }
-
-    public Task<long> IncrementAsync(string key, long value = 1)
-    {
-        if (!Vivo(key)) _itens.TryRemove(key, out _);
-        var novo = _itens.AddOrUpdate(key, (value, null), (_, atual) => (atual.Valor + value, atual.Expira));
-        return Task.FromResult(novo.Valor);
-    }
-
-    public Task SetExpiryAsync(string key, TimeSpan ttl)
-    {
-        if (_itens.TryGetValue(key, out var item))
-            _itens[key] = (item.Valor, relogio.GetUtcNow().Add(ttl));
-        return Task.CompletedTask;
-    }
+    public Task<long> IncrementAsync(string key, TimeSpan janela) => throw new NotSupportedException();
 }
 
 /// <summary>Logger que guarda tudo o que foi escrito (mensagem renderizada e parâmetros) para provar o que NÃO vazou.</summary>

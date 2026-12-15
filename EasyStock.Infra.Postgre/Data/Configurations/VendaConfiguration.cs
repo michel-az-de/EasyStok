@@ -16,6 +16,10 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
                 .HasConversion(d => d.Valor, value => Dinheiro.FromDecimal(value))
                 .HasColumnType("decimal(18,2)");
 
+            builder.Property(v => v.VendaOrigemId).HasColumnType("uuid");
+            builder.HasOne<Venda>().WithMany().HasForeignKey(v => v.VendaOrigemId)
+                .IsRequired(false).OnDelete(DeleteBehavior.SetNull);
+
             builder.HasOne(v => v.Empresa).WithMany(e => e.Vendas).HasForeignKey(v => v.EmpresaId);
 
             builder.Property(x => x.LojaId).HasColumnType("uuid");

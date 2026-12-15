@@ -34,9 +34,19 @@ public class CancelarPedidoCancelaCorridaTests
         _corrida.ConfirmarNoProvedor("ord-1", null);
         _f.Uow.CommitAsync().Returns(1).AndDoes(_ => _ordem.Add("commit"));
         _gateway.Provedor.Returns(EmpresaEntregador.Lalamove);
-        _gateway.CancelarAsync(_f.EmpresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ => { _ordem.Add("provedor"); return Task.CompletedTask; });
         _gateway.ConsultarAsync(_f.EmpresaId, "ord-1", Arg.Any<CancellationToken>())
-            .Returns(new SituacaoCorridaProvedor("ord-1", StatusCorrida.Cancelada, null, null, null, null));
+            .Returns(_ =>
+            {
+                _ordem.Add("consulta");
+                return new SituacaoCorridaProvedor("ord-1", StatusCorrida.ProcurandoMotorista, null, null, null, null);
+            });
+        _gateway.CancelarAsync(_f.EmpresaId, "ord-1", Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            _ordem.Add("provedor");
+            _gateway.ConsultarAsync(_f.EmpresaId, "ord-1", Arg.Any<CancellationToken>())
+                .Returns(new SituacaoCorridaProvedor("ord-1", StatusCorrida.Cancelada, null, null, null, null));
+            return Task.CompletedTask;
+        });
     }
 
     [Fact]
@@ -45,7 +55,8 @@ public class CancelarPedidoCancelaCorridaTests
         await Cancelar().ExecuteAsync(new CancelarPedidoCommand(_f.EmpresaId, _f.Pedido.Id));
 
         await _gateway.Received(1).CancelarAsync(_f.EmpresaId, "ord-1", Arg.Any<CancellationToken>());
-        _ordem.IndexOf("provedor").Should().BeGreaterThan(_ordem.IndexOf("commit"), "falha do provedor não pode desfazer o cancelamento");
+        _ordem.IndexOf("consulta").Should().BeGreaterThan(_ordem.IndexOf("commit"), "nenhuma chamada ao provedor roda com o pedido travado");
+        _ordem.IndexOf("provedor").Should().BeGreaterThan(_ordem.IndexOf("consulta"));
     }
 
     [Fact]
@@ -64,7 +75,8 @@ public class CancelarPedidoCancelaCorridaTests
         f ??= _f;
         var viagens = Substitute.For<IViagemRepository>();
         viagens.ObterAtivaDoPedidoAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>()).Returns(_viagem);
-        var corridas = Substitute.For<ICorridaExternaRepository>();
+        viagens.ObterAsync(f.EmpresaId, _viagem.Id, Arg.Any<CancellationToken>()).Returns(_viagem);
+        var corridas = Substitute.For<ICorridaExternaRepository>().ExecutaSemTrava();
         corridas.ListarDaViagemAsync(f.EmpresaId, _viagem.Id, Arg.Any<CancellationToken>()).Returns(_ => new[] { _corrida });
         corridas.ObterAsync(f.EmpresaId, _corrida.Id, Arg.Any<CancellationToken>()).Returns(_corrida);
         var sincronizar = new SincronizarCorridaUseCase(corridas, viagens, f.PedidoRepo,

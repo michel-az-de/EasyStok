@@ -81,8 +81,7 @@ public class ProdutoCacheInvalidatorTests
         public Task RemoveAsync(string key) => Remove(new[] { key });
         public Task RemoveAsync(IEnumerable<string> keys) => Remove(keys);
         public Task<bool> ExistsAsync(string key) => Task.FromResult(_store.ContainsKey(key));
-        public Task<long> IncrementAsync(string key, long value = 1) => throw new NotSupportedException();
-        public Task SetExpiryAsync(string key, TimeSpan ttl) => Task.CompletedTask;
+        public Task<long> IncrementAsync(string key, TimeSpan janela) => throw new NotSupportedException();
 
         private Task Remove(IEnumerable<string> keys)
         {

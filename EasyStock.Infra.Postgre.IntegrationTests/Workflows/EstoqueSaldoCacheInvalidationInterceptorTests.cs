@@ -235,7 +235,6 @@ public class EstoqueSaldoCacheInvalidationInterceptorTests(PostgreSqlDatabaseFix
         }
 
         public Task<bool> ExistsAsync(string key) => Task.FromResult(_store.ContainsKey(key));
-        public Task<long> IncrementAsync(string key, long value = 1) => throw new NotSupportedException();
-        public Task SetExpiryAsync(string key, TimeSpan ttl) => Task.CompletedTask;
+        public Task<long> IncrementAsync(string key, TimeSpan janela) => throw new NotSupportedException();
     }
 }

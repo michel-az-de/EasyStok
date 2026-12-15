@@ -81,6 +81,7 @@ public static class ApiServicesExtensions
         services.AddSingleton<IPwaVersionProvider, PwaVersionProvider>();
 
         // Storefront — expirar sessões de clientes (ADR-0012: sliding window 30d).
+        services.AddScoped<SessaoClienteDoSite>();
         services.AddHostedService<ExpirarClienteSessionsBackgroundService>();
 
         return services;

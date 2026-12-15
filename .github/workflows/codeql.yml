@@ -70,6 +70,7 @@ jobs:
             +EasyStock.Api/Controllers/Storefront/AvaliacaoController.cs:cs/web/missing-token-validation
             +EasyStock.Api/Controllers/Storefront/CheckoutController.cs:cs/web/missing-token-validation
             +EasyStock.Api/Controllers/Storefront/PedidosClienteController.cs:cs/web/missing-token-validation
+            +EasyStock.Api/Services/Storefront/SessaoClienteDoSite.cs:cs/web/missing-token-validation
           input: sarif-results/${{ matrix.language }}.sarif
           output: sarif-results/${{ matrix.language }}.sarif
 
