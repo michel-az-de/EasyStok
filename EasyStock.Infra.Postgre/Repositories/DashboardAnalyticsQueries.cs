@@ -403,7 +403,11 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.Natureza != NaturezaMovimentacaoEstoque.Estorno && // #3754: estorno de venda nao e compra
                 m.DataMovimentacao >= de && m.DataMovimentacao <= ate);
         if (lojaId.HasValue)
-            custoQuery = custoQuery.Where(m => m.ItemEstoque != null && m.ItemEstoque.LojaId == lojaId.Value);
+        {
+            // #3792: a mesma regra da loja unica da receita acima e do custo da margem.
+            var lotesDaLoja = dbContext.ItensEstoque.Where(i => i.EmpresaId == empresaId).DaLoja(dbContext, empresaId, lojaId);
+            custoQuery = custoQuery.Where(m => lotesDaLoja.Any(i => i.Id == m.ItemEstoqueId));
+        }
 
         var custoRaw = await custoQuery
             .Select(m => new { m.DataMovimentacao, Valor = (decimal?)m.ValorTotal ?? 0m })

@@ -139,6 +139,18 @@ public sealed class ReceitaIgnoraVendaCanceladaTests(PostgreSqlDatabaseFixture f
         serie.Sum(d => d.Receita).Should().Be(70m);
     }
 
+    // #3792: o grafico receita x custo segue a regra do KPI de margem; com uma loja so, o lote sem loja conta nela.
+    [SkippableFact]
+    public async Task ReceitaCustoSerie_daLojaUnica_contaOCustoDoLoteSemLoja()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (db, repo, empresaId) = await PrepararAsync(loteSemLoja: true);
+        var lojaId = await db.Lojas.Where(l => l.EmpresaId == empresaId).Select(l => l.Id).SingleAsync();
+        var serie = await repo.GetReceitaCustoSerieAsync(empresaId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1), lojaId);
+        serie.Sum(d => d.Receita).Should().Be(70m);
+        serie.Sum(d => d.Custo).Should().Be(7m);
+    }
+
     [SkippableFact]
     public async Task ReceitaCustoSerie_custo_naoContaEstornoDeVenda()
     {
