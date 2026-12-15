@@ -158,7 +158,6 @@ public sealed class ConviteIntegrationTests(PostgreSqlDatabaseFixture fixture)
         var tokens = new ResetTokenRepository(db);
         var consentimentos = new ConsentimentoRepository(db);
         var cache = Substitute.For<ICacheService>();
-        cache.IncrementAsync(Arg.Any<string>(), Arg.Any<long>()).Returns(1L);
         var convites = new ConvitesDeAcesso(
             tokens, Substitute.For<INotificadorService>(), consentimentos, Substitute.For<IEmpresaRepository>(),
             new ConfigurationBuilder().Build(), TimeProvider.System, NullLogger<ConvitesDeAcesso>.Instance);

@@ -27,7 +27,7 @@ public class ResponderMensagemRecebidaPlataformaUseCaseTests
     public async Task RespondeUmaVezPorRemetenteEm24h()
     {
         var chamadas = new Dictionary<string, long>();
-        _cache.IncrementAsync(Arg.Any<string>(), Arg.Any<long>()).Returns(c =>
+        _cache.IncrementAsync(Arg.Any<string>(), TimeSpan.FromHours(24)).Returns(c =>
         {
             var k = c.Arg<string>();
             chamadas[k] = chamadas.GetValueOrDefault(k) + 1;
@@ -41,7 +41,6 @@ public class ResponderMensagemRecebidaPlataformaUseCaseTests
         await _cliente.Received(2).EnviarTextoPlataformaAsync(
             Arg.Any<string>(), Arg.Is<string>(t => t.Contains("não é monitorado")), Arg.Any<CancellationToken>());
         await _cliente.Received(1).EnviarTextoPlataformaAsync("5511999990001", Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await _cache.Received(2).SetExpiryAsync(Arg.Any<string>(), TimeSpan.FromHours(24));
         // O número do remetente nunca vai cru para a chave do cache.
         chamadas.Keys.Should().OnlyContain(k => !k.Contains("5511999990001"));
     }

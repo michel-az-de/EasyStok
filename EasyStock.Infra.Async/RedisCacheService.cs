@@ -10,18 +10,18 @@ namespace EasyStock.Infra.Async;
 /// Implementação Redis do serviço de cache distribuído.
 /// Usa IDistributedCache do ASP.NET Core com serialização JSON.
 ///
-/// ⚠️ LIMITAÇÕES CONHECIDAS (DOCUMENTADAS, SEM CALLER EM PRODUÇÃO HOJE):
-/// - <see cref="IncrementAsync"/> usa lock local por chave: atômico dentro do mesmo
-///   processo mas NÃO entre instâncias. Para contador global exato em múltiplas
-///   réplicas, introduzir dependência em <c>StackExchange.Redis</c> e usar
-///   <c>IDatabase.StringIncrementAsync</c>. No estado atual essa API é apenas
-///   exposta pelo port; nenhum use case em produção a consome — se passar a
-///   haver contador crítico, MIGRAR antes de escalar horizontalmente.
-/// - <see cref="SetExpiryAsync"/> não é suportado nativamente pelo IDistributedCache
-///   (re-serialização do valor atual como workaround — ver implementação).
+/// ⚠️ LIMITAÇÃO CONHECIDA: <see cref="IncrementAsync"/> usa lock local por chave, atômico dentro do mesmo
+/// processo mas NÃO entre instâncias. Para contador global exato em múltiplas réplicas, introduzir dependência em
+/// <c>StackExchange.Redis</c> e usar <c>IDatabase.StringIncrementAsync</c> antes de escalar horizontalmente.
 /// </summary>
-public sealed class RedisCacheService(IDistributedCache cache, ILogger<RedisCacheService> logger) : ICacheService
+public sealed class RedisCacheService(
+    IDistributedCache cache, ILogger<RedisCacheService> logger, TimeProvider? relogio = null) : ICacheService
 {
+    /// <summary>O fim da janela vai junto da contagem: o <see cref="IDistributedCache"/> não diz quanto falta para a chave vencer.</summary>
+    private sealed record Contador(long Contagem, DateTimeOffset FimDaJanela);
+
+    private readonly TimeProvider _relogio = relogio ?? TimeProvider.System;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -83,12 +83,10 @@ public sealed class RedisCacheService(IDistributedCache cache, ILogger<RedisCach
         return cachedValue is not null;
     }
 
-    public async Task<long> IncrementAsync(string key, long value = 1)
+    public async Task<long> IncrementAsync(string key, TimeSpan janela)
     {
         ValidarChave(key);
-
-        if (value == 0)
-            return (await GetAsync<long?>(key)) ?? 0L;
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(janela, TimeSpan.Zero);
 
         // Serializa o read-modify-write por chave dentro do processo.
         // NOTA: em ambientes multi-instância (ex.: Kubernetes com HPA) isso não
@@ -105,14 +103,14 @@ public sealed class RedisCacheService(IDistributedCache cache, ILogger<RedisCach
         }
         try
         {
-            var current = (await GetAsync<long?>(key)) ?? 0L;
-            var newValue = checked(current + value);
-            await SetAsync(key, newValue);
-            return newValue;
-        }
-        catch (OverflowException)
-        {
-            throw new InvalidOperationException($"Incremento causaria overflow no counter '{key}'");
+            var agora = _relogio.GetUtcNow();
+            var atual = await LerContadorAsync(key);
+            // #3779: contagem e validade numa gravação só; em nenhum instante a chave fica sem validade.
+            var novo = atual?.FimDaJanela > agora
+                ? atual with { Contagem = atual.Contagem + 1 }
+                : new Contador(1, agora + janela);
+            await SetAsync(key, novo, novo.FimDaJanela - agora);
+            return novo.Contagem;
         }
         finally
         {
@@ -120,34 +118,16 @@ public sealed class RedisCacheService(IDistributedCache cache, ILogger<RedisCach
         }
     }
 
-    public async Task SetExpiryAsync(string key, TimeSpan ttl)
+    /// <summary>O número solto que a versão anterior gravava, sem validade, não é contador: vale como ausente e abre uma janela nova.</summary>
+    private async Task<Contador?> LerContadorAsync(string key)
     {
-        ValidarChave(key);
-
-        if (ttl <= TimeSpan.Zero)
-            throw new ArgumentException("TTL must be positive", nameof(ttl));
-
-        // IDistributedCache não suporta alterar TTL diretamente
-        // Estratégia alternativa: re-setar o valor com novo TTL
-        // ⚠️ LIMITAÇÃO: só funciona se o tipo for serializável e não causar perda de dados
-
         try
         {
-            var json = await cache.GetStringAsync(key);
-            if (!string.IsNullOrEmpty(json))
-            {
-                var options = new DistributedCacheEntryOptions
-                {
-                    AbsoluteExpirationRelativeToNow = ttl
-                };
-                await cache.SetStringAsync(key, json, options);
-            }
+            return await GetAsync<Contador>(key);
         }
-        catch (Exception ex)
+        catch (JsonException)
         {
-            throw new NotSupportedException(
-                $"SetExpiryAsync falhou para chave '{key}': {ex.Message}. " +
-                "IDistributedCache não suporta alteração de TTL nativamente.", ex);
+            return null;
         }
     }
 
