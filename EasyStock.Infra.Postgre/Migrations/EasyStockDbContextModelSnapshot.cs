@@ -6251,6 +6251,11 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<string>("StatusLevadoAoErp")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status_levado_ao_erp");
+
                     b.Property<decimal>("Total")
                         .HasColumnType("numeric(10,2)");
 
