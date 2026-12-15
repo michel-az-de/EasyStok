@@ -46,11 +46,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IFolhaEtiquetasPdfRenderer, FolhaEtiquetasPdfRenderer>();
         services.AddSingleton<IQrCodeEncoder, QrCoderEncoder>();
 
-        // Webhook processors (scoped)
-        services.AddScoped<IGatewayWebhookProcessor, EfiPixWebhookProcessor>();
-
-        // Signature validators (singleton — stateless, leem IConfiguration uma vez por call)
-        services.AddSingleton<IWebhookSignatureValidator, EfiPixSignatureValidator>();
+        // #3784: a Efi entra so por /api/webhooks/pix (ADR-0074); o endpoint generico nao a conhece.
+        services.AddScoped<EfiPixWebhookProcessor>();
 
         // Efí Bank Pix Gateway
         var efiClientId = configuration["Efi:ClientId"];

@@ -8,8 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace EasyStock.Infra.Async.Pagamentos.Webhooks;
 
 /// <summary>
-/// Processa o payload de webhooks Pix da Efi para o <c>WebhookGatewayController</c>
-/// generico. Espelha <c>WebhookPixController.ProcessarPagamentoAsync</c>.
+/// Processa o payload do webhook Pix da Efi para o <c>WebhookPixController</c>, a unica entrada dela (ADR-0074).
+/// #3784: o corpo nao e assinado; o valor e a data vem da consulta a Efi pelo txid, nunca do corpo.
 ///
 /// <para>
 /// Formato Efi: <c>{ pix: [{ txid, valor, ... }, ...] }</c>. Pode trazer
@@ -71,19 +71,9 @@ public sealed class EfiPixWebhookProcessor(
                 continue;
             }
 
-            decimal? valorPago = null;
-            if (item.TryGetProperty("valor", out var v))
-            {
-                var raw = v.ValueKind == JsonValueKind.String ? v.GetString() : v.ToString();
-                if (decimal.TryParse(raw, System.Globalization.NumberStyles.Number,
-                        System.Globalization.CultureInfo.InvariantCulture, out var parsed))
-                    valorPago = parsed;
-            }
-
             try
             {
-                var r = await reconciliarPixParcelaReceberUseCase.ExecuteAsync(
-                    new ReconciliarPixParcelaReceberCommand(txid, valorPago, DateTime.UtcNow), ct);
+                var r = await reconciliarPixParcelaReceberUseCase.ExecuteAsync(new ReconciliarPixParcelaReceberCommand(txid), ct);
                 if (!r.Reconciliado)
                     logger.LogWarning("Webhook Pix: parcela CR nao reconciliada (txid={Txid} motivo={Motivo})",
                         txid, r.Motivo);

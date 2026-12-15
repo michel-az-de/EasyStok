@@ -23,7 +23,7 @@ public class ContaReceberDoPedidoComBaixaTests
         public required ContaReceber Conta { get; init; }
         public required IContaReceberRepository Contas { get; init; }
         public List<ContaFinanceiraEvento> Eventos { get; } = [];
-        public List<string> PixARemover { get; } = [];
+        public List<CobrancaPixObsoleta> PixARemover { get; } = [];
 
         public Task AjustarAsync() =>
             ContaReceberDoPedido.AjustarAoSaldoAsync(Contas, null, Pedido, Usuario, PixARemover, CancellationToken.None);
@@ -47,7 +47,7 @@ public class ContaReceberDoPedidoComBaixaTests
 
             (await new EstornarPagamentoParcelaReceberUseCase(Contas, Substitute.For<ICaixaRepository>(), uow,
                     NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos, saldos: null,
-                    efi is null ? null : new RemocaoCobrancaPix(efi, NullLogger<RemocaoCobrancaPix>.Instance))
+                    efi is null ? null : RemocaoCobrancaPixTeste.Criar(efi))
                 .ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(Empresa, parcela.Id, parcela.Pagamentos.Last().Id, "Baixa em dobro", Usuario)))
                 .Should().BeTrue();
             Received.InOrder(() =>
@@ -143,7 +143,7 @@ public class ContaReceberDoPedidoComBaixaTests
 
         await c.AjustarAsync();
 
-        c.PixARemover.Should().Equal("cr-resto-60");
+        c.PixARemover.Select(p => p.Txid).Should().Equal("cr-resto-60");
         c.Conta.Parcelas.Single().EfiTxid.Should().BeNull();
     }
 
@@ -209,7 +209,7 @@ public class ContaReceberDoPedidoComBaixaTests
         var (efi, uow) = (EfiComCobrancaAtiva("cr-qr-100"), Substitute.For<IUnitOfWork>());
 
         await new GerarContaReceberDePedidoUseCase(c.Contas, null!, null!, null!, NullLogger<GerarContaReceberDePedidoUseCase>.Instance,
-                uow: uow, remocaoPix: new(() => new RemocaoCobrancaPix(efi, NullLogger<RemocaoCobrancaPix>.Instance)))
+                uow: uow, remocaoPix: new(() => RemocaoCobrancaPixTeste.Criar(efi)))
             .ExecuteAsync(new GerarContaReceberDePedidoCommand(Empresa, c.Pedido, Usuario));
 
         c.Conta.Pendente.Should().Be(30m);

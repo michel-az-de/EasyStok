@@ -114,7 +114,7 @@ public class GerarPixQrParcelaReceberUseCaseTests
 
         var act = () => c.Uc.ExecuteAsync(Cmd(c));
 
-        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Contain("ja foi pago");
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Be(CobrancaPixEfi.MensagemJaPago);
         c.Parcela.EfiTxid.Should().Be(primeiro.Txid);
         await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
         await c.Pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);

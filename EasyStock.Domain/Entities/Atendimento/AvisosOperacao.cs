@@ -98,6 +98,7 @@ public static class CodigosAviso
     public const string EncomendaProxima = "encomenda_proxima";
     public const string EncomendaSemConfirmacao = "encomenda_sem_confirmacao";
     public const string EstoqueParaConferir = "estoque_para_conferir";
+    public const string PixPagoSemRegistro = "pix_pago_sem_registro";
     public const string ReclamacaoCliente = "reclamacao_cliente";
     public const string SuspeitaAtendimento = "suspeita_atendimento";
     public const string CadastroComProblema = "cadastro_com_problema";

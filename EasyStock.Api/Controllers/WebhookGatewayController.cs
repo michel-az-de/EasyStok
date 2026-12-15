@@ -104,8 +104,8 @@ public class WebhookGatewayController(
             }
 
             // Tentativa anterior sem sucesso — reprocessa. Os processors tem idempotencia
-            // interna (ex.: EfiPixWebhookProcessor serializa pela trava do caixa e o indice unico
-            // do txid barra o pagamento repetido), entao reprocessar e seguro mesmo sob retries concorrentes.
+            // interna (ex.: MercadoPagoWebhookProcessor consulta a fonte e o indice unico
+            // da referencia barra o pagamento repetido), entao reprocessar e seguro mesmo sob retries concorrentes.
             logger.LogWarning(
                 "Webhook {Provedor} (eventId={EventId}) com tentativa anterior sem sucesso (ProcessadoEm={ProcessadoEm}) — reprocessando.",
                 validator.Provedor, eventIdExterno, existente.ProcessadoEm);

@@ -38,7 +38,7 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
         if (input.UsuarioNome?.Length > 120)
             throw new UseCaseValidationException("Nome do responsável excede 120 caracteres.");
 
-        var pixARemover = new List<string>();
+        var pixARemover = new List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta>();
         return DepoisDoCommitAsync(uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
             // Recebimento, remoção e devolução compartilham o lock do pedido.
@@ -110,10 +110,10 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
     }
 
     // #3759: Pix obsoleto da conta do pedido sai na Efi depois do commit; a falha so registra.
-    private async Task<PedidoEstornoManual> DepoisDoCommitAsync(Task<PedidoEstornoManual> transacao, List<string> pixARemover)
+    private async Task<PedidoEstornoManual> DepoisDoCommitAsync(Task<PedidoEstornoManual> transacao, List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta> pixARemover)
     {
         var estorno = await transacao;
-        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover, CancellationToken.None);
+        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover);
         return estorno;
     }
 }

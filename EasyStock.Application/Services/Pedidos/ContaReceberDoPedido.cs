@@ -1,5 +1,6 @@
 using System.Globalization;
 using EasyStock.Application.UseCases.Financeiro.Integracao;
+using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Enums.Financeiro;
 using EasyStock.Domain.Sales;
@@ -19,7 +20,7 @@ public static class ContaReceberDoPedido
     public const string MotivoPedidoCancelado = "Pedido cancelado.";
 
     public static async Task<bool> AjustarAoSaldoAsync(IContaReceberRepository? contas, SaldoFinanceiroPedido? saldos, Pedido pedido,
-        Guid? userId, ICollection<string> cobrancasPixARemover, CancellationToken ct)
+        Guid? userId, ICollection<CobrancaPixObsoleta> cobrancasPixARemover, CancellationToken ct)
     {
         if (contas is null) return false;
         var conta = await contas.GetByOrigemAsync(pedido.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id, ct);
@@ -66,7 +67,7 @@ public static class ContaReceberDoPedido
             if (parcela.Status != StatusParcela.Cancelada && parcela.Valor == anterior.Valor) continue;
             var txid = parcela.EfiTxid!;
             parcela.LimparPix();
-            cobrancasPixARemover.Add(txid);
+            cobrancasPixARemover.Add(new(conta.EmpresaId, parcela.Id, txid));
             await contas.AddEventoAsync(Evento(conta, TipoEventoContaFinanceira.PixLimpado,
                 $"Pix da parcela {parcela.Numero} (txid {txid}) retirado: a cobranca nao vale mais.", userId), ct);
         }

@@ -100,14 +100,14 @@ public class EstornarPagamentoParcelaReceberUseCase(
     {
         UseCaseGuards.EnsureEmpresaId(cmd.EmpresaId);
         ValidacaoFinanceira.Texto(cmd.Motivo, ValidacaoFinanceira.MotivoMax, "Motivo do estorno");
-        var pixARemover = new List<string>();
+        var pixARemover = new List<CobrancaPixObsoleta>();
         var estornado = pedidos is null ? await EstornarAsync(cmd, pixARemover, ct)
             : await uow.ExecuteInTransactionSemRetryAsync(t => EstornarAsync(cmd, pixARemover, t), ct);
-        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover, CancellationToken.None);
+        if (pixARemover.Count > 0 && remocaoPix is not null) await remocaoPix.RemoverAsync(pixARemover);
         return estornado;
     }
 
-    private async Task<bool> EstornarAsync(EstornarPagamentoParcelaReceberCommand cmd, List<string> pixARemover, CancellationToken ct)
+    private async Task<bool> EstornarAsync(EstornarPagamentoParcelaReceberCommand cmd, List<CobrancaPixObsoleta> pixARemover, CancellationToken ct)
     {
         var parcela = await contaRepo.GetParcelaWithContaAsync(cmd.EmpresaId, cmd.ParcelaId, ct);
         if (parcela is null) return false;
