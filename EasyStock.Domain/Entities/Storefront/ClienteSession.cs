@@ -25,6 +25,9 @@ public class ClienteSession
 {
     public static readonly TimeSpan SlidingWindow = TimeSpan.FromDays(30);
 
+    /// <summary>#3773: o uso só é regravado (e o cookie reemitido) se o último foi há mais que isto.</summary>
+    public static readonly TimeSpan IntervaloDeRenovacao = TimeSpan.FromDays(1);
+
     public Guid Id { get; private set; }
     public Guid ClienteId { get; private set; }
     public Guid EmpresaId { get; private set; }
@@ -39,7 +42,7 @@ public class ClienteSession
 
     /// <summary>
     /// SHA-256 hex de (UserAgent + Accept-Language) no momento da emissão.
-    /// Validado pelo middleware a cada request — divergência força re-login (anti-hijacking).
+    /// Só registro: nenhuma checagem lê este valor hoje (decisão da #3773; ver <c>SessaoClienteDoSite</c>).
     /// Pode ser null para sessões legadas ou quando UA/AL não disponíveis.
     /// </summary>
     public string? Fingerprint { get; private set; }

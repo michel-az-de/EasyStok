@@ -27,18 +27,17 @@ public sealed class ClienteSessionRepository(EasyStockDbContext db) : IClienteSe
         return Task.CompletedTask;
     }
 
-    public async Task RenovarUsoAsync(Guid id, DateTime agora, CancellationToken ct = default) =>
+    public async Task<bool> RenovarUsoAsync(Guid id, DateTime agora, DateTime usadoAntesDe, CancellationToken ct = default) =>
         // UPDATE só da coluna: não passa pelo ChangeTracker, então não leva junto o que outro use case deixou pendente.
         await db.ClienteSessions
-            .Where(s => s.Id == id && !s.Revogada)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UltimoUsoEm, agora), ct);
+            .Where(s => s.Id == id && !s.Revogada && s.UltimoUsoEm < usadoAntesDe)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UltimoUsoEm, agora), ct) > 0;
 
-    public async Task<bool> ClienteELojaAtivosAsync(Guid empresaId, Guid clienteId, CancellationToken ct = default)
+    public async Task<bool> ClienteELojaAtivosAsync(Guid empresaId, Guid clienteId, string slug, CancellationToken ct = default)
     {
-        // Autenticação roda antes do tenant: o bypass de RLS vale só para esta leitura, sempre presa a empresa + cliente.
-        using (db.UseRowLevelSecurityBypass())
-            return await db.Clientes.IgnoreQueryFilters().AsNoTracking()
-                .AnyAsync(c => c.Id == clienteId && c.EmpresaId == empresaId && c.Ativo && !c.Bloqueado
-                    && db.Storefronts.IgnoreQueryFilters().Any(l => l.EmpresaId == empresaId && l.Ativo), ct);
+        // O chamador já roda com o tenant fixado (RLS vale); o filtro explícito por empresa e cliente é a segunda trava.
+        return await db.Clientes.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(c => c.Id == clienteId && c.EmpresaId == empresaId && c.Ativo && !c.Bloqueado
+                && db.Storefronts.IgnoreQueryFilters().Any(l => l.EmpresaId == empresaId && l.Slug == slug && l.Ativo), ct);
     }
 }

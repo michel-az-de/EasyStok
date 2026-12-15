@@ -1,3 +1,4 @@
+using EasyStock.Api.Services.Storefront;
 using System.Text;
 using EasyStock.Api.Controllers.Storefront;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
@@ -18,7 +19,7 @@ public sealed class PedidosClienteControllerSessaoTests
     {
         var http = new DefaultHttpContext();
         http.Request.Headers.Cookie = $"__Host-cdb_session={cookie}";
-        return new PedidosClienteController(null!, null!, null!, null!, sessoes, TimeProvider.System)
+        return new PedidosClienteController(null!, null!, null!, null!, new SessaoClienteDoSite(sessoes, TimeProvider.System))
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
