@@ -56,11 +56,11 @@ public sealed class SyncReversePullStatusSemRaiaTests : IDisposable
         return pedido;
     }
 
-    private async Task<List<MutationDto>> PullAsync()
+    private async Task<List<MutationDto>> PullAsync(DateTime? desde = null)
     {
         await _db.SaveChangesAsync();
         var mutations = new List<MutationDto>();
-        await _servico.AppendAsync(mutations, DateTime.UnixEpoch, _empresaId, null);
+        await _servico.AppendAsync(mutations, desde ?? DateTime.UnixEpoch, _empresaId, null);
         return mutations;
     }
 
@@ -90,5 +90,24 @@ public sealed class SyncReversePullStatusSemRaiaTests : IDisposable
         var mutation = mutations.Single(m => m.Type == "order.upsert"
             && m.Payload.GetProperty("id").GetString() == aprovado.Id.ToString());
         mutation.Payload.GetProperty("status").GetString().Should().Be(StatusPedidoMapper.Aguardando);
+    }
+
+    [Fact]
+    public async Task Pull_PedidoQueJaDesceuEViraAguardandoAprovacaoBaba_SaiDaFilaNoPullIncremental()
+    {
+        var pedido = NovoPedido(StatusPedidoMapper.AguardandoPagamento);
+        var primeira = await PullAsync();
+        primeira.Single(m => m.Type == "order.upsert").Payload.GetProperty("status").GetString()
+            .Should().Be(StatusPedidoMapper.Aguardando);
+
+        var ultimoPull = DateTime.UtcNow;
+        await Task.Delay(20);
+        pedido.Status = StatusPedidoMapper.AguardandoAprovacaoBaba;
+        pedido.AlteradoEm = DateTime.UtcNow;
+
+        var incremental = await PullAsync(ultimoPull);
+
+        incremental.Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == pedido.Id.ToString())
+            .Payload.GetProperty("status").GetString().Should().Be(StatusPedidoMapper.Cancelado);
     }
 }

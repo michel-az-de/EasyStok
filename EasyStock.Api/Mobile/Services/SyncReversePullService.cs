@@ -322,8 +322,10 @@ public class SyncReversePullService(
         // entrega (EntreguEm, ou CriadoEm quando nula), ou enquanto tiver saldo a receber, de qualquer idade: dinheiro
         // a receber não some da tela. O pedido em aberto (aguardando, preparando, pronto...) desce de qualquer data.
         if (primeiraCarga) pedidosQ = pedidosQ.Where(p => p.Status != StatusPedidoMapper.Cancelado);
+        // #3835: rascunho nunca desce. O pedido aguardando a Baba não desce na primeira carga; na incremental ele
+        // desce como cancelado, para sair da fila do aparelho se já tinha descido (o PWA não tem raia para ele).
         pedidosQ = pedidosQ.Where(p => p.Status != StatusPedidoMapper.Rascunho
-            && p.Status != StatusPedidoMapper.AguardandoAprovacaoBaba);
+            && (!primeiraCarga || p.Status != StatusPedidoMapper.AguardandoAprovacaoBaba));
         var pedidos = await pedidosQ.ToListAsync();
         foreach (var p in pedidos)
         {
@@ -350,7 +352,7 @@ public class SyncReversePullService(
                 Items: items,
                 Notes: p.Observacoes,
                 Total: p.Total.Valor,
-                Status: StatusNaRaiaDoPwa(p.Status),
+                Status: p.Status == StatusPedidoMapper.AguardandoAprovacaoBaba ? StatusPedidoMapper.Cancelado : StatusNaRaiaDoPwa(p.Status),
                 CreatedAt: new DateTimeOffset(p.CriadoEm).ToUnixTimeMilliseconds(),
                 UpdatedAt: new DateTimeOffset(p.AlteradoEm).ToUnixTimeMilliseconds(),
                 ScheduledDeliveryAt: p.AgendadoParaEm.HasValue
