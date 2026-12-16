@@ -37,6 +37,7 @@ internal sealed class TrocaDeContatoFixture
     {
         Usuarios = usuarios ?? Substitute.For<IUsuarioRepository>();
         UnitOfWork = unitOfWork ?? new FakeUnitOfWork();
+        Usuarios.ReservarTentativaDeSenhaAsync(Arg.Any<Guid>(), Arg.Any<DateTime>()).Returns(true);
         UsuarioAtual.EmpresaId.Returns(EmpresaId);
         Notificador.EnfileirarEventoAsync(
                 Arg.Any<TipoEventoNotificacao>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<Guid?>(),
@@ -52,7 +53,7 @@ internal sealed class TrocaDeContatoFixture
             .Do(c => TokensGravados.Add(c.Arg<EmailConfirmationToken>()));
 
         Servico = new TrocaDeContatoService(
-            Usuarios, Tokens, Notificador, EmpresaPadrao, Tenant, UsuarioAtual, new FakePasswordHasher(), UnitOfWork,
+            Usuarios, Tokens, Notificador, EmpresaPadrao, Tenant, UsuarioAtual, new FakePasswordHasher(),
             new ConfigurationBuilder().AddInMemoryCollection(configuracao ?? new() { ["Auth:TrustedLinkOrigins:0"] = "https://app.easystok.com.br" }).Build(),
             new FakeTimeProvider(new DateTimeOffset(2026, 10, 2, 17, 30, 0, TimeSpan.Zero)),
             Substitute.For<ILogger<TrocaDeContatoService>>());

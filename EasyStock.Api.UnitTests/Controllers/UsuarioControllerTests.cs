@@ -77,7 +77,7 @@ public class UsuarioControllerTests
                 _usuarioRepository, Substitute.For<IEmailConfirmationTokenRepository>(),
                 Substitute.For<EasyStock.Application.Ports.Output.Notifications.INotificadorService>(),
                 Substitute.For<IEmpresaPadraoResolver>(), Substitute.For<ITenantContextAccessor>(), _currentUser, passwordHasher,
-                _unitOfWork, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), TimeProvider.System,
+                new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), TimeProvider.System,
                 Substitute.For<ILogger<TrocaDeContatoService>>()),
             convites, hierarquia, Substitute.For<IAuditLogRepository>(), atualizarLogger);
         _alterarSenhaUseCase = new AlterarSenhaUsuarioUseCase(_usuarioRepository, new AlterarSenhaUsuarioCommandValidator(), revogadorSessoes, Substitute.For<IResetTokenRepository>(), _unitOfWork, passwordHasher, alterarSenhaLogger);

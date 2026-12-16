@@ -288,7 +288,7 @@ public sealed class HierarquiaConcorrenciaTests(PostgreSqlDatabaseFixture fixtur
         var usuarios = new UsuarioRepository(db);
         var contato = new TrocaDeContatoService(usuarios, new EmailConfirmationTokenRepository(db), Substitute.For<INotificadorService>(),
             Substitute.For<IEmpresaPadraoResolver>(), Substitute.For<ITenantContextAccessor>(), atual, Substitute.For<IPasswordHasher>(),
-            db, ComLink, TimeProvider.System, NullLogger<TrocaDeContatoService>.Instance);
+            ComLink, TimeProvider.System, NullLogger<TrocaDeContatoService>.Instance);
         return new AtualizarUsuarioUseCase(usuarios, atual, db, contato, Convites(db), hierarquia, new AuditLogRepository(db),
             NullLogger<AtualizarUsuarioUseCase>.Instance);
     }
