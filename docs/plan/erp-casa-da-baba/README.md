@@ -117,7 +117,7 @@ as marcadas com ⚑ (todas respondidas em 01/10, ✅); as demais só travam a fa
 | D-M2-05 | Sugestão de produção | mínimo − saldo + agendados + descoberto | [03](03-m2-producao.md) |
 | D-M2-06 | Quem lança produção e perda | perfis do M2; perda grande pede Gerente | [03](03-m2-producao.md) |
 | D3-01 | Configuração do atendimento | abrir/fechar loja no M3, resto no M7 | [04](04-m3-atendimento.md) |
-| D3-02 | iFood | fora até ter conta e volume | [04](04-m3-atendimento.md) |
+| ✅ D3-02 | iFood | **DECIDIDO em 16/12/2026:** entra agora; ADR-0075, épico #3854 | [10-specs](../integracao-ifood/10-specs.md) |
 | D3-03 | Atendentes múltiplos | só filtro Minhas/Sem dono e nome no selo | [04](04-m3-atendimento.md) |
 | ✅ D3-04 | Quem cancela pedido pago | **DECIDIDO em 09/10:** Atendimento sem pagamento; com qualquer valor recebido, só Dona/gerente | [04](04-m3-atendimento.md) |
 | D4-01 | Prioridade da fila | derivada do prazo, sem campo | [05](05-m4-cozinha.md) |
