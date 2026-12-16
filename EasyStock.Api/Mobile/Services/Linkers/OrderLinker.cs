@@ -288,8 +288,9 @@ public sealed class OrderLinker(
                     await CancelarVendaAsync(mobileO);
                 // #1543: o estoque do pedido do ERP e da esteira dele. No pedido do aparelho, o produto pode
                 // ter sido ligado ao ERP so agora (nasceu no mesmo envio); a baixa que nao pode sair no
-                // envio sai aqui, em qualquer status que ja desconta.
-                if (!nasceuNoErp && SyncMutationDispatcher.StatusDescontaEstoque((mobileO.Status ?? "").ToLowerInvariant()))
+                // envio sai aqui, em qualquer status que ja desconta. Pedido que o ERP nao acompanhou (cancelado
+                // no meio do envio) nao baixa de novo o que o cancelamento estornou (#3836).
+                if (!nasceuNoErp && erpAcompanhou && SyncMutationDispatcher.StatusDescontaEstoque((mobileO.Status ?? "").ToLowerInvariant()))
                     await EnsureStockSaidaAsync(mobileO);
             }
             catch (Exception ex)

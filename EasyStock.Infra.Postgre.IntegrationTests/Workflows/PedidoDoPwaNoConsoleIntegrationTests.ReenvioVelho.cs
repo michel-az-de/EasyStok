@@ -71,11 +71,12 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
     }
 
 
-    /// <summary>#3836: o console cancela o pedido entre a leitura e a troca de status do envio (a guarda de status vence).</summary>
-    private sealed class CancelaOPedidoNaTrocaDeStatus(PostgreSqlDatabaseFixture fixture)
+    /// <summary>#3836: o console cancela o pedido (cancelamento real, com estorno) entre a leitura e a troca de status do envio.</summary>
+    private sealed class CancelaOPedidoNaTrocaDeStatus
         : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
     {
         public bool Armado { get; set; }
+        public Func<Task>? CancelaNoConsole { get; set; }
 
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
@@ -83,9 +84,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             if (Armado && command.CommandText.Contains("UPDATE pedidos", StringComparison.Ordinal) && command.CommandText.Contains("entregu", StringComparison.OrdinalIgnoreCase))
             {
                 Armado = false;
-                await using var outro = fixture.CreateDbContext();
-                await outro.Set<Pedido>().IgnoreQueryFilters().Where(p => p.MobileOrderId == PedidoNoAparelho)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, "cancelado"), cancellationToken);
+                await CancelaNoConsole!();
             }
             return result;
         }
@@ -95,9 +94,10 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
     public async Task EntregueQuePerdeuACorridaParaOCancelamento_NaoRecebeMasFicaMarcadoComoLevado()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
-        var corrida = new CancelaOPedidoNaTrocaDeStatus(fixture);
+        var corrida = new CancelaOPedidoNaTrocaDeStatus();
         var (s, provider) = await ComecarAsync(corrida);
         await using var _ = provider;
+        corrida.CancelaNoConsole = () => ConsoleCancela(provider, s);
         await AparelhoManda(provider, s, "pronto");
         var recebimentosAntes = await RecebimentosDoPedido(s);
         corrida.Armado = true;
@@ -106,6 +106,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
 
         using var __ = new AssertionScope();
         (await StatusNoErp(s)).Should().Be("cancelado");
+        (await Saldo(s)).Should().Be(10m, "o cancelamento do console devolveu a baixa e o envio perdedor não baixa de novo");
         (await RecebimentosDoPedido(s)).Should().Be(recebimentosAntes, "o pedido cancelado no ERP não recebe");
         await using var db = fixture.CreateDbContext();
         (await db.Set<EasyStock.Domain.Entities.Mobile.Order>().IgnoreQueryFilters().Select(o => o.StatusLevadoAoErp).SingleAsync())
@@ -113,6 +114,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
 
         await AparelhoManda(provider, s, "entregue", metodo: "pix");
         (await StatusNoErp(s)).Should().Be("cancelado");
+        (await Saldo(s)).Should().Be(10m);
         (await RecebimentosDoPedido(s)).Should().Be(recebimentosAntes);
     }
 
