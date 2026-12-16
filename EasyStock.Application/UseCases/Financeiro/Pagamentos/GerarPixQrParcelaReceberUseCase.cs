@@ -35,8 +35,12 @@ public class GerarPixQrParcelaReceberUseCase(
         // do QR) nao e reaproveitado: o cliente pagaria o valor antigo e o excedente ficaria sem dono.
         var prefixoTxid = PrefixoTxid(conta.EmpresaId, parcela);
 
+        // #3833: txid que ja virou pagamento (inclusive estornado) esta encerrado: nao devolve o QR pago nem consulta a Efi.
+        var anteriorEncerrado = CobrancaPixEfi.TxidJaEncerradoNaParcela(parcela);
+
         // Idempotencia: se ja tem txid do saldo atual e ainda nao expirou, retorna existente
-        if (!string.IsNullOrWhiteSpace(parcela.EfiTxid) &&
+        if (!anteriorEncerrado &&
+            !string.IsNullOrWhiteSpace(parcela.EfiTxid) &&
             parcela.EfiTxid.StartsWith(prefixoTxid, StringComparison.Ordinal) &&
             parcela.PixExpiraEm.HasValue &&
             parcela.PixExpiraEm.Value > DateTime.UtcNow.AddMinutes(5))
@@ -51,7 +55,7 @@ public class GerarPixQrParcelaReceberUseCase(
 
         // #3759: o QR anterior segue pagavel na Efi; so nasce outro depois de a anterior estar paga (recusa),
         // removida ou removida agora. Falha da Efi aqui nao gera QR novo (falha fechada).
-        await GarantirAnteriorInativaAsync(parcela, ct);
+        if (!anteriorEncerrado) await GarantirAnteriorInativaAsync(parcela, ct);
 
         try
         {
@@ -91,7 +95,7 @@ public class GerarPixQrParcelaReceberUseCase(
 
         try
         {
-            await CobrancaPixEfi.GarantirInativaAsync(pix, anterior, ct);
+            await CobrancaPixEfi.GarantirInativaAsync(pix, anterior, ct, logger);
         }
         catch (Exception ex) when (ex is not UseCaseValidationException and not OperationCanceledException)
         {
@@ -131,9 +135,11 @@ public class LimparPixParcelaReceberUseCase(
 
         // #3759: o txid leva o minuto da geracao, entao limpar so o local deixaria o QR ativo na Efi e o proximo "gerar" abriria
         // um segundo. Remove na Efi primeiro; se nao der, o txid fica e nada e limpo.
+        // #3833: txid que ja virou pagamento (inclusive estornado) esta encerrado: nada a conferir na Efi.
         try
         {
-            await CobrancaPixEfi.GarantirInativaAsync(pix, parcela.EfiTxid, ct);
+            if (!CobrancaPixEfi.TxidJaEncerradoNaParcela(parcela))
+                await CobrancaPixEfi.GarantirInativaAsync(pix, parcela.EfiTxid, ct, logger);
         }
         catch (Exception ex) when (ex is not UseCaseValidationException and not OperationCanceledException)
         {

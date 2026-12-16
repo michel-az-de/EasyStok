@@ -32,7 +32,7 @@ public sealed class EfiPixService(
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             response.Dispose();
-            return new EfiCobrancaStatusResult(txid, EfiCobrancaStatus.Desconhecido);
+            return new EfiCobrancaStatusResult(txid, EfiCobrancaStatus.NaoEncontrada);
         }
         if (!response.IsSuccessStatusCode)
         {
