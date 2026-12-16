@@ -2,6 +2,7 @@ using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Entities.Financeiro;
+using EasyStock.Domain.Enums.Financeiro;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EasyStock.Application.Tests.UseCases.Financeiro;
@@ -68,6 +69,40 @@ public class LimparPixParcelaReceberUseCaseTests
         c.Parcela.EfiTxid.Should().Be(qr.Txid);
         await c.Pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);
         await c.Uow.DidNotReceive().CommitAsync();
+    }
+
+    // #3833: txid ja pago e estornado: a Efi diria "Concluida" e travaria; o pagamento da parcela prova que o txid encerrou.
+    [Fact]
+    public async Task Limpar_apos_estorno_do_pix_limpa_sem_consultar_a_efi()
+    {
+        var c = Montar();
+        var qr = await c.Gerar.ExecuteAsync(new(Empresa, c.Parcela.Id));
+        var pago = PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, 30m, "pix",
+            DateTime.UtcNow, "EfiPix", qr!.Txid);
+        c.Parcela.RegistrarPagamento(pago, DateTime.UtcNow);
+        pago.Estornar(null, "teste");
+        c.Pix.ClearReceivedCalls();
+
+        var ok = await c.Limpar.ExecuteAsync(new(Empresa, c.Parcela.Id));
+
+        ok.Should().BeTrue();
+        c.Parcela.EfiTxid.Should().BeNull();
+        await c.Pix.DidNotReceiveWithAnyArgs().ConsultarCobrancaAsync(default!, default);
+    }
+
+    // #3833: 404 da Efi (NaoEncontrada) nao trava o limpar.
+    [Fact]
+    public async Task Limpar_txid_nao_encontrado_na_efi_limpa_o_local()
+    {
+        var c = Montar();
+        var qr = await c.Gerar.ExecuteAsync(new(Empresa, c.Parcela.Id));
+        c.Pix.ConsultarCobrancaAsync(qr!.Txid, Arg.Any<CancellationToken>())
+            .Returns(new EfiCobrancaStatusResult(qr.Txid, EfiCobrancaStatus.NaoEncontrada));
+
+        var ok = await c.Limpar.ExecuteAsync(new(Empresa, c.Parcela.Id));
+
+        ok.Should().BeTrue();
+        c.Parcela.EfiTxid.Should().BeNull();
     }
 
     [Fact]

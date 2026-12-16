@@ -3,6 +3,7 @@ using System.Text;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Entities.Financeiro;
 using Microsoft.Extensions.Options;
 
 namespace EasyStock.Application.UseCases.Financeiro.Pagamentos;
@@ -14,10 +15,18 @@ public static class CobrancaPixEfi
     public const string MensagemJaPago = "O Pix desta parcela já foi pago na Efí: aguarde a conciliação registrar o recebimento.";
 
     /// <summary>
+    /// #3833: o txid da parcela ja virou pagamento (qualquer status, inclusive estornado; o estorno mantem o txid na parcela).
+    /// A cobranca dele esta encerrada na Efi: nao se consulta nem se devolve o QR, e o gerar/limpar seguem.
+    /// </summary>
+    public static bool TxidJaEncerradoNaParcela(ParcelaReceber parcela) =>
+        !string.IsNullOrWhiteSpace(parcela.EfiTxid) &&
+        parcela.Pagamentos.Any(p => p.GatewayProvedor == "EfiPix" && p.GatewayTransactionId == parcela.EfiTxid);
+
+    /// <summary>
     /// Confere a cobranca e remove a ativa. Paga: recusa (UseCaseValidationException), o dinheiro ja entrou. Estado que a
     /// Efi nao confirmou: InvalidOperationException. O chamador decide se a falha barra ou so registra.
     /// </summary>
-    public static async Task GarantirInativaAsync(IEfiPixService pix, string txid, CancellationToken ct)
+    public static async Task GarantirInativaAsync(IEfiPixService pix, string txid, CancellationToken ct, ILogger? logger = null)
     {
         var status = (await pix.ConsultarCobrancaAsync(txid, ct)).Status;
         switch (status)
@@ -28,6 +37,10 @@ public static class CobrancaPixEfi
                 await pix.CancelarCobrancaAsync(txid, ct);
                 break;
             case EfiCobrancaStatus.RemovidaPeloUsuario or EfiCobrancaStatus.RemovidaPeloPsp:
+                break;
+            case EfiCobrancaStatus.NaoEncontrada:
+                // #3833: a Efi nao conhece o txid (404): nao ha o que cancelar. Vale tambem para a remocao pos-commit.
+                logger?.LogWarning("Efi nao encontrou a cobranca Pix {Txid} (404); tratada como inativa.", txid);
                 break;
             default:
                 throw new InvalidOperationException($"Efi nao confirmou o estado da cobranca {txid}.");
@@ -52,7 +65,7 @@ public sealed class RemocaoCobrancaPix(
     {
         foreach (var cobranca in cobrancas)
         {
-            try { await CobrancaPixEfi.GarantirInativaAsync(pix, cobranca.Txid, CancellationToken.None); }
+            try { await CobrancaPixEfi.GarantirInativaAsync(pix, cobranca.Txid, CancellationToken.None, logger); }
             catch (UseCaseValidationException)
             {
                 logger.LogWarning("Pix {Txid} de conta a receber ajustada pelo pedido ja foi pago: o valor nao entrou em parcela.", cobranca.Txid);

@@ -152,6 +152,41 @@ public class GerarPixQrParcelaReceberUseCaseTests
         await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
+    // #3833: Pix pago e estornado mantem o txid na parcela; o saldo volta ao mesmo valor e o QR antigo nao pode voltar.
+    [Fact]
+    public async Task Txid_pago_e_estornado_gera_cobranca_nova_sem_consultar_nem_devolver_o_qr_antigo()
+    {
+        var c = Montar();
+        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
+        var pago = PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, 30m, "pix",
+            DateTime.UtcNow, "EfiPix", primeiro!.Txid);
+        c.Parcela.RegistrarPagamento(pago, DateTime.UtcNow);
+        pago.Estornar(null, "teste");
+        c.Pix.ClearReceivedCalls();
+
+        var segundo = await c.Uc.ExecuteAsync(Cmd(c));
+
+        segundo!.Txid.Should().NotBe(primeiro.Txid);
+        await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await c.Pix.DidNotReceive().ConsultarCobrancaAsync(primeiro.Txid, Arg.Any<CancellationToken>());
+    }
+
+    // #3833: a Efi responde 404 para o txid antigo (NaoEncontrada): nada a cancelar, o QR novo nasce.
+    [Fact]
+    public async Task Txid_nao_encontrado_na_efi_nao_trava_o_gerar()
+    {
+        var c = Montar();
+        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
+        MudarSaldo(c);
+        c.Pix.ConsultarCobrancaAsync(primeiro!.Txid, Arg.Any<CancellationToken>())
+            .Returns(new EfiCobrancaStatusResult(primeiro.Txid, EfiCobrancaStatus.NaoEncontrada));
+
+        var segundo = await c.Uc.ExecuteAsync(Cmd(c));
+
+        segundo!.Valor.Should().Be(70m);
+        await c.Pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);
+    }
+
     [Fact]
     public async Task Anterior_removida_segue_sem_cancelar_de_novo()
     {

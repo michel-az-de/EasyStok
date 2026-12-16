@@ -21,7 +21,9 @@ public enum EfiCobrancaStatus
     /// <summary>REMOVIDA_PELO_PSP — cancelada pelo provedor de servico.</summary>
     RemovidaPeloPsp,
     /// <summary>Status desconhecido (string nao mapeada ou erro de comunicacao).</summary>
-    Desconhecido
+    Desconhecido,
+    /// <summary>A Efi respondeu 404: nao conhece o txid (sandbox, ambiente trocado ou cobranca removida). Nao ha o que cancelar.</summary>
+    NaoEncontrada
 }
 
 public sealed record EfiCobrancaStatusResult(

@@ -10,7 +10,7 @@ namespace EasyStock.Api.UnitTests.Pagamentos;
 
 /// <summary>
 /// #3591: Efí fora (5xx, 429) virava <c>Desconhecido</c>; a rodada contava como consultada e o disjuntor de
-/// falhas seguidas nunca abria. Recusa permanente (403, 404) segue <c>Desconhecido</c>.
+/// falhas seguidas nunca abria. Recusa permanente (403, 400) segue <c>Desconhecido</c>.
 /// </summary>
 public sealed class EfiPixServiceConsultaTests
 {
@@ -26,7 +26,6 @@ public sealed class EfiPixServiceConsultaTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.BadRequest)]
     public async Task RecusaPermanente_Desconhecido(HttpStatusCode status)
@@ -34,6 +33,15 @@ public sealed class EfiPixServiceConsultaTests
         var r = await Servico(status).ConsultarCobrancaAsync("txid-1");
 
         r.Status.Should().Be(EfiCobrancaStatus.Desconhecido);
+    }
+
+    // #3833: 404 e "a Efi nao conhece o txid" (sandbox, ambiente trocado, removida): distinto de erro de acesso.
+    [Fact]
+    public async Task Cobranca_inexistente_404_devolve_NaoEncontrada()
+    {
+        var r = await Servico(HttpStatusCode.NotFound).ConsultarCobrancaAsync("txid-1");
+
+        r.Status.Should().Be(EfiCobrancaStatus.NaoEncontrada);
     }
 
     [Fact]
