@@ -651,7 +651,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
     private static string NoAparelho(string prato) => $"p-{prato.ToLowerInvariant()}";
 
     /// <summary>Empresa com a lasanha (10 em estoque) já ligada ao produto do aparelho.</summary>
-    private async Task<(Semente, ServiceProvider)> ComecarAsync()
+    private async Task<(Semente, ServiceProvider)> ComecarAsync(Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null)
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         await fixture.ResetDatabaseAsync();
@@ -666,7 +666,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
             seed.Set<Categoria>().Add(new Categoria { Id = s.CategoriaId, EmpresaId = s.EmpresaId, Nome = "Massas", CriadoEm = agora, AlteradoEm = agora });
             await seed.SaveChangesAsync();
         }
-        var provider = BuildProductionProvider();
+        var provider = BuildProductionProvider(interceptor: interceptor);
         await SemearProdutoAsync(provider, s, Lasanha, estoque: 10m);
         return (s, provider);
     }
@@ -762,7 +762,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
         await acao(scope.ServiceProvider);
     }
 
-    private ServiceProvider BuildProductionProvider(string? conexao = null, List<string>? avisos = null)
+    private ServiceProvider BuildProductionProvider(string? conexao = null, List<string>? avisos = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null)
     {
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
@@ -785,6 +785,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
         services.AddScoped<LoteMobileEstadoReconciler>();
         services.AddScoped<SyncMutationDispatcher>();
         services.AddScoped<OrderLinker>();
+        if (interceptor is not null) services.ConfigureDbContext<EasyStockDbContext>(o => o.AddInterceptors(interceptor));
         return services.BuildServiceProvider();
     }
 }

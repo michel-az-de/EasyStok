@@ -31,7 +31,11 @@ e a aplicação completa. Recomendação: confirmar com a casa (D01) e, se sim, 
 | 7 | [07-analise.md](07-analise.md) | Analista sênior e desenvolvedor sênior |
 | 8 | [08-duvidas.md](08-duvidas.md) | D01 a D18 em múltipla escolha; N01 a N27 a confirmar |
 | 9 | [09-banca.md](09-banca.md) | Achados da banca revisora e correções; relatórios em [banca/](banca/) |
+| 10 | [10-specs.md](10-specs.md) | Specs por fatia, releitura contra o master de 16/12 e requisitos novos |
+| 11 | [11-plano.md](11-plano.md) | Ordem, marcos, o que o Felipe providencia, decisões que travam e riscos |
 | — | [fontes/](fontes/) | Leituras brutas: [pedidos](fontes/api-ifood-pedidos.md), [catálogo e loja](fontes/api-ifood-catalogo-merchant.md), [base EasyStok](fontes/easystok-base.md) |
+
+> **Atualização de 16/12/2026 (#3848).** O Felipe ampliou o pedido: avaliações, desempenho e repasse saem de "fora do escopo" e viram a fase 4 em [10](10-specs.md). Promoções seguem fora, por ser módulo de mercados. Onde 10 e 11 divergirem de 01 a 09, valem 10 e 11.
 
 ## Hipóteses adotadas (o pedido veio com o contexto em branco)
 

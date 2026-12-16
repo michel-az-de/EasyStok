@@ -3,6 +3,7 @@ using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.AlterarAgendamentoPedido;
 using Microsoft.Extensions.Logging;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Auth;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Pedidos;
 
@@ -40,6 +41,40 @@ public class AlterarAgendamentoPedidoUseCaseTests
         pedido.InicioPrevistoEm.Should().Be(novaData.AddMinutes(-100));
         pedido.AtrasoNotificadoEm.Should().BeNull("prazo novo, aviso novo");
         await _pedidoRepo.Received(1).UpdateAsync(pedido);
+    }
+
+    [Theory]
+    [InlineData(DateTimeKind.Utc, 17)]
+    [InlineData(DateTimeKind.Unspecified, 14)]
+    public async Task EventoMostraAHoraDeBrasilia_ParaUtcEUnspecified(DateTimeKind kind, int hora)
+    {
+        // #3841: 17:00Z (Utc) e 14:00 digitado (Unspecified) sao o mesmo instante; a trilha mostra 14:00 de Brasilia.
+        var empresaId = Guid.NewGuid();
+        var pedido = Pedido.Criar(empresaId);
+        _pedidoRepo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
+        var data = new DateTime(2030, 12, 20, hora, 0, 0, kind);
+
+        await Sut().ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresaId, pedido.Id, data));
+
+        await _pedidoRepo.Received(1).AddEventoAsync(Arg.Is<PedidoEvento>(
+            e => e.Tipo == "agendamento_alterado" && e.Detalhes == "Agendado para 20/12/2030 14:00"));
+    }
+
+    [Fact]
+    public async Task LogMostraAHoraDeBrasilia_NaoOUtc()
+    {
+        // #3841: o log do agendamento segue a trilha (14:00 de Brasilia), nao 17:00Z.
+        var empresaId = Guid.NewGuid();
+        var pedido = Pedido.Criar(empresaId);
+        _pedidoRepo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
+        var logger = new LoggerQueGuarda<AlterarAgendamentoPedidoUseCase>();
+        var sut = new AlterarAgendamentoPedidoUseCase(_pedidoRepo, _uow.SetupExecuteInTransactionSemRetry<PedidoResult?>(),
+            logger, new CalculadoraInicioPrevistoPedido(_prazoQueries), Substitute.For<IVagaOcupadaRepository>());
+
+        await sut.ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresaId, pedido.Id,
+            new DateTime(2030, 12, 20, 17, 0, 0, DateTimeKind.Utc)));
+
+        logger.Linhas.Should().ContainSingle(l => l.Contains("null → 20/12/2030 14:00"));
     }
 
     [Fact]

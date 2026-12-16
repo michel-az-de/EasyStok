@@ -52,3 +52,7 @@ Três revisores independentes, em subagentes que não participaram da produção
 |---|---|
 | R2 #18, ordem das D em 08 | Ordem por tema é intencional (negócio, operação, técnica) |
 | R1, páginas não abertas (G/first-steps, G-cat/fundamentals, G-cat/workflow) | Fora do tempo da banca; ficam valendo pela leitura original em [fontes/](fontes/) e entram no spike |
+
+## 9.3 Revisão das specs (2026-12-16, #3848)
+
+Um revisor sem contexto conferiu [10](10-specs.md) e [11](11-plano.md) contra o código em `088e33ce7`: 0 críticos, 7 importantes, 4 menores, todos corrigidos. Os de maior efeito: a exclusão do pagamento do iFood entra no filtro comum do caixa; o cancelamento vindo do iFood reusa o caso de uso atual em vez de um paralelo; contratos da fase 4 marcados `[NÃO CONFIRMADO]`.

@@ -1,5 +1,9 @@
 # 8. Dúvidas em aberto
 
+**Decidido pelo Felipe em 2026-12-16:** D01, o iFood entra agora (resposta livre, sem as condições de A, B ou C); D05 = A; D10 = A; D20 = 1 ano. D03 = A e D04 = A pela [ADR-0075](../../adr/0075-ifood-como-canal-de-pedido.md).
+
+D19, D20 e N28 a N31, e as respostas de 16/12 para N01, N07 e N27, estão em [10 §10.6](10-specs.md#106-requisitos-e-dúvidas-novos).
+
 Cada dúvida tem alternativas e a recomendada marcada com ✅. As de negócio vêm primeiro. Por último, os pontos `[NÃO CONFIRMADO]` que só o iFood ou a loja de teste resolvem.
 
 ## 8.1 Negócio e escopo
@@ -64,6 +68,7 @@ Cada dúvida tem alternativas e a recomendada marcada com ✅. As de negócio v�
 - C) Só texto em `Observacao`.
 
 **D09 · Valores do pedido**
+- **Ajuste de 16/12 (F1.4):** mesma opção A, mas em tabela 1:1 `pedido_canal`, e não em colunas de `pedidos`.
 - A) ✅ Colunas novas no pedido (desconto da loja, subsídio do canal, taxas do canal, pago online, troco) mais o JSON bruto.
 - B) Só o total e o JSON bruto.
 
@@ -81,6 +86,7 @@ Cada dúvida tem alternativas e a recomendada marcada com ✅. As de negócio v�
 - B) Não.
 
 **D16 · Onde guardar o id do pedido iFood?**
+- **Ajuste de 16/12 (F1.4):** mesma opção A, mas em tabela 1:1 `pedido_canal`, e não em colunas de `pedidos`.
 - A) ✅ Colunas novas de canal e id externo, com índice único.
 - B) Reusar `MobileOrderId` (dispara devolução de estoque por outro caminho).
 
