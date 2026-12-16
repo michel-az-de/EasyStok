@@ -265,12 +265,15 @@ public sealed class OrderLinker(
                 // F8-F: o status do aparelho chega ao Pedido do ERP.
                 var erpAcompanhou = true;
                 if (nasceuNoErp) erpAcompanhou = await LevarStatusAEsteiraAsync(pedidoIdResolvido.Value, mobileO);
-                var espelhado = nasceuNoErp ? null : await EnsureStatusSyncAsync(pedidoIdResolvido.Value, mobileO);
+                var espelho = nasceuNoErp ? EspelhoDoStatus.SemTroca : await EnsureStatusSyncAsync(pedidoIdResolvido.Value, mobileO);
+                // #3836: perdeu a corrida para o console (o pedido ficou em outro status): a marca de levado fica, mas
+                // recebimento e Venda não rodam num pedido que o ERP não entregou.
+                if (!nasceuNoErp) erpAcompanhou = espelho.Acompanhou;
                 if (!nasceuNoErp) await AcertarVagaDeEntregaAsync(pedidoIdResolvido.Value, empresaId.Value);
                 await EnsureClienteLinkAsync(pedidoIdResolvido.Value, mobileO);
                 // Depois do vínculo do cliente: sem ClienteId o aviso não tem para quem ir.
-                if (espelhado is var (statusAnterior, lojaId))
-                    await PublicarEntregaAsync(pedidoIdResolvido.Value, mobileO, statusAnterior, lojaId, carimboDoAparelho);
+                if (espelho.Trocou)
+                    await PublicarEntregaAsync(pedidoIdResolvido.Value, mobileO, espelho.StatusAnterior!, espelho.LojaId, carimboDoAparelho);
 
                 // F7-A — Pagamento auto quando mobileO.Status == "entregue" (entregar no aparelho e receber).
                 // Se a esteira recusou a entrega do pedido do ERP, ele não está entregue: não recebe.
@@ -285,8 +288,9 @@ public sealed class OrderLinker(
                     await CancelarVendaAsync(mobileO);
                 // #1543: o estoque do pedido do ERP e da esteira dele. No pedido do aparelho, o produto pode
                 // ter sido ligado ao ERP so agora (nasceu no mesmo envio); a baixa que nao pode sair no
-                // envio sai aqui, em qualquer status que ja desconta.
-                if (!nasceuNoErp && SyncMutationDispatcher.StatusDescontaEstoque((mobileO.Status ?? "").ToLowerInvariant()))
+                // envio sai aqui, em qualquer status que ja desconta. Pedido que o ERP nao acompanhou (cancelado
+                // no meio do envio) nao baixa de novo o que o cancelamento estornou (#3836).
+                if (!nasceuNoErp && erpAcompanhou && SyncMutationDispatcher.StatusDescontaEstoque((mobileO.Status ?? "").ToLowerInvariant()))
                     await EnsureStockSaidaAsync(mobileO);
             }
             catch (Exception ex)
@@ -436,18 +440,18 @@ public sealed class OrderLinker(
 
     /// <summary>
     /// F8-F — espelha no Pedido do ERP o status do pedido que nasceu no aparelho. Idempotente.
-    /// Devolve o status que havia antes e a loja quando a troca aconteceu; nulo se nada mudou.
+    /// Devolve o status que havia antes e a loja quando a troca aconteceu, e se o ERP ficou no status do aparelho.
     /// </summary>
-    private async Task<(string StatusAnterior, Guid? LojaId)?> EnsureStatusSyncAsync(Guid pedidoId, Order mobileO)
+    private async Task<EspelhoDoStatus> EnsureStatusSyncAsync(Guid pedidoId, Order mobileO)
     {
         var alvo = (mobileO.Status ?? "").ToLowerInvariant();
-        if (!StatusQueOAparelhoManda.Contains(alvo)) return null;
+        if (!StatusQueOAparelhoManda.Contains(alvo)) return EspelhoDoStatus.SemTroca;
         try
         {
             var antes = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
                 .Where(p => p.Id == pedidoId).Select(p => new { p.Status, p.LojaId }).FirstOrDefaultAsync();
             // #3776 (pwa-mobile-3): a hora no futuro vira o agora do servidor; a guarda de status evita sobrescrever troca concorrente.
-            if (antes is null) return null;
+            if (antes is null) return EspelhoDoStatus.SemTroca;
             var instante = InstanteNoCaixa.Saneado(mobileO.UpdatedAt, DateTime.UtcNow);
             var statusAntes = antes.Status;
             var rows = await db.Set<Pedido>().IgnoreQueryFilters()
@@ -460,15 +464,27 @@ public sealed class OrderLinker(
                     .SetProperty(p => p.CanceladoEm, p =>
                         alvo == "cancelado" ? (DateTime?)instante : p.CanceladoEm));
             await MarcarStatusLevadoAsync(pedidoId, mobileO, alvo);
-            if (rows == 0) return null;
+            if (rows == 0)
+            {
+                // Nenhuma linha trocada: ou o ERP já estava no status, ou o console trocou no meio (#3836).
+                var agora = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+                    .Where(p => p.Id == pedidoId).Select(p => p.Status).FirstOrDefaultAsync();
+                return new EspelhoDoStatus(null, null, false, string.Equals(agora, alvo, StringComparison.OrdinalIgnoreCase));
+            }
             log.LogInformation("F8-F Status sincronizado: pedido={ErpId} → {Status}", pedidoId, alvo);
-            return (antes.Status, antes.LojaId);
+            return new EspelhoDoStatus(antes.Status, antes.LojaId, true, true);
         }
         catch (Exception ex)
         {
             log.LogWarning(ex, "F8-F Status sync falhou pedido={ErpId}: {Msg}", pedidoId, ex.Message);
-            return null;
+            return EspelhoDoStatus.SemTroca;
         }
+    }
+
+    /// <summary>Resultado do espelho: a troca feita (se houve) e se o ERP ficou no status que o aparelho mandou.</summary>
+    private readonly record struct EspelhoDoStatus(string? StatusAnterior, Guid? LojaId, bool Trocou, bool Acompanhou)
+    {
+        public static EspelhoDoStatus SemTroca => new(null, null, false, true);
     }
 
     /// <summary>
