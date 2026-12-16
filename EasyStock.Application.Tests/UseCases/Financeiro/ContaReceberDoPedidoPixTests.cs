@@ -153,6 +153,23 @@ public class ContaReceberDoPedidoPixTests
         await uow.Received(1).CommitAsync();
     }
 
+    /// <summary>#3833: a Efi nao conhece o txid (404): nada a cancelar nem a avisar; so o log de aviso com o txid.</summary>
+    [Fact]
+    public async Task Remocao_de_pix_que_a_Efi_nao_encontra_nao_cancela_nem_avisa_a_operacao()
+    {
+        var pix = Substitute.For<IEfiPixService>();
+        pix.ConsultarCobrancaAsync(TxidReal, Arg.Any<CancellationToken>()).Returns(new EfiCobrancaStatusResult(TxidReal, EfiCobrancaStatus.NaoEncontrada));
+        var log = Substitute.For<ILogger<RemocaoCobrancaPix>>();
+        var (notificador, uow, parcela) = (Substitute.For<INotificadorService>(), Substitute.For<IUnitOfWork>(), Guid.NewGuid());
+
+        await RemocaoCobrancaPixTeste.Criar(pix, log, notificador, uow).RemoverAsync([new(Empresa, parcela, TxidReal)]);
+
+        await pix.DidNotReceiveWithAnyArgs().CancelarCobrancaAsync(default!, default);
+        await notificador.DidNotReceiveWithAnyArgs().EnfileirarEventoAsync(default, default, default!, default, default, default);
+        await uow.DidNotReceive().CommitAsync();
+        log.ReceivedCalls().Select(c => c.GetArguments()[0]).Should().NotContain(LogLevel.Error);
+    }
+
     /// <summary>#3784: a remocao roda depois do commit; a requisicao que caiu nao deixa o QR obsoleto pagavel.</summary>
     [Fact]
     public async Task Remocao_depois_do_commit_vai_ate_o_fim_com_a_requisicao_cancelada()

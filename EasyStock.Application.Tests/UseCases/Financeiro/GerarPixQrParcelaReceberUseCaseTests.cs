@@ -152,22 +152,33 @@ public class GerarPixQrParcelaReceberUseCaseTests
         await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
-    // #3833: Pix pago e estornado mantem o txid na parcela; o saldo volta ao mesmo valor e o QR antigo nao pode voltar.
+    // #3833: Pix pago e estornado pelo fluxo de dominio mantem o txid na parcela; o saldo volta ao mesmo valor, o QR antigo
+    // ainda esta no prazo e a Efi responde Concluida. O QR ja pago nao pode voltar nem travar o gerar.
     [Fact]
     public async Task Txid_pago_e_estornado_gera_cobranca_nova_sem_consultar_nem_devolver_o_qr_antigo()
     {
         var c = Montar();
-        var primeiro = await c.Uc.ExecuteAsync(Cmd(c));
-        var pago = PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, 30m, "pix",
-            DateTime.UtcNow, "EfiPix", primeiro!.Txid);
+        var gerado = await c.Uc.ExecuteAsync(Cmd(c));
+        // O txid leva o minuto da geracao: o pago e de minutos antes do estorno, mesmo prefixo (mesmo saldo).
+        var primeiro = gerado! with { Txid = gerado.Txid[..^5] + "00000" };
+        c.Parcela.AssociarPix(primeiro.Txid, primeiro.PixCopiaCola, primeiro.QrCodeBase64, primeiro.ExpiraEm);
+        var pago = PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Receber, 100m, "pix",
+            DateTime.UtcNow, "EfiPix", primeiro.Txid);
         c.Parcela.RegistrarPagamento(pago, DateTime.UtcNow);
         pago.Estornar(null, "teste");
+        c.Parcela.ContaReceber!.ReavaliarParcelaAposEstorno(c.Parcela, DateTime.UtcNow);
+        c.Parcela.Saldo.Should().Be(100m);
+        c.Parcela.EfiTxid.Should().Be(primeiro.Txid);
+        c.Parcela.PixExpiraEm.Should().BeAfter(DateTime.UtcNow.AddMinutes(5));
+        c.Pix.ConsultarCobrancaAsync(primeiro.Txid, Arg.Any<CancellationToken>())
+            .Returns(new EfiCobrancaStatusResult(primeiro.Txid, EfiCobrancaStatus.Concluida));
         c.Pix.ClearReceivedCalls();
 
         var segundo = await c.Uc.ExecuteAsync(Cmd(c));
 
         segundo!.Txid.Should().NotBe(primeiro.Txid);
-        await c.Pix.Received(1).CriarCobrancaAsync(Arg.Any<string>(), Arg.Any<decimal>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        segundo.Valor.Should().Be(100m);
+        await c.Pix.Received(1).CriarCobrancaAsync(segundo.Txid, 100m, Arg.Any<string>(), Arg.Any<CancellationToken>());
         await c.Pix.DidNotReceive().ConsultarCobrancaAsync(primeiro.Txid, Arg.Any<CancellationToken>());
     }
 
