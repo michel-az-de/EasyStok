@@ -28,12 +28,7 @@ await caso('comanda: sem aviso do servidor, nenhuma mensagem fica na faixa', asy
   assert.equal(resultado.ok, true)
   assert.ok(despachos.every((a) => !a.mensagem), 'sem aviso, sem mensagem')
 })
-await caso('painel de Pedidos: lê o aviso da resposta e o mostra na faixa de avisos da tela', () => {
-  const painel = fonte('features/gestao/cadastros/PainelPedidos.jsx')
-  assert.match(painel, /const resposta = await cancelarPedido\(/)
-  assert.match(painel, /resposta\?\.avisos\?\.\[0\]\) avisar\(resposta\.avisos\[0\]\)/)
-  assert.match(painel, /<output className=\{base\.avisoDuplicado\}>/, 'faixa neutra, não a de erro')
-})
+// Painel de Pedidos (#3800, #3839): o comportamento (aviso de A aparece, cancelar B o limpa) é medido no navegador por prova-3839-aviso-cancelar-navegador.mjs.
 await caso('Entregas: a recusa lê o aviso da resposta e a tela o mostra fora da faixa de erro', () => {
   const hook = fonte('aplicacao/useEntregasApi.js')
   assert.match(hook, /api\.recusarPedido\(id, 'operacional'\)\.then\(\(r\) => setAviso\(r\?\.avisos\?\.\[0\] \?\? null\)\)/)
