@@ -57,8 +57,8 @@ public class AlterarAgendamentoPedidoUseCase(
         // S21: janela nova, início previsto novo (e o aviso de atraso volta a valer).
         await inicioPrevisto.RecalcularAsync(pedido);
 
-        var descricao = cmd.AgendadoParaEm.HasValue
-            ? $"Agendado para {cmd.AgendadoParaEm.Value:dd/MM/yyyy HH:mm}"
+        var descricao = agendado.HasValue
+            ? $"Agendado para {HorarioBrasil.ConverterParaBrasilia(agendado.Value):dd/MM/yyyy HH:mm}"
             : "Agendamento removido (pedido imediato)";
 
         await pedidoRepo.AddEventoAsync(new PedidoEvento
@@ -77,7 +77,7 @@ public class AlterarAgendamentoPedidoUseCase(
         await uow.CommitAsync();
 
         logger.LogInformation("Pedido {Id} agendamento alterado: {Antes} → {Depois}.",
-            pedido.Id, anterior?.ToString("o") ?? "null", cmd.AgendadoParaEm?.ToString("o") ?? "null");
+            pedido.Id, anterior?.ToString("o") ?? "null", agendado?.ToString("o") ?? "null");
 
         return CriarPedidoUseCase.Map(pedido);
     }

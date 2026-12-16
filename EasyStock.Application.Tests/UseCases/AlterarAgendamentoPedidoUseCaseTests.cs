@@ -42,6 +42,23 @@ public class AlterarAgendamentoPedidoUseCaseTests
         await _pedidoRepo.Received(1).UpdateAsync(pedido);
     }
 
+    [Theory]
+    [InlineData(DateTimeKind.Utc, 17)]
+    [InlineData(DateTimeKind.Unspecified, 14)]
+    public async Task EventoMostraAHoraDeBrasilia_ParaUtcEUnspecified(DateTimeKind kind, int hora)
+    {
+        // #3841: 17:00Z (Utc) e 14:00 digitado (Unspecified) sao o mesmo instante; a trilha mostra 14:00 de Brasilia.
+        var empresaId = Guid.NewGuid();
+        var pedido = Pedido.Criar(empresaId);
+        _pedidoRepo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
+        var data = new DateTime(2030, 12, 20, hora, 0, 0, kind);
+
+        await Sut().ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresaId, pedido.Id, data));
+
+        await _pedidoRepo.Received(1).AddEventoAsync(Arg.Is<PedidoEvento>(
+            e => e.Tipo == "agendamento_alterado" && e.Detalhes == "Agendado para 20/12/2030 14:00"));
+    }
+
     [Fact]
     public async Task DataSemOffset_EHorarioDeBrasilia()
     {
