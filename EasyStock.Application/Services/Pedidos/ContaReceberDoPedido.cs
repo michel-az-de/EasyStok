@@ -19,6 +19,8 @@ public static class ContaReceberDoPedido
     /// <summary>#3783: motivo da conta encerrada porque o pedido foi cancelado; esta nao reabre.</summary>
     public const string MotivoPedidoCancelado = "Pedido cancelado.";
 
+    private const string DescricaoEncerrada = "Conta encerrada no valor já recebido: o pedido não deve mais.";
+
     public static async Task<bool> AjustarAoSaldoAsync(IContaReceberRepository? contas, SaldoFinanceiroPedido? saldos, Pedido pedido,
         Guid? userId, ICollection<CobrancaPixObsoleta> cobrancasPixARemover, CancellationToken ct)
     {
@@ -40,8 +42,10 @@ public static class ContaReceberDoPedido
         {
             // A conta ja estava paga e o pedido recebeu de novo: nada a ajustar, mas alguem precisa saber.
             // #3834: o aviso ja gravado com este texto (e este valor) nao se repete a cada operacao do pedido.
+            // O aviso tambem pode ter sido gravado junto do encerramento da conta (texto combinado): conta como ja avisado.
             if (cancelado || aMais <= 0m
-                || await contas.ExisteEventoAsync(conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.ParcelaAjustada, avisoAMais, ct)) return false;
+                || await contas.ExisteEventoAsync(conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.ParcelaAjustada, avisoAMais, ct)
+                || await contas.ExisteEventoAsync(conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.ParcelaAjustada, DescricaoEncerrada + " " + avisoAMais, ct)) return false;
             await contas.AddEventoAsync(Evento(conta, TipoEventoContaFinanceira.ParcelaAjustada, avisoAMais, userId), ct);
             return true;
         }
@@ -55,7 +59,7 @@ public static class ContaReceberDoPedido
                     .Where(p => antes.TryGetValue(p.Id, out var era) && era.DataVencimento != p.DataVencimento)
                     .Select(p => $" Vencimento da parcela {p.Numero} mudou de {antes[p.Id].DataVencimento:dd/MM/yyyy} para {p.DataVencimento:dd/MM/yyyy}."))),
             (_, StatusContaFinanceira.Paga) =>
-                (TipoEventoContaFinanceira.ParcelaAjustada, "Conta encerrada no valor já recebido: o pedido não deve mais." + (aMais > 0m ? " " + avisoAMais : "")),
+                (TipoEventoContaFinanceira.ParcelaAjustada, DescricaoEncerrada + (aMais > 0m ? " " + avisoAMais : "")),
             _ => (TipoEventoContaFinanceira.ParcelaAjustada, "Parcela ajustada ao saldo do pedido."),
         };
         var (valorAntes, valorDepois) = (Texto(antes.Values.Where(v => v.Status is not StatusParcela.Cancelada).Sum(v => v.Valor)),

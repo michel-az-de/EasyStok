@@ -126,6 +126,19 @@ public class ContaReceberDoPedidoComBaixaTests
         mudou.Should().Equal(true, false, false); // so a primeira pede commit
     }
 
+    /// <summary>#3834: a conta fecha pelo pedido (aviso combinado ao encerramento); as chamadas seguintes nao repetem o aviso.</summary>
+    [Fact]
+    public async Task Conta_fechada_pelo_pedido_com_valor_a_mais_nao_repete_o_aviso_nas_chamadas_seguintes()
+    {
+        var c = Montar(baixa: 40m);
+        c.PagarPeloPedido(100m);
+
+        var mudou = new[] { await Chamar(c), await Chamar(c), await Chamar(c) };
+
+        c.Eventos.Should().ContainSingle().Which.Descricao.Should().Contain("não deve mais").And.Contain("40,00 a mais");
+        mudou.Should().Equal(true, false, false);
+    }
+
     [Fact]
     public async Task Valor_a_mais_diferente_na_conta_ja_paga_grava_outro_aviso()
     {
