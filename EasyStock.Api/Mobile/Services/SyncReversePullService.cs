@@ -90,12 +90,13 @@ public class SyncReversePullService(
 
     /// <summary>
     /// #3760 (pwa-mobile-2): o PWA só tem as raias aguardando, preparando, pronto, entregue e cancelado. O status
-    /// do ERP que ele não conhece cai na raia mais próxima, para o pedido não sumir do quadro.
+    /// do ERP que ele não conhece cai na raia mais próxima, para o pedido não sumir do quadro. #3835: rascunho e
+    /// aguardando_aprovacao_baba nem descem (a Baba ainda não aceitou); aprovado_baba entra em aguardando.
     /// </summary>
     internal static string StatusNaRaiaDoPwa(string? status) => status switch
     {
         null or "" => StatusPedidoMapper.Aguardando,
-        StatusPedidoMapper.AguardandoPagamento => StatusPedidoMapper.Aguardando,
+        StatusPedidoMapper.AguardandoPagamento or StatusPedidoMapper.AprovadoBaba => StatusPedidoMapper.Aguardando,
         StatusPedidoMapper.SaiuParaEntrega => StatusPedidoMapper.Pronto,
         _ => status
     };
@@ -321,6 +322,8 @@ public class SyncReversePullService(
         // entrega (EntreguEm, ou CriadoEm quando nula), ou enquanto tiver saldo a receber, de qualquer idade: dinheiro
         // a receber não some da tela. O pedido em aberto (aguardando, preparando, pronto...) desce de qualquer data.
         if (primeiraCarga) pedidosQ = pedidosQ.Where(p => p.Status != StatusPedidoMapper.Cancelado);
+        pedidosQ = pedidosQ.Where(p => p.Status != StatusPedidoMapper.Rascunho
+            && p.Status != StatusPedidoMapper.AguardandoAprovacaoBaba);
         var pedidos = await pedidosQ.ToListAsync();
         foreach (var p in pedidos)
         {
