@@ -55,8 +55,9 @@ public class QuantidadeFracionadaTests
     private const string Movimentacoes = """
         {"data":[
           {"id":"a","produtoId":"p","tipo":"Entrada","natureza":"reposicao","quantidade":2.5,"dataMovimentacao":"2026-12-10T10:00:00"},
-          {"id":"b","produtoId":"p","tipo":"Entrada","natureza":"reposicao","quantidade":{"value":0.5},"dataMovimentacao":"2026-12-10T11:00:00"}
-        ],"meta":{"page":1,"pages":1,"total":2,"limit":1000}}
+          {"id":"b","produtoId":"p","tipo":"Entrada","natureza":"reposicao","quantidade":{"value":0.5},"dataMovimentacao":"2026-12-10T11:00:00"},
+          {"id":"c","produtoId":"p","tipo":"Entrada","natureza":"reposicao","quantidade":2.000,"dataMovimentacao":"2026-12-10T12:00:00"}
+        ],"meta":{"page":1,"pages":1,"total":3,"limit":1000}}
         """;
 
     private static string LerCsv(IActionResult r) =>
@@ -74,7 +75,7 @@ public class QuantidadeFracionadaTests
         var csv = LerCsv(await ctrl.ExportarCsv());
 
         var sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
-        csv.Should().Contain($";2{sep}5;").And.Contain($";0{sep}5;");
+        csv.Should().Contain($";2{sep}5;").And.Contain($";0{sep}5;").And.Contain(";2;").And.NotContain($"2{sep}000");
     }
 
     [Fact]
@@ -89,34 +90,52 @@ public class QuantidadeFracionadaTests
         var csv = LerCsv(await ctrl.ExportarCsv());
 
         var sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
-        csv.Should().Contain($";2{sep}5;").And.Contain($";0{sep}5;");
+        csv.Should().Contain($";2{sep}5;").And.Contain($";0{sep}5;").And.Contain(";2;").And.NotContain($"2{sep}000");
     }
 
-    [Fact]
-    public void Movimentacao_le_a_quantidade_como_decimal()
+    [Theory]
+    [InlineData("2.5", 2.5)]
+    [InlineData("0.5", 0.5)]
+    public void Movimentacao_le_a_quantidade_como_decimal(string json, double esperado)
     {
         var m = System.Text.Json.JsonSerializer.Deserialize<EasyStock.Web.Models.Api.Movimentacao>(
-            """{"id":"a","produtoId":"p","quantidade":2.5}""",
+            $$"""{"id":"a","produtoId":"p","quantidade":{{json}} }""",
             new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
 
-        ((decimal)m.Qty).Should().Be(2.5m);
+        m.Qty.Should().Be((decimal)esperado);
     }
 
-    [Fact]
-    public async Task Saida_rapida_recusa_lote_fracionado_e_manda_para_o_console()
+    private static async Task<IActionResult> QuickSaida(decimal qty)
     {
-        var (api, session, http) = Montar("""
-            {"data":{"id":"i","produtoId":"p","varId":"v","sku":"s","qty":3.5,"status":"ok"}}
+        var (api, session, http) = Montar($$"""
+            {"data":{"id":"i","produtoId":"p","varId":"v","sku":"s","qty":{{qty.ToString(CultureInfo.InvariantCulture)}},"status":"ok"} }
             """);
         var ctrl = new EstoqueController(new EstoqueService(api, session), new SaidasService(api, session), session,
             NullLogger<EstoqueController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = http },
         };
+        return await ctrl.QuickSaida(new QuickSaidaRequest { EstoqueId = "i", Qty = 1, Natureza = "perda", Motivo = "x" });
+    }
 
-        var r = await ctrl.QuickSaida(new QuickSaidaRequest { EstoqueId = "i", Qty = 1, Natureza = "perda", Motivo = "x" });
+    [Theory]
+    [InlineData(3.5)]
+    [InlineData(0.5)]
+    public async Task Saida_rapida_recusa_lote_fracionado_e_manda_para_o_console(decimal qty)
+    {
+        var r = await QuickSaida(qty);
 
         var bad = r.Should().BeOfType<BadRequestObjectResult>().Subject;
         bad.Value!.ToString().Should().Contain("console");
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(1)]
+    public async Task Saida_rapida_nao_recusa_lote_inteiro(decimal qty)
+    {
+        var r = await QuickSaida(qty);
+
+        (r is BadRequestObjectResult b && b.Value!.ToString()!.Contains("console")).Should().BeFalse();
     }
 }

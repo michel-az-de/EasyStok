@@ -127,7 +127,7 @@ public class SaidasController(SaidasService svc, SessionService session) : BaseC
             m.Data.ToString("yyyy-MM-dd"),
             m.Produto?.Nome ?? "",
             m.ProdutoVariacao?.Nome ?? "",
-            m.Qty.ToString(),
+            m.Qty.ToString("0.##"),
             m.ValorUnitario?.Valor.ToString("F2") ?? "",
             m.ValorTotal?.Valor.ToString("F2") ?? "",
             m.Natureza ?? "",
