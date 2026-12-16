@@ -31,8 +31,15 @@ await caso('comanda: sem aviso do servidor, nenhuma mensagem fica na faixa', asy
 await caso('painel de Pedidos: lê o aviso da resposta e o mostra na faixa de avisos da tela', () => {
   const painel = fonte('features/gestao/cadastros/PainelPedidos.jsx')
   assert.match(painel, /const resposta = await cancelarPedido\(/)
-  assert.match(painel, /resposta\?\.avisos\?\.\[0\]\) avisar\(resposta\.avisos\[0\]\)/)
+  assert.match(painel, /avisar\(resposta\?\.avisos\?\.\[0\] \?\? null\)/)
   assert.match(painel, /<output className=\{base\.avisoDuplicado\}>/, 'faixa neutra, não a de erro')
+})
+await caso('painel de Pedidos (#3839): cancelar outro pedido limpa o aviso do anterior, no início e no fim', () => {
+  const painel = fonte('features/gestao/cadastros/PainelPedidos.jsx')
+  const confirmar = painel.slice(painel.indexOf('async function confirmarCancelamento'), painel.indexOf('const abridorDaConversa'))
+  assert.match(confirmar, /ocupado: true, erro: null \}\)\s*avisar\(null\)/, 'ao começar o cancelamento o aviso velho sai')
+  assert.match(confirmar, /avisar\(resposta\?\.avisos\?\.\[0\] \?\? null\)/, 'sem aviso na resposta, a faixa fica limpa')
+  assert.doesNotMatch(confirmar, /if \(resposta\?\.avisos\?\.\[0\]\) avisar/, 'não pode só ligar o aviso')
 })
 await caso('Entregas: a recusa lê o aviso da resposta e a tela o mostra fora da faixa de erro', () => {
   const hook = fonte('aplicacao/useEntregasApi.js')
