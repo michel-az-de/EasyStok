@@ -42,6 +42,21 @@ public class SyncPedidoPreOperacionalE2ETests(MobileE2EFixture fixture)
     }
 
     [SkippableFact]
+    public async Task EcoCanceladoDePedidoAguardandoAprovacao_O_ProprioAparelhoRecebeOrderDelete()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var aparelho = await AparelhoAsync(empresaId, lojaId);
+        var pedidoId = await SemearPedidoAsync(empresaId, lojaId, StatusPedidoMapper.AguardandoAprovacaoBaba);
+
+        await PushCanceladoAsync(aparelho, pedidoId);
+
+        var desceAoAutor = await PullAsync(aparelho);
+        desceAoAutor.Should().Contain(m => m.Type == "order.delete" && m.Payload.GetProperty("id").GetString() == pedidoId.ToString());
+        desceAoAutor.Any(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == pedidoId.ToString()).Should().BeFalse();
+    }
+
+    [SkippableFact]
     public async Task EcoCancelado_DepoisAprovadoBaba_BackfillNaoCancelaOPedido()
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");

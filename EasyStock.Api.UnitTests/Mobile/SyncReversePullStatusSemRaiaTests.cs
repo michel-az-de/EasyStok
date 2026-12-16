@@ -102,15 +102,30 @@ public sealed class SyncReversePullStatusSemRaiaTests : IDisposable
         primeira.Single(m => m.Type == "order.upsert").Payload.GetProperty("status").GetString()
             .Should().Be(StatusPedidoMapper.Aguardando);
 
-        var ultimoPull = DateTime.UtcNow;
-        await Task.Delay(20);
+        var ultimoPull = pedido.AlteradoEm.AddMinutes(1);
         pedido.Status = statusPreOperacional;
-        pedido.AlteradoEm = DateTime.UtcNow;
+        pedido.AlteradoEm = ultimoPull.AddMinutes(1);
 
         var incremental = await PullAsync(ultimoPull);
 
         incremental.Should().NotContain(m => m.Type == "order.upsert");
         incremental.Single(m => m.Type == "order.delete").Payload.GetProperty("id").GetString()
             .Should().Be(pedido.Id.ToString());
+    }
+
+    [Fact]
+    public async Task Pull_PedidoJaEcoadoPeloAparelhoQueViraPreOperacional_SaiDaFilaPeloIdDoAparelho()
+    {
+        var pedido = NovoPedido(StatusPedidoMapper.AguardandoPagamento);
+        pedido.MobileOrderId = "mob_eco_1";
+        var ultimoPull = pedido.AlteradoEm.AddMinutes(1);
+        pedido.Status = StatusPedidoMapper.AguardandoAprovacaoBaba;
+        pedido.AlteradoEm = ultimoPull.AddMinutes(1);
+
+        var incremental = await PullAsync(ultimoPull);
+
+        incremental.Should().NotContain(m => m.Type == "order.upsert");
+        incremental.Where(m => m.Type == "order.delete").Select(m => m.Payload.GetProperty("id").GetString())
+            .Should().BeEquivalentTo(new[] { pedido.Id.ToString(), "mob_eco_1" });
     }
 }

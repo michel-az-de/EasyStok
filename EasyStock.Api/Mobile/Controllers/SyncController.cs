@@ -483,12 +483,12 @@ public class SyncController(
         });
     }
 
-    private async Task<HashSet<Guid>> PedidosPreOperacionaisAsync(List<Guid> pedidoIds)
+    private async Task<HashSet<Guid>> PedidosPreOperacionaisAsync(Guid? empresaId, List<Guid> pedidoIds)
     {
         if (pedidoIds.Count == 0) return [];
         var statusPreOperacional = new[] { StatusPedidoMapper.Rascunho, StatusPedidoMapper.AguardandoAprovacaoBaba };
         return (await _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
-            .Where(p => pedidoIds.Contains(p.Id) && statusPreOperacional.Contains(p.Status))
+            .Where(p => p.EmpresaId == empresaId && pedidoIds.Contains(p.Id) && statusPreOperacional.Contains(p.Status))
             .Select(p => p.Id).ToListAsync()).ToHashSet();
     }
 
@@ -628,7 +628,7 @@ public class SyncController(
             orders.Where(o => o.ErpPedidoId.HasValue).Select(o => o.ErpPedidoId!.Value).Distinct().ToList());
         // #3835: espelho de pedido cujo ERP ainda e pre-operacional (rascunho, aguardando a Baba) sai do aparelho
         // por "order.delete", nunca como upsert com o status do espelho (o eco "cancelado" voltaria ao ERP).
-        var preOperacionais = await PedidosPreOperacionaisAsync(
+        var preOperacionais = await PedidosPreOperacionaisAsync(empresaId,
             orders.Where(o => o.ErpPedidoId.HasValue).Select(o => o.ErpPedidoId!.Value).Distinct().ToList());
         foreach (var o in orders)
         {

@@ -417,7 +417,12 @@ public sealed class OrderLinker(
     {
         await db.Set<Order>().IgnoreQueryFilters()
             .Where(o => o.Id == mobileO.Id && o.EmpresaId == mobileO.EmpresaId)
-            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "aguardando"));
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, "aguardando")
+                // Sem autor e com carimbo novo: o pull devolve o espelho também ao aparelho que mandou o eco, que o
+                // recebe como order.delete (o ERP ainda é pré-operacional) e não reenvia o "cancelado" depois da aprovação.
+                .SetProperty(o => o.LastDeviceId, (string?)null)
+                .SetProperty(o => o.ServerUpdatedAt, DateTime.UtcNow));
     }
 
     /// <summary>
