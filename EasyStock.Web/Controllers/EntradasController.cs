@@ -240,7 +240,7 @@ public class EntradasController(EntradasService svc, EstoqueService estoqueSvc, 
             m.Data.ToString("yyyy-MM-dd"),
             m.Produto?.Nome ?? "",
             m.ProdutoVariacao?.Nome ?? "",
-            m.Qty.ToString(),
+            m.Qty.ToString("0.###"),
             // pt-BR ("12,34"), como no export de Saidas: o CsvExport promete Excel pt-BR
             // (separador ';'); o invariante "12.34" virava texto/data no Excel — issue 807.
             m.Custo?.ToString("F2") ?? "",

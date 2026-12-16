@@ -166,7 +166,7 @@
                                 <span class="badge badge-slow text-xs ml-1">Estornada</span>
                             }
                         </td>
-                        <td class="font-medium @(isEstornada ? "line-through" : "")">@s.Qty</td>
+                        <td class="font-medium @(isEstornada ? "line-through" : "")">@s.Qty.ToString("0.###")</td>
                         <td>
                             @* BUG 6: a coluna mostrava `s.Custo` (que é ValorUnitario) em
                                vez do ValorTotal da movimentação. Em vendas, o usuario
