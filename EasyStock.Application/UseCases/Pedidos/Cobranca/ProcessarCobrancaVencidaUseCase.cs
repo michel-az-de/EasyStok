@@ -105,8 +105,20 @@ public sealed class ProcessarCobrancaVencidaUseCase(
             return ResultadoExpiracaoCobranca.ConfirmadaPelaConsulta;
         }
 
+        // #3842: expirar o link e cancelar a corrida no provedor não se desfazem; só saem depois do commit definitivo.
+        var aposCommit = new List<Func<Task>>();
         var (resultado, conversaId, link) = await unitOfWork.ExecuteInTransactionSemRetryAsync(
-            async token => await ProcessarNoLockAsync(item, token), ct);
+            async token => await ProcessarNoLockAsync(item, aposCommit, token), ct);
+
+        foreach (var acao in aposCommit)
+        {
+            try { await acao(); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Efeito externo do cancelamento falhou cobrancaId={CobrancaId} pedidoId={PedidoId}",
+                    item.CobrancaId, item.PedidoId);
+            }
+        }
 
         if (resultado == ResultadoExpiracaoCobranca.PedidoCancelado)
             await operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, item.EmpresaId,
@@ -157,7 +169,7 @@ public sealed class ProcessarCobrancaVencidaUseCase(
         (await conversas.ObterPorIdAsync(item.EmpresaId, conversaId, ct))?.ClienteDesistiuDoPedido(pedidoId) == true;
 
     private async Task<(ResultadoExpiracaoCobranca, Guid?, string?)> ProcessarNoLockAsync(
-        CobrancaPedidoVencida item, CancellationToken ct)
+        CobrancaPedidoVencida item, ICollection<Func<Task>> aposCommit, CancellationToken ct)
     {
         var agora = relogio.GetUtcNow().UtcDateTime;
         var pedido = await pedidoRepository.GetForUpdateAsync(item.EmpresaId, item.PedidoId, ct);
@@ -208,7 +220,8 @@ public sealed class ProcessarCobrancaVencidaUseCase(
 
         await cancelarPedido.ExecuteAsync(new CancelarPedidoCommand(
             item.EmpresaId, item.PedidoId, UsuarioNome: "Sistema", Motivo: MotivoCancelamento, Origem: "sistema"),
-            publicarOperacao: false); // O evento de UI espera o commit da transação externa.
+            publicarOperacao: false, // O evento de UI espera o commit da transação externa.
+            aposCommitExterno: aposCommit);
         return (ResultadoExpiracaoCobranca.PedidoCancelado, cobranca.ConversaId, null);
     }
 
