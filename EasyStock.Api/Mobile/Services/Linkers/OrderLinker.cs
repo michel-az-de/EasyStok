@@ -353,6 +353,16 @@ public sealed class OrderLinker(
                 .Where(p => p.Id == pedidoId && p.EmpresaId == empresaId).Select(p => p.Status).FirstOrDefaultAsync();
             if (!StatusPedidoMapper.TryParse(atualTexto, out var atual)) return false;
             if (atual == alvo) return true;
+            // #3835: rascunho e aguardando_aprovacao_baba não descem para o aparelho; "cancelado" vindo dele é eco de
+            // uma carga antiga, não decisão de quem opera. O ERP fica como está e o espelho deixa de guardar o
+            // "cancelado", que o backfill reaplicaria depois da aprovação (aprovado_baba tem caminho para cancelado).
+            if (atual is StatusPedido.Rascunho or StatusPedido.AguardandoAprovacaoBaba)
+            {
+                log.LogWarning("Pedido do ERP {ErpId}: está em {De}, ainda não é da cozinha, e o aparelho {Device} mandou {Para}. Ignorado.",
+                    pedidoId, atualTexto, mobileO.LastDeviceId, alvoTexto);
+                await DescartarStatusDoEspelhoAsync(mobileO);
+                return false;
+            }
             if (atualizarStatus is null)
             {
                 log.LogWarning("Pedido do ERP {ErpId}: o aparelho pediu {Status}, mas a esteira não está disponível neste contexto. Nada foi gravado.",
@@ -397,6 +407,17 @@ public sealed class OrderLinker(
                 pedidoId, alvoTexto, ex.Message);
             return false;
         }
+    }
+
+    /// <summary>
+    /// #3835: o status recusado sai do espelho (volta à raia de entrada), para o backfill não o reaplicar quando o ERP
+    /// mudar de estado. Sem tocar em <c>ServerUpdatedAt</c>: não vira novidade para outro aparelho.
+    /// </summary>
+    private async Task DescartarStatusDoEspelhoAsync(Order mobileO)
+    {
+        await db.Set<Order>().IgnoreQueryFilters()
+            .Where(o => o.Id == mobileO.Id && o.EmpresaId == mobileO.EmpresaId)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "aguardando"));
     }
 
     /// <summary>

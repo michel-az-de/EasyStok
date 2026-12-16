@@ -92,8 +92,10 @@ public sealed class SyncReversePullStatusSemRaiaTests : IDisposable
         mutation.Payload.GetProperty("status").GetString().Should().Be(StatusPedidoMapper.Aguardando);
     }
 
-    [Fact]
-    public async Task Pull_PedidoQueJaDesceuEViraAguardandoAprovacaoBaba_SaiDaFilaNoPullIncremental()
+    [Theory]
+    [InlineData(StatusPedidoMapper.AguardandoAprovacaoBaba)]
+    [InlineData(StatusPedidoMapper.Rascunho)]
+    public async Task Pull_PedidoQueJaDesceuEViraPreOperacional_SaiDaFilaComOrderDelete(string statusPreOperacional)
     {
         var pedido = NovoPedido(StatusPedidoMapper.AguardandoPagamento);
         var primeira = await PullAsync();
@@ -102,12 +104,13 @@ public sealed class SyncReversePullStatusSemRaiaTests : IDisposable
 
         var ultimoPull = DateTime.UtcNow;
         await Task.Delay(20);
-        pedido.Status = StatusPedidoMapper.AguardandoAprovacaoBaba;
+        pedido.Status = statusPreOperacional;
         pedido.AlteradoEm = DateTime.UtcNow;
 
         var incremental = await PullAsync(ultimoPull);
 
-        incremental.Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == pedido.Id.ToString())
-            .Payload.GetProperty("status").GetString().Should().Be(StatusPedidoMapper.Cancelado);
+        incremental.Should().NotContain(m => m.Type == "order.upsert");
+        incremental.Single(m => m.Type == "order.delete").Payload.GetProperty("id").GetString()
+            .Should().Be(pedido.Id.ToString());
     }
 }
