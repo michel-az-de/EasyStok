@@ -128,4 +128,31 @@ public sealed class SyncReversePullStatusSemRaiaTests : IDisposable
         incremental.Where(m => m.Type == "order.delete").Select(m => m.Payload.GetProperty("id").GetString())
             .Should().BeEquivalentTo(new[] { pedido.Id.ToString(), "mob_eco_1" });
     }
+
+    [Fact]
+    public async Task Pull_PedidoJaEcoadoQueABabaAprovou_VoltaComoUpsertPeloIdDoAparelhoNaRaiaAguardando()
+    {
+        var pedido = NovoPedido(StatusPedidoMapper.AguardandoAprovacaoBaba);
+        pedido.MobileOrderId = "mob_eco_1";
+        var ultimoPull = pedido.AlteradoEm.AddMinutes(1);
+        pedido.Status = StatusPedidoMapper.AprovadoBaba;
+        pedido.AlteradoEm = ultimoPull.AddMinutes(1);
+
+        var incremental = await PullAsync(ultimoPull);
+
+        var upsert = incremental.Single(m => m.Type == "order.upsert");
+        upsert.Payload.GetProperty("id").GetString().Should().Be("mob_eco_1");
+        upsert.Payload.GetProperty("status").GetString().Should().Be(StatusPedidoMapper.Aguardando);
+        incremental.Should().NotContain(m => m.Type == "order.delete");
+    }
+
+    [Fact]
+    public async Task Pull_PedidoEcoadoAprovado_NaPrimeiraCargaOuForaDoCursor_NaoDescePeloReverso()
+    {
+        var pedido = NovoPedido(StatusPedidoMapper.AprovadoBaba);
+        pedido.MobileOrderId = "mob_eco_2";
+
+        (await PullAsync()).Should().NotContain(m => m.Type == "order.upsert");
+        (await PullAsync(pedido.AlteradoEm.AddMinutes(1))).Should().NotContain(m => m.Type == "order.upsert");
+    }
 }

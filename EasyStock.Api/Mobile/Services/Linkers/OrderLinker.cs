@@ -411,7 +411,8 @@ public sealed class OrderLinker(
 
     /// <summary>
     /// #3835: o status recusado sai do espelho (volta à raia de entrada), para o backfill não o reaplicar quando o ERP
-    /// mudar de estado. Sem tocar em <c>ServerUpdatedAt</c>: não vira novidade para outro aparelho.
+    /// mudar de estado. O espelho ganha <c>ServerUpdatedAt</c> novo e perde o <c>LastDeviceId</c>: o pull o devolve
+    /// também ao aparelho que mandou o eco, como <c>order.delete</c> enquanto o ERP for pré-operacional.
     /// </summary>
     private async Task DescartarStatusDoEspelhoAsync(Order mobileO)
     {

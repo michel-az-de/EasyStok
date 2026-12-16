@@ -318,11 +318,15 @@ public class SyncReversePullService(
         var pedidosQ = pedidosDoPeriodoQ
             .Include(p => p.Itens)
             .Include(p => p.Pagamentos)
-            .Where(p => p.MobileOrderId == null || p.MobileOrderId == "");
+            .Where(p => p.MobileOrderId == null || p.MobileOrderId == "" || (!primeiraCarga && p.Status == StatusPedidoMapper.AprovadoBaba));
         // #2813 (B5): na primeira carga o cancelado não desce. O entregue só desce dentro da janela, contada da
         // entrega (EntreguEm, ou CriadoEm quando nula), ou enquanto tiver saldo a receber, de qualquer idade: dinheiro
         // a receber não some da tela. O pedido em aberto (aguardando, preparando, pronto...) desce de qualquer data.
         if (primeiraCarga) pedidosQ = pedidosQ.Where(p => p.Status != StatusPedidoMapper.Cancelado);
+        // #3835: o pedido já ecoado por um aparelho (MobileOrderId gravado) que a Baba acabou de aprovar volta como upsert,
+        // com o id do aparelho. Ele saiu de todos os aparelhos por "order.delete" enquanto aguardava a aprovação, e o
+        // espelho não ganha carimbo quando o console muda o status; sem isto o pedido aprovado sumiria da cozinha.
+        // Na primeira carga o espelho já o traz. O eco "aguardando" do aparelho não regride o ERP (CaminhoPelaCozinha).
         // #3835: rascunho e aguardando_aprovacao_baba não são da cozinha e não descem. Na carga incremental o pedido que
         // entrou nesse estado depois de já ter descido sai do aparelho por "order.delete" (o PWA remove da lista e o
         // pushAll não o reenvia). Nunca como "cancelado": o aparelho o devolveria ao ERP e o cancelaria de verdade.
@@ -365,7 +369,7 @@ public class SyncReversePullService(
                 UnitPrice: i.PrecoUnitario
             )).ToList();
             var dto = new OrderDto(
-                Id: p.Id.ToString(),
+                Id: string.IsNullOrEmpty(p.MobileOrderId) ? p.Id.ToString() : p.MobileOrderId,
                 ClientId: p.ClienteId?.ToString(),
                 ClientSnapshot: new ClientSnapshotDto(p.ClienteNome ?? "", null),
                 Items: items,
