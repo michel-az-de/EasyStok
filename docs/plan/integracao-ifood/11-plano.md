@@ -13,7 +13,7 @@
 | C5 | Respostas às decisões de 11.4, começando por D01, D03 e D04 | Ver 11.4 | Múltipla escolha em [08](08-duvidas.md) e [10 §10.6](10-specs.md#106-requisitos-e-dúvidas-novos) |
 | C6 | Credenciais de produção, depois da homologação | F1.13 | `.env` do VPS, API e Worker |
 
-Sem C3 só andam o rascunho da F0.2, a F1.1 sem a conferência do merchant e o protótipo da F1.10.
+Sem C3 só andam o rascunho da F0.2 e o protótipo da F1.10.
 
 ## 11.2 Ordem
 
