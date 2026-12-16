@@ -1,6 +1,6 @@
 # 8. Dúvidas em aberto
 
-**Decidido pelo Felipe em 2026-12-16:** D01 = B, o iFood entra agora; D05 = A; D10 = A; D20 = 1 ano. D03 = A e D04 = A pela [ADR-0075](../../adr/0075-ifood-como-canal-de-pedido.md).
+**Decidido pelo Felipe em 2026-12-16:** D01, o iFood entra agora (resposta livre, sem as condições de A, B ou C); D05 = A; D10 = A; D20 = 1 ano. D03 = A e D04 = A pela [ADR-0075](../../adr/0075-ifood-como-canal-de-pedido.md).
 
 D19, D20 e N28 a N31, e as respostas de 16/12 para N01, N07 e N27, estão em [10 §10.6](10-specs.md#106-requisitos-e-dúvidas-novos).
 

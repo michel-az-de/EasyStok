@@ -26,7 +26,7 @@ Três fatos pedem decisão antes do código:
 ### D2 · Polling no Worker
 
 O polling e o envio de preparo, pronto e despacho rodam no Worker, onde o outbox já roda. Um advisory lock garante
-um consumidor só. O evento é gravado antes do ack.
+um consumidor só no polling; o outbox não tem lock e supõe uma instância do Worker, como hoje. O evento é gravado antes do ack.
 
 ### D3 · O clique chama o iFood direto
 

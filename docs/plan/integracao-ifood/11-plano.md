@@ -98,4 +98,4 @@ As telas saem em três PRs, cada uma quando o backend dela fecha. A F2.1 lê o c
 
 ## 11.7 Primeiro passo
 
-Com C3 em mãos: F0.1. Enquanto não chega: aprovar o protótipo da F1.10 e começar a F1.1.
+Com C3 em mãos: F0.1. Enquanto não chega: conferir o CNAE, aprovar o protótipo da F1.10 e começar a F1.1.
