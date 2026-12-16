@@ -90,12 +90,13 @@ public class SyncReversePullService(
 
     /// <summary>
     /// #3760 (pwa-mobile-2): o PWA só tem as raias aguardando, preparando, pronto, entregue e cancelado. O status
-    /// do ERP que ele não conhece cai na raia mais próxima, para o pedido não sumir do quadro.
+    /// do ERP que ele não conhece cai na raia mais próxima, para o pedido não sumir do quadro. #3835: rascunho e
+    /// aguardando_aprovacao_baba nem descem (a Baba ainda não aceitou); aprovado_baba entra em aguardando.
     /// </summary>
     internal static string StatusNaRaiaDoPwa(string? status) => status switch
     {
         null or "" => StatusPedidoMapper.Aguardando,
-        StatusPedidoMapper.AguardandoPagamento => StatusPedidoMapper.Aguardando,
+        StatusPedidoMapper.AguardandoPagamento or StatusPedidoMapper.AprovadoBaba => StatusPedidoMapper.Aguardando,
         StatusPedidoMapper.SaiuParaEntrega => StatusPedidoMapper.Pronto,
         _ => status
     };
@@ -311,16 +312,43 @@ public class SyncReversePullService(
         await AppendClientesEspelhadosAsync(mutations, sinceDate, empresaId, lojaId);
 
         // Pedidos web sem MobileOrderId (criados via /api/pedidos).
-        var pedidosQ = _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+        var pedidosDoPeriodoQ = _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && p.AlteradoEm > sinceDate);
+        if (lojaId.HasValue) pedidosDoPeriodoQ = pedidosDoPeriodoQ.Where(p => p.LojaId == lojaId || p.LojaId == null);
+        var pedidosQ = pedidosDoPeriodoQ
             .Include(p => p.Itens)
             .Include(p => p.Pagamentos)
-            .Where(p => p.EmpresaId == empresaId && p.AlteradoEm > sinceDate
-                && (p.MobileOrderId == null || p.MobileOrderId == ""));
-        if (lojaId.HasValue) pedidosQ = pedidosQ.Where(p => p.LojaId == lojaId || p.LojaId == null);
+            .Where(p => p.MobileOrderId == null || p.MobileOrderId == "" || (!primeiraCarga && p.Status == StatusPedidoMapper.AprovadoBaba));
         // #2813 (B5): na primeira carga o cancelado não desce. O entregue só desce dentro da janela, contada da
         // entrega (EntreguEm, ou CriadoEm quando nula), ou enquanto tiver saldo a receber, de qualquer idade: dinheiro
         // a receber não some da tela. O pedido em aberto (aguardando, preparando, pronto...) desce de qualquer data.
         if (primeiraCarga) pedidosQ = pedidosQ.Where(p => p.Status != StatusPedidoMapper.Cancelado);
+        // #3835: o pedido já ecoado por um aparelho (MobileOrderId gravado) que a Baba acabou de aprovar volta como upsert,
+        // com o id do aparelho. Ele saiu de todos os aparelhos por "order.delete" enquanto aguardava a aprovação, e o
+        // espelho não ganha carimbo quando o console muda o status; sem isto o pedido aprovado sumiria da cozinha.
+        // Na primeira carga o espelho já o traz. O eco "aguardando" do aparelho não regride o ERP (CaminhoPelaCozinha).
+        // #3835: rascunho e aguardando_aprovacao_baba não são da cozinha e não descem. Na carga incremental o pedido que
+        // entrou nesse estado depois de já ter descido sai do aparelho por "order.delete" (o PWA remove da lista e o
+        // pushAll não o reenvia). Nunca como "cancelado": o aparelho o devolveria ao ERP e o cancelaria de verdade.
+        var preOperacionais = new[] { StatusPedidoMapper.Rascunho, StatusPedidoMapper.AguardandoAprovacaoBaba };
+        if (!primeiraCarga)
+        {
+            // Também o pedido que um aparelho já ecoou (MobileOrderId gravado): o aparelho o guarda pelo id do
+            // espelho, então o delete leva os dois ids; o splice do PWA é idempotente para o que não existe.
+            var saemDaFila = await pedidosDoPeriodoQ.Where(p => preOperacionais.Contains(p.Status))
+                .Select(p => new { p.Id, p.MobileOrderId, p.AlteradoEm }).ToListAsync();
+            foreach (var p in saemDaFila)
+            {
+                var ids = string.IsNullOrEmpty(p.MobileOrderId) || p.MobileOrderId == p.Id.ToString()
+                    ? new[] { p.Id.ToString() }
+                    : new[] { p.Id.ToString(), p.MobileOrderId };
+                foreach (var id in ids)
+                    mutations.Add(new MutationDto(Guid.NewGuid().ToString(), "web",
+                        "order.delete", SyncDtoConverters.Serialize(new { id }),
+                        new DateTimeOffset(p.AlteradoEm).ToUnixTimeMilliseconds()));
+            }
+        }
+        pedidosQ = pedidosQ.Where(p => !preOperacionais.Contains(p.Status));
         var pedidos = await pedidosQ.ToListAsync();
         foreach (var p in pedidos)
         {
@@ -341,7 +369,7 @@ public class SyncReversePullService(
                 UnitPrice: i.PrecoUnitario
             )).ToList();
             var dto = new OrderDto(
-                Id: p.Id.ToString(),
+                Id: string.IsNullOrEmpty(p.MobileOrderId) ? p.Id.ToString() : p.MobileOrderId,
                 ClientId: p.ClienteId?.ToString(),
                 ClientSnapshot: new ClientSnapshotDto(p.ClienteNome ?? "", null),
                 Items: items,

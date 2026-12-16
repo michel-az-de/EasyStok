@@ -1,3 +1,4 @@
+using EasyStock.Domain.Sales;
 using System.Text.Json;
 using EasyStock.Api.Mobile.DTOs;
 using EasyStock.Api.Mobile.Security;
@@ -482,6 +483,15 @@ public class SyncController(
         });
     }
 
+    private async Task<HashSet<Guid>> PedidosPreOperacionaisAsync(Guid? empresaId, List<Guid> pedidoIds)
+    {
+        if (pedidoIds.Count == 0) return [];
+        var statusPreOperacional = new[] { StatusPedidoMapper.Rascunho, StatusPedidoMapper.AguardandoAprovacaoBaba };
+        return (await _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.EmpresaId == empresaId && pedidoIds.Contains(p.Id) && statusPreOperacional.Contains(p.Status))
+            .Select(p => p.Id).ToListAsync()).ToHashSet();
+    }
+
     private async Task<Dictionary<Guid, decimal>> AReceberDosPedidosAsync(List<Guid> pedidoIds)
     {
         var resultado = new Dictionary<Guid, decimal>();
@@ -616,8 +626,19 @@ public class SyncController(
         // card nao oferecer cobranca de novo.
         var aReceberPorPedido = await AReceberDosPedidosAsync(
             orders.Where(o => o.ErpPedidoId.HasValue).Select(o => o.ErpPedidoId!.Value).Distinct().ToList());
+        // #3835: espelho de pedido cujo ERP ainda e pre-operacional (rascunho, aguardando a Baba) sai do aparelho
+        // por "order.delete", nunca como upsert com o status do espelho (o eco "cancelado" voltaria ao ERP).
+        var preOperacionais = await PedidosPreOperacionaisAsync(empresaId,
+            orders.Where(o => o.ErpPedidoId.HasValue).Select(o => o.ErpPedidoId!.Value).Distinct().ToList());
         foreach (var o in orders)
         {
+            if (o.ErpPedidoId is { } preOp && preOperacionais.Contains(preOp))
+            {
+                mutations.Add(new MutationDto(Guid.NewGuid().ToString(), o.LastDeviceId ?? "server",
+                    "order.delete", SyncDtoConverters.Serialize(new { id = o.Id }),
+                    new DateTimeOffset(o.ServerUpdatedAt).ToUnixTimeMilliseconds()));
+                continue;
+            }
             var dto = SyncDtoConverters.ToDto(o);
             if (o.ErpPedidoId is { } pedidoId && aReceberPorPedido.TryGetValue(pedidoId, out var aReceber))
                 dto = dto with { AReceber = aReceber };
