@@ -69,6 +69,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
   const [detalhe, mostrar] = useState(null)
   const [abrindo, abrir] = useState(null)
   const [erro, falhar] = useState(null)
+  const [aviso, avisar] = useState(null)
   const [cancelando, cancelar] = useState(null)
   const disponivel = useAcaoDisponivel()
   const { acoes: capacidades } = useAcessoModulos()
@@ -103,8 +104,10 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
     if (!motivoDoCancelamentoValido(motivo)) { cancelar({ ...cancelando, erro: ERRO_MOTIVO_CANCELAMENTO }); return }
     cancelar({ ...cancelando, ocupado: true, erro: null })
     try {
-      await cancelarPedido(item.id, motivo.trim())
+      const resposta = await cancelarPedido(item.id, motivo.trim())
       cancelar(null); consulta.recarregar(); globalThis.dispatchEvent(new Event('easystok:sincronizar-agora'))
+      // #3800: cancelado, mas sobrou valor recebido na conta; o aviso do servidor não é erro e tem faixa própria.
+      if (resposta?.avisos?.[0]) avisar(resposta.avisos[0])
     } catch (e) { cancelar({ ...cancelando, ocupado: false, erro: e.message || 'Não foi possível cancelar o pedido. Tente de novo.' }) }
   }
 
@@ -123,6 +126,7 @@ function ListaPedidos({ contexto, aoAbrirConversa }) {
       <div><h2>Pedidos</h2><p>Todos os pedidos da loja, de qualquer canal e de qualquer dia.</p></div>
       {novoPedido.disponivel && <Botao variante="primario" icone="mais" disabled={Boolean(novoPedido.motivo)} motivo={novoPedido.motivo ?? undefined} onClick={() => novoPedido.abrirSemCliente()}>Novo pedido</Botao>}
     </header>
+    {aviso && <output className={base.avisoDuplicado}><p>{aviso}</p><Botao onClick={() => avisar(null)}>Entendi</Botao></output>}
     {(erro || consulta.erro) && <div className={base.erro} role="alert"><p>{erro || consulta.erro}</p>
       <Botao onClick={() => { falhar(null); if (consulta.erro) consulta.recarregar() }}>{consulta.erro ? 'Tentar de novo' : 'Entendi'}</Botao></div>}
     <div className={base.superficie}>

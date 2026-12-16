@@ -9,7 +9,9 @@ public sealed record RecusarPedidoStorefrontResult(
     string Motivo,
     bool VagaLiberada,
     RefundEnfileirado Refund,
-    NotificacaoCliente NotificacaoCliente);
+    NotificacaoCliente NotificacaoCliente,
+    // #3800: o que ainda falta fazer, como estornar o valor recebido na conta do pedido.
+    IReadOnlyList<string>? Avisos = null);
 
 /// <summary>Sinaliza enfileiramento do evento de refund automático no Outbox.</summary>
 public sealed record RefundEnfileirado(bool Enfileirado, string Evento);

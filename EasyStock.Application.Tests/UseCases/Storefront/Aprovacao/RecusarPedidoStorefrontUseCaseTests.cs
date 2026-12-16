@@ -12,6 +12,7 @@ using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.Storefront.Aprovacao;
 using EasyStock.Application.UseCases.Storefront.Aprovacao.Exceptions;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Entities.Financeiro;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Financeiro;
 using EasyStock.Domain.Enums.Pagamentos;
@@ -387,6 +388,42 @@ public class RecusarPedidoStorefrontUseCaseTests
             Arg.Is<CreditoClienteComanda>(c => c.Valor == 20m && c.ClienteId == pedido.ClienteId && c.OperacaoId == PedidoId),
             Arg.Any<CancellationToken>());
         await sut.ContaReceber.Received(1).GetByOrigemAsync(EmpresaId, OrigemContaFinanceira.Pedido, PedidoId);
+    }
+
+    [Fact]
+    public async Task Recusar_com_conta_paga_devolve_e_grava_o_aviso_do_valor_recebido()
+    {
+        // #3800: a recusa em Entregas mostra o mesmo aviso do cancelamento e o grava na trilha.
+        var pedido = PedidoAguardandoAprovacaoBaba();
+        var sut = BuildSut(pedido);
+        var conta = ContaReceber.Criar(EmpresaId, null, Guid.NewGuid(), "Pedido", DateTime.UtcNow,
+            origem: OrigemContaFinanceira.Pedido, origemRefId: PedidoId);
+        var parcela = conta.AdicionarParcela(1, 45m, DateTime.UtcNow.AddDays(5));
+        conta.Emitir();
+        parcela.RegistrarPagamento(
+            PagamentoParcela.CriarConfirmado(EmpresaId, TipoLadoFinanceiro.Receber, 45m, "pix", DateTime.UtcNow), DateTime.UtcNow);
+        conta.AtualizarStatusPorParcelas();
+        sut.ContaReceber.GetByOrigemAsync(EmpresaId, OrigemContaFinanceira.Pedido, PedidoId).Returns(conta);
+
+        var r = await sut.UseCase.ExecuteAsync(InputValido(nivel: NivelAcesso.Gerente));
+
+        var valor = 45m.ToString("C", Cultura.PtBr);
+        r.Avisos.Should().ContainSingle().Which.Should().Contain(valor).And.Contain("Financeiro");
+        await sut.PedidoRepo.Received(1).AddEventoAsync(
+            Arg.Is<PedidoEvento>(e => e.Tipo == EfeitosCancelamentoPedido.EventoAvisoCancelamento && e.Detalhes!.Contains(valor)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Recusar_sem_recebimento_na_conta_nao_avisa()
+    {
+        var sut = BuildSut(PedidoAguardandoAprovacaoBaba());
+
+        var r = await sut.UseCase.ExecuteAsync(InputValido());
+
+        r.Avisos.Should().BeNull();
+        await sut.PedidoRepo.DidNotReceive().AddEventoAsync(
+            Arg.Is<PedidoEvento>(e => e.Tipo == EfeitosCancelamentoPedido.EventoAvisoCancelamento), Arg.Any<CancellationToken>());
     }
 
     [Fact]

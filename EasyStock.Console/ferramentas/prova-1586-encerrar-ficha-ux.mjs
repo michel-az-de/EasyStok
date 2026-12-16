@@ -346,7 +346,7 @@ await confere('A  modal: o segundo toque em Encerrar não chama de novo, e o bot
   tela.renderizar()
   assert.equal(idas.length, 1, 'encerrarComResumo chamado mais de uma vez')
   assert.equal(botao(tela, 'Concluindo…').props.disabled, true)
-  assert.deepEqual(idas[0][2], { enviarMensagem: false, textoMensagem: '', avisoEmail: false, avisoSms: false, pedidoCancelado: false })
+  assert.deepEqual(idas[0][2], { enviarMensagem: false, textoMensagem: '', avisoEmail: false, avisoSms: false, pedidoCancelado: false, avisoDoCancelamento: null })
   espera.resolver(undefined); await primeiro; tela.encerrar()
 })
 await confere('A  modal: o erro aparece dentro dele e a nova tentativa não repete a despedida', async () => {

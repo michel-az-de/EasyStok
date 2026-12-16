@@ -42,7 +42,7 @@ export function ConteudoEntregasApi({ topo } = {}) {
   const comVitrine = podeAjustarEntrega(useAcessoModulos().acoes)
   const abas = comVitrine ? ABAS : ABAS.filter(([chave]) => chave !== 'cadastro')
   const {
-    pedidos, viagens, entregadores, chamados, erro, aoVivo, ocupado, acoes, limparErro, dia, mudarDia, doDia,
+    pedidos, viagens, entregadores, chamados, erro, aviso, aoVivo, ocupado, acoes, limparErro, limparAviso, dia, mudarDia, doDia,
   } = useEntregasApi({ comVitrine })
   const situacao = situacaoDaLista(pedidos, erro)
   const trocarAba = (proxima) => {
@@ -88,6 +88,12 @@ export function ConteudoEntregasApi({ topo } = {}) {
           <Botao variante="secundario" disabled={ocupado} onClick={acoes.recarregar}>Atualizar entregas</Botao>
           {pedidos !== null && <Botao variante="texto" onClick={limparErro}>Fechar aviso</Botao>}
         </p>
+      )}
+      {aviso && (
+        <output className={css.faixa}>
+          <span className={css.cresce}>{aviso}</span>
+          <Botao variante="texto" onClick={limparAviso}>Fechar aviso</Botao>
+        </output>
       )}
       <div id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${aba}`} tabIndex={0} className={css.painel}>
         {aba === 'hoje' && situacao === 'carregando' && <EsqueletoDeLista linhas={3} altura="calc(var(--toque) * 2)">Carregando as entregas…</EsqueletoDeLista>}

@@ -29,7 +29,7 @@ public class CancelarPedidoComContaParcialTests
 
         var cancelada = await efeitos.AplicarAsync(pedido, "cliente desistiu", null);
 
-        cancelada.Should().BeFalse();
+        cancelada.ContaCancelada.Should().BeFalse();
         conta.Status.Should().NotBe(StatusContaFinanceira.Cancelada);
         await repo.DidNotReceive().UpdateAsync(Arg.Any<ContaReceber>());
     }
@@ -54,7 +54,8 @@ public class CancelarPedidoComContaParcialTests
 
         var cancelada = await efeitos.AplicarAsync(pedido, "cliente desistiu", null);
 
-        cancelada.Should().BeTrue();
+        cancelada.ContaCancelada.Should().BeTrue();
+        cancelada.Aviso.Should().Contain(50m.ToString("C", Cultura.PtBr));
         aberta.Status.Should().Be(StatusParcela.Cancelada);
         conta.Status.Should().Be(StatusContaFinanceira.Cancelada);
         await repo.Received(1).UpdateAsync(conta);

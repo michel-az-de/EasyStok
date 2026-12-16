@@ -64,9 +64,11 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
   // desmarcada (decisão de 22/10); quem quiser cancelar marca.
   const [cancelarMarcado, setCancelarMarcado] = useState(false)
   const pedidoJaCancelado = useRef(false)
+  const avisoDoCancelamento = useRef(null)
   useEffect(() => {
     setCancelarMarcado(false)
     pedidoJaCancelado.current = false
+    avisoDoCancelamento.current = null
     setEnviarMensagem(false)
     setTextoMensagem('')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só reseta ao trocar de conversa, não a cada tecla
@@ -141,6 +143,7 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
         const falha = falhaAoCancelarNoEncerramento(cancelamento, pedido.numero)
         if (falha) { setErroAoEncerrar(falha); return }
         pedidoJaCancelado.current = true
+        avisoDoCancelamento.current = cancelamento?.aviso ?? null
       }
       const resultado = await encerrarComResumo(conversa.id, agora, {
         enviarMensagem: despedir && !despedidaJaSaiu.current,
@@ -148,6 +151,7 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
         avisoEmail: avisoEmailLigado,
         avisoSms: avisoSmsLigado,
         pedidoCancelado: pedidoJaCancelado.current,
+        avisoDoCancelamento: avisoDoCancelamento.current,
       })
       if (resultado?.despedidaSaiu) despedidaJaSaiu.current = true
       if (resultado?.erro) {

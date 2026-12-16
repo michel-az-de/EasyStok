@@ -88,14 +88,17 @@ public class CancelarPedidoUseCase(
                 OcorridoEm = ocorridoEm
             });
             await RegistrarDevolucaoAFazerAsync(pedido, cmd, saldo, ocorridoEm);
-            await efeitosCancelamento.AplicarAsync(pedido, cmd.Motivo, cmd.UsuarioId, ct);
+            var efeitos = await efeitosCancelamento.AplicarAsync(pedido, cmd.Motivo, cmd.UsuarioId, ct);
+            if (efeitos.Aviso is not null)
+                await pedidoRepo.AddEventoAsync(EfeitosCancelamentoPedido.EventoDoAviso(pedido, efeitos.Aviso, cmd.UsuarioId, cmd.UsuarioNome, ocorridoEm));
             await publicadorEventos.PublicarAsync(pedido.EmpresaId, "pedido.mudou_status", "pedido", pedido.Id,
                 new PedidoMudouStatusEvent(pedido.Id, pedido.EmpresaId, pedido.LojaId, statusAntigo,
                     pedido.Status, cmd.Origem, cmd.UsuarioId, cmd.UsuarioNome, agora),
                 correlationId: pedido.Id.ToString(), ct: ct);
             await pedidoRepo.UpdateAsync(pedido);
             await uow.CommitAsync();
-            return CriarPedidoUseCase.Map(pedido);
+            var mapeado = CriarPedidoUseCase.Map(pedido);
+            return efeitos.Aviso is null ? mapeado : mapeado with { Avisos = [efeitos.Aviso] };
         });
 
         if (statusAntigo is not null && resultado is not null)
