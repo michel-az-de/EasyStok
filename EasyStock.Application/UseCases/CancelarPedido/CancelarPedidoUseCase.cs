@@ -37,7 +37,13 @@ public class CancelarPedidoUseCase(
     /// <summary>#1717-5: tipo do evento da trilha com o valor recebido a devolver ao cliente.</summary>
     public const string EventoDevolucaoAFazer = "devolucao_a_fazer";
 
-    public async Task<PedidoResult?> ExecuteAsync(CancelarPedidoCommand cmd, bool publicarOperacao = true)
+    /// <param name="aposCommitExterno">
+    /// Quando o cancelamento roda dentro de uma transação maior (cobrança vencida), o commit deste use case não é o
+    /// definitivo: as chamadas externas irreversíveis (expirar o link, cancelar a corrida) entram nesta lista e quem
+    /// chamou as executa depois do commit externo. Sem a lista, rodam aqui, depois do commit próprio.
+    /// </param>
+    public async Task<PedidoResult?> ExecuteAsync(CancelarPedidoCommand cmd, bool publicarOperacao = true,
+        ICollection<Func<Task>>? aposCommitExterno = null)
     {
         UseCaseGuards.EnsureEmpresaId(cmd.EmpresaId);
         UseCaseGuards.EnsureNotEmpty(cmd.Id, "Id");
@@ -106,12 +112,14 @@ public class CancelarPedidoUseCase(
             if (publicarOperacao)
                 await operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, cmd.EmpresaId,
                     new PedidoMudouStatusOperacao(cmd.Id, statusAntigo, StatusPedidoMapper.Cancelado));
-            // PEDIDO-05: o link cancelado deixa de aceitar pagamento; depois do commit e best-effort (a falha so loga).
-            // Chamado pelo ProcessarCobrancaVencidaUseCase dentro da transacao externa dele: ali o commit deste use case
-            // ainda nao e o definitivo, e a expiracao roda antes do commit externo (best-effort, a falha so loga).
-            if (expiracao is not null) await expiracao.ExpirarAsync(preferenciasCanceladas, CancellationToken.None);
-            // entregas-3: a corrida ativa no provedor cancela junto; depois do commit, sem lançar (a falha vira evento na trilha).
-            if (corridaDoPedido is not null) await corridaDoPedido.ExecuteAsync(cmd.EmpresaId, cmd.Id, cmd.UsuarioId, CancellationToken.None);
+            // PEDIDO-05: o link cancelado deixa de aceitar pagamento; best-effort (a falha so loga).
+            // entregas-3: a corrida ativa no provedor cancela junto, sem lançar (a falha vira evento na trilha).
+            // Dentro de transação externa (ProcessarCobrancaVencidaUseCase) ambos esperam o commit definitivo (#3842).
+            ICollection<Func<Task>> aposCommit = aposCommitExterno ?? [];
+            if (expiracao is not null) aposCommit.Add(() => expiracao.ExpirarAsync(preferenciasCanceladas, CancellationToken.None));
+            if (corridaDoPedido is not null) aposCommit.Add(() => corridaDoPedido.ExecuteAsync(cmd.EmpresaId, cmd.Id, cmd.UsuarioId, CancellationToken.None));
+            if (aposCommitExterno is null)
+                foreach (var acao in aposCommit) await acao();
             logger.LogInformation("Pedido {Id} cancelado por {UsuarioId}.", cmd.Id, cmd.UsuarioId);
         }
         return resultado;

@@ -246,7 +246,9 @@ internal sealed class CobrancaPedidoFixture
     public DesfazerPagamentoManualUseCase Desfazer() =>
         new(PedidoStorefrontRepo, PedidoRepo, CobrancaRepo, Publicador, Uow, Relogio, Quitacao(), CaixaRepo);
 
-    public ProcessarCobrancaVencidaUseCase ProcessarVencida()
+    public ProcessarCobrancaVencidaUseCase ProcessarVencida(
+        ExpiracaoPreferenciaMercadoPago? expiracao = null,
+        EasyStock.Application.UseCases.Atendimento.Entregas.CancelarCorridaDoPedidoUseCase? corridaDoPedido = null)
     {
         var estoque = new PedidoEstoqueIntegrationService(
             Substitute.For<IItemEstoqueRepository>(),
@@ -258,7 +260,8 @@ internal sealed class CobrancaPedidoFixture
             .Returns(ci => ci.Arg<Func<CancellationToken, Task<EasyStock.Application.UseCases.Pedidos.PedidoResult?>>>()(ci.Arg<CancellationToken>()));
         var cancelar = new CancelarPedidoUseCase(PedidoRepo, estoque,
             new EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), VagaRepo, NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance), Uow,
-            NullLogger<CancelarPedidoUseCase>.Instance, CobrancaRepo, Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(), Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>());
+            NullLogger<CancelarPedidoUseCase>.Instance, CobrancaRepo, Substitute.For<EasyStock.Application.Ports.Output.Integration.IPublicadorEventoIntegracao>(), Substitute.For<EasyStock.Application.Ports.Output.Atendimento.IOperacaoEventPublisher>(),
+            expiracao: expiracao, corridaDoPedido: corridaDoPedido);
         return new ProcessarCobrancaVencidaUseCase(PedidoStorefrontRepo, CobrancaRepo, ConversaRepo, Gerar(), cancelar,
             Aviso(), MpClient, Confirmar(), Tenant, Uow, Relogio, NullLogger<ProcessarCobrancaVencidaUseCase>.Instance, OperacaoEventos,
             Notificador);
