@@ -30,7 +30,7 @@ public record Movimentacao
     public string? MotivoEstorno { get; init; }
 
     // Computed view helpers
-    public int Qty => Quantidade?.Value ?? 0;
+    public decimal Qty => Quantidade?.Value ?? 0;
     public decimal? Custo => ValorUnitario?.Valor;
     public DateOnly Data => DateOnly.FromDateTime(DataMovimentacao);
 
@@ -43,7 +43,7 @@ public record Movimentacao
 [JsonConverter(typeof(QuantidadeDtoJsonConverter))]
 public record QuantidadeDto
 {
-    public int Value { get; init; }
+    public decimal Value { get; init; }
 }
 
 [JsonConverter(typeof(DinheiroDtoJsonConverter))]
@@ -69,18 +69,18 @@ internal sealed class QuantidadeDtoJsonConverter : JsonConverter<QuantidadeDto>
     {
         if (reader.TokenType == JsonTokenType.Null) return null;
         if (reader.TokenType == JsonTokenType.Number)
-            return new QuantidadeDto { Value = (int)reader.GetDecimal() };
+            return new QuantidadeDto { Value = reader.GetDecimal() };
 
         if (reader.TokenType == JsonTokenType.StartObject)
         {
-            int val = 0;
+            decimal val = 0;
             while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
                 if (reader.TokenType == JsonTokenType.PropertyName &&
                     reader.GetString()!.Equals("value", StringComparison.OrdinalIgnoreCase))
                 {
                     reader.Read();
-                    val = (int)reader.GetDecimal();
+                    val = reader.GetDecimal();
                 }
             }
             return new QuantidadeDto { Value = val };

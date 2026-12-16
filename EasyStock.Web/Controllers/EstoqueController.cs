@@ -143,6 +143,11 @@ public class EstoqueController(
 
         var item = itemResult.Data;
 
+        // #3840: lote fracionado (ex.: 2,5 kg) nao cabe na saida rapida (Qty inteiro): recusa
+        // em vez de truncar. A baixa fracionada se faz no console.
+        if (item.Qty != decimal.Truncate(item.Qty))
+            return BadRequest(new { success = false, errorMessage = "Este item é vendido por peso (quantidade fracionada). Use o console para dar baixa." });
+
         if (!DateOnly.TryParse(req.Data, out var data))
             data = BrazilTime.Today();
 
