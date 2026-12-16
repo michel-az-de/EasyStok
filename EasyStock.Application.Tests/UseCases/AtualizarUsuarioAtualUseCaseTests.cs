@@ -40,27 +40,22 @@ public class AtualizarUsuarioAtualUseCaseTests
     }
 
     [Fact]
-    public async Task SenhaAtualErradaRecusaComForbiddenEContaFalhaDeLogin()
+    public async Task SenhaAtualErradaRecusaComForbiddenEReservaATentativa()
     {
         var acao = () => Criar().ExecuteAsync(Troca("nova@casadababa.com", "SenhaErrada@999"));
 
         await acao.Should().ThrowAsync<UsuarioNaoAutorizadoException>("403, não 401: o console entende 401 como sessão vencida");
-        _ana.FailedLoginAttempts.Should().Be(1);
+        await _f.Usuarios.Received(1).ReservarTentativaDeSenhaAsync(_ana.Id, Arg.Any<DateTime>());
         _ana.EmailPendente.Should().BeNull();
-        await _f.Usuarios.Received(1).UpdateAsync(_ana);
-        _f.UnitOfWork.CommitCount.Should().Be(1, "a falha é gravada antes de recusar");
+        await _f.Usuarios.DidNotReceiveWithAnyArgs().UpdateAsync(default!);
+        _f.UnitOfWork.CommitCount.Should().Be(0, "a falha já foi gravada pela reserva atômica");
     }
 
     [Fact]
-    public async Task CincoSenhasErradasBloqueiamAContaPor15Minutos()
+    public async Task ContaComReservaNegadaNaoTrocaOEmailNemComASenhaCerta()
     {
-        for (var i = 0; i < Usuario.FalhasParaBloquear; i++)
-            await Assert.ThrowsAsync<UsuarioNaoAutorizadoException>(
-                () => Criar().ExecuteAsync(Troca("nova@casadababa.com", "SenhaErrada@999")));
+        _f.Usuarios.ReservarTentativaDeSenhaAsync(_ana.Id, Arg.Any<DateTime>()).Returns(false);
 
-        _ana.EstaBloqueado().Should().BeTrue();
-
-        // Bloqueada, nem a senha certa troca o e-mail.
         await Assert.ThrowsAsync<UsuarioNaoAutorizadoException>(() => Criar().ExecuteAsync(Troca("nova@casadababa.com")));
         _ana.EmailPendente.Should().BeNull();
     }

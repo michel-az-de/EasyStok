@@ -20,7 +20,6 @@ public sealed class TrocaDeContatoService(
     ITenantContextAccessor tenantContext,
     ICurrentUserAccessor usuarioAtual,
     IPasswordHasher passwordHasher,
-    IUnitOfWork unitOfWork,
     IConfiguration configuration,
     TimeProvider relogio,
     ILogger<TrocaDeContatoService> logger)
@@ -51,25 +50,28 @@ public sealed class TrocaDeContatoService(
     }
 
     /// <summary>
-    /// Exige a senha atual. Ausente, ou com a conta bloqueada, ou errada: <see cref="UsuarioNaoAutorizadoException"/> (403). A
-    /// errada conta como falha de login (cinco bloqueiam por 15 minutos, a regra do login) e é gravada antes de recusar.
+    /// Exige a senha atual. Ausente, ou com a conta bloqueada, ou errada: <see cref="UsuarioNaoAutorizadoException"/> (403).
+    /// A tentativa é reservada num UPDATE atômico antes do hash (#3837, como <c>ConferenciaDaSenhaAtual</c>): cinco erradas
+    /// bloqueiam por 15 minutos mesmo em rajada, e a reserva já grava a falha, então nada é gravado de novo. Com a senha certa
+    /// a reserva é devolvida na hora, porque o use case que chama pode retornar ou lançar sem commit.
     /// </summary>
     public async Task ExigirSenhaAtualAsync(Usuario usuario, string? senhaAtual)
     {
         if (string.IsNullOrWhiteSpace(senhaAtual))
             throw new UsuarioNaoAutorizadoException("Informe a senha atual para trocar o contato.");
 
-        if (usuario.EstaBloqueado())
+        if (usuario.EstaBloqueado() || !await usuarios.ReservarTentativaDeSenhaAsync(usuario.Id, relogio.GetUtcNow().UtcDateTime))
             throw new UsuarioNaoAutorizadoException("Conta temporariamente bloqueada por tentativas de senha. Tente mais tarde.");
 
-        if (passwordHasher.Verify(senhaAtual, usuario.SenhaHash)) return;
+        if (!passwordHasher.Verify(senhaAtual, usuario.SenhaHash))
+        {
+            logger.LogWarning("Senha atual incorreta na troca de contato do usuario {UsuarioId}", usuario.Id);
+            throw new UsuarioNaoAutorizadoException("Senha atual incorreta.");
+        }
 
-        usuario.RegistrarFalhaDeSenha();
-        await usuarios.UpdateAsync(usuario);
-        await unitOfWork.CommitAsync();
-
-        logger.LogWarning("Senha atual incorreta na troca de contato do usuario {UsuarioId}", usuario.Id);
-        throw new UsuarioNaoAutorizadoException("Senha atual incorreta.");
+        await usuarios.DevolverTentativaDeSenhaAsync(usuario.Id);
+        // A entidade em memória segue o banco: o UpdateAsync do chamador não regrava o contador antigo.
+        usuario.ResetarTentativasFalha();
     }
 
     /// <summary>
