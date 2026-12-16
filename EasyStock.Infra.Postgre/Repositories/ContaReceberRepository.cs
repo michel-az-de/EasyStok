@@ -210,6 +210,10 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
         return Task.CompletedTask;
     }
 
+    public Task<bool> ExisteEventoAsync(Guid empresaId, Guid contaId, TipoEventoContaFinanceira tipo, string descricao, CancellationToken ct = default) =>
+        db.ContasFinanceirasEventos.AsNoTracking().AnyAsync(e =>
+            e.EmpresaId == empresaId && e.ContaReceberId == contaId && e.TipoEvento == tipo && e.Descricao == descricao, ct);
+
     public Task AddAlteracaoAsync(ContaReceberAlteracao alteracao, CancellationToken ct = default)
     {
         db.ContaReceberAlteracoes.Add(alteracao);

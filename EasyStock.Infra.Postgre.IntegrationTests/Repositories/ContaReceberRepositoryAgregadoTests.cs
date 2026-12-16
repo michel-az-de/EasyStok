@@ -84,4 +84,27 @@ public sealed class ContaReceberRepositoryAgregadoTests(PostgreSqlDatabaseFixtur
             lida!.ContaReceber!.Parcelas.Should().HaveCount(2, "o status da conta é decidido olhando todas as parcelas");
         }
     }
+
+    [SkippableFact]
+    public async Task ExisteEvento_acha_so_o_do_mesmo_tipo_texto_conta_e_empresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, contaId, _) = await SemearAsync(fixture);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            await new Infra.Postgre.Repositories.ContaReceberRepository(db).AddEventoAsync(
+                ContaFinanceiraEvento.ParaContaReceber(empresaId, contaId, TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 40,00 a mais."));
+            await db.SaveChangesAsync();
+        }
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresaId);
+        var repo = new Infra.Postgre.Repositories.ContaReceberRepository(leitura);
+        (await repo.ExisteEventoAsync(empresaId, contaId, TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 40,00 a mais.")).Should().BeTrue();
+        (await repo.ExisteEventoAsync(empresaId, contaId, TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 50,00 a mais.")).Should().BeFalse();
+        (await repo.ExisteEventoAsync(empresaId, contaId, TipoEventoContaFinanceira.Reaberta, "Entraram R$ 40,00 a mais.")).Should().BeFalse();
+        (await repo.ExisteEventoAsync(empresaId, Guid.NewGuid(), TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 40,00 a mais.")).Should().BeFalse();
+        (await repo.ExisteEventoAsync(Guid.NewGuid(), contaId, TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 40,00 a mais.")).Should().BeFalse();
+    }
 }
