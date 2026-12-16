@@ -9,8 +9,8 @@ Estados do EasyStok: `StatusPedido` e `PedidoStateMachine.cs:38-65` ([base §3.6
 
 | Evento ou ação iFood | Estado EasyStok | Direção | Observação |
 |---|---|---|---|
-| PLC (PLACED) | `Aguardando` (está em `Entradas`) | iFood → EasyStok | ❌ L08: não há prazo de aceite nem marca "aguardando aceite do canal" |
-| `confirm` / CFM | `Aguardando` (não muda) | EasyStok → iFood | Aceite é registro (`ConfirmadoNoCanalEm`), não estado. `Preparando` só depois do aceite (UC14 E.2) |
+| PLC (PLACED) | Status novo `AguardandoAceiteCanal` (a criar, F1.5) | iFood → EasyStok | ❌ L08: não há prazo de aceite nem marca "aguardando aceite do canal"; o status novo cobre a marca |
+| `confirm` / CFM | `AguardandoAceiteCanal` -> `Aguardando` | EasyStok → iFood | Aceite é transição (F1.5), com `ConfirmadoNoCanalEm` registrado. `Preparando` só depois do aceite (UC14 E.2) |
 | `startPreparation` / PRS | `Preparando` | EasyStok → iFood | Opcional na API |
 | `readyToPickup` / RTP | `Pronto` | EasyStok → iFood | Dispara a baixa de estoque atual (`AtualizarStatusPedidoUseCase.cs` ~126-132) |
 | `dispatch` / DSP | `SaiuParaEntrega` | EasyStok → iFood | Só `deliveredBy=MERCHANT` |

@@ -75,6 +75,8 @@ As telas saem em três PRs, cada uma quando o backend dela fecha. A F2.1 lê o c
 | ✅ D10 cliente vira cadastro? | F1.5 | **Decidido em 16/12:** não, fica só no pedido |
 | D14 quem entrega | F1.13 | As duas formas, decidido por pedido |
 | ✅ D20 retenção | F1.4 | **Decidido em 16/12:** 1 ano |
+| ✅ Protótipo das telas | F1.10 | **Aprovado pelo Felipe em 16/12:** referência de comportamento, não de código; a produção sai pelo reuso do console (contrato e ícones na F1.10) |
+| ✅ Status do pedido do iFood | F1.5 a F1.8, F1.10 | **Status novo** (`AguardandoAceiteCanal`), não `AguardandoAprovacaoBaba`: o reuso foi refutado (cerca de 18 arquivos com efeito contra cerca de 10 pontos aditivos; medição no master `ee720c275`) |
 | D11 quem manda no cardápio | F3.1, F3.2 | A casa monta no Portal |
 | D12 como informar disponibilidade | F2.2 | Por status, não por saldo |
 | D13 fechar a loja fecha no iFood? | F2.3 | Sim |
