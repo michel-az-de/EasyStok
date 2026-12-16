@@ -2,6 +2,7 @@ using EasyStock.Domain.Entities;
 using FluentAssertions;
 using FluentAssertions.Execution;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
 
@@ -67,6 +68,52 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         await AparelhoManda(provider, s, "pronto");
 
         ((await StatusNoErp(s)), (await Saldo(s))).Should().Be(("pronto", 8m));
+    }
+
+
+    /// <summary>#3836: o console cancela o pedido entre a leitura e a troca de status do envio (a guarda de status vence).</summary>
+    private sealed class CancelaOPedidoNaTrocaDeStatus(PostgreSqlDatabaseFixture fixture)
+        : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public bool Armado { get; set; }
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command,
+            CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Armado && command.CommandText.Contains("UPDATE pedidos", StringComparison.Ordinal) && command.CommandText.Contains("entregu", StringComparison.OrdinalIgnoreCase))
+            {
+                Armado = false;
+                await using var outro = fixture.CreateDbContext();
+                await outro.Set<Pedido>().IgnoreQueryFilters().Where(p => p.MobileOrderId == PedidoNoAparelho)
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, "cancelado"), cancellationToken);
+            }
+            return result;
+        }
+    }
+
+    [SkippableFact]
+    public async Task EntregueQuePerdeuACorridaParaOCancelamento_NaoRecebeMasFicaMarcadoComoLevado()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var corrida = new CancelaOPedidoNaTrocaDeStatus(fixture);
+        var (s, provider) = await ComecarAsync(corrida);
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto");
+        var recebimentosAntes = await RecebimentosDoPedido(s);
+        corrida.Armado = true;
+
+        await AparelhoManda(provider, s, "entregue", metodo: "pix");
+
+        using var __ = new AssertionScope();
+        (await StatusNoErp(s)).Should().Be("cancelado");
+        (await RecebimentosDoPedido(s)).Should().Be(recebimentosAntes, "o pedido cancelado no ERP não recebe");
+        await using var db = fixture.CreateDbContext();
+        (await db.Set<EasyStock.Domain.Entities.Mobile.Order>().IgnoreQueryFilters().Select(o => o.StatusLevadoAoErp).SingleAsync())
+            .Should().Be("entregue", "a marca fica: o reenvio não pode gravar entregue por cima do cancelamento (#3798)");
+
+        await AparelhoManda(provider, s, "entregue", metodo: "pix");
+        (await StatusNoErp(s)).Should().Be("cancelado");
+        (await RecebimentosDoPedido(s)).Should().Be(recebimentosAntes);
     }
 
     private async Task<int> RecebimentosDoPedido(Semente s)
