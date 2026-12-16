@@ -1,6 +1,6 @@
 # 10. Specs da integração
 
-**Rascunho.** Issue #3848, 2026-12-16, medido em `origin/master` `088e33ce7`. Nada aqui autoriza código: vale depois que o Felipe decidir D01 e aprovar o [plano](11-plano.md). Até lá toda fatia é tier alto.
+**Em execução desde 2026-12-16.** Épico #3854. O Felipe decidiu que o iFood entra agora (D01) e respondeu D05, D10 e D20; a arquitetura está na [ADR-0075](../../adr/0075-ifood-como-canal-de-pedido.md). Medido em `origin/master` `088e33ce7`: reconferir na abertura de cada fatia. Vale o tier de cada spec.
 Ids RF, RNF, UC, L, D e N: [05](05-requisitos.md), [06](06-casos-de-uso.md), [04](04-mapeamento.md), [08](08-duvidas.md). Ids novos na [seção 10.6](#106-requisitos-e-dúvidas-novos).
 
 ## 10.1 O que mudou no código desde o estudo (16/11)
@@ -42,8 +42,8 @@ Cinco achados que o estudo não tinha e que mudam o desenho:
 **Problema.** O app centralizado tem credencial da plataforma, e a ADR-0061 só prevê isso para mapas. Também falta decidir o host.
 **Abordagem.** Registrar: credencial de plataforma em segredo do servidor; `merchantId` na conexão da loja; polling e ações de status no Worker, onde o outbox já roda; a API também recebe o segredo, porque aceite, motivos e disputa são chamadas na hora do clique; token em cache por host.
 **Aceite.**
-- [ ] ADR aceita, emenda a ADR-0061, com número conferido no dia
-**Depende de.** D01, D03, D04; N29 (se dois tokens não convivem, só um host fala com o iFood). **Tier.** ALTO (ADR). **Rollback.** ADR substituta.
+- [x] ADR aceita, emenda a ADR-0061, com número conferido no dia
+**Feita na #3856.** N29 não trava: a ADR traz a saída se dois tokens não convivem. **Tier.** ALTO (ADR). **Rollback.** ADR substituta.
 
 ## 10.3 Fase 1: pedidos
 
@@ -68,7 +68,7 @@ Cinco achados que o estudo não tinha e que mudam o desenho:
 - [ ] Segredo e token fora de log, span e exceção
 - [ ] 4xx não repete, salvo 429
 **Testes (Red).** `Token_e_reusado_ate_expirar`, `Resposta_401_renova_e_repete_uma_vez`, `Enum_desconhecido_nao_quebra`.
-**Depende de.** F0.1, F0.2, N29. **Tier.** ALTO (composição dos hosts). **Rollback.** Sem segredo, fica desligado.
+**Depende de.** F0.1, que responde N29. **Tier.** ALTO (composição dos hosts). **Rollback.** Sem segredo, fica desligado.
 
 ### F1.3 · Eventos: polling, gravação e ack
 
@@ -89,8 +89,8 @@ Cinco achados que o estudo não tinha e que mudam o desenho:
 **Aceite.**
 - [ ] Item do iFood não mapeado aparece na comanda, no canhoto e na contagem de volumes
 - [ ] Pedidos existentes não mudam de total nem de comanda
-- [ ] RLS nas tabelas novas; prazo de retenção de documento e JSON bruto definido (D20)
-**Testes (Red).** `Item_de_canal_sem_produto_sai_na_comanda`, `Pedido_externo_repetido_viola_indice`, `Desconto_do_canal_nao_passa_do_subtotal`.
+- [ ] RLS nas tabelas novas; documento e JSON bruto apagados depois de 1 ano por rotina com teste (D20)
+**Testes (Red).** `Expurgo_apaga_documento_e_bruto_apos_um_ano_e_mantem_valores`, `Item_de_canal_sem_produto_sai_na_comanda`, `Pedido_externo_repetido_viola_indice`, `Desconto_do_canal_nao_passa_do_subtotal`.
 **Depende de.** F0.1; fila de migração. **Tier.** ALTO (migração). **Rollback.** Tabelas aditivas, sem uso.
 
 ### F1.5 · Importar o pedido
@@ -243,7 +243,7 @@ Testes Red: `Resposta_curta_e_recusada_antes_do_envio`, `Indicador_tem_fonte_e_h
 | UC55 | Dona compara desempenho do iFood com a casa | F4.2 |
 | UC56 | Dona confere o repasse e trata a divergência | F4.3 |
 | D19 | Financeiro no mesmo app ou em app da categoria Finanças? ✅ App próprio: a lista de categorias não traz Financial em PDV; confirmar com o iFood | F4.3 |
-| D20 | Por quanto tempo guardar documento e JSON bruto? ✅ 90 dias, depois apagar os dois e manter os valores | F1.4 |
+| D20 | Por quanto tempo guardar documento e JSON bruto? **Decidido em 16/12: 1 ano**, depois apagar os dois e manter os valores | F1.4 |
 | N28 | Caminho da contraproposta: `/alternative` ou `/alternatives/{alternativeId}` | F1.9 |
 | N29 | Taxa de entrega é da loja ou do iFood quando `deliveredBy=IFOOD`; dois tokens do mesmo app convivem (API e Worker) | F1.2, F1.6 |
 | N30 | Contrato do Analytics: caminho, corpo, filtros e atraso dos dados | F4.2 |

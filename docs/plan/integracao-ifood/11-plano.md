@@ -1,6 +1,6 @@
 # 11. Plano de execução
 
-**Rascunho.** Issue #3848, 2026-12-16. Executa as [specs](10-specs.md). Começa quando o Felipe decidir D01, que reabre a D3-02 de `docs/plan/erp-casa-da-baba/README.md`.
+**Em execução desde 2026-12-16.** Épico #3854, uma issue por spec das fases 0 e 1. Executa as [specs](10-specs.md).
 
 ## 11.1 O que o Felipe providencia
 
@@ -10,10 +10,10 @@
 | C2 | Conta profissional no Portal do Desenvolvedor, criada por quem será o dono do app: só ele inicia a homologação | App e loja de teste | Senha e termos são dele |
 | C3 | `clientId` e `clientSecret` de teste | F0.1 | Direto em variável de ambiente, nunca em chat, issue ou commit |
 | C4 | Conta da Casa da Baba no Portal do Parceiro, com acesso de dono | F1.13 | A casa |
-| C5 | Respostas às decisões de 11.4, começando por D01, D03 e D04 | Ver 11.4 | Múltipla escolha em [08](08-duvidas.md) e [10 §10.6](10-specs.md#106-requisitos-e-dúvidas-novos) |
+| C5 | Decisões de 11.4 ainda abertas | Ver 11.4 | Múltipla escolha em [08](08-duvidas.md) e [10 §10.6](10-specs.md#106-requisitos-e-dúvidas-novos) |
 | C6 | Credenciais de produção, depois da homologação | F1.13 | `.env` do VPS, API e Worker |
 
-Sem C3 só andam o rascunho da F0.2 e o protótipo da F1.10.
+Sem C3 andam a F0.2, a F1.1 sem a conferência do merchant, a parte da F1.6 que não depende do formato do iFood e o protótipo da F1.10.
 
 ## 11.2 Ordem
 
@@ -21,8 +21,6 @@ Sem C3 só andam o rascunho da F0.2 e o protótipo da F1.10.
 flowchart LR
     F01[F0.1 Spike] --> F12[F1.2 Cliente HTTP]
     F02[F0.2 ADR] --> F11[F1.1 Conexão]
-    F01 --> F02
-    F02 --> F12
     F11 --> F13[F1.3 Eventos]
     F12 --> F13
     F01 --> F14[F1.4 Modelo]
@@ -59,7 +57,7 @@ As telas saem em três PRs, cada uma quando o backend dela fecha. A F2.1 lê o c
 
 | Tema | Regra |
 |---|---|
-| Issue e PR | Uma issue e uma PR por spec, criadas só após D01. A F1.10 sai em três PRs. Specs alteradas pelo spike voltam por PR de docs |
+| Issue e PR | Uma issue e uma PR por spec. A F1.10 sai em três PRs. Specs alteradas pelo spike voltam por PR de docs |
 | Migração | F1.1, F1.3, F1.4, F1.5, F1.9, F2.1, F3.1 e a fase 4 criam tabela: uma PR com migração aberta por vez, gerada depois do merge do master |
 | Flag | Uma por função, desligada em produção. Desligar o polling tira a loja do ar no iFood: avisar a casa antes |
 | Segredo | `.env.example` e `scripts/deploy/producao/compose.yaml` só com o nome da variável, em `api` e `worker` |
@@ -71,12 +69,12 @@ As telas saem em três PRs, cada uma quando o backend dela fecha. A F2.1 lê o c
 
 | Decisão | Trava | Recomendação |
 |---|---|---|
-| D01 iFood entra agora? | Tudo | Sim, se a casa confirmar conta e volume |
-| D03 e D04 app centralizado e polling | F0.2 | Centralizado, polling |
-| D05 aceite | F1.7 | Manual com alerta, automático por opção |
-| D10 cliente vira cadastro? | F1.5 | Não: o telefone é temporário |
+| ✅ D01 iFood entra agora? | Tudo | **Decidido em 16/12: sim** |
+| ✅ D03 e D04 app centralizado e polling | F0.2 | **ADR-0075:** centralizado, polling |
+| ✅ D05 aceite | F1.7 | **Decidido em 16/12:** manual com alerta, automático por opção |
+| ✅ D10 cliente vira cadastro? | F1.5 | **Decidido em 16/12:** não, fica só no pedido |
 | D14 quem entrega | F1.13 | As duas formas, decidido por pedido |
-| D20 retenção | F1.4 | 90 dias |
+| ✅ D20 retenção | F1.4 | **Decidido em 16/12:** 1 ano |
 | D11 quem manda no cardápio | F3.1, F3.2 | A casa monta no Portal |
 | D12 como informar disponibilidade | F2.2 | Por status, não por saldo |
 | D13 fechar a loja fecha no iFood? | F2.3 | Sim |
@@ -100,4 +98,4 @@ As telas saem em três PRs, cada uma quando o backend dela fecha. A F2.1 lê o c
 
 ## 11.7 Primeiro passo
 
-Com C3 em mãos: F0.1. Enquanto não chega: decidir D01 e D20, e conferir o CNAE.
+Com C3 em mãos: F0.1. Enquanto não chega: aprovar o protótipo da F1.10 e começar a F1.1.
