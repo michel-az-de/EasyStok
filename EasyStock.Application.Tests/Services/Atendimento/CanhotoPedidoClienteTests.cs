@@ -1,3 +1,4 @@
+using EasyStock.Application.Tests.Helpers;
 using System.Text.Json;
 using EasyStock.Application.Events.Atendimento;
 using EasyStock.Application.Events.Pedidos;
@@ -334,7 +335,7 @@ public class CanhotoPedidoClienteTests
         public Cliente Cliente { get; }
         public Conversa Conversa { get; }
         public IWhatsAppCloudClient Cloud { get; } = Substitute.For<IWhatsAppCloudClient>();
-        public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
+        public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
         public ITenantContextAccessor Tenant { get; } = Substitute.For<ITenantContextAccessor>();
         public List<PedidoEvento> Eventos { get; } = [];
         public List<Mensagem> Mensagens { get; } = [];

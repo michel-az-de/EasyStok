@@ -54,8 +54,7 @@ public sealed class OptOutPorPalavra(
             saida.RegistrarFalhaEnvio(ClassificadorFalhaEnvio.Motivo(ex), ClassificadorFalhaEnvio.Classificar(ex), saida.EnviadaEm);
         }
 
-        conversa.RegistrarSaida(saida.EnviadaEm);
-        await conversas.AddMensagemAsync(saida, ct);
-        await unitOfWork.CommitAsync();
+        // #3815: depois do envio, com a conversa travada; o eco que chegou antes completa a linha.
+        await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], saida.EnviadaEm, ct);
     }
 }

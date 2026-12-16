@@ -446,4 +446,10 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
         db.AtendimentoMensagens.Add(mensagem);
         return Task.CompletedTask;
     }
+
+    public Task RemoverMensagemAsync(Mensagem mensagem, CancellationToken ct = default)
+    {
+        db.AtendimentoMensagens.Remove(mensagem);
+        return Task.CompletedTask;
+    }
 }

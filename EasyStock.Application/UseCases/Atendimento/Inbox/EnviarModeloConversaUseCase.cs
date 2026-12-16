@@ -98,6 +98,8 @@ public sealed partial class EnviarModeloConversaUseCase(
                     // O canal entregou: a confirmação vence a falha incerta que a varredura gravou.
                     if (atual.Status == StatusMensagem.Falhou) atual.ConfirmarEnvioAposFalhaIncerta(externoId!);
                     else atual.ConfirmarEnvio(externoId!);
+                    // #3815: o eco pode ter chegado antes do id; a linha dele sai e esta fica, para o índice único aceitar o id.
+                    await conversas.UnirComEcoAsync(atual, atual.ConversaId, token);
                 }
                 catch (Exception ex)
                 {
