@@ -56,8 +56,9 @@ public class QuantidadeFracionadaTests
         {"data":[
           {"id":"a","produtoId":"p","tipo":"Entrada","natureza":"reposicao","quantidade":2.5,"dataMovimentacao":"2026-12-10T10:00:00"},
           {"id":"b","produtoId":"p","tipo":"Entrada","natureza":"reposicao","quantidade":{"value":0.5},"dataMovimentacao":"2026-12-10T11:00:00"},
-          {"id":"c","produtoId":"p","tipo":"Entrada","natureza":"reposicao","quantidade":2.000,"dataMovimentacao":"2026-12-10T12:00:00"}
-        ],"meta":{"page":1,"pages":1,"total":3,"limit":1000}}
+          {"id":"c","produtoId":"p","tipo":"Entrada","natureza":"reposicao","quantidade":2.000,"dataMovimentacao":"2026-12-10T12:00:00"},
+          {"id":"d","produtoId":"p","tipo":"Entrada","natureza":"reposicao","quantidade":0.125,"dataMovimentacao":"2026-12-10T13:00:00"}
+        ],"meta":{"page":1,"pages":1,"total":4,"limit":1000}}
         """;
 
     private static string LerCsv(IActionResult r) =>
@@ -75,7 +76,7 @@ public class QuantidadeFracionadaTests
         var csv = LerCsv(await ctrl.ExportarCsv());
 
         var sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
-        csv.Should().Contain($";2{sep}5;").And.Contain($";0{sep}5;").And.Contain(";2;").And.NotContain($"2{sep}000");
+        csv.Should().Contain($";2{sep}5;").And.Contain($";0{sep}5;").And.Contain($";0{sep}125;").And.Contain(";2;").And.NotContain($"2{sep}000");
     }
 
     [Fact]
@@ -90,7 +91,7 @@ public class QuantidadeFracionadaTests
         var csv = LerCsv(await ctrl.ExportarCsv());
 
         var sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
-        csv.Should().Contain($";2{sep}5;").And.Contain($";0{sep}5;").And.Contain(";2;").And.NotContain($"2{sep}000");
+        csv.Should().Contain($";2{sep}5;").And.Contain($";0{sep}5;").And.Contain($";0{sep}125;").And.Contain(";2;").And.NotContain($"2{sep}000");
     }
 
     [Theory]
