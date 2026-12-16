@@ -39,7 +39,9 @@ public static class ContaReceberDoPedido
         if (!mudou)
         {
             // A conta ja estava paga e o pedido recebeu de novo: nada a ajustar, mas alguem precisa saber.
-            if (cancelado || aMais <= 0m) return false;
+            // #3834: o aviso ja gravado com este texto (e este valor) nao se repete a cada operacao do pedido.
+            if (cancelado || aMais <= 0m
+                || await contas.ExisteEventoAsync(conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.ParcelaAjustada, avisoAMais, ct)) return false;
             await contas.AddEventoAsync(Evento(conta, TipoEventoContaFinanceira.ParcelaAjustada, avisoAMais, userId), ct);
             return true;
         }

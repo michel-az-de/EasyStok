@@ -89,6 +89,8 @@ public class ContaReceberDoPedidoComBaixaTests
         var cenario = new Cenario { Pedido = pedido, Conta = conta, Contas = contas };
         contas.When(r => r.AddEventoAsync(Arg.Any<ContaFinanceiraEvento>(), Arg.Any<CancellationToken>()))
             .Do(ci => cenario.Eventos.Add(ci.Arg<ContaFinanceiraEvento>()));
+        contas.ExisteEventoAsync(Empresa, conta.Id, Arg.Any<TipoEventoContaFinanceira>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(ci => cenario.Eventos.Any(e => e.TipoEvento == ci.ArgAt<TipoEventoContaFinanceira>(2) && e.Descricao == ci.ArgAt<string>(3)));
         return cenario;
     }
 
@@ -110,6 +112,37 @@ public class ContaReceberDoPedidoComBaixaTests
             .Should().Be((TipoEventoContaFinanceira.ParcelaAjustada, (Guid?)Usuario, "100.00", "40.00"));
         evento.Descricao.Should().Contain("não deve mais").And.Contain("40,00 a mais");
     }
+
+    /// <summary>#3834: conta ja paga com valor a mais; cada operacao do pedido relia o aviso e o gravava de novo.</summary>
+    [Fact]
+    public async Task Conta_ja_paga_com_valor_a_mais_grava_o_aviso_uma_vez_so_mesmo_com_chamadas_repetidas()
+    {
+        var c = Montar(baixa: 100m);
+        c.PagarPeloPedido(100m);
+
+        var mudou = new[] { await Chamar(c), await Chamar(c), await Chamar(c) };
+
+        c.Eventos.Should().ContainSingle().Which.Descricao.Should().Contain("100,00 a mais");
+        mudou.Should().Equal(true, false, false); // so a primeira pede commit
+    }
+
+    [Fact]
+    public async Task Valor_a_mais_diferente_na_conta_ja_paga_grava_outro_aviso()
+    {
+        var c = Montar(baixa: 100m);
+        c.PagarPeloPedido(100m);
+        await Chamar(c);
+
+        c.Pedido.Pagamentos.Clear();
+        c.PagarPeloPedido(70m);
+        await Chamar(c);
+
+        c.Eventos.Should().HaveCount(2);
+        c.Eventos.Select(e => e.Descricao).Should().Contain(d => d!.Contains("100,00 a mais")).And.Contain(d => d!.Contains("70,00 a mais"));
+    }
+
+    private static Task<bool> Chamar(Cenario c) =>
+        ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, null, c.Pedido, Usuario, c.PixARemover, CancellationToken.None);
 
     [Fact]
     public async Task Resto_pago_no_pedido_fecha_a_conta_sem_falar_em_recebimento_a_mais()
