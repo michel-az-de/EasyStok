@@ -3,6 +3,7 @@ using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.AlterarAgendamentoPedido;
 using Microsoft.Extensions.Logging;
 using EasyStock.Application.Tests.Helpers;
+using EasyStock.Application.Tests.Services.Auth;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Pedidos;
 
@@ -57,6 +58,23 @@ public class AlterarAgendamentoPedidoUseCaseTests
 
         await _pedidoRepo.Received(1).AddEventoAsync(Arg.Is<PedidoEvento>(
             e => e.Tipo == "agendamento_alterado" && e.Detalhes == "Agendado para 20/12/2030 14:00"));
+    }
+
+    [Fact]
+    public async Task LogMostraAHoraDeBrasilia_NaoOUtc()
+    {
+        // #3841: o log do agendamento segue a trilha (14:00 de Brasilia), nao 17:00Z.
+        var empresaId = Guid.NewGuid();
+        var pedido = Pedido.Criar(empresaId);
+        _pedidoRepo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
+        var logger = new LoggerQueGuarda<AlterarAgendamentoPedidoUseCase>();
+        var sut = new AlterarAgendamentoPedidoUseCase(_pedidoRepo, _uow.SetupExecuteInTransactionSemRetry<PedidoResult?>(),
+            logger, new CalculadoraInicioPrevistoPedido(_prazoQueries), Substitute.For<IVagaOcupadaRepository>());
+
+        await sut.ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresaId, pedido.Id,
+            new DateTime(2030, 12, 20, 17, 0, 0, DateTimeKind.Utc)));
+
+        logger.Linhas.Should().ContainSingle(l => l.Contains("null → 20/12/2030 14:00"));
     }
 
     [Fact]

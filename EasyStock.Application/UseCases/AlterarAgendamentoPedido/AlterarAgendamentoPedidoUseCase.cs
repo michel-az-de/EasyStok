@@ -77,7 +77,8 @@ public class AlterarAgendamentoPedidoUseCase(
         await uow.CommitAsync();
 
         logger.LogInformation("Pedido {Id} agendamento alterado: {Antes} → {Depois}.",
-            pedido.Id, anterior?.ToString("o") ?? "null", agendado?.ToString("o") ?? "null");
+            pedido.Id, anterior.HasValue ? HorarioBrasil.Formatar(anterior.Value) : "null",
+            agendado.HasValue ? HorarioBrasil.Formatar(agendado.Value) : "null");
 
         return CriarPedidoUseCase.Map(pedido);
     }
