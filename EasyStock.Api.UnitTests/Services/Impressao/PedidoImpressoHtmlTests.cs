@@ -208,6 +208,18 @@ public class PedidoImpressoHtmlTests
     }
 
     [Fact]
+    public async Task PedidoPagoNoIfoodAgradeceComONomeDoIfood()
+    {
+        // F1.6 (#3862): a forma "ifood" sai com o nome da marca, nao em minuscula crua.
+        var dto = Exemplo(pago: true);
+        dto = dto with { Cobranca = dto.Cobranca with { Forma = "ifood" } };
+
+        var corpo = SnapshotImpresso.Corpo(await Renderizar(dto, PedidoImpressoHtml.Pedido, ImpressoHtml.Cupom80));
+
+        corpo.Should().Contain("Tudo pago no iFood. Obrigada!").And.NotContain("no ifood");
+    }
+
+    [Fact]
     public async Task AgendamentoTemOCombinadoNoTituloEAAlergiaAnotada()
     {
         var corpo = SnapshotImpresso.Corpo(await Renderizar(

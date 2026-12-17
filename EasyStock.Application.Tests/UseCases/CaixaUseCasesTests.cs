@@ -1027,6 +1027,41 @@ public class CaixaUseCasesTests
     }
 
     [Fact]
+    public async Task ObterCaixaDia_TrazOAReceberDoIfoodDaJanelaDoDia_SemMexerNoSaldo()
+    {
+        var empresaId = Guid.NewGuid();
+        var lojaId = Guid.NewGuid();
+        var hoje = EasyStock.Application.Common.HorarioBrasil.Hoje();
+        var (ini, fim) = EasyStock.Application.Common.HorarioBrasil.JanelaDiaUtc(hoje);
+        _repo.GetFechamentoDoDiaAsync(empresaId, hoje, lojaId).Returns((FechamentoCaixa?)null);
+        _repo.GetMovimentosDoDiaAsync(empresaId, hoje, lojaId)
+            .Returns(new[] { MovimentoCaixa.Criar(empresaId, "abertura", 100m) });
+        _repo.GetTotalVendasDoDiaAsync(empresaId, hoje, lojaId).Returns(0m);
+        _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, hoje, lojaId).Returns(0m);
+        _repo.GetAReceberIfoodNoIntervaloAsync(empresaId, ini, fim, lojaId).Returns(87.5m);
+
+        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo);
+        var result = await useCase.ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje, lojaId));
+
+        result.AReceberIfood.Should().Be(87.5m);
+        result.SaldoEsperado.Should().Be(100m);
+    }
+
+    [Fact]
+    public async Task ObterCaixaDia_SemRepositorio_AReceberDoIfoodEZero()
+    {
+        var empresaId = Guid.NewGuid();
+        var hoje = EasyStock.Application.Common.HorarioBrasil.Hoje();
+        _repo.GetFechamentoDoDiaAsync(empresaId, hoje, null).Returns((FechamentoCaixa?)null);
+        _repo.GetMovimentosDoDiaAsync(empresaId, hoje, null).Returns(Array.Empty<MovimentoCaixa>());
+
+        var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo))
+            .ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje));
+
+        result.AReceberIfood.Should().Be(0m);
+    }
+
+    [Fact]
     public async Task ObterCaixaDia_NaoResolveCrossDay_QuandoDiaTemAberturaPropria()
     {
         var empresaId = Guid.NewGuid();

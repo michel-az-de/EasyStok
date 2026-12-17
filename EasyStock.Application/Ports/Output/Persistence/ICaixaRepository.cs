@@ -118,6 +118,10 @@ namespace EasyStock.Application.Ports.Output.Persistence
         /// <summary>Soma de pagamentos de pedidos não-cancelados num intervalo [iniUtc, fimUtc).</summary>
         Task<decimal> GetTotalPagamentosPedidosNoIntervaloAsync(Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId = null);
 
+        /// <summary>F1.6 (#3862): quanto o iFood ainda deve à loja no intervalo [iniUtc, fimUtc): pagamentos "ifood" da
+        /// mesma janela do total, sem pedido cancelado nem pagamento estornado. Informativo, nunca entra no saldo.</summary>
+        Task<decimal> GetAReceberIfoodNoIntervaloAsync(Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId = null);
+
         // ── Linhas para a lista "Movimentos do dia" (BUG-5) ───────────
         /// <summary>Vendas (não-canceladas) de um intervalo [iniUtc, fimUtc) — para listar como
         /// linhas no caixa. Mesma seleção de <see cref="GetTotalVendasNoIntervaloAsync"/>, então a

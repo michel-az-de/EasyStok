@@ -1,6 +1,7 @@
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.Entities.Pagamentos;
+using EasyStock.Domain.Financeiro;
 
 namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 
@@ -35,14 +36,20 @@ public sealed class ConsultarEstornosManuaisUseCase(IPedidoRepository pedidos, I
     private async Task<decimal> ADevolverAsync(Domain.Entities.Pedido pedido, IReadOnlyList<PedidoEstornoManual> estornos, CancellationToken ct)
     {
         if (pedido.StatusEnum != Domain.Sales.StatusPedido.Cancelado) return 0m;
-        return saldos is not null
+        var disponivel = saldos is not null
             ? (await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel
             : Math.Max(0m, pedido.TotalPago - estornos.Sum(e => e.Valor));
+        return Math.Max(0m, disponivel - RecebidoPeloIfood(pedido));
     }
 
     internal static bool EhManual(PedidoPagamento pagamento, IReadOnlyList<CobrancaPedido> cobrancas) =>
         !string.Equals(pagamento.RegistradoPorNome, "Mercado Pago", StringComparison.OrdinalIgnoreCase)
+        && !MetodosPagamentoCaixa.EhIfood(pagamento.Metodo)
         && !TemCobrancaOnline(pagamento, cobrancas);
+
+    /// <summary>F1.6 (#3862): o que o iFood recebeu do cliente. Quem devolve é o iFood, nunca a loja.</summary>
+    internal static decimal RecebidoPeloIfood(Domain.Entities.Pedido pedido) =>
+        pedido.Pagamentos.Where(p => MetodosPagamentoCaixa.EhIfood(p.Metodo)).Sum(p => p.Valor);
 
     /// <summary>O pagamento confirmou uma cobrança online: só o estorno o devolve.</summary>
     internal static bool TemCobrancaOnline(PedidoPagamento pagamento, IReadOnlyList<CobrancaPedido> cobrancas) =>

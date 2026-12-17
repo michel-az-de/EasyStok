@@ -8,6 +8,7 @@ using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Domain.Enums.Pagamentos;
 using EasyStock.Domain.Sales;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
 
 namespace EasyStock.Application.UseCases.CancelarPedido;
 
@@ -132,7 +133,8 @@ public class CancelarPedidoUseCase(
     private async Task RegistrarDevolucaoAFazerAsync(Domain.Entities.Pedido pedido, CancelarPedidoCommand cmd,
         SaldoFinanceiroComanda? saldo, DateTime ocorridoEm)
     {
-        var aDevolver = saldo?.DinheiroDisponivel ?? pedido.TotalPago;
+        // F1.6 (#3862): o que o iFood recebeu não é devolução da loja.
+        var aDevolver = Math.Max(0m, (saldo?.DinheiroDisponivel ?? pedido.TotalPago) - ConsultarEstornosManuaisUseCase.RecebidoPeloIfood(pedido));
         if (aDevolver <= 0m) return;
         await pedidoRepo.AddEventoAsync(EventoDevolucaoAFazerDe(pedido, aDevolver, cmd.UsuarioId, cmd.UsuarioNome, cmd.Origem, ocorridoEm));
     }

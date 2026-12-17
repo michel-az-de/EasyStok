@@ -9,6 +9,16 @@ public static class MetodosPagamentoCaixa
 {
     public static readonly IReadOnlyList<string> Todos = ["pix", "dinheiro", "credito", "debito", "transferencia", "outro"];
 
+    /// <summary>
+    /// F1.6 (#3862): método do pedido pago online dentro do iFood. O dinheiro vai do iFood para a loja no repasse, nunca
+    /// passa pela gaveta. Fica FORA de <see cref="Todos"/> de propósito: não é forma de caixa manual, não tem toggle em
+    /// Cadastros e <see cref="Normalizar"/> o devolve null. Só o pagamento confirmado pelo provedor (com Referencia) o usa.
+    /// </summary>
+    public const string Ifood = "ifood";
+
+    public static bool EhIfood(string? metodo) =>
+        string.Equals(metodo?.Trim(), Ifood, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Forma normalizada (minúscula, sem espaço nas pontas) ou null quando não é do caixa.</summary>
     public static string? Normalizar(string? metodo)
     {

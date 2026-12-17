@@ -4,6 +4,7 @@ using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.Financeiro;
 
 namespace EasyStock.Application.UseCases.RegistrarPagamentoPedido;
 
@@ -66,7 +67,17 @@ public class RegistrarPagamentoPedidoUseCase(
                 $"Valor do pagamento acima do teto permitido ({EasyStock.Application.Validators.LimitesProduto.ValorMaximo.ToString("C", Cultura.PtBr)}).");
 
         var metodo = (cmd.Metodo ?? "").Trim().ToLowerInvariant();
-        if (!MetodosValidos.Contains(metodo))
+        if (MetodosPagamentoCaixa.EhIfood(metodo))
+        {
+            // F1.6 (#3862): o dinheiro do iFood é repassado à loja, não é forma de caixa. Só o provedor o registra, e o
+            // índice único só deduplica o evento repetido com a Referencia.
+            if (!cmd.ConfirmadoPeloProvedor)
+                throw new UseCaseValidationException("O pagamento do iFood é registrado pelo próprio iFood, não à mão.");
+            if (string.IsNullOrWhiteSpace(cmd.Referencia))
+                throw new UseCaseValidationException("Pagamento do iFood exige a referência do pedido no iFood.");
+            metodo = MetodosPagamentoCaixa.Ifood;
+        }
+        else if (!MetodosValidos.Contains(metodo))
             throw new UseCaseValidationException($"Método inválido: {cmd.Metodo}");
 
         EfeitosQuitacao? efeito = null;

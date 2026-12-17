@@ -267,13 +267,13 @@ internal sealed class CobrancaPedidoFixture
             Notificador);
     }
 
-    public void AdicionarPagamento(string? referencia, decimal valor = 25m)
+    public void AdicionarPagamento(string? referencia, decimal valor = 25m, string metodo = "pix")
     {
         Pedido.Pagamentos.Add(new PedidoPagamento
         {
             Id = Guid.NewGuid(),
             PedidoId = Pedido.Id,
-            Metodo = "pix",
+            Metodo = metodo,
             Valor = valor,
             Referencia = referencia,
             PagoEm = Agora.AddMinutes(-5),

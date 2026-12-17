@@ -151,6 +151,7 @@ public sealed class PedidoImpressoHtml(IRendererTemplate renderer, IConfiguratio
         "credito" or "crédito" or "cartao_credito" => "crédito",
         "debito" or "débito" or "cartao_debito" => "débito",
         "dinheiro" => "dinheiro",
+        "ifood" => "iFood",
         var outra => outra,
     };
 

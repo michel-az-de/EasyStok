@@ -66,4 +66,18 @@ public class RegistrarEstornoManualUseCaseTests
 
         repetido.Should().BeSameAs(primeiro);
     }
+
+    [Fact]
+    public async Task Pagamento_ifood_nao_se_devolve_na_mao_e_responde_409_com_codigo_proprio()
+    {
+        var (f, caso) = Montar();
+        f.Pedido.Pagamentos.Clear();
+        f.AdicionarPagamento("IFOOD-123", 25m, metodo: "ifood");
+
+        var chamada = () => caso.ExecuteAsync(Entrada(f, "dinheiro", null));
+
+        (await chamada.Should().ThrowAsync<CobrancaPedidoConflitoException>())
+            .Which.Codigo.Should().Be("estorno_ifood");
+        await f.Uow.DidNotReceive().CommitAsync();
+    }
 }

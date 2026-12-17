@@ -1,0 +1,152 @@
+using EasyStock.Domain.Entities;
+using EasyStock.Domain.Enums;
+using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
+using EasyStock.Infra.Postgre.Data;
+using EasyStock.Infra.Postgre.Repositories;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+
+namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
+
+/// <summary>
+/// F1.6 (#3862): o dinheiro do iFood é repassado à loja, nunca passa pela gaveta. O pagamento "ifood" fica fora do total e
+/// da lista de entradas, a Venda do pedido o desconta (senão entrava cheia) e o estorno da saída não tira da gaveta o que
+/// nunca entrou. O valor aparece só em "a receber do iFood", sem pedido cancelado.
+/// </summary>
+[Collection("PostgreSqlTestCollection")]
+public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixture fixture)
+{
+    private static readonly DateTime Agora = DateTime.UtcNow;
+    private static readonly DateTime Ini = Agora.AddHours(-1);
+    private static readonly DateTime Fim = Agora.AddHours(1);
+
+    private async Task<(EasyStockDbContext Db, CaixaRepository Repo, Guid EmpresaId)> NovoCenarioAsync()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var db = fixture.CreateDbContext();
+        var empresaId = Guid.NewGuid();
+        db.SetMobileTenantContext(empresaId);
+        db.Empresas.Add(new Empresa { Id = empresaId, Nome = "Empresa iFood", Documento = empresaId.ToString("N")[..14], CriadoEm = Agora, AlteradoEm = Agora });
+        await db.SaveChangesAsync();
+        return (db, new CaixaRepository(db), empresaId);
+    }
+
+    private static Pedido NovoPedido(Guid empresaId, string status = "aguardando", Guid? vendaId = null) => new()
+    {
+        Id = Guid.NewGuid(), EmpresaId = empresaId, Status = status, VendaId = vendaId, Total = Dinheiro.Zero, CriadoEm = Agora, AlteradoEm = Agora
+    };
+
+    private static Venda NovaVenda(Guid empresaId, decimal valor, string? forma = null) => new()
+    {
+        Id = Guid.NewGuid(), EmpresaId = empresaId, Canal = CanalVenda.LojaPropria, Natureza = NaturezaMovimentacaoEstoque.Venda,
+        DataVenda = Agora, ValorTotal = Dinheiro.FromDecimal(valor), FormaPagamentoPrincipal = forma, CriadoEm = Agora
+    };
+
+    private static PedidoPagamento Pagamento(Guid pedidoId, decimal valor, string metodo, DateTime? pagoEm = null) => new()
+    {
+        Id = Guid.NewGuid(), PedidoId = pedidoId, Metodo = metodo, Valor = valor, PagoEm = pagoEm ?? Agora,
+        Referencia = metodo == "ifood" ? "ifood-" + Guid.NewGuid().ToString("N")[..8] : null
+    };
+
+    [SkippableFact]
+    public async Task Pagamento_ifood_nao_soma_na_gaveta()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var online = NovoPedido(empresaId);
+        var balcao = NovoPedido(empresaId);
+        var cancelado = NovoPedido(empresaId, StatusPedidoMapper.Cancelado);
+        db.Pedidos.AddRange(online, balcao, cancelado);
+        db.Set<PedidoPagamento>().AddRange(Pagamento(online.Id, 50m, "ifood"), Pagamento(balcao.Id, 10m, "dinheiro"),
+            Pagamento(cancelado.Id, 30m, "ifood"));
+        await db.SaveChangesAsync();
+
+        (await repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(10m);
+        (await repo.GetPagamentosPedidosListaNoIntervaloAsync(empresaId, Ini, Fim)).Should().ContainSingle()
+            .Which.Metodo.Should().Be("dinheiro");
+        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(50m, "o pedido cancelado sai da linha do iFood");
+        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Fim, Fim.AddHours(2))).Should().Be(0m, "fora da janela");
+    }
+
+    [SkippableFact]
+    public async Task Pedido_entregue_com_VendaId_nao_soma_ifood_duas_vezes_mesmo_com_a_venda_sem_forma()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var venda = NovaVenda(empresaId, 50m, forma: null);
+        db.Vendas.Add(venda);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        db.Pedidos.Add(pedido);
+        db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 50m, "ifood"));
+        await db.SaveChangesAsync();
+
+        var vendas = await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim);
+        var pagamentos = await repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, Ini, Fim);
+
+        (vendas + pagamentos).Should().Be(0m, "o dinheiro do iFood não entra na gaveta por nenhuma das duas vias");
+        (await repo.GetVendasNoIntervaloAsync(empresaId, Ini, Fim)).Should().BeEmpty();
+        (await repo.GetPagamentosPedidosListaNoIntervaloAsync(empresaId, Ini, Fim)).Should().BeEmpty();
+    }
+
+    [SkippableFact]
+    public async Task Dinheiro_na_entrega_soma_uma_vez_quando_o_ifood_pagou_o_resto()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var venda = NovaVenda(empresaId, 80m, forma: "dinheiro");
+        db.Vendas.Add(venda);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        db.Pedidos.Add(pedido);
+        db.Set<PedidoPagamento>().AddRange(Pagamento(pedido.Id, 50m, "ifood"), Pagamento(pedido.Id, 30m, "dinheiro"));
+        await db.SaveChangesAsync();
+
+        var vendas = await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim);
+        var pagamentos = await repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, Ini, Fim);
+
+        (vendas + pagamentos).Should().Be(30m, "só o dinheiro cobrado na entrega entra, uma vez");
+    }
+
+    [SkippableFact]
+    public async Task Estorno_da_saida_nao_tira_da_gaveta_o_que_o_ifood_pagou()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var categoria = new Categoria { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = "Cat", CriadoEm = Agora, AlteradoEm = Agora };
+        var loja = new Loja { Id = Guid.NewGuid(), EmpresaId = empresaId, Nome = "Loja", Ativa = true, CriadoEm = Agora, AlteradoEm = Agora };
+        var produto = new Produto
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, CategoriaId = categoria.Id, Nome = "Prod", Tipo = TipoProduto.Fisico,
+            SkuBase = CodigoSku.From("SKU3862"), Status = StatusProduto.Ativo, CriadoEm = Agora, AlteradoEm = Agora
+        };
+        var item = new ItemEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produto.Id, LojaId = loja.Id,
+            QuantidadeAtual = Quantidade.From(10), QuantidadeInicial = Quantidade.From(10),
+            CustoUnitario = Dinheiro.FromDecimal(5m), PrecoVendaSugerido = Dinheiro.FromDecimal(10m),
+            EntradaEm = Agora, Status = StatusItemEstoque.Ok, CriadoEm = Agora, AlteradoEm = Agora
+        };
+        db.AddRange(categoria, loja);
+        db.Produtos.Add(produto);
+        db.ItensEstoque.Add(item);
+        var venda = NovaVenda(empresaId, 80m, forma: "dinheiro");
+        db.Vendas.Add(venda);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        db.Pedidos.Add(pedido);
+        db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 50m, "ifood"));
+        db.MovimentacoesEstoque.Add(new MovimentacaoEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, VendaId = venda.Id, ItemEstoqueId = item.Id, ProdutoId = produto.Id,
+            Tipo = TipoMovimentacaoEstoque.Saida, Natureza = NaturezaMovimentacaoEstoque.Venda, Quantidade = Quantidade.From(1),
+            ValorUnitario = Dinheiro.FromDecimal(80m), ValorTotal = Dinheiro.FromDecimal(80m), DataMovimentacao = Agora,
+            EstornadaEm = Agora, CriadoEm = Agora
+        });
+        await db.SaveChangesAsync();
+
+        var vendas = await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim);
+        var estornos = await repo.GetVendasEstornadasNoIntervaloAsync(empresaId, Ini, Fim);
+
+        vendas.Should().Be(0m, "a venda entra com 30 (80 menos o iFood) e o estorno só abate esses 30");
+        estornos.Sum(e => e.Valor).Should().Be(30m);
+    }
+}
