@@ -43,6 +43,20 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
         await db.SaveChangesAsync();
     }
 
+    private static EasyStockDbContext ContextoSemBanco() =>
+        new(new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql("Host=localhost;Database=nunca_conecta").Options);
+
+    [Fact]
+    public void Classificador_so_aceita_conflito_de_concorrencia_mesmo_aninhado()
+    {
+        using var db = ContextoSemBanco();
+
+        db.EhConflitoDeConcorrencia(new DbUpdateConcurrencyException("xmin")).Should().BeTrue();
+        db.EhConflitoDeConcorrencia(new InvalidOperationException("envolve", new DbUpdateConcurrencyException("xmin"))).Should().BeTrue();
+        db.EhConflitoDeConcorrencia(new DbUpdateException("fk ou not null")).Should().BeFalse();
+        db.EhConflitoDeConcorrencia(new InvalidOperationException("outro", new DbUpdateException("fk"))).Should().BeFalse();
+    }
+
     [SkippableFact]
     public async Task Merchant_de_outra_empresa_viola_o_indice_unico_global_com_o_nome_da_constraint()
     {

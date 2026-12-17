@@ -489,4 +489,19 @@ public class ConexaoIntegracaoUseCasesTests
 
         (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
     }
+
+    [Fact]
+    public async Task Corrida_em_que_o_identificador_coincide_e_o_modo_nao_responde_conexao_alterada()
+    {
+        var c = Existente();
+        var conflito = new InvalidOperationException("conflito xmin");
+        FalharSoNoPrimeiroCommit(conflito);
+        _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
+        // O mesmo merchant, mas ainda em produção: a desconexão pedida não aconteceu.
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, Relida(Merchant));
+
+        var act = () => Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+    }
 }
