@@ -7,7 +7,7 @@ import { useDevolucoesPendentes } from '../../../aplicacao/useDevolucoesPendente
 import { avisoAoFecharCaixa, diaMes } from '../../../dominio/aberturaDaLoja'
 import {
   ROTULO_CONTADO_DO_ESQUECIDO, ROTULO_ENTROU_DEPOIS, ROTULO_FORA_DA_GAVETA, avisoDeDevolucoesPendentes,
-  conferenciaDoFechamento, esperadoDoEsquecido,
+  conferenciaDoFechamento, esperadoDoEsquecido, linhasAReceber,
 } from '../../../dominio/caixa'
 import {
   dataIsoNoFuso, lerMoeda, moedaAltaDemais,
@@ -90,6 +90,7 @@ export function ModalFecharCaixa({
           <div><dt>Pagamentos de pedidos</dt><dd>{valorDoResumo(resumo.totalPagamentosPedidos)}</dd></div>
           {gaveta && <div><dt>{ROTULO_FORA_DA_GAVETA}</dt><dd>{valorDoResumo(gaveta.pixECartao)}</dd></div>}
           {/* #1627: pode ser dinheiro que já está na gaveta (venda do pedido entregue pelo PWA, #1630). */}
+          {linhasAReceber(resumo).map((l) => <div key={l.rotulo}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
           {Boolean(gaveta?.semForma) && <div><dt>Sem forma de pagamento (confira se é dinheiro)</dt><dd>{valorDoResumo(gaveta.semForma)}</dd></div>}
         </dl>
 

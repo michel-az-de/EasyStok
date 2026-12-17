@@ -78,6 +78,8 @@ export function caixaDiaDaApi(d) {
     totalEntradasExtras: d.totalEntradasExtras ?? 0,
     totalSaidasExtras: d.totalSaidasExtras ?? 0,
     saldoEsperado: d.saldoEsperado ?? 0,
+    // #3862: o que o iFood ainda vai repassar. Fica fora do saldo e da gaveta; API antiga não manda o campo.
+    aReceberIfood: d.aReceberIfood ?? 0,
     aberto: Boolean(d.aberto),
     fechado: Boolean(d.fechado),
     fechamento: fechamentoDaApi(d.fechamento),
