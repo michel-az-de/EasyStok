@@ -1,3 +1,4 @@
+using System.Reflection;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Impressao;
@@ -224,17 +225,24 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
 
     // ---------- Canhoto do pedido ----------
 
-    private (CanhotoPedidoCliente Servico, Pedido Pedido, List<PedidoEvento> Eventos) Canhoto(
-        EasyStockDbContext db, Cenario c, Func<string, Task<string>> aoEnviar, IUnitOfWork? uow = null)
+    private static Pedido NovoPedido(Cenario c)
     {
-        var cliente = new Cliente { Id = c.ClienteId, EmpresaId = c.Empresa, Nome = "Maria", Ativo = true };
         var pedido = Pedido.Criar(c.Empresa, origem: "whatsapp");
-        pedido.ClienteId = cliente.Id;
+        pedido.ClienteId = c.ClienteId;
         pedido.Status = StatusPedidoMapper.Preparando;
         var item = new PedidoItem { Id = Guid.NewGuid(), PedidoId = pedido.Id, Nome = "Lasanha Bolonhesa", Quantidade = 2, PrecoUnitario = 30m };
         item.RecalcularSubtotal();
         pedido.Itens.Add(item);
         pedido.RecalcularTotal();
+        return pedido;
+    }
+
+    private (CanhotoPedidoCliente Servico, Pedido Pedido, List<PedidoEvento> Eventos) Canhoto(
+        EasyStockDbContext db, Cenario c, Func<string, Task<string>> aoEnviar, IUnitOfWork? uow = null,
+        Pedido? pedidoSemeado = null, IPedidoRepository? pedidosReais = null, IConversaRepository? conversas = null)
+    {
+        var cliente = new Cliente { Id = c.ClienteId, EmpresaId = c.Empresa, Nome = "Maria", Ativo = true };
+        var pedido = pedidoSemeado ?? NovoPedido(c);
         var eventos = new List<PedidoEvento>();
         var pedidos = Substitute.For<IPedidoRepository>();
         pedidos.GetByIdWithDetailsAsync(c.Empresa, pedido.Id).Returns(pedido);
@@ -264,7 +272,7 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
             ["App:BaseUrl"] = "https://loja.exemplo",
             [PublicadorDocumentoPedido.ChaveEnviarPdf] = "false",
         }).Build();
-        var servico = new CanhotoPedidoCliente(pedidos, clientes, new ConversaRepository(db), Substitute.For<ICobrancaPedidoRepository>(),
+        var servico = new CanhotoPedidoCliente(pedidosReais ?? pedidos, clientes, conversas ?? new ConversaRepository(db), Substitute.For<ICobrancaPedidoRepository>(),
             storefronts, configuracoes, new PoliticaEnvioCliente(consentimentos), cloud, appConfig, uow ?? db, TimeProvider.System,
             Substitute.For<ITenantContextAccessor>(), NullLogger<CanhotoPedidoCliente>.Instance, renderizador, armazenamento);
         return (servico, pedido, eventos);
@@ -323,17 +331,16 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
 
     // ---------- Disparo programado ----------
 
-    [SkippableFact]
-    public async Task DisparoProgramado_EcoAntesDaGravacao_FicaUmaLinhaProgramadaEMensagemEnviada()
+    private DispararMensagemProgramadaUseCase Disparo(EasyStockDbContext db, Cenario c, ICanalMensageria canal,
+        IOperacaoEventPublisher eventos, out MensagemProgramada programada)
     {
-        var c = await SemearAsync();
-        var wamids = new List<string>();
         var agora = DateTime.UtcNow;
-        var programada = MensagemProgramada.Agendar(c.Empresa, c.ClienteId, c.ConversaId, CanalConversa.WhatsApp,
+        var agendada = MensagemProgramada.Agendar(c.Empresa, c.ClienteId, c.ConversaId, CanalConversa.WhatsApp,
             FinalidadeContato.Transacional, "Seu bolo chegou", null, agora.AddMinutes(1), Guid.NewGuid(), agora.AddMinutes(-10));
-        programada.Reservar(agora);
+        agendada.Reservar(agora);
+        programada = agendada;
         var repo = Substitute.For<IMensagemProgramadaRepository>();
-        repo.ObterAsync(c.Empresa, programada.Id, Arg.Any<CancellationToken>()).Returns(programada);
+        repo.ObterAsync(c.Empresa, agendada.Id, Arg.Any<CancellationToken>()).Returns(agendada);
         var clientes = Substitute.For<IClienteRepository>();
         clientes.GetByIdAsync(c.Empresa, c.ClienteId).Returns(new Cliente
         {
@@ -341,11 +348,18 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         });
         var consentimentos = Substitute.For<IConsentimentoContatoRepository>();
         consentimentos.ListarDoClienteAsync(c.Empresa, c.ClienteId, Arg.Any<CancellationToken>()).Returns(new List<ConsentimentoContato>());
-        await using var db = Contexto(c.Empresa);
-        var disparo = new DispararMensagemProgramadaUseCase(repo, clientes, new ConversaRepository(db),
-            new PoliticaEnvioCliente(consentimentos), new ResolvedorCanal([CanalComEco(c, wamids)]),
-            Substitute.For<IOperacaoEventPublisher>(), db, TimeProvider.System,
+        return new DispararMensagemProgramadaUseCase(repo, clientes, new ConversaRepository(db),
+            new PoliticaEnvioCliente(consentimentos), new ResolvedorCanal([canal]), eventos, db, TimeProvider.System,
             NullLogger<DispararMensagemProgramadaUseCase>.Instance);
+    }
+
+    [SkippableFact]
+    public async Task DisparoProgramado_EcoAntesDaGravacao_FicaUmaLinhaProgramadaEMensagemEnviada()
+    {
+        var c = await SemearAsync();
+        var wamids = new List<string>();
+        await using var db = Contexto(c.Empresa);
+        var disparo = Disparo(db, c, CanalComEco(c, wamids), Substitute.For<IOperacaoEventPublisher>(), out var programada);
 
         await disparo.ExecuteAsync(c.Empresa, programada.Id);
 
@@ -354,6 +368,26 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         linha.ExternoId.Should().Be(wamids.Single());
         linha.Programada.Should().BeTrue("a mensagem completada a partir do eco continua marcada como programada");
         linha.Texto.Should().Be("Seu bolo chegou");
+    }
+
+    /// <summary>#3877: o disparo repassa o publisher; sem isso a conversa que o eco deixou vazia (#3838) seguiria na lista do console.</summary>
+    [SkippableFact]
+    public async Task DisparoProgramado_EcoNaConversaNova_AConversaNovaFicaEncerradaEOConsoleEAvisado()
+    {
+        var c = await SemearAsync();
+        var wamids = new List<string>();
+        var novas = new List<Guid>();
+        var eventos = Substitute.For<IOperacaoEventPublisher>();
+        await using var db = Contexto(c.Empresa);
+        var disparo = Disparo(db, c, CanalComEcosNaConversaNova(c, wamids, novas), eventos, out var programada);
+
+        await disparo.ExecuteAsync(c.Empresa, programada.Id);
+
+        programada.Situacao.Should().Be(SituacaoMensagemProgramada.Enviada);
+        (await LinhasAsync(c)).Should().ContainSingle(l => l.ExternoId == wamids.Single());
+        (await EstaAbertaAsync(c, novas.Single())).Should().BeFalse("conversa vazia não fica aberta na lista");
+        await eventos.Received(1).PublicarAsync(EventosOperacao.ConversaAtualizada, c.Empresa,
+            Arg.Is<object>(o => ((ConversaAtualizadaOperacao)o).ConversaId == novas.Single()), Arg.Any<CancellationToken>());
     }
 
     // ---------- Confirmação do "parar" ----------
@@ -378,7 +412,56 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         linha.Texto.Should().Be(OptOutPorPalavra.Confirmacao);
     }
 
+    /// <summary>#3877: o opt-out repassa o publisher; sem isso a conversa que o eco deixou vazia (#3838) seguiria na lista do console.</summary>
+    [SkippableFact]
+    public async Task OptOut_EcoNaConversaNova_AConversaNovaFicaEncerradaEOConsoleEAvisado()
+    {
+        var c = await SemearAsync();
+        var wamids = new List<string>();
+        var novas = new List<Guid>();
+        var eventos = Substitute.For<IOperacaoEventPublisher>();
+        var consentimentos = Substitute.For<IConsentimentoContatoRepository>();
+        consentimentos.ListarDoClienteAsync(c.Empresa, c.ClienteId, Arg.Any<CancellationToken>()).Returns(new List<ConsentimentoContato>());
+        await using var db = Contexto(c.Empresa);
+        var conversa = await db.AtendimentoConversas.SingleAsync(x => x.Id == c.ConversaId);
+        var optOut = new OptOutPorPalavra(consentimentos, new ConversaRepository(db),
+            new ResolvedorCanal([CanalComEcosNaConversaNova(c, wamids, novas)]), db, NullLogger<OptOutPorPalavra>.Instance, eventos);
+
+        (await optOut.TentarAsync(c.Empresa, conversa, "SAIR", DateTime.UtcNow)).Should().BeTrue();
+
+        (await LinhasAsync(c)).Should().ContainSingle(l => l.ExternoId == wamids.Single());
+        (await EstaAbertaAsync(c, novas.Single())).Should().BeFalse("conversa vazia não fica aberta na lista");
+        await eventos.Received(1).PublicarAsync(EventosOperacao.ConversaAtualizada, c.Empresa,
+            Arg.Is<object>(o => ((ConversaAtualizadaOperacao)o).ConversaId == novas.Single()), Arg.Any<CancellationToken>());
+    }
+
     // ---------- Modelo do WhatsApp ----------
+
+    /// <summary>#3877: o modelo avisa o console depois do commit; sem isso a conversa que o eco deixou vazia (#3838) seguiria na lista.</summary>
+    [SkippableFact]
+    public async Task Modelo_EcoNaConversaNova_AConversaNovaFicaEncerradaEOConsoleEAvisado()
+    {
+        var c = await SemearAsync(ultimaEntrada: DateTime.UtcNow.AddDays(-2));
+        var wamids = new List<string>();
+        var novas = new List<Guid>();
+        var eventos = Substitute.For<IOperacaoEventPublisher>();
+        var catalogo = Substitute.For<ICatalogoModelosAtendimento>();
+        catalogo.ListarAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns([
+            new ModeloAtendimento("retomar", "pt_BR", "UTILITY", "Olá {{1}}", 1)]);
+        await using var db = Contexto(c.Empresa);
+        var useCase = new EnviarModeloConversaUseCase(new ConversaRepository(db), new ClienteRepository(db), catalogo,
+            new(Substitute.For<IConsentimentoContatoRepository>()),
+            new([CanalComEcosNaConversaNova(c, wamids, novas)]), db, TimeProvider.System, eventos: eventos);
+
+        var resultado = await useCase.ExecuteAsync(new EnviarModeloConversaCommand(
+            c.Empresa, Guid.NewGuid(), c.ConversaId, Guid.NewGuid(), "retomar", "pt_BR", ["Maria"]));
+
+        resultado.Status.Should().NotBe(StatusMensagem.Falhou);
+        (await LinhasAsync(c)).Should().ContainSingle(l => l.ExternoId == wamids.Single());
+        (await EstaAbertaAsync(c, novas.Single())).Should().BeFalse("conversa vazia não fica aberta na lista");
+        await eventos.Received(1).PublicarAsync(EventosOperacao.ConversaAtualizada, c.Empresa,
+            Arg.Is<object>(o => ((ConversaAtualizadaOperacao)o).ConversaId == novas.Single()), Arg.Any<CancellationToken>());
+    }
 
     [SkippableFact]
     public async Task Modelo_EcoAntesDoIdNaIntencao_UneNaLinhaDaIntencaoEMantemOStatusDoEco()
@@ -521,12 +604,12 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         return falhou;
     }
 
-    private ReenviarMensagemUseCase Reenviar(EasyStockDbContext db, ICanalMensageria canal)
+    private ReenviarMensagemUseCase Reenviar(EasyStockDbContext db, ICanalMensageria canal, IOperacaoEventPublisher? eventos = null)
     {
         var canais = new ResolvedorCanal([canal]);
         return new ReenviarMensagemUseCase(new ConversaRepository(db), Substitute.For<IConfiguracaoAtendimentoRepository>(), canais,
             new ReservaSmsAtendimento(canais, ReservaSmsOpcoes.Desligada, NullLogger<ReservaSmsAtendimento>.Instance),
-            db, TimeProvider.System, Substitute.For<ICatalogoModelosAtendimento>());
+            db, TimeProvider.System, Substitute.For<ICatalogoModelosAtendimento>(), eventos: eventos);
     }
 
     [SkippableFact]
@@ -610,15 +693,18 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         var falhou = await FalhadaAsync(c);
         var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
         var novas = new List<Guid>();
+        var eventos = Substitute.For<IOperacaoEventPublisher>();
         await using var db = Contexto(c.Empresa);
 
-        var resultado = await Reenviar(db, CanalQueAbreConversaNova(c, wamid, novas, encerrarOriginal: false))
+        var resultado = await Reenviar(db, CanalQueAbreConversaNova(c, wamid, novas, encerrarOriginal: false), eventos)
             .ExecuteAsync(c.Empresa, c.ConversaId, falhou.Id);
 
         resultado.Status.Should().NotBe(StatusMensagem.Falhou);
         (await LinhasAsync(c)).Should().ContainSingle(l => l.Id == falhou.Id && l.ExternoId == wamid);
         (await LinhasAsync(c, novas.Single())).Should().BeEmpty("a linha do eco saiu");
         (await EstaAbertaAsync(c, novas.Single())).Should().BeFalse("conversa vazia não fica aberta na lista");
+        await eventos.Received(1).PublicarAsync(EventosOperacao.ConversaAtualizada, c.Empresa,
+            Arg.Is<object>(o => ((ConversaAtualizadaOperacao)o).ConversaId == novas.Single()), Arg.Any<CancellationToken>());
     }
 
     [SkippableFact]
@@ -697,6 +783,50 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         enviado.Should().BeTrue("a imagem saiu");
         eventos.Should().ContainSingle(e => e.Tipo == CanhotoPedidoCliente.Marco);
         passos.Should().Equal("commit");
+    }
+
+    /// <summary>Repositório que delega ao real e lança ao gravar a mensagem: a falha da saída, dentro da transação.</summary>
+    private class FalhaAoGravarMensagem : DispatchProxy
+    {
+        public IConversaRepository Real { get; set; } = null!;
+
+        protected override object? Invoke(MethodInfo? metodo, object?[]? args)
+        {
+            if (metodo!.Name == nameof(IConversaRepository.AddMensagemAsync))
+                throw new InvalidOperationException("falha gravando a saída");
+            try { return metodo.Invoke(Real, args); }
+            catch (TargetInvocationException ex) { throw ex.InnerException ?? ex; }
+        }
+    }
+
+    /// <summary>
+    /// #3877: o marco do canhoto é commitado antes da saída, com a transação real do Postgres. Com <c>IUnitOfWork</c> simulado
+    /// a ordem não se prova: se o marco fosse no mesmo commit da saída, a falha desta o levaria junto e o outro gatilho
+    /// mandaria o canhoto de novo. O marco é conferido num contexto novo.
+    /// </summary>
+    [SkippableFact]
+    public async Task Canhoto_FalhaNaGravacaoDaSaida_MarcoFicaCommitadoNoPostgresReal()
+    {
+        var c = await SemearAsync();
+        var semeado = NovoPedido(c);
+        await using (var seed = Contexto(c.Empresa))
+        {
+            seed.Pedidos.Add(semeado);
+            await seed.SaveChangesAsync();
+        }
+        await using var db = Contexto(c.Empresa);
+        var comFalha = DispatchProxy.Create<IConversaRepository, FalhaAoGravarMensagem>();
+        ((FalhaAoGravarMensagem)(object)comFalha).Real = new ConversaRepository(db);
+        var (servico, _, _) = Canhoto(db, c, _ => Task.FromResult("wpp:sessao:" + Guid.NewGuid().ToString("N")),
+            pedidoSemeado: semeado, pedidosReais: new PedidoRepository(db), conversas: comFalha);
+
+        var enviado = await servico.EnviarAsync(c.Empresa, semeado.Id, GatilhoCanhoto.Pagamento, c.ConversaId, CancellationToken.None);
+
+        enviado.Should().BeTrue("a imagem saiu");
+        await using var leitura = Contexto(c.Empresa);
+        (await leitura.Set<PedidoEvento>().AsNoTracking().CountAsync(e => e.PedidoId == semeado.Id && e.Tipo == CanhotoPedidoCliente.Marco))
+            .Should().Be(1, "o marco foi commitado antes da saída e a falha desta não o leva junto");
+        (await LinhasAsync(c)).Should().BeEmpty("a saída falhou e foi desfeita");
     }
 
     // ---------- Concorrência com o webhook ----------
@@ -977,6 +1107,8 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ci => Eco(ci.ArgAt<string>(1)));
         canal.EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(ci => Eco(ci.ArgAt<string?>(2) ?? "[imagem]"));
+        canal.EnviarModeloAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Eco("[modelo]"));
         return canal;
     }
 

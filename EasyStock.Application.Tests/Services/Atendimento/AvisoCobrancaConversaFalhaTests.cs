@@ -21,6 +21,7 @@ public class AvisoCobrancaConversaFalhaTests
     private readonly ICanalMensageria _canal = Substitute.For<ICanalMensageria>();
     private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
     private readonly List<Mensagem> _gravadas = [];
+    private readonly IOperacaoEventPublisher _eventos = Substitute.For<IOperacaoEventPublisher>();
 
     private (AvisoCobrancaConversa Aviso, Conversa Conversa) Montar(DateTime ultimaEntrada)
     {
@@ -29,7 +30,26 @@ public class AvisoCobrancaConversaFalhaTests
         conversa.RegistrarEntrada(ultimaEntrada);
         _conversas.ObterPorIdAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(conversa);
         _conversas.When(r => r.AddMensagemAsync(Arg.Any<Mensagem>(), Arg.Any<CancellationToken>())).Do(ci => _gravadas.Add(ci.Arg<Mensagem>()));
-        return (new AvisoCobrancaConversa(_conversas, new ResolvedorCanal([_canal]), _uow, NullLogger<AvisoCobrancaConversa>.Instance), conversa);
+        return (new AvisoCobrancaConversa(_conversas, new ResolvedorCanal([_canal]), _uow, NullLogger<AvisoCobrancaConversa>.Instance, _eventos), conversa);
+    }
+
+    /// <summary>#3877: o aviso repassa <c>eventos</c>; sem isso a conversa que o eco deixou vazia (#3838) seguiria na lista do console.</summary>
+    [Fact]
+    public async Task EcoEmOutraConversaQueFicouVazia_AvisaOConsoleDaEncerrada()
+    {
+        var (aviso, conversa) = Montar(Agora.AddMinutes(-10));
+        _canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("wamid.aviso");
+        var doEco = Conversa.Abrir(_empresa, "5511987654321", Agora.AddMinutes(-1), "Maria");
+        var eco = Mensagem.Saida(_empresa, doEco.Id, AutorMensagem.Dona, Agora, TipoConteudoMensagem.Texto, "Oi", "wamid.aviso");
+        _conversas.ObterMensagemPorExternoIdAsync(_empresa, "wamid.aviso", Arg.Any<CancellationToken>()).Returns(eco);
+        _conversas.ObterPorIdComLockAsync(_empresa, doEco.Id, Arg.Any<CancellationToken>()).Returns(doEco);
+        _conversas.ExisteOutraMensagemAsync(_empresa, doEco.Id, eco.Id, Arg.Any<CancellationToken>()).Returns(false);
+
+        (await aviso.EnviarAsync(_empresa, conversa.Id, AvisoCobrancaConversa.TextoNovoLink("https://mp.test/x"), Agora)).Should().BeTrue();
+
+        doEco.EstaAberta.Should().BeFalse();
+        await _eventos.Received(1).PublicarAsync(EventosOperacao.ConversaAtualizada, _empresa,
+            Arg.Is<ConversaAtualizadaOperacao>(e => e.ConversaId == doEco.Id), Arg.Any<CancellationToken>());
     }
 
     [Fact]

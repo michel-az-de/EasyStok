@@ -53,6 +53,7 @@ public sealed class EnviarReciboClienteUseCaseTests
         public Func<Task<string>> Envio { get; set; } = () => Task.FromResult("wamid.pdf");
         public string Codigo => ResumoPedidoAtendimento.Codigo(Pedido.Id);
         public IConversaRepository Conversas { get; } = Substitute.For<IConversaRepository>();
+        public IOperacaoEventPublisher Publisher { get; } = Substitute.For<IOperacaoEventPublisher>();
         private readonly EnviarReciboClienteUseCase _useCase;
 
         public Cenario(DateTime? ultimaEntrada = null, bool semModelo = false, Guid? donoDaConversa = null,
@@ -125,7 +126,7 @@ public sealed class EnviarReciboClienteUseCaseTests
             _useCase = new EnviarReciboClienteUseCase(pedidos, trava, clientes, cobrancas, vagas, storefronts, Empresas, conversas, saldos,
                 politica, new ConversaWhatsAppDoCliente(conversas, unitOfWork, Relogio), new ResolvedorCanal([Canal]),
                 unitOfWork, config, Relogio, NullLogger<EnviarReciboClienteUseCase>.Instance,
-                new PublicadorDocumentoPedido(renderizador, armazenamento, config), Remetente);
+                new PublicadorDocumentoPedido(renderizador, armazenamento, config), Remetente, Publisher);
         }
 
         public void Pagar(decimal valor) =>
@@ -175,6 +176,25 @@ public sealed class EnviarReciboClienteUseCaseTests
         c.Resumo!.SituacaoPagamento.Should().Be(new SituacaoPagamentoDto(0m));
         c.Resumo.Entrega.Should().Be("02/12/2026, Tarde");
         c.Eventos.Should().ContainSingle(e => e.Tipo == "recibo_cliente");
+    }
+
+    /// <summary>#3877: o recibo repassa <c>eventos</c>; sem isso a conversa que o eco deixou vazia (#3838) seguiria na lista do console.</summary>
+    [Fact]
+    public async Task EcoEmOutraConversaQueFicouVazia_AvisaOConsoleDaEncerrada()
+    {
+        var c = new Cenario();
+        c.Pagar(60m);
+        var doEco = Conversa.Abrir(c.EmpresaId, "5511999998888", Agora.AddMinutes(-1), "Maria");
+        var eco = Mensagem.Saida(c.EmpresaId, doEco.Id, AutorMensagem.Dona, Agora, TipoConteudoMensagem.Documento, null, "wamid.pdf");
+        c.Conversas.ObterMensagemPorExternoIdAsync(c.EmpresaId, "wamid.pdf", Arg.Any<CancellationToken>()).Returns(eco);
+        c.Conversas.ObterPorIdComLockAsync(c.EmpresaId, doEco.Id, Arg.Any<CancellationToken>()).Returns(doEco);
+        c.Conversas.ExisteOutraMensagemAsync(c.EmpresaId, doEco.Id, eco.Id, Arg.Any<CancellationToken>()).Returns(false);
+
+        (await c.EnviarAsync())!.Situacao.Should().Be("enviado");
+
+        doEco.EstaAberta.Should().BeFalse();
+        await c.Publisher.Received(1).PublicarAsync(EventosOperacao.ConversaAtualizada, c.EmpresaId,
+            Arg.Is<ConversaAtualizadaOperacao>(e => e.ConversaId == doEco.Id), Arg.Any<CancellationToken>());
     }
 
     [Fact]

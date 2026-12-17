@@ -325,6 +325,24 @@ public class CanhotoPedidoClienteTests
         c.Desenhado!.Pago.Should().BeFalse();
     }
 
+    /// <summary>#3877: o canhoto repassa <c>eventos</c>; sem isso a conversa que o eco deixou vazia (#3838) seguiria na lista do console.</summary>
+    [Fact]
+    public async Task EcoEmOutraConversaQueFicouVazia_AvisaOConsoleDaEncerrada()
+    {
+        var c = new Cenario();
+        var doEco = Conversa.Abrir(c.EmpresaId, "5511999998888", Agora.AddMinutes(-1), "Maria");
+        var eco = Mensagem.Saida(c.EmpresaId, doEco.Id, AutorMensagem.Dona, Agora, TipoConteudoMensagem.Imagem, null, "wamid.canhoto");
+        c.Conversas.ObterMensagemPorExternoIdAsync(c.EmpresaId, "wamid.canhoto", Arg.Any<CancellationToken>()).Returns(eco);
+        c.Conversas.ObterPorIdComLockAsync(c.EmpresaId, doEco.Id, Arg.Any<CancellationToken>()).Returns(doEco);
+        c.Conversas.ExisteOutraMensagemAsync(c.EmpresaId, doEco.Id, eco.Id, Arg.Any<CancellationToken>()).Returns(false);
+
+        (await c.EnviarAsync(GatilhoCanhoto.Pagamento)).Should().BeTrue();
+
+        doEco.EstaAberta.Should().BeFalse();
+        await c.Publisher.Received(1).PublicarAsync(EventosOperacao.ConversaAtualizada, c.EmpresaId,
+            Arg.Is<ConversaAtualizadaOperacao>(e => e.ConversaId == doEco.Id), Arg.Any<CancellationToken>());
+    }
+
     private sealed class Cenario
     {
         private readonly CanhotoPedidoCliente _servico;
@@ -335,6 +353,8 @@ public class CanhotoPedidoClienteTests
         public Pedido Pedido { get; }
         public Cliente Cliente { get; }
         public Conversa Conversa { get; }
+        public IConversaRepository Conversas { get; } = Substitute.For<IConversaRepository>();
+        public IOperacaoEventPublisher Publisher { get; } = Substitute.For<IOperacaoEventPublisher>();
         public IWhatsAppCloudClient Cloud { get; } = Substitute.For<IWhatsAppCloudClient>();
         public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
         public ITenantContextAccessor Tenant { get; } = Substitute.For<ITenantContextAccessor>();
@@ -365,7 +385,7 @@ public class CanhotoPedidoClienteTests
             pedidos.AddEventoAsync(Arg.Do<PedidoEvento>(Eventos.Add)).Returns(Task.CompletedTask);
             var clientes = Substitute.For<IClienteRepository>();
             clientes.GetByIdAsync(EmpresaId, Cliente.Id).Returns(Cliente);
-            var conversas = Substitute.For<IConversaRepository>();
+            var conversas = Conversas;
             if (comConversa)
             {
                 conversas.ObterIdPorPedidoAsync(EmpresaId, Pedido.Id, Arg.Any<CancellationToken>()).Returns(Conversa.Id);
@@ -416,7 +436,7 @@ public class CanhotoPedidoClienteTests
 
             _servico = new CanhotoPedidoCliente(pedidos, clientes, conversas, cobrancas, storefronts, configuracoes,
                 new PoliticaEnvioCliente(consentimentos), Cloud, appConfig, UnitOfWork, relogio, Tenant,
-                NullLogger<CanhotoPedidoCliente>.Instance, renderizador, armazenamento, documentos: documentos);
+                NullLogger<CanhotoPedidoCliente>.Instance, renderizador, armazenamento, documentos: documentos, eventos: Publisher);
         }
 
         public void ComCobrancaNaEntrega() =>
