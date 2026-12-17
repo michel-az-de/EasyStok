@@ -453,6 +453,16 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
         return Task.CompletedTask;
     }
 
-    public Task<bool> ExisteOutraMensagemAsync(Guid empresaId, Guid conversaId, Guid exceto, CancellationToken ct = default) =>
-        db.AtendimentoMensagens.AsNoTracking().AnyAsync(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && m.Id != exceto, ct);
+    /// <remarks>
+    /// Enxerga o que o change tracker já mudou e ainda não foi gravado: uma linha movida para esta conversa conta, e uma movida
+    /// para outra (ou removida) não conta, mesmo que o banco ainda a mostre aqui (#3838, envio com mais de uma saída).
+    /// </remarks>
+    public async Task<bool> ExisteOutraMensagemAsync(Guid empresaId, Guid conversaId, Guid exceto, CancellationToken ct = default)
+    {
+        var rastreadas = db.ChangeTracker.Entries<Mensagem>().Where(e => e.Entity.EmpresaId == empresaId && e.Entity.Id != exceto).ToList();
+        if (rastreadas.Any(e => e.State != EntityState.Deleted && e.Entity.ConversaId == conversaId)) return true;
+        var sairam = rastreadas.Where(e => e.State == EntityState.Deleted || e.Entity.ConversaId != conversaId).Select(e => e.Entity.Id).ToList();
+        return await db.AtendimentoMensagens.AsNoTracking()
+            .AnyAsync(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && m.Id != exceto && !sairam.Contains(m.Id), ct);
+    }
 }

@@ -9,8 +9,10 @@ namespace EasyStock.Application.Services.Atendimento;
 /// trava da conversa, dentro da transação: a linha do eco recebe os dados do console em vez de o índice único recusar a saída.
 /// <para>
 /// Ordem das travas, a única fonte desta regra: contato, conversa, mensagem. O reenvio trava a mensagem primeiro, por desenho
-/// (#1786), e segue com contato e conversa. Nenhuma trava de conversa dura durante a chamada ao WhatsApp: a conversa só é
-/// travada depois do envio. A conversa onde o eco caiu (#3838) é travada por último, depois da conversa da saída.
+/// (#1786), e segue com contato e conversa; o modelo (<c>EnviarModeloConversaUseCase</c>) também trava a mensagem antes de
+/// <see cref="UnirComEcoAsync"/>. Nenhuma trava de conversa dura durante a chamada ao WhatsApp: a conversa só é travada depois do
+/// envio. A conversa onde o eco caiu (#3838) é travada por último, depois da conversa da saída. O webhook do eco também trava o
+/// contato antes da conversa (e relê a aberta sob a trava), então todo caminho com duas conversas segura o contato antes.
 /// </para>
 /// <para>
 /// #3838: se o eco abriu (ou usou) outra conversa e a linha dele sai de lá, essa conversa é encerrada quando ficou sem
@@ -40,7 +42,7 @@ public static class SaidaComEcoDoCelular
     /// <summary>
     /// #3815: grava as saídas de um envio já feito. A transação trava a conversa depois do envio, nunca durante, e cada saída
     /// completa a linha do eco que já chegou. <paramref name="antesDoCommit"/> leva o que precisa ir no mesmo commit.
-    /// <paramref name="eventos"/>, se dado, avisa o console das conversas que o eco deixou vazias (#3838). Chamar fora de transação aberta.
+    /// <paramref name="eventos"/>, se dado, avisa o console das conversas que o eco deixou vazias (#3838); todo chamador o passa. Chamar fora de transação aberta.
     /// </summary>
     public static Task GravarSaidasAposEnvioAsync(
         this IUnitOfWork unitOfWork, IConversaRepository conversas, Conversa conversa, IReadOnlyList<Mensagem> saidas, DateTime agora,

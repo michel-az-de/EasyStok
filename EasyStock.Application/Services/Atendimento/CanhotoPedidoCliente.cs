@@ -51,7 +51,8 @@ public sealed class CanhotoPedidoCliente(
     IRenderizadorResumoPedido? renderizador = null,
     IFileStorage? armazenamento = null,
     EasyStock.Application.UseCases.Atendimento.Entregas.ConfiguracaoLogistica? logistica = null,
-    PublicadorDocumentoPedido? documentos = null)
+    PublicadorDocumentoPedido? documentos = null,
+    IOperacaoEventPublisher? eventos = null)
 {
     /// <summary>Tipo do <see cref="PedidoEvento"/> que registra o envio; um por pedido.</summary>
     public const string Marco = "canhoto_enviado";
@@ -195,7 +196,7 @@ public sealed class CanhotoPedidoCliente(
         if (conversa is null || saida is null) return;
         try
         {
-            await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], agora, ct);
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], agora, ct, eventos: eventos);
         }
         catch (Exception ex)
         {

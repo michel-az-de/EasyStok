@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
@@ -13,7 +14,8 @@ public sealed class OptOutPorPalavra(
     IConversaRepository conversas,
     ResolvedorCanal canais,
     IUnitOfWork unitOfWork,
-    ILogger<OptOutPorPalavra> logger)
+    ILogger<OptOutPorPalavra> logger,
+    IOperacaoEventPublisher? eventos = null)
 {
     public const string OrigemPalavra = "palavra_sair";
     public const string Confirmacao =
@@ -55,6 +57,6 @@ public sealed class OptOutPorPalavra(
         }
 
         // #3815: depois do envio, com a conversa travada; o eco que chegou antes completa a linha.
-        await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], saida.EnviadaEm, ct);
+        await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], saida.EnviadaEm, ct, eventos: eventos);
     }
 }

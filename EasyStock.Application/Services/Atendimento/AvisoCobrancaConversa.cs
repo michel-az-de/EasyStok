@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
@@ -20,7 +21,8 @@ public sealed class AvisoCobrancaConversa(
     IConversaRepository conversaRepository,
     ResolvedorCanal resolvedorCanal,
     IUnitOfWork unitOfWork,
-    ILogger<AvisoCobrancaConversa> logger)
+    ILogger<AvisoCobrancaConversa> logger,
+    IOperacaoEventPublisher? eventos = null)
 {
     public static string TextoNovoLink(string link) =>
         $"O link de pagamento anterior expirou. Aqui está um novo, válido por 30 minutos (Pix ou cartão, como preferir): {link}";
@@ -105,7 +107,7 @@ public sealed class AvisoCobrancaConversa(
             var mensagem = Assinada(Mensagem.Saida(empresaId, conversa.Id, AutorDe(enviadaPorUsuarioId), agora,
                 TipoConteudoMensagem.Texto, texto, externoId), enviadaPorUsuarioId);
             // #3815: grava depois do envio, com a conversa travada; o eco que chegou antes completa a linha.
-            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [mensagem], agora, ct);
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [mensagem], agora, ct, eventos: eventos);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

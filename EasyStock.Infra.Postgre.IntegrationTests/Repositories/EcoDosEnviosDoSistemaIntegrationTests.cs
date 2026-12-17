@@ -125,7 +125,8 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
 
     // ---------- Cobrança Pix ----------
 
-    private CobrancaPixConversa Pix(EasyStockDbContext db, Cenario c, ICanalMensageria canal, bool balaoes, out Pedido pedido)
+    private CobrancaPixConversa Pix(EasyStockDbContext db, Cenario c, ICanalMensageria canal, bool balaoes, out Pedido pedido,
+        IOperacaoEventPublisher? eventos = null)
     {
         pedido = Pedido.Criar(c.Empresa, origem: "whatsapp");
         var item = new PedidoItem { Id = Guid.NewGuid(), PedidoId = pedido.Id, Nome = "Lasanha Bolonhesa", Quantidade = 2, PrecoUnitario = 30m };
@@ -160,7 +161,7 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
             publicador = new PublicadorImpressoPedido(impressos, renderizador, armazenamento, config);
         }
         return new CobrancaPixConversa(new ConversaRepository(db), new ResolvedorCanal([canal]), db, pedidos, storefronts, config,
-            NullLogger<CobrancaPixConversa>.Instance, publicador);
+            NullLogger<CobrancaPixConversa>.Instance, publicador, eventos);
     }
 
     private static CobrancaPixAviso AvisoPix(Cenario c, Pedido pedido) =>
@@ -950,4 +951,97 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         }}]}]}
         """
         .Replace("__PHONE__", PhoneNumberId).Replace("__WAID__", Contato).Replace("__WAMID__", wamid);
+
+    /// <summary>Cada envio devolve o eco numa conversa nova, aberta no primeiro envio, depois de concluída a original (#3838).</summary>
+    private ICanalMensageria CanalComEcosNaConversaNova(Cenario c, List<string> wamids, List<Guid> novas)
+    {
+        var canal = Substitute.For<ICanalMensageria>();
+        canal.Canal.Returns(CanalConversa.WhatsApp);
+        async Task<string> Eco(string texto)
+        {
+            var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
+            await using var db = Contexto(c.Empresa);
+            if (novas.Count == 0)
+            {
+                (await db.AtendimentoConversas.SingleAsync(x => x.Id == c.ConversaId)).Encerrar(DateTime.UtcNow);
+                var nova = Conversa.Abrir(c.Empresa, Contato, DateTime.UtcNow, "Maria", c.ClienteId);
+                db.AtendimentoConversas.Add(nova);
+                novas.Add(nova.Id);
+            }
+            db.AtendimentoMensagens.Add(Mensagem.Saida(c.Empresa, novas[0], AutorMensagem.Dona, DateTime.UtcNow,
+                TipoConteudoMensagem.Texto, texto, wamid));
+            await db.SaveChangesAsync();
+            wamids.Add(wamid);
+            return wamid;
+        }
+        canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ci => Eco(ci.ArgAt<string>(1)));
+        canal.EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Eco(ci.ArgAt<string?>(2) ?? "[imagem]"));
+        return canal;
+    }
+
+    [SkippableFact]
+    public async Task CobrancaPix_DoisBaloes_EcosNaConversaNova_AConversaNovaFicaEncerradaEOConsoleEAvisado()
+    {
+        var c = await SemearAsync();
+        var wamids = new List<string>();
+        var novas = new List<Guid>();
+        var eventos = Substitute.For<IOperacaoEventPublisher>();
+        await using var db = Contexto(c.Empresa);
+        var pix = Pix(db, c, CanalComEcosNaConversaNova(c, wamids, novas), balaoes: true, out var pedido, eventos);
+
+        (await pix.EnviarAsync(AvisoPix(c, pedido), DateTime.UtcNow, null)).Should().BeTrue();
+
+        wamids.Should().HaveCount(2);
+        (await LinhasAsync(c)).Select(l => l.ExternoId).Should().BeEquivalentTo(wamids, "os dois ecos vieram para a conversa da saída");
+        (await LinhasAsync(c, novas.Single())).Should().BeEmpty();
+        (await EstaAbertaAsync(c, novas.Single())).Should().BeFalse("a 2ª saída enxerga a 1ª já movida e fecha a conversa vazia");
+        await eventos.Received().PublicarAsync(EventosOperacao.ConversaAtualizada, c.Empresa,
+            Arg.Is<object>(o => ((ConversaAtualizadaOperacao)o).ConversaId == novas.Single()), Arg.Any<CancellationToken>());
+    }
+
+    [SkippableFact]
+    public async Task EcoDoCelular_ConversaLidaFechouNoMeioDaEspera_EcoNaoVaiParaAConversaEncerrada()
+    {
+        var c = await SemearAsync();
+        var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
+        var outra = Contexto(c.Empresa);
+        var tx = await outra.Database.BeginTransactionAsync();
+        await new ConversaRepository(outra).TravarContatoAsync(c.Empresa, Contato);
+        (await outra.AtendimentoConversas.SingleAsync(x => x.Id == c.ConversaId)).Encerrar(DateTime.UtcNow);
+        await outra.SaveChangesAsync();
+        Func<Task> liberar = async () => { await tx.CommitAsync(); await tx.DisposeAsync(); await outra.DisposeAsync(); };
+        await using var db = Contexto(c.Empresa);
+
+        await AguardarTravaELiberarAsync(WebhookDoEco(db, c.Empresa).ExecuteAsync(PayloadEco(wamid)), liberar);
+
+        await using var conferir = Contexto(c.Empresa);
+        var eco = await conferir.AtendimentoMensagens.AsNoTracking().SingleAsync(m => m.ExternoId == wamid);
+        eco.ConversaId.Should().NotBe(c.ConversaId, "a conversa que o sistema encerrou não recebe mensagem real");
+        (await EstaAbertaAsync(c, eco.ConversaId)).Should().BeTrue();
+    }
+
+    [SkippableFact]
+    public async Task EcoDoCelular_ConversaAbertaNoMeioDaEspera_NaoGravaOLeadPendente()
+    {
+        var c = await SemearAsync(encerrada: true);
+        await using (var troca = Contexto(c.Empresa))
+        {
+            (await troca.Clientes.SingleAsync(x => x.Id == c.ClienteId)).Telefone = "11911112222";
+            await troca.SaveChangesAsync();
+        }
+        var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
+        var outra = Contexto(c.Empresa);
+        var tx = await outra.Database.BeginTransactionAsync();
+        await new ConversaRepository(outra).TravarContatoAsync(c.Empresa, Contato);
+        outra.AtendimentoConversas.Add(Conversa.Abrir(c.Empresa, Contato, DateTime.UtcNow, "Maria", c.ClienteId));
+        await outra.SaveChangesAsync();
+        Func<Task> liberar = async () => { await tx.CommitAsync(); await tx.DisposeAsync(); await outra.DisposeAsync(); };
+        await using var db = Contexto(c.Empresa);
+
+        await AguardarTravaELiberarAsync(WebhookDoEco(db, c.Empresa).ExecuteAsync(PayloadEco(wamid)), liberar);
+
+        await using var conferir = Contexto(c.Empresa);
+        (await conferir.Clientes.AsNoTracking().CountAsync(x => x.EmpresaId == c.Empresa)).Should().Be(1, "nenhum lead órfão");
+    }
 }
