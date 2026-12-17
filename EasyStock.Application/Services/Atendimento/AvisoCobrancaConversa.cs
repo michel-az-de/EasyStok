@@ -107,7 +107,8 @@ public sealed class AvisoCobrancaConversa(
             var mensagem = Assinada(Mensagem.Saida(empresaId, conversa.Id, AutorDe(enviadaPorUsuarioId), agora,
                 TipoConteudoMensagem.Texto, texto, externoId), enviadaPorUsuarioId);
             // #3815: grava depois do envio, com a conversa travada; o eco que chegou antes completa a linha.
-            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [mensagem], agora, ct, eventos: eventos);
+            // Já saiu: cancelar a requisição não pode descartar o registro.
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [mensagem], agora, CancellationToken.None, eventos: eventos);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

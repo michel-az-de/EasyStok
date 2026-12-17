@@ -85,8 +85,9 @@ public sealed class CobrancaPixConversa(
             return false;
         }
 
+        // Já saiu: cancelar a requisição não pode descartar o registro.
         await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa,
-            [Enviada(conversa, TipoConteudoMensagem.Texto, aviso.TextoUnico, externoId, agora, usuarioId)], agora, ct, eventos: eventos);
+            [Enviada(conversa, TipoConteudoMensagem.Texto, aviso.TextoUnico, externoId, agora, usuarioId)], agora, CancellationToken.None, eventos: eventos);
         return true;
     }
 
@@ -134,17 +135,23 @@ public sealed class CobrancaPixConversa(
         {
             externoCodigo = await canal.EnviarTextoAsync(conversa.ContatoIdExterno, codigo, ct);
         }
+        catch (OperationCanceledException)
+        {
+            // O balão 1 já saiu: a requisição cancelada não pode descartar o registro dele.
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [balao1], agora, CancellationToken.None, eventos: eventos);
+            throw;
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Falha parcial: o resumo já saiu e fica gravado junto com a falha do código.
             logger.LogWarning("Falha ao enviar cobranca Pix conversaId={ConversaId} erro={Erro}", aviso.ConversaId, ex.GetType().Name);
             var falhou = MontarFalha(conversa, TextoFalhaCodigo, ClassificadorFalhaEnvio.Motivo(ex), agora, usuarioId);
-            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [balao1, falhou], agora, ct, eventos: eventos);
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [balao1, falhou], agora, CancellationToken.None, eventos: eventos);
             return false;
         }
 
         await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa,
-            [balao1, Enviada(conversa, TipoConteudoMensagem.Texto, codigo, externoCodigo, agora, usuarioId)], agora, ct, eventos: eventos);
+            [balao1, Enviada(conversa, TipoConteudoMensagem.Texto, codigo, externoCodigo, agora, usuarioId)], agora, CancellationToken.None, eventos: eventos);
         return true;
     }
 

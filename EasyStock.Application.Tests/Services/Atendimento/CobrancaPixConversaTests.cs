@@ -210,6 +210,62 @@ public class CobrancaPixConversaTests
     }
 
     [Fact]
+    public async Task RequisicaoCanceladaDepoisDosDoisEnvios_AindaGravaOsDoisBaloes()
+    {
+        var c = new Cenario();
+        using var cts = new CancellationTokenSource();
+        c.Canal.EnviarTextoAsync(Arg.Any<string>(), Codigo, Arg.Any<CancellationToken>())
+            .Returns(_ => { cts.Cancel(); return "wamid.codigo"; });
+
+        (await c.Servico.EnviarAsync(c.Aviso(), Agora, null, cts.Token)).Should().BeTrue();
+
+        c.Gravadas.Should().HaveCount(2);
+        c.Gravadas.Should().OnlyContain(m => m.Status == StatusMensagem.Enviada);
+    }
+
+    [Fact]
+    public async Task RequisicaoCanceladaDepoisDoTextoUnico_AindaGravaAMensagem()
+    {
+        var c = new Cenario(enviarPdf: "false");
+        using var cts = new CancellationTokenSource();
+        c.Canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { cts.Cancel(); return "wamid.texto"; });
+
+        (await c.Servico.EnviarAsync(c.Aviso(), Agora, null, cts.Token)).Should().BeTrue();
+
+        c.Gravadas.Should().ContainSingle().Which.Status.Should().Be(StatusMensagem.Enviada);
+    }
+
+    [Fact]
+    public async Task RequisicaoCanceladaNaFalhaParcial_AindaGravaOPrimeiroBalaoEAFalha()
+    {
+        var c = new Cenario();
+        using var cts = new CancellationTokenSource();
+        c.Canal.EnviarTextoAsync(Arg.Any<string>(), Codigo, Arg.Any<CancellationToken>())
+            .Returns<string>(_ => { cts.Cancel(); throw new HttpRequestException("fora"); });
+
+        (await c.Servico.EnviarAsync(c.Aviso(), Agora, null, cts.Token)).Should().BeFalse();
+
+        c.Gravadas.Should().HaveCount(2);
+        c.Gravadas[0].Status.Should().Be(StatusMensagem.Enviada);
+        c.Gravadas[1].Status.Should().Be(StatusMensagem.Falhou);
+    }
+
+    [Fact]
+    public async Task RequisicaoCanceladaNoEnvioDoCodigo_GravaOBalao1ESobeOCancelamento()
+    {
+        var c = new Cenario();
+        using var cts = new CancellationTokenSource();
+        c.Canal.EnviarTextoAsync(Arg.Any<string>(), Codigo, Arg.Any<CancellationToken>())
+            .Returns<string>(_ => { cts.Cancel(); throw new OperationCanceledException(cts.Token); });
+
+        var act = () => c.Servico.EnviarAsync(c.Aviso(), Agora, null, cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        c.Gravadas.Should().ContainSingle().Which.TipoConteudo.Should().Be(TipoConteudoMensagem.Imagem);
+    }
+
+    [Fact]
     public async Task PrimeiroBalaoNaoSaiNemEmTexto_SoFicaAFalha_SemEnviarOCodigo()
     {
         var c = new Cenario();

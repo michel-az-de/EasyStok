@@ -52,6 +52,21 @@ public class AvisoCobrancaConversaFalhaTests
             Arg.Is<ConversaAtualizadaOperacao>(e => e.ConversaId == doEco.Id), Arg.Any<CancellationToken>());
     }
 
+    /// <summary>#3882: o aviso já saiu; a requisição cancelada antes do commit não pode descartar o registro.</summary>
+    [Fact]
+    public async Task Requisicao_cancelada_depois_do_envio_ainda_grava_o_aviso()
+    {
+        var (aviso, conversa) = Montar(Agora.AddMinutes(-10));
+        using var cts = new CancellationTokenSource();
+        _canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { cts.Cancel(); return "wamid.aviso"; });
+
+        (await aviso.EnviarAsync(_empresa, conversa.Id, AvisoCobrancaConversa.TextoNovoLink("https://mp.test/x"), Agora, ct: cts.Token)).Should().BeTrue();
+
+        _gravadas.Should().ContainSingle().Which.Status.Should().Be(StatusMensagem.Enviada);
+        await _uow.Received(1).CommitAsync();
+    }
+
     [Fact]
     public async Task Canal_fora_grava_o_aviso_como_mensagem_com_falha()
     {

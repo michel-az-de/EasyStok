@@ -50,6 +50,8 @@ internal static class UnitOfWorkMockExtensions
             {
                 var action = call.Arg<Func<CancellationToken, Task<T>>>();
                 var ct = call.Arg<CancellationToken>();
+                // Como o real: token já cancelado não abre a transação (#3882).
+                ct.ThrowIfCancellationRequested();
                 return action(ct);
             });
         return uow;

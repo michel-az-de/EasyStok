@@ -57,6 +57,7 @@ public sealed class OptOutPorPalavra(
         }
 
         // #3815: depois do envio, com a conversa travada; o eco que chegou antes completa a linha.
-        await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], saida.EnviadaEm, ct, eventos: eventos);
+        // Já saiu: cancelar a requisição não pode descartar o registro.
+        await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], saida.EnviadaEm, CancellationToken.None, eventos: eventos);
     }
 }
