@@ -50,11 +50,11 @@ Cinco achados que o estudo não tinha e que mudam o desenho:
 ### F1.1 · Conexão da loja com o iFood
 
 **Problema.** Não há onde guardar qual loja é qual `merchantId`, nem o estado da conexão. **Cobre.** RF01; UC01, UC02; L14.
-**Abordagem.** Implementar a tabela da I5.1 (`docs/plan/integracoes/01-plug-and-play.md`) com modo e saúde, mais `IdentificadorExterno`. Índice único global por provedor e identificador: um merchant nunca pertence a duas empresas. Merchant de outra empresa é detectado pela violação do índice, porque o RLS forçado esconde a linha alheia. Conectar confere o merchant em `GET /merchants` quando a F1.2 existir; antes disso a conexão fica sem teste e não entra no polling. Desconectar com pedido aberto vira `SomenteConsulta` até zerar. Não migrar os outros provedores.
+**Abordagem.** Implementar a tabela da I5.1 (`docs/plan/integracoes/01-plug-and-play.md`) com modo e saúde, mais `IdentificadorExterno`. Índice único global por provedor e identificador: um merchant nunca pertence a duas empresas. Merchant de outra empresa é detectado pela violação do índice, porque o RLS forçado esconde a linha alheia. Conectar confere o merchant em `GET /merchants` quando a F1.2 existir; antes disso a conexão fica sem teste e não entra no polling. Desconectar com pedido aberto vira `SomenteConsulta` até zerar: enquanto houver pedido aberto a conexão fica em `SomenteConsulta` e no polling (`EntraNoPolling`); a conclusão automática ao zerar fica com a F1.5, e até lá um novo DELETE conclui. Não migrar os outros provedores.
 **Aceite.**
 - [ ] RLS ligado e forçado; `CoberturaRlsTests` verde
 - [ ] Merchant de outra empresa é recusado sem dizer de quem é
-- [ ] Conectar, testar e desconectar geram auditoria
+- [ ] Conectar e desconectar geram auditoria; testar entra com a F1.2
 **Testes (Red).** `Merchant_ja_vinculado_a_outra_empresa_e_recusado`, `Desconectar_com_pedido_aberto_vira_somente_consulta`.
 **Leitura mínima.** `IntegracoesController.cs`, `CredencialIntegracao.cs`, `ModulosConvention.cs`, migração `AddDeckMensagens`.
 **Depende de.** F0.2; fila de migração. **Tier.** ALTO (migração). **Rollback.** Tabela inerte.

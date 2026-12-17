@@ -184,6 +184,7 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
 
             // Modulo Integration (F3) — credenciais cifradas por tenant + resolver AES-256-GCM
             services.AddScoped<ICredencialIntegracaoRepository, CredencialIntegracaoRepository>();
+            services.AddScoped<IConexaoIntegracaoRepository, ConexaoIntegracaoRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Integration.Crypto.IIntegrationCredentialResolver,
                 Integration.IntegrationCredentialResolver>();
             // F16 (#1246): empresas que o vigia das integrações acompanha.

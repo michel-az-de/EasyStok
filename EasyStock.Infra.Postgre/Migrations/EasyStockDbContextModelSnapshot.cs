@@ -11433,6 +11433,67 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.ToTable("nfe_itens", (string)null);
                 });
 
+            modelBuilder.Entity("EasyStock.Domain.Integration.ConexaoIntegracao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AlteradaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("alterada_em");
+
+                    b.Property<DateTime>("CriadaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criada_em");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<int>("FalhasSeguidas")
+                        .HasColumnType("integer")
+                        .HasColumnName("falhas_seguidas");
+
+                    b.Property<string>("IdentificadorExterno")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("identificador_externo");
+
+                    b.Property<int>("Modo")
+                        .HasColumnType("integer")
+                        .HasColumnName("modo");
+
+                    b.Property<string>("Provedor")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("provedor");
+
+                    b.Property<int>("Saude")
+                        .HasColumnType("integer")
+                        .HasColumnName("saude");
+
+                    b.Property<DateTime?>("UltimoTesteEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultimo_teste_em");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmpresaId", "Provedor")
+                        .IsUnique()
+                        .HasDatabaseName("ix_conexao_integracao_empresa_provedor");
+
+                    b.HasIndex("Provedor", "IdentificadorExterno")
+                        .IsUnique()
+                        .HasDatabaseName("ix_conexao_integracao_provedor_identificador_ativa")
+                        .HasFilter("modo <> 3");
+
+                    b.ToTable("conexao_integracao", (string)null);
+                });
+
             modelBuilder.Entity("EasyStock.Domain.Integration.CredencialIntegracao", b =>
                 {
                     b.Property<Guid>("Id")
