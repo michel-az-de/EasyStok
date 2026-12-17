@@ -407,20 +407,25 @@ public class CaixaUseCasesTests
             .WithMessage("*entrada*saida*");
     }
 
-    [Theory]
-    [InlineData("web")]
-    [InlineData("mobile")]
-    public async Task RegistrarMovimento_RecusaMetodoIfood_EmQualquerOrigem_SemGravar(string origem)
+    [Fact]
+    public async Task RegistrarMovimento_RecusaMetodoIfood_NaOrigemWeb_SemGravar()
     {
-        var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
-            Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
-
-        var act = () => useCase.ExecuteAsync(
-            new RegistrarMovimentoCaixaCommand(Guid.NewGuid(), "entrada", 50m, Metodo: " iFood ", Origem: origem));
+        var act = () => UcRegistrar().ExecuteAsync(
+            new RegistrarMovimentoCaixaCommand(Guid.NewGuid(), "entrada", 50m, Metodo: " iFood ", Origem: "web"));
 
         await act.Should().ThrowAsync<UseCaseValidationException>().WithMessage("*iFood*");
         await _repo.DidNotReceive().AddMovimentoAsync(Arg.Any<MovimentoCaixa>());
+    }
+
+    [Fact]
+    public async Task RegistrarMovimento_MobileComMetodoIfood_GravaComoFatoJaOcorrido_SemRejeicaoPermanente()
+    {
+        var empresaId = Guid.NewGuid();
+
+        await UcRegistrar().ExecuteAsync(new RegistrarMovimentoCaixaCommand(empresaId, "entrada", 50m,
+            Metodo: "ifood", Origem: "mobile"));
+
+        await _repo.Received(1).AddMovimentoAsync(Arg.Is<MovimentoCaixa>(m => m.Valor == 50m && m.Metodo == "ifood"));
     }
 
     [Theory]

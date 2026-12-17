@@ -274,6 +274,26 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
     }
 
     [SkippableFact]
+    public async Task Estorno_de_venda_com_ifood_e_sinal_pix_de_outro_dia_abate_so_o_que_a_venda_pos_na_gaveta()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var (produto, item) = AdicionarEstoque(db, empresaId);
+        var venda = NovaVenda(empresaId, 100m, forma: "dinheiro");
+        db.Vendas.Add(venda);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        db.Pedidos.Add(pedido);
+        var sinal = Pagamento(pedido.Id, 30m, "pix", Agora.AddDays(-1));
+        sinal.Referencia = "mp-" + Guid.NewGuid().ToString("N")[..8];
+        db.Set<PedidoPagamento>().AddRange(Pagamento(pedido.Id, 40m, "ifood"), sinal);
+        db.MovimentacoesEstoque.Add(SaidaEstornada(empresaId, venda.Id, produto, item, 100m, Agora));
+        await db.SaveChangesAsync();
+
+        (await repo.GetVendasEstornadasNoIntervaloAsync(empresaId, Ini, Fim)).Sum(e => e.Valor)
+            .Should().Be(30m, "a Venda pôs 100 - 40 (iFood) - 30 (sinal de outro dia) na gaveta; o estorno não tira mais que isso");
+    }
+
+    [SkippableFact]
     public async Task Estorno_de_venda_com_desconto_sem_ifood_abate_a_soma_das_saidas_como_antes()
     {
         var (db, repo, empresaId) = await NovoCenarioAsync();

@@ -167,15 +167,15 @@ caso('nomeDoMeio("ifood") é "iFood"', () => assert.equal(cobrancaDom.nomeDoMeio
 
 // Conferir acerto (#3862): o que foi pago no iFood volta pelo iFood, não sai da gaveta.
 const linhaRecebido = (pagamentos, totalDevolvido = 0, comOnline = false) => textoDe(marcacao(h(LinhaRecebido, { pagamentos, totalDevolvido, comOnline })))
-caso('recebido: só iFood diz que o iFood devolve e que não sai da gaveta, sem "manual R$ 0,00"', () => {
+caso('recebido: só iFood diz que a devolução, se houver, é do iFood e que não sai da gaveta, sem "manual R$ 0,00"', () => {
   const t = linhaRecebido([pgDev('ifood', false)])
   assert.match(t, /Pago no iFood: R\$\s?20,00\./)
-  assert.match(t, /O iFood devolve ao cliente; não sai da gaveta\./)
+  assert.match(t, /Se houver devolução, quem faz é o iFood; não sai da gaveta\./)
   assert.ok(!/Devolução manual/.test(t))
 })
 caso('recebido: pedido misto separa o do iFood do que a loja devolve', () => {
   const t = linhaRecebido([pgDev('ifood', false), pgDev('dinheiro', true)])
-  assert.match(t, /Recebido: R\$\s?40,00 \(R\$\s?20,00 pagos no iFood, que o iFood devolve, e R\$\s?20,00 na loja\)\./)
+  assert.match(t, /Recebido: R\$\s?40,00 \(R\$\s?20,00 pagos no iFood, cuja devolução é do iFood, e R\$\s?20,00 na loja\)\./)
   assert.match(t, /Devolução manual confirmada: R\$\s?0,00\./)
 })
 caso('recebido: estorno online sem devolução manual não escreve "manual R$ 0,00"', () => assert.ok(!/Devolução manual/.test(linhaRecebido([pgDev('pix', false)], 0, true))))

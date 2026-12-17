@@ -292,10 +292,13 @@ namespace EasyStock.Infra.Postgre.Repositories
                 })
                 .ToListAsync();
             // F1.6 (#3862): na venda do pedido pago em parte pelo iFood, o estorno da saída não tira da gaveta mais do que a
-            // venda pôs nela (ValorNoCaixa só com o iFood), somando também o que dias anteriores já abateram. Venda sem iFood
-            // segue como no master (sem teto): o abatimento dos dias já fechados não muda.
-            var ifoodDasVendas = estornos.Count == 0 ? [] : await RecebidoForaDaVendaPorVendaAsync(empresaId,
-                estornos.DistinctBy(e => e.VendaId).Select(e => new VendaDoPedido(e.VendaId, e.DataVenda, e.Forma)).ToList(), somenteIfood: true);
+            // venda pôs nela (ValorNoCaixa com tudo o que foi recebido fora da Venda, iFood e sinal de outro dia), somando também
+            // o que dias anteriores já abateram. Venda sem iFood segue como no master (sem teto): o abatimento dos dias já
+            // fechados não muda.
+            var vendasDoEstorno = estornos.DistinctBy(e => e.VendaId).Select(e => new VendaDoPedido(e.VendaId, e.DataVenda, e.Forma)).ToList();
+            var ifoodDasVendas = estornos.Count == 0 ? [] : await RecebidoForaDaVendaPorVendaAsync(empresaId, vendasDoEstorno, somenteIfood: true);
+            var comIfood = vendasDoEstorno.Where(v => ifoodDasVendas.GetValueOrDefault(v.Id) > 0m).ToList();
+            var foraDasVendasComIfood = comIfood.Count == 0 ? [] : await RecebidoForaDaVendaPorVendaAsync(empresaId, comIfood);
             var jaAbatido = await AbatidoEmDiasAnterioresAsync(empresaId, iniUtc, ifoodDasVendas);
             var abatimentos = new List<VendaEstornadaCaixa>();
             foreach (var e in estornos.OrderBy(e => e.EstornadaEm))
@@ -303,7 +306,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 var valor = e.ValorTotal == null ? 0m : e.ValorTotal.Valor;
                 if (ifoodDasVendas.GetValueOrDefault(e.VendaId) > 0m)
                 {
-                    var limite = ValorNoCaixa(e.VendaTotal?.Valor ?? 0m, ifoodDasVendas[e.VendaId]);
+                    var limite = ValorNoCaixa(e.VendaTotal?.Valor ?? 0m, foraDasVendasComIfood.GetValueOrDefault(e.VendaId));
                     var abatido = jaAbatido.GetValueOrDefault(e.VendaId);
                     valor = Math.Min(valor, Math.Max(0m, limite - abatido));
                     jaAbatido[e.VendaId] = abatido + valor;

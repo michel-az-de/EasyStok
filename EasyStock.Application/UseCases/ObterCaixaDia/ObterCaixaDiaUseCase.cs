@@ -48,7 +48,7 @@ public class ObterCaixaDiaUseCase(ICaixaSaldoCalculator calc, ICaixaRepository? 
     }
 
     /// <summary>
-    /// F1.6 (#3862): o que o iFood ainda repassa, na mesma janela do total de pagamentos de pedido. Só informa: o dinheiro
+    /// F1.6 (#3862): o que o cliente pagou no iFood (valor bruto, sem taxa nem baixa do repasse), na mesma janela do total de pagamentos de pedido. Só informa: o dinheiro
     /// do iFood não está no saldo nem na gaveta.
     /// </summary>
     private Task<decimal> AReceberIfoodAsync(CaixaSaldoBreakdown b, ObterCaixaDiaQuery q) =>

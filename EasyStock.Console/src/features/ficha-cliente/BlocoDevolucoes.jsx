@@ -26,10 +26,10 @@ const data = (valor) => new Date(valor).toLocaleString('pt-BR')
 export function LinhaRecebido({ pagamentos, totalDevolvido, comOnline }) {
   const total = pagamentos.reduce((s, p) => s + p.valor, 0)
   const ifood = pagoNoIfoodDe(pagamentos)
-  if (ifood > 0 && ifood === total) return <p className={css.corpoBloco}>Pago no iFood: {moeda(ifood)}. O iFood devolve ao cliente; não sai da gaveta.</p>
+  if (ifood > 0 && ifood === total) return <p className={css.corpoBloco}>Pago no iFood: {moeda(ifood)}. Se houver devolução, quem faz é o iFood; não sai da gaveta.</p>
   const manual = (totalDevolvido > 0 || !comOnline) && <> Devolução manual confirmada: {moeda(totalDevolvido)}.</>
   // #2079 (C11): o "manual R$ 0,00" ao lado do estorno online parecia dizer que nada foi devolvido.
-  if (ifood > 0) return <p className={css.corpoBloco}>Recebido: {moeda(total)} ({moeda(ifood)} pagos no iFood, que o iFood devolve, e {moeda(total - ifood)} na loja).{manual}</p>
+  if (ifood > 0) return <p className={css.corpoBloco}>Recebido: {moeda(total)} ({moeda(ifood)} pagos no iFood, cuja devolução é do iFood, e {moeda(total - ifood)} na loja).{manual}</p>
   return <p className={css.corpoBloco}>Recebido: {moeda(total)}.{manual}</p>
 }
 
