@@ -50,7 +50,7 @@ public interface IContaReceberRepository
     /// </summary>
     Task<bool> ExisteEventoAposMarcoAsync(Guid empresaId, Guid contaId, TipoEventoContaFinanceira tipo, string trecho,
         string marcoDescricao, CancellationToken ct = default);
-Task AddAlteracaoAsync(ContaReceberAlteracao alteracao, CancellationToken ct = default);
+    Task AddAlteracaoAsync(ContaReceberAlteracao alteracao, CancellationToken ct = default);
 
     Task<IReadOnlyList<ParcelaReceber>> ListarParcelasParaJobVencimentoAsync(
         DateTime hojeUtc, CancellationToken ct = default);
