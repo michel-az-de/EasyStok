@@ -7,7 +7,7 @@ import { Botao } from '../../componentes/Botao'
 import { CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { CampoReais } from '../../componentes/CampoReais'
 import { lerMoeda, moeda } from '../../dominio/formato'
-import { aDevolverDe, referenciaObrigatoriaNaDevolucao, resumoDasDevolucoes, textoADevolver } from '../../dominio/cobranca'
+import { aDevolverDe, referenciaObrigatoriaNaDevolucao, resumoDasDevolucoes, temEstornoOnline, textoADevolver } from '../../dominio/cobranca'
 import { algumPassaDoLimite } from '../../componentes/limiteDoCampo'
 import css from './ficha.module.css'
 import { EstornosOnline } from './EstornosOnline'
@@ -47,7 +47,7 @@ export function BlocoDevolucoes({ pedidoId, cancelado = false, aoAlterado = null
   const conferirAcerto = cancelado && dados?.pagamentos.some((p) => p.valor > 0)
   // #1966: valor recebido do pedido cancelado que ainda falta devolver (evento `devolucao_a_fazer`).
   const aDevolver = aDevolverDe(dados)
-  const comOnline = dados?.pagamentos.some((p) => !p.manual) ?? false
+  const comOnline = temEstornoOnline(dados?.pagamentos)
 
   function escolher(id) {
     setPagamentoId(id)

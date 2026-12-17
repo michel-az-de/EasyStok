@@ -531,6 +531,9 @@ export const aDevolverDe = (dados) => {
   return Number.isFinite(valor) && valor > 0 ? valor : 0
 }
 
+// Só pagamento online (Mercado Pago) tem estorno online. O do iFood também não é manual, mas quem devolve é o iFood (#3862).
+export const temEstornoOnline = (pagamentos) => pagamentos?.some((p) => !p.manual && !meioEhIfood(p.metodo)) ?? false
+
 // O caminho citado é o que a tela oferece: o estorno online só existe para pagamento online.
 export const textoADevolver = ({ comOnline }) => (comOnline
   ? 'O pedido foi cancelado com valor recebido: devolva pelo estorno online abaixo ou registre a devolução manual.'

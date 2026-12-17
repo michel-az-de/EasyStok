@@ -107,5 +107,23 @@ caso('desfazer: o último pagamento a desfazer pula o ifood', () => {
   assert.equal(pagamentoDom.ultimoPagamentoApi(pedidoApi([{ meio: 'ifood', em: 2, pagamentoId: 'i' }])), null)
 })
 
+// Devoluções (#3862): pagamento do iFood é "não manual" mas não tem estorno online; quem devolve é o iFood.
+const pgDev = (metodo, manual) => ({ id: metodo, metodo, manual, valor: 20 })
+caso('devoluções: só ifood não aponta para o estorno online', () => {
+  assert.equal(cobrancaDom.temEstornoOnline([pgDev('ifood', false)]), false)
+  assert.equal(cobrancaDom.temEstornoOnline([pgDev(' iFood ', false), pgDev('dinheiro', true)]), false)
+})
+caso('devoluções: pagamento online do Mercado Pago aponta para o estorno online', () => {
+  assert.equal(cobrancaDom.temEstornoOnline([pgDev('pix', false)]), true)
+  assert.equal(cobrancaDom.temEstornoOnline([pgDev('ifood', false), pgDev('pix', false)]), true)
+})
+caso('devoluções: só manual não aponta para o estorno online', () => assert.equal(cobrancaDom.temEstornoOnline([pgDev('dinheiro', true)]), false))
+caso('devoluções: sem dados, nada', () => assert.equal(cobrancaDom.temEstornoOnline(undefined), false))
+caso('devoluções: a ficha usa a regra e não o "não manual" cru', () => {
+  const bloco = ler('features/ficha-cliente/BlocoDevolucoes.jsx')
+  assert.match(bloco, /temEstornoOnline\(dados\?\.pagamentos\)/)
+  assert.doesNotMatch(bloco, /some\(\(p\) => !p\.manual\)/)
+})
+
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)
 if (falhas.length) process.exit(1)
