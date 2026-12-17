@@ -187,6 +187,20 @@ public class CanhotoPedidoClienteTests
     }
 
     [Fact]
+    public async Task RequisicaoCanceladaDepoisDoEnvio_AindaGravaOMarcoEAMensagem()
+    {
+        var c = new Cenario();
+        using var cts = new CancellationTokenSource();
+        c.Cloud.EnviarImagemAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(_ => { cts.Cancel(); return new EnvioWhatsAppResult("wamid.canhoto"); });
+
+        (await c.EnviarAsync(GatilhoCanhoto.Pagamento, cts.Token)).Should().BeTrue();
+
+        c.Eventos.Should().ContainSingle(e => e.Tipo == CanhotoPedidoCliente.Marco);
+        c.Mensagens.Should().ContainSingle(m => m.Autor == AutorMensagem.Sistema);
+    }
+
+    [Fact]
     public async Task EnvioIncerto_MarcaParaOOutroGatilhoNaoRepetir()
     {
         var c = new Cenario();
@@ -447,8 +461,8 @@ public class CanhotoPedidoClienteTests
             Id = Guid.NewGuid(), PedidoId = Pedido.Id, Tipo = QuitacaoPedido.Marco, OcorridoEm = Agora,
         });
 
-        public Task<bool> EnviarAsync(GatilhoCanhoto gatilho) =>
-            _servico.EnviarAsync(EmpresaId, Pedido.Id, gatilho, _comConversa ? Conversa.Id : null, CancellationToken.None);
+        public Task<bool> EnviarAsync(GatilhoCanhoto gatilho, CancellationToken ct = default) =>
+            _servico.EnviarAsync(EmpresaId, Pedido.Id, gatilho, _comConversa ? Conversa.Id : null, ct);
 
         public void NadaSaiu()
         {
