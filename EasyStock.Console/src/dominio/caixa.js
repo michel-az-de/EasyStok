@@ -389,7 +389,7 @@ export function gavetaDoDia(dia) {
   // #3862: o repasse do iFood não é caixa nenhum: não entra na gaveta nem em Pix e cartão.
   const doIfood = (meio) => normalizarMetodoCaixa(meio) === METODO_IFOOD
   for (const m of dia?.movimentos ?? []) {
-    if (m.estornadoEm || doIfood(m.meio)) continue
+    if (m.estornadoEm) continue
     const valor = sinalDoMovimento(m.tipo) * centavos(m.valor)
     if (ehDinheiro(m.meio, true)) gaveta += valor
     else fora += valor

@@ -307,6 +307,32 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
             .Should().Be(0m, "a gaveta só recebeu 30: o segundo dia não abate de novo");
     }
 
+    [SkippableFact]
+    public async Task Venda_cancelada_de_pedido_pago_em_parte_pelo_ifood_abate_so_o_que_entrou_na_gaveta()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var venda = NovaVenda(empresaId, 60m, forma: "dinheiro");
+        venda.Cancelar(Agora);
+        db.Vendas.Add(venda);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Cancelado, venda.Id);
+        db.Pedidos.Add(pedido);
+        db.Set<PedidoPagamento>().AddRange(Pagamento(pedido.Id, 40m, "ifood"), Pagamento(pedido.Id, 20m, "dinheiro"));
+        await db.SaveChangesAsync();
+
+        var entrou = (await repo.GetVendasNoIntervaloAsync(empresaId, Ini, Fim)).Sum(v => v.ValorTotal!.Valor)
+            + (await repo.GetPagamentosPedidosListaNoIntervaloAsync(empresaId, Ini, Fim)).Sum(p => p.Valor);
+        var estornos = await repo.GetVendasEstornadasNoIntervaloAsync(empresaId, Ini, Fim);
+        var total = await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim)
+            + await repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, Ini, Fim);
+
+        entrou.Should().Be(20m, "só o dinheiro da entrega entrou na gaveta");
+        estornos.Should().ContainSingle().Which.Valor.Should().Be(20m, "o cancelamento tira da gaveta só os 20 que entraram");
+        total.Should().Be(0m, "20 que entraram menos 20 que saíram; o total e a soma das linhas batem");
+        total.Should().Be(entrou - estornos.Sum(e => e.Valor));
+        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m, "pedido cancelado sai do a receber do iFood");
+    }
+
     [SkippableTheory]
     [InlineData("iFood")]
     [InlineData(" IFOOD ")]

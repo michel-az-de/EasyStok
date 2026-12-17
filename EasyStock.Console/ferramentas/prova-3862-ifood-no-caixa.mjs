@@ -34,7 +34,7 @@ caso('o método ifood se chama "iFood"', () => assert.equal(caixa.nomeDoMetodoCa
 caso('ifood não é método de lançamento manual', () => assert.ok(!caixa.METODOS_CAIXA.includes('ifood')))
 caso('ifood nunca entra na gaveta nem em Pix e cartão', () => {
   const sem = caixa.gavetaDoDia(diaBase)
-  const com = caixa.gavetaDoDia({ ...diaBase, linhasExtras: [...diaBase.linhasExtras, { valor: 80, meio: 'ifood' }], movimentos: [{ tipo: 'entrada', valor: 30, meio: 'ifood' }] })
+  const com = caixa.gavetaDoDia({ ...diaBase, linhasExtras: [...diaBase.linhasExtras, { valor: 80, meio: 'ifood' }] })
   assert.deepEqual(com, sem)
 })
 caso('linhasAReceber: só aparece quando maior que zero', () => {

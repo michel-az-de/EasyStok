@@ -61,6 +61,10 @@ public class RegistrarMovimentoCaixaUseCase(
 
         if (cmd.Valor <= 0)
             throw new UseCaseValidationException("Valor deve ser maior que zero.");
+        // F1.6 (#3862): o iFood repassa à loja e nunca passa pela gaveta. Nenhuma origem (nem o mobile, que aceita forma antiga)
+        // grava movimento "ifood": o saldo esperado somaria o que a gaveta nunca recebeu.
+        if (MetodosPagamentoCaixa.EhIfood(cmd.Metodo))
+            throw new UseCaseValidationException("O pagamento do iFood não é lançamento de caixa: o iFood repassa o valor à loja.");
         var origem = (cmd.Origem ?? "web").Trim().ToLowerInvariant();
         // O mobile envia fato já gravado no aparelho: arredonda em vez de recusar, para a mutação não virar rejeição permanente.
         if (origem == "mobile") cmd = cmd with { Valor = decimal.Round(cmd.Valor, 2, MidpointRounding.AwayFromZero) };

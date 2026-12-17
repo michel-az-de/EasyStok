@@ -1,4 +1,4 @@
-﻿using EasyStock.Application.Common;
+using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Domain.Entities.Mobile;
@@ -242,8 +242,8 @@ namespace EasyStock.Infra.Postgre.Repositories
             return bruto - estornado;
         }
 
-        // Teto por venda com iFood: o que as saídas estornadas ANTES da janela já abateram (cada uma limitada, então o
-        // acumulado é no máximo o limite). Só consulta as vendas que têm iFood.
+        // Teto por venda com iFood: o que as saídas estornadas ANTES da janela já abateram. Pode passar do limite; o laço
+        // de AbatimentosDoCaixaAsync já trava com Math.Max(0, limite - abatido). Só consulta as vendas que têm iFood.
         private async Task<Dictionary<Guid, decimal>> AbatidoEmDiasAnterioresAsync(
             Guid empresaId, DateTime iniUtc, Dictionary<Guid, decimal> ifoodDasVendas)
         {
@@ -256,10 +256,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                             && !db.Vendas.Any(v => v.Id == m.VendaId && v.CanceladaEm != null && m.EstornadaEm >= v.CanceladaEm))
                 .Select(m => new { VendaId = m.VendaId!.Value, m.ValorTotal })
                 .ToListAsync();
-            var totais = await db.Vendas.AsNoTracking().Where(v => v.EmpresaId == empresaId && ids.Contains(v.Id))
-                .Select(v => new { v.Id, v.ValorTotal }).ToDictionaryAsync(v => v.Id, v => v.ValorTotal == null ? 0m : v.ValorTotal.Valor);
-            return anteriores.GroupBy(m => m.VendaId).ToDictionary(g => g.Key, g =>
-                Math.Min(g.Sum(m => m.ValorTotal == null ? 0m : m.ValorTotal.Valor), ValorNoCaixa(totais.GetValueOrDefault(g.Key), ifoodDasVendas[g.Key])));
+            return anteriores.GroupBy(m => m.VendaId).ToDictionary(g => g.Key, g => g.Sum(m => m.ValorTotal == null ? 0m : m.ValorTotal.Valor));
         }
 
         // Estorno de saida devolve o dinheiro no dia do estorno (fluxo de caixa): abate das vendas

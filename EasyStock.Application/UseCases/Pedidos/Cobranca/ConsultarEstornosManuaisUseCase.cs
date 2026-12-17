@@ -39,17 +39,13 @@ public sealed class ConsultarEstornosManuaisUseCase(IPedidoRepository pedidos, I
         var disponivel = saldos is not null
             ? (await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel
             : Math.Max(0m, pedido.TotalPago - estornos.Sum(e => e.Valor));
-        return Math.Max(0m, disponivel - RecebidoPeloIfood(pedido));
+        return Math.Max(0m, disponivel - pedido.RecebidoPeloIfood);
     }
 
     internal static bool EhManual(PedidoPagamento pagamento, IReadOnlyList<CobrancaPedido> cobrancas) =>
         !string.Equals(pagamento.RegistradoPorNome, "Mercado Pago", StringComparison.OrdinalIgnoreCase)
         && !MetodosPagamentoCaixa.EhIfood(pagamento.Metodo)
         && !TemCobrancaOnline(pagamento, cobrancas);
-
-    /// <summary>F1.6 (#3862): o que o iFood recebeu do cliente. Quem devolve é o iFood, nunca a loja.</summary>
-    internal static decimal RecebidoPeloIfood(Domain.Entities.Pedido pedido) =>
-        pedido.Pagamentos.Where(p => MetodosPagamentoCaixa.EhIfood(p.Metodo)).Sum(p => p.Valor);
 
     /// <summary>O pagamento confirmou uma cobrança online: só o estorno o devolve.</summary>
     internal static bool TemCobrancaOnline(PedidoPagamento pagamento, IReadOnlyList<CobrancaPedido> cobrancas) =>
