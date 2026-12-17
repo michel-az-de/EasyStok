@@ -10,10 +10,13 @@ using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Ports.Output.Storage;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Avisos;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Application.UseCases.Atendimento.Programadas;
 using EasyStock.Application.UseCases.Atendimento.Reenvio;
+using EasyStock.Application.UseCases.Atendimento.Webhook;
+using EasyStock.Application.UseCases.FeatureFlags;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
@@ -659,4 +662,141 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
 
         travada.Should().BeFalse("o reenvio trava a mensagem por desenho (#1786), nunca a conversa durante o envio");
     }
+
+    // ---------- Modelo de retomada do reenvio (fora da janela, sem conversa aberta) ----------
+
+    private ReenviarMensagemUseCase ReenviarComModeloDeRetomada(EasyStockDbContext db, ICanalMensageria canal, Guid empresa)
+    {
+        var configuracao = ConfiguracaoAtendimento.CriarPadrao(empresa);
+        configuracao.DefinirModeloRetomada("retomar", "pt_BR");
+        var configuracoes = Substitute.For<IConfiguracaoAtendimentoRepository>();
+        configuracoes.GetOrDefaultAsync(empresa).Returns(configuracao);
+        var canais = new ResolvedorCanal([canal]);
+        return new ReenviarMensagemUseCase(new ConversaRepository(db), configuracoes, canais,
+            new ReservaSmsAtendimento(canais, ReservaSmsOpcoes.Desligada, NullLogger<ReservaSmsAtendimento>.Instance),
+            db, TimeProvider.System, Substitute.For<ICatalogoModelosAtendimento>());
+    }
+
+    private async Task EsperaOClienteAsync(Cenario c, Guid mensagemId, string porque)
+    {
+        await using var db = Contexto(c.Empresa);
+        var linha = await db.AtendimentoMensagens.AsNoTracking().SingleAsync(m => m.Id == mensagemId);
+        linha.AguardaClienteDesde.Should().NotBeNull(porque);
+    }
+
+    private async Task<int> LinhasComExternoIdAsync(Cenario c, string wamid)
+    {
+        await using var db = Contexto(c.Empresa);
+        return await db.AtendimentoMensagens.AsNoTracking().CountAsync(m => m.EmpresaId == c.Empresa && m.ExternoId == wamid);
+    }
+
+    [SkippableFact]
+    public async Task ReenvioForaDaJanela_EcoDoModeloAntesDaGravacao_MensagemEsperaOClienteEOModeloNaoSaiDeNovo()
+    {
+        var c = await SemearAsync(ultimaEntrada: DateTime.UtcNow.AddDays(-2));
+        var falhou = await FalhadaAsync(c);
+        var wamids = new List<string>();
+        await using var db = Contexto(c.Empresa);
+
+        await ReenviarComModeloDeRetomada(db, CanalComEco(c, wamids), c.Empresa).ExecuteAsync(c.Empresa, c.ConversaId, falhou.Id);
+
+        await EsperaOClienteAsync(c, falhou.Id, "o modelo saiu: sem isso o job manda o modelo de novo ao cliente");
+        (await LinhasComExternoIdAsync(c, wamids.Single())).Should().Be(1);
+    }
+
+    /// <summary>O webhook do eco sem conversa aberta: trava o contato, abre a conversa nova com o eco e segura o commit.</summary>
+    private async Task<(Func<Task> Liberar, string Wamid)> WebhookAbrindoConversaNovaAsync(Cenario c)
+    {
+        var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
+        var webhook = Contexto(c.Empresa);
+        var tx = await webhook.Database.BeginTransactionAsync();
+        await new ConversaRepository(webhook).TravarContatoAsync(c.Empresa, Contato);
+        var nova = Conversa.Abrir(c.Empresa, Contato, DateTime.UtcNow, "Maria", c.ClienteId);
+        webhook.AtendimentoConversas.Add(nova);
+        webhook.AtendimentoMensagens.Add(Mensagem.Saida(c.Empresa, nova.Id, AutorMensagem.Dona, DateTime.UtcNow,
+            TipoConteudoMensagem.Texto, "Seu bolo saiu", wamid));
+        await webhook.SaveChangesAsync();
+        return (async () => { await tx.CommitAsync(); await tx.DisposeAsync(); await webhook.DisposeAsync(); }, wamid);
+    }
+
+    [SkippableFact]
+    public async Task Reenvio_ConversaDeDestinoEncerradaEWebhookAbrindoConversaNova_AUniaoEsperaOContato()
+    {
+        var c = await SemearAsync(encerrada: true);
+        var falhou = await FalhadaAsync(c);
+        var (liberar, wamid) = await WebhookAbrindoConversaNovaAsync(c);
+        await using var db = Contexto(c.Empresa);
+
+        var resultado = await AguardarTravaELiberarAsync(
+            Reenviar(db, CanalQueDevolve(wamid)).ExecuteAsync(c.Empresa, c.ConversaId, falhou.Id), liberar);
+
+        resultado.Status.Should().NotBe(StatusMensagem.Falhou, "o eco ainda sem commit não derruba o reenvio no índice único");
+        (await LinhasComExternoIdAsync(c, wamid)).Should().Be(1);
+    }
+
+    [SkippableFact]
+    public async Task ReenvioForaDaJanela_ConversaEncerradaEWebhookAbrindoConversaNova_AGravacaoEsperaOContatoEUneNoEco()
+    {
+        var c = await SemearAsync(ultimaEntrada: DateTime.UtcNow.AddDays(-2), encerrada: true);
+        var falhou = await FalhadaAsync(c);
+        var (liberar, wamid) = await WebhookAbrindoConversaNovaAsync(c);
+        await using var db = Contexto(c.Empresa);
+
+        await AguardarTravaELiberarAsync(
+            ReenviarComModeloDeRetomada(db, CanalQueDevolve(wamid), c.Empresa).ExecuteAsync(c.Empresa, c.ConversaId, falhou.Id), liberar);
+
+        await EsperaOClienteAsync(c, falhou.Id, "o eco ainda sem commit não derruba o reenvio no índice único");
+        (await LinhasComExternoIdAsync(c, wamid)).Should().Be(1);
+    }
+
+    [SkippableFact]
+    public async Task EcoDoCelular_SemConversaAberta_EsperaATravaDoContatoDoEnvioDoSistema()
+    {
+        var c = await SemearAsync(encerrada: true);
+        var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
+        var sistema = Contexto(c.Empresa);
+        var tx = await sistema.Database.BeginTransactionAsync();
+        await new ConversaRepository(sistema).TravarContatoAsync(c.Empresa, Contato);
+        Func<Task> liberar = async () => { await tx.CommitAsync(); await tx.DisposeAsync(); await sistema.DisposeAsync(); };
+        await using var db = Contexto(c.Empresa);
+
+        var processado = await AguardarTravaELiberarAsync(WebhookDoEco(db, c.Empresa).ExecuteAsync(PayloadEco(wamid)), liberar);
+
+        processado.Should().BeTrue();
+        (await LinhasComExternoIdAsync(c, wamid)).Should().Be(1);
+    }
+
+    private static ProcessarEventoWhatsAppUseCase WebhookDoEco(EasyStockDbContext db, Guid empresaId)
+    {
+        var empresa = Empresa.Criar("Casa da Baba Eco", "11111111000191");
+        empresa.Id = empresaId;
+        var empresas = Substitute.For<IEmpresaRepository>();
+        empresas.GetByWhatsAppPhoneNumberIdAsync(PhoneNumberId, Arg.Any<CancellationToken>()).Returns(empresa);
+        var flags = Substitute.For<ITenantFeatureFlagRepository>();
+        flags.ListarAtivasAsync(empresaId, Arg.Any<CancellationToken>()).Returns(new[] { FeatureCatalogo.ModuloAtendimento });
+        var conversas = new ConversaRepository(db);
+        var canal = Substitute.For<ICanalMensageria>();
+        canal.Canal.Returns(CanalConversa.WhatsApp);
+        return new ProcessarEventoWhatsAppUseCase(
+            empresas, flags, Substitute.For<IConfiguracaoAtendimentoRepository>(), conversas,
+            new WebhookRecebidoRepository(db), Substitute.For<IQueueService>(),
+            Substitute.For<IOperacaoEventPublisher>(), Substitute.For<ITenantContextAccessor>(), db,
+            new IdentificarClientePorTelefoneUseCase(new ClienteRepository(db),
+                Substitute.For<IClienteStorefrontRepository>(), Substitute.For<IVinculoClienteConversaRepository>(),
+                NullLogger<IdentificarClientePorTelefoneUseCase>.Instance),
+            new OptOutPorPalavra(Substitute.For<IConsentimentoContatoRepository>(), conversas, new ResolvedorCanal([canal]),
+                db, NullLogger<OptOutPorPalavra>.Instance),
+            Substitute.For<IEscaladorConversa>(), TimeProvider.System, NullLogger<ProcessarEventoWhatsAppUseCase>.Instance);
+    }
+
+    private const string PhoneNumberId = "pn-eco-envios";
+
+    private static string PayloadEco(string wamid) => """
+        {"entry":[{"changes":[{"field":"smb_message_echoes","value":{
+            "messaging_product":"whatsapp",
+            "metadata":{"display_phone_number":"551192703281","phone_number_id":"__PHONE__"},
+            "message_echoes":[{"from":"551192703281","to":"__WAID__","id":"__WAMID__","timestamp":"1700000100","type":"text","text":{"body":"[modelo]"}}]
+        }}]}]}
+        """
+        .Replace("__PHONE__", PhoneNumberId).Replace("__WAID__", Contato).Replace("__WAMID__", wamid);
 }

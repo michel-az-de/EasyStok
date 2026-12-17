@@ -47,12 +47,14 @@ public static class SaidaComEcoDoCelular
     /// antes, a linha dele sai e a da saída leva o status de entrega, para o índice único <c>(EmpresaId, ExternoId)</c> aceitar o id.
     /// Chamar sob a transação, depois do envio, com o id já posto na saída. <paramref name="conversaDoEcoId"/> é a conversa onde o
     /// webhook grava o eco (a aberta do contato, que no reenvio pode não ser a da mensagem): é ela que se trava, para o webhook e
-    /// esta união se serializarem. A trava da mensagem vem antes, por desenho (#1786): nestes dois caminhos a ordem é mensagem,
-    /// conversa, e nenhum outro trava a conversa e depois a mesma mensagem.
+    /// esta união se serializarem. O contato também se trava, antes da conversa: sem conversa aberta, o webhook abre uma nova para o eco sob a trava do
+    /// contato. A trava da mensagem vem antes, por desenho (#1786): nestes dois caminhos a ordem é mensagem, contato, conversa.
     /// </summary>
-    public static async Task UnirComEcoAsync(this IConversaRepository conversas, Mensagem saida, Guid conversaDoEcoId, CancellationToken ct)
+    public static async Task UnirComEcoAsync(
+        this IConversaRepository conversas, Mensagem saida, string contato, Guid conversaDoEcoId, CancellationToken ct)
     {
         if (saida.ExternoId is not { } externoId) return;
+        await conversas.TravarContatoAsync(saida.EmpresaId, contato, ct);
         await conversas.ObterPorIdComLockAsync(saida.EmpresaId, conversaDoEcoId, ct);
         if (await conversas.ObterMensagemPorExternoIdAsync(saida.EmpresaId, externoId, ct) is { } eco && eco.Id != saida.Id)
         {
