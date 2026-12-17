@@ -19,6 +19,11 @@ public static class ContaReceberDoPedido
     /// <summary>#3783: motivo da conta encerrada porque o pedido foi cancelado; esta nao reabre.</summary>
     public const string MotivoPedidoCancelado = "Pedido cancelado.";
 
+    /// <summary>#3881: marco gravado quando o excedente foi devolvido (so por movimentacao de dinheiro); o aviso seguinte e de excedente novo.</summary>
+    public const string ExcedenteDevolvido = "Excedente devolvido: a conta voltou ao que o pedido deve.";
+
+    private const string TrechoAvisoAMais = "a mais, somando a conta e o pedido";
+
     private const string DescricaoEncerrada = "Conta encerrada no valor já recebido: o pedido não deve mais.";
 
     public static async Task<bool> AjustarAoSaldoAsync(IContaReceberRepository? contas, SaldoFinanceiroPedido? saldos, Pedido pedido,
@@ -41,11 +46,16 @@ public static class ContaReceberDoPedido
         if (!mudou)
         {
             // A conta ja estava paga e o pedido recebeu de novo: nada a ajustar, mas alguem precisa saber.
-            // #3834: o aviso ja gravado com este texto (e este valor) nao se repete a cada operacao do pedido.
-            // O aviso tambem pode ter sido gravado junto do encerramento da conta (texto combinado): conta como ja avisado.
-            if (cancelado || aMais <= 0m
-                || await contas.ExisteEventoAsync(conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.ParcelaAjustada, avisoAMais, ct)
-                || await contas.ExisteEventoAsync(conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.ParcelaAjustada, DescricaoEncerrada + " " + avisoAMais, ct)) return false;
+            // #3834: o aviso do excedente corrente (texto simples ou combinado ao encerramento) nao se repete. #3881: a devolucao
+            // que zera o excedente grava o marco ExcedenteDevolvido; so avisos depois dele contam, e um excedente novo avisa de novo.
+            if (cancelado) return false;
+            if (aMais <= 0m)
+            {
+                if (!await contas.ExisteEventoAposMarcoAsync(conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.ParcelaAjustada, TrechoAvisoAMais, ExcedenteDevolvido, ct)) return false;
+                await contas.AddEventoAsync(Evento(conta, TipoEventoContaFinanceira.ParcelaAjustada, ExcedenteDevolvido, userId), ct);
+                return true;
+            }
+            if (await contas.ExisteEventoAposMarcoAsync(conta.EmpresaId, conta.Id, TipoEventoContaFinanceira.ParcelaAjustada, avisoAMais, ExcedenteDevolvido, ct)) return false;
             await contas.AddEventoAsync(Evento(conta, TipoEventoContaFinanceira.ParcelaAjustada, avisoAMais, userId), ct);
             return true;
         }

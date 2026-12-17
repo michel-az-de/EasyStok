@@ -86,25 +86,41 @@ public sealed class ContaReceberRepositoryAgregadoTests(PostgreSqlDatabaseFixtur
     }
 
     [SkippableFact]
-    public async Task ExisteEvento_acha_so_o_do_mesmo_tipo_texto_conta_e_empresa()
+    public async Task ExisteEventoAposMarco_acha_so_o_aviso_posterior_ao_ultimo_marco_do_mesmo_tipo_conta_e_empresa()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         var (empresaId, contaId, _) = await SemearAsync(fixture);
-        await using (var db = fixture.CreateDbContext())
+        const string aviso = "Entraram R$ 40,00 a mais, somando a conta e o pedido: confira.";
+        const string marco = "Excedente devolvido.";
+        async Task Gravar(TipoEventoContaFinanceira tipo, string texto)
         {
+            await using var db = fixture.CreateDbContext();
             db.SetMobileTenantContext(empresaId);
             await new Infra.Postgre.Repositories.ContaReceberRepository(db).AddEventoAsync(
-                ContaFinanceiraEvento.ParaContaReceber(empresaId, contaId, TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 40,00 a mais."));
+                ContaFinanceiraEvento.ParaContaReceber(empresaId, contaId, tipo, texto));
             await db.SaveChangesAsync();
+            await Task.Delay(20);
+        }
+        async Task<bool> Existe(string trecho, Guid? empresa = null, Guid? conta = null, TipoEventoContaFinanceira tipo = TipoEventoContaFinanceira.ParcelaAjustada)
+        {
+            await using var leitura = fixture.CreateDbContext();
+            leitura.SetMobileTenantContext(empresa ?? empresaId);
+            return await new Infra.Postgre.Repositories.ContaReceberRepository(leitura)
+                .ExisteEventoAposMarcoAsync(empresa ?? empresaId, conta ?? contaId, tipo, trecho, marco);
         }
 
-        await using var leitura = fixture.CreateDbContext();
-        leitura.SetMobileTenantContext(empresaId);
-        var repo = new Infra.Postgre.Repositories.ContaReceberRepository(leitura);
-        (await repo.ExisteEventoAsync(empresaId, contaId, TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 40,00 a mais.")).Should().BeTrue();
-        (await repo.ExisteEventoAsync(empresaId, contaId, TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 50,00 a mais.")).Should().BeFalse();
-        (await repo.ExisteEventoAsync(empresaId, contaId, TipoEventoContaFinanceira.Reaberta, "Entraram R$ 40,00 a mais.")).Should().BeFalse();
-        (await repo.ExisteEventoAsync(empresaId, Guid.NewGuid(), TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 40,00 a mais.")).Should().BeFalse();
-        (await repo.ExisteEventoAsync(Guid.NewGuid(), contaId, TipoEventoContaFinanceira.ParcelaAjustada, "Entraram R$ 40,00 a mais.")).Should().BeFalse();
+        (await Existe(aviso)).Should().BeFalse();
+        await Gravar(TipoEventoContaFinanceira.ParcelaAjustada, aviso);
+        (await Existe(aviso)).Should().BeTrue();
+        (await Existe("R$ 50,00")).Should().BeFalse();
+        (await Existe(aviso, tipo: TipoEventoContaFinanceira.Reaberta)).Should().BeFalse();
+        (await Existe(aviso, conta: Guid.NewGuid())).Should().BeFalse();
+        (await Existe(aviso, empresa: Guid.NewGuid())).Should().BeFalse();
+
+        await Gravar(TipoEventoContaFinanceira.ParcelaAjustada, marco);
+        (await Existe(aviso)).Should().BeFalse();
+        await Gravar(TipoEventoContaFinanceira.Reaberta, marco); // marco de outro tipo nao conta nem apaga
+        await Gravar(TipoEventoContaFinanceira.ParcelaAjustada, "Conta encerrada. " + aviso);
+        (await Existe(aviso)).Should().BeTrue();
     }
 }
