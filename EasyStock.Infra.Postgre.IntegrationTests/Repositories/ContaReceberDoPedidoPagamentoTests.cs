@@ -32,6 +32,7 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
         public Task<int> CommitAsync() => db.SaveChangesAsync();
         public void DescartarAlteracoesPendentes() => db.ChangeTracker.Clear();
         public bool EhViolacaoDeUnicidade(Exception ex) => false;
+        public bool EhConflitoDeConcorrencia(Exception ex) => false;
         public Task<IDbTransactionScope> BeginTransactionAsync(CancellationToken ct = default) => throw new NotSupportedException();
         public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken ct = default) => action(ct);
         public Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct = default) => action(ct);

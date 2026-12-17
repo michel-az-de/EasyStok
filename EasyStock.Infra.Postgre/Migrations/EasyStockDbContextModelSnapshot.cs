@@ -11472,6 +11472,12 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("provedor");
 
+                    b.Property<uint>("Revisao")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<int>("Saude")
                         .HasColumnType("integer")
                         .HasColumnName("saude");

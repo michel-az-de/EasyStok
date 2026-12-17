@@ -6,6 +6,7 @@ using EasyStock.Application.UseCases.Integracoes;
 using EasyStock.Domain.Integration;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 
 namespace EasyStock.Api.UnitTests.Controllers;
@@ -48,5 +49,52 @@ public class ConexoesIfoodControllerTests
 
         r.Should().BeOfType<ConflictObjectResult>();
         Codigo(r).Should().Be("CONEXAO_ALTERADA");
+    }
+
+    private void ConflitoDeXmin(ConexaoIntegracao lida, ConexaoIntegracao relida)
+    {
+        var conflito = new DbUpdateConcurrencyException("conflito");
+        var chamadas = 0;
+        _uow.CommitAsync().Returns<int>(_ => ++chamadas == 1 ? throw conflito : 1);
+        _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(lida, relida);
+    }
+
+    [Fact]
+    public async Task Put_que_perde_a_corrida_responde_409_com_o_codigo_conexao_alterada()
+    {
+        var lida = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, DateTime.UtcNow);
+        var relida = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, DateTime.UtcNow);
+        relida.Desconectar(false, DateTime.UtcNow);
+        ConflitoDeXmin(lida, relida);
+
+        var r = await Controller().Conectar(new ConectarIfoodBody(Outro), default);
+
+        r.Should().BeOfType<ConflictObjectResult>();
+        Codigo(r).Should().Be("CONEXAO_ALTERADA");
+    }
+
+    [Fact]
+    public async Task Delete_que_perde_a_corrida_responde_409_com_o_codigo_conexao_alterada()
+    {
+        var lida = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, DateTime.UtcNow);
+        var relida = ConexaoIntegracao.Criar(_empresa, "ifood", Outro, DateTime.UtcNow);
+        ConflitoDeXmin(lida, relida);
+
+        var r = await Controller().Desconectar(default);
+
+        r.Should().BeOfType<ConflictObjectResult>();
+        Codigo(r).Should().Be("CONEXAO_ALTERADA");
+    }
+
+    [Fact]
+    public async Task Delete_sem_conexao_responde_404_com_o_codigo_conexao_nao_encontrada()
+    {
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns((ConexaoIntegracao?)null);
+
+        var r = await Controller().Desconectar(default);
+
+        r.Should().BeOfType<NotFoundObjectResult>();
+        ((ApiErrorResponse)((NotFoundObjectResult)r).Value!).Error.Code.Should().Be("CONEXAO_NAO_ENCONTRADA");
     }
 }

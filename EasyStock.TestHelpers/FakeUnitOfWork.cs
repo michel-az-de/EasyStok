@@ -33,6 +33,11 @@ public sealed class FakeUnitOfWork : IUnitOfWork
 
     public bool EhViolacaoDeUnicidade(Exception ex) => EhViolacaoDeUnicidadePredicado(ex);
 
+    /// <summary>Quem testa o conflito de concorrência decide: por padrão nenhuma falha é conflito.</summary>
+    public Func<Exception, bool> EhConflitoDeConcorrenciaPredicado { get; set; } = _ => false;
+
+    public bool EhConflitoDeConcorrencia(Exception ex) => EhConflitoDeConcorrenciaPredicado(ex);
+
     public Task<IDbTransactionScope> BeginTransactionAsync(CancellationToken ct = default)
         => Task.FromResult<IDbTransactionScope>(new FakeTransactionScope());
 

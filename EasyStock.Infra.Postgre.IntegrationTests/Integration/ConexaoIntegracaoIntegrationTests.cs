@@ -1,3 +1,7 @@
+using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.UseCases.Common;
+using EasyStock.Application.UseCases.Integracoes;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Integration;
 using EasyStock.Domain.Sales;
@@ -5,6 +9,7 @@ using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using NSubstitute;
 using Npgsql;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Integration;
@@ -36,6 +41,20 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
     {
         await new ConexaoIntegracaoRepository(db).AdicionarAsync(ConexaoIntegracao.Criar(empresa, "ifood", merchant, Agora));
         await db.SaveChangesAsync();
+    }
+
+    private static EasyStockDbContext ContextoSemBanco() =>
+        new(new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql("Host=localhost;Database=nunca_conecta").Options);
+
+    [Fact]
+    public void Classificador_so_aceita_conflito_de_concorrencia_mesmo_aninhado()
+    {
+        using var db = ContextoSemBanco();
+
+        db.EhConflitoDeConcorrencia(new DbUpdateConcurrencyException("xmin")).Should().BeTrue();
+        db.EhConflitoDeConcorrencia(new InvalidOperationException("envolve", new DbUpdateConcurrencyException("xmin"))).Should().BeTrue();
+        db.EhConflitoDeConcorrencia(new DbUpdateException("fk ou not null")).Should().BeFalse();
+        db.EhConflitoDeConcorrencia(new InvalidOperationException("outro", new DbUpdateException("fk"))).Should().BeFalse();
     }
 
     [SkippableFact]
@@ -123,5 +142,195 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
 
         deB.Should().Be(0);
         deA.Should().Be(1);
+    }
+
+    // ---- Corrida de PUT e DELETE na mesma linha (#3876), em Postgres real ----
+
+    private sealed class RelogioFixo : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(Agora);
+    }
+
+    /// <summary>Delega ao repositório real; na primeira leitura, depois que ela voltou, roda a operação rival inteira.</summary>
+    private sealed class RepositorioComRival(IConexaoIntegracaoRepository real, Func<Task> rival) : IConexaoIntegracaoRepository
+    {
+        private bool _jaLeu;
+
+        public async Task<ConexaoIntegracao?> ObterAsync(Guid empresaId, string provedor, CancellationToken ct = default)
+        {
+            var lida = await real.ObterAsync(empresaId, provedor, ct);
+            if (!_jaLeu)
+            {
+                _jaLeu = true;
+                await rival();
+            }
+            return lida;
+        }
+
+        public Task AdicionarAsync(ConexaoIntegracao conexao, CancellationToken ct = default) => real.AdicionarAsync(conexao, ct);
+
+        public Task<bool> ExistePedidoAbertoDoCanalAsync(Guid empresaId, string canal, CancellationToken ct = default) =>
+            real.ExistePedidoAbertoDoCanalAsync(empresaId, canal, ct);
+    }
+
+    /// <summary>Um "pedido HTTP": DbContext próprio, repositórios reais, casos de uso reais. <paramref name="rival"/> só na primeira leitura.</summary>
+    private sealed class Requisicao(EasyStockDbContext db, Guid usuarioId, Func<Task>? rival = null) : IAsyncDisposable
+    {
+        private IConexaoIntegracaoRepository Conexoes => rival is null
+            ? new ConexaoIntegracaoRepository(db)
+            : new RepositorioComRival(new ConexaoIntegracaoRepository(db), rival);
+
+        private ICurrentUserAccessor Usuario
+        {
+            get
+            {
+                var u = Substitute.For<ICurrentUserAccessor>();
+                u.UsuarioId.Returns(usuarioId);
+                return u;
+            }
+        }
+
+        public Task<ModoConexaoIntegracao> ConectarAsync(Guid empresa, string merchant) =>
+            new ConectarConexaoIntegracaoUseCase(Conexoes, new AuditLogRepository(db), Usuario, db, new RelogioFixo())
+                .ExecuteAsync(new ConectarConexaoIntegracaoCommand(empresa, "ifood", merchant));
+
+        public Task<ModoConexaoIntegracao> DesconectarAsync(Guid empresa) =>
+            new DesconectarConexaoIntegracaoUseCase(Conexoes, new AuditLogRepository(db), Usuario, db, new RelogioFixo())
+                .ExecuteAsync(new DesconectarConexaoIntegracaoCommand(empresa, "ifood"));
+
+        public ValueTask DisposeAsync() => db.DisposeAsync();
+    }
+
+    private sealed record Cena(Guid Empresa, Guid Usuario, string X, string Y);
+
+    private async Task<Cena> CenaConectadaAsync()
+    {
+        var cena = new Cena(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"));
+        await using (var db = await ContextoAsync(fixture, cena.Empresa))
+        {
+            var usuario = Usuario.Criar("Ana", $"ana-{Guid.NewGuid():N}@exemplo.test", "hash");
+            usuario.Id = cena.Usuario;
+            db.Usuarios.Add(usuario);
+            await db.SaveChangesAsync();
+        }
+        await using var inicial = new Requisicao(await ContextoAsync(fixture, cena.Empresa), cena.Usuario);
+        (await inicial.ConectarAsync(cena.Empresa, cena.X)).Should().Be(ModoConexaoIntegracao.Producao);
+        return cena;
+    }
+
+    /// <summary>Contexto de uma requisição: bypass ou, sob RLS, o login sem bypass com o tenant da sessão.</summary>
+    private async Task<EasyStockDbContext> ContextoDaRequisicaoAsync(Guid empresa, bool sobRls)
+    {
+        if (!sobRls) return await ContextoAsync(fixture, empresa);
+        var db = fixture.CreateRlsClientDbContext();
+        db.SetMobileTenantContext(empresa);
+        await db.Database.OpenConnectionAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT set_config('app.empresa_id', {empresa.ToString()}, false)");
+        return db;
+    }
+
+    private async Task<(ModoConexaoIntegracao Modo, string Identificador)> EstadoFinalAsync(Guid empresa)
+    {
+        await using var db = fixture.CreateDbContext();
+        var c = await db.ConexoesIntegracao.IgnoreQueryFilters().SingleAsync(x => x.EmpresaId == empresa);
+        return (c.Modo, c.IdentificadorExterno);
+    }
+
+    private async Task<List<(string Acao, string Detalhes)>> AuditoriasAsync(Guid empresa)
+    {
+        await using var db = fixture.CreateDbContext();
+        var linhas = await db.AuditLogs.IgnoreQueryFilters().Where(a => a.EmpresaId == empresa)
+            .OrderBy(a => a.DataHora).Select(a => new { a.Acao, a.Detalhes }).ToListAsync();
+        return linhas.Select(l => (l.Acao, l.Detalhes ?? "")).ToList();
+    }
+
+    private static (string, string) Conectada(string merchant) => ("integracao.conectada", $"provedor=ifood;identificador={merchant}");
+
+    private static (string, string) ConectadaTrocando(string de, string para) =>
+        ("integracao.conectada", $"provedor=ifood;identificador_anterior={de};identificador={para}");
+
+    private static (string, string) Desconectada(string merchant) =>
+        ("integracao.desconectada", $"provedor=ifood;identificador={merchant};modo=desconectado");
+
+    private async Task DeleteLeEPutTrocaAntesDeGravarAsync(bool sobRls)
+    {
+        var c = await CenaConectadaAsync();
+        await using var put = new Requisicao(await ContextoDaRequisicaoAsync(c.Empresa, sobRls), c.Usuario);
+        await using var del = new Requisicao(await ContextoDaRequisicaoAsync(c.Empresa, sobRls), c.Usuario,
+            rival: async () => (await put.ConectarAsync(c.Empresa, c.Y)).Should().Be(ModoConexaoIntegracao.Producao));
+
+        var act = () => del.DesconectarAsync(c.Empresa);
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be("CONEXAO_ALTERADA");
+        (await EstadoFinalAsync(c.Empresa)).Should().Be((ModoConexaoIntegracao.Producao, c.Y));
+        (await AuditoriasAsync(c.Empresa)).Should().Equal(Conectada(c.X), ConectadaTrocando(c.X, c.Y));
+    }
+
+    [SkippableFact]
+    public async Task S1_delete_le_put_troca_e_grava_delete_grava_responde_alterada_e_a_auditoria_confere()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        await DeleteLeEPutTrocaAntesDeGravarAsync(sobRls: false);
+    }
+
+    [SkippableFact]
+    public async Task S1_sob_login_sem_bypass_o_update_com_xmin_passa_pela_policy()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        await DeleteLeEPutTrocaAntesDeGravarAsync(sobRls: true);
+    }
+
+    [SkippableFact]
+    public async Task S2_put_le_delete_grava_put_grava_responde_alterada_e_a_auditoria_confere()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var c = await CenaConectadaAsync();
+        await using var del = new Requisicao(await ContextoAsync(fixture, c.Empresa), c.Usuario);
+        await using var put = new Requisicao(await ContextoAsync(fixture, c.Empresa), c.Usuario,
+            rival: async () => (await del.DesconectarAsync(c.Empresa)).Should().Be(ModoConexaoIntegracao.Desconectado));
+
+        var act = () => put.ConectarAsync(c.Empresa, c.Y);
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be("CONEXAO_ALTERADA");
+        (await EstadoFinalAsync(c.Empresa)).Should().Be((ModoConexaoIntegracao.Desconectado, c.X));
+        (await AuditoriasAsync(c.Empresa)).Should().Equal(Conectada(c.X), Desconectada(c.X));
+    }
+
+    [SkippableFact]
+    public async Task S3_delete_duplo_responde_sucesso_nos_dois_e_audita_uma_vez()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var c = await CenaConectadaAsync();
+        await using var segundo = new Requisicao(await ContextoAsync(fixture, c.Empresa), c.Usuario);
+        ModoConexaoIntegracao? doRival = null;
+        await using var primeiro = new Requisicao(await ContextoAsync(fixture, c.Empresa), c.Usuario,
+            rival: async () => doRival = await segundo.DesconectarAsync(c.Empresa));
+
+        var doPrimeiro = await primeiro.DesconectarAsync(c.Empresa);
+
+        doRival.Should().Be(ModoConexaoIntegracao.Desconectado);
+        doPrimeiro.Should().Be(ModoConexaoIntegracao.Desconectado);
+        (await EstadoFinalAsync(c.Empresa)).Should().Be((ModoConexaoIntegracao.Desconectado, c.X));
+        (await AuditoriasAsync(c.Empresa)).Should().Equal(Conectada(c.X), Desconectada(c.X));
+    }
+
+    [SkippableFact]
+    public async Task S4_put_duplo_do_mesmo_merchant_com_a_loja_desconectada_responde_sucesso_e_audita_uma_vez()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var c = await CenaConectadaAsync();
+        await using (var desliga = new Requisicao(await ContextoAsync(fixture, c.Empresa), c.Usuario))
+            (await desliga.DesconectarAsync(c.Empresa)).Should().Be(ModoConexaoIntegracao.Desconectado);
+        await using var segundo = new Requisicao(await ContextoAsync(fixture, c.Empresa), c.Usuario);
+        ModoConexaoIntegracao? doRival = null;
+        await using var primeiro = new Requisicao(await ContextoAsync(fixture, c.Empresa), c.Usuario,
+            rival: async () => doRival = await segundo.ConectarAsync(c.Empresa, c.X));
+
+        var doPrimeiro = await primeiro.ConectarAsync(c.Empresa, c.X);
+
+        doRival.Should().Be(ModoConexaoIntegracao.Producao);
+        doPrimeiro.Should().Be(ModoConexaoIntegracao.Producao);
+        (await EstadoFinalAsync(c.Empresa)).Should().Be((ModoConexaoIntegracao.Producao, c.X));
+        (await AuditoriasAsync(c.Empresa)).Should().Equal(Conectada(c.X), Desconectada(c.X), Conectada(c.X));
     }
 }

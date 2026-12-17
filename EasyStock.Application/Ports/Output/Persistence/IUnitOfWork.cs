@@ -19,6 +19,13 @@ public interface IUnitOfWork
     bool EhViolacaoDeUnicidade(Exception ex);
 
     /// <summary>
+    /// A falha do <see cref="CommitAsync"/> é conflito de concorrência otimista (a linha mudou desde a leitura, token
+    /// xmin)? A Application não conhece o EF: quem salva em corrida relê a linha e decide se a intenção já foi
+    /// atendida ou se responde conflito (#3876).
+    /// </summary>
+    bool EhConflitoDeConcorrencia(Exception ex);
+
+    /// <summary>
     /// Inicia transação explícita. Use quando precisar manter locks
     /// pessimistas (FOR UPDATE) entre múltiplas operações até o commit.
     /// Sem isso, EF abre transação implícita só no SaveChanges, e locks

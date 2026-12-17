@@ -58,15 +58,17 @@ public sealed class ConectarConexaoIntegracaoUseCase(
             var atual = existia ? null : await conexoes.ObterAsync(command.EmpresaId, provedor, ct);
             if (atual is not null)
             {
-                if (atual is { Modo: ModoConexaoIntegracao.Producao } && atual.IdentificadorExterno == identificador)
-                    return atual.Modo;
-                throw new UseCaseValidationException(ConexaoIntegracaoEntrada.CodigoConexaoAlterada,
-                    "A conexão desta loja mudou enquanto você salvava. Recarregue e tente de novo.");
+                if (ConexaoIntegracaoEntrada.MesmoEstado(atual, conexao)) return atual.Modo;
+                throw ConexaoIntegracaoEntrada.ConexaoAlterada();
             }
 
             await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.vinculo_recusado", provedor, detalhes, sucesso: false));
             await unitOfWork.CommitAsync();
             throw new UseCaseValidationException(ConexaoIntegracaoEntrada.CodigoIndisponivel, "Não foi possível vincular esta conexão a esta loja.");
+        }
+        catch (Exception ex) when (unitOfWork.EhConflitoDeConcorrencia(ex))
+        {
+            return await ConexaoIntegracaoEntrada.ResolverConflitoAsync(conexoes, unitOfWork, conexao, command.EmpresaId, provedor, ct);
         }
 
         return conexao.Modo;
@@ -95,7 +97,15 @@ public sealed class DesconectarConexaoIntegracaoUseCase(
         if (!conexao.Desconectar(temPedidoAberto, relogio.GetUtcNow().UtcDateTime)) return conexao.Modo;
 
         await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.desconectada", provedor, $"identificador={conexao.IdentificadorExterno};modo={ConexaoIntegracaoEntrada.Camel(conexao.Modo.ToString())}"));
-        await unitOfWork.CommitAsync();
+        try
+        {
+            await unitOfWork.CommitAsync();
+        }
+        catch (Exception ex) when (unitOfWork.EhConflitoDeConcorrencia(ex))
+        {
+            return await ConexaoIntegracaoEntrada.ResolverConflitoAsync(conexoes, unitOfWork, conexao, command.EmpresaId, provedor, ct);
+        }
+
         return conexao.Modo;
     }
 }
@@ -120,6 +130,27 @@ public static class ConexaoIntegracaoEntrada
     public const string CodigoNaoEncontrada = "CONEXAO_NAO_ENCONTRADA";
     public const string CodigoPedidoAberto = "CONEXAO_PEDIDO_ABERTO";
     public const string CodigoConexaoAlterada = "CONEXAO_ALTERADA";
+
+    /// <summary>A conexão mudou durante o salvamento (corrida na mesma linha). 409 na API.</summary>
+    internal static UseCaseValidationException ConexaoAlterada() =>
+        new(CodigoConexaoAlterada, "A conexão desta loja mudou enquanto você salvava. Recarregue e tente de novo.");
+
+    /// <summary>A linha relida já está no estado que a ação queria: a corrida teve a mesma intenção.</summary>
+    internal static bool MesmoEstado(ConexaoIntegracao? relida, ConexaoIntegracao desejada) =>
+        relida is not null && relida.Modo == desejada.Modo && relida.IdentificadorExterno == desejada.IdentificadorExterno;
+
+    /// <summary>
+    /// Conflito de xmin no commit (#3876). Descarta o que ficou pendente (sem limpar, o EF devolve a instância
+    /// rastreada sem atualizar) e relê: mesma intenção responde o modo relido, sem nova auditoria; senão CONEXAO_ALTERADA.
+    /// </summary>
+    internal static async Task<ModoConexaoIntegracao> ResolverConflitoAsync(
+        IConexaoIntegracaoRepository conexoes, IUnitOfWork unitOfWork, ConexaoIntegracao desejada,
+        Guid empresaId, string provedor, CancellationToken ct)
+    {
+        unitOfWork.DescartarAlteracoesPendentes();
+        var relida = await conexoes.ObterAsync(empresaId, provedor, ct);
+        return MesmoEstado(relida, desejada) ? relida!.Modo : throw ConexaoAlterada();
+    }
 
     public static ConexaoIntegracaoDto Dto(ConexaoIntegracao c) =>
         new(Camel(c.Modo.ToString()), Camel(c.Saude.ToString()), c.IdentificadorExterno, c.UltimoTesteEm, c.FalhasSeguidas);

@@ -57,6 +57,10 @@ public abstract class EasyStockControllerBase : ControllerBase
     protected IActionResult DataNotFound(string message = "Recurso não encontrado.", string? detail = null) =>
         base.NotFound(new ApiErrorResponse(new ApiError("NOT_FOUND", message, detail, null)));
 
+    /// <summary>404 de uma <see cref="EasyStock.Application.UseCases.Common.UseCaseValidationException"/>, com o <c>code</c> estável da exceção (mesmo envelope de <see cref="ApiErrors.Validacao"/>).</summary>
+    protected IActionResult DataNotFound(EasyStock.Application.UseCases.Common.UseCaseValidationException ex) =>
+        base.NotFound(ApiErrors.Validacao(ex));
+
     /// <summary>#2598: 404 com o código estável VITRINE_DESLIGADA, que o console lê no lugar da mensagem.</summary>
     protected IActionResult VitrineDesligada() =>
         base.NotFound(new ApiErrorResponse(new ApiError("VITRINE_DESLIGADA", "A empresa não tem vitrine ativa.", null, null)));

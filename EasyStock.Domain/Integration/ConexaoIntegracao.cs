@@ -44,6 +44,9 @@ public sealed class ConexaoIntegracao
     public DateTime CriadaEm { get; private set; }
     public DateTime AlteradaEm { get; private set; }
 
+    /// <summary>Token de concorrência: xmin do Postgres (#3876).</summary>
+    public uint Revisao { get; private set; }
+
     private ConexaoIntegracao() { }
 
     /// <summary>
@@ -51,7 +54,7 @@ public sealed class ConexaoIntegracao
     /// desvinculação segue no polling até o último pedido concluir ou cancelar).
     /// </summary>
     public bool EntraNoPolling =>
-        Modo is ModoConexaoIntegracao.Producao or ModoConexaoIntegracao.SomenteConsulta && Saude == SaudeConexaoIntegracao.Saudavel;
+        (Modo is ModoConexaoIntegracao.Producao or ModoConexaoIntegracao.SomenteConsulta) && Saude == SaudeConexaoIntegracao.Saudavel;
 
     public static ConexaoIntegracao Criar(Guid empresaId, string provedor, string identificadorExterno, DateTime agora) => new()
     {
