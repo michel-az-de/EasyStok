@@ -150,7 +150,7 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
     }
 
     [SkippableFact]
-    public async Task ConectarGravaAtivaSemTesteConsultaEAuditaSemRevelarOMerchant()
+    public async Task ConectarGravaProducaoSemTesteConsultaEAuditaSemRevelarOMerchant()
     {
         Skip.IfNot(_isAvailable, "Docker indisponível");
         await using var factory = CriarFactory();
@@ -160,15 +160,15 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
         var conectada = await DataAsync(await ConectarAsync(http));
         var consulta = await DataAsync(await http.GetAsync(Rota));
 
-        conectada.GetProperty("modo").GetString().Should().Be("ativa");
-        consulta.GetProperty("modo").GetString().Should().Be("ativa");
+        conectada.GetProperty("modo").GetString().Should().Be("producao");
+        consulta.GetProperty("modo").GetString().Should().Be("producao");
         consulta.GetProperty("saude").GetString().Should().Be("semTeste");
         consulta.GetProperty("identificadorExterno").GetString().Should().Be(Merchant);
         (await AcoesAuditadasAsync(factory, empresa)).Should().Equal("integracao.conectada");
     }
 
     [SkippableFact]
-    public async Task DesconectarSemPedidoAbertoDesligaEAudita()
+    public async Task DesconectarSemPedidoAbertoDesconectaEAudita()
     {
         Skip.IfNot(_isAvailable, "Docker indisponível");
         await using var factory = CriarFactory();
@@ -176,9 +176,9 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
         var http = await ClienteDaEmpresaAsync(factory, empresa);
         await ConectarAsync(http);
 
-        var desligada = await DataAsync(await http.DeleteAsync(Rota));
+        var desconectada = await DataAsync(await http.DeleteAsync(Rota));
 
-        desligada.GetProperty("modo").GetString().Should().Be("desligada");
+        desconectada.GetProperty("modo").GetString().Should().Be("desconectado");
         (await AcoesAuditadasAsync(factory, empresa)).Should().Equal("integracao.conectada", "integracao.desconectada");
     }
 

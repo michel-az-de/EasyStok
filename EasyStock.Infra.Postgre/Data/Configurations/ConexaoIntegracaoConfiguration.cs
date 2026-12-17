@@ -4,7 +4,7 @@ namespace EasyStock.Infra.Postgre.Data.Configurations;
 
 /// <summary>
 /// EF mapping de <c>conexao_integracao</c> (F1.1, #3857). RLS forçado por <c>EmpresaId</c> (ADR-0010) e índice único
-/// GLOBAL por provedor e identificador nas linhas não desligadas: o RLS esconde a linha alheia, então só o índice
+/// GLOBAL por provedor e identificador nas linhas não desconectadas: o RLS esconde a linha alheia, então só o índice
 /// detecta o merchant que já é de outra empresa.
 /// </summary>
 public class ConexaoIntegracaoConfiguration : IEntityTypeConfiguration<ConexaoIntegracao>
@@ -33,7 +33,7 @@ public class ConexaoIntegracaoConfiguration : IEntityTypeConfiguration<ConexaoIn
             .IsUnique()
             .HasDatabaseName("ix_conexao_integracao_empresa_provedor");
 
-        // 3 = ModoConexaoIntegracao.Desligada: desligar libera o identificador.
+        // 3 = ModoConexaoIntegracao.Desconectado: desligar libera o identificador.
         b.HasIndex(c => new { c.Provedor, c.IdentificadorExterno })
             .HasFilter("modo <> 3")
             .IsUnique()

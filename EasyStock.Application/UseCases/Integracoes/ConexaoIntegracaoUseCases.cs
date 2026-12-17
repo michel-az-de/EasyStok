@@ -7,7 +7,7 @@ public sealed record ConectarConexaoIntegracaoCommand(Guid EmpresaId, string Pro
 public sealed record DesconectarConexaoIntegracaoCommand(Guid EmpresaId, string Provedor);
 
 /// <summary>
-/// Conecta a loja a um provedor (F1.1, #3857). Grava Ativa e sem teste: fica fora do polling até a F1.2 conferir o
+/// Conecta a loja a um provedor (F1.1, #3857). Grava Producao e sem teste: fica fora do polling até a F1.2 conferir o
 /// identificador. O merchant que já é de outra empresa é detectado pela violação do índice único global (o RLS
 /// esconde a linha alheia) e vira um erro neutro, sem dizer de quem é nem repetir o valor. A auditoria entra no mesmo
 /// commit: se ela falhar, a ação falha (fail-closed). A auditoria não leva o identificador.
@@ -53,7 +53,7 @@ public sealed class ConectarConexaoIntegracaoUseCase(
 
 /// <summary>
 /// Desconecta a loja (F1.1, #3857). Com pedido aberto do canal vira <see cref="ModoConexaoIntegracao.SomenteConsulta"/>
-/// e só desliga, liberando o identificador, quando chamada de novo sem pedido aberto.
+/// e só conclui, liberando o identificador, quando chamada de novo sem pedido aberto.
 /// </summary>
 public sealed class DesconectarConexaoIntegracaoUseCase(
     IConexaoIntegracaoRepository conexoes,

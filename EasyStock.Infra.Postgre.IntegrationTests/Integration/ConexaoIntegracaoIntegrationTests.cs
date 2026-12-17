@@ -58,7 +58,7 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
     }
 
     [SkippableFact]
-    public async Task Desligar_libera_o_identificador_para_outra_empresa()
+    public async Task Desconectar_libera_o_identificador_para_outra_empresa()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
         var a = Guid.NewGuid();

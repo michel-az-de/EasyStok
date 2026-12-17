@@ -3,14 +3,14 @@ namespace EasyStock.Domain.Integration;
 /// <summary>Como a conexão da loja com o provedor se comporta (eixo separado da saúde, I5.1).</summary>
 public enum ModoConexaoIntegracao
 {
-    /// <summary>Conectada: o provedor pode ser chamado.</summary>
-    Ativa = 1,
+    /// <summary>Em produção: o provedor pode ser chamado.</summary>
+    Producao = 1,
 
     /// <summary>Desconectada com pedido ainda aberto: só leitura e fechamento até o último pedido terminar.</summary>
     SomenteConsulta = 2,
 
-    /// <summary>Desconectada de vez. Libera o identificador externo para outra empresa.</summary>
-    Desligada = 3,
+    /// <summary>Desconectado de vez. Libera o identificador externo para outra empresa.</summary>
+    Desconectado = 3,
 }
 
 /// <summary>Resultado do último teste da conexão (eixo separado do modo, I5.1).</summary>
@@ -26,7 +26,7 @@ public enum SaudeConexaoIntegracao
 /// <summary>
 /// Uma loja conectada a um provedor (F1.1, #3857; I5.1). Um identificador externo (ex.: o merchant do iFood)
 /// nunca pertence a duas empresas ao mesmo tempo: o índice único global por provedor e identificador, nas linhas
-/// não desligadas, é quem garante. Não guarda segredo.
+/// não desconectadas, é quem garante. Não guarda segredo.
 /// </summary>
 public sealed class ConexaoIntegracao
 {
@@ -46,8 +46,8 @@ public sealed class ConexaoIntegracao
 
     private ConexaoIntegracao() { }
 
-    /// <summary>Entra no polling: ativa e já testada com sucesso.</summary>
-    public bool EntraNoPolling => Modo == ModoConexaoIntegracao.Ativa && Saude == SaudeConexaoIntegracao.Saudavel;
+    /// <summary>Entra no polling: em produção e já testada com sucesso.</summary>
+    public bool EntraNoPolling => Modo == ModoConexaoIntegracao.Producao && Saude == SaudeConexaoIntegracao.Saudavel;
 
     public static ConexaoIntegracao Criar(Guid empresaId, string provedor, string identificadorExterno, DateTime agora) => new()
     {
@@ -55,17 +55,17 @@ public sealed class ConexaoIntegracao
         EmpresaId = empresaId,
         Provedor = provedor,
         IdentificadorExterno = identificadorExterno,
-        Modo = ModoConexaoIntegracao.Ativa,
+        Modo = ModoConexaoIntegracao.Producao,
         Saude = SaudeConexaoIntegracao.SemTeste,
         CriadaEm = agora,
         AlteradaEm = agora,
     };
 
-    /// <summary>Conecta de novo (ou troca o identificador): volta a Ativa e sem teste.</summary>
+    /// <summary>Conecta de novo (ou troca o identificador): volta a Producao e sem teste.</summary>
     public void Reconectar(string identificadorExterno, DateTime agora)
     {
         IdentificadorExterno = identificadorExterno;
-        Modo = ModoConexaoIntegracao.Ativa;
+        Modo = ModoConexaoIntegracao.Producao;
         Saude = SaudeConexaoIntegracao.SemTeste;
         UltimoTesteEm = null;
         FalhasSeguidas = 0;
@@ -74,11 +74,11 @@ public sealed class ConexaoIntegracao
 
     /// <summary>
     /// Desconecta. Com pedido aberto vira <see cref="ModoConexaoIntegracao.SomenteConsulta"/>; sem pedido aberto,
-    /// <see cref="ModoConexaoIntegracao.Desligada"/>. Repetir quando zerar os pedidos conclui a desconexão.
+    /// <see cref="ModoConexaoIntegracao.Desconectado"/>. Repetir quando zerar os pedidos conclui a desconexão.
     /// </summary>
     public void Desconectar(bool temPedidoAberto, DateTime agora)
     {
-        Modo = temPedidoAberto ? ModoConexaoIntegracao.SomenteConsulta : ModoConexaoIntegracao.Desligada;
+        Modo = temPedidoAberto ? ModoConexaoIntegracao.SomenteConsulta : ModoConexaoIntegracao.Desconectado;
         AlteradaEm = agora;
     }
 }

@@ -51,7 +51,7 @@ public class ConexaoIntegracaoUseCasesTests
 
         var modo = await Conectar().ExecuteAsync(new(_empresa, " iFood ", $" {Merchant} "));
 
-        modo.Should().Be(ModoConexaoIntegracao.Ativa);
+        modo.Should().Be(ModoConexaoIntegracao.Producao);
         gravada.Should().NotBeNull();
         gravada!.EmpresaId.Should().Be(_empresa);
         gravada.Provedor.Should().Be("ifood");
@@ -61,7 +61,7 @@ public class ConexaoIntegracaoUseCasesTests
     }
 
     [Fact]
-    public async Task Conectar_de_novo_a_conexao_desligada_reativa_a_mesma_linha()
+    public async Task Conectar_de_novo_a_conexao_desconectada_reativa_a_mesma_linha()
     {
         var existente = ConexaoIntegracao.Criar(_empresa, "ifood", "antigo", Agora);
         existente.Desconectar(false, Agora);
@@ -69,7 +69,7 @@ public class ConexaoIntegracaoUseCasesTests
 
         await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
-        existente.Modo.Should().Be(ModoConexaoIntegracao.Ativa);
+        existente.Modo.Should().Be(ModoConexaoIntegracao.Producao);
         existente.IdentificadorExterno.Should().Be(Merchant);
         await _conexoes.DidNotReceive().AdicionarAsync(Arg.Any<ConexaoIntegracao>(), Arg.Any<CancellationToken>());
     }
@@ -108,7 +108,7 @@ public class ConexaoIntegracaoUseCasesTests
         existente.Modo.Should().Be(ModoConexaoIntegracao.SomenteConsulta);
 
         await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
-        existente.Modo.Should().Be(ModoConexaoIntegracao.Desligada);
+        existente.Modo.Should().Be(ModoConexaoIntegracao.Desconectado);
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class ConexaoIntegracaoUseCasesTests
             .Returns(ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora));
         var dto = await consultar.ExecuteAsync(_empresa, "ifood");
 
-        dto.Should().Be(new ConexaoIntegracaoDto("ativa", "semTeste", Merchant, null, 0));
+        dto.Should().Be(new ConexaoIntegracaoDto("producao", "semTeste", Merchant, null, 0));
     }
 
     [Fact]
