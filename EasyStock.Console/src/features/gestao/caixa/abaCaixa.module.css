@@ -120,6 +120,14 @@
 .corpoDiferenca { display: flex; align-items: center; flex-wrap: wrap; gap: var(--e-2); font-size: var(--t-apoio); }
 /* #2078 (B12): corpo do modal em grade; o aviso de devolução colava no rótulo do campo. */
 .corpoModal { display: grid; gap: var(--e-4); }
+/* #3862: na grade do modal o rótulo quebra linha (sem reticências) e o valor desce ao pé da célula, alinhado na linha. Só o modal. */
+.resumoModal div { justify-content: space-between; }
+.resumoModal dt { white-space: normal; overflow: visible; text-overflow: clip; }
+/* #3862: o repasse do iFood é informação, não parte da grade: linha inteira, valor em corpo e tinta secundária. */
+.resumoAReceberModal { margin: 0; }
+.resumoAReceberModal div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--e-4); }
+.resumoAReceberModal dt { font-size: var(--t-micro); color: var(--tinta-2); }
+.resumoAReceberModal dd { margin: 0; font-size: var(--t-corpo); font-weight: 400; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
   .resumoLista { grid-template-columns: repeat(2, minmax(0, 1fr)); }

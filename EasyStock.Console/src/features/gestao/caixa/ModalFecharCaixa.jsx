@@ -72,7 +72,7 @@ export function ModalFecharCaixa({
     >
       {/* #2078 (B12): em grade, para o aviso de devolução não colar no rótulo do campo. */}
       <div className={css.corpoModal}>
-        <dl className={css.resumoLista}>
+        <dl className={`${css.resumoLista} ${css.resumoModal}`}>
           {esquecido ? (
             <>
               <div className={css.resumoForte}><dt>Esperado no fechamento de {diaMes(resumo.abertoDesde)}</dt><dd>{valorDoResumo(esquecido.esperado)}</dd></div>
@@ -89,11 +89,15 @@ export function ModalFecharCaixa({
           <div><dt>Outras saídas</dt><dd>{valorDoResumo(resumo.totalSaidasExtras)}</dd></div>
           <div><dt>Pagamentos de pedidos</dt><dd>{valorDoResumo(resumo.totalPagamentosPedidos)}</dd></div>
           {gaveta && <div><dt>{ROTULO_FORA_DA_GAVETA}</dt><dd>{valorDoResumo(gaveta.pixECartao)}</dd></div>}
-          {/* #3862: o repasse do iFood não está na gaveta nem no que vai ser contado. */}
-          {linhasAReceber(resumo).map((l) => <div key={l.rotulo}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
           {/* #1627: pode ser dinheiro que já está na gaveta (venda do pedido entregue pelo PWA, #1630). */}
           {Boolean(gaveta?.semForma) && <div><dt>Sem forma de pagamento (confira se é dinheiro)</dt><dd>{valorDoResumo(gaveta.semForma)}</dd></div>}
         </dl>
+        {/* #3862: o repasse do iFood não está na gaveta nem no que vai ser contado; fica fora da grade, em linha inteira. */}
+        {linhasAReceber(resumo).length > 0 && (
+          <dl className={css.resumoAReceberModal}>
+            {linhasAReceber(resumo).map((l) => <div key={l.rotulo}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
+          </dl>
+        )}
 
         {avisoDevolucoes && <output className={css.avisoAtencao}>{avisoDevolucoes}</output>}
         {devolucoes.estado === 'erro' && (

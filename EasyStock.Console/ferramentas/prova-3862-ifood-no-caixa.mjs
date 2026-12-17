@@ -61,6 +61,34 @@ caso('a linha do iFood ocupa a linha inteira como o total, com o valor menor e s
   assert.match(dd, /color:\s*var\(--tinta-2\)/)
 })
 
+// Modal de fechar o caixa (#3862): o iFood sai da grade de 3 colunas e os rótulos da grade quebram linha.
+const modal = ler('features/gestao/caixa/ModalFecharCaixa.jsx')
+const cssCaixa = ler('features/gestao/caixa/abaCaixa.module.css')
+const regraCss = (seletor) => cssCaixa.match(new RegExp(`${seletor.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+caso('modal: a linha do iFood fica fora da grade, depois do </dl> e antes do campo contado', () => {
+  const fimGrade = modal.indexOf('</dl>')
+  const iFood = modal.indexOf('linhasAReceber(resumo).map(')
+  assert.ok(fimGrade > 0 && iFood > fimGrade, 'linhasAReceber ainda está dentro da grade')
+  assert.ok(iFood < modal.indexOf('<CampoReais'), 'a linha do iFood precisa vir antes do campo contado')
+  assert.match(modal, /className=\{css\.resumoAReceberModal\}/)
+})
+caso('modal: a linha do iFood é rótulo à esquerda e valor à direita, secundário', () => {
+  assert.match(regraCss('.resumoAReceberModal div'), /justify-content:\s*space-between/)
+  const dd = regraCss('.resumoAReceberModal dd')
+  assert.match(dd, /font-size:\s*var\(--t-corpo\)/)
+  assert.match(dd, /color:\s*var\(--tinta-2\)/)
+  assert.match(dd, /font-weight:\s*(400|normal)/)
+})
+caso('modal: a grade usa a classe própria e o rótulo quebra linha sem reticências', () => {
+  assert.match(modal, /<dl className=\{css\.resumoLista \$\{css\.resumoModal\}\}|<dl className=\{`\$\{css\.resumoLista\} \$\{css\.resumoModal\}`\}/)
+  const dt = regraCss('.resumoModal dt')
+  assert.match(dt, /white-space:\s*normal/)
+  assert.match(dt, /overflow:\s*visible/)
+  assert.match(dt, /text-overflow:\s*clip/)
+})
+caso('modal: o valor fica no pé da célula, alinhado entre os itens da linha', () => assert.match(regraCss('.resumoModal div'), /justify-content:\s*space-between/))
+caso('a regra de reticências compartilhada continua valendo nas outras telas', () => assert.match(regraCss('.resumoLista dt'), /text-overflow:\s*ellipsis/))
+
 // Desfazer pagamento (#3862): o pagamento do iFood não se desfaz; o botão some e o "último" pula o iFood.
 const cobrancaDom = await import('../src/dominio/cobranca.js')
 const pagamentoDom = await import('../src/dominio/pagamento.js')
