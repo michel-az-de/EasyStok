@@ -35,6 +35,7 @@
 
 import { itensDetalhados, totalDoPedido } from './pedido.js'
 import { lerMoeda, moeda } from './formato.js'
+import { meioEhIfood } from './pagamento.js'
 
 const MS_POR_MINUTO = 60000
 
@@ -398,7 +399,8 @@ export function estadoDepoisDaTroca(pedido, anterior, novaTemLink) {
 // com sinal só há baixa manual a desfazer do segundo pagamento em diante.
 export function podeDesfazerPagamento(pedido) {
   if (pedido?.pagamentosApi) {
-    return pedido.pagamentosApi.length > (pedido.sinalNaReserva ? 1 : 0) && !pedido.cobranca?.link
+    // #3862: o pagamento do iFood não conta: quem o desfaz é o iFood.
+    return pedido.pagamentosApi.filter((p) => !meioEhIfood(p.meio)).length > (pedido.sinalNaReserva ? 1 : 0) && !pedido.cobranca?.link
       && ['aguardando', 'aprovado_baba'].includes(pedido.statusApi)
   }
   const cobranca = pedido?.cobranca

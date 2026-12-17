@@ -50,7 +50,34 @@ caso('o resumo do dia expõe a linha fora das duas contas (que seguem fechando n
 })
 caso('o rótulo diz que o iFood está fora do caixa', () => assert.match(caixa.ROTULO_A_RECEBER_DO_IFOOD, /fora do caixa/))
 caso('o modal de fechar renderiza as linhas de linhasAReceber', () => assert.match(ler('features/gestao/caixa/ModalFecharCaixa.jsx'), /linhasAReceber\(resumo\)\.map\(/))
-caso('o resumo do dia renderiza cada linha de aReceber', () => assert.match(ler('features/gestao/caixa/AbaCaixaApi.jsx'), /aReceber\.map\(\(l\) => <div key=\{l\.rotulo\}>/))
+caso('o resumo do dia renderiza cada linha de aReceber', () => assert.match(ler('features/gestao/caixa/AbaCaixaApi.jsx'), /aReceber\.map\(\(l\) => <div key=\{l\.rotulo\} className=\{css\.resumoAReceber\}>/))
+caso('a linha do iFood ocupa a linha inteira como o total, com o valor menor e secundário', () => {
+  const css = ler('features/gestao/caixa/abaCaixa.module.css')
+  const regra = css.match(/\.resumoAReceber\s*\{([^}]*)\}/)?.[1] ?? ''
+  assert.match(regra, /grid-column:\s*1 \/ -1/)
+  assert.match(regra, /justify-content:\s*space-between/)
+  const dd = css.match(/\.resumoAReceber dd\s*\{([^}]*)\}/)?.[1] ?? ''
+  assert.match(dd, /font-size:\s*var\(--t-corpo\)/)
+  assert.match(dd, /color:\s*var\(--tinta-2\)/)
+})
+
+// Desfazer pagamento (#3862): o pagamento do iFood não se desfaz; o botão some e o "último" pula o iFood.
+const cobrancaDom = await import('../src/dominio/cobranca.js')
+const pagamentoDom = await import('../src/dominio/pagamento.js')
+const pedidoApi = (pagamentosApi, extra = {}) => ({ pagamentosApi, statusApi: 'aguardando', ...extra })
+caso('desfazer: pedido só com pagamento ifood não mostra o botão', () => {
+  assert.equal(cobrancaDom.podeDesfazerPagamento(pedidoApi([{ meio: 'ifood', em: 1, pagamentoId: 'i' }])), false)
+  assert.equal(cobrancaDom.podeDesfazerPagamento(pedidoApi([{ meio: ' iFood ', em: 1, pagamentoId: 'i' }])), false)
+})
+caso('desfazer: ifood mais manual mostra o botão', () => assert.equal(cobrancaDom.podeDesfazerPagamento(pedidoApi([
+  { meio: 'dinheiro', em: 1, pagamentoId: 'm' }, { meio: 'ifood', em: 2, pagamentoId: 'i' }])), true))
+caso('desfazer: sinal da reserva mais ifood não mostra o botão', () => assert.equal(cobrancaDom.podeDesfazerPagamento(pedidoApi([
+  { meio: 'pix', em: 1, pagamentoId: 's' }, { meio: 'ifood', em: 2, pagamentoId: 'i' }], { sinalNaReserva: true })), false))
+caso('desfazer: o último pagamento a desfazer pula o ifood', () => {
+  const pedido = pedidoApi([{ meio: 'dinheiro', em: 1, pagamentoId: 'm' }, { meio: 'ifood', em: 2, pagamentoId: 'i' }])
+  assert.equal(pagamentoDom.ultimoPagamentoApi(pedido).pagamentoId, 'm')
+  assert.equal(pagamentoDom.ultimoPagamentoApi(pedidoApi([{ meio: 'ifood', em: 2, pagamentoId: 'i' }])), null)
+})
 
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)
 if (falhas.length) process.exit(1)
