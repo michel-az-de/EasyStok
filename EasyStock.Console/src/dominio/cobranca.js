@@ -61,6 +61,7 @@ export const NOME_DO_MEIO = {
   'vale-refeicao': 'vale',
   'dinheiro-entrega': 'dinheiro na entrega',
   'pix-direto': 'Pix na chave da loja',
+  ifood: 'iFood',
 }
 // Cobrança sem `meio` é da massa anterior à F4, quando só existia Pix.
 export const nomeDoMeio = (meio) => NOME_DO_MEIO[meio ?? 'pix'] ?? 'cobrança'
@@ -533,6 +534,8 @@ export const aDevolverDe = (dados) => {
 
 // Só pagamento online (Mercado Pago) tem estorno online. O do iFood também não é manual, mas quem devolve é o iFood (#3862).
 export const temEstornoOnline = (pagamentos) => pagamentos?.some((p) => !p.manual && !meioEhIfood(p.metodo)) ?? false
+// #3862: quanto do recebido foi pago no iFood (quem devolve é o iFood, não a loja).
+export const pagoNoIfoodDe = (pagamentos) => (pagamentos ?? []).filter((p) => meioEhIfood(p.metodo)).reduce((s, p) => s + p.valor, 0)
 
 // O caminho citado é o que a tela oferece: o estorno online só existe para pagamento online.
 export const textoADevolver = ({ comOnline }) => (comOnline

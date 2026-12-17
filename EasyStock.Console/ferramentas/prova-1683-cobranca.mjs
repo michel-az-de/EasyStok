@@ -539,8 +539,8 @@ await confere('#2079-C7 estornado e cancelado saem em tom neutro, não no verde 
   assert.equal(cobranca.situacaoDaCobranca({ estornadaEm: 1 }, 0).tom, 'neutro', 'o domínio já declarava neutro')
 })
 await confere('#2079-C11 Devoluções não diz "Devolução manual confirmada: R$ 0,00" ao lado do estorno online', async () => {
-  const bloco = fonte('features/ficha-cliente/BlocoDevolucoes.jsx')
-  assert.match(bloco, /\{\(totalDevolvido > 0 \|\| !comOnline\) && <> Devolução manual confirmada: \{moeda\(totalDevolvido\)\}\.<\/>\}/)
+  const bloco = fonte('features/ficha-cliente/BlocoDevolucoes.jsx') // #3862: a frase mora em LinhaRecebido
+  assert.match(bloco, /\(totalDevolvido > 0 \|\| !comOnline\) && <> Devolução manual confirmada: \{moeda\(totalDevolvido\)\}\.<\/>/)
 })
 
 if (falhas.length > 0) {

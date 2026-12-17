@@ -1,15 +1,34 @@
 // Prova da F1.6 (#3862): o que o iFood vai repassar aparece no caixa, mas nunca entra na gaveta.
 // Roda com: node ferramentas/prova-3862-ifood-no-caixa.mjs
 import { registerHooks } from 'node:module'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
+import { transformWithOxc } from 'vite'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
+// Os componentes são renderizados de verdade (react-dom/server), como na prova-2232-ficha: o .jsx é compilado aqui,
+// o CSS Module vira um Proxy (a classe é o próprio nome) e o modo de dados é o da API.
+const raiz = fileURLToPath(new URL('../src/', import.meta.url))
+const jsx = new Map(await Promise.all(readdirSync(raiz, { recursive: true }).filter((n) => n.endsWith('.jsx')).map(async (nome) => {
+  const arquivo = join(raiz, nome)
+  const codigo = readFileSync(arquivo, 'utf8').replaceAll('import.meta.env', '({ DEV: false })')
+  return [pathToFileURL(arquivo).href, (await transformWithOxc(codigo, arquivo, { jsx: { runtime: 'automatic' } })).code]
+})))
 registerHooks({
   resolve(especificador, contexto, proximo) {
     if (especificador.startsWith('.') && !/\.[a-z]+$/i.test(especificador)) {
-      try { return proximo(especificador + '.js', contexto) } catch { /* cai no original */ }
+      for (const ext of ['.js', '.jsx']) { try { return proximo(especificador + ext, contexto) } catch { /* próximo formato */ } }
     }
     return proximo(especificador, contexto)
+  },
+  load(url, contexto, proximo) {
+    if (jsx.has(url)) return { format: 'module', source: jsx.get(url), shortCircuit: true }
+    if (url.endsWith('.css')) return { format: 'module', source: 'export default new Proxy({}, { get: (_, p) => String(p) })', shortCircuit: true }
+    if (url.endsWith('/infra/fonteDados.js')) return { format: 'module', source: 'export const FONTE_API=true;export const API_BASE="";', shortCircuit: true }
+    return proximo(url, contexto)
   },
 })
 
@@ -37,20 +56,18 @@ caso('ifood nunca entra na gaveta nem em Pix e cartão', () => {
   const com = caixa.gavetaDoDia({ ...diaBase, linhasExtras: [...diaBase.linhasExtras, { valor: 80, meio: 'ifood' }] })
   assert.deepEqual(com, sem)
 })
-caso('linhasAReceber: só aparece quando maior que zero', () => {
-  assert.deepEqual(caixa.linhasAReceber({ aReceberIfood: 0 }), [])
-  assert.deepEqual(caixa.linhasAReceber({}), [])
-  assert.deepEqual(caixa.linhasAReceber({ aReceberIfood: 42.5 }), [{ rotulo: caixa.ROTULO_A_RECEBER_DO_IFOOD, valor: 42.5 }])
+caso('linhasPagoNoIfood: só aparece quando maior que zero', () => {
+  assert.deepEqual(caixa.linhasPagoNoIfood({ aReceberIfood: 0 }), [])
+  assert.deepEqual(caixa.linhasPagoNoIfood({}), [])
+  assert.deepEqual(caixa.linhasPagoNoIfood({ aReceberIfood: 42.5 }), [{ rotulo: caixa.ROTULO_PAGO_NO_IFOOD, valor: 42.5 }])
 })
 caso('o resumo do dia expõe a linha fora das duas contas (que seguem fechando no total)', () => {
   const dia = { ...diaBase, aReceberIfood: 42.5 }
-  const { lugar, origem, aReceber } = caixa.resumoEmDuasContas(dia, caixa.gavetaDoDia(dia))
-  assert.deepEqual(aReceber, [{ rotulo: caixa.ROTULO_A_RECEBER_DO_IFOOD, valor: 42.5 }])
+  const { lugar, origem, pagoNoIfood } = caixa.resumoEmDuasContas(dia, caixa.gavetaDoDia(dia))
+  assert.deepEqual(pagoNoIfood, [{ rotulo: caixa.ROTULO_PAGO_NO_IFOOD, valor: 42.5 }])
   assert.ok(!lugar.some((l) => /iFood/.test(l.rotulo)) && !origem.some((l) => /iFood/.test(l.rotulo)))
 })
-caso('o rótulo diz que o iFood está fora do caixa', () => assert.match(caixa.ROTULO_A_RECEBER_DO_IFOOD, /fora do caixa/))
-caso('o modal de fechar renderiza as linhas de linhasAReceber', () => assert.match(ler('features/gestao/caixa/ModalFecharCaixa.jsx'), /linhasAReceber\(resumo\)\.map\(/))
-caso('o resumo do dia renderiza cada linha de aReceber', () => assert.match(ler('features/gestao/caixa/AbaCaixaApi.jsx'), /aReceber\.map\(\(l\) => <div key=\{l\.rotulo\} className=\{css\.resumoAReceber\}>/))
+caso('o rótulo diz o que foi pago no iFood e que está fora do caixa', () => assert.equal(caixa.ROTULO_PAGO_NO_IFOOD, 'Pago no iFood (fora do caixa)'))
 caso('a linha do iFood ocupa a linha inteira como o total, com o valor menor e secundário', () => {
   const css = ler('features/gestao/caixa/abaCaixa.module.css')
   const regra = css.match(/\.resumoAReceber\s*\{([^}]*)\}/)?.[1] ?? ''
@@ -65,13 +82,6 @@ caso('a linha do iFood ocupa a linha inteira como o total, com o valor menor e s
 const modal = ler('features/gestao/caixa/ModalFecharCaixa.jsx')
 const cssCaixa = ler('features/gestao/caixa/abaCaixa.module.css')
 const regraCss = (seletor) => cssCaixa.match(new RegExp(`${seletor.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
-caso('modal: a linha do iFood fica fora da grade, depois do </dl> e antes do campo contado', () => {
-  const fimGrade = modal.indexOf('</dl>')
-  const iFood = modal.indexOf('linhasAReceber(resumo).map(')
-  assert.ok(fimGrade > 0 && iFood > fimGrade, 'linhasAReceber ainda está dentro da grade')
-  assert.ok(iFood < modal.indexOf('<CampoReais'), 'a linha do iFood precisa vir antes do campo contado')
-  assert.match(modal, /className=\{css\.resumoAReceberModal\}/)
-})
 caso('modal: a linha do iFood é rótulo à esquerda e valor à direita, secundário', () => {
   assert.match(regraCss('.resumoAReceberModal div'), /justify-content:\s*space-between/)
   const dd = regraCss('.resumoAReceberModal dd')
@@ -124,6 +134,52 @@ caso('devoluções: a ficha usa a regra e não o "não manual" cru', () => {
   assert.match(bloco, /temEstornoOnline\(dados\?\.pagamentos\)/)
   assert.doesNotMatch(bloco, /some\(\(p\) => !p\.manual\)/)
 })
+
+
+// Render real (#3862): componentes montados com dados, sem regex no JSX.
+const { ModalFecharCaixa } = await import('../src/features/gestao/caixa/ModalFecharCaixa.jsx')
+const { ResumoDoDia } = await import('../src/features/gestao/caixa/AbaCaixaApi.jsx')
+const { LinhaRecebido } = await import('../src/features/ficha-cliente/BlocoDevolucoes.jsx')
+const marcacao = (el) => renderToStaticMarkup(el).replaceAll(/<!-- -->/g, '')
+const textoDe = (html) => html.replaceAll(/<[^>]+>/g, ' ').replaceAll(/\s+/g, ' ')
+const modalCom = (extra) => marcacao(h(ModalFecharCaixa, { resumo: { ...diaBase, ...extra }, gaveta: caixa.gavetaDoDia({ ...diaBase, ...extra }), aoFechar() {}, aoConfirmar() {} }))
+const resumoCom = (extra) => { const dia = { ...diaBase, ...extra }; return marcacao(h(ResumoDoDia, { dia, gaveta: caixa.gavetaDoDia(dia) })) }
+caso('render do modal: com aReceberIfood > 0 mostra "Pago no iFood" e o valor, fora da grade e antes do campo contado', () => {
+  const html = modalCom({ aReceberIfood: 42.5 })
+  assert.match(textoDe(html), /Pago no iFood \(fora do caixa\) R\$\s?42,50/)
+  assert.ok(!/A receber do iFood/.test(html))
+  assert.ok(html.indexOf('</dl>') < html.indexOf('resumoAReceberModal') && html.indexOf('resumoAReceberModal') < html.indexOf('Quanto você contou'))
+})
+caso('render do modal: com aReceberIfood 0 ou ausente a linha some', () => {
+  assert.ok(!/iFood/.test(modalCom({ aReceberIfood: 0 })))
+  assert.ok(!/iFood/.test(modalCom({})))
+})
+caso('render do resumo: com aReceberIfood > 0 mostra a linha e a nota do bruto e das taxas', () => {
+  const texto = textoDe(resumoCom({ aReceberIfood: 42.5 }))
+  assert.match(texto, /Pago no iFood \(fora do caixa\) R\$\s?42,50/)
+  assert.match(texto, /O que foi pago no iFood não está no total do caixa: o iFood repassa depois, já descontadas as taxas\./)
+  assert.ok(!/A receber do iFood/.test(texto))
+})
+caso('render do resumo: com aReceberIfood 0 não há linha nem nota do iFood', () => assert.ok(!/iFood/.test(textoDe(resumoCom({ aReceberIfood: 0 })))))
+
+// Nome do meio (#3862): a ficha e o resumo das entregas escreviam "cobrança" para o iFood.
+caso('nomeDoMeio("ifood") é "iFood"', () => assert.equal(cobrancaDom.nomeDoMeio('ifood'), 'iFood'))
+
+// Conferir acerto (#3862): o que foi pago no iFood volta pelo iFood, não sai da gaveta.
+const linhaRecebido = (pagamentos, totalDevolvido = 0, comOnline = false) => textoDe(marcacao(h(LinhaRecebido, { pagamentos, totalDevolvido, comOnline })))
+caso('recebido: só iFood diz que o iFood devolve e que não sai da gaveta, sem "manual R$ 0,00"', () => {
+  const t = linhaRecebido([pgDev('ifood', false)])
+  assert.match(t, /Pago no iFood: R\$\s?20,00\./)
+  assert.match(t, /O iFood devolve ao cliente; não sai da gaveta\./)
+  assert.ok(!/Devolução manual/.test(t))
+})
+caso('recebido: pedido misto separa o do iFood do que a loja devolve', () => {
+  const t = linhaRecebido([pgDev('ifood', false), pgDev('dinheiro', true)])
+  assert.match(t, /Recebido: R\$\s?40,00 \(R\$\s?20,00 pagos no iFood, que o iFood devolve, e R\$\s?20,00 na loja\)\./)
+  assert.match(t, /Devolução manual confirmada: R\$\s?0,00\./)
+})
+caso('recebido: estorno online sem devolução manual não escreve "manual R$ 0,00"', () => assert.ok(!/Devolução manual/.test(linhaRecebido([pgDev('pix', false)], 0, true))))
+caso('recebido: sem iFood o texto não muda', () => assert.equal(linhaRecebido([pgDev('dinheiro', true)], 5).trim(), 'Recebido: R$ 20,00. Devolução manual confirmada: R$ 5,00.'))
 
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)
 if (falhas.length) process.exit(1)
