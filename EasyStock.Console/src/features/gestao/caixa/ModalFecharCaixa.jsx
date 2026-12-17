@@ -94,7 +94,7 @@ export function ModalFecharCaixa({
         </dl>
         {/* #3862: o que foi pago no iFood não está na gaveta nem no que vai ser contado; fica fora da grade, em linha inteira. */}
         {linhasPagoNoIfood(resumo).length > 0 && (
-          <dl className={css.resumoAReceberModal}>
+          <dl className={css.resumoPagoNoIfoodModal}>
             {linhasPagoNoIfood(resumo).map((l) => <div key={l.rotulo}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
           </dl>
         )}

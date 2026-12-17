@@ -20,7 +20,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
     private const decimal TotalDoPedidoIfood = 60m;
 
     private sealed record FotoDoCaixa(decimal SaldoEsperado, decimal Gaveta, decimal SomaDasLinhas, decimal Vendas,
-        decimal Pagamentos, decimal AReceberIfood, decimal PosFechamento, bool Fechado);
+        decimal Pagamentos, decimal PagoNoIfood, decimal PosFechamento, bool Fechado);
 
     private async Task<FotoDoCaixa> FotografarAsync(ServiceProvider provider, Semente s, DateOnly dia)
     {
@@ -29,7 +29,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         var c = await scope.ServiceProvider.GetRequiredService<ObterCaixaDiaUseCase>()
             .ExecuteAsync(new ObterCaixaDiaQuery(s.EmpresaId, dia));
         return new(c.SaldoEsperado, GavetaCaixa.DinheiroNaGaveta(c), (c.LinhasExtras ?? []).Sum(l => l.Valor),
-            c.TotalVendas, c.TotalPagamentosPedidos, c.AReceberIfood, c.PosFechamento, c.Fechado);
+            c.TotalVendas, c.TotalPagamentosPedidos, c.PagoNoIfood, c.PosFechamento, c.Fechado);
     }
 
     private async Task AbrirCaixaAsync(Semente s, DateTime em, decimal troco)
@@ -79,7 +79,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         {
             venda.ValorTotal!.Valor.Should().Be(TotalDoPedidoIfood, "a Venda carrega o total cheio; o caixa é que a desconta");
             (await PagamentosDoPedido(s)).Should().ContainSingle(p => p.Metodo == "ifood", "o pagamento já cobria o total: nada de resto");
-            comIfood.Should().Be(antes with { AReceberIfood = TotalDoPedidoIfood }, "o iFood só aparece em 'a receber'");
+            comIfood.Should().Be(antes with { PagoNoIfood = TotalDoPedidoIfood }, "o iFood só aparece em 'Pago no iFood'");
             depois.Should().Be(comIfood, "entregar não mexe em saldo, gaveta, linhas nem totais");
             depois.SaldoEsperado.Should().Be(100m);
             depois.Gaveta.Should().Be(antes.Gaveta);
@@ -117,7 +117,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         {
             HorarioBrasil.DataOperacional(venda.DataVenda).Should().Be(Ontem, "a Venda herda o instante do recebimento integral (D), não o da entrega");
             fechadoAntes.Fechado.Should().BeTrue();
-            fechadoAntes.AReceberIfood.Should().Be(TotalDoPedidoIfood);
+            fechadoAntes.PagoNoIfood.Should().Be(TotalDoPedidoIfood);
             fechadoDepois.Should().Be(fechadoAntes, "D fechado não muda com a Venda que chega em D+1");
             fechadoDepois.PosFechamento.Should().Be(0m, "nada entra em D depois de fechar");
             fechadoDepois.SaldoEsperado.Should().Be(100m);
@@ -147,7 +147,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             depois.SaldoEsperado.Should().Be(120m);
             depois.Gaveta.Should().Be(120m);
             depois.SomaDasLinhas.Should().Be(20m);
-            depois.AReceberIfood.Should().Be(40m);
+            depois.PagoNoIfood.Should().Be(40m);
         }
     }
 }

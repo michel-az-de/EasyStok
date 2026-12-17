@@ -380,7 +380,7 @@ export const ROTULO_FORA_DA_GAVETA = 'Fora da gaveta (Pix, cartão e outros)'
 const METODO_IFOOD = 'ifood'
 export const ROTULO_PAGO_NO_IFOOD = 'Pago no iFood (fora do caixa)'
 // #3862: linha à parte, fora das contas do caixa: o bruto que o cliente pagou no iFood (o repasse vem depois, líquido de taxas).
-export const linhasPagoNoIfood = (dia) => (dia?.aReceberIfood > 0 ? [{ rotulo: ROTULO_PAGO_NO_IFOOD, valor: dia.aReceberIfood }] : [])
+export const linhasPagoNoIfood = (dia) => (dia?.pagoNoIfood > 0 ? [{ rotulo: ROTULO_PAGO_NO_IFOOD, valor: dia.pagoNoIfood }] : [])
 export const ROTULO_FORA_DO_DINHEIRO = 'Pix, cartão e outros'
 export function gavetaDoDia(dia) {
   let gaveta = centavos(dia?.saldoInicial)

@@ -15,7 +15,7 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 /// <summary>
 /// F1.6 (#3862): o dinheiro do iFood é repassado à loja, nunca passa pela gaveta. O pagamento "ifood" fica fora do total e
 /// da lista de entradas, a Venda do pedido o desconta (senão entrava cheia) e o estorno da saída não tira da gaveta o que
-/// nunca entrou. O valor aparece só em "a receber do iFood", sem pedido cancelado.
+/// nunca entrou. O valor aparece só em "Pago no iFood", sem pedido cancelado.
 /// </summary>
 [Collection("PostgreSqlTestCollection")]
 public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixture fixture)
@@ -98,8 +98,8 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         (await repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(10m);
         (await repo.GetPagamentosPedidosListaNoIntervaloAsync(empresaId, Ini, Fim)).Should().ContainSingle()
             .Which.Metodo.Should().Be("dinheiro");
-        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(50m, "o pedido cancelado sai da linha do iFood");
-        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Fim, Fim.AddHours(2))).Should().Be(0m, "fora da janela");
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(50m, "o pedido cancelado sai da linha do iFood");
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Fim, Fim.AddHours(2))).Should().Be(0m, "fora da janela");
     }
 
     [SkippableFact]
@@ -205,7 +205,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         db.CobrancasPedido.Add(cobranca);
         await db.SaveChangesAsync();
 
-        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(40m);
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(40m);
     }
 
     [SkippableFact]
@@ -224,7 +224,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         (await repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(30m);
         (await repo.GetPagamentosPedidosListaNoIntervaloAsync(empresaId, Ini, Fim)).Select(p => p.Metodo)
             .Should().BeEquivalentTo("pix", "dinheiro");
-        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m);
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m);
     }
 
     [SkippableFact]
@@ -350,7 +350,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         estornos.Should().ContainSingle().Which.Valor.Should().Be(20m, "o cancelamento tira da gaveta só os 20 que entraram");
         total.Should().Be(0m, "20 que entraram menos 20 que saíram; o total e a soma das linhas batem");
         total.Should().Be(entrou - estornos.Sum(e => e.Valor));
-        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m, "pedido cancelado sai do a receber do iFood");
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m, "pedido cancelado sai do Pago no iFood");
     }
 
     [SkippableTheory]
@@ -369,7 +369,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
 
         (await repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m);
         (await repo.GetPagamentosPedidosListaNoIntervaloAsync(empresaId, Ini, Fim)).Should().BeEmpty();
-        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(50m);
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(50m);
     }
 
     [SkippableFact]
@@ -388,8 +388,8 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         db.Set<PedidoPagamento>().AddRange(Pagamento(pedidoA.Id, 40m, "ifood"), Pagamento(pedidoB.Id, 25m, "ifood"));
         await db.SaveChangesAsync();
 
-        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim, lojaA.Id)).Should().Be(40m);
-        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim, lojaB.Id)).Should().Be(25m);
-        (await repo.GetAReceberIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(65m);
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim, lojaA.Id)).Should().Be(40m);
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim, lojaB.Id)).Should().Be(25m);
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(65m);
     }
 }

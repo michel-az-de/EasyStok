@@ -1059,12 +1059,12 @@ public class CaixaUseCasesTests
             .Returns(new[] { MovimentoCaixa.Criar(empresaId, "abertura", 100m) });
         _repo.GetTotalVendasDoDiaAsync(empresaId, hoje, lojaId).Returns(0m);
         _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, hoje, lojaId).Returns(0m);
-        _repo.GetAReceberIfoodNoIntervaloAsync(empresaId, ini, fim, lojaId).Returns(87.5m);
+        _repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, ini, fim, lojaId).Returns(87.5m);
 
         var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo);
         var result = await useCase.ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje, lojaId));
 
-        result.AReceberIfood.Should().Be(87.5m);
+        result.PagoNoIfood.Should().Be(87.5m);
         result.SaldoEsperado.Should().Be(100m);
     }
 
@@ -1079,7 +1079,7 @@ public class CaixaUseCasesTests
         var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo))
             .ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje));
 
-        result.AReceberIfood.Should().Be(0m);
+        result.PagoNoIfood.Should().Be(0m);
     }
 
     [Fact]

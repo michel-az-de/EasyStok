@@ -124,10 +124,10 @@
 .resumoModal div { justify-content: space-between; }
 .resumoModal dt { white-space: normal; overflow: visible; text-overflow: clip; }
 /* #3862: o repasse do iFood é informação, não parte da grade: linha inteira, valor em corpo e tinta secundária. */
-.resumoAReceberModal { margin: 0; }
-.resumoAReceberModal div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--e-4); }
-.resumoAReceberModal dt { font-size: var(--t-micro); color: var(--tinta-2); }
-.resumoAReceberModal dd { margin: 0; font-size: var(--t-corpo); font-weight: 400; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.resumoPagoNoIfoodModal { margin: 0; }
+.resumoPagoNoIfoodModal div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--e-4); }
+.resumoPagoNoIfoodModal dt { font-size: var(--t-micro); color: var(--tinta-2); }
+.resumoPagoNoIfoodModal dd { margin: 0; font-size: var(--t-corpo); font-weight: 400; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
   .resumoLista { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -153,8 +153,8 @@
 .resumoDoDia .resumoLista .resumoForte dd { font-size: var(--t-valor); letter-spacing: var(--ls-display); }
 .resumoDoDia .resumoLista .resumoTotal { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: 0; }
 /* #3862: o repasse do iFood é informação abaixo do total, não parte dele: mesma linha inteira, valor menor e em tinta secundária. */
-.resumoDoDia .resumoLista .resumoAReceber { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: 0; }
-.resumoDoDia .resumoLista .resumoAReceber dd { font-size: var(--t-corpo); color: var(--tinta-2); }
+.resumoDoDia .resumoLista .resumoPagoNoIfood { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: baseline; padding: 0; }
+.resumoDoDia .resumoLista .resumoPagoNoIfood dd { font-size: var(--t-corpo); color: var(--tinta-2); }
 /* #3389: "De onde veio" em grade 2x2 (eram 4 itens em grade de 3) e o total como linha de soma, com divisor neutro de 1px. */
 .resumoDoDia .resumoLista.duasColunas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .resumoDoDia > .resumoLista { padding-top: var(--e-3); border-top: var(--b-1) solid var(--linha); }

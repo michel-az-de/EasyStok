@@ -47,8 +47,8 @@ const diaBase = {
   totalPagamentosPedidos: 19, saldoEsperado: 119, movimentos: [], linhasExtras: [{ valor: 19, meio: 'pix' }],
 }
 
-caso('API: aReceberIfood chega ao dia', () => assert.equal(caixaDiaDaApi({ ...diaBase, aReceberIfood: 42.5 }).aReceberIfood, 42.5))
-caso('API antiga sem o campo vira 0', () => assert.equal(caixaDiaDaApi(diaBase).aReceberIfood, 0))
+caso('API: pagoNoIfood chega ao dia', () => assert.equal(caixaDiaDaApi({ ...diaBase, pagoNoIfood: 42.5 }).pagoNoIfood, 42.5))
+caso('API antiga sem o campo vira 0', () => assert.equal(caixaDiaDaApi(diaBase).pagoNoIfood, 0))
 caso('o método ifood se chama "iFood"', () => assert.equal(caixa.nomeDoMetodoCaixa('ifood'), 'iFood'))
 caso('ifood não é método de lançamento manual', () => assert.ok(!caixa.METODOS_CAIXA.includes('ifood')))
 caso('ifood nunca entra na gaveta nem em Pix e cartão', () => {
@@ -57,12 +57,12 @@ caso('ifood nunca entra na gaveta nem em Pix e cartão', () => {
   assert.deepEqual(com, sem)
 })
 caso('linhasPagoNoIfood: só aparece quando maior que zero', () => {
-  assert.deepEqual(caixa.linhasPagoNoIfood({ aReceberIfood: 0 }), [])
+  assert.deepEqual(caixa.linhasPagoNoIfood({ pagoNoIfood: 0 }), [])
   assert.deepEqual(caixa.linhasPagoNoIfood({}), [])
-  assert.deepEqual(caixa.linhasPagoNoIfood({ aReceberIfood: 42.5 }), [{ rotulo: caixa.ROTULO_PAGO_NO_IFOOD, valor: 42.5 }])
+  assert.deepEqual(caixa.linhasPagoNoIfood({ pagoNoIfood: 42.5 }), [{ rotulo: caixa.ROTULO_PAGO_NO_IFOOD, valor: 42.5 }])
 })
 caso('o resumo do dia expõe a linha fora das duas contas (que seguem fechando no total)', () => {
-  const dia = { ...diaBase, aReceberIfood: 42.5 }
+  const dia = { ...diaBase, pagoNoIfood: 42.5 }
   const { lugar, origem, pagoNoIfood } = caixa.resumoEmDuasContas(dia, caixa.gavetaDoDia(dia))
   assert.deepEqual(pagoNoIfood, [{ rotulo: caixa.ROTULO_PAGO_NO_IFOOD, valor: 42.5 }])
   assert.ok(!lugar.some((l) => /iFood/.test(l.rotulo)) && !origem.some((l) => /iFood/.test(l.rotulo)))
@@ -70,10 +70,10 @@ caso('o resumo do dia expõe a linha fora das duas contas (que seguem fechando n
 caso('o rótulo diz o que foi pago no iFood e que está fora do caixa', () => assert.equal(caixa.ROTULO_PAGO_NO_IFOOD, 'Pago no iFood (fora do caixa)'))
 caso('a linha do iFood ocupa a linha inteira como o total, com o valor menor e secundário', () => {
   const css = ler('features/gestao/caixa/abaCaixa.module.css')
-  const regra = css.match(/\.resumoAReceber\s*\{([^}]*)\}/)?.[1] ?? ''
+  const regra = css.match(/\.resumoPagoNoIfood\s*\{([^}]*)\}/)?.[1] ?? ''
   assert.match(regra, /grid-column:\s*1 \/ -1/)
   assert.match(regra, /justify-content:\s*space-between/)
-  const dd = css.match(/\.resumoAReceber dd\s*\{([^}]*)\}/)?.[1] ?? ''
+  const dd = css.match(/\.resumoPagoNoIfood dd\s*\{([^}]*)\}/)?.[1] ?? ''
   assert.match(dd, /font-size:\s*var\(--t-corpo\)/)
   assert.match(dd, /color:\s*var\(--tinta-2\)/)
 })
@@ -83,8 +83,8 @@ const modal = ler('features/gestao/caixa/ModalFecharCaixa.jsx')
 const cssCaixa = ler('features/gestao/caixa/abaCaixa.module.css')
 const regraCss = (seletor) => cssCaixa.match(new RegExp(`${seletor.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
 caso('modal: a linha do iFood é rótulo à esquerda e valor à direita, secundário', () => {
-  assert.match(regraCss('.resumoAReceberModal div'), /justify-content:\s*space-between/)
-  const dd = regraCss('.resumoAReceberModal dd')
+  assert.match(regraCss('.resumoPagoNoIfoodModal div'), /justify-content:\s*space-between/)
+  const dd = regraCss('.resumoPagoNoIfoodModal dd')
   assert.match(dd, /font-size:\s*var\(--t-corpo\)/)
   assert.match(dd, /color:\s*var\(--tinta-2\)/)
   assert.match(dd, /font-weight:\s*(400|normal)/)
@@ -144,23 +144,23 @@ const marcacao = (el) => renderToStaticMarkup(el).replaceAll(/<!-- -->/g, '')
 const textoDe = (html) => html.replaceAll(/<[^>]+>/g, ' ').replaceAll(/\s+/g, ' ')
 const modalCom = (extra) => marcacao(h(ModalFecharCaixa, { resumo: { ...diaBase, ...extra }, gaveta: caixa.gavetaDoDia({ ...diaBase, ...extra }), aoFechar() {}, aoConfirmar() {} }))
 const resumoCom = (extra) => { const dia = { ...diaBase, ...extra }; return marcacao(h(ResumoDoDia, { dia, gaveta: caixa.gavetaDoDia(dia) })) }
-caso('render do modal: com aReceberIfood > 0 mostra "Pago no iFood" e o valor, fora da grade e antes do campo contado', () => {
-  const html = modalCom({ aReceberIfood: 42.5 })
+caso('render do modal: com pagoNoIfood > 0 mostra "Pago no iFood" e o valor, fora da grade e antes do campo contado', () => {
+  const html = modalCom({ pagoNoIfood: 42.5 })
   assert.match(textoDe(html), /Pago no iFood \(fora do caixa\) R\$\s?42,50/)
-  assert.ok(!/A receber do iFood/.test(html))
-  assert.ok(html.indexOf('</dl>') < html.indexOf('resumoAReceberModal') && html.indexOf('resumoAReceberModal') < html.indexOf('Quanto você contou'))
+  assert.ok(!/receber do iFood/i.test(html))
+  assert.ok(html.indexOf('</dl>') < html.indexOf('resumoPagoNoIfoodModal') && html.indexOf('resumoPagoNoIfoodModal') < html.indexOf('Quanto você contou'))
 })
-caso('render do modal: com aReceberIfood 0 ou ausente a linha some', () => {
-  assert.ok(!/iFood/.test(modalCom({ aReceberIfood: 0 })))
+caso('render do modal: com pagoNoIfood 0 ou ausente a linha some', () => {
+  assert.ok(!/iFood/.test(modalCom({ pagoNoIfood: 0 })))
   assert.ok(!/iFood/.test(modalCom({})))
 })
-caso('render do resumo: com aReceberIfood > 0 mostra a linha e a nota do bruto e das taxas', () => {
-  const texto = textoDe(resumoCom({ aReceberIfood: 42.5 }))
+caso('render do resumo: com pagoNoIfood > 0 mostra a linha e a nota do bruto e das taxas', () => {
+  const texto = textoDe(resumoCom({ pagoNoIfood: 42.5 }))
   assert.match(texto, /Pago no iFood \(fora do caixa\) R\$\s?42,50/)
   assert.match(texto, /O que foi pago no iFood não está no total do caixa: o iFood repassa depois, já descontadas as taxas\./)
-  assert.ok(!/A receber do iFood/.test(texto))
+  assert.ok(!/receber do iFood/i.test(texto))
 })
-caso('render do resumo: com aReceberIfood 0 não há linha nem nota do iFood', () => assert.ok(!/iFood/.test(textoDe(resumoCom({ aReceberIfood: 0 })))))
+caso('render do resumo: com pagoNoIfood 0 não há linha nem nota do iFood', () => assert.ok(!/iFood/.test(textoDe(resumoCom({ pagoNoIfood: 0 })))))
 
 // Nome do meio (#3862): a ficha e o resumo das entregas escreviam "cobrança" para o iFood.
 caso('nomeDoMeio("ifood") é "iFood"', () => assert.equal(cobrancaDom.nomeDoMeio('ifood'), 'iFood'))

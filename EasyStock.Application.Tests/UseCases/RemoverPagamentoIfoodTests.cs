@@ -1,7 +1,6 @@
 using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Tests.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.RemoverPagamentoPedido;
-using EasyStock.Domain.Financeiro;
 using EasyStock.Domain.Sales;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -34,6 +33,5 @@ public class RemoverPagamentoIfoodTests
 
         (await remover.Should().ThrowAsync<UseCaseValidationException>()).Which.Message.Should().Contain("iFood");
         f.Pedido.Pagamentos.Should().ContainSingle("o pagamento do iFood fica no pedido");
-        MetodosPagamentoCaixa.EhIfood(metodo).Should().BeTrue();
     }
 }

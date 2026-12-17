@@ -41,7 +41,7 @@ public class ObterCaixaDiaUseCase(ICaixaSaldoCalculator calc, ICaixaRepository? 
             b.Movimentos.Select(AbrirCaixaUseCase.Map).ToList(),
             b.AberturaPendenteCrossDay, b.AbertoDesde, linhasExtras, b.PosFechamento,
             AberturaAConfirmar: b.Movimentos.Any(m => m.Tipo == "abertura" && m.EstornadoEm == null && m.ConfirmacaoPendente),
-            AReceberIfood: await AReceberIfoodAsync(b, q));
+            PagoNoIfood: await PagoNoIfoodAsync(b, q));
 
         var comGaveta = await ComGavetaEntreDiasAsync(dia, b, q);
         return q.IncluirEstornados ? await ComEstornadosAsync(comGaveta, b, q) : comGaveta;
@@ -51,10 +51,10 @@ public class ObterCaixaDiaUseCase(ICaixaSaldoCalculator calc, ICaixaRepository? 
     /// F1.6 (#3862): o que o cliente pagou no iFood (valor bruto, sem taxa nem baixa do repasse), na mesma janela do total de pagamentos de pedido. Só informa: o dinheiro
     /// do iFood não está no saldo nem na gaveta.
     /// </summary>
-    private Task<decimal> AReceberIfoodAsync(CaixaSaldoBreakdown b, ObterCaixaDiaQuery q) =>
+    private Task<decimal> PagoNoIfoodAsync(CaixaSaldoBreakdown b, ObterCaixaDiaQuery q) =>
         repo is null
             ? Task.FromResult(0m)
-            : repo.GetAReceberIfoodNoIntervaloAsync(q.EmpresaId, b.JanelaInicioUtc, HorarioBrasil.JanelaDiaUtc(b.Data).FimUtc, q.LojaId);
+            : repo.GetPagoNoIfoodNoIntervaloAsync(q.EmpresaId, b.JanelaInicioUtc, HorarioBrasil.JanelaDiaUtc(b.Data).FimUtc, q.LojaId);
 
     /// <summary>
     /// A3 (#1769): o lançamento estornado volta à lista marcado ("Estornado por X · motivo"), DEPOIS de todo número

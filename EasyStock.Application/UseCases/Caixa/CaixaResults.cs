@@ -99,7 +99,7 @@ public sealed record CaixaLinhaExtraResult(
 /// está na gaveta, mas fica no caixa de hoje e não é diferença a justificar.</param>
 /// <param name="DinheiroPosFechamento">#2084 (B4): no dia fechado, o dinheiro que entrou depois de fechar. Vai
 /// para a gaveta sugerida na abertura seguinte.</param>
-/// <param name="AReceberIfood">F1.6 (#3862): o que o cliente pagou no iFood na janela do dia (valor bruto, sem taxa nem baixa do repasse). Informativo: o pagamento
+/// <param name="PagoNoIfood">F1.6 (#3862): o que o cliente pagou no iFood na janela do dia (valor bruto, sem taxa nem baixa do repasse). Informativo: o pagamento
 /// do iFood não entra na gaveta nem no <paramref name="SaldoEsperado"/>.</param>
 public sealed record CaixaDiaResult(
     DateOnly Data,
@@ -123,5 +123,5 @@ public sealed record CaixaDiaResult(
     decimal? DinheiroEsperadoNoFechamento = null,
     decimal? DinheiroEntrouDepois = null,
     decimal DinheiroPosFechamento = 0m,
-    decimal AReceberIfood = 0m
+    decimal PagoNoIfood = 0m
 );

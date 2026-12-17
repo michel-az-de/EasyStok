@@ -46,7 +46,7 @@ try {
         if (caminho === '/api/auth/me/modulos') return ok({ modulos: MODULOS.map(({ id }) => ({ id, liberado: true })), acoes })
         if (caminho === '/api/caixa/dia') {
           const data = url.searchParams.get('data') ?? hoje
-          return ok(data === hoje ? { ...massa.dia(data), aReceberIfood: aReceber } : massa.dia(data))
+          return ok(data === hoje ? { ...massa.dia(data), pagoNoIfood: aReceber } : massa.dia(data))
         }
         if (caminho === '/api/caixa/fechamentos') return ok(massa.fechamentos)
         return ok([])
@@ -69,7 +69,7 @@ try {
       if (aReceber > 0) {
         if (!soImagem) await linhaResumo.first().waitFor({ timeout: 30000 })
         afirmar(await linhaResumo.first().isVisible().catch(() => false), `${rotulo}: a linha do iFood não está visível no resumo`)
-      } else afirmar(await linhaResumo.count() === 0, `${rotulo}: a linha do iFood apareceu no resumo com aReceberIfood 0`)
+      } else afirmar(await linhaResumo.count() === 0, `${rotulo}: a linha do iFood apareceu no resumo com pagoNoIfood 0`)
       afirmar((await estourosDeDt(resumo)).length === 0, `${rotulo}: dt do resumo estoura a caixa: ${(await estourosDeDt(resumo)).join(' | ')}`)
       await resumo.screenshot({ path: join(evidencias, `${prefixo}${cenario}resumo-${largura}.png`) })
       await page.screenshot({ path: join(evidencias, `${prefixo}${cenario}resumo-${largura}-pagina.png`) })
@@ -80,7 +80,7 @@ try {
       await pronto()
       const linhaModal = modal.getByText('Pago no iFood')
       if (aReceber > 0) afirmar(await linhaModal.first().isVisible(), `${rotulo}: a linha do iFood não está visível no modal`)
-      else afirmar(await linhaModal.count() === 0, `${rotulo}: a linha do iFood apareceu no modal com aReceberIfood 0`)
+      else afirmar(await linhaModal.count() === 0, `${rotulo}: a linha do iFood apareceu no modal com pagoNoIfood 0`)
       const estourosModal = await estourosDeDt(modal)
       afirmar(estourosModal.length === 0, `${rotulo}: dt do modal estoura a caixa: ${estourosModal.join(' | ')}`)
       await modal.screenshot({ path: join(evidencias, `${prefixo}${cenario}modal-${largura}.png`) })

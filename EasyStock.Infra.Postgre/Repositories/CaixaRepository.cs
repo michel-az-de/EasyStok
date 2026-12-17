@@ -296,9 +296,8 @@ namespace EasyStock.Infra.Postgre.Repositories
             // o que dias anteriores já abateram. Venda sem iFood segue como no master (sem teto): o abatimento dos dias já
             // fechados não muda.
             var vendasDoEstorno = estornos.DistinctBy(e => e.VendaId).Select(e => new VendaDoPedido(e.VendaId, e.DataVenda, e.Forma)).ToList();
-            var ifoodDasVendas = estornos.Count == 0 ? [] : await RecebidoForaDaVendaPorVendaAsync(empresaId, vendasDoEstorno, somenteIfood: true);
-            var comIfood = vendasDoEstorno.Where(v => ifoodDasVendas.GetValueOrDefault(v.Id) > 0m).ToList();
-            var foraDasVendasComIfood = comIfood.Count == 0 ? [] : await RecebidoForaDaVendaPorVendaAsync(empresaId, comIfood);
+            var foraDasVendasDoEstorno = await RecebidoForaDetalhadoPorVendaAsync(empresaId, vendasDoEstorno);
+            var ifoodDasVendas = foraDasVendasDoEstorno.ToDictionary(kv => kv.Key, kv => kv.Value.Ifood);
             var jaAbatido = await AbatidoEmDiasAnterioresAsync(empresaId, iniUtc, ifoodDasVendas);
             var abatimentos = new List<VendaEstornadaCaixa>();
             foreach (var e in estornos.OrderBy(e => e.EstornadaEm))
@@ -306,7 +305,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 var valor = e.ValorTotal == null ? 0m : e.ValorTotal.Valor;
                 if (ifoodDasVendas.GetValueOrDefault(e.VendaId) > 0m)
                 {
-                    var limite = ValorNoCaixa(e.VendaTotal?.Valor ?? 0m, foraDasVendasComIfood.GetValueOrDefault(e.VendaId));
+                    var limite = ValorNoCaixa(e.VendaTotal?.Valor ?? 0m, foraDasVendasDoEstorno.GetValueOrDefault(e.VendaId).Total);
                     var abatido = jaAbatido.GetValueOrDefault(e.VendaId);
                     valor = Math.Min(valor, Math.Max(0m, limite - abatido));
                     jaAbatido[e.VendaId] = abatido + valor;
@@ -369,7 +368,7 @@ namespace EasyStock.Infra.Postgre.Repositories
         private IQueryable<PagamentoDoPedido> EntradasNoCaixa(Guid empresaId, Guid? lojaId) =>
             PagamentosQueContam(empresaId, lojaId).Where(x => x.Pagamento.Metodo.Trim().ToLower() != MetodosPagamentoCaixa.Ifood);
 
-        public Task<decimal> GetAReceberIfoodNoIntervaloAsync(Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId = null) =>
+        public Task<decimal> GetPagoNoIfoodNoIntervaloAsync(Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId = null) =>
             PagamentosQueContam(empresaId, lojaId)
                 .Where(x => x.Pagamento.Metodo.Trim().ToLower() == MetodosPagamentoCaixa.Ifood && x.Pedido.Status != StatusPedidoMapper.Cancelado
                          && x.Pagamento.PagoEm >= iniUtc && x.Pagamento.PagoEm < fimUtc)
@@ -447,7 +446,12 @@ namespace EasyStock.Infra.Postgre.Repositories
         }
 
         private async Task<Dictionary<Guid, decimal>> RecebidoForaDaVendaPorVendaAsync(
-            Guid empresaId, IReadOnlyList<VendaDoPedido> vendas, bool somenteIfood = false)
+            Guid empresaId, IReadOnlyList<VendaDoPedido> vendas) =>
+            (await RecebidoForaDetalhadoPorVendaAsync(empresaId, vendas)).ToDictionary(kv => kv.Key, kv => kv.Value.Total);
+
+        // Uma leitura só devolve, por venda, o total recebido fora dela e a parte paga no iFood.
+        private async Task<Dictionary<Guid, (decimal Total, decimal Ifood)>> RecebidoForaDetalhadoPorVendaAsync(
+            Guid empresaId, IReadOnlyList<VendaDoPedido> vendas)
         {
             if (vendas.Count == 0) return [];
             var origem = await VendaCanceladaDeOrigemAsync(empresaId, vendas.Select(v => v.Id).ToList());
@@ -459,10 +463,9 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .Select(x => new { VendaId = x.Pedido.VendaId!.Value, x.Pagamento.PagoEm, x.Pagamento.Metodo, x.Pagamento.Valor })
                 .ToListAsync();
             var somaPorEfetiva = recebimentos
-                .Where(r => (!somenteIfood || MetodosPagamentoCaixa.EhIfood(r.Metodo))
-                         && !RepresentadoPelaVenda(r.PagoEm, r.Metodo, porEfetiva[r.VendaId].DataVenda, porEfetiva[r.VendaId].Forma))
+                .Where(r => !RepresentadoPelaVenda(r.PagoEm, r.Metodo, porEfetiva[r.VendaId].DataVenda, porEfetiva[r.VendaId].Forma))
                 .GroupBy(r => r.VendaId)
-                .ToDictionary(g => g.Key, g => g.Sum(r => r.Valor));
+                .ToDictionary(g => g.Key, g => (Total: g.Sum(r => r.Valor), Ifood: g.Where(r => MetodosPagamentoCaixa.EhIfood(r.Metodo)).Sum(r => r.Valor)));
             return efetiva
                 .Where(e => somaPorEfetiva.ContainsKey(e.Value.Id))
                 .ToDictionary(e => e.Key, e => somaPorEfetiva[e.Value.Id]);

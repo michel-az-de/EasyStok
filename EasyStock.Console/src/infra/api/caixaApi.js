@@ -79,7 +79,7 @@ export function caixaDiaDaApi(d) {
     totalSaidasExtras: d.totalSaidasExtras ?? 0,
     saldoEsperado: d.saldoEsperado ?? 0,
     // #3862: o que o cliente pagou no iFood (valor bruto). Fica fora do saldo e da gaveta; API antiga não manda o campo.
-    aReceberIfood: d.aReceberIfood ?? 0,
+    pagoNoIfood: d.pagoNoIfood ?? 0,
     aberto: Boolean(d.aberto),
     fechado: Boolean(d.fechado),
     fechamento: fechamentoDaApi(d.fechamento),

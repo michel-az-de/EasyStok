@@ -397,7 +397,7 @@ export function ResumoDoDia({ dia, gaveta, semAbertura = false }) {
       </div>
       <dl className={css.resumoLista}>
         <div className={css.resumoTotal}><dt>{ROTULO_TOTAL_DO_CAIXA}</dt><dd>{valorDoResumo(dia.saldoEsperado)}</dd></div>
-        {pagoNoIfood.map((l) => <div key={l.rotulo} className={css.resumoAReceber}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
+        {pagoNoIfood.map((l) => <div key={l.rotulo} className={css.resumoPagoNoIfood}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
       </dl>
       <p className={css.notaGaveta}>
         {semAbertura
