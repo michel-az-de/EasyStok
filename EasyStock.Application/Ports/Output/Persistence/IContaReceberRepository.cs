@@ -43,9 +43,14 @@ public interface IContaReceberRepository
 
     Task AddEventoAsync(ContaFinanceiraEvento evento, CancellationToken ct = default);
 
-    /// <summary>Diz se a conta ja tem um evento gravado do tipo e com exatamente esta descricao (#3834: aviso que nao se repete).</summary>
-    Task<bool> ExisteEventoAsync(Guid empresaId, Guid contaId, TipoEventoContaFinanceira tipo, string descricao, CancellationToken ct = default);
-    Task AddAlteracaoAsync(ContaReceberAlteracao alteracao, CancellationToken ct = default);
+    /// <summary>
+    /// Diz se a conta tem um evento do tipo cuja descricao contem <paramref name="trecho"/> gravado depois do ultimo evento do
+    /// mesmo tipo com a descricao exata <paramref name="marcoDescricao"/> (ou em qualquer data, se nao ha marco). #3834/#3881:
+    /// o aviso de valor a mais nao se repete para o mesmo excedente, mas um excedente novo, depois da devolucao, avisa de novo.
+    /// </summary>
+    Task<bool> ExisteEventoAposMarcoAsync(Guid empresaId, Guid contaId, TipoEventoContaFinanceira tipo, string trecho,
+        string marcoDescricao, CancellationToken ct = default);
+Task AddAlteracaoAsync(ContaReceberAlteracao alteracao, CancellationToken ct = default);
 
     Task<IReadOnlyList<ParcelaReceber>> ListarParcelasParaJobVencimentoAsync(
         DateTime hojeUtc, CancellationToken ct = default);

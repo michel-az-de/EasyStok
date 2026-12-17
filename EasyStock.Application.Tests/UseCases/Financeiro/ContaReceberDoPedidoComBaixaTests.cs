@@ -89,8 +89,13 @@ public class ContaReceberDoPedidoComBaixaTests
         var cenario = new Cenario { Pedido = pedido, Conta = conta, Contas = contas };
         contas.When(r => r.AddEventoAsync(Arg.Any<ContaFinanceiraEvento>(), Arg.Any<CancellationToken>()))
             .Do(ci => cenario.Eventos.Add(ci.Arg<ContaFinanceiraEvento>()));
-        contas.ExisteEventoAsync(Empresa, conta.Id, Arg.Any<TipoEventoContaFinanceira>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(ci => cenario.Eventos.Any(e => e.TipoEvento == ci.ArgAt<TipoEventoContaFinanceira>(2) && e.Descricao == ci.ArgAt<string>(3)));
+        contas.ExisteEventoAposMarcoAsync(Empresa, conta.Id, Arg.Any<TipoEventoContaFinanceira>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var tipo = ci.ArgAt<TipoEventoContaFinanceira>(2);
+                var depoisDoMarco = cenario.Eventos.Skip(cenario.Eventos.FindLastIndex(e => e.TipoEvento == tipo && e.Descricao == ci.ArgAt<string>(4)) + 1);
+                return depoisDoMarco.Any(e => e.TipoEvento == tipo && e.Descricao!.Contains(ci.ArgAt<string>(3)));
+            });
         return cenario;
     }
 
@@ -156,6 +161,63 @@ public class ContaReceberDoPedidoComBaixaTests
 
     private static Task<bool> Chamar(Cenario c) =>
         ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, null, c.Pedido, Usuario, c.PixARemover, CancellationToken.None);
+
+    /// <summary>#3881: a devolucao zera o excedente; o excedente novo de mesmo valor tem de avisar de novo.</summary>
+    [Fact]
+    public async Task Excedente_novo_de_mesmo_valor_depois_da_devolucao_avisa_de_novo()
+    {
+        var c = Montar(baixa: 100m);
+        c.PagarPeloPedido(100m);
+        await Chamar(c); // aviso do excedente de R$ 100
+
+        c.Pedido.Pagamentos.Clear(); // devolucao: o pedido volta a dever 100, o excedente zera
+        (await Chamar(c)).Should().BeTrue("a devolucao grava o marco");
+        c.Eventos.Last().Descricao.Should().Be(ContaReceberDoPedido.ExcedenteDevolvido);
+
+        c.PagarPeloPedido(100m); // excedente novo, mesmo valor
+        (await Chamar(c)).Should().BeTrue();
+        c.Eventos.Select(e => e.Descricao).Should().HaveCount(3);
+        c.Eventos.Last().Descricao.Should().Contain("100,00 a mais");
+        (await Chamar(c)).Should().BeFalse(); // o mesmo excedente segue sem repetir
+        c.Eventos.Should().HaveCount(3);
+    }
+
+    /// <summary>#3881: o marco so vem de dinheiro devolvido; sem aviso vigente, ou repetindo a chamada, nada se grava.</summary>
+    [Fact]
+    public async Task Sem_excedente_vigente_ou_com_marco_ja_gravado_nao_grava_marco()
+    {
+        var c = Montar(baixa: 100m);
+        (await Chamar(c)).Should().BeFalse(); // sem aviso nenhum
+        c.PagarPeloPedido(100m);
+        await Chamar(c);
+        c.Pedido.Pagamentos.Clear();
+        await Chamar(c);
+
+        (await Chamar(c)).Should().BeFalse(); // marco ja e o ultimo evento
+        c.Eventos.Should().HaveCount(2);
+    }
+
+    /// <summary>#3881: o mesmo vale quando o aviso saiu combinado ao encerramento da conta.</summary>
+    [Fact]
+    public async Task Excedente_novo_depois_da_devolucao_avisa_de_novo_tambem_no_texto_combinado()
+    {
+        var c = Montar(baixa: 40m);
+        c.PagarPeloPedido(100m);
+        await Chamar(c); // fecha a conta em 40 com aviso combinado
+        (await Chamar(c)).Should().BeFalse();
+
+        c.Pedido.Pagamentos.Clear();
+        c.PagarPeloPedido(60m); // devolucao parcial: o pedido volta a dever 40, igual ao que a conta recebeu
+        (await Chamar(c)).Should().BeTrue();
+        c.Eventos.Last().Descricao.Should().Be(ContaReceberDoPedido.ExcedenteDevolvido);
+
+        c.Pedido.Pagamentos.Clear();
+        c.PagarPeloPedido(100m); // excedente novo de R$ 40
+        (await Chamar(c)).Should().BeTrue();
+        c.Eventos.Last().Descricao.Should().Contain("40,00 a mais");
+        (await Chamar(c)).Should().BeFalse();
+        c.Eventos.Should().HaveCount(3);
+    }
 
     [Fact]
     public async Task Resto_pago_no_pedido_fecha_a_conta_sem_falar_em_recebimento_a_mais()
