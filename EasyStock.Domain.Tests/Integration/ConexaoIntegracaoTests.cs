@@ -1,0 +1,105 @@
+using EasyStock.Domain.Integration;
+using FluentAssertions;
+
+namespace EasyStock.Domain.Tests.Integration;
+
+/// <summary>F1.1 (#3857): as transições do modo da conexão (ADR-0061 D2).</summary>
+public class ConexaoIntegracaoTests
+{
+    private const string Merchant = "6f1d1f0e-3c1b-4c55-9a7e-0b8f3f6a1111";
+    private static readonly DateTime Agora = new(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+
+    private static ConexaoIntegracao Nova() => ConexaoIntegracao.Criar(Guid.NewGuid(), "ifood", Merchant, Agora);
+
+    [Fact]
+    public void Desconectar_sem_pedido_aberto_vai_a_desconectado()
+    {
+        var c = Nova();
+
+        c.Desconectar(false, Agora).Should().BeTrue();
+
+        c.Modo.Should().Be(ModoConexaoIntegracao.Desconectado);
+    }
+
+    [Fact]
+    public void Desconectar_com_pedido_aberto_vai_a_somente_consulta()
+    {
+        var c = Nova();
+
+        c.Desconectar(true, Agora).Should().BeTrue();
+
+        c.Modo.Should().Be(ModoConexaoIntegracao.SomenteConsulta);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Desconectar_ja_desconectada_nao_muda_nada(bool temPedidoAberto)
+    {
+        var c = Nova();
+        c.Desconectar(false, Agora);
+        var depois = Agora.AddHours(1);
+
+        c.Desconectar(temPedidoAberto, depois).Should().BeFalse();
+
+        c.Modo.Should().Be(ModoConexaoIntegracao.Desconectado);
+        c.AlteradaEm.Should().Be(Agora);
+    }
+
+    [Fact]
+    public void Desconectar_em_somente_consulta_com_pedido_aberto_fica_como_esta()
+    {
+        var c = Nova();
+        c.Desconectar(true, Agora);
+
+        c.Desconectar(true, Agora.AddHours(1)).Should().BeFalse();
+
+        c.Modo.Should().Be(ModoConexaoIntegracao.SomenteConsulta);
+        c.AlteradaEm.Should().Be(Agora);
+    }
+
+    [Fact]
+    public void Desconectar_em_somente_consulta_sem_pedido_aberto_conclui()
+    {
+        var c = Nova();
+        c.Desconectar(true, Agora);
+
+        c.Desconectar(false, Agora.AddHours(1)).Should().BeTrue();
+
+        c.Modo.Should().Be(ModoConexaoIntegracao.Desconectado);
+    }
+
+    [Fact]
+    public void Reconectar_em_producao_com_o_mesmo_identificador_e_idempotente()
+    {
+        var c = Nova();
+
+        c.Reconectar(Merchant, Agora.AddHours(1)).Should().BeFalse();
+
+        c.AlteradaEm.Should().Be(Agora);
+    }
+
+    [Fact]
+    public void Reconectar_com_outro_identificador_troca_e_volta_sem_teste()
+    {
+        var c = Nova();
+        var outro = "7a2e2a1f-4d2c-4d66-8b8f-1c9a4a7b2222";
+
+        c.Reconectar(outro, Agora.AddHours(1)).Should().BeTrue();
+
+        c.IdentificadorExterno.Should().Be(outro);
+        c.Modo.Should().Be(ModoConexaoIntegracao.Producao);
+        c.Saude.Should().Be(SaudeConexaoIntegracao.SemTeste);
+    }
+
+    [Fact]
+    public void Reconectar_a_desconectada_volta_a_producao()
+    {
+        var c = Nova();
+        c.Desconectar(false, Agora);
+
+        c.Reconectar(Merchant, Agora.AddHours(1)).Should().BeTrue();
+
+        c.Modo.Should().Be(ModoConexaoIntegracao.Producao);
+    }
+}

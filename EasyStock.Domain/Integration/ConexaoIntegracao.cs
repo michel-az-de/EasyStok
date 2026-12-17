@@ -61,24 +61,35 @@ public sealed class ConexaoIntegracao
         AlteradaEm = agora,
     };
 
-    /// <summary>Conecta de novo (ou troca o identificador): volta a Producao e sem teste.</summary>
-    public void Reconectar(string identificadorExterno, DateTime agora)
+    /// <summary>
+    /// Conecta de novo (ou troca o identificador): volta a Producao e sem teste. Já em Producao com o mesmo
+    /// identificador não muda nada e devolve false.
+    /// </summary>
+    public bool Reconectar(string identificadorExterno, DateTime agora)
     {
+        if (Modo == ModoConexaoIntegracao.Producao && IdentificadorExterno == identificadorExterno) return false;
+
         IdentificadorExterno = identificadorExterno;
         Modo = ModoConexaoIntegracao.Producao;
         Saude = SaudeConexaoIntegracao.SemTeste;
         UltimoTesteEm = null;
         FalhasSeguidas = 0;
         AlteradaEm = agora;
+        return true;
     }
 
     /// <summary>
-    /// Desconecta. Com pedido aberto vira <see cref="ModoConexaoIntegracao.SomenteConsulta"/>; sem pedido aberto,
-    /// <see cref="ModoConexaoIntegracao.Desconectado"/>. Repetir quando zerar os pedidos conclui a desconexão.
+    /// Desconecta e devolve se algo mudou. Com pedido aberto vai a <see cref="ModoConexaoIntegracao.SomenteConsulta"/>;
+    /// sem pedido aberto, a <see cref="ModoConexaoIntegracao.Desconectado"/>. Já desconectada, ou já em somente
+    /// consulta com pedido ainda aberto, não muda nada.
     /// </summary>
-    public void Desconectar(bool temPedidoAberto, DateTime agora)
+    public bool Desconectar(bool temPedidoAberto, DateTime agora)
     {
-        Modo = temPedidoAberto ? ModoConexaoIntegracao.SomenteConsulta : ModoConexaoIntegracao.Desconectado;
+        var novo = temPedidoAberto ? ModoConexaoIntegracao.SomenteConsulta : ModoConexaoIntegracao.Desconectado;
+        if (Modo == ModoConexaoIntegracao.Desconectado || Modo == novo) return false;
+
+        Modo = novo;
         AlteradaEm = agora;
+        return true;
     }
 }

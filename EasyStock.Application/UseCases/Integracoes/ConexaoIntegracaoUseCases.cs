@@ -9,8 +9,9 @@ public sealed record DesconectarConexaoIntegracaoCommand(Guid EmpresaId, string 
 /// <summary>
 /// Conecta a loja a um provedor (F1.1, #3857). Grava Producao e sem teste: fica fora do polling até a F1.2 conferir o
 /// identificador. O merchant que já é de outra empresa é detectado pela violação do índice único global (o RLS
-/// esconde a linha alheia) e vira um erro neutro, sem dizer de quem é nem repetir o valor. A auditoria entra no mesmo
-/// commit: se ela falhar, a ação falha (fail-closed). A auditoria não leva o identificador.
+/// esconde a linha alheia) e vira um erro neutro, sem dizer de quem é; a recusa fica na auditoria da empresa que
+/// tentou. Trocar de loja com pedido aberto é recusado. A auditoria entra no mesmo commit: se ela falhar, a ação
+/// falha (fail-closed). O merchant não é segredo (ADR-0075 D1), então a auditoria guarda o identificador.
 /// </summary>
 public sealed class ConectarConexaoIntegracaoUseCase(
     IConexaoIntegracaoRepository conexoes,
@@ -25,6 +26,7 @@ public sealed class ConectarConexaoIntegracaoUseCase(
         var identificador = ConexaoIntegracaoEntrada.Identificador(command.IdentificadorExterno);
         var agora = relogio.GetUtcNow().UtcDateTime;
 
+        var detalhes = $"identificador={identificador}";
         var conexao = await conexoes.ObterAsync(command.EmpresaId, provedor, ct);
         if (conexao is null)
         {
@@ -33,10 +35,16 @@ public sealed class ConectarConexaoIntegracaoUseCase(
         }
         else
         {
-            conexao.Reconectar(identificador, agora);
+            var anterior = conexao.IdentificadorExterno;
+            var troca = conexao.Modo != ModoConexaoIntegracao.Desconectado && anterior != identificador;
+            if (troca && await conexoes.ExistePedidoAbertoDoCanalAsync(command.EmpresaId, provedor, ct))
+                throw new UseCaseValidationException(ConexaoIntegracaoEntrada.CodigoPedidoAberto,
+                    "Feche os pedidos abertos do iFood antes de trocar a loja.");
+            if (!conexao.Reconectar(identificador, agora)) return conexao.Modo;
+            if (troca) detalhes = $"identificador_anterior={anterior};{detalhes}";
         }
 
-        await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.conectada", provedor));
+        await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.conectada", provedor, detalhes));
         try
         {
             await unitOfWork.CommitAsync();
@@ -44,6 +52,13 @@ public sealed class ConectarConexaoIntegracaoUseCase(
         catch (Exception ex) when (unitOfWork.EhViolacaoDeUnicidade(ex))
         {
             unitOfWork.DescartarAlteracoesPendentes();
+            // O duplo clique no primeiro Conectar bate no índice da própria empresa: a loja já está conectada.
+            var atual = await conexoes.ObterAsync(command.EmpresaId, provedor, ct);
+            if (atual is { Modo: ModoConexaoIntegracao.Producao } && atual.IdentificadorExterno == identificador)
+                return atual.Modo;
+
+            await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.vinculo_recusado", provedor, detalhes, sucesso: false));
+            await unitOfWork.CommitAsync();
             throw new UseCaseValidationException(ConexaoIntegracaoEntrada.CodigoIndisponivel, "Não foi possível vincular esta conexão a esta loja.");
         }
 
@@ -53,7 +68,8 @@ public sealed class ConectarConexaoIntegracaoUseCase(
 
 /// <summary>
 /// Desconecta a loja (F1.1, #3857). Com pedido aberto do canal vira <see cref="ModoConexaoIntegracao.SomenteConsulta"/>
-/// e só conclui, liberando o identificador, quando chamada de novo sem pedido aberto.
+/// e só conclui, liberando o identificador, quando chamada de novo sem pedido aberto. Repetir sem mudança de estado
+/// responde como sucesso, sem nova auditoria.
 /// </summary>
 public sealed class DesconectarConexaoIntegracaoUseCase(
     IConexaoIntegracaoRepository conexoes,
@@ -69,9 +85,9 @@ public sealed class DesconectarConexaoIntegracaoUseCase(
             ?? throw new UseCaseValidationException(ConexaoIntegracaoEntrada.CodigoNaoEncontrada, "Conexão não encontrada.");
 
         var temPedidoAberto = await conexoes.ExistePedidoAbertoDoCanalAsync(command.EmpresaId, provedor, ct);
-        conexao.Desconectar(temPedidoAberto, relogio.GetUtcNow().UtcDateTime);
+        if (!conexao.Desconectar(temPedidoAberto, relogio.GetUtcNow().UtcDateTime)) return conexao.Modo;
 
-        await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.desconectada", provedor));
+        await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.desconectada", provedor, $"identificador={conexao.IdentificadorExterno}"));
         await unitOfWork.CommitAsync();
         return conexao.Modo;
     }
@@ -94,6 +110,7 @@ public static class ConexaoIntegracaoEntrada
 {
     public const string CodigoIndisponivel = "conexao_indisponivel";
     public const string CodigoNaoEncontrada = "conexao_nao_encontrada";
+    public const string CodigoPedidoAberto = "conexao_pedido_aberto";
 
     public static ConexaoIntegracaoDto Dto(ConexaoIntegracao c) =>
         new(Camel(c.Modo.ToString()), Camel(c.Saude.ToString()), c.IdentificadorExterno, c.UltimoTesteEm, c.FalhasSeguidas);
@@ -108,17 +125,20 @@ public static class ConexaoIntegracaoEntrada
         return p;
     }
 
+    /// <summary>
+    /// Só UUID, gravado em minúsculas (formato D): o índice global diferencia maiúsculas e o merchant do iFood é UUID,
+    /// então a mesma loja digitada de outro jeito não pode virar duas linhas.
+    /// </summary>
     public static string Identificador(string? valor)
     {
-        var i = (valor ?? "").Trim();
-        if (i.Length is 0 or > ConexaoIntegracao.IdentificadorMaximo)
-            throw new UseCaseValidationException($"Identificador é obrigatório, até {ConexaoIntegracao.IdentificadorMaximo} caracteres.");
-        return i;
+        if (!Guid.TryParse(valor?.Trim(), out var id) || id == Guid.Empty)
+            throw new UseCaseValidationException("O identificador da loja deve ser um UUID válido.");
+        return id.ToString("D");
     }
 
-    public static AuditLog Linha(ICurrentUserAccessor usuario, Guid empresaId, string acao, string provedor)
+    public static AuditLog Linha(ICurrentUserAccessor usuario, Guid empresaId, string acao, string provedor, string detalhes, bool sucesso = true)
     {
-        var linha = AuditLog.Criar(usuario.UsuarioId, acao, true, $"provedor={provedor}", usuario.Ip, usuario.UserAgent);
+        var linha = AuditLog.Criar(usuario.UsuarioId, acao, sucesso, $"provedor={provedor};{detalhes}", usuario.Ip, usuario.UserAgent);
         linha.EmpresaId = empresaId;
         return linha;
     }

@@ -25,7 +25,7 @@ namespace EasyStock.Api.IntegrationTests.Integracoes;
 public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
 {
     private const string Rota = "/api/conexoes/ifood";
-    private const string Merchant = "merchant-e2e-3857-abc";
+    private const string Merchant = "3c1b6f0e-5a77-4e0e-8d1e-3857aaaa0001";
     private const string JwtIssuer = "EasyStock";
     private const string JwtAudience = "EasyStock";
     private const string JwtSecret = "EasyStock-Test-SuperSecretKey-Min32Chars!!";
@@ -129,6 +129,16 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
     private static Task<HttpResponseMessage> ConectarAsync(HttpClient http, string merchant = Merchant) =>
         http.PutAsJsonAsync(Rota, new { identificadorExterno = merchant });
 
+    private static async Task<(string Acao, string? Detalhes)[]> LinhasAuditadasAsync(WebApplicationFactory<Program> factory, Guid empresaId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        using var _ = db.UseRowLevelSecurityBypass();
+        var linhas = await db.AuditLogs.IgnoreQueryFilters().Where(a => a.EmpresaId == empresaId).OrderBy(a => a.DataHora)
+            .Select(a => new { a.Acao, a.Detalhes }).ToArrayAsync();
+        return linhas.Select(l => (l.Acao, l.Detalhes)).ToArray();
+    }
+
     private static async Task<string[]> AcoesAuditadasAsync(WebApplicationFactory<Program> factory, Guid empresaId)
     {
         using var scope = factory.Services.CreateScope();
@@ -150,7 +160,7 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
     }
 
     [SkippableFact]
-    public async Task ConectarGravaProducaoSemTesteConsultaEAuditaSemRevelarOMerchant()
+    public async Task ConectarGravaProducaoSemTesteConsultaEAuditaOMerchant()
     {
         Skip.IfNot(_isAvailable, "Docker indisponível");
         await using var factory = CriarFactory();
@@ -164,7 +174,9 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
         consulta.GetProperty("modo").GetString().Should().Be("producao");
         consulta.GetProperty("saude").GetString().Should().Be("semTeste");
         consulta.GetProperty("identificadorExterno").GetString().Should().Be(Merchant);
-        (await AcoesAuditadasAsync(factory, empresa)).Should().Equal("integracao.conectada");
+        var linhas = await LinhasAuditadasAsync(factory, empresa);
+        linhas.Select(l => l.Acao).Should().Equal("integracao.conectada");
+        linhas[0].Detalhes.Should().Be($"provedor=ifood;identificador={Merchant}");
     }
 
     [SkippableFact]
@@ -209,7 +221,61 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
         resposta.StatusCode.Should().Be(HttpStatusCode.Conflict, corpo);
         corpo.Should().NotContain(Merchant).And.NotContain(dona.ToString()).And.NotContain("23505");
         (await DataAsync(await httpOutra.GetAsync(Rota))).ValueKind.Should().Be(JsonValueKind.Null);
-        (await AcoesAuditadasAsync(factory, outra)).Should().BeEmpty();
+        var recusas = await LinhasAuditadasAsync(factory, outra);
+        recusas.Should().ContainSingle().Which.Acao.Should().Be("integracao.vinculo_recusado");
+        recusas[0].Detalhes.Should().Be($"provedor=ifood;identificador={Merchant}").And.NotContain(dona.ToString());
+    }
+
+    [SkippableFact]
+    public async Task MerchantDeOutraEmpresaEmMaiusculasTambemResponde409()
+    {
+        Skip.IfNot(_isAvailable, "Docker indisponível");
+        await using var factory = CriarFactory();
+        var httpDona = await ClienteDaEmpresaAsync(factory, Guid.NewGuid());
+        var httpOutra = await ClienteDaEmpresaAsync(factory, Guid.NewGuid());
+        (await ConectarAsync(httpDona)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await ConectarAsync(httpOutra, Merchant.ToUpperInvariant())).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [SkippableFact]
+    public async Task IdentificadorQueNaoEUuidResponde400()
+    {
+        Skip.IfNot(_isAvailable, "Docker indisponível");
+        await using var factory = CriarFactory();
+        var http = await ClienteDaEmpresaAsync(factory, Guid.NewGuid());
+
+        (await ConectarAsync(http, "loja-do-bairro")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [SkippableFact]
+    public async Task ConectarDuasVezesOMesmoMerchantEIdempotenteEAuditaUmaVez()
+    {
+        Skip.IfNot(_isAvailable, "Docker indisponível");
+        await using var factory = CriarFactory();
+        var empresa = Guid.NewGuid();
+        var http = await ClienteDaEmpresaAsync(factory, empresa);
+
+        (await ConectarAsync(http)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ConectarAsync(http, Merchant.ToUpperInvariant())).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await AcoesAuditadasAsync(factory, empresa)).Should().Equal("integracao.conectada");
+    }
+
+    [SkippableFact]
+    public async Task DesconectarDeNovoRespondeSucessoSemNovaAuditoria()
+    {
+        Skip.IfNot(_isAvailable, "Docker indisponível");
+        await using var factory = CriarFactory();
+        var empresa = Guid.NewGuid();
+        var http = await ClienteDaEmpresaAsync(factory, empresa);
+        await ConectarAsync(http);
+        await http.DeleteAsync(Rota);
+
+        var segunda = await DataAsync(await http.DeleteAsync(Rota));
+
+        segunda.GetProperty("modo").GetString().Should().Be("desconectado");
+        (await AcoesAuditadasAsync(factory, empresa)).Should().Equal("integracao.conectada", "integracao.desconectada");
     }
 
     [SkippableFact]
