@@ -206,6 +206,9 @@ public interface IConversaRepository
     Task AddAsync(Conversa conversa, CancellationToken ct = default);
 
     Task AddMensagemAsync(Mensagem mensagem, CancellationToken ct = default);
+
+    /// <summary>#3815: tira a linha do eco que o envio da própria mensagem absorveu; sai no mesmo commit que dá o id a ela.</summary>
+    Task RemoverMensagemAsync(Mensagem mensagem, CancellationToken ct = default);
 }
 
 /// <summary>#3746: quantas conversas esperam a equipe e desde quando a mais antiga espera.</summary>

@@ -50,7 +50,7 @@ public class GerarPedidoConversaUseCaseTests
         public IMercadoPagoClient Mp { get; } = Substitute.For<IMercadoPagoClient>();
         public List<Mensagem> Mensagens { get; } = new();
         public List<CobrancaPedido> Cobrancas { get; } = new();
-        public IUnitOfWork Uow { get; } = Substitute.For<IUnitOfWork>();
+        public IUnitOfWork Uow { get; } = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
         public INotificadorService Notificador { get; } = Substitute.For<INotificadorService>();
         public List<(TipoEventoNotificacao Tipo, string Payload)> Fila { get; } = new();
         public List<Dictionary<string, string?>> AvisosEquipe { get; } = new();

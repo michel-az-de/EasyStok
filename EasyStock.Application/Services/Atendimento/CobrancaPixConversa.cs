@@ -84,8 +84,8 @@ public sealed class CobrancaPixConversa(
             return false;
         }
 
-        await GravarEnviadaAsync(conversa, TipoConteudoMensagem.Texto, aviso.TextoUnico, externoId, agora, usuarioId, ct);
-        await unitOfWork.CommitAsync();
+        await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa,
+            [Enviada(conversa, TipoConteudoMensagem.Texto, aviso.TextoUnico, externoId, agora, usuarioId)], agora, ct);
         return true;
     }
 
@@ -124,7 +124,8 @@ public sealed class CobrancaPixConversa(
             }
         }
 
-        await GravarEnviadaAsync(conversa, tipoDoBalao1, legenda, externoImagem, agora, usuarioId, ct);
+        // #3815: os dois balões só são gravados depois dos dois envios, numa transação com a conversa travada.
+        var balao1 = Enviada(conversa, tipoDoBalao1, legenda, externoImagem, agora, usuarioId);
 
         var codigo = TextoCobrancaPix.BalaoDoCodigo(aviso.Pix);
         string externoCodigo;
@@ -135,12 +136,14 @@ public sealed class CobrancaPixConversa(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Falha parcial: o resumo já saiu e fica gravado junto com a falha do código.
-            await FalharAsync(conversa, TextoFalhaCodigo, ex, aviso.ConversaId, agora, usuarioId, ct);
+            logger.LogWarning("Falha ao enviar cobranca Pix conversaId={ConversaId} erro={Erro}", aviso.ConversaId, ex.GetType().Name);
+            var falhou = MontarFalha(conversa, TextoFalhaCodigo, ClassificadorFalhaEnvio.Motivo(ex), agora, usuarioId);
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [balao1, falhou], agora, ct);
             return false;
         }
 
-        await GravarEnviadaAsync(conversa, TipoConteudoMensagem.Texto, codigo, externoCodigo, agora, usuarioId, ct);
-        await unitOfWork.CommitAsync();
+        await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa,
+            [balao1, Enviada(conversa, TipoConteudoMensagem.Texto, codigo, externoCodigo, agora, usuarioId)], agora, ct);
         return true;
     }
 
@@ -156,14 +159,10 @@ public sealed class CobrancaPixConversa(
         return ResumoPedidoAtendimento.Montar(pedido, storefront?.TituloPublico) with { Entrega = entrega };
     }
 
-    private async Task GravarEnviadaAsync(
-        Conversa conversa, TipoConteudoMensagem tipo, string texto, string externoId, DateTime agora, Guid? usuarioId, CancellationToken ct)
-    {
-        var mensagem = AvisoCobrancaConversa.Assinada(Mensagem.Saida(conversa.EmpresaId, conversa.Id,
+    private static Mensagem Enviada(
+        Conversa conversa, TipoConteudoMensagem tipo, string texto, string externoId, DateTime agora, Guid? usuarioId) =>
+        AvisoCobrancaConversa.Assinada(Mensagem.Saida(conversa.EmpresaId, conversa.Id,
             AvisoCobrancaConversa.AutorDe(usuarioId), agora, tipo, texto, externoId), usuarioId);
-        conversa.RegistrarSaida(agora);
-        await conversaRepository.AddMensagemAsync(mensagem, ct);
-    }
 
     private async Task FalharAsync(
         Conversa conversa, string textoFixo, Exception ex, Guid conversaId, DateTime agora, Guid? usuarioId, CancellationToken ct)
@@ -172,14 +171,19 @@ public sealed class CobrancaPixConversa(
         await RegistrarFalhaAsync(conversa, textoFixo, ClassificadorFalhaEnvio.Motivo(ex), agora, usuarioId, ct);
     }
 
-    private async Task RegistrarFalhaAsync(
-        Conversa conversa, string textoFixo, string motivo, DateTime agora, Guid? usuarioId, CancellationToken ct)
+    private static Mensagem MontarFalha(Conversa conversa, string textoFixo, string motivo, DateTime agora, Guid? usuarioId)
     {
         var falhou = AvisoCobrancaConversa.Assinada(Mensagem.Saida(conversa.EmpresaId, conversa.Id,
             AvisoCobrancaConversa.AutorDe(usuarioId), agora, TipoConteudoMensagem.Texto, textoFixo), usuarioId);
         // Permanente e sem reenvio: reenviar o texto fixo à cliente não serve; quem decide é a atendente, gerando de novo.
         falhou.RegistrarFalhaEnvio(motivo, TipoFalhaEnvio.Permanente, agora, reenvioAutomatico: false);
-        await conversaRepository.AddMensagemAsync(falhou, ct);
+        return falhou;
+    }
+
+    private async Task RegistrarFalhaAsync(
+        Conversa conversa, string textoFixo, string motivo, DateTime agora, Guid? usuarioId, CancellationToken ct)
+    {
+        await conversaRepository.AddMensagemAsync(MontarFalha(conversa, textoFixo, motivo, agora, usuarioId), ct);
         await unitOfWork.CommitAsync();
     }
 }

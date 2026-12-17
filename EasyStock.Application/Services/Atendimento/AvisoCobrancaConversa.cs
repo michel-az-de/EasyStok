@@ -104,9 +104,8 @@ public sealed class AvisoCobrancaConversa(
 
             var mensagem = Assinada(Mensagem.Saida(empresaId, conversa.Id, AutorDe(enviadaPorUsuarioId), agora,
                 TipoConteudoMensagem.Texto, texto, externoId), enviadaPorUsuarioId);
-            conversa.RegistrarSaida(agora);
-            await conversaRepository.AddMensagemAsync(mensagem, ct);
-            await unitOfWork.CommitAsync();
+            // #3815: grava depois do envio, com a conversa travada; o eco que chegou antes completa a linha.
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [mensagem], agora, ct);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

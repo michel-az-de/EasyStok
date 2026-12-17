@@ -235,6 +235,18 @@ public class Mensagem
         Programada = envio.Programada;
     }
 
+    /// <summary>
+    /// #3815: o eco do envio chegou antes de esta linha receber o <see cref="ExternoId"/>. A linha fica (é a que a tela e o
+    /// reenvio conhecem) e leva o status de entrega que o eco já tem, sem regredir nem sair de <see cref="StatusMensagem.Falhou"/>.
+    /// </summary>
+    public void AdotarStatusDoEco(Mensagem eco)
+    {
+        if (ExternoId is null || ExternoId != eco.ExternoId || EmpresaId != eco.EmpresaId || Direcao != DirecaoMensagem.Saida || eco.Direcao != DirecaoMensagem.Saida)
+            throw new RegraDeDominioVioladaException("Só o eco do mesmo envio entrega o status a esta linha.");
+        if (eco.Status == StatusMensagem.Falhou) AtualizarStatusEntrega(StatusMensagem.Falhou, eco.Erro);
+        else AtualizarStatusEntrega(eco.Status);
+    }
+
     /// <summary>Callback de status da Meta. Nunca regride; <see cref="StatusMensagem.Falhou"/> e terminal.</summary>
     public void AtualizarStatusEntrega(StatusMensagem novo, string? erro = null)
     {

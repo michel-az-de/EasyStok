@@ -152,7 +152,7 @@ public sealed class CanhotoPedidoCliente(
         {
             // Envio incerto: a imagem pode ter saído. Marca o pedido para o outro gatilho não mandar a segunda.
             logger.LogWarning(ex, "Canhoto do pedido {PedidoId} com envio incerto: não será repetido", pedidoId);
-            await MarcarAsync(pedido.Id, agora, "Canhoto em imagem com envio incerto (o canal não respondeu a tempo).", null);
+            await MarcarAsync(pedido.Id, agora, "Canhoto em imagem com envio incerto (o canal não respondeu a tempo).", CancellationToken.None);
             return false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -164,26 +164,31 @@ public sealed class CanhotoPedidoCliente(
         await MarcarAsync(pedido.Id, agora,
             tipo == TipoConteudoMensagem.Documento ? "Comprovante em PDF enviado à cliente, com o selo de pago."
                 : pago ? "Canhoto em imagem enviado à cliente, com o selo de pago." : "Canhoto em imagem enviado à cliente.",
-            () =>
-            {
-                if (conversa.EstaAberta) conversa.RegistrarSaida(agora);
-                return conversas.AddMensagemAsync(
-                    Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Sistema, agora, tipo, legenda, envio.Wamid), ct);
-            });
+            // O canhoto já saiu: cancelar a requisição não pode descartar o registro.
+            CancellationToken.None, conversa, Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Sistema, agora, tipo, legenda, envio.Wamid));
         return true;
     }
 
-    /// <summary>Grava e commita o marco na hora. Não lança: a imagem já pode ter saído.</summary>
-    private async Task MarcarAsync(Guid pedidoId, DateTime agora, string detalhes, Func<Task>? registrarNaConversa)
+    /// <summary>
+    /// Grava e commita o marco na hora. Não lança: a imagem já pode ter saído. A saída vai no mesmo commit, com a conversa
+    /// travada e o eco que chegou antes completado (#3815); o marco não se perde se o eco ganhar a corrida.
+    /// </summary>
+    private async Task MarcarAsync(Guid pedidoId, DateTime agora, string detalhes, CancellationToken ct,
+        Conversa? conversa = null, Mensagem? saida = null)
     {
         try
         {
-            await pedidos.AddEventoAsync(new PedidoEvento
+            Task AdicionarMarco(CancellationToken _) => pedidos.AddEventoAsync(new PedidoEvento
             {
                 Id = Guid.NewGuid(), PedidoId = pedidoId, Tipo = Marco, OcorridoEm = agora, Origem = "sistema", Detalhes = detalhes,
             });
-            if (registrarNaConversa is not null) await registrarNaConversa();
-            await unitOfWork.CommitAsync();
+            if (conversa is not null && saida is not null)
+                await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], agora, ct, AdicionarMarco);
+            else
+            {
+                await AdicionarMarco(ct);
+                await unitOfWork.CommitAsync();
+            }
         }
         catch (Exception ex)
         {

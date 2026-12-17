@@ -1112,5 +1112,11 @@ public partial class AtendimentoConversasControllerTests
             Mensagens.Add(mensagem);
             return Task.CompletedTask;
         }
+
+        public Task RemoverMensagemAsync(Mensagem mensagem, CancellationToken ct = default)
+        {
+            Mensagens.Remove(mensagem);
+            return Task.CompletedTask;
+        }
     }
 }

@@ -73,21 +73,28 @@ public sealed class ReenviarMensagemUseCase(
     private async Task EnviarAsync(Guid empresaId, Conversa destino, Mensagem mensagem, DateTime agora, CancellationToken ct)
     {
         mensagem.ReservarReenvio();
+        string externoId;
         try
         {
-            var externoId = await resolvedorCanal.Obter(destino.Canal)
+            externoId = await resolvedorCanal.Obter(destino.Canal)
                 .EnviarTextoAsync(destino.ContatoIdExterno, mensagem.Texto!, ct);
-            mensagem.RegistrarReenviada(externoId);
         }
         catch (WhatsAppCloudException ex) when (ex.Codigo == WhatsAppCloudException.CodigoForaDaJanela)
         {
             await ForaDaJanelaAsync(empresaId, destino, mensagem, agora, ct);
+            return;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger?.LogWarning(ex, "Reenvio: o canal recusou a mensagem {MensagemId}.", mensagem.Id);
             mensagem.RegistrarFalhaEnvio(ClassificadorFalhaEnvio.Motivo(ex), ClassificadorFalhaEnvio.Classificar(ex), agora);
+            return;
         }
+
+        // #3815: o texto saiu. Se o eco chegou antes do id, a linha dele sai e esta fica Enviada; sem isso o índice único
+        // recusaria o id, a mensagem seguiria "Falhou" e o serviço de fundo mandaria o mesmo texto de novo.
+        mensagem.RegistrarReenviada(externoId);
+        await conversaRepository.UnirComEcoAsync(mensagem, destino.ContatoIdExterno, destino.Id, ct);
     }
 
     private async Task ForaDaJanelaAsync(Guid empresaId, Conversa conversa, Mensagem mensagem, DateTime agora, CancellationToken ct)
@@ -108,7 +115,11 @@ public sealed class ReenviarMensagemUseCase(
                 var externoId = await EnviarRetomadaAsync(empresaId, conversa, modelo, agora, ct);
                 var aviso = Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Sistema, agora,
                     TipoConteudoMensagem.Texto, $"[modelo {modelo.Nome}]", externoId);
-                await conversaRepository.AddMensagemAsync(aviso, ct);
+                // #3815: o modelo já saiu; a conversa só é travada agora, e o eco que chegou antes completa a linha.
+                // Contato antes da conversa: o webhook que abre conversa nova para o eco trava o contato (conversa encerrada, nenhuma aberta).
+                await conversaRepository.TravarContatoAsync(empresaId, conversa.ContatoIdExterno, ct);
+                await conversaRepository.ObterPorIdComLockAsync(empresaId, conversa.Id, ct);
+                await conversaRepository.AdicionarAsync(aviso, ct);
                 if (conversa.EstaAberta) conversa.RegistrarSaida(agora);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
