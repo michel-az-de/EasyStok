@@ -28,6 +28,7 @@ public sealed class ConectarConexaoIntegracaoUseCase(
 
         var detalhes = $"identificador={identificador}";
         var conexao = await conexoes.ObterAsync(command.EmpresaId, provedor, ct);
+        var existia = conexao is not null;
         if (conexao is null)
         {
             conexao = ConexaoIntegracao.Criar(command.EmpresaId, provedor, identificador, agora);
@@ -52,10 +53,16 @@ public sealed class ConectarConexaoIntegracaoUseCase(
         catch (Exception ex) when (unitOfWork.EhViolacaoDeUnicidade(ex))
         {
             unitOfWork.DescartarAlteracoesPendentes();
-            // O duplo clique no primeiro Conectar bate no índice da própria empresa: a loja já está conectada.
-            var atual = await conexoes.ObterAsync(command.EmpresaId, provedor, ct);
-            if (atual is { Modo: ModoConexaoIntegracao.Producao } && atual.IdentificadorExterno == identificador)
-                return atual.Modo;
+            // Sem linha da empresa no início, achar uma agora é corrida da própria empresa (duas abas no primeiro
+            // Conectar, índice empresa e provedor). Com linha, o UPDATE só viola o índice global: merchant alheio.
+            var atual = existia ? null : await conexoes.ObterAsync(command.EmpresaId, provedor, ct);
+            if (atual is not null)
+            {
+                if (atual is { Modo: ModoConexaoIntegracao.Producao } && atual.IdentificadorExterno == identificador)
+                    return atual.Modo;
+                throw new UseCaseValidationException(ConexaoIntegracaoEntrada.CodigoConexaoAlterada,
+                    "A conexão desta loja mudou enquanto você salvava. Recarregue e tente de novo.");
+            }
 
             await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.vinculo_recusado", provedor, detalhes, sucesso: false));
             await unitOfWork.CommitAsync();
@@ -87,7 +94,7 @@ public sealed class DesconectarConexaoIntegracaoUseCase(
         var temPedidoAberto = await conexoes.ExistePedidoAbertoDoCanalAsync(command.EmpresaId, provedor, ct);
         if (!conexao.Desconectar(temPedidoAberto, relogio.GetUtcNow().UtcDateTime)) return conexao.Modo;
 
-        await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.desconectada", provedor, $"identificador={conexao.IdentificadorExterno}"));
+        await auditoria.AddAsync(ConexaoIntegracaoEntrada.Linha(usuario, command.EmpresaId, "integracao.desconectada", provedor, $"identificador={conexao.IdentificadorExterno};modo={ConexaoIntegracaoEntrada.Camel(conexao.Modo.ToString())}"));
         await unitOfWork.CommitAsync();
         return conexao.Modo;
     }
@@ -108,14 +115,16 @@ public sealed class ConsultarConexaoIntegracaoUseCase(IConexaoIntegracaoReposito
 
 public static class ConexaoIntegracaoEntrada
 {
-    public const string CodigoIndisponivel = "conexao_indisponivel";
-    public const string CodigoNaoEncontrada = "conexao_nao_encontrada";
-    public const string CodigoPedidoAberto = "conexao_pedido_aberto";
+    // Maiúsculas com sublinhado, como os demais códigos estáveis da API (VITRINE_DESLIGADA, #2598).
+    public const string CodigoIndisponivel = "CONEXAO_INDISPONIVEL";
+    public const string CodigoNaoEncontrada = "CONEXAO_NAO_ENCONTRADA";
+    public const string CodigoPedidoAberto = "CONEXAO_PEDIDO_ABERTO";
+    public const string CodigoConexaoAlterada = "CONEXAO_ALTERADA";
 
     public static ConexaoIntegracaoDto Dto(ConexaoIntegracao c) =>
         new(Camel(c.Modo.ToString()), Camel(c.Saude.ToString()), c.IdentificadorExterno, c.UltimoTesteEm, c.FalhasSeguidas);
 
-    private static string Camel(string nome) => char.ToLowerInvariant(nome[0]) + nome[1..];
+    internal static string Camel(string nome) => char.ToLowerInvariant(nome[0]) + nome[1..];
 
     public static string Provedor(string? valor)
     {

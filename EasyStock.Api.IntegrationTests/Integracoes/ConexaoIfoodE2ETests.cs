@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using DotNet.Testcontainers.Builders;
 using EasyStock.Domain.Entities;
+using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
@@ -220,10 +221,40 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
 
         resposta.StatusCode.Should().Be(HttpStatusCode.Conflict, corpo);
         corpo.Should().NotContain(Merchant).And.NotContain(dona.ToString()).And.NotContain("23505");
+        CodigoDoErro(corpo).Should().Be("CONEXAO_INDISPONIVEL");
         (await DataAsync(await httpOutra.GetAsync(Rota))).ValueKind.Should().Be(JsonValueKind.Null);
         var recusas = await LinhasAuditadasAsync(factory, outra);
         recusas.Should().ContainSingle().Which.Acao.Should().Be("integracao.vinculo_recusado");
         recusas[0].Detalhes.Should().Be($"provedor=ifood;identificador={Merchant}").And.NotContain(dona.ToString());
+    }
+
+    private static string? CodigoDoErro(string corpo) =>
+        JsonDocument.Parse(corpo).RootElement.GetProperty("error").GetProperty("code").GetString();
+
+    [SkippableFact]
+    public async Task TrocarDeLojaComPedidoAbertoResponde409ComOCodigoPedidoAberto()
+    {
+        Skip.IfNot(_isAvailable, "Docker indisponível");
+        await using var factory = CriarFactory();
+        var empresa = Guid.NewGuid();
+        var http = await ClienteDaEmpresaAsync(factory, empresa);
+        (await ConectarAsync(http)).StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var _ = db.UseRowLevelSecurityBypass();
+            var pedido = Pedido.Criar(empresa);
+            pedido.Canal = "ifood";
+            pedido.Status = StatusPedidoMapper.Preparando;
+            db.Pedidos.Add(pedido);
+            await db.SaveChangesAsync();
+        }
+
+        var resposta = await ConectarAsync(http, "7a2e2a1f-4d2c-4d66-8b8f-1c9a4a7b2222");
+        var corpo = await resposta.Content.ReadAsStringAsync();
+
+        resposta.StatusCode.Should().Be(HttpStatusCode.Conflict, corpo);
+        CodigoDoErro(corpo).Should().Be("CONEXAO_PEDIDO_ABERTO");
     }
 
     [SkippableFact]

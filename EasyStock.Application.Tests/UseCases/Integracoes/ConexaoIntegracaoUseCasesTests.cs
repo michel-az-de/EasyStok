@@ -137,15 +137,84 @@ public class ConexaoIntegracaoUseCasesTests
     }
 
     [Fact]
-    public async Task Falha_ao_gravar_a_auditoria_falha_a_acao()
+    public async Task Falha_do_commit_da_acao_e_da_auditoria_sobe_sem_virar_409_nem_recusa()
     {
-        _auditoria.AddAsync(Arg.Any<AuditLog>()).Returns<Task>(_ => throw new InvalidOperationException("auditoria fora"));
+        var falha = new InvalidOperationException("banco fora");
+        _uow.CommitAsync().Returns<int>(_ => throw falha);
+        _uow.EhViolacaoDeUnicidade(falha).Returns(false);
 
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
-        await act.Should().ThrowAsync<InvalidOperationException>();
-        await _uow.DidNotReceive().CommitAsync();
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Should().BeSameAs(falha);
+        _uow.DidNotReceive().DescartarAlteracoesPendentes();
+        _linhas.Should().NotContain(l => l.Acao == "integracao.vinculo_recusado");
+        await _uow.Received(1).CommitAsync();
     }
+
+    [Fact]
+    public async Task Falha_no_commit_da_linha_de_recusa_sobe_e_nao_vira_409()
+    {
+        var violacao = new InvalidOperationException("23505");
+        var falha = new InvalidOperationException("banco fora na recusa");
+        var chamadas = 0;
+        _uow.CommitAsync().Returns<int>(_ => ++chamadas == 1 ? throw violacao : throw falha);
+        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        _uow.EhViolacaoDeUnicidade(falha).Returns(false);
+
+        var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Should().BeSameAs(falha);
+        chamadas.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Corrida_da_propria_empresa_com_outro_identificador_responde_conexao_alterada_sem_recusa()
+    {
+        var violacao = new InvalidOperationException("23505 ix_conexao_integracao_empresa_provedor");
+        FalharSoNoPrimeiroCommit(violacao);
+        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        var daOutraAba = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns((ConexaoIntegracao?)null, daOutraAba);
+
+        var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Outro));
+
+        var erro = (await act.Should().ThrowAsync<UseCaseValidationException>()).Which;
+        erro.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+        erro.Message.Should().Be("A conexão desta loja mudou enquanto você salvava. Recarregue e tente de novo.");
+        _linhas.Should().NotContain(l => l.Acao == "integracao.vinculo_recusado");
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task Violacao_no_update_de_conexao_existente_e_merchant_de_outra_loja_e_recusa_neutra()
+    {
+        var existente = ConexaoIntegracao.Criar(_empresa, "ifood", Outro, Agora);
+        existente.Desconectar(false, Agora);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(existente);
+        var violacao = new InvalidOperationException("23505 ix_conexao_integracao_provedor_identificador_ativa");
+        FalharSoNoPrimeiroCommit(violacao);
+        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+
+        var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoIndisponivel);
+        _linhas.Last().Acao.Should().Be("integracao.vinculo_recusado");
+    }
+
+    [Fact]
+    public async Task Desconectar_audita_o_modo_resultante()
+    {
+        var c = Existente();
+        _conexoes.ExistePedidoAbertoDoCanalAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(true, false);
+
+        await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+        await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+
+        _linhas.Select(l => l.Detalhes).Should().SatisfyRespectively(
+            d => d.Should().Contain("modo=somenteConsulta"),
+            d => d.Should().Contain("modo=desconectado"));
+    }
+
     [Fact]
     public async Task Consultar_sem_conexao_devolve_nulo_e_com_conexao_devolve_o_estado()
     {

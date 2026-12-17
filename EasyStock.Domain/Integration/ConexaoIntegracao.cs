@@ -46,8 +46,12 @@ public sealed class ConexaoIntegracao
 
     private ConexaoIntegracao() { }
 
-    /// <summary>Entra no polling: em produção e já testada com sucesso.</summary>
-    public bool EntraNoPolling => Modo == ModoConexaoIntegracao.Producao && Saude == SaudeConexaoIntegracao.Saudavel;
+    /// <summary>
+    /// Entra no polling: já testada com sucesso e em produção ou em somente consulta (UC02 E.1: a conexão em
+    /// desvinculação segue no polling até o último pedido concluir ou cancelar).
+    /// </summary>
+    public bool EntraNoPolling =>
+        Modo is ModoConexaoIntegracao.Producao or ModoConexaoIntegracao.SomenteConsulta && Saude == SaudeConexaoIntegracao.Saudavel;
 
     public static ConexaoIntegracao Criar(Guid empresaId, string provedor, string identificadorExterno, DateTime agora) => new()
     {

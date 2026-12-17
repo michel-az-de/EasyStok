@@ -61,6 +61,10 @@ public abstract class EasyStockControllerBase : ControllerBase
     protected IActionResult VitrineDesligada() =>
         base.NotFound(new ApiErrorResponse(new ApiError("VITRINE_DESLIGADA", "A empresa não tem vitrine ativa.", null, null)));
 
+    /// <summary>409 de uma <see cref="EasyStock.Application.UseCases.Common.UseCaseValidationException"/>, com o <c>code</c> estável da exceção (mesmo envelope de <see cref="ApiErrors.Validacao"/>).</summary>
+    protected IActionResult DataConflict(EasyStock.Application.UseCases.Common.UseCaseValidationException ex) =>
+        base.Conflict(ApiErrors.Validacao(ex));
+
     /// <summary>409 with { error: { code: CONFLICT, ... } }</summary>
     protected IActionResult DataConflict(string message, string? detail = null) =>
         base.Conflict(new ApiErrorResponse(new ApiError("CONFLICT", message, detail, null)));

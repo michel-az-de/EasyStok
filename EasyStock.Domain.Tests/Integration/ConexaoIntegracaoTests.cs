@@ -102,4 +102,38 @@ public class ConexaoIntegracaoTests
 
         c.Modo.Should().Be(ModoConexaoIntegracao.Producao);
     }
+
+    /// <summary>A F1.2 passa a gravar a saúde; até lá o teste a põe por reflexão.</summary>
+    private static ConexaoIntegracao Saudavel(ConexaoIntegracao c)
+    {
+        typeof(ConexaoIntegracao).GetProperty(nameof(ConexaoIntegracao.Saude))!.SetValue(c, SaudeConexaoIntegracao.Saudavel);
+        return c;
+    }
+
+    [Fact]
+    public void Em_producao_e_saudavel_entra_no_polling()
+        => Saudavel(Nova()).EntraNoPolling.Should().BeTrue();
+
+    [Fact]
+    public void Em_somente_consulta_e_saudavel_continua_no_polling_ate_o_ultimo_pedido()
+    {
+        var c = Saudavel(Nova());
+        c.Desconectar(true, Agora);
+
+        c.Modo.Should().Be(ModoConexaoIntegracao.SomenteConsulta);
+        c.EntraNoPolling.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Desconectado_nao_entra_no_polling()
+    {
+        var c = Saudavel(Nova());
+        c.Desconectar(false, Agora);
+
+        c.EntraNoPolling.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Em_producao_sem_teste_nao_entra_no_polling()
+        => Nova().EntraNoPolling.Should().BeFalse();
 }

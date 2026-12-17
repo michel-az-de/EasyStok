@@ -28,7 +28,7 @@ public class ConexoesIfoodController(
         => DataOk(await consultarUseCase.ExecuteAsync(currentUser.EmpresaId, Provedor, ct));
 
     [SwaggerOperation(Summary = "Connect the store to an iFood merchant",
-        Description = "Fica em produção e sem teste. O identificador é o UUID do merchant. 409 se o merchant já estiver vinculado a outra loja (sem dizer qual) ou se trocar de loja com pedido aberto.")]
+        Description = "Fica em produção e sem teste. O identificador é o UUID do merchant. 409 se o merchant já estiver vinculado a outra loja (sem dizer qual) ou se trocar de loja com pedido aberto, ou se a conexão mudou durante o salvamento. O corpo traz o code estável (CONEXAO_INDISPONIVEL, CONEXAO_PEDIDO_ABERTO, CONEXAO_ALTERADA).")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -41,9 +41,10 @@ public class ConexoesIfoodController(
                 new ConectarConexaoIntegracaoCommand(currentUser.EmpresaId, Provedor, body.IdentificadorExterno ?? ""), ct);
             return DataOk(await consultarUseCase.ExecuteAsync(currentUser.EmpresaId, Provedor, ct));
         }
-        catch (UseCaseValidationException ex) when (ex.Code is ConexaoIntegracaoEntrada.CodigoIndisponivel or ConexaoIntegracaoEntrada.CodigoPedidoAberto)
+        catch (UseCaseValidationException ex) when (ex.Code is ConexaoIntegracaoEntrada.CodigoIndisponivel or ConexaoIntegracaoEntrada.CodigoPedidoAberto
+            or ConexaoIntegracaoEntrada.CodigoConexaoAlterada)
         {
-            return DataConflict(ex.Message);
+            return DataConflict(ex);
         }
         catch (UseCaseValidationException ex)
         {
