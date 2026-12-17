@@ -157,10 +157,26 @@ public sealed class ProcessarEventoWhatsAppUseCase(
                         HonrarDecisaoDaEquipe: true), ct);
                 if (identificacao.Cliente is { } cliente) conversa.VincularCliente(cliente.Id);
                 else conversa.ExigirConferenciaCliente();
-                await conversaRepository.AddAsync(conversa, ct);
-                mensagem = MontarEco(conversa, eco, enviadaEm);
-                await conversaRepository.AddMensagemAsync(mensagem, ct);
-                await unitOfWork.CommitAsync();
+                var nova = conversa;
+                // #3815: o reenvio e o modelo de retomada travam o contato antes de unir o id ao eco; esta conversa nova nasce
+                // sob a mesma trava e com o wamid conferido de novo, senão os dois inseririam o mesmo id.
+                var gravadaNova = await unitOfWork.ExecuteInTransactionSemRetryAsync<Mensagem?>(async token =>
+                {
+                    await conversaRepository.TravarContatoAsync(empresaId, eco.Para, token);
+                    if (await conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, eco.Wamid, token) is not null)
+                        return null;
+                    await conversaRepository.AddAsync(nova, token);
+                    var criada = MontarEco(nova, eco, enviadaEm);
+                    await conversaRepository.AddMensagemAsync(criada, token);
+                    await unitOfWork.CommitAsync();
+                    return criada;
+                }, ct);
+                if (gravadaNova is null)
+                {
+                    WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.Eco, null, entrada.PhoneNumberId);
+                    return true;
+                }
+                mensagem = gravadaNova;
             }
             else
             {

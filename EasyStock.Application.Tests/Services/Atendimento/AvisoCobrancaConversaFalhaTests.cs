@@ -1,3 +1,4 @@
+using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
@@ -18,7 +19,7 @@ public class AvisoCobrancaConversaFalhaTests
     private readonly Guid _empresa = Guid.NewGuid();
     private readonly IConversaRepository _conversas = Substitute.For<IConversaRepository>();
     private readonly ICanalMensageria _canal = Substitute.For<ICanalMensageria>();
-    private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>();
+    private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
     private readonly List<Mensagem> _gravadas = [];
 
     private (AvisoCobrancaConversa Aviso, Conversa Conversa) Montar(DateTime ultimaEntrada)

@@ -62,100 +62,159 @@ Cinco achados que o estudo não tinha e que mudam o desenho:
 ### F1.2 · Cliente HTTP do iFood
 
 **Problema.** Não há adaptador. **Cobre.** RF02; RNF06, RNF08, RNF10; UC03.
-**Abordagem.** `EasyStock.Infra.Integrations/Marketplace/Ifood/`: options com `Ifood:ClientId`, `Ifood:ClientSecret`, `Ifood:BaseUrl`; token em `IMemoryCache` no molde do `EfiPixService` (401 renova e repete uma vez). Duas categorias em `IntegrationCategories`: leitura com retry e escrita sem retry automático. Portas pequenas por módulo, cada uma nascendo na fatia que a usa. Enum desconhecido não quebra a leitura.
+**Abordagem.** `EasyStock.Infra.Integrations/Marketplace/Ifood/`: options com `Ifood:ClientId`, `Ifood:ClientSecret`, `Ifood:BaseUrl`, `HttpClient` tipado e portas pequenas por módulo, cada uma nascendo na fatia que a usa. `EfiPixService` e `IntegrationCategories` não existem com esses nomes em `.cs`: não são molde. Antes de codar, achar por grep o cliente HTTP e o cache de token reais e copiar o desenho deles (a confirmar). O token fica em cache por `ICacheService` (Infra), nunca por `IMemoryCache` na Application (`ArchitectureTests.cs:156-171`); 401 renova e repete uma vez. Duas categorias: leitura com retry e escrita sem retry automático. Enum desconhecido não quebra a leitura.
 **Aceite.**
 - [ ] Segredo ausente desliga a integração com aviso, sem derrubar o host
 - [ ] Segredo e token fora de log, span e exceção
 - [ ] 4xx não repete, salvo 429
 **Testes (Red).** `Token_e_reusado_ate_expirar`, `Resposta_401_renova_e_repete_uma_vez`, `Enum_desconhecido_nao_quebra`.
+**Leitura mínima.** `ArchitectureTests.cs:156-171`, `ICacheService` (Infra.Async) e o grep do cliente HTTP existente.
 **Depende de.** F0.1, que responde N29. **Tier.** ALTO (composição dos hosts). **Rollback.** Sem segredo, fica desligado.
 
 ### F1.3 · Eventos: polling, gravação e ack
 
 **Problema.** Sem polling a loja sai do ar no iFood. **Cobre.** RF03, RF27; RNF01, RNF03 a RNF05, RNF09, RNF11; UC10, UC26.
-**Abordagem.** Job no Worker a cada 30 s com `PostgresAdvisoryLock` e chave em `LockKeys`. Ordem fixa: buscar, gravar em `ifood_eventos` (único por id do evento), dar ack, processar. Processar em escopo próprio por evento, com tenant fixado, por `createdAt`. Só a leitura das conexões usa bypass, pela allowlist. Merchant sem vínculo vai a uma tabela de plataforma sem corpo do pedido, isenta de RLS por desenho e declarada no teste, e gera alerta. Só lojas conectadas entram em `x-polling-merchants`.
+**Abordagem.** Hosted service no `EasyStock.Worker`, copiando o esqueleto de `IntegrationOutboxBackgroundService` (espera inicial, intervalo com piso de 30 s, heartbeat) e o lock de `AgendamentoNotificacaoService.cs:60` (`PostgresAdvisoryLock`, já registrado em `Worker/Program.cs:87`) com chave nova em `LockKeys`. Ordem fixa: buscar, gravar em `ifood_eventos` (único por id do evento), commit, ack, processar um evento por escopo, com `SetCurrentTenant`, por `createdAt`. O outbox não serve de fila de entrada. Só a leitura das conexões usa bypass: a allowlist recebe só o arquivo que lê as conexões. Merchant sem vínculo vai a uma tabela de plataforma sem corpo do pedido, isenta de RLS por desenho e declarada no teste, e gera alerta. Só lojas conectadas entram em `x-polling-merchants`.
 **Aceite.**
 - [ ] Falha ao gravar não dá ack; evento repetido recebe ack e não reprocessa
 - [ ] Evento com erro não trava os demais e fica visível após o limite de tentativas
 - [ ] Duas instâncias fazem um polling só; nunca abaixo de 30 s
 **Testes (Red).** `Falha_ao_gravar_nao_da_ack`, `Evento_repetido_processa_uma_vez`, `Evento_de_uma_loja_nao_grava_em_outra`, `Evento_fora_de_ordem_e_reordenado`.
-**Leitura mínima.** `CorridasLalamoveJob.cs`, `LacoDosJobsSoSaiNoDesligamentoTests.cs`, `RlsBypassAllowlistTests.cs`.
+**Leitura mínima.** `IntegrationOutboxBackgroundService`, `AgendamentoNotificacaoService.cs`, `IntegrationEventDispatcher.cs`, `LacoDosJobsSoSaiNoDesligamentoTests.cs`, `RlsBypassAllowlistTests.cs`.
 **Depende de.** F1.1, F1.2; fila de migração. **Tier.** ALTO (migração, RLS). **Rollback.** Flag do job; a casa volta ao Gestor de Pedidos.
 
 ### F1.4 · Modelo do pedido de canal
 
 **Problema.** O pedido não guarda id externo, valores do canal, complementos nem quem entrega. **Cobre.** RF06, RF07; L01, L03, L05, L06, L22; A2.
-**Abordagem.** Tabela 1:1 `pedido_canal` (não alargar `pedidos`): canal, id externo, `displayId`, teste, quem entrega, prazo e data do aceite, subsídio, taxas, troco, código de coleta, documento para nota, JSON bruto sem segmentação. Único por empresa, canal e id externo. Tabela filha `pedido_item_complementos`, com `EmpresaId` próprio: sem a coluna, `CoberturaRlsTests` não a vê. Tabela `pedido_canal_acoes` guarda cada tentativa de ação (F1.7). `PedidoItem` ganha marca de item de canal, que `EhProduto` reconhece. `ModalidadeDoPedido` ganha `ConsumoNoLocal`. Desconto do canal por método novo no domínio. Esta forma substitui "colunas no pedido" de D09 e D16.
+**Abordagem.** Tabela 1:1 `pedido_canal` (não alargar `pedidos`): canal, id externo, `displayId`, teste, quem entrega, prazo e data do aceite, subsídio, taxas, troco, código de coleta, documento para nota, JSON bruto sem segmentação. Único por empresa, canal e id externo. Filhas `pedido_item_complementos` (com `EmpresaId` próprio: sem a coluna, `CoberturaRlsTests` não a vê) e `pedido_canal_acoes` (cada tentativa de ação, F1.7), todas com RLS `tenant_isolation`. Coluna bool `EhDeCanal` (default false) em `pedido_itens`, que `EhProduto` incorpora com OR em `Pedido.cs:549`; a linha de frete segue em `Pedido.cs:543`. `Canal` é string livre com limite de 20 (`Pedido.cs:107`, `PedidoConfiguration.cs:44`): `ifood` cabe. `ModalidadeDoPedido` ganha `ConsumoNoLocal`. Desconto do canal por método novo no domínio. Não tocar nos três use cases de impressão. Migração em PR própria (tier alto). Esta forma substitui "colunas no pedido" de D09 e D16.
 **Aceite.**
 - [ ] Item do iFood não mapeado aparece na comanda, no canhoto e na contagem de volumes
 - [ ] Pedidos existentes não mudam de total nem de comanda
 - [ ] RLS nas tabelas novas; documento e JSON bruto apagados depois de 1 ano por rotina com teste (D20)
-**Testes (Red).** `Expurgo_apaga_documento_e_bruto_apos_um_ano_e_mantem_valores`, `Item_de_canal_sem_produto_sai_na_comanda`, `Pedido_externo_repetido_viola_indice`, `Desconto_do_canal_nao_passa_do_subtotal`.
+**Testes (Red).** `Expurgo_apaga_documento_e_bruto_apos_um_ano_e_mantem_valores`, `Item_de_canal_sem_produto_sai_na_comanda`, `Pedido_externo_repetido_viola_indice`, `Desconto_do_canal_nao_passa_do_subtotal`, golden `Comanda_e_canhoto_de_pedido_comum_nao_mudam`.
 **Depende de.** F0.1; fila de migração. **Tier.** ALTO (migração). **Rollback.** Tabelas aditivas, sem uso.
 
 ### F1.5 · Importar o pedido
 
 **Problema.** Nenhum caminho atual cria pedido externo já pago, com complemento e sem duplicar (A4). **Cobre.** RF04, RF05, RF28; RNF02, RNF15; UC11, UC27; L07.
-**Abordagem.** `ImportarPedidoIfoodUseCase`, com tradutor puro testado contra as fixtures. Nasce em `Aguardando`, `Canal = "ifood"`. Tabela `ifood_itens_mapeados`: id e código externo do item ou opção para `CardapioItemId` e variação; o relink #1619 acha o produto. 404 do detalhe repete por até 10 min. Publica evento de operação novo, para tocar o som: o atual só toca em `pedido.pago`.
+**Abordagem.** `ImportarPedidoIfoodUseCase`, com tradutor puro testado contra as fixtures. Não reusar `AguardandoAprovacaoBaba` nem nascer em `Aguardando`: criar status novo no fim do enum `StatusPedido` (ex.: `AguardandoAceiteCanal`), pré-operacional, com transição `AguardandoAceiteCanal -> {Aguardando, Cancelado}` em `PedidoStateMachine.Transicoes` e entrada em `Entradas`. `Pedido` e `pedido_canal` gravados na mesma transação, com idempotência pelo índice (empresa, canal, id externo). O aceite leva a `Aguardando`, que já é a fila da cozinha. `Canal = "ifood"`. Tabela `ifood_itens_mapeados`: id e código externo do item ou opção para `CardapioItemId` e variação; o relink #1619 acha o produto. 404 do detalhe repete por até 10 min. Publica evento de operação novo, para tocar o som: o atual só toca em `pedido.pago`.
+
+**Decisão de status (refutação do reuso).** Hipótese testada: reusar `AguardandoAprovacaoBaba`. Critério de refutação: o reuso cai se tocar guardas com efeito no fluxo atual (site, caixa, mobile, console); um status novo vale se só acrescentar pontos aditivos. Medido no master `ee720c275`, por leitura de grep (estimativa, não execução): reuso toca cerca de 18 arquivos com efeito; status novo, cerca de 10 pontos aditivos. Refutado. A ADR-0075 D5 (`0075:45`) diz só "aceite manual, com som e contagem do prazo" e não nomeia status. Nascer em `Aguardando` também cai: `PedidoStateMachine.cs:41` permite `Aguardando -> Preparando`, e a cozinha começaria antes do aceite de 8 min. `04-mapeamento.md:13` e `07-analise.md:61` diziam "aceite é registro, não estado": passam a dizer que o aceite é transição.
+
+| Consumidor | Classe | Efeito |
+|---|---|---|
+| `PedidoStateMachine.Transicoes`, `Entradas`, `PreOperacionais` (`:115`) | Entra | `AguardandoAceiteCanal -> {Aguardando, Cancelado}` |
+| `StatusPedidoMapper`, vocabulário e `StatusPedidoVocabularioTests` | Entra | Rótulo e teste de vocabulário |
+| `VigiaOperacaoQuery.cs:16` | Entra | Fora da operação, como desejado |
+| `SyncReversePullService.cs:333` (alimenta `saemDaFila`, `:338`) | Entra | Senão o pedido desce ao PWA; `StatusNaRaiaDoPwa` (`:96-101`) devolve status desconhecido como está |
+| `OrderLinker.cs:359` | Conferir | Só se o status for enviado ao mobile |
+| Console `pedidosCadastro`, `roteiroDoDia` | Entra | Rótulo e filtro por status novo e Canal ifood |
+| `CandidatosLembreteQuery.cs:17` | Decidir | Fora de `StatusAgendados`: iFood agendado não gera lembrete |
+| `PedidosResumoQuery.cs:71` | Não alcança | Não conta o status novo, então não mistura no filtro do storefront |
+| `AprovarPedidoStorefrontUseCase.cs:76-77`, `RecusarPedidoStorefrontUseCase.cs:127-128` | Não alcança | Guard de status devolve 409 |
+| `IniciarCheckoutGuestUseCase.cs:185`, `QuitacaoPedido.cs:57` | Não alcança | Usam `AguardandoAprovacaoBaba` com outro sentido (não cobrou online; sinal manual) |
+| `ListarPedidosClienteUseCase.cs:243-245` | Não alcança | Só com `ClienteId`; o cliente do iFood não cria cadastro (D10) |
+
 **Aceite.**
 - [ ] PLC repetido, ou dois eventos ao mesmo tempo, criam um pedido
 - [ ] Item grátis entra; item não mapeado entra com alerta
 - [ ] Soma diferente de `orderAmount` gera alerta e não perde o pedido
 - [ ] Pedido na tela em menos de 60 s após o PLC
-**Testes (Red).** `Plc_repetido_cria_um_pedido`, `Item_gratis_e_importado`, `Agendado_preenche_AgendadoParaEm`, `Soma_divergente_alerta`.
-**Depende de.** F1.3, F1.4. **Tier.** ALTO (migração). **Rollback.** Flag.
+**Testes (Red).** `Plc_repetido_cria_um_pedido`, `Item_gratis_e_importado`, `Agendado_preenche_AgendadoParaEm`, `Pedido_de_canal_nasce_em_status_proprio_e_nao_desce_ao_pwa`, `Soma_divergente_alerta`.
+**Depende de.** F1.3, F1.4. Fecha a decisão de status que F1.7, F1.8 e F1.10 usam. **Tier.** ALTO (migração). **Rollback.** Flag.
 
 ### F1.6 · Dinheiro do iFood fora da gaveta
 
 **Problema.** A1. **Cobre.** RF07, RF18; L17, L18.
-**Abordagem.** Pago online vira `PedidoPagamento` com método novo `ifood`, `ConfirmadoPeloProvedor = true` e referência do pedido externo. A exclusão entra em `CaixaRepository.PagamentosQueContam`, o filtro comum ao total, à lista de movimentos e à soma por venda. O valor aparece em linha própria, "a receber do iFood", sem pedido cancelado. Até a F4.3, `FluxoCaixaQueries` vê o pedido como quitado e o repasse não entra na projeção: a tela avisa. Cobrado na entrega segue o método real. `CanalVenda` ganha `IFood`, no fim do enum.
+**Abordagem.** Pago online vira `PedidoPagamento` pelo `RegistrarPagamentoPedidoUseCase`, com método novo `ifood`, `ConfirmadoPeloProvedor = true` (pula o lock em `:79` e `AceitaPagamento` em `:105-107`, então passa com o pedido em `AguardandoAceiteCanal`) e `Referencia` igual ao id externo. A premissa de que o pagamento online ficava fora da gaveta por outro caminho está refutada: `CaixaRepository.PagamentosQueContam` (`:327-339`) exclui só pagamento estornado, sem filtro de `Metodo`, e a soma (`:309-322`) conta tudo que não é `RepresentadoPelaVenda`; o pago do site já entra na gaveta. Correção: excluir `Metodo = "ifood"` em `PagamentosQueContam`, um ponto com três consumidores (total em `:313`, recebido fora da venda, lista de movimentos). O valor aparece em linha própria, "a receber do iFood", sem pedido cancelado. Até a F4.3, `FluxoCaixaQueries` vê o pedido como quitado e o repasse não entra na projeção: a tela avisa. Cobrado na entrega segue o método real e entra uma vez. `CanalVenda` ganha `IFood`, no fim do enum. Risco aberto: a única atribuição de `VendaId` achada em Application é `RegistrarSaidaEstoqueUseCase.cs:304`; a via Venda é hipótese até o teste de integração.
 **Aceite.**
 - [ ] Fechamento com um pedido online do iFood não muda o esperado na gaveta
 - [ ] Lista de movimentos e soma por venda também excluem o método; pedido cancelado sai da linha do iFood
 - [ ] Pedido pago online não aparece com saldo a receber do cliente
 - [ ] Pedido em dinheiro na entrega entra no caixa uma vez, com o troco na comanda
-**Testes (Red).** `Pagamento_ifood_nao_soma_na_gaveta`, `Dinheiro_na_entrega_soma_uma_vez`.
+**Testes (Red).** `Pagamento_ifood_nao_soma_na_gaveta`, `Dinheiro_na_entrega_soma_uma_vez`, e, antes de codar, integração com Postgres real `Pedido_entregue_com_VendaId_nao_soma_ifood_duas_vezes` (`RepresentadoPelaVenda`, `CaixaRepository.cs:353-356`), com dia fechado.
 **Leitura mínima.** `CaixaRepository.cs`, `FecharCaixaUseCase.cs`, `CaixaSaldoCalculator.cs`, `RegistrarPagamentoPedidoUseCase.cs`.
 **Depende de.** F1.4. **Tier.** ALTO (dinheiro). **Rollback.** Revert antes do primeiro pedido real.
 
 ### F1.7 · Aceitar, recusar e avisar o iFood
 
 **Problema.** O aceite tem 8 min e o outbox pode gastar esse tempo todo (A3). **Cobre.** RF08 a RF11, RF29; RNF19; UC12 a UC16, UC22.
-**Abordagem.** Aceite, motivos, recusa e código de coleta: chamada direta no clique, com a tentativa gravada antes em `pedido_canal_acoes` (F1.4). Timeout é "indeterminado" e se resolve por CFM ou nova tentativa. Aceite automático tenta a cada ciclo do job. Preparo, pronto e despacho: handler de `pedido.mudou_status`, que carrega o pedido, ignora outros canais e ignora mudança de `Origem = "ifood"`. Despacho só com entrega própria. Preparo exige aceite.
+**Abordagem.** Aceite e recusa do iFood são `AceitarPedidoIfoodUseCase` e `RecusarPedidoIfoodUseCase`, com endpoints próprios: chamada direta no clique, com a tentativa gravada antes em `pedido_canal_acoes` (F1.4). Timeout é "indeterminado" e se resolve por CFM ou nova tentativa. Aceite automático tenta a cada ciclo do job. O aceite leva o pedido de `AguardandoAceiteCanal` a `Aguardando` (F1.5), com `pedido.mudou_status` só depois do commit. A recusa só cancela no EasyStok quando chega o CAN, sem o estorno de `RecusarPedidoStorefrontUseCase.cs:144`. Aprovar e Recusar do storefront ficam sem mudança, porque o guard de status (`AprovarPedidoStorefrontUseCase.cs:76-77`, `RecusarPedidoStorefrontUseCase.cs:127-128`) já devolve 409 para o status novo; sem o outbox `storefront.pedido.aprovado` (publicado em `:117` sem handler registrado). Preparo, pronto e despacho: handler de `pedido.mudou_status`, que carrega o pedido, ignora outros canais e ignora mudança de `Origem = "ifood"`. Despacho só com entrega própria. Preparo exige aceite.
+
+**Decisão de status.** Vale a da F1.5 (status novo, critério de refutação lá). Consumidores desta spec: `AprovarPedidoStorefrontUseCase` e `RecusarPedidoStorefrontUseCase` não alcançam o status novo (409); o Razor (`Views/Pedidos/Detail.cshtml:84-110`, `PedidosController.cs:284-288`, `PedidosService.cs:164`) posta para o Aprovar do storefront, destino exato não lido, e não recebe o iFood; `AprovacaoPedidoController` não tem ocorrência de Canal; `entregasApi.js:70-72,84` filtra só por status e não alcança o novo. `pedido.mudou_status` do iFood dispara `AvisarEquipeEtapaDoPedidoHandler` e `CanhotoPedidoEmPreparoHandler` (`ServiceCollectionExtensions.cs:213-224`), cujo conteúdo não foi lido: ler antes de codar.
 **Aceite.**
 - [ ] Dois cliques em aceitar geram um aceite
 - [ ] Recusa só cancela no EasyStok quando chega o CAN
 - [ ] Falha do iFood não trava o KDS; mudança vinda do iFood não volta para ele
-**Testes (Red).** `Aceite_nao_passa_pelo_outbox`, `Mudanca_vinda_do_ifood_nao_ecoa`, `Entrega_do_ifood_nao_chama_dispatch`, `Preparo_sem_aceite_e_recusado`.
+**Testes (Red).** `Aceite_nao_passa_pelo_outbox`, `Mudanca_vinda_do_ifood_nao_ecoa`, `Entrega_do_ifood_nao_chama_dispatch`, `Preparo_sem_aceite_e_recusado`, `Aprovar_storefront_recusa_status_de_canal`.
 **Depende de.** F1.5. **Tier.** ALTO. **Rollback.** Flag; aceite pelo Gestor de Pedidos.
 
 ### F1.8 · Aplicar o que vem do iFood
 
 **Problema.** Conclusão, coleta e cancelamento chegam de fora; o cancelamento atual barra pedido pago e cria "devolução a fazer". **Cobre.** RF12, RF13, RF17, RF30; UC17, UC18, UC21, UC23, UC52; L19.
-**Abordagem.** CAN passa pelo `CancelarPedidoUseCase` atual, com um ator "sistema do canal" no comando: não exige nível e não cria devolução sobre pagamento `ifood`. Um comando paralelo perderia o que o atual faz: cobrança pendente, corrida, viagem, cupom, conta a receber, vaga, estoque e outbox. Não passar `Gerente` por fora: isso mentiria na auditoria. Transição que a máquina recusa é registrada e alertada, nunca forçada. CON antes de `Pronto` espera o operador.
+**Abordagem.** CAN pelo `CancelarPedidoUseCase.ExecuteAsync` (`:21`) com `NivelSolicitante` "SistemaDoCanal" (ou flag), que dispensa `ExigirPermissao` só para pagamento `Metodo = "ifood"` (`TemPagamento`, `:68-69`) e suprime `devolucao_a_fazer` (`:38`, `:137`) só nesse caso. Nenhum comando paralelo: perderia cobrança pendente, corrida, viagem, cupom, conta a receber, vaga, estoque e outbox. Não passar `Gerente` por fora: mentiria na auditoria. O domínio já permite o CAN (`PedidoStateMachine.cs:48,57-64`); o status novo precisa de transição para `Cancelado` em `Transicoes`. Transição que a máquina recusa vira alerta, nunca é forçada. CON antes de `Pronto` espera o operador.
 **Aceite.**
 - [ ] CAN de pedido pago cancela, devolve estoque uma vez, libera vaga e viagem e não cria devolução
 - [ ] Cancelamento pela tela continua igual ao de hoje
 - [ ] Pedido pago em dinheiro à loja mantém a devolução a fazer
 - [ ] Aceite feito no Gestor de Pedidos aparece no EasyStok
-**Testes (Red).** `Can_de_pedido_pago_nao_cria_devolucao`, `Can_repetido_devolve_estoque_uma_vez`, `Con_antes_de_pronto_nao_forca`.
+**Testes (Red).** `Can_de_pedido_pago_nao_cria_devolucao`, `Can_repetido_devolve_estoque_uma_vez`, `Con_antes_de_pronto_nao_forca`, todos de integração com Postgres real.
 **Depende de.** F1.6, F1.7. **Tier.** ALTO (dinheiro, estoque). **Rollback.** Flag.
 
 ### F1.9 · Disputa, item alterado e endereço
 
 **Problema.** Disputa sem resposta até `expiresAt` executa a ação automática do iFood. **Cobre.** RF14, RF15, RF26; UC19, UC20, UC25; L20, L21.
-**Abordagem.** Tabela `ifood_disputas` com prazo e desfecho. Aceitar, rejeitar ou propor, no clique, uma resposta por disputa. OPA recalcula itens e ajusta só a diferença do estoque já baixado. DAR atualiza o endereço e reimprime.
+**Abordagem.** Não codar antes de ler `PedidoEstoqueIntegrationService` e provar, com teste de integração, o ajuste só da diferença de item alterado (item sem `ProdutoId` não baixa estoque: hipótese a provar). Tabela `ifood_disputas` com prazo, desfecho e uma resposta por disputa (índice único disputa e resposta), com RLS. Aceitar, rejeitar ou propor, no clique; 422 de resposta repetida vira sucesso idempotente. OPA recalcula itens e ajusta só a diferença do estoque já baixado. DAR atualiza o endereço e reimprime (leitura da reimpressão e do endereço pendente).
 **Aceite.**
 - [ ] Disputa mostra prazo e some ao chegar o HSS
 - [ ] Segunda resposta (422) não vira erro na tela
 - [ ] OPA depois de `Pronto` ajusta estoque uma vez
 **Testes (Red).** `Disputa_respondida_duas_vezes_mantem_a_primeira`, `Opa_ajusta_so_a_diferenca`.
-**Depende de.** F1.8; N08, N24, N25, N28. **Tier.** ALTO (migração). **Rollback.** Flag; responder no Portal.
+**Depende de.** F1.8 (e, por ela, F1.5); N08, N24, N25, N28. **Tier.** ALTO (migração). **Rollback.** Flag; responder no Portal.
 
 ### F1.10 · Telas
 
 **Problema.** Sem tela, nada opera. **Cobre.** RF05, RF08, RF10, RF14, RF19, RF31; UC01, UC12, UC13, UC19, UC30, UC40, UC53.
-**Abordagem.** Protótipo aprovado pelo Felipe antes do código. Cartão iFood em `AbaIntegracoesApi.jsx`; tela de vínculo entre itens; pedido com selo do canal, número do iFood, contagem do prazo e som; recusa com motivo; disputa com prazo; alerta de fila. Nada que funciona hoje muda de lugar.
+**Abordagem.** Protótipo aprovado pelo Felipe em 16/12/2026, como referência de comportamento. Sem reuso do status `aguardando_aprovacao_baba`: com o status novo (F1.5), as 8 listas do console que o citam (`cobranca.js:439`, `entregasApi.js:9,14,84`, `pedidoDoLink.js:16`, `pedidosCadastro.js:19,32,258`, `roteiroDoDia.js:36`, `turnoDeHoje.js:9`, `FaixaDePedidos.jsx:77`, `comandaApi.js:67`) não recebem o iFood e não precisam de guarda; com `aprovado_baba` entram também `pulsoDoHall.js` e `kds.js:18`, 10 arquivos, não 11. Gaveta e coluna filtram por status novo e Canal ifood. Cartão único em `TelaCozinhaApi`, fora de `COLUNAS_KDS` (`kds.js:9-14`). Faixa montada em `AvisosDoDispositivo.jsx:37-38`. Relógio do servidor novo (`useRelogio.js:8,11,14,16` usa `Date.now()`). Ícones novos em `Icone.jsx` e `--c-ifood` em `tokens.css` (hoje só `--c-whatsapp`, `:79`), com prova do selo nos 3 tamanhos. Cartão iFood em `AbaIntegracoesApi.jsx`; tela de vínculo entre itens; pedido com selo do canal, número do iFood, contagem do prazo e som; recusa com motivo; disputa com prazo; alerta de fila. Nada que funciona hoje muda de lugar.
+
+**Contrato de comportamento (aprovado pelo Felipe em 16/12/2026).** O protótipo é referência de comportamento, não de código: a produção reusa o que o console já tem.
+- Prazo primeiro, com relógio; despertador (`AlarmClock`) quando urgente.
+- O foco nunca salta para o Aceitar de outro pedido. Enter duas vezes não aceita dois pedidos.
+- Aceite sem confirmação do iFood nunca aparece como cancelado.
+- Prazo vencido: "Prazo passou. O iFood cancela pedido não aceito; confira no Portal." Aceite sem confirmação: "Prazo passou sem confirmação. Confira no Portal se foi aceito."
+- Aviso de som único, não um por pedido.
+- Alvos de 48 px no toque.
+- Esc e voltar do Android fecham a fila e devolvem o foco.
+- Contador em bolha no trilho. Nada empurra o layout.
+
+**Ícones por sentido** (lucide-react; chave da fachada `componentes/Icone.jsx`, tamanhos 16, 20, 24 e 32 já aceitos em `:152`). "Novo" = acrescentar à fachada.
+
+| Sentido | Lucide (chave) | Console |
+|---|---|---|
+| Aceitar | Check ('check'), CircleCheck ('circle-check') | sim |
+| Recusar, cancelado | CircleX ('circle-x') | sim |
+| Fechar; voltar | X ('fechar'); ArrowLeft ('arrow-left') | sim |
+| Abrir, recolher | ChevronDown, ChevronUp | sim |
+| Prazo; urgente | Clock ('relogio'); AlarmClock | sim; novo |
+| Atenção; erro; informação | TriangleAlert ('alerta'); CircleAlert; Info | sim; novo; novo |
+| Sem internet; iFood sem resposta | WifiOff; CloudOff | novo; novo |
+| Tentar de novo | RefreshCw ('refresh-cw') | sim |
+| Enviando | spinner CSS `.girando` (não LoaderCircle) | sim |
+| Som bloqueado; ligado | VolumeX ('volume-x'); Volume2 | sim; novo |
+| Pedido novo | ShoppingBag + `Pilula` de contagem | novo; bolha sim |
+| Pago no iFood | CreditCard ('credit-card') | sim |
+| Cobrar em dinheiro; troco | Banknote; Coins (vale o `DollarSign` do console se o sentido for o mesmo) | novo |
+| Entregador; retirada | Bike ('moto'); Store | sim; novo |
+| Endereço; cliente | MapPin ('map-pin'); UserRound ('ficha') | sim |
+| Código de coleta; pedido pronto | KeyRound; PackageCheck | novo; novo |
+| Cozinha | CookingPot ('panela') | sim |
+| Item sem vínculo; vincular | Unlink; Link2 (vale o `Link` do console) | novo |
+| Reembolso | Undo2 ('undo-2') | sim |
+| Disputa | MessageSquareWarning ('message-square-warning'), não MessageCircleWarning | sim (anotar no PROGRESSO) |
+| Outro site; ajustes; mais | ExternalLink; Settings; EllipsisVertical ('ellipsis') | sim |
+
+Fora do que foi lido: `nomeDoPedido` (`dominio/pedido.js`), `ComandaKds.jsx` e `CartaoKds.jsx` para o código de coleta, montagem e CSS do `GavetaEntregasApi`, e se a SSE já é compartilhada fora da Cozinha.
+
 **Aceite.**
 - [ ] Uso completo em três larguras, no modo API, com master ao lado
 - [ ] Contagem usa a hora do servidor
@@ -165,7 +224,7 @@ Cinco achados que o estudo não tinha e que mudam o desenho:
 ### F1.11 · Comanda
 
 **Problema.** A homologação cobra campos que a comanda não tem. **Cobre.** RF06, RF07, RF16; UC24; L22.
-**Abordagem.** `ComandaDto` e `comanda.sbn` ganham bloco só para pedido de canal: número do iFood, complementos, observações, pagamento, bandeira, troco, cupom e quem paga, código de coleta, documento.
+**Abordagem.** Backend: `ComandaDto` ganha bloco opcional `ComandaCanalDto` (null no pedido comum), preenchido por `PedidoImpressoQueries` a partir de `pedido_canal`, e `comanda.sbn` imprime o bloco só quando presente: número do iFood, complementos, observações, pagamento, bandeira, troco, cupom e quem paga, código de coleta, documento. Teste golden `Comanda_comum_nao_muda` antes de tocar o template. Documento do entregador sem CPF. Console: sem montagem própria; conferir a prova de impressão com e sem bloco nos papéis que o console oferece (hipótese: o console só pede HTML pronto; consumidores `MontarComandaUseCase.cs:43`, `MontarCanhotoUseCase.cs:53`, `MontarPedidoImpressoUseCase.cs:60` e `impressos.js` não lidos).
 **Aceite.**
 - [ ] Comanda de pedido comum fica idêntica à de hoje
 - [ ] Documento do entregador sai sem CPF
@@ -175,17 +234,17 @@ Cinco achados que o estudo não tinha e que mudam o desenho:
 ### F1.12 · Vigia e contingência
 
 **Problema.** Polling parado tira a loja do ar sem ninguém saber. **Cobre.** RF19, RF30; RNF16; UC50, UC52.
-**Abordagem.** Saúde da conexão gravada a cada ciclo. Alerta após 3 falhas seguidas, pela API, e não pelo Worker que falhou. Ao voltar, reconferir cada pedido aberto. Roteiro de contingência em `docs/operacao/`.
+**Abordagem.** Estender o `VigiarIntegracoesUseCase` existente (registrado em `BackgroundJobServiceCollectionExtensions.cs:113`, ao lado do `VigiaOperacaoJob`, `:84`) com a checagem da conexão iFood: último ciclo ok e falhas seguidas, lidas de `conexao_integracao`. O Worker só grava a saúde; alerta após 3 falhas seguidas, pela API. Ao voltar, reconferir cada pedido aberto. Confirmar antes se o use case usa bypass de RLS, para a allowlist. Roteiro de contingência em `docs/operacao/`.
 **Aceite.**
 - [ ] Worker parado por 3 min gera alerta
 - [ ] Retomada não duplica pedido nem aceite
-**Testes (Red).** `Polling_parado_alerta`, `Retomada_nao_duplica`.
+**Testes (Red).** `Polling_parado_alerta`, `Retomada_nao_duplica`, ambos com relógio injetado.
 **Depende de.** F1.3, F1.8. **Tier.** ALTO. **Rollback.** Flag.
 
 ### F1.13 · Homologar e ligar a loja
 
 **Problema.** Sem homologação o iFood não libera a loja real. **Cobre.** RF32; UC51.
-**Abordagem.** Ensaiar as 5 etapas na loja de teste, homologar, criar as credenciais de produção, pedir permissão da loja, ligar a flag num horário de pouco movimento com o Gestor de Pedidos aberto.
+**Abordagem.** Sem mudança de código. Primeiro item: prova de N29 na F0.1 (ADR-0075 D3: se os dois tokens não convivem, só o Worker fala com o iFood). Depois, lista de verificação das cinco etapas da loja de teste, com evidência anexada à issue, homologar, criar as credenciais de produção e pedir permissão da loja. As duas variáveis entram em `api` e `worker` do compose de produção, com o valor preenchido pelo Felipe. Antes do deploy, testar o caminho sem segredo (integração desligada, o host sobe). Flag ligada só após CI verde no master, num horário de pouco movimento com o Gestor de Pedidos aberto, e um pedido real do PLC ao CON conferindo caixa (F1.6) e estoque.
 **Aceite.**
 - [ ] Cinco etapas com evidência; aprovação do iFood
 - [ ] Um pedido real do PLC ao CON, com caixa e estoque conferidos

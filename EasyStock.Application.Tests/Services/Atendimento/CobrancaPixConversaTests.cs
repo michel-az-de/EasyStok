@@ -1,3 +1,4 @@
+using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.Ports.Output.Atendimento;
 using EasyStock.Application.Ports.Output.Impressao;
 using EasyStock.Application.Ports.Output.Pdf;
@@ -37,7 +38,7 @@ public class CobrancaPixConversaTests
         public Pedido Pedido { get; }
         public Conversa Conversa { get; }
         public ICanalMensageria Canal { get; } = Substitute.For<ICanalMensageria>();
-        public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>();
+        public IUnitOfWork UnitOfWork { get; } = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<bool>();
         public IRenderizadorHtml Renderizador { get; } = Substitute.For<IRenderizadorHtml>();
         public IImpressoDoPedido Impressos { get; } = Substitute.For<IImpressoDoPedido>();
         public IFileStorage Armazenamento { get; } = Substitute.For<IFileStorage>();

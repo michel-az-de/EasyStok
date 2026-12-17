@@ -76,7 +76,7 @@ public sealed class EnviarReciboClienteUseCaseTests
             Remetente.ObterSessaoWebAsync(Arg.Any<CancellationToken>()).Returns((CredencialWppConnect?)null);
 
             var unitOfWork = Substitute.For<IUnitOfWork>();
-            unitOfWork.SetupExecuteInTransactionSemRetry<Conversa>().SetupExecuteInTransactionSemRetry<ReciboClienteResult?>();
+            unitOfWork.SetupExecuteInTransactionSemRetry<Conversa>().SetupExecuteInTransactionSemRetry<ReciboClienteResult?>().SetupExecuteInTransactionSemRetry<bool>();
 
             var conversas = Conversas;
             conversas.ObterAbertaPorContatoAsync(EmpresaId, CanalConversa.WhatsApp, Arg.Any<string>(), Arg.Any<CancellationToken>())

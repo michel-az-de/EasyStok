@@ -169,9 +169,9 @@ public sealed class EnviarReciboClienteUseCase(
             var agora = Agora();
             var mensagem = Mensagem.Saida(conversa.EmpresaId, conversa.Id, AutorMensagem.Dona, agora,
                 pdf is null ? TipoConteudoMensagem.Texto : TipoConteudoMensagem.Documento, legenda, externoId);
-            await conversas.AddMensagemAsync(AvisoCobrancaConversa.Assinada(mensagem, usuarioId), CancellationToken.None);
-            conversa.RegistrarSaida(agora);
-            await unitOfWork.CommitAsync();
+            // #3815: o eco do recibo pode ter chegado antes; a linha dele recebe o autor do console, sob a trava da conversa.
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [AvisoCobrancaConversa.Assinada(mensagem, usuarioId)],
+                agora, CancellationToken.None);
         }
         catch (Exception ex)
         {

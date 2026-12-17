@@ -92,8 +92,9 @@ public sealed class DispararMensagemProgramadaUseCase(
                 mensagem.RegistrarFalha(motivo, agora);
         }
 
-        // #2280: o histórico vem depois do envio e fora dele. A mensagem já chegou ao cliente: falhar aqui não a rebaixa
-        // para "Falhou", senão a dona reenviaria e o cliente receberia duas vezes.
+        // #2280: o desfecho é gravado antes do histórico, e o histórico fica fora dele. A mensagem já chegou ao cliente: falhar
+        // no histórico não a rebaixa para "Falhou", senão a dona reenviaria e o cliente receberia duas vezes.
+        await unitOfWork.CommitAsync();
         if (mensagem.Situacao == SituacaoMensagemProgramada.Enviada && conversa is not null)
         {
             try
@@ -103,10 +104,10 @@ public sealed class DispararMensagemProgramadaUseCase(
             catch (Exception ex)
             {
                 logger.LogError(ex, "Mensagem programada {Id} saiu, mas não entrou no histórico da conversa {ConversaId}.", id, conversa.Id);
+                // O desfecho já foi gravado; o que sobrou pendente é a linha do histórico que não entrou.
+                unitOfWork.DescartarAlteracoesPendentes();
             }
         }
-
-        await unitOfWork.CommitAsync();
 
         // Reagendada para nova tentativa: ainda não há desfecho a publicar.
         if (mensagem.Situacao == SituacaoMensagemProgramada.Agendada) return;
@@ -126,7 +127,7 @@ public sealed class DispararMensagemProgramadaUseCase(
         var texto = mensagem.Texto ?? $"[modelo {mensagem.ModeloNome}]";
         var saida = Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Dona, agora, TipoConteudoMensagem.Texto, texto, idExterno);
         saida.MarcarComoProgramada();
-        conversa.RegistrarSaida(agora);
-        await conversas.AddMensagemAsync(saida, ct);
+        // #3815: depois do envio, com a conversa travada; o eco que chegou antes completa a linha e ela segue como programada.
+        await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], agora, ct);
     }
 }
