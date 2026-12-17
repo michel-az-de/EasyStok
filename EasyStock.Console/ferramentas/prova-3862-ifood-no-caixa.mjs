@@ -40,16 +40,17 @@ caso('ifood nunca entra na gaveta nem em Pix e cartão', () => {
 caso('linhasAReceber: só aparece quando maior que zero', () => {
   assert.deepEqual(caixa.linhasAReceber({ aReceberIfood: 0 }), [])
   assert.deepEqual(caixa.linhasAReceber({}), [])
-  assert.deepEqual(caixa.linhasAReceber({ aReceberIfood: 42.5 }), [{ rotulo: 'A receber do iFood', valor: 42.5 }])
+  assert.deepEqual(caixa.linhasAReceber({ aReceberIfood: 42.5 }), [{ rotulo: caixa.ROTULO_A_RECEBER_DO_IFOOD, valor: 42.5 }])
 })
 caso('o resumo do dia expõe a linha fora das duas contas (que seguem fechando no total)', () => {
   const dia = { ...diaBase, aReceberIfood: 42.5 }
   const { lugar, origem, aReceber } = caixa.resumoEmDuasContas(dia, caixa.gavetaDoDia(dia))
-  assert.deepEqual(aReceber, [{ rotulo: 'A receber do iFood', valor: 42.5 }])
+  assert.deepEqual(aReceber, [{ rotulo: caixa.ROTULO_A_RECEBER_DO_IFOOD, valor: 42.5 }])
   assert.ok(!lugar.some((l) => /iFood/.test(l.rotulo)) && !origem.some((l) => /iFood/.test(l.rotulo)))
 })
-caso('o modal de fechar usa linhasAReceber', () => assert.match(ler('features/gestao/caixa/ModalFecharCaixa.jsx'), /linhasAReceber\(resumo\)/))
-caso('o resumo do dia renderiza o aReceber', () => assert.match(ler('features/gestao/caixa/AbaCaixaApi.jsx'), /\baReceber\b/))
+caso('o rótulo diz que o iFood está fora do caixa', () => assert.match(caixa.ROTULO_A_RECEBER_DO_IFOOD, /fora do caixa/))
+caso('o modal de fechar renderiza as linhas de linhasAReceber', () => assert.match(ler('features/gestao/caixa/ModalFecharCaixa.jsx'), /linhasAReceber\(resumo\)\.map\(/))
+caso('o resumo do dia renderiza cada linha de aReceber', () => assert.match(ler('features/gestao/caixa/AbaCaixaApi.jsx'), /aReceber\.map\(\(l\) => <div key=\{l\.rotulo\}>/))
 
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)
 if (falhas.length) process.exit(1)

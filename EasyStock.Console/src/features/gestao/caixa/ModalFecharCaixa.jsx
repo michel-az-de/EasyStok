@@ -89,8 +89,9 @@ export function ModalFecharCaixa({
           <div><dt>Outras saídas</dt><dd>{valorDoResumo(resumo.totalSaidasExtras)}</dd></div>
           <div><dt>Pagamentos de pedidos</dt><dd>{valorDoResumo(resumo.totalPagamentosPedidos)}</dd></div>
           {gaveta && <div><dt>{ROTULO_FORA_DA_GAVETA}</dt><dd>{valorDoResumo(gaveta.pixECartao)}</dd></div>}
-          {/* #1627: pode ser dinheiro que já está na gaveta (venda do pedido entregue pelo PWA, #1630). */}
+          {/* #3862: o repasse do iFood não está na gaveta nem no que vai ser contado. */}
           {linhasAReceber(resumo).map((l) => <div key={l.rotulo}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
+          {/* #1627: pode ser dinheiro que já está na gaveta (venda do pedido entregue pelo PWA, #1630). */}
           {Boolean(gaveta?.semForma) && <div><dt>Sem forma de pagamento (confira se é dinheiro)</dt><dd>{valorDoResumo(gaveta.semForma)}</dd></div>}
         </dl>
 

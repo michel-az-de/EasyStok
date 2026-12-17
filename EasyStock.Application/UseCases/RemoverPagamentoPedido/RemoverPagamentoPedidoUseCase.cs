@@ -5,6 +5,7 @@ using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.UseCases.CriarPedido;
 using EasyStock.Application.UseCases.Pedidos;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
+using EasyStock.Domain.Financeiro;
 using EasyStock.Domain.Sales;
 
 namespace EasyStock.Application.UseCases.RemoverPagamentoPedido;
@@ -45,6 +46,10 @@ public class RemoverPagamentoPedidoUseCase(
             // Recebimento do Mercado Pago apagado deixava a cobrança paga sem pagamento: nem estorno nem ocorrência fechavam.
             if (ConsultarEstornosManuaisUseCase.TemCobrancaOnline(pag, await cobrancas.ListarDoPedidoAsync(cmd.EmpresaId, pedido.Id, token)))
                 throw new UseCaseValidationException("Recebimento do Mercado Pago não se remove: use o estorno.");
+
+            // F1.6 (#3862): o iFood cobra e devolve no app; apagar à mão faria o pedido voltar a dever o total e a entrega lançar na gaveta o que já foi pago.
+            if (MetodosPagamentoCaixa.EhIfood(pag.Metodo))
+                throw new UseCaseValidationException("Pagamento do iFood não se remove: quem devolve é o iFood.");
 
             // Antes do preparo é o "marquei por engano" do atendimento. Depois, tirar dinheiro do pedido
             // segue a regra do cancelamento com pagamento: só a gestão.

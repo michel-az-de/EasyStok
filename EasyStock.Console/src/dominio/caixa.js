@@ -378,7 +378,7 @@ const sinalDoMovimento = (tipo) => (tipo === TIPOS_MOVIMENTO.ENTRADA ? 1 : tipo 
 // rótulo passou a dizer isso. A conta não mudou.
 export const ROTULO_FORA_DA_GAVETA = 'Fora da gaveta (Pix, cartão e outros)'
 const METODO_IFOOD = 'ifood'
-export const ROTULO_A_RECEBER_DO_IFOOD = 'A receber do iFood'
+export const ROTULO_A_RECEBER_DO_IFOOD = 'A receber do iFood (fora do caixa)'
 // #3862: linha à parte, fora das contas do caixa; só aparece quando o iFood ainda deve repassar algo.
 export const linhasAReceber = (dia) => (dia?.aReceberIfood > 0 ? [{ rotulo: ROTULO_A_RECEBER_DO_IFOOD, valor: dia.aReceberIfood }] : [])
 export const ROTULO_FORA_DO_DINHEIRO = 'Pix, cartão e outros'

@@ -403,6 +403,7 @@ function ResumoDoDia({ dia, gaveta, semAbertura = false }) {
         {semAbertura
           ? 'Sem abrir o caixa, o sistema não sabe quanto havia na gaveta: aqui está só o que entrou e saiu hoje.'
           : 'Pix e cartão não compõem o dinheiro da gaveta.'}
+        {aReceber.length > 0 && ' O iFood repassa depois: o que ele deve não está no total do caixa.'}
         {/* #2078 (B20): com o caixa fechado não há mais o que conferir antes de fechar. */}
         {gaveta.semForma !== 0 && (dia.fechado
           ? ' O que veio sem forma de pagamento pode ter sido dinheiro.'
