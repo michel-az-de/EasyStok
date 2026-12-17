@@ -13,7 +13,7 @@ public sealed record EnviarModeloConversaCommand(
 public sealed partial class EnviarModeloConversaUseCase(
     IConversaRepository conversas, IClienteRepository clientes, ICatalogoModelosAtendimento catalogo,
     PoliticaEnvioCliente politica, ResolvedorCanal canais, IUnitOfWork unitOfWork, TimeProvider relogio, IAtendenteRepository? atendentes = null,
-    ILogger<EnviarModeloConversaUseCase>? logger = null)
+    ILogger<EnviarModeloConversaUseCase>? logger = null, IOperacaoEventPublisher? eventos = null)
 {
     /// <summary>Aviso da falha incerta: ninguém sabe se o modelo saiu, e por isso ele nunca é reenviado sozinho.</summary>
     public const string AvisoEnvioIncerto = "Confira a conversa no WhatsApp antes de iniciar outro envio.";
@@ -90,6 +90,7 @@ public sealed partial class EnviarModeloConversaUseCase(
         // gravado sobre a linha relida sob lock, e sem o token da requisição: cancelar o HTTP não descarta o resultado.
         return await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
         {
+            var encerradas = new List<Guid>();
             var atual = await conversas.ObterMensagemComLockAsync(command.EmpresaId, command.ConversaId, mensagem.Id, token) ?? mensagem;
             if (falha is null)
             {
@@ -99,7 +100,7 @@ public sealed partial class EnviarModeloConversaUseCase(
                     if (atual.Status == StatusMensagem.Falhou) atual.ConfirmarEnvioAposFalhaIncerta(externoId!);
                     else atual.ConfirmarEnvio(externoId!);
                     // #3815: o eco pode ter chegado antes do id; a linha dele sai e esta fica, para o índice único aceitar o id.
-                    await conversas.UnirComEcoAsync(atual, conversa.ContatoIdExterno, atual.ConversaId, token);
+                    await conversas.UnirComEcoAsync(atual, conversa.ContatoIdExterno, atual.ConversaId, token, encerradas);
                 }
                 catch (Exception ex)
                 {
@@ -115,6 +116,7 @@ public sealed partial class EnviarModeloConversaUseCase(
                     : "O WhatsApp não confirmou o envio deste modelo. Confira a conexão e o modelo antes de tentar novamente.", tipo,
                     relogio.GetUtcNow().UtcDateTime);
             await unitOfWork.CommitAsync();
+            if (eventos is not null) await eventos.AvisarEncerradasAsync(command.EmpresaId, encerradas, token);
             return MensagemAtendimentoResult.De(atual);
         }, CancellationToken.None);
     }

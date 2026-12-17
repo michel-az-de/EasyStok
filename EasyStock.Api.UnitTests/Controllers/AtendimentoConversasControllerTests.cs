@@ -1113,6 +1113,9 @@ public partial class AtendimentoConversasControllerTests
             return Task.CompletedTask;
         }
 
+        public Task<bool> ExisteOutraMensagemAsync(Guid empresaId, Guid conversaId, Guid exceto, CancellationToken ct = default) =>
+            Task.FromResult(false);
+
         public Task RemoverMensagemAsync(Mensagem mensagem, CancellationToken ct = default)
         {
             Mensagens.Remove(mensagem);

@@ -33,7 +33,8 @@ public sealed class EnviarMensagemConsoleUseCase(
     GerenciarUploadsUseCase uploads,
     IUnitOfWork unitOfWork,
     ILogger<EnviarMensagemConsoleUseCase>? logger = null,
-    IAtendenteRepository? atendentes = null)
+    IAtendenteRepository? atendentes = null,
+    IOperacaoEventPublisher? eventos = null)
 {
     /// <summary>Código da Cloud API para mensagem fora da janela de 24 h sem modelo.</summary>
     public const int CodigoMetaForaDaJanela = WhatsAppCloudException.CodigoForaDaJanela;
@@ -207,6 +208,8 @@ public sealed class EnviarMensagemConsoleUseCase(
         Conversa conversa, Mensagem mensagem, Guid usuarioId, DateTime agora, CancellationToken ct) =>
         unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
         {
+            var encerradas = new List<Guid>();
+            await conversaRepository.TravarContatoAsync(conversa.EmpresaId, conversa.ContatoIdExterno, token);
             var atual = await conversaRepository.ObterPorIdComLockAsync(conversa.EmpresaId, conversa.Id, token)
                 ?? throw new ConversaNaoEncontradaException(conversa.Id);
             mensagem.RegistrarEnviadaPor(usuarioId);
@@ -215,8 +218,9 @@ public sealed class EnviarMensagemConsoleUseCase(
                 atual.Assumir(agora, usuarioId);
                 atual.RegistrarSaida(agora);
             }
-            var gravada = await conversaRepository.AdicionarAsync(mensagem, token);
+            var gravada = await conversaRepository.AdicionarAsync(mensagem, token, encerradas);
             await unitOfWork.CommitAsync();
+            if (eventos is not null) await eventos.AvisarEncerradasAsync(conversa.EmpresaId, encerradas, token);
             return MensagemAtendimentoResult.De(gravada);
         }, ct);
 }

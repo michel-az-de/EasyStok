@@ -34,7 +34,8 @@ public sealed class CobrancaPixConversa(
     IStorefrontRepository storefronts,
     IConfiguration configuration,
     ILogger<CobrancaPixConversa> logger,
-    PublicadorImpressoPedido? impressos = null)
+    PublicadorImpressoPedido? impressos = null,
+    IOperacaoEventPublisher? eventos = null)
 {
     public const string TextoFalhaResumo = "A cobrança Pix não foi enviada. Gere a cobrança de novo pela Ficha do pedido.";
     public const string TextoFalhaCodigo = "O código Pix não foi enviado. Gere a cobrança de novo pela Ficha do pedido.";
@@ -85,7 +86,7 @@ public sealed class CobrancaPixConversa(
         }
 
         await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa,
-            [Enviada(conversa, TipoConteudoMensagem.Texto, aviso.TextoUnico, externoId, agora, usuarioId)], agora, ct);
+            [Enviada(conversa, TipoConteudoMensagem.Texto, aviso.TextoUnico, externoId, agora, usuarioId)], agora, ct, eventos: eventos);
         return true;
     }
 
@@ -138,12 +139,12 @@ public sealed class CobrancaPixConversa(
             // Falha parcial: o resumo já saiu e fica gravado junto com a falha do código.
             logger.LogWarning("Falha ao enviar cobranca Pix conversaId={ConversaId} erro={Erro}", aviso.ConversaId, ex.GetType().Name);
             var falhou = MontarFalha(conversa, TextoFalhaCodigo, ClassificadorFalhaEnvio.Motivo(ex), agora, usuarioId);
-            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [balao1, falhou], agora, ct);
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa, [balao1, falhou], agora, ct, eventos: eventos);
             return false;
         }
 
         await unitOfWork.GravarSaidasAposEnvioAsync(conversaRepository, conversa,
-            [balao1, Enviada(conversa, TipoConteudoMensagem.Texto, codigo, externoCodigo, agora, usuarioId)], agora, ct);
+            [balao1, Enviada(conversa, TipoConteudoMensagem.Texto, codigo, externoCodigo, agora, usuarioId)], agora, ct, eventos: eventos);
         return true;
     }
 

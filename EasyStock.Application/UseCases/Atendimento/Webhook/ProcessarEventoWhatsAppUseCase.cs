@@ -142,11 +142,46 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         }
 
         var enviadaEm = eco.Timestamp.UtcDateTime;
-        Conversa conversa;
-        Mensagem mensagem;
+        Conversa conversa = null!;
+        Mensagem mensagem = null!;
         try
         {
             var existente = await conversaRepository.ObterAbertaPorContatoAsync(empresaId, CanalConversa.WhatsApp, eco.Para, ct);
+            var reabrir = false;
+            if (existente is not null)
+            {
+                // #3778: o console grava a saída sob esta trava; o wamid é conferido de novo com ela, porque o eco do
+                // próprio envio pode ter chegado entre o retorno do canal e o registro do console.
+                // #3838: o contato é travado antes da conversa, como em quem encerra conversa vazia; sob a trava a aberta é
+                // relida. Se a conversa lida fechou no meio e nenhuma outra abriu, o eco segue o caminho da conversa nova.
+                var gravada = await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
+                {
+                    await conversaRepository.TravarContatoAsync(empresaId, eco.Para, token);
+                    var aberta = await conversaRepository.ObterAbertaPorContatoAsync(empresaId, CanalConversa.WhatsApp, eco.Para, token);
+                    if (aberta is null)
+                    {
+                        reabrir = true;
+                        return null;
+                    }
+
+                    conversa = aberta;
+                    var travada = await conversaRepository.ObterPorIdComLockAsync(empresaId, aberta.Id, token) ?? aberta;
+                    if (await conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, eco.Wamid, token) is not null)
+                        return null;
+                    var nova = MontarEco(travada, eco, enviadaEm);
+                    await conversaRepository.AddMensagemAsync(nova, token);
+                    await unitOfWork.CommitAsync();
+                    return nova;
+                }, ct);
+                if (reabrir) existente = null;
+                else if (gravada is null)
+                {
+                    WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.Eco, null, entrada.PhoneNumberId);
+                    return true;
+                }
+                else mensagem = gravada;
+            }
+
             if (existente is null)
             {
                 conversa = Conversa.Abrir(empresaId, eco.Para, enviadaEm,
@@ -160,45 +195,37 @@ public sealed class ProcessarEventoWhatsAppUseCase(
                 var nova = conversa;
                 // #3815: o reenvio e o modelo de retomada travam o contato antes de unir o id ao eco; esta conversa nova nasce
                 // sob a mesma trava e com o wamid conferido de novo, senão os dois inseririam o mesmo id.
-                var gravadaNova = await unitOfWork.ExecuteInTransactionSemRetryAsync<Mensagem?>(async token =>
+                // #3838: sob a trava a conversa aberta também é relida; se outra abriu no meio (reabertura), o eco entra nela.
+                var gravadaNova = await unitOfWork.ExecuteInTransactionSemRetryAsync<(Conversa, Mensagem)?>(async token =>
                 {
                     await conversaRepository.TravarContatoAsync(empresaId, eco.Para, token);
                     if (await conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, eco.Wamid, token) is not null)
                         return null;
+                    var surgiu = await conversaRepository.ObterAbertaPorContatoAsync(empresaId, CanalConversa.WhatsApp, eco.Para, token);
+                    if (surgiu is not null)
+                    {
+                        // O lead que a identificação deixou pendente era para a conversa nova, que não nasce.
+                        unitOfWork.DescartarAlteracoesPendentes();
+                        surgiu = await conversaRepository.ObterPorIdComLockAsync(empresaId, surgiu.Id, token) ?? surgiu;
+                        var noExistente = MontarEco(surgiu, eco, enviadaEm);
+                        await conversaRepository.AddMensagemAsync(noExistente, token);
+                        await unitOfWork.CommitAsync();
+                        return (surgiu, noExistente);
+                    }
                     await conversaRepository.AddAsync(nova, token);
                     var criada = MontarEco(nova, eco, enviadaEm);
                     await conversaRepository.AddMensagemAsync(criada, token);
                     await unitOfWork.CommitAsync();
-                    return criada;
+                    return (nova, criada);
                 }, ct);
                 if (gravadaNova is null)
                 {
+                    // Sem efeito: o lead que a identificação deixou pendente não pode sair no commit seguinte do mesmo payload.
+                    unitOfWork.DescartarAlteracoesPendentes();
                     WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.Eco, null, entrada.PhoneNumberId);
                     return true;
                 }
-                mensagem = gravadaNova;
-            }
-            else
-            {
-                // #3778: o console grava a saída sob esta trava; o wamid é conferido de novo com ela, porque o eco do
-                // próprio envio pode ter chegado entre o retorno do canal e o registro do console.
-                conversa = existente;
-                var gravada = await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
-                {
-                    var travada = await conversaRepository.ObterPorIdComLockAsync(empresaId, existente.Id, token) ?? existente;
-                    if (await conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, eco.Wamid, token) is not null)
-                        return null;
-                    var nova = MontarEco(travada, eco, enviadaEm);
-                    await conversaRepository.AddMensagemAsync(nova, token);
-                    await unitOfWork.CommitAsync();
-                    return nova;
-                }, ct);
-                if (gravada is null)
-                {
-                    WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.Eco, null, entrada.PhoneNumberId);
-                    return true;
-                }
-                mensagem = gravada;
+                (conversa, mensagem) = gravadaNova.Value;
             }
         }
         catch (Exception ex)

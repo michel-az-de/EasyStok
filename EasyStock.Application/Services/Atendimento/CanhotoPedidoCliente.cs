@@ -51,7 +51,8 @@ public sealed class CanhotoPedidoCliente(
     IRenderizadorResumoPedido? renderizador = null,
     IFileStorage? armazenamento = null,
     EasyStock.Application.UseCases.Atendimento.Entregas.ConfiguracaoLogistica? logistica = null,
-    PublicadorDocumentoPedido? documentos = null)
+    PublicadorDocumentoPedido? documentos = null,
+    IOperacaoEventPublisher? eventos = null)
 {
     /// <summary>Tipo do <see cref="PedidoEvento"/> que registra o envio; um por pedido.</summary>
     public const string Marco = "canhoto_enviado";
@@ -170,30 +171,36 @@ public sealed class CanhotoPedidoCliente(
     }
 
     /// <summary>
-    /// Grava e commita o marco na hora. Não lança: a imagem já pode ter saído. A saída vai no mesmo commit, com a conversa
-    /// travada e o eco que chegou antes completado (#3815); o marco não se perde se o eco ganhar a corrida.
+    /// Grava e commita o marco na hora, sozinho, antes da saída (#2280, #3838): se a gravação da saída falhar, o marco fica e o
+    /// outro gatilho não manda o canhoto de novo. Não lança: a imagem já pode ter saído. A saída vai depois, com a conversa
+    /// travada e o eco que chegou antes completado (#3815).
     /// </summary>
     private async Task MarcarAsync(Guid pedidoId, DateTime agora, string detalhes, CancellationToken ct,
         Conversa? conversa = null, Mensagem? saida = null)
     {
         try
         {
-            Task AdicionarMarco(CancellationToken _) => pedidos.AddEventoAsync(new PedidoEvento
+            await pedidos.AddEventoAsync(new PedidoEvento
             {
                 Id = Guid.NewGuid(), PedidoId = pedidoId, Tipo = Marco, OcorridoEm = agora, Origem = "sistema", Detalhes = detalhes,
             });
-            if (conversa is not null && saida is not null)
-                await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], agora, ct, AdicionarMarco);
-            else
-            {
-                await AdicionarMarco(ct);
-                await unitOfWork.CommitAsync();
-            }
+            await unitOfWork.CommitAsync();
         }
         catch (Exception ex)
         {
             // A imagem já saiu: lançar faria o outbox repetir o evento e mandar a segunda.
             logger.LogError(ex, "Canhoto do pedido {PedidoId} enviado, mas o marco não foi gravado", pedidoId);
+            unitOfWork.DescartarAlteracoesPendentes();
+        }
+
+        if (conversa is null || saida is null) return;
+        try
+        {
+            await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], agora, ct, eventos: eventos);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Canhoto do pedido {PedidoId} enviado e marcado, mas a mensagem não foi gravada na conversa", pedidoId);
             unitOfWork.DescartarAlteracoesPendentes();
         }
     }

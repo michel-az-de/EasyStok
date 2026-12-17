@@ -48,7 +48,8 @@ public sealed class EnviarReciboClienteUseCase(
     TimeProvider relogio,
     ILogger<EnviarReciboClienteUseCase> logger,
     PublicadorDocumentoPedido? documentos = null,
-    IRemetenteWhatsApp? remetente = null)
+    IRemetenteWhatsApp? remetente = null,
+    IOperacaoEventPublisher? eventos = null)
 {
     private const string Marco = "recibo_cliente";
     private const string MarcoLiberado = "recibo_cliente_falhou";
@@ -171,7 +172,7 @@ public sealed class EnviarReciboClienteUseCase(
                 pdf is null ? TipoConteudoMensagem.Texto : TipoConteudoMensagem.Documento, legenda, externoId);
             // #3815: o eco do recibo pode ter chegado antes; a linha dele recebe o autor do console, sob a trava da conversa.
             await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [AvisoCobrancaConversa.Assinada(mensagem, usuarioId)],
-                agora, CancellationToken.None);
+                agora, CancellationToken.None, eventos: eventos);
         }
         catch (Exception ex)
         {

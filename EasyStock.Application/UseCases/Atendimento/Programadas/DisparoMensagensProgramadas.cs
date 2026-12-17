@@ -128,6 +128,6 @@ public sealed class DispararMensagemProgramadaUseCase(
         var saida = Mensagem.Saida(empresaId, conversa.Id, AutorMensagem.Dona, agora, TipoConteudoMensagem.Texto, texto, idExterno);
         saida.MarcarComoProgramada();
         // #3815: depois do envio, com a conversa travada; o eco que chegou antes completa a linha e ela segue como programada.
-        await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], agora, ct);
+        await unitOfWork.GravarSaidasAposEnvioAsync(conversas, conversa, [saida], agora, ct, eventos: publisher);
     }
 }
