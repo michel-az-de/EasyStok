@@ -143,4 +143,29 @@ public class ConexaoIntegracaoUseCasesTests
         await act.Should().ThrowAsync<InvalidOperationException>();
         await _uow.DidNotReceive().CommitAsync();
     }
+    [Fact]
+    public async Task Consultar_sem_conexao_devolve_nulo_e_com_conexao_devolve_o_estado()
+    {
+        var consultar = new ConsultarConexaoIntegracaoUseCase(_conexoes);
+        (await consultar.ExecuteAsync(_empresa, "ifood")).Should().BeNull();
+
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>())
+            .Returns(ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora));
+        var dto = await consultar.ExecuteAsync(_empresa, "ifood");
+
+        dto.Should().Be(new ConexaoIntegracaoDto("ativa", "semTeste", Merchant, null, 0));
+    }
+
+    [Fact]
+    public async Task Erros_levam_codigo_estavel_para_a_api_mapear()
+    {
+        var naoEncontrada = await ((Func<Task>)(() => Desconectar().ExecuteAsync(new(_empresa, "ifood")))).Should().ThrowAsync<UseCaseValidationException>();
+        naoEncontrada.Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoNaoEncontrada);
+
+        var violacao = new InvalidOperationException("23505");
+        _uow.CommitAsync().Returns<int>(_ => throw violacao);
+        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        var indisponivel = await ((Func<Task>)(() => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant)))).Should().ThrowAsync<UseCaseValidationException>();
+        indisponivel.Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoIndisponivel);
+    }
 }

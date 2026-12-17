@@ -54,7 +54,7 @@ Cinco achados que o estudo não tinha e que mudam o desenho:
 **Aceite.**
 - [ ] RLS ligado e forçado; `CoberturaRlsTests` verde
 - [ ] Merchant de outra empresa é recusado sem dizer de quem é
-- [ ] Conectar, testar e desconectar geram auditoria
+- [ ] Conectar e desconectar geram auditoria; testar entra com a F1.2
 **Testes (Red).** `Merchant_ja_vinculado_a_outra_empresa_e_recusado`, `Desconectar_com_pedido_aberto_vira_somente_consulta`.
 **Leitura mínima.** `IntegracoesController.cs`, `CredencialIntegracao.cs`, `ModulosConvention.cs`, migração `AddDeckMensagens`.
 **Depende de.** F0.2; fila de migração. **Tier.** ALTO (migração). **Rollback.** Tabela inerte.

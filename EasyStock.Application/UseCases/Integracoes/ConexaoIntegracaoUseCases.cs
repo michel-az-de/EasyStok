@@ -44,7 +44,7 @@ public sealed class ConectarConexaoIntegracaoUseCase(
         catch (Exception ex) when (unitOfWork.EhViolacaoDeUnicidade(ex))
         {
             unitOfWork.DescartarAlteracoesPendentes();
-            throw new UseCaseValidationException("conexao_indisponivel", "Não foi possível vincular esta conexão a esta loja.");
+            throw new UseCaseValidationException(ConexaoIntegracaoEntrada.CodigoIndisponivel, "Não foi possível vincular esta conexão a esta loja.");
         }
 
         return conexao.Modo;
@@ -66,7 +66,7 @@ public sealed class DesconectarConexaoIntegracaoUseCase(
     {
         var provedor = ConexaoIntegracaoEntrada.Provedor(command.Provedor);
         var conexao = await conexoes.ObterAsync(command.EmpresaId, provedor, ct)
-            ?? throw new UseCaseValidationException("Conexão não encontrada.");
+            ?? throw new UseCaseValidationException(ConexaoIntegracaoEntrada.CodigoNaoEncontrada, "Conexão não encontrada.");
 
         var temPedidoAberto = await conexoes.ExistePedidoAbertoDoCanalAsync(command.EmpresaId, provedor, ct);
         conexao.Desconectar(temPedidoAberto, relogio.GetUtcNow().UtcDateTime);
@@ -77,8 +77,29 @@ public sealed class DesconectarConexaoIntegracaoUseCase(
     }
 }
 
-internal static class ConexaoIntegracaoEntrada
+/// <summary>A conexão como a tela a enxerga. Sem segredo; o identificador é da própria empresa.</summary>
+public sealed record ConexaoIntegracaoDto(string Modo, string Saude, string IdentificadorExterno, DateTime? UltimoTesteEm, int FalhasSeguidas);
+
+/// <summary>Consulta a conexão da loja com o provedor (F1.1, #3857). Null se a loja nunca conectou.</summary>
+public sealed class ConsultarConexaoIntegracaoUseCase(IConexaoIntegracaoRepository conexoes)
 {
+    public async Task<ConexaoIntegracaoDto?> ExecuteAsync(Guid empresaId, string provedor, CancellationToken ct = default)
+    {
+        var c = await conexoes.ObterAsync(empresaId, ConexaoIntegracaoEntrada.Provedor(provedor), ct);
+        return c is null ? null : ConexaoIntegracaoEntrada.Dto(c);
+    }
+}
+
+public static class ConexaoIntegracaoEntrada
+{
+    public const string CodigoIndisponivel = "conexao_indisponivel";
+    public const string CodigoNaoEncontrada = "conexao_nao_encontrada";
+
+    public static ConexaoIntegracaoDto Dto(ConexaoIntegracao c) =>
+        new(Camel(c.Modo.ToString()), Camel(c.Saude.ToString()), c.IdentificadorExterno, c.UltimoTesteEm, c.FalhasSeguidas);
+
+    private static string Camel(string nome) => char.ToLowerInvariant(nome[0]) + nome[1..];
+
     public static string Provedor(string? valor)
     {
         var p = (valor ?? "").Trim().ToLowerInvariant();
