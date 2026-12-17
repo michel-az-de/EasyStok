@@ -209,6 +209,9 @@ public interface IConversaRepository
 
     /// <summary>#3815: tira a linha do eco que o envio da própria mensagem absorveu; sai no mesmo commit que dá o id a ela.</summary>
     Task RemoverMensagemAsync(Mensagem mensagem, CancellationToken ct = default);
+
+    /// <summary>#3838: a conversa tem alguma mensagem gravada além de <paramref name="exceto"/>? Decide se a do eco ficou vazia.</summary>
+    Task<bool> ExisteOutraMensagemAsync(Guid empresaId, Guid conversaId, Guid exceto, CancellationToken ct = default);
 }
 
 /// <summary>#3746: quantas conversas esperam a equipe e desde quando a mais antiga espera.</summary>

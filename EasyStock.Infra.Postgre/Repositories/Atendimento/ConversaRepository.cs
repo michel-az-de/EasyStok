@@ -452,4 +452,7 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
         db.AtendimentoMensagens.Remove(mensagem);
         return Task.CompletedTask;
     }
+
+    public Task<bool> ExisteOutraMensagemAsync(Guid empresaId, Guid conversaId, Guid exceto, CancellationToken ct = default) =>
+        db.AtendimentoMensagens.AsNoTracking().AnyAsync(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && m.Id != exceto, ct);
 }

@@ -62,6 +62,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
         _canalWhatsApp.Canal.Returns(CanalConversa.WhatsApp);
         _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem, IdentificacaoCliente?)>();
         _unitOfWork.SetupExecuteInTransactionSemRetry<Mensagem?>();
+        _unitOfWork.SetupExecuteInTransactionSemRetry<(Conversa, Mensagem)?>();
 
         _useCase = CriarUseCase();
         ConfigurarCenario();

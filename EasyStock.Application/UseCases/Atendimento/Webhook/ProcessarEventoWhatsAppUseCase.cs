@@ -160,23 +160,37 @@ public sealed class ProcessarEventoWhatsAppUseCase(
                 var nova = conversa;
                 // #3815: o reenvio e o modelo de retomada travam o contato antes de unir o id ao eco; esta conversa nova nasce
                 // sob a mesma trava e com o wamid conferido de novo, senão os dois inseririam o mesmo id.
-                var gravadaNova = await unitOfWork.ExecuteInTransactionSemRetryAsync<Mensagem?>(async token =>
+                // #3838: sob a trava a conversa aberta também é relida; se outra abriu no meio (reabertura), o eco entra nela.
+                var gravadaNova = await unitOfWork.ExecuteInTransactionSemRetryAsync<(Conversa, Mensagem)?>(async token =>
                 {
                     await conversaRepository.TravarContatoAsync(empresaId, eco.Para, token);
                     if (await conversaRepository.ObterMensagemPorExternoIdAsync(empresaId, eco.Wamid, token) is not null)
                         return null;
+                    var surgiu = await conversaRepository.ObterAbertaPorContatoAsync(empresaId, CanalConversa.WhatsApp, eco.Para, token);
+                    if (surgiu is not null)
+                    {
+                        // O lead que a identificação deixou pendente era para a conversa nova, que não nasce.
+                        unitOfWork.DescartarAlteracoesPendentes();
+                        surgiu = await conversaRepository.ObterPorIdComLockAsync(empresaId, surgiu.Id, token) ?? surgiu;
+                        var noExistente = MontarEco(surgiu, eco, enviadaEm);
+                        await conversaRepository.AddMensagemAsync(noExistente, token);
+                        await unitOfWork.CommitAsync();
+                        return (surgiu, noExistente);
+                    }
                     await conversaRepository.AddAsync(nova, token);
                     var criada = MontarEco(nova, eco, enviadaEm);
                     await conversaRepository.AddMensagemAsync(criada, token);
                     await unitOfWork.CommitAsync();
-                    return criada;
+                    return (nova, criada);
                 }, ct);
                 if (gravadaNova is null)
                 {
+                    // Sem efeito: o lead que a identificação deixou pendente não pode sair no commit seguinte do mesmo payload.
+                    unitOfWork.DescartarAlteracoesPendentes();
                     WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.Eco, null, entrada.PhoneNumberId);
                     return true;
                 }
-                mensagem = gravadaNova;
+                (conversa, mensagem) = gravadaNova.Value;
             }
             else
             {

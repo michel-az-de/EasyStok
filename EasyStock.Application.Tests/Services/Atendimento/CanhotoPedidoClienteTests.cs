@@ -45,7 +45,8 @@ public class CanhotoPedidoClienteTests
             CanhotoPedidoCliente.Legenda(c.Pedido.Id), Arg.Any<CancellationToken>());
         c.Eventos.Should().ContainSingle(e => e.Tipo == CanhotoPedidoCliente.Marco && e.PedidoId == c.Pedido.Id);
         c.Mensagens.Should().ContainSingle(m => m.Autor == AutorMensagem.Sistema && m.TipoConteudo == TipoConteudoMensagem.Imagem);
-        await c.UnitOfWork.Received(1).CommitAsync();
+        // #3838: o marco commita sozinho antes da saída, que commita na própria transação.
+        await c.UnitOfWork.Received(2).CommitAsync();
         c.Tenant.Received().SetCurrentTenant(c.EmpresaId);
     }
 

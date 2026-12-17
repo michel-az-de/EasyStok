@@ -224,7 +224,7 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
     // ---------- Canhoto do pedido ----------
 
     private (CanhotoPedidoCliente Servico, Pedido Pedido, List<PedidoEvento> Eventos) Canhoto(
-        EasyStockDbContext db, Cenario c, Func<string, Task<string>> aoEnviar)
+        EasyStockDbContext db, Cenario c, Func<string, Task<string>> aoEnviar, IUnitOfWork? uow = null)
     {
         var cliente = new Cliente { Id = c.ClienteId, EmpresaId = c.Empresa, Nome = "Maria", Ativo = true };
         var pedido = Pedido.Criar(c.Empresa, origem: "whatsapp");
@@ -264,7 +264,7 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
             [PublicadorDocumentoPedido.ChaveEnviarPdf] = "false",
         }).Build();
         var servico = new CanhotoPedidoCliente(pedidos, clientes, new ConversaRepository(db), Substitute.For<ICobrancaPedidoRepository>(),
-            storefronts, configuracoes, new PoliticaEnvioCliente(consentimentos), cloud, appConfig, db, TimeProvider.System,
+            storefronts, configuracoes, new PoliticaEnvioCliente(consentimentos), cloud, appConfig, uow ?? db, TimeProvider.System,
             Substitute.For<ITenantContextAccessor>(), NullLogger<CanhotoPedidoCliente>.Instance, renderizador, armazenamento);
         return (servico, pedido, eventos);
     }
@@ -288,8 +288,8 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
     }
 
     /// <summary>
-    /// Limite conhecido (#3838): com a conversa encerrada, o eco antecipado abre uma conversa nova e a mensagem volta para a
-    /// conversa certa, deixando a nova vazia. Aqui só se prova que a mensagem fica uma só, com a autoria certa.
+    /// #3838: com a conversa encerrada, o eco antecipado abre uma conversa nova e a mensagem volta para a conversa certa;
+    /// a nova fica vazia e é encerrada, para não aparecer na lista. A mensagem fica uma só, com a autoria certa.
     /// </summary>
     [SkippableFact]
     public async Task Canhoto_ConversaEncerrada_EcoAbreConversaNova_MensagemFicaUmaSoNaConversaCerta()
@@ -314,8 +314,9 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         var linha = (await LinhasAsync(c)).Should().ContainSingle().Subject;
         linha.ExternoId.Should().Be(wamids.Single());
         linha.Autor.Should().Be(AutorMensagem.Sistema);
-        (await LinhasAsync(c, novaId)).Should().BeEmpty("a conversa nova que o eco abriu fica vazia (#3838)");
+        (await LinhasAsync(c, novaId)).Should().BeEmpty("a mensagem voltou para a conversa certa");
         await using var conferir = Contexto(c.Empresa);
+        (await conferir.AtendimentoConversas.SingleAsync(x => x.Id == novaId)).EstaAberta.Should().BeFalse("a vazia não fica na lista (#3838)");
         (await conferir.AtendimentoConversas.SingleAsync(x => x.Id == c.ConversaId)).EstaAberta.Should().BeFalse("o envio não reabre");
     }
 
@@ -545,6 +546,156 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         linha.ExternoId.Should().Be(wamids.Single());
         linha.Status.Should().Be(StatusMensagem.Entregue);
         (await LinhasAsync(c, aberta)).Should().BeEmpty("a linha do eco saiu: o texto aparece uma vez só");
+    }
+
+    // ---------- Conversa vazia, releitura sob a trava, lead órfão e marco do canhoto (#3838) ----------
+
+    /// <summary>O canal devolve o eco numa conversa nova (a original foi concluída no meio do envio), como o webhook faria.</summary>
+    private ICanalMensageria CanalQueAbreConversaNova(Cenario c, string wamid, List<Guid> novas, bool encerrarOriginal, bool comOutraMensagem = false)
+    {
+        var canal = Substitute.For<ICanalMensageria>();
+        canal.Canal.Returns(CanalConversa.WhatsApp);
+        canal.EnviarTextoAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            await using var db = Contexto(c.Empresa);
+            if (encerrarOriginal)
+                (await db.AtendimentoConversas.SingleAsync(x => x.Id == c.ConversaId)).Encerrar(DateTime.UtcNow);
+            var nova = Conversa.Abrir(c.Empresa, Contato, DateTime.UtcNow, "Maria", c.ClienteId);
+            db.AtendimentoConversas.Add(nova);
+            db.AtendimentoMensagens.Add(Mensagem.Saida(c.Empresa, nova.Id, AutorMensagem.Dona, DateTime.UtcNow,
+                TipoConteudoMensagem.Texto, "eco", wamid));
+            if (comOutraMensagem)
+                db.AtendimentoMensagens.Add(Mensagem.Saida(c.Empresa, nova.Id, AutorMensagem.Dona, DateTime.UtcNow.AddSeconds(-5),
+                    TipoConteudoMensagem.Texto, "outra pelo celular", "wpp:sessao:" + Guid.NewGuid().ToString("N")));
+            await db.SaveChangesAsync();
+            novas.Add(nova.Id);
+            return wamid;
+        });
+        return canal;
+    }
+
+    private async Task<bool> EstaAbertaAsync(Cenario c, Guid conversaId)
+    {
+        await using var db = Contexto(c.Empresa);
+        return (await db.AtendimentoConversas.AsNoTracking().SingleAsync(x => x.Id == conversaId)).EstaAberta;
+    }
+
+    [SkippableFact]
+    public async Task Console_ConversaConcluidaNoMeio_EcoNaConversaNova_FicaUmaLinhaENovaConversaEncerrada()
+    {
+        var c = await SemearAsync();
+        var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
+        var novas = new List<Guid>();
+        var eventos = Substitute.For<IOperacaoEventPublisher>();
+        await using var db = Contexto(c.Empresa);
+        var console = new EnviarMensagemConsoleUseCase(new ConversaRepository(db),
+            new ResolvedorCanal([CanalQueAbreConversaNova(c, wamid, novas, encerrarOriginal: true)]), null!, db, eventos: eventos);
+
+        await console.EnviarTextoAsync(new EnviarTextoConsoleCommand(c.Empresa, Guid.NewGuid(), c.ConversaId, "Seu bolo saiu"));
+
+        var linha = (await LinhasAsync(c)).Should().ContainSingle().Subject;
+        linha.ExternoId.Should().Be(wamid);
+        (await LinhasAsync(c, novas.Single())).Should().BeEmpty();
+        (await EstaAbertaAsync(c, novas.Single())).Should().BeFalse("conversa vazia não fica aberta na lista");
+        (await EstaAbertaAsync(c, c.ConversaId)).Should().BeFalse("o envio não reabre a original");
+        await eventos.Received(1).PublicarAsync(EventosOperacao.ConversaAtualizada, c.Empresa,
+            Arg.Is<object>(o => ((ConversaAtualizadaOperacao)o).ConversaId == novas.Single()), Arg.Any<CancellationToken>());
+    }
+
+    [SkippableFact]
+    public async Task Reenvio_DestinoEncerrado_EcoNaConversaNova_UneNaLinhaOriginalENovaConversaEncerrada()
+    {
+        var c = await SemearAsync(encerrada: true);
+        var falhou = await FalhadaAsync(c);
+        var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
+        var novas = new List<Guid>();
+        await using var db = Contexto(c.Empresa);
+
+        var resultado = await Reenviar(db, CanalQueAbreConversaNova(c, wamid, novas, encerrarOriginal: false))
+            .ExecuteAsync(c.Empresa, c.ConversaId, falhou.Id);
+
+        resultado.Status.Should().NotBe(StatusMensagem.Falhou);
+        (await LinhasAsync(c)).Should().ContainSingle(l => l.Id == falhou.Id && l.ExternoId == wamid);
+        (await LinhasAsync(c, novas.Single())).Should().BeEmpty("a linha do eco saiu");
+        (await EstaAbertaAsync(c, novas.Single())).Should().BeFalse("conversa vazia não fica aberta na lista");
+    }
+
+    [SkippableFact]
+    public async Task Console_ConversaDoEcoComOutraMensagem_NaoEEncerrada()
+    {
+        var c = await SemearAsync();
+        var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
+        var novas = new List<Guid>();
+        await using var db = Contexto(c.Empresa);
+        var console = new EnviarMensagemConsoleUseCase(new ConversaRepository(db),
+            new ResolvedorCanal([CanalQueAbreConversaNova(c, wamid, novas, encerrarOriginal: true, comOutraMensagem: true)]), null!, db);
+
+        await console.EnviarTextoAsync(new EnviarTextoConsoleCommand(c.Empresa, Guid.NewGuid(), c.ConversaId, "Seu bolo saiu"));
+
+        (await LinhasAsync(c, novas.Single())).Should().ContainSingle("a outra mensagem fica onde está");
+        (await EstaAbertaAsync(c, novas.Single())).Should().BeTrue();
+    }
+
+    [SkippableFact]
+    public async Task EcoDoCelular_ConversaAbertaNoMeioDaEspera_ReleSobATravaEUsaAQueSurgiu()
+    {
+        var c = await SemearAsync(encerrada: true);
+        var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
+        Guid surgiuId;
+        var outra = Contexto(c.Empresa);
+        var tx = await outra.Database.BeginTransactionAsync();
+        await new ConversaRepository(outra).TravarContatoAsync(c.Empresa, Contato);
+        var reaberta = Conversa.Abrir(c.Empresa, Contato, DateTime.UtcNow, "Maria", c.ClienteId);
+        outra.AtendimentoConversas.Add(reaberta);
+        await outra.SaveChangesAsync();
+        surgiuId = reaberta.Id;
+        Func<Task> liberar = async () => { await tx.CommitAsync(); await tx.DisposeAsync(); await outra.DisposeAsync(); };
+        await using var db = Contexto(c.Empresa);
+
+        await AguardarTravaELiberarAsync(WebhookDoEco(db, c.Empresa).ExecuteAsync(PayloadEco(wamid)), liberar);
+
+        await using var conferir = Contexto(c.Empresa);
+        (await conferir.AtendimentoConversas.AsNoTracking().CountAsync(x => x.EmpresaId == c.Empresa && x.Situacao != SituacaoConversa.Encerrada))
+            .Should().Be(1, "o eco entra na conversa que abriu no meio, sem abrir uma segunda");
+        (await conferir.AtendimentoMensagens.AsNoTracking().SingleAsync(m => m.ExternoId == wamid)).ConversaId.Should().Be(surgiuId);
+    }
+
+    [SkippableFact]
+    public async Task EcoDoCelular_RetornoSemEfeito_NaoGravaOLeadPendenteNoCommitSeguinte()
+    {
+        var c = await SemearAsync(encerrada: true);
+        await using (var troca = Contexto(c.Empresa))
+        {
+            (await troca.Clientes.SingleAsync(x => x.Id == c.ClienteId)).Telefone = "11911112222";
+            await troca.SaveChangesAsync();
+        }
+        var (liberar, wamid) = await WebhookAbrindoConversaNovaAsync(c);
+        await using var db = Contexto(c.Empresa);
+
+        await AguardarTravaELiberarAsync(WebhookDoEco(db, c.Empresa).ExecuteAsync(PayloadEco(wamid)), liberar);
+        await db.SaveChangesAsync();
+
+        await using var conferir = Contexto(c.Empresa);
+        (await conferir.Clientes.AsNoTracking().CountAsync(x => x.EmpresaId == c.Empresa)).Should().Be(1, "nenhum lead órfão");
+    }
+
+    [SkippableFact]
+    public async Task Canhoto_FalhaNaGravacaoDaSaida_MantemOMarcoJaCommitado()
+    {
+        var c = await SemearAsync();
+        var passos = new List<string>();
+        var uow = Substitute.For<IUnitOfWork>();
+        uow.CommitAsync().Returns(_ => { passos.Add("commit"); return Task.FromResult(1); });
+        uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<bool>>>(), Arg.Any<CancellationToken>())
+            .Returns<Task<bool>>(_ => throw new InvalidOperationException("falha gravando a saída"));
+        await using var db = Contexto(c.Empresa);
+        var (servico, pedido, eventos) = Canhoto(db, c, _ => Task.FromResult("wpp:sessao:" + Guid.NewGuid().ToString("N")), uow);
+
+        var enviado = await servico.EnviarAsync(c.Empresa, pedido.Id, GatilhoCanhoto.Pagamento, c.ConversaId, CancellationToken.None);
+
+        enviado.Should().BeTrue("a imagem saiu");
+        eventos.Should().ContainSingle(e => e.Tipo == CanhotoPedidoCliente.Marco);
+        passos.Should().Equal("commit");
     }
 
     // ---------- Concorrência com o webhook ----------
