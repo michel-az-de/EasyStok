@@ -365,6 +365,7 @@ public partial class CardapioItemFotoUploadE2ETests
             if (_gravouBriefing && depois && injetar()) throw new IOException("Resposta controlada perdida depois do commit confirmado.");
         }
         public bool EhViolacaoDeUnicidade(Exception ex) => db.EhViolacaoDeUnicidade(ex);
+        public bool EhConflitoDeConcorrencia(Exception ex) => db.EhConflitoDeConcorrencia(ex);
         public void DescartarAlteracoesPendentes() => db.DescartarAlteracoesPendentes();
         public Task<IDbTransactionScope> BeginTransactionAsync(CancellationToken ct = default) => db.BeginTransactionAsync(ct);
         public async Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken ct = default) { await db.ExecuteInTransactionAsync(action, ct); ConfirmacaoPerdida(); }

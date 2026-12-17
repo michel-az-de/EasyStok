@@ -104,11 +104,13 @@ public class ConexaoIntegracaoTests
     }
 
     /// <summary>A F1.2 passa a gravar a saúde; até lá o teste a põe por reflexão.</summary>
-    private static ConexaoIntegracao Saudavel(ConexaoIntegracao c)
+    private static ConexaoIntegracao ComSaude(ConexaoIntegracao c, SaudeConexaoIntegracao saude)
     {
-        typeof(ConexaoIntegracao).GetProperty(nameof(ConexaoIntegracao.Saude))!.SetValue(c, SaudeConexaoIntegracao.Saudavel);
+        typeof(ConexaoIntegracao).GetProperty(nameof(ConexaoIntegracao.Saude))!.SetValue(c, saude);
         return c;
     }
+
+    private static ConexaoIntegracao Saudavel(ConexaoIntegracao c) => ComSaude(c, SaudeConexaoIntegracao.Saudavel);
 
     [Fact]
     public void Em_producao_e_saudavel_entra_no_polling()
@@ -122,6 +124,20 @@ public class ConexaoIntegracaoTests
 
         c.Modo.Should().Be(ModoConexaoIntegracao.SomenteConsulta);
         c.EntraNoPolling.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(SaudeConexaoIntegracao.SemTeste)]
+    [InlineData(SaudeConexaoIntegracao.Falhando)]
+    [InlineData(SaudeConexaoIntegracao.Vencida)]
+    public void Em_somente_consulta_nao_saudavel_fica_fora_do_polling(SaudeConexaoIntegracao saude)
+    {
+        var c = Nova();
+        c.Desconectar(true, Agora);
+        ComSaude(c, saude);
+
+        c.Modo.Should().Be(ModoConexaoIntegracao.SomenteConsulta);
+        c.EntraNoPolling.Should().BeFalse();
     }
 
     [Fact]

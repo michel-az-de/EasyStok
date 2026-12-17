@@ -63,6 +63,7 @@ Cinco achados que o estudo não tinha e que mudam o desenho:
 
 **Problema.** Não há adaptador. **Cobre.** RF02; RNF06, RNF08, RNF10; UC03.
 **Abordagem.** `EasyStock.Infra.Integrations/Marketplace/Ifood/`: options com `Ifood:ClientId`, `Ifood:ClientSecret`, `Ifood:BaseUrl`, `HttpClient` tipado e portas pequenas por módulo, cada uma nascendo na fatia que a usa. `EfiPixService` e `IntegrationCategories` não existem com esses nomes em `.cs`: não são molde. Antes de codar, achar por grep o cliente HTTP e o cache de token reais e copiar o desenho deles (a confirmar). O token fica em cache por `ICacheService` (Infra), nunca por `IMemoryCache` na Application (`ArchitectureTests.cs:156-171`); 401 renova e repete uma vez. Duas categorias: leitura com retry e escrita sem retry automático. Enum desconhecido não quebra a leitura.
+**Conexão da loja.** A linha de `conexao_integracao` tem token `xmin` (#3876); o Worker que grava a saúde trata `DbUpdateConcurrencyException` relendo a linha e tentando de novo, porque fora da API não há `GlobalExceptionHandler`.
 **Aceite.**
 - [ ] Segredo ausente desliga a integração com aviso, sem derrubar o host
 - [ ] Segredo e token fora de log, span e exceção

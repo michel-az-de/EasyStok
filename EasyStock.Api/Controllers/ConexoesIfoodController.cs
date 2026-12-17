@@ -53,9 +53,10 @@ public class ConexoesIfoodController(
     }
 
     [SwaggerOperation(Summary = "Disconnect the store from iFood",
-        Description = "Com pedido aberto do iFood vira somente consulta; chamar de novo sem pedido aberto desliga e libera o merchant.")]
+        Description = "Com pedido aberto do iFood vira somente consulta; chamar de novo sem pedido aberto desliga e libera o merchant. 404 CONEXAO_NAO_ENCONTRADA sem conexão; 409 CONEXAO_ALTERADA se a conexão mudou durante o salvamento.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [HttpDelete]
     public async Task<IActionResult> Desconectar(CancellationToken ct)
     {
@@ -66,7 +67,11 @@ public class ConexoesIfoodController(
         }
         catch (UseCaseValidationException ex) when (ex.Code == ConexaoIntegracaoEntrada.CodigoNaoEncontrada)
         {
-            return DataNotFound(ex.Message);
+            return DataNotFound(ex);
+        }
+        catch (UseCaseValidationException ex) when (ex.Code == ConexaoIntegracaoEntrada.CodigoConexaoAlterada)
+        {
+            return DataConflict(ex);
         }
     }
 }

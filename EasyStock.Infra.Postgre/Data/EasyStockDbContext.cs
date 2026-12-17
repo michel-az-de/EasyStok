@@ -365,6 +365,14 @@ namespace EasyStock.Infra.Postgre.Data
             return false;
         }
 
+        public bool EhConflitoDeConcorrencia(Exception ex)
+        {
+            for (var atual = ex; atual is not null; atual = atual.InnerException)
+                if (atual is DbUpdateConcurrencyException)
+                    return true;
+            return false;
+        }
+
         public async Task<int> CommitAsync()
         {
             try

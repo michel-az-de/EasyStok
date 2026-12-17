@@ -17,6 +17,8 @@ public class ConexaoIntegracaoConfiguration : IEntityTypeConfiguration<ConexaoIn
         b.HasKey(c => c.Id);
 
         b.Property(c => c.Id).HasColumnName("id");
+        b.Property(c => c.Revisao).HasColumnName("xmin").HasColumnType("xid")
+            .ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
         b.Property(c => c.EmpresaId).HasColumnName("empresa_id").IsRequired();
         b.Property(c => c.Provedor).HasColumnName("provedor").HasMaxLength(ConexaoIntegracao.ProvedorMaximo).IsRequired();
         b.Property(c => c.IdentificadorExterno).HasColumnName("identificador_externo")

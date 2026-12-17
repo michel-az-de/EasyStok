@@ -387,4 +387,106 @@ public class ConexaoIntegracaoUseCasesTests
         recusa.Detalhes.Should().Contain("provedor=ifood").And.Contain($"identificador={Merchant}");
         chamadas.Should().Be(2);
     }
+
+    // ---- #3876: PUT e DELETE em corrida (token xmin) ----
+
+    private const string MensagemAlterada = "A conexão desta loja mudou enquanto você salvava. Recarregue e tente de novo.";
+
+    private ConexaoIntegracao Relida(string identificador, bool desconectada = false)
+    {
+        var r = ConexaoIntegracao.Criar(_empresa, "ifood", identificador, Agora);
+        if (desconectada) r.Desconectar(false, Agora);
+        return r;
+    }
+
+    [Fact]
+    public async Task Desconectar_perde_para_a_troca_de_loja_e_responde_conexao_alterada()
+    {
+        var c = Existente();
+        var conflito = new InvalidOperationException("conflito xmin");
+        FalharSoNoPrimeiroCommit(conflito);
+        _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, Relida(Outro));
+
+        var act = () => Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+
+        var erro = (await act.Should().ThrowAsync<UseCaseValidationException>()).Which;
+        erro.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+        erro.Message.Should().Be(MensagemAlterada);
+        Received.InOrder(() =>
+        {
+            _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>());
+            _uow.DescartarAlteracoesPendentes();
+            _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task Desconectar_duplo_com_a_relida_igual_a_desejada_responde_sucesso_sem_nova_auditoria()
+    {
+        var c = Existente();
+        var conflito = new InvalidOperationException("conflito xmin");
+        FalharSoNoPrimeiroCommit(conflito);
+        _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, Relida(Merchant, desconectada: true));
+
+        var modo = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+
+        modo.Should().Be(ModoConexaoIntegracao.Desconectado);
+        _linhas.Should().ContainSingle();
+        _uow.Received(1).DescartarAlteracoesPendentes();
+    }
+
+    [Fact]
+    public async Task Conectar_trocando_a_loja_perde_para_o_desconectar_e_responde_conexao_alterada()
+    {
+        var c = Existente();
+        var conflito = new InvalidOperationException("conflito xmin");
+        FalharSoNoPrimeiroCommit(conflito);
+        _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, Relida(Merchant, desconectada: true));
+
+        var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Outro));
+
+        var erro = (await act.Should().ThrowAsync<UseCaseValidationException>()).Which;
+        erro.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+        erro.Message.Should().Be(MensagemAlterada);
+        Received.InOrder(() =>
+        {
+            _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>());
+            _uow.DescartarAlteracoesPendentes();
+            _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task Conectar_duplo_com_o_mesmo_merchant_responde_sucesso()
+    {
+        var c = Existente(Outro);
+        var conflito = new InvalidOperationException("conflito xmin");
+        FalharSoNoPrimeiroCommit(conflito);
+        _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, Relida(Merchant));
+
+        var modo = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+
+        modo.Should().Be(ModoConexaoIntegracao.Producao);
+        _linhas.Should().ContainSingle();
+        _uow.Received(1).DescartarAlteracoesPendentes();
+    }
+
+    [Fact]
+    public async Task Corrida_em_que_o_modo_coincide_e_o_identificador_nao_responde_conexao_alterada()
+    {
+        var c = Existente(Outro);
+        var terceiro = "8b3f3b2a-5e3d-4e77-9c9a-2d0b5b8c3333";
+        var conflito = new InvalidOperationException("conflito xmin");
+        FalharSoNoPrimeiroCommit(conflito);
+        _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, Relida(terceiro));
+
+        var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+    }
 }
