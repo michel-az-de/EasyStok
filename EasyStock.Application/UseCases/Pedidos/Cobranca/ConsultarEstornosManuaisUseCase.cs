@@ -20,26 +20,31 @@ public sealed class ConsultarEstornosManuaisUseCase(IPedidoRepository pedidos, I
         if (pedido is null || pedido.EmpresaId != empresaId) throw new CobrancaPedidoNaoEncontradoException(pedidoId);
         var lista = await cobrancas.ListarDoPedidoAsync(empresaId, pedidoId, ct);
         var estornos = await pedidos.ListarEstornosManuaisAsync(empresaId, pedidoId, ct);
+        // #3888: o teto do pedido (saldo menos cupom, reserva e iFood) é o mesmo que o registro aceita; uma consulta só.
+        var devolvivelPelaLoja = await DevolvivelPelaLojaAsync(pedido, ct);
         return new(pedido.Pagamentos.Select(p =>
         {
             var devolvido = estornos.Where(e => e.PagamentoId == p.Id).Sum(e => e.Valor);
             var manual = EhManual(p, lista);
+            var disponivel = Math.Max(0, p.Valor - devolvido);
+            if (manual && devolvivelPelaLoja is { } teto) disponivel = Math.Min(disponivel, teto);
             return new PagamentoParaDevolucao(p.Id, p.Metodo, p.Valor, p.PagoEm, devolvido,
-                manual ? Math.Max(0, p.Valor - devolvido) : 0, manual);
-        }).ToList(), estornos, await ADevolverAsync(pedido, estornos, ct));
+                manual ? disponivel : 0, manual);
+        }).ToList(), estornos, ADevolver(pedido, estornos, devolvivelPelaLoja));
     }
+
+    /// <summary>Quanto da loja ainda pode voltar ao pedido; sem saldos (leitura sem o agregado), não há teto de cupom.</summary>
+    private async Task<decimal?> DevolvivelPelaLojaAsync(Domain.Entities.Pedido pedido, CancellationToken ct) =>
+        saldos is null ? null : pedido.TotalDevolvivelPelaLoja((await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel);
 
     /// <summary>
     /// #1717-5: pedido cancelado com dinheiro recebido e ainda não devolvido (manual ou online), descontado o que virou
     /// cupom ou está com estorno pendente. Pedido ativo não tem devolução a fazer.
     /// </summary>
-    private async Task<decimal> ADevolverAsync(Domain.Entities.Pedido pedido, IReadOnlyList<PedidoEstornoManual> estornos, CancellationToken ct)
+    private static decimal ADevolver(Domain.Entities.Pedido pedido, IReadOnlyList<PedidoEstornoManual> estornos, decimal? devolvivelPelaLoja)
     {
         if (pedido.StatusEnum != Domain.Sales.StatusPedido.Cancelado) return 0m;
-        var disponivel = saldos is not null
-            ? (await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel
-            : Math.Max(0m, pedido.TotalPago - estornos.Sum(e => e.Valor));
-        return pedido.TotalDevolvivelPelaLoja(disponivel);
+        return devolvivelPelaLoja ?? pedido.TotalDevolvivelPelaLoja(Math.Max(0m, pedido.TotalPago - estornos.Sum(e => e.Valor)));
     }
 
     internal static bool EhManual(PedidoPagamento pagamento, IReadOnlyList<CobrancaPedido> cobrancas) =>
