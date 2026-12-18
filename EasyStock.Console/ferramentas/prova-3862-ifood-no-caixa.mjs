@@ -136,6 +136,15 @@ caso('devoluções: a ficha usa a regra e não o "não manual" cru', () => {
 })
 caso('acerto: cancelado pago só no iFood não tem acerto a conferir na loja', () => assert.equal(cobrancaDom.temAcertoNaLoja([pgDev('ifood', false)]), false))
 caso('acerto: o que a loja recebeu segue pedindo conferência, mesmo com iFood junto', () => assert.equal(cobrancaDom.temAcertoNaLoja([pgDev('ifood', false), pgDev('dinheiro', true)]), true))
+// iFood 60 no dia 17 e 40 em dinheiro no dia 18, cancelado: a loja só devolve os 40, e no dia que entrou.
+const cancelamentoIfoodEmDois = { aDevolver: 40, pagamentos: [
+  { pagoEm: '2026-12-17T12:00:00-03:00', valor: 60, devolvido: 0, metodo: 'ifood' },
+  { pagoEm: '2026-12-18T12:00:00-03:00', valor: 40, devolvido: 0, metodo: 'dinheiro' },
+] }
+caso('a devolver do dia: o pagamento do iFood do dia não entra na devolução da loja', () => {
+  assert.equal(caixa.aDevolverDoDia(cancelamentoIfoodEmDois, '2026-12-17'), 0)
+  assert.equal(caixa.aDevolverDoDia(cancelamentoIfoodEmDois, '2026-12-18'), 40)
+})
 caso('acerto: recebimento zerado ou sem dados não pede conferência', () => {
   assert.equal(cobrancaDom.temAcertoNaLoja([{ ...pgDev('dinheiro', true), valor: 0 }]), false)
   assert.equal(cobrancaDom.temAcertoNaLoja(undefined), false)

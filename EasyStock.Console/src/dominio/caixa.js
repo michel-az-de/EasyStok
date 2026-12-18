@@ -67,10 +67,12 @@ export const avisoDeDevolucoesNoExtrato = (leitura) =>
 // (o mesmo recorte dos totais), sem o que já foi devolvido dele, limitado ao que ainda falta devolver.
 // Período é "AAAA-MM-DD" de `de` a `ate` (o dia; ou desde a abertura, no caixa esquecido aberto).
 // Cancelado de fora do período não some: segue no Pós-venda e no Extrato. Pagamento sem data válida não conta.
+// #3862: o pagamento do iFood não entra no período; quem devolve é o iFood e ele nunca foi à gaveta da loja.
 export function aDevolverDoDia(dados, de, ate = de) {
   const aDevolver = aDevolverDe(dados)
   const noPeriodo = (dados?.pagamentos ?? [])
     .filter((p) => {
+      if (meioEhIfood(p.metodo)) return false
       const ms = Date.parse(p.pagoEm)
       if (!Number.isFinite(ms)) return false
       const dia = dataIsoNoFuso(ms)
