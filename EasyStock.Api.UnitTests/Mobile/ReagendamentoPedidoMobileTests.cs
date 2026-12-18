@@ -178,7 +178,7 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
         order.AgendamentoNotificadoDiaEm.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
-        order.LastDeviceId.Should().BeNull("o espelho do pull filtra LastDeviceId != deviceId; sem autor a data nova desce ao aparelho de origem");
+        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole, "o espelho do pull filtra LastDeviceId != deviceId e o conflito do push exige autor; o console é um autor que nenhum aparelho tem");
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
 
         order.ScheduledDeliveryAt.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
-        order.LastDeviceId.Should().BeNull();
+        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
     }
 
     [Fact]

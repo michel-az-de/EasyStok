@@ -38,7 +38,7 @@ public sealed class ReagendamentoDoConsoleNoLembreteTests(PostgreSqlDatabaseFixt
         eventos.Single().PayloadJson.Should().Contain($"{nova:yyyy-MM-ddTHH:mm:ss}", "o lembrete é da data nova");
         var order = await LerOrderAsync(orderId);
         order.ScheduledDeliveryAt.Should().Be(nova);
-        order.LastDeviceId.Should().BeNull("o pull do aparelho de origem traz a data nova");
+        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole, "o pull do aparelho de origem traz a data nova");
         order.AgendamentoNotificado1hEm.Should().Be(nova.AddMinutes(-30), "o carimbo novo veio do tick, não da data velha");
     }
 
@@ -77,6 +77,42 @@ public sealed class ReagendamentoDoConsoleNoLembreteTests(PostgreSqlDatabaseFixt
         (await LerOrderAsync(orderId)).ScheduledDeliveryAt.Should().Be(reagendadoNoCelular);
     }
 
+    [SkippableFact]
+    public async Task Order_ainda_nao_ligado_recebe_a_data_pelo_MobileOrderId()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = await _s.SemearEmpresaAsync();
+        var antiga = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var nova = antiga.AddDays(1);
+        var (pedido, orderId) = await SemearAsync(empresa, antiga, ligarOrder: false);
+
+        await AlterarAsync(empresa, pedido, nova);
+
+        (await LerOrderAsync(orderId)).ScheduledDeliveryAt.Should().Be(nova);
+    }
+
+    [SkippableFact]
+    public async Task Order_com_o_MobileOrderId_mas_ligado_a_outro_pedido_fica_intacto()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = await _s.SemearEmpresaAsync();
+        var antiga = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var (pedido, orderId) = await SemearAsync(empresa, antiga, ligarOrder: false);
+        await using (var db = fixture.CreateDbContext())
+        {
+            var o = await db.Set<Order>().IgnoreQueryFilters().SingleAsync(x => x.Id == orderId);
+            o.ErpPedidoId = Guid.NewGuid();
+            await db.SaveChangesAsync();
+        }
+
+        await AlterarAsync(empresa, pedido, antiga.AddDays(1));
+
+        var order = await LerOrderAsync(orderId);
+        order.ScheduledDeliveryAt.Should().Be(antiga);
+        order.AgendamentoNotificado1hEm.Should().Be(Carimbo);
+        order.LastDeviceId.Should().Be("aparelho-origem");
+    }
+
     private async Task AlterarAsync(Guid empresa, Guid pedido, DateTime? data)
     {
         await using var provider = _s.ConstruirProviderDaApi(papelRls: false, empresa);
@@ -95,14 +131,15 @@ public sealed class ReagendamentoDoConsoleNoLembreteTests(PostgreSqlDatabaseFixt
         await tick.ExecutarAsync(CancellationToken.None);
     }
 
-    private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresa, DateTime entrega)
+    private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresa, DateTime entrega, bool ligarOrder = true)
     {
         var pedido = Pedido.Criar(empresa);
         pedido.AgendadoParaEm = entrega;
+        pedido.MobileOrderId = $"ord-{Guid.NewGuid():N}";
         var order = new Order
         {
-            Id = $"ord-{Guid.NewGuid():N}", ClientSnapshotName = "Maria", Status = "aguardando", EmpresaId = empresa,
-            ErpPedidoId = pedido.Id, ScheduledDeliveryAt = entrega, LastDeviceId = "aparelho-origem",
+            Id = pedido.MobileOrderId, ClientSnapshotName = "Maria", Status = "aguardando", EmpresaId = empresa,
+            ErpPedidoId = ligarOrder ? pedido.Id : null, ScheduledDeliveryAt = entrega, LastDeviceId = "aparelho-origem",
             AgendamentoNotificadoDiaEm = Carimbo, AgendamentoNotificado1hEm = Carimbo, AgendamentoNotificado10minEm = Carimbo
         };
         await using var db = fixture.CreateDbContext();

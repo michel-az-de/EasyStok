@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using EasyStock.Api.Mobile.DTOs;
 using EasyStock.Application.UseCases.AlterarAgendamentoPedido;
@@ -38,6 +39,32 @@ public class SyncReagendamentoConsoleE2ETests(MobileE2EFixture fixture)
         var upsert = depois.Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == orderId);
         upsert.Payload.GetProperty("scheduledDeliveryAt").GetInt64()
             .Should().Be(new DateTimeOffset(nova).ToUnixTimeMilliseconds());
+    }
+
+    [SkippableFact]
+    public async Task ReagendarNoConsole_PushVelhoDoAparelhoDeOrigemCaiNoConflito()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var cred = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        var http = fixture.CreateMobileClient(cred.ApiKey);
+        var antiga = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var (pedidoId, orderId) = await SemearAsync(empresaId, lojaId, cred.DeviceId, antiga);
+        var cursor = (await PullDesdeAsync(http, cred.DeviceId, 0)).Cursor;
+        var tsAntigo = DateTimeOffset.UtcNow.AddSeconds(-30).ToUnixTimeMilliseconds();
+        await AlterarNoConsoleAsync(empresaId, pedidoId, antiga.AddDays(1));
+        var espelho = (await PullDesdeAsync(http, "outro-aparelho", cursor)).Mutations
+            .Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == orderId).Payload;
+
+        var resp = await http.PostAsJsonAsync("/api/mobile/sync", new
+        {
+            deviceId = cred.DeviceId,
+            mutations = new[] { new { id = "mut_" + Guid.NewGuid(), deviceId = cred.DeviceId, type = "order.upsert", payload = espelho, ts = tsAntigo } }
+        });
+
+        resp.StatusCode.Should().Be(System.Net.HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        var corpo = await resp.Content.ReadAsStringAsync();
+        corpo.Should().Contain("conflict", "o push velho não pode atropelar a data do console");
     }
 
     private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresaId, Guid lojaId, string deviceId, DateTime entrega)

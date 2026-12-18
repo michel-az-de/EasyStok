@@ -111,15 +111,19 @@ public class Order
         AgendamentoNotificado10minEm = null;
     }
 
+    /// <summary>#3892: autor gravado em <see cref="LastDeviceId"/> quando o console muda a data; nenhum aparelho tem esse id.</summary>
+    public const string AlteradoPeloConsole = "console";
+
     /// <summary>
-    /// #3892: o console mudou a data do pedido ligado. Mesma data não faz nada; senão reagenda ou desagenda e solta o
-    /// <see cref="LastDeviceId"/>, para o pull devolver a data nova também ao aparelho de origem (molde da #3835).
+    /// #3892: o console mudou a data do pedido ligado. Mesma data não faz nada; senão reagenda ou desagenda e põe
+    /// <see cref="AlteradoPeloConsole"/> em <see cref="LastDeviceId"/>: o pull devolve a data nova também ao aparelho de origem
+    /// e o push velho de qualquer aparelho continua caindo no conflito.
     /// </summary>
     public void AplicarAgendamentoDoConsole(DateTime? data)
     {
         if (ScheduledDeliveryAt == data) return;
         if (data is { } entrega) Reagendar(entrega); else Desagendar();
-        LastDeviceId = null;
+        LastDeviceId = AlteradoPeloConsole;
     }
 
     /// <summary>

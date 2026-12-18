@@ -24,10 +24,10 @@ public class AlterarAgendamentoPedidoUseCase(
         uow.ExecuteInTransactionSemRetryAsync(async ct =>
         {
             await pedidoRepo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, ct);
-            return await AlterarAsync(cmd);
+            return await AlterarAsync(cmd, ct);
         });
 
-    private async Task<PedidoResult?> AlterarAsync(AlterarAgendamentoPedidoCommand cmd)
+    private async Task<PedidoResult?> AlterarAsync(AlterarAgendamentoPedidoCommand cmd, CancellationToken ct)
     {
         UseCaseGuards.EnsureEmpresaId(cmd.EmpresaId);
         UseCaseGuards.EnsureNotEmpty(cmd.PedidoId, "PedidoId");
@@ -76,7 +76,7 @@ public class AlterarAgendamentoPedidoUseCase(
         // #3892: o lembrete do celular lê o Order; leve a data nova a ele. Só se a data mudou: salvar sem mudar não atropela
         // um reagendamento feito no celular.
         if (anterior != agendado)
-            foreach (var order in await pedidoRepo.GetOrdersDoCelularAsync(pedido.EmpresaId, pedido.Id, pedido.MobileOrderId))
+            foreach (var order in await pedidoRepo.GetOrdersDoCelularAsync(pedido.EmpresaId, pedido.Id, pedido.MobileOrderId, ct))
                 order.AplicarAgendamentoDoConsole(agendado);
 
         await pedidoRepo.UpdateAsync(pedido);

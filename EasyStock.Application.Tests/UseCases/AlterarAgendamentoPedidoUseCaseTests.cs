@@ -242,7 +242,7 @@ public class AlterarAgendamentoPedidoUseCaseTests
         order.AgendamentoNotificadoDiaEm.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
-        order.LastDeviceId.Should().BeNull("o pull do aparelho de origem precisa trazer a data nova");
+        order.LastDeviceId.Should().Be(EasyStock.Domain.Entities.Mobile.Order.AlteradoPeloConsole, "o pull do aparelho de origem precisa trazer a data nova");
     }
 
     [Fact]

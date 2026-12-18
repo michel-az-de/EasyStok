@@ -34,7 +34,7 @@ namespace EasyStock.Infra.Postgre.Repositories
 
         public async Task<IReadOnlyList<Domain.Entities.Mobile.Order>> GetOrdersDoCelularAsync(Guid empresaId, Guid pedidoId, string? mobileOrderId, CancellationToken ct = default) =>
             await db.Set<Domain.Entities.Mobile.Order>()
-                .Where(o => o.EmpresaId == empresaId && (o.ErpPedidoId == pedidoId || (mobileOrderId != null && o.Id == mobileOrderId)))
+                .Where(o => o.EmpresaId == empresaId && (o.ErpPedidoId == pedidoId || (mobileOrderId != null && o.ErpPedidoId == null && o.Id == mobileOrderId)))
                 .ToListAsync(ct);
 
         public Task<Pedido?> GetByIdAsync(Guid empresaId, Guid id) =>

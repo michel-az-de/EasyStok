@@ -242,7 +242,7 @@ public sealed class TrocarJanelaPedidoTests(PostgreSqlDatabaseFixture fixture)
         order.AgendamentoNotificadoDiaEm.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
-        order.LastDeviceId.Should().BeNull();
+        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
 
         var suporte = new MotorNotificacoesSuporte(fixture);
         await using var worker = suporte.ConstruirProviderDoWorker(papelRls: true);
@@ -251,6 +251,38 @@ public sealed class TrocarJanelaPedidoTests(PostgreSqlDatabaseFixture fixture)
         var eventos = await suporte.LerEventosDaEmpresaAsync(c.Empresa);
         eventos.Select(e => e.Tipo).Should().BeEquivalentTo([TipoEventoNotificacao.PedidoAgendadoEm1Hora]);
         eventos.Single().PayloadJson.Should().Contain($"{novo:yyyy-MM-ddTHH:mm:ss}", "o lembrete é da janela nova");
+    }
+
+    [SkippableFact]
+    public async Task Troca_para_o_mesmo_instante_nao_mexe_no_Order_ligado()
+    {
+        // #3892: só propaga ao Order quando o horário do pedido muda (como o AlterarAgendamento).
+        var c = await PrepararAsync();
+        var novo = HorarioBrasil.InstanteUtc(c.DataNova, c.Nova.HoraInicio);
+        var reagendadoNoCelular = novo.AddDays(2);
+        var carimbo = new DateTime(2026, 3, 9, 12, 0, 0, DateTimeKind.Utc);
+        var orderId = $"ord-{Guid.NewGuid():N}";
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(c.Empresa);
+            (await db.Pedidos.SingleAsync(p => p.Id == c.Pedidos[0])).AgendadoParaEm = novo;
+            db.Set<Order>().Add(new Order
+            {
+                Id = orderId, ClientSnapshotName = "Maria", Status = "aguardando", EmpresaId = c.Empresa,
+                ErpPedidoId = c.Pedidos[0], ScheduledDeliveryAt = reagendadoNoCelular, LastDeviceId = "aparelho-origem",
+                AgendamentoNotificado1hEm = carimbo
+            });
+            await db.SaveChangesAsync();
+        }
+        await using var provider = Provider();
+
+        (await Executar(provider, new(c.Empresa, c.Pedidos[0], c.Nova.Id, c.DataNova)))!.Alterado.Should().BeTrue();
+
+        await using var leitura = fixture.CreateDbContext();
+        var order = await leitura.Set<Order>().AsNoTracking().IgnoreQueryFilters().SingleAsync(o => o.Id == orderId);
+        order.ScheduledDeliveryAt.Should().Be(reagendadoNoCelular);
+        order.AgendamentoNotificado1hEm.Should().Be(carimbo);
+        order.LastDeviceId.Should().Be("aparelho-origem");
     }
 
     private async Task ConferirPreservado(Cenario c, Guid pedidoId)
