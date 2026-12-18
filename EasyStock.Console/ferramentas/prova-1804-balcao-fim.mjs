@@ -269,7 +269,7 @@ await confere('#1966 Devoluções mostra o valor a devolver do pedido cancelado'
   assert.match(textoADevolver({ comOnline: true }), /estorno online/)
   assert.doesNotMatch(textoADevolver({ comOnline: false }), /online/, 'mandava ao estorno online que esta tela não mostra')
   assert.match(textoADevolver({ comOnline: false }), /devolução manual/)
-  assert.match(bloco, /const comOnline = dados\?\.pagamentos\.some\(\(p\) => !p\.manual\) \?\? false/)
+  assert.match(bloco, /const comOnline = temEstornoOnline\(dados\?\.pagamentos\)/)
   // #2079 (C4): o EstornosOnline ganhou o aviso de mudança (`aoAlterado`); continua só com pagamento online.
   assert.match(bloco, /\{comOnline && <EstornosOnline pedidoId=\{pedidoId\} aoAlterado=\{mudou\} \/>\}/)
   assert.match(bloco, /\{aDevolver > 0 && <output className=\{css\.corpoBloco\}><strong>A devolver: \{moeda\(aDevolver\)\}<\/strong>\. \{textoADevolver\(\{ comOnline \}\)\}<\/output>\}/)

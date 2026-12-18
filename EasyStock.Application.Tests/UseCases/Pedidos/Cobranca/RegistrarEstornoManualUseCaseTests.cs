@@ -1,3 +1,6 @@
+using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
+using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Sales;
@@ -65,5 +68,40 @@ public class RegistrarEstornoManualUseCaseTests
         var repetido = await caso.ExecuteAsync(entrada);
 
         repetido.Should().BeSameAs(primeiro);
+    }
+
+    [Fact]
+    public async Task Pagamento_ifood_nao_se_devolve_na_mao_e_responde_409_com_codigo_proprio()
+    {
+        var (f, caso) = Montar();
+        f.Pedido.Pagamentos.Clear();
+        f.AdicionarPagamento("IFOOD-123", 25m, metodo: "ifood");
+
+        var chamada = () => caso.ExecuteAsync(Entrada(f, "dinheiro", null));
+
+        (await chamada.Should().ThrowAsync<CobrancaPedidoConflitoException>())
+            .Which.Codigo.Should().Be("estorno_ifood");
+        await f.Uow.DidNotReceive().CommitAsync();
+    }
+
+    [Fact]
+    public async Task Com_ifood_e_cupom_a_loja_so_devolve_o_que_ainda_e_dela()
+    {
+        // iFood 60 + dinheiro 40, e R$ 30 viraram cupom: o iFood devolve os 60 e a loja só tem R$ 10 a devolver.
+        var (f, _) = Montar();
+        f.Pedido.Pagamentos.Clear();
+        f.AdicionarPagamento("IFOOD-1", 60m, metodo: "ifood");
+        f.AdicionarPagamento(null, 40m, metodo: "dinheiro");
+        var creditos = Substitute.For<ICreditoClienteComandaRepository>();
+        creditos.TotaisDoPedidoAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>()).Returns((30m, 0m));
+        var caso = new RegistrarEstornoManualUseCase(f.PedidoRepo, f.CobrancaRepo, f.CaixaRepo, f.Uow, f.Relogio,
+            new SaldoFinanceiroPedido(f.PedidoRepo, Substitute.For<IEstornoOnlineRepository>(), creditos));
+        var dinheiro = f.Pedido.Pagamentos.Single(p => p.Metodo == "dinheiro").Id;
+        RegistrarEstornoManualInput Devolver(decimal valor) => new(f.EmpresaId, f.Pedido.Id, Guid.NewGuid(), dinheiro, valor,
+            "dinheiro", "Desistência", null, true, Guid.NewGuid(), "Dona", NivelAcesso.Admin);
+
+        (await FluentActions.Invoking(() => caso.ExecuteAsync(Devolver(40m))).Should().ThrowAsync<CobrancaPedidoConflitoException>())
+            .Which.Codigo.Should().Be("valor_ja_destinado");
+        (await caso.ExecuteAsync(Devolver(10m))).Valor.Should().Be(10m);
     }
 }

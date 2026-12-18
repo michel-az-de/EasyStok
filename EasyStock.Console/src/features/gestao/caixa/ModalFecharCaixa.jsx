@@ -7,7 +7,7 @@ import { useDevolucoesPendentes } from '../../../aplicacao/useDevolucoesPendente
 import { avisoAoFecharCaixa, diaMes } from '../../../dominio/aberturaDaLoja'
 import {
   ROTULO_CONTADO_DO_ESQUECIDO, ROTULO_ENTROU_DEPOIS, ROTULO_FORA_DA_GAVETA, avisoDeDevolucoesPendentes,
-  conferenciaDoFechamento, esperadoDoEsquecido,
+  conferenciaDoFechamento, esperadoDoEsquecido, linhasPagoNoIfood,
 } from '../../../dominio/caixa'
 import {
   dataIsoNoFuso, lerMoeda, moedaAltaDemais,
@@ -72,7 +72,7 @@ export function ModalFecharCaixa({
     >
       {/* #2078 (B12): em grade, para o aviso de devolução não colar no rótulo do campo. */}
       <div className={css.corpoModal}>
-        <dl className={css.resumoLista}>
+        <dl className={`${css.resumoLista} ${css.resumoModal}`}>
           {esquecido ? (
             <>
               <div className={css.resumoForte}><dt>Esperado no fechamento de {diaMes(resumo.abertoDesde)}</dt><dd>{valorDoResumo(esquecido.esperado)}</dd></div>
@@ -92,6 +92,12 @@ export function ModalFecharCaixa({
           {/* #1627: pode ser dinheiro que já está na gaveta (venda do pedido entregue pelo PWA, #1630). */}
           {Boolean(gaveta?.semForma) && <div><dt>Sem forma de pagamento (confira se é dinheiro)</dt><dd>{valorDoResumo(gaveta.semForma)}</dd></div>}
         </dl>
+        {/* #3862: o que foi pago no iFood não está na gaveta nem no que vai ser contado; fica fora da grade, em linha inteira. */}
+        {linhasPagoNoIfood(resumo).length > 0 && (
+          <dl className={css.resumoPagoNoIfoodModal}>
+            {linhasPagoNoIfood(resumo).map((l) => <div key={l.rotulo}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
+          </dl>
+        )}
 
         {avisoDevolucoes && <output className={css.avisoAtencao}>{avisoDevolucoes}</output>}
         {devolucoes.estado === 'erro' && (

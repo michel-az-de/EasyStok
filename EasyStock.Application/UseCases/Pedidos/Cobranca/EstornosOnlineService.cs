@@ -74,7 +74,8 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
                 var pedido = await pedidos.GetByIdWithDetailsAsync(input.EmpresaId, input.PedidoId)
                     ?? throw new CobrancaPedidoNaoEncontradoException(input.PedidoId);
                 var saldo = await saldos.ConsultarAsync(pedido, token);
-                if (input.Valor > saldo.DinheiroDisponivel)
+                // F1.6 (#3862): a mesma conta do manual, do cancelar e da ficha; o que o iFood recebeu não sai da loja.
+                if (input.Valor > pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel))
                     throw Conflito("valor_ja_destinado", "Este valor já foi devolvido, reservado ou convertido em cupom.");
             }
             await CaixaFechadoGuard.ExigirDiaAbertoAsync(caixa, input.EmpresaId, Agora, pagamento.LojaId,

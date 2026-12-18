@@ -13,7 +13,7 @@
 
 import { dataIsoNoFuso, horaCurta, inicioDoDiaNoFuso, moeda, plural } from './formato.js'
 import { aDevolverDe } from './cobranca.js'
-import { pagamentosDoPedido } from './pagamento.js'
+import { meioEhIfood, pagamentosDoPedido } from './pagamento.js'
 import { itemPorSku } from './cardapio.js'
 import { numeroDoDiaNaTela } from './pedido.js'
 
@@ -67,10 +67,12 @@ export const avisoDeDevolucoesNoExtrato = (leitura) =>
 // (o mesmo recorte dos totais), sem o que já foi devolvido dele, limitado ao que ainda falta devolver.
 // Período é "AAAA-MM-DD" de `de` a `ate` (o dia; ou desde a abertura, no caixa esquecido aberto).
 // Cancelado de fora do período não some: segue no Pós-venda e no Extrato. Pagamento sem data válida não conta.
+// #3862: o pagamento do iFood não entra no período; quem devolve é o iFood e ele nunca foi à gaveta da loja.
 export function aDevolverDoDia(dados, de, ate = de) {
   const aDevolver = aDevolverDe(dados)
   const noPeriodo = (dados?.pagamentos ?? [])
     .filter((p) => {
+      if (meioEhIfood(p.metodo)) return false
       const ms = Date.parse(p.pagoEm)
       if (!Number.isFinite(ms)) return false
       const dia = dataIsoNoFuso(ms)
@@ -100,7 +102,7 @@ export const normalizarMetodoCaixa = (metodo) => (typeof metodo === 'string' ? m
 
 const NOME_DO_METODO_CAIXA = {
   pix: 'Pix', dinheiro: 'Dinheiro', credito: 'Crédito', debito: 'Débito',
-  transferencia: 'Transferência', outro: 'Outro',
+  transferencia: 'Transferência', outro: 'Outro', ifood: 'iFood',
 }
 export const nomeDoMetodoCaixa = (metodo) => NOME_DO_METODO_CAIXA[normalizarMetodoCaixa(metodo)] ?? 'Outro'
 
@@ -377,6 +379,9 @@ const sinalDoMovimento = (tipo) => (tipo === TIPOS_MOVIMENTO.ENTRADA ? 1 : tipo 
 // #1683: `pixECartao` soma tudo o que não é dinheiro (transferência, outro e vale também); o
 // rótulo passou a dizer isso. A conta não mudou.
 export const ROTULO_FORA_DA_GAVETA = 'Fora da gaveta (Pix, cartão e outros)'
+export const ROTULO_PAGO_NO_IFOOD = 'Pago no iFood (fora do caixa)'
+// #3862: linha à parte, fora das contas do caixa: o bruto que o cliente pagou no iFood (o repasse vem depois, líquido de taxas).
+export const linhasPagoNoIfood = (dia) => (dia?.pagoNoIfood > 0 ? [{ rotulo: ROTULO_PAGO_NO_IFOOD, valor: dia.pagoNoIfood }] : [])
 export const ROTULO_FORA_DO_DINHEIRO = 'Pix, cartão e outros'
 export function gavetaDoDia(dia) {
   let gaveta = centavos(dia?.saldoInicial)
@@ -389,6 +394,8 @@ export function gavetaDoDia(dia) {
     else fora += valor
   }
   for (const l of dia?.linhasExtras ?? []) {
+    // #3862: o repasse do iFood não é caixa nenhum: não entra na gaveta nem em Pix e cartão.
+    if (meioEhIfood(l.meio)) continue
     if (ehDinheiro(l.meio, false)) gaveta += centavos(l.valor)
     else if (l.meio == null) semForma += centavos(l.valor)
     else fora += centavos(l.valor)
@@ -413,7 +420,7 @@ export function resumoEmDuasContas(dia, gaveta, semAbertura = false) {
     { rotulo: 'Outras entradas', valor: dia.totalEntradasExtras },
     { rotulo: 'Outras saídas', valor: dia.totalSaidasExtras, saida: true },
   ].filter(Boolean)
-  return { lugar, origem }
+  return { lugar, origem, pagoNoIfood: linhasPagoNoIfood(dia) }
 }
 
 // #2512 (Q04): no caixa aberto há dias, "21:39" sozinho não diz de que dia é o lançamento. A data entra

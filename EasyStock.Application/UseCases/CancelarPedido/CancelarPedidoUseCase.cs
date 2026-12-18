@@ -132,7 +132,8 @@ public class CancelarPedidoUseCase(
     private async Task RegistrarDevolucaoAFazerAsync(Domain.Entities.Pedido pedido, CancelarPedidoCommand cmd,
         SaldoFinanceiroComanda? saldo, DateTime ocorridoEm)
     {
-        var aDevolver = saldo?.DinheiroDisponivel ?? pedido.TotalPago;
+        // F1.6 (#3862): o que o iFood recebeu não é devolução da loja.
+        var aDevolver = pedido.TotalDevolvivelPelaLoja(saldo?.DinheiroDisponivel ?? pedido.TotalPago);
         if (aDevolver <= 0m) return;
         await pedidoRepo.AddEventoAsync(EventoDevolucaoAFazerDe(pedido, aDevolver, cmd.UsuarioId, cmd.UsuarioNome, cmd.Origem, ocorridoEm));
     }

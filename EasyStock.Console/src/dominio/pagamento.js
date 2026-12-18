@@ -35,7 +35,10 @@ export const pagamentosDoPedido = (pedido) => pedido?.pagamentosApi ?? [
 ]
 
 // O pagamento que "Desfazer o último" mostra e manda: a tela e a chamada leem daqui.
-export const ultimoPagamentoApi = (pedido) => [...(pedido?.pagamentosApi ?? [])].sort((a, b) => b.em - a.em)[0] ?? null
+// #3862: o pagamento do iFood é do provedor, não se desfaz à mão: o "último" a desfazer pula ele.
+export const meioEhIfood = (meio) => String(meio ?? '').trim().toLowerCase() === 'ifood'
+export const ultimoPagamentoApi = (pedido) => [...(pedido?.pagamentosApi ?? [])]
+  .filter((p) => !meioEhIfood(p.meio)).sort((a, b) => b.em - a.em)[0] ?? null
 
 // Dinheiro que entrou no pedido.
 export const totalPago = (pedido) =>

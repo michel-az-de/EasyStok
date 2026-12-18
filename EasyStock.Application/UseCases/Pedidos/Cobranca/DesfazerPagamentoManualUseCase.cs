@@ -5,6 +5,7 @@ using EasyStock.Application.Events.Pedidos;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
+using EasyStock.Domain.Financeiro;
 using EasyStock.Domain.Sales;
 
 namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
@@ -58,6 +59,9 @@ public sealed class DesfazerPagamentoManualUseCase(
         return resultado;
     }
 
+    private static CobrancaPedidoConflitoException PagamentoIfood() =>
+        new("pagamento_ifood", "O pagamento do iFood é do iFood: não se desfaz por aqui.");
+
     private async Task<(DesfazerPagamentoManualResult, PedidoMudouStatusOperacao?)> DesfazerNoLockAsync(
         DesfazerPagamentoManualInput input, CancellationToken ct)
     {
@@ -70,11 +74,16 @@ public sealed class DesfazerPagamentoManualUseCase(
         var pedido = await pedidoRepository.GetByIdWithDetailsAsync(input.EmpresaId, input.PedidoId)
             ?? throw new CobrancaPedidoNaoEncontradoException(input.PedidoId);
 
+        // #3862: o pagamento do iFood é do provedor (fora da gaveta): sem id, o desfazer pula para o manual mais recente.
         var pagamento = input.PagamentoId is { } id
             ? pedido.Pagamentos.FirstOrDefault(p => p.Id == id)
-            : pedido.Pagamentos.OrderByDescending(p => p.PagoEm).FirstOrDefault();
+            : pedido.Pagamentos.Where(p => !MetodosPagamentoCaixa.EhIfood(p.Metodo)).OrderByDescending(p => p.PagoEm).FirstOrDefault();
         if (pagamento is null)
-            throw new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.SemPagamento, "Pedido sem pagamento para desfazer.");
+            throw pedido.Pagamentos.Any(p => MetodosPagamentoCaixa.EhIfood(p.Metodo)) && input.PagamentoId is null
+                ? PagamentoIfood()
+                : new CobrancaPedidoConflitoException(CobrancaPedidoConflitoException.SemPagamento, "Pedido sem pagamento para desfazer.");
+        if (MetodosPagamentoCaixa.EhIfood(pagamento.Metodo))
+            throw PagamentoIfood();
 
         if ((await pedidoRepository.ListarEstornosManuaisAsync(input.EmpresaId, pedido.Id, ct)).Any(e => e.PagamentoId == pagamento.Id))
             throw new CobrancaPedidoConflitoException("pagamento_com_devolucao", "O recebimento possui devolução confirmada e deve permanecer no histórico.");

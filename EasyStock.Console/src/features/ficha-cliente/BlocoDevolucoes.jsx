@@ -7,7 +7,7 @@ import { Botao } from '../../componentes/Botao'
 import { CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { CampoReais } from '../../componentes/CampoReais'
 import { lerMoeda, moeda } from '../../dominio/formato'
-import { aDevolverDe, referenciaObrigatoriaNaDevolucao, resumoDasDevolucoes, textoADevolver } from '../../dominio/cobranca'
+import { aDevolverDe, pagoNoIfoodDe, referenciaObrigatoriaNaDevolucao, resumoDasDevolucoes, temAcertoNaLoja, temEstornoOnline, textoADevolver } from '../../dominio/cobranca'
 import { algumPassaDoLimite } from '../../componentes/limiteDoCampo'
 import css from './ficha.module.css'
 import { EstornosOnline } from './EstornosOnline'
@@ -21,6 +21,17 @@ const meios = [
 const LIMITE_MOTIVO = 500
 const LIMITE_REFERENCIA = 120
 const data = (valor) => new Date(valor).toLocaleString('pt-BR')
+
+// #3862: o que foi pago no iFood volta ao cliente pelo iFood e nunca sai da gaveta; no pedido misto, a loja só devolve o resto.
+export function LinhaRecebido({ pagamentos, totalDevolvido, comOnline }) {
+  const total = pagamentos.reduce((s, p) => s + p.valor, 0)
+  const ifood = pagoNoIfoodDe(pagamentos)
+  if (ifood > 0 && ifood === total) return <p className={css.corpoBloco}>Pago no iFood: {moeda(ifood)}. Se houver devolução, quem faz é o iFood; não sai da gaveta.</p>
+  const manual = (totalDevolvido > 0 || !comOnline) && <> Devolução manual confirmada: {moeda(totalDevolvido)}.</>
+  // #2079 (C11): o "manual R$ 0,00" ao lado do estorno online parecia dizer que nada foi devolvido.
+  if (ifood > 0) return <p className={css.corpoBloco}>Recebido: {moeda(total)} ({moeda(ifood)} pagos no iFood, cuja devolução é do iFood, e {moeda(total - ifood)} na loja).{manual}</p>
+  return <p className={css.corpoBloco}>Recebido: {moeda(total)}.{manual}</p>
+}
 
 // #2079 (C4): `aoAlterado` pede à Ficha que releia o pedido depois de uma devolução (o "a devolver" do Resumo).
 export function BlocoDevolucoes({ pedidoId, cancelado = false, aoAlterado = null }) {
@@ -44,10 +55,10 @@ export function BlocoDevolucoes({ pedidoId, cancelado = false, aoAlterado = null
   const passaDoLimite = algumPassaDoLimite([motivo, LIMITE_MOTIVO], [referencia, LIMITE_REFERENCIA])
   const valido = pagamento && valor > 0 && valor <= pagamento.disponivel && motivo.trim() && (!referenciaObrigatoria || referencia.trim()) && confirmado && !passaDoLimite
   const totalDevolvido = dados?.estornos.reduce((soma, e) => soma + e.valor, 0) ?? 0
-  const conferirAcerto = cancelado && dados?.pagamentos.some((p) => p.valor > 0)
+  const conferirAcerto = cancelado && temAcertoNaLoja(dados?.pagamentos)
   // #1966: valor recebido do pedido cancelado que ainda falta devolver (evento `devolucao_a_fazer`).
   const aDevolver = aDevolverDe(dados)
-  const comOnline = dados?.pagamentos.some((p) => !p.manual) ?? false
+  const comOnline = temEstornoOnline(dados?.pagamentos)
 
   function escolher(id) {
     setPagamentoId(id)
@@ -75,8 +86,7 @@ export function BlocoDevolucoes({ pedidoId, cancelado = false, aoAlterado = null
         {!dados && <p className={css.corpoBloco}>{ocupado ? 'Consultando devoluções…' : 'Não foi possível consultar as devoluções.'}</p>}
         {dados && <>
           {aDevolver > 0 && <output className={css.corpoBloco}><strong>A devolver: {moeda(aDevolver)}</strong>. {textoADevolver({ comOnline })}</output>}
-          {/* #2079 (C11): o "manual R$ 0,00" ao lado do estorno online parecia dizer que nada foi devolvido. */}
-          <p className={css.corpoBloco}>Recebido: {moeda(dados.pagamentos.reduce((s, p) => s + p.valor, 0))}.{(totalDevolvido > 0 || !comOnline) && <> Devolução manual confirmada: {moeda(totalDevolvido)}.</>}</p>
+          <LinhaRecebido pagamentos={dados.pagamentos} totalDevolvido={totalDevolvido} comOnline={comOnline} />
           {comOnline && <EstornosOnline pedidoId={pedidoId} aoAlterado={mudou} />}
           {dados.estornos.map((e) => <p key={e.id} className={css.corpoBloco}>
             <strong>{moeda(e.valor)} · {meios.find((m) => m.valor === e.metodo)?.rotulo ?? e.metodo}</strong><br />

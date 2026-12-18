@@ -35,6 +35,7 @@
 
 import { itensDetalhados, totalDoPedido } from './pedido.js'
 import { lerMoeda, moeda } from './formato.js'
+import { meioEhIfood } from './pagamento.js'
 
 const MS_POR_MINUTO = 60000
 
@@ -60,6 +61,7 @@ export const NOME_DO_MEIO = {
   'vale-refeicao': 'vale',
   'dinheiro-entrega': 'dinheiro na entrega',
   'pix-direto': 'Pix na chave da loja',
+  ifood: 'iFood',
 }
 // Cobrança sem `meio` é da massa anterior à F4, quando só existia Pix.
 export const nomeDoMeio = (meio) => NOME_DO_MEIO[meio ?? 'pix'] ?? 'cobrança'
@@ -398,7 +400,8 @@ export function estadoDepoisDaTroca(pedido, anterior, novaTemLink) {
 // com sinal só há baixa manual a desfazer do segundo pagamento em diante.
 export function podeDesfazerPagamento(pedido) {
   if (pedido?.pagamentosApi) {
-    return pedido.pagamentosApi.length > (pedido.sinalNaReserva ? 1 : 0) && !pedido.cobranca?.link
+    // #3862: o pagamento do iFood não conta: quem o desfaz é o iFood.
+    return pedido.pagamentosApi.filter((p) => !meioEhIfood(p.meio)).length > (pedido.sinalNaReserva ? 1 : 0) && !pedido.cobranca?.link
       && ['aguardando', 'aprovado_baba'].includes(pedido.statusApi)
   }
   const cobranca = pedido?.cobranca
@@ -528,6 +531,13 @@ export const aDevolverDe = (dados) => {
   const valor = Number(dados?.aDevolver)
   return Number.isFinite(valor) && valor > 0 ? valor : 0
 }
+
+// Só pagamento online (Mercado Pago) tem estorno online. O do iFood também não é manual, mas quem devolve é o iFood (#3862).
+export const temEstornoOnline = (pagamentos) => pagamentos?.some((p) => !p.manual && !meioEhIfood(p.metodo)) ?? false
+// #3862: só o que a loja recebeu pede acerto; o pago no iFood volta pelo iFood.
+export const temAcertoNaLoja = (pagamentos) => pagamentos?.some((p) => p.valor > 0 && !meioEhIfood(p.metodo)) ?? false
+// #3862: quanto do recebido foi pago no iFood (quem devolve é o iFood, não a loja).
+export const pagoNoIfoodDe = (pagamentos) => (pagamentos ?? []).filter((p) => meioEhIfood(p.metodo)).reduce((s, p) => s + p.valor, 0)
 
 // O caminho citado é o que a tela oferece: o estorno online só existe para pagamento online.
 export const textoADevolver = ({ comOnline }) => (comOnline

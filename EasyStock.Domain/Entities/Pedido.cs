@@ -497,6 +497,19 @@ namespace EasyStock.Domain.Entities
             }
         }
 
+        /// <summary>
+        /// F1.6 (#3862): o que o iFood recebeu do cliente, BRUTO (sem descontar devolução). Quem devolve é o iFood, nunca a loja.
+        /// Contrato: quem gravar a devolução feita pelo iFood como estorno do pagamento ifood desconta só o ifood ainda não devolvido.
+        /// </summary>
+        public decimal RecebidoPeloIfood => Pagamentos.Where(p => EasyStock.Domain.Financeiro.MetodosPagamentoCaixa.EhIfood(p.Metodo)).Sum(p => p.Valor);
+
+        /// <summary>
+        /// F1.6 (#3862): do disponível (já líquido do que foi devolvido), a parte da loja: desconta o <see cref="RecebidoPeloIfood"/> BRUTO.
+        /// Contrato: quem gravar a devolução feita pelo iFood como estorno do pagamento ifood desconta só o ifood ainda não devolvido;
+        /// senão a conta desconta duas vezes.
+        /// </summary>
+        public decimal TotalDevolvivelPelaLoja(decimal disponivel) => Math.Max(0m, disponivel - RecebidoPeloIfood);
+
         /// <summary>#2813: o import do histórico quitou o pedido. Não há pagamento: a marca é a quitação.</summary>
         public bool QuitadoHistorico => QuitadoHistoricoEm is not null;
 

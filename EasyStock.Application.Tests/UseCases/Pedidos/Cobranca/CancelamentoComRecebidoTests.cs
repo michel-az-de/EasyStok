@@ -73,6 +73,36 @@ public class CancelamentoComRecebidoTests
     }
 
     [Fact]
+    public async Task Cancelar_nao_manda_devolver_o_que_o_ifood_recebeu()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Aguardando);
+        f.AdicionarPagamento("IFOOD-9", 40m, metodo: "ifood");
+        f.AdicionarPagamento("pix-direto", 25m);
+        f.PedidoRepo.ListarEstornosManuaisAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>()).Returns([]);
+
+        await Cancelar(f).ExecuteAsync(new CancelarPedidoCommand(f.EmpresaId, f.Pedido.Id, NivelSolicitante: NivelAcesso.Gerente));
+
+        f.Eventos.Should().ContainSingle(e => e.Tipo == CancelarPedidoUseCase.EventoDevolucaoAFazer)
+            .Which.Detalhes.Should().Contain(25m.ToString("C", Cultura.PtBr));
+        var consulta = await Consultar(f).ExecuteAsync(f.EmpresaId, f.Pedido.Id);
+        consulta.ADevolver.Should().Be(25m);
+        consulta.Pagamentos.Single(p => p.Metodo == "ifood").Should().Match<PagamentoParaDevolucao>(p => !p.Manual && p.Disponivel == 0m);
+    }
+
+    [Fact]
+    public async Task Cancelar_pedido_so_do_ifood_nao_registra_devolucao()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Aguardando);
+        f.AdicionarPagamento("IFOOD-9", 40m, metodo: "ifood");
+        f.PedidoRepo.ListarEstornosManuaisAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>()).Returns([]);
+
+        await Cancelar(f).ExecuteAsync(new CancelarPedidoCommand(f.EmpresaId, f.Pedido.Id, NivelSolicitante: NivelAcesso.Gerente));
+
+        f.Eventos.Should().NotContain(e => e.Tipo == CancelarPedidoUseCase.EventoDevolucaoAFazer);
+        (await Consultar(f).ExecuteAsync(f.EmpresaId, f.Pedido.Id)).ADevolver.Should().Be(0m);
+    }
+
+    [Fact]
     public async Task Cancelar_com_conta_paga_devolve_o_aviso_e_grava_o_evento()
     {
         var f = new CobrancaPedidoFixture(StatusPedidoMapper.Aguardando);

@@ -387,8 +387,8 @@ function ContaDoResumo({ titulo, linhas, duasColunas = false }) {
   )
 }
 
-function ResumoDoDia({ dia, gaveta, semAbertura = false }) {
-  const { lugar, origem } = resumoEmDuasContas(dia, gaveta, semAbertura)
+export function ResumoDoDia({ dia, gaveta, semAbertura = false }) {
+  const { lugar, origem, pagoNoIfood } = resumoEmDuasContas(dia, gaveta, semAbertura)
   return (
     <div className={css.resumoDoDia}>
       <div className={css.contasDoResumo}>
@@ -397,11 +397,13 @@ function ResumoDoDia({ dia, gaveta, semAbertura = false }) {
       </div>
       <dl className={css.resumoLista}>
         <div className={css.resumoTotal}><dt>{ROTULO_TOTAL_DO_CAIXA}</dt><dd>{valorDoResumo(dia.saldoEsperado)}</dd></div>
+        {pagoNoIfood.map((l) => <div key={l.rotulo} className={css.resumoPagoNoIfood}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
       </dl>
       <p className={css.notaGaveta}>
         {semAbertura
           ? 'Sem abrir o caixa, o sistema não sabe quanto havia na gaveta: aqui está só o que entrou e saiu hoje.'
           : 'Pix e cartão não compõem o dinheiro da gaveta.'}
+        {pagoNoIfood.length > 0 && ' O que foi pago no iFood não está no total do caixa: o iFood repassa depois, já descontadas as taxas.'}
         {/* #2078 (B20): com o caixa fechado não há mais o que conferir antes de fechar. */}
         {gaveta.semForma !== 0 && (dia.fechado
           ? ' O que veio sem forma de pagamento pode ter sido dinheiro.'

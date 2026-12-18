@@ -2,6 +2,7 @@ using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Domain.ValueObjects;
+using EasyStock.Domain.Financeiro;
 
 namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 
@@ -59,6 +60,8 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
             if (pagamento is null)
                 throw new CobrancaPedidoConflitoException("sem_pagamento", "Recebimento não encontrado neste pedido.");
             var lista = await cobrancas.ListarDoPedidoAsync(input.EmpresaId, input.PedidoId, token);
+            if (MetodosPagamentoCaixa.EhIfood(pagamento.Metodo))
+                throw new CobrancaPedidoConflitoException("estorno_ifood", "O estorno é feito pelo iFood.");
             if (!ConsultarEstornosManuaisUseCase.EhManual(pagamento, lista))
                 throw new CobrancaPedidoConflitoException("estorno_online", "Este recebimento exige estorno pelo Mercado Pago.");
             var disponivel = pagamento.Valor - estornos.Where(e => e.PagamentoId == pagamento.Id).Sum(e => e.Valor);
@@ -67,7 +70,8 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
             if (saldos is not null)
             {
                 var saldo = await saldos.ConsultarAsync(pedido, token);
-                if (input.Valor > saldo.DinheiroDisponivel)
+                // F1.6 (#3862): a mesma conta do cancelar e da ficha; o que o iFood recebeu não sai da loja.
+                if (input.Valor > pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel))
                     throw new CobrancaPedidoConflitoException("valor_ja_destinado", "Este valor já foi devolvido, reservado ou convertido em cupom.");
             }
             var agora = relogio.GetUtcNow().UtcDateTime;
