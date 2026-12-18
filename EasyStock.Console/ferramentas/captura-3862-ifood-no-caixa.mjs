@@ -23,7 +23,7 @@ const empresaId = '11111111-1111-4111-8111-111111111111'
 const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 const massa = massaDoCaixa(hoje, 'aberto')
 const acoes = Object.fromEntries(['visualizarContasPagar', 'visualizarContasReceber', 'gerenciarCaixa', 'verFechamentosLegados'].map((nome) => [nome, true]))
-const A_RECEBER = 1284.9
+const VALOR_IFOOD = 1284.9
 const prefixo = process.env.PREFIXO_UX ?? ''
 const soImagem = process.env.CAPTURA_SO_IMAGEM === '1'
 const falhas = []
@@ -35,8 +35,8 @@ const origem = servidor.resolvedUrls.local[0].replace(/\/$/, '')
 const browser = await chromium.launch({ headless: true })
 try {
   for (const largura of [375, 768, 1280]) {
-    for (const aReceber of [A_RECEBER, 0]) {
-      const cenario = aReceber > 0 ? '' : 'sem-'
+    for (const valorIfood of [VALOR_IFOOD, 0]) {
+      const cenario = valorIfood > 0 ? '' : 'sem-'
       const context = await browser.newContext({ viewport: { width: largura, height: largura < 500 ? 812 : 900 }, reducedMotion: 'reduce' })
       await context.addInitScript(({ empresaId }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'captura-3862', expiraEm: Date.now() + 3 * 86400000, empresa: { id: empresaId, nome: 'Casa da Baba' }, usuario: { id: '22222222-2222-4222-8222-222222222222', nome: 'Dona de teste' } })), { empresaId })
       await context.route('**/api/**', async (route) => {
@@ -46,7 +46,7 @@ try {
         if (caminho === '/api/auth/me/modulos') return ok({ modulos: MODULOS.map(({ id }) => ({ id, liberado: true })), acoes })
         if (caminho === '/api/caixa/dia') {
           const data = url.searchParams.get('data') ?? hoje
-          return ok(data === hoje ? { ...massa.dia(data), pagoNoIfood: aReceber } : massa.dia(data))
+          return ok(data === hoje ? { ...massa.dia(data), pagoNoIfood: valorIfood } : massa.dia(data))
         }
         if (caminho === '/api/caixa/fechamentos') return ok(massa.fechamentos)
         return ok([])
@@ -66,7 +66,7 @@ try {
       await resumo.scrollIntoViewIfNeeded()
       await pronto()
       const linhaResumo = resumo.getByText('Pago no iFood')
-      if (aReceber > 0) {
+      if (valorIfood > 0) {
         if (!soImagem) await linhaResumo.first().waitFor({ timeout: 30000 })
         afirmar(await linhaResumo.first().isVisible().catch(() => false), `${rotulo}: a linha do iFood não está visível no resumo`)
       } else afirmar(await linhaResumo.count() === 0, `${rotulo}: a linha do iFood apareceu no resumo com pagoNoIfood 0`)
@@ -79,7 +79,7 @@ try {
       await modal.getByText('Quanto você contou').first().waitFor({ timeout: 30000 })
       await pronto()
       const linhaModal = modal.getByText('Pago no iFood')
-      if (aReceber > 0) afirmar(await linhaModal.first().isVisible(), `${rotulo}: a linha do iFood não está visível no modal`)
+      if (valorIfood > 0) afirmar(await linhaModal.first().isVisible(), `${rotulo}: a linha do iFood não está visível no modal`)
       else afirmar(await linhaModal.count() === 0, `${rotulo}: a linha do iFood apareceu no modal com pagoNoIfood 0`)
       const estourosModal = await estourosDeDt(modal)
       afirmar(estourosModal.length === 0, `${rotulo}: dt do modal estoura a caixa: ${estourosModal.join(' | ')}`)

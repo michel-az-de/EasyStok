@@ -534,6 +534,8 @@ export const aDevolverDe = (dados) => {
 
 // Só pagamento online (Mercado Pago) tem estorno online. O do iFood também não é manual, mas quem devolve é o iFood (#3862).
 export const temEstornoOnline = (pagamentos) => pagamentos?.some((p) => !p.manual && !meioEhIfood(p.metodo)) ?? false
+// #3862: só o que a loja recebeu pede acerto; o pago no iFood volta pelo iFood.
+export const temAcertoNaLoja = (pagamentos) => pagamentos?.some((p) => p.valor > 0 && !meioEhIfood(p.metodo)) ?? false
 // #3862: quanto do recebido foi pago no iFood (quem devolve é o iFood, não a loja).
 export const pagoNoIfoodDe = (pagamentos) => (pagamentos ?? []).filter((p) => meioEhIfood(p.metodo)).reduce((s, p) => s + p.valor, 0)
 

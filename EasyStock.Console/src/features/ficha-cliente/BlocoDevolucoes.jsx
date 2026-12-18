@@ -7,7 +7,7 @@ import { Botao } from '../../componentes/Botao'
 import { CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { CampoReais } from '../../componentes/CampoReais'
 import { lerMoeda, moeda } from '../../dominio/formato'
-import { aDevolverDe, pagoNoIfoodDe, referenciaObrigatoriaNaDevolucao, resumoDasDevolucoes, temEstornoOnline, textoADevolver } from '../../dominio/cobranca'
+import { aDevolverDe, pagoNoIfoodDe, referenciaObrigatoriaNaDevolucao, resumoDasDevolucoes, temAcertoNaLoja, temEstornoOnline, textoADevolver } from '../../dominio/cobranca'
 import { algumPassaDoLimite } from '../../componentes/limiteDoCampo'
 import css from './ficha.module.css'
 import { EstornosOnline } from './EstornosOnline'
@@ -55,7 +55,7 @@ export function BlocoDevolucoes({ pedidoId, cancelado = false, aoAlterado = null
   const passaDoLimite = algumPassaDoLimite([motivo, LIMITE_MOTIVO], [referencia, LIMITE_REFERENCIA])
   const valido = pagamento && valor > 0 && valor <= pagamento.disponivel && motivo.trim() && (!referenciaObrigatoria || referencia.trim()) && confirmado && !passaDoLimite
   const totalDevolvido = dados?.estornos.reduce((soma, e) => soma + e.valor, 0) ?? 0
-  const conferirAcerto = cancelado && dados?.pagamentos.some((p) => p.valor > 0)
+  const conferirAcerto = cancelado && temAcertoNaLoja(dados?.pagamentos)
   // #1966: valor recebido do pedido cancelado que ainda falta devolver (evento `devolucao_a_fazer`).
   const aDevolver = aDevolverDe(dados)
   const comOnline = temEstornoOnline(dados?.pagamentos)

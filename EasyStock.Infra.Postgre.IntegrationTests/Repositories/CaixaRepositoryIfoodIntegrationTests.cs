@@ -185,9 +185,9 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
     }
 
     [SkippableFact]
-    // O iFood não tem cobrança no Mercado Pago nem estorno manual (responde 409): aqui só se prova que o a receber herda o
-    // filtro de PagamentosQueContam (cobrança estornada com a mesma referência) e o de pedido cancelado, sem estorno real do iFood.
-    public async Task Pedido_cancelado_e_pagamento_com_cobranca_estornada_ficam_fora_do_a_receber_do_ifood()
+    // Guarda do filtro compartilhado, não contrato do iFood: ele não tem cobrança no Mercado Pago nem devolução manual (409).
+    // Prova só que o pago no iFood herda de PagamentosQueContam o filtro da cobrança estornada e o do pedido cancelado.
+    public async Task Pedido_cancelado_e_pagamento_com_cobranca_estornada_ficam_fora_do_pago_no_ifood()
     {
         var (db, repo, empresaId) = await NovoCenarioAsync();
         await using var _ = db;
@@ -373,7 +373,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
     }
 
     [SkippableFact]
-    public async Task A_receber_do_ifood_respeita_a_loja()
+    public async Task Pago_no_ifood_respeita_a_loja()
     {
         var (db, repo, empresaId) = await NovoCenarioAsync();
         await using var _ = db;

@@ -500,6 +500,9 @@ namespace EasyStock.Domain.Entities
         /// <summary>F1.6 (#3862): o que o iFood recebeu do cliente. Quem devolve é o iFood, nunca a loja.</summary>
         public decimal RecebidoPeloIfood => Pagamentos.Where(p => EasyStock.Domain.Financeiro.MetodosPagamentoCaixa.EhIfood(p.Metodo)).Sum(p => p.Valor);
 
+        /// <summary>F1.6 (#3862): do valor disponível para devolver, a parte da loja. O do iFood volta pelo iFood.</summary>
+        public decimal TotalDevolvivelPelaLoja(decimal disponivel) => Math.Max(0m, disponivel - RecebidoPeloIfood);
+
         /// <summary>#2813: o import do histórico quitou o pedido. Não há pagamento: a marca é a quitação.</summary>
         public bool QuitadoHistorico => QuitadoHistoricoEm is not null;
 

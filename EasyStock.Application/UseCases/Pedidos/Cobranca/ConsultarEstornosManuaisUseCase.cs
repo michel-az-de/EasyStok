@@ -39,7 +39,7 @@ public sealed class ConsultarEstornosManuaisUseCase(IPedidoRepository pedidos, I
         var disponivel = saldos is not null
             ? (await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel
             : Math.Max(0m, pedido.TotalPago - estornos.Sum(e => e.Valor));
-        return Math.Max(0m, disponivel - pedido.RecebidoPeloIfood);
+        return pedido.TotalDevolvivelPelaLoja(disponivel);
     }
 
     internal static bool EhManual(PedidoPagamento pagamento, IReadOnlyList<CobrancaPedido> cobrancas) =>

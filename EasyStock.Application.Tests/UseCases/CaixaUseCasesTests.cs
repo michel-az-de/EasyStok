@@ -1048,7 +1048,7 @@ public class CaixaUseCasesTests
     }
 
     [Fact]
-    public async Task ObterCaixaDia_TrazOAReceberDoIfoodDaJanelaDoDia_SemMexerNoSaldo()
+    public async Task ObterCaixaDia_TrazOPagoNoIfoodDaJanelaDoDia_SemMexerNoSaldo()
     {
         var empresaId = Guid.NewGuid();
         var lojaId = Guid.NewGuid();
@@ -1069,7 +1069,7 @@ public class CaixaUseCasesTests
     }
 
     [Fact]
-    public async Task ObterCaixaDia_SemRepositorio_AReceberDoIfoodEZero()
+    public async Task ObterCaixaDia_SemRepositorio_PagoNoIfoodEZero()
     {
         var empresaId = Guid.NewGuid();
         var hoje = EasyStock.Application.Common.HorarioBrasil.Hoje();

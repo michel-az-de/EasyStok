@@ -134,6 +134,13 @@ caso('devoluções: a ficha usa a regra e não o "não manual" cru', () => {
   assert.match(bloco, /temEstornoOnline\(dados\?\.pagamentos\)/)
   assert.doesNotMatch(bloco, /some\(\(p\) => !p\.manual\)/)
 })
+caso('acerto: cancelado pago só no iFood não tem acerto a conferir na loja', () => assert.equal(cobrancaDom.temAcertoNaLoja([pgDev('ifood', false)]), false))
+caso('acerto: o que a loja recebeu segue pedindo conferência, mesmo com iFood junto', () => assert.equal(cobrancaDom.temAcertoNaLoja([pgDev('ifood', false), pgDev('dinheiro', true)]), true))
+caso('acerto: recebimento zerado ou sem dados não pede conferência', () => {
+  assert.equal(cobrancaDom.temAcertoNaLoja([{ ...pgDev('dinheiro', true), valor: 0 }]), false)
+  assert.equal(cobrancaDom.temAcertoNaLoja(undefined), false)
+})
+caso('acerto: a ficha usa a regra', () => assert.match(ler('features/ficha-cliente/BlocoDevolucoes.jsx'), /conferirAcerto = cancelado && temAcertoNaLoja\(dados\?\.pagamentos\)/))
 
 
 // Render real (#3862): componentes montados com dados, sem regex no JSX.
