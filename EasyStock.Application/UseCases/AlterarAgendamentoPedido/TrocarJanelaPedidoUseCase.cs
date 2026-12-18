@@ -95,6 +95,9 @@ public sealed class TrocarJanelaPedidoUseCase(
                 Detalhes = $"Janela alterada para {faixa}.",
                 UsuarioId = cmd.UsuarioId, UsuarioNome = cmd.UsuarioNome, Origem = "console", OcorridoEm = DateTime.UtcNow
             });
+            // #3892: o lembrete do celular lê o Order; leve a data nova a ele.
+            foreach (var order in await pedidos.GetOrdersDoCelularAsync(pedido.EmpresaId, pedido.Id, pedido.MobileOrderId, token))
+                order.AplicarAgendamentoDoConsole(pedido.AgendadoParaEm);
             await pedidos.UpdateAsync(pedido);
             await uow.CommitAsync();
             return new(true, new(janela.JanelaId, janela.Data, janela.Label, janela.HoraInicio, janela.HoraFim));

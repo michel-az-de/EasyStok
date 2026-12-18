@@ -206,4 +206,85 @@ public class AlterarAgendamentoPedidoUseCaseTests
         pedido.AgendadoParaEm!.Value.Kind.Should().Be(DateTimeKind.Utc);
         await _uow.Received(1).CommitAsync();
     }
+
+    // ── #3892: o lembrete do celular lê o Order; o console leva a data a ele ──
+
+    private static readonly DateTime CarimboAntigo = new(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+    private static EasyStock.Domain.Entities.Mobile.Order OrderLigado(DateTime? entrega) => new()
+    {
+        Id = "ord-ligado", ScheduledDeliveryAt = entrega, LastDeviceId = "aparelho-origem",
+        AgendamentoNotificadoDiaEm = CarimboAntigo, AgendamentoNotificado1hEm = CarimboAntigo, AgendamentoNotificado10minEm = CarimboAntigo
+    };
+
+    private (Guid Empresa, Pedido Pedido) PedidoComOrder(DateTime? agendado, params EasyStock.Domain.Entities.Mobile.Order[] orders)
+    {
+        var empresaId = Guid.NewGuid();
+        var pedido = Pedido.Criar(empresaId);
+        pedido.AgendadoParaEm = agendado;
+        pedido.MobileOrderId = "ord-ligado";
+        _pedidoRepo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
+        _pedidoRepo.GetOrdersDoCelularAsync(empresaId, pedido.Id, "ord-ligado", Arg.Any<CancellationToken>()).Returns(orders);
+        return (empresaId, pedido);
+    }
+
+    [Fact]
+    public async Task DataNova_LevaADataAoOrderLigadoEZeraOsCarimbos()
+    {
+        var antiga = DateTime.UtcNow.AddDays(2);
+        var order = OrderLigado(antiga);
+        var (empresa, pedido) = PedidoComOrder(antiga, order);
+        var nova = DateTime.UtcNow.AddDays(3);
+
+        await Sut().ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresa, pedido.Id, nova));
+
+        order.ScheduledDeliveryAt.Should().Be(nova);
+        order.AgendamentoNotificadoDiaEm.Should().BeNull();
+        order.AgendamentoNotificado1hEm.Should().BeNull();
+        order.AgendamentoNotificado10minEm.Should().BeNull();
+        order.LastDeviceId.Should().BeNull("o pull do aparelho de origem precisa trazer a data nova");
+    }
+
+    [Fact]
+    public async Task RemoverOAgendamento_TiraADataDoOrderLigadoEZeraOsCarimbos()
+    {
+        var antiga = DateTime.UtcNow.AddDays(2);
+        var order = OrderLigado(antiga);
+        var (empresa, pedido) = PedidoComOrder(antiga, order);
+
+        await Sut().ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresa, pedido.Id, AgendadoParaEm: null));
+
+        order.ScheduledDeliveryAt.Should().BeNull();
+        order.AgendamentoNotificadoDiaEm.Should().BeNull();
+        order.AgendamentoNotificado1hEm.Should().BeNull();
+        order.AgendamentoNotificado10minEm.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SemOrderLigado_NadaMudaENaoQuebra()
+    {
+        var (empresa, pedido) = PedidoComOrder(DateTime.UtcNow.AddDays(2));
+        var nova = DateTime.UtcNow.AddDays(3);
+
+        var resultado = await Sut().ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresa, pedido.Id, nova));
+
+        resultado.Should().NotBeNull();
+        pedido.AgendadoParaEm.Should().Be(nova);
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task SalvarSemMudarAData_NaoAtropelaOReagendamentoFeitoNoCelular()
+    {
+        var agendado = DateTime.SpecifyKind(DateTime.UtcNow.AddDays(2), DateTimeKind.Utc);
+        var reagendadoNoCelular = agendado.AddDays(1);
+        var order = OrderLigado(reagendadoNoCelular);
+        var (empresa, pedido) = PedidoComOrder(agendado, order);
+
+        await Sut().ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresa, pedido.Id, agendado));
+
+        order.ScheduledDeliveryAt.Should().Be(reagendadoNoCelular);
+        order.AgendamentoNotificado1hEm.Should().Be(CarimboAntigo);
+        order.LastDeviceId.Should().Be("aparelho-origem");
+    }
 }

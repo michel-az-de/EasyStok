@@ -73,6 +73,12 @@ public class AlterarAgendamentoPedidoUseCase(
             OcorridoEm = DateTime.UtcNow
         });
 
+        // #3892: o lembrete do celular lê o Order; leve a data nova a ele. Só se a data mudou: salvar sem mudar não atropela
+        // um reagendamento feito no celular.
+        if (anterior != agendado)
+            foreach (var order in await pedidoRepo.GetOrdersDoCelularAsync(pedido.EmpresaId, pedido.Id, pedido.MobileOrderId))
+                order.AplicarAgendamentoDoConsole(agendado);
+
         await pedidoRepo.UpdateAsync(pedido);
         await uow.CommitAsync();
 

@@ -101,6 +101,27 @@ public class Order
         AgendamentoNotificado10minEm = null;
     }
 
+    /// <summary>#3892: tira o agendamento e zera os carimbos dos lembretes; sem data não faz nada.</summary>
+    public void Desagendar()
+    {
+        if (ScheduledDeliveryAt is null) return;
+        ScheduledDeliveryAt = null;
+        AgendamentoNotificadoDiaEm = null;
+        AgendamentoNotificado1hEm = null;
+        AgendamentoNotificado10minEm = null;
+    }
+
+    /// <summary>
+    /// #3892: o console mudou a data do pedido ligado. Mesma data não faz nada; senão reagenda ou desagenda e solta o
+    /// <see cref="LastDeviceId"/>, para o pull devolver a data nova também ao aparelho de origem (molde da #3835).
+    /// </summary>
+    public void AplicarAgendamentoDoConsole(DateTime? data)
+    {
+        if (ScheduledDeliveryAt == data) return;
+        if (data is { } entrega) Reagendar(entrega); else Desagendar();
+        LastDeviceId = null;
+    }
+
     /// <summary>
     /// #1493 — forma de pagamento informada no PWA ao entregar
     /// ("pix" | "dinheiro" | "credito" | "debito" | "transferencia" | "outro").

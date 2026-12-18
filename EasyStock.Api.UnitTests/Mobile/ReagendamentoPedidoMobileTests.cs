@@ -133,4 +133,75 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
         gravado.AgendamentoNotificado1hEm.Should().Be(Carimbo);
         gravado.AgendamentoNotificado10minEm.Should().Be(Carimbo);
     }
+
+    private static Order ComCarimbos() => new()
+    {
+        Id = "o-modelo", ScheduledDeliveryAt = EntregaAntiga, LastDeviceId = "aparelho-origem",
+        AgendamentoNotificadoDiaEm = Carimbo, AgendamentoNotificado1hEm = Carimbo, AgendamentoNotificado10minEm = Carimbo
+    };
+
+    [Fact]
+    public void Desagendar_ComData_TiraADataEZeraOsCarimbos()
+    {
+        var order = ComCarimbos();
+
+        order.Desagendar();
+
+        order.ScheduledDeliveryAt.Should().BeNull();
+        order.AgendamentoNotificadoDiaEm.Should().BeNull();
+        order.AgendamentoNotificado1hEm.Should().BeNull();
+        order.AgendamentoNotificado10minEm.Should().BeNull();
+    }
+
+    [Fact]
+    public void Desagendar_SemData_NaoFazNada()
+    {
+        var order = ComCarimbos();
+        order.ScheduledDeliveryAt = null;
+
+        order.Desagendar();
+
+        order.AgendamentoNotificadoDiaEm.Should().Be(Carimbo);
+        order.AgendamentoNotificado1hEm.Should().Be(Carimbo);
+        order.AgendamentoNotificado10minEm.Should().Be(Carimbo);
+    }
+
+    [Fact]
+    public void AplicarAgendamentoDoConsole_DataNova_ReagendaEMudaOAutorParaOPullDoAparelhoDeOrigem()
+    {
+        var order = ComCarimbos();
+        var nova = EntregaAntiga.AddDays(1);
+
+        order.AplicarAgendamentoDoConsole(nova);
+
+        order.ScheduledDeliveryAt.Should().Be(nova);
+        order.AgendamentoNotificadoDiaEm.Should().BeNull();
+        order.AgendamentoNotificado1hEm.Should().BeNull();
+        order.AgendamentoNotificado10minEm.Should().BeNull();
+        order.LastDeviceId.Should().BeNull("o espelho do pull filtra LastDeviceId != deviceId; sem autor a data nova desce ao aparelho de origem");
+    }
+
+    [Fact]
+    public void AplicarAgendamentoDoConsole_Null_DesagendaEMudaOAutor()
+    {
+        var order = ComCarimbos();
+
+        order.AplicarAgendamentoDoConsole(null);
+
+        order.ScheduledDeliveryAt.Should().BeNull();
+        order.AgendamentoNotificado1hEm.Should().BeNull();
+        order.LastDeviceId.Should().BeNull();
+    }
+
+    [Fact]
+    public void AplicarAgendamentoDoConsole_MesmaData_NaoFazNada()
+    {
+        var order = ComCarimbos();
+
+        order.AplicarAgendamentoDoConsole(EntregaAntiga);
+
+        order.ScheduledDeliveryAt.Should().Be(EntregaAntiga);
+        order.AgendamentoNotificado1hEm.Should().Be(Carimbo);
+        order.LastDeviceId.Should().Be("aparelho-origem");
+    }
 }
