@@ -256,6 +256,7 @@ public sealed class OrderLinker(
                 // deixou pela metade e descartado sem levar o vinculo junto.
                 if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync();
                 var nasceuNoErp = await SyncMutationDispatcher.PedidoNasceuNoErpAsync(db, empresaId, pedidoIdResolvido.Value);
+                if (nasceuNoErp) await AlinharAgendaComOConsoleAsync(pedidoIdResolvido.Value, mobileO, empresaId.Value);
                 if (!nasceuNoErp && await ReenvioDoStatusJaLevadoAsync(pedidoIdResolvido.Value, mobileO))
                 {
                     await EnsureClienteLinkAsync(pedidoIdResolvido.Value, mobileO);
@@ -408,6 +409,49 @@ public sealed class OrderLinker(
             return false;
         }
     }
+
+    /// <summary>
+    /// #3895: o eco do aparelho de um pedido que nasceu no ERP (console, site, WhatsApp) pode subir com a data velha, de antes do
+    /// reagendamento do console, e o sync não a aplica mais. Se o Order difere do Pedido, assume a data do Pedido, como o
+    /// console faria (#3892). Lê o Pedido depois do save do vínculo e escreve com compare-and-set sobre a data do Order lida
+    /// agora: um reagendamento concorrente do console (que já grava o Order) não é pisado, e o próximo vínculo realinha.
+    /// </summary>
+    private async Task AlinharAgendaComOConsoleAsync(Guid pedidoId, Order mobileO, Guid empresaId)
+    {
+        var agendaDoPedido = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.Id == pedidoId && p.EmpresaId == empresaId)
+            .Select(p => new { p.AgendadoParaEm }).FirstOrDefaultAsync();
+        if (agendaDoPedido is null) return;
+        var agendaDoOrder = await db.Set<Order>().IgnoreQueryFilters().AsNoTracking()
+            .Where(o => o.Id == mobileO.Id && o.EmpresaId == empresaId)
+            .Select(o => new { o.ScheduledDeliveryAt }).FirstOrDefaultAsync();
+        if (agendaDoOrder is null) return;
+        await AplicarAgendaDoConsoleAsync(db, mobileO.Id, empresaId, agendaDoOrder.ScheduledDeliveryAt, agendaDoPedido.AgendadoParaEm);
+    }
+
+    /// <summary>
+    /// Compare-and-set da data do Order: só grava se o Order ainda está em <paramref name="lida"/> (o ExecuteUpdate não passa
+    /// pelo interceptor de auditoria, então grava também os 3 carimbos nulos, o autor <see cref="Order.AlteradoPeloConsole"/> e o
+    /// <c>ServerUpdatedAt</c> que o pull usa). Datas comparadas em milissegundos (Pedido em µs, fio em ms); igual não escreve.
+    /// </summary>
+    public static async Task<bool> AplicarAgendaDoConsoleAsync(EasyStockDbContext db, string orderId, Guid empresaId, DateTime? lida, DateTime? alvo)
+    {
+        var alvoMs = AteMilissegundos(alvo);
+        if (AteMilissegundos(lida) == alvoMs) return false;
+        var rows = await db.Set<Order>().IgnoreQueryFilters()
+            .Where(o => o.Id == orderId && o.EmpresaId == empresaId && o.ScheduledDeliveryAt == lida)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.ScheduledDeliveryAt, alvoMs)
+                .SetProperty(o => o.AgendamentoNotificadoDiaEm, (DateTime?)null)
+                .SetProperty(o => o.AgendamentoNotificado1hEm, (DateTime?)null)
+                .SetProperty(o => o.AgendamentoNotificado10minEm, (DateTime?)null)
+                .SetProperty(o => o.LastDeviceId, Order.AlteradoPeloConsole)
+                .SetProperty(o => o.ServerUpdatedAt, DateTime.UtcNow));
+        return rows > 0;
+    }
+
+    private static DateTime? AteMilissegundos(DateTime? d) =>
+        d is { } v ? new DateTime(v.Ticks - v.Ticks % TimeSpan.TicksPerMillisecond, v.Kind) : null;
 
     /// <summary>
     /// #3835: o status recusado sai do espelho (volta à raia de entrada), para o backfill não o reaplicar quando o ERP

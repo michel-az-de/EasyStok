@@ -576,7 +576,172 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
     private sealed record Semente(Guid EmpresaId, Guid ProdutoId, Guid PedidoId, Guid ItemId);
 
     /// <summary>O pedido do ERP volta do aparelho com o mesmo id e o status novo; depois roda o vínculo, como no sync.</summary>
-    private async Task EcoarDoAparelho(ServiceProvider provider, Semente s, string status, int qtyNoEspelho = 2, decimal totalNoEspelho = 60m)
+    private static readonly DateTime D1 = new(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime D2 = new DateTime(2026, 12, 21, 18, 30, 0, 123, DateTimeKind.Utc).AddTicks(4567);
+    private static readonly DateTime Carimbo = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+
+    private async Task AgendarPedidoAsync(Semente s, DateTime? data)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        await db.Pedidos.IgnoreQueryFilters().Where(p => p.Id == s.PedidoId)
+            .ExecuteUpdateAsync(u => u.SetProperty(p => p.AgendadoParaEm, data));
+    }
+
+    private async Task<Order> OrderDoEcoAsync(Semente s)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        return await db.Set<Order>().IgnoreQueryFilters().AsNoTracking().SingleAsync(o => o.Id == s.PedidoId.ToString());
+    }
+
+    private static void ComAgendaDoAparelho(Order o, DateTime data)
+    {
+        o.ScheduledDeliveryAt = data;
+        o.AgendamentoNotificadoDiaEm = Carimbo;
+        o.AgendamentoNotificado1hEm = Carimbo;
+        o.AgendamentoNotificado10minEm = Carimbo;
+    }
+
+    [SkippableFact]
+    public async Task EcoDoAparelhoComDataVelha_PedidoDoConsoleReagendado_OrderAssumeADataDoPedidoEZeraCarimbos()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await AgendarPedidoAsync(s, D2);
+        await using var provider = BuildProductionProvider();
+
+        // #3895: o aparelho baixou D1, o console foi para D2 antes do 1o envio, e o eco sobe com D1.
+        await EcoarDoAparelho(provider, s, "preparando", ajuste: o => ComAgendaDoAparelho(o, D1));
+
+        var order = await OrderDoEcoAsync(s);
+        order.ScheduledDeliveryAt.Should().BeCloseTo(D2, TimeSpan.FromMilliseconds(1));
+        order.AgendamentoNotificadoDiaEm.Should().BeNull();
+        order.AgendamentoNotificado1hEm.Should().BeNull();
+        order.AgendamentoNotificado10minEm.Should().BeNull();
+        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole, "o pull devolve a data ao aparelho de origem");
+        order.ServerUpdatedAt.Should().BeAfter(Carimbo);
+    }
+
+    [SkippableFact]
+    public async Task EcoComAMesmaDataDoPedido_NaoMexeNoOrderNemNosCarimbos()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await AgendarPedidoAsync(s, D1);
+        await using var provider = BuildProductionProvider();
+
+        await EcoarDoAparelho(provider, s, "preparando", ajuste: o => ComAgendaDoAparelho(o, D1));
+
+        var order = await OrderDoEcoAsync(s);
+        order.ScheduledDeliveryAt.Should().Be(D1);
+        order.AgendamentoNotificadoDiaEm.Should().Be(Carimbo);
+        order.LastDeviceId.Should().Be("dev-a");
+    }
+
+    [SkippableFact]
+    public async Task ConsoleTiraAAgenda_EcoDoAparelhoComData_OrderPerdeADataEOsCarimbos()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await AgendarPedidoAsync(s, null);
+        await using var provider = BuildProductionProvider();
+
+        await EcoarDoAparelho(provider, s, "preparando", ajuste: o => ComAgendaDoAparelho(o, D1));
+
+        var order = await OrderDoEcoAsync(s);
+        order.ScheduledDeliveryAt.Should().BeNull();
+        order.AgendamentoNotificado1hEm.Should().BeNull();
+        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
+    }
+
+    [SkippableFact]
+    public async Task PedidoQueNasceuNoAparelho_ComDataVencida_FicaIntacto()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        var vencida = DateTime.UtcNow.AddDays(-2);
+        var id = $"ord-{Guid.NewGuid():N}";
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var order = new Order
+            {
+                Id = id, ClientSnapshotName = "Ana", Total = 60m, Status = "aguardando", LastDeviceId = "dev-a", LastOperatorName = "Thati",
+                EmpresaId = s.EmpresaId, ScheduledDeliveryAt = vencida
+            };
+            order.Items.Add(new OrderItem { OrderId = id, ProductId = s.ProdutoId.ToString(), Name = "Lasanha", Qty = 2, UnitPrice = 30m });
+            db.Add(order);
+            await db.SaveChangesAsync();
+        }
+
+        await using var provider = BuildProductionProvider();
+        await Escopo(provider, s.EmpresaId, sp => sp.GetRequiredService<OrderLinker>().ExecuteAsync([id], s.EmpresaId));
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(s.EmpresaId);
+        var gravado = await leitura.Set<Order>().IgnoreQueryFilters().AsNoTracking().SingleAsync(o => o.Id == id);
+        gravado.ErpPedidoId.Should().NotBeNull("o vínculo criou o Pedido");
+        gravado.ScheduledDeliveryAt.Should().BeCloseTo(vencida, TimeSpan.FromMilliseconds(1));
+        gravado.LastDeviceId.Should().Be("dev-a");
+    }
+
+    [SkippableFact]
+    public async Task AplicarAgendaDoConsole_OrderTrocadoEntreALeituraEAEscrita_NaoESobrescrito()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using var provider = BuildProductionProvider();
+        await EcoarDoAparelho(provider, s, "aguardando", ajuste: o => o.ScheduledDeliveryAt = D1);
+        var lidoAntes = D1;
+        // Outro reagendamento chegou depois da leitura: o Order já não está em D1.
+        var outraData = D1.AddDays(5);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            await db.Set<Order>().IgnoreQueryFilters().Where(o => o.Id == s.PedidoId.ToString())
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.ScheduledDeliveryAt, outraData));
+        }
+
+        bool gravou;
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            gravou = await OrderLinker.AplicarAgendaDoConsoleAsync(db, s.PedidoId.ToString(), s.EmpresaId, lidoAntes, D2);
+        }
+
+        gravou.Should().BeFalse();
+        (await OrderDoEcoAsync(s)).ScheduledDeliveryAt.Should().Be(outraData);
+    }
+
+    [SkippableFact]
+    public async Task OrdersDoCelular_IncluiOEcoAindaSemVinculoComOIdDoPedido()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        var id = s.PedidoId.ToString();
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            db.Add(new Order { Id = id, ClientSnapshotName = "Ana", Status = "aguardando", LastDeviceId = "dev-a", EmpresaId = s.EmpresaId });
+            await db.SaveChangesAsync();
+        }
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(s.EmpresaId);
+        var orders = await new PedidoRepository(leitura).GetOrdersDoCelularAsync(s.EmpresaId, s.PedidoId, mobileOrderId: null);
+
+        orders.Should().ContainSingle().Which.Id.Should().Be(id);
+    }
+
+    private async Task EcoarDoAparelho(ServiceProvider provider, Semente s, string status, int qtyNoEspelho = 2, decimal totalNoEspelho = 60m,
+        Action<Order>? ajuste = null)
     {
         var id = s.PedidoId.ToString();
         await using (var db = fixture.CreateDbContext())
@@ -594,6 +759,7 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
             }
             order.Status = status;
             order.UpdatedAt = DateTime.UtcNow;
+            ajuste?.Invoke(order);
             await db.SaveChangesAsync();
         }
         await Escopo(provider, s.EmpresaId, sp => sp.GetRequiredService<OrderLinker>().ExecuteAsync([id], s.EmpresaId));

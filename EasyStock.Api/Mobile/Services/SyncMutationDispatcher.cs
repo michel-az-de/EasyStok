@@ -451,8 +451,8 @@ public class SyncMutationDispatcher(
             if (dto.ConfirmedBy is not null) existing.ConfirmedBy = dto.ConfirmedBy;
             if (confirmedAt.HasValue) existing.ConfirmedAt = confirmedAt;
             if (factAt.HasValue) existing.FactAt = factAt;
-            // #3886: data nova zera os carimbos dos lembretes; o eco da mesma data mantém.
-            if (scheduledDeliveryAt.HasValue) existing.Reagendar(scheduledDeliveryAt.Value);
+            // #3895: o aparelho não reagenda pedido existente (a data só entra na criação), então o reenvio não troca a data
+            // nem zera os carimbos: a do servidor é a do console. O reagendar do console é #3892 (AplicarAgendamentoDoConsole).
             // #1493 — reenvio sem forma (aparelho antigo) nao apaga a forma ja gravada.
             var metodo = FormaPagamentoMobile.Normalizar(dto.Metodo);
             if (metodo is not null) existing.Metodo = metodo;
