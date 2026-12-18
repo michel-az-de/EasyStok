@@ -451,7 +451,8 @@ public class SyncMutationDispatcher(
             if (dto.ConfirmedBy is not null) existing.ConfirmedBy = dto.ConfirmedBy;
             if (confirmedAt.HasValue) existing.ConfirmedAt = confirmedAt;
             if (factAt.HasValue) existing.FactAt = factAt;
-            if (dto.ScheduledDeliveryAt.HasValue) existing.ScheduledDeliveryAt = scheduledDeliveryAt;
+            // #3886: data nova zera os carimbos dos lembretes; o eco da mesma data mantém.
+            if (scheduledDeliveryAt.HasValue) existing.Reagendar(scheduledDeliveryAt.Value);
             // #1493 — reenvio sem forma (aparelho antigo) nao apaga a forma ja gravada.
             var metodo = FormaPagamentoMobile.Normalizar(dto.Metodo);
             if (metodo is not null) existing.Metodo = metodo;

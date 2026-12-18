@@ -114,13 +114,13 @@ public sealed class LembretesPedidoAgendadoTick(
                 await DispararAsync(snap, TipoEventoNotificacao.PedidoAgendadoEm10Minutos, "10min", notificador, ct);
             else if (umaHoraVencido)
                 await DispararAsync(snap, TipoEventoNotificacao.PedidoAgendadoEm1Hora, "1h", notificador, ct);
-            else if (snap.Notificado1hEm is null && snap.Notificado10minEm is null)
+            else if (diaVencido && snap.Notificado1hEm is null && snap.Notificado10minEm is null)
                 await DispararAsync(snap, TipoEventoNotificacao.PedidoAgendadoHoje, "Dia", notificador, ct);
         }
 
         // Carimbo depois de o evento ter sido gravado (N1), num UPDATE só para todos os vencidos.
         await db.Set<Order>()
-            .Where(o => o.Id == snap.OrderId)
+            .Where(o => o.Id == snap.OrderId && o.ScheduledDeliveryAt == snap.ScheduledDeliveryAt)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(o => o.AgendamentoNotificadoDiaEm,
                     o => diaVencido ? (DateTime?)agora : o.AgendamentoNotificadoDiaEm)
