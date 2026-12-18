@@ -117,13 +117,14 @@ public class Order
     /// <summary>
     /// #3892: o console mudou a data do pedido ligado. Mesma data não faz nada; senão reagenda ou desagenda e põe
     /// <see cref="AlteradoPeloConsole"/> em <see cref="LastDeviceId"/>: o pull devolve a data nova também ao aparelho de origem
-    /// e o push velho de qualquer aparelho continua caindo no conflito.
+    /// e o push velho de qualquer aparelho continua caindo no conflito. <see cref="LastOperatorName"/> leva o usuário do console.
     /// </summary>
-    public void AplicarAgendamentoDoConsole(DateTime? data)
+    public void AplicarAgendamentoDoConsole(DateTime? data, string? usuarioNome)
     {
         if (ScheduledDeliveryAt == data) return;
         if (data is { } entrega) Reagendar(entrega); else Desagendar();
         LastDeviceId = AlteradoPeloConsole;
+        LastOperatorName = string.IsNullOrWhiteSpace(usuarioNome) ? AlteradoPeloConsole : usuarioNome;
     }
 
     /// <summary>

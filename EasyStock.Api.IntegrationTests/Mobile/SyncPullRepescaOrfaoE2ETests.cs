@@ -40,6 +40,20 @@ public class SyncPullRepescaOrfaoE2ETests(MobileE2EFixture fixture)
     }
 
     [SkippableFact]
+    public async Task Pull_PedidoOrfaoReagendadoNoConsole_ContinuaNaRepescagemDoAparelho()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, aparelho) = await AparelhoAsync();
+        var orfao = NovoId();
+        await PedidoOrfaoAsync(empresaId, Order.AlteradoPeloConsole, orfao);
+
+        await PullAsync(aparelho);
+
+        (await ErpDoPedidoAsync(orfao)).Should().NotBeNull("#3892: o console reagendou o órfão e o autor virou \"console\"; a repescagem do aparelho ainda o liga");
+        (await PedidosNoErpAsync(orfao)).Should().Be(1);
+    }
+
+    [SkippableFact]
     public async Task Pull_ComATravaDosPedidosOcupada_NaoPromove_ELiberadaPromoveUmaVezSo()
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");

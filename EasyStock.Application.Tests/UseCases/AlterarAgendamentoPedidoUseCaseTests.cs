@@ -236,13 +236,14 @@ public class AlterarAgendamentoPedidoUseCaseTests
         var (empresa, pedido) = PedidoComOrder(antiga, order);
         var nova = DateTime.UtcNow.AddDays(3);
 
-        await Sut().ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresa, pedido.Id, nova));
+        await Sut().ExecuteAsync(new AlterarAgendamentoPedidoCommand(empresa, pedido.Id, nova, UsuarioNome: "Ana"));
 
         order.ScheduledDeliveryAt.Should().Be(nova);
         order.AgendamentoNotificadoDiaEm.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
         order.LastDeviceId.Should().Be(EasyStock.Domain.Entities.Mobile.Order.AlteradoPeloConsole, "o pull do aparelho de origem precisa trazer a data nova");
+        order.LastOperatorName.Should().Be("Ana");
     }
 
     [Fact]

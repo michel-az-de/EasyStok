@@ -6,6 +6,7 @@ using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EasyStock.Api.IntegrationTests.Mobile;
@@ -52,19 +53,28 @@ public class SyncReagendamentoConsoleE2ETests(MobileE2EFixture fixture)
         var (pedidoId, orderId) = await SemearAsync(empresaId, lojaId, cred.DeviceId, antiga);
         var cursor = (await PullDesdeAsync(http, cred.DeviceId, 0)).Cursor;
         var tsAntigo = DateTimeOffset.UtcNow.AddSeconds(-30).ToUnixTimeMilliseconds();
-        await AlterarNoConsoleAsync(empresaId, pedidoId, antiga.AddDays(1));
+        var daConsole = antiga.AddDays(1);
+        await AlterarNoConsoleAsync(empresaId, pedidoId, daConsole);
         var espelho = (await PullDesdeAsync(http, "outro-aparelho", cursor)).Mutations
             .Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == orderId).Payload;
+        // O aparelho de origem ainda tem a data velha: o push leva o espelho com ela.
+        var velho = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(espelho.GetRawText(), Json)!;
+        velho["scheduledDeliveryAt"] = JsonSerializer.SerializeToElement(new DateTimeOffset(antiga).ToUnixTimeMilliseconds());
 
         var resp = await http.PostAsJsonAsync("/api/mobile/sync", new
         {
             deviceId = cred.DeviceId,
-            mutations = new[] { new { id = "mut_" + Guid.NewGuid(), deviceId = cred.DeviceId, type = "order.upsert", payload = espelho, ts = tsAntigo } }
+            mutations = new[] { new { id = "mut_" + Guid.NewGuid(), deviceId = cred.DeviceId, type = "order.upsert", payload = velho, ts = tsAntigo } }
         });
 
         resp.StatusCode.Should().Be(System.Net.HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
-        var corpo = await resp.Content.ReadAsStringAsync();
-        corpo.Should().Contain("conflict", "o push velho não pode atropelar a data do console");
+        var resposta = JsonSerializer.Deserialize<SyncPushResponse>(await resp.Content.ReadAsStringAsync(), Json)!;
+        resposta.Rejected.Should().ContainSingle().Which.Reason.Should().StartWith("conflict", "o push velho não pode atropelar a data do console");
+        using var scope = fixture.Factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        using var semRls = db.UseRowLevelSecurityBypass();
+        var order = await db.Set<Order>().IgnoreQueryFilters().AsNoTracking().SingleAsync(o => o.Id == orderId);
+        order.ScheduledDeliveryAt.Should().Be(daConsole, "a data do console continua depois do push velho");
     }
 
     private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresaId, Guid lojaId, string deviceId, DateTime entrega)

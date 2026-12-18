@@ -92,9 +92,10 @@ public class SyncAutoLinker(
     /// <summary>Quanto o envio e o backfill esperam a trava dos pedidos antes de deixá-los para a próxima tentativa.</summary>
     public static readonly TimeSpan EsperaDaTravaDePedidos = TimeSpan.FromSeconds(10);
 
+    // #3892: o console que reagenda o órfão põe "console" como autor; sem esse caso ele sairia da repescagem do aparelho.
     private Task<List<string>> PedidosOrfaosAsync(Guid empresaId, string deviceId, int quantos = OrfaosPorEnvio) =>
         _db.Set<Order>().IgnoreQueryFilters().AsNoTracking()
-            .Where(o => o.EmpresaId == empresaId && o.LastDeviceId == deviceId && o.ErpPedidoId == null && o.ErpVendaId == null && o.Status != "cancelado")
+            .Where(o => o.EmpresaId == empresaId && (o.LastDeviceId == deviceId || o.LastDeviceId == Order.AlteradoPeloConsole) && o.ErpPedidoId == null && o.ErpVendaId == null && o.Status != "cancelado")
             .OrderByDescending(o => o.UpdatedAt).Take(quantos).Select(o => o.Id).ToListAsync();
 
     /// <summary>

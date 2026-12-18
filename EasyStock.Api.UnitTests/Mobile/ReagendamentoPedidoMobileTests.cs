@@ -172,13 +172,14 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
         var order = ComCarimbos();
         var nova = EntregaAntiga.AddDays(1);
 
-        order.AplicarAgendamentoDoConsole(nova);
+        order.AplicarAgendamentoDoConsole(nova, "Maria");
 
         order.ScheduledDeliveryAt.Should().Be(nova);
         order.AgendamentoNotificadoDiaEm.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
         order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole, "o espelho do pull filtra LastDeviceId != deviceId e o conflito do push exige autor; o console é um autor que nenhum aparelho tem");
+        order.LastOperatorName.Should().Be("Maria", "#3892: o conflito diz quem editou");
     }
 
     [Fact]
@@ -186,11 +187,12 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
     {
         var order = ComCarimbos();
 
-        order.AplicarAgendamentoDoConsole(null);
+        order.AplicarAgendamentoDoConsole(null, null);
 
         order.ScheduledDeliveryAt.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
+        order.LastOperatorName.Should().Be("console", "usuário sem nome vira \"console\"");
     }
 
     [Fact]
@@ -198,7 +200,7 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
     {
         var order = ComCarimbos();
 
-        order.AplicarAgendamentoDoConsole(EntregaAntiga);
+        order.AplicarAgendamentoDoConsole(EntregaAntiga, "Maria");
 
         order.ScheduledDeliveryAt.Should().Be(EntregaAntiga);
         order.AgendamentoNotificado1hEm.Should().Be(Carimbo);
