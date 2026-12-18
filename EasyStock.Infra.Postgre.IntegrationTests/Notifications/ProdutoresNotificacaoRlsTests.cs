@@ -100,6 +100,28 @@ public class ProdutoresNotificacaoRlsTests(PostgreSqlDatabaseFixture fixture) : 
         depoisDaMeiaNoite.AgendamentoNotificado10minEm.Should().BeNull();
     }
 
+    [SkippableFact]
+    public async Task Lembrete_no_dia_sai_na_madrugada_quando_nenhum_outro_foi_enviado()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+
+        // #3885: entrega às 9h de Brasília (12h UTC), tick às 0h10 (03h10 UTC), carimbos nulos: o "no dia" continua saindo.
+        var empresa = await _s.SemearEmpresaAsync();
+        var relogio = new RelogioManual(new DateTimeOffset(2026, 3, 11, 3, 10, 0, TimeSpan.Zero));
+        var pedido = await SemearPedidoAgendadoAsync(empresa, new DateTime(2026, 3, 11, 12, 0, 0, DateTimeKind.Utc));
+        await using var provider = _s.ConstruirProviderDoWorker(papelRls: true);
+        var tick = new LembretesPedidoAgendadoTick(provider, NullLogger<LembretesPedidoAgendadoTick>.Instance, relogio);
+
+        await tick.ExecutarAsync(CancellationToken.None);
+
+        (await _s.LerEventosDaEmpresaAsync(empresa)).Select(e => e.Tipo).Should().BeEquivalentTo(
+            [TipoEventoNotificacao.PedidoAgendadoHoje], "nenhum lembrete mais próximo da entrega saiu");
+        var gravado = await LerPedidoAsync(pedido);
+        gravado.AgendamentoNotificadoDiaEm.Should().Be(new DateTime(2026, 3, 11, 3, 10, 0, DateTimeKind.Utc));
+        gravado.AgendamentoNotificado1hEm.Should().BeNull();
+        gravado.AgendamentoNotificado10minEm.Should().BeNull();
+    }
+
     private async Task<Order> LerPedidoAsync(string id)
     {
         await using var db = fixture.CreateDbContext();
