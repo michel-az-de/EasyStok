@@ -43,8 +43,7 @@ public class ProdutoresNotificacaoRlsTests(PostgreSqlDatabaseFixture fixture) : 
         eventos.Select(e => e.Tipo).Should().BeEquivalentTo(
             [TipoEventoNotificacao.PedidoAgendadoEm1Hora],
             "o evento é gravado no escopo do tenant do pedido, sem 42501");
-        await using var db = fixture.CreateDbContext();
-        var gravado = await db.Set<Order>().AsNoTracking().IgnoreQueryFilters().SingleAsync(o => o.Id == pedido);
+        var gravado = await LerPedidoAsync(pedido);
         gravado.AgendamentoNotificadoDiaEm.Should().NotBeNull("o lembrete que ficou para trás é carimbado sem disparar");
         gravado.AgendamentoNotificado1hEm.Should().NotBeNull("o carimbo vem depois do commit do evento");
         gravado.AgendamentoNotificado10minEm.Should().BeNull();
@@ -62,8 +61,7 @@ public class ProdutoresNotificacaoRlsTests(PostgreSqlDatabaseFixture fixture) : 
         await tick.ExecutarAsync(CancellationToken.None);
 
         (await _s.LerEventosDaEmpresaAsync(empresa)).Should().BeEmpty("#1507: entrega passada não recebe lembrete");
-        await using var db = fixture.CreateDbContext();
-        var gravado = await db.Set<Order>().AsNoTracking().IgnoreQueryFilters().SingleAsync(o => o.Id == pedido);
+        var gravado = await LerPedidoAsync(pedido);
         gravado.AgendamentoNotificadoDiaEm.Should().NotBeNull();
         gravado.AgendamentoNotificado1hEm.Should().NotBeNull();
         gravado.AgendamentoNotificado10minEm.Should().NotBeNull("carimbado para sair da varredura");
