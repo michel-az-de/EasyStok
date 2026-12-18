@@ -91,6 +91,16 @@ public class Order
     [Column("scheduled_delivery_at")]
     public DateTime? ScheduledDeliveryAt { get; set; }
 
+    /// <summary>#3886: troca a data da entrega e zera os carimbos dos lembretes; a mesma data (eco do sync) não faz nada.</summary>
+    public void Reagendar(DateTime entrega)
+    {
+        if (ScheduledDeliveryAt == entrega) return;
+        ScheduledDeliveryAt = entrega;
+        AgendamentoNotificadoDiaEm = null;
+        AgendamentoNotificado1hEm = null;
+        AgendamentoNotificado10minEm = null;
+    }
+
     /// <summary>
     /// #1493 — forma de pagamento informada no PWA ao entregar
     /// ("pix" | "dinheiro" | "credito" | "debito" | "transferencia" | "outro").
@@ -109,7 +119,7 @@ public class Order
     /// <summary>
     /// Idempotência das notificações de agendamento (AgendamentoNotificacaoService).
     /// NULL = ainda nao enviada; preenchido = enviada naquele momento. So pedidos com
-    /// ScheduledDeliveryAt != null sao candidatos. Nao apagar — preserva historico.
+    /// ScheduledDeliveryAt != null sao candidatos. Zeram quando a entrega muda de data (Reagendar), para a nova data receber os avisos.
     /// </summary>
     [Column("agendamento_notificado_dia_em")]
     public DateTime? AgendamentoNotificadoDiaEm { get; set; }

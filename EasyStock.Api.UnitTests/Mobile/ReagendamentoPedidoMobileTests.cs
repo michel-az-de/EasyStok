@@ -1,0 +1,136 @@
+using System.Text.Json;
+using EasyStock.Api.Mobile.DTOs;
+using EasyStock.Api.Mobile.Services;
+using EasyStock.Api.Services.Operacao;
+using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Domain.Entities.Mobile;
+using EasyStock.Domain.Enums;
+using EasyStock.Infra.Postgre.Data;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+
+namespace EasyStock.Api.UnitTests.Mobile;
+
+/// <summary>
+/// #3886: o pedido que muda de data no sync do celular zera os carimbos dos lembretes, para a nova data receber os avisos.
+/// O eco da mesma data e o upsert sem data mantêm tudo.
+/// </summary>
+public sealed class ReagendamentoPedidoMobileTests : IDisposable
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly DateTime EntregaAntiga = new(2026, 3, 9, 15, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Carimbo = new(2026, 3, 9, 12, 0, 0, DateTimeKind.Utc);
+
+    private readonly EasyStockDbContext _db;
+    private readonly SyncMutationDispatcher _dispatcher;
+    private readonly Guid _empresaId = Guid.NewGuid();
+    private readonly Guid _lojaId = Guid.NewGuid();
+
+    public ReagendamentoPedidoMobileTests()
+    {
+        var currentUser = Substitute.For<ICurrentUserAccessor>();
+        currentUser.IsAuthenticated.Returns(true);
+        currentUser.EmpresaId.Returns(_empresaId);
+
+        _db = new EasyStockDbContext(
+            new DbContextOptionsBuilder<EasyStockDbContext>()
+                .UseInMemoryDatabase($"reagendamento-pedido-{Guid.NewGuid()}")
+                .Options,
+            currentUser);
+
+        var produtoRepo = Substitute.For<IProdutoRepository>();
+        produtoRepo.GetTipoEmbalagemMapAsync(Arg.Any<Guid>(), Arg.Any<IEnumerable<Guid>>())
+            .Returns(new Dictionary<Guid, TipoEmbalagem>());
+
+        _dispatcher = new SyncMutationDispatcher(
+            _db,
+            new MobileStockReconciler(_db, new MobileSystemUserResolver(_db), NullLogger<MobileStockReconciler>.Instance),
+            new LoteMobileEstadoReconciler(_db, NullLogger<LoteMobileEstadoReconciler>.Instance),
+            new MobileSaleSyncService(_db, NullLogger<MobileSaleSyncService>.Instance),
+            new OperacaoEventBroker(NullLogger<OperacaoEventBroker>.Instance),
+            produtoRepo,
+            DispatcherDeTeste.EstornoDeCaixa(_db),
+            NullLogger<SyncMutationDispatcher>.Instance);
+    }
+
+    public void Dispose() => _db.Dispose();
+
+    private static long Agora() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    private static long Ms(DateTime utc) => new DateTimeOffset(utc, TimeSpan.Zero).ToUnixTimeMilliseconds();
+
+    private static OrderDto Pedido(string id, long? entregaMs) => new(
+        id, null, new ClientSnapshotDto("Cliente de teste", null),
+        [new OrderItemDto("p-1", "Massa", null, "un", 1, 80m)],
+        null, 80m, "aguardando", Agora(), Agora(), ScheduledDeliveryAt: entregaMs);
+
+    private async Task AplicarAsync(OrderDto dto)
+    {
+        var mutation = new MutationDto(
+            $"m-{Guid.NewGuid():N}", "dev-1", "order.upsert",
+            JsonSerializer.SerializeToElement(dto, Json),
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        await _dispatcher.ApplyMutationAsync(mutation, "dev-1", "Operadora", _empresaId, _lojaId);
+        await _db.SaveChangesAsync();
+    }
+
+    private async Task<Order> SemearComCarimbosAsync(string id)
+    {
+        await AplicarAsync(Pedido(id, Ms(EntregaAntiga)));
+        var pedido = Gravado(id);
+        pedido.AgendamentoNotificadoDiaEm = Carimbo;
+        pedido.AgendamentoNotificado1hEm = Carimbo;
+        pedido.AgendamentoNotificado10minEm = Carimbo;
+        await _db.SaveChangesAsync();
+        return pedido;
+    }
+
+    private Order Gravado(string id) =>
+        _db.Set<Order>().IgnoreQueryFilters().Single(o => o.Id == id);
+
+    [Fact]
+    public async Task SyncComDataNova_TrocaADataEZeraOsCarimbos()
+    {
+        await SemearComCarimbosAsync("o-novo");
+        var nova = EntregaAntiga.AddDays(1).AddMinutes(30);
+
+        await AplicarAsync(Pedido("o-novo", Ms(nova)));
+
+        var gravado = Gravado("o-novo");
+        gravado.ScheduledDeliveryAt.Should().Be(nova);
+        gravado.AgendamentoNotificadoDiaEm.Should().BeNull();
+        gravado.AgendamentoNotificado1hEm.Should().BeNull();
+        gravado.AgendamentoNotificado10minEm.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SyncComAMesmaData_MantemOsCarimbos()
+    {
+        await SemearComCarimbosAsync("o-eco");
+
+        await AplicarAsync(Pedido("o-eco", Ms(EntregaAntiga)));
+
+        var gravado = Gravado("o-eco");
+        gravado.ScheduledDeliveryAt.Should().Be(EntregaAntiga);
+        gravado.AgendamentoNotificadoDiaEm.Should().Be(Carimbo);
+        gravado.AgendamentoNotificado1hEm.Should().Be(Carimbo);
+        gravado.AgendamentoNotificado10minEm.Should().Be(Carimbo);
+    }
+
+    [Fact]
+    public async Task SyncSemData_MantemADataEOsCarimbos()
+    {
+        await SemearComCarimbosAsync("o-sem-data");
+
+        await AplicarAsync(Pedido("o-sem-data", null));
+
+        var gravado = Gravado("o-sem-data");
+        gravado.ScheduledDeliveryAt.Should().Be(EntregaAntiga);
+        gravado.AgendamentoNotificadoDiaEm.Should().Be(Carimbo);
+        gravado.AgendamentoNotificado1hEm.Should().Be(Carimbo);
+        gravado.AgendamentoNotificado10minEm.Should().Be(Carimbo);
+    }
+}

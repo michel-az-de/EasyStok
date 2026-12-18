@@ -9,6 +9,7 @@ using EasyStock.Infra.Postgre.Notifications.Agendamento;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -118,6 +119,104 @@ public class ProdutoresNotificacaoRlsTests(PostgreSqlDatabaseFixture fixture) : 
         gravado.AgendamentoNotificadoDiaEm.Should().Be(new DateTime(2026, 3, 11, 3, 10, 0, DateTimeKind.Utc));
         gravado.AgendamentoNotificado1hEm.Should().BeNull();
         gravado.AgendamentoNotificado10minEm.Should().BeNull();
+    }
+
+    [SkippableFact]
+    public async Task Pedido_reagendado_recebe_o_lembrete_da_nova_data()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+
+        // #3886: pedido com os 3 avisos da data antiga que muda de data no sync; a data nova volta a receber os avisos.
+        var empresa = await _s.SemearEmpresaAsync();
+        var carimbo = new DateTime(2026, 3, 9, 15, 0, 0, DateTimeKind.Utc);
+        var pedido = await SemearPedidoAgendadoAsync(empresa, carimbo);
+        await CarimbarTudoAsync(pedido, carimbo);
+        var nova = new DateTime(2026, 3, 10, 15, 30, 0, DateTimeKind.Utc);
+        await ReagendarAsync(pedido, nova);
+        var relogio = new RelogioManual(new DateTimeOffset(2026, 3, 10, 15, 0, 0, TimeSpan.Zero));
+        await using var provider = _s.ConstruirProviderDoWorker(papelRls: true);
+        var tick = new LembretesPedidoAgendadoTick(provider, NullLogger<LembretesPedidoAgendadoTick>.Instance, relogio);
+
+        await tick.ExecutarAsync(CancellationToken.None);
+
+        var eventos = await _s.LerEventosDaEmpresaAsync(empresa);
+        eventos.Select(e => e.Tipo).Should().BeEquivalentTo([TipoEventoNotificacao.PedidoAgendadoEm1Hora]);
+        eventos.Single().PayloadJson.Should().Contain("2026-03-10T15:30:00", "o aviso é da data nova");
+        var gravado = await LerPedidoAsync(pedido);
+        var tickEm = new DateTime(2026, 3, 10, 15, 0, 0, DateTimeKind.Utc);
+        gravado.AgendamentoNotificadoDiaEm.Should().Be(tickEm);
+        gravado.AgendamentoNotificado1hEm.Should().Be(tickEm);
+        gravado.AgendamentoNotificado10minEm.Should().BeNull();
+    }
+
+    [SkippableFact]
+    public async Task Eco_da_mesma_data_lida_do_banco_mantem_os_carimbos()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+
+        // #3886: a data do sync vem de FromUnixTimeMilliseconds; relida do banco e reenviada, não conta como mudança.
+        var empresa = await _s.SemearEmpresaAsync();
+        var entrega = DateTimeOffset.FromUnixTimeMilliseconds(1_773_154_800_123).UtcDateTime;
+        var pedido = await SemearPedidoAgendadoAsync(empresa, entrega);
+        var carimbo = new DateTime(2026, 3, 9, 15, 0, 0, DateTimeKind.Utc);
+        await CarimbarTudoAsync(pedido, carimbo);
+
+        await ReagendarAsync(pedido, DateTimeOffset.FromUnixTimeMilliseconds(1_773_154_800_123).UtcDateTime);
+
+        var gravado = await LerPedidoAsync(pedido);
+        gravado.ScheduledDeliveryAt.Should().Be(entrega);
+        gravado.AgendamentoNotificadoDiaEm.Should().Be(carimbo);
+        gravado.AgendamentoNotificado1hEm.Should().Be(carimbo);
+        gravado.AgendamentoNotificado10minEm.Should().Be(carimbo);
+    }
+
+    [SkippableFact]
+    public async Task Pedido_reagendado_durante_o_tick_nao_recebe_o_carimbo_da_data_velha()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+
+        // #3886: o celular reagenda o pedido entre a leitura dos candidatos e o carimbo; o carimbo da data velha não vale para a nova.
+        var empresa = await _s.SemearEmpresaAsync();
+        var pedido = await SemearPedidoAgendadoAsync(empresa, new DateTime(2026, 3, 10, 15, 30, 0, DateTimeKind.Utc));
+        var notificador = Substitute.For<INotificadorService>();
+        notificador.PublicarEventoAsync(
+                Arg.Any<TipoEventoNotificacao>(), Arg.Any<Guid>(), Arg.Any<Guid?>(), Arg.Any<string>(),
+                Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>(), Arg.Any<Guid?>())
+            .Returns(_ => ReagendarAsync(pedido, new DateTime(2026, 3, 12, 15, 30, 0, DateTimeKind.Utc)));
+        var relogio = new RelogioManual(new DateTimeOffset(2026, 3, 10, 15, 0, 0, TimeSpan.Zero));
+        await using var provider = _s.ConstruirProviderDoWorker(papelRls: true, ajustar: services =>
+        {
+            services.RemoveAll<INotificadorService>();
+            services.AddSingleton(notificador);
+        });
+        var tick = new LembretesPedidoAgendadoTick(provider, NullLogger<LembretesPedidoAgendadoTick>.Instance, relogio);
+
+        await tick.ExecutarAsync(CancellationToken.None);
+
+        await notificador.ReceivedWithAnyArgs(1).PublicarEventoAsync(default, default, default, default!);
+        var gravado = await LerPedidoAsync(pedido);
+        gravado.ScheduledDeliveryAt.Should().Be(new DateTime(2026, 3, 12, 15, 30, 0, DateTimeKind.Utc));
+        gravado.AgendamentoNotificadoDiaEm.Should().BeNull();
+        gravado.AgendamentoNotificado1hEm.Should().BeNull();
+        gravado.AgendamentoNotificado10minEm.Should().BeNull();
+    }
+
+    private async Task CarimbarTudoAsync(string id, DateTime quando)
+    {
+        await using var db = fixture.CreateDbContext();
+        var pedido = await db.Set<Order>().IgnoreQueryFilters().SingleAsync(o => o.Id == id);
+        pedido.AgendamentoNotificadoDiaEm = quando;
+        pedido.AgendamentoNotificado1hEm = quando;
+        pedido.AgendamentoNotificado10minEm = quando;
+        await db.SaveChangesAsync();
+    }
+
+    private async Task ReagendarAsync(string id, DateTime entrega)
+    {
+        await using var db = fixture.CreateDbContext();
+        var pedido = await db.Set<Order>().IgnoreQueryFilters().SingleAsync(o => o.Id == id);
+        pedido.Reagendar(entrega);
+        await db.SaveChangesAsync();
     }
 
     private async Task<Order> LerPedidoAsync(string id)
