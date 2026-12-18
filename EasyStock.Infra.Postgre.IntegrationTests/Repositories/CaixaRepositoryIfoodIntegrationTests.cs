@@ -392,4 +392,21 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim, lojaB.Id)).Should().Be(25m);
         (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(65m);
     }
+
+    [SkippableFact]
+    public async Task Pagamento_ifood_depois_do_fechamento_fica_fora_da_janela_do_dia_fechado()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var antes = NovoPedido(empresaId);
+        var depois = NovoPedido(empresaId);
+        db.Pedidos.AddRange(antes, depois);
+        db.Set<PedidoPagamento>().AddRange(
+            Pagamento(antes.Id, 20m, "ifood", Agora.AddMinutes(-10)),
+            Pagamento(depois.Id, 30m, "ifood", Agora.AddMinutes(10)));
+        await db.SaveChangesAsync();
+
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Agora)).Should().Be(20m, "o pago depois do fechamento não entra no dia fechado");
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(50m, "dia aberto segue a janela inteira");
+    }
 }

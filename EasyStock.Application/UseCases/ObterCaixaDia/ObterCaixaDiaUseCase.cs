@@ -54,7 +54,7 @@ public class ObterCaixaDiaUseCase(ICaixaSaldoCalculator calc, ICaixaRepository? 
     private Task<decimal> PagoNoIfoodAsync(CaixaSaldoBreakdown b, ObterCaixaDiaQuery q) =>
         repo is null
             ? Task.FromResult(0m)
-            : repo.GetPagoNoIfoodNoIntervaloAsync(q.EmpresaId, b.JanelaInicioUtc, HorarioBrasil.JanelaDiaUtc(b.Data).FimUtc, q.LojaId);
+            : repo.GetPagoNoIfoodNoIntervaloAsync(q.EmpresaId, b.JanelaInicioUtc, b.JanelaFimUtc, q.LojaId);
 
     /// <summary>
     /// A3 (#1769): o lançamento estornado volta à lista marcado ("Estornado por X · motivo"), DEPOIS de todo número

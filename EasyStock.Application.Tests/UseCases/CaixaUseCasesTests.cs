@@ -1069,6 +1069,26 @@ public class CaixaUseCasesTests
     }
 
     [Fact]
+    public async Task ObterCaixaDia_DiaFechado_PagoNoIfoodParaNoInstanteDoFechamento()
+    {
+        var empresaId = Guid.NewGuid();
+        var lojaId = Guid.NewGuid();
+        var dia = new DateOnly(2026, 11, 10);
+        var (ini, _) = EasyStock.Application.Common.HorarioBrasil.JanelaDiaUtc(dia);
+        var fechadoEm = ini.AddHours(18);
+        var fechamento = FechamentoCaixa.Criar(empresaId, dia, 0, 0, 0, 0, 0);
+        fechamento.FechadoEm = fechadoEm;
+        _repo.GetFechamentoDoDiaAsync(empresaId, dia, lojaId).Returns(fechamento);
+        _repo.GetMovimentosDoDiaAsync(empresaId, dia, lojaId).Returns(Array.Empty<MovimentoCaixa>());
+        _repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, ini, fechadoEm, lojaId).Returns(40m);
+
+        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo);
+        var result = await useCase.ExecuteAsync(new ObterCaixaDiaQuery(empresaId, dia, lojaId));
+
+        result.PagoNoIfood.Should().Be(40m);
+    }
+
+    [Fact]
     public async Task ObterCaixaDia_SemRepositorio_PagoNoIfoodEZero()
     {
         var empresaId = Guid.NewGuid();
