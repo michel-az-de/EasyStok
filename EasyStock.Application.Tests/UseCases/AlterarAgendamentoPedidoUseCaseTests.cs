@@ -213,7 +213,7 @@ public class AlterarAgendamentoPedidoUseCaseTests
 
     private static EasyStock.Domain.Entities.Mobile.Order OrderLigado(DateTime? entrega) => new()
     {
-        Id = "ord-ligado", ScheduledDeliveryAt = entrega, LastDeviceId = "aparelho-origem",
+        Id = "ord-ligado", ScheduledDeliveryAt = entrega, LastDeviceId = "aparelho-origem", LastOperatorName = "Joana",
         AgendamentoNotificadoDiaEm = CarimboAntigo, AgendamentoNotificado1hEm = CarimboAntigo, AgendamentoNotificado10minEm = CarimboAntigo
     };
 
@@ -243,7 +243,7 @@ public class AlterarAgendamentoPedidoUseCaseTests
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
         order.LastDeviceId.Should().Be(EasyStock.Domain.Entities.Mobile.Order.AlteradoPeloConsole, "o pull do aparelho de origem precisa trazer a data nova");
-        order.LastOperatorName.Should().Be("Ana");
+        order.LastOperatorName.Should().Be("Joana", "o OrderLinker usa o operador do aparelho como autor");
     }
 
     [Fact]

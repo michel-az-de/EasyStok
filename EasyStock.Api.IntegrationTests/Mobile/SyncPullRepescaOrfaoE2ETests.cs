@@ -44,13 +44,17 @@ public class SyncPullRepescaOrfaoE2ETests(MobileE2EFixture fixture)
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
         var (empresaId, aparelho) = await AparelhoAsync();
-        var orfao = NovoId();
-        await PedidoOrfaoAsync(empresaId, Order.AlteradoPeloConsole, orfao);
+        var (outraEmpresaId, _) = await fixture.SeedEmpresaELojaAsync();
+        var (orfao, deOutraEmpresa) = (NovoId(), NovoId());
+        await PedidoOrfaoAsync(empresaId, Order.AlteradoPeloConsole, orfao, comPedidoNoErp: true);
+        await PedidoOrfaoAsync(outraEmpresaId, Order.AlteradoPeloConsole, deOutraEmpresa, comPedidoNoErp: true);
 
         await PullAsync(aparelho);
 
         (await ErpDoPedidoAsync(orfao)).Should().NotBeNull("#3892: o console reagendou o órfão e o autor virou \"console\"; a repescagem do aparelho ainda o liga");
-        (await PedidosNoErpAsync(orfao)).Should().Be(1);
+        (await PedidosNoErpAsync(orfao)).Should().Be(1, "o religamento acha o Pedido já ligado pelo MobileOrderId e não duplica");
+        (await ErpDoPedidoAsync(deOutraEmpresa)).Should().BeNull("o órfão do console de outra empresa nunca é religado por este aparelho");
+        (await PedidosNoErpAsync(deOutraEmpresa)).Should().Be(1);
     }
 
     [SkippableFact]
@@ -127,12 +131,18 @@ public class SyncPullRepescaOrfaoE2ETests(MobileE2EFixture fixture)
         return (empresaId, new Aparelho(cred.DeviceId, fixture.CreateMobileClient(cred.ApiKey)));
     }
 
-    /// <summary>Pedido gravado pelo aparelho num envio cujo vínculo caiu, com a hora marcada que depois venceu.</summary>
-    private async Task PedidoOrfaoAsync(Guid empresaId, string deviceId, string id, string status = "preparando", DateTime? alteradoNoAparelho = null)
+    /// <summary>Pedido gravado pelo aparelho num envio cujo vínculo caiu, com a hora marcada que depois venceu. <paramref name="comPedidoNoErp"/>: já existe o Pedido do ERP com este MobileOrderId.</summary>
+    private async Task PedidoOrfaoAsync(Guid empresaId, string deviceId, string id, string status = "preparando", DateTime? alteradoNoAparelho = null, bool comPedidoNoErp = false)
     {
         using var scope = fixture.Factory!.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
         using var semRls = db.UseRowLevelSecurityBypass(); // teste lê e semeia entre empresas
+        if (comPedidoNoErp) // como na produção: o Pedido nasce com o MobileOrderId e o Order ainda sem ErpPedidoId
+        {
+            var pedido = Pedido.Criar(empresaId);
+            pedido.MobileOrderId = id;
+            db.Set<Pedido>().Add(pedido);
+        }
         db.Set<Order>().Add(new Order
         {
             Id = id, ClientSnapshotName = "Andreza", Total = 90m, Status = status, EmpresaId = empresaId, LastDeviceId = deviceId,

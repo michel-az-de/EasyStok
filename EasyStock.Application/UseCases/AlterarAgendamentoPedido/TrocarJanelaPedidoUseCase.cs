@@ -99,7 +99,7 @@ public sealed class TrocarJanelaPedidoUseCase(
             // #3892: o lembrete do celular lê o Order; leve a data nova a ele, só se o horário do pedido mudou.
             if (instanteAnterior != pedido.AgendadoParaEm)
                 foreach (var order in await pedidos.GetOrdersDoCelularAsync(pedido.EmpresaId, pedido.Id, pedido.MobileOrderId, token))
-                    order.AplicarAgendamentoDoConsole(pedido.AgendadoParaEm, cmd.UsuarioNome);
+                    order.AplicarAgendamentoDoConsole(pedido.AgendadoParaEm);
             await pedidos.UpdateAsync(pedido);
             await uow.CommitAsync();
             return new(true, new(janela.JanelaId, janela.Data, janela.Label, janela.HoraInicio, janela.HoraFim));

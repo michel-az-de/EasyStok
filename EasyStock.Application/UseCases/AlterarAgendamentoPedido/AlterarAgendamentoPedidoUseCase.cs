@@ -77,7 +77,7 @@ public class AlterarAgendamentoPedidoUseCase(
         // um reagendamento feito no celular.
         if (anterior != agendado)
             foreach (var order in await pedidoRepo.GetOrdersDoCelularAsync(pedido.EmpresaId, pedido.Id, pedido.MobileOrderId, ct))
-                order.AplicarAgendamentoDoConsole(agendado, cmd.UsuarioNome);
+                order.AplicarAgendamentoDoConsole(agendado);
 
         await pedidoRepo.UpdateAsync(pedido);
         await uow.CommitAsync();

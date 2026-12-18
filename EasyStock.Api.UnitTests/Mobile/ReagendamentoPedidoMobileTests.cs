@@ -136,7 +136,7 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
 
     private static Order ComCarimbos() => new()
     {
-        Id = "o-modelo", ScheduledDeliveryAt = EntregaAntiga, LastDeviceId = "aparelho-origem",
+        Id = "o-modelo", ScheduledDeliveryAt = EntregaAntiga, LastDeviceId = "aparelho-origem", LastOperatorName = "Joana",
         AgendamentoNotificadoDiaEm = Carimbo, AgendamentoNotificado1hEm = Carimbo, AgendamentoNotificado10minEm = Carimbo
     };
 
@@ -172,14 +172,14 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
         var order = ComCarimbos();
         var nova = EntregaAntiga.AddDays(1);
 
-        order.AplicarAgendamentoDoConsole(nova, "Maria");
+        order.AplicarAgendamentoDoConsole(nova);
 
         order.ScheduledDeliveryAt.Should().Be(nova);
         order.AgendamentoNotificadoDiaEm.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
         order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole, "o espelho do pull filtra LastDeviceId != deviceId e o conflito do push exige autor; o console é um autor que nenhum aparelho tem");
-        order.LastOperatorName.Should().Be("Maria", "#3892: o conflito diz quem editou");
+        order.LastOperatorName.Should().Be("Joana", "#3892: o autor do OrderLinker continua o do aparelho");
     }
 
     [Fact]
@@ -187,12 +187,12 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
     {
         var order = ComCarimbos();
 
-        order.AplicarAgendamentoDoConsole(null, null);
+        order.AplicarAgendamentoDoConsole(null);
 
         order.ScheduledDeliveryAt.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
-        order.LastOperatorName.Should().Be("console", "usuário sem nome vira \"console\"");
+        order.LastOperatorName.Should().Be("Joana");
     }
 
     [Fact]
@@ -200,10 +200,11 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
     {
         var order = ComCarimbos();
 
-        order.AplicarAgendamentoDoConsole(EntregaAntiga, "Maria");
+        order.AplicarAgendamentoDoConsole(EntregaAntiga);
 
         order.ScheduledDeliveryAt.Should().Be(EntregaAntiga);
         order.AgendamentoNotificado1hEm.Should().Be(Carimbo);
         order.LastDeviceId.Should().Be("aparelho-origem");
+        order.LastOperatorName.Should().Be("Joana");
     }
 }
