@@ -101,6 +101,31 @@ public class Order
         AgendamentoNotificado10minEm = null;
     }
 
+    /// <summary>#3892: tira o agendamento e zera os carimbos dos lembretes; sem data não faz nada.</summary>
+    public void Desagendar()
+    {
+        if (ScheduledDeliveryAt is null) return;
+        ScheduledDeliveryAt = null;
+        AgendamentoNotificadoDiaEm = null;
+        AgendamentoNotificado1hEm = null;
+        AgendamentoNotificado10minEm = null;
+    }
+
+    /// <summary>#3892: autor gravado em <see cref="LastDeviceId"/> quando o console muda a data; nenhum aparelho tem esse id.</summary>
+    public const string AlteradoPeloConsole = "console";
+
+    /// <summary>
+    /// #3892: o console mudou a data do pedido ligado. Mesma data não faz nada; senão reagenda ou desagenda e põe
+    /// <see cref="AlteradoPeloConsole"/> em <see cref="LastDeviceId"/>: o pull devolve a data nova também ao aparelho de origem
+    /// e o push velho de qualquer aparelho continua caindo no conflito. <see cref="LastOperatorName"/> não muda: continua o do aparelho, que o OrderLinker usa como autor.
+    /// </summary>
+    public void AplicarAgendamentoDoConsole(DateTime? data)
+    {
+        if (ScheduledDeliveryAt == data) return;
+        if (data is { } entrega) Reagendar(entrega); else Desagendar();
+        LastDeviceId = AlteradoPeloConsole;
+    }
+
     /// <summary>
     /// #1493 — forma de pagamento informada no PWA ao entregar
     /// ("pix" | "dinheiro" | "credito" | "debito" | "transferencia" | "outro").

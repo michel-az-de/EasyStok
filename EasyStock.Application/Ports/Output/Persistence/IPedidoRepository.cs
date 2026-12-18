@@ -60,6 +60,12 @@ namespace EasyStock.Application.Ports.Output.Persistence
         /// </summary>
         Task<IReadOnlyList<DemandaDePedido>> GetDemandaAgendadaAsync(Guid empresaId, DateTime antesDeUtc, CancellationToken ct = default);
 
+        /// <summary>
+        /// #3892: os pedidos do celular (<c>Order</c>) ligados ao pedido, rastreados: pelo <c>ErpPedidoId</c> ou pelo
+        /// <paramref name="mobileOrderId"/> do pedido. Só da empresa.
+        /// </summary>
+        Task<IReadOnlyList<Domain.Entities.Mobile.Order>> GetOrdersDoCelularAsync(Guid empresaId, Guid pedidoId, string? mobileOrderId, CancellationToken ct = default);
+
         /// <summary>#3746: o que o deck mostra da fila de pedidos, só agregados e sem dado de cliente.</summary>
         Task<PulsoDePedidos> ObterPulsoAsync(Guid empresaId, DateTime agoraUtc, CancellationToken ct = default);
     }

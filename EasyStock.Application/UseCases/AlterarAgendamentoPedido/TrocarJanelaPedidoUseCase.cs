@@ -81,6 +81,7 @@ public sealed class TrocarJanelaPedidoUseCase(
             // na mesma transação: lotação concorrente ou qualquer falha restaura a vaga anterior.
             await uow.CommitAsync();
             await vagas.OcuparAsync(janela.JanelaId, janela.Data, pedido.Id, token);
+            var instanteAnterior = pedido.AgendadoParaEm;
             pedido.AgendadoParaEm = HorarioBrasil.InstanteUtc(janela.Data, janela.HoraInicio);
             pedido.AlteradoEm = DateTime.UtcNow;
             // A vaga nova já está gravada na transação: o recálculo lê a data dela e, se o dia de produção
@@ -95,6 +96,10 @@ public sealed class TrocarJanelaPedidoUseCase(
                 Detalhes = $"Janela alterada para {faixa}.",
                 UsuarioId = cmd.UsuarioId, UsuarioNome = cmd.UsuarioNome, Origem = "console", OcorridoEm = DateTime.UtcNow
             });
+            // #3892: o lembrete do celular lê o Order; leve a data nova a ele, só se o horário do pedido mudou.
+            if (instanteAnterior != pedido.AgendadoParaEm)
+                foreach (var order in await pedidos.GetOrdersDoCelularAsync(pedido.EmpresaId, pedido.Id, pedido.MobileOrderId, token))
+                    order.AplicarAgendamentoDoConsole(pedido.AgendadoParaEm);
             await pedidos.UpdateAsync(pedido);
             await uow.CommitAsync();
             return new(true, new(janela.JanelaId, janela.Data, janela.Label, janela.HoraInicio, janela.HoraFim));
