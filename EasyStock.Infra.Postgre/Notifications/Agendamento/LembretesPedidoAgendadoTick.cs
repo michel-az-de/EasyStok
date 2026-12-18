@@ -28,13 +28,15 @@ namespace EasyStock.Infra.Postgre.Notifications.Agendamento;
 /// </summary>
 public sealed class LembretesPedidoAgendadoTick(
     IServiceProvider serviceProvider,
-    ILogger<LembretesPedidoAgendadoTick> logger)
+    ILogger<LembretesPedidoAgendadoTick> logger,
+    TimeProvider relogio)
 {
     private static readonly string[] StatusAtivos = ["aguardando", "preparando"];
 
     public async Task ExecutarAsync(CancellationToken ct)
     {
-        var agora = DateTime.UtcNow;
+        // #3885: relógio da DI; o teste fixa a hora e não depende da meia-noite.
+        var agora = relogio.GetUtcNow().UtcDateTime;
         var candidatos = await ListarCandidatosAsync(ct);
 
         foreach (var snap in candidatos)
@@ -105,13 +107,14 @@ public sealed class LembretesPedidoAgendadoTick(
         // #1507: sem limite superior, um pedido criado perto da entrega (ou o tick voltando de uma indisponibilidade)
         // disparava os 3 lembretes de uma vez, até para entrega já passada. Agora só o lembrete mais próximo da entrega
         // sai; os anteriores são carimbados sem disparar. Entrega passada: só carimba.
+        // #3885: entrega logo depois da meia-noite: o "no dia" que vence depois de o de 1 hora ou o de 10 min já ter saído só é carimbado.
         if (agora < snap.ScheduledDeliveryAt)
         {
             if (dezMinutosVencido)
                 await DispararAsync(snap, TipoEventoNotificacao.PedidoAgendadoEm10Minutos, "10min", notificador, ct);
             else if (umaHoraVencido)
                 await DispararAsync(snap, TipoEventoNotificacao.PedidoAgendadoEm1Hora, "1h", notificador, ct);
-            else
+            else if (snap.Notificado1hEm is null && snap.Notificado10minEm is null)
                 await DispararAsync(snap, TipoEventoNotificacao.PedidoAgendadoHoje, "Dia", notificador, ct);
         }
 
