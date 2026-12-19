@@ -73,8 +73,8 @@ public class AlterarAgendamentoPedidoUseCase(
             OcorridoEm = DateTime.UtcNow
         });
 
-        // #3892: o lembrete do celular lê o Order; leve a data nova a ele. Só se a data mudou: salvar sem mudar não atropela
-        // um reagendamento feito no celular.
+        // #3892: o lembrete do celular lê o Order; leve a data nova a ele. Só se a data mudou. O celular não reagenda pedido
+        // existente (#3895): o console é a única fonte da data, e o eco do aparelho com a data velha cai no alinhamento do vínculo.
         if (anterior != agendado)
             foreach (var order in await pedidoRepo.GetOrdersDoCelularAsync(pedido.EmpresaId, pedido.Id, pedido.MobileOrderId, ct))
                 order.AplicarAgendamentoDoConsole(agendado);

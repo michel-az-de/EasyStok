@@ -77,12 +77,129 @@ public class SyncReagendamentoConsoleE2ETests(MobileE2EFixture fixture)
         order.ScheduledDeliveryAt.Should().Be(daConsole, "a data do console continua depois do push velho");
     }
 
-    private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresaId, Guid lojaId, string deviceId, DateTime entrega)
+    [SkippableFact]
+    public async Task ReenvioDoAparelhoComDataVelha_NaoDesfazOReagendamentoDoConsole()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var cred = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        var http = fixture.CreateMobileClient(cred.ApiKey);
+        var antiga = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var daConsole = antiga.AddDays(1);
+        var (pedidoId, orderId) = await SemearAsync(empresaId, lojaId, cred.DeviceId, antiga);
+        var cursor = (await PullDesdeAsync(http, cred.DeviceId, 0)).Cursor;
+        await AlterarNoConsoleAsync(empresaId, pedidoId, daConsole);
+        var espelho = (await PullDesdeAsync(http, "outro-aparelho", cursor)).Mutations
+            .Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == orderId).Payload;
+        // #3895: o aparelho de origem leva o pull do console, mas o eco dele sobe com a data velha, com ts novo e outro status.
+        var eco = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(espelho.GetRawText(), Json)!;
+        eco["scheduledDeliveryAt"] = JsonSerializer.SerializeToElement(new DateTimeOffset(antiga).ToUnixTimeMilliseconds());
+        eco["status"] = JsonSerializer.SerializeToElement("preparando");
+        eco["updatedAt"] = JsonSerializer.SerializeToElement(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        var resp = await http.PostAsJsonAsync("/api/mobile/sync", new
+        {
+            deviceId = cred.DeviceId,
+            mutations = new[] { new { id = "mut_" + Guid.NewGuid(), deviceId = cred.DeviceId, type = "order.upsert", payload = eco, ts = DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds() } }
+        });
+
+        resp.StatusCode.Should().Be(System.Net.HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        using var scope = fixture.Factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+        using var semRls = db.UseRowLevelSecurityBypass();
+        var order = await db.Set<Order>().IgnoreQueryFilters().AsNoTracking().SingleAsync(o => o.Id == orderId);
+        order.Status.Should().Be("preparando", "o reenvio foi aplicado");
+        order.ScheduledDeliveryAt.Should().Be(daConsole, "a data velha do aparelho não volta");
+    }
+
+    [SkippableFact]
+    public async Task EcoSemVinculoComDataVelha_ConsoleReagendouSemOrder_OrderFicaNaDataDoConsoleEOPullDevolve()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var cred = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        var http = fixture.CreateMobileClient(cred.ApiKey);
+        var d1 = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var d2 = d1.AddDays(1);
+        Guid pedidoId;
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var semRls = db.UseRowLevelSecurityBypass();
+            var pedido = Pedido.Criar(empresaId, cliente: null, lojaId: lojaId, "console");
+            pedido.AgendadoParaEm = d1;
+            db.Add(pedido);
+            await db.SaveChangesAsync();
+            pedidoId = pedido.Id;
+        }
+        var orderId = pedidoId.ToString();
+        // O aparelho puxa o pedido em D1; o console reagenda para D2 quando ainda não existe Order.
+        await AlterarNoConsoleAsync(empresaId, pedidoId, d2);
+        var eco = new OrderDto(orderId, null, new ClientSnapshotDto("Maria", null),
+            [new OrderItemDto("p-1", "Massa", null, "un", 1, 80m)], null, 80m, "aguardando",
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            ScheduledDeliveryAt: new DateTimeOffset(d1).ToUnixTimeMilliseconds());
+
+        var resp = await http.PostAsJsonAsync("/api/mobile/sync", new
+        {
+            deviceId = cred.DeviceId,
+            mutations = new[] { new { id = "mut_" + Guid.NewGuid(), deviceId = cred.DeviceId, type = "order.upsert", payload = eco, ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() } }
+        });
+
+        resp.StatusCode.Should().Be(System.Net.HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        using (var scope = fixture.Factory!.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var semRls = db.UseRowLevelSecurityBypass();
+            var order = await db.Set<Order>().IgnoreQueryFilters().AsNoTracking().SingleAsync(o => o.Id == orderId);
+            order.ScheduledDeliveryAt.Should().Be(d2);
+            order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
+        }
+        var (_, depois) = await PullDesdeAsync(http, cred.DeviceId, 0);
+        depois.Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == orderId)
+            .Payload.GetProperty("scheduledDeliveryAt").GetInt64().Should().Be(new DateTimeOffset(d2).ToUnixTimeMilliseconds());
+    }
+
+    [SkippableFact]
+    public async Task ReenvioDoAparelhoComDataVelha_PedidoQueNasceuNoAparelho_ODispatcherMantemADataEODevolveAoMesmoAparelho()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var cred = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        var http = fixture.CreateMobileClient(cred.ApiKey);
+        var antiga = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var daConsole = antiga.AddDays(1);
+        // Origem "mobile": o vínculo não alinha, só o dispatcher protege a data do console.
+        var (pedidoId, orderId) = await SemearAsync(empresaId, lojaId, cred.DeviceId, antiga, origem: "mobile");
+        var cursor = (await PullDesdeAsync(http, cred.DeviceId, 0)).Cursor;
+        await AlterarNoConsoleAsync(empresaId, pedidoId, daConsole);
+        var espelho = (await PullDesdeAsync(http, "outro-aparelho", cursor)).Mutations
+            .Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == orderId).Payload;
+        var eco = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(espelho.GetRawText(), Json)!;
+        eco["scheduledDeliveryAt"] = JsonSerializer.SerializeToElement(new DateTimeOffset(antiga).ToUnixTimeMilliseconds());
+        eco["status"] = JsonSerializer.SerializeToElement("preparando");
+        eco["updatedAt"] = JsonSerializer.SerializeToElement(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        var resp = await http.PostAsJsonAsync("/api/mobile/sync", new
+        {
+            deviceId = cred.DeviceId,
+            mutations = new[] { new { id = "mut_" + Guid.NewGuid(), deviceId = cred.DeviceId, type = "order.upsert", payload = eco, ts = DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds() } }
+        });
+
+        resp.StatusCode.Should().Be(System.Net.HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+        // O mesmo aparelho que reenviou a data velha puxa a do console (o pull exclui só o que ele mesmo gravou).
+        var (_, depois) = await PullDesdeAsync(http, cred.DeviceId, cursor);
+        var volta = depois.Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == orderId).Payload;
+        volta.GetProperty("scheduledDeliveryAt").GetInt64().Should().Be(new DateTimeOffset(daConsole).ToUnixTimeMilliseconds());
+        volta.GetProperty("status").GetString().Should().Be("preparando");
+    }
+
+    private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresaId, Guid lojaId, string deviceId, DateTime entrega, string origem = "console")
     {
         using var scope = fixture.Factory!.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
         using var semRls = db.UseRowLevelSecurityBypass();
-        var pedido = Pedido.Criar(empresaId, cliente: null, lojaId: lojaId, "console");
+        var pedido = Pedido.Criar(empresaId, cliente: null, lojaId: lojaId, origem);
         pedido.AgendadoParaEm = entrega;
         var order = new Order
         {

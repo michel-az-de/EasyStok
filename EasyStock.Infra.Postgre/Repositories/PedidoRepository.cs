@@ -32,10 +32,15 @@ namespace EasyStock.Infra.Postgre.Repositories
             db.Pedidos.Where(p => p.EmpresaId == empresaId && p.Id == pedidoId)
                 .AnyAsync(p => p.Eventos.Any(e => e.Tipo == tipo), ct);
 
-        public async Task<IReadOnlyList<Domain.Entities.Mobile.Order>> GetOrdersDoCelularAsync(Guid empresaId, Guid pedidoId, string? mobileOrderId, CancellationToken ct = default) =>
-            await db.Set<Domain.Entities.Mobile.Order>()
-                .Where(o => o.EmpresaId == empresaId && (o.ErpPedidoId == pedidoId || (mobileOrderId != null && o.ErpPedidoId == null && o.Id == mobileOrderId)))
+        public async Task<IReadOnlyList<Domain.Entities.Mobile.Order>> GetOrdersDoCelularAsync(Guid empresaId, Guid pedidoId, string? mobileOrderId, CancellationToken ct = default)
+        {
+            // #3895: o eco do pedido do console ainda sem vínculo tem o id do Pedido (o pull o entrega assim).
+            var idDoEco = pedidoId.ToString();
+            return await db.Set<Domain.Entities.Mobile.Order>()
+                .Where(o => o.EmpresaId == empresaId && (o.ErpPedidoId == pedidoId
+                    || (o.ErpPedidoId == null && (o.Id == idDoEco || o.Id == mobileOrderId))))
                 .ToListAsync(ct);
+        }
 
         public Task<Pedido?> GetByIdAsync(Guid empresaId, Guid id) =>
             db.Pedidos.FirstOrDefaultAsync(p => p.EmpresaId == empresaId && p.Id == id);

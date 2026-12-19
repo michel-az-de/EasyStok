@@ -15,8 +15,8 @@ using NSubstitute;
 namespace EasyStock.Api.UnitTests.Mobile;
 
 /// <summary>
-/// #3886: o pedido que muda de data no sync do celular zera os carimbos dos lembretes, para a nova data receber os avisos.
-/// O eco da mesma data e o upsert sem data mantêm tudo.
+/// #3895: a data do pedido existente é do console; o reenvio do aparelho não a troca nem zera os carimbos dos lembretes (#3886).
+/// A criação grava a data do aparelho. O reagendar do domínio (#3886/#3892) segue coberto abaixo.
 /// </summary>
 public sealed class ReagendamentoPedidoMobileTests : IDisposable
 {
@@ -92,18 +92,29 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
         _db.Set<Order>().IgnoreQueryFilters().Single(o => o.Id == id);
 
     [Fact]
-    public async Task SyncComDataNova_TrocaADataEZeraOsCarimbos()
+    public async Task SyncComDataNova_MantemADataDoServidorEOsCarimbos()
     {
+        // #3895: o aparelho não reagenda pedido existente; a data do reenvio é a velha ou eco, e o console é a fonte.
         await SemearComCarimbosAsync("o-novo");
-        var nova = EntregaAntiga.AddDays(1).AddMinutes(30);
+        var doAparelho = EntregaAntiga.AddDays(1).AddMinutes(30);
 
-        await AplicarAsync(Pedido("o-novo", Ms(nova)));
+        await AplicarAsync(Pedido("o-novo", Ms(doAparelho)));
 
         var gravado = Gravado("o-novo");
-        gravado.ScheduledDeliveryAt.Should().Be(nova);
-        gravado.AgendamentoNotificadoDiaEm.Should().BeNull();
-        gravado.AgendamentoNotificado1hEm.Should().BeNull();
-        gravado.AgendamentoNotificado10minEm.Should().BeNull();
+        gravado.ScheduledDeliveryAt.Should().Be(EntregaAntiga);
+        gravado.AgendamentoNotificadoDiaEm.Should().Be(Carimbo);
+        gravado.AgendamentoNotificado1hEm.Should().Be(Carimbo);
+        gravado.AgendamentoNotificado10minEm.Should().Be(Carimbo);
+        // A data do aparelho diverge da do console: o autor passa a ser o console, para o pull devolver a data ao próprio aparelho.
+        gravado.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
+    }
+
+    [Fact]
+    public async Task CriacaoComData_GravaADataDoAparelho()
+    {
+        await AplicarAsync(Pedido("o-criado", Ms(EntregaAntiga)));
+
+        Gravado("o-criado").ScheduledDeliveryAt.Should().Be(EntregaAntiga);
     }
 
     [Fact]
@@ -118,6 +129,7 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
         gravado.AgendamentoNotificadoDiaEm.Should().Be(Carimbo);
         gravado.AgendamentoNotificado1hEm.Should().Be(Carimbo);
         gravado.AgendamentoNotificado10minEm.Should().Be(Carimbo);
+        gravado.LastDeviceId.Should().Be("dev-1", "a data é a mesma: o autor é o aparelho");
     }
 
     [Fact]
