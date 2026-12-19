@@ -38,7 +38,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             var idDoEco = pedidoId.ToString();
             return await db.Set<Domain.Entities.Mobile.Order>()
                 .Where(o => o.EmpresaId == empresaId && (o.ErpPedidoId == pedidoId
-                    || (o.ErpPedidoId == null && (o.Id == idDoEco || (mobileOrderId != null && o.Id == mobileOrderId)))))
+                    || (o.ErpPedidoId == null && (o.Id == idDoEco || o.Id == mobileOrderId))))
                 .ToListAsync(ct);
         }
 

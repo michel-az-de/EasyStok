@@ -575,7 +575,6 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
 
     private sealed record Semente(Guid EmpresaId, Guid ProdutoId, Guid PedidoId, Guid ItemId);
 
-    /// <summary>O pedido do ERP volta do aparelho com o mesmo id e o status novo; depois roda o vínculo, como no sync.</summary>
     private static readonly DateTime D1 = new(2026, 12, 20, 15, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime D2 = new DateTime(2026, 12, 21, 18, 30, 0, 123, DateTimeKind.Utc).AddTicks(4567);
     private static readonly DateTime Carimbo = new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -621,7 +620,6 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
         order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole, "o pull devolve a data ao aparelho de origem");
-        order.ServerUpdatedAt.Should().BeAfter(Carimbo);
     }
 
     [SkippableFact]
@@ -720,6 +718,88 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
     }
 
     [SkippableFact]
+    public async Task AlinharAgenda_GravaServerUpdatedAtNovo_ParaOPullDevolverADataComCursorAnterior()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await AgendarPedidoAsync(s, D2);
+        await using var provider = BuildProductionProvider();
+        await EcoarDoAparelho(provider, s, "aguardando", ajuste: o => o.ScheduledDeliveryAt = D2);
+        // O eco ficou em D1 com o carimbo de 01/12 (o cursor do aparelho já passou dele); o alinhamento tem de carimbar de novo.
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            await db.Set<Order>().IgnoreQueryFilters().Where(o => o.Id == s.PedidoId.ToString())
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.ScheduledDeliveryAt, D1).SetProperty(o => o.ServerUpdatedAt, Carimbo));
+        }
+        var antes = DateTime.UtcNow;
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            await OrderLinker.AlinharAgendaAsync(db, s.PedidoId.ToString(), s.PedidoId, s.EmpresaId);
+        }
+
+        var order = await OrderDoEcoAsync(s);
+        order.ScheduledDeliveryAt.Should().BeCloseTo(D2, TimeSpan.FromMilliseconds(1));
+        order.ServerUpdatedAt.Should().BeOnOrAfter(antes);
+    }
+
+    [SkippableFact]
+    public async Task AlinharAgenda_ConsoleGravaPedidoEOrderEntreAsLeituras_NaoDesfazADataNova()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await AgendarPedidoAsync(s, D2);
+        await using var provider = BuildProductionProvider();
+        await EcoarDoAparelho(provider, s, "aguardando", ajuste: o => o.ScheduledDeliveryAt = D2);
+        var d3 = D1.AddDays(9);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            await db.Set<Order>().IgnoreQueryFilters().Where(o => o.Id == s.PedidoId.ToString())
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.ScheduledDeliveryAt, D1));
+        }
+        // O console grava Pedido e Order em D3 (num commit só) logo depois da primeira leitura do alinhamento.
+        var console = new GravaNaPrimeiraLeitura(async () =>
+        {
+            await using var db = fixture.CreateDbContext();
+            db.SetMobileTenantContext(s.EmpresaId);
+            await db.Pedidos.IgnoreQueryFilters().Where(p => p.Id == s.PedidoId).ExecuteUpdateAsync(u => u.SetProperty(p => p.AgendadoParaEm, d3));
+            await db.Set<Order>().IgnoreQueryFilters().Where(o => o.Id == s.PedidoId.ToString())
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.ScheduledDeliveryAt, d3));
+        });
+        await using (var db = new EasyStockDbContext(new DbContextOptionsBuilder<EasyStockDbContext>()
+                   .UseNpgsql(fixture.ConnectionString).AddInterceptors(console).Options))
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            await OrderLinker.AlinharAgendaAsync(db, s.PedidoId.ToString(), s.PedidoId, s.EmpresaId);
+        }
+
+        console.Disparou.Should().BeTrue();
+        (await OrderDoEcoAsync(s)).ScheduledDeliveryAt.Should().Be(d3, "a leitura velha do Pedido não pisa o que o console acabou de gravar");
+    }
+
+    private sealed class GravaNaPrimeiraLeitura(Func<Task> acao) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public bool Disparou { get; private set; }
+
+        public override async ValueTask<System.Data.Common.DbDataReader> ReaderExecutedAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData, System.Data.Common.DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!Disparou && command.CommandText.TrimStart().StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+            {
+                Disparou = true;
+                await acao();
+            }
+            return result;
+        }
+    }
+
+    [SkippableFact]
     public async Task OrdersDoCelular_IncluiOEcoAindaSemVinculoComOIdDoPedido()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
@@ -740,6 +820,7 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         orders.Should().ContainSingle().Which.Id.Should().Be(id);
     }
 
+    /// <summary>O pedido do ERP volta do aparelho com o mesmo id e o status novo; depois roda o vínculo, como no sync.</summary>
     private async Task EcoarDoAparelho(ServiceProvider provider, Semente s, string status, int qtyNoEspelho = 2, decimal totalNoEspelho = 60m,
         Action<Order>? ajuste = null)
     {

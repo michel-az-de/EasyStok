@@ -62,7 +62,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
 
         /// <summary>
         /// #3892: os pedidos do celular (<c>Order</c>) ligados ao pedido, rastreados: pelo <c>ErpPedidoId</c> ou pelo
-        /// <paramref name="mobileOrderId"/> do pedido. Só da empresa.
+        /// <paramref name="mobileOrderId"/> do pedido, ou o eco ainda sem vínculo, cujo id é o do próprio pedido (#3895). Só da empresa.
         /// </summary>
         Task<IReadOnlyList<Domain.Entities.Mobile.Order>> GetOrdersDoCelularAsync(Guid empresaId, Guid pedidoId, string? mobileOrderId, CancellationToken ct = default);
 

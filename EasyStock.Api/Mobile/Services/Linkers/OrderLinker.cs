@@ -416,17 +416,24 @@ public sealed class OrderLinker(
     /// console faria (#3892). Lê o Pedido depois do save do vínculo e escreve com compare-and-set sobre a data do Order lida
     /// agora: um reagendamento concorrente do console (que já grava o Order) não é pisado, e o próximo vínculo realinha.
     /// </summary>
-    private async Task AlinharAgendaComOConsoleAsync(Guid pedidoId, Order mobileO, Guid empresaId)
+    private Task AlinharAgendaComOConsoleAsync(Guid pedidoId, Order mobileO, Guid empresaId) =>
+        AlinharAgendaAsync(db, mobileO.Id, pedidoId, empresaId);
+
+    /// <summary>
+    /// Lê o Order ANTES do Pedido: o console grava os dois num commit só, então um commit entre as leituras deixa o Order lido
+    /// velho e a CAS (que compara com ele) recusa; na ordem inversa a CAS passaria e gravaria a data velha do Pedido.
+    /// </summary>
+    public static async Task AlinharAgendaAsync(EasyStockDbContext db, string orderId, Guid pedidoId, Guid empresaId)
     {
+        var agendaDoOrder = await db.Set<Order>().IgnoreQueryFilters().AsNoTracking()
+            .Where(o => o.Id == orderId && o.EmpresaId == empresaId)
+            .Select(o => new { o.ScheduledDeliveryAt }).FirstOrDefaultAsync();
+        if (agendaDoOrder is null) return;
         var agendaDoPedido = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.Id == pedidoId && p.EmpresaId == empresaId)
             .Select(p => new { p.AgendadoParaEm }).FirstOrDefaultAsync();
         if (agendaDoPedido is null) return;
-        var agendaDoOrder = await db.Set<Order>().IgnoreQueryFilters().AsNoTracking()
-            .Where(o => o.Id == mobileO.Id && o.EmpresaId == empresaId)
-            .Select(o => new { o.ScheduledDeliveryAt }).FirstOrDefaultAsync();
-        if (agendaDoOrder is null) return;
-        await AplicarAgendaDoConsoleAsync(db, mobileO.Id, empresaId, agendaDoOrder.ScheduledDeliveryAt, agendaDoPedido.AgendadoParaEm);
+        await AplicarAgendaDoConsoleAsync(db, orderId, empresaId, agendaDoOrder.ScheduledDeliveryAt, agendaDoPedido.AgendadoParaEm);
     }
 
     /// <summary>

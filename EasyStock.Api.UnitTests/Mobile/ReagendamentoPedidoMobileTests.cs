@@ -105,6 +105,8 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
         gravado.AgendamentoNotificadoDiaEm.Should().Be(Carimbo);
         gravado.AgendamentoNotificado1hEm.Should().Be(Carimbo);
         gravado.AgendamentoNotificado10minEm.Should().Be(Carimbo);
+        // A data do aparelho diverge da do console: o autor passa a ser o console, para o pull devolver a data ao próprio aparelho.
+        gravado.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
     }
 
     [Fact]
@@ -127,6 +129,7 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
         gravado.AgendamentoNotificadoDiaEm.Should().Be(Carimbo);
         gravado.AgendamentoNotificado1hEm.Should().Be(Carimbo);
         gravado.AgendamentoNotificado10minEm.Should().Be(Carimbo);
+        gravado.LastDeviceId.Should().Be("dev-1", "a data é a mesma: o autor é o aparelho");
     }
 
     [Fact]

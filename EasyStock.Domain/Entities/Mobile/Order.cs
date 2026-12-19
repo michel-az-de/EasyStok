@@ -91,7 +91,7 @@ public class Order
     [Column("scheduled_delivery_at")]
     public DateTime? ScheduledDeliveryAt { get; set; }
 
-    /// <summary>#3886: troca a data da entrega e zera os carimbos dos lembretes; a mesma data (eco do sync) não faz nada.</summary>
+    /// <summary>#3886: troca a data da entrega e zera os carimbos dos lembretes; a mesma data não faz nada. Quem chama é o console (#3892, #3895); o sync do aparelho não reagenda pedido existente.</summary>
     public void Reagendar(DateTime entrega)
     {
         if (ScheduledDeliveryAt == entrega) return;
