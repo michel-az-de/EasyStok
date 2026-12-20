@@ -1,3 +1,4 @@
+using EasyStock.Domain.Entities.Mobile;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -60,6 +61,7 @@ public sealed class AuditTimestampsInterceptor : SaveChangesInterceptor
                     PreserveOriginal(entry, "CriadoEm");
                     SetAlways(entry, "AlteradoEm", now);
                     SetAlways(entry, "ServerUpdatedAt", now);
+                    ZerarCarimbosDoReagendamento(entry);
                     break;
 
                 case EntityState.Deleted:
@@ -73,6 +75,23 @@ public sealed class AuditTimestampsInterceptor : SaveChangesInterceptor
                     }
                     break;
             }
+        }
+    }
+
+    // #3894: data do pedido mudou: os 3 carimbos dos lembretes entram no UPDATE mesmo que o Order.Reagendar tenha posto null onde
+    // já estava null. Sem isso, o carimbo que o tick gravou depois da leitura sobreviveria à data nova.
+    private static void ZerarCarimbosDoReagendamento(EntityEntry entry)
+    {
+        if (entry.Entity is not Order || !entry.Property(nameof(Order.ScheduledDeliveryAt)).IsModified) return;
+        foreach (var nome in new[]
+                 {
+                     nameof(Order.AgendamentoNotificadoDiaEm), nameof(Order.AgendamentoNotificado1hEm),
+                     nameof(Order.AgendamentoNotificado10minEm)
+                 })
+        {
+            var carimbo = entry.Property(nome);
+            carimbo.CurrentValue = null;
+            carimbo.IsModified = true;
         }
     }
 
