@@ -119,6 +119,9 @@ public sealed class LembretesPedidoAgendadoTick(
         }
 
         // Carimbo depois de o evento ter sido gravado (N1), num UPDATE só para todos os vencidos.
+        // O filtro pela data lida é a guarda do reagendamento: se o pedido mudou de data desde a leitura, nenhuma linha casa
+        // e o carimbo da data velha não vale para a nova (#3886). O reagendamento que perde a corrida por milissegundos
+        // zera os carimbos no SaveChanges (AuditTimestampsInterceptor, #3894).
         await db.Set<Order>()
             .Where(o => o.Id == snap.OrderId && o.ScheduledDeliveryAt == snap.ScheduledDeliveryAt)
             .ExecuteUpdateAsync(s => s

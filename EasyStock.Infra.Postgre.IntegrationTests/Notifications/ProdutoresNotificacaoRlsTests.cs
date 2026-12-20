@@ -180,7 +180,7 @@ public class ProdutoresNotificacaoRlsTests(PostgreSqlDatabaseFixture fixture) : 
         var pedido = await SemearPedidoAgendadoAsync(empresa, new DateTime(2026, 3, 10, 15, 30, 0, DateTimeKind.Utc));
         var notificador = Substitute.For<INotificadorService>();
         notificador.PublicarEventoAsync(
-                Arg.Any<TipoEventoNotificacao>(), Arg.Any<Guid>(), Arg.Any<Guid?>(), Arg.Any<string>(),
+                Arg.Any<TipoEventoNotificacao>(), Arg.Is<Guid>(empresa), Arg.Any<Guid?>(), Arg.Any<string>(),
                 Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>(), Arg.Any<Guid?>())
             .Returns(_ => ReagendarAsync(pedido, new DateTime(2026, 3, 12, 15, 30, 0, DateTimeKind.Utc)));
         var relogio = new RelogioManual(new DateTimeOffset(2026, 3, 10, 15, 0, 0, TimeSpan.Zero));
@@ -193,12 +193,83 @@ public class ProdutoresNotificacaoRlsTests(PostgreSqlDatabaseFixture fixture) : 
 
         await tick.ExecutarAsync(CancellationToken.None);
 
-        await notificador.ReceivedWithAnyArgs(1).PublicarEventoAsync(default, default, default, default!);
+        // Só as publicações da própria empresa: outras empresas do banco compartilhado não entram na conta.
+        await notificador.Received(1).PublicarEventoAsync(
+            Arg.Any<TipoEventoNotificacao>(), Arg.Is<Guid>(empresa), Arg.Any<Guid?>(), Arg.Any<string>(),
+            Arg.Any<IDictionary<string, object?>?>(), Arg.Any<CancellationToken>(), Arg.Any<Guid?>());
         var gravado = await LerPedidoAsync(pedido);
         gravado.ScheduledDeliveryAt.Should().Be(new DateTime(2026, 3, 12, 15, 30, 0, DateTimeKind.Utc));
         gravado.AgendamentoNotificadoDiaEm.Should().BeNull();
         gravado.AgendamentoNotificado1hEm.Should().BeNull();
         gravado.AgendamentoNotificado10minEm.Should().BeNull();
+    }
+
+    [SkippableFact]
+    public async Task Reagendar_com_carimbo_gravado_pelo_tick_depois_da_leitura_zera_o_carimbo()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+
+        // #3894: quem reagenda leu o pedido sem carimbo; o tick grava o carimbo antes do salvamento. O Reagendar põe null onde
+        // já estava null e o EF não escreveria a coluna: o carimbo da data velha sobreviveria à data nova.
+        var empresa = await _s.SemearEmpresaAsync();
+        var pedido = await SemearPedidoAgendadoAsync(empresa, new DateTime(2026, 3, 10, 15, 30, 0, DateTimeKind.Utc));
+        await using (var lido = fixture.CreateDbContext())
+        {
+            var order = await lido.Set<Order>().IgnoreQueryFilters().SingleAsync(o => o.Id == pedido);
+            await CarimbarTudoAsync(pedido, new DateTime(2026, 3, 10, 15, 0, 0, DateTimeKind.Utc));
+
+            order.Reagendar(new DateTime(2026, 3, 12, 15, 30, 0, DateTimeKind.Utc));
+            await lido.SaveChangesAsync();
+        }
+
+        var gravado = await LerPedidoAsync(pedido);
+        gravado.AgendamentoNotificadoDiaEm.Should().BeNull();
+        gravado.AgendamentoNotificado1hEm.Should().BeNull();
+        gravado.AgendamentoNotificado10minEm.Should().BeNull();
+    }
+
+    [SkippableFact]
+    public async Task Reagendar_no_mesmo_dia_manda_o_e_hoje_de_novo_com_a_hora_nova()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+
+        // #3894: o dia da entrega não muda, só a hora; os carimbos zerados fazem o "é hoje" sair outra vez.
+        var empresa = await _s.SemearEmpresaAsync();
+        var carimbo = new DateTime(2026, 3, 10, 12, 0, 0, DateTimeKind.Utc);
+        var pedido = await SemearPedidoAgendadoAsync(empresa, new DateTime(2026, 3, 10, 20, 0, 0, DateTimeKind.Utc));
+        await CarimbarTudoAsync(pedido, carimbo);
+        await ReagendarAsync(pedido, new DateTime(2026, 3, 10, 22, 0, 0, DateTimeKind.Utc));
+
+        await TickEmAsync(new DateTimeOffset(2026, 3, 10, 12, 30, 0, TimeSpan.Zero));
+
+        var eventos = await _s.LerEventosDaEmpresaAsync(empresa);
+        eventos.Select(e => e.Tipo).Should().BeEquivalentTo([TipoEventoNotificacao.PedidoAgendadoHoje]);
+        eventos.Single().PayloadJson.Should().Contain("2026-03-10T22:00:00", "o aviso leva a hora nova");
+    }
+
+    [SkippableFact]
+    public async Task Reagendar_para_a_data_de_hoje_manda_o_aviso_do_dia_da_nova_data()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+
+        // #3894: o pedido era de outro dia, com os avisos já carimbados; passa para hoje e o aviso do dia sai.
+        var empresa = await _s.SemearEmpresaAsync();
+        var pedido = await SemearPedidoAgendadoAsync(empresa, new DateTime(2026, 3, 12, 20, 0, 0, DateTimeKind.Utc));
+        await CarimbarTudoAsync(pedido, new DateTime(2026, 3, 9, 12, 0, 0, DateTimeKind.Utc));
+        await ReagendarAsync(pedido, new DateTime(2026, 3, 11, 20, 0, 0, DateTimeKind.Utc));
+
+        await TickEmAsync(new DateTimeOffset(2026, 3, 11, 12, 0, 0, TimeSpan.Zero));
+
+        var eventos = await _s.LerEventosDaEmpresaAsync(empresa);
+        eventos.Select(e => e.Tipo).Should().BeEquivalentTo([TipoEventoNotificacao.PedidoAgendadoHoje]);
+        eventos.Single().PayloadJson.Should().Contain("2026-03-11T20:00:00");
+    }
+
+    private async Task TickEmAsync(DateTimeOffset agora)
+    {
+        await using var provider = _s.ConstruirProviderDoWorker(papelRls: true);
+        var tick = new LembretesPedidoAgendadoTick(provider, NullLogger<LembretesPedidoAgendadoTick>.Instance, new RelogioManual(agora));
+        await tick.ExecutarAsync(CancellationToken.None);
     }
 
     private async Task CarimbarTudoAsync(string id, DateTime quando)
