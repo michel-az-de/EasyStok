@@ -1,3 +1,5 @@
+using EasyStock.Infra.Postgre.Data.Interceptors;
+using EasyStock.Infra.Postgre.Data;
 using EasyStock.Api.BackgroundServices;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Domain.Entities;
@@ -213,7 +215,8 @@ public class ProdutoresNotificacaoRlsTests(PostgreSqlDatabaseFixture fixture) : 
         // já estava null e o EF não escreveria a coluna: o carimbo da data velha sobreviveria à data nova.
         var empresa = await _s.SemearEmpresaAsync();
         var pedido = await SemearPedidoAgendadoAsync(empresa, new DateTime(2026, 3, 10, 15, 30, 0, DateTimeKind.Utc));
-        await using (var lido = fixture.CreateDbContext())
+        await using (var lido = new EasyStockDbContext(new DbContextOptionsBuilder<EasyStockDbContext>()
+                   .UseNpgsql(fixture.ConnectionString).AddInterceptors(new AuditTimestampsInterceptor()).Options))
         {
             var order = await lido.Set<Order>().IgnoreQueryFilters().SingleAsync(o => o.Id == pedido);
             await CarimbarTudoAsync(pedido, new DateTime(2026, 3, 10, 15, 0, 0, DateTimeKind.Utc));
