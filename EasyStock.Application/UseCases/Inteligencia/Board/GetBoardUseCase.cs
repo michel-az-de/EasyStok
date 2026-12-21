@@ -16,12 +16,9 @@ public class GetBoardUseCase(
         var ate = DateTime.UtcNow;
         var de = ate.AddDays(-cmd.Periodo);
 
-        var taxaDiariaTask = movimentacaoRepository.GetTaxaSaidaDiariaAsync(cmd.EmpresaId, null, de, ate);
-        var resumoEstoqueTask = itemEstoqueRepository.GetResumoEstoqueAsync(cmd.EmpresaId);
-        await Task.WhenAll(taxaDiariaTask, resumoEstoqueTask).ConfigureAwait(false);
-
-        var taxaDiaria = await taxaDiariaTask;
-        var resumoEstoque = await resumoEstoqueTask;
+        // Uma por vez: os dois repositórios usam o mesmo DbContext, que recusa consultas simultâneas (#3916).
+        var taxaDiaria = await movimentacaoRepository.GetTaxaSaidaDiariaAsync(cmd.EmpresaId, null, de, ate).ConfigureAwait(false);
+        var resumoEstoque = await itemEstoqueRepository.GetResumoEstoqueAsync(cmd.EmpresaId).ConfigureAwait(false);
 
         stopwatch.Stop();
 

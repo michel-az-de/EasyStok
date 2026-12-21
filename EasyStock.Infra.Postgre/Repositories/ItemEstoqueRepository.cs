@@ -70,13 +70,15 @@ namespace EasyStock.Infra.Postgre.Repositories
             var cutoff = DateTime.UtcNow.AddDays(dias);
             var query = dbContext.ItensEstoque
                 .AsNoTracking()
-                .Where(i => i.EmpresaId == empresaId && i.ValidadeEm != null && (DateTime?)i.ValidadeEm <= cutoff);
+                .Where(i => i.EmpresaId == empresaId && (decimal)i.QuantidadeAtual > 0
+                    && i.ValidadeEm != null && (DateTime?)i.ValidadeEm <= cutoff);
 
             if (lojaId.HasValue)
                 query = query.Where(EstoqueDaLoja.Pertence(lojaId));
 
             var totalCount = await query.CountAsync();
             var items = await query
+                .Include(i => i.Produto)
                 .OrderBy(i => (DateTime?)i.ValidadeEm)
                 .ThenBy(i => i.Id)
                 .Skip((page - 1) * pageSize)
@@ -91,15 +93,16 @@ namespace EasyStock.Infra.Postgre.Repositories
             var cutoff = DateTime.UtcNow.AddDays(-diasSemMovimento);
             var query = dbContext.ItensEstoque
                 .AsNoTracking()
-                .Where(i => i.EmpresaId == empresaId &&
-                    (i.UltimaMovimentacaoEm == null || i.UltimaMovimentacaoEm < cutoff));
+                .Where(i => i.EmpresaId == empresaId && (decimal)i.QuantidadeAtual > 0
+                    && (i.UltimaMovimentacaoEm ?? i.EntradaEm) < cutoff);
 
             if (lojaId.HasValue)
                 query = query.Where(EstoqueDaLoja.Pertence(lojaId));
 
             var totalCount = await query.CountAsync();
             var items = await query
-                .OrderByDescending(i => i.UltimaMovimentacaoEm ?? DateTime.MinValue)
+                .Include(i => i.Produto)
+                .OrderBy(i => i.UltimaMovimentacaoEm ?? i.EntradaEm)
                 .ThenBy(i => i.Id)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)

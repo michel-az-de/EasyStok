@@ -28,19 +28,16 @@ public class ObterProximoVencimentoUseCase(
 
         stopwatch.Stop();
 
-        var resultados = items.Select(item =>
-        {
-            dynamic dinamico = item;
-            var diasAteVencimento = (int)Math.Ceiling(((DateTime)dinamico.DataVencimento - DateTime.UtcNow).TotalDays);
-            return new ProximoVencimentoResult(
-                (Guid)dinamico.Id,
-                (Guid)dinamico.ProdutoId,
-                (string?)dinamico.Produto?.Nome ?? (string?)dinamico.CodigoInterno,
-                (string?)dinamico.CodigoInterno,
-                (decimal)dinamico.QuantidadeAtual,
-                (DateTime)dinamico.DataVencimento,
-                diasAteVencimento);
-        });
+        var hoje = HorarioBrasil.Hoje();
+        var resultados = items.Select(item => new ProximoVencimentoResult(
+            item.Id,
+            item.ProdutoId,
+            item.Produto?.Nome ?? item.CodigoInterno,
+            item.CodigoInterno,
+            item.QuantidadeAtual.Value,
+            item.ValidadeEm!.DataValidade,
+            item.ValidadeEm.DiasAteVencimento(hoje),
+            item.CustoUnitario.Valor)).ToList();
 
         logger.LogInformation(
             "Próximo vencimento obtido em {Ms}ms para empresa {EmpresaId} | "

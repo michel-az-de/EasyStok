@@ -26,15 +26,14 @@ public class QuantidadeFracionadaNasViewsTests
     public async Task Inteligencia_mostra_a_quantidade_em_todas_as_tabelas(string saldo, string esperado)
     {
         var quantidade = decimal.Parse(saldo, System.Globalization.CultureInfo.InvariantCulture);
-        var item = new ItemEstoqueInteligenciaApi { CodigoInterno = "QUEIJO", QuantidadeAtual = new() { Value = quantidade }, QuantidadeMinima = 6 };
 
         var html = await RenderizarAsync("/Views/Inteligencia/Index.cshtml", new InteligenciaViewModel
         {
             ProjecaoRuptura = [new() { NomeProduto = "QUEIJO", QuantidadeAtual = quantidade, TaxaSaidaDiaria = 0.1m }],
-            EstoqueBaixo = [item],
-            ProximoVencimento = [item],
-            ItensParados = [item],
-            SugestoesReposicao = [item],
+            EstoqueBaixo = [new() { NomeProduto = "QUEIJO", QuantidadeAtual = quantidade, LimiteMinimo = 6 }],
+            ProximoVencimento = [new() { NomeProduto = "QUEIJO", QuantidadeAtual = quantidade }],
+            ItensParados = [new() { NomeProduto = "QUEIJO", QuantidadeAtual = quantidade }],
+            SugestoesReposicao = [new() { NomeProduto = "QUEIJO", QuantidadeAtual = quantidade }],
         });
 
         var linhas = Regex.Matches(html, @"<tr[^>]*>(?:(?!</tr>).)*QUEIJO(?:(?!</tr>).)*</tr>", RegexOptions.Singleline)
@@ -47,7 +46,7 @@ public class QuantidadeFracionadaNasViewsTests
     [Fact]
     public async Task Inteligencia_calcula_o_deficit_sem_truncar_o_saldo()
     {
-        var item = new ItemEstoqueInteligenciaApi { CodigoInterno = "QUEIJO", QuantidadeAtual = new() { Value = 0.4m }, QuantidadeMinima = 1 };
+        var item = new EstoqueBaixoApi { NomeProduto = "QUEIJO", QuantidadeAtual = 0.4m, LimiteMinimo = 1 };
 
         var html = await RenderizarAsync("/Views/Inteligencia/Index.cshtml", new InteligenciaViewModel { EstoqueBaixo = [item] });
 
@@ -67,7 +66,7 @@ public class QuantidadeFracionadaNasViewsTests
         Regex.Match(html, @"<span class=""text-lg font-extrabold [^""]*"">\s*([^<]*?)\s*</span>").Groups[1].Value.Should().Be(esperado);
     }
 
-    private static async Task<string> RenderizarAsync(string caminho, object model)
+    internal static async Task<string> RenderizarAsync(string caminho, object model)
     {
         await using var factory = new WebApplicationFactory<WebTestEntryPoint>();
         using var scope = factory.Services.CreateScope();
