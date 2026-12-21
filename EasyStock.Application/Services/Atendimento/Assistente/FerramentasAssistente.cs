@@ -20,7 +20,7 @@ public static class FerramentasAssistente
 
     public static IReadOnlyList<FerramentaLlm> Definicoes { get; } =
     [
-        new(VerificarEntrega, "Diz se o endereço está na área de entrega e quanto custa o frete (fixo dentro do raio, cotado fora).",
+        new(VerificarEntrega, "Diz se o endereço está na área de entrega e quanto custa o frete. O texto do endereço precisa trazer o CEP (8 dígitos) e o número; sem CEP, peça ao cliente antes.",
             """{"type":"object","properties":{"endereco":{"type":"string"}},"required":["endereco"]}"""),
         new(ConsultarDisponibilidade, "Diz se há estoque ou produção de um item do cardápio para a data pedida. Use antes de afirmar que tem.",
             """{"type":"object","properties":{"item_id":{"type":"string"},"quantidade":{"type":"number"},"data":{"type":"string","description":"AAAA-MM-DD ou AAAA-MM-DDTHH:MM."}},"required":["item_id"]}"""),

@@ -57,6 +57,8 @@ public static partial class ServiceCollectionExtensions
         services.AddOptions<PrecosModelosAgenteOptions>()
             .Configure<IConfiguration>((opcoes, configuracao) => opcoes.Ler(configuracao));
         services.AddScoped<IEscaladorConversa, EscalarConversaUseCase>(); // S07: Assumir + nota + Push + SSE
+        services.AddScoped<EasyStock.Application.Services.Atendimento.Assistente.IConsultasAssistente, EasyStock.Application.Services.Atendimento.Assistente.ConsultasAssistente>(); // #3900
+        services.AddScoped<EasyStock.Application.Services.Atendimento.Assistente.FabricaFerramentasAssistenteSombra>(); // #3900: modo sombra
 
         // S31: interesse em item (use cases em UseCases.Campanhas, fora da convenção do atendimento).
         services.AddScoped<EasyStock.Application.UseCases.Campanhas.Interesse.RegistrarInteresseItemUseCase>();
