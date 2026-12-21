@@ -4,6 +4,7 @@ using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using NSubstitute;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Atendimento;
 
@@ -103,6 +104,24 @@ public sealed class EstadoAssistenteConversaRepositoryIntegrationTests(PostgreSq
         var intacto = await new EstadoAssistenteConversaRepository(db).ObterAsync(empresaA, conversaA);
         intacto.Should().NotBeNull();
         intacto!.Desligada.Should().BeFalse();
+    }
+
+    [SkippableFact]
+    public async Task Sem_RLS_e_sem_filtro_global_o_EmpresaId_explicito_ainda_barra_a_outra_loja()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var (empresaA, conversaA) = await SemearAsync();
+        var empresaB = Guid.NewGuid();
+        // Pior caso do Worker: SuperAdmin desliga o filtro global e o superusuário do banco ignora a RLS.
+        var worker = NSubstitute.Substitute.For<EasyStock.Application.Ports.Output.ICurrentUserAccessor>();
+        worker.IsAuthenticated.Returns(true);
+        worker.Nivel.Returns(EasyStock.Domain.Enums.NivelAcesso.SuperAdmin);
+        await using var db = new EasyStockDbContext(
+            new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql(fixture.ConnectionString).Options, worker);
+        var repo = new EstadoAssistenteConversaRepository(db);
+
+        (await repo.ObterAsync(empresaA, conversaA)).Should().NotBeNull("o controle prova que a linha está visível nesta conexão");
+        (await repo.ObterAsync(empresaB, conversaA)).Should().BeNull();
     }
 
     [SkippableFact]
