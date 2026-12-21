@@ -1,3 +1,4 @@
+using EasyStock.Web.Helpers;
 using EasyStock.Web.Models.ViewModels.Analytics;
 using EasyStock.Web.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -83,7 +84,7 @@ public class AnalyticsController(AnalyticsService svc, SessionService session) :
                     return new AlertaItem(
                         "validade",
                         nome,
-                        $"Vence em {minDias} dia(s) — {totalQtd} un. em risco{lotesStr}",
+                        $"Vence em {minDias} dia(s) — {totalQtd.AsQuantity("")} un. em risco{lotesStr}",
                         g.Key
                     );
                 })
