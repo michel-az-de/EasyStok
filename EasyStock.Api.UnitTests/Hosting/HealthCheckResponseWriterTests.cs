@@ -12,7 +12,7 @@ namespace EasyStock.Api.UnitTests.Hosting;
 /// <summary>#2401: /health* é público; descrição e mensagem de exceção (host, string de conexão) só em Development.</summary>
 public class HealthCheckResponseWriterTests
 {
-    private static async Task<JsonElement> EscreverAsync(string ambiente, Func<HttpContext, HealthReport, Task>? writer = null)
+    private static async Task<JsonElement> EscreverAsync(string ambiente, Func<HttpContext, HealthReport, Task>? writer = null, HealthReportEntry? entry = null)
     {
         var env = Substitute.For<IHostEnvironment>();
         env.EnvironmentName.Returns(ambiente);
@@ -20,7 +20,7 @@ public class HealthCheckResponseWriterTests
         context.Response.Body = new MemoryStream();
         var report = new HealthReport(new Dictionary<string, HealthReportEntry>
         {
-            ["db"] = new(HealthStatus.Unhealthy, "Host=10.0.0.5;Password=segredo", TimeSpan.FromMilliseconds(5),
+            ["db"] = entry ?? new(HealthStatus.Unhealthy, "Host=10.0.0.5;Password=segredo", TimeSpan.FromMilliseconds(5),
                 new InvalidOperationException("falha em 10.0.0.5:5432"), null)
         }, TimeSpan.FromMilliseconds(5));
 
@@ -51,11 +51,21 @@ public class HealthCheckResponseWriterTests
     }
 
     [Fact]
-    public async Task Notificacoes_EmProducao_ExpoeDescricaoMasNaoOErro()
+    public async Task Notificacoes_EmProducao_ComExcecao_NaoExpoeDescricaoNemErro()
     {
         var check = await EscreverAsync(Environments.Production, HealthCheckResponseWriter.WriteJsonComDescricaoAsync);
 
-        check.GetProperty("description").GetString().Should().Contain("Host=");
+        check.GetProperty("description").ValueKind.Should().Be(JsonValueKind.Null);
+        check.GetProperty("error").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Notificacoes_EmProducao_DegradadoSemExcecao_ExpoeDescricao()
+    {
+        var entry = new HealthReportEntry(HealthStatus.Degraded, "Simulado 3 (console)", TimeSpan.FromMilliseconds(5), null, null);
+        var check = await EscreverAsync(Environments.Production, HealthCheckResponseWriter.WriteJsonComDescricaoAsync, entry);
+
+        check.GetProperty("description").GetString().Should().Contain("console");
         check.GetProperty("error").ValueKind.Should().Be(JsonValueKind.Null);
     }
 }

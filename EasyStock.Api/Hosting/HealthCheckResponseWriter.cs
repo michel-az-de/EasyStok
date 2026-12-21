@@ -18,16 +18,18 @@ public static class HealthCheckResponseWriter
 
     /// <summary>
     /// #3906: só para <c>/health/notificacoes</c>. A descrição desse check traz apenas contagens e nomes de canal
-    /// (sem host, e-mail, telefone ou token), então sai em qualquer ambiente; o campo <c>error</c> continua só em Development.
+    /// (sem host, e-mail, telefone ou token), então sai em qualquer ambiente quando o check respondeu. Se o check lançou
+    /// exceção, o ASP.NET Core põe <c>ex.Message</c> na descrição (pode ter host do banco): aí só sai em Development.
+    /// O campo <c>error</c> continua só em Development.
     /// </summary>
     public static Task WriteJsonComDescricaoAsync(HttpContext context, HealthReport report) =>
-        EscreverAsync(context, report, true, EhDevelopment(context));
+        EscreverAsync(context, report, true, EhDevelopment(context), apenasSemExcecao: true);
 
     // #2401: endpoint público; descrição e exceção podem vazar host e string de conexão. Só em Development.
     private static bool EhDevelopment(HttpContext context) =>
         context.RequestServices.GetService<IHostEnvironment>()?.IsDevelopment() == true;
 
-    private static Task EscreverAsync(HttpContext context, HealthReport report, bool detalharDescricao, bool detalharErro)
+    private static Task EscreverAsync(HttpContext context, HealthReport report, bool detalharDescricao, bool detalharErro, bool apenasSemExcecao = false)
     {
         context.Response.ContentType = "application/json; charset=utf-8";
         var result = new
@@ -38,7 +40,7 @@ public static class HealthCheckResponseWriter
             {
                 name = e.Key,
                 status = e.Value.Status.ToString(),
-                description = detalharDescricao ? e.Value.Description : null,
+                description = detalharDescricao && (!apenasSemExcecao || detalharErro || e.Value.Exception is null) ? e.Value.Description : null,
                 duration = e.Value.Duration.TotalMilliseconds.ToString("0") + "ms",
                 error = detalharErro ? e.Value.Exception?.Message : null
             })
