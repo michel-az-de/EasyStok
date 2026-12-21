@@ -92,8 +92,9 @@ export function criarRascunhoDaAssistente({ ler, descartar: apagarNoServidor, pr
     // Some na hora; o DELETE só sai quando o prazo do Desfazer passa (ou ao sair da tela).
     descartar(id, avisar) {
       if (!rascunhoVisivel(estado, id)) return
-      const chave = `descartar:${id}`
       const descartado = rascunhoVisivel(estado, id)
+      // Chave por rascunho: descartar o seguinte dentro do prazo agenda o DELETE dele, sem cair no anterior.
+      const chave = `descartar:${id}:${descartado.em}`
       ocultar(id)
       // O DELETE leva o `em` do rascunho descartado e o estado só zera se ainda for ele: um rascunho novo,
       // carregado nos 8 s do Desfazer, nem é apagado no servidor nem some da tela.
