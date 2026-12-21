@@ -12,6 +12,8 @@ namespace EasyStock.Api.IntegrationTests;
 /// #3906: em Production o <c>/health/notificacoes</c> degradado (providers de teste ativos) precisa trazer a descrição,
 /// sem o campo <c>error</c>. Sobe a API de verdade, com Postgres de Testcontainers.
 /// </summary>
+// SEED_* é do processo inteiro: as classes que sobem Production com seed rodam em série (#3906).
+[Collection("SubidaEmProduction")]
 public sealed class HealthNotificacoesProductionTests : IAsyncLifetime
 {
     private BancoDeTeste? _pg;
@@ -74,6 +76,7 @@ public sealed class HealthNotificacoesProductionTests : IAsyncLifetime
                 b.UseEnvironment("Production");
                 b.UseSetting("Database:Provider", "PostgreSql");
                 b.UseSetting("ConnectionStrings:DefaultConnection", _pg.GetConnectionString());
+                b.UseSetting("Email:Provider", "console");
                 b.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Database:Provider"] = "PostgreSql",
