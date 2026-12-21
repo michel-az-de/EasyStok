@@ -87,7 +87,7 @@ public class RegistrarPagamentoPedidoUseCase(
         {
         resultado = await uow.ExecuteInTransactionSemRetryAsync(async token =>
         {
-            if (!cmd.ConfirmadoPeloProvedor) await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, token);
+            await repo.TravarAsync(cmd.EmpresaId, cmd.PedidoId, token);
             var pedido = await repo.GetByIdWithDetailsAsync(cmd.EmpresaId, cmd.PedidoId);
             if (pedido == null || pedido.EmpresaId != cmd.EmpresaId) return null;
 
@@ -98,6 +98,17 @@ public class RegistrarPagamentoPedidoUseCase(
             // Um takeover pode ter ocorrido enquanto o primeiro recebimento segurava este lock.
             // O recibo e o pagamento foram gravados juntos; releia antes de aplicar outro parcial.
             if (recuperarRecibo is not null && await recuperarRecibo(token) is { } recibo) return recibo;
+
+            // #3920: evento repetido do provedor. Vem antes do pendente, que o primeiro evento já zerou (respondia 400), e
+            // depois do lock, que faz a repetição em paralelo ler o pagamento gravado. Sem referência não há como reconhecer.
+            if (cmd.ConfirmadoPeloProvedor && !string.IsNullOrWhiteSpace(cmd.Referencia)
+                && pedido.Pagamentos.FirstOrDefault(p => p.Referencia == cmd.Referencia) is { } gravado)
+            {
+                if (gravado.Valor != cmd.Valor)
+                    logger.LogWarning("Pedido {Id}: evento repetido {Referencia} com valor {Valor}, diferente do gravado {Gravado}; nada foi registrado.",
+                        pedido.Id, cmd.Referencia, cmd.Valor, gravado.Valor);
+                return CriarPedidoUseCase.Map(pedido);
+            }
 
             // Configuração vale para novas confirmações manuais. Recibos e dinheiro já recebido pelo
             // provedor permanecem recuperáveis mesmo depois de a loja desativar o método.

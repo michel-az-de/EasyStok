@@ -31,7 +31,7 @@ public class RegistrarPagamentoIfoodTests
         });
         pedido.RecalcularTotal();
         _repo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
-        _repo.When(r => r.AddPagamentoAsync(Arg.Any<PedidoPagamento>())).Do(ci => pedido.Pagamentos.Add(ci.Arg<PedidoPagamento>()));
+        _repo.When(r => r.AddPagamentoAsync(Arg.Is<PedidoPagamento>(p => p.PedidoId == pedido.Id))).Do(ci => pedido.Pagamentos.Add(ci.Arg<PedidoPagamento>()));
         return pedido;
     }
 
@@ -47,6 +47,77 @@ public class RegistrarPagamentoIfoodTests
         pedido.Pagamentos.Should().ContainSingle().Which.Should().Match<PedidoPagamento>(p =>
             p.Metodo == MetodosPagamentoCaixa.Ifood && p.Referencia == "ifood-pedido-1" && p.Valor == 100m);
         pedido.TotalPago.Should().Be(100m);
+    }
+
+    private static RegistrarPagamentoPedidoCommand DoProvedor(Guid empresa, Guid pedido, decimal valor, string? referencia, string metodo = "ifood") =>
+        new(empresa, pedido, metodo, valor, Referencia: referencia, ConfirmadoPeloProvedor: true);
+
+    [Fact]
+    public async Task Evento_repetido_do_provedor_devolve_o_pedido_sem_novo_pagamento_e_com_o_lock()
+    {
+        // #3920: o pendente já é zero quando o evento repete; a checagem de excedente respondia 400 antes do índice único.
+        var empresa = Guid.NewGuid();
+        var pedido = NovoPedido(empresa);
+        await Caso().ExecuteAsync(DoProvedor(empresa, pedido.Id, 100m, "ifood-pedido-1"));
+        _repo.ClearReceivedCalls();
+
+        var repetido = await Caso().ExecuteAsync(DoProvedor(empresa, pedido.Id, 100m, "ifood-pedido-1"));
+
+        repetido!.Id.Should().Be(pedido.Id);
+        pedido.Pagamentos.Should().ContainSingle();
+        await _repo.DidNotReceive().AddEventoAsync(Arg.Any<PedidoEvento>());
+        Received.InOrder(() =>
+        {
+            _repo.TravarAsync(empresa, pedido.Id, Arg.Any<CancellationToken>());
+            _repo.GetByIdWithDetailsAsync(empresa, pedido.Id);
+        });
+    }
+
+    [Theory]
+    [InlineData("ifood", "ref-1", "ref-2")]
+    [InlineData("pix", "ref-1", "REF-1")]
+    [InlineData("pix", "ref-1", null)]
+    [InlineData("pix", null, null)]
+    [InlineData("pix", "", "")]
+    public async Task Pagamento_novo_de_mesmo_valor_com_outra_referencia_ou_sem_ela_e_registrado(string metodo, string? primeira, string? segunda)
+    {
+        var empresa = Guid.NewGuid();
+        var pedido = NovoPedido(empresa);
+
+        await Caso().ExecuteAsync(DoProvedor(empresa, pedido.Id, 50m, primeira, metodo));
+        await Caso().ExecuteAsync(DoProvedor(empresa, pedido.Id, 50m, segunda, metodo));
+
+        pedido.Pagamentos.Should().HaveCount(2);
+        pedido.TotalPago.Should().Be(100m);
+    }
+
+    [Fact]
+    public async Task Mesma_referencia_em_outro_pedido_e_registrada_e_em_outra_empresa_nao_devolve_o_pedido()
+    {
+        var empresa = Guid.NewGuid();
+        var primeiro = NovoPedido(empresa);
+        var segundo = NovoPedido(empresa);
+        await Caso().ExecuteAsync(DoProvedor(empresa, primeiro.Id, 100m, "ref-1"));
+
+        await Caso().ExecuteAsync(DoProvedor(empresa, segundo.Id, 100m, "ref-1"));
+        segundo.TotalPago.Should().Be(100m);
+
+        var outraEmpresa = Guid.NewGuid();
+        _repo.GetByIdWithDetailsAsync(outraEmpresa, primeiro.Id).Returns(primeiro);
+        (await Caso().ExecuteAsync(DoProvedor(outraEmpresa, primeiro.Id, 100m, "ref-1"))).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Referencia_repetida_digitada_a_mao_continua_recusada()
+    {
+        var empresa = Guid.NewGuid();
+        var pedido = NovoPedido(empresa);
+        await Caso().ExecuteAsync(DoProvedor(empresa, pedido.Id, 100m, "ref-1", "pix"));
+
+        var manual = () => Caso().ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresa, pedido.Id, "pix", 100m, Referencia: "ref-1"));
+
+        await manual.Should().ThrowAsync<UseCaseValidationException>();
+        pedido.Pagamentos.Should().ContainSingle();
     }
 
     [Theory]
