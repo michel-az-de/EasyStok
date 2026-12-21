@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text;
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Ai;
@@ -63,6 +63,16 @@ public class ClienteProvedorIaTests
         corpo.RootElement.GetProperty("max_tokens").GetInt32().Should().Be(1024);
         resposta.Modelo.Should().Be("deepseek-flash");
         (resposta.TokensEntrada, resposta.TokensSaida).Should().Be((200, 10));
+    }
+
+    [Fact]
+    public async Task ContinuacaoDoLacoSaiIgualPeloProvedorDaLoja()
+    {
+        var handler = new FilaHandler((HttpStatusCode.OK, RespostaTexto));
+
+        await Criar(handler).EnviarAsync(Destino(), Requisicao(AnthropicMessagesClientTests.ContinuacaoDoLaco()));
+
+        AnthropicMessagesClientTests.ConferirContinuacaoDoLaco(handler.Requisicoes.Single().Corpo);
     }
 
     private static int MaxTokensEnviado(FilaHandler handler)

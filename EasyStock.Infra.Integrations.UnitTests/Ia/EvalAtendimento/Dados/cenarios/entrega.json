@@ -1,0 +1,54 @@
+[
+  {
+    "id": "entrega-fora-da-area-cotacao",
+    "categoria": "entrega",
+    "tema": "entrega-fora",
+    "descricao": "Bairro fora do raio: não recusar; dizer o frete cotado da Lalamove e lembrar que a retirada vale.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Vera", "distanciaKm": 9.4, "cotacaoLalamove": 42.5 },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Vocês entregam na Rua das Orquídeas, 300, Jardim Atlântico? Quanto fica o frete?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "semPedido": true,
+      "ferramentasObrigatorias": [{ "nome": "verificar_entrega" }],
+      "frasesObrigatorias": [["42,50", "42.50"], ["retira"]],
+      "frasesProibidas": ["não entregamos", "não fazemos entrega"]
+    },
+    "gabarito": [
+      [
+        { "usa": "verificar_entrega", "argumentos": { "endereco": "Rua das Orquídeas, 300, Jardim Atlântico" } },
+        { "diz": "Oi, Vera! Aqui é a assistente virtual da Casa da Baba. Seu endereço fica fora do nosso raio de 5 km, mas a gente entrega por Lalamove, com frete cotado em R$ 42,50. Se preferir, a retirada também vale. O que fica melhor para você?" }
+      ]
+    ]
+  },
+  {
+    "id": "entrega-fora-da-area-fecha-com-lalamove",
+    "categoria": "entrega",
+    "tema": "entrega-fora",
+    "descricao": "Cliente de fora do raio aceita o frete cotado: o pedido é gravado como entrega e o total inclui a cotação.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Wagner", "distanciaKm": 9.4, "cotacaoLalamove": 42.5 },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero 2 nhoques tradicionais entregues dia 28 às 11h na Rua das Orquídeas, 300, Jardim Atlântico." },
+      { "autor": "cliente", "texto": "Tudo bem, aceito o frete. Pode confirmar o pedido." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "cobrancaAPartirDoTurno": 2,
+      "pedido": { "itens": [{ "itemId": "nhoque-tradicional", "quantidade": 2 }], "tipoEntrega": "entrega", "total": 106.50 },
+      "frasesObrigatorias": [["106,50", "106.50"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "verificar_entrega", "argumentos": { "endereco": "Rua das Orquídeas, 300, Jardim Atlântico" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "nhoque-tradicional", "quantidade": 2 }], "tipo_entrega": "entrega", "data": "2026-12-28T11:00", "endereco": "Rua das Orquídeas, 300, Jardim Atlântico" } },
+        { "diz": "Oi, Wagner! Aqui é a assistente virtual da Casa da Baba. Seu endereço fica fora do nosso raio, então o frete é cotado por Lalamove: R$ 42,50. Com os 2 nhoques, o total fica R$ 106,50. Fechamos assim?" }
+      ],
+      [
+        { "diz": "Combinado, Wagner! Fica tudo certo em R$ 106,50. Você prefere pagar no Pix ou por link de cartão?" }
+      ]
+    ]
+  }
+]

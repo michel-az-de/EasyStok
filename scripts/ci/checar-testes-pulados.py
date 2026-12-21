@@ -25,6 +25,7 @@ OPT_IN = (
     "EASYSTOK_COMANDA_BROWSER_FIXTURE",   # fixture interativa do navegador
     "EASYSTOK_R4_BROWSER_FIXTURE",        # fixture local de Cadastros R4 com login real
     "EASYSTOK_TEST_CADASTRO_CLI_REAL",    # inferência sintética explícita no CLI autenticado
+    "EASYSTOK_TEST_EVAL_ATENDIMENTO",     # eval da assistente de atendimento contra o modelo real (#3900)
 )
 
 

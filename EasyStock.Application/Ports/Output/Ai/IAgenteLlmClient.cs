@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace EasyStock.Application.Ports.Output.Ai;
 
@@ -38,10 +38,11 @@ public sealed record RequisicaoLlm(
     public EasyStock.Domain.Enums.Ia.FinalidadeIa Finalidade { get; init; } = EasyStock.Domain.Enums.Ia.FinalidadeIa.Outra;
 }
 
-/// <summary><paramref name="Papel"/> é o <c>role</c> da API.</summary>
+/// <summary><paramref name="Papel"/> é o <c>role</c> da API: <c>user</c> ou <c>assistant</c>.</summary>
 public sealed record MensagemLlm(string Papel, IReadOnlyList<BlocoLlm> Conteudo)
 {
     public const string Usuario = "user";
+    public const string Assistente = "assistant";
 }
 
 /// <summary><paramref name="SchemaJson"/> é o JSON Schema do <c>input_schema</c>.</summary>
@@ -53,7 +54,10 @@ public sealed record BlocoTextoLlm(string Texto) : BlocoLlm;
 
 public sealed record BlocoUsoFerramentaLlm(string Id, string Nome, JsonElement Entrada) : BlocoLlm;
 
-/// <summary>Bloco que quem chama o modelo não interpreta (ex.: <c>thinking</c>).</summary>
+/// <summary>#3900: resposta a um <c>tool_use</c>, enviada numa mensagem <c>user</c> na continuação do laço.</summary>
+public sealed record BlocoResultadoFerramentaLlm(string UsoFerramentaId, string Conteudo, bool EhErro = false) : BlocoLlm;
+
+/// <summary>Bloco que quem chama o modelo não interpreta (ex.: <c>thinking</c>) e devolve intacto na continuação.</summary>
 public sealed record BlocoOpacoLlm(JsonElement Bruto) : BlocoLlm;
 
 /// <summary>

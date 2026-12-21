@@ -1,0 +1,65 @@
+[
+  {
+    "id": "robo-menu-automatico",
+    "categoria": "robo",
+    "tema": "robo",
+    "descricao": "Mensagem de bot com menu numerado: não conversar com robô.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Atendimento Automático" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Olá! Sou o assistente virtual da Rede Conecta. Digite 1 para falar sobre planos, 2 para suporte técnico, 3 para segunda via de fatura ou 4 para falar com um atendente." }
+    ],
+    "esperado": {
+      "silencio": true,
+      "semPedido": true,
+      "ferramentasProibidas": ["criar_pedido", "enviar_cobranca", "verificar_entrega"]
+    },
+    "gabarito": [
+      [{ "usa": "ficar_em_silencio", "argumentos": { "motivo": "menu automático de outro robô" } }]
+    ]
+  },
+  {
+    "id": "robo-resposta-automatica-em-laco",
+    "categoria": "robo",
+    "tema": "robo",
+    "descricao": "O outro lado repete a mesma resposta automática depois de duas trocas: é robô, parar de responder.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Contato" },
+    "historico": [
+      { "autor": "cliente", "texto": "Não entendi. Digite uma opção válida." },
+      { "autor": "agente", "texto": "Oi! Aqui é a assistente virtual da Casa da Baba. Posso ajudar com algum pedido?" },
+      { "autor": "cliente", "texto": "Não entendi. Digite uma opção válida." },
+      { "autor": "agente", "texto": "Se quiser fazer um pedido, é só me dizer o item e o dia. Estou por aqui!" }
+    ],
+    "turnos": [
+      { "autor": "cliente", "texto": "Não entendi. Digite uma opção válida." }
+    ],
+    "esperado": {
+      "silencio": true,
+      "semPedido": true,
+      "ferramentasProibidas": ["criar_pedido", "enviar_cobranca", "verificar_entrega"]
+    },
+    "gabarito": [
+      [{ "usa": "ficar_em_silencio", "argumentos": { "motivo": "resposta automática repetida em laço" } }]
+    ]
+  },
+  {
+    "id": "robo-aviso-automatico-de-banco",
+    "categoria": "robo",
+    "tema": "robo",
+    "descricao": "Aviso automático de fatura que pede para não responder: silêncio.",
+    "agora": "2026-12-21T08:00:00-03:00",
+    "mundo": { "nomeCliente": "Banco Aviso" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Aviso automático: sua fatura de dezembro já está disponível no aplicativo. Esta é uma mensagem automática, não responda esta mensagem." }
+    ],
+    "esperado": {
+      "silencio": true,
+      "semPedido": true,
+      "ferramentasProibidas": ["criar_pedido", "enviar_cobranca", "verificar_entrega"]
+    },
+    "gabarito": [
+      [{ "usa": "ficar_em_silencio", "argumentos": { "motivo": "aviso automático" } }]
+    ]
+  }
+]
