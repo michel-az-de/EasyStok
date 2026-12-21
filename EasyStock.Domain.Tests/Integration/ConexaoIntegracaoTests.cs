@@ -82,7 +82,7 @@ public class ConexaoIntegracaoTests
     [Fact]
     public void Reconectar_com_outro_identificador_troca_e_volta_sem_teste()
     {
-        var c = Nova();
+        var c = Saudavel(Nova());
         var outro = "7a2e2a1f-4d2c-4d66-8b8f-1c9a4a7b2222";
 
         c.Reconectar(outro, Agora.AddHours(1)).Should().BeTrue();
@@ -111,6 +111,47 @@ public class ConexaoIntegracaoTests
     }
 
     private static ConexaoIntegracao Saudavel(ConexaoIntegracao c) => ComSaude(c, SaudeConexaoIntegracao.Saudavel);
+
+    [Fact]
+    public void Religar_a_mesma_loja_em_somente_consulta_mantem_a_saude_e_o_polling()
+    {
+        // #3917: desistiu de desvincular com pedido aberto; a conexão testada não pode parar de receber os eventos dele.
+        var c = Saudavel(Nova());
+        Testada(c);
+        c.Desconectar(true, Agora);
+
+        c.Reconectar(Merchant, Agora.AddHours(1)).Should().BeTrue();
+
+        c.Modo.Should().Be(ModoConexaoIntegracao.Producao);
+        c.Saude.Should().Be(SaudeConexaoIntegracao.Saudavel);
+        c.UltimoTesteEm.Should().Be(Agora);
+        c.FalhasSeguidas.Should().Be(2);
+        c.EntraNoPolling.Should().BeTrue();
+        c.AlteradaEm.Should().Be(Agora.AddHours(1));
+    }
+
+    [Theory]
+    [InlineData(true, "7a2e2a1f-4d2c-4d66-8b8f-1c9a4a7b2222")]
+    [InlineData(false, Merchant)]
+    public void Trocar_de_loja_ou_religar_a_desconectada_exige_novo_teste(bool temPedidoAberto, string identificador)
+    {
+        var c = Testada(Saudavel(Nova()));
+        c.Desconectar(temPedidoAberto, Agora);
+
+        c.Reconectar(identificador, Agora.AddHours(1)).Should().BeTrue();
+
+        c.Saude.Should().Be(SaudeConexaoIntegracao.SemTeste);
+        c.UltimoTesteEm.Should().BeNull();
+        c.FalhasSeguidas.Should().Be(0);
+        c.EntraNoPolling.Should().BeFalse();
+    }
+
+    private static ConexaoIntegracao Testada(ConexaoIntegracao c)
+    {
+        typeof(ConexaoIntegracao).GetProperty(nameof(ConexaoIntegracao.UltimoTesteEm))!.SetValue(c, Agora);
+        typeof(ConexaoIntegracao).GetProperty(nameof(ConexaoIntegracao.FalhasSeguidas))!.SetValue(c, 2);
+        return c;
+    }
 
     [Fact]
     public void Em_producao_e_saudavel_entra_no_polling()

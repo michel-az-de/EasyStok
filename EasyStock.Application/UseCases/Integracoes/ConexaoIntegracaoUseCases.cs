@@ -7,7 +7,7 @@ public sealed record ConectarConexaoIntegracaoCommand(Guid EmpresaId, string Pro
 public sealed record DesconectarConexaoIntegracaoCommand(Guid EmpresaId, string Provedor);
 
 /// <summary>
-/// Conecta a loja a um provedor (F1.1, #3857). Grava Producao e sem teste: fica fora do polling até a F1.2 conferir o
+/// Conecta a loja a um provedor (F1.1, #3857). Grava Producao e sem teste (religar a mesma loja em somente consulta mantém a saúde): fica fora do polling até a F1.2 conferir o
 /// identificador. O merchant que já é de outra empresa é detectado pela violação do índice único global (o RLS
 /// esconde a linha alheia) e vira um erro neutro, sem dizer de quem é; a recusa fica na auditoria da empresa que
 /// tentou. Trocar de loja com pedido aberto é recusado. A auditoria entra no mesmo commit: se ela falhar, a ação

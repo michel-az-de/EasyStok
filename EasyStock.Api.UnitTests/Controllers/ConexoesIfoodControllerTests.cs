@@ -51,6 +51,20 @@ public class ConexoesIfoodControllerTests
         Codigo(r).Should().Be("CONEXAO_ALTERADA");
     }
 
+    [Fact]
+    public async Task Token_sem_empresa_responde_400_e_nao_chega_ao_repositorio()
+    {
+        // #3917: o SuperAdmin passa na policy Admin e pode não ter empresa no token.
+        var controller = Controller();
+        _usuario.EmpresaId.Returns(Guid.Empty);
+
+        (await controller.Consultar(default)).Should().BeOfType<BadRequestObjectResult>();
+        (await controller.Conectar(new ConectarIfoodBody(Merchant), default)).Should().BeOfType<BadRequestObjectResult>();
+        (await controller.Desconectar(default)).Should().BeOfType<BadRequestObjectResult>();
+
+        _conexoes.ReceivedCalls().Should().BeEmpty();
+    }
+
     private void ConflitoDeXmin(ConexaoIntegracao lida, ConexaoIntegracao relida)
     {
         var conflito = new DbUpdateConcurrencyException("conflito");
