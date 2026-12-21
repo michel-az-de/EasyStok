@@ -25,19 +25,26 @@ public class ObterProximoVencimentoUseCase(
 
         // #3931/#3933: o painel mostra os primeiros PageSize, entao divide por cota. O a vencer garante ao menos
         // metade das vagas (um excesso de vencidos nao o esconde) e os vencidos ficam com o resto, na frente.
-        // Sempre a primeira pagina: a cota nao se pagina.
+        // Depois da primeira pagina vem o resto dos vencidos e depois o resto dos a vencer, sem repetir.
         var n = cmd.PageSize;
+        var page = Math.Max(1, cmd.Page);
+        var janela = page * n;
         var hoje = HorarioBrasil.Hoje();
         var (aVencer, totalAVencer) = await itemEstoqueRepository.GetProximoVencimentoAsync(
-            cmd.EmpresaId, diasEfetivos, 1, n, cmd.LojaId, incluirVencidos: false).ConfigureAwait(false);
+            cmd.EmpresaId, diasEfetivos, 1, janela, cmd.LojaId, incluirVencidos: false).ConfigureAwait(false);
         var (comVencidos, totalComVencidos) = await itemEstoqueRepository.GetProximoVencimentoAsync(
-            cmd.EmpresaId, diasEfetivos, 1, n, cmd.LojaId, incluirVencidos: true).ConfigureAwait(false);
+            cmd.EmpresaId, diasEfetivos, 1, janela, cmd.LojaId, incluirVencidos: true).ConfigureAwait(false);
 
         var totalVencidos = totalComVencidos - totalAVencer;
         var vencidosTake = Math.Min(totalVencidos, n - Math.Min(totalAVencer, n / 2));
         var aVencerTake = Math.Min(totalAVencer, n - vencidosTake);
-        var items = comVencidos.Where(i => i.ValidadeEm!.DiasAteVencimento(hoje) < 0).Take(vencidosTake)
-            .Concat(aVencer.Take(aVencerTake)).ToList();
+        var vencidos = comVencidos.Where(i => i.ValidadeEm!.DiasAteVencimento(hoje) < 0).ToList();
+        var aVencerLista = aVencer.ToList();
+        var items = vencidos.Take(vencidosTake)
+            .Concat(aVencerLista.Take(aVencerTake))
+            .Concat(vencidos.Skip(vencidosTake))
+            .Concat(aVencerLista.Skip(aVencerTake))
+            .Skip((page - 1) * n).Take(n).ToList();
         var totalCount = totalVencidos + totalAVencer;
 
         stopwatch.Stop();

@@ -49,8 +49,7 @@ public class PaineisDeEstoqueTests
         var lote = Lote();
         var validade = HorarioBrasil.Hoje().AddDays(dias).ToDateTime(TimeOnly.MinValue);
         lote.ValidadeEm = Validade.From(validade);
-        _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, 20, null, false).Returns((new[] { lote }, 1));
-        _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, 20, null, true).Returns((new[] { lote }, 1));
+        _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, 20, null, false).Returns(dias < 0 ? (Array.Empty<ItemEstoque>(), 0) : (new[] { lote }, 1));
         _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, 20, null, true).Returns((new[] { lote }, 1));
 
         var (itens, total) = await new ObterProximoVencimentoUseCase(_itens, _configuracoes, _config, NullLogger<ObterProximoVencimentoUseCase>.Instance)
@@ -98,5 +97,22 @@ public class PaineisDeEstoqueTests
         lista.Count(i => i.DiasAteVencimento < 0).Should().Be(esperadoVencidos);
         lista.Count(i => i.DiasAteVencimento >= 0).Should().Be(esperadoAVencer);
         lista.Select(i => i.DiasAteVencimento < 0).Should().BeInDescendingOrder("vencidos vêm antes dos a vencer");
+    }
+
+    [Fact]
+    public async Task ProximoVencimento_PaginasSeguintes_TrazemORestoSemRepetir()
+    {
+        Semear(10, 20);
+        var useCase = new ObterProximoVencimentoUseCase(_itens, _configuracoes, _config, NullLogger<ObterProximoVencimentoUseCase>.Instance);
+        var paginas = new List<ProximoVencimentoResult>();
+        for (var page = 1; page <= 4; page++)
+        {
+            var (itens, total) = await useCase.ExecuteAsync(new ObterProximoVencimentoCommand(_empresaId, Dias: 30, Page: page, PageSize: 10));
+            total.Should().Be(30);
+            paginas.AddRange(itens);
+        }
+
+        paginas.Should().HaveCount(30);
+        paginas.Select(i => i.DiasAteVencimento).Should().OnlyHaveUniqueItems("cada lote aparece em uma página só");
     }
 }

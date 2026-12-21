@@ -270,7 +270,7 @@ namespace EasyStock.Infra.Postgre.Repositories
         public async Task<IReadOnlyList<IndicadorAcao>> GetIndicadoresAcaoAsync(
             Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
         {
-            var cacheKey = $"analytics:indicadores:{empresaId}:{periodoDias}:{lojaId}";
+            var cacheKey = $"analytics:indicadores:v2:{empresaId}:{periodoDias}:{lojaId}";
             var cached = await GetCachedAsync<List<IndicadorAcao>>(cacheKey);
             if (cached is not null) return cached;
 
