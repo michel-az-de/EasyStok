@@ -47,7 +47,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
     public async Task<DashboardResumo> GetDashboardResumoAsync(Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
     {
-        var cacheKey = $"analytics:dashboard:{empresaId}:{periodoDias}:{lojaId}";
+        var cacheKey = $"analytics:dashboard:v2:{empresaId}:{periodoDias}:{lojaId}";
         var cached = await GetCachedAsync<DashboardResumo>(cacheKey);
         if (cached is not null) return cached;
 
@@ -99,7 +99,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var paradosQuery = dbContext.ItensEstoque.AsNoTracking()
             .Where(i => i.EmpresaId == empresaId &&
                         (decimal)i.QuantidadeAtual > 0 &&
-                        (i.UltimaMovimentacaoEm == null || i.UltimaMovimentacaoEm < cutoffParado));
+                        (i.UltimaMovimentacaoEm ?? i.EntradaEm) < cutoffParado);
         if (lojaId.HasValue)
             paradosQuery = paradosQuery.Where(i => i.LojaId == lojaId.Value);
         var alertasParados = await paradosQuery.CountAsync();

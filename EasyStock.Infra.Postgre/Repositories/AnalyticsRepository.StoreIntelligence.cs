@@ -15,7 +15,7 @@ namespace EasyStock.Infra.Postgre.Repositories
     {
         public async Task<IReadOnlyList<LojaComparacao>> GetComparacaoLojasAsync(Guid empresaId, int periodoDias = 30)
         {
-            var cacheKey = $"analytics:comparacao:{empresaId}:{periodoDias}";
+            var cacheKey = $"analytics:comparacao:v2:{empresaId}:{periodoDias}";
             var cached = await GetCachedAsync<List<LojaComparacao>>(cacheKey);
             if (cached is not null) return cached;
 
@@ -46,7 +46,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                     AlertasCriticos = g.Count(i => (decimal)i.QuantidadeAtual <= 2),
                     ItensAbaixoMinimo = g.Count(i => (decimal)i.QuantidadeAtual < i.QuantidadeMinima),
                     AlertasVencimento = g.Count(i => i.ValidadeEm != null && (DateTime?)i.ValidadeEm <= cutoffValidade),
-                    ItensParados = g.Count(i => i.UltimaMovimentacaoEm == null || i.UltimaMovimentacaoEm < cutoffParado),
+                    ItensParados = g.Count(i => (decimal)i.QuantidadeAtual > 0 && (i.UltimaMovimentacaoEm ?? i.EntradaEm) < cutoffParado),
                     TotalItens = g.Count(),
                     ValorVencendo = g.Where(i => i.ValidadeEm != null && (DateTime?)i.ValidadeEm <= cutoffValidade)
                         .Sum(i => (decimal)i.CustoUnitario * (decimal)i.QuantidadeAtual)
@@ -125,7 +125,7 @@ namespace EasyStock.Infra.Postgre.Repositories
 
         public async Task<LojaResumoInteligencia?> GetResumoInteligenciaLojaAsync(Guid empresaId, Guid lojaId, int periodoDias = 30)
         {
-            var cacheKey = $"analytics:resumo-loja:{empresaId}:{lojaId}:{periodoDias}";
+            var cacheKey = $"analytics:resumo-loja:v2:{empresaId}:{lojaId}:{periodoDias}";
             var cached = await GetCachedAsync<LojaResumoInteligencia>(cacheKey);
             if (cached is not null) return cached;
 
@@ -150,7 +150,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 {
                     IsCritical = (decimal)i.QuantidadeAtual <= 2,
                     IsBelowMin = (decimal)i.QuantidadeAtual < i.QuantidadeMinima,
-                    IsIdle = i.UltimaMovimentacaoEm == null || i.UltimaMovimentacaoEm < cutoffParado,
+                    IsIdle = (decimal)i.QuantidadeAtual > 0 && (i.UltimaMovimentacaoEm ?? i.EntradaEm) < cutoffParado,
                     ValorVencendo = i.ValidadeEm != null && (DateTime?)i.ValidadeEm <= cutoffValidade
                         ? (decimal)i.CustoUnitario * (decimal)i.QuantidadeAtual : 0m
                 })
@@ -270,7 +270,7 @@ namespace EasyStock.Infra.Postgre.Repositories
         public async Task<IReadOnlyList<IndicadorAcao>> GetIndicadoresAcaoAsync(
             Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
         {
-            var cacheKey = $"analytics:indicadores:{empresaId}:{periodoDias}:{lojaId}";
+            var cacheKey = $"analytics:indicadores:v2:{empresaId}:{periodoDias}:{lojaId}";
             var cached = await GetCachedAsync<List<IndicadorAcao>>(cacheKey);
             if (cached is not null) return cached;
 

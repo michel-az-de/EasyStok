@@ -1,3 +1,4 @@
+using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Enums;
 using EasyStock.Domain.ValueObjects;
@@ -91,5 +92,65 @@ public sealed class PaineisDaInteligenciaTests(PostgreSqlDatabaseFixture fixture
 
         (await repositorio.GetItensParadosAsync(empresaId, 60, 1, 10)).Items.Should().ContainSingle().Which.CodigoInterno.Should().Be("MEU");
         (await repositorio.GetProximoVencimentoAsync(empresaId, 30, 1, 10)).Items.Should().ContainSingle().Which.CodigoInterno.Should().Be("MEU");
+    }
+
+    [SkippableFact]
+    public async Task ProximoVencimento_Com_dez_vencidos_e_um_a_vencer_a_inteligencia_mostra_o_a_vencer_e_a_producao_segue_com_os_vencidos()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var vencidos = Enumerable.Range(1, 10).Select(n => ($"VENCIDO-{n}", 1m, (int?)1, 200, (int?)-n)).ToArray();
+        var empresaId = await SemearAsync([.. vencidos, ("A-VENCER", 1m, 1, 200, 3)]);
+
+        await using var db = CriarContexto(empresaId);
+        var repositorio = new ItemEstoqueRepository(db);
+
+        var (daInteligencia, totalInteligencia) = await repositorio.GetProximoVencimentoAsync(empresaId, 30, 1, 10, null, incluirVencidos: false);
+        var (daProducao, totalProducao) = await repositorio.GetProximoVencimentoAsync(empresaId, 30, 1, 10);
+
+        daInteligencia.Should().ContainSingle().Which.CodigoInterno.Should().Be("A-VENCER");
+        totalInteligencia.Should().Be(1);
+        daProducao.Should().OnlyContain(i => i.CodigoInterno!.StartsWith("VENCIDO-"), "a Producao segue vendo o vencido primeiro");
+        totalProducao.Should().Be(11);
+    }
+
+    [SkippableFact]
+    public async Task Parado_e_um_criterio_so_nas_quatro_leituras_e_o_lote_nunca_movido_conta_pela_entrada()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = await SemearAsync(
+            ("NUNCA-HOJE", 1m, null, 0, null), ("NUNCA-40", 1m, null, 40, null), ("P70", 1m, 70, 200, null), ("ATIVO", 1m, 1, 200, null));
+
+        await using var db = CriarContexto(empresaId);
+        var analytics = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)));
+
+        var dashboard = await analytics.GetDashboardResumoAsync(empresaId);
+        var (detalhados, total) = await analytics.GetItensParadosDetalhadosAsync(empresaId, 30);
+        var doSino = await new ItemEstoqueRepository(db).GetItensParadosComSaldoAsync(empresaId, 30, null, null, 100);
+
+        dashboard.AlertasItensParados.Should().Be(2, "o lote recebido hoje e nunca movido não é parado");
+        total.Should().Be(2);
+        detalhados.Select(d => (d.DiasSemMovimentacao)).Should().Equal(70, 40);
+        doSino.Should().HaveCount(2).And.OnlyContain(l => l.CodigoInterno == "P70" || l.CodigoInterno == "NUNCA-40");
+    }
+
+    [SkippableFact]
+    public async Task Inteligencia_das_lojas_conta_parado_como_o_dashboard_lote_nunca_movido_pela_entrada_e_sem_saldo_fora()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = await SemearAsync(
+            ("NUNCA-100", 1m, null, 100, null), ("NUNCA-HOJE", 1m, null, 0, null), ("P120", 1m, 120, 200, null),
+            ("ZERADO", 0m, 120, 200, null), ("ATIVO", 1m, 1, 200, null));
+        var lojaId = Guid.NewGuid();
+        await using var db = CriarContexto(empresaId);
+        db.Lojas.Add(new Loja { Id = lojaId, EmpresaId = empresaId, Nome = "Loja", Ativa = true, CriadoEm = Agora, AlteradoEm = Agora });
+        await db.SaveChangesAsync();
+        await db.ItensEstoque.Where(i => i.EmpresaId == empresaId).ExecuteUpdateAsync(s => s.SetProperty(i => i.LojaId, lojaId));
+        var analytics = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)));
+
+        var comparacao = (await analytics.GetComparacaoLojasAsync(empresaId)).Single(l => l.LojaId == lojaId);
+        var resumo = await analytics.GetResumoInteligenciaLojaAsync(empresaId, lojaId);
+
+        comparacao.ItensParados.Should().Be(2, "NUNCA-HOJE entrou hoje e ZERADO não tem saldo");
+        resumo!.HealthScore.Should().Be(comparacao.HealthScore);
     }
 }

@@ -12,7 +12,12 @@ namespace EasyStock.Application.Ports.Output.Persistence
         /// </summary>
         Task<ItemEstoque?> GetByIdComLockAsync(Guid empresaId, Guid id);
         Task<IEnumerable<ItemEstoque>> SearchAsync(Guid empresaId, string termo, int maxResults = 100);
-        Task<(IEnumerable<ItemEstoque> Items, int TotalCount)> GetProximoVencimentoAsync(Guid empresaId, int dias, int page = 1, int pageSize = 20, Guid? lojaId = null);
+        /// <summary>
+        /// Lotes com saldo que vencem em até <paramref name="dias"/>. Com <paramref name="incluirVencidos"/> <c>false</c>
+        /// só entram os que ainda não venceram (a Inteligência, #3933: dez vencidos não escondem o que vence amanhã);
+        /// a Produção segue com os vencidos.
+        /// </summary>
+        Task<(IEnumerable<ItemEstoque> Items, int TotalCount)> GetProximoVencimentoAsync(Guid empresaId, int dias, int page = 1, int pageSize = 20, Guid? lojaId = null, bool incluirVencidos = true);
         Task<(IEnumerable<ItemEstoque> Items, int TotalCount)> GetItensParadosAsync(Guid empresaId, int diasSemMovimento, int page = 1, int pageSize = 20, Guid? lojaId = null);
 
         /// <summary>

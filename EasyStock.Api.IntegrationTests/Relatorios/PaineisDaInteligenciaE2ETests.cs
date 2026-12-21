@@ -50,6 +50,11 @@ public sealed class PaineisDaInteligenciaE2ETests(MobileE2EFixture fx) : IClassF
         sugestao.GetProperty("quantidadeAtual").GetDecimal().Should().Be(0.4m);
         sugestao.GetProperty("velocidadeSaidaDiaria").ValueKind.Should().Be(JsonValueKind.Number);
         sugestao.TryGetProperty("diasAteRuptura", out _).Should().BeTrue();
+
+        var ruptura = await PrimeiroAsync(api, $"/api/inteligencia/projecao-ruptura?empresaId={empresa}&pageSize=5");
+        ruptura.GetProperty("nomeProduto").GetString().Should().Be("Queijo 3916");
+        ruptura.GetProperty("quantidadeAtual").GetDecimal().Should().Be(0.4m);
+        ruptura.GetProperty("itemEstoqueId").GetGuid().Should().BeEmpty("a projeção é por produto, não por lote (#3931)");
     }
 
     [SkippableFact]
