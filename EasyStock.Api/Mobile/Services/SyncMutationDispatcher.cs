@@ -435,6 +435,9 @@ public class SyncMutationDispatcher(
         else
         {
             var oldStatus = existing.Status;
+            // #3930: antes da troca das linhas e da regra de estoque, que já conta com a quantidade nova.
+            if (!_snapshotImport)
+                await OrderLinker.LevarAjusteAoPedidoAsync(_db, _stockReconciler, _log, existing, dto.Items, empresaId, operatorName);
             if (oldStatus != dto.Status)
             {
                 await ApplyStockRule(oldStatus, dto.Status, dto.Items, empresaId, dto.Id,
@@ -466,7 +469,7 @@ public class SyncMutationDispatcher(
             // #409: o canal vale o da criação. Reenvio não apaga nem troca, senão diverge de pedidos.Canal,
             // que o vínculo com o ERP copia uma vez só.
             existing.Channel ??= CanalPedidoMobile.Normalizar(dto.Channel);
-            _db.RemoveRange(existing.Items);
+            _db.RemoveRange(existing.Items.ToList());
             foreach (var i in dto.Items)
                 existing.Items.Add(new OrderItem
                 {
@@ -575,7 +578,7 @@ public class SyncMutationDispatcher(
     public static int QtyDoEspelho(decimal qty) => (int)qty;
 
     /// <summary>Origem gravada no pedido do ERP que o <see cref="Linkers.OrderLinker"/> cria a partir do aparelho.</summary>
-    public const string OrigemDoPwa = "mobile";
+    public const string OrigemDoPwa = Pedido.OrigemDoAparelho;
 
     private async Task ApplyBatch(MutationDto m, string deviceId, string? operatorName,
         Guid? empresaId, Guid? lojaId)

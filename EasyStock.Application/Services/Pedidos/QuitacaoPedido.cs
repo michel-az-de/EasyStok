@@ -71,16 +71,22 @@ public sealed class QuitacaoPedido(
         var lista = await cobrancas.ListarDoPedidoAsync(pedido.EmpresaId, pedido.Id, ct);
         var pagoOnline = lista.Where(c => c.EhOnline && c.Status == StatusCobrancaPedido.Paga)
             .Sum(c => c.ValorPago ?? 0m);
+        // #3920: o que a loja não recebeu à mão (Mercado Pago e iFood) não entra na cobrança manual.
+        var pagoPorFora = pagoOnline + pedido.RecebidoPeloIfood;
+        var aCobrar = pedido.Total.Valor - pagoPorFora - (saldo?.CupomAplicado ?? 0) + (saldo?.ConvertidoEmCupom ?? 0) + (saldo?.Devolvido ?? 0);
+        // Pedido todo pago no iFood com gorjeta à mão: não havia o que cobrar, a cobrança é o próprio recebimento.
+        if (aCobrar <= 0m) aCobrar = pagamento.Valor;
         var manual = lista.FirstOrDefault(c => c.EstaPendente && !c.EhOnline);
         if (manual is null)
         {
             var conversaId = lista.Select(c => c.ConversaId).FirstOrDefault(id => id is not null)
                 ?? await conversas.ObterIdPorPedidoAsync(pedido.EmpresaId, pedido.Id, ct);
-            manual = CobrancaPedido.CriarNaEntrega(pedido.EmpresaId, pedido.Id,
-                pedido.Total.Valor - pagoOnline - (saldo?.CupomAplicado ?? 0) + (saldo?.ConvertidoEmCupom ?? 0) + (saldo?.Devolvido ?? 0), pagamento.PagoEm, conversaId);
+            manual = CobrancaPedido.CriarNaEntrega(pedido.EmpresaId, pedido.Id, aCobrar, pagamento.PagoEm, conversaId);
             await cobrancas.AddAsync(manual, ct);
         }
-        manual.MarcarPaga($"manual-{pagamento.Id:N}", pedido.TotalPago - pagoOnline, pagamento.Metodo, pagamento.PagoEm);
+        // A pendente pode ter nascido com o pedido inteiro, antes do iFood; paga a menor, a esteira a leria como sem pagamento.
+        else if (pedido.RecebidoPeloIfood > 0m) manual.AjustarValorManual(aCobrar);
+        manual.MarcarPaga($"manual-{pagamento.Id:N}", pedido.TotalPago - pagoPorFora, pagamento.Metodo, pagamento.PagoEm);
         var substituidas = new List<string>();
         foreach (var outra in lista.Where(c => c.EstaPendente && c.Id != manual.Id))
         {

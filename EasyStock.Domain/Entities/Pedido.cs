@@ -97,6 +97,9 @@ namespace EasyStock.Domain.Entities
 
         public string? Observacoes { get; set; }
 
+        /// <summary>A <see cref="Origem"/> do pedido criado no aparelho (PWA).</summary>
+        public const string OrigemDoAparelho = "mobile";
+
         /// <summary>"web" | "mobile" | "api". Útil pra filtrar origem.</summary>
         public string? Origem { get; set; }
 

@@ -217,7 +217,9 @@ public sealed class BatchLinker(
             }
             if (pratos.Count == 0) return;
 
-            var avisos = await baixaDeInsumos.BaixarAsync(lote.EmpresaId, pratos, lote.Codigo, lote.DataProducao, lojaId: lote.LojaId);
+            // #3915: conferir o saldo e baixar na mesma transação; o FOR UPDATE da conferência só vale até o commit.
+            var avisos = await db.ExecuteInTransactionSemRetryAsync(ct =>
+                baixaDeInsumos.BaixarAsync(lote.EmpresaId, pratos, lote.Codigo, lote.DataProducao, ct, lote.LojaId));
             if (avisos.Count == 0) return;
             foreach (var aviso in avisos)
                 log.LogWarning("Baixa de insumo do lote {Codigo} (PWA): {Aviso}", lote.Codigo, aviso);

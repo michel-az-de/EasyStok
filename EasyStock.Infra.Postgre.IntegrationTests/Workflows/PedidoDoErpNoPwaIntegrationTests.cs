@@ -2,11 +2,13 @@ using EasyStock.Api.Mobile.Services;
 using EasyStock.Api.Mobile.Services.Linkers;
 using EasyStock.Application.DependencyInjection;
 using EasyStock.Application.Common;
+using EasyStock.Application.UseCases.AdicionarItemPedido;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Lookup;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.CancelarPedido;
+using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.ObterCaixaDia;
 using EasyStock.Application.UseCases.RegistrarEntradaEstoque;
 using EasyStock.Domain.Entities;
@@ -485,13 +487,14 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         await using (var db = fixture.CreateDbContext())
         {
             db.SetMobileTenantContext(s.EmpresaId);
-            var pedido = await db.Pedidos.SingleAsync(p => p.Id == s.PedidoId);
+            var pedido = await db.Pedidos.Include(p => p.Itens).SingleAsync(p => p.Id == s.PedidoId);
             db.Set<PedidoItem>().Add(new PedidoItem
             {
                 Id = Guid.NewGuid(), PedidoId = pedido.Id, Nome = $"{PedidoItem.PrefixoDoFrete}Centro", Quantidade = 1m,
                 PrecoUnitario = 8m, Subtotal = 8m, CriadoEm = DateTime.UtcNow
             });
             pedido.AplicarDescontoPrimeiroPedido(60m, 10m, "primeiro");
+            pedido.RecalcularTotal(); // sem isto o pedido ficava em 60, um total que o checkout nunca grava (#3919)
             await db.SaveChangesAsync();
         }
         await using var provider = BuildProductionProvider();
@@ -499,7 +502,8 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
 
         await EcoarDoAparelho(provider, s, "entregue");
         var hoje = HorarioBrasil.DataOperacional(DateTime.UtcNow);
-        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(60m, "a Venda leva só os pratos");
+        (await Recebimentos(s)).Should().Equal([62m], "60 dos pratos + 8 de frete - 6 de desconto");
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(62m, "a Venda leva só os pratos (60), mas o caixa conta o recebido (#3919)");
         await using (var conferencia = fixture.CreateDbContext())
         {
             conferencia.SetMobileTenantContext(s.EmpresaId);
@@ -508,10 +512,67 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         }
 
         await EcoarDoAparelho(provider, s, "cancelado");
-        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m, "o cancelamento da Venda abate os R$ 60, mesmo sem saída ligada");
+        (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m, "o cancelamento da Venda abate os R$ 62, mesmo sem saída ligada");
 
         await EcoarDoAparelho(provider, s, "cancelado");
         (await TotalVendasDoDia(provider, s, hoje)).Should().Be(0m, "reenviar o cancelamento não abate de novo");
+    }
+
+    // #3919: pratos 60. O que foi recebido fora da Venda (Pix, iFood) sai do total do pedido, não do bruto dos pratos.
+    [SkippableTheory]
+    [InlineData(10, 0, "pix", 54, 0, 54, 0)] // desconto 6 pago em Pix: a gaveta esperava 6 que nunca entraram
+    [InlineData(10, 0, "ifood", 54, 0, 0, 54)] // desconto 6 pago no iFood: idem
+    [InlineData(0, 8, "pix", 20, 48, 20, 0)] // frete 8, sinal em Pix e resto em dinheiro: faltavam 8
+    public async Task PedidoDoConsoleComDescontoOuFrete_EntreguePeloAparelho_AGavetaContaSoODinheiroRecebido(
+        decimal percentualDeDesconto, decimal frete, string metodo, decimal pago, decimal vendas, decimal pagamentos, decimal ifood)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var pedido = await db.Pedidos.Include(p => p.Itens).SingleAsync(p => p.Id == s.PedidoId);
+            if (frete > 0m)
+                db.Set<PedidoItem>().Add(new PedidoItem
+                {
+                    Id = Guid.NewGuid(), PedidoId = pedido.Id, Nome = $"{PedidoItem.PrefixoDoFrete}Centro", Quantidade = 1m,
+                    PrecoUnitario = frete, Subtotal = frete, CriadoEm = DateTime.UtcNow
+                });
+            if (percentualDeDesconto > 0m) pedido.AplicarDescontoPrimeiroPedido(60m, percentualDeDesconto, "primeiro");
+            pedido.RecalcularTotal();
+            db.Set<PedidoPagamento>().Add(new PedidoPagamento
+            {
+                Id = Guid.NewGuid(), PedidoId = pedido.Id, Metodo = metodo, Valor = pago, PagoEm = DateTime.UtcNow,
+                Referencia = metodo == "ifood" ? "ifood-3919" : null
+            });
+            await db.SaveChangesAsync();
+        }
+        await using var provider = BuildProductionProvider();
+        await AbastecerAsync(provider, s, 10m);
+
+        await EcoarDoAparelho(provider, s, "entregue", ajuste: o => o.Metodo = "dinheiro");
+
+        var caixa = await CaixaDeHoje(provider, s);
+        caixa.TotalVendas.Should().Be(vendas);
+        caixa.TotalPagamentosPedidos.Should().Be(pagamentos);
+        caixa.PagoNoIfood.Should().Be(ifood);
+        GavetaCaixa.DinheiroNaGaveta(caixa).Should().Be(vendas, "só o dinheiro recebido na entrega está na gaveta");
+        caixa.LinhasExtras!.Sum(l => l.Valor).Should().Be(vendas + pagamentos, "a soma das linhas casa com o total");
+
+        // Depois da entrega o pedido não muda mais de total: a comanda e o item avulso param na mesma guarda.
+        await FluentActions.Awaiting(() => Escopo(provider, s.EmpresaId, sp => sp.GetRequiredService<AdicionarItemPedidoUseCase>()
+                .ExecuteAsync(new AdicionarItemPedidoCommand(s.EmpresaId, s.PedidoId, "Suco", 1m, 9m))))
+            .Should().ThrowAsync<UseCaseValidationException>();
+        (await CaixaDeHoje(provider, s)).TotalVendas.Should().Be(vendas);
+    }
+
+    private static async Task<CaixaDiaResult> CaixaDeHoje(ServiceProvider provider, Semente s)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(s.EmpresaId);
+        return await scope.ServiceProvider.GetRequiredService<ObterCaixaDiaUseCase>()
+            .ExecuteAsync(new ObterCaixaDiaQuery(s.EmpresaId, HorarioBrasil.DataOperacional(DateTime.UtcNow)));
     }
 
     // pwa-mobile-1 (#3754): cancelado é terminal no ERP (PedidoStateMachine, Cancelado → vazio). O pedido do console entregue,
@@ -619,7 +680,7 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         order.AgendamentoNotificadoDiaEm.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
-        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole, "o pull devolve a data ao aparelho de origem");
+        order.LastDeviceId.Should().Be(Order.ReenvioDe("dev-a"), "o pull devolve a data ao aparelho de origem, sem conflito com o envio seguinte dele");
     }
 
     [SkippableFact]
@@ -653,7 +714,7 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         var order = await OrderDoEcoAsync(s);
         order.ScheduledDeliveryAt.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
-        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
+        order.LastDeviceId.Should().Be(Order.ReenvioDe("dev-a"));
     }
 
     [SkippableFact]

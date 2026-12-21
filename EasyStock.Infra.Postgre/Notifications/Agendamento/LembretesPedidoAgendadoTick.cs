@@ -1,10 +1,13 @@
+using System.Globalization;
 using System.Text.Json;
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Security;
+using EasyStock.Application.Services.Notifications;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Enums.Notifications;
+using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -32,6 +35,13 @@ public sealed class LembretesPedidoAgendadoTick(
     TimeProvider relogio)
 {
     private static readonly string[] StatusAtivos = ["aguardando", "preparando"];
+
+    /// <summary>
+    /// #3918: o console grava o status só no Pedido; o Order ligado continua ativo. O pedido encerrado sai da varredura sem
+    /// carimbo: se for reativado, volta a ser lembrado.
+    /// </summary>
+    private static readonly string[] StatusDoPedidoSemLembrete =
+        [StatusPedidoMapper.Pronto, StatusPedidoMapper.SaiuParaEntrega, StatusPedidoMapper.Entregue, StatusPedidoMapper.Cancelado];
 
     public async Task ExecutarAsync(CancellationToken ct)
     {
@@ -65,44 +75,63 @@ public sealed class LembretesPedidoAgendadoTick(
         // Lista de todas as empresas: bypass de RLS (#2180) só aqui; o update roda por tenant.
         using var _ = scope.ServiceProvider.GetRequiredService<IRowLevelSecurityBypass>().Begin();
 
-        // Candidatos: pedidos com agendamento + status ativo + ao menos
-        // uma das 3 notificacoes pendente. EmpresaId nao pode ser null
-        // (PublicarEventoAsync exige).
-        return await db.Set<Order>()
+        return await Candidatos(db).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Pedidos com agendamento, status ativo e ao menos uma das 3 notificações pendente. EmpresaId não pode ser null
+    /// (PublicarEventoAsync exige). A mesma regra vale na lista e na releitura de antes do disparo.
+    /// </summary>
+    private static IQueryable<AgendamentoSnapshot> Candidatos(EasyStockDbContext db, string? orderId = null) =>
+        db.Set<Order>()
             .AsNoTracking()
-            .Where(o => o.ScheduledDeliveryAt != null
+            .IgnoreQueryFilters()
+            .Where(o => (orderId == null || o.Id == orderId)
+                     && o.ScheduledDeliveryAt != null
                      && o.EmpresaId != null
                      && StatusAtivos.Contains(o.Status)
                      && (o.AgendamentoNotificadoDiaEm == null
                          || o.AgendamentoNotificado1hEm == null
-                         || o.AgendamentoNotificado10minEm == null))
+                         || o.AgendamentoNotificado10minEm == null)
+                     && !db.Set<Pedido>().Any(p => p.Id == o.ErpPedidoId && p.EmpresaId == o.EmpresaId
+                         && StatusDoPedidoSemLembrete.Contains(p.Status))
+                     // Order ainda sem vínculo: a mesma regra de IPedidoRepository.GetOrdersDoCelularAsync (#3895).
+                     && !(o.ErpPedidoId == null && db.Set<Pedido>().Any(p => p.EmpresaId == o.EmpresaId
+                         && (p.MobileOrderId == o.Id || p.Id.ToString() == o.Id)
+                         && StatusDoPedidoSemLembrete.Contains(p.Status))))
             .Select(o => new AgendamentoSnapshot(
                 o.Id, o.EmpresaId!.Value, o.ClientSnapshotName,
                 o.ScheduledDeliveryAt!.Value,
                 o.AgendamentoNotificadoDiaEm,
                 o.AgendamentoNotificado1hEm,
-                o.AgendamentoNotificado10minEm))
-            .ToListAsync(ct);
-    }
+                o.AgendamentoNotificado10minEm));
 
     /// <summary>O dia local (Brasilia) de <paramref name="agoraUtc"/> já é o da entrega.</summary>
     public static bool ChegouODiaDaEntrega(DateTime agoraUtc, DateTime entregaUtc) =>
         HorarioBrasil.ConverterParaBrasilia(agoraUtc).Date >= HorarioBrasil.ConverterParaBrasilia(entregaUtc).Date;
 
-    private async Task ProcessarAgendamentoAsync(AgendamentoSnapshot snap, DateTime agora, CancellationToken ct)
-    {
+    private static (bool Dia, bool UmaHora, bool DezMinutos) Vencidos(AgendamentoSnapshot snap, DateTime agora) => (
         // Lembrete "no dia" (#3765): só a partir da meia-noite de Brasilia do dia da entrega.
-        var diaVencido = snap.NotificadoDiaEm is null && ChegouODiaDaEntrega(agora, snap.ScheduledDeliveryAt);
-        var umaHoraVencido = snap.Notificado1hEm is null && agora >= snap.ScheduledDeliveryAt.AddHours(-1);
-        var dezMinutosVencido = snap.Notificado10minEm is null && agora >= snap.ScheduledDeliveryAt.AddMinutes(-10);
-        if (!diaVencido && !umaHoraVencido && !dezMinutosVencido) return;
+        snap.NotificadoDiaEm is null && ChegouODiaDaEntrega(agora, snap.ScheduledDeliveryAt),
+        snap.Notificado1hEm is null && agora >= snap.ScheduledDeliveryAt.AddHours(-1),
+        snap.Notificado10minEm is null && agora >= snap.ScheduledDeliveryAt.AddMinutes(-10));
+
+    private async Task ProcessarAgendamentoAsync(AgendamentoSnapshot lido, DateTime agora, CancellationToken ct)
+    {
+        if (Vencidos(lido, agora) is (false, false, false)) return;
 
         using var scope = serviceProvider.CreateScope();
         var sp = scope.ServiceProvider;
         // Antes da primeira conexão: o interceptor emite SET app.empresa_id na abertura.
-        sp.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(snap.EmpresaId);
+        sp.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(lido.EmpresaId);
         var db = sp.GetRequiredService<EasyStockDbContext>();
         var notificador = sp.GetRequiredService<INotificadorService>();
+
+        // #3918: a lista foi lida uma vez, antes dos avisos dos outros pedidos. Relê data, status e carimbos agora.
+        var snap = await Candidatos(db, lido.OrderId).FirstOrDefaultAsync(ct);
+        if (snap is null) return;
+        var (diaVencido, umaHoraVencido, dezMinutosVencido) = Vencidos(snap, agora);
+        if (!diaVencido && !umaHoraVencido && !dezMinutosVencido) return;
 
         // #1507: sem limite superior, um pedido criado perto da entrega (ou o tick voltando de uma indisponibilidade)
         // disparava os 3 lembretes de uma vez, até para entrega já passada. Agora só o lembrete mais próximo da entrega
@@ -143,12 +172,16 @@ public sealed class LembretesPedidoAgendadoTick(
             tipo,
             snap.EmpresaId,
             usuarioDestinoId: null, // empresa toda — sem dono dedicado no pedido mobile
-            payloadJson: JsonSerializer.Serialize(new
+            payloadJson: JsonSerializer.Serialize(new Dictionary<string, object?>
             {
-                orderId = snap.OrderId,
-                clienteNome = snap.ClienteNome,
-                scheduledFor = snap.ScheduledDeliveryAt,
-                kind
+                ["orderId"] = snap.OrderId,
+                ["clienteNome"] = snap.ClienteNome,
+                ["scheduledFor"] = snap.ScheduledDeliveryAt,
+                // #3918: a hora que o template mostra; o scheduledFor é o instante UTC.
+                ["horaEntrega"] = HorarioBrasil.ConverterParaBrasilia(snap.ScheduledDeliveryAt).ToString("HH:mm", CultureInfo.InvariantCulture),
+                ["kind"] = kind,
+                // #3918: se o carimbo falhar, o próximo tick repete o evento e o outbox reconhece o mesmo aviso. A data entra na chave.
+                [NotificadorService.ChaveIdempotenciaPayload] = $"pedido-agendado|{snap.OrderId}|{kind}|{snap.ScheduledDeliveryAt:O}"
             }),
             ct: ct);
 

@@ -8,4 +8,6 @@ public sealed record SugestaoReposicaoResult(
     decimal QuantidadeAtual,
     int LimiteMinimo,
     decimal QuantidadeSugerida,
-    decimal CustoEstimado);
+    decimal CustoEstimado,
+    decimal VelocidadeSaidaDiaria,
+    int? DiasAteRuptura);

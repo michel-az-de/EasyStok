@@ -32,7 +32,7 @@ namespace EasyStock.Api.Mobile.Services.Linkers;
 /// outbox e avisos). Antes o status desse pedido era gravado direto na tabela, por fora de tudo isso.
 /// </para>
 /// </summary>
-public sealed class OrderLinker(
+public sealed partial class OrderLinker(
     EasyStockDbContext db,
     IPedidoRepository pedidoRepo,
     MobileStockReconciler stockReconciler,
@@ -131,7 +131,8 @@ public sealed class OrderLinker(
                                 .FirstOrDefaultAsync(c => c.Id == mobileO.ClientId && c.EmpresaId == empresaId);
                         }
 
-                        var itens = mobileO.Items.Select(i => new CriarPedidoItemInput(
+                        // #3930: linha zerada no aparelho antes do primeiro envio não vira item; o CriarPedido recusaria o pedido inteiro.
+                        var itens = mobileO.Items.Where(i => i.Qty > 0).Select(i => new CriarPedidoItemInput(
                             Nome: i.Name,
                             Quantidade: i.Qty,
                             PrecoUnitario: i.UnitPrice,
@@ -157,7 +158,7 @@ public sealed class OrderLinker(
                             ClienteAptAdHoc: mClient?.Apt,
                             ClienteTelefoneAdHoc: mClient?.Phone,
                             Observacoes: mobileO.Notes,
-                            Origem: "mobile",
+                            Origem: Pedido.OrigemDoAparelho,
                             MobileOrderId: mobileO.Id,
                             Itens: itens,
                             CriadoPorUserId: null,
@@ -438,8 +439,12 @@ public sealed class OrderLinker(
 
     /// <summary>
     /// Compare-and-set da data do Order: só grava se o Order ainda está em <paramref name="lida"/> (o ExecuteUpdate não passa
-    /// pelo interceptor de auditoria, então grava também os 3 carimbos nulos, o autor <see cref="Order.AlteradoPeloConsole"/> e o
-    /// <c>ServerUpdatedAt</c> que o pull usa). Datas comparadas em milissegundos (Pedido em µs, fio em ms); igual não escreve.
+    /// pelo interceptor de auditoria, então grava também os 3 carimbos nulos, o autor e o <c>ServerUpdatedAt</c> que o pull usa).
+    /// Datas comparadas em milissegundos (Pedido em µs, fio em ms); igual não escreve.
+    /// <para>
+    /// #3918: o autor é a marca do aparelho que gravou por último, a mesma de <see cref="Order.ReenvioDe"/> (aqui em SQL): o pull
+    /// devolve a data a ele e o envio seguinte dele não vira conflito. Sem aparelho, é <see cref="Order.AlteradoPeloConsole"/>.
+    /// </para>
     /// </summary>
     public static async Task<bool> AplicarAgendaDoConsoleAsync(EasyStockDbContext db, string orderId, Guid empresaId, DateTime? lida, DateTime? alvo)
     {
@@ -452,7 +457,10 @@ public sealed class OrderLinker(
                 .SetProperty(o => o.AgendamentoNotificadoDiaEm, (DateTime?)null)
                 .SetProperty(o => o.AgendamentoNotificado1hEm, (DateTime?)null)
                 .SetProperty(o => o.AgendamentoNotificado10minEm, (DateTime?)null)
-                .SetProperty(o => o.LastDeviceId, Order.AlteradoPeloConsole)
+                .SetProperty(o => o.LastDeviceId, o =>
+                    o.LastDeviceId == null || o.LastDeviceId == Order.AlteradoPeloConsole ? Order.AlteradoPeloConsole
+                    : o.LastDeviceId.StartsWith("~") ? o.LastDeviceId
+                    : ("~" + o.LastDeviceId).Substring(0, 64))
                 .SetProperty(o => o.ServerUpdatedAt, DateTime.UtcNow));
         return rows > 0;
     }

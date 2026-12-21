@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 
-/// <summary>#3905: lote vendido por peso (0,4 kg + 0,4 kg) soma 0,8 no painel e nos alertas, sem arredondar por linha.</summary>
+/// <summary>#3905 e #3913: lote vendido por peso (0,4 kg + 0,4 kg) soma 0,8 no painel e nos alertas, sem arredondar por linha.</summary>
 [Collection("PostgreSqlTestCollection")]
 public sealed class AnalyticsFracionadaDashboardTests(PostgreSqlDatabaseFixture fixture)
 {
@@ -96,5 +96,57 @@ public sealed class AnalyticsFracionadaDashboardTests(PostgreSqlDatabaseFixture 
 
         items.Should().HaveCount(2);
         items.Select(i => Convert.ToDecimal(i.QuantidadeAtual)).Should().AllBeEquivalentTo(0.4m);
+    }
+
+    [SkippableFact]
+    public async Task Itens_parados_preservam_a_quantidade_fracionada_e_o_valor_do_lote()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");
+        var (empresaId, lojaId) = await PrepararDoisLotesAsync();
+        await using var db = CriarContexto();
+        db.SetMobileTenantContext(empresaId);
+
+        var (items, _) = await CriarRepo(db).GetItensParadosDetalhadosAsync(empresaId, diasSemMovimento: 0, lojaId: lojaId);
+
+        items.Should().HaveCount(2);
+        items.Select(i => Convert.ToDecimal(i.QuantidadeAtual)).Should().AllBeEquivalentTo(0.4m);
+        items.Select(i => i.ValorParado).Should().AllBeEquivalentTo(4m);
+    }
+
+    [SkippableFact]
+    public async Task Projecao_de_ruptura_com_saldo_fracionado_nao_da_zero_dias()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");
+        var (empresaId, lojaId) = await PrepararDoisLotesAsync();
+        await using var db = CriarContexto();
+        db.SetMobileTenantContext(empresaId);
+        var lote = await db.ItensEstoque.FirstAsync(i => i.EmpresaId == empresaId);
+        // 3 em 30 dias = 0,1 por dia: 0,4 dura 4 dias.
+        db.MovimentacoesEstoque.Add(new MovimentacaoEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = lote.ProdutoId, ItemEstoqueId = lote.Id,
+            Tipo = TipoMovimentacaoEstoque.Saida, Natureza = NaturezaMovimentacaoEstoque.Venda,
+            Quantidade = Quantidade.From(3m), DataMovimentacao = DateTime.UtcNow.AddDays(-1), CriadoEm = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        var (items, _) = await CriarRepo(db).GetProjecaoRupturaAsync(empresaId, diasHistorico: 30, lojaId: lojaId);
+
+        items.Should().HaveCount(2);
+        items.Select(i => Convert.ToDecimal(i.QuantidadeAtual)).Should().AllBeEquivalentTo(0.4m);
+        items.Select(i => i.DiasAteRuptura).Should().AllBeEquivalentTo(4);
+    }
+
+    [SkippableFact]
+    public async Task Faixa_de_vencimento_soma_lotes_fracionados_sem_arredondar_por_linha()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");
+        var (empresaId, lojaId) = await PrepararDoisLotesAsync();
+        await using var db = CriarContexto();
+        db.SetMobileTenantContext(empresaId);
+
+        var faixas = await CriarRepo(db).GetValidadeTimelineAsync(empresaId, lojaId);
+
+        Convert.ToDecimal(faixas.Single(f => f.Semana == "Semana 1").Quantidade).Should().Be(0.8m);
     }
 }

@@ -25,19 +25,17 @@ public class CalcularProjecaoRupturaUseCase(
 
         var projecoes = itensLista.Select(item =>
         {
-            dynamic dinamico = item;
-            var produtoId = (Guid)dinamico.ProdutoId;
-            var taxaDiaria = taxasPorProduto.TryGetValue(produtoId, out var taxa) ? taxa : 0m;
+            var taxaDiaria = taxasPorProduto.TryGetValue(item.ProdutoId, out var taxa) ? taxa : 0m;
             var diasAteRuptura = taxaDiaria > 0
-                ? (int?)Math.Floor((decimal)dinamico.QuantidadeAtual / taxaDiaria)
+                ? (int?)Math.Floor(item.QuantidadeAtual.Value / taxaDiaria)
                 : null;
 
             return new ProjecaoRupturaResult(
-                (Guid)dinamico.Id,
-                produtoId,
-                (string?)dinamico.Produto?.Nome ?? (string?)dinamico.CodigoInterno,
-                (string?)dinamico.CodigoInterno,
-                (decimal)dinamico.QuantidadeAtual,
+                item.Id,
+                item.ProdutoId,
+                item.Produto?.Nome ?? item.CodigoInterno,
+                item.CodigoInterno,
+                item.QuantidadeAtual.Value,
                 Math.Round(taxaDiaria, 2),
                 diasAteRuptura,
                 diasAteRuptura.HasValue ? (DateTime?)DateTime.UtcNow.AddDays(diasAteRuptura.Value) : null);

@@ -93,6 +93,27 @@ public class BaixaDeInsumosDaProducaoTests
         await _vendas.Received(1).InsertAsync(Arg.Is<Venda>(v => v.Observacoes!.Contains("LOT-261009-AB")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Baixa_TravaOsInsumosSempreNaMesmaOrdem_SejaQualForADaReceita(bool inverterReceita)
+    {
+        // #3915: a trava do lote vale até o commit; receitas em ordem trocada fariam uma produção esperar a outra.
+        var lasanha = Prato(marcado: true);
+        var insumos = new[] { Insumo("Molho", UnidadeMedida.G, 5000), Insumo("Queijo", UnidadeMedida.G, 5000), Insumo("Massa", UnidadeMedida.G, 5000) }
+            .OrderBy(p => p.Id).ToArray();
+        var daReceita = inverterReceita ? insumos.Reverse() : insumos;
+        Receita(lasanha, daReceita.Select(p => (p, 100m, UnidadeMedida.G)).ToArray());
+
+        await Sut().BaixarAsync(_empresaId, [new PratoParaBaixa(lasanha, 6, null)], "LOT-1", _data);
+
+        var travados = _itens.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(IItemEstoqueRepository.GetLotesDisponiveisParaSaidaAsync))
+            .Select(c => (Guid)c.GetArguments()[1]!).ToList();
+        var ordem = insumos.Select(p => p.Id).ToList();
+        travados.Should().Equal([.. ordem, .. ordem], "a conferência e a saída travam os três insumos na mesma ordem");
+    }
+
     [Fact]
     public async Task PratoSemMarca_NaoBaixaNada()
     {

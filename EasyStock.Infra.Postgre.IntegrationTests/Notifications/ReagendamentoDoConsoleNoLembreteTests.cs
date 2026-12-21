@@ -1,3 +1,5 @@
+using System.Text.Json;
+using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.UseCases.AlterarAgendamentoPedido;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
@@ -8,6 +10,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Notifications;
 
@@ -113,6 +116,132 @@ public sealed class ReagendamentoDoConsoleNoLembreteTests(PostgreSqlDatabaseFixt
         order.LastDeviceId.Should().Be("aparelho-origem");
     }
 
+    [SkippableTheory]
+    [InlineData("pronto")]
+    [InlineData("saiu_para_entrega")]
+    [InlineData("entregue")]
+    [InlineData("cancelado")]
+    public async Task Pedido_que_o_console_encerrou_nao_recebe_lembrete_e_reativado_volta_a_receber(string status)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        // #3918: o console só grava o status no Pedido; o Order ligado segue "aguardando".
+        var empresa = await _s.SemearEmpresaAsync();
+        var entrega = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var (pedido, orderId) = await SemearAsync(empresa, entrega, carimbado: false);
+        await GravarStatusDoPedidoAsync(pedido, status);
+
+        await TickAsync(entrega.AddMinutes(-40));
+
+        (await _s.LerEventosDaEmpresaAsync(empresa)).Should().BeEmpty($"o console já pôs o pedido em {status}");
+        var order = await LerOrderAsync(orderId);
+        order.AgendamentoNotificadoDiaEm.Should().BeNull("sem carimbo, o pedido reativado ainda é lembrado");
+        order.AgendamentoNotificado1hEm.Should().BeNull();
+
+        await GravarStatusDoPedidoAsync(pedido, "preparando");
+        await TickAsync(entrega.AddMinutes(-30));
+
+        (await _s.LerEventosDaEmpresaAsync(empresa)).Select(e => e.Tipo)
+            .Should().BeEquivalentTo([TipoEventoNotificacao.PedidoAgendadoEm1Hora]);
+    }
+
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Order_ainda_nao_ligado_nao_recebe_lembrete_do_pedido_encerrado_no_console(bool eco)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        // #3918: sem ErpPedidoId, o Pedido é achado pelo MobileOrderId ou, no eco do pull, pelo próprio id.
+        var empresa = await _s.SemearEmpresaAsync();
+        var entrega = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var (pedido, _) = await SemearAsync(empresa, entrega, ligarOrder: false, carimbado: false, eco: eco);
+        await GravarStatusDoPedidoAsync(pedido, "cancelado");
+
+        await TickAsync(entrega.AddMinutes(-40));
+        (await _s.LerEventosDaEmpresaAsync(empresa)).Should().BeEmpty("o console cancelou o pedido");
+
+        await GravarStatusDoPedidoAsync(pedido, "preparando");
+        await TickAsync(entrega.AddMinutes(-30));
+        (await _s.LerEventosDaEmpresaAsync(empresa)).Should().ContainSingle("o pedido ativo sem vínculo continua sendo lembrado");
+    }
+
+    [SkippableFact]
+    public async Task O_lembrete_leva_a_hora_da_entrega_em_Brasilia()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = await _s.SemearEmpresaAsync();
+        var entrega = DateTime.UtcNow.Date.AddDays(3).AddHours(18).AddMinutes(30);
+        await SemearAsync(empresa, entrega, carimbado: false);
+
+        await TickAsync(entrega.AddMinutes(-30));
+
+        var payload = JsonDocument.Parse((await _s.LerEventosDaEmpresaAsync(empresa)).Single().PayloadJson).RootElement;
+        payload.TryGetProperty("horaEntrega", out var hora).Should().BeTrue("o template mostra a hora local, não o instante UTC");
+        hora.GetString().Should().Be("15:30");
+    }
+
+    [SkippableFact]
+    public async Task Lembrete_cujo_carimbo_se_perdeu_nao_repete_a_mensagem_e_a_data_nova_manda_outra()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        await _s.SemearCatalogoGlobalAsync(TipoEventoNotificacao.PedidoAgendadoEm1Hora, CanalNotificacao.Push);
+        var empresa = await _s.SemearEmpresaAsync();
+        var entrega = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var (pedido, orderId) = await SemearAsync(empresa, entrega, carimbado: false);
+        await TickAsync(entrega.AddMinutes(-40));
+        (await _s.LerMensagensDaEmpresaAsync(empresa)).Should().HaveCount(1);
+
+        // #3918: o evento foi gravado e o UPDATE do carimbo falhou.
+        await using (var db = fixture.CreateDbContext())
+            await db.Set<Order>().IgnoreQueryFilters().Where(o => o.Id == orderId)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.AgendamentoNotificado1hEm, (DateTime?)null));
+        await TickAsync(entrega.AddMinutes(-39));
+
+        (await _s.LerMensagensDaEmpresaAsync(empresa)).Should().HaveCount(1, "é o mesmo aviso da mesma entrega");
+        (await LerOrderAsync(orderId)).AgendamentoNotificado1hEm.Should().Be(entrega.AddMinutes(-39), "a repetição refaz o carimbo");
+
+        await AlterarAsync(empresa, pedido, entrega.AddHours(2));
+        await TickAsync(entrega.AddHours(2).AddMinutes(-30));
+
+        (await _s.LerMensagensDaEmpresaAsync(empresa)).Should().HaveCount(2, "a entrega reagendada tem o próprio aviso");
+    }
+
+    [SkippableTheory]
+    [InlineData("reagendado")]
+    [InlineData("cancelado no console")]
+    [InlineData("cancelado no celular")]
+    public async Task Pedido_que_muda_durante_a_rodada_nao_recebe_o_lembrete_da_leitura_velha(string mudanca)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        // #3918: dois candidatos lidos juntos; enquanto o aviso do primeiro sai, os dois mudam. O segundo não pode sair.
+        var empresa = await _s.SemearEmpresaAsync();
+        var entrega = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var (pedidoA, _) = await SemearAsync(empresa, entrega, carimbado: false);
+        var (pedidoB, _) = await SemearAsync(empresa, entrega, carimbado: false);
+        Guid[] pedidos = [pedidoA, pedidoB];
+        var avisos = 0;
+        var notificador = Substitute.For<INotificadorService>();
+        notificador.PublicarEventoAsync(default, default, default, default!).ReturnsForAnyArgs(async chamada =>
+        {
+            if (chamada.ArgAt<Guid>(1) != empresa || ++avisos > 1) return;
+            await using var db = fixture.CreateDbContext();
+            var orders = db.Set<Order>().IgnoreQueryFilters().Where(o => pedidos.Contains(o.ErpPedidoId!.Value));
+            if (mudanca == "reagendado") await orders.ExecuteUpdateAsync(s => s.SetProperty(o => o.ScheduledDeliveryAt, entrega.AddDays(5)));
+            else if (mudanca == "cancelado no celular") await orders.ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, "cancelado"));
+            else foreach (var pedido in pedidos) await GravarStatusDoPedidoAsync(pedido, "cancelado");
+        });
+
+        await TickAsync(entrega.AddMinutes(-30), s => s.AddScoped(_ => notificador));
+
+        avisos.Should().Be(1, $"o segundo pedido foi {mudanca} antes do disparo dele");
+    }
+
+    private async Task GravarStatusDoPedidoAsync(Guid pedido, string status)
+    {
+        await using var db = fixture.CreateDbContext();
+        await db.Pedidos.IgnoreQueryFilters().Where(p => p.Id == pedido)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, status));
+    }
+
     private async Task AlterarAsync(Guid empresa, Guid pedido, DateTime? data)
     {
         await using var provider = _s.ConstruirProviderDaApi(papelRls: false, empresa);
@@ -123,24 +252,25 @@ public sealed class ReagendamentoDoConsoleNoLembreteTests(PostgreSqlDatabaseFixt
         resultado.Should().NotBeNull();
     }
 
-    private async Task TickAsync(DateTime agoraUtc)
+    private async Task TickAsync(DateTime agoraUtc, Action<IServiceCollection>? ajustar = null)
     {
-        await using var provider = _s.ConstruirProviderDoWorker(papelRls: true);
+        await using var provider = _s.ConstruirProviderDoWorker(papelRls: true, ajustar: ajustar);
         var tick = new LembretesPedidoAgendadoTick(provider, NullLogger<LembretesPedidoAgendadoTick>.Instance,
             new RelogioManual(new DateTimeOffset(DateTime.SpecifyKind(agoraUtc, DateTimeKind.Utc))));
         await tick.ExecutarAsync(CancellationToken.None);
     }
 
-    private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresa, DateTime entrega, bool ligarOrder = true)
+    private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresa, DateTime entrega, bool ligarOrder = true, bool carimbado = true, bool eco = false)
     {
         var pedido = Pedido.Criar(empresa);
         pedido.AgendadoParaEm = entrega;
-        pedido.MobileOrderId = $"ord-{Guid.NewGuid():N}";
+        pedido.MobileOrderId = eco ? null : $"ord-{Guid.NewGuid():N}";
+        DateTime? carimbo = carimbado ? Carimbo : null;
         var order = new Order
         {
-            Id = pedido.MobileOrderId, ClientSnapshotName = "Maria", Status = "aguardando", EmpresaId = empresa,
+            Id = pedido.MobileOrderId ?? pedido.Id.ToString(), ClientSnapshotName = "Maria", Status = "aguardando", EmpresaId = empresa,
             ErpPedidoId = ligarOrder ? pedido.Id : null, ScheduledDeliveryAt = entrega, LastDeviceId = "aparelho-origem",
-            AgendamentoNotificadoDiaEm = Carimbo, AgendamentoNotificado1hEm = Carimbo, AgendamentoNotificado10minEm = Carimbo
+            AgendamentoNotificadoDiaEm = carimbo, AgendamentoNotificado1hEm = carimbo, AgendamentoNotificado10minEm = carimbo
         };
         await using var db = fixture.CreateDbContext();
         db.SetMobileTenantContext(empresa);

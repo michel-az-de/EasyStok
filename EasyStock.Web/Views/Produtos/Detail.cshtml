@@ -613,7 +613,7 @@
                                 </td>
                                 <td class="text-center">
                                     <span class="text-lg font-extrabold @(p.QuantidadeTotalEstoque < 5 ? "text-amber-600" : "text-slate-900")">
-                                        @p.QuantidadeTotalEstoque
+                                        @p.QuantidadeTotalEstoque.AsQuantity("")
                                     </span>
                                 </td>
                                 <td>

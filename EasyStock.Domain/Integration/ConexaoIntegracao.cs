@@ -70,18 +70,22 @@ public sealed class ConexaoIntegracao
 
     /// <summary>
     /// Conecta de novo (ou troca o identificador): volta a Producao e sem teste. Já em Producao com o mesmo
-    /// identificador não muda nada e devolve false.
+    /// identificador não muda nada e devolve false. Em somente consulta com o mesmo identificador, só o modo muda (#3917):
+    /// a conexão já testada segue no polling e o pedido aberto continua recebendo os eventos.
     /// </summary>
     public bool Reconectar(string identificadorExterno, DateTime agora)
     {
         if (Modo == ModoConexaoIntegracao.Producao && IdentificadorExterno == identificadorExterno) return false;
 
+        var religaAMesmaLoja = Modo == ModoConexaoIntegracao.SomenteConsulta && IdentificadorExterno == identificadorExterno;
         IdentificadorExterno = identificadorExterno;
         Modo = ModoConexaoIntegracao.Producao;
+        AlteradaEm = agora;
+        if (religaAMesmaLoja) return true;
+
         Saude = SaudeConexaoIntegracao.SemTeste;
         UltimoTesteEm = null;
         FalhasSeguidas = 0;
-        AlteradaEm = agora;
         return true;
     }
 

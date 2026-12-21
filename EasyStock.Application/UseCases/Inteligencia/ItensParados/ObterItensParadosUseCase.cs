@@ -28,19 +28,21 @@ public class ObterItensParadosUseCase(
 
         stopwatch.Stop();
 
+        var agora = DateTime.UtcNow;
         var resultados = items.Select(item =>
         {
-            dynamic dinamico = item;
-            var diasSemMovimento = (int)Math.Ceiling((DateTime.UtcNow - (DateTime)dinamico.UltimaMovimentacao).TotalDays);
+            // Lote que nunca se moveu está parado desde a entrada, o mesmo critério da consulta.
+            var paradoDesde = item.UltimaMovimentacaoEm ?? item.EntradaEm;
             return new ItensParadosResult(
-                (Guid)dinamico.Id,
-                (Guid)dinamico.ProdutoId,
-                (string?)dinamico.Produto?.Nome ?? (string?)dinamico.CodigoInterno,
-                (string?)dinamico.CodigoInterno,
-                (decimal)dinamico.QuantidadeAtual,
-                (DateTime)dinamico.UltimaMovimentacao,
-                diasSemMovimento);
-        });
+                item.Id,
+                item.ProdutoId,
+                item.Produto?.Nome ?? item.CodigoInterno,
+                item.CodigoInterno,
+                item.QuantidadeAtual.Value,
+                paradoDesde,
+                (int)(agora - paradoDesde).TotalDays,
+                item.CustoUnitario.Valor);
+        }).ToList();
 
         logger.LogInformation(
             "Itens parados obtidos em {Ms}ms para empresa {EmpresaId} | "

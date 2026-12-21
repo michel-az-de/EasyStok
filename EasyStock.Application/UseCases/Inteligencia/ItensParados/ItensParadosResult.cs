@@ -7,4 +7,5 @@ public sealed record ItensParadosResult(
     string? CodigoInterno,
     decimal QuantidadeAtual,
     DateTime UltimaMovimentacao,
-    int DiasSemMovimento);
+    int DiasSemMovimento,
+    decimal CustoUnitario);
