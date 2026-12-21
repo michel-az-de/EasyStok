@@ -6,6 +6,10 @@ import { BotaoIcone } from '../../componentes/BotaoIcone'
 import { Icone } from '../../componentes/Icone'
 import { MenuDeAcoes } from '../../componentes/MenuDeAcoes'
 import { Vazio } from '../../componentes/Vazio'
+import { useAviso } from '../../componentes/Aviso'
+import { ultimaMensagemEDoCliente } from '../../dominio/rascunhoDaAssistente'
+import { useRascunhoDaAssistente } from '../../aplicacao/useRascunhoDaAssistente'
+import { CartaoRascunhoDaAssistente } from './CartaoRascunhoDaAssistente'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAcaoDisponivel } from '../../aplicacao/useAcaoDisponivel'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
@@ -83,6 +87,12 @@ function PainelDaConversa({
   // #3234 (C5): no desktop o modo vira selo no cabeçalho; a barra muda de lugar, o Assumir em andamento fica aqui.
   const desktop = useTamanhoTela() === DESKTOP
   const assumirSemRepetir = useAssumirSemRepetir()
+  // #3900: o rascunho da assistente é da conversa aberta; trocar de conversa troca o cartão junto.
+  const aviso = useAviso()
+  const { rascunho: rascunhoDaAssistente, loja: lojaDoRascunho } = useRascunhoDaAssistente({
+    conversaId: selecionada?.id, ultimaMensagemId: selecionada?.mensagens?.at(-1)?.id,
+    ultimaDoCliente: ultimaMensagemEDoCliente(selecionada?.mensagens), ativo: fonteApi && visivel,
+  })
 
   // #2005 (console-09): só o modo API tem a ação; na demonstração o fio já é inteiro.
   const anterioresIds = useRef(new Set())
@@ -205,6 +215,22 @@ function PainelDaConversa({
   // permissao de escrita que decide o composer e o reducer.
   const bloqueada = motivo?.acao === MOTIVO_BLOQUEIO
   const acoesTela = acoesDaConversa({ conversa: selecionada, pausado, bloqueada, permitePassar: Boolean(transferirConversa) })
+  // O envio do campo e o do rascunho são o mesmo: o `enviar` da tela (janela, conversa de outra, falha de canal, chave de envio).
+  const enviarTexto = (texto) => enviar(selecionada.id, texto.trim())
+  const enviarRascunho = async (texto) => {
+    if (acoesTela.assumirAntesDeEnviar && (await assumirAtendimento(selecionada.id)) === false) return false
+    return enviarTexto(texto)
+  }
+  // #3900: o cartão do rascunho; o Composer o planta acima do campo e entrega como ler e escrever nele.
+  const cartaoDoRascunho = (campo) => (
+    <CartaoRascunhoDaAssistente
+      rascunho={rascunhoDaAssistente}
+      agora={agora}
+      aoEnviar={() => lojaDoRascunho.enviar(selecionada.id, enviarRascunho)}
+      aoEditar={() => lojaDoRascunho.editar(selecionada.id, campo, aviso.mostrar)}
+      aoDescartar={() => lojaDoRascunho.descartar(selecionada.id, aviso.mostrar)}
+    />
+  )
   const abrirModal = (tipo) => setModalDoMenu({ tipo, conversaId: selecionada.id })
   const fecharModal = () => setModalDoMenu(null)
   const modalAberto = modalDoMenu?.conversaId === selecionada.id ? modalDoMenu.tipo : null
@@ -330,7 +356,8 @@ function PainelDaConversa({
         // escreveu nele de fora (resposta pronta, limpar do envio).
         rascunho={rascunho}
         escritaDeFora={escritaDeFora}
-        aoEnviar={(texto) => enviar(selecionada.id, texto.trim())}
+        aoEnviar={enviarTexto}
+        acima={rascunhoDaAssistente ? cartaoDoRascunho : null}
         // #3363 (S3): Ctrl+Enter envia e abre o topo de "Precisa de você"; sem outra na fila, fica nesta conversa.
         aoAvancar={() => {
           const aoVivo = aoVivoRef.current

@@ -63,12 +63,17 @@ public sealed class ExecutarTurnoAssistenteUseCase(
             return new ResultadoTurnoDaConversa(DesfechoTurno.Ignorado, "sem turno devido");
 
         var agora = tempo.GetUtcNow().UtcDateTime;
-        var motivoDoPortao = await MotivoDeNaoResponderAsync(empresaId, conversaId, estado, ct);
+        var motivoDoPortao = await MotivoDeNaoResponderAsync(empresaId, conversaId, ct);
         if (motivoDoPortao.Motivo is not null)
             return await EncerrarAsync(estado, agora, DesfechoTurno.Ignorado, motivoDoPortao.Motivo);
 
         var conversa = motivoDoPortao.Conversa!;
         var mensagens = await conversas.ListarMensagensAsync(empresaId, conversaId, null, MensagensDoHistorico, ct);
+        if (EquipeRespondeuDepoisDaEscalada(estado, mensagens))
+            estado.Retomar(agora);
+        if (!estado.PodeResponder)
+            return await EncerrarAsync(estado, agora, DesfechoTurno.Ignorado, "assistente parada nesta conversa");
+
         var ultima = mensagens.LastOrDefault(m => m.Autor != AutorMensagem.Sistema);
         if (ultima is null || ultima.Autor != AutorMensagem.Cliente)
             return await EncerrarAsync(estado, agora, DesfechoTurno.Ignorado, "a última mensagem não é do cliente");
@@ -123,12 +128,12 @@ public sealed class ExecutarTurnoAssistenteUseCase(
             return await ChamarPessoaAsync(estado, conversa, MotivoValor, agora, DesfechoTurno.HumanoChamado, "valor sem origem na resposta", ct);
 
         estado.GuardarRascunho(turno.Resposta, agora);
-        var chamouPessoa = turno.Chamadas.Any(c => c.Nome == FerramentasAssistente.ChamarHumano && !c.Erro);
+        var chamouPessoa = estado.HumanoChamadoEm is not null && turno.Chamadas.Any(c => c.Nome == FerramentasAssistente.ChamarHumano && !c.Erro);
         return await EncerrarAsync(estado, agora, chamouPessoa ? DesfechoTurno.HumanoChamado : DesfechoTurno.Rascunho, "rascunho guardado");
     }
 
     private async Task<(Conversa? Conversa, string? Motivo)> MotivoDeNaoResponderAsync(
-        Guid empresaId, Guid conversaId, EstadoAssistenteConversa estado, CancellationToken ct)
+        Guid empresaId, Guid conversaId, CancellationToken ct)
     {
         var ligadas = await flags.ListarAtivasAsync(empresaId, ct);
         if (!ligadas.Contains(FeatureCatalogo.AssistenteSombra, StringComparer.OrdinalIgnoreCase))
@@ -141,13 +146,18 @@ public sealed class ExecutarTurnoAssistenteUseCase(
             return (null, "conversa encerrada");
         if (conversa.Canal != CanalConversa.WhatsApp)
             return (null, "canal que não é WhatsApp");
-        if (conversa.AssumidaPorUsuarioId is not null)
-            return (null, "conversa assumida pela equipe");
-        if (!estado.PodeResponder)
-            return (null, "assistente parada nesta conversa");
 
         return (conversa, null);
     }
+
+    /// <summary>
+    /// Pessoa chamada e a equipe escreveu depois: a conversa volta para a assistente no próximo turno do cliente.
+    /// Conta autor humano da empresa, exceto mensagem programada; nota de Sistema não conta. LIMITE: recibo, aviso de cobrança e
+    /// eco do celular também saem com autor Dona e nada os separa de uma resposta humana sem campo novo (migração).
+    /// </summary>
+    private static bool EquipeRespondeuDepoisDaEscalada(EstadoAssistenteConversa estado, IReadOnlyList<Mensagem> mensagens) =>
+        estado.HumanoChamadoEm is { } chamadoEm
+        && mensagens.Any(m => m.Autor.EhHumanoDaEmpresa() && !m.Programada && m.EnviadaEm > chamadoEm);
 
     /// <summary>Áudio ou imagem sem transcrição nem legenda utilizável.</summary>
     private static bool MidiaSemTexto(Mensagem m) =>
@@ -205,16 +215,16 @@ public sealed class ExecutarTurnoAssistenteUseCase(
     private static string Endereco(ClienteEndereco e) => string.Join(", ",
         new[] { e.Logradouro, e.Numero, e.Complemento, e.Bairro, e.Cidade, e.Estado, e.Cep }.Where(p => !string.IsNullOrWhiteSpace(p)));
 
-    /// <summary>Escala uma vez só (a ferramenta <c>chamar_humano</c> pode já ter escalado neste turno), marca a pessoa chamada e conclui.</summary>
+    /// <summary>
+    /// Escala uma vez só (a ferramenta <c>chamar_humano</c> pode já ter escalado neste turno), marca a pessoa chamada e conclui.
+    /// Conversa assumida: não escala nem marca, só conclui o turno (<see cref="EscaladaDaAssistente"/>).
+    /// </summary>
     private async Task<ResultadoTurnoDaConversa> ChamarPessoaAsync(
         EstadoAssistenteConversa estado, Conversa conversa, string motivoDaEscalada, DateTime agora,
         DesfechoTurno desfecho, string motivo, CancellationToken ct)
     {
-        if (estado.HumanoChamadoEm is null)
-        {
-            await escalador.EscalarAsync(conversa.EmpresaId, conversa, motivoDaEscalada, agora, ct);
-            estado.MarcarHumanoChamado(agora);
-        }
+        if (!await EscaladaDaAssistente.ChamarEquipeAsync(escalador, estado, conversa, motivoDaEscalada, agora, ct))
+            return await EncerrarAsync(estado, agora, DesfechoTurno.Ignorado, "conversa assumida pela equipe: a assistente não escala");
 
         return await EncerrarAsync(estado, agora, desfecho, motivo);
     }

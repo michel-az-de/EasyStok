@@ -80,6 +80,18 @@ public class EstadoAssistenteConversa
         AlteradoEm = agora;
     }
 
+    /// <summary>
+    /// A dona descarta o rascunho. Só limpa o texto e o instante dele: o chamado da pessoa, o desligamento, o turno marcado
+    /// e a sequência de respostas ficam como estão. Sem rascunho, nada muda.
+    /// </summary>
+    public void DescartarRascunho(DateTime agora)
+    {
+        if (RascunhoTexto is null && RascunhoEm is null) return;
+        RascunhoTexto = null;
+        RascunhoEm = null;
+        AlteradoEm = agora;
+    }
+
     public void RegistrarProposta(string json, DateTime agora)
     {
         JsonNode? proposta;

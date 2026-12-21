@@ -1,4 +1,4 @@
-// Atendimento (ADR-0050, ADR-0051). Use case entra por
+﻿// Atendimento (ADR-0050, ADR-0051). Use case entra por
 // convenção (ServiceCollectionExtensions.AtendimentoConvencao.cs, #1178): spec nova NÃO edita este
 // arquivo para eles. Aqui fica só o que tem interface própria, outro ciclo de vida ou não é use case.
 
@@ -61,6 +61,9 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<EasyStock.Application.Services.Atendimento.Assistente.FabricaFerramentasAssistenteSombra>(); // #3900: modo sombra
         services.AddScoped<EasyStock.Application.Services.Atendimento.Assistente.LacoAssistente>(); // #3900: laço de tool use do turno
         services.AddScoped<EasyStock.Application.UseCases.Atendimento.Assistente.ExecutarTurnoAssistenteUseCase>(); // #3900: turno rodado pelo Worker
+
+        services.AddScoped<EasyStock.Application.UseCases.Atendimento.Assistente.ObterRascunhoAssistenteUseCase>(); // #3900: rascunho para a dona ver
+        services.AddScoped<EasyStock.Application.UseCases.Atendimento.Assistente.DescartarRascunhoAssistenteUseCase>(); // #3900: dona descarta o rascunho
 
         // S31: interesse em item (use cases em UseCases.Campanhas, fora da convenção do atendimento).
         services.AddScoped<EasyStock.Application.UseCases.Campanhas.Interesse.RegistrarInteresseItemUseCase>();

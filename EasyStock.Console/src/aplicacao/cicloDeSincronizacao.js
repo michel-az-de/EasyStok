@@ -13,6 +13,9 @@ const VOLTAS_DE_FRESCOR = 12
 // #1966: `conversa.atualizada` vale para a volta seguinte só (a conta desconta uma volta antes de ler).
 const VOLTAS_DO_EVENTO = 2
 
+// #3900: avisado a cada volta que despacha as conversas; quem reage (rascunho da assistente) não precisa de timer próprio.
+export const EVENTO_VOLTA_DO_LACO = 'easystok:volta-do-laco'
+
 // O que o laço lembra entre as voltas: os resumos da inbox (id -> resumo, na ordem da tela) e a
 // última leitura de mensagens e de pedido de cada conversa. Criada acima do Balcão (App.jsx), não
 // morre quando a dona vai ao Hall, à Cozinha ou às Entregas, e a volta não relê a inbox inteira.
@@ -150,6 +153,8 @@ export function criarCicloDeSincronizacao({
           tipo: acao.SINCRONIZAR_CONVERSAS, conversas, lidaEm: Object.fromEntries(memoria.lidaEm), ...(semMensagens.length ? { semMensagens } : {}),
         })
         marcarEntradaNaAberta()
+        // #3900: quem precisa reagir a cada volta (o rascunho da assistente) escuta, sem timer próprio e sem mexer no estado.
+        globalThis.dispatchEvent?.(new Event(EVENTO_VOLTA_DO_LACO))
         // #1241: a volta da rede abre o lançamento do papel (o reducer ignora se já estava online).
         despachar({ tipo: acao.CONEXAO_VOLTOU, agora: Date.now() })
       }

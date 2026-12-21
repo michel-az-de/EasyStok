@@ -1,4 +1,4 @@
-using EasyStock.Api.UnitTests.Helpers;
+﻿using EasyStock.Api.UnitTests.Helpers;
 using EasyStock.Api.Controllers;
 using EasyStock.Api.Http;
 using EasyStock.Application.Ports.Output;
@@ -1112,6 +1112,12 @@ public partial class AtendimentoConversasControllerTests
             Mensagens.Add(mensagem);
             return Task.CompletedTask;
         }
+
+        public Task<DateTime?> ObterInstanteDaUltimaMensagemDePessoaAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
+            Task.FromResult(Mensagens
+                .Where(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && !m.Programada
+                    && (m.Autor == AutorMensagem.Cliente || m.Autor.EhHumanoDaEmpresa()))
+                .Select(m => (DateTime?)m.EnviadaEm).Max());
 
         public Task<bool> ExisteOutraMensagemAsync(Guid empresaId, Guid conversaId, Guid exceto, CancellationToken ct = default) =>
             Task.FromResult(false);

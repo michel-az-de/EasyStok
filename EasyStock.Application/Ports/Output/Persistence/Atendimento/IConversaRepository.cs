@@ -1,4 +1,4 @@
-using EasyStock.Domain.Entities.Atendimento;
+﻿using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Ports.Output.Persistence.Atendimento;
@@ -216,6 +216,13 @@ public interface IConversaRepository
     /// ainda a mostre aqui.
     /// </summary>
     Task<bool> ExisteOutraMensagemAsync(Guid empresaId, Guid conversaId, Guid exceto, CancellationToken ct = default);
+
+    /// <summary>
+    /// #3900: quando falou por último o cliente ou alguém da equipe (dona ou atendente) nesta conversa? Ignora nota de Sistema,
+    /// agente e mensagem programada. Só o instante: não carrega a conversa. Nulo se ninguém falou. NÃO é
+    /// <c>Conversa.UltimaMensagemEm</c>, que a escalada e a assunção também empurram.
+    /// </summary>
+    Task<DateTime?> ObterInstanteDaUltimaMensagemDePessoaAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default);
 }
 
 /// <summary>#3746: quantas conversas esperam a equipe e desde quando a mais antiga espera.</summary>

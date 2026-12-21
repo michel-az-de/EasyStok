@@ -1,9 +1,10 @@
-using EasyStock.Api.Authentication;
+﻿using EasyStock.Api.Authentication;
 using EasyStock.Application.Ports.Output.Atendimento;
 using Microsoft.Extensions.Caching.Memory;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento.Audio;
 using EasyStock.Application.UseCases.Atendimento;
+using EasyStock.Application.UseCases.Atendimento.Assistente;
 using EasyStock.Application.UseCases.Atendimento.ClienteDaConversa;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Application.UseCases.Atendimento.Reenvio;
@@ -110,6 +111,26 @@ public class AtendimentoConversasController(
         try { return DataOk(await resumir.ExecuteAsync(currentUser.EmpresaId, id, ct)); }
         catch (ConversaNaoEncontradaException) { return DataNotFound("Conversa não encontrada."); }
     }
+
+    [SwaggerOperation(Summary = "Assistant draft for the conversation (#3900)",
+        Description = "{ texto, em, persona }. texto e em nulos quando não há rascunho ou ele já foi superado por uma mensagem do cliente ou da equipe. O envio usa POST {id}/mensagens.")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [HttpGet("{id:guid}/rascunho-assistente")]
+    public Task<IActionResult> RascunhoAssistente(Guid id, [FromServices] ObterRascunhoAssistenteUseCase useCase, CancellationToken ct = default)
+        => Atendendo(async () => DataOk(await useCase.ExecuteAsync(currentUser.EmpresaId, id, ct)));
+
+    [SwaggerOperation(Summary = "Discard the assistant draft (#3900)",
+        Description = "Idempotente: sem estado ou sem rascunho também devolve 204.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [HttpDelete("{id:guid}/rascunho-assistente")]
+    public Task<IActionResult> DescartarRascunhoAssistente(Guid id, [FromServices] DescartarRascunhoAssistenteUseCase useCase, CancellationToken ct = default)
+        => Atendendo(async () =>
+        {
+            await useCase.ExecuteAsync(currentUser.EmpresaId, id, ct);
+            return NoContent();
+        });
 
     [SwaggerOperation(Summary = "Send a text message as the owner (takes over the conversation)",
         Description = "Fora da janela de 24 h: 409 { erro: \"fora_da_janela_24h\", sugestao: \"template\" } e nada gravado.")]
