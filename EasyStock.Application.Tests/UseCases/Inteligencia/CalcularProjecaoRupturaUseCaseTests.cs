@@ -1,5 +1,4 @@
 using EasyStock.Application.Ports.Output.Persistence;
-using EasyStock.Application.UseCases.Analytics.Reposicao;
 using EasyStock.Application.UseCases.Inteligencia.ProjecaoRuptura;
 using EasyStock.Domain.Reposicao;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,7 +10,6 @@ public class CalcularProjecaoRupturaUseCaseTests
 {
     private readonly Guid _empresaId = Guid.NewGuid();
     private readonly IAnalyticsRepository _analytics = Substitute.For<IAnalyticsRepository>();
-    private readonly IConfiguracaoLojaRepository _config = Substitute.For<IConfiguracaoLojaRepository>();
 
     private static ProdutoReposicaoSnapshot Produto(string nome, decimal saldo, decimal velocidade) =>
         new(Guid.NewGuid(), null, nome, saldo, null, null, null, null, 100, 50, velocidade, 30, 3, 1, null, null);
@@ -21,8 +19,7 @@ public class CalcularProjecaoRupturaUseCaseTests
         _analytics.GetSnapshotReposicaoAsync(_empresaId, null, Arg.Any<int>(), Arg.Any<int>(),
                 Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<CancellationToken>())
             .Returns(snapshot);
-        var reposicao = new ObterReposicaoUseCase(_analytics, _config, NullLogger<ObterReposicaoUseCase>.Instance);
-        return new CalcularProjecaoRupturaUseCase(reposicao, NullLogger<CalcularProjecaoRupturaUseCase>.Instance);
+        return new CalcularProjecaoRupturaUseCase(_analytics, NullLogger<CalcularProjecaoRupturaUseCase>.Instance);
     }
 
     [Fact]
@@ -36,6 +33,20 @@ public class CalcularProjecaoRupturaUseCaseTests
 
         total.Should().Be(7);
         itens.Select(i => i.NomeProduto).Should().Equal("Critico", "B", "A", "D", "F");
+        itens.First().DiasAteRuptura.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Produto_acima_do_minimo_que_acaba_em_poucos_dias_sai_primeiro()
+    {
+        var acimaDoMinimo = new ProdutoReposicaoSnapshot(Guid.NewGuid(), null, "Acima", 50m, null, null, null, null,
+            10, 5, 25m, 30, 3, 1, null, null);
+        var useCase = Criar(Produto("Outro", 10, 1m), acimaDoMinimo, Produto("Parado", 10, 0m));
+
+        var (itens, total) = await useCase.ExecuteAsync(new CalcularProjecaoRupturaCommand(_empresaId, 1, 5));
+
+        total.Should().Be(3);
+        itens.First().NomeProduto.Should().Be("Acima");
         itens.First().DiasAteRuptura.Should().Be(2);
     }
 

@@ -1,5 +1,3 @@
-using EasyStock.Application.Ports.Output.Persistence;
-using EasyStock.Application.UseCases.Analytics.Reposicao;
 using EasyStock.Application.UseCases.Inteligencia.ProjecaoRuptura;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Enums;
@@ -10,7 +8,6 @@ using EasyStock.Application.UseCases.Caixa;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using NSubstitute;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 
@@ -47,9 +44,8 @@ public sealed class ProjecaoRupturaPorProdutoTests(PostgreSqlDatabaseFixture fix
         await db.SaveChangesAsync();
 
         var analytics = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)));
-        var reposicao = new ObterReposicaoUseCase(analytics, Substitute.For<IConfiguracaoLojaRepository>(), NullLogger<ObterReposicaoUseCase>.Instance);
 
-        var (itens, total) = await new CalcularProjecaoRupturaUseCase(reposicao, NullLogger<CalcularProjecaoRupturaUseCase>.Instance)
+        var (itens, total) = await new CalcularProjecaoRupturaUseCase(analytics, NullLogger<CalcularProjecaoRupturaUseCase>.Instance)
             .ExecuteAsync(new CalcularProjecaoRupturaCommand(empresaId));
 
         total.Should().Be(1);
