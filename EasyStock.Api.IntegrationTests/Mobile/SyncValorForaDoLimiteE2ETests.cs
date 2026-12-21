@@ -38,19 +38,25 @@ public class SyncValorForaDoLimiteE2ETests(MobileE2EFixture fixture)
     }
 
     [SkippableFact]
-    public async Task LoteComCadastro_ComCodigoDeBarrasNoPreco_GravaOsPedidosERecusaSoOProduto()
+    public async Task ProdutoComCodigoDeBarrasNoPreco_EntraSemPreco_EAProducaoDeleChegaVinculadaAoErp()
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
         var aparelho = await NovoAparelhoAsync();
-        var (produto, p1, p2) = (NovoId("p"), NovoId("o"), NovoId("o"));
-        var cadastro = Mutation("product.upsert", new { id = produto, name = "Talharim " + produto, category = "massa", unit = "300g", price = 7_891_234_567_895m, stock = 0, custom = true });
-        var lote = new[] { Pedido(p1), cadastro, Pedido(p2) };
+        var (produto, producao, pedido) = (NovoId("p"), NovoId("b"), NovoId("o"));
+        var lote = new[]
+        {
+            Mutation("product.upsert", new { id = produto, name = "Talharim " + produto, category = "massa", unit = "300g", price = 7_891_234_567_895m, stock = 0, custom = true }),
+            Mutation("batch.upsert", new { id = producao, code = producao, createdAt = Ms(DateTime.UtcNow), items = new[] { new { productId = produto, name = "Talharim", unit = "300g", qty = 5 } } }),
+            Pedido(pedido)
+        };
 
         var resposta = await EnviarAsync(aparelho, lote);
 
-        VerificarRecusaSoDoSegundo(resposta, lote);
-        (await PedidosGravadosAsync(p1, p2)).Should().Equal(new Dictionary<string, int> { [p1] = 1, [p2] = 1 });
-        (await LerAsync(db => db.Set<Product>().IgnoreQueryFilters().AnyAsync(p => p.Id == produto))).Should().BeFalse();
+        resposta.Status.Should().Be(HttpStatusCode.OK, resposta.Corpo);
+        Aceitas(resposta).Should().BeEquivalentTo(lote.Select(m => m.Id));
+        (await LerAsync(db => db.Set<Product>().IgnoreQueryFilters().Where(p => p.Id == produto).Select(p => p.Price).SingleAsync())).Should().BeNull();
+        (await LerAsync(db => db.Set<Lote>().IgnoreQueryFilters().Where(l => l.MobileBatchId == producao).SelectMany(l => l.Itens).Select(i => i.ProdutoId).SingleAsync()))
+            .Should().NotBeNull("sem o produto, a produção não entra no estoque do ERP");
     }
 
     [SkippableFact]
@@ -103,20 +109,21 @@ public class SyncValorForaDoLimiteE2ETests(MobileE2EFixture fixture)
         var resposta = await EnviarAsync(aparelho, lote);
 
         resposta.Status.Should().Be(HttpStatusCode.OK, resposta.Corpo);
-        JsonDocument.Parse(resposta.Corpo).RootElement.GetProperty("acceptedIds").EnumerateArray().Select(e => e.GetString())
-            .Should().Equal(lote[0].Id);
+        Aceitas(resposta).Should().Equal(lote[0].Id);
         (await PedidosGravadosAsync(id)).Should().Equal(new Dictionary<string, int> { [id] = 1 });
     }
 
     // ---------- verificação ----------
 
+    private static IEnumerable<string?> Aceitas(Resposta resposta) =>
+        JsonDocument.Parse(resposta.Corpo).RootElement.GetProperty("acceptedIds").EnumerateArray().Select(e => e.GetString());
+
     // Motivo sem "conflict:" nem "migrate:" é recusa permanente: o app tira a mutação da fila e avisa o operador.
     private static void VerificarRecusaSoDoSegundo(Resposta resposta, Envio[] lote)
     {
         resposta.Status.Should().Be(HttpStatusCode.OK, resposta.Corpo);
-        var corpo = JsonDocument.Parse(resposta.Corpo).RootElement;
-        corpo.GetProperty("acceptedIds").EnumerateArray().Select(e => e.GetString()).Should().BeEquivalentTo(lote[0].Id, lote[2].Id);
-        corpo.GetProperty("rejected").EnumerateArray()
+        Aceitas(resposta).Should().BeEquivalentTo(lote[0].Id, lote[2].Id);
+        JsonDocument.Parse(resposta.Corpo).RootElement.GetProperty("rejected").EnumerateArray()
             .Select(r => (r.GetProperty("mutationId").GetString(), r.GetProperty("reason").GetString()))
             .Should().Equal((lote[1].Id, "Valor acima do limite de R$ 99.999.999,99. Confira e lance de novo."));
     }

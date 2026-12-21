@@ -182,7 +182,7 @@ public class SyncMutationDispatcher(
             _db.Add(new Product
             {
                 Id = dto.Id, Name = dto.Name, Emoji = dto.Emoji, Category = dto.Category,
-                Unit = dto.Unit, Price = dto.Price, Stock = dto.Stock,
+                Unit = dto.Unit, Price = CabeNaColuna(dto.Price) ? dto.Price : null, Stock = dto.Stock,
                 IsCustom = dto.Custom ?? false,
                 Sku = dto.Sku,
                 DefaultWeightG = dto.DefaultWeightG,
@@ -202,7 +202,7 @@ public class SyncMutationDispatcher(
             existing.Emoji = dto.Emoji;
             existing.Category = dto.Category;
             existing.Unit = dto.Unit;
-            existing.Price = dto.Price;
+            if (CabeNaColuna(dto.Price)) existing.Price = dto.Price;
             if (saldoVemNoCadastro) existing.Stock = dto.Stock;
             existing.UpdatedAt = DateTime.UtcNow;
             existing.LastDeviceId = deviceId;
@@ -213,7 +213,7 @@ public class SyncMutationDispatcher(
             if (dto.DefaultWeightG.HasValue)         existing.DefaultWeightG = dto.DefaultWeightG;
             if (dto.DefaultValidityDays.HasValue)    existing.DefaultValidityDays = dto.DefaultValidityDays;
             // #1467: so mexe quando o campo veio no payload (null explicito = apagado no PWA).
-            if (m.Payload.TryGetProperty("cost", out _))     existing.Cost = CustoValido(dto.Cost);
+            if (m.Payload.TryGetProperty("cost", out _) && CabeNaColuna(dto.Cost)) existing.Cost = CustoValido(dto.Cost);
             if (m.Payload.TryGetProperty("minStock", out _)) existing.MinStock = MinimoValido(dto.MinStock);
         }
     }
@@ -238,7 +238,7 @@ public class SyncMutationDispatcher(
         p.LastOperatorName = operatorName;
     }
 
-    private static decimal? CustoValido(decimal? c) => c is >= 0 ? c : null;
+    private static decimal? CustoValido(decimal? c) => c is >= 0 and <= TetoDoValor ? c : null;
     private static int? MinimoValido(int? q) => q is >= 0 ? q : null;
 
     private async Task ApplyClient(MutationDto m, string deviceId, string? operatorName,
@@ -687,18 +687,20 @@ public class SyncMutationDispatcher(
         return s[..fim];
     }
 
-    // #3907: dinheiro não se corta como texto. O que não cabe em numeric(10,2) é recusado aqui, antes de tocar o
-    // DbContext: no SaveChanges falharia com 22003 e derrubaria o lote inteiro, que o aparelho reenvia para sempre.
+    // #3907: o que não cabe em numeric(10,2) só falharia no SaveChanges (22003) e derrubaria o lote inteiro, que o
+    // aparelho reenvia para sempre. Pedido e caixa são recusados: sem o valor não há o que gravar. No produto o valor
+    // conta como não informado: recusar o cadastro deixaria a produção dele sem produto, fora do estoque do ERP.
     private const decimal TetoDoValor = 99_999_999.99m;
 
-    private static T ComValoresQueCabem<T>(T dto, params decimal?[] valores) =>
-        valores.Any(v => Math.Abs(v ?? 0) > TetoDoValor)
-            ? throw new ArgumentException("Valor acima do limite de R$ 99.999.999,99. Confira e lance de novo.")
-            : dto;
+    private static bool CabeNaColuna(decimal? valor) => Math.Abs(valor ?? 0) <= TetoDoValor;
+
+    private static T ComValoresQueCabem<T>(T dto, params decimal?[] valores) => valores.All(CabeNaColuna)
+        ? dto
+        : throw new ArgumentException("Valor acima do limite de R$ 99.999.999,99. Confira e lance de novo.");
 
     // #1509: corta os textos livres no tamanho da coluna (mobile_* VARCHAR, ver entidades em
     // Domain/Entities/Mobile). Um texto longo rejeitado pelo banco derrubava o lote inteiro.
-    private static ProductDto CaberNasColunas(ProductDto d) => ComValoresQueCabem(d, d.Price, d.Cost) with
+    private static ProductDto CaberNasColunas(ProductDto d) => d with
     {
         Name = Cortar(d.Name, 120)!, Emoji = Cortar(d.Emoji, 16), Category = Cortar(d.Category, 16)!,
         Unit = Cortar(d.Unit, 32), Sku = Cortar(d.Sku, 32)
