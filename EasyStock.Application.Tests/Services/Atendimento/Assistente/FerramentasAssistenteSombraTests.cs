@@ -303,6 +303,22 @@ public class FerramentasAssistenteSombraTests
         _estado.HumanoChamadoEm.Should().Be(Agora.UtcDateTime);
     }
 
+    [Fact]
+    public async Task ChamarHumano_EmConversaAssumida_NaoEscalaEAvisaQueAEquipeJaAtende()
+    {
+        var pessoa = Guid.NewGuid();
+        _conversa.Assumir(Agora.UtcDateTime, pessoa);
+
+        var (json, erro) = await Rodar("chamar_humano", """{"motivo":"reclamacao","resumo":"cliente bravo"}""");
+
+        erro.Should().BeFalse();
+        json.GetProperty("registrado").GetBoolean().Should().BeFalse();
+        json.GetProperty("equipe_ja_atendendo").GetBoolean().Should().BeTrue();
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
+        _conversa.AssumidaPorUsuarioId.Should().Be(pessoa);
+        _estado.HumanoChamadoEm.Should().BeNull();
+    }
+
     [Theory]
     [InlineData(20, "amanhã, a partir das 8h")]
     [InlineData(6, "hoje, a partir das 8h")]

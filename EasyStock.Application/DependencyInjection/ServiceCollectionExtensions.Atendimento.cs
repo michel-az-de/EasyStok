@@ -62,6 +62,9 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<EasyStock.Application.Services.Atendimento.Assistente.LacoAssistente>(); // #3900: laço de tool use do turno
         services.AddScoped<EasyStock.Application.UseCases.Atendimento.Assistente.ExecutarTurnoAssistenteUseCase>(); // #3900: turno rodado pelo Worker
 
+        services.AddScoped<EasyStock.Application.UseCases.Atendimento.Assistente.ObterRascunhoAssistenteUseCase>(); // #3900: rascunho para a dona ver
+        services.AddScoped<EasyStock.Application.UseCases.Atendimento.Assistente.DescartarRascunhoAssistenteUseCase>(); // #3900: dona descarta o rascunho
+
         // S31: interesse em item (use cases em UseCases.Campanhas, fora da convenção do atendimento).
         services.AddScoped<EasyStock.Application.UseCases.Campanhas.Interesse.RegistrarInteresseItemUseCase>();
         services.AddScoped<EasyStock.Application.UseCases.Campanhas.Interesse.ListarSugestoesInteresseUseCase>();

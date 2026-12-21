@@ -1,6 +1,7 @@
 ﻿using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento;
+using EasyStock.Application.Services.Atendimento.Assistente;
 using EasyStock.Application.UseCases.Atendimento.Assistente;
 
 namespace EasyStock.Infra.Async.Atendimento;
@@ -40,10 +41,7 @@ public sealed class FalhaDoTurnoAssistente(
         var agora = tempo.GetUtcNow().UtcDateTime;
         if (estado.HumanoChamadoEm is null
             && await conversas.ObterPorIdAsync(empresaId, conversaId, ct) is { } conversa && conversa.EmpresaId == empresaId)
-        {
-            await escalador.EscalarAsync(empresaId, conversa, ExecutarTurnoAssistenteUseCase.MotivoFalha, agora, ct);
-            estado.MarcarHumanoChamado(agora);
-        }
+            await EscaladaDaAssistente.ChamarEquipeAsync(escalador, estado, conversa, ExecutarTurnoAssistenteUseCase.MotivoFalha, agora, ct);
 
         estado.ConcluirTurno(agora);
         await unitOfWork.CommitAsync();

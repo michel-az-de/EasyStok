@@ -465,4 +465,10 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
         return await db.AtendimentoMensagens.AsNoTracking()
             .AnyAsync(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && m.Id != exceto && !sairam.Contains(m.Id), ct);
     }
+
+    public Task<DateTime?> ObterInstanteDaUltimaMensagemDePessoaAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
+        db.AtendimentoMensagens.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && !m.Programada
+                && (m.Autor == AutorMensagem.Cliente || m.Autor == AutorMensagem.Dona || m.Autor == AutorMensagem.Atendente))
+            .MaxAsync(m => (DateTime?)m.EnviadaEm, ct);
 }

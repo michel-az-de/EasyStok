@@ -216,4 +216,37 @@ public class EstadoAssistenteConversaTests
         act.Should().Throw<ArgumentException>();
         e.PropostasJson.Should().Be("[]");
     }
+
+    [Fact]
+    public void DescartarRascunho_limpa_o_rascunho_e_preserva_o_resto()
+    {
+        var e = Novo();
+        e.GuardarRascunho("oi", T0);
+        e.AgendarTurno(T0.AddMinutes(5), T0);
+        e.GuardarRascunho("oi de novo", T0);
+        e.MarcarHumanoChamado(T0);
+        e.Desligar(T0);
+
+        e.DescartarRascunho(T0.AddMinutes(1));
+
+        e.RascunhoTexto.Should().BeNull();
+        e.RascunhoEm.Should().BeNull();
+        e.HumanoChamadoEm.Should().Be(T0);
+        e.Desligada.Should().BeTrue();
+        e.TurnoDevidoEm.Should().Be(T0.AddMinutes(5));
+        e.RespostasSeguidas.Should().Be(1);
+        e.AlteradoEm.Should().Be(T0.AddMinutes(1));
+    }
+
+    [Fact]
+    public void DescartarRascunho_sem_rascunho_nao_muda_nada()
+    {
+        var e = Novo();
+
+        e.DescartarRascunho(T0.AddMinutes(1));
+
+        e.RascunhoTexto.Should().BeNull();
+        e.RascunhoEm.Should().BeNull();
+        e.AlteradoEm.Should().Be(T0);
+    }
 }
