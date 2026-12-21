@@ -24,7 +24,9 @@ public class ObterSugestaoReposicaoUseCase(
             i.QuantidadeVigente,
             i.NivelMinimo,
             i.QuantidadeSugerida,
-            i.CustoEstimadoReposicao)).ToList();
+            i.CustoEstimadoReposicao,
+            i.VelocidadeMediaDia,
+            i.DiasAteRuptura)).ToList();
         var pagina = mapeados.Skip((cmd.Page - 1) * cmd.PageSize).Take(cmd.PageSize).ToList();
 
         logger.LogInformation(

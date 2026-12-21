@@ -7,4 +7,5 @@ public sealed record ProximoVencimentoResult(
     string? CodigoInterno,
     decimal QuantidadeAtual,
     DateTime DataVencimento,
-    int DiasAteVencimento);
+    int DiasAteVencimento,
+    decimal CustoUnitario);

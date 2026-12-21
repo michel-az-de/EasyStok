@@ -17,7 +17,7 @@ namespace EasyStock.Api.Controllers;
 [ValidateEmpresaId]
 [ApiController]
 [Route("api/inteligencia")]
-[EnableRateLimiting("ai")]
+[EnableRateLimiting("geral")] // Só consulta ao banco, e a tela faz seis chamadas por vez: não cabe na cota de IA (#3916).
 public class InteligenciaController(
     GetBoardUseCase getBoardUseCase,
     CalcularProjecaoRupturaUseCase calcProjecaoRupturaUseCase,

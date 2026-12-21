@@ -11,6 +11,8 @@ public record SugestaoReposicaoApi
     public int LimiteMinimo { get; init; }
     public decimal QuantidadeSugerida { get; init; }
     public decimal CustoEstimado { get; init; }
+    public decimal VelocidadeSaidaDiaria { get; init; }
+    public int? DiasAteRuptura { get; init; }
 
     public string Nome =>
         !string.IsNullOrWhiteSpace(NomeProduto) ? NomeProduto!

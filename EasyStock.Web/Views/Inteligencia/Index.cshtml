@@ -3,9 +3,6 @@
     ViewBag.Title = "Inteligência Operacional";
     Layout = "_Layout";
     var ptBR = new System.Globalization.CultureInfo("pt-BR");
-
-    string ItemLabel(EasyStock.Web.Models.Api.ItemEstoqueInteligenciaApi item) =>
-        !string.IsNullOrWhiteSpace(item.CodigoInterno) ? item.CodigoInterno : item.ProdutoId.ToString("N")[..8].ToUpper();
 }
 
 <div class="flex items-center justify-between mb-6">
@@ -18,37 +15,54 @@
     </a>
 </div>
 
+@if (Model.SemPermissao is not null)
+{
+    <div class="ws">
+        @await Html.PartialAsync("_EmptyState", null, new ViewDataDictionary(ViewData) {
+            { "EmptyIconName", "lock" },
+            { "EmptyTitle", "Inteligência indisponível" },
+            { "EmptyDescription", Model.SemPermissao }
+        })
+    </div>
+    return;
+}
+
 @if (Model.BoardLoadFailed)
 {
     <div class="border border-yellow-300 bg-yellow-50 rounded-lg px-4 py-3 mb-6 text-sm text-yellow-700">
-        ⚠️ Não foi possível carregar os KPIs do board. Os demais dados ainda estão disponíveis.
+        ⚠️ Não foi possível carregar os indicadores de estoque. Recarregue a página para tentar de novo.
     </div>
 }
-
-<!-- KPIs -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="ws">
-        <div class="kpi-lbl">Itens em estoque</div>
-        <div class="kpi-val">@Model.QuantidadeEmEstoque.AsQuantity("")</div>
+else
+{
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="ws">
+            <div class="kpi-lbl">Itens em estoque</div>
+            <div class="kpi-val">@Model.QuantidadeEmEstoque.AsQuantity("")</div>
+        </div>
+        <div class="ws">
+            <div class="kpi-lbl">Valor em estoque (a preço de venda)</div>
+            <div class="kpi-val text-blue-600">R$ @Model.ValorTotalEstoque.ToString("N2", ptBR)</div>
+        </div>
+        <div class="ws">
+            <div class="kpi-lbl">Saída média/dia</div>
+            <div class="kpi-val">@Model.MediaVendasDiaria.ToString("N1", ptBR) un.</div>
+        </div>
+        <div class="ws">
+            <div class="kpi-lbl">Receita proj. 30 dias</div>
+            <div class="kpi-val text-green-600">R$ @Model.ProjecaoReceitaPeriodo.ToString("N2", ptBR)</div>
+        </div>
     </div>
-    <div class="ws">
-        <div class="kpi-lbl">Valor em estoque (a preço de venda)</div>
-        <div class="kpi-val text-blue-600">R$ @Model.ValorTotalEstoque.ToString("N2", ptBR)</div>
-    </div>
-    <div class="ws">
-        <div class="kpi-lbl">Saída média/dia</div>
-        <div class="kpi-val">@Model.MediaVendasDiaria.ToString("N1", ptBR) un.</div>
-    </div>
-    <div class="ws">
-        <div class="kpi-lbl">Receita proj. 30 dias</div>
-        <div class="kpi-val text-green-600">R$ @Model.ProjecaoReceitaPeriodo.ToString("N2", ptBR)</div>
-    </div>
-</div>
+}
 
 <!-- Projeção de Ruptura -->
 <div class="ws mb-6">
     <h2 class="font-semibold text-slate-900 mb-4">⚡ Projeção de Ruptura — Top 5</h2>
-    @if (!Model.ProjecaoRuptura.Any())
+    @if (Model.ProjecaoRuptura is null)
+    {
+        @await Html.PartialAsync("_ErrorState")
+    }
+    else if (!Model.ProjecaoRuptura.Any())
     {
         <div class="flex flex-col items-center justify-center py-8 text-slate-400">
             <div class="text-3xl mb-2">✅</div>
@@ -112,7 +126,11 @@
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
     <div class="ws">
         <h2 class="font-semibold text-slate-900 mb-4">🔴 Estoque Baixo</h2>
-        @if (!Model.EstoqueBaixo.Any())
+        @if (Model.EstoqueBaixo is null)
+        {
+            @await Html.PartialAsync("_ErrorState")
+        }
+        else if (!Model.EstoqueBaixo.Any())
         {
             <div class="flex flex-col items-center justify-center py-8 text-slate-400">
                 <div class="text-3xl mb-2">✅</div>
@@ -129,12 +147,11 @@
                 <tbody>
                     @foreach (var item in Model.EstoqueBaixo)
                     {
-                        var atual = item.QuantidadeAtual.Value;
-                        var deficit = item.QuantidadeMinima - atual;
+                        var deficit = item.LimiteMinimo - item.QuantidadeAtual;
                         <tr>
-                            <td class="font-medium text-sm">@ItemLabel(item)</td>
-                            <td class="text-red-600 font-medium">@atual.AsQuantity("")</td>
-                            <td class="text-slate-500">@item.QuantidadeMinima</td>
+                            <td class="font-medium text-sm">@item.Nome</td>
+                            <td class="text-red-600 font-medium">@item.QuantidadeAtual.AsQuantity("")</td>
+                            <td class="text-slate-500">@item.LimiteMinimo</td>
                             <td>
                                 @if (deficit > 0)
                                 {
@@ -155,7 +172,11 @@
 
     <div class="ws">
         <h2 class="font-semibold text-slate-900 mb-4">🗓️ Próximos ao Vencimento</h2>
-        @if (!Model.ProximoVencimento.Any())
+        @if (Model.ProximoVencimento is null)
+        {
+            @await Html.PartialAsync("_ErrorState")
+        }
+        else if (!Model.ProximoVencimento.Any())
         {
             <div class="flex flex-col items-center justify-center py-8 text-slate-400">
                 <div class="text-3xl mb-2">✅</div>
@@ -172,33 +193,29 @@
                 <tbody>
                     @foreach (var item in Model.ProximoVencimento)
                     {
-                        var vence = item.ValidadeEm?.DataValidade;
-                        var diasVenc = vence.HasValue ? (int)(vence.Value - DateTime.Today).TotalDays : (int?)null;
-                        var valorRisco = item.QuantidadeAtual.Value * item.CustoUnitario.Valor;
+                        var diasVenc = item.DiasAteVencimento;
+                        var valorRisco = item.QuantidadeAtual * item.CustoUnitario;
                         <tr>
-                            <td class="font-medium text-sm">@ItemLabel(item)</td>
+                            <td class="font-medium text-sm">@item.Nome</td>
                             <td>
-                                @if (diasVenc.HasValue)
+                                @if (diasVenc < 0)
                                 {
-                                    if (diasVenc.Value <= 7)
-                                    {
-                                        <span class="badge-critical">@diasVenc.Value d</span>
-                                    }
-                                    else if (diasVenc.Value <= 15)
-                                    {
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">@diasVenc.Value d</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-slate-600">@diasVenc.Value d</span>
-                                    }
+                                    <span class="badge-critical">vencido</span>
+                                }
+                                else if (diasVenc <= 7)
+                                {
+                                    <span class="badge-critical">@diasVenc d</span>
+                                }
+                                else if (diasVenc <= 15)
+                                {
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">@diasVenc d</span>
                                 }
                                 else
                                 {
-                                    <span class="text-slate-400">—</span>
+                                    <span class="text-slate-600">@diasVenc d</span>
                                 }
                             </td>
-                            <td class="text-slate-700">@item.QuantidadeAtual.Value.AsQuantity("")</td>
+                            <td class="text-slate-700">@item.QuantidadeAtual.AsQuantity("")</td>
                             <td class="text-orange-600 font-medium">R$ @valorRisco.ToString("N2", ptBR)</td>
                         </tr>
                     }
@@ -213,7 +230,11 @@
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
     <div class="ws">
         <h2 class="font-semibold text-slate-900 mb-4">😴 Itens Parados</h2>
-        @if (!Model.ItensParados.Any())
+        @if (Model.ItensParados is null)
+        {
+            @await Html.PartialAsync("_ErrorState")
+        }
+        else if (!Model.ItensParados.Any())
         {
             <div class="flex flex-col items-center justify-center py-8 text-slate-400">
                 <div class="text-3xl mb-2">✅</div>
@@ -230,20 +251,20 @@
                 <tbody>
                     @foreach (var item in Model.ItensParados)
                     {
-                        var custoImob = item.QuantidadeAtual.Value * item.CustoUnitario.Valor;
+                        var custoImob = item.QuantidadeAtual * item.CustoUnitario;
                         <tr>
-                            <td class="font-medium text-sm">@ItemLabel(item)</td>
+                            <td class="font-medium text-sm">@item.Nome</td>
                             <td>
-                                @if (item.DiasSemMovimentacao >= 90)
+                                @if (item.DiasSemMovimento >= 90)
                                 {
-                                    <span class="badge-critical">@item.DiasSemMovimentacao d</span>
+                                    <span class="badge-critical">@item.DiasSemMovimento d</span>
                                 }
                                 else
                                 {
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">@item.DiasSemMovimentacao d</span>
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">@item.DiasSemMovimento d</span>
                                 }
                             </td>
-                            <td class="text-slate-700">@item.QuantidadeAtual.Value.AsQuantity("")</td>
+                            <td class="text-slate-700">@item.QuantidadeAtual.AsQuantity("")</td>
                             <td class="text-slate-500">R$ @custoImob.ToString("N2", ptBR)</td>
                         </tr>
                     }
@@ -255,7 +276,11 @@
 
     <div class="ws">
         <h2 class="font-semibold text-slate-900 mb-4">🔄 Sugestão de Reposição</h2>
-        @if (!Model.SugestoesReposicao.Any())
+        @if (Model.SugestoesReposicao is null)
+        {
+            @await Html.PartialAsync("_ErrorState")
+        }
+        else if (!Model.SugestoesReposicao.Any())
         {
             <div class="flex flex-col items-center justify-center py-8 text-slate-400">
                 <div class="text-3xl mb-2">✅</div>
@@ -273,19 +298,19 @@
                     @foreach (var item in Model.SugestoesReposicao)
                     {
                         <tr>
-                            <td class="font-medium text-sm">@ItemLabel(item)</td>
-                            <td class="text-red-600 font-medium">@item.QuantidadeAtual.Value.AsQuantity("")</td>
+                            <td class="font-medium text-sm">@item.Nome</td>
+                            <td class="text-red-600 font-medium">@item.QuantidadeAtual.AsQuantity("")</td>
                             <td class="text-slate-500">@item.VelocidadeSaidaDiaria.ToString("N2", ptBR)</td>
                             <td>
-                                @if (item.PrevisaoZeramentoDias.HasValue)
+                                @if (item.DiasAteRuptura.HasValue)
                                 {
-                                    if (item.PrevisaoZeramentoDias.Value <= 7)
+                                    if (item.DiasAteRuptura.Value <= 7)
                                     {
-                                        <span class="badge-critical">@item.PrevisaoZeramentoDias.Value d</span>
+                                        <span class="badge-critical">@item.DiasAteRuptura.Value d</span>
                                     }
                                     else
                                     {
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">@item.PrevisaoZeramentoDias.Value d</span>
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">@item.DiasAteRuptura.Value d</span>
                                     }
                                 }
                                 else
