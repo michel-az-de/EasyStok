@@ -370,7 +370,8 @@ public class SyncMutationDispatcher(
         if (existing != null && m.Ts > 0)
         {
             var serverTsMs = CarimboMs(existing.ServerUpdatedAt);
-            if (serverTsMs > m.Ts + 2000 && existing.LastDeviceId != null && existing.LastDeviceId != deviceId)
+            if (serverTsMs > m.Ts + 2000 && existing.LastDeviceId != null && existing.LastDeviceId != deviceId
+                && existing.LastDeviceId != Order.ReenvioDe(deviceId))
             {
                 throw new ConflictException(
                     $"Pedido editado em {DateTimeOffset.FromUnixTimeMilliseconds(serverTsMs):HH:mm:ss} " +
@@ -453,12 +454,12 @@ public class SyncMutationDispatcher(
             if (factAt.HasValue) existing.FactAt = factAt;
             // #3895: o aparelho não reagenda pedido existente (a data só entra na criação), então o reenvio não troca a data
             // nem zera os carimbos: a do servidor é a do console. O reagendar do console é #3892 (AplicarAgendamentoDoConsole).
-            // Se o aparelho está com outra data, o autor passa a ser o console: o pull exclui o que o próprio aparelho gravou
-            // e sem isso ele ficaria com a data velha. Datas em milissegundos (o fio é em ms).
+            // Se o aparelho está com outra data, o autor vira Order.ReenvioDe: o pull exclui o que o próprio aparelho gravou
+            // e sem isso ele ficaria com a data velha; o "console" fazia o envio seguinte dele virar conflito (#3901). Datas em milissegundos (o fio é em ms).
             var dataDoServidorMs = existing.ScheduledDeliveryAt is { } d
                 ? new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)).ToUnixTimeMilliseconds()
                 : (long?)null;
-            if (dataDoServidorMs != dto.ScheduledDeliveryAt) existing.LastDeviceId = Order.AlteradoPeloConsole;
+            if (dataDoServidorMs != dto.ScheduledDeliveryAt) existing.LastDeviceId = Order.ReenvioDe(deviceId);
             // #1493 — reenvio sem forma (aparelho antigo) nao apaga a forma ja gravada.
             var metodo = FormaPagamentoMobile.Normalizar(dto.Metodo);
             if (metodo is not null) existing.Metodo = metodo;

@@ -93,10 +93,13 @@ public class SyncAutoLinker(
     public static readonly TimeSpan EsperaDaTravaDePedidos = TimeSpan.FromSeconds(10);
 
     // #3892: o console que reagenda o órfão põe "console" como autor; sem esse caso ele sairia da repescagem do aparelho.
-    private Task<List<string>> PedidosOrfaosAsync(Guid empresaId, string deviceId, int quantos = OrfaosPorEnvio) =>
-        _db.Set<Order>().IgnoreQueryFilters().AsNoTracking()
-            .Where(o => o.EmpresaId == empresaId && (o.LastDeviceId == deviceId || o.LastDeviceId == Order.AlteradoPeloConsole) && o.ErpPedidoId == null && o.ErpVendaId == null && o.Status != "cancelado")
+    private Task<List<string>> PedidosOrfaosAsync(Guid empresaId, string deviceId, int quantos = OrfaosPorEnvio)
+    {
+        var reenvio = Order.ReenvioDe(deviceId);
+        return _db.Set<Order>().IgnoreQueryFilters().AsNoTracking()
+            .Where(o => o.EmpresaId == empresaId && (o.LastDeviceId == deviceId || o.LastDeviceId == Order.AlteradoPeloConsole || o.LastDeviceId == reenvio) && o.ErpPedidoId == null && o.ErpVendaId == null && o.Status != "cancelado")
             .OrderByDescending(o => o.UpdatedAt).Take(quantos).Select(o => o.Id).ToListAsync();
+    }
 
     /// <summary>
     /// #3375: o pedido órfão esperava um envio novo do mesmo aparelho, que pode demorar dias; a leitura acontece o
