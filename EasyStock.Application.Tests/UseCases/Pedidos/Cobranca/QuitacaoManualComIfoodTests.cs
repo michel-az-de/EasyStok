@@ -47,6 +47,21 @@ public class QuitacaoManualComIfoodTests
 
         f.Cobrancas.Should().ContainSingle();
         pendente.ValorPago.Should().Be(10m);
+        pendente.Valor.Should().Be(10m, "a esteira só libera a cobrança paga pelo valor dela");
+    }
+
+    [Fact]
+    public async Task Ifood_mercado_pago_e_dinheiro_no_mesmo_pedido_deixam_na_cobranca_manual_so_o_dinheiro()
+    {
+        var f = ComIfood(10m);
+        f.AdicionarOnline(valor: 5m).MarcarPaga("MP-1", 5m, "pix", CobrancaPedidoFixture.Agora);
+        f.AdicionarPagamento("MP-1", 5m);
+
+        await Receber(f, 10m);
+
+        var manual = f.Cobrancas.Should().ContainSingle(c => !c.EhOnline).Which;
+        manual.Valor.Should().Be(10m);
+        manual.ValorPago.Should().Be(10m);
     }
 
     [Fact]

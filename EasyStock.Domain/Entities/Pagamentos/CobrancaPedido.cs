@@ -270,6 +270,14 @@ public class CobrancaPedido
         AtualizadaEm = PagaEm;
     }
 
+    /// <summary>#3920: a cobrança manual pendente passa a valer só o que a loja recebe; o resto foi pago no iFood.</summary>
+    public void AjustarValorManual(decimal valor)
+    {
+        if (EhOnline || !EstaPendente) throw new RegraDeDominioVioladaException("Só a cobrança manual pendente pode mudar de valor.");
+        if (valor <= 0m) throw new RegraDeDominioVioladaException("Valor da cobrança deve ser maior que zero.");
+        Valor = valor;
+    }
+
     public void ReabrirPagamentoManual(DateTime agora)
     {
         if (EhOnline || Status != StatusCobrancaPedido.Paga)
