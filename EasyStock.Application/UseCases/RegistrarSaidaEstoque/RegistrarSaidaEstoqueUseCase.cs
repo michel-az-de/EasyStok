@@ -117,6 +117,16 @@ namespace EasyStock.Application.UseCases.RegistrarSaidaEstoque
             publicadorEventos ?? throw new InvalidOperationException(
                 "IPublicadorEventos nao injetado: eventos de RegistrarSaidaEstoque seriam perdidos silenciosamente (#306).");
 
+        private async Task<bool> TemLoteBloqueadoNoEscopoAsync(RegistrarSaidaEstoqueCommand command, RegistrarSaidaEstoqueItemCommand comandoItem)
+        {
+            var daLoja = EstoqueDaLoja.Pertence(command.LojaId).Compile();
+            return (await itemEstoqueRepository.GetByProdutoAsync(command.EmpresaId, comandoItem.ProdutoId))
+                .Any(l => l.Status is StatusItemEstoque.Bloqueado or StatusItemEstoque.Descartado
+                    && l.QuantidadeAtual.Value > 0m
+                    && l.ProdutoVariacaoId == comandoItem.ProdutoVariacaoId
+                    && daLoja(l));
+        }
+
         public async Task<RegistrarSaidaEstoqueResult> ExecuteAsync(RegistrarSaidaEstoqueCommand command)
         {
             UseCaseGuards.EnsureEmpresaId(command.EmpresaId);
@@ -266,10 +276,11 @@ namespace EasyStock.Application.UseCases.RegistrarSaidaEstoque
                 // Deve_falhar_quando_item_esta_vencido.
                 // #3755: produto que TEM lote, mas so Bloqueado/Descartado (o repositorio os tira da lista), nao pode
                 // sumir da venda em silencio com PermitirDescoberto: falha como falta de estoque. Produto sem lote
-                // nenhum segue como antes.
+                // nenhum segue como antes. #3904: so conta o lote do mesmo escopo da consulta de saida (mesma
+                // variacao, loja pela regra EstoqueDaLoja e saldo > 0); o de outra loja ou variacao, ou zerado,
+                // nao barra a venda com descoberto.
                 if (lotes.Length == 0 && !comandoItem.ItemEstoqueId.HasValue && quantidadeSolicitada.Value > 0m
-                    && (await itemEstoqueRepository.GetByProdutoAsync(command.EmpresaId, comandoItem.ProdutoId))
-                        .Any(l => l.Status is StatusItemEstoque.Bloqueado or StatusItemEstoque.Descartado))
+                    && await TemLoteBloqueadoNoEscopoAsync(command, comandoItem))
                     throw new EstoqueInsuficienteException(comandoItem.ProdutoId, quantidadeSolicitada.Value, 0m);
 
                 var disponivel = lotes.Sum(i => i.QuantidadeAtual.Value);

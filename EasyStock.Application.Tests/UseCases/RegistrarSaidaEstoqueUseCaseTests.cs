@@ -1035,6 +1035,40 @@ public class RegistrarSaidaEstoqueUseCaseTests
     }
 
     [Fact]
+    public async Task RegistrarSaida_com_descoberto_nao_falha_por_lote_descartado_zerado_de_outra_variacao_ou_loja()
+    {
+        var (useCase, itemRepository, produtoRepository, empresaId, lojaId) = MontarSaidaComLoja();
+        var produto = ProdutoAtivo(empresaId);
+        produtoRepository.GetByIdAsync(produto.Id).Returns(produto);
+        var descartadoZerado = LoteDe(produto, 0, StatusItemEstoque.Descartado);
+        descartadoZerado.ProdutoVariacaoId = Guid.NewGuid();
+        var bloqueadoOutraLoja = LoteDe(produto, 5, StatusItemEstoque.Bloqueado);
+        bloqueadoOutraLoja.LojaId = Guid.NewGuid();
+        itemRepository.GetByProdutoAsync(empresaId, produto.Id).Returns([descartadoZerado, bloqueadoOutraLoja]);
+
+        var act = () => useCase.ExecuteAsync(ComandoDeVenda(empresaId,
+            new RegistrarSaidaEstoqueItemCommand(produto.Id, null, 2, 10m, "A")) with { LojaId = lojaId });
+
+        await act.Should().NotThrowAsync<EstoqueInsuficienteException>();
+    }
+
+    [Fact]
+    public async Task RegistrarSaida_barra_lote_bloqueado_com_saldo_da_mesma_loja_e_variacao()
+    {
+        var (useCase, itemRepository, produtoRepository, empresaId, lojaId) = MontarSaidaComLoja();
+        var produto = ProdutoAtivo(empresaId);
+        produtoRepository.GetByIdAsync(produto.Id).Returns(produto);
+        var bloqueado = LoteDe(produto, 5, StatusItemEstoque.Bloqueado);
+        bloqueado.LojaId = lojaId;
+        itemRepository.GetByProdutoAsync(empresaId, produto.Id).Returns([bloqueado]);
+
+        var act = () => useCase.ExecuteAsync(ComandoDeVenda(empresaId,
+            new RegistrarSaidaEstoqueItemCommand(produto.Id, null, 2, 10m, "A")) with { LojaId = lojaId });
+
+        await act.Should().ThrowAsync<EstoqueInsuficienteException>();
+    }
+
+    [Fact]
     public async Task Venda_de_produto_com_lote_bloqueado_e_lote_valido_consome_o_valido()
     {
         var (useCase, itemRepository, produtoRepository, empresaId) = MontarSaidaSemRetry();
@@ -1071,6 +1105,25 @@ public class RegistrarSaidaEstoqueUseCaseTests
         new DateTime(2026, 4, 3, 12, 0, 0, DateTimeKind.Utc),
         new DateTime(2026, 4, 3, 12, 5, 0, DateTimeKind.Utc),
         null, null, NaturezaMovimentacaoEstoque.Venda, CanalVenda.Outro, "Venda", PermitirDescoberto: true);
+
+    private static (RegistrarSaidaEstoqueUseCase UseCase, IItemEstoqueRepository Itens, IProdutoRepository Produtos, Guid EmpresaId, Guid LojaId) MontarSaidaComLoja()
+    {
+        var itens = Substitute.For<IItemEstoqueRepository>();
+        var produtos = Substitute.For<IProdutoRepository>();
+        var movimentacoes = Substitute.For<IMovimentacaoEstoqueRepository>();
+        movimentacoes.GetTaxaSaidaDiariaAsync(default, default, default, default).ReturnsForAnyArgs(0m);
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        unitOfWork.SetupExecuteInTransactionSemRetry<RegistrarSaidaEstoqueResult>();
+        var lojas = Substitute.For<ILojaRepository>();
+        var empresaId = Guid.NewGuid();
+        var lojaId = Guid.NewGuid();
+        lojas.GetByIdAsync(empresaId, lojaId).Returns(new Loja { Id = lojaId, EmpresaId = empresaId });
+        var useCase = new RegistrarSaidaEstoqueUseCase(
+            produtos, itens, Substitute.For<IVendaRepository>(), Substitute.For<IItemVendaRepository>(),
+            movimentacoes, unitOfWork, Substitute.For<ILogger<RegistrarSaidaEstoqueUseCase>>(),
+            publicadorEventos: Substitute.For<IPublicadorEventos>(), lojaRepository: lojas);
+        return (useCase, itens, produtos, empresaId, lojaId);
+    }
 
     private static (RegistrarSaidaEstoqueUseCase UseCase, IItemEstoqueRepository Itens, IProdutoRepository Produtos, Guid EmpresaId) MontarSaidaSemRetry()
     {
