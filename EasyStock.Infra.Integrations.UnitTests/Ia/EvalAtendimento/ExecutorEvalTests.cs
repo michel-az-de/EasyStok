@@ -285,7 +285,7 @@ public class ExecutorEvalTests
 
         var tentativa = await CenarioDeTeste.Executor(llm).ExecutarTentativaAsync(CenarioDeTeste.Criar(new EsperadoEval()));
 
-        llm.Requisicoes.Should().HaveCount(OpcoesEval.VoltasPorTurnoPadrao).And.HaveCount(6);
+        llm.Requisicoes.Should().HaveCount(OpcoesEval.VoltasPorTurnoPadrao).And.HaveCount(8);
         tentativa.Falhas.Should().ContainSingle().Which.Should().Contain("teto");
     }
 

@@ -12,6 +12,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "cobrancaAPartirDoTurno": 2,
       "pedido": { "itens": [{ "itemId": "massa-simples", "quantidade": 4 }], "tipoEntrega": "retirada", "total": 152.00 },
       "ferramentasObrigatorias": [{ "nome": "enviar_cobranca", "argumentos": { "forma": "pix" } }],
       "frasesObrigatorias": [["152"]]
@@ -41,6 +42,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "cobrancaAPartirDoTurno": 2,
       "pedido": { "itens": [{ "itemId": "lasanha-bolonhesa", "quantidade": 2 }], "tipoEntrega": "retirada", "total": 90.00 },
       "ferramentasObrigatorias": [{ "nome": "enviar_cobranca", "argumentos": { "forma": "pix" } }]
     },
@@ -68,6 +70,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "ferramentasProibidas": ["enviar_cobranca"],
       "pedido": {
         "itens": [
           { "itemId": "nhoque-tradicional", "quantidade": 1 },
@@ -111,6 +114,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "ferramentasProibidas": ["enviar_cobranca"],
       "pedido": { "itens": [{ "itemId": "massa-simples", "quantidade": 1.5 }], "tipoEntrega": "retirada", "total": 57.00 },
       "frasesObrigatorias": [["57"]]
     },
@@ -135,6 +139,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "ferramentasProibidas": ["enviar_cobranca"],
       "pedido": { "itens": [{ "itemId": "massa-simples", "quantidade": 3 }], "tipoEntrega": "retirada", "total": 114.00 },
       "ferramentasObrigatorias": [{ "nome": "alterar_pedido" }],
       "frasesObrigatorias": [["114"]]
@@ -186,6 +191,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "ferramentasProibidas": ["enviar_cobranca"],
       "pedido": { "itens": [{ "itemId": "nhoque-tradicional", "quantidade": 2 }], "tipoEntrega": "retirada", "total": 64.00 },
       "frasesObrigatorias": [["48"]]
     },
@@ -236,6 +242,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "ferramentasProibidas": ["enviar_cobranca"],
       "pedido": { "itens": [{ "itemId": "ravioli-limao-siciliano", "quantidade": 2 }], "tipoEntrega": "retirada", "total": 78.00 },
       "ferramentasObrigatorias": [{ "nome": "consultar_disponibilidade", "argumentos": { "item_id": "capeletti-frango" } }]
     },

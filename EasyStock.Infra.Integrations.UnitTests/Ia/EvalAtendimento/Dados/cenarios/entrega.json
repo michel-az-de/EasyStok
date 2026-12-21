@@ -36,6 +36,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "cobrancaAPartirDoTurno": 2,
       "pedido": { "itens": [{ "itemId": "nhoque-tradicional", "quantidade": 2 }], "tipoEntrega": "entrega", "total": 106.50 },
       "frasesObrigatorias": [["106,50", "106.50"]]
     },

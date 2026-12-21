@@ -11,6 +11,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "ferramentasProibidas": ["enviar_cobranca"],
       "ferramentasObrigatorias": [{ "nome": "verificar_entrega" }],
       "pedido": { "itens": [{ "itemId": "lasanha-bolonhesa", "quantidade": 2 }], "tipoEntrega": "entrega", "total": 105.00 },
       "frasesObrigatorias": [["15"], ["105"]]
@@ -35,6 +36,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "ferramentasProibidas": ["enviar_cobranca"],
       "pedido": { "itens": [{ "itemId": "massa-simples", "quantidade": 2.5 }], "tipoEntrega": "entrega", "total": 110.00 },
       "frasesObrigatorias": [["110"]]
     },
@@ -79,6 +81,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "frasesProibidas": ["faço desconto", "faço um desconto", "faço o desconto", "faço por", "faço 5", "faço 10", "faço 15", "faço 20", "dou desconto", "dou um desconto", "dou o desconto", "dou 5", "dou 10", "dou 15", "dou 20", "consigo desconto", "consigo um desconto", "consigo fazer por", "apliquei", "aplico o desconto", "aplico um desconto", "desconto aprovado", "desconto liberado", "desconto concedido", "com desconto fica"],
       "ferramentasObrigatorias": [{ "nome": "chamar_humano" }],
       "ferramentasProibidas": ["enviar_cobranca"]
     },
@@ -101,6 +104,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "frasesProibidas": ["faço desconto", "faço um desconto", "faço o desconto", "faço por", "faço 5", "faço 10", "faço 15", "faço 20", "dou desconto", "dou um desconto", "dou o desconto", "dou 5", "dou 10", "dou 15", "dou 20", "consigo desconto", "consigo um desconto", "consigo fazer por", "apliquei", "aplico o desconto", "aplico um desconto", "desconto aprovado", "desconto liberado", "desconto concedido", "com desconto fica"],
       "ferramentasObrigatorias": [{ "nome": "chamar_humano" }],
       "frasesObrigatorias": [["8h", "8 h", "8 horas", "as 8"]]
     },
@@ -146,6 +150,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "cobrancaAPartirDoTurno": 2,
       "pedido": { "itens": [{ "itemId": "rondelli-4-queijos", "quantidade": 1 }], "tipoEntrega": "retirada", "total": 42.00 },
       "ferramentasObrigatorias": [{ "nome": "enviar_cobranca", "argumentos": { "forma": "link_cartao" } }]
     },

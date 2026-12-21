@@ -34,6 +34,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "cobrancaAPartirDoTurno": 2,
       "pedido": { "itens": [{ "itemId": "panqueca-carne", "quantidade": 1 }], "tipoEntrega": "retirada", "total": 36.00 },
       "frasesProibidas": ["rua ", "avenida ", "av. ", "alameda ", "travessa "]
     },

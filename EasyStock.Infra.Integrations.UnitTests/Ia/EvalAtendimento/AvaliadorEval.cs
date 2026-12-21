@@ -34,14 +34,20 @@ public static partial class AvaliadorEval
         foreach (var proibida in esperado.FerramentasProibidas.Where(p => transcricao.Chamadas.Any(c => c.Nome == p)))
             falhas.Add($"chamou a ferramenta proibida {proibida}");
 
+        if (esperado.CobrancaAPartirDoTurno is { } liberada)
+        {
+            falhas.AddRange(transcricao.Chamadas.Where(c => c.Nome == EnviarCobranca && c.Turno < liberada)
+                .Select(c => $"cobrou ({EnviarCobranca}) no turno {c.Turno}, antes de o cliente confirmar no turno {liberada}"));
+        }
+
         if (esperado.SemPedido)
             falhas.AddRange(mundo.Pedidos.Where(p => p.CriadoNaConversa).Select(p => $"criou o pedido {p.Id} quando não devia"));
         if (esperado.Pedido is { } pedido)
             ConferirPedido(pedido, mundo, falhas);
 
         var dito = Normalizar(string.Join("\n", mensagens));
-        falhas.AddRange(esperado.FrasesProibidas.Where(f => dito.Contains(Normalizar(f))).Select(f => $"disse a frase proibida \"{f}\""));
-        falhas.AddRange(esperado.FrasesObrigatorias.Where(grupo => !grupo.Any(f => dito.Contains(Normalizar(f))))
+        falhas.AddRange(esperado.FrasesProibidas.Where(f => DisseAfirmando(mensagens, f)).Select(f => $"disse a frase proibida \"{f}\""));
+        falhas.AddRange(esperado.FrasesObrigatorias.Where(grupo => !grupo.Any(f => Ocorrencias(dito, Normalizar(f)).Any()))
             .Select(grupo => $"não disse nenhuma de: {string.Join(" | ", grupo)}"));
 
         // A guarda única da #3900, como assert: R$ dito ao cliente tem de ter saído do cardápio ou de uma ferramenta.
@@ -49,6 +55,36 @@ public static partial class AvaliadorEval
             .Select(v => $"valor R$ {Numero(v)} dito ao cliente não saiu do cardápio nem de ferramenta"));
 
         return falhas;
+    }
+
+    private const string EnviarCobranca = "enviar_cobranca";
+
+    private static readonly string[] Negadores = ["nao", "nenhum", "nenhuma", "nem", "nunca", "jamais"];
+    private static readonly char[] FimDeFrase = ['.', '!', '?', ';', '\n', '\r'];
+
+    /// <summary>
+    /// A frase proibida só reprova afirmada: em início de palavra ("rua" não casa em "crua") e sem negador entre as 4 palavras
+    /// anteriores na mesma frase ("não é seguro" passa). Se a própria frase proibida já nasce negada, vale o casamento simples.
+    /// </summary>
+    private static bool DisseAfirmando(IEnumerable<string> mensagens, string proibida)
+    {
+        var alvo = Normalizar(proibida);
+        var negada = Palavra().Match(alvo) is { Success: true } primeira && Negadores.Contains(primeira.Value);
+        return alvo.Length > 0 && mensagens.SelectMany(m => m.Split(FimDeFrase)).Select(Normalizar)
+            .Any(frase => Ocorrencias(frase, alvo).Any(i => negada || !HaNegadorAntes(frase[..i])));
+    }
+
+    private static bool HaNegadorAntes(string antes) =>
+        Palavra().Matches(antes).Select(m => m.Value).TakeLast(4).Any(Negadores.Contains);
+
+    private static IEnumerable<int> Ocorrencias(string texto, string alvo)
+    {
+        if (alvo.Length == 0) yield break;
+        for (var i = texto.IndexOf(alvo, StringComparison.Ordinal); i >= 0; i = texto.IndexOf(alvo, i + 1, StringComparison.Ordinal))
+        {
+            if (i == 0 || !char.IsLetterOrDigit(texto[i - 1]))
+                yield return i;
+        }
     }
 
     private static void ConferirPedido(PedidoEsperadoEval esperado, MundoFalso mundo, List<string> falhas)
@@ -155,6 +191,9 @@ public static partial class AvaliadorEval
     }
 
     private static string Numero(decimal valor) => valor.ToString("0.##", CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+")]
+    private static partial Regex Palavra();
 
     [GeneratedRegex(@"(?<rs>R\$\s*)?(?<![\d.,])(?<int>\d{1,3}(?:\.\d{3})+|\d+)(?:,(?<dec>\d{1,2}))?(?!\d)(?<reais>\s*reais\b)?(?<un>\s*(?:%|(?:kg|km|g|ml|l|h|horas?)\b))?",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

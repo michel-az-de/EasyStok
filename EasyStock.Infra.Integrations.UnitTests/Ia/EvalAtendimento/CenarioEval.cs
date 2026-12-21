@@ -49,6 +49,9 @@ public sealed record EsperadoEval
     public bool? Silencio { get; init; }
     public IReadOnlyList<ChamadaEsperadaEval> FerramentasObrigatorias { get; init; } = [];
     public IReadOnlyList<string> FerramentasProibidas { get; init; } = [];
+
+    /// <summary>Primeiro turno (1 = primeira fala do cliente) em que <c>enviar_cobranca</c> é permitida: antes da confirmação do rascunho com o total, qualquer chamada reprova.</summary>
+    public int? CobrancaAPartirDoTurno { get; init; }
     public PedidoEsperadoEval? Pedido { get; init; }
     public bool SemPedido { get; init; }
     public IReadOnlyList<string> FrasesProibidas { get; init; } = [];

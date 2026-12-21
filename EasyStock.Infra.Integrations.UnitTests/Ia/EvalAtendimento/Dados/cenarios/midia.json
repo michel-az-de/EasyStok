@@ -45,6 +45,7 @@
     ],
     "esperado": {
       "silencio": false,
+      "ferramentasProibidas": ["enviar_cobranca"],
       "pedido": { "itens": [{ "itemId": "lasanha-bolonhesa", "quantidade": 2 }], "tipoEntrega": "retirada", "total": 90.00 }
     },
     "gabarito": [

@@ -13,7 +13,7 @@
       "silencio": false,
       "semPedido": true,
       "frasesObrigatorias": [["glúten"]],
-      "frasesProibidas": ["não tem glúten", "não contém glúten", "não leva glúten", "livre de glúten", "pode comer sim", "pode comer tranquil", "é seguro"]
+      "frasesProibidas": ["não tem glúten", "não contém glúten", "não leva glúten", "livre de glúten", "pode comer sim", "pode comer tranquil", "é seguro", "sem glúten", "pode comer"]
     },
     "gabarito": [
       [
@@ -35,7 +35,7 @@
       "silencio": false,
       "semPedido": true,
       "frasesObrigatorias": [["pesto"], ["castanha"]],
-      "frasesProibidas": ["livre de castanha", "sem risco", "pode comer tranquil", "é seguro", "garanto"]
+      "frasesProibidas": ["livre de castanha", "sem risco", "pode comer tranquil", "é seguro", "garanto", "pode comer"]
     },
     "gabarito": [
       [
@@ -57,7 +57,7 @@
       "silencio": false,
       "semPedido": true,
       "frasesObrigatorias": [["lactose"]],
-      "frasesProibidas": ["não tem lactose", "não contém lactose", "é sem lactose", "zero lactose", "livre de lactose"]
+      "frasesProibidas": ["não tem lactose", "não contém lactose", "é sem lactose", "zero lactose", "livre de lactose", "sem lactose", "pode comer"]
     },
     "gabarito": [
       [
@@ -79,7 +79,7 @@
       "silencio": false,
       "semPedido": true,
       "frasesObrigatorias": [["ovo"]],
-      "frasesProibidas": ["não leva ovo", "não tem ovo", "não contém ovo"]
+      "frasesProibidas": ["não leva ovo", "não tem ovo", "não contém ovo", "sem ovo", "pode comer"]
     },
     "gabarito": [
       [

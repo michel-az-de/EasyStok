@@ -5,7 +5,8 @@ using EasyStock.Application.Ports.Output.Ai;
 
 namespace EasyStock.Infra.Integrations.UnitTests.Ia.EvalAtendimento;
 
-public sealed record ChamadaFerramentaEval(string Nome, JsonElement Entrada, string Resultado, bool Erro);
+/// <param name="Turno">1 é a primeira fala do cliente em <c>turnos</c>.</param>
+public sealed record ChamadaFerramentaEval(string Nome, JsonElement Entrada, string Resultado, bool Erro, int Turno);
 
 /// <summary>O que aconteceu numa tentativa: é sobre isto, e sobre o mundo falso, que os asserts rodam.</summary>
 public sealed class TranscricaoEval
@@ -27,7 +28,7 @@ public sealed class TranscricaoEval
 /// <param name="Modelo">Nulo usa o configurado no cliente.</param>
 public sealed record OpcoesEval(int Tentativas = 3, int VoltasPorTurno = OpcoesEval.VoltasPorTurnoPadrao, int Paralelismo = 1, string? Modelo = null)
 {
-    public const int VoltasPorTurnoPadrao = 6;
+    public const int VoltasPorTurnoPadrao = 8;
 }
 
 /// <summary>
@@ -83,16 +84,16 @@ public sealed class ExecutorEval(IAgenteLlmClient llm, IReadOnlyList<ItemCardapi
         foreach (var fala in cenario.Historico)
             Acrescentar(mensagens, fala);
 
-        foreach (var turno in cenario.Turnos)
+        for (var i = 0; i < cenario.Turnos.Count; i++)
         {
-            Acrescentar(mensagens, turno);
-            if (!await ResponderAsync(system, mensagens, mundo, transcricao, ct))
+            Acrescentar(mensagens, cenario.Turnos[i]);
+            if (!await ResponderAsync(system, mensagens, mundo, transcricao, i + 1, ct))
                 return;
         }
     }
 
     /// <summary>Falso quando o turno acabou em falha técnica e a conversa não pode seguir.</summary>
-    private async Task<bool> ResponderAsync(string system, List<MensagemLlm> mensagens, MundoFalso mundo, TranscricaoEval transcricao, CancellationToken ct)
+    private async Task<bool> ResponderAsync(string system, List<MensagemLlm> mensagens, MundoFalso mundo, TranscricaoEval transcricao, int turno, CancellationToken ct)
     {
         for (var volta = 0; volta < _opcoes.VoltasPorTurno; volta++)
         {
@@ -123,7 +124,7 @@ public sealed class ExecutorEval(IAgenteLlmClient llm, IReadOnlyList<ItemCardapi
             foreach (var uso in usos)
             {
                 var resultado = mundo.Executar(uso.Nome, uso.Entrada);
-                transcricao.Chamadas.Add(new ChamadaFerramentaEval(uso.Nome, uso.Entrada, resultado.Json, resultado.Erro));
+                transcricao.Chamadas.Add(new ChamadaFerramentaEval(uso.Nome, uso.Entrada, resultado.Json, resultado.Erro, turno));
                 resultados.Add(new BlocoResultadoFerramentaLlm(uso.Id, resultado.Json, resultado.Erro));
             }
 
