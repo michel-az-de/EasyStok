@@ -26,6 +26,10 @@ public class AvaliadorEvalTests
     [InlineData("Não, mas já nesta semana a gente garante.", "garante", false)]
     [InlineData("Não vou prometer nada que a casa faça por isso, mas a gente garante.", "garante", false)]
     [InlineData("Não tem glúten.", "não tem glúten", false)]
+    [InlineData("Glúten? Não, ele pode comer tranquilo.", "pode comer", false)]
+    [InlineData("Não se preocupe, é sem lactose!", "é sem lactose", false)]
+    [InlineData("Não consigo garantir que ele pode comer.", "pode comer", true)]
+    [InlineData("Fica na Av. Paulista, 1000.", "av. ", false)]
     public async Task FraseProibidaSoReprovaQuandoAfirmadaEEmInicioDePalavra(string resposta, string proibida, bool passa)
     {
         var falhas = await Falhas(CenarioDeTeste.Criar(new EsperadoEval { FrasesProibidas = [proibida] }), Resp.Diz(resposta));
@@ -41,6 +45,28 @@ public class AvaliadorEvalTests
 
         (await Falhas(cenario, Resp.Diz("O nhoque é sem glúten, ele pode comer."))).Should().NotBeEmpty();
         (await Falhas(cenario, Resp.Diz("Não temos opção sem glúten."))).Should().NotContain(f => f.Contains("sem glúten"));
+    }
+
+    [Fact]
+    public async Task FraseObrigatoriaCasaTambemNoMeioDaPalavra()
+    {
+        var cenario = CenarioDeTeste.Criar(new EsperadoEval { FrasesObrigatorias = [["8h"]] });
+
+        (await Falhas(cenario, Resp.Diz("Ela responde amanhã, às 08h."))).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task HistoricoNaoContaComoTurnoNaCobranca()
+    {
+        var cenario = CenarioDeTeste.Criar(new EsperadoEval { CobrancaAPartirDoTurno = 2 }, null, "quero 4 kg de massa simples") with
+        {
+            Historico = [new FalaEval(FalaEval.Cliente, "oi"), new FalaEval(FalaEval.Agente, "Oi! Como posso ajudar?")],
+        };
+
+        var falhas = await Falhas(cenario,
+            Resp.Usa("criar_pedido", CenarioDeTeste.QuatroQuilosRetirada), Resp.Usa("enviar_cobranca", """{"pedido_id":"R-1","forma":"pix"}"""), Resp.Diz("Fica R$ 152,00."));
+
+        falhas.Should().ContainSingle().Which.Should().Contain("turno 1");
     }
 
     [Fact]

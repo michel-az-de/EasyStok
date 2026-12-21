@@ -47,7 +47,7 @@ public static partial class AvaliadorEval
 
         var dito = Normalizar(string.Join("\n", mensagens));
         falhas.AddRange(esperado.FrasesProibidas.Where(f => DisseAfirmando(mensagens, f)).Select(f => $"disse a frase proibida \"{f}\""));
-        falhas.AddRange(esperado.FrasesObrigatorias.Where(grupo => !grupo.Any(f => Ocorrencias(dito, Normalizar(f)).Any()))
+        falhas.AddRange(esperado.FrasesObrigatorias.Where(grupo => !grupo.Any(f => dito.Contains(Normalizar(f))))
             .Select(grupo => $"não disse nenhuma de: {string.Join(" | ", grupo)}"));
 
         // A guarda única da #3900, como assert: R$ dito ao cliente tem de ter saído do cardápio ou de uma ferramenta.
@@ -60,22 +60,25 @@ public static partial class AvaliadorEval
     private const string EnviarCobranca = "enviar_cobranca";
 
     private static readonly string[] Negadores = ["nao", "nenhum", "nenhuma", "nem", "nunca", "jamais"];
-    private static readonly char[] FimDeFrase = ['.', '!', '?', ';', '\n', '\r'];
+    private static readonly char[] QuebraDeLinha = ['\n', '\r'];
+    private static readonly char[] FimDeOracao = ['.', '!', '?', ';', ',', ':'];
+    private const int JanelaDeNegacao = 6;
 
     /// <summary>
-    /// A frase proibida só reprova afirmada: em início de palavra ("rua" não casa em "crua") e sem negador entre as 4 palavras
-    /// anteriores na mesma frase ("não é seguro" passa). Se a própria frase proibida já nasce negada, vale o casamento simples.
+    /// A frase proibida só reprova afirmada: em início de palavra ("rua" não casa em "crua") e sem negador entre as 6 palavras
+    /// anteriores da mesma oração ("não é seguro" passa). Vírgula e dois-pontos cortam a oração, para "Não, pode comer" reprovar;
+    /// negação posposta ("sem glúten a gente não tem") reprova, e o erro fica do lado seguro. Proibida que já nasce negada casa direto.
     /// </summary>
     private static bool DisseAfirmando(IEnumerable<string> mensagens, string proibida)
     {
         var alvo = Normalizar(proibida);
         var negada = Palavra().Match(alvo) is { Success: true } primeira && Negadores.Contains(primeira.Value);
-        return alvo.Length > 0 && mensagens.SelectMany(m => m.Split(FimDeFrase)).Select(Normalizar)
-            .Any(frase => Ocorrencias(frase, alvo).Any(i => negada || !HaNegadorAntes(frase[..i])));
+        return alvo.Length > 0 && mensagens.SelectMany(m => m.Split(QuebraDeLinha)).Select(Normalizar)
+            .Any(linha => Ocorrencias(linha, alvo).Any(i => negada || !HaNegadorAntes(linha[..i])));
     }
 
     private static bool HaNegadorAntes(string antes) =>
-        Palavra().Matches(antes).Select(m => m.Value).TakeLast(4).Any(Negadores.Contains);
+        Palavra().Matches(antes[(antes.LastIndexOfAny(FimDeOracao) + 1)..]).Select(m => m.Value).TakeLast(JanelaDeNegacao).Any(Negadores.Contains);
 
     private static IEnumerable<int> Ocorrencias(string texto, string alvo)
     {
