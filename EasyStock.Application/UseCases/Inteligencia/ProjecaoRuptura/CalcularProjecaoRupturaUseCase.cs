@@ -1,10 +1,14 @@
 using System.Diagnostics;
+using EasyStock.Application.UseCases.Analytics.Reposicao;
 
 namespace EasyStock.Application.UseCases.Inteligencia.ProjecaoRuptura;
 
+/// <summary>
+/// Projeção de ruptura por produto (#3931), da fonte única de reposição (ADR-0039): saldo somado dos lotes e
+/// velocidade de venda do produto, na empresa inteira (sem loja). Ordena pelo que acaba primeiro e só então pagina.
+/// </summary>
 public class CalcularProjecaoRupturaUseCase(
-    IItemEstoqueRepository itemEstoqueRepository,
-    IMovimentacaoEstoqueRepository movimentacaoRepository,
+    ObterReposicaoUseCase obterReposicao,
     ILogger<CalcularProjecaoRupturaUseCase> logger)
 {
     public async Task<(IEnumerable<ProjecaoRupturaResult> Items, int Total)> ExecuteAsync(CalcularProjecaoRupturaCommand cmd)
@@ -12,43 +16,30 @@ public class CalcularProjecaoRupturaUseCase(
         UseCaseGuards.EnsureEmpresaId(cmd.EmpresaId);
 
         var stopwatch = Stopwatch.StartNew();
+        var agora = DateTime.UtcNow;
 
-        var (itens, totalCount) = await itemEstoqueRepository.GetItensEstoquePaginadosAsync(
-            cmd.EmpresaId, cmd.Page, cmd.PageSize).ConfigureAwait(false);
+        var produtos = await obterReposicao.ExecuteAsync(new ObterReposicaoCommand(cmd.EmpresaId)).ConfigureAwait(false);
 
-        var ate = DateTime.UtcNow;
-        var de = ate.AddDays(-30);
-        var itensLista = itens.ToList();
-
-        var taxasPorProduto = await movimentacaoRepository.GetTaxaSaidaDiariaPorProdutoAsync(
-            cmd.EmpresaId, itensLista.Select(i => i.ProdutoId), de, ate).ConfigureAwait(false);
-
-        var projecoes = itensLista.Select(item =>
-        {
-            var taxaDiaria = taxasPorProduto.TryGetValue(item.ProdutoId, out var taxa) ? taxa : 0m;
-            var diasAteRuptura = taxaDiaria > 0
-                ? (int?)Math.Floor(item.QuantidadeAtual.Value / taxaDiaria)
-                : null;
-
-            return new ProjecaoRupturaResult(
-                item.Id,
-                item.ProdutoId,
-                item.Produto?.Nome ?? item.CodigoInterno,
-                item.CodigoInterno,
-                item.QuantidadeAtual.Value,
-                Math.Round(taxaDiaria, 2),
-                diasAteRuptura,
-                diasAteRuptura.HasValue ? (DateTime?)DateTime.UtcNow.AddDays(diasAteRuptura.Value) : null);
-        }).OrderBy(p => p.DiasAteRuptura ?? int.MaxValue);
-
-        stopwatch.Stop();
+        var pagina = produtos
+            .OrderBy(p => p.DiasAteRuptura ?? int.MaxValue)
+            .ThenBy(p => p.Nome, StringComparer.OrdinalIgnoreCase)
+            .Skip((cmd.Page - 1) * cmd.PageSize)
+            .Take(cmd.PageSize)
+            .Select(p => new ProjecaoRupturaResult(
+                Guid.Empty, // a projeção é do produto, que soma vários lotes: não há lote de referência
+                p.ProdutoId,
+                p.Nome,
+                null,
+                p.QuantidadeVigente,
+                Math.Round(p.VelocidadeMediaDia, 2),
+                p.DiasAteRuptura,
+                p.DiasAteRuptura.HasValue ? agora.AddDays(p.DiasAteRuptura.Value) : null))
+            .ToList();
 
         logger.LogInformation(
-            "Projeção de ruptura calculada em {Ms}ms para {Count} itens da empresa {EmpresaId}",
-            stopwatch.ElapsedMilliseconds,
-            itensLista.Count,
-            cmd.EmpresaId);
+            "Projeção de ruptura calculada em {Ms}ms para {Count} produtos da empresa {EmpresaId}",
+            stopwatch.ElapsedMilliseconds, produtos.Count, cmd.EmpresaId);
 
-        return (projecoes, totalCount);
+        return (pagina, produtos.Count);
     }
 }
