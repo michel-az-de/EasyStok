@@ -9,7 +9,7 @@ using NSubstitute;
 namespace EasyStock.Infra.Async.UnitTests.Atendimento;
 
 /// <summary>#3900: adiar e escalar um turno que falhou. O turno em si é do use case, coberto nos testes da Application.</summary>
-public class ExecucaoDoTurnoAssistenteTests
+public class FalhaDoTurnoAssistenteTests
 {
     private static readonly DateTime Agora = new(2026, 12, 21, 15, 0, 0, DateTimeKind.Utc);
 
@@ -25,16 +25,16 @@ public class ExecucaoDoTurnoAssistenteTests
     private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>();
     private readonly Conversa _conversa;
     private readonly EstadoAssistenteConversa _estado;
-    private readonly IExecucaoDoTurnoAssistente _execucao;
+    private readonly IFalhaDoTurnoAssistente _execucao;
 
-    public ExecucaoDoTurnoAssistenteTests()
+    public FalhaDoTurnoAssistenteTests()
     {
         _conversa = Conversa.Abrir(_empresaId, "5511999990000", Agora);
         _estado = EstadoAssistenteConversa.Criar(_empresaId, _conversa.Id, Agora);
         _estado.AgendarTurno(Agora, Agora);
         _estados.ObterAsync(_empresaId, _conversa.Id, Arg.Any<CancellationToken>()).Returns(_estado);
         _conversas.ObterPorIdAsync(_empresaId, _conversa.Id, Arg.Any<CancellationToken>()).Returns(_conversa);
-        _execucao = new ExecucaoDoTurnoAssistente(null!, _estados, _conversas, _escalador, _uow, new RelogioFixo());
+        _execucao = new FalhaDoTurnoAssistente(_estados, _conversas, _escalador, _uow, new RelogioFixo());
     }
 
     [Fact]

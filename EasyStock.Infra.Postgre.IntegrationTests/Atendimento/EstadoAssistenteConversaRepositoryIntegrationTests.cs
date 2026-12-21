@@ -125,6 +125,77 @@ public sealed class EstadoAssistenteConversaRepositoryIntegrationTests(PostgreSq
     }
 
     [SkippableFact]
+    public async Task Turno_reagendado_por_outra_gravacao_derruba_a_conclusao_feita_com_a_data_antiga()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var (empresa, conversa) = await SemearAsync();
+        await using var doTurno = fixture.CreateDbContext();
+        doTurno.SetMobileTenantContext(empresa);
+        var lidoPeloTurno = await new EstadoAssistenteConversaRepository(doTurno).ObterAsync(empresa, conversa);
+
+        await using (var daMensagemNova = fixture.CreateDbContext())
+        {
+            daMensagemNova.SetMobileTenantContext(empresa);
+            var lido = await new EstadoAssistenteConversaRepository(daMensagemNova).ObterAsync(empresa, conversa);
+            lido!.AgendarTurno(Agora.AddMinutes(5), Agora.AddMinutes(4));
+            await daMensagemNova.SaveChangesAsync();
+        }
+
+        lidoPeloTurno!.ConcluirTurno(Agora.AddMinutes(4));
+        var gravar = () => doTurno.SaveChangesAsync();
+
+        await gravar.Should().ThrowAsync<DbUpdateConcurrencyException>();
+        await using var conferir = fixture.CreateDbContext();
+        conferir.SetMobileTenantContext(empresa);
+        var noBanco = await new EstadoAssistenteConversaRepository(conferir).ObterAsync(empresa, conversa);
+        noBanco!.TurnoDevidoEm.Should().Be(Agora.AddMinutes(5));
+    }
+
+    [SkippableFact]
+    public async Task Hora_com_fracao_menor_que_o_microssegundo_nao_vira_conflito_nas_gravacoes_seguintes()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = Guid.NewGuid();
+        var conversa = Conversa.Abrir(empresa, "5511999990001", Agora);
+        // O banco guarda 6 casas de segundo e o relógio do .NET tem 7.
+        var quebrado = Agora.AddTicks(1234567);
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa);
+        db.AtendimentoConversas.Add(conversa);
+        var estado = EstadoAssistenteConversa.Criar(empresa, conversa.Id, Agora);
+        estado.AgendarTurno(quebrado, Agora);
+        await new EstadoAssistenteConversaRepository(db).AdicionarAsync(estado);
+        await db.SaveChangesAsync();
+
+        estado.AdiarTurno(quebrado.AddTicks(11), Agora);
+        await db.SaveChangesAsync();
+        estado.ConcluirTurno(Agora);
+        var gravar = () => db.SaveChangesAsync();
+
+        await gravar.Should().NotThrowAsync();
+    }
+
+    [SkippableFact]
+    public async Task Tabela_criada_depois_do_fixture_nasce_com_permissao_para_o_login_sob_RLS()
+    {
+        // Teste de migração derruba e recria as tabelas mais novas; a que nasce depois precisa da mesma permissão.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        await using var dono = fixture.CreateDbContext();
+        await dono.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS zz_permissao_login_rls_3900; CREATE TABLE zz_permissao_login_rls_3900 (id int);");
+        try
+        {
+            await using var cliente = fixture.CreateRlsClientDbContext();
+            var ler = () => cliente.Database.ExecuteSqlRawAsync("SELECT 1 FROM zz_permissao_login_rls_3900");
+
+            await ler.Should().NotThrowAsync();
+        }
+        finally
+        {
+            await dono.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS zz_permissao_login_rls_3900");
+        }
+    }
+
+    [SkippableFact]
     public async Task Loja_A_le_o_proprio_estado_sob_RLS()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");

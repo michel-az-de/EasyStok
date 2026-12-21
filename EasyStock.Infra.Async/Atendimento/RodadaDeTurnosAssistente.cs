@@ -1,6 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -10,8 +11,10 @@ namespace EasyStock.Infra.Async.Atendimento;
 /// #3900, modo sombra: uma rodada do Worker. Lista os turnos devidos de todas as empresas (só ids) e roda cada um em
 /// sequência, com escopo de DI novo, tenant fixado ANTES de resolver qualquer coisa que leia dado, trava por conversa e
 /// prazo próprio. Falha de um turno não derruba os outros: o turno é adiado com recuo e, na terceira falha seguida da
-/// mesma conversa, a equipe é chamada e o turno concluído. O contador de falhas fica em memória do processo (reinício
-/// recomeça a conta). O log leva só ids e o tipo da exceção: nunca texto de cliente.
+/// mesma conversa, a equipe é chamada e o turno concluído. O contador de falhas e o recuo (30 s x falhas, no máximo
+/// 10 min) ficam em memória do processo: a conversa que falhou não volta antes do prazo mesmo que o adiamento no banco
+/// também falhe (reinício recomeça a conta). Conflito de concorrência não é falha: chegou mensagem nova e o turno já foi
+/// reagendado. O log leva só ids e o tipo da exceção: nunca texto de cliente.
 /// </summary>
 public sealed class RodadaDeTurnosAssistente(
     IServiceScopeFactory escopos,
@@ -24,10 +27,30 @@ public sealed class RodadaDeTurnosAssistente(
     public const int FalhasParaEscalar = 3;
     public static readonly TimeSpan PrazoDoTurno = TimeSpan.FromSeconds(90);
     public static readonly TimeSpan RecuoBase = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan RecuoMaximoEmMemoria = TimeSpan.FromMinutes(10);
 
     private readonly ConcurrentDictionary<Guid, int> _falhas = new();
+    private readonly ConcurrentDictionary<Guid, DateTime> _recuoAte = new();
 
-    public async Task<int> ExecutarAsync(CancellationToken ct)
+    /// <summary>Resolve o turno e o tratamento de falha num escopo descartável. Devolve o erro, ou null se o grafo de DI resolve.</summary>
+    public Exception? VerificarGrafo()
+    {
+        try
+        {
+            using var escopo = escopos.CreateScope();
+            escopo.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(Guid.NewGuid());
+            escopo.ServiceProvider.GetRequiredService<IExecucaoDoTurnoAssistente>();
+            escopo.ServiceProvider.GetRequiredService<IFalhaDoTurnoAssistente>();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
+
+    /// <param name="aoFimDeCadaTurno">Chamado depois de cada turno devido (rodado ou pulado): o batimento do Worker.</param>
+    public async Task<int> ExecutarAsync(CancellationToken ct, Action? aoFimDeCadaTurno = null)
     {
         IReadOnlyList<TurnoDevido> devidos;
         using (var escopo = escopos.CreateScope())
@@ -40,6 +63,7 @@ public sealed class RodadaDeTurnosAssistente(
         {
             ct.ThrowIfCancellationRequested();
             await RodarAsync(devido, ct);
+            aoFimDeCadaTurno?.Invoke();
         }
 
         return devidos.Count;
@@ -47,12 +71,23 @@ public sealed class RodadaDeTurnosAssistente(
 
     private async Task RodarAsync(TurnoDevido devido, CancellationToken ct)
     {
+        if (_recuoAte.TryGetValue(devido.ConversaId, out var ate) && tempo.GetUtcNow().UtcDateTime < ate) return;
+
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limite.CancelAfter(prazo ?? PrazoDoTurno);
         try
         {
             var rodou = await trava.TentarAsync(devido.ConversaId, token => ExecutarNoEscopoAsync(devido, token), limite.Token);
-            if (rodou) _falhas.TryRemove(devido.ConversaId, out _);
+            if (rodou)
+            {
+                _falhas.TryRemove(devido.ConversaId, out _);
+                _recuoAte.TryRemove(devido.ConversaId, out _);
+            }
+        }
+        catch (Exception ex) when (EhConflitoDeConcorrencia(ex))
+        {
+            logger.LogInformation("Turno da assistente reagendado por mensagem nova durante a execução: empresa={EmpresaId} conversa={ConversaId}.",
+                devido.EmpresaId, devido.ConversaId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -70,18 +105,28 @@ public sealed class RodadaDeTurnosAssistente(
             .ExecutarAsync(devido.EmpresaId, devido.ConversaId, ct);
     }
 
+    private static bool EhConflitoDeConcorrencia(Exception ex)
+    {
+        for (var atual = ex; atual is not null; atual = atual.InnerException)
+            if (atual is DbUpdateConcurrencyException) return true;
+        return false;
+    }
+
     private async Task TratarFalhaAsync(TurnoDevido devido, CancellationToken ct)
     {
         try
         {
             var falhas = _falhas.AddOrUpdate(devido.ConversaId, 1, (_, atual) => atual + 1);
+            var espera = TimeSpan.FromTicks(Math.Min(RecuoBase.Ticks * falhas, RecuoMaximoEmMemoria.Ticks));
+            _recuoAte[devido.ConversaId] = tempo.GetUtcNow().UtcDateTime + espera;
             using var escopo = escopos.CreateScope();
             escopo.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(devido.EmpresaId);
-            var execucao = escopo.ServiceProvider.GetRequiredService<IExecucaoDoTurnoAssistente>();
+            var execucao = escopo.ServiceProvider.GetRequiredService<IFalhaDoTurnoAssistente>();
             if (falhas >= FalhasParaEscalar)
             {
                 await execucao.EscalarEConcluirAsync(devido.EmpresaId, devido.ConversaId, ct);
                 _falhas.TryRemove(devido.ConversaId, out _);
+                _recuoAte.TryRemove(devido.ConversaId, out _);
                 return;
             }
 

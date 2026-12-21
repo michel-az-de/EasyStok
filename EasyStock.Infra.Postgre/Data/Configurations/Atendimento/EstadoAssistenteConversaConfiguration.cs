@@ -16,7 +16,9 @@ public class EstadoAssistenteConversaConfiguration : IEntityTypeConfiguration<Es
         b.Property(e => e.ConversaId).HasColumnName("conversa_id").ValueGeneratedNever();
         b.Property(e => e.EmpresaId).HasColumnName("empresa_id").IsRequired();
         b.Property(e => e.Desligada).HasColumnName("desligada").IsRequired();
-        b.Property(e => e.TurnoDevidoEm).HasColumnName("turno_devido_em");
+        // Ficha de concorrência: mensagem nova reagenda o turno enquanto outro ainda roda; quem gravar por último com a
+        // data antiga perde, em vez de apagar o agendamento novo.
+        b.Property(e => e.TurnoDevidoEm).HasColumnName("turno_devido_em").IsConcurrencyToken();
         b.Property(e => e.RespostasSeguidas).HasColumnName("respostas_seguidas").IsRequired();
         b.Property(e => e.HumanoChamadoEm).HasColumnName("humano_chamado_em");
         b.Property(e => e.RascunhoTexto).HasColumnName("rascunho_texto");

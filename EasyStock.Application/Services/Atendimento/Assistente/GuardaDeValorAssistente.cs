@@ -12,17 +12,21 @@ public static partial class GuardaDeValorAssistente
 {
     private static readonly string[] NomesDeValor = ["preco", "subtotal", "frete", "total", "valor", "sinal", "restante"];
 
-    [GeneratedRegex(@"R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?|(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*rea(?:is|l)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ReaisEscritos();
 
-    /// <summary>Todo valor escrito com "R$" no texto, na ordem em que aparece.</summary>
+    /// <summary>Todo valor escrito com "R$" ou seguido de "reais" no texto, na ordem em que aparece. Número solto não é lido como valor.</summary>
     public static IReadOnlyList<decimal> ValoresDitos(string texto)
     {
         if (string.IsNullOrEmpty(texto)) return [];
 
         return [.. ReaisEscritos().Matches(texto).Select(m =>
-            decimal.Parse(m.Groups[1].Value.Replace(".", "") + (m.Groups[2].Success ? "." + m.Groups[2].Value : ""),
-                NumberStyles.Number, CultureInfo.InvariantCulture))];
+        {
+            var (inteiro, centavos) = m.Groups[1].Success ? (m.Groups[1], m.Groups[2]) : (m.Groups[3], m.Groups[4]);
+            return decimal.Parse(inteiro.Value.Replace(".", "") + (centavos.Success ? "." + centavos.Value : ""),
+                NumberStyles.Number, CultureInfo.InvariantCulture);
+        })];
     }
 
     /// <summary>Os números das propriedades de preço, subtotal, frete, total, valor, sinal e restante do retorno de uma ferramenta, em qualquer profundidade.</summary>

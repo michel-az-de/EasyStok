@@ -10,6 +10,9 @@ public class GuardaDeValorAssistenteTests
     [InlineData("Total de R$ 1.250,50, tudo certo?", 1250.50)]
     [InlineData("Sai por r$ 89,9 cada.", 89.9)]
     [InlineData("Sai por R$ 152.", 152)]
+    [InlineData("Sai por 10 reais.", 10)]
+    [InlineData("Fica 1.250,50 reais no total.", 1250.50)]
+    [InlineData("É 1 real a mais.", 1)]
     public void ValoresDitosLeCadaFormatoEscritoComReais(string texto, double esperado) =>
         GuardaDeValorAssistente.ValoresDitos(texto).Should().Equal((decimal)esperado);
 

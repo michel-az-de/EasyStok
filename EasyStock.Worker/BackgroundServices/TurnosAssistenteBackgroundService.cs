@@ -21,6 +21,15 @@ public sealed class TurnosAssistenteBackgroundService(
         var segundos = configuration.GetValue("Atendimento:Assistente:PollingIntervalSeconds", IntervaloPadraoEmSegundos);
         var intervalo = TimeSpan.FromSeconds(segundos > 0 ? segundos : IntervaloPadraoEmSegundos);
         logger.LogInformation("TurnosAssistenteBackgroundService iniciado — polling={Intervalo}.", intervalo);
+
+        // Grafo de DI que não resolve: o serviço fica parado e avisa; o host segue de pé (nunca derrubar o Worker).
+        if (rodada.VerificarGrafo() is { } erroDoGrafo)
+        {
+            logger.LogCritical("TurnosAssistenteBackgroundService: grafo do turno da assistente não resolve ({Erro}); o serviço não vai rodar turnos.",
+                erroDoGrafo.GetType().Name);
+            return;
+        }
+
         loops.Iniciar("turnos-assistente", intervalo);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -28,7 +37,8 @@ public sealed class TurnosAssistenteBackgroundService(
             loops.Bater("turnos-assistente");
             try
             {
-                await rodada.ExecutarAsync(stoppingToken);
+                // Uma rodada pode ter 20 turnos de até 90 s: o batimento sai depois de cada um.
+                await rodada.ExecutarAsync(stoppingToken, () => loops.Bater("turnos-assistente"));
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex)

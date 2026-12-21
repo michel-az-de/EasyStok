@@ -1235,6 +1235,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnName("respostas_seguidas");
 
                     b.Property<DateTime?>("TurnoDevidoEm")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("turno_devido_em");
 
