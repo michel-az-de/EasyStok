@@ -1090,10 +1090,12 @@ public partial class AtendimentoConversasControllerTests
         public Task<ConversasAguardando> ContarAguardandoAtendimentoAsync(Guid empresaId, CancellationToken ct = default) =>
             Task.FromResult(new ConversasAguardando(0, null));
 
-        public Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, DateTime clienteSemRespostaDesde, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ConversaVencida>>([]);
 
         public Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) => Task.FromResult(false);
+
+        public Task<bool> ClienteFalouPorUltimoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) => Task.FromResult(false);
 
         public Task<IReadOnlyList<MensagemNaoEntregue>> ListarNaoEntreguesAsync(Guid empresaId, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<MensagemNaoEntregue>>(Mensagens

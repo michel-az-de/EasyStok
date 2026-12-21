@@ -1,5 +1,6 @@
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
 using FluentAssertions;
@@ -49,12 +50,72 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
         db.AtendimentoConversas.AddRange(vencida, daOutra, recente, respondidaHaPouco, comPedidoAtivo, comPedidoEntregue, encerrada);
         await db.SaveChangesAsync();
 
-        var lista = await new ConversaRepository(db).ListarVencidasParaEncerrarAsync(agora.AddHours(-24), 1000);
+        var lista = await new ConversaRepository(db).ListarVencidasParaEncerrarAsync(agora.AddHours(-24), agora, 1000);
 
         var ids = lista.Select(l => l.ConversaId).ToList();
         ids.Should().Contain([vencida.Id, daOutra.Id, comPedidoEntregue.Id]);
         ids.Should().NotContain([recente.Id, respondidaHaPouco.Id, comPedidoAtivo.Id, encerrada.Id]);
         lista.Single(l => l.ConversaId == daOutra.Id).EmpresaId.Should().Be(outra.Id);
+    }
+
+    [SkippableFact]
+    public async Task ClienteQueFalouPorUltimoSoEntraDepoisDeSeteDias_NasDuasEmpresas()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var agora = DateTime.UtcNow;
+        var empresa = Empresa.Criar("Cliente 7d A", null);
+        var outra = Empresa.Criar("Cliente 7d B", null);
+        var mensagens = new List<Mensagem>();
+
+        Conversa Com(Empresa e, string fone, int diasEntrada, int? horasSaida = null, bool saidaFalhou = false)
+        {
+            var entrada = agora.AddDays(-diasEntrada);
+            var c = Conversa.Abrir(e.Id, fone, entrada.AddMinutes(-1));
+            c.RegistrarEntrada(entrada);
+            mensagens.Add(Mensagem.Entrada(e.Id, c.Id, entrada, TipoConteudoMensagem.Texto, "oi"));
+            if (horasSaida is { } h)
+            {
+                var em = agora.AddHours(-h);
+                c.RegistrarSaida(em);
+                var saida = Mensagem.Saida(e.Id, c.Id, AutorMensagem.Dona, em, TipoConteudoMensagem.Texto, "olá", "wamid.saida" + fone);
+                if (saidaFalhou) saida.AtualizarStatusEntrega(StatusMensagem.Falhou, "erro");
+                mensagens.Add(saida);
+            }
+            return c;
+        }
+
+        var c1A = Com(empresa, "5511977770001", 3);
+        var c2A = Com(empresa, "5511977770002", 8);
+        var c3A = Com(empresa, "5511977770003", 9, horasSaida: 48);
+        var c4A = Com(empresa, "5511977770004", 3, horasSaida: 30, saidaFalhou: true);
+        var c1B = Com(outra, "5511977770011", 3);
+        var c2B = Com(outra, "5511977770012", 8);
+        var c3B = Com(outra, "5511977770013", 9, horasSaida: 48);
+        var c4B = Com(outra, "5511977770014", 3, horasSaida: 30, saidaFalhou: true);
+        var todas = new[] { c1A, c2A, c3A, c4A, c1B, c2B, c3B, c4B };
+
+        await using (var seed = fixture.CreateDbContext())
+        {
+            using var bypass = seed.UseRowLevelSecurityBypass();
+            seed.Empresas.AddRange(empresa, outra);
+            seed.AtendimentoConversas.AddRange(todas);
+            seed.AtendimentoMensagens.AddRange(mensagens);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateDbContext();
+        using var bypassLista = db.UseRowLevelSecurityBypass();
+        var lista = await new ConversaRepository(db).ListarVencidasParaEncerrarAsync(agora.AddHours(-24), agora.AddDays(-7), 1000);
+
+        var ids = lista.Select(l => l.ConversaId).Where(id => todas.Any(t => t.Id == id)).ToList();
+        ids.Should().BeEquivalentTo([c2A.Id, c3A.Id, c2B.Id, c3B.Id]);
+
+        await using var dbA = fixture.CreateDbContext();
+        dbA.SetMobileTenantContext(empresa.Id);
+        var repoA = new ConversaRepository(dbA);
+        (await repoA.ClienteFalouPorUltimoAsync(empresa.Id, c1A.Id)).Should().BeTrue();
+        (await repoA.ClienteFalouPorUltimoAsync(empresa.Id, c3A.Id)).Should().BeFalse();
+        (await repoA.ClienteFalouPorUltimoAsync(outra.Id, c1B.Id)).Should().BeFalse("o tenant do escopo é a outra empresa");
     }
 
     [SkippableFact]

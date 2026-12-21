@@ -190,9 +190,13 @@ public interface IConversaRepository
 
     /// <summary>
     /// Encerramento noturno: conversas abertas, de todas as empresas, sem nenhuma mensagem (entrada ou saída) depois de
-    /// <paramref name="semMensagemDesde"/> e sem pedido ainda em andamento. Exige bypass de RLS; a regra é refeita sob trava.
+    /// <paramref name="semMensagemDesde"/> e sem pedido ainda em andamento. Se quem falou por último foi o cliente, só entra
+    /// quando a última mensagem é anterior a <paramref name="clienteSemRespostaDesde"/>. Exige bypass de RLS; a regra é refeita sob trava.
     /// </summary>
-    Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default);
+    Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, DateTime clienteSemRespostaDesde, int limite, CancellationToken ct = default);
+
+    /// <summary>Quem falou por último foi o cliente? Mesmo critério do "aguardando resposta" da inbox; lê no tenant do escopo.</summary>
+    Task<bool> ClienteFalouPorUltimoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default);
 
     /// <summary>Mesma regra de "pedido em andamento segura a conversa" da listagem acima, para reler sob a trava (#3765).</summary>
     Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default);
