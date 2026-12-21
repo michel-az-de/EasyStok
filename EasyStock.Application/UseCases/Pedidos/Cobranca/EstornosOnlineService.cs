@@ -20,7 +20,9 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
 
     public async Task<EstornosOnlineResult> ConsultarAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default)
     {
-        await ConferirPedidoAsync(empresaId, pedidoId);
+        var pedido = await ConferirPedidoAsync(empresaId, pedidoId);
+        // #3920: o mesmo teto do pedido que a reserva aceita; uma consulta só.
+        var teto = saldos is null ? decimal.MaxValue : await TetoDoPedidoAsync(saldos, pedido, ct);
         var recebimentos = await repo.RecebimentosAsync(empresaId, pedidoId, ct);
         var estornos = await repo.ListarAsync(empresaId, pedidoId, ct);
         return new(recebimentos.Select(p =>
@@ -30,7 +32,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             var devolvido = legado ? p.Valor : itens.Where(e => e.Situacao == PedidoEstornoOnline.Confirmado).Sum(e => e.Valor);
             var reservado = itens.Where(e => e.Situacao == PedidoEstornoOnline.Pendente).Sum(e => e.Valor);
             return new RecebimentoParaEstornoOnline(p.PagamentoId, p.Metodo, p.Valor, p.PagoEm,
-                devolvido, reservado, p.Estornada ? 0 : Math.Max(0, p.Valor - devolvido - reservado), legado);
+                devolvido, reservado, p.Estornada ? 0 : Math.Min(teto, Math.Max(0, p.Valor - devolvido - reservado)), legado);
         }).ToList(), estornos);
     }
 
@@ -73,9 +75,7 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
             {
                 var pedido = await pedidos.GetByIdWithDetailsAsync(input.EmpresaId, input.PedidoId)
                     ?? throw new CobrancaPedidoNaoEncontradoException(input.PedidoId);
-                var saldo = await saldos.ConsultarAsync(pedido, token);
-                // F1.6 (#3862): a mesma conta do manual, do cancelar e da ficha; o que o iFood recebeu não sai da loja.
-                if (input.Valor > pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel))
+                if (input.Valor > await TetoDoPedidoAsync(saldos, pedido, token))
                     throw Conflito("valor_ja_destinado", "Este valor já foi devolvido, reservado ou convertido em cupom.");
             }
             await CaixaFechadoGuard.ExigirDiaAbertoAsync(caixa, input.EmpresaId, Agora, pagamento.LojaId,
@@ -366,11 +366,16 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
         return resultado;
     }
 
-    private async Task ConferirPedidoAsync(Guid empresaId, Guid pedidoId)
+    // F1.6 (#3862): a mesma conta do manual, do cancelar e da ficha; o que o iFood recebeu não sai da loja.
+    private static async Task<decimal> TetoDoPedidoAsync(SaldoFinanceiroPedido saldos, Domain.Entities.Pedido pedido, CancellationToken ct) =>
+        pedido.TotalDevolvivelPelaLoja((await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel);
+
+    private async Task<Domain.Entities.Pedido> ConferirPedidoAsync(Guid empresaId, Guid pedidoId)
     {
         UseCaseGuards.EnsureEmpresaId(empresaId);
         var pedido = await pedidos.GetByIdWithDetailsAsync(empresaId, pedidoId);
         if (pedido is null || pedido.EmpresaId != empresaId) throw new CobrancaPedidoNaoEncontradoException(pedidoId);
+        return pedido;
     }
 
     private static bool PagamentoConfere(PagamentoMercadoPago? p, RecebimentoOnline recebido, Guid pedidoId) =>
