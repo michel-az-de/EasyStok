@@ -328,6 +328,49 @@ public sealed class PedidoEstoqueIntegrationService(
     }
 
     /// <summary>
+    /// #3940: o item removido no console de um pedido que nasceu no aparelho. A esteira devolve a saída dela
+    /// (<see cref="DevolverItemAsync"/>); o que o aparelho baixou por ele (documento = pedido de lá) volta aqui, só a
+    /// parte do item e só do produto dele. A saída que cobre também outro item é devolvida e refeita com o que fica. O
+    /// estorno vai sem motivo: o vínculo do aparelho não refaz a saída quando ele reenvia a linha que o console tirou.
+    /// </summary>
+    public async Task DevolverItemRemovidoAsync(PedidoEntity pedido, PedidoItem item, CancellationToken ct = default)
+    {
+        await DevolverItemAsync(pedido, item, ct);
+        if (string.IsNullOrWhiteSpace(pedido.MobileOrderId) || item.ProdutoId is not { } produtoId || item.Quantidade <= 0) return;
+
+        var refDocItem = $"{pedido.Id}:{item.Id}";
+        var daEsteira = (await movRepo.GetPorReferenciaAsync(pedido.EmpresaId, produtoId, refDocItem, NaturezaMovimentacaoEstoque.Venda, ct))
+            .Where(m => m.DocumentoReferencia == refDocItem && m.Tipo == TipoMovimentacaoEstoque.Saida)
+            .Sum(m => m.Quantidade.Value);
+        var aDevolver = item.Quantidade - daEsteira;
+        var agora = DateTime.UtcNow;
+        foreach (var lida in (await SaidasAbertasDoAparelhoAsync(pedido, ct)).Where(s => s.ProdutoId == produtoId))
+        {
+            if (aDevolver <= 0m) break;
+            var saida = await movRepo.GetByIdComLockAsync(pedido.EmpresaId, lida.Id, ct);
+            if (saida is null || saida.EstornadaEm is not null) continue;
+            var lote = await itemEstoqueRepo.GetByIdComLockAsync(pedido.EmpresaId, saida.ItemEstoqueId);
+            var devolvida = Math.Min(aDevolver, saida.Quantidade.Value);
+            aDevolver -= devolvida;
+            var fica = saida.Quantidade.Value - devolvida;
+            // O estorno é da saída inteira; o lote recebe só a parte do item, como no ajuste do aparelho (MobileStockReconciler).
+            lote?.RestaurarSaidaEstornada(EasyStock.Domain.ValueObjects.Quantidade.From(devolvida), agora);
+            var estorno = DevolucaoDeSaida.Aplicar(saida, lote: null, agora, $"Item {item.Id} removido do pedido {pedido.Id}");
+            if (lote is not null) await itemEstoqueRepo.UpdateAsync(lote);
+            await movRepo.UpdateAsync(saida);
+            await movRepo.InsertAsync(estorno);
+            if (fica > 0m) await movRepo.InsertAsync(new MovimentacaoEstoque
+            {
+                Id = Guid.NewGuid(), EmpresaId = saida.EmpresaId, ProdutoId = saida.ProdutoId, ProdutoVariacaoId = saida.ProdutoVariacaoId,
+                ItemEstoqueId = saida.ItemEstoqueId, Tipo = TipoMovimentacaoEstoque.Saida, Natureza = NaturezaMovimentacaoEstoque.Venda,
+                Quantidade = EasyStock.Domain.ValueObjects.Quantidade.From(fica), ValorUnitario = saida.ValorUnitario,
+                ValorTotal = saida.ValorUnitario is { } unitario ? EasyStock.Domain.ValueObjects.Dinheiro.FromDecimal(unitario.Valor * fica) : null,
+                DocumentoReferencia = saida.DocumentoReferencia, DataMovimentacao = agora, Descricao = saida.Descricao, CriadoEm = agora
+            });
+        }
+    }
+
+    /// <summary>
     /// Estorna o estoque de UM item do pedido. Usado ao remover um item de um pedido que
     /// já teve o estoque descontado (Pronto/Entregue) — #939 — e como bloco do
     /// <see cref="DevolverAsync"/>. Idempotente: só estorna se houve saída (Venda) anterior
