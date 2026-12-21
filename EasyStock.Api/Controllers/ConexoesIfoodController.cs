@@ -33,7 +33,7 @@ public class ConexoesIfoodController(
     }
 
     [SwaggerOperation(Summary = "Connect the store to an iFood merchant",
-        Description = "Fica em produção e sem teste. O identificador é o UUID do merchant. 409 se o merchant já estiver vinculado a outra loja (sem dizer qual) ou se trocar de loja com pedido aberto, ou se a conexão mudou durante o salvamento. O corpo traz o code estável (CONEXAO_INDISPONIVEL, CONEXAO_PEDIDO_ABERTO, CONEXAO_ALTERADA).")]
+        Description = "Fica em produção e sem teste; religar a mesma loja em somente consulta mantém a saúde (#3917). O identificador é o UUID do merchant. 409 se o merchant já estiver vinculado a outra loja (sem dizer qual) ou se trocar de loja com pedido aberto, ou se a conexão mudou durante o salvamento. O corpo traz o code estável (CONEXAO_INDISPONIVEL, CONEXAO_PEDIDO_ABERTO, CONEXAO_ALTERADA).")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
