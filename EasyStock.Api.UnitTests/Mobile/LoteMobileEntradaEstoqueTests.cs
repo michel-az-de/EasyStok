@@ -15,6 +15,7 @@ using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -48,6 +49,8 @@ public sealed class LoteMobileEntradaEstoqueTests : IDisposable
         _db = new EasyStockDbContext(
             new DbContextOptionsBuilder<EasyStockDbContext>()
                 .UseInMemoryDatabase($"lote-mobile-{Guid.NewGuid()}")
+                // #3915: a baixa de insumos abre transação, que o banco em memória não tem (padrão de LancamentoCaixaMobileEdicaoExclusaoTests).
+                .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
                 .Options,
             currentUser);
 

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using EasyStock.Api.Mobile.Services;
 using EasyStock.Api.Mobile.Services.Linkers;
 using EasyStock.Application.DependencyInjection;
@@ -11,8 +12,10 @@ using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.DependencyInjection;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using NSubstitute;
 
 namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
@@ -64,6 +67,54 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
         lote.Observacoes.Should().Contain("Faltou 200 G de Molho");
         (await assert.Set<ItemEstoque>().SingleAsync(i => i.ProdutoId == s.PratoId && i.CodigoInterno!.StartsWith($"lote:{lote.Id}")))
             .QuantidadeAtual.Value.Should().Be(4, "a entrada do lote (F8-A) segue igual");
+    }
+
+    [SkippableFact]
+    public async Task LoteDoPwa_OutroCaixaNaoZeraOInsumoEntreAConferenciaEABaixa()
+    {
+        // #3915: conferir e baixar em transações separadas deixava outro caixa zerar o molho no meio, e a saída
+        // recusada levava junto a baixa da bandeja. Aqui o outro caixa tenta logo depois da conferência do molho.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using (var preparo = BuildProductionProvider()) await MarcarPratoEAbastecerAsync(preparo, s);
+        var outroCaixa = new ZeraOInsumoNaConferencia(fixture, s.EmpresaId, s.MolhoId);
+        await using var provider = BuildProductionProvider(outroCaixa);
+
+        await Sincronizar(provider, s, "b-corrida", 2);
+
+        outroCaixa.Barrado.Should().BeTrue("a conferência trava o lote até a baixa terminar");
+        (await Saldos(s)).Should().Be((18m, 400m, 2m));
+    }
+
+    private sealed class ZeraOInsumoNaConferencia(PostgreSqlDatabaseFixture fixture, Guid empresaId, Guid insumoId) : DbCommandInterceptor
+    {
+        public bool? Barrado { get; private set; }
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (Barrado is not null || !command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)
+                || !command.Parameters.Cast<DbParameter>().Any(p => insumoId.Equals(p.Value)))
+                return result;
+
+            Barrado = false;
+            await using var db = fixture.CreateDbContext();
+            db.SetMobileTenantContext(empresaId);
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '1s'", cancellationToken);
+            try
+            {
+                (await db.Database.ExecuteSqlAsync(
+                    $"""UPDATE itens_estoque SET "QuantidadeAtual" = 0 WHERE "ProdutoId" = {insumoId}""", cancellationToken)).Should().Be(1);
+                await tx.CommitAsync(cancellationToken);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.LockNotAvailable)
+            {
+                Barrado = true;
+            }
+            return result;
+        }
     }
 
     [SkippableFact]
@@ -388,7 +439,7 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
         return s;
     }
 
-    private ServiceProvider BuildProductionProvider()
+    private ServiceProvider BuildProductionProvider(DbCommandInterceptor? interceptador = null)
     {
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
@@ -399,6 +450,7 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
         services.AddMemoryCache();
         services.AddSingleton(Substitute.For<EasyStock.Application.Ports.Output.ICacheService>());
         services.AddEasyStockPostgreInfrastructure(fixture.ConnectionString, config);
+        if (interceptador is not null) services.ConfigureDbContext<EasyStockDbContext>(o => o.AddInterceptors(interceptador));
         services.AddEasyStockApplication();
         // Criar pedido registra o endereço de entrega; CEP e geocoding são registrados pela API (#1560).
         services.AddSingleton(Substitute.For<ICepLookupClient>());

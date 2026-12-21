@@ -264,18 +264,12 @@ namespace EasyStock.Application.UseCases.RegistrarSaidaEstoque
                 // informativo (lancado no loop por GarantirDisponivelParaSaida) por um
                 // EstoqueInsuficienteException generico — regressao coberta pelo teste
                 // Deve_falhar_quando_item_esta_vencido.
-                // #3755: produto que TEM lote, mas so Bloqueado/Descartado (o repositorio os tira da lista), nao pode
-                // sumir da venda em silencio com PermitirDescoberto: falha como falta de estoque. Produto sem lote
-                // nenhum segue como antes.
-                if (lotes.Length == 0 && !comandoItem.ItemEstoqueId.HasValue && quantidadeSolicitada.Value > 0m
-                    && (await itemEstoqueRepository.GetByProdutoAsync(command.EmpresaId, comandoItem.ProdutoId))
-                        .Any(l => l.Status is StatusItemEstoque.Bloqueado or StatusItemEstoque.Descartado))
-                    throw new EstoqueInsuficienteException(comandoItem.ProdutoId, quantidadeSolicitada.Value, 0m);
-
                 var disponivel = lotes.Sum(i => i.QuantidadeAtual.Value);
                 // #540: com PermitirDescoberto a operacao nao trava — a falta vira descoberto
                 // auditavel no ultimo lote (ver loop). Sem o flag, oversell segue barrado.
-                if (!command.PermitirDescoberto && disponivel < quantidadeSolicitada.Value)
+                // #3755, #3915: sem lote que sirva para a saida (nenhum, zerado, bloqueado, vencido, de outra loja) nao ha
+                // onde registrar o descoberto: falha com ou sem o flag, senao a linha some da venda em silencio.
+                if (lotes.Length == 0 || (!command.PermitirDescoberto && disponivel < quantidadeSolicitada.Value))
                     throw new EstoqueInsuficienteException(produto.Id, quantidadeSolicitada.Value, disponivel);
 
                 decimal totalSaidoNoComando = 0m;

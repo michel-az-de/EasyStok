@@ -1035,6 +1035,25 @@ public class RegistrarSaidaEstoqueUseCaseTests
     }
 
     [Fact]
+    public async Task Venda_com_produto_sem_lote_nenhum_e_descoberto_permitido_falha_e_nao_some_com_a_linha()
+    {
+        // #3915: sem lote nao ha onde registrar o descoberto; antes a venda saia so com a outra linha.
+        var (useCase, itemRepository, produtoRepository, empresaId) = MontarSaidaSemRetry();
+        var comLote = ProdutoAtivo(empresaId);
+        var semLote = ProdutoAtivo(empresaId);
+        produtoRepository.GetByIdAsync(comLote.Id).Returns(comLote);
+        produtoRepository.GetByIdAsync(semLote.Id).Returns(semLote);
+        itemRepository.GetLotesDisponiveisParaSaidaAsync(empresaId, comLote.Id, null, Arg.Any<bool>())
+            .Returns([LoteDe(comLote, 5, StatusItemEstoque.Ok)]);
+
+        var act = () => useCase.ExecuteAsync(ComandoDeVenda(empresaId,
+            new RegistrarSaidaEstoqueItemCommand(comLote.Id, null, 1, 10m, "A"),
+            new RegistrarSaidaEstoqueItemCommand(semLote.Id, null, 2, 10m, "B")));
+
+        await act.Should().ThrowAsync<EstoqueInsuficienteException>();
+    }
+
+    [Fact]
     public async Task Venda_de_produto_com_lote_bloqueado_e_lote_valido_consome_o_valido()
     {
         var (useCase, itemRepository, produtoRepository, empresaId) = MontarSaidaSemRetry();
