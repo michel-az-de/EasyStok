@@ -23,12 +23,25 @@ public class ObterProximoVencimentoUseCase(
             ?? configuracao?.DiasAlertaValidade
             ?? config.DiasAlertaVencimento;
 
-        var (items, totalCount) = await itemEstoqueRepository.GetProximoVencimentoAsync(
-            cmd.EmpresaId, diasEfetivos, cmd.Page, cmd.PageSize, cmd.LojaId, incluirVencidos: false).ConfigureAwait(false);
+        // #3931/#3933: o painel mostra os primeiros PageSize, entao divide por cota. O a vencer garante ao menos
+        // metade das vagas (um excesso de vencidos nao o esconde) e os vencidos ficam com o resto, na frente.
+        // Sempre a primeira pagina: a cota nao se pagina.
+        var n = cmd.PageSize;
+        var hoje = HorarioBrasil.Hoje();
+        var (aVencer, totalAVencer) = await itemEstoqueRepository.GetProximoVencimentoAsync(
+            cmd.EmpresaId, diasEfetivos, 1, n, cmd.LojaId, incluirVencidos: false).ConfigureAwait(false);
+        var (comVencidos, totalComVencidos) = await itemEstoqueRepository.GetProximoVencimentoAsync(
+            cmd.EmpresaId, diasEfetivos, 1, n, cmd.LojaId, incluirVencidos: true).ConfigureAwait(false);
+
+        var totalVencidos = totalComVencidos - totalAVencer;
+        var vencidosTake = Math.Min(totalVencidos, n - Math.Min(totalAVencer, n / 2));
+        var aVencerTake = Math.Min(totalAVencer, n - vencidosTake);
+        var items = comVencidos.Where(i => i.ValidadeEm!.DiasAteVencimento(hoje) < 0).Take(vencidosTake)
+            .Concat(aVencer.Take(aVencerTake)).ToList();
+        var totalCount = totalVencidos + totalAVencer;
 
         stopwatch.Stop();
 
-        var hoje = HorarioBrasil.Hoje();
         var resultados = items.Select(item => new ProximoVencimentoResult(
             item.Id,
             item.ProdutoId,

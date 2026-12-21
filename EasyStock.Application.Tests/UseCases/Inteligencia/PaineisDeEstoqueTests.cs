@@ -50,6 +50,8 @@ public class PaineisDeEstoqueTests
         var validade = HorarioBrasil.Hoje().AddDays(dias).ToDateTime(TimeOnly.MinValue);
         lote.ValidadeEm = Validade.From(validade);
         _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, 20, null, false).Returns((new[] { lote }, 1));
+        _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, 20, null, true).Returns((new[] { lote }, 1));
+        _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, 20, null, true).Returns((new[] { lote }, 1));
 
         var (itens, total) = await new ObterProximoVencimentoUseCase(_itens, _configuracoes, _config, NullLogger<ObterProximoVencimentoUseCase>.Instance)
             .ExecuteAsync(new ObterProximoVencimentoCommand(_empresaId, Dias: 30));
@@ -57,5 +59,44 @@ public class PaineisDeEstoqueTests
         total.Should().Be(1);
         itens.Should().ContainSingle().Which.Should().Be(new ProximoVencimentoResult(
             lote.Id, lote.ProdutoId, "Queijo", null, 0.4m, validade, dias, 10m));
+    }
+
+    private static readonly DateOnly Hoje = HorarioBrasil.Hoje();
+
+    private ItemEstoque LoteComValidade(int dias)
+    {
+        var lote = Lote();
+        lote.ValidadeEm = Validade.From(Hoje.AddDays(dias).ToDateTime(TimeOnly.MinValue));
+        return lote;
+    }
+
+    /// <summary>Repositório como o real: com incluirVencidos=true devolve vencidos e a vencer por data, com o total dos dois.</summary>
+    private void Semear(int vencidos, int aVencer)
+    {
+        var venc = Enumerable.Range(1, vencidos).Select(n => LoteComValidade(-n)).ToList();
+        var avenc = Enumerable.Range(1, aVencer).Select(n => LoteComValidade(n)).ToList();
+        _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, Arg.Any<int>(), null, false)
+            .Returns(c => ((IEnumerable<ItemEstoque>)avenc.Take(c.ArgAt<int>(3)).ToList(), avenc.Count));
+        _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, Arg.Any<int>(), null, true)
+            .Returns(c => ((IEnumerable<ItemEstoque>)venc.Concat(avenc).Take(c.ArgAt<int>(3)).ToList(), venc.Count + avenc.Count));
+    }
+
+    [Theory]
+    [InlineData(10, 1, 9, 1)]
+    [InlineData(10, 20, 5, 5)]
+    [InlineData(30, 0, 10, 0)]
+    [InlineData(0, 30, 0, 10)]
+    public async Task ProximoVencimento_DividePorCota_ComVencidosPrimeiro(int vencidos, int aVencer, int esperadoVencidos, int esperadoAVencer)
+    {
+        Semear(vencidos, aVencer);
+
+        var (itens, total) = await new ObterProximoVencimentoUseCase(_itens, _configuracoes, _config, NullLogger<ObterProximoVencimentoUseCase>.Instance)
+            .ExecuteAsync(new ObterProximoVencimentoCommand(_empresaId, Dias: 30, PageSize: 10));
+
+        var lista = itens.ToList();
+        total.Should().Be(vencidos + aVencer);
+        lista.Count(i => i.DiasAteVencimento < 0).Should().Be(esperadoVencidos);
+        lista.Count(i => i.DiasAteVencimento >= 0).Should().Be(esperadoAVencer);
+        lista.Select(i => i.DiasAteVencimento < 0).Should().BeInDescendingOrder("vencidos vêm antes dos a vencer");
     }
 }
