@@ -115,7 +115,7 @@ public sealed class RelatorioMensalJob(
 
     <h2>Resumo Geral</h2>
     <div class='metric'><strong>Total de SKUs:</strong> {dashboard.TotalSkus}</div>
-    <div class='metric'><strong>Quantidade em Estoque:</strong> {dashboard.QuantidadeTotalEmEstoque}</div>
+    <div class='metric'><strong>Quantidade em Estoque:</strong> {dashboard.QuantidadeTotalEmEstoque.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}</div>
     <div class='metric'><strong>Valor Total do Estoque:</strong> R$ {dashboard.ValorTotalEstoque:F2}</div>
     <div class='metric'><strong>Média Vendas Diárias:</strong> {dashboard.MediaVendasDiaria} unidades</div>
     <div class='metric'><strong>Receita Estimada (30 dias):</strong> R$ {dashboard.ReceitaEstimadaPeriodo:F2}</div>

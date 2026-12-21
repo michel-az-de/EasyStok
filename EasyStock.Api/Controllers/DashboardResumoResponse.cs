@@ -10,7 +10,7 @@ public sealed record DashboardResumoResponse(
     Guid EmpresaId,
     int Periodo,
     int TotalSkus,
-    int QuantidadeTotalEmEstoque,
+    decimal QuantidadeTotalEmEstoque,
     decimal ValorTotalEstoque,
     decimal ValorCustoEstoque,
     decimal MediaVendasDiaria,

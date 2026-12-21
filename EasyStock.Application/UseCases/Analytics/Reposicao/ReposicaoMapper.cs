@@ -17,7 +17,7 @@ public static class ReposicaoMapper
             ProdutoId: item.ProdutoId,
             NomeProduto: item.Nome,
             CodigoInterno: null,
-            QuantidadeAtual: (int)item.QuantidadeVigente,
+            QuantidadeAtual: item.QuantidadeVigente,
             QuantidadeMinima: item.NivelMinimo,
             QuantidadeSugeridaReposicao: (int)Math.Ceiling(item.QuantidadeSugerida),
             VelocidadeSaidaDiaria: item.VelocidadeMediaDia,

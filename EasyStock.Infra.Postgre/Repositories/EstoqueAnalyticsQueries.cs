@@ -73,7 +73,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
                 x.i.ProdutoId,
                 NomeProduto = x.p.Nome,
                 x.i.CodigoInterno,
-                Quantidade = (int)x.i.QuantidadeAtual,
+                Quantidade = (decimal)x.i.QuantidadeAtual,
                 DataValidade = (DateTime)x.i.ValidadeEm!,
                 Custo = (decimal)x.i.CustoUnitario
             })
