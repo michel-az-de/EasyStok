@@ -132,4 +132,25 @@ public sealed class PaineisDaInteligenciaTests(PostgreSqlDatabaseFixture fixture
         detalhados.Select(d => (d.DiasSemMovimentacao)).Should().Equal(70, 40);
         doSino.Should().HaveCount(2).And.OnlyContain(l => l.CodigoInterno == "P70" || l.CodigoInterno == "NUNCA-40");
     }
+
+    [SkippableFact]
+    public async Task Inteligencia_das_lojas_conta_parado_como_o_dashboard_lote_nunca_movido_pela_entrada_e_sem_saldo_fora()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = await SemearAsync(
+            ("NUNCA-100", 1m, null, 100, null), ("NUNCA-HOJE", 1m, null, 0, null), ("P120", 1m, 120, 200, null),
+            ("ZERADO", 0m, 120, 200, null), ("ATIVO", 1m, 1, 200, null));
+        var lojaId = Guid.NewGuid();
+        await using var db = CriarContexto(empresaId);
+        db.Lojas.Add(new Loja { Id = lojaId, EmpresaId = empresaId, Nome = "Loja", Ativa = true, CriadoEm = Agora, AlteradoEm = Agora });
+        await db.SaveChangesAsync();
+        await db.ItensEstoque.Where(i => i.EmpresaId == empresaId).ExecuteUpdateAsync(s => s.SetProperty(i => i.LojaId, lojaId));
+        var analytics = new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db)));
+
+        var comparacao = (await analytics.GetComparacaoLojasAsync(empresaId)).Single(l => l.LojaId == lojaId);
+        var resumo = await analytics.GetResumoInteligenciaLojaAsync(empresaId, lojaId);
+
+        comparacao.ItensParados.Should().Be(2, "NUNCA-HOJE entrou hoje e ZERADO não tem saldo");
+        resumo!.HealthScore.Should().Be(comparacao.HealthScore);
+    }
 }
