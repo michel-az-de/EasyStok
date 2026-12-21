@@ -22,6 +22,8 @@ namespace EasyStock.Api.IntegrationTests;
 /// teste que pega regressao em ordem de migration, [NotMapped] vs schema bootstrap,
 /// retry strategy, e fail-fast em Production.
 /// </summary>
+// SEED_* é do processo inteiro: as classes que sobem Production com seed rodam em série (#3906).
+[Collection("SubidaEmProduction")]
 public sealed class SeedFlowIntegrationTests : IAsyncLifetime
 {
     private BancoDeTeste? _pg;
