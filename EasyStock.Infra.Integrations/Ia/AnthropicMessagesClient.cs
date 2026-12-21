@@ -1,4 +1,4 @@
-using System.Net.Http.Headers;
+﻿using System.Net.Http.Headers;
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Ai;
 using EasyStock.Infra.Integrations.Resilience;
@@ -135,6 +135,26 @@ public sealed class AnthropicMessagesClient(
                 w.WriteString("type", "text");
                 w.WriteString("text", texto.Texto);
                 w.WriteEndObject();
+                break;
+            case BlocoUsoFerramentaLlm uso:
+                w.WriteStartObject();
+                w.WriteString("type", "tool_use");
+                w.WriteString("id", uso.Id);
+                w.WriteString("name", uso.Nome);
+                w.WritePropertyName("input");
+                uso.Entrada.WriteTo(w);
+                w.WriteEndObject();
+                break;
+            case BlocoResultadoFerramentaLlm resultado:
+                w.WriteStartObject();
+                w.WriteString("type", "tool_result");
+                w.WriteString("tool_use_id", resultado.UsoFerramentaId);
+                w.WriteString("content", resultado.Conteudo);
+                if (resultado.EhErro) w.WriteBoolean("is_error", true);
+                w.WriteEndObject();
+                break;
+            case BlocoOpacoLlm opaco:
+                opaco.Bruto.WriteTo(w);
                 break;
             default:
                 throw new NotSupportedException($"Bloco não suportado: {bloco.GetType().Name}.");

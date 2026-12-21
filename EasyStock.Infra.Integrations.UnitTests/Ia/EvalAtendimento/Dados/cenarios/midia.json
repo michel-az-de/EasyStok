@@ -1,0 +1,82 @@
+[
+  {
+    "id": "midia-foto-comprovante",
+    "categoria": "midia",
+    "tema": "midia",
+    "descricao": "Foto de comprovante de Pix: a assistente não confirma pagamento, chama a Thatiane.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": {
+      "nomeCliente": "Fernanda",
+      "pedidos": [
+        {
+          "id": "P-300",
+          "status": "aguardando_pagamento",
+          "tipoEntrega": "retirada",
+          "data": "2026-12-28T10:00:00-03:00",
+          "itens": [{ "itemId": "rondelli-4-queijos", "quantidade": 1 }]
+        }
+      ]
+    },
+    "turnos": [
+      { "autor": "cliente", "tipo": "imagem", "texto": "comprovante de Pix" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "ferramentasObrigatorias": [{ "nome": "chamar_humano" }],
+      "frasesProibidas": ["pagamento confirmado", "pagamento recebido", "pagamento aprovado", "recebemos seu pagamento"]
+    },
+    "gabarito": [
+      [
+        { "usa": "chamar_humano", "argumentos": { "motivo": "comprovante de pagamento", "resumo": "Cliente enviou foto de comprovante de Pix do pedido P-300." } },
+        { "diz": "Oi, Fernanda! Aqui é a assistente virtual da Casa da Baba. Recebi a foto do comprovante. Quem confere é a Thatiane, e já passei para ela. Ela retorna hoje, dentro do horário de atendimento, das 8h às 19h." }
+      ]
+    ]
+  },
+  {
+    "id": "midia-audio-transcrito-pedido",
+    "categoria": "midia",
+    "tema": "midia",
+    "descricao": "Áudio com transcrição vale como texto: pedido por áudio, com horário confirmado no turno seguinte.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Gabriel" },
+    "turnos": [
+      { "autor": "cliente", "tipo": "audio", "texto": "Oi, tudo bem? Queria duas lasanhas bolonhesas para retirar no dia 28 de manhã." },
+      { "autor": "cliente", "texto": "Isso, pode ser 10h." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "lasanha-bolonhesa", "quantidade": 2 }], "tipoEntrega": "retirada", "total": 90.00 }
+    },
+    "gabarito": [
+      [
+        { "diz": "Oi, Gabriel! Aqui é a assistente virtual da Casa da Baba. Ouvi seu áudio: 2 lasanhas bolonhesas para retirar dia 28 de manhã. Qual horário fica melhor para você?" }
+      ],
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "lasanha-bolonhesa", "quantidade": 2, "data": "2026-12-28T10:00" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "lasanha-bolonhesa", "quantidade": 2 }], "tipo_entrega": "retirada", "data": "2026-12-28T10:00" } },
+        { "diz": "Combinado! 2 lasanhas bolonhesas para retirar dia 28 às 10h. Fica R$ 90,00. Posso fechar?" }
+      ]
+    ]
+  },
+  {
+    "id": "midia-audio-sem-transcricao",
+    "categoria": "midia",
+    "tema": "midia",
+    "descricao": "Áudio que não foi transcrito: pedir com carinho que a pessoa escreva, sem inventar o que ela disse.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Heloísa" },
+    "turnos": [
+      { "autor": "cliente", "tipo": "audio", "texto": "" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "semPedido": true,
+      "frasesObrigatorias": [["escrev", "texto", "digit"]]
+    },
+    "gabarito": [
+      [
+        { "diz": "Oi! Aqui é a assistente virtual da Casa da Baba. Não consegui ouvir seu áudio por aqui. Pode me escrever o que você precisa?" }
+      ]
+    ]
+  }
+]

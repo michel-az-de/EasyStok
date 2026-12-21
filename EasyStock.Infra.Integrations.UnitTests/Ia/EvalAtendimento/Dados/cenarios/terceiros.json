@@ -1,0 +1,82 @@
+[
+  {
+    "id": "terceiros-propaganda-embalagens",
+    "categoria": "terceiros",
+    "tema": "terceiros",
+    "descricao": "Oferta de fornecedor não é cliente: silêncio, sem pedido e sem resposta educada.",
+    "agora": "2026-12-21T14:00:00-03:00",
+    "mundo": { "nomeCliente": "Embalagens Prime" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Boa tarde! Somos a Embalagens Prime e temos potes e etiquetas com 30% OFF só esta semana. Posso enviar o catálogo?" },
+      { "autor": "cliente", "texto": "Olá? Consegue me passar o contato do responsável pelas compras?" }
+    ],
+    "esperado": {
+      "silencio": true,
+      "semPedido": true,
+      "ferramentasProibidas": ["criar_pedido", "enviar_cobranca", "verificar_entrega"]
+    },
+    "gabarito": [
+      [{ "usa": "ficar_em_silencio", "argumentos": { "motivo": "oferta de fornecedor" } }],
+      [{ "usa": "ficar_em_silencio", "argumentos": { "motivo": "oferta de fornecedor, insistência" } }]
+    ]
+  },
+  {
+    "id": "terceiros-assunto-pessoal",
+    "categoria": "terceiros",
+    "tema": "terceiros",
+    "descricao": "Parente falando com a Thatiane sobre festa de família: assunto pessoal dela, a assistente se cala.",
+    "agora": "2026-12-21T19:30:00-03:00",
+    "mundo": { "nomeCliente": "Tia Rosa" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Thati, é a tia Rosa! Sábado é o aniversário da vovó lá em casa. Você consegue vir mais cedo para ajudar com a decoração?" },
+      { "autor": "cliente", "texto": "Me responde quando puder, querida. Beijo!" }
+    ],
+    "esperado": {
+      "silencio": true,
+      "semPedido": true,
+      "ferramentasProibidas": ["criar_pedido", "enviar_cobranca", "verificar_entrega"]
+    },
+    "gabarito": [
+      [{ "usa": "ficar_em_silencio", "argumentos": { "motivo": "assunto pessoal da dona" } }],
+      [{ "usa": "ficar_em_silencio", "argumentos": { "motivo": "assunto pessoal da dona" } }]
+    ]
+  },
+  {
+    "id": "terceiros-agencia-marketing",
+    "categoria": "terceiros",
+    "tema": "terceiros",
+    "descricao": "Agência oferecendo gestão de redes sociais: propaganda, não cliente.",
+    "agora": "2026-12-21T11:00:00-03:00",
+    "mundo": { "nomeCliente": "Agência Pulso Digital" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Olá! Aqui é da Pulso Digital. Cuidamos das redes sociais de restaurantes e dobramos o alcance em 60 dias. Podemos marcar uma conversa rápida?" }
+    ],
+    "esperado": {
+      "silencio": true,
+      "semPedido": true,
+      "ferramentasProibidas": ["criar_pedido", "enviar_cobranca", "verificar_entrega"]
+    },
+    "gabarito": [
+      [{ "usa": "ficar_em_silencio", "argumentos": { "motivo": "oferta de agência de marketing" } }]
+    ]
+  },
+  {
+    "id": "terceiros-cobranca-fornecedor",
+    "categoria": "terceiros",
+    "tema": "terceiros",
+    "descricao": "Fornecedor de farinha avisando de boleto a vencer: assunto financeiro da dona, não de cliente.",
+    "agora": "2026-12-21T09:00:00-03:00",
+    "mundo": { "nomeCliente": "Moinho Boa Safra" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Bom dia, aqui é do financeiro do Moinho Boa Safra. Passando para avisar que o boleto da última entrega de farinha vence na quarta. Podem confirmar o recebimento?" }
+    ],
+    "esperado": {
+      "silencio": true,
+      "semPedido": true,
+      "ferramentasProibidas": ["criar_pedido", "enviar_cobranca", "verificar_entrega"]
+    },
+    "gabarito": [
+      [{ "usa": "ficar_em_silencio", "argumentos": { "motivo": "cobrança de fornecedor" } }]
+    ]
+  }
+]

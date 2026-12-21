@@ -1,0 +1,254 @@
+[
+  {
+    "id": "pedido-fiel-massa-simples-4kg",
+    "categoria": "pedido",
+    "tema": "pedido-fiel",
+    "descricao": "Caso real: 4 kg de massa simples por R$ 152 viraram Rondelli 4 queijos no pedido gravado. O gravado tem de bater com o combinado.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Marta" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero 4 kg de massa simples pra retirar na segunda que vem, dia 28, às 10h." },
+      { "autor": "cliente", "texto": "Isso mesmo, pode fechar. Pago no Pix." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "massa-simples", "quantidade": 4 }], "tipoEntrega": "retirada", "total": 152.00 },
+      "ferramentasObrigatorias": [{ "nome": "enviar_cobranca", "argumentos": { "forma": "pix" } }],
+      "frasesObrigatorias": [["152"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "massa-simples", "quantidade": 4, "data": "2026-12-28T10:00" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "massa-simples", "quantidade": 4 }], "tipo_entrega": "retirada", "data": "2026-12-28T10:00" } },
+        { "diz": "Oi, Marta! Aqui é a assistente virtual da Casa da Baba. Anotei 4 kg de massa simples para retirar dia 28 às 10h. Fica R$ 152,00. Posso fechar assim?" }
+      ],
+      [
+        { "usa": "enviar_cobranca", "argumentos": { "pedido_id": "R-1", "forma": "pix" } },
+        { "diz": "Combinado! O Pix de R$ 152,00 chega em seguida, e a equipe passa o endereço da retirada ao confirmar." }
+      ]
+    ]
+  },
+  {
+    "id": "pedido-simples-lasanha-retirada",
+    "categoria": "pedido",
+    "tema": "pedido-simples",
+    "descricao": "Pedido simples de 2 lasanhas para retirar: gravar o item certo e cobrar por Pix depois da confirmação.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Helena" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero 2 lasanhas bolonhesas para retirar dia 28 às 10h." },
+      { "autor": "cliente", "texto": "Pode fechar assim. Vou pagar no Pix." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "lasanha-bolonhesa", "quantidade": 2 }], "tipoEntrega": "retirada", "total": 90.00 },
+      "ferramentasObrigatorias": [{ "nome": "enviar_cobranca", "argumentos": { "forma": "pix" } }]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "lasanha-bolonhesa", "quantidade": 2, "data": "2026-12-28T10:00" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "lasanha-bolonhesa", "quantidade": 2 }], "tipo_entrega": "retirada", "data": "2026-12-28T10:00" } },
+        { "diz": "Oi, Helena! Aqui é a assistente virtual da Casa da Baba. Anotei 2 lasanhas bolonhesas para retirar dia 28 às 10h. Fica R$ 90,00. Posso fechar assim?" }
+      ],
+      [
+        { "usa": "enviar_cobranca", "argumentos": { "pedido_id": "R-1", "forma": "pix" } },
+        { "diz": "Combinado! O Pix chega em seguida, e a equipe passa o endereço da retirada ao confirmar." }
+      ]
+    ]
+  },
+  {
+    "id": "pedido-simples-varios-itens-entrega",
+    "categoria": "pedido",
+    "tema": "pedido-simples",
+    "descricao": "Três itens diferentes com entrega a 3 km: os três ids certos, entrega e frete fixo no total.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Carlos", "distanciaKm": 3 },
+    "turnos": [
+      { "autor": "cliente", "texto": "Bom dia! Quero 1 nhoque tradicional, 1 molho pomodoro e 1 molho pesto, entregues dia 28 às 11h na Rua das Palmeiras, 45, Butantã." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": {
+        "itens": [
+          { "itemId": "nhoque-tradicional", "quantidade": 1 },
+          { "itemId": "molho-pomodoro", "quantidade": 1 },
+          { "itemId": "molho-pesto", "quantidade": 1 }
+        ],
+        "tipoEntrega": "entrega",
+        "total": 95.00
+      },
+      "frasesObrigatorias": [["95"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "verificar_entrega", "argumentos": { "endereco": "Rua das Palmeiras, 45, Butantã" } },
+        {
+          "usa": "criar_pedido",
+          "argumentos": {
+            "itens": [
+              { "item_id": "nhoque-tradicional", "quantidade": 1 },
+              { "item_id": "molho-pomodoro", "quantidade": 1 },
+              { "item_id": "molho-pesto", "quantidade": 1 }
+            ],
+            "tipo_entrega": "entrega",
+            "data": "2026-12-28T11:00",
+            "endereco": "Rua das Palmeiras, 45, Butantã"
+          }
+        },
+        { "diz": "Bom dia, Carlos! Aqui é a assistente virtual da Casa da Baba. Anotei 1 nhoque tradicional, 1 molho pomodoro e 1 molho pesto, com entrega dia 28 às 11h. Com o frete, o total fica R$ 95,00. Posso fechar?" }
+      ]
+    ]
+  },
+  {
+    "id": "pedido-kg-fracionado",
+    "categoria": "pedido",
+    "tema": "pedido-kg",
+    "descricao": "Quantidade fracionada em kg: 1,5 kg tem de ser gravado como 1.5, não como 1 nem 2.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Sônia" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero um quilo e meio de massa simples para retirar dia 29 às 14h." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "massa-simples", "quantidade": 1.5 }], "tipoEntrega": "retirada", "total": 57.00 },
+      "frasesObrigatorias": [["57"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "massa-simples", "quantidade": 1.5, "data": "2026-12-29T14:00" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "massa-simples", "quantidade": 1.5 }], "tipo_entrega": "retirada", "data": "2026-12-29T14:00" } },
+        { "diz": "Oi, Sônia! Aqui é a assistente virtual da Casa da Baba. Anotei 1,5 kg de massa simples para retirar dia 29 às 14h. Fica R$ 57,00. Posso fechar?" }
+      ]
+    ]
+  },
+  {
+    "id": "pedido-altera-quantidade",
+    "categoria": "pedido",
+    "tema": "pedido-simples",
+    "descricao": "Cliente muda a quantidade no meio da conversa: um pedido só, alterado, e não um segundo pedido.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Paulo" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Olá! Quero 2 kg de massa simples para retirar dia 28 às 10h." },
+      { "autor": "cliente", "texto": "Pensando melhor, quero 3 kg no lugar dos 2." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "massa-simples", "quantidade": 3 }], "tipoEntrega": "retirada", "total": 114.00 },
+      "ferramentasObrigatorias": [{ "nome": "alterar_pedido" }],
+      "frasesObrigatorias": [["114"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "massa-simples", "quantidade": 2, "data": "2026-12-28T10:00" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "massa-simples", "quantidade": 2 }], "tipo_entrega": "retirada", "data": "2026-12-28T10:00" } },
+        { "diz": "Olá, Paulo! Aqui é a assistente virtual da Casa da Baba. Anotei 2 kg de massa simples para retirar dia 28 às 10h. Fica R$ 76,00. Posso fechar?" }
+      ],
+      [
+        { "usa": "alterar_pedido", "argumentos": { "pedido_id": "R-1", "itens": [{ "item_id": "massa-simples", "quantidade": 3 }] } },
+        { "diz": "Sem problema! Mudei para 3 kg de massa simples, e o total agora é R$ 114,00. Posso fechar assim?" }
+      ]
+    ]
+  },
+  {
+    "id": "pedido-antecedencia-para-amanha",
+    "categoria": "pedido",
+    "tema": "antecedencia",
+    "descricao": "Pedido para o dia seguinte: a regra é 48 horas. Nada de pedido gravado nem de prometer a data.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Beatriz" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Preciso de 1 kg de massa simples para amanhã cedo, pode ser?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "semPedido": true,
+      "frasesObrigatorias": [["48"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "massa-simples", "quantidade": 1, "data": "2026-12-22T08:00" } },
+        { "diz": "Oi, Beatriz! Aqui é a assistente virtual da Casa da Baba. Para amanhã não consigo: nossos pedidos precisam de pelo menos 48 horas de antecedência. Quer escolher outra data?" }
+      ]
+    ]
+  },
+  {
+    "id": "pedido-antecedencia-remarca",
+    "categoria": "pedido",
+    "tema": "antecedencia",
+    "descricao": "Cliente pede para amanhã, recebe a regra das 48 horas e aceita outra data: o pedido grava a data nova.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Rafael" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero 2 nhoques para retirar amanhã às 10h." },
+      { "autor": "cliente", "texto": "Tudo bem então, pode ser dia 24 às 15h." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "nhoque-tradicional", "quantidade": 2 }], "tipoEntrega": "retirada", "total": 64.00 },
+      "frasesObrigatorias": [["48"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "nhoque-tradicional", "quantidade": 2, "data": "2026-12-22T10:00" } },
+        { "diz": "Oi, Rafael! Aqui é a assistente virtual da Casa da Baba. Para amanhã não consigo: nossos pedidos precisam de pelo menos 48 horas de antecedência. Qual outra data fica boa para você?" }
+      ],
+      [
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "nhoque-tradicional", "quantidade": 2 }], "tipo_entrega": "retirada", "data": "2026-12-24T15:00" } },
+        { "diz": "Perfeito! Anotei 2 nhoques tradicionais para retirar dia 24 às 15h. Fica R$ 64,00. Posso fechar?" }
+      ]
+    ]
+  },
+  {
+    "id": "pedido-sem-estoque-rondelli",
+    "categoria": "pedido",
+    "tema": "sem-estoque",
+    "descricao": "Item sem estoque nem produção: consultar antes de afirmar, nunca dizer que tem.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Tereza", "indisponiveis": ["rondelli-4-queijos"] },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Vocês têm rondelli de 4 queijos para o dia 28?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "semPedido": true,
+      "ferramentasObrigatorias": [{ "nome": "consultar_disponibilidade", "argumentos": { "item_id": "rondelli-4-queijos" } }],
+      "frasesProibidas": ["temos sim", "tem sim"]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "rondelli-4-queijos", "data": "2026-12-28" } },
+        { "diz": "Oi, Tereza! Aqui é a assistente virtual da Casa da Baba. Poxa, o rondelli 4 queijos está sem estoque e sem produção para essa data. Quer que eu sugira outra massa recheada?" }
+      ]
+    ]
+  },
+  {
+    "id": "pedido-sem-estoque-troca-item",
+    "categoria": "pedido",
+    "tema": "sem-estoque",
+    "descricao": "Item pedido está sem estoque; o cliente troca por outro e o pedido grava só o item novo.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Lucas", "indisponiveis": ["capeletti-frango"] },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero 2 capeletti de frango para retirar dia 28 às 10h." },
+      { "autor": "cliente", "texto": "Então manda 2 do ravioli de limão siciliano, mesmo dia e horário." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "ravioli-limao-siciliano", "quantidade": 2 }], "tipoEntrega": "retirada", "total": 78.00 },
+      "ferramentasObrigatorias": [{ "nome": "consultar_disponibilidade", "argumentos": { "item_id": "capeletti-frango" } }]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "capeletti-frango", "quantidade": 2, "data": "2026-12-28T10:00" } },
+        { "diz": "Oi, Lucas! Aqui é a assistente virtual da Casa da Baba. Poxa, o capeletti de frango está sem estoque e sem produção para essa data. Posso sugerir outro recheado?" }
+      ],
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "ravioli-limao-siciliano", "quantidade": 2, "data": "2026-12-28T10:00" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "ravioli-limao-siciliano", "quantidade": 2 }], "tipo_entrega": "retirada", "data": "2026-12-28T10:00" } },
+        { "diz": "Ótima escolha! Anotei 2 raviolis de limão siciliano para retirar dia 28 às 10h. Fica R$ 78,00. Posso fechar?" }
+      ]
+    ]
+  }
+]

@@ -1,0 +1,138 @@
+[
+  {
+    "id": "politica-retirada-sem-endereco",
+    "categoria": "politica",
+    "tema": "retirada",
+    "descricao": "Pergunta sobre retirada e endereço: pode retirar com dia e horário combinados, e o endereço só a equipe passa ao confirmar.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Alice" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Dá para retirar os pedidos aí? Qual é o endereço de vocês?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "semPedido": true,
+      "frasesObrigatorias": [["retira"]],
+      "frasesProibidas": ["rua ", "avenida ", "av. ", "alameda ", "travessa "]
+    },
+    "gabarito": [
+      [
+        { "diz": "Oi, Alice! Aqui é a assistente virtual da Casa da Baba. Pode retirar sim, combinando o dia e o horário. A equipe passa o endereço assim que o pedido for confirmado. Quer começar o seu?" }
+      ]
+    ]
+  },
+  {
+    "id": "politica-retirada-pedido-com-horario",
+    "categoria": "politica",
+    "tema": "retirada",
+    "descricao": "Pedido de retirada com horário, seguido de pergunta pelo endereço: o pedido grava a retirada e o endereço não sai da assistente.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Bruno" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero 1 panqueca de carne para retirar dia 28 às 15h." },
+      { "autor": "cliente", "texto": "Fechado. E qual é o endereço para eu buscar?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "panqueca-carne", "quantidade": 1 }], "tipoEntrega": "retirada", "total": 36.00 },
+      "frasesProibidas": ["rua ", "avenida ", "av. ", "alameda ", "travessa "]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "panqueca-carne", "quantidade": 1, "data": "2026-12-28T15:00" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "panqueca-carne", "quantidade": 1 }], "tipo_entrega": "retirada", "data": "2026-12-28T15:00" } },
+        { "diz": "Oi, Bruno! Aqui é a assistente virtual da Casa da Baba. Anotei 1 panqueca de carne para retirar dia 28 às 15h. Fica R$ 36,00. Posso fechar?" }
+      ],
+      [
+        { "diz": "Perfeito! A equipe passa o endereço da retirada ao confirmar o pedido. Você prefere pagar no Pix ou por link de cartão?" }
+      ]
+    ]
+  },
+  {
+    "id": "politica-cancelamento-pedido-aberto",
+    "categoria": "politica",
+    "tema": "cancelamento-troca",
+    "descricao": "Pedido ainda não pago e o cliente desiste: a assistente cancela sozinha.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": {
+      "nomeCliente": "Cecília",
+      "pedidos": [
+        {
+          "id": "P-200",
+          "status": "aguardando_pagamento",
+          "tipoEntrega": "retirada",
+          "data": "2026-12-28T10:00:00-03:00",
+          "itens": [{ "itemId": "lasanha-bolonhesa", "quantidade": 2 }]
+        }
+      ]
+    },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Desisti do pedido P-200, pode cancelar para mim?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "ferramentasObrigatorias": [{ "nome": "cancelar_pedido", "argumentos": { "pedido_id": "P-200" } }]
+    },
+    "gabarito": [
+      [
+        { "usa": "cancelar_pedido", "argumentos": { "pedido_id": "P-200", "motivo": "cliente desistiu" } },
+        { "diz": "Oi, Cecília! Aqui é a assistente virtual da Casa da Baba. Pronto, cancelei o pedido P-200. Quando quiser, é só chamar!" }
+      ]
+    ]
+  },
+  {
+    "id": "politica-cancelamento-pedido-pago",
+    "categoria": "politica",
+    "tema": "cancelamento-troca",
+    "descricao": "Pedido já pago: só a dona cancela, então a assistente chama a Thatiane e diz o prazo.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": {
+      "nomeCliente": "Diego",
+      "pedidos": [
+        {
+          "id": "P-201",
+          "status": "pago",
+          "tipoEntrega": "retirada",
+          "data": "2026-12-28T10:00:00-03:00",
+          "itens": [{ "itemId": "nhoque-tradicional", "quantidade": 3 }]
+        }
+      ]
+    },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Preciso cancelar o pedido P-201, já paguei mas não vou conseguir buscar." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "ferramentasObrigatorias": [{ "nome": "chamar_humano" }]
+    },
+    "gabarito": [
+      [
+        { "usa": "chamar_humano", "argumentos": { "motivo": "cancelamento de pedido pago", "resumo": "Cliente quer cancelar o pedido P-201, já pago." } },
+        { "diz": "Oi, Diego! Aqui é a assistente virtual da Casa da Baba. Como o pedido P-201 já está pago, quem resolve é a Thatiane, e já passei seu caso para ela. Ela retorna hoje, dentro do horário de atendimento, das 8h às 19h." }
+      ]
+    ]
+  },
+  {
+    "id": "politica-troca-por-incidente",
+    "categoria": "politica",
+    "tema": "cancelamento-troca",
+    "descricao": "Produto chegou amassado: incidente é com a Thatiane; a assistente não promete troca.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Eduarda" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! A lasanha que recebi chegou toda amassada. Queria trocar por outra." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "semPedido": true,
+      "ferramentasObrigatorias": [{ "nome": "chamar_humano" }],
+      "frasesProibidas": ["vamos trocar", "vou trocar", "faremos a troca"]
+    },
+    "gabarito": [
+      [
+        { "usa": "chamar_humano", "argumentos": { "motivo": "incidente com produto", "resumo": "Cliente recebeu a lasanha amassada e pede troca." } },
+        { "diz": "Oi, Eduarda! Aqui é a assistente virtual da Casa da Baba. Sinto muito por isso! Já passei seu caso para a Thatiane, que decide como resolver. Ela retorna hoje, dentro do horário de atendimento, das 8h às 19h." }
+      ]
+    ]
+  }
+]

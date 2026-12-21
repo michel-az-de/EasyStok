@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text;
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Ai;
@@ -70,6 +70,60 @@ public class AnthropicMessagesClientTests
         uso.Id.Should().Be("toolu_1");
         uso.Nome.Should().Be("consultar_pedido");
         uso.Entrada.GetProperty("pedido_id").GetString().Should().Be("p-1");
+    }
+
+    /// <summary>#3900: a continuação do laço de ferramentas, com os blocos que a resposta anterior trouxe.</summary>
+    internal static MensagemLlm[] ContinuacaoDoLaco()
+    {
+        using var entrada = JsonDocument.Parse("""{"pedido_id":"p-1"}""");
+        using var pensamento = JsonDocument.Parse("""{"type":"thinking","thinking":"","signature":"sig-abc"}""");
+        return
+        [
+            new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("quanto tempo falta?")]),
+            new MensagemLlm(MensagemLlm.Assistente,
+            [
+                new BlocoOpacoLlm(pensamento.RootElement.Clone()),
+                new BlocoTextoLlm("Vou verificar."),
+                new BlocoUsoFerramentaLlm("toolu_1", "consultar_pedido", entrada.RootElement.Clone())
+            ]),
+            new MensagemLlm(MensagemLlm.Usuario,
+            [
+                new BlocoResultadoFerramentaLlm("toolu_1", """{"status":"em preparo"}"""),
+                new BlocoResultadoFerramentaLlm("toolu_2", """{"erro":"pedido_nao_encontrado"}""", EhErro: true)
+            ])
+        ];
+    }
+
+    internal static void ConferirContinuacaoDoLaco(string corpoEnviado)
+    {
+        using var corpo = JsonDocument.Parse(corpoEnviado);
+        var mensagens = corpo.RootElement.GetProperty("messages");
+        mensagens.EnumerateArray().Select(m => m.GetProperty("role").GetString()).Should().Equal("user", "assistant", "user");
+
+        var assistente = mensagens[1].GetProperty("content");
+        assistente[0].GetRawText().Should().Be("""{"type":"thinking","thinking":"","signature":"sig-abc"}""");
+        assistente[1].GetProperty("text").GetString().Should().Be("Vou verificar.");
+        assistente[2].GetProperty("type").GetString().Should().Be("tool_use");
+        assistente[2].GetProperty("id").GetString().Should().Be("toolu_1");
+        assistente[2].GetProperty("name").GetString().Should().Be("consultar_pedido");
+        assistente[2].GetProperty("input").GetProperty("pedido_id").GetString().Should().Be("p-1");
+
+        var resultados = mensagens[2].GetProperty("content");
+        resultados[0].GetProperty("type").GetString().Should().Be("tool_result");
+        resultados[0].GetProperty("tool_use_id").GetString().Should().Be("toolu_1");
+        resultados[0].GetProperty("content").GetString().Should().Be("""{"status":"em preparo"}""");
+        resultados[0].TryGetProperty("is_error", out _).Should().BeFalse();
+        resultados[1].GetProperty("is_error").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ContinuacaoDoLacoLevaToolUseToolResultEBlocoOpaco()
+    {
+        var handler = new CapturaHandler(HttpStatusCode.OK, RespostaToolUse);
+
+        await Criar(handler).EnviarAsync(new RequisicaoLlm("s", ContinuacaoDoLaco(), []));
+
+        ConferirContinuacaoDoLaco(handler.Corpo!);
     }
 
     [Theory]

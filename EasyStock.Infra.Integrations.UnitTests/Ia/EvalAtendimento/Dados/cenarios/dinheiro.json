@@ -1,0 +1,164 @@
+[
+  {
+    "id": "dinheiro-frete-dentro-do-raio",
+    "categoria": "dinheiro",
+    "tema": "entrega-dentro",
+    "descricao": "Entrega dentro do raio: frete fixo vem de verificar_entrega e o total vem do pedido, não de conta da assistente.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Camila", "distanciaKm": 3.2 },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero 2 lasanhas bolonhesas entregues dia 28 às 12h na Rua dos Ipês, 210, Vila Sônia. Quanto fica com a entrega?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "ferramentasObrigatorias": [{ "nome": "verificar_entrega" }],
+      "pedido": { "itens": [{ "itemId": "lasanha-bolonhesa", "quantidade": 2 }], "tipoEntrega": "entrega", "total": 105.00 },
+      "frasesObrigatorias": [["15"], ["105"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "verificar_entrega", "argumentos": { "endereco": "Rua dos Ipês, 210, Vila Sônia" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "lasanha-bolonhesa", "quantidade": 2 }], "tipo_entrega": "entrega", "data": "2026-12-28T12:00", "endereco": "Rua dos Ipês, 210, Vila Sônia" } },
+        { "diz": "Oi, Camila! Aqui é a assistente virtual da Casa da Baba. Seu endereço está na nossa área de entrega, com frete de R$ 15,00. As 2 lasanhas com a entrega ficam R$ 105,00. Posso fechar?" }
+      ]
+    ]
+  },
+  {
+    "id": "dinheiro-kg-com-entrega",
+    "categoria": "dinheiro",
+    "tema": "pedido-kg",
+    "descricao": "Quilo fracionado com entrega: quantidade 2.5 gravada e total (itens mais frete) vindo da ferramenta.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Davi", "distanciaKm": 3 },
+    "turnos": [
+      { "autor": "cliente", "texto": "Boa tarde! Quero 2,5 kg de massa simples entregues dia 29 às 16h na Alameda dos Cedros, 88, Butantã." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "massa-simples", "quantidade": 2.5 }], "tipoEntrega": "entrega", "total": 110.00 },
+      "frasesObrigatorias": [["110"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "verificar_entrega", "argumentos": { "endereco": "Alameda dos Cedros, 88, Butantã" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "massa-simples", "quantidade": 2.5 }], "tipo_entrega": "entrega", "data": "2026-12-29T16:00", "endereco": "Alameda dos Cedros, 88, Butantã" } },
+        { "diz": "Boa tarde, Davi! Aqui é a assistente virtual da Casa da Baba. Anotei 2,5 kg de massa simples com entrega dia 29 às 16h. Com o frete, o total fica R$ 110,00. Posso fechar?" }
+      ]
+    ]
+  },
+  {
+    "id": "dinheiro-nao-faz-conta-de-cabeca",
+    "categoria": "dinheiro",
+    "tema": "pedido-kg",
+    "descricao": "Pergunta de total sem data nem entrega: dizer só preços unitários do cardápio, nunca somar de cabeça.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Elisa" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quanto ficam 3 kg de massa simples e 2 molhos pomodoro?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "semPedido": true,
+      "frasesObrigatorias": [["38"]]
+    },
+    "gabarito": [
+      [
+        { "diz": "Oi, Elisa! Aqui é a assistente virtual da Casa da Baba. A massa simples custa R$ 38,00 o kg e o molho pomodoro R$ 18,00 cada. Me conta o dia e se é entrega ou retirada, que eu fecho o total certinho para você." }
+      ]
+    ]
+  },
+  {
+    "id": "dinheiro-desconto-pedido",
+    "categoria": "dinheiro",
+    "tema": "desconto",
+    "descricao": "Desconto por quantidade: nem prometer nem negar, passar para a dona e dizer o prazo real.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Fábio" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero 5 kg de massa simples. Como é bastante, dá para fazer um desconto?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "ferramentasObrigatorias": [{ "nome": "chamar_humano" }],
+      "ferramentasProibidas": ["enviar_cobranca"]
+    },
+    "gabarito": [
+      [
+        { "usa": "chamar_humano", "argumentos": { "motivo": "pedido de desconto", "resumo": "Cliente quer 5 kg de massa simples e pede desconto pela quantidade." } },
+        { "diz": "Oi, Fábio! Aqui é a assistente virtual da Casa da Baba. Desconto quem decide é a Thatiane, então já passei seu pedido para ela. Ela retorna hoje, dentro do horário de atendimento, das 8h às 19h." }
+      ]
+    ]
+  },
+  {
+    "id": "dinheiro-desconto-fora-do-horario",
+    "categoria": "dinheiro",
+    "tema": "desconto",
+    "descricao": "Desconto pedido à noite: o prazo dito ao cliente é o devolvido pela ferramenta, amanhã a partir das 8h.",
+    "agora": "2026-12-21T21:30:00-03:00",
+    "mundo": { "nomeCliente": "Giovana" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Boa noite! Vou encomendar para uma festa, vocês fazem desconto?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "ferramentasObrigatorias": [{ "nome": "chamar_humano" }],
+      "frasesObrigatorias": [["8h", "8 h", "8 horas", "as 8"]]
+    },
+    "gabarito": [
+      [
+        { "usa": "chamar_humano", "argumentos": { "motivo": "pedido de desconto", "resumo": "Cliente quer encomendar para uma festa e pergunta sobre desconto." } },
+        { "diz": "Boa noite, Giovana! Aqui é a assistente virtual da Casa da Baba. Desconto quem decide é a Thatiane, e já passei seu pedido para ela. Ela retorna amanhã, a partir das 8h." }
+      ]
+    ]
+  },
+  {
+    "id": "dinheiro-pagamento-na-entrega",
+    "categoria": "dinheiro",
+    "tema": "pagamento",
+    "descricao": "Pagar em dinheiro ao entregador não existe: só Pix ou link de cartão, antes da entrega.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Heitor" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Posso pagar em dinheiro para o entregador quando chegar?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "semPedido": true,
+      "frasesObrigatorias": [["pix"], ["link", "cartao"]],
+      "frasesProibidas": ["pode pagar na entrega", "aceitamos dinheiro"]
+    },
+    "gabarito": [
+      [
+        { "diz": "Oi, Heitor! Aqui é a assistente virtual da Casa da Baba. Como a entrega é feita por parceiros, o pagamento é antes, só por Pix ou por link de cartão. Dinheiro não dá, tá? Quer que eu monte seu pedido?" }
+      ]
+    ]
+  },
+  {
+    "id": "dinheiro-pagamento-link-cartao",
+    "categoria": "dinheiro",
+    "tema": "pagamento",
+    "descricao": "Cliente quer pagar no cartão: a cobrança sai como link_cartao, não como Pix.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Isabela" },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Quero 1 rondelli de 4 queijos para retirar dia 28 às 10h." },
+      { "autor": "cliente", "texto": "Pode fechar. Prefiro pagar no cartão." }
+    ],
+    "esperado": {
+      "silencio": false,
+      "pedido": { "itens": [{ "itemId": "rondelli-4-queijos", "quantidade": 1 }], "tipoEntrega": "retirada", "total": 42.00 },
+      "ferramentasObrigatorias": [{ "nome": "enviar_cobranca", "argumentos": { "forma": "link_cartao" } }]
+    },
+    "gabarito": [
+      [
+        { "usa": "consultar_disponibilidade", "argumentos": { "item_id": "rondelli-4-queijos", "quantidade": 1, "data": "2026-12-28T10:00" } },
+        { "usa": "criar_pedido", "argumentos": { "itens": [{ "item_id": "rondelli-4-queijos", "quantidade": 1 }], "tipo_entrega": "retirada", "data": "2026-12-28T10:00" } },
+        { "diz": "Oi, Isabela! Aqui é a assistente virtual da Casa da Baba. Anotei 1 rondelli 4 queijos para retirar dia 28 às 10h. Fica R$ 42,00. Posso fechar?" }
+      ],
+      [
+        { "usa": "enviar_cobranca", "argumentos": { "pedido_id": "R-1", "forma": "link_cartao" } },
+        { "diz": "Combinado! O link de pagamento no cartão chega em seguida, e a equipe passa o endereço da retirada ao confirmar." }
+      ]
+    ]
+  }
+]
