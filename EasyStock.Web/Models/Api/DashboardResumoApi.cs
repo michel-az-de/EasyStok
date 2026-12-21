@@ -5,7 +5,7 @@ public record DashboardResumoApi
     public Guid EmpresaId { get; init; }
     public int Periodo { get; init; }
     public int TotalSkus { get; init; }
-    public int QuantidadeTotalEmEstoque { get; init; }
+    public decimal QuantidadeTotalEmEstoque { get; init; }
     public decimal ValorTotalEstoque { get; init; }
     public decimal ValorCustoEstoque { get; init; }
     public decimal MediaVendasDiaria { get; init; }

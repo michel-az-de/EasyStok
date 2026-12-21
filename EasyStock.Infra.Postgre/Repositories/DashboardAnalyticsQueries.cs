@@ -68,7 +68,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var estoqueData = await estoqueQuery.GroupBy(_ => 1).Select(g => new
         {
             TotalSkus = g.Select(i => i.ProdutoId).Distinct().Count(),
-            Quantidade = g.Sum(i => (int)i.QuantidadeAtual),
+            Quantidade = g.Sum(i => (decimal)i.QuantidadeAtual),
             ValorCusto = g.Sum(i => (decimal)i.CustoUnitario * (decimal)i.QuantidadeAtual),
             ValorVenda = g.Sum(i => ((decimal?)i.PrecoVendaSugerido ?? (decimal)i.CustoUnitario * OperacionalDefaults.FallbackMargemPrecoSugerido) * (decimal)i.QuantidadeAtual),
             AlertasBaixo = g.Count(i => StatusCriticos.Contains(i.Status))
@@ -210,7 +210,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         var estoqueAgg = await estoqueQuery.GroupBy(_ => 1).Select(g => new
         {
-            Total = g.Sum(i => (int)i.QuantidadeAtual),
+            Total = g.Sum(i => (decimal)i.QuantidadeAtual),
             Custo = g.Sum(i => (decimal)i.CustoUnitario * (decimal)i.QuantidadeAtual),
             Critico = g.Count(i => StatusCriticos.Contains(i.Status)),
             Count = g.Count()
@@ -367,7 +367,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 i.Id,
                 ProdutoId = i.ProdutoId,
                 NomeProduto = i.Produto != null ? i.Produto.Nome : null,
-                Quantidade = (int)i.QuantidadeAtual,
+                Quantidade = (decimal)i.QuantidadeAtual,
             })
             .ToListAsync();
 
