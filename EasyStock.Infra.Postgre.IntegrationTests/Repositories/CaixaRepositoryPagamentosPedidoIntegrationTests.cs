@@ -54,7 +54,7 @@ public sealed class CaixaRepositoryPagamentosPedidoIntegrationTests(PostgreSqlDa
         var fim = agora.AddHours(1);
 
         // Pedido A — balcao/web: SEM Venda (VendaId null). DEVE contar em pagamentos-pedidos.
-        var pedidoBalcao = NovoPedido(empresaId, status: StatusPedidoMapper.Aguardando, vendaId: null);
+        var pedidoBalcao = NovoPedido(empresaId, status: StatusPedidoMapper.Aguardando, venda: null);
         db.Pedidos.Add(pedidoBalcao);
         db.Set<PedidoPagamento>().Add(NovoPagamento(pedidoBalcao.Id, 10m, agora));
 
@@ -62,12 +62,12 @@ public sealed class CaixaRepositoryPagamentosPedidoIntegrationTests(PostgreSqlDa
         // da Venda ja aparece em GetTotalVendas; o PedidoPagamento NAO pode contar de novo.
         var vendaConsolidada = NovaVenda(empresaId, valor: 25m, dataVenda: agora);
         db.Vendas.Add(vendaConsolidada);
-        var pedidoMobile = NovoPedido(empresaId, status: StatusPedidoMapper.Entregue, vendaId: vendaConsolidada.Id);
+        var pedidoMobile = NovoPedido(empresaId, status: StatusPedidoMapper.Entregue, venda: vendaConsolidada);
         db.Pedidos.Add(pedidoMobile);
         db.Set<PedidoPagamento>().Add(NovoPagamento(pedidoMobile.Id, 25m, agora));
 
         // Pedido C cancelado sem estorno: o dinheiro recebido continua no caixa.
-        var pedidoCancelado = NovoPedido(empresaId, status: StatusPedidoMapper.Cancelado, vendaId: null);
+        var pedidoCancelado = NovoPedido(empresaId, status: StatusPedidoMapper.Cancelado, venda: null);
         db.Pedidos.Add(pedidoCancelado);
         db.Set<PedidoPagamento>().Add(NovoPagamento(pedidoCancelado.Id, 99m, agora));
 
@@ -134,13 +134,13 @@ public sealed class CaixaRepositoryPagamentosPedidoIntegrationTests(PostgreSqlDa
         var ini = agora.AddHours(-1);
         var fim = agora.AddHours(1);
 
-        var pedidoBalcao = NovoPedido(empresaId, status: StatusPedidoMapper.Aguardando, vendaId: null);
+        var pedidoBalcao = NovoPedido(empresaId, status: StatusPedidoMapper.Aguardando, venda: null);
         db.Pedidos.Add(pedidoBalcao);
         db.Set<PedidoPagamento>().Add(NovoPagamento(pedidoBalcao.Id, 40m, agora));
 
         var venda = NovaVenda(empresaId, valor: 70m, dataVenda: agora);
         db.Vendas.Add(venda);
-        var pedidoMobile = NovoPedido(empresaId, status: StatusPedidoMapper.Entregue, vendaId: venda.Id);
+        var pedidoMobile = NovoPedido(empresaId, status: StatusPedidoMapper.Entregue, venda: venda);
         db.Pedidos.Add(pedidoMobile);
         db.Set<PedidoPagamento>().Add(NovoPagamento(pedidoMobile.Id, 70m, agora));
 
@@ -209,7 +209,7 @@ public sealed class CaixaRepositoryPagamentosPedidoIntegrationTests(PostgreSqlDa
         AlteradoEm = DateTime.UtcNow
     };
 
-    private static Pedido NovoPedido(Guid empresaId, string status, Guid? vendaId)
+    private static Pedido NovoPedido(Guid empresaId, string status, Venda? venda)
     {
         var agora = DateTime.UtcNow;
         return new Pedido
@@ -217,8 +217,8 @@ public sealed class CaixaRepositoryPagamentosPedidoIntegrationTests(PostgreSqlDa
             Id = Guid.NewGuid(),
             EmpresaId = empresaId,
             Status = status,
-            VendaId = vendaId,
-            Total = Dinheiro.Zero,
+            VendaId = venda?.Id,
+            Total = venda?.ValorTotal ?? Dinheiro.Zero,
             CriadoEm = agora,
             AlteradoEm = agora
         };

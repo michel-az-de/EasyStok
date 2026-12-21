@@ -35,9 +35,11 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         return (db, new CaixaRepository(db), empresaId);
     }
 
-    private static Pedido NovoPedido(Guid empresaId, string status = "aguardando", Guid? vendaId = null) => new()
+    private static Pedido NovoPedido(Guid empresaId, string status = "aguardando", Venda? venda = null, decimal? total = null) => new()
     {
-        Id = Guid.NewGuid(), EmpresaId = empresaId, Status = status, VendaId = vendaId, Total = Dinheiro.Zero, CriadoEm = Agora, AlteradoEm = Agora
+        Id = Guid.NewGuid(), EmpresaId = empresaId, Status = status, VendaId = venda?.Id,
+        // O pedido ligado a uma Venda vale o que a Venda vale, salvo com desconto ou frete (#3919).
+        Total = total is { } t ? Dinheiro.FromDecimal(t) : venda?.ValorTotal ?? Dinheiro.Zero, CriadoEm = Agora, AlteradoEm = Agora
     };
 
     private static Venda NovaVenda(Guid empresaId, decimal valor, string? forma = null) => new()
@@ -109,7 +111,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         await using var _ = db;
         var venda = NovaVenda(empresaId, 50m, forma: null);
         db.Vendas.Add(venda);
-        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda);
         db.Pedidos.Add(pedido);
         db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 50m, "ifood"));
         await db.SaveChangesAsync();
@@ -129,7 +131,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         await using var _ = db;
         var venda = NovaVenda(empresaId, 80m, forma: "dinheiro");
         db.Vendas.Add(venda);
-        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda);
         db.Pedidos.Add(pedido);
         db.Set<PedidoPagamento>().AddRange(Pagamento(pedido.Id, 50m, "ifood"), Pagamento(pedido.Id, 30m, "dinheiro"));
         await db.SaveChangesAsync();
@@ -148,7 +150,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         var (produto, item) = AdicionarEstoque(db, empresaId);
         var venda = NovaVenda(empresaId, 80m, forma: "dinheiro");
         db.Vendas.Add(venda);
-        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda);
         db.Pedidos.Add(pedido);
         db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 50m, "ifood"));
         db.MovimentacoesEstoque.Add(SaidaEstornada(empresaId, venda.Id, produto, item, 80m, Agora));
@@ -168,7 +170,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         await using var _ = db;
         var venda = NovaVenda(empresaId, 80m, forma: "dinheiro");
         db.Vendas.Add(venda);
-        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda);
         db.Pedidos.Add(pedido);
         db.Set<PedidoPagamento>().AddRange(Pagamento(pedido.Id, 50m, "ifood"), Pagamento(pedido.Id, 30m, "dinheiro"));
         await db.SaveChangesAsync();
@@ -261,7 +263,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         var (produto, item) = AdicionarEstoque(db, empresaId);
         var venda = NovaVenda(empresaId, 100m, forma: "dinheiro");
         db.Vendas.Add(venda);
-        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda);
         db.Pedidos.Add(pedido);
         var sinal = Pagamento(pedido.Id, 30m, "pix", Agora.AddDays(-1));
         sinal.Referencia = "mp-" + Guid.NewGuid().ToString("N")[..8];
@@ -281,7 +283,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         var (produto, item) = AdicionarEstoque(db, empresaId);
         var venda = NovaVenda(empresaId, 100m, forma: "dinheiro");
         db.Vendas.Add(venda);
-        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda);
         db.Pedidos.Add(pedido);
         var sinal = Pagamento(pedido.Id, 30m, "pix", Agora.AddDays(-1));
         sinal.Referencia = "mp-" + Guid.NewGuid().ToString("N")[..8];
@@ -315,7 +317,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         var (produto, item) = AdicionarEstoque(db, empresaId);
         var venda = NovaVenda(empresaId, 80m, forma: "dinheiro");
         db.Vendas.Add(venda);
-        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda.Id);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda);
         db.Pedidos.Add(pedido);
         db.Set<PedidoPagamento>().AddRange(Pagamento(pedido.Id, 50m, "ifood"), Pagamento(pedido.Id, 30m, "dinheiro"));
         db.MovimentacoesEstoque.AddRange(SaidaEstornada(empresaId, venda.Id, produto, item, 40m, Agora),
@@ -335,7 +337,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         var venda = NovaVenda(empresaId, 60m, forma: "dinheiro");
         venda.Cancelar(Agora);
         db.Vendas.Add(venda);
-        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Cancelado, venda.Id);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Cancelado, venda);
         db.Pedidos.Add(pedido);
         db.Set<PedidoPagamento>().AddRange(Pagamento(pedido.Id, 40m, "ifood"), Pagamento(pedido.Id, 20m, "dinheiro"));
         await db.SaveChangesAsync();
@@ -408,5 +410,81 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
 
         (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Agora)).Should().Be(20m, "o pago depois do fechamento não entra no dia fechado");
         (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(50m, "dia aberto segue a janela inteira");
+    }
+
+    // #3919: a Venda do pedido entregue soma só os pratos; a gaveta conta o total do pedido (pratos + frete - desconto).
+    [SkippableTheory]
+    [InlineData(60, 54, "pix", 54, 0)] // desconto 6, tudo em Pix: contava 6
+    [InlineData(60, 54, "ifood", 54, 0)] // desconto 6, tudo no iFood: contava 6
+    [InlineData(60, 68, "pix", 20, 48)] // frete 8, sinal em Pix: contava 40
+    [InlineData(60, 62, null, 0, 62)] // frete 8 e desconto 6, tudo na forma da Venda: contava 60
+    [InlineData(60, 0, null, 0, 0)] // desconto de 100%: contava 60
+    public async Task Venda_de_pedido_com_desconto_ou_frete_conta_o_total_do_pedido_no_total_na_lista_e_no_cancelamento(
+        decimal pratos, decimal totalDoPedido, string? metodoFora, decimal pagoFora, decimal naGaveta)
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var venda = NovaVenda(empresaId, pratos, forma: "dinheiro");
+        db.Vendas.Add(venda);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda, totalDoPedido);
+        db.Pedidos.Add(pedido);
+        if (metodoFora is not null) db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, pagoFora, metodoFora));
+        await db.SaveChangesAsync();
+
+        (await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(naGaveta);
+        (await repo.GetVendasNoIntervaloAsync(empresaId, Ini, Fim)).Select(v => v.ValorTotal!.Valor)
+            .Should().Equal(naGaveta == 0m ? [] : [naGaveta], "a linha leva o mesmo valor do total, e a de zero não aparece");
+
+        venda.Cancelar(Agora);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        (await repo.GetVendasEstornadasNoIntervaloAsync(empresaId, Ini, Fim)).Sum(e => e.Valor)
+            .Should().Be(naGaveta, "o cancelamento abate o que a Venda pôs na gaveta");
+        (await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m);
+    }
+
+    [SkippableTheory]
+    [InlineData(72, 30)] // desconto 8: 72 - 42 do iFood; o teto era 38
+    [InlineData(90, 48)] // frete 10: 90 - 42 do iFood; o teto era 38
+    public async Task Estorno_da_saida_tem_como_teto_o_total_do_pedido_menos_o_ifood(decimal totalDoPedido, decimal teto)
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var (produto, item) = AdicionarEstoque(db, empresaId);
+        var venda = NovaVenda(empresaId, 80m, forma: "dinheiro");
+        db.Vendas.Add(venda);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda, totalDoPedido);
+        db.Pedidos.Add(pedido);
+        db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 42m, "ifood"));
+        db.MovimentacoesEstoque.Add(SaidaEstornada(empresaId, venda.Id, produto, item, 80m, Agora));
+        await db.SaveChangesAsync();
+
+        (await repo.GetVendasEstornadasNoIntervaloAsync(empresaId, Ini, Fim)).Sum(e => e.Valor).Should().Be(teto);
+        (await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m, "entrou e saiu o mesmo valor");
+    }
+
+    [SkippableFact]
+    public async Task Venda_avulsa_e_venda_duplicada_do_mesmo_pedido_seguem_pelo_proprio_valor()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var doPedido = NovaVenda(empresaId, 60m, forma: "dinheiro");
+        var avulsa = NovaVenda(empresaId, 35m, forma: "dinheiro");
+        var duplicada = NovaVenda(empresaId, 61m, forma: "dinheiro");
+        db.Vendas.AddRange(doPedido, avulsa, duplicada);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, doPedido, 54m);
+        db.Pedidos.Add(pedido);
+        // A duplicada: um segundo Order do aparelho aponta para o mesmo pedido, que segue ligado à primeira Venda.
+        db.Add(new EasyStock.Domain.Entities.Mobile.Order
+        {
+            Id = "ord-" + Guid.NewGuid().ToString("N"), ClientSnapshotName = "Ana", Status = "entregue", EmpresaId = empresaId,
+            ErpPedidoId = pedido.Id, ErpVendaId = duplicada.Id
+        });
+        await db.SaveChangesAsync();
+
+        (await repo.GetVendasNoIntervaloAsync(empresaId, Ini, Fim)).ToDictionary(v => v.Id, v => v.ValorTotal!.Valor)
+            .Should().BeEquivalentTo(new Dictionary<Guid, decimal> { [doPedido.Id] = 54m, [avulsa.Id] = 35m, [duplicada.Id] = 61m });
+        (await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(150m);
     }
 }

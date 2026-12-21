@@ -233,9 +233,9 @@ namespace EasyStock.Infra.Postgre.Repositories
             // traduz Sum() sobre VO-com-converter, entao a soma fica em memoria, mas o
             // SELECT deixa de trazer a entidade Venda inteira). Antes: SELECT * + materializa Venda.
             var vendas = await q.Select(v => new { v.Id, v.DataVenda, v.FormaPagamentoPrincipal, v.ValorTotal }).ToListAsync();
-            var recebidoFora = await RecebidoForaDaVendaPorVendaAsync(empresaId,
+            var pedidos = await PedidosDasVendasAsync(empresaId,
                 vendas.Select(v => new VendaDoPedido(v.Id, v.DataVenda, v.FormaPagamentoPrincipal)).ToList());
-            var bruto = vendas.Sum(v => ValorNoCaixa(v.ValorTotal == null ? 0m : v.ValorTotal.Valor, recebidoFora.GetValueOrDefault(v.Id)));
+            var bruto = vendas.Sum(v => ValorNoCaixa(v.ValorTotal, pedidos.GetValueOrDefault(v.Id)));
 
             var estornado = (await AbatimentosDoCaixaAsync(empresaId, iniUtc, fimUtc, lojaId)).Sum(e => e.Valor);
 
@@ -296,8 +296,8 @@ namespace EasyStock.Infra.Postgre.Repositories
             // o que dias anteriores já abateram. Venda sem iFood segue como no master (sem teto): o abatimento dos dias já
             // fechados não muda.
             var vendasDoEstorno = estornos.DistinctBy(e => e.VendaId).Select(e => new VendaDoPedido(e.VendaId, e.DataVenda, e.Forma)).ToList();
-            var foraDasVendasDoEstorno = await RecebidoForaDetalhadoPorVendaAsync(empresaId, vendasDoEstorno);
-            var ifoodDasVendas = foraDasVendasDoEstorno.ToDictionary(kv => kv.Key, kv => kv.Value.Ifood);
+            var pedidosDoEstorno = await PedidosDasVendasAsync(empresaId, vendasDoEstorno);
+            var ifoodDasVendas = pedidosDoEstorno.ToDictionary(kv => kv.Key, kv => kv.Value.Ifood);
             var jaAbatido = await AbatidoEmDiasAnterioresAsync(empresaId, iniUtc, ifoodDasVendas);
             var abatimentos = new List<VendaEstornadaCaixa>();
             foreach (var e in estornos.OrderBy(e => e.EstornadaEm))
@@ -305,7 +305,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 var valor = e.ValorTotal == null ? 0m : e.ValorTotal.Valor;
                 if (ifoodDasVendas.GetValueOrDefault(e.VendaId) > 0m)
                 {
-                    var limite = ValorNoCaixa(e.VendaTotal?.Valor ?? 0m, foraDasVendasDoEstorno.GetValueOrDefault(e.VendaId).Total);
+                    var limite = ValorNoCaixa(e.VendaTotal, pedidosDoEstorno.GetValueOrDefault(e.VendaId));
                     var abatido = jaAbatido.GetValueOrDefault(e.VendaId);
                     valor = Math.Min(valor, Math.Max(0m, limite - abatido));
                     jaAbatido[e.VendaId] = abatido + valor;
@@ -321,7 +321,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             var canceladas = await qc.Select(v => new { v.Id, v.DataVenda, v.FormaPagamentoPrincipal, v.ValorTotal, CanceladaEm = v.CanceladaEm!.Value }).ToListAsync();
             if (canceladas.Count == 0) return abatimentos;
 
-            var recebidoFora = await RecebidoForaDaVendaPorVendaAsync(empresaId,
+            var pedidosDasCanceladas = await PedidosDasVendasAsync(empresaId,
                 canceladas.Select(v => new VendaDoPedido(v.Id, v.DataVenda, v.FormaPagamentoPrincipal)).ToList());
             var ids = canceladas.Select(v => v.Id).ToList();
             var jaEstornadas = await db.MovimentacoesEstoque.AsNoTracking()
@@ -334,7 +334,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             {
                 var antes = jaEstornadas.Where(m => m.VendaId == venda.Id && m.EstornadaEm < venda.CanceladaEm)
                     .Sum(m => m.ValorTotal == null ? 0m : m.ValorTotal.Valor);
-                var resto = Math.Max(0m, ValorNoCaixa(venda.ValorTotal?.Valor ?? 0m, recebidoFora.GetValueOrDefault(venda.Id)) - antes);
+                var resto = Math.Max(0m, ValorNoCaixa(venda.ValorTotal, pedidosDasCanceladas.GetValueOrDefault(venda.Id)) - antes);
                 if (resto > 0m) abatimentos.Add(new VendaEstornadaCaixa(venda.Id, venda.CanceladaEm, resto, venda.FormaPagamentoPrincipal, Cancelada: true));
             }
             return abatimentos;
@@ -363,7 +363,7 @@ namespace EasyStock.Infra.Postgre.Repositories
         }
 
         // F1.6 (#3862): o iFood repassa à loja, então o pagamento "ifood" não entra na gaveta. Só o total e a lista usam
-        // este filtro. O abatimento por venda (RecebidoForaDaVendaPorVendaAsync) segue em PagamentosQueContam: a venda do
+        // este filtro. O abatimento por venda (PedidosDasVendasAsync) segue em PagamentosQueContam: a venda do
         // pedido do iFood precisa descontar o que já foi pago fora dela, senão entraria cheia na gaveta.
         private IQueryable<PagamentoDoPedido> EntradasNoCaixa(Guid empresaId, Guid? lojaId) =>
             PagamentosQueContam(empresaId, lojaId).Where(x => x.Pagamento.Metodo.Trim().ToLower() != MetodosPagamentoCaixa.Ifood);
@@ -396,8 +396,8 @@ namespace EasyStock.Infra.Postgre.Repositories
             public Pedido Pedido { get; init; } = null!;
         }
 
-        // #926, #2708 e #2714: pedido entregue pelo PWA vira Venda (Pedido.VendaId) com o total do pedido, na forma da
-        // entrega. Recebimento do mesmo dia operacional e da mesma forma fica representado pela Venda (senão o dinheiro
+        // #926, #2708 e #2714: pedido entregue pelo PWA vira Venda (Pedido.VendaId), que entra pelo total do pedido
+        // (#3919), na forma da entrega. Recebimento do mesmo dia operacional e da mesma forma fica representado pela Venda (senão o dinheiro
         // contava 2x). Recebimento de outro dia (o sinal pago antes) ou de outra forma (sinal em Pix, restante em
         // dinheiro) conta em separado, no dia e na forma dele, e a Venda entra abatida exatamente desse valor: o total
         // do período não muda e a gaveta só recebe o que entrou em dinheiro. Venda ou recebimento sem forma segue
@@ -412,10 +412,14 @@ namespace EasyStock.Infra.Postgre.Repositories
             !string.IsNullOrWhiteSpace(metodo) && !string.IsNullOrWhiteSpace(formaVenda)
             && !string.Equals(metodo.Trim(), formaVenda.Trim(), StringComparison.OrdinalIgnoreCase);
 
-        private static decimal ValorNoCaixa(decimal valorDaVenda, decimal recebidoForaDaVenda) =>
-            Math.Max(0m, valorDaVenda - recebidoForaDaVenda);
+        // #3919: a Venda soma só os pratos, sem frete nem desconto. Com pedido ligado, o que o cliente paga é o total do pedido,
+        // e é dele que sai o recebido fora da Venda. Venda sem pedido vale o próprio valor.
+        private static decimal ValorNoCaixa(Dinheiro? valorDaVenda, PedidoDaVenda? pedido) =>
+            pedido is null ? valorDaVenda?.Valor ?? 0m : Math.Max(0m, pedido.Total - pedido.RecebidoFora);
 
         private sealed record VendaDoPedido(Guid Id, DateTime DataVenda, string? Forma);
+
+        private sealed record PedidoDaVenda(decimal Total, decimal RecebidoFora, decimal Ifood);
 
         // Reentrega (#3754, #3794): o pedido entregue, cancelado e entregue de novo ganha uma Venda nova V, mas Pedido.VendaId
         // segue na Venda cancelada W e e so por ele que o recebimento se liga a venda. V herda o recebido fora de W
@@ -445,12 +449,8 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .ToDictionary(g => g.Key, g => { var x = g.First(); return new VendaDoPedido(x.Id, x.DataVenda, x.FormaPagamentoPrincipal); });
         }
 
-        private async Task<Dictionary<Guid, decimal>> RecebidoForaDaVendaPorVendaAsync(
-            Guid empresaId, IReadOnlyList<VendaDoPedido> vendas) =>
-            (await RecebidoForaDetalhadoPorVendaAsync(empresaId, vendas)).ToDictionary(kv => kv.Key, kv => kv.Value.Total);
-
-        // Uma leitura só devolve, por venda, o total recebido fora dela e a parte paga no iFood.
-        private async Task<Dictionary<Guid, (decimal Total, decimal Ifood)>> RecebidoForaDetalhadoPorVendaAsync(
+        // Por venda com pedido ligado: o total do pedido, o recebido fora dela e, dele, a parte paga no iFood.
+        private async Task<Dictionary<Guid, PedidoDaVenda>> PedidosDasVendasAsync(
             Guid empresaId, IReadOnlyList<VendaDoPedido> vendas)
         {
             if (vendas.Count == 0) return [];
@@ -458,17 +458,27 @@ namespace EasyStock.Infra.Postgre.Repositories
             var efetiva = vendas.ToDictionary(v => v.Id, v => origem.GetValueOrDefault(v.Id) ?? v);
             var porEfetiva = efetiva.Values.DistinctBy(v => v.Id).ToDictionary(v => v.Id);
             var ids = porEfetiva.Keys.ToList();
+            var totais = (await db.Pedidos.AsNoTracking()
+                    .Where(p => p.EmpresaId == empresaId && p.VendaId != null && ids.Contains(p.VendaId.Value))
+                    .Select(p => new { VendaId = p.VendaId!.Value, p.Total })
+                    .ToListAsync())
+                .GroupBy(p => p.VendaId).ToDictionary(g => g.Key, g => g.Sum(p => p.Total.Valor));
+            if (totais.Count == 0) return [];
             var recebimentos = await PagamentosQueContam(empresaId, null)
                 .Where(x => x.Pedido.VendaId != null && ids.Contains(x.Pedido.VendaId.Value))
                 .Select(x => new { VendaId = x.Pedido.VendaId!.Value, x.Pagamento.PagoEm, x.Pagamento.Metodo, x.Pagamento.Valor })
                 .ToListAsync();
-            var somaPorEfetiva = recebimentos
+            var foraPorEfetiva = recebimentos
                 .Where(r => !RepresentadoPelaVenda(r.PagoEm, r.Metodo, porEfetiva[r.VendaId].DataVenda, porEfetiva[r.VendaId].Forma))
                 .GroupBy(r => r.VendaId)
                 .ToDictionary(g => g.Key, g => (Total: g.Sum(r => r.Valor), Ifood: g.Where(r => MetodosPagamentoCaixa.EhIfood(r.Metodo)).Sum(r => r.Valor)));
             return efetiva
-                .Where(e => somaPorEfetiva.ContainsKey(e.Value.Id))
-                .ToDictionary(e => e.Key, e => somaPorEfetiva[e.Value.Id]);
+                .Where(e => totais.ContainsKey(e.Value.Id))
+                .ToDictionary(e => e.Key, e =>
+                {
+                    var fora = foraPorEfetiva.GetValueOrDefault(e.Value.Id);
+                    return new PedidoDaVenda(totais[e.Value.Id], fora.Total, fora.Ifood);
+                });
         }
 
         // ── Linhas para a lista "Movimentos do dia" (BUG-5) ───────────
@@ -484,14 +494,14 @@ namespace EasyStock.Infra.Postgre.Repositories
             var vendas = await q.OrderBy(v => v.DataVenda).ToListAsync();
             // #2708/#2714: a linha leva o que a venda pôs no caixa naquele dia, igual ao total. A venda já paga
             // inteira fora dela (sinal do valor todo) não vira linha de zero. Entidades sem rastreio: nada é gravado.
-            var recebidoAntes = await RecebidoForaDaVendaPorVendaAsync(empresaId,
+            var pedidos = await PedidosDasVendasAsync(empresaId,
                 vendas.Select(v => new VendaDoPedido(v.Id, v.DataVenda, v.FormaPagamentoPrincipal)).ToList());
-            if (recebidoAntes.Count == 0) return vendas;
+            if (pedidos.Count == 0) return vendas;
             var linhas = new List<Venda>(vendas.Count);
             foreach (var venda in vendas)
             {
-                if (!recebidoAntes.TryGetValue(venda.Id, out var antes)) { linhas.Add(venda); continue; }
-                var noCaixa = ValorNoCaixa(venda.ValorTotal?.Valor ?? 0m, antes);
+                if (!pedidos.TryGetValue(venda.Id, out var pedido)) { linhas.Add(venda); continue; }
+                var noCaixa = ValorNoCaixa(venda.ValorTotal, pedido);
                 if (noCaixa == 0m) continue;
                 venda.ValorTotal = Dinheiro.FromDecimal(noCaixa);
                 linhas.Add(venda);
