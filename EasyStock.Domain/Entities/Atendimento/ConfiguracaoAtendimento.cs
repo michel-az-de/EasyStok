@@ -119,6 +119,32 @@ public class ConfiguracaoAtendimento
         AlteradoEm = DateTime.UtcNow;
     }
 
+    public const string PersonaAssistentePadrao = "Baba";
+    public const int PersonaAssistenteTamanhoMaximo = 40;
+    public static readonly TimeOnly HumanoDasPadrao = new(8, 0);
+    public static readonly TimeOnly HumanoAtePadrao = new(19, 0);
+
+    /// <summary>#3900: nome com que a assistente se apresenta (1 a 40 caracteres, sem acento na marca).</summary>
+    public string PersonaAssistente { get; private set; } = PersonaAssistentePadrao;
+
+    /// <summary>#3900: janela do dia em que há gente da loja para assumir; fora dela a assistente avisa.</summary>
+    public TimeOnly HumanoDas { get; private set; } = HumanoDasPadrao;
+    public TimeOnly HumanoAte { get; private set; } = HumanoAtePadrao;
+
+    public void DefinirAssistente(string persona, TimeOnly das, TimeOnly ate, DateTime agora)
+    {
+        var limpa = persona?.Trim();
+        if (string.IsNullOrEmpty(limpa) || limpa.Length > PersonaAssistenteTamanhoMaximo)
+            throw new RegraDeDominioVioladaException(
+                $"A persona da assistente precisa ter de 1 a {PersonaAssistenteTamanhoMaximo} caracteres.");
+        if (das >= ate)
+            throw new RegraDeDominioVioladaException("O início do atendimento humano tem de ser antes do fim.");
+        PersonaAssistente = limpa;
+        HumanoDas = das;
+        HumanoAte = ate;
+        AlteradoEm = agora;
+    }
+
     public void RegistrarWebhookVerificado(DateTime quando) => WebhookVerificadoEm = quando;
 
     public void RegistrarMensagemRecebida(DateTime quando) => UltimaMensagemRecebidaEm = quando;

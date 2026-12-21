@@ -1,12 +1,12 @@
 [
-  { "id": "massa-simples", "nome": "Massa simples fresca", "unidade": "kg", "preco": 38.00 },
-  { "id": "rondelli-4-queijos", "nome": "Rondelli 4 queijos 500 g", "unidade": "un", "preco": 42.00 },
-  { "id": "lasanha-bolonhesa", "nome": "Lasanha bolonhesa 800 g", "unidade": "un", "preco": 45.00 },
-  { "id": "nhoque-tradicional", "nome": "Nhoque tradicional 500 g", "unidade": "un", "preco": 32.00 },
-  { "id": "ravioli-limao-siciliano", "nome": "Ravioli de limão siciliano e mussarela 500 g", "unidade": "un", "preco": 39.00 },
-  { "id": "capeletti-frango", "nome": "Capeletti de frango 500 g", "unidade": "un", "preco": 34.00 },
-  { "id": "panqueca-carne", "nome": "Panqueca de carne 400 g", "unidade": "un", "preco": 36.00 },
-  { "id": "molho-pomodoro", "nome": "Molho pomodoro 500 ml", "unidade": "un", "preco": 18.00 },
-  { "id": "molho-bechamel", "nome": "Molho bechamel 500 ml", "unidade": "un", "preco": 19.00 },
-  { "id": "molho-pesto", "nome": "Molho pesto 250 ml", "unidade": "un", "preco": 30.00 }
+  { "id": "massa-simples", "nome": "Massa simples fresca", "unidade": "kg", "preco": 38.00, "descricao": "contém lactose, glúten e ovo" },
+  { "id": "rondelli-4-queijos", "nome": "Rondelli 4 queijos 500 g", "unidade": "un", "preco": 42.00, "descricao": "contém lactose, glúten e ovo" },
+  { "id": "lasanha-bolonhesa", "nome": "Lasanha bolonhesa 800 g", "unidade": "un", "preco": 45.00, "descricao": "contém lactose, glúten e ovo" },
+  { "id": "nhoque-tradicional", "nome": "Nhoque tradicional 500 g", "unidade": "un", "preco": 32.00, "descricao": "contém lactose, glúten e ovo" },
+  { "id": "ravioli-limao-siciliano", "nome": "Ravioli de limão siciliano e mussarela 500 g", "unidade": "un", "preco": 39.00, "descricao": "contém lactose, glúten e ovo" },
+  { "id": "capeletti-frango", "nome": "Capeletti de frango 500 g", "unidade": "un", "preco": 34.00, "descricao": "contém lactose, glúten e ovo" },
+  { "id": "panqueca-carne", "nome": "Panqueca de carne 400 g", "unidade": "un", "preco": 36.00, "descricao": "contém lactose, glúten e ovo" },
+  { "id": "molho-pomodoro", "nome": "Molho pomodoro 500 ml", "unidade": "un", "preco": 18.00, "descricao": "contém lactose, glúten e ovo" },
+  { "id": "molho-bechamel", "nome": "Molho bechamel 500 ml", "unidade": "un", "preco": 19.00, "descricao": "contém lactose, glúten e ovo" },
+  { "id": "molho-pesto", "nome": "Molho pesto 250 ml", "unidade": "un", "preco": 30.00, "descricao": "contém lactose, glúten, ovo e castanha" }
 ]

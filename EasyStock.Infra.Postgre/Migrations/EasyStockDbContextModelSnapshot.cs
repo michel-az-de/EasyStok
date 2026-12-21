@@ -590,6 +590,16 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<TimeOnly>("HumanoAte")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(19, 0, 0));
+
+                    b.Property<TimeOnly>("HumanoDas")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(8, 0, 0));
+
                     b.Property<string>("MensagemForaArea")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -605,6 +615,13 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.Property<string>("ModeloRetomadaNome")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
+
+                    b.Property<string>("PersonaAssistente")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("Baba");
 
                     b.Property<int>("RespiroMinutos")
                         .ValueGeneratedOnAdd()
@@ -1172,6 +1189,63 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasDatabaseName("ix_entregadores_empresa_ativo_nome");
 
                     b.ToTable("entregadores", (string)null);
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Entities.Atendimento.EstadoAssistenteConversa", b =>
+                {
+                    b.Property<Guid>("ConversaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversa_id");
+
+                    b.Property<DateTime>("AlteradoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("alterado_em");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criado_em");
+
+                    b.Property<bool>("Desligada")
+                        .HasColumnType("boolean")
+                        .HasColumnName("desligada");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<DateTime?>("HumanoChamadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("humano_chamado_em");
+
+                    b.Property<string>("PropostasJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("propostas_json");
+
+                    b.Property<DateTime?>("RascunhoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rascunho_em");
+
+                    b.Property<string>("RascunhoTexto")
+                        .HasColumnType("text")
+                        .HasColumnName("rascunho_texto");
+
+                    b.Property<int>("RespostasSeguidas")
+                        .HasColumnType("integer")
+                        .HasColumnName("respostas_seguidas");
+
+                    b.Property<DateTime?>("TurnoDevidoEm")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("turno_devido_em");
+
+                    b.HasKey("ConversaId");
+
+                    b.HasIndex("TurnoDevidoEm")
+                        .HasDatabaseName("ix_atendimento_assistente_estado_turno_devido")
+                        .HasFilter("turno_devido_em IS NOT NULL");
+
+                    b.ToTable("atendimento_assistente_estado", (string)null);
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Entities.Atendimento.Lembrete", b =>
@@ -12126,6 +12200,15 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .WithMany()
                         .HasForeignKey("ViagemId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Entities.Atendimento.EstadoAssistenteConversa", b =>
+                {
+                    b.HasOne("EasyStock.Domain.Entities.Atendimento.Conversa", null)
+                        .WithMany()
+                        .HasForeignKey("ConversaId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

@@ -164,11 +164,15 @@ END $$;");
     /// <summary>
     /// DML em todas as tabelas para o papel sujeito a RLS. As migrations rodam como 'postgres' (dono);
     /// este papel serve apenas as queries dos testes de RLS.
+    /// O privilégio padrão cobre a tabela que um teste de migração derruba e recria (#3900): sem ele, o teste de RLS que
+    /// rodar depois na mesma coleção recebe "permission denied".
     /// </summary>
     private static Task ConcederAoRlsClientAsync(EasyStockDbContext context) =>
         context.Database.ExecuteSqlRawAsync($@"
 GRANT USAGE ON SCHEMA public TO {RlsClientRole};
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {RlsClientRole};
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {RlsClientRole};
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {RlsClientRole};
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {RlsClientRole};
 ");
 }

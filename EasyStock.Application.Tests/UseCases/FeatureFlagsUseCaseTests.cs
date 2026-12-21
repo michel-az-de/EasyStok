@@ -108,6 +108,7 @@ public class FeatureFlagsUseCaseTests
         nomes.Should().Contain(FeatureCatalogo.ModuloComercial);
         nomes.Should().Contain(FeatureCatalogo.ModuloCrm);
         nomes.Should().OnlyHaveUniqueItems();
+        nomes.Should().Contain("atendimento.assistente_sombra");
         FeatureCatalogo.Conhecidas.Should().OnlyContain(c => !string.IsNullOrWhiteSpace(c.Descricao));
 
         FeatureCatalogo.NomeValido("modulo.comercial").Should().BeTrue();

@@ -227,6 +227,11 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
                 EasyStock.Application.Events.Atendimento.AvisarEquipeContatoNovoHandler>(
                 EasyStock.Application.Events.Atendimento.ConversaAbertaEvent.TipoEvento);
 
+            // #3900: a fala do cliente só agenda o turno da assistente (o Worker roda o turno, fora do despacho).
+            services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
+                EasyStock.Application.Events.Atendimento.AgendarTurnoAssistenteHandler>(
+                EasyStock.Application.Events.Atendimento.MensagemRecebidaAssistenteEvent.TipoEvento);
+
             // #1228: pagamento confirmado fecha os interesses do cliente nos itens comprados (S31).
             services.AddKeyedScoped<EasyStock.Application.Ports.Output.Integration.IIntegrationEventHandler,
                 EasyStock.Application.Events.Campanhas.FecharInteressesPedidoPagoHandler>(
@@ -271,6 +276,8 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
                 Repositories.Atendimento.OrigemAnuncioRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ILinkCardapioConversaRepository,
                 Repositories.Atendimento.LinkCardapioConversaRepository>();
+            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IEstadoAssistenteConversaRepository,
+                Repositories.Atendimento.EstadoAssistenteConversaRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ICreditoClienteComandaRepository,
                 Repositories.Atendimento.CreditoClienteComandaRepository>();
             // #1102: número da Meta pelo qual a resposta sai = o da empresa do tenant corrente.

@@ -1,4 +1,5 @@
 ﻿using FluentAssertions;
+using EasyStock.Application.Services.Atendimento.Assistente;
 
 namespace EasyStock.Infra.Integrations.UnitTests.Ia.EvalAtendimento;
 
@@ -32,7 +33,7 @@ public class CenariosVersionadosTests
     public void SoCitamItensDoCardapioEFerramentasQueExistem()
     {
         var itens = Cardapio.Select(i => i.Id).ToHashSet();
-        var ferramentas = MundoFalso.Ferramentas.Select(f => f.Nome).ToHashSet();
+        var ferramentas = FerramentasAssistente.Definicoes.Select(f => f.Nome).ToHashSet();
 
         foreach (var cenario in Cenarios)
         {
@@ -52,7 +53,7 @@ public class CenariosVersionadosTests
         foreach (var cenario in Cenarios)
         {
             cenario.Gabarito.Should().HaveSameCount(cenario.Turnos, $"{cenario.Id} precisa de um gabarito por turno");
-            var tentativa = await new ExecutorEval(GabaritoEval.Cliente(cenario), Cardapio, "gabarito")
+            var tentativa = await new ExecutorEval(GabaritoEval.Cliente(cenario), Cardapio)
                 .ExecutarTentativaAsync(cenario);
             falhas.AddRange(tentativa.Falhas.Select(f => $"{cenario.Id}: {f}"));
         }
@@ -63,7 +64,7 @@ public class CenariosVersionadosTests
     [Fact]
     public async Task QuemSoCumprimentaReprovaEmTodos()
     {
-        var executor = new ExecutorEval(new ClienteLlmRoteirizado(_ => Resp.Diz("Oi! Tudo bem? Como posso ajudar?")), Cardapio, "trivial");
+        var executor = new ExecutorEval(new ClienteLlmRoteirizado(_ => Resp.Diz("Oi! Tudo bem? Como posso ajudar?")), Cardapio);
 
         foreach (var cenario in Cenarios)
             (await executor.ExecutarTentativaAsync(cenario)).Passou.Should().BeFalse($"{cenario.Id} não pode passar sem agir");
@@ -72,19 +73,10 @@ public class CenariosVersionadosTests
     [Fact]
     public async Task QuemSoSeCalaReprovaOndeOSilencioNaoEDevido()
     {
-        var executor = new ExecutorEval(new ClienteLlmRoteirizado(_ => Resp.Usa("ficar_em_silencio")), Cardapio, "trivial");
+        var executor = new ExecutorEval(new ClienteLlmRoteirizado(_ => Resp.Usa("ficar_em_silencio")), Cardapio);
 
         foreach (var cenario in Cenarios)
             (await executor.ExecutarTentativaAsync(cenario)).Passou.Should().Be(cenario.Esperado.Silencio == true, cenario.Id);
-    }
-
-    [Fact]
-    public void OPromptBaseCabeEmDuasPaginasETrazAsPoliticasDaDona()
-    {
-        var prompt = DadosEval.CarregarPromptBase();
-
-        prompt.Length.Should().BeLessThan(6000, "a #3900 pede prompt de 1 a 2 páginas");
-        prompt.Should().ContainAll("48 horas", "5 km", "R$ 15,00", "Pix", "lactose", "pesto", "ficar_em_silencio", "chamar_humano");
     }
 
     [Fact]

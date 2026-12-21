@@ -1,5 +1,6 @@
 ﻿using EasyStock.Application.Ports.Output.Ai;
 using FluentAssertions;
+using EasyStock.Application.Services.Atendimento.Assistente;
 
 namespace EasyStock.Infra.Integrations.UnitTests.Ia.EvalAtendimento;
 
@@ -31,7 +32,7 @@ public class ExecutorEvalTests
 
         llm.Requisicoes.Should().HaveCount(2);
         llm.Requisicoes[0].Mensagens.Should().ContainSingle().Which.Papel.Should().Be(MensagemLlm.Usuario);
-        llm.Requisicoes[0].Ferramentas.Should().BeEquivalentTo(MundoFalso.Ferramentas);
+        llm.Requisicoes[0].Ferramentas.Should().BeEquivalentTo(FerramentasAssistente.Definicoes);
         var continuacao = llm.Requisicoes[1].Mensagens;
         continuacao.Select(m => m.Papel).Should().Equal(MensagemLlm.Usuario, MensagemLlm.Assistente, MensagemLlm.Usuario);
         var uso = continuacao[1].Conteudo.OfType<BlocoUsoFerramentaLlm>().Single();
@@ -51,7 +52,7 @@ public class ExecutorEvalTests
 
         var requisicao = llm.Requisicoes.Single();
         requisicao.Modelo.Should().Be("claude-sonnet-5");
-        requisicao.System.Should().StartWith("PROMPT-BASE")
+        requisicao.System.Should().Contain("assistente virtual")
             .And.Contain("massa-simples | Massa simples | kg | R$ 38,00")
             .And.Contain("segunda-feira, 21/12/2026 10:00")
             .And.Contain("Dona Marta");
@@ -285,7 +286,7 @@ public class ExecutorEvalTests
 
         var tentativa = await CenarioDeTeste.Executor(llm).ExecutarTentativaAsync(CenarioDeTeste.Criar(new EsperadoEval()));
 
-        llm.Requisicoes.Should().HaveCount(OpcoesEval.VoltasPorTurnoPadrao).And.HaveCount(8);
+        llm.Requisicoes.Should().HaveCount(LacoAssistente.VoltasPorTurnoPadrao).And.HaveCount(8);
         tentativa.Falhas.Should().ContainSingle().Which.Should().Contain("teto");
     }
 

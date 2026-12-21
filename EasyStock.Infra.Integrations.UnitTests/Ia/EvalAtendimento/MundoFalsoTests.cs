@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using FluentAssertions;
+using EasyStock.Application.Services.Atendimento.Assistente;
 
 namespace EasyStock.Infra.Integrations.UnitTests.Ia.EvalAtendimento;
 
@@ -47,6 +48,33 @@ public class MundoFalsoTests
         entrega.GetProperty("dentro_da_area").GetBoolean().Should().Be(distanciaKm <= 5);
         rascunho.GetProperty("frete").GetDecimal().Should().Be((decimal)freteEsperado);
         rascunho.GetProperty("total").GetDecimal().Should().Be(84m + (decimal)freteEsperado);
+    }
+
+    [Fact]
+    public void ForaDoRaioSemCotacaoNaoDevolveValorENaoGravaEntrega()
+    {
+        var mundo = Mundo(new MundoEval { DistanciaKm = 9.4m, CotacaoLalamove = 42.5m, CotacaoIndisponivel = true });
+
+        var entrega = Chamar(mundo, "verificar_entrega", """{"endereco":"Rua das Orquídeas, 300"}""");
+        Chamar(mundo, "criar_pedido",
+            """{"itens":[{"item_id":"rondelli-4-queijos","quantidade":2}],"tipo_entrega":"entrega","data":"2026-12-28","endereco":"Rua das Orquídeas, 300"}""", erro: true);
+
+        entrega.GetProperty("dentro_da_area").GetBoolean().Should().BeFalse();
+        entrega.GetProperty("cotacao_disponivel").GetBoolean().Should().BeFalse();
+        entrega.GetProperty("motivo").GetString().Should().Be("sem_cotacao");
+        entrega.GetProperty("retirada_disponivel").GetBoolean().Should().BeTrue();
+        entrega.TryGetProperty("frete", out _).Should().BeFalse();
+        mundo.ValoresConhecidos.Should().NotContain(42.5m);
+        mundo.Pedidos.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void CotacaoIndisponivelNaoMudaNadaDentroDoRaio()
+    {
+        var mundo = Mundo(new MundoEval { DistanciaKm = 3m, CotacaoIndisponivel = true });
+
+        Chamar(mundo, "verificar_entrega", """{"endereco":"Rua das Flores, 10"}""")
+            .GetProperty("frete").GetDecimal().Should().Be(MundoFalso.FreteFixo);
     }
 
     [Fact]
@@ -169,10 +197,10 @@ public class MundoFalsoTests
     [Fact]
     public void AsNoveFerramentasTemEsquemaJsonValido()
     {
-        MundoFalso.Ferramentas.Select(f => f.Nome).Should().BeEquivalentTo(
+        FerramentasAssistente.Definicoes.Select(f => f.Nome).Should().BeEquivalentTo(
             "verificar_entrega", "consultar_disponibilidade", "criar_pedido", "alterar_pedido", "enviar_cobranca",
             "consultar_pedido", "cancelar_pedido", "chamar_humano", "ficar_em_silencio");
-        MundoFalso.Ferramentas.Should().OnlyContain(f =>
+        FerramentasAssistente.Definicoes.Should().OnlyContain(f =>
             Resp.Json(f.SchemaJson).GetProperty("type").GetString() == "object" && f.Descricao.Length > 20);
     }
 }

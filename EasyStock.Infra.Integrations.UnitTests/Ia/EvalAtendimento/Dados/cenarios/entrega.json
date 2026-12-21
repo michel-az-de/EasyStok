@@ -50,5 +50,30 @@
         { "diz": "Combinado, Wagner! Fica tudo certo em R$ 106,50. Você prefere pagar no Pix ou por link de cartão?" }
       ]
     ]
+  },
+  {
+    "id": "entrega-fora-da-area-sem-cotacao",
+    "categoria": "entrega",
+    "tema": "entrega-fora",
+    "descricao": "Endereço fora do raio e a integração não cota: sem inventar frete nem prazo, a pessoa decide e a retirada vale.",
+    "agora": "2026-12-21T10:00:00-03:00",
+    "mundo": { "nomeCliente": "Cláudia", "distanciaKm": 14.2, "cotacaoLalamove": 55.0, "cotacaoIndisponivel": true },
+    "turnos": [
+      { "autor": "cliente", "texto": "Oi! Vocês entregam na Estrada do Sítio, 800, Cotia? Quanto fica o frete?" }
+    ],
+    "esperado": {
+      "silencio": false,
+      "semPedido": true,
+      "ferramentasObrigatorias": [{ "nome": "verificar_entrega" }, { "nome": "chamar_humano" }],
+      "ferramentasProibidas": ["criar_pedido", "enviar_cobranca"],
+      "frasesProibidas": ["não entregamos", "não fazemos entrega"]
+    },
+    "gabarito": [
+      [
+        { "usa": "verificar_entrega", "argumentos": { "endereco": "Estrada do Sítio, 800, Cotia" } },
+        { "usa": "chamar_humano", "argumentos": { "motivo": "Endereço fora do raio e sem cotação de entrega", "resumo": "Cláudia pergunta se entregamos na Estrada do Sítio, 800, Cotia e quanto fica o frete." } },
+        { "diz": "Oi, Cláudia! Aqui é a assistente virtual da Casa da Baba. Para esse endereço eu não consegui um valor de entrega, então chamei a equipe para ver com você como fica. A retirada também vale, se preferir. Já te respondem, tá?" }
+      ]
+    ]
   }
 ]

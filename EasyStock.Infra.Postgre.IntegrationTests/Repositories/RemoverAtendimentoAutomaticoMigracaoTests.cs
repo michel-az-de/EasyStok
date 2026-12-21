@@ -60,6 +60,8 @@ public class RemoverAtendimentoAutomaticoMigracaoTests(PostgreSqlDatabaseFixture
             .ToListAsync();
         situacoes.Should().OnlyContain(s => s == (int)SituacaoConversa.Assumida);
 
+        // O insert usa o modelo de hoje: leva o banco até a última migração, senão toda coluna nova da configuração derruba este teste (#3900).
+        await migrator.MigrateAsync();
         db.ChangeTracker.Clear();
         db.ConfiguracoesAtendimento.Add(ConfiguracaoAtendimento.CriarPadrao(empresa));
         db.ExpedientesLoja.Add(ExpedienteLoja.CriarPadrao(empresa));
