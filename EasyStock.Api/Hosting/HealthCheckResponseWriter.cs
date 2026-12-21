@@ -29,6 +29,10 @@ public static class HealthCheckResponseWriter
     private static bool EhDevelopment(HttpContext context) =>
         context.RequestServices.GetService<IHostEnvironment>()?.IsDevelopment() == true;
 
+    // Com apenasSemExcecao, a descrição de um check que lançou (ex.Message do ASP.NET Core) só sai junto do erro.
+    private static bool ExporDescricao(HealthReportEntry entry, bool detalharDescricao, bool detalharErro, bool apenasSemExcecao) =>
+        detalharDescricao && (!apenasSemExcecao || detalharErro || entry.Exception is null);
+
     private static Task EscreverAsync(HttpContext context, HealthReport report, bool detalharDescricao, bool detalharErro, bool apenasSemExcecao = false)
     {
         context.Response.ContentType = "application/json; charset=utf-8";
@@ -40,7 +44,7 @@ public static class HealthCheckResponseWriter
             {
                 name = e.Key,
                 status = e.Value.Status.ToString(),
-                description = detalharDescricao && (!apenasSemExcecao || detalharErro || e.Value.Exception is null) ? e.Value.Description : null,
+                description = ExporDescricao(e.Value, detalharDescricao, detalharErro, apenasSemExcecao) ? e.Value.Description : null,
                 duration = e.Value.Duration.TotalMilliseconds.ToString("0") + "ms",
                 error = detalharErro ? e.Value.Exception?.Message : null
             })

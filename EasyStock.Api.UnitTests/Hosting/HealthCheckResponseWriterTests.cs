@@ -68,4 +68,23 @@ public class HealthCheckResponseWriterTests
         check.GetProperty("description").GetString().Should().Contain("console");
         check.GetProperty("error").ValueKind.Should().Be(JsonValueKind.Null);
     }
+
+    [Fact]
+    public async Task Notificacoes_EmDevelopment_ComExcecao_ExpoeDescricaoEErro()
+    {
+        var check = await EscreverAsync(Environments.Development, HealthCheckResponseWriter.WriteJsonComDescricaoAsync);
+
+        check.GetProperty("description").GetString().Should().Contain("Host=");
+        check.GetProperty("error").GetString().Should().Contain("falha em");
+    }
+
+    [Fact]
+    public async Task WriteJsonAsync_EmProducao_DegradadoSemExcecao_SegueOcultandoDescricao()
+    {
+        var entry = new HealthReportEntry(HealthStatus.Degraded, "Simulado 3 (console)", TimeSpan.FromMilliseconds(5), null, null);
+        var check = await EscreverAsync(Environments.Production, entry: entry);
+
+        check.GetProperty("description").ValueKind.Should().Be(JsonValueKind.Null);
+        check.GetProperty("error").ValueKind.Should().Be(JsonValueKind.Null);
+    }
 }
