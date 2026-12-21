@@ -76,7 +76,7 @@ public sealed class ProductLinker(
             if (mobileP == null) { idempotentSkip++; return; }
             if (mobileP.ErpProductId.HasValue)
             {
-                cachedSysUserId = await EspelharCustoEMinimoAsync(mobileP, empresaId.Value, cachedSysUserId);
+                cachedSysUserId = await EspelharCustoPrecoEMinimoAsync(mobileP, empresaId.Value, cachedSysUserId);
                 idempotentSkip++;
                 return;
             }
@@ -263,11 +263,12 @@ public sealed class ProductLinker(
 
     /// <summary>
     /// #1467: produto ja vinculado. Custo e estoque minimo editados no PWA vao para o Produto ERP.
-    /// So valores informados viajam: PWA sem custo nao apaga o custo do ERP.
+    /// So valores informados viajam: PWA sem custo nao apaga o custo do ERP. O preco so entra quando o ERP ainda
+    /// nao tem (produto que nasceu sem preco e foi corrigido no app); o preco do ERP manda.
     /// </summary>
-    private async Task<Guid?> EspelharCustoEMinimoAsync(Product mobileP, Guid empresaId, Guid? cachedSysUserId)
+    private async Task<Guid?> EspelharCustoPrecoEMinimoAsync(Product mobileP, Guid empresaId, Guid? cachedSysUserId)
     {
-        if (mobileP.Cost is not > 0 && mobileP.MinStock is null) return cachedSysUserId;
+        if (mobileP.Cost is not > 0 && mobileP.MinStock is null && mobileP.Price is not > 0) return cachedSysUserId;
 
         var produto = await db.Set<Produto>().IgnoreQueryFilters()
             .FirstOrDefaultAsync(p => p.Id == mobileP.ErpProductId && p.EmpresaId == empresaId);
@@ -284,6 +285,11 @@ public sealed class ProductLinker(
                 produto.CustoReferencia = Dinheiro.FromDecimal(custo);
                 produto.CustoUnitarioInsumo = null;
             }
+        }
+        if (mobileP.Price is { } preco && preco > 0 && produto.PrecoReferencia is not { Valor: > 0 })
+        {
+            mudancas.Add($"{{\"campo\":\"preco\",\"de\":{Json(produto.PrecoReferencia?.Valor)},\"para\":{Json(preco)}}}");
+            produto.PrecoReferencia = Dinheiro.FromDecimal(preco);
         }
         if (mobileP.MinStock is { } minimo && produto.QuantidadeMinima != minimo)
         {
@@ -303,10 +309,10 @@ public sealed class ProductLinker(
             Acao = "atualizado",
             AlteracoesJson = "[" + string.Join(",", mudancas) + "]",
             Motivo = "Sync mobile",
-            Observacao = $"Custo/minimo editados no mobile_product {mobileP.Id}",
+            Observacao = $"Custo/preco/minimo editados no mobile_product {mobileP.Id}",
             AlteradoEm = DateTime.UtcNow
         });
-        log.LogInformation("Produto ERP {ErpId} recebeu custo/minimo do mobile {MobileId}", produto.Id, mobileP.Id);
+        log.LogInformation("Produto ERP {ErpId} recebeu custo/preco/minimo do mobile {MobileId}", produto.Id, mobileP.Id);
         return cachedSysUserId;
     }
 

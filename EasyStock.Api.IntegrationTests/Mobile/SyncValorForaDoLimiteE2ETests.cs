@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EasyStock.Domain.Entities;
+using EasyStock.Domain.Enums;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
@@ -57,6 +58,18 @@ public class SyncValorForaDoLimiteE2ETests(MobileE2EFixture fixture)
         (await LerAsync(db => db.Set<Product>().IgnoreQueryFilters().Where(p => p.Id == produto).Select(p => p.Price).SingleAsync())).Should().BeNull();
         (await LerAsync(db => db.Set<Lote>().IgnoreQueryFilters().Where(l => l.MobileBatchId == producao).SelectMany(l => l.Itens).Select(i => i.ProdutoId).SingleAsync()))
             .Should().NotBeNull("sem o produto, a produção não entra no estoque do ERP");
+
+        // O operador corrige o preço no app depois do cadastro: o produto já vinculado leva o preço ao ERP.
+        var corrigido = await EnviarAsync(aparelho,
+            Mutation("product.upsert", new { id = produto, name = "Talharim " + produto, category = "massa", unit = "300g", price = 30m, stock = 0, custom = true }));
+
+        corrigido.Status.Should().Be(HttpStatusCode.OK, corrigido.Corpo);
+        var erpId = await LerAsync(db => db.Set<Product>().IgnoreQueryFilters().Where(p => p.Id == produto).Select(p => p.ErpProductId).SingleAsync());
+        erpId.Should().NotBeNull();
+        (await LerAsync(db => db.Set<Produto>().IgnoreQueryFilters().Where(p => p.Id == erpId).Select(p => p.PrecoReferencia!.Valor).SingleAsync())).Should().Be(30m);
+        (await LerAsync(db => db.Set<MovimentacaoEstoque>().IgnoreQueryFilters()
+            .CountAsync(m => m.ProdutoId == erpId && m.Natureza == NaturezaMovimentacaoEstoque.Producao)))
+            .Should().Be(1, "a produção do lote entrou no estoque do produto");
     }
 
     [SkippableFact]
