@@ -77,7 +77,7 @@
                                   dias.HasValue && dias.Value <= 30 ? "bg-amber-50" : "";
                     <tr class="@rowClass">
                         <td class="font-medium text-sm">@(r.NomeProduto ?? r.CodigoInterno ?? r.ProdutoId.ToString("N")[..8].ToUpper())</td>
-                        <td>@r.QuantidadeAtual.ToString("N0", ptBR)</td>
+                        <td>@r.QuantidadeAtual.AsQuantity("")</td>
                         <td class="text-slate-500">@r.TaxaSaidaDiaria.ToString("N2", ptBR)</td>
                         <td>
                             @if (!dias.HasValue)
@@ -129,16 +129,16 @@
                 <tbody>
                     @foreach (var item in Model.EstoqueBaixo)
                     {
-                        var atual = (int)item.QuantidadeAtual.Value;
+                        var atual = item.QuantidadeAtual.Value;
                         var deficit = item.QuantidadeMinima - atual;
                         <tr>
                             <td class="font-medium text-sm">@ItemLabel(item)</td>
-                            <td class="text-red-600 font-medium">@atual</td>
+                            <td class="text-red-600 font-medium">@atual.AsQuantity("")</td>
                             <td class="text-slate-500">@item.QuantidadeMinima</td>
                             <td>
                                 @if (deficit > 0)
                                 {
-                                    <span class="badge-critical">-@deficit</span>
+                                    <span class="badge-critical">-@deficit.AsQuantity("")</span>
                                 }
                                 else
                                 {
@@ -198,7 +198,7 @@
                                     <span class="text-slate-400">—</span>
                                 }
                             </td>
-                            <td class="text-slate-700">@item.QuantidadeAtual.Value.ToString("N0", ptBR)</td>
+                            <td class="text-slate-700">@item.QuantidadeAtual.Value.AsQuantity("")</td>
                             <td class="text-orange-600 font-medium">R$ @valorRisco.ToString("N2", ptBR)</td>
                         </tr>
                     }
@@ -243,7 +243,7 @@
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">@item.DiasSemMovimentacao d</span>
                                 }
                             </td>
-                            <td class="text-slate-700">@item.QuantidadeAtual.Value.ToString("N0", ptBR)</td>
+                            <td class="text-slate-700">@item.QuantidadeAtual.Value.AsQuantity("")</td>
                             <td class="text-slate-500">R$ @custoImob.ToString("N2", ptBR)</td>
                         </tr>
                     }
@@ -274,7 +274,7 @@
                     {
                         <tr>
                             <td class="font-medium text-sm">@ItemLabel(item)</td>
-                            <td class="text-red-600 font-medium">@item.QuantidadeAtual.Value.ToString("N0", ptBR)</td>
+                            <td class="text-red-600 font-medium">@item.QuantidadeAtual.Value.AsQuantity("")</td>
                             <td class="text-slate-500">@item.VelocidadeSaidaDiaria.ToString("N2", ptBR)</td>
                             <td>
                                 @if (item.PrevisaoZeramentoDias.HasValue)

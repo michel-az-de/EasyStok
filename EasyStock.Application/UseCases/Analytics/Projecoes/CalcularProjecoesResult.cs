@@ -5,7 +5,7 @@ public sealed record CalcularProjecoesResult(
     Guid ProdutoId,
     string? NomeProduto,
     string? CodigoInterno,
-    int QuantidadeAtual,
+    decimal QuantidadeAtual,
     decimal TaxaSaidaDiaria,
     int? DiasAteRuptura,
     DateTime? DataEstimadaRuptura)

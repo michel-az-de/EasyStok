@@ -62,7 +62,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         Guid ProdutoId,
         string? NomeProduto,
         string? CodigoInterno,
-        int QuantidadeAtual,
+        decimal QuantidadeAtual,
         DateTime? UltimaMovimentacaoEm,
         int DiasSemMovimentacao,
         decimal ValorParado);
@@ -91,7 +91,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         Guid ProdutoId,
         string? NomeProduto,
         string? CodigoInterno,
-        int QuantidadeAtual,
+        decimal QuantidadeAtual,
         decimal TaxaSaidaDiaria,
         int? DiasAteRuptura,
         DateTime? DataEstimadaRuptura);
@@ -278,7 +278,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
 
     public sealed record ValidadeSemanaItem(
         string Semana,
-        int Quantidade,
+        decimal Quantidade,
         string[] NomesProdutos,
         int DiasMedia);
 

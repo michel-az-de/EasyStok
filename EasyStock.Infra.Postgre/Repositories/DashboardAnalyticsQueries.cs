@@ -531,7 +531,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             {
                 ProdutoId = i.ProdutoId,
                 ValidadeEm = (DateTime)i.ValidadeEm!,
-                Quantidade = (int)i.QuantidadeAtual
+                Quantidade = (decimal)i.QuantidadeAtual
             })
             .ToListAsync();
 
@@ -541,12 +541,12 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             .Where(p => produtoIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, p => p.Nome);
 
-        var buckets = new Dictionary<int, (List<string> Nomes, int Qtd)>
+        var buckets = new Dictionary<int, (List<string> Nomes, decimal Qtd)>
         {
-            [1] = (new List<string>(), 0),
-            [2] = (new List<string>(), 0),
-            [3] = (new List<string>(), 0),
-            [4] = (new List<string>(), 0),
+            [1] = (new List<string>(), 0m),
+            [2] = (new List<string>(), 0m),
+            [3] = (new List<string>(), 0m),
+            [4] = (new List<string>(), 0m),
         };
 
         foreach (var item in itens)
