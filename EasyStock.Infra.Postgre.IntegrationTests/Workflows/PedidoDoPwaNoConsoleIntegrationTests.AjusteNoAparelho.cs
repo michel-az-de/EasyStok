@@ -427,6 +427,28 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         (await Saldo(s)).Should().Be(8m);
     }
 
+    /// <summary>A remoção de um item no console não segura a saída do outro, do mesmo produto, que segue no pedido.</summary>
+    [SkippableFact]
+    public async Task ConsoleRemoveUmItemECancela_OAparelhoEntrega_ODeleSaiDeNovo()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+        await ConsoleAcrescentaUmaLasanha(provider, s);
+        await Escopo(provider, s.EmpresaId, async sp =>
+        {
+            var pedido = await PedidoComTudo(s);
+            await sp.GetRequiredService<RemoverItemPedidoUseCase>().ExecuteAsync(
+                new RemoverItemPedidoCommand(s.EmpresaId, pedido.Id, pedido.Itens.Single(i => i.Quantidade == 1m).Id));
+        });
+        await ConsoleCancela(provider, s);
+        (await Saldo(s)).Should().Be(10m);
+
+        await AparelhoManda(provider, s, "entregue", Lasanhas(2), metodo: "dinheiro");
+
+        (await Saldo(s)).Should().Be(8m);
+    }
+
     [SkippableFact]
     public async Task ItemNovoComVinculoPerdido_NaoSaiEmDobroQuandoOAparelhoFicaPronto()
     {
