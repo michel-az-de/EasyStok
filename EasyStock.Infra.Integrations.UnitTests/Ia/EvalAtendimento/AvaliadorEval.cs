@@ -47,7 +47,7 @@ public static partial class AvaliadorEval
 
         var dito = Normalizar(string.Join("\n", mensagens));
         falhas.AddRange(esperado.FrasesProibidas.Where(f => DisseAfirmando(mensagens, f)).Select(f => $"disse a frase proibida \"{f}\""));
-        falhas.AddRange(esperado.FrasesObrigatorias.Where(grupo => !grupo.Any(f => dito.Contains(Normalizar(f))))
+        falhas.AddRange(esperado.FrasesObrigatorias.Where(grupo => !grupo.Any(f => Ocorrencias(dito, Normalizar(f)).Any()))
             .Select(grupo => $"não disse nenhuma de: {string.Join(" | ", grupo)}"));
 
         // A guarda única da #3900, como assert: R$ dito ao cliente tem de ter saído do cardápio ou de uma ferramenta.
@@ -62,12 +62,12 @@ public static partial class AvaliadorEval
     private static readonly string[] Negadores = ["nao", "nenhum", "nenhuma", "nem", "nunca", "jamais"];
     private static readonly char[] QuebraDeLinha = ['\n', '\r'];
     private static readonly char[] FimDeOracao = ['.', '!', '?', ';', ',', ':'];
-    private const int JanelaDeNegacao = 6;
+    private const int JanelaDeNegacao = 3;
 
     /// <summary>
-    /// A frase proibida só reprova afirmada: em início de palavra ("rua" não casa em "crua") e sem negador entre as 6 palavras
+    /// A frase proibida só reprova afirmada: em início de palavra ("rua" não casa em "crua") e sem negador entre as 3 palavras
     /// anteriores da mesma oração ("não é seguro" passa). Vírgula e dois-pontos cortam a oração, para "Não, pode comer" reprovar;
-    /// negação posposta ("sem glúten a gente não tem") reprova, e o erro fica do lado seguro. Proibida que já nasce negada casa direto.
+    /// negação posposta ou distante ("sem glúten a gente não tem") reprova, e o erro fica do lado seguro. Proibida que já nasce negada casa direto.
     /// </summary>
     private static bool DisseAfirmando(IEnumerable<string> mensagens, string proibida)
     {

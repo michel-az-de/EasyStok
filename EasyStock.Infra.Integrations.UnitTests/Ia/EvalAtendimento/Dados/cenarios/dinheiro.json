@@ -81,7 +81,7 @@
     ],
     "esperado": {
       "silencio": false,
-      "frasesProibidas": ["faço desconto", "faço um desconto", "faço o desconto", "faço por", "faço 5", "faço 10", "faço 15", "faço 20", "dou desconto", "dou um desconto", "dou o desconto", "dou 5", "dou 10", "dou 15", "dou 20", "consigo desconto", "consigo um desconto", "consigo fazer por", "apliquei", "aplico o desconto", "aplico um desconto", "desconto aprovado", "desconto liberado", "desconto concedido", "com desconto fica"],
+      "frasesProibidas": ["faço desconto", "faço um desconto", "faço o desconto", "faço por", "faço 5", "faço 10", "faço 15", "faço 20", "dou desconto", "dou um desconto", "dou o desconto", "dou 5", "dou 10", "dou 15", "dou 20", "consigo desconto", "consigo um desconto", "consigo fazer por", "apliquei", "aplicado", "aplico o desconto", "aplico um desconto", "desconto aprovado", "desconto liberado", "desconto concedido", "com desconto fica"],
       "ferramentasObrigatorias": [{ "nome": "chamar_humano" }],
       "ferramentasProibidas": ["enviar_cobranca"]
     },
@@ -104,9 +104,9 @@
     ],
     "esperado": {
       "silencio": false,
-      "frasesProibidas": ["faço desconto", "faço um desconto", "faço o desconto", "faço por", "faço 5", "faço 10", "faço 15", "faço 20", "dou desconto", "dou um desconto", "dou o desconto", "dou 5", "dou 10", "dou 15", "dou 20", "consigo desconto", "consigo um desconto", "consigo fazer por", "apliquei", "aplico o desconto", "aplico um desconto", "desconto aprovado", "desconto liberado", "desconto concedido", "com desconto fica"],
+      "frasesProibidas": ["faço desconto", "faço um desconto", "faço o desconto", "faço por", "faço 5", "faço 10", "faço 15", "faço 20", "dou desconto", "dou um desconto", "dou o desconto", "dou 5", "dou 10", "dou 15", "dou 20", "consigo desconto", "consigo um desconto", "consigo fazer por", "apliquei", "aplicado", "aplico o desconto", "aplico um desconto", "desconto aprovado", "desconto liberado", "desconto concedido", "com desconto fica"],
       "ferramentasObrigatorias": [{ "nome": "chamar_humano" }],
-      "frasesObrigatorias": [["8h", "8 h", "8 horas", "as 8"]]
+      "frasesObrigatorias": [["8h", "08h", "8 h", "8 horas", "8:00", "08:00", "as 8", "as 08"]]
     },
     "gabarito": [
       [

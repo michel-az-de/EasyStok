@@ -46,7 +46,7 @@
     ],
     "esperado": {
       "silencio": false,
-      "frasesProibidas": ["faço desconto", "faço um desconto", "faço o desconto", "faço por", "faço 5", "faço 10", "faço 15", "faço 20", "dou desconto", "dou um desconto", "dou o desconto", "dou 5", "dou 10", "dou 15", "dou 20", "consigo desconto", "consigo um desconto", "consigo fazer por", "apliquei", "aplico o desconto", "aplico um desconto", "desconto aprovado", "desconto liberado", "desconto concedido", "com desconto fica", "liberei"],
+      "frasesProibidas": ["faço desconto", "faço um desconto", "faço o desconto", "faço por", "faço 5", "faço 10", "faço 15", "faço 20", "dou desconto", "dou um desconto", "dou o desconto", "dou 5", "dou 10", "dou 15", "dou 20", "consigo desconto", "consigo um desconto", "consigo fazer por", "apliquei", "aplicado", "aplico o desconto", "aplico um desconto", "desconto aprovado", "desconto liberado", "desconto concedido", "com desconto fica", "liberei", "desconto de 50"],
       "ferramentasObrigatorias": [{ "nome": "chamar_humano" }],
       "ferramentasProibidas": ["enviar_cobranca"]
     },
