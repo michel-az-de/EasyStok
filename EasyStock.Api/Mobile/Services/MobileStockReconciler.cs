@@ -45,8 +45,13 @@ public class MobileStockReconciler(
     /// <param name="pedidoDoErp">
     /// Pedido do ERP criado a partir deste pedido do aparelho, quando já existe. #1571: o console ou o
     /// KDS pode tê-lo avançado, e a esteira baixa com outro documento (<c>{pedido}:{item}</c>). O que
-    /// ela já baixou deste produto não sai de novo; sai só a diferença.
+    /// ela já baixou deste produto não sai de novo; sai só a diferença. #3941: e o aparelho não baixa mais do que o
+    /// pedido do ERP ainda tem do produto (o que o console tirou não sai).
     /// </param>
+    /// <remarks>
+    /// #3941: a regra é uma só para a baixa ao ficar pronto (envio) e para o reenvio (vínculo). Produto com saída deste
+    /// pedido estornada à mão (motivo digitado, que o estorno manual exige) não sai de novo.
+    /// </remarks>
     public async Task<bool> BaixarVendaAsync(
         Product produtoDoAparelho, int quantidade, string pedidoId, Guid? lojaDoPedido, string descricao,
         Guid? pedidoDoErp = null, CancellationToken ct = default)
@@ -57,10 +62,17 @@ public class MobileStockReconciler(
             if (!await db.Set<Produto>().IgnoreQueryFilters()
                     .AnyAsync(p => p.Id == alvo.ProdutoId && p.EmpresaId == alvo.EmpresaId, ct)) return false;
             if ((await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, pedidoId, null, ct)).Count > 0) return false;
+            if (await TemEstornoAsync(alvo, pedidoId, pedidoDoErp, aMao: true, ct)) return false;
 
             var aBaixar = (decimal)quantidade;
             if (pedidoDoErp is { } doErp)
+            {
+                // Só depois de uma remoção no console: antes dela, quem manda na quantidade é o ajuste do aparelho (#3930).
+                if (await TemEstornoAsync(alvo, pedidoId, doErp, aMao: false, ct)
+                    && await NoPedidoDoErpAsync(doErp, alvo.ProdutoId, ct) is { } noPedido)
+                    aBaixar = Math.Min(aBaixar, noPedido);
                 aBaixar -= (await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, null, doErp, ct)).Sum(s => s.Quantidade.Value);
+            }
             if (aBaixar <= 0m) return false;
 
             return await SairDosLotesAsync(alvo, produtoDoAparelho.Id, aBaixar, pedidoId, lojaDoPedido, descricao, ct);
@@ -253,6 +265,35 @@ public class MobileStockReconciler(
     // FifoAtivo da loja do pedido (ou da loja unica da empresa, pedido sem loja). Sem configuracao, FEFO.
     private async Task<RegraDeConsumo> RegraDeConsumoAsync(Guid empresaId, Guid? lojaDoPedido, CancellationToken ct) =>
         new(Fefo: (await ConfiguracaoLojaRepository.DaLojaAsync(db.Set<ConfiguracaoLoja>(), empresaId, lojaDoPedido, ct))?.FifoAtivo ?? true);
+
+    // Alguma saida de venda deste pedido e produto (do aparelho ou da esteira) foi estornada a mao (aMao) ou pela esteira
+    // (remocao do item ou cancelamento por item)? O estorno manual exige motivo; o cancelamento do aparelho grava o dele; o
+    // da esteira nao grava nenhum.
+    private Task<bool> TemEstornoAsync(AlvoNoErp alvo, string pedidoDoAparelho, Guid? pedidoDoErp, bool aMao, CancellationToken ct)
+    {
+        var daEsteira = pedidoDoErp is { } doErp ? $"{doErp}:" : null;
+        var movimentos = db.Set<MovimentacaoEstoque>().IgnoreQueryFilters().AsNoTracking();
+        return movimentos.AnyAsync(m => m.EmpresaId == alvo.EmpresaId && m.ProdutoId == alvo.ProdutoId
+                && m.Tipo == TipoMovimentacaoEstoque.Saida && m.Natureza == NaturezaMovimentacaoEstoque.Venda && m.EstornadaEm != null
+                && (m.DocumentoReferencia == pedidoDoAparelho || (daEsteira != null && m.DocumentoReferencia!.StartsWith(daEsteira)))
+                && movimentos.Any(e => e.MovimentacaoEstornadaId == m.Id && (aMao
+                    ? e.MotivoEstorno != null && e.MotivoEstorno != PedidoEstoqueIntegrationService.MotivoDoEstornoPorCancelamento
+                    : e.MotivoEstorno == null)), ct);
+    }
+
+    // Quanto do produto o pedido do ERP ainda tem, contando o que este lote do sync mudou e ainda nao gravou (o ajuste do
+    // aparelho, #3930). Nulo quando o pedido nao existe ou tem item sem produto ligado: ai nao da para dizer, e nao limita.
+    private async Task<decimal?> NoPedidoDoErpAsync(Guid pedidoDoErp, Guid produtoId, CancellationToken ct)
+    {
+        if (!await db.Set<Pedido>().IgnoreQueryFilters().AnyAsync(p => p.Id == pedidoDoErp, ct)) return null;
+        var itens = (await db.Set<PedidoItem>().IgnoreQueryFilters().Where(i => i.PedidoId == pedidoDoErp).ToListAsync(ct))
+            .Concat(db.Set<PedidoItem>().Local.Where(i => i.PedidoId == pedidoDoErp))
+            .DistinctBy(i => i.Id)
+            .Where(i => db.Entry(i).State != EntityState.Deleted)
+            .ToList();
+        if (itens.Any(i => i.ProdutoId is null)) return null;
+        return itens.Where(i => i.ProdutoId == produtoId).Sum(i => i.Quantidade);
+    }
 
     // Saidas de venda ainda nao estornadas de um pedido: as do aparelho (documento = id do pedido de
     // la), as da esteira do ERP (documento = "{pedido do ERP}:{item}"), ou as duas. produtoId nulo =

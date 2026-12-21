@@ -2,7 +2,6 @@ using EasyStock.Domain.ValueObjects;
 using EasyStock.Application.Events.Pedidos;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
-using EasyStock.Application.Services;
 using EasyStock.Application.UseCases.AtualizarStatusPedido;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.CriarPedido;
@@ -755,29 +754,7 @@ public sealed partial class OrderLinker(
         try
         {
             if (mobileO.EmpresaId == null) return;
-            var saidas = db.Set<MovimentacaoEstoque>().IgnoreQueryFilters().AsNoTracking()
-                .Where(m => m.EmpresaId == mobileO.EmpresaId && m.Natureza == NaturezaMovimentacaoEstoque.Venda
-                            && m.Tipo == TipoMovimentacaoEstoque.Saida && m.EstornadaEm != null);
-            var estornos = db.Set<MovimentacaoEstoque>().IgnoreQueryFilters();
-            var estornadoAMao = await saidas
-                .Where(m => m.DocumentoReferencia == mobileO.Id
-                            && !estornos.Any(e => e.MovimentacaoEstornadaId == m.Id
-                                && e.MotivoEstorno == PedidoEstoqueIntegrationService.MotivoDoEstornoPorCancelamento))
-                .Select(m => m.ProdutoId).Distinct().ToListAsync();
-            if (mobileO.ErpPedidoId is { } doErp)
-            {
-                // #3936: o item recolocado sai com o documento da esteira. Lá o estorno à mão tem motivo; o que ela mesma faz
-                // (remoção do item ou cancelamento) não tem, e só vale como remoção se o pedido ficou sem o produto.
-                var daEsteira = $"{doErp}:";
-                estornadoAMao.AddRange(await saidas
-                    .Where(m => m.DocumentoReferencia!.StartsWith(daEsteira)
-                                && estornos.Any(e => e.MovimentacaoEstornadaId == m.Id
-                                    && e.MotivoEstorno != PedidoEstoqueIntegrationService.MotivoDoEstornoPorCancelamento
-                                    && (e.MotivoEstorno != null
-                                        || !db.Set<PedidoItem>().IgnoreQueryFilters().Any(i => i.PedidoId == doErp && i.ProdutoId == m.ProdutoId))))
-                    .Select(m => m.ProdutoId).Distinct().ToListAsync());
-            }
-
+            // #3941: estorno à mão e o que o console tirou do pedido são regra da própria baixa (BaixarVendaAsync), a mesma do envio.
             var linhas = new List<(Product Produto, int Quantidade)>();
             foreach (var doProduto in mobileO.Items.Where(i => !string.IsNullOrWhiteSpace(i.ProductId)).GroupBy(i => i.ProductId))
             {
@@ -786,11 +763,8 @@ public sealed partial class OrderLinker(
                 if (p is not null) linhas.Add((p, doProduto.Sum(i => i.Qty)));
             }
             foreach (var (produto, quantidade) in MobileStockReconciler.PorProdutoDoErp(linhas))
-            {
-                if (estornadoAMao.Contains(produto.ErpProductId!.Value)) continue;
                 await stockReconciler.BaixarVendaAsync(produto, quantidade, mobileO.Id, mobileO.LojaId,
                     $"Pedido mobile {mobileO.Id} -> {mobileO.Status}", mobileO.ErpPedidoId);
-            }
             if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync();
         }
         catch (Exception ex)

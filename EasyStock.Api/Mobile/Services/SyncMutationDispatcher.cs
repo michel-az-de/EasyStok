@@ -526,6 +526,12 @@ public class SyncMutationDispatcher(
         // O cancelamento devolve o que o pedido baixou por este caminho, venha de onde vier; se nada saiu, nada volta.
         var devolver = newStatus == "cancelado" && oldStatus is not null and not "cancelado";
         if (!baixar && !devolver) return;
+        // #3941: vínculo perdido (ErpPedidoId nulo com o Pedido do aparelho no ERP) não pode baixar em dobro nem deixar a
+        // devolução da esteira para trás.
+        if (pedidoErpVinculado is null && oldStatus is not null)
+            pedidoErpVinculado = await _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.EmpresaId == empresaId && p.MobileOrderId == orderId && p.Origem == OrigemDoPwa)
+                .Select(p => (Guid?)p.Id).FirstOrDefaultAsync();
         var nasceuNoErp = await NasceuNoErpAsync(orderId, pedidoErpVinculado, empresaId);
         if (baixar && nasceuNoErp) return;
         // #1571: no pedido que nasceu aqui e ja virou Pedido do ERP, o console pode ter baixado antes
