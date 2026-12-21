@@ -696,19 +696,19 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
     /// vínculo. Sem <paramref name="itens"/>, o pedido tem 2 lasanhas.
     /// </summary>
     private Task AparelhoManda(ServiceProvider provider, Semente s, string status, List<OrderItemDto>? itens = null, bool comVinculo = true,
-        string? metodo = null) =>
+        string? metodo = null, string id = PedidoNoAparelho) =>
         Escopo(provider, s.EmpresaId, async sp =>
         {
             var ts = ++_relogioDoAparelho;
             itens ??= [new OrderItemDto(NoAparelho(Lasanha), Lasanha, null, "un", 2, 30m)];
             var pedido = new OrderDto(
-                PedidoNoAparelho, null, new ClientSnapshotDto("Ana", null), itens,
+                id, null, new ClientSnapshotDto("Ana", null), itens,
                 null, itens.Sum(i => i.Qty * i.UnitPrice), status, ts, ts, Metodo: metodo);
             var mutation = new MutationDto($"m-{ts}-{Guid.NewGuid():N}", "dev-a", "order.upsert", JsonSerializer.SerializeToElement(pedido, Json), ts);
 
             await sp.GetRequiredService<SyncMutationDispatcher>().ApplyMutationAsync(mutation, "dev-a", "Thati", s.EmpresaId, null);
             await sp.GetRequiredService<EasyStockDbContext>().SaveChangesAsync();
-            if (comVinculo) await sp.GetRequiredService<OrderLinker>().ExecuteAsync([PedidoNoAparelho], s.EmpresaId);
+            if (comVinculo) await sp.GetRequiredService<OrderLinker>().ExecuteAsync([id], s.EmpresaId);
         });
 
     private Task ConsoleAvanca(ServiceProvider provider, Semente s, string status) =>

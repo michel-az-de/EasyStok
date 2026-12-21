@@ -32,7 +32,7 @@ namespace EasyStock.Api.Mobile.Services.Linkers;
 /// outbox e avisos). Antes o status desse pedido era gravado direto na tabela, por fora de tudo isso.
 /// </para>
 /// </summary>
-public sealed class OrderLinker(
+public sealed partial class OrderLinker(
     EasyStockDbContext db,
     IPedidoRepository pedidoRepo,
     MobileStockReconciler stockReconciler,
@@ -131,7 +131,8 @@ public sealed class OrderLinker(
                                 .FirstOrDefaultAsync(c => c.Id == mobileO.ClientId && c.EmpresaId == empresaId);
                         }
 
-                        var itens = mobileO.Items.Select(i => new CriarPedidoItemInput(
+                        // #3930: linha zerada no aparelho antes do primeiro envio não vira item; o CriarPedido recusaria o pedido inteiro.
+                        var itens = mobileO.Items.Where(i => i.Qty > 0).Select(i => new CriarPedidoItemInput(
                             Nome: i.Name,
                             Quantidade: i.Qty,
                             PrecoUnitario: i.UnitPrice,
@@ -157,7 +158,7 @@ public sealed class OrderLinker(
                             ClienteAptAdHoc: mClient?.Apt,
                             ClienteTelefoneAdHoc: mClient?.Phone,
                             Observacoes: mobileO.Notes,
-                            Origem: "mobile",
+                            Origem: Pedido.OrigemDoAparelho,
                             MobileOrderId: mobileO.Id,
                             Itens: itens,
                             CriadoPorUserId: null,

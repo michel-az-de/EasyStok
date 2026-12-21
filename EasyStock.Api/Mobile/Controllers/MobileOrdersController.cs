@@ -102,7 +102,7 @@ public class MobileOrdersController(
                 clienteIdResolved = mClient?.ErpClienteId;
             }
 
-            var itens = mobile.Items.Select(i => new CriarPedidoItemInput(
+            var itens = mobile.Items.Where(i => i.Qty > 0).Select(i => new CriarPedidoItemInput(
                 Nome: i.Name,
                 Quantidade: i.Qty,
                 PrecoUnitario: i.UnitPrice,
@@ -120,7 +120,7 @@ public class MobileOrdersController(
                 ClienteAptAdHoc: null,
                 ClienteTelefoneAdHoc: null,
                 Observacoes: mobile.Notes,
-                Origem: "mobile",
+                Origem: Pedido.OrigemDoAparelho,
                 MobileOrderId: mobile.Id,
                 Itens: itens,
                 CriadoPorUserId: ResolveUserId(),
