@@ -39,6 +39,7 @@ public sealed class EstornoManualPedidoIntegrationTests(PostgreSqlDatabaseFixtur
                 ValorTotal = Dinheiro.FromDecimal(100), CriadoEm = pagamento.PagoEm };
             db.Vendas.Add(consolidada);
             pedido.VendaId = consolidada.Id;
+            pedido.Total = consolidada.ValorTotal;
         }
         db.Pedidos.Add(pedido);
         await db.SaveChangesAsync();

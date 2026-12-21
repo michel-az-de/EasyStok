@@ -245,6 +245,7 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
         var venda = NovaVenda(empresaId, 100m, entregaEm, "pix");
         var pedido = NovoPedidoComPagamento(empresaId, 7, "Ana", 30m, "pix", "Joana", sinalEm);
         pedido.VendaId = venda.Id;
+        pedido.Total = venda.ValorTotal;
         await SemearAsync(empresaId, db => { db.Vendas.Add(venda); db.Pedidos.Add(pedido); });
         await using var provider = BuildProductionProvider();
 
@@ -274,6 +275,7 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
         var venda = NovaVenda(empresaId, 100m, entregaEm, "dinheiro");
         var pedido = NovoPedidoComPagamento(empresaId, 9, "Cida", 30m, "pix", "Joana", sinalEm);
         pedido.VendaId = venda.Id;
+        pedido.Total = venda.ValorTotal;
         await SemearAsync(empresaId, db => { db.Vendas.Add(venda); db.Pedidos.Add(pedido); });
         await using var provider = BuildProductionProvider();
 
@@ -303,6 +305,7 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
         pedido.Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = pedido.Id, Valor = 70m, Metodo = "dinheiro",
             PagoEm = entregaEm, RegistradoPorNome = "Joana" });
         pedido.VendaId = venda.Id;
+        pedido.Total = venda.ValorTotal;
         await SemearAsync(empresaId, db => { db.Vendas.Add(venda); db.Pedidos.Add(pedido); });
         await using var provider = BuildProductionProvider();
 
@@ -332,6 +335,7 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
         var venda = NovaVenda(empresaId, 100m, entregaEm, "pix");
         var pedido = NovoPedidoComPagamento(empresaId, 10, "Duda", 30m, "pix", "Joana", sinalEm);
         pedido.VendaId = venda.Id;
+        pedido.Total = venda.ValorTotal;
         await SemearAsync(empresaId, db => { db.Vendas.Add(venda); db.Pedidos.Add(pedido); });
         await using var provider = BuildProductionProvider();
 
@@ -354,6 +358,7 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
         var venda = NovaVenda(empresaId, 100m, entregaEm, "dinheiro");
         var pedido = NovoPedidoComPagamento(empresaId, 12, "Fê", 30m, "pix", "Joana", sinalEm);
         pedido.VendaId = venda.Id;
+        pedido.Total = venda.ValorTotal;
         await SemearAsync(empresaId, db => { db.Vendas.Add(venda); db.Pedidos.Add(pedido); });
         await using var provider = BuildProductionProvider();
 
@@ -383,6 +388,7 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
         var venda = NovaVenda(empresaId, 100m, entregaEm, "dinheiro");
         var pedido = NovoPedidoComPagamento(empresaId, 13, "Gal", 30m, formaDoSinal, "Joana", sinalEm);
         pedido.VendaId = venda.Id;
+        pedido.Total = venda.ValorTotal;
         await SemearAsync(empresaId, db => { db.Vendas.Add(venda); db.Pedidos.Add(pedido); });
         await using var provider = BuildProductionProvider();
 
@@ -410,6 +416,7 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
         var venda = NovaVenda(empresaId, 100m, entregaEm, "dinheiro");
         var pedido = NovoPedidoComPagamento(empresaId, 14, "Hel", 30m, "dinheiro", "Joana", entregaEm.AddSeconds(-20));
         pedido.VendaId = venda.Id;
+        pedido.Total = venda.ValorTotal;
         await SemearAsync(empresaId, db => { db.Vendas.Add(venda); db.Pedidos.Add(pedido); });
         await using var provider = BuildProductionProvider();
 
@@ -433,6 +440,7 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
         var venda = NovaVenda(empresaId, 100m, entregaEm, null);
         var pedido = NovoPedidoComPagamento(empresaId, 15, "Iara", 30m, "pix", "Joana", entregaEm.AddSeconds(-20));
         pedido.VendaId = venda.Id;
+        pedido.Total = venda.ValorTotal;
         await SemearAsync(empresaId, db => { db.Vendas.Add(venda); db.Pedidos.Add(pedido); });
         await using var provider = BuildProductionProvider();
 
@@ -454,6 +462,7 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
         var venda = NovaVenda(empresaId, 100m, entregaEm, "pix");
         var pedido = NovoPedidoComPagamento(empresaId, 8, "Bia", 100m, "pix", "Joana", entregaEm);
         pedido.VendaId = venda.Id;
+        pedido.Total = venda.ValorTotal;
         await SemearAsync(empresaId, db => { db.Vendas.Add(venda); db.Pedidos.Add(pedido); });
         await using var provider = BuildProductionProvider();
 
@@ -462,6 +471,52 @@ public sealed class CaixaDoDiaNumerosIntegrationTests(PostgreSqlDatabaseFixture 
 
         (caixa.TotalVendas + caixa.TotalPagamentosPedidos).Should().Be(100m);
         caixa.LinhasExtras!.Sum(l => l.Valor).Should().Be(100m);
+    }
+
+    [SkippableTheory]
+    [InlineData(60, 54, 54, 6, 0)] // desconto 6, tudo em Pix: o retrato antigo tem 6 que nunca entraram
+    [InlineData(60, 68, 20, 40, 48)] // frete 8, sinal em Pix de 20: ao retrato antigo faltam 8
+    public async Task Dia_fechado_antes_da_base_no_total_do_pedido_mantem_o_retrato_e_mostra_a_diferenca_em_pos_fechamento(
+        decimal pratos, decimal totalDoPedido, decimal pix, decimal vendasNoRetratoAntigo, decimal vendasCertas)
+    {
+        // #3919: o retrato gravado pela regra antiga (Venda pelo bruto dos pratos) não é reescrito.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = await NovaEmpresaAsync();
+        var em = InstantesDoDiaOperacional.Ancora(DateTime.UtcNow, TimeSpan.FromMinutes(5)).AddMinutes(-5);
+        var dia = HorarioBrasil.DataOperacional(em);
+        var venda = NovaVenda(empresaId, pratos, em, "dinheiro");
+        var pedido = NovoPedidoComPagamento(empresaId, 12, "Fê", pix, "pix", "Joana", em);
+        pedido.VendaId = venda.Id;
+        pedido.Total = Dinheiro.FromDecimal(totalDoPedido);
+        await SemearAsync(empresaId, db =>
+        {
+            db.MovimentosCaixa.Add(MovimentoCaixa.Criar(empresaId, "abertura", 100m, em));
+            db.Vendas.Add(venda);
+            db.Pedidos.Add(pedido);
+        });
+        await using var provider = BuildProductionProvider();
+        Task<CaixaDiaResult> Caixa() => NoEscopoAsync(provider, empresaId, sp => sp.GetRequiredService<ObterCaixaDiaUseCase>()
+            .ExecuteAsync(new ObterCaixaDiaQuery(empresaId, dia)));
+
+        await NoEscopoAsync(provider, empresaId, sp => sp.GetRequiredService<FecharCaixaUseCase>()
+            .ExecuteAsync(new FecharCaixaCommand(empresaId)));
+        var fechadoAgora = await Caixa();
+        fechadoAgora.TotalVendas.Should().Be(vendasCertas);
+        fechadoAgora.PosFechamento.Should().Be(0m, "quem fecha pela regra nova não tem diferença");
+
+        var saldoAntigo = 100m + vendasNoRetratoAntigo + pix;
+        await SemearAsync(empresaId, db =>
+        {
+            var retrato = db.FechamentosCaixa.Single(f => f.EmpresaId == empresaId);
+            retrato.TotalVendas = vendasNoRetratoAntigo;
+            retrato.SaldoFinal = saldoAntigo;
+        });
+        var fechadoAntes = await Caixa();
+        fechadoAntes.TotalVendas.Should().Be(vendasNoRetratoAntigo, "o retrato não muda");
+        fechadoAntes.SaldoEsperado.Should().Be(saldoAntigo, "o retrato não muda");
+        fechadoAntes.PosFechamento.Should().Be(vendasCertas - vendasNoRetratoAntigo, "a correção aparece à parte");
+        fechadoAntes.DinheiroPosFechamento.Should().Be(0m, "nada entrou depois de fechar");
+        GavetaCaixa.DinheiroNaGaveta(fechadoAntes).Should().Be(100m + vendasCertas, "a gaveta sai das linhas, já pela regra nova");
     }
 
     private static Pedido NovoPedidoComPagamento(Guid empresaId, int? numeroDoDia, string? cliente, decimal valor, string metodo,

@@ -575,7 +575,7 @@ public class SyncMutationDispatcher(
     public static int QtyDoEspelho(decimal qty) => (int)qty;
 
     /// <summary>Origem gravada no pedido do ERP que o <see cref="Linkers.OrderLinker"/> cria a partir do aparelho.</summary>
-    public const string OrigemDoPwa = "mobile";
+    public const string OrigemDoPwa = Pedido.OrigemDoAparelho;
 
     private async Task ApplyBatch(MutationDto m, string deviceId, string? operatorName,
         Guid? empresaId, Guid? lojaId)
