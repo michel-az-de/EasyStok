@@ -48,5 +48,22 @@ public class RelatorioMensalJobTests
         bypassNaLeitura.Should().BeTrue();
     }
 
+    /// <summary>#3905: a quantidade em estoque vem decimal com escala 3; em pt-BR "12.000" leria doze mil.</summary>
+    [Theory]
+    [InlineData("12.000", "12")]
+    [InlineData("0.800", "0,8")]
+    [InlineData("1234.500", "1234,5")]
+    public void Relatorio_mostra_a_quantidade_em_estoque_sem_zeros_de_escala(string quantidade, string esperado)
+    {
+        var dashboard = new DashboardResumo(Guid.NewGuid(), 30, 4, decimal.Parse(quantidade, System.Globalization.CultureInfo.InvariantCulture),
+            10m, 5m, 1m, 1m, 1m, 0, 0, 0);
+
+        var html = (string)typeof(RelatorioMensalJob)
+            .GetMethod("GerarHtmlRelatorio", BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [Empresa.Criar("Loja teste", null), dashboard, null, new List<MargemPorProduto>(), 2026, 11])!;
+
+        html.Should().Contain($"<strong>Quantidade em Estoque:</strong> {esperado}</div>");
+    }
+
     private bool? bypassNaLeitura;
 }

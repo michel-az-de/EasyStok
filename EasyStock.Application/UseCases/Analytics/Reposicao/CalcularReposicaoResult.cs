@@ -5,7 +5,7 @@ public sealed record CalcularReposicaoResult(
     Guid ProdutoId,
     string? NomeProduto,
     string? CodigoInterno,
-    int QuantidadeAtual,
+    decimal QuantidadeAtual,
     int QuantidadeMinima,
     int QuantidadeSugeridaReposicao,
     decimal VelocidadeSaidaDiaria,

@@ -80,7 +80,7 @@
     </div>
     <div class="ws text-center">
         <div class="kpi-lbl">Qtd em estoque</div>
-        <div class="kpi-val text-emerald-600">@r.QuantidadeTotalEmEstoque</div>
+        <div class="kpi-val text-emerald-600">@r.QuantidadeTotalEmEstoque.AsQuantity("")</div>
     </div>
     <div class="ws text-center">
         <div class="kpi-lbl">Valor estoque</div>
@@ -225,7 +225,7 @@
                         rep.DiasAteRuptura.HasValue && rep.DiasAteRuptura < 30 ? "text-amber-600" : "text-slate-600";
                     <tr>
                         <td class="truncate max-w-[180px]">@(rep.NomeProduto ?? rep.CodigoInterno ?? "—")</td>
-                        <td class="text-right">@rep.QuantidadeAtual</td>
+                        <td class="text-right">@rep.QuantidadeAtual.AsQuantity("")</td>
                         <td class="text-right">@rep.QuantidadeMinima</td>
                         <td class="text-right font-semibold">@rep.QuantidadeSugeridaReposicao</td>
                         <td class="text-right">@rep.CustoEstimadoReposicao.ToString("C", ptBR)</td>
@@ -256,7 +256,7 @@
                     var corDias = a.DiasAteVencimento <= 3 ? "text-red-600 font-bold" : a.DiasAteVencimento <= 15 ? "text-amber-600 font-semibold" : "text-slate-600";
                     <tr>
                         <td class="truncate max-w-[180px]">@(a.NomeProduto ?? a.CodigoInterno ?? "—")</td>
-                        <td class="text-right">@a.QuantidadeAtual</td>
+                        <td class="text-right">@a.QuantidadeAtual.AsQuantity("")</td>
                         <td class="text-right">@a.DataValidade.ToString("dd/MM/yyyy")</td>
                         <td class="text-right @corDias">@(a.DiasAteVencimento == 0 ? "VENCIDO" : $"{a.DiasAteVencimento}d")</td>
                         <td class="text-right text-red-600">@a.ValorEmRisco.ToString("C", ptBR)</td>

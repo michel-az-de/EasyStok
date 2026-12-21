@@ -23,7 +23,7 @@ public record LojaResumoInteligenciaApi
     public Guid LojaId { get; init; }
     public string NomeLoja { get; init; } = "";
     public int TotalSkus { get; init; }
-    public int QuantidadeTotalEmEstoque { get; init; }
+    public decimal QuantidadeTotalEmEstoque { get; init; }
     public decimal ValorTotalEstoque { get; init; }
     public decimal ValorCustoEstoque { get; init; }
     public int AlertasEstoqueBaixo { get; init; }

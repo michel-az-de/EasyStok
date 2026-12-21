@@ -5,7 +5,7 @@ public sealed record ObterAlertasResult(
     Guid ProdutoId,
     string? NomeProduto,
     string? CodigoInterno,
-    int QuantidadeAtual,
+    decimal QuantidadeAtual,
     DateTime DataValidade,
     int DiasAteVencimento,
     decimal ValorEmRisco)

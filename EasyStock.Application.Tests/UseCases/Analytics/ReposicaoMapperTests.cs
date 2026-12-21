@@ -6,6 +6,17 @@ namespace EasyStock.Application.Tests.UseCases.Analytics;
 public class ReposicaoMapperTests
 {
     [Fact]
+    public void ReposicaoMapper_preserva_quantidade_fracionada()
+    {
+        var item = new ItemReposicao(
+            Guid.NewGuid(), null, "Queijo", 2.5m, 5, 2, EstadoReposicao.Atencao,
+            3m, ConfiancaReposicao.Alta, "Abaixo do minimo", 4, Guid.NewGuid(),
+            VelocidadeMediaDia: 1.5m, CustoEstimadoReposicao: 80m);
+
+        Convert.ToDecimal(item.ToReposicaoSugerida().QuantidadeAtual).Should().Be(2.5m);
+    }
+
+    [Fact]
     public void ToReposicaoSugerida_preserva_o_shape_do_contrato_legado()
     {
         // Anti-regressao: o Web desserializa ReposicaoSugerida; a fonte por-produto (ADR-0039)
