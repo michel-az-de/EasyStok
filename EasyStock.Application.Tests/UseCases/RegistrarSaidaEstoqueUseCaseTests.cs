@@ -1034,22 +1034,32 @@ public class RegistrarSaidaEstoqueUseCaseTests
         await act.Should().ThrowAsync<EstoqueInsuficienteException>();
     }
 
-    [Fact]
-    public async Task RegistrarSaida_com_descoberto_nao_falha_por_lote_descartado_zerado_de_outra_variacao_ou_loja()
+    // #3904: cada caso muda UM fator so; remover a condicao correspondente da trava quebra o caso.
+    [Theory]
+    [InlineData("zerado")]
+    [InlineData("outra_variacao")]
+    [InlineData("outra_loja")]
+    public async Task RegistrarSaida_com_descoberto_nao_falha_por_lote_bloqueado_fora_do_escopo(string fator)
     {
         var (useCase, itemRepository, produtoRepository, empresaId, lojaId) = MontarSaidaComLoja();
         var produto = ProdutoAtivo(empresaId);
         produtoRepository.GetByIdAsync(produto.Id).Returns(produto);
-        var descartadoZerado = LoteDe(produto, 0, StatusItemEstoque.Descartado);
-        descartadoZerado.ProdutoVariacaoId = Guid.NewGuid();
-        var bloqueadoOutraLoja = LoteDe(produto, 5, StatusItemEstoque.Bloqueado);
-        bloqueadoOutraLoja.LojaId = Guid.NewGuid();
-        itemRepository.GetByProdutoAsync(empresaId, produto.Id).Returns([descartadoZerado, bloqueadoOutraLoja]);
+        var lote = LoteDe(produto, fator == "zerado" ? 0 : 5, StatusItemEstoque.Bloqueado);
+        lote.LojaId = fator == "outra_loja" ? Guid.NewGuid() : lojaId;
+        if (fator == "outra_variacao") lote.ProdutoVariacaoId = Guid.NewGuid();
+        itemRepository.GetByProdutoAsync(empresaId, produto.Id).Returns([lote]);
+        // Sem outro item vendavel a venda cai em VendaSemItensException; o item com lote Ok faz a venda fechar,
+        // e o item de teste (sem lote disponivel, mas fora do escopo da trava) segue o caminho do descoberto.
+        var comLote = ProdutoAtivo(empresaId);
+        produtoRepository.GetByIdAsync(comLote.Id).Returns(comLote);
+        itemRepository.GetLotesDisponiveisParaSaidaAsync(empresaId, comLote.Id, null, Arg.Any<bool>(), Arg.Any<bool>(), lojaId)
+            .Returns([LoteDe(comLote, 5, StatusItemEstoque.Ok)]);
 
-        var act = () => useCase.ExecuteAsync(ComandoDeVenda(empresaId,
+        var result = await useCase.ExecuteAsync(ComandoDeVenda(empresaId,
+            new RegistrarSaidaEstoqueItemCommand(comLote.Id, null, 1, 10m, "B"),
             new RegistrarSaidaEstoqueItemCommand(produto.Id, null, 2, 10m, "A")) with { LojaId = lojaId });
 
-        await act.Should().NotThrowAsync<EstoqueInsuficienteException>();
+        result.Itens.Should().ContainSingle().Which.QuantidadeSaida.Should().Be(1);
     }
 
     [Fact]
@@ -1058,12 +1068,14 @@ public class RegistrarSaidaEstoqueUseCaseTests
         var (useCase, itemRepository, produtoRepository, empresaId, lojaId) = MontarSaidaComLoja();
         var produto = ProdutoAtivo(empresaId);
         produtoRepository.GetByIdAsync(produto.Id).Returns(produto);
+        var variacaoId = Guid.NewGuid();
         var bloqueado = LoteDe(produto, 5, StatusItemEstoque.Bloqueado);
         bloqueado.LojaId = lojaId;
+        bloqueado.ProdutoVariacaoId = variacaoId;
         itemRepository.GetByProdutoAsync(empresaId, produto.Id).Returns([bloqueado]);
 
         var act = () => useCase.ExecuteAsync(ComandoDeVenda(empresaId,
-            new RegistrarSaidaEstoqueItemCommand(produto.Id, null, 2, 10m, "A")) with { LojaId = lojaId });
+            new RegistrarSaidaEstoqueItemCommand(produto.Id, variacaoId, 2, 10m, "A")) with { LojaId = lojaId });
 
         await act.Should().ThrowAsync<EstoqueInsuficienteException>();
     }
