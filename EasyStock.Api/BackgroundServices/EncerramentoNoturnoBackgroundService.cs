@@ -8,7 +8,7 @@ namespace EasyStock.Api.BackgroundServices;
 
 /// <summary>
 /// #3564: uma vez por noite (hora de Brasília, padrão 4h, <c>Atendimento:EncerramentoNoturno:Hora</c>) encerra as conversas
-/// paradas há 24 h (<see cref="EncerrarConversasVencidasUseCase"/>). A regra é idempotente, então repetir a rodada na mesma
+/// paradas há 24 h, ou há 7 dias quando o cliente falou por último (<see cref="EncerrarConversasVencidasUseCase"/>). A regra é idempotente, então repetir a rodada na mesma
 /// hora não faz mal; o job confere a cada 10 min e roda uma vez por dia. Cross-tenant: liga o bypass de RLS antes de o advisory
 /// lock abrir a conexão, e o lock deixa uma réplica só encerrando. Desligado por <c>BackgroundJobs:EnableEncerramentoNoturno=false</c>.
 /// </summary>
