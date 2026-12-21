@@ -1,0 +1,265 @@
+using System.Text.Json;
+using EasyStock.Api.Mobile.DTOs;
+using EasyStock.Api.Mobile.Services;
+using EasyStock.Api.Mobile.Services.Linkers;
+using EasyStock.Application.UseCases.CriarPedido;
+using EasyStock.Domain.Entities;
+using EasyStock.Domain.Entities.Pagamentos;
+using EasyStock.Domain.Enums.Pagamentos;
+using EasyStock.Infra.Postgre.Data;
+using FluentAssertions;
+using FluentAssertions.Execution;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace EasyStock.Infra.Postgre.IntegrationTests.Workflows;
+
+/// <summary>#3930: a quantidade ajustada no aparelho chega ao Pedido do ERP que nasceu nele.</summary>
+public partial class PedidoDoPwaNoConsoleIntegrationTests
+{
+    private List<OrderItemDto> Lasanhas(params int[] quantidades) =>
+        quantidades.Select(q => new OrderItemDto(NoAparelho(Lasanha), Lasanha, null, "un", q, 30m)).ToList();
+
+    private async Task<Pedido> PedidoComTudo(Semente s, Guid? id = null)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        return await db.Set<Pedido>().AsNoTracking().Include(p => p.Itens).Include(p => p.Pagamentos).Include(p => p.Eventos).Include(p => p.Venda)
+            .SingleAsync(p => id == null ? p.MobileOrderId == PedidoNoAparelho : p.Id == id);
+    }
+
+    [SkippableTheory]
+    [InlineData(3, 2, "preparando")]
+    [InlineData(3, 2, "pronto")]
+    [InlineData(2, 3, "preparando")]
+    [InlineData(2, 3, "pronto")]
+    public async Task AjusteNoAparelho_PedidoPagamentoVendaEEstoqueAcompanham(int antes, int depois, string statusNoAjuste)
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(antes));
+        await AparelhoManda(provider, s, statusNoAjuste, Lasanhas(antes));
+
+        await AparelhoManda(provider, s, statusNoAjuste, Lasanhas(depois));
+        await AparelhoManda(provider, s, "entregue", Lasanhas(depois), metodo: "dinheiro");
+        await AparelhoManda(provider, s, "entregue", Lasanhas(depois), metodo: "dinheiro");
+
+        var pedido = await PedidoComTudo(s);
+        var esperado = depois * 30m;
+        using (new AssertionScope())
+        {
+            pedido.Total.Valor.Should().Be(esperado);
+            pedido.Itens.Should().ContainSingle().Which.Quantidade.Should().Be(depois);
+            pedido.Pagamentos.Sum(p => p.Valor).Should().Be(esperado);
+            pedido.Venda!.ValorTotal.Valor.Should().Be(esperado);
+            (await Saldo(s)).Should().Be(10m - depois, "sai do estoque o que a cliente levou");
+        }
+    }
+
+    [SkippableFact]
+    public async Task AjusteJuntoComAEntrega_NoMesmoEnvio_TambemAcompanha()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(3));
+
+        await AparelhoManda(provider, s, "entregue", Lasanhas(2), metodo: "pix");
+
+        var pedido = await PedidoComTudo(s);
+        using (new AssertionScope())
+        {
+            pedido.Total.Valor.Should().Be(60m);
+            pedido.Pagamentos.Sum(p => p.Valor).Should().Be(60m);
+            pedido.Venda!.ValorTotal.Valor.Should().Be(60m);
+            (await Saldo(s)).Should().Be(8m);
+        }
+    }
+
+    [SkippableFact]
+    public async Task ReenvioDoMesmoAjuste_NaoRepeteItemNemEvento()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(3));
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+
+        var pedido = await PedidoComTudo(s);
+        using (new AssertionScope())
+        {
+            pedido.Total.Valor.Should().Be(60m);
+            pedido.Itens.Should().ContainSingle();
+            pedido.Eventos.Where(e => e.Tipo is "item_added" or "item_removed").Should().ContainSingle()
+                .Which.Detalhes.Should().StartWith("-1 Lasanha");
+            (await Saldo(s)).Should().Be(8m);
+        }
+    }
+
+    [SkippableFact]
+    public async Task ItemZeradoNoAparelho_SaiDoPedido_EVoltaComOProduto()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await SemearProdutoAsync(provider, s, Pizza, estoque: 10m);
+        List<OrderItemDto> Itens(int pizzas) => [.. Lasanhas(2), new OrderItemDto(NoAparelho(Pizza), Pizza, null, "un", pizzas, 40m)];
+        await AparelhoManda(provider, s, "pronto", Itens(1));
+
+        await AparelhoManda(provider, s, "pronto", Itens(0));
+        var semPizza = await PedidoComTudo(s);
+        semPizza.Total.Valor.Should().Be(60m);
+        semPizza.Itens.Should().ContainSingle().Which.Nome.Should().Be(Lasanha);
+        (await Saldo(s, Pizza)).Should().Be(10m);
+
+        await AparelhoManda(provider, s, "pronto", Itens(2));
+        var comPizza = await PedidoComTudo(s);
+        comPizza.Total.Valor.Should().Be(140m);
+        comPizza.Itens.Single(i => i.Nome == Pizza).ProdutoId.Should().Be(s.Produtos[Pizza]);
+        (await Saldo(s, Pizza)).Should().Be(8m);
+
+        await ConsoleCancela(provider, s);
+        (await Saldo(s)).Should().Be(10m);
+        (await Saldo(s, Pizza)).Should().Be(10m, "o cancelamento devolve o que saiu, uma vez só");
+    }
+
+    [SkippableFact]
+    public async Task ItemZeradoAntesDoPrimeiroEnvio_NaoImpedeOPedidoNoErp()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await SemearProdutoAsync(provider, s, Pizza, estoque: 10m);
+
+        await AparelhoManda(provider, s, "pronto", [.. Lasanhas(2), new OrderItemDto(NoAparelho(Pizza), Pizza, null, "un", 0, 40m)]);
+
+        var pedido = await PedidoComTudo(s);
+        pedido.Total.Valor.Should().Be(60m);
+        pedido.Itens.Should().ContainSingle();
+    }
+
+    [SkippableFact]
+    public async Task ItemQueOConsoleAcrescentou_FicaNoPedidoENoEstoqueDepoisDoAjuste()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(3));
+        await ConsoleAcrescentaUmaLasanha(provider, s);
+        (await Saldo(s)).Should().Be(6m);
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+
+        var pedido = await PedidoComTudo(s);
+        using (new AssertionScope())
+        {
+            pedido.Total.Valor.Should().Be(90m, "2 do aparelho e 1 do console");
+            pedido.Itens.Select(i => i.Quantidade).Should().BeEquivalentTo([2m, 1m]);
+            (await Saldo(s)).Should().Be(7m);
+        }
+
+        await ConsoleCancela(provider, s);
+        (await Saldo(s)).Should().Be(10m);
+    }
+
+    [SkippableFact]
+    public async Task ConsoleBaixouPrimeiro_OAjusteDoAparelhoAcertaASaidaDaEsteira()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(3));
+        await ConsoleAvanca(provider, s, "preparando");
+        await ConsoleAvanca(provider, s, "pronto");
+        (await Saldo(s)).Should().Be(7m);
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+        (await Saldo(s)).Should().Be(8m);
+
+        await ConsoleCancela(provider, s);
+        (await Saldo(s)).Should().Be(10m);
+    }
+
+    [SkippableFact]
+    public async Task PedidoFinalizadoNoConsole_NaoMudaPeloAparelho()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(3));
+        await ConsoleAvanca(provider, s, "entregue");
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+
+        (await PedidoComTudo(s)).Total.Valor.Should().Be(90m);
+        (await Saldo(s)).Should().Be(7m);
+    }
+
+    [SkippableFact]
+    public async Task PedidoQueNasceuNoConsole_NaoMudaPeloAparelho()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        var id = Guid.Empty;
+        await Escopo(provider, s.EmpresaId, async sp => id = (await sp.GetRequiredService<CriarPedidoUseCase>().ExecuteAsync(new CriarPedidoCommand(
+            EmpresaId: s.EmpresaId, LojaId: null, ClienteId: null, ClienteNomeAdHoc: "Ana", ClienteAptAdHoc: null, ClienteTelefoneAdHoc: null,
+            Observacoes: null, Origem: "web", MobileOrderId: null,
+            Itens: [new CriarPedidoItemInput(Lasanha, 3m, 30m, s.Produtos[Lasanha], null, "un", null)],
+            CriadoPorUserId: null, CriadoPorNome: "Bia"))).Id);
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(3), id: id.ToString());
+
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(2), id: id.ToString());
+
+        var pedido = await PedidoComTudo(s, id);
+        pedido.Total.Valor.Should().Be(90m);
+        pedido.Itens.Should().ContainSingle().Which.Quantidade.Should().Be(3m);
+    }
+
+    [SkippableFact]
+    public async Task DoisAjustesNoMesmoLote_ValeOUltimo()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(4));
+
+        await Escopo(provider, s.EmpresaId, async sp =>
+        {
+            foreach (var quantidade in new[] { 3, 2 })
+            {
+                var ts = ++_relogioDoAparelho;
+                var pedido = new OrderDto(PedidoNoAparelho, null, new ClientSnapshotDto("Ana", null), Lasanhas(quantidade),
+                    null, quantidade * 30m, "pronto", ts, ts);
+                await sp.GetRequiredService<SyncMutationDispatcher>().ApplyMutationAsync(
+                    new MutationDto($"m-{ts}", "dev-a", "order.upsert", JsonSerializer.SerializeToElement(pedido, Json), ts), "dev-a", "Thati", s.EmpresaId, null);
+            }
+            await sp.GetRequiredService<EasyStockDbContext>().SaveChangesAsync();
+            await sp.GetRequiredService<OrderLinker>().ExecuteAsync([PedidoNoAparelho], s.EmpresaId);
+        });
+
+        var noErp = await PedidoComTudo(s);
+        using (new AssertionScope())
+        {
+            noErp.Total.Valor.Should().Be(60m);
+            noErp.Itens.Should().ContainSingle().Which.Quantidade.Should().Be(2m);
+            (await Saldo(s)).Should().Be(8m);
+        }
+    }
+
+    [SkippableFact]
+    public async Task CobrancaPendente_AcompanhaONovoTotal()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(3));
+        var pedidoId = await PedidoDoErp(s);
+        await using (var seed = fixture.CreateDbContext())
+        {
+            seed.SetMobileTenantContext(s.EmpresaId);
+            seed.Set<CobrancaPedido>().Add(CobrancaPedido.CriarNaEntrega(s.EmpresaId, pedidoId, 90m, DateTime.UtcNow));
+            await seed.SaveChangesAsync();
+        }
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        var cobranca = await db.Set<CobrancaPedido>().SingleAsync(c => c.PedidoId == pedidoId);
+        cobranca.Status.Should().Be(StatusCobrancaPedido.Pendente);
+        cobranca.Valor.Should().Be(60m);
+    }
+}

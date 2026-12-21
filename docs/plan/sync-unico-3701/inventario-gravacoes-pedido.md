@@ -98,7 +98,8 @@ Entradas: `AtendimentoEntregasController.cs` 132 a 155 e o job de corridas.
 ### Mobile (2 tipos)
 
 Entradas: `Mobile/Controllers/MobileOrdersController.cs:113` (chama `CriarPedidoUseCase`), `SyncController.cs` →
-`SyncMutationDispatcher.cs` (lê `Pedido`, só escreve em `mobile_orders` e chama `OrderLinker`).
+`SyncMutationDispatcher.cs` (lê `Pedido`, só escreve em `mobile_orders` e chama `OrderLinker`); desde a #3930 o ajuste de
+quantidade do aparelho grava itens, total e cobrança pendente por `OrderLinker.LevarAjusteAoPedidoAsync`, no mesmo `SaveChanges`).
 
 | Tipo | Arquivo:linha | Grava | Por onde |
 |---|---|---|---|

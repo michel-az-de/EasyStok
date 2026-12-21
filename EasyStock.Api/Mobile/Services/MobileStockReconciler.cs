@@ -48,7 +48,7 @@ public class MobileStockReconciler(
     /// ela já baixou deste produto não sai de novo; sai só a diferença.
     /// </param>
     public async Task<bool> BaixarVendaAsync(
-        Product produtoDoAparelho, int quantidade, string pedidoId, Guid? lojaDoPedido, string descricao,
+        Product produtoDoAparelho, decimal quantidade, string pedidoId, Guid? lojaDoPedido, string descricao,
         Guid? pedidoDoErp = null, CancellationToken ct = default)
     {
         try
@@ -58,7 +58,7 @@ public class MobileStockReconciler(
                     .AnyAsync(p => p.Id == alvo.ProdutoId && p.EmpresaId == alvo.EmpresaId, ct)) return false;
             if ((await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, pedidoId, null, ct)).Count > 0) return false;
 
-            var aBaixar = (decimal)quantidade;
+            var aBaixar = quantidade;
             if (pedidoDoErp is { } doErp)
                 aBaixar -= (await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, null, doErp, ct)).Sum(s => s.Quantidade.Value);
             if (aBaixar <= 0m) return false;
@@ -128,32 +128,61 @@ public class MobileStockReconciler(
     {
         try
         {
-            var saidas = await SaidasAbertasAsync(empresaId, null, pedidoId, pedidoDoErp, ct);
-            if (saidas.Count == 0) return false;
-
-            var idsDosLotes = saidas.Select(s => s.ItemEstoqueId).Distinct().ToList();
-            var lotes = await db.Set<ItemEstoque>().IgnoreQueryFilters()
-                .Where(i => i.EmpresaId == empresaId && idsDosLotes.Contains(i.Id))
-                .ToDictionaryAsync(i => i.Id, ct);
-            var usuarioSistema = await systemUserResolver.GetOrCreateAsync(empresaId, ct);
-
-            var agora = DateTime.UtcNow;
-            foreach (var saida in saidas)
-            {
-                // A parte que ficou a descoberto nunca saiu do lote: e abatida antes de voltar ao saldo.
-                lotes.TryGetValue(saida.ItemEstoqueId, out var lote);
-                Registrar(
-                    DevolucaoDeSaida.Aplicar(saida, lote, agora, descricao,
-                        PedidoEstoqueIntegrationService.MotivoDoEstornoPorCancelamento),
-                    usuarioSistema, $"mobile_order={pedidoId}", agora);
-            }
-            return true;
+            return await DevolverSaidasAsync(empresaId, pedidoId, descricao,
+                await SaidasAbertasAsync(empresaId, null, pedidoId, pedidoDoErp, ct), ct);
         }
         catch (Exception ex)
         {
             log.LogError(ex, "Falha ao devolver ao ERP a venda do pedido {PedidoId}. O sync segue.", pedidoId);
             return false;
         }
+    }
+
+    /// <summary>
+    /// #3930: a quantidade mudou no aparelho depois da baixa. Devolve o que o pedido baixou deste produto e baixa de novo
+    /// com a diferença, inclusive a parte do item que o console acrescentou. Sem saída aberta, nada: a baixa ainda vem.
+    /// </summary>
+    public async Task AjustarVendaAsync(
+        Product produtoDoAparelho, int diferenca, string pedidoId, Guid? lojaDoPedido, Guid? pedidoDoErp, CancellationToken ct = default)
+    {
+        try
+        {
+            if (Alvo(produtoDoAparelho) is not { } alvo || diferenca == 0) return;
+            var saidas = await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, pedidoId, pedidoDoErp, ct);
+            if (saidas.Count == 0) return;
+            var descricao = $"Ajuste de quantidade no aparelho, pedido {pedidoId}";
+            var quantidade = saidas.Sum(s => s.Quantidade.Value) + diferenca;
+            await DevolverSaidasAsync(alvo.EmpresaId, pedidoId, descricao, saidas, ct);
+            await BaixarVendaAsync(produtoDoAparelho, quantidade, pedidoId, lojaDoPedido, descricao, pedidoDoErp, ct);
+        }
+        catch (Exception ex)
+        {
+            log.LogError(ex, "Falha ao ajustar no ERP a venda do pedido {PedidoId}. O sync segue.", pedidoId);
+        }
+    }
+
+    private async Task<bool> DevolverSaidasAsync(
+        Guid empresaId, string pedidoId, string descricao, List<MovimentacaoEstoque> saidas, CancellationToken ct)
+    {
+        if (saidas.Count == 0) return false;
+
+        var idsDosLotes = saidas.Select(s => s.ItemEstoqueId).Distinct().ToList();
+        var lotes = await db.Set<ItemEstoque>().IgnoreQueryFilters()
+            .Where(i => i.EmpresaId == empresaId && idsDosLotes.Contains(i.Id))
+            .ToDictionaryAsync(i => i.Id, ct);
+        var usuarioSistema = await systemUserResolver.GetOrCreateAsync(empresaId, ct);
+
+        var agora = DateTime.UtcNow;
+        foreach (var saida in saidas)
+        {
+            // A parte que ficou a descoberto nunca saiu do lote: e abatida antes de voltar ao saldo.
+            lotes.TryGetValue(saida.ItemEstoqueId, out var lote);
+            Registrar(
+                DevolucaoDeSaida.Aplicar(saida, lote, agora, descricao,
+                    PedidoEstoqueIntegrationService.MotivoDoEstornoPorCancelamento),
+                usuarioSistema, $"mobile_order={pedidoId}", agora);
+        }
+        return true;
     }
 
     /// <summary>
