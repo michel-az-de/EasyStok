@@ -687,9 +687,18 @@ public class SyncMutationDispatcher(
         return s[..fim];
     }
 
+    // #3907: dinheiro não se corta como texto. O que não cabe em numeric(10,2) é recusado aqui, antes de tocar o
+    // DbContext: no SaveChanges falharia com 22003 e derrubaria o lote inteiro, que o aparelho reenvia para sempre.
+    private const decimal TetoDoValor = 99_999_999.99m;
+
+    private static T ComValoresQueCabem<T>(T dto, params decimal?[] valores) =>
+        valores.Any(v => Math.Abs(v ?? 0) > TetoDoValor)
+            ? throw new ArgumentException("Valor acima do limite de R$ 99.999.999,99. Confira e lance de novo.")
+            : dto;
+
     // #1509: corta os textos livres no tamanho da coluna (mobile_* VARCHAR, ver entidades em
     // Domain/Entities/Mobile). Um texto longo rejeitado pelo banco derrubava o lote inteiro.
-    private static ProductDto CaberNasColunas(ProductDto d) => d with
+    private static ProductDto CaberNasColunas(ProductDto d) => ComValoresQueCabem(d, d.Price, d.Cost) with
     {
         Name = Cortar(d.Name, 120)!, Emoji = Cortar(d.Emoji, 16), Category = Cortar(d.Category, 16)!,
         Unit = Cortar(d.Unit, 32), Sku = Cortar(d.Sku, 32)
@@ -701,7 +710,7 @@ public class SyncMutationDispatcher(
         Phone = Cortar(Telefone.TryFrom(d.Phone)?.Value ?? d.Phone, 32), Document = Cortar(d.Document, 32)
     };
 
-    private static OrderDto CaberNasColunas(OrderDto d) => d with
+    private static OrderDto CaberNasColunas(OrderDto d) => ComValoresQueCabem(d, [d.Total, .. d.Items?.Select(i => (decimal?)i.UnitPrice) ?? []]) with
     {
         ClientSnapshot = d.ClientSnapshot is { } cs
             ? cs with { Name = Cortar(cs.Name, 120)!, Ref = Cortar(cs.Ref, 255) }
@@ -716,7 +725,7 @@ public class SyncMutationDispatcher(
         Items = d.Items?.Select(i => i with { Name = Cortar(i.Name, 120)!, Emoji = Cortar(i.Emoji, 16), Unit = Cortar(i.Unit, 32) }).ToList()!
     };
 
-    private static CashEntryDto CaberNasColunas(CashEntryDto d) => d with
+    private static CashEntryDto CaberNasColunas(CashEntryDto d) => ComValoresQueCabem(d, d.Amount) with
     {
         Description = Cortar(d.Description, 255)!
     };

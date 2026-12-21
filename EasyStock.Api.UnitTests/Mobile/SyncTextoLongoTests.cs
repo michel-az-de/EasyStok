@@ -171,5 +171,36 @@ public sealed class SyncTextoLongoTests : IDisposable
         char.IsHighSurrogate(d[^1]).Should().BeFalse("meio emoji vira texto invalido");
     }
 
+    // #3907: valor em dinheiro que não cabe em numeric(10,2) é recusado, e nada dele fica para o SaveChanges do lote.
+    [Theory]
+    [InlineData("product.upsert", "price", 100_000_000)]
+    [InlineData("product.upsert", "cost", 100_000_000)]
+    [InlineData("order.upsert", "total", 100_000_000)]
+    [InlineData("order.upsert", "unitPrice", 100_000_000)]
+    [InlineData("cashEntry.upsert", "amount", 100_000_000)]
+    [InlineData("cashEntry.upsert", "amount", -100_000_000)]
+    public async Task ValorQueNaoCabeNaColuna_ERecusadoSemNadaAGravar(string tipo, string campo, int valor)
+    {
+        decimal Valor(string nome) => nome == campo ? valor : 10m;
+        // Campos dos três tipos no mesmo payload: cada DTO lê só os seus.
+        var payload = new JsonObject
+        {
+            ["id"] = "x-1", ["name"] = "Talharim", ["category"] = "massa", ["stock"] = 0,
+            ["price"] = Valor("price"), ["cost"] = Valor("cost"),
+            ["clientSnapshot"] = new JsonObject { ["name"] = "Thatiane" },
+            ["items"] = new JsonArray(new JsonObject
+            {
+                ["productId"] = "p-1", ["name"] = "Talharim", ["qty"] = 1, ["unitPrice"] = Valor("unitPrice")
+            }),
+            ["total"] = Valor("total"), ["status"] = "aguardando", ["createdAt"] = 0, ["updatedAt"] = 0,
+            ["type"] = "expense", ["description"] = "Gelo", ["amount"] = Valor("amount")
+        };
+
+        var aplicar = () => AplicarAsync(tipo, payload);
+
+        await aplicar.Should().ThrowAsync<ArgumentException>().WithMessage("*R$ 99.999.999,99*");
+        _db.ChangeTracker.HasChanges().Should().BeFalse();
+    }
+
     public void Dispose() => _db.Dispose();
 }
