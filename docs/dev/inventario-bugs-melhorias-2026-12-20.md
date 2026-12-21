@@ -14,11 +14,11 @@ Status: *aberto* (sem dono), *issue* (registrado, sem código), *em correção* 
 
 ## Diagnóstico
 
-Nenhum P0 em 55 achados brutos. Depois da verificação ficam 1 P1, 4 P2 e 48 P3, e 2 caíram. O sistema está em melhor estado do que em 13/12: a força-tarefa da #3753 fechou os defeitos de fluxo, e o que sobra é sobretudo dívida de desempenho e de manutenção. Cinco leituras resumem o resultado.
+Nenhum P0 em 55 achados brutos. Depois da verificação ficam 0 P1, 4 P2 e 48 P3, e 3 caíram. O sistema está em melhor estado do que em 13/12: a força-tarefa da #3753 fechou os defeitos de fluxo, e o que sobra é sobretudo dívida de desempenho e de manutenção. Cinco leituras resumem o resultado.
 
-1. **A correção de 14/12 abriu um defeito novo no estoque.** A trava de saída da #3755 olha todos os lotes do produto, de qualquer loja e variação, inclusive os zerados. Um lote descartado antigo passa a barrar para sempre a venda com descoberto daquele produto (`reg-aparelho-1`, P1 confirmado). É o único achado que para uma venda.
-2. **A quantidade fracionada ficou pela metade.** Entradas, saídas e reposição aceitam decimal, mas o dashboard, o analytics de estoque e a sugestão de reposição ainda convertem para inteiro linha a linha, então quantidade e valor do mesmo cartão divergem (`reg-atendimento-1`, P2 confirmado).
-3. **A saúde das notificações não diz o que tem.** Em produção o `/health/notificacoes` responde degradado e a descrição sai nula, porque o detalhe só é escrito em desenvolvimento (`operacao-1`, P2 confirmado, medido).
+1. **O único P1 caiu na hora de corrigir.** A trava de saída da #3755 parecia barrar venda com descoberto (`reg-aparelho-1`). A conferência da PR #3910 mostrou que nenhum fluxo do repositório chega a ela e que a correção proposta faria a linha sumir da venda em silêncio. A PR foi fechada sem merge, e a regra certa está na #3915 (P3).
+2. **A quantidade fracionada ficou pela metade.** Entradas, saídas e reposição aceitam decimal, mas o dashboard, o analytics de estoque e a sugestão de reposição ainda convertem para inteiro linha a linha, então quantidade e valor do mesmo cartão divergem (`reg-atendimento-1`, P2 confirmado). Corrigido na #3912; faltam três pontos menores na #3913.
+3. **A saúde das notificações não diz o que tem.** Em produção o `/health/notificacoes` responde degradado e a descrição sai nula, porque o detalhe só é escrito em desenvolvimento (`operacao-1`, P2 confirmado, medido). Corrigido na #3911, sem expor texto de exceção.
 4. **O PWA e o aparelho concentram o risco que resta.** São 13 achados: a fila nunca aciona o limite de tentativas (`pwa-aparelho-3`, P2 confirmado), cada salvamento regrava e compara o estado inteiro, e a troca de service worker recarrega a tela em edição. O `app-nucleo.js` tem 15 mil linhas. Esta área está com outra frente e não foi corrigida aqui.
 5. **O desempenho ainda não dói, e vai doer com volume.** O pull do aparelho faz 4 consultas por pedido e traz todos os pedidos sem filtro de tempo; o dashboard agrupa em memória; o console inteiro sai num único pacote e soma devoluções com 1+N requisições. Com o volume de uma loja, a verificação rebaixou todos a P3. Há índices duplicados medidos em produção em 4 tabelas.
 
@@ -26,11 +26,12 @@ Manutenção: três classes passam de mil linhas ou têm métodos de mais de 150
 
 Ordem de ataque sugerida:
 
-1. `reg-aparelho-1`: restringir a trava ao escopo da saída (mesma loja, mesma variação, lote com saldo).
-2. `reg-atendimento-1`: quantidade decimal nas três consultas de analytics e na reposição.
-3. `operacao-1`: descrição do check de notificações em produção e decisão do canal de e-mail.
+1. Conferir em produção o que saiu deste inventário (`reg-atendimento-1` e `operacao-1`).
+2. Quantidade fracionada nos três pontos que faltam: item parado, projeção de ruptura e faixa de vencimento (#3913).
+3. Decisão do canal de e-mail das notificações: configurar ou desligar.
 4. Fila do PWA (`pwa-aparelho-3`, `-5`, `-6`) junto com a frente do aparelho.
-5. Dívida: relógio injetado no domínio, `Dinheiro.Arredondar` como regra única e carregamento sob demanda no console.
+5. Saída de produto sem lote com descoberto (#3915).
+6. Dívida: relógio injetado no domínio, `Dinheiro.Arredondar` como regra única e carregamento sob demanda no console.
 
 Limite desta leitura: só os 18 P2 passaram por verificação independente. Os 37 P3 de origem ficaram com a leitura do revisor; trate cada um como hipótese com endereço.
 
@@ -38,20 +39,20 @@ Limite desta leitura: só os 18 P2 passaram por verificação independente. Os 3
 
 | Tipo | P0 | P1 | P2 | P3 | Total |
 |---|---:|---:|---:|---:|---:|
-| Bug | 0 | 1 | 3 | 11 | 15 |
+| Bug | 0 | 0 | 3 | 11 | 14 |
 | Desempenho | 0 | 0 | 0 | 16 | 16 |
 | Manutenção | 0 | 0 | 0 | 13 | 13 |
 | Teste | 0 | 0 | 0 | 2 | 2 |
 | Segurança | 0 | 0 | 0 | 1 | 1 |
 | Operação | 0 | 0 | 1 | 5 | 6 |
-| **Total** | **0** | **1** | **4** | **48** | **53** |
+| **Total** | **0** | **0** | **4** | **48** | **52** |
 
-Achados brutos: 55. Refutados na verificação: 2. No inventário: 53. Verificação: 37 não verificado, 15 confirmado por verificador, 2 refutado, 1 plausível. Status: 48 aberto, 3 em correção, 2 issue, 2 refutado.
+Achados brutos: 55. Refutados na verificação: 3. No inventário: 52. Verificação: 37 não verificado, 14 confirmado por verificador, 3 refutado, 1 plausível. Status: 48 aberto, 3 refutado, 2 issue, 2 corrigido.
 
 | Área | P0 | P1 | P2 | P3 | Total | Refutados |
 |---|---:|---:|---:|---:|---:|---:|
 | Regressão: caixa, financeiro, cobrança e relatórios | 0 | 0 | 0 | 3 | 3 | 1 |
-| Regressão: aparelho, estoque e entregas | 0 | 1 | 1 | 1 | 3 | 0 |
+| Regressão: aparelho, estoque e entregas | 0 | 0 | 1 | 1 | 2 | 1 |
 | Regressão: atendimento, acesso, site e console | 0 | 0 | 1 | 3 | 4 | 1 |
 | Desempenho do backend | 0 | 0 | 0 | 7 | 7 | 0 |
 | Console React | 0 | 0 | 0 | 9 | 9 | 0 |
@@ -65,11 +66,10 @@ Uma linha por achado, do mais grave ao menos grave. O detalhe de cada um (cenár
 
 | ID | G | Tipo | Tier | Onde | O que acontece | Verificação | Status | Issue | PR |
 |---|---|---|---|---|---|---|---|---|---|
-| `reg-aparelho-1` | P1 | Bug | baixo | `EasyStock.Application/UseCases/RegistrarSaidaEstoque/RegistrarSaidaEstoqueUseCase.cs:270` | Trava nova de saída (#3755) barra venda com descoberto por lote Bloqueado/Descartado de outra variação, de outra loja ou já zerado | confirmado por verificador | em correção | #3904 |  |
 | `reg-aparelho-2` | P2 | Bug | baixo | `EasyStock.Api/Mobile/Services/SyncMutationDispatcher.cs:461 (efeito no teste de conflito da linha 373)` | Reenvio com data velha marca o pedido como 'console' e faz o próximo envio do mesmo aparelho cair em conflito falso | plausível | issue | #3908 |  |
-| `reg-atendimento-1` | P2 | Bug | baixo | `EasyStock.Infra.Postgre/Repositories/DashboardAnalyticsQueries.cs:71 e :213` | Quantidade fracionada corrigida só no Web: Analytics e Reposição seguem em int e arredondam o estoque | confirmado por verificador | em correção | #3905 |  |
+| `reg-atendimento-1` | P2 | Bug | baixo | `EasyStock.Infra.Postgre/Repositories/DashboardAnalyticsQueries.cs:71 e :213` | Quantidade fracionada corrigida só no Web: Analytics e Reposição seguem em int e arredondam o estoque | confirmado por verificador | corrigido | #3905 | #3912 |
 | `pwa-aparelho-3` | P2 | Bug | baixo | `EasyStock.Api/wwwroot/pwa/queue-store.js:33,264-284` | Dead-letter por tentativas (incrementAttempts, MAX_ATTEMPTS=50) nunca e acionado | confirmado por verificador | issue | #3907 |  |
-| `operacao-1` | P2 | Operação | baixo | `EasyStock.Api/Hosting/HealthCheckResponseWriter.cs:29` | /health/notificacoes esta 503 Degraded em producao e a resposta nao diz por que | confirmado por verificador | em correção | #3906 |  |
+| `operacao-1` | P2 | Operação | baixo | `EasyStock.Api/Hosting/HealthCheckResponseWriter.cs:29` | /health/notificacoes esta 503 Degraded em producao e a resposta nao diz por que | confirmado por verificador | corrigido | #3906 | #3911 |
 | `reg-dinheiro-2` | P3 | Bug | baixo | `EasyStock.Application/UseCases/Caixa/CaixaSaldoCalculator.cs:102` | Movimento de caixa mobile com forma ifood ainda soma no saldo esperado e na lista | não verificado (hipótese) | aberto |  |  |
 | `reg-dinheiro-3` | P3 | Manutenção | alto | `EasyStock.Infra.Postgre/Data/Configurations/PedidoConfiguration.cs:227-230` | Indice unico (PedidoId, Referencia) recusa pagamento manual repetido e nao normaliza a referencia | não verificado (hipótese) | aberto |  |  |
 | `reg-dinheiro-4` | P3 | Manutenção | baixo | `EasyStock.Infra.Postgre/Repositories/DashboardAnalyticsQueries.cs:117-134` | Dashboard resumo mede receita e unidades vendidas em janelas e filtros de loja diferentes | não verificado (lido no código) | aberto | 3830 |  |
@@ -152,18 +152,6 @@ Uma linha por achado, do mais grave ao menos grave. O detalhe de cada um (cenár
 
 ### Regressão: aparelho, estoque e entregas
 
-#### reg-aparelho-1 · P1 · Trava nova de saída (#3755) barra venda com descoberto por lote Bloqueado/Descartado de outra variação, de outra loja ou já zerado
-
-- **Tipo:** Bug. **Tier:** baixo. **Esforço:** até 1 hora. **Status:** em correção. **Issue:** #3904.
-- **Onde:** `EasyStock.Application/UseCases/RegistrarSaidaEstoque/RegistrarSaidaEstoqueUseCase.cs:270`
-- **Cenário:** A atendente vende um produto com PermitirDescoberto ligado, num produto que a loja produz sob demanda e que tem zero lotes utilizáveis na loja e variação pedidas. Esse mesmo produto tem um lote antigo Descartado (vencido jogado fora, saldo 0), ou um lote Bloqueado de outra variação ou de outra loja. O novo guarda consulta o produto inteiro e lança EstoqueInsuficienteException. A venda que antes virava descoberto auditável passa a falhar para sempre nesse produto.
-- **Evidência:** Os lotes vêm filtrados por variação e loja: `GetLotesDisponiveisParaSaidaAsync(command.EmpresaId, comandoItem.ProdutoId, comandoItem.ProdutoVariacaoId, fefo, permitirVencido, command.LojaId)` (linha 221). O guarda usa `itemEstoqueRepository.GetByProdutoAsync(command.EmpresaId, comandoItem.ProdutoId).Any(l => l.Status is Bloqueado or Descartado)` (270-272). `GetByProdutoAsync` (ItemEstoqueRepository.cs:241) filtra só por empresa e produto. Não há filtro de loja, de variação nem de saldo > 0, e o `throw` ocorre mesmo com PermitirDescoberto. O teste do commit cobre só o caso feliz (produto só com lote bloqueado), sem variação, loja ou lote zerado.
-- **Correção sugerida:** Restringir o guarda ao mesmo escopo da consulta de lotes (mesma loja e variação). Exigir `QuantidadeAtual > 0` no lote Bloqueado, ou checar só o Bloqueado. Melhor ainda: fazer o repositório devolver também a contagem de lotes indisponíveis no mesmo escopo. Acrescentar testes para variação diferente, loja diferente e lote Descartado zerado.
-- **Verificação:** confirmado por verificador. RegistrarSaidaEstoqueUseCase.cs:270-273: com lotes.Length==0 o guarda chama itemEstoqueRepository.GetByProdutoAsync(EmpresaId, ProdutoId).Any(l => l.Status is Bloqueado or Descartado) e lanca EstoqueInsuficienteException antes do teste de PermitirDescoberto (linha 278). ItemEstoqueRepository.cs:241-247 GetByProdutoAsync filtra so EmpresaId e ProdutoId (sem loja, variacao ou saldo). Ja a lista de saida (ItemEstoqueRepository.cs:305 e seguintes, SQL) exige QuantidadeAtual > 0, Status NOT IN ('Bloqueado','Descartado'), a mesma variacao (ou IS NULL) e LojaId = loja ou NULL. Um lote Descartado (mesmo zerado) de outra loja ou variacao barra para sempre a venda com descoberto daquele produto.
-- **Correção mínima (verificador):** No guarda, aplicar o mesmo escopo da consulta de saida: mesma ProdutoVariacaoId (ou nula), mesma loja (ou LojaId nulo) e so lote Bloqueado/Descartado com QuantidadeAtual > 0. Pode ser filtro em memoria sobre o retorno de GetByProdutoAsync, so em RegistrarSaidaEstoqueUseCase.cs.
-- **Teste que prova:** EasyStock.Application.Tests (ou Infra.Postgre.IntegrationTests): RegistrarSaida_com_descoberto_nao_falha_por_lote_descartado_zerado_de_outra_variacao_ou_loja. Produto sem lote utilizavel na loja/variacao, com um lote Descartado saldo 0 de outra variacao e outro Bloqueado de outra loja; PermitirDescoberto=true; hoje lanca EstoqueInsuficienteException, com a correcao registra descoberto. Manter o teste do #3755 (so lote bloqueado com saldo no mesmo escopo) lancando.
-- **Risco da correção:** Baixo. Se o filtro de loja/variacao divergir da regra EstoqueDaLoja.Pertence, o #3755 volta a deixar passar lote bloqueado no escopo certo; cobrir os dois lados no teste.
-
 #### reg-aparelho-2 · P2 · Reenvio com data velha marca o pedido como 'console' e faz o próximo envio do mesmo aparelho cair em conflito falso
 
 - **Tipo:** Bug. **Tier:** baixo. **Esforço:** meio dia. **Status:** issue. **Issue:** #3908.
@@ -189,7 +177,7 @@ Uma linha por achado, do mais grave ao menos grave. O detalhe de cada um (cenár
 
 #### reg-atendimento-1 · P2 · Quantidade fracionada corrigida só no Web: Analytics e Reposição seguem em int e arredondam o estoque
 
-- **Tipo:** Bug. **Tier:** baixo. **Esforço:** meio dia. **Status:** em correção. **Issue:** #3905.
+- **Tipo:** Bug. **Tier:** baixo. **Esforço:** meio dia. **Status:** corrigido. **Issue:** #3905. **PR:** #3912.
 - **Onde:** `EasyStock.Infra.Postgre/Repositories/DashboardAnalyticsQueries.cs:71 e :213; EasyStock.Infra.Postgre/Repositories/EstoqueAnalyticsQueries.cs:76; EasyStock.Application/UseCases/Analytics/Reposicao/ReposicaoMapper.cs:20; EasyStock.Web/Models/Api/ReposicaoSugerida.cs:9; EasyStock.Web/Models/Api/ValidadeAlerta.cs:9; EasyStock.Web/Views/Inteligencia/Index.cshtml:132`
 - **Cenário:** A dona tem lotes vendidos por peso (ex.: 0,4 kg e 0,4 kg do mesmo produto). Em #3847 o histórico de Entradas, Saídas e os CSVs passaram a mostrar 2,5 em vez de 2, mas o painel, a reposição, os alertas de validade e a tela de Inteligência calculam por linha com (int)QuantidadeAtual. Cada lote de 0,4 vira 0 (ou 0 ou 1 pela conversão do SQL, que arredonda) e g.Sum(i => (int)i.QuantidadeAtual) soma o resultado já arredondado. O estoque total aparece menor ou zerado e a reposição sugere comprar o que existe.
 - **Evidência:** DashboardAnalyticsQueries.cs:71 `Quantidade = g.Sum(i => (int)i.QuantidadeAtual)`; ReposicaoMapper.cs:20 `QuantidadeAtual: (int)item.QuantidadeVigente`; Web ReposicaoSugerida.cs:9 `public int QuantidadeAtual`; IAnalyticsRepository.cs:55 records com `int QuantidadeAtual`. A própria #3847 mudou só Movimentacao.Qty e QuantidadeDto para decimal. Ainda são int: MovimentacoesViewModel.cs:21, DashboardViewModel.cs:79, EntradaFormViewModel.cs:18, SaidaFormViewModel.cs:20.
@@ -625,7 +613,7 @@ Uma linha por achado, do mais grave ao menos grave. O detalhe de cada um (cenár
 
 #### operacao-1 · P2 · /health/notificacoes esta 503 Degraded em producao e a resposta nao diz por que
 
-- **Tipo:** Operação. **Tier:** baixo. **Esforço:** até 1 hora. **Status:** em correção. **Issue:** #3906.
+- **Tipo:** Operação. **Tier:** baixo. **Esforço:** até 1 hora. **Status:** corrigido. **Issue:** #3906. **PR:** #3911.
 - **Onde:** `EasyStock.Api/Hosting/HealthCheckResponseWriter.cs:29; scripts/deploy/producao/compose.yaml:101-105; EasyStock.Infra.Notifications/Hosting/NotificacoesBacklogHealthCheck.cs:88-89`
 - **Cenário:** O vigia externo (UptimeRobot) so olha o status HTTP e ve 503 permanente em /health/notificacoes. Quem abre a URL recebe description null, porque o escritor so preenche a descricao quando 'detalhar' e verdadeiro, entao nao da para saber se e backlog, falha por hora, Indeterminado ou Simulado. O worker em producao loga que o SMTP nao esta configurado e que usa o console (nenhum e-mail sai), e o compose entrega Smtp__Host vazio por padrao. O check marca Degraded para Simulado em Production, entao e a causa mais provavel. O alarme fica ligado e ninguem consegue agir sobre ele.
 - **Evidência:** Medido em 20/12: /health/notificacoes status 503, check NotificacoesBacklog Degraded, description null; /health, /health/disco e /health/dispatcher 200. Log do worker: 'E-mail: SMTP nao configurado (Smtp:Host ausente): usando o console, nenhum e-mail sera enviado'. HealthCheckResponseWriter.cs:29 'description = detalhar ? e.Value.Description : null'. compose.yaml:101 'Smtp__Host: "${EZ_SMTP_HOST:-}"'. NotificacoesBacklogHealthCheck.cs:88 'if (producao && medida.SimuladoNaUltimaHora > 0)'. A causa exata e hipotese: nao li os dados do check.
@@ -667,6 +655,7 @@ Uma linha por achado, do mais grave ao menos grave. O detalhe de cada um (cenár
 | ID | O que dizia | Por que caiu |
 |---|---|---|
 | `reg-dinheiro-1` | Conta a receber do pedido nao acompanha item adicionado ou removido depois de gerada | A conta so nasce quando o status novo bate com config.StatusPedidoQueGeraContaReceber (AtualizarStatusPedidoUseCase.cs:218-225), cujo valor padrao e 'entregue' (ConfiguracaoLoja.cs:33 e :114). Entregue e status final (PedidoStateMachine.cs:92-93 Finais = {Entregue, Cancelado}), e os dois casos de uso barram pedido finalizado: AdicionarItemPedidoUseCase.cs:58-60 e RemoverItemPedidoUseCase.cs:54-55… |
+| `reg-aparelho-1` | Trava nova de saída (#3755) barra venda com descoberto por lote Bloqueado/Descartado de outra variação, de outra loja ou já zerado | Refutado na conferência da PR #3910 (fechada sem merge). A trava existe como descrita, mas não barra nenhum fluxo do repositório: a tela /estoque/saida manda o lote explícito, que pula a trava, e BaixaDeInsumosDaProducao confere os lotes antes. Sem lote no escopo não há onde registrar o descoberto, então restringir a trava faria a linha sumir da venda em silêncio. A regra certa está na #3915. |
 | `reg-atendimento-2` | Migração RemoverAtendimentoAutomatico faz UPDATE em tabela multi-tenant sem fixar o bypass de RLS nem lock_timeout | As duas formas de migrar em producao ligam o bypass de RLS na conexao: Program.cs:166-171 ('using var _ = migrateDb.UseRowLevelSecurityBypass();' antes de MigrateAsync no --migrate-only) e StartupMigrationsAndSeed.cs:101-102 e :126-128 (UseRowLevelSecurityBypass antes de MigrateAsync/IMigrator.MigrateAsync). O interceptor SetTenantOnConnectionInterceptor.cs:183 emite 'SET app.bypass_rls = true' e… |
 
 ## 5. Cobertura e limites
