@@ -49,7 +49,7 @@ public class PaineisDeEstoqueTests
         var lote = Lote();
         var validade = HorarioBrasil.Hoje().AddDays(dias).ToDateTime(TimeOnly.MinValue);
         lote.ValidadeEm = Validade.From(validade);
-        _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, 20, null).Returns((new[] { lote }, 1));
+        _itens.GetProximoVencimentoAsync(_empresaId, 30, 1, 20, null, false).Returns((new[] { lote }, 1));
 
         var (itens, total) = await new ObterProximoVencimentoUseCase(_itens, _configuracoes, _config, NullLogger<ObterProximoVencimentoUseCase>.Instance)
             .ExecuteAsync(new ObterProximoVencimentoCommand(_empresaId, Dias: 30));

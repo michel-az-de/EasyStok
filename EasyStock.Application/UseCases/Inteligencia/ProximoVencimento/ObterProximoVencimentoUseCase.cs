@@ -24,7 +24,7 @@ public class ObterProximoVencimentoUseCase(
             ?? config.DiasAlertaVencimento;
 
         var (items, totalCount) = await itemEstoqueRepository.GetProximoVencimentoAsync(
-            cmd.EmpresaId, diasEfetivos, cmd.Page, cmd.PageSize, cmd.LojaId).ConfigureAwait(false);
+            cmd.EmpresaId, diasEfetivos, cmd.Page, cmd.PageSize, cmd.LojaId, incluirVencidos: false).ConfigureAwait(false);
 
         stopwatch.Stop();
 

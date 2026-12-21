@@ -89,7 +89,7 @@ public class ConfiguracaoLojaDeOutraEmpresaTests
 
         await useCase.ExecuteAsync(new ObterProximoVencimentoCommand(_empresaId, _lojaAlheia));
 
-        await _itens.Received(1).GetProximoVencimentoAsync(_empresaId, DiasValidadePadrao, 1, 20, _lojaAlheia);
+        await _itens.Received(1).GetProximoVencimentoAsync(_empresaId, DiasValidadePadrao, 1, 20, _lojaAlheia, false);
     }
 
     [Fact]

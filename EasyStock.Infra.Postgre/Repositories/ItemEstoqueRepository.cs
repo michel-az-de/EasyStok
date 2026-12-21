@@ -65,13 +65,19 @@ namespace EasyStock.Infra.Postgre.Repositories
                 .ToListAsync();
         }
 
-        public async Task<(IEnumerable<ItemEstoque> Items, int TotalCount)> GetProximoVencimentoAsync(Guid empresaId, int dias, int page = 1, int pageSize = 20, Guid? lojaId = null)
+        public async Task<(IEnumerable<ItemEstoque> Items, int TotalCount)> GetProximoVencimentoAsync(Guid empresaId, int dias, int page = 1, int pageSize = 20, Guid? lojaId = null, bool incluirVencidos = true)
         {
             var cutoff = DateTime.UtcNow.AddDays(dias);
             var query = dbContext.ItensEstoque
                 .AsNoTracking()
                 .Where(i => i.EmpresaId == empresaId && (decimal)i.QuantidadeAtual > 0
                     && i.ValidadeEm != null && (DateTime?)i.ValidadeEm <= cutoff);
+
+            if (!incluirVencidos)
+            {
+                var hoje = HorarioBrasil.HojeInstanteUtc();
+                query = query.Where(i => (DateTime?)i.ValidadeEm >= hoje);
+            }
 
             if (lojaId.HasValue)
                 query = query.Where(EstoqueDaLoja.Pertence(lojaId));
@@ -502,7 +508,7 @@ namespace EasyStock.Infra.Postgre.Repositories
             var query = dbContext.ItensEstoque
                 .AsNoTracking()
                 .Where(i => i.EmpresaId == empresaId && (decimal)i.QuantidadeAtual > 0
-                    && (i.UltimaMovimentacaoEm == null || i.UltimaMovimentacaoEm < cutoff));
+                    && (i.UltimaMovimentacaoEm ?? i.EntradaEm) < cutoff);
             return await PaginaPorChaveAsync(query, lojaId, depoisDoId, limite, ct);
         }
 

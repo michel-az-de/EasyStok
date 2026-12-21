@@ -97,7 +97,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
     public async Task<(IReadOnlyList<ItemParadoDetalhe> Items, int TotalCount)> GetItensParadosDetalhadosAsync(
         Guid empresaId, int diasSemMovimento = 90, int page = 1, int pageSize = 20, Guid? lojaId = null)
     {
-        var cacheKey = $"analytics:parados:{empresaId}:{diasSemMovimento}:{page}:{pageSize}:{lojaId}";
+        var cacheKey = $"analytics:parados:v2:{empresaId}:{diasSemMovimento}:{page}:{pageSize}:{lojaId}";
         var cached = await GetCachedAsync<(List<ItemParadoDetalhe>, int)>(cacheKey);
         if (cached != default) return cached;
 
@@ -108,7 +108,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
             .AsNoTracking()
             .Where(i => i.EmpresaId == empresaId &&
                 (decimal)i.QuantidadeAtual > 0 &&
-                (i.UltimaMovimentacaoEm == null || i.UltimaMovimentacaoEm < cutoff));
+                (i.UltimaMovimentacaoEm ?? i.EntradaEm) < cutoff);
         if (lojaId.HasValue)
             query = query.Where(i => i.LojaId == lojaId.Value);
 
@@ -116,7 +116,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
 
         var raw = await query
             .Join(dbContext.Produtos.AsNoTracking(), i => i.ProdutoId, p => p.Id, (i, p) => new { i, p })
-            .OrderBy(x => x.i.UltimaMovimentacaoEm ?? DateTime.MinValue)
+            .OrderBy(x => x.i.UltimaMovimentacaoEm ?? x.i.EntradaEm)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(x => new
@@ -127,6 +127,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
                 x.i.CodigoInterno,
                 Quantidade = (decimal)x.i.QuantidadeAtual,
                 x.i.UltimaMovimentacaoEm,
+                x.i.EntradaEm,
                 Custo = (decimal)x.i.CustoUnitario
             })
             .ToListAsync();
@@ -138,7 +139,7 @@ internal sealed class EstoqueAnalyticsQueries(EasyStockDbContext dbContext, IDis
             CodigoInterno: x.CodigoInterno,
             QuantidadeAtual: x.Quantidade,
             UltimaMovimentacaoEm: x.UltimaMovimentacaoEm,
-            DiasSemMovimentacao: (int)(hoje - (x.UltimaMovimentacaoEm ?? hoje.AddDays(-diasSemMovimento))).TotalDays,
+            DiasSemMovimentacao: (int)(hoje - (x.UltimaMovimentacaoEm ?? x.EntradaEm)).TotalDays,
             ValorParado: Math.Round(x.Quantidade * x.Custo, 2)))
             .ToList();
 

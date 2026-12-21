@@ -99,7 +99,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var paradosQuery = dbContext.ItensEstoque.AsNoTracking()
             .Where(i => i.EmpresaId == empresaId &&
                         (decimal)i.QuantidadeAtual > 0 &&
-                        (i.UltimaMovimentacaoEm == null || i.UltimaMovimentacaoEm < cutoffParado));
+                        (i.UltimaMovimentacaoEm ?? i.EntradaEm) < cutoffParado);
         if (lojaId.HasValue)
             paradosQuery = paradosQuery.Where(i => i.LojaId == lojaId.Value);
         var alertasParados = await paradosQuery.CountAsync();
