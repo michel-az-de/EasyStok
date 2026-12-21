@@ -444,6 +444,32 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         (await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m);
     }
 
+    // #3919: 3 x 30 no aparelho viram 2 x 30 antes da entrega. A Venda nasce com 60 e o Pedido do ERP segue com 90.
+    [SkippableTheory]
+    [InlineData(0, 60)]
+    [InlineData(20, 40)] // sinal em Pix
+    public async Task Venda_do_pedido_que_nasceu_no_aparelho_conta_o_ajustado_nele_e_nao_o_total_velho_do_pedido(decimal pagoFora, decimal naGaveta)
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var venda = NovaVenda(empresaId, 60m, forma: "dinheiro");
+        db.Vendas.Add(venda);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda, 90m);
+        pedido.Origem = Pedido.OrigemDoAparelho;
+        db.Pedidos.Add(pedido);
+        if (pagoFora > 0m) db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, pagoFora, "pix"));
+        await db.SaveChangesAsync();
+
+        (await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(naGaveta);
+        (await repo.GetVendasNoIntervaloAsync(empresaId, Ini, Fim)).Single().ValorTotal!.Valor.Should().Be(naGaveta);
+
+        venda.Cancelar(Agora);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        (await repo.GetVendasEstornadasNoIntervaloAsync(empresaId, Ini, Fim)).Sum(e => e.Valor).Should().Be(naGaveta);
+    }
+
     [SkippableTheory]
     [InlineData(72, 30)] // desconto 8: 72 - 42 do iFood; o teto era 38
     [InlineData(90, 48)] // frete 10: 90 - 42 do iFood; o teto era 38

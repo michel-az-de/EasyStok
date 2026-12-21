@@ -413,13 +413,15 @@ namespace EasyStock.Infra.Postgre.Repositories
             && !string.Equals(metodo.Trim(), formaVenda.Trim(), StringComparison.OrdinalIgnoreCase);
 
         // #3919: a Venda soma só os pratos, sem frete nem desconto. Com pedido ligado, o que o cliente paga é o total do pedido,
-        // e é dele que sai o recebido fora da Venda. Venda sem pedido vale o próprio valor.
+        // e é dele que sai o recebido fora da Venda. Venda sem pedido vale o próprio valor. O pedido que nasceu no aparelho
+        // também: lá a cliente paga o que o aparelho mostra, e o ajuste de quantidade feito nele chega à Venda, não ao Pedido.
         private static decimal ValorNoCaixa(Dinheiro? valorDaVenda, PedidoDaVenda? pedido) =>
-            pedido is null ? valorDaVenda?.Valor ?? 0m : Math.Max(0m, pedido.Total - pedido.RecebidoFora);
+            Math.Max(0m, (pedido?.Total ?? valorDaVenda?.Valor ?? 0m) - (pedido?.RecebidoFora ?? 0m));
 
         private sealed record VendaDoPedido(Guid Id, DateTime DataVenda, string? Forma);
 
-        private sealed record PedidoDaVenda(decimal Total, decimal RecebidoFora, decimal Ifood);
+        /// <param name="Total">Nulo no pedido que nasceu no aparelho: vale o da Venda.</param>
+        private sealed record PedidoDaVenda(decimal? Total, decimal RecebidoFora, decimal Ifood);
 
         // Reentrega (#3754, #3794): o pedido entregue, cancelado e entregue de novo ganha uma Venda nova V, mas Pedido.VendaId
         // segue na Venda cancelada W e e so por ele que o recebimento se liga a venda. V herda o recebido fora de W
@@ -460,9 +462,10 @@ namespace EasyStock.Infra.Postgre.Repositories
             var ids = porEfetiva.Keys.ToList();
             var totais = (await db.Pedidos.AsNoTracking()
                     .Where(p => p.EmpresaId == empresaId && p.VendaId != null && ids.Contains(p.VendaId.Value))
-                    .Select(p => new { VendaId = p.VendaId!.Value, p.Total })
+                    .Select(p => new { VendaId = p.VendaId!.Value, p.Total, p.Origem })
                     .ToListAsync())
-                .GroupBy(p => p.VendaId).ToDictionary(g => g.Key, g => g.Sum(p => p.Total.Valor));
+                .GroupBy(p => p.VendaId).ToDictionary(g => g.Key,
+                    g => g.Any(p => p.Origem == Pedido.OrigemDoAparelho) ? (decimal?)null : g.Sum(p => p.Total.Valor));
             if (totais.Count == 0) return [];
             var recebimentos = await PagamentosQueContam(empresaId, null)
                 .Where(x => x.Pedido.VendaId != null && ids.Contains(x.Pedido.VendaId.Value))
