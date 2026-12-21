@@ -70,7 +70,7 @@ public class RemoverItemPedidoUseCase(
         // remoção tira o item da coleção e um cancelamento posterior, que itera pedido.Itens,
         // nunca o veria). DevolverItemAsync é idempotente. Mesmo CommitAsync (atômico).
         if (PedidoStateMachine.DescontaEstoque(pedido.StatusEnum))
-            await estoqueIntegration.DevolverItemAsync(pedido, item);
+            await estoqueIntegration.DevolverItemRemovidoAsync(pedido, item);
 
         // Remocao rastreada: o pedido veio tracked de GetByIdWithDetailsAsync e a FK
         // PedidoItem->Pedido e required+Cascade, entao remover da colecao marca o item

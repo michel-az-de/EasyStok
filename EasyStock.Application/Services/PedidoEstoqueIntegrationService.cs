@@ -328,6 +328,59 @@ public sealed class PedidoEstoqueIntegrationService(
     }
 
     /// <summary>
+    /// #3940: o item removido no console de um pedido que nasceu no aparelho. A esteira devolve a saída dela
+    /// (<see cref="DevolverItemAsync"/>); do que o aparelho baixou (documento = pedido de lá) volta só a sobra: o que
+    /// passa do que os itens que ficam, do mesmo produto, ainda precisam além da saída da esteira deles. Assim o item
+    /// que a esteira não baixou (sem lote, saída antiga) não tira a baixa de outro. Volta primeiro a saída da porção do
+    /// item; a que cobre também outro item é devolvida e refeita com o que fica. O estorno vai sem motivo: o vínculo do
+    /// aparelho não refaz a saída quando ele reenvia a linha que o console tirou.
+    /// </summary>
+    public async Task DevolverItemRemovidoAsync(PedidoEntity pedido, PedidoItem item, CancellationToken ct = default)
+    {
+        await DevolverItemAsync(pedido, item, ct);
+        if (string.IsNullOrWhiteSpace(pedido.MobileOrderId) || item.ProdutoId is not { } produtoId || item.Quantidade <= 0) return;
+
+        var doAparelho = (await SaidasAbertasDoAparelhoAsync(pedido, ct)).Where(s => s.ProdutoId == produtoId).ToList();
+        if (doAparelho.Count == 0) return;
+        var precisam = 0m;
+        foreach (var fica in pedido.Itens.Where(i => i.Id != item.Id && i.ProdutoId == produtoId))
+        {
+            var refDoItem = $"{pedido.Id}:{fica.Id}";
+            var daEsteira = (await movRepo.GetPorReferenciaAsync(pedido.EmpresaId, produtoId, refDoItem, NaturezaMovimentacaoEstoque.Venda, ct))
+                .Where(m => m.Tipo == TipoMovimentacaoEstoque.Saida && m.EstornadaEm is null)
+                .Sum(m => m.Quantidade.Value);
+            precisam += Math.Max(0m, fica.Quantidade - daEsteira);
+        }
+        var aDevolver = Math.Min(item.Quantidade, doAparelho.Sum(s => s.Quantidade.Value) - precisam);
+        var agora = DateTime.UtcNow;
+        foreach (var lida in doAparelho.OrderByDescending(s => s.ProdutoVariacaoId == item.ProdutoVariacaoId))
+        {
+            if (aDevolver <= 0m) break;
+            // Lote antes da saída, na mesma ordem de DevolverBaixaDoAparelhoAsync.
+            var lote = await itemEstoqueRepo.GetByIdComLockAsync(pedido.EmpresaId, lida.ItemEstoqueId);
+            var saida = await movRepo.GetByIdComLockAsync(pedido.EmpresaId, lida.Id, ct);
+            if (saida is null || saida.EstornadaEm is not null) continue;
+            var devolvida = Math.Min(aDevolver, saida.Quantidade.Value);
+            aDevolver -= devolvida;
+            var resto = saida.Quantidade.Value - devolvida;
+            // O estorno é da saída inteira; o lote recebe só a parte do item, como no ajuste do aparelho (MobileStockReconciler).
+            lote?.RestaurarSaidaEstornada(EasyStock.Domain.ValueObjects.Quantidade.From(devolvida), agora);
+            var estorno = DevolucaoDeSaida.Aplicar(saida, lote: null, agora, $"Item {item.Id} removido do pedido {pedido.Id}");
+            if (lote is not null) await itemEstoqueRepo.UpdateAsync(lote);
+            await movRepo.UpdateAsync(saida);
+            await movRepo.InsertAsync(estorno);
+            if (resto > 0m) await movRepo.InsertAsync(new MovimentacaoEstoque
+            {
+                Id = Guid.NewGuid(), EmpresaId = saida.EmpresaId, ProdutoId = saida.ProdutoId, ProdutoVariacaoId = saida.ProdutoVariacaoId,
+                ItemEstoqueId = saida.ItemEstoqueId, Tipo = TipoMovimentacaoEstoque.Saida, Natureza = NaturezaMovimentacaoEstoque.Venda,
+                Quantidade = EasyStock.Domain.ValueObjects.Quantidade.From(resto), ValorUnitario = saida.ValorUnitario,
+                ValorTotal = saida.ValorUnitario is { } unitario ? EasyStock.Domain.ValueObjects.Dinheiro.FromDecimal(unitario.Valor * resto) : null,
+                DocumentoReferencia = saida.DocumentoReferencia, DataMovimentacao = saida.DataMovimentacao, Descricao = saida.Descricao, CriadoEm = agora
+            });
+        }
+    }
+
+    /// <summary>
     /// Estorna o estoque de UM item do pedido. Usado ao remover um item de um pedido que
     /// já teve o estoque descontado (Pronto/Entregue) — #939 — e como bloco do
     /// <see cref="DevolverAsync"/>. Idempotente: só estorna se houve saída (Venda) anterior
