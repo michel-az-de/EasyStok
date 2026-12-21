@@ -271,6 +271,8 @@ namespace EasyStock.Infra.Postgre.DependencyInjection
                 Repositories.Atendimento.OrigemAnuncioRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ILinkCardapioConversaRepository,
                 Repositories.Atendimento.LinkCardapioConversaRepository>();
+            services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.IEstadoAssistenteConversaRepository,
+                Repositories.Atendimento.EstadoAssistenteConversaRepository>();
             services.AddScoped<EasyStock.Application.Ports.Output.Persistence.Atendimento.ICreditoClienteComandaRepository,
                 Repositories.Atendimento.CreditoClienteComandaRepository>();
             // #1102: número da Meta pelo qual a resposta sai = o da empresa do tenant corrente.

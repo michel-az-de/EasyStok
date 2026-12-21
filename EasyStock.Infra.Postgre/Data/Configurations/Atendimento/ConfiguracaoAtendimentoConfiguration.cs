@@ -34,6 +34,12 @@ public class ConfiguracaoAtendimentoConfiguration : IEntityTypeConfiguration<Con
                 v => JsonSerializer.Serialize(v, AvisosJson),
                 v => JsonSerializer.Deserialize<AvisosOperacao>(v, AvisosJson) ?? AvisosOperacao.Padrao,
                 new ValueComparer<AvisosOperacao>((a, b) => a == b, v => v.GetHashCode(), v => v));
+        // #3900: assistente (persona e janela do atendimento humano); linha antiga ganha o padrão.
+        builder.Property(x => x.PersonaAssistente).IsRequired()
+            .HasMaxLength(ConfiguracaoAtendimento.PersonaAssistenteTamanhoMaximo)
+            .HasDefaultValue(ConfiguracaoAtendimento.PersonaAssistentePadrao);
+        builder.Property(x => x.HumanoDas).HasDefaultValue(ConfiguracaoAtendimento.HumanoDasPadrao);
+        builder.Property(x => x.HumanoAte).HasDefaultValue(ConfiguracaoAtendimento.HumanoAtePadrao);
         builder.Property(x => x.CriadoEm).IsRequired();
         builder.Property(x => x.AlteradoEm).IsRequired();
 

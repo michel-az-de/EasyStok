@@ -102,6 +102,12 @@ public static class FeatureCatalogo
     public const string CanalChatSite = "atendimento.canal.chatsite";
 
     /// <summary>
+    /// #3900: a assistente de atendimento redige rascunho para a equipe (modo sombra); nada sai para o cliente.
+    /// Desligada por padrão, liberada loja por loja.
+    /// </summary>
+    public const string AssistenteSombra = "atendimento.assistente_sombra";
+
+    /// <summary>
     /// Pix direto para a chave da loja, sem Mercado Pago (#2233). Desligado por padrão para liberar loja por loja:
     /// o pedido entra na fila antes de o pagamento ser conferido (decidido em 05/11) e a baixa é sempre de uma pessoa.
     /// </summary>
@@ -122,6 +128,7 @@ public static class FeatureCatalogo
         new(CanalInstagram, "Instagram Direct: a loja atende as mensagens do perfil pelo console."),
         new(CanalMessenger, "Messenger: a loja atende as mensagens da página do Facebook pelo console."),
         new(CanalChatSite, "Chat do site: o visitante conversa com a loja pela vitrine."),
+        new(AssistenteSombra, "Assistente em modo sombra: redige rascunho de resposta para a equipe e nada sai para o cliente."),
         new(PagamentoPixDireto, "Pix direto: cobra pela chave Pix da loja, sem Mercado Pago; a equipe confere e dá baixa."),
         new(IaProvedorPorLoja, "IA pelo provedor da loja: chave, modelo e cota em US$ cadastrados na loja, em vez do servidor."),
     ];
