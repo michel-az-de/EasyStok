@@ -24,23 +24,25 @@ public sealed partial class OrderLinker
         if (ajustes.Count == 0 || empresaId is not { } empresa || order.Status is "entregue" or "cancelado") return;
 
         var idDoErp = order.ErpPedidoId ?? (Guid.TryParse(order.Id, out var eco) ? eco : (Guid?)null);
-        var pedido = await db.Set<Pedido>().IgnoreQueryFilters().Include(p => p.Itens).Include(p => p.Pagamentos)
-            .FirstOrDefaultAsync(p => p.EmpresaId == empresa && (idDoErp != null ? p.Id == idDoErp : p.MobileOrderId == order.Id));
-        if (pedido is not null)
+        var origem = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.EmpresaId == empresa && (idDoErp != null ? p.Id == idDoErp : p.MobileOrderId == order.Id))
+            .Select(p => new { p.Id, p.Origem }).FirstOrDefaultAsync();
+        if (origem is not null)
         {
-            if (pedido.Origem != Pedido.OrigemDoAparelho || pedido.EstaFinalizado) return;
-            await AjustarItensAsync(db, log, pedido, ajustes, operador);
+            if (origem.Origem != Pedido.OrigemDoAparelho) return;
+            var pedido = await db.Set<Pedido>().IgnoreQueryFilters().Include(p => p.Itens).FirstAsync(p => p.Id == origem.Id && p.EmpresaId == empresa);
+            if (pedido.EstaFinalizado) return;
+            ajustes = await AjustarItensAsync(db, log, pedido, ajustes, operador);
         }
 
-        var linhas = new List<(Product Produto, int Quantidade)>();
         foreach (var a in ajustes.Where(a => !string.IsNullOrWhiteSpace(a.Linha.ProductId)))
             if (await db.Set<Product>().FindAsync(a.Linha.ProductId) is { } produto && produto.EmpresaId == empresa)
-                linhas.Add((produto, a.Para - a.De));
-        foreach (var (produto, diferenca) in MobileStockReconciler.PorProdutoDoErp(linhas))
-            await estoque.AjustarVendaAsync(produto, diferenca, order.Id, order.LojaId, pedido?.Id);
+                await estoque.AjustarVendaAsync(produto, a.Para - a.De, order.Id,
+                    a.ItemId is { } item ? $"{origem!.Id}:{item}" : null, order.LojaId);
     }
 
-    private readonly record struct AjusteDeQuantidade(OrderItemDto Linha, int De, int Para);
+    /// <param name="ItemId">O item do Pedido que recebeu o ajuste; nulo enquanto o Pedido não existe.</param>
+    private readonly record struct AjusteDeQuantidade(OrderItemDto Linha, int De, int Para, Guid? ItemId = null);
 
     /// <summary>Linha que só existe de um lado conta como zero no outro. Linhas iguais não aparecem.</summary>
     private static List<AjusteDeQuantidade> AjustesDeQuantidade(IEnumerable<OrderItem> gravadas, IReadOnlyList<OrderItemDto> chegaram)
@@ -67,12 +69,14 @@ public sealed partial class OrderLinker
         return ajustes.Where(a => a.De != a.Para).ToList();
     }
 
-    private static async Task AjustarItensAsync(EasyStockDbContext db, ILogger log, Pedido pedido,
+    /// <returns>Só o que entrou no Pedido: a linha que o console já tinha mudado fica de fora também do estoque.</returns>
+    private static async Task<List<AjusteDeQuantidade>> AjustarItensAsync(EasyStockDbContext db, ILogger log, Pedido pedido,
         List<AjusteDeQuantidade> ajustes, string? operador)
     {
         var agora = DateTime.UtcNow;
         var totalAntes = pedido.Total.Valor;
-        foreach (var (linha, de, para) in ajustes)
+        var aplicados = new List<AjusteDeQuantidade>();
+        foreach (var (linha, de, para, _) in ajustes)
         {
             var item = de == 0 ? null : pedido.Itens.OrderBy(i => i.CriadoEm)
                 .FirstOrDefault(i => i.Nome == linha.Name && i.PrecoUnitario == linha.UnitPrice && i.Quantidade == de);
@@ -100,6 +104,7 @@ public sealed partial class OrderLinker
             if (para == 0) pedido.Itens.Remove(item);
             item.Quantidade = para;
             item.RecalcularSubtotal();
+            aplicados.Add(new(linha, de, para, item.Id));
             db.Add(new PedidoEvento
             {
                 Id = Guid.NewGuid(), PedidoId = pedido.Id, Tipo = para > de ? "item_added" : "item_removed",
@@ -107,8 +112,10 @@ public sealed partial class OrderLinker
                 Detalhes = $"{para - de:+0;-0} {linha.Name} (ajuste no aparelho, de {de} para {para})"
             });
         }
+        if (aplicados.Count == 0) return aplicados;
         pedido.RecalcularTotal();
         await AcertarCobrancasPendentesAsync(db, pedido, pedido.Total.Valor - totalAntes, agora);
+        return aplicados;
     }
 
     /// <summary>A cobrança na entrega segue o total novo. O link e o Pix já levam o valor velho: são cancelados.</summary>

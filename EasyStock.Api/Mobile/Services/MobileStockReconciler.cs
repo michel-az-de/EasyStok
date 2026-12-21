@@ -48,7 +48,7 @@ public class MobileStockReconciler(
     /// ela já baixou deste produto não sai de novo; sai só a diferença.
     /// </param>
     public async Task<bool> BaixarVendaAsync(
-        Product produtoDoAparelho, decimal quantidade, string pedidoId, Guid? lojaDoPedido, string descricao,
+        Product produtoDoAparelho, int quantidade, string pedidoId, Guid? lojaDoPedido, string descricao,
         Guid? pedidoDoErp = null, CancellationToken ct = default)
     {
         try
@@ -58,53 +58,12 @@ public class MobileStockReconciler(
                     .AnyAsync(p => p.Id == alvo.ProdutoId && p.EmpresaId == alvo.EmpresaId, ct)) return false;
             if ((await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, pedidoId, null, ct)).Count > 0) return false;
 
-            var aBaixar = quantidade;
+            var aBaixar = (decimal)quantidade;
             if (pedidoDoErp is { } doErp)
                 aBaixar -= (await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, null, doErp, ct)).Sum(s => s.Quantidade.Value);
             if (aBaixar <= 0m) return false;
 
-            var lotes = await LotesDaLojaAsync(alvo, lojaDoPedido, ct);
-            if (lotes.Count == 0)
-            {
-                log.LogWarning(
-                    "Venda do PWA sem lote no ERP: produto {ProdutoId} loja {LojaId} (produto do aparelho {MobileId}). Nada foi baixado.",
-                    alvo.ProdutoId, lojaDoPedido, produtoDoAparelho.Id);
-                return false;
-            }
-            var usuarioSistema = await systemUserResolver.GetOrCreateAsync(alvo.EmpresaId, ct);
-
-            var agora = DateTime.UtcNow;
-            var plano = ConsumoDeLotes.Planejar(lotes, aBaixar, agora, await RegraDeConsumoAsync(alvo.EmpresaId, lojaDoPedido, ct));
-            // A falta fica no ultimo lote que baixou; sem nenhum com saldo, no primeiro da ordem.
-            plano.Aplicar(agora, agora, permitirVencido: true);
-            if (plano.Falta > 0m)
-                log.LogWarning(
-                    "Venda do PWA sem saldo: pedido {PedidoId} produto {ProdutoId} pediu {Quantidade} e faltaram {Falta}. Ficou a descoberto no lote {LoteId}.",
-                    pedidoId, alvo.ProdutoId, aBaixar, plano.Falta, plano.Consumos[^1].Lote.Id);
-
-            foreach (var (lote, quantidadeDoLote, descoberto) in plano.Consumos)
-            {
-                Registrar(new MovimentacaoEstoque
-                {
-                    Id = Guid.NewGuid(),
-                    EmpresaId = alvo.EmpresaId,
-                    ItemEstoqueId = lote.Id,
-                    ProdutoId = alvo.ProdutoId,
-                    ProdutoVariacaoId = lote.ProdutoVariacaoId,
-                    Tipo = TipoMovimentacaoEstoque.Saida,
-                    Natureza = NaturezaMovimentacaoEstoque.Venda,
-                    Quantidade = Quantidade.From(quantidadeDoLote),
-                    ValorUnitario = lote.CustoUnitario,
-                    ValorTotal = lote.CustoUnitario != null
-                        ? Dinheiro.FromDecimal(lote.CustoUnitario.Valor * quantidadeDoLote)
-                        : null,
-                    DataMovimentacao = agora,
-                    Descricao = descoberto > 0m ? $"{descricao} · {descoberto:0.###} a descoberto" : descricao,
-                    DocumentoReferencia = pedidoId,
-                    CriadoEm = agora
-                }, usuarioSistema, $"mobile_product={produtoDoAparelho.Id}", agora);
-            }
-            return true;
+            return await SairDosLotesAsync(alvo, produtoDoAparelho.Id, aBaixar, pedidoId, lojaDoPedido, descricao, ct);
         }
         catch (Exception ex)
         {
@@ -128,8 +87,26 @@ public class MobileStockReconciler(
     {
         try
         {
-            return await DevolverSaidasAsync(empresaId, pedidoId, descricao,
-                await SaidasAbertasAsync(empresaId, null, pedidoId, pedidoDoErp, ct), ct);
+            var saidas = await SaidasAbertasAsync(empresaId, null, pedidoId, pedidoDoErp, ct);
+            if (saidas.Count == 0) return false;
+
+            var idsDosLotes = saidas.Select(s => s.ItemEstoqueId).Distinct().ToList();
+            var lotes = await db.Set<ItemEstoque>().IgnoreQueryFilters()
+                .Where(i => i.EmpresaId == empresaId && idsDosLotes.Contains(i.Id))
+                .ToDictionaryAsync(i => i.Id, ct);
+            var usuarioSistema = await systemUserResolver.GetOrCreateAsync(empresaId, ct);
+
+            var agora = DateTime.UtcNow;
+            foreach (var saida in saidas)
+            {
+                // A parte que ficou a descoberto nunca saiu do lote: e abatida antes de voltar ao saldo.
+                lotes.TryGetValue(saida.ItemEstoqueId, out var lote);
+                Registrar(
+                    DevolucaoDeSaida.Aplicar(saida, lote, agora, descricao,
+                        PedidoEstoqueIntegrationService.MotivoDoEstornoPorCancelamento),
+                    usuarioSistema, $"mobile_order={pedidoId}", agora);
+            }
+            return true;
         }
         catch (Exception ex)
         {
@@ -139,21 +116,49 @@ public class MobileStockReconciler(
     }
 
     /// <summary>
-    /// #3930: a quantidade mudou no aparelho depois da baixa. Devolve o que o pedido baixou deste produto e baixa de novo
-    /// com a diferença, inclusive a parte do item que o console acrescentou. Sem saída aberta, nada: a baixa ainda vem.
+    /// #3930: a quantidade de um item mudou no aparelho depois da baixa. Mexe só na saída desse item: a do aparelho
+    /// (documento = pedido de lá) ou a da esteira (<paramref name="documentoNaEsteira"/>), e cada saída nova leva o
+    /// documento da que ela completa ou substitui, para o cancelamento e a remoção no console acharem o que devolver.
+    /// Sem saída aberta, nada: a baixa ainda vem.
     /// </summary>
     public async Task AjustarVendaAsync(
-        Product produtoDoAparelho, int diferenca, string pedidoId, Guid? lojaDoPedido, Guid? pedidoDoErp, CancellationToken ct = default)
+        Product produtoDoAparelho, int diferenca, string pedidoId, string? documentoNaEsteira, Guid? lojaDoPedido, CancellationToken ct = default)
     {
         try
         {
             if (Alvo(produtoDoAparelho) is not { } alvo || diferenca == 0) return;
-            var saidas = await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, pedidoId, pedidoDoErp, ct);
+            var saidas = await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, pedidoId, null, ct);
+            if (documentoNaEsteira is not null)
+                saidas.AddRange(await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, documentoNaEsteira, null, ct));
             if (saidas.Count == 0) return;
+
             var descricao = $"Ajuste de quantidade no aparelho, pedido {pedidoId}";
-            var quantidade = saidas.Sum(s => s.Quantidade.Value) + diferenca;
-            await DevolverSaidasAsync(alvo.EmpresaId, pedidoId, descricao, saidas, ct);
-            await BaixarVendaAsync(produtoDoAparelho, quantidade, pedidoId, lojaDoPedido, descricao, pedidoDoErp, ct);
+            if (diferenca > 0)
+            {
+                await SairDosLotesAsync(alvo, produtoDoAparelho.Id, diferenca, saidas[^1].DocumentoReferencia!, lojaDoPedido, descricao, ct);
+                return;
+            }
+
+            // O estorno é da saída inteira, então a que só diminui é refeita com o que fica. O lote recebe só a diferença:
+            // assim funciona também com o lote bloqueado depois da venda.
+            var usuarioSistema = await systemUserResolver.GetOrCreateAsync(alvo.EmpresaId, ct);
+            var agora = DateTime.UtcNow;
+            var aDevolver = (decimal)-diferenca;
+            foreach (var saida in saidas)
+            {
+                if (aDevolver <= 0m) break;
+                var devolvida = Math.Min(aDevolver, saida.Quantidade.Value);
+                var fica = saida.Quantidade.Value - devolvida;
+                aDevolver -= devolvida;
+                var lote = await db.Set<ItemEstoque>().IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(i => i.EmpresaId == alvo.EmpresaId && i.Id == saida.ItemEstoqueId, ct);
+                lote?.RestaurarSaidaEstornada(Quantidade.From(devolvida), agora);
+                Registrar(DevolucaoDeSaida.Aplicar(saida, lote: null, agora, descricao, PedidoEstoqueIntegrationService.MotivoDoEstornoPorCancelamento),
+                    usuarioSistema, $"mobile_order={pedidoId}", agora);
+                if (fica > 0m)
+                    Registrar(SaidaDeVenda(alvo, saida.ItemEstoqueId, saida.ProdutoVariacaoId, fica, saida.ValorUnitario,
+                        descricao, saida.DocumentoReferencia!, agora), usuarioSistema, $"mobile_order={pedidoId}", agora);
+            }
         }
         catch (Exception ex)
         {
@@ -161,29 +166,55 @@ public class MobileStockReconciler(
         }
     }
 
-    private async Task<bool> DevolverSaidasAsync(
-        Guid empresaId, string pedidoId, string descricao, List<MovimentacaoEstoque> saidas, CancellationToken ct)
+    private async Task<bool> SairDosLotesAsync(
+        AlvoNoErp alvo, string produtoDoAparelho, decimal aBaixar, string documento, Guid? lojaDoPedido, string descricao, CancellationToken ct)
     {
-        if (saidas.Count == 0) return false;
-
-        var idsDosLotes = saidas.Select(s => s.ItemEstoqueId).Distinct().ToList();
-        var lotes = await db.Set<ItemEstoque>().IgnoreQueryFilters()
-            .Where(i => i.EmpresaId == empresaId && idsDosLotes.Contains(i.Id))
-            .ToDictionaryAsync(i => i.Id, ct);
-        var usuarioSistema = await systemUserResolver.GetOrCreateAsync(empresaId, ct);
+        var lotes = await LotesDaLojaAsync(alvo, lojaDoPedido, ct);
+        if (lotes.Count == 0)
+        {
+            log.LogWarning(
+                "Venda do PWA sem lote no ERP: produto {ProdutoId} loja {LojaId} (produto do aparelho {MobileId}). Nada foi baixado.",
+                alvo.ProdutoId, lojaDoPedido, produtoDoAparelho);
+            return false;
+        }
+        var usuarioSistema = await systemUserResolver.GetOrCreateAsync(alvo.EmpresaId, ct);
 
         var agora = DateTime.UtcNow;
-        foreach (var saida in saidas)
+        var plano = ConsumoDeLotes.Planejar(lotes, aBaixar, agora, await RegraDeConsumoAsync(alvo.EmpresaId, lojaDoPedido, ct));
+        // A falta fica no ultimo lote que baixou; sem nenhum com saldo, no primeiro da ordem.
+        plano.Aplicar(agora, agora, permitirVencido: true);
+        if (plano.Falta > 0m)
+            log.LogWarning(
+                "Venda do PWA sem saldo: pedido {PedidoId} produto {ProdutoId} pediu {Quantidade} e faltaram {Falta}. Ficou a descoberto no lote {LoteId}.",
+                documento, alvo.ProdutoId, aBaixar, plano.Falta, plano.Consumos[^1].Lote.Id);
+
+        foreach (var (lote, quantidadeDoLote, descoberto) in plano.Consumos)
         {
-            // A parte que ficou a descoberto nunca saiu do lote: e abatida antes de voltar ao saldo.
-            lotes.TryGetValue(saida.ItemEstoqueId, out var lote);
-            Registrar(
-                DevolucaoDeSaida.Aplicar(saida, lote, agora, descricao,
-                    PedidoEstoqueIntegrationService.MotivoDoEstornoPorCancelamento),
-                usuarioSistema, $"mobile_order={pedidoId}", agora);
+            Registrar(SaidaDeVenda(alvo, lote.Id, lote.ProdutoVariacaoId, quantidadeDoLote, lote.CustoUnitario,
+                descoberto > 0m ? $"{descricao} · {descoberto:0.###} a descoberto" : descricao, documento, agora),
+                usuarioSistema, $"mobile_product={produtoDoAparelho}", agora);
         }
         return true;
     }
+
+    private static MovimentacaoEstoque SaidaDeVenda(AlvoNoErp alvo, Guid loteId, Guid? variacaoId, decimal quantidade,
+        Dinheiro? custoUnitario, string descricao, string documento, DateTime agora) => new()
+    {
+        Id = Guid.NewGuid(),
+        EmpresaId = alvo.EmpresaId,
+        ItemEstoqueId = loteId,
+        ProdutoId = alvo.ProdutoId,
+        ProdutoVariacaoId = variacaoId,
+        Tipo = TipoMovimentacaoEstoque.Saida,
+        Natureza = NaturezaMovimentacaoEstoque.Venda,
+        Quantidade = Quantidade.From(quantidade),
+        ValorUnitario = custoUnitario,
+        ValorTotal = custoUnitario != null ? Dinheiro.FromDecimal(custoUnitario.Valor * quantidade) : null,
+        DataMovimentacao = agora,
+        Descricao = descricao,
+        DocumentoReferencia = documento,
+        CriadoEm = agora
+    };
 
     /// <summary>
     /// Junta as linhas do pedido pelo produto do ERP: duas linhas do mesmo produto, ou dois produtos do

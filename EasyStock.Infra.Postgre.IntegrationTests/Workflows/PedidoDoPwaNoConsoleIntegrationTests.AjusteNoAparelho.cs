@@ -3,9 +3,12 @@ using EasyStock.Api.Mobile.DTOs;
 using EasyStock.Api.Mobile.Services;
 using EasyStock.Api.Mobile.Services.Linkers;
 using EasyStock.Application.UseCases.CriarPedido;
+using EasyStock.Application.UseCases.RemoverItemPedido;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Pagamentos;
+using EasyStock.Domain.Enums;
 using EasyStock.Domain.Enums.Pagamentos;
+using EasyStock.Domain.ValueObjects.Pix;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
 using FluentAssertions.Execution;
@@ -262,4 +265,94 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         cobranca.Status.Should().Be(StatusCobrancaPedido.Pendente);
         cobranca.Valor.Should().Be(60m);
     }
+
+    [SkippableTheory]
+    [InlineData(3, 2)]
+    [InlineData(2, 3)]
+    public async Task ConsoleBaixouEDepoisRemoveOItemAjustado_OEstoqueVoltaInteiro(int antes, int depois)
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(antes));
+        await ConsoleAvanca(provider, s, "preparando");
+        await ConsoleAvanca(provider, s, "pronto");
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(depois));
+        (await Saldo(s)).Should().Be(10m - depois);
+        await ConsoleRemoveOsItens(provider, s);
+
+        (await Saldo(s)).Should().Be(10m);
+    }
+
+    [SkippableFact]
+    public async Task LinhaQueOConsoleJaTrocou_NaoMudaNemNoPedidoNemNoEstoque()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(3));
+        await ConsoleAvanca(provider, s, "preparando");
+        await ConsoleAvanca(provider, s, "pronto");
+        await ConsoleRemoveOsItens(provider, s);
+        await ConsoleAcrescentaUmaLasanha(provider, s);
+        (await Saldo(s)).Should().Be(9m);
+
+        await AparelhoManda(provider, s, "preparando", Lasanhas(2));
+
+        var pedido = await PedidoComTudo(s);
+        pedido.Total.Valor.Should().Be(30m);
+        pedido.Itens.Should().ContainSingle().Which.Quantidade.Should().Be(1m);
+        (await Saldo(s)).Should().Be(9m);
+    }
+
+    [SkippableFact]
+    public async Task LoteBloqueadoDepoisDaVenda_OAjusteDevolveSoADiferenca()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(3));
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            await db.Set<ItemEstoque>().ExecuteUpdateAsync(u => u.SetProperty(i => i.Status, StatusItemEstoque.Bloqueado));
+        }
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+
+        (await Saldo(s)).Should().Be(8m);
+        (await SaidasDeVendaAbertas(s)).Should().Be(1);
+    }
+
+    [SkippableFact]
+    public async Task LinkEPixComOValorVelho_SaoCancelados()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(3));
+        var pedidoId = await PedidoDoErp(s);
+        var agora = DateTime.UtcNow;
+        await using (var seed = fixture.CreateDbContext())
+        {
+            seed.SetMobileTenantContext(s.EmpresaId);
+            seed.Set<CobrancaPedido>().AddRange(
+                CobrancaPedido.CriarOnline(s.EmpresaId, pedidoId, 90m, "pref-1", "https://exemplo.test/pagar", agora.AddDays(1), 1, agora),
+                CobrancaPedido.CriarPixDireto(s.EmpresaId, pedidoId, 90m,
+                    RecebedorPix.Criar(ChavePix.Criar(TipoChavePix.Email, "loja@exemplo.test"), "Loja", "Sao Paulo"), agora));
+            await seed.SaveChangesAsync();
+        }
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        (await db.Set<CobrancaPedido>().Where(c => c.PedidoId == pedidoId).Select(c => c.Status).ToListAsync())
+            .Should().Equal(StatusCobrancaPedido.Cancelada, StatusCobrancaPedido.Cancelada);
+    }
+
+    private Task ConsoleRemoveOsItens(ServiceProvider provider, Semente s) =>
+        Escopo(provider, s.EmpresaId, async sp =>
+        {
+            var pedido = await PedidoComTudo(s);
+            foreach (var item in pedido.Itens)
+                await sp.GetRequiredService<RemoverItemPedidoUseCase>().ExecuteAsync(new RemoverItemPedidoCommand(s.EmpresaId, pedido.Id, item.Id));
+        });
 }
