@@ -680,7 +680,7 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         order.AgendamentoNotificadoDiaEm.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
         order.AgendamentoNotificado10minEm.Should().BeNull();
-        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole, "o pull devolve a data ao aparelho de origem");
+        order.LastDeviceId.Should().Be(Order.ReenvioDe("dev-a"), "o pull devolve a data ao aparelho de origem, sem conflito com o envio seguinte dele");
     }
 
     [SkippableFact]
@@ -714,7 +714,7 @@ public class PedidoDoErpNoPwaIntegrationTests(PostgreSqlDatabaseFixture fixture)
         var order = await OrderDoEcoAsync(s);
         order.ScheduledDeliveryAt.Should().BeNull();
         order.AgendamentoNotificado1hEm.Should().BeNull();
-        order.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
+        order.LastDeviceId.Should().Be(Order.ReenvioDe("dev-a"));
     }
 
     [SkippableFact]
