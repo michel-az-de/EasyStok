@@ -234,6 +234,23 @@ await confere('descartar D1 e depois D2 dentro do prazo: saem os dois DELETE, ca
   assert.equal(loja.ver().c1.rascunho, null)
 })
 
+await confere('Desfazer do aviso de D1 não traz de volta o D2 que também foi descartado', async () => {
+  const D2 = { texto: 'Outro rascunho', em: '2026-12-21T12:00:30.000Z', persona: 'Baba' }
+  const respostas = { c1: DADOS }
+  const { loja, relogio, chamadas, ver } = montar({ respostas })
+  const avisos = []
+  await loja.carregar('c1')
+  loja.descartar('c1', (aviso) => avisos.push(aviso))
+  respostas.c1 = D2
+  await loja.carregar('c1')
+  loja.descartar('c1', (aviso) => avisos.push(aviso))
+  avisos[0].acao.aoAgir()
+  assert.equal(ver('c1'), null)
+  relogio.passar()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.deepEqual(chamadas.descartarEm, [D2.em])
+})
+
 await confere('última mensagem do cliente sem rascunho: relê a cada volta do ciclo', async () => {
   const resp = { c1: { texto: null, em: null, persona: 'Baba' } }
   const { loja, chamadas, ver } = montar({ respostas: resp })
