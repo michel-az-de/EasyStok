@@ -308,6 +308,52 @@ public sealed class RegistrarPagamentoPedidoConcorrenciaIntegrationTests(Postgre
         }
     }
 
+    [SkippableTheory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task Evento_do_provedor_repetido_em_paralelo_grava_um_pagamento_e_o_de_outra_referencia_entra(
+        bool mesmaReferencia, int pagamentosEsperados)
+    {
+        // #3920: quem espera o lock relê o pedido já quitado; sem a idempotência antes do pendente, respondia 400.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var empresaId = Guid.NewGuid();
+        var loja = Loja.Criar(empresaId, "Loja evento repetido");
+        var pedido = NovoPedidoOperacional(empresaId, loja.Id);
+        await using (var seed = fixture.CreateDbContext())
+        {
+            seed.Empresas.Add(new Empresa { Id = empresaId, Nome = "Teste evento repetido", Documento = "55443322110099",
+                CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+            seed.Lojas.Add(loja);
+            seed.Pedidos.Add(pedido);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var provider = BuildProductionProvider();
+        var valor = mesmaReferencia ? 200m : 100m;
+        async Task<decimal?> Receber(string referencia)
+        {
+            await using var scope = provider.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(empresaId);
+            return (await scope.ServiceProvider.GetRequiredService<RegistrarPagamentoPedidoUseCase>().ExecuteAsync(
+                new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "ifood", valor, Referencia: referencia,
+                    ConfirmadoPeloProvedor: true)))?.TotalPago;
+        }
+
+        var referencias = Enumerable.Range(0, 4).Select(i => mesmaReferencia ? "evento-1" : $"evento-{i % 2}");
+        var respostas = await Task.WhenAll(referencias.Select(Receber));
+        (await Receber(mesmaReferencia ? "evento-1" : "evento-0")).Should().Be(200m);
+
+        respostas.Should().NotContainNulls();
+        await using var conferir = fixture.CreateDbContext();
+        conferir.SetMobileTenantContext(empresaId);
+        var salvo = await conferir.Pedidos.Include(p => p.Pagamentos).SingleAsync(p => p.Id == pedido.Id);
+        salvo.Pagamentos.Should().HaveCount(pagamentosEsperados);
+        salvo.TotalPago.Should().Be(200m);
+        (await conferir.Set<PedidoEvento>().CountAsync(e => e.PedidoId == pedido.Id && e.Tipo == "pagamento"))
+            .Should().Be(pagamentosEsperados);
+    }
+
     private static async Task<object?> RegistrarPagamentoAsync(
         ServiceProvider provider, Guid empresaId, Guid pedidoId, decimal valor)
     {
