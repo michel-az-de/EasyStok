@@ -39,7 +39,7 @@
     </div>
     <div class="ws">
         <div class="kpi-lbl">Itens em estoque</div>
-        <div class="kpi-val">@Model.TotalEstoque</div>
+        <div class="kpi-val">@Model.TotalEstoque.AsQuantity("")</div>
     </div>
 </div>
 
@@ -118,7 +118,7 @@ else
                             <td>
                                 <div class="font-medium text-sm">@(s.NomeProduto ?? s.CodigoInterno ?? s.ProdutoId)</div>
                             </td>
-                            <td class="text-red-600 font-medium">@s.QuantidadeAtual</td>
+                            <td class="text-red-600 font-medium">@s.QuantidadeAtual.AsQuantity("")</td>
                             <td class="text-slate-500">@s.QuantidadeMinima</td>
                             <td>
                                 @if (s.DiasAteRuptura.HasValue)

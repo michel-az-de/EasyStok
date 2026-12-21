@@ -3,7 +3,7 @@ namespace EasyStock.Web.Models.ViewModels.Dashboard;
 public class DashboardViewModel
 {
     public int TotalProdutos { get; set; }
-    public int QuantidadeTotalEmEstoque { get; set; }
+    public decimal QuantidadeTotalEmEstoque { get; set; }
     public decimal ValorEstoque { get; set; }
     public decimal ReceitaMes { get; set; }
     /// <summary>#2821: falso quando a API omite a receita a quem não tem a permissão de relatórios.</summary>

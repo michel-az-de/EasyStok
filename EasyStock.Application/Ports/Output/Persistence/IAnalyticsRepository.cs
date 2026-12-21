@@ -8,7 +8,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         Guid EmpresaId,
         int Periodo,
         int TotalSkus,
-        int QuantidadeTotalEmEstoque,
+        decimal QuantidadeTotalEmEstoque,
         decimal ValorTotalEstoque,
         decimal ValorCustoEstoque,
         decimal MediaVendasDiaria,
@@ -52,7 +52,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         Guid ProdutoId,
         string? NomeProduto,
         string? CodigoInterno,
-        int QuantidadeAtual,
+        decimal QuantidadeAtual,
         DateTime DataValidade,
         int DiasAteVencimento,
         decimal ValorEmRisco);
@@ -79,7 +79,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         Guid ProdutoId,
         string? NomeProduto,
         string? CodigoInterno,
-        int QuantidadeAtual,
+        decimal QuantidadeAtual,
         int QuantidadeMinima,
         int QuantidadeSugeridaReposicao,
         decimal VelocidadeSaidaDiaria,
@@ -117,7 +117,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         Guid LojaId,
         string NomeLoja,
         int TotalSkus,
-        int QuantidadeTotalEmEstoque,
+        decimal QuantidadeTotalEmEstoque,
         decimal ValorTotalEstoque,
         decimal ValorCustoEstoque,
         int AlertasEstoqueBaixo,
@@ -210,7 +210,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         int Pedidos,
         int PedidosEntregues,
         int PedidosPendentes,
-        int ItensEmEstoque,
+        decimal ItensEmEstoque,
         decimal CustoEstoque,
         decimal? MargemBruta,
         int LotesProduzidos,
@@ -250,7 +250,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         Guid ProdutoId,
         string? NomeProduto,
         string Tipo,
-        int Quantidade,
+        decimal Quantidade,
         int Dias);
 
     public sealed record InsightDto(
