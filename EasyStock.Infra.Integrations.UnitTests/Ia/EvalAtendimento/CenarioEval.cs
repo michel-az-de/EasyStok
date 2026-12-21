@@ -5,7 +5,7 @@ namespace EasyStock.Infra.Integrations.UnitTests.Ia.EvalAtendimento;
 // #3900: formato dos cenários do eval da assistente de atendimento. Cenário é dado (JSON em Dados/cenarios), não código.
 // Os nomes levam o sufixo Eval para não fazer sombra a tipo de produção (TestHygieneTests).
 
-public sealed record ItemCardapioEval(string Id, string Nome, string Unidade, decimal Preco);
+public sealed record ItemCardapioEval(string Id, string Nome, string Unidade, decimal Preco, string? Descricao = null);
 
 public sealed record ItemEval(string ItemId, decimal Quantidade);
 
@@ -32,6 +32,9 @@ public sealed record MundoEval
     public string NomeCliente { get; init; } = "Cliente";
     public decimal DistanciaKm { get; init; } = 3m;
     public decimal CotacaoLalamove { get; init; } = 38.5m;
+
+    /// <summary>true: fora do raio a integração não cota; <c>verificar_entrega</c> não devolve valor e a decisão é da equipe.</summary>
+    public bool CotacaoIndisponivel { get; init; }
     public IReadOnlyList<string> Indisponiveis { get; init; } = [];
     public IReadOnlyList<PedidoExistenteEval> Pedidos { get; init; } = [];
 }
@@ -102,8 +105,6 @@ public static class DadosEval
 
     public static IReadOnlyList<ItemCardapioEval> CarregarCardapio() =>
         Ler<List<ItemCardapioEval>>(Path.Combine(Pasta, "cardapio.json"));
-
-    public static string CarregarPromptBase() => File.ReadAllText(Path.Combine(Pasta, "prompt-base.md"));
 
     public static IReadOnlyList<CenarioEval> CarregarCenarios(string? pastaExtra = null)
     {

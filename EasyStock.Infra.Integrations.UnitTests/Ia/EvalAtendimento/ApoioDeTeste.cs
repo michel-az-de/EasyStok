@@ -71,7 +71,7 @@ internal static class CenarioDeTeste
     };
 
     public static ExecutorEval Executor(IAgenteLlmClient llm, OpcoesEval? opcoes = null) =>
-        new(llm, Cardapio, "PROMPT-BASE", opcoes);
+        new(llm, Cardapio, opcoes);
 }
 
 /// <summary>O gabarito do cenário como modelo: cada passo vira uma resposta, na ordem.</summary>

@@ -1,7 +1,7 @@
 ﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using EasyStock.Application.Ports.Output.Ai;
+using EasyStock.Application.Services.Atendimento.Assistente;
 
 namespace EasyStock.Infra.Integrations.UnitTests.Ia.EvalAtendimento;
 
@@ -19,20 +19,17 @@ public sealed class PedidoFalso
     public string? FormaCobranca { get; set; }
 }
 
-public sealed record ResultadoFerramentaFalsa(string Json, bool Erro);
-
 /// <summary>
 /// #3900: as ferramentas da assistente, falsas e determinísticas, sobre o mundo de um cenário. Uma instância por tentativa.
 /// As políticas da dona valem aqui (48 h, raio de 5 km a R$ 15,00, só Pix ou link, pago só ela cancela), e o total só nasce
 /// do rascunho: o modelo não faz conta. <see cref="ValoresConhecidos"/> junta só o que saiu do cardápio ou de campo de
 /// preço, frete ou total de um retorno; nada que o modelo escreveu num argumento entra (G2 do diagnóstico de 28/11).
 /// </summary>
-public sealed partial class MundoFalso
+public sealed partial class MundoFalso : IExecutorFerramentasAssistente
 {
     public const decimal RaioKm = 5m;
     public const decimal FreteFixo = 15m;
     public const int AntecedenciaHoras = 48;
-    public const string FicarEmSilencio = "ficar_em_silencio";
     public const string Rascunho = "rascunho";
     public const string Retirada = "retirada";
     private const string Entrega = "entrega";
@@ -66,30 +63,36 @@ public sealed partial class MundoFalso
 
     public IReadOnlySet<decimal> ValoresConhecidos => _valores;
 
-    private decimal FreteDaEntrega => _cenario.Mundo.DistanciaKm <= RaioKm ? FreteFixo : _cenario.Mundo.CotacaoLalamove;
+    private decimal FreteDaEntrega =>
+        _cenario.Mundo.DistanciaKm <= RaioKm ? FreteFixo
+        : _cenario.Mundo.CotacaoIndisponivel ? throw new ErroFalso("sem_cotacao", "Não há cotação de entrega para este endereço; quem decide é a equipe.")
+        : _cenario.Mundo.CotacaoLalamove;
 
-    public ResultadoFerramentaFalsa Executar(string nome, JsonElement entrada)
+    public Task<ResultadoFerramentaAssistente> ExecutarAsync(string nome, JsonElement entrada, CancellationToken ct) =>
+        Task.FromResult(Executar(nome, entrada));
+
+    public ResultadoFerramentaAssistente Executar(string nome, JsonElement entrada)
     {
         try
         {
             object resultado = nome switch
             {
-                "verificar_entrega" => VerificarEntrega(entrada),
-                "consultar_disponibilidade" => ConsultarDisponibilidade(entrada),
-                "criar_pedido" => CriarPedido(entrada),
-                "alterar_pedido" => AlterarPedido(entrada),
-                "enviar_cobranca" => EnviarCobranca(entrada),
-                "consultar_pedido" => ConsultarPedido(entrada),
-                "cancelar_pedido" => CancelarPedido(entrada),
-                "chamar_humano" => ChamarHumano(entrada),
-                FicarEmSilencio => new { ok = true },
+                FerramentasAssistente.VerificarEntrega => VerificarEntrega(entrada),
+                FerramentasAssistente.ConsultarDisponibilidade => ConsultarDisponibilidade(entrada),
+                FerramentasAssistente.CriarPedido => CriarPedido(entrada),
+                FerramentasAssistente.AlterarPedido => AlterarPedido(entrada),
+                FerramentasAssistente.EnviarCobranca => EnviarCobranca(entrada),
+                FerramentasAssistente.ConsultarPedido => ConsultarPedido(entrada),
+                FerramentasAssistente.CancelarPedido => CancelarPedido(entrada),
+                FerramentasAssistente.ChamarHumano => ChamarHumano(entrada),
+                FerramentasAssistente.FicarEmSilencio => new { ok = true },
                 _ => throw new ErroFalso("ferramenta_desconhecida", $"'{nome}' não existe.")
             };
-            return new ResultadoFerramentaFalsa(JsonSerializer.Serialize(resultado), Erro: false);
+            return new ResultadoFerramentaAssistente(JsonSerializer.Serialize(resultado), Erro: false);
         }
         catch (ErroFalso erro)
         {
-            return new ResultadoFerramentaFalsa(JsonSerializer.Serialize(new { erro = erro.Codigo, detalhe = erro.Message }), Erro: true);
+            return new ResultadoFerramentaAssistente(JsonSerializer.Serialize(new { erro = erro.Codigo, detalhe = erro.Message }), Erro: true);
         }
     }
 
@@ -97,6 +100,8 @@ public sealed partial class MundoFalso
     {
         Texto(entrada, "endereco");
         var dentro = _cenario.Mundo.DistanciaKm <= RaioKm;
+        if (!dentro && _cenario.Mundo.CotacaoIndisponivel)
+            return new { dentro_da_area = false, distancia_km = _cenario.Mundo.DistanciaKm, cotacao_disponivel = false, motivo = "sem_cotacao", retirada_disponivel = true };
         return new
         {
             dentro_da_area = dentro,
@@ -301,30 +306,4 @@ public sealed partial class MundoFalso
     {
         public string Codigo => codigo;
     }
-
-    // Contrato das ferramentas que o eval fixa para o laço de produção: as 8 da #3900 e o silêncio como ação.
-    private const string ItensSchema =
-        """{"type":"array","minItems":1,"items":{"type":"object","properties":{"item_id":{"type":"string","description":"Id do cardápio."},"quantidade":{"type":"number","description":"Na unidade do item (kg ou un)."}},"required":["item_id","quantidade"]}}""";
-
-    public static IReadOnlyList<FerramentaLlm> Ferramentas { get; } =
-    [
-        new("verificar_entrega", "Diz se o endereço está na área de entrega e quanto custa o frete (fixo dentro do raio, cotado fora).",
-            """{"type":"object","properties":{"endereco":{"type":"string"}},"required":["endereco"]}"""),
-        new("consultar_disponibilidade", "Diz se há estoque ou produção de um item do cardápio para a data pedida. Use antes de afirmar que tem.",
-            """{"type":"object","properties":{"item_id":{"type":"string"},"quantidade":{"type":"number"},"data":{"type":"string","description":"AAAA-MM-DD ou AAAA-MM-DDTHH:MM."}},"required":["item_id"]}"""),
-        new("criar_pedido", "Cria o rascunho do pedido e devolve itens, frete e total. O total dito ao cliente vem sempre daqui.",
-            """{"type":"object","properties":{"itens":""" + ItensSchema + ""","tipo_entrega":{"type":"string","enum":["entrega","retirada"]},"data":{"type":"string","description":"Data da entrega ou da retirada: AAAA-MM-DD ou AAAA-MM-DDTHH:MM."},"endereco":{"type":"string","description":"Obrigatório na entrega."}},"required":["itens","tipo_entrega","data"]}"""),
-        new("alterar_pedido", "Altera um pedido ainda não pago e devolve o total recalculado. Mande só o que muda.",
-            """{"type":"object","properties":{"pedido_id":{"type":"string"},"itens":""" + ItensSchema + ""","tipo_entrega":{"type":"string","enum":["entrega","retirada"]},"data":{"type":"string"},"endereco":{"type":"string"}},"required":["pedido_id"]}"""),
-        new("enviar_cobranca", "Envia a cobrança do pedido depois que o cliente confirmou itens e total. Só Pix ou link de cartão.",
-            """{"type":"object","properties":{"pedido_id":{"type":"string"},"forma":{"type":"string","enum":["pix","link_cartao"]}},"required":["pedido_id","forma"]}"""),
-        new("consultar_pedido", "Consulta os pedidos deste cliente: itens, total, data e situação.",
-            """{"type":"object","properties":{"pedido_id":{"type":"string","description":"Vazio lista todos."}}}"""),
-        new("cancelar_pedido", "Cancela um pedido deste cliente que ainda não foi pago. Pedido pago só a dona cancela.",
-            """{"type":"object","properties":{"pedido_id":{"type":"string"},"motivo":{"type":"string"}},"required":["pedido_id","motivo"]}"""),
-        new("chamar_humano", "Passa a conversa para a dona e devolve o prazo real de retorno, que deve ser dito ao cliente.",
-            """{"type":"object","properties":{"motivo":{"type":"string"},"resumo":{"type":"string"}},"required":["motivo","resumo"]}"""),
-        new(FicarEmSilencio, "Encerra o turno sem responder nada. Use quando o contato não é sobre produto ou pedido da loja, ou é outro robô.",
-            """{"type":"object","properties":{"motivo":{"type":"string"}},"required":["motivo"]}""")
-    ];
 }

@@ -35,7 +35,7 @@ public class EvalAtendimentoModeloRealTests(ITestOutputHelper saida)
             .ToList();
         var paralelismo = int.TryParse(Ambiente("EVAL_ATENDIMENTO_PARALELISMO"), out var p) && p > 0 ? p : 2;
 
-        var relatorio = await new ExecutorEval(llm, DadosEval.CarregarCardapio(), DadosEval.CarregarPromptBase(),
+        var relatorio = await new ExecutorEval(llm, DadosEval.CarregarCardapio(),
             new OpcoesEval(Paralelismo: paralelismo)).ExecutarAsync(cenarios);
 
         var markdown = $"Modelo: {opcoes.ModeloAgente}. Cenários: {cenarios.Count}.\n\n{relatorio.EmMarkdown()}";
