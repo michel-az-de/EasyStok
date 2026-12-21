@@ -282,7 +282,7 @@ public sealed class PedidoEstoqueIntegrationService(
         // Mesmo vínculo da baixa: se o item não foi salvo com o produto, a devolução ainda acha a saída.
         await ReligarAoEstoqueAsync(pedido, ct);
         foreach (var item in pedido.Itens)
-            await DevolverItemAsync(pedido, item, ct);
+            await DevolverItemAsync(pedido, item, ct, MotivoDoEstornoPorCancelamento);
         await DevolverBaixaDoAparelhoAsync(pedido, ct);
     }
 
@@ -333,7 +333,8 @@ public sealed class PedidoEstoqueIntegrationService(
     /// <see cref="DevolverAsync"/>. Idempotente: só estorna se houve saída (Venda) anterior
     /// por este pedido+item e ainda não há Estorno.
     /// </summary>
-    public async Task DevolverItemAsync(PedidoEntity pedido, PedidoItem item, CancellationToken ct = default)
+    /// <param name="motivo">Só o cancelamento do pedido leva motivo: sem ele, o vínculo do aparelho não refaz a saída (#3936).</param>
+    public async Task DevolverItemAsync(PedidoEntity pedido, PedidoItem item, CancellationToken ct = default, string? motivo = null)
     {
         var lojaId = pedido.LojaId; // #1534: sem loja, o estoque é o da empresa.
 
@@ -394,7 +395,7 @@ public sealed class PedidoEstoqueIntegrationService(
 
             if (saida.Id != Guid.Empty)
             {
-                var estorno = DevolucaoDeSaida.Aplicar(saida, lote, agora, $"Cancelamento pedido {pedido.Id} item {item.Id}");
+                var estorno = DevolucaoDeSaida.Aplicar(saida, lote, agora, $"Cancelamento pedido {pedido.Id} item {item.Id}", motivo);
                 await itemEstoqueRepo.UpdateAsync(lote);
                 await movRepo.UpdateAsync(saida);
                 await movRepo.InsertAsync(estorno);

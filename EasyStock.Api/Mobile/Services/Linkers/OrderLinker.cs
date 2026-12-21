@@ -755,9 +755,11 @@ public sealed partial class OrderLinker(
         try
         {
             if (mobileO.EmpresaId == null) return;
+            var daEsteira = mobileO.ErpPedidoId is { } doErp ? $"{doErp}:" : null; // #3936: o item recolocado sai com este documento.
             var estornadoAMao = await db.Set<MovimentacaoEstoque>()
                 .IgnoreQueryFilters().AsNoTracking()
-                .Where(m => m.EmpresaId == mobileO.EmpresaId && m.DocumentoReferencia == mobileO.Id
+                .Where(m => m.EmpresaId == mobileO.EmpresaId
+                            && (m.DocumentoReferencia == mobileO.Id || (daEsteira != null && m.DocumentoReferencia!.StartsWith(daEsteira)))
                             && m.Natureza == NaturezaMovimentacaoEstoque.Venda
                             && m.Tipo == TipoMovimentacaoEstoque.Saida && m.EstornadaEm != null
                             && !db.Set<MovimentacaoEstoque>().IgnoreQueryFilters().Any(e =>

@@ -390,6 +390,61 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
 
         await ConsoleRemoveOsItens(provider, s);
         (await Saldo(s)).Should().Be(10m);
+        await AparelhoManda(provider, s, "pronto", Lasanhas(1));
+        (await Saldo(s)).Should().Be(10m, "o reenvio não baixa o item que o console removeu");
+    }
+
+    [SkippableFact]
+    public async Task ItemVoltaDeZero_EstornadoAMaoNoErp_NaoVoltaComOReenvio()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(1));
+        await AparelhoManda(provider, s, "pronto", Lasanhas(0));
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+        await EstornarAMaoAsync(provider, s, "contagem errada");
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+
+        (await Saldo(s)).Should().Be(10m);
+    }
+
+    /// <summary>O cancelamento da esteira não é estorno à mão: se o aparelho entrega depois, a venda sai de novo.</summary>
+    [SkippableFact]
+    public async Task ConsoleBaixouECancelou_OAparelhoEntrega_SaiDeNovo()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(2));
+        await ConsoleAvanca(provider, s, "preparando");
+        await ConsoleAvanca(provider, s, "pronto");
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+        await ConsoleCancela(provider, s);
+        (await Saldo(s)).Should().Be(10m);
+
+        await AparelhoManda(provider, s, "entregue", Lasanhas(2), metodo: "dinheiro");
+
+        (await Saldo(s)).Should().Be(8m);
+    }
+
+    [SkippableFact]
+    public async Task ItemNovoComVinculoPerdido_NaoSaiEmDobroQuandoOAparelhoFicaPronto()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(1));
+        await ConsoleAvanca(provider, s, "preparando");
+        await ConsoleAvanca(provider, s, "pronto");
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            await db.Set<EasyStock.Domain.Entities.Mobile.Order>().ExecuteUpdateAsync(u => u.SetProperty(o => o.ErpPedidoId, (Guid?)null));
+        }
+
+        await AparelhoManda(provider, s, "pronto",
+            [.. Lasanhas(1), new OrderItemDto(NoAparelho(Lasanha), Lasanha, null, "un", 2, 35m)]);
+
+        (await Saldo(s)).Should().Be(7m);
     }
 
     [SkippableFact]

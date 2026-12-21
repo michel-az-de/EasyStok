@@ -345,15 +345,15 @@ public class SyncController(
             }
         }
 
-        // #3935: com o lote gravado, o link que o ajuste cancelou para de aceitar pagamento. Falha do provedor só loga; o
-        // aparelho que desligou no meio não desfaz o commit, então não interrompe a expiração.
-        if (expiracao is not null) await expiracao.ExpirarAsync(_dispatcher.PreferenciasCanceladas, CancellationToken.None);
-
         // Onda 5: notifica outros devices da mesma loja em realtime.
         if (accepted.Count > 0)
         {
             await _eventBroker.NotifyMutationsAppliedAsync(empresaId, lojaId, req.DeviceId, accepted.Count);
         }
+
+        // #3935: com o lote gravado, o link que o ajuste cancelou para de aceitar pagamento. Falha do provedor só loga; o
+        // aparelho que desligou no meio não desfaz o commit, então não interrompe a expiração.
+        if (expiracao is not null) await expiracao.ExpirarAsync(_dispatcher.PreferenciasCanceladas, CancellationToken.None);
 
         // #2209: o pull não devolve ao aparelho o lote que ele mesmo enviou, então o número do Lote do ERP, dado na
         // promoção acima, volta aqui.

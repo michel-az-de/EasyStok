@@ -35,6 +35,7 @@ public sealed partial class OrderLinker
             if (origem.Origem != Pedido.OrigemDoAparelho) return;
             var pedido = await db.Set<Pedido>().IgnoreQueryFilters().Include(p => p.Itens).FirstAsync(p => p.Id == origem.Id && p.EmpresaId == empresa);
             if (pedido.EstaFinalizado) return;
+            order.ErpPedidoId ??= origem.Id; // A baixa e o cancelamento deste mesmo envio precisam ver as saídas da esteira.
             pedidoJaBaixou = PedidoStateMachine.DescontaEstoque(pedido.StatusEnum);
             ajustes = await AjustarItensAsync(db, log, pedido, ajustes, operador, preferenciasCanceladas);
         }
