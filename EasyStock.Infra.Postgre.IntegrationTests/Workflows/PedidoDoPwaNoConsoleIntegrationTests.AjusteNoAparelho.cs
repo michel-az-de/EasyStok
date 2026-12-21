@@ -348,6 +348,64 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
             .Should().Equal(StatusCobrancaPedido.Cancelada, StatusCobrancaPedido.Cancelada);
     }
 
+    /// <summary>#3936: o que o console acrescentou não conta como a baixa do item que voltou de zero no aparelho.</summary>
+    [SkippableFact]
+    public async Task ItemVoltaDeZero_ComOutroIgualDoConsole_SaiInteiroDoEstoque()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "pronto", Lasanhas(1));
+        await ConsoleAcrescentaUmaLasanha(provider, s);
+        await AparelhoManda(provider, s, "pronto", Lasanhas(0));
+        (await Saldo(s)).Should().Be(9m, "fica só a do console");
+
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+
+        (await PedidoComTudo(s)).Itens.Sum(i => i.Quantidade).Should().Be(3m);
+        (await Saldo(s)).Should().Be(7m, "2 do aparelho e 1 do console, uma vez só");
+        await ConsoleCancela(provider, s);
+        (await Saldo(s)).Should().Be(10m);
+    }
+
+    [SkippableTheory]
+    [InlineData("aguardando")]
+    [InlineData("pronto")]
+    public async Task ItemVoltaDeZero_ComOConsoleJaEmPronto_SaiUmaVezSo(string statusQuandoVolta)
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(1));
+        await ConsoleAvanca(provider, s, "preparando");
+        await ConsoleAvanca(provider, s, "pronto");
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(0));
+        (await Saldo(s)).Should().Be(10m);
+
+        await AparelhoManda(provider, s, statusQuandoVolta, Lasanhas(2));
+        (await Saldo(s)).Should().Be(8m);
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+        (await Saldo(s)).Should().Be(8m, "a baixa do status não repete a saída");
+        await AparelhoManda(provider, s, "pronto", Lasanhas(1));
+        (await Saldo(s)).Should().Be(9m);
+
+        await ConsoleRemoveOsItens(provider, s);
+        (await Saldo(s)).Should().Be(10m);
+    }
+
+    [SkippableFact]
+    public async Task ItemVoltaDeZero_AntesDeOPedidoFicarPronto_EsperaABaixaDoStatus()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(1));
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(0));
+
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(2));
+        (await Saldo(s)).Should().Be(10m);
+        await AparelhoManda(provider, s, "pronto", Lasanhas(2));
+        (await Saldo(s)).Should().Be(8m);
+    }
+
     private Task ConsoleRemoveOsItens(ServiceProvider provider, Semente s) =>
         Escopo(provider, s.EmpresaId, async sp =>
         {
