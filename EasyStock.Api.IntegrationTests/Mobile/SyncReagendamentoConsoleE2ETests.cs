@@ -194,6 +194,54 @@ public class SyncReagendamentoConsoleE2ETests(MobileE2EFixture fixture)
         volta.GetProperty("status").GetString().Should().Be("preparando");
     }
 
+    [SkippableFact]
+    public async Task SegundoPushDoMesmoAparelho_DepoisDoReenvioComDataVelha_NaoViraConflito()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var cred = await fixture.SeedMobileDeviceAsync(empresaId, lojaId);
+        var http = fixture.CreateMobileClient(cred.ApiKey);
+        var antiga = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var (pedidoId, orderId) = await SemearAsync(empresaId, lojaId, cred.DeviceId, antiga, origem: "mobile");
+        var cursor = (await PullDesdeAsync(http, cred.DeviceId, 0)).Cursor;
+        await AlterarNoConsoleAsync(empresaId, pedidoId, antiga.AddDays(1));
+        var espelho = (await PullDesdeAsync(http, "outro-aparelho", cursor)).Mutations
+            .Single(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == orderId).Payload;
+        var eco = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(espelho.GetRawText(), Json)!;
+        eco["scheduledDeliveryAt"] = JsonSerializer.SerializeToElement(new DateTimeOffset(antiga).ToUnixTimeMilliseconds());
+
+        async Task<SyncPushResponse> EnviarAsync(string deviceId, string nota, long ts)
+        {
+            eco["notes"] = JsonSerializer.SerializeToElement(nota);
+            var resp = await http.PostAsJsonAsync("/api/mobile/sync", new
+            {
+                deviceId,
+                mutations = new[] { new { id = "mut_" + Guid.NewGuid(), deviceId, type = "order.upsert", payload = eco, ts } }
+            });
+            resp.StatusCode.Should().Be(System.Net.HttpStatusCode.OK, await resp.Content.ReadAsStringAsync());
+            return JsonSerializer.Deserialize<SyncPushResponse>(await resp.Content.ReadAsStringAsync(), Json)!;
+        }
+
+        async Task<Order> GravadoAsync()
+        {
+            using var scope = fixture.Factory!.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var semRls = db.UseRowLevelSecurityBypass();
+            return await db.Set<Order>().IgnoreQueryFilters().AsNoTracking().SingleAsync(o => o.Id == orderId);
+        }
+
+        (await EnviarAsync(cred.DeviceId, "primeira", DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds()))
+            .Rejected.Should().BeNullOrEmpty();
+        // Criada no aparelho com o primeiro envio ainda em trânsito: ts anterior ao carimbo que o servidor gravou.
+        var carimbo = DateTime.SpecifyKind((await GravadoAsync()).ServerUpdatedAt, DateTimeKind.Utc);
+        var emTransito = new DateTimeOffset(carimbo).ToUnixTimeMilliseconds() - 3000;
+
+        (await EnviarAsync("outro-aparelho", "de outro", emTransito))
+            .Rejected.Should().ContainSingle().Which.Reason.Should().StartWith("conflict");
+        (await EnviarAsync(cred.DeviceId, "segunda", emTransito)).Rejected.Should().BeNullOrEmpty();
+        (await GravadoAsync()).Notes.Should().Be("segunda");
+    }
+
     private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresaId, Guid lojaId, string deviceId, DateTime entrega, string origem = "console")
     {
         using var scope = fixture.Factory!.Services.CreateScope();

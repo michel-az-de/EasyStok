@@ -56,6 +56,7 @@ public class Order
     [Column("server_updated_at")]
     public DateTime ServerUpdatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>Aparelho que gravou por último; ou <see cref="AlteradoPeloConsole"/>; ou <see cref="ReenvioDe"/>.</summary>
     [Column("last_device_id"), MaxLength(64)]
     public string? LastDeviceId { get; set; }
 
@@ -113,6 +114,16 @@ public class Order
 
     /// <summary>#3892: autor gravado em <see cref="LastDeviceId"/> quando o console muda a data; nenhum aparelho tem esse id.</summary>
     public const string AlteradoPeloConsole = "console";
+
+    /// <summary>
+    /// #3901: autor do reenvio que trouxe a data velha. O pull devolve o pedido ao próprio aparelho (não é o id dele) e o
+    /// envio seguinte dele não vira conflito (é reconhecido como dele). Cortado no tamanho da coluna.
+    /// </summary>
+    public static string ReenvioDe(string deviceId)
+    {
+        var autor = "~" + deviceId;
+        return autor.Length <= 64 ? autor : autor[..64];
+    }
 
     /// <summary>
     /// #3892: o console mudou a data do pedido ligado. Mesma data não faz nada; senão reagenda ou desagenda e põe

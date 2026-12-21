@@ -105,8 +105,18 @@ public sealed class ReagendamentoPedidoMobileTests : IDisposable
         gravado.AgendamentoNotificadoDiaEm.Should().Be(Carimbo);
         gravado.AgendamentoNotificado1hEm.Should().Be(Carimbo);
         gravado.AgendamentoNotificado10minEm.Should().Be(Carimbo);
-        // A data do aparelho diverge da do console: o autor passa a ser o console, para o pull devolver a data ao próprio aparelho.
-        gravado.LastDeviceId.Should().Be(Order.AlteradoPeloConsole);
+        // A data do aparelho diverge da do console: o autor deixa de ser o id dele, para o pull devolver a data ao próprio aparelho.
+        gravado.LastDeviceId.Should().Be(Order.ReenvioDe("dev-1"));
+    }
+
+    [Theory]
+    [InlineData(5, 6)]
+    [InlineData(64, 64)]
+    public void ReenvioDe_MarcaOAparelhoSemEstourarAColuna(int tamanho, int esperado)
+    {
+        var autor = Order.ReenvioDe(new string('a', tamanho));
+
+        autor.Should().StartWith("~a").And.HaveLength(esperado);
     }
 
     [Fact]
