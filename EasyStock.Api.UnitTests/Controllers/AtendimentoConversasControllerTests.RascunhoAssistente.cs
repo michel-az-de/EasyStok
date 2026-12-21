@@ -73,7 +73,7 @@ public partial class AtendimentoConversasControllerTests
         _currentUser.TemPermissao(Permissao.AtenderConversas).Returns(false);
 
         (await _controller.RascunhoAssistente(Guid.NewGuid(), ObterRascunho(), default)).Should().BeOfType<ForbidResult>();
-        (await _controller.DescartarRascunhoAssistente(Guid.NewGuid(), DescartarRascunho(), default)).Should().BeOfType<ForbidResult>();
+        (await _controller.DescartarRascunhoAssistente(Guid.NewGuid(), DescartarRascunho(), null, default)).Should().BeOfType<ForbidResult>();
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public partial class AtendimentoConversasControllerTests
         var conversa = ConversaComClienteAgora();
         var estado = EstadoComRascunho(conversa, DateTime.UtcNow.AddMinutes(-1));
 
-        (await _controller.DescartarRascunhoAssistente(conversa.Id, DescartarRascunho(), default)).Should().BeOfType<NoContentResult>();
+        (await _controller.DescartarRascunhoAssistente(conversa.Id, DescartarRascunho(), null, default)).Should().BeOfType<NoContentResult>();
 
         estado.RascunhoTexto.Should().BeNull();
         await _unitOfWork.Received(1).CommitAsync();
@@ -95,7 +95,7 @@ public partial class AtendimentoConversasControllerTests
         LogadoComo("Dona");
         var conversa = ConversaComClienteAgora();
 
-        (await _controller.DescartarRascunhoAssistente(conversa.Id, DescartarRascunho(), default)).Should().BeOfType<NoContentResult>();
+        (await _controller.DescartarRascunhoAssistente(conversa.Id, DescartarRascunho(), null, default)).Should().BeOfType<NoContentResult>();
         await _unitOfWork.DidNotReceive().CommitAsync();
     }
 
@@ -107,7 +107,20 @@ public partial class AtendimentoConversasControllerTests
         var estado = EstadoComRascunho(conversa, DateTime.UtcNow.AddMinutes(-1));
         _currentUser.EmpresaId.Returns(Guid.NewGuid());
 
-        (await _controller.DescartarRascunhoAssistente(conversa.Id, DescartarRascunho(), default)).Should().BeAssignableTo<ObjectResult>().Which.StatusCode.Should().Be(404);
+        (await _controller.DescartarRascunhoAssistente(conversa.Id, DescartarRascunho(), null, default)).Should().BeAssignableTo<ObjectResult>().Which.StatusCode.Should().Be(404);
         estado.RascunhoTexto.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task DescartarRascunhoAssistenteRepassaOEmDaQueryEPreservaOutroRascunho()
+    {
+        LogadoComo("Dona");
+        var conversa = ConversaComClienteAgora();
+        var estado = EstadoComRascunho(conversa, DateTime.UtcNow.AddMinutes(-1));
+
+        (await _controller.DescartarRascunhoAssistente(conversa.Id, DescartarRascunho(), DateTime.UtcNow.AddMinutes(-5), default)).Should().BeOfType<NoContentResult>();
+
+        estado.RascunhoTexto.Should().NotBeNull();
+        await _unitOfWork.DidNotReceive().CommitAsync();
     }
 }

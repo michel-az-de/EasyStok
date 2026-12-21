@@ -1,4 +1,4 @@
-﻿using EasyStock.Domain.Sales;
+using EasyStock.Domain.Sales;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
@@ -457,12 +457,6 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
     /// Enxerga o que o change tracker já mudou e ainda não foi gravado: uma linha movida para esta conversa conta, e uma movida
     /// para outra (ou removida) não conta, mesmo que o banco ainda a mostre aqui (#3838, envio com mais de uma saída).
     /// </remarks>
-    public Task<DateTime?> ObterInstanteDaUltimaMensagemDePessoaAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
-        db.AtendimentoMensagens.AsNoTracking()
-            .Where(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && !m.Programada
-                && (m.Autor == AutorMensagem.Cliente || m.Autor == AutorMensagem.Dona || m.Autor == AutorMensagem.Atendente))
-            .MaxAsync(m => (DateTime?)m.EnviadaEm, ct);
-
     public async Task<bool> ExisteOutraMensagemAsync(Guid empresaId, Guid conversaId, Guid exceto, CancellationToken ct = default)
     {
         var rastreadas = db.ChangeTracker.Entries<Mensagem>().Where(e => e.Entity.EmpresaId == empresaId && e.Entity.Id != exceto).ToList();
@@ -471,4 +465,10 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
         return await db.AtendimentoMensagens.AsNoTracking()
             .AnyAsync(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && m.Id != exceto && !sairam.Contains(m.Id), ct);
     }
+
+    public Task<DateTime?> ObterInstanteDaUltimaMensagemDePessoaAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
+        db.AtendimentoMensagens.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && !m.Programada
+                && (m.Autor == AutorMensagem.Cliente || m.Autor == AutorMensagem.Dona || m.Autor == AutorMensagem.Atendente))
+            .MaxAsync(m => (DateTime?)m.EnviadaEm, ct);
 }

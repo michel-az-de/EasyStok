@@ -1,4 +1,4 @@
-﻿// Atendimento (ADR-0050, ADR-0051). Use case entra por
+// Atendimento (ADR-0050, ADR-0051). Use case entra por
 // convenção (ServiceCollectionExtensions.AtendimentoConvencao.cs, #1178): spec nova NÃO edita este
 // arquivo para eles. Aqui fica só o que tem interface própria, outro ciclo de vida ou não é use case.
 

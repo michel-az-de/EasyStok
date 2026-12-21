@@ -1,4 +1,4 @@
-﻿using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
 
 namespace EasyStock.Application.Ports.Output.Persistence.Atendimento;

@@ -37,8 +37,8 @@ public class RascunhoAssistenteUseCasesTests
     private Task<RascunhoAssistenteResult> Obter() =>
         new ObterRascunhoAssistenteUseCase(_conversas, _estados, _config).ExecuteAsync(Empresa, Conversa);
 
-    private Task Descartar() =>
-        new DescartarRascunhoAssistenteUseCase(_conversas, _estados, _uow, _tempo).ExecuteAsync(Empresa, Conversa);
+    private Task Descartar(DateTime? em = null) =>
+        new DescartarRascunhoAssistenteUseCase(_conversas, _estados, _uow, _tempo).ExecuteAsync(Empresa, Conversa, em);
 
     [Fact]
     public async Task Rascunho_posterior_a_ultima_mensagem_aparece_com_a_persona()
@@ -144,6 +144,34 @@ public class RascunhoAssistenteUseCasesTests
 
         _estados.ObterAsync(Empresa, Conversa, Arg.Any<CancellationToken>()).Returns((EstadoAssistenteConversa?)null);
         await Descartar();
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task Descartar_com_em_igual_ao_do_rascunho_descarta()
+    {
+        await Descartar(InicioDoTurno);
+
+        _estado.RascunhoTexto.Should().BeNull();
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task Descartar_com_em_de_outro_rascunho_nao_descarta_nem_grava()
+    {
+        await Descartar(InicioDoTurno.AddSeconds(-30));
+
+        _estado.RascunhoTexto.Should().Be("Oi! Temos lasanha.");
+        _estado.RascunhoEm.Should().Be(InicioDoTurno);
+        await _uow.DidNotReceive().CommitAsync();
+    }
+
+    [Fact]
+    public async Task Descartar_com_em_diferente_por_menos_de_1ms_descarta()
+    {
+        await Descartar(InicioDoTurno.AddTicks(5000));
+
+        _estado.RascunhoTexto.Should().BeNull();
         await _uow.Received(1).CommitAsync();
     }
 }

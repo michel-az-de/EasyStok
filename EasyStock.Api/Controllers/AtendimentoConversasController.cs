@@ -1,4 +1,4 @@
-﻿using EasyStock.Api.Authentication;
+using EasyStock.Api.Authentication;
 using EasyStock.Application.Ports.Output.Atendimento;
 using Microsoft.Extensions.Caching.Memory;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
@@ -121,14 +121,14 @@ public class AtendimentoConversasController(
         => Atendendo(async () => DataOk(await useCase.ExecuteAsync(currentUser.EmpresaId, id, ct)));
 
     [SwaggerOperation(Summary = "Discard the assistant draft (#3900)",
-        Description = "Idempotente: sem estado ou sem rascunho também devolve 204.")]
+        Description = "Idempotente: sem estado ou sem rascunho também devolve 204. `em` (o do GET) limita o descarte àquele rascunho: se já há outro, nada é apagado.")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [HttpDelete("{id:guid}/rascunho-assistente")]
-    public Task<IActionResult> DescartarRascunhoAssistente(Guid id, [FromServices] DescartarRascunhoAssistenteUseCase useCase, CancellationToken ct = default)
+    public Task<IActionResult> DescartarRascunhoAssistente(Guid id, [FromServices] DescartarRascunhoAssistenteUseCase useCase, [FromQuery] DateTime? em = null, CancellationToken ct = default)
         => Atendendo(async () =>
         {
-            await useCase.ExecuteAsync(currentUser.EmpresaId, id, ct);
+            await useCase.ExecuteAsync(currentUser.EmpresaId, id, em is { } e ? e.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : e.ToUniversalTime() : null, ct);
             return NoContent();
         });
 

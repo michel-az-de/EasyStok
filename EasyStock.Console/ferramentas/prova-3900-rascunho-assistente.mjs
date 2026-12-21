@@ -48,14 +48,14 @@ function relogioFalso() {
 
 function montar({ respostas = {}, falhaNaLeitura = false } = {}) {
   const relogio = relogioFalso()
-  const chamadas = { ler: [], descartar: [] }
+  const chamadas = { ler: [], descartar: [], descartarEm: [] }
   const loja = criarRascunhoDaAssistente({
     ler: async (id) => {
       chamadas.ler.push(id)
       if (falhaNaLeitura) throw new Error('fora do ar')
       return typeof respostas[id] === 'function' ? respostas[id]() : (respostas[id] ?? { texto: null, em: null, persona: 'Baba' })
     },
-    descartar: async (id) => { chamadas.descartar.push(id) },
+    descartar: async (id, em) => { chamadas.descartar.push(id); chamadas.descartarEm.push(em) },
     prazoMs: 8000,
     relogio,
   })
@@ -193,6 +193,29 @@ await confere('sair da tela com descarte pendente manda o DELETE na hora', async
   loja.descarregar()
   await new Promise((r) => setTimeout(r, 0))
   assert.deepEqual(chamadas.descartar, ['c1'])
+})
+
+await confere('o DELETE leva o `em` do rascunho descartado, como veio do GET', async () => {
+  const { loja, relogio, chamadas } = montar({ respostas: { c1: DADOS } })
+  await loja.carregar('c1')
+  loja.descartar('c1', () => {})
+  relogio.passar()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.deepEqual(chamadas.descartarEm, [ISO])
+})
+
+await confere('descartar D1 não apaga o D2 que chegou nos 8 s do Desfazer', async () => {
+  const D2 = { texto: 'Outro rascunho', em: '2026-12-21T12:00:30.000Z', persona: 'Baba' }
+  const respostas = { c1: DADOS }
+  const { loja, relogio, chamadas, ver } = montar({ respostas })
+  await loja.carregar('c1')
+  loja.descartar('c1', () => {})
+  respostas.c1 = D2
+  await loja.carregar('c1')
+  relogio.passar()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.deepEqual(chamadas.descartarEm, [ISO])
+  assert.equal(ver('c1').texto, D2.texto)
 })
 
 await confere('última mensagem do cliente sem rascunho: relê a cada volta do ciclo', async () => {

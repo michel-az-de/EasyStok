@@ -93,9 +93,15 @@ export function criarRascunhoDaAssistente({ ler, descartar: apagarNoServidor, pr
     descartar(id, avisar) {
       if (!rascunhoVisivel(estado, id)) return
       const chave = `descartar:${id}`
+      const descartado = rascunhoVisivel(estado, id)
       ocultar(id)
+      // O DELETE leva o `em` do rascunho descartado e o estado só zera se ainda for ele: um rascunho novo,
+      // carregado nos 8 s do Desfazer, nem é apagado no servidor nem some da tela.
       descartes.agendar(chave, async () => {
-        try { await apagarNoServidor(id); mudar(id, { rascunho: null, ocultoDe: null }) } catch { /* fica escondido; o servidor ainda o tem */ }
+        try {
+          await apagarNoServidor(id, descartado.em)
+          if (estado[id]?.rascunho?.em === descartado.em) mudar(id, { rascunho: null, ocultoDe: null })
+        } catch { /* fica escondido; o servidor ainda o tem */ }
       })
       avisar({
         texto: 'Rascunho descartado',
