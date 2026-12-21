@@ -98,7 +98,8 @@ public sealed class BaixaDeInsumosDaProducao(
         }
 
         var itens = new List<RegistrarSaidaEstoqueItemCommand>();
-        foreach (var (insumoId, (insumo, bruto)) in consumo)
+        // #3915: cada consulta trava o lote até o commit; a ordem fixa evita deadlock entre duas produções.
+        foreach (var (insumoId, (insumo, bruto)) in consumo.OrderBy(c => c.Key))
         {
             var quantidade = Math.Round(bruto, 3, MidpointRounding.AwayFromZero);
             if (quantidade <= 0) continue;

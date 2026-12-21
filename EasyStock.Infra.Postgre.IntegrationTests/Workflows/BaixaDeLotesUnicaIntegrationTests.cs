@@ -8,6 +8,7 @@ using EasyStock.Application.UseCases.RegistrarSaidaEstoque;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Enums;
+using EasyStock.Domain.Exceptions;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.DependencyInjection;
@@ -180,6 +181,55 @@ public sealed class BaixaDeLotesUnicaIntegrationTests(PostgreSqlDatabaseFixture 
 
         (await SaldosAsync(s)).Should().Equal(new Dictionary<string, decimal> { ["A"] = 0m, ["B"] = 0m });
         (await DescobertosAsync(s)).Should().Equal(new Dictionary<string, decimal> { ["A"] = 0m, ["B"] = 2m });
+    }
+
+    [SkippableTheory]
+    [InlineData("sem lote")]
+    [InlineData("zerado")]
+    [InlineData("bloqueado")]
+    [InlineData("vencido")]
+    public async Task VendaComDescoberto_ProdutoSemLoteQueSirva_FalhaENaoGravaNada(string molho)
+    {
+        // #3915: a venda saía só com a lasanha e a linha do molho sumia sem aviso.
+        var (s, provider) = await ComecarAsync(new Lote("A", 5m, DiasParaVencer: 20));
+        await using var _ = provider;
+        var molhoId = Guid.NewGuid();
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var lasanha = await db.Produtos.SingleAsync(p => p.Id == s.ProdutoId);
+            var agora = DateTime.UtcNow;
+            db.Produtos.Add(new Produto
+            {
+                Id = molhoId, EmpresaId = s.EmpresaId, CategoriaId = lasanha.CategoriaId, Nome = "Molho", Status = StatusProduto.Ativo,
+                CriadoEm = agora, AlteradoEm = agora
+            });
+            if (molho != "sem lote")
+                db.ItensEstoque.Add(new ItemEstoque
+                {
+                    Id = Guid.NewGuid(), EmpresaId = s.EmpresaId, ProdutoId = molhoId, CodigoInterno = "MOLHO",
+                    QuantidadeInicial = Quantidade.From(3m), QuantidadeAtual = Quantidade.From(molho == "zerado" ? 0m : 3m),
+                    CustoUnitario = Dinheiro.FromDecimal(4m), Status = molho == "bloqueado" ? StatusItemEstoque.Bloqueado : StatusItemEstoque.Ok,
+                    ValidadeEm = molho == "vencido" ? Validade.From(Hoje.AddDays(-1)) : null,
+                    EntradaEm = agora, CriadoEm = agora, AlteradoEm = agora
+                });
+            await db.SaveChangesAsync();
+        }
+
+        var vender = () => Escopo(provider, s.EmpresaId, sp => sp.GetRequiredService<RegistrarSaidaEstoqueUseCase>().ExecuteAsync(
+            new RegistrarSaidaEstoqueCommand(
+                s.EmpresaId,
+                [new RegistrarSaidaEstoqueItemCommand(s.ProdutoId, null, 1m, 30m, null), new RegistrarSaidaEstoqueItemCommand(molhoId, null, 2m, 10m, null)],
+                DateTime.UtcNow, DateTime.UtcNow, null, null, NaturezaMovimentacaoEstoque.Venda, CanalVenda.LojaPropria, null,
+                PermitirDescoberto: true)));
+
+        await vender.Should().ThrowAsync<EstoqueInsuficienteException>();
+        (await SaldosAsync(s)).Should().Equal(new Dictionary<string, decimal> { ["A"] = 5m });
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(s.EmpresaId);
+        (await leitura.Vendas.CountAsync()).Should().Be(0);
+        (await leitura.ItensVenda.CountAsync()).Should().Be(0);
+        (await leitura.MovimentacoesEstoque.CountAsync()).Should().Be(0);
     }
 
     // ---------------------------------------------------------------------------------------------------------
