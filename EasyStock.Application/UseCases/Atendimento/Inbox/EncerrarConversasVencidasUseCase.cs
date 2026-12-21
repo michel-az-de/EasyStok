@@ -20,7 +20,7 @@ public sealed class EncerrarConversasVencidasUseCase(
     public const string TextoNota = "Encerrada à noite: sem mensagem há mais de 24 h. Uma nova mensagem do cliente abre outra conversa.";
     public const string TextoNotaClienteSemResposta = "Encerrada à noite: o cliente ficou 7 dias sem resposta. Uma nova mensagem dele abre outra conversa.";
 
-    /// <summary>Um lote das paradas há 24 h, de todas as empresas (exige bypass de RLS no escopo do chamador).</summary>
+    /// <summary>Um lote das paradas há 24 h (7 dias com o cliente por último), de todas as empresas (exige bypass de RLS no escopo do chamador).</summary>
     public Task<IReadOnlyList<ConversaVencida>> ListarAsync(CancellationToken ct = default)
     {
         var agora = relogio.GetUtcNow().UtcDateTime;

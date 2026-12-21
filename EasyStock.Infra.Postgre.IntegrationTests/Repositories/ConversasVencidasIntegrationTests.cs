@@ -50,7 +50,7 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
         db.AtendimentoConversas.AddRange(vencida, daOutra, recente, respondidaHaPouco, comPedidoAtivo, comPedidoEntregue, encerrada);
         await db.SaveChangesAsync();
 
-        var lista = await new ConversaRepository(db).ListarVencidasParaEncerrarAsync(agora.AddHours(-24), agora, 1000);
+        var lista = await new ConversaRepository(db).ListarVencidasParaEncerrarAsync(agora.AddHours(-24), agora.AddDays(-7), 1000);
 
         var ids = lista.Select(l => l.ConversaId).ToList();
         ids.Should().Contain([vencida.Id, daOutra.Id, comPedidoEntregue.Id]);
@@ -115,6 +115,7 @@ public sealed class ConversasVencidasIntegrationTests(PostgreSqlDatabaseFixture 
         var repoA = new ConversaRepository(dbA);
         (await repoA.ClienteFalouPorUltimoAsync(empresa.Id, c1A.Id)).Should().BeTrue();
         (await repoA.ClienteFalouPorUltimoAsync(empresa.Id, c3A.Id)).Should().BeFalse();
+        (await repoA.ClienteFalouPorUltimoAsync(empresa.Id, c4A.Id)).Should().BeTrue("a saída que falhou não responde ao cliente");
         (await repoA.ClienteFalouPorUltimoAsync(outra.Id, c1B.Id)).Should().BeFalse("o tenant do escopo é a outra empresa");
     }
 
