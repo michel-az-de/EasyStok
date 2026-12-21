@@ -133,6 +133,9 @@ public class MobileOrdersController(
         mobile.ErpPedidoId = erpPedidoId;
         mobile.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        // #3918: como no vínculo automático, a data do pedido que nasceu no ERP é a do console.
+        if (await SyncMutationDispatcher.PedidoNasceuNoErpAsync(db, emp, erpPedidoId))
+            await OrderLinker.AlinharAgendaAsync(db, mobile.Id, erpPedidoId, emp);
 
         log.LogInformation("Mobile order {MobileId} linkado a Pedido ERP {ErpId}.", id, erpPedidoId);
         return Ok(new { erpPedidoId });

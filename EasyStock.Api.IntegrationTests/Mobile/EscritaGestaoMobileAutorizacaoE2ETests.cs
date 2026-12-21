@@ -55,7 +55,7 @@ public class EscritaGestaoMobileAutorizacaoE2ETests(MobileE2EFixture fixture)
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
         var (empresa, _) = await fixture.SeedEmpresaELojaAsync();
-        using var cliente = await ClienteAsync(empresa, perfil);
+        using var cliente = await ClienteAsync(fixture, empresa, perfil);
 
         var resposta = await PostAsync(cliente, rota);
 
@@ -68,7 +68,7 @@ public class EscritaGestaoMobileAutorizacaoE2ETests(MobileE2EFixture fixture)
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
         var (empresa, _) = await fixture.SeedEmpresaELojaAsync();
-        using var cliente = await ClienteAsync(empresa, perfil: null);
+        using var cliente = await ClienteAsync(fixture, empresa, perfil: null);
 
         var resposta = await PostAsync(cliente, rota);
 
@@ -81,7 +81,7 @@ public class EscritaGestaoMobileAutorizacaoE2ETests(MobileE2EFixture fixture)
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
         var (empresa, _) = await fixture.SeedEmpresaELojaAsync();
-        using var cliente = await ClienteAsync(empresa, PerfisCasaDaBaba.Administracao);
+        using var cliente = await ClienteAsync(fixture, empresa, PerfisCasaDaBaba.Administracao);
 
         var resposta = await PostAsync(cliente, rota);
 
@@ -102,7 +102,7 @@ public class EscritaGestaoMobileAutorizacaoE2ETests(MobileE2EFixture fixture)
     }
 
     /// <summary>JWT como o login emite: nível e permissões do perfil Casa da Baba; sem perfil, Visualizador.</summary>
-    private async Task<HttpClient> ClienteAsync(Guid empresa, string? perfil)
+    internal static async Task<HttpClient> ClienteAsync(MobileE2EFixture fixture, Guid empresa, string? perfil)
     {
         Guid usuarioId;
         using (var scope = fixture.Factory!.Services.CreateScope())

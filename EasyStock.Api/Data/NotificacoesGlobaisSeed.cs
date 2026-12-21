@@ -534,7 +534,8 @@ public static class NotificacoesGlobaisSeed
             canal: CanalNotificacao.InApp,
             tipoEvento: TipoEventoNotificacao.PedidoAgendadoHoje,
             assuntoTemplate: "Pedido agendado para hoje",
-            corpoTemplate: "Pedido de {{ clienteNome }} agendado para hoje ({{ scheduledFor }}).");
+            corpoTemplate: "Pedido de {{ clienteNome }} agendado para hoje ({{ horaEntrega }}).")
+            .ComVersao(2); // #3918: a hora de Brasília no lugar do instante UTC.
 
         yield return TemplateNotificacao.Criar(
             codigo: "pedido_agendado_1h_inapp_v1",
@@ -542,7 +543,8 @@ public static class NotificacoesGlobaisSeed
             canal: CanalNotificacao.InApp,
             tipoEvento: TipoEventoNotificacao.PedidoAgendadoEm1Hora,
             assuntoTemplate: "Pedido em 1 hora",
-            corpoTemplate: "Pedido de {{ clienteNome }} em 1 hora ({{ scheduledFor }}).");
+            corpoTemplate: "Pedido de {{ clienteNome }} em 1 hora ({{ horaEntrega }}).")
+            .ComVersao(2); // #3918: a hora de Brasília no lugar do instante UTC.
 
         yield return TemplateNotificacao.Criar(
             codigo: "pedido_agendado_10min_inapp_v1",
@@ -550,7 +552,8 @@ public static class NotificacoesGlobaisSeed
             canal: CanalNotificacao.InApp,
             tipoEvento: TipoEventoNotificacao.PedidoAgendadoEm10Minutos,
             assuntoTemplate: "Pedido em 10 minutos",
-            corpoTemplate: "Pedido de {{ clienteNome }} em 10 minutos — prepare-se ({{ scheduledFor }}).");
+            corpoTemplate: "Pedido de {{ clienteNome }} em 10 minutos — prepare-se ({{ horaEntrega }}).")
+            .ComVersao(2); // #3918: a hora de Brasília no lugar do instante UTC.
 
         // ===== Caixa esquecido aberto (#641) =====
         yield return TemplateNotificacao.Criar(
