@@ -114,6 +114,13 @@ builder.Services.AddHostedService<LimpezaTokensAcessoService>();
 // Pode ser desligado via Integration:Outbox:Enabled=false (default true).
 builder.Services.AddHostedService<IntegrationOutboxBackgroundService>();
 
+// Turnos da assistente de atendimento (#3900, modo sombra): roda os turnos agendados pelo handler do outbox, fora do
+// despacho. Sem a flag AssistenteSombra ligada nas lojas, nenhum turno é agendado e a rodada sai vazia.
+builder.Services.AddScoped<EasyStock.Infra.Async.Atendimento.IExecucaoDoTurnoAssistente, EasyStock.Infra.Async.Atendimento.ExecucaoDoTurnoAssistente>();
+builder.Services.AddSingleton<EasyStock.Infra.Async.Atendimento.ITravaPorConversa, EasyStock.Infra.Async.Atendimento.TravaPorConversaPostgres>();
+builder.Services.AddSingleton<EasyStock.Infra.Async.Atendimento.RodadaDeTurnosAssistente>();
+builder.Services.AddHostedService<TurnosAssistenteBackgroundService>();
+
 // Storage de arquivos (IFileStorage): o motor de relatórios escreve/lê artefatos via
 // IFileStorage. As implementações vivem em Infra.Async.Storage (compartilhadas com a API).
 // Sem este registro o Worker não resolvia IFileStorage e o ReportRunner falhava em runtime

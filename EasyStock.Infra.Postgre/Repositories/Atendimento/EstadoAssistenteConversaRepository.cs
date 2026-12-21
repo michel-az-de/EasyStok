@@ -12,4 +12,19 @@ public sealed class EstadoAssistenteConversaRepository(EasyStockDbContext db) : 
 
     public Task AdicionarAsync(EstadoAssistenteConversa estado, CancellationToken ct = default) =>
         db.EstadosAssistenteConversa.AddAsync(estado, ct).AsTask();
+
+    // Cross-tenant: o Worker varre as empresas todas e fixa o tenant de cada turno depois. Bypass de RLS curto, ligado
+    // pelo mesmo mecanismo do reenvio de mensagens (UseRowLevelSecurityBypass do contexto); só os dois ids saem daqui.
+    public async Task<IReadOnlyList<TurnoDevido>> ListarTurnosDevidosAsync(DateTime agora, int limite, CancellationToken ct = default)
+    {
+        using var _ = db.UseRowLevelSecurityBypass();
+        return await db.EstadosAssistenteConversa
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(e => e.TurnoDevidoEm != null && e.TurnoDevidoEm <= agora)
+            .OrderBy(e => e.TurnoDevidoEm)
+            .Take(limite)
+            .Select(e => new TurnoDevido(e.EmpresaId, e.ConversaId))
+            .ToListAsync(ct);
+    }
 }

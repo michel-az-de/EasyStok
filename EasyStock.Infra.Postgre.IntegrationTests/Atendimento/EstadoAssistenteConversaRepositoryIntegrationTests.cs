@@ -1,4 +1,5 @@
-﻿using EasyStock.Domain.Entities.Atendimento;
+﻿using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
 using FluentAssertions;
@@ -115,5 +116,43 @@ public sealed class EstadoAssistenteConversaRepositoryIntegrationTests(PostgreSq
 
         lido.Should().NotBeNull();
         lido!.ConversaId.Should().Be(conversaA);
+    }
+
+    [SkippableFact]
+    public async Task Listagem_dos_turnos_devidos_atravessa_as_empresas_so_com_o_bypass_e_devolve_so_ids()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var (empresaA, conversaA) = await SemearAsync();
+        var (empresaB, conversaB) = await SemearAsync();
+        var (empresaC, conversaC) = await SemearAsync();
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaC);
+            var repo = new EstadoAssistenteConversaRepository(db);
+            (await repo.ObterAsync(empresaC, conversaC))!.ConcluirTurno(Agora);
+            await db.SaveChangesAsync();
+        }
+
+        var vence = Agora.AddMinutes(1);
+
+        // Sem bypass, a loja B só enxerga o turno da própria conversa.
+        await using (var cliente = await ComoLojaAsync(fixture.CreateRlsClientDbContext(), empresaB))
+        {
+            var proprios = await new EstadoAssistenteConversaRepository(cliente).ListarTurnosDevidosAsync(vence, 1000);
+            proprios.Should().OnlyContain(t => t.EmpresaId == empresaB);
+        }
+
+        // O Worker (login comum, NOBYPASSRLS) com o bypass ligado enxerga as empresas todas.
+        await using var worker = fixture.CreateRlsClientDbContext();
+        await worker.Database.OpenConnectionAsync();
+        await worker.Database.ExecuteSqlRawAsync("SELECT set_config('app.bypass_rls', 'true', false)");
+        var devidos = await new EstadoAssistenteConversaRepository(worker).ListarTurnosDevidosAsync(vence, 1000);
+
+        devidos.Should().Contain(new TurnoDevido(empresaA, conversaA));
+        devidos.Should().Contain(new TurnoDevido(empresaB, conversaB));
+        devidos.Should().NotContain(t => t.ConversaId == conversaC, "turno concluído não é devido");
+        (await new EstadoAssistenteConversaRepository(worker).ListarTurnosDevidosAsync(Agora, 1000))
+            .Should().NotContain(t => t.ConversaId == conversaA, "o turno de A só vence 30 s depois");
+        (await new EstadoAssistenteConversaRepository(worker).ListarTurnosDevidosAsync(vence, 1)).Should().HaveCount(1);
     }
 }

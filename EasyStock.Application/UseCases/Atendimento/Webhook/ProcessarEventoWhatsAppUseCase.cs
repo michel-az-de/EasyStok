@@ -446,6 +446,12 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             mensagemEntidade.AguardarMidia(msg.MidiaId, DateTime.UtcNow); // #1397: pendência durável
         await conversaRepository.AddMensagemAsync(mensagemEntidade, ct);
 
+        // #3900: a fala do cliente avisa a assistente pelo outbox, no mesmo commit da mensagem. Só agenda; reação e tipo
+        // sem suporte são só registro. Duplicata e status nem chegam aqui.
+        if (publicadorEventos is not null && !EntradaSoDeRegistro(msg.Tipo))
+            await publicadorEventos.PublicarAsync(empresaId, MensagemRecebidaAssistenteEvent.TipoEvento, "Conversa", conversa.Id,
+                new MensagemRecebidaAssistenteEvent(empresaId, conversa.Id, mensagemEntidade.Id), ct: ct);
+
         // #2155: nome do perfil, e-mail e localização entram no cadastro no mesmo commit da mensagem.
         // Dado opcional do perfil nunca derruba a mensagem do cliente.
         if (perfilCliente is not null)

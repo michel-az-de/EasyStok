@@ -969,6 +969,53 @@ public class ProcessarEventoWhatsAppUseCaseTests
             Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task FalaDoClientePublicaOEventoDaAssistenteUmaVezPorMensagemGravada()
+    {
+        await _useCase.ExecuteAsync(PayloadTexto("wamid.assist-1", "Oi"));
+
+        await _publicadorEventos.Received(1).PublicarAsync(
+            _empresaId, MensagemRecebidaAssistenteEvent.TipoEvento, "Conversa", Arg.Any<Guid>(),
+            Arg.Is<MensagemRecebidaAssistenteEvent>(e => e.EmpresaId == _empresaId && e.ConversaId != Guid.Empty && e.MensagemId != Guid.Empty),
+            Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task WamidDuplicadoNaoPublicaOEventoDaAssistente()
+    {
+        var wamid = "wamid.assist-dup";
+        var jaProcessado = WebhookRecebido.Criar("meta_whatsapp", wamid, "hash");
+        jaProcessado.MarcarProcessado(sucesso: true);
+        _webhookRecebidoRepository
+            .TryRegistrarAsync("meta_whatsapp", wamid, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns((WebhookRecebido?)null);
+        _webhookRecebidoRepository.ObterAsync("meta_whatsapp", wamid, Arg.Any<CancellationToken>()).Returns(jaProcessado);
+
+        await _useCase.ExecuteAsync(PayloadTexto(wamid, "Oi de novo"));
+
+        await _publicadorEventos.DidNotReceiveWithAnyArgs().PublicarAsync<MensagemRecebidaAssistenteEvent>(
+            default, default!, default!, default, default!, default, default, default, default);
+    }
+
+    [Fact]
+    public async Task ReacaoNaoPublicaOEventoDaAssistente()
+    {
+        await _useCase.ExecuteAsync(PayloadTipo("wamid.assist-reacao", "reaction",
+            "\"reaction\":{\"message_id\":\"wamid.saida\",\"emoji\":\"x\"}"));
+
+        await _publicadorEventos.DidNotReceiveWithAnyArgs().PublicarAsync<MensagemRecebidaAssistenteEvent>(
+            default, default!, default!, default, default!, default, default, default, default);
+    }
+
+    [Fact]
+    public async Task EcoDoAppNaoPublicaOEventoDaAssistente()
+    {
+        await _useCase.ExecuteAsync(PayloadEco("wamid.assist-eco", "Bom dia!"));
+
+        await _publicadorEventos.DidNotReceiveWithAnyArgs().PublicarAsync<MensagemRecebidaAssistenteEvent>(
+            default, default!, default!, default, default!, default, default, default, default);
+    }
+
     private const string MotivoConversaNova = "conversa nova no WhatsApp";
     private const string MotivoLojaFechada = "escreveu com a loja fechada; retome na abertura";
 
