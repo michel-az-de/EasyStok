@@ -5,7 +5,7 @@ public sealed record ObterParadosResult(
     Guid ProdutoId,
     string? NomeProduto,
     string? CodigoInterno,
-    int QuantidadeAtual,
+    decimal QuantidadeAtual,
     DateTime? UltimaMovimentacaoEm,
     int DiasSemMovimentacao,
     decimal ValorParado)
