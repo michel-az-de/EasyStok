@@ -23,6 +23,9 @@ public class LembretePedidoAgendadoSeedTests
         var corpo = await new ScribanRenderer(NullLogger<ScribanRenderer>.Instance).RenderizarAsync(template.CorpoTemplate, vars);
 
         corpo.Should().Contain("Maria").And.Contain("(15:00)").And.NotContain("18:00");
+        vars.Remove("horaEntrega");
+        (await new ScribanRenderer(NullLogger<ScribanRenderer>.Instance).RenderizarAsync(template.CorpoTemplate, vars))
+            .Should().NotContain("()", "o worker antigo ainda no ar não manda a hora");
         template.Versao.Should().Be(2, "o seed só atualiza o template gravado quando a versão sobe");
     }
 }

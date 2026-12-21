@@ -94,7 +94,11 @@ public sealed class LembretesPedidoAgendadoTick(
                          || o.AgendamentoNotificado1hEm == null
                          || o.AgendamentoNotificado10minEm == null)
                      && !db.Set<Pedido>().Any(p => p.Id == o.ErpPedidoId && p.EmpresaId == o.EmpresaId
-                         && StatusDoPedidoSemLembrete.Contains(p.Status)))
+                         && StatusDoPedidoSemLembrete.Contains(p.Status))
+                     // Order ainda sem vínculo: a mesma regra de IPedidoRepository.GetOrdersDoCelularAsync (#3895).
+                     && !(o.ErpPedidoId == null && db.Set<Pedido>().Any(p => p.EmpresaId == o.EmpresaId
+                         && (p.MobileOrderId == o.Id || p.Id.ToString() == o.Id)
+                         && StatusDoPedidoSemLembrete.Contains(p.Status))))
             .Select(o => new AgendamentoSnapshot(
                 o.Id, o.EmpresaId!.Value, o.ClientSnapshotName,
                 o.ScheduledDeliveryAt!.Value,

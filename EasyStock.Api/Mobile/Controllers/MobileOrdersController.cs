@@ -66,6 +66,7 @@ public class MobileOrdersController(
             return BadRequest(new { error = "mobile_order sem empresa associada" });
 
         Guid erpPedidoId;
+        var vinculoComHistorico = false;
 
         if (req?.ErpPedidoId is { } existing && existing != Guid.Empty)
         {
@@ -74,6 +75,7 @@ public class MobileOrdersController(
             if (pedido == null)
                 return BadRequest(new { error = "Pedido ERP não encontrado nesta empresa" });
             erpPedidoId = pedido.Id;
+            vinculoComHistorico = pedido.Origem == LegacySnapshotImportService.HistoryOrigin;
         }
         else
         {
@@ -134,7 +136,8 @@ public class MobileOrdersController(
         mobile.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         // #3918: como no vínculo automático, a data do pedido que nasceu no ERP é a do console.
-        if (await SyncMutationDispatcher.PedidoNasceuNoErpAsync(db, emp, erpPedidoId))
+        // O histórico da primeira carga não é do console: lá também fica de fora.
+        if (!vinculoComHistorico && await SyncMutationDispatcher.PedidoNasceuNoErpAsync(db, emp, erpPedidoId))
             await OrderLinker.AlinharAgendaAsync(db, mobile.Id, erpPedidoId, emp);
 
         log.LogInformation("Mobile order {MobileId} linkado a Pedido ERP {ErpId}.", id, erpPedidoId);

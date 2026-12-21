@@ -273,6 +273,7 @@ public class SyncReagendamentoConsoleE2ETests(MobileE2EFixture fixture)
     [SkippableTheory]
     [InlineData("console", true)]
     [InlineData("mobile", false)] // o pedido que nasceu no aparelho não manda na data dele
+    [InlineData("mobile-import", false)] // o histórico da primeira carga também não
     public async Task VinculoManual_AlinhaADataSoAoPedidoQueNasceuNoErp(string origem, bool alinha)
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");

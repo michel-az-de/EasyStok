@@ -144,6 +144,26 @@ public sealed class ReagendamentoDoConsoleNoLembreteTests(PostgreSqlDatabaseFixt
             .Should().BeEquivalentTo([TipoEventoNotificacao.PedidoAgendadoEm1Hora]);
     }
 
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Order_ainda_nao_ligado_nao_recebe_lembrete_do_pedido_encerrado_no_console(bool eco)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        // #3918: sem ErpPedidoId, o Pedido é achado pelo MobileOrderId ou, no eco do pull, pelo próprio id.
+        var empresa = await _s.SemearEmpresaAsync();
+        var entrega = DateTime.UtcNow.Date.AddDays(3).AddHours(15);
+        var (pedido, _) = await SemearAsync(empresa, entrega, ligarOrder: false, carimbado: false, eco: eco);
+        await GravarStatusDoPedidoAsync(pedido, "cancelado");
+
+        await TickAsync(entrega.AddMinutes(-40));
+        (await _s.LerEventosDaEmpresaAsync(empresa)).Should().BeEmpty("o console cancelou o pedido");
+
+        await GravarStatusDoPedidoAsync(pedido, "preparando");
+        await TickAsync(entrega.AddMinutes(-30));
+        (await _s.LerEventosDaEmpresaAsync(empresa)).Should().ContainSingle("o pedido ativo sem vínculo continua sendo lembrado");
+    }
+
     [SkippableFact]
     public async Task O_lembrete_leva_a_hora_da_entrega_em_Brasilia()
     {
@@ -240,15 +260,15 @@ public sealed class ReagendamentoDoConsoleNoLembreteTests(PostgreSqlDatabaseFixt
         await tick.ExecutarAsync(CancellationToken.None);
     }
 
-    private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresa, DateTime entrega, bool ligarOrder = true, bool carimbado = true)
+    private async Task<(Guid Pedido, string Order)> SemearAsync(Guid empresa, DateTime entrega, bool ligarOrder = true, bool carimbado = true, bool eco = false)
     {
         var pedido = Pedido.Criar(empresa);
         pedido.AgendadoParaEm = entrega;
-        pedido.MobileOrderId = $"ord-{Guid.NewGuid():N}";
+        pedido.MobileOrderId = eco ? null : $"ord-{Guid.NewGuid():N}";
         DateTime? carimbo = carimbado ? Carimbo : null;
         var order = new Order
         {
-            Id = pedido.MobileOrderId, ClientSnapshotName = "Maria", Status = "aguardando", EmpresaId = empresa,
+            Id = pedido.MobileOrderId ?? pedido.Id.ToString(), ClientSnapshotName = "Maria", Status = "aguardando", EmpresaId = empresa,
             ErpPedidoId = ligarOrder ? pedido.Id : null, ScheduledDeliveryAt = entrega, LastDeviceId = "aparelho-origem",
             AgendamentoNotificadoDiaEm = carimbo, AgendamentoNotificado1hEm = carimbo, AgendamentoNotificado10minEm = carimbo
         };
