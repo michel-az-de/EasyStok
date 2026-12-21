@@ -3,6 +3,7 @@ using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
+using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Api.Mobile.Services.Linkers;
@@ -16,8 +17,9 @@ public sealed partial class OrderLinker
     /// ajuste do aparelho do que o console mudou, e o reenvio não tem diferença a levar. O que o console acrescentou ou
     /// alterou fica. Pedido do console e pedido finalizado não mudam.
     /// </summary>
+    /// <param name="preferenciasCanceladas">Recebe o link do Mercado Pago que o ajuste cancelou, para expirar depois do commit (#3935).</param>
     public static async Task LevarAjusteAoPedidoAsync(EasyStockDbContext db, MobileStockReconciler estoque, ILogger log,
-        Order order, IReadOnlyList<OrderItemDto> chegaram, Guid? empresaId, string? operador)
+        Order order, IReadOnlyList<OrderItemDto> chegaram, Guid? empresaId, string? operador, ICollection<string> preferenciasCanceladas)
     {
         // O mesmo pedido pode vir duas vezes no lote: a linha que o envio anterior já tirou não conta.
         var ajustes = AjustesDeQuantidade(order.Items.ToList().Where(i => db.Entry(i).State != EntityState.Deleted), chegaram);
@@ -27,18 +29,21 @@ public sealed partial class OrderLinker
         var origem = await db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.EmpresaId == empresa && (idDoErp != null ? p.Id == idDoErp : p.MobileOrderId == order.Id))
             .Select(p => new { p.Id, p.Origem }).FirstOrDefaultAsync();
+        var pedidoJaBaixou = false;
         if (origem is not null)
         {
             if (origem.Origem != Pedido.OrigemDoAparelho) return;
             var pedido = await db.Set<Pedido>().IgnoreQueryFilters().Include(p => p.Itens).FirstAsync(p => p.Id == origem.Id && p.EmpresaId == empresa);
             if (pedido.EstaFinalizado) return;
-            ajustes = await AjustarItensAsync(db, log, pedido, ajustes, operador);
+            order.ErpPedidoId ??= origem.Id; // A baixa e o cancelamento deste mesmo envio precisam ver as saídas da esteira.
+            pedidoJaBaixou = PedidoStateMachine.DescontaEstoque(pedido.StatusEnum);
+            ajustes = await AjustarItensAsync(db, log, pedido, ajustes, operador, preferenciasCanceladas);
         }
 
         foreach (var a in ajustes.Where(a => !string.IsNullOrWhiteSpace(a.Linha.ProductId)))
             if (await db.Set<Product>().FindAsync(a.Linha.ProductId) is { } produto && produto.EmpresaId == empresa)
                 await estoque.AjustarVendaAsync(produto, a.Para - a.De, order.Id,
-                    a.ItemId is { } item ? $"{origem!.Id}:{item}" : null, order.LojaId);
+                    a.ItemId is { } item ? $"{origem!.Id}:{item}" : null, order.LojaId, itemSemBaixa: pedidoJaBaixou && a.De == 0);
     }
 
     /// <param name="ItemId">O item do Pedido que recebeu o ajuste; nulo enquanto o Pedido não existe.</param>
@@ -71,7 +76,7 @@ public sealed partial class OrderLinker
 
     /// <returns>Só o que entrou no Pedido: a linha que o console já tinha mudado fica de fora também do estoque.</returns>
     private static async Task<List<AjusteDeQuantidade>> AjustarItensAsync(EasyStockDbContext db, ILogger log, Pedido pedido,
-        List<AjusteDeQuantidade> ajustes, string? operador)
+        List<AjusteDeQuantidade> ajustes, string? operador, ICollection<string> preferenciasCanceladas)
     {
         var agora = DateTime.UtcNow;
         var totalAntes = pedido.Total.Valor;
@@ -114,12 +119,13 @@ public sealed partial class OrderLinker
         }
         if (aplicados.Count == 0) return aplicados;
         pedido.RecalcularTotal();
-        await AcertarCobrancasPendentesAsync(db, pedido, pedido.Total.Valor - totalAntes, agora);
+        await AcertarCobrancasPendentesAsync(db, pedido, pedido.Total.Valor - totalAntes, agora, preferenciasCanceladas);
         return aplicados;
     }
 
     /// <summary>A cobrança na entrega segue o total novo. O link e o Pix já levam o valor velho: são cancelados.</summary>
-    private static async Task AcertarCobrancasPendentesAsync(EasyStockDbContext db, Pedido pedido, decimal diferenca, DateTime agora)
+    private static async Task AcertarCobrancasPendentesAsync(EasyStockDbContext db, Pedido pedido, decimal diferenca, DateTime agora,
+        ICollection<string> preferenciasCanceladas)
     {
         if (diferenca == 0m) return;
         foreach (var cobranca in await db.Set<CobrancaPedido>().IgnoreQueryFilters()
@@ -129,7 +135,10 @@ public sealed partial class OrderLinker
             if (!cobranca.EhOnline && !cobranca.EhPixDireto && cobranca.Valor + diferenca > 0m)
                 cobranca.AjustarValorManual(cobranca.Valor + diferenca);
             else
+            {
                 cobranca.Cancelar(GerarCobrancaPedidoUseCase.MotivoValorAlterado, agora);
+                if (cobranca is { EhOnline: true, ReferenciaExterna: { } preferencia }) preferenciasCanceladas.Add(preferencia);
+            }
         }
     }
 }

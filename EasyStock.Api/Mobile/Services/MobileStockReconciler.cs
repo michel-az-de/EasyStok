@@ -121,8 +121,13 @@ public class MobileStockReconciler(
     /// documento da que ela completa ou substitui, para o cancelamento e a remoção no console acharem o que devolver.
     /// Sem saída aberta, nada: a baixa ainda vem.
     /// </summary>
+    /// <param name="itemSemBaixa">
+    /// #3936: o item acabou de entrar num pedido que já baixou. A baixa do status não vem mais, ou confunde a saída de outro
+    /// item do mesmo produto com a dele: ele sai agora, com o documento da esteira, que ela já sabe não repetir.
+    /// </param>
     public async Task AjustarVendaAsync(
-        Product produtoDoAparelho, int diferenca, string pedidoId, string? documentoNaEsteira, Guid? lojaDoPedido, CancellationToken ct = default)
+        Product produtoDoAparelho, int diferenca, string pedidoId, string? documentoNaEsteira, Guid? lojaDoPedido,
+        bool itemSemBaixa = false, CancellationToken ct = default)
     {
         try
         {
@@ -130,12 +135,13 @@ public class MobileStockReconciler(
             var saidas = await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, pedidoId, null, ct);
             if (documentoNaEsteira is not null)
                 saidas.AddRange(await SaidasAbertasAsync(alvo.EmpresaId, alvo.ProdutoId, documentoNaEsteira, null, ct));
-            if (saidas.Count == 0) return;
+            if (saidas.Count == 0 && !itemSemBaixa) return;
 
             var descricao = $"Ajuste de quantidade no aparelho, pedido {pedidoId}";
             if (diferenca > 0)
             {
-                await SairDosLotesAsync(alvo, produtoDoAparelho.Id, diferenca, saidas[^1].DocumentoReferencia!, lojaDoPedido, descricao, ct);
+                await SairDosLotesAsync(alvo, produtoDoAparelho.Id, diferenca,
+                    saidas.Count == 0 ? documentoNaEsteira! : saidas[^1].DocumentoReferencia!, lojaDoPedido, descricao, ct);
                 return;
             }
 

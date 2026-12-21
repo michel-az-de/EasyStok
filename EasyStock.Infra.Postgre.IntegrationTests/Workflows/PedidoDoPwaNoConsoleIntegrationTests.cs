@@ -303,13 +303,22 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
         var (s, provider) = await ComecarAsync();
         await using var _ = provider;
         await AparelhoManda(provider, s, "pronto");
-        await Escopo(provider, s.EmpresaId, async sp =>
+        await EstornarAMaoAsync(provider, s, motivoDigitado);
+        (await Saldo(s)).Should().Be(10m);
+
+        await AparelhoManda(provider, s, "entregue");
+
+        (await Saldo(s)).Should().Be(10m, "o que alguém desfez à mão no ERP não é refeito pelo reenvio do pedido");
+    }
+
+    private static Task EstornarAMaoAsync(ServiceProvider provider, Semente s, string motivoDigitado) =>
+        Escopo(provider, s.EmpresaId, async sp =>
         {
             // Como o estorno manual de saída grava: o motivo digitado vai na descrição e no motivo.
             var db = sp.GetRequiredService<EasyStockDbContext>();
             var agora = DateTime.UtcNow;
             foreach (var saida in await db.Set<MovimentacaoEstoque>()
-                         .Where(m => m.DocumentoReferencia == PedidoNoAparelho && m.Natureza == NaturezaMovimentacaoEstoque.Venda).ToListAsync())
+                         .Where(m => m.Natureza == NaturezaMovimentacaoEstoque.Venda && m.EstornadaEm == null).ToListAsync())
             {
                 (await db.Set<ItemEstoque>().SingleAsync(i => i.Id == saida.ItemEstoqueId)).RestaurarSaidaEstornada(saida.Quantidade, agora);
                 saida.MarcarComoEstornada(agora);
@@ -317,12 +326,6 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests(PostgreSqlDatabaseFixt
             }
             await db.SaveChangesAsync();
         });
-        (await Saldo(s)).Should().Be(10m);
-
-        await AparelhoManda(provider, s, "entregue");
-
-        (await Saldo(s)).Should().Be(10m, "o que alguém desfez à mão no ERP não é refeito pelo reenvio do pedido");
-    }
 
     [SkippableFact]
     public async Task PedidoComVariosProdutos_CadaItemDoErpFicaComOSeuProduto_EAEsteiraBaixaOProdutoCerto()

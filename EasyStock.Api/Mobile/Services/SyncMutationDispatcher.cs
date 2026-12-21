@@ -40,6 +40,9 @@ public class SyncMutationDispatcher(
     // inclui os movimentos que vieram no mesmo lote; soma-los de novo contaria em dobro.
     private readonly HashSet<string> _nascidosComSaldoDoAparelho = new(StringComparer.Ordinal);
 
+    /// <summary>#3935: links do Mercado Pago que este lote cancelou. Quem grava o lote os expira depois do commit.</summary>
+    public List<string> PreferenciasCanceladas { get; } = [];
+
     private bool _snapshotImport;
 
     // Usado apenas pela primeira carga transacional, depois da prova de que os IDs nao existem.
@@ -182,7 +185,7 @@ public class SyncMutationDispatcher(
             _db.Add(new Product
             {
                 Id = dto.Id, Name = dto.Name, Emoji = dto.Emoji, Category = dto.Category,
-                Unit = dto.Unit, Price = dto.Price, Stock = dto.Stock,
+                Unit = dto.Unit, Price = CabeNaColuna(dto.Price) ? dto.Price : null, Stock = dto.Stock,
                 IsCustom = dto.Custom ?? false,
                 Sku = dto.Sku,
                 DefaultWeightG = dto.DefaultWeightG,
@@ -202,7 +205,7 @@ public class SyncMutationDispatcher(
             existing.Emoji = dto.Emoji;
             existing.Category = dto.Category;
             existing.Unit = dto.Unit;
-            existing.Price = dto.Price;
+            if (CabeNaColuna(dto.Price)) existing.Price = dto.Price;
             if (saldoVemNoCadastro) existing.Stock = dto.Stock;
             existing.UpdatedAt = DateTime.UtcNow;
             existing.LastDeviceId = deviceId;
@@ -213,7 +216,7 @@ public class SyncMutationDispatcher(
             if (dto.DefaultWeightG.HasValue)         existing.DefaultWeightG = dto.DefaultWeightG;
             if (dto.DefaultValidityDays.HasValue)    existing.DefaultValidityDays = dto.DefaultValidityDays;
             // #1467: so mexe quando o campo veio no payload (null explicito = apagado no PWA).
-            if (m.Payload.TryGetProperty("cost", out _))     existing.Cost = CustoValido(dto.Cost);
+            if (m.Payload.TryGetProperty("cost", out _) && CabeNaColuna(dto.Cost)) existing.Cost = CustoValido(dto.Cost);
             if (m.Payload.TryGetProperty("minStock", out _)) existing.MinStock = MinimoValido(dto.MinStock);
         }
     }
@@ -238,7 +241,7 @@ public class SyncMutationDispatcher(
         p.LastOperatorName = operatorName;
     }
 
-    private static decimal? CustoValido(decimal? c) => c is >= 0 ? c : null;
+    private static decimal? CustoValido(decimal? c) => c is >= 0 and <= TetoDoValor ? c : null;
     private static int? MinimoValido(int? q) => q is >= 0 ? q : null;
 
     private async Task ApplyClient(MutationDto m, string deviceId, string? operatorName,
@@ -437,7 +440,8 @@ public class SyncMutationDispatcher(
             var oldStatus = existing.Status;
             // #3930: antes da troca das linhas e da regra de estoque, que já conta com a quantidade nova.
             if (!_snapshotImport)
-                await OrderLinker.LevarAjusteAoPedidoAsync(_db, _stockReconciler, _log, existing, dto.Items, empresaId, operatorName);
+                await OrderLinker.LevarAjusteAoPedidoAsync(_db, _stockReconciler, _log, existing, dto.Items, empresaId, operatorName,
+                    PreferenciasCanceladas);
             if (oldStatus != dto.Status)
             {
                 await ApplyStockRule(oldStatus, dto.Status, dto.Items, empresaId, dto.Id,
@@ -687,6 +691,17 @@ public class SyncMutationDispatcher(
         return s[..fim];
     }
 
+    // #3907: o que não cabe em numeric(10,2) só falharia no SaveChanges (22003) e derrubaria o lote inteiro, que o
+    // aparelho reenvia para sempre. Pedido e caixa são recusados: sem o valor não há o que gravar. No produto o valor
+    // conta como não informado: recusar o cadastro deixaria a produção dele sem produto, fora do estoque do ERP.
+    private const decimal TetoDoValor = 99_999_999.99m;
+
+    private static bool CabeNaColuna(decimal? valor) => Math.Abs(valor ?? 0) <= TetoDoValor;
+
+    private static T ComValoresQueCabem<T>(T dto, params decimal?[] valores) => valores.All(CabeNaColuna)
+        ? dto
+        : throw new ArgumentException("Valor acima do limite de R$ 99.999.999,99. Confira e lance de novo.");
+
     // #1509: corta os textos livres no tamanho da coluna (mobile_* VARCHAR, ver entidades em
     // Domain/Entities/Mobile). Um texto longo rejeitado pelo banco derrubava o lote inteiro.
     private static ProductDto CaberNasColunas(ProductDto d) => d with
@@ -701,7 +716,7 @@ public class SyncMutationDispatcher(
         Phone = Cortar(Telefone.TryFrom(d.Phone)?.Value ?? d.Phone, 32), Document = Cortar(d.Document, 32)
     };
 
-    private static OrderDto CaberNasColunas(OrderDto d) => d with
+    private static OrderDto CaberNasColunas(OrderDto d) => ComValoresQueCabem(d, [d.Total, .. d.Items?.Select(i => (decimal?)i.UnitPrice) ?? []]) with
     {
         ClientSnapshot = d.ClientSnapshot is { } cs
             ? cs with { Name = Cortar(cs.Name, 120)!, Ref = Cortar(cs.Ref, 255) }
@@ -716,7 +731,7 @@ public class SyncMutationDispatcher(
         Items = d.Items?.Select(i => i with { Name = Cortar(i.Name, 120)!, Emoji = Cortar(i.Emoji, 16), Unit = Cortar(i.Unit, 32) }).ToList()!
     };
 
-    private static CashEntryDto CaberNasColunas(CashEntryDto d) => d with
+    private static CashEntryDto CaberNasColunas(CashEntryDto d) => ComValoresQueCabem(d, d.Amount) with
     {
         Description = Cortar(d.Description, 255)!
     };
