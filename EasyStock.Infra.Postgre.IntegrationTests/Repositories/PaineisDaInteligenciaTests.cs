@@ -78,4 +78,18 @@ public sealed class PaineisDaInteligenciaTests(PostgreSqlDatabaseFixture fixture
         total.Should().Be(2);
         itens.Should().OnlyContain(i => i.Produto!.Nome == "Queijo");
     }
+
+    [SkippableFact]
+    public async Task As_duas_consultas_nao_trazem_lote_de_outra_empresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresaId = await SemearAsync(("MEU", 1m, 70, 200, 5));
+        await SemearAsync(("ALHEIO", 1m, 90, 200, 1));
+
+        await using var db = CriarContexto(empresaId);
+        var repositorio = new ItemEstoqueRepository(db);
+
+        (await repositorio.GetItensParadosAsync(empresaId, 60, 1, 10)).Items.Should().ContainSingle().Which.CodigoInterno.Should().Be("MEU");
+        (await repositorio.GetProximoVencimentoAsync(empresaId, 30, 1, 10)).Items.Should().ContainSingle().Which.CodigoInterno.Should().Be("MEU");
+    }
 }

@@ -73,6 +73,23 @@ public class InteligenciaPaineisTests
     }
 
     [Fact]
+    public async Task Falha_dos_indicadores_nao_vira_estoque_zerado()
+    {
+        var html = await AbrirAsync(r => r == "board" ? HttpStatusCode.InternalServerError : HttpStatusCode.OK);
+
+        html.Should().Contain("Não foi possível carregar os indicadores").And.NotContain("Itens em estoque");
+        Regex.Count(html, "<table").Should().Be(5);
+    }
+
+    [Fact]
+    public async Task Lista_vazia_continua_dizendo_que_nao_ha_item()
+    {
+        var html = await AbrirAsync(_ => HttpStatusCode.OK, Paineis.Keys.Select(r => (r, (object?)null)).ToArray());
+
+        html.Should().MatchRegex(NadaNoPainel).And.NotContain("Não foi possível carregar").And.NotContain("<table");
+    }
+
+    [Fact]
     public async Task Item_ja_vencido_sai_como_vencido()
     {
         var html = await AbrirAsync(_ => HttpStatusCode.OK, ("proximo-vencimento",
@@ -88,9 +105,9 @@ public class InteligenciaPaineisTests
             .Select(m => Regex.Replace(m.Groups[1].Value, "<[^>]+>", "").Trim()).ToList();
     }
 
-    private static async Task<string> AbrirAsync(Func<string, HttpStatusCode> status, params (string Rota, object Item)[] trocas)
+    private static async Task<string> AbrirAsync(Func<string, HttpStatusCode> status, params (string Rota, object? Item)[] trocas)
     {
-        var itens = new Dictionary<string, object>(Paineis);
+        var itens = Paineis.ToDictionary(p => p.Key, p => (object?)p.Value);
         foreach (var (rota, item) in trocas) itens[rota] = item;
         var api = new ApiClient(new HttpClient(new ApiFalsa(status, itens)) { BaseAddress = new Uri("http://api.test/") }, NullLogger<ApiClient>.Instance);
         var http = new DefaultHttpContext { Session = Substitute.For<ISession>() };
@@ -106,12 +123,12 @@ public class InteligenciaPaineisTests
         return await QuantidadeFracionadaNasViewsTests.RenderizarAsync("/Views/Inteligencia/Index.cshtml", resultado.Model!);
     }
 
-    private sealed class ApiFalsa(Func<string, HttpStatusCode> status, Dictionary<string, object> itens) : HttpMessageHandler
+    private sealed class ApiFalsa(Func<string, HttpStatusCode> status, Dictionary<string, object?> itens) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var rota = request.RequestUri!.Segments[^1];
-            object data = itens.TryGetValue(rota, out var item) ? new[] { item } : new { quantidadeEmEstoque = 1 };
+            object data = itens.TryGetValue(rota, out var item) ? (item is null ? [] : new[] { item }) : new { quantidadeEmEstoque = 1 };
             var corpo = JsonSerializer.Serialize(new { data }, JsonSerializerOptions.Web);
             return Task.FromResult(new HttpResponseMessage(status(rota)) { Content = new StringContent(corpo, Encoding.UTF8, "application/json") });
         }

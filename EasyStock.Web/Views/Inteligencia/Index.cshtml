@@ -30,29 +30,30 @@
 @if (Model.BoardLoadFailed)
 {
     <div class="border border-yellow-300 bg-yellow-50 rounded-lg px-4 py-3 mb-6 text-sm text-yellow-700">
-        ⚠️ Não foi possível carregar os KPIs do board. Os demais dados ainda estão disponíveis.
+        ⚠️ Não foi possível carregar os indicadores de estoque. Recarregue a página para tentar de novo.
     </div>
 }
-
-<!-- KPIs -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="ws">
-        <div class="kpi-lbl">Itens em estoque</div>
-        <div class="kpi-val">@Model.QuantidadeEmEstoque.AsQuantity("")</div>
+else
+{
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="ws">
+            <div class="kpi-lbl">Itens em estoque</div>
+            <div class="kpi-val">@Model.QuantidadeEmEstoque.AsQuantity("")</div>
+        </div>
+        <div class="ws">
+            <div class="kpi-lbl">Valor em estoque (a preço de venda)</div>
+            <div class="kpi-val text-blue-600">R$ @Model.ValorTotalEstoque.ToString("N2", ptBR)</div>
+        </div>
+        <div class="ws">
+            <div class="kpi-lbl">Saída média/dia</div>
+            <div class="kpi-val">@Model.MediaVendasDiaria.ToString("N1", ptBR) un.</div>
+        </div>
+        <div class="ws">
+            <div class="kpi-lbl">Receita proj. 30 dias</div>
+            <div class="kpi-val text-green-600">R$ @Model.ProjecaoReceitaPeriodo.ToString("N2", ptBR)</div>
+        </div>
     </div>
-    <div class="ws">
-        <div class="kpi-lbl">Valor em estoque (a preço de venda)</div>
-        <div class="kpi-val text-blue-600">R$ @Model.ValorTotalEstoque.ToString("N2", ptBR)</div>
-    </div>
-    <div class="ws">
-        <div class="kpi-lbl">Saída média/dia</div>
-        <div class="kpi-val">@Model.MediaVendasDiaria.ToString("N1", ptBR) un.</div>
-    </div>
-    <div class="ws">
-        <div class="kpi-lbl">Receita proj. 30 dias</div>
-        <div class="kpi-val text-green-600">R$ @Model.ProjecaoReceitaPeriodo.ToString("N2", ptBR)</div>
-    </div>
-</div>
+}
 
 <!-- Projeção de Ruptura -->
 <div class="ws mb-6">
