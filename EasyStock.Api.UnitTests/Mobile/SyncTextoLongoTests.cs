@@ -171,5 +171,54 @@ public sealed class SyncTextoLongoTests : IDisposable
         char.IsHighSurrogate(d[^1]).Should().BeFalse("meio emoji vira texto invalido");
     }
 
+    // #3907: pedido e caixa com valor que não cabe em numeric(10,2) são recusados, sem deixar nada para o SaveChanges do lote.
+    [Theory]
+    [InlineData("order.upsert", "total", 100_000_000)]
+    [InlineData("order.upsert", "unitPrice", 100_000_000)]
+    [InlineData("cashEntry.upsert", "amount", 100_000_000)]
+    [InlineData("cashEntry.upsert", "amount", -100_000_000)]
+    public async Task ValorQueNaoCabeNaColuna_ERecusadoSemNadaAGravar(string tipo, string campo, int valor)
+    {
+        decimal Valor(string nome) => nome == campo ? valor : 10m;
+        // Campos dos dois tipos no mesmo payload: cada DTO lê só os seus.
+        var payload = new JsonObject
+        {
+            ["id"] = "x-1",
+            ["clientSnapshot"] = new JsonObject { ["name"] = "Thatiane" },
+            ["items"] = new JsonArray(new JsonObject
+            {
+                ["productId"] = "p-1", ["name"] = "Talharim", ["qty"] = 1, ["unitPrice"] = Valor("unitPrice")
+            }),
+            ["total"] = Valor("total"), ["status"] = "aguardando", ["createdAt"] = 0, ["updatedAt"] = 0,
+            ["type"] = "expense", ["description"] = "Gelo", ["amount"] = Valor("amount")
+        };
+
+        var aplicar = () => AplicarAsync(tipo, payload);
+
+        await aplicar.Should().ThrowAsync<ArgumentException>().WithMessage("*R$ 99.999.999,99*");
+        _db.ChangeTracker.HasChanges().Should().BeFalse();
+    }
+
+    // #3907: no produto, o valor que não cabe conta como não informado; o cadastro entra e o valor antigo fica.
+    [Theory]
+    [InlineData("price")]
+    [InlineData("cost")]
+    public async Task Produto_ComValorQueNaoCabeNaColuna_EntraSemEle_EMantemOAntigo(string campo)
+    {
+        JsonObject Cadastro(string id, decimal valor) => new()
+        {
+            ["id"] = id, ["name"] = "Talharim", ["category"] = "massa", ["stock"] = 0,
+            ["price"] = campo == "price" ? valor : 10m, ["cost"] = campo == "cost" ? valor : 10m
+        };
+        decimal? Gravado(string id) => _db.Set<Product>().Where(p => p.Id == id).Select(p => campo == "price" ? p.Price : p.Cost).Single();
+
+        await AplicarAsync("product.upsert", Cadastro("novo", 100_000_000m));
+        await AplicarAsync("product.upsert", Cadastro("existente", 30m));
+        await AplicarAsync("product.upsert", Cadastro("existente", 100_000_000m));
+
+        Gravado("novo").Should().BeNull();
+        Gravado("existente").Should().Be(30m);
+    }
+
     public void Dispose() => _db.Dispose();
 }

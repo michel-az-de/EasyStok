@@ -69,13 +69,13 @@ public sealed class ProdutoMobileCustoMinimoTests : IDisposable
         await _db.SaveChangesAsync();
     }
 
-    private static JsonObject Produto(decimal? custo = 7.5m, int? minimo = 4) => new()
+    private static JsonObject Produto(decimal? custo = 7.5m, int? minimo = 4, decimal? preco = 18m) => new()
     {
         ["id"] = "p-molho",
         ["name"] = "Molho de tomate",
         ["category"] = "molho",
         ["unit"] = "pote",
-        ["price"] = 18m,
+        ["price"] = preco,
         ["stock"] = 10,
         ["custom"] = true,
         ["cost"] = custo,
@@ -111,6 +111,39 @@ public sealed class ProdutoMobileCustoMinimoTests : IDisposable
 
         Erp().CustoReferencia!.Valor.Should().Be(7.5m);
         Erp().QuantidadeMinima.Should().Be(4);
+    }
+
+    [Fact]
+    public async Task ProdutoVinculadoSemPrecoNoErp_LevaOPrecoCorrigidoNoAparelho()
+    {
+        await PushAsync(Produto(preco: null));
+        Erp().PrecoReferencia.Should().BeNull();
+
+        await PushAsync(Produto(preco: 30m));
+
+        Erp().PrecoReferencia!.Valor.Should().Be(30m);
+    }
+
+    [Fact]
+    public async Task ProdutoVinculadoComPrecoNoErp_MantemOPrecoDoErp()
+    {
+        await PushAsync(Produto(preco: 25m));
+
+        await PushAsync(Produto(preco: 30m));
+
+        Erp().PrecoReferencia!.Valor.Should().Be(25m);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public async Task ProdutoVinculadoSemPrecoNoErp_PrecoNuloOuZeroNoAparelho_SegueSemPreco(int? preco)
+    {
+        await PushAsync(Produto(preco: null));
+
+        await PushAsync(Produto(preco: preco));
+
+        Erp().PrecoReferencia.Should().BeNull();
     }
 
     [Fact]
