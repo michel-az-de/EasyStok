@@ -13,11 +13,23 @@ namespace EasyStock.Api.Hosting;
 /// </summary>
 public static class HealthCheckResponseWriter
 {
-    public static Task WriteJsonAsync(HttpContext context, HealthReport report)
+    public static Task WriteJsonAsync(HttpContext context, HealthReport report) =>
+        EscreverAsync(context, report, EhDevelopment(context), EhDevelopment(context));
+
+    /// <summary>
+    /// #3906: só para <c>/health/notificacoes</c>. A descrição desse check traz apenas contagens e nomes de canal
+    /// (sem host, e-mail, telefone ou token), então sai em qualquer ambiente; o campo <c>error</c> continua só em Development.
+    /// </summary>
+    public static Task WriteJsonComDescricaoAsync(HttpContext context, HealthReport report) =>
+        EscreverAsync(context, report, true, EhDevelopment(context));
+
+    // #2401: endpoint público; descrição e exceção podem vazar host e string de conexão. Só em Development.
+    private static bool EhDevelopment(HttpContext context) =>
+        context.RequestServices.GetService<IHostEnvironment>()?.IsDevelopment() == true;
+
+    private static Task EscreverAsync(HttpContext context, HealthReport report, bool detalharDescricao, bool detalharErro)
     {
         context.Response.ContentType = "application/json; charset=utf-8";
-        // #2401: endpoint público; descrição e exceção podem vazar host e string de conexão. Só em Development.
-        var detalhar = context.RequestServices.GetService<IHostEnvironment>()?.IsDevelopment() == true;
         var result = new
         {
             status = report.Status.ToString(),
@@ -26,9 +38,9 @@ public static class HealthCheckResponseWriter
             {
                 name = e.Key,
                 status = e.Value.Status.ToString(),
-                description = detalhar ? e.Value.Description : null,
+                description = detalharDescricao ? e.Value.Description : null,
                 duration = e.Value.Duration.TotalMilliseconds.ToString("0") + "ms",
-                error = detalhar ? e.Value.Exception?.Message : null
+                error = detalharErro ? e.Value.Exception?.Message : null
             })
         };
         return context.Response.WriteAsJsonAsync(result, new JsonSerializerOptions

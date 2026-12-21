@@ -302,7 +302,7 @@ public static class PipelineExtensions
         app.MapHealthChecks("/health/notificacoes", new HealthCheckOptions
         {
             Predicate = check => check.Tags.Contains(NotificacoesBacklogHealthCheck.Tag),
-            ResponseWriter = HealthCheckResponseWriter.WriteJsonAsync,
+            ResponseWriter = HealthCheckResponseWriter.WriteJsonComDescricaoAsync,
             ResultStatusCodes =
             {
                 [HealthStatus.Healthy] = StatusCodes.Status200OK,

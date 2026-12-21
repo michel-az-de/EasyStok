@@ -12,7 +12,7 @@ namespace EasyStock.Api.UnitTests.Hosting;
 /// <summary>#2401: /health* é público; descrição e mensagem de exceção (host, string de conexão) só em Development.</summary>
 public class HealthCheckResponseWriterTests
 {
-    private static async Task<JsonElement> EscreverAsync(string ambiente)
+    private static async Task<JsonElement> EscreverAsync(string ambiente, Func<HttpContext, HealthReport, Task>? writer = null)
     {
         var env = Substitute.For<IHostEnvironment>();
         env.EnvironmentName.Returns(ambiente);
@@ -24,7 +24,7 @@ public class HealthCheckResponseWriterTests
                 new InvalidOperationException("falha em 10.0.0.5:5432"), null)
         }, TimeSpan.FromMilliseconds(5));
 
-        await HealthCheckResponseWriter.WriteJsonAsync(context, report);
+        await (writer ?? HealthCheckResponseWriter.WriteJsonAsync)(context, report);
 
         context.Response.Body.Position = 0;
         return (await JsonDocument.ParseAsync(context.Response.Body)).RootElement.GetProperty("checks")[0];
@@ -48,5 +48,14 @@ public class HealthCheckResponseWriterTests
 
         check.GetProperty("description").GetString().Should().Contain("Host=");
         check.GetProperty("error").GetString().Should().Contain("falha em");
+    }
+
+    [Fact]
+    public async Task Notificacoes_EmProducao_ExpoeDescricaoMasNaoOErro()
+    {
+        var check = await EscreverAsync(Environments.Production, HealthCheckResponseWriter.WriteJsonComDescricaoAsync);
+
+        check.GetProperty("description").GetString().Should().Contain("Host=");
+        check.GetProperty("error").ValueKind.Should().Be(JsonValueKind.Null);
     }
 }
