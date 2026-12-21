@@ -15,6 +15,7 @@ public sealed record ClientePrompt(string Nome, IReadOnlyList<string> Enderecos,
 /// <param name="HumanoAte">Fim do horário em que há gente para atender.</param>
 /// <param name="Agora">Data e hora atuais no fuso da loja. Entra pelo contexto: o montador não lê relógio.</param>
 /// <param name="Cliente">Nulo é cliente novo.</param>
+/// <param name="PropostasEmAberto">JSON das propostas já gravadas nesta conversa; nulo ou lista vazia não gera bloco.</param>
 public sealed record ContextoPromptAssistente(
     string Persona,
     string Loja,
@@ -22,7 +23,8 @@ public sealed record ContextoPromptAssistente(
     TimeOnly HumanoAte,
     DateTimeOffset Agora,
     IReadOnlyList<ItemCardapioPrompt> Cardapio,
-    ClientePrompt? Cliente = null);
+    ClientePrompt? Cliente = null,
+    string? PropostasEmAberto = null);
 
 /// <summary>
 /// #3900: monta o system prompt da assistente de atendimento. Puro e determinístico. O texto descreve a política e confia no modelo:
@@ -97,6 +99,10 @@ public static class PromptAssistente
             if (contexto.Cliente.UltimosPedidos.Count > 0)
                 sb.Append("Últimos pedidos: ").AppendJoin("; ", contexto.Cliente.UltimosPedidos).Append('\n');
         }
+
+        if (!string.IsNullOrWhiteSpace(contexto.PropostasEmAberto) && contexto.PropostasEmAberto.Trim() != "[]")
+            sb.Append("\n## Propostas em aberto\nJá gravadas nesta conversa e ainda aguardam a dona (não são pedidos confirmados): ")
+                .Append(contexto.PropostasEmAberto).Append('\n');
 
         var agora = contexto.Agora;
         sb.Append("\n## Agora\n")

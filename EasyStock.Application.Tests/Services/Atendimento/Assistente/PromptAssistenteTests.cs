@@ -25,6 +25,17 @@ public class PromptAssistenteTests
     }
 
     [Fact]
+    public void PropostasEmAbertoApareceNumBlocoProprioSoQuandoHa()
+    {
+        PromptAssistente.Montar(Contexto()).Should().NotContain("Propostas em aberto");
+        PromptAssistente.Montar(Contexto() with { PropostasEmAberto = "[]" }).Should().NotContain("Propostas em aberto");
+
+        var prompt = PromptAssistente.Montar(Contexto() with { PropostasEmAberto = """[{"id":"proposta-1","total":215.0}]""" });
+
+        prompt.Should().Contain("## Propostas em aberto").And.Contain("proposta-1").And.Contain("aguardam a dona");
+    }
+
+    [Fact]
     public void HorarioComMinutosApareceComMinutos() =>
         PromptAssistente.Montar(Contexto() with { HumanoDas = new TimeOnly(8, 30) }).Should().Contain("8h30");
 

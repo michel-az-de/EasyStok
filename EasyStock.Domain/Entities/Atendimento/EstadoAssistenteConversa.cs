@@ -58,6 +58,13 @@ public class EstadoAssistenteConversa
         AlteradoEm = agora;
     }
 
+    /// <summary>Empurra o turno para depois (espera de mídia): só move a data, sem zerar a sequência de respostas.</summary>
+    public void AdiarTurno(DateTime devidoEm, DateTime agora)
+    {
+        TurnoDevidoEm = TurnoDevidoEm is { } atual && atual > devidoEm ? atual : devidoEm;
+        AlteradoEm = agora;
+    }
+
     public void ConcluirTurno(DateTime agora)
     {
         TurnoDevidoEm = null;

@@ -26,17 +26,24 @@ public interface IConsultasAssistente
     Task<PedidoDaConversaAssistente?> PedidoDaConversaAsync(Guid empresaId, Guid conversaId, CancellationToken ct);
 
     Task<IReadOnlyList<PedidoRecenteAssistente>> UltimosPedidosAsync(Guid empresaId, Guid clienteId, CancellationToken ct);
+
+    /// <summary>O cardápio da vitrine ativa. Sem vitrine ativa: <see cref="Domain.Exceptions.Storefront.StorefrontNaoEncontradoException"/>.</summary>
+    Task<CardapioDaComandaResult> CardapioAsync(Guid empresaId, CancellationToken ct);
 }
 
 public sealed class ConsultasAssistente(
     ValidarEnderecoUseCase validarEndereco,
     ObterPedidoConversaUseCase obterPedidoConversa,
-    ListarPedidosUseCase listarPedidos) : IConsultasAssistente
+    ListarPedidosUseCase listarPedidos,
+    ListarCardapioComandaUseCase listarCardapio) : IConsultasAssistente
 {
     public const int UltimosPedidos = 5;
 
     public Task<ValidarEnderecoResult> ValidarEnderecoAsync(ValidarEnderecoInput input, CancellationToken ct) =>
         validarEndereco.ExecuteAsync(input, ct);
+
+    public Task<CardapioDaComandaResult> CardapioAsync(Guid empresaId, CancellationToken ct) =>
+        listarCardapio.ExecuteAsync(empresaId, ct);
 
     public async Task<PedidoDaConversaAssistente?> PedidoDaConversaAsync(Guid empresaId, Guid conversaId, CancellationToken ct)
     {

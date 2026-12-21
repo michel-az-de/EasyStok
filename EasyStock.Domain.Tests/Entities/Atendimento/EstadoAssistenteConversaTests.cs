@@ -62,6 +62,32 @@ public class EstadoAssistenteConversaTests
     }
 
     [Fact]
+    public void AdiarTurno_move_so_a_data_e_preserva_a_sequencia()
+    {
+        var e = Novo();
+        e.AgendarTurno(T0.AddSeconds(30), T0);
+        e.GuardarRascunho("oi", T0);
+        e.GuardarRascunho("de novo", T0);
+
+        e.AdiarTurno(T0.AddSeconds(50), T0.AddSeconds(31));
+
+        e.TurnoDevidoEm.Should().Be(T0.AddSeconds(50));
+        e.RespostasSeguidas.Should().Be(2);
+        e.AlteradoEm.Should().Be(T0.AddSeconds(31));
+    }
+
+    [Fact]
+    public void AdiarTurno_nao_adianta_um_turno_ja_marcado_mais_tarde()
+    {
+        var e = Novo();
+        e.AgendarTurno(T0.AddSeconds(60), T0);
+
+        e.AdiarTurno(T0.AddSeconds(20), T0.AddSeconds(1));
+
+        e.TurnoDevidoEm.Should().Be(T0.AddSeconds(60));
+    }
+
+    [Fact]
     public void ConcluirTurno_limpa_o_turno()
     {
         var e = Novo();

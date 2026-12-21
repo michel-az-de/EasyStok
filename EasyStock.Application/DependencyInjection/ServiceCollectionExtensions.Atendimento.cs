@@ -59,6 +59,7 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<IEscaladorConversa, EscalarConversaUseCase>(); // S07: Assumir + nota + Push + SSE
         services.AddScoped<EasyStock.Application.Services.Atendimento.Assistente.IConsultasAssistente, EasyStock.Application.Services.Atendimento.Assistente.ConsultasAssistente>(); // #3900
         services.AddScoped<EasyStock.Application.Services.Atendimento.Assistente.FabricaFerramentasAssistenteSombra>(); // #3900: modo sombra
+        services.AddScoped<EasyStock.Application.Services.Atendimento.Assistente.LacoAssistente>(); // #3900: laço de tool use do turno
 
         // S31: interesse em item (use cases em UseCases.Campanhas, fora da convenção do atendimento).
         services.AddScoped<EasyStock.Application.UseCases.Campanhas.Interesse.RegistrarInteresseItemUseCase>();
