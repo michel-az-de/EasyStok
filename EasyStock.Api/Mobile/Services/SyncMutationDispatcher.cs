@@ -40,6 +40,9 @@ public class SyncMutationDispatcher(
     // inclui os movimentos que vieram no mesmo lote; soma-los de novo contaria em dobro.
     private readonly HashSet<string> _nascidosComSaldoDoAparelho = new(StringComparer.Ordinal);
 
+    /// <summary>#3935: links do Mercado Pago que este lote cancelou. Quem grava o lote os expira depois do commit.</summary>
+    public List<string> PreferenciasCanceladas { get; } = [];
+
     private bool _snapshotImport;
 
     // Usado apenas pela primeira carga transacional, depois da prova de que os IDs nao existem.
@@ -437,7 +440,8 @@ public class SyncMutationDispatcher(
             var oldStatus = existing.Status;
             // #3930: antes da troca das linhas e da regra de estoque, que já conta com a quantidade nova.
             if (!_snapshotImport)
-                await OrderLinker.LevarAjusteAoPedidoAsync(_db, _stockReconciler, _log, existing, dto.Items, empresaId, operatorName);
+                await OrderLinker.LevarAjusteAoPedidoAsync(_db, _stockReconciler, _log, existing, dto.Items, empresaId, operatorName,
+                    PreferenciasCanceladas);
             if (oldStatus != dto.Status)
             {
                 await ApplyStockRule(oldStatus, dto.Status, dto.Items, empresaId, dto.Id,
