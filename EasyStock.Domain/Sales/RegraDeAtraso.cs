@@ -11,12 +11,13 @@ public static class RegraDeAtraso
 {
     public static bool EstaAtrasado(string? status, DateTime? agendadoParaEm, DateTime agoraUtc) =>
         agendadoParaEm is { } marcado && marcado < agoraUtc
-        && status is not (StatusPedidoMapper.Entregue or StatusPedidoMapper.Cancelado or StatusPedidoMapper.Rascunho);
+        && status is not (StatusPedidoMapper.Entregue or StatusPedidoMapper.Cancelado or StatusPedidoMapper.Rascunho or StatusPedidoMapper.AguardandoAceiteCanal);
 
     /// <summary>A mesma regra traduzível para SQL pelo EF.</summary>
     public static Expression<Func<Pedido, bool>> Pedido(DateTime agoraUtc) => p =>
         p.AgendadoParaEm != null && p.AgendadoParaEm < agoraUtc
         && p.Status != StatusPedidoMapper.Entregue
         && p.Status != StatusPedidoMapper.Cancelado
-        && p.Status != StatusPedidoMapper.Rascunho;
+        && p.Status != StatusPedidoMapper.Rascunho
+        && p.Status != StatusPedidoMapper.AguardandoAceiteCanal;
 }

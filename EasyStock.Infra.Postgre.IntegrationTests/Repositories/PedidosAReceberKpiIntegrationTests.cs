@@ -121,6 +121,7 @@ public sealed class PedidosAReceberKpiIntegrationTests(PostgreSqlDatabaseFixture
         c.Pedido("rascunho", 30m, agendado: Utc(6, 12, 15));
         c.Pedido("aguardando_pagamento", 40m, agendado: Utc(6, 12, 15));
         c.Pedido("aguardando_aprovacao_baba", 50m, agendado: Utc(6, 12, 15));
+        c.Pedido("aguardando_aceite_canal", 55m, agendado: Utc(6, 12, 15));
         c.Pedido("preparando", 60m, agendado: Utc(6, 12, 15), pago: 60m);
         c.Pedido("preparando", 65m, agendado: Utc(6, 12, 15), pago: 70m);
         c.Pedido("preparando", 0m, agendado: Utc(6, 12, 15));

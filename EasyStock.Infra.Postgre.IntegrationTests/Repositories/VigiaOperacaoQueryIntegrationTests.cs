@@ -100,16 +100,17 @@ public class VigiaOperacaoQueryIntegrationTests(PostgreSqlDatabaseFixture fixtur
         var passada = NovoPedido(casa.Id, StatusPedidoMapper.Aguardando, "Rua E", Agora.AddHours(-1));
         var naoPaga = NovoPedido(casa.Id, StatusPedidoMapper.AguardandoPagamento, "Rua F", Agora.AddHours(2));
         var naoAprovada = NovoPedido(casa.Id, StatusPedidoMapper.AguardandoAprovacaoBaba, "Rua G", Agora.AddHours(2));
+        var semAceite = NovoPedido(casa.Id, StatusPedidoMapper.AguardandoAceiteCanal, "Rua H", Agora.AddHours(2));
         await using (var db = fixture.CreateDbContext())
         {
             db.Empresas.Add(casa);
-            db.Pedidos.AddRange(confirmada, semConfirmacao, cancelada, longe, passada, naoPaga, naoAprovada);
+            db.Pedidos.AddRange(confirmada, semConfirmacao, cancelada, longe, passada, naoPaga, naoAprovada, semAceite);
             await db.SaveChangesAsync();
         }
 
         await using var leitura = await ComTenantAsync(casa.Id);
         var lista = await new VigiaOperacaoQuery(leitura).ListarEncomendasAsync(casa.Id, Agora, Agora.AddHours(24), 50);
-        // Não paga e não aprovada ficam de fora.
+        // Não paga, não aprovada e sem aceite do canal ficam de fora.
 
         lista.Select(e => e.PedidoId).Should().Equal(confirmada.Id, semConfirmacao.Id);
         lista[0].ConfirmadoPeloClienteEm.Should().BeCloseTo(Agora.AddHours(-1), TimeSpan.FromSeconds(1));

@@ -64,6 +64,7 @@ export const janelaDaApi = (j) => ({
 const ESTADO_DO_STATUS = {
   rascunho: 'aguardando',
   aguardando_pagamento: 'aguardando',
+  aguardando_aceite_canal: 'aguardando',
   aguardando_aprovacao_baba: 'pago',
   aprovado_baba: 'pago',
   aguardando: 'pago',

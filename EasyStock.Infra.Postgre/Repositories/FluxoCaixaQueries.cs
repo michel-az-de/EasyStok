@@ -98,6 +98,7 @@ public sealed class FluxoCaixaQueries(EasyStockDbContext db) : IFluxoCaixaQuerie
             .Where(p => p.EmpresaId == empresaId &&
                         p.Status != "cancelado" && p.Status != "rascunho" &&
                         p.Status != "aguardando_pagamento" && p.Status != "aguardando_aprovacao_baba" &&
+                        p.Status != "aguardando_aceite_canal" &&
                         p.QuitadoHistoricoEm == null &&
                         (decimal)p.Total - (p.Pagamentos.Sum(g => (decimal?)g.Valor) ?? 0m) > 0m &&
                         !db.ContasReceber.Any(c => c.EmpresaId == empresaId &&

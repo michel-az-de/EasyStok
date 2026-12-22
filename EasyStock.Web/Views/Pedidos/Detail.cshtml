@@ -27,7 +27,7 @@
     // Pré-operacional (espelha PedidoStateMachine.PreOperacionais / PRE_OPERACIONAL do
     // cockpit): pedido do cardápio ainda não confirmado NÃO recebe pagamento manual — a ação
     // é aprovar/recusar, não "Registrar pagamento". Issue 862.
-    var preOperacional = p.Status is "rascunho" or "aguardando_pagamento" or "aguardando_aprovacao_baba";
+    var preOperacional = p.Status is "rascunho" or "aguardando_pagamento" or "aguardando_aprovacao_baba" or "aguardando_aceite_canal";
     var aguardandoAprovacao = p.Status == "aguardando_aprovacao_baba";
 
     // Rótulo do tipo de evento (QA v1.10 BUG-015: 'status_changed' aparecia cru). Só

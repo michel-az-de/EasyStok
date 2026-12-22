@@ -15,7 +15,8 @@
   // statusDisplayLabel (SSR em Pedidos/Index.cshtml). Issue #719 / QA v1.10 BUG-003/014.
   var STATUS_LABEL = {
     aguardando: 'Aguardando', preparando: 'Em preparo', pronto: 'Pronto', saiu_para_entrega: 'Saiu para entrega', entregue: 'Entregue', cancelado: 'Cancelado',
-    rascunho: 'Rascunho', aguardando_pagamento: 'Aguardando pagamento', aguardando_aprovacao_baba: 'Aguardando aprovação', aprovado_baba: 'Aprovado'
+    rascunho: 'Rascunho', aguardando_pagamento: 'Aguardando pagamento', aguardando_aprovacao_baba: 'Aguardando aprovação', aprovado_baba: 'Aprovado',
+    aguardando_aceite_canal: 'Aguardando aceite do canal'
   };
   // Avanco operacional (forward-only). aprovado_baba entra na fila ERP em 'preparando'.
   // A aprovacao em si (aguardando_aprovacao_baba -> aprovado_baba) NAO vem por aqui: e a
@@ -30,7 +31,7 @@
   // NAO e receber pagamento (o cardapio guest nem cobra online) — e aprovar/recusar. Por
   // isso o botao "Receber" e o KPI "A receber" ficam suprimidos ate o pedido virar
   // operacional (aprovado_baba em diante). Corrige o pedido do cardapio "preso" (#862).
-  var PRE_OPERACIONAL = ['rascunho', 'aguardando_pagamento', 'aguardando_aprovacao_baba'];
+  var PRE_OPERACIONAL = ['rascunho', 'aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando_aceite_canal'];
   // Motivos de recusa aceitos pela API (AprovacaoPedidoController / MotivoRecusa).
   var MOTIVOS_RECUSA = [
     { v: 'OPERACIONAL', label: 'Operacional (agenda/logística)' },
