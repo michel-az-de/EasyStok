@@ -65,4 +65,12 @@ public enum StatusPedido
     /// <see cref="Entregue"/>. Estoque já baixado (entrou em <see cref="Pronto"/>).
     /// </summary>
     SaiuParaEntrega = 9,
+
+    /// <summary>
+    /// Pedido importado de um canal externo (iFood, #3861) que a loja ainda não aceitou no canal. Pré-operacional:
+    /// não baixa estoque, não vai para a cozinha e não gera lembrete. Só nasce com origem de canal
+    /// (<see cref="PedidoStateMachine.OrigensDeCanal"/>); o aceite leva a <see cref="Aguardando"/>, a recusa a
+    /// <see cref="Cancelado"/>. Valor no fim do enum: o status é gravado como texto, sem renumerar.
+    /// </summary>
+    AguardandoAceiteCanal = 10,
 }

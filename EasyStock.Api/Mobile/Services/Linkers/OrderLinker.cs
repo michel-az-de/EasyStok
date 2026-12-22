@@ -357,7 +357,7 @@ public sealed partial class OrderLinker(
             // #3835: rascunho e aguardando_aprovacao_baba não descem para o aparelho; "cancelado" vindo dele é eco de
             // uma carga antiga, não decisão de quem opera. O ERP fica como está e o espelho deixa de guardar o
             // "cancelado", que o backfill reaplicaria depois da aprovação (aprovado_baba tem caminho para cancelado).
-            if (atual is StatusPedido.Rascunho or StatusPedido.AguardandoAprovacaoBaba)
+            if (atual is StatusPedido.Rascunho or StatusPedido.AguardandoAprovacaoBaba or StatusPedido.AguardandoAceiteCanal)
             {
                 log.LogWarning("Pedido do ERP {ErpId}: está em {De}, ainda não é da cozinha, e o aparelho {Device} mandou {Para}. Ignorado.",
                     pedidoId, atualTexto, mobileO.LastDeviceId, alvoTexto);

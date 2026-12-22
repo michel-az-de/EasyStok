@@ -16,6 +16,7 @@ public class StatusPedidoMapperTests
     [InlineData(StatusPedido.AguardandoAprovacaoBaba, "aguardando_aprovacao_baba")]
     [InlineData(StatusPedido.AprovadoBaba, "aprovado_baba")]
     [InlineData(StatusPedido.SaiuParaEntrega, "saiu_para_entrega")]
+    [InlineData(StatusPedido.AguardandoAceiteCanal, "aguardando_aceite_canal")]
     public void Format_retorna_string_canonica_lowercase(StatusPedido status, string esperado)
     {
         StatusPedidoMapper.Format(status).Should().Be(esperado);
@@ -38,6 +39,7 @@ public class StatusPedidoMapperTests
     [InlineData("rascunho", StatusPedido.Rascunho)]
     [InlineData("aguardando_pagamento", StatusPedido.AguardandoPagamento)]
     [InlineData("aguardando_aprovacao_baba", StatusPedido.AguardandoAprovacaoBaba)]
+    [InlineData("aguardando_aceite_canal", StatusPedido.AguardandoAceiteCanal)]
     [InlineData("aprovado_baba", StatusPedido.AprovadoBaba)]
     [InlineData("saiu_para_entrega", StatusPedido.SaiuParaEntrega)]
     public void Parse_string_canonica_retorna_enum_correto(string raw, StatusPedido esperado)
@@ -117,6 +119,7 @@ public class StatusPedidoMapperTests
     [InlineData(StatusPedido.AguardandoPagamento)]
     [InlineData(StatusPedido.AguardandoAprovacaoBaba)]
     [InlineData(StatusPedido.AprovadoBaba)]
+    [InlineData(StatusPedido.AguardandoAceiteCanal)]
     public void RoundTrip_Parse_de_Format_preserva_status(StatusPedido original)
     {
         var raw = StatusPedidoMapper.Format(original);

@@ -17,6 +17,7 @@ const naCozinha = (status) => COLUNAS_KDS.find((c) => c.status === status)?.rotu
 export const SITUACOES_PEDIDO = [
   { valor: 'aguardando_pagamento', rotulo: 'Aguardando pagamento', pedeAcao: true },
   { valor: 'aguardando_aprovacao_baba', rotulo: 'Aguardando aprovação', pedeAcao: true },
+  { valor: 'aguardando_aceite_canal', rotulo: 'Aguardando aceite do canal', pedeAcao: true },
   { valor: 'aguardando,aprovado_baba', rotulo: naCozinha('aguardando') },
   { valor: 'preparando', rotulo: naCozinha('preparando') },
   { valor: 'pronto', rotulo: naCozinha('pronto') },
@@ -29,7 +30,8 @@ export const SITUACOES_PEDIDO = [
 // #3435: situações em que o pedido ainda não terminou (nem entregue, nem cancelado). Lista explícita: situação nova na
 // API só entra quando alguém decidir que ela é "aberta". É a régua do Radar do Início e do filtro "Em aberto".
 export const STATUS_ABERTOS = Object.freeze([
-  'aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando', 'aprovado_baba', 'preparando', 'pronto', 'saiu_para_entrega',
+  'aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando_aceite_canal', 'aguardando', 'aprovado_baba', 'preparando',
+  'pronto', 'saiu_para_entrega',
 ])
 // #3457: opção só do filtro Situação. Fica fora de SITUACOES_PEDIDO para a linha seguir com a situação de cada pedido.
 export const SITUACAO_EM_ABERTO = Object.freeze({ valor: STATUS_ABERTOS.join(','), rotulo: 'Em aberto' })

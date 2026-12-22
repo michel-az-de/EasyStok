@@ -330,7 +330,7 @@ public class SyncReversePullService(
         // #3835: rascunho e aguardando_aprovacao_baba não são da cozinha e não descem. Na carga incremental o pedido que
         // entrou nesse estado depois de já ter descido sai do aparelho por "order.delete" (o PWA remove da lista e o
         // pushAll não o reenvia). Nunca como "cancelado": o aparelho o devolveria ao ERP e o cancelaria de verdade.
-        var preOperacionais = new[] { StatusPedidoMapper.Rascunho, StatusPedidoMapper.AguardandoAprovacaoBaba };
+        var preOperacionais = new[] { StatusPedidoMapper.Rascunho, StatusPedidoMapper.AguardandoAprovacaoBaba, StatusPedidoMapper.AguardandoAceiteCanal };
         if (!primeiraCarga)
         {
             // Também o pedido que um aparelho já ecoou (MobileOrderId gravado): o aparelho o guarda pelo id do

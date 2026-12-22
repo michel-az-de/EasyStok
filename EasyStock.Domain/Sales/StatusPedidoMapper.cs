@@ -23,6 +23,7 @@ public static class StatusPedidoMapper
     public const string AguardandoAprovacaoBaba = "aguardando_aprovacao_baba";
     public const string AprovadoBaba = "aprovado_baba";
     public const string SaiuParaEntrega = "saiu_para_entrega";
+    public const string AguardandoAceiteCanal = "aguardando_aceite_canal";
 
     /// <summary>Converte enum em string canônica lowercase.</summary>
     public static string Format(StatusPedido status) => status switch
@@ -37,6 +38,7 @@ public static class StatusPedidoMapper
         StatusPedido.AguardandoAprovacaoBaba => AguardandoAprovacaoBaba,
         StatusPedido.AprovadoBaba => AprovadoBaba,
         StatusPedido.SaiuParaEntrega => SaiuParaEntrega,
+        StatusPedido.AguardandoAceiteCanal => AguardandoAceiteCanal,
         _ => throw new ArgumentOutOfRangeException(
             nameof(status), status, "Status fora do enum StatusPedido."),
     };
@@ -62,6 +64,7 @@ public static class StatusPedidoMapper
             case AguardandoAprovacaoBaba: status = StatusPedido.AguardandoAprovacaoBaba; return true;
             case AprovadoBaba: status = StatusPedido.AprovadoBaba; return true;
             case SaiuParaEntrega: status = StatusPedido.SaiuParaEntrega; return true;
+            case AguardandoAceiteCanal: status = StatusPedido.AguardandoAceiteCanal; return true;
             default: return false;
         }
     }

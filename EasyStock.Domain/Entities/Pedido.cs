@@ -334,6 +334,9 @@ namespace EasyStock.Domain.Entities
         {
             if (!PedidoStateMachine.Entradas.Contains(statusInicial))
                 throw new RegraDeDominioVioladaException($"Pedido não pode nascer em {statusInicial}.");
+            if (statusInicial == StatusPedido.AguardandoAceiteCanal
+                && (origem is null || !PedidoStateMachine.OrigensDeCanal.Contains(origem)))
+                throw new RegraDeDominioVioladaException($"Só pedido de canal nasce em {statusInicial}.");
 
             var agora = DateTime.UtcNow;
             return new Pedido

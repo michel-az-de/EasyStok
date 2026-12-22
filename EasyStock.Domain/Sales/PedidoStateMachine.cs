@@ -33,6 +33,7 @@ public static class PedidoStateMachine
     ///   <item>AguardandoPagamento → {Aguardando, AguardandoAprovacaoBaba, Cancelado}  (Storefront ADR-0014)</item>
     ///   <item>AguardandoAprovacaoBaba → {AprovadoBaba, Cancelado}  (Storefront TASK-EZ-APROVAR-001)</item>
     ///   <item>AprovadoBaba → {Preparando, Cancelado}  (Storefront: aprovação → fila ERP)</item>
+    ///   <item>AguardandoAceiteCanal → {Aguardando, Cancelado}  (pedido de canal, iFood #3861)</item>
     /// </list>
     /// </summary>
     public static IReadOnlyDictionary<StatusPedido, IReadOnlySet<StatusPedido>> Transicoes { get; } =
@@ -62,6 +63,11 @@ public static class PedidoStateMachine
             {
                 StatusPedido.Preparando, StatusPedido.Cancelado,
             },
+            // Pedido de canal (iFood, #3861): o aceite leva à fila da cozinha; nada leva a este status depois de criado.
+            [StatusPedido.AguardandoAceiteCanal] = new HashSet<StatusPedido>
+            {
+                StatusPedido.Aguardando, StatusPedido.Cancelado,
+            },
         };
 
     /// <summary>
@@ -75,7 +81,7 @@ public static class PedidoStateMachine
         {
             StatusPedido.Aguardando, StatusPedido.Preparando, StatusPedido.Pronto,
             StatusPedido.SaiuParaEntrega, StatusPedido.Rascunho, StatusPedido.AguardandoPagamento,
-            StatusPedido.AguardandoAprovacaoBaba, StatusPedido.AprovadoBaba,
+            StatusPedido.AguardandoAprovacaoBaba, StatusPedido.AprovadoBaba, StatusPedido.AguardandoAceiteCanal,
         };
 
     /// <summary>
@@ -86,7 +92,12 @@ public static class PedidoStateMachine
         new HashSet<StatusPedido>
         {
             StatusPedido.Aguardando, StatusPedido.Rascunho, StatusPedido.AguardandoAprovacaoBaba,
+            StatusPedido.AguardandoAceiteCanal,
         };
+
+    /// <summary>Origens de pedido importado de canal externo: as únicas que podem nascer em <see cref="StatusPedido.AguardandoAceiteCanal"/>.</summary>
+    public static IReadOnlySet<string> OrigensDeCanal { get; } =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ifood" };
 
     /// <summary>Status terminais — não há mais transição saindo.</summary>
     public static IReadOnlySet<StatusPedido> Finais { get; } =
@@ -113,6 +124,7 @@ public static class PedidoStateMachine
         new HashSet<StatusPedido>
         {
             StatusPedido.Rascunho, StatusPedido.AguardandoPagamento, StatusPedido.AguardandoAprovacaoBaba,
+            StatusPedido.AguardandoAceiteCanal,
         };
 
     /// <summary>

@@ -69,6 +69,7 @@ public sealed class SyncReversePullStatusSemRaiaTests : IDisposable
     {
         var rascunho = NovoPedido(StatusPedidoMapper.Rascunho);
         var aguardandoBaba = NovoPedido(StatusPedidoMapper.AguardandoAprovacaoBaba);
+        var aguardandoCanal = NovoPedido(StatusPedidoMapper.AguardandoAceiteCanal);
         var emAberto = NovoPedido(StatusPedidoMapper.Aguardando);
 
         var mutations = await PullAsync();
@@ -78,6 +79,7 @@ public sealed class SyncReversePullStatusSemRaiaTests : IDisposable
         ids.Should().Contain(emAberto.Id.ToString());
         ids.Should().NotContain(rascunho.Id.ToString());
         ids.Should().NotContain(aguardandoBaba.Id.ToString());
+        ids.Should().NotContain(aguardandoCanal.Id.ToString());
     }
 
     [Fact]
@@ -95,6 +97,7 @@ public sealed class SyncReversePullStatusSemRaiaTests : IDisposable
     [Theory]
     [InlineData(StatusPedidoMapper.AguardandoAprovacaoBaba)]
     [InlineData(StatusPedidoMapper.Rascunho)]
+    [InlineData(StatusPedidoMapper.AguardandoAceiteCanal)]
     public async Task Pull_PedidoQueJaDesceuEViraPreOperacional_SaiDaFilaComOrderDelete(string statusPreOperacional)
     {
         var pedido = NovoPedido(StatusPedidoMapper.AguardandoPagamento);

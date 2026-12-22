@@ -45,6 +45,7 @@ public static class StatusPedidoVocabulario
             [StatusPedido.Rascunho]                = new("Rascunho",              "Rascunho",               BucketStatusPedido.PreOperacional),
             [StatusPedido.AguardandoPagamento]     = new("Aguardando pagamento",  "AguardandoPagamento",    BucketStatusPedido.PreOperacional),
             [StatusPedido.AguardandoAprovacaoBaba] = new("Aguardando aprovação",  "AguardandoAprovacaoBaba", BucketStatusPedido.PreOperacional),
+            [StatusPedido.AguardandoAceiteCanal]   = new("Aguardando aceite do canal", "AguardandoAceiteCanal", BucketStatusPedido.PreOperacional),
             // Operacionais (fila ERP)
             [StatusPedido.AprovadoBaba]            = new("Aprovado",              "AprovadoBaba",           BucketStatusPedido.Operacional),
             [StatusPedido.Aguardando]              = new("Aguardando",            "EmPreparo",              BucketStatusPedido.Operacional),

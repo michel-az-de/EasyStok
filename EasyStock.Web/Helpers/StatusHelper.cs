@@ -28,6 +28,7 @@ public static class StatusHelper
         // que o Web não conhecia → status cru sem badge (QA v1.10 BUG-003/014/015).
         // Poka-yoke: StatusHelperCobreTodosOsStatusPedido (Web.UnitTests) trava o drift.
         ["rascunho"]                  = new("Rascunho",             "badge-neutral", "neutral"),
+        ["aguardando_aceite_canal"]   = new("Aguardando aceite do canal", "badge-warn", "warn"),  // pedido de canal (iFood, #3861)
         ["aguardando_pagamento"]      = new("Aguardando pagamento", "badge-warn",    "warn"),
         ["aguardando_aprovacao_baba"] = new("Aguardando aprovação", "badge-warn",    "warn"),
         ["aprovado_baba"]             = new("Aprovado",             "badge-info",    "info"),
