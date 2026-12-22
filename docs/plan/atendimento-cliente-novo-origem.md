@@ -1,0 +1,93 @@
+# Spec: cliente novo no topo da fila e origem do contato no atendimento (#3972)
+
+- Data: 2026-12-22
+- Origem: pedido do Felipe em 22/12/2026 sobre um caso real do dia, diagnóstico em produção, pesquisa de mercado e banca Opus sem contexto (aprovado com ajustes)
+- Tier: baixo para esta PR (só documento). Depois de mergeada, dá às fatias S1 a S3 o tier baixo da ADR-0055; a S4 já é `fix`
+- Estado: aprovada pelo Felipe em 22/12/2026 14h00 (croqui, corte desta rodada, destaque e recriação da ponte)
+- Repositórios: EasyStok (S1, S2, S4) e casa-da-baba (S3, PR própria)
+- Croqui aprovado: `docs/dev/anexos-atendimento-lead-2026-12-22/croqui-atendimento.png`, com o fonte `.html` ao lado
+
+## 1. Problema medido
+
+Em 22/12/2026 uma pessoa nova abriu o chat do site, passou para o WhatsApp 1 minuto depois, recebeu resposta pelo celular da loja e desistiu. No console, as duas conversas eram linhas comuns da fila, nada dizia de onde ela veio e as respostas da equipe não apareciam.
+
+| Medida em produção, 22/12/2026 | Valor |
+|---|---|
+| Conversas desde 20/11 | 30 (20 no WhatsApp, 10 no chat do site) |
+| Conversas desde 20/11 com origem gravada | 0 |
+| Pedidos desde 20/11 com origem gravada | 0 de 13 |
+| Conversas de WhatsApp em 30 dias com 3 ou mais mensagens do cliente e nenhuma resposta da equipe gravada | 8 de 20 |
+| Clientes novos em conversa em 60 dias | 17, dos quais 2 compraram |
+
+## 2. Causas
+
+| Sintoma | Causa | Evidência |
+|---|---|---|
+| Origem sempre vazia | O site envia a campanha desde 20/11 (#2928, S3), mas só UTM e id de clique, e só com consentimento. Visita orgânica (Instagram, busca, acesso direto) não deixa origem | casa-da-baba `src/ui/campanha-anuncio.js`; `OrigemAnuncio.DoSite` devolve nulo sem UTM nem id de clique |
+| Tela não mostra a origem | A inbox não projeta a `OrigemAnuncio` da conversa | `ConversaRepository.ListarInboxAsync` |
+| Cliente novo perdido na fila | A urgência tem 3 degraus (restrição alimentar, SLA estourado, precisa de você) e nenhum olha se a pessoa já comprou | `EasyStock.Console/src/dominio/conversa.js`, `ordenarSemSla` |
+| Resposta do celular não aparece | A ponte WPPConnect não envia ao webhook o que sai pelo aparelho | `scripts/wppconnect/configurar.cjs` (`onSelfMessage = false`), #2915 |
+| Não lidas infladas | Mensagem só de registro, ou vazia, soma em não lidas | `ProcessarEventoWhatsAppUseCase.GravarEntradaAsync` |
+
+## 3. Como o mercado resolve
+
+- Salesforce Omni-Channel: a fila tem prioridade de roteamento e prioridade secundária; o lead carrega origem e estágio.
+- HubSpot: origem de tráfego original e mais recente, com a classe (busca orgânica, social orgânico, social pago, direto).
+- Chatwoot, de código aberto: a conversa tem prioridade e guarda o referenciador e a hora de início.
+- Meta: o eco das mensagens enviadas pelo aplicativo do celular chega ao sistema e não deve acordar o robô.
+
+Esta spec adota três coisas dali: um degrau de prioridade para quem nunca comprou, a origem classificada (anúncio ou orgânica) à vista na fila, e o eco do celular gravado como fala humana.
+
+## 4. Desenho
+
+- **Fila.** Na ordenação Urgência, quem nunca comprou (sem cadastro, ou cadastro sem pedido válido) e precisa de resposta fica abaixo só da restrição alimentar sem resposta. É um degrau em `ordenarSemSla`, não um grupo novo.
+- **Destaque.** Cartão com fundo `--marca-claro` e contorno `--marca`, selo "Novo · sem pedido" e tempo de espera em `--erro` depois do SLA de resposta. O ponto pulsa uma vez ao chegar e para (ADR-0063 D4).
+- **Vocabulário.** A palavra "Lead" não aparece na tela (ADR-0063 D1). Quem tem cadastro e nunca comprou recebe o selo "Sem pedido".
+- **Origem.** A inbox e o detalhe da conversa passam a expor a `OrigemAnuncio`. O console mostra o chip de origem no cartão, a faixa "Veio de" no cabeçalho e o bloco "De onde veio" na ficha. Sem origem: "Origem não informada" no chat do site e "WhatsApp direto" no WhatsApp.
+- **Origem orgânica.** O site classifica a visita sem campanha pelo referenciador e pelo navegador embutido, e envia `utm_source` com a classe e `utm_medium` = `organico`, com a mesma regra de consentimento do `utm_*`. Nenhuma coluna nova: vira `Fonte` e `Meio`. O relatório de pedidos por anúncio exclui `Meio` = `organico`.
+- **Mesma pessoa em dois canais.** O cabeçalho mostra o caminho em ordem de hora, como "chat do site 12:20 → WhatsApp 12:21". As conversas continuam separadas, porque assumir, concluir e não lidas são por conversa.
+- **Código do contato.** Não há entidade nova. O número do atendimento identifica a conversa e o selo muda sozinho quando a pessoa compra.
+- **Eco do celular.** Com `onSelfMessage = true`, o que a equipe digita no aparelho entra na conversa como fala humana. Áudio entra como aviso de texto. O eco de envio que não é humano não assume a conversa, e o eco sem destinatário resolvido é descartado.
+- **Multi-tenant.** Só leitura de colunas que já existem em `atendimento_conversas` e `pedidos`, com `EmpresaId`, filtro global e RLS. Nenhuma tabela e nenhuma migração.
+
+## 5. Fatias
+
+| S | Repo | Entrega | Arquivos principais | Teste (Red primeiro) |
+|---|---|---|---|---|
+| S1 | EasyStok | Inbox e detalhe da conversa expõem a origem; relatório de pedidos por anúncio exclui `Meio` = `organico` | `ConversaRepository.cs`, `ConversaAtendimentoResults.cs`, `ReceitaAnalyticsQueries.cs`, `OrigemAnuncio.cs` (constante) | Integração do repositório da inbox com e sem origem; relatório com pedido orgânico fora |
+| S2 | EasyStok | Console: degrau no topo, cartão destacado, selos, chip de origem, faixa "Veio de" e bloco "De onde veio" | `dominio/conversa.js`, `apresentacaoDoCartao.js`, `PainelConversas.jsx`, `PainelAtendimento.jsx`, `features/ficha-cliente/`, `traducaoConversas.js` | `npm run provas -- atendimento`, prova nova `prova-3972-cliente-novo-no-topo.mjs` e `verificar-gramatica.mjs` |
+| S3 | casa-da-baba | Origem orgânica guardada na sessão e enviada em `campanha` com consentimento, fora das tags | `src/ui/campanha-anuncio.js`, `src/ui/analytics-context.js` | Unitários: cada classe, campanha vence orgânica, sem consentimento nada sai, orgânica fora de `safePageLocation()` |
+| S4 | EasyStok | Eco do celular: `onSelfMessage = true`, eco não assume conversa de envio não humano, eco com LID sem resolução descartado, registro fora das não lidas e passo a passo da ponte | `ProcessarEventoWhatsAppUseCase.cs`, `WppConnectWebhookParser.cs`, `scripts/wppconnect/configurar.cjs`, `docs/dev/whatsapp-coexistencia.md` | Testes do #2118 (I1 e I2) falhando antes; `EcoDoEnvioDoConsoleIntegrationTests` verde; `configurar.test.cjs` |
+
+Ordem: S1, S3 e S4 em paralelo; S2 depois de S1. Deploy: API (S1 e S4), console (S2), site (S3, só depois do filtro do relatório no ar) e a ponte por último. A S4 é `fix` das issues #2915 e #2118 e não depende desta spec para o tier.
+
+Fica para a próxima rodada: uma linha por pessoa (vínculo no servidor), motivo ao concluir conversa de quem não comprou, resumo do que a pessoa quer escrito pelo Assistente, áudio do eco com player e transcrição, origem lida da frase do botão de WhatsApp, corrigir origem à mão, ficha com blocos recolhidos e o aviso falso "Integração parada: WhatsApp".
+
+## 6. LGPD e riscos
+
+| Risco | Tratamento |
+|---|---|
+| Origem orgânica sem base legal | Mesma regra do `utm_*`: só sai do navegador com consentimento de analytics ou marketing. Guarda só a classe (por exemplo `instagram`), nunca a URL do referenciador |
+| Orgânico contar como venda de anúncio | `Meio` = `organico` fica fora do relatório de pedidos por anúncio; a S1 entra no ar antes da S3 |
+| Origem orgânica vazar para GA4, Ads e Meta | Chave de armazenamento própria no site, fora de `safePageLocation()` |
+| Eco calar a automação | Eco de envio não humano não assume a conversa, com teste antes de ligar a flag |
+| Cliente criado com o número da loja | Eco com LID sem resolução é descartado, com teste antes de ligar a flag |
+| Recriar a ponte derrubar a sessão do QR | Feito com aviso ao Felipe e alguém com o celular da loja na mão; o rollback é voltar a flag para `false` |
+| Duas conversas da mesma pessoa no topo | Aceito nesta rodada: o cabeçalho mostra o caminho. O vínculo no servidor vem na próxima |
+
+## 7. Aceite
+
+- [ ] Na ordenação Urgência, a conversa de quem nunca comprou e espera resposta fica acima das demais, abaixo só da restrição alimentar sem resposta.
+- [ ] O cartão mostra "Novo · sem pedido" e o chip de origem; nenhum texto da tela usa a palavra "Lead".
+- [ ] O cabeçalho mostra a faixa "Veio de" e a ficha mostra o bloco "De onde veio".
+- [ ] Visita orgânica com consentimento chega ao EasyStok com `Meio` = `organico`; sem consentimento não chega nada.
+- [ ] O relatório de pedidos por anúncio não lista pedido de origem orgânica.
+- [ ] Texto respondido pelo celular da loja aparece na conversa, e a conversa de envio automático não fica assumida por causa do eco.
+- [ ] Prova em produção de cada item acima.
+
+## 8. Decisões do Felipe em 22/12/2026 14h00
+
+1. Tela: croqui aprovado como está.
+2. Corte: entram agora a origem, o cliente novo no topo e o texto respondido pelo celular. O resto fica para a próxima rodada.
+3. Destaque: pulsa uma vez e fica destacado, como manda a ADR-0063.
+4. Ponte: recriar hoje, depois dos testes, com aviso antes.
