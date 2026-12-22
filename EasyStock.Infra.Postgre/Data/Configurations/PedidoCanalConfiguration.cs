@@ -44,7 +44,10 @@ public class PedidoCanalConfiguration : IEntityTypeConfiguration<PedidoCanal>
         b.HasOne<Pedido>().WithMany().HasForeignKey(c => new { c.PedidoId, c.EmpresaId })
             .HasPrincipalKey(p => new { p.Id, p.EmpresaId }).OnDelete(DeleteBehavior.Cascade);
 
-        b.HasIndex(c => c.PedidoId).IsUnique().HasDatabaseName(IndicePedido);
+        // Único em (pedido, empresa): é o 1:1 e também o índice de apoio da FK composta (sem índice repetido). Como a empresa é
+        // função do pedido, equivale a único só por pedido.
+        b.HasIndex(c => new { c.PedidoId, c.EmpresaId }).IsUnique().HasDatabaseName(IndicePedido);
+        b.HasAlternateKey(c => new { c.Id, c.EmpresaId }).HasName("ak_pedido_canal_id_empresa_id");
         b.HasIndex(c => new { c.EmpresaId, c.Canal, c.IdExterno }).IsUnique().HasDatabaseName(IndiceIdExterno);
         // O expurgo de 1 ano (D20) varre só o que ainda guarda documento ou bruto.
         b.HasIndex(c => c.CriadoEm).HasDatabaseName("ix_pedido_canal_criado_em_com_dado_pessoal")

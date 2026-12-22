@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace EasyStock.Infra.Postgre.Migrations
 {
     [DbContext(typeof(EasyStockDbContext))]
-    [Migration("20261222183537_PedidoCanalEmpresaDoPedido3970")]
+    [Migration("20261222202004_PedidoCanalEmpresaDoPedido3970")]
     partial class PedidoCanalEmpresaDoPedido3970
     {
         /// <inheritdoc />
@@ -8539,6 +8539,9 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "EmpresaId")
+                        .HasName("ak_pedidos_id_empresa_id");
+
                     b.HasIndex("ClienteId");
 
                     b.HasIndex("EmpresaId")
@@ -11568,6 +11571,10 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ultimo_teste_em");
 
+                    b.Property<DateTime?>("VerificadaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("verificada_em");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmpresaId", "Provedor")
@@ -11577,9 +11584,14 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasIndex("Provedor", "IdentificadorExterno")
                         .IsUnique()
                         .HasDatabaseName("ix_conexao_integracao_provedor_identificador_ativa")
-                        .HasFilter("modo <> 3");
+                        .HasFilter("modo <> 3 AND verificada_em IS NOT NULL");
 
-                    b.ToTable("conexao_integracao", (string)null);
+                    b.ToTable("conexao_integracao", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_conexao_integracao_modo", "modo IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("ck_conexao_integracao_saude", "saude IN (0, 1, 2, 3)");
+                        });
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Integration.CredencialIntegracao", b =>
@@ -11872,15 +11884,16 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "EmpresaId")
+                        .HasName("ak_pedido_canal_id_empresa_id");
+
                     b.HasIndex("CriadoEm")
                         .HasDatabaseName("ix_pedido_canal_criado_em_com_dado_pessoal")
                         .HasFilter("documento_nota IS NOT NULL OR json_bruto IS NOT NULL");
 
-                    b.HasIndex("PedidoId")
+                    b.HasIndex("PedidoId", "EmpresaId")
                         .IsUnique()
                         .HasDatabaseName("ix_pedido_canal_pedido_id");
-
-                    b.HasIndex("PedidoId", "EmpresaId");
 
                     b.HasIndex("EmpresaId", "Canal", "IdExterno")
                         .IsUnique()
@@ -14592,6 +14605,15 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .IsRequired();
 
                     b.Navigation("NfeDocumento");
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Integration.ConexaoIntegracao", b =>
+                {
+                    b.HasOne("EasyStock.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Integration.CredencialIntegracao", b =>

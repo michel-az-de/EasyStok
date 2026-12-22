@@ -162,17 +162,50 @@ public class PedidoCanalIntegrationTests(PostgreSqlDatabaseFixture fixture)
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
         await using var dbA = await ContextoAsync(fixture, a);
-        var (pedidoDeA, canalDeA) = await PedidoDeCanalAsync(dbA, a, "a-" + Guid.NewGuid().ToString("N"));
+        // Pedido de A sem pedido_canal: assim o único erro possível é a FK, não o índice do 1:1.
+        var pedidoDeA = Pedido.Criar(a);
+        dbA.Pedidos.Add(pedidoDeA);
+        await dbA.SaveChangesAsync();
+        var (_, canalDeA) = await PedidoDeCanalAsync(dbA, a, "a-" + Guid.NewGuid().ToString("N"));
         await using var dbB = await ContextoAsync(fixture, b);
 
         dbB.PedidosCanal.Add(PedidoCanal.Criar(b, pedidoDeA.Id, "ifood", "b-" + Guid.NewGuid().ToString("N"), Agora));
         var cruzado = () => dbB.SaveChangesAsync();
-        await cruzado.Should().ThrowAsync<DbUpdateException>("o pedido é da empresa A e a linha diz empresa B");
+        var erro = (await cruzado.Should().ThrowAsync<DbUpdateException>("o pedido é da empresa A e a linha diz empresa B")).Which;
+        var pg = erro.InnerException.Should().BeOfType<PostgresException>().Subject;
+        pg.SqlState.Should().Be(PostgresErrorCodes.ForeignKeyViolation);
+        pg.ConstraintName.Should().Be("FK_pedido_canal_pedidos_pedido_id_empresa_id");
 
         dbB.ChangeTracker.Clear();
         dbB.PedidoCanalAcoes.Add(PedidoCanalAcao.Registrar(b, canalDeA.Id, "aceitar", Agora));
         var acaoCruzada = () => dbB.SaveChangesAsync();
-        await acaoCruzada.Should().ThrowAsync<DbUpdateException>("o pedido de canal é da empresa A e a ação diz empresa B");
+        var erroAcao = (await acaoCruzada.Should().ThrowAsync<DbUpdateException>("o pedido de canal é da empresa A e a ação diz empresa B")).Which;
+        var pgAcao = erroAcao.InnerException.Should().BeOfType<PostgresException>().Subject;
+        pgAcao.SqlState.Should().Be(PostgresErrorCodes.ForeignKeyViolation);
+        pgAcao.ConstraintName.Should().Be("FK_pedido_canal_acoes_pedido_canal_pedido_canal_id_empresa_id");
+    }
+
+    [SkippableFact]
+    public async Task Backfill_do_canal_manual_renomeia_ifood_antigo_e_preserva_o_da_integracao()
+    {
+        // #3970 (C1-4, D-1): o SQL da migration em Postgres real.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = Guid.NewGuid();
+        await using var db = await ContextoAsync(fixture, empresa);
+        var (daIntegracao, _) = await PedidoDeCanalAsync(db, empresa, "i-" + Guid.NewGuid().ToString("N"));
+        var manual = Pedido.Criar(empresa);
+        manual.Canal = " iFood ";
+        var outro = Pedido.Criar(empresa);
+        outro.Canal = "whatsapp";
+        db.Pedidos.AddRange(manual, outro);
+        await db.SaveChangesAsync();
+
+        await db.Database.ExecuteSqlRawAsync(EasyStock.Infra.Postgre.Migrations.PedidoCanalEmpresaDoPedido3970.SqlBackfillCanalManual);
+
+        db.ChangeTracker.Clear();
+        (await db.Pedidos.AsNoTracking().SingleAsync(p => p.Id == manual.Id)).Canal.Should().Be("ifood-manual");
+        (await db.Pedidos.AsNoTracking().SingleAsync(p => p.Id == daIntegracao.Id)).Canal.Should().Be("ifood");
+        (await db.Pedidos.AsNoTracking().SingleAsync(p => p.Id == outro.Id)).Canal.Should().Be("whatsapp");
     }
 
     [SkippableFact]

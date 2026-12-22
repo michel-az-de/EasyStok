@@ -8536,6 +8536,9 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "EmpresaId")
+                        .HasName("ak_pedidos_id_empresa_id");
+
                     b.HasIndex("ClienteId");
 
                     b.HasIndex("EmpresaId")
@@ -11878,15 +11881,16 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "EmpresaId")
+                        .HasName("ak_pedido_canal_id_empresa_id");
+
                     b.HasIndex("CriadoEm")
                         .HasDatabaseName("ix_pedido_canal_criado_em_com_dado_pessoal")
                         .HasFilter("documento_nota IS NOT NULL OR json_bruto IS NOT NULL");
 
-                    b.HasIndex("PedidoId")
+                    b.HasIndex("PedidoId", "EmpresaId")
                         .IsUnique()
                         .HasDatabaseName("ix_pedido_canal_pedido_id");
-
-                    b.HasIndex("PedidoId", "EmpresaId");
 
                     b.HasIndex("EmpresaId", "Canal", "IdExterno")
                         .IsUnique()
