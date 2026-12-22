@@ -65,6 +65,14 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddResiliencePipeline(IntegrationCategories.PagamentosEscrita,
             builder => AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor));
 
+        services.AddResiliencePipeline(IntegrationCategories.IfoodLeitura, builder =>
+        {
+            builder.AddRetry(RetryHttp(tentativas: 3));
+            AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor);
+        });
+        services.AddResiliencePipeline(IntegrationCategories.IfoodEscrita,
+            builder => AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor));
+
         // Frete: o HttpClient tem 2 s e a cotação cai para haversine, então 1 retry curto basta.
         foreach (var rota in new[] { IntegrationCategories.GoogleRotas, IntegrationCategories.TomTom })
         {

@@ -118,6 +118,9 @@ services:
       MercadoPago__BackUrlSuccess: "${EZ_MP_BACK_URL_BASE:-https://casadababa.com}/pedido-status.html?resultado=sucesso"
       MercadoPago__BackUrlFailure: "${EZ_MP_BACK_URL_BASE:-https://casadababa.com}/pedido-status.html?resultado=falha"
       MercadoPago__BackUrlPending: "${EZ_MP_BACK_URL_BASE:-https://casadababa.com}/pedido-status.html?resultado=pendente"
+      # iFood (F1.2, #3858): credencial do app centralizado, so o nome da variavel. Sem as duas a integracao fica desligada.
+      Ifood__ClientId: __NA_VPS__
+      Ifood__ClientSecret: __NA_VPS__
     volumes:
       - uploads-data:/app/uploaded-files
       # Caminho DIFERENTE do que a Web e o Admin usam, e de proposito: aqueles leem
@@ -222,6 +225,8 @@ services:
       Smtp__Port: "${EZ_SMTP_PORT:-465}"
       Smtp__Username: "${EZ_SMTP_USERNAME:-}"
       Smtp__Password: __NA_VPS__
+      Ifood__ClientId: __NA_VPS__
+      Ifood__ClientSecret: __NA_VPS__
       Smtp__FromEmail: "${EZ_SMTP_FROM_EMAIL:-}"
       Smtp__FromName: "${EZ_SMTP_FROM_NAME:-EasyStok}"
       WebPush__PublicKey: __NA_VPS__
