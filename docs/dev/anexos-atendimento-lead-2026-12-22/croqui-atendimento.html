@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Croqui: Atendimento com cliente novo no topo (22/12/2026)</title>
+<style>
+@font-face{font-family:'Nunito Sans';src:url('../../../EasyStock.Console/src/estilos/fontes/NunitoSans-400.woff2') format('woff2');font-weight:400}
+@font-face{font-family:'Nunito Sans';src:url('../../../EasyStock.Console/src/estilos/fontes/NunitoSans-600.woff2') format('woff2');font-weight:600}
+@font-face{font-family:'Nunito Sans';src:url('../../../EasyStock.Console/src/estilos/fontes/NunitoSans-700.woff2') format('woff2');font-weight:700}
+:root{--fundo:#F5F5F1;--papel:#FEFEFE;--preench:#F0EDE7;--linha:#E6E1D8;--linha-media:#81786D;--tinta:#302A25;--tinta2:#544C43;--tinta3:#6B6258;--marca:#A25803;--marca-forte:#874902;--marca-claro:#FFF0D8;--whats:#1A7A43;--insta:#C1306B;--site:#7A4A1E;--sucesso:#2B6A45;--sucesso-p:#E3F1E7;--alerta:#7A5A00;--alerta-p:#FBF0CC;--erro:#A8201A;--erro-p:#FBE5E2;--info:#1F5A7A;--info-p:#DFEDF5}
+*{box-sizing:border-box}
+body{margin:0;background:#DAD6CC;font-family:'Nunito Sans','Segoe UI',system-ui,sans-serif;color:var(--tinta);font-size:14px;line-height:1.4}
+h1{font-size:20px;margin:0}
+.capa{width:1440px;margin:0 auto;padding:14px 0 6px;display:flex;justify-content:space-between;align-items:baseline}
+.capa small{font-size:14px;color:var(--tinta2)}
+.tela{width:1440px;height:800px;margin:0 auto;background:var(--fundo);display:grid;grid-template-columns:76px 340px 1fr 328px;border:1px solid var(--linha-media);border-radius:10px;overflow:hidden;position:relative}
+.trilho{background:var(--papel);border-right:1px solid var(--linha);padding:14px 0;display:flex;flex-direction:column;gap:18px;align-items:center;font-size:12px;color:var(--tinta3)}
+.trilho b{background:var(--preench);color:var(--tinta);font-size:11.5px;padding:10px 2px;border-radius:10px;width:66px;text-align:center}
+.col{background:var(--papel);border-right:1px solid var(--linha);display:flex;flex-direction:column;min-width:0}
+.cab{height:56px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--linha);font-weight:700;font-size:18px}
+.abas{display:flex;gap:8px;padding:10px 12px}
+.aba{border:1px solid var(--linha-media);border-radius:999px;padding:5px 12px;font-weight:600}
+.aba.on{background:var(--tinta);color:#fff;border-color:var(--tinta)}
+.grupo{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--tinta3);padding:10px 14px 4px;text-transform:uppercase}
+.cartao{margin:4px 10px;padding:10px 12px;border:1px solid var(--linha);border-radius:10px;background:var(--papel)}
+.cartao.lead{background:var(--marca-claro);border-color:var(--marca)}
+.l1{display:flex;align-items:center;gap:8px}
+.nome{font-weight:700;font-size:15px}
+.dir{margin-left:auto;font-size:13px;color:var(--tinta2);white-space:nowrap}
+.dir.est{color:var(--erro);font-weight:700}
+.quer{margin:4px 0 6px;color:var(--tinta);font-size:14px}
+.previa{margin:3px 0 6px;color:var(--tinta3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.selo{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:12.5px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.s-lead{background:var(--marca);color:#fff}
+.s-cli{background:var(--sucesso-p);color:var(--sucesso);border-color:var(--sucesso)}
+.s-neutro{background:var(--preench);color:var(--tinta2);border-color:var(--linha)}
+.s-alerta{background:var(--alerta-p);color:var(--alerta);border-color:var(--alerta)}
+.s-erro{background:var(--erro-p);color:var(--erro);border-color:var(--erro)}
+.s-info{background:var(--info-p);color:var(--info);border-color:var(--info)}
+.canal{width:18px;height:18px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.c-w{background:var(--whats)}.c-s{background:var(--site)}.c-i{background:var(--insta)}
+.conta{margin-left:auto;background:var(--marca);color:#fff;border-radius:999px;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;padding:0 6px}
+.pulso{width:10px;height:10px;border-radius:50%;background:var(--erro);animation:p 1.2s ease-in-out 1}
+@keyframes p{50%{opacity:.25;transform:scale(1.5)}}
+@media (prefers-reduced-motion:reduce){.pulso{animation:none}}
+.meio{background:var(--fundo);display:flex;flex-direction:column;min-width:0}
+.topo{background:var(--papel);border-bottom:1px solid var(--linha);padding:10px 18px}
+.veio{margin-top:8px;background:var(--info-p);border:1px solid var(--info);border-radius:10px;padding:7px 12px;font-size:14px;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.btn{display:inline-block;border-radius:10px;padding:8px 14px;font-weight:700;border:1px solid var(--linha-media);background:var(--papel)}
+.btn.pri{background:var(--marca);color:#fff;border-color:var(--marca)}
+.fio{flex:1;padding:14px 22px;display:flex;flex-direction:column;gap:9px;overflow:hidden}
+.marco{align-self:center;font-size:12.5px;color:var(--tinta2);background:var(--preench);border:1px solid var(--linha);border-radius:999px;padding:2px 12px}
+.bal{max-width:62%;padding:8px 12px;border-radius:14px;background:var(--papel);border:1px solid var(--linha)}
+.bal.eu{align-self:flex-end;background:var(--marca-claro);border-color:var(--marca)}
+.bal small{display:block;color:var(--tinta3);font-size:12px;margin-top:3px}
+.onda{display:flex;align-items:center;gap:8px}.onda i{flex:1;height:6px;border-radius:3px;background:repeating-linear-gradient(90deg,var(--marca) 0 3px,transparent 3px 6px)}
+.caixa{background:var(--papel);border-top:1px solid var(--linha);padding:12px 18px;color:var(--tinta3)}
+.ficha{background:var(--papel);padding:0;display:flex;flex-direction:column;min-width:0}
+.bloco{padding:11px 16px;border-bottom:1px solid var(--linha)}
+.bloco h2{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--tinta3)}
+.bloco p{margin:2px 0}
+.fut{border:1px dashed var(--linha-media);border-radius:10px;padding:6px 10px;margin-top:6px;color:var(--tinta2)}
+.n{position:absolute;width:26px;height:26px;border-radius:50%;background:#1F1E1D;color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;z-index:5}
+.notas{width:1440px;margin:12px auto 24px;display:grid;grid-template-columns:1.5fr 1fr;gap:14px}
+.painel{background:var(--papel);border:1px solid var(--linha-media);border-radius:10px;padding:12px 18px}
+.painel h2{font-size:16px;margin:0 0 8px}
+.painel ol,.painel ul{margin:0;padding-left:22px}
+.painel li{margin:4px 0;font-size:14.5px}
+.fr{font-weight:700;color:var(--marca-forte)}
+</style>
+</head>
+<body>
+<style>
+.tg{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:0 9px;margin-left:4px;vertical-align:middle;white-space:nowrap}
+.hj{background:#E3F1E7;color:#2B6A45;border:1px solid #2B6A45}
+.am{background:transparent;color:#544C43;border:1px dashed #81786D}
+.dep{outline:1.5px dashed #81786D;outline-offset:-4px}
+</style>
+<div class="capa"><h1>Croqui: tela de Atendimento, como fica</h1><small>Exemplo inventado: pessoas, pedido e conversa. Linha cheia entra hoje, tracejado amanhã. Os números apontam cada mudança.</small></div>
+<div class="tela">
+  <div class="trilho"><span>Início</span><b>Atendimento</b><span>Cozinha</span><span>Entregas</span><span>Cardápio</span><span>Produção</span><span>Financeiro</span><span>Cadastros</span><span>Pedidos</span></div>
+
+  <div class="col">
+    <div class="cab">Conversas</div>
+    <div class="abas"><span class="aba on">Precisa de você 3</span><span class="aba">Todas 6</span></div>
+
+    <div class="cartao lead">
+      <div class="l1"><span class="pulso"></span><span class="nome">Lara</span><span class="selo s-lead">Novo · sem pedido</span><span class="dir est">espera 6 min</span></div>
+      <div class="quer fut"><b>Quer:</b> Lasanha para 6 pessoas, R$ 120, retirada no sábado</div>
+      <div class="chips"><span class="selo s-neutro"><span class="canal c-i">I</span>Instagram</span><span class="selo s-neutro"><span class="canal c-s">S</span>site<span class="canal c-w">W</span>WhatsApp</span><span class="conta">10</span></div>
+    </div>
+    <div class="cartao">
+      <div class="l1"><span class="nome">Paula R.</span><span class="selo s-neutro">Sem pedido</span><span class="dir">20 dez</span></div>
+      <div class="previa">Você: entregamos amanhã até as 12h</div>
+      <div class="chips"><span class="selo s-neutro"><span class="canal c-w">W</span>WhatsApp direto</span><span class="selo s-alerta">Só modelo</span></div>
+    </div>
+    <div class="cartao">
+      <div class="l1"><span class="nome">Carlos M.</span><span class="selo s-cli">Cliente · 4 pedidos</span><span class="dir">09:40</span></div>
+      <div class="previa">Automática: Atendimento pronto...</div>
+      <div class="chips"><span class="selo s-neutro"><span class="canal c-w">W</span>Google (anúncio Natal)</span></div>
+    </div>
+    <div class="cartao">
+      <div class="l1"><span class="nome">Visitante do site</span><span class="selo s-neutro">Contato</span><span class="dir">09:15</span></div>
+      <div class="chips"><span class="selo s-neutro"><span class="canal c-s">S</span>Site direto</span><span class="selo s-erro">Falta R$ 20,00</span></div>
+    </div>
+    <div class="cartao">
+      <div class="l1"><span class="nome">Visitante do site</span><span class="selo s-neutro">Contato</span><span class="dir">15 dez</span></div>
+      <div class="chips"><span class="selo s-neutro"><span class="canal c-s">S</span>Origem não informada</span><span class="selo s-erro">Falta R$ 40,00</span></div>
+    </div>
+  </div>
+
+  <div class="meio">
+    <div class="topo">
+      <div class="l1"><span class="nome" style="font-size:18px">Lara</span><span class="selo s-lead">Novo · sem pedido</span><span style="color:var(--tinta2);white-space:nowrap">Atendimento 84 · 1º contato 10:12</span><span class="dir"><span class="btn">Enviar cardápio</span> <span class="btn pri">Assumir conversa</span></span></div>
+      <div class="veio"><b>Veio de</b><span class="canal c-i">I</span>Instagram <span>&rarr;</span><span class="canal c-s">S</span>chat do site 10:12 <span>&rarr;</span><span class="canal c-w">W</span>WhatsApp 10:20</div>
+    </div>
+    <div class="fio">
+      <span class="marco">Chat do site · 10:12</span>
+      <div class="bal">Quero ajuda para montar meu pedido.<br>1x Lasanha de carne para 6 pessoas · 1x Pão de alho recheado com queijo<br>Subtotal R$ 120,00. Retirada a confirmar.<small>10:12</small></div>
+      <span class="marco">Continuou no WhatsApp · 10:20</span>
+      <div class="bal">Bom dia! Vi o cardápio no Instagram. Dá para retirar no sábado de manhã, antes das 11h?<small>10:20</small></div>
+      <div class="bal eu dep"><div class="onda"><b>&#9654;</b><i></i><span>0:09</span></div>"Bom dia, Lara! Dá sim, abrimos às 9h no sábado..."<small>Fernanda, pelo celular · 10:23 · áudio transcrito</small></div>
+      <div class="bal">Ótimo. Vocês aceitam cartão na retirada ou só Pix? Preciso avisar quem vai buscar o pedido.<small>10:24</small></div>
+      <div class="bal eu">Cartão e Pix, os dois.<small>Fernanda, pelo celular · 10:25</small></div>
+      <div class="bal">Achei caro, vou pensar<small>10:27</small></div>
+    </div>
+    <div class="caixa">Escreva para Lara</div>
+  </div>
+
+  <div class="ficha">
+    <div class="cab">Cliente <span class="btn" style="font-size:14px">&#8942; Mais opções</span></div>
+    <div class="bloco"><h2>Quem é</h2><p><b>Lara</b> <span class="selo s-lead">Novo · sem pedido</span></p><p>(11) 9XXXX-0000 · nunca comprou</p><p><u>Completar cadastro</u></p></div>
+    <div class="bloco"><h2>De onde veio</h2><p><span class="canal c-i">I</span> <b>Instagram</b>, link da bio</p><p>Entrou pelo chat do site 10:12 e passou para o WhatsApp em 8 min</p><p class="fut"><u>Corrigir origem</u></p></div>
+    <div class="bloco dep"><h2>O que quer</h2><p>1x Lasanha de carne para 6 pessoas</p><p>1x Pão de alho recheado com queijo</p><p><b>R$ 120,00</b> · retirada no sábado de manhã</p><div class="fut"><b>Risco (Assistente):</b> achou caro. Responda com o tamanho da porção.</div></div>
+    <div class="bloco dep"><h2>Concluir conversa</h2><p><span class="btn pri">Fechou pedido</span> <span class="btn">Não fechou: motivo &#9662;</span></p><p style="color:var(--tinta3);font-size:13px;margin-top:8px">Longe ou fora da área · Preço · Prazo · Só pesquisando · Sem resposta</p></div>
+    <div class="bloco dep" style="color:var(--tinta2)"><p>&#9656; Histórico (0 compras)</p><p>&#9656; Notas</p><p>&#9656; Link do cliente</p><p>&#9656; Assistente: organizar ficha</p></div>
+  </div>
+
+  <span class="n" style="left:398px;top:123px">1</span>
+  <span class="n" style="left:398px;top:167px">2</span>
+  <span class="n" style="left:398px;top:212px">3</span>
+  <span class="n" style="left:1078px;top:62px">4</span>
+  <span class="n" style="left:734px;top:404px">5</span>
+  <span class="n" style="left:1396px;top:64px">6</span>
+  <span class="n" style="left:1396px;top:272px">7</span>
+  <span class="n" style="left:1396px;top:491px">8</span>
+</div>
+
+<div class="notas">
+  <div class="painel"><h2>O que muda</h2><ol>
+    <li><b>Cliente novo no topo.</b> Quem nunca comprou e espera resposta sobe para o topo da fila, com fundo de destaque. Pulsa uma vez ao chegar; o tempo fica vermelho depois de 5 min. <span class="tg hj">hoje</span></li>
+    <li><b>O que a pessoa quer, em uma linha.</b> Resumo escrito pelo Assistente com a conversa e o carrinho. <span class="tg am">amanhã</span></li>
+    <li><b>De onde veio, na própria linha.</b> Instagram, Google, anúncio, site direto ou "não informada". <span class="tg hj">hoje</span> Site e WhatsApp da mesma pessoa em 1 linha. <span class="tg am">amanhã</span></li>
+    <li><b>Faixa "Veio de" no cabeçalho.</b> O caminho da pessoa até a conversa, com a hora. <span class="tg hj">hoje</span></li>
+    <li><b>Resposta pelo celular aparece.</b> Texto digitado no aparelho da loja entra na conversa; áudio entra como aviso. <span class="tg hj">hoje</span> Áudio com player e transcrição. <span class="tg am">amanhã</span></li>
+    <li><b>Ficha responde 4 perguntas:</b> quem é, de onde veio, o que quer, como terminou. Bloco "De onde veio" <span class="tg hj">hoje</span> O resto recolhido. <span class="tg am">amanhã</span></li>
+    <li><b>Corrigir origem com 1 toque</b> quando a pessoa conta por onde chegou. <span class="tg am">amanhã</span></li>
+    <li><b>Motivo ao concluir.</b> Concluir conversa de quem não comprou pede o motivo; vira número de venda perdida por origem. <span class="tg am">amanhã</span></li>
+  </ol></div>
+  <div class="painel"><h2>O que sai da tela</h2><ul>
+    <li>Mensagens vazias de sistema contando como não lidas (12 vira 10). <span class="tg hj">hoje</span></li>
+    <li>A palavra "Lead" no selo: vira "Sem pedido". <span class="tg hj">hoje</span></li>
+    <li>Duas linhas para a mesma pessoa (site e WhatsApp). <span class="tg am">amanhã</span></li>
+    <li>Aviso "Integração parada: WhatsApp", que hoje é alarme falso. <span class="tg am">amanhã</span></li>
+    <li>Selo "Completar..." repetido e o número do atendimento na linha da fila. <span class="tg am">amanhã</span></li>
+    <li>Blocos Telefone, Identidade, Notas e Link sempre abertos. <span class="tg am">amanhã</span></li>
+  </ul><h2 style="margin-top:12px">Regras que o desenho segue</h2><ul><li>Nada pisca sem parar: a urgência pulsa 1 vez e fica destacada (ADR-0063).</li><li>A origem da campanha só aparece se o visitante aceitou a medição no site; sem aceite, mostra o canal de entrada.</li></ul></div>
+</div>
+</body>
+</html>

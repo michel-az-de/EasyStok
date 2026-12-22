@@ -212,4 +212,79 @@ public sealed class AnalyticsQuantidadeFracionadaTests(PostgreSqlDatabaseFixture
         ((decimal)linha.QuantidadeVendida).Should().Be(2.5m);
         linha.TaxaSaidaDiaria.Should().Be(0.25m);
     }
+
+    /// <summary>#3923: dois lotes/saidas de 0,4 somam 0,8 em vez de 0 (cast int por linha).</summary>
+    private async Task<(AnalyticsRepository Repo, Guid EmpresaId, Guid LojaId)> PrepararLotesDeQuatroDecimosAsync()
+    {
+        var dbContext = fixture.CreateDbContext();
+        var empresaId = Guid.NewGuid();
+        var categoriaId = Guid.NewGuid();
+        var agora = DateTime.UtcNow;
+        dbContext.SetMobileTenantContext(empresaId);
+
+        dbContext.Empresas.Add(new Empresa { Id = empresaId, Nome = "Empresa Lotes 0,4", Documento = empresaId.ToString("N")[..14], CriadoEm = agora, AlteradoEm = agora });
+        dbContext.Categorias.Add(new Categoria { Id = categoriaId, EmpresaId = empresaId, Nome = "Categoria", CriadoEm = agora, AlteradoEm = agora });
+        var loja = Loja.Criar(empresaId, "Loja lotes 0,4");
+        dbContext.Lojas.Add(loja);
+        var produto = new Produto
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresaId, CategoriaId = categoriaId, Nome = "Produto lote 0,4",
+            Tipo = TipoProduto.Fisico, SkuBase = CodigoSku.From("SKU-04"), Status = StatusProduto.Ativo,
+            CriadoEm = agora, AlteradoEm = agora
+        };
+        dbContext.Produtos.Add(produto);
+        for (var i = 0; i < 2; i++)
+        {
+            var item = new ItemEstoque
+            {
+                Id = Guid.NewGuid(), EmpresaId = empresaId, ProdutoId = produto.Id, LojaId = loja.Id,
+                QuantidadeAtual = Quantidade.From(0.4m), QuantidadeInicial = Quantidade.From(0.4m),
+                CustoUnitario = Dinheiro.FromDecimal(50m), EntradaEm = agora, Status = StatusItemEstoque.Ok,
+                CriadoEm = agora, AlteradoEm = agora
+            };
+            dbContext.ItensEstoque.Add(item);
+            dbContext.MovimentacoesEstoque.Add(new MovimentacaoEstoque
+            {
+                Id = Guid.NewGuid(), EmpresaId = empresaId, ItemEstoqueId = item.Id, ProdutoId = produto.Id,
+                Tipo = TipoMovimentacaoEstoque.Saida, Natureza = NaturezaMovimentacaoEstoque.Venda,
+                Quantidade = Quantidade.From(0.4m), ValorUnitario = Dinheiro.FromDecimal(100m),
+                ValorTotal = Dinheiro.FromDecimal(40m), DataMovimentacao = agora, CriadoEm = agora
+            });
+        }
+        await dbContext.SaveChangesAsync();
+        return (new AnalyticsRepository(dbContext, new CaixaSaldoCalculator(new CaixaRepository(dbContext))), empresaId, loja.Id);
+    }
+
+    [SkippableFact]
+    public async Task GetComparacaoLojasAsync_SomaLotesDeQuatroDecimosSemTruncar()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (repo, empresaId, lojaId) = await PrepararLotesDeQuatroDecimosAsync();
+
+        var loja = (await repo.GetComparacaoLojasAsync(empresaId, 30)).Single(l => l.LojaId == lojaId);
+
+        loja.QuantidadeEstoque.Should().Be(0.8m);
+    }
+
+    [SkippableFact]
+    public async Task GetTopProdutosAsync_SomaSaidasDeQuatroDecimosSemTruncar()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (repo, empresaId, _) = await PrepararLotesDeQuatroDecimosAsync();
+
+        var top = (await repo.GetTopProdutosAsync(empresaId, DateTime.UtcNow.AddHours(-12), DateTime.UtcNow.AddHours(12))).Single();
+
+        top.Quantidade.Should().Be(0.8m);
+    }
+
+    [SkippableFact]
+    public async Task GetMovimentacoesResumoAsync_SomaSaidasDeQuatroDecimosSemTruncar()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (repo, empresaId, _) = await PrepararLotesDeQuatroDecimosAsync();
+
+        var dia = (await repo.GetMovimentacoesResumoAsync(empresaId, DateTime.UtcNow.AddHours(-12), DateTime.UtcNow.AddHours(12))).Single();
+
+        dia.QuantidadeTotal.Should().Be(0.8m);
+    }
 }

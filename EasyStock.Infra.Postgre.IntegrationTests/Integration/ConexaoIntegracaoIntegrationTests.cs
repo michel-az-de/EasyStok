@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Integration.Conexao;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.Integracoes;
@@ -6,6 +7,7 @@ using EasyStock.Domain.Entities;
 using EasyStock.Domain.Integration;
 using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
+using EasyStock.Infra.Postgre.Data.Configurations;
 using EasyStock.Infra.Postgre.Repositories;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -37,11 +39,15 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
         return db;
     }
 
-    private static async Task GravarAsync(EasyStockDbContext db, Guid empresa, string merchant)
+    private static async Task GravarAsync(EasyStockDbContext db, Guid empresa, string merchant, bool verificada = true)
     {
-        await new ConexaoIntegracaoRepository(db).AdicionarAsync(ConexaoIntegracao.Criar(empresa, "ifood", merchant, Agora));
+        var conexao = ConexaoIntegracao.Criar(empresa, "ifood", merchant, Agora);
+        if (verificada) conexao.RegistrarTeste(true, Agora);
+        await new ConexaoIntegracaoRepository(db).AdicionarAsync(conexao);
         await db.SaveChangesAsync();
     }
+
+    private static string NovoMerchant() => Guid.NewGuid().ToString("D");
 
     private static EasyStockDbContext ContextoSemBanco() =>
         new(new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql("Host=localhost;Database=nunca_conecta").Options);
@@ -63,7 +69,7 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
-        var merchant = "m-" + Guid.NewGuid().ToString("N");
+        var merchant = NovoMerchant();
         await using (var db = await ContextoAsync(fixture, a)) await GravarAsync(db, a, merchant);
 
         await using var dbB = await ContextoAsync(fixture, b);
@@ -77,12 +83,86 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
     }
 
     [SkippableFact]
+    public async Task Merchant_so_conectado_sem_verificacao_nao_prende_o_identificador()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var merchant = NovoMerchant();
+        await using (var db = await ContextoAsync(fixture, a)) await GravarAsync(db, a, merchant, verificada: false);
+
+        await using var dbB = await ContextoAsync(fixture, b);
+        await GravarAsync(dbB, b, merchant);
+
+        (await dbB.ConexoesIntegracao.CountAsync(c => c.EmpresaId == b)).Should().Be(1);
+    }
+
+    [SkippableFact]
+    public async Task Dono_verificado_com_saude_falhando_continua_preso_no_indice()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var merchant = NovoMerchant();
+        await using (var db = await ContextoAsync(fixture, a))
+        {
+            await GravarAsync(db, a, merchant);
+            var conexao = await new ConexaoIntegracaoRepository(db).ObterAsync(a, "ifood");
+            conexao!.RegistrarTeste(false, Agora);
+            await db.SaveChangesAsync();
+        }
+
+        await using var dbB = await ContextoAsync(fixture, b);
+        var act = () => GravarAsync(dbB, b, merchant);
+
+        var erro = (await act.Should().ThrowAsync<DbUpdateException>()).Which;
+        dbB.EhViolacaoDeUnicidade(erro).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Filtro_do_indice_vem_do_enum_e_nao_de_um_numero_escrito_a_mao()
+    {
+        using var db = ContextoSemBanco();
+
+        var indice = db.Model.FindEntityType(typeof(ConexaoIntegracao))!.GetIndexes()
+            .Single(i => i.GetDatabaseName() == ConexaoIntegracaoConfiguration.IndiceIdentificadorAtivo);
+
+        indice.GetFilter().Should().Be($"modo <> {(int)ModoConexaoIntegracao.Desconectado} AND verificada_em IS NOT NULL");
+    }
+
+    [SkippableFact]
+    public async Task Modo_ou_saude_fora_da_faixa_e_barrado_pelo_banco()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = Guid.NewGuid();
+        await using var db = await ContextoAsync(fixture, empresa);
+        await GravarAsync(db, empresa, NovoMerchant());
+
+        var act = () => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE conexao_integracao SET modo = 9 WHERE empresa_id = {empresa}");
+
+        (await act.Should().ThrowAsync<PostgresException>()).Which.ConstraintName.Should().Be("ck_conexao_integracao_modo");
+    }
+
+    [SkippableFact]
+    public async Task Excluir_a_empresa_leva_a_conexao_junto()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = Guid.NewGuid();
+        await using (var db = await ContextoAsync(fixture, empresa)) await GravarAsync(db, empresa, NovoMerchant());
+
+        await using var admin = fixture.CreateDbContext();
+        await admin.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM empresas WHERE \"Id\" = {empresa}");
+
+        (await admin.ConexoesIntegracao.IgnoreQueryFilters().CountAsync(c => c.EmpresaId == empresa)).Should().Be(0);
+    }
+
+    [SkippableFact]
     public async Task Desconectar_libera_o_identificador_para_outra_empresa()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
-        var merchant = "m-" + Guid.NewGuid().ToString("N");
+        var merchant = NovoMerchant();
         await using (var db = await ContextoAsync(fixture, a))
         {
             await GravarAsync(db, a, merchant);
@@ -130,7 +210,7 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
         foreach (var e in new[] { a, b })
         {
             await using var db = await ContextoAsync(fixture, e);
-            await GravarAsync(db, e, "m-" + Guid.NewGuid().ToString("N"));
+            await GravarAsync(db, e, Guid.NewGuid().ToString());
         }
 
         await using var cliente = fixture.CreateRlsClientDbContext();
@@ -192,13 +272,23 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
             }
         }
 
-        public Task<ModoConexaoIntegracao> ConectarAsync(Guid empresa, string merchant) =>
-            new ConectarConexaoIntegracaoUseCase(Conexoes, new AuditLogRepository(db), Usuario, db, new RelogioFixo())
-                .ExecuteAsync(new ConectarConexaoIntegracaoCommand(empresa, "ifood", merchant));
+        // Sem como conferir (cliente desligado): grava sem teste, como em produção sem credencial.
+        private static ILojasDoMarketplace LojasDesligadas()
+        {
+            var lojas = Substitute.For<ILojasDoMarketplace>();
+            lojas.ListarAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<LojaDoMarketplace>?>(null));
+            return lojas;
+        }
 
-        public Task<ModoConexaoIntegracao> DesconectarAsync(Guid empresa) =>
-            new DesconectarConexaoIntegracaoUseCase(Conexoes, new AuditLogRepository(db), Usuario, db, new RelogioFixo())
-                .ExecuteAsync(new DesconectarConexaoIntegracaoCommand(empresa, "ifood"));
+        public async Task<ModoConexaoIntegracao> ConectarAsync(Guid empresa, string merchant) =>
+            Modo(await new ConectarConexaoIntegracaoUseCase(Conexoes, LojasDesligadas(), new AuditLogRepository(db), Usuario, db, new RelogioFixo())
+                .ExecuteAsync(new ConectarConexaoIntegracaoCommand(empresa, "ifood", merchant)));
+
+        public async Task<ModoConexaoIntegracao> DesconectarAsync(Guid empresa) =>
+            Modo(await new DesconectarConexaoIntegracaoUseCase(Conexoes, new AuditLogRepository(db), Usuario, db, new RelogioFixo())
+                .ExecuteAsync(new DesconectarConexaoIntegracaoCommand(empresa, "ifood")));
+
+        private static ModoConexaoIntegracao Modo(ConexaoIntegracaoDto dto) => Enum.Parse<ModoConexaoIntegracao>(dto.Modo, ignoreCase: true);
 
         public ValueTask DisposeAsync() => db.DisposeAsync();
     }

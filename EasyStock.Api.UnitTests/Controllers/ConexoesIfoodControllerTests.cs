@@ -2,6 +2,7 @@ using EasyStock.Api.Controllers;
 using EasyStock.Api.Http;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Ports.Output.Integration.Conexao;
 using EasyStock.Application.UseCases.Integracoes;
 using EasyStock.Domain.Integration;
 using FluentAssertions;
@@ -25,10 +26,13 @@ public class ConexoesIfoodControllerTests
     {
         _usuario.EmpresaId.Returns(_empresa);
         var auditoria = Substitute.For<IAuditLogRepository>();
+        var lojas = Substitute.For<ILojasDoMarketplace>();
+        lojas.ListarAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((IReadOnlyList<LojaDoMarketplace>?)null);
         return new ConexoesIfoodController(
             new ConsultarConexaoIntegracaoUseCase(_conexoes),
-            new ConectarConexaoIntegracaoUseCase(_conexoes, auditoria, _usuario, _uow, TimeProvider.System),
+            new ConectarConexaoIntegracaoUseCase(_conexoes, lojas, auditoria, _usuario, _uow, TimeProvider.System),
             new DesconectarConexaoIntegracaoUseCase(_conexoes, auditoria, _usuario, _uow, TimeProvider.System),
+            new TestarConexaoIntegracaoUseCase(_conexoes, lojas, auditoria, _usuario, _uow, TimeProvider.System),
             _usuario);
     }
 

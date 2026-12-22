@@ -76,7 +76,7 @@ public class MovimentacaoRecente
 {
     public string Tipo { get; set; } = string.Empty;
     public int TotalMovimentacoes { get; set; }
-    public int Qty { get; set; }
+    public decimal Qty { get; set; }
     public decimal? Valor { get; set; }
     public DateOnly Data { get; set; }
 }

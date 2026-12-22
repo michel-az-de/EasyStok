@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace EasyStock.Infra.Postgre.Migrations
 {
     [DbContext(typeof(EasyStockDbContext))]
-    [Migration("20261222180233_AddEventosIfood3859")]
-    partial class AddEventosIfood3859
+    [Migration("20261222165346_AddVerificacaoConexaoIntegracao3968")]
+    partial class AddVerificacaoConexaoIntegracao3968
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -11568,6 +11568,10 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ultimo_teste_em");
 
+                    b.Property<DateTime?>("VerificadaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("verificada_em");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmpresaId", "Provedor")
@@ -11577,9 +11581,14 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasIndex("Provedor", "IdentificadorExterno")
                         .IsUnique()
                         .HasDatabaseName("ix_conexao_integracao_provedor_identificador_ativa")
-                        .HasFilter("modo <> 3");
+                        .HasFilter("modo <> 3 AND verificada_em IS NOT NULL");
 
-                    b.ToTable("conexao_integracao", (string)null);
+                    b.ToTable("conexao_integracao", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_conexao_integracao_modo", "modo IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("ck_conexao_integracao_saude", "saude IN (0, 1, 2, 3)");
+                        });
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Integration.CredencialIntegracao", b =>
@@ -11685,126 +11694,6 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasFilter("ativo = true");
 
                     b.ToTable("credencial_integracao", (string)null);
-                });
-
-            modelBuilder.Entity("EasyStock.Domain.Integration.EventoIfood", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Codigo")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("codigo");
-
-                    b.Property<DateTime>("CriadoNoIfood")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("criado_no_ifood");
-
-                    b.Property<Guid>("EmpresaId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("empresa_id");
-
-                    b.Property<string>("EventoId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("evento_id");
-
-                    b.Property<string>("MerchantId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("merchant_id");
-
-                    b.Property<string>("OrderId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("order_id");
-
-                    b.Property<DateTime?>("ProcessadoEm")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("processado_em");
-
-                    b.Property<DateTime>("RecebidoEm")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("recebido_em");
-
-                    b.Property<int>("Situacao")
-                        .HasColumnType("integer")
-                        .HasColumnName("situacao");
-
-                    b.Property<int>("Tentativas")
-                        .HasColumnType("integer")
-                        .HasColumnName("tentativas");
-
-                    b.Property<string>("UltimoErro")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasColumnName("ultimo_erro");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EventoId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_ifood_eventos_evento_id");
-
-                    b.HasIndex("EmpresaId", "Situacao", "CriadoNoIfood")
-                        .HasDatabaseName("ix_ifood_eventos_empresa_situacao_criado");
-
-                    b.ToTable("ifood_eventos", (string)null);
-                });
-
-            modelBuilder.Entity("EasyStock.Domain.Integration.EventoIfoodSemVinculo", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Codigo")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("codigo");
-
-                    b.Property<DateTime>("CriadoNoIfood")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("criado_no_ifood");
-
-                    b.Property<string>("EventoId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("evento_id");
-
-                    b.Property<string>("MerchantId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("merchant_id");
-
-                    b.Property<string>("OrderId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("order_id");
-
-                    b.Property<DateTime>("RecebidoEm")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("recebido_em");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EventoId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_ifood_eventos_sem_vinculo_evento_id");
-
-                    b.ToTable("ifood_eventos_sem_vinculo", (string)null);
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Integration.OutboxEventoIntegracao", b =>
@@ -14708,6 +14597,15 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .IsRequired();
 
                     b.Navigation("NfeDocumento");
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Integration.ConexaoIntegracao", b =>
+                {
+                    b.HasOne("EasyStock.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Integration.CredencialIntegracao", b =>

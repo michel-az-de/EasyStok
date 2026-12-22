@@ -23,8 +23,8 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Integration;
 public class IfoodEventosPollingIntegrationTests(PostgreSqlDatabaseFixture fixture) : IClassFixture<PostgreSqlDatabaseFixture>
 {
     private static readonly DateTime Base = new(2026, 12, 22, 12, 0, 0, DateTimeKind.Utc);
-    private const string LojaA = "merchant-a";
-    private const string LojaB = "merchant-b";
+    private const string LojaA = "aaaaaaaa-0000-4000-8000-00000000000a";
+    private const string LojaB = "bbbbbbbb-0000-4000-8000-00000000000b";
 
     private readonly MotorNotificacoesSuporte _s = new(fixture);
     private readonly IIfoodApi _api = Substitute.For<IIfoodApi>();
@@ -198,7 +198,7 @@ public class IfoodEventosPollingIntegrationTests(PostgreSqlDatabaseFixture fixtu
     {
         await PrepararAsync();
         using var sp = Provider();
-        Entrega(Evento("x1", "merchant-orfao", 1));
+        Entrega(Evento("x1", "cccccccc-0000-4000-8000-0000000000c0", 1));
 
         await CicloAsync(sp);
 
@@ -206,7 +206,7 @@ public class IfoodEventosPollingIntegrationTests(PostgreSqlDatabaseFixture fixtu
         await using var db = fixture.CreateDbContext();
         (await db.EventosIfoodSemVinculo.AsNoTracking().Select(e => e.EventoId).ToListAsync()).Should().Equal("x1");
         Confirmados().Should().Equal("x1");
-        _logs.Itens.Should().Contain(l => l.Nivel == LogLevel.Error && l.Texto.Contains("merchant-orfao"));
+        _logs.Itens.Should().Contain(l => l.Nivel == LogLevel.Error && l.Texto.Contains("cccccccc-0000-4000-8000-0000000000c0"));
     }
 
     [SkippableFact]
