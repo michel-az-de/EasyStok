@@ -48,7 +48,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
     public async Task<DashboardResumo> GetDashboardResumoAsync(Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
     {
-        var cacheKey = $"analytics:dashboard:v2:{empresaId}:{periodoDias}:{lojaId}";
+        var cacheKey = $"analytics:dashboard:v3:{empresaId}:{periodoDias}:{lojaId}";
         var cached = await GetCachedAsync<DashboardResumo>(cacheKey);
         if (cached is not null) return cached;
 
@@ -577,7 +577,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         de = DateTime.SpecifyKind(de, DateTimeKind.Utc);
         ate = DateTime.SpecifyKind(ate, DateTimeKind.Utc);
 
-        var cacheKey = $"analytics:top-produtos:{empresaId}:{de:yyyyMMdd}:{ate:yyyyMMdd}:{top}:{lojaId}";
+        var cacheKey = $"analytics:top-produtos:v2:{empresaId}:{de:yyyyMMdd}:{ate:yyyyMMdd}:{top}:{lojaId}";
         var cached = await GetCachedAsync<List<TopProdutoDashboard>>(cacheKey);
         if (cached is not null) return cached;
 
@@ -595,7 +595,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             .Select(m => new
             {
                 ProdutoId = m.ItemEstoque!.ProdutoId,
-                Quantidade = (int)m.Quantidade,
+                Quantidade = (decimal)m.Quantidade,
                 Valor = (decimal?)m.ValorTotal ?? 0m
             })
             .ToListAsync();
@@ -815,7 +815,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         TipoMovimentacaoEstoque? tipo = null,
         Guid? lojaId = null)
     {
-        var cacheKey = $"analytics:movimentacoes:{empresaId}:{de:yyyyMMdd}:{ate:yyyyMMdd}:{tipo}:{lojaId}";
+        var cacheKey = $"analytics:movimentacoes:v2:{empresaId}:{de:yyyyMMdd}:{ate:yyyyMMdd}:{tipo}:{lojaId}";
         var cached = await GetCachedAsync<List<MovimentacaoResumo>>(cacheKey);
         if (cached is not null) return cached;
 
@@ -837,7 +837,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
                 m.DataMovimentacao.Month,
                 m.DataMovimentacao.Day,
                 m.Tipo,
-                Quantidade = (int)m.Quantidade,
+                Quantidade = (decimal)m.Quantidade,
                 Valor = (decimal?)m.ValorTotal ?? 0m
             })
             .ToListAsync();

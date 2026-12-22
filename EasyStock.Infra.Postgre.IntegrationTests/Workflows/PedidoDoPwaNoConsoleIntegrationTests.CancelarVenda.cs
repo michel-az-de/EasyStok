@@ -511,7 +511,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         reentregue.Should().Be(entregue, "a reentrega conta uma vez, sem somar a saida estornada");
     }
 
-    private async Task<(int TopQuantidade, decimal MargemQuantidade)> RankingsAsync(ServiceProvider provider, Semente s)
+    private async Task<(decimal TopQuantidade, decimal MargemQuantidade)> RankingsAsync(ServiceProvider provider, Semente s)
     {
         await using var scope = provider.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<EasyStockDbContext>().SetMobileTenantContext(s.EmpresaId);
