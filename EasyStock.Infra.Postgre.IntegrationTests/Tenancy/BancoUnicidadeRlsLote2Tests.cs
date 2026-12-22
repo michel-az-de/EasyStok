@@ -210,7 +210,8 @@ public class BancoUnicidadeRlsLote2Tests(PostgreSqlDatabaseFixture fixture)
         (await repo.LiberarPorPedidoAsync(empresaA, pedidoA, "cancelado")).Should().BeTrue();
         await ctx.SaveChangesAsync();
         (await repo.LiberarPorPedidoAsync(empresaA, pedidoB, "cancelado")).Should().BeFalse("o pedido da empresa B nao e visivel a A");
-        (await repo.LiberarPorPedidoAsync(empresaB, pedidoB, "cancelado")).Should().BeFalse("o RLS esconde a vaga de B de quem esta como A, mesmo informando a empresa de B");
+        await ctx.SaveChangesAsync();
+        (await repo.LiberarPorPedidoAsync(empresaB, pedidoB, "cancelado")).Should().BeFalse("informar a empresa de B nao abre a vaga de B a quem esta como A");
 
         (await ContarAsync(dono, $"SELECT COUNT(*)::int AS \"Value\" FROM vaga_ocupada WHERE \"Id\" = '{vagaA}' AND \"LiberadoEm\" IS NOT NULL")).Should().Be(1);
         (await ContarAsync(dono, $"SELECT COUNT(*)::int AS \"Value\" FROM vaga_ocupada WHERE \"Id\" = '{vagaB}' AND \"LiberadoEm\" IS NULL")).Should().Be(1);
