@@ -132,6 +132,9 @@ public class AdminTenantsController(
     public async Task<IActionResult> PatchFeature(
         Guid id, string feature, [FromBody] PatchTenantFeatureRequest req, CancellationToken ct)
     {
+        // bool sem valor viraria false: o corpo vazio desligaria a feature em silêncio (#3963).
+        if (req.Ativo is not { } ativo) return DataBadRequest("Informe \"ativo\": true ou false.");
+
         var existe = await db.Empresas.AnyAsync(e => e.Id == id, ct);
         if (!existe) return DataNotFound("Tenant não encontrado.");
 
@@ -142,7 +145,7 @@ public class AdminTenantsController(
             ?? User.FindFirstValue(ClaimTypes.Email)
             ?? currentUser.UsuarioId.ToString();
         var alterado = await definirFeatureUseCase.ExecuteAsync(
-            new DefinirFeatureDoTenantCommand(id, feature, req.Ativo, adminEmail), ct);
+            new DefinirFeatureDoTenantCommand(id, feature, ativo, adminEmail), ct);
 
         await audit.LogAsync(
             "TenantFeatureAlterada",
@@ -200,7 +203,7 @@ public class AdminTenantsController(
     }
 }
 
-public record PatchTenantFeatureRequest(bool Ativo);
+public record PatchTenantFeatureRequest(bool? Ativo);
 public record PutTenantWhatsAppRequest(string? PhoneNumberId);
 public record CriarTenantManualRequest(
     string Motivo,

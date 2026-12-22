@@ -44,7 +44,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         int Dia,
         TipoMovimentacaoEstoque Tipo,
         int TotalMovimentacoes,
-        int QuantidadeTotal,
+        decimal QuantidadeTotal,
         decimal ValorTotal);
 
     public sealed record ValidadeAlerta(
@@ -142,7 +142,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
         string HealthClassificacao,
         decimal ReceitaPeriodo,
         int TotalSkus,
-        int QuantidadeEstoque,
+        decimal QuantidadeEstoque,
         decimal ValorEstoque,
         int AlertasTotal,
         int AlertasCriticos,
@@ -285,7 +285,7 @@ namespace EasyStock.Application.Ports.Output.Persistence
     public sealed record TopProdutoDashboard(
         Guid ProdutoId,
         string Nome,
-        int Quantidade,
+        decimal Quantidade,
         decimal Receita);
 
     public sealed record TopClienteDashboard(

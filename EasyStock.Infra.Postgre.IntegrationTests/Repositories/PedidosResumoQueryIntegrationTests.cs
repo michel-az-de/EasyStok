@@ -42,6 +42,8 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
         p7.MarcarQuitadoHistorico(Agora.AddDays(-19));
         var p8 = NovoPedido(empresa.Id, null, StatusPedidoMapper.AguardandoAprovacaoBaba, 90m, Agora.AddHours(-4));
         var p9 = NovoPedido(empresa.Id, null, StatusPedidoMapper.Rascunho, 10m, Agora.AddHours(-6), agendado: Agora.AddHours(-5));
+        // #3962: pedido de canal ainda não aceito conta como pedido, mas nunca como venda, a receber, atraso nem compra.
+        var p10 = NovoPedido(empresa.Id, bia, StatusPedidoMapper.AguardandoAceiteCanal, 55m, Agora.AddHours(-7), agendado: Agora.AddHours(-6));
         // Alheios: compra antiga apontando a Ana (não pode virar a primeira compra dela) e uma venda grande.
         var alheioDaAna = NovoPedido(outra.Id, ana, StatusPedidoMapper.Entregue, 500m, Agora.AddDays(-30), itens: [("Bolo", 50m)]);
         var alheio = NovoPedido(outra.Id, zeca, StatusPedidoMapper.Preparando, 999m, Agora.AddDays(-1), agendado: Agora.AddHours(-2));
@@ -52,7 +54,7 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
             await gravar.Database.MigrateAsync();
             gravar.Empresas.AddRange(empresa, outra);
             gravar.Clientes.AddRange(ana, bia, zeca);
-            gravar.Pedidos.AddRange(p1, p2, p3, p4, p5, p6, p7, p8, p9, alheioDaAna, alheio);
+            gravar.Pedidos.AddRange(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, alheioDaAna, alheio);
             await gravar.SaveChangesAsync();
         }
         await using var db = fixture.CreateDbContext();
@@ -62,7 +64,7 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
 
         var r = await consulta.ResumirAsync(todos, Agora);
 
-        r.Pedidos.Should().Be(9);
+        r.Pedidos.Should().Be(10);
         r.Vendas.Should().Be(6, "cancelado, rascunho e aguardando pagamento não são compra");
         r.Vendido.Should().Be(420m);
         r.AReceberValor.Should().Be(200m, "30 + 80 + 90; o quitado pelo histórico não deve nada");
@@ -70,7 +72,7 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
         r.AguardandoPagamento.Should().Be(1);
         r.AguardandoAprovacao.Should().Be(1);
         r.EmAndamento.Should().Be(2);
-        r.Atrasados.Should().Be(1, "o rascunho vencido não conta e o agendado de Bia ainda não venceu");
+        r.Atrasados.Should().Be(1, "o rascunho e o pedido de canal sem aceite vencidos não contam e o agendado de Bia ainda não venceu");
         r.CanceladosPedidos.Should().Be(1);
         r.CanceladosValor.Should().Be(60m);
         r.PrimeiraCompra.Should().Be(2, "a compra alheia com a Ana não tira a primeira compra dela aqui");
