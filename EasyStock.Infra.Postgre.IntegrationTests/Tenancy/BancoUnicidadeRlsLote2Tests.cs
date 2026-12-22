@@ -197,6 +197,26 @@ public class BancoUnicidadeRlsLote2Tests(PostgreSqlDatabaseFixture fixture)
     }
 
     [SkippableFact]
+    public async Task VagaOcupadaRepository_sob_RLS_libera_a_vaga_do_proprio_pedido_e_nao_a_da_outra_empresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await using var dono = fixture.CreateDbContext();
+        var (empresaA, pedidoA, vagaA) = await SeedVagaAsync(dono, "a");
+        var (empresaB, pedidoB, vagaB) = await SeedVagaAsync(dono, "b");
+
+        await using var ctx = await AbrirComoEmpresaAsync(fixture, empresaA);
+        var repo = new VagaOcupadaRepository(ctx);
+
+        (await repo.LiberarPorPedidoAsync(empresaA, pedidoA, "cancelado")).Should().BeTrue();
+        await ctx.SaveChangesAsync();
+        (await repo.LiberarPorPedidoAsync(empresaA, pedidoB, "cancelado")).Should().BeFalse("o pedido da empresa B nao e visivel a A");
+        (await repo.LiberarPorPedidoAsync(empresaB, pedidoB, "cancelado")).Should().BeFalse("o RLS esconde a vaga de B de quem esta como A, mesmo informando a empresa de B");
+
+        (await ContarAsync(dono, $"SELECT COUNT(*)::int AS \"Value\" FROM vaga_ocupada WHERE \"Id\" = '{vagaA}' AND \"LiberadoEm\" IS NOT NULL")).Should().Be(1);
+        (await ContarAsync(dono, $"SELECT COUNT(*)::int AS \"Value\" FROM vaga_ocupada WHERE \"Id\" = '{vagaB}' AND \"LiberadoEm\" IS NULL")).Should().Be(1);
+    }
+
+    [SkippableFact]
     public async Task Bypass_legado_vale_na_hora_em_transacao_e_desliga_ao_sair_do_using_mesmo_com_excecao()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
