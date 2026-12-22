@@ -21,15 +21,22 @@ public sealed class PedidoItemComplemento
     private PedidoItemComplemento() { }
 
     public static PedidoItemComplemento Criar(
-        Guid empresaId, Guid pedidoItemId, string nome, string? grupo, decimal quantidade, decimal precoUnitario, string? codigoExterno) => new()
+        Guid empresaId, Guid pedidoItemId, string nome, string? grupo, decimal quantidade, decimal precoUnitario, string? codigoExterno)
     {
-        Id = Guid.NewGuid(),
-        EmpresaId = empresaId,
-        PedidoItemId = pedidoItemId,
-        Nome = nome,
-        Grupo = grupo,
-        Quantidade = quantidade,
-        PrecoUnitario = precoUnitario,
-        CodigoExterno = codigoExterno,
-    };
+        if (string.IsNullOrWhiteSpace(nome)) throw new RegraDeDominioVioladaException("O nome do complemento é obrigatório.");
+        if (quantidade <= 0m) throw new RegraDeDominioVioladaException("A quantidade do complemento deve ser maior que zero.");
+        if (precoUnitario < 0m) throw new RegraDeDominioVioladaException("O preço do complemento não pode ser negativo.");
+
+        return new PedidoItemComplemento
+        {
+            Id = Guid.NewGuid(),
+            EmpresaId = empresaId,
+            PedidoItemId = pedidoItemId,
+            Nome = nome.Trim(),
+            Grupo = grupo,
+            Quantidade = quantidade,
+            PrecoUnitario = precoUnitario,
+            CodigoExterno = codigoExterno,
+        };
+    }
 }

@@ -75,7 +75,7 @@ public sealed class PedidoCanal
             Id = Guid.NewGuid(),
             EmpresaId = empresaId,
             PedidoId = pedidoId,
-            Canal = canal.Trim(),
+            Canal = canal.Trim().ToLowerInvariant(),
             IdExterno = idExterno.Trim(),
             DisplayId = displayId,
             EhTeste = ehTeste,

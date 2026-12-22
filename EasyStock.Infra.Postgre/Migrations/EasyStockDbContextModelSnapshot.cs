@@ -14612,8 +14612,8 @@ namespace EasyStock.Infra.Postgre.Migrations
             modelBuilder.Entity("EasyStock.Domain.Integration.PedidoCanal", b =>
                 {
                     b.HasOne("EasyStock.Domain.Entities.Pedido", null)
-                        .WithOne()
-                        .HasForeignKey("EasyStock.Domain.Integration.PedidoCanal", "PedidoId")
+                        .WithMany()
+                        .HasForeignKey("PedidoId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

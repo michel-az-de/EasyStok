@@ -77,4 +77,39 @@ public class PedidoCanalTests
     {
         PedidoCanal.LimiteDeRetencao(Agora).Should().Be(Agora.AddYears(-1));
     }
+
+    [Fact]
+    public void Criar_normaliza_o_canal_em_minusculas_sem_espacos()
+    {
+        var c = PedidoCanal.Criar(Guid.NewGuid(), Guid.NewGuid(), "  iFood ", "ped-1", Agora);
+
+        c.Canal.Should().Be("ifood");
+    }
+
+    [Fact]
+    public void Complemento_recusa_nome_vazio_quantidade_zero_e_preco_negativo()
+    {
+        var e = Guid.NewGuid();
+        var item = Guid.NewGuid();
+
+        PedidoItemComplemento.Criar(e, item, "Bacon", "Extras", 1m, 2m, null).Nome.Should().Be("Bacon");
+        new[]
+        {
+            () => PedidoItemComplemento.Criar(e, item, "  ", null, 1m, 2m, null),
+            () => PedidoItemComplemento.Criar(e, item, "Bacon", null, 0m, 2m, null),
+            () => PedidoItemComplemento.Criar(e, item, "Bacon", null, -1m, 2m, null),
+            () => PedidoItemComplemento.Criar(e, item, "Bacon", null, 1m, -0.01m, null),
+        }.Should().AllSatisfy(f => f.Should().Throw<RegraDeDominioVioladaException>());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void Acao_recusa_vazia(string acao)
+    {
+        var act = () => PedidoCanalAcao.Registrar(Guid.NewGuid(), Guid.NewGuid(), acao, Agora);
+
+        act.Should().Throw<RegraDeDominioVioladaException>();
+        PedidoCanalAcao.Registrar(Guid.NewGuid(), Guid.NewGuid(), " aceitar ", Agora).Acao.Should().Be("aceitar");
+    }
 }

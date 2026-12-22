@@ -36,8 +36,10 @@ public class PedidoCanalConfiguration : IEntityTypeConfiguration<PedidoCanal>
         b.Property(c => c.JsonBruto).HasColumnName("json_bruto").HasColumnType("text");
         b.Property(c => c.CriadoEm).HasColumnName("criado_em").IsRequired();
 
-        // Sem navegação: o pedido não ganha referência ao canal (a spec é tabela 1:1 ao lado, não coluna no pedido).
-        b.HasOne<Pedido>().WithOne().HasForeignKey<PedidoCanal>(c => c.PedidoId).OnDelete(DeleteBehavior.Cascade);
+        // Sem navegação: o pedido não ganha referência ao canal (a spec é tabela 1:1 ao lado, não coluna no pedido). O 1:1 é o
+        // índice único abaixo: com WithOne o EF trataria o segundo PedidoCanal do mesmo pedido, no mesmo contexto, como troca
+        // do dependente e apagaria a linha original em vez de deixar o banco recusar.
+        b.HasOne<Pedido>().WithMany().HasForeignKey(c => c.PedidoId).OnDelete(DeleteBehavior.Cascade);
 
         b.HasIndex(c => c.PedidoId).IsUnique().HasDatabaseName(IndicePedido);
         b.HasIndex(c => new { c.EmpresaId, c.Canal, c.IdExterno }).IsUnique().HasDatabaseName(IndiceIdExterno);

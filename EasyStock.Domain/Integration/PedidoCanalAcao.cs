@@ -21,12 +21,17 @@ public sealed class PedidoCanalAcao
 
     private PedidoCanalAcao() { }
 
-    public static PedidoCanalAcao Registrar(Guid empresaId, Guid pedidoCanalId, string acao, DateTime agora) => new()
+    public static PedidoCanalAcao Registrar(Guid empresaId, Guid pedidoCanalId, string acao, DateTime agora)
     {
-        Id = Guid.NewGuid(),
-        EmpresaId = empresaId,
-        PedidoCanalId = pedidoCanalId,
-        Acao = acao,
-        CriadaEm = agora,
-    };
+        if (string.IsNullOrWhiteSpace(acao)) throw new RegraDeDominioVioladaException("A ação do pedido de canal é obrigatória.");
+
+        return new PedidoCanalAcao
+        {
+            Id = Guid.NewGuid(),
+            EmpresaId = empresaId,
+            PedidoCanalId = pedidoCanalId,
+            Acao = acao.Trim(),
+            CriadaEm = agora,
+        };
+    }
 }

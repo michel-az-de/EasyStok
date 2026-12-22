@@ -1,3 +1,5 @@
+using EasyStock.Application.Ports.Output.Persistence.Operacao;
+using EasyStock.Application.UseCases.Operacao.Impressao;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Integration;
 using EasyStock.Domain.Sales;
@@ -94,6 +96,27 @@ public class PedidoCanalIntegrationTests(PostgreSqlDatabaseFixture fixture)
     }
 
     [SkippableFact]
+    public async Task Segundo_pedido_de_canal_no_mesmo_contexto_viola_o_indice_e_preserva_o_primeiro()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = Guid.NewGuid();
+        await using var db = await ContextoAsync(fixture, empresa);
+        var (pedido, primeiro) = await PedidoDeCanalAsync(db, empresa, "a-" + Guid.NewGuid().ToString("N"));
+
+        // Mesmo contexto, primeiro ainda rastreado: com WithOne o EF trocaria o dependente e apagaria a linha original.
+        await new PedidoCanalRepository(db).AdicionarAsync(
+            PedidoCanal.Criar(empresa, pedido.Id, "ifood", "b-" + Guid.NewGuid().ToString("N"), Agora));
+        var act = () => db.SaveChangesAsync();
+
+        var erro = (await act.Should().ThrowAsync<DbUpdateException>()).Which;
+        erro.InnerException.Should().BeOfType<PostgresException>().Which.ConstraintName.Should().Be("ix_pedido_canal_pedido_id");
+        await using var leitura = await ContextoAsync(fixture, empresa);
+        var existente = await leitura.PedidosCanal.AsNoTracking().SingleAsync(c => c.PedidoId == pedido.Id);
+        existente.Id.Should().Be(primeiro.Id);
+        existente.IdExterno.Should().Be(primeiro.IdExterno);
+    }
+
+    [SkippableFact]
     public async Task Policy_esconde_as_tres_tabelas_de_outra_empresa_sob_login_sem_bypass()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
@@ -175,6 +198,60 @@ public class PedidoCanalIntegrationTests(PostgreSqlDatabaseFixture fixture)
         lidos.Single(i => i.Id == deCanal.Id).EhProduto.Should().BeTrue();
         lidos.Single(i => i.Id == comum.Id).EhDeCanal.Should().BeFalse();
         lidos.Single(i => i.Id == comum.Id).EhProduto.Should().BeFalse();
+    }
+
+    private static PedidoItem Linha(Guid pedidoId, string nome, int segundo, bool deCanal = false, Guid? produtoId = null, string? linha = null) => new()
+    {
+        Id = Guid.NewGuid(), PedidoId = pedidoId, Nome = nome, Quantidade = 2, PrecoUnitario = 5m, Subtotal = 10m,
+        EhDeCanal = deCanal, ProdutoId = produtoId, LinhaSnapshot = linha, CriadoEm = Agora.AddSeconds(segundo),
+    };
+
+    private async Task<(IPedidoImpressoQueries Queries, Guid Empresa, Guid Pedido)> PedidoParaImprimirAsync(bool comItemDeCanal)
+    {
+        var empresa = Guid.NewGuid();
+        await using var db = await ContextoAsync(fixture, empresa);
+        var pedido = Pedido.Criar(empresa);
+        db.Pedidos.Add(pedido);
+        db.Add(Linha(pedido.Id, "Kibe", 1, linha: "paraServir"));
+        db.Add(Linha(pedido.Id, "Entrega — Centro", 2));
+        if (comItemDeCanal) db.Add(Linha(pedido.Id, "Pastel do iFood", 3, deCanal: true));
+        await db.SaveChangesAsync();
+        return (new PedidoImpressoQueries(await ContextoAsync(fixture, empresa)), empresa, pedido.Id);
+    }
+
+    [SkippableFact]
+    public async Task Item_de_canal_sem_produto_sai_na_comanda()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var (queries, empresa, pedido) = await PedidoParaImprimirAsync(comItemDeCanal: true);
+
+        var comanda = await new MontarComandaUseCase(queries, TimeProvider.System).ExecuteAsync(new MontarComandaInput(empresa, pedido));
+
+        comanda!.Grupos.SelectMany(g => g.Itens).Select(i => i.Nome).Should().BeEquivalentTo("Kibe", "Pastel do iFood");
+    }
+
+    [SkippableFact]
+    public async Task Item_de_canal_sem_produto_conta_nos_volumes_do_pedido_impresso()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var (queries, empresa, pedido) = await PedidoParaImprimirAsync(comItemDeCanal: true);
+
+        var impresso = await new MontarPedidoImpressoUseCase(queries, TimeProvider.System).ExecuteAsync(new MontarPedidoImpressoInput(empresa, pedido));
+
+        impresso!.QuantidadeItens.Should().Be(4, "2 do kibe + 2 do pastel; o frete não é volume");
+    }
+
+    [SkippableFact]
+    public async Task Comanda_e_volumes_de_pedido_comum_nao_mudam()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var (queries, empresa, pedido) = await PedidoParaImprimirAsync(comItemDeCanal: false);
+
+        var comanda = await new MontarComandaUseCase(queries, TimeProvider.System).ExecuteAsync(new MontarComandaInput(empresa, pedido));
+        var impresso = await new MontarPedidoImpressoUseCase(queries, TimeProvider.System).ExecuteAsync(new MontarPedidoImpressoInput(empresa, pedido));
+
+        comanda!.Grupos.SelectMany(g => g.Itens).Select(i => i.Nome).Should().Equal("Kibe");
+        impresso!.QuantidadeItens.Should().Be(2);
     }
 
     [SkippableFact]
