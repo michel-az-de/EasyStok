@@ -45,12 +45,19 @@ public class PedidosNaoFinalizadosPostgresTests(PostgreSqlDatabaseFixture fixtur
         var aguardaCredencial = await SemearAsync(empresaId, c => c.AguardarCredencial(Criada.AddMinutes(31)));
         var deHoje = await SemearAsync(empresaId, expiraEm: Corte.AddHours(2));
         var jaCancelado = await SemearAsync(empresaId, status: StatusPedidoMapper.Cancelado);
+        var pagoNoBalcao = await SemearAsync(empresaId);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            db.Set<PedidoPagamento>().Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = pagoNoBalcao, Metodo = "dinheiro", Valor = 10m, PagoEm = Criada });
+            await db.SaveChangesAsync();
+        }
 
         await using var leitura = fixture.CreateDbContext();
         var lista = await new CobrancaPedidoRepository(leitura).ListarPedidosNaoFinalizadosAsync(Corte, 500);
 
         var ids = lista.Where(p => p.EmpresaId == empresaId).Select(p => p.PedidoId).ToList();
         ids.Should().ContainSingle().Which.Should().Be(entra);
-        ids.Should().NotContain([paga, daConversa, aguardaCredencial, deHoje, jaCancelado]);
+        ids.Should().NotContain([paga, daConversa, aguardaCredencial, deHoje, jaCancelado, pagoNoBalcao]);
     }
 }
