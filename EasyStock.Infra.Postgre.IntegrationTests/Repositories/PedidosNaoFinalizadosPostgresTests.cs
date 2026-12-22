@@ -57,7 +57,7 @@ public class PedidosNaoFinalizadosPostgresTests(PostgreSqlDatabaseFixture fixtur
         var lista = await new CobrancaPedidoRepository(leitura).ListarPedidosNaoFinalizadosAsync(Corte, 500);
 
         var ids = lista.Where(p => p.EmpresaId == empresaId).Select(p => p.PedidoId).ToList();
-        ids.Should().ContainSingle().Which.Should().Be(entra);
-        ids.Should().NotContain([paga, daConversa, aguardaCredencial, deHoje, jaCancelado, pagoNoBalcao]);
+        ids.Should().BeEquivalentTo([entra, daConversa]);
+        ids.Should().NotContain([paga, aguardaCredencial, deHoje, jaCancelado, pagoNoBalcao]);
     }
 }

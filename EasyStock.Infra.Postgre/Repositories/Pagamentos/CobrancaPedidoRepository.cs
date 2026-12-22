@@ -62,11 +62,10 @@ public sealed class CobrancaPedidoRepository(EasyStockDbContext db) : ICobrancaP
         var cobrancas = db.CobrancasPedido.IgnoreQueryFilters().AsNoTracking();
         return await cobrancas
             .Where(c => c.Provedor == CobrancaPedido.ProvedorMercadoPago
-                        && c.ConversaId == null
                         && c.ExpiraEm < corteUtc
                         && db.Pedidos.IgnoreQueryFilters().Any(p => p.Id == c.PedidoId && p.Status == StatusPedidoMapper.AguardandoPagamento && !p.Pagamentos.Any())
                         && !cobrancas.Any(o => o.PedidoId == c.PedidoId
-                            && (o.Status == StatusCobrancaPedido.Paga || o.ConversaId != null || o.AguardandoCredencialDesde != null
+                            && (o.Status == StatusCobrancaPedido.Paga || o.AguardandoCredencialDesde != null
                                 || o.ExpiraEm >= corteUtc)))
             .Select(c => new { c.EmpresaId, c.PedidoId })
             .Distinct()
