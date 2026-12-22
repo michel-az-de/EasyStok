@@ -110,4 +110,10 @@ public static class LockKeys
     /// (#2016). "RecVelo" em hex ASCII.
     /// </summary>
     public const long RecalcularVelocidades = 0x5265_6356_656C_6F00L;
+
+    /// <summary>
+    /// Polling de eventos do iFood (IfoodEventosPollingService), a cada 30 s. Serializa entre réplicas do Worker: dois
+    /// pollings juntos gastariam o limite de ack e os strikes do app (#3859). "IfoodEvt" em hex ASCII.
+    /// </summary>
+    public const long IfoodEventos = 0x4966_6F6F_6445_7674L;
 }

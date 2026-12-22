@@ -46,6 +46,13 @@ public static class IntegrationCategories
     /// </summary>
     public const string IfoodEscrita = "ifood-escrita";
 
+    /// <summary>
+    /// Polling e ack de eventos do iFood (#3859): só timeout, SEM disjuntor e sem retry (o próximo ciclo é a nova
+    /// tentativa). O disjuntor é único por app: com ele, uma loja com falha persistente em leitura ou escrita pararia o
+    /// polling de todas, e sem polling a loja sai do ar no iFood (nota da #3954).
+    /// </summary>
+    public const string IfoodEventos = "ifood-eventos";
+
     public const string WhatsApp = "whatsapp";
 
     /// <summary>

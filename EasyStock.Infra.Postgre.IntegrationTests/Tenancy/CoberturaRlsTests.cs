@@ -115,4 +115,33 @@ public sealed class CoberturaRlsTests(PostgreSqlDatabaseFixture fixture)
         FilhasComPolicyPelaMae.Should().BeSubsetOf(cobertas,
             "filha sem EmpresaId herda a empresa do pedido e sem RLS forçada vaza a vaga de outra empresa");
     }
+
+    /// <summary>
+    /// Tabelas de plataforma, sem coluna de empresa e sem RLS por desenho: o merchant do evento não pertence a nenhuma
+    /// empresa, e a tabela não guarda corpo de pedido (F1.3, #3859). Tabela nova nessa situação entra aqui de propósito.
+    /// </summary>
+    private static readonly string[] PlataformaSemRls = ["ifood_eventos_sem_vinculo"];
+
+    [SkippableFact]
+    public async Task TabelaDePlataformaDeclaradaNaoTemEmpresaIdNemPolicy()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await using var db = fixture.CreateDbContext();
+
+        var comEmpresaOuPolicy = await db.Database.SqlQueryRaw<string>("""
+            SELECT DISTINCT c.relname AS "Value"
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = current_schema()
+              AND c.relkind = 'r'
+              AND c.relname = ANY(ARRAY['ifood_eventos_sem_vinculo'])
+              AND (c.relrowsecurity
+                   OR EXISTS (SELECT 1 FROM information_schema.columns col
+                              WHERE col.table_schema = n.nspname AND col.table_name = c.relname
+                                AND col.column_name IN ('EmpresaId', 'empresa_id', 'TenantId', 'LojaId')))
+            """).ToListAsync();
+
+        comEmpresaOuPolicy.Should().BeEmpty(
+            $"{string.Join(", ", PlataformaSemRls)} e de plataforma: com empresa_id viraria tabela de tenant e exigiria RLS");
+    }
 }

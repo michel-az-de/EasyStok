@@ -48,25 +48,52 @@ public sealed class IfoodApiClient(
         await GarantirSucessoAsync(resposta, metodo, caminho, ct);
     }
 
-    private async Task<HttpResponseMessage> EnviarAsync(HttpMethod metodo, string caminho, object? corpo, CancellationToken ct)
+    // Spike F0.1: a doc diverge entre /events/v1.0/events:polling (referência) e /order/v1.0/orders:polling; vale o primeiro.
+    internal const string CaminhoPolling = "events/v1.0/events:polling";
+    internal const string CaminhoAck = "events/v1.0/events/acknowledgment";
+    internal const int AckPorChamada = 2000;
+
+    public async Task<IReadOnlyList<IfoodEvento>> BuscarEventosAsync(IReadOnlyCollection<string> merchantIds, CancellationToken ct = default)
     {
-        var pipeline = pipelines.GetPipeline(metodo == HttpMethod.Get
+        using var resposta = await EnviarAsync(HttpMethod.Get, CaminhoPolling, null, ct,
+            IntegrationCategories.IfoodEventos, ("x-polling-merchants", string.Join(',', merchantIds)));
+        if (resposta.StatusCode == HttpStatusCode.NoContent) return [];
+        await GarantirSucessoAsync(resposta, HttpMethod.Get, CaminhoPolling, ct);
+        return await resposta.Content.ReadFromJsonAsync<List<IfoodEvento>>(IfoodJson.Opcoes, ct) ?? [];
+    }
+
+    public async Task ConfirmarEventosAsync(IReadOnlyCollection<string> eventoIds, CancellationToken ct = default)
+    {
+        foreach (var lote in eventoIds.Chunk(AckPorChamada))
+        {
+            using var resposta = await EnviarAsync(HttpMethod.Post, CaminhoAck, lote.Select(id => new { id }).ToList(), ct,
+                IntegrationCategories.IfoodEventos);
+            await GarantirSucessoAsync(resposta, HttpMethod.Post, CaminhoAck, ct);
+        }
+    }
+
+    private async Task<HttpResponseMessage> EnviarAsync(
+        HttpMethod metodo, string caminho, object? corpo, CancellationToken ct,
+        string? categoria = null, (string Nome, string Valor)? cabecalho = null)
+    {
+        var pipeline = pipelines.GetPipeline(categoria ?? (metodo == HttpMethod.Get
             ? IntegrationCategories.IfoodLeitura
-            : IntegrationCategories.IfoodEscrita);
+            : IntegrationCategories.IfoodEscrita));
 
         var token = await ObterTokenAsync(invalido: null, ct);
-        var resposta = await ExecutarAsync(pipeline, metodo, caminho, corpo, token, ct);
+        var resposta = await ExecutarAsync(pipeline, metodo, caminho, corpo, token, cabecalho, ct);
         if (resposta.StatusCode != HttpStatusCode.Unauthorized) return resposta;
 
         // Token recusado (expirou antes da hora ou foi revogado): um novo e uma única repetição.
         resposta.Dispose();
         token = await ObterTokenAsync(invalido: token, ct);
-        return await ExecutarAsync(pipeline, metodo, caminho, corpo, token, ct);
+        return await ExecutarAsync(pipeline, metodo, caminho, corpo, token, cabecalho, ct);
     }
 
     /// <summary>A requisição é montada a cada tentativa: um <see cref="HttpRequestMessage"/> não sai duas vezes.</summary>
     private async Task<HttpResponseMessage> ExecutarAsync(
-        ResiliencePipeline pipeline, HttpMethod metodo, string caminho, object? corpo, string token, CancellationToken ct)
+        ResiliencePipeline pipeline, HttpMethod metodo, string caminho, object? corpo, string token,
+        (string Nome, string Valor)? cabecalho, CancellationToken ct)
     {
         try
         {
@@ -74,6 +101,7 @@ public sealed class IfoodApiClient(
             {
                 using var requisicao = new HttpRequestMessage(metodo, caminho);
                 requisicao.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                if (cabecalho is { } h) requisicao.Headers.Add(h.Nome, h.Valor);
                 if (corpo is not null) requisicao.Content = JsonContent.Create(corpo, options: IfoodJson.Opcoes);
                 return await http.SendAsync(requisicao, pollyCt);
             }, ct);
