@@ -10,7 +10,16 @@ public sealed class IfoodOptions
 
     public string? ClientId { get; set; }
     public string? ClientSecret { get; set; }
-    public string BaseUrl { get; set; } = "https://merchant-api.ifood.com.br/";
+    public const string BaseUrlPadrao = "https://merchant-api.ifood.com.br/";
+
+    private string? _baseUrl;
+
+    /// <summary>Vazio (variável declarada sem valor) vale o padrão.</summary>
+    public string BaseUrl
+    {
+        get => string.IsNullOrWhiteSpace(_baseUrl) ? BaseUrlPadrao : _baseUrl.Trim();
+        set => _baseUrl = value;
+    }
 
     public bool Configurado => !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
 }

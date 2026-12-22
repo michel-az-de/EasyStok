@@ -6,7 +6,9 @@ using EasyStock.Infra.Integrations.Marketplace.Ifood;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NSubstitute;
 
 namespace EasyStock.Infra.Integrations.UnitTests.Marketplace.Ifood;
 
@@ -20,25 +22,27 @@ public class IfoodApiClientTests
     private sealed class Cenario
     {
         public HandlerRoteirizado Handler { get; }
-        public CacheEmMemoria Cache { get; } = new();
+        public RelogioControlavel Relogio { get; } = new();
+        public ICacheService CacheDistribuido { get; } = Substitute.For<ICacheService>();
         public ServiceProvider Provider { get; }
         public IIfoodApi Api => Provider.GetRequiredService<IIfoodApi>();
+        public ProvedorDeLogDeTeste Logs { get; } = new();
 
-        public Cenario(Func<HttpRequestMessage, HttpResponseMessage> roteiro, bool comSegredo = true)
+        public Cenario(Func<HttpRequestMessage, HttpResponseMessage> roteiro, string? baseUrl = "https://ifood.teste/")
         {
             Handler = new HandlerRoteirizado(roteiro);
-            var config = new ConfigurationBuilder().AddInMemoryCollection(comSegredo
-                ? new Dictionary<string, string?> { ["Ifood:ClientId"] = ClientId, ["Ifood:ClientSecret"] = ClientSecret, ["Ifood:BaseUrl"] = "https://ifood.teste/" }
-                : []).Build();
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Ifood:ClientId"] = ClientId, ["Ifood:ClientSecret"] = ClientSecret, ["Ifood:BaseUrl"] = baseUrl,
+            }).Build();
             var services = new ServiceCollection();
             services.AddLogging(b => b.AddProvider(Logs));
-            services.AddSingleton<ICacheService>(Cache);
+            services.AddSingleton<TimeProvider>(Relogio);
+            services.AddSingleton(CacheDistribuido);
             services.AddIfoodClient(config);
             services.AddHttpClient<IfoodApiClient>().ConfigurePrimaryHttpMessageHandler(() => Handler);
             Provider = services.BuildServiceProvider();
         }
-
-        public ProvedorDeLogDeTeste Logs { get; } = new();
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, string corpo) =>
@@ -61,7 +65,7 @@ public class IfoodApiClientTests
         await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
         c.Handler.Pedidos.Count(EhToken).Should().Be(1);
 
-        c.Cache.Avancar(TimeSpan.FromHours(2));
+        c.Relogio.Avancar(TimeSpan.FromHours(2));
         await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
         c.Handler.Pedidos.Count(EhToken).Should().Be(2, "passou o prazo do token e o cache o descartou");
     }
@@ -159,17 +163,137 @@ public class IfoodApiClientTests
     }
 
     [Fact]
-    public void Segredo_ausente_desliga_com_aviso_sem_derrubar_o_host()
+    public async Task Segredo_ausente_desliga_com_aviso_na_partida_sem_derrubar_o_host()
     {
-        var c = new Cenario(_ => throw new InvalidOperationException("não deve chamar"), comSegredo: false);
+        var logs = new ProvedorDeLogDeTeste();
+        using var host = new HostBuilder()
+            .ConfigureLogging(b => b.AddProvider(logs))
+            .ConfigureServices(s => s.AddIfoodClient(new ConfigurationBuilder().Build()))
+            .Build();
 
-        c.Api.Habilitado.Should().BeFalse();
-        c.Logs.Avisos.Should().ContainSingle().Which.Should().Contain("Ifood:ClientId").And.NotContain(ClientSecret);
+        await host.StartAsync();
+
+        // O aviso sai sem ninguém resolver IIfoodApi.
+        logs.Avisos.Should().ContainSingle().Which.Should().Contain("Ifood:ClientId");
+        host.Services.GetRequiredService<IIfoodApi>().Habilitado.Should().BeFalse();
+        await host.StopAsync();
+    }
+
+    [Fact]
+    public async Task BaseUrl_vazia_cai_no_padrao()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.OK, """{"id":"m1","state":"OK"}"""), baseUrl: "");
+
+        await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
+
+        c.Handler.Pedidos.Should().OnlyContain(r => r.RequestUri!.Host == "merchant-api.ifood.com.br");
+    }
+
+    [Fact]
+    public async Task Token_fica_na_memoria_do_processo_e_nao_vai_para_o_cache_distribuido()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.OK, """{"id":"m1","state":"OK"}"""));
+
+        await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
+
+        await c.CacheDistribuido.DidNotReceiveWithAnyArgs().SetAsync<string>(default!, default!, default);
+        c.Handler.Pedidos.Count(EhToken).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Chamadas_simultaneas_com_cache_vazio_pedem_um_token_so()
+    {
+        var portao = new TaskCompletionSource();
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.OK, """{"id":"m1","state":"OK"}"""));
+        c.Handler.PortaoDoToken = portao.Task;
+
+        var a = c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
+        var b = c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m2");
+        await Task.Delay(300); // as duas passam pela primeira checagem e a segunda espera a trava
+        portao.SetResult();
+        await Task.WhenAll(a, b);
+
+        c.Handler.Pedidos.Count(EhToken).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(50, 1)]
+    [InlineData(56, 2)]
+    public async Task Token_de_1h_renova_com_a_margem_de_5_min(int minutos, int pedidosDeToken)
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk", expira: 3600) : Json(HttpStatusCode.OK, """{"id":"m1","state":"OK"}"""));
+        await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
+
+        c.Relogio.Avancar(TimeSpan.FromMinutes(minutos));
+        await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
+
+        c.Handler.Pedidos.Count(EhToken).Should().Be(pedidosDeToken);
+    }
+
+    [Fact]
+    public async Task Resposta_401_numa_escrita_renova_e_repete_uma_vez_com_o_corpo_integro()
+    {
+        var tokens = new Queue<string>(["velho", "novo"]);
+        var c = new Cenario(r =>
+        {
+            if (EhToken(r)) return Token(tokens.Dequeue());
+            return r.Headers.Authorization!.Parameter == "velho"
+                ? Json(HttpStatusCode.Unauthorized, "{}")
+                : new HttpResponseMessage(HttpStatusCode.Accepted);
+        });
+
+        await c.Api.EscreverAsync(HttpMethod.Post, "order/v1.0/orders/p1/cancel", new { reason = "motivo", codigo = 501 });
+
+        var escritas = c.Handler.Pedidos.Zip(c.Handler.Corpos).Where(p => !EhToken(p.First)).ToList();
+        escritas.Should().HaveCount(2);
+        escritas.Select(p => p.Second).Distinct().Should().ContainSingle().Which.Should().Contain("motivo").And.Contain("501");
+        c.Handler.Pedidos.Count(EhToken).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Resposta_429_respeita_o_Retry_After()
+    {
+        var limitou = true;
+        var c = new Cenario(r =>
+        {
+            if (EhToken(r)) return Token("tk");
+            if (!limitou) return Json(HttpStatusCode.OK, """{"id":"m1","state":"OK"}""");
+            limitou = false;
+            var resposta = Json((HttpStatusCode)429, "{}");
+            resposta.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(2));
+            return resposta;
+        });
+
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
+        await c.Api.LerAsync<Loja>("order/v1.0/orders/p1");
+
+        relogio.Elapsed.Should().BeGreaterThan(TimeSpan.FromMilliseconds(1800), "o backoff padrão esperaria cerca de 200 ms");
+    }
+
+    [Theory]
+    [InlineData("\"1\"")]
+    [InlineData("1")]
+    [InlineData("\"OK,CLOSED\"")]
+    [InlineData("\"\"")]
+    public async Task Enum_numerico_ou_em_lista_vira_Desconhecido(string valor)
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.OK, $$"""{"id":"m1","state":{{valor}}}"""));
+
+        (await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1"))!.State.Should().Be(EstadoLoja.Desconhecido);
+    }
+
+    [Fact]
+    public async Task Enum_conhecido_e_lido_sem_diferenciar_caixa()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.OK, """{"id":"m1","state":"closed"}"""));
+
+        (await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1"))!.State.Should().Be(EstadoLoja.CLOSED);
     }
 
     [Fact]
     public async Task Segredo_e_token_ficam_fora_da_excecao_e_do_log()
     {
+        const string tokenEmitido = "token-emitido-abc123";
         var c = new Cenario(r => EhToken(r)
             ? Json(HttpStatusCode.Unauthorized, $$"""{"code":"Unauthorized","message":"clientSecret {{ClientSecret}} invalido"}""")
             : Json(HttpStatusCode.OK, "{}"));
@@ -178,7 +302,21 @@ public class IfoodApiClientTests
 
         var ex = (await act.Should().ThrowAsync<IfoodApiException>()).Which;
         ex.ToString().Should().NotContain(ClientSecret).And.NotContain(ClientId);
-        c.Logs.Todos.Should().OnlyContain(m => !m.Contains(ClientSecret) && !m.Contains("tk"));
+        c.Logs.Todos.Should().NotBeEmpty().And.OnlyContain(m => !m.Contains(ClientSecret) && !m.Contains(ClientId) && !m.Contains(tokenEmitido));
+    }
+
+    [Fact]
+    public async Task Caminho_feliz_nao_deixa_token_nem_segredo_no_log_nem_na_excecao()
+    {
+        const string tokenEmitido = "token-emitido-abc123";
+        var c = new Cenario(r => EhToken(r) ? Token(tokenEmitido) : Json(HttpStatusCode.NotFound, $$"""{"code":"NF","message":"{{tokenEmitido}} {{ClientSecret}}"}"""));
+
+        var act = () => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
+
+        var ex = (await act.Should().ThrowAsync<IfoodApiException>()).Which;
+        ex.ToString().Should().NotContain(tokenEmitido).And.NotContain(ClientSecret);
+        c.Logs.Todos.Should().OnlyContain(m => !m.Contains(tokenEmitido) && !m.Contains(ClientSecret));
+        c.Handler.Pedidos.Should().Contain(r => r.Headers.Authorization != null, "o token foi de fato usado na chamada");
     }
 
     // ─── apoios ──────────────────────────────────────────────────────────────
@@ -186,34 +324,25 @@ public class IfoodApiClientTests
     private sealed class HandlerRoteirizado(Func<HttpRequestMessage, HttpResponseMessage> roteiro) : HttpMessageHandler
     {
         public List<HttpRequestMessage> Pedidos { get; } = [];
+        public List<string?> Corpos { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        /// <summary>Quando definido, a resposta do token só sai depois dele (para sobrepor chamadas).</summary>
+        public Task? PortaoDoToken { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            Pedidos.Add(request);
-            return Task.FromResult(roteiro(request));
+            var corpo = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
+            lock (Pedidos) { Pedidos.Add(request); Corpos.Add(corpo); }
+            if (PortaoDoToken is not null && request.RequestUri!.AbsolutePath.EndsWith("/oauth/token")) await PortaoDoToken;
+            return roteiro(request);
         }
     }
 
-    private sealed class CacheEmMemoria : ICacheService
+    private sealed class RelogioControlavel : TimeProvider
     {
-        private readonly Dictionary<string, (object Valor, DateTimeOffset Expira)> _itens = [];
         private DateTimeOffset _agora = DateTimeOffset.UnixEpoch;
-
         public void Avancar(TimeSpan t) => _agora += t;
-
-        public Task SetAsync<T>(string key, T value, TimeSpan? ttl = null)
-        {
-            _itens[key] = (value!, _agora + (ttl ?? TimeSpan.FromDays(1)));
-            return Task.CompletedTask;
-        }
-
-        public Task<T?> GetAsync<T>(string key) =>
-            Task.FromResult(_itens.TryGetValue(key, out var i) && i.Expira > _agora ? (T?)i.Valor : default);
-
-        public Task RemoveAsync(string key) { _itens.Remove(key); return Task.CompletedTask; }
-        public Task RemoveAsync(IEnumerable<string> keys) { foreach (var k in keys) _itens.Remove(k); return Task.CompletedTask; }
-        public Task<bool> ExistsAsync(string key) => Task.FromResult(_itens.ContainsKey(key));
-        public Task<long> IncrementAsync(string key, TimeSpan janela) => Task.FromResult(1L);
+        public override DateTimeOffset GetUtcNow() => _agora;
     }
 
     internal sealed class ProvedorDeLogDeTeste : ILoggerProvider

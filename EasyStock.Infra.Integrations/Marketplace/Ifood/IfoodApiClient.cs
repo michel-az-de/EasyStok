@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using EasyStock.Application.Ports.Output;
 using EasyStock.Infra.Integrations.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -13,14 +12,14 @@ using Polly.Registry;
 namespace EasyStock.Infra.Integrations.Marketplace.Ifood;
 
 /// <summary>
-/// Cliente tipado do iFood (F1.2, #3858). O token (client_credentials, 6 h) fica em <see cref="ICacheService"/>,
-/// compartilhado por API e Worker; 401 descarta o token, pede outro e repete uma vez. Leitura passa pelo pipeline
+/// Cliente tipado do iFood (F1.2, #3858). O token (client_credentials, 6 h) fica na memória do processo
+/// (<see cref="IfoodTokenArmazem"/>, ADR-0075 D2): cada host pede o seu. 401 descarta o token, pede outro e repete uma vez. Leitura passa pelo pipeline
 /// <see cref="IntegrationCategories.IfoodLeitura"/> (retry), escrita pelo <see cref="IntegrationCategories.IfoodEscrita"/>
 /// (sem retry). 4xx não repete, salvo 429. Segredo e token nunca entram em log nem em exceção.
 /// </summary>
 public sealed class IfoodApiClient(
     HttpClient http,
-    ICacheService cache,
+    IfoodTokenArmazem armazem,
     IOptions<IfoodOptions> options,
     ResiliencePipelineProvider<string> pipelines,
     ILogger<IfoodApiClient> logger) : IIfoodApi
@@ -28,12 +27,10 @@ public sealed class IfoodApiClient(
     // Spike N02/N03/N17: a F0.1 confirma caminho do polling, verbo de readyToPickup/dispatch e tamanho do token na loja de
     // teste. Só o token (02 §2.2, U/authentication/centralized) está fixado aqui; os demais caminhos e verbos são do chamador.
     internal const string CaminhoToken = "authentication/v1.0/oauth/token";
-    internal const string ChaveToken = "ifood:token";
 
     // Margem para o token não vencer no meio de uma chamada; 6 h de validade (02 §2.2).
     private static readonly TimeSpan MargemDoToken = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan TtlMinimo = TimeSpan.FromMinutes(1);
-    private static readonly SemaphoreSlim Trava = new(1, 1);
 
     public bool Habilitado => options.Value.Configurado;
 
@@ -90,13 +87,13 @@ public sealed class IfoodApiClient(
 
     private async Task<string> ObterTokenAsync(string? invalido, CancellationToken ct)
     {
-        if (await cache.GetAsync<string>(ChaveToken) is { Length: > 0 } atual && atual != invalido) return atual;
+        if (armazem.Atual is { } atual && atual != invalido) return atual;
 
-        await Trava.WaitAsync(ct);
+        await armazem.Trava.WaitAsync(ct);
         try
         {
             // Quem esperou a trava pode ter encontrado o token já renovado por outra chamada.
-            if (await cache.GetAsync<string>(ChaveToken) is { Length: > 0 } renovado && renovado != invalido) return renovado;
+            if (armazem.Atual is { } renovado && renovado != invalido) return renovado;
 
             var o = options.Value;
             using var requisicao = new HttpRequestMessage(HttpMethod.Post, CaminhoToken)
@@ -120,12 +117,12 @@ public sealed class IfoodApiClient(
                 throw new IfoodApiException(resposta.StatusCode, "POST " + CaminhoToken, "SEM_TOKEN");
 
             var ttl = TimeSpan.FromSeconds(corpo.ExpiresIn) - MargemDoToken;
-            await cache.SetAsync(ChaveToken, corpo.AccessToken, ttl > TtlMinimo ? ttl : TtlMinimo);
+            armazem.Guardar(corpo.AccessToken, ttl > TtlMinimo ? ttl : TtlMinimo);
             return corpo.AccessToken;
         }
         finally
         {
-            Trava.Release();
+            armazem.Trava.Release();
         }
     }
 

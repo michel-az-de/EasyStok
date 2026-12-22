@@ -29,17 +29,13 @@ internal static class IfoodJson
         {
             public override T Read(ref Utf8JsonReader reader, Type tipo, JsonSerializerOptions opcoes)
             {
-                switch (reader.TokenType)
-                {
-                    case JsonTokenType.String when Enum.TryParse<T>(reader.GetString(), ignoreCase: true, out var nome):
-                        return nome;
-                    case JsonTokenType.Number when reader.TryGetInt64(out var numero)
-                                                   && Enum.IsDefined(typeof(T), Enum.ToObject(typeof(T), numero)):
-                        return (T)Enum.ToObject(typeof(T), numero);
-                    default:
-                        reader.Skip();
-                        return default;
-                }
+                // Só o nome do membro vale: número, string numérica ("1") e lista ("A,B") viram Desconhecido.
+                if (reader.TokenType == JsonTokenType.String
+                    && reader.GetString() is { Length: > 0 } texto && char.IsLetter(texto[0])
+                    && Enum.TryParse<T>(texto, ignoreCase: true, out var nome) && Enum.IsDefined(nome))
+                    return nome;
+                reader.Skip();
+                return default;
             }
 
             public override void Write(Utf8JsonWriter writer, T valor, JsonSerializerOptions opcoes) =>

@@ -1,6 +1,7 @@
 using EasyStock.Infra.Integrations.Marketplace.Ifood;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace EasyStock.Infra.Integrations.DependencyInjection;
 
@@ -8,7 +9,7 @@ public static class IfoodServiceCollectionExtensions
 {
     /// <summary>
     /// Registra <see cref="IIfoodApi"/> (F1.2, #3858). Sem <c>Ifood:ClientId</c> e <c>Ifood:ClientSecret</c> entra o
-    /// <see cref="IfoodDesligado"/>, que avisa e não derruba o host. Exige um <c>ICacheService</c> no host (API e Worker).
+    /// <see cref="IfoodDesligado"/>, que avisa e não derruba o host. O token fica na memória de cada host (ADR-0075 D2).
     /// </summary>
     public static IServiceCollection AddIfoodClient(this IServiceCollection services, IConfiguration configuration)
     {
@@ -18,11 +19,14 @@ public static class IfoodServiceCollectionExtensions
         if (!opcoes.Configurado)
         {
             services.AddSingleton<IIfoodApi, IfoodDesligado>();
+            services.AddHostedService<IfoodAvisoDesligado>();
             return services;
         }
 
         services.Configure<IfoodOptions>(secao);
         services.AddEasyStockIntegrationResilience();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IfoodTokenArmazem>();
         services.AddHttpClient<IfoodApiClient>(client =>
         {
             client.BaseAddress = new Uri(opcoes.BaseUrl.TrimEnd('/') + "/");
