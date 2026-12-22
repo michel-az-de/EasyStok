@@ -184,6 +184,7 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
             b.Property(x => x.SkuSnapshot).HasMaxLength(100);
             b.Property(x => x.LinhaSnapshot).HasMaxLength(30);
             b.Property(x => x.ConservacaoSnapshot).HasMaxLength(20); // S53
+            b.Property(x => x.EhDeCanal).HasDefaultValue(false); // F1.4 (#3860): item existente lê false
 
             b.HasOne(x => x.Produto)
                 .WithMany()

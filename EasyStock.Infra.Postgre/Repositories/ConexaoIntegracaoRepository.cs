@@ -19,6 +19,8 @@ public sealed class ConexaoIntegracaoRepository(EasyStockDbContext db) : IConexa
         await db.ConexoesIntegracao.AddAsync(conexao, ct);
 
     public Task<bool> ExistePedidoAbertoDoCanalAsync(Guid empresaId, string canal, CancellationToken ct = default) =>
+        // Só o pedido que o canal mandou (tem pedido_canal): o marcado à mão com o mesmo canal não bloqueia a troca de loja (#3860).
         db.Pedidos.AsNoTracking()
-            .AnyAsync(p => p.EmpresaId == empresaId && p.Canal == canal && StatusAbertos.Contains(p.Status), ct);
+            .AnyAsync(p => p.EmpresaId == empresaId && p.Canal == canal && StatusAbertos.Contains(p.Status)
+                && db.PedidosCanal.Any(c => c.PedidoId == p.Id && c.Canal == canal), ct);
 }

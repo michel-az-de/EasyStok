@@ -317,6 +317,9 @@ namespace EasyStock.Infra.Postgre.Data
         // Modulo Integration (F3+) — credenciais cifradas (AES-256-GCM) por tenant
         public DbSet<CredencialIntegracao> CredenciaisIntegracao { get; set; } = null!;
         public DbSet<ConexaoIntegracao> ConexoesIntegracao { get; set; } = null!;
+        public DbSet<PedidoCanal> PedidosCanal { get; set; } = null!;
+        public DbSet<PedidoItemComplemento> PedidoItemComplementos { get; set; } = null!;
+        public DbSet<PedidoCanalAcao> PedidoCanalAcoes { get; set; } = null!;
 
         // Modulo Integration (F4+) — outbox transacional de eventos externos
         public DbSet<OutboxEventoIntegracao> OutboxEventosIntegracao { get; set; } = null!;

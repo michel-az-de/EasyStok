@@ -11,4 +11,7 @@ public enum ModalidadeDoPedido
 
     /// <summary>Retirada pela cliente na loja.</summary>
     Retirada = 1,
+
+    /// <summary>F1.4 (#3860): a cliente consome na loja (pedido de salão que vem do canal).</summary>
+    ConsumoNoLocal = 2,
 }

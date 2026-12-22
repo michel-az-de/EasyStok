@@ -78,6 +78,42 @@ public class MontarCanhotoUseCaseTests
     }
 
     [Fact]
+    public async Task Item_de_canal_sem_produto_sai_no_canhoto()
+    {
+        var c = new Cenario();
+        c.Item("Kibe", 1, "paraServir");
+        c.Pedido.Itens.Add(new PedidoItem
+        {
+            Id = Guid.NewGuid(), PedidoId = c.Pedido.Id, Nome = "Pastel do iFood", Quantidade = 2, PrecoUnitario = 10m,
+            EhDeCanal = true, CriadoEm = new DateTime(2026, 9, 30, 11, 0, 30, DateTimeKind.Utc),
+        });
+        c.Item("Entrega — Centro", 1, linha: null);
+
+        var canhoto = await c.UseCase().ExecuteAsync(new MontarCanhotoInput(c.EmpresaId, c.Pedido.Id));
+
+        canhoto!.Grupos.SelectMany(g => g.Itens).Select(i => i.Nome).Should().Equal("Kibe", "Pastel do iFood");
+        canhoto.Grupos.Single(g => g.Linha == "outros").Itens.Should().Equal(new CanhotoItemDto("Pastel do iFood", null, 2, null, null));
+    }
+
+    [Fact]
+    public async Task Canhoto_de_pedido_comum_nao_muda()
+    {
+        var c = new Cenario();
+        var lasanha = c.ItemCardapio("Lasanha");
+        c.Item("Lasanha", 1, "prepararEmCasa", lasanha.Id, porcao: "800g");
+        c.Item("Kibe", 3, "paraServir");
+        c.Item("Taxa extra", 1, linha: null);
+        c.Item("Entrega — Centro", 1, linha: null);
+
+        var canhoto = await c.UseCase().ExecuteAsync(new MontarCanhotoInput(c.EmpresaId, c.Pedido.Id));
+
+        canhoto!.Grupos.Select(g => g.Linha).Should().Equal("paraServir", "prepararEmCasa");
+        canhoto.Grupos.SelectMany(g => g.Itens).Should().Equal(
+            new CanhotoItemDto("Kibe", null, 3, null, null),
+            new CanhotoItemDto("Lasanha", "800g", 1, null, null));
+    }
+
+    [Fact]
     public async Task AgrupaPorLinhaComObservacao()
     {
         var c = new Cenario();
