@@ -185,8 +185,7 @@ public sealed class BatchLinker(
         // #3925: baixa que falhou deixou o marcador no lote; o reenvio a refaz (a trava e a idempotência ficam na baixa).
         if (saidas.Count == 0)
         {
-            if (lote.Observacoes?.Contains(AvisoDeBaixaPendente, StringComparison.Ordinal) == true)
-                await BaixarInsumosDoLoteAsync(lote);
+            if (PossuiMarcador(lote.Observacoes)) await BaixarInsumosDoLoteAsync(lote);
             return;
         }
         if (saidas.Any(s => s.EstornadaEm is null))
@@ -311,8 +310,9 @@ public sealed class BatchLinker(
 
     private static string? TirarMarcador(string? observacoes)
     {
-        var restante = observacoes?.Replace(AvisoDeBaixaPendente, "", StringComparison.Ordinal).Trim();
-        return string.IsNullOrEmpty(restante) ? null : restante;
+        if (observacoes is null) return null;
+        var restante = string.Join(" ", observacoes.Split(AvisoDeBaixaPendente).Select(p => p.Trim()).Where(p => p.Length > 0));
+        return restante.Length == 0 ? null : restante;
     }
 
     private static string Juntar(string? atual, string novo) =>

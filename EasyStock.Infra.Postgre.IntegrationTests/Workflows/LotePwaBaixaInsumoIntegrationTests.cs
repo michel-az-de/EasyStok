@@ -239,7 +239,7 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
     {
         private int _jaEsperou;
 
-        /// <summary>Falso se o outro envio não chegou até a barreira em 10 s: o teste não pode passar sem o encontro.</summary>
+        /// <summary>Verdadeiro se o outro envio não chegou até a barreira em 10 s: o teste não pode passar sem o encontro.</summary>
         public bool BarreiraEstourou { get; private set; }
 
         public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
