@@ -10,6 +10,7 @@ const CONFLITOS = {
 }
 export const mensagemDoConflitoIfood = (codigo) => CONFLITOS[codigo] ?? null
 
+const SEM_PEDIDOS = { tom: 'neutro', texto: 'Os pedidos do iFood ainda não entram por aqui.' }
 const DESCONECTADO = { pilula: { tom: 'neutro', texto: 'Desconectado' }, avisos: [], podeConectar: true, podeDesconectar: false }
 
 export function situacaoDoIfood(conexao) {
@@ -17,16 +18,16 @@ export function situacaoDoIfood(conexao) {
   if (conexao.modo === 'somenteConsulta') {
     return {
       pilula: { tom: 'aviso', texto: 'Só consulta' },
-      avisos: [{ tom: 'aviso', texto: 'Há pedido aberto do iFood. Ao terminar o último, desconecte de novo para liberar a loja.' }],
+      avisos: [{ tom: 'aviso', texto: 'Há pedido aberto do iFood. Ao terminar o último, desconecte de novo para liberar a loja.' }, SEM_PEDIDOS],
       podeConectar: false, podeDesconectar: true,
     }
   }
-  const base = { avisos: [], podeConectar: false, podeDesconectar: true }
+  const base = { avisos: [SEM_PEDIDOS], podeConectar: false, podeDesconectar: true }
   switch (conexao.saude) {
     case 'saudavel': return { ...base, pilula: { tom: 'ok', texto: 'Conectado' } }
     case 'falhando': {
       const n = conexao.falhasSeguidas ?? 0
-      return { ...base, pilula: { tom: 'perigo', texto: 'Com falha' }, avisos: [{ tom: 'perigo', texto: `O último teste falhou (${n} ${n === 1 ? 'falha seguida' : 'falhas seguidas'}).` }] }
+      return { ...base, pilula: { tom: 'perigo', texto: 'Com falha' }, avisos: [{ tom: 'perigo', texto: `O último teste falhou (${n} ${n === 1 ? 'falha seguida' : 'falhas seguidas'}).` }, SEM_PEDIDOS] }
     }
     case 'vencida': return { ...base, pilula: { tom: 'perigo', texto: 'Autorização vencida' } }
     default: return { ...base, pilula: { tom: 'aviso', texto: 'Conectado, sem teste' } }

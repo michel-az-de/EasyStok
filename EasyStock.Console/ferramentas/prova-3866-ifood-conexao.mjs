@@ -21,7 +21,7 @@ registerHooks({
 })
 
 const { situacaoDoIfood, identificadorDoIfoodValido, mensagemDoConflitoIfood } = await import('../src/dominio/conexaoIfood.js')
-const api = await import('../src/infra/api/conexaoIfoodApi.js')
+const { criarControleIfood } = await import('../src/aplicacao/controleIfood.js')
 
 let passou = 0
 const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + descricao) }
@@ -86,8 +86,78 @@ confere('conflitos da API viram frase sem dizer de quem é o merchant', () => {
   assert.equal(mensagemDoConflitoIfood('OUTRO'), null)
 })
 
-confere('a API do cartão expõe obter, conectar e desconectar', () => {
-  for (const nome of ['obterConexaoIfood', 'conectarIfood', 'desconectarIfood']) assert.equal(typeof api[nome], 'function', nome)
+confere('conectado avisa que os pedidos do iFood ainda não entram por aqui', () => {
+  for (const saude of ['saudavel', 'semTeste', 'falhando', 'vencida']) {
+    assert.ok(situacaoDoIfood(conexao({ saude })).avisos.some((a) => /ainda não entram por aqui/.test(a.texto)), saude)
+  }
+  assert.ok(!situacaoDoIfood(null).avisos.some((a) => /pedidos/.test(a.texto)))
 })
+
+class Erro extends Error { constructor(codigo, status = 409) { super('msg ' + codigo); this.codigo = codigo; this.status = status } }
+const montar = (api) => {
+  const chamadas = []
+  const controle = criarControleIfood({
+    obter: async () => { chamadas.push('GET'); return api.obter() },
+    conectar: async (id) => { chamadas.push('PUT'); return api.conectar(id) },
+    desconectar: async () => { chamadas.push('DELETE'); return api.desconectar() },
+  }, () => {})
+  return { controle, chamadas }
+}
+
+await (async () => {
+  let r = montar({ obter: async () => { throw new Erro('X', 403) } })
+  await r.controle.carregar()
+  const e = r.controle.estado()
+  assert.equal(e.conexao, null)
+  assert.equal(e.falhouLeitura, true)
+  assert.ok(e.erro)
+  passou += 1; console.log('ok  GET com erro não vira Desconectado: falhouLeitura e erro, sem conexão')
+
+  r = montar({ obter: async () => conexao(), desconectar: async () => conexao({ modo: 'desconectado' }) })
+  await r.controle.carregar()
+  assert.equal(r.controle.estado().falhouLeitura, false)
+  let solta; const preso = new Promise((res) => { solta = res })
+  r = montar({ obter: async () => null, conectar: async () => { await preso; return conexao() } })
+  await r.controle.carregar()
+  const primeira = r.controle.conectar(ID)
+  assert.equal(r.controle.estado().ocupado, true)
+  assert.equal(await r.controle.conectar(ID), false, 'segunda chamada com ocupado é recusada')
+  solta(); assert.equal(await primeira, true)
+  assert.deepEqual(r.chamadas, ['GET', 'PUT'], 'um só PUT')
+  assert.equal(r.controle.estado().ocupado, false)
+  assert.equal(r.controle.estado().conexao.modo, 'producao')
+  passou += 1; console.log('ok  ocupado bloqueia a segunda chamada e solta no fim')
+
+  let n = 0
+  r = montar({ obter: async () => (n++ ? conexao({ identificadorExterno: 'outro' }) : null), conectar: async () => { throw new Erro('CONEXAO_INDISPONIVEL') } })
+  await r.controle.carregar()
+  assert.equal(await r.controle.conectar(ID), false)
+  assert.match(r.controle.estado().erro, /não foi possível vincular/i)
+  assert.ok(!r.controle.estado().erro.includes('CONEXAO'))
+  passou += 1; console.log('ok  409 vira frase')
+
+  n = 0
+  r = montar({ obter: async () => (n++ ? conexao({ saude: 'falhando' }) : null), conectar: async () => { throw new Erro('CONEXAO_ALTERADA') } })
+  await r.controle.carregar()
+  await r.controle.conectar(ID)
+  assert.deepEqual(r.chamadas, ['GET', 'PUT', 'GET'], 'relê depois de CONEXAO_ALTERADA')
+  assert.equal(r.controle.estado().conexao.saude, 'falhando')
+  assert.match(r.controle.estado().erro, /recarregue/i, 'a frase fica depois de reler')
+  passou += 1; console.log('ok  CONEXAO_ALTERADA relê o estado e mantém a frase')
+
+  n = 0
+  r = montar({ obter: async () => (n++ ? conexao({ modo: 'desconectado' }) : conexao()), desconectar: async () => { throw new Erro('CONEXAO_NAO_ENCONTRADA', 404) } })
+  await r.controle.carregar()
+  await r.controle.desconectar()
+  assert.deepEqual(r.chamadas, ['GET', 'DELETE', 'GET'])
+  assert.equal(r.controle.estado().conexao.modo, 'desconectado')
+  passou += 1; console.log('ok  DELETE 404 relê o estado')
+
+  r = montar({ obter: async () => conexao(), conectar: async () => { throw new Erro('QUALQUER', 500) } })
+  await r.controle.carregar()
+  await r.controle.conectar(ID)
+  assert.equal(r.controle.estado().conexao.modo, 'producao', 'erro comum não apaga a conexão mostrada')
+  assert.equal(r.controle.estado().ocupado, false)
+})()
 
 console.log(`\n${passou} verificações ok`)
