@@ -84,6 +84,12 @@ public sealed class RelatorioMensalJob(
         }
     }
 
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private static string Moeda(decimal valor) => "R$ " + valor.ToString("N2", PtBr);
+
+    private static string Numero(decimal valor) => valor.ToString("0.###", PtBr);
+
     private static string GerarHtmlRelatorio(
         Empresa empresa,
         DashboardResumo dashboard,
@@ -115,18 +121,18 @@ public sealed class RelatorioMensalJob(
 
     <h2>Resumo Geral</h2>
     <div class='metric'><strong>Total de SKUs:</strong> {dashboard.TotalSkus}</div>
-    <div class='metric'><strong>Quantidade em Estoque:</strong> {dashboard.QuantidadeTotalEmEstoque.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}</div>
-    <div class='metric'><strong>Valor Total do Estoque:</strong> R$ {dashboard.ValorTotalEstoque:F2}</div>
-    <div class='metric'><strong>Média Vendas Diárias:</strong> {dashboard.MediaVendasDiaria} unidades</div>
-    <div class='metric'><strong>Receita Estimada (30 dias):</strong> R$ {dashboard.ReceitaEstimadaPeriodo:F2}</div>
+    <div class='metric'><strong>Quantidade em Estoque:</strong> {Numero(dashboard.QuantidadeTotalEmEstoque)}</div>
+    <div class='metric'><strong>Valor Total do Estoque:</strong> {Moeda(dashboard.ValorTotalEstoque)}</div>
+    <div class='metric'><strong>Média Vendas Diárias:</strong> {Numero(dashboard.MediaVendasDiaria)} unidades</div>
+    <div class='metric'><strong>Receita Estimada (30 dias):</strong> {Moeda(dashboard.ReceitaEstimadaPeriodo)}</div>
     <div class='metric'><strong>Alertas Ativos:</strong> {dashboard.AlertasEstoqueBaixo + dashboard.AlertasVencimento + dashboard.AlertasItensParados}</div>
 
     <h2>Receita do Mês</h2>
     {(receita != null ? $@"
-    <div class='metric'><strong>Receita Bruta:</strong> R$ {receita.ReceitaBruta:F2}</div>
+    <div class='metric'><strong>Receita Bruta:</strong> {Moeda(receita.ReceitaBruta)}</div>
     <div class='metric'><strong>Total de Vendas:</strong> {receita.TotalVendas}</div>
-    <div class='metric'><strong>Total de Itens Vendidos:</strong> {receita.TotalItensVendidos:0.###}</div>
-    <div class='metric'><strong>Ticket Médio:</strong> R$ {receita.TicketMedio:F2}</div>
+    <div class='metric'><strong>Total de Itens Vendidos:</strong> {Numero(receita.TotalItensVendidos)}</div>
+    <div class='metric'><strong>Ticket Médio:</strong> {Moeda(receita.TicketMedio)}</div>
     " : "<p>Sem dados de receita para o período.</p>")}
 
     <h2>Top 5 Produtos por Margem</h2>
@@ -144,10 +150,10 @@ public sealed class RelatorioMensalJob(
             {string.Join("", margem.Take(5).Select(p => $@"
             <tr>
                 <td>{p.NomeProduto}</td>
-                <td>R$ {p.CustoMedio:F2}</td>
-                <td>R$ {p.PrecoMedioVenda:F2}</td>
-                <td>{p.MargemPercentual:F1}%</td>
-                <td>{p.QuantidadeVendida:0.###}</td>
+                <td>{Moeda(p.CustoMedio)}</td>
+                <td>{Moeda(p.PrecoMedioVenda)}</td>
+                <td>{p.MargemPercentual.ToString("N1", PtBr)}%</td>
+                <td>{Numero(p.QuantidadeVendida)}</td>
             </tr>"))}
         </tbody>
     </table>

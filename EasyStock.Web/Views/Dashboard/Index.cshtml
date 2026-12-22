@@ -454,7 +454,7 @@ else if (Model.ResumoApiFalhou)
                         <a href="/analytics/movimentacoes?data=@grupo.Key.ToString("yyyy-MM-dd")&tipo=@tipoNormalizado"
                            class="ds-mov-row">
                             <span class="ds-mov-dot @dotClass"></span>
-                            <span class="ds-mov-main"><strong>@label</strong> · @m.Qty unid.</span>
+                            <span class="ds-mov-main"><strong>@label</strong> · @m.Qty.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) unid.</span>
                             <span class="ds-mov-val">
                                 @if (m.Valor.HasValue)
                                 {

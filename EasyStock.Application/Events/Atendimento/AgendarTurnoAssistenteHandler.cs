@@ -16,7 +16,8 @@ public sealed class AgendarTurnoAssistenteHandler(
     IEstadoAssistenteConversaRepository estados,
     ITenantFeatureFlagRepository flags,
     IUnitOfWork unitOfWork,
-    TimeProvider tempo) : IIntegrationEventHandler
+    TimeProvider tempo,
+    ILogger<AgendarTurnoAssistenteHandler> logger) : IIntegrationEventHandler
 {
     /// <summary>Espera depois da última fala do cliente: as mensagens seguidas dele viram um turno só.</summary>
     public static readonly TimeSpan JanelaDeRajada = TimeSpan.FromSeconds(8);
@@ -30,7 +31,12 @@ public sealed class AgendarTurnoAssistenteHandler(
 
         var empresaId = evento.EmpresaId;
         var ligadas = await flags.ListarAtivasAsync(empresaId, ct);
-        if (!ligadas.Contains(FeatureCatalogo.AssistenteSombra, StringComparer.OrdinalIgnoreCase)) return;
+        if (!ligadas.Contains(FeatureCatalogo.AssistenteSombra, StringComparer.OrdinalIgnoreCase))
+        {
+            logger.LogInformation("Assistente em sombra desligada para a loja: turno não agendado. empresa={EmpresaId} conversa={ConversaId}.",
+                empresaId, recebida.ConversaId);
+            return;
+        }
 
         var agora = tempo.GetUtcNow().UtcDateTime;
         var estado = await estados.ObterAsync(empresaId, recebida.ConversaId, ct);
@@ -40,7 +46,10 @@ public sealed class AgendarTurnoAssistenteHandler(
             await estados.AdicionarAsync(estado, ct);
         }
 
-        estado.AgendarTurno(agora + JanelaDeRajada, agora);
+        var devidoEm = agora + JanelaDeRajada;
+        estado.AgendarTurno(devidoEm, agora);
         await unitOfWork.CommitAsync();
+        logger.LogInformation("Turno da assistente agendado: empresa={EmpresaId} conversa={ConversaId} devidoEm={DevidoEm}.",
+            empresaId, recebida.ConversaId, devidoEm);
     }
 }

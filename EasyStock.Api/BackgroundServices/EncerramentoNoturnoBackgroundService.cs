@@ -1,6 +1,7 @@
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
+using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Infra.Postgre.Concurrency;
 using EasyStock.Infra.Postgre.Data;
 
@@ -73,7 +74,37 @@ public sealed class EncerramentoNoturnoBackgroundService(
             if (porEmpresa.Count > 0)
                 logger.LogInformation("Encerramento noturno: {Total} conversa(s) encerrada(s); por empresa: {PorEmpresa}.",
                     porEmpresa.Values.Sum(), string.Join(", ", porEmpresa.Select(p => $"{p.Key}={p.Value}")));
+            await CancelarPedidosNaoFinalizadosAsync(sp, token);
         }, ct);
+    }
+
+    /// <summary>#3964: cancela o pedido do site que ficou aguardando pagamento de um dia para o outro (libera a vaga).</summary>
+    private async Task CancelarPedidosNaoFinalizadosAsync(IServiceProvider sp, CancellationToken ct)
+    {
+        var tentados = new HashSet<Guid>();
+        var cancelados = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            var lote = (await sp.GetRequiredService<CancelarPedidosNaoFinalizadosUseCase>().ListarAsync(ct))
+                .Where(p => tentados.Add(p.PedidoId)).ToList();
+            if (lote.Count == 0) break;
+            foreach (var item in lote)
+            {
+                try
+                {
+                    using var escopo = serviceProvider.CreateScope();
+                    escopo.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(item.EmpresaId);
+                    if (await escopo.ServiceProvider.GetRequiredService<CancelarPedidosNaoFinalizadosUseCase>().CancelarAsync(item))
+                        cancelados++;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    logger.LogWarning(ex, "Encerramento noturno: o pedido {PedidoId} não foi cancelado.", item.PedidoId);
+                }
+            }
+        }
+        if (cancelados > 0)
+            logger.LogInformation("Encerramento noturno: {Total} pedido(s) não finalizado(s) cancelado(s).", cancelados);
     }
 
     /// <summary>Escopo próprio com o tenant da conversa; falha de uma não derruba as outras.</summary>

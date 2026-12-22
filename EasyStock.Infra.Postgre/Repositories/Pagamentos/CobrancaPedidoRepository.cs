@@ -1,6 +1,7 @@
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
+using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 
 namespace EasyStock.Infra.Postgre.Repositories.Pagamentos;
@@ -51,6 +52,27 @@ public sealed class CobrancaPedidoRepository(EasyStockDbContext db) : ICobrancaP
             .Skip(Math.Max(0, pular))
             .Take(Math.Clamp(maximo, 1, 500))
             .Select(c => new CobrancaPedidoVencida(c.Id, c.EmpresaId, c.PedidoId, c.ContaRecebedoraId))
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<PedidoNaoFinalizado>> ListarPedidosNaoFinalizadosAsync(
+        DateTime corteUtc, int maximo, CancellationToken ct = default)
+    {
+        using var _ = db.UseRowLevelSecurityBypass();
+        var cobrancas = db.CobrancasPedido.IgnoreQueryFilters().AsNoTracking();
+        return await cobrancas
+            .Where(c => c.Provedor == CobrancaPedido.ProvedorMercadoPago
+                        && c.ConversaId == null
+                        && c.ExpiraEm < corteUtc
+                        && db.Pedidos.IgnoreQueryFilters().Any(p => p.Id == c.PedidoId && p.Status == StatusPedidoMapper.AguardandoPagamento && !p.Pagamentos.Any())
+                        && !cobrancas.Any(o => o.PedidoId == c.PedidoId
+                            && (o.Status == StatusCobrancaPedido.Paga || o.ConversaId != null || o.AguardandoCredencialDesde != null
+                                || o.ExpiraEm >= corteUtc)))
+            .Select(c => new { c.EmpresaId, c.PedidoId })
+            .Distinct()
+            .OrderBy(c => c.PedidoId)
+            .Take(Math.Clamp(maximo, 1, 500))
+            .Select(c => new PedidoNaoFinalizado(c.EmpresaId, c.PedidoId))
             .ToListAsync(ct);
     }
 

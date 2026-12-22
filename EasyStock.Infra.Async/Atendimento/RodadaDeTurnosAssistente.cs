@@ -1,6 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.UseCases.Atendimento.Assistente;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -77,9 +78,11 @@ public sealed class RodadaDeTurnosAssistente(
         limite.CancelAfter(prazo ?? PrazoDoTurno);
         try
         {
-            var rodou = await trava.TentarAsync(devido.ConversaId, token => ExecutarNoEscopoAsync(devido, token), limite.Token);
+            ResultadoTurnoDaConversa? resultado = null;
+            var rodou = await trava.TentarAsync(devido.ConversaId, async token => resultado = await ExecutarNoEscopoAsync(devido, token), limite.Token);
             if (rodou)
             {
+                if (resultado is not null) LogarDesfecho(devido, resultado);
                 _falhas.TryRemove(devido.ConversaId, out _);
                 _recuoAte.TryRemove(devido.ConversaId, out _);
             }
@@ -97,11 +100,22 @@ public sealed class RodadaDeTurnosAssistente(
         }
     }
 
-    private async Task ExecutarNoEscopoAsync(TurnoDevido devido, CancellationToken ct)
+    /// <summary>Falha técnica leva só o desfecho: o motivo traz a mensagem da exceção do provedor, que pode ter texto livre.</summary>
+    private void LogarDesfecho(TurnoDevido devido, ResultadoTurnoDaConversa resultado)
+    {
+        if (resultado.Desfecho == DesfechoTurno.Falha)
+            logger.LogInformation("Turno da assistente concluído: empresa={EmpresaId} conversa={ConversaId} desfecho={Desfecho}.",
+                devido.EmpresaId, devido.ConversaId, resultado.Desfecho);
+        else
+            logger.LogInformation("Turno da assistente concluído: empresa={EmpresaId} conversa={ConversaId} desfecho={Desfecho} motivo={Motivo}.",
+                devido.EmpresaId, devido.ConversaId, resultado.Desfecho, resultado.Motivo);
+    }
+
+    private async Task<ResultadoTurnoDaConversa> ExecutarNoEscopoAsync(TurnoDevido devido, CancellationToken ct)
     {
         using var escopo = escopos.CreateScope();
         escopo.ServiceProvider.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(devido.EmpresaId);
-        await escopo.ServiceProvider.GetRequiredService<IExecucaoDoTurnoAssistente>()
+        return await escopo.ServiceProvider.GetRequiredService<IExecucaoDoTurnoAssistente>()
             .ExecutarAsync(devido.EmpresaId, devido.ConversaId, ct);
     }
 

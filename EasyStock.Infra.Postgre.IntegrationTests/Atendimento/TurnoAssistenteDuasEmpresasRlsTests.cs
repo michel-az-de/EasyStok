@@ -61,7 +61,8 @@ public sealed class TurnoAssistenteDuasEmpresasRlsTests(PostgreSqlDatabaseFixtur
         (await rodada.ExecutarAsync(default)).Should().Be(2, "as duas conversas estão devidas e a rodada lista as duas");
 
         var estadoA = await EstadoAsync(a);
-        log.Linhas.Should().BeEmpty("nenhum turno falhou");
+        log.Linhas.Should().ContainSingle("só o desfecho do turno da A: nenhum turno falhou nem foi reagendado")
+            .Which.Should().StartWith("Turno da assistente concluído").And.Contain($"empresa={a.Empresa}").And.Contain($"conversa={a.Conversa}");
         estadoA.EmpresaId.Should().Be(a.Empresa);
         estadoA.RascunhoTexto.Should().Contain(Preco(a.PrecoCentavos)).And.NotContain(Preco(b.PrecoCentavos));
         estadoA.HumanoChamadoEm.Should().NotBeNull("chamar_humano da A marca o estado da A");

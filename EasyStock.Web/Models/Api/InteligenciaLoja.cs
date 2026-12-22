@@ -8,7 +8,7 @@ public record LojaComparacaoApi
     public string HealthClassificacao { get; init; } = "";
     public decimal ReceitaPeriodo { get; init; }
     public int TotalSkus { get; init; }
-    public int QuantidadeEstoque { get; init; }
+    public decimal QuantidadeEstoque { get; init; }
     public decimal ValorEstoque { get; init; }
     public int AlertasTotal { get; init; }
     public int AlertasCriticos { get; init; }
