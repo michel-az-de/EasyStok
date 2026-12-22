@@ -1,3 +1,4 @@
+using EasyStock.Application.Common;
 using EasyStock.Application.UseCases.Caixa;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Enums;
@@ -14,6 +15,9 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 public sealed class PaineisDaInteligenciaTests(PostgreSqlDatabaseFixture fixture)
 {
     private static readonly DateTime Agora = DateTime.UtcNow;
+
+    // Validade é data civil de Brasília (meia-noite UTC), como o produto compara; com UtcNow o teste falha entre 21h e 00h em SP (#3949).
+    private static readonly DateTime HojeBrasil = HorarioBrasil.HojeInstanteUtc();
 
     private EasyStockDbContext CriarContexto(Guid empresaId)
     {
@@ -42,7 +46,7 @@ public sealed class PaineisDaInteligenciaTests(PostgreSqlDatabaseFixture fixture
             CustoUnitario = Dinheiro.FromDecimal(10m), Status = StatusItemEstoque.Ok,
             EntradaEm = Agora.AddDays(-l.DiasEntrada),
             UltimaMovimentacaoEm = l.DiasMovimentacao is { } d ? Agora.AddDays(-d) : null,
-            ValidadeEm = l.DiasValidade is { } v ? Validade.From(Agora.AddDays(v)) : null,
+            ValidadeEm = l.DiasValidade is { } v ? Validade.From(HojeBrasil.AddDays(v)) : null,
             CriadoEm = Agora, AlteradoEm = Agora
         }));
         await db.SaveChangesAsync();
