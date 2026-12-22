@@ -44,6 +44,7 @@ public sealed class InboxOrigemIntegrationTests(PostgreSqlDatabaseFixture fixtur
         var a = itens.Single(i => i.Id == anuncio.Id).Origem!;
         a.Should().BeEquivalentTo(new { Plataforma = "meta", Via = "anuncio_whatsapp", TituloAnuncio = "Fondue de Natal", TemIdClique = true });
         itens.Single(i => i.Id == semOrigem.Id).Origem.Should().BeNull();
+        itens.Single(i => i.Id == organica.Id).IniciadaEm.Should().BeCloseTo(agora.AddMinutes(-1), TimeSpan.FromSeconds(1), "o cabeçalho mostra a hora do 1º contato");
     }
 
     private static Conversa Nova(Guid empresaId, string telefone, DateTime em)

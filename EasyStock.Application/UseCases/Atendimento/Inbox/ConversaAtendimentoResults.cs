@@ -41,6 +41,8 @@ public sealed record ConversaResumoResult(
     public bool? TemPedido { get; init; }
     /// <summary>#3972: de onde a pessoa veio (site, anúncio, Instagram...); nulo quando a conversa não guarda origem.</summary>
     public OrigemContato? Origem { get; init; }
+    /// <summary>#3972: quando a conversa começou (1º contato do atendimento); o cabeçalho mostra a hora.</summary>
+    public DateTime? IniciadaEm { get; init; }
 
     internal static ConversaResumoResult De(ConversaInboxItem i, DateTime agora, int slaRespostaMinutos) => new(
         i.Id, i.Canal, i.ContatoIdExterno, i.ContatoNome, i.ClienteId, i.Situacao, i.NaoLidas,
@@ -48,7 +50,7 @@ public sealed record ConversaResumoResult(
         Conversa.DentroDaJanela(i.Canal, i.UltimaMensagemEntradaEm, agora),
         i.MotivoEscalada, i.UltimaMensagemEntradaEm, i.AguardaResposta, slaRespostaMinutos, i.AssumidaPorNome, i.PedidoStatus, i.NumeroComanda,
         i.ClienteId is { } clienteId ? EasyStock.Application.UseCases.Cliente.Foto.ClienteFotoUseCase.Url(i.EmpresaId, clienteId, i.FotoClienteChave) : null)
-    { Assunto = i.Assunto, VinculoRevisao = i.VinculoRevisao, VinculoEmRevisao = i.VinculoEmRevisao, TemPedido = i.TemPedido, Origem = i.Origem };
+    { Assunto = i.Assunto, VinculoRevisao = i.VinculoRevisao, VinculoEmRevisao = i.VinculoEmRevisao, TemPedido = i.TemPedido, Origem = i.Origem, IniciadaEm = i.IniciadaEm };
 }
 
 /// <summary>Mensagem como o console mostra. <c>MidiaChave</c> é interna: o arquivo é servido por endpoint autenticado.</summary>

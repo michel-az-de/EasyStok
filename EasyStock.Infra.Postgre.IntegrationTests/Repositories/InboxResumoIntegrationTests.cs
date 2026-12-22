@@ -55,6 +55,7 @@ public sealed class InboxResumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
             linha.AsObject().Remove("assunto");
             linha.AsObject().Remove("temPedido");
             linha.AsObject().Remove("origem"); // #3972: prova própria em InboxOrigemIntegrationTests
+            linha.AsObject().Remove("iniciadaEm");
         }
 
         var esperado = JsonSerializer.SerializeToNode(new object[]
