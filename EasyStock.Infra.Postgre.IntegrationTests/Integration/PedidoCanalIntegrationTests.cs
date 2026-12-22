@@ -155,6 +155,27 @@ public class PedidoCanalIntegrationTests(PostgreSqlDatabaseFixture fixture)
     }
 
     [SkippableFact]
+    public async Task Pedido_de_canal_de_uma_empresa_nao_aponta_para_o_pedido_de_outra()
+    {
+        // #3970 (C1-6): a FK é composta (pedido, empresa). Antes só valia o pedido_id e a policy olhava a linha.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        await using var dbA = await ContextoAsync(fixture, a);
+        var (pedidoDeA, canalDeA) = await PedidoDeCanalAsync(dbA, a, "a-" + Guid.NewGuid().ToString("N"));
+        await using var dbB = await ContextoAsync(fixture, b);
+
+        dbB.PedidosCanal.Add(PedidoCanal.Criar(b, pedidoDeA.Id, "ifood", "b-" + Guid.NewGuid().ToString("N"), Agora));
+        var cruzado = () => dbB.SaveChangesAsync();
+        await cruzado.Should().ThrowAsync<DbUpdateException>("o pedido é da empresa A e a linha diz empresa B");
+
+        dbB.ChangeTracker.Clear();
+        dbB.PedidoCanalAcoes.Add(PedidoCanalAcao.Registrar(b, canalDeA.Id, "aceitar", Agora));
+        var acaoCruzada = () => dbB.SaveChangesAsync();
+        await acaoCruzada.Should().ThrowAsync<DbUpdateException>("o pedido de canal é da empresa A e a ação diz empresa B");
+    }
+
+    [SkippableFact]
     public async Task Expurgo_apaga_documento_e_bruto_apos_um_ano_e_mantem_valores()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");

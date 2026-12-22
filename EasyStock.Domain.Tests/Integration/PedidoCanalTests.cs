@@ -4,7 +4,7 @@ using FluentAssertions;
 
 namespace EasyStock.Domain.Tests.Integration;
 
-/// <summary>F1.4 (#3860): o pedido de canal guarda o que o pedido não guarda e expurga o dado pessoal em 1 ano (D20).</summary>
+/// <summary>F1.4 (#3860): o pedido de canal guarda o que o pedido não guarda e valida o que a coluna aceita (#3970).</summary>
 public class PedidoCanalTests
 {
     private static readonly DateTime Agora = new(2026, 12, 22, 12, 0, 0, DateTimeKind.Utc);
@@ -37,6 +37,59 @@ public class PedidoCanalTests
         var act = () => PedidoCanal.Criar(Guid.NewGuid(), Guid.NewGuid(), canal, idExterno, Agora);
 
         act.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
+    [Fact]
+    public void Criar_com_empresa_ou_pedido_vazio_e_recusado()
+    {
+        var semEmpresa = () => PedidoCanal.Criar(Guid.Empty, Guid.NewGuid(), "ifood", "x", Agora);
+        var semPedido = () => PedidoCanal.Criar(Guid.NewGuid(), Guid.Empty, "ifood", "x", Agora);
+
+        semEmpresa.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*empresa*");
+        semPedido.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*pedido*");
+    }
+
+    [Theory]
+    [InlineData(PedidoCanal.CanalMaximo + 1, "canal")]
+    [InlineData(PedidoCanal.IdExternoMaximo + 1, "id do pedido no canal")]
+    [InlineData(PedidoCanal.DisplayIdMaximo + 1, "display")]
+    [InlineData(PedidoCanal.CodigoColetaMaximo + 1, "coleta")]
+    public void Criar_acima_do_limite_da_coluna_e_recusado_com_o_nome_do_campo(int tamanho, string campo)
+    {
+        var longo = new string('a', tamanho);
+        var act = () => PedidoCanal.Criar(Guid.NewGuid(), Guid.NewGuid(),
+            campo == "canal" ? longo : "ifood", campo == "id do pedido no canal" ? longo : "x", Agora,
+            displayId: campo == "display" ? longo : null, codigoColeta: campo == "coleta" ? longo : null);
+
+        act.Should().Throw<RegraDeDominioVioladaException>().WithMessage($"*{campo}*");
+    }
+
+    [Fact]
+    public void Criar_no_limite_da_coluna_e_aceito_e_tira_espacos_das_pontas()
+    {
+        var c = PedidoCanal.Criar(Guid.NewGuid(), Guid.NewGuid(), new string('a', PedidoCanal.CanalMaximo),
+            new string('b', PedidoCanal.IdExternoMaximo), Agora, displayId: " 9876 ", codigoColeta: " 1234 ");
+
+        c.DisplayId.Should().Be("9876");
+        c.CodigoColeta.Should().Be("1234");
+    }
+
+    [Theory]
+    [InlineData("123.456.789-09", "12345678909")]
+    [InlineData("12.345.678/0001-95", "12345678000195")]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    public void Documento_da_nota_e_gravado_so_com_digitos(string? informado, string? esperado) =>
+        PedidoCanal.Criar(Guid.NewGuid(), Guid.NewGuid(), "ifood", "x", Agora, documentoNota: informado)
+            .DocumentoNota.Should().Be(esperado);
+
+    [Fact]
+    public void Documento_acima_do_limite_e_recusado()
+    {
+        var act = () => PedidoCanal.Criar(Guid.NewGuid(), Guid.NewGuid(), "ifood", "x", Agora,
+            documentoNota: new string('1', PedidoCanal.DocumentoMaximo + 1));
+
+        act.Should().Throw<RegraDeDominioVioladaException>().WithMessage("*documento*");
     }
 
     [Fact]

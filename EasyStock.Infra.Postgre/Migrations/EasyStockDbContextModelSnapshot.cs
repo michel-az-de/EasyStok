@@ -11877,6 +11877,8 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_pedido_canal_pedido_id");
 
+                    b.HasIndex("PedidoId", "EmpresaId");
+
                     b.HasIndex("EmpresaId", "Canal", "IdExterno")
                         .IsUnique()
                         .HasDatabaseName("ix_pedido_canal_empresa_canal_id_externo");
@@ -11919,6 +11921,8 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasIndex("PedidoCanalId")
                         .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id");
+
+                    b.HasIndex("PedidoCanalId", "EmpresaId");
 
                     b.ToTable("pedido_canal_acoes", (string)null);
                 });
@@ -14613,7 +14617,8 @@ namespace EasyStock.Infra.Postgre.Migrations
                 {
                     b.HasOne("EasyStock.Domain.Entities.Pedido", null)
                         .WithMany()
-                        .HasForeignKey("PedidoId")
+                        .HasForeignKey("PedidoId", "EmpresaId")
+                        .HasPrincipalKey("Id", "EmpresaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -14622,7 +14627,8 @@ namespace EasyStock.Infra.Postgre.Migrations
                 {
                     b.HasOne("EasyStock.Domain.Integration.PedidoCanal", null)
                         .WithMany()
-                        .HasForeignKey("PedidoCanalId")
+                        .HasForeignKey("PedidoCanalId", "EmpresaId")
+                        .HasPrincipalKey("Id", "EmpresaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

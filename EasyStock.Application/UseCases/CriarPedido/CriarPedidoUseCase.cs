@@ -1,5 +1,6 @@
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.UseCases.Pedidos;
+using EasyStock.Domain.Sales;
 using ClienteEntity = EasyStock.Domain.Entities.Cliente;
 using PedidoEntity = EasyStock.Domain.Entities.Pedido;
 
@@ -115,7 +116,7 @@ public class CriarPedidoUseCase(
         }
         pedido.Observacoes = cmd.Observacoes;
         pedido.MobileOrderId = cmd.MobileOrderId;
-        pedido.Canal = string.IsNullOrWhiteSpace(cmd.Canal) ? null : cmd.Canal.Trim();
+        pedido.Canal = CanalDoPedido.Normalizar(cmd.Canal);
         pedido.AgendadoParaEm = agendadoParaEm;
         if (cliente is not null && pedido.Origem != "balcao")
             await enderecoEntrega.RegistrarAsync(pedido, DadosEnderecoEntrega.De(cliente));
