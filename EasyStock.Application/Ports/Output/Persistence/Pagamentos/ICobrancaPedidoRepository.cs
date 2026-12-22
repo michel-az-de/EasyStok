@@ -3,6 +3,9 @@ using EasyStock.Domain.Entities.Pagamentos;
 namespace EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 
 /// <summary>Cobrança pendente cujo link já venceu, na varredura cross-tenant do job (S11).</summary>
+/// <summary>Pedido do site que ficou aguardando pagamento de um dia para o outro (#3964).</summary>
+public sealed record PedidoNaoFinalizado(Guid EmpresaId, Guid PedidoId);
+
 public sealed record CobrancaPedidoVencida(Guid CobrancaId, Guid EmpresaId, Guid PedidoId, string? ContaRecebedoraId = null);
 
 /// <summary>
@@ -26,6 +29,12 @@ public interface ICobrancaPedidoRepository
     /// Cobranças online pendentes com <c>ExpiraEm &lt;= limite</c>, de todos os tenants (job S11),
     /// das que venceram antes primeiro, com desempate pelo id. O job avança páginas para uma falha antiga não prender a fila.
     /// </summary>
+    /// <summary>
+    /// #3964: pedido ainda em aguardando pagamento cujo link venceu antes de <paramref name="corteUtc"/> (o início do dia
+    /// em Brasília), sem cobrança paga, sem conversa e sem credencial em espera. Cross-tenant (exige bypass de RLS no escopo).
+    /// </summary>
+    Task<IReadOnlyList<PedidoNaoFinalizado>> ListarPedidosNaoFinalizadosAsync(DateTime corteUtc, int maximo, CancellationToken ct = default);
+
     Task<IReadOnlyList<CobrancaPedidoVencida>> ListarPendentesVencidasAsync(DateTime limite, int maximo, int pular = 0, CancellationToken ct = default);
 
     /// <summary>
