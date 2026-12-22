@@ -89,7 +89,7 @@ public sealed class AnthropicMessagesClient(
             w.WriteStartObject();
             w.WriteString("model", modelo);
             w.WriteNumber("max_tokens", maxTokens);
-            w.WriteString("system", requisicao.System);
+            EscreverSystem(w, requisicao.System);
 
             w.WriteStartArray("messages");
             foreach (var mensagem in requisicao.Mensagens)
@@ -107,14 +107,17 @@ public sealed class AnthropicMessagesClient(
             if (requisicao.Ferramentas.Count > 0)
             {
                 w.WriteStartArray("tools");
-                foreach (var ferramenta in requisicao.Ferramentas)
+                for (var i = 0; i < requisicao.Ferramentas.Count; i++)
                 {
+                    var ferramenta = requisicao.Ferramentas[i];
                     w.WriteStartObject();
                     w.WriteString("name", ferramenta.Nome);
                     w.WriteString("description", ferramenta.Descricao);
                     w.WritePropertyName("input_schema");
                     using (var schema = JsonDocument.Parse(ferramenta.SchemaJson))
                         schema.RootElement.WriteTo(w);
+                    // #3958: breakpoint de cache na última ferramenta cacheia o bloco `tools`, estável entre conversas.
+                    if (i == requisicao.Ferramentas.Count - 1) EscreverCacheControl(w);
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
@@ -124,6 +127,33 @@ public sealed class AnthropicMessagesClient(
         }
 
         return buffer.ToArray();
+    }
+
+    /// <summary>#3958: system como bloco único com cache_control; cacheia tools+system nas voltas do mesmo turno. Vazio volta ao formato antigo (string).</summary>
+    private static void EscreverSystem(Utf8JsonWriter w, string system)
+    {
+        if (string.IsNullOrEmpty(system))
+        {
+            w.WriteString("system", system);
+            return;
+        }
+
+        w.WritePropertyName("system");
+        w.WriteStartArray();
+        w.WriteStartObject();
+        w.WriteString("type", "text");
+        w.WriteString("text", system);
+        EscreverCacheControl(w);
+        w.WriteEndObject();
+        w.WriteEndArray();
+    }
+
+    private static void EscreverCacheControl(Utf8JsonWriter w)
+    {
+        w.WritePropertyName("cache_control");
+        w.WriteStartObject();
+        w.WriteString("type", "ephemeral");
+        w.WriteEndObject();
     }
 
     private static void EscreverBloco(Utf8JsonWriter w, BlocoLlm bloco)
