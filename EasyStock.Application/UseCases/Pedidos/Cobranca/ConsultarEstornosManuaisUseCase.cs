@@ -50,7 +50,14 @@ public sealed class ConsultarEstornosManuaisUseCase(IPedidoRepository pedidos, I
     private static decimal ADevolver(Domain.Entities.Pedido pedido, IReadOnlyList<PedidoEstornoManual> estornos, decimal? devolvivelPelaLoja)
     {
         if (pedido.StatusEnum != Domain.Sales.StatusPedido.Cancelado) return 0m;
-        return devolvivelPelaLoja ?? pedido.TotalDevolvivelPelaLoja(Math.Max(0m, pedido.TotalPago - estornos.Sum(e => e.Valor)));
+        return devolvivelPelaLoja ?? pedido.TotalDevolvivelPelaLoja(Math.Max(0m, pedido.TotalPago - estornos.Sum(e => e.Valor)), DevolvidoDoIfood(pedido, estornos));
+    }
+
+    /// <summary>Sem o agregado só há os estornos manuais: o do pagamento ifood já saiu do disponível e não entra duas vezes no teto.</summary>
+    private static decimal DevolvidoDoIfood(Domain.Entities.Pedido pedido, IReadOnlyList<PedidoEstornoManual> estornos)
+    {
+        var ifood = pedido.Pagamentos.Where(p => MetodosPagamentoCaixa.EhIfood(p.Metodo)).Select(p => p.Id).ToHashSet();
+        return estornos.Where(e => ifood.Contains(e.PagamentoId)).Sum(e => e.Valor);
     }
 
     internal static bool EhManual(PedidoPagamento pagamento, IReadOnlyList<CobrancaPedido> cobrancas) =>

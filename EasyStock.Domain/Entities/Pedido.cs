@@ -531,7 +531,7 @@ namespace EasyStock.Domain.Entities
         /// o <see cref="RecebidoPeloIfood"/> menos <paramref name="devolvidoDoIfood"/> (devolução do iFood gravada como estorno
         /// do pagamento ifood, que o disponível já abateu). C2-1: sem isso a conta descontaria duas vezes.
         /// </summary>
-        public decimal TotalDevolvivelPelaLoja(decimal disponivel, decimal devolvidoDoIfood = 0m) =>
+        public decimal TotalDevolvivelPelaLoja(decimal disponivel, decimal devolvidoDoIfood) =>
             Math.Max(0m, disponivel - Math.Max(0m, RecebidoPeloIfood - devolvidoDoIfood));
 
         /// <summary>#2813: o import do histórico quitou o pedido. Não há pagamento: a marca é a quitação.</summary>
