@@ -202,6 +202,22 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
     }
 
     [SkippableFact]
+    public async Task Pedido_aberto_do_canal_conta_pelo_pedido_canal_mesmo_com_Pedido_Canal_nulo()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var a = Guid.NewGuid();
+        await using var db = await ContextoAsync(fixture, a);
+        var pedido = Pedido.Criar(a);
+        pedido.Canal = null;
+        pedido.Status = StatusPedidoMapper.Preparando;
+        db.Pedidos.Add(pedido);
+        db.PedidosCanal.Add(PedidoCanal.Criar(a, pedido.Id, "ifood", "ped-" + Guid.NewGuid().ToString("N"), Agora));
+        await db.SaveChangesAsync();
+
+        (await new ConexaoIntegracaoRepository(db).ExistePedidoAbertoDoCanalAsync(a, "ifood")).Should().BeTrue();
+    }
+
+    [SkippableFact]
     public async Task Policy_esconde_a_conexao_de_outra_empresa_sob_login_sem_bypass()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
