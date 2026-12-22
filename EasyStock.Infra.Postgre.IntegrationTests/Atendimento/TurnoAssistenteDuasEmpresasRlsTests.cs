@@ -61,7 +61,8 @@ public sealed class TurnoAssistenteDuasEmpresasRlsTests(PostgreSqlDatabaseFixtur
         (await rodada.ExecutarAsync(default)).Should().Be(2, "as duas conversas estão devidas e a rodada lista as duas");
 
         var estadoA = await EstadoAsync(a);
-        log.Linhas.Should().BeEmpty("nenhum turno falhou");
+        log.Linhas.Should().ContainSingle("só o desfecho do turno da A: nenhum turno falhou nem foi reagendado")
+            .Which.Should().StartWith("Turno da assistente concluído").And.Contain($"empresa={a.Empresa}").And.Contain($"conversa={a.Conversa}");
         estadoA.EmpresaId.Should().Be(a.Empresa);
         estadoA.RascunhoTexto.Should().Contain(Preco(a.PrecoCentavos)).And.NotContain(Preco(b.PrecoCentavos));
         estadoA.HumanoChamadoEm.Should().NotBeNull("chamar_humano da A marca o estado da A");
@@ -230,11 +231,8 @@ public sealed class TurnoAssistenteDuasEmpresasRlsTests(PostgreSqlDatabaseFixtur
         public ConcurrentQueue<string> Linhas { get; } = new();
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            // O desfecho do turno sai em Information (#3963); as falhas saem em Warning ou Error.
-            if (logLevel >= LogLevel.Warning) Linhas.Enqueue(formatter(state, exception));
-        }
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Linhas.Enqueue(formatter(state, exception));
     }
 
     /// <summary>Modelo roteirizado: 1ª volta chama consultar_pedido e chamar_humano; 2ª responde com o texto do roteiro.</summary>

@@ -54,7 +54,8 @@ public class AdminTenantsControllerPatchFeatureTests : IDisposable
     [Fact]
     public async Task CorpoSemAtivoRecebe400ENaoChamaOCasoDeUso()
     {
-        var resultado = await _controller.PatchFeature(_empresaId, "modulo.crm", new PatchTenantFeatureRequest(null), CancellationToken.None);
+        // Empresa que não existe: o 400 sai antes da consulta ao banco, senão viria 404.
+        var resultado = await _controller.PatchFeature(Guid.NewGuid(), "modulo.crm", new PatchTenantFeatureRequest(null), CancellationToken.None);
 
         var erro = resultado.Should().BeOfType<BadRequestObjectResult>().Subject.Value.Should().BeOfType<ApiErrorResponse>().Subject.Error;
         erro.Message.Should().Be("Informe \"ativo\": true ou false.");
