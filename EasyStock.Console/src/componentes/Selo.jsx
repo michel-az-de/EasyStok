@@ -7,12 +7,12 @@ const TONS_DO_SELO = Object.freeze({
   sucesso: 'ok', alerta: 'aviso', erro: 'perigo', marca: 'marca', neutro: 'neutro', info: 'info',
 })
 
-export function Selo({ tom = 'neutro', icone, children }) {
+export function Selo({ tom = 'neutro', icone, tamanho, children }) {
   if (import.meta.env?.DEV) {
     // oxlint-disable-next-line no-console -- aviso só de desenvolvimento.
     if (!icone) console.warn(`Selo "${children}" sem ícone: status precisa de cor, ícone e texto.`)
     // oxlint-disable-next-line no-console -- aviso só de desenvolvimento.
     if (!TONS_DO_SELO[tom]) console.warn(`Selo com tom "${tom}" fora de ${Object.keys(TONS_DO_SELO).join(', ')}.`)
   }
-  return <Pilula tom={TONS_DO_SELO[tom] ?? 'neutro'} icone={icone}>{children}</Pilula>
+  return <Pilula tom={TONS_DO_SELO[tom] ?? 'neutro'} icone={icone} tamanho={tamanho}>{children}</Pilula>
 }
