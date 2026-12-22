@@ -337,8 +337,6 @@ public sealed class PedidoEstoqueIntegrationService(
     /// </summary>
     public async Task DevolverItemRemovidoAsync(PedidoEntity pedido, PedidoItem item, CancellationToken ct = default)
     {
-        // Como em DescontarAsync: o item que ficou sem produto ligado conta no que os outros ainda precisam.
-        await ReligarAoEstoqueAsync(pedido, ct);
         await DevolverItemAsync(pedido, item, ct);
         if (string.IsNullOrWhiteSpace(pedido.MobileOrderId) || item.ProdutoId is not { } produtoId || item.Quantidade <= 0) return;
 

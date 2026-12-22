@@ -266,9 +266,9 @@ public class MobileStockReconciler(
     private async Task<RegraDeConsumo> RegraDeConsumoAsync(Guid empresaId, Guid? lojaDoPedido, CancellationToken ct) =>
         new(Fefo: (await ConfiguracaoLojaRepository.DaLojaAsync(db.Set<ConfiguracaoLoja>(), empresaId, lojaDoPedido, ct))?.FifoAtivo ?? true);
 
-    // Alguma saida de venda deste pedido e produto (do aparelho ou da esteira) foi estornada a mao (aMao) ou pela esteira
-    // (remocao do item ou cancelamento por item)? O estorno manual exige motivo; o cancelamento do aparelho grava o dele; o
-    // da esteira nao grava nenhum.
+    // Alguma saida de venda deste pedido e produto foi estornada a mao (aMao) ou pela remocao do item no console? O estorno
+    // manual exige motivo; os cancelamentos gravam o deles, salvo o da esteira por item, que nao grava nenhum: na esteira so
+    // conta como remocao o estorno da saida de item que saiu do pedido. A remocao da baixa do aparelho vai sem motivo (#3940).
     private Task<bool> TemEstornoAsync(AlvoNoErp alvo, string pedidoDoAparelho, Guid? pedidoDoErp, bool aMao, CancellationToken ct)
     {
         var daEsteira = pedidoDoErp is { } doErp ? $"{doErp}:" : null;
@@ -278,21 +278,23 @@ public class MobileStockReconciler(
                 && (m.DocumentoReferencia == pedidoDoAparelho || (daEsteira != null && m.DocumentoReferencia!.StartsWith(daEsteira)))
                 && movimentos.Any(e => e.MovimentacaoEstornadaId == m.Id && (aMao
                     ? e.MotivoEstorno != null && e.MotivoEstorno != PedidoEstoqueIntegrationService.MotivoDoEstornoPorCancelamento
-                    : e.MotivoEstorno == null)), ct);
+                    : e.MotivoEstorno == null
+                      && (m.DocumentoReferencia == pedidoDoAparelho
+                          || !db.Set<PedidoItem>().IgnoreQueryFilters()
+                              .Any(i => i.PedidoId == pedidoDoErp && m.DocumentoReferencia == daEsteira + i.Id.ToString())))), ct);
     }
 
     // Quanto do produto o pedido do ERP ainda tem, contando o que este lote do sync mudou e ainda nao gravou (o ajuste do
-    // aparelho, #3930). Nulo quando o pedido nao existe ou tem item sem produto ligado: ai nao da para dizer, e nao limita.
+    // aparelho, #3930). Nulo quando o pedido nao existe. Item sem produto ligado nao conta: na duvida, baixa a menos.
     private async Task<decimal?> NoPedidoDoErpAsync(Guid pedidoDoErp, Guid produtoId, CancellationToken ct)
     {
         if (!await db.Set<Pedido>().IgnoreQueryFilters().AnyAsync(p => p.Id == pedidoDoErp, ct)) return null;
-        var itens = (await db.Set<PedidoItem>().IgnoreQueryFilters().Where(i => i.PedidoId == pedidoDoErp).ToListAsync(ct))
-            .Concat(db.Set<PedidoItem>().Local.Where(i => i.PedidoId == pedidoDoErp))
+        // Rastreada: devolve a instancia local, ja com o ajuste; o Local entra primeiro para o DistinctBy ficar com ela.
+        return db.Set<PedidoItem>().Local.Where(i => i.PedidoId == pedidoDoErp)
+            .Concat(await db.Set<PedidoItem>().IgnoreQueryFilters().Where(i => i.PedidoId == pedidoDoErp).ToListAsync(ct))
             .DistinctBy(i => i.Id)
-            .Where(i => db.Entry(i).State != EntityState.Deleted)
-            .ToList();
-        if (itens.Any(i => i.ProdutoId is null)) return null;
-        return itens.Where(i => i.ProdutoId == produtoId).Sum(i => i.Quantidade);
+            .Where(i => db.Entry(i).State != EntityState.Deleted && i.ProdutoId == produtoId)
+            .Sum(i => i.Quantidade);
     }
 
     // Saidas de venda ainda nao estornadas de um pedido: as do aparelho (documento = id do pedido de

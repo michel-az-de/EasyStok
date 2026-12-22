@@ -61,6 +61,22 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         (await Saldo(s)).Should().Be(8m);
     }
 
+    /// <summary>Item sem produto ligado no pedido (bebida que não está no ERP) não solta o limite do que o console tirou.</summary>
+    [SkippableFact]
+    public async Task ConsoleRemoveOItem_ComItemSemVinculoNoPedido_OReenvioNaoBaixa()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        List<OrderItemDto> linhas = [.. Lasanhas(2), new OrderItemDto("p-refri", "Refri", null, "un", 1, 5m)];
+        await AparelhoManda(provider, s, "pronto", linhas);
+        await RemoverOItemComAsync(provider, s, 2m);
+        (await Saldo(s)).Should().Be(10m);
+
+        await AparelhoManda(provider, s, "pronto", linhas);
+
+        (await Saldo(s)).Should().Be(10m);
+    }
+
     [SkippableFact]
     public async Task ConsoleRemoveUmaDeDuasLinhasECancela_AparelhoEntrega_ASobraSai()
     {
