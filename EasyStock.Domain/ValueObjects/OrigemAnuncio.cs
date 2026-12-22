@@ -27,6 +27,9 @@ public sealed record OrigemAnuncio
     public const string ViaSite = "site";
     public const string ViaSiteChat = "site_chat";
 
+    /// <summary>#3972: <c>utm_medium</c> que o site grava quando a visita veio sem anúncio (Instagram, Google, link direto).</summary>
+    public const string MeioOrganico = "organico";
+
     public const string TipoGclid = "gclid";
     public const string TipoGbraid = "gbraid";
     public const string TipoWbraid = "wbraid";

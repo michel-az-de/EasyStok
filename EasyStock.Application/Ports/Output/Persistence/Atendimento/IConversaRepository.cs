@@ -1,10 +1,22 @@
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Domain.ValueObjects;
 
 namespace EasyStock.Application.Ports.Output.Persistence.Atendimento;
 
 /// <summary>Conversa com as ultimas N mensagens em ordem cronologica (a mais nova por ultimo).</summary>
 public sealed record ConversaComMensagens(Conversa Conversa, IReadOnlyList<Mensagem> Mensagens);
+
+/// <summary>
+/// #3972: de onde veio a conversa, sem o que é sensível: o id de clique vira só <paramref name="TemIdClique"/>.
+/// Nulo quando a conversa não guarda origem.
+/// </summary>
+public sealed record OrigemContato(
+    string Plataforma, string Via, string? Fonte, string? Meio, string? Campanha, string? TituloAnuncio, bool TemIdClique)
+{
+    public static OrigemContato? De(OrigemAnuncio? o) => o is null ? null
+        : new(o.Plataforma, o.Via, o.Fonte, o.Meio, o.Campanha, o.TituloAnuncio, o.TipoIdClique is not null);
+}
 
 /// <summary>
 /// Linha da inbox do console (S07): as colunas da conversa que o resumo mostra, o texto da ultima mensagem,
@@ -34,14 +46,15 @@ public sealed record ConversaInboxItem(
     string? FotoClienteChave = null,
     long VinculoRevisao = 0,
     bool VinculoEmRevisao = false,
-    bool? TemPedido = null)
+    bool? TemPedido = null,
+    OrigemContato? Origem = null)
 {
     /// <summary>Linha a partir da entidade carregada. Sem <paramref name="aguardaResposta"/> vale a regra do dominio.</summary>
     public static ConversaInboxItem De(Conversa c, string? ultimaMensagemTexto, bool? aguardaResposta = null, string? assumidaPorNome = null, string? pedidoStatus = null) => new(
         c.Id, c.EmpresaId, c.Canal, c.ContatoIdExterno, c.ContatoNome, c.ClienteId, c.Situacao, c.NaoLidas,
         c.UltimaMensagemEm, c.UltimaMensagemEntradaEm, c.PedidoEmAndamentoId, c.AssumidaPorUsuarioId, c.MotivoEscalada,
         ultimaMensagemTexto, aguardaResposta ?? c.AguardaResposta, assumidaPorNome, pedidoStatus, c.NumeroComanda, c.Assunto,
-        VinculoRevisao: c.VinculoRevisao, VinculoEmRevisao: c.VinculoEmRevisao);
+        VinculoRevisao: c.VinculoRevisao, VinculoEmRevisao: c.VinculoEmRevisao, Origem: OrigemContato.De(c.OrigemAnuncio));
 }
 
 /// <summary>Mensagem que não chegou ao cliente, com a conversa dela (S59).</summary>
