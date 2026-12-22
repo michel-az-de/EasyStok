@@ -64,7 +64,7 @@ public static class WppConnectWebhookParser
         var texto = tipo switch
         {
             "text" => Texto(root, "body"),
-            "unsupported" => Texto(root, "caption") ?? Texto(root, "body"),
+            "unsupported" => Texto(root, "caption") ?? ConteudoDeTipoSemSuporte(root, Texto(root, "type")),
             _ => Texto(root, "caption"),
         };
         // #2155: na localização o body é a miniatura do mapa; ficam as coordenadas e a descrição do lugar.
@@ -91,6 +91,16 @@ public static class WppConnectWebhookParser
     public static string? Texto(JsonElement root, string nome) =>
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nome, out var valor) && valor.ValueKind == JsonValueKind.String
             ? valor.GetString() : null;
+
+    /// <summary>
+    /// #2915: lista fechada. Só estes tipos sem suporte trazem a fala do cliente; avisos de sistema (com body) são só registro.
+    /// </summary>
+    private static string? ConteudoDeTipoSemSuporte(JsonElement root, string? tipo) => tipo switch
+    {
+        "vcard" or "multi_vcard" or "list_response" => Texto(root, "body"),
+        "poll_creation" => Texto(root, "pollName"),
+        _ => null,
+    };
 
     /// <summary>O WPPConnect manda <c>lat</c>/<c>lng</c> como número ou como texto, conforme a versão.</summary>
     private static double? Coordenada(JsonElement root, string nome) =>

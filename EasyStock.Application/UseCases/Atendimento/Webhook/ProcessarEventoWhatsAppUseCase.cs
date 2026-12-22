@@ -8,6 +8,7 @@ using EasyStock.Application.Ports.Output.Notifications;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Services.Atendimento;
+using EasyStock.Application.Services.Auth;
 using EasyStock.Application.Services.Notifications;
 using EasyStock.Application.UseCases.FeatureFlags;
 using EasyStock.Domain.Entities.Atendimento;
@@ -143,6 +144,16 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         Mensagem mensagem = null!;
         try
         {
+            // #2915: o eco só grava para telefone com cadastro. Só leitura: sem cadastro, nada é criado nem identificado.
+            var cadastro = await identificarCliente.ConsultarAsync(empresaId, eco.Para, ct);
+            if (cadastro is null)
+            {
+                WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.EcoSemCliente, null, entrada.PhoneNumberId);
+                logger.LogInformation("Webhook WhatsApp: eco de número sem cliente cadastrado descartado, telefone {Telefone}.",
+                    TrocaDeContatoService.MascararTelefone(eco.Para));
+                return true;
+            }
+
             var existente = await conversaRepository.ObterAbertaPorContatoAsync(empresaId, CanalConversa.WhatsApp, eco.Para, ct);
             var reabrir = false;
             if (existente is not null)
@@ -183,11 +194,8 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             {
                 conversa = Conversa.Abrir(empresaId, eco.Para, enviadaEm,
                     entrada.Contatos.FirstOrDefault(c => c.WaId == eco.Para)?.Nome);
-                // A loja puxou a conversa pelo celular: identifica (ou cria o lead) como na 1ª mensagem do cliente.
-                var identificacao = await identificarCliente.ExecuteAsync(
-                    new IdentificarClientePorTelefoneInput(empresaId, conversa.ContatoIdExterno, conversa.ContatoNome,
-                        HonrarDecisaoDaEquipe: true), ct);
-                if (identificacao.Cliente is { } cliente) conversa.VincularCliente(cliente.Id);
+                // Com cadastro, a conversa nasce com o cliente; compartilhado ou recusado fica para conferência.
+                if (cadastro.Cliente is { } cliente) conversa.VincularCliente(cliente.Id);
                 else conversa.ExigirConferenciaCliente();
                 var nova = conversa;
                 // #3815: o reenvio e o modelo de retomada travam o contato antes de unir o id ao eco; esta conversa nova nasce
@@ -201,8 +209,6 @@ public sealed class ProcessarEventoWhatsAppUseCase(
                     var surgiu = await conversaRepository.ObterAbertaPorContatoAsync(empresaId, CanalConversa.WhatsApp, eco.Para, token);
                     if (surgiu is not null)
                     {
-                        // O lead que a identificação deixou pendente era para a conversa nova, que não nasce.
-                        unitOfWork.DescartarAlteracoesPendentes();
                         surgiu = await conversaRepository.ObterPorIdComLockAsync(empresaId, surgiu.Id, token) ?? surgiu;
                         var noExistente = MontarEco(surgiu, eco, enviadaEm);
                         await conversaRepository.AddMensagemAsync(noExistente, token);
@@ -217,8 +223,6 @@ public sealed class ProcessarEventoWhatsAppUseCase(
                 }, ct);
                 if (gravadaNova is null)
                 {
-                    // Sem efeito: o lead que a identificação deixou pendente não pode sair no commit seguinte do mesmo payload.
-                    unitOfWork.DescartarAlteracoesPendentes();
                     WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.Eco, null, entrada.PhoneNumberId);
                     return true;
                 }

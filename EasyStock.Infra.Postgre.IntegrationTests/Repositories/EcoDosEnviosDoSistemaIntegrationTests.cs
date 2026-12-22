@@ -759,7 +759,9 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         var (liberar, wamid) = await WebhookAbrindoConversaNovaAsync(c);
         await using var db = Contexto(c.Empresa);
 
-        await AguardarTravaELiberarAsync(WebhookDoEco(db, c.Empresa).ExecuteAsync(PayloadEco(wamid)), liberar);
+        // #2915 item 7: telefone sem cadastro é descartado antes da trava: o eco não espera o webhook e não cria lead.
+        (await WebhookDoEco(db, c.Empresa).ExecuteAsync(PayloadEco(wamid))).Should().BeTrue();
+        await liberar();
         await db.SaveChangesAsync();
 
         await using var conferir = Contexto(c.Empresa);
@@ -1156,12 +1158,8 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
     [SkippableFact]
     public async Task EcoDoCelular_ConversaAbertaNoMeioDaEspera_NaoGravaOLeadPendente()
     {
+        // #2915 item 7: com cadastro para o telefone do eco, o eco espera a trava; sem cadastro seria descartado antes dela.
         var c = await SemearAsync(encerrada: true);
-        await using (var troca = Contexto(c.Empresa))
-        {
-            (await troca.Clientes.SingleAsync(x => x.Id == c.ClienteId)).Telefone = "11911112222";
-            await troca.SaveChangesAsync();
-        }
         var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
         var outra = Contexto(c.Empresa);
         var tx = await outra.Database.BeginTransactionAsync();

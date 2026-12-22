@@ -134,6 +134,37 @@ public class WppConnectWebhookParserTests
         mensagem.TextoCorpo.Should().Be("BEGIN:VCARD\nFN:Fulano\nEND:VCARD");
     }
 
+    /// <summary>Aviso de sistema da ponte traz body; não é fala do cliente, então não vira texto.</summary>
+    [Theory]
+    [InlineData("notification_template")]
+    [InlineData("call_log")]
+    [InlineData("gp2")]
+    [InlineData("protocol")]
+    public void Aviso_de_sistema_com_body_nao_vira_texto(string tipo)
+    {
+        var raw = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"sys1","from":"5511999999999@c.us","type":"{{{tipo}}}","body":"Aviso do WhatsApp","t":1793000000}""";
+
+        var mensagem = WppConnectWebhookParser.Parse(raw).Entradas.Single().Mensagens.Single();
+
+        mensagem.TextoCorpo.Should().BeNull();
+    }
+
+    [Fact]
+    public void Enquete_do_cliente_guarda_a_pergunta_como_texto()
+    {
+        var raw = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"poll1","from":"5511999999999@c.us","type":"poll_creation","body":"","pollName":"Qual sabor?","t":1793000000}""";
+
+        WppConnectWebhookParser.Parse(raw).Entradas.Single().Mensagens.Single().TextoCorpo.Should().Be("Qual sabor?");
+    }
+
+    [Fact]
+    public void Resposta_de_lista_do_cliente_guarda_o_corpo_como_texto()
+    {
+        var raw = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"lista1","from":"5511999999999@c.us","type":"list_response","body":"Opção B","t":1793000000}""";
+
+        WppConnectWebhookParser.Parse(raw).Entradas.Single().Mensagens.Single().TextoCorpo.Should().Be("Opção B");
+    }
+
     // #2915: o eco anterior ao início da captura é histórico da loja, como a mensagem recebida.
     [Fact]
     public void Eco_anterior_ao_inicio_da_captura_e_descartado()

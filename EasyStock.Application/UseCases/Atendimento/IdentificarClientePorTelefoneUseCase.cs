@@ -86,6 +86,32 @@ public sealed class IdentificarClientePorTelefoneUseCase(
         return new IdentificacaoCliente(novo, EhLead: true, EhNovo: true);
     }
 
+    /// <summary>
+    /// #2915 (eco da loja): só leitura, com a decisão da equipe e sem criar lead nem gravar hash. Devolve <c>null</c>
+    /// quando o telefone não tem cadastro; com cadastro compartilhado ou recusado pela equipe, o <c>Cliente</c> vem nulo.
+    /// </summary>
+    public async Task<IdentificacaoCliente?> ConsultarAsync(Guid empresaId, string waId, CancellationToken ct = default)
+    {
+        var candidatos = NormalizadorTelefone.CandidatosDeWaId(waId);
+        var telefones = candidatos.SelectMany(GrafiasDoCadastro).Distinct().ToArray();
+        var hashes = candidatos.Select(ClienteOtp.CalcularTelefoneHash).ToArray();
+        var decisao = await vinculos.ObterDecisaoAtivaAsync(empresaId, hashes, ct);
+
+        if (decisao?.ClienteEscolhidoId is { } escolhidoId
+            && await clienteRepository.GetByIdAsync(empresaId, escolhidoId) is { Ativo: true } escolhido
+            && escolhido.EmpresaId == empresaId)
+            return await ConhecidoAsync(empresaId, escolhido, ct);
+
+        if (await clienteRepository.TemTelefoneCompartilhadoAsync(empresaId, telefones, hashes, ct))
+            return new IdentificacaoCliente(null, EhLead: false, EhNovo: false);
+
+        var recusado = decisao?.ClienteRecusadoId;
+        var existente = await ProcurarAsync(empresaId, candidatos, preencherHash: false, recusado, ct);
+        if (existente is not null) return await ConhecidoAsync(empresaId, existente, ct);
+
+        return recusado is null ? null : new IdentificacaoCliente(null, EhLead: false, EhNovo: false);
+    }
+
     // #3538: quem gerou pedido é cliente, mesmo antes de pagar; o contador de compras do cadastro não decide.
     private async Task<IdentificacaoCliente> ConhecidoAsync(Guid empresaId, ClienteEntity cliente, CancellationToken ct)
     {

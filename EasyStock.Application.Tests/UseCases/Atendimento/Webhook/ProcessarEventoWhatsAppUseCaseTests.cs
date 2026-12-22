@@ -224,6 +224,14 @@ public class ProcessarEventoWhatsAppUseCaseTests
         .Replace("__PHONE__", PhoneNumberId).Replace("__WAID__", ContatoWaId)
         .Replace("__WAMID__", wamid).Replace("__ALVO__", alvo);
 
+    /// <summary>#2915: o eco só grava para telefone com cadastro; este helper deixa o telefone do contato cadastrado.</summary>
+    private Cliente ComClienteCadastrado()
+    {
+        var cliente = Cliente.Criar(_empresaId, "Cliente cadastrado");
+        _clienteRepository.FindByTelefoneAsync(_empresaId, Arg.Any<string>()).Returns(cliente);
+        return cliente;
+    }
+
     // #1765-6: gravar a entrada não é ler. O "lida" vai à Meta quando a atendente abre a conversa (marcar-lida do console).
     // #2928 S2
     private static string PayloadComReferral(string wamid, string? sourceId, string? headline, string? ctwaClid)
@@ -299,6 +307,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
     [Fact]
     public async Task EcoDoAppViraSaidaDaDonaEAssumeSemDispararOAgente()
     {
+        ComClienteCadastrado();
         var conversa = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddMinutes(-5));
         _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
             .Returns(conversa);
@@ -310,7 +319,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
             Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Saida && m.Autor == AutorMensagem.Dona
                 && m.ExternoId == "wamid.eco1" && m.Texto == "Já separo o seu bolo" && m.Status == StatusMensagem.Enviada),
             Arg.Any<CancellationToken>());
-        conversa.Situacao.Should().Be(SituacaoConversa.Assumida, "a loja respondeu pelo celular: a conversa fica assumida");
+        conversa.AssumidaPorUsuarioId.Should().BeNull("a loja respondeu pelo celular: ninguém do console assume por isso");
         conversa.NaoLidas.Should().Be(0);
         await _unitOfWork.Received(1).CommitAsync();
         _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
@@ -321,6 +330,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
     [Fact]
     public async Task EcoDeReacaoGravaALinhaSemAssumirNemMexerNaEspera()
     {
+        ComClienteCadastrado();
         // #2915: reação feita pelo celular da loja é registro; não assume a conversa nem zera a espera do cliente.
         // O eco de PayloadEcoReacao traz timestamp 1700000100: a entrada vem antes dele, senão a saída não moveria nada.
         var cliente = DateTime.UnixEpoch.AddSeconds(1700000000);
@@ -358,6 +368,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
     [Fact]
     public async Task EcoDeEnvioQueOConsoleGravouAntesDaTravaNaoGrava()
     {
+        ComClienteCadastrado();
         // #3778: o console gravou a saída entre a 1ª conferência do wamid e a trava da conversa.
         var conversa = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddMinutes(-5));
         var doConsole = Mensagem.Saida(_empresaId, conversa.Id, AutorMensagem.Atendente, DateTime.UtcNow, TipoConteudoMensagem.Texto, "Oi", "wamid.eco9");
@@ -378,6 +389,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
     [Fact]
     public async Task EcoDeConversaEncerradaAntesDaTravaFicaNoHistoricoSemReabrir()
     {
+        ComClienteCadastrado();
         var conversa = Conversa.Abrir(_empresaId, ContatoWaId, DateTime.UtcNow.AddMinutes(-5));
         _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
             .Returns(conversa);
@@ -394,15 +406,54 @@ public class ProcessarEventoWhatsAppUseCaseTests
     [Fact]
     public async Task EcoSemConversaAbertaAbreAConversaJaComADona()
     {
+        var cliente = ComClienteCadastrado();
+        Conversa? aberta = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => aberta = c), Arg.Any<CancellationToken>());
+
         await _useCase.ExecuteAsync(PayloadEco("wamid.eco3", "Bom dia! Seu pedido saiu."));
 
-        await _conversaRepository.Received(1).AddAsync(
-            Arg.Is<Conversa>(c => c.ContatoIdExterno == ContatoWaId && c.Situacao == SituacaoConversa.Assumida
-                && c.UltimaMensagemEntradaEm == null),
-            Arg.Any<CancellationToken>());
+        aberta.Should().NotBeNull();
+        aberta!.ContatoIdExterno.Should().Be(ContatoWaId);
+        aberta.Situacao.Should().Be(SituacaoConversa.Assumida);
+        aberta.UltimaMensagemEntradaEm.Should().BeNull();
+        aberta.ClienteId.Should().Be(cliente.Id, "o cliente cadastrado do telefone fica vinculado à conversa aberta pelo eco");
         _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
         await _publicadorEventos.DidNotReceiveWithAnyArgs().PublicarAsync<ConversaAbertaEvent>(
             default, default!, default!, default, default!, default, default, default, default);
+    }
+
+    /// <summary>#2915: eco de número sem cadastro é descartado: nada é criado e o motivo vai ao log, com o telefone mascarado.</summary>
+    [Fact]
+    public async Task EcoDeNumeroSemCadastroEDescartadoSemCriarNada()
+    {
+        var logger = new LoggerQueGuarda();
+
+        var completo = await CriarUseCase(logger: logger).ExecuteAsync(PayloadEco("wamid.eco-sem-cadastro", "Oi"));
+
+        completo.Should().BeTrue();
+        await _clienteRepository.DidNotReceiveWithAnyArgs().AddAsync(default!);
+        await _conversaRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _conversaRepository.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
+        await _unitOfWork.DidNotReceive().CommitAsync();
+        logger.Linhas.Should().ContainSingle(l => l.Contains(WebhookSemEfeito.EcoSemCliente));
+        logger.Linhas.Should().NotContain(l => l.Contains(ContatoWaId), "o telefone completo nunca vai ao log");
+    }
+
+    /// <summary>#2915: o contato que fala depois de um eco descartado abre a conversa como qualquer entrada.</summary>
+    [Fact]
+    public async Task PrimeiraMensagemDoClienteDepoisDeEcoDescartadoAbreAConversa()
+    {
+        await _useCase.ExecuteAsync(PayloadEco("wamid.eco-antes", "Oi"));
+        Conversa? aberta = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => aberta = c), Arg.Any<CancellationToken>());
+
+        (await _useCase.ExecuteAsync(PayloadTexto("wamid.entrada-depois", "Oi, tudo bem?"))).Should().BeTrue();
+
+        aberta.Should().NotBeNull();
+        aberta!.ContatoIdExterno.Should().Be(ContatoWaId);
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Entrada && m.ExternoId == "wamid.entrada-depois"),
+            Arg.Any<CancellationToken>());
     }
 
     /// <summary>
@@ -750,6 +801,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
     [Fact]
     public async Task FalhaAoGravarEcoNaoLevaOWamidAoLog()
     {
+        ComClienteCadastrado();
         // #3609
         var logger = new LoggerQueGuarda();
         _unitOfWork.CommitAsync().Returns<int>(_ => throw new InvalidOperationException("falha"));
@@ -762,6 +814,7 @@ public class ProcessarEventoWhatsAppUseCaseTests
     [Fact]
     public async Task FalhaNoAvisoDoEcoAoConsoleNaoLevaOWamidAoLog()
     {
+        ComClienteCadastrado();
         var logger = new LoggerQueGuarda();
         _eventPublisher.PublicarAsync(Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<object>(), Arg.Any<CancellationToken>())
             .Returns<Task>(_ => throw new InvalidOperationException("console fora"));
@@ -1014,13 +1067,87 @@ public class ProcessarEventoWhatsAppUseCaseTests
     [Fact]
     public async Task EntradaVcardDoClienteContaComoNaoLida()
     {
-        // #2915: o vcard do cliente é mensagem real (não registro): soma em não lidas.
+        // #2915: o vcard do cliente é mensagem real (não registro): soma em não lidas, liga a espera e avisa o assistente.
         Conversa? conversa = null;
         await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversa = c), Arg.Any<CancellationToken>());
 
-        await _useCase.ExecuteAsync(PayloadTipo("wamid.vcard-cliente", "contacts", "\"contacts\":[{\"name\":{\"formatted_name\":\"Fulano\"}}]"));
+        await ExecutarWppAsync("wpp-vcard", "vcard", "\"body\":\"BEGIN:VCARD\\nFN:Fulano\\nEND:VCARD\"");
 
         conversa!.NaoLidas.Should().Be(1);
+        conversa.AguardaResposta.Should().BeTrue();
+        await _publicadorEventos.Received(1).PublicarAsync(_empresaId, MensagemRecebidaAssistenteEvent.TipoEvento, "Conversa",
+            Arg.Any<Guid>(), Arg.Any<MensagemRecebidaAssistenteEvent>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<Guid?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>#2915: payload do WPPConnect passa pelo parser e entra pelo caminho normalizado da ponte.</summary>
+    private async Task ExecutarWppAsync(string id, string tipo, string campos)
+    {
+        var raw = $"{{\"event\":\"onmessage\",\"session\":\"{CredencialWppConnect.NomeSessao(_empresaId)}\",\"id\":\"{id}\",\"from\":\"{ContatoWaId}@c.us\",\"type\":\"{tipo}\",{campos},\"t\":{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}}}";
+        var empresa = Empresa.Criar("Casa da Baba", "11111111000191");
+        empresa.Id = _empresaId;
+        _empresaRepository.GetByIdAsync(_empresaId).Returns(empresa);
+        await _useCase.ExecuteNormalizadoAsync(WppConnectWebhookParser.Parse(raw), _empresaId);
+    }
+
+    /// <summary>#2915: aviso de sistema da ponte com body é só registro; não soma em não lidas nem liga a espera.</summary>
+    [Theory]
+    [InlineData("notification_template", "\"body\":\"Aviso do WhatsApp\"")]
+    [InlineData("call_log", "\"body\":\"Chamada perdida\"")]
+    public async Task AvisoDeSistemaWppComBodyEhSoRegistro(string tipo, string campos)
+    {
+        Conversa? conversa = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversa = c), Arg.Any<CancellationToken>());
+
+        await ExecutarWppAsync("wpp-" + tipo, tipo, campos);
+
+        conversa!.NaoLidas.Should().Be(0);
+        conversa.AguardaResposta.Should().BeFalse();
+    }
+
+    /// <summary>#2915: enquete e resposta de lista do cliente têm texto, então contam como fala.</summary>
+    [Theory]
+    [InlineData("poll_creation", "\"body\":\"\",\"pollName\":\"Qual sabor?\"")]
+    [InlineData("list_response", "\"body\":\"Opção B\"")]
+    public async Task EnqueteEListaDoClienteContamComoFala(string tipo, string campos)
+    {
+        Conversa? conversa = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversa = c), Arg.Any<CancellationToken>());
+
+        await ExecutarWppAsync("wpp-" + tipo, tipo, campos);
+
+        conversa!.NaoLidas.Should().Be(1);
+        conversa.AguardaResposta.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// #2915 (item 4 da revisão): o eco numa conversa escalada mantém o motivo e não atribui a ninguém; a gravação do
+    /// envio automático completa a mesma linha como Sistema, sem repetir nem avisar o assistente.
+    /// </summary>
+    [Fact]
+    public async Task EcoEGravacaoDoSistemaNaConversaEscaladaCompletamAMesmaLinha()
+    {
+        var t0 = DateTime.UtcNow.AddMinutes(-10);
+        var conversa = Conversa.Abrir(_empresaId, ContatoWaId, t0);
+        conversa.RegistrarEntrada(t0.AddMinutes(1));
+        conversa.Escalar(t0.AddMinutes(2), "Cliente pediu atendente");
+        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
+            .Returns(conversa);
+        Mensagem? eco = null;
+        await _conversaRepository.AddMensagemAsync(Arg.Do<Mensagem>(m => eco = m), Arg.Any<CancellationToken>());
+
+        await _useCase.ExecuteAsync(PayloadEco("wamid.eco-sistema", "Seu pedido saiu"));
+        _conversaRepository.ObterMensagemPorExternoIdAsync(_empresaId, "wamid.eco-sistema", Arg.Any<CancellationToken>()).Returns(eco);
+        await _conversaRepository.AdicionarAsync(
+            Mensagem.Saida(_empresaId, conversa.Id, AutorMensagem.Sistema, DateTime.UtcNow, TipoConteudoMensagem.Texto,
+                "Seu pedido saiu", "wamid.eco-sistema"), default);
+
+        eco!.Autor.Should().Be(AutorMensagem.Sistema);
+        await _conversaRepository.Received(1).AddMensagemAsync(Arg.Any<Mensagem>(), Arg.Any<CancellationToken>());
+        conversa.AssumidaPorUsuarioId.Should().BeNull();
+        conversa.MotivoEscalada.Should().Be("Cliente pediu atendente");
+        await _publicadorEventos.DidNotReceiveWithAnyArgs().PublicarAsync<MensagemRecebidaAssistenteEvent>(
+            default, default!, default!, default, default!, default, default, default, default);
     }
 
     [Fact]

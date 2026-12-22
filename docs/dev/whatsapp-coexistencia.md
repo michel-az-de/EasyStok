@@ -190,8 +190,11 @@ real e a conexão, além de uma mensagem nova; a cópia do perfil sozinha não c
   dona. O eco do envio do próprio EasyStok (console, aviso, cobrança, programada) se une à linha do envio pelo id e
   fica com o autor dele (#3778, #3815, #3838). Limites: eco de mídia vira aviso de texto; eco para contato cujo LID
   a ponte não resolve é descartado (motivo `eco_sem_destino`), e essa resposta não aparece no portal; a nota que a
-  loja manda para o próprio número também é descartada; responder pelo celular a quem não é cliente (fornecedor,
-  família) abre conversa e cadastra o lead, como a 1ª mensagem de um contato novo.
+  loja manda para o próprio número também é descartada. Regra (#2915, item 7): o eco só grava para telefone com
+  cadastro, consultado só para leitura; número sem cadastro é descartado com o motivo `eco_sem_cliente`, sem criar
+  cliente, lead, conversa ou mensagem, e o log traz o telefone mascarado. Custo: a resposta da loja a número novo não
+  entra no histórico; a conversa abre quando esse contato escreve. Cliente cadastrado sem conversa aberta abre ou
+  reabre a conversa com a fala da dona; telefone compartilhado ou recusado segue para conferência, como antes.
 - Não há importação do histórico anterior, grupos, campanhas ou garantia contra bloqueio.
 - Remover o vínculo pela tela faz logout e desativa somente a credencial WPPConnect da empresa;
   o próximo envio usa Meta quando ela estiver configurada. Sem Meta real, o envio é recusado.

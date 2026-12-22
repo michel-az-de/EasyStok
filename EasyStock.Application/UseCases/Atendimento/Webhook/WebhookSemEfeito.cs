@@ -18,6 +18,8 @@ public static class WebhookSemEfeito
     public const string Eco = "eco";
     /// <summary>#2118 I2 e #2915: eco sem telefone do cliente (LID não resolvido) ou para o próprio número da loja.</summary>
     public const string EcoSemDestino = "eco_sem_destino";
+    /// <summary>#2915: eco da loja para telefone sem cadastro. Não cria cliente, lead, conversa nem mensagem.</summary>
+    public const string EcoSemCliente = "eco_sem_cliente";
     public const string ModuloDesligado = "modulo_desligado";
     public const string ErroDominio = "erro_dominio";
 
