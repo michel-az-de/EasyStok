@@ -18,6 +18,7 @@ public class RegraDeAtrasoTests
     [InlineData(StatusPedidoMapper.Entregue, -60, false)]
     [InlineData(StatusPedidoMapper.Cancelado, -60, false)]
     [InlineData(StatusPedidoMapper.Rascunho, -60, false)]
+    [InlineData(StatusPedidoMapper.AguardandoAceiteCanal, -60, false)]
     public void AtrasaSoOAbertoComHoraMarcadaVencida(string status, int minutos, bool atrasado)
     {
         var marcado = Agora.AddMinutes(minutos);

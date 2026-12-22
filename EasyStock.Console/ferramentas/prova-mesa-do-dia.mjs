@@ -55,7 +55,7 @@ const TELEFONE = '+5511987654321'
     page: 1, pageSize: 1, status: STATUS_ABERTOS.join(','), entregaAte: '2026-11-27', sort: 'entrega', order: 'asc',
   })
   assert.ok(!('ate' in consulta), 'o corte é pela entrega (agendada ou criação), não pela criação')
-  assert.deepEqual([...STATUS_ABERTOS], ['aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando', 'aprovado_baba', 'preparando', 'pronto', 'saiu_para_entrega'])
+  assert.deepEqual([...STATUS_ABERTOS], ['aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando_aceite_canal', 'aguardando', 'aprovado_baba', 'preparando', 'pronto', 'saiu_para_entrega'])
   console.log('ok domínio: ontem é o dia anterior da loja (22h de SP) e a consulta usa entregaAte')
 }
 {

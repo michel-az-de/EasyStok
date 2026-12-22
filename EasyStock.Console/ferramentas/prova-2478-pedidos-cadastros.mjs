@@ -49,8 +49,8 @@ assert.equal(PERIODOS_PEDIDO[0].valor, 'tudo', 'Cadastro não esconde dado atrá
 assert.equal(ORDENS_PEDIDO[0].valor, 'mais-recentes')
 assert.throws(() => consultaDePedidos({ ordem: 'qualquer' }, meioDia), /ordem/)
 
-// Situação: os dez tokens do StatusPedidoMapper, com o nome da Cozinha; pílula só no que pede ação.
-const tokens = ['rascunho', 'aguardando_pagamento', 'aguardando_aprovacao_baba', 'aprovado_baba', 'aguardando', 'preparando', 'pronto', 'saiu_para_entrega', 'entregue', 'cancelado']
+// Situação: os onze tokens do StatusPedidoMapper, com o nome da Cozinha; pílula só no que pede ação.
+const tokens = ['rascunho', 'aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando_aceite_canal', 'aprovado_baba', 'aguardando', 'preparando', 'pronto', 'saiu_para_entrega', 'entregue', 'cancelado']
 for (const t of tokens) assert.ok(SITUACOES_PEDIDO.some(s => s.valor.split(',').includes(t)), `Filtro sem a situação ${t}`)
 assert.equal(new Set(SITUACOES_PEDIDO.map(s => s.rotulo)).size, SITUACOES_PEDIDO.length, 'Um rótulo por opção do filtro')
 assert.equal(SITUACOES_PEDIDO.find(s => s.rotulo === 'Na fila').valor, 'aguardando,aprovado_baba', 'Na fila junta o pago e o aprovado, como a Cozinha')
@@ -62,7 +62,7 @@ assert.equal(rotuloDaSituacao('saiu_para_entrega'), 'Saiu para entrega')
 assert.equal(rotuloDaSituacao('aguardando_pagamento'), 'Aguardando pagamento')
 assert.equal(rotuloDaSituacao('status_novo'), 'Status novo', 'Token desconhecido vira texto legível, nunca some')
 assert.equal(rotuloDaSituacao(null), 'Sem situação')
-assert.deepEqual(tokens.filter(situacaoPedeAcao), ['aguardando_pagamento', 'aguardando_aprovacao_baba'])
+assert.deepEqual(tokens.filter(situacaoPedeAcao), ['aguardando_pagamento', 'aguardando_aprovacao_baba', 'aguardando_aceite_canal'])
 
 // Canal: texto livre da API vira nome conhecido; o desconhecido aparece como veio, legível.
 assert.equal(rotuloDoCanal('storefront'), 'Site')

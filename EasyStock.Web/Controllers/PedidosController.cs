@@ -79,7 +79,7 @@ public class PedidosController(
         var statusesValidos = new[]
         {
             "aguardando", "preparando", "pronto", "saiu_para_entrega", "entregue", "cancelado",
-            "rascunho", "aguardando_pagamento", "aguardando_aprovacao_baba", "aprovado_baba",
+            "rascunho", "aguardando_pagamento", "aguardando_aprovacao_baba", "aprovado_baba", "aguardando_aceite_canal",
         };
         var statusFiltro = !string.IsNullOrWhiteSpace(status) && statusesValidos.Contains(status) ? status : null;
 

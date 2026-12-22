@@ -14,6 +14,7 @@ public sealed class VigiaOperacaoQuery(EasyStockDbContext db) : IVigiaOperacaoQu
         StatusPedidoMapper.Entregue, StatusPedidoMapper.Cancelado, StatusPedidoMapper.Rascunho,
         // Pix não pago, carrinho abandonado e exceção que a dona ainda não aprovou não são compromisso da cozinha.
         StatusPedidoMapper.AguardandoPagamento, StatusPedidoMapper.AguardandoAprovacaoBaba,
+        StatusPedidoMapper.AguardandoAceiteCanal,
     ];
 
     // Corrida que não leva mais o pedido: cancelada, falhou, voltando ou já entregue.

@@ -31,6 +31,7 @@ public class StatusPedidoVocabularioTests
     [InlineData(StatusPedido.AguardandoPagamento, "AguardandoPagamento")]
     [InlineData(StatusPedido.AguardandoAprovacaoBaba, "AguardandoAprovacaoBaba")]
     [InlineData(StatusPedido.AprovadoBaba, "AprovadoBaba")]
+    [InlineData(StatusPedido.AguardandoAceiteCanal, "AguardandoAceiteCanal")]
     [InlineData(StatusPedido.Aguardando, "EmPreparo")]
     [InlineData(StatusPedido.Preparando, "EmPreparo")]
     [InlineData(StatusPedido.Pronto, "Pronto")]

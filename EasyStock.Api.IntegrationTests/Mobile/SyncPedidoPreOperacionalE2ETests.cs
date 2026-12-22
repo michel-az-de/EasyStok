@@ -43,6 +43,23 @@ public class SyncPedidoPreOperacionalE2ETests(MobileE2EFixture fixture)
     }
 
     [SkippableFact]
+    public async Task EcoCanceladoDePedidoAguardandoAceiteDoCanal_NaoCancelaOErpNemEspalhaCanceladoAOutroAparelho()
+    {
+        Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");
+        var (empresaId, lojaId) = await fixture.SeedEmpresaELojaAsync();
+        var (aparelho, outro) = (await AparelhoAsync(empresaId, lojaId), await AparelhoAsync(empresaId, lojaId));
+        var pedidoId = await SemearPedidoAsync(empresaId, lojaId, StatusPedidoMapper.AguardandoAceiteCanal);
+
+        await PushCanceladoAsync(aparelho, pedidoId);
+
+        (await StatusDoErpAsync(pedidoId)).Should().Be(StatusPedidoMapper.AguardandoAceiteCanal);
+        (await VendaDoPedidoAsync(pedidoId)).Should().BeNull();
+        var desceAoOutro = await PullAsync(outro);
+        desceAoOutro.Any(m => m.Type == "order.upsert" && m.Payload.GetProperty("id").GetString() == pedidoId.ToString()).Should().BeFalse();
+        desceAoOutro.Should().Contain(m => m.Type == "order.delete" && m.Payload.GetProperty("id").GetString() == pedidoId.ToString());
+    }
+
+    [SkippableFact]
     public async Task EcoCanceladoDePedidoAguardandoAprovacao_O_ProprioAparelhoRecebeOrderDelete()
     {
         Skip.If(!fixture.IsAvailable, "Docker/PostgreSQL unavailable");

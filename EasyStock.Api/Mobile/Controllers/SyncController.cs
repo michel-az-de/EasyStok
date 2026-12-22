@@ -491,7 +491,7 @@ public class SyncController(
     private async Task<HashSet<Guid>> PedidosPreOperacionaisAsync(Guid? empresaId, List<Guid> pedidoIds)
     {
         if (pedidoIds.Count == 0) return [];
-        var statusPreOperacional = new[] { StatusPedidoMapper.Rascunho, StatusPedidoMapper.AguardandoAprovacaoBaba };
+        var statusPreOperacional = new[] { StatusPedidoMapper.Rascunho, StatusPedidoMapper.AguardandoAprovacaoBaba, StatusPedidoMapper.AguardandoAceiteCanal };
         return (await _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.EmpresaId == empresaId && pedidoIds.Contains(p.Id) && statusPreOperacional.Contains(p.Status))
             .Select(p => p.Id).ToListAsync()).ToHashSet();

@@ -1,4 +1,5 @@
-﻿using EasyStock.Domain.Exceptions;
+﻿using EasyStock.Domain.Entities;
+using EasyStock.Domain.Exceptions;
 using EasyStock.Domain.Sales;
 using FluentAssertions;
 
@@ -28,6 +29,9 @@ public class PedidoStateMachineTests
         new object[] { StatusPedido.AguardandoAprovacaoBaba, StatusPedido.Cancelado },
         new object[] { StatusPedido.AprovadoBaba, StatusPedido.Preparando },
         new object[] { StatusPedido.AprovadoBaba, StatusPedido.Cancelado },
+        // Pedido de canal (iFood, #3861): do aceite do canal só para a fila ou cancelado
+        new object[] { StatusPedido.AguardandoAceiteCanal, StatusPedido.Aguardando },
+        new object[] { StatusPedido.AguardandoAceiteCanal, StatusPedido.Cancelado },
     };
 
     public static IEnumerable<object[]> TransicoesInvalidas() => new[]
@@ -63,6 +67,16 @@ public class PedidoStateMachineTests
         new object[] { StatusPedido.Entregue, StatusPedido.SaiuParaEntrega },
         new object[] { StatusPedido.Cancelado, StatusPedido.SaiuParaEntrega },
         new object[] { StatusPedido.AprovadoBaba, StatusPedido.SaiuParaEntrega },
+        // Pedido de canal: não pula a fila, não vira aprovação da Baba e ninguém mais entra no status
+        new object[] { StatusPedido.AguardandoAceiteCanal, StatusPedido.Preparando },
+        new object[] { StatusPedido.AguardandoAceiteCanal, StatusPedido.Pronto },
+        new object[] { StatusPedido.AguardandoAceiteCanal, StatusPedido.Entregue },
+        new object[] { StatusPedido.AguardandoAceiteCanal, StatusPedido.AprovadoBaba },
+        new object[] { StatusPedido.AguardandoAceiteCanal, StatusPedido.AguardandoAceiteCanal },
+        new object[] { StatusPedido.Aguardando, StatusPedido.AguardandoAceiteCanal },
+        new object[] { StatusPedido.Rascunho, StatusPedido.AguardandoAceiteCanal },
+        new object[] { StatusPedido.AguardandoPagamento, StatusPedido.AguardandoAceiteCanal },
+        new object[] { StatusPedido.Cancelado, StatusPedido.AguardandoAceiteCanal },
     };
 
     [Theory]
@@ -114,6 +128,49 @@ public class PedidoStateMachineTests
             PedidoStateMachine.Transicoes.Should().ContainKey(status,
                 $"todo status precisa ter entrada em Transicoes (mesmo que vazia, como Cancelado)");
         }
+    }
+
+    [Fact]
+    public void AguardandoAceiteCanal_e_pre_operacional_aberto_sem_estoque_e_sem_demanda()
+    {
+        var s = StatusPedido.AguardandoAceiteCanal;
+        PedidoStateMachine.PreOperacionais.Should().Contain(s);
+        PedidoStateMachine.Abertos.Should().Contain(s);
+        PedidoStateMachine.AceitaPagamento(s).Should().BeFalse();
+        PedidoStateMachine.DemandaAConsumir.Should().NotContain(s);
+        PedidoStateMachine.ComEstoqueDescontado.Should().NotContain(s);
+        PedidoStateMachine.DescontaEstoque(s).Should().BeFalse();
+        PedidoStateMachine.Finais.Should().NotContain(s);
+    }
+
+    [Fact]
+    public void Pedido_de_canal_nasce_em_AguardandoAceiteCanal()
+    {
+        var pedido = Pedido.Criar(Guid.NewGuid(), origem: "ifood", statusInicial: StatusPedido.AguardandoAceiteCanal);
+
+        pedido.StatusEnum.Should().Be(StatusPedido.AguardandoAceiteCanal);
+        pedido.Status.Should().Be("aguardando_aceite_canal");
+    }
+
+    [Theory]
+    [InlineData("web")]
+    [InlineData("console")]
+    [InlineData(null)]
+    public void Pedido_que_nao_e_de_canal_nao_nasce_em_AguardandoAceiteCanal(string? origem)
+    {
+        var act = () => Pedido.Criar(Guid.NewGuid(), origem: origem, statusInicial: StatusPedido.AguardandoAceiteCanal);
+
+        act.Should().Throw<RegraDeDominioVioladaException>();
+    }
+
+    [Fact]
+    public void Aceite_do_canal_leva_o_pedido_para_a_fila_da_cozinha()
+    {
+        var pedido = Pedido.Criar(Guid.NewGuid(), origem: "ifood", statusInicial: StatusPedido.AguardandoAceiteCanal);
+
+        pedido.MudarStatus(StatusPedido.Aguardando);
+
+        pedido.StatusEnum.Should().Be(StatusPedido.Aguardando);
     }
 
     [Fact]
