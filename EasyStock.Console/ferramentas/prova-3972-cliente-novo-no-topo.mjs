@@ -88,11 +88,11 @@ confere('chip de origem: a fonte pelo nome, e "(anúncio campanha)" só quando �
   assert.equal(origem({ fonte: 'google', meio: 'organico' }).texto, 'Google')
   assert.equal(origem({ fonte: 'direto', meio: 'organico' }).texto, 'Site direto')
   assert.equal(origem({ fonte: 'l.instagram.com', meio: 'organico' }).texto, 'l.instagram.com', 'host desconhecido aparece como veio')
-  assert.equal(origem({ fonte: 'google', meio: 'cpc', campanha: 'natal' }).texto, 'Google (anúncio natal)')
+  assert.equal(origem({ fonte: 'google', meio: 'cpc', campanha: 'verao' }).texto, 'Google (anúncio verao)')
   assert.equal(origem({ fonte: 'google', meio: 'organico', temIdClique: true }).texto, 'Google (anúncio)')
-  assert.equal(origem({ fonte: 'google', meio: 'organico', campanha: 'natal' }).texto, 'Google', 'campanha com meio orgânico não é anúncio')
-  assert.equal(origemDoContato({ canal: 'WhatsApp', origem: { plataforma: 'meta', via: 'anuncio_whatsapp', tituloAnuncio: 'Fondue de Natal', temIdClique: true } }).texto,
-    'Instagram ou Facebook (anúncio Fondue de Natal)')
+  assert.equal(origem({ fonte: 'google', meio: 'organico', campanha: 'verao' }).texto, 'Google', 'campanha com meio orgânico não é anúncio')
+  assert.equal(origemDoContato({ canal: 'WhatsApp', origem: { plataforma: 'meta', via: 'anuncio_whatsapp', tituloAnuncio: 'Fondue de Verão', temIdClique: true } }).texto,
+    'Instagram ou Facebook (anúncio Fondue de Verão)')
   assert.equal(veioDeAnuncio({ via: 'site_chat', meio: 'organico', campanha: 'x' }), false)
   assert.equal(veioDeAnuncio(null), false)
 })

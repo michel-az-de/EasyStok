@@ -22,9 +22,9 @@ const ORIGEM_INSTAGRAM = { plataforma: 'meta', via: 'site_chat', fonte: 'instagr
 const conversas = [
   resumo('c-tres', { canal: 'WhatsApp', contatoNome: 'Cliente Tres', contatoIdExterno: '5511990000001', clienteId: 'cli-tres', temPedido: false, ha: 20 * 24 * 60, texto: 'Importante ter horário de entrega', numeroComanda: 54 }),
   resumo('c-quatro', { canal: 'WhatsApp', contatoNome: 'Cliente Quatro', contatoIdExterno: '5511990000002', clienteId: 'cli-quatro', temPedido: true, ha: 15, texto: 'Obrigado!', numeroComanda: 55,
-    origem: { plataforma: 'google', via: 'site', fonte: 'google', meio: 'cpc', campanha: 'Natal', tituloAnuncio: null, temIdClique: true } }),
+    origem: { plataforma: 'google', via: 'site', fonte: 'google', meio: 'cpc', campanha: 'Verão', tituloAnuncio: null, temIdClique: true } }),
   resumo('c-ana-w', { canal: 'WhatsApp', contatoNome: 'Ana', contatoIdExterno: '5511990000003', clienteId: 'cli-ana', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 6, inicio: 7, texto: 'olá, quem eu falo? continuo o pedido por aqui?', numeroComanda: 57 }),
-  resumo('c-ana-s', { canal: 'ChatSite', contatoNome: 'Ana', contatoIdExterno: 'visitante-1', clienteId: 'cli-ana', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 8, inicio: 8, texto: 'Quero ajuda para montar meu pedido', numeroComanda: 56, origem: ORIGEM_INSTAGRAM }),
+  resumo('c-ana-s', { canal: 'ChatSite', contatoNome: 'Ana', contatoIdExterno: 'visitante-1', clienteId: 'cli-ana', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 8, inicio: 8, texto: 'Oi, vi o anúncio e queria ver o cardápio', numeroComanda: 56, origem: ORIGEM_INSTAGRAM }),
   resumo('c-vis-1', { canal: 'ChatSite', contatoNome: null, contatoIdExterno: 'visitante-2', clienteId: null, temPedido: null, ha: 40, texto: 'Vocês entregam na Barra Funda?', numeroComanda: 53,
     origem: { plataforma: 'outra', via: 'site_chat', fonte: 'direto', meio: 'organico', campanha: null, tituloAnuncio: null, temIdClique: false } }),
   resumo('c-vis-2', { canal: 'ChatSite', contatoNome: null, contatoIdExterno: 'visitante-3', clienteId: null, temPedido: null, ha: 60 * 24 * 15, texto: 'Qual o prazo?', numeroComanda: 52 }),
@@ -85,7 +85,7 @@ try {
     }
     assert.match(await cartao(page, 'c-ana-s').innerText(), /Instagram/)
     assert.match(await cartao(page, 'c-ana-w').innerText(), /WhatsApp direto/)
-    assert.match(await cartao(page, 'c-quatro').innerText(), /Google \(anúncio Natal\)/)
+    assert.match(await cartao(page, 'c-quatro').innerText(), /Google \(anúncio Verão\)/)
     assert.match(await cartao(page, 'c-vis-1').innerText(), /Site direto/)
     assert.match(await cartao(page, 'c-vis-2').innerText(), /Origem não informada/)
     const tha = await cartao(page, 'c-tres').innerText()
