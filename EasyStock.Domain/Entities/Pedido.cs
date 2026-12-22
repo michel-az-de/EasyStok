@@ -389,6 +389,21 @@ namespace EasyStock.Domain.Entities
         }
 
         /// <summary>
+        /// F1.4 (#3860): desconto que o canal deu no pedido. Nunca passa do subtotal dos pratos e não soma ao de primeiro pedido.
+        /// Só grava <see cref="Desconto"/>; o total é do chamador.
+        /// </summary>
+        public void AplicarDescontoDoCanal(decimal subtotalDosPratos, decimal valor)
+        {
+            if (valor < 0m)
+                throw new RegraDeDominioVioladaException($"O desconto do canal não pode ser negativo (recebido: {valor}).");
+            if (Desconto > 0m || DescontoPrimeiroPedidoChave is not null)
+                throw new RegraDeDominioVioladaException("O pedido já tem desconto.");
+
+            Desconto = Math.Min(valor, Math.Max(0m, subtotalDosPratos));
+            AlteradoEm = DateTime.UtcNow;
+        }
+
+        /// <summary>
         /// #3545: a fórmula do total líquido: tudo o que não é frete mais o frete, menos o desconto, que nunca passa do que
         /// não é frete (o total não cai abaixo do frete). Com desconto 0 é a soma bruta de <see cref="TotalDe"/>.
         /// </summary>
@@ -562,7 +577,13 @@ namespace EasyStock.Domain.Entities
         /// #2018: linha de produção: prato do cardápio (com linha de preparo congelada) ou produto do ERP. É o que o canhoto e
         /// a comanda impressa agrupam; frete e linha avulsa ficam de fora.
         /// </summary>
-        public bool EhProduto => !string.IsNullOrWhiteSpace(LinhaSnapshot) || CardapioItemId is not null || ProdutoId is not null;
+        public bool EhProduto => EhDeCanal || !string.IsNullOrWhiteSpace(LinhaSnapshot) || CardapioItemId is not null || ProdutoId is not null;
+
+        /// <summary>
+        /// F1.4 (#3860): item que veio de um canal externo (iFood) e pode não ter produto mapeado. Conta como produto: sai na comanda,
+        /// no canhoto e na contagem de volumes. Default false: o pedido existente não muda.
+        /// </summary>
+        public bool EhDeCanal { get; set; }
 
         public Guid Id { get; set; }
         public Guid PedidoId { get; set; }

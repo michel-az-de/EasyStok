@@ -109,6 +109,8 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
         pedido.Canal = "ifood";
         pedido.Status = StatusPedidoMapper.Preparando;
         dbA.Pedidos.Add(pedido);
+        // #3860: só conta o pedido que o canal mandou, o que tem id externo em pedido_canal.
+        dbA.PedidosCanal.Add(PedidoCanal.Criar(a, pedido.Id, "ifood", "ped-" + Guid.NewGuid().ToString("N"), Agora));
         await dbA.SaveChangesAsync();
 
         (await new ConexaoIntegracaoRepository(dbA).ExistePedidoAbertoDoCanalAsync(a, "ifood")).Should().BeTrue();

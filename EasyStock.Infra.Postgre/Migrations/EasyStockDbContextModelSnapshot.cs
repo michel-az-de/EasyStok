@@ -8880,6 +8880,11 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("EhDeCanal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Emoji")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
@@ -11778,6 +11783,193 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.ToTable("outbox_evento_integracao", (string)null);
                 });
 
+            modelBuilder.Entity("EasyStock.Domain.Integration.PedidoCanal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("AceitoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("aceito_em");
+
+                    b.Property<string>("Canal")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("canal");
+
+                    b.Property<string>("CodigoColeta")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("codigo_coleta");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criado_em");
+
+                    b.Property<string>("DisplayId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("display_id");
+
+                    b.Property<string>("DocumentoNota")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("documento_nota");
+
+                    b.Property<bool>("EhTeste")
+                        .HasColumnType("boolean")
+                        .HasColumnName("eh_teste");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("IdExterno")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("id_externo");
+
+                    b.Property<string>("JsonBruto")
+                        .HasColumnType("text")
+                        .HasColumnName("json_bruto");
+
+                    b.Property<Guid>("PedidoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pedido_id");
+
+                    b.Property<DateTime?>("PrazoAceiteEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("prazo_aceite_em");
+
+                    b.Property<int?>("QuemEntrega")
+                        .HasColumnType("integer")
+                        .HasColumnName("quem_entrega");
+
+                    b.Property<uint>("Revisao")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<decimal>("SubsidioCanal")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("subsidio_canal");
+
+                    b.Property<decimal>("TaxasCanal")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("taxas_canal");
+
+                    b.Property<decimal?>("Troco")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("troco");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CriadoEm")
+                        .HasDatabaseName("ix_pedido_canal_criado_em_com_dado_pessoal")
+                        .HasFilter("documento_nota IS NOT NULL OR json_bruto IS NOT NULL");
+
+                    b.HasIndex("PedidoId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pedido_canal_pedido_id");
+
+                    b.HasIndex("EmpresaId", "Canal", "IdExterno")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pedido_canal_empresa_canal_id_externo");
+
+                    b.ToTable("pedido_canal", (string)null);
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Integration.PedidoCanalAcao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Acao")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("acao");
+
+                    b.Property<DateTime>("CriadaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criada_em");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<Guid>("PedidoCanalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pedido_canal_id");
+
+                    b.Property<string>("Resultado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("resultado");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PedidoCanalId")
+                        .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id");
+
+                    b.ToTable("pedido_canal_acoes", (string)null);
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Integration.PedidoItemComplemento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodigoExterno")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("codigo_externo");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("Grupo")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("grupo");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("nome");
+
+                    b.Property<Guid>("PedidoItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pedido_item_id");
+
+                    b.Property<decimal>("PrecoUnitario")
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("preco_unitario");
+
+                    b.Property<decimal>("Quantidade")
+                        .HasColumnType("numeric(14,3)")
+                        .HasColumnName("quantidade");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PedidoItemId")
+                        .HasDatabaseName("ix_pedido_item_complementos_pedido_item_id");
+
+                    b.ToTable("pedido_item_complementos", (string)null);
+                });
+
             modelBuilder.Entity("EasyStock.Domain.Reporting.ReportRun", b =>
                 {
                     b.Property<Guid>("Id")
@@ -14415,6 +14607,33 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .IsRequired();
 
                     b.Navigation("Empresa");
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Integration.PedidoCanal", b =>
+                {
+                    b.HasOne("EasyStock.Domain.Entities.Pedido", null)
+                        .WithOne()
+                        .HasForeignKey("EasyStock.Domain.Integration.PedidoCanal", "PedidoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Integration.PedidoCanalAcao", b =>
+                {
+                    b.HasOne("EasyStock.Domain.Integration.PedidoCanal", null)
+                        .WithMany()
+                        .HasForeignKey("PedidoCanalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Integration.PedidoItemComplemento", b =>
+                {
+                    b.HasOne("EasyStock.Domain.Entities.PedidoItem", null)
+                        .WithMany()
+                        .HasForeignKey("PedidoItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Entities.AjusteInventario", b =>
