@@ -230,8 +230,11 @@ public sealed class TurnoAssistenteDuasEmpresasRlsTests(PostgreSqlDatabaseFixtur
         public ConcurrentQueue<string> Linhas { get; } = new();
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Linhas.Enqueue(formatter(state, exception));
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            // O desfecho do turno sai em Information (#3963); as falhas saem em Warning ou Error.
+            if (logLevel >= LogLevel.Warning) Linhas.Enqueue(formatter(state, exception));
+        }
     }
 
     /// <summary>Modelo roteirizado: 1ª volta chama consultar_pedido e chamar_humano; 2ª responde com o texto do roteiro.</summary>
