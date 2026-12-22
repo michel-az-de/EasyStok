@@ -42,6 +42,7 @@ export function criarControleIfood({ obter, conectar, desconectar }, publicar) {
   return {
     estado: () => estado,
     carregar,
+    limparErro: () => mudar({ erro: null, aviso: null }),
     conectar: (identificador) => rodar(() => conectar(normalizarIdentificadorDoIfood(identificador))),
     desconectar: async () => {
       const antes = estado.conexao?.modo

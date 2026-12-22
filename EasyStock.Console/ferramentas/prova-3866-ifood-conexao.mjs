@@ -41,7 +41,8 @@ confere('produção saudável: Conectado, tom ok, desconectar', () => {
   const s = situacaoDoIfood(conexao())
   assert.deepEqual(s.pilula, { tom: 'ok', texto: 'Conectado' })
   assert.equal(s.podeDesconectar, true)
-  assert.equal(s.podeConectar, false)
+  assert.equal(s.podeConectar, true)
+  assert.equal(s.acaoDeConectar, 'Trocar a loja', 'D-7: quem digitou o código errado troca sem desconectar')
 })
 
 confere('produção sem teste: Conectado, aguardando o primeiro teste (tom aviso)', () => {
@@ -221,6 +222,15 @@ await (async () => {
   assert.equal(abertas, 1, 'clique repetido não dispara outro GET')
   assert.equal(r.controle.estado().ocupado, false)
   passou += 1; console.log('ok  carregar marca ocupado e não repete o GET')
+
+  r = montar({ obter: async () => conexao({ modo: 'somenteConsulta' }), desconectar: async () => { throw new Erro('X', 500) } })
+  await r.controle.carregar()
+  await r.controle.desconectar()
+  assert.ok(r.controle.estado().erro, 'a falha do DELETE deixa erro no controle')
+  r.controle.limparErro()
+  assert.equal(r.controle.estado().erro, null)
+  assert.equal(r.controle.estado().aviso, null)
+  passou += 1; console.log('ok  limparErro apaga o erro da ação anterior (abrir o formulário não herda)')
 
   assert.deepEqual(Object.keys(ESTADO_INICIAL).sort(), ['aviso', 'carregado', 'conexao', 'erro', 'falhouLeitura', 'ocupado'])
   assert.equal(r.controle.estado().carregado, true)

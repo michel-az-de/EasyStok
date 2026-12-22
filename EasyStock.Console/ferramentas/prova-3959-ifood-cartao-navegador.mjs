@@ -71,7 +71,7 @@ const foto = async (page, nome, width) => {
   await page.screenshot({ path: join(pasta, arquivo), fullPage: true })
   indice.push({ nome, width, arquivo })
 }
-const pronto = async (page) => { await page.getByRole('button', { name: /Vincular ao iFood|Desconectar o iFood|Religar o iFood/ }).first().waitFor() }
+const pronto = async (page) => { await page.getByRole('button', { name: /Vincular ao iFood|Desconectar o iFood|Religar o iFood|Trocar a loja/ }).first().waitFor() }
 
 const browser = await chromium.launch({ headless: true })
 try {
@@ -175,7 +175,7 @@ try {
       await desconectar.waitFor()
       assert.deepEqual(chamadas.filter((c) => c.metodo === 'PUT').map((c) => JSON.parse(c.corpo)), [{ identificadorExterno: ID }], 'sem traços vira com traços')
       assert.match(await cartao(page).locator('output').first().innerText(), /Conectado/, 'a mudança de pílula é anunciada')
-      assert.equal(await focado(page), 'Desconectar o iFood', 'o foco não se perde ao fechar o formulário (D-5)')
+      assert.equal(await focado(page), 'Trocar a loja', 'o foco não se perde ao fechar o formulário (D-5)')
       const codigo = cartao(page).locator(`[title="${ID}"]`)
       assert.equal((await codigo.innerText()).trim(), ID.slice(0, 8) + '…', 'código curto com o inteiro no title (D-3)')
       assert.match(await codigo.evaluate((el) => getComputedStyle(el).fontFamily), /mono|courier|consolas/i, 'código em fonte de dado')
@@ -225,6 +225,35 @@ try {
       assert.equal(chamadas.filter((c) => c.metodo === 'PUT').length, 2)
       await context.close()
       console.log('ok  só consulta: sem frase contraditória, religar e troca recusada ' + sufixo)
+    }
+
+    // D-7: em produção a loja se troca pelo cartão; erro de ação anterior não vaza para o campo ao abrir.
+    {
+      const { context, page } = await abrir(browser, width, {
+        get: async () => ok(conexao({ modo: 'somenteConsulta' })),
+        del: async () => erroApi(500, 'ERRO', GENERICA),
+      })
+      await pronto(page)
+      await cartao(page).getByRole('button', { name: 'Desconectar o iFood' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Desconectar', exact: true }).click()
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+      await cartao(page).getByRole('alert').first().waitFor()
+      await cartao(page).getByRole('button', { name: 'Religar o iFood' }).click()
+      const campo = cartao(page).getByLabel('Código da loja no iFood')
+      await campo.waitFor()
+      assert.equal(await campo.getAttribute('aria-invalid'), null, 'o campo não herda o erro do DELETE')
+      assert.equal(await cartao(page).getByRole('alert').count(), 0)
+      await context.close()
+      console.log('ok  abrir o formulário limpa o erro da ação anterior ' + sufixo)
+    }
+    {
+      const { context, page } = await abrir(browser, width, { get: async () => ok(conexao()), put: async () => ok(conexao()) })
+      await pronto(page)
+      await cartao(page).getByRole('button', { name: 'Trocar a loja' }).click()
+      assert.equal(await cartao(page).getByLabel('Código da loja no iFood').inputValue(), ID, 'trocar já traz o código atual')
+      await foto(page, '11-trocar-a-loja', width)
+      await context.close()
+      console.log('ok  produção: Trocar a loja abre o formulário preenchido ' + sufixo)
     }
 
     // Desconectar: modal por modo (D-9); 200 sem mudar o estado e 404 com releitura falha ganham frase.

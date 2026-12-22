@@ -17,7 +17,7 @@ const DICA_DO_CODIGO = 'Copie o código da loja no Portal do Parceiro do iFood (
 // só da API; testar e a saúde entram com a F1.2, então aqui não há botão Testar. Se a leitura falha, o
 // cartão mostra só o erro: nunca "Desconectado" no lugar de um estado que não se conhece.
 export function CartaoIfood() {
-  const { carregado, conexao, erro, aviso, falhouLeitura, ocupado, conectar, desconectar, tentarDeNovo } = useConexaoIfood()
+  const { carregado, conexao, erro, aviso, falhouLeitura, ocupado, conectar, desconectar, limparErro, tentarDeNovo } = useConexaoIfood()
   const [confirmando, setConfirmando] = useState(false)
   const botaoAbrir = useRef(null)
   const botaoDesconectar = useRef(null)
@@ -59,7 +59,7 @@ export function CartaoIfood() {
         </p>
         {erro && !editando && <ErroDoCartao>{erro}</ErroDoCartao>}
         {situacao.podeConectar && !editando && (
-          <Botao ref={botaoAbrir} variante="texto" onClick={() => abrir(ligada ? conexao.identificadorExterno : '')}>{situacao.acaoDeConectar}</Botao>
+          <Botao ref={botaoAbrir} variante="texto" onClick={() => { limparErro(); abrir(ligada ? conexao.identificadorExterno : '') }}>{situacao.acaoDeConectar}</Botao>
         )}
         {editando && (
           <div className={css.formularioCredencial}>

@@ -8,5 +8,5 @@ export function useConexaoIfood() {
   const controle = useMemo(() => criarControleIfood(
     { obter: obterConexaoIfood, conectar: conectarIfood, desconectar: desconectarIfood }, (e) => setEstado(e)), [])
   useEffect(() => { controle.carregar() }, [controle])
-  return { ...estado, conectar: controle.conectar, desconectar: controle.desconectar, tentarDeNovo: controle.carregar }
+  return { ...estado, conectar: controle.conectar, desconectar: controle.desconectar, limparErro: controle.limparErro, tentarDeNovo: controle.carregar }
 }

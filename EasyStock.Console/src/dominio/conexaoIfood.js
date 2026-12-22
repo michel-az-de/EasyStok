@@ -55,7 +55,7 @@ export function situacaoDoIfood(conexao) {
       podeConectar: true, acaoDeConectar: 'Religar o iFood', podeDesconectar: true,
     }
   }
-  const base = { avisos: [SEM_PEDIDOS], podeConectar: false, acaoDeConectar: VINCULAR, podeDesconectar: true }
+  const base = { avisos: [SEM_PEDIDOS], podeConectar: true, acaoDeConectar: 'Trocar a loja', podeDesconectar: true }
   switch (conexao.saude) {
     case 'saudavel': return { ...base, pilula: { tom: 'ok', texto: 'Conectado' } }
     case 'falhando': {
