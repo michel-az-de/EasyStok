@@ -1,3 +1,4 @@
+using System.Net;
 using EasyStock.Infra.Integrations.Resilience;
 using Microsoft.Extensions.DependencyInjection;
 using Polly;
@@ -65,6 +66,14 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddResiliencePipeline(IntegrationCategories.PagamentosEscrita,
             builder => AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor));
 
+        services.AddResiliencePipeline(IntegrationCategories.IfoodLeitura, builder =>
+        {
+            builder.AddRetry(RetryHttpRespeitandoRetryAfter(tentativas: 3));
+            AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor);
+        });
+        services.AddResiliencePipeline(IntegrationCategories.IfoodEscrita,
+            builder => AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor));
+
         // Frete: o HttpClient tem 2 s e a cotação cai para haversine, então 1 retry curto basta.
         foreach (var rota in new[] { IntegrationCategories.GoogleRotas, IntegrationCategories.TomTom })
         {
@@ -95,6 +104,17 @@ public static class IntegrationsServiceCollectionExtensions
     {
         var opcoes = Retry(tentativas);
         opcoes.ShouldHandle = args => ValueTask.FromResult(FalhaHttpTransitoria.Repete(args.Outcome));
+        return opcoes;
+    }
+
+    /// <summary>429 com <c>Retry-After</c> espera o que o provedor pediu (teto de 10 s); sem o header vale o backoff padrão.</summary>
+    private static RetryStrategyOptions RetryHttpRespeitandoRetryAfter(int tentativas)
+    {
+        var opcoes = RetryHttp(tentativas);
+        opcoes.DelayGenerator = args => ValueTask.FromResult(
+            args.Outcome.Result is HttpResponseMessage { StatusCode: HttpStatusCode.TooManyRequests, Headers.RetryAfter.Delta: { } espera }
+                ? (TimeSpan?)TimeSpan.FromTicks(Math.Min(espera.Ticks, TimeSpan.FromSeconds(10).Ticks))
+                : null);
         return opcoes;
     }
 

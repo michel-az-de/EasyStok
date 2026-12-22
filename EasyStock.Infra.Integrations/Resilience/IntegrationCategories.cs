@@ -37,6 +37,15 @@ public static class IntegrationCategories
     /// </summary>
     public const string Anthropic = "anthropic";
 
+    /// <summary>Leitura do iFood (GET): repete falha de rede e 5xx/408/429, não repete 4xx (#3858).</summary>
+    public const string IfoodLeitura = "ifood-leitura";
+
+    /// <summary>
+    /// Escrita do iFood (confirmar, despachar, cancelar): disjuntor e timeout, sem retry, porque a ação não é
+    /// idempotente (#3858).
+    /// </summary>
+    public const string IfoodEscrita = "ifood-escrita";
+
     public const string WhatsApp = "whatsapp";
 
     /// <summary>

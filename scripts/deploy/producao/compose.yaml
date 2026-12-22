@@ -118,6 +118,9 @@ services:
       MercadoPago__BackUrlSuccess: "${EZ_MP_BACK_URL_BASE:-https://casadababa.com}/pedido-status.html?resultado=sucesso"
       MercadoPago__BackUrlFailure: "${EZ_MP_BACK_URL_BASE:-https://casadababa.com}/pedido-status.html?resultado=falha"
       MercadoPago__BackUrlPending: "${EZ_MP_BACK_URL_BASE:-https://casadababa.com}/pedido-status.html?resultado=pendente"
+      # iFood (F1.2, #3858): credencial do app centralizado, so o nome da variavel. Sem as duas a integracao fica desligada.
+      Ifood__ClientId: "${EZ_IFOOD_CLIENT_ID:-}"
+      Ifood__ClientSecret: "${EZ_IFOOD_CLIENT_SECRET:-}"
     volumes:
       - uploads-data:/app/uploaded-files
       # Caminho DIFERENTE do que a Web e o Admin usam, e de proposito: aqueles leem
@@ -210,6 +213,8 @@ services:
       EZ_CRYPTO_KEK_ID: __NA_VPS__
       EZ_CRYPTO_KEK: __NA_VPS__
       ASPNETCORE_ENVIRONMENT: Production
+      Ifood__ClientId: "${EZ_IFOOD_CLIENT_ID:-}"
+      Ifood__ClientSecret: "${EZ_IFOOD_CLIENT_SECRET:-}"
       DOTNET_gcServer: "0"
       Database__Provider: PostgreSql
       RunMigrationsOnStartup: "false"
