@@ -7,7 +7,7 @@ namespace EasyStock.Api.Controllers;
 /// <summary>
 /// Conexão da loja com o iFood (F1.1, #3857): consultar, conectar e desconectar. Rota própria, separada do
 /// PUT de chaves em <c>/api/integracoes</c>. A empresa vem sempre do JWT. O merchant que já é de outra empresa
-/// responde 409 neutro, sem dizer de quem é. Testar e a saúde entram com a F1.2.
+/// responde 409 neutro, sem dizer de quem é. O teste confere o merchant no iFood e grava a saúde (#3968).
 /// </summary>
 [SwaggerTag("iFood connection")]
 [ApiController]
@@ -17,6 +17,7 @@ public class ConexoesIfoodController(
     ConsultarConexaoIntegracaoUseCase consultarUseCase,
     ConectarConexaoIntegracaoUseCase conectarUseCase,
     DesconectarConexaoIntegracaoUseCase desconectarUseCase,
+    TestarConexaoIntegracaoUseCase testarUseCase,
     ICurrentUserAccessor currentUser) : EasyStockControllerBase
 {
     private const string Provedor = "ifood";
@@ -43,18 +44,36 @@ public class ConexoesIfoodController(
         if (currentUser.EmpresaId == Guid.Empty) return DataBadRequest(EmpresaObrigatoria);
         try
         {
-            await conectarUseCase.ExecuteAsync(
-                new ConectarConexaoIntegracaoCommand(currentUser.EmpresaId, Provedor, body.IdentificadorExterno ?? ""), ct);
-            return DataOk(await consultarUseCase.ExecuteAsync(currentUser.EmpresaId, Provedor, ct));
-        }
-        catch (UseCaseValidationException ex) when (ex.Code is ConexaoIntegracaoEntrada.CodigoIndisponivel or ConexaoIntegracaoEntrada.CodigoPedidoAberto
-            or ConexaoIntegracaoEntrada.CodigoConexaoAlterada)
-        {
-            return DataConflict(ex);
+            return DataOk(await conectarUseCase.ExecuteAsync(
+                new ConectarConexaoIntegracaoCommand(currentUser.EmpresaId, Provedor, body.IdentificadorExterno ?? ""), ct));
         }
         catch (UseCaseValidationException ex)
         {
-            return DataBadRequest(ex);
+            return Falha(ex);
+        }
+    }
+
+    [SwaggerOperation(Summary = "Test the iFood connection",
+        Description = "Confere no iFood que o merchant segue entre as lojas autorizadas e grava a saúde (saudavel ou falhando). 404 CONEXAO_NAO_ENCONTRADA sem conexão; 409 CONEXAO_INDISPONIVEL se o merchant já é de outra loja; 400 CONEXAO_CONFERENCIA_INDISPONIVEL se o iFood não pôde ser consultado.")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [HttpPost("testar")]
+    public async Task<IActionResult> Testar(CancellationToken ct)
+    {
+        if (currentUser.EmpresaId == Guid.Empty) return DataBadRequest(EmpresaObrigatoria);
+        try
+        {
+            return DataOk(await testarUseCase.ExecuteAsync(new TestarConexaoIntegracaoCommand(currentUser.EmpresaId, Provedor), ct));
+        }
+        catch (UseCaseValidationException ex) when (ex.Code == ConexaoIntegracaoErros.NaoEncontrada)
+        {
+            return DataNotFound(ex);
+        }
+        catch (UseCaseValidationException ex)
+        {
+            return Falha(ex);
         }
     }
 
@@ -70,18 +89,21 @@ public class ConexoesIfoodController(
         if (currentUser.EmpresaId == Guid.Empty) return DataBadRequest(EmpresaObrigatoria);
         try
         {
-            await desconectarUseCase.ExecuteAsync(new DesconectarConexaoIntegracaoCommand(currentUser.EmpresaId, Provedor), ct);
-            return DataOk(await consultarUseCase.ExecuteAsync(currentUser.EmpresaId, Provedor, ct));
+            return DataOk(await desconectarUseCase.ExecuteAsync(new DesconectarConexaoIntegracaoCommand(currentUser.EmpresaId, Provedor), ct));
         }
-        catch (UseCaseValidationException ex) when (ex.Code == ConexaoIntegracaoEntrada.CodigoNaoEncontrada)
+        catch (UseCaseValidationException ex)
         {
-            return DataNotFound(ex);
-        }
-        catch (UseCaseValidationException ex) when (ex.Code == ConexaoIntegracaoEntrada.CodigoConexaoAlterada)
-        {
-            return DataConflict(ex);
+            return Falha(ex);
         }
     }
+
+    /// <summary>Um só lugar para o código do caso de uso virar status: 404, 409 ou 400 (B-10).</summary>
+    private IActionResult Falha(UseCaseValidationException ex) => ex.Code switch
+    {
+        ConexaoIntegracaoErros.NaoEncontrada => DataNotFound(ex),
+        ConexaoIntegracaoErros.Indisponivel or ConexaoIntegracaoErros.PedidoAberto or ConexaoIntegracaoErros.ConexaoAlterada => DataConflict(ex),
+        _ => DataBadRequest(ex),
+    };
 }
 
 public sealed record ConectarIfoodBody(string? IdentificadorExterno);
