@@ -86,4 +86,33 @@ public sealed class CoberturaRlsTests(PostgreSqlDatabaseFixture fixture)
         semPolicy.Should().BeSubsetOf(MobileGlobaisSemPolicy,
             "tabela mobile_ sem RLS forçada e tenant_isolation precisa ser decisão explícita");
     }
+
+    /// <summary>
+    /// Filhas sem coluna de empresa: a policy <c>tenant_isolation</c> resolve a empresa pelo pedido mãe (#3764),
+    /// então a guarda por coluna acima não as enxerga. Tabela filha nova nessa situação entra aqui (#3733).
+    /// </summary>
+    private static readonly string[] FilhasComPolicyPelaMae = ["vaga_ocupada"];
+
+    [SkippableFact]
+    public async Task FilhaSemEmpresaIdTemRlsForcadoETenantIsolationPelaMae()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await using var db = fixture.CreateDbContext();
+
+        var cobertas = await db.Database.SqlQueryRaw<string>("""
+            SELECT c.relname AS "Value"
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = current_schema()
+              AND c.relkind = 'r'
+              AND c.relrowsecurity AND c.relforcerowsecurity
+              AND EXISTS (SELECT 1 FROM pg_policies p
+                          WHERE p.schemaname = n.nspname AND p.tablename = c.relname
+                            AND p.policyname = 'tenant_isolation')
+            ORDER BY c.relname
+            """).ToListAsync();
+
+        FilhasComPolicyPelaMae.Should().BeSubsetOf(cobertas,
+            "filha sem EmpresaId herda a empresa do pedido e sem RLS forçada vaza a vaga de outra empresa");
+    }
 }
