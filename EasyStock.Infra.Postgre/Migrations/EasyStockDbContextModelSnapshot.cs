@@ -8536,9 +8536,6 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("Id", "EmpresaId")
-                        .HasName("ak_pedidos_id_empresa_id");
-
                     b.HasIndex("ClienteId");
 
                     b.HasIndex("EmpresaId")
@@ -12001,14 +11998,11 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("Id", "EmpresaId")
-                        .HasName("ak_pedido_canal_id_empresa_id");
-
                     b.HasIndex("CriadoEm")
                         .HasDatabaseName("ix_pedido_canal_criado_em_com_dado_pessoal")
                         .HasFilter("documento_nota IS NOT NULL OR json_bruto IS NOT NULL");
 
-                    b.HasIndex("PedidoId", "EmpresaId")
+                    b.HasIndex("PedidoId")
                         .IsUnique()
                         .HasDatabaseName("ix_pedido_canal_pedido_id");
 
@@ -12052,8 +12046,8 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PedidoCanalId", "EmpresaId")
-                        .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id_empresa_id");
+                    b.HasIndex("PedidoCanalId")
+                        .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id");
 
                     b.ToTable("pedido_canal_acoes", (string)null);
                 });
@@ -14757,8 +14751,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                 {
                     b.HasOne("EasyStock.Domain.Entities.Pedido", null)
                         .WithMany()
-                        .HasForeignKey("PedidoId", "EmpresaId")
-                        .HasPrincipalKey("Id", "EmpresaId")
+                        .HasForeignKey("PedidoId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -14767,8 +14760,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                 {
                     b.HasOne("EasyStock.Domain.Integration.PedidoCanal", null)
                         .WithMany()
-                        .HasForeignKey("PedidoCanalId", "EmpresaId")
-                        .HasPrincipalKey("Id", "EmpresaId")
+                        .HasForeignKey("PedidoCanalId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
