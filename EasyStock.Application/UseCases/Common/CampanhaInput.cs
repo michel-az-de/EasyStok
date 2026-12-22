@@ -25,8 +25,8 @@ public sealed record CampanhaInput(
         OrigemAnuncio.DoSite(new OrigemAnuncio.Utms(UtmSource, UtmMedium, UtmCampaign, UtmContent, UtmTerm),
             new OrigemAnuncio.IdsDeClique(Gclid, Gbraid, Wbraid, Fbclid), via, Marketing, capturadaEm);
 
-    /// <summary>Último anúncio vence (D2): a campanha do pedido, se útil; senão a que a conversa já tinha.</summary>
+    /// <summary>Último anúncio vence (D2): a campanha do pedido, se útil; senão a que a conversa já tinha. Orgânica não substitui (#3972).</summary>
     public static OrigemAnuncio? Resolver(
         CampanhaInput? campanha, OrigemAnuncio? daConversa, string via, DateTimeOffset agora) =>
-        campanha?.ParaOrigem(via, agora) ?? daConversa;
+        OrigemAnuncio.Resolver(campanha?.ParaOrigem(via, agora), daConversa);
 }
