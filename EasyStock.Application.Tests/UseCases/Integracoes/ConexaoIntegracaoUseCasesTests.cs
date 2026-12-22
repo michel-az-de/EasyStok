@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output;
+using EasyStock.Application.Ports.Output.Integration.Conexao;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.UseCases.Integracoes;
 using EasyStock.Domain.Integration;
@@ -14,6 +15,7 @@ public class ConexaoIntegracaoUseCasesTests
     private readonly Guid _empresa = Guid.NewGuid();
     private readonly Guid _usuarioId = Guid.NewGuid();
     private readonly IConexaoIntegracaoRepository _conexoes = Substitute.For<IConexaoIntegracaoRepository>();
+    private readonly ILojasDoMarketplace _lojas = Substitute.For<ILojasDoMarketplace>();
     private readonly IAuditLogRepository _auditoria = Substitute.For<IAuditLogRepository>();
     private readonly ICurrentUserAccessor _usuario = Substitute.For<ICurrentUserAccessor>();
     private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>();
@@ -24,10 +26,16 @@ public class ConexaoIntegracaoUseCasesTests
     {
         _usuario.UsuarioId.Returns(_usuarioId);
         _auditoria.AddAsync(Arg.Do<AuditLog>(_linhas.Add)).Returns(Task.CompletedTask);
+        Autorizadas(null);
     }
 
+    /// <summary>Nulo = sem como conferir (cliente desligado), o padrão dos testes que não tratam da conferência.</summary>
+    private void Autorizadas(params string[]? ids) =>
+        _lojas.ListarAsync("ifood", Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<LojaDoMarketplace>?>(
+            ids?.Select(i => new LojaDoMarketplace(i, null)).ToList()));
+
     private DateTime Agora => _relogio.GetUtcNow().UtcDateTime;
-    private ConectarConexaoIntegracaoUseCase Conectar() => new(_conexoes, _auditoria, _usuario, _uow, _relogio);
+    private ConectarConexaoIntegracaoUseCase Conectar() => new(_conexoes, _lojas, _auditoria, _usuario, _uow, _relogio);
     private DesconectarConexaoIntegracaoUseCase Desconectar() => new(_conexoes, _auditoria, _usuario, _uow, _relogio);
 
     [Fact]
@@ -50,9 +58,9 @@ public class ConexaoIntegracaoUseCasesTests
         ConexaoIntegracao? gravada = null;
         await _conexoes.AdicionarAsync(Arg.Do<ConexaoIntegracao>(c => gravada = c), Arg.Any<CancellationToken>());
 
-        var modo = await Conectar().ExecuteAsync(new(_empresa, " iFood ", $" {Merchant.ToUpperInvariant()} "));
+        var dto = await Conectar().ExecuteAsync(new(_empresa, " iFood ", $" {Merchant.ToUpperInvariant()} "));
 
-        modo.Should().Be(ModoConexaoIntegracao.Producao);
+        dto.Modo.Should().Be("producao");
         gravada.Should().NotBeNull();
         gravada!.EmpresaId.Should().Be(_empresa);
         gravada.Provedor.Should().Be("ifood");
@@ -94,9 +102,9 @@ public class ConexaoIntegracaoUseCasesTests
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(existente);
         _conexoes.ExistePedidoAbertoDoCanalAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(true);
 
-        var modo = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+        var dto = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
 
-        modo.Should().Be(ModoConexaoIntegracao.SomenteConsulta);
+        dto.Modo.Should().Be("somenteConsulta");
         existente.Modo.Should().Be(ModoConexaoIntegracao.SomenteConsulta);
     }
 
@@ -179,7 +187,7 @@ public class ConexaoIntegracaoUseCasesTests
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Outro));
 
         var erro = (await act.Should().ThrowAsync<UseCaseValidationException>()).Which;
-        erro.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+        erro.Code.Should().Be(ConexaoIntegracaoErros.ConexaoAlterada);
         erro.Message.Should().Be("A conexão desta loja mudou enquanto você salvava. Recarregue e tente de novo.");
         _linhas.Should().NotContain(l => l.Acao == "integracao.vinculo_recusado");
         await _uow.Received(1).CommitAsync();
@@ -197,7 +205,7 @@ public class ConexaoIntegracaoUseCasesTests
 
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
-        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoIndisponivel);
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoErros.Indisponivel);
         _linhas.Last().Acao.Should().Be("integracao.vinculo_recusado");
     }
 
@@ -232,13 +240,13 @@ public class ConexaoIntegracaoUseCasesTests
     public async Task Erros_levam_codigo_estavel_para_a_api_mapear()
     {
         var naoEncontrada = await ((Func<Task>)(() => Desconectar().ExecuteAsync(new(_empresa, "ifood")))).Should().ThrowAsync<UseCaseValidationException>();
-        naoEncontrada.Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoNaoEncontrada);
+        naoEncontrada.Which.Code.Should().Be(ConexaoIntegracaoErros.NaoEncontrada);
 
         var violacao = new InvalidOperationException("23505");
         FalharSoNoPrimeiroCommit(violacao);
         _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
         var indisponivel = await ((Func<Task>)(() => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant)))).Should().ThrowAsync<UseCaseValidationException>();
-        indisponivel.Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoIndisponivel);
+        indisponivel.Which.Code.Should().Be(ConexaoIntegracaoErros.Indisponivel);
     }
 
     private void FalharSoNoPrimeiroCommit(Exception erro)
@@ -272,9 +280,9 @@ public class ConexaoIntegracaoUseCasesTests
         var c = Existente();
         c.Desconectar(false, Agora);
 
-        var modo = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+        var dto = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
 
-        modo.Should().Be(ModoConexaoIntegracao.Desconectado);
+        dto.Modo.Should().Be("desconectado");
         _linhas.Should().BeEmpty();
         await _uow.DidNotReceive().CommitAsync();
     }
@@ -286,9 +294,9 @@ public class ConexaoIntegracaoUseCasesTests
         c.Desconectar(true, Agora);
         _conexoes.ExistePedidoAbertoDoCanalAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(true);
 
-        var modo = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+        var dto = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
 
-        modo.Should().Be(ModoConexaoIntegracao.SomenteConsulta);
+        dto.Modo.Should().Be("somenteConsulta");
         _linhas.Should().BeEmpty();
     }
 
@@ -298,9 +306,9 @@ public class ConexaoIntegracaoUseCasesTests
         var c = Existente();
         c.Desconectar(true, Agora);
 
-        var modo = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+        var dto = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
 
-        modo.Should().Be(ModoConexaoIntegracao.Desconectado);
+        dto.Modo.Should().Be("desconectado");
         _linhas.Should().ContainSingle().Which.Acao.Should().Be("integracao.desconectada");
     }
 
@@ -313,8 +321,8 @@ public class ConexaoIntegracaoUseCasesTests
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Outro));
 
         var erro = (await act.Should().ThrowAsync<UseCaseValidationException>()).Which;
-        erro.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoPedidoAberto);
-        erro.Message.Should().Be("Feche os pedidos abertos do iFood antes de trocar a loja.");
+        erro.Code.Should().Be(ConexaoIntegracaoErros.PedidoAberto);
+        erro.Message.Should().Be("Feche os pedidos abertos desta integração antes de trocar a loja.");
         c.IdentificadorExterno.Should().Be(Merchant);
         await _uow.DidNotReceive().CommitAsync();
     }
@@ -337,9 +345,9 @@ public class ConexaoIntegracaoUseCasesTests
         Existente();
         _conexoes.ExistePedidoAbertoDoCanalAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(true);
 
-        var modo = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+        var dto = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
-        modo.Should().Be(ModoConexaoIntegracao.Producao);
+        dto.Modo.Should().Be("producao");
         _linhas.Should().BeEmpty();
         await _uow.DidNotReceive().CommitAsync();
     }
@@ -362,9 +370,9 @@ public class ConexaoIntegracaoUseCasesTests
         var ja = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns((ConexaoIntegracao?)null, ja);
 
-        var modo = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+        var dto = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
-        modo.Should().Be(ModoConexaoIntegracao.Producao);
+        dto.Modo.Should().Be("producao");
         _uow.Received(1).DescartarAlteracoesPendentes();
     }
 
@@ -379,7 +387,7 @@ public class ConexaoIntegracaoUseCasesTests
 
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
-        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoIndisponivel);
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoErros.Indisponivel);
         var recusa = _linhas.Last();
         recusa.Acao.Should().Be("integracao.vinculo_recusado");
         recusa.EmpresaId.Should().Be(_empresa);
@@ -411,7 +419,7 @@ public class ConexaoIntegracaoUseCasesTests
         var act = () => Desconectar().ExecuteAsync(new(_empresa, "ifood"));
 
         var erro = (await act.Should().ThrowAsync<UseCaseValidationException>()).Which;
-        erro.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+        erro.Code.Should().Be(ConexaoIntegracaoErros.ConexaoAlterada);
         erro.Message.Should().Be(MensagemAlterada);
         Received.InOrder(() =>
         {
@@ -430,9 +438,9 @@ public class ConexaoIntegracaoUseCasesTests
         _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, Relida(Merchant, desconectada: true));
 
-        var modo = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+        var dto = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
 
-        modo.Should().Be(ModoConexaoIntegracao.Desconectado);
+        dto.Modo.Should().Be("desconectado");
         _linhas.Should().ContainSingle();
         _uow.Received(1).DescartarAlteracoesPendentes();
     }
@@ -449,7 +457,7 @@ public class ConexaoIntegracaoUseCasesTests
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Outro));
 
         var erro = (await act.Should().ThrowAsync<UseCaseValidationException>()).Which;
-        erro.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+        erro.Code.Should().Be(ConexaoIntegracaoErros.ConexaoAlterada);
         erro.Message.Should().Be(MensagemAlterada);
         Received.InOrder(() =>
         {
@@ -468,9 +476,9 @@ public class ConexaoIntegracaoUseCasesTests
         _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, Relida(Merchant));
 
-        var modo = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+        var dto = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
-        modo.Should().Be(ModoConexaoIntegracao.Producao);
+        dto.Modo.Should().Be("producao");
         _linhas.Should().ContainSingle();
         _uow.Received(1).DescartarAlteracoesPendentes();
     }
@@ -487,21 +495,188 @@ public class ConexaoIntegracaoUseCasesTests
 
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
-        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoErros.ConexaoAlterada);
     }
 
     [Fact]
-    public async Task Corrida_em_que_o_identificador_coincide_e_o_modo_nao_responde_conexao_alterada()
+    public async Task Desconectar_com_escrita_de_saude_concorrente_conclui()
     {
         var c = Existente();
         var conflito = new InvalidOperationException("conflito xmin");
         FalharSoNoPrimeiroCommit(conflito);
         _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
-        // O mesmo merchant, mas ainda em produção: a desconexão pedida não aconteceu.
+        // O Worker gravou só a saúde: modo e merchant seguem os mesmos, então a desconexão é reaplicada.
+        var relida = Relida(Merchant);
+        relida.RegistrarTeste(false, Agora);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, relida);
+
+        var dto = await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+
+        dto.Modo.Should().Be("desconectado");
+        relida.Modo.Should().Be(ModoConexaoIntegracao.Desconectado);
+        // A primeira auditoria foi descartada com o resto pendente (o mock não modela o descarte): a segunda é a que vale.
+        _linhas.Last().Acao.Should().Be("integracao.desconectada");
+        _uow.Received(1).DescartarAlteracoesPendentes();
+        await _uow.Received(2).CommitAsync();
+    }
+
+    [Fact]
+    public async Task Desconectar_com_conflito_repetido_depois_da_reaplicacao_responde_conexao_alterada()
+    {
+        var c = Existente();
+        var conflito = new InvalidOperationException("conflito xmin");
+        _uow.CommitAsync().Returns<int>(_ => throw conflito);
+        _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, Relida(Merchant));
 
         var act = () => Desconectar().ExecuteAsync(new(_empresa, "ifood"));
 
-        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoEntrada.CodigoConexaoAlterada);
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoErros.ConexaoAlterada);
+    }
+
+    // ---- B-2: conferência do merchant no provedor ----
+
+    [Fact]
+    public async Task Merchant_nao_autorizado_e_recusado()
+    {
+        Autorizadas(Outro);
+
+        var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoErros.MerchantNaoAutorizado);
+        await _conexoes.DidNotReceive().AdicionarAsync(Arg.Any<ConexaoIntegracao>(), Arg.Any<CancellationToken>());
+        _linhas.Should().ContainSingle().Which.Acao.Should().Be("integracao.vinculo_recusado");
+        _linhas[0].Sucesso.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Merchant_autorizado_nasce_verificado_e_saudavel()
+    {
+        Autorizadas(Merchant.ToUpperInvariant());
+        ConexaoIntegracao? gravada = null;
+        await _conexoes.AdicionarAsync(Arg.Do<ConexaoIntegracao>(c => gravada = c), Arg.Any<CancellationToken>());
+
+        var dto = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+
+        dto.Saude.Should().Be("saudavel");
+        gravada!.VerificadaEm.Should().Be(Agora);
+        gravada.EntraNoPolling.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Cliente_desligado_grava_sem_teste_fora_do_indice_e_sem_erro()
+    {
+        Autorizadas(null);
+        ConexaoIntegracao? gravada = null;
+        await _conexoes.AdicionarAsync(Arg.Do<ConexaoIntegracao>(c => gravada = c), Arg.Any<CancellationToken>());
+
+        var dto = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+
+        dto.Saude.Should().Be("semTeste");
+        gravada!.VerificadaEm.Should().BeNull();
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
+    public async Task Conferencia_fora_do_ar_recusa_sem_gravar()
+    {
+        _lojas.ListarAsync("ifood", Arg.Any<CancellationToken>()).Returns<IReadOnlyList<LojaDoMarketplace>?>(_ => throw new LojasIndisponiveisException("fora"));
+
+        var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoErros.ConferenciaIndisponivel);
+        await _conexoes.DidNotReceive().AdicionarAsync(Arg.Any<ConexaoIntegracao>(), Arg.Any<CancellationToken>());
+        await _uow.DidNotReceive().CommitAsync();
+    }
+
+    [Fact]
+    public async Task Religar_a_mesma_loja_em_somente_consulta_nao_confere_de_novo_e_mantem_a_saude()
+    {
+        var c = Existente();
+        c.RegistrarTeste(true, Agora);
+        c.Desconectar(true, Agora);
+        Autorizadas(Outro);
+
+        var dto = await Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
+
+        dto.Modo.Should().Be("producao");
+        dto.Saude.Should().Be("saudavel");
+        await _lojas.DidNotReceive().ListarAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    // ---- B-1: testar a conexão ----
+
+    private TestarConexaoIntegracaoUseCase Testar() => new(_conexoes, _lojas, _auditoria, _usuario, _uow, _relogio);
+
+    [Fact]
+    public async Task Testar_com_o_merchant_autorizado_marca_saudavel_e_audita()
+    {
+        var c = Existente();
+        Autorizadas(Merchant);
+
+        var dto = await Testar().ExecuteAsync(new(_empresa, "ifood"));
+
+        dto.Saude.Should().Be("saudavel");
+        c.VerificadaEm.Should().Be(Agora);
+        _linhas.Should().ContainSingle().Which.Acao.Should().Be("integracao.testada");
+    }
+
+    [Fact]
+    public async Task Merchant_com_dono_falhando_continua_preso()
+    {
+        var c = Existente();
+        c.RegistrarTeste(true, Agora);
+        Autorizadas(Outro);
+
+        var dto = await Testar().ExecuteAsync(new(_empresa, "ifood"));
+
+        dto.Saude.Should().Be("falhando");
+        dto.FalhasSeguidas.Should().Be(1);
+        c.VerificadaEm.Should().NotBeNull("a verificação que prende o merchant no índice não depende da saúde atual");
+    }
+
+    [Fact]
+    public async Task Testar_sem_como_conferir_ou_sem_conexao_nao_grava()
+    {
+        var semConexao = await ((Func<Task>)(() => Testar().ExecuteAsync(new(_empresa, "ifood")))).Should().ThrowAsync<UseCaseValidationException>();
+        semConexao.Which.Code.Should().Be(ConexaoIntegracaoErros.NaoEncontrada);
+
+        Existente();
+        Autorizadas(null);
+        var desligado = await ((Func<Task>)(() => Testar().ExecuteAsync(new(_empresa, "ifood")))).Should().ThrowAsync<UseCaseValidationException>();
+        desligado.Which.Code.Should().Be(ConexaoIntegracaoErros.ConferenciaIndisponivel);
+        await _uow.DidNotReceive().CommitAsync();
+    }
+
+    [Fact]
+    public async Task Testar_que_verifica_merchant_ja_dono_de_outra_empresa_e_recusa_neutra()
+    {
+        Existente();
+        Autorizadas(Merchant);
+        var violacao = new InvalidOperationException("23505");
+        FalharSoNoPrimeiroCommit(violacao);
+        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+
+        var act = () => Testar().ExecuteAsync(new(_empresa, "ifood"));
+
+        (await act.Should().ThrowAsync<UseCaseValidationException>()).Which.Code.Should().Be(ConexaoIntegracaoErros.Indisponivel);
+        _linhas.Last().Acao.Should().Be("integracao.vinculo_recusado");
+    }
+
+    [Fact]
+    public async Task Testar_com_escrita_de_saude_concorrente_reaplica_o_teste()
+    {
+        var c = Existente();
+        Autorizadas(Merchant);
+        var conflito = new InvalidOperationException("conflito xmin");
+        FalharSoNoPrimeiroCommit(conflito);
+        _uow.EhConflitoDeConcorrencia(conflito).Returns(true);
+        var relida = Relida(Merchant);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(c, relida);
+
+        var dto = await Testar().ExecuteAsync(new(_empresa, "ifood"));
+
+        dto.Saude.Should().Be("saudavel");
+        relida.Saude.Should().Be(SaudeConexaoIntegracao.Saudavel);
     }
 }

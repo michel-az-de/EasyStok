@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output.Integration.Conexao;
 using EasyStock.Infra.Integrations.Marketplace.Ifood;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public static class IfoodServiceCollectionExtensions
     {
         var secao = configuration.GetSection(IfoodOptions.Section);
         var opcoes = secao.Get<IfoodOptions>() ?? new IfoodOptions();
+        services.AddTransient<ILojasDoMarketplace, LojasDoIfood>();
 
         if (!opcoes.Configurado)
         {
