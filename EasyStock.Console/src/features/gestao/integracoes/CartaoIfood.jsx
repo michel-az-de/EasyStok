@@ -1,58 +1,73 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useConexaoIfood } from '../../../aplicacao/useConexaoIfood'
-import { identificadorDoIfoodValido, situacaoDoIfood } from '../../../dominio/conexaoIfood'
+import { erroDoIdentificadorDoIfood, identificadorDoIfoodValido, situacaoDoIfood, textoDaConfirmacaoDeDesligar } from '../../../dominio/conexaoIfood'
 import { Botao } from '../../../componentes/Botao'
 import { CampoTexto } from '../../../componentes/Campo'
+import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
 import { Modal } from '../../../componentes/Modal'
 import { Pilula } from '../../../componentes/Pilula'
+import { CartaoDeIntegracao, ErroDoCartao } from './CartaoDeIntegracao'
+import { useFormularioDoCartao } from './useFormularioDoCartao'
 import css from './AbaIntegracoes.module.css'
 
-// F1.10 (#3866), fatia 1: vínculo da loja com o iFood. O identificador é o UUID do merchant. O estado vem
+const CLASSE_DO_TOM = { perigo: css.avisoPerigo, aviso: css.avisoAtencao }
+const DICA_DO_CODIGO = 'Copie o código da loja no Portal do Parceiro do iFood (parece 3f2b8c1e-5d4a-...).'
+
+// F1.10 (#3866), fatia 1: vínculo da loja com o iFood. O código é o identificador do merchant. O estado vem
 // só da API; testar e a saúde entram com a F1.2, então aqui não há botão Testar. Se a leitura falha, o
 // cartão mostra só o erro: nunca "Desconectado" no lugar de um estado que não se conhece.
 export function CartaoIfood() {
-  const { carregado, conexao, erro, falhouLeitura, ocupado, conectar, desconectar, tentarDeNovo } = useConexaoIfood()
-  const [editando, setEditando] = useState(false)
+  const { carregado, conexao, erro, aviso, falhouLeitura, ocupado, conectar, desconectar, tentarDeNovo } = useConexaoIfood()
   const [confirmando, setConfirmando] = useState(false)
-  const [identificador, setIdentificador] = useState('')
-  if (!carregado) return null
-  const fechar = () => { setIdentificador(''); setEditando(false) }
+  const botaoAbrir = useRef(null)
+  const botaoDesconectar = useRef(null)
+  const { editando, valor, setValor, campoRef, abrir, fechar } = useFormularioDoCartao(botaoAbrir, botaoDesconectar)
+
+  if (!carregado) {
+    return (
+      <CartaoDeIntegracao nome="iFood">
+        <EsqueletoDeLista linhas={1} altura="var(--toque)">Carregando a conexão com o iFood…</EsqueletoDeLista>
+      </CartaoDeIntegracao>
+    )
+  }
 
   if (falhouLeitura) {
     return (
-      <li className={css.cartao}>
-        <div className={css.cabecalho}><strong className={css.nomeProvedor}>iFood</strong></div>
-        <p className={css.motivo} role="alert">Não foi possível ler a conexão com o iFood. {erro}</p>
-        <div className={css.rodapeCartao}><Botao variante="texto" onClick={tentarDeNovo}>Tentar de novo</Botao></div>
-      </li>
+      <CartaoDeIntegracao nome="iFood">
+        <ErroDoCartao>{erro}</ErroDoCartao>
+        <div className={css.rodapeCartao}>
+          <Botao variante="texto" onClick={tentarDeNovo} disabled={ocupado}>{ocupado ? 'Tentando…' : 'Tentar de novo'}</Botao>
+        </div>
+      </CartaoDeIntegracao>
     )
   }
 
   const situacao = situacaoDoIfood(conexao)
+  const ligada = conexao?.modo === 'producao' || conexao?.modo === 'somenteConsulta'
+  const erroDoCampo = erroDoIdentificadorDoIfood(valor) ?? (editando ? erro : null)
   return (
-    <li className={css.cartao}>
-      <div className={css.cabecalho}>
-        <strong className={css.nomeProvedor}>iFood</strong>
-        <Pilula tom={situacao.pilula.tom} fina>{situacao.pilula.texto}</Pilula>
-      </div>
-      {situacao.avisos.map((a) => <p key={a.texto} className={css.motivo}>{a.texto}</p>)}
+    <CartaoDeIntegracao nome="iFood" pilula={<output><Pilula tom={situacao.pilula.tom} fina>{situacao.pilula.texto}</Pilula></output>}>
+      <output className={css.avisos}>
+        {situacao.avisos.map((a) => <p key={a.texto} className={[css.motivo, CLASSE_DO_TOM[a.tom]].filter(Boolean).join(' ')}>{a.texto}</p>)}
+        {aviso && <p className={css.motivo}>{aviso}</p>}
+      </output>
       <div className={css.credencial}>
         <p className={css.motivo}>
-          {situacao.podeConectar
-            ? 'Vincule a loja ao iFood com o identificador da loja no iFood (UUID).'
-            : `Loja no iFood ${conexao.identificadorExterno}`}
+          {ligada
+            ? <>Loja no iFood <code className={css.codigo} title={conexao.identificadorExterno}>{conexao.identificadorExterno.slice(0, 8)}…</code></>
+            : 'Vincule a loja ao iFood.'}
         </p>
-        {erro && <p className={css.motivo} role="alert">{erro}</p>}
+        {erro && !editando && <ErroDoCartao>{erro}</ErroDoCartao>}
         {situacao.podeConectar && !editando && (
-          <Botao variante="texto" onClick={() => setEditando(true)}>Vincular ao iFood</Botao>
+          <Botao ref={botaoAbrir} variante="texto" onClick={() => abrir(ligada ? conexao.identificadorExterno : '')}>{situacao.acaoDeConectar}</Botao>
         )}
         {editando && (
           <div className={css.formularioCredencial}>
-            <CampoTexto rotulo="Identificador da loja no iFood" autoComplete="off" value={identificador}
-              onChange={(e) => setIdentificador(e.target.value)} />
+            <CampoTexto rotulo="Código da loja no iFood" dica={DICA_DO_CODIGO} erro={erroDoCampo} autoComplete="off" ref={campoRef}
+              className={css.campoDoCodigo} value={valor} onChange={(e) => setValor(e.target.value)} />
             <div className={css.botoesCredencial}>
-              <Botao variante="primario" disabled={!identificadorDoIfoodValido(identificador) || ocupado}
-                onClick={async () => { if (await conectar(identificador)) fechar() }}>Vincular</Botao>
+              <Botao variante="primario" disabled={!identificadorDoIfoodValido(valor) || ocupado}
+                onClick={async () => { if (await conectar(valor)) fechar() }}>Vincular</Botao>
               <Botao variante="texto" onClick={fechar}>Cancelar</Botao>
             </div>
           </div>
@@ -60,7 +75,7 @@ export function CartaoIfood() {
       </div>
       {situacao.podeDesconectar && (
         <div className={css.rodapeCartao}>
-          <Botao variante="texto" onClick={() => setConfirmando(true)} disabled={ocupado}>Desconectar o iFood</Botao>
+          <Botao ref={botaoDesconectar} variante="texto" onClick={() => setConfirmando(true)} disabled={ocupado}>Desconectar o iFood</Botao>
         </div>
       )}
       {confirmando && (
@@ -70,11 +85,9 @@ export function CartaoIfood() {
             <Botao variante="perigo" disabled={ocupado}
               onClick={async () => { await desconectar(); setConfirmando(false) }}>{ocupado ? 'Desconectando…' : 'Desconectar'}</Botao>
           </>}>
-          <p>A loja deixa de estar vinculada ao iFood. {conexao.modo === 'somenteConsulta'
-            ? 'Sem pedido aberto, a conexão é desligada e o identificador fica livre para outra loja.'
-            : 'Com pedido aberto do iFood, a conexão fica só para consulta até o último terminar; sem pedido aberto, é desligada e o identificador fica livre.'}</p>
+          <p>{textoDaConfirmacaoDeDesligar(conexao.modo)}</p>
         </Modal>
       )}
-    </li>
+    </CartaoDeIntegracao>
   )
 }

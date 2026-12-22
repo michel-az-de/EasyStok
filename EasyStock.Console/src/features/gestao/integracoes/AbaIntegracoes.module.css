@@ -33,3 +33,14 @@
 .rodapeCartao { display: flex; flex-direction: column; gap: var(--e-1); align-items: flex-start; }
 .motivo { margin: 0; color: var(--tinta-2); font-size: var(--t-apoio); }
 
+
+/* #3959: o tom de cada aviso do cartão do iFood (M-3) e o erro que não parece texto de apoio (D-8). */
+.avisos { display: flex; flex-direction: column; gap: var(--e-1); }
+.avisos:empty { display: none; }
+.avisoAtencao { color: var(--tinta); }
+.avisoPerigo { color: var(--erro); font-weight: 600; }
+.erroDoCartao { display: flex; align-items: flex-start; gap: var(--e-1); margin: 0; color: var(--erro); font-size: var(--t-apoio); font-weight: 600; }
+.erroDoCartao > svg { flex: none; margin-top: .15em; }
+/* M-4: o código de 36 caracteres inteiro à vista no celular (fonte fixa e menor) e curto quando já está ligado (D-3). */
+.codigo, .campoDoCodigo { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.campoDoCodigo { font-size: var(--t-micro); letter-spacing: -.02em; }
