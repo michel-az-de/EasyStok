@@ -5,7 +5,7 @@ namespace EasyStock.Application.UseCases.Pedidos.Cobranca;
 
 /// <summary>
 /// #3964: rotina da madrugada. O pedido do site que ficou em aguardando pagamento de um dia para o outro, com o link
-/// vencido e sem pagamento, é cancelado e a vaga da janela volta. Decisao do Felipe em 22/12 (#3989): o pedido da conversa tambem fecha. O pago
+/// vencido e sem pagamento, é cancelado e a vaga da janela volta. Decisao do Felipe em 22/12 (#3989): o pedido feito no site fecha mesmo com conversa; o criado pela equipe no atendimento segue com ela (#1889). O pago
 /// ou pago a menor fica de fora (a regra do cancelamento exige o nível da dona) e quem espera credencial não é tocado.
 /// Cross-tenant: o host lista com bypass de RLS e cancela um a um, cada um num escopo com o tenant dele.
 /// </summary>
