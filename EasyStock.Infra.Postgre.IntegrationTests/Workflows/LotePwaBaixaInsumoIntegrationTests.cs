@@ -118,6 +118,148 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
     }
 
     [SkippableFact]
+    public async Task DoisLotesNoMesmoEnvio_VendaDoInsumoPorOutraConexaoEntreAsBaixas_BaixamOsDois()
+    {
+        // #3925: os lotes do envio dividem o DbContext; o ItemEstoque rastreado pelo primeiro voltava velho no
+        // FOR UPDATE do segundo e o SaveChanges estourava em DbUpdateConcurrencyException (baixa perdida em silêncio).
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using (var preparo = BuildProductionProvider()) await MarcarPratoEAbastecerAsync(preparo, s);
+        await CriarBatchAsync(s, "b-lote1", 1);
+        await CriarBatchAsync(s, "b-lote2", 1);
+        var outroCaixa = new VendeOInsumoAntesDaSegundaTrava(fixture, s.EmpresaId, s.MolhoId, 100m);
+        await using var provider = BuildProductionProvider(outroCaixa);
+
+        await Escopo(provider, s.EmpresaId, sp => sp.GetRequiredService<BatchLinker>().ExecuteAsync(["b-lote1", "b-lote2"], s.EmpresaId));
+
+        outroCaixa.Vendeu.Should().BeTrue();
+        (await Saldos(s)).Should().Be((18m, 300m, 2m), "1000 g - 300 (lote 1) - 100 (venda) - 300 (lote 2); 2 bandejas");
+    }
+
+    [SkippableFact]
+    public async Task DoisEnviosSimultaneosDoMesmoLoteRestaurado_BaixamUmaVezSo()
+    {
+        // #3925: a checagem de idempotência rodava antes da transação; dois envios do mesmo lote baixavam em dobro.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using (var preparo = BuildProductionProvider())
+        {
+            await MarcarPratoEAbastecerAsync(preparo, s);
+            await Sincronizar(preparo, s, "b-1", 3);
+            await Marcar(preparo, s, "b-1", b => { b.DeletedAt = DateTime.UtcNow; b.DeletedBy = "Thati"; });
+        }
+        (await Saldos(s)).Should().Be((20m, 1000m, 0m));
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(s.EmpresaId);
+            var batch = await db.Set<Batch>().IgnoreQueryFilters().SingleAsync(b => b.Id == "b-1");
+            batch.DeletedAt = null;
+            batch.DeletedBy = null;
+            await db.SaveChangesAsync();
+        }
+        var barreira = new Barrier(2);
+        await using var providerA = BuildProductionProvider(new EsperaOutroEnvioAbrirATransacao(barreira));
+        await using var providerB = BuildProductionProvider(new EsperaOutroEnvioAbrirATransacao(barreira));
+
+        await Task.WhenAll(
+            Escopo(providerA, s.EmpresaId, sp => sp.GetRequiredService<BatchLinker>().ExecuteAsync(["b-1"], s.EmpresaId)),
+            Escopo(providerB, s.EmpresaId, sp => sp.GetRequiredService<BatchLinker>().ExecuteAsync(["b-1"], s.EmpresaId)));
+
+        (await Saldo(s.EmpresaId, s.BandejaId), await Saldo(s.EmpresaId, s.MolhoId)).Should().Be((17m, 100m), "uma baixa só");
+    }
+
+    [SkippableFact]
+    public async Task BaixaQueFalha_DeixaMarcadorNoLote_EOReenvioRefazERemove()
+    {
+        // #3925: a falha só ia ao log e o reenvio não refazia (sem saída, o lote parecia "nunca baixou").
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using (var preparo = BuildProductionProvider()) await MarcarPratoEAbastecerAsync(preparo, s);
+        await using (var quebrado = BuildProductionProvider(new FalhaNaTravaDoInsumo(s.MolhoId)))
+            await Sincronizar(quebrado, s, "b-1", 3);
+
+        (await Saldos(s)).Should().Be((20m, 1000m, 3m), "a baixa foi desfeita inteira");
+        (await ObservacoesDoLote(s, "b-1")).Should().Contain(BatchLinker.AvisoDeBaixaPendente);
+
+        await using var provider = BuildProductionProvider();
+        await Sincronizar(provider, s, "b-1", 3, criar: false);
+
+        (await Saldos(s)).Should().Be((17m, 100m, 3m), "o reenvio refez a baixa");
+        (await ObservacoesDoLote(s, "b-1")).Should().NotContain(BatchLinker.AvisoDeBaixaPendente);
+
+        await Sincronizar(provider, s, "b-1", 3, criar: false);
+        (await Saldos(s)).Should().Be((17m, 100m, 3m), "e não baixa de novo");
+    }
+
+    private async Task<string?> ObservacoesDoLote(Semente s, string batchId)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        return (await db.Set<Lote>().SingleAsync(l => l.MobileBatchId == batchId)).Observacoes;
+    }
+
+    private static bool TravaOInsumo(DbCommand command, Guid insumoId) =>
+        command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)
+        && command.Parameters.Cast<DbParameter>().Any(p => insumoId.Equals(p.Value));
+
+    /// <summary>Outro caixa vende o insumo logo antes da trava da segunda baixa (a primeira já commitou).</summary>
+    private sealed class VendeOInsumoAntesDaSegundaTrava(PostgreSqlDatabaseFixture fixture, Guid empresaId, Guid insumoId, decimal venda)
+        : DbCommandInterceptor
+    {
+        private Guid? _transacaoDaPrimeiraBaixa;
+        public bool Vendeu { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (!TravaOInsumo(command, insumoId) || Vendeu) return result;
+            // Cada baixa trava o insumo mais de uma vez; a venda entra só quando a transação é a da segunda baixa.
+            var transacao = eventData.Context?.Database.CurrentTransaction?.TransactionId;
+            _transacaoDaPrimeiraBaixa ??= transacao;
+            if (transacao == _transacaoDaPrimeiraBaixa) return result;
+            await using var db = fixture.CreateDbContext();
+            db.SetMobileTenantContext(empresaId);
+            (await db.Database.ExecuteSqlAsync(
+                $"""UPDATE itens_estoque SET "QuantidadeAtual" = "QuantidadeAtual" - {venda} WHERE "ProdutoId" = {insumoId}""",
+                cancellationToken)).Should().Be(1);
+            Vendeu = true;
+            return result;
+        }
+    }
+
+    /// <summary>Segura cada envio até os dois estarem prestes a abrir a transação da baixa.</summary>
+    private sealed class EsperaOutroEnvioAbrirATransacao(Barrier barreira) : DbTransactionInterceptor
+    {
+        private int _jaEsperou;
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _jaEsperou, 1) == 0)
+                await Task.Run(() => barreira.SignalAndWait(TimeSpan.FromSeconds(10)), cancellationToken);
+            return result;
+        }
+    }
+
+    /// <summary>Derruba a primeira trava do insumo, como uma queda de conexão no meio da baixa.</summary>
+    private sealed class FalhaNaTravaDoInsumo(Guid insumoId) : DbCommandInterceptor
+    {
+        private int _falhou;
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (TravaOInsumo(command, insumoId) && Interlocked.Exchange(ref _falhou, 1) == 0)
+                throw new InvalidOperationException("falha injetada na baixa");
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    [SkippableFact]
     public async Task LoteExcluido_DevolveInsumoEEmbalagem_RestauradoBaixaDeNovo_EDescartadoNaoDevolve()
     {
         // #1543: lote excluido foi registrado por engano e nao consumiu insumo. Antes a exclusao tirava
@@ -371,24 +513,26 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
     private async Task Sincronizar(
         ServiceProvider provider, Semente s, string batchId, int porcoes, bool criar = true, Action<Batch>? aoCriar = null)
     {
-        if (criar)
-        {
-            await using var seed = fixture.CreateDbContext();
-            seed.SetMobileTenantContext(s.EmpresaId);
-            var batch = new Batch
-            {
-                Id = batchId, Code = "LOT-PWA", EmpresaId = s.EmpresaId, CreatedAt = DateTime.UtcNow,
-                Items = [new BatchItem { BatchId = batchId, ProductId = "p-lasanha", Name = "Lasanha", Qty = porcoes, WeightG = 500 }],
-            };
-            aoCriar?.Invoke(batch);
-            seed.Set<Batch>().Add(batch);
-            await seed.SaveChangesAsync();
-        }
+        if (criar) await CriarBatchAsync(s, batchId, porcoes, aoCriar);
         await Escopo(provider, s.EmpresaId, async sp =>
         {
             // Resolvido pelo DI como na API: o parâmetro opcional da baixa precisa vir preenchido.
             await sp.GetRequiredService<BatchLinker>().ExecuteAsync([batchId], s.EmpresaId);
         });
+    }
+
+    private async Task CriarBatchAsync(Semente s, string batchId, int porcoes, Action<Batch>? aoCriar = null)
+    {
+        await using var seed = fixture.CreateDbContext();
+        seed.SetMobileTenantContext(s.EmpresaId);
+        var batch = new Batch
+        {
+            Id = batchId, Code = "LOT-PWA", EmpresaId = s.EmpresaId, CreatedAt = DateTime.UtcNow,
+            Items = [new BatchItem { BatchId = batchId, ProductId = "p-lasanha", Name = "Lasanha", Qty = porcoes, WeightG = 500 }],
+        };
+        aoCriar?.Invoke(batch);
+        seed.Set<Batch>().Add(batch);
+        await seed.SaveChangesAsync();
     }
 
     private async Task<decimal> Saldo(Guid empresaId, Guid produtoId)
@@ -439,7 +583,7 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
         return s;
     }
 
-    private ServiceProvider BuildProductionProvider(DbCommandInterceptor? interceptador = null)
+    private ServiceProvider BuildProductionProvider(IInterceptor? interceptador = null)
     {
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
