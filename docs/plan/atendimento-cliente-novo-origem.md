@@ -45,6 +45,7 @@ Esta spec adota três coisas dali: um degrau de prioridade para quem nunca compr
 - **Selos.** A palavra "Lead" não aparece no cartão (ADR-0063 D1). O selo segue a tabela logo abaixo desta lista.
 - **Origem.** A inbox e o detalhe da conversa passam a expor a `OrigemAnuncio`. O console mostra o chip de origem no cartão, a faixa "Veio de" no cabeçalho e o bloco "De onde veio" na ficha. Sem origem: "Origem não informada" no chat do site e "WhatsApp direto" no WhatsApp.
 - **Origem orgânica.** O site classifica a visita sem campanha pelo referenciador e pelo navegador embutido, e envia `utm_source` com a classe e `utm_medium` = `organico`, com a mesma regra de consentimento do `utm_*`. Nenhuma coluna nova: vira `Fonte` e `Meio`. O relatório de pedidos por anúncio exclui `Meio` = `organico`.
+  Regras de precedência (`OrigemAnuncio.Resolver`, uma só para conversa, sessão do chat e pedido): (1) origem orgânica nunca substitui origem já gravada, de anúncio ou orgânica, e só preenche quando não há; (2) origem de anúncio segue "o último anúncio vence", inclusive sobre uma orgânica gravada. `Meio` é gravado em minúsculas, então `Organico` também vale.
 - **Mesma pessoa em dois canais.** O cabeçalho mostra o caminho em ordem de hora, como "chat do site 10:12 → WhatsApp 10:20". As conversas continuam separadas, porque assumir, concluir e não lidas são por conversa.
 - **Código do contato.** Não há entidade nova. O número do atendimento identifica a conversa e o selo muda sozinho quando a pessoa compra.
 - **Eco do celular.** Com `onSelfMessage = true`, o que a equipe digita no aparelho entra na conversa como fala humana. Áudio entra como aviso de texto. O eco de envio que não é humano não assume a conversa, e o eco sem destinatário resolvido é descartado.
@@ -78,6 +79,7 @@ Fica para a próxima rodada: uma linha por pessoa (vínculo no servidor), motivo
 |---|---|
 | Origem orgânica sem base legal | Mesma regra do `utm_*`: só sai do navegador com consentimento de analytics ou marketing. Guarda só a classe (por exemplo `instagram`), nunca a URL do referenciador |
 | Orgânico contar como venda de anúncio | `Meio` = `organico` fica fora do relatório de pedidos por anúncio; a S1 entra no ar antes da S3 |
+| Orgânica apagar a origem de anúncio | Quem veio de anúncio (inclusive Click-to-WhatsApp) e depois abre o site direto perderia o anúncio da conversa e do pedido. Regras 1 e 2 da seção 4 no domínio: orgânica só preenche origem vazia, anúncio vence orgânica
 | Origem orgânica vazar para GA4, Ads e Meta | Chave de armazenamento própria no site, fora de `safePageLocation()` |
 | Eco calar a automação | Eco de envio não humano não assume a conversa, com teste antes de ligar a flag |
 | Cliente criado com o número da loja | Eco com LID sem resolução é descartado, com teste antes de ligar a flag |
@@ -91,6 +93,7 @@ Fica para a próxima rodada: uma linha por pessoa (vínculo no servidor), motivo
 - [ ] O cabeçalho mostra a faixa "Veio de" e a ficha mostra o bloco "De onde veio".
 - [ ] Visita orgânica com consentimento chega ao EasyStok com `Meio` = `organico`; sem consentimento não chega nada.
 - [ ] O relatório de pedidos por anúncio não lista pedido de origem orgânica.
+- [ ] Origem orgânica não substitui origem já gravada (teste de integração).
 - [ ] Texto respondido pelo celular da loja aparece na conversa, e a conversa de envio automático não fica assumida por causa do eco.
 - [ ] Prova em produção de cada item acima.
 
