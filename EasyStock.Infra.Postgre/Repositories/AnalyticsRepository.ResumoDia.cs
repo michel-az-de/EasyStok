@@ -1,3 +1,4 @@
+using EasyStock.Domain.Sales;
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 
@@ -75,7 +76,8 @@ namespace EasyStock.Infra.Postgre.Repositories
             // Pendentes (qualquer status pre-entrega)
             var pendentes = await dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
                 .Where(p => p.EmpresaId == empresaId
-                         && p.Status != "entregue" && p.Status != "cancelado" && p.Status != "rascunho")
+                         && p.Status != "entregue" && p.Status != "cancelado" && p.Status != "rascunho"
+                         && p.Status != StatusPedidoMapper.AguardandoAceiteCanal)
                 .Select(p => p.Total)
                 .ToListAsync();
             var pedidosPendentes = pendentes.Count;

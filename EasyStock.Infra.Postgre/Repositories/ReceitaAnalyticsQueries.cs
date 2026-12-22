@@ -199,6 +199,7 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
             .AsNoTracking()
             .Where(p => p.EmpresaId == empresaId
                 && p.Status != StatusPedidoMapper.Cancelado && p.Status != StatusPedidoMapper.Rascunho
+                && p.Status != StatusPedidoMapper.AguardandoAceiteCanal
                 && p.CriadoEm >= DateTime.SpecifyKind(de, DateTimeKind.Utc)
                 && p.CriadoEm <= DateTime.SpecifyKind(ate, DateTimeKind.Utc))
             .Select(p => new
