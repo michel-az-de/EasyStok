@@ -5,7 +5,7 @@ const ZERADO = '00000000-0000-0000-0000-000000000000'
 // V-2: o back aceita o código com ou sem traços e entre chaves ou parênteses (Guid.TryParse) e grava no formato
 // com traços. Aqui o mesmo: tira as pontas, os envoltórios e põe os traços, para o botão e a API concordarem.
 export function normalizarIdentificadorDoIfood(valor) {
-  const limpo = String(valor ?? '').trim().replace(/^[{(](.*)[})]$/, '$1').trim().toLowerCase()
+  const limpo = String(valor ?? '').trim().replace(/^(?:\{(.*)\}|\((.*)\))$/, '$1$2').trim().toLowerCase()
   return /^[0-9a-f]{32}$/.test(limpo) ? limpo.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : limpo
 }
 

@@ -5,8 +5,9 @@ import { FRASE_RELEITURA_FALHOU, fraseDaFalhaDeLeitura, fraseDoDesligarSemMudanc
 // DELETE releem a conexão para o cartão sair do estado velho; a frase do erro fica.
 const RELER = new Set(['CONEXAO_ALTERADA', 'CONEXAO_NAO_ENCONTRADA'])
 
+// `origemDoErro` diz qual ação gerou o erro ('conectar' ou 'desconectar').
 // `aviso` é o que não é erro nem estado (ex.: o desligar que não mudou nada); some na próxima ação.
-export const ESTADO_INICIAL = Object.freeze({ carregado: false, conexao: null, erro: null, aviso: null, falhouLeitura: false, ocupado: false })
+export const ESTADO_INICIAL = Object.freeze({ carregado: false, conexao: null, erro: null, aviso: null, falhouLeitura: false, ocupado: false, origemDoErro: null })
 
 export function criarControleIfood({ obter, conectar, desconectar }, publicar) {
   let estado = ESTADO_INICIAL
@@ -23,9 +24,9 @@ export function criarControleIfood({ obter, conectar, desconectar }, publicar) {
     }
   }
 
-  const rodar = async (acao) => {
+  const rodar = async (acao, origem) => {
     if (estado.ocupado) return false
-    mudar({ ocupado: true, erro: null, aviso: null })
+    mudar({ ocupado: true, erro: null, aviso: null, origemDoErro: null })
     try {
       mudar({ conexao: await acao(), ocupado: false })
       return true
@@ -34,7 +35,7 @@ export function criarControleIfood({ obter, conectar, desconectar }, publicar) {
       let conexao = estado.conexao
       let releituraFalhou = false
       if (RELER.has(erro.codigo)) conexao = await obter().catch(() => { releituraFalhou = true; return conexao })
-      mudar({ conexao, erro: releituraFalhou ? FRASE_RELEITURA_FALHOU : frase, ocupado: false })
+      mudar({ conexao, erro: releituraFalhou ? FRASE_RELEITURA_FALHOU : frase, origemDoErro: origem, ocupado: false })
       return false
     }
   }
@@ -43,10 +44,10 @@ export function criarControleIfood({ obter, conectar, desconectar }, publicar) {
     estado: () => estado,
     carregar,
     limparErro: () => mudar({ erro: null, aviso: null }),
-    conectar: (identificador) => rodar(() => conectar(normalizarIdentificadorDoIfood(identificador))),
+    conectar: (identificador) => rodar(() => conectar(normalizarIdentificadorDoIfood(identificador)), 'conectar'),
     desconectar: async () => {
       const antes = estado.conexao?.modo
-      const ok = await rodar(desconectar)
+      const ok = await rodar(desconectar, 'desconectar')
       if (ok && estado.conexao?.modo === antes && antes !== 'desconectado') mudar({ aviso: fraseDoDesligarSemMudanca(antes) })
       return ok
     },

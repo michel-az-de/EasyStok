@@ -101,6 +101,7 @@ confere('identificador: aceita os mesmos formatos do back e recusa o zerado (V-2
     assert.equal(identificadorDoIfoodValido(forma), true, forma)
     assert.equal(normalizarIdentificadorDoIfood(forma), ID, forma)
   }
+  for (const trocado of [`{${ID})`, `(${ID}}`]) assert.equal(identificadorDoIfoodValido(trocado), false, trocado)
   const zerado = '00000000-0000-0000-0000-000000000000'
   assert.equal(identificadorDoIfoodValido(zerado), false)
   assert.equal(identificadorDoIfoodValido('0'.repeat(32)), false)
@@ -232,7 +233,7 @@ await (async () => {
   assert.equal(r.controle.estado().aviso, null)
   passou += 1; console.log('ok  limparErro apaga o erro da ação anterior (abrir o formulário não herda)')
 
-  assert.deepEqual(Object.keys(ESTADO_INICIAL).sort(), ['aviso', 'carregado', 'conexao', 'erro', 'falhouLeitura', 'ocupado'])
+  assert.deepEqual(Object.keys(ESTADO_INICIAL).sort(), ['aviso', 'carregado', 'conexao', 'erro', 'falhouLeitura', 'ocupado', 'origemDoErro'])
   assert.equal(r.controle.estado().carregado, true)
   passou += 1; console.log('ok  estado inicial exportado')
 })()

@@ -17,7 +17,7 @@ const DICA_DO_CODIGO = 'Copie o código da loja no Portal do Parceiro do iFood (
 // só da API; testar e a saúde entram com a F1.2, então aqui não há botão Testar. Se a leitura falha, o
 // cartão mostra só o erro: nunca "Desconectado" no lugar de um estado que não se conhece.
 export function CartaoIfood() {
-  const { carregado, conexao, erro, aviso, falhouLeitura, ocupado, conectar, desconectar, limparErro, tentarDeNovo } = useConexaoIfood()
+  const { carregado, conexao, erro, aviso, falhouLeitura, ocupado, origemDoErro, conectar, desconectar, limparErro, tentarDeNovo } = useConexaoIfood()
   const [confirmando, setConfirmando] = useState(false)
   const botaoAbrir = useRef(null)
   const botaoDesconectar = useRef(null)
@@ -44,7 +44,7 @@ export function CartaoIfood() {
 
   const situacao = situacaoDoIfood(conexao)
   const ligada = conexao?.modo === 'producao' || conexao?.modo === 'somenteConsulta'
-  const erroDoCampo = erroDoIdentificadorDoIfood(valor) ?? (editando ? erro : null)
+  const erroDoCampo = erroDoIdentificadorDoIfood(valor) ?? (editando && origemDoErro === 'conectar' ? erro : null)
   return (
     <CartaoDeIntegracao nome="iFood" pilula={<output><Pilula tom={situacao.pilula.tom} fina>{situacao.pilula.texto}</Pilula></output>}>
       <output className={css.avisos}>
@@ -75,7 +75,7 @@ export function CartaoIfood() {
       </div>
       {situacao.podeDesconectar && (
         <div className={css.rodapeCartao}>
-          <Botao ref={botaoDesconectar} variante="texto" onClick={() => setConfirmando(true)} disabled={ocupado}>Desconectar o iFood</Botao>
+          <Botao ref={botaoDesconectar} variante="texto" onClick={() => { fechar(); setConfirmando(true) }} disabled={ocupado}>Desconectar o iFood</Botao>
         </div>
       )}
       {confirmando && (

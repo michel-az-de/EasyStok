@@ -256,6 +256,33 @@ try {
       console.log('ok  produção: Trocar a loja abre o formulário preenchido ' + sufixo)
     }
 
+    // Trocar a loja com o formulário aberto e depois Desconectar: o erro do DELETE não vira erro do código.
+    {
+      const { context, page } = await abrir(browser, width, { get: async () => ok(conexao()), del: async () => erroApi(500, 'ERRO', GENERICA) })
+      await pronto(page)
+      await cartao(page).getByRole('button', { name: 'Trocar a loja' }).click()
+      await cartao(page).getByRole('button', { name: 'Desconectar o iFood' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Desconectar', exact: true }).click()
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+      await cartao(page).getByRole('alert').first().waitFor()
+      assert.equal(await cartao(page).getByLabel('Código da loja no iFood').count(), 0, 'o formulário fecha ao abrir a confirmação')
+      assert.equal(await cartao(page).locator('[aria-invalid="true"]').count(), 0, 'nenhum campo marcado como inválido')
+      assert.match(await textoDoCartao(page), new RegExp(GENERICA), 'o erro aparece no lugar do erro do cartão')
+      await context.close()
+      console.log('ok  erro do DELETE com o formulário aberto não vai para o campo ' + sufixo)
+    }
+    {
+      const { context, page } = await abrir(browser, width, { get: async () => ok(conexao()), del: async () => ok(conexao({ modo: 'desconectado', identificadorExterno: null })) })
+      await pronto(page)
+      await cartao(page).getByRole('button', { name: 'Trocar a loja' }).click()
+      await cartao(page).getByRole('button', { name: 'Desconectar o iFood' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Desconectar', exact: true }).click()
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+      assert.equal(await cartao(page).getByLabel('Código da loja no iFood').count(), 0, 'formulário fechado após desconectar')
+      await context.close()
+      console.log('ok  desconectar com o formulário aberto o fecha ' + sufixo)
+    }
+
     // Desconectar: modal por modo (D-9); 200 sem mudar o estado e 404 com releitura falha ganham frase.
     {
       const { context, page } = await abrir(browser, width, {
