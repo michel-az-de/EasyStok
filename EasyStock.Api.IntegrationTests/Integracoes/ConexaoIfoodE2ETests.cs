@@ -247,6 +247,8 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
             pedido.Canal = "ifood";
             pedido.Status = StatusPedidoMapper.Preparando;
             db.Pedidos.Add(pedido);
+            // #3860: só o pedido que o canal mandou (com id externo em pedido_canal) bloqueia a troca de loja.
+            db.PedidosCanal.Add(EasyStock.Domain.Integration.PedidoCanal.Criar(empresa, pedido.Id, "ifood", "ped-" + Guid.NewGuid().ToString("N"), DateTime.UtcNow));
             await db.SaveChangesAsync();
         }
 
