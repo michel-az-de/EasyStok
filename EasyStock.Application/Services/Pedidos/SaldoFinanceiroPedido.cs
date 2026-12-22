@@ -1,9 +1,10 @@
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
+using EasyStock.Domain.Financeiro;
 
 namespace EasyStock.Application.Services.Pedidos;
 
-public sealed record SaldoFinanceiroComanda(decimal Recebido, decimal Devolvido, decimal ConvertidoEmCupom, decimal CupomAplicado, decimal Reservado)
+public sealed record SaldoFinanceiroComanda(decimal Recebido, decimal Devolvido, decimal ConvertidoEmCupom, decimal CupomAplicado, decimal Reservado, decimal DevolvidoDoIfood = 0m)
 {
     public decimal Alocado => Recebido - Devolvido - ConvertidoEmCupom + CupomAplicado;
     public decimal AReceber(decimal total) => total <= 0m ? 0m : Math.Max(0m, total - Alocado);
@@ -13,18 +14,24 @@ public sealed record SaldoFinanceiroComanda(decimal Recebido, decimal Devolvido,
 public sealed class SaldoFinanceiroPedido(IPedidoRepository pedidos, IEstornoOnlineRepository estornos, ICreditoClienteComandaRepository creditos)
 {
     public Task<SaldoFinanceiroComanda> ConsultarAsync(Pedido pedido, CancellationToken ct) =>
-        ConsultarAsync(pedido.EmpresaId, pedido.Id, pedido.TotalPago, ct);
+        ConsultarAsync(pedido.EmpresaId, pedido.Id, pedido.TotalPago, ct,
+            pedido.Pagamentos.Where(p => MetodosPagamentoCaixa.EhIfood(p.Metodo)).Select(p => p.Id).ToHashSet());
 
     /// <summary>Mesma conta sem o agregado carregado (leitura do KDS, #1776): basta a soma dos pagamentos.</summary>
-    public async Task<SaldoFinanceiroComanda> ConsultarAsync(Guid empresaId, Guid pedidoId, decimal totalPago, CancellationToken ct)
+    public async Task<SaldoFinanceiroComanda> ConsultarAsync(Guid empresaId, Guid pedidoId, decimal totalPago, CancellationToken ct,
+        IReadOnlySet<Guid>? pagamentosIfood = null)
     {
         var online = await estornos.ListarAsync(empresaId, pedidoId, ct);
         var recebimentos = await estornos.RecebimentosAsync(empresaId, pedidoId, ct);
         var legado = recebimentos.Where(r => r.Estornada && !online.Any(e => e.PagamentoId == r.PagamentoId)).Sum(r => r.Valor);
         var manual = await pedidos.ListarEstornosManuaisAsync(empresaId, pedidoId, ct);
         var cupons = await creditos.TotaisDoPedidoAsync(empresaId, pedidoId, ct);
+        // C2-1: o que o iFood devolveu (estorno de pagamento ifood) sai do teto da loja uma vez so.
+        var doIfood = pagamentosIfood is null ? 0m
+            : online.Where(e => e.Situacao == PedidoEstornoOnline.Confirmado && pagamentosIfood.Contains(e.PagamentoId)).Sum(e => e.Valor)
+              + manual.Where(e => pagamentosIfood.Contains(e.PagamentoId)).Sum(e => e.Valor);
         return new(totalPago, legado + online.Where(e => e.Situacao == PedidoEstornoOnline.Confirmado).Sum(e => e.Valor) + manual.Sum(e => e.Valor),
-            cupons.Emitido, cupons.Utilizado, online.Where(e => e.Situacao == PedidoEstornoOnline.Pendente).Sum(e => e.Valor));
+            cupons.Emitido, cupons.Utilizado, online.Where(e => e.Situacao == PedidoEstornoOnline.Pendente).Sum(e => e.Valor), doIfood);
     }
 
     /// <summary>

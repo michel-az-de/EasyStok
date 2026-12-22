@@ -35,7 +35,13 @@ public sealed class ConsultarEstornosManuaisUseCase(IPedidoRepository pedidos, I
 
     /// <summary>Quanto da loja ainda pode voltar ao pedido; sem saldos (leitura sem o agregado), não há teto de cupom.</summary>
     private async Task<decimal?> DevolvivelPelaLojaAsync(Domain.Entities.Pedido pedido, CancellationToken ct) =>
-        saldos is null ? null : pedido.TotalDevolvivelPelaLoja((await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel);
+        saldos is null ? null : await TetoAsync(saldos, pedido, ct);
+
+    private static async Task<decimal> TetoAsync(SaldoFinanceiroPedido saldos, Domain.Entities.Pedido pedido, CancellationToken ct)
+    {
+        var saldo = await saldos.ConsultarAsync(pedido, ct);
+        return pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel, saldo.DevolvidoDoIfood);
+    }
 
     /// <summary>
     /// #1717-5: pedido cancelado com dinheiro recebido e ainda não devolvido (manual ou online), descontado o que virou
