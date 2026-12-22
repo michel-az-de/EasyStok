@@ -393,9 +393,10 @@ namespace EasyStock.Domain.Entities
 
         /// <summary>
         /// F1.4 (#3860): desconto que o canal deu no pedido. Nunca passa do subtotal dos pratos e não soma ao de primeiro pedido.
-        /// Só grava <see cref="Desconto"/>; o total é do chamador.
+        /// Só grava <see cref="Desconto"/>; o total é do chamador. Devolve quanto do <paramref name="valor"/> foi cortado por passar
+        /// do subtotal (0 se coube), para o chamador rejeitar ou alertar em vez de perder a diferença em silêncio (C1-8).
         /// </summary>
-        public void AplicarDescontoDoCanal(decimal subtotalDosPratos, decimal valor)
+        public decimal AplicarDescontoDoCanal(decimal subtotalDosPratos, decimal valor)
         {
             if (valor < 0m)
                 throw new RegraDeDominioVioladaException($"O desconto do canal não pode ser negativo (recebido: {valor}).");
@@ -404,6 +405,7 @@ namespace EasyStock.Domain.Entities
 
             Desconto = Math.Min(valor, Math.Max(0m, subtotalDosPratos));
             AlteradoEm = DateTime.UtcNow;
+            return valor - Desconto;
         }
 
         /// <summary>
