@@ -5,6 +5,7 @@ import { Botao } from '../../../componentes/Botao'
 import { CampoSelecao, CampoTexto } from '../../../componentes/Campo'
 import { Pilula } from '../../../componentes/Pilula'
 import { algumPassaDoLimite } from '../../../componentes/limiteDoCampo'
+import { ErroDoCartao } from './CartaoDeIntegracao'
 import css from './AbaIntegracoes.module.css'
 
 // #2233: Pix direto pela chave da loja, sem Mercado Pago. O cliente paga pelo copia e cola e a
@@ -41,7 +42,7 @@ export function CartaoPixDireto() {
         {pix?.configurada && (
           <p className={css.motivo}>Chave {pix.chaveMascarada} · {pix.nomeRecebedor} · {pix.cidade}</p>
         )}
-        {erro && <p className={css.motivo} role="alert">{erro}</p>}
+        {erro && <ErroDoCartao>{erro}</ErroDoCartao>}
 
         {pix && !editando && (
           <Botao variante="texto" onClick={() => setEditando(true)}>
