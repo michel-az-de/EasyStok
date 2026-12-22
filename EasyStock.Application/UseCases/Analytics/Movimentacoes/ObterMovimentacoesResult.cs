@@ -6,7 +6,7 @@ public sealed record ObterMovimentacoesResult(
     int Dia,
     TipoMovimentacaoEstoque Tipo,
     int TotalMovimentacoes,
-    int QuantidadeTotal,
+    decimal QuantidadeTotal,
     decimal ValorTotal)
 {
     public static ObterMovimentacoesResult FromDto(MovimentacaoResumo dto) =>

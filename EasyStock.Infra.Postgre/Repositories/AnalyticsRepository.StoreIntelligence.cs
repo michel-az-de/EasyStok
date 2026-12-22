@@ -15,7 +15,7 @@ namespace EasyStock.Infra.Postgre.Repositories
     {
         public async Task<IReadOnlyList<LojaComparacao>> GetComparacaoLojasAsync(Guid empresaId, int periodoDias = 30)
         {
-            var cacheKey = $"analytics:comparacao:v2:{empresaId}:{periodoDias}";
+            var cacheKey = $"analytics:comparacao:v3:{empresaId}:{periodoDias}";
             var cached = await GetCachedAsync<List<LojaComparacao>>(cacheKey);
             if (cached is not null) return cached;
 
@@ -41,7 +41,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 {
                     LojaId = g.Key,
                     TotalSkus = g.Select(i => i.ProdutoId).Distinct().Count(),
-                    QuantidadeTotal = g.Sum(i => (int)i.QuantidadeAtual),
+                    QuantidadeTotal = g.Sum(i => (decimal)i.QuantidadeAtual),
                     ValorEstoque = g.Sum(i => ((decimal?)i.PrecoVendaSugerido ?? (decimal)i.CustoUnitario * Domain.Defaults.OperacionalDefaults.FallbackMargemPrecoSugerido) * (decimal)i.QuantidadeAtual),
                     AlertasCriticos = g.Count(i => (decimal)i.QuantidadeAtual <= 2),
                     ItensAbaixoMinimo = g.Count(i => (decimal)i.QuantidadeAtual < i.QuantidadeMinima),
@@ -125,7 +125,7 @@ namespace EasyStock.Infra.Postgre.Repositories
 
         public async Task<LojaResumoInteligencia?> GetResumoInteligenciaLojaAsync(Guid empresaId, Guid lojaId, int periodoDias = 30)
         {
-            var cacheKey = $"analytics:resumo-loja:v2:{empresaId}:{lojaId}:{periodoDias}";
+            var cacheKey = $"analytics:resumo-loja:v3:{empresaId}:{lojaId}:{periodoDias}";
             var cached = await GetCachedAsync<LojaResumoInteligencia>(cacheKey);
             if (cached is not null) return cached;
 
@@ -270,7 +270,7 @@ namespace EasyStock.Infra.Postgre.Repositories
         public async Task<IReadOnlyList<IndicadorAcao>> GetIndicadoresAcaoAsync(
             Guid empresaId, int periodoDias = 30, Guid? lojaId = null)
         {
-            var cacheKey = $"analytics:indicadores:v2:{empresaId}:{periodoDias}:{lojaId}";
+            var cacheKey = $"analytics:indicadores:v3:{empresaId}:{periodoDias}:{lojaId}";
             var cached = await GetCachedAsync<List<IndicadorAcao>>(cacheKey);
             if (cached is not null) return cached;
 
