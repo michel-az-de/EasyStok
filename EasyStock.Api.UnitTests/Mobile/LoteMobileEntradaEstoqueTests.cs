@@ -431,6 +431,37 @@ public sealed class LoteMobileEntradaEstoqueTests : IDisposable
     }
 
     [Fact]
+    public async Task LoteAntigoSemSaidaNemMarcador_ReenviadoNaoBaixaInsumo()
+    {
+        // #3925: lote que chegou antes da baixa de insumo (sem saída e sem marcador) não é refeito pelo reenvio.
+        var molho = new Produto
+        {
+            Id = Guid.NewGuid(), EmpresaId = _empresaId, Nome = "Molho", Tipo = TipoProduto.Fisico,
+            Status = StatusProduto.Ativo, CategoriaId = Guid.NewGuid(), UnidadeMedidaBase = UnidadeMedida.G, EhInsumo = true
+        };
+        _db.Add(molho);
+        _db.Set<Produto>().Single(p => p.Id == _produtoErpId).BaixaInsumoAutomatica = true;
+        _db.SaveChanges();
+
+        await AplicarAsync(Lote("b-1", 5));
+        await _linker.ExecuteAsync(["b-1"], _empresaId);
+        await _db.SaveChangesAsync();
+
+        var receita = Substitute.For<IProdutoComposicaoRepository>();
+        var baixa = new BaixaDeInsumosDaProducao(receita, Substitute.For<IItemEstoqueRepository>(), null!, Substitute.For<IProdutoRepository>());
+        var linker = new BatchLinker(_db, new LoteRepository(_db),
+            new LoteMobileEstadoReconciler(_db, NullLogger<LoteMobileEstadoReconciler>.Instance),
+            NullLogger<BatchLinker>.Instance, baixa);
+
+        await linker.ExecuteAsync(["b-1"], _empresaId);
+
+        await receita.DidNotReceive().GetByProdutoFinalAsync(
+            Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+        _db.Set<MovimentacaoEstoque>().IgnoreQueryFilters().Count(m => m.Tipo == TipoMovimentacaoEstoque.Saida)
+            .Should().Be(0, "o reenvio de lote sem saída e sem marcador não baixa insumo");
+    }
+
+    [Fact]
     public async Task PullDevolveAsMarcasDoLote()
     {
         await SincronizarLoteAsync("b-1", 5);
