@@ -82,8 +82,9 @@ public class RegistrarMovimentoCaixaUseCase(
         var data = HorarioBrasil.DataOperacional(dataMov);    // dia operacional em Brasilia (alinha com o card; BUG-09)
 
         // O mobile promove fatos já gravados no aparelho: não recusa forma antiga, só normaliza a conhecida.
+        // C2-3: o iFood do mobile grava o texto canônico, não o cru ("iFood ").
         cmd = cmd with { Metodo = origem == "mobile"
-            ? MetodosPagamentoCaixa.Normalizar(cmd.Metodo) ?? cmd.Metodo
+            ? MetodosPagamentoCaixa.EhIfood(cmd.Metodo) ? MetodosPagamentoCaixa.Ifood : MetodosPagamentoCaixa.Normalizar(cmd.Metodo) ?? cmd.Metodo
             : ValidacaoCaixa.NormalizarMetodo(cmd.Metodo) };
 
         // #1615: lançamento retroativo é uso legítimo; no futuro ele some do caixa de hoje e cai num
