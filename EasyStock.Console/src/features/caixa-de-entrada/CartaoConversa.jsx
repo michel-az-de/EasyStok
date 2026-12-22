@@ -115,7 +115,7 @@ export const CartaoConversa = memo(function CartaoConversa({
       aria-current={selecionada}
       aria-label={rotuloDoCartao({
         nome: nome.titulo, estado: estado.texto, pendentes, contexto: contexto.map((item) => item.texto),
-        atrasada: slaEstourado, pagamentoNaoVisto, hora, selecionada, foraDaLista: atenuado,
+        atrasada: slaEstourado, pagamentoNaoVisto, hora: espera ? `espera ${espera}` : hora, selecionada, foraDaLista: atenuado,
       })}
       onClick={() => aoAbrir(conversa.id)}
     >

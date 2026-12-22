@@ -115,7 +115,9 @@ export const ehSeloDeDinheiro = (item) => /R\$/.test(item?.texto ?? '')
 // segue no `title` e no aria-label). A ordem é a da prioridade de ação: o estado que pede ação (Diz que pagou, Pix vencido,
 // Aguardando Pix...), depois o dinheiro (Falta R$, Pago), depois o que avisa e "Só modelo", depois o resto. Dentro de cada
 // grupo vale a ordem original. Chip com o mesmo texto de outro aparece uma vez só.
-const pesoDaPilula = (item, novo = false) => item?.chave === 'clienteNovo' ? -2 : novo && item?.chave === 'origemContato' ? -1 : item?.chave === 'estado' ? 0 : ehSeloDeDinheiro(item) || item?.chave === 'pedido' && /^Pago$|^Sinal pago$/.test(item.texto) ? 1 : (item?.tom === 'aviso' || item?.tom === 'perigo' || item?.chave === 'janela') ? 2 : 3
+// #3972: a origem do contato só passa à frente no cliente novo (selo, origem, estado); nos outros cartões vem depois de pedido,
+// entrega e janela, porque a linha corta e a origem não pode tirar do cliente antigo o que ele precisa ver.
+const pesoDaPilula = (item, novo = false) => item?.chave === 'clienteNovo' ? -2 : item?.chave === 'origemContato' ? (novo ? -1 : 4) : item?.chave === 'estado' ? 0 : ehSeloDeDinheiro(item) || item?.chave === 'pedido' && /^Pago$|^Sinal pago$/.test(item.texto) ? 1 : (item?.tom === 'aviso' || item?.tom === 'perigo' || item?.chave === 'janela') ? 2 : 3
 export function pilulasDaLinha(estado, etiqueta, contexto) {
   const todos = etiqueta && estado ? [{ ...estado, chave: 'estado' }, ...contexto] : [...contexto]
   const vistos = new Set()

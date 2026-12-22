@@ -16,7 +16,7 @@ export function CaminhoDaPessoa({ origem, passos }) {
         </>
       )}
       {passos.map((passo, i) => (
-        <Fragment key={passo.texto}>
+        <Fragment key={passo.chave ?? passo.texto}>
           {i > 0 && <Icone nome="arrow-right" tamanho={16} className={css.seta} />}
           <span className={css.passo}>{passo.texto}</span>
         </Fragment>

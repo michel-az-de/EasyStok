@@ -216,7 +216,7 @@ export function ultimaSemResposta(conversa) {
 // `bloqueio` chega normalizado do repositório: com o campo, a conversa está
 // bloqueada. Conversa bloqueada sai da lista padrão do balcão, então contar ela
 // aqui deixaria a contagem maior que a lista.
-const foraDeAlcance = (conversa) =>
+export const foraDeAlcance = (conversa) =>
   Boolean(conversa.bloqueio) || conversa.estado === 'Encerrado'
 
 // Cliente falou por último e a espera passou do SLA da loja: toda fala pendente conta, pergunta ou não.

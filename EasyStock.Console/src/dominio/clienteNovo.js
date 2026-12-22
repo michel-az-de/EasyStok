@@ -4,13 +4,16 @@
 // Quando ela espera resposta, a conversa vira o "cliente novo" da fila: dos 17 novos em 60 dias, 2 compraram.
 // O texto da tela nunca usa a palavra "Lead" (ADR-0063, D1).
 
-import { precisaDeVoce, ultimaSemResposta } from './atencao'
-import { duracao, horaCurta } from './formato'
+import { foraDeAlcance, precisaDeVoce, ultimaSemResposta } from './atencao'
+import { diaMes, diasDeCalendarioEntre, duracao, horaCurta } from './formato'
 
 export const semPedido = (conversa) => conversa?.relacionamento === 'sem-cadastro' || conversa?.relacionamento === 'lead'
 
+// O cliente novo sobe na hora, sem esperar o SLA (quem chegou "logo de cara" não pode ficar atrás de cliente antigo atrasado): sem pedido,
+// dentro do alcance e com fala dele sem resposta, ou já na fila "Precisa de você" por outro motivo. O tempo só fica vermelho depois do SLA.
 export const clienteNovoEsperando = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
-  semPedido(conversa) && precisaDeVoce(conversa, agora, pausado, aberta, janelas, expediente)
+  semPedido(conversa) && !foraDeAlcance(conversa)
+  && (ultimaSemResposta(conversa) != null || precisaDeVoce(conversa, agora, pausado, aberta, janelas, expediente))
 
 // "espera 6 min": desde a última fala da pessoa sem resposta. O cartão pinta de vermelho depois do prazo de resposta.
 export function esperaDoNovo(conversa, agora) {
@@ -72,15 +75,33 @@ export const horaDoPrimeiroContato = (conversa) => {
   return iso ? horaCurta(new Date(iso).getTime()) : null
 }
 
+const mesmoDia = (a, b) => {
+  const [x, y] = [primeiroContato(a), primeiroContato(b)]
+  return Boolean(x && y) && diasDeCalendarioEntre(new Date(x).getTime(), new Date(y).getTime()) === 0
+}
+
+// Só entram as conversas da mesma pessoa que começaram no mesmo dia da aberta ou que ainda estão abertas: quem volta semanas depois
+// não herda a origem da primeira visita. Fora do dia da aberta, o passo mostra a data antes da hora ("22/12 12:20").
 export function caminhoDaPessoa(conversa, conversas = []) {
-  const irmas = conversa?.clienteId ? conversas.filter((c) => c.clienteId === conversa.clienteId) : []
-  const doGrupo = irmas.some((c) => c.id === conversa.id) ? irmas : [conversa, ...irmas]
+  const irmas = conversa?.clienteId ? conversas.filter((c) => c.clienteId === conversa.clienteId && c.id !== conversa.id) : []
+  const doGrupo = [conversa, ...irmas.filter((c) => mesmoDia(c, conversa) || c.estado !== 'Encerrado')]
   const ordem = [...doGrupo].sort((a, b) => new Date(primeiroContato(a)) - new Date(primeiroContato(b)))
   const origem = ordem.map(origemDoContato).find((o) => o?.informada) ?? origemDoContato(ordem[0])
   const direto = origem && !origem.informada && ordem[0].canal === 'WhatsApp'
+  const quando = (c) => {
+    const hora = horaDoPrimeiroContato(c)
+    return hora && !mesmoDia(c, conversa) ? `${diaMes(primeiroContato(c))} ${hora}` : hora
+  }
   const passos = ordem.map((c, i) => ({
+    chave: c.id,
     canal: c.canal,
-    texto: `${direto && i === 0 ? origem.texto : (NOME_NO_CAMINHO[c.canal] ?? c.canal)} ${horaDoPrimeiroContato(c) ?? ''}`.trim(),
+    texto: `${direto && i === 0 ? origem.texto : (NOME_NO_CAMINHO[c.canal] ?? c.canal)} ${quando(c) ?? ''}`.trim(),
   }))
   return { origem: direto ? null : origem, passos }
+}
+
+// O caminho só aparece quando há o que contar: uma origem, ou mais de um canal. Faixa do cabeçalho e bloco da Ficha usam a mesma regra.
+export function caminhoParaMostrar(conversa, conversas = []) {
+  const caminho = caminhoDaPessoa(conversa, conversas)
+  return caminho.origem || caminho.passos.length > 1 ? caminho : null
 }

@@ -252,7 +252,9 @@ function PainelDaConversa({
   const modoNoCabecalho = SELO_NO_CABECALHO && desktop && !acoesTela.assumir && apresentacaoDoModo(selecionada, pausado, bloqueada, { podeReabrir, agora, motivo: motivoDaBarraAtual }).noCabecalho
   // #3972: "Atendimento 57 · 1º contato 12:20". O selo do cliente novo sai ao lado do nome, como no croqui aprovado.
   const primeiroContato = horaDoPrimeiroContato(selecionada)
-  const identificacao = [selecionada.numeroComanda && rotuloDoAtendimento(selecionada.numeroComanda), primeiroContato && `1º contato ${primeiroContato}`].filter(Boolean).join(' · ')
+  // O chat do site já tem o número no nome ("Visitante #57"): o rótulo do atendimento só aparece quando não repete; o 1º contato fica sempre.
+  const numeroJaNoNome = apresentacao.capsula?.texto === `#${selecionada.numeroComanda}`
+  const identificacao = [selecionada.numeroComanda && !numeroJaNoNome && rotuloDoAtendimento(selecionada.numeroComanda), primeiroContato && `1º contato ${primeiroContato}`].filter(Boolean).join(' · ')
   const clienteNovo = clienteNovoEsperando(selecionada, agora, pausado, aberta, janelas, horarioDaLoja)
   const barraModo = (
     <div hidden={editorNotaVisivel} style={editorNotaVisivel ? undefined : { display: 'contents' }}>
