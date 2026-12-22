@@ -98,7 +98,7 @@
                         <td>
                             <div class="font-medium text-slate-900 text-sm">@m.Resumo</div>
                         </td>
-                        <td class="font-medium">@m.Qty</td>
+                        <td class="font-medium">@m.Qty.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))</td>
                         <td>
                             @if (m.Valor.HasValue)
                             {

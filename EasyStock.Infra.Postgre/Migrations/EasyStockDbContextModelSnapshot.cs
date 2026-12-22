@@ -11565,6 +11565,10 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ultimo_teste_em");
 
+                    b.Property<DateTime?>("VerificadaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("verificada_em");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmpresaId", "Provedor")
@@ -11574,9 +11578,14 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.HasIndex("Provedor", "IdentificadorExterno")
                         .IsUnique()
                         .HasDatabaseName("ix_conexao_integracao_provedor_identificador_ativa")
-                        .HasFilter("modo <> 3");
+                        .HasFilter("modo <> 3 AND verificada_em IS NOT NULL");
 
-                    b.ToTable("conexao_integracao", (string)null);
+                    b.ToTable("conexao_integracao", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_conexao_integracao_modo", "modo IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("ck_conexao_integracao_saude", "saude IN (0, 1, 2, 3)");
+                        });
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Integration.CredencialIntegracao", b =>
@@ -14589,6 +14598,15 @@ namespace EasyStock.Infra.Postgre.Migrations
                         .IsRequired();
 
                     b.Navigation("NfeDocumento");
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Integration.ConexaoIntegracao", b =>
+                {
+                    b.HasOne("EasyStock.Domain.Entities.Empresa", null)
+                        .WithMany()
+                        .HasForeignKey("EmpresaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EasyStock.Domain.Integration.CredencialIntegracao", b =>
