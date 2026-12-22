@@ -48,12 +48,16 @@ public class AnthropicMessagesClientTests
         var raiz = corpo.RootElement;
         raiz.GetProperty("model").GetString().Should().Be("claude-sonnet-5");
         raiz.GetProperty("max_tokens").GetInt32().Should().BePositive();
-        raiz.GetProperty("system").GetString().Should().Be("Você é o atendente.");
+        var system = raiz.GetProperty("system");
+        system.ValueKind.Should().Be(JsonValueKind.Array);
+        system[0].GetProperty("text").GetString().Should().Be("Você é o atendente.");
+        system[0].GetProperty("cache_control").GetProperty("type").GetString().Should().Be("ephemeral");
 
         var ferramenta = raiz.GetProperty("tools")[0];
         ferramenta.GetProperty("name").GetString().Should().Be("consultar_pedido");
         ferramenta.GetProperty("description").GetString().Should().Be("Consulta o pedido");
         ferramenta.GetProperty("input_schema").GetProperty("type").GetString().Should().Be("object");
+        ferramenta.GetProperty("cache_control").GetProperty("type").GetString().Should().Be("ephemeral");
 
         var mensagens = raiz.GetProperty("messages");
         mensagens.GetArrayLength().Should().Be(1);
@@ -70,6 +74,25 @@ public class AnthropicMessagesClientTests
         uso.Id.Should().Be("toolu_1");
         uso.Nome.Should().Be("consultar_pedido");
         uso.Entrada.GetProperty("pedido_id").GetString().Should().Be("p-1");
+    }
+
+    [Fact]
+    public async Task CacheControlSoNaUltimaFerramenta()
+    {
+        var handler = new CapturaHandler(HttpStatusCode.OK, RespostaToolUse);
+
+        await Criar(handler).EnviarAsync(new RequisicaoLlm(
+            "Você é o atendente.",
+            [new MensagemLlm(MensagemLlm.Usuario, [new BlocoTextoLlm("oi")])],
+            [
+                new FerramentaLlm("consultar_pedido", "Consulta o pedido", """{"type":"object"}"""),
+                new FerramentaLlm("chamar_humano", "Chama a dona", """{"type":"object"}""")
+            ]));
+
+        using var corpo = JsonDocument.Parse(handler.Corpo!);
+        var tools = corpo.RootElement.GetProperty("tools");
+        tools[0].TryGetProperty("cache_control", out _).Should().BeFalse("só a última ferramenta leva o breakpoint do cache");
+        tools[1].GetProperty("cache_control").GetProperty("type").GetString().Should().Be("ephemeral");
     }
 
     /// <summary>#3900: a continuação do laço de ferramentas, com os blocos que a resposta anterior trouxe.</summary>
