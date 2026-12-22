@@ -5,7 +5,7 @@
 - Tier: baixo para esta PR (só documento). Depois de mergeada, dá às fatias S1 a S3 o tier baixo da ADR-0055; a S4 já é `fix`
 - Estado: aprovada pelo Felipe em 22/12/2026 14h00 (croqui, corte desta rodada, destaque e recriação da ponte)
 - Repositórios: EasyStok (S1, S2, S4) e casa-da-baba (S3, PR própria)
-- Croqui aprovado: `docs/dev/anexos-atendimento-lead-2026-12-22/croqui-atendimento.png`, com o fonte `.html` ao lado. O exemplo usa pessoas e mensagens fictícias
+- Croqui aprovado: `docs/dev/anexos-atendimento-lead-2026-12-22/croqui-atendimento.png`, com o fonte `.html` ao lado. O exemplo é inventado: pessoas, pedido e conversa
 
 ## 1. Problema medido
 
@@ -45,10 +45,12 @@ Esta spec adota três coisas dali: um degrau de prioridade para quem nunca compr
 - **Selos.** A palavra "Lead" não aparece no cartão (ADR-0063 D1). O selo segue a tabela logo abaixo desta lista.
 - **Origem.** A inbox e o detalhe da conversa passam a expor a `OrigemAnuncio`. O console mostra o chip de origem no cartão, a faixa "Veio de" no cabeçalho e o bloco "De onde veio" na ficha. Sem origem: "Origem não informada" no chat do site e "WhatsApp direto" no WhatsApp.
 - **Origem orgânica.** O site classifica a visita sem campanha pelo referenciador e pelo navegador embutido, e envia `utm_source` com a classe e `utm_medium` = `organico`, com a mesma regra de consentimento do `utm_*`. Nenhuma coluna nova: vira `Fonte` e `Meio`. O relatório de pedidos por anúncio exclui `Meio` = `organico`.
-- **Mesma pessoa em dois canais.** O cabeçalho mostra o caminho em ordem de hora, como "chat do site 12:20 → WhatsApp 12:21". As conversas continuam separadas, porque assumir, concluir e não lidas são por conversa.
+- **Mesma pessoa em dois canais.** O cabeçalho mostra o caminho em ordem de hora, como "chat do site 10:12 → WhatsApp 10:20". As conversas continuam separadas, porque assumir, concluir e não lidas são por conversa.
 - **Código do contato.** Não há entidade nova. O número do atendimento identifica a conversa e o selo muda sozinho quando a pessoa compra.
 - **Eco do celular.** Com `onSelfMessage = true`, o que a equipe digita no aparelho entra na conversa como fala humana. Áudio entra como aviso de texto. O eco de envio que não é humano não assume a conversa, e o eco sem destinatário resolvido é descartado.
-- **Multi-tenant.** Sem tabela nem coluna nova e sem migração. A S1 e a S2 só leem `atendimento_conversas` e `pedidos`; a S4 grava mensagem e estado da conversa nas tabelas que já existem. Tudo com `EmpresaId`, filtro global e RLS.
+- **Multi-tenant.** Sem tabela nem coluna nova e sem migração. A S1 e a S2 só leem `atendimento_conversas`, `clientes` e `pedidos`; a S3 grava `Fonte` e `Meio` pelo fluxo que já existe e a S4 grava mensagem e estado da conversa nas tabelas que já existem. Tudo com `EmpresaId`, filtro global e RLS.
+
+"Espera resposta" é a regra "Precisa de você" que o console já usa (`precisaDeVoce` em `dominio/conversa.js`): a tabela não cria critério novo.
 
 | Quem é | Espera resposta | Selo do cartão | Lugar na fila |
 |---|---|---|---|
@@ -85,7 +87,7 @@ Fica para a próxima rodada: uma linha por pessoa (vínculo no servidor), motivo
 ## 7. Aceite
 
 - [ ] Na ordenação Urgência, a conversa de quem nunca comprou e espera resposta fica acima das demais, abaixo só da restrição alimentar sem resposta.
-- [ ] O cartão mostra "Novo · sem pedido" e o chip de origem; nenhum texto da tela usa a palavra "Lead".
+- [ ] O cartão mostra "Novo · sem pedido" e o chip de origem; nenhum texto da tela de Atendimento usa a palavra "Lead".
 - [ ] O cabeçalho mostra a faixa "Veio de" e a ficha mostra o bloco "De onde veio".
 - [ ] Visita orgânica com consentimento chega ao EasyStok com `Meio` = `organico`; sem consentimento não chega nada.
 - [ ] O relatório de pedidos por anúncio não lista pedido de origem orgânica.

@@ -58,7 +58,7 @@ h1{font-size:20px;margin:0}
 .caixa{background:var(--papel);border-top:1px solid var(--linha);padding:12px 18px;color:var(--tinta3)}
 .ficha{background:var(--papel);padding:0;display:flex;flex-direction:column;min-width:0}
 .bloco{padding:11px 16px;border-bottom:1px solid var(--linha)}
-.bloco h3{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--tinta3)}
+.bloco h2{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--tinta3)}
 .bloco p{margin:2px 0}
 .fut{border:1px dashed var(--linha-media);border-radius:10px;padding:6px 10px;margin-top:6px;color:var(--tinta2)}
 .n{position:absolute;width:26px;height:26px;border-radius:50%;background:#1F1E1D;color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;z-index:5}
@@ -77,7 +77,7 @@ h1{font-size:20px;margin:0}
 .am{background:transparent;color:#544C43;border:1px dashed #81786D}
 .dep{outline:1.5px dashed #81786D;outline-offset:-4px}
 </style>
-<div class="capa"><h1>Croqui: tela de Atendimento, como fica</h1><small>Exemplo com pessoas e mensagens fictícias. Linha cheia entra hoje, tracejado amanhã. Os números apontam cada mudança.</small></div>
+<div class="capa"><h1>Croqui: tela de Atendimento, como fica</h1><small>Exemplo inventado: pessoas, pedido e conversa. Linha cheia entra hoje, tracejado amanhã. Os números apontam cada mudança.</small></div>
 <div class="tela">
   <div class="trilho"><span>Início</span><b>Atendimento</b><span>Cozinha</span><span>Entregas</span><span>Cardápio</span><span>Produção</span><span>Financeiro</span><span>Cadastros</span><span>Pedidos</span></div>
 
@@ -87,13 +87,13 @@ h1{font-size:20px;margin:0}
 
     <div class="cartao lead">
       <div class="l1"><span class="pulso"></span><span class="nome">Lara</span><span class="selo s-lead">Novo · sem pedido</span><span class="dir est">espera 6 min</span></div>
-      <div class="quer fut"><b>Quer:</b> Massa 1 kg + molho 500 ml, R$ 90, entrega amanhã</div>
+      <div class="quer fut"><b>Quer:</b> Lasanha para 6 pessoas, R$ 120, retirada no sábado</div>
       <div class="chips"><span class="selo s-neutro"><span class="canal c-i">I</span>Instagram</span><span class="selo s-neutro"><span class="canal c-s">S</span>site<span class="canal c-w">W</span>WhatsApp</span><span class="conta">10</span></div>
     </div>
     <div class="cartao">
       <div class="l1"><span class="nome">Paula R.</span><span class="selo s-neutro">Sem pedido</span><span class="dir">20 dez</span></div>
-      <div class="previa">Qual é o horário de entrega?</div>
-      <div class="chips"><span class="selo s-neutro"><span class="canal c-w">W</span>WhatsApp direto</span><span class="selo s-alerta">Só modelo</span><span class="conta">3</span></div>
+      <div class="previa">Você: entregamos amanhã até as 12h</div>
+      <div class="chips"><span class="selo s-neutro"><span class="canal c-w">W</span>WhatsApp direto</span><span class="selo s-alerta">Só modelo</span></div>
     </div>
     <div class="cartao">
       <div class="l1"><span class="nome">Carlos M.</span><span class="selo s-cli">Cliente · 4 pedidos</span><span class="dir">09:40</span></div>
@@ -113,27 +113,27 @@ h1{font-size:20px;margin:0}
   <div class="meio">
     <div class="topo">
       <div class="l1"><span class="nome" style="font-size:18px">Lara</span><span class="selo s-lead">Novo · sem pedido</span><span style="color:var(--tinta2);white-space:nowrap">Atendimento 84 · 1º contato 10:12</span><span class="dir"><span class="btn">Enviar cardápio</span> <span class="btn pri">Assumir conversa</span></span></div>
-      <div class="veio"><b>Veio de</b><span class="canal c-i">I</span>Instagram <span>&rarr;</span><span class="canal c-s">S</span>chat do site 10:12 <span>&rarr;</span><span class="canal c-w">W</span>WhatsApp 10:13</div>
+      <div class="veio"><b>Veio de</b><span class="canal c-i">I</span>Instagram <span>&rarr;</span><span class="canal c-s">S</span>chat do site 10:12 <span>&rarr;</span><span class="canal c-w">W</span>WhatsApp 10:20</div>
     </div>
     <div class="fio">
       <span class="marco">Chat do site · 10:12</span>
-      <div class="bal">Quero ajuda para montar meu pedido.<br>1x Massa fresca recheada 1 kg · 1x Molho da casa de tomate 500 ml<br>Subtotal R$ 90,00. Entrega a confirmar.<small>10:12</small></div>
-      <span class="marco">Continuou no WhatsApp · 10:13</span>
-      <div class="bal">Oi, com quem eu falo, por favor? Continuo o pedido por aqui ou pelo site?<small>10:16</small></div>
-      <div class="bal eu dep"><div class="onda"><b>&#9654;</b><i></i><span>0:14</span></div>"Oi Lara, aqui é a Fernanda, pode seguir por aqui..."<small>Fernanda, pelo celular · 10:17 · áudio transcrito</small></div>
-      <div class="bal">Perfeito, Fernanda. Vocês ficam em qual bairro? Estou na zona norte. Conseguem entregar amanhã cedo?<small>10:17</small></div>
-      <div class="bal eu">Ficamos na zona oeste...<small>Fernanda, pelo celular · 10:18</small></div>
-      <div class="bal">Fica longe para mim<small>10:18</small></div>
+      <div class="bal">Quero ajuda para montar meu pedido.<br>1x Lasanha de carne para 6 pessoas · 1x Pão de alho recheado com queijo<br>Subtotal R$ 120,00. Retirada a confirmar.<small>10:12</small></div>
+      <span class="marco">Continuou no WhatsApp · 10:20</span>
+      <div class="bal">Bom dia! Vi o cardápio no Instagram. Dá para retirar no sábado de manhã, antes das 11h?<small>10:20</small></div>
+      <div class="bal eu dep"><div class="onda"><b>&#9654;</b><i></i><span>0:09</span></div>"Bom dia, Lara! Dá sim, abrimos às 9h no sábado..."<small>Fernanda, pelo celular · 10:23 · áudio transcrito</small></div>
+      <div class="bal">Ótimo. Vocês aceitam cartão na retirada ou só Pix? Preciso avisar quem vai buscar o pedido.<small>10:24</small></div>
+      <div class="bal eu">Cartão e Pix, os dois.<small>Fernanda, pelo celular · 10:25</small></div>
+      <div class="bal">Achei caro, vou pensar<small>10:27</small></div>
     </div>
     <div class="caixa">Escreva para Lara</div>
   </div>
 
   <div class="ficha">
     <div class="cab">Cliente <span class="btn" style="font-size:14px">&#8942; Mais opções</span></div>
-    <div class="bloco"><h3>Quem é</h3><p><b>Lara</b> <span class="selo s-lead">Novo · sem pedido</span></p><p>(11) 9XXXX-0000 · nunca comprou</p><p><u>Completar cadastro</u></p></div>
-    <div class="bloco"><h3>De onde veio</h3><p><span class="canal c-i">I</span> <b>Instagram</b>, link da bio</p><p>Entrou pelo chat do site 10:12 e passou para o WhatsApp em 1 min</p><p class="fut"><u>Corrigir origem</u></p></div>
-    <div class="bloco dep"><h3>O que quer</h3><p>1x Massa fresca recheada 1 kg</p><p>1x Molho da casa de tomate 500 ml</p><p><b>R$ 90,00</b> · entrega amanhã · zona norte</p><div class="fut"><b>Risco (Assistente):</b> achou a loja longe. Responda com frete e prazo.</div></div>
-    <div class="bloco dep"><h3>Concluir conversa</h3><p><span class="btn pri">Fechou pedido</span> <span class="btn">Não fechou: motivo &#9662;</span></p><p style="color:var(--tinta3);font-size:13px;margin-top:8px">Longe ou fora da área · Preço · Prazo · Só pesquisando · Sem resposta</p></div>
+    <div class="bloco"><h2>Quem é</h2><p><b>Lara</b> <span class="selo s-lead">Novo · sem pedido</span></p><p>(11) 9XXXX-0000 · nunca comprou</p><p><u>Completar cadastro</u></p></div>
+    <div class="bloco"><h2>De onde veio</h2><p><span class="canal c-i">I</span> <b>Instagram</b>, link da bio</p><p>Entrou pelo chat do site 10:12 e passou para o WhatsApp em 8 min</p><p class="fut"><u>Corrigir origem</u></p></div>
+    <div class="bloco dep"><h2>O que quer</h2><p>1x Lasanha de carne para 6 pessoas</p><p>1x Pão de alho recheado com queijo</p><p><b>R$ 120,00</b> · retirada no sábado de manhã</p><div class="fut"><b>Risco (Assistente):</b> achou caro. Responda com o tamanho da porção.</div></div>
+    <div class="bloco dep"><h2>Concluir conversa</h2><p><span class="btn pri">Fechou pedido</span> <span class="btn">Não fechou: motivo &#9662;</span></p><p style="color:var(--tinta3);font-size:13px;margin-top:8px">Longe ou fora da área · Preço · Prazo · Só pesquisando · Sem resposta</p></div>
     <div class="bloco dep" style="color:var(--tinta2)"><p>&#9656; Histórico (0 compras)</p><p>&#9656; Notas</p><p>&#9656; Link do cliente</p><p>&#9656; Assistente: organizar ficha</p></div>
   </div>
 
