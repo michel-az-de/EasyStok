@@ -16,6 +16,8 @@ public static class WebhookSemEfeito
     public const string AckDesconhecido = "ack_desconhecido";
     public const string Duplicata = "duplicata";
     public const string Eco = "eco";
+    /// <summary>#2118 I2 e #2915: eco sem telefone do cliente (LID não resolvido) ou para o próprio número da loja.</summary>
+    public const string EcoSemDestino = "eco_sem_destino";
     public const string ModuloDesligado = "modulo_desligado";
     public const string ErroDominio = "erro_dominio";
 

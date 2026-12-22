@@ -476,4 +476,16 @@ public class ConversaTests
 
         conversa.AguardaResposta.Should().BeFalse();
     }
+
+    [Fact]
+    public void RegistrarEntradaSoDeRegistro_MoveAJanelaSemContarComoNaoLida()
+    {
+        // #2915: reação e evento sem suporte ficam no histórico, mas não pedem leitura da equipe.
+        var conversa = Nova();
+
+        conversa.RegistrarEntrada(Agora.AddMinutes(1), contaComoNaoLida: false);
+
+        conversa.NaoLidas.Should().Be(0);
+        conversa.UltimaMensagemEntradaEm.Should().Be(Agora.AddMinutes(1));
+    }
 }

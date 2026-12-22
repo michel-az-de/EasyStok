@@ -409,7 +409,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             else conversa.ExigirConferenciaCliente();
         }
 
-        conversa.RegistrarEntrada(enviadaEm);
+        conversa.RegistrarEntrada(enviadaEm, contaComoNaoLida: !EntradaSoDeRegistro(msg.Tipo));
         conversa.RegistrarOrigemAnuncio(OrigemDoAnuncio(msg));
         if (existenteConversa is null)
             await conversaRepository.AddAsync(conversa, ct);

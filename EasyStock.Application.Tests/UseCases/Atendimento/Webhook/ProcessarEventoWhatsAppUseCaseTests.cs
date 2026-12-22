@@ -959,6 +959,23 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
     }
 
+    [Theory]
+    [InlineData("reaction", "\"reaction\":{\"message_id\":\"wamid.saida\",\"emoji\":\"x\"}")]
+    [InlineData("unsupported", "\"errors\":[{\"code\":131051,\"title\":\"Message type unknown\"}]")]
+    [InlineData("system", "\"system\":{\"body\":\"Cliente trocou de número\",\"type\":\"user_changed_number\"}")]
+    public async Task EntradaSoDeRegistroNaoSomaEmNaoLidas(string tipo, string conteudoJson)
+    {
+        // #2915: evento vazio do tipo Outro contava como não lida e a conversa parecia pedir resposta.
+        Conversa? conversa = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversa = c), Arg.Any<CancellationToken>());
+
+        await _useCase.ExecuteAsync(PayloadTipo($"wamid.nao-lida-{tipo}", tipo, conteudoJson));
+
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Entrada && m.TipoConteudo == TipoConteudoMensagem.Outro), Arg.Any<CancellationToken>());
+        conversa!.NaoLidas.Should().Be(0);
+    }
+
     [Fact]
     public async Task ConversaNovaPorTextoPublicaConversaAberta()
     {

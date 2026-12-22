@@ -186,11 +186,71 @@ real e a conexão, além de uma mensagem nova; a cópia do perfil sozinha não c
 
 - A interface e o domínio conservam a janela de atendimento existente. Modelos da Meta não
   são enviados pelo WPPConnect; botões saem como opções em texto.
-- Respostas feitas diretamente no celular não são sincronizadas como ecos neste piloto:
-  `onSelfMessage=false` evita que a própria resposta do agente assuma a conversa como humana.
+- Desde a #2915 (`onSelfMessage=true`), a resposta digitada no celular da loja entra na conversa como saída da
+  dona. O eco do envio do próprio EasyStok (console, aviso, cobrança, programada) se une à linha do envio pelo id e
+  fica com o autor dele (#3778, #3815, #3838). Limites: eco de mídia vira aviso de texto; eco para contato cujo LID
+  a ponte não resolve é descartado (motivo `eco_sem_destino`), e essa resposta não aparece no portal; a nota que a
+  loja manda para o próprio número também é descartada; responder pelo celular a quem não é cliente (fornecedor,
+  família) abre conversa e cadastra o lead, como a 1ª mensagem de um contato novo.
 - Não há importação do histórico anterior, grupos, campanhas ou garantia contra bloqueio.
 - Remover o vínculo pela tela faz logout e desativa somente a credencial WPPConnect da empresa;
   o próximo envio usa Meta quando ela estiver configurada. Sem Meta real, o envio é recusado.
+
+### Ligar ou desligar o eco do celular (#2915)
+
+O preload é lido na partida do processo e o deploy não recria a ponte (`verifica_ponte` só confere). Ordem
+obrigatória: a API com o descarte do eco sem destino (#2118 I2) tem de estar em produção ANTES de a ponte subir com
+`onSelfMessage=true`; na ordem inversa, eco com LID volta a abrir conversa e lead com o número da loja. Recriar a
+ponte exige GO do Felipe; os volumes `easystok-wppconnect-tokens` e `easystok-wppconnect-user-data` ficam, então não
+deve pedir QR.
+
+1. No checkout principal, com o `master` que contém a #2915:
+
+   ```powershell
+   scp scripts/wppconnect/configurar.cjs hostinger:/tmp/configurar.cjs
+   ```
+
+2. Na VPS (`ssh hostinger`), guarde o arquivo e o log atuais e confira a diferença. Só podem mudar
+   `onSelfMessage` e `ecoDoCelular`:
+
+   ```bash
+   cd /opt/stacks/easystok
+   diff wppconnect/configurar.cjs /tmp/configurar.cjs
+   cp -p wppconnect/configurar.cjs wppconnect/configurar.cjs.antes-2915
+   docker logs --timestamps easystok-wppconnect-1 > /tmp/wpp-antes-2915.log 2>&1
+   ```
+
+3. Troque o arquivo e recrie só a ponte, sob a trava do deploy:
+
+   ```bash
+   cp /tmp/configurar.cjs wppconnect/configurar.cjs
+   docker compose config -q
+   flock -n /tmp/easystok-deploy.lock docker compose up -d --no-deps --force-recreate wppconnect
+   ```
+
+4. Aceite em até 5 minutos:
+
+   ```bash
+   docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' easystok-wppconnect-1
+   docker logs --since 10m easystok-wppconnect-1 2>&1 | grep -E 'configuração carregada|Started Session'
+   docker logs --since 10m easystok-wppconnect-1 2>&1 | grep -ciE 'notLogged|Waiting for QRCode|qrcode'
+   ```
+
+   Esperado: `running healthy`; a linha de configuração com `"ecoDoCelular":true` e `Started Session`; contagem `0`
+   na terceira. No console, **Configurações › Canais › Conexão provisória por QR** segue conectada. Prova funcional, do
+   Felipe e com número de teste: uma resposta digitada no celular aparece na conversa como saída da dona, e uma
+   mensagem enviada pelo console aparece uma vez só (sem a mesma fala repetida como dona).
+
+5. Rollback (QR pedido, ponte sem `healthy` ou mensagem duplicada): salve o log e volte o arquivo anterior.
+
+   ```bash
+   cd /opt/stacks/easystok
+   docker logs --timestamps easystok-wppconnect-1 > /tmp/wpp-depois-2915.log 2>&1
+   cp -p wppconnect/configurar.cjs.antes-2915 wppconnect/configurar.cjs
+   flock -n /tmp/easystok-deploy.lock docker compose up -d --no-deps --force-recreate wppconnect
+   ```
+
+   O arquivo anterior tem `onSelfMessage = false`. Repita o passo 4 (sem `ecoDoCelular`).
 
 ### Mídia e contexto do agente
 

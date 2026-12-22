@@ -74,4 +74,20 @@ public sealed class SaidaComEcoDoCelularTests
 
         completar.Should().Throw<RegraDeDominioVioladaException>();
     }
+
+    [Theory]
+    [InlineData(AutorMensagem.Sistema)]
+    [InlineData(AutorMensagem.Agente)]
+    public async Task ComEcoDeEnvioQueNaoEHumano_ALinhaNaoFicaComoFalaDaDona(AutorMensagem autor)
+    {
+        // #2118 I1: o eco chegou antes da gravação do envio automático e entrou como Dona; a gravação devolve o autor certo.
+        var saida = Saida(autor, "wpp:s:7");
+        var eco = Saida(AutorMensagem.Dona, "wpp:s:7");
+        _conversas.ObterMensagemPorExternoIdAsync(_empresaId, "wpp:s:7", Arg.Any<CancellationToken>()).Returns(eco);
+
+        await _conversas.AdicionarAsync(saida, default);
+
+        eco.Autor.Should().Be(autor);
+        eco.Autor.EhHumanoDaEmpresa().Should().BeFalse();
+    }
 }
