@@ -189,7 +189,12 @@ public sealed class BatchLinker(
                 await BaixarInsumosDoLoteAsync(lote);
             return;
         }
-        if (saidas.Any(s => s.EstornadaEm is null)) return;
+        if (saidas.Any(s => s.EstornadaEm is null))
+        {
+            // #3925: a saída já foi gravada; o marcador que sobrou (só o aviso falhou depois) sai aqui.
+            if (PossuiMarcador(lote.Observacoes)) await AjustarMarcadorAsync(lote, pendente: false);
+            return;
+        }
 
         // A ultima baixa e o conjunto de saidas do mesmo instante (uma por lote de insumo). So volta
         // inteira: se alguem estornou parte dela a mao, refazer pela receita desfaria essa correcao.
@@ -234,14 +239,21 @@ public sealed class BatchLinker(
             {
                 // #3925: a trava do lote vem antes da checagem; dois envios do mesmo lote se enfileiram aqui e o
                 // segundo enxerga a saída do primeiro. Saída estornada não conta: o lote foi excluído e voltou (#1543).
-                await db.Database.SqlQuery<Guid>($"""
-                    SELECT "Id" AS "Value" FROM lotes WHERE "EmpresaId" = {lote.EmpresaId} AND "Id" = {lote.Id} FOR UPDATE
-                    """).ToListAsync(ct);
+                // A trava é SQL: só existe no banco relacional (o InMemory dos testes unitários pula a linha).
+                if (db.Database.IsRelational())
+                    await db.Database.SqlQuery<Guid>($"""
+                        SELECT "Id" AS "Value" FROM lotes WHERE "EmpresaId" = {lote.EmpresaId} AND "Id" = {lote.Id} FOR UPDATE
+                        """).ToListAsync(ct);
                 if (await LoteMobileEstadoReconciler.SaidasDeInsumoAbertas(db, lote).AsNoTracking().AnyAsync(ct)) return null;
                 return await baixaDeInsumos.BaixarAsync(lote.EmpresaId, pratos, lote.Codigo, lote.DataProducao, ct, lote.LojaId);
             });
-            if (avisos is null) return;
-            if (avisos.Count == 0 && lote.Observacoes?.Contains(AvisoDeBaixaPendente, StringComparison.Ordinal) != true) return;
+            if (avisos is null)
+            {
+                // #3925: a saída já existia (a baixa gravou e só o aviso falhou); o marcador que sobrou sai agora.
+                if (PossuiMarcador(lote.Observacoes)) await AjustarMarcadorAsync(lote, pendente: false);
+                return;
+            }
+            if (avisos.Count == 0 && !PossuiMarcador(lote.Observacoes)) return;
             foreach (var aviso in avisos)
                 log.LogWarning("Baixa de insumo do lote {Codigo} (PWA): {Aviso}", lote.Codigo, aviso);
             var rastreado = await db.Set<Lote>().FirstOrDefaultAsync(l => l.Id == lote.Id && l.EmpresaId == lote.EmpresaId);
@@ -263,24 +275,26 @@ public sealed class BatchLinker(
             db.DescartarMudancasPendentes();
             DesanexarEstoque();
             log.LogError(ex, "Baixa de insumo do lote {LoteId} (PWA) FALHOU: {Tipo}: {Mensagem}", lote.Id, ex.GetType().Name, ex.Message);
-            await MarcarBaixaPendenteAsync(lote);
+            await AjustarMarcadorAsync(lote, pendente: true);
         }
     }
 
-    /// <summary>#3925: grava <see cref="AvisoDeBaixaPendente"/> num SaveChanges próprio; falhar aqui só vai ao log.</summary>
-    private async Task MarcarBaixaPendenteAsync(Lote lote)
+    /// <summary>#3925: põe ou tira <see cref="AvisoDeBaixaPendente"/> num SaveChanges próprio; falhar aqui só vai ao log.</summary>
+    private async Task AjustarMarcadorAsync(Lote lote, bool pendente)
     {
         try
         {
             var rastreado = await db.Set<Lote>().FirstOrDefaultAsync(l => l.Id == lote.Id && l.EmpresaId == lote.EmpresaId);
-            if (rastreado is null || rastreado.Observacoes?.Contains(AvisoDeBaixaPendente, StringComparison.Ordinal) == true) return;
-            rastreado.Observacoes = Juntar(rastreado.Observacoes, AvisoDeBaixaPendente);
+            if (rastreado is null || PossuiMarcador(rastreado.Observacoes) == pendente) return;
+            rastreado.Observacoes = pendente
+                ? Juntar(rastreado.Observacoes, AvisoDeBaixaPendente)
+                : TirarMarcador(rastreado.Observacoes);
             await db.SaveChangesAsync();
         }
         catch (Exception ex)
         {
             db.DescartarMudancasPendentes();
-            log.LogError(ex, "Marcador de baixa pendente do lote {LoteId} (PWA) não foi gravado", lote.Id);
+            log.LogError(ex, "Marcador de baixa pendente do lote {LoteId} (PWA) não foi ajustado", lote.Id);
         }
     }
 
@@ -292,8 +306,14 @@ public sealed class BatchLinker(
             entrada.State = EntityState.Detached;
     }
 
-    private static string? TirarMarcador(string? observacoes) =>
-        observacoes is null ? null : observacoes.Replace(AvisoDeBaixaPendente, "", StringComparison.Ordinal).Trim();
+    private static bool PossuiMarcador(string? observacoes) =>
+        observacoes?.Contains(AvisoDeBaixaPendente, StringComparison.Ordinal) == true;
+
+    private static string? TirarMarcador(string? observacoes)
+    {
+        var restante = observacoes?.Replace(AvisoDeBaixaPendente, "", StringComparison.Ordinal).Trim();
+        return string.IsNullOrEmpty(restante) ? null : restante;
+    }
 
     private static string Juntar(string? atual, string novo) =>
         string.Join(" ", new[] { atual, novo }.Where(t => !string.IsNullOrWhiteSpace(t)));

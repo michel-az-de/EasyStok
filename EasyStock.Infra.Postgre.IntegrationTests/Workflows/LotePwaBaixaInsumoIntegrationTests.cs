@@ -160,13 +160,17 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
             await db.SaveChangesAsync();
         }
         var barreira = new Barrier(2);
-        await using var providerA = BuildProductionProvider(new EsperaOutroEnvioAbrirATransacao(barreira));
-        await using var providerB = BuildProductionProvider(new EsperaOutroEnvioAbrirATransacao(barreira));
+        var esperaA = new EsperaOutroEnvioAbrirATransacao(barreira);
+        var esperaB = new EsperaOutroEnvioAbrirATransacao(barreira);
+        await using var providerA = BuildProductionProvider(esperaA);
+        await using var providerB = BuildProductionProvider(esperaB);
 
         await Task.WhenAll(
             Escopo(providerA, s.EmpresaId, sp => sp.GetRequiredService<BatchLinker>().ExecuteAsync(["b-1"], s.EmpresaId)),
             Escopo(providerB, s.EmpresaId, sp => sp.GetRequiredService<BatchLinker>().ExecuteAsync(["b-1"], s.EmpresaId)));
 
+        (esperaA.BarreiraEstourou || esperaB.BarreiraEstourou).Should().BeFalse("os dois envios precisam se encontrar na barreira");
+        (await ObservacoesDoLote(s, "b-1")).Should().NotContain(BatchLinker.AvisoDeBaixaPendente, "nenhum envio pode cair no catch");
         (await Saldo(s.EmpresaId, s.BandejaId), await Saldo(s.EmpresaId, s.MolhoId)).Should().Be((17m, 100m), "uma baixa só");
     }
 
@@ -235,12 +239,15 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
     {
         private int _jaEsperou;
 
+        /// <summary>Falso se o outro envio não chegou até a barreira em 10 s: o teste não pode passar sem o encontro.</summary>
+        public bool BarreiraEstourou { get; private set; }
+
         public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
             DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
             CancellationToken cancellationToken = default)
         {
             if (Interlocked.Exchange(ref _jaEsperou, 1) == 0)
-                await Task.Run(() => barreira.SignalAndWait(TimeSpan.FromSeconds(10)), cancellationToken);
+                BarreiraEstourou = !await Task.Run(() => barreira.SignalAndWait(TimeSpan.FromSeconds(10)), cancellationToken);
             return result;
         }
     }
