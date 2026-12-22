@@ -1,3 +1,4 @@
+using EasyStock.Domain.Sales;
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Domain.Defaults;
@@ -192,7 +193,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         // Pedidos
         var pedidosQuery = dbContext.Pedidos.AsNoTracking().DaLoja(dbContext, empresaId, lojaId)
             .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.CriadoEm <= ate
-                && p.Status != "cancelado" && p.Status != "rascunho"); // #3758: so pedido que vale (como Clientes ativos)
+                && p.Status != "cancelado" && p.Status != "rascunho" && p.Status != StatusPedidoMapper.AguardandoAceiteCanal); // #3758; #3962: so pedido que vale (como Clientes ativos)
 
         var pedidosData = await pedidosQuery.Select(p => new { p.Status }).ToListAsync();
         var pedidosTotal = pedidosData.Count;
@@ -230,7 +231,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         // Clientes ativos
         var clientesAtivos = await dbContext.Pedidos.AsNoTracking()
-            .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.CriadoEm <= ate && p.Status != "cancelado" && p.ClienteId != null)
+            .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.CriadoEm <= ate && p.Status != "cancelado" && p.Status != StatusPedidoMapper.AguardandoAceiteCanal && p.ClienteId != null)
             .Select(p => p.ClienteId)
             .Distinct()
             .CountAsync();
@@ -297,7 +298,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
 
         // #3758: pendente = soma dos pagamentos menor que o total, filtrado no SQL: so a pagina vem do banco.
         var pendentes = await query
-            .Where(p => p.Status != "rascunho" && p.Pagamentos.Sum(x => x.Valor) < (decimal)p.Total)
+            .Where(p => p.Status != "rascunho" && p.Status != StatusPedidoMapper.AguardandoAceiteCanal && p.Pagamentos.Sum(x => x.Valor) < (decimal)p.Total)
             .OrderByDescending(p => p.CriadoEm).ThenBy(p => p.Id)
             .Take(pageSize)
             .ToListAsync();
@@ -341,7 +342,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
     {
         var de = DateTime.UtcNow.AddDays(-periodoDias);
         var query = dbContext.Pedidos.AsNoTracking()
-            .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.Status != "cancelado" && p.ClienteId != null);
+            .Where(p => p.EmpresaId == empresaId && p.CriadoEm >= de && p.Status != "cancelado" && p.Status != StatusPedidoMapper.AguardandoAceiteCanal && p.ClienteId != null);
         if (lojaId.HasValue)
             query = query.Where(p => p.LojaId == lojaId.Value);
         return await query.Select(p => p.ClienteId).Distinct().CountAsync();
@@ -632,7 +633,7 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
         var query = dbContext.Pedidos.AsNoTracking()
             .Where(p => p.EmpresaId == empresaId &&
                 p.CriadoEm >= de && p.CriadoEm <= ate &&
-                p.Status != "cancelado" &&
+                p.Status != "cancelado" && p.Status != StatusPedidoMapper.AguardandoAceiteCanal &&
                 p.ClienteId != null);
         if (lojaId.HasValue)
             query = query.Where(p => p.LojaId == lojaId.Value);
