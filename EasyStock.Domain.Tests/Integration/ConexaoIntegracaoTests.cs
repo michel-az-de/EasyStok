@@ -193,4 +193,112 @@ public class ConexaoIntegracaoTests
     [Fact]
     public void Em_producao_sem_teste_nao_entra_no_polling()
         => Nova().EntraNoPolling.Should().BeFalse();
+
+    [Fact]
+    public void Criar_normaliza_o_provedor_e_o_identificador()
+    {
+        var c = ConexaoIntegracao.Criar(Guid.NewGuid(), " iFood ", $" {Merchant.ToUpperInvariant()} ", Agora);
+
+        c.Provedor.Should().Be("ifood");
+        c.IdentificadorExterno.Should().Be(Merchant);
+    }
+
+    [Theory]
+    [InlineData("00000000-0000-0000-0000-000000000000", "ifood", Merchant)]
+    [InlineData("", "ifood", Merchant)]
+    [InlineData("11111111-1111-1111-1111-111111111111", "  ", Merchant)]
+    [InlineData("11111111-1111-1111-1111-111111111111", "ifood", "merchant-123")]
+    [InlineData("11111111-1111-1111-1111-111111111111", "ifood", "00000000-0000-0000-0000-000000000000")]
+    public void Criar_recusa_estado_invalido(string empresa, string provedor, string identificador)
+    {
+        var act = () => ConexaoIntegracao.Criar(Guid.TryParse(empresa, out var e) ? e : Guid.Empty, provedor, identificador, Agora);
+
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Provedor_acima_do_maximo_e_recusado()
+    {
+        var act = () => ConexaoIntegracao.Criar(Guid.NewGuid(), new string('a', ConexaoIntegracao.ProvedorMaximo + 1), Merchant, Agora);
+
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Reconectar_normaliza_e_recusa_identificador_invalido()
+    {
+        var c = Nova();
+
+        var act = () => c.Reconectar("lixo", Agora);
+
+        act.Should().Throw<ArgumentException>();
+        c.IdentificadorExterno.Should().Be(Merchant);
+    }
+
+    [Fact]
+    public void Teste_com_sucesso_marca_saudavel_zera_falhas_e_verifica()
+    {
+        var c = Nova();
+
+        c.RegistrarTeste(true, Agora);
+
+        c.Saude.Should().Be(SaudeConexaoIntegracao.Saudavel);
+        c.FalhasSeguidas.Should().Be(0);
+        c.UltimoTesteEm.Should().Be(Agora);
+        c.VerificadaEm.Should().Be(Agora);
+        c.EntraNoPolling.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Teste_com_falha_incrementa_e_mantem_a_verificacao()
+    {
+        var c = Nova();
+        c.RegistrarTeste(true, Agora);
+        var depois = Agora.AddMinutes(5);
+
+        c.RegistrarTeste(false, depois);
+        c.RegistrarTeste(false, depois);
+
+        c.Saude.Should().Be(SaudeConexaoIntegracao.Falhando);
+        c.FalhasSeguidas.Should().Be(2);
+        c.VerificadaEm.Should().Be(Agora, "quem já foi verificado segue dono do merchant mesmo falhando");
+        c.EntraNoPolling.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Falha_sem_nunca_ter_passado_nao_verifica()
+    {
+        var c = Nova();
+
+        c.RegistrarTeste(false, Agora);
+
+        c.VerificadaEm.Should().BeNull();
+    }
+
+    [Fact]
+    public void Vencida_marca_a_saude_e_mantem_a_verificacao()
+    {
+        var c = Nova();
+        c.RegistrarTeste(true, Agora);
+
+        c.MarcarVencida(Agora.AddDays(1));
+
+        c.Saude.Should().Be(SaudeConexaoIntegracao.Vencida);
+        c.VerificadaEm.Should().Be(Agora);
+    }
+
+    [Fact]
+    public void Trocar_de_loja_perde_a_verificacao_e_religar_a_mesma_em_somente_consulta_mantem()
+    {
+        var c = Nova();
+        c.RegistrarTeste(true, Agora);
+        c.Desconectar(true, Agora);
+
+        c.Reconectar(Merchant, Agora);
+        c.VerificadaEm.Should().Be(Agora);
+
+        c.Reconectar("7a2e2a1f-4d2c-4d66-8b8f-1c9a4a7b2222", Agora);
+        c.VerificadaEm.Should().BeNull();
+        c.Saude.Should().Be(SaudeConexaoIntegracao.SemTeste);
+    }
 }

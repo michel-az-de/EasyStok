@@ -41,6 +41,13 @@ public sealed class ConexaoIntegracao
     public SaudeConexaoIntegracao Saude { get; private set; }
     public DateTime? UltimoTesteEm { get; private set; }
     public int FalhasSeguidas { get; private set; }
+
+    /// <summary>
+    /// Quando o identificador externo foi conferido no provedor pela primeira vez (B-2). Só a conexão verificada alguma
+    /// vez prende o identificador no índice global; a saúde atual não solta o dono. Trocar de loja zera.
+    /// </summary>
+    public DateTime? VerificadaEm { get; private set; }
+
     public DateTime CriadaEm { get; private set; }
     public DateTime AlteradaEm { get; private set; }
 
@@ -56,17 +63,40 @@ public sealed class ConexaoIntegracao
     public bool EntraNoPolling =>
         (Modo is ModoConexaoIntegracao.Producao or ModoConexaoIntegracao.SomenteConsulta) && Saude == SaudeConexaoIntegracao.Saudavel;
 
-    public static ConexaoIntegracao Criar(Guid empresaId, string provedor, string identificadorExterno, DateTime agora) => new()
+    public static ConexaoIntegracao Criar(Guid empresaId, string provedor, string identificadorExterno, DateTime agora)
     {
-        Id = Guid.NewGuid(),
-        EmpresaId = empresaId,
-        Provedor = provedor,
-        IdentificadorExterno = identificadorExterno,
-        Modo = ModoConexaoIntegracao.Producao,
-        Saude = SaudeConexaoIntegracao.SemTeste,
-        CriadaEm = agora,
-        AlteradaEm = agora,
-    };
+        if (empresaId == Guid.Empty) throw new ArgumentException("EmpresaId é obrigatório.");
+        return new()
+        {
+            Id = Guid.NewGuid(),
+            EmpresaId = empresaId,
+            Provedor = NormalizarProvedor(provedor),
+            IdentificadorExterno = NormalizarIdentificador(identificadorExterno),
+            Modo = ModoConexaoIntegracao.Producao,
+            Saude = SaudeConexaoIntegracao.SemTeste,
+            CriadaEm = agora,
+            AlteradaEm = agora,
+        };
+    }
+
+    public static string NormalizarProvedor(string? valor)
+    {
+        var p = (valor ?? "").Trim().ToLowerInvariant();
+        if (p.Length is 0 or > ProvedorMaximo)
+            throw new ArgumentException($"Provedor é obrigatório, até {ProvedorMaximo} caracteres.");
+        return p;
+    }
+
+    /// <summary>
+    /// Só UUID, gravado em minúsculas (formato D): o índice global diferencia maiúsculas e o merchant do iFood é UUID,
+    /// então a mesma loja digitada de outro jeito não pode virar duas linhas.
+    /// </summary>
+    public static string NormalizarIdentificador(string? valor)
+    {
+        if (!Guid.TryParse(valor?.Trim(), out var id) || id == Guid.Empty)
+            throw new ArgumentException("O identificador da loja deve ser um UUID válido.");
+        return id.ToString("D");
+    }
 
     /// <summary>
     /// Conecta de novo (ou troca o identificador): volta a Producao e sem teste. Já em Producao com o mesmo
@@ -75,6 +105,7 @@ public sealed class ConexaoIntegracao
     /// </summary>
     public bool Reconectar(string identificadorExterno, DateTime agora)
     {
+        identificadorExterno = NormalizarIdentificador(identificadorExterno);
         if (Modo == ModoConexaoIntegracao.Producao && IdentificadorExterno == identificadorExterno) return false;
 
         var religaAMesmaLoja = Modo == ModoConexaoIntegracao.SomenteConsulta && IdentificadorExterno == identificadorExterno;
@@ -86,7 +117,35 @@ public sealed class ConexaoIntegracao
         Saude = SaudeConexaoIntegracao.SemTeste;
         UltimoTesteEm = null;
         FalhasSeguidas = 0;
+        VerificadaEm = null;
         return true;
+    }
+
+    /// <summary>
+    /// Registra o resultado de um teste (B-1). Sucesso: saudável, zera as falhas e marca a verificação na primeira vez.
+    /// Falha: falhando e mais uma falha seguida; a verificação anterior fica (o dono continua dono).
+    /// </summary>
+    public void RegistrarTeste(bool ok, DateTime agora)
+    {
+        UltimoTesteEm = agora;
+        AlteradaEm = agora;
+        if (ok)
+        {
+            Saude = SaudeConexaoIntegracao.Saudavel;
+            FalhasSeguidas = 0;
+            VerificadaEm ??= agora;
+            return;
+        }
+
+        Saude = SaudeConexaoIntegracao.Falhando;
+        FalhasSeguidas++;
+    }
+
+    /// <summary>A credencial ou a autorização do provedor venceu (B-1). Sai do polling; a verificação fica.</summary>
+    public void MarcarVencida(DateTime agora)
+    {
+        Saude = SaudeConexaoIntegracao.Vencida;
+        AlteradaEm = agora;
     }
 
     /// <summary>

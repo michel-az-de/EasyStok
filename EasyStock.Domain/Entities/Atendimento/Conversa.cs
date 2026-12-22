@@ -390,12 +390,9 @@ public class Conversa
             PedidosHistoricoIds = [.. PedidosHistoricoIds, id];
     }
 
-    /// <summary>#2928, D2: um anúncio novo substitui o anterior. Null não apaga a origem já gravada.</summary>
-    public void RegistrarOrigemAnuncio(OrigemAnuncio? origem)
-    {
-        if (origem is not null)
-            OrigemAnuncio = origem;
-    }
+    /// <summary>#2928, D2: um anúncio novo substitui o anterior. Null e origem orgânica não apagam a já gravada (#3972).</summary>
+    public void RegistrarOrigemAnuncio(OrigemAnuncio? origem) =>
+        OrigemAnuncio = EasyStock.Domain.ValueObjects.OrigemAnuncio.Resolver(origem, OrigemAnuncio);
 
     public CapacidadesCanal Capacidades => CapacidadesCanal.Para(Canal);
 

@@ -19,6 +19,7 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<ConsultarConexaoIntegracaoUseCase>();
         services.AddScoped<ConectarConexaoIntegracaoUseCase>();
         services.AddScoped<DesconectarConexaoIntegracaoUseCase>();
+        services.AddScoped<TestarConexaoIntegracaoUseCase>();
         return services;
     }
 }
