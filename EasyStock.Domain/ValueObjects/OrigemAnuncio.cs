@@ -105,7 +105,7 @@ public sealed record OrigemAnuncio
     }
 
     /// <summary>#3972: visita sem anúncio (<see cref="Meio"/> = <see cref="MeioOrganico"/>).</summary>
-    public bool EhOrganica => Meio == MeioOrganico;
+    public bool EhOrganica => Meio == MeioOrganico && IdClique is null;
 
     /// <summary>
     /// #3972: a origem que vale depois de <paramref name="nova"/> chegar sobre <paramref name="atual"/>. Origem orgânica nunca
@@ -114,6 +114,12 @@ public sealed record OrigemAnuncio
     /// </summary>
     public static OrigemAnuncio? Resolver(OrigemAnuncio? nova, OrigemAnuncio? atual) =>
         nova is null || (nova.EhOrganica && atual is not null) ? atual : nova;
+
+    /// <summary>
+    /// #3972: cópia para quem adota a origem de outro dono. Owned type do EF não se compartilha entre donos (limitação
+    /// documentada), então cada entidade guarda a sua instância.
+    /// </summary>
+    public OrigemAnuncio Copia() => this with { };
 
     /// <summary>Cópia sem o id de clique (poda de 90 dias): mantém campanha e plataforma.</summary>
     public OrigemAnuncio SemIdClique() => this with { IdClique = null, TipoIdClique = null };

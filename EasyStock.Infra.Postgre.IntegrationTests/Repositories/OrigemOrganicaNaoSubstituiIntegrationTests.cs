@@ -1,6 +1,7 @@
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Domain.Enums.Atendimento;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Repositories.Atendimento;
 using FluentAssertions;
@@ -12,7 +13,7 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 public sealed class OrigemOrganicaNaoSubstituiIntegrationTests(PostgreSqlDatabaseFixture fixture)
 {
     [SkippableFact]
-    public async Task Conversa_comAnuncioCtwa_MantemOAnuncioDepoisDaVisitaDireta_ESemOrigemRecebeAOrganica()
+    public async Task ConversaChatSiteComAnuncioCpc_MantemOAnuncioDepoisDaSessaoOrganica_ESemOrigemRecebeAOrganica()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
         var agora = DateTime.UtcNow;
@@ -20,8 +21,10 @@ public sealed class OrigemOrganicaNaoSubstituiIntegrationTests(PostgreSqlDatabas
         var direto = new CampanhaInput(UtmSource: "direto", UtmMedium: "Organico")
             .ParaOrigem(OrigemAnuncio.ViaSiteChat, new DateTimeOffset(agora))!;
 
-        var comAnuncio = Nova(empresa.Id, "5511977771001", agora.AddMinutes(-1));
-        comAnuncio.RegistrarOrigemAnuncio(OrigemAnuncio.DoAnuncioWhatsApp("123", "Fondue de Natal", "ctwa-x", new DateTimeOffset(agora)));
+        // A conversa do site é sempre ChatSite e só recebe origem da sessão; o CTWA fica na conversa de WhatsApp.
+        var comAnuncio = Nova(empresa.Id, "5511977771001", agora.AddMinutes(-1), CanalConversa.ChatSite);
+        comAnuncio.RegistrarOrigemAnuncio(new CampanhaInput(UtmSource: "google", UtmMedium: "cpc", UtmCampaign: "fondue-de-natal")
+            .ParaOrigem(OrigemAnuncio.ViaSiteChat, new DateTimeOffset(agora)));
         comAnuncio.RegistrarOrigemAnuncio(direto);
         var semOrigem = Nova(empresa.Id, "5511977771002", agora.AddMinutes(-2));
         semOrigem.RegistrarOrigemAnuncio(direto);
@@ -38,17 +41,19 @@ public sealed class OrigemOrganicaNaoSubstituiIntegrationTests(PostgreSqlDatabas
         var itens = await new ConversaRepository(db).ListarInboxAsync(empresa.Id, null, null, null, 1, 10);
 
         var a = itens.Single(i => i.Id == comAnuncio.Id).Origem!;
-        a.Via.Should().Be(OrigemAnuncio.ViaAnuncioWhatsApp);
-        a.TituloAnuncio.Should().Be("Fondue de Natal");
-        a.Meio.Should().BeNull();
+        a.Via.Should().Be(OrigemAnuncio.ViaSiteChat);
+        a.Campanha.Should().Be("fondue-de-natal");
+        a.Meio.Should().Be("cpc");
         var o = itens.Single(i => i.Id == semOrigem.Id).Origem!;
         o.Meio.Should().Be(OrigemAnuncio.MeioOrganico, "utm_medium=Organico é gravado em minúsculas");
         o.Fonte.Should().Be("direto");
     }
 
-    private static Conversa Nova(Guid empresaId, string telefone, DateTime em)
+    private static Conversa Nova(Guid empresaId, string telefone, DateTime em, CanalConversa? canal = null)
     {
-        var c = Conversa.Abrir(empresaId, telefone, em, "Contato de teste");
+        var c = canal is { } ch
+            ? Conversa.Abrir(empresaId, telefone, em, "Contato de teste", canal: ch)
+            : Conversa.Abrir(empresaId, telefone, em, "Contato de teste");
         c.RegistrarEntrada(em);
         return c;
     }

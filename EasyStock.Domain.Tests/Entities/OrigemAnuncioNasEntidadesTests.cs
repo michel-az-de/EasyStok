@@ -93,11 +93,11 @@ public class OrigemAnuncioNasEntidadesTests
         var conversa = Conversa.Abrir(Guid.NewGuid(), "5511999999999", DateTime.UtcNow);
 
         conversa.RegistrarOrigemAnuncio(organica);
-        Assert.Same(organica, conversa.OrigemAnuncio);
+        Assert.Equal(organica, conversa.OrigemAnuncio);
 
         var anuncio = Anuncio("111");
         conversa.RegistrarOrigemAnuncio(anuncio);
         conversa.RegistrarOrigemAnuncio(organica);
-        Assert.Same(anuncio, conversa.OrigemAnuncio);
+        Assert.Equal(anuncio, conversa.OrigemAnuncio);
     }
 }

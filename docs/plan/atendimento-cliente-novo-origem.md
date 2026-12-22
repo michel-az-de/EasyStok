@@ -79,7 +79,7 @@ Fica para a próxima rodada: uma linha por pessoa (vínculo no servidor), motivo
 |---|---|
 | Origem orgânica sem base legal | Mesma regra do `utm_*`: só sai do navegador com consentimento de analytics ou marketing. Guarda só a classe (por exemplo `instagram`), nunca a URL do referenciador |
 | Orgânico contar como venda de anúncio | `Meio` = `organico` fica fora do relatório de pedidos por anúncio; a S1 entra no ar antes da S3 |
-| Orgânica apagar a origem de anúncio | Quem veio de anúncio (inclusive Click-to-WhatsApp) e depois abre o site direto perderia o anúncio da conversa e do pedido. Regras 1 e 2 da seção 4 no domínio: orgânica só preenche origem vazia, anúncio vence orgânica
+| Orgânica apagar a origem de anúncio | Quem veio de anúncio (inclusive Click-to-WhatsApp) e depois abre o site direto perderia o anúncio da conversa e do pedido. Regras 1 e 2 da seção 4 no domínio: orgânica só preenche origem vazia, anúncio vence orgânica. O site nunca manda orgânico junto com utm ou id de clique (e `EhOrganica` exige `IdClique` nulo) |
 | Origem orgânica vazar para GA4, Ads e Meta | Chave de armazenamento própria no site, fora de `safePageLocation()` |
 | Eco calar a automação | Eco de envio não humano não assume a conversa, com teste antes de ligar a flag |
 | Cliente criado com o número da loja | Eco com LID sem resolução é descartado, com teste antes de ligar a flag |
