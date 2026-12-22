@@ -21,7 +21,7 @@ public sealed class IfoodAvisoDesligado(ILogger<IfoodAvisoDesligado> logger) : I
 {
     public Task StartAsync(CancellationToken ct)
     {
-        logger.LogWarning("Integração com o iFood desligada: defina Ifood:ClientId e Ifood:ClientSecret. Pedidos do iFood não entram.");
+        logger.LogWarning("Integração com o iFood desligada neste host: defina Ifood:ClientId e Ifood:ClientSecret (ou desligue Ifood:ModoSoWorker). Pedidos do iFood não entram.");
         return Task.CompletedTask;
     }
 

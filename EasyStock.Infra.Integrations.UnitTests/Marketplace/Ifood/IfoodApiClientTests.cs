@@ -208,8 +208,8 @@ public class IfoodApiClientTests
         c.Handler.PortaoDoToken = portao.Task;
 
         var a = c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
-        var b = c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m2");
-        await Task.Delay(300); // as duas passam pela primeira checagem e a segunda espera a trava
+        await c.Handler.TokenPedido.Task; // a primeira está dentro da trava, com o pedido de token no handler
+        var b = c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m2"); // devolve já esperando a trava (tudo antes dela é síncrono)
         portao.SetResult();
         await Task.WhenAll(a, b);
 
@@ -250,6 +250,13 @@ public class IfoodApiClientTests
         c.Handler.Pedidos.Count(EhToken).Should().Be(2);
     }
 
+    private static HttpResponseMessage Limitado(System.Net.Http.Headers.RetryConditionHeaderValue? retryAfter)
+    {
+        var resposta = Json((HttpStatusCode)429, "{}");
+        resposta.Headers.RetryAfter = retryAfter;
+        return resposta;
+    }
+
     [Fact]
     public async Task Resposta_429_respeita_o_Retry_After()
     {
@@ -259,15 +266,188 @@ public class IfoodApiClientTests
             if (EhToken(r)) return Token("tk");
             if (!limitou) return Json(HttpStatusCode.OK, """{"id":"m1","state":"OK"}""");
             limitou = false;
-            var resposta = Json((HttpStatusCode)429, "{}");
-            resposta.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(2));
-            return resposta;
+            return Limitado(new(TimeSpan.FromSeconds(2)));
         });
 
-        var relogio = System.Diagnostics.Stopwatch.StartNew();
         await c.Api.LerAsync<Loja>("order/v1.0/orders/p1");
 
-        relogio.Elapsed.Should().BeGreaterThan(TimeSpan.FromMilliseconds(1800), "o backoff padrão esperaria cerca de 200 ms");
+        c.Relogio.Esperas.Should().Equal(TimeSpan.FromSeconds(2));
+    }
+
+    [Theory]
+    [InlineData(3, 3)]
+    [InlineData(60, 10)]
+    public async Task Retry_After_em_data_HTTP_espera_ate_a_data_com_teto_de_10_s(int segundosAdiante, int esperado)
+    {
+        var limitou = true;
+        var c = new Cenario(r =>
+        {
+            if (EhToken(r)) return Token("tk");
+            if (!limitou) return Json(HttpStatusCode.OK, """{"id":"m1","state":"OK"}""");
+            limitou = false;
+            return Limitado(new(DateTimeOffset.UnixEpoch.AddSeconds(segundosAdiante)));
+        });
+
+        await c.Api.LerAsync<Loja>("order/v1.0/orders/p1");
+
+        c.Relogio.Esperas.Should().Equal(TimeSpan.FromSeconds(esperado));
+    }
+
+    [Fact]
+    public async Task Leitura_espera_1_2_e_4_s_entre_as_tentativas()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.ServiceUnavailable, "{}"));
+
+        var act = () => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
+
+        await act.Should().ThrowAsync<IfoodApiException>();
+        c.Relogio.Esperas.Should().Equal(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4));
+    }
+
+    [Fact]
+    public async Task Rate_limit_429_seguido_nao_abre_o_disjuntor()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Limitado(null));
+
+        for (var i = 0; i < 3; i++) // 3 leituras x 4 tentativas = 12 respostas 429, acima do mínimo do disjuntor (8)
+            await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("order/v1.0/orders/p1")).Should().ThrowAsync<IfoodApiException>();
+        await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("order/v1.0/orders/p1")).Should().ThrowAsync<IfoodApiException>();
+
+        c.Handler.Pedidos.Count(r => !EhToken(r)).Should().Be(16, "o circuito segue fechado e a quarta leitura saiu");
+    }
+
+    [Fact]
+    public async Task Disjuntor_aberto_por_5xx_nao_deixa_a_chamada_sair_e_vira_HttpRequestException()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.ServiceUnavailable, "{}"));
+        for (var i = 0; i < 8; i++)
+            await FluentActions.Awaiting(() => c.Api.EscreverAsync(HttpMethod.Post, "order/v1.0/orders/p1/confirm")).Should().ThrowAsync<IfoodApiException>();
+
+        var act = () => c.Api.EscreverAsync(HttpMethod.Post, "order/v1.0/orders/p1/confirm");
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+        c.Handler.Pedidos.Count(r => !EhToken(r)).Should().Be(8);
+    }
+
+    [Fact]
+    public async Task Falha_de_token_com_5_chamadas_concorrentes_faz_um_POST_so()
+    {
+        var portao = new TaskCompletionSource();
+        var c = new Cenario(r => EhToken(r) ? Json(HttpStatusCode.Unauthorized, """{"code":"Unauthorized"}""") : Json(HttpStatusCode.OK, "{}"));
+        c.Handler.PortaoDoToken = portao.Task;
+
+        var chamadas = new List<Task<Loja?>> { c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m0") };
+        await c.Handler.TokenPedido.Task;
+        for (var i = 1; i < 5; i++) chamadas.Add(c.Api.LerAsync<Loja>($"merchant/v1.0/merchants/m{i}"));
+        portao.SetResult();
+
+        foreach (var chamada in chamadas)
+            await FluentActions.Awaiting(() => chamada).Should().ThrowAsync<IfoodApiException>();
+        c.Handler.Pedidos.Count(EhToken).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Falha_de_token_e_esquecida_depois_da_memoria_da_falha()
+    {
+        var c = new Cenario(r => EhToken(r) ? Json(HttpStatusCode.ServiceUnavailable, "{}") : Json(HttpStatusCode.OK, "{}"));
+        await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1")).Should().ThrowAsync<IfoodApiException>();
+
+        c.Relogio.Avancar(IfoodTokenArmazem.MemoriaDaFalha + TimeSpan.FromSeconds(1));
+        await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1")).Should().ThrowAsync<IfoodApiException>();
+
+        c.Handler.Pedidos.Count(EhToken).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Token_com_corpo_vazio_vira_SEM_TOKEN()
+    {
+        var c = new Cenario(r => EhToken(r) ? Json(HttpStatusCode.OK, "{}") : Json(HttpStatusCode.OK, "{}"));
+
+        var ex = (await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1")).Should().ThrowAsync<IfoodApiException>()).Which;
+
+        ex.Codigo.Should().Be("SEM_TOKEN");
+    }
+
+    [Fact]
+    public async Task Erro_com_corpo_html_fica_so_com_o_status()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk")
+            : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("<html>nao achei</html>", Encoding.UTF8, "text/html") });
+
+        var ex = (await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("order/v1.0/orders/p1")).Should().ThrowAsync<IfoodApiException>()).Which;
+
+        ex.Status.Should().Be(HttpStatusCode.NotFound);
+        ex.Codigo.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Timeout_do_HttpClient_sai_como_cancelamento_e_nao_como_tipo_do_Polly()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : throw new TaskCanceledException("estouro", new TimeoutException()));
+
+        var act = () => c.Api.EscreverAsync(HttpMethod.Post, "order/v1.0/orders/p1/confirm");
+
+        (await act.Should().ThrowAsync<OperationCanceledException>()).Which.InnerException.Should().BeOfType<TimeoutException>();
+    }
+
+    [Fact]
+    public async Task Cancelamento_de_quem_chama_nao_chega_ao_iFood()
+    {
+        var c = new Cenario(r => Json(HttpStatusCode.OK, "{}"));
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        var act = () => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1", cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        c.Handler.Pedidos.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("HEAD")]
+    public async Task EscreverAsync_recusa_verbo_de_leitura(string verbo)
+    {
+        var c = new Cenario(r => Json(HttpStatusCode.OK, "{}"));
+
+        var act = () => c.Api.EscreverAsync(new HttpMethod(verbo), "merchant/v1.0/merchants/m1");
+
+        await act.Should().ThrowAsync<ArgumentException>();
+        c.Handler.Pedidos.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("http://ifood.teste/")]
+    [InlineData("merchant-api.ifood.com.br")]
+    public void BaseUrl_sem_https_absoluto_e_recusada_com_mensagem_clara(string baseUrl)
+    {
+        var act = () => new Cenario(r => Json(HttpStatusCode.OK, "{}"), baseUrl);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*Ifood:BaseUrl*");
+    }
+
+    [Fact]
+    public void BaseUrl_http_em_loopback_e_aceita_para_teste()
+    {
+        var c = new Cenario(r => Json(HttpStatusCode.OK, "{}"), "http://localhost:5099/");
+
+        c.Api.Habilitado.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Modo_so_Worker_deixa_o_host_sem_falar_com_o_iFood()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Ifood:ClientId"] = ClientId, ["Ifood:ClientSecret"] = ClientSecret, ["Ifood:ModoSoWorker"] = "true",
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddIfoodClient(config);
+
+        using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<IIfoodApi>().Should().BeOfType<IfoodDesligado>().Which.Habilitado.Should().BeFalse();
     }
 
     [Theory]
@@ -329,20 +509,50 @@ public class IfoodApiClientTests
         /// <summary>Quando definido, a resposta do token só sai depois dele (para sobrepor chamadas).</summary>
         public Task? PortaoDoToken { get; set; }
 
+        /// <summary>Completa quando o pedido de token chega ao handler: prova determinística de que a trava está tomada.</summary>
+        public TaskCompletionSource TokenPedido { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var corpo = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
             lock (Pedidos) { Pedidos.Add(request); Corpos.Add(corpo); }
-            if (PortaoDoToken is not null && request.RequestUri!.AbsolutePath.EndsWith("/oauth/token")) await PortaoDoToken;
+            if (request.RequestUri!.AbsolutePath.EndsWith("/oauth/token"))
+            {
+                TokenPedido.TrySetResult();
+                if (PortaoDoToken is not null) await PortaoDoToken;
+            }
             return roteiro(request);
         }
     }
 
+    /// <summary>
+    /// Relógio do teste. Espera de retry (menos de 30 s) passa na hora: o relógio anda o que foi pedido e o valor fica
+    /// em <see cref="Esperas"/>, sem dormir. O timeout de 30 s do pipeline não dispara sozinho.
+    /// </summary>
     private sealed class RelogioControlavel : TimeProvider
     {
         private DateTimeOffset _agora = DateTimeOffset.UnixEpoch;
+        public List<TimeSpan> Esperas { get; } = [];
         public void Avancar(TimeSpan t) => _agora += t;
         public override DateTimeOffset GetUtcNow() => _agora;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime >= TimeSpan.Zero && dueTime < TimeSpan.FromSeconds(30))
+            {
+                lock (Esperas) Esperas.Add(dueTime);
+                _agora += dueTime;
+                ThreadPool.QueueUserWorkItem(_ => callback(state));
+            }
+            return new TemporizadorInerte();
+        }
+
+        private sealed class TemporizadorInerte : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     internal sealed class ProvedorDeLogDeTeste : ILoggerProvider

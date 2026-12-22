@@ -35,6 +35,13 @@ namespace EasyStock.Infra.Integrations.DependencyInjection;
 /// (<see cref="FalhaHttpTransitoria"/>). Leitura repete; escrita do Mercado Pago só tem disjuntor e timeout; a
 /// Anthropic só tem disjuntor, porque o timeout da chamada é o do <c>HttpClient</c> (<c>Anthropic:TimeoutSegundos</c>).
 /// </para>
+///
+/// <para>
+/// iFood (F1.2): <see cref="IntegrationCategories.IfoodLeitura"/> repete com 1, 2 e 4 s e respeita <c>Retry-After</c>;
+/// <see cref="IntegrationCategories.IfoodEscrita"/> não repete. Nas duas o 429 não abre o disjuntor
+/// (<see cref="FalhaHttpTransitoria.ContaNoDisjuntorSemRateLimit"/>), porque o app do iFood é um só para todas as lojas.
+/// O timeout de 30 s do pipeline é teto de segurança: o <c>HttpClient</c> do iFood corta a tentativa antes, aos 15 s.
+/// </para>
 /// </summary>
 public static class IntegrationsServiceCollectionExtensions
 {
@@ -59,20 +66,19 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddResiliencePipeline(IntegrationCategories.WahaEnvio, AdicionarDisjuntorETimeout);
 
         services.AddResiliencePipeline(IntegrationCategories.Payments, builder =>
-        {
-            builder.AddRetry(RetryHttp(tentativas: 3));
-            AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor);
-        });
+            AdicionarLeituraHttp(builder, RetryHttp(tentativas: 3), FalhaHttpTransitoria.ContaNoDisjuntor));
         services.AddResiliencePipeline(IntegrationCategories.PagamentosEscrita,
-            builder => AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor));
+            builder => AdicionarEscritaSemRetry(builder, FalhaHttpTransitoria.ContaNoDisjuntor));
 
-        services.AddResiliencePipeline(IntegrationCategories.IfoodLeitura, builder =>
+        // iFood (A-3, A-6, A-7): 429 repete respeitando Retry-After mas não abre o disjuntor, que é um só para todas as lojas.
+        services.AddResiliencePipeline(IntegrationCategories.IfoodLeitura, (builder, contexto) =>
         {
-            builder.AddRetry(RetryHttpRespeitandoRetryAfter(tentativas: 3));
-            AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor);
+            var relogio = contexto.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
+            builder.TimeProvider = relogio;
+            AdicionarLeituraHttp(builder, RetryIfood(tentativas: 3, relogio), FalhaHttpTransitoria.ContaNoDisjuntorSemRateLimit);
         });
         services.AddResiliencePipeline(IntegrationCategories.IfoodEscrita,
-            builder => AdicionarDisjuntorETimeout(builder, FalhaHttpTransitoria.ContaNoDisjuntor));
+            builder => AdicionarEscritaSemRetry(builder, FalhaHttpTransitoria.ContaNoDisjuntorSemRateLimit));
 
         // Frete: o HttpClient tem 2 s e a cotação cai para haversine, então 1 retry curto basta.
         foreach (var rota in new[] { IntegrationCategories.GoogleRotas, IntegrationCategories.TomTom })
@@ -107,16 +113,36 @@ public static class IntegrationsServiceCollectionExtensions
         return opcoes;
     }
 
-    /// <summary>429 com <c>Retry-After</c> espera o que o provedor pediu (teto de 10 s); sem o header vale o backoff padrão.</summary>
-    private static RetryStrategyOptions RetryHttpRespeitandoRetryAfter(int tentativas)
+    /// <summary>Backoff da spec do iFood (02-api.md, RNF10): 1 s, 2 s, 4 s, sem jitter. 429 com <c>Retry-After</c> (segundos ou data) espera o que o provedor pediu, com teto de 10 s.</summary>
+    private static RetryStrategyOptions RetryIfood(int tentativas, TimeProvider relogio)
     {
         var opcoes = RetryHttp(tentativas);
+        opcoes.Delay = TimeSpan.FromSeconds(1);
+        opcoes.UseJitter = false;
         opcoes.DelayGenerator = args => ValueTask.FromResult(
-            args.Outcome.Result is HttpResponseMessage { StatusCode: HttpStatusCode.TooManyRequests, Headers.RetryAfter.Delta: { } espera }
-                ? (TimeSpan?)TimeSpan.FromTicks(Math.Min(espera.Ticks, TimeSpan.FromSeconds(10).Ticks))
+            args.Outcome.Result is HttpResponseMessage { StatusCode: HttpStatusCode.TooManyRequests, Headers.RetryAfter: { } retryAfter }
+                ? EsperaDoRetryAfter(retryAfter, relogio.GetUtcNow())
                 : null);
         return opcoes;
     }
+
+    private static TimeSpan? EsperaDoRetryAfter(System.Net.Http.Headers.RetryConditionHeaderValue retryAfter, DateTimeOffset agora)
+    {
+        var teto = TimeSpan.FromSeconds(10);
+        var espera = retryAfter.Delta ?? (retryAfter.Date is { } data ? data - agora : (TimeSpan?)null);
+        if (espera is not { } e) return null;
+        return e < TimeSpan.Zero ? TimeSpan.Zero : e > teto ? teto : e;
+    }
+
+    private static void AdicionarLeituraHttp(
+        ResiliencePipelineBuilder builder, RetryStrategyOptions retry, Func<Outcome<object>, bool> contaNoDisjuntor)
+    {
+        builder.AddRetry(retry);
+        AdicionarDisjuntorETimeout(builder, contaNoDisjuntor);
+    }
+
+    private static void AdicionarEscritaSemRetry(ResiliencePipelineBuilder builder, Func<Outcome<object>, bool> contaNoDisjuntor) =>
+        AdicionarDisjuntorETimeout(builder, contaNoDisjuntor);
 
     private static void AdicionarDisjuntorETimeout(ResiliencePipelineBuilder builder) =>
         AdicionarDisjuntorETimeout(builder, contaNoDisjuntor: null);

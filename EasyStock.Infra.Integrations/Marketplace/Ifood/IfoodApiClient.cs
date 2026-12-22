@@ -13,8 +13,8 @@ namespace EasyStock.Infra.Integrations.Marketplace.Ifood;
 
 /// <summary>
 /// Cliente tipado do iFood (F1.2, #3858). O token (client_credentials, 6 h) fica na memória do processo
-/// (<see cref="IfoodTokenArmazem"/>, ADR-0075 D2): cada host pede o seu. 401 descarta o token, pede outro e repete uma vez. Leitura passa pelo pipeline
-/// <see cref="IntegrationCategories.IfoodLeitura"/> (retry), escrita pelo <see cref="IntegrationCategories.IfoodEscrita"/>
+/// (<see cref="IfoodTokenArmazem"/>, ADR-0075 D3): cada host pede o seu. 401 descarta o token, pede outro e repete uma vez. Leitura passa pelo pipeline
+/// <see cref="IntegrationCategories.IfoodLeitura"/> (retry com 1, 2 e 4 s; o disjuntor não conta 429), escrita pelo <see cref="IntegrationCategories.IfoodEscrita"/>
 /// (sem retry). 4xx não repete, salvo 429. Segredo e token nunca entram em log nem em exceção.
 /// </summary>
 public sealed class IfoodApiClient(
@@ -36,7 +36,7 @@ public sealed class IfoodApiClient(
 
     public async Task<T?> LerAsync<T>(string caminho, CancellationToken ct = default)
     {
-        using var resposta = await EnviarAsync(HttpMethod.Get, caminho, null, ct);
+        using var resposta = await EnviarAsync(IntegrationCategories.IfoodLeitura, HttpMethod.Get, caminho, null, ct);
         if (resposta.StatusCode == HttpStatusCode.NoContent) return default;
         await GarantirSucessoAsync(resposta, HttpMethod.Get, caminho, ct);
         return await resposta.Content.ReadFromJsonAsync<T>(IfoodJson.Opcoes, ct);
@@ -44,15 +44,17 @@ public sealed class IfoodApiClient(
 
     public async Task EscreverAsync(HttpMethod metodo, string caminho, object? corpo = null, CancellationToken ct = default)
     {
-        using var resposta = await EnviarAsync(metodo, caminho, corpo, ct);
+        // A-10: a escolha do pipeline é do método chamado, não do verbo; leitura passa por LerAsync.
+        if (metodo == HttpMethod.Get || metodo == HttpMethod.Head)
+            throw new ArgumentException("EscreverAsync não aceita GET nem HEAD: use LerAsync.", nameof(metodo));
+        using var resposta = await EnviarAsync(IntegrationCategories.IfoodEscrita, metodo, caminho, corpo, ct);
         await GarantirSucessoAsync(resposta, metodo, caminho, ct);
     }
 
-    private async Task<HttpResponseMessage> EnviarAsync(HttpMethod metodo, string caminho, object? corpo, CancellationToken ct)
+    private async Task<HttpResponseMessage> EnviarAsync(
+        string categoria, HttpMethod metodo, string caminho, object? corpo, CancellationToken ct)
     {
-        var pipeline = pipelines.GetPipeline(metodo == HttpMethod.Get
-            ? IntegrationCategories.IfoodLeitura
-            : IntegrationCategories.IfoodEscrita);
+        var pipeline = pipelines.GetPipeline(categoria);
 
         var token = await ObterTokenAsync(invalido: null, ct);
         var resposta = await ExecutarAsync(pipeline, metodo, caminho, corpo, token, ct);
@@ -85,45 +87,34 @@ public sealed class IfoodApiClient(
         }
     }
 
-    private async Task<string> ObterTokenAsync(string? invalido, CancellationToken ct)
+    private Task<string> ObterTokenAsync(string? invalido, CancellationToken ct) =>
+        armazem.ObterAsync(invalido, PedirTokenAsync, ct);
+
+    private async Task<(string Token, TimeSpan Validade)> PedirTokenAsync(CancellationToken ct)
     {
-        if (armazem.Atual is { } atual && atual != invalido) return atual;
-
-        await armazem.Trava.WaitAsync(ct);
-        try
+        var o = options.Value;
+        using var requisicao = new HttpRequestMessage(HttpMethod.Post, CaminhoToken)
         {
-            // Quem esperou a trava pode ter encontrado o token já renovado por outra chamada.
-            if (armazem.Atual is { } renovado && renovado != invalido) return renovado;
-
-            var o = options.Value;
-            using var requisicao = new HttpRequestMessage(HttpMethod.Post, CaminhoToken)
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                Content = new FormUrlEncodedContent(new Dictionary<string, string>
-                {
-                    ["grantType"] = "client_credentials",
-                    ["clientId"] = o.ClientId!,
-                    ["clientSecret"] = o.ClientSecret!,
-                }),
-            };
-            using var resposta = await http.SendAsync(requisicao, ct);
-            if (!resposta.IsSuccessStatusCode)
-            {
-                logger.LogWarning("iFood recusou o pedido de token: {Status}.", (int)resposta.StatusCode);
-                throw await IfoodApiExceptionDe(resposta, "POST " + CaminhoToken, ct);
-            }
-
-            var corpo = await resposta.Content.ReadFromJsonAsync<RespostaToken>(IfoodJson.Opcoes, ct);
-            if (string.IsNullOrEmpty(corpo?.AccessToken))
-                throw new IfoodApiException(resposta.StatusCode, "POST " + CaminhoToken, "SEM_TOKEN");
-
-            var ttl = TimeSpan.FromSeconds(corpo.ExpiresIn) - MargemDoToken;
-            armazem.Guardar(corpo.AccessToken, ttl > TtlMinimo ? ttl : TtlMinimo);
-            return corpo.AccessToken;
-        }
-        finally
+                ["grantType"] = "client_credentials",
+                ["clientId"] = o.ClientId!,
+                ["clientSecret"] = o.ClientSecret!,
+            }),
+        };
+        using var resposta = await http.SendAsync(requisicao, ct);
+        if (!resposta.IsSuccessStatusCode)
         {
-            armazem.Trava.Release();
+            logger.LogWarning("iFood recusou o pedido de token: {Status}.", (int)resposta.StatusCode);
+            throw await IfoodApiExceptionDe(resposta, "POST " + CaminhoToken, ct);
         }
+
+        var corpo = await resposta.Content.ReadFromJsonAsync<RespostaToken>(IfoodJson.Opcoes, ct);
+        if (string.IsNullOrEmpty(corpo?.AccessToken))
+            throw new IfoodApiException(resposta.StatusCode, "POST " + CaminhoToken, "SEM_TOKEN");
+
+        var ttl = TimeSpan.FromSeconds(corpo.ExpiresIn) - MargemDoToken;
+        return (corpo.AccessToken, ttl > TtlMinimo ? ttl : TtlMinimo);
     }
 
     private static async Task GarantirSucessoAsync(HttpResponseMessage resposta, HttpMethod metodo, string caminho, CancellationToken ct)
