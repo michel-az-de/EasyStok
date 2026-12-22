@@ -1,4 +1,5 @@
 using EasyStock.Domain.Sales;
+using EasyStock.Domain.ValueObjects;
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Infra.Postgre.Data;
@@ -200,6 +201,7 @@ internal sealed class ReceitaAnalyticsQueries(EasyStockDbContext dbContext, IDis
             .Where(p => p.EmpresaId == empresaId
                 && p.Status != StatusPedidoMapper.Cancelado && p.Status != StatusPedidoMapper.Rascunho
                 && p.Status != StatusPedidoMapper.AguardandoAceiteCanal
+                && (p.OrigemAnuncio!.Meio == null || p.OrigemAnuncio.Meio != OrigemAnuncio.MeioOrganico) // #3972: orgânico não é anúncio
                 && p.CriadoEm >= DateTime.SpecifyKind(de, DateTimeKind.Utc)
                 && p.CriadoEm <= DateTime.SpecifyKind(ate, DateTimeKind.Utc))
             .Select(p => new

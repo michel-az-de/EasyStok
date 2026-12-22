@@ -195,7 +195,7 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
             {
                 c.Id, c.NumeroComanda, c.EmpresaId, c.Canal, c.ContatoIdExterno, c.ContatoNome, c.ClienteId, c.Situacao, c.NaoLidas,
                 c.UltimaMensagemEm, c.UltimaMensagemEntradaEm, c.PedidoEmAndamentoId, c.AssumidaPorUsuarioId, c.MotivoEscalada,
-                c.Assunto, c.VinculoRevisao, c.VinculoEmRevisao, // #1432: assunto do último e-mail, para o cartão da conversa
+                c.Assunto, c.VinculoRevisao, c.VinculoEmRevisao, c.IniciadaEm, // #1432: assunto do último e-mail, para o cartão da conversa
                 AssumidaPorNome = db.UsuariosEmpresas
                     .Where(ue => ue.EmpresaId == empresaId && ue.UsuarioId == c.AssumidaPorUsuarioId)
                     .Select(ue => ue.Usuario!.Nome).FirstOrDefault(),
@@ -222,13 +222,20 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
                 // #2461 e #3538: mesma regra de lead do ClienteRepository (pedido gerado já faz cliente); nulo sem cadastro.
                 TemPedido = c.ClienteId == null ? (bool?)null
                     : db.Pedidos.Where(RegraDeCliente.Pedido).Any(p => p.EmpresaId == empresaId && p.ClienteId == c.ClienteId),
+                // #3972: colunas soltas do owned type (sem origem, tudo nulo); o id de clique não sai do banco, só se existe.
+                OrigemPlataforma = c.OrigemAnuncio!.Plataforma, OrigemVia = c.OrigemAnuncio.Via, OrigemFonte = c.OrigemAnuncio.Fonte,
+                OrigemMeio = c.OrigemAnuncio.Meio, OrigemCampanha = c.OrigemAnuncio.Campanha, OrigemTitulo = c.OrigemAnuncio.TituloAnuncio,
+                OrigemTipoIdClique = c.OrigemAnuncio.TipoIdClique,
             })
             .ToListAsync(ct);
 
         return linhas.Select(l => new ConversaInboxItem(
             l.Id, l.EmpresaId, l.Canal, l.ContatoIdExterno, l.ContatoNome, l.ClienteId, l.Situacao, l.NaoLidas,
             l.UltimaMensagemEm, l.UltimaMensagemEntradaEm, l.PedidoEmAndamentoId, l.AssumidaPorUsuarioId, l.MotivoEscalada,
-            l.UltimoTexto, l.AguardaResposta, l.AssumidaPorNome, l.PedidoStatus, l.NumeroComanda, l.Assunto, l.FotoClienteChave, l.VinculoRevisao, l.VinculoEmRevisao, l.TemPedido)).ToList();
+            l.UltimoTexto, l.AguardaResposta, l.AssumidaPorNome, l.PedidoStatus, l.NumeroComanda, l.Assunto, l.FotoClienteChave, l.VinculoRevisao, l.VinculoEmRevisao, l.TemPedido,
+            l.OrigemPlataforma is null ? null
+                : new OrigemContato(l.OrigemPlataforma, l.OrigemVia!, l.OrigemFonte, l.OrigemMeio, l.OrigemCampanha, l.OrigemTitulo, l.OrigemTipoIdClique is not null),
+            l.IniciadaEm)).ToList();
     }
 
     public async Task<IReadOnlyList<Mensagem>> ListarMensagensAsync(
