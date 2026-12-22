@@ -30,6 +30,10 @@ namespace EasyStock.Infra.Postgre.Migrations
                 table: "pedido_canal_acoes");
 
             migrationBuilder.DropIndex(
+                name: "ix_pedido_canal_acoes_pedido_canal_id",
+                table: "pedido_canal_acoes");
+
+            migrationBuilder.DropIndex(
                 name: "ix_pedido_canal_pedido_id",
                 table: "pedido_canal");
 
@@ -44,7 +48,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                 columns: new[] { "id", "empresa_id" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_pedido_canal_acoes_pedido_canal_id_empresa_id",
+                name: "ix_pedido_canal_acoes_pedido_canal_id_empresa_id",
                 table: "pedido_canal_acoes",
                 columns: new[] { "pedido_canal_id", "empresa_id" });
 
@@ -89,7 +93,7 @@ namespace EasyStock.Infra.Postgre.Migrations
                 table: "pedidos");
 
             migrationBuilder.DropIndex(
-                name: "IX_pedido_canal_acoes_pedido_canal_id_empresa_id",
+                name: "ix_pedido_canal_acoes_pedido_canal_id_empresa_id",
                 table: "pedido_canal_acoes");
 
             migrationBuilder.DropUniqueConstraint(
@@ -99,6 +103,11 @@ namespace EasyStock.Infra.Postgre.Migrations
             migrationBuilder.DropIndex(
                 name: "ix_pedido_canal_pedido_id",
                 table: "pedido_canal");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_pedido_canal_acoes_pedido_canal_id",
+                table: "pedido_canal_acoes",
+                column: "pedido_canal_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_pedido_canal_pedido_id",

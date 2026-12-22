@@ -93,6 +93,6 @@ public class PedidoCanalAcaoConfiguration : IEntityTypeConfiguration<PedidoCanal
         // #3970 (C1-6): a ação é da mesma empresa do pedido de canal.
         b.HasOne<PedidoCanal>().WithMany().HasForeignKey(c => new { c.PedidoCanalId, c.EmpresaId })
             .HasPrincipalKey(p => new { p.Id, p.EmpresaId }).OnDelete(DeleteBehavior.Cascade);
-        b.HasIndex(c => c.PedidoCanalId).HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id");
+        b.HasIndex(c => new { c.PedidoCanalId, c.EmpresaId }).HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id_empresa_id");
     }
 }

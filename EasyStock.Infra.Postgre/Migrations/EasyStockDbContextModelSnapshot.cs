@@ -11932,10 +11932,8 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PedidoCanalId")
-                        .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id");
-
-                    b.HasIndex("PedidoCanalId", "EmpresaId");
+                    b.HasIndex("PedidoCanalId", "EmpresaId")
+                        .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id_empresa_id");
 
                     b.ToTable("pedido_canal_acoes", (string)null);
                 });

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace EasyStock.Infra.Postgre.Migrations
 {
     [DbContext(typeof(EasyStockDbContext))]
-    [Migration("20261222202004_PedidoCanalEmpresaDoPedido3970")]
+    [Migration("20261222221513_PedidoCanalEmpresaDoPedido3970")]
     partial class PedidoCanalEmpresaDoPedido3970
     {
         /// <inheritdoc />
@@ -11935,10 +11935,8 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PedidoCanalId")
-                        .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id");
-
-                    b.HasIndex("PedidoCanalId", "EmpresaId");
+                    b.HasIndex("PedidoCanalId", "EmpresaId")
+                        .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id_empresa_id");
 
                     b.ToTable("pedido_canal_acoes", (string)null);
                 });

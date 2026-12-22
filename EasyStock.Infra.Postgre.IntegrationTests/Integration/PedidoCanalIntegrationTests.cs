@@ -198,6 +198,9 @@ public class PedidoCanalIntegrationTests(PostgreSqlDatabaseFixture fixture)
         var outro = Pedido.Criar(empresa);
         outro.Canal = "whatsapp";
         db.Pedidos.AddRange(manual, outro);
+        var mobileIfood = NovoMobileOrder(empresa, " iFood ");
+        var mobileOutro = NovoMobileOrder(empresa, "telefone");
+        db.Set<EasyStock.Domain.Entities.Mobile.Order>().AddRange(mobileIfood, mobileOutro);
         await db.SaveChangesAsync();
 
         await db.Database.ExecuteSqlRawAsync(EasyStock.Infra.Postgre.Migrations.PedidoCanalEmpresaDoPedido3970.SqlBackfillCanalManual);
@@ -206,7 +209,16 @@ public class PedidoCanalIntegrationTests(PostgreSqlDatabaseFixture fixture)
         (await db.Pedidos.AsNoTracking().SingleAsync(p => p.Id == manual.Id)).Canal.Should().Be("ifood-manual");
         (await db.Pedidos.AsNoTracking().SingleAsync(p => p.Id == daIntegracao.Id)).Canal.Should().Be("ifood");
         (await db.Pedidos.AsNoTracking().SingleAsync(p => p.Id == outro.Id)).Canal.Should().Be("whatsapp");
+        var mobile = db.Set<EasyStock.Domain.Entities.Mobile.Order>().AsNoTracking();
+        (await mobile.SingleAsync(o => o.Id == mobileIfood.Id)).Channel.Should().Be("ifood-manual");
+        (await mobile.SingleAsync(o => o.Id == mobileOutro.Id)).Channel.Should().Be("telefone");
     }
+
+    private static EasyStock.Domain.Entities.Mobile.Order NovoMobileOrder(Guid empresa, string canal) => new()
+    {
+        Id = "m-" + Guid.NewGuid().ToString("N"), ClientSnapshotName = "Cliente", Total = 10m, Status = "aguardando",
+        EmpresaId = empresa, Channel = canal,
+    };
 
     [SkippableFact]
     public async Task Expurgo_apaga_documento_e_bruto_apos_um_ano_e_mantem_valores()
