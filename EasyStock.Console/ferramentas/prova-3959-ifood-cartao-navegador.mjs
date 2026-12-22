@@ -220,7 +220,8 @@ try {
       await cartao(page).getByText('Há pedido aberto do iFood. Termine os pedidos antes de trocar de loja.').waitFor()
       await campo.fill(ID)
       await cartao(page).getByRole('button', { name: 'Vincular', exact: true }).click()
-      await cartao(page).getByRole('button', { name: 'Desconectar o iFood' }).waitFor()
+      // O botão de desconectar já existe em "Só consulta": espera a pílula mudar, não o botão.
+      await cartao(page).locator('output').first().filter({ hasText: /Conectado/ }).waitFor()
       assert.match(await cartao(page).locator('output').first().innerText(), /Conectado/)
       assert.equal(chamadas.filter((c) => c.metodo === 'PUT').length, 2)
       await context.close()
