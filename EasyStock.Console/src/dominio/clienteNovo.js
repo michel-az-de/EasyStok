@@ -1,0 +1,86 @@
+// #3972: o cliente novo, quem nunca comprou, e de onde ele veio. Puro: a tela só desenha o que sai daqui.
+//
+// "Sem pedido" é a pessoa sem cadastro ou com cadastro e nenhuma compra (`relacionamento`, vinculoCliente.js).
+// Quando ela espera resposta, a conversa vira o "cliente novo" da fila: dos 17 novos em 60 dias, 2 compraram.
+// O texto da tela nunca usa a palavra "Lead" (ADR-0063, D1).
+
+import { precisaDeVoce, ultimaSemResposta } from './atencao'
+import { duracao, horaCurta } from './formato'
+
+export const semPedido = (conversa) => conversa?.relacionamento === 'sem-cadastro' || conversa?.relacionamento === 'lead'
+
+export const clienteNovoEsperando = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
+  semPedido(conversa) && precisaDeVoce(conversa, agora, pausado, aberta, janelas, expediente)
+
+// "espera 6 min": desde a última fala da pessoa sem resposta. O cartão pinta de vermelho depois do prazo de resposta.
+export function esperaDoNovo(conversa, agora) {
+  const ultima = ultimaSemResposta(conversa)
+  return ultima ? duracao(agora - new Date(ultima.em).getTime()) : null
+}
+
+export const SELO_CLIENTE_NOVO = Object.freeze({ texto: 'Novo · sem pedido', icone: 'user-plus', tom: 'marca' })
+export const SELO_SEM_PEDIDO = Object.freeze({ texto: 'Sem pedido', icone: 'ficha', tom: 'marca' })
+
+// --- De onde veio ------------------------------------------------------------
+// `conversa.origem` é o que a API grava da visita (traducaoConversas.js): plataforma, via, fonte, meio, campanha,
+// tituloAnuncio e temIdClique. O id de clique em si nunca chega ao navegador.
+
+const MEIO_ORGANICO = 'organico'
+const NOME_DA_FONTE = {
+  instagram: 'Instagram', facebook: 'Facebook', google: 'Google', bing: 'Bing', youtube: 'YouTube',
+  tiktok: 'TikTok', whatsapp: 'WhatsApp', direto: 'Site direto',
+}
+const ICONE_DA_FONTE = { instagram: 'instagram', whatsapp: 'whatsapp' }
+const NOME_DA_PLATAFORMA = { google: 'Google', meta: 'Instagram ou Facebook' }
+const SEM_ORIGEM_POR_CANAL = { 'Chat do site': 'Origem não informada', WhatsApp: 'WhatsApp direto' }
+const ICONE_DO_CANAL_SEM_ORIGEM = { 'Chat do site': 'globo', WhatsApp: 'whatsapp' }
+
+// Anúncio pago: id de clique, Click-to-WhatsApp, ou campanha com meio que não é orgânico.
+export const veioDeAnuncio = (origem) => Boolean(origem)
+  && (origem.temIdClique === true || origem.via === 'anuncio_whatsapp'
+    || (Boolean(origem.campanha) && String(origem.meio ?? '').toLowerCase() !== MEIO_ORGANICO))
+
+const nomeDaFonte = (origem) => {
+  const fonte = origem.fonte?.trim()
+  if (fonte) return NOME_DA_FONTE[fonte.toLowerCase()] ?? fonte
+  return NOME_DA_PLATAFORMA[origem.plataforma] ?? null
+}
+
+// `{ texto, icone, informada }` ou null (canal sem regra de origem, como o e-mail).
+export function origemDoContato(conversa) {
+  const origem = conversa?.origem
+  const nome = origem ? nomeDaFonte(origem) : null
+  if (origem && (nome || veioDeAnuncio(origem))) {
+    const campanha = origem.campanha ?? origem.tituloAnuncio
+    const anuncio = veioDeAnuncio(origem) ? ` (anúncio${campanha ? ` ${campanha}` : ''})` : ''
+    const chave = origem.fonte?.trim().toLowerCase()
+    return { texto: `${nome ?? 'Anúncio'}${anuncio}`, icone: ICONE_DA_FONTE[chave] ?? (origem.plataforma === 'meta' ? 'instagram' : 'globo'), informada: true }
+  }
+  const texto = SEM_ORIGEM_POR_CANAL[conversa?.canal]
+  return texto ? { texto, icone: ICONE_DO_CANAL_SEM_ORIGEM[conversa.canal], informada: false } : null
+}
+
+// --- O caminho da pessoa -----------------------------------------------------
+// Chat do site e WhatsApp da mesma pessoa (mesmo cadastro) aparecem em ordem de hora, sem unir as conversas:
+// cada uma segue sua linha na fila. Sem cadastro não há como saber que são a mesma pessoa, e o caminho tem um passo só.
+const NOME_NO_CAMINHO = { 'Chat do site': 'chat do site' }
+
+// Hora do 1º contato: quando a conversa começou (a API manda `iniciadaEm`); sem ela, a primeira fala carregada.
+export const primeiroContato = (conversa) => conversa?.iniciadaEm ?? conversa?.mensagens?.[0]?.em ?? conversa?.ultimaEm ?? null
+export const horaDoPrimeiroContato = (conversa) => {
+  const iso = primeiroContato(conversa)
+  return iso ? horaCurta(new Date(iso).getTime()) : null
+}
+
+export function caminhoDaPessoa(conversa, conversas = []) {
+  const irmas = conversa?.clienteId ? conversas.filter((c) => c.clienteId === conversa.clienteId) : []
+  const doGrupo = irmas.some((c) => c.id === conversa.id) ? irmas : [conversa, ...irmas]
+  const ordem = [...doGrupo].sort((a, b) => new Date(primeiroContato(a)) - new Date(primeiroContato(b)))
+  const origem = ordem.map(origemDoContato).find((o) => o?.informada) ?? origemDoContato(ordem[0])
+  const direto = origem && !origem.informada && ordem[0].canal === 'WhatsApp'
+  const passos = ordem.map((c, i) => ({
+    canal: c.canal,
+    texto: `${direto && i === 0 ? origem.texto : (NOME_NO_CAMINHO[c.canal] ?? c.canal)} ${horaDoPrimeiroContato(c) ?? ''}`.trim(),
+  }))
+  return { origem: direto ? null : origem, passos }
+}

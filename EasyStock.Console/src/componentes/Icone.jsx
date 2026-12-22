@@ -1,5 +1,5 @@
 import {
-  Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowUp, ArrowUpDown, Ban, Bell, BellOff, BellPlus, Bike, BookOpen,
+  Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, Ban, Bell, BellOff, BellPlus, Bike, BookOpen,
   Calendar, Camera, Car, ChartColumn, ChartLine, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleQuestionMark, CircleX,
   ClipboardList, Clock, CookingPot, Copy, CreditCard, DollarSign, Download, EllipsisVertical, ExternalLink, EyeOff,
   FlaskConical, Frown, Gift, Globe, GripVertical, Hand, History, Hourglass, House, Image, Inbox,
@@ -43,6 +43,7 @@ const ICONES = {
   'list-filter': ListFilter,
   ellipsis: EllipsisVertical, 'ellipsis-vertical': EllipsisVertical,
   'arrow-left': ArrowLeft,
+  'arrow-right': ArrowRight,
   fechar: X, x: X,
   anexo: Paperclip,
   enviar: SendHorizontal,

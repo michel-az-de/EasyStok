@@ -14,6 +14,7 @@ import { estadoDaJanela } from '../../dominio/janela'
 import { inicioDoPedidoAtivo } from '../../dominio/entrega'
 import { horaMono } from '../../dominio/formato'
 import { horaDaLista } from '../../dominio/horaDaLista'
+import { clienteNovoEsperando, esperaDoNovo, origemDoContato } from '../../dominio/clienteNovo'
 import css from './caixa.module.css'
 import { classesDoCartao } from './classesDoCartao'
 import { marcaDoPedido, mostraEtiquetaDoEstado, motivoResumido, nomeDoCartao, origemNoCartao, rotuloDoCartao, temLinhaDeContexto, pilulasDaLinha, medidaDaLinha } from './apresentacaoDoCartao'
@@ -51,6 +52,9 @@ export const CartaoConversa = memo(function CartaoConversa({
   const canal = canalDaConversa(canais, conversa)
   const motivo = grupo ? null : motivoDaLinha(motivoDePrecisar(conversa, agora, pausado, aberta, janelas, expediente), conversa.passagem?.origem)
   const slaEstourado = !grupo && respostaAtrasada(conversa, agora, pausado, expediente)
+  // #3972: quem nunca comprou e espera resposta ganha destaque, selo e o tempo de espera no lugar da hora.
+  const clienteNovo = !grupo && clienteNovoEsperando(conversa, agora, pausado, aberta, janelas, expediente)
+  const espera = clienteNovo ? esperaDoNovo(conversa, agora) : null
   const estado = estadoDaLinha(conversa, { pausado, grupo, motivo })
   // Rodada 12 (issue #16): "Passou para você" sem origem obrigava a abrir a
   // conversa para saber por quê. O contexto diz quem passou, a hora e o motivo.
@@ -69,7 +73,9 @@ export const CartaoConversa = memo(function CartaoConversa({
   const contexto = contextoDaLinha({
     // #2232 (L9): no cartão vai o chip curto do motivo; a frase inteira fica na conversa.
     origem: origem?.chip ?? null,
-    pedido: grupo ? null : marcaDoPedido(conversa, cardapio, { fonteApi }),
+    clienteNovo,
+    origemContato: origemDoContato(conversa),
+    pedido: grupo ? null : marcaDoPedido(conversa, cardapio, { fonteApi, semSeloDeContato: clienteNovo }),
     entregaAte: inicioPedido != null ? horaMono(inicioPedido) : null,
     janelaFechada,
     tagAchada,
@@ -105,7 +111,7 @@ export const CartaoConversa = memo(function CartaoConversa({
       type="button"
       data-conversa-id={conversa.id}
       tabIndex={tabIndex}
-      className={novo ? `${classesDoCartao(css, { motivo, slaEstourado, atenuado })} ${css.cartaoNovo}` : classesDoCartao(css, { motivo, slaEstourado, atenuado })}
+      className={[classesDoCartao(css, { motivo, slaEstourado, atenuado }), novo ? css.cartaoNovo : '', clienteNovo ? css.clienteNovo : ''].filter(Boolean).join(' ')}
       aria-current={selecionada}
       aria-label={rotuloDoCartao({
         nome: nome.titulo, estado: estado.texto, pendentes, contexto: contexto.map((item) => item.texto),
@@ -123,6 +129,8 @@ export const CartaoConversa = memo(function CartaoConversa({
       </span>
       <span className={css.corpo}>
         <span className={css.topo}>
+          {/* #3972 (ADR-0063, D4): o ponto pulsa uma vez ao chegar e para; sem animação infinita. */}
+          {clienteNovo && <span className={css.pontoNovo} aria-hidden="true" />}
           <strong className={pendentes > 0 ? css.semResposta : ''}>
             <NomeDoContato
               completo={nome.principal} curto={nome.curto} forma="curta" capsula={nome.capsula} titulo={nome.titulo}
@@ -143,8 +151,8 @@ export const CartaoConversa = memo(function CartaoConversa({
           {pagamentoNaoVisto && (
             <span className={css.pontoNaoVisto} title="Pagamento novo, ainda não visto" />
           )}
-          <time dateTime={conversa.ultimaEm} className={slaEstourado ? css.horaAtrasada : ''}>
-            {hora}
+          <time dateTime={conversa.ultimaEm} className={clienteNovo && slaEstourado ? css.esperaDoNovo : slaEstourado ? css.horaAtrasada : ''}>
+            {espera ? `espera ${espera}` : hora}
           </time>
         </span>
         {/* #1432: assunto do e-mail, só no canal E-mail (nos outros não desenha nada). */}
