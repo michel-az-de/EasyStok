@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using DotNet.Testcontainers.Builders;
+using EasyStock.Application.Ports.Output.Integration.Conexao;
 using EasyStock.Domain.Entities;
 using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
@@ -15,6 +16,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 
 namespace EasyStock.Api.IntegrationTests.Integracoes;
@@ -27,6 +29,8 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
 {
     private const string Rota = "/api/conexoes/ifood";
     private const string Merchant = "3c1b6f0e-5a77-4e0e-8d1e-3857aaaa0001";
+    private const string Merchant2 = "7a2e2a1f-4d2c-4d66-8b8f-1c9a4a7b2222";
+    private const string MerchantAlheio = "9d0c1e44-0b6a-4a52-9c52-3968aaaa0003";
     private const string JwtIssuer = "EasyStock";
     private const string JwtAudience = "EasyStock";
     private const string JwtSecret = "EasyStock-Test-SuperSecretKey-Min32Chars!!";
@@ -84,6 +88,12 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
             b.UseSetting("Jwt:Issuer", JwtIssuer);
             b.UseSetting("Jwt:Audience", JwtAudience);
             b.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(config));
+            // B-2: o iFood real não é chamado; as lojas autorizadas da conta de integração são estas.
+            b.ConfigureServices(services =>
+            {
+                services.RemoveAll<ILojasDoMarketplace>();
+                services.AddSingleton<ILojasDoMarketplace>(new LojasFalsas(Merchant, Merchant2, MerchantAlheio));
+            });
         });
     }
 
@@ -161,7 +171,7 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
     }
 
     [SkippableFact]
-    public async Task ConectarGravaProducaoSemTesteConsultaEAuditaOMerchant()
+    public async Task ConectarMerchantAutorizadoGravaProducaoSaudavelConsultaEAuditaOMerchant()
     {
         Skip.IfNot(_isAvailable, "Docker indisponível");
         await using var factory = CriarFactory();
@@ -173,7 +183,7 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
 
         conectada.GetProperty("modo").GetString().Should().Be("producao");
         consulta.GetProperty("modo").GetString().Should().Be("producao");
-        consulta.GetProperty("saude").GetString().Should().Be("semTeste");
+        consulta.GetProperty("saude").GetString().Should().Be("saudavel");
         consulta.GetProperty("identificadorExterno").GetString().Should().Be(Merchant);
         var linhas = await LinhasAuditadasAsync(factory, empresa);
         linhas.Select(l => l.Acao).Should().Equal("integracao.conectada");
@@ -193,6 +203,79 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
 
         desconectada.GetProperty("modo").GetString().Should().Be("desconectado");
         (await AcoesAuditadasAsync(factory, empresa)).Should().Equal("integracao.conectada", "integracao.desconectada");
+    }
+
+    [SkippableFact]
+    public async Task Desconectar_com_pedido_aberto_vira_somente_consulta_segura_o_merchant_e_religar_mantem_a_saude()
+    {
+        Skip.IfNot(_isAvailable, "Docker indisponível");
+        await using var factory = CriarFactory();
+        var empresa = Guid.NewGuid();
+        var http = await ClienteDaEmpresaAsync(factory, empresa);
+        var httpOutra = await ClienteDaEmpresaAsync(factory, Guid.NewGuid());
+        (await ConectarAsync(http)).StatusCode.Should().Be(HttpStatusCode.OK);
+        Guid pedidoId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var _ = db.UseRowLevelSecurityBypass();
+            var pedido = Pedido.Criar(empresa);
+            pedido.Canal = "ifood";
+            pedido.Status = StatusPedidoMapper.Preparando;
+            db.Pedidos.Add(pedido);
+            db.PedidosCanal.Add(EasyStock.Domain.Integration.PedidoCanal.Criar(empresa, pedido.Id, "ifood", "ped-" + Guid.NewGuid().ToString("N"), DateTime.UtcNow));
+            await db.SaveChangesAsync();
+            pedidoId = pedido.Id;
+        }
+
+        (await DataAsync(await http.DeleteAsync(Rota))).GetProperty("modo").GetString().Should().Be("somenteConsulta");
+        (await ConectarAsync(httpOutra)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var religada = await DataAsync(await ConectarAsync(http));
+        religada.GetProperty("modo").GetString().Should().Be("producao");
+        religada.GetProperty("saude").GetString().Should().Be("saudavel");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            using var _ = db.UseRowLevelSecurityBypass();
+            (await db.Pedidos.IgnoreQueryFilters().SingleAsync(p => p.Id == pedidoId)).Status = StatusPedidoMapper.Entregue;
+            await db.SaveChangesAsync();
+        }
+
+        (await DataAsync(await http.DeleteAsync(Rota))).GetProperty("modo").GetString().Should().Be("desconectado");
+        (await ConectarAsync(httpOutra)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [SkippableFact]
+    public async Task Merchant_fora_das_lojas_autorizadas_responde_400_e_nao_grava()
+    {
+        Skip.IfNot(_isAvailable, "Docker indisponível");
+        await using var factory = CriarFactory();
+        var http = await ClienteDaEmpresaAsync(factory, Guid.NewGuid());
+
+        var resposta = await ConectarAsync(http, "11111111-2222-4333-8444-555555555555");
+
+        resposta.StatusCode.Should().Be(HttpStatusCode.BadRequest, await resposta.Content.ReadAsStringAsync());
+        (await DataAsync(await http.GetAsync(Rota))).ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [SkippableFact]
+    public async Task Testar_a_conexao_confere_o_merchant_e_grava_a_saude()
+    {
+        Skip.IfNot(_isAvailable, "Docker indisponível");
+        await using var factory = CriarFactory();
+        var http = await ClienteDaEmpresaAsync(factory, Guid.NewGuid());
+        (await ConectarAsync(http)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var testada = await DataAsync(await http.PostAsync(Rota + "/testar", null));
+
+        testada.GetProperty("saude").GetString().Should().Be("saudavel");
+    }
+
+    private sealed class LojasFalsas(params string[] ids) : ILojasDoMarketplace
+    {
+        public Task<IReadOnlyList<LojaDoMarketplace>?> ListarAsync(string provedor, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<LojaDoMarketplace>?>(ids.Select(i => new LojaDoMarketplace(i, null)).ToList());
     }
 
     [SkippableFact]
