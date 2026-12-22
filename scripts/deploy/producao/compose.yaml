@@ -227,6 +227,13 @@ services:
       WebPush__PublicKey: __NA_VPS__
       WebPush__PrivateKey: __NA_VPS__
       WebPush__Subject: "${EZ_WEBPUSH_SUBJECT:-mailto:avisos@easystok.online}"
+      # Assistente de atendimento (#3900): o laco roda no worker e fala com a API da Anthropic. A chave fica
+      # so no .env da VPS (EZ_ASSISTENTE_API_KEY). Nao muda o agente da api, que segue no provedor dela.
+      Anthropic__Enabled: "true"
+      Anthropic__ApiKeyAgente: "${EZ_ASSISTENTE_API_KEY:-}"
+      Anthropic__ModeloAgente: "claude-sonnet-5-5"
+      # Mesmo valor da api: a ferramenta de frete da assistente localiza o endereco pelo Nominatim.
+      ENABLE_NOMINATIM_GEOCODING: "true"
       # Mesmo volume da API: o motor de relatorios grava artefatos que a API serve em /files.
       FileStorage__Provider: Local
       FileStorage__PublicBaseUrl: "https://${API_HOST}/files"
