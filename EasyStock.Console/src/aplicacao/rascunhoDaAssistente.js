@@ -91,8 +91,8 @@ export function criarRascunhoDaAssistente({ ler, descartar: apagarNoServidor, pr
 
     // Some na hora; o DELETE só sai quando o prazo do Desfazer passa (ou ao sair da tela).
     descartar(id, avisar) {
-      if (!rascunhoVisivel(estado, id)) return
       const descartado = rascunhoVisivel(estado, id)
+      if (!descartado) return
       // Chave por rascunho: descartar o seguinte dentro do prazo agenda o DELETE dele, sem cair no anterior.
       const chave = `descartar:${id}:${descartado.em}`
       ocultar(id)
@@ -106,7 +106,8 @@ export function criarRascunhoDaAssistente({ ler, descartar: apagarNoServidor, pr
       })
       avisar({
         texto: 'Rascunho descartado',
-        acao: { rotulo: 'Desfazer', aoAgir: () => { if (descartes.desfazer(chave)) mostrar(id) } },
+        // Só reexibe se o rascunho da tela ainda for o deste aviso: o seguinte pode ter o descarte dele agendado.
+        acao: { rotulo: 'Desfazer', aoAgir: () => { if (descartes.desfazer(chave) && estado[id]?.rascunho?.em === descartado.em) mostrar(id) } },
       })
     },
 
