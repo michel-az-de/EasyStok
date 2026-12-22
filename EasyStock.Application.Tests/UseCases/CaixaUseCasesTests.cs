@@ -428,6 +428,16 @@ public class CaixaUseCasesTests
         await _repo.Received(1).AddMovimentoAsync(Arg.Is<MovimentoCaixa>(m => m.Valor == 50m && m.Metodo == "ifood"));
     }
 
+    [Fact]
+    public async Task RegistrarMovimento_MobileComMetodoIfoodSujo_GravaOMetodoCanonico()
+    {
+        // C2-3: o texto cru ("iFood ") nao pode ir ao banco; vira o canonico que a gaveta e o relatorio reconhecem.
+        await UcRegistrar().ExecuteAsync(new RegistrarMovimentoCaixaCommand(Guid.NewGuid(), "entrada", 50m,
+            Metodo: " iFood ", Origem: "mobile"));
+
+        await _repo.Received(1).AddMovimentoAsync(Arg.Is<MovimentoCaixa>(m => m.Metodo == "ifood"));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-10)]

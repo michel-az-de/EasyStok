@@ -50,6 +50,16 @@ public class PedidoDeCanalTests
     }
 
     [Fact]
+    public void Desconto_do_canal_devolve_o_quanto_foi_cortado()
+    {
+        var acima = Pedido.Criar(Guid.NewGuid());
+        var dentro = Pedido.Criar(Guid.NewGuid());
+
+        acima.AplicarDescontoDoCanal(40m, 55m).Should().Be(15m);
+        dentro.AplicarDescontoDoCanal(40m, 12.34m).Should().Be(0m);
+    }
+
+    [Fact]
     public void Desconto_do_canal_dentro_do_subtotal_vale_inteiro()
     {
         var pedido = Pedido.Criar(Guid.NewGuid());
