@@ -131,6 +131,10 @@ public class RlsBypassAllowlistTests
         // com o tenant ligado. O estado (endpoint_health_state, fora da RLS) e o aviso rodam sob o bypass do orquestrador.
         "EasyStock.Infra.Postgre/Notifications/Collectors/ColetorPonteWppConnectMuda.cs",
 
+        // F1.3, #3859: o polling do iFood lista, numa leitura curta sob bypass, as conexoes de todas as empresas (so
+        // merchant e empresa saem dali); gravar e processar cada evento roda em escopo proprio com o tenant fixado.
+        "EasyStock.Worker/BackgroundServices/IfoodEventosPoller.cs",
+
         // #2180: os lembretes de pedido agendado listam candidatos de todas as empresas numa leitura curta sob bypass
         // (mobile_orders ganhou RLS); cada lembrete grava num escopo proprio com o tenant do pedido ligado.
         "EasyStock.Infra.Postgre/Notifications/Agendamento/LembretesPedidoAgendadoTick.cs",
