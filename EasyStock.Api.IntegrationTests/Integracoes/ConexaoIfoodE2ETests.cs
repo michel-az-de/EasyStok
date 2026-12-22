@@ -403,6 +403,7 @@ public sealed class ConexaoIfoodE2ETests : IAsyncLifetime
 
         (await http.GetAsync(Rota)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ConectarAsync(http)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await http.PostAsync(Rota + "/testar", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await http.DeleteAsync(Rota)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }
