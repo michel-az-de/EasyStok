@@ -87,6 +87,12 @@ public static class LockKeys
     public const long RetencaoMarcaEntregaWppConnect = 0x5770_704D_6172_6300L;
 
     /// <summary>
+    /// Expurgo de 1 ano do documento e do JSON bruto de <c>pedido_canal</c> (PedidoCanalRetentionService, #3970, D20),
+    /// 1x/dia. API e Worker registram o serviço: uma rodada por vez. "PedCanl" em hex ASCII.
+    /// </summary>
+    public const long RetencaoPedidoCanal = 0x5065_6443_616E_6C00L;
+
+    /// <summary>
     /// Alerta de aparelho sem sinal (MobileAlertService), a cada 30 min. API e Worker registram o serviço
     /// (#1575): uma rodada por vez. "MobAler" em hex ASCII.
     /// </summary>

@@ -13,7 +13,9 @@ public sealed class PedidoCanalRepository(EasyStockDbContext db) : IPedidoCanalR
     public Task<int> ExpurgarAsync(DateTime agora, CancellationToken ct = default)
     {
         var limite = PedidoCanal.LimiteDeRetencao(agora);
+        // Cross-tenant de propósito: o job roda sem tenant; quem limita é a policy do banco (bypass ligado pelo serviço).
         return db.PedidosCanal
+            .IgnoreQueryFilters()
             .Where(c => c.CriadoEm < limite && (c.DocumentoNota != null || c.JsonBruto != null))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(c => c.DocumentoNota, (string?)null)

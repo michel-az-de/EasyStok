@@ -13,7 +13,7 @@ public enum QuemEntregaNoCanal
 /// <summary>
 /// O que o pedido de um canal externo (iFood) traz e o <c>Pedido</c> não guarda (F1.4, #3860; ADR-0075). Tabela 1:1
 /// com o pedido: o pedido não ganha coluna de canal. Único por empresa, canal e id externo. O documento da cliente e o
-/// JSON bruto são dado pessoal e saem depois de 1 ano (D20, <see cref="Expurgar"/>); os valores ficam.
+/// JSON bruto são dado pessoal e saem depois de 1 ano (D20, expurgo em lote do repositório); os valores ficam.
 /// </summary>
 public sealed class PedidoCanal
 {
@@ -91,16 +91,6 @@ public sealed class PedidoCanal
         };
     }
 
-    /// <summary>Só o que foi criado antes disto já passou da retenção.</summary>
+    /// <summary>Só o que foi criado antes disto já passou da retenção. Única fonte da regra: o repositório a aplica em lote.</summary>
     public static DateTime LimiteDeRetencao(DateTime agora) => agora.AddYears(-RetencaoEmAnos);
-
-    /// <summary>Apaga o documento e o JSON bruto se passou a retenção; os valores ficam. Devolve se apagou algo.</summary>
-    public bool Expurgar(DateTime agora)
-    {
-        if (CriadoEm >= LimiteDeRetencao(agora) || (DocumentoNota is null && JsonBruto is null)) return false;
-
-        DocumentoNota = null;
-        JsonBruto = null;
-        return true;
-    }
 }

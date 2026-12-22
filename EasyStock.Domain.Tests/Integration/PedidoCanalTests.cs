@@ -48,31 +48,6 @@ public class PedidoCanalTests
     }
 
     [Fact]
-    public void Expurgo_apaga_documento_e_bruto_apos_um_ano_e_mantem_valores()
-    {
-        var c = Novo();
-
-        c.Expurgar(Agora.AddYears(1).AddDays(1)).Should().BeTrue();
-
-        c.DocumentoNota.Should().BeNull();
-        c.JsonBruto.Should().BeNull();
-        c.DisplayId.Should().Be("1234");
-        c.Troco.Should().Be(5m);
-        c.IdExterno.Should().Be("ped-1");
-    }
-
-    [Fact]
-    public void Expurgo_antes_de_um_ano_nao_apaga()
-    {
-        var c = Novo();
-
-        c.Expurgar(Agora.AddYears(1).AddDays(-1)).Should().BeFalse();
-
-        c.DocumentoNota.Should().NotBeNull();
-        c.JsonBruto.Should().NotBeNull();
-    }
-
-    [Fact]
     public void Limite_de_retencao_e_um_ano_antes_de_agora()
     {
         PedidoCanal.LimiteDeRetencao(Agora).Should().Be(Agora.AddYears(-1));
