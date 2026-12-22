@@ -61,6 +61,23 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         (await Saldo(s)).Should().Be(8m);
     }
 
+    /// <summary>O cancelamento da esteira (estorno sem motivo, item que segue no pedido) não é remoção: não limita a baixa.</summary>
+    [SkippableFact]
+    public async Task ConsoleBaixaECancela_AparelhoEntregaComMais_SaiTudo()
+    {
+        var (s, provider) = await ComecarAsync();
+        await using var _ = provider;
+        await AparelhoManda(provider, s, "aguardando", Lasanhas(2));
+        await ConsoleAvanca(provider, s, "preparando");
+        await ConsoleAvanca(provider, s, "pronto");
+        await ConsoleCancela(provider, s);
+        (await Saldo(s)).Should().Be(10m);
+
+        await AparelhoManda(provider, s, "entregue", Lasanhas(3), metodo: "dinheiro");
+
+        (await Saldo(s)).Should().Be(7m);
+    }
+
     /// <summary>Item sem produto ligado no pedido (bebida que não está no ERP) não solta o limite do que o console tirou.</summary>
     [SkippableFact]
     public async Task ConsoleRemoveOItem_ComItemSemVinculoNoPedido_OReenvioNaoBaixa()
