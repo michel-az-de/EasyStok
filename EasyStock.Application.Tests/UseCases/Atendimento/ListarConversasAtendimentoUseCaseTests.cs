@@ -6,6 +6,7 @@ using EasyStock.Application.UseCases.Atendimento;
 using EasyStock.Application.UseCases.Atendimento.Inbox;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Enums.Atendimento;
+using EasyStock.Domain.ValueObjects;
 using Microsoft.Extensions.Options;
 
 namespace EasyStock.Application.Tests.UseCases.Atendimento;
@@ -61,6 +62,43 @@ public class ListarConversasAtendimentoUseCaseTests
         var resultado = await caso.ExecuteAsync(new ListarConversasAtendimentoQuery(empresa, null, null, 1, 10));
 
         resultado.Should().ContainSingle().Which.TemPedido.Should().Be(temPedido);
+    }
+
+    [Fact]
+    public async Task InboxLevaAOrigemAoResumo_SemOIdDeClique()
+    {
+        // #3972: o cartão mostra de onde a pessoa veio; o id de clique (dado de marketing) só vira "tem".
+        var empresa = Guid.NewGuid();
+        var conversa = Conversa.Abrir(empresa, "5511999990001", DateTime.UtcNow);
+        conversa.RegistrarOrigemAnuncio(OrigemAnuncio.DoAnuncioWhatsApp("123", "Fondue de Natal", "ctwa-segredo", DateTimeOffset.UtcNow));
+        var repo = Substitute.For<IConversaRepository>();
+        repo.ListarInboxAsync(default, default, default, default, default, default, default)
+            .ReturnsForAnyArgs([ConversaInboxItem.De(conversa, null)]);
+        var caso = new ListarConversasAtendimentoUseCase(repo, Substitute.For<IConfiguracaoAtendimentoRepository>(),
+            Options.Create(new PrazosOptions { ClienteSemRespostaMin = 7 }));
+
+        var resultado = await caso.ExecuteAsync(new ListarConversasAtendimentoQuery(empresa, null, null, 1, 10));
+
+        var origem = resultado.Should().ContainSingle().Which.Origem!;
+        origem.Via.Should().Be(OrigemAnuncio.ViaAnuncioWhatsApp);
+        origem.TituloAnuncio.Should().Be("Fondue de Natal");
+        origem.TemIdClique.Should().BeTrue();
+        System.Text.Json.JsonSerializer.Serialize(resultado).Should().NotContain("ctwa-segredo");
+    }
+
+    [Fact]
+    public async Task InboxSemOrigemGravadaDevolveOrigemNula()
+    {
+        var empresa = Guid.NewGuid();
+        var repo = Substitute.For<IConversaRepository>();
+        repo.ListarInboxAsync(default, default, default, default, default, default, default)
+            .ReturnsForAnyArgs([ConversaInboxItem.De(Conversa.Abrir(empresa, "5511999990001", DateTime.UtcNow), null)]);
+        var caso = new ListarConversasAtendimentoUseCase(repo, Substitute.For<IConfiguracaoAtendimentoRepository>(),
+            Options.Create(new PrazosOptions { ClienteSemRespostaMin = 7 }));
+
+        var resultado = await caso.ExecuteAsync(new ListarConversasAtendimentoQuery(empresa, null, null, 1, 10));
+
+        resultado.Should().ContainSingle().Which.Origem.Should().BeNull();
     }
 
     [Fact]

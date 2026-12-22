@@ -27,6 +27,9 @@ public sealed record OrigemAnuncio
     public const string ViaSite = "site";
     public const string ViaSiteChat = "site_chat";
 
+    /// <summary>#3972: <c>utm_medium</c> que o site grava quando a visita veio sem anúncio (Instagram, Google, link direto).</summary>
+    public const string MeioOrganico = "organico";
+
     public const string TipoGclid = "gclid";
     public const string TipoGbraid = "gbraid";
     public const string TipoWbraid = "wbraid";
@@ -61,7 +64,7 @@ public sealed record OrigemAnuncio
     {
         var (tipo, id) = consentimentoMarketing ? EscolherId(idsDeClique) : (null, null);
         var fonte = Normalizar(utms.Fonte, TamanhoTexto);
-        var meio = Normalizar(utms.Meio, TamanhoTexto);
+        var meio = Normalizar(utms.Meio, TamanhoTexto)?.ToLowerInvariant(); // "Organico" também é orgânico (#3972)
         var campanha = Normalizar(utms.Campanha, TamanhoTexto);
         var conteudo = Normalizar(utms.Conteudo, TamanhoTexto);
         var termo = Normalizar(utms.Termo, TamanhoTexto);
@@ -100,6 +103,17 @@ public sealed record OrigemAnuncio
             CapturadaEm = capturadaEm.ToUniversalTime(), // timestamptz no Npgsql exige offset zero
         };
     }
+
+    /// <summary>#3972: visita sem anúncio (<see cref="Meio"/> = <see cref="MeioOrganico"/>).</summary>
+    public bool EhOrganica => Meio == MeioOrganico;
+
+    /// <summary>
+    /// #3972: a origem que vale depois de <paramref name="nova"/> chegar sobre <paramref name="atual"/>. Origem orgânica nunca
+    /// substitui uma já gravada (de anúncio ou orgânica) e só preenche quando não há; anúncio continua "o último vence";
+    /// nula mantém a atual. Única regra de precedência: conversa, sessão do chat e pedido passam por aqui.
+    /// </summary>
+    public static OrigemAnuncio? Resolver(OrigemAnuncio? nova, OrigemAnuncio? atual) =>
+        nova is null || (nova.EhOrganica && atual is not null) ? atual : nova;
 
     /// <summary>Cópia sem o id de clique (poda de 90 dias): mantém campanha e plataforma.</summary>
     public OrigemAnuncio SemIdClique() => this with { IdClique = null, TipoIdClique = null };

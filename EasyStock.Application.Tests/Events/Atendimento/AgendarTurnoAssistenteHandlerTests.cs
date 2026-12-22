@@ -5,6 +5,7 @@ using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Application.UseCases.FeatureFlags;
 using EasyStock.Domain.Entities.Atendimento;
 using EasyStock.Domain.Integration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace EasyStock.Application.Tests.Events.Atendimento;
@@ -20,11 +21,21 @@ public class AgendarTurnoAssistenteHandlerTests
     private readonly ITenantFeatureFlagRepository _flags = Substitute.For<ITenantFeatureFlagRepository>();
     private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>();
     private readonly FakeTimeProvider _relogio = new(Inicio);
+    private readonly LogCapturado _log = new();
     private readonly AgendarTurnoAssistenteHandler _handler;
+
+    private sealed class LogCapturado : ILogger<AgendarTurnoAssistenteHandler>
+    {
+        public List<string> Linhas { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Linhas.Add(formatter(state, exception));
+    }
 
     public AgendarTurnoAssistenteHandlerTests()
     {
-        _handler = new AgendarTurnoAssistenteHandler(_estados, _flags, _uow, _relogio);
+        _handler = new AgendarTurnoAssistenteHandler(_estados, _flags, _uow, _relogio, _log);
     }
 
     private void FlagLigada(bool ligada) =>
@@ -50,6 +61,20 @@ public class AgendarTurnoAssistenteHandlerTests
         await _estados.DidNotReceiveWithAnyArgs().AdicionarAsync(default!, default);
         await _estados.DidNotReceiveWithAnyArgs().ObterAsync(default, default, default);
         await _uow.DidNotReceive().CommitAsync();
+        _log.Linhas.Should().ContainSingle().Which.Should().Be(
+            $"Assistente em sombra desligada para a loja: turno não agendado. empresa={_empresaId} conversa={_conversaId}.");
+    }
+
+    [Fact]
+    public async Task FlagLigadaLogaOAgendamentoENaoALinhaDeDesligada()
+    {
+        FlagLigada(true);
+
+        await _handler.HandleAsync(Evento(), CancellationToken.None);
+
+        var devidoEm = (Inicio.UtcDateTime + AgendarTurnoAssistenteHandler.JanelaDeRajada);
+        _log.Linhas.Should().ContainSingle().Which.Should().Be(
+            $"Turno da assistente agendado: empresa={_empresaId} conversa={_conversaId} devidoEm={devidoEm.ToString(System.Globalization.CultureInfo.InvariantCulture)}.");
     }
 
     [Fact]

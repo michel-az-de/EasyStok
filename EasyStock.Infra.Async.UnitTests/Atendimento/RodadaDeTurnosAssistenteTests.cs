@@ -1,10 +1,11 @@
 ﻿using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.UseCases.Atendimento.Assistente;
 using EasyStock.Infra.Async.Atendimento;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 
 namespace EasyStock.Infra.Async.UnitTests.Atendimento;
@@ -42,12 +43,13 @@ public class RodadaDeTurnosAssistenteTests
 
     private sealed class ExecucaoFake(TenantGravador tenant, Roteiro roteiro) : IExecucaoDoTurnoAssistente
     {
-        public async Task ExecutarAsync(Guid empresaId, Guid conversaId, CancellationToken ct)
+        public async Task<ResultadoTurnoDaConversa> ExecutarAsync(Guid empresaId, Guid conversaId, CancellationToken ct)
         {
             roteiro.Execucoes.Add((empresaId, conversaId, tenant.Atual, tenant));
             if (roteiro.Falhar.Contains(conversaId)) throw new InvalidOperationException("texto do cliente que não pode ir ao log");
             if (roteiro.Concorrencia.Contains(conversaId)) throw new DbUpdateConcurrencyException("chegou mensagem nova");
             if (roteiro.Travar.Contains(conversaId)) await Task.Delay(Timeout.Infinite, ct);
+            return roteiro.Resultado;
         }
     }
 
@@ -74,11 +76,22 @@ public class RodadaDeTurnosAssistenteTests
         public HashSet<Guid> Travar { get; } = [];
         public HashSet<Guid> Concorrencia { get; } = [];
         public bool FalharTratamento { get; set; }
+        public ResultadoTurnoDaConversa Resultado { get; set; } = new(DesfechoTurno.Rascunho, "rascunho guardado");
         public List<(Guid Empresa, Guid Conversa, Guid? TenantNaChamada, TenantGravador Escopo)> Execucoes { get; } = [];
         public List<(Guid Conversa, DateTime DevidoEm, Guid? Tenant)> Adiados { get; } = [];
         public List<(Guid Conversa, Guid? Tenant)> Escalados { get; } = [];
     }
 
+    private sealed class LogCapturado : ILogger<RodadaDeTurnosAssistente>
+    {
+        public List<(LogLevel Nivel, string Texto)> Linhas { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Linhas.Add((logLevel, formatter(state, exception)));
+    }
+
+    private readonly LogCapturado _log = new();
     private readonly Roteiro _roteiro = new();
     private readonly RelogioAjustavel _relogio = new();
     private readonly IEstadoAssistenteConversaRepository _estados = Substitute.For<IEstadoAssistenteConversaRepository>();
@@ -94,7 +107,7 @@ public class RodadaDeTurnosAssistenteTests
         services.AddScoped<IFalhaDoTurnoAssistente, FalhaFake>();
         var provider = services.BuildServiceProvider();
         return new RodadaDeTurnosAssistente(provider.GetRequiredService<IServiceScopeFactory>(), trava ?? new TravaFake(),
-            _relogio, NullLogger<RodadaDeTurnosAssistente>.Instance, prazo);
+            _relogio, _log, prazo);
     }
 
     private void Devidos(params TurnoDevido[] devidos) =>
@@ -125,6 +138,56 @@ public class RodadaDeTurnosAssistenteTests
 
         _roteiro.Execucoes.Should().BeEmpty();
         _roteiro.Adiados.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(DesfechoTurno.Rascunho, "rascunho guardado")]
+    [InlineData(DesfechoTurno.Silencio, "silêncio")]
+    [InlineData(DesfechoTurno.Ignorado, "sem turno devido")]
+    public async Task TurnoExecutadoLogaODesfechoComOMotivo(DesfechoTurno desfecho, string motivo)
+    {
+        var turno = new TurnoDevido(Guid.NewGuid(), Guid.NewGuid());
+        Devidos(turno);
+        _roteiro.Resultado = new ResultadoTurnoDaConversa(desfecho, motivo);
+
+        await Montar().ExecutarAsync(CancellationToken.None);
+
+        _log.Linhas.Should().ContainSingle(l => l.Nivel == LogLevel.Information).Which.Texto.Should().Be(
+            $"Turno da assistente concluído: empresa={turno.EmpresaId} conversa={turno.ConversaId} desfecho={desfecho} motivo={motivo}.");
+    }
+
+    [Fact]
+    public async Task DesfechoDeFalhaNaoLogaOMotivoQuePodeLevarTextoDoProvedor()
+    {
+        Devidos(new TurnoDevido(Guid.NewGuid(), Guid.NewGuid()));
+        _roteiro.Resultado = new ResultadoTurnoDaConversa(DesfechoTurno.Falha, "falha do modelo: HttpRequestException: texto do cliente");
+
+        await Montar().ExecutarAsync(CancellationToken.None);
+
+        var linha = _log.Linhas.Should().ContainSingle().Which.Texto;
+        linha.Should().Contain("desfecho=Falha").And.NotContain("texto do cliente");
+    }
+
+    [Fact]
+    public async Task TravaOcupadaNaoLogaDesfecho()
+    {
+        Devidos(new TurnoDevido(Guid.NewGuid(), Guid.NewGuid()));
+
+        await Montar(new TravaFake(ocupada: true)).ExecutarAsync(CancellationToken.None);
+
+        _log.Linhas.Should().NotContain(l => l.Texto.StartsWith("Turno da assistente concluído"));
+    }
+
+    [Fact]
+    public async Task TurnoQueFalhaNaoLogaDesfecho()
+    {
+        var ruim = new TurnoDevido(Guid.NewGuid(), Guid.NewGuid());
+        _roteiro.Falhar.Add(ruim.ConversaId);
+        Devidos(ruim);
+
+        await Montar().ExecutarAsync(CancellationToken.None);
+
+        _log.Linhas.Should().NotContain(l => l.Texto.StartsWith("Turno da assistente concluído"));
     }
 
     [Fact]
@@ -286,7 +349,7 @@ public class RodadaDeTurnosAssistenteTests
     public void GrafoQueNaoResolveDevolveOErro()
     {
         var rodada = new RodadaDeTurnosAssistente(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
-            new TravaFake(), _relogio, NullLogger<RodadaDeTurnosAssistente>.Instance);
+            new TravaFake(), _relogio, new LogCapturado());
 
         rodada.VerificarGrafo().Should().BeOfType<InvalidOperationException>();
     }

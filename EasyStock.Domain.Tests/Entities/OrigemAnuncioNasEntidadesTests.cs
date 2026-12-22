@@ -84,4 +84,20 @@ public class OrigemAnuncioNasEntidadesTests
         Assert.False(char.IsHighSurrogate(origem.TituloAnuncio![^1]));
         Assert.True(origem.TituloAnuncio.Length <= OrigemAnuncio.TamanhoTexto);
     }
+
+    [Fact]
+    public void Conversa_origem_organica_nao_substitui_o_anuncio_mas_preenche_quando_nao_ha()
+    {
+        var organica = OrigemAnuncio.DoSite(new OrigemAnuncio.Utms("instagram", "organico", null, null, null),
+            new OrigemAnuncio.IdsDeClique(null, null, null, null), OrigemAnuncio.ViaSiteChat, false, Agora)!;
+        var conversa = Conversa.Abrir(Guid.NewGuid(), "5511999999999", DateTime.UtcNow);
+
+        conversa.RegistrarOrigemAnuncio(organica);
+        Assert.Same(organica, conversa.OrigemAnuncio);
+
+        var anuncio = Anuncio("111");
+        conversa.RegistrarOrigemAnuncio(anuncio);
+        conversa.RegistrarOrigemAnuncio(organica);
+        Assert.Same(anuncio, conversa.OrigemAnuncio);
+    }
 }

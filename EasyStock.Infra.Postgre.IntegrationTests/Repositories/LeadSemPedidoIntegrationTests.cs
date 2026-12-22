@@ -157,6 +157,22 @@ public sealed class LeadSemPedidoIntegrationTests(PostgreSqlDatabaseFixture fixt
         candidato.QuantidadePedidos.Should().Be(0);
     }
 
+    /// <summary>#3962: pedido de canal ainda não aceito não faz cliente; pedido aceito faz.</summary>
+    [SkippableFact]
+    public async Task PedidoDeCanalSemAceite_NaoFazClienteDoLead()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var c = await SemearAsync();
+        await SemearPedidoAsync(c, c.LeadId, StatusPedidoMapper.AguardandoAceiteCanal, 50m);
+
+        await using var db = Contexto(c.EmpresaId);
+        var repo = new ClienteRepository(db);
+        (await repo.ListarQuemEhClienteAsync(c.EmpresaId, [c.LeadId])).Should().BeEmpty("o canal ainda não foi aceito");
+
+        await SemearPedidoAsync(c, c.LeadId, StatusPedidoMapper.Aguardando, 50m);
+        (await repo.ListarQuemEhClienteAsync(c.EmpresaId, [c.LeadId])).Should().ContainSingle().Which.Should().Be(c.LeadId);
+    }
+
     private async Task<Dictionary<Guid, (int Compras, decimal Gasto)>> ComprasEGastoAsync(Cenario c)
     {
         await using var db = Contexto(c.EmpresaId);

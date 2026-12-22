@@ -6,6 +6,9 @@ namespace EasyStock.Domain.Sales;
 /// Pedido atrasado (#3294): marcado para uma hora que já passou e ainda não entregue, cancelado nem rascunho.
 /// A mesma leitura do "atrasado" da urgência (<c>PedidoOrdering.PorUrgencia</c>). Pedido para agora (sem
 /// <c>AgendadoParaEm</c>) nunca fica atrasado nesta regra.
+/// <c>aguardando_aceite_canal</c> não atrasa: a loja ainda não aceitou o pedido do canal (iFood), então não há compromisso
+/// de entrega na hora marcada; o que vence ali é o prazo de aceite, tratado à parte. Já <c>aguardando_pagamento</c> atrasa
+/// de propósito: é pedido da própria loja, com hora combinada com o cliente, que a equipe precisa cobrar ou liberar.
 /// </summary>
 public static class RegraDeAtraso
 {

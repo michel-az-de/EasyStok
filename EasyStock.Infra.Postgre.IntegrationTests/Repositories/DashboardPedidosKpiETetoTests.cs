@@ -18,7 +18,7 @@ public sealed class DashboardPedidosKpiETetoTests(PostgreSqlDatabaseFixture fixt
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
         var empresa = Guid.NewGuid();
-        await GravarAsync(empresa, Novo(empresa, 80m, "entregue"), Novo(empresa, 30m, "novo"), Novo(empresa, 20m, "cancelado"), Novo(empresa, 10m, "rascunho"));
+        await GravarAsync(empresa, Novo(empresa, 80m, "entregue"), Novo(empresa, 30m, "novo"), Novo(empresa, 20m, "cancelado"), Novo(empresa, 10m, "rascunho"), Novo(empresa, 5m, "aguardando_aceite_canal"));
         var outra = Guid.NewGuid();
         await GravarAsync(outra, Novo(outra, 99m, "entregue"));
 
@@ -29,7 +29,7 @@ public sealed class DashboardPedidosKpiETetoTests(PostgreSqlDatabaseFixture fixt
 
         kpis.Pedidos.Should().Be(2, "cancelado e rascunho não são pedido que vale");
         kpis.PedidosEntregues.Should().Be(1);
-        kpis.PedidosPendentes.Should().Be(1, "o rascunho não é pendente");
+        kpis.PedidosPendentes.Should().Be(1, "o rascunho e o pedido de canal sem aceite não são pendentes");
     }
 
     [SkippableFact]
@@ -48,6 +48,53 @@ public sealed class DashboardPedidosKpiETetoTests(PostgreSqlDatabaseFixture fixt
 
         pendentes.Select(p => p.Id).Should().BeEquivalentTo(antigos.Select(p => p.Id),
             "o corte de 200 vinha antes de tirar o quitado e escondia o pendente mais antigo");
+    }
+
+    // #3962: pedido de canal ainda não aceito não é recebível em aberto (a loja nem aceitou o pedido).
+    [SkippableFact]
+    public async Task A_receber_nao_lista_pedido_de_canal_sem_aceite()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresa = Guid.NewGuid();
+        var semAceite = Novo(empresa, 55m, "aguardando_aceite_canal");
+        var aceito = Novo(empresa, 40m, "aguardando");
+        await GravarAsync(empresa, semAceite, aceito);
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresa);
+        var repo = new AnalyticsRepository(leitura, new CaixaSaldoCalculator(new CaixaRepository(leitura)));
+        var pendentes = await repo.GetPedidosPendentesAsync(empresa, 30);
+
+        pendentes.Select(p => p.Id).Should().Equal(aceito.Id);
+    }
+
+    // #3962: pedido de canal sem aceite não faz o cliente "ativo" (mesma regra do lead que não vira cliente).
+    [SkippableFact]
+    public async Task Clientes_ativos_nao_contam_quem_so_tem_pedido_de_canal_sem_aceite()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresa = Guid.NewGuid();
+        var ana = Cliente.Criar(empresa, "Ana canal 3962");
+        var bia = Cliente.Criar(empresa, "Bia canal 3962");
+        var daAna = Novo(empresa, 55m, "aguardando_aceite_canal");
+        daAna.ClienteId = ana.Id;
+        var daBia = Novo(empresa, 40m, "aguardando");
+        daBia.ClienteId = bia.Id;
+        await using (var gravar = fixture.CreateDbContext())
+        {
+            gravar.SetMobileTenantContext(empresa);
+            gravar.Empresas.Add(new Empresa { Id = empresa, Nome = "Empresa Kpi", Documento = empresa.ToString("N")[..14], CriadoEm = DateTime.UtcNow, AlteradoEm = DateTime.UtcNow });
+            gravar.Clientes.AddRange(ana, bia);
+            gravar.Pedidos.AddRange(daAna, daBia);
+            await gravar.SaveChangesAsync();
+        }
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresa);
+        var repo = new AnalyticsRepository(leitura, new CaixaSaldoCalculator(new CaixaRepository(leitura)));
+
+        (await repo.GetClientesAtivosCountAsync(empresa, 30)).Should().Be(1);
+        (await repo.GetDashboardKpisAsync(empresa, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1))).ClientesAtivos.Should().Be(1);
     }
 
     [SkippableFact]

@@ -35,7 +35,8 @@ public sealed class ResumoDiaCanceladoTests(PostgreSqlDatabaseFixture fixture)
             Novo("entregue", 30m, inicio.AddHours(1), 30m),
             Novo("cancelado", 50m, inicio.AddHours(2), 50m),
             Novo("rascunho", 70m, null, 0m),
-            Novo("aguardando", 10m, null, 0m));
+            Novo("aguardando", 10m, null, 0m),
+            Novo("aguardando_aceite_canal", 25m, null, 0m)); // #3962: sem aceite nao e pendente da loja
         await db.SaveChangesAsync();
 
         var r = await new AnalyticsRepository(db, new CaixaSaldoCalculator(new CaixaRepository(db))).GetResumoDiaAsync(empresaId);
