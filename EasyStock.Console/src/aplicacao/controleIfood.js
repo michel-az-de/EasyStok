@@ -1,33 +1,40 @@
-import { mensagemDoConflitoIfood } from '../dominio/conexaoIfood'
+import { FRASE_RELEITURA_FALHOU, fraseDaFalhaDeLeitura, fraseDoDesligarSemMudanca, mensagemDoConflitoIfood, normalizarIdentificadorDoIfood } from '../dominio/conexaoIfood'
 
 // F1.10 (#3866): lógica do cartão do iFood sem React, para provar com chamadas simuladas.
 // Falha de leitura não vira "Desconectado": `falhouLeitura` esconde estado e botões. CONEXAO_ALTERADA e 404 do
 // DELETE releem a conexão para o cartão sair do estado velho; a frase do erro fica.
 const RELER = new Set(['CONEXAO_ALTERADA', 'CONEXAO_NAO_ENCONTRADA'])
 
+// `aviso` é o que não é erro nem estado (ex.: o desligar que não mudou nada); some na próxima ação.
+export const ESTADO_INICIAL = Object.freeze({ carregado: false, conexao: null, erro: null, aviso: null, falhouLeitura: false, ocupado: false })
+
 export function criarControleIfood({ obter, conectar, desconectar }, publicar) {
-  let estado = { carregado: false, conexao: null, erro: null, falhouLeitura: false, ocupado: false }
+  let estado = ESTADO_INICIAL
   const mudar = (parte) => { estado = { ...estado, ...parte }; publicar(estado) }
 
+  // `ocupado` vale também para o "Tentar de novo": mostra o andamento e um clique repetido não dispara outro GET (D-6).
   const carregar = async () => {
+    if (estado.ocupado) return
+    mudar({ ocupado: true })
     try {
-      mudar({ carregado: true, conexao: await obter(), falhouLeitura: false, erro: null })
+      mudar({ carregado: true, conexao: await obter(), falhouLeitura: false, erro: null, ocupado: false })
     } catch (erro) {
-      mudar({ carregado: true, conexao: null, falhouLeitura: true, erro: erro.message })
+      mudar({ carregado: true, conexao: null, falhouLeitura: true, erro: fraseDaFalhaDeLeitura(erro.message), ocupado: false })
     }
   }
 
   const rodar = async (acao) => {
     if (estado.ocupado) return false
-    mudar({ ocupado: true, erro: null })
+    mudar({ ocupado: true, erro: null, aviso: null })
     try {
       mudar({ conexao: await acao(), ocupado: false })
       return true
     } catch (erro) {
       const frase = erro.codigo === 'CONEXAO_NAO_ENCONTRADA' ? null : (mensagemDoConflitoIfood(erro.codigo) ?? erro.message)
       let conexao = estado.conexao
-      if (RELER.has(erro.codigo)) conexao = await obter().catch(() => conexao)
-      mudar({ conexao, erro: frase, ocupado: false })
+      let releituraFalhou = false
+      if (RELER.has(erro.codigo)) conexao = await obter().catch(() => { releituraFalhou = true; return conexao })
+      mudar({ conexao, erro: releituraFalhou ? FRASE_RELEITURA_FALHOU : frase, ocupado: false })
       return false
     }
   }
@@ -35,7 +42,12 @@ export function criarControleIfood({ obter, conectar, desconectar }, publicar) {
   return {
     estado: () => estado,
     carregar,
-    conectar: (identificador) => rodar(() => conectar(identificador.trim().toLowerCase())),
-    desconectar: () => rodar(desconectar),
+    conectar: (identificador) => rodar(() => conectar(normalizarIdentificadorDoIfood(identificador))),
+    desconectar: async () => {
+      const antes = estado.conexao?.modo
+      const ok = await rodar(desconectar)
+      if (ok && estado.conexao?.modo === antes && antes !== 'desconectado') mudar({ aviso: fraseDoDesligarSemMudanca(antes) })
+      return ok
+    },
   }
 }
