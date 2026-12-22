@@ -35,7 +35,13 @@ public sealed class ConsultarEstornosManuaisUseCase(IPedidoRepository pedidos, I
 
     /// <summary>Quanto da loja ainda pode voltar ao pedido; sem saldos (leitura sem o agregado), não há teto de cupom.</summary>
     private async Task<decimal?> DevolvivelPelaLojaAsync(Domain.Entities.Pedido pedido, CancellationToken ct) =>
-        saldos is null ? null : pedido.TotalDevolvivelPelaLoja((await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel);
+        saldos is null ? null : await TetoAsync(saldos, pedido, ct);
+
+    private static async Task<decimal> TetoAsync(SaldoFinanceiroPedido saldos, Domain.Entities.Pedido pedido, CancellationToken ct)
+    {
+        var saldo = await saldos.ConsultarAsync(pedido, ct);
+        return pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel, saldo.DevolvidoDoIfood);
+    }
 
     /// <summary>
     /// #1717-5: pedido cancelado com dinheiro recebido e ainda não devolvido (manual ou online), descontado o que virou
@@ -44,7 +50,14 @@ public sealed class ConsultarEstornosManuaisUseCase(IPedidoRepository pedidos, I
     private static decimal ADevolver(Domain.Entities.Pedido pedido, IReadOnlyList<PedidoEstornoManual> estornos, decimal? devolvivelPelaLoja)
     {
         if (pedido.StatusEnum != Domain.Sales.StatusPedido.Cancelado) return 0m;
-        return devolvivelPelaLoja ?? pedido.TotalDevolvivelPelaLoja(Math.Max(0m, pedido.TotalPago - estornos.Sum(e => e.Valor)));
+        return devolvivelPelaLoja ?? pedido.TotalDevolvivelPelaLoja(Math.Max(0m, pedido.TotalPago - estornos.Sum(e => e.Valor)), DevolvidoDoIfood(pedido, estornos));
+    }
+
+    /// <summary>Sem o agregado só há os estornos manuais: o do pagamento ifood já saiu do disponível e não entra duas vezes no teto.</summary>
+    private static decimal DevolvidoDoIfood(Domain.Entities.Pedido pedido, IReadOnlyList<PedidoEstornoManual> estornos)
+    {
+        var ifood = pedido.Pagamentos.Where(p => MetodosPagamentoCaixa.EhIfood(p.Metodo)).Select(p => p.Id).ToHashSet();
+        return estornos.Where(e => ifood.Contains(e.PagamentoId)).Sum(e => e.Valor);
     }
 
     internal static bool EhManual(PedidoPagamento pagamento, IReadOnlyList<CobrancaPedido> cobrancas) =>

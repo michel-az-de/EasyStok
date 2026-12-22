@@ -71,7 +71,7 @@ public sealed class RegistrarEstornoManualUseCase(IPedidoRepository pedidos, ICo
             {
                 var saldo = await saldos.ConsultarAsync(pedido, token);
                 // F1.6 (#3862): a mesma conta do cancelar e da ficha; o que o iFood recebeu não sai da loja.
-                if (input.Valor > pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel))
+                if (input.Valor > pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel, saldo.DevolvidoDoIfood))
                     throw new CobrancaPedidoConflitoException("valor_ja_destinado", "Este valor já foi devolvido, reservado ou convertido em cupom.");
             }
             var agora = relogio.GetUtcNow().UtcDateTime;

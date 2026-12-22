@@ -35,6 +35,21 @@ public class CancelamentoComRecebidoTests
     }
 
     [Fact]
+    public async Task Sem_saldos_a_devolucao_do_ifood_nao_e_descontada_duas_vezes_do_que_a_loja_devolve()
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Aguardando);
+        f.AdicionarPagamento("IFOOD-1", 60m, metodo: "ifood");
+        f.AdicionarPagamento(null, 40m, metodo: "dinheiro");
+        f.PedidoRepo.ListarEstornosManuaisAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>())
+            .Returns([new PedidoEstornoManual { Id = Guid.NewGuid(), EmpresaId = f.EmpresaId, PedidoId = f.Pedido.Id,
+                PagamentoId = f.Pedido.Pagamentos.First(p => p.Metodo == "ifood").Id, Valor = 60m, Metodo = "ifood", Motivo = "iFood devolveu" }]);
+
+        await Cancelar(f).ExecuteAsync(new CancelarPedidoCommand(f.EmpresaId, f.Pedido.Id, NivelSolicitante: NivelAcesso.Gerente));
+
+        (await new ConsultarEstornosManuaisUseCase(f.PedidoRepo, f.CobrancaRepo).ExecuteAsync(f.EmpresaId, f.Pedido.Id)).ADevolver.Should().Be(40m);
+    }
+
+    [Fact]
     public async Task Cancelar_desconta_o_que_ja_foi_devolvido()
     {
         var f = new CobrancaPedidoFixture(StatusPedidoMapper.Aguardando);
