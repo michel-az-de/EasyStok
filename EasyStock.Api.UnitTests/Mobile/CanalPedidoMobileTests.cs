@@ -6,6 +6,7 @@ using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Domain.Entities.Mobile;
 using EasyStock.Domain.Enums;
+using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -104,12 +105,21 @@ public sealed class CanalPedidoMobileTests : IDisposable
     }
 
     [Fact]
+    public async Task PedidoNovo_com_canal_ifood_vindo_do_PWA_nao_vira_pedido_de_canal()
+    {
+        // #3970 (D-1): "ifood" é o valor da integração; o lançamento manual do PWA grava outro.
+        await AplicarAsync(Pedido("o-ifood", "iFood"));
+
+        Gravado("o-ifood").Channel.Should().Be(CanalDoPedido.IfoodManual).And.NotBe(CanalDoPedido.Ifood);
+    }
+
+    [Fact]
     public async Task ReenvioSemCanal_NaoApagaOCanalGravado()
     {
-        await AplicarAsync(Pedido("o-2", "ifood"));
+        await AplicarAsync(Pedido("o-2", "telefone"));
         await AplicarAsync(Pedido("o-2", null, notas: "sem cebola"));
 
-        Gravado("o-2").Channel.Should().Be("ifood", "aparelho antigo reenvia o pedido sem o campo");
+        Gravado("o-2").Channel.Should().Be("telefone", "aparelho antigo reenvia o pedido sem o campo");
     }
 
     [Theory]
@@ -126,8 +136,8 @@ public sealed class CanalPedidoMobileTests : IDisposable
     [Fact]
     public void Normalizar_RespeitaOLimiteDaColuna()
     {
-        CanalPedidoMobile.Normalizar(new string('a', 20)).Should().Be(new string('a', 20));
-        CanalPedidoMobile.Normalizar(new string('a', 21)).Should().BeNull();
+        CanalDoPedido.Normalizar(new string('a', 20)).Should().Be(new string('a', 20));
+        CanalDoPedido.Normalizar(new string('a', 21)).Should().BeNull();
     }
 
     [Fact]
@@ -159,6 +169,6 @@ public sealed class CanalPedidoMobileTests : IDisposable
     [InlineData("um-codigo-longo-demais-para-a-coluna")]
     public void Normalizar_SemValorOuForaDoFormato_ViraNaoInformado(string? canal)
     {
-        CanalPedidoMobile.Normalizar(canal).Should().BeNull();
+        CanalDoPedido.Normalizar(canal).Should().BeNull();
     }
 }

@@ -13,7 +13,7 @@ public enum QuemEntregaNoCanal
 /// <summary>
 /// O que o pedido de um canal externo (iFood) traz e o <c>Pedido</c> não guarda (F1.4, #3860; ADR-0075). Tabela 1:1
 /// com o pedido: o pedido não ganha coluna de canal. Único por empresa, canal e id externo. O documento da cliente e o
-/// JSON bruto são dado pessoal e saem depois de 1 ano (D20, <see cref="Expurgar"/>); os valores ficam.
+/// JSON bruto são dado pessoal e saem depois de 1 ano (D20, expurgo em lote do repositório); os valores ficam.
 /// </summary>
 public sealed class PedidoCanal
 {
@@ -65,18 +65,29 @@ public sealed class PedidoCanal
         DateTime? prazoAceiteEm = null, decimal subsidioCanal = 0m, decimal taxasCanal = 0m, decimal? troco = null,
         string? codigoColeta = null, string? documentoNota = null, string? jsonBruto = null)
     {
+        if (empresaId == Guid.Empty) throw new RegraDeDominioVioladaException("A empresa do pedido de canal é obrigatória.");
+        if (pedidoId == Guid.Empty) throw new RegraDeDominioVioladaException("O pedido do pedido de canal é obrigatório.");
         if (string.IsNullOrWhiteSpace(canal)) throw new RegraDeDominioVioladaException("O canal do pedido é obrigatório.");
         if (string.IsNullOrWhiteSpace(idExterno)) throw new RegraDeDominioVioladaException("O id do pedido no canal é obrigatório.");
         if (subsidioCanal < 0m || taxasCanal < 0m || troco < 0m)
             throw new RegraDeDominioVioladaException("Subsídio, taxas e troco do canal não podem ser negativos.");
+
+        // Limite da coluna vira erro de dado com o nome do campo, não DbUpdateException 22001 junto com o pedido.
+        canal = Limitar(canal.Trim().ToLowerInvariant(), CanalMaximo, "canal");
+        idExterno = Limitar(idExterno.Trim(), IdExternoMaximo, "id do pedido no canal");
+        displayId = LimitarOpcional(displayId, DisplayIdMaximo, "display id");
+        codigoColeta = LimitarOpcional(codigoColeta, CodigoColetaMaximo, "código de coleta");
+        // CPF ou CNPJ só com dígitos: a máscara não é dado, e o CNPJ mascarado passa de 30 com sobra de formatação.
+        documentoNota = documentoNota is null ? null : new string(documentoNota.Where(char.IsDigit).ToArray());
+        documentoNota = LimitarOpcional(documentoNota, DocumentoMaximo, "documento da nota");
 
         return new PedidoCanal
         {
             Id = Guid.NewGuid(),
             EmpresaId = empresaId,
             PedidoId = pedidoId,
-            Canal = canal.Trim().ToLowerInvariant(),
-            IdExterno = idExterno.Trim(),
+            Canal = canal,
+            IdExterno = idExterno,
             DisplayId = displayId,
             EhTeste = ehTeste,
             QuemEntrega = quemEntrega,
@@ -91,16 +102,14 @@ public sealed class PedidoCanal
         };
     }
 
-    /// <summary>Só o que foi criado antes disto já passou da retenção.</summary>
+    private static string Limitar(string valor, int maximo, string campo) =>
+        valor.Length <= maximo
+            ? valor
+            : throw new RegraDeDominioVioladaException($"O {campo} do pedido de canal passa de {maximo} caracteres.");
+
+    private static string? LimitarOpcional(string? valor, int maximo, string campo) =>
+        string.IsNullOrWhiteSpace(valor) ? null : Limitar(valor.Trim(), maximo, campo);
+
+    /// <summary>Só o que foi criado antes disto já passou da retenção. Única fonte da regra: o repositório a aplica em lote.</summary>
     public static DateTime LimiteDeRetencao(DateTime agora) => agora.AddYears(-RetencaoEmAnos);
-
-    /// <summary>Apaga o documento e o JSON bruto se passou a retenção; os valores ficam. Devolve se apagou algo.</summary>
-    public bool Expurgar(DateTime agora)
-    {
-        if (CriadoEm >= LimiteDeRetencao(agora) || (DocumentoNota is null && JsonBruto is null)) return false;
-
-        DocumentoNota = null;
-        JsonBruto = null;
-        return true;
-    }
 }
