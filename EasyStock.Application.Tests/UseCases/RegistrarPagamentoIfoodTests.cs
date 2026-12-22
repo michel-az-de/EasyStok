@@ -49,6 +49,19 @@ public class RegistrarPagamentoIfoodTests
         pedido.TotalPago.Should().Be(100m);
     }
 
+    [Fact]
+    public async Task Pagamento_do_provedor_acima_do_pendente_e_gravado_sem_excedente_explicito()
+    {
+        // C2-2: o dinheiro ja foi pago no iFood; o pix lancado a mao antes nao pode derrubar o evento com 400.
+        var empresa = Guid.NewGuid();
+        var pedido = NovoPedido(empresa);
+        pedido.Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = pedido.Id, Metodo = "pix", Valor = 20m });
+
+        await Caso().ExecuteAsync(DoProvedor(empresa, pedido.Id, 100m, "ifood-pedido-1"));
+
+        pedido.Pagamentos.Should().Contain(p => p.Metodo == MetodosPagamentoCaixa.Ifood && p.Valor == 100m);
+    }
+
     private static RegistrarPagamentoPedidoCommand DoProvedor(Guid empresa, Guid pedido, decimal valor, string? referencia, string metodo = "ifood") =>
         new(empresa, pedido, metodo, valor, Referencia: referencia, ConfirmadoPeloProvedor: true);
 
