@@ -29,7 +29,9 @@ public record Pedido
     public bool IsScheduled => AgendadoParaEm.HasValue;
     public bool IsAtrasado => AgendadoParaEm.HasValue
         && AgendadoParaEm.Value < DateTime.UtcNow
-        && Status != "entregue" && Status != "cancelado";
+        && Status != "entregue" && Status != "cancelado"
+        // #3962: pedido de canal sem aceite não atrasa (mesma leitura da RegraDeAtraso do domínio).
+        && Status != "aguardando_aceite_canal";
     // #2813: o servidor decide o que falta (zero no quitado do histórico, que não tem pagamento).
     // Sem o campo (API antiga) vale a conta de antes: total menos pago.
     public decimal Pendente => Math.Max(0m, AReceber ?? Total - TotalPago);
@@ -93,5 +95,7 @@ public record MobilePedidoSummary
     public bool IsScheduled => ScheduledDeliveryAt.HasValue;
     public bool IsAtrasado => ScheduledDeliveryAt.HasValue
         && ScheduledDeliveryAt.Value < DateTime.UtcNow
-        && Status != "entregue" && Status != "cancelado";
+        && Status != "entregue" && Status != "cancelado"
+        // #3962: pedido de canal sem aceite não atrasa (mesma leitura da RegraDeAtraso do domínio).
+        && Status != "aguardando_aceite_canal";
 }
