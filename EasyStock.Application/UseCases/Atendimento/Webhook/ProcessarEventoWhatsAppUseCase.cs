@@ -48,9 +48,6 @@ public sealed class ProcessarEventoWhatsAppUseCase(
 {
     public const string Provedor = "meta_whatsapp";
 
-    /// <summary>Tipos gravados para a dona ver, mas que não pedem resposta: um emoji não abre aviso.</summary>
-    private static readonly HashSet<string> TiposSoDeRegistro = new(StringComparer.Ordinal) { "reaction", "unsupported", "system" };
-
     /// <returns>
     /// <c>false</c> quando alguma mensagem falhou por motivo que um reenvio pode resolver (ex.: dois
     /// POSTs concorrentes da 1ª mensagem de um contato violando o índice da conversa aberta). O
@@ -122,8 +119,8 @@ public sealed class ProcessarEventoWhatsAppUseCase(
     }
 
     /// <summary>
-    /// #1417 (coexistência): a loja respondeu pelo app WhatsApp Business do celular. Vira <c>Mensagem(Saida, Dona)</c> na
-    /// conversa do cliente e a conversa fica assumida, como quando a dona escreve pelo console (RN-04).
+    /// #1417 (coexistência): a loja respondeu pelo app WhatsApp Business do celular. Grava a linha como fala da Dona na
+    /// conversa do cliente e move a janela (<c>UltimaMensagemEm</c>). Situação, responsável e motivo da escalada não mudam aqui.
     /// Nada automático sai daqui: sem saudação, sem marcar como lida e sem job de mídia. Idempotente pelo wamid, inclusive para o eco de mensagem
     /// que o próprio EasyStok enviou.
     /// </summary>
@@ -255,7 +252,8 @@ public sealed class ProcessarEventoWhatsAppUseCase(
     private static Mensagem MontarEco(Conversa conversa, EcoWhatsApp eco, DateTime enviadaEm)
     {
         // Encerrada antes da trava: a mensagem saiu e fica no histórico, e a conversa segue encerrada (#1792).
-        if (conversa.EstaAberta)
+        // #2915: reação e evento de sistema do celular são só registro; não assumem a conversa nem zeram a espera do cliente.
+        if (conversa.EstaAberta && !SoDeRegistro(eco.Tipo, eco.TextoCorpo, eco.MidiaId))
         {
             conversa.Assumir(enviadaEm);
             conversa.RegistrarSaida(enviadaEm);
@@ -409,7 +407,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             else conversa.ExigirConferenciaCliente();
         }
 
-        conversa.RegistrarEntrada(enviadaEm, contaComoNaoLida: !EntradaSoDeRegistro(msg.Tipo));
+        conversa.RegistrarEntrada(enviadaEm, contaComoNaoLida: !EntradaSoDeRegistro(msg));
         conversa.RegistrarOrigemAnuncio(OrigemDoAnuncio(msg));
         if (existenteConversa is null)
             await conversaRepository.AddAsync(conversa, ct);
@@ -448,7 +446,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
 
         // #3900: a fala do cliente avisa a assistente pelo outbox, no mesmo commit da mensagem. Só agenda; reação e tipo
         // sem suporte são só registro. Duplicata e status nem chegam aqui.
-        if (publicadorEventos is not null && !EntradaSoDeRegistro(msg.Tipo))
+        if (publicadorEventos is not null && !EntradaSoDeRegistro(msg))
             await publicadorEventos.PublicarAsync(empresaId, MensagemRecebidaAssistenteEvent.TipoEvento, "Conversa", conversa.Id,
                 new MensagemRecebidaAssistenteEvent(empresaId, conversa.Id, mensagemEntidade.Id), ct: ct);
 
@@ -477,7 +475,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
 
         // S42: conversa nova vira o aviso "Contato novo" à equipe (#1807) pelo outbox deste mesmo commit.
         // Cliente bloqueado não gera o aviso (S24), nem entrada só de registro (reação, tipo sem suporte; issue 1285).
-        if (existenteConversa is null && !ContatoBarrado(identificacao) && !EntradaSoDeRegistro(msg.Tipo))
+        if (existenteConversa is null && !ContatoBarrado(identificacao) && !EntradaSoDeRegistro(msg))
         {
             if (publicadorEventos is not null)
                 await publicadorEventos.PublicarAsync(empresaId, ConversaAbertaEvent.TipoEvento, "Conversa", conversa.Id,
@@ -540,7 +538,7 @@ public sealed class ProcessarEventoWhatsAppUseCase(
 
             // S38: "SAIR" revoga o marketing do canal e confirma (conformidade). Não vale para vínculo em revisão, contato
             // barrado nem entrada só de registro (reação, sem suporte, sistema).
-            if (!conversa.VinculoEmRevisao && !ContatoBarrado(identificacao) && !EntradaSoDeRegistro(msg.Tipo))
+            if (!conversa.VinculoEmRevisao && !ContatoBarrado(identificacao) && !EntradaSoDeRegistro(msg))
                 await optOut.TentarAsync(empresaId, conversa, mensagem.Texto, DateTime.UtcNow, ct);
 
             await eventPublisher.PublicarAsync("conversa.mensagem_recebida", empresaId,
@@ -617,7 +615,16 @@ public sealed class ProcessarEventoWhatsAppUseCase(
             await configuracaoAtendimentoRepository.UpdateAsync(configuracao);
     }
 
-    private static bool EntradaSoDeRegistro(string tipo) => TiposSoDeRegistro.Contains(tipo);
+    /// <summary>
+    /// Entrada gravada só para a dona ver, que não pede resposta (#2915): reação, evento de sistema e tipo sem suporte
+    /// sem texto nem mídia. Um vcard ou uma lista do cliente com conteúdo é mensagem normal.
+    /// </summary>
+    private static bool EntradaSoDeRegistro(MensagemRecebidaWhatsApp msg) =>
+        SoDeRegistro(msg.Tipo, msg.TextoCorpo, msg.MidiaId);
+
+    private static bool SoDeRegistro(string tipo, string? texto, string? midiaId) =>
+        tipo is "reaction" or "system"
+        || (tipo == "unsupported" && string.IsNullOrWhiteSpace(texto) && midiaId is null);
 
     private static TipoConteudoMensagem MapearTipoConteudo(string tipo) => tipo switch
     {

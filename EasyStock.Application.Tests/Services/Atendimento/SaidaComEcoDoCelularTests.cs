@@ -78,16 +78,41 @@ public sealed class SaidaComEcoDoCelularTests
     [Theory]
     [InlineData(AutorMensagem.Sistema)]
     [InlineData(AutorMensagem.Agente)]
-    public async Task ComEcoDeEnvioQueNaoEHumano_ALinhaNaoFicaComoFalaDaDona(AutorMensagem autor)
+    public async Task EcoAntesDaGravacaoDoEnvioAutomatico_ConversaNaoFicaPresaNemPerdeAEscalada(AutorMensagem autor)
     {
-        // #2118 I1: o eco chegou antes da gravação do envio automático e entrou como Dona; a gravação devolve o autor certo.
-        var saida = Saida(autor, "wpp:s:7");
+        // #2118 I1 (revisão #3977): o eco chega antes da gravação do envio automático. Caracterização: a conversa segue sem espera,
+        // sem usuário assumido e com o motivo da escalada; a gravação só troca o autor da linha do eco.
+        var t0 = DateTime.UtcNow.AddMinutes(-10);
+        var conversa = Conversa.Abrir(_empresaId, "5511888888888", t0);
+        conversa.RegistrarEntrada(t0.AddMinutes(1));
+        conversa.Escalar(t0.AddMinutes(2), "Cliente pediu atendente");
+        conversa.Assumir(t0.AddMinutes(3));
+        conversa.RegistrarSaida(t0.AddMinutes(3)); // o que MontarEco faz com o eco de texto
+
         var eco = Saida(AutorMensagem.Dona, "wpp:s:7");
         _conversas.ObterMensagemPorExternoIdAsync(_empresaId, "wpp:s:7", Arg.Any<CancellationToken>()).Returns(eco);
 
-        await _conversas.AdicionarAsync(saida, default);
+        await _conversas.AdicionarAsync(Saida(autor, "wpp:s:7"), default);
 
         eco.Autor.Should().Be(autor);
-        eco.Autor.EhHumanoDaEmpresa().Should().BeFalse();
+        conversa.AguardaResposta.Should().BeFalse();
+        conversa.AssumidaPorUsuarioId.Should().BeNull();
+        conversa.MotivoEscalada.Should().Be("Cliente pediu atendente");
+    }
+
+    [Fact]
+    public void EcoSemGravacaoDoEnvio_SegueComoFalaDaDonaESemEspera()
+    {
+        // Caso humano: a loja respondeu pelo celular e o EasyStok não gravou envio. A linha fica como fala da dona.
+        var t0 = DateTime.UtcNow.AddMinutes(-10);
+        var conversa = Conversa.Abrir(_empresaId, "5511888888888", t0);
+        conversa.RegistrarEntrada(t0.AddMinutes(1));
+        conversa.Assumir(t0.AddMinutes(2));
+        conversa.RegistrarSaida(t0.AddMinutes(2));
+
+        var eco = Saida(AutorMensagem.Dona, "wpp:s:8");
+
+        eco.Autor.Should().Be(AutorMensagem.Dona);
+        conversa.AguardaResposta.Should().BeFalse();
     }
 }

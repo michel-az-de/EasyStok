@@ -213,6 +213,17 @@ public class ProcessarEventoWhatsAppUseCaseTests
         .Replace("__PHONE__", PhoneNumberId).Replace("__WAID__", ContatoWaId)
         .Replace("__WAMID__", wamid).Replace("__TEXTO__", texto);
 
+    /// <summary>#2915: reação que a loja fez pelo celular sobre a mensagem <paramref name="alvo"/>.</summary>
+    private static string PayloadEcoReacao(string wamid, string alvo) => """
+        {"entry":[{"changes":[{"field":"smb_message_echoes","value":{
+            "messaging_product":"whatsapp",
+            "metadata":{"display_phone_number":"551192703281","phone_number_id":"__PHONE__"},
+            "message_echoes":[{"from":"551192703281","to":"__WAID__","id":"__WAMID__","timestamp":"1700000100","type":"reaction","reaction":{"message_id":"__ALVO__","emoji":"x"}}]
+        }}]}]}
+        """
+        .Replace("__PHONE__", PhoneNumberId).Replace("__WAID__", ContatoWaId)
+        .Replace("__WAMID__", wamid).Replace("__ALVO__", alvo);
+
     // #1765-6: gravar a entrada não é ler. O "lida" vai à Meta quando a atendente abre a conversa (marcar-lida do console).
     // #2928 S2
     private static string PayloadComReferral(string wamid, string? sourceId, string? headline, string? ctwaClid)
@@ -305,6 +316,30 @@ public class ProcessarEventoWhatsAppUseCaseTests
         _queueService.ReceivedCalls().Should().BeEmpty("sem atendimento automático, a entrada não enfileira nada");
         await _cloudClient.DidNotReceiveWithAnyArgs().MarcarComoLidaAsync(default!, default);
         await _cloudClient.DidNotReceiveWithAnyArgs().EnviarTextoAsync(default!, default!, default, default);
+    }
+
+    [Fact]
+    public async Task EcoDeReacaoGravaALinhaSemAssumirNemMexerNaEspera()
+    {
+        // #2915: reação feita pelo celular da loja é registro; não assume a conversa nem zera a espera do cliente.
+        // O eco de PayloadEcoReacao traz timestamp 1700000100: a entrada vem antes dele, senão a saída não moveria nada.
+        var cliente = DateTime.UnixEpoch.AddSeconds(1700000000);
+        var conversa = Conversa.Abrir(_empresaId, ContatoWaId, cliente.AddMinutes(-5));
+        conversa.RegistrarEntrada(cliente);
+        var ultimaAntes = conversa.UltimaMensagemEm;
+        _conversaRepository.ObterAbertaPorContatoAsync(_empresaId, CanalConversa.WhatsApp, ContatoWaId, Arg.Any<CancellationToken>())
+            .Returns(conversa);
+
+        var completo = await _useCase.ExecuteAsync(PayloadEcoReacao("wamid.eco-reacao", "wamid.cliente1"));
+
+        completo.Should().BeTrue();
+        await _conversaRepository.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Saida && m.Autor == AutorMensagem.Dona
+                && m.ExternoId == "wamid.eco-reacao"),
+            Arg.Any<CancellationToken>());
+        conversa.Situacao.Should().Be(SituacaoConversa.Assumida);
+        conversa.UltimaMensagemEm.Should().Be(ultimaAntes);
+        conversa.AguardaResposta.Should().BeTrue("a reação da loja não responde o cliente");
     }
 
     [Fact]
@@ -974,6 +1009,18 @@ public class ProcessarEventoWhatsAppUseCaseTests
         await _conversaRepository.Received(1).AddMensagemAsync(
             Arg.Is<Mensagem>(m => m.Direcao == DirecaoMensagem.Entrada && m.TipoConteudo == TipoConteudoMensagem.Outro), Arg.Any<CancellationToken>());
         conversa!.NaoLidas.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task EntradaVcardDoClienteContaComoNaoLida()
+    {
+        // #2915: o vcard do cliente é mensagem real (não registro): soma em não lidas.
+        Conversa? conversa = null;
+        await _conversaRepository.AddAsync(Arg.Do<Conversa>(c => conversa = c), Arg.Any<CancellationToken>());
+
+        await _useCase.ExecuteAsync(PayloadTipo("wamid.vcard-cliente", "contacts", "\"contacts\":[{\"name\":{\"formatted_name\":\"Fulano\"}}]"));
+
+        conversa!.NaoLidas.Should().Be(1);
     }
 
     [Fact]

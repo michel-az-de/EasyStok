@@ -478,14 +478,40 @@ public class ConversaTests
     }
 
     [Fact]
-    public void RegistrarEntradaSoDeRegistro_MoveAJanelaSemContarComoNaoLida()
+    public void AguardaResposta_ReacaoDepoisDaResposta_Falso()
     {
-        // #2915: reação e evento sem suporte ficam no histórico, mas não pedem leitura da equipe.
+        // #2915: reação do cliente depois da resposta da loja não reabre a espera nem o SLA.
+        var conversa = Nova();
+        conversa.RegistrarEntrada(Agora.AddMinutes(1));
+        conversa.RegistrarSaida(Agora.AddMinutes(3));
+
+        conversa.RegistrarEntrada(Agora.AddMinutes(4), contaComoNaoLida: false);
+
+        conversa.AguardaResposta.Should().BeFalse();
+    }
+
+    [Fact]
+    public void AguardaResposta_ReacaoComEntradaPendente_SegueVerdadeiro()
+    {
+        var conversa = Nova();
+        conversa.RegistrarSaida(Agora.AddMinutes(1));
+        conversa.RegistrarEntrada(Agora.AddMinutes(2));
+
+        conversa.RegistrarEntrada(Agora.AddMinutes(3), contaComoNaoLida: false);
+
+        conversa.AguardaResposta.Should().BeTrue();
+    }
+
+    [Fact]
+    public void RegistrarEntradaSoDeRegistro_NaoMoveJanelaNemNaoLidas()
+    {
+        // #2915: reação e evento sem suporte ficam no histórico, mas não reabrem a janela nem pedem leitura da equipe.
         var conversa = Nova();
 
         conversa.RegistrarEntrada(Agora.AddMinutes(1), contaComoNaoLida: false);
 
         conversa.NaoLidas.Should().Be(0);
-        conversa.UltimaMensagemEntradaEm.Should().Be(Agora.AddMinutes(1));
+        conversa.UltimaMensagemEm.Should().Be(Agora);
+        conversa.UltimaMensagemEntradaEm.Should().BeNull();
     }
 }

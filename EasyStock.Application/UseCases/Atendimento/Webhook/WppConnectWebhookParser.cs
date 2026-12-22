@@ -46,8 +46,11 @@ public static class WppConnectWebhookParser
         }
         if (telefone.Length is < 8 or > 15 || !telefone.All(char.IsAsciiDigit))
             throw new FormatException("Telefone WPPConnect inválido.");
-        // #2915: a nota que a loja manda para o próprio número não abre conversa nem lead.
-        if (eco && Texto(root, "from") == $"{telefone}@c.us") return new([], WebhookSemEfeito.EcoSemDestino);
+        // #2915: a nota que a loja manda para o próprio número não abre conversa nem lead. O remetente pode vir em LID.
+        var numeroDaLoja = $"{telefone}@c.us";
+        if (eco && (Texto(root, "from") == numeroDaLoja
+            || (root.TryGetProperty("sender", out var autor) && Texto(autor, "id") == numeroDaLoja)))
+            return new([], WebhookSemEfeito.EcoSemDestino);
 
         var tipo = Texto(root, "type") switch
         {
@@ -57,7 +60,13 @@ public static class WppConnectWebhookParser
             "reaction" => "reaction", _ => "unsupported"
         };
         var midia = tipo is "image" or "audio" or "video" or "document" or "sticker" ? $"wpp:{id}" : null;
-        var texto = tipo == "text" ? Texto(root, "body") : Texto(root, "caption");
+        // #2915: o vcard e os demais tipos sem suporte chegam com o conteúdo no body; sem texto contariam como registro.
+        var texto = tipo switch
+        {
+            "text" => Texto(root, "body"),
+            "unsupported" => Texto(root, "caption") ?? Texto(root, "body"),
+            _ => Texto(root, "caption"),
+        };
         // #2155: na localização o body é a miniatura do mapa; ficam as coordenadas e a descrição do lugar.
         var localizacao = tipo == "location"
             ? LocalizacaoWhatsApp.Criar(Coordenada(root, "lat"), Coordenada(root, "lng"), Texto(root, "loc"), null)

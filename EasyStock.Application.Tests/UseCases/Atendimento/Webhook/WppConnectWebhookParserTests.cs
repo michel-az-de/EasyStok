@@ -110,6 +110,30 @@ public class WppConnectWebhookParserTests
         normalizado.Descarte.Should().Be(WebhookSemEfeito.EcoSemDestino);
     }
 
+    // #2915: a nota da loja com o remetente em LID e o número da loja como destino também não abre conversa.
+    [Fact]
+    public void Eco_com_from_em_LID_para_o_proprio_numero_da_loja_e_descartado()
+    {
+        var raw = $$$"""{"event":"onselfmessage","session":"{{{Sessao}}}","id":"e4","fromMe":true,"from":"123@lid","to":"5511888888888@c.us","sender":{"id":"5511888888888@c.us"},"type":"chat","body":"nota","t":1793000000}""";
+
+        var normalizado = WppConnectWebhookParser.Parse(raw);
+
+        normalizado.Entradas.Should().BeEmpty();
+        normalizado.Descarte.Should().Be(WebhookSemEfeito.EcoSemDestino);
+    }
+
+    // #2915: o vcard do WPPConnect chega como 'unsupported' com o texto no body: o texto precisa existir para contar.
+    [Fact]
+    public void Vcard_do_WPPConnect_guarda_o_corpo_como_texto()
+    {
+        var raw = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"v1","from":"5511999999999@c.us","type":"vcard","body":"BEGIN:VCARD\nFN:Fulano\nEND:VCARD","t":1793000000}""";
+
+        var mensagem = WppConnectWebhookParser.Parse(raw).Entradas.Single().Mensagens.Single();
+
+        mensagem.Tipo.Should().Be("unsupported");
+        mensagem.TextoCorpo.Should().Be("BEGIN:VCARD\nFN:Fulano\nEND:VCARD");
+    }
+
     // #2915: o eco anterior ao início da captura é histórico da loja, como a mensagem recebida.
     [Fact]
     public void Eco_anterior_ao_inicio_da_captura_e_descartado()
