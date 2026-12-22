@@ -67,6 +67,11 @@ const MOTIVOS = [
     'A loja está sem chave Pix cadastrada: o Pix direto da alteração da comanda foi cancelado e R$ 25,00 ficam para receber na entrega.', 'Loja sem chave Pix'],
   [`${UC}Comanda/ConfirmarAlteracaoComandaUseCase.cs`, '$"Link do Mercado Pago indisponível na alteração da comanda:',
     'Link do Mercado Pago indisponível na alteração da comanda: R$ 25,00 ficam para receber na entrega.', 'Link não saiu'],
+  // #3900: a assistente chama a equipe por um ponto só (`EscaladaDaAssistente`); todo motivo dela começa por "Assistente: ".
+  [`${UC}Assistente/ExecutarTurnoAssistenteUseCase.cs`, '"Assistente: não consegui responder"',
+    'Assistente: não consegui responder', 'Assistente'],
+  [`${ATD}Assistente/FerramentasAssistenteSombra.cs`, '$"Assistente: {motivo}"',
+    'Assistente: cliente pediu uma pessoa. Quer mudar a data da entrega', 'Assistente'],
 ]
 
 for (const [arquivo, trecho, gravado, esperado] of MOTIVOS) {
@@ -89,9 +94,9 @@ caso('nenhum ponto de escalada novo na API sem rótulo curto', () => {
   const saida = execSync('git grep -c -E "EscalarAsync\\(|\\.Escalar\\(" -- "EasyStock.Application/*.cs" "EasyStock.Domain/*.cs"',
     { cwd: new URL(raiz).pathname.replace(/^\/([A-Za-z]:)/, '$1'), encoding: 'utf8' })
   const total = saida.trim().split('\n').reduce((soma, linha) => soma + Number(linha.split(':').pop()), 0)
-  // 10: a declaração e a implementação de EscalarAsync, a fila do chat do site, os dois pontos da comanda, o aviso da
-  // alteração que entrou sozinha, a ocorrência e o webhook.
-  assert.equal(total, 10, 'mudou o número de chamadas de escalada: mapeie o motivo novo em motivoDeEscalada.js e ajuste este número')
+  // 11: a declaração e a implementação de EscalarAsync, a fila do chat do site, os dois pontos da comanda, o aviso da
+  // alteração que entrou sozinha, a ocorrência, o webhook e o ponto único da assistente (#3900).
+  assert.equal(total, 11, 'mudou o número de chamadas de escalada: mapeie o motivo novo em motivoDeEscalada.js e ajuste este número')
 })
 
 console.log(`\n${ok} ok, ${falhas.length} falha(s)`)

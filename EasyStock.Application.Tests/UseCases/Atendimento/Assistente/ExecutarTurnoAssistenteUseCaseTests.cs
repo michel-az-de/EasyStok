@@ -153,13 +153,224 @@ public class ExecutarTurnoAssistenteUseCaseTests
     }
 
     [Fact]
-    public async Task ConversaAssumidaPorPessoaDaEquipe_Ignora()
+    public async Task ConversaAssumidaPorPessoaDaEquipe_RedigeORascunho()
     {
-        _conversa.Assumir(Agora, Guid.NewGuid());
+        var pessoa = Guid.NewGuid();
+        _conversa.Assumir(Agora, pessoa);
+        var llm = new LlmRoteirizadoDeTeste(Diz("Tem lasanha sim!"));
+
+        (await Rodar(llm)).Desfecho.Should().Be(DesfechoTurno.Rascunho);
+
+        _estado.RascunhoTexto.Should().Be("Tem lasanha sim!");
+        _conversa.AssumidaPorUsuarioId.Should().Be(pessoa);
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
+    }
+
+    // ---- conversa assumida: a assistente nunca escala (Escalar tira o responsável e avisa a equipe) ----
+
+    private Guid Assumida()
+    {
+        var pessoa = Guid.NewGuid();
+        _conversa.Assumir(Agora, pessoa);
+        return pessoa;
+    }
+
+    private async Task NadaEscalouNemMexeuNaConversa(Guid pessoa)
+    {
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
+        _conversa.AssumidaPorUsuarioId.Should().Be(pessoa);
+        _estado.HumanoChamadoEm.Should().BeNull();
+        TurnoConcluidoSemRascunho();
+    }
+
+    [Fact]
+    public async Task ConversaAssumida_MidiaSemTexto_ConcluiSemEscalar()
+    {
+        var pessoa = Assumida();
+        _mensagens = [Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(-3), TipoConteudoMensagem.Imagem)];
+
+        (await Rodar(Sem())).Desfecho.Should().Be(DesfechoTurno.Ignorado);
+
+        await NadaEscalouNemMexeuNaConversa(pessoa);
+    }
+
+    [Fact]
+    public async Task ConversaAssumida_ModeloIndisponivel_ConcluiSemEscalar()
+    {
+        var pessoa = Assumida();
+        var llm = Substitute.For<IAgenteLlmClient>();
+        llm.DisponivelAsync(Empresa, Arg.Any<CancellationToken>()).Returns(false);
+
+        (await Rodar(llm)).Desfecho.Should().Be(DesfechoTurno.Ignorado);
+
+        await NadaEscalouNemMexeuNaConversa(pessoa);
+    }
+
+    [Fact]
+    public async Task ConversaAssumida_ValorSemOrigem_ConcluiSemEscalarESemRascunho()
+    {
+        var pessoa = Assumida();
+
+        await Rodar(new LlmRoteirizadoDeTeste(Diz("A lasanha sai por R$ 7,77.")));
+
+        await NadaEscalouNemMexeuNaConversa(pessoa);
+    }
+
+    [Fact]
+    public async Task ConversaAssumida_FalhaTecnicaDoModelo_ConcluiSemEscalar()
+    {
+        var pessoa = Assumida();
+
+        await Rodar(new LlmRoteirizadoDeTeste(_ => throw new HttpRequestException("503")));
+
+        await NadaEscalouNemMexeuNaConversa(pessoa);
+    }
+
+    [Fact]
+    public async Task ConversaAssumida_ChamarHumano_NaoEscalaEMantemORascunho()
+    {
+        var pessoa = Assumida();
+        var llm = new LlmRoteirizadoDeTeste(
+            Usa(FerramentasAssistente.ChamarHumano, """{"motivo":"desconto"}"""),
+            Diz("Já te respondemos por aqui."));
+
+        var r = await Rodar(llm);
+
+        r.Desfecho.Should().Be(DesfechoTurno.Rascunho);
+        _estado.RascunhoTexto.Should().Be("Já te respondemos por aqui.");
+        _estado.HumanoChamadoEm.Should().BeNull();
+        _conversa.AssumidaPorUsuarioId.Should().Be(pessoa);
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
+    }
+
+    // ---- retomada pelo histórico ----
+
+    private void Escalada(DateTime em) => _estado.MarcarHumanoChamado(em);
+
+    [Fact]
+    public async Task EquipeRespondeDepoisDaEscalada_ClienteFalaDeNovo_AssistenteRetomaERedige()
+    {
+        Escalada(Agora.AddMinutes(-5));
+        _mensagens =
+        [
+            Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(-6), TipoConteudoMensagem.Texto, "Quero desconto"),
+            Mensagem.Saida(Empresa, _conversa.Id, AutorMensagem.Atendente, Agora.AddMinutes(-3), TipoConteudoMensagem.Texto, "Posso fazer 5%"),
+            Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(-1), TipoConteudoMensagem.Texto, "Fechado, e a lasanha?")
+        ];
+
+        var r = await Rodar(new LlmRoteirizadoDeTeste(Diz("A lasanha tem sim!")));
+
+        r.Desfecho.Should().Be(DesfechoTurno.Rascunho);
+        _estado.HumanoChamadoEm.Should().BeNull();
+        _estado.RascunhoTexto.Should().Be("A lasanha tem sim!");
+    }
+
+    [Fact]
+    public async Task EscaladaSemRespostaDaEquipe_ContinuaSemRedigir()
+    {
+        Escalada(Agora.AddMinutes(-5));
+        _mensagens =
+        [
+            Mensagem.Saida(Empresa, _conversa.Id, AutorMensagem.Atendente, Agora.AddMinutes(-8), TipoConteudoMensagem.Texto, "Resposta antiga, antes da escalada"),
+            Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(-1), TipoConteudoMensagem.Texto, "Alguém aí?")
+        ];
         var llm = Sem();
+
+        (await Rodar(llm)).Desfecho.Should().Be(DesfechoTurno.Ignorado);
+
+        llm.Enviadas.Should().BeEmpty();
+        _estado.HumanoChamadoEm.Should().Be(Agora.AddMinutes(-5));
+    }
+
+    [Fact]
+    public async Task NotaDeSistemaDepoisDaEscalada_NaoRetoma()
+    {
+        Escalada(Agora.AddMinutes(-5));
+        _mensagens =
+        [
+            Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(-6), TipoConteudoMensagem.Texto, "Quero desconto"),
+            Mensagem.Saida(Empresa, _conversa.Id, AutorMensagem.Sistema, Agora.AddMinutes(-4), TipoConteudoMensagem.Texto, "Escalada para a equipe"),
+            Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(-1), TipoConteudoMensagem.Texto, "Alguém aí?")
+        ];
+        var llm = Sem();
+
+        (await Rodar(llm)).Desfecho.Should().Be(DesfechoTurno.Ignorado);
+
+        llm.Enviadas.Should().BeEmpty();
+        _estado.HumanoChamadoEm.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task MensagemProgramadaDepoisDaEscalada_NaoRetoma()
+    {
+        Escalada(Agora.AddMinutes(-5));
+        var programada = Mensagem.Saida(Empresa, _conversa.Id, AutorMensagem.Dona, Agora.AddMinutes(-3), TipoConteudoMensagem.Texto, "Bom dia!");
+        programada.MarcarComoProgramada();
+        _mensagens = [programada, Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(-1), TipoConteudoMensagem.Texto, "Oi")];
+        var llm = Sem();
+
         (await Rodar(llm)).Desfecho.Should().Be(DesfechoTurno.Ignorado);
         llm.Enviadas.Should().BeEmpty();
-        TurnoConcluidoSemRascunho();
+    }
+
+    /// <summary>
+    /// LIMITE CONHECIDO: recibo, aviso de cobrança e eco do celular são gravados com autor Dona, sem campo que os separe de uma
+    /// resposta humana (só <c>Programada</c> separa a mensagem programada). Depois da escalada, um deles retoma a assistente.
+    /// Este teste fixa o comportamento atual; distinguir exigiria campo novo (migração).
+    /// </summary>
+    [Fact]
+    public async Task SaidaAutomaticaComAutorDona_DepoisDaEscalada_RetomaPorFaltaDeCampoQueADistinga()
+    {
+        Escalada(Agora.AddMinutes(-5));
+        _mensagens =
+        [
+            Mensagem.Saida(Empresa, _conversa.Id, AutorMensagem.Dona, Agora.AddMinutes(-3), TipoConteudoMensagem.Documento, null),
+            Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(-1), TipoConteudoMensagem.Texto, "Recebi, obrigado")
+        ];
+
+        (await Rodar(new LlmRoteirizadoDeTeste(Diz("De nada!")))).Desfecho.Should().Be(DesfechoTurno.Rascunho);
+        _estado.HumanoChamadoEm.Should().BeNull();
+    }
+
+    // ---- RascunhoEm e ciclo ----
+
+    [Fact]
+    public async Task RascunhoEm_EOInstanteDoInicioDoTurno_NaoODaGravacao()
+    {
+        var llm = new LlmRoteirizadoDeTeste(_ =>
+        {
+            _tempo.Advance(TimeSpan.FromSeconds(45));
+            return Diz("Claro!");
+        });
+
+        await Rodar(llm);
+
+        _tempo.GetUtcNow().UtcDateTime.Should().Be(Agora.AddSeconds(45));
+        _estado.RascunhoEm.Should().Be(Agora);
+    }
+
+    [Fact]
+    public async Task Ciclo_ClienteFala_RascunhoDonaEnvia_ClienteFalaDeNovo_RascunhoNovo()
+    {
+        var primeira = await Rodar(new LlmRoteirizadoDeTeste(Diz("Tem lasanha sim.")));
+        primeira.Desfecho.Should().Be(DesfechoTurno.Rascunho);
+        _estado.RascunhoTexto.Should().Be("Tem lasanha sim.");
+
+        _tempo.Advance(TimeSpan.FromMinutes(2));
+        var pessoa = Guid.NewGuid();
+        _conversa.Assumir(_tempo.GetUtcNow().UtcDateTime, pessoa);
+        _mensagens.Add(Mensagem.Saida(Empresa, _conversa.Id, AutorMensagem.Dona, Agora.AddMinutes(1), TipoConteudoMensagem.Texto, "Tem sim! Quantas?"));
+        _mensagens.Add(Mensagem.Entrada(Empresa, _conversa.Id, Agora.AddMinutes(2), TipoConteudoMensagem.Texto, "Duas, por favor"));
+        _estado.AgendarTurno(Agora.AddMinutes(2), Agora.AddMinutes(2));
+        var depois = _tempo.GetUtcNow().UtcDateTime;
+
+        var segunda = await Rodar(new LlmRoteirizadoDeTeste(Diz("Anotado, duas lasanhas.")));
+
+        segunda.Desfecho.Should().Be(DesfechoTurno.Rascunho);
+        _estado.RascunhoTexto.Should().Be("Anotado, duas lasanhas.");
+        _estado.RascunhoEm.Should().Be(depois);
+        _conversa.AssumidaPorUsuarioId.Should().Be(pessoa);
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
     }
 
     [Fact]

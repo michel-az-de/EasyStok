@@ -96,6 +96,44 @@ public class EncerrarConversasVencidasUseCaseTests
         await UseCase.ListarAsync();
 
         await _conversas.Received(1).ListarVencidasParaEncerrarAsync(
-            Agora.UtcDateTime.AddHours(-24), EncerrarConversasVencidasUseCase.LotePadrao, Arg.Any<CancellationToken>());
+            Agora.UtcDateTime.AddHours(-24), Agora.UtcDateTime.AddDays(-7), EncerrarConversasVencidasUseCase.LotePadrao, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ClientePorUltimoHaTresDias_FicaAberta()
+    {
+        var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromDays(3));
+        _conversas.ClienteFalouPorUltimoAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(true);
+
+        (await Encerrar(conversa)).Should().BeFalse();
+
+        conversa.EstaAberta.Should().BeTrue();
+        await _conversas.DidNotReceive().AddMensagemAsync(Arg.Any<Mensagem>(), Arg.Any<CancellationToken>());
+        _uow.CommitCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ClientePorUltimoHaOitoDias_EncerraComANotaDosSeteDias()
+    {
+        var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromDays(8));
+        _conversas.ClienteFalouPorUltimoAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(true);
+
+        (await Encerrar(conversa)).Should().BeTrue();
+
+        conversa.EstaAberta.Should().BeFalse();
+        await _conversas.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Texto == EncerrarConversasVencidasUseCase.TextoNotaClienteSemResposta), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task LojaPorUltimoHaVinteECincoHoras_EncerraComANotaDasVinteEQuatroHoras()
+    {
+        var conversa = Aberta(CanalConversa.WhatsApp, TimeSpan.FromHours(26), saidaHa: TimeSpan.FromHours(25));
+        _conversas.ClienteFalouPorUltimoAsync(_empresa, conversa.Id, Arg.Any<CancellationToken>()).Returns(false);
+
+        (await Encerrar(conversa)).Should().BeTrue();
+
+        await _conversas.Received(1).AddMensagemAsync(
+            Arg.Is<Mensagem>(m => m.Texto == EncerrarConversasVencidasUseCase.TextoNota), Arg.Any<CancellationToken>());
     }
 }

@@ -719,3 +719,16 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
 .acoes > .enviar:disabled, .acoes > .enviar.enviarAssume:disabled { background: transparent; border-color: transparent; color: var(--tinta-3); cursor: not-allowed; }
 /* Crítica r2 (P2): o Enviar desabilitado também tem contorno contínuo de 1px (o tracejado do Botao lia como quebrado); segue sem
    preenchimento e em tinta-3, o que ainda o separa do ativo. */
+
+/* #3900: rascunho da assistente acima do campo. Fundo neutro e contorno inteiro, como os outros cartões da conversa. */
+.rascunhoAssistente {
+  margin: 0 0 var(--e-2); padding: var(--e-2) var(--e-3); display: grid; gap: var(--e-2);
+  background: var(--papel); border: var(--b-1) solid var(--linha); border-radius: var(--r-2); color: var(--tinta);
+}
+.rascunhoCabecalho { margin: 0; display: flex; align-items: baseline; gap: var(--e-2); font-size: var(--t-apoio); }
+.rascunhoCabecalho strong { font-weight: 600; }
+.rascunhoQuando { color: var(--tinta-3); }
+.rascunhoTexto {
+  margin: 0; max-height: 9rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tinta);
+}
+.rascunhoAcoes { display: flex; flex-wrap: wrap; gap: var(--e-2); }

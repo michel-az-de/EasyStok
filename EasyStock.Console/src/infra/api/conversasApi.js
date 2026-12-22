@@ -102,6 +102,11 @@ export const transferir = (id, paraUsuarioId) => comConfirmacaoDeOutra((confirma
 export const encerrar = (id) => chamarApi(`${BASE}/${id}/encerrar`, { metodo: 'POST' })
 export const reabrir = (id) => chamarApi(`${BASE}/${id}/reabrir`, { metodo: 'POST' })
 export const marcarLida = (id) => chamarApi(`${BASE}/${id}/marcar-lida`, { metodo: 'POST' })
+// #3900: rascunho que a assistente deixou na conversa. `texto` nulo = nada a mostrar; o DELETE devolve 204.
+export const lerRascunhoDaAssistente = (id) => chamarApi(`${BASE}/${id}/rascunho-assistente`)
+// `em` (a string do GET, sem converter) diz qual rascunho apagar: se já há outro no servidor, ele fica.
+export const descartarRascunhoDaAssistente = (id, em) =>
+  chamarApi(`${BASE}/${id}/rascunho-assistente${em ? `?em=${encodeURIComponent(em)}` : ''}`, { metodo: 'DELETE' })
 // #2871: "Novo pedido" do cliente que pediu pelo WhatsApp pessoal da dona. Abre (ou reaproveita) a conversa do WhatsApp
 // da loja com ele, sem mandar mensagem, e devolve a linha da inbox para o Balcão mostrar antes da próxima leitura.
 // #2930: `celular` só vale para cliente sem telefone no cadastro; a API grava antes de abrir a conversa.

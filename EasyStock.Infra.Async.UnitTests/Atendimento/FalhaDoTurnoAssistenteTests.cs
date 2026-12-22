@@ -60,6 +60,21 @@ public class FalhaDoTurnoAssistenteTests
     }
 
     [Fact]
+    public async Task EmConversaAssumidaSoConcluiOTurno_SemEscalarNemTirarOResponsavel()
+    {
+        var pessoa = Guid.NewGuid();
+        _conversa.Assumir(Agora, pessoa);
+
+        await _execucao.EscalarEConcluirAsync(_empresaId, _conversa.Id, CancellationToken.None);
+
+        await _escalador.DidNotReceiveWithAnyArgs().EscalarAsync(default, default!, default!, default, default);
+        _conversa.AssumidaPorUsuarioId.Should().Be(pessoa);
+        _estado.HumanoChamadoEm.Should().BeNull();
+        _estado.TurnoDevidoEm.Should().BeNull();
+        await _uow.Received(1).CommitAsync();
+    }
+
+    [Fact]
     public async Task SemTurnoDevidoNaoFazNada()
     {
         _estado.ConcluirTurno(Agora);

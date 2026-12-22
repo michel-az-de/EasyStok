@@ -1,4 +1,4 @@
-using EasyStock.Api.UnitTests.Helpers;
+﻿using EasyStock.Api.UnitTests.Helpers;
 using EasyStock.Api.Controllers;
 using EasyStock.Api.Http;
 using EasyStock.Application.Ports.Output;
@@ -1090,10 +1090,12 @@ public partial class AtendimentoConversasControllerTests
         public Task<ConversasAguardando> ContarAguardandoAtendimentoAsync(Guid empresaId, CancellationToken ct = default) =>
             Task.FromResult(new ConversasAguardando(0, null));
 
-        public Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(DateTime semMensagemDesde, DateTime clienteSemRespostaDesde, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ConversaVencida>>([]);
 
         public Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) => Task.FromResult(false);
+
+        public Task<bool> ClienteFalouPorUltimoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) => Task.FromResult(false);
 
         public Task<IReadOnlyList<MensagemNaoEntregue>> ListarNaoEntreguesAsync(Guid empresaId, int limite, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<MensagemNaoEntregue>>(Mensagens
@@ -1112,6 +1114,12 @@ public partial class AtendimentoConversasControllerTests
             Mensagens.Add(mensagem);
             return Task.CompletedTask;
         }
+
+        public Task<DateTime?> ObterInstanteDaUltimaMensagemDePessoaAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
+            Task.FromResult(Mensagens
+                .Where(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && !m.Programada
+                    && (m.Autor == AutorMensagem.Cliente || m.Autor.EhHumanoDaEmpresa()))
+                .Select(m => (DateTime?)m.EnviadaEm).Max());
 
         public Task<bool> ExisteOutraMensagemAsync(Guid empresaId, Guid conversaId, Guid exceto, CancellationToken ct = default) =>
             Task.FromResult(false);

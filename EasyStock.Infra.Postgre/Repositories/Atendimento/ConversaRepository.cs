@@ -380,11 +380,17 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
     }
 
     public async Task<IReadOnlyList<ConversaVencida>> ListarVencidasParaEncerrarAsync(
-        DateTime semMensagemDesde, int limite, CancellationToken ct = default) =>
+        DateTime semMensagemDesde, DateTime clienteSemRespostaDesde, int limite, CancellationToken ct = default) =>
         await db.AtendimentoConversas.IgnoreQueryFilters().AsNoTracking()
             .Where(c => c.Situacao != SituacaoConversa.Encerrada
                 && c.UltimaMensagemEm < semMensagemDesde
                 && (c.UltimaMensagemEntradaEm == null || c.UltimaMensagemEntradaEm < semMensagemDesde)
+                && (c.UltimaMensagemEm < clienteSemRespostaDesde
+                    || db.AtendimentoMensagens.IgnoreQueryFilters()
+                        .Where(m => m.EmpresaId == c.EmpresaId && m.ConversaId == c.Id)
+                        .Where(UltimaPalavraConversa.Conta)
+                        .OrderByDescending(m => m.EnviadaEm).ThenByDescending(m => m.Id)
+                        .Select(m => (DirecaoMensagem?)m.Direcao).FirstOrDefault() != DirecaoMensagem.Entrada)
                 && (c.PedidoEmAndamentoId == null
                     || !db.Pedidos.IgnoreQueryFilters().Any(p => p.EmpresaId == c.EmpresaId && p.Id == c.PedidoEmAndamentoId
                         && StatusDePedidoEmAndamento.Contains(p.Status))))
@@ -392,6 +398,13 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
             .Take(Math.Clamp(limite, 1, 1000))
             .Select(c => new ConversaVencida(c.EmpresaId, c.Id))
             .ToListAsync(ct);
+
+    public async Task<bool> ClienteFalouPorUltimoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
+        await db.AtendimentoMensagens.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.ConversaId == conversaId)
+            .Where(UltimaPalavraConversa.Conta)
+            .OrderByDescending(m => m.EnviadaEm).ThenByDescending(m => m.Id)
+            .Select(m => (DirecaoMensagem?)m.Direcao).FirstOrDefaultAsync(ct) == DirecaoMensagem.Entrada;
 
     public Task<bool> TemPedidoEmAndamentoAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
         db.AtendimentoConversas.AsNoTracking().AnyAsync(c => c.EmpresaId == empresaId && c.Id == conversaId
@@ -465,4 +478,10 @@ public sealed class ConversaRepository(EasyStockDbContext db) : IConversaReposit
         return await db.AtendimentoMensagens.AsNoTracking()
             .AnyAsync(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && m.Id != exceto && !sairam.Contains(m.Id), ct);
     }
+
+    public Task<DateTime?> ObterInstanteDaUltimaMensagemDePessoaAsync(Guid empresaId, Guid conversaId, CancellationToken ct = default) =>
+        db.AtendimentoMensagens.AsNoTracking()
+            .Where(m => m.EmpresaId == empresaId && m.ConversaId == conversaId && !m.Programada
+                && (m.Autor == AutorMensagem.Cliente || m.Autor == AutorMensagem.Dona || m.Autor == AutorMensagem.Atendente))
+            .MaxAsync(m => (DateTime?)m.EnviadaEm, ct);
 }

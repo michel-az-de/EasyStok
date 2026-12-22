@@ -42,7 +42,7 @@ export function Composer({
   aoEnviar, aoAvancar = null, aoAbrirNota, aoAbrirGaleria, aoAbrirBiblioteca,
   aoReabrir, reabrindo = false, podeEnviarModelo = false, aoAssumirAntes = null,
   modeloAberto = false, aoAbrirModelos, aoFecharModelos, modelosFixos = true,
-  notaEmRascunho = false, visivel = true,
+  notaEmRascunho = false, visivel = true, acima = null,
 }) {
   const { enviarMidia } = useAcoes()
   // #1577: a tecla muda só este campo. O rascunho global recebe o texto na pausa da digitação, ou na hora
@@ -339,6 +339,8 @@ export function Composer({
               esquerda, o campo numa pílula que cresce com o texto, o enviar
               (ou o microfone, com o campo vazio) redondo à direita. A .caixa
               só agrupa; a .acoes some do layout no CSS. */}
+          {/* #3900: o que a conversa pede acima do campo (rascunho da assistente); recebe como ler e escrever no campo. */}
+          {podeEscrever && acima?.({ ler: lerTexto, escrever: aoMudarRascunho })}
           <div className={`${css.caixa} ${acoes.enxuta ? css.caixaEnxuta : ''}`} data-antes-de-assumir={enviaAssumindo || undefined}>
             <div ref={campoRef}>
               <CampoArea

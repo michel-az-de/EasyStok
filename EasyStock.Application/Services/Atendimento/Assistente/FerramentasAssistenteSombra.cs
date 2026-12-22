@@ -178,9 +178,11 @@ public sealed partial class FerramentasAssistenteSombra(
         var motivo = Texto(entrada, "motivo");
         var resumo = TextoOpcional(entrada, "resumo");
         var agora = contexto.Agora.UtcDateTime;
-        await escalador.EscalarAsync(contexto.EmpresaId, contexto.Conversa, resumo is null ? $"Assistente: {motivo}" : $"Assistente: {motivo}. {resumo}", agora, ct);
-        contexto.Estado.MarcarHumanoChamado(agora);
-        return new { registrado = true, retorno_previsto = RetornoPrevisto() };
+        var chamou = await EscaladaDaAssistente.ChamarEquipeAsync(escalador, contexto.Estado, contexto.Conversa,
+            resumo is null ? $"Assistente: {motivo}" : $"Assistente: {motivo}. {resumo}", agora, ct);
+        return chamou
+            ? new { registrado = true, equipe_ja_atendendo = false, retorno_previsto = RetornoPrevisto() }
+            : new { registrado = false, equipe_ja_atendendo = true, retorno_previsto = "uma pessoa da equipe já está atendendo esta conversa; siga redigindo a resposta" };
     }
 
     private string RetornoPrevisto()
