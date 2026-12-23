@@ -13,7 +13,7 @@ namespace EasyStock.Worker.BackgroundServices;
 /// Um ciclo do polling de eventos do iFood (F1.3, #3859). Ordem fixa: buscar, gravar (único por id do evento), ack,
 /// processar. Só a leitura das conexões abre o bypass de RLS (cross-tenant por natureza: lista as lojas de todas as
 /// empresas); gravar e processar rodam por empresa, com o tenant fixado, um evento por escopo. Sem lojas conectadas não há
-/// chamada HTTP. Evento que não grava é logado e recebe ack com os demais (senão trava o lote a cada ciclo); a IIfoodApi (typed HttpClient) é resolvida por ciclo, nunca guardada.
+/// chamada HTTP. Só evento com erro de dado (Postgres 22xxx, 23502) é logado e recebe ack com os demais (senão trava o lote a cada ciclo); outra falha de gravação sobe e o lote fica sem ack (a gravação é idempotente); a IIfoodApi (typed HttpClient) é resolvida por ciclo, nunca guardada.
 /// </summary>
 public sealed class IfoodEventosPoller(
     IServiceScopeFactory scopes,
@@ -79,11 +79,12 @@ public sealed class IfoodEventosPoller(
         foreach (var e in eventos.OrderBy(e => e.CreatedAt))
         {
             try { await GravarAsync(e, lojas, agora, ct); }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
+            catch (Exception ex) when (!ct.IsCancellationRequested && EhErroDeDado(ex))
             {
-                // Sem dado pessoal no log: só id, código e merchant. Fica sem gravar e com ack; o iFood não reentrega.
-                logger.LogError(ex, "Evento do iFood {EventoId} ({Codigo}, merchant {MerchantId}) não gravou; segue com ack.",
-                    e.Id, e.Code, e.MerchantId);
+                // Dado que nunca vai gravar: sem dado pessoal no log; fica sem gravar e com ack, o iFood não reentrega.
+                // Qualquer outra falha (banco fora, timeout, deadlock) sobe: o lote fica sem ack e o iFood reentrega.
+                logger.LogError(ex, "Evento do iFood {EventoId} ({Codigo}, pedido {OrderId}, merchant {MerchantId}) tem dado que não grava; segue com ack.",
+                    e.Id, e.Code, e.OrderId, e.MerchantId);
             }
         }
 
@@ -186,6 +187,11 @@ public sealed class IfoodEventosPoller(
 
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>Erro de dado comprovado (Postgres 22xxx dados inválidos ou 23502 not null), direto ou dentro de DbUpdateException.</summary>
+    internal static bool EhErroDeDado(Exception ex) =>
+        (ex as Npgsql.PostgresException ?? ex.InnerException as Npgsql.PostgresException)?.SqlState is { } s
+        && (s.StartsWith("22", StringComparison.Ordinal) || s == "23502");
 
     private static CancellationTokenSource CriarPrazo(CancellationToken ct)
     {
