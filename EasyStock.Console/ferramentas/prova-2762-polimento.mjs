@@ -338,6 +338,8 @@ registerHooks({
     if (spec === 'react') return { url: modulo('const h=globalThis.__prova2762; export const createContext=h.createContext,useCallback=h.useCallback,useContext=h.useContext,useEffect=h.useEffect,useMemo=h.useMemo,useRef=h.useRef,useState=h.useState'), shortCircuit: true }
     if (spec === 'react/jsx-runtime') return { url: modulo('export const Fragment="fragment"; export const jsx=(type,props,key)=>({type,props,key}); export const jsxs=jsx'), shortCircuit: true }
     if (spec.endsWith('.css')) return { url: modulo('export default new Proxy({},{get:(_,chave)=>String(chave)})'), shortCircuit: true }
+    // A duração da saída vem do módulo real: a casca não repete o valor.
+    if (/\/hooks\/useSaida(\.js)?$/.test(spec)) return { url: new URL('../src/hooks/useSaida.js', import.meta.url).href, shortCircuit: true }
     return { url: modulo('const casca=()=>null; export const Botao=casca,BotaoIcone=casca,Icone=casca'), shortCircuit: true }
   },
   load(url, contexto, proximo) {
@@ -345,7 +347,7 @@ registerHooks({
   },
 })
 const { ProvedorDeAviso, DURACAO_DO_AVISO_MS, DURACAO_COM_ACAO_MS } = await import(urlAviso.href)
-const SAIDA_DO_AVISO_MS = 150 // --dur-curta
+const { SAIDA_MS: SAIDA_DO_AVISO_MS } = await import('../src/hooks/useSaida.js')
 
 const relogioFalso = () => {
   const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout }

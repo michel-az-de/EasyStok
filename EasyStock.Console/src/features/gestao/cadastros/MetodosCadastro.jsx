@@ -22,7 +22,7 @@ export function MetodosCadastro({ contexto }) {
       await ativarMetodoCadastro(intencao.metodo, intencao.ativo, intencao.requestId, contexto)
       avisar(`${intencao.metodo.nome}: ${intencao.ativo ? 'ativo' : 'inativo'}.`)
       escolher(null); consulta.recarregar()
-    } catch (e) { falhar(e.status === 409 ? 'Esta forma de pagamento mudou. Feche e atualize a lista antes de tentar novamente.' : e.message) }
+    } catch (e) { falhar(e.status === 409 ? 'Esta forma de pagamento mudou. Feche e atualize a lista antes de tentar de novo.' : e.message) }
     finally { emVoo.current = false; ocupar(false) }
   }
   return <section className={css.painel} aria-label="Formas de pagamento">

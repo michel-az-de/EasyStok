@@ -97,7 +97,10 @@ try {
     await page.getByRole('searchbox', { name: 'Buscar prato, categoria ou porção' }).fill('nada com esse nome')
     await page.getByText('Nenhum prato encontrado').waitFor()
     assert.equal(await botao.isDisabled(), true)
-    assert.equal(await botao.getAttribute('title'), 'Nenhum prato na lista para exportar.')
+    assert.notEqual(await botao.getAttribute('title'), 'Nenhum prato na lista para exportar.', 'o motivo não vira title (#4026): o title é o do BotaoExcel')
+    const descrito = await botao.getAttribute('aria-describedby')
+    assert.ok(descrito && !descrito.includes(' '), 'um aria-describedby só (#4026)')
+    assert.equal(await page.locator(`[id="${descrito}"]`).innerText(), 'Nenhum prato na lista para exportar.', 'o motivo está à vista')
   })
 } finally {
   await browser.close()

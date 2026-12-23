@@ -82,7 +82,7 @@ for (const largura of [1440, 390]) {
     await salvar.waitFor()
     assert.equal(await salvar.isDisabled(), true)
     const esperado = 'Informe o nome para salvar.'
-    assert.equal(await salvar.getAttribute('title'), esperado, 'title')
+    assert.equal(await salvar.getAttribute('title'), null, 'o motivo não vira title (#4026)')
     assert.ok(await page.getByText(esperado, { exact: true }).isVisible(), 'o motivo está visível antes do botão')
     const descrito = await salvar.getAttribute('aria-describedby')
     assert.equal(await page.locator(`[id="${descrito}"]`).innerText(), esperado, 'aria-describedby')

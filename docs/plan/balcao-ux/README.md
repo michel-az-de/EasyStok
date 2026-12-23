@@ -50,6 +50,7 @@ O que já está bom e FICA: 100% dos botões só-ícone têm nome acessível, a 
 | Quem responde | "Assistente respondendo" / "Você respondendo" | Modo, Automático |
 | Regra fixa (regex) | Dica | cartões de regra dentro do balão da IA |
 | Termos internos | proibidos na tela | Canhoto, Lead, Peça, esteira, Console, Hall, Trilho, "a dona" (13 ocorrências) |
+| Hora ou prazo falado | "14h30", "18h", "9h40" (prazo ou horário falado) | "14:30" fora do relógio da mensagem; o relógio da mensagem é "HH:MM" |
 
 ### 3.2 Dicionário de ícones (uma biblioteca, um sentido)
 

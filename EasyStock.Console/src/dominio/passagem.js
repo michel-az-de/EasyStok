@@ -56,6 +56,8 @@ export function origemDaPassagem(passagem) {
     motivo,
     hora,
     chip: chipDoMotivo(motivo),
+    // Só este retorno leva a hora na frase longa (#4026): quem lê `longo` não compara strings para saber.
+    longoComHora: Boolean(hora),
     curto: `Passou para você${hora ? ` (${hora})` : ''}: ${minuscula(motivo)}`,
     // Barra da conversa: a frase inteira, com espaço para ler.
     longo: `A conversa passou para você${hora ? ` às ${hora}` : ''}. Motivo: ${minuscula(motivo)}.`,

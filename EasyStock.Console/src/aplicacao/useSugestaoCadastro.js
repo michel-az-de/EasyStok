@@ -35,7 +35,7 @@ export function useSugestaoCadastro({ conversa, conversaId, clienteId = null, vi
         !['nome', 'telefone', 'email'].includes(c?.campo) || typeof c.valor !== 'string' || !c.valor.trim()
         || typeof c.evidencia !== 'string' || !c.evidencia.trim() || typeof c.mensagemId !== 'string')
         || new Set(dados.campos.map(c => c.campo)).size !== dados.campos.length)
-        throw new Error('A IA não trouxe uma sugestão válida. Tente novamente.')
+        throw new Error('A IA não trouxe uma sugestão válida. Tente de novo.')
       setResposta({ chave, campos: dados.campos })
       return true
     } catch (e) {

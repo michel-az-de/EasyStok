@@ -31,7 +31,7 @@ export async function lerEmbalagensDaPorcao() {
 export async function salvarFichaDoPrato(id, dados) {
   if (id) { await editarItem(id, dados); return id }
   const criado = await incluirItem(dados)
-  if (!criado?.itemId) throw new Error('O cadastro não devolveu a confirmação. Recarregue o cardápio antes de tentar novamente.')
+  if (!criado?.itemId) throw new Error('O cadastro não devolveu a confirmação. Recarregue o cardápio antes de tentar de novo.')
   return criado.itemId
 }
 

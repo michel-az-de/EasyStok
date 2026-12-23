@@ -20,7 +20,7 @@ const ROTULOS_CURTOS = [
   [FRASES_DA_API.AJUDA_PELA_COMANDA, () => ROTULOS.CHIP_AJUDA_NO_PEDIDO],
   [/^conversa reaberta/i, 'Conversa reaberta'],
   [/^telefone do formulário do site já tem cadastro/i, 'Conferir cadastro'],
-  [/^a alteração da comanda gerou um pix novo/i, 'Mandar o Pix novo'],
+  [/^a alteração da comanda gerou um pix novo/i, 'Enviar o Pix novo'],
   [/^a cobrança da alteração da comanda não saiu/i, 'Cobrar a alteração'],
   [/^a alteração da comanda foi aplicada, mas o pedido foi encerrado/i, 'Conferir o pedido'],
   [/^a loja está sem chave pix/i, 'Loja sem chave Pix'],

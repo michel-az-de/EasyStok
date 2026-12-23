@@ -26,7 +26,7 @@ export function ModalFrete({ controlador: c }) {
       {c.erro && <p role="alert" className={css.erro}>{c.erro}</p>}
       {c.aviso && <output className={css.sucesso}>{c.aviso}</output>}
       {!c.contexto && <div className={css.linha}><p>{c.ocupado ? 'Carregando pedidos e transportes…' : 'Os dados não carregaram.'}</p>
-        {!c.ocupado && <Botao onClick={c.atualizar}>Tentar novamente</Botao>}</div>}
+        {!c.ocupado && <Botao onClick={c.atualizar}>Tentar de novo</Botao>}</div>}
       {c.contexto && (c.contexto.indisponibilidade ? <EntregaExterna controlador={c} /> : <Conteudo controlador={c} />)}
       {c.ocupado && <output className={css.apoio}>Confirmando com o servidor…</output>}
     </div>
@@ -105,7 +105,7 @@ function Conteudo({ controlador: c }) {
     {c.cotacoes && <section ref={cotacoesRef} tabIndex={-1} className={css.secao} aria-label="Cotações de transporte">
       <h3>2. Compare custo e prazo</h3>
       <p className={css.apoio}>Este é o custo do transportador. O frete cobrado do cliente permanece separado.</p>
-      {c.cotacoes.length === 0 && <p>Nenhuma cotação disponível. Tente novamente ou combine uma entrega manual.</p>}
+      {c.cotacoes.length === 0 && <p>Nenhuma cotação disponível. Tente de novo ou combine uma entrega manual.</p>}
       <div className={css.cotacoes}>{c.cotacoes.map((q) => <article key={q.id} className={css.cotacao} data-recomendada={!q.indisponibilidade && q.valorCentavos === menor}>
         <strong>{nome(q.provedor)}</strong>
         {q.simulado && <span className={css.apoio}>Cotação simulada</span>}

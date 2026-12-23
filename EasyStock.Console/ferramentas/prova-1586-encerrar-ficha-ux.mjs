@@ -272,7 +272,7 @@ await confere('E  bloquear sem cadastro: motivo escrito só no modo API e só pa
 })
 await confere('F  link vencido: o texto diz o que o job do EasyStok faz em cada tentativa', () => {
   // #1683: o job só reemite e cancela com o pedido esperando o pagamento; o status entra na pergunta.
-  assert.match(cobrancaDom.avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /manda um link novo ao cliente sozinho/)
+  assert.match(cobrancaDom.avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /envia um link novo ao cliente sozinho/)
   assert.match(cobrancaDom.avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /continua guardado e o cliente foi avisado/)
   // A regra é do backend: se a tentativa máxima mudar lá, este texto precisa mudar junto.
   const dominio = readFileSync(new URL('../../EasyStock.Domain/Entities/Pagamentos/CobrancaPedido.cs', src), 'utf8')
@@ -325,10 +325,10 @@ const comoDemonstracao = (conversas = [conversaBase()]) => { comoApi(conversas);
 const nada = () => {}
 const acoesDoModal = (extra) => ({ salvarAvaliacaoCliente: nada, salvarAutoavaliacao: nada, salvarAnotacaoFechamento: nada, cancelarPedido: nada, ...extra })
 
-// #3745: sem despedida automática, a caixa "Mandar mensagem de encerramento" nasce desmarcada, como no master.
+// #3745: sem despedida automática, a caixa "Enviar mensagem de encerramento" nasce desmarcada, como no master.
 const nasceSemDespedida = (tela) => {
-  const caixa = nos(tela.arvore).find((n) => n.type === 'label' && texto(n).includes('Mandar mensagem de encerramento'))?.props.children.find?.((f) => f?.type === 'input')
-  assert.ok(caixa, 'caixa "Mandar mensagem de encerramento" não apareceu')
+  const caixa = nos(tela.arvore).find((n) => n.type === 'label' && texto(n).includes('Enviar mensagem de encerramento'))?.props.children.find?.((f) => f?.type === 'input')
+  assert.ok(caixa, 'caixa "Enviar mensagem de encerramento" não apareceu')
   assert.equal(caixa.props.checked, false, 'a caixa de despedida nasceu marcada')
 }
 await confere('A  modal: o segundo toque em Encerrar não chama de novo, e o botão espera', async () => {
@@ -360,7 +360,7 @@ await confere('A  modal: o erro aparece dentro dele e a nova tentativa não repe
   tela.renderizar()
   const rodape = doTipo(tela, 'Modal')[0].props.rodape
   assert.match(nos(rodape).filter((n) => n.props?.role === 'alert').map(texto).join(''),
-    /Conversa não concluída: Sem conexão com o EasyStok\. A despedida já foi enviada: tentar de novo não manda outra\./)
+    /Conversa não concluída: Sem conexão com o EasyStok\. A despedida já foi enviada: tentar de novo não envia outra\./)
   assert.equal(botao(tela, 'Concluir conversa').props.disabled, false, 'o botão volta para a nova tentativa')
   devolver = undefined
   await botao(tela, 'Concluir conversa').props.onClick()
@@ -694,7 +694,7 @@ await confere('F  link vencido: no modo API o texto substitui "Reenviar cobranç
   comoDemonstracao()
   const demo = new Tela(BarraProximoPasso, propsDaBarra({ ...vencido, pedidoId: null, statusApi: undefined }, { aoReenviarPix: nada }))
   assert.ok(botao(demo, 'Reenviar cobrança'))
-  assert.ok(!texto(demo.arvore).includes('manda um link novo'))
+  assert.ok(!texto(demo.arvore).includes('envia um link novo'))
   demo.encerrar()
 })
 

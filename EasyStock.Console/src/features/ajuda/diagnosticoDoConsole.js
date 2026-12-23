@@ -17,7 +17,7 @@ const GUIAS = {
   ],
   cozinha: [
     'Confira o dia selecionado antes de iniciar ou concluir um preparo.',
-    'Se a fila não carregar, use Tentar novamente na própria tela. A ausência de dados durante uma falha não significa que não há pedidos.',
+    'Se a fila não carregar, use Tentar de novo na própria tela. A ausência de dados durante uma falha não significa que não há pedidos.',
   ],
   entregas: [
     'No Painel de entregas, acompanhe os pedidos e viagens.',

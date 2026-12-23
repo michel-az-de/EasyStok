@@ -186,7 +186,7 @@ export function PainelGaleria({ aoFechar }) {
           {/* #1474: no modo API não há cadastro de peça aqui; prometer isso era um beco sem saída. */}
           {fonteApi
             ? 'As fotos vêm dos pratos do cardápio. Nenhum prato tem foto ainda.'
-            : 'Cadastre uma foto com nome e descrição para mandar na conversa em um toque.'}
+            : 'Cadastre uma foto com nome e descrição para enviar na conversa em um toque.'}
         </Vazio>
       ) : (
         <ul className={css.grade}>

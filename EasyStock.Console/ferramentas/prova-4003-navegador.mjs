@@ -24,6 +24,8 @@ const conversas = [
   resumo('c-ana-w', { ...aberta, canal: 'WhatsApp', contatoNome: 'Ana', contatoIdExterno: '5511990000003', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, espera: 6, inicio: 7, texto: 'Prefiro continuar por aqui, pode ser?', numeroComanda: 57 }),
   resumo('c-ana-s', { ...aberta, canal: 'ChatSite', contatoNome: 'Ana', contatoIdExterno: 'visitante-1', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, espera: 8, inicio: 8, texto: 'Oi, vi o anúncio e queria ver o cardápio', numeroComanda: 56, origem: ORIGEM_INSTAGRAM }),
   resumo('c-atraso', { canal: 'WhatsApp', contatoNome: 'Cliente Atraso', contatoIdExterno: '5511990000011', clienteId: '33333333-3333-4333-8333-333333333311', temPedido: false, espera: 200, inicio: 200, texto: 'Ainda sem resposta?', numeroComanda: 59, origem: ORIGEM_INSTAGRAM }),
+  // #4026 (T3): WhatsApp com motivo gravado e sem hora: a API não dá a hora da passagem, então a faixa já diz tudo o que a dica diria.
+  resumo('c-passou', { canal: 'WhatsApp', contatoNome: 'Cliente Passou', contatoIdExterno: '5511990000012', clienteId: '33333333-3333-4333-8333-333333333312', temPedido: false, espera: 4, inicio: 4, texto: 'Oi, tudo bem?', situacao: 'Assumida', assumidaPorUsuarioId: null, assumidaPorNome: null, motivoEscalada: 'Cliente pediu a dona' }),
   resumo('c-longo', { ...aberta, canal: 'WhatsApp', contatoNome: NOME_LONGO, contatoIdExterno: '5511990000009', clienteId: '33333333-3333-4333-8333-333333333309', temPedido: false, espera: 3, inicio: 3, texto: 'Oi, quero fazer um pedido', numeroComanda: 58 }),
 ]
 const mensagens = (c) => c.aguardaResposta
@@ -184,6 +186,48 @@ try {
     assert.doesNotMatch(r.veio.texto.trim(), /^·/, `separador no começo da linha do caminho: "${r.veio.texto}"`)
     assert.ok(r.veio.sobra <= 1 && r.veio.right <= r.jan && r.veio.bottom <= r.cab.bottom + 1, `caminho cortado ou fora do cabecalho: ${JSON.stringify(r)}`)
     assert.deepEqual(r.estouro, [], `filhos do cabecalho passam da janela: ${r.estouro.join(', ')}`)
+  })
+  await caso('J2 390: celular com caminho: a espera atrasada fica visível, sem reticências e sem sobrepor a identificação (#4026)', async () => {
+    const page = await abrir(390, { altura: 844 })
+    await abrirConversa(page, 'c-atraso')
+    const r = await page.evaluate(() => {
+      const apoio = document.querySelector('[data-cabecalho-conversa] h2 small').firstElementChild
+      const [ident, espera] = [...apoio.children]
+      const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, sobra: el.scrollWidth - el.clientWidth } }
+      return { apoio: caixa(apoio), ident: caixa(ident), espera: espera && { ...caixa(espera), texto: espera.innerText } }
+    })
+    assert.ok(r.espera && /\d/.test(r.espera.texto), `sem a espera atrasada na linha: ${JSON.stringify(r)}`)
+    assert.ok(r.espera.right <= r.apoio.right + 1 && r.espera.sobra <= 1, `a espera passa da coluna: ${JSON.stringify(r)}`)
+    assert.ok(r.ident.right <= r.espera.left + 1, `a identificação cobre a espera: ${JSON.stringify(r)}`)
+    // Espera longa e prazo juntos: a espera fica inteira; o prazo, se não couber, leva reticências (nunca corte seco).
+    const l = await page.evaluate(() => {
+      const apoio = document.querySelector('[data-cabecalho-conversa] h2 small').firstElementChild
+      const [, espera, prazo] = [...apoio.children]
+      espera.lastChild.textContent = 'há 12 h 40 min de espera'; prazo.style.display = 'block' // o prazo folgado some abaixo de 1280: força-o à vista
+      const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, sobra: el.scrollWidth - el.clientWidth } }
+      const folga = (el) => { const n = el.firstChild, f = document.createRange(); f.setStart(n, 0); f.setEnd(n, 1); return { primeiro: n.textContent[0], largura: f.getBoundingClientRect().width } }
+      const e = getComputedStyle(prazo)
+      return { apoio: caixa(apoio), espera: caixa(espera), prazo: { ...caixa(prazo), reticencias: e.textOverflow === 'ellipsis' && e.overflow === 'hidden', folga: folga(prazo) }, folgaEspera: folga(espera) }
+    })
+    assert.ok(l.espera.right <= l.apoio.right + 1 && l.espera.sobra <= 1, `a espera longa foi cortada: ${JSON.stringify(l)}`)
+    assert.ok(l.prazo.sobra <= 1 || l.prazo.reticencias, `o prazo cortado sem reticências: ${JSON.stringify(l)}`)
+    assert.ok(l.prazo.right <= l.apoio.right + 1, `o prazo passa da coluna: ${JSON.stringify(l)}`)
+    for (const f of [l.folgaEspera, l.prazo.folga]) assert.ok(f.primeiro === ' ' && f.largura > 1, `o espaço antes do "·" colapsou: ${JSON.stringify(f)}`)
+  })
+  await caso('T3 1440: faixa "passou para você" sem hora: a dica só abre com o texto cortado (#4026)', async () => {
+    const page = await abrir(1440)
+    await abrirConversa(page, 'c-passou')
+    const faixa = page.locator('[class*="faixaTransferencia"]').first()
+    await faixa.waitFor()
+    const abertas = () => page.locator('[role="tooltip"]:popover-open').allInnerTexts()
+    await faixa.hover()
+    await page.waitForTimeout(900)
+    assert.deepEqual(await abertas(), [], 'a dica abriu com a faixa inteira à vista')
+    await page.mouse.move(2, 2)
+    await faixa.evaluate((el) => { el.style.maxWidth = '120px' })
+    await faixa.hover()
+    await page.waitForFunction(() => document.querySelector('[role="tooltip"]:popover-open'), null, { timeout: 3000 })
+    assert.match((await abertas())[0], /Motivo: cliente pediu a dona/)
   })
   await caso('K: dica de texto cortado: fechada fica fora do DOM, abre so com a linha cortada e some ao sair', async () => {
     const page = await abrir(1440)

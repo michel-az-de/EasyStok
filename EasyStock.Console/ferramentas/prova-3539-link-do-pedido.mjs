@@ -159,7 +159,7 @@ try {
 
       await ir(INSTAVEL)
       const falha = await dialogo(page, 'Não foi possível abrir o pedido')
-      await falha.getByRole('button', { name: 'Tentar novamente' }).click()
+      await falha.getByRole('button', { name: 'Tentar de novo' }).click()
       await dialogo(page, 'já foi entregue')
       await fechar(page)
 

@@ -187,7 +187,7 @@ try {
   await page.getByRole('button', { name: 'Mais opções da conversa', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Concluir conversa', exact: true }).click()
   const encerramento = page.getByRole('dialog', { name: 'Concluir conversa', exact: true })
-  await encerramento.getByRole('checkbox', { name: 'Mandar mensagem de encerramento ao cliente', exact: true }).uncheck()
+  await encerramento.getByRole('checkbox', { name: 'Enviar mensagem de encerramento ao cliente', exact: true }).uncheck()
   await respostaDaAcao(`/api/atendimento/conversas/${fixture.conversaId}/encerrar`, 'POST', () => encerramento.getByRole('button', { name: 'Concluir conversa', exact: true }).click())
   await page.reload()
   const final = await detalhe()

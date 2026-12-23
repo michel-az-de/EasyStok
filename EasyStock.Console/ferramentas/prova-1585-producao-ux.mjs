@@ -663,14 +663,14 @@ await confere('Planejamento: falha da nova data conserva as porções e permite 
   assert.equal(botoes(t.arvore, 'Calcular insumos')[0].props.disabled, false)
 })
 
-await confere('Planejamento: o cálculo tem prazo e avisa como tentar novamente', async () => {
+await confere('Planejamento: o cálculo tem prazo e avisa como tentar de novo', async () => {
   const original = AbortSignal.timeout
   let duracao
   AbortSignal.timeout = (ms) => { duracao = ms; return AbortSignal.abort() }
   globalThis.fetch = async (_, opcoes) => { assert.equal(opcoes.signal.aborted, true); throw new Error('aborted') }
   try {
     const { planejarProducao } = await import('../src/infra/api/producaoApi.js')
-    await assert.rejects(planejarProducao([]), /O cálculo demorou a responder. Tente novamente./)
+    await assert.rejects(planejarProducao([]), /O cálculo demorou a responder. Tente de novo./)
     assert.equal(duracao, 20000)
   } finally {
     AbortSignal.timeout = original

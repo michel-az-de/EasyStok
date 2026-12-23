@@ -70,7 +70,7 @@ export async function inscreverPushNoNavegador(chavePublica, identidade) {
   if (anterior && !doConsole(anterior)) throw new Error('Outro aplicativo usa esta área do navegador. Abra o Console no endereço próprio.')
   const registro = await comPrazo(navigator.serviceWorker.register(url.href, { scope: new URL('./', url).href }), PREPARO_DEMOROU)
   await comPrazo(navigator.serviceWorker.ready, PREPARO_DEMOROU)
-  if (!doConsole(registro)) throw new Error('O serviço de avisos ainda não está pronto. Tente novamente.')
+  if (!doConsole(registro)) throw new Error('O serviço de avisos ainda não está pronto. Tente de novo.')
   const chave = chaveDeBase64Url(chavePublica)
   let assinatura = await registro.pushManager.getSubscription()
   const antiga = assinatura?.options?.applicationServerKey

@@ -40,7 +40,7 @@ export function avisosDoRetrato(antes, retrato) {
     if (mudanca.passouAgora) {
       avisos.push(criar(TIPOS_DE_AVISO.PASSOU_PARA_VOCE, id, 'Precisa de você', linha.motivo || nome, EVENTOS_DE_SOM.PASSOU_PARA_VOCE, true))
     } else if (mudanca.mensagemNova) {
-      avisos.push(criar(TIPOS_DE_AVISO.MENSAGEM_NOVA, id, 'Mensagem nova', `${nome} mandou mensagem`, EVENTOS_DE_SOM.NOVO_ATENDIMENTO))
+      avisos.push(criar(TIPOS_DE_AVISO.MENSAGEM_NOVA, id, 'Mensagem nova', `${nome} enviou mensagem`, EVENTOS_DE_SOM.NOVO_ATENDIMENTO))
     }
     if (mudanca.sinalAgora) {
       avisos.push(criar(TIPOS_DE_AVISO.PAGAMENTO_CONFIRMADO, id, 'Sinal pago', `${nome} pagou o sinal`, EVENTOS_DE_SOM.PAGAMENTO_CONFIRMADO, true))

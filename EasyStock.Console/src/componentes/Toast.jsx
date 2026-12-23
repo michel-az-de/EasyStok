@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Botao } from './Botao'
 import { BotaoIcone } from './BotaoIcone'
 import { Icone } from './Icone'
+import { SAIDA_MS } from '../hooks/useSaida'
 import css from './Toast.module.css'
 
 // #1807: pilha de avisos curtos no canto da tela (toast). A região viva existe sempre, mesmo
@@ -15,7 +16,6 @@ import css from './Toast.module.css'
 // #2185 (F28): `aoPausar` e `aoRetomar` seguram o relógio dos avisos enquanto o ponteiro ou o foco estão na
 // pilha (o teclado não alcança um aviso de 6 s a tempo). Foco de clique não conta: o mouse já pausa pelo
 // ponteiro, e um clique deixaria o foco na pilha, segurando os avisos depois de o ponteiro sair.
-const SAIDA_MS = 150 // --dur-curta
 const semMovimento = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 
 const reservaDaTela = () => document.querySelector('[data-foco-reserva]')

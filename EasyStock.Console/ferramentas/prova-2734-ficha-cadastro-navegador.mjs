@@ -139,7 +139,10 @@ try {
   const motivo = 'Salve ou descarte o que foi digitado para abrir a ficha completa.'
   await janela.getByText(motivo, { exact: true }).waitFor()
   assert.equal(await atalho().isDisabled(), true)
-  assert.equal(await atalho().getAttribute('title'), motivo)
+  assert.equal(await atalho().getAttribute('title'), null, 'o motivo é texto à vista, não title (#4026)')
+  const descritoMotivo = await atalho().getAttribute('aria-describedby')
+  assert.ok(descritoMotivo && !descritoMotivo.includes(' '), 'um aria-describedby só (#4026)')
+  assert.equal(await p.locator(`[id="${descritoMotivo}"]`).innerText(), motivo, 'o describedby aponta para o motivo')
   assert.equal(await p.evaluate(() => window.location.hash), '')
   assert.equal(await p.evaluate(() => window.__fechou), 0)
   await p.close()

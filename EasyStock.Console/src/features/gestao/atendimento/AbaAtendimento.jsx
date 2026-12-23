@@ -234,7 +234,7 @@ function OperacaoDoAtendimento() {
     const { ok, resultado } = await salvar(async () => {
       atual = ++consulta.current
       const confirmado = await salvarConfiguracao(form)
-      if (!confirmado || typeof confirmado.respiroMinutos !== 'number') throw new Error('O EasyStok não confirmou a configuração. Tente novamente; sua edição continua nesta tela.')
+      if (!confirmado || typeof confirmado.respiroMinutos !== 'number') throw new Error('O EasyStok não confirmou a configuração. Tente de novo; sua edição continua nesta tela.')
       return confirmado
     })
     if (ok) {

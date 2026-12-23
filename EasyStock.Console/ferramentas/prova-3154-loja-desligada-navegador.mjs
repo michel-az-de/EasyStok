@@ -51,7 +51,7 @@ for (const largura of [1440, 390]) {
     const novo = page.getByRole('button', { name: 'Novo pedido' })
     await novo.waitFor()
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Novo pedido') && b.disabled))
-    assert.equal(await novo.getAttribute('title'), AVISO, 'title')
+    assert.equal(await novo.getAttribute('title'), null, 'o motivo não vira title (#4026)')
     const descrito = await novo.getAttribute('aria-describedby')
     assert.equal(await page.locator(`[id="${descrito}"]`).innerText(), AVISO, 'motivo visível e no aria-describedby')
     await page.screenshot({ path: `${pasta}/pedidos-${largura}.png` })

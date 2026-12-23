@@ -134,7 +134,7 @@ function CodigoGerado({ codigo, aoCopiar, aoFechar }) {
       <CampoTexto
         ref={campo} rotulo={`Código de acesso de ${codigo.nome}`} readOnly value={codigo.chave}
         autoComplete="off" spellCheck={false} onFocus={(e) => e.target.select()}
-        dica={`Vale uma vez, até ${validade}. Mande só para ${codigo.nome}. Ele não aparece de novo.`}
+        dica={`Vale uma vez, até ${validade}. Envie só para ${codigo.nome}. Ele não aparece de novo.`}
       />
       <div className={css.botoesDoConvite}>
         <Botao variante="primario" onClick={copiar}>{codigo.copiado ? 'Copiado' : 'Copiar código'}</Botao>

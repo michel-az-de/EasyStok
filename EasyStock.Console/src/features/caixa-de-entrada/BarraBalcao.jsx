@@ -175,7 +175,7 @@ function FiltroResponsavel({ valor, aoMudar }) {
   if (consulta.estado === 'erro') return (
     <Vazio
       como="output" variante="linha" titulo="Não foi possível consultar os atendentes."
-      acao={<Botao variante="texto" onClick={() => { setConsulta({ estado: 'carregando', itens: [] }); setTentativa((n) => n + 1) }}>Tentar novamente</Botao>}
+      acao={<Botao variante="texto" onClick={() => { setConsulta({ estado: 'carregando', itens: [] }); setTentativa((n) => n + 1) }}>Tentar de novo</Botao>}
     />
   )
   if (consulta.itens.length <= 1 && valor === 'todas') return null
