@@ -11,6 +11,8 @@ export function useDescontoPrimeiroPedidoApi() {
   const [enviando, setEnviando] = useState(false)
   const [indisponivel, setIndisponivel] = useState(false)
   const enviandoRef = useRef(false)
+  const [recarregando, setRecarregando] = useState(false)
+  const recarregandoRef = useRef(false)
 
   const carregar = useCallback(() => api.obterDescontoPrimeiroPedido()
     .then((c) => { setConfig(c); setErro(null) })
@@ -20,6 +22,19 @@ export function useDescontoPrimeiroPedidoApi() {
     }), [])
 
   useEffect(() => { carregar() }, [carregar])
+
+  // Tentar de novo (#3553): uma leitura por vez; o alerta some enquanto a nova tentativa corre, para o
+  // segundo 500 ser visível como uma tentativa que aconteceu.
+  const recarregar = async () => {
+    if (recarregandoRef.current) return
+    recarregandoRef.current = true
+    setRecarregando(true)
+    setErro(null)
+    try { await carregar() } finally {
+      recarregandoRef.current = false
+      setRecarregando(false)
+    }
+  }
 
   const salvar = async (corpo) => {
     if (enviandoRef.current) return false
@@ -38,5 +53,5 @@ export function useDescontoPrimeiroPedidoApi() {
     }
   }
 
-  return { config, erro, enviando, indisponivel, salvar, recarregar: carregar }
+  return { config, erro, enviando, indisponivel, salvar, recarregar, recarregando }
 }

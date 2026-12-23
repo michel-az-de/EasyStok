@@ -111,6 +111,16 @@ try {
   await page.getByText(/O desconto não carregou/u).waitFor()
   // (h) #3553: depois do 500 a seção oferece tentar de novo, sem recarregar a tela; com a API de volta o formulário habilita.
   await page.getByRole('button', { name: 'Tentar de novo' }).waitFor()
+  // (h2) nova tentativa que falha de novo: o alerta e o botão voltam; (h3) nova tentativa que volta 403: a seção some.
+  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  await page.getByText(/O desconto não carregou/u).waitFor()
+  await page.getByRole('button', { name: 'Tentar de novo' }).waitFor()
+  statusConfig = 403
+  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  await page.getByRole('region', { name: 'Desconto no primeiro pedido' }).waitFor({ state: 'detached' })
+  statusConfig = 500
+  await abrir()
+  await page.getByText(/O desconto não carregou/u).waitFor()
   statusConfig = 200
   await page.getByRole('button', { name: 'Tentar de novo' }).click()
   secao = page.getByRole('region', { name: 'Desconto no primeiro pedido' })
@@ -119,7 +129,7 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Tentar de novo' }).count(), 0)
 
   assert.deepEqual(erros.filter((e) => !/403|404|500/u.test(e)), [])
-  console.log('OK: (a) vazio sem inventar; (d) sem data barra a gravação; (e) 0,001 e 1.000 recusados; (b) corpo exato; (c) valores da API; desligar manda 0; (f) 403 e 404 sem seção; (g) 500 com alerta; (h) tentar de novo habilita o formulário. HTTP controlado, não a API real.')
+  console.log('OK: (a) vazio sem inventar; (d) sem data barra a gravação; (e) 0,001 e 1.000 recusados; (b) corpo exato; (c) valores da API; desligar manda 0; (f) 403 e 404 sem seção; (g) 500 com alerta; (h) tentar de novo habilita o formulário, falha de novo mantém alerta e botão, 403 tira a seção. HTTP controlado, não a API real.')
 } catch (erro) {
   console.error(erros); console.error((await page.locator('body').innerText()).slice(0, 1200))
   throw erro
