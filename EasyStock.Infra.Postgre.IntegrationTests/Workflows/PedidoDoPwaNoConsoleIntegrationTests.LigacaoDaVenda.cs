@@ -110,7 +110,7 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         var relatorio = ok.Value.Should().BeOfType<BackfillVendasResponse>().Subject;
         relatorio.Criados.Should().Be(1);
         relatorio.Falhas.Should().Be(1);
-        relatorio.Mensagem.Should().Contain($"{PedidoNoAparelho}:");
+        relatorio.Mensagem.Should().Contain($"{PedidoNoAparelho}:").And.Contain("sincronize de novo o pedido entregue no aparelho");
         await using var leitura = fixture.CreateDbContext();
         leitura.SetMobileTenantContext(s.EmpresaId);
         (await leitura.Set<Venda>().IgnoreQueryFilters().CountAsync()).Should().Be(1, "a Venda ficou gravada");
@@ -128,8 +128,9 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
 
         var resposta = await RodarBackfillAsync(provider, s, limit: 1);
 
-        var relatorio = (resposta as OkObjectResult)?.Value.Should().BeOfType<BackfillVendasResponse>().Subject;
-        relatorio!.HasMore.Should().BeTrue();
+        var ok = resposta.Should().BeOfType<OkObjectResult>().Subject;
+        var relatorio = ok.Value.Should().BeOfType<BackfillVendasResponse>().Subject;
+        relatorio.HasMore.Should().BeTrue();
         relatorio.Falhas.Should().Be(1);
         relatorio.Mensagem.Should().Contain("Há mais pendentes — chamar de novo.");
     }

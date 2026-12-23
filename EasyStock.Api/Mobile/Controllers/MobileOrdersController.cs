@@ -278,10 +278,12 @@ public class MobileOrdersController(
 
     private static string MensagemDoBackfill(List<string> errosDeLigacao, bool hasMore)
     {
-        var dica = hasMore ? " Há mais pendentes — chamar de novo." : "";
+        const string MaisPendentes = "Há mais pendentes — chamar de novo.";
+        // Chamar o backfill de novo não religa: a Venda já existe. Religa quando o aparelho sincroniza o pedido entregue (OrderLinker.EnsureVendaAsync).
         return errosDeLigacao.Count > 0
-            ? "Venda criada, mas o pedido não foi ligado a ela: " + string.Join("; ", errosDeLigacao) + dica
-            : hasMore ? "Há mais pendentes — chamar de novo." : "Concluído.";
+            ? "Venda criada, mas o pedido não foi ligado a ela: " + string.Join("; ", errosDeLigacao)
+              + ". Para ligar, sincronize de novo o pedido entregue no aparelho." + (hasMore ? " " + MaisPendentes : "")
+            : hasMore ? MaisPendentes : "Concluído.";
     }
 
     private Guid? ResolveUserId()
