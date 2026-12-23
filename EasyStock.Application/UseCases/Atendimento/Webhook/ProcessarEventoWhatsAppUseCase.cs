@@ -144,16 +144,6 @@ public sealed class ProcessarEventoWhatsAppUseCase(
         Mensagem mensagem = null!;
         try
         {
-            // #2915: o eco só grava para telefone com cadastro. Só leitura: sem cadastro, nada é criado nem identificado.
-            var cadastro = await identificarCliente.ConsultarAsync(empresaId, eco.Para, ct);
-            if (cadastro is null)
-            {
-                WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.EcoSemCliente, null, entrada.PhoneNumberId);
-                logger.LogInformation("Webhook WhatsApp: eco de número sem cliente cadastrado descartado, telefone {Telefone}.",
-                    TrocaDeContatoService.MascararTelefone(eco.Para));
-                return true;
-            }
-
             var existente = await conversaRepository.ObterAbertaPorContatoAsync(empresaId, CanalConversa.WhatsApp, eco.Para, ct);
             var reabrir = false;
             if (existente is not null)
@@ -192,6 +182,16 @@ public sealed class ProcessarEventoWhatsAppUseCase(
 
             if (existente is null)
             {
+                // #2915: só abrir ou reabrir conversa exige cadastro. Só leitura: sem cadastro, nada é criado nem identificado.
+                var cadastro = await identificarCliente.ConsultarAsync(empresaId, eco.Para, ct);
+                if (cadastro is null)
+                {
+                    WebhookSemEfeito.Registrar(logger, metricas, WebhookSemEfeito.EcoSemCliente, null, entrada.PhoneNumberId);
+                    logger.LogInformation("Webhook WhatsApp: eco de número sem cliente cadastrado descartado, telefone {Telefone}.",
+                        TrocaDeContatoService.MascararTelefone(eco.Para));
+                    return true;
+                }
+
                 conversa = Conversa.Abrir(empresaId, eco.Para, enviadaEm,
                     entrada.Contatos.FirstOrDefault(c => c.WaId == eco.Para)?.Nome);
                 // Com cadastro, a conversa nasce com o cliente; compartilhado ou recusado fica para conferência.

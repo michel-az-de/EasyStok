@@ -748,7 +748,7 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
     }
 
     [SkippableFact]
-    public async Task EcoDoCelular_RetornoSemEfeito_NaoGravaOLeadPendenteNoCommitSeguinte()
+    public async Task EcoDoCelular_TelefoneSemCadastroNoMeioDaEspera_EcoDescartadoFicaSoAMensagemDoWebhook()
     {
         var c = await SemearAsync(encerrada: true);
         await using (var troca = Contexto(c.Empresa))
@@ -759,13 +759,17 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         var (liberar, wamid) = await WebhookAbrindoConversaNovaAsync(c);
         await using var db = Contexto(c.Empresa);
 
-        // #2915 item 7: telefone sem cadastro é descartado antes da trava: o eco não espera o webhook e não cria lead.
+        // #2915: telefone sem cadastro e sem conversa aberta: o eco é descartado antes da trava e não grava a fala da Dona.
         (await WebhookDoEco(db, c.Empresa).ExecuteAsync(PayloadEco(wamid))).Should().BeTrue();
         await liberar();
         await db.SaveChangesAsync();
 
         await using var conferir = Contexto(c.Empresa);
-        (await conferir.Clientes.AsNoTracking().CountAsync(x => x.EmpresaId == c.Empresa)).Should().Be(1, "nenhum lead órfão");
+        var mensagens = await conferir.AtendimentoMensagens.AsNoTracking().Where(m => m.ExternoId == wamid).ToListAsync();
+        mensagens.Should().ContainSingle("o eco descartado não grava linha: fica só a do webhook concorrente")
+            .Which.Autor.Should().Be(AutorMensagem.Dona, "a linha é a fala da Dona que o webhook gravou com esse wamid");
+        mensagens[0].ConversaId.Should().NotBe(c.ConversaId, "a conversa encerrada não recebe mensagem");
+        (await EstaAbertaAsync(c, mensagens[0].ConversaId)).Should().BeTrue();
     }
 
     [SkippableFact]
@@ -1156,15 +1160,16 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
     }
 
     [SkippableFact]
-    public async Task EcoDoCelular_ConversaAbertaNoMeioDaEspera_NaoGravaOLeadPendente()
+    public async Task EcoDoCelular_ConversaAbertaNoMeioDaEspera_GravaNaConversaAbertaSobATrava()
     {
-        // #2915 item 7: com cadastro para o telefone do eco, o eco espera a trava; sem cadastro seria descartado antes dela.
+        // #2915: com cadastro para o telefone do eco, o eco espera a trava e grava na conversa aberta que surgiu nela.
         var c = await SemearAsync(encerrada: true);
         var wamid = "wpp:sessao:" + Guid.NewGuid().ToString("N");
         var outra = Contexto(c.Empresa);
         var tx = await outra.Database.BeginTransactionAsync();
         await new ConversaRepository(outra).TravarContatoAsync(c.Empresa, Contato);
-        outra.AtendimentoConversas.Add(Conversa.Abrir(c.Empresa, Contato, DateTime.UtcNow, "Maria", c.ClienteId));
+        var aberta = Conversa.Abrir(c.Empresa, Contato, DateTime.UtcNow, "Maria", c.ClienteId);
+        outra.AtendimentoConversas.Add(aberta);
         await outra.SaveChangesAsync();
         Func<Task> liberar = async () => { await tx.CommitAsync(); await tx.DisposeAsync(); await outra.DisposeAsync(); };
         await using var db = Contexto(c.Empresa);
@@ -1172,6 +1177,9 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
         await AguardarTravaELiberarAsync(WebhookDoEco(db, c.Empresa).ExecuteAsync(PayloadEco(wamid)), liberar);
 
         await using var conferir = Contexto(c.Empresa);
-        (await conferir.Clientes.AsNoTracking().CountAsync(x => x.EmpresaId == c.Empresa)).Should().Be(1, "nenhum lead órfão");
+        var eco = await conferir.AtendimentoMensagens.AsNoTracking().SingleAsync(m => m.ExternoId == wamid);
+        eco.ConversaId.Should().Be(aberta.Id, "o eco entra na conversa aberta, não na encerrada");
+        eco.Autor.Should().Be(AutorMensagem.Dona);
+        eco.Direcao.Should().Be(DirecaoMensagem.Saida);
     }
 }
