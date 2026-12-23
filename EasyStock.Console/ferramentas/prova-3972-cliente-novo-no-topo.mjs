@@ -24,8 +24,9 @@ registerHooks({
   },
 })
 
-const { conversasDoBalcao, ordenarBalcao, proximaDaFila } = await import('../src/dominio/conversa.js')
+const { conversasDoBalcao, contarPorCanal, ordenarBalcao, proximaDaFila } = await import('../src/dominio/conversa.js')
 const { contarPrecisaDeVoce } = await import('../src/dominio/atencao.js')
+const { filasDoAgora } = await import('../src/dominio/agora.js')
 const { clienteNovoEsperando, semPedido, origemDoContato, caminhoDaPessoa, caminhoParaMostrar, horaDoPrimeiroContato, veioDeAnuncio } = await import('../src/dominio/clienteNovo.js')
 const { marcaDoPedido, pilulasDaLinha } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
 const { contextoDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
@@ -87,11 +88,24 @@ confere('aba "Precisa de você": o novo entra desde o primeiro minuto, no topo; 
   assert.deepEqual(ids(ordenarBalcao(daAba, AGORA, { ordenacao: 'recentes', aba: 'precisa' })), ['alergica', 'nova-recente', 'atrasada'], 'em qualquer ordem, o novo vem logo abaixo da restrição')
   assert.equal(contarPrecisaDeVoce(lista, AGORA), daAba.length, 'o contador bate com a lista')
   assert.equal(proximaDaFila(lista, 'alergica', filtros, AGORA), 'nova-recente', 'Ctrl+Enter escolhe o novo')
+  assert.equal(contarPorCanal(lista, [{ nome: 'WhatsApp' }], AGORA)[0].precisam, daAba.length, 'o contador por canal bate com a lista')
   assert.equal(conversasDoBalcao([clienteRecente], filtros, AGORA).length, 0)
   assert.equal(conversasDoBalcao([{ ...novaRecente, estado: 'Encerrado' }], filtros, AGORA).length, 0)
+  assert.equal(conversasDoBalcao([novaRespondida], filtros, AGORA).length, 0, 'já respondida não entra')
+  assert.equal(conversasDoBalcao([{ ...novaRecente, bloqueio: { motivo: 'x' } }], filtros, AGORA).length, 0, 'bloqueada esperando não entra')
 })
 
-confere('as outras ordens e a aba "Precisa de você" seguem como eram', () => {
+confere('painel Agora: o novo de 1 min entra em "Responder" com o rótulo do selo; cliente com pedido de 1 min fica fora; a contagem bate com o selo do menu', () => {
+  const clienteRecente = conversa('cliente-recente', 1, 'oi', { relacionamento: 'cliente' })
+  const lista = [clienteRecente, novaRecente, atrasada]
+  const { responder } = filasDoAgora(lista, AGORA)
+  assert.deepEqual(responder.map((i) => i.id), ['nova-recente', 'atrasada'])
+  assert.equal(responder[0].rotulo, 'Novo · sem pedido')
+  assert.equal(responder.length, contarPrecisaDeVoce(lista, AGORA), 'o Agora conta o mesmo que o selo do menu')
+  assert.ok(!filasDoAgora([clienteRecente], AGORA).responder.length, 'cliente com pedido de 1 min fica fora')
+})
+
+confere('as outras ordens seguem como eram (aqui só "Todas"; a aba tem o caso acima)', () => {
   const lista = [cliente, atrasada, novaSemCadastro]
   assert.deepEqual(ids(ordenarBalcao(lista, AGORA, { ordenacao: 'recentes', aba: 'todas' })), ['cliente', 'nova-sem-cadastro', 'atrasada'])
 })

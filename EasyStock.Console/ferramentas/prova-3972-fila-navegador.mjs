@@ -119,7 +119,7 @@ try {
     await page.waitForTimeout(300)
     const daAba = await page.locator('button[data-conversa-id]').evaluateAll((els) => els.map((el) => el.dataset.conversaId))
     assert.deepEqual(daAba, ['c-ana-s', 'c-ana-w', 'c-bia'], `aba Precisa de você: ${daAba}`)
-    assert.match(await page.getByRole('button', { name: /^Precisa de você/ }).innerText(), /3/, 'o contador da aba bate com a lista')
+    assert.match(await page.getByRole('button', { name: /^Precisa de você/ }).innerText(), /\b3\b/, 'o contador da aba bate com a lista')
   })
 
   await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra o 1º contato', async () => {
