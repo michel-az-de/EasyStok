@@ -10,13 +10,13 @@ namespace EasyStock.Api.IntegrationTests;
 
 /// <summary>
 /// #4027: a rotina das 4h pedia ao contêiner um use case que ninguém registrou e falhava a cada tick, só em produção.
-/// Lê de EasyStock.Api/BackgroundServices cada <c>GetRequiredService&lt;T&gt;</c> e confere, no contêiner da API de verdade,
+/// Lê de EasyStock.Api/BackgroundServices cada <c>GetRequiredService&lt;T&gt;</c> e cada helper <c>XxxAsync&lt;...UseCase&gt;</c> (o Lalamove resolve assim) e confere, no contêiner da API de verdade,
 /// que o <c>T</c> resolve: o próximo use case esquecido cai no CI.
 /// </summary>
 [Collection("SubidaEmProduction")]
 public sealed class BackgroundServicesResolveDependenciasTests : IAsyncLifetime
 {
-    private static readonly Regex Pedido = new(@"GetRequiredService<([A-Za-z0-9_.]+)>", RegexOptions.Compiled);
+    private static readonly Regex Pedido = new(@"GetRequiredService<([A-Za-z0-9_.]+)>|\w+Async<([A-Za-z0-9_.]*UseCase)>", RegexOptions.Compiled);
     private BancoDeTeste? _pg;
     private bool _isAvailable;
     private readonly VariaveisDeProcesso _variaveis = new();
@@ -66,7 +66,7 @@ public sealed class BackgroundServicesResolveDependenciasTests : IAsyncLifetime
             .Select(System.Reflection.Assembly.Load).Append(typeof(Program).Assembly).Append(typeof(IServiceScopeFactory).Assembly)
             .SelectMany(a => a.GetTypes()).ToList();
         return Directory.EnumerateFiles(Path.Combine(pasta!.FullName, "EasyStock.Api", "BackgroundServices"), "*.cs")
-            .SelectMany(f => Pedido.Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
+            .SelectMany(f => Pedido.Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value))
             .Distinct()
             .Where(nome => nome != "T")
             .Select(nome => tipos.FirstOrDefault(t => t.FullName == nome || t.Name == nome)
