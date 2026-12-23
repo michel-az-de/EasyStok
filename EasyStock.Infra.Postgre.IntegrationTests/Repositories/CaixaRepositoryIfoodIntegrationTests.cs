@@ -494,4 +494,115 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
             .Should().BeEquivalentTo(new Dictionary<Guid, decimal> { [doPedido.Id] = 54m, [avulsa.Id] = 35m, [duplicada.Id] = 61m });
         (await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(150m);
     }
+
+    // C2-8 (#3996): o teto do estorno de saída é o do instante do estorno (PagoEm <= EstornadaEm), não o de hoje.
+    // O dia de cada cenário é Agora + n dias, com janela de uma hora para cada lado.
+    private static DateTime Dia(int n, int minutos = 0) => Agora.AddDays(n).AddMinutes(minutos);
+
+    private async Task<(decimal Lista, decimal Total)> MedirDiaAsync(CaixaRepository repo, Guid empresaId, int dia)
+    {
+        var lista = (await repo.GetVendasEstornadasNoIntervaloAsync(empresaId, Ini.AddDays(dia), Fim.AddDays(dia))).Sum(e => e.Valor);
+        var total = await repo.GetTotalVendasNoIntervaloAsync(empresaId, Ini.AddDays(dia), Fim.AddDays(dia));
+        return (lista, total);
+    }
+
+    private static (Venda Venda, Pedido Pedido) VendaEntregue(EasyStockDbContext db, Guid empresaId, decimal valor)
+    {
+        var venda = NovaVenda(empresaId, valor, forma: "dinheiro");
+        db.Vendas.Add(venda);
+        var pedido = NovoPedido(empresaId, StatusPedidoMapper.Entregue, venda);
+        db.Pedidos.Add(pedido);
+        return (venda, pedido);
+    }
+
+    [SkippableFact]
+    public async Task Ifood_pago_depois_do_estorno_em_outro_dia_nao_muda_o_dia_do_estorno_e_lista_e_total_batem()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var (produto, item) = AdicionarEstoque(db, empresaId);
+        var (venda, pedido) = VendaEntregue(db, empresaId, 100m);
+        db.MovimentacoesEstoque.Add(SaidaEstornada(empresaId, venda.Id, produto, item, 100m, Dia(1)));
+        await db.SaveChangesAsync();
+
+        var dia1Antes = await MedirDiaAsync(repo, empresaId, 1);
+        db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 40m, "ifood", Dia(2)));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var dia1 = await MedirDiaAsync(repo, empresaId, 1);
+        var dia2 = await MedirDiaAsync(repo, empresaId, 2);
+        dia1Antes.Lista.Should().Be(100m);
+        dia1.Should().Be(dia1Antes, "o iFood chegou no dia 2: o estorno do dia 1 não pode mudar");
+        dia1.Total.Should().Be(-dia1.Lista, "lista e total vêm da mesma base");
+        dia2.Should().Be((0m, 0m), "nada foi estornado nem vendido no dia 2, e o iFood não passa pela gaveta");
+        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini.AddDays(2), Fim.AddDays(2))).Should().Be(40m);
+    }
+
+    [SkippableFact]
+    public async Task Estorno_capado_no_dia_1_pesa_o_valor_capado_no_dia_2()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var (produto, item) = AdicionarEstoque(db, empresaId);
+        var (venda, pedido) = VendaEntregue(db, empresaId, 100m);
+        db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 20m, "ifood", Dia(0, -30)));
+        db.MovimentacoesEstoque.AddRange(SaidaEstornada(empresaId, venda.Id, produto, item, 100m, Dia(1)),
+            SaidaEstornada(empresaId, venda.Id, produto, item, 50m, Dia(2)));
+        await db.SaveChangesAsync();
+
+        (await MedirDiaAsync(repo, empresaId, 1)).Lista.Should().Be(80m, "o iFood já estava lá: teto 100 - 20");
+        (await MedirDiaAsync(repo, empresaId, 2)).Lista.Should().Be(0m, "o dia 1 já abateu os 80 que a gaveta recebeu, não os 100 brutos");
+    }
+
+    [SkippableFact]
+    public async Task Dois_estornos_no_mesmo_dia_com_ifood_pago_entre_eles_so_capam_o_depois()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var (produto, item) = AdicionarEstoque(db, empresaId);
+        var (venda, pedido) = VendaEntregue(db, empresaId, 100m);
+        db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 70m, "ifood", Dia(1, 15)));
+        db.MovimentacoesEstoque.AddRange(SaidaEstornada(empresaId, venda.Id, produto, item, 60m, Dia(1, 5)),
+            SaidaEstornada(empresaId, venda.Id, produto, item, 60m, Dia(1, 30)));
+        await db.SaveChangesAsync();
+
+        var dia1 = await MedirDiaAsync(repo, empresaId, 1);
+        dia1.Lista.Should().Be(60m, "o primeiro saiu sem iFood (60); o segundo passa do teto 30 e não abate");
+        dia1.Total.Should().Be(-60m);
+    }
+
+    [SkippableFact]
+    public async Task Pagamento_ifood_no_mesmo_instante_do_estorno_ja_conta_no_teto()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var (produto, item) = AdicionarEstoque(db, empresaId);
+        var (venda, pedido) = VendaEntregue(db, empresaId, 100m);
+        db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 40m, "ifood", Agora));
+        db.MovimentacoesEstoque.Add(SaidaEstornada(empresaId, venda.Id, produto, item, 100m, Agora));
+        await db.SaveChangesAsync();
+
+        (await MedirDiaAsync(repo, empresaId, 0)).Lista.Should().Be(60m, "PagoEm == EstornadaEm: PagoEm <= EstornadaEm vale");
+    }
+
+    [SkippableFact]
+    public async Task Venda_cancelada_depois_de_estorno_parcial_e_ifood_tardio_abate_so_o_resto_da_gaveta()
+    {
+        var (db, repo, empresaId) = await NovoCenarioAsync();
+        await using var _ = db;
+        var (produto, item) = AdicionarEstoque(db, empresaId);
+        var (venda, pedido) = VendaEntregue(db, empresaId, 100m);
+        db.Set<PedidoPagamento>().Add(Pagamento(pedido.Id, 30m, "ifood", Dia(2)));
+        db.MovimentacoesEstoque.Add(SaidaEstornada(empresaId, venda.Id, produto, item, 40m, Dia(1)));
+        await db.SaveChangesAsync();
+        venda.Cancelar(Dia(2, 30));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        (await MedirDiaAsync(repo, empresaId, 1)).Lista.Should().Be(40m, "o iFood só chegou no dia 2");
+        var dia2 = await MedirDiaAsync(repo, empresaId, 2);
+        dia2.Lista.Should().Be(30m, "teto 100 - 30 de iFood, menos os 40 que o dia 1 já abateu");
+        dia2.Total.Should().Be(-30m);
+    }
 }
