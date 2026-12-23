@@ -10,7 +10,7 @@
 import { PAUSA_POR_OUTRO } from './atencao'
 import { mensagensSemRespostaReal } from './mensagem'
 import { rotuloDaTag } from './tag'
-import { SELO_CLIENTE_NOVO } from './clienteNovo'
+import { seloDoNovo } from './clienteNovo'
 
 const ESTADOS = {
   bloqueado: { chave: 'bloqueado', texto: 'Bloqueado', tom: 'perigo', icone: 'lock' },
@@ -57,9 +57,10 @@ export function contextoDaLinha({
 } = {}) {
   const itens = []
   // #3972: o selo "Novo · sem pedido" abre a linha de chips; no cartão estreito não cabe ao lado do nome e do tempo de espera.
-  if (clienteNovo) itens.push({ chave: 'clienteNovo', ...SELO_CLIENTE_NOVO })
+  // #3972: no cartão do novo, estado e origem são uma pílula só ("Novo · Instagram"); `clienteNovo` é o estado do novo ou `true` (não visto).
+  if (clienteNovo) itens.push({ chave: 'clienteNovo', ...seloDoNovo(clienteNovo === true ? undefined : clienteNovo, origemContato) })
   if (origem) itens.push({ chave: 'origem', texto: origem, icone: null, tom: 'aviso' })
-  if (origemContato) itens.push({ chave: 'origemContato', texto: origemContato.texto, icone: origemContato.icone, tom: 'neutro' })
+  if (origemContato && !clienteNovo) itens.push({ chave: 'origemContato', texto: origemContato.texto, icone: origemContato.icone, tom: 'neutro' })
   if (pedido) itens.push({ chave: 'pedido', ...pedido })
   if (janelaFechada) itens.push({ chave: 'janela', texto: 'Só modelo', icone: 'lock', tom: 'neutro' })
   else if (entregaAte) itens.push({ chave: 'entrega', texto: `entrega até ${entregaAte}`, icone: 'moto', tom: 'neutro' })

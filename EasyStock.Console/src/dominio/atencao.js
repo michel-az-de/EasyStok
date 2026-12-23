@@ -460,6 +460,18 @@ export const clienteNovoEsperando = (conversa, agora, pausado = true, aberta = t
   semPedido(conversa) && !foraDeAlcance(conversa)
   && (ultimaSemResposta(conversa) != null || precisaDeVoce(conversa, agora, pausado, aberta, janelas, expediente))
 
+// #3972: dois estados do cliente novo que espera. Não visto: ninguém abriu a conversa desde a última fala dele (`naoLidas` > 0, que a
+// API guarda para a equipe toda e `marcarLida` zera ao abrir); o cartão pisca. Visto: alguém abriu e ele ainda espera; o cartão
+// fica verde e parado. Respondido, `clienteNovoEsperando` vira falso e o destaque sai (null). Fala nova faz `naoLidas` subir e volta a piscar.
+export const ESTADO_DO_NOVO = Object.freeze({ NAO_VISTO: 'nao-visto', VISTO: 'visto' })
+
+export function estadoDoClienteNovo(conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) {
+  if (!clienteNovoEsperando(conversa, agora, pausado, aberta, janelas, expediente)) return null
+  // Sem o número (demonstração, conversa ainda não lida pela API) ninguém marcou como vista: segue não vista.
+  const visto = Number.isFinite(conversa.naoLidas) && conversa.naoLidas === 0
+  return visto ? ESTADO_DO_NOVO.VISTO : ESTADO_DO_NOVO.NAO_VISTO
+}
+
 // Quem entra na aba "Precisa de você" e nos contadores dela: quem precisa da atendente pela regra comum, mais o cliente novo esperando.
 // É o predicado único da lista, dos contadores e da próxima da fila (Ctrl+Enter).
 export const naFilaPrecisaDeVoce = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>

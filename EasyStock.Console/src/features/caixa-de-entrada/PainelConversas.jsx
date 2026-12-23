@@ -3,7 +3,8 @@ import { Botao } from '../../componentes/Botao'
 import { EsqueletoDeLista } from '../../componentes/Esqueleto'
 import { Icone } from '../../componentes/Icone'
 import { Vazio } from '../../componentes/Vazio'
-import { useAcoes, useAtendimento } from '../../aplicacao/contextos'
+import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
+import { clienteNovoEsperando, grupoDosNovos } from '../../dominio/clienteNovo'
 import { cargaDaLista } from '../../dominio/cargaDaLista'
 import { useChamadaEstavel } from '../../hooks/useChamadaEstavel'
 import { useAoAbrirConversa } from '../../aplicacao/aberturaDeConversa'
@@ -64,6 +65,7 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
     assumidas, aberta, horarioDaLoja, pagamentosNaoVistos, fonteApi, sincronizacao, sessao,
   } = useAtendimento()
   const { mudarFiltro, selecionar } = useAcoes()
+  const { janelas } = useCatalogo()
   const [gruposAbertos, setGruposAbertos] = useState({ encerradas: false, bloqueados: false })
   // Com busca, os dois grupos abrem sozinhos: achar a cliente encerrada ou
   // bloqueada e ela ficar escondida atrás de um recolhido parecia "não achou".
@@ -189,6 +191,11 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
     const posicao = ancora.acima == null ? 0 : abaixoDe >= 0 ? abaixoDe + 1 : Math.min(ancora.indice, resto.length)
     return [...resto.slice(0, posicao), aberta, ...resto.slice(posicao)]
   }, [listaBase, ancora, ancoraValeu, selecionadaId, conversas])
+  // #3972: título do grupo dos clientes novos esperando (texto simples, sem recolher), quando houver.
+  const grupoNovos = useMemo(
+    () => grupoDosNovos(lista, (c) => clienteNovoEsperando(c, agora, assumidas?.[c.id] ?? false, aberta, janelas, horarioDaLoja)),
+    [lista, agora, assumidas, aberta, janelas, horarioDaLoja],
+  )
   const foraDaLista = ancoraValeu && ancora.indice >= 0 && indiceNaBase < 0 ? selecionadaId : null
 
   // #3363 (S1): a lista é uma parada de Tab só (foco itinerante). A parada é o cartão aberto; sem aberto, o último que teve
@@ -285,6 +292,7 @@ export function PainelConversas({ aoAbrir, buscaDeClientes: BuscaDeClientes = nu
         >
         {lista.map((conversa) => (
           <div role="listitem" key={conversa.id} className={css.listaSemCaixa}>
+          {grupoNovos?.primeiroId === conversa.id && <p className={css.tituloDoGrupo}>Novos sem pedido · {grupoNovos.total}</p>}
           <CartaoConversa
             key={conversa.id}
             conversa={conversa}

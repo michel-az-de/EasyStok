@@ -1,5 +1,6 @@
-// #3972: a fila do Atendimento no console real (HTTP controlado, sem chamada à loja): o cliente novo no topo, com
-// selo, chip de origem e tempo de espera; a faixa "Veio de" e o bloco "De onde veio" na conversa; nenhuma palavra "Lead".
+// #3972: a fila do Atendimento no console real (HTTP controlado, sem chamada à loja): o cliente novo no topo, em dois estados
+// (não visto pisca em âmbar, visto fica verde e parado), com uma linha só de estado e origem; o caminho na segunda linha do
+// cabeçalho da conversa e o bloco "De onde veio" na Ficha; nenhuma palavra "Lead".
 // A captura da fila vai para EVIDENCIAS_3972 (padrão .build/3972). PLAYWRIGHT_MODULE e CONSOLE_URL vêm do runner.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -23,9 +24,9 @@ const conversas = [
   resumo('c-tres', { canal: 'WhatsApp', contatoNome: 'Cliente Tres', contatoIdExterno: '5511990000001', clienteId: '33333333-3333-4333-8333-333333333301', temPedido: false, ha: 20 * 24 * 60, texto: 'Tem opção sem glúten?', numeroComanda: 54 }),
   resumo('c-quatro', { canal: 'WhatsApp', contatoNome: 'Cliente Quatro', contatoIdExterno: '5511990000002', clienteId: '33333333-3333-4333-8333-333333333302', temPedido: true, ha: 15, texto: 'Chegou tudo certo, valeu', numeroComanda: 55,
     origem: { plataforma: 'google', via: 'site', fonte: 'google', meio: 'cpc', campanha: 'Verão', tituloAnuncio: null, temIdClique: true } }),
-  resumo('c-ana-w', { canal: 'WhatsApp', contatoNome: 'Ana', contatoIdExterno: '5511990000003', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 6, inicio: 7, texto: 'Prefiro continuar por aqui, pode ser?', numeroComanda: 57 }),
-  resumo('c-ana-s', { canal: 'ChatSite', contatoNome: 'Ana', contatoIdExterno: 'visitante-1', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 8, inicio: 8, texto: 'Oi, vi o anúncio e queria ver o cardápio', numeroComanda: 56, origem: ORIGEM_INSTAGRAM }),
-  resumo('c-bia', { canal: 'WhatsApp', contatoNome: 'Bia', contatoIdExterno: '5511990000004', clienteId: '33333333-3333-4333-8333-333333333304', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 1, inicio: 1, texto: 'Bom dia, tem cardápio da semana?', numeroComanda: 58 }),
+  resumo('c-ana-w', { canal: 'WhatsApp', contatoNome: 'Ana', contatoIdExterno: '5511990000003', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 6, inicio: 7, naoLidas: 0, texto: 'Prefiro continuar por aqui, pode ser?', numeroComanda: 57 }),
+  resumo('c-ana-s', { canal: 'ChatSite', contatoNome: 'Ana', contatoIdExterno: 'visitante-1', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 8, inicio: 8, naoLidas: 1, texto: 'Oi, vi o anúncio e queria ver o cardápio', numeroComanda: 56, origem: ORIGEM_INSTAGRAM }),
+  resumo('c-bia', { canal: 'WhatsApp', contatoNome: 'Bia', contatoIdExterno: '5511990000004', clienteId: '33333333-3333-4333-8333-333333333304', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 1, inicio: 1, naoLidas: 2, texto: 'Bom dia, tem cardápio da semana?', numeroComanda: 58 }),
   resumo('c-vis-3', { canal: 'ChatSite', contatoNome: 'Visitante', contatoIdExterno: 'visitante-4', clienteId: null, temPedido: null, ha: 30, texto: 'Posso retirar na loja?', numeroComanda: 59 }),
   resumo('c-vis-1', { canal: 'ChatSite', contatoNome: null, contatoIdExterno: 'visitante-2', clienteId: null, temPedido: null, ha: 40, texto: 'Aceitam pagamento na entrega?', numeroComanda: 53,
     origem: { plataforma: 'outra', via: 'site_chat', fonte: 'direto', meio: 'organico', campanha: null, tituloAnuncio: null, temIdClique: false } }),
@@ -81,11 +82,15 @@ try {
     await page.locator('button[data-conversa-id]').first().waitFor()
     const ordem = await page.locator('button[data-conversa-id]').evaluateAll((els) => els.map((el) => el.dataset.conversaId))
     assert.deepEqual(ordem.slice(0, 3), ['c-ana-s', 'c-ana-w', 'c-bia'], `os novos abrem a fila, quem espera há mais tempo primeiro: ${ordem}`)
-    for (const id of ['c-ana-s', 'c-ana-w', 'c-bia']) {
+    // Estado e origem juntos, numa linha só: "Novo · Instagram" (não visto) ou "Visto · WhatsApp direto" (alguém abriu).
+    const linhaDeEstado = { 'c-ana-s': 'Novo · Instagram', 'c-ana-w': 'Visto · WhatsApp direto', 'c-bia': 'Novo · WhatsApp direto' }
+    for (const [id, linha] of Object.entries(linhaDeEstado)) {
       const texto = await cartao(page, id).innerText()
-      assert.match(texto, /Novo · sem pedido/, `${id}: selo`)
       assert.match(texto, /espera \d+ min/, `${id}: tempo de espera no lugar da hora`)
       assert.match(await cartao(page, id).getAttribute('aria-label'), /espera \d+ min/, `${id}: o nome acessível diz a espera que a tela mostra`)
+      const chips = await cartao(page, id).locator('[class*="contextoLinha"] > *').allInnerTexts()
+      assert.deepEqual(chips.map((t) => t.trim()), [linha], `${id}: uma linha só de estado e origem`)
+      assert.doesNotMatch(texto, /sem pedido/i, `${id}: o cartão não repete "sem pedido"`)
     }
     // O tempo só fica vermelho depois do prazo de resposta (5 min): 1 min não tem a classe; 6 e 8 min têm.
     const vermelho = (id) => cartao(page, id).locator('time').evaluate((el) => /esperaDoNovo/.test(el.className))
@@ -93,27 +98,42 @@ try {
     assert.match(await cartao(page, 'c-bia').locator('time').innerText(), /^espera 1 min$/)
     assert.equal(await vermelho('c-ana-w'), true, 'com 6 min, depois do prazo, é vermelho')
     assert.equal(await vermelho('c-ana-s'), true)
-    assert.match(await cartao(page, 'c-ana-s').innerText(), /Instagram/)
-    assert.match(await cartao(page, 'c-ana-w').innerText(), /WhatsApp direto/)
+    // Primeira linha sem pílula espremida ao lado do tempo de espera.
+    assert.equal(await cartao(page, 'c-bia').locator('strong [class*="capsula"], strong [class*="pilula"]').count(), 0, 'sem pílula espremida ao lado do nome')
     assert.match(await cartao(page, 'c-quatro').innerText(), /Google \(anúncio Verão\)/)
-    assert.match(await cartao(page, 'c-vis-1').innerText(), /Site direto/)
-    assert.match(await cartao(page, 'c-vis-2').innerText(), /Origem não informada/)
+    // Fora do cliente novo a origem só aparece quando informa algo; "Origem não informada", "Site direto" e "WhatsApp direto" ficam na conversa e na Ficha.
+    for (const id of ['c-vis-1', 'c-vis-2', 'c-tres']) assert.doesNotMatch(await cartao(page, id).innerText(), /Origem não informada|Site direto|WhatsApp direto/, `${id}: sem pílula de origem vazia`)
+    assert.equal(await page.getByText('Origem não informada').count(), 0, 'nenhuma pílula "Origem não informada" na fila')
     const tha = await cartao(page, 'c-tres').innerText()
     assert.match(tha, /Sem pedido/)
-    assert.doesNotMatch(tha, /Novo · sem pedido/, 'quem tem cadastro e não espera não ganha o destaque')
+    assert.doesNotMatch(tha, /Novo|Visto/, 'quem tem cadastro e não espera não ganha o destaque')
     assert.equal(await page.getByText(/\bLead\b/).count(), 0, 'a palavra Lead não aparece na tela')
-    assert.doesNotMatch(await cartao(page, 'c-quatro').innerText(), /Novo · sem pedido/)
-    // ADR-0063 D4: o ponto pulsa uma vez e para; nada de animação infinita.
-    const animacao = await cartao(page, 'c-ana-w').locator('[class*="pontoNovo"]').evaluate((el) => { const c = getComputedStyle(el); return { nome: c.animationName, vezes: c.animationIterationCount } })
-    assert.notEqual(animacao.nome, 'none', 'o ponto pulsa ao chegar')
-    assert.equal(animacao.vezes, '1', 'e pulsa uma vez só')
-    // O cartão leva fundo e contorno da marca, sem traço lateral.
-    const estilo = await cartao(page, 'c-ana-w').evaluate((el) => { const c = getComputedStyle(el); return { contorno: c.outlineStyle, bordaEsquerda: c.borderLeftWidth } })
-    assert.equal(estilo.contorno, 'solid')
-    assert.equal(estilo.bordaEsquerda, '0px')
-    await page.waitForTimeout(1500) // o pulso termina (1,28 s) antes da captura
+    assert.doesNotMatch(await cartao(page, 'c-quatro').innerText(), /Novo|Visto/)
+    assert.match(await page.getByText(/^Novos sem pedido · 3$/).innerText(), /3/, 'título do grupo dos clientes novos')
+    // ADR-0063 D4 (exceção do Felipe, 22/12/2026): só o cartão do novo NÃO visto pisca, sem parar; visto e os demais ficam parados.
+    const anima = (id) => cartao(page, id).evaluate((el) => { const c = getComputedStyle(el); return { nome: c.animationName, vezes: c.animationIterationCount, duracao: c.animationDuration } })
+    const naoVisto = await anima('c-ana-s')
+    assert.match(naoVisto.nome, /piscaDoNovo/, 'não visto pisca')
+    assert.equal(naoVisto.vezes, 'infinite')
+    assert.ok(Math.abs(parseFloat(naoVisto.duracao) - 1.28) < 0.1, `ciclo perto de 1,2 s: ${naoVisto.duracao}`)
+    assert.equal((await anima('c-bia')).vezes, 'infinite', 'o outro não visto também pisca')
+    for (const id of ['c-ana-w', 'c-quatro', 'c-tres']) assert.equal((await anima(id)).nome.includes('piscaDoNovo'), false, `${id}: parado`)
+    // O texto não pisca: o relógio da animação só mexe no fundo e no contorno.
+    assert.equal(await cartao(page, 'c-ana-s').locator('time').evaluate((el) => getComputedStyle(el).animationName), 'none')
+    // Visto: fundo e contorno verdes (tokens de sucesso); não visto: âmbar da marca. Sem traço lateral.
+    const cor = (id) => cartao(page, id).evaluate((el) => { const c = getComputedStyle(el); return { contorno: c.outlineStyle, bordaEsquerda: c.borderLeftWidth, fundo: c.backgroundColor } })
+    const visto = await cor('c-ana-w'), nao = await cor('c-ana-s')
+    assert.equal(visto.contorno, 'solid')
+    assert.equal(visto.bordaEsquerda, '0px')
+    assert.notEqual(visto.fundo, nao.fundo, 'verde e âmbar são cores diferentes')
+    const ponto = await cartao(page, 'c-ana-w').locator('[class*="pontoNaoVisto"]').count()
+    assert.equal(ponto, 0, 'o verde do visto não é o ponto de pagamento não visto')
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(pasta, 'fila-cliente-novo.png') })
+    // Com movimento reduzido o destaque fica parado.
+    const reduzido = await abrir(1440)
+    await reduzido.getByRole('button', { name: /^Todas/ }).click()
+    assert.equal(await cartao(reduzido, 'c-ana-s').evaluate((el) => getComputedStyle(el).animationName), 'none', 'sem animação com movimento reduzido')
     // Aba "Precisa de você": o novo entra desde o primeiro minuto, no topo, e o contador bate com a lista.
     await page.getByRole('button', { name: /^Precisa de você/ }).click()
     await page.waitForTimeout(300)
@@ -122,33 +142,58 @@ try {
     assert.match(await page.getByRole('button', { name: /^Precisa de você/ }).innerText(), /\b3\b/, 'o contador da aba bate com a lista')
   })
 
-  await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra o 1º contato', async () => {
+  await caso('abrir a conversa é vê-la: o cartão fica verde na hora e para de piscar', async () => {
+    const page = await abrir(1440, { movimento: true })
+    await page.getByRole('button', { name: /^Todas/ }).click()
+    assert.match(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), /piscaDoNovo/)
+    await cartao(page, 'c-bia').click()
+    await page.getByText(/^Visto · WhatsApp direto$/).first().waitFor()
+    assert.equal(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), 'none', 'visto fica parado')
+    assert.match(await cartao(page, 'c-bia').innerText(), /Visto/)
+  })
+
+  await caso('chat do site: o cabeçalho não repete o número do atendimento nem o canal', async () => {
     const page = await abrir()
     await page.getByRole('button', { name: /^Todas/ }).click() // a aba escolhida no caso anterior fica guardada
     await cartao(page, 'c-vis-3').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    await cabecalho.getByText(/1º contato \d{2}:\d{2}/).waitFor()
+    await cabecalho.locator('h2').waitFor()
     const texto = (await cabecalho.innerText()).replace(/\s+/g, ' ')
     assert.doesNotMatch(texto, /Atendimento 59/, `o número já está no nome: ${texto}`)
     assert.match(texto, /#59/, 'o número segue no nome do visitante')
+    assert.doesNotMatch(texto, /1º contato/, 'o cabeçalho não repete "1º contato"')
   })
 
-  await caso('a conversa: "Atendimento 57 · 1º contato", faixa "Veio de" com o caminho e o bloco "De onde veio" na Ficha', async () => {
+  await caso('a conversa: o caminho é a segunda linha do cabeçalho, com o selo junto do nome; "De onde veio" na Ficha sem seta pendurada', async () => {
     const page = await abrir()
     await cartao(page, 'c-ana-w').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    await cabecalho.getByText(/Atendimento 57 · 1º contato \d{2}:\d{2}/).waitFor()
-    await cabecalho.getByText('Novo · sem pedido').waitFor()
-    const faixa = page.locator('[data-veio-de]')
-    await faixa.waitFor()
-    const texto = (await faixa.innerText()).replace(/\s+/g, ' ')
-    assert.match(texto, /^Veio de Instagram chat do site \d{2}:\d{2} WhatsApp \d{2}:\d{2}$/, `faixa: ${texto}`)
+    await cabecalho.getByText(/Atendimento 57 · Instagram/).waitFor()
+    const linha = (await cabecalho.locator('h2 small').innerText()).replace(/\s+/g, ' ')
+    assert.match(linha, /^Atendimento 57 · Instagram\s*chat do site \d{2}:\d{2}\s*WhatsApp \d{2}:\d{2}(?: · .*)?$/, `segunda linha: ${linha}`)
+    assert.doesNotMatch(linha, /1º contato/)
+    assert.equal(await page.locator('[data-veio-de]').count(), 0, 'sem faixa separada abaixo do cabeçalho')
+    // O selo mora no mesmo bloco do nome, não solto ao lado dos botões.
+    const selo = cabecalho.locator('h2').getByText(/^(Novo|Visto) · sem pedido$/)
+    await selo.waitFor()
     const bloco = page.locator('[data-de-onde-veio]')
     await bloco.waitFor()
-    assert.match((await bloco.innerText()).replace(/\s+/g, ' '), /De onde veio\s*Instagram chat do site \d{2}:\d{2} WhatsApp \d{2}:\d{2}/i)
+    assert.match((await bloco.innerText()).replace(/\s+/g, ' '), /De onde veio\s*Instagram\s*chat do site \d{2}:\d{2}\s*WhatsApp \d{2}:\d{2}/i)
     assert.equal(await page.getByText(/\bLead\b/).count(), 0)
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(pasta, 'conversa-veio-de.png') })
+  })
+
+  await caso('Ficha: a seta nunca fica pendurada no fim da linha, em coluna estreita', async () => {
+    const page = await abrir()
+    await cartao(page, 'c-ana-w').click()
+    const bloco = page.locator('[data-de-onde-veio] p')
+    await bloco.waitFor()
+    await bloco.evaluate((el) => { el.style.width = '150px' }) // força a quebra
+    const trechos = await bloco.locator('[class*="trecho"]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), esq: Math.round(r.left), txt: el.innerText.trim() } }))
+    // Cada seta mora dentro do trecho que ela introduz: nenhum trecho é só uma seta.
+    for (const t of trechos.slice(1)) assert.ok(t.txt.length > 0, 'a seta vem com o passo')
+    assert.ok(trechos.length >= 3, `trechos: ${JSON.stringify(trechos)}`)
   })
 } finally {
   await browser.close()

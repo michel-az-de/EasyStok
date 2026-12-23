@@ -1,2 +1,3 @@
 .seta { color: var(--tinta-3); flex: none; }
 .passo { white-space: nowrap; }
+.trecho { display: inline-flex; align-items: center; gap: var(--e-1); white-space: nowrap; }

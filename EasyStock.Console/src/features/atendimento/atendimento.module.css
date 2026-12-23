@@ -10,7 +10,8 @@
   margin: 0; font-family: var(--f-corpo); font-size: var(--t-titulo); font-weight: 700;
   line-height: var(--lh-compacto); letter-spacing: var(--ls-titulo);
 }
-.nomeCliente { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nomeCliente { display: flex; align-items: center; gap: var(--e-2); min-width: 0; overflow: hidden; white-space: nowrap; }
+.nomeTexto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A linha de apoio corre como texto: o ícone do canal é bloco (Icone.jsx) e
    quebrava a linha sozinho. Ícone em linha, alinhado à base do texto. */
 .cabecalho h2 { min-width: 0; }
@@ -733,11 +734,3 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
 }
 .rascunhoAcoes { display: flex; flex-wrap: wrap; gap: var(--e-2); }
 
-/* #3972: faixa "Veio de" sob o cabeçalho: fundo info-pastel e contorno, sem traço lateral. */
-.faixaVeioDe {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2);
-  margin: 0 var(--e-3) var(--e-2); padding: var(--e-1) var(--e-3);
-  background: var(--info-pastel); border: var(--b-1) solid var(--info); border-radius: var(--r-2);
-  font-size: var(--t-apoio); color: var(--tinta);
-}
-.faixaVeioDe strong { font-weight: 700; }
