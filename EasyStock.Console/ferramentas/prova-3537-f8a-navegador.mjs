@@ -276,7 +276,13 @@ try {
       await rolar(janela, 0)
       await tocar(janela.getByRole('button', { name: /^8 itens · / }))
       const titulo = janela.getByRole('heading', { name: 'Itens do pedido', exact: true })
-      await page.waitForTimeout(150)
+      await page.waitForFunction((h) => {
+        const dialogo = h.closest('section[aria-label^="Novo pedido"]')
+        let area = h
+        while (area.parentElement !== dialogo) area = area.parentElement
+        const a = area.getBoundingClientRect(), r = h.getBoundingClientRect()
+        return r.top >= a.top - 1 && r.bottom <= a.bottom + 1
+      }, await titulo.elementHandle(), { timeout: 10000 })
       const m = await titulo.evaluate((h) => {
         const dialogo = h.closest('section[aria-label^="Novo pedido"]')
         let area = h
@@ -316,8 +322,9 @@ try {
       assert.equal(await entrega.getByLabel('Como recebeu').count(), 1)
       await rolar(janela, 0)
       await janela.getByRole('button', { name: 'Registrar e receber' }).click({ force: true })
-      await page.waitForTimeout(150)
-      const foco = await entrega.getByLabel('Como recebeu').evaluate((s) => { const r = s.getBoundingClientRect(); return { focado: document.activeElement === s, naTela: r.top >= 0 && r.bottom <= innerHeight } })
+      const comoRecebeu = entrega.getByLabel('Como recebeu')
+      await page.waitForFunction((s) => { const r = s.getBoundingClientRect(); return document.activeElement === s && r.top >= 0 && r.bottom <= innerHeight }, await comoRecebeu.elementHandle(), { timeout: 10000 })
+      const foco = await comoRecebeu.evaluate((s) => { const r = s.getBoundingClientRect(); return { focado: document.activeElement === s, naTela: r.top >= 0 && r.bottom <= innerHeight } })
       assert.deepEqual(foco, { focado: true, naTela: true })
     })
     await entrega.getByLabel('Como recebeu').scrollIntoViewIfNeeded().catch(() => {})

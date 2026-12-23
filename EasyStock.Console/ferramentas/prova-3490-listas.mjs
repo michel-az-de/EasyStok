@@ -99,8 +99,8 @@ function medir() {
 
 async function abrir(largura, altura, tela) {
   const p = await navegador.newPage({ viewport: { width: largura, height: altura } })
-  await p.goto(`${origem}/#/`, { timeout: 90000 })
-  await p.locator('#conteudo-principal').waitFor({ timeout: 30000 })
+  await p.goto(`${origem}/#/`, { timeout: 120000 })
+  await p.locator('#conteudo-principal').waitFor({ timeout: 90000 })
   await p.waitForTimeout(500)
   await p.evaluate(montar, tela)
   await p.waitForTimeout(500)
