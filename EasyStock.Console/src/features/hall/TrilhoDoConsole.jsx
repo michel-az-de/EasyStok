@@ -16,7 +16,7 @@ import css from './trilhoDoConsole.module.css'
 function ItemDeLink({ item, aoNavegar }) {
   return (
     <a href={item.href} onClick={aoNavegar} className={`${css.item} ${item.atual ? css.atual : ''}`} aria-current={item.atual ? 'page' : undefined}
-      tabIndex={item.atual ? -1 : undefined} title={item.nome}>
+      tabIndex={item.atual ? -1 : undefined} title={item.nome} aria-label={item.rotulo === item.nome ? undefined : item.nome}>
       <IconeDoModulo modulo={item.modulo} telaId={item.telaId} tamanho={24} /><span>{item.rotulo}</span>
     </a>
   )

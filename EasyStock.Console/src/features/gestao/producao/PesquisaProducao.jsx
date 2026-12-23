@@ -14,7 +14,7 @@ function Fontes({ fontes }) {
 
 export function PesquisaReceitaIa({ nome, aoAplicar, disabled }) {
   const [aberto, setAberto] = useState(false)
-  return <><Botao icone="lupa" aria-haspopup="dialog" disabled={disabled} onClick={() => setAberto(true)}>Pesquisar receita</Botao>
+  return <><Botao icone="lupa" aria-haspopup="dialog" disabled={disabled} onClick={() => setAberto(true)}>Buscar receita</Botao>
     {aberto && <ModalPesquisaReceita nome={nome} aoAplicar={(sugestao) => { aoAplicar(sugestao); setAberto(false) }} aoFechar={() => setAberto(false)} />}
   </>
 }
@@ -40,13 +40,13 @@ function ModalPesquisaReceita({ nome, aoAplicar, aoFechar }) {
     } catch (e) { if (!atual.signal.aborted) setErro(e.message) }
     finally { if (!atual.signal.aborted) { controle.current = null; setOcupado(false) } }
   }
-  return <Modal titulo="Pesquisar receita" aoFechar={aoFechar} largura="min(900px, calc(100vw - 24px))" rodape={<>
+  return <Modal titulo="Buscar receita" aoFechar={aoFechar} largura="min(900px, calc(100vw - 24px))" rodape={<>
     <Botao onClick={aoFechar}>Cancelar</Botao>
-    <Botao tipo="submit" form={formId} disabled={ocupado || termo.trim().length < 3 || algumPassaDoLimite([termo, 100])}>{ocupado ? 'Pesquisando…' : 'Buscar receita'}</Botao>
+    <Botao tipo="submit" form={formId} disabled={ocupado || termo.trim().length < 3 || algumPassaDoLimite([termo, 100])}>{ocupado ? 'Buscando…' : 'Buscar'}</Botao>
     {resultado && <Botao variante="primario" onClick={() => aoAplicar(resultado)}>Aplicar ao rascunho</Botao>}
   </>}>
-    <form id={formId} onSubmit={pesquisar}><CampoTexto rotulo="Nome para pesquisar" value={termo} limite={100} disabled={ocupado} onChange={(e) => { setTermo(e.target.value); setResultado(null) }} /></form>
-    <p>A IA pesquisa no Livro de receitas do Wikilivros. Aplicar substitui os insumos do rascunho; a receita só é gravada em Salvar receita.</p>
+    <form id={formId} onSubmit={pesquisar}><CampoTexto rotulo="Nome para buscar" value={termo} limite={100} disabled={ocupado} onChange={(e) => { setTermo(e.target.value); setResultado(null) }} /></form>
+    <p>A IA busca no Livro de receitas do Wikilivros. Aplicar substitui os insumos do rascunho; a receita só é gravada em Salvar receita.</p>
     {erro && <p role="alert">{erro}</p>}
     {resultado && <section aria-label="Receita sugerida">
       <p>Rendimento: {resultado.rendimento == null ? 'não informado pela fonte' : `${resultado.rendimento} ${resultado.unidadeRendimento ?? '(unidade a conferir)'}`}</p>

@@ -15,9 +15,9 @@ export const HASH_INICIO = '#/'
 // Balcão); as provas 3004 e 1839 usam o mesmo número.
 export const TETO_ITENS_DO_TRILHO = 12
 
-// "Configurações" mede ~77 px em 12 px sem espaçamento negativo e o item do trilho tem 72: o rótulo do trilho é
-// "Ajustes"; o nome acessível e o `title` seguem o nome inteiro do módulo.
-const ROTULO_CURTO = { configuracoes: 'Ajustes' }
+// "Configurações" mede ~77 px em 12 px sem espaçamento negativo e o item do trilho tem 72: o rótulo do trilho é "Config."
+// (decisão do dono, #4026); o link leva o nome inteiro no `aria-label` e no `title`.
+const ROTULO_CURTO = { configuracoes: 'Config.' }
 
 const doBalcao = (onde) => onde === 'balcao'
 
