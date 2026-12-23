@@ -63,7 +63,7 @@ public class EfeitosCancelamentoPedido(
             && await creditos.ObterPorOperacaoAsync(pedido.EmpresaId, pedido.Id, ct) is null)
         {
             var saldo = await saldos.ConsultarAsync(pedido, ct);
-            var devolver = Math.Min(Math.Max(0, saldo.CupomAplicado - saldo.ConvertidoEmCupom), Math.Max(0, saldo.Alocado));
+            var devolver = Math.Min(Math.Max(0, saldo.CupomAplicado - saldo.ConvertidoEmCupom), Math.Max(0, saldo.AlocadoPeloPedido));
             if (devolver > 0) await creditos.AddAsync(CreditoClienteComanda.Criar(pedido.EmpresaId, clienteId,
                 pedido.Id, pedido.Id, devolver, DateTime.UtcNow), ct);
         }

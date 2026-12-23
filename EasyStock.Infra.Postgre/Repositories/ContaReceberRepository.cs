@@ -65,6 +65,21 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
                 c.Origem == origem &&
                 c.OrigemRefId == origemRefId, ct);
 
+    public async Task<decimal> RecebidoDaContaDoPedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default)
+        => (await RecebidoDasContasDosPedidosAsync(empresaId, [pedidoId], ct)).GetValueOrDefault(pedidoId);
+
+    public async Task<Dictionary<Guid, decimal>> RecebidoDasContasDosPedidosAsync(Guid empresaId, IReadOnlyCollection<Guid> pedidoIds, CancellationToken ct = default)
+    {
+        var ids = pedidoIds.ToList();
+        return await (from p in db.ParcelasReceber.AsNoTracking()
+                      join c in db.ContasReceber.AsNoTracking() on p.ContaReceberId equals c.Id
+                      where p.EmpresaId == empresaId && c.EmpresaId == empresaId && c.Origem == OrigemContaFinanceira.Pedido
+                          && c.OrigemRefId != null && ids.Contains(c.OrigemRefId.Value) && p.Status != StatusParcela.Cancelada
+                      group p by c.OrigemRefId!.Value into g
+                      select new { PedidoId = g.Key, Valor = g.Sum(p => p.ValorPago) })
+            .ToDictionaryAsync(e => e.PedidoId, e => e.Valor, ct);
+    }
+
     public Task<ContaReceber?> GetByDocumentoReferenciaAsync(Guid empresaId, string documentoReferencia, CancellationToken ct = default)
         => db.ContasReceber
             .FirstOrDefaultAsync(c =>

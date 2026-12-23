@@ -51,7 +51,7 @@ public class RemoverItemPedidoQuitadoComCreditoTests
                 Microsoft.Extensions.Options.Options.Create(new PedidoEstoqueOptions()),
                 Substitute.For<ILogger<PedidoEstoqueIntegrationService>>()),
             _uow, Substitute.For<ILogger<RemoverItemPedidoUseCase>>(),
-            new SaldoFinanceiroPedido(_repo, _estornos, _creditos));
+            new SaldoFinanceiroPedido(_repo, _estornos, _creditos, Substitute.For<IContaReceberRepository>()));
 
     [Fact]
     public async Task Pedido_quitado_com_credito_do_cliente_recusa_remover_item_pelo_delete_direto()

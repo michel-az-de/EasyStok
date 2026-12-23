@@ -293,7 +293,7 @@ public class TrocarFormaPagamentoPedidoUseCaseTests
             new() { Id = Guid.NewGuid(), EmpresaId = f.EmpresaId, PedidoId = f.Pedido.Id, PagamentoId = pagamento.Id,
                 PagamentoExternoId = "pay-total", Valor = 10m, Situacao = PedidoEstornoOnline.Confirmado, CriadoEm = CobrancaPedidoFixture.Agora },
         });
-        var saldos = new EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido(f.PedidoRepo, estornos, f.Creditos);
+        var saldos = new EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido(f.PedidoRepo, estornos, f.Creditos, Substitute.For<IContaReceberRepository>());
 
         var r = await f.Trocar(saldos: saldos).ExecuteAsync(
             new TrocarFormaPagamentoPedidoInput(f.EmpresaId, f.Pedido.Id, "na_entrega", Usuario, "Operadora"));

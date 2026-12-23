@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Storefront.Pedidos;
@@ -31,7 +32,8 @@ public class ObterPedidoGuestUseCaseTests
     private static ObterPedidoGuestUseCase BuildSut(
         Domain.Entities.Storefront.Storefront? storefront = null,
         PedidoEntity? pedido = null,
-        IReadOnlyList<CobrancaPedido>? cobrancas = null)
+        IReadOnlyList<CobrancaPedido>? cobrancas = null,
+        IContaReceberRepository? contas = null)
     {
         var cobrancaRepo = Substitute.For<ICobrancaPedidoRepository>();
         cobrancaRepo.ListarDoPedidoAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
@@ -59,7 +61,7 @@ public class ObterPedidoGuestUseCaseTests
 
         return new ObterPedidoGuestUseCase(
             storefrontRepo, pedidoRepo, avaliacaoRepo, vagaRepo,
-            NullLogger<ObterPedidoGuestUseCase>.Instance, cobrancaRepo);
+            NullLogger<ObterPedidoGuestUseCase>.Instance, cobrancaRepo, contas: contas);
     }
 
     private static Domain.Entities.Storefront.Storefront StorefrontAtivo()
@@ -132,6 +134,21 @@ public class ObterPedidoGuestUseCaseTests
         Func<Task> act = async () => await sut.ExecuteAsync(Slug, PedidoId);
 
         await act.Should().ThrowAsync<StorefrontNaoEncontradoException>();
+    }
+
+    // ── #3802: a baixa da conta a receber do pedido também paga ───────────────
+
+    [Fact]
+    public async Task Detalhe_de_pedido_sem_pagamento_mostra_40_pagos_com_40_baixados_na_conta()
+    {
+        var contas = Substitute.For<IContaReceberRepository>();
+        // Só responde para a empresa do storefront: outra empresa lê 0 e o teste falha.
+        contas.RecebidoDaContaDoPedidoAsync(EmpresaId, PedidoId, Arg.Any<CancellationToken>()).Returns(40m);
+        var sut = BuildSut(storefront: StorefrontAtivo(), pedido: PedidoStub(), contas: contas);
+
+        var result = await sut.ExecuteAsync(Slug, PedidoId);
+
+        result!.Pedido.PagoCentavos.Should().Be(4_000);
     }
 
     // ── Posse / anti-enumeração (null → 404 no controller) ──────────────────

@@ -87,7 +87,7 @@ public sealed class ContaReceberDoPedidoEstornoTests(PostgreSqlDatabaseFixture f
     }
 
     private static SaldoFinanceiroPedido Saldos(EasyStockDbContext db) =>
-        new(new PedidoRepository(db), new EstornoOnlineRepository(db), new CreditoClienteComandaRepository(db));
+        new(new PedidoRepository(db), new EstornoOnlineRepository(db), new CreditoClienteComandaRepository(db), new ContaReceberRepository(db));
 
     private static EstornosOnlineService Servico(EasyStockDbContext db, IMercadoPagoClient mp)
     {

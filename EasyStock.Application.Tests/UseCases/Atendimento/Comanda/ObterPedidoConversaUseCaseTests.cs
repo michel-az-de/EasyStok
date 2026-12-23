@@ -234,7 +234,7 @@ public class ObterPedidoConversaUseCaseTests
         _pedidos.ListarEstornosManuaisAsync(default, default, default).ReturnsForAnyArgs([]);
         return new ObterPedidoConversaUseCase(_conversas, _pedidos, _cobrancas,
             Substitute.For<EasyStock.Application.Ports.Output.Persistence.Storefront.IVagaOcupadaRepository>(),
-            new EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido(_pedidos, estornos, creditos));
+            new EasyStock.Application.Services.Pedidos.SaldoFinanceiroPedido(_pedidos, estornos, creditos, Substitute.For<IContaReceberRepository>()));
     }
 
     [Fact]

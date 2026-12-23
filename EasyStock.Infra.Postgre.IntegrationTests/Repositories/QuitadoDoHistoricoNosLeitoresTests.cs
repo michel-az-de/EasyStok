@@ -83,6 +83,41 @@ public sealed class QuitadoDoHistoricoNosLeitoresTests(PostgreSqlDatabaseFixture
         return empresa;
     }
 
+    // #3802: o impresso do entregador desconta o que entrou pela baixa da conta a receber do pedido.
+    [SkippableFact]
+    public async Task Impresso_desconta_a_baixa_da_conta_do_pedido_e_ignora_a_de_outra_empresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresa = Guid.NewGuid();
+        var outra = Guid.NewGuid();
+        Guid quitadoPelaConta, devendo;
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresa);
+            db.Empresas.AddRange(NovaEmpresa(empresa), NovaEmpresa(outra));
+            var a = Entregue(empresa, 100m);
+            a.Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = a.Id, Metodo = "dinheiro", Valor = 60m, PagoEm = DateTime.UtcNow });
+            var b = Entregue(empresa, 100m);
+            db.Pedidos.AddRange(a, b);
+            ContaDoPedidoComBaixa.Semear(db, empresa, a.Id, 40m);
+            ContaDoPedidoComBaixa.Semear(db, empresa, b.Id, 25m);
+            ContaDoPedidoComBaixa.Semear(db, outra, b.Id, 30m); // mesmo OrigemRefId, outra empresa
+            await db.SaveChangesAsync();
+            (quitadoPelaConta, devendo) = (a.Id, b.Id);
+        }
+
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresa);
+        var montar = new MontarPedidoImpressoUseCase(new PedidoImpressoQueries(leitura), TimeProvider.System);
+
+        var pago = await montar.ExecuteAsync(new MontarPedidoImpressoInput(empresa, quitadoPelaConta));
+        var aberto = await montar.ExecuteAsync(new MontarPedidoImpressoInput(empresa, devendo));
+
+        pago!.Cobranca.Pago.Should().BeTrue("60 do pedido e 40 da baixa da conta quitam os 100");
+        pago.Cobranca.Recebido.Should().Be(60m, "o recebido do pedido segue só com os pagamentos dele");
+        aberto!.Cobranca.Pago.Should().BeFalse("só os 25 da conta do próprio pedido contam; os 30 da conta alheia não");
+    }
+
     private static Empresa NovaEmpresa(Guid id) => new()
     {
         Id = id,
