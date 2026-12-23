@@ -1,4 +1,4 @@
-import { clienteNovoEsperando, naFilaPrecisaDeVoce, precisaDeVoce, respostaAtrasada, restricaoSemResposta } from './atencao'
+import { ESTADO_DO_NOVO, estadoDoClienteNovo, naFilaPrecisaDeVoce, precisaDeVoce, respostaAtrasada, restricaoSemResposta } from './atencao'
 import { inicioDoPedidoAtivo } from './entrega'
 import { pedidoEncerrado } from './pedido'
 import { normalizarBuscaCadastro, termoBuscaCadastro, telefoneCadastro } from './cadastros'
@@ -183,6 +183,7 @@ export function contarPorCanal(conversas, canais, agora, assumidas = {}, aberta 
 // resposta: risco à saúde passa na frente de atraso. Respondida, ela volta à regra do #1427.
 // #3972: abaixo dela e acima do SLA estourado, quem nunca comprou e espera resposta (o cliente novo). É um degrau da
 // ordenação "Urgência", não um grupo novo. Na aba "Precisa de você" o novo fica logo abaixo da restrição em qualquer ordenação.
+// #4040: dentro do grupo dos novos, quem ninguém abriu (não visto) vem antes de quem já foi visto.
 export function ordenarBalcao(conversas, agora, {
   ordenacao = 'urgencia', assumidas = {}, janelas = [], aberta = true, expediente = null, aba = null,
 } = {}) {
@@ -194,21 +195,24 @@ export function ordenarBalcao(conversas, agora, {
   const restritas = new Set(conversas.filter((c) => restricaoSemResposta(c)
     && precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).map((c) => c.id))
   const restrita = (c) => restritas.has(c.id)
-  const novos = new Set(conversas.filter((c) => clienteNovoEsperando(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).map((c) => c.id))
-  const novo = (c) => novos.has(c.id)
+  // #4040: uma conta por conversa; `estadoDoClienteNovo` é a fonte única do visto e do não visto (null = não é novo).
+  const estadosDoNovo = new Map(conversas.map((c) => [c.id, estadoDoClienteNovo(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)]))
+  const novo = (c) => estadosDoNovo.get(c.id) != null
+  const novoNaoVisto = (c) => estadosDoNovo.get(c.id) === ESTADO_DO_NOVO.NAO_VISTO
   const ordenada = ordenarSemSla([...conversas], agora, {
-    ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita, novo,
+    ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita, novo, novoNaoVisto,
   })
   if (aba !== 'precisa' || ordenacao === 'urgencia') return ordenada
   return [
     ...ordenada.filter(restrita),
-    ...ordenada.filter((c) => !restrita(c) && novo(c)),
+    ...ordenada.filter((c) => !restrita(c) && novoNaoVisto(c)),
+    ...ordenada.filter((c) => !restrita(c) && novo(c) && !novoNaoVisto(c)),
     ...ordenada.filter((c) => !restrita(c) && !novo(c) && atrasada(c)),
     ...ordenada.filter((c) => !restrita(c) && !novo(c) && !atrasada(c)),
   ]
 }
 
-function ordenarSemSla(lista, agora, { ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita, novo }) {
+function ordenarSemSla(lista, agora, { ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita, novo, novoNaoVisto }) {
   if (ordenacao === 'recentes') {
     return lista.sort((a, b) => new Date(b.ultimaEm).getTime() - new Date(a.ultimaEm).getTime())
   }
@@ -220,9 +224,10 @@ function ordenarSemSla(lista, agora, { ordenacao, assumidas, janelas, aberta, ex
       return new Date(a.ultimaEm).getTime() - new Date(b.ultimaEm).getTime()
     })
   }
-  // Padrão "Urgência": restrição alimentar sem resposta (#3436), cliente novo esperando (#3972), SLA de resposta
-  // estourado (#1427), depois quem precisa dela, e dentro de cada grupo quem espera há mais tempo sobe.
-  const prioridades = new Map(lista.map((c) => [c.id, restrita(c) ? 4 : novo(c) ? 3 : atrasada(c) ? 2
+  // Padrão "Urgência": restrição alimentar sem resposta (#3436), cliente novo que ninguém abriu (#4040), cliente novo
+  // já visto (#3972), SLA de resposta estourado (#1427), depois quem precisa dela, e dentro de cada faixa quem espera
+  // há mais tempo sobe.
+  const prioridades = new Map(lista.map((c) => [c.id, restrita(c) ? 5 : novoNaoVisto(c) ? 4 : novo(c) ? 3 : atrasada(c) ? 2
     : precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente) ? 1 : 0]))
   return lista.sort((a, b) => {
     const prioridadeA = prioridades.get(a.id)

@@ -97,6 +97,26 @@ confere('aba "Precisa de você": o novo entra desde o primeiro minuto, no topo; 
   assert.equal(conversasDoBalcao([{ ...novaRecente, bloqueio: { motivo: 'x' } }], filtros, AGORA).length, 0, 'bloqueada esperando não entra')
 })
 
+confere('Urgência: entre os novos, quem ninguém abriu vem antes de quem já foi visto, mesmo sendo mais recente', () => {
+  const vista = conversa('nova-vista', 9, 'oi, quero um pedido', { relacionamento: 'sem-cadastro', naoLidas: 0 })
+  const naoVista = conversa('nova-nao-vista', 2, 'oi, tem mesa?', { relacionamento: 'sem-cadastro', naoLidas: 1 })
+  const outraNaoVista = conversa('nova-nao-vista-antiga', 5, 'bom dia', { relacionamento: 'sem-cadastro', naoLidas: 2 })
+  assert.deepEqual(ordem([vista, atrasada, naoVista, alergica, outraNaoVista]),
+    ['alergica', 'nova-nao-vista-antiga', 'nova-nao-vista', 'nova-vista', 'atrasada'], 'restrição, não vistos (mais antigo primeiro), vistos, SLA')
+})
+
+confere('aba "Precisa de você" em "Recentes" e "Entrega": não vistos, depois vistos, cada bloco na ordem escolhida', () => {
+  const vista = conversa('nova-vista', 9, 'oi, quero um pedido', { relacionamento: 'sem-cadastro', naoLidas: 0 })
+  // O não visto é mais antigo que um dos vistos: em "Recentes" ele só sobe pelo bloco próprio, não pela hora.
+  const naoVista = conversa('nova-nao-vista', 6, 'oi, tem mesa?', { relacionamento: 'sem-cadastro', naoLidas: 1 })
+  const outraVista = conversa('nova-vista-recente', 4, 'oi', { relacionamento: 'sem-cadastro', naoLidas: 0 })
+  const lista = [atrasada, vista, outraVista, naoVista, alergica]
+  assert.deepEqual(ids(ordenarBalcao(lista, AGORA, { ordenacao: 'recentes', aba: 'precisa' })),
+    ['alergica', 'nova-nao-vista', 'nova-vista-recente', 'nova-vista', 'atrasada'])
+  assert.deepEqual(ids(ordenarBalcao(lista, AGORA, { ordenacao: 'entrega', aba: 'precisa' })),
+    ['alergica', 'nova-nao-vista', 'nova-vista', 'nova-vista-recente', 'atrasada'])
+})
+
 confere('painel Agora: o novo de 1 min entra em "Responder" com o rótulo do selo; cliente com pedido de 1 min fica fora; a contagem bate com o selo do menu', () => {
   const clienteRecente = conversa('cliente-recente', 1, 'oi', { relacionamento: 'cliente' })
   const lista = [clienteRecente, novaRecente, atrasada]

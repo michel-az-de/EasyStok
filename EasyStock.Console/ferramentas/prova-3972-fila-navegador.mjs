@@ -92,7 +92,7 @@ try {
     await page.getByRole('button', { name: /^Todas/ }).click()
     await page.locator('button[data-conversa-id]').first().waitFor()
     const ordem = await page.locator('button[data-conversa-id]').evaluateAll((els) => els.map((el) => el.dataset.conversaId))
-    assert.deepEqual(ordem.slice(0, 3), ['c-ana-s', 'c-ana-w', 'c-bia'], `os novos abrem a fila, quem espera há mais tempo primeiro: ${ordem}`)
+    assert.deepEqual(ordem.slice(0, 3), ['c-ana-s', 'c-bia', 'c-ana-w'], `os novos abrem a fila, os não vistos antes do visto (#4040), quem espera há mais tempo primeiro em cada grupo: ${ordem}`)
     // Estado e origem juntos, numa linha só: "Novo · Instagram" (não visto) ou "Visto · WhatsApp direto" (alguém abriu).
     const linhaDeEstado = { 'c-ana-s': 'Novo · Instagram', 'c-ana-w': 'Visto · WhatsApp direto', 'c-bia': 'Novo · WhatsApp direto' }
     for (const [id, linha] of Object.entries(linhaDeEstado)) {
@@ -162,7 +162,7 @@ try {
     await page.getByRole('button', { name: /^Precisa de você/ }).click()
     await page.waitForTimeout(300)
     const daAba = await page.locator('button[data-conversa-id]').evaluateAll((els) => els.map((el) => el.dataset.conversaId))
-    assert.deepEqual(daAba, ['c-ana-s', 'c-ana-w', 'c-bia'], `aba Precisa de você: ${daAba}`)
+    assert.deepEqual(daAba, ['c-ana-s', 'c-bia', 'c-ana-w'], `aba Precisa de você: ${daAba}`)
     assert.match(await page.getByRole('button', { name: /^Precisa de você/ }).innerText(), /\b3\b/, 'o contador da aba bate com a lista')
   })
 
