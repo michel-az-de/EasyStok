@@ -53,12 +53,14 @@ export function pendentesDaLinha(conversa) {
 // vazia quando não há nada: a linha fica em duas.
 // #3972: `origemContato` é de onde a pessoa veio (Instagram, Google, anúncio...), outra coisa que a `origem` da passagem.
 export function contextoDaLinha({
-  origem = null, clienteNovo = false, origemContato = null, pedido = null, entregaAte = null, janelaFechada = false, tagAchada = null,
+  origem = null, clienteNovo = false, origemContato = null, avisoDoNome = null, pedido = null, entregaAte = null, janelaFechada = false, tagAchada = null,
 } = {}) {
   const itens = []
   // #3972: o selo "Novo · sem pedido" abre a linha de chips; no cartão estreito não cabe ao lado do nome e do tempo de espera.
   // #3972: no cartão do novo, estado e origem são uma pílula só ("Novo · Instagram"); `clienteNovo` é o estado do novo ou `true` (não visto).
   if (clienteNovo) itens.push({ chave: 'clienteNovo', ...seloDoNovo(clienteNovo === true ? undefined : clienteNovo, origemContato) })
+  // O aviso do nome ("Completar nome") desce da linha do nome para cá: ao lado do tempo ele era espremido e cortado ("Complet...").
+  if (avisoDoNome) itens.push({ chave: 'avisoDoNome', texto: avisoDoNome.texto, icone: null, tom: avisoDoNome.tom ?? 'aviso' })
   if (origem) itens.push({ chave: 'origem', texto: origem, icone: null, tom: 'aviso' })
   if (origemContato && !clienteNovo) itens.push({ chave: 'origemContato', texto: origemContato.texto, icone: origemContato.icone, tom: 'neutro' })
   if (pedido) itens.push({ chave: 'pedido', ...pedido })

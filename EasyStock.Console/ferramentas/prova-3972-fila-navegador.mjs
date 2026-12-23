@@ -1,6 +1,6 @@
 // #3972: a fila do Atendimento no console real (HTTP controlado, sem chamada à loja): o cliente novo no topo, em dois estados
-// (não visto pisca em âmbar, visto fica verde e parado), com uma linha só de estado e origem; o caminho na segunda linha do
-// cabeçalho da conversa e o bloco "De onde veio" na Ficha; nenhuma palavra "Lead".
+// (não visto pisca em âmbar, visto fica verde e parado), com uma linha só de estado e origem; nenhuma palavra "Lead".
+// O cabeçalho da conversa e a Ficha ficam com a sessão de UX (#4003).
 // A captura da fila vai para EVIDENCIAS_3972 (padrão .build/3972). PLAYWRIGHT_MODULE e CONSOLE_URL vêm do runner.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -108,6 +108,8 @@ try {
     assert.match(tha, /Sem pedido/)
     assert.doesNotMatch(tha, /Novo|Visto/, 'quem tem cadastro e não espera não ganha o destaque')
     assert.equal(await page.getByText(/\bLead\b/).count(), 0, 'a palavra Lead não aparece na tela')
+    // O aviso "Completar nome" não fica espremido ao lado do nome: desce para a linha de baixo.
+    assert.equal(await cartao(page, 'c-vis-2').locator('strong').getByText(/Completar/).count(), 0, 'sem pílula ao lado do nome')
     assert.doesNotMatch(await cartao(page, 'c-quatro').innerText(), /Novo|Visto/)
     assert.match(await page.getByText(/^Novos sem pedido · 3$/).innerText(), /3/, 'título do grupo dos clientes novos')
     // ADR-0063 D4 (exceção do Felipe, 22/12/2026): só o cartão do novo NÃO visto pisca, sem parar; visto e os demais ficam parados.
@@ -152,48 +154,33 @@ try {
     assert.match(await cartao(page, 'c-bia').innerText(), /Visto/)
   })
 
-  await caso('chat do site: o cabeçalho não repete o número do atendimento nem o canal', async () => {
+  await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra o 1º contato', async () => {
     const page = await abrir()
     await page.getByRole('button', { name: /^Todas/ }).click() // a aba escolhida no caso anterior fica guardada
     await cartao(page, 'c-vis-3').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    await cabecalho.locator('h2').waitFor()
+    await cabecalho.getByText(/1º contato \d{2}:\d{2}/).waitFor()
     const texto = (await cabecalho.innerText()).replace(/\s+/g, ' ')
     assert.doesNotMatch(texto, /Atendimento 59/, `o número já está no nome: ${texto}`)
     assert.match(texto, /#59/, 'o número segue no nome do visitante')
-    assert.doesNotMatch(texto, /1º contato/, 'o cabeçalho não repete "1º contato"')
   })
 
-  await caso('a conversa: o caminho é a segunda linha do cabeçalho, com o selo junto do nome; "De onde veio" na Ficha sem seta pendurada', async () => {
+  await caso('a conversa: "Atendimento 57 · 1º contato", faixa "Veio de" com o caminho e o bloco "De onde veio" na Ficha', async () => {
     const page = await abrir()
     await cartao(page, 'c-ana-w').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    await cabecalho.getByText(/Atendimento 57 · Instagram/).waitFor()
-    const linha = (await cabecalho.locator('h2 small').innerText()).replace(/\s+/g, ' ')
-    assert.match(linha, /^Atendimento 57 · Instagram\s*chat do site \d{2}:\d{2}\s*WhatsApp \d{2}:\d{2}(?: · .*)?$/, `segunda linha: ${linha}`)
-    assert.doesNotMatch(linha, /1º contato/)
-    assert.equal(await page.locator('[data-veio-de]').count(), 0, 'sem faixa separada abaixo do cabeçalho')
-    // O selo mora no mesmo bloco do nome, não solto ao lado dos botões.
-    const selo = cabecalho.locator('h2').getByText(/^(Novo|Visto) · sem pedido$/)
-    await selo.waitFor()
+    await cabecalho.getByText(/Atendimento 57 · 1º contato \d{2}:\d{2}/).waitFor()
+    await cabecalho.getByText('Novo · sem pedido').waitFor()
+    const faixa = page.locator('[data-veio-de]')
+    await faixa.waitFor()
+    const texto = (await faixa.innerText()).replace(/\s+/g, ' ')
+    assert.match(texto, /^Veio de Instagram chat do site \d{2}:\d{2} WhatsApp \d{2}:\d{2}$/, `faixa: ${texto}`)
     const bloco = page.locator('[data-de-onde-veio]')
     await bloco.waitFor()
-    assert.match((await bloco.innerText()).replace(/\s+/g, ' '), /De onde veio\s*Instagram\s*chat do site \d{2}:\d{2}\s*WhatsApp \d{2}:\d{2}/i)
+    assert.match((await bloco.innerText()).replace(/\s+/g, ' '), /De onde veio\s*Instagram chat do site \d{2}:\d{2} WhatsApp \d{2}:\d{2}/i)
     assert.equal(await page.getByText(/\bLead\b/).count(), 0)
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(pasta, 'conversa-veio-de.png') })
-  })
-
-  await caso('Ficha: a seta nunca fica pendurada no fim da linha, em coluna estreita', async () => {
-    const page = await abrir()
-    await cartao(page, 'c-ana-w').click()
-    const bloco = page.locator('[data-de-onde-veio] p')
-    await bloco.waitFor()
-    await bloco.evaluate((el) => { el.style.width = '150px' }) // força a quebra
-    const trechos = await bloco.locator('[class*="trecho"]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), esq: Math.round(r.left), txt: el.innerText.trim() } }))
-    // Cada seta mora dentro do trecho que ela introduz: nenhum trecho é só uma seta.
-    for (const t of trechos.slice(1)) assert.ok(t.txt.length > 0, 'a seta vem com o passo')
-    assert.ok(trechos.length >= 3, `trechos: ${JSON.stringify(trechos)}`)
   })
 } finally {
   await browser.close()

@@ -72,7 +72,11 @@ export const CartaoConversa = memo(function CartaoConversa({
   const inicioPedido = !janelaFechada ? inicioDoPedidoAtivo(conversa, janelas, agora) : null
   const nomeCombinaBusca = busca?.trim() && conversa.nome.toLowerCase().includes(busca.trim().toLowerCase())
   const tagAchada = busca?.trim() && !nomeCombinaBusca ? tagCorrespondida(conversa, busca) : null
+  const nome = nomeDoCartao(conversa)
+  // Só o número (#57) fica ao lado do nome; o aviso "Completar nome" vai para a linha de baixo (e some no cartão do novo, que tem uma linha só).
+  const capsulaNoNome = /^#/.test(nome.capsula?.texto ?? '') ? nome.capsula : null
   const contexto = contextoDaLinha({
+    avisoDoNome: !clienteNovo && !capsulaNoNome ? nome.capsula : null,
     // #2232 (L9): no cartão vai o chip curto do motivo; a frase inteira fica na conversa.
     origem: origem?.chip ?? null,
     clienteNovo: estadoNovo ?? false,
@@ -90,7 +94,6 @@ export const CartaoConversa = memo(function CartaoConversa({
   // #1868: o genérico "Visitante do site" cede o nome à comanda; a etiqueta da passagem vira o
   // ícone ao lado da hora (#2420, sem traço lateral) e o texto fica no nome acessível. #1899:
   // Com você também sai da etiqueta (quem conduz está na BarraModo).
-  const nome = nomeDoCartao(conversa)
   // O cartão do novo tem uma linha só de estado e origem (a pílula Novo · Instagram): sem a etiqueta do estado.
   const etiqueta = !clienteNovo && mostraEtiquetaDoEstado(estado)
   // #2232 (L8): "21:48", "ontem", "26 out"; o alerta de cor fica só para o prazo estourado.
@@ -135,7 +138,7 @@ export const CartaoConversa = memo(function CartaoConversa({
         <span className={css.topo}>
           <strong className={pendentes > 0 ? css.semResposta : ''}>
             <NomeDoContato
-              completo={nome.principal} curto={nome.curto} forma="curta" capsula={clienteNovo && !/^#/.test(nome.capsula?.texto ?? '') ? null : nome.capsula} titulo={nome.titulo}
+              completo={nome.principal} curto={nome.curto} forma="curta" capsula={capsulaNoNome} titulo={nome.titulo}
               complemento={nome.complemento && <small aria-label={nome.complemento}> · {nome.numeroPedido ? `#${nome.numeroPedido}` : nome.complemento}</small>}
             />
           </strong>
