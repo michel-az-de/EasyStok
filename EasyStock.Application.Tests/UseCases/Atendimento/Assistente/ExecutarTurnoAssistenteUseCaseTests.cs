@@ -511,7 +511,7 @@ public class ExecutarTurnoAssistenteUseCaseTests
         await Rodar(llm);
 
         var system = llm.Enviadas[0].Requisicao.System;
-        system.Should().Contain("Ana Souza").And.Contain("entregue").And.NotContain("321,00");
+        system.Should().Contain("Ana Souza").And.Contain("entregue").And.NotContain("321");
     }
 
     [Fact]
