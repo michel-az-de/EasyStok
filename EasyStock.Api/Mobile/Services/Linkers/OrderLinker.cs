@@ -701,16 +701,14 @@ public sealed partial class OrderLinker(
     /// <summary>
     /// #3824: liga o pedido do ERP à Venda do pedido do aparelho (<c>Pedido.VendaId</c>), só quando ainda não tem Venda
     /// (a reentrega mantém a raiz). Ponto único do envio "entregue" e do backfill; sem a ligação o caixa conta a Venda
-    /// e os recebimentos do pedido. Grava no próprio contexto: quem chama persiste.
+    /// e os recebimentos do pedido.
     /// </summary>
     public static async Task LigarPedidoDoErpAVendaAsync(EasyStockDbContext db, Order order, CancellationToken ct = default)
     {
         if (order.ErpVendaId is not { } vendaId || order.ErpPedidoId is not { } pedidoId) return;
-        var pedido = await db.Set<Pedido>().IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Id == pedidoId && p.EmpresaId == order.EmpresaId && p.VendaId == null, ct);
-        if (pedido is null) return;
-        pedido.VendaId = vendaId;
-        await db.SaveChangesAsync(ct);
+        await db.Set<Pedido>().IgnoreQueryFilters()
+            .Where(p => p.Id == pedidoId && p.EmpresaId == order.EmpresaId && p.VendaId == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.VendaId, vendaId), ct);
     }
 
     /// <summary>F9-B: re-linka Pedido.ClienteId via match por nome. Idempotente.</summary>
