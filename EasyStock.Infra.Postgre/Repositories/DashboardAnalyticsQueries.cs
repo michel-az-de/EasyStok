@@ -1,3 +1,4 @@
+using EasyStock.Domain.Enums.Financeiro;
 using EasyStock.Domain.Sales;
 using EasyStock.Application.Common;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -297,22 +298,32 @@ internal sealed class DashboardAnalyticsQueries(EasyStockDbContext dbContext, ID
             query = query.Where(p => p.LojaId == lojaId.Value);
 
         // #3758: pendente = soma dos pagamentos menor que o total, filtrado no SQL: so a pagina vem do banco.
+        // #3802: a baixa da conta a receber do pedido (mesma empresa, parcela nao cancelada) tambem abate o saldo.
         var pendentes = await query
-            .Where(p => p.Status != "rascunho" && p.Status != StatusPedidoMapper.AguardandoAceiteCanal && p.Pagamentos.Sum(x => x.Valor) < (decimal)p.Total)
-            .OrderByDescending(p => p.CriadoEm).ThenBy(p => p.Id)
+            .Where(p => p.Status != "rascunho" && p.Status != StatusPedidoMapper.AguardandoAceiteCanal)
+            .Select(p => new
+            {
+                Pedido = p,
+                DaConta = dbContext.ParcelasReceber.Where(x => x.EmpresaId == empresaId && x.Status != StatusParcela.Cancelada
+                        && dbContext.ContasReceber.Any(c => c.Id == x.ContaReceberId && c.EmpresaId == empresaId
+                            && c.Origem == OrigemContaFinanceira.Pedido && c.OrigemRefId == p.Id))
+                    .Sum(x => (decimal?)x.ValorPago) ?? 0m
+            })
+            .Where(x => (x.Pedido.Pagamentos.Sum(g => (decimal?)g.Valor) ?? 0m) + x.DaConta < (decimal)x.Pedido.Total)
+            .OrderByDescending(x => x.Pedido.CriadoEm).ThenBy(x => x.Pedido.Id)
             .Take(pageSize)
             .ToListAsync();
 
         return pendentes
-            .Select(p => new PedidoPendenteResumo(
-                Id: p.Id,
-                ClienteNome: p.ClienteNome,
-                ItensResumo: string.Join(", ", p.Itens.Take(3).Select(i => i.Nome)) + (p.Itens.Count > 3 ? $" +{p.Itens.Count - 3}" : ""),
-                Total: (decimal)p.Total,
-                TotalPago: p.TotalPago,
-                EmAberto: (decimal)p.Total - p.TotalPago,
-                CriadoEm: p.CriadoEm,
-                Status: p.Status))
+            .Select(x => new PedidoPendenteResumo(
+                Id: x.Pedido.Id,
+                ClienteNome: x.Pedido.ClienteNome,
+                ItensResumo: string.Join(", ", x.Pedido.Itens.Take(3).Select(i => i.Nome)) + (x.Pedido.Itens.Count > 3 ? $" +{x.Pedido.Itens.Count - 3}" : ""),
+                Total: (decimal)x.Pedido.Total,
+                TotalPago: x.Pedido.TotalPago + x.DaConta,
+                EmAberto: (decimal)x.Pedido.Total - x.Pedido.TotalPago - x.DaConta,
+                CriadoEm: x.Pedido.CriadoEm,
+                Status: x.Pedido.Status))
             .ToList();
     }
 
