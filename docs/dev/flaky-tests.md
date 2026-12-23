@@ -23,7 +23,7 @@ As duas caíam no job `qualidade` em PR e no master sem que a mudança tocasse a
 
 - **Causa (3490):** a função `abrir` dava 90 s ao `goto` e só 30 s à espera de `#conteudo-principal`, e todas as quedas
   são nessa espera. O `rodar-provas.mjs` sobe um Vite só e roda até 4 provas ao mesmo tempo (`PROVAS_PARALELO`); nessa
-  carga a prova inteira leva de 104,8 s a 140,1 s quando passa.
+  carga, nas seis rodadas medidas em que passou, a prova inteira levou de 85,9 s a 140,1 s.
 - **Causa (3537 F8a):** depois do toque na faixa, a prova esperava 150 ms fixos e media o título. No executor lento a
   medida saía antes da rolagem. O caso do "Como recebeu" tinha a mesma espera fixa antes de checar foco e tela.
 - **Correção:** a 3490 dá 120 s à página e 90 s à primeira tela, como a 3537 F8a já fazia. A 3537 F8a espera, com
