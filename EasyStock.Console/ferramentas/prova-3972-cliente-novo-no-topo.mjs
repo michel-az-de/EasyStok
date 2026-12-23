@@ -107,7 +107,8 @@ confere('Urgência: entre os novos, quem ninguém abriu vem antes de quem já fo
 
 confere('aba "Precisa de você" em "Recentes" e "Entrega": não vistos, depois vistos, cada bloco na ordem escolhida', () => {
   const vista = conversa('nova-vista', 9, 'oi, quero um pedido', { relacionamento: 'sem-cadastro', naoLidas: 0 })
-  const naoVista = conversa('nova-nao-vista', 2, 'oi, tem mesa?', { relacionamento: 'sem-cadastro', naoLidas: 1 })
+  // O não visto é mais antigo que um dos vistos: em "Recentes" ele só sobe pelo bloco próprio, não pela hora.
+  const naoVista = conversa('nova-nao-vista', 6, 'oi, tem mesa?', { relacionamento: 'sem-cadastro', naoLidas: 1 })
   const outraVista = conversa('nova-vista-recente', 4, 'oi', { relacionamento: 'sem-cadastro', naoLidas: 0 })
   const lista = [atrasada, vista, outraVista, naoVista, alergica]
   assert.deepEqual(ids(ordenarBalcao(lista, AGORA, { ordenacao: 'recentes', aba: 'precisa' })),
