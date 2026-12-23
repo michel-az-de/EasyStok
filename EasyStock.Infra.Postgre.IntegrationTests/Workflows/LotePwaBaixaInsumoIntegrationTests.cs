@@ -515,6 +515,27 @@ public class LotePwaBaixaInsumoIntegrationTests(PostgreSqlDatabaseFixture fixtur
         (await leitura.Set<ItemEstoque>().IgnoreQueryFilters().AnyAsync(i => i.ProdutoId == outroProdutoId)).Should().BeFalse();
         (await leitura.Set<MovimentacaoEstoque>().IgnoreQueryFilters().AnyAsync(m => m.ProdutoId == outroProdutoId)).Should().BeFalse();
     }
+    // #4053: a validade nascia com Kind=Unspecified, o Postgres recusava e o lote nao dava entrada.
+    [SkippableFact]
+    public async Task LoteDoCelularComValidade_GeraItemDeEstoqueEEntrada_NoDiaDaEtiqueta()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        await fixture.ResetDatabaseAsync();
+        var s = await SeedAsync();
+        await using var provider = BuildProductionProvider();
+
+        // 01:00Z do dia 31 ainda e 22h do dia 30 em Brasilia (#2083).
+        await Sincronizar(provider, s, "b-validade", 3,
+            aoCriar: b => b.Items.Single().ExpiresAt = new DateTime(2026, 10, 31, 1, 0, 0, DateTimeKind.Utc));
+
+        await using var assert = fixture.CreateDbContext();
+        assert.SetMobileTenantContext(s.EmpresaId);
+        var item = await assert.Set<ItemEstoque>().SingleAsync(i => i.ProdutoId == s.PratoId);
+        item.ValidadeEm!.DataValidade.Should().Be(new DateTime(2026, 10, 30, 0, 0, 0, DateTimeKind.Utc));
+        (await assert.Set<MovimentacaoEstoque>().SingleAsync(m => m.ItemEstoqueId == item.Id))
+            .Tipo.Should().Be(TipoMovimentacaoEstoque.Entrada);
+    }
+
     private sealed record Semente(Guid EmpresaId, Guid PratoId, Guid MolhoId, Guid BandejaId);
 
     private async Task Sincronizar(
