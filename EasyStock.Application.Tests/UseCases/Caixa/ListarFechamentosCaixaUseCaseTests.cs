@@ -38,4 +38,34 @@ public class ListarFechamentosCaixaUseCaseTests
         item.SaldoFinal.Should().Be(160m, "o saldo contábil do dia continua o mesmo");
         item.DinheiroNaGaveta.Should().Be(60m, "10 de abertura + 50 em dinheiro; o Pix não está na gaveta");
     }
+
+    /// <summary>#2709: fechamento antigo, sem contado nem esperado gravados. O saldo final é todo de Pix, cartão e outro.</summary>
+    [Fact]
+    public async Task FechamentoAntigoSemDinheiroGravado_NaoUsaOSaldoFinalComoGaveta()
+    {
+        var empresaId = Guid.NewGuid();
+        var dia = new DateOnly(2026, 10, 19);
+        var repo = Substitute.For<ICaixaRepository>();
+        var fechamento = FechamentoCaixa.Criar(empresaId, dia, saldoInicial: 0m, totalVendas: 180m, 0m, 0m, 0m);
+        repo.ListFechamentosAsync(empresaId, 1, 7, null, null).Returns(((IEnumerable<FechamentoCaixa>)[fechamento], 1));
+        var calc = Substitute.For<ICaixaSaldoCalculator>();
+        var (ini, fim) = HorarioBrasil.JanelaDiaUtc(dia);
+        calc.CalcularAsync(empresaId, dia, null).Returns(new CaixaSaldoBreakdown(
+            dia, 0m, 180m, 0m, 0m, 0m, 180m, false, true, false, null, ini, fim, [], fechamento));
+        calc.GetLinhasExtrasAsync(empresaId, ini, fim, null).Returns(
+        [
+            new CaixaLinhaExtraResult(ini.AddHours(12), "venda", 100m, "Bolo", "pix", "Venda"),
+            new CaixaLinhaExtraResult(ini.AddHours(13), "venda", 50m, "Doce", "cartao", "Venda"),
+            new CaixaLinhaExtraResult(ini.AddHours(14), "venda", 30m, "Torta", "outro", "Venda"),
+        ]);
+
+        var r = await new ListarFechamentosCaixaUseCase(repo, new ObterCaixaDiaUseCase(calc, repo))
+            .ExecuteAsync(new ListarFechamentosCaixaQuery(empresaId, 1, 7));
+
+        var item = r.Items.Should().ContainSingle().Subject;
+        item.ValorContado.Should().BeNull();
+        item.DinheiroEsperado.Should().BeNull();
+        item.SaldoFinal.Should().Be(180m);
+        item.DinheiroNaGaveta.Should().Be(0m, "nada entrou em dinheiro");
+    }
 }
