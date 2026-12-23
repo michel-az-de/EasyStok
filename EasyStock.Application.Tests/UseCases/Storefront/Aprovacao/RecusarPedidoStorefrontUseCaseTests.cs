@@ -220,6 +220,35 @@ public class RecusarPedidoStorefrontUseCaseTests
         parcela.EfiTxid.Should().BeNull();
         await pix.Received(1).CancelarCobrancaAsync(txid, Arg.Any<CancellationToken>());
         ordem.Should().Equal("tx", "efi");
+        // #4032 (F): a cozinha é avisada antes de a Efí ser chamada; Efí lenta não atrasa o card.
+        Received.InOrder(() =>
+        {
+            sut.Operacao.PublicarAsync(EventosOperacao.PedidoMudouStatus, EmpresaId, Arg.Any<PedidoMudouStatusOperacao>(), Arg.Any<CancellationToken>());
+            pix.ConsultarCobrancaAsync(txid, Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task Falha_da_efi_ao_remover_o_pix_nao_derruba_a_recusa()
+    {
+        const string txid = "txid-efi-fora";
+        var pix = Substitute.For<IEfiPixService>();
+        pix.ConsultarCobrancaAsync(txid, Arg.Any<CancellationToken>())
+            .Returns<Task<EfiCobrancaStatusResult>>(_ => throw new HttpRequestException("Efí fora"));
+        var sut = BuildSut(PedidoAguardandoAprovacaoBaba(), pix);
+        var conta = ContaReceber.Criar(EmpresaId, null, Guid.NewGuid(), "Pedido", DateTime.UtcNow,
+            origem: OrigemContaFinanceira.Pedido, origemRefId: PedidoId);
+        var parcela = conta.AdicionarParcela(1, 100m, DateTime.UtcNow.AddDays(5));
+        conta.Emitir();
+        parcela.AssociarPix(txid, "copia", "qr", DateTime.UtcNow.AddHours(1));
+        sut.ContaReceber.GetByOrigemAsync(EmpresaId, OrigemContaFinanceira.Pedido, PedidoId, Arg.Any<CancellationToken>()).Returns(conta);
+
+        var result = await sut.UseCase.ExecuteAsync(InputValido());
+
+        result.Status.Should().Be(StatusPedidoMapper.Cancelado);
+        await sut.Operacao.Received(1).PublicarAsync(EventosOperacao.PedidoMudouStatus, EmpresaId,
+            Arg.Any<PedidoMudouStatusOperacao>(), Arg.Any<CancellationToken>());
+        await pix.Received(1).ConsultarCobrancaAsync(txid, Arg.Any<CancellationToken>());
     }
 
     // ── #1289: recusa de pedido já pago ────────────────────────────────────
