@@ -305,10 +305,12 @@ namespace EasyStock.Infra.Postgre.Repositories
                     VendaTotal = v.ValorTotal,
                 })
                 .ToListAsync();
-            // F1.6 (#3862): na venda do pedido pago em parte pelo iFood, o estorno da saída não tira da gaveta mais do que a
-            // venda pôs nela (ValorNoCaixa com tudo o que foi recebido fora da Venda, iFood e sinal de outro dia), somando também
-            // o que dias anteriores já abateram. Venda sem iFood segue como no master (sem teto): o abatimento dos dias já
-            // fechados não muda.
+            // F1.6 (#3862) e C2-8 (#3996): na venda do pedido pago em parte pelo iFood, o estorno da saída não tira da gaveta
+            // mais do que a venda tinha posto nela NO INSTANTE do estorno (ValorNoCaixa com o que foi recebido fora da Venda
+            // até EstornadaEm: PagoEm <= EstornadaEm), menos o que os estornos anteriores abateram de fato. Esse abatido sai
+            // de um replay em ordem de EstornadaEm (dias anteriores + janela) com os valores já capados, não da soma bruta.
+            // Venda sem iFood até o instante segue sem teto. A garantia vale para dia com fechamento: PagoEm pode ser
+            // retroativo em dia aberto.
             var vendasDoEstorno = estornos.DistinctBy(e => e.VendaId).Select(e => new VendaDoPedido(e.VendaId, e.DataVenda, e.Forma)).ToList();
             var pedidosDoEstorno = await PedidosDasVendasAsync(empresaId, vendasDoEstorno);
             var ifoodDasVendas = pedidosDoEstorno.ToDictionary(kv => kv.Key, kv => kv.Value.Ifood);
@@ -350,6 +352,7 @@ namespace EasyStock.Infra.Postgre.Repositories
                 foreach (var m in jaEstornadas.Where(m => m.VendaId == venda.Id && m.EstornadaEm < venda.CanceladaEm).OrderBy(m => m.EstornadaEm))
                     AbatidoNoInstante(pedido, venda.ValorTotal, venda.Id, m.EstornadaEm, m.ValorTotal == null ? 0m : m.ValorTotal.Valor, acumuladoDaVenda);
                 var antes = acumuladoDaVenda.GetValueOrDefault(venda.Id);
+                // Replay igual ao do estorno; o resto ainda usa o limite de hoje, não o de CanceladaEm (limite conhecido, #3996).
                 var resto = Math.Max(0m, ValorNoCaixa(venda.ValorTotal, pedido) - antes);
                 if (resto > 0m) abatimentos.Add(new VendaEstornadaCaixa(venda.Id, venda.CanceladaEm, resto, venda.FormaPagamentoPrincipal, Cancelada: true));
             }

@@ -539,8 +539,10 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini.AddDays(2), Fim.AddDays(2))).Should().Be(40m);
     }
 
+    // Guarda de regressão, não prova a correção do C2-8: o limite só desce com o tempo (cada PagoEm a mais diminui o
+    // ValorNoCaixa), então o acumulado capado já cobre o limite do dia 2 e somar o bruto daria o mesmo número.
     [SkippableFact]
-    public async Task Estorno_capado_no_dia_1_pesa_o_valor_capado_no_dia_2()
+    public async Task Estorno_capado_no_dia_1_nao_abate_de_novo_no_dia_2()
     {
         var (db, repo, empresaId) = await NovoCenarioAsync();
         await using var _ = db;
@@ -552,7 +554,7 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         await db.SaveChangesAsync();
 
         (await MedirDiaAsync(repo, empresaId, 1)).Lista.Should().Be(80m, "o iFood já estava lá: teto 100 - 20");
-        (await MedirDiaAsync(repo, empresaId, 2)).Lista.Should().Be(0m, "o dia 1 já abateu os 80 que a gaveta recebeu, não os 100 brutos");
+        (await MedirDiaAsync(repo, empresaId, 2)).Lista.Should().Be(0m, "o dia 1 já abateu os 80 que a gaveta recebeu: nada sobra para o dia 2");
     }
 
     [SkippableFact]
@@ -586,6 +588,8 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         (await MedirDiaAsync(repo, empresaId, 0)).Lista.Should().Be(60m, "PagoEm == EstornadaEm: PagoEm <= EstornadaEm vale");
     }
 
+    // Guarda de regressão, não prova a correção do C2-8: sem iFood antes do estorno parcial o abatido bruto e o capado
+    // coincidem (40), então o resto do cancelamento seria o mesmo no código anterior.
     [SkippableFact]
     public async Task Venda_cancelada_depois_de_estorno_parcial_e_ifood_tardio_abate_so_o_resto_da_gaveta()
     {
