@@ -48,7 +48,7 @@ public sealed class TestarConexaoIntegracaoUseCase(
         {
             await unitOfWork.CommitAsync();
         }
-        catch (Exception ex) when (unitOfWork.EhViolacaoDeUnicidade(ex))
+        catch (Exception ex) when (unitOfWork.EhViolacaoDeUnicidade(ex, ConexaoIntegracao.IndiceIdentificadorAtivo))
         {
             unitOfWork.DescartarAlteracoesPendentes();
             await auditoria.AddAsync(ConexaoIntegracaoAuditoria.Linha(usuario, command.EmpresaId, "integracao.vinculo_recusado", provedor,

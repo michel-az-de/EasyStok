@@ -130,6 +130,26 @@ public class PedidoStateMachineTests
         }
     }
 
+    // Status que nunca seguram a troca/desconexao da loja: terminais ou de fluxos que o canal nao usa.
+    private static readonly StatusPedido[] ForaDoCanal =
+    {
+        StatusPedido.Rascunho, StatusPedido.AguardandoPagamento, StatusPedido.AguardandoAprovacaoBaba,
+        StatusPedido.AprovadoBaba, StatusPedido.Entregue, StatusPedido.Cancelado,
+    };
+
+    [Fact]
+    public void EmAndamentoNoCanal_classifica_todo_status_do_pedido()
+    {
+        // Status novo do enum falha aqui ate ser classificado: em andamento no canal ou fora dele (B-6, #3985).
+        foreach (var status in Enum.GetValues<StatusPedido>())
+        {
+            var dentro = PedidoStateMachine.EmAndamentoNoCanal.Contains(status);
+            var fora = ForaDoCanal.Contains(status);
+            (dentro ^ fora).Should().BeTrue($"{status} precisa estar em EmAndamentoNoCanal ou em ForaDoCanal, e so em um");
+        }
+        PedidoStateMachine.EmAndamentoNoCanal.Should().Contain(StatusPedido.AguardandoAceiteCanal);
+    }
+
     [Fact]
     public void AguardandoAceiteCanal_e_pre_operacional_aberto_sem_estoque_e_sem_demanda()
     {
