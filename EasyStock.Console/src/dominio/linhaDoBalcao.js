@@ -60,7 +60,7 @@ export function contextoDaLinha({
   // #3972: no cartão do novo, estado e origem são uma pílula só ("Novo · Instagram"); `clienteNovo` é o estado do novo ou `true` (não visto).
   if (clienteNovo) itens.push({ chave: 'clienteNovo', ...seloDoNovo(clienteNovo === true ? undefined : clienteNovo, origemContato) })
   // O aviso do nome ("Completar nome") desce da linha do nome para cá: ao lado do tempo ele era espremido e cortado ("Complet...").
-  if (avisoDoNome) itens.push({ chave: 'avisoDoNome', texto: avisoDoNome.texto, icone: null, tom: avisoDoNome.tom ?? 'aviso' })
+  if (avisoDoNome) itens.push({ chave: 'avisoDoNome', texto: avisoDoNome.texto, icone: null, tom: 'aviso' })
   if (origem) itens.push({ chave: 'origem', texto: origem, icone: null, tom: 'aviso' })
   if (origemContato && !clienteNovo) itens.push({ chave: 'origemContato', texto: origemContato.texto, icone: origemContato.icone, tom: 'neutro' })
   if (pedido) itens.push({ chave: 'pedido', ...pedido })

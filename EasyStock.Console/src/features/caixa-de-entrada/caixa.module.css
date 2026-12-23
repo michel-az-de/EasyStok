@@ -33,7 +33,14 @@
   0%, 100% { background: var(--marca-claro); outline-color: var(--marca); }
   50% { background: var(--marca-pico); outline-color: transparent; }
 }
-@media (prefers-reduced-motion: reduce) { .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'] { animation: none; } }
+/* Foco de teclado (WCAG 2.4.7): o anel padrão vence o contorno do destaque e o pisca não o apaga (a variante só anima o fundo). */
+@keyframes piscaDoNovoComFoco {
+  0%, 100% { background: var(--marca-claro); }
+  50% { background: var(--marca-pico); }
+}
+.cartao.clienteNovo:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.cartao.novoNaoVisto:focus-visible { animation-name: piscaDoNovoComFoco; }
+@media (prefers-reduced-motion: reduce) { .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'], .cartao.novoNaoVisto:focus-visible { animation: none; } }
 /* O selo do canal sai 5 px do avatar e cobria a primeira letra da prévia: o cartão em destaque dá esse respiro ao avatar. */
 .cartao.clienteNovo .avatarCartao { margin-right: var(--e-1); }
 /* Título do grupo "Novos sem pedido · N" acima dos cartões do cliente novo (texto simples, sem recolher). */
