@@ -16,7 +16,8 @@ public static class AReceberDoPedidoMobile
 
         var total = pedido.Total.Valor;
         if (total <= 0m) return 0m;
-        if (pedido.TotalPago <= 0m) return total;
-        return saldos is null ? Math.Max(0m, total - pedido.TotalPago) : await saldos.AReceberAsync(pedido, ct);
+        // #3802: sem pagamento no pedido ainda pode haver baixa na conta a receber dele; só sem o serviço vale a diferença simples.
+        if (saldos is null) return Math.Max(0m, total - pedido.TotalPago);
+        return await saldos.AReceberAsync(pedido, ct);
     }
 }

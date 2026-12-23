@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output.Persistence;
 using System.Text.Json;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Storefront.Pedidos;
@@ -47,7 +48,8 @@ public class ListarPedidosClienteUseCaseTests
         Domain.Entities.Storefront.Storefront? storefront = null,
         IReadOnlyList<Pedido>? pedidos = null,
         IReadOnlyDictionary<Guid, PedidoAvaliacao>? avaliacoes = null,
-        IReadOnlyDictionary<Guid, (VagaOcupada, JanelaEntrega)>? vagas = null)
+        IReadOnlyDictionary<Guid, (VagaOcupada, JanelaEntrega)>? vagas = null,
+        IContaReceberRepository? contas = null)
     {
         var storefrontRepo = Substitute.For<IStorefrontRepository>();
         storefrontRepo.GetBySlugAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -72,7 +74,7 @@ public class ListarPedidosClienteUseCaseTests
 
         var useCase = new ListarPedidosClienteUseCase(
             storefrontRepo, pedidoRepo, avaliacaoRepo, vagaRepo,
-            NullLogger<ListarPedidosClienteUseCase>.Instance);
+            NullLogger<ListarPedidosClienteUseCase>.Instance, contas);
 
         return new Sut(useCase, storefrontRepo, pedidoRepo, avaliacaoRepo, vagaRepo);
     }
@@ -186,6 +188,37 @@ public class ListarPedidosClienteUseCaseTests
         var result = await sut.UseCase.ExecuteAsync(new ListarPedidosClienteInput(Slug, ClienteId));
 
         result.Pedidos.Should().ContainSingle().Which.DescontoCentavos.Should().Be(0);
+    }
+
+    // ── #3802: a baixa da conta a receber do pedido também paga ─────────────
+
+    [Fact]
+    public async Task Pedido_com_baixa_na_conta_sai_pago_pela_baixa_somada_ao_pagamento_do_pedido()
+    {
+        var pedido = PedidoStub(total: 100m);
+        pedido.Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = pedido.Id, Metodo = "pix", Valor = 30, PagoEm = DateTime.UtcNow });
+        var contas = Substitute.For<IContaReceberRepository>();
+        contas.RecebidoDasContasDosPedidosAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, decimal> { [pedido.Id] = 40m });
+        var sut = BuildSut(StorefrontAtivo(), [pedido], contas: contas);
+
+        var result = await sut.UseCase.ExecuteAsync(new ListarPedidosClienteInput(Slug, ClienteId));
+
+        result.Pedidos.Should().ContainSingle().Which.PagoCentavos.Should().Be(7_000, "30 no pedido + 40 na conta: faltam 30, não 70");
+    }
+
+    [Fact]
+    public async Task Pedido_sem_pagamento_e_com_baixa_na_conta_nao_sai_com_pago_zero()
+    {
+        var pedido = PedidoStub(total: 100m);
+        var contas = Substitute.For<IContaReceberRepository>();
+        contas.RecebidoDasContasDosPedidosAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, decimal> { [pedido.Id] = 40m });
+        var sut = BuildSut(StorefrontAtivo(), [pedido], contas: contas);
+
+        var result = await sut.UseCase.ExecuteAsync(new ListarPedidosClienteInput(Slug, ClienteId));
+
+        result.Pedidos.Should().ContainSingle().Which.PagoCentavos.Should().Be(4_000);
     }
 
     [Theory]

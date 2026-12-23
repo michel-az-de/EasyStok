@@ -38,6 +38,18 @@ public sealed class DashboardPedidosPendentesBaixaContaTests(PostgreSqlDatabaseF
     }
 
     [SkippableFact]
+    public async Task Pedido_com_30_no_pedido_e_40_na_conta_segue_pendente_com_30_em_aberto()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var empresa = Guid.NewGuid();
+        var pedido = await SemearAsync(empresa, valorNoPedido: 30m, baixaNaConta: 40m);
+
+        var item = (await LerPendentesAsync(empresa)).Should().ContainSingle(p => p.Id == pedido.Id).Subject;
+        item.EmAberto.Should().Be(30m);
+        item.TotalPago.Should().Be(70m);
+    }
+
+    [SkippableFact]
     public async Task Baixa_da_conta_de_outra_empresa_nao_abate_o_pedido()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");

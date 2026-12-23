@@ -41,7 +41,8 @@ public sealed class ListarPedidosClienteUseCase(
     IPedidoStorefrontRepository pedidoRepository,
     IPedidoAvaliacaoRepository avaliacaoRepository,
     IVagaOcupadaRepository vagaOcupadaRepository,
-    ILogger<ListarPedidosClienteUseCase> logger)
+    ILogger<ListarPedidosClienteUseCase> logger,
+    IContaReceberRepository? contas = null)
 {
     private const int DefaultLimit = 20;
     private const int MaxLimit = 50;
@@ -83,6 +84,9 @@ public sealed class ListarPedidosClienteUseCase(
         var avaliacoes = await avaliacaoRepository.GetByPedidoIdsAsync(pedidoIds, ct);
         var vagas = await vagaOcupadaRepository.GetByPedidoIdsAsync(storefront.EmpresaId, pedidoIds, ct);
 
+        // #3802: a baixa da conta a receber do pedido também paga; uma leitura para a página toda.
+        var baixas = contas is null ? [] : await contas.RecebidoDasContasDosPedidosAsync(storefront.EmpresaId, pedidoIds, ct);
+
         // ── Montar DTOs ──────────────────────────────────────────────────
         var resultado = new List<PedidoStorefrontDto>(pedidos.Count);
         foreach (var pedido in pedidos)
@@ -90,7 +94,7 @@ public sealed class ListarPedidosClienteUseCase(
             avaliacoes.TryGetValue(pedido.Id, out var avaliacao);
             vagas.TryGetValue(pedido.Id, out var vagaInfo);
 
-            resultado.Add(MapearParaDto(pedido, avaliacao, vagaInfo));
+            resultado.Add(MapearParaDto(pedido, avaliacao, vagaInfo, recebidoDaConta: baixas.GetValueOrDefault(pedido.Id)));
         }
 
         logger.LogInformation(
@@ -121,7 +125,8 @@ public sealed class ListarPedidosClienteUseCase(
         PedidoEntity pedido,
         PedidoAvaliacao? avaliacao,
         (VagaOcupada Vaga, JanelaEntrega Janela) vagaInfo,
-        string? linkPagamento = null)
+        string? linkPagamento = null,
+        decimal recebidoDaConta = 0m)
     {
         // Item de frete = PedidoItem.EhLinhaDeFrete (a única definição). Snapshot, então pode haver pedido legado sem
         // item de frete.
@@ -217,7 +222,7 @@ public sealed class ListarPedidosClienteUseCase(
             Historico: historicoDto,
             // #2813: o quitado do histórico não tem pagamento. Pago é o total menos o que falta pela regra do domínio
             // (o site calcula o restante por TotalCentavos - PagoCentavos); o excedente deliberado segue valendo.
-            PagoCentavos: ToCentavos(Math.Max(pedido.TotalPago, pedido.Total.Valor - pedido.AReceberPelosPagamentos)),
+            PagoCentavos: ToCentavos(Math.Max(pedido.TotalPago, pedido.Total.Valor - Math.Max(0m, pedido.AReceberPelosPagamentos - recebidoDaConta))),
             DescontoCentavos: ToCentavos(pedido.Desconto));
     }
 
