@@ -7,7 +7,7 @@ import { Popover } from '../../componentes/Popover'
 import { Vazio } from '../../componentes/Vazio'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { useAtalhosLigados } from '../../aplicacao/atalhoDeTecla'
-import { precisaDeVoce } from '../../dominio/atencao'
+import { naFilaPrecisaDeVoce } from '../../dominio/atencao'
 import { congelado } from '../../dominio/congelados'
 import {
   combinaBusca, combinaCanal, combinaResponsavel, contarAbertasDoBalcao, contarPorCanal, mostraChipDoCanal,
@@ -76,7 +76,7 @@ export function BarraBalcao({ filtros, aoMudar, acoesCabecalho, semContagem = fa
   // #2185 (F18): o mesmo número no título, no chip "Todas" e na aba do celular: as abertas da lista.
   const quantasAbertas = contarAbertasDoBalcao(conversas, filtros, sessao?.usuario)
   const quantasPrecisam = doUniverso
-    .filter((c) => precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, horarioDaLoja)).length
+    .filter((c) => naFilaPrecisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, horarioDaLoja)).length
 
   // Tempo real: derivado de `conversas` a cada render, sem contador guardado
   // que possa divergir.
