@@ -10,28 +10,47 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
-## ✅ CORRIGIDO (#4025): a prova-3490-listas dava 30 s à primeira tela e a prova-3537-f8a media a rolagem depois de 150 ms fixos
+## ✅ CORRIGIDO (#4025): a prova-3490-listas regravava o cache do Vite dividido com as outras provas e a prova-3537-f8a media a rolagem depois de 150 ms fixos
 
 As duas caíam no job `qualidade` em PR e no master sem que a mudança tocasse a tela delas. O produto não mudou.
 
 | Execução | Onde | Prova | Erro |
 |---|---|---|---|
-| run 51206921419, 2ª tentativa | PR #3999, 22/12/2026 | `prova-3490-listas.mjs`, `abrir` (linha 103) | `locator.waitFor: Timeout 30000ms exceeded` esperando `#conteudo-principal` |
-| run 51263544454, 1ª tentativa | master `e11a1b8b2`, 23/12/2026 | `prova-3490-listas.mjs`, `abrir` | o mesmo |
-| run 51275148371, 1ª e 2ª tentativas | master `737e07de3`, 23/12/2026 | `prova-3490-listas.mjs`, `abrir` | o mesmo |
+| run 51206921419, 2ª tentativa | PR #3999, 22/12/2026 | `prova-3490-listas.mjs`, primeira `abrir` (linha 103) | `locator.waitFor: Timeout 30000ms exceeded` esperando `#conteudo-principal` |
+| run 51241979959 | PR #4013 (`b14b0bebf`), 23/12/2026 | a mesma | o mesmo |
+| run 51263544454, 1ª tentativa | master `e11a1b8b2`, 23/12/2026 | a mesma | o mesmo |
+| run 51275148371, 1ª e 2ª tentativas | master `737e07de3`, 23/12/2026 | a mesma | o mesmo |
+| run 51276099253 | PR #4020 (`0eba99dbf`), 23/12/2026 | a mesma | o mesmo |
+| run 51285856973 | PR #4024 (`17342d865`), já com 90 s de limite | a mesma | `Timeout 90000ms exceeded` |
 | run 51265663088, 1ª tentativa | PR #4022 (`9fd2bc368`), 23/12/2026 | `prova-3537-f8a-navegador.mjs`, caso `390 P1-2 atalho até as linhas` | `título a 2097 px do topo da área` |
 
-- **Causa (3490):** a função `abrir` dava 90 s ao `goto` e só 30 s à espera de `#conteudo-principal`, e todas as quedas
-  são nessa espera. O `rodar-provas.mjs` sobe um Vite só e roda até 4 provas ao mesmo tempo (`PROVAS_PARALELO`); nessa
-  carga, nas seis rodadas medidas em que passou, a prova inteira levou de 85,9 s a 140,1 s.
+- **Causa (3490):** não é lentidão. A primeira leitura, de que os 30 s não tinham folga, caiu com a medição: fora do
+  CI a primeira tela aparece em até 4,8 s com 8 cópias da prova e a CPU reduzida 6x, e no CI a prova caiu também
+  depois de esperar 90 s. A prova sobe o próprio Vite e é a única das 37 provas com `createServer` que passa um
+  plugin próprio (`faixaReal`). O Vite 8.3.0 põe os nomes dos plugins no hash de configuração do cache de
+  dependências, então o Vite dela nunca tem o hash dos outros: ao subir, reotimiza e regrava o `node_modules/.vite`
+  de todos, e o próximo Vite de configuração padrão regrava de volta. O `rodar-provas.mjs` roda até 4 provas ao mesmo
+  tempo, em ordem alfabética, e a prova seguinte que sobe Vite é a `prova-3491-grades.mjs`: quando ela regrava o cache
+  por baixo da primeira carga da 3490, a página pede dependências que já não estão lá (fora do CI, 404 e 504
+  `Outdated Optimize Dep`) e nunca monta. Em 29 rodadas do `qualidade` (22 e 23/12/2026) a 3490 caiu 7 vezes, todas
+  com a 3491 começando de 4,7 a 7,0 s depois dela (início da 3490 estimado pelo fim da prova anterior nas rodadas em
+  que caiu): dentro dessa janela foram 7 quedas em 11 rodadas; fora dela, nenhuma em 18.
 - **Causa (3537 F8a):** depois do toque na faixa, a prova esperava 150 ms fixos e media o título. No executor lento a
   medida saía antes da rolagem. O caso do "Como recebeu" tinha a mesma espera fixa antes de checar foco e tela.
-- **Correção:** a 3490 dá 120 s à página e 90 s à primeira tela, como a 3537 F8a já fazia. A 3537 F8a espera, com
-  limite de 10 s, pela condição que a asserção mede (título dentro da área; campo focado e na tela) e mantém a asserção.
-- **Prova:** cada uma passa 3 vezes seguidas fora do CI. A falha só aparece sob a carga do CI, então a confirmação
-  vem das rodadas seguintes do `qualidade`; as 10 rodadas sem reexecução são aceite da #4014.
-- **Lição:** a espera pela primeira tela de uma página nova usa o limite da primeira carga, não um limite menor; medida
-  de posição ou de foco espera pela condição, nunca por tempo fixo.
+- **Correção:** a 3490 sobe o Vite com `cacheDir` próprio (`.build/prova-3490-listas/.cache-vite`): deixa de regravar
+  o cache das outras e ninguém regrava o dela. Como esse cache começa frio, a primeira carga tem 120 s para a página e
+  90 s para a tela; se a tela não montar, o erro lista as respostas com status 400 ou mais. A 3537 F8a espera, com
+  limite de 10 s, pela condição que a asserção mede (título dentro da área; campo focado e na tela) e mantém a
+  asserção.
+- **Prova:** quatro servidores seguidos no mesmo `cacheDir` (padrão, padrão com um plugin a mais, padrão, padrão): o
+  segundo e o terceiro avisam `Re-optimizing dependencies because vite config has changed` e trocam o hash do cache
+  (`2cea0547`, `b974a429`, `2cea0547`); o quarto não mexe. Com 3 processos regravando o cache padrão em laço, a versão
+  antiga caiu 1 vez em 5 com o erro do CI e a nova passou 5 em 5 (amostra pequena). Cada prova passa 3 vezes seguidas
+  fora do CI. A rede da página travada dentro do CI nunca foi capturada: se a 3490 cair de novo, a mensagem nova traz
+  essa prova. As 10 rodadas sem reexecução são aceite da #4014.
+- **Lição:** Vite que a prova sobe com plugin ou configuração fora do padrão usa `cacheDir` próprio, porque o cache
+  padrão é dividido e cada configuração diferente o regrava. Antes de dar mais tempo a uma espera que estoura, olhe a
+  rede da página. Medida de posição ou de foco espera pela condição, nunca por tempo fixo.
 
 ---
 
