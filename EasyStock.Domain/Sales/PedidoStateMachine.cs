@@ -108,7 +108,7 @@ public static class PedidoStateMachine
 
     /// <summary>Origens de pedido importado de canal externo: as únicas que podem nascer em <see cref="StatusPedido.AguardandoAceiteCanal"/>.</summary>
     public static IReadOnlySet<string> OrigensDeCanal { get; } =
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ifood" };
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { CanalDoPedido.Ifood };
 
     /// <summary>Status terminais — não há mais transição saindo.</summary>
     public static IReadOnlySet<StatusPedido> Finais { get; } =

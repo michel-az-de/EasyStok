@@ -248,6 +248,19 @@ public class MobileOrdersController(
             ));
         }
 
+        // #3824: com a Venda gravada, o pedido do ERP se liga a ela (senão o caixa conta em dobro).
+        // Fora do try do SaveChanges: a Venda já está commitada, e uma falha aqui não desfaz o relatório.
+        var errosDeLigacao = new List<string>();
+        foreach (var order in pendentes.Where(o => o.ErpVendaId.HasValue))
+        {
+            try { await OrderLinker.LigarPedidoDoErpAVendaAsync(db, order, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogWarning(ex, "Backfill vendas: ligação do pedido {OrderId} à venda falhou.", order.Id);
+                errosDeLigacao.Add($"{order.Id}: {ex.Message}");
+            }
+        }
+
         log.LogInformation(
             "Backfill vendas empresa={EmpresaId}: processados={Total} criados={Criados} semLink={SemLink} hasMore={HasMore}",
             emp, pendentes.Count, criados, semProdutosLinkados, hasMore);
@@ -256,9 +269,11 @@ public class MobileOrdersController(
             Processados: pendentes.Count,
             Criados: criados,
             SemProdutosLinkados: semProdutosLinkados,
-            Falhas: falhas,
+            Falhas: falhas + errosDeLigacao.Count,
             HasMore: hasMore,
-            Mensagem: hasMore ? "Há mais pendentes — chamar de novo." : "Concluído.",
+            Mensagem: errosDeLigacao.Count > 0
+                ? "Venda criada, mas o pedido não foi ligado a ela: " + string.Join("; ", errosDeLigacao)
+                : hasMore ? "Há mais pendentes — chamar de novo." : "Concluído.",
             Resultados: resultados
         ));
     }

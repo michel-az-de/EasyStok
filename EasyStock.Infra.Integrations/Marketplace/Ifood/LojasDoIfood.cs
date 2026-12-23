@@ -9,7 +9,7 @@ namespace EasyStock.Infra.Integrations.Marketplace.Ifood;
 /// </summary>
 public sealed class LojasDoIfood(IIfoodApi api) : ILojasDoMarketplace
 {
-    public const string Provedor = "ifood";
+    public const string Provedor = EasyStock.Domain.Integration.ProvedoresIntegracao.Ifood;
     internal const string Caminho = "merchant/v1.0/merchants";
 
     public async Task<IReadOnlyList<LojaDoMarketplace>?> ListarAsync(string provedor, CancellationToken ct = default)
