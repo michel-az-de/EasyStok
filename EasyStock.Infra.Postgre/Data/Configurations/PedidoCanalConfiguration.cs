@@ -39,9 +39,15 @@ public class PedidoCanalConfiguration : IEntityTypeConfiguration<PedidoCanal>
         // Sem navegação: o pedido não ganha referência ao canal (a spec é tabela 1:1 ao lado, não coluna no pedido). O 1:1 é o
         // índice único abaixo: com WithOne o EF trataria o segundo PedidoCanal do mesmo pedido, no mesmo contexto, como troca
         // do dependente e apagaria a linha original em vez de deixar o banco recusar.
-        b.HasOne<Pedido>().WithMany().HasForeignKey(c => c.PedidoId).OnDelete(DeleteBehavior.Cascade);
+        // #3970 (C1-6): FK composta (pedido, empresa) contra a chave alternativa (Id, EmpresaId) de pedidos. A policy só olha o
+        // empresa_id da própria linha; sem isto uma linha de uma empresa podia apontar para o pedido de outra.
+        b.HasOne<Pedido>().WithMany().HasForeignKey(c => new { c.PedidoId, c.EmpresaId })
+            .HasPrincipalKey(p => new { p.Id, p.EmpresaId }).OnDelete(DeleteBehavior.Cascade);
 
-        b.HasIndex(c => c.PedidoId).IsUnique().HasDatabaseName(IndicePedido);
+        // Único em (pedido, empresa): é o 1:1 e também o índice de apoio da FK composta (sem índice repetido). Como a empresa é
+        // função do pedido, equivale a único só por pedido.
+        b.HasIndex(c => new { c.PedidoId, c.EmpresaId }).IsUnique().HasDatabaseName(IndicePedido);
+        b.HasAlternateKey(c => new { c.Id, c.EmpresaId }).HasName("ak_pedido_canal_id_empresa_id");
         b.HasIndex(c => new { c.EmpresaId, c.Canal, c.IdExterno }).IsUnique().HasDatabaseName(IndiceIdExterno);
         // O expurgo de 1 ano (D20) varre só o que ainda guarda documento ou bruto.
         b.HasIndex(c => c.CriadoEm).HasDatabaseName("ix_pedido_canal_criado_em_com_dado_pessoal")
@@ -84,7 +90,9 @@ public class PedidoCanalAcaoConfiguration : IEntityTypeConfiguration<PedidoCanal
         b.Property(c => c.Resultado).HasColumnName("resultado").HasMaxLength(PedidoCanalAcao.ResultadoMaximo).IsRequired();
         b.Property(c => c.CriadaEm).HasColumnName("criada_em").IsRequired();
 
-        b.HasOne<PedidoCanal>().WithMany().HasForeignKey(c => c.PedidoCanalId).OnDelete(DeleteBehavior.Cascade);
-        b.HasIndex(c => c.PedidoCanalId).HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id");
+        // #3970 (C1-6): a ação é da mesma empresa do pedido de canal.
+        b.HasOne<PedidoCanal>().WithMany().HasForeignKey(c => new { c.PedidoCanalId, c.EmpresaId })
+            .HasPrincipalKey(p => new { p.Id, p.EmpresaId }).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(c => new { c.PedidoCanalId, c.EmpresaId }).HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id_empresa_id");
     }
 }

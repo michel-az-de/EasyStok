@@ -155,6 +155,72 @@ public class PedidoCanalIntegrationTests(PostgreSqlDatabaseFixture fixture)
     }
 
     [SkippableFact]
+    public async Task Pedido_de_canal_de_uma_empresa_nao_aponta_para_o_pedido_de_outra()
+    {
+        // #3970 (C1-6): a FK é composta (pedido, empresa). Antes só valia o pedido_id e a policy olhava a linha.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        await using var dbA = await ContextoAsync(fixture, a);
+        // Pedido de A sem pedido_canal: assim o único erro possível é a FK, não o índice do 1:1.
+        var pedidoDeA = Pedido.Criar(a);
+        dbA.Pedidos.Add(pedidoDeA);
+        await dbA.SaveChangesAsync();
+        var (_, canalDeA) = await PedidoDeCanalAsync(dbA, a, "a-" + Guid.NewGuid().ToString("N"));
+        await using var dbB = await ContextoAsync(fixture, b);
+
+        dbB.PedidosCanal.Add(PedidoCanal.Criar(b, pedidoDeA.Id, "ifood", "b-" + Guid.NewGuid().ToString("N"), Agora));
+        var cruzado = () => dbB.SaveChangesAsync();
+        var erro = (await cruzado.Should().ThrowAsync<DbUpdateException>("o pedido é da empresa A e a linha diz empresa B")).Which;
+        var pg = erro.InnerException.Should().BeOfType<PostgresException>().Subject;
+        pg.SqlState.Should().Be(PostgresErrorCodes.ForeignKeyViolation);
+        pg.ConstraintName.Should().Be("FK_pedido_canal_pedidos_pedido_id_empresa_id");
+
+        dbB.ChangeTracker.Clear();
+        dbB.PedidoCanalAcoes.Add(PedidoCanalAcao.Registrar(b, canalDeA.Id, "aceitar", Agora));
+        var acaoCruzada = () => dbB.SaveChangesAsync();
+        var erroAcao = (await acaoCruzada.Should().ThrowAsync<DbUpdateException>("o pedido de canal é da empresa A e a ação diz empresa B")).Which;
+        var pgAcao = erroAcao.InnerException.Should().BeOfType<PostgresException>().Subject;
+        pgAcao.SqlState.Should().Be(PostgresErrorCodes.ForeignKeyViolation);
+        pgAcao.ConstraintName.Should().Be("FK_pedido_canal_acoes_pedido_canal_pedido_canal_id_empresa_id");
+    }
+
+    [SkippableFact]
+    public async Task Backfill_do_canal_manual_renomeia_ifood_antigo_e_preserva_o_da_integracao()
+    {
+        // #3970 (C1-4, D-1): o SQL da migration em Postgres real.
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = Guid.NewGuid();
+        await using var db = await ContextoAsync(fixture, empresa);
+        var (daIntegracao, _) = await PedidoDeCanalAsync(db, empresa, "i-" + Guid.NewGuid().ToString("N"));
+        var manual = Pedido.Criar(empresa);
+        manual.Canal = " iFood ";
+        var outro = Pedido.Criar(empresa);
+        outro.Canal = "whatsapp";
+        db.Pedidos.AddRange(manual, outro);
+        var mobileIfood = NovoMobileOrder(empresa, " iFood ");
+        var mobileOutro = NovoMobileOrder(empresa, "telefone");
+        db.Set<EasyStock.Domain.Entities.Mobile.Order>().AddRange(mobileIfood, mobileOutro);
+        await db.SaveChangesAsync();
+
+        await db.Database.ExecuteSqlRawAsync(EasyStock.Infra.Postgre.Migrations.PedidoCanalEmpresaDoPedido3970.SqlBackfillCanalManual);
+
+        db.ChangeTracker.Clear();
+        (await db.Pedidos.AsNoTracking().SingleAsync(p => p.Id == manual.Id)).Canal.Should().Be("ifood-manual");
+        (await db.Pedidos.AsNoTracking().SingleAsync(p => p.Id == daIntegracao.Id)).Canal.Should().Be("ifood");
+        (await db.Pedidos.AsNoTracking().SingleAsync(p => p.Id == outro.Id)).Canal.Should().Be("whatsapp");
+        var mobile = db.Set<EasyStock.Domain.Entities.Mobile.Order>().AsNoTracking();
+        (await mobile.SingleAsync(o => o.Id == mobileIfood.Id)).Channel.Should().Be("ifood-manual");
+        (await mobile.SingleAsync(o => o.Id == mobileOutro.Id)).Channel.Should().Be("telefone");
+    }
+
+    private static EasyStock.Domain.Entities.Mobile.Order NovoMobileOrder(Guid empresa, string canal) => new()
+    {
+        Id = "m-" + Guid.NewGuid().ToString("N"), ClientSnapshotName = "Cliente", Total = 10m, Status = "aguardando",
+        EmpresaId = empresa, Channel = canal,
+    };
+
+    [SkippableFact]
     public async Task Expurgo_apaga_documento_e_bruto_apos_um_ano_e_mantem_valores()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");

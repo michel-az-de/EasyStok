@@ -1,0 +1,209 @@
+/* eslint-disable no-console */
+// #3972: o cliente novo, que nunca comprou, sobe na fila do Atendimento e diz de onde veio.
+//   1. Urgência: abaixo só da restrição alimentar, acima do SLA estourado, sem esperar o SLA; quem já comprou ou já foi respondido não sobe.
+//   2. Selo: "Novo · sem pedido" para quem espera; "Sem pedido" no lugar de "Lead"; "Contato" segue para quem não tem cadastro.
+//   3. Chip de origem: fonte por nome, "(anúncio campanha)", e o texto sem origem por canal.
+//   4. Faixa "Veio de": caminho entre chat do site e WhatsApp da mesma pessoa, em ordem de hora, sem unir as conversas.
+//   5. A tradução da API leva origem e hora do 1º contato.
+//
+//   node ferramentas/prova-3972-cliente-novo-no-topo.mjs
+
+process.env.TZ = 'America/Sao_Paulo'
+
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { join } from 'node:path'
+
+registerHooks({
+  resolve(spec, contexto, proximo) {
+    if (spec.startsWith('.') && !/\.[a-z]+$/i.test(spec)) {
+      try { return proximo(spec + '.js', contexto) } catch { /* resolução normal */ }
+    }
+    return proximo(spec, contexto)
+  },
+})
+
+const { ordenarBalcao } = await import('../src/dominio/conversa.js')
+const { clienteNovoEsperando, semPedido, origemDoContato, caminhoDaPessoa, caminhoParaMostrar, horaDoPrimeiroContato, veioDeAnuncio } = await import('../src/dominio/clienteNovo.js')
+const { marcaDoPedido, pilulasDaLinha } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
+const { contextoDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
+const { conversaDaApi } = await import('../src/infra/api/traducaoConversas.js')
+
+let passou = 0
+const confere = (descricao, fn) => { fn(); passou += 1; console.log('ok  ' + descricao) }
+
+const AGORA = Date.parse('2026-12-22T12:30:00-03:00')
+const minutosAtras = (m) => new Date(AGORA - m * 60000).toISOString()
+const conversa = (id, minutos, texto, extra = {}) => ({
+  id, nome: id, estado: 'Aberto', bloqueio: null, pedido: null, ultimaEm: minutosAtras(minutos), canal: 'WhatsApp',
+  mensagens: [{ id: `${id}-0`, dir: 'in', texto, em: minutosAtras(minutos) }], ...extra,
+})
+const ids = (lista) => lista.map((c) => c.id)
+const ordem = (lista) => ids(ordenarBalcao(lista, AGORA, { ordenacao: 'urgencia', aba: 'todas' }))
+
+const alergica = conversa('alergica', 8, 'sou alérgica a camarão, o risoto leva?', { relacionamento: 'cliente' })
+const novaSemCadastro = conversa('nova-sem-cadastro', 9, 'oi, quero fazer um pedido', { relacionamento: 'sem-cadastro' })
+const novaComCadastro = conversa('nova-com-cadastro', 7, 'vocês entregam amanhã?', { relacionamento: 'lead', clienteId: 'c1' })
+const atrasada = conversa('atrasada', 30, 'cadê meu pedido?', { relacionamento: 'cliente' })
+const cliente = conversa('cliente', 6, 'oi', { relacionamento: 'cliente' })
+const novaRespondida = conversa('nova-respondida', 20, 'ok', { relacionamento: 'sem-cadastro',
+  mensagens: [{ id: 'r-0', dir: 'in', texto: 'oi', em: minutosAtras(21) }, { id: 'r-1', dir: 'out', texto: 'oi!', em: minutosAtras(20), enviadaPorUsuarioId: 'u1' }] })
+const novaRecente = conversa('nova-recente', 1, 'oi', { relacionamento: 'sem-cadastro' })
+
+confere('quem nunca comprou e espera passa a conta de cliente novo; quem comprou, não', () => {
+  assert.equal(semPedido(novaSemCadastro), true)
+  assert.equal(semPedido(novaComCadastro), true)
+  assert.equal(semPedido(cliente), false)
+  assert.equal(semPedido({ id: 'x' }), false, 'sem o campo (API antiga, demonstração) ninguém é cliente novo')
+  assert.equal(clienteNovoEsperando(novaSemCadastro, AGORA), true)
+  assert.equal(clienteNovoEsperando(novaComCadastro, AGORA), true)
+  assert.equal(clienteNovoEsperando(cliente, AGORA), false)
+  assert.equal(clienteNovoEsperando(novaRespondida, AGORA), false, 'já respondida, volta à fila comum')
+  assert.equal(clienteNovoEsperando(novaRecente, AGORA), true, 'o novo sobe na hora, com 1 min de espera, sem esperar o SLA')
+  assert.equal(clienteNovoEsperando({ ...novaSemCadastro, estado: 'Encerrado' }, AGORA), false, 'encerrada está fora de alcance')
+  assert.equal(clienteNovoEsperando({ ...novaSemCadastro, bloqueio: { motivo: 'x' } }, AGORA), false, 'bloqueada está fora de alcance')
+})
+
+confere('Urgência: restrição alimentar, cliente novo, SLA estourado, resto', () => {
+  assert.deepEqual(ordem([cliente, atrasada, novaSemCadastro, alergica, novaRecente]),
+    ['alergica', 'nova-sem-cadastro', 'nova-recente', 'atrasada', 'cliente'])
+  // Novo com 1 min de espera fica acima do SLA estourado de cliente antigo.
+  assert.deepEqual(ordem([atrasada, novaRecente]), ['nova-recente', 'atrasada'])
+  // Entre dois clientes novos, quem espera há mais tempo fica primeiro.
+  assert.deepEqual(ordem([novaComCadastro, novaSemCadastro, atrasada]), ['nova-sem-cadastro', 'nova-com-cadastro', 'atrasada'])
+  // A que já foi respondida não sobe: fica onde a regra comum a põe.
+  assert.deepEqual(ordem([novaRespondida, atrasada]).at(0), 'atrasada')
+})
+
+confere('as outras ordens e a aba "Precisa de você" seguem como eram', () => {
+  const lista = [cliente, atrasada, novaSemCadastro]
+  assert.deepEqual(ids(ordenarBalcao(lista, AGORA, { ordenacao: 'recentes', aba: 'todas' })), ['cliente', 'nova-sem-cadastro', 'atrasada'])
+})
+
+confere('o selo "Lead" virou "Sem pedido"; sem cadastro segue "Contato"', () => {
+  assert.equal(marcaDoPedido({ relacionamento: 'lead', clienteId: 'c1' }, [], { fonteApi: true })?.texto, 'Sem pedido')
+  assert.equal(marcaDoPedido({ conta: 'lead', relacionamento: 'sem-cadastro' }, [], { fonteApi: true })?.texto, 'Contato')
+  assert.equal(marcaDoPedido({ relacionamento: 'cliente', clienteId: 'c1' }, [], { fonteApi: true }), null)
+})
+
+confere('chip de origem: a fonte pelo nome, e "(anúncio campanha)" só quando é anúncio', () => {
+  const origem = (o, canal = 'Chat do site') => origemDoContato({ canal, origem: { plataforma: 'outra', via: 'site_chat', ...o } })
+  assert.equal(origem({ fonte: 'instagram', meio: 'organico' }).texto, 'Instagram')
+  assert.equal(origem({ fonte: 'facebook', meio: 'organico' }).texto, 'Facebook')
+  assert.equal(origem({ fonte: 'google', meio: 'organico' }).texto, 'Google')
+  assert.equal(origem({ fonte: 'direto', meio: 'organico' }).texto, 'Site direto')
+  assert.equal(origem({ fonte: 'l.instagram.com', meio: 'organico' }).texto, 'l.instagram.com', 'host desconhecido aparece como veio')
+  assert.equal(origem({ fonte: 'google', meio: 'cpc', campanha: 'verao' }).texto, 'Google (anúncio verao)')
+  assert.equal(origem({ fonte: 'google', meio: 'organico', temIdClique: true }).texto, 'Google (anúncio)')
+  assert.equal(origem({ fonte: 'google', meio: 'organico', campanha: 'verao' }).texto, 'Google', 'campanha com meio orgânico não é anúncio')
+  assert.equal(origemDoContato({ canal: 'WhatsApp', origem: { plataforma: 'meta', via: 'anuncio_whatsapp', tituloAnuncio: 'Fondue de Verão', temIdClique: true } }).texto,
+    'Instagram ou Facebook (anúncio Fondue de Verão)')
+  assert.equal(veioDeAnuncio({ via: 'site_chat', meio: 'organico', campanha: 'x' }), false)
+  assert.equal(veioDeAnuncio(null), false)
+})
+
+confere('sem origem: "Origem não informada" no chat do site e "WhatsApp direto" no WhatsApp', () => {
+  assert.equal(origemDoContato({ canal: 'Chat do site', origem: null }).texto, 'Origem não informada')
+  assert.equal(origemDoContato({ canal: 'WhatsApp' }).texto, 'WhatsApp direto')
+  assert.equal(origemDoContato({ canal: 'WhatsApp', origem: { plataforma: 'outra', via: 'site' } }).texto, 'WhatsApp direto', 'origem sem fonte nem anúncio não diz nada')
+  assert.equal(origemDoContato({ canal: 'E-mail' }), null)
+  assert.equal(origemDoContato({ canal: 'Chat do site' }).informada, false)
+})
+
+confere('o chip entra no contexto do cartão, sem confundir com a origem da passagem', () => {
+  const itens = contextoDaLinha({ origem: 'Pediu a dona', origemContato: { texto: 'Instagram', icone: 'instagram' } })
+  assert.deepEqual(itens.map((i) => i.chave), ['origem', 'origemContato'])
+  assert.equal(itens[1].texto, 'Instagram')
+  assert.deepEqual(contextoDaLinha({}), [])
+  const novo = contextoDaLinha({ clienteNovo: true, origemContato: { texto: 'Instagram', icone: 'instagram' } })
+  assert.deepEqual(novo.map((i) => i.texto), ['Novo · sem pedido', 'Instagram'], 'o selo abre a linha de chips')
+  assert.equal(novo[0].icone, 'user-plus')
+  const estado = { texto: 'Esperando você', tom: 'aviso' }
+  assert.deepEqual(pilulasDaLinha(estado, true, novo).map((i) => i.texto), ['Novo · sem pedido', 'Instagram', 'Esperando você'], 'selo, origem, estado')
+  const comum = contextoDaLinha({ origemContato: { texto: 'Instagram', icone: 'instagram' } })
+  assert.deepEqual(pilulasDaLinha(estado, true, comum).map((i) => i.texto), ['Esperando você', 'Instagram'], 'fora do cliente novo o estado segue na frente')
+})
+
+confere('cartão com pedido, entrega, janela e origem: a origem vem depois de tudo; no cliente novo, logo depois do selo', () => {
+  const origemContato = { texto: 'Instagram', icone: 'instagram' }
+  const pedido = { texto: 'Em preparo', icone: 'cooking-pot', tom: 'neutro' }
+  const antigo = contextoDaLinha({ origemContato, pedido, entregaAte: '19:00' })
+  assert.deepEqual(pilulasDaLinha(null, false, antigo).map((i) => i.texto), ['Em preparo', 'entrega até 19:00', 'Instagram'])
+  const fechada = contextoDaLinha({ origemContato, pedido, janelaFechada: true })
+  assert.deepEqual(pilulasDaLinha(null, false, fechada).map((i) => i.texto), ['Só modelo', 'Em preparo', 'Instagram'])
+  const novo = contextoDaLinha({ clienteNovo: true, origemContato, pedido })
+  assert.deepEqual(pilulasDaLinha(null, false, novo).map((i) => i.texto), ['Novo · sem pedido', 'Instagram', 'Em preparo'])
+})
+
+confere('faixa "Veio de": o caminho entre chat do site e WhatsApp da mesma pessoa, em ordem de hora', () => {
+  const site = { id: 's', clienteId: 'c1', canal: 'Chat do site', iniciadaEm: '2026-12-22T15:20:00Z', mensagens: [], origem: { plataforma: 'meta', via: 'site_chat', fonte: 'instagram', meio: 'organico' } }
+  const zap = { id: 'w', clienteId: 'c1', canal: 'WhatsApp', iniciadaEm: '2026-12-22T15:21:00Z', mensagens: [] }
+  const outra = { id: 'o', clienteId: 'c2', canal: 'WhatsApp', iniciadaEm: '2026-12-22T15:00:00Z', mensagens: [] }
+  const caminho = caminhoDaPessoa(zap, [zap, outra, site])
+  assert.equal(caminho.origem.texto, 'Instagram')
+  assert.deepEqual(caminho.passos.map((p) => p.texto), ['chat do site 12:20', 'WhatsApp 12:21'])
+  assert.deepEqual(caminhoDaPessoa(site, [zap, site]).passos.map((p) => p.texto), ['chat do site 12:20', 'WhatsApp 12:21'], 'o mesmo caminho de qualquer das duas conversas')
+  // Sem cadastro não há como saber que são a mesma pessoa: um passo só.
+  const solta = caminhoDaPessoa({ ...zap, clienteId: null }, [site, zap])
+  assert.deepEqual(solta.passos.map((p) => p.texto), ['WhatsApp direto 12:21'])
+  assert.equal(solta.origem, null, '"WhatsApp direto" já diz tudo')
+  assert.equal(caminhoDaPessoa({ ...site, clienteId: null, origem: null }, [site]).origem.texto, 'Origem não informada')
+  assert.deepEqual(caminhoDaPessoa(zap, [zap, site]).passos.map((p) => p.chave), ['s', 'w'], 'a chave de cada passo é a conversa')
+})
+
+confere('caminho: só a mesma data da conversa aberta ou conversas ainda abertas; outro dia mostra a data; a origem só vem da janela', () => {
+  const zap = { id: 'w', clienteId: 'c1', canal: 'WhatsApp', iniciadaEm: '2026-12-22T15:21:00Z', mensagens: [], estado: 'Aberto' }
+  const antigaEncerrada = { id: 'a', clienteId: 'c1', canal: 'Chat do site', iniciadaEm: '2026-11-03T15:00:00Z', mensagens: [], estado: 'Encerrado',
+    origem: { plataforma: 'google', via: 'site', fonte: 'google', meio: 'cpc', campanha: 'x', temIdClique: true } }
+  const semana = caminhoDaPessoa(zap, [zap, antigaEncerrada])
+  assert.deepEqual(semana.passos.map((p) => p.chave), ['w'], 'quem volta semanas depois não herda a visita antiga')
+  assert.equal(semana.origem, null, 'a origem antiga não vaza para a conversa de hoje ("WhatsApp direto" já diz tudo)')
+  const abertaOntem = { ...antigaEncerrada, id: 'b', iniciadaEm: '2026-12-21T15:00:00Z', estado: 'Aberto' }
+  const ontem = caminhoDaPessoa(zap, [zap, abertaOntem])
+  assert.deepEqual(ontem.passos.map((p) => p.texto), ['chat do site 21/12 12:00', 'WhatsApp 12:21'], 'aberta de outro dia entra, com a data')
+  assert.equal(ontem.origem.texto, 'Google (anúncio x)')
+  const mesmoDia = { ...antigaEncerrada, id: 'c', iniciadaEm: '2026-12-22T14:00:00Z' }
+  assert.deepEqual(caminhoDaPessoa(zap, [zap, mesmoDia]).passos.map((p) => p.texto), ['chat do site 11:00', 'WhatsApp 12:21'], 'mesmo dia, encerrada ou não: só a hora')
+})
+
+confere('faixa e bloco só aparecem com o que contar (origem, ou mais de um canal)', () => {
+  const zap = { id: 'w', clienteId: 'c1', canal: 'WhatsApp', iniciadaEm: '2026-12-22T15:21:00Z', mensagens: [] }
+  assert.equal(caminhoParaMostrar({ ...zap, canal: 'E-mail' }, []), null, 'um canal sem regra de origem: nada a contar')
+  assert.equal(caminhoParaMostrar(zap, [zap]), null, '"WhatsApp direto" sozinho não vira faixa')
+  assert.ok(caminhoParaMostrar({ ...zap, canal: 'Chat do site' }, []), '"Origem não informada" é uma origem')
+})
+
+confere('nenhuma palavra "Lead" nos textos de Atendimento, Caixa de entrada e Ficha', () => {
+  const raiz = join(import.meta.dirname, '../src/features')
+  const arquivos = ['atendimento', 'caixa-de-entrada', 'ficha-cliente'].flatMap((pasta) =>
+    readdirSync(join(raiz, pasta)).filter((f) => /\.jsx?$/.test(f)).map((f) => join(raiz, pasta, f)))
+  const achados = []
+  for (const arquivo of arquivos) {
+    const texto = readFileSync(arquivo, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('\n')
+      .map((linha) => linha.replace(/(^|\s)\/\/.*$/, '')).join('\n')
+    for (const m of texto.matchAll(/(['"`])((?:(?!\1).)*\bLeads?\b(?:(?!\1).)*)\1|>[^<>{}]*\bLeads?\b[^<>{}]*</g)) achados.push(`${arquivo.split(/[\\/]/).at(-1)}: ${m[0].slice(0, 60)}`)
+  }
+  assert.deepEqual(achados, [], 'a palavra "Lead" não aparece para a atendente (ADR-0063, D1)')
+})
+
+confere('1º contato: hora do início da conversa, ou da primeira fala carregada', () => {
+  assert.equal(horaDoPrimeiroContato({ iniciadaEm: '2026-12-22T15:20:00Z' }), '12:20')
+  assert.equal(horaDoPrimeiroContato({ mensagens: [{ em: '2026-12-22T15:25:00Z' }] }), '12:25')
+  assert.equal(horaDoPrimeiroContato({}), null)
+})
+
+confere('a tradução da API leva a origem, sem id de clique, e a hora do 1º contato', () => {
+  const resumo = {
+    id: 'a1', canal: 'ChatSite', contatoIdExterno: 'visitante', contatoNome: null, clienteId: null, situacao: 'Assumida',
+    naoLidas: 1, ultimaMensagemEm: '2026-12-22T15:20:00', iniciadaEm: '2026-12-22T15:20:00', temPedido: null,
+    origem: { plataforma: 'meta', via: 'site_chat', fonte: 'instagram', meio: 'organico', campanha: null, tituloAnuncio: null, temIdClique: false },
+  }
+  const c = conversaDaApi(resumo, [], { id: 'u1' }, AGORA)
+  assert.equal(c.relacionamento, 'sem-cadastro')
+  assert.equal(c.origem.fonte, 'instagram')
+  assert.equal(c.iniciadaEm, '2026-12-22T15:20:00Z', 'sem o Z o navegador leria como hora local')
+  assert.equal(conversaDaApi({ ...resumo, origem: undefined, iniciadaEm: undefined }, [], null, AGORA).origem, null)
+})
+
+console.log(`\n${passou} provas ok`)

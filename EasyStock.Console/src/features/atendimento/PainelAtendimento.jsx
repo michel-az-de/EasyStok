@@ -30,7 +30,10 @@ import { useAssumirSemRepetir } from './useAssumirSemRepetir'
 import { Composer } from './Composer'
 import { ModalCompartilharComanda } from './CompartilharComanda'
 import { ModalPassarConversa } from './PassarConversa'
-import { rotuloDoPedido } from '../../dominio/rotulos'
+import { rotuloDoAtendimento } from '../../dominio/rotulos'
+import { clienteNovoEsperando, horaDoPrimeiroContato, SELO_CLIENTE_NOVO } from '../../dominio/clienteNovo'
+import { Selo } from '../../componentes/Selo'
+import { FaixaVeioDe } from './FaixaVeioDe'
 import { Thread } from './Thread'
 import { devolverFocoAoCampoDepoisDeFechar } from './focoDoComposer'
 import css from './atendimento.module.css'
@@ -247,6 +250,12 @@ function PainelDaConversa({
   // e a comanda cobriu o "Total dos itens" (prova-1738), a quebra medida na crítica de 23/11.
   const cardapioNoCabecalho = desktop && Boolean(acoesTela.enviarCardapio)
   const modoNoCabecalho = SELO_NO_CABECALHO && desktop && !acoesTela.assumir && apresentacaoDoModo(selecionada, pausado, bloqueada, { podeReabrir, agora, motivo: motivoDaBarraAtual }).noCabecalho
+  // #3972: "Atendimento 57 · 1º contato 12:20". O selo do cliente novo sai ao lado do nome, como no croqui aprovado.
+  const primeiroContato = horaDoPrimeiroContato(selecionada)
+  // O chat do site já tem o número no nome ("Visitante #57"): o rótulo do atendimento só aparece quando não repete; o 1º contato fica sempre.
+  const numeroJaNoNome = apresentacao.capsula?.texto === `#${selecionada.numeroComanda}`
+  const identificacao = [selecionada.numeroComanda && !numeroJaNoNome && rotuloDoAtendimento(selecionada.numeroComanda), primeiroContato && `1º contato ${primeiroContato}`].filter(Boolean).join(' · ')
+  const clienteNovo = clienteNovoEsperando(selecionada, agora, pausado, aberta, janelas, horarioDaLoja)
   const barraModo = (
     <div hidden={editorNotaVisivel} style={editorNotaVisivel ? undefined : { display: 'contents' }}>
       <BarraModo
@@ -287,8 +296,8 @@ function PainelDaConversa({
             </span>
             {/* Comanda, canal e, com a janela aberta, o prazo (e a espera atrasada, se a barra não a diz), em uma linha. #1761 (L4): a quantidade de
                 pedidos saiu (está em Histórico). #3234 (C2): fechada, quem diz é a faixa junto do campo. */}
-            <small title={[selecionada.numeroComanda && rotuloDoPedido(selecionada.numeroComanda), canal.nome, prazo, esperaDoCabecalho].filter((x) => typeof x === 'string' && x).join(' · ')}>
-              {selecionada.numeroComanda && apresentacao.capsula?.texto !== `#${selecionada.numeroComanda}` && <>{rotuloDoPedido(selecionada.numeroComanda)} · </>}
+            <small title={[identificacao, canal.nome, prazo, esperaDoCabecalho].filter((x) => typeof x === 'string' && x).join(' · ')}>
+              {identificacao && <>{identificacao} · </>}
               <Icone nome={canal.icone} className={css['canal_' + canal.icone]} /> {canal.nome}
               {/* #3384 (revisão): o atraso fica à vista em qualquer largura; só a janela folgada some abaixo de 1280. */}
               {prazo && <span className={prazoFolgado(janela) ? css.prazoFolgado : undefined}>{' · '}<span title={canal.explicacao[0]}>{prazo}</span></span>}
@@ -298,6 +307,7 @@ function PainelDaConversa({
               {!prazo && janela && !janela.textoLivre && <span className="sr"> · {janela.rotulo}</span>}
             </small>
           </h2>
+          {clienteNovo && <Selo tom={SELO_CLIENTE_NOVO.tom} icone={SELO_CLIENTE_NOVO.icone} tamanho="inline">{SELO_CLIENTE_NOVO.texto}</Selo>}
         </span>
         <div className={css.direita}>
           {/* #2437: "Bloqueado" fica só na barra de modo, com o motivo; aqui repetia a palavra (#2185). */}
@@ -315,6 +325,9 @@ function PainelDaConversa({
             : cardapioNoCabecalho && <span className={css.reservaDoMenu} aria-hidden="true" />}
         </div>
       </header>
+
+      {/* #3972: de onde a pessoa veio e por onde chegou (chat do site, WhatsApp), em ordem de hora. */}
+      <FaixaVeioDe conversa={selecionada} conversas={conversas} />
 
       {/* #2134: quem responde a conversa e o Assumir ficam fixos entre o cabeçalho e a conversa.
           Dentro da área que rola, o aviso saía da tela (y=-228 px em 1280x720) e o campo seguia

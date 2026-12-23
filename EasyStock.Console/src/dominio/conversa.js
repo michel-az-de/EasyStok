@@ -3,6 +3,7 @@ import { inicioDoPedidoAtivo } from './entrega'
 import { pedidoEncerrado } from './pedido'
 import { normalizarBuscaCadastro, termoBuscaCadastro, telefoneCadastro } from './cadastros'
 import { rotuloDaTag } from './tag'
+import { clienteNovoEsperando } from './clienteNovo'
 
 export const ehLead = (conversa) => conversa.conta === 'lead'
 
@@ -181,6 +182,8 @@ export function contarPorCanal(conversas, canais, agora, assumidas = {}, aberta 
 // em "Urgência" ele já é o primeiro degrau de prioridade em qualquer aba.
 // #3436: acima dele, a conversa que precisa de você com a restrição alimentar nas falas ainda sem
 // resposta: risco à saúde passa na frente de atraso. Respondida, ela volta à regra do #1427.
+// #3972: abaixo dela e acima do SLA estourado, quem nunca comprou e espera resposta (o cliente novo). É um degrau da
+// ordenação "Urgência", não um grupo novo; nas outras ordens e na aba "Precisa de você" a regra segue como era.
 export function ordenarBalcao(conversas, agora, {
   ordenacao = 'urgencia', assumidas = {}, janelas = [], aberta = true, expediente = null, aba = null,
 } = {}) {
@@ -192,8 +195,10 @@ export function ordenarBalcao(conversas, agora, {
   const restritas = new Set(conversas.filter((c) => restricaoSemResposta(c)
     && precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).map((c) => c.id))
   const restrita = (c) => restritas.has(c.id)
+  const novos = new Set(conversas.filter((c) => clienteNovoEsperando(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).map((c) => c.id))
+  const novo = (c) => novos.has(c.id)
   const ordenada = ordenarSemSla([...conversas], agora, {
-    ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita,
+    ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita, novo,
   })
   if (aba !== 'precisa' || ordenacao === 'urgencia') return ordenada
   return [
@@ -203,7 +208,7 @@ export function ordenarBalcao(conversas, agora, {
   ]
 }
 
-function ordenarSemSla(lista, agora, { ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita }) {
+function ordenarSemSla(lista, agora, { ordenacao, assumidas, janelas, aberta, expediente, atrasada, restrita, novo }) {
   if (ordenacao === 'recentes') {
     return lista.sort((a, b) => new Date(b.ultimaEm).getTime() - new Date(a.ultimaEm).getTime())
   }
@@ -215,9 +220,9 @@ function ordenarSemSla(lista, agora, { ordenacao, assumidas, janelas, aberta, ex
       return new Date(a.ultimaEm).getTime() - new Date(b.ultimaEm).getTime()
     })
   }
-  // Padrão "Urgência": restrição alimentar sem resposta (#3436), SLA de resposta estourado (#1427),
-  // depois quem precisa dela, e dentro de cada grupo quem espera há mais tempo sobe.
-  const prioridades = new Map(lista.map((c) => [c.id, restrita(c) ? 3 : atrasada(c) ? 2
+  // Padrão "Urgência": restrição alimentar sem resposta (#3436), cliente novo esperando (#3972), SLA de resposta
+  // estourado (#1427), depois quem precisa dela, e dentro de cada grupo quem espera há mais tempo sobe.
+  const prioridades = new Map(lista.map((c) => [c.id, restrita(c) ? 4 : novo(c) ? 3 : atrasada(c) ? 2
     : precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente) ? 1 : 0]))
   return lista.sort((a, b) => {
     const prioridadeA = prioridades.get(a.id)

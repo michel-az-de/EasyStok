@@ -204,7 +204,7 @@ function minutosDeEspera(em, agora, sla, expediente) {
 // Última fala do cliente sem resposta. As mensagens carregadas decidem; sem
 // nenhuma carregada, vale o que a API diz no resumo (`aguardaResposta` e
 // `ultimaEntradaEm`, #1427), sem texto.
-function ultimaSemResposta(conversa) {
+export function ultimaSemResposta(conversa) {
   const ultima = mensagensSemRespostaReal(conversa).at(-1)
   if (ultima) return ultima
   if ((conversa.mensagens ?? []).length === 0 && conversa.aguardaResposta && conversa.ultimaEntradaEm) {
@@ -216,7 +216,7 @@ function ultimaSemResposta(conversa) {
 // `bloqueio` chega normalizado do repositório: com o campo, a conversa está
 // bloqueada. Conversa bloqueada sai da lista padrão do balcão, então contar ela
 // aqui deixaria a contagem maior que a lista.
-const foraDeAlcance = (conversa) =>
+export const foraDeAlcance = (conversa) =>
   Boolean(conversa.bloqueio) || conversa.estado === 'Encerrado'
 
 // Cliente falou por último e a espera passou do SLA da loja: toda fala pendente conta, pergunta ou não.

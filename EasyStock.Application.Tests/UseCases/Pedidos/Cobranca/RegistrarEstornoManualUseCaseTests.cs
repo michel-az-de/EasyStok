@@ -104,4 +104,30 @@ public class RegistrarEstornoManualUseCaseTests
             .Which.Codigo.Should().Be("valor_ja_destinado");
         (await caso.ExecuteAsync(Devolver(10m))).Valor.Should().Be(10m);
     }
+
+    [Fact]
+    public async Task Depois_do_ifood_devolver_os_60_a_loja_devolve_os_40_em_dinheiro()
+    {
+        // C2-1: a devolucao do iFood gravada como estorno nao pode ser descontada duas vezes do teto da loja.
+        var (f, _) = Montar();
+        f.Pedido.Pagamentos.Clear();
+        f.AdicionarPagamento("IFOOD-1", 60m, metodo: "ifood");
+        f.AdicionarPagamento(null, 40m, metodo: "dinheiro");
+        var ifood = f.Pedido.Pagamentos.Single(p => p.Metodo == "ifood").Id;
+        f.PedidoRepo.ListarEstornosManuaisAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<PedidoEstornoManual> { new() { Id = Guid.NewGuid(), PedidoId = f.Pedido.Id, PagamentoId = ifood, Valor = 60m } });
+        var online = Substitute.For<IEstornoOnlineRepository>();
+        online.ListarAsync(default, default, default).ReturnsForAnyArgs([]);
+        online.RecebimentosAsync(default, default, default).ReturnsForAnyArgs([]);
+        var creditos = Substitute.For<ICreditoClienteComandaRepository>();
+        creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 0m));
+        var caso = new RegistrarEstornoManualUseCase(f.PedidoRepo, f.CobrancaRepo, f.CaixaRepo, f.Uow, f.Relogio,
+            new SaldoFinanceiroPedido(f.PedidoRepo, online, creditos));
+        var dinheiro = f.Pedido.Pagamentos.Single(p => p.Metodo == "dinheiro").Id;
+
+        var estorno = await caso.ExecuteAsync(new(f.EmpresaId, f.Pedido.Id, Guid.NewGuid(), dinheiro, 40m,
+            "dinheiro", "Desistência", null, true, Guid.NewGuid(), "Dona", NivelAcesso.Admin));
+
+        estorno.Valor.Should().Be(40m);
+    }
 }

@@ -27,6 +27,9 @@ public sealed class BatchLinker(
     ILogger<BatchLinker> log,
     BaixaDeInsumosDaProducao? baixaDeInsumos = null)
 {
+    /// <summary>Marcador em <c>Lote.Observacoes</c>: a baixa de insumo falhou e o reenvio do lote a refaz (#3925).</summary>
+    public const string AvisoDeBaixaPendente = "Insumos: baixa pendente, reenvie o lote";
+
     internal static string CodigoDoLote(Batch batch)
     {
         // #2317: só o namespace novo usa UUID integral. Não altera códigos dos lotes legados.
@@ -179,7 +182,18 @@ public sealed class BatchLinker(
             .Select(m => new { m.Id, m.CriadoEm, m.EstornadaEm })
             .ToListAsync();
         // Nunca baixou, ou a baixa esta valendo: nada a refazer.
-        if (saidas.Count == 0 || saidas.Any(s => s.EstornadaEm is null)) return;
+        // #3925: baixa que falhou deixou o marcador no lote; o reenvio a refaz (a trava e a idempotência ficam na baixa).
+        if (saidas.Count == 0)
+        {
+            if (PossuiMarcador(lote.Observacoes)) await BaixarInsumosDoLoteAsync(lote);
+            return;
+        }
+        if (saidas.Any(s => s.EstornadaEm is null))
+        {
+            // #3925: a saída já foi gravada; o marcador que sobrou (só o aviso falhou depois) sai aqui.
+            if (PossuiMarcador(lote.Observacoes)) await AjustarMarcadorAsync(lote, pendente: false);
+            return;
+        }
 
         // A ultima baixa e o conjunto de saidas do mesmo instante (uma por lote de insumo). So volta
         // inteira: se alguem estornou parte dela a mao, refazer pela receita desfaria essa correcao.
@@ -197,16 +211,14 @@ public sealed class BatchLinker(
 
     /// <summary>
     /// #1526: baixa de insumo e embalagem do lote, uma vez só (a saída leva "Insumo da produção {codigo}").
-    /// Falha aqui não derruba o sync: o lote e a entrada já estão gravados.
+    /// Falha aqui não derruba o sync: o lote e a entrada já estão gravados. #3925: a falha deixa
+    /// <see cref="AvisoDeBaixaPendente"/> no lote, e o reenvio refaz.
     /// </summary>
     private async Task BaixarInsumosDoLoteAsync(Lote lote)
     {
         if (baixaDeInsumos is null) return;
         try
         {
-            // Saida estornada nao conta: o lote foi excluido e voltou (#1543).
-            if (await LoteMobileEstadoReconciler.SaidasDeInsumoAbertas(db, lote).AsNoTracking().AnyAsync()) return;
-
             var pratos = new List<PratoParaBaixa>();
             foreach (var item in lote.Itens.Where(i => i.ProdutoId.HasValue && i.Quantidade > 0))
             {
@@ -217,18 +229,42 @@ public sealed class BatchLinker(
             }
             if (pratos.Count == 0) return;
 
+            // #3925: o contexto é compartilhado entre os lotes do envio. Sem isso, o FOR UPDATE devolve o
+            // ItemEstoque rastreado pelo lote anterior, com saldo e xmin velhos (outro caixa pode ter vendido).
+            DesanexarEstoque();
+
             // #3915: conferir o saldo e baixar na mesma transação; o FOR UPDATE da conferência só vale até o commit.
-            var avisos = await db.ExecuteInTransactionSemRetryAsync(ct =>
-                baixaDeInsumos.BaixarAsync(lote.EmpresaId, pratos, lote.Codigo, lote.DataProducao, ct, lote.LojaId));
-            if (avisos.Count == 0) return;
+            var avisos = await db.ExecuteInTransactionSemRetryAsync<IReadOnlyList<string>?>(async ct =>
+            {
+                // #3925: a trava do lote vem antes da checagem; dois envios do mesmo lote se enfileiram aqui e o
+                // segundo enxerga a saída do primeiro. Saída estornada não conta: o lote foi excluído e voltou (#1543).
+                // A trava é SQL: só existe no banco relacional (o InMemory dos testes unitários pula a linha).
+                if (db.Database.IsRelational())
+                    await db.Database.SqlQuery<Guid>($"""
+                        SELECT "Id" AS "Value" FROM lotes WHERE "EmpresaId" = {lote.EmpresaId} AND "Id" = {lote.Id} FOR UPDATE
+                        """).ToListAsync(ct);
+                if (await LoteMobileEstadoReconciler.SaidasDeInsumoAbertas(db, lote).AsNoTracking().AnyAsync(ct)) return null;
+                return await baixaDeInsumos.BaixarAsync(lote.EmpresaId, pratos, lote.Codigo, lote.DataProducao, ct, lote.LojaId);
+            });
+            if (avisos is null)
+            {
+                // #3925: a saída já existia (a baixa gravou e só o aviso falhou); o marcador que sobrou sai agora.
+                if (PossuiMarcador(lote.Observacoes)) await AjustarMarcadorAsync(lote, pendente: false);
+                return;
+            }
+            if (avisos.Count == 0 && !PossuiMarcador(lote.Observacoes)) return;
             foreach (var aviso in avisos)
                 log.LogWarning("Baixa de insumo do lote {Codigo} (PWA): {Aviso}", lote.Codigo, aviso);
-            var rastreado = await db.Set<Lote>().FirstOrDefaultAsync(l => l.Id == lote.Id);
+            var rastreado = await db.Set<Lote>().FirstOrDefaultAsync(l => l.Id == lote.Id && l.EmpresaId == lote.EmpresaId);
             if (rastreado is not null)
             {
-                rastreado.Observacoes = string.Join(" ", new[] { rastreado.Observacoes, $"Insumos: {string.Join(" ", avisos)}" }
-                    .Where(t => !string.IsNullOrWhiteSpace(t)));
-                await db.SaveChangesAsync();
+                var observacoes = TirarMarcador(rastreado.Observacoes);
+                if (avisos.Count > 0) observacoes = Juntar(observacoes, $"Insumos: {string.Join(" ", avisos)}");
+                if (observacoes != rastreado.Observacoes)
+                {
+                    rastreado.Observacoes = observacoes;
+                    await db.SaveChangesAsync();
+                }
             }
         }
         catch (Exception ex)
@@ -236,9 +272,51 @@ public sealed class BatchLinker(
             // #1543: a baixa pode ter falhado no meio. O que ela deixou no contexto nao pode ir ao banco
             // no proximo SaveChanges (insumo baixado pela metade, sem a saida que o explica).
             db.DescartarMudancasPendentes();
+            DesanexarEstoque();
             log.LogError(ex, "Baixa de insumo do lote {LoteId} (PWA) FALHOU: {Tipo}: {Mensagem}", lote.Id, ex.GetType().Name, ex.Message);
+            await AjustarMarcadorAsync(lote, pendente: true);
         }
     }
+
+    /// <summary>#3925: põe ou tira <see cref="AvisoDeBaixaPendente"/> num SaveChanges próprio; falhar aqui só vai ao log.</summary>
+    private async Task AjustarMarcadorAsync(Lote lote, bool pendente)
+    {
+        try
+        {
+            var rastreado = await db.Set<Lote>().FirstOrDefaultAsync(l => l.Id == lote.Id && l.EmpresaId == lote.EmpresaId);
+            if (rastreado is null || PossuiMarcador(rastreado.Observacoes) == pendente) return;
+            rastreado.Observacoes = pendente
+                ? Juntar(rastreado.Observacoes, AvisoDeBaixaPendente)
+                : TirarMarcador(rastreado.Observacoes);
+            await db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            db.DescartarMudancasPendentes();
+            log.LogError(ex, "Marcador de baixa pendente do lote {LoteId} (PWA) não foi ajustado", lote.Id);
+        }
+    }
+
+    // Só entidades sem pendência saem do rastreamento: o resto segue para o SaveChanges de quem chamou.
+    private void DesanexarEstoque()
+    {
+        foreach (var entrada in db.ChangeTracker.Entries()
+                     .Where(e => e.Entity is ItemEstoque or MovimentacaoEstoque && e.State == EntityState.Unchanged).ToList())
+            entrada.State = EntityState.Detached;
+    }
+
+    private static bool PossuiMarcador(string? observacoes) =>
+        observacoes?.Contains(AvisoDeBaixaPendente, StringComparison.Ordinal) == true;
+
+    private static string? TirarMarcador(string? observacoes)
+    {
+        if (observacoes is null) return null;
+        var restante = string.Join(" ", observacoes.Split(AvisoDeBaixaPendente).Select(p => p.Trim()).Where(p => p.Length > 0));
+        return restante.Length == 0 ? null : restante;
+    }
+
+    private static string Juntar(string? atual, string novo) =>
+        string.Join(" ", new[] { atual, novo }.Where(t => !string.IsNullOrWhiteSpace(t)));
 
     // O codigo que o PWA gerou pode ter caractere que o VO recusa; sem codigo e melhor que sem entrada.
     private static CodigoLote? CodigoDoLote(string codigo)

@@ -61,4 +61,16 @@ public class CampanhaInputTests
         CampanhaInput.Resolver(new CampanhaInput(), daConversa, OrigemAnuncio.ViaSite, Agora).Should().BeSameAs(daConversa);
         CampanhaInput.Resolver(null, null, OrigemAnuncio.ViaSite, Agora).Should().BeNull();
     }
+
+    [Fact]
+    public void Resolver_CampanhaOrganica_NaoSubstituiAnuncioDaConversa_MasPreencheQuandoNaoHa()
+    {
+        var ctwa = OrigemAnuncio.DoAnuncioWhatsApp("111", "Promo", null, Agora);
+        var organica = new CampanhaInput(UtmSource: "direto", UtmMedium: "Organico");
+
+        CampanhaInput.Resolver(organica, ctwa, OrigemAnuncio.ViaSite, Agora).Should().BeSameAs(ctwa);
+        CampanhaInput.Resolver(organica, null, OrigemAnuncio.ViaSite, Agora)!.Meio.Should().Be(OrigemAnuncio.MeioOrganico);
+        CampanhaInput.Resolver(new CampanhaInput(UtmSource: "google", UtmMedium: "cpc"), OrigemAnuncio.Resolver(
+            organica.ParaOrigem(OrigemAnuncio.ViaSite, Agora), null), OrigemAnuncio.ViaSite, Agora)!.Meio.Should().Be("cpc");
+    }
 }

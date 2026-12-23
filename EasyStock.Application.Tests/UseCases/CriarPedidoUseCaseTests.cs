@@ -74,6 +74,23 @@ public class CriarPedidoUseCaseTests
         salvo.Origem.Should().Be("mobile");
     }
 
+    [Theory]
+    [InlineData("iFood", "ifood-manual")]
+    [InlineData("ifood", "ifood-manual")]
+    [InlineData(" WhatsApp ", "whatsapp")]
+    [InlineData("canal com espaço", null)]
+    [InlineData("um-codigo-longo-demais-para-a-coluna", null)]
+    public async Task Canal_do_pedido_manual_e_normalizado_e_ifood_fica_reservado_a_integracao(string digitado, string? esperado)
+    {
+        // #3970 (C1-4, D-1): "ifood" é o valor com que a integração marca o pedido do iFood; o lançamento à mão não o usa.
+        Pedido? salvo = null;
+        _pedidoRepo.When(r => r.AddAsync(Arg.Any<Pedido>())).Do(ci => salvo = ci.Arg<Pedido>());
+
+        await Sut().ExecuteAsync(new CriarPedidoCommand(Guid.NewGuid(), Origem: "mobile", Canal: digitado));
+
+        salvo!.Canal.Should().Be(esperado);
+    }
+
     [Fact]
     public async Task PedidoAgendadoCriadoNoErp_GravaInicioPrevisto()
     {

@@ -1,3 +1,5 @@
+using EasyStock.Application.Ports.Output.Integration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using EasyStock.Application.DependencyInjection;
 using EasyStock.Infra.Async.DependencyInjection;
 using EasyStock.Infra.Async.Storage;
@@ -151,6 +153,10 @@ builder.Services.AddEasyStockIntegrationResilience();
 
 // iFood (F1.2, #3858): o Worker fala com o iFood (polling, F1.3). Sem credencial fica desligado, com aviso.
 builder.Services.AddIfoodClient(builder.Configuration);
+// F1.3 (#3859): polling de eventos do iFood, desligado até Ifood:Polling:Enabled=true.
+builder.Services.AddSingleton<IfoodEventosPoller>();
+builder.Services.TryAddScoped<IProcessadorEventoIfood, ProcessadorEventoIfoodAguardandoImportacao>();
+builder.Services.AddHostedService<IfoodEventosPollingService>();
 // Atendimento WhatsApp (S02) — cliente da Cloud API que MetaCloudWhatsAppProvider delega.
 builder.Services.AddEasyStockWhatsAppCloudClient(builder.Configuration);
 builder.Services.AddEasyStockMetaMensageria(builder.Configuration);

@@ -386,6 +386,7 @@ public sealed class LoteMobileEntradaEstoqueTests : IDisposable
         await linker.ExecuteAsync(["b-1"], _empresaId);
         await _db.SaveChangesAsync();
 
+        await receita.Received().GetByProdutoFinalAsync(_empresaId, _produtoErpId, null, Arg.Any<CancellationToken>());
         _db.ChangeTracker.Clear();
         _db.Set<ItemEstoque>().IgnoreQueryFilters().Single(i => i.Id == loteDeMolho.Id).QuantidadeAtual.Value
             .Should().Be(10m, "a baixa falhou: nada dela pode ficar gravado");
@@ -428,6 +429,68 @@ public sealed class LoteMobileEntradaEstoqueTests : IDisposable
 
         await itens.Received().GetLotesDisponiveisParaSaidaAsync(
             _empresaId, molho.Id, Arg.Any<Guid?>(), Arg.Any<bool>(), Arg.Any<bool>(), Arg.Is<Guid?>(g => g == _lojaId));
+    }
+
+    [Fact]
+    public async Task LoteAntigoSemSaidaNemMarcador_ReenviadoNaoBaixaInsumo()
+    {
+        // #3925: lote que chegou antes da baixa de insumo (sem saída e sem marcador) não é refeito pelo reenvio.
+        var molho = new Produto
+        {
+            Id = Guid.NewGuid(), EmpresaId = _empresaId, Nome = "Molho", Tipo = TipoProduto.Fisico,
+            Status = StatusProduto.Ativo, CategoriaId = Guid.NewGuid(), UnidadeMedidaBase = UnidadeMedida.G, EhInsumo = true
+        };
+        _db.Add(molho);
+        _db.Set<Produto>().Single(p => p.Id == _produtoErpId).BaixaInsumoAutomatica = true;
+        _db.SaveChanges();
+
+        await AplicarAsync(Lote("b-1", 5));
+        await _linker.ExecuteAsync(["b-1"], _empresaId);
+        await _db.SaveChangesAsync();
+
+        var receita = Substitute.For<IProdutoComposicaoRepository>();
+        var baixa = new BaixaDeInsumosDaProducao(receita, Substitute.For<IItemEstoqueRepository>(), null!, Substitute.For<IProdutoRepository>());
+        var linker = new BatchLinker(_db, new LoteRepository(_db),
+            new LoteMobileEstadoReconciler(_db, NullLogger<LoteMobileEstadoReconciler>.Instance),
+            NullLogger<BatchLinker>.Instance, baixa);
+
+        await linker.ExecuteAsync(["b-1"], _empresaId);
+
+        await receita.DidNotReceive().GetByProdutoFinalAsync(
+            Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+        _db.Set<MovimentacaoEstoque>().IgnoreQueryFilters().Count(m => m.Tipo == TipoMovimentacaoEstoque.Saida)
+            .Should().Be(0, "o reenvio de lote sem saída e sem marcador não baixa insumo");
+    }
+
+    [Fact]
+    public async Task ReenviarLoteComSaidaAbertaEMarcador_TiraOMarcadorSemRefazerABaixa()
+    {
+        // #3925: a saída já gravada vale; o marcador que sobrou (só o aviso falhou) sai no reenvio, e as outras observações ficam.
+        await SincronizarLoteAsync("b-1", 5);
+        var lote = _db.Set<Lote>().IgnoreQueryFilters().Single(l => l.MobileBatchId == "b-1");
+        _db.Add(new MovimentacaoEstoque
+        {
+            Id = Guid.NewGuid(), EmpresaId = _empresaId, ProdutoId = _produtoErpId,
+            Tipo = TipoMovimentacaoEstoque.Saida, Natureza = NaturezaMovimentacaoEstoque.Producao,
+            Quantidade = Quantidade.From(4), DocumentoReferencia = BaixaDeInsumosDaProducao.DocumentoDaProducao(lote.Codigo),
+            DataMovimentacao = DateTime.UtcNow, CriadoEm = DateTime.UtcNow
+        });
+        lote.Observacoes = $"Conferir a contagem {BatchLinker.AvisoDeBaixaPendente}";
+        _db.SaveChanges();
+
+        var receita = Substitute.For<IProdutoComposicaoRepository>();
+        var baixa = new BaixaDeInsumosDaProducao(receita, Substitute.For<IItemEstoqueRepository>(), null!, Substitute.For<IProdutoRepository>());
+        var linker = new BatchLinker(_db, new LoteRepository(_db),
+            new LoteMobileEstadoReconciler(_db, NullLogger<LoteMobileEstadoReconciler>.Instance),
+            NullLogger<BatchLinker>.Instance, baixa);
+
+        await linker.ExecuteAsync(["b-1"], _empresaId);
+
+        _db.Set<Lote>().IgnoreQueryFilters().Single(l => l.MobileBatchId == "b-1").Observacoes
+            .Should().Be("Conferir a contagem");
+        await receita.DidNotReceive().GetByProdutoFinalAsync(
+            Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>());
+        Saidas(NaturezaMovimentacaoEstoque.Producao).Should().ContainSingle();
     }
 
     [Fact]

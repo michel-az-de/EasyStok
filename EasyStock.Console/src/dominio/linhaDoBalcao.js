@@ -10,6 +10,7 @@
 import { PAUSA_POR_OUTRO } from './atencao'
 import { mensagensSemRespostaReal } from './mensagem'
 import { rotuloDaTag } from './tag'
+import { SELO_CLIENTE_NOVO } from './clienteNovo'
 
 const ESTADOS = {
   bloqueado: { chave: 'bloqueado', texto: 'Bloqueado', tom: 'perigo', icone: 'lock' },
@@ -50,11 +51,15 @@ export function pendentesDaLinha(conversa) {
 // "Passou para você" (quem, quando e por quê, rodada 12), o passo do pedido, até quando entregar, se a janela de 24 h fechou (aí a hora da
 // entrega sai, porque nada sai livre mesmo) e a tag que achou a busca. Lista
 // vazia quando não há nada: a linha fica em duas.
+// #3972: `origemContato` é de onde a pessoa veio (Instagram, Google, anúncio...), outra coisa que a `origem` da passagem.
 export function contextoDaLinha({
-  origem = null, pedido = null, entregaAte = null, janelaFechada = false, tagAchada = null,
+  origem = null, clienteNovo = false, origemContato = null, pedido = null, entregaAte = null, janelaFechada = false, tagAchada = null,
 } = {}) {
   const itens = []
+  // #3972: o selo "Novo · sem pedido" abre a linha de chips; no cartão estreito não cabe ao lado do nome e do tempo de espera.
+  if (clienteNovo) itens.push({ chave: 'clienteNovo', ...SELO_CLIENTE_NOVO })
   if (origem) itens.push({ chave: 'origem', texto: origem, icone: null, tom: 'aviso' })
+  if (origemContato) itens.push({ chave: 'origemContato', texto: origemContato.texto, icone: origemContato.icone, tom: 'neutro' })
   if (pedido) itens.push({ chave: 'pedido', ...pedido })
   if (janelaFechada) itens.push({ chave: 'janela', texto: 'Só modelo', icone: 'lock', tom: 'neutro' })
   else if (entregaAte) itens.push({ chave: 'entrega', texto: `entrega até ${entregaAte}`, icone: 'moto', tom: 'neutro' })

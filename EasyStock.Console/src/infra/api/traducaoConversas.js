@@ -153,6 +153,9 @@ export function conversaDaApi(resumo, mensagensDaApi, usuario, agora = Date.now(
     numeroComanda: resumo.numeroComanda || null,
     conta: resumo.clienteId ? 'cliente' : 'lead',
     relacionamento: relacionamentoDaApi(resumo.clienteId, resumo.temPedido), // #2461
+    // #3972: de onde a pessoa veio (plataforma, via, fonte, meio, campanha, anúncio, se há id de clique) e quando a conversa começou.
+    origem: resumo.origem ?? null,
+    iniciadaEm: instante(resumo.iniciadaEm),
     // Chave do cadastro na API: consentimento (S38) e o que mais for por cliente.
     clienteId: resumo.clienteId ?? null,
     vinculoRevisao: resumo.vinculoRevisao ?? 0,

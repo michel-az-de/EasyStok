@@ -8,13 +8,15 @@ namespace EasyStock.Application.Tests.UseCases;
 
 public class TrocarJanelaPedidoRetiradaTests
 {
-    [Fact]
-    public async Task PedidoDeRetirada_NaoOcupaVagaDeEntrega()
+    [Theory]
+    [InlineData(ModalidadeDoPedido.Retirada)]
+    [InlineData(ModalidadeDoPedido.ConsumoNoLocal)] // #3970 (C1-7): consumo no local também não sai entregando
+    public async Task PedidoQueNaoEEntrega_NaoOcupaVagaDeEntrega(ModalidadeDoPedido modalidade)
     {
         // #3763 (entregas-6): retirada não tem vaga nem frete; ocupar janela consumiria a capacidade de quem sai entregando.
         var empresaId = Guid.NewGuid();
         var pedido = Pedido.Criar(empresaId);
-        pedido.Modalidade = ModalidadeDoPedido.Retirada;
+        pedido.Modalidade = modalidade;
         var pedidos = Substitute.For<IPedidoRepository>();
         pedidos.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
         var vagas = Substitute.For<IVagaOcupadaRepository>();

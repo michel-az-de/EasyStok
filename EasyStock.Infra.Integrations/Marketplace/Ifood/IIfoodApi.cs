@@ -14,4 +14,13 @@ public interface IIfoodApi
 
     /// <summary>Escrita sem retry automático (a ação não é idempotente). Erro lança <see cref="IfoodApiException"/>.</summary>
     Task EscreverAsync(HttpMethod metodo, string caminho, object? corpo = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// <c>GET events:polling</c> com <c>x-polling-merchants</c> (F1.3, #3859). Até 100 lojas por chamada: quem chama
+    /// divide. 204 devolve lista vazia. Pipeline próprio, sem disjuntor (ver <c>IntegrationCategories.IfoodEventos</c>).
+    /// </summary>
+    Task<IReadOnlyList<IfoodEvento>> BuscarEventosAsync(IReadOnlyCollection<string> merchantIds, CancellationToken ct = default);
+
+    /// <summary><c>POST events/acknowledgment</c>, em lotes de 2000 ids. Só depois de gravar o evento.</summary>
+    Task ConfirmarEventosAsync(IReadOnlyCollection<string> eventoIds, CancellationToken ct = default);
 }
