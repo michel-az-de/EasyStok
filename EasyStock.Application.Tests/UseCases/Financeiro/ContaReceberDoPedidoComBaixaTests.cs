@@ -482,6 +482,20 @@ public class ContaReceberDoPedidoComBaixaTests
         c.Eventos.Should().ContainSingle().Which.Descricao!.Length.Should().BeLessThanOrEqualTo(ContaFinanceiraEvento.DescricaoMaxLength);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Descricao_longa_com_emoji_e_cortada_sem_partir_o_emoji(int deslocamento)
+    {
+        var descricao = new string('m', deslocamento) + string.Concat(Enumerable.Repeat("😀", 300));
+
+        var evento = ContaFinanceiraEvento.ParaContaReceber(Guid.NewGuid(), Guid.NewGuid(), TipoEventoContaFinanceira.Cancelada, descricao);
+
+        evento.Descricao!.Length.Should().BeLessThanOrEqualTo(ContaFinanceiraEvento.DescricaoMaxLength);
+        evento.Descricao.Should().EndWith("…");
+        char.IsHighSurrogate(evento.Descricao[^2]).Should().BeFalse("o corte não pode deixar metade de um emoji");
+    }
+
     [Fact]
     public async Task Estorno_de_uma_das_baixas_tira_na_Efi_o_pix_que_deixou_de_valer()
     {

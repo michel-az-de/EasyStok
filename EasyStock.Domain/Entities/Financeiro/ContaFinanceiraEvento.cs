@@ -88,6 +88,12 @@ public class ContaFinanceiraEvento
         };
     }
 
-    private static string? Limitar(string? descricao) =>
-        descricao is { Length: > DescricaoMaxLength } ? descricao[..(DescricaoMaxLength - 1)] + "…" : descricao;
+    // Corte sem partir emoji: surrogate solto faz o Npgsql recusar o texto e derruba a transação.
+    private static string? Limitar(string? descricao)
+    {
+        if (descricao is not { Length: > DescricaoMaxLength }) return descricao;
+        var corte = DescricaoMaxLength - 1;
+        if (char.IsHighSurrogate(descricao[corte - 1])) corte--;
+        return descricao[..corte] + "…";
+    }
 }
