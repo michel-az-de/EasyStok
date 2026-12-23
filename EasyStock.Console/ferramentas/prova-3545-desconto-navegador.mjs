@@ -98,7 +98,7 @@ try {
 
   const c1 = await comanda(12.5, 'com-desconto')
   assert.match(c1, /Desconto primeiro pedido/, 'comanda mostra o rótulo do desconto')
-  assert.match(c1, /- R\$\s?12,50/, 'comanda mostra o valor do desconto')
+  assert.match(c1, /− R\$\s?12,50/, 'comanda mostra o valor do desconto')
   assert.match(c1, /Pedido atual · R\$\s?112,50/, 'comanda mostra o total abatido')
   for (const [valor, nome] of [[0, 'zero'], [undefined, 'ausente']]) {
     const t = await comanda(valor, `sem-desconto-${nome}`)

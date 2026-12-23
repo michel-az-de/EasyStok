@@ -1,0 +1,274 @@
+// #4003: o cabecalho da conversa, a ficha "De onde veio" e a saida animada do menu, no console real (modo API, HTTP controlado).
+//   A. 1280/1440/1920: com caminho, `[data-veio-de]` dentro de `h2 small`, que fica em uma linha;
+//   B. 1280/1440/1920: cliente novo de nome longo: nome e selo na mesma linha, selo sem esticar, sem sobra na linha (nome inteiro em 1920);
+//   C. sem caminho: sem `[data-veio-de]`, `small` em uma linha;  D. ficha: nenhuma seta e o ultimo item visual de uma linha;
+//   E. menu: animacao de entrada, Esc zera `role=menu`, copia inert/aria-hidden some em ate 400 ms, foco volta ao botao;
+//   F. Enter, Esc, Enter seguidos: menu aberto, foco em menuitem, seta move o foco;  G. reduce: sem copia;  H. nenhum pageerror.
+// PLAYWRIGHT_MODULE e CONSOLE_URL vem do runner (rodar-provas.mjs).
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+const origem = process.env.CONSOLE_URL ?? 'http://127.0.0.1:5790'
+const empresa = '11111111-1111-4111-8111-111111111111', usuario = '22222222-2222-4222-8222-222222222222'
+
+const agora = Date.now()
+const antes = (min) => new Date(agora - min * 60000).toISOString()
+const base = { situacao: 'Assumida', assumidaPorUsuarioId: usuario, assumidaPorNome: 'Dona de teste', naoLidas: 0, slaRespostaMinutos: 5, dentroDaJanela: true, origem: null }
+const resumo = (id, c) => ({ ...base, id, ultimaMensagemEntradaEm: c.espera != null ? antes(c.espera) : null, aguardaResposta: c.espera != null,
+  ultimaMensagemEm: antes(c.espera ?? c.ha ?? 60), ultimaMensagemTexto: c.texto, iniciadaEm: antes(c.inicio ?? c.espera ?? c.ha ?? 60), ...c })
+const ORIGEM_INSTAGRAM = { plataforma: 'meta', via: 'site_chat', fonte: 'instagram', meio: 'organico', campanha: null, tituloAnuncio: null, temIdClique: false }
+const NOME_LONGO = 'Mariana Aparecida dos Santos Albuquerque'
+const aberta = { situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null }
+const conversas = [
+  resumo('c-sem', { canal: 'WhatsApp', contatoNome: 'Cliente Tres', contatoIdExterno: '5511990000001', clienteId: '33333333-3333-4333-8333-333333333301', temPedido: true, ha: 15, texto: 'Chegou tudo certo, valeu', numeroComanda: 54 }),
+  resumo('c-ana-w', { ...aberta, canal: 'WhatsApp', contatoNome: 'Ana', contatoIdExterno: '5511990000003', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, espera: 6, inicio: 7, texto: 'Prefiro continuar por aqui, pode ser?', numeroComanda: 57 }),
+  resumo('c-ana-s', { ...aberta, canal: 'ChatSite', contatoNome: 'Ana', contatoIdExterno: 'visitante-1', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, espera: 8, inicio: 8, texto: 'Oi, vi o anúncio e queria ver o cardápio', numeroComanda: 56, origem: ORIGEM_INSTAGRAM }),
+  resumo('c-atraso', { canal: 'WhatsApp', contatoNome: 'Cliente Atraso', contatoIdExterno: '5511990000011', clienteId: '33333333-3333-4333-8333-333333333311', temPedido: false, espera: 200, inicio: 200, texto: 'Ainda sem resposta?', numeroComanda: 59, origem: ORIGEM_INSTAGRAM }),
+  resumo('c-longo', { ...aberta, canal: 'WhatsApp', contatoNome: NOME_LONGO, contatoIdExterno: '5511990000009', clienteId: '33333333-3333-4333-8333-333333333309', temPedido: false, espera: 3, inicio: 3, texto: 'Oi, quero fazer um pedido', numeroComanda: 58 }),
+]
+const mensagens = (c) => c.aguardaResposta
+  ? [{ id: `${c.id}-m`, direcao: 'Entrada', texto: c.ultimaMensagemTexto, enviadaEm: c.ultimaMensagemEm, tipoConteudo: 'Texto', autor: 'Cliente', status: 'Entregue' }]
+  : [{ id: `${c.id}-m`, direcao: 'Saida', texto: c.ultimaMensagemTexto, enviadaEm: c.ultimaMensagemEm, tipoConteudo: 'Texto', autor: 'Humano', status: 'Entregue', enviadaPorUsuarioId: usuario }]
+
+const browser = await chromium.launch({ headless: true })
+const erros = [], falhas = []
+async function abrir(largura = 1440, { movimento = true, lembretes = 0, altura = 900 } = {}) {
+  const contexto = await browser.newContext({ viewport: { width: largura, height: altura }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: movimento ? 'no-preference' : 'reduce' })
+  await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
+    empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
+  await contexto.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (!path.startsWith('/api/')) return route.continue()
+    const ok = (data) => route.fulfill({ json: { data } })
+    if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento'].map((id) => ({ id, liberado: true })), acoes: { editarAtendimento: true } })
+    if (path === '/api/atendimento/lembretes' && route.request().method() === 'GET') {
+      return ok(Array.from({ length: lembretes }, (_, i) => ({ id: `44444444-4444-4444-8444-4444444444${String(i).padStart(2, '0')}`, texto: `Retomar contato ${i + 1}`,
+        venceEm: antes(30 + i), vistoEm: null, tipo: 'Manual', conversaId: null })))
+    }
+    if (path === '/api/atendimento/conversas') return ok(conversas)
+    const [, id] = path.match(/\/conversas\/([^/]+)\/mensagens$/) ?? []
+    if (id) return ok(mensagens(conversas.find((c) => c.id === id) ?? conversas[0]))
+    if (path.endsWith('/pedido')) return ok(null)
+    if (path.endsWith('/dossie')) {
+      const c = conversas.find((x) => path.includes(`/${x.id}/`)) ?? conversas[0]
+      return ok({ cliente: { id: c.clienteId, nome: c.contatoNome, telefone: `+${c.contatoIdExterno}` }, enderecos: [], totalPedidos: 0, notas: [], tags: [] })
+    }
+    if (path === '/api/atendimento/expediente') return ok({ horarios: [], controleManual: 'ForcarAberta', mensagemLojaFechada: '' })
+    if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
+    if (path === '/api/atendimento/agenda') return ok({ lojaDisponivel: true, dias: [] })
+    if (path === '/api/atendimento/atendentes') return ok([{ id: usuario, nome: 'Dona de teste' }])
+    if (route.request().method() !== 'GET') return ok({})
+    return ok([])
+  })
+  const page = await contexto.newPage()
+  page.setDefaultTimeout(10000)
+  page.setDefaultNavigationTimeout(60000)
+  page.on('pageerror', (e) => erros.push(e.message))
+  await page.goto(`${origem}/#/m/atendimento/balcao`)
+  await page.locator('button[data-conversa-id]').first().waitFor({ timeout: 30000 })
+  return page
+}
+async function caso(nome, rodar) {
+  try { await rodar(); console.log(`ok  ${nome}`) } catch (e) { falhas.push(`${nome}: ${String(e.message).split('\n')[0]}`); console.log(`FALHA ${nome}: ${String(e.message).split('\n')[0]}`) }
+  for (const contexto of browser.contexts()) await contexto.close()
+}
+async function abrirConversa(page, id) {
+  await page.getByRole('button', { name: /^Todas/ }).click().catch(() => {})
+  await page.locator(`button[data-conversa-id="${id}"]`).click()
+  await page.locator('[data-cabecalho-conversa] h2').waitFor()
+  await page.waitForTimeout(300)
+  assert.ok(await page.locator(`button[data-conversa-id="${id}"]`).evaluate((el) => el.getAttribute('aria-current') === 'true' || el.getAttribute('aria-pressed') === 'true' || el.className.includes('selec') || el.className.includes('ativ')), `conversa ${id} nao ficou selecionada`)
+}
+const medirLinha = (page) => page.locator('[data-cabecalho-conversa] h2 small').evaluate((el) => {
+  const cs = getComputedStyle(el)
+  return { altura: el.getBoundingClientRect().height, linha: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2 }
+})
+
+try {
+  for (const largura of [1280, 1440, 1920]) {
+    await caso(`A ${largura}: com caminho, data-veio-de dentro de h2 small, uma linha`, async () => {
+      const page = await abrir(largura)
+      await abrirConversa(page, 'c-ana-w')
+      assert.equal(await page.locator('[data-cabecalho-conversa] h2 small [data-veio-de]').count(), 1, '[data-veio-de] fora do h2 small')
+      const m = await medirLinha(page)
+      assert.ok(m.altura <= m.linha * 1.5, `h2 small com ${m.altura}px para linha de ${m.linha}px`)
+    })
+    await caso(`B ${largura}: cliente novo de nome longo: nome e selo na mesma linha, selo sem esticar, sem sobra`, async () => {
+      const page = await abrir(largura)
+      await abrirConversa(page, 'c-longo')
+      await page.locator('[data-cabecalho-conversa] h2').getByText('Novo · sem pedido').waitFor()
+      assert.match(await page.locator('[data-cabecalho-conversa] h2').innerText(), /Mariana Aparecida dos Santos Albuquerque/)
+      const d = await page.locator('[data-cabecalho-conversa] h2').evaluate((h2) => {
+        const nome = h2.firstElementChild
+        const selo = [...h2.children].find((c) => c !== nome && c.tagName !== 'SMALL' && /Novo/.test(c.textContent))
+        const rn = nome.getBoundingClientRect(), rs = selo.getBoundingClientRect(), cs = getComputedStyle(selo), ch = getComputedStyle(h2)
+        const faixa = document.createRange(); faixa.selectNodeContents(selo)
+        const texto = faixa.getBoundingClientRect().width
+        const extra = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth)
+        const util = h2.clientWidth - parseFloat(ch.paddingLeft) - parseFloat(ch.paddingRight)
+        return { dTop: Math.abs(rs.top - rn.top), seloW: rs.width, seloMax: texto + extra, cortado: nome.scrollWidth > nome.clientWidth + 1,
+          nomeW: rn.width, gap: rs.left - rn.right, util, sobra: util - (rn.width + rs.width + (rs.left - rn.right)), texto: nome.textContent }
+      })
+      assert.ok(d.dTop < 6, `selo a ${d.dTop}px do topo do nome`)
+      assert.ok(d.seloW <= d.seloMax + 2, `selo esticado: ${d.seloW}px para no maximo ${d.seloMax}px`)
+      if (largura === 1920) assert.ok(!d.cortado, `nome cortado em 1920: ${JSON.stringify(d)}`)
+      if (d.cortado) assert.ok(d.sobra <= 24, `sobra de ${d.sobra}px na linha do h2: ${JSON.stringify(d)}`)
+    })
+    await caso(`C ${largura}: sem caminho: sem data-veio-de e small em uma linha`, async () => {
+      const page = await abrir(largura)
+      await abrirConversa(page, 'c-sem')
+      assert.equal(await page.locator('[data-cabecalho-conversa] [data-veio-de]').count(), 0, 'caminho no cabecalho de conversa sem caminho')
+      const corte = await page.locator('[data-cabecalho-conversa] h2 small').evaluate((el) => ({ falta: el.scrollWidth - el.clientWidth, largura: el.clientWidth, titulo: el.parentElement.clientWidth }))
+      assert.ok(corte.falta <= 1, `linha de apoio curta cortada com espaco sobrando: ${JSON.stringify(corte)}`)
+      assert.ok(corte.largura >= corte.titulo - 1, `linha de apoio nao ocupa o titulo inteiro: ${JSON.stringify(corte)}`)
+      const m = await medirLinha(page)
+      assert.ok(m.altura <= m.linha * 1.5, `h2 small com ${m.altura}px para linha de ${m.linha}px`)
+    })
+  }
+
+  for (const largura of [1280, 1440]) {
+    await caso(`D ${largura}: ficha: nenhuma seta e o ultimo item visual da linha`, async () => {
+      const page = await abrir(largura)
+      await abrirConversa(page, 'c-ana-w')
+      const bloco = page.locator('[data-de-onde-veio]')
+      await bloco.waitFor()
+      const r = await bloco.evaluate((el) => {
+        const setas = [...el.querySelectorAll('svg')].filter((s) => s.nextElementSibling)
+        const itens = [...el.querySelectorAll('p svg, p span, p strong')].map((n) => n.getBoundingClientRect()).filter((b) => b.width > 0)
+        const penduradas = setas.filter((s) => {
+          const b = s.getBoundingClientRect()
+          const linha = itens.filter((o) => Math.abs((o.top + o.height / 2) - (b.top + b.height / 2)) < b.height / 2)
+          return linha.some((o) => o.right > b.right + 1) ? false : true
+        })
+        return { setas: setas.length, penduradas: penduradas.length }
+      })
+      assert.ok(r.setas >= 2, `ficha com ${r.setas} seta(s)`)
+      assert.equal(r.penduradas, 0, `${r.penduradas} seta(s) como ultimo item da linha`)
+    })
+  }
+
+  for (const largura of [1280, 1440]) {
+    for (const n of [1, 12]) {
+      await caso(`I ${largura}: ${n} lembrete(s) novo(s): o contador nao cruza o rotulo "Lembretes"`, async () => {
+        const page = await abrir(largura, { lembretes: n })
+        const sino = page.locator('button[class*="sino"][class*="comRotulo"]').first()
+        await sino.locator('[data-contador-sino]').waitFor()
+        const r = await sino.evaluate((el) => {
+          const rotulo = [...el.querySelectorAll('span')].find((s) => s.textContent === 'Lembretes')
+          const faixa = document.createRange(); faixa.selectNodeContents(rotulo.firstChild)
+          const t = faixa.getBoundingClientRect(), c = el.querySelector('[data-contador-sino]').getBoundingClientRect()
+          const cEsq = c.left - 2, cDir = c.right + 2, cTopo = c.top - 2, cBase = c.bottom + 2
+          const cruzaV = cTopo < t.bottom && cBase > t.top
+          return { contador: el.querySelector('[data-contador-sino]').textContent, cDir, tEsq: t.left, cEsq, tDir: t.right, folga: cruzaV ? Math.max(t.left - cDir, cEsq - t.right) : Infinity }
+        })
+        assert.equal(r.contador, n > 9 ? '9+' : String(n))
+        assert.ok(r.folga >= 2, `contador a ${r.folga}px do rotulo: ${JSON.stringify(r)}`)
+      })
+    }
+  }
+  await caso('J 390: celular: apoio em uma linha, caminho de origem inteiro na linha de baixo, nada passa da janela', async () => {
+    const page = await abrir(390, { altura: 844 })
+    await abrirConversa(page, 'c-atraso')
+    const r = await page.evaluate(() => {
+      const cab = document.querySelector('[data-cabecalho-conversa]'), small = cab.querySelector('h2 small'), veio = small.querySelector('[data-veio-de]'), apoio = small.firstElementChild
+      const caixa = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, altura: b.height } }
+      const linha = parseFloat(getComputedStyle(small).lineHeight) || parseFloat(getComputedStyle(small).fontSize) * 1.2, jan = window.innerWidth
+      return { texto: small.innerText, linha, jan, cab: caixa(cab), apoio: { ...caixa(apoio), texto: apoio.innerText }, veio: veio && { ...caixa(veio), sobra: veio.scrollWidth - veio.clientWidth, texto: veio.innerText },
+        estouro: [...cab.querySelectorAll('*')].filter((el) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().right > jan + 1).map((el) => el.tagName + '.' + el.className) }
+    })
+    assert.match(r.apoio.texto, /Atendimento 59/, `apoio sem a identificacao: ${JSON.stringify(r)}`)
+    assert.ok(r.apoio.altura <= r.linha * 1.5, `apoio em mais de uma linha (dobra o cabecalho): ${JSON.stringify(r)}`)
+    assert.doesNotMatch(r.apoio.texto.trim(), /·$/, `separador pendurado no fim do apoio: "${r.apoio.texto}"`)
+    assert.ok(r.veio, '[data-veio-de] ausente')
+    assert.ok(r.veio.top >= r.apoio.bottom - 1, `caminho na mesma linha do apoio no celular: ${JSON.stringify(r)}`)
+    assert.doesNotMatch(r.veio.texto.trim(), /^·/, `separador no começo da linha do caminho: "${r.veio.texto}"`)
+    assert.ok(r.veio.sobra <= 1 && r.veio.right <= r.jan && r.veio.bottom <= r.cab.bottom + 1, `caminho cortado ou fora do cabecalho: ${JSON.stringify(r)}`)
+    assert.deepEqual(r.estouro, [], `filhos do cabecalho passam da janela: ${r.estouro.join(', ')}`)
+  })
+  await caso('K: dica de texto cortado: fechada fica fora do DOM, abre so com a linha cortada e some ao sair', async () => {
+    const page = await abrir(1440)
+    await abrirConversa(page, 'c-sem')
+    const linha = page.locator('[data-cabecalho-conversa] h2 small')
+    const inicio = (await linha.innerText()).trim().slice(0, 12)
+    const dicas = () => page.evaluate((t) => [...document.querySelectorAll('[data-dica]')].filter((d) => d.textContent.includes(t)).length, inicio)
+    assert.ok(inicio.length >= 8, `linha de apoio curta demais para a prova: "${inicio}"`)
+    assert.equal(await dicas(), 0, 'a dica fechada repete no DOM o texto que ja esta na tela')
+    assert.equal(await linha.getAttribute('aria-describedby'), null, 'a linha de apoio se descreve com o proprio texto')
+    assert.equal(await linha.evaluate((el) => el.scrollWidth > el.clientWidth), false, 'linha curta cortada em 1440')
+    await linha.hover()
+    await page.waitForTimeout(900)
+    assert.equal(await dicas(), 0, 'a dica abriu com a linha inteira a vista')
+    await page.mouse.move(2, 2)
+    await linha.evaluate((el) => { el.style.maxWidth = '90px' })
+    assert.equal(await linha.evaluate((el) => el.scrollWidth > el.clientWidth), true, 'a linha nao ficou cortada com 90 px')
+    await linha.hover()
+    await page.waitForFunction((t) => [...document.querySelectorAll('[data-dica]')].some((d) => d.matches(':popover-open') && d.textContent.includes(t)), inicio, { timeout: 3000 })
+    await page.mouse.move(2, 2)
+    await page.waitForFunction((t) => ![...document.querySelectorAll('[data-dica]')].some((d) => d.textContent.includes(t)), inicio, { timeout: 3000 })
+  })
+  const gatilhoDe = (page) =>page.getByRole('button', { name: 'Mais opções da conversa' })
+  await caso('E: menu: animacao de entrada, Esc zera role=menu, copia inert some em 400 ms, foco volta', async () => {
+    const page = await abrir(1440)
+    await abrirConversa(page, 'c-ana-w')
+    const gatilho = gatilhoDe(page)
+    await gatilho.click()
+    await page.getByRole('menu').waitFor()
+    const anim = await page.evaluate(() => {
+      const menu = document.querySelector('[role="menu"]'), achadas = []
+      for (let el = menu; el && el !== document.documentElement; el = el.parentElement) {
+        for (const a of el.getAnimations()) achadas.push({ nome: a.animationName ?? '', ms: Number(a.effect.getTiming().duration) })
+      }
+      return achadas
+    })
+    assert.ok(anim.some((a) => a.nome && a.ms >= 100 && a.ms <= 260), `sem animacao de entrada de 100 a 260 ms: ${JSON.stringify(anim)}`)
+    await page.waitForTimeout(400)
+    // A saida dura 150 ms: quem a ve e um observador dentro da pagina, que nao depende do tempo de ida e volta da prova.
+    await page.evaluate(() => {
+      window.__saida = []
+      const ver = () => window.__saida.push({ t: performance.now(), menus: [...document.querySelectorAll('[role="menu"]')].map((el) => ({ inert: el.closest('[inert]') !== null, oculto: el.closest('[aria-hidden="true"]') !== null })) })
+      new MutationObserver(ver).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['inert', 'aria-hidden', 'class'] })
+    })
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('[role="menu"]'), null, { timeout: 5000 })
+    const saida = await page.evaluate(() => window.__saida)
+    const comCopia = saida.filter((s) => s.menus.length)
+    assert.ok(comCopia.length > 0, `o menu sumiu sem passar pela saida: ${JSON.stringify(saida)}`)
+    assert.ok(comCopia.every((s) => s.menus.length === 1 && s.menus[0].inert && s.menus[0].oculto), `copia saindo sem inert/aria-hidden (segue na arvore de acessibilidade): ${JSON.stringify(comCopia)}`)
+    const duracao = saida.find((s, i) => !s.menus.length && i > saida.indexOf(comCopia[0])).t - comCopia[0].t
+    assert.ok(duracao >= 100 && duracao <= 1000, `a copia ficou ${Math.round(duracao)} ms; a saida dura 150 ms`)
+    assert.ok(await gatilho.evaluate((el) => el === document.activeElement), 'o foco nao voltou ao botao do menu')
+  })
+  await caso('F: Enter, Esc, Enter: menu aberto, foco em menuitem, seta move o foco', async () => {
+    const page = await abrir(1440)
+    await abrirConversa(page, 'c-sem')
+    const gatilho = gatilhoDe(page)
+    await gatilho.focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('menu').waitFor()
+    await page.waitForTimeout(300)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Enter')
+    assert.equal(await page.getByRole('menu').count(), 1, 'menu nao reabriu')
+    const foco = () => page.evaluate(() => { const a = document.activeElement; return { dentro: Boolean(a?.closest('[role="menu"]')), papel: a?.getAttribute('role'), texto: a?.textContent }})
+    await page.waitForFunction(() => document.activeElement?.closest('[role="menu"]'), null, { timeout: 1000 }).catch(() => {})
+    const antes1 = await foco()
+    assert.ok(antes1.dentro && antes1.papel === 'menuitem', `foco fora de um menuitem: ${JSON.stringify(antes1)}`)
+    await page.keyboard.press('ArrowDown')
+    const depois = await foco()
+    assert.ok(depois.dentro && depois.texto !== antes1.texto, `a seta nao moveu o foco: ${JSON.stringify([antes1, depois])}`)
+  })
+  await caso('G: reducedMotion reduce: sem copia apos o Esc', async () => {
+    const page = await abrir(1440, { movimento: false })
+    await abrirConversa(page, 'c-ana-w')
+    await gatilhoDe(page).click()
+    await page.getByRole('menu').waitFor()
+    await page.keyboard.press('Escape')
+    const n = await page.evaluate(() => document.querySelectorAll('[role="menu"]').length)
+    assert.equal(n, 0, `${n} menu(s) no DOM logo apos o Esc`)
+  })
+} finally {
+  await browser.close()
+}
+assert.deepEqual(erros, [], `H: erros de pagina: ${erros.join(' | ')}`)
+assert.deepEqual(falhas, [], falhas.join('\n'))
+console.log('prova-4003-navegador ok')

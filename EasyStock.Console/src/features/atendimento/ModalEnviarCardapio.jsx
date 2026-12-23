@@ -32,6 +32,12 @@ export function ModalEnviarCardapio({
   const substitui = !pronto && situacao.temLink
   const bloqueado = ocupado || consultando || (!conteudo && conversaFechada)
   const envioPermitido = podeEnviar && !situacao.janelaFechada
+  // #4003: as frases explicativas ficam recolhidas; fora dele ficam o aviso de estado, o erro e a consequência do gesto.
+  const apoio = [
+    !conteudo && consulta?.estado === 'erro' && 'Ao gerar agora, um link já enviado que ainda sirva é reaproveitado. Senão, o anterior deixa de valer.',
+    !pronto && 'O cliente escolhe pelo link. Você acompanha os itens nesta conversa.',
+    !pronto && !consulta && 'Se houver um link ainda não confirmado, ele será substituído ao gerar outro.',
+  ].filter(Boolean)
   const numero = pronto?.numeroComanda || vigente?.numeroComanda || numeroComanda
   const mensagem = pronto?.texto ?? convite?.('(o link entra aqui)', numero)
   const endereco = (() => {
@@ -56,7 +62,7 @@ export function ModalEnviarCardapio({
     if (atual) return conferir(envio)
     // `novo` só quando a tela mostrou que há um link e ela escolheu gerar outro.
     const resultado = await aoGerar({ novo: situacao.temLink })
-    if (!resultado?.link) throw new Error('Não foi possível obter o link do pedido. Tente novamente.')
+    if (!resultado?.link) throw new Error('Não foi possível obter o link do pedido. Tente de novo.')
     setConteudo(resultado)
     return resultado
   }
@@ -85,7 +91,7 @@ export function ModalEnviarCardapio({
     try {
       const dados = await preparar(true)
       if (!dados) return
-      if (await aoEnviar(dados.texto) === false) throw new Error('O pedido não foi enviado. Confira o motivo na conversa. O link continua disponível para copiar ou tentar novamente.')
+      if (await aoEnviar(dados.texto) === false) throw new Error('O pedido não foi enviado. Confira o motivo na conversa. O link continua disponível para copiar ou tentar de novo.')
       aoFechar()
       devolverFocoAoCampoDepoisDeFechar()
     } catch (e) { setErro(e.message) }
@@ -100,7 +106,7 @@ export function ModalEnviarCardapio({
       rodape={(
         <>
           {atual && <Botao disabled={ocupado} onClick={() => escolherTroca(true)}>Gerar novo</Botao>}
-          {!conteudo && trocando && situacao.mesmoLink && <Botao disabled={ocupado} onClick={() => escolherTroca(false)}>Voltar</Botao>}
+          {!conteudo && trocando && situacao.mesmoLink && <Botao disabled={ocupado} onClick={() => escolherTroca(false)}>Cancelar</Botao>}
           <Botao disabled={bloqueado} onClick={copiar}>{copiando ? 'Copiando…' : copiado ? 'Link copiado' : pronto ? 'Copiar link' : substitui ? 'Gerar novo e copiar' : 'Gerar e copiar'}</Botao>
           <Botao variante="primario" icone="enviar" disabled={bloqueado || !envioPermitido} onClick={enviar}>
             {enviando ? 'Enviando…' : atual ? 'Reenviar o mesmo' : conteudo ? 'Enviar link' : substitui ? 'Gerar novo e enviar' : 'Gerar e enviar'}
@@ -113,20 +119,17 @@ export function ModalEnviarCardapio({
         {consultando && <output>Consultando o link do cliente…</output>}
         {!conteudo && consulta?.estado === 'erro' && <>
           <p role="alert">Não foi possível consultar o link do cliente. {consulta.erro}</p>
-          <p>Ao gerar agora, um link já enviado que ainda sirva é reaproveitado. Senão, o anterior deixa de valer.</p>
           <Botao disabled={ocupado} onClick={consulta.tentarDeNovo}>Tentar de novo</Botao>
         </>}
         {!conteudo && situacao.aviso && <p className={css.cardapioAviso}>{situacao.aviso}</p>}
         {atual && vigente.expiraEm && <p>O cliente já tem este link. Vale até {dataHora(Date.parse(vigente.expiraEm))}.</p>}
         {!conteudo && trocando && <p className={css.cardapioAviso}>O link que o cliente tem deixa de valer assim que o novo for gerado.</p>}
         {substitui && !trocando && !conversaFechada && <p>Ao gerar outro, o link anterior deixa de valer.</p>}
+        {!envioPermitido && !conversaFechada && <p>Você ainda pode copiar o link.</p>}
         {conteudo?.reaproveitado && <output>É o mesmo link que o cliente já tem: nenhum outro foi gerado.</output>}
         {!podeEnviar && !situacao.janelaFechada && <p>
           {motivoSemEnvio ? `${motivoSemEnvio.titulo} ${motivoSemEnvio.detalhe}` : 'O canal não permite enviar texto agora.'}
         </p>}
-        {!envioPermitido && !conversaFechada && <p>Você ainda pode copiar o link.</p>}
-        {!pronto && <p>O cliente escolhe pelo link. Você acompanha os itens nesta conversa.</p>}
-        {!pronto && !consulta && <p>Se houver um link ainda não confirmado, ele será substituído ao gerar outro.</p>}
         {vigente?.itens?.length > 0 && <>
           <p className={css.cardapioRotulo}>O cliente já somou</p>
           <ul className={css.cardapioItens}>
@@ -141,6 +144,12 @@ export function ModalEnviarCardapio({
         {mensagem && <><p className={css.cardapioRotulo}>Mensagem</p>
           <p className={css.cardapioMensagem}>{mensagem}</p></>}
 
+        {apoio.length > 0 && (
+          <details>
+            <summary>Como funciona</summary>
+            {apoio.map((frase) => <p key={frase}>{frase}</p>)}
+          </details>
+        )}
         {pronto && <><p className={css.cardapioLink}>
           <a href={pronto.link} target="_blank" rel="noreferrer">Abrir página de compra</a>
         </p>

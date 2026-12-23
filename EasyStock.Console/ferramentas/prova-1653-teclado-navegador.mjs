@@ -140,10 +140,10 @@ try {
   await campo.press('Escape')
   registrar('App: eventos IME de Enter/setas/Escape não enviam, inserem nem fecham sugestões')
 
-  // #2437: o menu do rodapé hoje é o "Mais ferramentas" do composer; o "Mais opções do pedido" saiu na #2185.
-  const gatilho = page.getByRole('button', { name: 'Mais ferramentas', exact: true })
+  // #2437: o menu do rodapé hoje é o "Mais opções" do composer; o "Mais opções do pedido" saiu na #2185.
+  const gatilho = page.getByRole('button', { name: 'Anexar ou programar', exact: true })
   await gatilho.click()
-  const menu = page.getByRole('menu', { name: 'Mais ferramentas', exact: true })
+  const menu = page.getByRole('menu', { name: 'Anexar ou programar', exact: true })
   await menu.waitFor()
   await page.keyboard.press('ArrowDown')
   await menuInteiroVisivel(menu)

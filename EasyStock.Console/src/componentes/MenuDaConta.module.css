@@ -14,7 +14,7 @@
   border: 0; border-radius: var(--r-2);
   /* #2762 (VB16): fundo elevado e sombra alta separam a camada da lista de conversas e do avatar atrás. */
   background: var(--elevado); box-shadow: var(--sombra-alta);
-  animation: contaEntra var(--dur-media) var(--ease-saida);
+  animation: global(abrirDoGatilho) var(--dur-curta) var(--ease-saida);
 }
 /* Pé do trilho: abre à direita, alinhada pelo fundo, para não sair da tela. */
 .direita .camada { transform-origin: bottom left; }
@@ -24,5 +24,5 @@
 .quem strong { font-size: var(--t-apoio); color: var(--tinta); overflow-wrap: anywhere; }
 .quem small { font-size: var(--t-micro); color: var(--tinta-2); overflow-wrap: anywhere; }
 .sair, .ajuda { justify-self: stretch; }
-@keyframes contaEntra { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .camada { animation: none; } }
+/* #4003: a camada que sai (useSaida) volta para o avatar, mais curta, e nao aceita ponteiro. */
+.saindo { pointer-events: none; animation: global(sumir) var(--dur-curta) var(--ease-entrada) both; }

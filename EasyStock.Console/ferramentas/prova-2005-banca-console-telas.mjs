@@ -411,7 +411,7 @@ await confere('#2079-C5 link do sinal pendente: a Cobrança diz "Sinal agora", n
     aoAceitarDivergencia() {}, aoAbrirCardapio() {}, aoCancelarPedido() {}, aoEncerrarAtendimento() {}, aoAlterarMeio() {},
   }))).replaceAll(' ', ' ')
   assert.doesNotMatch(html, />Total<\/span><b[^>]*>R\$ 59,00/, 'o valor do sinal vinha rotulado "Total"')
-  assert.match(html, />Sinal agora<\/span><b[^>]*>R\$ 59,00/)
+  assert.match(html, />Sinal agora<\/span>.*?<b[^>]*>R\$ 59,00/)
   assert.match(html, /Total do pedido: R\$ 118,00\. Restante na entrega: R\$ 59,00\./)
 })
 
@@ -447,7 +447,8 @@ await confere('22. pedido em status desconhecido: a Ficha mostra o status cru e 
   const pedido = pedidoDaApi({ pedidoId: NO_PEDIDO, status: 'em_analise_de_fraude', total: 50, frete: 0, itens: [], totalPago: 0 })
   const conversa = {
     id: 'c1', nome: 'Ana Ribeiro', estado: 'Em atendimento', canal: 'WhatsApp', conta: 'cliente', clienteId: 'cli', pedido,
-    cliente: { telefone: '11999990001', endereco: 'Rua de teste, 10', pedidos: 1, tags: [], notas: [] }, mensagens: [],
+    // Sem telefone nem endereço: cada um traz um Tooltip (portal), que o renderizador de servidor não suporta; a asserção é só do status.
+    cliente: { pedidos: 1, tags: [], notas: [] }, mensagens: [],
   }
   const html = renderToStaticMarkup(noContexto({ selecionada: conversa }, h(PainelFicha, { aoAbrirCardapio() {} }))).replaceAll(' ', ' ')
   assert.match(html, /em_analise_de_fraude/)

@@ -23,6 +23,7 @@ import {
 import { escolherFormatoGravacao } from '../../dominio/audio'
 import { useArquivoComoDataUrl } from '../../hooks/useArquivoComoDataUrl'
 import { useGravadorAudio } from '../../hooks/useGravadorAudio'
+import { useSaida } from '../../hooks/useSaida'
 import { EscolhaDeArquivo, GravadorAudio, PreviaAnexo } from './ComposerAnexos'
 import { avisoDeVariaveisNaoResolvidas } from '../../dominio/respostas'
 import { avisoDeLimiteDoTexto } from '../../dominio/limiteDoTexto'
@@ -36,6 +37,7 @@ import { acoesDoComposer } from './apresentacaoDaConversa'
 import { devolverFocoAoCartaoAberto } from './focoDaLista'
 import { primeiroNomeDaConversa } from '../../dominio/nomeDoContato'
 import css from './atendimento.module.css'
+import cssAnexos from './composerAnexos.module.css'
 
 export function Composer({
   conversa, canal, podeEscrever, motivo, rascunho: rascunhoGlobal, escritaDeFora,
@@ -67,6 +69,8 @@ export function Composer({
   const arquivoRef = useRef(null)
   const idListaRespostas = useId()
   const sugestoesNoCampo = visivel && barra.aberto && barra.pelaBarra && barra.itens.length > 0
+  // #4003: o seletor de respostas fica montado 150 ms depois de fechar, para a cópia que sai rodar `sumir`.
+  const respostas = useSaida(visivel && barra.aberto)
   function abrirNotaInterna() {
     // Recolhe as respostas sem apagar um rascunho iniciado por "/".
     if (!barra.pelaBarra && barra.fechar() === false) return
@@ -89,6 +93,7 @@ export function Composer({
   // #2833: seletor de emoji. O emoji entra no cursor do campo (a seleção do textarea sobrevive ao foco na busca),
   // e o cursor fica logo depois dele para o próximo.
   const [emojiAberto, setEmojiAberto] = useState(false)
+  const emoji = useSaida(emojiAberto)
   const textareaDoCampo = () => campoRef.current?.querySelector('textarea')
   function inserirEmoji(emoji) {
     const campo = textareaDoCampo()
@@ -117,7 +122,7 @@ export function Composer({
       const dataUrl = await ler(arquivo)
       setAnexo({ tipo, nome: arquivo.name, tamanho: arquivo.size, dataUrl })
     } catch {
-      setErroAnexo('Não consegui ler o arquivo. Escolha novamente ou tente outro arquivo.')
+      setErroAnexo('Não consegui ler o arquivo. Escolha de novo ou tente outro arquivo.')
     }
   }
 
@@ -232,7 +237,7 @@ export function Composer({
       const saiu = await enviarMidia(conversa.id, mensagemDeAudio(resultado))
       if (saiu === false) setErroAnexo('O áudio não foi enviado. O motivo está no balão da conversa.')
     } catch {
-      setErroAnexo('Não consegui enviar o áudio. Grave novamente e tente enviar.')
+      setErroAnexo('Não consegui enviar o áudio. Grave de novo e tente enviar.')
     } finally {
       setEnviandoAudio(false)
     }
@@ -331,7 +336,7 @@ export function Composer({
             }} />
           )}
 
-          {erroAnexo && <p className={css.restricao} role="alert">{erroAnexo}</p>}
+          {erroAnexo && <p className={cssAnexos.erro} role="alert"><Icone nome="alerta" /> {erroAnexo}</p>}
           {variavelSobrando && <p className={css.restricao} role="alert">{variavelSobrando}</p>}
           {limite && <p className={css.restricao} role={limite.acima ? 'alert' : undefined}>{limite.texto}</p>}
 
@@ -380,7 +385,7 @@ export function Composer({
                   do próprio Popover) e planta o conteúdo em document.body,
                   fora do recorte de `.composer`. Visual idêntico ao de antes,
                   só que agora fora do overflow. */}
-              {visivel && barra.aberto && <SeletorRespostas seletor={barra} aoInserido={() => campoRef.current?.querySelector('textarea')?.focus()} idLista={idListaRespostas} aoGerenciar={() => {
+              {respostas.montado && <SeletorRespostas seletor={barra} saindo={respostas.saindo} aoInserido={() => campoRef.current?.querySelector('textarea')?.focus()} idLista={idListaRespostas} aoGerenciar={() => {
                 if (!barra.pelaBarra) respostasRef.current?.focus()
                 aoAbrirBiblioteca?.()
               }} />}
@@ -397,7 +402,7 @@ export function Composer({
                   aria-haspopup="dialog" aria-expanded={emojiAberto}
                   disabled={!podeEscrever} onClick={() => (emojiAberto ? fecharEmoji() : setEmojiAberto(true))}
                 />
-                {emojiAberto && <SeletorDeEmoji aoEscolher={inserirEmoji} aoFechar={fecharEmoji} />}
+                {emoji.montado && <SeletorDeEmoji aoEscolher={inserirEmoji} aoFechar={fecharEmoji} saindo={emoji.saindo} />}
               </span>
               {/* Rodada 12 (issue #16, dúvida da Thatiane "esse botão é pra
                   quê?"): os quatro vizinhos ganham nome visível, como o
@@ -405,7 +410,7 @@ export function Composer({
                   query e fica o title com a explicação inteira. */}
               <EscolhaDeArquivo ref={arquivoRef} soImagem={fonteApi} aoEscolher={aoEscolherArquivo} />
               <MenuDeAcoes
-                rotulo="Mais ferramentas" icone="mais" alinhamento="esquerda"
+                rotulo="Anexar ou programar" icone="mais" alinhamento="esquerda"
                 itens={[
                   acoes.anexar && {
                     chave: 'anexar', rotulo: 'Anexar', icone: 'anexo', desabilitado: !podeEscrever || !podeAnexar,
@@ -421,7 +426,7 @@ export function Composer({
                   // clienteId). Não depende do `podeEscrever`: fora da janela sai por modelo.
                   // #2185: quem não edita só consulta as programadas, e bloqueio impede novas.
                   {
-                    chave: 'programar', rotulo: programadasEditaveis ? 'Programar' : 'Programadas', icone: 'relogio', abreJanela: true,
+                    chave: 'programar', rotulo: programadasEditaveis ? 'Programar' : 'Programadas', icone: 'calendar-clock', abreJanela: true,
                     desabilitado: !conversa.clienteId || (programadasEditaveis && Boolean(conversa.bloqueio)),
                     motivo: !conversa.clienteId ? 'Cadastre o cliente primeiro.'
                       : programadasEditaveis && conversa.bloqueio ? 'Cliente bloqueado.' : null,
@@ -462,7 +467,7 @@ export function Composer({
               {/* #3392 (r10, H8): o aviso curto do canal só de texto mora na barra, ao lado do Enviar que ele explica: a linha
                   de baixo saía da altura das mensagens. O motivo inteiro segue no title e no leitor de tela. */}
               {restricao && !(podeAnexar || podeAudio) && (
-                <p id={idRestricao} className={css.restricaoNaBarra} title={restricao}><span aria-hidden="true">Só texto neste canal</span><span className="sr">{restricao}</span></p>
+                <Tooltip texto={restricao}><p id={idRestricao} className={css.restricaoNaBarra}><span aria-hidden="true">Só texto neste canal</span><span className="sr">{restricao}</span></p></Tooltip>
               )}
               {temTexto || anexo || !acoes.audio ? (
                 <Tooltip texto={variavelSobrando ?? (excedeLimite ? limite.texto : temTexto || anexo ? (enviaAssumindo ? 'Enviar e assumir a conversa' : 'Enviar mensagem') : restricao ?? 'Escreva a mensagem para enviar')}

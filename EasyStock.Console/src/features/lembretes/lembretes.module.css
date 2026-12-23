@@ -10,6 +10,8 @@ button.sino {
 /* #3419: com o rótulo à vista (topo do Atendimento), ícone e texto lado a lado, como os outros comandos do topo. */
 button.sino.comRotulo { width: auto; grid-auto-flow: column; gap: var(--e-2); padding: 0 var(--e-3); }
 button.sino.comRotulo .badge { right: auto; left: calc(var(--e-3) + 14px); }
+/* #4003: com contador, o rótulo abre espaço. A pílula sai do canto do relógio e encostava no "L" de Lembretes ("9+" cobria 8 px). */
+button.sino.comRotulo:has(.badge) { gap: calc(var(--e-2) + var(--e-3)); }
 .balanca { animation: balancar .4s ease; }
 @keyframes balancar {
   0%, 100% { transform: rotate(0deg); }

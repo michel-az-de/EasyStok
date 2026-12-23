@@ -28,7 +28,7 @@ export function ConferirPagamento({ conversaId }) {
         : MENSAGENS[resultado?.situacao] ?? 'A consulta não confirmou o pagamento. Confira novamente.')
       setResposta({ texto, erro: Boolean(resultado?.erro) })
     } catch {
-      setResposta({ texto: 'Não foi possível conferir o pagamento agora. Tente novamente.', erro: true })
+      setResposta({ texto: 'Não foi possível conferir o pagamento agora. Tente de novo.', erro: true })
     } finally {
       emVoo.current = false
       setConferindo(false)

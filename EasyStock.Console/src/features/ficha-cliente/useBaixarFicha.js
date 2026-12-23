@@ -19,7 +19,7 @@ export function useBaixarFicha({ clienteId, fonteApi }) {
       const arquivo = await gerarFichaClientePdf(clienteId)
       if (montado.current) baixarPdf(arquivo)
     } catch (falha) {
-      if (montado.current) setErro(falha.message || 'Não foi possível baixar a ficha. Tente novamente.')
+      if (montado.current) setErro(falha.message || 'Não foi possível baixar a ficha. Tente de novo.')
     } finally { if (montado.current) setBaixando(false) }
   }
   return { baixar, baixando, erro, motivo }

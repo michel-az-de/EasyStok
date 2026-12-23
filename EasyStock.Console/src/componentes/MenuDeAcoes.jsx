@@ -3,6 +3,8 @@ import { Botao } from './Botao'
 import { BotaoIcone } from './BotaoIcone'
 import { Icone } from './Icone'
 import { Popover } from './Popover'
+import { Tooltip } from './Tooltip'
+import { useSaida } from '../hooks/useSaida'
 import css from './MenuDeAcoes.module.css'
 
 // #2185 (plano balcao-ux, princípio 3 e seção 3.2): o menu ⋮, um só. Eram 7 implementações, com 5
@@ -23,6 +25,7 @@ export function MenuDeAcoes({
   texto, ocupado = false, ...resto
 }) {
   const [aberto, setAberto] = useState(false)
+  const { montado, saindo } = useSaida(aberto)
   const prefixo = useId()
   const lista = (itens ?? []).filter(Boolean)
   const vazio = !lista.length && !grupos?.length
@@ -37,11 +40,15 @@ export function MenuDeAcoes({
   return (
     <span className={css.menu}>
       {texto
-        ? <Botao ref={refGatilho} variante="secundario" icone={icone} aria-label={rotulo} title={dica} {...gatilho}>{texto}</Botao>
+        ? (
+          <Tooltip texto={dica}>
+            <Botao ref={refGatilho} variante="secundario" icone={icone} aria-label={rotulo} {...gatilho}>{texto}</Botao>
+          </Tooltip>
+        )
         : <BotaoIcone ref={refGatilho} rotulo={rotulo} dica={dica} icone={icone} tom={tom} {...gatilho} />}
-      {aberto && (
+      {montado && (
         <Popover
-          rotulo={rotulo} posicao="abaixo" alinhamento={alinhamento} largura={grupos ? undefined : LARGURA} portal aoFechar={fechar}
+          saindo={saindo} rotulo={rotulo} posicao="abaixo" alinhamento={alinhamento} largura={grupos ? undefined : LARGURA} portal aoFechar={fechar}
           folha={Boolean(grupos)} grupos={grupos} aoEscolher={grupos ? (item) => { fechar(); aoEscolherGrupo?.(item) } : undefined}
         >
           {grupos ? undefined : (

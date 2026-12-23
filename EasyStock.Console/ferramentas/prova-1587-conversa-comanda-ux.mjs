@@ -313,7 +313,7 @@ await confere('D o fio usa a regra: nada de rolar a cada mensagem', () => {
   // o painel que acabou de ficar visível (#2232 A5) e o toque de quem pediu "Novas mensagens".
   assert.match(hook, /if \(visivel && noFim\.current\) fimRef\.current\?\.scrollIntoView\(\{ block: 'end' \}\)/)
   assert.match(hook, /if \(deveRolarAoFicarVisivel\(eraVisivel\.current, visivel\)\) \{\s*fimRef\.current\?\.scrollIntoView\(\{ block: 'end' \}\)/)
-  assert.match(hook, /const irParaNovas = useCallback\(\(\) => \{\s*fimRef\.current\?\.scrollIntoView\(\{ block: 'end' \}\)/)
+  assert.match(hook, /const irParaNovas = useCallback\(\(\) => \{\s*fimRef\.current\?\.scrollIntoView\(\{ block: 'end', behavior: [^}]*\}\)/)
   assert.equal(hook.split('scrollIntoView').length - 1, 4, 'o hook rola em mais de quatro lugares')
   assert.match(hook, /area\.addEventListener\('scroll', medir, \{ passive: true \}\)/)
 })
@@ -377,7 +377,7 @@ await confere('E o seletor repassa o aviso no clique e no Enter, e o composer fo
   const seletor = fonte('features/atendimento/SeletorRespostas.jsx')
   assert.match(seletor, /onClick=\{\(\) => seletor\.inserir\(r, aoInserido\)\}/)
   assert.match(seletor, /onKeyDown=\{\(e\) => \{[\s\S]*?seletor\.aoTeclar\(e, aoInserido\)\s*\}\}/)
-  assert.match(composer, /<SeletorRespostas seletor=\{barra\} aoInserido=\{\(\) => campoRef\.current\?\.querySelector\('textarea'\)\?\.focus\(\)\}/)
+  assert.match(composer, /<SeletorRespostas seletor=\{barra\} saindo=\{respostas\.saindo\} aoInserido=\{\(\) => campoRef\.current\?\.querySelector\('textarea'\)\?\.focus\(\)\}/)
   assert.match(composer, /<div ref=\{campoRef\}>\s*<CampoArea/, 'o campo de texto mora dentro de campoRef')
 })
 

@@ -5,6 +5,7 @@ import { CampoReais } from '../../componentes/CampoReais'
 import { CampoArea } from '../../componentes/Campo'
 import { Icone } from '../../componentes/Icone'
 import { Pilula } from '../../componentes/Pilula'
+import { useSaida } from '../../hooks/useSaida'
 import { useAcoes, useAtendimento, useCatalogo } from '../../aplicacao/contextos'
 import { lerMoeda, moeda } from '../../dominio/formato'
 import {
@@ -125,7 +126,10 @@ export function BlocoPedido({
   // Rodada 12 (issue #14): o envio precisa de retorno na ficha, não só na
   // conversa. O aviso nasce quando a cobrança que o clique pediu aparece no
   // pedido, então só diz "enviada" o que o reducer aceitou de verdade.
-  const [aviso, setAviso] = useState(null)
+  // O texto fica guardado depois de `avisoAtivo` cair: a cópia que sai (useSaida) não pode ficar vazia.
+  const [aviso, setAviso] = useState('')
+  const [avisoAtivo, setAvisoAtivo] = useState(false)
+  const { montado: avisoMontado, saindo: avisoSaindo } = useSaida(avisoAtivo)
   const esperandoEnvio = useRef(false)
   // #1287: no modo API o envio é uma ida ao EasyStok; o botão fica travado até ela
   // voltar, senão o segundo clique cria outro pedido.
@@ -136,7 +140,8 @@ export function BlocoPedido({
     if (!esperandoEnvio.current || !cobrancaEnviada) return undefined
     esperandoEnvio.current = false
     setAviso(avisoDoEnvio(cobrancaEnviada, primeiroNome))
-    const id = setTimeout(() => setAviso(null), 6000)
+    setAvisoAtivo(true)
+    const id = setTimeout(() => setAvisoAtivo(false), 6000)
     return () => clearTimeout(id)
   }, [cobrancaEnviada, primeiroNome])
   // Sku com o campo de observação aberto no toque (seção 7: "o campo abre no
@@ -224,7 +229,7 @@ export function BlocoPedido({
 
         {/* O total fica à vista antes de percorrer os itens da montagem. */}
         <div className={css.resumoTotal}>
-          {pedido.frete > 0 && <p className={css.vazio}>Frete {moeda(pedido.frete)}</p>}
+          {pedido.frete > 0 && <p className={`${css.total} ${css.frete}`}><span>Frete</span><b>{moeda(pedido.frete)}</b></p>}
           {linhasSimulacao && <p className={css.vazio} data-simulacao-frete>{linhaDe('frete')}</p>}
           {pedeFreteCombinado && (
             <CampoReais
@@ -349,8 +354,8 @@ export function BlocoPedido({
         )}
       </div>
 
-      {aviso && (
-        <output className={css.avisoEnvio} aria-live="polite">
+      {avisoMontado && (
+        <output className={`${css.avisoEnvio} ${avisoSaindo ? css.saindo : ''}`} aria-live="polite" aria-hidden={avisoSaindo || undefined}>
           <Icone nome="check" />
           <span>{aviso}</span>
         </output>

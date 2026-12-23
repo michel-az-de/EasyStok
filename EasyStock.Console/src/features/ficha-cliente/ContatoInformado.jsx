@@ -81,7 +81,7 @@ export function ContatoInformado({ contato, aoConfirmar, conversa }) {
             Ainda não é cadastro. Se o telefone já for de um cliente, você decide se liga a conversa a ele.
           </p>
           {erro && <p className={css.erroEmLinha} role="alert">{erro}</p>}
-          <Botao largo variante="primario" icone="user-plus" disabled={salvando} onClick={() => confirmar()}>
+          <Botao largo variante="primario" icone="check" disabled={salvando} onClick={() => confirmar()}>
             {salvando ? 'Salvando…' : 'Confirmar cadastro'}
           </Botao>
         </>

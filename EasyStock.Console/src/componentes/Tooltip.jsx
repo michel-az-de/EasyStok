@@ -14,6 +14,9 @@ import css from './Tooltip.module.css'
 // `texto` é "Verbo + objeto" (seção 3.5); `atalho` aparece ao lado, em <kbd> ("Ctrl+K").
 // O `aria-describedby` só entra quando o texto difere do nome acessível do gatilho (o aria-label ou,
 // sem ele, o texto dos filhos): repetir o nome no leitor de tela é ruído.
+// #4003: `soSeCortado` é a dica que só repete o que já está na tela. Abre quando o filho (ou algo dentro dele com
+// reticências) está cortado na hora de abrir; fechada, sai do DOM e não entra no `aria-describedby`: o leitor de tela
+// já lê o texto inteiro, e uma cópia escondida faria a busca por texto achar duas vezes a mesma frase.
 export const ATRASO_DA_DICA_MS = 500
 
 const emToque = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
@@ -24,7 +27,15 @@ const textoDe = (no) => {
   return isValidElement(no) ? textoDe(no.props.children) : ''
 }
 
-export function Tooltip({ texto, atalho, children }) {
+// Cortado é reticências com texto sobrando na largura, ou clamp com linha sobrando na altura, no gatilho ou dentro dele.
+// Sobra sem reticências não conta: o ícone em linha passa 1 px da altura e o texto só de leitor de tela mede 1 px de largura.
+const cortadoEm = (el) => {
+  const estilo = getComputedStyle(el)
+  return (estilo.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth) || (estilo.webkitLineClamp !== 'none' && el.scrollHeight > el.clientHeight)
+}
+const cortado = (el) => cortadoEm(el) || [...el.querySelectorAll('*')].some(cortadoEm)
+
+export function Tooltip({ texto, atalho, soSeCortado = false, children }) {
   const filho = Children.only(children)
   const {
     'aria-label': nomeDeclarado, 'aria-describedby': descritoDele, children: conteudo,
@@ -46,7 +57,7 @@ export function Tooltip({ texto, atalho, children }) {
     if (!texto || emToque()) return
     clearTimeout(relogio.current)
     gatilhoRef.current = gatilho
-    relogio.current = setTimeout(() => { if (gatilho.isConnected) setAberta(true) }, ATRASO_DA_DICA_MS)
+    relogio.current = setTimeout(() => { if (gatilho.isConnected && (!soSeCortado || cortado(gatilho))) setAberta(true) }, ATRASO_DA_DICA_MS)
   }
 
   useEffect(() => () => clearTimeout(relogio.current), [])
@@ -87,7 +98,7 @@ export function Tooltip({ texto, atalho, children }) {
     dica.dataset.lado = cabeAcima ? 'acima' : 'abaixo'
   }, [aberta])
 
-  const descreve = Boolean(texto && destino) && normalizar(nomeDeclarado ?? textoDe(conteudo)) !== normalizar(texto)
+  const descreve = !soSeCortado && Boolean(texto && destino) && normalizar(nomeDeclarado ?? textoDe(conteudo)) !== normalizar(texto)
 
   const gatilho = cloneElement(filho, {
     'aria-describedby': [descritoDele, descreve ? id : null].filter(Boolean).join(' ') || undefined,
@@ -107,7 +118,7 @@ export function Tooltip({ texto, atalho, children }) {
   return (
     <>
       {gatilho}
-      {texto && destino && createPortal(
+      {texto && destino && (!soSeCortado || aberta) && createPortal(
         <div ref={dicaRef} id={id} role="tooltip" popover="manual" className={css.dica} data-dica>
           {texto}
           {atalho && <kbd className={css.atalho}>{atalho}</kbd>}

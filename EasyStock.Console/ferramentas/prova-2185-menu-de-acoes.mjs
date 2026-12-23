@@ -283,7 +283,7 @@ try {
   })
   await confere('8. "Anexar" abre o seletor de arquivos, mesmo o menu fechando no clique', async () => {
     const { ctx, p } = await abrir('meu')
-    await p.getByRole('button', { name: 'Mais ferramentas', exact: true }).click()
+    await p.getByRole('button', { name: 'Anexar ou programar', exact: true }).click()
     const seletor = p.waitForEvent('filechooser', { timeout: 3000 })
     await p.getByRole('menuitem', { name: 'Anexar' }).click()
     await seletor
@@ -294,7 +294,7 @@ try {
   for (const [descricao, opcoes, alvo] of [['mouse', {}, 36], ['toque', { width: 390, height: 844, toque: true }, 48]]) {
     await confere(`9. ${descricao}: gatilhos do topo e do composer medem ${alvo} px`, async () => {
       const { ctx, p } = await abrir('meu', opcoes)
-      for (const nome of [GATILHO, 'Mais ferramentas']) {
+      for (const nome of [GATILHO, 'Anexar ou programar']) {
         const caixa = await p.getByRole('button', { name: nome, exact: true }).boundingBox()
         assert.deepEqual([Math.round(caixa.width), Math.round(caixa.height)], [alvo, alvo], nome)
       }
@@ -304,7 +304,7 @@ try {
 
   await confere('10. item desligado explica o motivo por escrito, ligado ao item', async () => {
     const { ctx, p } = await abrir('livre')
-    await p.getByRole('button', { name: 'Mais ferramentas', exact: true }).click()
+    await p.getByRole('button', { name: 'Anexar ou programar', exact: true }).click()
     // A prova roda sem permissão de editar: o item se chama "Programadas" e só consulta.
     const programar = p.getByRole('menuitem', { name: 'Programadas' })
     assert.equal(await programar.isDisabled(), true)
@@ -314,7 +314,7 @@ try {
   })
   await confere('10. item ligado diz o que aceita, ligado ao item por aria-describedby', async () => {
     const { ctx, p } = await abrir('meu')
-    await p.getByRole('button', { name: 'Mais ferramentas', exact: true }).click()
+    await p.getByRole('button', { name: 'Anexar ou programar', exact: true }).click()
     const anexar = p.getByRole('menuitem', { name: 'Anexar' })
     assert.equal(await anexar.isDisabled(), false)
     const id = await anexar.getAttribute('aria-describedby')

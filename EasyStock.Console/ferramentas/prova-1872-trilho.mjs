@@ -152,10 +152,10 @@ if (!origem || !usuario || !senha || !process.env.PLAYWRIGHT_MODULE) {
           await pagina.goto(origem + '/#/m/cardapio', { waitUntil: 'networkidle' })
           await pagina.getByRole('button', { name: /^Menu de / }).click()
           await pagina.waitForTimeout(esperaMs)
-          await pagina.locator('dialog button[title$="conta e sair"]').click()
+          await pagina.locator('dialog').getByRole('button', { name: /^Conta de / }).click()
           await pagina.waitForTimeout(40)
           const m = await pagina.evaluate(() => {
-            const gatilho = document.querySelector('dialog button[title$="conta e sair"]').getBoundingClientRect()
+            const gatilho = [...document.querySelectorAll('dialog button')].find((b) => /^Conta de /.test(b.textContent.trim())).getBoundingClientRect()
             const camada = document.querySelector('dialog [aria-label="Conta"]').getBoundingClientRect()
             return { avatarDireita: gatilho.right, avatarBaixo: gatilho.bottom, camadaEsquerda: camada.left, camadaBaixo: camada.bottom }
           })

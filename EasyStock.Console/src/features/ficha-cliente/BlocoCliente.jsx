@@ -210,7 +210,7 @@ export function BlocoCliente({ conversa, recolhidas = NADA_RECOLHIDO, integrado 
     else document.getElementById(idDoCampo(primeiro))?.focus()
   }
   const botaoSalvarCadastro = (
-    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="user-plus" disabled={cadastro.salvando} onClick={aoPedirSalvar}>
+    <Botao largo={!rodapeDoCadastro} className={css.acaoSalvar} variante="primario" icone="check" disabled={cadastro.salvando} onClick={aoPedirSalvar}>
       {salvandoCadastro ? 'Salvando…' : 'Salvar cadastro'}
     </Botao>
   )

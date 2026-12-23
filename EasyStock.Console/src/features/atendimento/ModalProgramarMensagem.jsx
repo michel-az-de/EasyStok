@@ -125,8 +125,8 @@ export function ModalProgramarMensagem({
       segurarFechamento={sujo}
       rodape={(
         <>
-          <Botao onClick={fechar} disabled={salvando}>Fechar</Botao>
-          <Botao variante="primario" icone="relogio" disabled={salvando || bloqueado || !editavel} onClick={programar}>
+          <Botao variante="texto" onClick={fechar} disabled={salvando}>Fechar</Botao>
+          <Botao variante="primario" icone="calendar-clock" disabled={salvando || bloqueado || !editavel} onClick={programar}>
             {salvando ? 'Aguarde…' : 'Programar'}
           </Botao>
         </>
@@ -185,18 +185,17 @@ export function ModalProgramarMensagem({
           <ul className={css.programadas}>
             {lista.itens.map((p) => {
               const situacao = SITUACOES[p.situacao] ?? { rotulo: p.situacao, tom: 'neutro' }
+              const textoDaProgramada = p.texto ?? `Modelo ${p.modelo?.nome ?? ''}${p.modelo?.parametros?.length ? ` (${p.modelo.parametros.join(', ')})` : ''}`
               return (
                 <li key={p.id}>
                   <div className={css.programadaTopo}>
                     <strong>{p.agendadaPara ? dataHora(p.agendadaPara) : 'sem horário'}</strong>
                     <Pilula tom={situacao.tom}>{situacao.rotulo}</Pilula>
                     {editavel && podeCancelar(p) && (
-                      <Botao variante="texto" disabled={salvando} onClick={() => cancelar(p.id)}>Cancelar</Botao>
+                      <Botao variante="texto" disabled={salvando} onClick={() => cancelar(p.id)}>Cancelar envio</Botao>
                     )}
                   </div>
-                  <p className={css.programadaTexto}>
-                    {p.texto ?? `Modelo ${p.modelo?.nome ?? ''}${p.modelo?.parametros?.length ? ` (${p.modelo.parametros.join(', ')})` : ''}`}
-                  </p>
+                  <p className={css.programadaTexto}>{textoDaProgramada}</p>
                   {p.erro && <p className={css.programarErro}>{p.erro}</p>}
                 </li>
               )

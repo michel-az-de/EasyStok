@@ -14,7 +14,7 @@ import css from './seletorRespostas.module.css'
 // ("Editar") ali mesmo, num formulário dentro do painel. Arquivar segue na Gestão ("Gerenciar respostas").
 // `aoInserido` (#1587): chamado depois que a resposta entra no campo, pelo clique ou pelo Enter
 // da busca; o Composer devolve o foco ao campo de texto.
-export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: idInformado }) {
+export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: idInformado, saindo = false }) {
   const idGerado = useId()
   const idLista = idInformado ?? idGerado
   const idDe = (indice) => `${idLista}-${indice}`
@@ -45,7 +45,7 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
   const { pelaBarra } = seletor
   const itemAtivo = itens[destaque]
   useEffect(() => {
-    if (!pelaBarra || !editavel || editando !== null || !itemAtivo) return undefined
+    if (saindo || !pelaBarra || !editavel || editando !== null || !itemAtivo) return undefined
     const aoTeclar = (e) => {
       if (e.key !== 'F2' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return
       // stopPropagation: na demonstração a Moldura escuta F2 na janela (Simular) e abriria junto.
@@ -53,7 +53,7 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
     }
     document.addEventListener('keydown', aoTeclar)
     return () => document.removeEventListener('keydown', aoTeclar)
-  }, [pelaBarra, editavel, editando, itemAtivo])
+  }, [saindo, pelaBarra, editavel, editando, itemAtivo])
   useLayoutEffect(() => {
     const opcao = opcaoAtiva.current
     const caixa = opcao?.closest('[data-rolagem]')
@@ -96,7 +96,7 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
   )
 
   return (
-    <Popover rotulo="Respostas rápidas" papel="group" aoFechar={fechar} semAutoFoco portal>
+    <Popover rotulo="Respostas rápidas" papel="group" aoFechar={fechar} semAutoFoco portal saindo={saindo}>
       <div className={css.seletor}>
         {editando !== null && emEdicao ? (
           <FormResposta
@@ -172,14 +172,13 @@ export function SeletorRespostas({ seletor, aoGerenciar, aoInserido, idLista: id
               {editavel && (
                 <Botao variante="texto" icone="plus" onMouseDown={(e) => e.preventDefault()} onClick={() => abrirForm('nova')}>Nova resposta</Botao>
               )}
-              <button
-                type="button"
-                className={css.gerenciar}
+              <Botao
+                variante="texto"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { seletor.fechar(); aoGerenciar?.() }}
               >
                 {editavel ? 'Gerenciar respostas' : 'Ver respostas'}
-              </button>
+              </Botao>
             </div>
           </>
         )}

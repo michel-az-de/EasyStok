@@ -1,8 +1,8 @@
 import {
   Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, Ban, Bell, BellOff, BellPlus, Bike, BookOpen,
-  Calendar, Camera, Car, ChartColumn, ChartLine, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleQuestionMark, CircleX,
+  Calendar, CalendarClock, Camera, Car, ChartColumn, ChartLine, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleQuestionMark, CircleX,
   ClipboardList, Clock, CookingPot, Copy, CreditCard, DollarSign, Download, EllipsisVertical, ExternalLink, EyeOff,
-  FlaskConical, Frown, Gift, Globe, GripVertical, Hand, History, Hourglass, House, Image, Inbox,
+  FileText, FlaskConical, Frown, Gift, Globe, GripVertical, Hand, History, Hourglass, House, Image, Inbox,
   LayoutDashboard, LayoutTemplate, Lightbulb, Link, ListFilter, Lock, LogOut, Mail, MapPin, MoveHorizontal,
   Maximize2, Meh, MessageSquareText, MessageSquareWarning, Mic, Minimize2, Minus, Moon, NotepadText, Package,
   PanelLeft, PanelRight, Paperclip, Pause, Pencil, Phone, PictureInPicture2, Play, Plug, Plus, Printer, Radio, Receipt,
@@ -58,6 +58,7 @@ const ICONES = {
   'circle-check': CircleCheck,
   'log-out': LogOut,
   relogio: Clock,
+  'calendar-clock': CalendarClock, 'file-text': FileText,
   sparkles: Sparkles,
   ajuda: CircleQuestionMark,
 

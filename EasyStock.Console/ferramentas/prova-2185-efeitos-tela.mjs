@@ -477,7 +477,7 @@ try {
   await confere('F16. Programar mensagem: Esc e toque no fundo com texto mexido não fecham; Fechar fecha', async () => {
     const { ctx, p } = await abrir('inicial=meu')
     await esperarPainel(p)
-    await p.getByRole('button', { name: 'Mais ferramentas', exact: true }).click()
+    await p.getByRole('button', { name: 'Anexar ou programar', exact: true }).click()
     await p.getByRole('menuitem', { name: 'Programar' }).click()
     const janela = p.getByRole('dialog', { name: 'Programar mensagem' })
     await janela.waitFor()
@@ -493,7 +493,7 @@ try {
   await confere('F16. Programar mensagem sem nada digitado ainda fecha com Esc', async () => {
     const { ctx, p } = await abrir('inicial=meu')
     await esperarPainel(p)
-    await p.getByRole('button', { name: 'Mais ferramentas', exact: true }).click()
+    await p.getByRole('button', { name: 'Anexar ou programar', exact: true }).click()
     await p.getByRole('menuitem', { name: 'Programar' }).click()
     const janela = p.getByRole('dialog', { name: 'Programar mensagem' })
     await janela.waitFor()
@@ -669,7 +669,7 @@ try {
     const contar = () => p.evaluate(() => ({
       baloes: [...document.querySelectorAll('[role=log] *')].filter((e) => e.childElementCount === 0 && e.textContent === 'Pedido 21 pronto\nOi Ana, seu pedido 21 está pronto para retirar.\nEasyStok').length,
       alertas: [...document.querySelectorAll('[role=log] [role=alert]')].map((e) => e.textContent.trim()),
-      selos: document.querySelectorAll('[role=log] [title=pedido_pronto]').length,
+      selos: [...document.querySelectorAll('[role=log] span')].filter((e) => e.textContent.trim() === 'modelo').length,
       frases: (document.querySelector('[role=log]').textContent.match(/Pode ter chegado/g) ?? []).length,
       rotulos: [...document.querySelector('[role=log]').textContent.matchAll(/Tentativa \d de \d/g)].map((m) => m[0]),
     }))

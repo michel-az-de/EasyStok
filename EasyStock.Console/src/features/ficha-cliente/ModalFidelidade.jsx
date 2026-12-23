@@ -28,7 +28,7 @@ export function ModalFidelidade({
       titulo={`Fidelidade de ${nome}`}
       descricao={`Saldo atual: ${saldo} ${saldo === 1 ? 'ponto' : 'pontos'}.`}
       aoFechar={aoFechar}
-      rodape={<Botao onClick={aoFechar}>Fechar</Botao>}
+      rodape={<Botao variante="texto" onClick={aoFechar}>Fechar</Botao>}
     >
       {resgatado && (
         <output className={css.avisoEmLinha}>
@@ -58,7 +58,7 @@ export function ModalFidelidade({
                 <Botao
                   variante="secundario"
                   disabled={!pode}
-                  title={pode ? undefined : 'Saldo insuficiente'}
+                  motivo="Saldo insuficiente"
                   onClick={() => { aoResgatar(recompensa); setResgatado(recompensa.rotulo) }}
                 >
                   Resgatar

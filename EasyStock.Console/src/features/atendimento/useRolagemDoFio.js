@@ -78,7 +78,7 @@ export function useRolagemDoFio(fimRef, {
   }, [fimRef, zerarNovas, visivel])
 
   const irParaNovas = useCallback(() => {
-    fimRef.current?.scrollIntoView({ block: 'end' })
+    fimRef.current?.scrollIntoView({ block: 'end', behavior: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     noFim.current = true
     zerarNovas()
   }, [fimRef, zerarNovas])

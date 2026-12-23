@@ -133,7 +133,7 @@ confere('botão e dica do campo dependem do mesmo sinal: sem o botão, a dica n�
   assert.match(composer, /disabled=\{!podeEscrever && !podeEnviarModelo\}/)
   assert.match(composer, /onClick=\{podeEscrever \? \(barra\.aberto \? barra\.fechar : barra\.abrir\) : \(modeloAberto \? aoFecharModelos : aoAbrirModelos\)\}/)
   assert.match(composer, /aria-expanded=\{podeEscrever \? barra\.aberto : modeloAberto\}/)
-  assert.match(composer, /<SeletorRespostas seletor=\{barra\} aoInserido=\{\(\) => campoRef\.current\?\.querySelector\('textarea'\)\?\.focus\(\)\}/)
+  assert.match(composer, /<SeletorRespostas seletor=\{barra\} saindo=\{respostas\.saindo\} aoInserido=\{\(\) => campoRef\.current\?\.querySelector\('textarea'\)\?\.focus\(\)\}/)
 })
 confere('na demonstração a ação continua recusando, sem fingir envio', () => {
   const acoes = ler('aplicacao/acoes/demonstracao.js')

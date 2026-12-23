@@ -3,6 +3,8 @@ import { useEscape } from '../hooks/useEscape'
 import { Avatar } from './Avatar'
 import { Botao } from './Botao'
 import { InterruptorTema } from './InterruptorTema'
+import { Tooltip } from './Tooltip'
+import { useSaida } from '../hooks/useSaida'
 import css from './MenuDaConta.module.css'
 
 // Onde a camada abre, em coordenadas da janela. `fixed` porque o trilho rola (overflow) e
@@ -29,6 +31,7 @@ function posicaoDaCamada(gatilho, lado) {
 export function MenuDaConta({ nome: nomeDaSessao, detalhe, aoSair, aoAbrirAjuda, rotuloSair = 'Sair', tituloSair, lado = 'direita', children }) {
   const [aberto, setAberto] = useState(false)
   const [posicao, setPosicao] = useState(null)
+  const { montado, saindo } = useSaida(aberto)
   const caixaRef = useRef(null)
   const botaoRef = useRef(null)
   const camadaRef = useRef(null)
@@ -54,9 +57,9 @@ export function MenuDaConta({ nome: nomeDaSessao, detalhe, aoSair, aoAbrirAjuda,
   }, [aberto, lado])
   useLayoutEffect(() => {
     const camada = camadaRef.current
-    if (!aberto || !camada || !COM_POPOVER || camada.matches(':popover-open')) return
+    if (!montado || !camada || !COM_POPOVER || camada.matches(':popover-open')) return
     camada.showPopover()
-  }, [aberto])
+  }, [montado])
   useEffect(() => {
     if (!aberto) return undefined
     const aoTocarFora = (evento) => { if (!caixaRef.current?.contains(evento.target)) setAberto(false) }
@@ -67,13 +70,16 @@ export function MenuDaConta({ nome: nomeDaSessao, detalhe, aoSair, aoAbrirAjuda,
   const nome = nomeDaSessao || 'Sua conta'
   return (
     <div ref={caixaRef} className={`${css.conta} ${css[lado]}`}>
-      <button ref={botaoRef} type="button" className={css.gatilho} aria-expanded={aberto} aria-controls={id}
-        title={`${nome}: conta e sair`} onClick={() => setAberto((atual) => !atual)}>
-        <Avatar nome={nome} tamanho="medio" />
-        <span className="sr">Conta de {nome}</span>
-      </button>
-      {aberto && (
-        <div ref={camadaRef} id={id} className={css.camada} role="group" aria-label="Conta" popover={COM_POPOVER ? 'manual' : undefined}
+      <Tooltip texto={`${nome}: conta e sair`}>
+        <button ref={botaoRef} type="button" className={css.gatilho} aria-expanded={aberto} aria-controls={id}
+          onClick={() => setAberto((atual) => !atual)}>
+          <Avatar nome={nome} tamanho="medio" />
+          <span className="sr">Conta de {nome}</span>
+        </button>
+      </Tooltip>
+      {montado && (
+        <div ref={camadaRef} id={id} className={`${css.camada} ${saindo ? css.saindo : ''}`} role="group" aria-label="Conta"
+          inert={saindo || undefined} aria-hidden={saindo || undefined} popover={COM_POPOVER ? 'manual' : undefined}
           style={posicao ?? { visibility: 'hidden' }}>
           <p className={css.quem}>
             <strong>{nome}</strong>
@@ -82,7 +88,7 @@ export function MenuDaConta({ nome: nomeDaSessao, detalhe, aoSair, aoAbrirAjuda,
           <InterruptorTema />
           {children}
           {aoAbrirAjuda && <Botao variante="texto" icone="ajuda" aria-haspopup="dialog" className={css.ajuda} onClick={() => { fechar(); aoAbrirAjuda() }}>Ajuda</Botao>}
-          {aoSair && <Botao icone="log-out" className={css.sair} title={tituloSair} onClick={aoSair}>{rotuloSair}</Botao>}
+          {aoSair && <Tooltip texto={tituloSair}><Botao icone="log-out" className={css.sair} onClick={aoSair}>{rotuloSair}</Botao></Tooltip>}
         </div>
       )}
     </div>

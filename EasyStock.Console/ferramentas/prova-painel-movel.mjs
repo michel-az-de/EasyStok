@@ -435,12 +435,12 @@ function conferirFonteDaNota(conversaId, solta, destacar = false, mesaHost = mes
   const fonteHost = montar(elemento.type, elemento.props)
   let botao, texto
   visitar(fonteHost.tree, n => {
-    if (n.type === 'button') botao = n
+    if (n.type === 'button' || n.type?.name === 'BotaoIcone') botao = n
     if (n.type === 'p') texto = n.props.children
   })
   assert.equal(mesaHost.tree.props.value.estaSolta(clienteId, notaId), solta, 'referência solta pertence apenas à conversa selecionada')
   if (solta) {
-    assert.equal(botao.props['aria-label'], 'Recolher nota à ficha')
+    assert.equal(botao.props['aria-label'] ?? botao.props.rotulo, 'Recolher nota à ficha')
     assert.equal(texto, undefined, 'texto completo fica no post-it desta ficha')
   } else {
     assert.equal(botao.props.children, 'Destacar nota')

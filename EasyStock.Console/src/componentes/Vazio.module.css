@@ -3,7 +3,7 @@
   /* #2135: `align-content: start` porque, em pai que estica (a coluna da Ficha), as linhas da grade se
      repartiam pela altura toda e o botão virava um bloco de 220 px. */
   display: grid; justify-items: center; align-content: start; gap: var(--e-3);
-  animation: surgirVazio var(--dur-media) var(--ease-saida) both;
+  animation: global(surgir) var(--dur-media) var(--ease-saida) both;
 }
 /* #2762: o vazio que é o painel inteiro (centro do Atendimento, coluna sem seleção) fica no meio da área,
    não colado no topo com 800 px de branco embaixo. É opt-in: em coluna que estica o padrão segue `start`
@@ -21,10 +21,6 @@
   color: var(--tinta-2); font-size: var(--t-apoio); line-height: var(--lh-corpo);
 }
 .acao { display: grid; justify-content: center; }
-@keyframes surgirVazio {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
 
 /* #2185 (R13): vazio em linha. A frase em secundário (13) e a ação, texto da marca, na mesma linha. */
 .linha {
