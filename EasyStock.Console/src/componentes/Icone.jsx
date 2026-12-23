@@ -1,5 +1,5 @@
 import {
-  Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, Ban, Bell, BellOff, BellPlus, Bike, BookOpen,
+  Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ArrowUpDown, Ban, Bell, BellOff, BellPlus, Bike, BookOpen, Bot,
   Calendar, CalendarClock, Camera, Car, ChartColumn, ChartLine, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleQuestionMark, CircleX,
   ClipboardList, Clock, CookingPot, Copy, CreditCard, DollarSign, Download, EllipsisVertical, ExternalLink, EyeOff,
   FileText, FlaskConical, Frown, Gift, Globe, GripVertical, Hand, History, Hourglass, House, Image, Inbox,
@@ -63,6 +63,8 @@ const ICONES = {
   ajuda: CircleQuestionMark,
 
   // Atendimento e conversa.
+  // Mensagem automática do sistema (#4026): o robô; a engrenagem fica só para Configurações.
+  robo: Bot,
   balcao: Inbox, inbox: Inbox,
   conversa: MessageSquareText, respostas: MessageSquareText,
   'message-square-warning': MessageSquareWarning,

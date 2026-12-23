@@ -78,6 +78,7 @@ Adotar **`lucide-react`**: é o mesmo traço que já está na tela, mais de 40 c
 | Sair da conta | `log-out` (só no menu da conta) | logout | `log-out` (14 usos) |
 | Lembrete / Programar | `alarm-clock` / `calendar-clock` | alarm / schedule_send | `relogio` (7 sentidos) |
 | Assistente (IA) | `sparkles` | auto_awesome | `agente` (robô) |
+| Mensagem automática (fala do sistema, não o Assistente) | `bot` (robô) | smart_toy | `settings` (engrenagem) |
 | Ajuda | `circle-help` | help | `ajuda` |
 
 ### 3.3 Componentes que passam a ser obrigatórios
