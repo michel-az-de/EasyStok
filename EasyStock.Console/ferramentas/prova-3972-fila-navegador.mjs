@@ -222,30 +222,30 @@ try {
     assert.match(await cartao(page, 'c-bia').innerText(), /Visto/)
   })
 
-  await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra o 1º contato', async () => {
+  await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra a hora do 1º contato', async () => {
     const page = await abrir()
     await page.getByRole('button', { name: /^Todas/ }).click() // a aba escolhida no caso anterior fica guardada
     await cartao(page, 'c-vis-3').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    await cabecalho.getByText(/1º contato \d{2}:\d{2}/).waitFor()
+    // #4003: com caminho, a hora do 1º contato é a do primeiro canal, na linha de apoio; o rótulo "1º contato" fica para a conversa sem caminho.
+    await cabecalho.locator('h2 small [data-veio-de]').getByText(/chat do site \d{2}:\d{2}/).waitFor()
     const texto = (await cabecalho.innerText()).replace(/\s+/g, ' ')
     assert.doesNotMatch(texto, /Atendimento 59/, `o número já está no nome: ${texto}`)
     assert.match(texto, /#59/, 'o número segue no nome do visitante')
   })
 
-  await caso('a conversa: "Atendimento 57 · 1º contato", faixa "Veio de" com o caminho e o bloco "De onde veio" na Ficha', async () => {
+  await caso('a conversa: "Atendimento 57" com o caminho na linha de apoio e o bloco "De onde veio" na Ficha', async () => {
     const page = await abrir()
     await cartao(page, 'c-ana-w').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    await cabecalho.getByText(/Atendimento 57 · 1º contato \d{2}:\d{2}/).waitFor()
-    await cabecalho.getByText('Novo · sem pedido').waitFor()
-    const faixa = page.locator('[data-veio-de]')
-    await faixa.waitFor()
-    const texto = (await faixa.innerText()).replace(/\s+/g, ' ')
-    assert.match(texto, /^Veio de Instagram chat do site \d{2}:\d{2} WhatsApp \d{2}:\d{2}$/, `faixa: ${texto}`)
+    await cabecalho.locator('h2').getByText('Novo · sem pedido').waitFor()
+    const linha = cabecalho.locator('h2 small')
+    await linha.locator('[data-veio-de]').waitFor()
+    const texto = (await linha.innerText()).replace(/\s+/g, ' ')
+    assert.match(texto, /Atendimento 57 · (?:[^·]+ · )?Veio de\s*Instagram\s*,\s*depois\s*chat do site \d{2}:\d{2}\s*,\s*depois\s*WhatsApp \d{2}:\d{2}/, `linha de apoio: ${texto}`)
     const bloco = page.locator('[data-de-onde-veio]')
     await bloco.waitFor()
-    assert.match((await bloco.innerText()).replace(/\s+/g, ' '), /De onde veio\s*Instagram chat do site \d{2}:\d{2} WhatsApp \d{2}:\d{2}/i)
+    assert.match((await bloco.innerText()).replace(/\s+/g, ' '), /De onde veio\s*Instagram\s*,\s*depois\s*chat do site \d{2}:\d{2}\s*,\s*depois\s*WhatsApp \d{2}:\d{2}/i)
     assert.equal(await page.getByText(/\bLead\b/).count(), 0)
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(pasta, 'conversa-veio-de.png') })

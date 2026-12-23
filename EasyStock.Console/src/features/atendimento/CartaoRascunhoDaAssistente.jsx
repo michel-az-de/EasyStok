@@ -15,9 +15,9 @@ export function CartaoRascunhoDaAssistente({ rascunho, agora, aoEnviar, aoEditar
       </p>
       <p className={css.rascunhoTexto}>{rascunho.texto}</p>
       <div className={css.rascunhoAcoes}>
-        <Botao variante="primario" onClick={aoEnviar}>Enviar</Botao>
-        <Botao onClick={aoEditar}>Editar</Botao>
-        <Botao variante="texto" onClick={aoDescartar}>Descartar</Botao>
+        <Botao variante="primario" onClick={aoEnviar}>Enviar rascunho</Botao>
+        <Botao onClick={aoEditar}>Editar no campo</Botao>
+        <Botao variante="texto" onClick={aoDescartar}>Descartar rascunho</Botao>
       </div>
     </section>
   )

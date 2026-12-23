@@ -318,7 +318,7 @@ export function BarraProximoPasso({
                 {fonteApi && !pedido.pedidoId ? 'Confirmar e enviar' : 'Confirmar e gerar'}
               </Botao>
               <Botao largo variante="secundario" disabled={emVoo} onClick={() => { setPedindoMeio(false); setMeioNaBarra(null) }}>
-                Voltar
+                Cancelar
               </Botao>
             </>
           )}
@@ -345,7 +345,7 @@ export function BarraProximoPasso({
       && situacaoComplemento.chave !== 'nenhuma'
     saldoNoBotao = complementoEmAberto
     const botaoComplemento = complementoEmAberto && (
-      <Botao largo variante="secundario" icone="dollar-sign" onClick={() => setAbrindoBaixa(true)}>
+      <Botao largo variante="secundario" icone="credit-card" onClick={() => setAbrindoBaixa(true)}>
         {/* #2007 (item 9): depois do sinal da encomenda (coberta até a metade), o que falta é o restante; acréscimo
             numa encomenda já quitada continua complemento. */}
         {pedido.sinalNaReserva && (pedido.alocadoApi ?? pedido.totalPagoApi ?? 0) * 2 <= (pedido.totalApi ?? 0) + 0.01
@@ -361,7 +361,7 @@ export function BarraProximoPasso({
       depoisTexto = 'Próximo: Em preparo'
       corpoAcao = (
         <div className={css.botoesPrimarios}>
-          <Botao largo variante="primario" icone="circle-check" disabled={emVoo || !aoAprovarPedido}
+          <Botao largo variante="primario" icone="check" disabled={emVoo || !aoAprovarPedido}
             onClick={() => executar(aoAprovarPedido)}>
             Aprovar pedido
           </Botao>
@@ -380,7 +380,7 @@ export function BarraProximoPasso({
               <p className={css.motivoDesabilitado}>
                 Entregue, falta {moeda(aReceberDoEntregue)}. Marque pago quando o dinheiro entrar.
               </p>
-              <Botao largo variante="primario" icone="dollar-sign" onClick={() => setAbrindoBaixa(true)}>
+              <Botao largo variante="primario" icone="credit-card" onClick={() => setAbrindoBaixa(true)}>
                 Marcar pago ({moeda(aReceberDoEntregue)})
               </Botao>
             </>
@@ -533,7 +533,7 @@ export function BarraProximoPasso({
       </div>
 
       <div className={css.ondeEsta}>
-        <Icone nome={iconeEstado} tamanho={32} />
+        <Icone nome={iconeEstado} />
         <div>
           <span className={`${css.rotuloEstado} ${rotuloEstado === 'Cobrança pendente' ? css.cobrancaPendente : ''}`}>
             {rotuloEstado}
@@ -592,7 +592,7 @@ export function BarraProximoPasso({
           </p>}
           {erroCancelar && <p className={css.motivoDesabilitado} role="alert">{erroCancelar}</p>}
           <p className={css.confirmarAcoes}>
-            <Botao variante="texto" disabled={emVoo} autoFocus={!fonteApi} onClick={() => setConfirmando(null)}>Manter</Botao>
+            <Botao variante="texto" disabled={emVoo} autoFocus={!fonteApi} onClick={() => setConfirmando(null)}>Manter pedido</Botao>
             <Botao variante="perigo" tipo="submit" disabled={emVoo || (fonteApi && (motivoCancelar.trim().length < 3 || algumPassaDoLimite([motivoCancelar, LIMITE_MOTIVO_CANCELAR])))}>
               {emVoo ? 'Cancelando…' : 'Cancelar pedido'}
             </Botao>

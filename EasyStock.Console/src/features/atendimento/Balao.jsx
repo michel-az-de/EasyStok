@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
+import { Tooltip } from '../../componentes/Tooltip'
 import { mesmasProps } from '../../aplicacao/igualdade'
 import { horaCurta } from '../../dominio/formato'
 import { partesComLinkDoCardapio } from '../../dominio/cardapioLink'
@@ -107,18 +108,22 @@ function LinkDoCardapio({ url, rotulo }) {
     window.open(url, 'cdb-cardapio-cliente', 'width=420,height=860,noopener')
   }
   return (
-    <a className={css.linkCardapio} href={url} target="_blank" rel="noopener noreferrer" title={`Abrir como o cliente vê · ${url}`} onClick={abrir}>
-      <Icone nome="external-link" tamanho={16} /> {rotulo}
-    </a>
+    <Tooltip texto="Abrir como o cliente vê">
+      <a className={css.linkCardapio} href={url} target="_blank" rel="noopener noreferrer" onClick={abrir}>
+        <Icone nome="external-link" tamanho={16} /> {rotulo}
+      </a>
+    </Tooltip>
   )
 }
 
 // #2232 (C2): o href é a URL como veio; abre em nova aba, sem dar acesso à janela do console.
 function LinkDePagamento({ url, rotulo }) {
   return (
-    <a className={css.linkCardapio} href={url} target="_blank" rel="noopener noreferrer" title={url}>
-      <Icone nome="external-link" tamanho={16} /> {rotulo}
-    </a>
+    <Tooltip texto={url}>
+      <a className={css.linkCardapio} href={url} target="_blank" rel="noopener noreferrer">
+        <Icone nome="external-link" tamanho={16} /> {rotulo}
+      </a>
+    </Tooltip>
   )
 }
 
@@ -187,13 +192,13 @@ export const Balao = memo(function Balao({
       )}
       <Corpo mensagem={mensagem} numeroComanda={numeroComanda} />
       {mensagem.reacao && (
-        <span className={css.reacaoDaBolha} title="Reação da loja">
+        <span className={css.reacaoDaBolha}>
           <span aria-hidden="true">{mensagem.reacao}</span><span className="sr">Reação da loja: {mensagem.reacao}</span>
         </span>
       )}
       <span className={css.meta}>
-        {mensagem.modelo && <span className={css.selo} title={mensagem.modeloNome}><Icone nome="modelo" /> modelo</span>}
-        {mensagem.programada && <span className={css.selo}><Icone nome="relogio" /> programada</span>}
+        {mensagem.modelo && <Tooltip texto={mensagem.modeloNome}><span className={css.selo}><Icone nome="modelo" /> modelo</span></Tooltip>}
+        {mensagem.programada && <span className={css.selo}><Icone nome="calendar-clock" /> programada</span>}
         {mensagem.automatica && !mensagem.modelo && <span className={css.selo}><Icone nome="settings" /> automática</span>}
         <time dateTime={mensagem.em}>{horaCurta(mensagem.em)}</time>
         {mensagem.status === 'falhou' && (rotuloDaTentativa ? (
@@ -209,16 +214,16 @@ export const Balao = memo(function Balao({
         )}
         {/* #3234 (C1): a tentativa de antes não repete o que a mais recente já oferece (Modelos, retorno do Reenviar). */}
         {falha?.tipo === TIPOS_DE_FALHA.FORA_DA_JANELA && mensagem.dir === 'out' && aoAbrirModelos && !rotuloDaTentativa && (
-          <button type="button" className={`${css.selo} ${css.seloBotao} ${css.acaoDaBolha}`} aria-haspopup="dialog" onClick={aoAbrirModelos}>
+          <Botao variante="texto" className={`${css.selo} ${css.seloBotao} ${css.acaoDaBolha}`} aria-haspopup="dialog" onClick={aoAbrirModelos}>
             <Icone nome="modelo" /> Modelos aprovados
-          </button>
+          </Botao>
         )}
         {/* S57: texto que falhou volta a sair pelo mesmo canal. Só com a ação ligada (modo API). */}
         {mensagem.porSms && <span className={css.selo}><Icone nome="check" /> saiu por SMS</span>}
         {mensagem.status === 'falhou' && mensagem.dir === 'out' && aoReenviar && !mensagem.modelo && !mensagem.semIdServidor && !mensagem.midia && !mensagem.aguardaCliente && (
-          <button type="button" className={`${css.selo} ${css.seloBotao} ${css.acaoDaBolha}`} disabled={reenvio === 'indo'} onClick={reenviar}>
+          <Botao variante="texto" className={`${css.selo} ${css.seloBotao} ${css.acaoDaBolha}`} disabled={reenvio === 'indo'} onClick={reenviar}>
             <Icone nome="refresh-cw" /> {reenvio === 'indo' ? 'Reenviando…' : 'Reenviar'}
-          </button>
+          </Botao>
         )}
         {mensagem.status === 'falhou' && reenvio === 'falhou' && !rotuloDaTentativa && (
           <output ref={resultadoDoReenvio} className={css.falhou}>{fraseDoReenvio(mensagem.erro)}</output>
@@ -228,7 +233,7 @@ export const Balao = memo(function Balao({
         )}
         {/* #2232 (C3): ícone e palavra sempre à vista; a cor sozinha não informa (WCAG 1.4.1). */}
         {tique && (
-          <span className={tique.lida ? css.tiqueLida : css.tique} title={`Mensagem ${tique.rotulo}`}>
+          <span className={tique.lida ? css.tiqueLida : css.tique}>
             <span aria-hidden="true">{tique.marca}</span> {tique.rotulo}
           </span>
         )}

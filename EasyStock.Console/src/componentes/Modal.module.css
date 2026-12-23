@@ -12,15 +12,11 @@
      que precisa parar antes do rodapé. */
   display: flex; flex-direction: column;
 }
-.caixa[open] { animation: entrar var(--dur-media) var(--ease-saida) both; }
+.caixa[open] { animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) both; }
 .caixa::backdrop {
   background: var(--cortina);
   /* #2762 (A7): a cortina era cópia exata do global `esmaecer`. */
   animation: global(esmaecer) var(--dur-media) var(--ease-padrao) both;
-}
-@keyframes entrar {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
 }
 
 /* #2762 (VE15): com o miolo rolado, um filete sob o título avisa que há conteúdo escondido acima. A faixa
@@ -64,16 +60,12 @@
   .caixa h2.titulo { padding: var(--e-4) 64px var(--e-2) var(--e-4); }
   .conteudo { padding: var(--e-2) var(--e-4) var(--e-4); }
   .rodape { padding: var(--e-3) var(--e-4) calc(var(--e-3) + env(safe-area-inset-bottom, 0px)); }
-  .caixa[open] { animation-name: subirFolha; }
+  .caixa[open] { animation-name: global(deslizarDeBaixo); }
   /* #2762 (VG3, VF3): na folha a dica ganha a linha inteira e os botões dividem a de baixo em partes iguais,
      inclusive o que tem motivo. O piso `fit-content` impede o rótulo de partir em duas linhas: o botão que não
      cabe desce inteiro para a linha seguinte. */
   .rodape > span > span[id] { flex-basis: 100%; }
   .rodape > button, .rodape > span > button { flex: 1 1 0; min-width: fit-content; }
-}
-@keyframes subirFolha {
-  from { transform: translateY(100%); }
-  to { transform: none; }
 }
 
 /* #2078 (B5/E1): `relative` no dialog aberto com showModal() vira `absolute` no top layer, preso ao

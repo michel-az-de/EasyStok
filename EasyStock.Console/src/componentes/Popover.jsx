@@ -47,7 +47,7 @@ const itensHabilitados = (caixa) => [...(caixa?.querySelectorAll(SELETOR_ITENS) 
 // plantado), então quem não passa `portal` renderiza exatamente como antes.
 export function Popover({
   rotulo, grupos, aoEscolher, aoFechar, posicao = 'acima', children, semAutoFoco = false, portal = false, papel = 'menu', folha = false,
-  alinhamento = 'direita', largura: larguraPedida = 360, remedir,
+  alinhamento = 'direita', largura: larguraPedida = 360, remedir, saindo = false,
 }) {
   const aEsquerda = alinhamento === 'esquerda'
   const caixaRef = useRef(null)
@@ -55,8 +55,9 @@ export function Popover({
   const origemRef = useRef(globalThis.document?.activeElement ?? null)
   const [retangulo, setRetangulo] = useState(null)
   const [frente, setFrente] = useState(proximaFrentePainel)
+  // #4003: `saindo` é a cópia que o dono mantém por 150 ms para rodar `sumir` (useSaida): inerte, sem Esc nem clique fora.
   useEscape(true, (evento) => {
-    if (evento.isComposing || evento.keyCode === 229) return
+    if (saindo || evento.isComposing || evento.keyCode === 229) return
     // Uma janela aberta sobre este menu recebe seu próprio Escape nativo.
     const janelaDoMenu = caixaRef.current?.closest('dialog[open]') ?? null
     const janelaDoFoco = document.activeElement?.closest('dialog[open]') ?? null
@@ -147,14 +148,15 @@ export function Popover({
   // o primeiro item. `semAutoFoco` é opt-in: quem já chama Popover sem essa
   // prop continua exatamente igual.
   useEffect(() => {
-    if (semAutoFoco) return
+    if (semAutoFoco || saindo) return
     const itens = itensHabilitados(caixaRef.current)
     if (papel === 'menu') itens.forEach((item) => { item.tabIndex = -1 })
     const destino = papel === 'menu' ? itens[0] : caixaRef.current?.querySelector('button, input, select, textarea')
     destino?.focus()
-  }, [semAutoFoco, retangulo?.destino, papel])
+  }, [semAutoFoco, saindo, retangulo?.destino, papel])
 
   useEffect(() => {
+    if (saindo) return undefined
     const aoClicarFora = (evento) => {
       // O próprio gatilho alterna aberto/fechado no click, depois deste pointerdown.
       if (origemRef.current?.matches('button') && origemRef.current.contains(evento.target)) return
@@ -162,12 +164,14 @@ export function Popover({
     }
     document.addEventListener('pointerdown', aoClicarFora)
     return () => document.removeEventListener('pointerdown', aoClicarFora)
-  }, [aoFechar])
+  }, [aoFechar, saindo])
 
   const corpo = (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Papel explícito varia entre menu de ações e grupo com busca/listbox.
     <div
-      className={`${css.popover} ${posicao === 'abaixo' ? css.abaixo : ''} ${aEsquerda ? css.alinharEsquerda : ''} ${folha ? css.folha : ''}`}
+      className={`${css.popover} ${posicao === 'abaixo' ? css.abaixo : ''} ${aEsquerda ? css.alinharEsquerda : ''} ${folha ? css.folha : ''} ${saindo ? css.saindo : ''}`}
+      inert={saindo || undefined}
+      aria-hidden={saindo || undefined}
       role={papel === 'group' ? 'group' : papel === 'dialog' ? 'dialog' : 'menu'}
       tabIndex={-1}
       aria-label={rotulo}

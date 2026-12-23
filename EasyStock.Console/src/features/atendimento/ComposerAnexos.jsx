@@ -48,7 +48,7 @@ export function PreviaAnexo({ anexo, aoRemover }) {
     <div className={css.previa}>
       {anexo.tipo === 'imagem'
         ? <img className={css.previaMiniatura} src={anexo.dataUrl} alt="" />
-        : <span className={css.previaIcone} aria-hidden="true"><Icone nome="nota" /></span>}
+        : <span className={css.previaIcone} aria-hidden="true"><Icone nome="file-text" /></span>}
       <span className={css.previaTexto}>
         <strong>{anexo.nome}</strong>
         <span>{anexo.tipo === 'pdf' ? 'PDF · ' : ''}{formatarTamanho(anexo.tamanho)}</span>

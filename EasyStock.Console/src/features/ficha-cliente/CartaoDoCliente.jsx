@@ -5,6 +5,7 @@ import { useFotoCliente } from '../../aplicacao/useFotoCliente'
 import { Avatar } from '../../componentes/Avatar'
 import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
+import { Tooltip } from '../../componentes/Tooltip'
 import { useCatalogo } from '../../aplicacao/contextos'
 import { ehRestricao, ordenarTags, ROTULO_RESTRICAO, rotuloDaTag } from '../../dominio/cliente'
 import { acoesDoCartao, ROTULO_CADASTRAR_CLIENTE } from '../../dominio/cadastroDoLead'
@@ -58,12 +59,12 @@ export function CartaoDoCliente({ conversa, fonteApi, aoAbrir, aoCadastrar, foto
       {cliente.endereco && (
         <p className={css.enderecoCliente}>
           <Icone nome="map-pin" tamanho={16} />
-          <span className={css.enderecoClienteInline}>{cliente.endereco}</span>
+          <Tooltip texto={cliente.endereco} soSeCortado><span className={css.enderecoClienteInline}>{cliente.endereco}</span></Tooltip>
         </p>
       )}
       <AcoesDoCliente conversa={conversa} conferir={acoes.vincular && !acoes.cadastrar} />
       {/* #3207: lead tem UM botão principal; vincular a um cadastro que já existe fica como ação discreta. */}
-      {acoes.cadastrar && aoCadastrar && <Botao largo variante="primario" icone="user-plus" data-cadastrar-cliente onClick={aoCadastrar}>{ROTULO_CADASTRAR_CLIENTE}</Botao>}
+      {acoes.cadastrar && aoCadastrar && <Botao largo variante="primario" icone="ficha" data-cadastrar-cliente onClick={aoCadastrar}>{ROTULO_CADASTRAR_CLIENTE}</Botao>}
       {acoes.cadastrar && acoes.vincular && <CorrecaoVinculoCliente key={conversa.id} conversa={conversa} rotulo={acoes.rotuloDoVinculo} />}
       {mostrarEntrega && <div className={notasCss.acoesCliente}>
         {aoVerEntrega

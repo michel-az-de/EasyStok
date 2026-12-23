@@ -45,7 +45,7 @@ function CampoCupom({
   if (cupomAplicado) {
     return (
       <p className={css.cupomAplicado}>
-        <Icone nome="dollar-sign" /> Cupom <b>{cupomAplicado.codigo}</b> aplicado ·
+        <Icone nome="etiqueta" /> Cupom <b>{cupomAplicado.codigo}</b> aplicado ·
         {' '}desconto {moeda(pedido.valorDesconto ?? 0)}
         <Botao variante="texto" onClick={aoRemover}>Remover</Botao>
       </p>
@@ -121,7 +121,7 @@ export function CampoComoRecebeu({ formas, value, onChange, disabled = false }) 
       <CampoSelecao rotulo="Como recebeu" value={value} onChange={(e) => onChange(e.target.value)}
         disabled={formas.carregando || disabled}
         opcoes={[{ valor: '', rotulo: formas.carregando ? 'Carregando formas…' : 'Selecione' }, ...formas.opcoes]} />
-      {formas.erro && <div role="alert"><p>{formas.erro}</p><Botao onClick={formas.recarregar}>Tentar novamente</Botao></div>}
+      {formas.erro && <div role="alert"><p>{formas.erro}</p><Botao onClick={formas.recarregar}>Tentar de novo</Botao></div>}
       {!formas.carregando && !formas.erro && formas.opcoes.length === 0 && <p role="status">Nenhuma forma de pagamento ativa. Revise Cadastros.</p>}
     </>
   )
@@ -159,9 +159,9 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
       <div className={css.baixaDivergente}>
         <p className={css.motivoDesabilitado} role="note"><Icone nome="alerta" /> {MOTIVO_BAIXA_SEM_APROVACAO}</p>
         <div className={css.acoesCobranca}>
-          <Botao largo onClick={aoCancelar}>Voltar</Botao>
+          <Botao largo onClick={aoCancelar}>Cancelar</Botao>
           {aoAprovar && aguardaAprovacao(pedido) && (
-            <Botao largo variante="primario" icone="circle-check" disabled={enviando} aria-busy={enviando || undefined} onClick={async () => {
+            <Botao largo variante="primario" icone="check" disabled={enviando} aria-busy={enviando || undefined} onClick={async () => {
               setEnviando(true)
               try { await aoAprovar() } finally { setEnviando(false) }
             }}>
@@ -211,7 +211,7 @@ export function BaixaAMao({ valorCobrado, pedido = null, aoConfirmar, aoCancelar
       />
       {recusa && <p className={css.motivoDesabilitado} role="alert">{recusa}</p>}
       <div className={css.acoesCobranca}>
-        <Botao largo disabled={enviando} onClick={aoCancelar}>Voltar</Botao>
+        <Botao largo disabled={enviando} onClick={aoCancelar}>Cancelar</Botao>
         <Botao largo tipo="submit" variante="primario" disabled={!valido || enviando} aria-busy={enviando || undefined}>
           {enviando ? 'Registrando…' : aguardaSinalManual(pedido) ? 'Registrar sinal' : 'Marcar pago'}
         </Botao>
@@ -274,7 +274,7 @@ function AlterarForma({ cobranca, nomeCliente, fonteApi = false, aoAlterar }) {
         </>
       )}
       <div className={css.acoesCobranca}>
-        <Botao largo onClick={fechar}>Voltar</Botao>
+        <Botao largo onClick={fechar}>Cancelar</Botao>
         <Botao largo variante="primario" disabled={!novo} onClick={() => { const meio = novo; fechar(); aoAlterar(meio) }}>
           Confirmar troca
         </Botao>
@@ -401,7 +401,7 @@ export function BlocoCobranca({
           <Botao
             largo
             variante="primario"
-            icone="dollar-sign"
+            icone="credit-card"
             disabled={!editavel || !meioEscolhido}
             onClick={() => geracao.emitir(meioEscolhido)}
           >
@@ -506,9 +506,9 @@ export function BlocoCobranca({
     >
       <div className={css.cabecaCobranca}>
         <span className={css.rotuloTotal}>{sinalAgora ? 'Sinal agora' : 'Total'}</span>
-        <b className={css.valorForte}>{moeda(cobranca.valor)}</b>
         <Pilula tom="neutro" fina>{nome}</Pilula>
         {cobranca.tentativa > 1 && <span className={css.tentativa}>{cobranca.tentativa}ª cobrança</span>}
+        <b className={css.valorForte}>{moeda(cobranca.valor)}</b>
       </div>
       {sinalAgora && (
         <p className={css.corpoBloco}>Total do pedido: {moeda(pedido.totalApi)}. Restante na entrega: {moeda(pedido.totalApi - cobranca.valor)}.</p>

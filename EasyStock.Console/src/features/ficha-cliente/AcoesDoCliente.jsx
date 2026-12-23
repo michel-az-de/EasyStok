@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
 import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
+import { Tooltip } from '../../componentes/Tooltip'
 import { ROTULO_CONFERIR_IDENTIDADE, telefoneDaConversa } from '../../dominio/cadastroDoLead'
 import { CorrecaoVinculoCliente } from './CorrecaoVinculoCliente'
 import { copiarTexto, linkDoMapa } from './apresentacaoDaFicha'
@@ -27,14 +28,14 @@ export function AcoesDoCliente({ conversa, conferir }) {
   return (
     <div className={css.acoesDoCliente} data-acoes-do-cliente>
       <div className={css.fileiraAcoesCliente} role="group" aria-label="Ações do cliente">
-        {telefone && <Botao variante="texto" icone="copy" className={css.acaoCliente} aria-label={nomeTelefone} title={nomeTelefone}
-          onClick={() => copiar(telefone)}>Telefone</Botao>}
+        {telefone && <Tooltip texto={nomeTelefone}><Botao variante="texto" icone="copy" className={css.acaoCliente} aria-label={nomeTelefone}
+          onClick={() => copiar(telefone)}>Telefone</Botao></Tooltip>}
         {endereco && <>
-          <Botao variante="texto" icone="copy" className={css.acaoCliente} aria-label="Copiar endereço" title="Copiar endereço"
-            onClick={() => copiar(endereco)}>Endereço</Botao>
-          <a className={css.acaoCliente} href={linkDoMapa(endereco)} target="_blank" rel="noopener noreferrer" aria-label="Abrir no mapa" title="Abrir no mapa">
+          <Tooltip texto="Copiar endereço"><Botao variante="texto" icone="copy" className={css.acaoCliente} aria-label="Copiar endereço"
+            onClick={() => copiar(endereco)}>Endereço</Botao></Tooltip>
+          <Tooltip texto="Abrir no mapa"><a className={css.acaoCliente} href={linkDoMapa(endereco)} target="_blank" rel="noopener noreferrer" aria-label="Abrir no mapa">
             <Icone nome="external-link" tamanho={20} />Mapa
-          </a>
+          </a></Tooltip>
         </>}
         {podeConferir && <CorrecaoVinculoCliente key={conversa.id} conversa={conversa} rotulo={ROTULO_CONFERIR_IDENTIDADE} rotuloCurto="Identidade" className={css.acaoCliente} />}
       </div>

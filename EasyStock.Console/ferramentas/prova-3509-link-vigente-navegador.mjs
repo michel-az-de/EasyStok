@@ -145,7 +145,7 @@ try {
     await ve(/O link que o cliente tem deixa de valer/)
     await captura('gerar-novo')
     assert.deepEqual(rede.geracoes, [], 'escolher não gera ainda')
-    await botao('Voltar').click()
+    await botao('Cancelar').click()
     await botao('Reenviar o mesmo').waitFor()
     assert.ok(!(await texto()).includes('deixa de valer'))
     await botao('Gerar novo').click()

@@ -279,11 +279,11 @@ for (const w of [1280, 1440]) {
       return partes.some((q) => { const b = q.getBoundingClientRect(); const dentro = b.top >= r.top - 1 && b.bottom <= r.bottom + 1 && b.right <= r.right + 1; return b.width > 0 && !dentro && b.top < r.bottom - 1 }) || partes[0].scrollWidth > partes[0].clientWidth + 1
     }
     const e = [...document.querySelectorAll('[class*=modoTexto]')].find((x) => x.checkVisibility())
-    return e ? { texto: e.textContent.trim(), title: e.title, cortado: cortadoNaFrase(e) } : null
+    return e ? { texto: e.textContent.trim(), dica: (e.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim(), cortado: cortadoNaFrase(e) } : null
   })
   fixas.push([aviso !== null && /lactose/i.test(aviso.texto), `restrição ${w}: o aviso não diz o item a evitar: ${JSON.stringify(aviso)}`])
   fixas.push([aviso !== null && !aviso.cortado, `restrição ${w}: o aviso do cabeçalho está cortado (scrollHeight > clientHeight): ${JSON.stringify(aviso)}`])
-  fixas.push([aviso !== null && /ingredientes antes de responder/.test(aviso.title), `restrição ${w}: o motivo inteiro saiu do title: ${aviso?.title}`])
+  fixas.push([aviso !== null && /ingredientes antes de responder/.test(aviso.dica), `restrição ${w}: o motivo inteiro saiu da dica: ${aviso?.dica}`])
   await p.close()
 }
 

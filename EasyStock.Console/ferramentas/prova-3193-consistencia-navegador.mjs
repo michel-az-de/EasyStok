@@ -85,7 +85,9 @@ for (const largura of [1440, 390]) {
     assert.equal(await page.getByText('Lead', { exact: true }).count(), 0, 'I3: sem "Lead" visível na lista e nas abas')
     assert.equal(await page.getByRole('tab', { name: 'Leads' }).count(), 0, 'I3: a aba não se chama Leads')
     assert.equal(await page.getByRole('tab', { name: 'Sem pedido', exact: true }).count(), 1, 'I3: aba com o termo do selo')
-    assert.match(await page.getByText('Sem pedido ainda', { exact: true }).first().getAttribute('title') ?? '', /ainda não fez nenhum pedido/i, 'selo explica')
+    // #4003: a explicação do selo é a dica do sistema (Tooltip), ligada por aria-describedby; o `title` nativo saiu.
+    const dicaDoSelo = await page.getByText('Sem pedido ainda', { exact: true }).first().evaluate((el) => { const alvo = el.closest('[aria-describedby]'); return alvo ? (alvo.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim() : '' })
+    assert.match(dicaDoSelo, /ainda não fez nenhum pedido/i, 'selo explica')
     await page.waitForFunction(() => document.querySelectorAll('button[aria-label^="Novo pedido de"]').length === 2)
     for (const nome of ['Pessoa Lead', 'Pessoa Dois']) {
       const novo = page.getByRole('button', { name: `Novo pedido de ${nome}` })
@@ -114,8 +116,10 @@ for (const largura of [1440, 390]) {
     await busca.fill('Pessoa')
     const novo = page.getByRole('button', { name: 'Novo pedido de Pessoa Lead' }); await novo.waitFor()
     assert.equal(await novo.isDisabled(), true, 'I1: Novo pedido da busca desligado')
-    assert.equal(await novo.getAttribute('title'), AVISO, 'I1: busca com o motivo')
-    assert.ok(await novo.getAttribute('aria-describedby'), 'I1: motivo acessível')
+    const alvo = await novo.getAttribute('aria-describedby')
+    assert.ok(alvo, 'I1: motivo acessível')
+    assert.equal(await page.locator(`[id="${alvo.split(' ')[0]}"]`).textContent(), AVISO, 'I1: aria-describedby aponta para o motivo, dito uma vez no topo da lista')
+    assert.equal(await page.getByText(AVISO, { exact: true }).count(), 1, 'I1: o motivo aparece uma vez, com 2 clientes')
     await contexto.close()
   })
   assert.equal(chamadas.some((c) => c.startsWith('POST') && c.includes('/do-cliente')), false, `nenhum POST /do-cliente (${largura})`)

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Icone } from '../../componentes/Icone'
 import { Botao } from '../../componentes/Botao'
 import { CampoArea, CampoSelecao, CampoTexto } from '../../componentes/Campo'
 import { Modal } from '../../componentes/Modal'
@@ -125,8 +126,8 @@ export function ModalProgramarMensagem({
       segurarFechamento={sujo}
       rodape={(
         <>
-          <Botao onClick={fechar} disabled={salvando}>Fechar</Botao>
-          <Botao variante="primario" icone="relogio" disabled={salvando || bloqueado || !editavel} onClick={programar}>
+          <Botao variante="texto" onClick={fechar} disabled={salvando}>Fechar</Botao>
+          <Botao variante="primario" icone="calendar-clock" disabled={salvando || bloqueado || !editavel} onClick={programar}>
             {salvando ? 'Aguarde…' : 'Programar'}
           </Botao>
         </>
@@ -173,7 +174,7 @@ export function ModalProgramarMensagem({
 
         {lista.estado === 'erro' && <p className={css.programarErro} role="alert">{lista.erro}</p>}
         <details className={css.programadasResumo}>
-        <summary>Programadas desta conversa ({lista.estado === 'carregando' ? 'carregando…' : lista.itens.length})</summary>
+        <summary>Programadas desta conversa ({lista.estado === 'carregando' ? 'carregando…' : lista.itens.length})<Icone nome="chevron-down" tamanho={16} /></summary>
         <div className={css.programadaTopo}>
           <Botao onClick={recarregar} disabled={salvando || lista.estado === 'carregando'}>Atualizar lista</Botao>
         </div>
@@ -185,18 +186,17 @@ export function ModalProgramarMensagem({
           <ul className={css.programadas}>
             {lista.itens.map((p) => {
               const situacao = SITUACOES[p.situacao] ?? { rotulo: p.situacao, tom: 'neutro' }
+              const textoDaProgramada = p.texto ?? `Modelo ${p.modelo?.nome ?? ''}${p.modelo?.parametros?.length ? ` (${p.modelo.parametros.join(', ')})` : ''}`
               return (
                 <li key={p.id}>
                   <div className={css.programadaTopo}>
                     <strong>{p.agendadaPara ? dataHora(p.agendadaPara) : 'sem horário'}</strong>
                     <Pilula tom={situacao.tom}>{situacao.rotulo}</Pilula>
                     {editavel && podeCancelar(p) && (
-                      <Botao variante="texto" disabled={salvando} onClick={() => cancelar(p.id)}>Cancelar</Botao>
+                      <Botao variante="texto" disabled={salvando} onClick={() => cancelar(p.id)}>Cancelar envio</Botao>
                     )}
                   </div>
-                  <p className={css.programadaTexto}>
-                    {p.texto ?? `Modelo ${p.modelo?.nome ?? ''}${p.modelo?.parametros?.length ? ` (${p.modelo.parametros.join(', ')})` : ''}`}
-                  </p>
+                  <p className={css.programadaTexto}>{textoDaProgramada}</p>
                   {p.erro && <p className={css.programarErro}>{p.erro}</p>}
                 </li>
               )

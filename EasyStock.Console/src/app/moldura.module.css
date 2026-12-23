@@ -68,14 +68,10 @@
 .palcoTres > .coluna {
   border-radius: var(--r-2); border: 0;
   box-shadow: none;
-  animation: painelEntra var(--dur-longa) var(--ease-saida) backwards;
+  animation: global(surgirDeBaixo) var(--dur-longa) var(--ease-saida) backwards;
 }
 .palcoTres > .coluna:nth-of-type(2) { animation-delay: 40ms; }
 .palcoTres > .coluna:nth-of-type(3) { animation-delay: 80ms; }
-@keyframes painelEntra {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
-}
 .coluna {
   display: flex; flex-direction: column; min-height: 0;
   background: var(--papel); overflow: hidden;
@@ -122,10 +118,9 @@
   max-height: calc(100dvh - 16px); max-width: calc(100vw - 16px); border: 0; border-radius: var(--r-3);
   display: flex; flex-direction: column; background: var(--papel); color: var(--tinta); box-shadow: var(--sombra-alta);
 }
-.gaveta.gaveta[open] { animation: gavetaEntra var(--dur-media) var(--ease-saida) both; }
+.gaveta.gaveta[open] { animation: global(deslizarDaDireita) var(--dur-media) var(--ease-saida) both; }
 /* A Ficha já tem seus próprios recuos e rolagem dentro da janela. */
 .conteudoGaveta { flex: 1; min-height: 0; overflow: hidden; }
-@keyframes gavetaEntra { from { transform: translateX(100%); } to { transform: none; } }
 .espaco { margin-left: auto; }
 /* Abaixo de 1024 px o topo já está compacto no JSX, com Lembretes e Respostas prontas
 visíveis e o resto no menu Mais. Aqui a assinatura sai, para os controles

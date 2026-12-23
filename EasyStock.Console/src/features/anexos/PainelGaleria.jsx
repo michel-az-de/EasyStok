@@ -46,7 +46,7 @@ function CampoFoto({ foto, aoEscolher, erro }) {
             const { aceito } = validarArquivo({ tipo: arquivo.type, tamanho: arquivo.size })
             if (!aceito || tipoDeArquivo(arquivo.type) !== 'imagem') return
             try { aoEscolher(await ler(arquivo)) }
-            catch { setErroLeitura('Não consegui ler a foto. Escolha novamente ou tente outro arquivo.') }
+            catch { setErroLeitura('Não consegui ler a foto. Escolha de novo ou tente outro arquivo.') }
           }}
         />
       </label>

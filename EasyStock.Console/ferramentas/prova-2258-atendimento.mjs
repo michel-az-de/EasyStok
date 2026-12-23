@@ -154,10 +154,11 @@ caso('T8  avatar sem letra desenha o ícone de pessoa, nunca "?"', () => {
   assert.match(fonte, /\\p\{L\}|iniciaisDoNome/u)
 })
 
-caso('T5  o desenho do nome leva as duas formas, o nome inteiro no title e a cápsula', () => {
+caso('T5  o desenho do nome leva as duas formas, o nome inteiro na dica (Tooltip, #4003) e a cápsula', () => {
   const apresentacao = apresentacaoDoNome('Thais Regina')
   const html = renderToStaticMarkup(h(NomeDoContato, { ...apresentacao }))
-  assert.match(html, /title="Thais Regina"/)
+  assert.doesNotMatch(html, /title=/, 'a dica é o Tooltip, nunca o title nativo')
+  assert.match(ler('componentes/NomeDoContato.jsx'), /<Tooltip texto=\{abreviado \? \(titulo \?\? completo\)/, 'o nome inteiro vai na dica quando abreviado')
   assert.match(html, />Thais Regina</)
   assert.match(html, /aria-hidden="true"[^>]*>Thais R\.</, 'a forma curta é só visual')
   const ambar = renderToStaticMarkup(h(NomeDoContato, { ...apresentacaoDoNome('Thais') }))
@@ -263,7 +264,8 @@ caso('T2  durante a carga o painel da conversa mostra esqueleto, não "Nenhuma c
   assert.match(painel, /css\.esqueleto/)
   const css = ler('features/atendimento/atendimento.module.css')
   assert.match(css, /\.esqueleto/)
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[^}]*\{[^}]*\.esqueleto/s)
+  // #4003: o movimento reduzido é da regra global do base.css; o esqueleto usa o keyframe global `respirar`.
+  assert.match(css, /\.esqueleto \{[^}]*animation: global\(respirar\)/)
 })
 
 caso('T3  o separador de dia tem fundo opaco, camada e margem; a faixa de modo fica fora da rolagem', () => {

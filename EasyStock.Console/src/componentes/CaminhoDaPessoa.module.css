@@ -1,2 +1,5 @@
+.etapa { display: inline-flex; align-items: center; gap: var(--e-1); min-width: 0; max-width: 100%; }
 .seta { color: var(--tinta-3); flex: none; }
-.passo { white-space: nowrap; }
+.passo { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.emLinha { display: inline; }
+.emLinha .seta { margin: 0 var(--e-1); }

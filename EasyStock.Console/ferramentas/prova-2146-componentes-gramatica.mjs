@@ -135,13 +135,13 @@ if (!pastaDoPlaywright) {
   const dicaVisivel = (pagina) => pagina.locator('[role="tooltip"]').filter({ visible: true })
   const esperar = (pagina, ms) => pagina.waitForTimeout(ms)
   async function abrirFerramentas(pagina, celular = false) {
-    const gatilho = pagina.getByRole('button', { name: 'Mais ferramentas', exact: true })
+    const gatilho = pagina.getByRole('button', { name: 'Anexar ou programar', exact: true })
     await gatilho.waitFor({ state: 'visible' })
     if (await gatilho.getAttribute('aria-expanded') !== 'true') {
       if (celular) await gatilho.tap()
       else await gatilho.click()
     }
-    await pagina.getByRole('menu', { name: 'Mais ferramentas', exact: true }).waitFor({ state: 'visible' })
+    await pagina.getByRole('menu', { name: 'Anexar ou programar', exact: true }).waitFor({ state: 'visible' })
   }
 
   try {
@@ -265,7 +265,7 @@ if (!pastaDoPlaywright) {
       const { contexto, pagina } = await abrir()
       await abrirFerramentas(pagina)
       await pagina.keyboard.press('Escape')
-      const gatilho = pagina.getByRole('button', { name: 'Mais ferramentas', exact: true })
+      const gatilho = pagina.getByRole('button', { name: 'Anexar ou programar', exact: true })
       assert.equal(await gatilho.evaluate((el) => document.activeElement === el), true)
       assert.equal(await gatilho.getAttribute('aria-expanded'), 'false')
       await contexto.close()
@@ -278,7 +278,7 @@ if (!pastaDoPlaywright) {
         if (menuAberto) await abrirFerramentas(pagina)
         await pagina.getByRole('button', { name: 'Nota interna', exact: true }).click()
         assert.equal(await campo.inputValue(), texto)
-        assert.equal(await pagina.getByRole('button', { name: 'Mais ferramentas', exact: true }).getAttribute('aria-expanded'), 'false')
+        assert.equal(await pagina.getByRole('button', { name: 'Anexar ou programar', exact: true }).getAttribute('aria-expanded'), 'false')
         await contexto.close()
       })
     }

@@ -32,7 +32,7 @@ export function ConsultaFreteCliente({ conversa, pedidoId = conversa.pedido?.ped
   }, [clienteId, cliente.endereco, tentativa, chaveFrete])
 
   return <Modal titulo="Frete e entrega" aoFechar={aoFechar} largura={consulta.viagem ? 'lg' : undefined}
-    rodape={<><Botao variante="texto" onClick={aoEditarEndereco}>Editar endereço</Botao><Botao onClick={aoFechar}>Fechar</Botao></>}>
+    rodape={<><Botao variante="texto" onClick={aoEditarEndereco}>Editar endereço</Botao><Botao variante="texto" onClick={aoFechar}>Fechar</Botao></>}>
     <div className={css.consultaFrete}>
       <p>{conversa.nome}</p>
       <p className={css.enderecoFrete}>{cliente.endereco}</p>

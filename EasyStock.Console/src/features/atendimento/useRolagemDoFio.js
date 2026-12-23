@@ -11,6 +11,8 @@ function areaRolavel(no) {
   return null
 }
 
+const semMovimento = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+
 // #1587: o fio só vai sozinho para o fim ao trocar de conversa, quando a mensagem nova é da casa
 // ou quando quem lê já estava no fim (`dominio/rolagemDoFio.js`). "Estava no fim" é medido a cada
 // rolagem, antes de a mensagem nova aumentar o fio; depois dela a conta já sairia errada.
@@ -34,15 +36,27 @@ export function useRolagemDoFio(fimRef, {
     setNovas(0)
   }, [])
 
+  // #4003: a rolagem suave do botão "Novas mensagens" leva alguns quadros. Até chegar, o fio já conta como no fim: a
+  // mensagem que entra no caminho rola junto em vez de trazer o botão de volta com "(1)". Qualquer gesto de quem lê solta.
+  const indoAoFim = useRef(false)
+
   useEffect(() => {
     const area = areaRolavel(fimRef.current)
     if (!area) return undefined
     const medir = () => {
-      noFim.current = pertoDoFim({ alturaTotal: area.scrollHeight, topo: area.scrollTop, alturaVisivel: area.clientHeight })
+      const perto = pertoDoFim({ alturaTotal: area.scrollHeight, topo: area.scrollTop, alturaVisivel: area.clientHeight })
+      if (perto) indoAoFim.current = false
+      noFim.current = perto || indoAoFim.current
       if (noFim.current) zerarNovas()
     }
+    const soltar = () => { indoAoFim.current = false }
+    const gestos = ['wheel', 'touchstart', 'pointerdown', 'keydown']
     area.addEventListener('scroll', medir, { passive: true })
-    return () => area.removeEventListener('scroll', medir)
+    for (const gesto of gestos) area.addEventListener(gesto, soltar, { passive: true })
+    return () => {
+      area.removeEventListener('scroll', medir)
+      for (const gesto of gestos) area.removeEventListener(gesto, soltar)
+    }
   }, [fimRef, zerarNovas])
 
   // #2185 (F31): no celular o painel da conversa fica `display:none` nas outras abas. A mensagem que chega
@@ -78,7 +92,8 @@ export function useRolagemDoFio(fimRef, {
   }, [fimRef, zerarNovas, visivel])
 
   const irParaNovas = useCallback(() => {
-    fimRef.current?.scrollIntoView({ block: 'end' })
+    fimRef.current?.scrollIntoView({ block: 'end', behavior: semMovimento() ? 'auto' : 'smooth' })
+    indoAoFim.current = !semMovimento()
     noFim.current = true
     zerarNovas()
   }, [fimRef, zerarNovas])

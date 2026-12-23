@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
 import { CampoTexto } from '../../componentes/Campo'
 import { Popover } from '../../componentes/Popover'
+import { Tooltip } from '../../componentes/Tooltip'
 import { algumPassaDoLimite } from '../../componentes/limiteDoCampo'
 import { useAcoes } from '../../aplicacao/contextos'
 import { useAcessoModulos } from '../../aplicacao/acessoModulos'
@@ -115,14 +116,21 @@ export function PainelMensagensPadrao({ conversa, aoFechar, janelaFechada = fals
         )}
         {!escolhido && Boolean(lista?.length) && (
           <ul ref={listaRef} id={idLista} aria-label="Mensagens padrão" className={css.lista}>
-            {lista.map((m) => (
-              <li key={`${m.nome}-${m.idioma}`} className={css.linha}>
+            {lista.map((m) => {
+              const titulo = <span className={css.titulo}>{nomeLegivel(m.nome)}</span>
+              // Botão desabilitado não recebe o mouse: a dica do título mora fora dele (dentro, a dica não abria).
+              const botao = (
                 <Botao className={css.itemModelo} disabled={Boolean(m.indisponivel)} onClick={() => escolher(m)}>
-                  <span className={css.titulo}>{nomeLegivel(m.nome)}</span>
+                  {m.indisponivel ? titulo : <Tooltip texto={nomeLegivel(m.nome)}>{titulo}</Tooltip>}
                   <span className={css.previa}>{m.indisponivel || m.corpo}</span>
                 </Botao>
-              </li>
-            ))}
+              )
+              return (
+                <li key={`${m.nome}-${m.idioma}`} className={css.linha}>
+                  {m.indisponivel ? <Tooltip texto={nomeLegivel(m.nome)}>{botao}</Tooltip> : botao}
+                </li>
+              )
+            })}
           </ul>
         )}
         {escolhido && (

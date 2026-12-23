@@ -130,7 +130,7 @@ function MesaDaSessao({ children, escopo, identidade, fonteApi, conversas, selec
           } catch (falha) {
             if (!ativo || controle.signal.aborted) return
             if ([403, 404].includes(falha.status)) recolher(r.clienteId, r.notaId)
-            else setErro('Algumas notas não puderam ser restauradas. Tente novamente.')
+            else setErro('Algumas notas não puderam ser restauradas. Tente de novo.')
           }
         }))
       }
@@ -146,7 +146,7 @@ function MesaDaSessao({ children, escopo, identidade, fonteApi, conversas, selec
     {children}
     {liberada && Object.entries(notas).filter(([, registro]) => registro.conversaId === selecionadaId).map(([id, registro]) => <NotaNaMesa key={id} escopo={escopo} registro={registro} visivel={visivel}
       aoRecolher={() => recolher(registro.clienteId, registro.nota.id)} />)}
-    {liberada && erro && <output className={css.avisoMesa}>{erro} <button type="button" onClick={() => { setErro(null); setTentativa(n => n + 1) }}>Tentar novamente</button></output>}
+    {liberada && erro && <output className={css.avisoMesa}>{erro} <button type="button" onClick={() => { setErro(null); setTentativa(n => n + 1) }}>Tentar de novo</button></output>}
   </ContextoMesa.Provider>
 }
 

@@ -160,7 +160,7 @@ const balcao = readFileSync(new URL('../src/features/atendimento/ChamarClientes.
 assert.match(balcao, /clientesParaChamar\(/)
 assert.match(balcao, /<ModalEnviarModelo\s+cliente=\{/)
 // #2007 (11b): o telefone sai formatado na busca, não "+5511987650099".
-assert.match(balcao, /\{cliente\.nome\} · \{telefoneDoE164\(cliente\.telefone\)\}/)
+assert.match(balcao, /\{cliente\.nome\}<\/span>[\s\S]*<span className=\{css\.chamarClienteTelefone\}>\{telefoneDoE164\(cliente\.telefone\)\}<\/span>/)
 const { telefoneDoE164 } = await import('../src/dominio/formato.js')
 assert.doesNotMatch(telefoneDoE164('+5511987650099'), /^\+55119/)
 console.log('ok chamar no WhatsApp: rota com o cliente, sem duplicar, 409 sem conexão e filtro dos cadastrados')

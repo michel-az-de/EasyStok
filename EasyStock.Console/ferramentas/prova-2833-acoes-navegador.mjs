@@ -119,9 +119,9 @@ try {
     menu.getByRole('menuitemradio', { name: '❤️' }).click(),
   ])
   assert.equal(JSON.parse(chamadas.findLast((c) => c.path.endsWith('/reacao')).corpo).emoji, '❤️')
-  await bolhaDe('Sai sim! Mando o Pix?').getByTitle('Reação da loja').waitFor()
+  await bolhaDe('Sai sim! Mando o Pix?').getByText('Reação da loja: ❤️').waitFor()
   await umaVoltaDoLaco()
-  assert.equal(await bolhaDe('Sai sim! Mando o Pix?').getByTitle('Reação da loja').count(), 1, 'a volta do laço não tira a reação')
+  assert.equal(await bolhaDe('Sai sim! Mando o Pix?').getByText('Reação da loja: ❤️').count(), 1, 'a volta do laço não tira a reação')
   await foto(page, '03-reacao-na-bolha-1280')
 
   // 3. Apagar para todos.

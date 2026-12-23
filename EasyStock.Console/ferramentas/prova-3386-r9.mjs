@@ -141,10 +141,10 @@ try {
         achado = await p.evaluate(() => {
           const t = [...document.querySelectorAll('[class*=modoTextoAviso]')].find((e) => e.getBoundingClientRect().width > 0)
           const e = t?.querySelector('[class*=modoEssencial]')
-          return e ? { cortado: e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > t.getBoundingClientRect().right + 1, texto: e.textContent.trim(), title: t.getAttribute('title') ?? '' } : null
+          return e ? { cortado: e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > t.getBoundingClientRect().right + 1, texto: e.textContent.trim(), dica: (t.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim() } : null
         })
       }
-      cobrar(Boolean(achado) && !achado.cortado && achado.title.length > 0, `${w} px: essencial da restrição sem corte e com title (${JSON.stringify(achado)})`)
+      cobrar(Boolean(achado) && !achado.cortado && achado.dica.length > 0, `${w} px: essencial da restrição sem corte e com a dica do sistema (${JSON.stringify(achado)})`)
       await p.close()
     }
   }

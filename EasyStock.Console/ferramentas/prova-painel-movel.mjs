@@ -82,6 +82,7 @@ registerHooks({
     if (spec === 'react/jsx-runtime') return { url: codigo('export const Fragment="fragment";export const jsx=(type,props,key)=>({type,props,key});export const jsxs=jsx'), shortCircuit: true }
     if (spec.endsWith('/Icone')) return { url: codigo('export function Icone(){return null}'), shortCircuit: true }
     if (spec.endsWith('/Botao')) return { url: codigo('export function Botao(props){return {type:"button",props}}'), shortCircuit: true }
+    if (spec.endsWith('/Tooltip')) return { url: codigo('export function Tooltip(props){return props.children}'), shortCircuit: true }
     if (spec.endsWith('/BotaoIcone')) return { url: codigo('export function BotaoIcone(props){return {type:"button",props}}'), shortCircuit: true }
     if (spec.endsWith('.css')) return { url: codigo('export default new Proxy({},{get:(_,p)=>String(p)})'), shortCircuit: true }
     if (spec.startsWith('.') && ctx.parentURL?.startsWith('file:') && !/\.[a-z]+$/i.test(spec)) {

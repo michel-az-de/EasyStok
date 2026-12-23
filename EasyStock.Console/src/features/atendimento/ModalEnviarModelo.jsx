@@ -66,7 +66,7 @@ export function ModalEnviarModelo({ conversa = null, cliente = null, aoFechar, a
       ? `Primeira mensagem para ${cliente.nome}: sem conversa recente, só sai ${ROTULOS.MENSAGEM_PADRAO}. Enviado, a conversa abre no Balcão.`
       : `Confira a prévia antes de enviar para ${nomeDaConversa(conversa)}. Este modelo é enviado diretamente pelo canal; não entra no rascunho de respostas rápidas.`}
       aoFechar={fechar} segurarFechamento={!resultado && selecao.sujo} rodape={<>
-        <Botao disabled={enviando} onClick={fechar}>Fechar</Botao>
+        <Botao variante="texto" disabled={enviando} onClick={fechar}>Fechar</Botao>
         <Botao variante="primario" disabled={enviando || Boolean(falta) || bloqueado || Boolean(resultado)} onClick={enviar}>
           {enviando ? 'Enviando…' : 'Enviar modelo'}
         </Botao>

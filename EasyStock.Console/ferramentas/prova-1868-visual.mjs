@@ -175,7 +175,7 @@ confere('5  o motivo da restrição do canal continua escrito embaixo do campo',
   const composer = fonte('features/atendimento/Composer.jsx')
   // #3392: o motivo longo fica embaixo do campo; o curto ("Só texto neste canal") mora na barra, com a frase no title e no leitor.
   assert.match(composer, /\{restricao && \(podeAnexar \|\| podeAudio\) && <p id=\{idRestricao\} className=\{css\.restricao\}>\{restricao\}<\/p>\}/)
-  assert.match(composer, /<p id=\{idRestricao\} className=\{css\.restricaoNaBarra\} title=\{restricao\}>.*<span className="sr">\{restricao\}<\/span><\/p>/)
+  assert.match(composer, /<Tooltip texto=\{restricao\}><p id=\{idRestricao\} className=\{css\.restricaoNaBarra\}>.*<span className="sr">\{restricao\}<\/span><\/p><\/Tooltip>/)
 })
 confere('5  a janela continua no acesso "Pedido e entrega" do Resumo e o aviso da janela de 24 h no composer', () => {
   const painel = fonte('features/ficha-cliente/PainelFicha.jsx')

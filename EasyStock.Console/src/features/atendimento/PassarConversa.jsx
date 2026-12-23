@@ -55,13 +55,14 @@ export function ModalPassarConversa({ conversa, aoFechar }) {
       titulo={`Passar a conversa de ${primeiroNomeDaConversa(conversa)}`}
       descricao="Quem você escolher passa a responder esta conversa. Fica uma nota interna de quem passou para quem."
       aoFechar={enviando ? undefined : aoFechar}
-      rodape={<Botao disabled={Boolean(enviando)} onClick={aoFechar}>Voltar</Botao>}
+      rodape={<Botao disabled={Boolean(enviando)} onClick={aoFechar}>Cancelar</Botao>}
     >
+      {erro && <p role="alert">{erro}</p>}
       {consulta.estado === 'carregando' && <p>Consultando quem atende…</p>}
       {consulta.estado === 'erro' && (
         <p role="alert">
           Não foi possível consultar os atendentes.{' '}
-          <Botao variante="texto" onClick={() => { setConsulta({ estado: 'carregando', itens: [] }); setTentativa((n) => n + 1) }}>Tentar novamente</Botao>
+          <Botao variante="texto" onClick={() => { setConsulta({ estado: 'carregando', itens: [] }); setTentativa((n) => n + 1) }}>Tentar de novo</Botao>
         </p>
       )}
       {consulta.estado === 'ok' && opcoes.length === 0 && <p>Nenhuma outra pessoa atende conversas nesta empresa agora.</p>}
@@ -76,7 +77,6 @@ export function ModalPassarConversa({ conversa, aoFechar }) {
           ))}
         </ul>
       )}
-      {erro && <p role="alert">{erro}</p>}
     </Modal>
   )
 }

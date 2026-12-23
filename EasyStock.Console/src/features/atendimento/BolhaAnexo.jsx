@@ -14,7 +14,7 @@ const BARRAS_ONDA = 18
 export function BolhaArquivo({ mensagem }) {
   return (
     <div className={css.arquivo}>
-      <span className={css.arquivoIcone} aria-hidden="true"><Icone nome="nota" /></span>
+      <span className={css.arquivoIcone} aria-hidden="true"><Icone nome="file-text" /></span>
       <span className={css.arquivoTexto}>
         <strong>{mensagem.nomeArquivo ?? mensagem.texto}</strong>
         <span>PDF · {formatarTamanho(mensagem.tamanhoArquivo ?? 0)}</span>
