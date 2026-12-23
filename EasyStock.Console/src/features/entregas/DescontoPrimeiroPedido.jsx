@@ -41,7 +41,7 @@ export function FormularioDoDesconto({ config, erroApi, enviando, salvar, aoSalv
 
 // Desconto no primeiro pedido pelo site (#3545): percentual e data limite em `api/minha-vitrine/configuracao`.
 export function DescontoPrimeiroPedido() {
-  const { config, erro, enviando, indisponivel, salvar } = useDescontoPrimeiroPedidoApi()
+  const { config, erro, enviando, indisponivel, salvar, recarregar } = useDescontoPrimeiroPedidoApi()
   const titulo = useId()
 
   if (indisponivel) return null
@@ -57,6 +57,7 @@ export function DescontoPrimeiroPedido() {
         </div>
       </div>
       <FormularioDoDesconto config={config} erroApi={erro} enviando={enviando} salvar={salvar} />
+      {config === null && erro && <Botao variante="texto" onClick={recarregar}>Tentar de novo</Botao>}
     </section>
   )
 }

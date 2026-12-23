@@ -4,7 +4,7 @@ import * as api from '../infra/api/vitrineConfigApi'
 // Desconto no primeiro pedido pelo site (#3545, policy Admin). `config` é `null` enquanto carrega e
 // `{ percentual, ate }` depois (percentual nulo = desligado). `indisponivel` é verdadeiro quando a leitura
 // volta 403 (sem permissão de Admin) ou 404 (loja sem vitrine): a tela não desenha a seção. `salvar` devolve
-// se a API aceitou.
+// se a API aceitou. `recarregar` tenta a leitura de novo depois de um erro (#3553).
 export function useDescontoPrimeiroPedidoApi() {
   const [config, setConfig] = useState(null)
   const [erro, setErro] = useState(null)
@@ -38,5 +38,5 @@ export function useDescontoPrimeiroPedidoApi() {
     }
   }
 
-  return { config, erro, enviando, indisponivel, salvar }
+  return { config, erro, enviando, indisponivel, salvar, recarregar: carregar }
 }

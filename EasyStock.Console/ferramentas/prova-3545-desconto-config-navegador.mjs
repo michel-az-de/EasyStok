@@ -109,10 +109,17 @@ try {
   statusConfig = 500
   await abrir()
   await page.getByText(/O desconto não carregou/u).waitFor()
+  // (h) #3553: depois do 500 a seção oferece tentar de novo, sem recarregar a tela; com a API de volta o formulário habilita.
+  await page.getByRole('button', { name: 'Tentar de novo' }).waitFor()
   statusConfig = 200
+  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  secao = page.getByRole('region', { name: 'Desconto no primeiro pedido' })
+  await page.waitForFunction(() => !document.body.innerText.includes('O desconto não carregou'))
+  assert.equal(await secao.getByLabel('Percentual (%)').isDisabled(), false)
+  assert.equal(await page.getByRole('button', { name: 'Tentar de novo' }).count(), 0)
 
   assert.deepEqual(erros.filter((e) => !/403|404|500/u.test(e)), [])
-  console.log('OK: (a) vazio sem inventar; (d) sem data barra a gravação; (e) 0,001 e 1.000 recusados; (b) corpo exato; (c) valores da API; desligar manda 0; (f) 403 e 404 sem seção; (g) 500 com alerta. HTTP controlado, não a API real.')
+  console.log('OK: (a) vazio sem inventar; (d) sem data barra a gravação; (e) 0,001 e 1.000 recusados; (b) corpo exato; (c) valores da API; desligar manda 0; (f) 403 e 404 sem seção; (g) 500 com alerta; (h) tentar de novo habilita o formulário. HTTP controlado, não a API real.')
 } catch (erro) {
   console.error(erros); console.error((await page.locator('body').innerText()).slice(0, 1200))
   throw erro
