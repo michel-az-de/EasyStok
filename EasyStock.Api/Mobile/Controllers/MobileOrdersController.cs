@@ -271,11 +271,17 @@ public class MobileOrdersController(
             SemProdutosLinkados: semProdutosLinkados,
             Falhas: falhas + errosDeLigacao.Count,
             HasMore: hasMore,
-            Mensagem: errosDeLigacao.Count > 0
-                ? "Venda criada, mas o pedido não foi ligado a ela: " + string.Join("; ", errosDeLigacao)
-                : hasMore ? "Há mais pendentes — chamar de novo." : "Concluído.",
+            Mensagem: MensagemDoBackfill(errosDeLigacao, hasMore),
             Resultados: resultados
         ));
+    }
+
+    private static string MensagemDoBackfill(List<string> errosDeLigacao, bool hasMore)
+    {
+        var dica = hasMore ? " Há mais pendentes — chamar de novo." : "";
+        return errosDeLigacao.Count > 0
+            ? "Venda criada, mas o pedido não foi ligado a ela: " + string.Join("; ", errosDeLigacao) + dica
+            : hasMore ? "Há mais pendentes — chamar de novo." : "Concluído.";
     }
 
     private Guid? ResolveUserId()
