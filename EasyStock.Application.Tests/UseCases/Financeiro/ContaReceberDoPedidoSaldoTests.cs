@@ -90,7 +90,7 @@ public class ContaReceberDoPedidoSaldoTests
         pedidos.ListarEstornosManuaisAsync(Empresa, pedido.Id, Arg.Any<CancellationToken>())
             .Returns([new PedidoEstornoManual { Id = Guid.NewGuid(), EmpresaId = Empresa, PedidoId = pedido.Id, Valor = 20m }]);
         var saldos = new SaldoFinanceiroPedido(pedidos, Substitute.For<IEstornoOnlineRepository>(),
-            Substitute.For<ICreditoClienteComandaRepository>());
+            Substitute.For<ICreditoClienteComandaRepository>(), Substitute.For<IContaReceberRepository>());
         var (sut, gravada) = Montar(saldos);
 
         await sut.ExecuteAsync(new GerarContaReceberDePedidoCommand(Empresa, pedido));

@@ -79,7 +79,7 @@ public class GerarContaReceberDePedidoUseCase(
         // #2095 (F10): cobra o que falta receber (total menos o alocado: pagamentos, estornos e cupons), não o total.
         // Pedido pago no site não vira conta aberta e depois "vencida". Sem o serviço (teste antigo), só os pagamentos.
         var valor = saldos is not null
-            ? await saldos.AReceberAsync(pedido, ct)
+            ? await saldos.AReceberPeloPedidoAsync(pedido, ct)
             : pedido.AReceberPelosPagamentos; // #2813: o quitado do histórico dá zero também sem o serviço
         if (valor <= 0m)
         {

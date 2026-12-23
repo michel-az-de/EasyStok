@@ -90,7 +90,7 @@ public class AtualizarStatusPedidoUseCaseTests
         estornos.RecebimentosAsync(default, default, default).ReturnsForAnyArgs([]);
         var creditos = Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.ICreditoClienteComandaRepository>();
         creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 0m));
-        var (uc, repo, _, _, _, _) = Build(saldos: new SaldoFinanceiroPedido(pedidos, estornos, creditos));
+        var (uc, repo, _, _, _, _) = Build(saldos: new SaldoFinanceiroPedido(pedidos, estornos, creditos, Substitute.For<IContaReceberRepository>()));
         var empresaId = Guid.NewGuid();
         var pedido = NovoPedido(empresaId, Guid.NewGuid(), Guid.NewGuid(), 5, "saiu_para_entrega");
         pedido.Total = Dinheiro.FromDecimal(50m);
@@ -134,7 +134,7 @@ public class AtualizarStatusPedidoUseCaseTests
         estornos.RecebimentosAsync(default, default, default).ReturnsForAnyArgs([]);
         var creditos = Substitute.For<EasyStock.Application.Ports.Output.Persistence.Atendimento.ICreditoClienteComandaRepository>();
         creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 0m));
-        var (uc, repo, _, _, uow, _) = Build(saldos: new SaldoFinanceiroPedido(pedidos, estornos, creditos));
+        var (uc, repo, _, _, uow, _) = Build(saldos: new SaldoFinanceiroPedido(pedidos, estornos, creditos, Substitute.For<IContaReceberRepository>()));
         using var cts = new CancellationTokenSource();
         uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<EasyStock.Application.UseCases.Pedidos.PedidoResult?>>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<Func<CancellationToken, Task<EasyStock.Application.UseCases.Pedidos.PedidoResult?>>>()(cts.Token));

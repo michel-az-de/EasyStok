@@ -75,7 +75,11 @@ internal sealed class CobrancaPedidoFixture
     public IEstornoOnlineRepository Estornos { get; } = Substitute.For<IEstornoOnlineRepository>();
 
     /// <summary>Saldo do pedido como na produção: pagamentos menos devoluções, com os cupons.</summary>
-    public SaldoFinanceiroPedido Saldos() => new(PedidoRepo, Estornos, Creditos);
+    /// <summary>#3802: a conta a receber do pedido que o saldo lê (quanto entrou pela baixa dela); por padrão, nada.</summary>
+    public EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository ContasDoSaldo { get; } =
+        Substitute.For<EasyStock.Application.Ports.Output.Persistence.IContaReceberRepository>();
+
+    public SaldoFinanceiroPedido Saldos() => new(PedidoRepo, Estornos, Creditos, ContasDoSaldo);
 
     /// <summary>Estorno do pagamento que chega depois do cancelamento; aceita por padrão.</summary>
     public IEstornoPedidoGateway Estorno { get; } = Substitute.For<IEstornoPedidoGateway>();

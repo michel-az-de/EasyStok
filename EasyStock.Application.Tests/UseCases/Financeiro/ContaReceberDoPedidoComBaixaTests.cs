@@ -1,5 +1,7 @@
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Persistence;
+using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.Financeiro.Integracao;
@@ -27,6 +29,21 @@ public class ContaReceberDoPedidoComBaixaTests
 
         public Task AjustarAsync() =>
             ContaReceberDoPedido.AjustarAoSaldoAsync(Contas, null, Pedido, Usuario, PixARemover, CancellationToken.None);
+
+        /// <summary>O saldo de verdade (#3802): a conta cobra o do pedido sem a própria baixa, que o domínio já desconta por TotalRecebido.</summary>
+        public Task AjustarComSaldoRealAsync()
+        {
+            var pedidos = Substitute.For<IPedidoRepository>();
+            pedidos.ListarEstornosManuaisAsync(default, default, default).ReturnsForAnyArgs([]);
+            var online = Substitute.For<IEstornoOnlineRepository>();
+            online.ListarAsync(default, default, default).ReturnsForAnyArgs([]);
+            online.RecebimentosAsync(default, default, default).ReturnsForAnyArgs([]);
+            var creditos = Substitute.For<ICreditoClienteComandaRepository>();
+            creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 0m));
+            Contas.RecebidoDaContaDoPedidoAsync(Empresa, Pedido.Id, Arg.Any<CancellationToken>()).Returns(Conta.TotalRecebido);
+            return ContaReceberDoPedido.AjustarAoSaldoAsync(Contas, new SaldoFinanceiroPedido(pedidos, online, creditos, Contas), Pedido,
+                Usuario, PixARemover, CancellationToken.None);
+        }
 
         public void PagarPeloPedido(decimal valor) => Pedido.Pagamentos.Add(new PedidoPagamento
         {
@@ -157,6 +174,33 @@ public class ContaReceberDoPedidoComBaixaTests
 
         c.Eventos.Should().HaveCount(2);
         c.Eventos.Select(e => e.Descricao).Should().Contain(d => d!.Contains("100,00 a mais")).And.Contain(d => d!.Contains("70,00 a mais"));
+    }
+
+    /// <summary>#3802: o pedido paga 30 e a conta já recebeu 40: o pedido ainda deve 30, e a conta segue cobrando os 30, sem fechar.</summary>
+    [Fact]
+    public async Task Pedido_que_paga_30_com_baixa_de_40_na_conta_segue_cobrando_30()
+    {
+        var c = Montar(baixa: 40m);
+        c.PagarPeloPedido(30m);
+
+        await c.AjustarComSaldoRealAsync();
+
+        c.Conta.Status.Should().NotBe(StatusContaFinanceira.Paga);
+        (c.Conta.Pendente, c.Conta.TotalRecebido).Should().Be((30m, 40m));
+    }
+
+    /// <summary>#3802: baixa de 40 + pedido de 60 = quitado; a conta fecha em 40 sem o aviso de dinheiro a mais.</summary>
+    [Fact]
+    public async Task Baixa_de_40_mais_60_no_pedido_fecha_a_conta_em_40_sem_aviso_falso()
+    {
+        var c = Montar(baixa: 40m);
+        c.PagarPeloPedido(60m);
+
+        await c.AjustarComSaldoRealAsync();
+
+        c.Conta.Status.Should().Be(StatusContaFinanceira.Paga);
+        (c.Conta.Pendente, c.Conta.TotalRecebido, c.Conta.ValorTotal).Should().Be((0m, 40m, 40m));
+        c.Eventos.Should().ContainSingle().Which.Descricao.Should().NotContain("a mais");
     }
 
     private static Task<bool> Chamar(Cenario c) =>

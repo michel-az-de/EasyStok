@@ -36,7 +36,7 @@ public static class ContaReceberDoPedido
         var cancelado = pedido.StatusEnum == StatusPedido.Cancelado;
         var motivo = cancelado ? MotivoPedidoCancelado : GerarContaReceberDePedidoUseCase.MotivoQuitadoPeloPedido;
         var saldo = cancelado ? 0m
-            : saldos is null ? pedido.AReceberPelosPagamentos : await saldos.AReceberAsync(pedido, ct);
+            : saldos is null ? pedido.AReceberPelosPagamentos : await saldos.AReceberPeloPedidoAsync(pedido, ct);
         var vencimento = HorarioBrasil.CivilComoInstanteUtc(HorarioBrasil.Hoje().AddDays(7));
         var statusAntes = conta.Status;
         var antes = conta.Parcelas.ToDictionary(p => p.Id, p => (p.Status, p.Valor, p.DataVencimento));

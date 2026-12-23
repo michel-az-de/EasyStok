@@ -29,7 +29,7 @@ public class SaldoFinanceiroPedidoIfoodTests
         var creditos = Substitute.For<ICreditoClienteComandaRepository>();
         creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 0m));
 
-        var saldo = await new SaldoFinanceiroPedido(pedidos, online, creditos).ConsultarAsync(pedido, CancellationToken.None);
+        var saldo = await new SaldoFinanceiroPedido(pedidos, online, creditos, Substitute.For<IContaReceberRepository>()).ConsultarAsync(pedido, CancellationToken.None);
 
         saldo.DevolvidoDoIfood.Should().Be(esperadoDoIfood);
         pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel, saldo.DevolvidoDoIfood).Should().Be(esperadoTeto);
