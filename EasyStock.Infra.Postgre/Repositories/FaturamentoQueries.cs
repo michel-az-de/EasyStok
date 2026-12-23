@@ -4,11 +4,29 @@ using EasyStock.Infra.Postgre.Data;
 namespace EasyStock.Infra.Postgre.Repositories;
 
 /// <summary>O que uma loja faturou na janela. <c>LojaId</c> nulo: pedido ou venda sem loja.</summary>
-internal sealed record FaturamentoLoja(Guid? LojaId, int PedidosEntregues, int VendasAvulsas, decimal Valor);
+public sealed record FaturamentoLoja(Guid? LojaId, int PedidosEntregues, int VendasAvulsas, decimal Valor);
 
 /// <summary>Um pedido entregue ou uma venda avulsa.</summary>
-internal sealed class LancamentoFaturado
+public sealed class LancamentoFaturado
 {
+    /// <summary>Preenchido quando o lançamento é um pedido entregue.</summary>
+    public Guid? PedidoId { get; init; }
+    /// <summary>Preenchido quando o lançamento é uma venda avulsa.</summary>
+    public Guid? VendaId { get; init; }
+    public string? CanalDoPedido { get; init; }
+    public CanalVenda? CanalDaVenda { get; init; }
+
+    /// <summary>
+    /// O canal no vocabulário da venda. O do pedido é texto livre: o que não é WhatsApp nem Instagram, inclusive iFood e
+    /// "não informado", vira <see cref="CanalVenda.Outro"/>.
+    /// </summary>
+    public CanalVenda Canal => CanalDaVenda ?? CanalDoPedido switch
+    {
+        "whatsapp" => CanalVenda.WhatsApp,
+        "instagram" => CanalVenda.Instagram,
+        _ => CanalVenda.Outro
+    };
+
     public Guid? LojaId { get; init; }
     public DateTime Em { get; init; }
     public decimal Valor { get; init; }
@@ -20,7 +38,7 @@ internal sealed class LancamentoFaturado
 /// comercial sem pedido, no instante da venda. A venda que nasceu de um pedido não entra: quem conta é o pedido.
 /// A janela é [ini, fim) em UTC; o dia é o de Brasília (monte com <c>HorarioBrasil</c>).
 /// </summary>
-internal static class FaturamentoQueries
+public static class FaturamentoQueries
 {
     private static IQueryable<LancamentoFaturado> PedidosEntregues(EasyStockDbContext db, Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId) =>
         db.Pedidos.AsNoTracking().DaLoja(db, empresaId, lojaId)
@@ -29,6 +47,8 @@ internal static class FaturamentoQueries
                 && p.EntreguEm >= iniUtc && p.EntreguEm < fimUtc)
             .Select(p => new LancamentoFaturado
             {
+                PedidoId = p.Id,
+                CanalDoPedido = p.Canal,
                 LojaId = p.LojaId,
                 Em = p.EntreguEm!.Value,
                 Valor = (decimal)p.Total,
@@ -49,6 +69,8 @@ internal static class FaturamentoQueries
                     && !db.Set<Order>().Any(o => o.EmpresaId == empresaId && o.ErpVendaId == v.Id && o.ErpPedidoId != null)
                 select new LancamentoFaturado
                 {
+                    VendaId = v.Id,
+                    CanalDaVenda = v.Canal,
                     LojaId = v.LojaId,
                     Em = v.DataVenda,
                     Valor = (decimal)v.ValorTotal - estornadas.Where(m => m.VendaId == v.Id).Sum(m => (decimal?)m.ValorTotal ?? 0m),
