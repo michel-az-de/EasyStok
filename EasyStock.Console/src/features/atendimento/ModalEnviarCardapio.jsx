@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Icone } from '../../componentes/Icone'
 import { Botao } from '../../componentes/Botao'
 import { Modal } from '../../componentes/Modal'
 import { dataHora, moeda } from '../../dominio/formato'
@@ -146,7 +147,7 @@ export function ModalEnviarCardapio({
 
         {apoio.length > 0 && (
           <details>
-            <summary>Como funciona</summary>
+            <summary>Como funciona<Icone nome="chevron-down" tamanho={16} /></summary>
             {apoio.map((frase) => <p key={frase}>{frase}</p>)}
           </details>
         )}
@@ -154,7 +155,7 @@ export function ModalEnviarCardapio({
           <a href={pronto.link} target="_blank" rel="noreferrer">Abrir página de compra</a>
         </p>
         <details>
-        <summary>Detalhes do link</summary>
+        <summary>Detalhes do link<Icone nome="chevron-down" tamanho={16} /></summary>
         {pronto.daLoja ? (
           // #1353: o link do cardápio da loja (S48). Vale 24 h e um pedido.
           <p>

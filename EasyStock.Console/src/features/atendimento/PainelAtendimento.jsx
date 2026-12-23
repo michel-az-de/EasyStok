@@ -263,7 +263,7 @@ function PainelDaConversa({
     selecionada.numeroComanda && !numeroJaNoNome && rotuloDoAtendimento(selecionada.numeroComanda),
     !caminho && primeiroContato && `1º contato ${primeiroContato}`,
   ].filter(Boolean).join(' · ')
-  const linhaCompleta = [identificacao, !caminho && canal.nome, prazo, esperaDoCabecalho, caminho && textoDoCaminho(caminho)].filter((x) => typeof x === 'string' && x).join(' · ')
+  const linhaCompleta = [identificacao, !caminho && canal.nome, esperaDoCabecalho, prazo, caminho && textoDoCaminho(caminho)].filter((x) => typeof x === 'string' && x).join(' · ')
   const clienteNovo = clienteNovoEsperando(selecionada, agora, pausado, aberta, janelas, horarioDaLoja)
   const barraModo = (
     <div hidden={editorNotaVisivel} style={editorNotaVisivel ? undefined : { display: 'contents' }}>
@@ -312,10 +312,11 @@ function PainelDaConversa({
                 <span className={css.apoioPrincipal}>
                   {identificacao}
                   {!caminho && <>{identificacao && ' · '}<Icone nome={canal.icone} className={css['canal_' + canal.icone]} /> {canal.nome}</>}
-                  {/* #3384 (revisão): o atraso fica à vista em qualquer largura; só a janela folgada some abaixo de 1280. */}
-                  {prazo && <span className={prazoFolgado(janela) ? css.prazoFolgado : undefined}>{(identificacao || !caminho) && ' · '}<Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
-                  {/* Espera atrasada: a barra a diz quando é o motivo dela; com outro motivo na barra, é aqui, uma vez só. */}
-                  {esperaDoCabecalho && <span>{(identificacao || !caminho || prazo) && ' · '}{esperaDoCabecalho}</span>}
+                  {/* Espera atrasada: a barra a diz quando é o motivo dela; com outro motivo na barra, é aqui, uma vez só.
+                      Vem antes do prazo: quando a linha não cabe, o corte pega a janela folgada, não o atraso. */}
+                  {esperaDoCabecalho && <span>{(identificacao || !caminho) && ' · '}{esperaDoCabecalho}</span>}
+                  {/* #3384 (revisão): só a janela folgada some abaixo de 1280. */}
+                  {prazo && <span className={prazoFolgado(janela) ? css.prazoFolgado : undefined}>{(identificacao || !caminho || esperaDoCabecalho) && ' · '}<Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
                 </span>
                 {/* #4003: o caminho vai no fim, a parte que mais aceita reticências; o canal atual fica em negrito. No celular desce para a linha de baixo. */}
                 {caminho && (

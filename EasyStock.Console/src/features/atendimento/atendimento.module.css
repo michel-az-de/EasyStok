@@ -72,7 +72,7 @@
   margin-top: var(--e-1);
 }
 /* #3300 (F8): só o balão que chega com a conversa aberta entra animado; abrir a conversa não anima o fio inteiro. */
-.balao.novo { animation: global(surgir) var(--dur-media) var(--ease-saida); }
+.balao.novo { animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida); }
 /* Troca de remetente respira mais. */
 .trocaDeVoz { margin-top: var(--e-4); }
 /* #2420: entrelinha do corpo para a leitura longa. */
@@ -139,7 +139,7 @@
   border: var(--b-1) solid var(--linha-media); font-weight: 600; text-decoration: none;
 }
 .linkCardapio:hover { background: var(--preenchimento); }
-.linkCardapio:focus-visible { outline: 3px solid var(--halo); outline-offset: 2px; }
+.linkCardapio:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
 
 /* Divisória entre atendimentos (decisão 46, "Encerrar" v2): encerrado nunca
    reabre o mesmo atendimento, o fio precisa mostrar onde um terminou e o
@@ -256,7 +256,7 @@
   padding: var(--e-2) var(--e-3); margin: 0;
   background: var(--alerta-pastel); color: var(--alerta);
   border: 0; border-radius: var(--r-2); font-size: var(--t-apoio);
-  animation: global(surgir) var(--dur-media) var(--ease-saida) backwards;
+  animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) backwards;
 }
 .bloqueioIcone { flex: none; align-self: flex-start; margin-top: var(--e-1); }
 .bloqueioTexto {
@@ -301,14 +301,14 @@
 .modoTexto {
   flex: 1 1 0; min-width: 0; margin: 0;
   font-size: var(--t-apoio); color: var(--tinta-2); line-height: var(--lh-compacto);
-  /* #3386 (r6 H8): uma linha só, com reticências; a frase inteira está no title. Em duas linhas ela dobrava a altura da barra
+  /* #3386 (r6 H8): uma linha só, com reticências; a frase inteira está na dica. Em duas linhas ela dobrava a altura da barra
      com o painel aberto (1280). A restrição segue na pílula e na tag do perfil. */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* #3384 (r4 P1-3): a restrição alimentar na frase, não só na pílula: cor e peso de aviso, nunca o laranja de ação.
    #3436: no risco declarado (pílula `perigo`) a frase fica vermelha, em `.modoTextoRisco`. */
 /* #3386 (r8 P2-3): sem reticências no meio da frase. A parte essencial ("Sem lactose") com o ícone vem inteira; "confira os ingredientes"
-   só aparece se couber na mesma linha: senão quebra para uma segunda linha que a altura fixa esconde (o title diz o resto). */
+   só aparece se couber na mesma linha: senão quebra para uma segunda linha que a altura fixa esconde (a dica diz o resto). */
 .modoTextoAviso { color: var(--alerta); font-weight: 600; display: flex; flex-wrap: wrap; align-content: flex-start; overflow: clip; height: calc(var(--lh-compacto) * 1em); }
 .modoTextoRisco { color: var(--erro); }
 .modoEssencial { flex: none; white-space: nowrap; }
@@ -346,7 +346,7 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
    ela explica, não num tooltip que a mão suja nunca vai abrir. */
 .restricao {
   margin: var(--e-2) 0 0; font-size: var(--t-apoio); color: var(--tinta-3);
-  animation: global(surgir) var(--dur-media) var(--ease-saida) backwards;
+  animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) backwards;
 }
 /* #3392 (r10, H8): em tela baixa (notebook e tablet deitado) o respiro do composer cede às mensagens, nunca o campo. */
 @media (max-height: 820px) { .composer { padding-block: 0 var(--e-1); } }
@@ -361,7 +361,7 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 .avisoAssumiu, .erroAssumir {
   display: flex; align-items: center; gap: var(--e-1); margin: 0;
   font-size: var(--t-apoio); font-weight: 600;
-  animation: global(surgir) var(--dur-media) var(--ease-saida) backwards;
+  animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) backwards;
 }
 .avisoAssumiu { color: var(--sucesso); }
 .erroAssumir { color: var(--erro); }
@@ -492,7 +492,7 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 }
 .cardapioLink { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; }
 .cardapioLink a { display: inline-flex; align-items: center; min-height: 44px; color: var(--tinta); text-underline-offset: 3px; }
-.cardapioEnvio summary { min-height: 44px; align-content: center; cursor: pointer; color: var(--tinta-2); }
+.cardapioEnvio summary { display: flex; align-items: center; gap: var(--e-1); min-height: 44px; list-style: none; cursor: pointer; color: var(--tinta-2); }
 .cardapioLink code { overflow-wrap: anywhere; font-size: var(--t-apoio); color: var(--tinta-2); }
 
 /* #1424: programar mensagem ao cliente (formulário e lista das programadas da conversa). */
@@ -500,7 +500,10 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 .programarCampos { display: grid; gap: var(--e-3); border: 0; padding: 0; margin: 0; min-width: 0; }
 .programarQuando { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--e-2); }
 .programadasResumo { font-size: var(--t-apoio); }
-.programadasResumo summary { cursor: pointer; padding-block: var(--e-2); color: var(--marca-forte); }
+.programadasResumo summary { display: flex; align-items: center; gap: var(--e-1); list-style: none; cursor: pointer; padding-block: var(--e-2); color: var(--marca-forte); }
+/* #4003: a seta de abrir é a do conjunto de ícones, como em "Ver etapas"; o triângulo do navegador sai. */
+.cardapioEnvio summary::-webkit-details-marker, .programadasResumo summary::-webkit-details-marker { display: none; }
+.cardapioEnvio details[open] > summary svg, .programadasResumo[open] > summary svg { transform: rotate(180deg); }
 @media (max-width: 520px) { .programarQuando { grid-template-columns: minmax(0, 1fr); } }
 .programar p { margin: 0; }
 .programarOpcao { display: flex; align-items: flex-start; gap: var(--e-2); font-size: var(--t-apoio); color: var(--tinta-2); }
@@ -533,7 +536,7 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
   padding: var(--e-1) var(--e-3); list-style: none; cursor: pointer;
 }
 .eventoNota > summary::-webkit-details-marker { display: none; }
-.eventoNota > summary:focus-visible { outline: 3px solid var(--halo); outline-offset: 2px; }
+.eventoNota > summary:focus-visible { outline: 3px solid var(--marca); outline-offset: 2px; }
 .eventoNota[open] { width: min(340px, 100%); }
 .postIt p { margin: 0; padding: var(--e-2) var(--e-4) var(--e-4); white-space: pre-line; overflow-wrap: anywhere; font-family: var(--f-manuscrita); font-size: var(--t-valor); line-height: 1.4; }
 .postItQuem { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--e-1); font-size: var(--t-micro); font-weight: 600; color: var(--tinta-2); }
@@ -583,6 +586,10 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
      ("Restrição alimentar") nunca é cortada pela pílula e pelo Assumir. */
   .modoLinha:has(.modoTextoAviso) { flex-wrap: wrap; }
   .modoLinha > .modoTextoAviso { flex: 1 1 100%; order: 3; }
+  /* #4003: com o Assumir na linha, o motivo comum também desce: no toque não há dica para ler o que as reticências cortam. */
+  .modoLinha:has(.modoAssumir):has(> .modoTexto) { flex-wrap: wrap; }
+  .modoLinha:has(.modoAssumir) > .modoTexto { flex: 1 1 100%; order: 3; }
+  .modoLinha:has(.modoAssumir) > .modoTexto:not(.modoTextoAviso) { white-space: normal; }
   .caixa textarea,
   .caixa textarea:hover,
   .caixa textarea:focus,
@@ -639,8 +646,10 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 /* #2232 (A5): "Novas mensagens" fica no pé da área que rola, à vista de quem está lendo mais acima. */
 .novasMensagens {
   position: sticky; bottom: var(--e-3); align-self: center; z-index: 2; flex: none;
-  animation: global(surgir) var(--dur-media) var(--ease-saida) backwards;
+  animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) backwards;
 }
+/* #4003: o fim do fio leva junto o respiro de baixo: a última mensagem não encosta no campo de escrever. */
+.fimDoFio { scroll-margin-bottom: var(--e-3); }
 .novasMensagens.saindo { animation: global(sumirParaBaixo) var(--dur-curta) var(--ease-entrada) both; pointer-events: none; }
 
 /* #2232 (A8): no modo nota o fundo muda e o aviso diz quem lê. A nota nunca vai ao cliente. */
@@ -718,7 +727,7 @@ quebrava em 3 linhas. O envio nunca quebra; abaixo de 520 px de coluna Respostas
 .rascunhoAssistente {
   margin: 0 0 var(--e-2); padding: var(--e-2) var(--e-3); display: grid; gap: var(--e-2);
   background: var(--papel); border: var(--b-1) solid var(--linha); border-radius: var(--r-2); color: var(--tinta);
-  animation: global(surgir) var(--dur-media) var(--ease-saida) backwards;
+  animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) backwards;
 }
 .rascunhoCabecalho { margin: 0; display: flex; align-items: baseline; gap: var(--e-2); font-size: var(--t-apoio); }
 .rascunhoCabecalho strong { font-weight: 600; }

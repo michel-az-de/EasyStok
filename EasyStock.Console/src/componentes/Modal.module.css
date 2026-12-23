@@ -12,7 +12,7 @@
      que precisa parar antes do rodapé. */
   display: flex; flex-direction: column;
 }
-.caixa[open] { animation: global(surgir) var(--dur-media) var(--ease-saida) both; }
+.caixa[open] { animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) both; }
 .caixa::backdrop {
   background: var(--cortina);
   /* #2762 (A7): a cortina era cópia exata do global `esmaecer`. */

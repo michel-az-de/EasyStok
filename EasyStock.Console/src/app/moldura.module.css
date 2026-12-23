@@ -68,7 +68,7 @@
 .palcoTres > .coluna {
   border-radius: var(--r-2); border: 0;
   box-shadow: none;
-  animation: global(surgir) var(--dur-longa) var(--ease-saida) backwards;
+  animation: global(surgirDeBaixo) var(--dur-longa) var(--ease-saida) backwards;
 }
 .palcoTres > .coluna:nth-of-type(2) { animation-delay: 40ms; }
 .palcoTres > .coluna:nth-of-type(3) { animation-delay: 80ms; }

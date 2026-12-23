@@ -209,7 +209,7 @@ export function Thread({
           Novas mensagens ({novasSaindo ? ultimasNovas : novas})
         </Botao>
       )}
-      <div ref={fim} />
+      <div ref={fim} className={css.fimDoFio} />
     </div>
   )
 }

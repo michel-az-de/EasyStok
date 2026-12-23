@@ -51,8 +51,8 @@ const semVar = (valor) => { let v = valor; while (/var\([^()]*\)/.test(v)) v = v
 
 // ---------- 1. base.css ----------
 
-confere('1. base.css: os 6 keyframes novos, os 9 de antes e o bloco de movimento reduzido intacto', () => {
-  for (const nome of ['surgirDeCima', 'surgirDaDireita', 'abrirDoGatilho', 'deslizarDeBaixo', 'deslizarDaDireita', 'sumirParaBaixo',
+confere('1. base.css: os 7 keyframes novos, os 9 de antes e o bloco de movimento reduzido intacto', () => {
+  for (const nome of ['surgirDeCima', 'surgirDeBaixo', 'surgirDaDireita', 'abrirDoGatilho', 'deslizarDeBaixo', 'deslizarDaDireita', 'sumirParaBaixo',
     'surgir', 'surgirDeLado', 'esmaecer', 'estalar', 'pulsar', 'sumir', 'girar', 'respirar', 'realcar']) assert.ok(globais.has(nome), `falta @keyframes ${nome}`)
   assert.match(base, /@keyframes deslizarDeBaixo\s*\{\s*from\s*\{\s*transform:\s*translateY\(100%\)[^}]*\}\s*to\s*\{\s*transform:\s*none/)
   assert.match(base, /@keyframes sumirParaBaixo\s*\{\s*to\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(4px\)/)
@@ -149,6 +149,16 @@ if (LIGAR_ESCOPO_COMPLETO) {
 }
 
 // ---------- 9. CaminhoDaPessoa ----------
+
+// A C6 da prova-2185 mede a coluna da conversa na chegada: com o `surgir` (escala .985) ela dava 867 px no lugar de 880.
+confere('10. quem ocupa largura no fluxo entra sem escala: coluna, modal, balão, faixas e comanda usam surgirDeBaixo', () => {
+  assert.match(base, /@keyframes surgirDeBaixo\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(8px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*none;\s*\}\s*\}/)
+  for (const folha of ['app/moldura.module.css', 'componentes/Modal.module.css', 'componentes/ModalFrete.module.css', 'componentes/PainelMovel.module.css', 'componentes/Vazio.module.css',
+    'features/atendimento/atendimento.module.css', 'features/atendimento/composerAnexos.module.css', 'features/ficha-cliente/comanda.module.css']) {
+    assert.doesNotMatch(semComentario(fonte(folha)), /global\(surgir\)/, `${folha}: entrada com escala`)
+  }
+  assert.match(regra(fonte('app/moldura.module.css'), '.palcoTres > .coluna'), /global\(surgirDeBaixo\)/)
+})
 
 confere('9. CaminhoDaPessoa: a seta mora dentro da etapa, antes do texto, e a etapa não quebra por dentro', () => {
   const jsx = fonte('componentes/CaminhoDaPessoa.jsx')

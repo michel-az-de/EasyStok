@@ -12,7 +12,7 @@
   min-width: 0;
   color: var(--tinta);
   font-family: var(--f-corpo);
-  animation: global(surgir) var(--dur-media) var(--ease-saida) both;
+  animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) both;
 }
 
 .clienteCompartilhado { padding: 0 var(--e-4); min-width: 0; }
@@ -174,7 +174,7 @@
   max-width: min(560px, calc(100vw - 32px)); padding: var(--e-3) var(--e-4);
   border-radius: var(--r-2); background: var(--tinta); color: var(--papel);
   box-shadow: var(--sombra-alta); font-size: var(--t-apoio); font-weight: 600;
-  animation: global(surgir) var(--dur-media) var(--ease-saida) backwards;
+  animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida) backwards;
 }
 .avisoEnvio.saindo { pointer-events: none; animation: global(sumir) var(--dur-curta) var(--ease-entrada) both; }
 

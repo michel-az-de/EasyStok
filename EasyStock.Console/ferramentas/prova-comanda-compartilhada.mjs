@@ -28,6 +28,7 @@ registerHooks({
     if (spec.endsWith('/ModalEnviarCardapio')) return { url: modalArquivo.href, shortCircuit: true }
     if (spec.endsWith('/acessoModulos')) return { url: codigo('export const useAcessoModulos=()=>globalThis.__comandaCompartilhada'), shortCircuit: true }
     if (spec.endsWith('/Botao')) return { url: codigo('export function Botao(){}'), shortCircuit: true }
+    if (spec.endsWith('/Icone')) return { url: codigo('export function Icone(){ return null }'), shortCircuit: true }
     if (spec.endsWith('/Campo')) return { url: codigo('export function AnuncioDoLimite(){ return null }'), shortCircuit: true }
     if (spec.endsWith('/Modal')) return { url: codigo('export function Modal(){}'), shortCircuit: true }
     if (spec.endsWith('/BlocoFreteApi')) return { url: codigo('export function ConsultaTransporte(){}'), shortCircuit: true }
