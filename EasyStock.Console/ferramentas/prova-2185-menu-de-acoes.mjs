@@ -264,7 +264,7 @@ try {
     await p.evaluate(() => { window.atrasoAssumir = 800 })
     await p.getByRole('button', { name: 'Assumir conversa', exact: true }).click()
     await p.evaluate(() => window.trocar('fila'))
-    await p.getByText('Passou para você').waitFor()
+    await p.getByText('Passou para você').first().waitFor() // a faixa vem antes da dica dela, que repete a frase com a hora
     const assumir = p.getByRole('button', { name: 'Assumir conversa', exact: true })
     assert.equal(await assumir.isDisabled(), false)
     await assumir.click()

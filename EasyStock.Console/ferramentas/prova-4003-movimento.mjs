@@ -51,7 +51,7 @@ const semVar = (valor) => { let v = valor; while (/var\([^()]*\)/.test(v)) v = v
 
 // ---------- 1. base.css ----------
 
-confere('1. base.css: os 6 keyframes novos, os 10 de antes e o bloco de movimento reduzido intacto', () => {
+confere('1. base.css: os 6 keyframes novos, os 9 de antes e o bloco de movimento reduzido intacto', () => {
   for (const nome of ['surgirDeCima', 'surgirDaDireita', 'abrirDoGatilho', 'deslizarDeBaixo', 'deslizarDaDireita', 'sumirParaBaixo',
     'surgir', 'surgirDeLado', 'esmaecer', 'estalar', 'pulsar', 'sumir', 'girar', 'respirar', 'realcar']) assert.ok(globais.has(nome), `falta @keyframes ${nome}`)
   assert.match(base, /@keyframes deslizarDeBaixo\s*\{\s*from\s*\{\s*transform:\s*translateY\(100%\)[^}]*\}\s*to\s*\{\s*transform:\s*none/)
@@ -125,6 +125,7 @@ confere('7. saída: useSaida (150 ms), .saindo no Popover e no MenuDaConta, iner
     const saindo = regra(fonte(f), '.saindo')
     assert.match(saindo, /animation:\s*global\(sumir\)\s+var\(--dur-curta\)\s+var\(--ease-entrada\)/, `${f}: .saindo`)
     assert.match(saindo, /pointer-events:\s*none/, `${f}: .saindo não recebe clique`)
+    assert.match(fonte(f), /animation:\s*global\(abrirDoGatilho\)\s+var\(--dur-media\)/, `${f}: a entrada dura mais que a saída (ADR-0063 D4)`)
   }
   const popover = fonte('componentes/Popover.jsx')
   assert.match(popover, /saindo/)

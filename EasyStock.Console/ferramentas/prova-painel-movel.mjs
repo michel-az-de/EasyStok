@@ -82,6 +82,7 @@ registerHooks({
     if (spec === 'react/jsx-runtime') return { url: codigo('export const Fragment="fragment";export const jsx=(type,props,key)=>({type,props,key});export const jsxs=jsx'), shortCircuit: true }
     if (spec.endsWith('/Icone')) return { url: codigo('export function Icone(){return null}'), shortCircuit: true }
     if (spec.endsWith('/Botao')) return { url: codigo('export function Botao(props){return {type:"button",props}}'), shortCircuit: true }
+    if (spec.endsWith('/Tooltip')) return { url: codigo('export function Tooltip(props){return props.children}'), shortCircuit: true }
     if (spec.endsWith('/BotaoIcone')) return { url: codigo('export function BotaoIcone(props){return {type:"button",props}}'), shortCircuit: true }
     if (spec.endsWith('.css')) return { url: codigo('export default new Proxy({},{get:(_,p)=>String(p)})'), shortCircuit: true }
     if (spec.startsWith('.') && ctx.parentURL?.startsWith('file:') && !/\.[a-z]+$/i.test(spec)) {
@@ -435,12 +436,12 @@ function conferirFonteDaNota(conversaId, solta, destacar = false, mesaHost = mes
   const fonteHost = montar(elemento.type, elemento.props)
   let botao, texto
   visitar(fonteHost.tree, n => {
-    if (n.type === 'button' || n.type?.name === 'BotaoIcone') botao = n
+    if (n.type === 'button') botao = n
     if (n.type === 'p') texto = n.props.children
   })
   assert.equal(mesaHost.tree.props.value.estaSolta(clienteId, notaId), solta, 'referência solta pertence apenas à conversa selecionada')
   if (solta) {
-    assert.equal(botao.props['aria-label'] ?? botao.props.rotulo, 'Recolher nota à ficha')
+    assert.equal(botao.props['aria-label'], 'Recolher nota à ficha')
     assert.equal(texto, undefined, 'texto completo fica no post-it desta ficha')
   } else {
     assert.equal(botao.props.children, 'Destacar nota')

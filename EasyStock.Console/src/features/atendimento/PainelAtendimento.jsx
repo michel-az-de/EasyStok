@@ -313,7 +313,7 @@ function PainelDaConversa({
                   {identificacao}
                   {!caminho && <>{identificacao && ' · '}<Icone nome={canal.icone} className={css['canal_' + canal.icone]} /> {canal.nome}</>}
                   {/* #3384 (revisão): o atraso fica à vista em qualquer largura; só a janela folgada some abaixo de 1280. */}
-                  {prazo && <span className={prazoFolgado(janela) ? css.prazoFolgado : undefined}>{(identificacao || !caminho) && ' · '}{prazo}</span>}
+                  {prazo && <span className={prazoFolgado(janela) ? css.prazoFolgado : undefined}>{(identificacao || !caminho) && ' · '}<Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
                   {/* Espera atrasada: a barra a diz quando é o motivo dela; com outro motivo na barra, é aqui, uma vez só. */}
                   {esperaDoCabecalho && <span>{(identificacao || !caminho || prazo) && ' · '}{esperaDoCabecalho}</span>}
                 </span>

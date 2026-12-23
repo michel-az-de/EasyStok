@@ -411,7 +411,7 @@ await confere('#2079-C5 link do sinal pendente: a Cobrança diz "Sinal agora", n
     aoAceitarDivergencia() {}, aoAbrirCardapio() {}, aoCancelarPedido() {}, aoEncerrarAtendimento() {}, aoAlterarMeio() {},
   }))).replaceAll(' ', ' ')
   assert.doesNotMatch(html, />Total<\/span><b[^>]*>R\$ 59,00/, 'o valor do sinal vinha rotulado "Total"')
-  assert.match(html, />Sinal agora<\/span>.*?<b[^>]*>R\$ 59,00/)
+  assert.match(html, />Sinal agora<\/span>(?:<span[^>]*>[^<]*<\/span>)?<b[^>]*>R\$ 59,00/)
   assert.match(html, /Total do pedido: R\$ 118,00\. Restante na entrega: R\$ 59,00\./)
 })
 

@@ -14,7 +14,7 @@
   border: 0; border-radius: var(--r-2);
   /* #2762 (VB16): fundo elevado e sombra alta separam a camada da lista de conversas e do avatar atrás. */
   background: var(--elevado); box-shadow: var(--sombra-alta);
-  animation: global(abrirDoGatilho) var(--dur-curta) var(--ease-saida);
+  animation: global(abrirDoGatilho) var(--dur-media) var(--ease-saida);
 }
 /* Pé do trilho: abre à direita, alinhada pelo fundo, para não sair da tela. */
 .direita .camada { transform-origin: bottom left; }

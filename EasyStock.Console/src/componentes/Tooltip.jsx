@@ -19,6 +19,10 @@ import css from './Tooltip.module.css'
 // já lê o texto inteiro, e uma cópia escondida faria a busca por texto achar duas vezes a mesma frase.
 export const ATRASO_DA_DICA_MS = 500
 
+// #4003: uma dica por vez. Quem agenda por último tira a vez da anterior; com gatilho dentro de gatilho (o prazo dentro
+// da linha de apoio), o React entrega a entrada de fora para dentro, então a de dentro fica com a vez, como no `title`.
+let fecharADaVez = null
+
 const emToque = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
 const normalizar = (texto) => (texto ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 const textoDe = (no) => {
@@ -55,12 +59,17 @@ export function Tooltip({ texto, atalho, soSeCortado = false, children }) {
 
   const agendar = (gatilho) => {
     if (!texto || emToque()) return
+    if (fecharADaVez !== fechar) fecharADaVez?.()
+    fecharADaVez = fechar
     clearTimeout(relogio.current)
     gatilhoRef.current = gatilho
     relogio.current = setTimeout(() => { if (gatilho.isConnected && (!soSeCortado || cortado(gatilho))) setAberta(true) }, ATRASO_DA_DICA_MS)
   }
 
-  useEffect(() => () => clearTimeout(relogio.current), [])
+  useEffect(() => () => {
+    clearTimeout(relogio.current)
+    if (fecharADaVez === fechar) fecharADaVez = null
+  }, [fechar])
 
   // Escape fecha só a dica e não consome a tecla: o diálogo ou o menu de baixo segue o que já fazia.
   useEffect(() => {

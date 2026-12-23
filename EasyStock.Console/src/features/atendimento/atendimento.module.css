@@ -24,7 +24,6 @@
 @media (max-width: 759px) {
   .cabecalho h2 small { white-space: normal; overflow: visible; }
   .apoioPrincipal { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .caminhoNaLinha { display: block; }
   .separadorDoCaminho { display: none; }
 }
 .cabecalho h2 > :not(small):not(.nomeCliente) { justify-self: start; }
@@ -479,15 +478,6 @@ a faixa de 40 px some e a conversa ganha a altura. Sem fundo nem traço, como os
 /* Integração: no celular o Encerrar fica só com o ícone (o nome continua
    "Encerrar" para leitor de tela e para as provas), para o nome do cliente
    caber na linha. */
-
-/* Rodada 9 (achado 5 da banca estética): no celular, canal + pedidos + janela
-   quase sempre passam de 2 linhas ("23 h 5 min na janela" sozinho já usa
-   quase 1 linha inteira) e o corte de -webkit-line-clamp cai no meio de uma
-   palavra. Sem teto de linha aqui: o cabeçalho cresce o quanto precisar, o
-   texto inteiro fica visível e o title continua servindo o leitor de tela. */
-@media (max-width: 759px) {
-  .cabecalho h2 small { display: block; overflow: visible; }
-}
 
 /* Rodada 12 (issue #16): prévia do envio do cardápio, com a origem do link. */
 .cardapioEnvio { display: grid; gap: var(--e-2); }

@@ -10,7 +10,7 @@
   border: 0; border-radius: var(--r-2);
   box-shadow: var(--sombra-alta); padding: var(--e-2); z-index: 20;
   transform-origin: bottom center;
-  animation: global(abrirDoGatilho) var(--dur-curta) var(--ease-saida) both;
+  animation: global(abrirDoGatilho) var(--dur-media) var(--ease-saida) both;
 }
 .grupo { margin-bottom: var(--e-1); }
 .titulo {

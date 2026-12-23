@@ -125,11 +125,11 @@ export function ModalEnviarCardapio({
         {atual && vigente.expiraEm && <p>O cliente já tem este link. Vale até {dataHora(Date.parse(vigente.expiraEm))}.</p>}
         {!conteudo && trocando && <p className={css.cardapioAviso}>O link que o cliente tem deixa de valer assim que o novo for gerado.</p>}
         {substitui && !trocando && !conversaFechada && <p>Ao gerar outro, o link anterior deixa de valer.</p>}
-        {!envioPermitido && !conversaFechada && <p>Você ainda pode copiar o link.</p>}
         {conteudo?.reaproveitado && <output>É o mesmo link que o cliente já tem: nenhum outro foi gerado.</output>}
         {!podeEnviar && !situacao.janelaFechada && <p>
           {motivoSemEnvio ? `${motivoSemEnvio.titulo} ${motivoSemEnvio.detalhe}` : 'O canal não permite enviar texto agora.'}
         </p>}
+        {!envioPermitido && !conversaFechada && <p>Você ainda pode copiar o link.</p>}
         {vigente?.itens?.length > 0 && <>
           <p className={css.cardapioRotulo}>O cliente já somou</p>
           <ul className={css.cardapioItens}>

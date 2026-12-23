@@ -17,7 +17,7 @@ const base = { situacao: 'Assumida', assumidaPorUsuarioId: usuario, assumidaPorN
 const resumo = (id, c) => ({ ...base, id, ultimaMensagemEntradaEm: c.espera != null ? antes(c.espera) : null, aguardaResposta: c.espera != null,
   ultimaMensagemEm: antes(c.espera ?? c.ha ?? 60), ultimaMensagemTexto: c.texto, iniciadaEm: antes(c.inicio ?? c.espera ?? c.ha ?? 60), ...c })
 const ORIGEM_INSTAGRAM = { plataforma: 'meta', via: 'site_chat', fonte: 'instagram', meio: 'organico', campanha: null, tituloAnuncio: null, temIdClique: false }
-const NOME_LONGO = 'Mariana Aparecida dos Santos Albuquerque'
+const NOME_LONGO = 'Cliente De Teste Com Nome Bem Comprido'
 const aberta = { situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null }
 const conversas = [
   resumo('c-sem', { canal: 'WhatsApp', contatoNome: 'Cliente Tres', contatoIdExterno: '5511990000001', clienteId: '33333333-3333-4333-8333-333333333301', temPedido: true, ha: 15, texto: 'Chegou tudo certo, valeu', numeroComanda: 54 }),
@@ -97,7 +97,7 @@ try {
       const page = await abrir(largura)
       await abrirConversa(page, 'c-longo')
       await page.locator('[data-cabecalho-conversa] h2').getByText('Novo · sem pedido').waitFor()
-      assert.match(await page.locator('[data-cabecalho-conversa] h2').innerText(), /Mariana Aparecida dos Santos Albuquerque/)
+      assert.match(await page.locator('[data-cabecalho-conversa] h2').innerText(), new RegExp(NOME_LONGO))
       const d = await page.locator('[data-cabecalho-conversa] h2').evaluate((h2) => {
         const nome = h2.firstElementChild
         const selo = [...h2.children].find((c) => c !== nome && c.tagName !== 'SMALL' && /Novo/.test(c.textContent))
@@ -207,6 +207,28 @@ try {
     await page.waitForFunction((t) => ![...document.querySelectorAll('[data-dica]')].some((d) => d.textContent.includes(t)), inicio, { timeout: 3000 })
   })
   const gatilhoDe = (page) =>page.getByRole('button', { name: 'Mais opções da conversa' })
+  await caso('L: dica do prazo explica a janela do canal; com a linha cortada, so ela abre (uma dica por vez)', async () => {
+    const page = await abrir(1440)
+    await abrirConversa(page, 'c-atraso') // tem prazo e, depois dele, espera e caminho
+    const linha = page.locator('[data-cabecalho-conversa] h2 small')
+    const prazo = linha.locator('[aria-describedby]').first()
+    await prazo.waitFor()
+    const abertas = () => page.locator('[role="tooltip"]:popover-open').allInnerTexts()
+    await prazo.hover({ position: { x: 4, y: 4 } })
+    await page.waitForTimeout(900)
+    const soPrazo = await abertas()
+    assert.equal(soPrazo.length, 1, `dicas abertas sobre o prazo: ${JSON.stringify(soPrazo)}`)
+    assert.match(soPrazo[0], /janela/i, `a dica do prazo explica a janela do canal: ${soPrazo[0]}`)
+    await page.mouse.move(700, 500)
+    await page.waitForTimeout(250)
+    // Corta a linha logo antes do fim do prazo: a dica de fora (a linha inteira) passaria a abrir junto com a de dentro.
+    await linha.evaluate((el) => { const p = el.querySelector('[aria-describedby]'); el.style.maxWidth = `${Math.round(p.getBoundingClientRect().right - el.getBoundingClientRect().left - 6)}px` })
+    assert.ok(await linha.evaluate((el) => el.scrollWidth > el.clientWidth), 'a linha de apoio precisa estar cortada neste passo')
+    await prazo.hover({ position: { x: 4, y: 4 } })
+    await page.waitForTimeout(900)
+    assert.deepEqual(await abertas(), soPrazo, 'com a linha cortada, so a dica de dentro abre')
+  })
+
   await caso('E: menu: animacao de entrada, Esc zera role=menu, copia inert some em 400 ms, foco volta', async () => {
     const page = await abrir(1440)
     await abrirConversa(page, 'c-ana-w')

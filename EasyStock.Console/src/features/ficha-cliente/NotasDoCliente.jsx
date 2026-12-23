@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { PainelMovel, usePainelMovel } from '../../componentes/PainelMovel'
 import { Icone } from '../../componentes/Icone'
 import { Botao } from '../../componentes/Botao'
-import { BotaoIcone } from '../../componentes/BotaoIcone'
+import { Tooltip } from '../../componentes/Tooltip'
 import { lerPosicaoPostit } from '../../aplicacao/posicoesDosPostits'
 import { paginaNotasDaMesa } from '../../aplicacao/mesaDeNotas'
 import { previaDasNotas } from '../../dominio/ficha'
@@ -29,9 +29,16 @@ function NotaDoCliente({ conversaId, nota, indice }) {
     <article className={controle.solto ? css.referencia : css.nota}>
       {controle.solto ? <><Icone nome="nota" tamanho={20} /><span>Nota solta{nota.autor ? ` · ${nota.autor.trim().split(/\s+/)[0]}` : ''}</span></>
         : <><small>{rotuloDaNota(nota)}</small><p id={idTexto} className={css.texto}>{nota.texto}</p></>}
-      {nota.id && (controle.solto
-        ? <BotaoIcone ref={botao} className={css.recolher} icone="arrow-left" rotulo="Recolher nota à ficha" onClick={() => controle.recolher()} />
-        : <button type="button" ref={botao} className={css.soltar} aria-describedby={idTexto} onClick={soltar}>Destacar nota</button>)}
+      {/* #4003: um botão só para os dois estados. Trocar de elemento desmonta o que tem o foco, e o teclado cai no body. */}
+      {nota.id && (
+        <Tooltip texto={controle.solto ? 'Recolher nota à ficha' : undefined}>
+          <button type="button" ref={botao} className={controle.solto ? css.recolher : css.soltar}
+            aria-label={controle.solto ? 'Recolher nota à ficha' : undefined} aria-describedby={controle.solto ? undefined : idTexto}
+            onClick={(e) => controle.solto ? controle.recolher() : soltar(e)}>
+            {controle.solto ? <Icone nome="arrow-left" tamanho={20} /> : 'Destacar nota'}
+          </button>
+        </Tooltip>
+      )}
       {controle.erro && !controle.solto && <output className={css.erro}>{controle.erro}</output>}
     </article>
     <PainelMovel controle={{ ...controle, devolverFoco: () => controle.devolverFoco?.() || focarNotasDaConversa(conversaId) }} titulo={nota.autor ? `Nota · ${nota.autor}` : 'Nota'} larguraInicial={280}
@@ -48,11 +55,15 @@ function NotaRegistrada({ mesa, conversaId, clienteId, clienteNome, nota }) {
   return <article className={solta ? css.referencia : css.nota}>
     {solta ? <><Icone nome="nota" tamanho={20} /><span>Nota solta{nota.autor ? ` · ${nota.autor.trim().split(/\s+/)[0]}` : ''}</span></>
       : <><small>{rotuloDaNota(nota)}</small><p id={idTexto} className={css.texto}>{nota.texto}</p></>}
-    {nota.id && (solta
-      ? <BotaoIcone className={css.recolher} icone="arrow-left" rotulo="Recolher nota à ficha" data-foco-reserva={mesa.chaveDeFoco(clienteId, nota.id)}
-        onClick={() => mesa.recolher(clienteId, nota.id)} />
-      : <button type="button" className={css.soltar} data-foco-reserva={mesa.chaveDeFoco(clienteId, nota.id)} aria-describedby={idTexto}
-        onClick={(e) => mesa.soltar({ conversaId, clienteId, clienteNome, nota }, e)}>Destacar nota</button>)}
+    {nota.id && (
+      <Tooltip texto={solta ? 'Recolher nota à ficha' : undefined}>
+        <button type="button" className={solta ? css.recolher : css.soltar} data-foco-reserva={mesa.chaveDeFoco(clienteId, nota.id)}
+          aria-label={solta ? 'Recolher nota à ficha' : undefined} aria-describedby={solta ? undefined : idTexto}
+          onClick={(e) => solta ? mesa.recolher(clienteId, nota.id) : mesa.soltar({ conversaId, clienteId, clienteNome, nota }, e)}>
+          {solta ? <Icone nome="arrow-left" tamanho={20} /> : 'Destacar nota'}
+        </button>
+      </Tooltip>
+    )}
   </article>
 }
 

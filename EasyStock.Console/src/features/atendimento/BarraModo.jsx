@@ -53,7 +53,7 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
       <div className={css.modoLinha}>
         {/* #2420: título em negrito e motivo embaixo; o " · " fica para o leitor de tela ler a frase inteira. */}
         {faixa ? (
-          <Tooltip texto={faixa.longo} soSeCortado>
+          <Tooltip texto={faixa.longo}>
             <p className={css.faixaTransferencia}>
               <Icone nome="hand" className={css.faixaIcone} />
               <span className={css.faixaTexto}>
