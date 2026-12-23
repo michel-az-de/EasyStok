@@ -54,7 +54,7 @@ public class RegistrarPagamentoIfoodTests
     [InlineData(" IFOOD ")]
     public async Task Provedor_grava_o_metodo_normalizado_para_o_SQL_de_igualdade_simples(string metodo)
     {
-        // C2-4: o SQL compara Metodo == "ifood" (usa indice); isso so e igual ao C# porque a gravacao normaliza.
+        // C2-4: o SQL compara Metodo == "ifood" (sem funcao sobre a coluna); isso so e igual ao C# porque a gravacao normaliza.
         var empresa = Guid.NewGuid();
         var pedido = NovoPedido(empresa);
 
