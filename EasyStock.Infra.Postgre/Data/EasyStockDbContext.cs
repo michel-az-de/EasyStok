@@ -380,6 +380,10 @@ namespace EasyStock.Infra.Postgre.Data
             return false;
         }
 
+        private bool EhViolacaoDeUnicidadeEsperada(Exception ex) =>
+            EhViolacaoDeUnicidade(ex, ConexaoIntegracao.IndiceIdentificadorAtivo)
+            || EhViolacaoDeUnicidade(ex, ConexaoIntegracao.IndiceEmpresaProvedor);
+
         public bool EhConflitoDeConcorrencia(Exception ex)
         {
             for (var atual = ex; atual is not null; atual = atual.InnerException)
@@ -402,7 +406,7 @@ namespace EasyStock.Infra.Postgre.Data
                     string.Join(", ", ex.Entries.Select(e => e.Entity.GetType().Name)));
                 throw;
             }
-            catch (DbUpdateException ex) when (EhViolacaoDeUnicidade(ex))
+            catch (DbUpdateException ex) when (EhViolacaoDeUnicidadeEsperada(ex))
             {
                 // Recusa esperada (ex.: merchant alheio, 23505) que o chamador trata: Information, sem a mensagem do Postgres
                 // nem a pilha, que trazem o valor da chave (B-5, #3985).
@@ -410,6 +414,14 @@ namespace EasyStock.Infra.Postgre.Data
                     "Violação de unicidade ao persistir mudanças no EasyStockDbContext. Constraint: {Constraint}. Entidades: {Entities}",
                     (ex.InnerException as Npgsql.PostgresException)?.ConstraintName,
                     string.Join(", ", ex.Entries.Select(e => e.Entity.GetType().Name)));
+                throw;
+            }
+            catch (DbUpdateException ex) when (EhViolacaoDeUnicidade(ex))
+            {
+                // Unicidade que ninguém trata: continua Error, mas sem a mensagem do Postgres (traz o valor da chave).
+                var pg = ex.InnerException as Npgsql.PostgresException;
+                _logger?.LogError("Violação de unicidade inesperada no EasyStockDbContext. Constraint: {Constraint}. SqlState: {SqlState}. Entidades: {Entities}",
+                    pg?.ConstraintName, pg?.SqlState, string.Join(", ", ex.Entries.Select(e => e.Entity.GetType().Name)));
                 throw;
             }
             catch (DbUpdateException ex)

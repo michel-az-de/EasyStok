@@ -86,6 +86,22 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
     }
 
     [SkippableFact]
+    public async Task Duas_abas_no_primeiro_conectar_da_empresa_violam_o_indice_da_empresa_e_nao_o_do_merchant()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = Guid.NewGuid();
+        await using var abaA = await ContextoAsync(fixture, empresa);
+        await using var abaB = await ContextoAsync(fixture, empresa);
+        await GravarAsync(abaA, empresa, NovoMerchant());
+
+        var act = () => GravarAsync(abaB, empresa, NovoMerchant());
+
+        var erro = (await act.Should().ThrowAsync<DbUpdateException>()).Which;
+        abaB.EhViolacaoDeUnicidade(erro, ConexaoIntegracao.IndiceEmpresaProvedor).Should().BeTrue();
+        abaB.EhViolacaoDeUnicidade(erro, ConexaoIntegracao.IndiceIdentificadorAtivo).Should().BeFalse();
+    }
+
+    [SkippableFact]
     public async Task Merchant_so_conectado_sem_verificacao_nao_prende_o_identificador()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");

@@ -39,7 +39,7 @@ public class ConexaoIntegracaoConfiguration : IEntityTypeConfiguration<ConexaoIn
         // Uma linha por empresa e provedor: reconectar reaproveita a linha.
         b.HasIndex(c => new { c.EmpresaId, c.Provedor })
             .IsUnique()
-            .HasDatabaseName("ix_conexao_integracao_empresa_provedor");
+            .HasDatabaseName(ConexaoIntegracao.IndiceEmpresaProvedor);
 
         // Desligar libera o identificador; só a conexão verificada alguma vez o prende, e a saúde atual não solta o dono.
         b.HasIndex(c => new { c.Provedor, c.IdentificadorExterno })

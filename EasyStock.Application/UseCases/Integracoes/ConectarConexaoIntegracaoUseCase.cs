@@ -61,7 +61,8 @@ public sealed class ConectarConexaoIntegracaoUseCase(
         {
             await unitOfWork.CommitAsync();
         }
-        catch (Exception ex) when (unitOfWork.EhViolacaoDeUnicidade(ex, ConexaoIntegracao.IndiceIdentificadorAtivo))
+        catch (Exception ex) when (unitOfWork.EhViolacaoDeUnicidade(ex, ConexaoIntegracao.IndiceIdentificadorAtivo)
+                                   || (!existia && unitOfWork.EhViolacaoDeUnicidade(ex, ConexaoIntegracao.IndiceEmpresaProvedor)))
         {
             unitOfWork.DescartarAlteracoesPendentes();
             // Sem linha da empresa no início, achar uma agora é corrida da própria empresa (duas abas no primeiro

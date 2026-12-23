@@ -99,6 +99,37 @@ public class ConexaoIntegracaoUseCasesTests
     }
 
     [Fact]
+    public async Task Desconectar_trava_a_linha_antes_de_olhar_pedido_aberto_dentro_da_transacao()
+    {
+        var existente = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora);
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(existente);
+
+        await Desconectar().ExecuteAsync(new(_empresa, "ifood"));
+
+        await _uow.Received(1).ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<ConexaoIntegracaoDto>>>(), Arg.Any<CancellationToken>());
+        Received.InOrder(() =>
+        {
+            _conexoes.TravarAsync(existente, Arg.Any<CancellationToken>());
+            _conexoes.ExistePedidoAbertoDoCanalAsync(_empresa, "ifood", Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task Violacao_do_indice_da_empresa_com_linha_existente_sobe_sem_virar_recusa()
+    {
+        var violacao = new InvalidOperationException("23505 ix_conexao_integracao_empresa_provedor");
+        FalharSoNoPrimeiroCommit(violacao);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceEmpresaProvedor).Returns(true);
+        var existente = Existente();
+        _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(existente);
+
+        var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Outro));
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Should().BeSameAs(violacao);
+        _linhas.Should().NotContain(l => l.Acao == "integracao.vinculo_recusado");
+    }
+
+    [Fact]
     public async Task Desconectar_com_pedido_aberto_vira_somente_consulta()
     {
         var existente = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora);
@@ -184,7 +215,7 @@ public class ConexaoIntegracaoUseCasesTests
     {
         var violacao = new InvalidOperationException("23505 ix_conexao_integracao_empresa_provedor");
         FalharSoNoPrimeiroCommit(violacao);
-        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceEmpresaProvedor).Returns(true);
         var daOutraAba = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns((ConexaoIntegracao?)null, daOutraAba);
 
@@ -370,7 +401,7 @@ public class ConexaoIntegracaoUseCasesTests
     {
         var violacao = new InvalidOperationException("23505 ix_conexao_integracao_empresa_provedor");
         FalharSoNoPrimeiroCommit(violacao);
-        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceEmpresaProvedor).Returns(true);
         var ja = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns((ConexaoIntegracao?)null, ja);
 
