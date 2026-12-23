@@ -3293,7 +3293,7 @@
 
   // Expõe utilitários pra debug + integração com Diagnóstico
   window.cdbSync = {
-    flush, pull, stop, localReady,
+    flush, pull, stop, localReady, recarregarQuandoLivre: _recarregarQuandoLivre,
     pingVersion, uploadErrorLog,
     pairWithCode, applySessionPairing, runSyncCycle,
     getDeviceId: () => deviceId,
