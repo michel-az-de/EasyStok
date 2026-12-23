@@ -563,6 +563,56 @@ public class IfoodApiClientTests
     }
 
     [Fact]
+    public async Task Polling_403_com_lojas_recusadas_leva_a_lista_na_excecao_sem_repetir()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk")
+            : Json(HttpStatusCode.Forbidden, """{"code":"Forbidden","unauthorizedMerchants":["m2","M3"]}"""));
+
+        var act = () => c.Api.BuscarEventosAsync(["m1", "m2", "m3"], CancellationToken.None);
+
+        var ex = (await act.Should().ThrowAsync<IfoodApiException>()).Which;
+        ex.Status.Should().Be(HttpStatusCode.Forbidden);
+        ex.LojasRecusadas.Should().Equal("m2", "M3");
+        c.Handler.Pedidos.Count(r => !EhToken(r)).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"unauthorizedMerchants":[]}""")]
+    [InlineData("""{"unauthorizedMerchants":"m2"}""")]
+    [InlineData("nao e json")]
+    public async Task Polling_403_sem_lista_legivel_tem_lista_vazia(string corpo)
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.Forbidden, corpo));
+
+        var act = () => c.Api.BuscarEventosAsync(["m1"], CancellationToken.None);
+
+        (await act.Should().ThrowAsync<IfoodApiException>()).Which.LojasRecusadas.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Polling_401_renova_o_token_e_repete_uma_vez()
+    {
+        var chamadas = 0;
+        var c = new Cenario(r => EhToken(r) ? Token("tk" + ++chamadas)
+            : r.Headers.Authorization!.Parameter == "tk1" ? Json(HttpStatusCode.Unauthorized, "{}") : Json(HttpStatusCode.OK, EventoJson));
+
+        (await c.Api.BuscarEventosAsync(["m1"], CancellationToken.None)).Should().HaveCount(1);
+        c.Handler.Pedidos.Count(EhToken).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Polling_429_nao_repete_e_falha_para_o_proximo_ciclo()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json((HttpStatusCode)429, "{}"));
+
+        var act = () => c.Api.BuscarEventosAsync(["m1"], CancellationToken.None);
+
+        (await act.Should().ThrowAsync<IfoodApiException>()).Which.Status.Should().Be((HttpStatusCode)429);
+        c.Handler.Pedidos.Count(r => !EhToken(r)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Polling_sem_evento_204_devolve_lista_vazia()
     {
         var c = new Cenario(r => EhToken(r) ? Token("tk") : new HttpResponseMessage(HttpStatusCode.NoContent));
