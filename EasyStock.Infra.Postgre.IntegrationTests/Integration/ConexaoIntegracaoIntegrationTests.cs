@@ -80,6 +80,25 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
         pg.SqlState.Should().Be(PostgresErrorCodes.UniqueViolation);
         pg.ConstraintName.Should().Be("ix_conexao_integracao_provedor_identificador_ativa");
         dbB.EhViolacaoDeUnicidade(erro).Should().BeTrue();
+        // B-4: so a constraint do merchant conta; qualquer outra violacao de unicidade sobe.
+        dbB.EhViolacaoDeUnicidade(erro, ConexaoIntegracaoConfiguration.IndiceIdentificadorAtivo).Should().BeTrue();
+        dbB.EhViolacaoDeUnicidade(erro, "ix_outro_indice").Should().BeFalse();
+    }
+
+    [SkippableFact]
+    public async Task Duas_abas_no_primeiro_conectar_da_empresa_violam_o_indice_da_empresa_e_nao_o_do_merchant()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var empresa = Guid.NewGuid();
+        await using var abaA = await ContextoAsync(fixture, empresa);
+        await using var abaB = await ContextoAsync(fixture, empresa);
+        await GravarAsync(abaA, empresa, NovoMerchant());
+
+        var act = () => GravarAsync(abaB, empresa, NovoMerchant());
+
+        var erro = (await act.Should().ThrowAsync<DbUpdateException>()).Which;
+        abaB.EhViolacaoDeUnicidade(erro, ConexaoIntegracao.IndiceEmpresaProvedor).Should().BeTrue();
+        abaB.EhViolacaoDeUnicidade(erro, ConexaoIntegracao.IndiceIdentificadorAtivo).Should().BeFalse();
     }
 
     [SkippableFact]
@@ -202,6 +221,97 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
     }
 
     [SkippableFact]
+    public async Task Pedido_aberto_do_canal_conta_pelo_pedido_canal_mesmo_com_Pedido_Canal_nulo()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var a = Guid.NewGuid();
+        await using var db = await ContextoAsync(fixture, a);
+        var pedido = Pedido.Criar(a);
+        pedido.Canal = null;
+        pedido.Status = StatusPedidoMapper.Preparando;
+        db.Pedidos.Add(pedido);
+        db.PedidosCanal.Add(PedidoCanal.Criar(a, pedido.Id, "ifood", "ped-" + Guid.NewGuid().ToString("N"), Agora));
+        await db.SaveChangesAsync();
+
+        (await new ConexaoIntegracaoRepository(db).ExistePedidoAbertoDoCanalAsync(a, "ifood")).Should().BeTrue();
+    }
+
+    [SkippableFact]
+    public async Task Desconectar_trava_a_linha_e_a_importacao_concorrente_de_pedido_aparece_na_checagem()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var a = Guid.NewGuid();
+        await using (var semente = await ContextoAsync(fixture, a)) await GravarAsync(semente, a, NovoMerchant());
+        await using var dbImporta = await ContextoAsync(fixture, a);
+        await using var dbDesconecta = await ContextoAsync(fixture, a);
+        var repoImporta = new ConexaoIntegracaoRepository(dbImporta);
+        var repoDesconecta = new ConexaoIntegracaoRepository(dbDesconecta);
+        var travou = new TaskCompletionSource();
+        var libera = new TaskCompletionSource();
+
+        // A importacao toma a trava, e so depois grava o pedido do canal e confirma.
+        var importacao = dbImporta.ExecuteInTransactionSemRetryAsync(async ct =>
+        {
+            await repoImporta.TravarAsync((await repoImporta.ObterAsync(a, "ifood", ct))!, ct);
+            travou.SetResult();
+            await libera.Task;
+            var pedido = Pedido.Criar(a);
+            pedido.Status = StatusPedidoMapper.Preparando;
+            dbImporta.Pedidos.Add(pedido);
+            dbImporta.PedidosCanal.Add(PedidoCanal.Criar(a, pedido.Id, "ifood", "ped-" + Guid.NewGuid().ToString("N"), Agora));
+            await dbImporta.SaveChangesAsync(ct);
+            return 0;
+        });
+        await travou.Task;
+
+        var desconecta = dbDesconecta.ExecuteInTransactionSemRetryAsync(async ct =>
+        {
+            await repoDesconecta.TravarAsync((await repoDesconecta.ObterAsync(a, "ifood", ct))!, ct);
+            return await repoDesconecta.ExistePedidoAbertoDoCanalAsync(a, "ifood", ct);
+        });
+
+        await Task.Delay(500);
+        desconecta.IsCompleted.Should().BeFalse("a trava de linha segura o Desconectar enquanto a importacao nao confirma");
+        libera.SetResult();
+        await importacao;
+        (await desconecta).Should().BeTrue("a checagem so roda depois do commit da importacao e enxerga o pedido");
+    }
+
+    [SkippableFact]
+    public async Task Recusa_de_merchant_alheio_e_logada_em_Information_sem_o_valor_da_chave()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var merchant = NovoMerchant();
+        await using (var db = await ContextoAsync(fixture, a)) await GravarAsync(db, a, merchant);
+        await using (var preparo = await ContextoAsync(fixture, b)) { }
+
+        var logs = new CapturaDeLog();
+        await using var dbB = new EasyStockDbContext(new DbContextOptionsBuilder<EasyStockDbContext>().UseNpgsql(fixture.ConnectionString).Options, logs);
+        dbB.SetMobileTenantContext(b);
+        var conexao = ConexaoIntegracao.Criar(b, "ifood", merchant, Agora);
+        conexao.RegistrarTeste(true, Agora);
+        await new ConexaoIntegracaoRepository(dbB).AdicionarAsync(conexao);
+
+        var act = () => dbB.CommitAsync();
+
+        await act.Should().ThrowAsync<DbUpdateException>();
+        logs.Linhas.Should().ContainSingle().Which.Nivel.Should().Be(Microsoft.Extensions.Logging.LogLevel.Information);
+        logs.Linhas.Should().OnlyContain(l => !l.Texto.Contains(merchant));
+    }
+
+    private sealed class CapturaDeLog : Microsoft.Extensions.Logging.ILogger<EasyStockDbContext>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Nivel, string Texto)> Linhas { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Linhas.Add((logLevel, formatter(state, exception) + exception));
+    }
+
+    [SkippableFact]
     public async Task Policy_esconde_a_conexao_de_outra_empresa_sob_login_sem_bypass()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
@@ -248,6 +358,8 @@ public class ConexaoIntegracaoIntegrationTests(PostgreSqlDatabaseFixture fixture
             }
             return lida;
         }
+
+        public Task TravarAsync(ConexaoIntegracao conexao, CancellationToken ct = default) => real.TravarAsync(conexao, ct);
 
         public Task AdicionarAsync(ConexaoIntegracao conexao, CancellationToken ct = default) => real.AdicionarAsync(conexao, ct);
 

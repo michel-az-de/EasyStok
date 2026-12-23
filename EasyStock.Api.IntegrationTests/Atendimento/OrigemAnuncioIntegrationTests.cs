@@ -32,6 +32,13 @@ public sealed partial class PedidoConversaConcorrenciaTests
             conversa.RegistrarOrigemAnuncio(OrigemAnuncio.DoAnuncioWhatsApp("120001", "Brigadeiro de Natal", "ctwa-abc", DateTimeOffset.UtcNow));
             await db.SaveChangesAsync();
         }
+        OrigemAnuncio? origemDaConversa;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EasyStockDbContext>();
+            db.SetMobileTenantContext(EmpresaId);
+            origemDaConversa = (await db.AtendimentoConversas.AsNoTracking().SingleAsync(c => c.Id == cenario.ConversaId)).OrigemAnuncio;
+        }
 
         var resposta = await client.PostAsJsonAsync($"/api/atendimento/conversas/{cenario.ConversaId}/pedido", new
         {
@@ -50,6 +57,12 @@ public sealed partial class PedidoConversaConcorrenciaTests
         pedido.OrigemAnuncio!.Plataforma.Should().Be(OrigemAnuncio.PlataformaMeta);
         pedido.OrigemAnuncio.Via.Should().Be(OrigemAnuncio.ViaAnuncioWhatsApp);
         pedido.OrigemAnuncio.IdAnuncio.Should().Be("120001");
+        pedido.OrigemAnuncio.Should().Be(origemDaConversa);
+
+        // #3972: o pedido não pode ter levado junto as colunas da origem da conversa (owned type não se compartilha entre donos).
+        estado.SetMobileTenantContext(EmpresaId);
+        var conversaDepois = await estado.AtendimentoConversas.AsNoTracking().SingleAsync(c => c.Id == cenario.ConversaId);
+        conversaDepois.OrigemAnuncio.Should().Be(origemDaConversa, "gerar o pedido não altera a origem da conversa");
     }
 
     /// <summary>

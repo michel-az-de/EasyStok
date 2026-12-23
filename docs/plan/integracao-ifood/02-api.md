@@ -100,7 +100,7 @@ sequenceDiagram
 | Merchant | 100 a 300 req/min; status 20000 | RL |
 | Uso indevido | Em 24 h: erro máximo de 1% em `/events:polling` e `/status`; 2% em `/orders/{id}`, `/confirm`, `/requestCancellation`, `/merchants`, `/merchants/{id}` e `/interruptions`; ack mínimo de 95%; polling abaixo de 30 s é infração. Bloqueio em 3 níveis | https://developer.ifood.com.br/pt-BR/docs/getting-started/documentation/improper-use |
 | Erros | 400, 401, 403 (com `unauthorizedMerchants` no polling), 404, 409, 413, 422, 429, 500; corpo `code`, `message` e às vezes `details` | U/order/cancellation; OA |
-| Retry | Backoff (imediato, 1 s, 2 s, 4 s); não repetir 4xx salvo 429 | G-cat/errors-and-troubleshooting |
+| Retry | Backoff (imediato, 1 s, 2 s, 4 s); não repetir 4xx salvo 429. Implementação do cliente: sem tentativa imediata, esperas de 1, 2 e 4 s (A-6) | G-cat/errors-and-troubleshooting |
 | Boas práticas | Tolerar enums novos, isolar cada merchant, reusar token | https://developer.ifood.com.br/pt-BR/docs/getting-started/documentation/best-practices |
 
 ## 2.8 Divergências na própria documentação

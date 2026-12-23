@@ -26,6 +26,10 @@ internal static class FalhaHttpTransitoria
         _ => Repete(resultado),
     };
 
+    /// <summary>Como <see cref="ContaNoDisjuntor"/>, mas 429 só repete: rate limit de uma loja não pode derrubar a leitura de todas.</summary>
+    public static bool ContaNoDisjuntorSemRateLimit(Outcome<object> resultado) =>
+        resultado is not { Result: HttpResponseMessage { StatusCode: HttpStatusCode.TooManyRequests } } && ContaNoDisjuntor(resultado);
+
     private static bool Transitoria(HttpStatusCode status) =>
         (int)status >= 500 || status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests;
 }

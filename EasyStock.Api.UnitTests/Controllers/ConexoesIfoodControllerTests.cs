@@ -25,6 +25,8 @@ public class ConexoesIfoodControllerTests
     private ConexoesIfoodController Controller()
     {
         _usuario.EmpresaId.Returns(_empresa);
+        _uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<ConexaoIntegracaoDto>>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => ci.Arg<Func<CancellationToken, Task<ConexaoIntegracaoDto>>>()(ci.Arg<CancellationToken>()));
         var auditoria = Substitute.For<IAuditLogRepository>();
         var lojas = Substitute.For<ILojasDoMarketplace>();
         lojas.ListarAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((IReadOnlyList<LojaDoMarketplace>?)null);
@@ -45,7 +47,7 @@ public class ConexoesIfoodControllerTests
         var violacao = new InvalidOperationException("23505");
         var chamadas = 0;
         _uow.CommitAsync().Returns<int>(_ => ++chamadas == 1 ? throw violacao : 1);
-        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
         var daOutraAba = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, DateTime.UtcNow);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns((ConexaoIntegracao?)null, daOutraAba);
 

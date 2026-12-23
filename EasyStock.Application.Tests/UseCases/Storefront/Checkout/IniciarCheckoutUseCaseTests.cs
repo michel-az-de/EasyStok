@@ -612,7 +612,7 @@ public class IniciarCheckoutUseCaseTests
         var f = BuildFakes();
         var herdada = await BuildUseCase(f).ExecuteAsync(InputValido() with { OrigemDaConversa = daConversa });
         await f.PedidoRepo.Received().UpdateAsync(
-            Arg.Is<EasyStock.Domain.Entities.Pedido>(p => ReferenceEquals(p.OrigemAnuncio, daConversa)), Arg.Any<CancellationToken>());
+            Arg.Is<EasyStock.Domain.Entities.Pedido>(p => p.OrigemAnuncio == daConversa && !ReferenceEquals(p.OrigemAnuncio, daConversa)), Arg.Any<CancellationToken>());
 
         var g = BuildFakes();
         await BuildUseCase(g).ExecuteAsync(InputValido() with
