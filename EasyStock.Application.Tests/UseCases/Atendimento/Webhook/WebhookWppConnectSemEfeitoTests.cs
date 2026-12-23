@@ -153,8 +153,8 @@ public class WebhookWppConnectSemEfeitoTests
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
-    private string Mensagem(string evento, string de, long quando, bool deMim = false) =>
-        $$$"""{"event":"{{{evento}}}","session":"{{{Sessao}}}","id":"{{{(deMim ? "true" : "false")}}}_{{{de}}}_ABC","from":"{{{de}}}","to":"{{{de}}}","fromMe":{{{(deMim ? "true" : "false")}}},"type":"chat","body":"{{{Texto}}}","t":{{{quando}}}}""";
+    private string Mensagem(string evento, string de, long quando, bool deMim = false, string? para = null) =>
+        $$$"""{"event":"{{{evento}}}","session":"{{{Sessao}}}","id":"{{{(deMim ? "true" : "false")}}}_{{{de}}}_ABC","from":"{{{de}}}","to":"{{{para ?? de}}}","fromMe":{{{(deMim ? "true" : "false")}}},"type":"chat","body":"{{{Texto}}}","t":{{{quando}}}}""";
 
     private void DeveTerRegistrado(string motivo)
     {
@@ -251,9 +251,32 @@ public class WebhookWppConnectSemEfeitoTests
         _conversas.ObterMensagemPorExternoIdAsync(_empresaId, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(JaGravada());
 
-        (await _useCase.ExecuteAsync(Mensagem("onmessage", $"{Telefone}@c.us", 1793000100, deMim: true))).Should().BeTrue();
+        (await _useCase.ExecuteAsync(Mensagem("onmessage", "5511888888888@c.us", 1793000100, deMim: true, para: $"{Telefone}@c.us")))
+            .Should().BeTrue();
 
         DeveTerRegistrado(WebhookSemEfeito.Eco);
+    }
+
+    /// <summary>
+    /// #2118 I2: no eco o contato é o "to". O LID dele vai à ponte também no onmessage com fromMe; sem telefone, o eco é
+    /// descartado com o motivo, sem conversa nem lead com o número da loja.
+    /// </summary>
+    [Theory]
+    [InlineData("onselfmessage")]
+    [InlineData("onmessage")]
+    public async Task Eco_com_destino_lid_sem_telefone_e_descartado_sem_gravar(string evento)
+    {
+        const string lid = "123456789012345@lid";
+        var raw = $$$"""{"event":"{{{evento}}}","session":"{{{Sessao}}}","id":"true_{{{lid}}}_ABC","from":"{{{Telefone}}}@c.us","to":"{{{lid}}}","fromMe":true,"type":"chat","body":"{{{Texto}}}","t":1793000100,"sender":{"id":"{{{Telefone}}}@c.us"}}""";
+        // A ponte responde 503 quando o WhatsApp ainda não resolveu o LID: no eco isso não pode virar reenvio até perder.
+        _ponte.ResolverTelefoneAsync(default!, default!, default).ThrowsAsyncForAnyArgs(new HttpRequestException("503"));
+
+        (await _useCase.ExecuteAsync(raw)).Should().BeTrue();
+
+        await _ponte.Received(1).ResolverTelefoneAsync(Arg.Any<CredencialWppConnect>(), lid, Arg.Any<CancellationToken>());
+        await _conversas.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _conversas.DidNotReceiveWithAnyArgs().AddMensagemAsync(default!, default);
+        DeveTerRegistrado(WebhookSemEfeito.EcoSemDestino);
     }
 
     [Fact]

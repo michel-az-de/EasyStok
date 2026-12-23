@@ -273,4 +273,61 @@ public class IdentificarClientePorTelefoneUseCaseTests
         resultado.Cliente!.Id.Should().Be(existente.Id);
         await _vinculos.DidNotReceiveWithAnyArgs().ObterDecisaoAtivaAsync(default, default!, default);
     }
+
+    /// <summary>#2915: o eco consulta o cadastro para decidir se grava; a consulta só lê e nunca cria, altera nem preenche hash.</summary>
+    [Fact]
+    public async Task ConsultarAsync_telefone_compartilhado_devolve_identificacao_sem_cliente()
+    {
+        _clienteRepository.TemTelefoneCompartilhadoAsync(default, default!, default!, default).ReturnsForAnyArgs(true);
+
+        var resultado = await _useCase.ConsultarAsync(_empresaId, WaId);
+
+        resultado.Should().NotBeNull("compartilhado fica para conferência: a conversa é aberta sem cliente");
+        resultado!.Cliente.Should().BeNull();
+        await _clienteRepository.DidNotReceiveWithAnyArgs().AddAsync(default!);
+        await _clienteRepository.DidNotReceiveWithAnyArgs().UpdateAsync(default!);
+    }
+
+    [Fact]
+    public async Task ConsultarAsync_recusado_sem_outro_cadastro_devolve_identificacao_sem_cliente()
+    {
+        var recusado = ClienteEntity.Criar(_empresaId, "Pessoa errada");
+        Decidir(recusado: recusado.Id, escolhido: null);
+        _clienteStorefrontRepository.GetByTelefoneHashAsync(_empresaId, ClienteOtp.CalcularTelefoneHash(TelefoneE164), Arg.Any<CancellationToken>())
+            .Returns(recusado);
+
+        var resultado = await _useCase.ConsultarAsync(_empresaId, WaId);
+
+        resultado.Should().NotBeNull("recusado sem outro cadastro não é número sem cadastro");
+        resultado!.Cliente.Should().BeNull();
+        await _clienteRepository.DidNotReceiveWithAnyArgs().AddAsync(default!);
+        await _clienteRepository.DidNotReceiveWithAnyArgs().UpdateAsync(default!);
+        recusado.TelefoneHash.Should().BeNull("o recusado não ganha o hash do telefone");
+    }
+
+    [Fact]
+    public async Task ConsultarAsync_escolhido_pela_equipe_devolve_o_cliente_escolhido()
+    {
+        var escolhido = ClienteEntity.Criar(_empresaId, "Pessoa certa");
+        Decidir(recusado: Guid.NewGuid(), escolhido: escolhido.Id);
+        _clienteRepository.GetByIdAsync(_empresaId, escolhido.Id).Returns(escolhido);
+        _clienteRepository.TemTelefoneCompartilhadoAsync(default, default!, default!, default).ReturnsForAnyArgs(true);
+
+        var resultado = await _useCase.ConsultarAsync(_empresaId, WaId);
+
+        resultado!.Cliente!.Id.Should().Be(escolhido.Id);
+        await _clienteRepository.DidNotReceiveWithAnyArgs().AddAsync(default!);
+        await _clienteRepository.DidNotReceiveWithAnyArgs().UpdateAsync(default!);
+        escolhido.TelefoneHash.Should().BeNull("consulta só de leitura não preenche o hash");
+    }
+
+    [Fact]
+    public async Task ConsultarAsync_sem_cadastro_devolve_null_sem_escrever()
+    {
+        var resultado = await _useCase.ConsultarAsync(_empresaId, WaId);
+
+        resultado.Should().BeNull("sem cadastro o eco é descartado");
+        await _clienteRepository.DidNotReceiveWithAnyArgs().AddAsync(default!);
+        await _clienteRepository.DidNotReceiveWithAnyArgs().UpdateAsync(default!);
+    }
 }

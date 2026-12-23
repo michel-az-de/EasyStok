@@ -30,20 +30,27 @@ public static class WppConnectWebhookParser
                 [new(externo, status, null, ack == -1 ? "O WhatsApp recusou a mensagem." : null)], [])]);
         }
 
-        var eco = evento == "onselfmessage" || (root.TryGetProperty("fromMe", out var deMim) && deMim.ValueKind == JsonValueKind.True);
+        var eco = EhEco(root);
         var contato = Texto(root, eco ? "to" : "from") ?? "";
         var telefone = telefoneResolvido;
         if (string.IsNullOrWhiteSpace(telefone))
         {
             var endereco = contato;
-            if (contato.EndsWith("@lid", StringComparison.Ordinal) && root.TryGetProperty("sender", out var sender))
+            // #2118 I2: no eco o sender é a própria loja; o LID sem telefone não pode cair nele.
+            if (!eco && contato.EndsWith("@lid", StringComparison.Ordinal) && root.TryGetProperty("sender", out var sender))
                 endereco = Texto(sender, "id") ?? contato;
             if (!endereco.EndsWith("@c.us", StringComparison.Ordinal))
-                throw new FormatException("Contato sem telefone resolvido; o LID não é um número.");
+                return eco ? new([], WebhookSemEfeito.EcoSemDestino)
+                    : throw new FormatException("Contato sem telefone resolvido; o LID não é um número.");
             telefone = endereco[..^5];
         }
         if (telefone.Length is < 8 or > 15 || !telefone.All(char.IsAsciiDigit))
             throw new FormatException("Telefone WPPConnect inválido.");
+        // #2915: a nota que a loja manda para o próprio número não abre conversa nem lead. O remetente pode vir em LID.
+        var numeroDaLoja = $"{telefone}@c.us";
+        if (eco && (Texto(root, "from") == numeroDaLoja
+            || (root.TryGetProperty("sender", out var autor) && Texto(autor, "id") == numeroDaLoja)))
+            return new([], WebhookSemEfeito.EcoSemDestino);
 
         var tipo = Texto(root, "type") switch
         {
@@ -53,7 +60,13 @@ public static class WppConnectWebhookParser
             "reaction" => "reaction", _ => "unsupported"
         };
         var midia = tipo is "image" or "audio" or "video" or "document" or "sticker" ? $"wpp:{id}" : null;
-        var texto = tipo == "text" ? Texto(root, "body") : Texto(root, "caption");
+        // #2915: o vcard e os demais tipos sem suporte chegam com o conteúdo no body; sem texto contariam como registro.
+        var texto = tipo switch
+        {
+            "text" => Texto(root, "body"),
+            "unsupported" => Texto(root, "caption") ?? ConteudoDeTipoSemSuporte(root, Texto(root, "type")),
+            _ => Texto(root, "caption"),
+        };
         // #2155: na localização o body é a miniatura do mapa; ficam as coordenadas e a descrição do lugar.
         var localizacao = tipo == "location"
             ? LocalizacaoWhatsApp.Criar(Coordenada(root, "lat"), Coordenada(root, "lng"), Texto(root, "loc"), null)
@@ -63,7 +76,7 @@ public static class WppConnectWebhookParser
         if (!root.TryGetProperty("t", out var t) || !t.TryGetInt64(out var segundos))
             throw new FormatException("Mensagem WPPConnect sem data.");
         var quando = DateTimeOffset.FromUnixTimeSeconds(segundos);
-        if (!eco && inicioDaCaptura != default && quando < inicioDaCaptura) return new([], WebhookSemEfeito.AnteriorACaptura);
+        if (inicioDaCaptura != default && quando < inicioDaCaptura) return new([], WebhookSemEfeito.AnteriorACaptura);
         var nome = root.TryGetProperty("sender", out var remetente) ? Texto(remetente, "pushname") : null;
         var contatos = new ContatoWhatsApp[] { new(telefone, nome) };
         return new([new(sessao, rawBody, contatos,
@@ -71,9 +84,23 @@ public static class WppConnectWebhookParser
             [], eco ? [new(telefone, externo, quando, tipo, texto, midia, Texto(root, "mimetype"))] : [])]);
     }
 
+    /// <summary>Mensagem que saiu do número da loja: pelo aparelho ou pelo próprio EasyStok.</summary>
+    public static bool EhEco(JsonElement root) =>
+        Texto(root, "event") == "onselfmessage" || (root.TryGetProperty("fromMe", out var deMim) && deMim.ValueKind == JsonValueKind.True);
+
     public static string? Texto(JsonElement root, string nome) =>
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nome, out var valor) && valor.ValueKind == JsonValueKind.String
             ? valor.GetString() : null;
+
+    /// <summary>
+    /// #2915: lista fechada. Só estes tipos sem suporte trazem a fala do cliente; avisos de sistema (com body) são só registro.
+    /// </summary>
+    private static string? ConteudoDeTipoSemSuporte(JsonElement root, string? tipo) => tipo switch
+    {
+        "vcard" or "multi_vcard" or "list_response" => Texto(root, "body"),
+        "poll_creation" => Texto(root, "pollName"),
+        _ => null,
+    };
 
     /// <summary>O WPPConnect manda <c>lat</c>/<c>lng</c> como número ou como texto, conforme a versão.</summary>
     private static double? Coordenada(JsonElement root, string nome) =>

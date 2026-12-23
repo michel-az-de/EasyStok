@@ -516,8 +516,8 @@ public class CriarPedidoAtendimentoUseCaseTests
 
         var (reservado, conversa) = await CriarNaConversa(null, origem);
 
-        reservado.Pedido.OrigemAnuncio.Should().BeSameAs(origem);
-        conversa.OrigemAnuncio.Should().BeSameAs(origem);
+        reservado.Pedido.OrigemAnuncio.Should().Be(origem).And.NotBeSameAs(origem);
+        conversa.OrigemAnuncio.Should().Be(origem);
     }
 
     [Fact]

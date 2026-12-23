@@ -4,16 +4,11 @@
 // Quando ela espera resposta, a conversa vira o "cliente novo" da fila: dos 17 novos em 60 dias, 2 compraram.
 // O texto da tela nunca usa a palavra "Lead" (ADR-0063, D1).
 
-import { foraDeAlcance, precisaDeVoce, ultimaSemResposta } from './atencao'
+import { ultimaSemResposta } from './atencao'
 import { diaMes, diasDeCalendarioEntre, duracao, horaCurta } from './formato'
 
-export const semPedido = (conversa) => conversa?.relacionamento === 'sem-cadastro' || conversa?.relacionamento === 'lead'
-
-// O cliente novo sobe na hora, sem esperar o SLA (quem chegou "logo de cara" não pode ficar atrás de cliente antigo atrasado): sem pedido,
-// dentro do alcance e com fala dele sem resposta, ou já na fila "Precisa de você" por outro motivo. O tempo só fica vermelho depois do SLA.
-export const clienteNovoEsperando = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
-  semPedido(conversa) && !foraDeAlcance(conversa)
-  && (ultimaSemResposta(conversa) != null || precisaDeVoce(conversa, agora, pausado, aberta, janelas, expediente))
+// A regra do cliente novo mora em atencao.js (a fila "Precisa de você" e os contadores a usam); aqui só se reexporta.
+export { clienteNovoEsperando, semPedido } from './atencao'
 
 // "espera 6 min": desde a última fala da pessoa sem resposta. O cartão pinta de vermelho depois do prazo de resposta.
 export function esperaDoNovo(conversa, agora) {

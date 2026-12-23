@@ -45,9 +45,20 @@ public sealed class ProcessarWebhookWppConnectUseCase(
 
         string? telefone = null;
         var evento = WppConnectWebhookParser.Texto(root, "event");
-        var contato = WppConnectWebhookParser.Texto(root, evento == "onselfmessage" ? "to" : "from");
+        var eco = WppConnectWebhookParser.EhEco(root);
+        var contato = WppConnectWebhookParser.Texto(root, eco ? "to" : "from");
         if (contato?.EndsWith("@lid", StringComparison.Ordinal) == true)
-            telefone = await cliente.ResolverTelefoneAsync(sessao, contato, ct);
+        {
+            try
+            {
+                telefone = await cliente.ResolverTelefoneAsync(sessao, contato, ct);
+            }
+            catch (Exception ex) when (eco && ex is not OperationCanceledException)
+            {
+                // #2118 I2: o eco sem telefone vira descarte com motivo no parser; o reenvio só repetiria o 503 até perder.
+                telefone = null;
+            }
+        }
         var normalizado = WppConnectWebhookParser.Parse(rawBody, telefone, sessao.InicioDaCaptura);
         // #3117: aceito e sem o que gravar. Responde 200 como antes, mas agora diz por quê.
         if (normalizado.Descarte is { } motivo)

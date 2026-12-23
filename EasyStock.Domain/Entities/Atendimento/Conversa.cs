@@ -317,10 +317,14 @@ public class Conversa
         return true;
     }
 
-    /// <summary>Mensagem do cliente: move a janela de 24 h e conta como nao lida.</summary>
-    public void RegistrarEntrada(DateTime em)
+    /// <summary>
+    /// Mensagem do cliente: move a janela de 24 h e conta como nao lida. #2915: o que e so registro (reacao, tipo sem suporte,
+    /// evento de sistema) entra com <paramref name="contaComoNaoLida"/> falso e nao move a janela, a espera nem as nao lidas.
+    /// </summary>
+    public void RegistrarEntrada(DateTime em, bool contaComoNaoLida = true)
     {
         GarantirAberta("registrar mensagem em");
+        if (!contaComoNaoLida) return;
         var instante = Utc(em);
         UltimaMensagemEm = Max(UltimaMensagemEm, instante);
         UltimaMensagemEntradaEm = UltimaMensagemEntradaEm is { } ultima ? Max(ultima, instante) : instante;
@@ -391,8 +395,12 @@ public class Conversa
     }
 
     /// <summary>#2928, D2: um anúncio novo substitui o anterior. Null e origem orgânica não apagam a já gravada (#3972).</summary>
-    public void RegistrarOrigemAnuncio(OrigemAnuncio? origem) =>
-        OrigemAnuncio = EasyStock.Domain.ValueObjects.OrigemAnuncio.Resolver(origem, OrigemAnuncio);
+    public void RegistrarOrigemAnuncio(OrigemAnuncio? origem)
+    {
+        var resolvida = EasyStock.Domain.ValueObjects.OrigemAnuncio.Resolver(origem, OrigemAnuncio);
+        // Cópia só quando a origem troca (a instância de outro dono não entra aqui, #3972); sem troca o EF não vê alteração.
+        if (!ReferenceEquals(resolvida, OrigemAnuncio)) OrigemAnuncio = resolvida?.Copia();
+    }
 
     public CapacidadesCanal Capacidades => CapacidadesCanal.Para(Canal);
 

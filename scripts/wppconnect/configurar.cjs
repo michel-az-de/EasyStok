@@ -18,7 +18,9 @@ for (const entrada of fs.readdirSync(perfis, { withFileTypes: true })) {
 config.webhook.autoDownload = false
 config.webhook.allUnreadOnStart = true
 config.webhook.readMessage = false
-config.webhook.onSelfMessage = false
+// #2915: a resposta dada pelo celular da loja chega ao webhook como eco e entra no Atendimento.
+// Rollback: volte para false e recrie o contêiner (docs/dev/whatsapp-coexistencia.md).
+config.webhook.onSelfMessage = true
 config.webhook.onPresenceChanged = false
 config.webhook.onParticipantsChanged = false
 config.createOptions.autoClose = 0
@@ -58,4 +60,5 @@ console.info('[EasyStok WPP] configuração carregada', JSON.stringify({
   autoClose: config.createOptions.autoClose,
   recuperarNaoLidas: config.webhook.allUnreadOnStart,
   midiaInline: config.webhook.autoDownload,
+  ecoDoCelular: config.webhook.onSelfMessage,
 }))
