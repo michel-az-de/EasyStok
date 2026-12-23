@@ -120,6 +120,10 @@ public sealed class IfoodEventosPoller(
     {
         using var scope = scopes.CreateScope();
         var sp = scope.ServiceProvider;
+        // O iFood manda UTC; data sem fuso não entra em timestamptz e travaria o lote a cada ciclo.
+        var criadoEm = e.CreatedAt.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc)
+            : e.CreatedAt.ToUniversalTime();
         if (lojas.TryGetValue(e.MerchantId.ToLowerInvariant(), out var empresaId))
         {
             sp.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(empresaId);
@@ -127,7 +131,7 @@ public sealed class IfoodEventosPoller(
             // O índice único é o "uma vez": repetido não insere e mesmo assim recebe ack.
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO ifood_eventos (id, empresa_id, evento_id, merchant_id, codigo, order_id, criado_no_ifood, recebido_em, situacao, tentativas)
-                VALUES ({Guid.NewGuid()}, {empresaId}, {e.Id}, {e.MerchantId}, {e.Code}, {e.OrderId}, {e.CreatedAt}, {agora}, 0, 0)
+                VALUES ({Guid.NewGuid()}, {empresaId}, {e.Id}, {e.MerchantId}, {e.Code}, {e.OrderId}, {criadoEm}, {agora}, 0, 0)
                 ON CONFLICT (evento_id) DO NOTHING
                 """, ct);
             return;
@@ -136,7 +140,7 @@ public sealed class IfoodEventosPoller(
         var plataforma = sp.GetRequiredService<EasyStockDbContext>();
         var novos = await plataforma.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ifood_eventos_sem_vinculo (id, evento_id, merchant_id, codigo, order_id, criado_no_ifood, recebido_em)
-            VALUES ({Guid.NewGuid()}, {e.Id}, {e.MerchantId}, {e.Code}, {e.OrderId}, {e.CreatedAt}, {agora})
+            VALUES ({Guid.NewGuid()}, {e.Id}, {e.MerchantId}, {e.Code}, {e.OrderId}, {criadoEm}, {agora})
             ON CONFLICT (evento_id) DO NOTHING
             """, ct);
         if (novos > 0)

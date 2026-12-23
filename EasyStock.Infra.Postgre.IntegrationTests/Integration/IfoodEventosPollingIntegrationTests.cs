@@ -129,6 +129,19 @@ public class IfoodEventosPollingIntegrationTests(PostgreSqlDatabaseFixture fixtu
     }
 
     [SkippableFact]
+    public async Task Evento_com_data_sem_fuso_grava_como_utc()
+    {
+        await PrepararAsync();
+        using var sp = Provider();
+        Entrega(Evento("e1", LojaA, 1) with { CreatedAt = DateTime.SpecifyKind(Base.AddMinutes(1), DateTimeKind.Unspecified) });
+
+        await CicloAsync(sp);
+
+        (await GravadosAsync()).Select(e => e.EventoId).Should().Equal("e1");
+        Confirmados().Should().BeEquivalentTo("e1");
+    }
+
+    [SkippableFact]
     public async Task Falha_passageira_ao_gravar_nao_da_ack_e_o_evento_volta_no_ciclo_seguinte()
     {
         await PrepararAsync();
@@ -136,20 +149,27 @@ public class IfoodEventosPollingIntegrationTests(PostgreSqlDatabaseFixture fixtu
         // 40001 (serializacao) imita falha passageira: nao e erro de dado, entao o lote nao pode receber ack.
         await using (var db = fixture.CreateDbContext())
             await db.Database.ExecuteSqlRawAsync("""
-                CREATE FUNCTION falha_passageira() RETURNS trigger AS $$
+                CREATE OR REPLACE FUNCTION falha_passageira() RETURNS trigger AS $$
                 BEGIN RAISE EXCEPTION 'falha passageira' USING ERRCODE = '40001'; END $$ LANGUAGE plpgsql;
+                DROP TRIGGER IF EXISTS falha_passageira ON ifood_eventos;
                 CREATE TRIGGER falha_passageira BEFORE INSERT ON ifood_eventos
                 FOR EACH ROW WHEN (NEW.evento_id = 'e1') EXECUTE FUNCTION falha_passageira();
                 """);
-        Entrega(Evento("e1", LojaA, 1), Evento("e2", LojaA, 2));
+        try
+        {
+            Entrega(Evento("e1", LojaA, 1), Evento("e2", LojaA, 2));
 
-        await CicloAsync(sp);
+            await CicloAsync(sp);
 
-        Confirmados().Should().BeEmpty();
-        (await GravadosAsync()).Should().BeEmpty();
-
-        await using (var db = fixture.CreateDbContext())
-            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER falha_passageira ON ifood_eventos");
+            Confirmados().Should().BeEmpty();
+            (await GravadosAsync()).Should().BeEmpty();
+        }
+        finally
+        {
+            // O banco da fixture é compartilhado: o gatilho não pode sobrar para os outros testes.
+            await using var db = fixture.CreateDbContext();
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS falha_passageira ON ifood_eventos");
+        }
         await CicloAsync(sp);
 
         (await GravadosAsync()).Select(e => e.EventoId).Should().Equal("e1", "e2");
