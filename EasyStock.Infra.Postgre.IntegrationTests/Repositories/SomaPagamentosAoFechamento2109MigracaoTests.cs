@@ -17,7 +17,8 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 
 /// <summary>
 /// #4045: o fechamento importado de 21/09/2026 foi gravado zerado, segundos antes dos dois pagamentos do dia. A migração
-/// soma os R$ 104,00 só naquela linha, só com os valores antigos, e não sofre efeito em banco sem ela.
+/// soma os R$ 104,00 só naquela linha, leva o FechadoEm para depois do segundo pagamento (para o dia listar as duas
+/// linhas), só com os totais antigos, e não sofre efeito em banco sem ela.
 /// </summary>
 public class SomaPagamentosAoFechamento2109MigracaoTests(PostgreSqlDatabaseFixture fixture) : IClassFixture<PostgreSqlDatabaseFixture>
 {
@@ -26,6 +27,7 @@ public class SomaPagamentosAoFechamento2109MigracaoTests(PostgreSqlDatabaseFixtu
     private static readonly Guid Fechamento = Guid.Parse("cd304ae1-f3c7-597c-9032-d1b82e327bb2");
     private static readonly DateOnly Dia = new(2026, 9, 21);
     private static readonly DateTime FechadoEm = new DateTime(2026, 9, 22, 0, 42, 55, 641, DateTimeKind.Utc);
+    private static readonly DateTime FechadoEmNovo = new DateTime(2026, 9, 22, 0, 43, 52, DateTimeKind.Utc);
 
     [SkippableFact]
     public async Task SomaOsPagamentosSoNaLinhaDoFechamentoDe2109()
@@ -65,20 +67,20 @@ public class SomaPagamentosAoFechamento2109MigracaoTests(PostgreSqlDatabaseFixtu
 
         await migrator.MigrateAsync(Migracao);
 
-        (await Totais(db, Fechamento)).Should().Be((104m, 104m, FechadoEm));
+        (await Totais(db, Fechamento)).Should().Be((104m, 104m, FechadoEmNovo));
         (await Totais(db, vizinho.Id)).Should().Be((0m, 0m, FechadoEm));
         db.ChangeTracker.Clear(); // sem isto o caixa leria o fechamento zerado que o próprio teste semeou
         var repo = new CaixaRepository(db);
         var dia = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo), repo)
             .ExecuteAsync(new ObterCaixaDiaQuery(empresa, Dia));
         (dia.PosFechamento, dia.Fechamento!.DinheiroPosFechamento).Should().Be((0m, 0m));
-        // O retrato corta as linhas no FechadoEm, mantido: os R$ 104,00 entram no total e não viram linha.
-        dia.LinhasExtras.Should().BeEmpty();
+        dia.LinhasExtras!.Select(l => l.Valor).Should().Equal(66m, 38m);
+        (await db.Set<PedidoPagamento>().AsNoTracking().CountAsync(p => p.PagoEm > dia.Fechamento.FechadoEm)).Should().Be(0);
 
         // Reaplicar o mesmo SQL não muda nada.
         var sql = new SomaPagamentosAoFechamento21094045().UpOperations.OfType<SqlOperation>().Single().Sql;
         await semBypass.Database.ExecuteSqlRawAsync(sql);
-        (await Totais(db, Fechamento)).Should().Be((104m, 104m, FechadoEm));
+        (await Totais(db, Fechamento)).Should().Be((104m, 104m, FechadoEmNovo));
 
         await migrator.MigrateAsync(MigracaoAnterior);
         (await Totais(db, Fechamento)).Should().Be((0m, 0m, FechadoEm));
