@@ -107,7 +107,8 @@ async function abrir(largura, altura, tela) {
   try {
     await p.locator('#conteudo-principal').waitFor({ timeout: 90000 })
   } catch (e) {
-    e.message += `\nrespostas >= 400 (${ruins.length}): ${ruins.slice(0, 12).join(' | ') || 'nenhuma'}`
+    // No console, e não em e.message: o Node imprime o stack, que guarda a mensagem do instante em que o erro nasceu.
+    console.error(`respostas >= 400 (${ruins.length}): ${ruins.slice(0, 12).join(' | ') || 'nenhuma'}`)
     throw e
   }
   await p.waitForTimeout(500)

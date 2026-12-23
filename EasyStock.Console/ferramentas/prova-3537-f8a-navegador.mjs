@@ -276,13 +276,14 @@ try {
       await rolar(janela, 0)
       await tocar(janela.getByRole('button', { name: /^8 itens · / }))
       const titulo = janela.getByRole('heading', { name: 'Itens do pedido', exact: true })
+      // A espera só sincroniza com o toque: se estourar, quem acusa é a asserção abaixo, com a medida.
       await page.waitForFunction((h) => {
         const dialogo = h.closest('section[aria-label^="Novo pedido"]')
         let area = h
         while (area.parentElement !== dialogo) area = area.parentElement
         const a = area.getBoundingClientRect(), r = h.getBoundingClientRect()
         return r.top >= a.top - 1 && r.bottom <= a.bottom + 1
-      }, await titulo.elementHandle(), { timeout: 10000 })
+      }, await titulo.elementHandle(), { timeout: 10000 }).catch(() => {})
       const m = await titulo.evaluate((h) => {
         const dialogo = h.closest('section[aria-label^="Novo pedido"]')
         let area = h
@@ -323,7 +324,7 @@ try {
       await rolar(janela, 0)
       await janela.getByRole('button', { name: 'Registrar e receber' }).click({ force: true })
       const comoRecebeu = entrega.getByLabel('Como recebeu')
-      await page.waitForFunction((s) => { const r = s.getBoundingClientRect(); return document.activeElement === s && r.top >= 0 && r.bottom <= innerHeight }, await comoRecebeu.elementHandle(), { timeout: 10000 })
+      await page.waitForFunction((s) => { const r = s.getBoundingClientRect(); return document.activeElement === s && r.top >= 0 && r.bottom <= innerHeight }, await comoRecebeu.elementHandle(), { timeout: 10000 }).catch(() => {})
       const foco = await comoRecebeu.evaluate((s) => { const r = s.getBoundingClientRect(); return { focado: document.activeElement === s, naTela: r.top >= 0 && r.bottom <= innerHeight } })
       assert.deepEqual(foco, { focado: true, naTela: true })
     })
