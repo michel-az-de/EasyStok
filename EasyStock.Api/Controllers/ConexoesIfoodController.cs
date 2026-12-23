@@ -20,7 +20,7 @@ public class ConexoesIfoodController(
     TestarConexaoIntegracaoUseCase testarUseCase,
     ICurrentUserAccessor currentUser) : EasyStockControllerBase
 {
-    private const string Provedor = "ifood";
+    private const string Provedor = EasyStock.Domain.Integration.ProvedoresIntegracao.Ifood;
     private const string EmpresaObrigatoria = "EmpresaId é obrigatório.";
 
     [SwaggerOperation(Summary = "Get the store's iFood connection (data is null if never connected)")]

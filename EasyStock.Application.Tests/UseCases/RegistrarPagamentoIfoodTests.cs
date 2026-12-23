@@ -49,6 +49,21 @@ public class RegistrarPagamentoIfoodTests
         pedido.TotalPago.Should().Be(100m);
     }
 
+    [Theory]
+    [InlineData("iFood")]
+    [InlineData(" IFOOD ")]
+    public async Task Provedor_grava_o_metodo_normalizado_para_o_SQL_de_igualdade_simples(string metodo)
+    {
+        // C2-4: o SQL compara Metodo == "ifood" (sem funcao sobre a coluna); isso so e igual ao C# porque a gravacao normaliza.
+        var empresa = Guid.NewGuid();
+        var pedido = NovoPedido(empresa);
+
+        await Caso().ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresa, pedido.Id, metodo, 100m,
+            Referencia: "ifood-pedido-1", ConfirmadoPeloProvedor: true));
+
+        pedido.Pagamentos.Should().ContainSingle().Which.Metodo.Should().Be(MetodosPagamentoCaixa.Ifood);
+    }
+
     [Fact]
     public async Task Pagamento_do_provedor_acima_do_pendente_e_gravado_sem_excedente_explicito()
     {

@@ -9,7 +9,7 @@ const RELER = new Set(['CONEXAO_ALTERADA', 'CONEXAO_NAO_ENCONTRADA'])
 // `aviso` é o que não é erro nem estado (ex.: o desligar que não mudou nada); some na próxima ação.
 export const ESTADO_INICIAL = Object.freeze({ carregado: false, conexao: null, erro: null, aviso: null, falhouLeitura: false, ocupado: false, origemDoErro: null })
 
-export function criarControleIfood({ obter, conectar, desconectar }, publicar) {
+export function criarControleIfood({ obter, conectar, desconectar, testar }, publicar) {
   let estado = ESTADO_INICIAL
   const mudar = (parte) => { estado = { ...estado, ...parte }; publicar(estado) }
 
@@ -45,6 +45,7 @@ export function criarControleIfood({ obter, conectar, desconectar }, publicar) {
     carregar,
     limparErro: () => mudar({ erro: null, aviso: null }),
     conectar: (identificador) => rodar(() => conectar(normalizarIdentificadorDoIfood(identificador)), 'conectar'),
+    testar: () => rodar(testar, 'testar'),
     desconectar: async () => {
       const antes = estado.conexao?.modo
       const ok = await rodar(desconectar, 'desconectar')

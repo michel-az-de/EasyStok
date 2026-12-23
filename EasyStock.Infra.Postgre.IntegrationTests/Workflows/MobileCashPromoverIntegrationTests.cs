@@ -170,7 +170,7 @@ public sealed class MobileCashPromoverIntegrationTests(PostgreSqlDatabaseFixture
         currentUser.Nivel.Returns(NivelAcesso.Gerente);
         var repo = new CaixaRepository(db);
         var registrar = new RegistrarMovimentoCaixaUseCase(repo, db,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo), repo),
             NullLogger<RegistrarMovimentoCaixaUseCase>.Instance);
         return new MobileCashController(db, registrar, currentUser, NullLogger<MobileCashController>.Instance)
         {

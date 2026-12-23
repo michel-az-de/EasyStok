@@ -189,7 +189,7 @@ public sealed class EstornoManualPedidoIntegrationTests(PostgreSqlDatabaseFixtur
         db.SetMobileTenantContext(input.EmpresaId);
         var repo = new CaixaRepository(db);
         var uc = new EstornarMovimentoCaixaUseCase(repo, db,
-            new EasyStock.Application.UseCases.ObterCaixaDia.ObterCaixaDiaUseCase(new EasyStock.Application.UseCases.Caixa.CaixaSaldoCalculator(repo)),
+            new EasyStock.Application.UseCases.ObterCaixaDia.ObterCaixaDiaUseCase(new EasyStock.Application.UseCases.Caixa.CaixaSaldoCalculator(repo), repo),
             NullLogger<EstornarMovimentoCaixaUseCase>.Instance);
         await FluentActions.Invoking(() => uc.ExecuteAsync(new(input.EmpresaId, input.OperacaoId, "Apagar")))
             .Should().ThrowAsync<UseCaseValidationException>();

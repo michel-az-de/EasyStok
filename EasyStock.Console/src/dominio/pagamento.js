@@ -34,9 +34,15 @@ export const pagamentosDoPedido = (pedido) => pedido?.pagamentosApi ?? [
   ...(pedido?.cobranca?.pagaEm ? [registroDaCobranca(pedido.cobranca)] : []),
 ]
 
-// O pagamento que "Desfazer o último" mostra e manda: a tela e a chamada leem daqui.
-// #3862: o pagamento do iFood é do provedor, não se desfaz à mão: o "último" a desfazer pula ele.
-export const meioEhIfood = (meio) => String(meio ?? '').trim().toLowerCase() === 'ifood'
+// #3862: o pagamento do iFood é do provedor, não se desfaz à mão. A regra "é iFood" mora aqui (D-12), igual à do back
+// (`MetodosPagamentoCaixa.EhIfood`): o servidor compara sem caixa e sem espaço nas pontas.
+export const METODO_IFOOD = 'ifood'
+// #2305: o servidor compara a forma sem caixa e sem espaço nas pontas (`MetodosPagamentoCaixa.Normalizar`);
+// comparar estrito aqui dava gaveta diferente da do servidor com "Dinheiro " gravado.
+export const normalizarMetodoCaixa = (metodo) => (typeof metodo === 'string' ? metodo.trim().toLowerCase() : metodo)
+export const meioEhIfood = (meio) => normalizarMetodoCaixa(meio) === METODO_IFOOD
+
+// O pagamento que "Desfazer o último" mostra e manda: a tela e a chamada leem daqui; o "último" a desfazer pula o do iFood.
 export const ultimoPagamentoApi = (pedido) => [...(pedido?.pagamentosApi ?? [])]
   .filter((p) => !meioEhIfood(p.meio)).sort((a, b) => b.em - a.em)[0] ?? null
 

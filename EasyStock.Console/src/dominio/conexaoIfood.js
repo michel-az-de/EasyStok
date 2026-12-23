@@ -43,6 +43,9 @@ export const fraseDoDesligarSemMudanca = (modo) => (modo === 'somenteConsulta' ?
 
 // Erro de leitura: a frase da API só entra quando diz algo além do genérico dela ("Não deu certo. Tente de novo.").
 export const fraseDaFalhaDeLeitura = (mensagem) => (!mensagem || mensagem.startsWith('Não deu certo') ? FRASE_FALHA_DE_LEITURA : `${FRASE_FALHA_DE_LEITURA} ${mensagem}`)
+// M-8: o que a dona faz quando o iFood derrubou a autorização do app (UC01).
+export const INSTRUCAO_VENCIDA = 'O iFood não aceita mais o acesso do app. No Portal do Parceiro do iFood, abra a aba Permissões e aprove o app; depois toque em Testar de novo.'
+export const ACAO_TESTAR = 'Testar de novo'
 const VINCULAR = 'Vincular ao iFood'
 const DESCONECTADO = { pilula: { tom: 'neutro', texto: 'Desconectado' }, avisos: [], podeConectar: true, acaoDeConectar: VINCULAR, podeDesconectar: false }
 
@@ -60,9 +63,9 @@ export function situacaoDoIfood(conexao) {
     case 'saudavel': return { ...base, pilula: { tom: 'ok', texto: 'Conectado' } }
     case 'falhando': {
       const n = conexao.falhasSeguidas ?? 0
-      return { ...base, pilula: { tom: 'perigo', texto: 'Com falha' }, avisos: [{ tom: 'perigo', texto: `O último teste falhou (${n} ${n === 1 ? 'falha seguida' : 'falhas seguidas'}).` }, SEM_PEDIDOS] }
+      return { ...base, podeTestar: true, pilula: { tom: 'perigo', texto: 'Com falha' }, avisos: [{ tom: 'perigo', texto: `O último teste falhou (${n} ${n === 1 ? 'falha seguida' : 'falhas seguidas'}).` }, SEM_PEDIDOS] }
     }
-    case 'vencida': return { ...base, pilula: { tom: 'perigo', texto: 'Autorização vencida' } }
+    case 'vencida': return { ...base, podeTestar: true, pilula: { tom: 'perigo', texto: 'Autorização vencida' }, avisos: [{ tom: 'perigo', texto: INSTRUCAO_VENCIDA }, SEM_PEDIDOS] }
     default: return { ...base, pilula: { tom: 'aviso', texto: 'Conectado, sem teste' } }
   }
 }
