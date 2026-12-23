@@ -72,16 +72,20 @@ public class AReceberDoPedidoMobileBaixaContaTests
     }
 
     [Fact]
-    public async Task Em_lote_pedido_ausente_na_resposta_do_lote_deve_o_total_sem_estourar()
+    public async Task Em_lote_pedido_ausente_na_resposta_do_lote_cai_na_leitura_por_pedido()
     {
+        // #3802: sem o saldo do lote o pedido é lido sozinho (com o pago e a baixa da conta), nunca com saldo vazio.
         var pedido = PedidoDe100();
         var lote = Substitute.For<ISaldosFinanceirosEmLote>();
         lote.ConsultarAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<(Guid Id, decimal TotalPago)>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<Guid, SaldoFinanceiroComanda>());
+        var contas = Substitute.For<IContaReceberRepository>();
+        contas.RecebidoDaContaDoPedidoAsync(pedido.EmpresaId, pedido.Id, Arg.Any<CancellationToken>()).Returns(40m);
         var saldos = new SaldoFinanceiroPedido(Substitute.For<IPedidoRepository>(), Substitute.For<IEstornoOnlineRepository>(),
-            Substitute.For<ICreditoClienteComandaRepository>(), Substitute.For<IContaReceberRepository>(), lote);
+            Substitute.For<ICreditoClienteComandaRepository>(), contas, lote);
 
-        (await AReceberDoPedidoMobile.CalcularEmLoteAsync([pedido], saldos, CancellationToken.None))[pedido.Id].Should().Be(100m);
+        (await AReceberDoPedidoMobile.CalcularEmLoteAsync([pedido], saldos, CancellationToken.None))[pedido.Id].Should().Be(60m);
+        await contas.Received(1).RecebidoDaContaDoPedidoAsync(pedido.EmpresaId, pedido.Id, Arg.Any<CancellationToken>());
     }
 
     [Fact]
