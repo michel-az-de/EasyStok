@@ -61,6 +61,8 @@ public sealed class SaldoFinanceiroPedido(IPedidoRepository pedidos, IEstornoOnl
     /// #3802: o a receber de vários pedidos em poucas consultas (sync do app), pela mesma conta de <see cref="AReceberAsync(Pedido, CancellationToken)"/>.
     /// Sem o lote registrado (teste, host antigo) cai na leitura por pedido.
     /// </summary>
+    private static readonly SaldoFinanceiroComanda SaldoVazio = new(0m, 0m, 0m, 0m, 0m);
+
     public async Task<Dictionary<Guid, decimal>> AReceberEmLoteAsync(IReadOnlyCollection<Pedido> lista, CancellationToken ct)
     {
         var resultado = new Dictionary<Guid, decimal>(lista.Count);
@@ -74,7 +76,7 @@ public sealed class SaldoFinanceiroPedido(IPedidoRepository pedidos, IEstornoOnl
         foreach (var grupo in abertos.GroupBy(p => p.EmpresaId))
         {
             var saldos = await emLote.ConsultarAsync(grupo.Key, grupo.Select(p => (p.Id, p.TotalPago)).ToList(), ct);
-            foreach (var p in grupo) resultado[p.Id] = saldos[p.Id].AReceber(p.Total.Valor);
+            foreach (var p in grupo) resultado[p.Id] = saldos.GetValueOrDefault(p.Id, SaldoVazio).AReceber(p.Total.Valor);
         }
         return resultado;
     }

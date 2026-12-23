@@ -72,6 +72,19 @@ public class AReceberDoPedidoMobileBaixaContaTests
     }
 
     [Fact]
+    public async Task Em_lote_pedido_ausente_na_resposta_do_lote_deve_o_total_sem_estourar()
+    {
+        var pedido = PedidoDe100();
+        var lote = Substitute.For<ISaldosFinanceirosEmLote>();
+        lote.ConsultarAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<(Guid Id, decimal TotalPago)>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, SaldoFinanceiroComanda>());
+        var saldos = new SaldoFinanceiroPedido(Substitute.For<IPedidoRepository>(), Substitute.For<IEstornoOnlineRepository>(),
+            Substitute.For<ICreditoClienteComandaRepository>(), Substitute.For<IContaReceberRepository>(), lote);
+
+        (await AReceberDoPedidoMobile.CalcularEmLoteAsync([pedido], saldos, CancellationToken.None))[pedido.Id].Should().Be(100m);
+    }
+
+    [Fact]
     public async Task Em_lote_uma_consulta_para_varios_pedidos_e_quitado_do_historico_nao_consulta()
     {
         var a = PedidoDe100();
