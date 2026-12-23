@@ -21,7 +21,7 @@
 /* #3972: cliente novo esperando resposta, em dois estados. Não visto (ninguém abriu desde a última fala dele): fundo e contorno
    âmbar da marca que piscam sem parar, num ciclo de uma respiração (--dur-respiro); só o fundo e o contorno mudam, o texto não pisca
    e nada anima transform ou filter. Visto (alguém abriu e ele ainda espera): verde parado. Os dois vencem o cartão aberto
-   (`aria-current`) e o hover. Sem traço lateral. ADR-0063 D4 tem a exceção; com movimento reduzido o destaque fica parado. */
+   (`aria-current`) e o hover. Sem traço lateral. ADR-0063 D4 tem a exceção; com movimento reduzido o pisca continua (regra mais abaixo, #4034). */
 .cartao.clienteNovo, .cartao.clienteNovo:hover { outline: var(--b-1) solid transparent; outline-offset: calc(-1 * var(--b-1)); }
 .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'] {
   background: var(--marca-claro); outline-color: var(--marca);

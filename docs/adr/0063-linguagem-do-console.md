@@ -72,8 +72,9 @@ até alguém abrir a conversa ou responder: ciclo de uma respiração (`--dur-re
 texto não pisca, e não se anima `transform` nem `filter`). Abrir a conversa a para (o cartão fica verde, parado). Com movimento
 reduzido o cartão continua piscando no mesmo ciclo (#4034, 23/12/2026), porque o pisca só troca cor e, parado, o pedido não se
 cumpria em computador com as animações do sistema desligadas; a regra do cartão vence o zerar do `base.css` com `!important`,
-como a espera. Outros pontos da tela já têm animação em laço (carregando, gravação); esta é a única na fila de
-conversas, e nenhuma outra deve entrar na fila sem uma exceção própria.
+como a espera. Fica aceito na #4034 que, com movimento reduzido, o único jeito de parar o pisca é abrir a conversa: o sinal é
+o próprio pedido, só troca cor e fica abaixo de 3 por segundo (WCAG 2.2.2 e 2.3.1). Outros pontos da tela já têm animação em
+laço (carregando, gravação); esta é a única na fila de conversas, e nenhuma outra deve entrar na fila sem uma exceção própria.
 
 ### D5 · Copy
 

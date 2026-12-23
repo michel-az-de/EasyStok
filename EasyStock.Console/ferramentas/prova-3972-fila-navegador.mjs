@@ -143,7 +143,7 @@ try {
     assert.equal(ponto, 0, 'o verde do visto não é o ponto de pagamento não visto')
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(pasta, 'fila-cliente-novo.png') })
-    // Com movimento reduzido o não visto segue piscando no mesmo ciclo (#4034); o visto e a hora seguem parados.
+    // Com movimento reduzido o não visto segue piscando no mesmo ciclo (#4034); o visto segue parado.
     const reduzido = await abrir(1440)
     await reduzido.getByRole('button', { name: /^Todas/ }).click()
     const animacao = (id) => cartao(reduzido, id).evaluate((el) => { const c = getComputedStyle(el); return { nome: c.animationName, iteracoes: c.animationIterationCount, duracao: c.animationDuration } })
@@ -152,7 +152,12 @@ try {
     assert.equal(piscando.iteracoes, 'infinite', 'o pisca com movimento reduzido segue em laço')
     assert.equal(piscando.duracao, '1.28s', 'o pisca com movimento reduzido mantém o ciclo de 1,28 s')
     assert.equal((await animacao('c-ana-w')).nome, 'none', 'o visto fica parado com movimento reduzido')
-    assert.equal(await cartao(reduzido, 'c-ana-s').locator('time').evaluate((el) => getComputedStyle(el).animationName), 'none', 'a hora do cartão fica parada com movimento reduzido')
+    // Com foco de teclado e movimento reduzido o pisca segue, com o keyframe que não apaga o anel.
+    await cartao(reduzido, 'c-ana-s').focus()
+    await reduzido.keyboard.press('Shift+Tab'); await reduzido.keyboard.press('Tab')
+    const comFocoReduzido = await animacao('c-ana-s')
+    assert.match(comFocoReduzido.nome, /piscaDoNovoComFoco/, `com foco e movimento reduzido o pisca não apaga o anel (leu "${comFocoReduzido.nome}")`)
+    assert.equal(comFocoReduzido.iteracoes, 'infinite', 'com foco e movimento reduzido o pisca segue em laço')
     // Aba "Precisa de você": o novo entra desde o primeiro minuto, no topo, e o contador bate com a lista.
     await page.getByRole('button', { name: /^Precisa de você/ }).click()
     await page.waitForTimeout(300)
