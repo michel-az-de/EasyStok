@@ -10,6 +10,53 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#4025): a prova-3490-listas regravava o cache do Vite dividido com as outras provas e a prova-3537-f8a media a rolagem depois de 150 ms fixos
+
+As duas caíam no job `qualidade` em PR e no master sem que a mudança tocasse a tela delas. O produto não mudou.
+
+| Execução | Onde | Prova | Erro |
+|---|---|---|---|
+| run 51206921419, 2ª tentativa | PR #3999, 22/12/2026 | `prova-3490-listas.mjs`, primeira `abrir` (linha 103) | `locator.waitFor: Timeout 30000ms exceeded` esperando `#conteudo-principal` |
+| run 51241979959 | PR #4013 (`b14b0bebf`), 23/12/2026 | a mesma | o mesmo |
+| run 51263544454, 1ª tentativa | master `e11a1b8b2`, 23/12/2026 | a mesma | o mesmo |
+| run 51275148371, 1ª e 2ª tentativas | master `737e07de3`, 23/12/2026 | a mesma | o mesmo |
+| run 51276099253 | PR #4020 (`0eba99dbf`), 23/12/2026 | a mesma | o mesmo |
+| run 51285856973 | PR #4024 (`17342d865`), já com 90 s de limite | a mesma | `Timeout 90000ms exceeded` |
+| run 51265663088, 1ª tentativa | PR #4022 (`9fd2bc368`), 23/12/2026 | `prova-3537-f8a-navegador.mjs`, caso `390 P1-2 atalho até as linhas` | `título a 2097 px do topo da área` |
+
+- **Causa (3490):** não é lentidão. A primeira leitura, de que os 30 s não tinham folga, caiu com a medição: fora do
+  CI a primeira tela aparece em até 4,8 s com 8 cópias da prova e a CPU reduzida 6x, e no CI a prova caiu também
+  depois de esperar 90 s. A prova sobe o próprio Vite e é a única das 37 provas com `createServer` que passa um plugin
+  próprio (`faixaReal`). O Vite 8.3.0 põe os nomes dos plugins no hash de configuração do cache de dependências, então
+  o Vite dela nunca tem o hash dos outros: ao subir, reotimiza e regrava o `node_modules/.vite` de todos, e o próximo
+  Vite de configuração padrão regrava de volta. O `rodar-provas.mjs` roda até 4 provas ao mesmo tempo, em ordem
+  alfabética, e a prova seguinte que sobe Vite é a `prova-3491-grades.mjs`: quando ela regrava o cache por baixo da
+  primeira carga da 3490, a página pede dependências que já não estão lá (fora do CI, 404 e 504 `Outdated Optimize
+  Dep`) e nunca monta. A regravação acontece uma vez, quando a 3491 sobe, por isso só a primeira carga cai. Em 29
+  rodadas do `qualidade` (22 e 23/12/2026) a 3490 caiu 7 vezes, e nas 7 a 3491 começou de 4,7 a 7,0 s depois dela. Nas
+  22 em que passou, a 3491 começou de 0,5 a 10,3 s depois, 4 delas dentro daquela faixa. A faixa saiu das próprias
+  quedas: mostra que a queda pede a 3491 subindo poucos segundos depois, não que toda rodada na faixa cai. Nas quedas
+  o início da 3490 é estimado pelo fim da prova anterior; nas 22 passagens essa estimativa errou no máximo 0,1 s.
+- **Causa (3537 F8a):** depois do toque na faixa, a prova esperava 150 ms fixos e media o título. No executor lento a
+  medida saía antes da rolagem. O caso do "Como recebeu" tinha a mesma espera fixa antes de checar foco e tela.
+- **Correção:** a 3490 sobe o Vite com `cacheDir` próprio (`.build/prova-3490-listas/.cache-vite`): deixa de regravar
+  o cache das outras e ninguém regrava o dela. Como esse cache começa frio, a primeira carga tem 120 s para a página e
+  90 s para a tela; se a tela não montar, a prova imprime, antes do erro, as respostas com status 400 ou mais. A 3537
+  F8a espera, com limite de 10 s, pela condição que a asserção mede (título dentro da área; campo focado e na tela). A
+  espera só sincroniza: se estourar, quem acusa é a asserção, com a medida.
+- **Prova:** quatro servidores seguidos no mesmo `cacheDir` (padrão, padrão com um plugin a mais, padrão, padrão): o
+  segundo e o terceiro avisam `Re-optimizing dependencies because vite config has changed` e trocam o hash do cache
+  (`2cea0547`, `b974a429`, `2cea0547`); o quarto não mexe. Com 3 processos regravando o cache padrão em laço, a versão
+  antiga caiu 1 vez em 5 com o erro do CI e a nova passou 5 em 5 (amostra pequena). Falha forçada na 3490 (seletor que
+  não existe, um 404 e um pedido de dependência com hash velho): a linha `respostas >= 400 (2)` sai antes do erro, com
+  o 404 e o 504. Cada prova passa 3 vezes seguidas fora do CI. A rede da página travada dentro do CI nunca foi
+  capturada: se a 3490 cair de novo, essa linha traz a prova. As 10 rodadas sem reexecução são aceite da #4014.
+- **Lição:** Vite que a prova sobe com plugin ou configuração fora do padrão usa `cacheDir` próprio, porque o cache
+  padrão é dividido e cada configuração diferente o regrava. Antes de dar mais tempo a uma espera que estoura, olhe a
+  rede da página. Medida de posição ou de foco espera pela condição, nunca por tempo fixo.
+
+---
+
 ## ✅ CORRIGIDO (#3625): `FotosCardapioPublicasControllerTests` dividia um `HttpContext` entre 8 threads
 
 Falhou 1 vez em 2671 no job "Unidade, arquitetura e Inventario" da PR #3622, que só mexia no log de requisição:
