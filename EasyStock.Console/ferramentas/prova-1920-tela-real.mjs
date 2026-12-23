@@ -68,6 +68,9 @@ confere('2  #2709: fechamento sem a gaveta não sugere o saldo final nem cobra d
   assert.match(observacaoDaAbertura({ saldoInformado: 50, situacao }), /^O fechamento de 19\/10 não informa o dinheiro na gaveta\. Abertura conferida: R\$\s50,00\.$/)
   assert.match(fonte('features/gestao/caixa/AbaCaixaApi.jsx'), /\{gavetaDoFechamento\(ultimo\) != null \? ` O fechamento de/)
 })
+confere('2  #2709: sem a gaveta, a loja não afirma que o saldo já vem do fechamento', () => {
+  assert.match(fonte('features/loja/GestoLoja.jsx'), /\$\{situacao\.saldoSugerido != null \? ` Já vem com o que o fechamento de/)
+})
 confere('2  Caixa, Abrir a loja e Últimos fechamentos mostram a gaveta, o mesmo número da sugestão', () => {
   const caixa = fonte('features/gestao/caixa/AbaCaixaApi.jsx')
   assert.match(caixa, /deixou \$\{moeda\(gavetaDoFechamento\(ultimo\)\)\} na gaveta/)

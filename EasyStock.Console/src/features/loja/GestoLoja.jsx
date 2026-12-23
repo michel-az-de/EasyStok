@@ -277,7 +277,7 @@ function AbrirLojaComCaixa({ aoFechar }) {
             {/* #2078 (D6/B18): "o que está na gaveta agora" contava duas vezes o dinheiro que já entrou hoje. */}
             <CampoDinheiro
               rotulo="Saldo inicial (o troco da gaveta)"
-              dica={`${dicaDoSaldoInicial(caixa.dia)}${situacao.ultimo ? ` Já vem com o que o fechamento de ${diaMes(situacao.ultimo.data)} deixou.` : ''}`}
+              dica={`${dicaDoSaldoInicial(caixa.dia)}${situacao.saldoSugerido != null ? ` Já vem com o que o fechamento de ${diaMes(situacao.ultimo.data)} deixou.` : ''}`}
               centavos={saldoCentavos}
               aoMudar={mudarSaldo}
             />
