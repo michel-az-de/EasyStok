@@ -27,7 +27,7 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 [Collection("PostgreSqlTestCollection")]
 public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture fixture)
 {
-    private sealed class UowDoBanco(EasyStockDbContext db) : IUnitOfWork
+    internal sealed class UowDoBanco(EasyStockDbContext db) : IUnitOfWork
     {
         public Task<int> CommitAsync() => db.SaveChangesAsync();
         public void DescartarAlteracoesPendentes() => db.ChangeTracker.Clear();
@@ -317,5 +317,154 @@ public sealed class ContaReceberDoPedidoPagamentoTests(PostgreSqlDatabaseFixture
 
         var conta = await LerAsync(empresaId, contaId);
         (conta.Status, conta.TotalRecebido, conta.Pendente).Should().Be((StatusContaFinanceira.Cancelada, 0m, 0m));
+    }
+
+    // #3802: o saldo de verdade (conta a receber lida do banco); o pedido só existe em memória neste cenário.
+    private static SaldoFinanceiroPedido SaldosReais(EasyStockDbContext db)
+    {
+        var pedidos = Substitute.For<IPedidoRepository>();
+        pedidos.ListarEstornosManuaisAsync(default, default, default).ReturnsForAnyArgs([]);
+        var online = Substitute.For<IEstornoOnlineRepository>();
+        online.ListarAsync(default, default, default).ReturnsForAnyArgs([]);
+        online.RecebimentosAsync(default, default, default).ReturnsForAnyArgs([]);
+        var creditos = Substitute.For<ICreditoClienteComandaRepository>();
+        creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 0m));
+        return new SaldoFinanceiroPedido(pedidos, online, creditos, new ContaReceberRepository(db));
+    }
+
+    private static async Task PagarComSaldosAsync(EasyStockDbContext db, Guid empresaId, Pedido pedido, decimal valor)
+    {
+        var repo = Substitute.For<IPedidoRepository>();
+        repo.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
+        repo.When(r => r.AddPagamentoAsync(Arg.Any<PedidoPagamento>())).Do(ci => pedido.Pagamentos.Add(ci.Arg<PedidoPagamento>()));
+        var saldos = SaldosReais(db);
+        var calculadora = new CalculadoraInicioPrevistoPedido(Substitute.For<IPrazoPreparoPedidoQueries>());
+        var quitacao = new QuitacaoPedido(repo, Substitute.For<ICobrancaPedidoRepository>(), Substitute.For<IConversaRepository>(),
+            Substitute.For<IImpressaoPendenteRepository>(), Substitute.For<IPublicadorEventoIntegracao>(),
+            Substitute.For<IOperacaoEventPublisher>(), calculadora, saldos, contasReceber: new ContaReceberRepository(db));
+        await new RegistrarPagamentoPedidoUseCase(repo, new UowDoBanco(db), NullLogger<RegistrarPagamentoPedidoUseCase>.Instance,
+                calculadora, quitacao, new CaixaRepository(db), saldos, contaReceberRepo: new ContaReceberRepository(db))
+            .ExecuteAsync(new RegistrarPagamentoPedidoCommand(empresaId, pedido.Id, "dinheiro", valor));
+    }
+
+    // Pelo caso de uso da tela da conta: grava o recebimento e o movimento do caixa dele.
+    private async Task<Guid> BaixarPeloCasoDeUsoAsync(Guid empresaId, Guid contaId, decimal valor)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresaId);
+        var parcelaId = await db.ParcelasReceber.Where(p => p.ContaReceberId == contaId).Select(p => p.Id).SingleAsync();
+        var resultado = await new RegistrarPagamentoParcelaReceberUseCase(new ContaReceberRepository(db), new CaixaRepository(db), db,
+                NullLogger<RegistrarPagamentoParcelaReceberUseCase>.Instance)
+            .ExecuteAsync(new RegistrarPagamentoParcelaReceberCommand(empresaId, parcelaId, valor, "pix"));
+        return resultado!.PagamentoId;
+    }
+
+    private async Task<int> MovimentosDoCaixaAsync(Guid empresaId)
+    {
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresaId);
+        return await db.MovimentosCaixa.AsNoTracking().CountAsync(m => m.EmpresaId == empresaId);
+    }
+
+    [SkippableFact]
+    public async Task Baixa_de_40_pela_conta_e_60_pelo_pedido_quitam_sem_cobrar_nem_lancar_de_novo()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, pedido, contaId) = await SemearAsync(100m);
+        await BaixarPeloCasoDeUsoAsync(empresaId, contaId, 40m);
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            await PagarComSaldosAsync(db, empresaId, pedido, 60m);
+        }
+
+        var conta = await LerAsync(empresaId, contaId);
+        (conta.Status, conta.ValorTotal, conta.TotalRecebido, conta.Pendente).Should().Be((StatusContaFinanceira.Paga, 40m, 40m, 0m));
+        var parcela = conta.Parcelas.Should().ContainSingle().Subject;
+        (parcela.Status, parcela.ValorPago).Should().Be((StatusParcela.Paga, 40m));
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresaId);
+        var saldo = await SaldosReais(leitura).ConsultarAsync(pedido.EmpresaId, pedido.Id, pedido.TotalPago, CancellationToken.None);
+        (saldo.RecebidoPelaConta, saldo.AReceber(100m)).Should().Be((40m, 0m), "o pedido de 100 está quitado: 40 pela conta e 60 pelo pedido");
+        (await MovimentosDoCaixaAsync(empresaId)).Should().Be(2, "a baixa lança o dela; a quitação do pedido não lança o recebimento da conta de novo");
+    }
+
+    [SkippableFact]
+    public async Task Estorno_da_baixa_pela_conta_devolve_40_ao_pedido_e_a_conta_volta_a_cobrar_40()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, pedido, contaId) = await SemearAsync(100m);
+        var baixaId = await BaixarPeloCasoDeUsoAsync(empresaId, contaId, 40m);
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            await PagarComSaldosAsync(db, empresaId, pedido, 60m);
+        }
+        var parcelaId = (await LerAsync(empresaId, contaId)).Parcelas.Single().Id;
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            var pedidos = Substitute.For<IPedidoRepository>();
+            pedidos.GetByIdWithDetailsAsync(empresaId, pedido.Id).Returns(pedido);
+            var estorno = new EstornarPagamentoParcelaReceberUseCase(new ContaReceberRepository(db), new CaixaRepository(db),
+                new UowDoBanco(db), NullLogger<EstornarPagamentoParcelaReceberUseCase>.Instance, pedidos, SaldosReais(db));
+            (await estorno.ExecuteAsync(new EstornarPagamentoParcelaReceberCommand(empresaId, parcelaId, baixaId, "Baixa em dobro"))).Should().BeTrue();
+        }
+
+        var conta = await LerAsync(empresaId, contaId);
+        (conta.Status, conta.TotalRecebido, conta.Pendente).Should().Be((StatusContaFinanceira.Aberta, 0m, 40m));
+        await using var leitura = fixture.CreateDbContext();
+        leitura.SetMobileTenantContext(empresaId);
+        var saldo = await SaldosReais(leitura).ConsultarAsync(pedido.EmpresaId, pedido.Id, pedido.TotalPago, CancellationToken.None);
+        (saldo.RecebidoPelaConta, saldo.AReceber(100m)).Should().Be((0m, 40m), "sem a baixa, o pedido volta a dever os 40");
+    }
+
+    [SkippableFact]
+    public async Task Pedido_que_paga_30_com_baixa_de_40_na_conta_segue_cobrando_30_no_banco()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaId, pedido, contaId) = await SemearAsync(100m);
+        await BaixarPeloCasoDeUsoAsync(empresaId, contaId, 40m);
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            db.SetMobileTenantContext(empresaId);
+            await PagarComSaldosAsync(db, empresaId, pedido, 30m);
+        }
+
+        var conta = await LerAsync(empresaId, contaId);
+        conta.Status.Should().NotBe(StatusContaFinanceira.Paga);
+        (conta.TotalRecebido, conta.Pendente).Should().Be((40m, 30m));
+    }
+
+    [SkippableFact]
+    public async Task Conta_de_outra_empresa_com_o_mesmo_OrigemRefId_nao_conta_no_individual_nem_no_lote()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var (empresaA, pedido, contaA) = await SemearAsync(100m);
+        var (empresaB, _, contaB) = await SemearAsync(100m);
+        await BaixarNaContaAsync(empresaA, contaA, 40m);
+        await using (var db = fixture.CreateDbContext()) // a conta da empresa B aponta para o mesmo pedido, com outra baixa
+        {
+            db.SetMobileTenantContext(empresaB);
+            var alheia = await db.ContasReceber.SingleAsync(c => c.Id == contaB);
+            alheia.OrigemRefId = pedido.Id;
+            await db.SaveChangesAsync();
+        }
+        await BaixarNaContaAsync(empresaB, contaB, 25m);
+
+        await using var leituraA = fixture.CreateDbContext();
+        leituraA.SetMobileTenantContext(empresaA);
+        var repoA = new ContaReceberRepository(leituraA);
+        await using var leituraB = fixture.CreateDbContext(); // a RLS prende cada leitura na própria empresa
+        leituraB.SetMobileTenantContext(empresaB);
+        var repoB = new ContaReceberRepository(leituraB);
+        (await repoA.RecebidoDaContaDoPedidoAsync(empresaA, pedido.Id)).Should().Be(40m);
+        (await repoB.RecebidoDaContaDoPedidoAsync(empresaB, pedido.Id)).Should().Be(25m, "cada empresa lê só a própria conta");
+        (await repoA.RecebidoDasContasDosPedidosAsync(empresaA, [pedido.Id]))[pedido.Id].Should().Be(40m);
+        (await repoB.RecebidoDasContasDosPedidosAsync(empresaB, [pedido.Id]))[pedido.Id].Should().Be(25m);
+        (await repoA.RecebidoDaContaDoPedidoAsync(Guid.NewGuid(), pedido.Id)).Should().Be(0m);
     }
 }

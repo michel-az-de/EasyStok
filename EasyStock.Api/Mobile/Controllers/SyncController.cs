@@ -499,15 +499,12 @@ public class SyncController(
 
     private async Task<Dictionary<Guid, decimal>> AReceberDosPedidosAsync(List<Guid> pedidoIds)
     {
-        var resultado = new Dictionary<Guid, decimal>();
-        if (pedidoIds.Count == 0) return resultado;
+        if (pedidoIds.Count == 0) return [];
         var pedidos = await _db.Set<Pedido>().IgnoreQueryFilters().AsNoTracking()
             .Include(p => p.Pagamentos)
             .Where(p => pedidoIds.Contains(p.Id))
             .ToListAsync();
-        foreach (var p in pedidos)
-            resultado[p.Id] = await AReceberDoPedidoMobile.CalcularAsync(p, _saldos, CancellationToken.None);
-        return resultado;
+        return await AReceberDoPedidoMobile.CalcularEmLoteAsync(pedidos, _saldos, CancellationToken.None);
     }
 
     /// <summary>

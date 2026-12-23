@@ -12,6 +12,15 @@ public interface IContaReceberRepository
     Task<ContaReceber?> GetByIdWithDetailsAsync(Guid empresaId, Guid id, CancellationToken ct = default);
 
     Task<ContaReceber?> GetByOrigemAsync(Guid empresaId, OrigemContaFinanceira origem, Guid origemRefId, CancellationToken ct = default);
+    /// <summary>
+    /// #3802: quanto a conta gerada do pedido (Origem Pedido, OrigemRefId = pedido) ja recebeu por baixa propria: a soma
+    /// do <c>ValorPago</c> das parcelas nao canceladas, so pagamento confirmado (estorno ja sai). Leitura sem rastreio, so da empresa.
+    /// </summary>
+    Task<decimal> RecebidoDaContaDoPedidoAsync(Guid empresaId, Guid pedidoId, CancellationToken ct = default);
+
+    /// <summary>#3802: o mesmo recebido para uma pagina de pedidos, uma consulta so (pedido sem conta fica fora do dicionario).</summary>
+    Task<Dictionary<Guid, decimal>> RecebidoDasContasDosPedidosAsync(Guid empresaId, IReadOnlyCollection<Guid> pedidoIds, CancellationToken ct = default);
+
     Task<ContaReceber?> GetByDocumentoReferenciaAsync(Guid empresaId, string documentoReferencia, CancellationToken ct = default);
 
     Task<(IReadOnlyList<ContaReceber> Itens, int Total)> ListarAsync(

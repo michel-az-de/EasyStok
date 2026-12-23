@@ -105,7 +105,7 @@ public class RecusarPedidoStorefrontUseCaseTests
         var creditos = Substitute.For<ICreditoClienteComandaRepository>();
         var contaReceber = Substitute.For<IContaReceberRepository>();
         var pedidoDominioRepo = Substitute.For<IPedidoRepository>();
-        var saldos = new SaldoFinanceiroPedido(pedidoDominioRepo, Substitute.For<IEstornoOnlineRepository>(), creditos);
+        var saldos = new SaldoFinanceiroPedido(pedidoDominioRepo, Substitute.For<IEstornoOnlineRepository>(), creditos, Substitute.For<IContaReceberRepository>());
         var efeitos = new EfeitosCancelamentoPedido(contaReceber, vagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, saldos, creditos);
         var useCase = new RecusarPedidoStorefrontUseCase(
             pedidoRepo, cobrancaRepo, estorno, efeitos, aviso, publicador, uow,

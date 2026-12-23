@@ -108,7 +108,7 @@ public sealed class ConfirmarAlteracaoComandaUseCase(ILinkCardapioConversaReposi
             var novoTotal = pedido.TotalComPratos(selecao.Sum(i => i.Qtd * i.Preco));
             var saldoAnterior = await saldos.ConsultarAsync(pedido, t);
             if (saldoAnterior.Reservado > 0) throw new ComandaClienteConflitoException("Aguarde a devolução em andamento antes de alterar de novo.");
-            var devolucao = Math.Max(0, saldoAnterior.Alocado - novoTotal);
+            var devolucao = Math.Max(0, saldoAnterior.AlocadoPeloPedido - novoTotal);
             // E10: data ou janela nova escolhida pelo link. Não se aprova sozinha: a equipe confere, e a troca segue a regra
             // de vaga depois do commit (TrocarJanelaPedidoUseCase).
             var vagaAtual = (await vagas.GetByPedidoIdsAsync(pedido.EmpresaId, [pedido.Id], t)).GetValueOrDefault(pedido.Id).Vaga;

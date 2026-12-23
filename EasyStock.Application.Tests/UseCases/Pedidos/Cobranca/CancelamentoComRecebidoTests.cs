@@ -34,6 +34,24 @@ public class CancelamentoComRecebidoTests
         (await Consultar(f).ExecuteAsync(f.EmpresaId, f.Pedido.Id)).ADevolver.Should().Be(25m);
     }
 
+    /// <summary>#3802: baixa na conta a receber é dinheiro do pedido: cancelar exige o nível de quem cancela pedido com dinheiro.</summary>
+    [Theory]
+    [InlineData(NivelAcesso.Operador, true)]
+    [InlineData(NivelAcesso.Gerente, false)]
+    public async Task Pedido_so_com_baixa_na_conta_conta_como_pedido_com_pagamento_ao_cancelar(NivelAcesso nivel, bool recusa)
+    {
+        var f = new CobrancaPedidoFixture(StatusPedidoMapper.Aguardando);
+        f.PedidoRepo.ListarEstornosManuaisAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>()).Returns([]);
+        f.ContasDoSaldo.RecebidoDaContaDoPedidoAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>()).Returns(10m);
+
+        var cancelar = () => Cancelar(f).ExecuteAsync(new CancelarPedidoCommand(f.EmpresaId, f.Pedido.Id, NivelSolicitante: nivel));
+
+        if (recusa) await cancelar.Should().ThrowAsync<UnauthorizedAccessException>();
+        else await cancelar.Should().NotThrowAsync();
+        f.Eventos.Should().NotContain(e => e.Tipo == CancelarPedidoUseCase.EventoDevolucaoAFazer,
+            "a baixa da conta não é dinheiro que o pedido recebeu: não há o que devolver por ele");
+    }
+
     [Fact]
     public async Task Sem_saldos_a_devolucao_do_ifood_nao_e_descontada_duas_vezes_do_que_a_loja_devolve()
     {
@@ -144,7 +162,7 @@ public class CancelamentoComRecebidoTests
     }
 
     private static SaldoFinanceiroPedido Saldos(CobrancaPedidoFixture f) =>
-        new(f.PedidoRepo, Substitute.For<IEstornoOnlineRepository>(), f.Creditos);
+        new(f.PedidoRepo, Substitute.For<IEstornoOnlineRepository>(), f.Creditos, f.ContasDoSaldo);
 
     private static ConsultarEstornosManuaisUseCase Consultar(CobrancaPedidoFixture f) => new(f.PedidoRepo, f.CobrancaRepo, Saldos(f));
 

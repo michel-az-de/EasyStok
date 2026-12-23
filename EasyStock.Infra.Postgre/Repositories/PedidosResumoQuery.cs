@@ -1,5 +1,6 @@
 using EasyStock.Domain.Entities.Pagamentos;
 using EasyStock.Domain.Enums.Pagamentos;
+using EasyStock.Domain.Enums.Financeiro;
 using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Domain.Sales;
 using EasyStock.Infra.Postgre.Data;
@@ -40,7 +41,12 @@ public sealed class PedidosResumoQuery(EasyStockDbContext db) : IPedidosResumoQu
         // Falta receber pela regra do pedido (Pedido.AReceberPelosPagamentos), só no que conta como compra. Difere do
         // "a receber" do Fluxo de caixa, que tira o pedido com conta a receber aberta.
         var saldos = compras.Where(p => p.QuitadoHistoricoEm == null)
-            .Select(p => (decimal)p.Total - (p.Pagamentos.Sum(g => (decimal?)g.Valor) ?? 0m))
+            // #3802: desconta também o que entrou pela baixa da conta a receber do pedido (mesma empresa, parcela não cancelada).
+            .Select(p => (decimal)p.Total - (p.Pagamentos.Sum(g => (decimal?)g.Valor) ?? 0m)
+                - (db.ParcelasReceber.Where(x => x.EmpresaId == f.EmpresaId && x.Status != StatusParcela.Cancelada
+                    && db.ContasReceber.Any(c => c.Id == x.ContaReceberId && c.EmpresaId == f.EmpresaId
+                        && c.Origem == OrigemContaFinanceira.Pedido && c.OrigemRefId == p.Id))
+                    .Sum(x => (decimal?)x.ValorPago) ?? 0m))
             .Where(saldo => saldo > 0m);
         var aReceberValor = await saldos.SumAsync(s => (decimal?)s, ct) ?? 0m;
         var aReceberPedidos = await saldos.CountAsync(ct);

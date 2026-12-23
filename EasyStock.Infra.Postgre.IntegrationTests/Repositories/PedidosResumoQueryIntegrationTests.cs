@@ -104,6 +104,35 @@ public sealed class PedidosResumoQueryIntegrationTests(PostgreSqlDatabaseFixture
         linhas.Where(p => RegraDeCompra.EhCompra(p.Status)).Sum(p => p.Total.Valor).Should().Be(r.Vendido);
     }
 
+    // #3802: o "a receber" do cabeçalho bate com a linha da lista, que desconta a baixa da conta a receber do pedido.
+    [SkippableFact]
+    public async Task AReceberDoResumoDescontaABaixaDaContaDoPedidoSemSomarContaDeOutraEmpresa()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");
+        var empresa = Empresa.Criar("Resumo #3802", Documento());
+        var outra = Empresa.Criar("Resumo alheio #3802", Documento());
+        var quitadoPelaConta = NovoPedido(empresa.Id, null, StatusPedidoMapper.Entregue, 100m, Agora.AddDays(-1), pago: 60m);
+        var devendo = NovoPedido(empresa.Id, null, StatusPedidoMapper.Entregue, 100m, Agora.AddDays(-1));
+        await using (var gravar = fixture.CreateDbContext())
+        {
+            using var bypass = gravar.UseRowLevelSecurityBypass();
+            await gravar.Database.MigrateAsync();
+            gravar.Empresas.AddRange(empresa, outra);
+            gravar.Pedidos.AddRange(quitadoPelaConta, devendo);
+            ContaDoPedidoComBaixa.Semear(gravar, empresa.Id, quitadoPelaConta.Id, 40m);
+            ContaDoPedidoComBaixa.Semear(gravar, empresa.Id, devendo.Id, 25m);
+            ContaDoPedidoComBaixa.Semear(gravar, outra.Id, devendo.Id, 30m); // mesmo OrigemRefId, outra empresa
+            await gravar.SaveChangesAsync();
+        }
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa.Id);
+
+        var r = await new PedidosResumoQuery(db).ResumirAsync(new FiltroDosPedidos(empresa.Id), Agora);
+
+        r.AReceberValor.Should().Be(75m, "o quitado pela baixa da conta não deve nada; o outro deve 100 menos os 25 da conta dele, não os 30 da alheia");
+        r.AReceberPedidos.Should().Be(1);
+    }
+
     [SkippableFact]
     public async Task SinaisDizemCobrancaPagaESaldoDoPedido()
     {

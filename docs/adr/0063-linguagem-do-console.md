@@ -69,9 +69,14 @@ movimento. Urgência pulsa uma vez quando chega e depois fica parada; animação
 
 **Exceção (Felipe, 22/12/2026, #3972):** o cartão do cliente novo sem pedido que ninguém abriu ainda (não visto) pisca em âmbar
 até alguém abrir a conversa ou responder: ciclo de uma respiração (`--dur-respiro`, 1,28 s), só o fundo e o contorno mudam (o
-texto não pisca, e não se anima `transform` nem `filter`). Abrir a conversa a para (o cartão fica verde, parado), e com movimento
-reduzido o destaque fica parado. Outros pontos da tela já têm animação em laço (carregando, gravação); esta é a única na fila de
-conversas, e nenhuma outra deve entrar na fila sem uma exceção própria.
+texto não pisca, e não se anima `transform` nem `filter`). Abrir a conversa a para (o cartão fica verde, parado). Com movimento
+reduzido o cartão continua piscando no mesmo ciclo (#4034, 23/12/2026), porque o pisca só troca cor e, parado, o pedido não se
+cumpria em computador com as animações do sistema desligadas; a regra do cartão vence o zerar do `base.css` com `!important`,
+como a espera. Desvio do WCAG 2.2.2 assumido na #4034 para cumprir o pedido: o pisca começa sozinho, dura mais de 5 s e não
+tem controle de pausa (a preferência do sistema deixou de ser esse controle); só para, cartão a cartão, quando alguém abre a
+conversa ou responde. O WCAG 2.3.1 é cumprido: só troca cor, a menos de 1 piscada por segundo. Outros pontos da tela já têm
+animação em laço (carregando, gravação); esta é a única na fila de conversas, e nenhuma outra deve entrar na fila sem uma
+exceção própria.
 
 ### D5 · Copy
 
