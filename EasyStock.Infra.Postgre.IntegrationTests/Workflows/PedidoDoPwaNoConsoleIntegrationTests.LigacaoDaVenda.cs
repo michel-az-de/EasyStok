@@ -185,13 +185,13 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
     /// <summary>Faz o banco recusar a ligação (<c>pedidos.VendaId</c> preenchido) só nos pedidos da empresa da semente.</summary>
     private async Task<IAsyncDisposable> RecusarLigacaoDaVendaAsync(Semente s)
     {
-#pragma warning disable EF1002 // DDL de teste: o nome vem do Guid da semente, não de entrada externa.
+#pragma warning disable EF1002, EF1003 // DDL de teste: o nome vem do Guid da semente, não de entrada externa.
         var nome = $"zz_recusa_ligacao_4018_{s.EmpresaId:N}";
         await using (var db = fixture.CreateDbContext())
             await db.Database.ExecuteSqlRawAsync(
                 $"CREATE FUNCTION {nome}() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'ligacao recusada'; END $$ LANGUAGE plpgsql; " +
                 $"CREATE TRIGGER {nome} BEFORE UPDATE OF \"VendaId\" ON pedidos FOR EACH ROW WHEN (NEW.\"EmpresaId\" = '{s.EmpresaId}') EXECUTE FUNCTION {nome}();");
-#pragma warning restore EF1002
+#pragma warning restore EF1002, EF1003
         return new GatilhoRecusa(fixture, nome);
     }
 
@@ -200,9 +200,9 @@ public partial class PedidoDoPwaNoConsoleIntegrationTests
         public async ValueTask DisposeAsync()
         {
             await using var db = fixture.CreateDbContext();
-#pragma warning disable EF1002
+#pragma warning disable EF1002, EF1003
             await db.Database.ExecuteSqlRawAsync($"DROP TRIGGER IF EXISTS {nome} ON pedidos; DROP FUNCTION IF EXISTS {nome}();");
-#pragma warning restore EF1002
+#pragma warning restore EF1002, EF1003
         }
     }
 }
