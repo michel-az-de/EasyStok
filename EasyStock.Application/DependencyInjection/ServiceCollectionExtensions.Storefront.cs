@@ -65,6 +65,7 @@ public static partial class ServiceCollectionExtensions
         services.AddScoped<EasyStock.Application.UseCases.Pedidos.Cobranca.IEstornosOnlineService, EasyStock.Application.UseCases.Pedidos.Cobranca.EstornosOnlineService>();
         services.AddScoped<EasyStock.Application.UseCases.Pedidos.Cobranca.ProcessarCobrancaVencidaUseCase>();
         services.AddScoped<EasyStock.Application.UseCases.Pedidos.Cobranca.RetomarCobrancasAguardandoCredencialUseCase>(); // I3.2
+        services.AddScoped<EasyStock.Application.UseCases.Pedidos.Cobranca.CancelarPedidosNaoFinalizadosUseCase>(); // #3964, #4026: rotina das 4h
         services.AddScoped<EasyStock.Application.Services.Atendimento.AvisoCobrancaConversa>();
         services.AddScoped<EasyStock.Application.Services.Atendimento.CobrancaPixConversa>(); // #2962: cobrança Pix em 2 balões
 
