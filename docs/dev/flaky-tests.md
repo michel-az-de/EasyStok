@@ -10,6 +10,31 @@ Sem este inventário, próxima sessão tropeça no teste e perde 30 min investig
 
 ---
 
+## ✅ CORRIGIDO (#4025): a prova-3490-listas dava 30 s à primeira tela e a prova-3537-f8a media a rolagem depois de 150 ms fixos
+
+As duas caíam no job `qualidade` em PR e no master sem que a mudança tocasse a tela delas. O produto não mudou.
+
+| Execução | Onde | Prova | Erro |
+|---|---|---|---|
+| run 51206921419, 2ª tentativa | PR #3999, 22/12/2026 | `prova-3490-listas.mjs`, `abrir` (linha 103) | `locator.waitFor: Timeout 30000ms exceeded` esperando `#conteudo-principal` |
+| run 51263544454, 1ª tentativa | master `e11a1b8b2`, 23/12/2026 | `prova-3490-listas.mjs`, `abrir` | o mesmo |
+| run 51275148371, 1ª e 2ª tentativas | master `737e07de3`, 23/12/2026 | `prova-3490-listas.mjs`, `abrir` | o mesmo |
+| run 51265663088, 1ª tentativa | PR #4022 (`9fd2bc368`), 23/12/2026 | `prova-3537-f8a-navegador.mjs`, caso `390 P1-2 atalho até as linhas` | `título a 2097 px do topo da área` |
+
+- **Causa (3490):** a função `abrir` dava 90 s ao `goto` e só 30 s à espera de `#conteudo-principal`, e todas as quedas
+  são nessa espera. O `rodar-provas.mjs` sobe um Vite só e roda até 4 provas ao mesmo tempo (`PROVAS_PARALELO`); nessa
+  carga a prova inteira leva de 104,8 s a 140,1 s quando passa.
+- **Causa (3537 F8a):** depois do toque na faixa, a prova esperava 150 ms fixos e media o título. No executor lento a
+  medida saía antes da rolagem. O caso do "Como recebeu" tinha a mesma espera fixa antes de checar foco e tela.
+- **Correção:** a 3490 dá 120 s à página e 90 s à primeira tela, como a 3537 F8a já fazia. A 3537 F8a espera, com
+  limite de 10 s, pela condição que a asserção mede (título dentro da área; campo focado e na tela) e mantém a asserção.
+- **Prova:** cada uma passa 3 vezes seguidas fora do CI. A falha só aparece sob a carga do CI, então a confirmação
+  vem das rodadas seguintes do `qualidade`; as 10 rodadas sem reexecução são aceite da #4014.
+- **Lição:** a espera pela primeira tela de uma página nova usa o limite da primeira carga, não um limite menor; medida
+  de posição ou de foco espera pela condição, nunca por tempo fixo.
+
+---
+
 ## ✅ CORRIGIDO (#3625): `FotosCardapioPublicasControllerTests` dividia um `HttpContext` entre 8 threads
 
 Falhou 1 vez em 2671 no job "Unidade, arquitetura e Inventario" da PR #3622, que só mexia no log de requisição:
