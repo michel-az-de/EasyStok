@@ -359,6 +359,32 @@ public class IfoodApiClientTests
     }
 
     [Fact]
+    public async Task Timeout_do_POST_de_token_tambem_fica_na_memoria_da_falha()
+    {
+        var c = new Cenario(r => EhToken(r)
+            ? throw new TaskCanceledException("timeout", new TimeoutException())
+            : Json(HttpStatusCode.OK, "{}"));
+
+        await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1")).Should().ThrowAsync<OperationCanceledException>();
+        await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m2")).Should().ThrowAsync<OperationCanceledException>();
+
+        c.Handler.Pedidos.Count(EhToken).Should().Be(1, "a segunda chamada reaproveita a falha sem esperar outro timeout");
+    }
+
+    [Fact]
+    public async Task Cancelamento_de_quem_chama_nao_fica_na_memoria_da_falha()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.OK, "{}"));
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1", cts.Token)).Should().ThrowAsync<OperationCanceledException>();
+        await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
+
+        c.Handler.Pedidos.Count(EhToken).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Token_com_corpo_vazio_vira_SEM_TOKEN()
     {
         var c = new Cenario(r => EhToken(r) ? Json(HttpStatusCode.OK, "{}") : Json(HttpStatusCode.OK, "{}"));

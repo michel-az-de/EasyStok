@@ -45,7 +45,7 @@ public sealed class IfoodTokenArmazem(TimeProvider relogio)
                 _falha = null;
                 return token;
             }
-            catch (Exception ex) when (ex is IfoodApiException or HttpRequestException)
+            catch (Exception ex) when (ex is IfoodApiException or HttpRequestException or OperationCanceledException { InnerException: TimeoutException })
             {
                 _falha = new Falha(ex, relogio.GetUtcNow() + MemoriaDaFalha);
                 throw;
