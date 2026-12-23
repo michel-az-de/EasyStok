@@ -265,5 +265,5 @@ export function ModalHistorico({ conversa, historico, agora, aoFechar, embutido 
   if (embutido) return <section data-historico-cliente aria-label="Histórico do cliente">{conteudo}</section>
   return <Modal titulo={`Histórico · ${conversa.nome}`} aoFechar={salvandoNota ? undefined : fechar}
     largura="lg" confirmarDescarte={Boolean(textoNota)}
-    rodape={<Botao disabled={salvandoNota} onClick={(evento) => evento.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))}>Fechar</Botao>}>{conteudo}</Modal>
+    rodape={<Botao variante="texto" disabled={salvandoNota} onClick={(evento) => evento.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))}>Fechar</Botao>}>{conteudo}</Modal>
 }

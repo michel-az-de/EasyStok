@@ -180,7 +180,7 @@ confere('4  restrição de formato permanece acessível e problemas de envio con
   // #2706: canal só de texto volta a mostrar o curto "Só texto neste canal"; a frase inteira segue no leitor de tela.
   // #3392: o curto mora na barra do composer, o longo embaixo do campo; os dois com o motivo inteiro acessível.
   assert.match(composer, /\{restricao && \(podeAnexar \|\| podeAudio\) && <p id=\{idRestricao\} className=\{css\.restricao\}>\{restricao\}<\/p>\}/)
-  assert.match(composer, /<p id=\{idRestricao\} className=\{css\.restricaoNaBarra\} title=\{restricao\}><span aria-hidden="true">Só texto neste canal<\/span><span className="sr">\{restricao\}<\/span><\/p>/)
+  assert.match(composer, /<Tooltip texto=\{restricao\}><p id=\{idRestricao\} className=\{css.restricaoNaBarra\}><span aria-hidden="true">Só texto neste canal<\/span><span className="sr">\{restricao\}<\/span><\/p><\/Tooltip>/)
   // #2185: Anexar e Fotos são itens do MenuDeAcoes; o motivo vai escrito no item (aria-describedby no componente).
   assert.match(composer, /motivo: motivoDeFormato\(canal, 'foto'\)/)
   assert.match(composer, /motivo: !podeAnexar \? restricao : null/)
@@ -189,7 +189,8 @@ confere('4  restrição de formato permanece acessível e problemas de envio con
   // só, Respostas. A faixa diz por quê; o campo diz onde ela está, e só quando o modelo pode sair.
   assert.doesNotMatch(composer, /Escolher modelo|css\.escolherModelo/)
   assert.match(composer, /podeEnviarModelo \? 'Escolha uma mensagem padrão em Respostas' : motivoDoCampoFechado\(motivo\)/)
-  for (const erro of ['erroAnexo', 'variavelSobrando']) assert.match(composer, new RegExp(`\\{${erro} && <p className=\\{css\\.restricao\\} role="alert">\\{${erro}\\}`))
+  assert.match(composer, /\{erroAnexo && <p className=\{cssAnexos\.erro\} role="alert"><Icone nome="alerta" \/> \{erroAnexo\}<\/p>\}/)
+  assert.match(composer, /\{variavelSobrando && <p className=\{css\.restricao\} role="alert">\{variavelSobrando\}/)
   assert.match(composer, /\{erroAssumir && <p className=\{css\.erroAssumir\} role="alert">\{erroAssumir\}/)
   const css = fonte('features/atendimento/atendimento.module.css')
   const bloqueio = css.match(/\.bloqueio \{([^}]*)\}/)?.[1]

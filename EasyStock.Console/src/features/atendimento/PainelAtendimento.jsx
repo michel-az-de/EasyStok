@@ -31,9 +31,10 @@ import { Composer } from './Composer'
 import { ModalCompartilharComanda } from './CompartilharComanda'
 import { ModalPassarConversa } from './PassarConversa'
 import { rotuloDoAtendimento } from '../../dominio/rotulos'
-import { clienteNovoEsperando, horaDoPrimeiroContato, SELO_CLIENTE_NOVO } from '../../dominio/clienteNovo'
+import { caminhoParaMostrar, clienteNovoEsperando, horaDoPrimeiroContato, SELO_CLIENTE_NOVO } from '../../dominio/clienteNovo'
 import { Selo } from '../../componentes/Selo'
-import { FaixaVeioDe } from './FaixaVeioDe'
+import { Tooltip } from '../../componentes/Tooltip'
+import { CaminhoDaPessoa } from '../../componentes/CaminhoDaPessoa'
 import { Thread } from './Thread'
 import { devolverFocoAoCampoDepoisDeFechar } from './focoDoComposer'
 import css from './atendimento.module.css'
@@ -42,6 +43,8 @@ import css from './atendimento.module.css'
 // cabeçalho foi a 79 px em 1280 e 1440 (64 em 1920) e a comanda cobriu o "Total dos itens". Regra da banca: só liga se
 // couber em uma linha nas três larguras; senão a faixa (BarraModo) fica abaixo do cabeçalho, em uma linha só.
 const SELO_NO_CABECALHO = false
+
+const textoDoCaminho = (c) => [c.origem?.texto, ...c.passos.map((p) => p.texto)].filter(Boolean).join(' → ')
 
 // #3037: o anfitrião da confirmação de "conversa de outra" vale para todo o Painel, com ou sem conversa aberta.
 export function PainelAtendimento(props) {
@@ -254,7 +257,13 @@ function PainelDaConversa({
   const primeiroContato = horaDoPrimeiroContato(selecionada)
   // O chat do site já tem o número no nome ("Visitante #57"): o rótulo do atendimento só aparece quando não repete; o 1º contato fica sempre.
   const numeroJaNoNome = apresentacao.capsula?.texto === `#${selecionada.numeroComanda}`
-  const identificacao = [selecionada.numeroComanda && !numeroJaNoNome && rotuloDoAtendimento(selecionada.numeroComanda), primeiroContato && `1º contato ${primeiroContato}`].filter(Boolean).join(' · ')
+  // #4003: com caminho (origem ou mais de um canal) ele vira a segunda linha do cabeçalho e já traz a hora de cada canal.
+  const caminho = caminhoParaMostrar(selecionada, conversas)
+  const identificacao = [
+    selecionada.numeroComanda && !numeroJaNoNome && rotuloDoAtendimento(selecionada.numeroComanda),
+    !caminho && primeiroContato && `1º contato ${primeiroContato}`,
+  ].filter(Boolean).join(' · ')
+  const linhaCompleta = [identificacao, !caminho && canal.nome, esperaDoCabecalho, prazo, caminho && textoDoCaminho(caminho)].filter((x) => typeof x === 'string' && x).join(' · ')
   const clienteNovo = clienteNovoEsperando(selecionada, agora, pausado, aberta, janelas, horarioDaLoja)
   const barraModo = (
     <div hidden={editorNotaVisivel} style={editorNotaVisivel ? undefined : { display: 'contents' }}>
@@ -294,20 +303,33 @@ function PainelDaConversa({
             <span className={css.nomeCliente}>
               <NomeDoContato completo={apresentacao.completo} curto={apresentacao.curto} capsula={apresentacao.capsula} titulo={apresentacao.titulo} />
             </span>
-            {/* Comanda, canal e, com a janela aberta, o prazo (e a espera atrasada, se a barra não a diz), em uma linha. #1761 (L4): a quantidade de
-                pedidos saiu (está em Histórico). #3234 (C2): fechada, quem diz é a faixa junto do campo. */}
-            <small title={[identificacao, canal.nome, prazo, esperaDoCabecalho].filter((x) => typeof x === 'string' && x).join(' · ')}>
-              {identificacao && <>{identificacao} · </>}
-              <Icone nome={canal.icone} className={css['canal_' + canal.icone]} /> {canal.nome}
-              {/* #3384 (revisão): o atraso fica à vista em qualquer largura; só a janela folgada some abaixo de 1280. */}
-              {prazo && <span className={prazoFolgado(janela) ? css.prazoFolgado : undefined}>{' · '}<span title={canal.explicacao[0]}>{prazo}</span></span>}
-              {/* Espera atrasada: a barra a diz quando é o motivo dela; com outro motivo na barra, é aqui, uma vez só. */}
-              {esperaDoCabecalho && <span>{' · '}{esperaDoCabecalho}</span>}
-              {/* O foco vai a este título ao trocar de conversa: o leitor de tela ouve a janela que só a faixa mostra. */}
-              {!prazo && janela && !janela.textoLivre && <span className="sr"> · {janela.rotulo}</span>}
-            </small>
+            {clienteNovo && <Selo tom={SELO_CLIENTE_NOVO.tom} icone={SELO_CLIENTE_NOVO.icone} tamanho="inline">{SELO_CLIENTE_NOVO.texto}</Selo>}
+            {/* Comanda, canal (ou o caminho) e, com a janela aberta, o prazo (e a espera atrasada, se a barra não a diz), em uma linha.
+                #1761 (L4): a quantidade de pedidos saiu (está em Histórico). #3234 (C2): fechada, quem diz é a faixa junto do campo. */}
+            <Tooltip texto={linhaCompleta} soSeCortado>
+              <small data-linha-apoio>
+                {/* #4003: cada trecho traz o seu " · " na frente: o que some em tela estreita leva o separador junto. */}
+                <span className={css.apoioPrincipal}>
+                  {identificacao}
+                  {!caminho && <>{identificacao && ' · '}<Icone nome={canal.icone} className={css['canal_' + canal.icone]} /> {canal.nome}</>}
+                  {/* Espera atrasada: a barra a diz quando é o motivo dela; com outro motivo na barra, é aqui, uma vez só.
+                      Vem antes do prazo: quando a linha não cabe, o corte pega a janela folgada, não o atraso. */}
+                  {esperaDoCabecalho && <span>{(identificacao || !caminho) && ' · '}{esperaDoCabecalho}</span>}
+                  {/* #3384 (revisão): só a janela folgada some abaixo de 1280. */}
+                  {prazo && <span className={prazoFolgado(janela) ? css.prazoFolgado : undefined}>{(identificacao || !caminho || esperaDoCabecalho) && ' · '}<Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
+                </span>
+                {/* #4003: o caminho vai no fim, a parte que mais aceita reticências; o canal atual fica em negrito. No celular desce para a linha de baixo. */}
+                {caminho && (
+                  <span className={css.caminhoNaLinha} data-veio-de>
+                    {(identificacao || prazo || esperaDoCabecalho) && <span className={css.separadorDoCaminho}> · </span>}
+                    <CaminhoDaPessoa {...caminho} emLinha canalAtual={selecionada.canal} conversaAtual={selecionada.id} />
+                  </span>
+                )}
+                {/* O foco vai a este título ao trocar de conversa: o leitor de tela ouve a janela que só a faixa mostra. */}
+                {!prazo && janela && !janela.textoLivre && <span className="sr"> · {janela.rotulo}</span>}
+              </small>
+            </Tooltip>
           </h2>
-          {clienteNovo && <Selo tom={SELO_CLIENTE_NOVO.tom} icone={SELO_CLIENTE_NOVO.icone} tamanho="inline">{SELO_CLIENTE_NOVO.texto}</Selo>}
         </span>
         <div className={css.direita}>
           {/* #2437: "Bloqueado" fica só na barra de modo, com o motivo; aqui repetia a palavra (#2185). */}
@@ -325,9 +347,6 @@ function PainelDaConversa({
             : cardapioNoCabecalho && <span className={css.reservaDoMenu} aria-hidden="true" />}
         </div>
       </header>
-
-      {/* #3972: de onde a pessoa veio e por onde chegou (chat do site, WhatsApp), em ordem de hora. */}
-      <FaixaVeioDe conversa={selecionada} conversas={conversas} />
 
       {/* #2134: quem responde a conversa e o Assumir ficam fixos entre o cabeçalho e a conversa.
           Dentro da área que rola, o aviso saía da tela (y=-228 px em 1280x720) e o campo seguia

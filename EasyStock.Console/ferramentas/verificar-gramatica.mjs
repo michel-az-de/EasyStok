@@ -57,9 +57,9 @@ import { fileURLToPath } from 'node:url'
 
 const TETOS = {
   chaveForaDoDicionario: 0,
-  botaoCru: 11,
+  botaoCru: 7,
   termoProibido: 18,
-  movimentoLiteral: 38,
+  movimentoLiteral: 15,
   menuForaDoComponente: 0,
   atorForaDoVocabulario: 0,
   iconeForaDaEscala: 0,
@@ -71,6 +71,7 @@ const TETOS = {
   camadaComBordaOuSombraPequena: 0,
   larguraDeModalLiteral: 0,
   iconeDoAtorForaDoPlano: 0,
+  titleNativo: 0,
 }
 
 const CONSOLE = fileURLToPath(new URL('..', import.meta.url))
@@ -524,6 +525,26 @@ function contarIconeDoAtorForaDoPlano(fontes) {
   return faltas
 }
 
+// --- p. title= nativo (#4003) ----------------------------------------------------------------
+// A dica e o `Tooltip` (ou o `rotulo` do `BotaoIcone`); o `title` nativo nao aparece no toque nem no teclado.
+// `<iframe title>` e nome acessivel e fica.
+const PASTAS_SEM_TITLE_NATIVO = ['features/atendimento', 'features/ficha-cliente']
+const ARQUIVOS_SEM_TITLE_NATIVO = ['componentes/MenuDaConta.jsx', 'componentes/MenuDeAcoes.jsx', 'componentes/NomeDoContato.jsx', 'componentes/Pilula.jsx']
+
+function contarTitleNativo(fontes) {
+  const faltas = []
+  for (const arquivo of fontes) {
+    const rel = relativo(arquivo)
+    if (!arquivo.endsWith('.jsx') || !(ARQUIVOS_SEM_TITLE_NATIVO.includes(rel) || PASTAS_SEM_TITLE_NATIVO.some((pasta) => rel.startsWith(pasta + '/')))) continue
+    const codigo = semComentarios(readFileSync(arquivo, 'utf8'))
+    for (const m of codigo.matchAll(/\stitle=/g)) {
+      if (/<iframe\b[^<>]*$/.test(codigo.slice(Math.max(0, m.index - 200), m.index))) continue
+      faltas.push(`${rel}:${linhaDe(codigo, m.index)}`)
+    }
+  }
+  return faltas
+}
+
 // --- tetos ----------------------------------------------------------------------------
 
 const fontes = arquivos(RAIZ, /\.(jsx?|mjs)$/)
@@ -545,6 +566,7 @@ const GUARDAS = [
   ['camadaComBordaOuSombraPequena', 'camada flutuante com borda de 1px ou sombra pequena', contarCamadasComBordaOuSombraPequena(estilos)],
   ['larguraDeModalLiteral', 'Modal com largura fora de sm, md e lg', contarLarguraDeModalLiteral(fontes)],
   ['iconeDoAtorForaDoPlano', 'icone do ator fora do plano (secao 3.2)', contarIconeDoAtorForaDoPlano(fontes)],
+  ['titleNativo', 'title= nativo em vez de Tooltip (atendimento, ficha e componentes de menu)', contarTitleNativo(fontes)],
 ]
 
 let reprovou = false

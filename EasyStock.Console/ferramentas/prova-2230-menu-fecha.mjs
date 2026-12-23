@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-// Prova da issue #2230: os menus do Atendimento (⋮ da conversa e "Mais ferramentas" do campo) fecham
+// Prova da issue #2230: os menus do Atendimento (⋮ da conversa e "Anexar ou programar" do campo) fecham
 // com toque fora e com Escape, mesmo com o foco fora deles, e o item fecha o menu antes de agir.
 //
 // #2185 (menu único): os dois <details> com useMenuDetalhes viraram MenuDeAcoes, e o fechamento é do

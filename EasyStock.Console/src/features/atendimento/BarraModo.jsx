@@ -4,6 +4,7 @@ import { Botao } from '../../componentes/Botao'
 import { Icone } from '../../componentes/Icone'
 import { Modal } from '../../componentes/Modal'
 import { Pilula } from '../../componentes/Pilula'
+import { Tooltip } from '../../componentes/Tooltip'
 import { apresentacaoDoModo, partesDoAvisoDeRestricao } from '../../dominio/resumoDoModo'
 import { useAssumirSemRepetir } from './useAssumirSemRepetir'
 import css from './atendimento.module.css'
@@ -25,7 +26,6 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
   const proprio = useAssumirSemRepetir()
   const { assumindo, assumir: assumirUmaVez } = assumirSemRepetir ?? proprio
   const { resumo, faixa, linha, mostrarLinha } = apresentacaoDoModo(conversa, pausado, bloqueada, { podeReabrir, agora, motivo })
-
   // #3374 (C10): `A` assume pelo mesmo botão (o clique cobre o "Assumir?" de conversa de colega). Só com o foco fora de campo,
   // menu e janela, sem modificador: no campo de mensagem o A continua sendo letra. A dica vai no botão.
   const botaoAssumir = useRef(null)
@@ -53,25 +53,27 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
       <div className={css.modoLinha}>
         {/* #2420: título em negrito e motivo embaixo; o " · " fica para o leitor de tela ler a frase inteira. */}
         {faixa ? (
-          <p className={css.faixaTransferencia} title={faixa.longo}>
-            <Icone nome="hand" className={css.faixaIcone} />
-            <span className={css.faixaTexto}>
-              <strong>{faixa.titulo}</strong><span className="sr"> · </span><span className={css.faixaMotivo}>{faixa.motivo}</span>
-            </span>
-          </p>
+          // #4003: igual ao motivo à vista, a dica só abre com o texto cortado; diferente dele (traz a frase da passagem e a hora, quando há), abre sempre.
+          <Tooltip texto={faixa.longo} soSeCortado={faixa.longo === faixa.motivo}>
+            <p className={css.faixaTransferencia}>
+              <Icone nome="hand" className={css.faixaIcone} />
+              <span className={css.faixaTexto}>
+                <strong>{faixa.titulo}</strong><span className="sr"> · </span><span className={css.faixaMotivo}>{faixa.motivo}</span>
+              </span>
+            </p>
+          </Tooltip>
         ) : (
-          <span className={css.modoEstado} title={resumo.detalhe}><Pilula tom={resumo.tom} fina ponto>{resumo.rotulo}</Pilula></span>
+          <Tooltip texto={resumo.detalhe}><span className={css.modoEstado}><Pilula tom={resumo.tom} fina ponto>{resumo.rotulo}</Pilula></span></Tooltip>
         )}
         {/* #3384 (r4 P1-3): a restrição alimentar é o que não pode escapar; a frase ganha o tom de aviso, não só a pílula. */}
         {!faixa && (
-          <p
-            className={!mostrarLinha ? 'sr' : resumo.motivo === 'restricao' ? `${css.modoTexto} ${css.modoTextoAviso}${resumo.tom === 'perigo' ? ` ${css.modoTextoRisco}` : ''}` : css.modoTexto}
-            title={(linha === resumo.linha && resumo.detalhe) || linha}
-          >
-            {mostrarLinha && resumo.motivo === 'restricao'
-              ? <><span className={css.modoEssencial}><Icone nome="alerta" className={css.modoTextoIcone} />{partesDoAvisoDeRestricao(linha).essencial}</span>{partesDoAvisoDeRestricao(linha).resto && <span className={css.modoResto}>{partesDoAvisoDeRestricao(linha).resto}</span>}</>
-              : linha}
-          </p>
+          <Tooltip texto={(linha === resumo.linha && resumo.detalhe) || linha}>
+            <p className={!mostrarLinha ? 'sr' : resumo.motivo === 'restricao' ? `${css.modoTexto} ${css.modoTextoAviso}${resumo.tom === 'perigo' ? ` ${css.modoTextoRisco}` : ''}` : css.modoTexto}>
+              {mostrarLinha && resumo.motivo === 'restricao'
+                ? <><span className={css.modoEssencial}><Icone nome="alerta" className={css.modoTextoIcone} />{partesDoAvisoDeRestricao(linha).essencial}</span>{partesDoAvisoDeRestricao(linha).resto && <span className={css.modoResto}>{partesDoAvisoDeRestricao(linha).resto}</span>}</>
+                : linha}
+            </p>
+          </Tooltip>
         )}
         {acoes.assumir && (
           <Botao

@@ -84,10 +84,9 @@
 /* Onde está: ícone do passo atual, rótulo e "Próximo: X" (secao 5, item 2). */
 .ondeEsta { display: flex; align-items: flex-start; gap: var(--e-3); }
 .ondeEsta > svg { flex-shrink: 0; width: 20px; height: 20px; margin-top: var(--e-1); }
-.ondeEsta > div { display: flex; flex-direction: column; gap: 0; }
+.ondeEsta > div { display: flex; flex-direction: column; flex: 1; gap: 0; min-width: 0; overflow-wrap: anywhere; }
 .rotuloEstado { display: block; font-size: var(--t-atd); font-weight: 700; }
-.cobrancaPendente { animation: chamarCobranca var(--dur-longa) var(--ease-padrao) 3; }
-@keyframes chamarCobranca { 50% { opacity: .55; } }
+.cobrancaPendente { animation: global(respirar) var(--dur-respiro) var(--ease-padrao) 1; }
 @media (prefers-reduced-motion: reduce) { .cobrancaPendente { animation: none; } }
 .depoisTexto { display: block; font-size: var(--t-apoio); color: var(--tinta-3); }
 .resumoAndamento {
@@ -99,11 +98,7 @@
 .resumoAndamento:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
 .abrirEtapas { display: inline-flex; align-items: center; gap: var(--e-1); color: var(--marca); white-space: nowrap; }
 .retornoEtapa { display: flex; align-items: center; gap: var(--e-2); font-size: var(--t-apoio); color: var(--tinta-2); }
-.barraPasso[data-etapa-confirmada] { animation: confirmarEtapa 650ms var(--ease-saida) 1; }
-@keyframes confirmarEtapa {
-  from { background: var(--sucesso-pastel); }
-  to { background: var(--papel); }
-}
+.barraPasso[data-etapa-confirmada] { --realce: var(--sucesso-pastel); animation: global(realcar) var(--dur-realce) var(--ease-saida) 1; }
 @media (prefers-reduced-motion: reduce) {
   .barraPasso[data-etapa-confirmada] { animation: none; }
   .trilha::after, .circuloPasso { transition: none; }
@@ -152,7 +147,7 @@
 .pdfDaFicha { display: inline-flex; position: relative; }
 .erroPdf { position: absolute; top: 100%; right: 0; z-index: 20; width: min(280px, 80vw); padding: var(--e-3); background: var(--erro-pastel); color: var(--erro); font-size: var(--t-micro); }
 .notasDaFicha { margin-inline: var(--e-3); padding-block: var(--e-1); border-bottom: var(--b-1) solid var(--linha); }
-.linkCompartilhado { margin: 0 var(--e-4); border-bottom: var(--b-1) solid var(--linha); }
+.linkCompartilhado { margin: 0 var(--e-3); border-bottom: var(--b-1) solid var(--linha); }
 .linkCompartilhado > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--e-2); min-height: var(--toque); cursor: pointer; font-size: var(--t-apoio); color: var(--tinta-2); list-style: none; }
 .linkCompartilhado > summary::-webkit-details-marker { display: none; }
 .linkCompartilhado[open] > summary svg { transform: rotate(180deg); }
@@ -227,10 +222,12 @@
   background: var(--elevado); border-top: 0;
 }
 .barraDesfazer {
-  grid-auto-flow: column; align-items: center; justify-content: start;
+  grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; justify-content: start;
   background: var(--sucesso-pastel); color: var(--sucesso);
 }
-.barraTexto { font-size: var(--t-apoio); font-weight: 600; }
+/* O fundo natural da barra de desfazer já é o pastel de sucesso: o realce parte do papel para ser visto. */
+.barraDesfazer[data-etapa-confirmada] { --realce: var(--papel); }
+.barraTexto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-apoio); font-weight: 600; }
 
 .identidade { display: flex; gap: var(--e-3); align-items: center; margin-bottom: var(--e-3); }
 .situacao { display: block; font-size: var(--t-apoio); color: var(--tinta-3); }
@@ -264,14 +261,14 @@
   margin-bottom: var(--e-3);
 }
 .valorForte {
-  margin-left: auto; font-family: var(--f-dado); font-size: var(--t-atd); font-weight: 700;
+  margin-left: auto; font-variant-numeric: tabular-nums; font-family: var(--f-dado); font-size: var(--t-atd); font-weight: 700;
 }
 .valorCobranca {
   display: flex; justify-content: space-between; align-items: baseline;
   margin: 0 0 var(--e-3); padding-top: var(--e-2);
   border-top: 0; font-size: var(--t-apoio);
 }
-.valorCobranca b { font-family: var(--f-dado); font-size: var(--t-valor); font-weight: 700; }
+.valorCobranca b { font-variant-numeric: tabular-nums; font-family: var(--f-dado); font-size: var(--t-valor); font-weight: 700; }
 .rotuloTotal { font-size: var(--t-apoio); color: var(--tinta-2); }
 
 .carregando {
@@ -328,7 +325,7 @@
   display: flex; align-items: center; gap: var(--e-2);
   margin: 0 0 var(--e-3); font-size: var(--t-atd);
 }
-.linhaNaEntrega b { margin-left: auto; font-family: var(--f-dado); font-size: var(--t-valor); font-weight: 700; }
+.linhaNaEntrega b { margin-left: auto; font-variant-numeric: tabular-nums; font-family: var(--f-dado); font-size: var(--t-valor); font-weight: 700; }
 
 .trocarMeio { margin-top: var(--e-2); }
 
@@ -428,7 +425,7 @@
    são dado de catálogo, não estado que pede ação. */
 .tag { font-size: var(--t-apoio); color: var(--marca); font-weight: 600; }
 .alcanceBloqueio { font-size: var(--t-apoio); color: var(--tinta-2); }
-.tentativa { margin-left: auto; font-family: var(--f-dado); font-size: var(--t-apoio); color: var(--tinta-3); }
+.tentativa { font-family: var(--f-dado); font-size: var(--t-apoio); color: var(--tinta-3); }
 
 
 /* Sem `@media print` aqui (rodada 11, registro 93): o antigo escondia
@@ -459,7 +456,7 @@
 .avisoErro { display: block; font-size: var(--t-apoio); color: var(--erro); }
 
 /* #1839: cartão do cliente no Resumo, sempre à vista. */
-.cartaoCliente { display: grid; gap: var(--e-2); margin: 0 var(--e-4); padding: 0; border: 0; border-radius: 0; background: transparent; }
+.cartaoCliente { display: grid; gap: var(--e-2); margin: 0 var(--e-3); padding: 0; border: 0; border-radius: 0; background: transparent; }
 .identidadeCliente { display: flex; align-items: center; gap: var(--e-3); min-width: 0; }
 .identidadeCliente span[aria-hidden="true"] { font-size: var(--t-atd); } /* #3374 (C7, G1): idem ao cabeçalho */
 .dadosIdentidadeCliente { display: grid; gap: var(--e-1); min-width: 0; }
@@ -469,7 +466,7 @@
 /* #2232 (F2): endereço com ícone de local. #3265 (R1): copiar e abrir no mapa foram para a fileira de ações. */
 .enderecoCliente { display: flex; align-items: center; gap: var(--e-1) var(--e-2); margin: 0; color: var(--tinta-2); }
 .enderecoCliente > svg { flex: none; }
-.enderecoCliente .enderecoClienteInline { flex: 1 1 12ch; min-width: 0; font-size: var(--t-apoio); }
+.enderecoCliente .enderecoClienteInline { flex: 1 1 12ch; min-width: 0; font-size: var(--t-apoio); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* #3265 (R1): as ações do cartão numa fileira de colunas iguais, ícone sobre rótulo curto (#3678: ao lado não cabem as 4 ações em 316 px), em contorno uniforme de 1px.
    Duas classes, para vencer o padding e a borda do Botao sem depender da ordem dos módulos no CSS final. */
 .acoesDoCliente { display: grid; gap: var(--e-1); }
@@ -486,8 +483,10 @@
 .retornoCopia:empty { display: none; }
 /* #3209: "Quem é": telefone, pedidos e fotos do cartão, em contorno uniforme e sem barra de cor. */
 .quemE { display: grid; gap: var(--e-2); }
-.linhaQuemE { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); margin: 0; font-size: var(--t-atd); min-width: 0; }
+.linhaQuemE { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--e-1) var(--e-2); margin: 0; font-size: var(--t-atd); min-width: 0; }
 .linhaQuemE > svg { flex: none; color: var(--tinta-3); }
+.textoQuemE { flex: 1; min-width: 0; }
+.textoQuemE strong { white-space: nowrap; }
 .midiasQuemE { display: grid; gap: var(--e-1); }
 .listaMiniaturas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1); }
 .miniatura { width: 44px; height: 44px; min-width: 44px; padding: 0; overflow: hidden; border: 1px solid var(--linha); border-radius: var(--r-1); display: grid; place-items: center; background: var(--fundo-2, transparent); }
@@ -538,7 +537,7 @@
 .linkMotivo:hover { color: var(--tinta); }
 
 
-/* #3972: bloco "De onde veio", com o mesmo desenho da faixa do cabeçalho: origem e caminho em uma linha que quebra. */
+/* #3972: bloco "De onde veio", com o mesmo caminho da segunda linha do cabeçalho: origem e caminho em uma linha que quebra. */
 .deOndeVeio { display: grid; gap: var(--e-1); padding: 0 var(--e-3); }
 .deOndeVeio h3 { margin: 0; font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--ls-titulo); color: var(--tinta-2); text-transform: uppercase; }
 .deOndeVeio p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); margin: 0; font-size: var(--t-atd); }

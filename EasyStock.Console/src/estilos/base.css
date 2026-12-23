@@ -150,6 +150,16 @@ p { text-wrap: pretty; }
 @keyframes respirar { 50% { opacity: .45; } }
 @keyframes realcar { from { background-color: var(--realce, var(--marca-claro)); } }
 
+/* #4003: direcoes que faltavam. Entrada sai da origem; saida volta para ela, mais curta. */
+@keyframes surgirDeCima { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+/* Sem escala, ao contrário do `surgir`: coluna, faixa, balão e modal não mudam de largura no meio da entrada. */
+@keyframes surgirDeBaixo { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes surgirDaDireita { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+@keyframes abrirDoGatilho { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes deslizarDeBaixo { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes deslizarDaDireita { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes sumirParaBaixo { to { opacity: 0; transform: translateY(4px); } }
+
 /* Movimento reduzido: tudo cai para um quadro. A espera é a exceção, porque sem sinal ela fica muda:
    quem mostra indicador de espera troca o giro por `respirar` na sua própria regra, com `!important`. */
 @media (prefers-reduced-motion: reduce) {

@@ -221,7 +221,7 @@ export function RelogioPix({
               <Botao variante="perigo" onClick={() => { aoCancelarPedido(); setConfirmando(null) }}>
                 Cancelar pedido
               </Botao>
-              <Botao variante="texto" onClick={() => setConfirmando(null)}>Manter</Botao>
+              <Botao variante="texto" onClick={() => setConfirmando(null)}>Manter pedido</Botao>
             </div>
           </div>
         )}

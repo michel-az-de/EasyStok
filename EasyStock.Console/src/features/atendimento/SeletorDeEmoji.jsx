@@ -1,13 +1,14 @@
 import { useId, useRef, useState } from 'react'
 import { Botao } from '../../componentes/Botao'
 import { Popover } from '../../componentes/Popover'
+import { Tooltip } from '../../componentes/Tooltip'
 import { CATEGORIAS_DE_EMOJI, buscarEmTodasAsCategorias } from '../../dominio/emojis'
 import css from './SeletorDeEmoji.module.css'
 
 // #2833 + #3210: emoji por categoria, com busca por nome em todas (`:massa`, como no WhatsApp Web). Escolher insere
 // no cursor do campo e mantém o seletor aberto, para mandar dois ou três seguidos; Esc ou clicar fora fecha.
 // Com termo digitado a grade mostra o resultado e as abas ficam sem seleção; escolher uma aba limpa a busca.
-export function SeletorDeEmoji({ aoEscolher, aoFechar }) {
+export function SeletorDeEmoji({ aoEscolher, aoFechar, saindo = false }) {
   const [termo, setTermo] = useState('')
   const [indice, setIndice] = useState(0)
   const idBusca = useId()
@@ -30,7 +31,7 @@ export function SeletorDeEmoji({ aoEscolher, aoFechar }) {
   }
 
   return (
-    <Popover rotulo="Emoji" papel="dialog" posicao="acima" alinhamento="esquerda" largura={320} portal aoFechar={aoFechar}>
+    <Popover rotulo="Emoji" papel="dialog" posicao="acima" alinhamento="esquerda" largura={320} portal aoFechar={aoFechar} saindo={saindo}>
       <div className={css.seletor}>
         <label className="sr" htmlFor={idBusca}>Buscar emoji</label>
         <input
@@ -46,12 +47,14 @@ export function SeletorDeEmoji({ aoEscolher, aoFechar }) {
           {CATEGORIAS_DE_EMOJI.map((c, i) => {
             const ativa = !buscando && i === indice
             return (
-              <Botao
-                key={c.id} variante="texto" role="tab" className={css.aba} title={c.nome} aria-label={c.nome}
-                aria-selected={ativa} tabIndex={i === indice ? 0 : -1} onClick={() => irParaAba(i, false)}
-              >
-                <span aria-hidden="true">{c.simbolo}</span>
-              </Botao>
+              <Tooltip key={c.id} texto={c.nome}>
+                <Botao
+                  variante="texto" role="tab" className={css.aba} aria-label={c.nome}
+                  aria-selected={ativa} tabIndex={i === indice ? 0 : -1} onClick={() => irParaAba(i, false)}
+                >
+                  <span aria-hidden="true">{c.simbolo}</span>
+                </Botao>
+              </Tooltip>
             )
           })}
         </div>
@@ -60,7 +63,7 @@ export function SeletorDeEmoji({ aoEscolher, aoFechar }) {
           {achados.length ? (
             <div className={css.grade} role={buscando ? undefined : 'tabpanel'} aria-label={buscando ? undefined : categoria.nome}>
               {achados.map(({ emoji, nome }) => (
-                <Botao key={emoji} variante="texto" className={css.emoji} title={nome} aria-label={nome} onClick={() => aoEscolher(emoji)}>
+                <Botao key={emoji} variante="texto" className={css.emoji} aria-label={nome} onClick={() => aoEscolher(emoji)}>
                   <span aria-hidden="true">{emoji}</span>
                 </Botao>
               ))}

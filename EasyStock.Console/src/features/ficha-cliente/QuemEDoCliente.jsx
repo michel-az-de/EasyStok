@@ -14,7 +14,7 @@ function Telefone({ telefone }) {
   return (
     <p className={css.linhaQuemE}>
       <Icone nome="phone" tamanho={16} />
-      <strong data-quem-e-telefone>{telefone}</strong>
+      <span className={css.textoQuemE}><strong data-quem-e-telefone>{telefone}</strong></span>
     </p>
   )
 }
@@ -52,7 +52,7 @@ export function QuemEDoCliente({ conversa }) {
   return (
     <section className={css.quemE} aria-label="Quem é" data-quem-e>
       {telefone && <Telefone telefone={telefone} />}
-      {linhaPedidos && <p className={css.linhaQuemE} data-quem-e-pedidos><Icone nome="shopping-cart" tamanho={16} />{linhaPedidos}</p>}
+      {linhaPedidos && <p className={css.linhaQuemE} data-quem-e-pedidos><Icone nome="shopping-cart" tamanho={16} /><span className={css.textoQuemE}>{linhaPedidos}</span></p>}
       {midias.itens.length > 0 && (
         <div className={css.midiasQuemE} data-quem-e-midias>
           <ul className={css.listaMiniaturas} aria-label="Fotos da conversa">

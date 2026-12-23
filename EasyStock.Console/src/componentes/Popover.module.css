@@ -10,18 +10,8 @@
   border: 0; border-radius: var(--r-2);
   box-shadow: var(--sombra-alta); padding: var(--e-2); z-index: 20;
   transform-origin: bottom center;
-  animation: abrir var(--dur-curta) var(--ease-saida) both;
+  animation: global(abrirDoGatilho) var(--dur-media) var(--ease-saida) both;
 }
-@keyframes abrir {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-/* #2762 (A13): quem abre para baixo vem de cima; quem abre para cima (o padrão) vem de baixo. */
-@keyframes abrirAbaixo {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes subirFolha { from { transform: translateY(100%); } to { transform: none; } }
 .grupo { margin-bottom: var(--e-1); }
 .titulo {
   margin: var(--e-3) var(--e-2) var(--e-1); font-size: var(--t-apoio);
@@ -49,8 +39,8 @@
 .faixa .item strong { font-size: var(--t-valor); font-weight: 400; }
 .faixa .marca { display: none; }
 .informativo { cursor: default; }
-.item strong { display: block; font-size: var(--t-apoio); font-weight: 600; }
-.item span { display: block; font-size: var(--t-micro); color: var(--tinta-2); margin-top: var(--e-0); }
+.item strong { display: block; min-width: 0; overflow-wrap: anywhere; font-size: var(--t-apoio); font-weight: 600; }
+.item span { display: block; min-width: 0; overflow-wrap: anywhere; font-size: var(--t-micro); color: var(--tinta-2); margin-top: var(--e-0); }
 /* Popover que abre para baixo, para gatilho que mora no topo da tela. Largura
    própria porque o gatilho é um botão estreito, não a barra inteira.
    `max-height` mais folgada que a do `.popover` base (340px/50dvh): este é o
@@ -62,7 +52,6 @@
   width: min(360px, calc(100vw - var(--e-6)));
   max-height: min(70dvh, 560px);
   transform-origin: top right;
-  animation-name: abrirAbaixo;
 }
 /* #2258 (T1): gatilho na coluna da esquerda; a camada cresce para a direita. */
 .alinharEsquerda { left: 0; right: auto; transform-origin: top left; }
@@ -71,6 +60,7 @@
 @media (max-width: 759px) {
   .abaixo {
     position: fixed; top: auto; left: var(--e-4); right: var(--e-4); width: auto;
+    transform-origin: bottom center;
     bottom: calc(var(--e-4) + env(safe-area-inset-bottom, 0px));
     /* Regressão da rodada 13: com 5 itens (420px/60dvh) o último ("Hoje")
        nascia fora da tela a 390x844 (e pior a 390x667). Reserva ~96px pro
@@ -82,7 +72,6 @@
     /* #2762 (VB2): a cortina é a sombra espalhada da própria camada (sem nó extra, e o recorte de rolagem
        dela não a corta): sem isto a conversa e as abas seguiam legíveis atrás do menu. */
     box-shadow: var(--sombra-alta), 0 0 0 100vmax var(--cortina);
-    animation-name: abrir;
   }
   /* #2232 (M4): folha inferior de largura cheia, colada na borda; o conteúdo cabe sem rolar (o
      `overflow-y` herdado do `.popover` fica só como rede de segurança). */
@@ -93,6 +82,8 @@
     max-height: calc(100dvh - 96px);
     transform-origin: bottom center;
     /* #2762 (A13): sobe como a folha do Modal, em vez de só aparecer. */
-    animation: subirFolha var(--dur-media) var(--ease-saida) both;
+    animation: global(deslizarDeBaixo) var(--dur-media) var(--ease-saida) both;
   }
 }
+/* #4003 (por ultimo, para vencer a animacao da folha no celular): a copia que sai (useSaida) volta para a origem, mais curta, e nao aceita ponteiro. */
+.saindo { pointer-events: none; animation: global(sumir) var(--dur-curta) var(--ease-entrada) both; }

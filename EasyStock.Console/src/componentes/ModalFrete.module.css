@@ -5,7 +5,7 @@
 .apoio { color: var(--tinta-2); font-size: var(--t-apoio); }
 .aviso { padding: var(--e-3); background: var(--alerta-pastel); color: var(--alerta); border-radius: var(--r-2); }
 .erro { padding: var(--e-3); background: var(--erro-pastel); color: var(--erro); border-radius: var(--r-2); }
-.sucesso { padding: var(--e-3); background: var(--sucesso-pastel); color: var(--sucesso); border-radius: var(--r-2); animation: revelar var(--dur-media) var(--ease-saida); }
+.sucesso { padding: var(--e-3); background: var(--sucesso-pastel); color: var(--sucesso); border-radius: var(--r-2); animation: global(surgirDeBaixo) var(--dur-media) var(--ease-saida); }
 .secao { display: flex; flex-direction: column; gap: var(--e-3); }
 .secao + .secao { padding-top: var(--e-4); }
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
@@ -29,6 +29,5 @@
 .politica form { display: grid; gap: var(--e-3); }
 .marcador { display: flex; align-items: center; gap: var(--e-2); min-height: var(--toque); }
 .marcador input { accent-color: var(--marca); width: 1.2rem; height: 1.2rem; }
-@keyframes revelar { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 640px) { .cotacoes, .formulario { grid-template-columns: 1fr; } .cotacao, .viagem, .confirmacao { padding: var(--e-3); } }
 @media (prefers-reduced-motion: reduce) { .sucesso { animation: none; } .trilha span { transition: none; } }

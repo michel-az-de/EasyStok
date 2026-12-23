@@ -18,13 +18,13 @@
   /* #3393: o tom é o contorno uniforme de 1px (regra do dono, #2734), valendo também sem ícone; antes (#2762, A3)
      era um filete só à esquerda. */
   box-shadow: var(--sombra-media);
-  animation: entrarAviso var(--dur-media) var(--ease-saida) both;
+  animation: global(surgirDaDireita) var(--dur-media) var(--ease-saida) both;
 }
 /* #3418: aviso com ação ("Desfazer"): o botão fica entre o texto e o X. */
 .comAcao { grid-template-columns: auto 1fr auto auto; align-items: center; }
 .acao { align-self: center; }
 /* #2762 (A5): o aviso dispensado fica mais um instante só para sair; não aceita ponteiro nem foco (inert). */
-.saindo { pointer-events: none; animation: sairAviso var(--dur-curta) var(--ease-entrada) both; }
+.saindo { pointer-events: none; animation: global(sumir) var(--dur-curta) var(--ease-entrada) both; }
 .marca { --tom: var(--marca); }
 .sucesso { --tom: var(--sucesso); }
 .alerta { --tom: var(--alerta); }
@@ -37,13 +37,8 @@
 button.texto { cursor: pointer; border-radius: var(--r-1); }
 button.texto:hover strong { text-decoration: underline; }
 button.texto:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
-.texto strong { font-size: var(--t-apoio); font-weight: 700; line-height: var(--lh-compacto); }
+.texto strong { overflow-wrap: anywhere; font-size: var(--t-apoio); font-weight: 700; line-height: var(--lh-compacto); }
 .texto span { font-size: var(--t-micro); color: var(--tinta-2); line-height: var(--lh-corpo); overflow-wrap: anywhere; }
-@keyframes entrarAviso {
-  from { opacity: 0; transform: translateY(-8px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes sairAviso { to { opacity: 0; transform: translateY(-4px); } }
 /* #1989: no rodapé a pilha cobria a barra de abas (Balcão, Atendimento, Resumo) e a faixa Imprimir,
    que mudam de altura. No celular ela fica em cima, logo abaixo do topo (64 px em moldura.module.css,
    mais o recorte da tela): não cobre o menu nem o sino, só o começo do conteúdo, por 6 s. */

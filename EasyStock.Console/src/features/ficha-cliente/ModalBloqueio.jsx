@@ -94,7 +94,7 @@ export function ModalDesbloqueio({ nome, aoFechar, aoConfirmar }) {
       rodape={(
         <>
           <Botao onClick={aoFechar}>Cancelar</Botao>
-          <Botao variante="primario" onClick={aoConfirmar}>Desbloquear</Botao>
+          <Botao variante="primario" onClick={aoConfirmar}>Desbloquear cliente</Botao>
         </>
       )}
     >

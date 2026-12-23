@@ -20,7 +20,7 @@ export function BolhaMidiaApi({ mensagem }) {
   const mime = mensagem.midia?.mime ?? ''
 
   if (falhou) {
-    return <p title={mensagem.midia.erro ?? undefined}>{`${mensagem.texto} (não foi possível baixar o anexo)`}</p>
+    return <p><Icone nome="alerta" tamanho={16} /> {`${mensagem.texto} (não foi possível baixar o anexo)`}{mensagem.midia.erro ? ` · ${mensagem.midia.erro}` : ''}</p>
   }
   if (!url) {
     return <p ref={rotuloRef}>{erro ? `${mensagem.texto} (não abriu: ${erro})` : mensagem.texto}</p>
@@ -47,7 +47,7 @@ export function BolhaMidiaApi({ mensagem }) {
   }
   const cartao = (
     <>
-      <span className={cssAnexo.arquivoIcone} aria-hidden="true"><Icone nome="nota" /></span>
+      <span className={cssAnexo.arquivoIcone} aria-hidden="true"><Icone nome="file-text" /></span>
       <span className={cssAnexo.arquivoTexto}><strong>{mensagem.texto}</strong></span>
     </>
   )

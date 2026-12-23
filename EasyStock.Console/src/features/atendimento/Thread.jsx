@@ -8,6 +8,7 @@ import { Pilula } from '../../componentes/Pilula'
 import { inicioDoDiaNoFuso, rotuloDoDia } from '../../dominio/formato'
 import { intercalarNotas } from '../../dominio/notas'
 import { useChamadaEstavel } from '../../hooks/useChamadaEstavel'
+import { useSaida } from '../../hooks/useSaida'
 import { Balao } from './Balao'
 import { MS_DE_SILENCIO_DO_FIO, novoSilencio, proximoSilencio } from './silencioDoFio'
 import { useRolagemDoFio } from './useRolagemDoFio'
@@ -99,6 +100,10 @@ export function Thread({
   // #1587: não rola mais a cada mensagem; a regra está no hook.
   // #2232 (A5): `visivel` é o painel aberto na aba; ao abrir, o fio vai para a última mensagem.
   const { novas, irParaNovas } = useRolagemDoFio(fim, { mensagens, chaveRolagem, totalDeNotas: notas.length, visivel })
+  // #4003: o botão sai animado; a cópia que sai guarda o último número para não mostrar "(0)".
+  const { montado: novasMontado, saindo: novasSaindo } = useSaida(novas > 0)
+  const [ultimasNovas, setUltimasNovas] = useState(novas)
+  if (novas > 0 && novas !== ultimasNovas) setUltimasNovas(novas)
 
   // Intercala as divisórias na posição certa: por ÍNDICE (`aposIndice`), não
   // por horário — o relógio simulado anda em passos e duas mensagens de
@@ -196,12 +201,15 @@ export function Thread({
       {grupos.map((g) => (g.solto
         ? g.itens.map(desenhar)
         : <div key={g.chave} className={css.grupoDia}>{g.itens.map(desenhar)}</div>))}
-      {novas > 0 && (
-        <Botao variante="primario" icone="arrow-up" className={css.novasMensagens} onClick={irParaNovas}>
-          Novas mensagens ({novas})
+      {novasMontado && (
+        <Botao
+          variante="primario" icone="arrow-down" className={novasSaindo ? `${css.novasMensagens} ${css.saindo}` : css.novasMensagens}
+          inert={novasSaindo || undefined} aria-hidden={novasSaindo || undefined} onClick={irParaNovas}
+        >
+          Novas mensagens ({novasSaindo ? ultimasNovas : novas})
         </Botao>
       )}
-      <div ref={fim} />
+      <div ref={fim} className={css.fimDoFio} />
     </div>
   )
 }

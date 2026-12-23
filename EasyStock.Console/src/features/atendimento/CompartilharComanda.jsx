@@ -29,7 +29,7 @@ export function ModalCompartilharComanda({ conversa, aoFechar }) {
   const convite = (link, numero) => textoConviteCardapio(conversa.nome, link, numero || conversa.numeroComanda)
   async function gerar(opcoes) {
     const resultado = await obterLinkCardapio(conversa.id, opcoes)
-    if (!resultado?.url) throw new Error('Não foi possível obter o link do pedido. Tente novamente.')
+    if (!resultado?.url) throw new Error('Não foi possível obter o link do pedido. Tente de novo.')
     const numero = resultado.numeroComanda || conversa.numeroComanda
     return { link: resultado.url, daLoja: resultado.daLoja, numeroComanda: numero,
       reaproveitado: resultado.reaproveitado, texto: convite(resultado.url, numero) }

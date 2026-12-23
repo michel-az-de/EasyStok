@@ -90,13 +90,13 @@ try {
     assert.ok((await cartao().innerText()).includes(TEXTO), 'texto inteiro')
     assert.match(await cartao().innerText(), /há 5 min/)
     await foto('cartao')
-    const alvo = await cartao().getByRole('button', { name: 'Enviar' }).boundingBox()
+    const alvo = await cartao().getByRole('button', { name: 'Enviar rascunho' }).boundingBox()
     assert.ok(alvo.height >= 36, `área de toque ${alvo.height}`)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false, 'sem rolagem horizontal')
 
     // Editar com texto já digitado: troca, avisa, Desfazer devolve texto e cartão.
     await campo().fill('Bom dia, tudo bem?')
-    await cartao().getByRole('button', { name: 'Editar' }).click()
+    await cartao().getByRole('button', { name: 'Editar no campo' }).click()
     assert.equal(await campo().inputValue(), TEXTO)
     assert.equal(await cartao().count(), 0, 'cartão some com o texto no campo')
     await page.getByRole('button', { name: 'Desfazer' }).click()
@@ -105,7 +105,7 @@ try {
     await campo().fill('')
 
     // Descartar com Desfazer: sem DELETE; o cartão volta.
-    await cartao().getByRole('button', { name: 'Descartar' }).click()
+    await cartao().getByRole('button', { name: 'Descartar rascunho' }).click()
     assert.equal(await cartao().count(), 0)
     await foto('descartado-com-desfazer')
     await page.getByRole('button', { name: 'Desfazer' }).click()
@@ -121,7 +121,7 @@ try {
     await cartao().waitFor()
 
     // Enviar: POST com o texto do rascunho e o cartão some.
-    await cartao().getByRole('button', { name: 'Enviar' }).click()
+    await cartao().getByRole('button', { name: 'Enviar rascunho' }).click()
     await page.waitForFunction(() => !document.querySelector('[data-rascunho-assistente]'))
     await page.waitForTimeout(400)
     const posts = chamadas.filter((c) => c.metodo === 'POST' && c.path.endsWith('/c1/mensagens'))

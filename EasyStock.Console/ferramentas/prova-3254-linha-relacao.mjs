@@ -153,7 +153,7 @@ await Promise.all([1920, 1440, 390].map(async (largura) => {
       assert.match(await linha(page, 1).innerText(), /outubro de 2026/, 'lead também tem cliente desde')
       assert.match(await linha(page, 1).innerText(), /Contato não informado/, 'sem telefone nem e-mail')
       assert.match(await linha(page, 5).innerText(), /ficticio05@exemplo\.test/, 'e-mail secundário na célula do cliente')
-      assert.equal(await page.getByTitle('Comprou 2 vezes ou mais e está há 30 dias sem pedir.').count(), 1, 'regra do Em risco')
+      assert.equal(await page.locator('[role="tooltip"]').filter({ hasText: 'Comprou 2 vezes ou mais e está há 30 dias sem pedir.' }).count(), 1, 'regra do Em risco')
       assert.equal(await linha(page, 3).getByTitle('Ligar antes de repor.').count(), 1, 'última nota no title')
       assert.doesNotMatch(await page.locator('tbody').innerText(), /\u2014/, 'sem travessão')
       assert.match(await linha(page, 5).innerText(), /cliente vip/, 'tag legível')

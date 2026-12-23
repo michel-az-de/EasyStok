@@ -248,8 +248,8 @@ await provar('#1989-1 (#1765-3) forma já escolhida: um clique mostra itens, tot
   assert.ok(resumo.includes('2× Massa fresca'), resumo)
   assert.ok(resumo.includes('Pedido de R$ 100,00'), resumo)
   assert.ok(resumo.includes('cobrança por Link de pagamento (Pix ou cartão)'), resumo)
-  // Voltar fecha o resumo sem gerar.
-  botao(tela, 'Voltar').props.onClick(); tela.renderizar()
+  // Cancelar fecha o resumo sem gerar.
+  botao(tela, 'Cancelar').props.onClick(); tela.renderizar()
   assert.equal(nos(tela.arvore).find(n => n.props?.['data-confirmar-cobranca']), undefined)
   assert.deepEqual(chamadas, [])
   gerar.props.onClick(); tela.renderizar()
@@ -297,7 +297,7 @@ await provar('confirmação aceita na demonstração conserva desfazer e recebe 
 })
 await provar('movimento reduzido cancela a marca visual e o pulso infinito da trilha foi removido', () => {
   const css = readFileSync(new URL('../src/features/ficha-cliente/ficha.module.css', import.meta.url), 'utf8')
-  assert.match(css, /\[data-etapa-confirmada\]\s*\{\s*animation:\s*confirmarEtapa 650ms[^}]* 1;/)
+  assert.match(css, /\[data-etapa-confirmada\]\s*\{[^}]*animation:\s*global\(realcar\) var\(--dur-realce\)[^}]* 1;/)
   assert.match(css, /prefers-reduced-motion:\s*reduce[\s\S]*?\[data-etapa-confirmada\]\s*\{\s*animation:\s*none/)
   assert.ok(!css.includes('pulsoAtualizacao'))
 })

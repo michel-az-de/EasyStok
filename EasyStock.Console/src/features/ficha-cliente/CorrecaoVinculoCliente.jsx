@@ -7,6 +7,7 @@ import { Botao } from '../../componentes/Botao'
 import { CampoArea, CampoTexto } from '../../componentes/Campo'
 import { Modal } from '../../componentes/Modal'
 import { Pilula } from '../../componentes/Pilula'
+import { Tooltip } from '../../componentes/Tooltip'
 import { moeda } from '../../dominio/formato'
 import { algumPassaDoLimite } from '../../componentes/limiteDoCampo'
 import css from './CorrecaoVinculoCliente.module.css'
@@ -18,9 +19,12 @@ export function CorrecaoVinculoCliente({ conversa, rotulo = 'Conferir identidade
   const { acoes } = useAcessoModulos()
   const [aberto, abrir] = useState(false)
   if (!acoes.corrigirVinculoClienteConversa) return null
-  return <>
-    <Botao variante="texto" icone="usuarios" className={className} aria-label={rotuloCurto ? rotulo : undefined} title={rotuloCurto ? rotulo : undefined}
+  const botao = (
+    <Botao variante="texto" icone="usuarios" className={className} aria-label={rotuloCurto ? rotulo : undefined}
       onClick={() => abrir(true)}>{rotuloCurto ?? rotulo}</Botao>
+  )
+  return <>
+    {rotuloCurto ? <Tooltip texto={rotulo}>{botao}</Tooltip> : botao}
     {aberto && <ConferenciaVinculo key={conversa.id} conversa={conversa} aoFechar={() => abrir(false)} />}
   </>
 }
@@ -90,7 +94,7 @@ function ConferenciaVinculo({ conversa, aoFechar }) {
     } finally { emVoo.current = false; if (montado.current) salvarEstado(false) }
   }
   return <Modal titulo="Conferir identidade da conversa" largura="md" focarCampo aoFechar={salvando ? undefined : aoFechar} segurarFechamento={salvando} confirmarDescarte={Boolean(motivo.trim()) && !salvando}
-    rodape={<><Botao disabled={salvando} onClick={e => e.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))}>Fechar</Botao>{pendente ? <Botao variante="primario" disabled={salvando} onClick={executar}>{salvando ? 'Conferindo…' : 'Conferir resultado'}</Botao> : escolha && <Botao variante="primario" disabled={impedido || !confirmado || passaDoLimite || motivo.trim().length < 3} onClick={executar}>{salvando ? 'Salvando…' : 'Confirmar alteração'}</Botao>}</>}>
+    rodape={<><Botao variante="texto" disabled={salvando} onClick={e => e.currentTarget.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }))}>Fechar</Botao>{pendente ? <Botao variante="primario" disabled={salvando} onClick={executar}>{salvando ? 'Conferindo…' : 'Conferir resultado'}</Botao> : escolha && <Botao variante="primario" disabled={impedido || !confirmado || passaDoLimite || motivo.trim().length < 3} onClick={executar}>{salvando ? 'Salvando…' : 'Confirmar alteração'}</Botao>}</>}>
     <div className={css.conteudo}>
       {carregando && <p role="status">Conferindo vínculo e pedidos…</p>}
       {erro && <p className={css.erro} role="alert">{erro}</p>}
