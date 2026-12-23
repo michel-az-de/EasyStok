@@ -21,7 +21,7 @@
 /* #3972: cliente novo esperando resposta, em dois estados. Não visto (ninguém abriu desde a última fala dele): fundo e contorno
    âmbar da marca que piscam sem parar, num ciclo de uma respiração (--dur-respiro); só o fundo e o contorno mudam, o texto não pisca
    e nada anima transform ou filter. Visto (alguém abriu e ele ainda espera): verde parado. Os dois vencem o cartão aberto
-   (`aria-current`) e o hover. Sem traço lateral. ADR-0063 D4 tem a exceção; com movimento reduzido o destaque fica parado. */
+   (`aria-current`) e o hover. Sem traço lateral. ADR-0063 D4 tem a exceção; com movimento reduzido o pisca continua (regra mais abaixo, #4034). */
 .cartao.clienteNovo, .cartao.clienteNovo:hover { outline: var(--b-1) solid transparent; outline-offset: calc(-1 * var(--b-1)); }
 .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'] {
   background: var(--marca-claro); outline-color: var(--marca);
@@ -40,7 +40,9 @@
 }
 .cartao.clienteNovo:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
 .cartao.novoNaoVisto:focus-visible { animation-name: piscaDoNovoComFoco; }
-@media (prefers-reduced-motion: reduce) { .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'], .cartao.novoNaoVisto:focus-visible { animation: none; } }
+/* #4034: com movimento reduzido o cartão do novo não visto segue piscando no mesmo ciclo (o pisca só troca cor). O !important vence o zerar
+   global do base.css (animation-duration e iteration-count), como a espera. */
+@media (prefers-reduced-motion: reduce) { .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'], .cartao.novoNaoVisto:focus-visible { animation-duration: var(--dur-respiro) !important; animation-iteration-count: infinite !important; } }
 /* O selo do canal sai 5 px do avatar e cobria a primeira letra da prévia: o cartão em destaque dá esse respiro ao avatar. */
 .cartao.clienteNovo .avatarCartao { margin-right: var(--e-1); }
 /* Título do grupo "Novos sem pedido · N" acima dos cartões do cliente novo (texto simples, sem recolher). */
