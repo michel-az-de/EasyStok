@@ -353,6 +353,7 @@ public partial class CardapioItemFotoUploadE2ETests
         }
 
         public bool EhViolacaoDeUnicidade(Exception ex) => ex is RetentativaJaPersistidaAcervoException || db.EhViolacaoDeUnicidade(ex);
+        public bool EhViolacaoDeUnicidade(Exception ex, string nomeDaConstraint) => db.EhViolacaoDeUnicidade(ex, nomeDaConstraint);
         public bool EhConflitoDeConcorrencia(Exception ex) => db.EhConflitoDeConcorrencia(ex);
         public void DescartarAlteracoesPendentes() => db.DescartarAlteracoesPendentes();
         public Task<IDbTransactionScope> BeginTransactionAsync(CancellationToken ct = default) => db.BeginTransactionAsync(ct);

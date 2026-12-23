@@ -33,6 +33,8 @@ public sealed class FakeUnitOfWork : IUnitOfWork
 
     public bool EhViolacaoDeUnicidade(Exception ex) => EhViolacaoDeUnicidadePredicado(ex);
 
+    public bool EhViolacaoDeUnicidade(Exception ex, string nomeDaConstraint) => EhViolacaoDeUnicidadePredicado(ex);
+
     /// <summary>Quem testa o conflito de concorrência decide: por padrão nenhuma falha é conflito.</summary>
     public Func<Exception, bool> EhConflitoDeConcorrenciaPredicado { get; set; } = _ => false;
 

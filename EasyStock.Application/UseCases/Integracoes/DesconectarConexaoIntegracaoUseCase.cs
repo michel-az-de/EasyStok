@@ -22,30 +22,35 @@ public sealed class DesconectarConexaoIntegracaoUseCase(
         var conexao = await conexoes.ObterAsync(command.EmpresaId, provedor, ct)
             ?? throw new UseCaseValidationException(ConexaoIntegracaoErros.NaoEncontrada, "Conexão não encontrada.");
 
-        var temPedidoAberto = await conexoes.ExistePedidoAbertoDoCanalAsync(command.EmpresaId, provedor, ct);
-        var agora = relogio.GetUtcNow().UtcDateTime;
-        var anteriorModo = conexao.Modo;
-        var anteriorId = conexao.IdentificadorExterno;
-        if (!conexao.Desconectar(temPedidoAberto, agora)) return ConexaoIntegracaoDto.De(conexao);
-
-        await auditoria.AddAsync(Linha(conexao));
-        try
+        return await unitOfWork.ExecuteInTransactionSemRetryAsync(async token =>
         {
-            await unitOfWork.CommitAsync();
-        }
-        catch (Exception ex) when (unitOfWork.EhConflitoDeConcorrencia(ex))
-        {
-            var relida = await ConexaoIntegracaoConflito.ResolverAsync(conexoes, unitOfWork, conexao, anteriorModo, anteriorId,
-                async linha =>
-                {
-                    if (!linha.Desconectar(temPedidoAberto, agora)) return false;
-                    await auditoria.AddAsync(Linha(linha));
-                    return true;
-                }, command.EmpresaId, provedor, ct);
-            return ConexaoIntegracaoDto.De(relida);
-        }
+            // Trava a linha antes de olhar os pedidos (V-1): o pedido importado depois da checagem espera o commit.
+            await conexoes.TravarAsync(conexao, token);
+            var temPedidoAberto = await conexoes.ExistePedidoAbertoDoCanalAsync(command.EmpresaId, provedor, token);
+            var agora = relogio.GetUtcNow().UtcDateTime;
+            var anteriorModo = conexao.Modo;
+            var anteriorId = conexao.IdentificadorExterno;
+            if (!conexao.Desconectar(temPedidoAberto, agora)) return ConexaoIntegracaoDto.De(conexao);
 
-        return ConexaoIntegracaoDto.De(conexao);
+            await auditoria.AddAsync(Linha(conexao));
+            try
+            {
+                await unitOfWork.CommitAsync();
+            }
+            catch (Exception ex) when (unitOfWork.EhConflitoDeConcorrencia(ex))
+            {
+                var relida = await ConexaoIntegracaoConflito.ResolverAsync(conexoes, unitOfWork, conexao, anteriorModo, anteriorId,
+                    async linha =>
+                    {
+                        if (!linha.Desconectar(temPedidoAberto, agora)) return false;
+                        await auditoria.AddAsync(Linha(linha));
+                        return true;
+                    }, command.EmpresaId, provedor, token);
+                return ConexaoIntegracaoDto.De(relida);
+            }
+
+            return ConexaoIntegracaoDto.De(conexao);
+        }, ct);
 
         AuditLog Linha(ConexaoIntegracao c) => ConexaoIntegracaoAuditoria.Linha(usuario, command.EmpresaId, "integracao.desconectada", provedor,
             $"identificador={c.IdentificadorExterno};modo={ConexaoIntegracaoDto.Camel(c.Modo)}");
