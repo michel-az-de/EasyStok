@@ -54,11 +54,12 @@ caso('#4026 trilho: o link do item abreviado leva o nome inteiro no aria-label e
 
 caso('#4026 selo: a mensagem automática usa o robô e a engrenagem fica só para Configurações', () => {
   const balao = ler('features/atendimento/Balao.jsx')
-  assert.match(balao, /<Icone nome="robo" \/>/)
+  assert.match(balao, /mensagem\.automatica && !mensagem\.modelo && <span className=\{css\.selo\}><Icone nome="robo" \/> automática/)
   assert.match(ler('componentes/Icone.jsx'), /\brobo\s*:/)
-  const permitidos = ['componentes/Icone.jsx', 'componentes/MarcaIcone.jsx', 'componentes/iconesDoConsole.js', 'dominio/modulos.js']
+  // Só o uso como ícone conta (`nome="settings"`, `icone: 'settings'`): a palavra solta pode ser campo de outra coisa.
+  const permitidos = ['componentes/MarcaIcone.jsx', 'dominio/modulos.js']
   const fora = todos
-    .filter((p) => /\bsettings\b/.test(semComentarios(readFileSync(p, 'utf8'))))
+    .filter((p) => /\b(?:nome|icone)\s*(?:=|:)\s*\{?\s*['"]settings['"]/.test(semComentarios(readFileSync(p, 'utf8'))))
     .map((p) => p.slice(raiz.length).replaceAll('\\', '/'))
     .filter((p) => !permitidos.includes(p))
   assert.deepEqual(fora, [], `settings fora de Configurações: ${fora.join(', ')}`)
@@ -66,20 +67,21 @@ caso('#4026 selo: a mensagem automática usa o robô e a engrenagem fica só par
 
 caso('#4026 busca: nenhum texto de tela diz Pesquisar, Pesquise ou Pesquisando', () => {
   const achados = []
-  for (const p of todos.filter((f) => f.endsWith('.jsx'))) {
+  for (const p of todos) {
     const fonte = semComentarios(readFileSync(p, 'utf8'))
     const textos = [
       ...[...fonte.matchAll(/>([^<>{}]+)</g)].map((m) => m[1]),
       ...[...fonte.matchAll(/(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)].map((m) => m[2]),
     ].filter((t) => !/^(\.{1,2}\/|@\/)/.test(t.trim()))
-    for (const t of textos) if (/\bPesquis(ar|e|ando)\b/.test(t)) achados.push(`${p.slice(raiz.length)}: ${t.trim().slice(0, 40)}`)
+    for (const t of textos) if (/\bpesquis(ar|e|ando)\b/i.test(t)) achados.push(`${p.slice(raiz.length)}: ${t.trim().slice(0, 40)}`)
   }
   assert.deepEqual(achados, [])
 })
 
 caso('#4026 busca: o diálogo da receita diz Buscar receita, Nome para buscar, Buscar e Buscando…', () => {
-  const f = ler('features/gestao/producao/PesquisaProducao.jsx')
-  assert.ok((f.match(/Buscar receita/g) ?? []).length >= 2, 'Buscar receita no botão que abre e no título')
+  const f = semComentarios(ler('features/gestao/producao/PesquisaProducao.jsx'))
+  assert.match(f, />Buscar receita<\/Botao>/, 'Buscar receita no botão que abre')
+  assert.match(f, /titulo="Buscar receita"/, 'Buscar receita no título do modal')
   assert.match(f, /Nome para buscar/)
   assert.match(f, /ocupado \? 'Buscando…' : 'Buscar'/)
 })
