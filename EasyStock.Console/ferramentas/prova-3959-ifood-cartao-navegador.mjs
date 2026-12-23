@@ -137,6 +137,24 @@ try {
       console.log(`ok  M-8 ${pilula}: Testar de novo chama a API e o cartão volta a Conectado ${sufixo}`)
     }
 
+    // M-8 (#3986), caminho de erro: o testar falha; o cartão mostra a frase, mantém a pílula e libera o botão.
+    for (const [saude, pilula] of [['falhando', 'Com falha'], ['vencida', 'Autorização vencida']]) {
+      const { context, page, chamadas, erros } = await abrir(browser, width, {
+        get: async () => ok(conexao({ saude, falhasSeguidas: 3 })),
+        testar: async () => erroApi(502, 'ERRO_NO_TESTE', 'O iFood não respondeu ao teste.'),
+      })
+      await pronto(page)
+      await cartao(page).getByRole('button', { name: 'Testar de novo' }).click()
+      await cartao(page).getByText('O iFood não respondeu ao teste.').waitFor()
+      assert.match(await textoDoCartao(page), new RegExp(pilula), 'a pílula não muda com o erro')
+      const botao = cartao(page).getByRole('button', { name: 'Testar de novo' })
+      assert.equal(await botao.isEnabled(), true, 'o botão volta habilitado')
+      assert.equal(chamadas.filter((c) => c.metodo === 'POST').length, 1, 'um POST em /testar')
+      assert.deepEqual(erros, [])
+      await context.close()
+      console.log(`ok  M-8 ${pilula}: testar com erro mostra a frase, mantém a pílula e libera o botão ${sufixo}`)
+    }
+
     // Desconectado: dica sem jargão, foco no campo, erro junto do campo, formatos do back, 409 no campo (D-3, D-4, D-5, D-8, M-4, V-2).
     {
       const { context, page, chamadas, erros } = await abrir(browser, width, {

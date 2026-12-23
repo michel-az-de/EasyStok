@@ -7,7 +7,7 @@ using FluentAssertions;
 
 namespace EasyStock.Api.UnitTests;
 
-/// <summary>#3986 (B5 da revisão do iFood): constante única do provedor/canal e predicado "é iFood" que usa índice.</summary>
+/// <summary>#3986 (B5 da revisão do iFood): constante única do provedor/canal e predicado "é iFood" sem função sobre a coluna.</summary>
 public class LimpezaIfood3986Tests
 {
     [Fact]
@@ -21,7 +21,7 @@ public class LimpezaIfood3986Tests
     }
 
     [Fact]
-    public void C2_4_PredicadoDoSqlEIgualdadeSimplesNaColuna_SemFuncaoQueImpecaIndice()
+    public void C2_4_PredicadoDoSqlEIgualdadeSimplesNaColuna_SemFuncaoSobreAColuna()
     {
         var predicado = (LambdaExpression)typeof(CaixaRepository)
             .GetField("EhIfood", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;

@@ -365,7 +365,7 @@ namespace EasyStock.Infra.Postgre.Repositories
         // F1.6 (#3862): o iFood repassa à loja, então o pagamento "ifood" não entra na gaveta. Só o total e a lista usam
         // este filtro. O abatimento por venda (PedidosDasVendasAsync) segue em PagamentosQueContam: a venda do
         // pedido do iFood precisa descontar o que já foi pago fora dela, senão entraria cheia na gaveta.
-        /// <summary>C2-4: o único predicado "é iFood" do SQL; igualdade simples na coluna (índice), sem Trim/ToLower.</summary>
+        /// <summary>C2-4: o único predicado "é iFood" do SQL; igualdade simples na coluna, sem Trim/ToLower: sem função sobre a coluna, o predicado é igual ao C# sobre o valor gravado.</summary>
         private static readonly System.Linq.Expressions.Expression<Func<PagamentoDoPedido, bool>> EhIfood =
             x => x.Pagamento.Metodo == MetodosPagamentoCaixa.Ifood;
 
