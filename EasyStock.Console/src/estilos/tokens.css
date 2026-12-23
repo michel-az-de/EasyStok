@@ -67,6 +67,8 @@
   --marca: light-dark(#A25803, #F0A960);
   --marca-forte: light-dark(#874902, #FFC48A);
   --marca-claro: light-dark(#FFF0D8, #3A2918);
+  /* #3972: o pico do pisca do cliente novo não visto (12% de --marca sobre --marca-claro). Par conferido em verificar-contraste.mjs. */
+  --marca-pico: light-dark(#F4DEBE, #503821);
   --marca-contraste: light-dark(#FEFEFE, #422814);
   --acao: light-dark(#A25803, #F0A960);
   --acao-forte: light-dark(#874902, #FFC48A);

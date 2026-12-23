@@ -182,7 +182,7 @@ export function contarPorCanal(conversas, canais, agora, assumidas = {}, aberta 
 // #3436: acima dele, a conversa que precisa de você com a restrição alimentar nas falas ainda sem
 // resposta: risco à saúde passa na frente de atraso. Respondida, ela volta à regra do #1427.
 // #3972: abaixo dela e acima do SLA estourado, quem nunca comprou e espera resposta (o cliente novo). É um degrau da
-// ordenação "Urgência", não um grupo novo; nas outras ordens e na aba "Precisa de você" a regra segue como era.
+// ordenação "Urgência", não um grupo novo. Na aba "Precisa de você" o novo fica logo abaixo da restrição em qualquer ordenação.
 export function ordenarBalcao(conversas, agora, {
   ordenacao = 'urgencia', assumidas = {}, janelas = [], aberta = true, expediente = null, aba = null,
 } = {}) {

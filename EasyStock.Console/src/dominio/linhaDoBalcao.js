@@ -10,7 +10,7 @@
 import { PAUSA_POR_OUTRO } from './atencao'
 import { mensagensSemRespostaReal } from './mensagem'
 import { rotuloDaTag } from './tag'
-import { SELO_CLIENTE_NOVO } from './clienteNovo'
+import { seloDoNovo } from './clienteNovo'
 
 const ESTADOS = {
   bloqueado: { chave: 'bloqueado', texto: 'Bloqueado', tom: 'perigo', icone: 'lock' },
@@ -53,13 +53,16 @@ export function pendentesDaLinha(conversa) {
 // vazia quando não há nada: a linha fica em duas.
 // #3972: `origemContato` é de onde a pessoa veio (Instagram, Google, anúncio...), outra coisa que a `origem` da passagem.
 export function contextoDaLinha({
-  origem = null, clienteNovo = false, origemContato = null, pedido = null, entregaAte = null, janelaFechada = false, tagAchada = null,
+  origem = null, clienteNovo = false, origemContato = null, avisoDoNome = null, pedido = null, entregaAte = null, janelaFechada = false, tagAchada = null,
 } = {}) {
   const itens = []
   // #3972: o selo "Novo · sem pedido" abre a linha de chips; no cartão estreito não cabe ao lado do nome e do tempo de espera.
-  if (clienteNovo) itens.push({ chave: 'clienteNovo', ...SELO_CLIENTE_NOVO })
+  // #3972: no cartão do novo, estado e origem são uma pílula só ("Novo · Instagram"); `clienteNovo` é o estado do novo ou `true` (não visto).
+  if (clienteNovo) itens.push({ chave: 'clienteNovo', ...seloDoNovo(clienteNovo === true ? undefined : clienteNovo, origemContato) })
+  // O aviso do nome ("Completar nome") desce da linha do nome para cá: ao lado do tempo ele era espremido e cortado ("Complet...").
+  if (avisoDoNome) itens.push({ chave: 'avisoDoNome', texto: avisoDoNome.texto, icone: null, tom: 'aviso' })
   if (origem) itens.push({ chave: 'origem', texto: origem, icone: null, tom: 'aviso' })
-  if (origemContato) itens.push({ chave: 'origemContato', texto: origemContato.texto, icone: origemContato.icone, tom: 'neutro' })
+  if (origemContato && !clienteNovo) itens.push({ chave: 'origemContato', texto: origemContato.texto, icone: origemContato.icone, tom: 'neutro' })
   if (pedido) itens.push({ chave: 'pedido', ...pedido })
   if (janelaFechada) itens.push({ chave: 'janela', texto: 'Só modelo', icone: 'lock', tom: 'neutro' })
   else if (entregaAte) itens.push({ chave: 'entrega', texto: `entrega até ${entregaAte}`, icone: 'moto', tom: 'neutro' })
