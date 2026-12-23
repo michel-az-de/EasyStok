@@ -12,6 +12,7 @@ function carregar(env = { WPP_WEBHOOK_TOKEN: SEGREDO }) {
   let recusar
   let assinar
   let chamadas = 0
+  const logs = []
   const http = {
     interceptors: {
       request: { use: preparar => { assinar = preparar } },
@@ -29,12 +30,12 @@ function carregar(env = { WPP_WEBHOOK_TOKEN: SEGREDO }) {
       throw new Error(`Módulo inesperado: ${nome}`)
     },
     setTimeout: concluir => concluir(),
-    console: { info() {} },
+    console: { info: (...partes) => logs.push(partes.join(' ')) },
     process: { env },
   })
   const erro = (status, requisicao = { url: config.webhook.url }) =>
     Object.assign(new Error('Resposta HTTP'), { config: requisicao, response: { status } })
-  return { http, recusar, erro, config, get assinar() { return assinar }, get chamadas() { return chamadas } }
+  return { http, recusar, erro, config, logs, get assinar() { return assinar }, get chamadas() { return chamadas } }
 }
 
 for (const status of [429, 500, 503]) {
@@ -101,4 +102,10 @@ test('chamada que não é o callback não recebe assinatura', () => {
 test('sem WPP_WEBHOOK_TOKEN, ou com ele curto, o servidor não sobe', () => {
   assert.throws(() => carregar({}), /WPP_WEBHOOK_TOKEN/)
   assert.throws(() => carregar({ WPP_WEBHOOK_TOKEN: 'curto' }), /WPP_WEBHOOK_TOKEN/)
+})
+
+test('#2915: a ponte manda ao webhook a resposta dada pelo celular e diz isso na partida', () => {
+  const ambiente = carregar()
+  assert.equal(ambiente.config.webhook.onSelfMessage, true)
+  assert.match(ambiente.logs.join('\n'), /"ecoDoCelular":true/)
 })

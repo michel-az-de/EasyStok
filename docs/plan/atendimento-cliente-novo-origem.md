@@ -51,7 +51,7 @@ Esta spec adota três coisas dali: um degrau de prioridade para quem nunca compr
 - **Eco do celular.** Com `onSelfMessage = true`, o que a equipe digita no aparelho entra na conversa como fala humana. Áudio entra como aviso de texto. O eco de envio que não é humano não assume a conversa, e o eco sem destinatário resolvido é descartado.
 - **Multi-tenant.** Sem tabela nem coluna nova e sem migração. A S1 e a S2 só leem `atendimento_conversas`, `clientes` e `pedidos`; a S3 grava `Fonte` e `Meio` pelo fluxo que já existe e a S4 grava mensagem e estado da conversa nas tabelas que já existem. Tudo com `EmpresaId`, filtro global e RLS.
 
-"Espera resposta" é a regra "Precisa de você" que o console já usa (`precisaDeVoce` em `dominio/conversa.js`): a tabela não cria critério novo.
+"Espera resposta", para o cliente novo, é: sem pedido, dentro do alcance (não encerrada nem bloqueada) e última fala dele sem resposta, ou já em "Precisa de você" por outro motivo (`clienteNovoEsperando` em `dominio/atencao.js`). Não espera o SLA: o tempo de espera só fica vermelho depois do prazo de resposta. A regra vale na aba "Precisa de você" (lista, contador e próxima da fila) e em "Todas".
 
 | Quem é | Espera resposta | Selo do cartão | Lugar na fila |
 |---|---|---|---|
@@ -79,7 +79,7 @@ Fica para a próxima rodada: uma linha por pessoa (vínculo no servidor), motivo
 |---|---|
 | Origem orgânica sem base legal | Mesma regra do `utm_*`: só sai do navegador com consentimento de analytics ou marketing. Guarda só a classe (por exemplo `instagram`), nunca a URL do referenciador |
 | Orgânico contar como venda de anúncio | `Meio` = `organico` fica fora do relatório de pedidos por anúncio; a S1 entra no ar antes da S3 |
-| Orgânica apagar a origem de anúncio | Quem veio de anúncio (inclusive Click-to-WhatsApp) e depois abre o site direto perderia o anúncio da conversa e do pedido. Regras 1 e 2 da seção 4 no domínio: orgânica só preenche origem vazia, anúncio vence orgânica
+| Orgânica apagar a origem de anúncio | Quem veio de anúncio (inclusive Click-to-WhatsApp) e depois abre o site direto perderia o anúncio da conversa e do pedido. Regras 1 e 2 da seção 4 no domínio: orgânica só preenche origem vazia, anúncio vence orgânica. O site nunca manda orgânico junto com utm ou id de clique |
 | Origem orgânica vazar para GA4, Ads e Meta | Chave de armazenamento própria no site, fora de `safePageLocation()` |
 | Eco calar a automação | Eco de envio não humano não assume a conversa, com teste antes de ligar a flag |
 | Cliente criado com o número da loja | Eco com LID sem resolução é descartado, com teste antes de ligar a flag |
@@ -88,7 +88,7 @@ Fica para a próxima rodada: uma linha por pessoa (vínculo no servidor), motivo
 
 ## 7. Aceite
 
-- [ ] Na ordenação Urgência, a conversa de quem nunca comprou e espera resposta fica acima das demais, abaixo só da restrição alimentar sem resposta.
+- [ ] Quem nunca comprou, dentro do alcance e com a última fala sem resposta (ou já em "Precisa de você") aparece desde o primeiro minuto, na aba "Precisa de você" e em "Todas", acima das demais e abaixo só da restrição alimentar sem resposta; o tempo de espera só fica vermelho depois do SLA.
 - [ ] O cartão mostra "Novo · sem pedido" e o chip de origem; nenhum texto da tela de Atendimento usa a palavra "Lead".
 - [ ] O cabeçalho mostra a faixa "Veio de" e a ficha mostra o bloco "De onde veio".
 - [ ] Visita orgânica com consentimento chega ao EasyStok com `Meio` = `organico`; sem consentimento não chega nada.

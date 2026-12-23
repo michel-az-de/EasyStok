@@ -21,5 +21,11 @@ public sealed class IfoodOptions
         set => _baseUrl = value;
     }
 
+    /// <summary>
+    /// Fallback do risco N29 (ADR-0075 D3): <c>Ifood__ModoSoWorker=true</c> num host faz dele um host que não fala com o
+    /// iFood (entra o <see cref="IfoodDesligado"/>), e só o Worker pede token. Vale por host; o padrão é falso.
+    /// </summary>
+    public bool ModoSoWorker { get; set; }
+
     public bool Configurado => !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
 }

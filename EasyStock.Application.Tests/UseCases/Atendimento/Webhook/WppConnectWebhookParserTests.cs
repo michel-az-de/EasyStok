@@ -79,19 +79,102 @@ public class WppConnectWebhookParserTests
         WppConnectWebhookParser.Parse(lid, "5511999999999").Entradas.Single().Mensagens.Single().De.Should().Be("5511999999999");
     }
 
-    // Risco conhecido #2071 (caracterização, não correção): o use case só resolve o LID de "to" no evento
-    // onselfmessage, mas o parser trata como eco também o onmessage com fromMe. Nesse eco, um "to" LID cai no
-    // sender (o próprio número da loja) ou, sem sender, vira FormatException e o webhook responde 400.
-    // Quem corrigir o risco inverte estas asserções.
-    [Fact]
-    public void Risco_eco_fromMe_com_destino_LID_nao_resolvido_vira_400_ou_cai_no_numero_da_loja()
+    // #2118 I2: no eco o sender é a própria loja. Um "to" LID sem telefone resolvido é descartado (200, sem gravar), nunca
+    // vira conversa nem lead com o número da loja, e não responde 400.
+    [Theory]
+    [InlineData("onmessage", false)]
+    [InlineData("onmessage", true)]
+    [InlineData("onselfmessage", false)]
+    [InlineData("onselfmessage", true)]
+    public void Eco_com_destino_LID_nao_resolvido_e_descartado_sem_cair_no_numero_da_loja(string evento, bool comSender)
     {
-        var semSender = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"e1","fromMe":true,"from":"5511888888888@c.us","to":"123@lid","type":"chat","body":"loja","t":1793000000}""";
-        var act = () => WppConnectWebhookParser.Parse(semSender);
-        act.Should().Throw<FormatException>();
+        var sender = comSender ? ""","sender":{"id":"5511888888888@c.us"}""" : "";
+        var raw = $$$"""{"event":"{{{evento}}}","session":"{{{Sessao}}}","id":"e1","fromMe":true,"from":"5511888888888@c.us","to":"123@lid","type":"chat","body":"loja","t":1793000000{{{sender}}}}""";
 
-        var comSender = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"e2","fromMe":true,"from":"5511888888888@c.us","to":"123@lid","type":"chat","body":"loja","t":1793000000,"sender":{"id":"5511888888888@c.us"}}""";
-        WppConnectWebhookParser.Parse(comSender).Entradas.Single().Ecos.Single().Para.Should().Be("5511888888888");
+        var normalizado = WppConnectWebhookParser.Parse(raw);
+
+        normalizado.Entradas.Should().BeEmpty();
+        normalizado.Descarte.Should().Be(WebhookSemEfeito.EcoSemDestino);
+        WppConnectWebhookParser.Parse(raw, "5511999999999").Entradas.Single().Ecos.Single().Para.Should().Be("5511999999999");
+    }
+
+    // #2915: com onSelfMessage ligado, a nota que a loja manda para o próprio número não vira conversa nem lead da loja.
+    [Fact]
+    public void Eco_para_o_proprio_numero_da_loja_e_descartado()
+    {
+        var raw = $$$"""{"event":"onselfmessage","session":"{{{Sessao}}}","id":"e3","fromMe":true,"from":"5511888888888@c.us","to":"5511888888888@c.us","type":"chat","body":"nota","t":1793000000}""";
+
+        var normalizado = WppConnectWebhookParser.Parse(raw);
+
+        normalizado.Entradas.Should().BeEmpty();
+        normalizado.Descarte.Should().Be(WebhookSemEfeito.EcoSemDestino);
+    }
+
+    // #2915: a nota da loja com o remetente em LID e o número da loja como destino também não abre conversa.
+    [Fact]
+    public void Eco_com_from_em_LID_para_o_proprio_numero_da_loja_e_descartado()
+    {
+        var raw = $$$"""{"event":"onselfmessage","session":"{{{Sessao}}}","id":"e4","fromMe":true,"from":"123@lid","to":"5511888888888@c.us","sender":{"id":"5511888888888@c.us"},"type":"chat","body":"nota","t":1793000000}""";
+
+        var normalizado = WppConnectWebhookParser.Parse(raw);
+
+        normalizado.Entradas.Should().BeEmpty();
+        normalizado.Descarte.Should().Be(WebhookSemEfeito.EcoSemDestino);
+    }
+
+    // #2915: o vcard do WPPConnect chega como 'unsupported' com o texto no body: o texto precisa existir para contar.
+    [Fact]
+    public void Vcard_do_WPPConnect_guarda_o_corpo_como_texto()
+    {
+        var raw = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"v1","from":"5511999999999@c.us","type":"vcard","body":"BEGIN:VCARD\nFN:Fulano\nEND:VCARD","t":1793000000}""";
+
+        var mensagem = WppConnectWebhookParser.Parse(raw).Entradas.Single().Mensagens.Single();
+
+        mensagem.Tipo.Should().Be("unsupported");
+        mensagem.TextoCorpo.Should().Be("BEGIN:VCARD\nFN:Fulano\nEND:VCARD");
+    }
+
+    /// <summary>Aviso de sistema da ponte traz body; não é fala do cliente, então não vira texto.</summary>
+    [Theory]
+    [InlineData("notification_template")]
+    [InlineData("call_log")]
+    [InlineData("gp2")]
+    [InlineData("protocol")]
+    public void Aviso_de_sistema_com_body_nao_vira_texto(string tipo)
+    {
+        var raw = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"sys1","from":"5511999999999@c.us","type":"{{{tipo}}}","body":"Aviso do WhatsApp","t":1793000000}""";
+
+        var mensagem = WppConnectWebhookParser.Parse(raw).Entradas.Single().Mensagens.Single();
+
+        mensagem.TextoCorpo.Should().BeNull();
+    }
+
+    [Fact]
+    public void Enquete_do_cliente_guarda_a_pergunta_como_texto()
+    {
+        var raw = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"poll1","from":"5511999999999@c.us","type":"poll_creation","body":"","pollName":"Qual sabor?","t":1793000000}""";
+
+        WppConnectWebhookParser.Parse(raw).Entradas.Single().Mensagens.Single().TextoCorpo.Should().Be("Qual sabor?");
+    }
+
+    [Fact]
+    public void Resposta_de_lista_do_cliente_guarda_o_corpo_como_texto()
+    {
+        var raw = $$$"""{"event":"onmessage","session":"{{{Sessao}}}","id":"lista1","from":"5511999999999@c.us","type":"list_response","body":"Opção B","t":1793000000}""";
+
+        WppConnectWebhookParser.Parse(raw).Entradas.Single().Mensagens.Single().TextoCorpo.Should().Be("Opção B");
+    }
+
+    // #2915: o eco anterior ao início da captura é histórico da loja, como a mensagem recebida.
+    [Fact]
+    public void Eco_anterior_ao_inicio_da_captura_e_descartado()
+    {
+        var raw = $$$"""{"event":"onselfmessage","session":"{{{Sessao}}}","id":"e4","fromMe":true,"from":"5511888888888@c.us","to":"5511999999999@c.us","type":"chat","body":"antigo","t":1793000000}""";
+
+        var normalizado = WppConnectWebhookParser.Parse(raw, inicioDaCaptura: DateTimeOffset.FromUnixTimeSeconds(1793000100));
+
+        normalizado.Entradas.Should().BeEmpty();
+        normalizado.Descarte.Should().Be(WebhookSemEfeito.AnteriorACaptura);
     }
 
     [Fact]

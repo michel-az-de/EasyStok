@@ -18,6 +18,9 @@ public interface IUnitOfWork
     /// </summary>
     bool EhViolacaoDeUnicidade(Exception ex);
 
+    /// <summary>Como <see cref="EhViolacaoDeUnicidade(Exception)"/>, mas só se a violação é da constraint <paramref name="nomeDaConstraint"/>: outra constraint não é a recusa que o chamador trata (B-4, #3985).</summary>
+    bool EhViolacaoDeUnicidade(Exception ex, string nomeDaConstraint);
+
     /// <summary>
     /// A falha do <see cref="CommitAsync"/> é conflito de concorrência otimista (a linha mudou desde a leitura, token
     /// xmin)? A Application não conhece o EF: quem salva em corrida relê a linha e decide se a intenção já foi

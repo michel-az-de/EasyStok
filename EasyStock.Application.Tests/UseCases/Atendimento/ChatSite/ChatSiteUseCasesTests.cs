@@ -158,7 +158,7 @@ public class ChatSiteUseCasesTests
 
         await Enviar().ExecuteAsync(Slug, token, "Oi");
 
-        criada!.OrigemAnuncio.Should().BeSameAs(sessao.OrigemAnuncio);
+        criada!.OrigemAnuncio.Should().Be(sessao.OrigemAnuncio).And.NotBeSameAs(sessao.OrigemAnuncio);
     }
 
     [Fact]

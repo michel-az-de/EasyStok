@@ -241,7 +241,7 @@ namespace EasyStock.Domain.Entities
         /// <summary>#2928: grava a origem do anúncio uma vez só; a primeira que chega vale.</summary>
         public void DefinirOrigemAnuncio(OrigemAnuncio? origem)
         {
-            OrigemAnuncio ??= origem;
+            OrigemAnuncio ??= origem?.Copia(); // #3972: cópia, a instância pode ser owned da conversa
         }
 
         /// <summary>Atrasado = ainda aguardando e o início previsto já passou (US-037, UC-04 E2).</summary>

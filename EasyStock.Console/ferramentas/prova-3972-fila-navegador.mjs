@@ -25,6 +25,8 @@ const conversas = [
     origem: { plataforma: 'google', via: 'site', fonte: 'google', meio: 'cpc', campanha: 'Verão', tituloAnuncio: null, temIdClique: true } }),
   resumo('c-ana-w', { canal: 'WhatsApp', contatoNome: 'Ana', contatoIdExterno: '5511990000003', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 6, inicio: 7, texto: 'Prefiro continuar por aqui, pode ser?', numeroComanda: 57 }),
   resumo('c-ana-s', { canal: 'ChatSite', contatoNome: 'Ana', contatoIdExterno: 'visitante-1', clienteId: '33333333-3333-4333-8333-333333333303', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 8, inicio: 8, texto: 'Oi, vi o anúncio e queria ver o cardápio', numeroComanda: 56, origem: ORIGEM_INSTAGRAM }),
+  resumo('c-bia', { canal: 'WhatsApp', contatoNome: 'Bia', contatoIdExterno: '5511990000004', clienteId: '33333333-3333-4333-8333-333333333304', temPedido: false, situacao: 'Aberta', assumidaPorUsuarioId: null, assumidaPorNome: null, espera: 1, inicio: 1, texto: 'Bom dia, tem cardápio da semana?', numeroComanda: 58 }),
+  resumo('c-vis-3', { canal: 'ChatSite', contatoNome: 'Visitante', contatoIdExterno: 'visitante-4', clienteId: null, temPedido: null, ha: 30, texto: 'Posso retirar na loja?', numeroComanda: 59 }),
   resumo('c-vis-1', { canal: 'ChatSite', contatoNome: null, contatoIdExterno: 'visitante-2', clienteId: null, temPedido: null, ha: 40, texto: 'Aceitam pagamento na entrega?', numeroComanda: 53,
     origem: { plataforma: 'outra', via: 'site_chat', fonte: 'direto', meio: 'organico', campanha: null, tituloAnuncio: null, temIdClique: false } }),
   resumo('c-vis-2', { canal: 'ChatSite', contatoNome: null, contatoIdExterno: 'visitante-3', clienteId: null, temPedido: null, ha: 60 * 24 * 15, texto: 'Vocês têm cardápio para festa?', numeroComanda: 52 }),
@@ -49,6 +51,7 @@ async function abrir(largura = 1440, { movimento = false } = {}) {
     const [, id] = path.match(/\/conversas\/([^/]+)\/mensagens$/) ?? []
     if (id) return ok(mensagens(conversas.find((c) => c.id === id) ?? conversas[0]))
     if (path.endsWith('/pedido')) return ok(null)
+    if (path.endsWith('/dossie') && !path.includes('c-ana')) return ok({ cliente: null, enderecos: [], totalPedidos: 0, notas: [], tags: [] })
     if (path.endsWith('/dossie')) return ok({ cliente: { id: '33333333-3333-4333-8333-333333333303', nome: 'Ana', telefone: '+5511990000003' }, enderecos: [], totalPedidos: 0, notas: [], tags: [] })
     if (path === '/api/atendimento/expediente') return ok({ horarios: [], controleManual: 'ForcarAberta', mensagemLojaFechada: '' }) // loja aberta: o prazo conta o relógio inteiro
     if (path === '/api/atendimento/configuracao') return ok({ slaRespostaMinutos: 5 })
@@ -77,13 +80,19 @@ try {
     await page.getByRole('button', { name: /^Todas/ }).click()
     await page.locator('button[data-conversa-id]').first().waitFor()
     const ordem = await page.locator('button[data-conversa-id]').evaluateAll((els) => els.map((el) => el.dataset.conversaId))
-    assert.deepEqual(ordem.slice(0, 2).sort(), ['c-ana-s', 'c-ana-w'], `as duas conversas da Ana abrem a fila: ${ordem}`)
-    for (const id of ['c-ana-s', 'c-ana-w']) {
+    assert.deepEqual(ordem.slice(0, 3), ['c-ana-s', 'c-ana-w', 'c-bia'], `os novos abrem a fila, quem espera há mais tempo primeiro: ${ordem}`)
+    for (const id of ['c-ana-s', 'c-ana-w', 'c-bia']) {
       const texto = await cartao(page, id).innerText()
       assert.match(texto, /Novo · sem pedido/, `${id}: selo`)
       assert.match(texto, /espera \d+ min/, `${id}: tempo de espera no lugar da hora`)
       assert.match(await cartao(page, id).getAttribute('aria-label'), /espera \d+ min/, `${id}: o nome acessível diz a espera que a tela mostra`)
     }
+    // O tempo só fica vermelho depois do prazo de resposta (5 min): 1 min não tem a classe; 6 e 8 min têm.
+    const vermelho = (id) => cartao(page, id).locator('time').evaluate((el) => /esperaDoNovo/.test(el.className))
+    assert.equal(await vermelho('c-bia'), false, 'com 1 min de espera o tempo não é vermelho')
+    assert.match(await cartao(page, 'c-bia').locator('time').innerText(), /^espera 1 min$/)
+    assert.equal(await vermelho('c-ana-w'), true, 'com 6 min, depois do prazo, é vermelho')
+    assert.equal(await vermelho('c-ana-s'), true)
     assert.match(await cartao(page, 'c-ana-s').innerText(), /Instagram/)
     assert.match(await cartao(page, 'c-ana-w').innerText(), /WhatsApp direto/)
     assert.match(await cartao(page, 'c-quatro').innerText(), /Google \(anúncio Verão\)/)
@@ -105,6 +114,23 @@ try {
     await page.waitForTimeout(1500) // o pulso termina (1,28 s) antes da captura
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(pasta, 'fila-cliente-novo.png') })
+    // Aba "Precisa de você": o novo entra desde o primeiro minuto, no topo, e o contador bate com a lista.
+    await page.getByRole('button', { name: /^Precisa de você/ }).click()
+    await page.waitForTimeout(300)
+    const daAba = await page.locator('button[data-conversa-id]').evaluateAll((els) => els.map((el) => el.dataset.conversaId))
+    assert.deepEqual(daAba, ['c-ana-s', 'c-ana-w', 'c-bia'], `aba Precisa de você: ${daAba}`)
+    assert.match(await page.getByRole('button', { name: /^Precisa de você/ }).innerText(), /3/, 'o contador da aba bate com a lista')
+  })
+
+  await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra o 1º contato', async () => {
+    const page = await abrir()
+    await page.getByRole('button', { name: /^Todas/ }).click() // a aba escolhida no caso anterior fica guardada
+    await cartao(page, 'c-vis-3').click()
+    const cabecalho = page.locator('[data-cabecalho-conversa]')
+    await cabecalho.getByText(/1º contato \d{2}:\d{2}/).waitFor()
+    const texto = (await cabecalho.innerText()).replace(/\s+/g, ' ')
+    assert.doesNotMatch(texto, /Atendimento 59/, `o número já está no nome: ${texto}`)
+    assert.match(texto, /#59/, 'o número segue no nome do visitante')
   })
 
   await caso('a conversa: "Atendimento 57" com o caminho na linha de apoio e o bloco "De onde veio" na Ficha', async () => {

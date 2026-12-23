@@ -1,3 +1,4 @@
+using System.Net;
 using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Security;
@@ -12,11 +13,10 @@ namespace EasyStock.Worker.BackgroundServices;
 /// Um ciclo do polling de eventos do iFood (F1.3, #3859). Ordem fixa: buscar, gravar (único por id do evento), ack,
 /// processar. Só a leitura das conexões abre o bypass de RLS (cross-tenant por natureza: lista as lojas de todas as
 /// empresas); gravar e processar rodam por empresa, com o tenant fixado, um evento por escopo. Sem lojas conectadas não há
-/// chamada HTTP. Falha ao gravar um evento do lote derruba o lote antes do ack: o iFood reentrega e o índice único deduplica.
+/// chamada HTTP. Só evento com erro de dado (Postgres 22xxx, 23502) é logado e recebe ack com os demais (senão trava o lote a cada ciclo); outra falha de gravação sobe e o lote fica sem ack (a gravação é idempotente); a IIfoodApi (typed HttpClient) é resolvida por ciclo, nunca guardada.
 /// </summary>
 public sealed class IfoodEventosPoller(
     IServiceScopeFactory scopes,
-    IIfoodApi api,
     TimeProvider time,
     ILogger<IfoodEventosPoller> logger)
 {
@@ -70,24 +70,60 @@ public sealed class IfoodEventosPoller(
 
     private async Task BuscarGravarEConfirmarAsync(string[] lote, Dictionary<string, Guid> lojas, CancellationToken ct)
     {
-        IReadOnlyList<IfoodEvento> eventos;
-        using (var prazo = CriarPrazo(ct))
-            eventos = await api.BuscarEventosAsync(lote, prazo.Token);
+        using var escopoApi = scopes.CreateScope();
+        var api = escopoApi.ServiceProvider.GetRequiredService<IIfoodApi>();
+        var eventos = await BuscarSemRecusadasAsync(api, lote, ct);
         if (eventos.Count == 0) return;
 
         var agora = time.GetUtcNow().UtcDateTime;
         foreach (var e in eventos.OrderBy(e => e.CreatedAt))
-            await GravarAsync(e, lojas, agora, ct);
+        {
+            try { await GravarAsync(e, lojas, agora, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested && EhErroDeDado(ex))
+            {
+                // Dado que nunca vai gravar: sem dado pessoal no log; fica sem gravar e com ack, o iFood não reentrega.
+                // Qualquer outra falha (banco fora, timeout, deadlock) sobe: o lote fica sem ack e o iFood reentrega.
+                logger.LogError(ex, "Evento do iFood {EventoId} ({Codigo}, pedido {OrderId}, merchant {MerchantId}) tem dado que não grava; segue com ack.",
+                    e.Id, e.Code, e.OrderId, e.MerchantId);
+            }
+        }
 
         // Ack de todo evento que voltou com 200, inclusive repetido e de loja sem vínculo; só depois de gravar (doc do iFood).
         using var prazoAck = CriarPrazo(ct);
         await api.ConfirmarEventosAsync(eventos.Select(e => e.Id).Distinct().ToList(), prazoAck.Token);
     }
 
+    /// <summary>
+    /// 403 com lojas recusadas (<c>unauthorizedMerchants</c>): repete UMA vez sem elas, com aviso, e nunca com lote vazio.
+    /// 403 sem lista, lista que não bate com o lote ou segunda falha sobem para o ciclo, que loga e pula o lote.
+    /// </summary>
+    private async Task<IReadOnlyList<IfoodEvento>> BuscarSemRecusadasAsync(IIfoodApi api, string[] lote, CancellationToken ct)
+    {
+        try { return await BuscarAsync(api, lote, ct); }
+        catch (IfoodApiException ex) when (ex.Status == HttpStatusCode.Forbidden && ex.LojasRecusadas.Count > 0)
+        {
+            var restantes = lote.Where(l => !ex.LojasRecusadas.Contains(l, StringComparer.OrdinalIgnoreCase)).ToArray();
+            if (restantes.Length == lote.Length) throw;
+            logger.LogWarning("Polling do iFood: loja(s) recusada(s) com 403: {Lojas}. Repete sem elas ({Restantes} loja(s)).",
+                string.Join(", ", ex.LojasRecusadas), restantes.Length);
+            return restantes.Length == 0 ? [] : await BuscarAsync(api, restantes, ct);
+        }
+    }
+
+    private async Task<IReadOnlyList<IfoodEvento>> BuscarAsync(IIfoodApi api, string[] lojas, CancellationToken ct)
+    {
+        using var prazo = CriarPrazo(ct);
+        return await api.BuscarEventosAsync(lojas, prazo.Token);
+    }
+
     private async Task GravarAsync(IfoodEvento e, Dictionary<string, Guid> lojas, DateTime agora, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         var sp = scope.ServiceProvider;
+        // O iFood manda UTC; data sem fuso não entra em timestamptz e travaria o lote a cada ciclo.
+        var criadoEm = e.CreatedAt.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc)
+            : e.CreatedAt.ToUniversalTime();
         if (lojas.TryGetValue(e.MerchantId.ToLowerInvariant(), out var empresaId))
         {
             sp.GetRequiredService<ITenantContextAccessor>().SetCurrentTenant(empresaId);
@@ -95,7 +131,7 @@ public sealed class IfoodEventosPoller(
             // O índice único é o "uma vez": repetido não insere e mesmo assim recebe ack.
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO ifood_eventos (id, empresa_id, evento_id, merchant_id, codigo, order_id, criado_no_ifood, recebido_em, situacao, tentativas)
-                VALUES ({Guid.NewGuid()}, {empresaId}, {e.Id}, {e.MerchantId}, {e.Code}, {e.OrderId}, {e.CreatedAt}, {agora}, 0, 0)
+                VALUES ({Guid.NewGuid()}, {empresaId}, {e.Id}, {e.MerchantId}, {e.Code}, {e.OrderId}, {criadoEm}, {agora}, 0, 0)
                 ON CONFLICT (evento_id) DO NOTHING
                 """, ct);
             return;
@@ -104,7 +140,7 @@ public sealed class IfoodEventosPoller(
         var plataforma = sp.GetRequiredService<EasyStockDbContext>();
         var novos = await plataforma.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ifood_eventos_sem_vinculo (id, evento_id, merchant_id, codigo, order_id, criado_no_ifood, recebido_em)
-            VALUES ({Guid.NewGuid()}, {e.Id}, {e.MerchantId}, {e.Code}, {e.OrderId}, {e.CreatedAt}, {agora})
+            VALUES ({Guid.NewGuid()}, {e.Id}, {e.MerchantId}, {e.Code}, {e.OrderId}, {criadoEm}, {agora})
             ON CONFLICT (evento_id) DO NOTHING
             """, ct);
         if (novos > 0)
@@ -155,6 +191,11 @@ public sealed class IfoodEventosPoller(
 
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>Erro de dado comprovado (Postgres 22xxx dados inválidos ou 23502 not null), direto ou dentro de DbUpdateException.</summary>
+    internal static bool EhErroDeDado(Exception ex) =>
+        (ex as Npgsql.PostgresException ?? ex.InnerException as Npgsql.PostgresException)?.SqlState is { } s
+        && (s.StartsWith("22", StringComparison.Ordinal) || s == "23502");
 
     private static CancellationTokenSource CriarPrazo(CancellationToken ct)
     {

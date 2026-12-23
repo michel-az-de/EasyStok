@@ -114,17 +114,152 @@ public class IfoodEventosPollingIntegrationTests(PostgreSqlDatabaseFixture fixtu
             .SelectMany(c => (IEnumerable<string>)c.GetArguments()[0]!);
 
     [SkippableFact]
-    public async Task Falha_ao_gravar_nao_da_ack()
+    public async Task Evento_que_nao_grava_nao_trava_o_lote_e_recebe_ack_com_log()
     {
         await PrepararAsync();
         using var sp = Provider();
-        // Codigo maior que varchar(16): o INSERT estoura no banco, sem ack.
-        Entrega(Evento("e1", LojaA, 1, code: new string('X', 40)));
+        // Codigo maior que varchar(16): o INSERT de e1 estoura no banco; e2 e bom.
+        Entrega(Evento("e1", LojaA, 1, code: new string('X', 40)), Evento("e2", LojaA, 2));
 
         await CicloAsync(sp);
 
+        (await GravadosAsync()).Select(e => e.EventoId).Should().Equal("e2");
+        Confirmados().Should().BeEquivalentTo("e1", "e2"); // o iFood nao reentrega o que nunca vai gravar
+        _logs.Itens.Should().Contain(l => l.Nivel == LogLevel.Error && l.Texto.Contains("e1") && l.Texto.Contains("XXXX") && l.Texto.Contains("pedido-e1"));
+    }
+
+    [SkippableFact]
+    public async Task Evento_com_data_sem_fuso_grava_como_utc()
+    {
+        await PrepararAsync();
+        using var sp = Provider();
+        Entrega(Evento("e1", LojaA, 1) with { CreatedAt = DateTime.SpecifyKind(Base.AddMinutes(1), DateTimeKind.Unspecified) });
+
+        await CicloAsync(sp);
+
+        (await GravadosAsync()).Select(e => e.EventoId).Should().Equal("e1");
+        Confirmados().Should().BeEquivalentTo("e1");
+    }
+
+    [SkippableFact]
+    public async Task Falha_passageira_ao_gravar_nao_da_ack_e_o_evento_volta_no_ciclo_seguinte()
+    {
+        await PrepararAsync();
+        using var sp = Provider();
+        // 40001 (serializacao) imita falha passageira: nao e erro de dado, entao o lote nao pode receber ack.
+        await using (var db = fixture.CreateDbContext())
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE OR REPLACE FUNCTION falha_passageira() RETURNS trigger AS $$
+                BEGIN RAISE EXCEPTION 'falha passageira' USING ERRCODE = '40001'; END $$ LANGUAGE plpgsql;
+                DROP TRIGGER IF EXISTS falha_passageira ON ifood_eventos;
+                CREATE TRIGGER falha_passageira BEFORE INSERT ON ifood_eventos
+                FOR EACH ROW WHEN (NEW.evento_id = 'e1') EXECUTE FUNCTION falha_passageira();
+                """);
+        try
+        {
+            Entrega(Evento("e1", LojaA, 1), Evento("e2", LojaA, 2));
+
+            await CicloAsync(sp);
+
+            Confirmados().Should().BeEmpty();
+            (await GravadosAsync()).Should().BeEmpty();
+        }
+        finally
+        {
+            // O banco da fixture é compartilhado: o gatilho não pode sobrar para os outros testes.
+            await using var db = fixture.CreateDbContext();
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS falha_passageira ON ifood_eventos");
+        }
+        await CicloAsync(sp);
+
+        (await GravadosAsync()).Select(e => e.EventoId).Should().Equal("e1", "e2");
+        Confirmados().Should().BeEquivalentTo("e1", "e2");
+    }
+
+    private IfoodApiException Recusa(params string[] lojas) =>
+        new(System.Net.HttpStatusCode.Forbidden, "GET events/v1.0/events:polling", "Forbidden", lojas);
+
+    private List<string[]> ChamadasDePolling() =>
+        _api.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IIfoodApi.BuscarEventosAsync))
+            .Select(c => ((IEnumerable<string>)c.GetArguments()[0]!).ToArray()).ToList();
+
+    [SkippableFact]
+    public async Task Polling_403_com_loja_recusada_repete_uma_vez_sem_ela_e_loga_aviso()
+    {
+        await PrepararAsync();
+        using var sp = Provider();
+        _api.BuscarEventosAsync(default!, default).ReturnsForAnyArgs(ci =>
+            ((IEnumerable<string>)ci.Args()[0]).Contains(LojaA)
+                ? Task.FromException<IReadOnlyList<IfoodEvento>>(Recusa(LojaA.ToUpperInvariant()))
+                : Task.FromResult<IReadOnlyList<IfoodEvento>>([Evento("e1", LojaB, 1)]));
+
+        await CicloAsync(sp);
+
+        var chamadas = ChamadasDePolling();
+        chamadas.Should().HaveCount(2);
+        chamadas[1].Should().Equal(LojaB);
+        (await GravadosAsync()).Select(e => e.EventoId).Should().Equal("e1");
+        Confirmados().Should().BeEquivalentTo("e1");
+        _logs.Itens.Should().Contain(l => l.Nivel == LogLevel.Warning && l.Texto.Contains(LojaA, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [SkippableFact]
+    public async Task Polling_403_com_todas_as_lojas_recusadas_nao_chama_de_novo_nem_derruba_o_ciclo()
+    {
+        await PrepararAsync();
+        using var sp = Provider();
+        _api.BuscarEventosAsync(default!, default).ReturnsForAnyArgs(
+            Task.FromException<IReadOnlyList<IfoodEvento>>(Recusa(LojaA, LojaB)));
+
+        await CicloAsync(sp);
+
+        ChamadasDePolling().Should().HaveCount(1);
         Confirmados().Should().BeEmpty();
-        (await GravadosAsync()).Should().BeEmpty();
+        _logs.Itens.Should().Contain(l => l.Nivel == LogLevel.Warning && l.Texto.Contains(LojaA) && l.Texto.Contains(LojaB));
+    }
+
+    [SkippableFact]
+    public async Task Polling_403_sem_lista_ou_segunda_falha_pula_o_lote_sem_repetir_em_loop()
+    {
+        await PrepararAsync();
+        using var sp = Provider();
+        _api.BuscarEventosAsync(default!, default).ReturnsForAnyArgs(
+            Task.FromException<IReadOnlyList<IfoodEvento>>(Recusa()));
+
+        await CicloAsync(sp);
+
+        ChamadasDePolling().Should().HaveCount(1);
+
+        _api.ClearReceivedCalls();
+        _api.BuscarEventosAsync(default!, default).ReturnsForAnyArgs(ci =>
+            Task.FromException<IReadOnlyList<IfoodEvento>>(Recusa(((IEnumerable<string>)ci.Args()[0]).First())));
+
+        await CicloAsync(sp);
+
+        ChamadasDePolling().Should().HaveCount(2, "a repetição é uma só, mesmo que o iFood recuse de novo");
+        Confirmados().Should().BeEmpty();
+    }
+
+    [SkippableFact]
+    public async Task Ack_so_acontece_depois_de_gravar()
+    {
+        await PrepararAsync();
+        using var sp = Provider();
+        Entrega(Evento("e1", LojaA, 1));
+        var gravadosNoAck = -1;
+        _api.ConfirmarEventosAsync(default!, default).ReturnsForAnyArgs(async _ => gravadosNoAck = (await GravadosAsync()).Count);
+
+        await CicloAsync(sp);
+
+        gravadosNoAck.Should().Be(1);
+    }
+
+    [Fact]
+    public void Api_do_ifood_nao_e_capturada_no_construtor_dos_singletons()
+    {
+        // IIfoodApi e typed HttpClient (transient): preso em singleton fica com o handler e o DNS velhos.
+        foreach (var tipo in new[] { typeof(IfoodEventosPoller), typeof(IfoodEventosPollingService) })
+            tipo.GetConstructors().Single().GetParameters().Select(p => p.ParameterType).Should().NotContain(typeof(IIfoodApi));
     }
 
     [SkippableFact]

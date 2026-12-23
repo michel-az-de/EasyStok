@@ -85,6 +85,17 @@ public static class PedidoStateMachine
         };
 
     /// <summary>
+    /// Pedido de canal ainda em andamento: segura a troca e a desconexao da loja (B-6, #3985). Conjunto proprio, nao
+    /// <see cref="Abertos"/>, que serve a outra regra. Status novo do enum precisa ser classificado no teste que percorre o enum.
+    /// </summary>
+    public static IReadOnlySet<StatusPedido> EmAndamentoNoCanal { get; } =
+        new HashSet<StatusPedido>
+        {
+            StatusPedido.Aguardando, StatusPedido.Preparando, StatusPedido.Pronto,
+            StatusPedido.SaiuParaEntrega, StatusPedido.AguardandoAceiteCanal,
+        };
+
+    /// <summary>
     /// Status em que um pedido pode nascer (#2174): o fluxo do ERP começa em Aguardando, o checkout
     /// pago do storefront em Rascunho (ADR-0014) e o cardápio guest em AguardandoAprovacaoBaba.
     /// </summary>
