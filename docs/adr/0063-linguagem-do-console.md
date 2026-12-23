@@ -74,8 +74,9 @@ reduzido o cartão continua piscando no mesmo ciclo (#4034, 23/12/2026), porque 
 cumpria em computador com as animações do sistema desligadas; a regra do cartão vence o zerar do `base.css` com `!important`,
 como a espera. Desvio do WCAG 2.2.2 assumido na #4034 para cumprir o pedido: o pisca começa sozinho, dura mais de 5 s e não
 tem controle de pausa (a preferência do sistema deixou de ser esse controle); só para, cartão a cartão, quando alguém abre a
-conversa. O WCAG 2.3.1 é cumprido: só troca cor, a menos de 1 piscada por segundo. Outros pontos da tela já têm animação em
-laço (carregando, gravação); esta é a única na fila de conversas, e nenhuma outra deve entrar na fila sem uma exceção própria.
+conversa ou responde. O WCAG 2.3.1 é cumprido: só troca cor, a menos de 1 piscada por segundo. Outros pontos da tela já têm
+animação em laço (carregando, gravação); esta é a única na fila de conversas, e nenhuma outra deve entrar na fila sem uma
+exceção própria.
 
 ### D5 · Copy
 

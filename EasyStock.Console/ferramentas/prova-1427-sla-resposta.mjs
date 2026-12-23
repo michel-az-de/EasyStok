@@ -181,10 +181,11 @@ confere('prazo vencido mantém destaque estático sem piscar sobre a seleção',
   // #2232 (X1): o prazo vai no nome acessível composto do cartão.
   assert.match(cartao, /atrasada: slaEstourado/)
   // Prazo estourado não pisca. Única animação infinita da folha: o cliente novo não visto (#3972, exceção da ADR-0063 D4), inclusive a regra de movimento reduzido (#4034).
-  // O bloco de movimento reduzido só sai da conta se todos os seletores dele forem do .novoNaoVisto: um laço novo em outra regra,
-  // ou de carona nesse bloco, continua sendo pego.
+  // O bloco de movimento reduzido só sai da conta se todos os seletores dele forem o próprio cartão .novoNaoVisto (sem descendente
+  // nem irmão): um laço novo em outra regra, ou de carona nesse bloco, continua sendo pego.
+  const doCartao = String.raw`\.cartao\.novoNaoVisto[^,{}\s>~+]*`
   const semOPiscaDoNovo = folha.replace(/animation:\s*piscaDoNovo[^;]*;/, '')
-    .replace(/@media \(prefers-reduced-motion: reduce\) \{\s*(?:\.cartao\.novoNaoVisto[^,{}]*,\s*)*\.cartao\.novoNaoVisto[^,{}]*\{[^{}]*\}\s*\}/, '')
+    .replace(new RegExp(String.raw`@media \(prefers-reduced-motion: reduce\) \{\s*(?:${doCartao},\s*)*${doCartao}\s*\{[^{}]*\}\s*\}`), '')
   assert.doesNotMatch(semOPiscaDoNovo, /piscaSla|infinite/)
   // #2420: a seleção passou ao âmbar claro da marca, sem traço lateral.
   assert.match(folha, /\.cartao\[aria-current='true'\]\s*\{[^}]*background:\s*var\(--marca-claro\)/)
