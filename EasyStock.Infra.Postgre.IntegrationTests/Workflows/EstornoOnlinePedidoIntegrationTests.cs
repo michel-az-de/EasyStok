@@ -481,7 +481,7 @@ public sealed class EstornoOnlinePedidoIntegrationTests(PostgreSqlDatabaseFixtur
         var saida = await db.MovimentosCaixa.SingleAsync(m => m.Tipo == "saida");
         saida.Valor.Should().Be(40m, "o dinheiro já saiu no provedor: o registro não se perde");
         saida.DataMovimento.Should().Be(Agora);
-        var caixa = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(new CaixaRepository(db)))
+        var caixa = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(new CaixaRepository(db)), new CaixaRepository(db))
             .ExecuteAsync(new ObterCaixaDiaQuery(input.EmpresaId, dia));
         caixa.Fechado.Should().BeTrue();
         caixa.SaldoEsperado.Should().Be(100m, "o total é o do fechamento");

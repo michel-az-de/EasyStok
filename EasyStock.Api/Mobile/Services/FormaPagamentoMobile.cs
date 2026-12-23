@@ -9,11 +9,6 @@ public static class FormaPagamentoMobile
     /// <summary>Forma usada quando o aparelho nao informa (PWA antigo, antes do #1493).</summary>
     public const string Padrao = "dinheiro";
 
-    private static readonly HashSet<string> Validas = new(StringComparer.Ordinal)
-    {
-        "pix", "dinheiro", "credito", "debito", "transferencia", "outro"
-    };
-
     /// <summary>
     /// Vazio vira null (aparelho antigo). Valor fora da lista vira "outro": se o aparelho
     /// mandou algo, nao e certeza de dinheiro, entao nao pode cair na gaveta.
@@ -21,8 +16,7 @@ public static class FormaPagamentoMobile
     public static string? Normalizar(string? metodo)
     {
         if (string.IsNullOrWhiteSpace(metodo)) return null;
-        var m = metodo.Trim().ToLowerInvariant();
-        return Validas.Contains(m) ? m : "outro";
+        return EasyStock.Domain.Financeiro.MetodosPagamentoCaixa.Normalizar(metodo) ?? "outro";
     }
 
     /// <summary>Forma que vai para o ERP: a informada ou <see cref="Padrao"/>.</summary>

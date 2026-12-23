@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useConexaoIfood } from '../../../aplicacao/useConexaoIfood'
-import { erroDoIdentificadorDoIfood, identificadorDoIfoodValido, situacaoDoIfood, textoDaConfirmacaoDeDesligar } from '../../../dominio/conexaoIfood'
+import { ACAO_TESTAR, erroDoIdentificadorDoIfood, identificadorDoIfoodValido, situacaoDoIfood, textoDaConfirmacaoDeDesligar } from '../../../dominio/conexaoIfood'
 import { Botao } from '../../../componentes/Botao'
 import { CampoTexto } from '../../../componentes/Campo'
 import { EsqueletoDeLista } from '../../../componentes/Esqueleto'
@@ -14,10 +14,10 @@ const CLASSE_DO_TOM = { perigo: css.avisoPerigo, aviso: css.avisoAtencao }
 const DICA_DO_CODIGO = 'Copie o código da loja no Portal do Parceiro do iFood (parece 3f2b8c1e-5d4a-...).'
 
 // F1.10 (#3866), fatia 1: vínculo da loja com o iFood. O código é o identificador do merchant. O estado vem
-// só da API; testar e a saúde entram com a F1.2, então aqui não há botão Testar. Se a leitura falha, o
+// só da API; o Testar de novo aparece só em "Com falha" e "Autorização vencida" (M-8). Se a leitura falha, o
 // cartão mostra só o erro: nunca "Desconectado" no lugar de um estado que não se conhece.
 export function CartaoIfood() {
-  const { carregado, conexao, erro, aviso, falhouLeitura, ocupado, origemDoErro, conectar, desconectar, limparErro, tentarDeNovo } = useConexaoIfood()
+  const { carregado, conexao, erro, aviso, falhouLeitura, ocupado, origemDoErro, conectar, desconectar, testar, limparErro, tentarDeNovo } = useConexaoIfood()
   const [confirmando, setConfirmando] = useState(false)
   const botaoAbrir = useRef(null)
   const botaoDesconectar = useRef(null)
@@ -75,6 +75,7 @@ export function CartaoIfood() {
       </div>
       {situacao.podeDesconectar && (
         <div className={css.rodapeCartao}>
+          {situacao.podeTestar && <Botao variante="texto" onClick={testar} disabled={ocupado}>{ocupado ? 'Testando…' : ACAO_TESTAR}</Botao>}
           <Botao ref={botaoDesconectar} variante="texto" onClick={() => { fechar(); setConfirmando(true) }} disabled={ocupado}>Desconectar o iFood</Botao>
         </div>
       )}

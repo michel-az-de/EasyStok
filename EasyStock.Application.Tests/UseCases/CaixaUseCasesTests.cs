@@ -397,7 +397,7 @@ public class CaixaUseCasesTests
     public async Task RegistrarMovimento_DeveLancarValidation_QuandoTipoNaoEEntradaNemSaida(string tipo)
     {
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         var act = () => useCase.ExecuteAsync(
@@ -444,7 +444,7 @@ public class CaixaUseCasesTests
     public async Task RegistrarMovimento_DeveLancarValidation_QuandoValorMenorOuIgualAZero(decimal valor)
     {
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         var act = () => useCase.ExecuteAsync(
@@ -462,7 +462,7 @@ public class CaixaUseCasesTests
         var lojas = Substitute.For<ILojaRepository>();
         lojas.GetByIdAsync(Arg.Any<Guid>(), Arg.Any<Guid>()).Returns((EasyStock.Domain.Entities.Loja?)null);
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>(), lojas);
 
         var act = () => useCase.ExecuteAsync(
@@ -482,7 +482,7 @@ public class CaixaUseCasesTests
             .Returns(FechamentoCaixa.Criar(empresaId, data, 0, 0, 0, 0, 0));
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         var act = () => useCase.ExecuteAsync(
@@ -507,7 +507,7 @@ public class CaixaUseCasesTests
             .Returns(FechamentoCaixa.Criar(empresaId, DiaFixo, 0, 0, 0, 0, 0));
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         var act = () => useCase.ExecuteAsync(
@@ -528,7 +528,7 @@ public class CaixaUseCasesTests
             .Returns(FechamentoCaixa.Criar(empresaId, DiaFixo, 0, 0, 0, 0, 0, lojaId));
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         await useCase.ExecuteAsync(
@@ -545,7 +545,7 @@ public class CaixaUseCasesTests
             .Returns((FechamentoCaixa?)null);
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         var result = await useCase.ExecuteAsync(
@@ -572,7 +572,7 @@ public class CaixaUseCasesTests
         _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, Arg.Any<DateOnly>(), null).Returns(0m);
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         // Saída de R$500 num caixa com R$100 → bloqueia (FIN-003).
@@ -594,7 +594,7 @@ public class CaixaUseCasesTests
             .Returns(new[] { MovimentoCaixa.Criar(empresaId, "abertura", 100m) });
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         var act = () => useCase.ExecuteAsync(
@@ -615,7 +615,7 @@ public class CaixaUseCasesTests
         _repo.GetMovimentosDoDiaAsync(empresaId, Arg.Any<DateOnly>(), lojaId)
             .Returns(new[] { MovimentoCaixa.Criar(empresaId, "abertura", 100m, null, lojaId) });
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         await useCase.ExecuteAsync(new RegistrarMovimentoCaixaCommand(empresaId, "saida", 80m,
@@ -640,7 +640,7 @@ public class CaixaUseCasesTests
     // ─── #3592: o lançamento do aparelho entra uma vez no caixa ───
 
     private RegistrarMovimentoCaixaUseCase UcRegistrar() => new(_repo, _uow,
-        new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+        new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
         Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
     [Fact]
@@ -703,7 +703,7 @@ public class CaixaUseCasesTests
         _repo.GetPagamentosPedidosListaNoIntervaloAsync(empresaId, Arg.Any<DateTime>(), Arg.Any<DateTime>(), null)
             .Returns(new[] { new PedidoPagamento { Id = Guid.NewGuid(), Metodo = "pix", Valor = 400m, PagoEm = DateTime.UtcNow } });
         return new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
     }
 
@@ -768,7 +768,7 @@ public class CaixaUseCasesTests
         _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, Arg.Any<DateOnly>(), null).Returns(0m);
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         var result = await useCase.ExecuteAsync(
@@ -787,7 +787,7 @@ public class CaixaUseCasesTests
         _repo.GetFechamentoDoDiaAsync(empresaId, Arg.Any<DateOnly>(), null).Returns((FechamentoCaixa?)null);
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         // Saída web sem método/descrição → bloqueia (rastro de auditoria, FIN-003).
@@ -805,7 +805,7 @@ public class CaixaUseCasesTests
         _repo.GetFechamentoDoDiaAsync(empresaId, Arg.Any<DateOnly>(), null).Returns((FechamentoCaixa?)null);
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         // Mobile promove fato já registrado no device — não passa pela guarda de saldo (FIN-003).
@@ -839,7 +839,7 @@ public class CaixaUseCasesTests
                 ValorTotal = Dinheiro.FromDecimal(4414m), FormaPagamentoPrincipal = "dinheiro" } });
 
         var useCase = new RegistrarMovimentoCaixaUseCase(_repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         // Saída de R$500 contra saldo esperado R$4.514 (100 + 4414) → deve PERMITIR.
@@ -1043,7 +1043,7 @@ public class CaixaUseCasesTests
         _repo.GetTotalVendasNoIntervaloAsync(empresaId, Arg.Any<DateTime>(), Arg.Any<DateTime>(), null).Returns(0m);
         _repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, Arg.Any<DateTime>(), Arg.Any<DateTime>(), null).Returns(0m);
 
-        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo));
+        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo);
         var result = await useCase.ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje));
 
         result.Aberto.Should().BeTrue();
@@ -1099,14 +1099,14 @@ public class CaixaUseCasesTests
     }
 
     [Fact]
-    public async Task ObterCaixaDia_SemRepositorio_PagoNoIfoodEZero()
+    public async Task ObterCaixaDia_SemPagamentoDoIfood_PagoNoIfoodEZero()
     {
         var empresaId = Guid.NewGuid();
         var hoje = EasyStock.Application.Common.HorarioBrasil.Hoje();
         _repo.GetFechamentoDoDiaAsync(empresaId, hoje, null).Returns((FechamentoCaixa?)null);
         _repo.GetMovimentosDoDiaAsync(empresaId, hoje, null).Returns(Array.Empty<MovimentoCaixa>());
 
-        var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo))
+        var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo)
             .ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje));
 
         result.PagoNoIfood.Should().Be(0m);
@@ -1123,7 +1123,7 @@ public class CaixaUseCasesTests
         _repo.GetTotalVendasDoDiaAsync(empresaId, hoje, null).Returns(0m);
         _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, hoje, null).Returns(0m);
 
-        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo));
+        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo);
         var result = await useCase.ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje));
 
         result.Aberto.Should().BeTrue();
@@ -1143,7 +1143,7 @@ public class CaixaUseCasesTests
         _repo.GetTotalVendasDoDiaAsync(empresaId, ontem, null).Returns(0m);
         _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, ontem, null).Returns(0m);
 
-        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo));
+        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo);
         var result = await useCase.ExecuteAsync(new ObterCaixaDiaQuery(empresaId, ontem));
 
         result.Aberto.Should().BeFalse();
@@ -1163,7 +1163,7 @@ public class CaixaUseCasesTests
         _repo.GetTotalVendasDoDiaAsync(empresaId, hoje, null).Returns(0m);
         _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, hoje, null).Returns(0m);
 
-        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo));
+        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo);
         var result = await useCase.ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje));
 
         result.Fechado.Should().BeTrue();
@@ -1182,7 +1182,7 @@ public class CaixaUseCasesTests
         _repo.GetTotalVendasDoDiaAsync(empresaId, hoje, null).Returns(0m);
         _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, hoje, null).Returns(0m);
 
-        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo));
+        var useCase = new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo);
         var result = await useCase.ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje));
 
         result.Aberto.Should().BeFalse();
@@ -1282,7 +1282,7 @@ public class CaixaUseCasesTests
         _repo.GetTotalVendasDoDiaAsync(empresaId, dia, null).Returns(0m);
         _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, dia, null).Returns(480m);
 
-        var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo))
+        var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo)
             .ExecuteAsync(new ObterCaixaDiaQuery(empresaId, dia));
 
         result.Fechado.Should().BeTrue();
@@ -1301,7 +1301,7 @@ public class CaixaUseCasesTests
             .Returns(new[] { MovimentoCaixa.Criar(empresaId, "abertura", 100m) });
         _repo.GetTotalPagamentosPedidosDoDiaAsync(empresaId, hoje, null).Returns(480m);
 
-        var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo))
+        var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo)
             .ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje));
 
         result.SaldoEsperado.Should().Be(580m);
@@ -1326,7 +1326,7 @@ public class CaixaUseCasesTests
         _repo.GetMovimentosNoIntervaloAsync(empresaId, inicioDeOntem, fimDeHoje, null).Returns(new[] { aberturaOntem });
         _repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, inicioDeOntem, fimDeHoje, null).Returns(80m);
 
-        var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo))
+        var result = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo)
             .ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje));
 
         result.AberturaPendenteCrossDay.Should().BeTrue();
@@ -1378,7 +1378,7 @@ public class CaixaUseCasesTests
     }
 
     private EstornarMovimentoCaixaUseCase NovoEstornar() => new(_repo, _uow,
-        new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+        new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
         Substitute.For<ILogger<EstornarMovimentoCaixaUseCase>>());
 
     private MovimentoCaixa GavetaComSuprimentoDe100ESangriaDe80(Guid empresaId)

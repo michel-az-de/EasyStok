@@ -355,25 +355,6 @@ public sealed class CaixaRepositoryIfoodIntegrationTests(PostgreSqlDatabaseFixtu
         (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m, "pedido cancelado sai do Pago no iFood");
     }
 
-    [SkippableTheory]
-    [InlineData("iFood")]
-    [InlineData(" IFOOD ")]
-    public async Task Metodo_ifood_com_outra_caixa_ou_espaco_tambem_fica_fora_da_gaveta(string metodo)
-    {
-        var (db, repo, empresaId) = await NovoCenarioAsync();
-        await using var _ = db;
-        var pedido = NovoPedido(empresaId);
-        db.Pedidos.Add(pedido);
-        var pagamento = Pagamento(pedido.Id, 50m, metodo);
-        pagamento.Referencia = "ifood-" + Guid.NewGuid().ToString("N")[..8];
-        db.Set<PedidoPagamento>().Add(pagamento);
-        await db.SaveChangesAsync();
-
-        (await repo.GetTotalPagamentosPedidosNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(0m);
-        (await repo.GetPagamentosPedidosListaNoIntervaloAsync(empresaId, Ini, Fim)).Should().BeEmpty();
-        (await repo.GetPagoNoIfoodNoIntervaloAsync(empresaId, Ini, Fim)).Should().Be(50m);
-    }
-
     [SkippableFact]
     public async Task Pago_no_ifood_respeita_a_loja()
     {

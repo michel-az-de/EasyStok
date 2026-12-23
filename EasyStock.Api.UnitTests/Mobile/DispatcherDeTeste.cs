@@ -16,7 +16,7 @@ internal static class DispatcherDeTeste
     public static EstornarMovimentoCaixaUseCase EstornoDeCaixa(EasyStockDbContext db)
     {
         var repo = SemTravaDeTransacao(new CaixaRepository(db));
-        return new(repo, db, new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo)),
+        return new(repo, db, new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo), repo),
             NullLogger<EstornarMovimentoCaixaUseCase>.Instance);
     }
 
