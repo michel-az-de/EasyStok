@@ -38,6 +38,7 @@ public class AvisoCancelamentoComRecebidoTests
         var (efeitos, pedido, conta, _) = Cenario(100m);
         conta.Status.Should().Be(StatusContaFinanceira.Paga);
 
+        pedido.Cancelar();
         var r = await efeitos.AplicarAsync(pedido, "cliente desistiu", null);
 
         r.ContaCancelada.Should().BeFalse();
@@ -49,6 +50,7 @@ public class AvisoCancelamentoComRecebidoTests
     {
         var (efeitos, pedido, _, _) = Cenario(30m);
 
+        pedido.Cancelar();
         var r = await efeitos.AplicarAsync(pedido, "cliente desistiu", null);
 
         r.ContaCancelada.Should().BeFalse();
@@ -60,6 +62,7 @@ public class AvisoCancelamentoComRecebidoTests
     {
         var (efeitos, pedido, _, _) = Cenario(0m);
 
+        pedido.Cancelar();
         var r = await efeitos.AplicarAsync(pedido, "cliente desistiu", null);
 
         r.ContaCancelada.Should().BeTrue();
@@ -74,6 +77,7 @@ public class AvisoCancelamentoComRecebidoTests
         parcela.AtualizarStatusPorPagamentos(DateTime.UtcNow);
         conta.AtualizarStatusPorParcelas();
 
+        pedido.Cancelar();
         var r = await efeitos.AplicarAsync(pedido, "cliente desistiu", null);
 
         r.Aviso.Should().BeNull();

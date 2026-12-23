@@ -23,6 +23,7 @@ public class CupomDoCancelamentoComBaixaDaContaTests
         var efeitos = new EfeitosCancelamentoPedido(Substitute.For<IContaReceberRepository>(), Substitute.For<IVagaOcupadaRepository>(),
             NullLogger<EfeitosCancelamentoPedido>.Instance, saldos, creditos);
 
+        pedido.Cancelar();
         await efeitos.AplicarAsync(pedido, "cliente desistiu", null);
 
         await creditos.Received(1).AddAsync(Arg.Is<CreditoClienteComanda>(c => c.Valor == 60m), Arg.Any<CancellationToken>());

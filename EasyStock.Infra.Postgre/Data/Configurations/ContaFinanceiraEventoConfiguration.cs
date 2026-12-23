@@ -16,7 +16,7 @@ public class ContaFinanceiraEventoConfiguration : IEntityTypeConfiguration<Conta
         b.HasKey(x => x.Id);
 
         b.Property(x => x.TipoEvento).HasConversion<string>().IsRequired().HasMaxLength(40);
-        b.Property(x => x.Descricao).HasMaxLength(500);
+        b.Property(x => x.Descricao).HasMaxLength(ContaFinanceiraEvento.DescricaoMaxLength);
         b.Property(x => x.ValorAntes).HasMaxLength(120);
         b.Property(x => x.ValorDepois).HasMaxLength(120);
         b.Property(x => x.UsuarioNome).HasMaxLength(120);
