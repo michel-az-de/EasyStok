@@ -121,6 +121,8 @@ services:
       # iFood (F1.2, #3858): credencial do app centralizado, so o nome da variavel. Sem as duas a integracao fica desligada.
       Ifood__ClientId: "${EZ_IFOOD_CLIENT_ID:-}"
       Ifood__ClientSecret: "${EZ_IFOOD_CLIENT_SECRET:-}"
+      # iFood (F1.3, #3859): polling de eventos, desligado por padrao. Liga com EZ_IFOOD_POLLING=true e as credenciais acima.
+      Ifood__Polling__Enabled: "${EZ_IFOOD_POLLING:-false}"
     volumes:
       - uploads-data:/app/uploaded-files
       # Caminho DIFERENTE do que a Web e o Admin usam, e de proposito: aqueles leem

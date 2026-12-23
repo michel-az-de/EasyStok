@@ -13,6 +13,11 @@ public sealed class IfoodDesligado : IIfoodApi
     public Task EscreverAsync(HttpMethod metodo, string caminho, object? corpo = null, CancellationToken ct = default) =>
         throw Desligado();
 
+    public Task<IReadOnlyList<IfoodEvento>> BuscarEventosAsync(IReadOnlyCollection<string> merchantIds, CancellationToken ct = default) =>
+        throw Desligado();
+
+    public Task ConfirmarEventosAsync(IReadOnlyCollection<string> eventoIds, CancellationToken ct = default) => throw Desligado();
+
     private static InvalidOperationException Desligado() => new("Integração com o iFood desligada (sem credencial).");
 }
 

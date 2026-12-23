@@ -8536,6 +8536,9 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "EmpresaId")
+                        .HasName("ak_pedidos_id_empresa_id");
+
                     b.HasIndex("ClienteId");
 
                     b.HasIndex("EmpresaId")
@@ -11693,6 +11696,126 @@ namespace EasyStock.Infra.Postgre.Migrations
                     b.ToTable("credencial_integracao", (string)null);
                 });
 
+            modelBuilder.Entity("EasyStock.Domain.Integration.EventoIfood", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTime>("CriadoNoIfood")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criado_no_ifood");
+
+                    b.Property<Guid>("EmpresaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("empresa_id");
+
+                    b.Property<string>("EventoId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("evento_id");
+
+                    b.Property<string>("MerchantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("merchant_id");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("order_id");
+
+                    b.Property<DateTime?>("ProcessadoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processado_em");
+
+                    b.Property<DateTime>("RecebidoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recebido_em");
+
+                    b.Property<int>("Situacao")
+                        .HasColumnType("integer")
+                        .HasColumnName("situacao");
+
+                    b.Property<int>("Tentativas")
+                        .HasColumnType("integer")
+                        .HasColumnName("tentativas");
+
+                    b.Property<string>("UltimoErro")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("ultimo_erro");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventoId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ifood_eventos_evento_id");
+
+                    b.HasIndex("EmpresaId", "Situacao", "CriadoNoIfood")
+                        .HasDatabaseName("ix_ifood_eventos_empresa_situacao_criado");
+
+                    b.ToTable("ifood_eventos", (string)null);
+                });
+
+            modelBuilder.Entity("EasyStock.Domain.Integration.EventoIfoodSemVinculo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTime>("CriadoNoIfood")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("criado_no_ifood");
+
+                    b.Property<string>("EventoId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("evento_id");
+
+                    b.Property<string>("MerchantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("merchant_id");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("order_id");
+
+                    b.Property<DateTime>("RecebidoEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recebido_em");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventoId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ifood_eventos_sem_vinculo_evento_id");
+
+                    b.ToTable("ifood_eventos_sem_vinculo", (string)null);
+                });
+
             modelBuilder.Entity("EasyStock.Domain.Integration.OutboxEventoIntegracao", b =>
                 {
                     b.Property<Guid>("Id")
@@ -11878,11 +12001,14 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("Id", "EmpresaId")
+                        .HasName("ak_pedido_canal_id_empresa_id");
+
                     b.HasIndex("CriadoEm")
                         .HasDatabaseName("ix_pedido_canal_criado_em_com_dado_pessoal")
                         .HasFilter("documento_nota IS NOT NULL OR json_bruto IS NOT NULL");
 
-                    b.HasIndex("PedidoId")
+                    b.HasIndex("PedidoId", "EmpresaId")
                         .IsUnique()
                         .HasDatabaseName("ix_pedido_canal_pedido_id");
 
@@ -11926,8 +12052,8 @@ namespace EasyStock.Infra.Postgre.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PedidoCanalId")
-                        .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id");
+                    b.HasIndex("PedidoCanalId", "EmpresaId")
+                        .HasDatabaseName("ix_pedido_canal_acoes_pedido_canal_id_empresa_id");
 
                     b.ToTable("pedido_canal_acoes", (string)null);
                 });
@@ -14631,7 +14757,8 @@ namespace EasyStock.Infra.Postgre.Migrations
                 {
                     b.HasOne("EasyStock.Domain.Entities.Pedido", null)
                         .WithMany()
-                        .HasForeignKey("PedidoId")
+                        .HasForeignKey("PedidoId", "EmpresaId")
+                        .HasPrincipalKey("Id", "EmpresaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -14640,7 +14767,8 @@ namespace EasyStock.Infra.Postgre.Migrations
                 {
                     b.HasOne("EasyStock.Domain.Integration.PedidoCanal", null)
                         .WithMany()
-                        .HasForeignKey("PedidoCanalId")
+                        .HasForeignKey("PedidoCanalId", "EmpresaId")
+                        .HasPrincipalKey("Id", "EmpresaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

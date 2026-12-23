@@ -393,9 +393,10 @@ namespace EasyStock.Domain.Entities
 
         /// <summary>
         /// F1.4 (#3860): desconto que o canal deu no pedido. Nunca passa do subtotal dos pratos e não soma ao de primeiro pedido.
-        /// Só grava <see cref="Desconto"/>; o total é do chamador.
+        /// Só grava <see cref="Desconto"/>; o total é do chamador. Devolve quanto do <paramref name="valor"/> foi cortado por passar
+        /// do subtotal (0 se coube), para o chamador rejeitar ou alertar em vez de perder a diferença em silêncio (C1-8).
         /// </summary>
-        public void AplicarDescontoDoCanal(decimal subtotalDosPratos, decimal valor)
+        public decimal AplicarDescontoDoCanal(decimal subtotalDosPratos, decimal valor)
         {
             if (valor < 0m)
                 throw new RegraDeDominioVioladaException($"O desconto do canal não pode ser negativo (recebido: {valor}).");
@@ -404,6 +405,7 @@ namespace EasyStock.Domain.Entities
 
             Desconto = Math.Min(valor, Math.Max(0m, subtotalDosPratos));
             AlteradoEm = DateTime.UtcNow;
+            return valor - Desconto;
         }
 
         /// <summary>
@@ -520,16 +522,17 @@ namespace EasyStock.Domain.Entities
 
         /// <summary>
         /// F1.6 (#3862): o que o iFood recebeu do cliente, BRUTO (sem descontar devolução). Quem devolve é o iFood, nunca a loja.
-        /// Contrato: quem gravar a devolução feita pelo iFood como estorno do pagamento ifood desconta só o ifood ainda não devolvido.
+        /// Contrato: a devolução do iFood gravada como estorno entra em <see cref="TotalDevolvivelPelaLoja"/>.
         /// </summary>
         public decimal RecebidoPeloIfood => Pagamentos.Where(p => EasyStock.Domain.Financeiro.MetodosPagamentoCaixa.EhIfood(p.Metodo)).Sum(p => p.Valor);
 
         /// <summary>
-        /// F1.6 (#3862): do disponível (já líquido do que foi devolvido), a parte da loja: desconta o <see cref="RecebidoPeloIfood"/> BRUTO.
-        /// Contrato: quem gravar a devolução feita pelo iFood como estorno do pagamento ifood desconta só o ifood ainda não devolvido;
-        /// senão a conta desconta duas vezes.
+        /// F1.6 (#3862): do disponível (já líquido do que foi devolvido), a parte da loja: desconta o iFood LÍQUIDO,
+        /// o <see cref="RecebidoPeloIfood"/> menos <paramref name="devolvidoDoIfood"/> (devolução do iFood gravada como estorno
+        /// do pagamento ifood, que o disponível já abateu). C2-1: sem isso a conta descontaria duas vezes.
         /// </summary>
-        public decimal TotalDevolvivelPelaLoja(decimal disponivel) => Math.Max(0m, disponivel - RecebidoPeloIfood);
+        public decimal TotalDevolvivelPelaLoja(decimal disponivel, decimal devolvidoDoIfood) =>
+            Math.Max(0m, disponivel - Math.Max(0m, RecebidoPeloIfood - devolvidoDoIfood));
 
         /// <summary>#2813: o import do histórico quitou o pedido. Não há pagamento: a marca é a quitação.</summary>
         public bool QuitadoHistorico => QuitadoHistoricoEm is not null;

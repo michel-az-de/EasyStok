@@ -87,6 +87,12 @@ public static class LockKeys
     public const long RetencaoMarcaEntregaWppConnect = 0x5770_704D_6172_6300L;
 
     /// <summary>
+    /// Expurgo de 1 ano do documento e do JSON bruto de <c>pedido_canal</c> (PedidoCanalRetentionService, #3970, D20),
+    /// 1x/dia. API e Worker registram o serviço: uma rodada por vez. "PedCanl" em hex ASCII.
+    /// </summary>
+    public const long RetencaoPedidoCanal = 0x5065_6443_616E_6C00L;
+
+    /// <summary>
     /// Alerta de aparelho sem sinal (MobileAlertService), a cada 30 min. API e Worker registram o serviço
     /// (#1575): uma rodada por vez. "MobAler" em hex ASCII.
     /// </summary>
@@ -110,4 +116,10 @@ public static class LockKeys
     /// (#2016). "RecVelo" em hex ASCII.
     /// </summary>
     public const long RecalcularVelocidades = 0x5265_6356_656C_6F00L;
+
+    /// <summary>
+    /// Polling de eventos do iFood (IfoodEventosPollingService), a cada 30 s. Serializa entre réplicas do Worker: dois
+    /// pollings juntos gastariam o limite de ack e os strikes do app (#3859). "IfoodEvt" em hex ASCII.
+    /// </summary>
+    public const long IfoodEventos = 0x4966_6F6F_6445_7674L;
 }

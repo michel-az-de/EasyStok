@@ -499,6 +499,74 @@ public class IfoodApiClientTests
         c.Handler.Pedidos.Should().Contain(r => r.Headers.Authorization != null, "o token foi de fato usado na chamada");
     }
 
+    // ─── eventos: polling e ack (F1.3, #3859) ────────────────────────────────
+
+    private const string EventoJson =
+        """[{"id":"e1","code":"PLC","fullCode":"PLACED","orderId":"p1","merchantId":"m1","createdAt":"2026-12-22T10:00:00.000Z"}]""";
+
+    [Fact]
+    public async Task Polling_manda_as_lojas_no_header_e_le_os_eventos()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.OK, EventoJson));
+
+        var eventos = await c.Api.BuscarEventosAsync(["m1", "m2"], CancellationToken.None);
+
+        var pedido = c.Handler.Pedidos.Single(r => !EhToken(r));
+        pedido.Method.Should().Be(HttpMethod.Get);
+        pedido.RequestUri!.AbsolutePath.Should().EndWith("/events/v1.0/events:polling");
+        pedido.Headers.GetValues("x-polling-merchants").Should().ContainSingle().Which.Should().Be("m1,m2");
+        eventos.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new IfoodEvento("e1", "PLC", "PLACED", "p1", "m1", new DateTime(2026, 12, 22, 10, 0, 0, DateTimeKind.Utc)));
+    }
+
+    [Fact]
+    public async Task Polling_sem_evento_204_devolve_lista_vazia()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        (await c.Api.BuscarEventosAsync(["m1"], CancellationToken.None)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Polling_nao_para_quando_o_disjuntor_de_leitura_das_lojas_abriu()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk")
+            : r.RequestUri!.AbsolutePath.Contains("events:polling") ? Json(HttpStatusCode.OK, EventoJson)
+            : Json(HttpStatusCode.ServiceUnavailable, "{}"));
+        for (var i = 0; i < 4; i++)
+        {
+            try { await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m-com-falha"); }
+            catch (Exception) { /* abre o disjuntor de leitura */ }
+        }
+        var leitura = () => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m-com-falha");
+        (await leitura.Should().ThrowAsync<HttpRequestException>()).Which.Message.Should().Contain("temporariamente");
+
+        (await c.Api.BuscarEventosAsync(["m1"], CancellationToken.None)).Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task Ack_envia_os_ids_e_aceita_202()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : new HttpResponseMessage(HttpStatusCode.Accepted));
+
+        await c.Api.ConfirmarEventosAsync(["e1", "e2"], CancellationToken.None);
+
+        var i = c.Handler.Pedidos.FindIndex(r => !EhToken(r));
+        c.Handler.Pedidos[i].Method.Should().Be(HttpMethod.Post);
+        c.Handler.Pedidos[i].RequestUri!.AbsolutePath.Should().EndWith("/events/v1.0/events/acknowledgment");
+        c.Handler.Corpos[i].Should().Be("""[{"id":"e1"},{"id":"e2"}]""");
+    }
+
+    [Fact]
+    public async Task Ack_de_mais_de_2000_ids_vai_em_lotes()
+    {
+        var c = new Cenario(r => EhToken(r) ? Token("tk") : new HttpResponseMessage(HttpStatusCode.Accepted));
+
+        await c.Api.ConfirmarEventosAsync(Enumerable.Range(0, 2001).Select(n => $"e{n}").ToList(), CancellationToken.None);
+
+        c.Handler.Pedidos.Count(r => !EhToken(r)).Should().Be(2);
+    }
+
     // ─── apoios ──────────────────────────────────────────────────────────────
 
     private sealed class HandlerRoteirizado(Func<HttpRequestMessage, HttpResponseMessage> roteiro) : HttpMessageHandler

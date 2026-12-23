@@ -40,6 +40,7 @@ import { BlocoEntrega } from './BlocoEntrega'
 import { BlocoFreteApi } from './BlocoFreteApi'
 import { BlocoPedido } from './BlocoPedido'
 import { CartaoDoCliente } from './CartaoDoCliente'
+import { BlocoDeOndeVeio } from './BlocoDeOndeVeio'
 import { NotasDoCliente } from './NotasDoCliente'
 import { MenuDaFicha } from './MenuDaFicha'
 import { useBaixarFicha } from './useBaixarFicha'
@@ -106,7 +107,7 @@ function MapaMovelDaFicha({ controle, dados, clienteId, visivel }) {
 function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoCompartilhar, acoesCabecalho,
   visivel = true, comandaVisivel = visivel, solicitacaoFicha, aoConsumirSolicitacaoFicha }) {
   const {
-    selecionada, alertasEstoque, ultimoAvanco, agora, assumidas, fonteApi, sessao,
+    selecionada, conversas, alertasEstoque, ultimoAvanco, agora, assumidas, fonteApi, sessao,
   } = useAtendimento()
   const {
     avancarEsteira, cadastrarEndereco, fecharAlerta,
@@ -288,6 +289,7 @@ function FichaDoAtendimento({ aoAbrirCardapio, aoAbrirNota, aoRascunho, acaoComp
         <CartaoDoCliente conversa={selecionada} fonteApi={fonteApi} mostrarEntrega={false} foto={fotoDoCliente(canalDaConversa(canais, selecionada), cliente)} aoAbrir={abrirFicha} aoCadastrar={editavel ? abrirCadastroDoLead : undefined}
           aoVerEntrega={pedidoCriado ? abrirComanda : undefined} aoVerAoLado={abrirMapaAoLado} focoFrete={mapaMovel.chave}
           aoConsultarFrete={() => setFreteAberto(true)} />
+        <BlocoDeOndeVeio conversa={selecionada} conversas={conversas} />
 
         <section ref={receberPrato} className={css.resumoAtual} data-recebendo-prato={recebendoPrato || undefined} aria-label="Resumo do atendimento">
           <h3>{!editavel ? 'Conversa concluída' : numero ? rotuloDoPedido(numero) : ROTULOS.PEDIDO}</h3>

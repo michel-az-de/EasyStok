@@ -10,6 +10,7 @@ import { origemDaPassagem } from '../../dominio/passagem'
 import { aguardaAprovacao, sinalVerde } from '../../dominio/cobranca'
 import { faltaPagar } from '../../dominio/pagamento'
 import { ehLead } from '../../dominio/conversa'
+import { SELO_SEM_PEDIDO } from '../../dominio/clienteNovo'
 import { passoPorId } from '../../dominio/esteira'
 import { moeda } from '../../dominio/formato'
 import { rotuloDoPedido } from '../../dominio/rotulos'
@@ -114,13 +115,16 @@ export const ehSeloDeDinheiro = (item) => /R\$/.test(item?.texto ?? '')
 // segue no `title` e no aria-label). A ordem é a da prioridade de ação: o estado que pede ação (Diz que pagou, Pix vencido,
 // Aguardando Pix...), depois o dinheiro (Falta R$, Pago), depois o que avisa e "Só modelo", depois o resto. Dentro de cada
 // grupo vale a ordem original. Chip com o mesmo texto de outro aparece uma vez só.
-const pesoDaPilula = (item) => item?.chave === 'estado' ? 0 : ehSeloDeDinheiro(item) || item?.chave === 'pedido' && /^Pago$|^Sinal pago$/.test(item.texto) ? 1 : (item?.tom === 'aviso' || item?.tom === 'perigo' || item?.chave === 'janela') ? 2 : 3
+// #3972: a origem do contato só passa à frente no cliente novo (selo, origem, estado); nos outros cartões vem depois de pedido,
+// entrega e janela, porque a linha corta e a origem não pode tirar do cliente antigo o que ele precisa ver.
+const pesoDaPilula = (item, novo = false) => item?.chave === 'clienteNovo' ? -2 : item?.chave === 'origemContato' ? (novo ? -1 : 4) : item?.chave === 'estado' ? 0 : ehSeloDeDinheiro(item) || item?.chave === 'pedido' && /^Pago$|^Sinal pago$/.test(item.texto) ? 1 : (item?.tom === 'aviso' || item?.tom === 'perigo' || item?.chave === 'janela') ? 2 : 3
 export function pilulasDaLinha(estado, etiqueta, contexto) {
   const todos = etiqueta && estado ? [{ ...estado, chave: 'estado' }, ...contexto] : [...contexto]
   const vistos = new Set()
+  const novo = contexto.some((item) => item.chave === 'clienteNovo') // #3972: no cliente novo a origem vem logo depois do selo
   return todos
     .map((item, i) => ({ item, i }))
-    .sort((a, b) => pesoDaPilula(a.item) - pesoDaPilula(b.item) || a.i - b.i)
+    .sort((a, b) => pesoDaPilula(a.item, novo) - pesoDaPilula(b.item, novo) || a.i - b.i)
     .map(({ item }) => item)
     .filter((item) => { const t = item.texto?.trim().toLowerCase(); if (!t) return true; if (vistos.has(t)) return false; vistos.add(t); return true })
 }
@@ -132,12 +136,12 @@ export const medidaDaLinha = (el) => (typeof el?.getBoundingClientRect === 'func
 export const MARCA_EM_MONTAGEM = { texto: 'Em montagem', icone: 'shopping-cart', tom: 'neutro' }
 
 // Passo do pedido no contexto da linha (com o sinal verde do pagamento, RN-25,
-// dez minutos só); sem pedido na conversa, "Contato" para quem não tem cadastro e "Lead" para quem tem
-// cadastro e nunca pediu (#2461). Cliente que já pediu fica sem selo.
+// dez minutos só); sem pedido na conversa, "Contato" para quem não tem cadastro e "Sem pedido" para quem tem
+// cadastro e nunca pediu (#2461; #3972: o nome interno "Lead" não aparece na tela, ADR-0063). Cliente que já pediu fica sem selo.
 // #1940 (item 2): no modo API a comanda em montagem ainda não tem frete (só o servidor calcula, ao
 // gerar a cobrança): "Falta R$ 38,00" no cartão contra R$ 50,00 na Ficha. Sem pedido criado, o
 // cartão diz que está em montagem, sem valor.
-export function marcaDoPedido(conversa, cardapio, { fonteApi = false } = {}) {
+export function marcaDoPedido(conversa, cardapio, { fonteApi = false, semSeloDeContato = false } = {}) {
   const passo = conversa.pedido ? passoPorId(conversa.pedido.estado) : null
   if (passo) {
     if (fonteApi && !conversa.pedido.pedidoId) return MARCA_EM_MONTAGEM
@@ -152,7 +156,8 @@ export function marcaDoPedido(conversa, cardapio, { fonteApi = false } = {}) {
     if (sinalVerde(conversa.pedido)) return { texto: 'Pago', icone: 'circle-check', tom: 'ok' }
     return { texto: passo.rotulo, icone: ICONE_DO_PASSO[passo.id], tom: 'neutro' }
   }
+  if (semSeloDeContato) return null // #3972: o selo "Novo · sem pedido" do cartão já diz isto
   if (ehLead(conversa)) return { texto: 'Contato', icone: 'user-plus', tom: 'marca' }
-  if (conversa.relacionamento === 'lead') return { texto: 'Lead', icone: 'ficha', tom: 'marca' }
+  if (conversa.relacionamento === 'lead') return { texto: SELO_SEM_PEDIDO.texto, icone: SELO_SEM_PEDIDO.icone, tom: SELO_SEM_PEDIDO.tom }
   return null
 }

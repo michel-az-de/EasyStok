@@ -367,8 +367,11 @@ public sealed class EstornosOnlineService(IPedidoRepository pedidos, IEstornoOnl
     }
 
     // F1.6 (#3862): a mesma conta do manual, do cancelar e da ficha; o que o iFood recebeu não sai da loja.
-    private static async Task<decimal> TetoDoPedidoAsync(SaldoFinanceiroPedido saldos, Domain.Entities.Pedido pedido, CancellationToken ct) =>
-        pedido.TotalDevolvivelPelaLoja((await saldos.ConsultarAsync(pedido, ct)).DinheiroDisponivel);
+    private static async Task<decimal> TetoDoPedidoAsync(SaldoFinanceiroPedido saldos, Domain.Entities.Pedido pedido, CancellationToken ct)
+    {
+        var saldo = await saldos.ConsultarAsync(pedido, ct);
+        return pedido.TotalDevolvivelPelaLoja(saldo.DinheiroDisponivel, saldo.DevolvidoDoIfood);
+    }
 
     private async Task<Domain.Entities.Pedido> ConferirPedidoAsync(Guid empresaId, Guid pedidoId)
     {

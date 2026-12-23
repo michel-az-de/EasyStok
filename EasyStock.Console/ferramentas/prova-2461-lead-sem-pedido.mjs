@@ -1,6 +1,6 @@
 // #2461: quem tem cadastro mas nunca fez pedido aparece como Lead na conversa.
 //   `relacionamento` ('sem-cadastro' | 'lead' | 'cliente') vem do `temPedido` da API; `conta` não muda de sentido.
-//   Selo "Lead" no cartão da lista e "Cadastrado, ainda sem pedido" no cartão do cliente.
+//   Selo "Sem pedido" no cartão da lista e "Cadastrado, ainda sem pedido" no cartão do cliente.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -74,8 +74,8 @@ provar('conta não muda de sentido: lead com cadastro segue fora da captura e da
   assert.equal(ehLead(semCadastro), true)
 })
 
-provar('selo do cartão da lista: Lead, Contato ou nenhum', () => {
-  assert.equal(marcaDoPedido(lead, [], { fonteApi: true })?.texto, 'Lead')
+provar('selo do cartão da lista: Sem pedido, Contato ou nenhum', () => {
+  assert.equal(marcaDoPedido(lead, [], { fonteApi: true })?.texto, 'Sem pedido')
   assert.equal(marcaDoPedido(semCadastro, [], { fonteApi: true })?.texto, 'Contato')
   assert.equal(marcaDoPedido(cliente, [], { fonteApi: true }), null)
   assert.equal(marcaDoPedido(soCancelado, [], { fonteApi: true }), null)
@@ -88,7 +88,7 @@ provar('correção do vínculo já traz o relacionamento do cadastro novo, sem e
   const vinculada = aplicarVinculoConfirmado(semCadastro, { clienteId: 'cad-1', clienteNome: 'Pessoa de teste', temPedido: false, vinculoRevisao: 1 })
   assert.equal(vinculada.relacionamento, 'lead')
   assert.equal(vinculada.conta, 'cliente')
-  assert.equal(marcaDoPedido(vinculada, [], { fonteApi: true })?.texto, 'Lead')
+  assert.equal(marcaDoPedido(vinculada, [], { fonteApi: true })?.texto, 'Sem pedido')
   assert.equal(aplicarVinculoConfirmado(semCadastro, { clienteId: 'cad-2', temPedido: true, vinculoRevisao: 1 }).relacionamento, 'cliente')
   assert.equal(aplicarVinculoConfirmado(lead, { clienteId: null, temPedido: null, vinculoRevisao: 2 }).relacionamento, 'sem-cadastro')
   // API antiga não informa temPedido: vale o fallback até a próxima leitura.
@@ -100,7 +100,7 @@ provar('cadastro rápido novo já aparece como Lead; telefone de cadastro existe
   assert.deepEqual(novo, { clienteId: 'cad-9', clienteNome: 'Pessoa de Teste', vinculoRevisao: 1, temPedido: false })
   const conversa = aplicarVinculoConfirmado(semCadastro, novo)
   assert.equal(conversa.relacionamento, 'lead')
-  assert.equal(marcaDoPedido(conversa, [], { fonteApi: true })?.texto, 'Lead')
+  assert.equal(marcaDoPedido(conversa, [], { fonteApi: true })?.texto, 'Sem pedido')
   // O cadastro que já existia pode ter pedido: sem temPedido, quem decide é a próxima leitura da lista.
   const existente = vinculoDoCadastro({ clienteId: 'cad-3', nome: 'Pessoa de Teste', vinculoRevisao: 1, novo: false })
   assert.equal('temPedido' in existente, false)

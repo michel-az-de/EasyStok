@@ -42,6 +42,7 @@ namespace EasyStock.Infra.Postgre.Data.Configurations
             b.Property(p => p.Observacoes).HasColumnType("text");
             b.Property(p => p.Origem).HasMaxLength(20);
             b.Property(p => p.Canal).HasMaxLength(20);
+            b.HasAlternateKey(p => new { p.Id, p.EmpresaId }).HasName("ak_pedidos_id_empresa_id"); // #3970: alvo da FK composta de pedido_canal
             b.Property(p => p.Modalidade).HasDefaultValue(ModalidadeDoPedido.Entrega); // #3466: default no banco, linha antiga lê Entrega
             b.OwnsOne(p => p.OrigemAnuncio, OrigemAnuncioMapeamento.Mapear); // #2928
             b.Property(p => p.MobileOrderId).HasMaxLength(64);

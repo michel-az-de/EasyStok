@@ -128,7 +128,7 @@ await confere('#1940-2 cartão da conversa: comanda em montagem no modo API não
   assert.match(marcaDoPedido(criado, cardapio, { fonteApi: true }).texto, /^Falta R\$\s50,00$/, 'pedido criado: o total do EasyStok, com o frete')
   assert.match(marcaDoPedido(montagem, cardapio, { fonteApi: false }).texto, /^Falta/, 'a demonstração segue igual')
   assert.match(fonte('features/caixa-de-entrada/PainelConversas.jsx'), /aoAbrir=\{abrir\}\s+fonteApi=\{fonteApi\}/)
-  assert.match(fonte('features/caixa-de-entrada/CartaoConversa.jsx'), /marcaDoPedido\(conversa, cardapio, \{ fonteApi \}\)/)
+  assert.match(fonte('features/caixa-de-entrada/CartaoConversa.jsx'), /marcaDoPedido\(conversa, cardapio, \{ fonteApi, semSeloDeContato: clienteNovo \}\)/)
 })
 
 await confere('contenção de erro: cada coluna do Balcão e cada tela de módulo tem o seu limite, com "Recarregar esta parte"', () => {

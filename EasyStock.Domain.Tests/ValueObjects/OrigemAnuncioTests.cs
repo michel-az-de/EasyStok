@@ -151,4 +151,46 @@ public class OrigemAnuncioTests
         limpa.IdAnuncio.Should().Be("1");
         o.IdClique.Should().Be("ctwa");
     }
+
+    private static OrigemAnuncio Organica() =>
+        OrigemAnuncio.DoSite(U("instagram", meio: OrigemAnuncio.MeioOrganico), SemIds, OrigemAnuncio.ViaSite, false, Agora)!;
+
+    private static OrigemAnuncio Paga(string campanha) =>
+        OrigemAnuncio.DoSite(U("google", campanha, "cpc"), SemIds, OrigemAnuncio.ViaSite, true, Agora)!;
+
+    [Fact]
+    public void DoSite_meio_Organico_vira_minusculo_e_conta_como_organica()
+    {
+        var o = OrigemAnuncio.DoSite(U("instagram", meio: " Organico "), SemIds, OrigemAnuncio.ViaSite, false, Agora)!;
+
+        o.Meio.Should().Be(OrigemAnuncio.MeioOrganico);
+        o.EhOrganica.Should().BeTrue();
+        Paga("natal").EhOrganica.Should().BeFalse();
+        OrigemAnuncio.DoAnuncioWhatsApp("1", "Promo", null, Agora).EhOrganica.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Resolver_organica_nao_substitui_anuncio_nem_organica_e_preenche_quando_nao_ha()
+    {
+        var ctwa = OrigemAnuncio.DoAnuncioWhatsApp("1", "Promo", null, Agora);
+        var organicaAtual = Organica();
+
+        OrigemAnuncio.Resolver(Organica(), ctwa).Should().BeSameAs(ctwa);
+        OrigemAnuncio.Resolver(Organica(), Paga("a"))!.Campanha.Should().Be("a");
+        OrigemAnuncio.Resolver(Organica(), organicaAtual).Should().BeSameAs(organicaAtual);
+        var nova = Organica();
+        OrigemAnuncio.Resolver(nova, null).Should().BeSameAs(nova);
+    }
+
+    [Fact]
+    public void Resolver_anuncio_vence_sobre_organica_e_sobre_anuncio_e_nula_mantem_a_atual()
+    {
+        var anuncio = Paga("nova");
+
+        OrigemAnuncio.Resolver(anuncio, Organica()).Should().BeSameAs(anuncio);
+        OrigemAnuncio.Resolver(anuncio, Paga("velha")).Should().BeSameAs(anuncio);
+        var atual = Paga("atual");
+        OrigemAnuncio.Resolver(null, atual).Should().BeSameAs(atual);
+        OrigemAnuncio.Resolver(null, null).Should().BeNull();
+    }
 }

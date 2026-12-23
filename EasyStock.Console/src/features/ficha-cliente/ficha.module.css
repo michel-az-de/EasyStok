@@ -537,3 +537,8 @@
 }
 .linkMotivo:hover { color: var(--tinta); }
 
+
+/* #3972: bloco "De onde veio", com o mesmo desenho da faixa do cabeçalho: origem e caminho em uma linha que quebra. */
+.deOndeVeio { display: grid; gap: var(--e-1); padding: 0 var(--e-3); }
+.deOndeVeio h3 { margin: 0; font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--ls-titulo); color: var(--tinta-2); text-transform: uppercase; }
+.deOndeVeio p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); margin: 0; font-size: var(--t-atd); }

@@ -62,8 +62,8 @@ public sealed class TrocarJanelaPedidoUseCase(
             if (pedido.Status is "entregue" or "cancelado")
                 throw new UseCaseValidationException("Não é possível reagendar pedido entregue ou cancelado.");
 
-            if (pedido.Modalidade == ModalidadeDoPedido.Retirada)
-                throw new UseCaseValidationException("Pedido de retirada não tem janela de entrega. Ajuste o horário em Agendamento.");
+            if (pedido.Modalidade != ModalidadeDoPedido.Entrega)
+                throw new UseCaseValidationException("Pedido de retirada ou de consumo no local não tem janela de entrega. Ajuste o horário em Agendamento.");
 
             var anterior = (await vagas.GetByPedidoIdsAsync(pedido.EmpresaId, [pedido.Id], token)).GetValueOrDefault(pedido.Id);
             // Reenvio da mesma troca não libera vaga nem duplica auditoria.

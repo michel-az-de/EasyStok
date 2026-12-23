@@ -6,6 +6,7 @@ using EasyStock.Application.Common;
 using EasyStock.Application.UseCases.Common;
 using EasyStock.Application.UseCases.EstornarMovimentoCaixa;
 using EasyStock.Domain.Entities.Mobile;
+using EasyStock.Domain.Sales;
 using EasyStock.Domain.ValueObjects;
 using EasyStock.Infra.Postgre.Data;
 using EasyStock.Infra.Postgre.Security;
@@ -415,7 +416,7 @@ public class SyncMutationDispatcher(
                 FactAt = factAt,
                 ScheduledDeliveryAt = scheduledDeliveryAt,
                 Metodo = FormaPagamentoMobile.Normalizar(dto.Metodo),
-                Channel = CanalPedidoMobile.Normalizar(dto.Channel),
+                Channel = CanalDoPedido.Normalizar(dto.Channel),
                 EmpresaId = empresaId,
                 LojaId = lojaId
             };
@@ -472,7 +473,7 @@ public class SyncMutationDispatcher(
             if (metodo is not null) existing.Metodo = metodo;
             // #409: o canal vale o da criação. Reenvio não apaga nem troca, senão diverge de pedidos.Canal,
             // que o vínculo com o ERP copia uma vez só.
-            existing.Channel ??= CanalPedidoMobile.Normalizar(dto.Channel);
+            existing.Channel ??= CanalDoPedido.Normalizar(dto.Channel);
             _db.RemoveRange(existing.Items.ToList());
             foreach (var i in dto.Items)
                 existing.Items.Add(new OrderItem

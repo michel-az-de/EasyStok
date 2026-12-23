@@ -80,6 +80,10 @@ public static class IntegrationsServiceCollectionExtensions
         services.AddResiliencePipeline(IntegrationCategories.IfoodEscrita,
             builder => AdicionarEscritaSemRetry(builder, FalhaHttpTransitoria.ContaNoDisjuntorSemRateLimit));
 
+        // Polling e ack (#3859): sem disjuntor, para a falha de uma loja não parar o polling das outras.
+        services.AddResiliencePipeline(IntegrationCategories.IfoodEventos,
+            builder => builder.AddTimeout(TimeSpan.FromSeconds(15)));
+
         // Frete: o HttpClient tem 2 s e a cotação cai para haversine, então 1 retry curto basta.
         foreach (var rota in new[] { IntegrationCategories.GoogleRotas, IntegrationCategories.TomTom })
         {
