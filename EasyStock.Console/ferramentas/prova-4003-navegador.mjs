@@ -209,7 +209,7 @@ try {
   const gatilhoDe = (page) =>page.getByRole('button', { name: 'Mais opções da conversa' })
   await caso('L: dica do prazo explica a janela do canal; com a linha cortada, so ela abre (uma dica por vez)', async () => {
     const page = await abrir(1440)
-    await abrirConversa(page, 'c-atraso') // tem prazo e, depois dele, espera e caminho
+    await abrirConversa(page, 'c-atraso') // tem espera, prazo e, depois, o caminho
     const linha = page.locator('[data-cabecalho-conversa] h2 small')
     const prazo = linha.locator('[aria-describedby]').first()
     await prazo.waitFor()

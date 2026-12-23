@@ -21,6 +21,7 @@ export const ATRASO_DA_DICA_MS = 500
 
 // #4003: uma dica por vez. Quem agenda por último tira a vez da anterior; com gatilho dentro de gatilho (o prazo dentro
 // da linha de apoio), o React entrega a entrada de fora para dentro, então a de dentro fica com a vez, como no `title`.
+// Limite aceito: saindo do gatilho de dentro sem sair do de fora, a dica de fora só volta na próxima entrada.
 let fecharADaVez = null
 
 const emToque = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
