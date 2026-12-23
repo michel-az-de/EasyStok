@@ -55,7 +55,7 @@ public sealed class CardapioConversaController(CriarPedidoPeloCardapioConversaUs
                 EnderecoId: body.EnderecoId,
                 Forma: body.Forma,
                 Observacoes: body.Observacoes, Endereco: body.Endereco,
-                SubtotalItensVisto: body.SubtotalItensVisto), ct);
+                SubtotalItensVisto: body.SubtotalItensVisto, FreteVisto: body.FreteVisto), ct);
             return StatusCode(StatusCodes.Status201Created, result);
         }
         catch (LinkCardapioConversaIndisponivelException ex)
@@ -65,6 +65,10 @@ public sealed class CardapioConversaController(CriarPedidoPeloCardapioConversaUs
         catch (PrecoAlteradoCheckoutException ex)
         {
             return StatusCode(StatusCodes.Status409Conflict, PrecoAlteradoProblema.De(ex));
+        }
+        catch (FreteAlteradoCheckoutException ex)
+        {
+            return StatusCode(StatusCodes.Status409Conflict, FreteAlteradoProblema.De(ex));
         }
         catch (UseCaseValidationException ex)
         {
@@ -103,6 +107,7 @@ public sealed record PedidoCardapioConversaRequestBody(
     string? Forma = null,
     string? Observacoes = null,
     EnderecoCheckout? Endereco = null,
-    decimal? SubtotalItensVisto = null);
+    decimal? SubtotalItensVisto = null,
+    decimal? FreteVisto = null);
 
 public sealed record ItemCardapioConversaRequest(Guid CardapioItemId, int Qtd, string? Observacao = null);

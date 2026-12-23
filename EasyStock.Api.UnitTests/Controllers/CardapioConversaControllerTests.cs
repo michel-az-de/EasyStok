@@ -83,6 +83,22 @@ public class CardapioConversaControllerTests
     }
 
     [Fact]
+    public async Task FreteAlterado_409ComCodigoEValorNovo()
+    {
+        // #3812: mesma recusa do checkout da loja (#3759), com o frete novo para o site mostrar.
+        _links.ObterPorTokenHashAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<LinkCardapioConversa?>(_ => throw new EasyStock.Application.Services.Storefront.FreteAlteradoCheckoutException(7.5m));
+
+        var result = await _controller.EnviarPedido("token-do-link", Corpo() with { FreteVisto = 5m }, default);
+
+        var objeto = result.Should().BeOfType<ObjectResult>().Subject;
+        objeto.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        var erro = objeto.Value.Should().BeOfType<ProblemDetails>().Which.Extensions["error"]!;
+        erro.GetType().GetProperty("code")!.GetValue(erro).Should().Be("FRETE_ALTERADO");
+        erro.GetType().GetProperty("frete")!.GetValue(erro).Should().Be(7.5m);
+    }
+
+    [Fact]
     public async Task CarrinhoVazio_400()
     {
         var result = await _controller.EnviarPedido("qualquer", Corpo() with { Itens = [] }, default);

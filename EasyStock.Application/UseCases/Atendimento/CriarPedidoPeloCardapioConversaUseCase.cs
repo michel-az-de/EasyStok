@@ -26,6 +26,7 @@ public sealed record CriarPedidoPeloCardapioConversaInput(
     EnderecoCheckout? Endereco = null,
     bool SemCobranca = false,
     decimal? SubtotalItensVisto = null,
+    decimal? FreteVisto = null,
     int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem);
 
 /// <param name="LinkPagamento">Nulo na entrega. Mercado Pago fora: <see cref="MercadoPagoIndisponivelException"/> com o pedido desfeito e o link do cardápio devolvido (#1301).</param>
@@ -118,7 +119,7 @@ public sealed class CriarPedidoPeloCardapioConversaUseCase(
                 var criado = await criarPedido.ExecuteAsync(new CriarPedidoAtendimentoInput(
                     link.EmpresaId, conversa.Id, clienteId, input.Itens, input.JanelaId, input.DataEntrega, enderecoId!.Value,
                     endereco?.Snapshot(input.Observacoes) ?? input.Observacoes, FreteCombinado: freteCombinado,
-                    SubtotalItensVisto: input.SubtotalItensVisto, TetoPorItem: input.TetoPorItem), token);
+                    SubtotalItensVisto: input.SubtotalItensVisto, FreteVisto: input.FreteVisto, TetoPorItem: input.TetoPorItem), token);
 
                 conversa.RegistrarSaida(agora);
                 resumo = Mensagem.Saida(link.EmpresaId, conversa.Id, AutorMensagem.Sistema, agora, TipoConteudoMensagem.Texto,
