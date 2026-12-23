@@ -374,14 +374,20 @@ public class IfoodApiClientTests
     [Fact]
     public async Task Cancelamento_de_quem_chama_nao_fica_na_memoria_da_falha()
     {
+        var portao = new TaskCompletionSource();
         var c = new Cenario(r => EhToken(r) ? Token("tk") : Json(HttpStatusCode.OK, "{}"));
+        c.Handler.PortaoDoToken = portao.Task;
         using var cts = new CancellationTokenSource();
-        await cts.CancelAsync();
 
-        await FluentActions.Awaiting(() => c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1", cts.Token)).Should().ThrowAsync<OperationCanceledException>();
+        var cancelada = c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1", cts.Token);
+        await c.Handler.TokenPedido.Task; // cancela com o POST do token em voo, dentro do catch do armazém
+        await cts.CancelAsync();
+        await FluentActions.Awaiting(() => cancelada).Should().ThrowAsync<OperationCanceledException>();
+        portao.SetResult();
         await c.Api.LerAsync<Loja>("merchant/v1.0/merchants/m1");
 
-        c.Handler.Pedidos.Count(EhToken).Should().Be(1);
+        c.Handler.Pedidos.Count(EhToken).Should().Be(2);
+        c.Handler.Pedidos.Count(r => !EhToken(r)).Should().Be(1);
     }
 
     [Fact]
@@ -445,11 +451,22 @@ public class IfoodApiClientTests
     [Theory]
     [InlineData("http://ifood.teste/")]
     [InlineData("merchant-api.ifood.com.br")]
-    public void BaseUrl_sem_https_absoluto_e_recusada_com_mensagem_clara(string baseUrl)
+    public async Task BaseUrl_invalida_desliga_com_erro_citando_a_chave_sem_derrubar_o_host(string baseUrl)
     {
-        var act = () => new Cenario(r => Json(HttpStatusCode.OK, "{}"), baseUrl);
+        var logs = new ProvedorDeLogDeTeste();
+        using var host = new HostBuilder()
+            .ConfigureLogging(l => l.AddProvider(logs))
+            .ConfigureServices(s => s.AddIfoodClient(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Ifood:ClientId"] = ClientId, ["Ifood:ClientSecret"] = ClientSecret, ["Ifood:BaseUrl"] = baseUrl,
+            }).Build()))
+            .Build();
 
-        act.Should().Throw<InvalidOperationException>().WithMessage("*Ifood:BaseUrl*");
+        await host.StartAsync();
+
+        host.Services.GetRequiredService<IIfoodApi>().Habilitado.Should().BeFalse();
+        logs.Avisos.Should().ContainSingle().Which.Should().Contain("Ifood:BaseUrl").And.NotContain(ClientSecret);
+        await host.StopAsync();
     }
 
     [Fact]
@@ -613,7 +630,7 @@ public class IfoodApiClientTests
             if (request.RequestUri!.AbsolutePath.EndsWith("/oauth/token"))
             {
                 TokenPedido.TrySetResult();
-                if (PortaoDoToken is not null) await PortaoDoToken;
+                if (PortaoDoToken is not null) await PortaoDoToken.WaitAsync(ct);
             }
             return roteiro(request);
         }
@@ -664,7 +681,7 @@ public class IfoodApiClientTests
             {
                 var msg = fmt(state, ex) + ex;
                 pai.Todos.Add(msg);
-                if (nivel == LogLevel.Warning) pai.Avisos.Add(msg);
+                if (nivel >= LogLevel.Warning) pai.Avisos.Add(msg);
             }
         }
     }

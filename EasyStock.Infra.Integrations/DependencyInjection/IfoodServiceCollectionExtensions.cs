@@ -3,6 +3,7 @@ using EasyStock.Infra.Integrations.Marketplace.Ifood;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace EasyStock.Infra.Integrations.DependencyInjection;
 
@@ -18,14 +19,15 @@ public static class IfoodServiceCollectionExtensions
         var opcoes = secao.Get<IfoodOptions>() ?? new IfoodOptions();
         services.AddTransient<ILojasDoMarketplace, LojasDoIfood>();
 
-        if (!opcoes.Configurado || opcoes.ModoSoWorker)
+        Uri? baseAddress = null;
+        var baseUrlInvalida = opcoes.Configurado && !opcoes.ModoSoWorker && !TentarBaseAddress(opcoes.BaseUrl, out baseAddress);
+        if (!opcoes.Configurado || opcoes.ModoSoWorker || baseUrlInvalida)
         {
             services.AddSingleton<IIfoodApi, IfoodDesligado>();
-            services.AddHostedService<IfoodAvisoDesligado>();
+            services.AddHostedService(sp => new IfoodAvisoDesligado(sp.GetRequiredService<ILogger<IfoodAvisoDesligado>>(), baseUrlInvalida));
             return services;
         }
 
-        var baseAddress = BaseAddressDe(opcoes.BaseUrl);
         services.Configure<IfoodOptions>(secao);
         services.AddEasyStockIntegrationResilience();
         services.TryAddSingleton(TimeProvider.System);
@@ -41,11 +43,7 @@ public static class IfoodServiceCollectionExtensions
     }
 
     /// <summary>A BaseUrl leva o clientSecret no pedido de token: exige https absoluto (http só em loopback, para teste).</summary>
-    private static Uri BaseAddressDe(string baseUrl)
-    {
-        if (Uri.TryCreate(baseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
-            return uri;
-        throw new InvalidOperationException("Ifood:BaseUrl deve ser uma URL absoluta https (http só em loopback).");
-    }
+    private static bool TentarBaseAddress(string baseUrl, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Uri? uri) =>
+        Uri.TryCreate(baseUrl.TrimEnd('/') + "/", UriKind.Absolute, out uri)
+        && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
 }

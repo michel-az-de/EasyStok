@@ -22,11 +22,14 @@ public sealed class IfoodDesligado : IIfoodApi
 }
 
 /// <summary>Avisa uma vez, na partida do host, que o iFood está desligado: ninguém precisa resolver <see cref="IIfoodApi"/> para o aviso sair.</summary>
-public sealed class IfoodAvisoDesligado(ILogger<IfoodAvisoDesligado> logger) : IHostedService
+public sealed class IfoodAvisoDesligado(ILogger<IfoodAvisoDesligado> logger, bool baseUrlInvalida = false) : IHostedService
 {
     public Task StartAsync(CancellationToken ct)
     {
-        logger.LogWarning("Integração com o iFood desligada neste host: defina Ifood:ClientId e Ifood:ClientSecret (ou desligue Ifood:ModoSoWorker). Pedidos do iFood não entram.");
+        if (baseUrlInvalida)
+            logger.LogError("Integração com o iFood desligada neste host: Ifood:BaseUrl deve ser uma URL absoluta https (http só em loopback). Pedidos do iFood não entram.");
+        else
+            logger.LogWarning("Integração com o iFood desligada neste host: defina Ifood:ClientId e Ifood:ClientSecret (ou desligue Ifood:ModoSoWorker). Pedidos do iFood não entram.");
         return Task.CompletedTask;
     }
 
