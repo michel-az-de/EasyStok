@@ -22,7 +22,7 @@ public class ExecutarTurnoAssistenteUseCaseTests
 {
     private static readonly DateTime Agora = new(2026, 12, 21, 13, 0, 0, DateTimeKind.Utc);
     private static readonly Guid Empresa = Guid.NewGuid();
-    private static readonly Guid ItemId = Guid.NewGuid();
+    private static readonly Guid ItemId = new("00000000-0000-0000-0000-000000000001");
 
     private readonly IEstadoAssistenteConversaRepository _estados = Substitute.For<IEstadoAssistenteConversaRepository>();
     private readonly ITenantFeatureFlagRepository _flags = Substitute.For<ITenantFeatureFlagRepository>();
@@ -512,6 +512,28 @@ public class ExecutarTurnoAssistenteUseCaseTests
 
         var system = llm.Enviadas[0].Requisicao.System;
         system.Should().Contain("Ana Souza").And.Contain("entregue").And.NotContain("321");
+    }
+
+    [Fact]
+    public async Task FichaOmiteOTotal_MesmoComIdDoCardapioContendo321()
+    {
+        _consultas.CardapioAsync(Empresa, Arg.Any<CancellationToken>()).Returns(new CardapioDaComandaResult(
+            [new CardapioItemPublicoDto(Guid.Parse("00000321-0000-0000-0000-000000000000"), "Lasanha", null, 10000, null, null, null, 0, true, null, "un", "paraServir", null)],
+            "Casa Teste", "casa-teste", new Dictionary<Guid, IReadOnlyList<PorcaoDaComanda>>()));
+        var cliente = Cliente.Criar(Empresa, "Ana Souza");
+        _conversa = Conversa.Abrir(Empresa, "5511999990000", Agora.AddMinutes(-10), "Ana", cliente.Id);
+        _conversas.ObterPorIdAsync(Empresa, _conversa.Id, Arg.Any<CancellationToken>()).Returns(_conversa);
+        _estados.ObterAsync(Empresa, _conversa.Id, Arg.Any<CancellationToken>()).Returns(_estado);
+        ConversaListaMensagens();
+        _clientes.GetByIdWithDetailsAsync(Empresa, cliente.Id).Returns(cliente);
+        _consultas.UltimosPedidosAsync(Empresa, cliente.Id, Arg.Any<CancellationToken>())
+            .Returns([new PedidoRecenteAssistente(Guid.NewGuid(), "entregue", 321m, Agora.AddDays(-10), null, 2)]);
+        var llm = new LlmRoteirizadoDeTeste(Diz("Oi, Ana!"));
+
+        await Rodar(llm);
+
+        var system = llm.Enviadas[0].Requisicao.System;
+        system.Should().Contain("00000321").And.NotContain("321,00").And.NotContain("R$ 321");
     }
 
     [Fact]
