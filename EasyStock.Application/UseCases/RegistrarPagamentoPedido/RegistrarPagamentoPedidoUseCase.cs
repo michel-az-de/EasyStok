@@ -44,10 +44,6 @@ public class RegistrarPagamentoPedidoUseCase(
     ICadastrosFinanceirosRepository? cadastrosFinanceiros = null,
     IContaReceberRepository? contaReceberRepo = null)
 {
-    private static readonly HashSet<string> MetodosValidos = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "pix", "dinheiro", "credito", "debito", "transferencia", "outro"
-    };
 
     public async Task<PedidoResult?> ExecuteAsync(RegistrarPagamentoPedidoCommand cmd, CancellationToken ct = default,
         Func<PedidoResult, CancellationToken, Task>? antesDoCommit = null,
@@ -77,7 +73,7 @@ public class RegistrarPagamentoPedidoUseCase(
                 throw new UseCaseValidationException("Pagamento do iFood exige a referência do pedido no iFood.");
             metodo = MetodosPagamentoCaixa.Ifood;
         }
-        else if (!MetodosValidos.Contains(metodo))
+        else if (MetodosPagamentoCaixa.Normalizar(metodo) is null)
             throw new UseCaseValidationException($"Método inválido: {cmd.Metodo}");
 
         EfeitosQuitacao? efeito = null;

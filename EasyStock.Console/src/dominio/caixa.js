@@ -13,7 +13,7 @@
 
 import { dataIsoNoFuso, horaCurta, inicioDoDiaNoFuso, moeda, plural } from './formato.js'
 import { aDevolverDe } from './cobranca.js'
-import { meioEhIfood, pagamentosDoPedido } from './pagamento.js'
+import { METODO_IFOOD, meioEhIfood, normalizarMetodoCaixa, pagamentosDoPedido } from './pagamento.js'
 import { itemPorSku } from './cardapio.js'
 import { numeroDoDiaNaTela } from './pedido.js'
 
@@ -96,13 +96,11 @@ export function categoriaAoTrocarTipo(categoria, novoTipo) {
 // meio da cobrança por conversa: pix/dinheiro/credito/debito/transferencia/outro).
 export const METODOS_CAIXA = ['pix', 'dinheiro', 'credito', 'debito', 'transferencia', 'outro']
 
-// #2305: o servidor compara a forma sem caixa e sem espaço nas pontas (`MetodosPagamentoCaixa.Normalizar`);
-// comparar estrito aqui dava gaveta diferente da do servidor com "Dinheiro " gravado.
-export const normalizarMetodoCaixa = (metodo) => (typeof metodo === 'string' ? metodo.trim().toLowerCase() : metodo)
+export { normalizarMetodoCaixa }
 
 const NOME_DO_METODO_CAIXA = {
   pix: 'Pix', dinheiro: 'Dinheiro', credito: 'Crédito', debito: 'Débito',
-  transferencia: 'Transferência', outro: 'Outro', ifood: 'iFood',
+  transferencia: 'Transferência', outro: 'Outro', [METODO_IFOOD]: 'iFood',
 }
 export const nomeDoMetodoCaixa = (metodo) => NOME_DO_METODO_CAIXA[normalizarMetodoCaixa(metodo)] ?? 'Outro'
 

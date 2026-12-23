@@ -18,7 +18,7 @@ public sealed record ObterCaixaDiaQuery(Guid EmpresaId, DateOnly Data, Guid? Loj
 /// eliminando a divergência "dashboard diz aberto / caixa diz não aberto". Dias
 /// históricos mantêm a semântica estrita do dia civil (não distorce relatório retroativo).
 /// </summary>
-public class ObterCaixaDiaUseCase(ICaixaSaldoCalculator calc, ICaixaRepository? repo = null)
+public class ObterCaixaDiaUseCase(ICaixaSaldoCalculator calc, ICaixaRepository repo)
 {
     public async Task<CaixaDiaResult> ExecuteAsync(ObterCaixaDiaQuery q)
     {
@@ -52,9 +52,7 @@ public class ObterCaixaDiaUseCase(ICaixaSaldoCalculator calc, ICaixaRepository? 
     /// do iFood não está no saldo nem na gaveta.
     /// </summary>
     private Task<decimal> PagoNoIfoodAsync(CaixaSaldoBreakdown b, ObterCaixaDiaQuery q) =>
-        repo is null
-            ? Task.FromResult(0m)
-            : repo.GetPagoNoIfoodNoIntervaloAsync(q.EmpresaId, b.JanelaInicioUtc, b.JanelaFimUtc, q.LojaId);
+        repo.GetPagoNoIfoodNoIntervaloAsync(q.EmpresaId, b.JanelaInicioUtc, b.JanelaFimUtc, q.LojaId);
 
     /// <summary>
     /// A3 (#1769): o lançamento estornado volta à lista marcado ("Estornado por X · motivo"), DEPOIS de todo número
@@ -63,7 +61,6 @@ public class ObterCaixaDiaUseCase(ICaixaSaldoCalculator calc, ICaixaRepository? 
     /// </summary>
     private async Task<CaixaDiaResult> ComEstornadosAsync(CaixaDiaResult dia, CaixaSaldoBreakdown b, ObterCaixaDiaQuery q)
     {
-        if (repo is null) return dia;
         var fimDoDia = HorarioBrasil.JanelaDiaUtc(b.Data).FimUtc;
         var estornados = (await repo.GetMovimentosEstornadosNoIntervaloAsync(q.EmpresaId, b.JanelaInicioUtc, fimDoDia, q.LojaId))
             .Where(m => b.Fechamento is not { } f || m.Tipo is not ("entrada" or "saida") || m.DataMovimento <= f.FechadoEm)
@@ -97,7 +94,7 @@ public class ObterCaixaDiaUseCase(ICaixaSaldoCalculator calc, ICaixaRepository? 
             : [];
         // Os movimentos depois de fechar vêm do banco, não do retrato: com o corte do #2082 (D9) o dia fechado só
         // lista o que é até o FechadoEm; sem ele, a lista traz tudo. Nos dois casos, entra aqui só o que é depois.
-        var movimentosDepois = repo is null || fechamento.FechadoEm >= fimDoDia
+        var movimentosDepois = fechamento.FechadoEm >= fimDoDia
             ? []
             : (await repo.GetMovimentosNoIntervaloAsync(q.EmpresaId, fechamento.FechadoEm, fimDoDia, q.LojaId))
                 .Where(m => m.DataMovimento > fechamento.FechadoEm)

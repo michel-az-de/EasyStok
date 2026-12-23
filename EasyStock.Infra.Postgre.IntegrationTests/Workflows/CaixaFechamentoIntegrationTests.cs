@@ -265,7 +265,7 @@ public class CaixaFechamentoIntegrationTests(PostgreSqlDatabaseFixture fixture)
             (await repo.GetAberturaPendenteAsync(empresaId, lojaId))
                 .Should().BeNull("a sessão foi resolvida (marcador de fechamento é o último evento)");
 
-            var dia = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo))
+            var dia = await new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo), repo)
                 .ExecuteAsync(new ObterCaixaDiaQuery(empresaId, hoje, lojaId));
             dia.AberturaPendenteCrossDay.Should().BeFalse("a sessão de ontem não está mais pendente");
             dia.Aberto.Should().BeFalse();

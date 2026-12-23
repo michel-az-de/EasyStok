@@ -52,7 +52,7 @@ public class BancaContasFinanceiras2095Tests
         repo.GetParcelaWithContaAsync(Empresa, parcela.Id, Arg.Any<CancellationToken>()).Returns(parcela);
         repo.GetByIdAsync(Empresa, parcela.ContaPagarId, Arg.Any<CancellationToken>()).Returns(parcela.ContaPagar);
         var caixa = Substitute.For<ICaixaRepository>();
-        return (new RegistrarPagamentoParcelaPagarUseCase(repo, caixa, new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(caixa)),
+        return (new RegistrarPagamentoParcelaPagarUseCase(repo, caixa, new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(caixa), caixa),
             Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<RegistrarPagamentoResult?>(),
             Substitute.For<ILogger<RegistrarPagamentoParcelaPagarUseCase>>()), caixa);
     }

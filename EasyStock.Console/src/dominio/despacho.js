@@ -8,16 +8,12 @@
 // existir preenche estes campos sem mudar a tela. `tipo` continua o que a
 // esteira já conhece (`dominio/esteira.js: nomeParaMensagem`): 'propria' é a
 // dona levando, 'motoboy' é entregador da casa, 'plataforma' é de aplicativo.
+import { EMPRESAS_ENTREGADOR } from './entregasApi'
 import { numeroCurto } from './pedido'
 import { entregadorResolvido } from './viagem'
 
-export const EMPRESAS_DE_ENTREGA = [
-  { valor: 'propria', rotulo: 'Própria' },
-  { valor: '99', rotulo: '99' },
-  { valor: 'lalamove', rotulo: 'Lalamove' },
-  { valor: 'ifood', rotulo: 'iFood Entregas' },
-  { valor: 'outra', rotulo: 'Outra' },
-]
+// D-13: a lista é uma só, a de `entregasApi.js`; aqui só o código local de cada empresa.
+export const EMPRESAS_DE_ENTREGA = EMPRESAS_ENTREGADOR.filter((e) => e.local).map((e) => ({ valor: e.local, rotulo: e.rotulo }))
 
 export const VEICULOS = [
   { valor: 'moto', rotulo: 'Moto', temPlaca: true },
@@ -26,7 +22,7 @@ export const VEICULOS = [
 ]
 
 export const AVISO_SEM_INTEGRACAO =
-  '99, Lalamove e iFood Entregas ainda não estão ligados ao sistema: preencha o que o app do entregador mostrar.'
+  'A entrega pelo 99, Lalamove e iFood Entregas ainda é registrada à mão; o vínculo com o iFood só traz os pedidos. Preencha o que o app do entregador mostrar.'
 
 // Pedido da Thatiane: o filtro "por janela" não dizia o que é janela.
 export const EXPLICACAO_JANELA =

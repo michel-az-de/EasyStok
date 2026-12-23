@@ -22,7 +22,7 @@ public class EstornarMovimentoCaixaTravaTests
     public EstornarMovimentoCaixaTravaTests() => _uow.SetupExecuteInTransactionSemRetry<MovimentoCaixaResult>();
 
     private EstornarMovimentoCaixaUseCase Novo() => new(_repo, _uow,
-        new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+        new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
         Substitute.For<ILogger<EstornarMovimentoCaixaUseCase>>());
 
     // O fechamento só "acontece" depois que o estorno toma a trava: simula o fechamento concorrente.

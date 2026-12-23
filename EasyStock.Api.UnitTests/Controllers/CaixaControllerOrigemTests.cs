@@ -39,7 +39,7 @@ public class CaixaControllerOrigemTests
 
         var registrar = new RegistrarMovimentoCaixaUseCase(
             _repo, _uow,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
         // Apenas RegistrarMovimento e exercitado; os demais UCs nao sao tocados neste teste.
