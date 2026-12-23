@@ -122,12 +122,13 @@ try {
     assert.match(await page.getByRole('button', { name: /^Precisa de você/ }).innerText(), /3/, 'o contador da aba bate com a lista')
   })
 
-  await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra o 1º contato', async () => {
+  await caso('chat do site: o cabeçalho não repete o número do atendimento e mostra a hora do 1º contato', async () => {
     const page = await abrir()
     await page.getByRole('button', { name: /^Todas/ }).click() // a aba escolhida no caso anterior fica guardada
     await cartao(page, 'c-vis-3').click()
     const cabecalho = page.locator('[data-cabecalho-conversa]')
-    await cabecalho.getByText(/1º contato \d{2}:\d{2}/).waitFor()
+    // #4003: com caminho, a hora do 1º contato é a do primeiro canal, na linha de apoio; o rótulo "1º contato" fica para a conversa sem caminho.
+    await cabecalho.locator('h2 small [data-veio-de]').getByText(/chat do site \d{2}:\d{2}/).waitFor()
     const texto = (await cabecalho.innerText()).replace(/\s+/g, ' ')
     assert.doesNotMatch(texto, /Atendimento 59/, `o número já está no nome: ${texto}`)
     assert.match(texto, /#59/, 'o número segue no nome do visitante')
