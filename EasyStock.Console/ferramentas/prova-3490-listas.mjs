@@ -6,6 +6,7 @@
 // Uso: node ferramentas/prova-3490-listas.mjs
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 process.env.VITE_FONTE_DADOS = 'demonstracao'
@@ -21,7 +22,8 @@ import { createRoot } from 'react-dom/client'
 import { FaixaDePedidos } from '/src/features/gestao/cadastros/FaixaDePedidos.jsx'
 export const montarFaixa = (no, props) => createRoot(no).render(createElement(FaixaDePedidos, props))` : null),
 }
-const servidor = await createServer({ root: raiz, logLevel: 'error', plugins: [faixaReal], server: { host: '127.0.0.1', port: 5890, strictPort: false } })
+// Cache de dependências próprio (mesmo padrão da prova-3265): o padrão node_modules/.vite é dividido com as provas vizinhas e o otimizador corre.
+const servidor = await createServer({ root: raiz, logLevel: 'error', cacheDir: resolve(raiz, '.build/prova-3490-listas/.cache-vite'), plugins: [faixaReal], server: { host: '127.0.0.1', port: 5890, strictPort: false } })
 await servidor.listen()
 const origem = servidor.resolvedUrls.local[0].replace(/\/$/, '')
 const navegador = await chromium.launch({ headless: true })
@@ -99,8 +101,15 @@ function medir() {
 
 async function abrir(largura, altura, tela) {
   const p = await navegador.newPage({ viewport: { width: largura, height: altura } })
+  const ruins = []
+  p.on('response', (r) => { if (r.status() >= 400) ruins.push(`${r.status()} ${r.url().split('?')[0]}`) })
   await p.goto(`${origem}/#/`, { timeout: 120000 })
-  await p.locator('#conteudo-principal').waitFor({ timeout: 90000 })
+  try {
+    await p.locator('#conteudo-principal').waitFor({ timeout: 90000 })
+  } catch (e) {
+    e.message += `\nrespostas >= 400 (${ruins.length}): ${ruins.slice(0, 12).join(' | ') || 'nenhuma'}`
+    throw e
+  }
   await p.waitForTimeout(500)
   await p.evaluate(montar, tela)
   await p.waitForTimeout(500)
