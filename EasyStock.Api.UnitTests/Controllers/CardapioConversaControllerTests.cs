@@ -98,6 +98,22 @@ public class CardapioConversaControllerTests
         erro.GetType().GetProperty("frete")!.GetValue(erro).Should().Be(7.5m);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(5.0)]
+    public void CorpoParaInput_LevaOFreteVistoAteOUseCase(double? visto)
+    {
+        // #3812: o elo do corpo ao use case; sem ele o parâmetro opcional some calado.
+        var freteVisto = (decimal?)visto;
+        var corpo = Corpo() with { FreteVisto = freteVisto, SubtotalItensVisto = 12m };
+
+        var input = CardapioConversaController.ParaInput("token-do-link", corpo);
+
+        input.FreteVisto.Should().Be(freteVisto);
+        input.SubtotalItensVisto.Should().Be(12m);
+        input.Token.Should().Be("token-do-link");
+    }
+
     [Fact]
     public async Task CarrinhoVazio_400()
     {

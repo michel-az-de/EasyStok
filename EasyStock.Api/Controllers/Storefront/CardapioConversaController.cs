@@ -47,15 +47,7 @@ public sealed class CardapioConversaController(CriarPedidoPeloCardapioConversaUs
         Response.GetTypedHeaders().CacheControl = new CacheControlHeaderValue { NoStore = true, NoCache = true };
         try
         {
-            var result = await criarPedido.ExecuteAsync(new CriarPedidoPeloCardapioConversaInput(
-                Token: token,
-                Itens: body.Itens.Select(i => new ItemPedidoCheckout(i.CardapioItemId, i.Qtd, i.Observacao)).ToList(),
-                JanelaId: body.JanelaId,
-                DataEntrega: body.DataEntrega,
-                EnderecoId: body.EnderecoId,
-                Forma: body.Forma,
-                Observacoes: body.Observacoes, Endereco: body.Endereco,
-                SubtotalItensVisto: body.SubtotalItensVisto, FreteVisto: body.FreteVisto), ct);
+            var result = await criarPedido.ExecuteAsync(ParaInput(token, body), ct);
             return StatusCode(StatusCodes.Status201Created, result);
         }
         catch (LinkCardapioConversaIndisponivelException ex)
@@ -93,6 +85,18 @@ public sealed class CardapioConversaController(CriarPedidoPeloCardapioConversaUs
             return Problema(StatusCodes.Status422UnprocessableEntity, "Pedido recusado", ex.Message);
         }
     }
+
+    /// <summary>#3812: corpo do site para o input do use case; o frete e o subtotal vistos seguem até o núcleo do checkout.</summary>
+    [NonAction]
+    public static CriarPedidoPeloCardapioConversaInput ParaInput(string token, PedidoCardapioConversaRequestBody body) => new(
+        Token: token,
+        Itens: body.Itens.Select(i => new ItemPedidoCheckout(i.CardapioItemId, i.Qtd, i.Observacao)).ToList(),
+        JanelaId: body.JanelaId,
+        DataEntrega: body.DataEntrega,
+        EnderecoId: body.EnderecoId,
+        Forma: body.Forma,
+        Observacoes: body.Observacoes, Endereco: body.Endereco,
+        SubtotalItensVisto: body.SubtotalItensVisto, FreteVisto: body.FreteVisto);
 
     private ObjectResult Problema(int status, string titulo, string detalhe) =>
         StatusCode(status, new ProblemDetails { Status = status, Title = titulo, Detail = detalhe });
