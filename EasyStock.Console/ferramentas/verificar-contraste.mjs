@@ -38,6 +38,8 @@ for (const estado of ['sucesso', 'alerta', 'erro', 'info', 'entregue']) conferir
 for (const pastel of ['sucesso-pastel', 'alerta-pastel', 'erro-pastel', 'info-pastel']) {
   for (const texto of ['tinta', 'tinta-2', 'tinta-3', 'marca-forte']) conferir(texto, pastel)
 }
+// #3972: o texto do cartão do cliente novo não visto no pico do pisca (nome, prévia, hora, "espera N min" em vermelho).
+for (const texto of ['tinta', 'tinta-2', 'tinta-3', 'erro']) conferir(texto, 'marca-pico')
 for (const acao of ['acao', 'acao-forte']) conferir('sobre-acao', acao)
 conferir('sobre-erro', 'erro')
 for (const fundo of ['avatar-fundo', 'canal-whatsapp-fundo', 'canal-instagram-fundo', 'canal-site-fundo', 'canal-neutro-fundo', 'acao-sucesso']) conferir('branco', fundo)
