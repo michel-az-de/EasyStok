@@ -41,6 +41,7 @@ export function ModalFecharCaixa({
   const [hoje] = useState(() => dataIsoNoFuso(Date.now()))
   // #2113 (D1 da #2084): no caixa esquecido, confere o esperado do dia da abertura; o que entrou depois fica à parte.
   const esquecido = gaveta ? esperadoDoEsquecido(resumo) : null
+  const linhasIfood = linhasPagoNoIfood(resumo)
   const conferencia = conferenciaDoFechamento(centavosContado, esperado, esquecido)
   const devolucoes = useDevolucoesPendentes(consultarDevolucoes)
   const avisoDevolucoes = avisoDeDevolucoesPendentes(devolucoes)
@@ -93,9 +94,9 @@ export function ModalFecharCaixa({
           {Boolean(gaveta?.semForma) && <div><dt>Sem forma de pagamento (confira se é dinheiro)</dt><dd>{valorDoResumo(gaveta.semForma)}</dd></div>}
         </dl>
         {/* #3862: o que foi pago no iFood não está na gaveta nem no que vai ser contado; fica fora da grade, em linha inteira. */}
-        {linhasPagoNoIfood(resumo).length > 0 && (
+        {linhasIfood.length > 0 && (
           <dl className={css.resumoPagoNoIfoodModal}>
-            {linhasPagoNoIfood(resumo).map((l) => <div key={l.rotulo}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
+            {linhasIfood.map((l) => <div key={l.rotulo}><dt>{l.rotulo}</dt><dd>{valorDoResumo(l.valor)}</dd></div>)}
           </dl>
         )}
 

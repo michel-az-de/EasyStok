@@ -14,7 +14,7 @@ import { estadoDaJanela } from '../../dominio/janela'
 import { inicioDoPedidoAtivo } from '../../dominio/entrega'
 import { horaMono } from '../../dominio/formato'
 import { horaDaLista } from '../../dominio/horaDaLista'
-import { clienteNovoEsperando, esperaDoNovo, origemDoContato } from '../../dominio/clienteNovo'
+import { ESTADO_DO_NOVO, esperaDoNovo, estadoDoClienteNovo, origemDoContato } from '../../dominio/clienteNovo'
 import css from './caixa.module.css'
 import { classesDoCartao } from './classesDoCartao'
 import { marcaDoPedido, mostraEtiquetaDoEstado, motivoResumido, nomeDoCartao, origemNoCartao, rotuloDoCartao, temLinhaDeContexto, pilulasDaLinha, medidaDaLinha } from './apresentacaoDoCartao'
@@ -53,7 +53,9 @@ export const CartaoConversa = memo(function CartaoConversa({
   const motivo = grupo ? null : motivoDaLinha(motivoDePrecisar(conversa, agora, pausado, aberta, janelas, expediente), conversa.passagem?.origem)
   const slaEstourado = !grupo && respostaAtrasada(conversa, agora, pausado, expediente)
   // #3972: quem nunca comprou e espera resposta ganha destaque, selo e o tempo de espera no lugar da hora.
-  const clienteNovo = !grupo && clienteNovoEsperando(conversa, agora, pausado, aberta, janelas, expediente)
+  const estadoNovo = grupo ? null : estadoDoClienteNovo(conversa, agora, pausado, aberta, janelas, expediente)
+  const clienteNovo = Boolean(estadoNovo)
+  const origemDoCartao = origemDoContato(conversa)
   const espera = clienteNovo ? esperaDoNovo(conversa, agora) : null
   const estado = estadoDaLinha(conversa, { pausado, grupo, motivo })
   // Rodada 12 (issue #16): "Passou para você" sem origem obrigava a abrir a
@@ -70,11 +72,16 @@ export const CartaoConversa = memo(function CartaoConversa({
   const inicioPedido = !janelaFechada ? inicioDoPedidoAtivo(conversa, janelas, agora) : null
   const nomeCombinaBusca = busca?.trim() && conversa.nome.toLowerCase().includes(busca.trim().toLowerCase())
   const tagAchada = busca?.trim() && !nomeCombinaBusca ? tagCorrespondida(conversa, busca) : null
+  const nome = nomeDoCartao(conversa)
+  // Só o número (#57) fica ao lado do nome; o aviso "Completar nome" vai para a linha de baixo (e some no cartão do novo, que tem uma linha só).
+  const capsulaNoNome = /^#/.test(nome.capsula?.texto ?? '') ? nome.capsula : null
   const contexto = contextoDaLinha({
+    avisoDoNome: !clienteNovo && !capsulaNoNome ? nome.capsula : null,
     // #2232 (L9): no cartão vai o chip curto do motivo; a frase inteira fica na conversa.
     origem: origem?.chip ?? null,
-    clienteNovo,
-    origemContato: origemDoContato(conversa),
+    clienteNovo: estadoNovo ?? false,
+    // Cartão comum: a origem só vira pílula quando diz algo (anúncio, Instagram, Google); o ícone do canal já diz o resto.
+    origemContato: clienteNovo || origemDoCartao?.relevante ? origemDoCartao : null,
     pedido: grupo ? null : marcaDoPedido(conversa, cardapio, { fonteApi, semSeloDeContato: clienteNovo }),
     entregaAte: inicioPedido != null ? horaMono(inicioPedido) : null,
     janelaFechada,
@@ -87,8 +94,8 @@ export const CartaoConversa = memo(function CartaoConversa({
   // #1868: o genérico "Visitante do site" cede o nome à comanda; a etiqueta da passagem vira o
   // ícone ao lado da hora (#2420, sem traço lateral) e o texto fica no nome acessível. #1899:
   // Com você também sai da etiqueta (quem conduz está na BarraModo).
-  const nome = nomeDoCartao(conversa)
-  const etiqueta = mostraEtiquetaDoEstado(estado)
+  // O cartão do novo tem uma linha só de estado e origem (a pílula Novo · Instagram): sem a etiqueta do estado.
+  const etiqueta = !clienteNovo && mostraEtiquetaDoEstado(estado)
   // #2232 (L8): "21:48", "ontem", "26 out"; o alerta de cor fica só para o prazo estourado.
   const hora = horaDaLista(conversa.ultimaEm, agora)
   // #3386 (r8 P1): todas as pílulas, na ordem de ação (estado, dinheiro, aviso, resto); o CSS mostra duas fileiras inteiras.
@@ -111,7 +118,7 @@ export const CartaoConversa = memo(function CartaoConversa({
       type="button"
       data-conversa-id={conversa.id}
       tabIndex={tabIndex}
-      className={[classesDoCartao(css, { motivo, slaEstourado, atenuado }), novo ? css.cartaoNovo : '', clienteNovo ? css.clienteNovo : ''].filter(Boolean).join(' ')}
+      className={[classesDoCartao(css, { motivo, slaEstourado, atenuado }), novo ? css.cartaoNovo : '', clienteNovo ? css.clienteNovo : '', estadoNovo === ESTADO_DO_NOVO.NAO_VISTO ? css.novoNaoVisto : '', estadoNovo === ESTADO_DO_NOVO.VISTO ? css.novoVisto : ''].filter(Boolean).join(' ')}
       aria-current={selecionada}
       aria-label={rotuloDoCartao({
         nome: nome.titulo, estado: estado.texto, pendentes, contexto: contexto.map((item) => item.texto),
@@ -129,11 +136,9 @@ export const CartaoConversa = memo(function CartaoConversa({
       </span>
       <span className={css.corpo}>
         <span className={css.topo}>
-          {/* #3972 (ADR-0063, D4): o ponto pulsa uma vez ao chegar e para; sem animação infinita. */}
-          {clienteNovo && <span className={css.pontoNovo} aria-hidden="true" />}
           <strong className={pendentes > 0 ? css.semResposta : ''}>
             <NomeDoContato
-              completo={nome.principal} curto={nome.curto} forma="curta" capsula={nome.capsula} titulo={nome.titulo}
+              completo={nome.principal} curto={nome.curto} forma="curta" capsula={capsulaNoNome} titulo={nome.titulo}
               complemento={nome.complemento && <small aria-label={nome.complemento}> · {nome.numeroPedido ? `#${nome.numeroPedido}` : nome.complemento}</small>}
             />
           </strong>
@@ -143,7 +148,7 @@ export const CartaoConversa = memo(function CartaoConversa({
               <Icone nome="relogio" tamanho={16} />
             </span>
           )}
-          {(!slaEstourado && motivo && !etiqueta) && (
+          {(!slaEstourado && motivo && !etiqueta && !clienteNovo) && (
             <span className={`${css.sinalPrazo} ${css.sinalAtencao}`} title={estado.texto} role="img" aria-label={estado.texto}>
               <Icone nome={estado.icone ?? 'hand'} tamanho={16} />
             </span>

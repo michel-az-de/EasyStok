@@ -31,7 +31,7 @@ public class CaixaControllerAutorTests
         repo.GetAberturaPendenteAsync(Arg.Any<Guid>(), Arg.Any<Guid?>())
             .Returns(MovimentoCaixa.Criar(empresaId, "abertura", 0m, DateTime.UtcNow, null));
         var registrar = new RegistrarMovimentoCaixaUseCase(repo, Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<MovimentoCaixaResult>(),
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(repo), repo),
             Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
         var controller = new CaixaController(null!, null!, registrar, null!, null!, null!, null!, null!, currentUser)
         {

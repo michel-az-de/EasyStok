@@ -67,6 +67,12 @@ troca de estado usa `--dur-curta` (150 ms) e a entrada de camada usa `--dur-medi
 saída é sempre mais curta que a entrada. Com `prefers-reduced-motion`, o `base.css` zera o
 movimento. Urgência pulsa uma vez quando chega e depois fica parada; animação infinita não é usada.
 
+**Exceção (Felipe, 22/12/2026, #3972):** o cartão do cliente novo sem pedido que ninguém abriu ainda (não visto) pisca em âmbar
+até alguém abrir a conversa ou responder: ciclo de uma respiração (`--dur-respiro`, 1,28 s), só o fundo e o contorno mudam (o
+texto não pisca, e não se anima `transform` nem `filter`). Abrir a conversa a para (o cartão fica verde, parado), e com movimento
+reduzido o destaque fica parado. Outros pontos da tela já têm animação em laço (carregando, gravação); esta é a única na fila de
+conversas, e nenhuma outra deve entrar na fila sem uma exceção própria.
+
 ### D5 · Copy
 
 O texto de um botão é um verbo com o objeto ("Cobrar R$ 84,00"). Para dispensar, cada palavra tem

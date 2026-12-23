@@ -15,7 +15,7 @@ public class CaixaValidacaoEntradaTests
     private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<MovimentoCaixaResult>();
 
     private RegistrarMovimentoCaixaUseCase Registrar() => new(_repo, _uow,
-        new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo)),
+        new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_repo), _repo),
         Substitute.For<ILogger<RegistrarMovimentoCaixaUseCase>>());
 
     private AbrirCaixaUseCase Abrir() => new(_repo, _uow, Substitute.For<ILogger<AbrirCaixaUseCase>>());

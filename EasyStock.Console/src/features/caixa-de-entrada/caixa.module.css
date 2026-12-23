@@ -18,22 +18,33 @@
   transition: background var(--dur-curta) var(--ease-padrao);
 }
 .cartaoNovo { animation: entradaCartao var(--dur-media) var(--ease-saida); }
-/* #3972: cliente novo esperando resposta. Fundo e contorno da marca, sem traço lateral; o ponto pulsa uma vez e fica parado
-   (ADR-0063, D4); com movimento reduzido o base.css zera a animação. O tempo de espera passa para --erro depois do prazo. */
-.cartao.clienteNovo, .cartao.clienteNovo:hover {
-  background: var(--marca-claro);
-  outline: var(--b-1) solid var(--marca); outline-offset: calc(-1 * var(--b-1));
+/* #3972: cliente novo esperando resposta, em dois estados. Não visto (ninguém abriu desde a última fala dele): fundo e contorno
+   âmbar da marca que piscam sem parar, num ciclo de uma respiração (--dur-respiro); só o fundo e o contorno mudam, o texto não pisca
+   e nada anima transform ou filter. Visto (alguém abriu e ele ainda espera): verde parado. Os dois vencem o cartão aberto
+   (`aria-current`) e o hover. Sem traço lateral. ADR-0063 D4 tem a exceção; com movimento reduzido o destaque fica parado. */
+.cartao.clienteNovo, .cartao.clienteNovo:hover { outline: var(--b-1) solid transparent; outline-offset: calc(-1 * var(--b-1)); }
+.cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'] {
+  background: var(--marca-claro); outline-color: var(--marca);
+  animation: piscaDoNovo var(--dur-respiro) var(--ease-padrao) infinite;
 }
+.cartao.novoVisto, .cartao.novoVisto:hover, .cartao.novoVisto[aria-current='true'] { background: var(--sucesso-pastel); outline-color: var(--sucesso); }
+/* O pico (--marca-pico) mistura só 12% de marca: o texto do cartão segue acima de 4,5:1 nos dois temas (verificar-contraste.mjs). */
+@keyframes piscaDoNovo {
+  0%, 100% { background: var(--marca-claro); outline-color: var(--marca); }
+  50% { background: var(--marca-pico); outline-color: transparent; }
+}
+/* Foco de teclado (WCAG 2.4.7): o anel padrão vence o contorno do destaque e o pisca não o apaga (a variante só anima o fundo). */
+@keyframes piscaDoNovoComFoco {
+  0%, 100% { background: var(--marca-claro); }
+  50% { background: var(--marca-pico); }
+}
+.cartao.clienteNovo:focus-visible { outline: var(--b-3) solid var(--marca); outline-offset: 2px; }
+.cartao.novoNaoVisto:focus-visible { animation-name: piscaDoNovoComFoco; }
+@media (prefers-reduced-motion: reduce) { .cartao.novoNaoVisto, .cartao.novoNaoVisto:hover, .cartao.novoNaoVisto[aria-current='true'], .cartao.novoNaoVisto:focus-visible { animation: none; } }
 /* O selo do canal sai 5 px do avatar e cobria a primeira letra da prévia: o cartão em destaque dá esse respiro ao avatar. */
 .cartao.clienteNovo .avatarCartao { margin-right: var(--e-1); }
-.pontoNovo {
-  width: var(--ponto); height: var(--ponto); border-radius: var(--r-pilula); background: var(--erro); flex-shrink: 0;
-  animation: pulsoDoNovo var(--dur-respiro) var(--ease-saida) 1;
-}
-@keyframes pulsoDoNovo {
-  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--erro) 55%, transparent); }
-  to { box-shadow: 0 0 0 var(--e-3) transparent; }
-}
+/* Título do grupo "Novos sem pedido · N" acima dos cartões do cliente novo (texto simples, sem recolher). */
+.tituloDoGrupo { margin: var(--e-2) var(--e-3) var(--e-1); font-size: var(--t-micro); font-weight: 600; color: var(--tinta-2); }
 .topo time.esperaDoNovo { color: var(--erro); font-weight: 600; }
 @keyframes entradaCartao {
   from { opacity: 0; transform: translateY(8px); }

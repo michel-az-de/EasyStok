@@ -14,6 +14,8 @@ export const casosAtendimento = {
     selecionadaId: id,
     // #2921: conversa iniciada pela equipe, fora da fila até a cliente responder: a sincronização a retém enquanto selecionada.
     selecaoRetida: reter ? id : null,
+    // #3972: abrir é ver: o cartão de quem abriu fica "Visto" na hora; a API zera `naoLidas` para a equipe toda (`marcarLida`).
+    conversas: estado.conversas.map((c) => (c.id === id && c.naoLidas !== 0 ? { ...c, naoLidas: 0 } : c)),
     selecaoPendente: estado.conversas.some((c) => c.id === id) ? null : { id, voltas: 0 },
   }),
 

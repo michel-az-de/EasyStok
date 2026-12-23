@@ -18,7 +18,8 @@ import { pagamentoDoRetrato } from '../dominio/avisoSonoro'
 //   conversa que passou a precisar dela: passagem, reclamação aberta, entrega
 //   ou pedido atrasado, ou Pix vencendo, o mesmo motivo que acende "Precisa
 //   de você" no Balcão (`precisaDeVoce`, dominio/atencao.js), não só o
-//   campo `passagem`.
+//   campo `passagem`. O som segue em `precisaDeVoce` de propósito (#3972): o cliente novo entra na aba e no selo desde o
+//   primeiro minuto, mas não toca a cada cliente novo; o aviso vem quando ele passa a precisar dela pela regra comum.
 //
 // Rodada 10: chamado também de dentro das janelas espelho (Cozinha,
 // Entregas, achado 1), por isso `janelas` chega por parâmetro em vez de vir

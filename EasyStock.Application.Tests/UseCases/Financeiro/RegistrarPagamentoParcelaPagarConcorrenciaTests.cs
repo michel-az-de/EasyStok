@@ -32,7 +32,7 @@ public class RegistrarPagamentoParcelaPagarConcorrenciaTests
             parcela.RegistrarPagamento(PagamentoParcela.CriarConfirmado(Empresa, TipoLadoFinanceiro.Pagar, 100m, "pix",
                 DateTime.UtcNow, "Manual", null, null, null, null), DateTime.UtcNow));
         var uc = new RegistrarPagamentoParcelaPagarUseCase(repo, caixa,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(caixa)),
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(caixa), caixa),
             Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<RegistrarPagamentoResult?>(),
             Substitute.For<ILogger<RegistrarPagamentoParcelaPagarUseCase>>());
 

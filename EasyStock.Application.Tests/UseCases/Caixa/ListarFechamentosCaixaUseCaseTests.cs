@@ -31,7 +31,7 @@ public class ListarFechamentosCaixaUseCaseTests
             new CaixaLinhaExtraResult(ini.AddHours(13), "venda", 50m, "Doce", "dinheiro", "Venda"),
         ]);
 
-        var r = await new ListarFechamentosCaixaUseCase(repo, new ObterCaixaDiaUseCase(calc))
+        var r = await new ListarFechamentosCaixaUseCase(repo, new ObterCaixaDiaUseCase(calc, repo))
             .ExecuteAsync(new ListarFechamentosCaixaQuery(empresaId, 1, 7));
 
         var item = r.Items.Should().ContainSingle().Subject;
