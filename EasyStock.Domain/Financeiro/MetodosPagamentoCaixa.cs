@@ -16,6 +16,12 @@ public static class MetodosPagamentoCaixa
     /// </summary>
     public const string Ifood = "ifood";
 
+    /// <summary>
+    /// Regra "é iFood" para valor digitado ou vindo de fora. A coluna é comparada por igualdade simples
+    /// (<c>Metodo == Ifood</c>, usa índice), porque toda gravação normaliza antes (RegistrarPagamentoPedidoUseCase);
+    /// o SQL do caixa usa <see cref="Ifood"/> sem função sobre a coluna e dá o mesmo resultado que este método
+    /// sobre o valor gravado (C2-4).
+    /// </summary>
     public static bool EhIfood(string? metodo) =>
         string.Equals(metodo?.Trim(), Ifood, StringComparison.OrdinalIgnoreCase);
 

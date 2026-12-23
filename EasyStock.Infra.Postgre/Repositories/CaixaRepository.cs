@@ -365,12 +365,20 @@ namespace EasyStock.Infra.Postgre.Repositories
         // F1.6 (#3862): o iFood repassa à loja, então o pagamento "ifood" não entra na gaveta. Só o total e a lista usam
         // este filtro. O abatimento por venda (PedidosDasVendasAsync) segue em PagamentosQueContam: a venda do
         // pedido do iFood precisa descontar o que já foi pago fora dela, senão entraria cheia na gaveta.
+        /// <summary>C2-4: o único predicado "é iFood" do SQL; igualdade simples na coluna (índice), sem Trim/ToLower.</summary>
+        private static readonly System.Linq.Expressions.Expression<Func<PagamentoDoPedido, bool>> EhIfood =
+            x => x.Pagamento.Metodo == MetodosPagamentoCaixa.Ifood;
+
+        private static readonly System.Linq.Expressions.Expression<Func<PagamentoDoPedido, bool>> NaoEhIfood =
+            System.Linq.Expressions.Expression.Lambda<Func<PagamentoDoPedido, bool>>(
+                System.Linq.Expressions.Expression.Not(EhIfood.Body), EhIfood.Parameters);
+
         private IQueryable<PagamentoDoPedido> EntradasNoCaixa(Guid empresaId, Guid? lojaId) =>
-            PagamentosQueContam(empresaId, lojaId).Where(x => x.Pagamento.Metodo.Trim().ToLower() != MetodosPagamentoCaixa.Ifood);
+            PagamentosQueContam(empresaId, lojaId).Where(NaoEhIfood);
 
         public Task<decimal> GetPagoNoIfoodNoIntervaloAsync(Guid empresaId, DateTime iniUtc, DateTime fimUtc, Guid? lojaId = null) =>
             PagamentosQueContam(empresaId, lojaId)
-                .Where(x => x.Pagamento.Metodo.Trim().ToLower() == MetodosPagamentoCaixa.Ifood && x.Pedido.Status != StatusPedidoMapper.Cancelado
+                .Where(EhIfood).Where(x => x.Pedido.Status != StatusPedidoMapper.Cancelado
                          && x.Pagamento.PagoEm >= iniUtc && x.Pagamento.PagoEm < fimUtc)
                 .SumAsync(x => x.Pagamento.Valor);
 

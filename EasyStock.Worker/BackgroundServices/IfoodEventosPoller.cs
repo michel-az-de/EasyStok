@@ -20,7 +20,7 @@ public sealed class IfoodEventosPoller(
     TimeProvider time,
     ILogger<IfoodEventosPoller> logger)
 {
-    public const string Provedor = "ifood";
+    public const string Provedor = EasyStock.Domain.Integration.ProvedoresIntegracao.Ifood;
     private const int LojasPorPolling = 100;
     private const int EventosPorEmpresaPorCiclo = 200;
 

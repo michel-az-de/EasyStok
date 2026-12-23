@@ -42,7 +42,7 @@ public class ContasAPagarControllerTests
             new RemoverParcelaContaPagarUseCase(_contaRepo, _uow),
             new ListarContasPagarUseCase(_contaRepo),
             new ObterContaPagarDetalheUseCase(_contaRepo),
-            new RegistrarPagamentoParcelaPagarUseCase(_contaRepo, _caixaRepo, new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_caixaRepo)), _uow, NullLogger<RegistrarPagamentoParcelaPagarUseCase>.Instance),
+            new RegistrarPagamentoParcelaPagarUseCase(_contaRepo, _caixaRepo, new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(_caixaRepo), _caixaRepo), _uow, NullLogger<RegistrarPagamentoParcelaPagarUseCase>.Instance),
             new EstornarPagamentoParcelaPagarUseCase(_contaRepo, _caixaRepo, _uow, NullLogger<EstornarPagamentoParcelaPagarUseCase>.Instance),
             _currentUser);
     }

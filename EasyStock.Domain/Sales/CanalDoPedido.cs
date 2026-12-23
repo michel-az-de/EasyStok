@@ -13,7 +13,7 @@ public static class CanalDoPedido
     public const int TamanhoMaximo = 20;
 
     /// <summary>Só a integração do iFood grava este valor.</summary>
-    public const string Ifood = "ifood";
+    public const string Ifood = EasyStock.Domain.Integration.ProvedoresIntegracao.Ifood;
 
     /// <summary>Pedido lançado à mão que a operadora marcou como do iFood.</summary>
     public const string IfoodManual = "ifood-manual";

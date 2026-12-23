@@ -37,7 +37,7 @@ public class RegistrarPagamentoParcelaPagarTetoGavetaTests
             .Returns(comAbertura ? new[] { MovimentoCaixa.Criar(Empresa, "abertura", dinheiroNaGaveta) } : Array.Empty<MovimentoCaixa>());
         var uow = Substitute.For<IUnitOfWork>().SetupExecuteInTransactionSemRetry<RegistrarPagamentoResult?>();
         var uc = new RegistrarPagamentoParcelaPagarUseCase(repo, caixa,
-            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(caixa)), uow,
+            new ObterCaixaDiaUseCase(new CaixaSaldoCalculator(caixa), caixa), uow,
             Substitute.For<ILogger<RegistrarPagamentoParcelaPagarUseCase>>());
         return (uc, caixa);
     }

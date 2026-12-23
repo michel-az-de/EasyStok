@@ -151,7 +151,7 @@ public sealed class PedidoImpressoHtml(IRendererTemplate renderer, IConfiguratio
         "credito" or "crédito" or "cartao_credito" => "crédito",
         "debito" or "débito" or "cartao_debito" => "débito",
         "dinheiro" => "dinheiro",
-        "ifood" => "iFood",
+        EasyStock.Domain.Financeiro.MetodosPagamentoCaixa.Ifood => "iFood",
         var outra => outra,
     };
 

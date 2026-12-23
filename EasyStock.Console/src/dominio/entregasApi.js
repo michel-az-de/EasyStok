@@ -24,13 +24,15 @@ export const TIPOS_ENTREGADOR = [
   { valor: 'Proprio', rotulo: 'Próprio' },
 ]
 
+// Lista única das empresas de entrega (D-13). `local` é o código do despacho de demonstração (`dominio/despacho.js`),
+// que deriva a sua lista daqui; quem não tem `local` não existe lá.
 export const EMPRESAS_ENTREGADOR = [
-  { valor: 'Propria', rotulo: 'Própria' },
-  { valor: 'NoveNove', rotulo: '99' },
-  { valor: 'Lalamove', rotulo: 'Lalamove' },
+  { valor: 'Propria', local: 'propria', rotulo: 'Própria' },
+  { valor: 'NoveNove', local: '99', rotulo: '99' },
+  { valor: 'Lalamove', local: 'lalamove', rotulo: 'Lalamove' },
   { valor: 'Uber', rotulo: 'Uber' },
-  { valor: 'Ifood', rotulo: 'iFood Entregas' },
-  { valor: 'Outra', rotulo: 'Outra' },
+  { valor: 'Ifood', local: 'ifood', rotulo: 'iFood Entregas' },
+  { valor: 'Outra', local: 'outra', rotulo: 'Outra' },
 ]
 
 export const rotuloEmpresaEntregador = (valor) =>

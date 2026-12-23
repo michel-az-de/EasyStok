@@ -47,6 +47,7 @@ async function abrir(browser, width, roteiro) {
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const req = route.request()
     chamadas.push({ metodo: req.method(), corpo: req.postData() })
+    if (req.url().endsWith('/api/conexoes/ifood/testar') && roteiro.testar) return route.fulfill(await roteiro.testar(req))
     if (!req.url().endsWith('/api/conexoes/ifood')) return route.fulfill(ok(null))
     const quem = { GET: roteiro.get, PUT: roteiro.put, DELETE: roteiro.del }[req.method()]
     return route.fulfill(await quem(req))
@@ -112,6 +113,28 @@ try {
       assert.equal(gets(chamadas), 2, 'um GET da carga e um do Tentar de novo')
       await context.close()
       console.log('ok  falha de leitura: frase curta, cor de erro, Tentar de novo com andamento e sem GET repetido ' + sufixo)
+    }
+
+    // M-8 (#3986): "Com falha" e "Autorização vencida" oferecem "Testar de novo" (POST /api/conexoes/ifood/testar, simulado).
+    for (const [saude, pilula, extra] of [['falhando', 'Com falha', { falhasSeguidas: 3 }], ['vencida', 'Autorização vencida', {}]]) {
+      let atual = conexao({ saude, ...extra })
+      const { context, page, chamadas, erros } = await abrir(browser, width, {
+        get: async () => ok(atual),
+        testar: async () => { atual = conexao({ saude: 'saudavel' }); return ok(atual) },
+      })
+      await pronto(page)
+      assert.match(await textoDoCartao(page), new RegExp(pilula))
+      if (saude === 'vencida') assert.match(await textoDoCartao(page), /Portal do Parceiro do iFood, abra a aba Permissões/, 'a instrução da reautorização (M-8)')
+      await foto(page, `05-testar-${saude}`, width)
+      assert.equal(await semRolagemLateral(page), true, 'sem rolagem lateral')
+      const testar = cartao(page).getByRole('button', { name: 'Testar de novo' })
+      await testar.click()
+      await cartao(page).getByText('Conectado', { exact: true }).waitFor()
+      assert.equal(chamadas.filter((c) => c.metodo === 'POST').length, 1, 'um POST em /testar')
+      assert.equal(await cartao(page).getByRole('button', { name: 'Testar de novo' }).count(), 0, 'saudável não oferece o botão')
+      assert.deepEqual(erros, [])
+      await context.close()
+      console.log(`ok  M-8 ${pilula}: Testar de novo chama a API e o cartão volta a Conectado ${sufixo}`)
     }
 
     // Desconectado: dica sem jargão, foco no campo, erro junto do campo, formatos do back, 409 no campo (D-3, D-4, D-5, D-8, M-4, V-2).
