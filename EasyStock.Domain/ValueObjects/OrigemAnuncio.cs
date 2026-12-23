@@ -105,7 +105,7 @@ public sealed record OrigemAnuncio
     }
 
     /// <summary>#3972: visita sem anúncio (<see cref="Meio"/> = <see cref="MeioOrganico"/>).</summary>
-    public bool EhOrganica => Meio == MeioOrganico && IdClique is null;
+    public bool EhOrganica => Meio == MeioOrganico;
 
     /// <summary>
     /// #3972: a origem que vale depois de <paramref name="nova"/> chegar sobre <paramref name="atual"/>. Origem orgânica nunca

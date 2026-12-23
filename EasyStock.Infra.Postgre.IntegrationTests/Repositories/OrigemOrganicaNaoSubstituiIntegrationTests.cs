@@ -49,6 +49,41 @@ public sealed class OrigemOrganicaNaoSubstituiIntegrationTests(PostgreSqlDatabas
         o.Fonte.Should().Be("direto");
     }
 
+    [SkippableFact]
+    public async Task Conversa_comAnuncioCtwa_MantemOAnuncioDepoisDaVisitaDireta_ESemOrigemRecebeAOrganica()
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponível");
+        var agora = DateTime.UtcNow;
+        var empresa = Empresa.Criar("Origem organica nao substitui ctwa", null);
+        var direto = new CampanhaInput(UtmSource: "direto", UtmMedium: "Organico")
+            .ParaOrigem(OrigemAnuncio.ViaSiteChat, new DateTimeOffset(agora))!;
+
+        var comAnuncio = Nova(empresa.Id, "5511977772001", agora.AddMinutes(-1));
+        comAnuncio.RegistrarOrigemAnuncio(OrigemAnuncio.DoAnuncioWhatsApp("123", "Fondue de Natal", "ctwa-x", new DateTimeOffset(agora)));
+        comAnuncio.RegistrarOrigemAnuncio(direto);
+        var semOrigem = Nova(empresa.Id, "5511977772002", agora.AddMinutes(-2));
+        semOrigem.RegistrarOrigemAnuncio(direto);
+        await using (var seed = fixture.CreateDbContext())
+        {
+            using var bypass = seed.UseRowLevelSecurityBypass();
+            seed.Empresas.Add(empresa);
+            seed.AtendimentoConversas.AddRange(comAnuncio, semOrigem);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(empresa.Id);
+        var itens = await new ConversaRepository(db).ListarInboxAsync(empresa.Id, null, null, null, 1, 10);
+
+        var a = itens.Single(i => i.Id == comAnuncio.Id).Origem!;
+        a.Via.Should().Be(OrigemAnuncio.ViaAnuncioWhatsApp);
+        a.TituloAnuncio.Should().Be("Fondue de Natal");
+        a.Meio.Should().BeNull();
+        var o = itens.Single(i => i.Id == semOrigem.Id).Origem!;
+        o.Meio.Should().Be(OrigemAnuncio.MeioOrganico, "utm_medium=Organico é gravado em minúsculas");
+        o.Fonte.Should().Be("direto");
+    }
+
     private static Conversa Nova(Guid empresaId, string telefone, DateTime em, CanalConversa? canal = null)
     {
         var c = canal is { } ch

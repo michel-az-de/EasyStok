@@ -208,7 +208,7 @@ public class IniciarCheckoutGuestUseCaseTests
 
         await f.UseCase().ExecuteAsync(Input() with { OrigemDaConversa = daConversa });
 
-        f.Pedidos.Should().ContainSingle().Subject.OrigemAnuncio.Should().BeSameAs(daConversa);
+        f.Pedidos.Should().ContainSingle().Subject.OrigemAnuncio.Should().Be(daConversa).And.NotBeSameAs(daConversa);
     }
 
     [Fact]

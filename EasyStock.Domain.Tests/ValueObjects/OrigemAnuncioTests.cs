@@ -170,15 +170,10 @@ public class OrigemAnuncioTests
     }
 
     [Fact]
-    public void EhOrganica_origem_com_id_de_clique_nunca_e_organica()
+    public void EhOrganica_e_definida_so_pelo_meio_mesmo_com_id_de_clique()
     {
-        var comClique = OrigemAnuncio.DoSite(U("google", meio: OrigemAnuncio.MeioOrganico), new("gclid-x", null, null, null),
-            OrigemAnuncio.ViaSite, true, Agora)!;
-
-        comClique.IdClique.Should().Be("gclid-x");
-        comClique.EhOrganica.Should().BeFalse();
         OrigemAnuncio.DoSite(U("google", meio: OrigemAnuncio.MeioOrganico), new("gclid-x", null, null, null),
-            OrigemAnuncio.ViaSite, false, Agora)!.EhOrganica.Should().BeTrue("sem consentimento o id de clique é descartado");
+            OrigemAnuncio.ViaSite, true, Agora)!.EhOrganica.Should().BeTrue();
     }
 
     [Fact]
@@ -223,4 +218,18 @@ public class OrigemAnuncioTests
         OrigemAnuncio.Resolver(null, atual).Should().BeSameAs(atual);
         OrigemAnuncio.Resolver(null, null).Should().BeNull();
     }
+
+    [Fact]
+    public void Resolver_organica_com_id_de_clique_segue_a_regra_da_organica()
+    {
+        OrganicaComClique().EhOrganica.Should().BeTrue();
+        var anuncio = Paga("gravada");
+        OrigemAnuncio.Resolver(OrganicaComClique(), anuncio).Should().BeSameAs(anuncio);
+        var nova = OrganicaComClique();
+        OrigemAnuncio.Resolver(nova, null).Should().BeSameAs(nova);
+    }
+
+    private static OrigemAnuncio OrganicaComClique() =>
+        OrigemAnuncio.DoSite(U("instagram", meio: OrigemAnuncio.MeioOrganico), new("gclid-x", null, null, null),
+            OrigemAnuncio.ViaSite, true, Agora)!;
 }
