@@ -469,6 +469,14 @@ window.addEventListener('cdb-deadletter-full', function () {
   } catch (_) {}
 });
 
+// #4004: o SW novo assume ao voltar ao primeiro plano e a recarga apagava o pedido em digitação. Passa pela
+// mesma guarda da recarga por mudança do servidor (#3424): tela ocupada adia, tela livre recarrega. Sem sync.js, recarrega.
+window.cdbRecarregarPorNovoSw = function () {
+  const S = window.cdbSync;
+  if (S && typeof S.recarregarQuandoLivre === 'function') S.recarregarQuandoLivre(false);
+  else location.reload();
+};
+
 // #2735: o pacote do APK não leva sw.js (copy-web.cjs remove); registrar ali só gerava
 // um erro 404 a cada abertura do app.
 if ('serviceWorker' in navigator && window.CDB_CONFIG?.isPilot !== true) {
@@ -476,7 +484,7 @@ if ('serviceWorker' in navigator && window.CDB_CONFIG?.isPilot !== true) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (refreshing) return;
     refreshing = true;
-    location.reload();
+    window.cdbRecarregarPorNovoSw();
   });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js?v=20260511b').then(reg => {
