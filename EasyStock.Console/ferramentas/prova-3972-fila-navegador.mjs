@@ -43,12 +43,20 @@ async function abrir(largura = 1440, { movimento = false } = {}) {
   const contexto = await browser.newContext({ viewport: { width: largura, height: 900 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', reducedMotion: movimento ? 'no-preference' : 'reduce' })
   await contexto.addInitScript(({ empresa, usuario }) => sessionStorage.setItem('easystok.sessao', JSON.stringify({ token: 'prova-controlada', expiraEm: Date.now() + 3600000,
     empresa: { id: empresa, nome: 'Loja de teste' }, usuario: { id: usuario, nome: 'Dona de teste' } })), { empresa, usuario })
+  // O servidor de mentira guarda o estado de leitura: o POST marcar-lida zera o naoLidas daquela conversa no que o GET devolve.
+  const lidas = new Set()
+  const mock = { posts: 0, getsDepoisDoPost: 0 }
   await contexto.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (!path.startsWith('/api/')) return route.continue()
     const ok = (data) => route.fulfill({ json: { data } })
     if (path === '/api/auth/me/modulos') return ok({ modulos: ['atendimento'].map((id) => ({ id, liberado: true })), acoes: { editarAtendimento: true } })
-    if (path === '/api/atendimento/conversas') return ok(conversas)
+    const [, idLido] = path.match(/\/conversas\/([^/]+)\/marcar-lida$/) ?? []
+    if (idLido && route.request().method() === 'POST') { lidas.add(idLido); mock.posts += 1; return ok({}) }
+    if (path === '/api/atendimento/conversas') {
+      if (mock.posts > 0) mock.getsDepoisDoPost += 1
+      return ok(conversas.map((c) => (lidas.has(c.id) ? { ...c, naoLidas: 0 } : c)))
+    }
     const [, id] = path.match(/\/conversas\/([^/]+)\/mensagens$/) ?? []
     if (id) return ok(mensagens(conversas.find((c) => c.id === id) ?? conversas[0]))
     if (path.endsWith('/pedido')) return ok(null)
@@ -62,6 +70,7 @@ async function abrir(largura = 1440, { movimento = false } = {}) {
     return ok([])
   })
   const page = await contexto.newPage()
+  page.mock = mock
   page.setDefaultTimeout(10000)
   page.setDefaultNavigationTimeout(60000)
   page.on('pageerror', (e) => erros.push(e.message))
@@ -151,6 +160,11 @@ try {
     await cartao(page, 'c-bia').click()
     await cartao(page, 'c-bia').getByText(/^Visto · WhatsApp direto$/).waitFor()
     assert.equal(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), 'none', 'visto fica parado')
+    // Espera uma leitura da lista POSTERIOR ao marcar-lida: o servidor já devolve naoLidas 0 e o cartão tem de seguir verde.
+    const limite = Date.now() + 15000
+    while (page.mock.getsDepoisDoPost < 1 && Date.now() < limite) await page.waitForTimeout(250)
+    assert.ok(page.mock.posts >= 1 && page.mock.getsDepoisDoPost >= 1, `o polling não releu a lista depois do marcar-lida (posts ${page.mock.posts})`)
+    assert.equal(await cartao(page, 'c-bia').evaluate((el) => getComputedStyle(el).animationName), 'none', 'depois da releitura segue parado')
     // O cartão aberto segue verde (o visto vence o "selecionado" e o hover), no mesmo fundo do cartão visto que não está aberto.
     const fundo = (id) => cartao(page, id).evaluate((el) => getComputedStyle(el).backgroundColor)
     assert.equal(await fundo('c-bia'), await fundo('c-ana-w'), 'aberto e visto: verde, não o âmbar do selecionado')

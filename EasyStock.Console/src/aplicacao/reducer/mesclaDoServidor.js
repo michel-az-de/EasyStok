@@ -52,7 +52,7 @@ const mesmoPedido = (a, b) => Boolean(a) && Boolean(b) && mesmoConteudo({ ...a, 
 // #2005 (console-08): o que a atendente acabou de mudar (assumir, devolver, encerrar, reabrir) e o servidor
 // confirmou. Uma leitura que saiu antes dessa confirmação (`lidaEm` <= `confirmadaEm`) traz a conversa como era
 // e não pode desfazê-la: ela não vale para estes campos. A primeira leitura que saiu depois solta a marca.
-const SITUACAO_CONFIRMADA = ['estado', 'situacaoApi', 'assumidaPorUsuarioId', 'responsavel', 'pausaApi', 'passagem', 'naoLidas']
+const SITUACAO_CONFIRMADA = ['estado', 'situacaoApi', 'assumidaPorUsuarioId', 'responsavel', 'pausaApi', 'passagem']
 const situacaoLocal = (local) => Object.fromEntries(SITUACAO_CONFIRMADA.map((campo) => [campo, local[campo]]))
 const semConfirmacao = (local) => {
   const { confirmadaEm: _confirmadaEm, ...resto } = local
