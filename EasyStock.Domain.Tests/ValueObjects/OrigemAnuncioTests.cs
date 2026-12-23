@@ -170,6 +170,31 @@ public class OrigemAnuncioTests
     }
 
     [Fact]
+    public void EhOrganica_e_definida_so_pelo_meio_mesmo_com_id_de_clique()
+    {
+        OrigemAnuncio.DoSite(U("google", meio: OrigemAnuncio.MeioOrganico), new("gclid-x", null, null, null),
+            OrigemAnuncio.ViaSite, true, Agora)!.EhOrganica.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Conversa_e_pedido_adotam_copia_da_origem_e_mantem_a_instancia_quando_nada_muda()
+    {
+        var origem = Paga("natal");
+        var conversa = Domain.Entities.Atendimento.Conversa.Abrir(Guid.NewGuid(), "5511900000000", DateTime.UtcNow, "Contato de teste");
+        var pedido = Domain.Entities.Pedido.Criar(Guid.NewGuid());
+
+        conversa.RegistrarOrigemAnuncio(origem);
+        pedido.DefinirOrigemAnuncio(conversa.OrigemAnuncio);
+
+        conversa.OrigemAnuncio.Should().Be(origem).And.NotBeSameAs(origem);
+        pedido.OrigemAnuncio.Should().Be(origem).And.NotBeSameAs(conversa.OrigemAnuncio);
+        var gravada = conversa.OrigemAnuncio;
+        conversa.RegistrarOrigemAnuncio(Organica());
+        conversa.RegistrarOrigemAnuncio(null);
+        conversa.OrigemAnuncio.Should().BeSameAs(gravada, "sem troca o EF não pode ver alteração");
+    }
+
+    [Fact]
     public void Resolver_organica_nao_substitui_anuncio_nem_organica_e_preenche_quando_nao_ha()
     {
         var ctwa = OrigemAnuncio.DoAnuncioWhatsApp("1", "Promo", null, Agora);
@@ -193,4 +218,18 @@ public class OrigemAnuncioTests
         OrigemAnuncio.Resolver(null, atual).Should().BeSameAs(atual);
         OrigemAnuncio.Resolver(null, null).Should().BeNull();
     }
+
+    [Fact]
+    public void Resolver_organica_com_id_de_clique_segue_a_regra_da_organica()
+    {
+        OrganicaComClique().EhOrganica.Should().BeTrue();
+        var anuncio = Paga("gravada");
+        OrigemAnuncio.Resolver(OrganicaComClique(), anuncio).Should().BeSameAs(anuncio);
+        var nova = OrganicaComClique();
+        OrigemAnuncio.Resolver(nova, null).Should().BeSameAs(nova);
+    }
+
+    private static OrigemAnuncio OrganicaComClique() =>
+        OrigemAnuncio.DoSite(U("instagram", meio: OrigemAnuncio.MeioOrganico), new("gclid-x", null, null, null),
+            OrigemAnuncio.ViaSite, true, Agora)!;
 }

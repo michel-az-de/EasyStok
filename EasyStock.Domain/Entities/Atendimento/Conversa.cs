@@ -395,8 +395,12 @@ public class Conversa
     }
 
     /// <summary>#2928, D2: um anúncio novo substitui o anterior. Null e origem orgânica não apagam a já gravada (#3972).</summary>
-    public void RegistrarOrigemAnuncio(OrigemAnuncio? origem) =>
-        OrigemAnuncio = EasyStock.Domain.ValueObjects.OrigemAnuncio.Resolver(origem, OrigemAnuncio);
+    public void RegistrarOrigemAnuncio(OrigemAnuncio? origem)
+    {
+        var resolvida = EasyStock.Domain.ValueObjects.OrigemAnuncio.Resolver(origem, OrigemAnuncio);
+        // Cópia só quando a origem troca (a instância de outro dono não entra aqui, #3972); sem troca o EF não vê alteração.
+        if (!ReferenceEquals(resolvida, OrigemAnuncio)) OrigemAnuncio = resolvida?.Copia();
+    }
 
     public CapacidadesCanal Capacidades => CapacidadesCanal.Para(Canal);
 
