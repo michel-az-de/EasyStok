@@ -1,7 +1,9 @@
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
 using EasyStock.Domain.Entities.Atendimento;
+using EasyStock.Application.UseCases.Financeiro.Pagamentos;
 using EasyStock.Domain.Enums.Financeiro;
+using EasyStock.Domain.Sales;
 
 namespace EasyStock.Application.Services.Pedidos;
 
@@ -10,8 +12,9 @@ namespace EasyStock.Application.Services.Pedidos;
 /// (<c>CancelarPedidoUseCase</c> e a troca de status genérica do KDS/PWA). #1506: antes só o
 /// primeiro cancelava a ContaReceber e nenhum dos dois liberava a vaga da janela de entrega, que
 /// seguia "esgotada" no site.
-///   1. Cancela a ContaReceber gerada do pedido, se ainda cancelável. Paga fica: o estorno do
-///      pagamento é cascata maior (EstornarPagamentoParcela).
+///   1. Encerra a ContaReceber gerada do pedido (#4031): sem baixa cancela; com baixa fecha no valor recebido, sem cobrar o
+///      resto, e os Pix das parcelas que mudaram voltam em <c>CobrancasPixARemover</c>. O recebido não vira devolução
+///      automática: o estorno da baixa é cascata maior (EstornarPagamentoParcela).
 ///   2. Libera a <c>VagaOcupada</c> da janela (idempotente).
 /// Não commita: compõe na unidade de trabalho do chamador.
 /// </summary>
@@ -45,12 +48,18 @@ public class EfeitosCancelamentoPedido(
     };
 
     /// <summary>#3800: o que o cancelamento fez com a conta e o aviso ao operador quando sobra valor recebido nela.</summary>
-    public readonly record struct Resultado(bool ContaCancelada, string? Aviso = null);
+    public readonly record struct Resultado(bool ContaCancelada, string? Aviso = null)
+    {
+        /// <summary>#4031: Pix das parcelas que o cancelamento tirou da cobrança; quem commita remove na Efí depois (<c>RemocaoCobrancaPix</c>).</summary>
+        public IReadOnlyCollection<CobrancaPixObsoleta> CobrancasPixARemover { get; init; } = [];
+    }
 
-    /// <returns>Se a ContaReceber do pedido foi cancelada agora e o aviso de valor recebido que sobrou nela (#3800).</returns>
+    /// <returns>Se a ContaReceber do pedido foi cancelada agora, o aviso de valor recebido que sobrou nela (#3800) e o Pix a remover na Efí (#4031).</returns>
     public async Task<Resultado> AplicarAsync(Pedido pedido, string? motivo, Guid? usuarioId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
+        if (pedido.StatusEnum != StatusPedido.Cancelado)
+            throw new InvalidOperationException("Os efeitos do cancelamento exigem o pedido ja Cancelado: a conta a receber se ajusta ao saldo dele.");
         var motivoTexto = string.IsNullOrWhiteSpace(motivo) ? "Pedido cancelado" : motivo;
 
         await vagaOcupadaRepo.LiberarPorPedidoAsync(pedido.EmpresaId, pedido.Id, $"Pedido cancelado: {motivoTexto}", ct);
@@ -69,28 +78,22 @@ public class EfeitosCancelamentoPedido(
         }
 
         var contaReceber = await contaReceberRepo.GetByOrigemAsync(
-            pedido.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id);
+            pedido.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id, ct);
         if (contaReceber is null || contaReceber.Status == StatusContaFinanceira.Cancelada) return new(false);
-        // #3800: o recebido (pagamento estornado já saiu da soma) não se cancela aqui; o operador precisa saber que falta estornar.
+        // #3800: o recebido (pagamento estornado já saiu da soma) não vira devolução sozinho; o operador precisa saber que falta estornar.
         var recebido = contaReceber.TotalRecebido;
         var aviso = recebido > 0m
             ? $"Pedido cancelado, mas a conta tem {recebido.ToString("C", Cultura.PtBr)} recebidos. Estorne o pagamento em Financeiro, Contas a receber, Parcelas e histórico."
             : null;
 
-        // #3776: so a parcela com recebimento que nao esta Paga lanca ao cancelar (ParcelaReceber.Cancelar); a quitada a conta pula.
-        if (contaReceber.Status == StatusContaFinanceira.Paga || contaReceber.Parcelas.Any(p =>
-                p.ValorPago > 0m && p.Status != StatusParcela.Paga && p.Status != StatusParcela.Cancelada))
-        {
-            logger.LogWarning(
-                "Pedido {Id} cancelado, mas ContaReceber {CrId} tem recebimento ({Status}) — nao cancelada automaticamente. " +
-                "Estorne os pagamentos da conta manualmente.", pedido.Id, contaReceber.Id, contaReceber.Status);
-            return new(false, aviso);
-        }
-
-        // Cancelar lanca se a conta estiver Paga; sem recebimento, os demais status (Aberta/Rascunho/Vencida)
-        // sao cancelaveis.
-        contaReceber.Cancelar(motivoTexto, usuarioId);
-        await contaReceberRepo.UpdateAsync(contaReceber);
-        return new(true, aviso);
+        // #4031: a mesma regra do pagamento e do estorno (ContaReceberDoPedido): pedido cancelado nao deve nada, entao a conta
+        // sem baixa cancela e a com baixa fecha no recebido, sem cobrar o resto. O Pix das parcelas que mudaram sai da parcela
+        // aqui; quem commita remove na Efi depois.
+        var pixARemover = new List<CobrancaPixObsoleta>();
+        if (recebido > 0m)
+            logger.LogWarning("Pedido {Id} cancelado: ContaReceber {CrId} tem {Recebido} recebidos e fecha nesse valor; a baixa nao vira devolucao sozinha, estorne-a se for devolver.",
+                pedido.Id, contaReceber.Id, recebido);
+        var mudou = await ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, usuarioId, pixARemover, ct, motivoTexto);
+        return new(mudou && contaReceber.Status == StatusContaFinanceira.Cancelada, aviso) { CobrancasPixARemover = pixARemover };
     }
 }

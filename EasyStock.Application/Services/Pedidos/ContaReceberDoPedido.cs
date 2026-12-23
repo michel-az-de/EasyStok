@@ -27,7 +27,7 @@ public static class ContaReceberDoPedido
     private const string DescricaoEncerrada = "Conta encerrada no valor já recebido: o pedido não deve mais.";
 
     public static async Task<bool> AjustarAoSaldoAsync(IContaReceberRepository? contas, SaldoFinanceiroPedido? saldos, Pedido pedido,
-        Guid? userId, ICollection<CobrancaPixObsoleta> cobrancasPixARemover, CancellationToken ct)
+        Guid? userId, ICollection<CobrancaPixObsoleta> cobrancasPixARemover, CancellationToken ct, string? motivoDoPedido = null)
     {
         if (contas is null) return false;
         var conta = await contas.GetByOrigemAsync(pedido.EmpresaId, OrigemContaFinanceira.Pedido, pedido.Id, ct);
@@ -74,6 +74,8 @@ public static class ContaReceberDoPedido
         };
         var (valorAntes, valorDepois) = (Texto(antes.Values.Where(v => v.Status is not StatusParcela.Cancelada).Sum(v => v.Valor)),
             Texto(conta.Parcelas.Where(p => p.Status is not StatusParcela.Cancelada).Sum(p => p.Valor)));
+        // #4031: o motivo da conta e sempre o do pedido cancelado; o que o operador escreveu fica na descricao do evento.
+        if (cancelado && !string.IsNullOrWhiteSpace(motivoDoPedido)) descricao += $" Motivo do cancelamento do pedido: {motivoDoPedido}";
         await contas.AddEventoAsync(Evento(conta, tipo, descricao, userId, valorAntes, valorDepois), ct);
 
         foreach (var parcela in conta.Parcelas.Where(p => !string.IsNullOrWhiteSpace(p.EfiTxid)))

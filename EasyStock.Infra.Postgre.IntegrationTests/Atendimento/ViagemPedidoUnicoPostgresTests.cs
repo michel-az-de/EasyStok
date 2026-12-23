@@ -106,6 +106,7 @@ public sealed class ViagemPedidoUnicoPostgresTests(PostgreSqlDatabaseFixture fix
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<EasyStock.Application.Services.Pedidos.EfeitosCancelamentoPedido>.Instance,
                 viagens: new Infra.Postgre.Repositories.Atendimento.ViagemRepository(db));
 
+            pedido.Cancelar();
             await efeitos.AplicarAsync(pedido, "Cliente desistiu", null);
             await db.SaveChangesAsync();
         }
