@@ -4,11 +4,11 @@
 // Quando ela espera resposta, a conversa vira o "cliente novo" da fila: dos 17 novos em 60 dias, 2 compraram.
 // O texto da tela nunca usa a palavra "Lead" (ADR-0063, D1).
 
-import { ultimaSemResposta } from './atencao'
+import { ESTADO_DO_NOVO, ultimaSemResposta } from './atencao'
 import { diaMes, diasDeCalendarioEntre, duracao, horaCurta } from './formato'
 
 // A regra do cliente novo mora em atencao.js (a fila "Precisa de você" e os contadores a usam); aqui só se reexporta.
-export { clienteNovoEsperando, semPedido } from './atencao'
+export { clienteNovoEsperando, estadoDoClienteNovo, ESTADO_DO_NOVO, semPedido } from './atencao'
 
 // "espera 6 min": desde a última fala da pessoa sem resposta. O cartão pinta de vermelho depois do prazo de resposta.
 export function esperaDoNovo(conversa, agora) {
@@ -17,6 +17,19 @@ export function esperaDoNovo(conversa, agora) {
 }
 
 export const SELO_CLIENTE_NOVO = Object.freeze({ texto: 'Novo · sem pedido', icone: 'user-plus', tom: 'marca' })
+// A linha de estado do cartão do novo é uma só: "Novo · Instagram" (não visto, âmbar piscando) ou "Visto · WhatsApp direto" (verde, parado).
+export function seloDoNovo(estado, origem = null, { semPedido = false } = {}) {
+  const visto = estado === ESTADO_DO_NOVO.VISTO
+  const complemento = origem ? origem.texto : semPedido ? 'sem pedido' : null
+  return { texto: `${visto ? 'Visto' : 'Novo'}${complemento ? ` · ${complemento}` : ''}`, icone: visto ? 'circle-check' : 'user-plus', tom: visto ? 'ok' : 'marca' }
+}
+// Título "Novos sem pedido · N" acima do bloco de clientes novos esperando. Só vale quando eles estão juntos na lista (na ordem
+// por urgência ficam depois da restrição alimentar); espalhados, um título no primeiro enganaria. `{ primeiroId, total }` ou null.
+export function grupoDosNovos(lista, esperando) {
+  const indices = (lista ?? []).flatMap((c, i) => (esperando(c) ? [i] : []))
+  if (!indices.length || indices.at(-1) - indices[0] !== indices.length - 1) return null
+  return { primeiroId: lista[indices[0]].id, total: indices.length }
+}
 export const SELO_SEM_PEDIDO = Object.freeze({ texto: 'Sem pedido', icone: 'ficha', tom: 'marca' })
 
 // --- De onde veio ------------------------------------------------------------
@@ -52,10 +65,12 @@ export function origemDoContato(conversa) {
     const campanha = origem.campanha ?? origem.tituloAnuncio
     const anuncio = veioDeAnuncio(origem) ? ` (anúncio${campanha ? ` ${campanha}` : ''})` : ''
     const chave = origem.fonte?.trim().toLowerCase()
-    return { texto: `${nome ?? 'Anúncio'}${anuncio}`, icone: ICONE_DA_FONTE[chave] ?? (origem.plataforma === 'meta' ? 'instagram' : 'globo'), informada: true }
+    const texto = `${nome ?? 'Anúncio'}${anuncio}`
+    // `relevante`: diz algo além do canal (anúncio, Instagram, Google, campanha). "Site direto" e "WhatsApp" já estão no ícone do canal.
+    return { texto, icone: ICONE_DA_FONTE[chave] ?? (origem.plataforma === 'meta' ? 'instagram' : 'globo'), informada: true, relevante: !/^(Site direto|WhatsApp)$/.test(texto) }
   }
   const texto = SEM_ORIGEM_POR_CANAL[conversa?.canal]
-  return texto ? { texto, icone: ICONE_DO_CANAL_SEM_ORIGEM[conversa.canal], informada: false } : null
+  return texto ? { texto, icone: ICONE_DO_CANAL_SEM_ORIGEM[conversa.canal], informada: false, relevante: false } : null
 }
 
 // --- O caminho da pessoa -----------------------------------------------------
