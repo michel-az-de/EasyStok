@@ -27,6 +27,17 @@ public class AReceberDoPedidoMobileBaixaContaTests
         return new SaldoFinanceiroPedido(pedidos, estornos, creditos, contas);
     }
 
+    private static SaldoFinanceiroPedido SaldosEmLote(Guid empresaId, Guid pedidoId, decimal recebidoDaConta, out ISaldosFinanceirosEmLote lote, out IContaReceberRepository contas)
+    {
+        contas = Substitute.For<IContaReceberRepository>();
+        lote = Substitute.For<ISaldosFinanceirosEmLote>();
+        // Só responde para a empresa do pedido: outra empresa lê vazio e a prova falha.
+        lote.ConsultarAsync(empresaId, Arg.Any<IReadOnlyCollection<(Guid Id, decimal TotalPago)>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, SaldoFinanceiroComanda> { [pedidoId] = new(0m, 0m, 0m, 0m, 0m, RecebidoPelaConta: recebidoDaConta) });
+        return new SaldoFinanceiroPedido(Substitute.For<IPedidoRepository>(), Substitute.For<IEstornoOnlineRepository>(),
+            Substitute.For<ICreditoClienteComandaRepository>(), contas, lote);
+    }
+
     private static Pedido PedidoDe100()
     {
         var pedido = Pedido.Criar(Guid.NewGuid());
@@ -45,5 +56,44 @@ public class AReceberDoPedidoMobileBaixaContaTests
     public async Task Pedido_sem_pagamento_e_sem_conta_deve_o_total()
     {
         (await AReceberDoPedidoMobile.CalcularAsync(PedidoDe100(), Saldos(0m), CancellationToken.None)).Should().Be(100m);
+    }
+
+    [Fact]
+    public async Task Em_lote_pedido_sem_pagamento_com_40_baixados_na_conta_deve_60_sem_leitura_por_pedido()
+    {
+        var pedido = PedidoDe100();
+        var saldos = SaldosEmLote(pedido.EmpresaId, pedido.Id, 40m, out var lote, out var contas);
+
+        var resultado = await AReceberDoPedidoMobile.CalcularEmLoteAsync([pedido], saldos, CancellationToken.None);
+
+        resultado[pedido.Id].Should().Be(60m);
+        await lote.Received(1).ConsultarAsync(pedido.EmpresaId, Arg.Any<IReadOnlyCollection<(Guid Id, decimal TotalPago)>>(), Arg.Any<CancellationToken>());
+        await contas.DidNotReceiveWithAnyArgs().RecebidoDaContaDoPedidoAsync(default, default, default);
+    }
+
+    [Fact]
+    public async Task Em_lote_uma_consulta_para_varios_pedidos_e_quitado_do_historico_nao_consulta()
+    {
+        var a = PedidoDe100();
+        var b = PedidoDe100();
+        var historico = PedidoDe100();
+        historico.MarcarQuitadoHistorico(DateTime.UtcNow);
+        var empresa = a.EmpresaId;
+        b.EmpresaId = empresa;
+        historico.EmpresaId = empresa;
+        var saldos = SaldosEmLote(empresa, a.Id, 40m, out var lote, out _);
+        lote.ConsultarAsync(empresa, Arg.Any<IReadOnlyCollection<(Guid Id, decimal TotalPago)>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, SaldoFinanceiroComanda>
+            {
+                [a.Id] = new(0m, 0m, 0m, 0m, 0m, RecebidoPelaConta: 40m),
+                [b.Id] = new(0m, 0m, 0m, 0m, 0m),
+            });
+
+        var resultado = await AReceberDoPedidoMobile.CalcularEmLoteAsync([a, b, historico], saldos, CancellationToken.None);
+
+        resultado[a.Id].Should().Be(60m);
+        resultado[b.Id].Should().Be(100m);
+        resultado[historico.Id].Should().Be(0m);
+        await lote.Received(1).ConsultarAsync(empresa, Arg.Is<IReadOnlyCollection<(Guid Id, decimal TotalPago)>>(l => l.Count == 2), Arg.Any<CancellationToken>());
     }
 }

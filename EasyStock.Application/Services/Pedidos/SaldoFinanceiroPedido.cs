@@ -24,7 +24,7 @@ public sealed record SaldoFinanceiroComanda(decimal Recebido, decimal Devolvido,
 }
 
 public sealed class SaldoFinanceiroPedido(IPedidoRepository pedidos, IEstornoOnlineRepository estornos, ICreditoClienteComandaRepository creditos,
-    IContaReceberRepository contas)
+    IContaReceberRepository contas, ISaldosFinanceirosEmLote? emLote = null)
 {
     public Task<SaldoFinanceiroComanda> ConsultarAsync(Pedido pedido, CancellationToken ct) =>
         ConsultarAsync(pedido.EmpresaId, pedido.Id, pedido.TotalPago, ct,
@@ -56,6 +56,28 @@ public sealed class SaldoFinanceiroPedido(IPedidoRepository pedidos, IEstornoOnl
         pedido.QuitadoHistorico
             ? 0m // #2813: quitado pelo import do histórico, sem pagamento: nada a receber.
             : AReceber(pedido, await ConsultarAsync(pedido, ct));
+
+    /// <summary>
+    /// #3802: o a receber de vários pedidos em poucas consultas (sync do app), pela mesma conta de <see cref="AReceberAsync(Pedido, CancellationToken)"/>.
+    /// Sem o lote registrado (teste, host antigo) cai na leitura por pedido.
+    /// </summary>
+    public async Task<Dictionary<Guid, decimal>> AReceberEmLoteAsync(IReadOnlyCollection<Pedido> lista, CancellationToken ct)
+    {
+        var resultado = new Dictionary<Guid, decimal>(lista.Count);
+        foreach (var p in lista.Where(p => p.QuitadoHistorico || p.Total.Valor <= 0m)) resultado[p.Id] = 0m;
+        var abertos = lista.Where(p => !resultado.ContainsKey(p.Id)).ToList();
+        if (emLote is null)
+        {
+            foreach (var p in abertos) resultado[p.Id] = await AReceberAsync(p, ct);
+            return resultado;
+        }
+        foreach (var grupo in abertos.GroupBy(p => p.EmpresaId))
+        {
+            var saldos = await emLote.ConsultarAsync(grupo.Key, grupo.Select(p => (p.Id, p.TotalPago)).ToList(), ct);
+            foreach (var p in grupo) resultado[p.Id] = saldos[p.Id].AReceber(p.Total.Valor);
+        }
+        return resultado;
+    }
 
     /// <summary>
     /// #3802: o que o pedido deve sem a baixa da conta a receber dele. É o saldo que a conta cobra: ela desconta a própria baixa
