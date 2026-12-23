@@ -112,4 +112,16 @@ public class PromptAssistenteTests
 
         prompt.Should().ContainAll("48 horas", "R$", "Pix", "alérgeno", "desconto");
     }
+
+    [Fact]
+    public void OrientaSaudarPeloBlocoAgoraEFecharComProximoPassoSemPressionar()
+    {
+        var prompt = PromptAssistente.Montar(Contexto());
+
+        prompt.Should().ContainAll(
+            "bom dia", "boa tarde", "boa noite",
+            "pelo horário do bloco `## Agora`",
+            "próximo passo", "sem pressionar",
+            "espere a equipe ou o cliente");
+    }
 }
