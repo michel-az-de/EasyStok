@@ -451,6 +451,21 @@ export const tomDoMotivo = (motivo) => (motivo?.chave === 'cobranca' ? 'neutro' 
 export const precisaDeVoce = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
   motivoDePrecisar(conversa, agora, pausado, aberta, janelas, expediente) != null
 
+// #3972: o cliente novo sobe na hora, sem esperar o SLA (quem chegou "logo de cara" não pode ficar atrás de cliente antigo atrasado):
+// sem pedido (sem cadastro, ou com cadastro e nenhuma compra), dentro do alcance e com fala dele sem resposta, ou já na fila por
+// outro motivo. O tempo só fica vermelho depois do SLA (`respostaAtrasada`).
+export const semPedido = (conversa) => conversa?.relacionamento === 'sem-cadastro' || conversa?.relacionamento === 'lead'
+
+export const clienteNovoEsperando = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
+  semPedido(conversa) && !foraDeAlcance(conversa)
+  && (ultimaSemResposta(conversa) != null || precisaDeVoce(conversa, agora, pausado, aberta, janelas, expediente))
+
+// Quem entra na aba "Precisa de você" e nos contadores dela: quem precisa da atendente pela regra comum, mais o cliente novo esperando.
+// É o predicado único da lista, dos contadores e da próxima da fila (Ctrl+Enter).
+export const naFilaPrecisaDeVoce = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
+  precisaDeVoce(conversa, agora, pausado, aberta, janelas, expediente)
+  || clienteNovoEsperando(conversa, agora, pausado, aberta, janelas, expediente)
+
 export const motivoVisivel = (conversa, agora, pausado = true, aberta = true, janelas = [], expediente = null) =>
   motivoDePrecisar(conversa, agora, pausado, aberta, janelas, expediente)?.texto ?? null
 
@@ -467,4 +482,4 @@ export const respostaAtrasada = (conversa, agora, pausado = true, expediente = n
 
 // A Frente A do Balcão (rodada 5) passa o valor real de `assumidas`
 export const contarPrecisaDeVoce = (conversas, agora, assumidas = {}, aberta = true, janelas = [], expediente = null) =>
-  (conversas ?? []).filter((c) => precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).length
+  (conversas ?? []).filter((c) => naFilaPrecisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).length

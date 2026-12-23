@@ -24,7 +24,8 @@ registerHooks({
   },
 })
 
-const { ordenarBalcao } = await import('../src/dominio/conversa.js')
+const { conversasDoBalcao, ordenarBalcao, proximaDaFila } = await import('../src/dominio/conversa.js')
+const { contarPrecisaDeVoce } = await import('../src/dominio/atencao.js')
 const { clienteNovoEsperando, semPedido, origemDoContato, caminhoDaPessoa, caminhoParaMostrar, horaDoPrimeiroContato, veioDeAnuncio } = await import('../src/dominio/clienteNovo.js')
 const { marcaDoPedido, pilulasDaLinha } = await import('../src/features/caixa-de-entrada/apresentacaoDoCartao.js')
 const { contextoDaLinha } = await import('../src/dominio/linhaDoBalcao.js')
@@ -74,6 +75,20 @@ confere('Urgência: restrição alimentar, cliente novo, SLA estourado, resto', 
   assert.deepEqual(ordem([novaComCadastro, novaSemCadastro, atrasada]), ['nova-sem-cadastro', 'nova-com-cadastro', 'atrasada'])
   // A que já foi respondida não sobe: fica onde a regra comum a põe.
   assert.deepEqual(ordem([novaRespondida, atrasada]).at(0), 'atrasada')
+})
+
+confere('aba "Precisa de você": o novo entra desde o primeiro minuto, no topo; contador e próxima da fila concordam; cliente com pedido de 1 min fica fora', () => {
+  const clienteRecente = conversa('cliente-recente', 1, 'oi', { relacionamento: 'cliente' })
+  const filtros = { aba: 'precisa', canais: [], busca: '', responsavel: 'todas', ordenacao: 'urgencia' }
+  const lista = [clienteRecente, atrasada, novaRecente, alergica]
+  const daAba = conversasDoBalcao(lista, filtros, AGORA)
+  assert.deepEqual(ids(daAba).sort(), ['alergica', 'atrasada', 'nova-recente'], 'cliente com pedido de 1 min segue fora')
+  assert.deepEqual(ids(ordenarBalcao(daAba, AGORA, { ordenacao: 'urgencia', aba: 'precisa' })), ['alergica', 'nova-recente', 'atrasada'])
+  assert.deepEqual(ids(ordenarBalcao(daAba, AGORA, { ordenacao: 'recentes', aba: 'precisa' })), ['alergica', 'nova-recente', 'atrasada'], 'em qualquer ordem, o novo vem logo abaixo da restrição')
+  assert.equal(contarPrecisaDeVoce(lista, AGORA), daAba.length, 'o contador bate com a lista')
+  assert.equal(proximaDaFila(lista, 'alergica', filtros, AGORA), 'nova-recente', 'Ctrl+Enter escolhe o novo')
+  assert.equal(conversasDoBalcao([clienteRecente], filtros, AGORA).length, 0)
+  assert.equal(conversasDoBalcao([{ ...novaRecente, estado: 'Encerrado' }], filtros, AGORA).length, 0)
 })
 
 confere('as outras ordens e a aba "Precisa de você" seguem como eram', () => {
@@ -163,6 +178,9 @@ confere('caminho: só a mesma data da conversa aberta ou conversas ainda abertas
   const ontem = caminhoDaPessoa(zap, [zap, abertaOntem])
   assert.deepEqual(ontem.passos.map((p) => p.texto), ['chat do site 21/12 12:00', 'WhatsApp 12:21'], 'aberta de outro dia entra, com a data')
   assert.equal(ontem.origem.texto, 'Google (anúncio x)')
+  // Virada de dia pelo fuso: 01:00 UTC de 22/12 é 22:00 de 21/12 em São Paulo, outro dia que o da conversa aberta.
+  const viradaDoFuso = { ...antigaEncerrada, id: 'v', iniciadaEm: '2026-12-22T01:00:00Z' }
+  assert.deepEqual(caminhoDaPessoa(zap, [zap, viradaDoFuso]).passos.map((p) => p.chave), ['w'], 'encerrada na noite anterior (fuso da loja) fica fora')
   const mesmoDia = { ...antigaEncerrada, id: 'c', iniciadaEm: '2026-12-22T14:00:00Z' }
   assert.deepEqual(caminhoDaPessoa(zap, [zap, mesmoDia]).passos.map((p) => p.texto), ['chat do site 11:00', 'WhatsApp 12:21'], 'mesmo dia, encerrada ou não: só a hora')
 })
@@ -174,10 +192,10 @@ confere('faixa e bloco só aparecem com o que contar (origem, ou mais de um cana
   assert.ok(caminhoParaMostrar({ ...zap, canal: 'Chat do site' }, []), '"Origem não informada" é uma origem')
 })
 
-confere('nenhuma palavra "Lead" nos textos de Atendimento, Caixa de entrada e Ficha', () => {
-  const raiz = join(import.meta.dirname, '../src/features')
-  const arquivos = ['atendimento', 'caixa-de-entrada', 'ficha-cliente'].flatMap((pasta) =>
-    readdirSync(join(raiz, pasta)).filter((f) => /\.jsx?$/.test(f)).map((f) => join(raiz, pasta, f)))
+confere('nenhuma palavra "Lead" nos textos de Atendimento, Caixa de entrada, Ficha e componentes (em subpastas também)', () => {
+  const src = join(import.meta.dirname, '../src')
+  const arquivos = ['features/atendimento', 'features/caixa-de-entrada', 'features/ficha-cliente', 'componentes'].flatMap((pasta) =>
+    readdirSync(join(src, pasta), { recursive: true }).filter((f) => /\.jsx?$/.test(f)).map((f) => join(src, pasta, f)))
   const achados = []
   for (const arquivo of arquivos) {
     const texto = readFileSync(arquivo, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('\n')

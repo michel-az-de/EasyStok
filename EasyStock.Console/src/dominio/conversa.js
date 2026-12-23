@@ -1,9 +1,8 @@
-import { precisaDeVoce, respostaAtrasada, restricaoSemResposta } from './atencao'
+import { clienteNovoEsperando, naFilaPrecisaDeVoce, precisaDeVoce, respostaAtrasada, restricaoSemResposta } from './atencao'
 import { inicioDoPedidoAtivo } from './entrega'
 import { pedidoEncerrado } from './pedido'
 import { normalizarBuscaCadastro, termoBuscaCadastro, telefoneCadastro } from './cadastros'
 import { rotuloDaTag } from './tag'
-import { clienteNovoEsperando } from './clienteNovo'
 
 export const ehLead = (conversa) => conversa.conta === 'lead'
 
@@ -135,7 +134,7 @@ export function conversasDoBalcao(
     !foraDoTopo(c) && combinaCanal(c, filtros.canais) && combinaBusca(c, filtros.busca)
     && combinaResponsavel(c, filtros.responsavel, usuario))
   if (filtros.aba !== 'precisa') return base
-  return base.filter((c) => precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente))
+  return base.filter((c) => naFilaPrecisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente))
 }
 
 // Os dois grupos recolhidos do fim de "Todas" (seção 1): mesma busca e mesmo
@@ -169,7 +168,7 @@ export function contarPorCanal(conversas, canais, agora, assumidas = {}, aberta 
       nome: canal.nome,
       abertas: abertas.length,
       precisam: abertas
-        .filter((c) => precisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).length,
+        .filter((c) => naFilaPrecisaDeVoce(c, agora, assumidas[c.id] ?? false, aberta, janelas, expediente)).length,
     }
   })
 }
@@ -203,8 +202,9 @@ export function ordenarBalcao(conversas, agora, {
   if (aba !== 'precisa' || ordenacao === 'urgencia') return ordenada
   return [
     ...ordenada.filter(restrita),
-    ...ordenada.filter((c) => !restrita(c) && atrasada(c)),
-    ...ordenada.filter((c) => !restrita(c) && !atrasada(c)),
+    ...ordenada.filter((c) => !restrita(c) && novo(c)),
+    ...ordenada.filter((c) => !restrita(c) && !novo(c) && atrasada(c)),
+    ...ordenada.filter((c) => !restrita(c) && !novo(c) && !atrasada(c)),
   ]
 }
 
