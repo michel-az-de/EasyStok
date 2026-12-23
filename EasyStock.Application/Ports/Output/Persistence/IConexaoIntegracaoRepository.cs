@@ -9,8 +9,8 @@ public interface IConexaoIntegracaoRepository
     Task<ConexaoIntegracao?> ObterAsync(Guid empresaId, string provedor, CancellationToken ct = default);
 
     /// <summary>
-    /// Trava a linha da conexão (<c>SELECT ... FOR UPDATE</c>) até o fim da transação corrente: quem importa pedido do canal
-    /// toma a mesma trava, então a checagem de pedido aberto do Desconectar não perde um pedido que entra no meio (V-1, #3985).
+    /// Trava a linha da conexão (<c>SELECT ... FOR UPDATE</c>) até o fim da transação corrente: o Desconectar a toma
+    /// antes de checar pedido aberto (V-1, #3985). O importador de pedido do canal ainda não toma a mesma trava: fica para a F1.5 (#3861).
     /// </summary>
     Task TravarAsync(ConexaoIntegracao conexao, CancellationToken ct = default);
 
