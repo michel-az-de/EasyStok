@@ -233,6 +233,9 @@ public class MobileOrdersController(
         try
         {
             await db.SaveChangesAsync(ct);
+            // #3824: com a Venda gravada, o pedido do ERP se liga a ela (senão o caixa conta em dobro).
+            foreach (var order in pendentes.Where(o => o.ErpVendaId.HasValue))
+                await OrderLinker.LigarPedidoDoErpAVendaAsync(db, order, ct);
         }
         catch (Exception ex)
         {

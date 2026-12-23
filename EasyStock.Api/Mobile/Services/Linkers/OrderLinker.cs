@@ -689,18 +689,28 @@ public sealed partial class OrderLinker(
             }
 
             // F9-A: popula Pedido.VendaId retroativamente.
-            if (trackedOrder.ErpVendaId.HasValue && trackedOrder.ErpPedidoId.HasValue)
-            {
-                await db.Set<Pedido>().IgnoreQueryFilters()
-                    .Where(p => p.Id == trackedOrder.ErpPedidoId.Value && p.VendaId == null)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.VendaId, trackedOrder.ErpVendaId.Value));
-            }
+            await LigarPedidoDoErpAVendaAsync(db, trackedOrder);
         }
         catch (Exception ex)
         {
             db.DescartarMudancasPendentes();
             log.LogWarning(ex, "F8-G Venda falhou pedido_mobile={MobileId}: {Msg}", mobileO.Id, ex.Message);
         }
+    }
+
+    /// <summary>
+    /// #3824: liga o pedido do ERP à Venda do pedido do aparelho (<c>Pedido.VendaId</c>), só quando ainda não tem Venda
+    /// (a reentrega mantém a raiz). Ponto único do envio "entregue" e do backfill; sem a ligação o caixa conta a Venda
+    /// e os recebimentos do pedido. Grava no próprio contexto: quem chama persiste.
+    /// </summary>
+    public static async Task LigarPedidoDoErpAVendaAsync(EasyStockDbContext db, Order order, CancellationToken ct = default)
+    {
+        if (order.ErpVendaId is not { } vendaId || order.ErpPedidoId is not { } pedidoId) return;
+        var pedido = await db.Set<Pedido>().IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.Id == pedidoId && p.EmpresaId == order.EmpresaId && p.VendaId == null, ct);
+        if (pedido is null) return;
+        pedido.VendaId = vendaId;
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>F9-B: re-linka Pedido.ClienteId via match por nome. Idempotente.</summary>
