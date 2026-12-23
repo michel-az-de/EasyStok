@@ -1,7 +1,9 @@
 using EasyStock.Application.Ports.Output.Lookup;
+using EasyStock.Infra.Integrations.Cep;
 using EasyStock.Infra.Integrations.Geocoding;
 using EasyStock.Infra.Integrations.Rotas;
 using EasyStock.Infra.Integrations.TomTom;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -63,11 +65,22 @@ public static class GeocodingServiceCollectionExtensions
 
     public const string TomTomBaseUrl = "https://api.tomtom.com/";
 
+    /// <summary>Busca de endereço do console (#4043). Ligada por padrão.</summary>
+    public const string SugestoesHabilitadoKey = "Enderecos:Sugestoes:Habilitado";
+
+    public const string PhotonBaseUrlKey = "Enderecos:Sugestoes:PhotonBaseUrl";
+
+    public const string PhotonDefaultBaseUrl = "https://photon.komoot.io/";
+
+    /// <summary>ViaCEP da busca de endereço: cliente próprio, fora da flag <c>ENABLE_VIACEP_LOOKUP</c>.</summary>
+    internal const string SugestaoViaCepClient = "SugestaoEnderecoViaCep";
+
     public static IServiceCollection AddEasyStockGeocoding(
         this IServiceCollection services,
         IConfiguration configuration)
     {
         services.AddEasyStockIntegrationResilience(); // #2177: rota e geocoding pelos pipelines
+        AddSugestaoEndereco(services, configuration);
 
         // Cadeia (I8.1, #1658): provedor com chave, depois Nominatim. Um elo só é registrado direto;
         // nenhum é NoOp (frete por zona, nada bate na rede).
@@ -109,6 +122,44 @@ public static class GeocodingServiceCollectionExtensions
 
         return services;
     }
+
+    private static void AddSugestaoEndereco(IServiceCollection services, IConfiguration configuration)
+    {
+        if (TryParseBool(configuration[SugestoesHabilitadoKey], out var habilitado) && !habilitado)
+        {
+            services.AddScoped<ISugestaoEnderecoClient, NoOpSugestaoEnderecoClient>();
+            return;
+        }
+
+        services.AddMemoryCache(); // o Worker não registra por conta própria
+        AddClienteDeSugestao(
+            services, nameof(PhotonSugestaoEnderecoClient),
+            configuration[PhotonBaseUrlKey] ?? PhotonDefaultBaseUrl, TimeSpan.FromSeconds(1.5));
+        AddClienteDeSugestao(
+            services, SugestaoViaCepClient,
+            configuration["Storefront:Frete:ViaCepBaseUrl"] ?? CepServiceCollectionExtensions.ViaCepDefaultBaseUrl,
+            TimeSpan.FromSeconds(2));
+
+        services.AddScoped<ISugestaoEnderecoClient>(sp =>
+        {
+            var http = sp.GetRequiredService<IHttpClientFactory>();
+            return new PhotonSugestaoEnderecoClient(
+                http.CreateClient(nameof(PhotonSugestaoEnderecoClient)),
+                new ViaCepLookupClient(
+                    http.CreateClient(SugestaoViaCepClient),
+                    sp.GetRequiredService<ILogger<ViaCepLookupClient>>()),
+                sp.GetRequiredService<IMemoryCache>(),
+                sp.GetRequiredService<ILogger<PhotonSugestaoEnderecoClient>>());
+        });
+    }
+
+    private static void AddClienteDeSugestao(IServiceCollection services, string nome, string baseUrl, TimeSpan timeout) =>
+        services.AddHttpClient(nome, client =>
+        {
+            client.BaseAddress = new Uri(baseUrl);
+            client.Timeout = timeout;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("EasyStok-Storefront/1.0 (+contato@casadababa.app)");
+        });
 
     private static Func<IServiceProvider, IGeocodingClient> AddNominatim(IServiceCollection services, IConfiguration configuration)
     {
