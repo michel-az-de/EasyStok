@@ -12,7 +12,6 @@ namespace EasyStock.Worker.BackgroundServices;
 public sealed class IfoodEventosPollingService(
     IServiceScopeFactory scopeFactory,
     IfoodEventosPoller poller,
-    IIfoodApi api,
     IConfiguration configuration,
     LoopsDoWorker loops,
     ILogger<IfoodEventosPollingService> logger) : BackgroundService
@@ -34,6 +33,12 @@ public sealed class IfoodEventosPollingService(
     public Task<bool> RodarCicloAsync(CancellationToken ct) =>
         PostgresAdvisoryLock.TentarExecutarEmEscopoProprioAsync(scopeFactory, LockKeys.IfoodEventos, poller.CicloAsync, ct);
 
+    private bool ApiHabilitada()
+    {
+        using var scope = scopeFactory.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<IIfoodApi>().Habilitado;
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!Ligado(configuration))
@@ -41,7 +46,7 @@ public sealed class IfoodEventosPollingService(
             logger.LogInformation("IfoodEventosPollingService desligado ({Chave}=false).", ChaveLigado);
             return;
         }
-        if (!api.Habilitado)
+        if (!ApiHabilitada())
         {
             logger.LogWarning("IfoodEventosPollingService ligado, mas sem credencial do iFood: não roda.");
             return;

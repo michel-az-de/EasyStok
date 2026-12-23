@@ -163,17 +163,21 @@ public sealed class IfoodApiClient(
     private static async Task<IfoodApiException> IfoodApiExceptionDe(HttpResponseMessage resposta, string operacao, CancellationToken ct)
     {
         string? codigo = null;
+        IReadOnlyList<string>? recusadas = null;
         try
         {
             var erro = await resposta.Content.ReadFromJsonAsync<JsonElement>(IfoodJson.Opcoes, ct);
             if (erro.ValueKind == JsonValueKind.Object && erro.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String)
                 codigo = c.GetString();
+            // Campo opcional do 403 do polling. Formato NÃO medido contra o iFood: aceita lista de textos (ids das lojas).
+            if (erro.ValueKind == JsonValueKind.Object && erro.TryGetProperty("unauthorizedMerchants", out var u) && u.ValueKind == JsonValueKind.Array)
+                recusadas = u.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.String).Select(m => m.GetString()!).ToList();
         }
         catch (JsonException)
         {
             // Corpo que não é JSON: fica só o status.
         }
-        return new IfoodApiException(resposta.StatusCode, operacao, codigo);
+        return new IfoodApiException(resposta.StatusCode, operacao, codigo, recusadas);
     }
 
     private sealed record RespostaToken(string? AccessToken, int ExpiresIn);
