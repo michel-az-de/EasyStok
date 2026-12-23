@@ -199,10 +199,13 @@ try {
     const { contexto, pagina } = await abrirApi()
     try {
       const cartoes = pagina.locator(CARTOES)
-      await cartoes.nth(7).focus()
+      const alvo = cartoes.nth(7)
+      const nome = (await alvo.innerText()).match(/Pessoa \d+/)[0]
+      await alvo.focus()
       await pagina.keyboard.press('Enter')
       await pagina.waitForTimeout(500)
-      assert.equal(await cartoes.nth(7).getAttribute('aria-current'), 'true', 'a conversa 7 não abriu')
+      // #4040: aberta, a conversa vira vista e pode descer na fila; confere pelo nome, não pela posição
+      assert.equal(await cartoes.filter({ hasText: nome }).getAttribute('aria-current'), 'true', 'a conversa 7 não abriu')
       assert.ok(await pagina.evaluate(ehOCampo), 'o foco não caiu no campo')
     } finally { await contexto.close() }
   })
