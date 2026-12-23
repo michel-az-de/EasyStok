@@ -205,7 +205,12 @@ public sealed class ContaReceberRepository(EasyStockDbContext db, TimeProvider? 
         foreach (var parcela in conta.Parcelas)
         {
             await db.Entry(parcela).ReloadAsync(ct);
-            await db.Entry(parcela).Collection(p => p.Pagamentos).LoadAsync(ct);
+            // #4032: o pagamento já rastreado pode ter sido estornado, e o webhook do Pix roda sem empresa na sessão,
+            // onde o filtro global esconderia os novos: a empresa da conta entra explícita.
+            foreach (var pagamento in parcela.Pagamentos.ToList())
+                await db.Entry(pagamento).ReloadAsync(ct);
+            await db.Entry(parcela).Collection(p => p.Pagamentos).Query()
+                .IgnoreQueryFilters().Where(x => x.EmpresaId == conta.EmpresaId).LoadAsync(ct);
         }
     }
 

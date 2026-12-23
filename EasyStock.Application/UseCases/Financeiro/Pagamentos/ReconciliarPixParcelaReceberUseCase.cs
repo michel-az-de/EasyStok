@@ -36,7 +36,8 @@ public class ReconciliarPixParcelaReceberUseCase(
     ICaixaRepository caixaRepo,
     IEfiPixService pix,
     IUnitOfWork uow,
-    ILogger<ReconciliarPixParcelaReceberUseCase> logger)
+    ILogger<ReconciliarPixParcelaReceberUseCase> logger,
+    IPedidoRepository? pedidos = null)
 {
     public async Task<ReconciliarPixResult> ExecuteAsync(ReconciliarPixParcelaReceberCommand cmd, CancellationToken ct = default)
     {
@@ -56,15 +57,7 @@ public class ReconciliarPixParcelaReceberUseCase(
         if (conta is null)
             return new ReconciliarPixResult(null, parcela.Id, null, null, null, false, "parcela orfa");
 
-        // Idempotencia: o txid ja gerou pagamento. #2501: o estornado tambem conta; o estorno mantem o txid na
-        // parcela e o indice unico do txid barraria um segundo pagamento a cada rodada do job.
-        var jaProcessado = parcela.Pagamentos.FirstOrDefault(p =>
-            p.GatewayProvedor == "EfiPix" &&
-            p.GatewayTransactionId == cmd.Txid);
-        if (jaProcessado is not null)
-            return new ReconciliarPixResult(null, parcela.Id, conta.Id,
-                parcela.Status.ToString(), conta.Status.ToString(), false,
-                jaProcessado.Status == StatusPagamentoParcela.Estornado ? "pix estornado" : "ja reconciliado");
+        if (JaProcessado(parcela, conta, cmd.Txid) is { } repetido) return repetido;
 
         // Se nao recebemos valor, consultar Efi
         decimal valorPago;
@@ -88,18 +81,6 @@ public class ReconciliarPixParcelaReceberUseCase(
             pagoEm = efi.PagoEm ?? DateTime.UtcNow;
         }
 
-        // Tolerancia: se valor pago for menor que saldo da parcela (cliente pagou parcial), aceitar
-        // Se valor pago > saldo, cap no saldo (preserva invariante)
-        var aplicado = Math.Min(valorPago, parcela.Saldo);
-        var excedente = valorPago - aplicado;
-        if (excedente > 0m)
-            // Sem o txid: na baixa manual ele vem do corpo da requisição (CodeQL, log de entrada do usuário).
-            logger.LogWarning("Pix acima do saldo: parcela={ParcId} pago={Pago} saldo={Saldo}; excedente registrado na linha do tempo da conta",
-                parcela.Id, valorPago, parcela.Saldo);
-        if (aplicado <= 0m)
-            return new ReconciliarPixResult(null, parcela.Id, conta.Id,
-                parcela.Status.ToString(), conta.Status.ToString(), false, "saldo zero");
-
         try
         {
             return await uow.ExecuteInTransactionSemRetryAsync(async tx =>
@@ -107,6 +88,22 @@ public class ReconciliarPixParcelaReceberUseCase(
                 // #2763: o Pix de parcela entra no Caixa como o recebimento manual (#2736): toma a trava que o
                 // fechamento também toma, e o instante do movimento é lido depois dela, nunca antes.
                 await caixaRepo.TravarSaidasAsync(conta.EmpresaId, conta.LojaId, tx);
+                await pedidos.TravarPedidoDaContaAsync(conta, tx);
+                // #4032: quem segurava as travas pode ter baixado, estornado ou cancelado; tudo abaixo sai da releitura.
+                await contaRepo.RecarregarContaAsync(conta, tx);
+                if (JaProcessado(parcela, conta, cmd.Txid) is { } feitoNaEspera) return feitoNaEspera;
+
+                // Tolerancia: se valor pago for menor que saldo da parcela (cliente pagou parcial), aceitar
+                // Se valor pago > saldo, cap no saldo (preserva invariante)
+                var aplicado = Math.Min(valorPago, parcela.Saldo);
+                var excedente = valorPago - aplicado;
+                if (excedente > 0m)
+                    // Sem o txid: na baixa manual ele vem do corpo da requisição (CodeQL, log de entrada do usuário).
+                    logger.LogWarning("Pix acima do saldo: parcela={ParcId} pago={Pago} saldo={Saldo}; excedente registrado na linha do tempo da conta",
+                        parcela.Id, valorPago, parcela.Saldo);
+                if (aplicado <= 0m)
+                    return new ReconciliarPixResult(null, parcela.Id, conta.Id,
+                        parcela.Status.ToString(), conta.Status.ToString(), false, "saldo zero");
 
                 var pagamento = PagamentoParcela.CriarConfirmado(
                     conta.EmpresaId, TipoLadoFinanceiro.Receber,
@@ -160,5 +157,15 @@ public class ReconciliarPixParcelaReceberUseCase(
             return new ReconciliarPixResult(null, parcela.Id, conta.Id,
                 parcela.Status.ToString(), conta.Status.ToString(), false, ex.Message);
         }
+    }
+
+    // Idempotencia: o txid ja gerou pagamento. #2501: o estornado tambem conta; o estorno mantem o txid na
+    // parcela e o indice unico do txid barraria um segundo pagamento a cada rodada do job.
+    private static ReconciliarPixResult? JaProcessado(ParcelaReceber parcela, ContaReceber conta, string txid)
+    {
+        var feito = parcela.Pagamentos.FirstOrDefault(p => p.GatewayProvedor == "EfiPix" && p.GatewayTransactionId == txid);
+        return feito is null ? null : new ReconciliarPixResult(null, parcela.Id, conta.Id,
+            parcela.Status.ToString(), conta.Status.ToString(), false,
+            feito.Status == StatusPagamentoParcela.Estornado ? "pix estornado" : "ja reconciliado");
     }
 }
