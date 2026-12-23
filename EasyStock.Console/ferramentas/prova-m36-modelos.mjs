@@ -77,7 +77,7 @@ assert.equal(JSON.stringify(estado), antes)
 console.log('ok identidade da sessão e recusa sem alteração local')
 
 // #1966 (frente D da #1889): sem a conexão do WhatsApp, a lista e o envio de modelo voltam 409 WHATSAPP_NAO_CONECTADO.
-// A frase é a da API e o caminho é Integrações; nada saiu, então não há "Ao tentar novamente..." no envio.
+// A frase é a da API e o caminho é Integrações; nada saiu, então não há "Ao tentar de novo..." no envio.
 const { erroDoModelo } = await import('../src/dominio/falhaDeEnvio.js')
 const FRASE = 'O envio real do WhatsApp não está conectado. Configure a conexão em Integrações.'
 globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 'WHATSAPP_NAO_CONECTADO', message: FRASE } }), { status: 409 })
@@ -90,10 +90,10 @@ globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 'MOD
 const outraFalha = await api.enviarModelo('c1', { ...dados, parametros: ['Caio'] }).then(() => null, (e) => e)
 const doEnvio = erroDoModelo(outraFalha, { envio: true })
 assert.equal(doEnvio.integracoes, false)
-assert.match(doEnvio.texto, /^A Meta não respondeu\. Ao tentar novamente, esta mesma tentativa será consultada sem duplicar o envio\.$/)
+assert.match(doEnvio.texto, /^A Meta não respondeu\. Ao tentar de novo, esta mesma tentativa será consultada sem duplicar o envio\.$/)
 assert.deepEqual(erroDoModelo(outraFalha), { texto: 'A Meta não respondeu.', integracoes: false })
 const modal = readFileSync(new URL('../src/features/atendimento/ModalEnviarModelo.jsx', import.meta.url), 'utf8')
-assert.doesNotMatch(modal, /Ao tentar novamente/, 'a frase do envio mora no domínio, não no modal')
+assert.doesNotMatch(modal, /Ao tentar de novo/, 'a frase do envio mora no domínio, não no modal')
 assert.match(modal, /erroDoModelo\(e, \{ envio: true, podeIntegrar \}\)/)
 // #2783: a lista de modelos e o erro dela moram no seletor compartilhado.
 assert.match(readFileSync(new URL('../src/features/atendimento/SeletorDeModelo.jsx', import.meta.url), 'utf8'), /erroDoModelo\(e, \{ podeIntegrar \}\)/)

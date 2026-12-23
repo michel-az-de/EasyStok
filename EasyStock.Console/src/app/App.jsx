@@ -663,7 +663,7 @@ function AppComAcesso({ rota, sessao, aoSair }) {
   if (!dados) return (
     <><main className={css.estadoAcesso} tabIndex={-1} data-inicio-tela id="conteudo-principal" aria-label={erro ? 'Falha ao carregar acesso' : 'Carregando módulos'} aria-busy={!erro}>
     <Vazio titulo={erro ? 'Não foi possível carregar seu acesso' : 'Carregando seus módulos'}
-      acao={<>{erro && <><Botao onClick={tentarNovamente}>Tentar novamente</Botao><ControleAjuda rota={rota} /></>}<Botao variante="texto" onClick={sair}>Sair</Botao></>}>
+      acao={<>{erro && <><Botao onClick={tentarNovamente}>Tentar de novo</Botao><ControleAjuda rota={rota} /></>}<Botao variante="texto" onClick={sair}>Sair</Botao></>}>
       {erro ?? 'Aguarde um instante.'}
     </Vazio>
     </main>{confirmacaoSaida}</>

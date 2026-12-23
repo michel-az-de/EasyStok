@@ -62,7 +62,7 @@ export function TelaLogin({ entrarNaEmpresa, entrarPorCodigo, google, avisoSaida
         {erroRetomada && <p className={css.aviso} role="status">{erroRetomada}</p>}
         {google?.nativo && !retomando && <Botao variante="primario" largo disabled={ocupado}
           onClick={() => tentar(erroRetomada ? google.retomarNativa : google.entrarNativo)}>
-          {ocupado ? 'Aguarde…' : erroRetomada ? 'Tentar novamente' : 'Entrar com Google'}
+          {ocupado ? 'Aguarde…' : erroRetomada ? 'Tentar de novo' : 'Entrar com Google'}
         </Botao>}
         {/* No aplicativo com sessão nativa a identidade é o Google do aparelho; senha e código abrem sessão web e não entram aqui. */}
         {!google?.nativo && comCodigo && (

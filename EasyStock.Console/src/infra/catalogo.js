@@ -72,7 +72,7 @@ export const CANAIS = [
     temFoto: false,
     explicacao: [
       'Sem janela: a resposta sai pela caixa da loja, no mesmo fio do cliente.',
-      'Aceita foto. Os anexos que o cliente manda aparecem na conversa.',
+      'Aceita foto. Os anexos que o cliente envia aparecem na conversa.',
     ],
   },
 ]

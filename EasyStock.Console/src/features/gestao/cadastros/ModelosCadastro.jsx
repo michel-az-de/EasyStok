@@ -152,7 +152,7 @@ function EtiquetasCadastro({ contexto }) {
   }
   function abrir(item, existente) {
     try { const layout = JSON.parse(item.layoutJson); if (!layout.size || !Array.isArray(layout.elements)) throw new Error('O desenho desta etiqueta não pôde ser aberto.'); desenhar(layout); escolher(item); editar(existente); nomear(existente ? item.nome : `${item.nome} · loja`); falhar(null) }
-    catch { falhar('O desenho desta etiqueta não pôde ser aberto. Atualize a lista e tente novamente.') }
+    catch { falhar('O desenho desta etiqueta não pôde ser aberto. Atualize a lista e tente de novo.') }
   }
   return <div className={css.painel}>
     {sucesso && <p className={css.sucesso} role="status">{sucesso}</p>}

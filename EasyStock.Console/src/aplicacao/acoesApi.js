@@ -39,7 +39,7 @@ const CANAL_FALHOU = 'CANAL_FALHOU'
 
 // #1786: respostas da proteção contra envio repetido. A mensagem não ficou sem sair: já saiu ou está saindo.
 const ENVIO_REPETIDO = {
-  IDEMPOTENCY_PAYLOAD_MISMATCH: 'Esta mensagem já tinha saído. Confira na conversa antes de mandar de novo.',
+  IDEMPOTENCY_PAYLOAD_MISMATCH: 'Esta mensagem já tinha saído. Confira na conversa antes de enviar de novo.',
   IDEMPOTENCY_IN_FLIGHT: 'Esta mensagem ainda está saindo. Confira na conversa em instantes.',
 }
 

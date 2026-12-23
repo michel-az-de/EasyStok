@@ -3,9 +3,9 @@
 // só tinha "Marcar pago" e o Pagamento só "Encerrar atendimento" e "Conferir pagamento"; e o caminho de
 // gerar cobrança (`cobrar`) respondia "Link vencido é reemitido e enviado sozinho", falso desde o #1717-3.
 //
-//   1  no segundo vencimento a barra e o Pagamento oferecem "Mandar link novo"; antes disso, não;
+//   1  no segundo vencimento a barra e o Pagamento oferecem "Enviar link novo"; antes disso, não;
 //   2  o texto do link vencido aponta para o botão que existe;
-//   3  "Mandar link novo" troca a forma para o link do Mercado Pago (o EasyStok gera e manda na conversa)
+//   3  "Enviar link novo" troca a forma para o link do Mercado Pago (o EasyStok gera e manda na conversa)
 //      e avisa quando o link não saiu na conversa;
 //   4  link ainda valendo não gera outro e o aviso não promete reemissão automática.
 //
@@ -50,9 +50,9 @@ await confere('1  só o segundo link vencido, com o pedido esperando pagamento, 
   assert.equal(cobranca.esperaLinkNovoApi({ tentativa: 2 }, 'cancelado'), false)
   assert.equal(cobranca.esperaLinkNovoApi({ tentativa: 2 }, 'aguardando'), false, 'pedido já na fila: o link só venceu')
 })
-await confere('1  a barra oferece "Mandar link novo" e deixa "Marcar pago" como secundário', () => {
+await confere('1  a barra oferece "Enviar link novo" e deixa "Marcar pago" como secundário', () => {
   const comBotao = acaoDoPix({ chave: 'expirada' }, { linkVencidoApi: 'texto', aoAbrirBaixa() {}, aoMandarLinkNovo() {} })
-  assert.deepEqual(comBotao.botoes.map((b) => [b.rotulo, Boolean(b.secundario)]), [['Mandar link novo', false], ['Marcar pago', true]])
+  assert.deepEqual(comBotao.botoes.map((b) => [b.rotulo, Boolean(b.secundario)]), [['Enviar link novo', false], ['Marcar pago', true]])
   const semBotao = acaoDoPix({ chave: 'expirada' }, { linkVencidoApi: 'texto', aoAbrirBaixa() {} })
   assert.deepEqual(semBotao.botoes.map((b) => b.rotulo), ['Marcar pago'])
 })
@@ -64,7 +64,7 @@ await confere('1  a barra e o Pagamento ligam o botão pela mesma regra e pelo m
 })
 await confere('2  o texto do segundo vencimento manda usar o botão que existe', () => {
   const texto = cobranca.avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento')
-  assert.match(texto, /Use Mandar link novo ou cancele o pedido\./)
+  assert.match(texto, /Use Enviar link novo ou cancele o pedido\./)
   assert.doesNotMatch(texto, /Gere uma cobrança nova/)
 })
 
@@ -102,7 +102,7 @@ const troca = (enviadaNaConversa) => () => new Response(JSON.stringify({
   data: { cobranca: { cobrancaId: 'cb2', status: 'Pendente', linkPagamento: 'https://mp/novo', valor: 50, tentativa: 2 }, enviadaNaConversa },
 }))
 
-await confere('3  link vencido: "Mandar link novo" troca a forma para o link e o EasyStok manda na conversa', async () => {
+await confere('3  link vencido: "Enviar link novo" troca a forma para o link e o EasyStok manda na conversa', async () => {
   const t = montar(vencida, troca(true))
   await t.acoes.reenviarCobranca('conversa', t.pedido)
   assert.deepEqual(t.posts().map((p) => [p.url.replace(/^.*\/api/, '/api'), p.corpo]),

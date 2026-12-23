@@ -33,7 +33,7 @@ export function ModalHorariosDaSemana({ aoFechar }) {
     try {
       const confirmado = await recarregarExpediente()
       if (atual !== consulta.current) return
-      if (!confirmado?.funcionamento) throw new Error('Não foi possível conferir os horários agora. Tente novamente.')
+      if (!confirmado?.funcionamento) throw new Error('Não foi possível conferir os horários agora. Tente de novo.')
       setGravado(confirmado.funcionamento)
       if (semGravacao && !estaGravando()) setRascunho((edicao) => edicao && !mesmosHorarios(edicao, confirmado.funcionamento) ? edicao : null)
       setCarga({ estado: 'ok' })
@@ -75,7 +75,7 @@ export function ModalHorariosDaSemana({ aoFechar }) {
     setSituacao({ estado: 'salvando' })
     try {
       const confirmado = await salvarHorariosExpediente(enviado)
-      if (!confirmado?.funcionamento) throw new Error('O EasyStok não confirmou os horários. Tente novamente.')
+      if (!confirmado?.funcionamento) throw new Error('O EasyStok não confirmou os horários. Tente de novo.')
       if (atual === consulta.current) {
         setGravado(confirmado.funcionamento)
         setSituacao({ estado: 'salvo' })
@@ -104,7 +104,7 @@ export function ModalHorariosDaSemana({ aoFechar }) {
         ? 'A loja segue os horários da semana.'
         : `Loja ${lojaAberta ? 'aberta' : 'fechada'} manualmente. Salvar horários mantém essa escolha.`}</p>
       {carga.estado === 'carregando' && <output>Conferindo os horários salvos…</output>}
-      {carga.estado === 'erro' && <div className={css.alerta} role="alert"><p>{carga.mensagem}</p><Botao onClick={() => { setCarga({ estado: 'carregando' }); carregar() }}>Tentar novamente</Botao></div>}
+      {carga.estado === 'erro' && <div className={css.alerta} role="alert"><p>{carga.mensagem}</p><Botao onClick={() => { setCarga({ estado: 'carregando' }); carregar() }}>Tentar de novo</Botao></div>}
       {valor && <fieldset className={css.camposHorarios} disabled={salvando || carga.estado !== 'ok'}>
         <legend className="sr">Horários por dia da semana</legend>
         <ul className={css.diasFuncionamento}>{DIAS_DA_SEMANA.map((dia) => <DiaDeFuncionamento key={dia.chave} dia={dia}

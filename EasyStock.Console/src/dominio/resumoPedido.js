@@ -37,7 +37,7 @@ export const LINHA_COMANDA_TRAVADA = 'O pedido já está no EasyStok: os itens n
 // da comanda e a loja aprova ("Confirmar alteração" na Ficha); sem pagamento, dá também para
 // cancelar e montar de novo.
 export function caminhoParaTrocarItem(pedido) {
-  const pelaComanda = 'Para trocar um item, mande o link do pedido: o cliente altera e você aprova aqui.'
+  const pelaComanda = 'Para trocar um item, envie o link do pedido: o cliente altera e você aprova aqui.'
   return pedido?.estado === 'aguardando' ? `${pelaComanda} Ou cancele este pedido e monte outro.` : pelaComanda
 }
 export const podeCancelarParaRefazer = (pedido, { fonteApi = false } = {}) =>

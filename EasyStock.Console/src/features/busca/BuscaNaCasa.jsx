@@ -66,7 +66,7 @@ export function BuscaNaCasa({ aoFechar, aoAbrirConversa, renderizarCadastro, ren
           carregando={consulta.carregando} minimo={1} rotulo="Buscar na Casa" rotuloLista="Resultados da busca na Casa" textoCarregando="Consultando a loja…" placeholder="Nome, telefone, e-mail, ID ou tela" />
         {abrindo && <p role="status">Abrindo o registro…</p>}
         {erro && <p role="alert">{erro}</p>}
-        {consulta.indisponiveis.length > 0 && <div role="alert"><p>Parte da busca não está disponível:</p><ul>{consulta.indisponiveis.map(e => <li key={e.tipo}>{nomesDaBusca[e.tipo]}: {e.mensagem}</li>)}</ul><Botao onClick={() => tentar(t => t + 1)}>Tentar novamente</Botao></div>}
+        {consulta.indisponiveis.length > 0 && <div role="alert"><p>Parte da busca não está disponível:</p><ul>{consulta.indisponiveis.map(e => <li key={e.tipo}>{nomesDaBusca[e.tipo]}: {e.mensagem}</li>)}</ul><Botao onClick={() => tentar(t => t + 1)}>Tentar de novo</Botao></div>}
         {termo.trim() && !consulta.carregando && resultados.length === 0 && <p role="status">Nenhum resultado nas categorias consultadas.</p>}
       </div>
     </Modal>

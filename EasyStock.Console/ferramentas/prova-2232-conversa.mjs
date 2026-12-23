@@ -108,7 +108,7 @@ await confere('A2  a faixa de transferência diz "A conversa passou para você �
   existe(transferencia, 'faixaDaTransferencia')
   const faixa = transferencia.faixaDaTransferencia(passagem)
   assert.equal(faixa.texto, 'A conversa passou para você · Restrição alimentar')
-  assert.match(faixa.longo, /A conversa passou para você.*Motivo: restrição alimentar/, 'a frase longa continua no title')
+  assert.match(faixa.longo, /A conversa passou para você.*Motivo: restrição alimentar/, 'a frase longa continua na dica')
   assert.equal(transferencia.faixaDaTransferencia(null), null)
 })
 await confere('A2  a barra da conversa renderiza a faixa, sem a pílula "Passou para você"', () => {

@@ -15,7 +15,7 @@ await caso('F7: a lista de conversas é uma lista para o leitor de tela', () => 
   assert.match(painel, /role="listitem"/)
 })
 await caso('F8: só o balão novo anima; abrir a conversa não anima o fio inteiro', () => {
-  assert.doesNotMatch(css, /\.balao \{[^}]*animation: global\(surgir/)
+  assert.doesNotMatch(css, /\.balao \{[^}]*animation(-name)?\s*:/)
   assert.match(css, /\.balao\.novo \{[^}]*animation: global\(surgirDeBaixo\)/)
   assert.match(thread, /novo=\{novo\(l\.mensagem\)\}/)
   assert.match(thread, /emMs\(m\) > base\.ultima/)

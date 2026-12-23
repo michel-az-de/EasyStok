@@ -62,7 +62,7 @@ export const GUIA_POR_MODULO = {
     passos: [
       'Confira o dia selecionado antes de começar.',
       'Na Fila de preparo, inicie e conclua cada pedido; o Atendimento vê a etapa na hora.',
-      'Se a fila não carregar, use Tentar novamente: lista vazia durante uma falha não quer dizer que não há pedidos.',
+      'Se a fila não carregar, use Tentar de novo: lista vazia durante uma falha não quer dizer que não há pedidos.',
     ],
   },
   entregas: {

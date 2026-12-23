@@ -71,7 +71,7 @@ export function erroDoModelo(erro, { envio = false, podeIntegrar = true } = {}) 
   const texto = erro?.message || 'Não deu certo. Tente de novo.'
   if (erro?.codigo === WHATSAPP_NAO_CONECTADO) return { texto: podeIntegrar ? texto : PECA_A_GERENCIA, integracoes: true }
   return {
-    texto: envio ? `${texto} Ao tentar novamente, esta mesma tentativa será consultada sem duplicar o envio.` : texto,
+    texto: envio ? `${texto} Ao tentar de novo, esta mesma tentativa será consultada sem duplicar o envio.` : texto,
     integracoes: false,
   }
 }

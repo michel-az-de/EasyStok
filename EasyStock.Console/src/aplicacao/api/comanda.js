@@ -32,8 +32,8 @@ const NAO_LIGADO = 'esta ação ainda não está disponível nesta tela.'
 const SEM_PEDIDO = 'o pedido ainda não foi criado. Gere a cobrança ou envie ao cliente primeiro.'
 // #1924: textos do link novo pela Ficha.
 export const LINK_NOVO_SEM_ENVIO = 'Link novo gerado, mas não saiu na conversa (fora do prazo de 24 h ou canal fora do ar). '
-  + 'Copie o link em Pagamento e mande ao cliente.'
-export const LINK_AINDA_VALE = 'O link desta cobrança ainda vale. Para mandar de novo, copie o link em Pagamento.'
+  + 'Copie o link em Pagamento e envie ao cliente.'
+export const LINK_AINDA_VALE = 'O link desta cobrança ainda vale. Para enviar de novo, copie o link em Pagamento.'
 const LINK_CANCELADO_ESPERA_APROVACAO = 'O link foi cancelado e o pedido agora espera aprovação. '
   + 'Use "Aprovar pedido" na Ficha e registre o pagamento de novo.'
 
@@ -406,7 +406,7 @@ export function criarAcoesComandaApi(acoes, { despachar, estadoRef, antesDeEnvia
           return resultado
         } catch (erro) {
           const mensagem = erro.status && erro.status < 500 ? erro.message
-            : 'Não foi possível conferir o pagamento agora. Tente novamente.'
+            : 'Não foi possível conferir o pagamento agora. Tente de novo.'
           avisar(mensagem)
           return { erro: mensagem }
         }

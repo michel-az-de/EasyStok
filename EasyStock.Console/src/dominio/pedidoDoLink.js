@@ -31,5 +31,5 @@ export function falhaDoPedidoDoLink(erro) {
   if (erro?.status === 403) {
     return { titulo: 'Seu perfil não abre este pedido', texto: 'Se você precisa ver este pedido, peça à dona para mudar o seu perfil.' }
   }
-  return { titulo: 'Não foi possível abrir o pedido', texto: erro?.message || 'Tente novamente.', repetir: true }
+  return { titulo: 'Não foi possível abrir o pedido', texto: erro?.message || 'Tente de novo.', repetir: true }
 }

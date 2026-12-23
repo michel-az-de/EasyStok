@@ -59,7 +59,8 @@ const TETOS = {
   chaveForaDoDicionario: 0,
   botaoCru: 7,
   termoProibido: 18,
-  movimentoLiteral: 15,
+  tentarNovamenteOuMandar: 0,
+  movimentoLiteral: 14,
   menuForaDoComponente: 0,
   atorForaDoVocabulario: 0,
   iconeForaDaEscala: 0,
@@ -276,6 +277,36 @@ function contarTermosProibidos(fontes) {
         }
       }
     }
+  }
+  return faltas
+}
+
+// --- c2. "tentar novamente" e o verbo mandar na tela (#4026, secao 3.1) ----------------
+
+const NOVAMENTE_OU_MANDAR = /(?<![\p{L}\d_])(tent(?:ar|e)\s+novamente|mand(?:ar|e|em|a|am|ou|aram|ei|amos|ado|ada|ando|á|ará|arão|aria|ariam|asse|assem|arem|aremos|ava|avam)(?![\p{L}\d_]))/giu
+// Fora da guarda, com o motivo: fala do cliente (a lista reconhece intencao) e voz da Casa
+// que o cliente le (README do balcao-ux, 3.5), nao texto do operador.
+const NOVAMENTE_OU_MANDAR_ISENTOS = {
+  'dominio/sinaisDoCliente.js': 'lista que reconhece a fala do cliente',
+  'infra/conversasSemente.js': 'conversa de exemplo com a fala do cliente',
+  'infra/atendimentosAntigos.js': 'conversa de exemplo com a fala do cliente',
+}
+
+// Isencao por trecho: o resto do arquivo continua contado. Motivos: voz da Casa que o cliente le (balcao-ux 3.5)
+// e, em emojis.js, palavra que se digita para achar o emoji.
+const NOVAMENTE_OU_MANDAR_TRECHOS = {
+  'infra/catalogo.js': ['te mande o cardápio', 'a mandar massa fora do ponto'],
+  'dominio/emojis.js': ['beijo mandando beijo'],
+}
+
+function contarTentarNovamenteOuMandar(fontes) {
+  const faltas = []
+  for (const arquivo of fontes) {
+    const rel = relativo(arquivo)
+    if (rel in NOVAMENTE_OU_MANDAR_ISENTOS || /\.(test|spec)\./.test(rel)) continue
+    const codigo = semComentarios(readFileSync(arquivo, 'utf8'))
+    const trechos = (NOVAMENTE_OU_MANDAR_TRECHOS[rel] ?? []).flatMap((t) => [...codigo.matchAll(new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map((x) => [x.index, x.index + t.length]))
+    for (const m of codigo.matchAll(NOVAMENTE_OU_MANDAR)) if (!trechos.some(([a, b]) => m.index >= a && m.index < b)) faltas.push(`${rel}:${linhaDe(codigo, m.index)} "${m[1]}"`)
   }
   return faltas
 }
@@ -529,7 +560,7 @@ function contarIconeDoAtorForaDoPlano(fontes) {
 // A dica e o `Tooltip` (ou o `rotulo` do `BotaoIcone`); o `title` nativo nao aparece no toque nem no teclado.
 // `<iframe title>` e nome acessivel e fica.
 const PASTAS_SEM_TITLE_NATIVO = ['features/atendimento', 'features/ficha-cliente']
-const ARQUIVOS_SEM_TITLE_NATIVO = ['componentes/MenuDaConta.jsx', 'componentes/MenuDeAcoes.jsx', 'componentes/NomeDoContato.jsx', 'componentes/Pilula.jsx']
+const ARQUIVOS_SEM_TITLE_NATIVO = ['componentes/Botao.jsx', 'componentes/MenuDaConta.jsx', 'componentes/MenuDeAcoes.jsx', 'componentes/NomeDoContato.jsx', 'componentes/Pilula.jsx']
 
 function contarTitleNativo(fontes) {
   const faltas = []
@@ -554,6 +585,7 @@ const GUARDAS = [
   ['chaveForaDoDicionario', 'chave de icone fora do dicionario do Icone', contarChavesForaDoDicionario(fontes)],
   ['botaoCru', '<button cru em atendimento e caixa de entrada', contarBotoesCrus(fontes)],
   ['termoProibido', 'termo interno na tela (secao 3.1)', contarTermosProibidos(fontes)],
+  ['tentarNovamenteOuMandar', 'tentar novamente ou o verbo mandar na tela (usar tentar de novo e enviar)', contarTentarNovamenteOuMandar(fontes)],
   ['movimentoLiteral', 'duracao ou easing literal em transition/animation', contarMovimentoLiteral(estilos)],
   ['menuForaDoComponente', 'menu de opcoes fora do MenuDeAcoes', contarMenusForaDoComponente(fontes)],
   ['atorForaDoVocabulario', 'ator ou fim de conversa fora do vocabulario do Atendimento', contarForaDoVocabularioDoAtendimento(fontes)],

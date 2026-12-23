@@ -167,7 +167,7 @@ await confere('recebimento keepalive: timeout, GET do saldo e retry explícito c
     assert.equal(confirmado.totalPagoApi, 25)
     assert.equal(confirmado.totalApi - confirmado.totalPagoApi, 0, 'saldo confirmado antes de repetir')
     assert.equal(confirmado.pagamentosApi.length, 1)
-    assert.ok(despachados.some(a => /veja o saldo antes de tentar novamente/.test(a.mensagem ?? '')))
+    assert.ok(despachados.some(a => /veja o saldo antes de tentar de novo/.test(a.mensagem ?? '')))
     const repeticao = await acoes.confirmarPagamento('conversa', 25, 'dinheiro')
     assert.ok(!repeticao?.erro)
     assert.deepEqual(chamadas.map(c => c.metodo), ['POST', 'GET', 'POST', 'GET'])

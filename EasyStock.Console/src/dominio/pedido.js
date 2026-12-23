@@ -284,7 +284,7 @@ export function rotuloDoResumo(estado, saldo, pago = null) {
 // (`CepSemCoberturaException`, sem código próprio na resposta). No console quem lê é a equipe:
 // a linha orienta os caminhos existentes sem presumir uma área de entrega configurada.
 const CEP_SEM_COBERTURA = 'Vamos combinar a entrega e o frete com a equipe.'
-const FRETE_A_COMBINAR = 'o frete está a combinar. Mande o Link de compra para combinar o valor com o cliente, ou cadastre a região em Entregas, Janelas de entrega, Frete.'
+const FRETE_A_COMBINAR = 'o frete está a combinar. Envie o Link de compra para combinar o valor com o cliente, ou cadastre a região em Entregas, Janelas de entrega, Frete.'
 
 export function motivoDoPedidoNaoCriado(erro) {
   const mensagem = String(erro?.message ?? '').trim()

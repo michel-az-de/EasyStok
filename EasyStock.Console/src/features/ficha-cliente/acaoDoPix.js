@@ -31,7 +31,7 @@ export function acaoDoPix(situacaoCob, {
         return {
           rotuloEstado: situacaoCob.rotuloVencido ?? 'Pix vencido', motivo: bloqueado ? MOTIVO_BLOQUEADO_AO_ENVIAR : linkVencidoApi,
           botoes: [
-            { rotulo: 'Mandar link novo', icone: 'refresh-cw', onClick: aoMandarLinkNovo, desabilitado: bloqueado },
+            { rotulo: 'Enviar link novo', icone: 'refresh-cw', onClick: aoMandarLinkNovo, desabilitado: bloqueado },
             { rotulo: 'Marcar pago', icone: 'dollar-sign', onClick: aoAbrirBaixa, secundario: true },
           ],
         }

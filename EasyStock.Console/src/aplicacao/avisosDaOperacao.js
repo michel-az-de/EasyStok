@@ -7,7 +7,7 @@ export const carregarAvisos = () => obterAvisos().then(normalizarAvisos)
 
 export async function gravarAvisos(avisos) {
   const salvo = await salvarAvisos(avisos)
-  if (!salvo || typeof salvo !== 'object') throw new Error('O EasyStok não confirmou os avisos. Tente novamente; sua edição continua nesta tela.')
+  if (!salvo || typeof salvo !== 'object') throw new Error('O EasyStok não confirmou os avisos. Tente de novo; sua edição continua nesta tela.')
   return normalizarAvisos(salvo)
 }
 

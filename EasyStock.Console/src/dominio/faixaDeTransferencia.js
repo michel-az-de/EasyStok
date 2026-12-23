@@ -1,6 +1,6 @@
 // #2232 (A2): a faixa de transferência no topo da conversa. Antes era uma pílula "Passou para você" com um
 // quadrado de 8 px e a frase escondida; agora a faixa diz quem passou e por quê numa linha só, e a frase
-// inteira (com a hora) fica no `title`. Puro: a frase longa é de `origemDaPassagem`, só lida.
+// inteira (com a hora) fica na dica (Tooltip). Puro: a frase longa é de `origemDaPassagem`, só lida.
 import { origemDaPassagem } from './passagem.js'
 
 const TITULO = 'A conversa passou para você'
@@ -16,5 +16,7 @@ export function faixaDaTransferencia(passagem) {
     motivo: origem.motivo,
     texto: `${titulo} · ${origem.motivo}`,
     longo: origem.longo,
+    // Só quando a frase longa a traz: é o que a faixa não diz, e por isso a dica abre sem corte (#4026).
+    hora: origem.longoComHora ? origem.hora : null,
   }
 }
