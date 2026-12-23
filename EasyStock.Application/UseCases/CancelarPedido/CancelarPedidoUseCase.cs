@@ -32,7 +32,8 @@ public class CancelarPedidoUseCase(
     IOperacaoEventPublisher operacaoEventos,
     SaldoFinanceiroPedido? saldos = null,
     ExpiracaoPreferenciaMercadoPago? expiracao = null,
-    Atendimento.Entregas.CancelarCorridaDoPedidoUseCase? corridaDoPedido = null)
+    Atendimento.Entregas.CancelarCorridaDoPedidoUseCase? corridaDoPedido = null,
+    Lazy<Financeiro.Pagamentos.RemocaoCobrancaPix>? remocaoPix = null)
 {
     /// <summary>#1717-5: tipo do evento da trilha com o valor recebido a devolver ao cliente.</summary>
     public const string EventoDevolucaoAFazer = "devolucao_a_fazer";
@@ -52,10 +53,12 @@ public class CancelarPedidoUseCase(
 
         string? statusAntigo = null;
         var preferenciasCanceladas = new List<string>();
+        var pixARemover = new List<Financeiro.Pagamentos.CobrancaPixObsoleta>(); // #4031: lista por tentativa da transação
         var resultado = await uow.ExecuteInTransactionSemRetryAsync(async ct =>
         {
             statusAntigo = null;
             preferenciasCanceladas.Clear();
+            pixARemover.Clear();
             // O recebimento usa o mesmo lock. A autorização precisa enxergar o pagamento
             // que acabou de ser confirmado, antes de decidir se o operador pode cancelar.
             await pedidoRepo.TravarAsync(cmd.EmpresaId, cmd.Id, ct);
@@ -95,6 +98,7 @@ public class CancelarPedidoUseCase(
             });
             await RegistrarDevolucaoAFazerAsync(pedido, cmd, saldo, ocorridoEm);
             var efeitos = await efeitosCancelamento.AplicarAsync(pedido, cmd.Motivo, cmd.UsuarioId, ct);
+            pixARemover.AddRange(efeitos.CobrancasPixARemover);
             if (efeitos.Aviso is not null)
                 await pedidoRepo.AddEventoAsync(EfeitosCancelamentoPedido.EventoDoAviso(pedido, efeitos.Aviso, cmd.UsuarioId, cmd.UsuarioNome, ocorridoEm));
             await publicadorEventos.PublicarAsync(pedido.EmpresaId, "pedido.mudou_status", "pedido", pedido.Id,
@@ -117,6 +121,8 @@ public class CancelarPedidoUseCase(
             // Dentro de transação externa (ProcessarCobrancaVencidaUseCase) ambos esperam o commit definitivo (#3842).
             ICollection<Func<Task>> aposCommit = aposCommitExterno ?? [];
             if (expiracao is not null) aposCommit.Add(() => expiracao.ExpirarAsync(preferenciasCanceladas, CancellationToken.None));
+            // #4031: o Pix do resto da conta com baixa sai da Efí depois do commit; a falha só loga e avisa a operação.
+            if (remocaoPix is not null && pixARemover.Count > 0) aposCommit.Add(() => remocaoPix.Value.RemoverAsync(pixARemover));
             if (corridaDoPedido is not null) aposCommit.Add(() => corridaDoPedido.ExecuteAsync(cmd.EmpresaId, cmd.Id, cmd.UsuarioId, CancellationToken.None));
             if (aposCommitExterno is null)
                 foreach (var acao in aposCommit) await acao();

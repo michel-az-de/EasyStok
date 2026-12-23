@@ -1,5 +1,6 @@
 ﻿using EasyStock.Application.Events.Pedidos;
 using EasyStock.Application.Ports.Output.Atendimento;
+using EasyStock.Application.Ports.Output;
 using EasyStock.Application.Ports.Output.Integration;
 using EasyStock.Application.Ports.Output.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence;
@@ -8,6 +9,7 @@ using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.Services.Atendimento;
 using EasyStock.Application.Services.Pedidos;
+using EasyStock.Application.Tests.Helpers;
 using EasyStock.Application.UseCases.Pedidos.Cobranca;
 using EasyStock.Application.UseCases.Storefront.Aprovacao;
 using EasyStock.Application.UseCases.Storefront.Aprovacao.Exceptions;
@@ -71,7 +73,7 @@ public class RecusarPedidoStorefrontUseCaseTests
         }
     }
 
-    private static Sut BuildSut(Pedido? pedidoStub = null)
+    private static Sut BuildSut(Pedido? pedidoStub = null, IEfiPixService? pix = null)
     {
         var pedidoRepo = Substitute.For<IPedidoStorefrontRepository>();
         pedidoRepo.GetForUpdateAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
@@ -109,7 +111,8 @@ public class RecusarPedidoStorefrontUseCaseTests
         var efeitos = new EfeitosCancelamentoPedido(contaReceber, vagaRepo, NullLogger<EfeitosCancelamentoPedido>.Instance, saldos, creditos);
         var useCase = new RecusarPedidoStorefrontUseCase(
             pedidoRepo, cobrancaRepo, estorno, efeitos, aviso, publicador, uow,
-            NullLogger<RecusarPedidoStorefrontUseCase>.Instance, operacao, saldos);
+            NullLogger<RecusarPedidoStorefrontUseCase>.Instance, operacao, saldos,
+            remocaoPix: pix is null ? null : new Lazy<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>(() => RemocaoCobrancaPixTeste.Criar(pix)));
         return new Sut
         {
             UseCase = useCase,
@@ -178,6 +181,45 @@ public class RecusarPedidoStorefrontUseCaseTests
         pedido.RecusadoEm.Should().NotBeNull();
         pedido.RecusadoPorUsuarioId.Should().Be(UsuarioId);
         pedido.MotivoRecusa.Should().Be(motivoCanonical);
+    }
+
+    // ── #4031: conta a receber recebida em parte ────────────────────────────
+
+    [Fact]
+    public async Task Recusar_com_conta_recebida_em_parte_fecha_no_recebido_e_remove_o_pix_na_efi_depois_do_commit()
+    {
+        const string txid = "txid-do-resto";
+        var pedido = PedidoAguardandoAprovacaoBaba();
+        var pix = Substitute.For<IEfiPixService>();
+        var sut = BuildSut(pedido, pix);
+        var conta = ContaReceber.Criar(EmpresaId, null, Guid.NewGuid(), "Pedido", DateTime.UtcNow,
+            origem: OrigemContaFinanceira.Pedido, origemRefId: PedidoId);
+        var parcela = conta.AdicionarParcela(1, 100m, DateTime.UtcNow.AddDays(5));
+        conta.Emitir();
+        parcela.RegistrarPagamento(PagamentoParcela.CriarConfirmado(EmpresaId, TipoLadoFinanceiro.Receber, 40m, "pix", DateTime.UtcNow), DateTime.UtcNow);
+        parcela.AssociarPix(txid, "copia", "qr", DateTime.UtcNow.AddHours(1));
+        sut.ContaReceber.GetByOrigemAsync(EmpresaId, OrigemContaFinanceira.Pedido, PedidoId, Arg.Any<CancellationToken>()).Returns(conta);
+        List<string> ordem = [];
+        var executar = sut.UnitOfWork;
+        executar.ExecuteInTransactionAsync(Arg.Any<Func<CancellationToken, Task<RecusarPedidoStorefrontResult>>>(), Arg.Any<CancellationToken>())
+            .Returns(async ci =>
+            {
+                var r = await ci.Arg<Func<CancellationToken, Task<RecusarPedidoStorefrontResult>>>()(ci.Arg<CancellationToken>());
+                ordem.Add("tx");
+                return r;
+            });
+        pix.ConsultarCobrancaAsync(txid, Arg.Any<CancellationToken>())
+            .Returns(_ => { ordem.Add("efi"); return Task.FromResult(new EfiCobrancaStatusResult(txid, EfiCobrancaStatus.Ativa)); });
+
+        var result = await sut.UseCase.ExecuteAsync(InputValido());
+
+        result.Avisos.Should().NotBeNull();
+        parcela.Status.Should().Be(StatusParcela.Paga);
+        parcela.Valor.Should().Be(40m);
+        conta.Status.Should().Be(StatusContaFinanceira.Paga);
+        parcela.EfiTxid.Should().BeNull();
+        await pix.Received(1).CancelarCobrancaAsync(txid, Arg.Any<CancellationToken>());
+        ordem.Should().Equal("tx", "efi");
     }
 
     // ── #1289: recusa de pedido já pago ────────────────────────────────────

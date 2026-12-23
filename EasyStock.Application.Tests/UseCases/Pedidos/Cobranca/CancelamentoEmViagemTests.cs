@@ -55,6 +55,7 @@ public class CancelamentoEmViagemTests
         viagem.MarcarParadaEntregue(entregue.Id, Agora.AddMinutes(10));
         ViagemAtivaDoPedido(cancelado, viagem);
 
+        cancelado.Cancelar();
         await _efeitos.AplicarAsync(cancelado, "Cliente desistiu", null);
 
         viagem.Paradas.Should().ContainSingle(p => p.PedidoId == entregue.Id);
@@ -70,6 +71,7 @@ public class CancelamentoEmViagemTests
         var viagem = EmRota(cancelado.Id, seguinte);
         ViagemAtivaDoPedido(cancelado, viagem);
 
+        cancelado.Cancelar();
         await _efeitos.AplicarAsync(cancelado, null, null);
 
         viagem.Situacao.Should().Be(SituacaoViagem.EmRota);
@@ -83,6 +85,7 @@ public class CancelamentoEmViagemTests
         var viagem = EmRota(cancelado.Id);
         ViagemAtivaDoPedido(cancelado, viagem);
 
+        cancelado.Cancelar();
         await _efeitos.AplicarAsync(cancelado, null, null);
 
         viagem.Situacao.Should().NotBe(SituacaoViagem.EmRota);
@@ -99,6 +102,7 @@ public class CancelamentoEmViagemTests
         viagem.IncluirParada(outro, false);
         ViagemAtivaDoPedido(cancelado, viagem);
 
+        cancelado.Cancelar();
         await _efeitos.AplicarAsync(cancelado, null, null);
 
         viagem.Situacao.Should().Be(SituacaoViagem.Montando);
@@ -113,6 +117,7 @@ public class CancelamentoEmViagemTests
         ViagemAtivaDoPedido(cancelado, viagem);
         _viagens.VinculadaLogisticaAsync(EmpresaId, viagem.Id, Arg.Any<CancellationToken>()).Returns(true);
 
+        cancelado.Cancelar();
         await _efeitos.AplicarAsync(cancelado, null, null);
 
         viagem.Paradas.Should().HaveCount(2, "o retorno dessa viagem e do fluxo da logistica contratada");
@@ -123,6 +128,7 @@ public class CancelamentoEmViagemTests
     {
         var pedido = NovoPedido();
 
+        pedido.Cancelar();
         var act = () => _efeitos.AplicarAsync(pedido, null, null);
 
         await act.Should().NotThrowAsync();

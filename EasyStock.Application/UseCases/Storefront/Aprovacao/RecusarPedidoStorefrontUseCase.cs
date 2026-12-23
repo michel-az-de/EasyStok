@@ -68,7 +68,8 @@ public sealed class RecusarPedidoStorefrontUseCase(
     IUnitOfWork unitOfWork,
     ILogger<RecusarPedidoStorefrontUseCase> logger,
     IOperacaoEventPublisher operacaoEventos,
-    SaldoFinanceiroPedido? saldos = null)
+    SaldoFinanceiroPedido? saldos = null,
+    Lazy<EasyStock.Application.UseCases.Financeiro.Pagamentos.RemocaoCobrancaPix>? remocaoPix = null)
 {
     private const int MensagemClienteMaxChars = 280;
     private const string Origem = "storefront";
@@ -107,9 +108,11 @@ public sealed class RecusarPedidoStorefrontUseCase(
 
         // Conversa a avisar depois do commit; reatribuída a cada tentativa da transação.
         Guid? conversaAviso = null;
+        var pixARemover = new List<EasyStock.Application.UseCases.Financeiro.Pagamentos.CobrancaPixObsoleta>(); // #4031: lista por tentativa
         var resultado = await unitOfWork.ExecuteInTransactionAsync(async innerCt =>
         {
             conversaAviso = null;
+            pixARemover.Clear();
 
             // 1. SELECT FOR UPDATE.
             var pedido = await pedidoRepository.GetForUpdateAsync(input.EmpresaId, input.PedidoId, innerCt);
@@ -160,6 +163,7 @@ public sealed class RecusarPedidoStorefrontUseCase(
 
             // 7. Cupom devolvido, ContaReceber cancelada e vaga liberada na mesma transação (idempotente).
             var efeitosAplicados = await efeitos.AplicarAsync(pedido, $"recusado_baba: {motivoCanonical}", input.UsuarioId, innerCt);
+            pixARemover.AddRange(efeitosAplicados.CobrancasPixARemover);
             await RegistrarDevolucaoAFazerAsync(pedido, estornadas, input, agora, innerCt);
             if (efeitosAplicados.Aviso is not null)
                 await pedidoRepository.AddEventoAsync(
@@ -196,6 +200,9 @@ public sealed class RecusarPedidoStorefrontUseCase(
                 NotificacaoCliente: new NotificacaoCliente(Enfileirada: false, Evento: nameof(AvisoCobrancaConversa)),
                 Avisos: efeitosAplicados.Aviso is null ? null : [efeitosAplicados.Aviso]);
         }, ct);
+
+        // #4031: o Pix do resto da conta com baixa sai da Efí só depois do commit; a falha só loga e avisa a operação.
+        if (remocaoPix is not null && pixARemover.Count > 0) await remocaoPix.Value.RemoverAsync(pixARemover);
 
         // #1265-8: depois do commit, a operação (cozinha, Balcão) move o card sem recarregar.
         await operacaoEventos.PublicarAsync(EventosOperacao.PedidoMudouStatus, input.EmpresaId,

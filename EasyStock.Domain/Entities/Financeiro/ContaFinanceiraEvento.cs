@@ -9,6 +9,9 @@ namespace EasyStock.Domain.Entities.Financeiro;
 /// </summary>
 public class ContaFinanceiraEvento
 {
+    /// <summary>Tamanho da coluna <c>descricao</c> (varchar); as fabricas cortam o texto aqui para o INSERT nao falhar.</summary>
+    public const int DescricaoMaxLength = 500;
+
     public Guid Id { get; set; }
     public Guid EmpresaId { get; set; }
 
@@ -47,7 +50,7 @@ public class ContaFinanceiraEvento
             EmpresaId = empresaId,
             ContaPagarId = contaPagarId,
             TipoEvento = tipo,
-            Descricao = descricao,
+            Descricao = Limitar(descricao),
             ValorAntes = valorAntes,
             ValorDepois = valorDepois,
             UsuarioId = usuarioId,
@@ -75,7 +78,7 @@ public class ContaFinanceiraEvento
             EmpresaId = empresaId,
             ContaReceberId = contaReceberId,
             TipoEvento = tipo,
-            Descricao = descricao,
+            Descricao = Limitar(descricao),
             ValorAntes = valorAntes,
             ValorDepois = valorDepois,
             UsuarioId = usuarioId,
@@ -83,5 +86,14 @@ public class ContaFinanceiraEvento
             Origem = origem,
             CriadoEm = DateTime.UtcNow
         };
+    }
+
+    // Corte sem partir emoji: surrogate solto faz o Npgsql recusar o texto e derruba a transação.
+    private static string? Limitar(string? descricao)
+    {
+        if (descricao is not { Length: > DescricaoMaxLength }) return descricao;
+        var corte = DescricaoMaxLength - 1;
+        if (char.IsHighSurrogate(descricao[corte - 1])) corte--;
+        return descricao[..corte] + "…";
     }
 }
