@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 // Prova da #3339 (R1D-01, `docs/dev/anexos-estresse-atendimento-2026-11-25/r1-devolucao-reclamacao.md`): Concluir
-// marcava "Mandar mensagem de encerramento" para quem ainda espera estorno. Otávio pediu R$ 85,00 de volta,
+// marcava "Enviar mensagem de encerramento" para quem ainda espera estorno. Otávio pediu R$ 85,00 de volta,
 // o estorno não estava marcado, e o clique em Concluir mandou "Por hoje é só". Desde a #3745 a caixa nasce sempre
 // desmarcada (sem automação de despedida), e o modal diz qual estorno falta.
 //
@@ -50,7 +50,7 @@ const estornado = {
 }
 
 // #3745: sem regra de despedida automática, a caixa nasce desmarcada para todo mundo, como no master antes da remoção.
-caso('#3745: a caixa "Mandar mensagem de encerramento" nasce desmarcada', () => {
+caso('#3745: a caixa "Enviar mensagem de encerramento" nasce desmarcada', () => {
   assert.equal(dominio.despedirAoEncerrar, undefined, 'despedirAoEncerrar voltou: a caixa não pode nascer marcada')
   const modal = fs.readFileSync(new URL('../src/features/encerramento/ModalEncerrar.jsx', import.meta.url), 'utf8')
   assert.match(modal, /\[enviarMensagem, setEnviarMensagem\] = useState\(false\)/)

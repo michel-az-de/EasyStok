@@ -156,7 +156,7 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
       if (resultado?.despedidaSaiu) despedidaJaSaiu.current = true
       if (resultado?.erro) {
         setErroAoEncerrar(despedidaJaSaiu.current
-          ? `${resultado.erro} A despedida já foi enviada: tentar de novo não manda outra.`
+          ? `${resultado.erro} A despedida já foi enviada: tentar de novo não envia outra.`
           : resultado.erro)
       }
     } catch (erro) {
@@ -233,7 +233,7 @@ export function ModalEncerrar({ conversaId, numeroAtendimento = null, notas = []
                     aria-describedby={podeDespedir ? undefined : 'sem-despedida'}
                     onChange={(e) => setEnviarMensagem(e.target.checked)}
                   />
-                  Mandar mensagem de encerramento ao cliente
+                  Enviar mensagem de encerramento ao cliente
                 </label>
                 {!podeDespedir && (
                   <p id="sem-despedida" className={css.avisosConfigurados}>

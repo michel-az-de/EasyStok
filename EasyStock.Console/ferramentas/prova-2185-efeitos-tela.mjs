@@ -369,7 +369,7 @@ try {
   // --- E08 / F32: modal Concluir --------------------------------------------------------------------------------
   await confere('E08. despedida nasce desmarcada (#3745), mas habilitada quando a mensagem pode sair', async () => {
     const { ctx, p } = await abrir('cena=encerrar&conversa=meu&inicial=meu')
-    const caixa = p.getByRole('checkbox', { name: 'Mandar mensagem de encerramento ao cliente' })
+    const caixa = p.getByRole('checkbox', { name: 'Enviar mensagem de encerramento ao cliente' })
     await caixa.waitFor()
     assert.equal(await caixa.isChecked(), false)
     assert.equal(await caixa.isDisabled(), false)
@@ -377,7 +377,7 @@ try {
   })
   await confere('E08. janela de 24 h fechada: despedida nasce desmarcada, desligada e com o motivo', async () => {
     const { ctx, p } = await abrir('cena=encerrar&conversa=janela&inicial=janela')
-    const caixa = p.getByRole('checkbox', { name: 'Mandar mensagem de encerramento ao cliente' })
+    const caixa = p.getByRole('checkbox', { name: 'Enviar mensagem de encerramento ao cliente' })
     await caixa.waitFor()
     assert.equal(await caixa.isChecked(), false)
     assert.equal(await caixa.isDisabled(), true)

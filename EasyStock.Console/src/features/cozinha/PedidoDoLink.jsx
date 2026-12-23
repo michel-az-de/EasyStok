@@ -31,7 +31,7 @@ export function PedidoDoLink({ id, naFila, amanha, aoFechar, aoMudar, renderizar
 
   const { titulo, texto, repetir } = leitura?.falha ?? ABRINDO
   const rodape = <>
-    {repetir && <Botao variante="primario" onClick={() => { setLeitura(null); setTentativa((n) => n + 1) }}>Tentar novamente</Botao>}
+    {repetir && <Botao variante="primario" onClick={() => { setLeitura(null); setTentativa((n) => n + 1) }}>Tentar de novo</Botao>}
     <Botao variante="texto" onClick={aoFechar}>Fechar</Botao>
   </>
   return (

@@ -86,7 +86,7 @@ export function criarAcoesExpedienteApi({ despachar, estadoRef }) {
       const horarios = horariosParaApi(funcionamento)
       if (!horarios) throw new Error('Preencha a abertura e o fechamento de cada dia aberto.')
       const confirmado = await gravar(() => atualizarExpediente({ horarios }, { identidadeEsperada: identidade }))
-      if (!Array.isArray(confirmado?.horarios)) throw new Error('O EasyStok não confirmou os horários. Sua edição continua guardada; tente novamente.')
+      if (!Array.isArray(confirmado?.horarios)) throw new Error('O EasyStok não confirmou os horários. Sua edição continua guardada; tente de novo.')
       return sincronizar(confirmado)
     },
 

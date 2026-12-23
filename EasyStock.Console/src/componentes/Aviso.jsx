@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Botao } from './Botao'
 import { BotaoIcone } from './BotaoIcone'
 import { Icone } from './Icone'
+import { SAIDA_MS } from '../hooks/useSaida'
 import css from './Aviso.module.css'
 
 // #2146 (plano #2130, seção 3.3): o Aviso (snackbar) que confirma o que acabou de acontecer, no pé da
@@ -18,7 +19,6 @@ import css from './Aviso.module.css'
 // <output> (papel `status`, educado) para info e sucesso, `alert` para erro.
 export const DURACAO_DO_AVISO_MS = 4000
 export const DURACAO_COM_ACAO_MS = 8000
-const SAIDA_MS = 150 // --dur-curta
 const semMovimento = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 // Info é o neutro do snackbar e vai sem ícone; sucesso e erro levam o ícone além da cor.
 const TONS = { info: null, sucesso: 'circle-check', erro: 'alerta' }

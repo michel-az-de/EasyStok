@@ -140,7 +140,7 @@ export function NaoEntregues({ aoAbrir }) {
       const mensagem = await reenviar(item.conversaId, item.mensagem.id)
       const falhou = !mensagem || mensagem.status === 'falhou'
       setResultado({ erro: falhou, texto: falhou
-        ? `Não foi possível reenviar para ${item.contato}. ${mensagem?.erro ? textoDaFalhaDeEnvio(mensagem.erro) : 'Confira a conversa antes de tentar novamente.'}`
+        ? `Não foi possível reenviar para ${item.contato}. ${mensagem?.erro ? textoDaFalhaDeEnvio(mensagem.erro) : 'Confira a conversa antes de tentar de novo.'}`
         : `Reenvio solicitado para ${item.contato}. Confira o estado na conversa; a entrega ainda depende do canal.` })
       await carregar()
     } catch (e) {

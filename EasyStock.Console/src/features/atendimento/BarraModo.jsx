@@ -16,8 +16,8 @@ import css from './atendimento.module.css'
 // #2232 (A2): quando a conversa passa para a equipe, a faixa diz quem passou, por quê e quando, em
 // vez da pílula "Passou para você". #2232 (A4): o Assumir é "Assumir conversa".
 // O motivo da passagem fica à vista: "Passou para você" sem dizer "alergia a camarão" obrigava a
-// procurar o porquê. A frase dos outros estados repetia a pílula e fica para o leitor de tela e o
-// `title` (#1442, #1870). Cadastro bloqueado é explicado junto do campo de mensagem.
+// procurar o porquê. A frase dos outros estados repetia a pílula e fica para o leitor de tela e a
+// dica (#1442, #1870). Cadastro bloqueado é explicado junto do campo de mensagem.
 //
 // #3234 (C5): `noCabecalho` é o selo no cabeçalho (desktop, só a pílula e o Assumir). O Assumir em andamento
 // vem do painel (`assumirSemRepetir`), porque a barra remonta ao mudar de lugar.
@@ -53,8 +53,8 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
       <div className={css.modoLinha}>
         {/* #2420: título em negrito e motivo embaixo; o " · " fica para o leitor de tela ler a frase inteira. */}
         {faixa ? (
-          // #4003: igual ao motivo à vista, a dica só abre com o texto cortado; diferente dele (traz a frase da passagem e a hora, quando há), abre sempre.
-          <Tooltip texto={faixa.longo} soSeCortado={faixa.longo === faixa.motivo}>
+          // #4003: igual ao motivo à vista, a dica só abre com o texto cortado; diferente dele, a frase da passagem traz a hora: com hora a dica abre sempre; sem hora, só com o texto cortado (#4026).
+          <Tooltip texto={faixa.longo} soSeCortado={!faixa.hora}>
             <p className={css.faixaTransferencia}>
               <Icone nome="hand" className={css.faixaIcone} />
               <span className={css.faixaTexto}>

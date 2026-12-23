@@ -100,7 +100,7 @@ export function SeletorJanela({ pedido, editavel, aoEscolher, aoForcarEncaixe })
               : ' Cabe na capacidade, mas entra depois do corte. Fica registrado.'}
           </p>
           <p className={css.corpoBloco}>
-            Você continua podendo mandar para outra faixa, se preferir conversar antes.
+            Você continua podendo enviar para outra faixa, se preferir conversar antes.
           </p>
         </Modal>
       )}

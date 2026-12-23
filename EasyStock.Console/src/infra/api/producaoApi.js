@@ -182,7 +182,7 @@ export const planejarProducao = async (pratos) => {
   try {
     return await chamarApi(`${PRODUCAO}/planejamento`, { metodo: 'POST', corpo: { pratos }, sinal: prazo })
   } catch (e) {
-    if (prazo.aborted) throw new Error('O cálculo demorou a responder. Tente novamente.')
+    if (prazo.aborted) throw new Error('O cálculo demorou a responder. Tente de novo.')
     throw e
   }
 }

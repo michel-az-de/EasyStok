@@ -11,8 +11,8 @@ import { Icone } from './Icone'
 // para quem ainda chama assim não quebrar antes do quarto passe.
 //
 // #2258 (auditoria P6, T14): desabilitado tem cara própria (sem preenchimento, contorno tracejado) e,
-// com `motivo`, diz por que está parado: o texto fica visível antes do botão, vira o `title` e é lido
-// pelo leitor de tela (aria-describedby). "Cliquei e nada aconteceu" deixa de existir.
+// com `motivo`, diz por que está parado: o texto fica visível antes do botão e é lido pelo leitor
+// de tela (aria-describedby); não vira `title` nativo (#4026), e como o texto quebra linha e nunca é cortado, não precisa de Tooltip. "Cliquei e nada aconteceu" deixa de existir.
 export const Botao = forwardRef(function Botao(
   { variante = 'secundario', largo = false, tipo = 'button', icone, motivo, className, children, ...resto }, ref,
 ) {
@@ -23,7 +23,6 @@ export const Botao = forwardRef(function Botao(
   const botao = (
     <button
       type={tipo} ref={ref} className={classes} {...resto}
-      title={explicar ? motivo : resto.title}
       aria-describedby={[resto['aria-describedby'], explicar ? idMotivo : null].filter(Boolean).join(' ') || undefined}
     >
       {icone ? <Icone nome={icone} tamanho={20} /> : null}

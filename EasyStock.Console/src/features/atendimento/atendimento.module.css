@@ -23,7 +23,12 @@
    onde quebra: a dica não abre em toque, então ele não pode sumir atrás do prazo. Quebrar a linha toda dobrava o cabeçalho. */
 @media (max-width: 759px) {
   .cabecalho h2 small { white-space: normal; overflow: visible; }
-  .apoioPrincipal { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* #4026: a coluna de 190 px cortava o atraso da espera atrás das reticências. Quem encolhe e leva a reticência é a identificação; o atraso e o prazo ficam inteiros. */
+  .apoioPrincipal { display: flex; overflow: hidden; white-space: pre; }
+  .identificacaoDoCabecalho { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .apoioPrincipal > :not(.identificacaoDoCabecalho) { flex: none; }
+  /* A espera não some; o prazo, se não couber, leva reticências em vez de corte seco. */
+  .apoioPrincipal > .prazoDoCabecalho { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .separadorDoCaminho { display: none; }
 }
 .cabecalho h2 > :not(small):not(.nomeCliente) { justify-self: start; }

@@ -120,7 +120,7 @@ await confere('2  aviso de link novo e cancelamento só com o pedido em aguardan
   assert.equal(pagamento.diferencaAposPagamento(pedido, []), 0)
   assert.equal(pagamento.totalPago(pedido), 32.5)
   assert.equal(pagamento.diferencaAposPagamento({ ...pedido, estado: 'pago' }, []), 32.5)
-  assert.match(cobranca.avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /manda um link novo ao cliente sozinho/)
+  assert.match(cobranca.avisoDeLinkVencidoApi({ tentativa: 1 }, 'aguardando_pagamento'), /envia um link novo ao cliente sozinho/)
   assert.match(cobranca.avisoDeLinkVencidoApi({ tentativa: 2 }, 'aguardando_pagamento'), /continua guardado/)
   for (const status of ['aguardando', 'aprovado_baba', 'preparando', 'pronto', 'saiu_para_entrega', undefined]) {
     for (const tentativa of [1, 2]) {
@@ -284,7 +284,7 @@ await confere('5  no EasyStok a troca é só entre link e na entrega, com o text
   assert.equal(doLink.texto, 'O link de pagamento é cancelado e o pedido passa a receber na entrega. Ana não recebe mensagem: avise pela conversa.')
   const daEntrega = cobranca.trocaDeFormaNoEasyStok({ meio: 'maquininha', link: null, manual: true }, 'Ana')
   assert.equal(daEntrega.meio, 'cartao-link')
-  assert.equal(daEntrega.texto, 'O EasyStok gera um link de pagamento (Pix ou cartão) e manda para Ana se a conversa estiver aberta.')
+  assert.equal(daEntrega.texto, 'O EasyStok gera um link de pagamento (Pix ou cartão) e envia para Ana se a conversa estiver aberta.')
   for (const troca of [doLink, daEntrega]) assert.doesNotMatch(troca.texto, /recebe uma nova|—/)
 })
 

@@ -111,7 +111,7 @@ try {
   await orientacao.waitFor()
   assert.equal(await orientacao.evaluate(e => e === document.activeElement), true)
   assert.equal(await modal.getByRole('alert').count(), 0)
-  assert.equal(await modal.getByRole('button', { name: 'Tentar novamente' }).count(), 0)
+  assert.equal(await modal.getByRole('button', { name: 'Tentar de novo' }).count(), 0)
   assert.equal(await modal.getByRole('button', { name: 'Comparar transportes' }).count(), 0)
   assert.doesNotMatch(await modal.innerText(), /laboratório|demonstração/iu)
   assert.match(await orientacao.innerText(), /Com o cliente de acordo, revise os itens e use Criar pedido em Pedido e entrega/) // #2437: texto da #2143
@@ -133,7 +133,7 @@ try {
   await modal.getByRole('alert').filter({ hasText: 'Serviço indisponível temporariamente.' }).waitFor()
   assert.equal(await orientacao.count(), 0)
   falharContexto = false
-  await modal.getByRole('button', { name: 'Tentar novamente' }).click()
+  await modal.getByRole('button', { name: 'Tentar de novo' }).click()
   await orientacao.waitFor()
   assert.equal(await orientacao.evaluate(e => e === document.activeElement), true)
   await page.keyboard.press('Escape')

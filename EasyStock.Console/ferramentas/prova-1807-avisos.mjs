@@ -182,7 +182,7 @@ await confere('C4. pedido que some da conversa não é "mudou de etapa"', () => 
 // --- D. Fila da tela ----------------------------------------------------------------
 await confere('D1. filaComAviso põe no fim, com id próprio', () => {
   assert.equal(typeof aviso.filaComAviso, 'function', 'filaComAviso não existe')
-  const um = { tipo: T.MENSAGEM_NOVA, conversaId: 'c1', titulo: 'Mensagem nova', corpo: 'Marina mandou mensagem' }
+  const um = { tipo: T.MENSAGEM_NOVA, conversaId: 'c1', titulo: 'Mensagem nova', corpo: 'Marina enviou mensagem' }
   const fila = aviso.filaComAviso([], um, 'a1')
   assert.equal(fila.length, 1)
   assert.equal(fila[0].id, 'a1')

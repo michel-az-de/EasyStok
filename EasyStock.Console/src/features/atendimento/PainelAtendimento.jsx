@@ -310,13 +310,15 @@ function PainelDaConversa({
               <small data-linha-apoio>
                 {/* #4003: cada trecho traz o seu " · " na frente: o que some em tela estreita leva o separador junto. */}
                 <span className={css.apoioPrincipal}>
-                  {identificacao}
-                  {!caminho && <>{identificacao && ' · '}<Icone nome={canal.icone} className={css['canal_' + canal.icone]} /> {canal.nome}</>}
+                  <span className={css.identificacaoDoCabecalho}>
+                    {identificacao}
+                    {!caminho && <>{identificacao && ' · '}<Icone nome={canal.icone} className={css['canal_' + canal.icone]} /> {canal.nome}</>}
+                  </span>
                   {/* Espera atrasada: a barra a diz quando é o motivo dela; com outro motivo na barra, é aqui, uma vez só.
                       Vem antes do prazo: quando a linha não cabe, o corte pega a janela folgada, não o atraso. */}
                   {esperaDoCabecalho && <span>{(identificacao || !caminho) && ' · '}{esperaDoCabecalho}</span>}
                   {/* #3384 (revisão): só a janela folgada some abaixo de 1280. */}
-                  {prazo && <span className={prazoFolgado(janela) ? css.prazoFolgado : undefined}>{(identificacao || !caminho || esperaDoCabecalho) && ' · '}<Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
+                  {prazo && <span className={prazoFolgado(janela) ? `${css.prazoDoCabecalho} ${css.prazoFolgado}` : css.prazoDoCabecalho}>{(identificacao || !caminho || esperaDoCabecalho) && ' · '}<Tooltip texto={canal.explicacao[0]}><span>{prazo}</span></Tooltip></span>}
                 </span>
                 {/* #4003: o caminho vai no fim, a parte que mais aceita reticências; o canal atual fica em negrito. No celular desce para a linha de baixo. */}
                 {caminho && (
