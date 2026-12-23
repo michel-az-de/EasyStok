@@ -1,4 +1,5 @@
 using EasyStock.Application.Ports.Output.Persistence.Atendimento;
+using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Pagamentos;
 using EasyStock.Application.Services.Pedidos;
 using EasyStock.Application.Tests.Helpers;
@@ -95,7 +96,7 @@ public class RegistrarEstornoManualUseCaseTests
         var creditos = Substitute.For<ICreditoClienteComandaRepository>();
         creditos.TotaisDoPedidoAsync(f.EmpresaId, f.Pedido.Id, Arg.Any<CancellationToken>()).Returns((30m, 0m));
         var caso = new RegistrarEstornoManualUseCase(f.PedidoRepo, f.CobrancaRepo, f.CaixaRepo, f.Uow, f.Relogio,
-            new SaldoFinanceiroPedido(f.PedidoRepo, Substitute.For<IEstornoOnlineRepository>(), creditos));
+            new SaldoFinanceiroPedido(f.PedidoRepo, Substitute.For<IEstornoOnlineRepository>(), creditos, Substitute.For<IContaReceberRepository>()));
         var dinheiro = f.Pedido.Pagamentos.Single(p => p.Metodo == "dinheiro").Id;
         RegistrarEstornoManualInput Devolver(decimal valor) => new(f.EmpresaId, f.Pedido.Id, Guid.NewGuid(), dinheiro, valor,
             "dinheiro", "Desistência", null, true, Guid.NewGuid(), "Dona", NivelAcesso.Admin);
@@ -122,7 +123,7 @@ public class RegistrarEstornoManualUseCaseTests
         var creditos = Substitute.For<ICreditoClienteComandaRepository>();
         creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 0m));
         var caso = new RegistrarEstornoManualUseCase(f.PedidoRepo, f.CobrancaRepo, f.CaixaRepo, f.Uow, f.Relogio,
-            new SaldoFinanceiroPedido(f.PedidoRepo, online, creditos));
+            new SaldoFinanceiroPedido(f.PedidoRepo, online, creditos, Substitute.For<IContaReceberRepository>()));
         var dinheiro = f.Pedido.Pagamentos.Single(p => p.Metodo == "dinheiro").Id;
 
         var estorno = await caso.ExecuteAsync(new(f.EmpresaId, f.Pedido.Id, Guid.NewGuid(), dinheiro, 40m,

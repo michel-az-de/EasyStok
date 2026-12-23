@@ -122,7 +122,7 @@ public sealed class EnviarReciboClienteUseCaseTests
 
             var politica = new PoliticaEnvioCliente(consentimentos);
             var saldos = new SaldoFinanceiroPedido(pedidos, Substitute.For<IEstornoOnlineRepository>(),
-                Substitute.For<ICreditoClienteComandaRepository>());
+                Substitute.For<ICreditoClienteComandaRepository>(), Substitute.For<IContaReceberRepository>());
             _useCase = new EnviarReciboClienteUseCase(pedidos, trava, clientes, cobrancas, vagas, storefronts, Empresas, conversas, saldos,
                 politica, new ConversaWhatsAppDoCliente(conversas, unitOfWork, Relogio), new ResolvedorCanal([Canal]),
                 unitOfWork, config, Relogio, NullLogger<EnviarReciboClienteUseCase>.Instance,

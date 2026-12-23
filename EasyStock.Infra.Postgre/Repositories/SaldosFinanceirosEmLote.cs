@@ -13,7 +13,7 @@ namespace EasyStock.Infra.Postgre.Repositories;
 /// </summary>
 internal static class SaldosFinanceirosEmLote
 {
-    // #1859: cinco consultas para toda a página, sempre com EmpresaId e os IDs já selecionados.
+    // #1859: cinco consultas (#3802: seis, com o recebido pela baixa da conta) para toda a página, sempre com EmpresaId e os IDs já selecionados.
     // O legado só conta se nenhum estorno online representa aquele pagamento, como na leitura individual.
     public static async Task<Dictionary<Guid, SaldoFinanceiroComanda>> ConsultarAsync(
         EasyStockDbContext db, Guid empresaId, IReadOnlyCollection<(Guid Id, decimal TotalPago)> pedidos, CancellationToken ct)
@@ -54,9 +54,10 @@ internal static class SaldosFinanceirosEmLote
             .GroupBy(c => c.PedidoId)
             .Select(g => new { PedidoId = g.Key, Valor = g.Sum(c => c.Valor) })
             .ToDictionaryAsync(e => e.PedidoId, e => e.Valor, ct);
+        var daConta = await new ContaReceberRepository(db).RecebidoDasContasDosPedidosAsync(empresaId, ids, ct);
 
         return pedidos.ToDictionary(p => p.Id, p => new SaldoFinanceiroComanda(p.TotalPago,
             legado.GetValueOrDefault(p.Id) + (online.GetValueOrDefault(p.Id)?.Devolvido ?? 0m) + manual.GetValueOrDefault(p.Id),
-            emitido.GetValueOrDefault(p.Id), utilizado.GetValueOrDefault(p.Id), online.GetValueOrDefault(p.Id)?.Reservado ?? 0m));
+            emitido.GetValueOrDefault(p.Id), utilizado.GetValueOrDefault(p.Id), online.GetValueOrDefault(p.Id)?.Reservado ?? 0m, RecebidoPelaConta: daConta.GetValueOrDefault(p.Id)));
     }
 }

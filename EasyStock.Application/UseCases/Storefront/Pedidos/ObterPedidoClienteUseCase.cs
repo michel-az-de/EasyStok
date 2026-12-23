@@ -28,7 +28,8 @@ public sealed class ObterPedidoClienteUseCase(
     IVagaOcupadaRepository vagaOcupadaRepository,
     ILogger<ObterPedidoClienteUseCase> logger,
     ICobrancaPedidoRepository? cobrancas = null,
-    TimeProvider? relogio = null)
+    TimeProvider? relogio = null,
+    IContaReceberRepository? contas = null)
 {
     public async Task<ObterPedidoClienteResult?> ExecuteAsync(
         ObterPedidoClienteInput input,
@@ -67,7 +68,8 @@ public sealed class ObterPedidoClienteUseCase(
 
         var link = await ListarPedidosClienteUseCase.LinkPendenteAsync(cobrancas, pedido,
             (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime, ct);
-        var dto = ListarPedidosClienteUseCase.MapearParaDto(pedido, avaliacao, vagaInfo, link);
+        var baixa = contas is null ? 0m : await contas.RecebidoDaContaDoPedidoAsync(storefront.EmpresaId, pedido.Id, ct); // #3802
+        var dto = ListarPedidosClienteUseCase.MapearParaDto(pedido, avaliacao, vagaInfo, link, baixa);
 
         logger.LogInformation(
             "ObterPedidoCliente ok empresaId={EmpresaId} clienteId={ClienteId} pedidoId={PedidoId}",

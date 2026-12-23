@@ -1,3 +1,4 @@
+using EasyStock.Application.Ports.Output.Persistence;
 using EasyStock.Application.Ports.Output.Persistence.Storefront;
 using EasyStock.Application.UseCases.Storefront.Pedidos;
 using EasyStock.Domain.Entities.Storefront;
@@ -34,7 +35,8 @@ public class ObterPedidoClienteUseCaseTests
         Domain.Entities.Storefront.Storefront? storefront = null,
         PedidoEntity? pedido = null,
         IReadOnlyDictionary<Guid, PedidoAvaliacao>? avaliacoes = null,
-        IReadOnlyDictionary<Guid, (VagaOcupada, JanelaEntrega)>? vagas = null)
+        IReadOnlyDictionary<Guid, (VagaOcupada, JanelaEntrega)>? vagas = null,
+        IContaReceberRepository? contas = null)
     {
         var storefrontRepo = Substitute.For<IStorefrontRepository>();
         storefrontRepo.GetBySlugAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -59,7 +61,7 @@ public class ObterPedidoClienteUseCaseTests
 
         var useCase = new ObterPedidoClienteUseCase(
             storefrontRepo, pedidoRepo, avaliacaoRepo, vagaRepo,
-            NullLogger<ObterPedidoClienteUseCase>.Instance);
+            NullLogger<ObterPedidoClienteUseCase>.Instance, contas: contas);
 
         return new Sut(useCase, pedidoRepo);
     }
@@ -168,6 +170,21 @@ public class ObterPedidoClienteUseCaseTests
 
         await sut.PedidoRepo.Received(1).ObterDoClienteAsync(
             EmpresaId, ClienteId, PedidoId, Arg.Any<CancellationToken>());
+    }
+
+    // ── #3802: a baixa da conta a receber do pedido também paga ───────────────
+
+    [Fact]
+    public async Task Detalhe_de_pedido_sem_pagamento_mostra_40_pagos_com_40_baixados_na_conta()
+    {
+        var contas = Substitute.For<IContaReceberRepository>();
+        // Só responde para a empresa do storefront: outra empresa lê 0 e o teste falha.
+        contas.RecebidoDaContaDoPedidoAsync(EmpresaId, PedidoId, Arg.Any<CancellationToken>()).Returns(40m);
+        var sut = BuildSut(storefront: StorefrontAtivo(), pedido: PedidoStub(total: 100m), contas: contas);
+
+        var result = await sut.UseCase.ExecuteAsync(new ObterPedidoClienteInput(Slug, ClienteId, PedidoId));
+
+        result!.Pedido.PagoCentavos.Should().Be(4_000);
     }
 
     // ── Happy path (confirma reuso do mapper compartilhado) ──────────────────

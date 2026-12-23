@@ -350,10 +350,12 @@ public class SyncReversePullService(
         }
         pedidosQ = pedidosQ.Where(p => !preOperacionais.Contains(p.Status));
         var pedidos = await pedidosQ.ToListAsync();
+        // #3802: o saldo da página inteira em poucas consultas, não uma rodada por pedido.
+        var aReceberDosPedidos = await AReceberDoPedidoMobile.CalcularEmLoteAsync(pedidos, _saldos, CancellationToken.None);
         foreach (var p in pedidos)
         {
             // Uma vez só: o saldo decide o corte da janela e segue no DTO.
-            var aReceber = await AReceberDoPedidoMobile.CalcularAsync(p, _saldos, CancellationToken.None);
+            var aReceber = aReceberDosPedidos[p.Id];
             if (primeiraCarga && p.Status == StatusPedidoMapper.Entregue
                 && (p.EntreguEm ?? p.CriadoEm) < inicioDaJanela && aReceber <= 0m)
                 continue;

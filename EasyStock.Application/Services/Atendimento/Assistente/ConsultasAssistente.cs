@@ -51,11 +51,15 @@ public sealed class ConsultasAssistente(
         return pedido is null
             ? null
             : new PedidoDaConversaAssistente(
-                pedido.PedidoId, pedido.Status, pedido.Total, pedido.TotalPago, pedido.Frete, pedido.AgendadoParaEm,
+                pedido.PedidoId, pedido.Status, pedido.Total, PagoEfetivo(pedido.Total, pedido.TotalPago, pedido.AReceber), pedido.Frete, pedido.AgendadoParaEm,
                 pedido.Itens.Where(i => i.CardapioItemId is not null).Select(i => new ItemDoPedidoAssistente(
                     i.VariacaoId is { } porcao ? $"{i.CardapioItemId}/{porcao}" : i.CardapioItemId!.Value.ToString(),
                     i.Nome, i.Quantidade, i.PrecoUnitario)).ToList());
     }
+
+    /// <summary>#3802: o pago que a assistente enxerga é o total menos o que falta com a baixa da conta; sem o saldo, o do pedido.</summary>
+    public static decimal PagoEfetivo(decimal total, decimal totalPago, decimal? aReceber) =>
+        aReceber is { } falta ? Math.Max(totalPago, total - falta) : totalPago;
 
     public async Task<IReadOnlyList<PedidoRecenteAssistente>> UltimosPedidosAsync(Guid empresaId, Guid clienteId, CancellationToken ct)
     {

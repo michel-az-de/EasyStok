@@ -28,7 +28,8 @@ public sealed class ObterPedidoGuestUseCase(
     IVagaOcupadaRepository vagaOcupadaRepository,
     ILogger<ObterPedidoGuestUseCase> logger,
     ICobrancaPedidoRepository? cobrancas = null,
-    TimeProvider? relogio = null)
+    TimeProvider? relogio = null,
+    IContaReceberRepository? contas = null)
 {
     private const string OrigemGuest = "storefront-guest";
 
@@ -64,7 +65,8 @@ public sealed class ObterPedidoGuestUseCase(
 
         var link = await ListarPedidosClienteUseCase.LinkPendenteAsync(cobrancas, pedido,
             (relogio ?? TimeProvider.System).GetUtcNow().UtcDateTime, ct);
-        var dto = ListarPedidosClienteUseCase.MapearParaDto(pedido, avaliacao, vagaInfo, link);
+        var baixa = contas is null ? 0m : await contas.RecebidoDaContaDoPedidoAsync(storefront.EmpresaId, pedido.Id, ct); // #3802
+        var dto = ListarPedidosClienteUseCase.MapearParaDto(pedido, avaliacao, vagaInfo, link, baixa);
 
         logger.LogInformation(
             "ObterPedidoGuest ok empresaId={EmpresaId} pedidoId={PedidoId}",

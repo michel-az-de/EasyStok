@@ -27,7 +27,7 @@ public class SaldoAReceberNaEntregaTests
         _creditos.TotaisDoPedidoAsync(default, default, default).ReturnsForAnyArgs((0m, 0m));
     }
 
-    private SaldoFinanceiroPedido Saldos() => new(_pedidos, _estornos, _creditos);
+    private SaldoFinanceiroPedido Saldos() => new(_pedidos, _estornos, _creditos, Substitute.For<IContaReceberRepository>());
 
     private void Pagar(decimal valor) =>
         _pedido.Pagamentos.Add(new PedidoPagamento { Id = Guid.NewGuid(), PedidoId = _pedido.Id, Metodo = "pix", Valor = valor });

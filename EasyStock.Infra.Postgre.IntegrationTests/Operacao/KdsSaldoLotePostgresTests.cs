@@ -41,7 +41,7 @@ public sealed class KdsSaldoLotePostgresTests(PostgreSqlDatabaseFixture fixture)
         var hoje = HorarioBrasil.Hoje();
         (await queries.ListarAsync(empresa, [StatusPedidoMapper.Aguardando], hoje, hoje)).Should().ContainSingle();
         var uma = contador.Total;
-        uma.Should().Be(10, "três leituras do agregado, uma de janelas, uma das comandas das conversas (#1883) e cinco totais financeiros em lote");
+        uma.Should().Be(11, "três leituras do agregado, uma de janelas, uma das comandas das conversas (#1883) e seis totais financeiros em lote (#3802: com o recebido pela conta do pedido)");
 
         for (var i = 1; i < 200; i++) seed.Pedidos.Add(NovoPedido(empresa, linha: "paraServir"));
         await seed.SaveChangesAsync();
@@ -101,7 +101,7 @@ public sealed class KdsSaldoLotePostgresTests(PostgreSqlDatabaseFixture fixture)
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var saldos = new SaldoFinanceiroPedido(new PedidoRepository(db), new EstornoOnlineRepository(db), new CreditoClienteComandaRepository(db));
+        var saldos = new SaldoFinanceiroPedido(new PedidoRepository(db), new EstornoOnlineRepository(db), new CreditoClienteComandaRepository(db), new ContaReceberRepository(db));
         var saldo = await saldos.ConsultarAsync(empresa, pedido.Id, 100m, CancellationToken.None);
         saldo.Should().Be(new SaldoFinanceiroComanda(100m, 20m, 4m, 6m, 5m));
         var hoje = HorarioBrasil.Hoje();
@@ -137,13 +137,38 @@ public sealed class KdsSaldoLotePostgresTests(PostgreSqlDatabaseFixture fixture)
         credito.Usar(cupom.Id, 75m, DateTime.UtcNow);
         db.Set<CreditoClienteComanda>().Add(credito);
         await db.SaveChangesAsync();
-        var saldos = new SaldoFinanceiroPedido(new PedidoRepository(db), new EstornoOnlineRepository(db), new CreditoClienteComandaRepository(db));
+        var saldos = new SaldoFinanceiroPedido(new PedidoRepository(db), new EstornoOnlineRepository(db), new CreditoClienteComandaRepository(db), new ContaReceberRepository(db));
         var hoje = HorarioBrasil.Hoje();
         var lote = await new KdsPedidoQueries(db).ListarAsync(empresa, [StatusPedidoMapper.Aguardando], hoje, hoje);
         lote.Should().HaveCount(3);
         foreach (var pedido in new[] { semTotal, excedente, cupom })
             lote.Single(p => p.Id == pedido.Id).AReceber.Should().Be(0m)
                 .And.Be(await saldos.AReceberAsync(pedido, CancellationToken.None));
+    }
+
+    // #3802: o lote desconta a baixa da conta a receber do pedido, igual à leitura individual, e só a da própria empresa.
+    [SkippableFact]
+    public async Task Lote_desconta_a_baixa_da_conta_do_pedido_igual_ao_individual_e_ignora_a_conta_de_outra_empresa()
+    {
+        Disponivel();
+        var empresa = Guid.NewGuid();
+        var outra = Guid.NewGuid();
+        await using var db = Contexto(superAdmin: true);
+        db.Empresas.AddRange(NovaEmpresa(empresa), NovaEmpresa(outra));
+        var pedido = NovoPedido(empresa);
+        db.Pedidos.Add(pedido);
+        Pagar(pedido, 60m);
+        ContaDoPedidoComBaixa.Semear(db, empresa, pedido.Id, 25m);
+        ContaDoPedidoComBaixa.Semear(db, outra, pedido.Id, 30m); // mesmo OrigemRefId, outra empresa: não pode entrar na conta
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var saldos = new SaldoFinanceiroPedido(new PedidoRepository(db), new EstornoOnlineRepository(db), new CreditoClienteComandaRepository(db), new ContaReceberRepository(db));
+        var individual = await saldos.ConsultarAsync(empresa, pedido.Id, 60m, CancellationToken.None);
+        individual.RecebidoPelaConta.Should().Be(25m);
+        var hoje = HorarioBrasil.Hoje();
+        var lote = await new KdsPedidoQueries(db).ListarAsync(empresa, [StatusPedidoMapper.Aguardando], hoje, hoje);
+        lote.Should().ContainSingle().Which.AReceber.Should().Be(15m).And.Be(await saldos.AReceberAsync(empresa, pedido.Id, 100m, 60m, CancellationToken.None));
     }
 
     private void Disponivel() => Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "PostgreSQL indisponível");

@@ -571,7 +571,7 @@ public class EcoDosEnviosDoSistemaIntegrationTests(PostgreSqlDatabaseFixture fix
             .Returns(StorefrontEntity.Criar(c.Empresa, "loja", "Casa da Baba", 0m));
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:BaseUrl"] = "https://loja.exemplo" }).Build();
         var conversas = new ConversaRepository(db);
-        var saldos = new SaldoFinanceiroPedido(pedidos, Substitute.For<IEstornoOnlineRepository>(), Substitute.For<ICreditoClienteComandaRepository>());
+        var saldos = new SaldoFinanceiroPedido(pedidos, Substitute.For<IEstornoOnlineRepository>(), Substitute.For<ICreditoClienteComandaRepository>(), Substitute.For<IContaReceberRepository>());
         var useCase = new EnviarReciboClienteUseCase(pedidos, trava, clientes, Substitute.For<ICobrancaPedidoRepository>(),
             Substitute.For<IVagaOcupadaRepository>(), storefronts, Substitute.For<IEmpresaRepository>(), conversas, saldos,
             new PoliticaEnvioCliente(consentimentos), new ConversaWhatsAppDoCliente(conversas, db, TimeProvider.System),
