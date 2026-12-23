@@ -27,6 +27,7 @@ public sealed record CriarPedidoAtendimentoInput(
     string? Observacoes = null, decimal? FreteCombinado = null,
     long? VinculoRevisaoEsperada = null,
     decimal? SubtotalItensVisto = null,
+    decimal? FreteVisto = null,
     int TetoPorItem = CheckoutCoreService.QuantidadeMaximaPorItem,
     TimeOnly? HorarioRetirada = null)
 {
@@ -207,6 +208,7 @@ public sealed class CriarPedidoAtendimentoUseCase(
                 EnderecoEntrega: destino.Endereco, FreteCombinado: input.FreteCombinado,
                 OrigemDaConversa: conversa.OrigemAnuncio, // #2928: o pedido leva o anúncio que valia na conversa
                 SubtotalItensVisto: input.SubtotalItensVisto,
+                FreteVisto: input.FreteVisto,
                 TetoPorItem: input.TetoPorItem,
                 HorarioRetirada: input.HorarioRetirada),
             ct);

@@ -225,6 +225,40 @@ public class CriarPedidoPeloCardapioConversaUseCaseTests
         c.Mensagens.Should().BeEmpty();
     }
 
+    /// <summary>#3812: o link da conversa recusa frete recotado (R$ 5,00) acima do que o cliente viu, sem pedido nem vaga.</summary>
+    [Fact]
+    public async Task FreteRecotadoMaiorQueOVisto_RecusaSemPedidoNemVagaEDevolveOLink()
+    {
+        var c = new Cenario();
+        var token = await c.GerarTokenAsync();
+
+        var act = () => c.UseCase.ExecuteAsync(c.Input(token) with { FreteVisto = 4.99m });
+
+        (await act.Should().ThrowAsync<FreteAlteradoCheckoutException>()).Which.Frete.Should().Be(5m);
+        await c.Checkout.VagaRepo.DidNotReceiveWithAnyArgs().OcuparAsync(default, default, default, default);
+        c.Checkout.PedidosAdicionados.Should().BeEmpty();
+        c.Links.Links.Single().UsadoEm.Should().BeNull("o cliente reenvia com o frete novo pelo mesmo link");
+
+        var novo = await c.UseCase.ExecuteAsync(c.Input(token) with { FreteVisto = 5m });
+
+        novo.PedidoId.Should().NotBeEmpty();
+        c.Checkout.PedidosAdicionados.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(5.00)]
+    [InlineData(7.50)]
+    [InlineData(null)]
+    public async Task FreteRecotadoNaoMaiorQueOVistoOuSemCampo_CriaPedido(double? visto)
+    {
+        var c = new Cenario();
+        var token = await c.GerarTokenAsync();
+
+        await c.UseCase.ExecuteAsync(c.Input(token) with { FreteVisto = visto is null ? null : (decimal)visto });
+
+        c.Checkout.PedidosAdicionados.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task FormaInvalida_Recusa()
     {
