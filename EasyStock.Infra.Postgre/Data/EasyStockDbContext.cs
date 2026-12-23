@@ -369,6 +369,15 @@ namespace EasyStock.Infra.Postgre.Data
             return false;
         }
 
+        public bool EhViolacaoDeUnicidade(Exception ex, string nomeDaConstraint)
+        {
+            for (var atual = ex; atual is not null; atual = atual.InnerException)
+                if (atual is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation } pg
+                    && pg.ConstraintName == nomeDaConstraint)
+                    return true;
+            return false;
+        }
+
         public bool EhConflitoDeConcorrencia(Exception ex)
         {
             for (var atual = ex; atual is not null; atual = atual.InnerException)
@@ -385,8 +394,19 @@ namespace EasyStock.Infra.Postgre.Data
             }
             catch (DbUpdateConcurrencyException ex)
             {
-                _logger?.LogWarning(ex,
+                // Conflito esperado e tratado por quem chama (ex.: 409 da conexão): Information, sem a pilha (B-5, #3985).
+                _logger?.LogInformation(
                     "Conflito de concorrência ao persistir mudanças no EasyStockDbContext. Entidades afetadas: {Entities}",
+                    string.Join(", ", ex.Entries.Select(e => e.Entity.GetType().Name)));
+                throw;
+            }
+            catch (DbUpdateException ex) when (EhViolacaoDeUnicidade(ex))
+            {
+                // Recusa esperada (ex.: merchant alheio, 23505) que o chamador trata: Information, sem a mensagem do Postgres
+                // nem a pilha, que trazem o valor da chave (B-5, #3985).
+                _logger?.LogInformation(
+                    "Violação de unicidade ao persistir mudanças no EasyStockDbContext. Constraint: {Constraint}. Entidades: {Entities}",
+                    (ex.InnerException as Npgsql.PostgresException)?.ConstraintName,
                     string.Join(", ", ex.Entries.Select(e => e.Entity.GetType().Name)));
                 throw;
             }

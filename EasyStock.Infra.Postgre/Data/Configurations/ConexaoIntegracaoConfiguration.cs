@@ -9,7 +9,7 @@ namespace EasyStock.Infra.Postgre.Data.Configurations;
 /// </summary>
 public class ConexaoIntegracaoConfiguration : IEntityTypeConfiguration<ConexaoIntegracao>
 {
-    public const string IndiceIdentificadorAtivo = "ix_conexao_integracao_provedor_identificador_ativa";
+    public const string IndiceIdentificadorAtivo = ConexaoIntegracao.IndiceIdentificadorAtivo;
 
     public void Configure(EntityTypeBuilder<ConexaoIntegracao> b)
     {

@@ -27,6 +27,9 @@ public class ConexaoIntegracaoUseCasesTests
         _usuario.UsuarioId.Returns(_usuarioId);
         _auditoria.AddAsync(Arg.Do<AuditLog>(_linhas.Add)).Returns(Task.CompletedTask);
         Autorizadas(null);
+        // O Desconectar roda na transação que trava a linha (V-1): o fake executa a ação como o banco faria.
+        _uow.ExecuteInTransactionSemRetryAsync(Arg.Any<Func<CancellationToken, Task<ConexaoIntegracaoDto>>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => ci.Arg<Func<CancellationToken, Task<ConexaoIntegracaoDto>>>()(ci.Arg<CancellationToken>()));
     }
 
     /// <summary>Nulo = sem como conferir (cliente desligado), o padrão dos testes que não tratam da conferência.</summary>
@@ -43,7 +46,7 @@ public class ConexaoIntegracaoUseCasesTests
     {
         var violacao = new InvalidOperationException("23505 ix_conexao_integracao_provedor_identificador_ativa (6f1d1f0e-3c1b-4c55-9a7e-0b8f3f6a1111)");
         FalharSoNoPrimeiroCommit(violacao);
-        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
 
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
@@ -149,11 +152,12 @@ public class ConexaoIntegracaoUseCasesTests
     {
         var falha = new InvalidOperationException("banco fora");
         _uow.CommitAsync().Returns<int>(_ => throw falha);
-        _uow.EhViolacaoDeUnicidade(falha).Returns(false);
+        _uow.EhViolacaoDeUnicidade(falha, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(false);
 
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
         (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Should().BeSameAs(falha);
+        _uow.Received().EhViolacaoDeUnicidade(falha, ConexaoIntegracao.IndiceIdentificadorAtivo); // so a constraint do merchant vira recusa (B-4)
         _uow.DidNotReceive().DescartarAlteracoesPendentes();
         _linhas.Should().NotContain(l => l.Acao == "integracao.vinculo_recusado");
         await _uow.Received(1).CommitAsync();
@@ -166,8 +170,8 @@ public class ConexaoIntegracaoUseCasesTests
         var falha = new InvalidOperationException("banco fora na recusa");
         var chamadas = 0;
         _uow.CommitAsync().Returns<int>(_ => ++chamadas == 1 ? throw violacao : throw falha);
-        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
-        _uow.EhViolacaoDeUnicidade(falha).Returns(false);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
+        _uow.EhViolacaoDeUnicidade(falha, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(false);
 
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
@@ -180,7 +184,7 @@ public class ConexaoIntegracaoUseCasesTests
     {
         var violacao = new InvalidOperationException("23505 ix_conexao_integracao_empresa_provedor");
         FalharSoNoPrimeiroCommit(violacao);
-        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
         var daOutraAba = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns((ConexaoIntegracao?)null, daOutraAba);
 
@@ -201,7 +205,7 @@ public class ConexaoIntegracaoUseCasesTests
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns(existente);
         var violacao = new InvalidOperationException("23505 ix_conexao_integracao_provedor_identificador_ativa");
         FalharSoNoPrimeiroCommit(violacao);
-        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
 
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
 
@@ -244,7 +248,7 @@ public class ConexaoIntegracaoUseCasesTests
 
         var violacao = new InvalidOperationException("23505");
         FalharSoNoPrimeiroCommit(violacao);
-        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
         var indisponivel = await ((Func<Task>)(() => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant)))).Should().ThrowAsync<UseCaseValidationException>();
         indisponivel.Which.Code.Should().Be(ConexaoIntegracaoErros.Indisponivel);
     }
@@ -366,7 +370,7 @@ public class ConexaoIntegracaoUseCasesTests
     {
         var violacao = new InvalidOperationException("23505 ix_conexao_integracao_empresa_provedor");
         FalharSoNoPrimeiroCommit(violacao);
-        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
         var ja = ConexaoIntegracao.Criar(_empresa, "ifood", Merchant, Agora);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns((ConexaoIntegracao?)null, ja);
 
@@ -382,7 +386,7 @@ public class ConexaoIntegracaoUseCasesTests
         var violacao = new InvalidOperationException("23505");
         var chamadas = 0;
         _uow.CommitAsync().Returns<int>(_ => ++chamadas == 1 ? throw violacao : 1);
-        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
         _conexoes.ObterAsync(_empresa, "ifood", Arg.Any<CancellationToken>()).Returns((ConexaoIntegracao?)null);
 
         var act = () => Conectar().ExecuteAsync(new(_empresa, "ifood", Merchant));
@@ -655,7 +659,7 @@ public class ConexaoIntegracaoUseCasesTests
         Autorizadas(Merchant);
         var violacao = new InvalidOperationException("23505");
         FalharSoNoPrimeiroCommit(violacao);
-        _uow.EhViolacaoDeUnicidade(violacao).Returns(true);
+        _uow.EhViolacaoDeUnicidade(violacao, ConexaoIntegracao.IndiceIdentificadorAtivo).Returns(true);
 
         var act = () => Testar().ExecuteAsync(new(_empresa, "ifood"));
 

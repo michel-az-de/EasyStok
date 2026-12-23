@@ -15,6 +15,9 @@ public sealed class ConexaoIntegracaoRepository(EasyStockDbContext db) : IConexa
     public Task<ConexaoIntegracao?> ObterAsync(Guid empresaId, string provedor, CancellationToken ct = default) =>
         db.ConexoesIntegracao.FirstOrDefaultAsync(c => c.EmpresaId == empresaId && c.Provedor == provedor, ct);
 
+    public Task TravarAsync(ConexaoIntegracao conexao, CancellationToken ct = default) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM conexao_integracao WHERE id = {conexao.Id} AND empresa_id = {conexao.EmpresaId} FOR UPDATE", ct);
+
     public async Task AdicionarAsync(ConexaoIntegracao conexao, CancellationToken ct = default) =>
         await db.ConexoesIntegracao.AddAsync(conexao, ct);
 

@@ -30,6 +30,9 @@ public enum SaudeConexaoIntegracao
 /// </summary>
 public sealed class ConexaoIntegracao
 {
+    /// <summary>Índice único global do merchant ativo: a Application distingue a recusa de merchant alheio de qualquer outra violação de unicidade (B-4, #3985).</summary>
+    public const string IndiceIdentificadorAtivo = "ix_conexao_integracao_provedor_identificador_ativa";
+
     public const int ProvedorMaximo = 40;
     public const int IdentificadorMaximo = 120;
 
