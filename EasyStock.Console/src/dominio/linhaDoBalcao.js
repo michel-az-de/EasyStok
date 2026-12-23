@@ -47,6 +47,9 @@ export function pendentesDaLinha(conversa) {
   return Number.isFinite(conversa?.naoLidas) ? conversa.naoLidas : 0
 }
 
+// O domínio chama o âmbar de 'ambar', tom que a Pilula não tem: vira 'aviso'. Os demais passam como vêm.
+const tomDaPilula = (tom) => (tom == null || tom === 'ambar' ? 'aviso' : tom)
+
 // Contexto miúdo embaixo da prévia, na ordem em que ela decide: a origem do
 // "Passou para você" (quem, quando e por quê, rodada 12), o passo do pedido, até quando entregar, se a janela de 24 h fechou (aí a hora da
 // entrega sai, porque nada sai livre mesmo) e a tag que achou a busca. Lista
@@ -60,7 +63,7 @@ export function contextoDaLinha({
   // #3972: no cartão do novo, estado e origem são uma pílula só ("Novo · Instagram"); `clienteNovo` é o estado do novo ou `true` (não visto).
   if (clienteNovo) itens.push({ chave: 'clienteNovo', ...seloDoNovo(clienteNovo === true ? undefined : clienteNovo, origemContato) })
   // O aviso do nome ("Completar nome") desce da linha do nome para cá: ao lado do tempo ele era espremido e cortado ("Complet...").
-  if (avisoDoNome) itens.push({ chave: 'avisoDoNome', texto: avisoDoNome.texto, icone: null, tom: 'aviso' })
+  if (avisoDoNome) itens.push({ chave: 'avisoDoNome', texto: avisoDoNome.texto, icone: null, tom: tomDaPilula(avisoDoNome.tom) })
   if (origem) itens.push({ chave: 'origem', texto: origem, icone: null, tom: 'aviso' })
   if (origemContato && !clienteNovo) itens.push({ chave: 'origemContato', texto: origemContato.texto, icone: origemContato.icone, tom: 'neutro' })
   if (pedido) itens.push({ chave: 'pedido', ...pedido })

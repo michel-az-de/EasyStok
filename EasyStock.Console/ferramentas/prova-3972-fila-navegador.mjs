@@ -54,8 +54,9 @@ async function abrir(largura = 1440, { movimento = false } = {}) {
     const [, idLido] = path.match(/\/conversas\/([^/]+)\/marcar-lida$/) ?? []
     if (idLido && route.request().method() === 'POST') { lidas.add(idLido); mock.posts += 1; return ok({}) }
     if (path === '/api/atendimento/conversas') {
+      const depois = mock.posts > 0 // decidido ANTES de montar e entregar a resposta: só conta a leitura que já nasce depois do POST
       await ok(conversas.map((c) => (falaNova.has(c.id) ? { ...c, naoLidas: 1 } : lidas.has(c.id) ? { ...c, naoLidas: 0 } : c)))
-      if (mock.posts > 0) mock.getsDepoisDoPost += 1 // conta depois do fulfill: a tela ainda precisa aplicar a releitura
+      if (depois) mock.getsDepoisDoPost += 1
       return
     }
     const [, id] = path.match(/\/conversas\/([^/]+)\/mensagens$/) ?? []
@@ -164,17 +165,40 @@ try {
     assert.match(await cartao(page, 'c-ana-w').evaluate((el) => getComputedStyle(el).animationName), /piscaDoNovo/, 'volta a piscar')
   })
 
-  await caso('foco de teclado: o anel padrão aparece no cartão do novo, visto ou não visto, e o pisca não o apaga', async () => {
+  await caso('foco de teclado: o anel padrão aparece no cartão do novo, visto, não visto e aberto, e o pisca não o apaga', async () => {
     const page = await abrir(1440, { movimento: true })
     await page.getByRole('button', { name: /^Todas/ }).click()
-    for (const id of ['c-ana-s', 'c-ana-w']) {
-      await cartao(page, id).focus({ })
+    const leitura = (id) => cartao(page, id).evaluate((el) => { const c = getComputedStyle(el); return { largura: c.outlineWidth, cor: c.outlineColor, estilo: c.outlineStyle, animacao: c.animationName } })
+    const focarPorTeclado = async (id) => {
+      await cartao(page, id).focus()
       await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab') // foco por teclado: ativa :focus-visible
-      await page.waitForTimeout(300)
-      const anel = await cartao(page, id).evaluate((el) => { const c = getComputedStyle(el); return { largura: c.outlineWidth, cor: c.outlineColor, estilo: c.outlineStyle } })
-      assert.equal(anel.largura, '3px', `${id}: anel de 3 px com o foco de teclado`)
-      assert.notEqual(anel.cor, 'rgba(0, 0, 0, 0)', `${id}: o anel não é transparente`)
     }
+    // O não visto com foco usa o keyframe SEM contorno (piscaDoNovoComFoco), não o piscaDoNovo que apaga o anel.
+    // O módulo CSS põe hash no nome, então a conferência é pelo sufixo: "ComFoco" só existe no keyframe do foco, e o nome do outro termina em piscaDoNovo.
+    const nomeDe = async (id) => (await leitura(id)).animacao
+    assert.match(await nomeDe('c-bia'), /piscaDoNovo(?!ComFoco)/, 'sem foco o não visto usa o piscaDoNovo')
+    assert.doesNotMatch(await nomeDe('c-bia'), /ComFoco/, 'sem foco não usa o keyframe do foco')
+    await focarPorTeclado('c-ana-s')
+    const comFoco = await nomeDe('c-ana-s')
+    assert.match(comFoco, /piscaDoNovoComFoco/, `não visto com foco anima só o fundo (leu "${comFoco}")`)
+    for (const id of ['c-ana-s', 'c-ana-w']) {
+      await focarPorTeclado(id)
+      const um = await leitura(id)
+      await page.waitForTimeout(640) // meio ciclo (--dur-respiro 1,28 s): o pisca em foco não pode mexer no anel
+      const dois = await leitura(id)
+      assert.equal(um.largura, '3px', `${id}: anel de 3 px com o foco de teclado`)
+      assert.notEqual(um.cor, 'rgba(0, 0, 0, 0)', `${id}: o anel não é transparente`)
+      assert.equal(dois.cor, um.cor, `${id}: a cor do anel é a mesma meio ciclo depois`)
+      assert.equal(dois.largura, '3px', `${id}: o anel segue de 3 px meio ciclo depois`)
+    }
+    // Cartão aberto (aria-current) com foco: o anel também aparece.
+    await cartao(page, 'c-ana-w').click()
+    await page.waitForTimeout(300)
+    await focarPorTeclado('c-ana-w')
+    assert.equal(await cartao(page, 'c-ana-w').getAttribute('aria-current'), 'true', 'c-ana-w está aberto')
+    const aberto = await leitura('c-ana-w')
+    assert.equal(aberto.largura, '3px', 'cartão aberto: anel de 3 px com o foco de teclado')
+    assert.notEqual(aberto.cor, 'rgba(0, 0, 0, 0)', 'cartão aberto: o anel não é transparente')
   })
 
   await caso('abrir a conversa é vê-la: o cartão fica verde na hora e para de piscar', async () => {

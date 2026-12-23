@@ -156,6 +156,14 @@ confere('o chip entra no contexto do cartão, sem confundir com a origem da pass
   assert.deepEqual(pilulasDaLinha(estado, true, comum).map((i) => i.texto), ['Esperando você', 'Instagram'], 'fora do cliente novo o estado segue na frente')
 })
 
+// #4019: o tom do aviso do nome vem do domínio; só o âmbar (que a Pilula não tem) vira "aviso".
+confere('o aviso do nome mantém o tom do domínio: "Completar nome" é aviso, "Sem nome" é neutro', () => {
+  const tom = (avisoDoNome) => contextoDaLinha({ avisoDoNome }).find((i) => i.chave === 'avisoDoNome').tom
+  assert.equal(tom({ texto: 'Completar nome', tom: 'ambar' }), 'aviso')
+  assert.equal(tom({ texto: 'Sem nome', tom: 'neutro' }), 'neutro')
+  assert.equal(tom({ texto: 'Sem tom' }), 'aviso', 'sem tom, o padrão é aviso')
+})
+
 confere('cartão com pedido, entrega, janela e origem: a origem vem depois de tudo; no cliente novo, logo depois do selo', () => {
   const origemContato = { texto: 'Instagram', icone: 'instagram' }
   const pedido = { texto: 'Em preparo', icone: 'cooking-pot', tom: 'neutro' }
