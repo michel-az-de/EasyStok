@@ -459,7 +459,7 @@ export const baixaCancelaCobrancaOnline = (pedido) => Boolean(
 // (pagamento na entrega, complemento) ele só marca o link como vencido, e o texto diz isso.
 const ULTIMA_TENTATIVA_DE_COBRANCA = 2
 // #1924: depois do segundo link vencido o job não manda outro; quem manda é a atendente, pela Ficha
-// (`Mandar link novo`: troca a forma para o link do Mercado Pago, que gera e envia na conversa).
+// (`Enviar link novo`: troca a forma para o link do Mercado Pago, que gera e envia na conversa).
 export const esperaLinkNovoApi = (cobranca, statusApi) =>
   statusApi === 'aguardando_pagamento' && (cobranca?.tentativa ?? 1) >= ULTIMA_TENTATIVA_DE_COBRANCA
 export const ROTULO_MANDAR_LINK_NOVO = 'Enviar link novo'

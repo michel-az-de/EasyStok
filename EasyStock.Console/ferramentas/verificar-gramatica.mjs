@@ -283,19 +283,20 @@ function contarTermosProibidos(fontes) {
 
 // --- c2. "tentar novamente" e o verbo mandar na tela (#4026, secao 3.1) ----------------
 
-const NOVAMENTE_OU_MANDAR = /(?<![\p{L}\d_])(tent(?:ar|e)\s+novamente|mand(?:ar|e|em|a|am|ou|aram|ei|amos|ado|ada|ando|á)(?![\p{L}\d_]))/giu
+const NOVAMENTE_OU_MANDAR = /(?<![\p{L}\d_])(tent(?:ar|e)\s+novamente|mand(?:ar|e|em|a|am|ou|aram|ei|amos|ado|ada|ando|á|ará|arão|aria|ariam|asse|assem|arem|aremos|ava|avam)(?![\p{L}\d_]))/giu
 // Fora da guarda, com o motivo: fala do cliente (a lista reconhece intencao) e voz da Casa
 // que o cliente le (README do balcao-ux, 3.5), nao texto do operador.
 const NOVAMENTE_OU_MANDAR_ISENTOS = {
   'dominio/sinaisDoCliente.js': 'lista que reconhece a fala do cliente',
   'infra/conversasSemente.js': 'conversa de exemplo com a fala do cliente',
   'infra/atendimentosAntigos.js': 'conversa de exemplo com a fala do cliente',
-  'dominio/emojis.js': 'palavras que o cliente digita para achar o emoji',
 }
 
-// Isencao por trecho: o resto do arquivo continua contado. Motivo: voz da Casa que o cliente le (balcao-ux 3.5).
+// Isencao por trecho: o resto do arquivo continua contado. Motivos: voz da Casa que o cliente le (balcao-ux 3.5)
+// e, em emojis.js, palavra que se digita para achar o emoji.
 const NOVAMENTE_OU_MANDAR_TRECHOS = {
   'infra/catalogo.js': ['te mande o cardápio', 'a mandar massa fora do ponto'],
+  'dominio/emojis.js': ['beijo mandando beijo'],
 }
 
 function contarTentarNovamenteOuMandar(fontes) {

@@ -53,7 +53,8 @@ export function BarraModo({ conversa, pausado, bloqueada = false, podeReabrir = 
       <div className={css.modoLinha}>
         {/* #2420: título em negrito e motivo embaixo; o " · " fica para o leitor de tela ler a frase inteira. */}
         {faixa ? (
-          // #4003: igual ao motivo à vista, a dica só abre com o texto cortado; diferente dele, a frase da passagem traz a hora: com hora a dica abre sempre; sem hora, só com o texto cortado (#4026).
+          // #4003: como o motivo à vista, a dica só abre com o texto cortado.
+          // #4026: a frase da passagem pode trazer a hora, que a faixa não mostra; com hora, a dica abre sempre.
           <Tooltip texto={faixa.longo} soSeCortado={!faixa.hora}>
             <p className={css.faixaTransferencia}>
               <Icone nome="hand" className={css.faixaIcone} />
