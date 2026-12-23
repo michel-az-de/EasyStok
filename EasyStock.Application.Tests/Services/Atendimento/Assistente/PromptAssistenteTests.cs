@@ -118,6 +118,10 @@ public class PromptAssistenteTests
     {
         var prompt = PromptAssistente.Montar(Contexto());
 
-        prompt.Should().ContainAll("bom dia", "boa tarde", "boa noite", "## Agora", "próximo passo", "sem pressionar");
+        prompt.Should().ContainAll(
+            "bom dia", "boa tarde", "boa noite",
+            "pelo horário do bloco `## Agora`",
+            "próximo passo", "sem pressionar",
+            "espere a equipe ou o cliente");
     }
 }
