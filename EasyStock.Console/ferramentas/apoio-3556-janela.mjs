@@ -303,7 +303,7 @@ async function janelaDeReceita(navegador, largura, altura) {
 
   // 11: janela por cima.
   await s.abrirReceita(NHOQUE, 'Editar')
-  await s.botao('Pesquisar receita').click(); await s.pausa()
+  await s.botao('Buscar receita').click(); await s.pausa()
   cobrar(await s.janelas() === 2, `${nome}: pesquisa por cima`)
   await s.voltar()
   cobrar(await s.janelas() === 1 && await pagina.getByRole('form', { name: `Receita de ${NHOQUE}` }).count() === 1, `${nome}: Voltar fecha só a de cima`)

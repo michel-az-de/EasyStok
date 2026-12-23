@@ -30,19 +30,19 @@ const teste = async (descricao, executar) => {
 }
 const puts = () => requests.filter((r) => r.metodo === 'PUT')
 const editor = () => page.locator('dialog').filter({ has: page.locator('h2', { hasText: /^Receita de Ravioli de teste$/ }) })
-const pesquisa = () => page.getByRole('dialog', { name: 'Pesquisar receita', exact: true })
+const pesquisa = () => page.getByRole('dialog', { name: 'Buscar receita', exact: true })
 const abrirEditor = async () => {
   await page.goto(origem + '/#/m/producao/receitas')
   await page.getByRole('button', { name: 'Editar receita', exact: true }).click()
   await editor().getByLabel('Rendimento', { exact: true }).waitFor()
 }
 const abrirPesquisa = async () => {
-  await editor().getByRole('button', { name: 'Pesquisar receita', exact: true }).click()
-  await pesquisa().getByLabel('Nome para pesquisar', { exact: true }).waitFor()
+  await editor().getByRole('button', { name: 'Buscar receita', exact: true }).click()
+  await pesquisa().getByLabel('Nome para buscar', { exact: true }).waitFor()
 }
 const revisarSugestao = () => pesquisa().getByRole('region', { name: 'Receita sugerida', exact: true })
 const iniciarPesquisa = async () => {
-  await pesquisa().getByRole('button', { name: 'Buscar receita', exact: true }).click()
+  await pesquisa().getByRole('button', { name: 'Buscar', exact: true }).click()
 }
 const rascunho = async () => ({
   rendimento: await editor().getByLabel('Rendimento', { exact: true }).inputValue(),
@@ -98,13 +98,13 @@ try {
     await abrirPesquisa(); await iniciarPesquisa(); await revisarSugestao().waitFor()
     assert.equal(await revisarSugestao().getByRole('link', { name: fonte.titulo }).getAttribute('href'), fonte.url)
     assert.equal(puts().length, 0)
-    await pesquisa().getByLabel('Nome para pesquisar').press('Enter')
+    await pesquisa().getByLabel('Nome para buscar').press('Enter')
     await revisarSugestao().waitFor()
     assert.equal(puts().length, 0)
     await page.keyboard.press('Escape'); await pesquisa().waitFor({ state: 'hidden' })
     assert.equal(await editor().isVisible(), true)
     assert.deepEqual(await rascunho(), anterior)
-    assert.equal(await editor().getByRole('button', { name: 'Pesquisar receita' }).evaluate((no) => no === document.activeElement), true)
+    assert.equal(await editor().getByRole('button', { name: 'Buscar receita' }).evaluate((no) => no === document.activeElement), true)
   })
   await teste('503, nova tentativa e cancelamento conservam o rascunho', async () => {
     modoReceita = 'erro'; await abrirPesquisa(); await iniciarPesquisa()
@@ -210,7 +210,7 @@ try {
     await page.goto(origem + '/#/m/producao/receitas'); await page.reload()
     await page.getByRole('button', { name: 'Ver receita', exact: true }).click()
     await editor().waitFor()
-    assert.equal(await editor().getByRole('button', { name: 'Pesquisar receita' }).count(), 0)
+    assert.equal(await editor().getByRole('button', { name: 'Buscar receita' }).count(), 0)
     assert.equal(await editor().getByRole('button', { name: 'Mais um insumo' }).count(), 0)
     assert.equal(await editor().getByRole('button', { name: 'Salvar receita' }).count(), 0)
     await page.keyboard.press('Escape')
