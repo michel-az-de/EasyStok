@@ -11,8 +11,8 @@ namespace EasyStock.Infra.Postgre.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // #4045: o fechamento importado de 21/09/2026 saiu zerado, segundos antes dos dois pagamentos do dia (R$ 66 e
-            // R$ 38); o FechadoEm vai para depois do
-            // segundo, para o dia listar as duas linhas. Dado de um tenant so, guardado pelo Id e pelos totais antigos. fechamentos_caixa tem RLS forcada.
+            // R$ 38); o FechadoEm vai para depois do segundo, para o dia listar as duas linhas. Dado de um tenant so,
+            // guardado pelo Id e pelos totais antigos. fechamentos_caixa tem RLS forcada.
             migrationBuilder.Sql("""
 DO $fechamento$
 DECLARE

@@ -7,8 +7,6 @@ using EasyStock.Infra.Postgre.Migrations;
 using EasyStock.Infra.Postgre.Repositories;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -22,8 +20,6 @@ namespace EasyStock.Infra.Postgre.IntegrationTests.Repositories;
 /// </summary>
 public class SomaPagamentosAoFechamento2109MigracaoTests(PostgreSqlDatabaseFixture fixture) : IClassFixture<PostgreSqlDatabaseFixture>
 {
-    private const string MigracaoAnterior = "20261222230645_PedidoCanalEmpresaDoPedido3970";
-    private const string Migracao = "20261223220237_SomaPagamentosAoFechamento21094045";
     private static readonly Guid Fechamento = Guid.Parse("cd304ae1-f3c7-597c-9032-d1b82e327bb2");
     private static readonly DateOnly Dia = new(2026, 9, 21);
     private static readonly DateTime FechadoEm = new DateTime(2026, 9, 22, 0, 42, 55, 641, DateTimeKind.Utc);
@@ -33,7 +29,7 @@ public class SomaPagamentosAoFechamento2109MigracaoTests(PostgreSqlDatabaseFixtu
     public async Task SomaOsPagamentosSoNaLinhaDoFechamentoDe2109()
     {
         Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL indisponivel");
-        // Banco próprio: parar antes da migração no banco compartilhado quebraria os outros testes.
+        // Banco próprio: o da fixture não tem um dono de tabelas sujeito à RLS forçada.
         await using var postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
         await postgres.StartAsync();
         // Como em produção: o dono das tabelas obedece à RLS forçada.
@@ -43,10 +39,13 @@ public class SomaPagamentosAoFechamento2109MigracaoTests(PostgreSqlDatabaseFixtu
             .AddInterceptors(new SetTenantOnConnectionInterceptor()).Options);
         await using var db = Contexto();
         using var _ = db.UseRowLevelSecurityBypass();
-        // Migra sem bypass de fora: quem enxerga a linha sob a RLS forçada tem de ser o próprio SQL.
+        // Sem bypass de fora: quem enxerga a linha sob a RLS forçada tem de ser o próprio SQL da migração.
         await using var semBypass = Contexto();
-        var migrator = semBypass.GetService<IMigrator>();
-        await migrator.MigrateAsync(MigracaoAnterior);
+        // Esquema mais recente, para a semeadura pelo modelo atual valer; a migração roda aqui sem a linha.
+        await semBypass.Database.MigrateAsync();
+        var migracao = new SomaPagamentosAoFechamento21094045();
+        Task Rodar(IEnumerable<MigrationOperation> operacoes) =>
+            semBypass.Database.ExecuteSqlRawAsync(operacoes.OfType<SqlOperation>().Single().Sql);
 
         var empresa = Guid.NewGuid();
         db.SetMobileTenantContext(empresa);
@@ -56,16 +55,15 @@ public class SomaPagamentosAoFechamento2109MigracaoTests(PostgreSqlDatabaseFixtu
         await db.SaveChangesAsync();
 
         // Banco sem a linha: não lança e não toca em nada.
-        await migrator.MigrateAsync(Migracao);
+        await Rodar(migracao.UpOperations);
         (await Totais(db, vizinho.Id)).Should().Be((0m, 0m, FechadoEm));
-        await migrator.MigrateAsync(MigracaoAnterior);
 
         db.FechamentosCaixa.Add(FechamentoZerado(Fechamento, empresa, Dia));
         Pagar("cf2500c6-1543-54ac-b050-317a6b94fd58", 66m, new DateTime(2026, 9, 22, 0, 43, 22, 165, DateTimeKind.Utc));
         Pagar("0fe2b755-f6cb-5ae0-ba8b-0551df483a0a", 38m, new DateTime(2026, 9, 22, 0, 43, 51, 320, DateTimeKind.Utc));
         await db.SaveChangesAsync();
 
-        await migrator.MigrateAsync(Migracao);
+        await Rodar(migracao.UpOperations);
 
         (await Totais(db, Fechamento)).Should().Be((104m, 104m, FechadoEmNovo));
         (await Totais(db, vizinho.Id)).Should().Be((0m, 0m, FechadoEm));
@@ -78,11 +76,10 @@ public class SomaPagamentosAoFechamento2109MigracaoTests(PostgreSqlDatabaseFixtu
         (await db.Set<PedidoPagamento>().AsNoTracking().CountAsync(p => p.PagoEm > dia.Fechamento.FechadoEm)).Should().Be(0);
 
         // Reaplicar o mesmo SQL não muda nada.
-        var sql = new SomaPagamentosAoFechamento21094045().UpOperations.OfType<SqlOperation>().Single().Sql;
-        await semBypass.Database.ExecuteSqlRawAsync(sql);
+        await Rodar(migracao.UpOperations);
         (await Totais(db, Fechamento)).Should().Be((104m, 104m, FechadoEmNovo));
 
-        await migrator.MigrateAsync(MigracaoAnterior);
+        await Rodar(migracao.DownOperations);
         (await Totais(db, Fechamento)).Should().Be((0m, 0m, FechadoEm));
 
         void Pagar(string id, decimal valor, DateTime em)
