@@ -317,10 +317,14 @@ public class Conversa
         return true;
     }
 
-    /// <summary>Mensagem do cliente: move a janela de 24 h e conta como nao lida.</summary>
-    public void RegistrarEntrada(DateTime em)
+    /// <summary>
+    /// Mensagem do cliente: move a janela de 24 h e conta como nao lida. #2915: o que e so registro (reacao, tipo sem suporte,
+    /// evento de sistema) entra com <paramref name="contaComoNaoLida"/> falso e nao move a janela, a espera nem as nao lidas.
+    /// </summary>
+    public void RegistrarEntrada(DateTime em, bool contaComoNaoLida = true)
     {
         GarantirAberta("registrar mensagem em");
+        if (!contaComoNaoLida) return;
         var instante = Utc(em);
         UltimaMensagemEm = Max(UltimaMensagemEm, instante);
         UltimaMensagemEntradaEm = UltimaMensagemEntradaEm is { } ultima ? Max(ultima, instante) : instante;

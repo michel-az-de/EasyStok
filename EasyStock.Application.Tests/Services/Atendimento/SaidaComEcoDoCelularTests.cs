@@ -74,4 +74,5 @@ public sealed class SaidaComEcoDoCelularTests
 
         completar.Should().Throw<RegraDeDominioVioladaException>();
     }
+
 }
