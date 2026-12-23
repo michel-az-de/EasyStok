@@ -43,6 +43,8 @@ public static class ContaReceberDoPedido
         var mudou = conta.AjustarAoSaldoDoPedido(saldo, motivo, userId, vencimento);
         var aMais = conta.Status == StatusContaFinanceira.Paga ? conta.TotalRecebido - saldo : 0m;
         var avisoAMais = $"Entraram {aMais.ToString("C", Cultura.PtBr)} a mais, somando a conta e o pedido: confira se é para devolver.";
+        // Pedido cancelado: o recebido nao e "a mais", e o que entrou antes do cancelamento e so sai por estorno da baixa.
+        var avisoRecebidoAntes = $"Recebido antes do cancelamento: {conta.TotalRecebido.ToString("C", Cultura.PtBr)}. Estorne a baixa para devolver ao cliente.";
         if (!mudou)
         {
             // A conta ja estava paga e o pedido recebeu de novo: nada a ajustar, mas alguem precisa saber.
@@ -69,7 +71,7 @@ public static class ContaReceberDoPedido
                     .Where(p => antes.TryGetValue(p.Id, out var era) && era.DataVencimento != p.DataVencimento)
                     .Select(p => $" Vencimento da parcela {p.Numero} mudou de {antes[p.Id].DataVencimento:dd/MM/yyyy} para {p.DataVencimento:dd/MM/yyyy}."))),
             (_, StatusContaFinanceira.Paga) =>
-                (TipoEventoContaFinanceira.ParcelaAjustada, DescricaoEncerrada + (aMais > 0m ? " " + avisoAMais : "")),
+                (TipoEventoContaFinanceira.ParcelaAjustada, DescricaoEncerrada + (cancelado ? " " + avisoRecebidoAntes : aMais > 0m ? " " + avisoAMais : "")),
             _ => (TipoEventoContaFinanceira.ParcelaAjustada, "Parcela ajustada ao saldo do pedido."),
         };
         var (valorAntes, valorDepois) = (Texto(antes.Values.Where(v => v.Status is not StatusParcela.Cancelada).Sum(v => v.Valor)),

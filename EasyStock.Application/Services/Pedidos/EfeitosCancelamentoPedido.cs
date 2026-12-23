@@ -93,7 +93,7 @@ public class EfeitosCancelamentoPedido(
         if (recebido > 0m)
             logger.LogWarning("Pedido {Id} cancelado: ContaReceber {CrId} tem {Recebido} recebidos e fecha nesse valor; a baixa nao vira devolucao sozinha, estorne-a se for devolver.",
                 pedido.Id, contaReceber.Id, recebido);
-        var mudou = await ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, usuarioId, pixARemover, ct, motivoTexto);
+        var mudou = await ContaReceberDoPedido.AjustarAoSaldoAsync(contaReceberRepo, saldos, pedido, usuarioId, pixARemover, ct, motivo);
         return new(mudou && contaReceber.Status == StatusContaFinanceira.Cancelada, aviso) { CobrancasPixARemover = pixARemover };
     }
 }

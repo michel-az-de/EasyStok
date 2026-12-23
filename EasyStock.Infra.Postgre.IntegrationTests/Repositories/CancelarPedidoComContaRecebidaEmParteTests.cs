@@ -66,7 +66,7 @@ public sealed class CancelarPedidoComContaRecebidaEmParteTests(PostgreSqlDatabas
         return new Semente(empresaId, pedido.Id, conta.Id, criadas.Select(p => p.Id).ToArray(), primeiro?.Id ?? Guid.Empty);
     }
 
-    private async Task<EfeitosCancelamentoPedido.Resultado> CancelarAsync(Semente s)
+    private async Task<EfeitosCancelamentoPedido.Resultado> CancelarAsync(Semente s, string motivo = "cliente desistiu")
     {
         await using var db = fixture.CreateDbContext();
         db.SetMobileTenantContext(s.EmpresaId);
@@ -74,7 +74,7 @@ public sealed class CancelarPedidoComContaRecebidaEmParteTests(PostgreSqlDatabas
         pedido.Cancelar();
         var efeitos = new EfeitosCancelamentoPedido(new ContaReceberRepository(db), new VagaOcupadaRepository(db),
             NullLogger<EfeitosCancelamentoPedido>.Instance);
-        var resultado = await efeitos.AplicarAsync(pedido, "cliente desistiu", Usuario);
+        var resultado = await efeitos.AplicarAsync(pedido, motivo, Usuario);
         await db.SaveChangesAsync();
         return resultado;
     }
@@ -118,6 +118,25 @@ public sealed class CancelarPedidoComContaRecebidaEmParteTests(PostgreSqlDatabas
         intocada.Status.Should().NotBe(StatusContaFinanceira.Paga);
         intocada.Parcelas.Single().EfiTxid.Should().Be("txid-outra");
         intocada.Parcelas.Single().Valor.Should().Be(100m);
+    }
+
+    /// <summary>Motivo no limite do CancelarPedidoCommand (500) nao pode estourar o varchar(500) da descricao do evento da conta.</summary>
+    [SkippableTheory]
+    [InlineData(40)]
+    [InlineData(0)]
+    public async Task Cancelar_com_motivo_de_500_caracteres_conclui_e_grava_a_descricao_do_evento_dentro_do_limite(int baixa)
+    {
+        Skip.If(!fixture.IsAvailable, fixture.UnavailableReason ?? "Docker/PostgreSQL unavailable");
+        var s = await SemearAsync((100m, baixa, null));
+
+        await CancelarAsync(s, new string('m', 500));
+
+        var conta = await LerAsync(s);
+        conta.Status.Should().Be(baixa > 0 ? StatusContaFinanceira.Paga : StatusContaFinanceira.Cancelada);
+        await using var db = fixture.CreateDbContext();
+        db.SetMobileTenantContext(s.EmpresaId);
+        var eventos = await db.ContasFinanceirasEventos.AsNoTracking().Where(e => e.ContaReceberId == s.ContaId).ToListAsync();
+        eventos.Should().NotBeEmpty().And.OnlyContain(e => e.Descricao!.Length <= 500);
     }
 
     [SkippableFact]

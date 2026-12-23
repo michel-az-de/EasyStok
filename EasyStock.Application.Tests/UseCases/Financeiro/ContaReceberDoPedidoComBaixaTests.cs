@@ -457,6 +457,31 @@ public class ContaReceberDoPedidoComBaixaTests
         (c.Conta.Status, c.Conta.Pendente, c.Conta.MotivoCancelamento).Should().Be((StatusContaFinanceira.Cancelada, 0m, ContaReceberDoPedido.MotivoPedidoCancelado));
     }
 
+    /// <summary>#4031: sem motivo do operador o evento nao repete "Pedido cancelado"; e o texto do cancelado diz o que houve, sem "a mais".</summary>
+    [Fact]
+    public async Task Pedido_cancelado_sem_motivo_do_operador_nao_anexa_motivo_e_nao_fala_em_a_mais()
+    {
+        var c = Montar(baixa: 40m);
+        c.Pedido.Status = "cancelado";
+
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, null, c.Pedido, Usuario, c.PixARemover, CancellationToken.None);
+
+        var descricao = c.Eventos.Should().ContainSingle().Subject.Descricao!;
+        descricao.Should().NotContain("Motivo do cancelamento").And.NotContain("a mais").And.NotContain("Pedido cancelado");
+        descricao.Should().Contain("antes do cancelamento").And.Contain("40,00").And.Contain("Estorne a baixa");
+    }
+
+    [Fact]
+    public async Task Pedido_cancelado_com_motivo_enorme_grava_a_descricao_dentro_do_limite_do_banco()
+    {
+        var c = Montar(baixa: 40m);
+        c.Pedido.Status = "cancelado";
+
+        await ContaReceberDoPedido.AjustarAoSaldoAsync(c.Contas, null, c.Pedido, Usuario, c.PixARemover, CancellationToken.None, new string('m', 500));
+
+        c.Eventos.Should().ContainSingle().Which.Descricao!.Length.Should().BeLessThanOrEqualTo(ContaFinanceiraEvento.DescricaoMaxLength);
+    }
+
     [Fact]
     public async Task Estorno_de_uma_das_baixas_tira_na_Efi_o_pix_que_deixou_de_valer()
     {
